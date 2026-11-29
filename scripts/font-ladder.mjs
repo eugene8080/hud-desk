@@ -76,7 +76,14 @@ function parseBdf(file, { byName = false } = {}) {
       else if (p[0] === 'DWIDTH') g.adv = parseInt(p[1], 10);
       else if (p[0] === 'BBX') [g.w, g.h, g.xo, g.yo] = p.slice(1, 5).map(Number);
       else if (p[0] === 'BITMAP') {
-        for (i++; i < lines.length && !lines[i].startsWith('ENDCHAR'); i++) g.rows.push(parseInt(lines[i].trim(), 16));
+        // A row is w pixels padded to whole bytes; some fonts pad further (Bitstream Charter writes
+        // 8 px rows as 16 bits, '3c00'), so drop the extra low-order bytes. Until 2026-11-29 they were
+        // kept, which drew 11 of Charter's ASCII glyphs wrong on this page.
+        const bytes = Math.ceil(g.w / 8);
+        for (i++; i < lines.length && !lines[i].startsWith('ENDCHAR'); i++) {
+          const hex = lines[i].trim(), extra = Math.max(0, hex.length / 2 - bytes);
+          g.rows.push(parseInt(hex.slice(0, hex.length - 2 * extra), 16));
+        }
         break;
       }
     }
@@ -274,7 +281,7 @@ const LADDER = [
   { id: 'fix6x13', name: 'Misc Fixed 6x13', font: app.fixed, status: 'app', licence: 'public domain' },
   { id: 'fix7x14', name: 'Misc Fixed 7x14', font: app.fixed14, status: 'app 1.0.103', licence: 'public domain' },
   { id: 'tt8x15', name: 'UW ttyp0 8x15', font: app.ttyp15, status: 'app 1.0.103', licence: 'ttyp0 (MIT-style)' },
-  { id: 'tt9x17', name: 'UW ttyp0 9x17', font: app.ttyp17, status: 'app 1.0.103', licence: 'ttyp0 (MIT-style)' },
+  { id: 'tt9x17', name: 'UW ttyp0 9x17', font: app.ttyp17, status: 'removed 1.0.104 (too wide, Eugene)', licence: 'ttyp0 (MIT-style)' },
 ];
 const P = (...parts) => path.join(DL, 'prop', ...parts);
 // Proportional candidates above UW ttyp0 9x17 (filled from the 2026-11-29 search). Each one is kept
@@ -445,6 +452,9 @@ const row = (e, step) => ({
   cap: e.m.cap, xh: e.m.xh, span: e.m.span, mInk: e.m.mInk, cols: e.l.columns, rows: e.l.rows,
   status: e.status ?? 'new', licence: e.licence, note: e.note ?? '',
 });
+// Eugene, 2026-11-29: 'add the rest of your fonts, I will decide on the next turn': every kept
+// proportional font is in beta 1.0.104 (app/src/fonts/proportional.ts, scripts/build-prop-fonts.py).
+for (const e of PROP_KEPT) e.status ??= 'app 1.0.104 (trial)';
 const PICKS = PROP_KEPT.filter(e => e.pick), OTHERS = PROP_KEPT.filter(e => !e.pick);
 const ladderRows = [...LADDER.map((e, i) => row(e, i + 1)), ...PICKS.map((e, i) => row(e, LADDER.length + i + 1))];
 const data = {
@@ -551,7 +561,7 @@ const html = `<!doctype html>
   <li>UW ttyp0 2.1 (t0-13 ... t0-22): ttyp0 License (MIT-style; a modified font must be renamed, without "UW"), Uwe Waldmann. people.mpi-inf.mpg.de/~uwe/misc/uw-ttyp0. The 13/15/17 sizes are built the way its Makefile builds them (scripts/build-fine-fonts.py, ttyp0_lines).</li>
   <li>Spleen 2.1.0: BSD-2-Clause, Frederic Cambus. github.com/fcambus/spleen.</li>
   <li>Sony 8x16: Sony X11 licence (use, copy, modify, distribute with the notice). gitlab.freedesktop.org/xorg/font/sony-misc.</li>
-  <li>In the app already: Scientifica (OFL 1.1), GohuFont (WTFPL), Departure Mono (OFL 1.1), Terminus 6x12, Misc Fixed 6x13 and 7x14, UW ttyp0 8x15 and 9x17.</li>
+  <li>In the app already: Scientifica (OFL 1.1), GohuFont (WTFPL), Departure Mono (OFL 1.1), Terminus 6x12, Misc Fixed 6x13 and 7x14, UW ttyp0 8x15, and since beta 1.0.104 the 15 proportional fonts that fit within native (on trial; UW ttyp0 9x17 removed).</li>
 ${propSources}
 </ul>
 <p class="dim">Measured on the bitmaps: capitals = rows of ink in H; x-height = rows in x; span = top of d (or H) to the bottom of g; M ink = columns of ink in M; avg = total advance of the page text's words joined by single spaces, divided by its characters. Outline pixel fonts were drawn at their pixel grid by FreeType in monochrome mode (scripts/pixel-font-to-bdf.py). Native: capitals and x-height from the simulator capture, widths from GLASS_ADVANCE in app/src/text.ts.</p>

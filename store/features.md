@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-27. Current beta: **1.0.103**. Public: **1.0.36**.
+Updated: 2026-11-29. Current beta: **1.0.104**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -29,7 +29,10 @@ Rule for every agent: each beta release updates this file in the release commit:
   refreshes in place.
 - Phone page (in the Even app): the same module switch, linked both ways with row 0.
 - Reader shared by every module: nine text rows, whole-page swipes with `Pg X/Y` in the status row,
-  hanging indents on wrapped lines, one Font list (Native ~10x27 and pixel fonts: UW ttyp0 9x17,
+  hanging indents on wrapped lines, one Font list (Native ~10x27; on trial since 1.0.104, 15
+  proportional pixel fonts that wrap by pixel width like Native text: Galmuri14, Cronyx 20,
+  Helvetica 20, Schoolbook 18, Helvetica 18, Lucida Bright, Charter, Times 20, Times 18, Lucida
+  Sans, Schoolbook 17, Utopia, Helvetica 17, Cronyx 17, Pixellari; then the monospace pixel fonts
   UW ttyp0 8x15, Misc Fixed 7x14, Departure 7x14, Misc Fixed 6x13, Terminus 6x12, GohuFont 6x11,
   Scientifica 5x11; Compare fonts screen), App
   Brightness 15 down to 1. Both lists wrap at the ends.
@@ -40,8 +43,11 @@ Rule for every agent: each beta release updates this file in the release commit:
   place of the '/'), Underline, and Dim replies (the other side's text dimmer; Email shows None).
   Halo (on by default, 2 px) keeps the background dark next to every letter. Font and Background open their comparison
   pages directly: swipe moves the '>' mark, click uses it (on the Halo row: toggles it), double-click
-  goes back unchanged. Compare fonts lists Native text first, then the pixel fonts large to small,
-  every sample sentence starting in one column. Native text is labelled with its measured size,
+  goes back unchanged. Compare fonts lists Native text first, then the pixel fonts large to small
+  on two pages (Native stays at the top of both), every font name starting at Native's left edge
+  and every sample sentence in one column. Markdown tables line up in every pixel font (padded
+  to the pixel in the proportional ones). The keys page, Usage and Compare backgrounds draw in a
+  monospace font (UW ttyp0 8x15 or smaller) when the reader uses a proportional one. Native text is labelled with its measured size,
   ~10x27: letters about 10 px wide on average (proportional, 4-17 px), lines 27 px apart.
 - Images: [Photo N] in Chat; [Image N: name] in a mail where the picture appears, including pictures a
   newsletter links to (fetched from the sender's server only when opened, https and public addresses
@@ -188,5 +194,5 @@ Original: https://github.com/2ero20ne/orca-glass
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.103: Three larger pixel fonts between Departure 7x14 and Native text: Misc Fixed 7x14, UW ttyp0 8x15 and UW ttyp0 9x17 (capitals 10, 10 and 11 px). Pick them in Compare fonts. Email: a label with no mail in the last 30 days no longer stops the Email list from loading (bridge fix).
+1.0.104: 15 proportional pixel fonts to try, between UW ttyp0 8x15 and Native text: Galmuri14, Helvetica 17/18/20, Cronyx 17/20, Lucida Sans, Lucida Bright, Times 18/20, Schoolbook 17/18, Charter, Utopia and Pixellari. They wrap by pixel width like Native text; Markdown tables still line up. UW ttyp0 9x17 removed (too wide; a saved choice moves to Pixellari). Compare fonts has two pages, and every font name starts at Native's left edge.
 <!-- whatsnew:end -->

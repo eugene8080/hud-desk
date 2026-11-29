@@ -58,6 +58,37 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-29 UTC beta 1.0.104 (Eugene: 'on the font selector menu the font names are not left aligned
+make them all left aligned with native. UW type 9 by 17 is to[o wide] ... replace that with something
+else. add the rest of your fonts I will decide on the next turn'). Compare fonts: every label's first
+ink at Native's label x 14 (FINE_NATIVE_ROW x 4 + native '>' 10; store screenshot 18: ink 4-10 and
+from 14), the marked row's '>' from x 4 (x 2 when a font's '>' is wider, Charter), sample sentences
+aligned by ink at x 153 (Pixellari's Q has a 2 px bearing); two pages (10 + 12 fonts) under the
+Native row, page counter on the back row. UW ttyp0 9x17 out of the app (its table stays in
+glyphs.ts for the review page and is tree-shaken from the bundle); a saved ttyp17 opens as
+Pixellari. The review page's 15 proportional fonts within native added on trial:
+app/src/fonts/proportional.ts from scripts/build-prop-fonts.py (X.Org BDFs, Galmuri14.bdf,
+Pixellari drawn at 16 px by scripts/pixel-font-to-bdf.py into .local/fonts-prop/; Latin-1, Latin
+Extended-A, punctuation, arrows; glyphs unchanged, accents above the ascent included); ASCII
+identical to the review page for all 15 (checked). Licences: app/src/fonts/PROPORTIONAL-FONT-
+LICENSES.txt (each package's COPYING plus each BDF's COPYRIGHT/NOTICE), bundled in
+FONT-LICENSES.txt. Labels: family + pixel size where there are two sizes ('Helvetica 17'), else
+the family ('Lucida Bright', 'Charter', 'Utopia', 'Pixellari', 'Galmuri14'), so every label ends by
+x 142. Renderer: a proportional font's layout unit is 1 px (unitOf), a character is its glyph's
+advance, wide 13 px, box drawing/Braille/missing = figure width; text 2 px inside the frame (570
+px); Markdown tables padded to the pixel with spaces + U+200A; Left bar swaps '/' for blank of the
+same width; keys page, Usage and Compare backgrounds use the largest monospace font no taller
+(UW ttyp0 8x15, keys in Misc Fixed 7x14). Bug found: Bitstream Charter's BDF pads 8 px rows to 16
+bits; scripts/font-ladder.mjs kept the padding, so the review page drew 11 Charter ASCII glyphs
+wrong (metrics unaffected); fixed there and in the new builder, page regenerated. 337 tests,
+build pass; beta 1.0.104 CLI verified 331,154 bytes (+41 KB); prototype build restored. Previews
+.local/font-steps/prop/ (Compare pages with the simulator's native row composited). App-only.
+NOT done: simulator or G2 check; Eugene's pick (then drop the others). Before any public release
+of a kept font: Helvetica, Times and New Century Schoolbook are Linotype trademarks (rename);
+Lucida may be named only for unmodified bitmaps (they are); Charter/Bitstream names allowed with
+these images; Utopia's licence gives no explicit right to modify (format converted, glyphs not).
+Pixellari has no curly quotes, dashes or arrows (WebView fallback draws them).
+
 2026-11-29 UTC beta 1.0.103 (Eugene on the font ladder page: 'add steps 4,5,6. 7 to 10 are too
 wide'): Misc Fixed 7x14 (ucs-fonts 7x14.bdf, public domain; the cached ucs 6x13 rebuilds the app's
 FIXED table byte-identically, so it is the same Misc Fixed), UW ttyp0 8x15 and 9x17 (ttyp0 License,

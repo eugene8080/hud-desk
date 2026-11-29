@@ -46,8 +46,11 @@ export default defineConfig({
           + readFileSync(new URL('./src/fonts/SCIENTIFICA-OFL.txt', import.meta.url), 'utf8')
           + '\n\nX11 misc-fixed 6x13 and 7x14 (glyph tables):\n\n'
           + readFileSync(new URL('./src/fonts/MISC-FIXED-COPYING.txt', import.meta.url), 'utf8')
-          + '\n\nUW ttyp0 2.1, sizes 8x15 and 9x17 (glyph tables, glyphs unchanged), the ttyp0 License:\n\n'
+          + '\n\nUW ttyp0 2.1, size 8x15 (glyph table, glyphs unchanged), the ttyp0 License:\n\n'
           + readFileSync(new URL('./src/fonts/TTYP0-LICENSE.txt', import.meta.url), 'utf8')
+          // Proportional pixel fonts (2026-11-29): X11 Adobe, B&H Lucida, Bitstream Charter, Adobe
+          // Utopia and Cronyx bitmaps, Galmuri14 and Pixellari, with every notice their licences ask for.
+          + '\n\n' + readFileSync(new URL('./src/fonts/PROPORTIONAL-FONT-LICENSES.txt', import.meta.url), 'utf8')
           + '\n\nShinonome 0.9.11 (wide glyph fallbacks, public domain):\n\n'
           + readFileSync(new URL('./src/fonts/SHINONOME-LICENSE.txt', import.meta.url), 'utf8')
           + '\n\nFusion Pixel Font 12px Mono zh_HK v2026.11.10 (shared CJK glyphs and upstream notices):\n\n'

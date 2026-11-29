@@ -25,7 +25,7 @@ import { statusRight } from './footer-hint';
 import { formatReset, RESET_MODES, resetModeLabel, type ResetMode } from './usage-reset';
 import { orcaAgents, workspaceSections, toggleWorkspace, workspaceSummary, type PickerRow } from './filters';
 import { createPhone, type Connection } from './phone';
-import { FINE_FONTS, FINE_TILES, fineLabel, NATIVE_SIZE, alignMarkdownTables, SCANNER_WIDTH, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, type UsagePage, inkByte, nativeTextColor, parseInk, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
+import { FINE_FONTS, FINE_TILES, fineLabel, NATIVE_SIZE, alignMarkdownTables, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, type UsagePage, inkByte, nativeTextColor, parseInk, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
 import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, moduleLabel, offeredModules, nextModule, MENU_HEAD, MENU_COUNT, MENU_LEFT, MENU_RIGHT, MENU_CURSOR, MENU_DOTS, sessionAgentLabel, menuNativeText, menuCursorText, nativeRight, glassWidth, compactSessionTitle, type GlassModule, type ModulePosition, type SessionColumns } from './session-list';
 import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './coding-read';
 import { Mail, mailColumns, imageNumbers, MAIL_ACCOUNTS_KEY, MAIL_LABELS_KEY, type ReaderContent, type ReaderSource } from './mail';
@@ -141,7 +141,10 @@ const imageModes = (view: ImageView) => IMAGE_VIEWS.filter(mode => (mode !== 're
   (mode !== 'labels' || (imageLabelsOffered && view.noText !== view.n)));
 type Comparison = 'fonts' | 'backgrounds';
 const DEFAULT_SMALL_FONT: FineFont = 'terminus';
-const REMOVED_FONTS = ['fixed9', 'gohu14', 'shinonome'];
+// Fonts no longer offered, with the font a saved choice of one moves to (UW ttyp0 9x17, removed
+// 2026-11-29 as too wide: Pixellari 16px, the proportional font with its 11 px capitals).
+const REMOVED_FONTS: Record<string, FineFont> = { fixed9: DEFAULT_SMALL_FONT, gohu14: DEFAULT_SMALL_FONT, shinonome: DEFAULT_SMALL_FONT, ttyp17: 'pixellari' };
+const replacedFont = (saved: string | null | undefined) => saved && Object.prototype.hasOwnProperty.call(REMOVED_FONTS, saved) ? REMOVED_FONTS[saved] : undefined;
 let readerText: ReaderText = 'native';
 // The small font the menu offers when native text is on (last one used).
 let smallFont: FineFont = DEFAULT_SMALL_FONT;
@@ -610,7 +613,7 @@ async function paintFine(s: TextScreen, page: number, snapshot = s): Promise<boo
   const tiles = s.keysPage ? renderKeysPage(tr('keysAll').split('\n'), s.fine!, inkLevel)
     : s.usagePage ? renderUsagePage(s.usagePage, s.fine!, inkLevel)
     : s.imageView ? imageViewTiles(s.imageView)
-    : s.comparison === 'fonts' ? renderFontComparison(inkLevel, (s.compareSelected ?? 0) - 1, true, compareSampleX())
+    : s.comparison === 'fonts' ? renderFontComparison(inkLevel, (s.compareSelected ?? 0) - 1, true, compareSampleX(), compareLabelX(), FINE_NATIVE_ROW.xPosition)
     : s.comparison === 'backgrounds' ? renderBackgroundComparison(s.fine!, inkLevel, turnHalo, s.compareSelected)
     : renderFineScreen(readerLayout(snapshot)[page], s.fine!, fineStatus(snapshot, page), inkLevel, backgroundFor(snapshot), turnHalo);
   let sent = 0;
@@ -635,20 +638,20 @@ function fineStatus(s: TextScreen, page: number): FineStatus {
   const label = s.fineLabel ?? s.activityLabel ?? readerStatus('unknown');
   if (!s.reader?.coding) {
     const where = s.refreshing ? tr('refreshing') : tr('pageCounter', page + 1, readerLayout(s).length);
-    const room = fineLayout(s.fine!).columns - fineCells(label) - 1;
-    return { left: label, right: s.reader?.hold ? statusRight(null, false, where, text => fineCells(text) <= room) : where };
+    const room = fineLayout(s.fine!).columns - fineCells(label, s.fine) - fineCells(' ', s.fine);
+    return { left: label, right: s.reader?.hold ? statusRight(null, false, where, text => fineCells(text, s.fine) <= room) : where };
   }
   // Working labels start with a Braille spinner frame; tile modes draw the
   // scanner sweep in its place, stepping with the same frame counter.
   const working = label[0] !== '/' && label.length > 2;
   const words = working ? label.slice(2) : label;
-  const scannerCells = working ? Math.ceil(SCANNER_WIDTH / fineLayout(s.fine!).cell) + 1 : 0;
-  const leftCells = (s.model ? fineCells(s.model) + 1 : 0) + scannerCells + fineCells(words);
+  const scannerUnits = working ? scannerCells(s.fine!) : 0;
+  const leftCells = (s.model ? fineCells(`${s.model} `, s.fine) : 0) + scannerUnits + fineCells(words, s.fine);
   const pages = readerLayout(s).length;
   const where = s.refreshing ? tr('refreshing') : tr('pageCounter', page + 1, pages);
   const minutes = s.activityState === 'working' && s.reportedSeconds != null ? `${Math.floor(s.reportedSeconds / 60)}m` : '';
-  const room = fineLayout(s.fine!).columns - leftCells - 1;
-  const right = [minutes, statusRight(null, !!s.choiceMenu, where, text => fineCells([minutes, text].filter(Boolean).join(' ')) <= room, !!s.reader.coding.readOnly)].filter(Boolean).join(' ');
+  const room = fineLayout(s.fine!).columns - leftCells - fineCells(' ', s.fine);
+  const right = [minutes, statusRight(null, !!s.choiceMenu, where, text => fineCells([minutes, text].filter(Boolean).join(' '), s.fine) <= room, !!s.reader.coding.readOnly)].filter(Boolean).join(' ');
   return working ? { model: s.model, scanner: s.statusFrame || 0, left: words, right }
     : { left: s.model ? `${s.model} ${label}` : label, right };
 }
@@ -767,6 +770,9 @@ function nativeCompareRow(s: TextScreen) {
 // Where the glasses start Native text's sentence: the pixel fonts start theirs there too, so "Quick"
 // lines up on every row (Eugene, 2026-11-28). Measured firmware advances (text.ts GLASS_ADVANCE).
 const compareSampleX = () => FINE_NATIVE_ROW.xPosition + nativeMeasure()(nativeComparePrefix(true));
+// Where Native's label starts, after its '>' (or the two spaces as wide): every pixel font's label
+// starts its ink there too (Eugene, 2026-11-29: "make them all left aligned with native").
+const compareLabelX = () => FINE_NATIVE_ROW.xPosition + nativeMeasure()('>');
 
 // ---- Images (2026-11-27): [Image N], [Photo N], [Sticker N] rows open full screen ----
 // A click on a reader page opens the first picture on that page; a swipe goes to the next or
@@ -3199,9 +3205,10 @@ async function main() {
   codingSeen = parseSeen(await bridge.getLocalStorage(CODING_SEEN_KEY));
   const savedText = await bridge.getLocalStorage('reader-text');
   if (FINE_FONTS.includes(savedText as FineFont)) readerText = savedText as FineFont;
-  else if (REMOVED_FONTS.includes(savedText)) readerText = DEFAULT_SMALL_FONT;
+  else if (replacedFont(savedText)) readerText = replacedFont(savedText)!;
   const savedFont = await bridge.getLocalStorage('reader-font');
-  smallFont = FINE_FONTS.includes(savedFont as FineFont) ? savedFont as FineFont : readerText === 'native' ? DEFAULT_SMALL_FONT : readerText;
+  smallFont = FINE_FONTS.includes(savedFont as FineFont) ? savedFont as FineFont : replacedFont(savedFont)
+    ?? (readerText === 'native' ? DEFAULT_SMALL_FONT : readerText);
   turnBackground = parseTurnBackground(await bridge.getLocalStorage('reader-turn-bg'));
   turnHalo = await bridge.getLocalStorage(HALO_KEY) !== 'off'; // no saved choice = on
   inkLevel = parseInk(await bridge.getLocalStorage('reader-ink'));

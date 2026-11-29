@@ -24,8 +24,10 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/usage-res
 
 const glyphExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/fonts/glyphs.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: glyphExports });
+const propExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/fonts/proportional.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: propExports });
 const fineExports = {};
-vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/fine-text.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: fineExports, require: name => ({ './i18n': i18nExports, './text': textExports, './fonts/glyphs': glyphExports })[name], Uint8ClampedArray });
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/fine-text.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: fineExports, require: name => ({ './i18n': i18nExports, './text': textExports, './fonts/glyphs': glyphExports, './fonts/proportional': propExports })[name], Uint8ClampedArray });
 const renderFineText = (text, ...args) => fineExports.renderFineScreen({ text, userTurns: [] }, ...args);
 const filterExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/filters.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: filterExports, require: () => i18nExports });
@@ -1478,14 +1480,17 @@ test('? shows every key on one image page in two columns, in every pixel font; a
   const rows = i18nExports.dictionaryFor('en').keysAll.split('\n');
   assert.ok(rows.length > 30);
   // Every row fits two columns (a heading never ends a column): in the reader's font, or for fonts
-  // too tall for that (UW ttyp0 8x15 and 9x17), the largest that fits, Misc Fixed 7x14.
+  // too tall for that (UW ttyp0 8x15), the largest that fits, Misc Fixed 7x14. The page is a grid of
+  // columns, so a proportional reader font shows it in a monospace font: the largest no taller than
+  // it that fits, Misc Fixed 7x14 for all 15 (their lines are 16-24 px).
   for (const font of fineExports.FINE_FONTS) {
     const used = fineExports.keysPageFont(rows.length, font);
-    assert.equal(used, ['ttyp15', 'ttyp17'].includes(font) ? 'fixed14' : font, font);
+    assert.equal(used, font === 'ttyp15' || fineExports.isProportional(font) ? 'fixed14' : font, font);
+    assert.ok(!fineExports.isProportional(used), font);
     const perColumn = Math.floor((288 - 4 - 4) / fineExports.fineLayout(used).line);
     assert.ok(rows.length + 1 <= 2 * perColumn, `${font}: ${rows.length} rows, ${perColumn} a column`);
   }
-  assert.equal(JSON.stringify(fineExports.renderKeysPage(rows, 'ttyp17', 15)), JSON.stringify(fineExports.renderKeysPage(rows, 'fixed14', 15)));
+  assert.equal(JSON.stringify(fineExports.renderKeysPage(rows, 'galmuri14', 15)), JSON.stringify(fineExports.renderKeysPage(rows, 'fixed14', 15)));
   const h = await harness(2);
   await h.key('?');
   assert.equal(JSON.stringify(shownTiles(h)), JSON.stringify(fineExports.renderKeysPage(rows, 'terminus', 15)));
@@ -2613,12 +2618,21 @@ test('small text draws the whole screen, status row included, as four tiles and 
   assert.match(nativeRow.content, /^>Native ~10x27 {2}Quick/);
   assert.deepEqual([nativeRow.isEventCapture, nativeRow.zOrderIndex], [0, 5]);
   assert.equal(compare.textObject.find(c => c.containerName === 'fine-input').content, ' ', 'the swipe container has no text to scroll');
-  assert.deepEqual([...fineExports.FONTS_BY_SIZE], ['ttyp17', 'ttyp15', 'fixed14', 'departure', 'fixed', 'terminus', 'gohu', 'scientifica']);
+  // 2026-11-29: the 15 proportional fonts (capitals 14 down to 11) above the monospace ones; UW ttyp0
+  // 9x17 is out (its table stays in glyphs.ts for the font ladder review page).
+  assert.deepEqual([...fineExports.FONTS_BY_SIZE], ['galmuri14', 'cronyx20', 'helv20', 'ncs18', 'helv18', 'lubright17', 'charter19',
+    'times20', 'times18', 'lusans17', 'ncs17', 'utopia17', 'helv17', 'cronyx17', 'pixellari',
+    'ttyp15', 'fixed14', 'departure', 'fixed', 'terminus', 'gohu', 'scientifica']);
+  assert.equal(fineExports.FONTS_BY_SIZE.filter(f => fineExports.isProportional(f)).length, 15);
   assert.deepEqual(Object.keys(glyphExports), ['DEPARTURE_MONO', 'TERMINUS', 'GOHU', 'SCIENTIFICA', 'FIXED', 'FIXED14', 'TTYP0_15', 'TTYP0_17', 'CJK_12']);
-  assert.deepEqual([...fineExports.FONTS_BY_SIZE.slice(0, 3).map(f => fineExports.fineLabel(f))], ['UW ttyp0 9x17', 'UW ttyp0 8x15', 'Misc Fixed 7x14']);
+  assert.deepEqual(Object.keys(propExports), ['PIXELLARI_16', 'CRONYX_17', 'HELVETICA_17', 'UTOPIA_17', 'SCHOOLBOOK_17', 'LUCIDA_SANS_17',
+    'TIMES_18', 'TIMES_20', 'CHARTER_19', 'LUCIDA_BRIGHT_17', 'HELVETICA_18', 'SCHOOLBOOK_18', 'HELVETICA_20', 'CRONYX_20', 'GALMURI_14']);
+  assert.deepEqual([...fineExports.FONTS_BY_SIZE.map(f => fineExports.fineLabel(f))], ['Galmuri14', 'Cronyx 20', 'Helvetica 20', 'Schoolbook 18',
+    'Helvetica 18', 'Lucida Bright', 'Charter', 'Times 20', 'Times 18', 'Lucida Sans', 'Schoolbook 17', 'Utopia', 'Helvetica 17', 'Cronyx 17',
+    'Pixellari', 'UW ttyp0 8x15', 'Misc Fixed 7x14', 'Departure 7x14', 'Misc Fixed 6x13', 'Terminus 6x12', 'GohuFont 6x11', 'Scientifica 5x11']);
   await h.scroll('up'); // wraps to the last row (Scientifica)
   await h.scroll('down'); // back to Native
-  for (let i = 0; i < 6; i++) await h.scroll('down'); // UW ttyp0 9x17, 8x15, Misc Fixed 7x14, Departure, Misc Fixed 6x13, Terminus
+  for (let i = 0; i <= fineExports.FONTS_BY_SIZE.indexOf('terminus'); i++) await h.scroll('down'); // to Terminus 6x12, on page 2
   await h.tap();
   const page = h.pages.at(-1);
   assert.deepEqual(saved.slice(-2), [['reader-text', 'terminus'], ['reader-font', 'terminus']]);
@@ -2632,16 +2646,32 @@ test('small text draws the whole screen, status row included, as four tiles and 
   for (const f of fineExports.FINE_FONTS) assert.ok(listExports.glassWidth(`Font: ${fineExports.fineLabel(f)}`) <= 210, fineExports.fineLabel(f));
   const layout = fineExports.fineLayout('terminus');
   assert.deepEqual([layout.columns, layout.rows], [95, 22]);
-  // Every font on its own whole-pixel grid, filling the 574px inside the frame.
+  // Every font on its own whole-pixel grid, filling the 574px inside the frame. A proportional font's
+  // unit is one pixel: 570 of them, 2 px from the frame on each side; rows as the review page has them.
   assert.equal(JSON.stringify(Object.fromEntries(fineExports.FINE_FONTS.map(f => { const l = fineExports.fineLayout(f); return [f, [l.cell, l.line, l.columns, l.rows]]; }))),
     JSON.stringify({ scientifica: [5, 11, 114, 24], gohu: [6, 11, 95, 24], terminus: [6, 12, 95, 22],
       fixed: [6, 13, 95, 20], departure: [7, 14, 82, 18], fixed14: [7, 14, 82, 18], ttyp15: [8, 15, 71, 17],
-      ttyp17: [9, 17, 63, 15] }));
+      pixellari: [1, 16, 570, 16], cronyx17: [1, 20, 570, 12], helv17: [1, 18, 570, 14], utopia17: [1, 19, 570, 13],
+      ncs17: [1, 17, 570, 15], lusans17: [1, 19, 570, 13], times18: [1, 19, 570, 13], times20: [1, 20, 570, 12],
+      charter19: [1, 22, 570, 11], lubright17: [1, 19, 570, 13], helv18: [1, 21, 570, 12], ncs18: [1, 20, 570, 12],
+      helv20: [1, 20, 570, 12], cronyx20: [1, 24, 570, 10], galmuri14: [1, 21, 570, 12] }));
+  const sentence = 'The quick brown fox jumps over the lazy dog. '.repeat(8);
+  // Proportional: as many 'M's as fit 570 px make one row, one more wraps; text fills the row to
+  // within one word of the edge.
+  for (const f of fineExports.FINE_FONTS.filter(font => fineExports.isProportional(font))) {
+    const l = fineExports.fineLayout(f);
+    assert.deepEqual([l.textX, l.textWidth], [3, 570], f);
+    const measure = fineExports.fineMeasure(f);
+    const full = 'M'.repeat(Math.floor(570 / measure('M')));
+    assert.equal(readerPageText(full, measure, l.textWidth, l.rows, Infinity)[0], full, f);
+    assert.deepEqual(readerPageText(full + 'M', measure, l.textWidth, l.rows, Infinity)[0].split(nl), [full, 'M'], f);
+    const row = readerPageText(sentence, measure, l.textWidth, l.rows, Infinity)[0].split(nl)[0];
+    assert.ok(570 - measure(row) < measure(' jumps'), `${f} left ${570 - measure(row)} px`);
+  }
   // A full row is exactly `columns` cells, and one more cell wraps. The gap
   // inside the frame is shorter than one cell, so Departure 7px (82) and the
   // narrower fonts both run to the right edge.
-  const sentence = 'The quick brown fox jumps over the lazy dog. '.repeat(8);
-  for (const f of fineExports.FINE_FONTS) {
+  for (const f of fineExports.FINE_FONTS.filter(font => !fineExports.isProportional(font))) {
     const l = fineExports.fineLayout(f);
     assert.ok(l.textX >= 1 && l.textX + l.textWidth <= 575, f);
     assert.ok(574 - l.textWidth < l.cell, f);
@@ -2767,6 +2797,61 @@ test('saved removed reader modes and the saved comparison font fall back to Term
   assert.equal(container(h, 'body').content, native);
 });
 
+test('a saved UW ttyp0 9x17 (removed 2026-11-29, too wide) opens in Pixellari, the proportional font with its capitals', async () => {
+  const h = await moduleHarness({ storage: { 'reader-text': 'ttyp17', 'reader-font': 'ttyp17' } });
+  await h.pick(2);
+  assert.equal(h.pages.at(-1).menuObject.menuItems[0].itemName, 'Font: Pixellari');
+  assert.ok(!fineExports.FINE_FONTS.includes('ttyp17'));
+});
+
+test('proportional fonts draw each glyph from its table at its own advance, and pad tables to the pixel', () => {
+  const nl = String.fromCharCode(10);
+  // 'H' of Helvetica 17 lands pixel for pixel where its BDF box says: offsets from the pen position on
+  // the baseline (row 4 + ascent); the 'i' after it starts one advance on.
+  const entry = code => propExports.HELVETICA_17.glyphs.split(';').find(e => parseInt(e.split(':')[0], 16) === code).split(':')[1].split(',');
+  const [adv, w, h, xo, yo, rows] = entry(0x48);
+  const tiles = renderFineText('Hi', 'helv17', { left: '', right: '' });
+  const { textX } = fineExports.fineLayout('helv17');
+  const top = 4 + propExports.HELVETICA_17.ascent - Number(yo) - Number(h);
+  const bytes = Math.ceil(Number(w) / 8);
+  let lit = 0;
+  for (let r = 0; r < Number(h); r++) {
+    const bits = parseInt(rows.slice(r * 2 * bytes, (r + 1) * 2 * bytes), 16);
+    for (let x = 0; x < Number(w); x++) {
+      const want = ((bits >>> (8 * bytes - 1 - x)) & 1) === 1;
+      assert.equal(tilePixel(tiles, textX + Number(xo) + x, top + r) > 0, want, `H row ${r} column ${x}`);
+      if (want) lit++;
+    }
+  }
+  assert.ok(lit > 20);
+  assert.equal(fineExports.fineCells('Hi', 'helv17'), Number(adv) + Number(entry(0x69)[0]));
+  assert.equal(fineExports.fineMeasure('helv17')('Hi'), fineExports.fineCells('Hi', 'helv17'));
+  // A wide character is the shared 12 px CJK glyph and 1 px of space; box drawing and Braille take a
+  // figure's width so they join up.
+  assert.equal(fineExports.cellWidth('日', 'helv17'), 13);
+  assert.equal(fineExports.cellWidth('─', 'helv17'), fineExports.cellWidth('0', 'helv17'));
+  // Blank exactly n px: spaces, then hair spaces (1 px each, drawn as nothing).
+  for (const n of [0, 1, 4, 5, 13, 40]) assert.equal(fineExports.fineCells(fineExports.fineBlank(n, 'helv17'), 'helv17'), n);
+  assert.equal(fineExports.fineBlank(3, 'terminus'), '   ');
+  // A Markdown table lines up to the pixel: every '|' of every row at the same x.
+  const table = ['| Font | Line | Note |', '|---|---:|:--:|', '| Helvetica 17 | 18 | sans |', '| Galmuri14 | 21 | wide W |'].join(nl);
+  for (const font of ['helv17', 'galmuri14', 'charter19', 'pixellari', 'terminus']) {
+    const aligned = fineExports.alignMarkdownTables(table, font).split(nl);
+    const bars = row => { const xs = []; let x = 0; for (const ch of row) { if (ch === '|') xs.push(x); x += fineExports.cellWidth(ch, font); } return xs.join(','); };
+    assert.equal(new Set(aligned.map(bars)).size, 1, `${font}: ${aligned.map(bars).join(' / ')}`);
+  }
+  // Left bar: the '/' of your turn gives way to the bar and to blank as wide as the '/', so the text
+  // after it stays where it was.
+  const page = { text: '/ Hello there', userTurns: [1] };
+  const plain = fineExports.renderFineScreen(page, 'helv17', { left: '', right: '' }, 15, 'none');
+  const bar = fineExports.renderFineScreen(page, 'helv17', { left: '', right: '' }, 15, 'bar');
+  const slash = fineExports.fineCells('/', 'helv17');
+  for (let y = 4; y < 4 + 18; y++) for (let x = textX + slash; x < 300; x++) assert.equal(tilePixel(bar, x, y), tilePixel(plain, x, y), `x ${x} y ${y}`);
+  let barInk = 0;
+  for (let y = 4; y < 4 + 18; y++) for (let x = textX; x < textX + slash; x++) if (tilePixel(bar, x, y)) barInk++;
+  assert.ok(barInk >= 18 * 2, 'the bar fills the marker column');
+});
+
 test('user turn background follows wrapped and indented rows across pages without affecting other pixels', async () => {
   // Halo off: this test checks every pixel of the band itself.
   const h = await moduleHarness({ storage: { 'reader-text': 'terminus', 'reader-turn-bg': 'dots2', 'reader-halo': 'off' } });
@@ -2847,7 +2932,8 @@ test('Backgrounds menu: Compare first, Lines 1/3 by default, page-two options sa
   // the rows), which shows it in UW ttyp0 8x15.
   for (const font of fineExports.FINE_FONTS) {
     const used = fineExports.backgroundComparisonFont(font);
-    assert.equal(used, font === 'ttyp17' ? 'ttyp15' : font, font);
+    // 17 rows fit lines of 15 px: a proportional font (16-24 px lines) shows them in UW ttyp0 8x15.
+    assert.equal(used, fineExports.isProportional(font) ? 'ttyp15' : font, font);
     const { line: fontLine } = fineExports.fineLayout(used);
     assert.ok(4 + count * (fontLine + fineExports.backgroundGap(used)) + 8 + fontLine <= 287, font);
   }
@@ -3464,23 +3550,51 @@ test('images: Chat photos are numbered rows and open from the page; Coding scree
 test('Compare fonts: every sample sentence starts at one x, where the glasses start Native text\'s', () => {
   // Eugene, 2026-11-28: "make the quick brown fox sentence a line on its left side so the quick all
   // lines up". Each pixel row's first ink right of its label is the Q of "Quick", at the given x.
+  // Eugene, 2026-11-29: "the font names are not left aligned, make them all left aligned with
+  // native": every label's ink starts where Native's does (x 14, after its 10 px '>'), and the '>'
+  // of the marked row where Native's does (x 4), or left of it when the font's '>' is wider.
   const sampleX = 4 + textExports.glassTextWidth('>Native ~10x27  ');
+  const labelX = 4 + textExports.glassTextWidth('>');
   assert.equal(textExports.glassTextWidth('>'), textExports.glassTextWidth('  '), "the '>' marker does not move the native sentence");
-  const tiles = fineExports.renderFontComparison(15, 0, true, sampleX);
-  const screen = new Uint8Array(576 * 288);
-  fineExports.FINE_TILES.forEach((tile, i) => {
-    for (let y = 0; y < tile.height; y++) for (let x = 0; x < tile.width; x++) screen[(tile.yPosition + y) * 576 + tile.xPosition + x] = tiles[i][y * tile.width + x];
-  });
-  let y = 4 + fineExports.NATIVE_COMPARE_ROW;
-  for (const font of fineExports.FONTS_BY_SIZE) {
-    const { line } = fineExports.fineLayout(font);
-    let first = 576;
-    // The labels end well before x 150 in every font; the frame is at x 0 and 575.
-    for (let yy = y; yy < y + line; yy++) for (let x = 150; x < 570; x++) if (screen[yy * 576 + x]) { first = Math.min(first, x); break; }
-    assert.ok(first >= sampleX && first <= sampleX + 1, `${font}: sample starts at ${first}, want ${sampleX}`);
-    y += line + 2;
+  assert.deepEqual([labelX, sampleX], [fineExports.COMPARE_LABEL_X, 153]);
+  // 22 fonts on two pages under the Native row; the page counter shows on the back row.
+  const pages = fineExports.fontComparisonPages(true);
+  assert.deepEqual([...pages.flat()], [...fineExports.FONTS_BY_SIZE]);
+  assert.deepEqual([...pages.map(fonts => fonts.length)], [10, 12]);
+  const ink = (screen, x0, x1, y0, y1) => {
+    let first = Infinity, last = -1;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (screen[y * 576 + x]) { first = Math.min(first, x); last = Math.max(last, x); }
+    return [first, last];
+  };
+  for (const fonts of pages) for (const marked of [fonts[0], fonts.at(-1)]) {
+    const tiles = fineExports.renderFontComparison(15, fineExports.FONTS_BY_SIZE.indexOf(marked), true, sampleX, labelX, 4);
+    const screen = new Uint8Array(576 * 288);
+    fineExports.FINE_TILES.forEach((tile, i) => {
+      for (let y = 0; y < tile.height; y++) for (let x = 0; x < tile.width; x++) screen[(tile.yPosition + y) * 576 + tile.xPosition + x] = tiles[i][y * tile.width + x];
+    });
+    let y = 4 + fineExports.NATIVE_COMPARE_ROW;
+    for (const font of fonts) {
+      const { line } = fineExports.fineLayout(font);
+      const { markerAt, labelAt, end } = fineExports.compareLabel(font, labelX, 4);
+      // The label: its ink from x 14, ending left of the sample sentence with room for two spaces.
+      const [labelFirst, labelLast] = ink(screen, labelX - 1, 150, y, y + line);
+      assert.equal(labelFirst, labelX, `${font}: label ink starts at ${labelFirst}`);
+      assert.ok(labelLast < end && end + fineExports.fineCells('  ', font) * fineExports.unitOf(font) <= sampleX, `${font}: label ends at ${end}`);
+      assert.ok(labelAt <= labelX, font);
+      // The '>' only on the marked row: from x 4 (x 2 at the earliest), and clear of the label.
+      const [markFirst, markLast] = ink(screen, 1, labelX - 1, y, y + line);
+      if (font === marked) {
+        assert.ok(markFirst >= 2 && markFirst <= 4 && markLast < labelX - 1, `${font}: '>' at ${markFirst}-${markLast} (drawn from ${markerAt})`);
+      } else assert.equal(markLast, -1, `${font}: no '>'`);
+      // The sample: its first ink exactly at Native's x (each font's Q bearing taken off).
+      const [first] = ink(screen, 150, 570, y, y + line);
+      assert.equal(first, sampleX, `${font}: sample starts at ${first}, want ${sampleX}`);
+      y += line + 2;
+    }
   }
-  assert.ok(sampleX > 150 && sampleX < 260, `sample x ${sampleX}`);
+  // Native marked (row -1): the first page.
+  assert.equal(JSON.stringify(fineExports.renderFontComparison(15, -1, true, sampleX, labelX, 4)),
+    JSON.stringify(fineExports.renderFontComparison(15, 999, true, sampleX, labelX, 4)));
 });
 
 test('Compare fonts has Native text as its first row, drawn by the glasses above the tiles', async () => {

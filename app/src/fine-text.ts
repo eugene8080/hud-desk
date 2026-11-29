@@ -3,11 +3,12 @@
 // row) is drawn on the phone and sent as four greyscale image tiles: the SDK
 // maximum of four images, each 288x144, together exactly the 576x288 canvas.
 //
-// Every font is a fixed cell of whole pixels, copied pixel-exact from a glyph
-// table (app/src/fonts/glyphs.ts): no canvas text and no anti-aliasing.
-// All monospace, each at its own native pixel grid (the G2 shows the 576x288
-// canvas 1:1, confirmed with the display test pattern on 2026-11-09):
-// cell sizes below; a page is as many whole cells as fit inside the 1px frame.
+// Every glyph is whole pixels, copied pixel-exact from a glyph table: no canvas text and no
+// anti-aliasing, each font at its own native pixel grid (the G2 shows the 576x288 canvas 1:1,
+// confirmed with the display test pattern on 2026-11-09). Monospace fonts (app/src/fonts/glyphs.ts)
+// are a fixed cell; a page is as many whole cells as fit inside the 1px frame. Proportional fonts
+// (app/src/fonts/proportional.ts, since 2026-11-29) give each glyph its own advance and ink box and
+// wrap by pixel width, like native text.
 // Bitmap fonts come from their BDF files, outline pixel fonts are rasterised at their own pixel grid,
 // JetBrains Mono by FreeType in monochrome mode (see scripts/build-fine-fonts.py).
 // Missing characters: box drawing as geometric lines and Braille as dots, both
@@ -15,26 +16,56 @@
 // to on/off pixels. East Asian wide characters take two cells.
 import { getLang, t } from './i18n';
 import { readerPages, type ReaderPage } from './text';
-import { DEPARTURE_MONO, TERMINUS, GOHU, SCIENTIFICA, FIXED, FIXED14, TTYP0_15, TTYP0_17, CJK_12 } from './fonts/glyphs';
+import { DEPARTURE_MONO, TERMINUS, GOHU, SCIENTIFICA, FIXED, FIXED14, TTYP0_15, CJK_12 } from './fonts/glyphs';
+import { PIXELLARI_16, CRONYX_17, HELVETICA_17, UTOPIA_17, SCHOOLBOOK_17, LUCIDA_SANS_17, TIMES_18, TIMES_20, CHARTER_19,
+  LUCIDA_BRIGHT_17, HELVETICA_18, SCHOOLBOOK_18, HELVETICA_20, CRONYX_20, GALMURI_14 } from './fonts/proportional';
 
-// Menu order: narrowest cell first, then by height, then by letter size (Misc Fixed 7x14's capitals
-// are 10 px, Departure 7x14's 8). (2026-11-10: Spleen, Monogram, Cozette, Pixeloid Mono and
-// JetBrains Mono removed at the user's request. 2026-11-29: Misc Fixed 7x14, UW ttyp0 8x15 and
-// UW ttyp0 9x17 added, Eugene's steps 4-6 of the font ladder, scripts/font-ladder.mjs: capitals
-// 10, 10 and 11 px, one more pixel of letter or advance per step.)
-const TABLES = {
+// Menu order: smallest first. Monospace fonts by cell, then height, then letter size (Misc Fixed
+// 7x14's capitals are 10 px, Departure 7x14's 8). (2026-11-10: Spleen, Monogram, Cozette, Pixeloid
+// Mono and JetBrains Mono removed at the user's request. 2026-11-29: Misc Fixed 7x14, UW ttyp0 8x15
+// and UW ttyp0 9x17 added, Eugene's steps 4-6 of the font ladder, scripts/font-ladder.mjs.)
+const CELL_TABLES = {
   scientifica: SCIENTIFICA, gohu: GOHU, terminus: TERMINUS, fixed: FIXED, departure: DEPARTURE_MONO,
-  fixed14: FIXED14, ttyp15: TTYP0_15, ttyp17: TTYP0_17,
+  fixed14: FIXED14, ttyp15: TTYP0_15,
 };
+// Proportional pixel fonts (Eugene, 2026-11-29, after the font ladder's proportional section: 'UW
+// ttyp0 9x17 is too wide, replace it with something else; add the rest of your fonts, I will decide
+// on the next turn'). UW ttyp0 9x17 is out of the app (its table stays in glyphs.ts for the review
+// page); these are the page's 15 proportional fonts that do not overshoot native (capitals <= 16,
+// average advance <= native's, line <= 27), by capital height then average advance: Pixellari
+// (capitals 11, UW ttyp0 9x17's height at 84 % of native's width) up to Galmuri14 (14, 97 %).
+// Built by scripts/build-prop-fonts.py from their BDFs, glyphs unchanged.
+const PROP_TABLES = {
+  pixellari: PIXELLARI_16, cronyx17: CRONYX_17, helv17: HELVETICA_17, utopia17: UTOPIA_17, ncs17: SCHOOLBOOK_17,
+  lusans17: LUCIDA_SANS_17, times18: TIMES_18, times20: TIMES_20, charter19: CHARTER_19, lubright17: LUCIDA_BRIGHT_17,
+  helv18: HELVETICA_18, ncs18: SCHOOLBOOK_18, helv20: HELVETICA_20, cronyx20: CRONYX_20, galmuri14: GALMURI_14,
+};
+const TABLES = { ...CELL_TABLES, ...PROP_TABLES };
 export type FineFont = keyof typeof TABLES;
 export const FINE_FONTS = Object.keys(TABLES) as FineFont[];
+export const isProportional = (font: FineFont) => Object.prototype.hasOwnProperty.call(PROP_TABLES, font);
+// The layout unit every count below is in (columns, cells, maxCells): one cell of a monospace font,
+// one pixel of a proportional one. So the cell arithmetic of the monospace fonts serves both, with a
+// proportional character `advance` units wide (cellWidth).
+export const unitOf = (font: FineFont) => isProportional(font) ? 1 : (TABLES[font] as { width: number }).width;
 const NAMES: Record<FineFont, string> = {
   scientifica: 'Scientifica', gohu: 'GohuFont', terminus: 'Terminus', fixed: 'Misc Fixed', departure: 'Departure',
-  fixed14: 'Misc Fixed', ttyp15: 'UW ttyp0', ttyp17: 'UW ttyp0',
+  fixed14: 'Misc Fixed', ttyp15: 'UW ttyp0',
+  // Proportional fonts: the family, and its X11 pixel size where the app has more than one size of
+  // it ('Helvetica 17' is the review page's 'Helvetica 17px'). Short, so that in its own font every
+  // label ends left of Native's sample sentence on Compare fonts (x 153): 'Lucida Bright 17px' ended
+  // at 168, hence no 'px' and no size for a family in one size; Cronyx Helvetica and New Century
+  // Schoolbook are shortened.
+  pixellari: 'Pixellari', cronyx17: 'Cronyx 17', helv17: 'Helvetica 17', utopia17: 'Utopia',
+  ncs17: 'Schoolbook 17', lusans17: 'Lucida Sans', times18: 'Times 18', times20: 'Times 20',
+  charter19: 'Charter', lubright17: 'Lucida Bright', helv18: 'Helvetica 18', ncs18: 'Schoolbook 18',
+  helv20: 'Helvetica 20', cronyx20: 'Cronyx 20', galmuri14: 'Galmuri14',
 };
 // 'Cozette 6x13': short name and native cell. The glasses menu truncates labels
-// beyond about 210px, so names are short (Pixeloid Mono -> Pixeloid).
-export const fineLabel = (font: FineFont) => `${NAMES[font]} ${TABLES[font].width}x${TABLES[font].height}`;
+// beyond about 210px, so names are short (Pixeloid Mono -> Pixeloid). A proportional font has no
+// cell: its name carries its size.
+export const fineLabel = (font: FineFont) => isProportional(font) ? NAMES[font]
+  : `${NAMES[font]} ${unitOf(font)}x${TABLES[font].height}`;
 // User-turn backgrounds. Ink 1 is the panel's lowest step, so every dimmer option lights only part
 // of the band at Ink 1. Fill fractions come from one 4x4 ordered (Bayer) dither in absolute screen
 // coordinates, so they read as an even, finer grey. Eugene, 2026-11-27 (second pass): Ink 5/8, Ink
@@ -161,23 +192,29 @@ export const FINE_TILES = [0, 1, 2, 3].map(i => ({ xPosition: (i % 2) * 288, yPo
 // 6px cells leave less than one cell, centred.
 const TOP = 4, FRAME = 1;
 const INNER = SCREEN.width - 2 * FRAME;
+// A proportional font's text keeps 2 px from the frame on each side (glyphs with no left bearing
+// would touch it), the margin most monospace fonts get from centring their cells.
+const PROP_MARGIN = 2;
 export function fineLayout(font: FineFont) {
-  const { width: cell, height: line } = TABLES[font];
+  const cell = unitOf(font), line = TABLES[font].height;
   const statusY = SCREEN.height - FRAME - 2 - line;
   const dividerY = statusY - 3;
   const rows = Math.floor((dividerY - 2 - TOP) / line);
-  const columns = Math.floor(INNER / cell);
+  const columns = isProportional(font) ? INNER - 2 * PROP_MARGIN : Math.floor(INNER / cell);
   const textWidth = columns * cell;
   const textX = FRAME + Math.floor((INNER - textWidth) / 2);
   return { cell, line, rows, columns, textWidth, textX, statusY, dividerY };
 }
 
+// Monospace glyphs: one row value per cell row, bit (cell width - 1) of the row = leftmost pixel
+// (one byte a row up to 8 px, two bytes beyond).
 const parsed = new Map<FineFont, Map<number, number[]>>();
 function glyph(font: FineFont, code: number): number[] | undefined {
+  if (isProportional(font)) return undefined;
   let table = parsed.get(font);
   if (!table) {
     table = new Map();
-    const digits = TABLES[font].width > 8 ? 4 : 2;
+    const digits = unitOf(font) > 8 ? 4 : 2;
     for (const entry of TABLES[font].glyphs.split(';')) {
       const [hex, rows] = entry.split(':');
       table.set(parseInt(hex, 16), Array.from({ length: rows.length / digits }, (_, i) => parseInt(rows.slice(i * digits, i * digits + digits), 16)));
@@ -186,6 +223,34 @@ function glyph(font: FineFont, code: number): number[] | undefined {
   }
   return table.get(code);
 }
+
+// Proportional glyphs: the pen moves `adv` px; the ink box is w x h with its bottom-left corner
+// (xo, yo) from the pen position on the baseline, as in the BDF. Rows are whole bytes, high bit of
+// the first byte = leftmost pixel (at most 32 px wide, so `>>>` reads them as unsigned).
+type PropGlyph = { adv: number; w: number; h: number; xo: number; yo: number; rows: number[] };
+const propParsed = new Map<FineFont, Map<number, PropGlyph>>();
+function propGlyph(font: FineFont, code: number): PropGlyph | undefined {
+  if (!isProportional(font)) return undefined;
+  let table = propParsed.get(font);
+  if (!table) {
+    table = new Map();
+    for (const entry of TABLES[font].glyphs.split(';')) {
+      const [hex, rest] = entry.split(':');
+      const [adv, w, h, xo, yo, rows] = rest.split(',');
+      const digits = 2 * Math.ceil(Number(w) / 8);
+      table.set(parseInt(hex, 16), { adv: Number(adv), w: Number(w), h: Number(h), xo: Number(xo), yo: Number(yo),
+        rows: Array.from({ length: Number(h) }, (_, i) => parseInt(rows.slice(i * digits, i * digits + digits), 16)) });
+    }
+    propParsed.set(font, table);
+  }
+  return table.get(code);
+}
+// Box drawing, Braille and characters the font lacks take the width of a figure in a proportional
+// font (its digits share one advance), so box-drawn tables join up and line up.
+const figureWidth = (font: FineFont) => propGlyph(font, 0x30)?.adv ?? 8;
+// One pixel of blank in a proportional font: pads a Markdown table cell or a replaced marker to an
+// exact pixel width (fineBlank).
+const HAIR_SPACE = 0x200a;
 
 // Every small font shares a 12x12 CJK table with Hong Kong glyph forms, Big5
 // level 1, common Cantonese and the existing JIS level 1 and kana coverage.
@@ -207,7 +272,12 @@ function wideGlyph(code: number): number[] | undefined {
 // combining marks and joiners; one otherwise. In a font whose two cells are narrower than the
 // 12 px CJK glyph (Scientifica 5x11: 10 px), a wide character takes three cells, else its strokes
 // run into the next character (seen on the 2026-11-27 store screenshot).
-const wideCells = (font?: FineFont) => (font && 2 * TABLES[font].width < WIDE.width ? 3 : 2);
+const wideCells = (font?: FineFont) => (font && 2 * unitOf(font) < WIDE.width ? 3 : 2);
+// A proportional font gives a wide character the 12 px glyph and one pixel of space.
+const PROP_WIDE = WIDE.width + 1;
+const isWide = (c: number) => (c >= 0x1100 && c <= 0x115f) || (c >= 0x2e80 && c <= 0xa4cf) || (c >= 0xac00 && c <= 0xd7a3) ||
+  (c >= 0xf900 && c <= 0xfaff) || (c >= 0xfe30 && c <= 0xfe4f) || (c >= 0xff00 && c <= 0xff60) ||
+  (c >= 0xffe0 && c <= 0xffe6) || (c >= 0x1f300 && c <= 0x1faff) || (c >= 0x20000 && c <= 0x3fffd);
 // Light, heavy, double and rounded box drawing share one single-pixel line style.
 const BOX: Record<string, string> = {};
 for (const [chars, arms] of [
@@ -216,19 +286,47 @@ for (const [chars, arms] of [
   ['┼╋╬┽┾┿╀╁╂╃╄╅╆╇╈╉╊╪╫', 'udlr'], ['╴', 'l'], ['╶', 'r'], ['╵', 'u'], ['╷', 'd'], ['▶►', 'lr>'],
 ] as const) for (const c of chars) BOX[c] = arms;
 
+// Width of one character in layout units (unitOf): monospace cells, or a proportional font's pixels.
 export function cellWidth(ch: string, font?: FineFont): number {
   const c = ch.codePointAt(0) || 0;
   if (/\p{Mn}|\p{Me}|‍|️/u.test(ch)) return 0;
-  if ((c >= 0x1100 && c <= 0x115f) || (c >= 0x2e80 && c <= 0xa4cf) || (c >= 0xac00 && c <= 0xd7a3) ||
-      (c >= 0xf900 && c <= 0xfaff) || (c >= 0xfe30 && c <= 0xfe4f) || (c >= 0xff00 && c <= 0xff60) ||
-      (c >= 0xffe0 && c <= 0xffe6) || (c >= 0x1f300 && c <= 0x1faff) || (c >= 0x20000 && c <= 0x3fffd)) return wideCells(font);
-  return 1;
+  const prop = font !== undefined && isProportional(font);
+  if (isWide(c)) return prop ? PROP_WIDE : wideCells(font);
+  if (!prop) return 1;
+  if (c === HAIR_SPACE) return 1;
+  return propGlyph(font, c)?.adv ?? figureWidth(font);
 }
 // Without a font, wide characters count two cells (labels and status rows); pass the font where
-// text is drawn in it so wrapping and table padding match what text() draws.
+// text is drawn in it so wrapping and table padding match what text() draws (a proportional font
+// needs it: its units are pixels).
 export const fineCells = (text: string, font?: FineFont) => { let n = 0; for (const ch of text) n += cellWidth(ch, font); return n; };
 // Width in pixels for the reader's word wrap (readerPages measures in pixels).
-export const fineMeasure = (font: FineFont) => (text: string) => fineCells(text, font) * TABLES[font].width;
+export const fineMeasure = (font: FineFont) => (text: string) => fineCells(text, font) * unitOf(font);
+// Blank space exactly `units` wide: spaces in a monospace font; in a proportional one as many
+// spaces as fit, then one hair space (U+200A, 1 px, drawn as nothing) per remaining pixel.
+export function fineBlank(units: number, font?: FineFont): string {
+  if (units <= 0) return '';
+  if (!font || !isProportional(font)) return ' '.repeat(units);
+  const space = cellWidth(' ', font), n = Math.floor(units / space);
+  return ' '.repeat(n) + String.fromCodePoint(HAIR_SPACE).repeat(units - n * space);
+}
+// The ink columns of a character relative to its pen position, [first, last]; null when blank or
+// not in the font's table.
+export function inkSpan(font: FineFont, ch: string): [number, number] | null {
+  const code = ch.codePointAt(0) || 0;
+  let lo = Infinity, hi = -Infinity;
+  const g = propGlyph(font, code);
+  if (g) {
+    const bits = 8 * Math.ceil(g.w / 8);
+    for (const row of g.rows) for (let x = 0; x < g.w; x++) if ((row >>> (bits - 1 - x)) & 1) { lo = Math.min(lo, g.xo + x); hi = Math.max(hi, g.xo + x); }
+  } else {
+    const rows = glyph(font, code);
+    if (!rows) return null;
+    const cw = unitOf(font), high = cw > 8 ? 0x8000 : 0x80;
+    for (const row of rows) for (let x = 0; x < cw; x++) if (row & (high >> x)) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
+  }
+  return lo <= hi ? [lo, hi] : null;
+}
 
 class Surface {
   readonly pixels = new Uint8ClampedArray(SCREEN.width * SCREEN.height);
@@ -274,26 +372,34 @@ class Surface {
   // Draw text from (x, y) in whole cells; stops at maxCells. Returns cells used. `level` lets one
   // row be dimmer than the rest (Dim replies); it defaults to the screen's ink.
   text(text: string, x: number, y: number, maxCells: number, level = this.ink): number {
-    const { width: cw, height: ch } = TABLES[this.font];
+    const cw = unitOf(this.font), ch = TABLES[this.font].height, ascent = TABLES[this.font].ascent;
     let col = 0;
     for (const c of text) {
       const cells = cellWidth(c, this.font);
       if (cells === 0) continue;
       if (col + cells > maxCells) break;
       const px = x + col * cw, code = c.codePointAt(0) || 0;
-      const bitmap = glyph(this.font, code);
-      const wide = !bitmap && cells >= 2 ? wideGlyph(code) : undefined;
-      if (bitmap) {
+      const prop = propGlyph(this.font, code);
+      const bitmap = prop ? undefined : glyph(this.font, code);
+      const wide = !prop && !bitmap && isWide(code) ? wideGlyph(code) : undefined;
+      if (prop) {
+        // From the pen position on the baseline: an accent above the ascent draws over the line
+        // above, as X11 draws these fonts (the glyphs stay as their BDF has them).
+        const bits = 8 * Math.ceil(prop.w / 8), top = y + ascent - prop.yo - prop.h;
+        for (let gy = 0; gy < prop.h; gy++) for (let gx = 0; gx < prop.w; gx++)
+          if ((prop.rows[gy] >>> (bits - 1 - gx)) & 1) this.set(px + prop.xo + gx, top + gy, level);
+      } else if (bitmap) {
         const high = cw > 8 ? 0x8000 : 0x80;
         for (let gy = 0; gy < bitmap.length; gy++) for (let gx = 0; gx < cw; gx++) if (bitmap[gy] & (high >> gx)) this.set(px + gx, y + gy, level);
       } else if (wide) {
-        // Baseline-aligned to this font; centred in its two- or three-cell box (11 used columns).
-        const dy = TABLES[this.font].ascent - WIDE.ascent, dx = Math.max(0, (cells * cw - 11) >> 1);
-        for (let gy = 0; gy < wide.length; gy++) for (let gx = 0; gx < 16; gx++) if (wide[gy] & (0x8000 >> gx)) this.set(px + dx + gx, y + dy + gy);
+        // Baseline-aligned to this font; centred in its box (two or three cells, or 13 px in a
+        // proportional font; 11 used columns).
+        const dy = ascent - WIDE.ascent, dx = Math.max(0, (cells * cw - 11) >> 1);
+        for (let gy = 0; gy < wide.length; gy++) for (let gx = 0; gx < 16; gx++) if (wide[gy] & (0x8000 >> gx)) this.set(px + dx + gx, y + dy + gy, level);
       } else if (BOX[c]) {
-        this.box(BOX[c], px, y, cw, ch);
+        this.box(BOX[c], px, y, cells * cw, ch);
       } else if (code >= 0x2800 && code <= 0x28ff) {
-        this.braille(code - 0x2800, px, y, cw, ch);
+        this.braille(code - 0x2800, px, y, cells * cw, ch);
       } else if (c.trim()) {
         const ctx = this.ctx();
         ctx.font = `${ch - 2}px monospace`;
@@ -358,6 +464,8 @@ class Surface {
 export const SCANNER_SEGMENTS = 8;
 const SCANNER_SEGMENT = 5, SCANNER_GAP = 1, SCANNER_LEVELS = [255, 176, 112, 64];
 export const SCANNER_WIDTH = SCANNER_SEGMENTS * (SCANNER_SEGMENT + SCANNER_GAP) - SCANNER_GAP;
+// Units the scanner takes in the status row: its width rounded up to whole units, then a space.
+export const scannerCells = (font: FineFont) => Math.ceil(SCANNER_WIDTH / unitOf(font)) + fineCells(' ', font);
 export function scannerLevels(frame: number): number[] {
   const period = 2 * (SCANNER_SEGMENTS - 1);
   const step = ((frame % period) + period) % period;
@@ -376,14 +484,16 @@ function drawTurnRows(s: Surface, page: ReaderPage, top: number, background: Tur
   region: { textX: number; textWidth: number; columns: number } = fineLayout(s.font), halo = false) {
   const { line, rows } = fineLayout(s.font);
   const { textX, textWidth, columns } = region;
-  const cell = TABLES[s.font].width;
+  const cell = unitOf(s.font);
   const lines = page.text.split('\n').slice(0, rows);
   // Keep at least one ink step between the letters and the background at low brightness.
   const want = background === 'frame' ? 2 : background === 'bar' ? BAR_INK : background === 'underline' ? UNDERLINE_INK : 1;
   const ink = Math.max(0, Math.min(inkByte(want), s.ink - inkByte(1)));
-  // Left bar: the '/' that opens a turn of yours gives way to the bar.
+  // Left bar: the '/' that opens a turn of yours gives way to the bar, and to blank exactly as wide
+  // (a proportional font's space is not the width of its '/').
+  const slash = fineCells('/', s.font);
   const shown = background === 'bar' && ink > 0
-    ? lines.map((row, r) => page.userTurns[r] && row.startsWith('/') ? ' ' + row.slice(1) : row) : lines;
+    ? lines.map((row, r) => page.userTurns[r] && row.startsWith('/') ? fineBlank(slash, s.font) + row.slice(1) : row) : lines;
   if (background === 'frame' && ink > 0) {
     // One outline per run of your messages: a row is inside when it is yours, or blank between two
     // rows of yours. Sides on every inside row, top where the run starts, bottom where it ends.
@@ -406,7 +516,7 @@ function drawTurnRows(s: Surface, page: ReaderPage, top: number, background: Tur
       if (r === lines.length - 1 || !framed[r + 1]) s.rect(textX, y + line - 1, textWidth, 1, ink);
     });
   } else if (background === 'bar' && ink > 0) {
-    const width = Math.max(2, cell - 2), x = textX + ((cell - width) >> 1);
+    const mark = slash * cell, width = Math.max(2, mark - 2), x = textX + ((mark - width) >> 1);
     lines.forEach((_, r) => { if (page.userTurns[r]) s.rect(x, top + r * line, width, line, ink); });
   } else if (!MARKS.includes(background) && ink > 0) {
     lines.forEach((_, r) => {
@@ -418,9 +528,10 @@ function drawTurnRows(s: Surface, page: ReaderPage, top: number, background: Tur
   shown.forEach((row, r) => {
     const cells = s.text(row, textX, top + r * line, columns, background === 'dimreplies' && !page.userTurns[r] ? dim : s.ink);
     if (background === 'underline' && ink > 0 && page.userTurns[r] && row.trim()) {
-      // Under the letters only: from the first to the last non-space cell of the row.
-      const start = row.length - row.trimStart().length;
-      s.rect(textX + start * cell, top + r * line + line - 1, Math.max(0, cells - start - (row.length - row.trimEnd().length)) * cell, 1, ink);
+      // Under the letters only: from the first to the last non-space character of the row.
+      const start = fineCells(row.slice(0, row.length - row.trimStart().length), s.font);
+      const trail = fineCells(row.slice(row.trimEnd().length), s.font);
+      s.rect(textX + start * cell, top + r * line + line - 1, Math.max(0, cells - start - trail) * cell, 1, ink);
     }
   });
   // Halo: background pixels within HALO_RADIUS of a letter go dark. A letter pixel is brighter than
@@ -456,15 +567,15 @@ export function renderFineScreen(page: ReaderPage, font: FineFont, status: FineS
   s.frame();
   drawTurnRows(s, page, TOP, background, undefined, halo);
   s.rect(textX, dividerY, textWidth, 1);
-  const rightCells = Math.min(fineCells(status.right), columns);
-  s.text(status.right, textX + (columns - rightCells) * TABLES[font].width, statusY, rightCells);
-  const leftCells = Math.max(0, columns - rightCells - 1);
+  const rightCells = Math.min(fineCells(status.right, font), columns);
+  s.text(status.right, textX + (columns - rightCells) * unitOf(font), statusY, rightCells);
+  const leftCells = Math.max(0, columns - rightCells - fineCells(' ', font));
   if (status.scanner === undefined) s.text(status.left, textX, statusY, leftCells);
   else {
     // 'Opus5.5 [scanner] Thinking...': the model stays put, the light sweeps.
-    const cw = TABLES[font].width;
+    const cw = unitOf(font);
     const modelCells = status.model ? s.text(`${status.model} `, textX, statusY, leftCells) : 0;
-    const x0 = textX + modelCells * cw, barCells = Math.ceil(SCANNER_WIDTH / cw) + 1;
+    const x0 = textX + modelCells * cw, barCells = scannerCells(font);
     const h = Math.max(3, Math.floor(line / 3)), y0 = statusY + Math.floor((line - h) / 2);
     scannerLevels(status.scanner).forEach((step, i) => { if (step) s.rect(x0 + i * (SCANNER_SEGMENT + SCANNER_GAP), y0, SCANNER_SEGMENT, h, Math.round(step * s.ink / 255)); });
     s.text(status.left, x0 + barCells * cw, statusY, Math.max(0, leftCells - modelCells - barCells));
@@ -495,27 +606,72 @@ export const fontSample = () => getLang() === 'ja' ? FONT_SAMPLE_JA : FONT_SAMPL
 export const NATIVE_SIZE = '~10x27';
 // Largest first, as Compare fonts lists them under Native text (Eugene, 2026-11-27).
 export const FONTS_BY_SIZE: FineFont[] = [...FINE_FONTS].reverse();
+// Compare fonts holds more fonts than one screen (22 since 2026-11-29): they go on pages, every
+// page under the Native row (the reference stays on screen) and above the rule and the back row.
+// The back row is drawn in the first font 8 px under the last row's gap, inside the frame.
+const COMPARE_GAP = 2;
+const compareTop = (nativeRow: boolean) => TOP + (nativeRow ? NATIVE_COMPARE_ROW : 0);
+const COMPARE_BOTTOM = SCREEN.height - FRAME - 8 - TABLES[FINE_FONTS[0]].height;
+export function fontComparisonPages(nativeRow = true): FineFont[][] {
+  const pages: FineFont[][] = [[]];
+  let y = compareTop(nativeRow);
+  for (const font of FONTS_BY_SIZE) {
+    const step = TABLES[font].height + COMPARE_GAP;
+    if (y + step > COMPARE_BOTTOM && pages[pages.length - 1].length) { pages.push([]); y = compareTop(nativeRow); }
+    pages[pages.length - 1].push(font);
+    y += step;
+  }
+  return pages;
+}
+// Where the glasses draw Native's row in Compare fonts (FINE_NATIVE_ROW in main.ts): '>' from x 4,
+// the label from x 14 (store screenshot 18-compare-fonts: ink at 4-10 and from 14). The app passes
+// the positions it computes; these are the same numbers.
+export const COMPARE_MARKER_X = 4, COMPARE_LABEL_X = 14;
+// Each font's label starts its ink at labelX, Native's left edge (Eugene, 2026-11-29: "the font
+// names are not left aligned, make them all left aligned with native"); its '>' starts where
+// Native's does, or further left when that would come within 3 px of the label (as Native's does).
+export function compareLabel(font: FineFont, labelX = COMPARE_LABEL_X, markerX = COMPARE_MARKER_X) {
+  const label = fineLabel(font);
+  const labelAt = labelX - (inkSpan(font, label[0])?.[0] ?? 0);
+  const [markLeft, markRight] = inkSpan(font, '>') ?? [0, 0];
+  // Never on the frame: a wide '>' (Charter's is 11 px) starts at x 2 and comes closer to its label.
+  const markerAt = Math.max(FRAME + 1 - markLeft, Math.min(markerX - markLeft, labelX - 4 - markRight));
+  return { label, labelAt, markerAt, end: labelAt + fineCells(label, font) * unitOf(font) };
+}
 // sampleX: where every row's sample sentence starts, so "Quick" lines up down the page (Eugene,
 // 2026-11-28); the app passes the x where the glasses draw Native text's sentence. The sentence never
-// starts left of the end of any row's label (its '>', the label and two spaces, in that row's own
-// font: 'UW ttyp0 9x17' ends at x 148, left of Native's sentence at about 151).
-export function renderFontComparison(level = INK_MAX, selected = -1, nativeRow = false, sampleX = 0): number[][] {
+// starts left of the end of any row's label plus two spaces, on any page, so it stays put from page
+// to page (Native's sentence starts at x 153; see the label widths above NAMES).
+export const compareSampleStart = (labelX = COMPARE_LABEL_X, markerX = COMPARE_MARKER_X) =>
+  Math.max(...FONTS_BY_SIZE.map(font => compareLabel(font, labelX, markerX).end + fineCells('  ', font) * unitOf(font)));
+export function renderFontComparison(level = INK_MAX, selected = -1, nativeRow = false, sampleX = 0,
+  labelX = COMPARE_LABEL_X, markerX = COMPARE_MARKER_X): number[][] {
   const s = new Surface(FINE_FONTS[0], inkByte(level));
   s.frame();
-  const labelEnd = Math.max(...FONTS_BY_SIZE.map(font => fineLayout(font).textX + (1 + fineLabel(font).length + 2) * TABLES[font].width));
-  const x0 = Math.max(labelEnd, sampleX);
-  let y = TOP + (nativeRow ? NATIVE_COMPARE_ROW : 0);
-  for (const [i, font] of FONTS_BY_SIZE.entries()) {
+  const pages = fontComparisonPages(nativeRow);
+  // The page with the marked font; Native (selected -1) and anything else show the first.
+  const page = Math.max(0, pages.findIndex(fonts => fonts.includes(FONTS_BY_SIZE[selected])));
+  const x0 = Math.max(compareSampleStart(labelX, markerX), sampleX);
+  let y = compareTop(nativeRow);
+  for (const font of pages[page]) {
     s.font = font;
     const layout = fineLayout(font);
-    s.text(`${i === selected ? '>' : ' '}${fineLabel(font)}`, layout.textX, y, layout.columns);
-    s.text(fontSample(), x0, y, Math.max(0, Math.floor((layout.textX + layout.textWidth - x0) / TABLES[font].width)));
-    y += TABLES[font].height + 2;
+    const { label, labelAt, markerAt } = compareLabel(font, labelX, markerX);
+    if (font === FONTS_BY_SIZE[selected]) s.text('>', markerAt, y, Infinity);
+    s.text(label, labelAt, y, Infinity);
+    // The sentence's first ink at x0, as the label's (Pixellari's 'Q' starts 2 px into its advance).
+    const sample = fontSample(), sampleAt = x0 - (inkSpan(font, sample[0])?.[0] ?? 0);
+    s.text(sample, sampleAt, y, Math.max(0, Math.floor((layout.textX + layout.textWidth - sampleAt) / unitOf(font))));
+    y += TABLES[font].height + COMPARE_GAP;
   }
   s.font = FINE_FONTS[0];
   const back = fineLayout(s.font);
   s.rect(back.textX, y + 2, back.textWidth, 1);
-  s.text(t('compareBack'), back.textX, y + 8, back.columns);
+  // 'Swipe to choose, ...' and, when there is more than one page, the page number on the right.
+  const where = pages.length > 1 ? `${page + 1}/${pages.length}` : '';
+  const whereCells = fineCells(where, s.font);
+  s.text(t('compareBack'), back.textX, y + 8, back.columns - whereCells - 1);
+  s.text(where, back.textX + (back.columns - whereCells) * unitOf(s.font), y + 8, whereCells);
   return s.tiles();
 }
 
@@ -536,8 +692,8 @@ export function captionTiles(tiles: number[][], caption: string, font: FineFont,
     for (let y = 0; y < tile.height; y++) for (let x = 0; x < tile.width; x++)
       s.pixels[(tile.yPosition + y) * SCREEN.width + tile.xPosition + x] = tiles[i][y * tile.width + x];
   });
-  const { width: cw, height: ch } = TABLES[font];
-  const cells = Math.min(fineCells(caption), Math.floor((SCREEN.width - 8) / cw));
+  const cw = unitOf(font), ch = TABLES[font].height;
+  const cells = Math.min(fineCells(caption, font), Math.floor((SCREEN.width - 8) / cw));
   // Inside the 1px frame, so a text page's border stays whole (Eugene, 2026-11-27).
   const w = cells * cw + 6, h = ch + 3, x = SCREEN.width - FRAME - w, y = SCREEN.height - FRAME - h;
   s.rect(x, y, w, h, 0);
@@ -570,7 +726,7 @@ const overlaps = (a: number[], b: number[], gap = 0) => a[0] < b[2] + gap && b[0
 // collide are thinned; then labels are placed by priority, and a label that would cover one already
 // placed moves up to 3px or is left out.
 export function placeLabels(labels: ChartLabel[]): PlacedLabel[] {
-  const { width: cw, ascent } = TABLES[LABEL_FONT];
+  const cw = unitOf(LABEL_FONT), { ascent } = TABLES[LABEL_FONT];
   const sized: PlacedLabel[] = [];
   for (const label of labels) {
     const width = fineCells(label.text, LABEL_FONT) * cw;
@@ -653,10 +809,12 @@ export type UsageBar = { label: string; percent: number; reset: string };
 export type UsageGroup = { name: string; bars: UsageBar[] };
 export type UsagePage = { title: string; reset: string; groups: UsageGroup[]; note: string; none: string };
 export const usagePercent = (value: number) => `${Math.round(Math.min(100, Math.max(0, value)) * 10) / 10}%`;
-export function renderUsagePage(page: UsagePage, font: FineFont, level = INK_MAX): number[][] {
+export function renderUsagePage(page: UsagePage, readerFont: FineFont, level = INK_MAX): number[][] {
+  // Columns of label, bar, percent and reset time: in a monospace font (gridFont).
+  const font = gridFont(readerFont);
   const s = new Surface(font, inkByte(level));
   s.frame();
-  const { width: cw, height: ch } = TABLES[font];
+  const cw = unitOf(font), ch = TABLES[font].height;
   const { columns, textX } = fineLayout(font);
   const dim = Math.max(inkByte(1), Math.round(s.ink * 0.3 / 17) * 17);
   const bottom = SCREEN.height - FRAME - 2;
@@ -707,18 +865,23 @@ export function renderUsagePage(page: UsagePage, font: FineFont, level = INK_MAX
 // heading never ends a column.
 // Screens with a fixed number of rows draw in the reader's font when it fits, else in the largest
 // smaller font that does (2026-11-29: the keys page's 37 rows in two columns need lines of at most
-// 14 px, so UW ttyp0 8x15 and 9x17 show it in Misc Fixed 7x14; Compare backgrounds' 17 rows fit
-// lines of 15 px, so 9x17 shows it in 8x15).
+// 14 px, so UW ttyp0 8x15 shows it in Misc Fixed 7x14). They are laid out in columns of cells
+// (keys right-aligned, bars, label columns), so they draw in monospace fonts only: a proportional
+// reader font starts from the largest monospace font no taller than it (UW ttyp0 8x15 for all 15).
+const MONO_BY_SIZE = FONTS_BY_SIZE.filter(font => !isProportional(font));
 function fitting(font: FineFont, fits: (font: FineFont) => boolean): FineFont {
-  return FONTS_BY_SIZE.slice(Math.max(0, FONTS_BY_SIZE.indexOf(font))).find(fits) ?? FONTS_BY_SIZE[FONTS_BY_SIZE.length - 1];
+  const start = isProportional(font) ? MONO_BY_SIZE.findIndex(f => TABLES[f].height <= TABLES[font].height) : MONO_BY_SIZE.indexOf(font);
+  return MONO_BY_SIZE.slice(Math.max(0, start)).find(fits) ?? MONO_BY_SIZE[MONO_BY_SIZE.length - 1];
 }
+// The monospace font a grid screen (Usage) draws in for this reader font.
+export const gridFont = (font: FineFont) => fitting(font, () => true);
 const keysPerColumn = (font: FineFont) => Math.floor((SCREEN.height - TOP - 4) / TABLES[font].height);
 export const keysPageFont = (rows: number, font: FineFont) => fitting(font, f => rows + 1 <= 2 * keysPerColumn(f));
 export function renderKeysPage(rows: string[], readerFont: FineFont, level = INK_MAX): number[][] {
   const font = keysPageFont(rows.length, readerFont);
   const s = new Surface(font, inkByte(level));
   s.frame();
-  const { width: cw, height: ch } = TABLES[font];
+  const cw = unitOf(font), ch = TABLES[font].height;
   const { columns, textX } = fineLayout(font);
   const colCells = Math.floor((columns - 2) / 2);
   const perColumn = keysPerColumn(font);
@@ -760,10 +923,10 @@ export function backgroundGap(font: FineFont): number {
   return Math.max(0, Math.min(BACKGROUND_GAP, Math.floor(room / count)));
 }
 export function backgroundComparisonLayout(font: FineFont) {
-  const { width: cell } = TABLES[font];
+  const cell = unitOf(font);
   const { columns, textX, textWidth } = fineLayout(font);
   // One cell for the '>' of the selected row, the label, one cell of space.
-  const labelCells = Math.max(...TURN_BACKGROUNDS.map(option => fineCells(turnBackgroundLabel(option)))) + 2;
+  const labelCells = Math.max(...TURN_BACKGROUNDS.map(option => fineCells(turnBackgroundLabel(option), font))) + 2;
   // The Halo row's label runs across the sample column; only the option labels set the width.
   return { labelCells, sample: { textX: textX + labelCells * cell, textWidth: textWidth - labelCells * cell, columns: columns - labelCells } };
 }
@@ -795,7 +958,8 @@ export function renderBackgroundComparison(readerFont: FineFont, level = INK_MAX
 }
 
 // Markdown tables in replies are padded so their columns line up in the
-// monospace small-text fonts (native text is proportional and cannot align).
+// small-text fonts (native text is proportional and cannot be padded to the pixel). In a
+// proportional pixel font the padding is exact too: spaces, then 1 px hair spaces (fineBlank).
 // A table is a run of '| ... |' rows whose second row is the '|---|:--:|' rule;
 // that rule's colons set each column's alignment. Role prefixes ('> ', '/ ',
 // two-space continuation) are kept. Anything else passes through unchanged.
@@ -817,15 +981,19 @@ export function alignMarkdownTables(text: string, font?: FineFont): string {
       const rule = cells[1][c] ?? '';
       return rule.endsWith(':') ? (rule.startsWith(':') ? 'center' : 'right') : 'left';
     });
+    const dash = fineCells('-', font);
     const widths = Array.from({ length: count }, (_, c) =>
-      Math.max(3, ...cells.filter((_, r) => r !== 1).map(row => fineCells(row[c] ?? '', font))));
+      Math.max(3 * dash, ...cells.filter((_, r) => r !== 1).map(row => fineCells(row[c] ?? '', font))));
+    const blank = (units: number) => fineBlank(units, font);
     const pad = (cell: string, width: number, how: string) => {
       const gap = width - fineCells(cell, font);
-      return how === 'right' ? ' '.repeat(gap) + cell : how === 'center'
-        ? ' '.repeat(gap >> 1) + cell + ' '.repeat(gap - (gap >> 1)) : cell + ' '.repeat(gap);
+      return how === 'right' ? blank(gap) + cell : how === 'center'
+        ? blank(gap >> 1) + cell + blank(gap - (gap >> 1)) : cell + blank(gap);
     };
+    // The rule row: as many dashes as fit the column, the rest blank.
+    const rule = (width: number) => '-'.repeat(Math.floor(width / dash)) + blank(width % dash);
     block.forEach((line, r) => {
-      const row = r === 1 ? widths.map(w => '-'.repeat(w)) : widths.map((w, c) => pad(cells[r][c] ?? '', w, align[c]));
+      const row = r === 1 ? widths.map(rule) : widths.map((w, c) => pad(cells[r][c] ?? '', w, align[c]));
       out.push(`${prefix(line)}| ${row.join(' | ')} |`);
     });
     i = j;
