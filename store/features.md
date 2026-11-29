@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-29. Current beta: **1.0.104**. Public: **1.0.36**.
+Updated: 2026-11-29. Current beta: **1.0.105**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -29,12 +29,12 @@ Rule for every agent: each beta release updates this file in the release commit:
   refreshes in place.
 - Phone page (in the Even app): the same module switch, linked both ways with row 0.
 - Reader shared by every module: nine text rows, whole-page swipes with `Pg X/Y` in the status row,
-  hanging indents on wrapped lines, one Font list (Native ~10x27; on trial since 1.0.104, 15
-  proportional pixel fonts that wrap by pixel width like Native text: Galmuri14, Cronyx 20,
-  Helvetica 20, Schoolbook 18, Helvetica 18, Lucida Bright, Charter, Times 20, Times 18, Lucida
-  Sans, Schoolbook 17, Utopia, Helvetica 17, Cronyx 17, Pixellari; then the monospace pixel fonts
-  UW ttyp0 8x15, Misc Fixed 7x14, Departure 7x14, Misc Fixed 6x13, Terminus 6x12, GohuFont 6x11,
-  Scientifica 5x11; Compare fonts screen), App
+  hanging indents on wrapped lines, one Font list (Native ~10x27; single-pixel proportional pixel
+  fonts that wrap by pixel width like Native text: Galmuri14, Helvetica 17 and Cronyx 17, and on
+  trial since 1.0.105 Sony 8x16 (monospace), MS Sans Serif 20, Roboto Mono 14, Ark Pixel 16,
+  Galmuri11 and Helvetica 14; then the monospace pixel fonts UW ttyp0 8x15, Misc Fixed 7x14,
+  Departure 7x14, Misc Fixed 6x13, Terminus 6x12, GohuFont 6x11, Scientifica 5x11; Compare fonts
+  screen), App
   Brightness 15 down to 1. Both lists wrap at the ends.
 - With a pixel font, the user's turns sit on a dim background so they stand out. The reader's
   long-press menu's Background row opens Compare backgrounds, where you choose: Halo On/Off, None, Ink 5/8, 1/2 and
@@ -194,5 +194,5 @@ Original: https://github.com/2ero20ne/orca-glass
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.104: 15 proportional pixel fonts to try, between UW ttyp0 8x15 and Native text: Galmuri14, Helvetica 17/18/20, Cronyx 17/20, Lucida Sans, Lucida Bright, Times 18/20, Schoolbook 17/18, Charter, Utopia and Pixellari. They wrap by pixel width like Native text; Markdown tables still line up. UW ttyp0 9x17 removed (too wide; a saved choice moves to Pixellari). Compare fonts has two pages, and every font name starts at Native's left edge.
+1.0.105: Proportional fonts are single-pixel thin only. Kept from 1.0.104: Galmuri14, Helvetica 17 and Cronyx 17; the other 12 are removed (a saved one moves to Helvetica 17 or Galmuri14). New thin fonts to try: Sony 8x16 (monospace, capitals 13), MS Sans Serif 20, Roboto Mono 14, Ark Pixel 16, Galmuri11 and Helvetica 14. All fit within Native text's width.
 <!-- whatsnew:end -->

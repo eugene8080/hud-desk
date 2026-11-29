@@ -1,30 +1,39 @@
 """Build the proportional reader fonts' glyph tables (run by hand).
 
-Eugene, 2026-11-29, on the font ladder review page (scripts/font-ladder.mjs): "UW ttyp0 9x17 is too
-wide, replace it with something else; add the rest of your fonts, I will decide on the next turn."
-These are the 15 proportional pixel fonts of that page that do not overshoot the native font
-(capitals <= 16 px, average advance <= native's on the same text, line <= 27 px).
+Eugene, 2026-11-29. Beta 1.0.104 put the font ladder page's 15 proportional fonts on trial; then:
+"keep galmuri14, helvetica 17, cronyx17. remove the rest of the new ones. I only want thin, single
+pixel thick fonts. are there more options single pixel thick?" and "are there any fonts from my
+Garmin watch faces ... we can use? I liked those fonts." This builds the three he kept and the
+thin (1 px stems and bars) candidates found for that question, all within native (capitals <= 16,
+average advance <= native's 8.26 px on the review page's text, line <= 27): see the survey notes in
+CLAUDE.md, 2026-11-29 beta 1.0.105.
 
-    python -I scripts/build-prop-fonts.py --prop .local/font-ladder/dl/prop --pixellari .local/fonts-prop/Pixellari-16.bdf
+    python -I scripts/build-prop-fonts.py --dl .local/font-ladder/dl --extra .local/fonts-prop --garmin D:/dev/claude-usage-widget
 
-Inputs (release archives unpacked into --prop by the font ladder research; read as data, nothing
-from them is run):
-  font-adobe-75dpi-1.0.4, font-adobe-100dpi-1.0.4, font-bh-75dpi-1.0.4, font-bh-100dpi-1.0.4,
-  font-bitstream-75dpi-1.0.4, font-adobe-utopia-100dpi-1.0.5, font-cronyx-cyrillic-1.0.4
-  (www.x.org/releases/individual/font/), galmuri/Galmuri14.bdf (Galmuri v2.40.4, OFL-1.1).
-  --pixellari: Pixellari.ttf drawn at its 16 px grid by scripts/pixel-font-to-bdf.py (OFL-1.1).
+Inputs (read as data; nothing from them is run):
+  --dl     the font ladder research downloads: prop/font-adobe-100dpi-1.0.4 and
+           prop/font-cronyx-cyrillic-1.0.4 (www.x.org/releases/individual/font/), prop/galmuri
+           (Galmuri v2.40.4), prop/ark-pixel-16px (Ark Pixel 16px proportional latin BDF),
+           prop/wine (LICENSE, COPYING.LIB), sony/8x16.bdf (gitlab.freedesktop.org/xorg/font/sony-misc)
+  --extra  BDFs drawn by scripts/pixel-font-to-bdf.py:
+             MSSansSerif-20.bdf  from Wine's ms_sans_serif.ttf at 20 px (its bitmap strike):
+                 python -I scripts/pixel-font-to-bdf.py <dl>/prop/wine/ms_sans_serif.ttf 20 MSSansSerif-20.bdf --last 0x2122
+             RobotoMono-14.bdf   from the Garmin faces' Roboto Mono at 14 px in an 8 px cell:
+                 python -I scripts/pixel-font-to-bdf.py <garmin>/garmin/faces/grid/tools/RobotoMono-VariableFont_wght.ttf 14 RobotoMono-14.bdf --last 0x2122 --cell 8
+  --garmin the claude-usage-widget repository (Roboto Mono's OFL text)
 Outputs:
   app/src/fonts/proportional.ts            one table per font
-  app/src/fonts/PROPORTIONAL-FONT-LICENSES.txt   every package's COPYING/LICENSE text and each
-                                           font's own COPYRIGHT and NOTICE lines (bundled into
+  app/src/fonts/PROPORTIONAL-FONT-LICENSES.txt   every package's licence text and each font's own
+                                           COPYRIGHT and NOTICE lines (bundled into
                                            FONT-LICENSES.txt by app/vite.config.ts)
 
 Glyphs are copied unchanged: each keeps its advance (DWIDTH) and ink box (BBX) as the BDF has
 them, including the accents of capitals that reach above FONT_ASCENT (X11 draws those over the line
-above too; the Lucida notice allows the name only for bitmaps "not modified in any way"). The pixels
-outside the font's line are counted and printed; printable ASCII must have none. Box drawing, block
-elements and Braille are left out on purpose: the reader draws those geometrically, fitted to the
-figure width, so tables of them join up.
+above too). The pixels outside the font's line are counted and printed; printable ASCII must have
+none. Box drawing, block elements and Braille are left out on purpose: the reader draws those
+geometrically, fitted to the figure width, so tables of them join up.
+(1.0.104 also had Pixellari, Utopia, New Century Schoolbook 17/18, Lucida Sans and Bright, Times
+18/20, Charter and Helvetica 18/20 and Cronyx 20; removed in 1.0.105.)
 """
 from __future__ import annotations
 
@@ -38,48 +47,42 @@ REPO = Path(__file__).resolve().parents[1]
 # the WebView font, as in the monospace fonts.
 RANGES = [(0x20, 0x7E), (0xA0, 0x17F), (0x2010, 0x2069), (0x20A0, 0x20C0), (0x2122, 0x2122),
           (0x2190, 0x21FF), (0x2212, 0x2212)]
-ADOBE75 = "font-adobe-75dpi/font-adobe-75dpi-1.0.4"
-ADOBE100 = "font-adobe-100dpi/font-adobe-100dpi-1.0.4"
-BH75 = "font-bh-75dpi/font-bh-75dpi-1.0.4"
-BH100 = "font-bh-100dpi/font-bh-100dpi-1.0.4"
-BITSTREAM75 = "font-bitstream-75dpi/font-bitstream-75dpi-1.0.4"
-UTOPIA100 = "font-adobe-utopia-100dpi/font-adobe-utopia-100dpi-1.0.5"
-CRONYX = "font-cronyx-cyrillic/font-cronyx-cyrillic-1.0.4"
-# Table name, BDF (under --prop unless it is the Pixellari BDF), the package whose licence covers
-# it. Smallest capitals first, the order the app lists them in (it reverses for Compare fonts).
+ADOBE100 = "prop/font-adobe-100dpi/font-adobe-100dpi-1.0.4"
+CRONYX = "prop/font-cronyx-cyrillic/font-cronyx-cyrillic-1.0.4"
+# Table name, (root, BDF path under it), the package whose licence covers it. Smallest capitals
+# first, then the narrower average: the order the app lists them in (Compare fonts reverses it).
 FONTS = [
-    ("PIXELLARI_16", None, "pixellari"),
-    ("CRONYX_17", f"{CRONYX}/crox3h.bdf", CRONYX),
-    ("HELVETICA_17", f"{ADOBE100}/helvR12.bdf", ADOBE100),
-    ("UTOPIA_17", f"{UTOPIA100}/UTRG__12.bdf", UTOPIA100),
-    ("SCHOOLBOOK_17", f"{ADOBE100}/ncenR12.bdf", ADOBE100),
-    ("LUCIDA_SANS_17", f"{BH100}/luRS12.bdf", BH100),
-    ("TIMES_18", f"{ADOBE75}/timR18.bdf", ADOBE75),
-    ("TIMES_20", f"{ADOBE100}/timR14.bdf", ADOBE100),
-    ("CHARTER_19", f"{BITSTREAM75}/charR18.bdf", BITSTREAM75),
-    ("LUCIDA_BRIGHT_17", f"{BH100}/lubR12.bdf", BH100),
-    ("HELVETICA_18", f"{ADOBE75}/helvR18.bdf", ADOBE75),
-    ("SCHOOLBOOK_18", f"{ADOBE75}/ncenR18.bdf", ADOBE75),
-    ("HELVETICA_20", f"{ADOBE100}/helvR14.bdf", ADOBE100),
-    ("CRONYX_20", f"{CRONYX}/crox4h.bdf", CRONYX),
-    ("GALMURI_14", "galmuri/Galmuri14.bdf", "galmuri"),
+    ("HELVETICA_14", ("dl", f"{ADOBE100}/helvR10.bdf"), ADOBE100),
+    ("GALMURI_11", ("dl", "prop/galmuri/Galmuri11.bdf"), "galmuri"),
+    ("ARK_PIXEL_16", ("dl", "prop/ark-pixel-16px/ark-pixel-16px-proportional-latin.bdf"), "ark"),
+    ("ROBOTO_MONO_14", ("extra", "RobotoMono-14.bdf"), "roboto"),
+    ("CRONYX_17", ("dl", f"{CRONYX}/crox3h.bdf"), CRONYX),
+    ("MS_SANS_SERIF_20", ("extra", "MSSansSerif-20.bdf"), "wine"),
+    ("HELVETICA_17", ("dl", f"{ADOBE100}/helvR12.bdf"), ADOBE100),
+    ("SONY_16", ("dl", "sony/8x16.bdf"), "sony"),
+    ("GALMURI_14", ("dl", "prop/galmuri/Galmuri14.bdf"), "galmuri"),
 ]
-# Licence file of each source package (relative to --prop; Pixellari's sits beside its TTF).
+# Licence texts of each source package: (root, path) pairs, or 'bdf-comments' for a notice that
+# travels only in the BDF's COMMENT lines (Sony's).
 LICENCES = {
-    ADOBE75: f"{ADOBE75}/COPYING", ADOBE100: f"{ADOBE100}/COPYING", BH75: f"{BH75}/COPYING",
-    BH100: f"{BH100}/COPYING", BITSTREAM75: f"{BITSTREAM75}/COPYING", UTOPIA100: f"{UTOPIA100}/COPYING",
-    CRONYX: f"{CRONYX}/COPYING", "galmuri": "galmuri/LICENSE.txt", "pixellari": "pixellari/LICENSE",
+    ADOBE100: [("dl", f"{ADOBE100}/COPYING")],
+    CRONYX: [("dl", f"{CRONYX}/COPYING")],
+    "galmuri": [("dl", "prop/galmuri/LICENSE.txt")],
+    "ark": [("dl", "prop/ark-pixel-16px/OFL.txt")],
+    "roboto": [("garmin", "garmin/faces/grid/tools/RobotoMono-OFL.txt")],
+    "wine": [("dl", "prop/wine/LICENSE"), ("dl", "prop/wine/COPYING.LIB")],
+    "sony": "bdf-comments",
 }
 TITLES = {
-    ADOBE75: "Adobe Helvetica, Times and New Century Schoolbook, X.Org font-adobe-75dpi 1.0.4",
-    ADOBE100: "Adobe Helvetica, Times and New Century Schoolbook, X.Org font-adobe-100dpi 1.0.4",
-    BH75: "Bigelow & Holmes Lucida, X.Org font-bh-75dpi 1.0.4",
-    BH100: "Bigelow & Holmes Lucida Sans and Lucida Bright, X.Org font-bh-100dpi 1.0.4",
-    BITSTREAM75: "Bitstream Charter, X.Org font-bitstream-75dpi 1.0.4",
-    UTOPIA100: "Adobe Utopia, X.Org font-adobe-utopia-100dpi 1.0.5",
+    ADOBE100: "Adobe Helvetica, X.Org font-adobe-100dpi 1.0.4 (helvR10 = Helvetica 14 px, helvR12 = 17 px)",
     CRONYX: "Cronyx Helvetica, X.Org font-cronyx-cyrillic 1.0.4",
     "galmuri": "Galmuri 2.40.4 (c) 2019-2025 Lee Minseo, SIL Open Font License 1.1",
-    "pixellari": "Pixellari by Zacchary Dempsey-Plante, SIL Open Font License 1.1 (drawn at its 16 px grid)",
+    "ark": "Ark Pixel Font 16px proportional (latin) (c) 2021 TakWolf, SIL Open Font License 1.1",
+    "roboto": "Roboto Mono (c) 2015 The Roboto Mono Project Authors, SIL Open Font License 1.1; drawn at "
+              "14 px in an 8 px cell by FreeType's monochrome hinting (scripts/pixel-font-to-bdf.py --cell 8)",
+    "wine": "MS Sans Serif replacement from Wine (ms_sans_serif, its 20 px bitmap strike), GNU LGPL 2.1 or "
+            "later. Source: gitlab.winehq.org/wine/wine, fonts/ms_sans_serif.sfd",
+    "sony": "Sony Fixed 8x16, X.Org font-sony-misc (gitlab.freedesktop.org/xorg/font/sony-misc)",
 }
 
 
@@ -194,31 +197,38 @@ def encode(code: int, glyph: tuple[int, int, int, int, int, list[int]]) -> str:
 HEADER = (
     "// Generated by scripts/build-prop-fonts.py. Do not edit by hand.\n"
     "// Proportional pixel fonts for the small-text reader, glyphs unchanged from their BDFs.\n"
-    "// Notices and licences: fonts/PROPORTIONAL-FONT-LICENSES.txt (Adobe/DEC X11, Bigelow & Holmes,\n"
-    "// Bitstream, Adobe Utopia, Cronyx; Galmuri and Pixellari under the SIL Open Font License 1.1).\n"
-    "// Helvetica, Times and New Century Schoolbook are trademarks of Linotype-Hell AG and/or its\n"
-    "// subsidiaries; Lucida is a registered trademark of Bigelow & Holmes; Charter of Bitstream Inc.;\n"
-    "// Utopia of Adobe Systems Incorporated.\n"
+    "// Notices and licences: fonts/PROPORTIONAL-FONT-LICENSES.txt (Adobe/DEC X11, Cronyx, Sony;\n"
+    "// Galmuri, Ark Pixel and Roboto Mono under the SIL Open Font License 1.1; Wine's MS Sans Serif\n"
+    "// under the GNU LGPL 2.1 or later). Helvetica is a trademark of Linotype-Hell AG and/or its\n"
+    "// subsidiaries.\n"
     "// Entry: hex code point ':' advance,width,height,xoff,yoff,rows (BDF BBX offsets from the pen\n"
     "// position on the baseline; rows in hex, 2 digits per started 8 px, high bit = leftmost pixel).\n"
     "// height = the font's line (ascent + descent); ascent = rows above the baseline.\n"
 )
 
 
+def bdf_comments(path: Path) -> str:
+    """The notice a BDF carries in its COMMENT lines (Sony's licence)."""
+    lines = path.read_text(encoding="latin-1").splitlines()
+    return "\n".join(l[len("COMMENT"):].strip() for l in lines if l.startswith("COMMENT")).strip()
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--prop", type=Path, required=True, help="folder holding the unpacked font packages")
-    ap.add_argument("--pixellari", type=Path, required=True, help="Pixellari-16.bdf from pixel-font-to-bdf.py")
+    ap.add_argument("--dl", type=Path, required=True, help="the font ladder downloads (.local/font-ladder/dl)")
+    ap.add_argument("--extra", type=Path, required=True, help="BDFs drawn by pixel-font-to-bdf.py (.local/fonts-prop)")
+    ap.add_argument("--garmin", type=Path, required=True, help="the claude-usage-widget repository")
     args = ap.parse_args()
+    roots = {"dl": args.dl, "extra": args.extra, "garmin": args.garmin}
     out_dir = REPO / "app" / "src" / "fonts"
     tables, notices = [], {}
-    for name, rel, package in FONTS:
-        path = args.pixellari if rel is None else args.prop / rel
+    for name, (root, rel), package in FONTS:
+        path = roots[root] / rel
         font = read_bdf(path)
         glyphs = font["glyphs"]
         body = ";".join(encode(code, glyphs[code]) for code in sorted(glyphs))
         tables.append(f"export const {name} = {{ prop: true, height: {font['height']}, ascent: {font['ascent']}, glyphs: '{body}' }} as const;\n")
-        notices.setdefault(package, []).append((path.name, font))
+        notices.setdefault(package, []).append((path, font))
         print(f"{name}: {path.name}, line {font['height']}, ascent {font['ascent']}, {len(glyphs)} glyphs, "
               f"{len(body)} chars, {font['clipped']} pixels drawn outside the line (accents; none in ASCII)")
     (out_dir / "proportional.ts").write_text(HEADER + "".join(tables), encoding="utf-8", newline="\n")
@@ -227,14 +237,19 @@ def main() -> None:
              "from their BDF files with the glyphs unchanged (scripts/build-prop-fonts.py).\n"]
     for package, fonts in notices.items():
         parts.append("\n" + "=" * 78 + f"\n{TITLES[package]}\n")
-        for file, font in fonts:
-            lines = [f"  {file}: {font['font']}"]
+        for path, font in fonts:
+            lines = [f"  {path.name}: {font['font']}"]
             if font["copyright"]:
                 lines.append(f"    {font['copyright']}")
             if font["notice"]:
                 lines.append(f"    {font['notice']}")
             parts.append("\n".join(lines) + "\n")
-        parts.append("\n" + (args.prop / LICENCES[package]).read_text(encoding="utf-8").strip() + "\n")
+        source = LICENCES[package]
+        if source == "bdf-comments":
+            parts.append("\n" + bdf_comments(fonts[0][0]) + "\n")
+        else:
+            for root, rel in source:
+                parts.append("\n" + (roots[root] / rel).read_text(encoding="utf-8").strip() + "\n")
     licence = "".join(parts)
     if any(ord(c) < 9 or 13 < ord(c) < 32 or 0x7F <= ord(c) <= 0x9F for c in licence):
         sys.exit("control characters in the licence text")

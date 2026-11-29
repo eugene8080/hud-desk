@@ -17,8 +17,8 @@
 import { getLang, t } from './i18n';
 import { readerPages, type ReaderPage } from './text';
 import { DEPARTURE_MONO, TERMINUS, GOHU, SCIENTIFICA, FIXED, FIXED14, TTYP0_15, CJK_12 } from './fonts/glyphs';
-import { PIXELLARI_16, CRONYX_17, HELVETICA_17, UTOPIA_17, SCHOOLBOOK_17, LUCIDA_SANS_17, TIMES_18, TIMES_20, CHARTER_19,
-  LUCIDA_BRIGHT_17, HELVETICA_18, SCHOOLBOOK_18, HELVETICA_20, CRONYX_20, GALMURI_14 } from './fonts/proportional';
+import { HELVETICA_14, GALMURI_11, ARK_PIXEL_16, ROBOTO_MONO_14, CRONYX_17, MS_SANS_SERIF_20, HELVETICA_17, SONY_16,
+  GALMURI_14 } from './fonts/proportional';
 
 // Menu order: smallest first. Monospace fonts by cell, then height, then letter size (Misc Fixed
 // 7x14's capitals are 10 px, Departure 7x14's 8). (2026-11-10: Spleen, Monogram, Cozette, Pixeloid
@@ -28,17 +28,19 @@ const CELL_TABLES = {
   scientifica: SCIENTIFICA, gohu: GOHU, terminus: TERMINUS, fixed: FIXED, departure: DEPARTURE_MONO,
   fixed14: FIXED14, ttyp15: TTYP0_15,
 };
-// Proportional pixel fonts (Eugene, 2026-11-29, after the font ladder's proportional section: 'UW
-// ttyp0 9x17 is too wide, replace it with something else; add the rest of your fonts, I will decide
-// on the next turn'). UW ttyp0 9x17 is out of the app (its table stays in glyphs.ts for the review
-// page); these are the page's 15 proportional fonts that do not overshoot native (capitals <= 16,
-// average advance <= native's, line <= 27), by capital height then average advance: Pixellari
-// (capitals 11, UW ttyp0 9x17's height at 84 % of native's width) up to Galmuri14 (14, 97 %).
-// Built by scripts/build-prop-fonts.py from their BDFs, glyphs unchanged.
+// Proportional pixel fonts. 1.0.104 (Eugene, 2026-11-29: 'UW ttyp0 9x17 is too wide, replace it;
+// add the rest of your fonts, I will decide on the next turn') put the font ladder page's 15 within
+// native on trial; UW ttyp0 9x17 left the app (its table stays in glyphs.ts for the review page).
+// 1.0.105 (Eugene: 'keep galmuri14, helvetica 17, cronyx17. remove the rest of the new ones. I only
+// want thin, single pixel thick fonts. are there more options single pixel thick?' and the Garmin
+// watch faces' fonts): those three, plus on trial the thin ones the survey found (1 px stems and
+// bars, capitals 11-14, no wider or taller than native): Helvetica 14, Galmuri11, Ark Pixel 16,
+// Roboto Mono 14 (from the Garmin faces' repository), MS Sans Serif 20 (Wine) and Sony 8x16
+// (monospace). Order: capitals, then average advance. Built by scripts/build-prop-fonts.py,
+// glyphs unchanged.
 const PROP_TABLES = {
-  pixellari: PIXELLARI_16, cronyx17: CRONYX_17, helv17: HELVETICA_17, utopia17: UTOPIA_17, ncs17: SCHOOLBOOK_17,
-  lusans17: LUCIDA_SANS_17, times18: TIMES_18, times20: TIMES_20, charter19: CHARTER_19, lubright17: LUCIDA_BRIGHT_17,
-  helv18: HELVETICA_18, ncs18: SCHOOLBOOK_18, helv20: HELVETICA_20, cronyx20: CRONYX_20, galmuri14: GALMURI_14,
+  helv14: HELVETICA_14, galmuri11: GALMURI_11, ark16: ARK_PIXEL_16, roboto14: ROBOTO_MONO_14, cronyx17: CRONYX_17,
+  mssans20: MS_SANS_SERIF_20, helv17: HELVETICA_17, sony16: SONY_16, galmuri14: GALMURI_14,
 };
 const TABLES = { ...CELL_TABLES, ...PROP_TABLES };
 export type FineFont = keyof typeof TABLES;
@@ -51,15 +53,12 @@ export const unitOf = (font: FineFont) => isProportional(font) ? 1 : (TABLES[fon
 const NAMES: Record<FineFont, string> = {
   scientifica: 'Scientifica', gohu: 'GohuFont', terminus: 'Terminus', fixed: 'Misc Fixed', departure: 'Departure',
   fixed14: 'Misc Fixed', ttyp15: 'UW ttyp0',
-  // Proportional fonts: the family, and its X11 pixel size where the app has more than one size of
-  // it ('Helvetica 17' is the review page's 'Helvetica 17px'). Short, so that in its own font every
-  // label ends left of Native's sample sentence on Compare fonts (x 153): 'Lucida Bright 17px' ended
-  // at 168, hence no 'px' and no size for a family in one size; Cronyx Helvetica and New Century
-  // Schoolbook are shortened.
-  pixellari: 'Pixellari', cronyx17: 'Cronyx 17', helv17: 'Helvetica 17', utopia17: 'Utopia',
-  ncs17: 'Schoolbook 17', lusans17: 'Lucida Sans', times18: 'Times 18', times20: 'Times 20',
-  charter19: 'Charter', lubright17: 'Lucida Bright', helv18: 'Helvetica 18', ncs18: 'Schoolbook 18',
-  helv20: 'Helvetica 20', cronyx20: 'Cronyx 20', galmuri14: 'Galmuri14',
+  // Proportional fonts: the family and its pixel size ('Helvetica 17' is the review page's
+  // 'Helvetica 17px'; Galmuri's sizes are in its names). Short, so that in its own font every label
+  // ends left of Native's sample sentence on Compare fonts (x 153). Sony 8x16 is monospace: its cell.
+  helv14: 'Helvetica 14', galmuri11: 'Galmuri11', ark16: 'Ark Pixel 16', roboto14: 'Roboto Mono 14',
+  cronyx17: 'Cronyx 17', mssans20: 'MS Sans Serif 20', helv17: 'Helvetica 17', sony16: 'Sony 8x16',
+  galmuri14: 'Galmuri14',
 };
 // 'Cozette 6x13': short name and native cell. The glasses menu truncates labels
 // beyond about 210px, so names are short (Pixeloid Mono -> Pixeloid). A proportional font has no

@@ -58,6 +58,30 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-29 UTC beta 1.0.105 (Eugene on 1.0.104: 'keep galmuri14,helvetica 17, cronyx17. remove the rest
+of the new ones. I only want thin, single pixel thick fonts. are there more options single pixel
+thick?'; then 'are there any fonts from my Garmin watch faces from the Claude widget repos we can
+use? I liked those fonts.'). Kept tables byte-identical to 1.0.104; the other 12 removed (saved
+choices move to Helvetica 17 for capitals 11-12, Galmuri14 for 13-14; UW ttyp0 9x17 now to
+Helvetica 17). Thin survey (scratch: thin_survey.py, thin_survey2.py; every BDF under
+.local/font-ladder/dl, pixel TTF/OTB at their grid, SerenityOS, Plan 9, Wine strikes, and the
+Garmin faces' typefaces drawn by FreeType mono at 11-26 px; thin = median left-stem width of
+HIlnhdiu 1 px and the bars of E F H 1 px; calibrated: Helvetica 17, Cronyx 17, Galmuri14, Lucida
+Bright 17 thin; Helvetica 20, Pixellari 2 px). Thin within native, capitals >= 11, sans: Sony
+8x16 (mono, cap 13, 97 %, line 16), MS Sans Serif 20 (Wine strike, cap 12, 81 %, LGPL 2.1+),
+Roboto Mono 14 (Garmin repo, 8 px cell via new pixel-font-to-bdf.py --cell, cap 11, 98 %), Ark
+Pixel 16 proportional (cap 11, 81 %, line 22, OFL; same designer as the app's CJK font), Galmuri11
+(cap 11, 77 %), Helvetica 14 (cap 11, 72 %): all six added on trial. Not added: Lucida Bright 17
+(thin but removed by Eugene; serif), screen8x16 (= Sony), Pebbleton 14 (line 14 too tight), the
+thin serifs (Times 17, Schoolbook 14, Charter 12, Cronyx Times). Nothing thin with capitals 15-16
+fits native's width. Garmin faces: grid face = IBM Plex Mono Regular (2 px stems at every size
+when drawn in 1-bit), terminal face = Doto (crisp 1 px dots only at a 2 px pitch, where a letter is
+12 px wide, 145 % of native; at 13-14 px it fits but loses the dot look); Chivo Mono thin only at
+cap 9. 338 tests (new: every proportional font draws 1 px stems and bars), build pass; beta
+1.0.105 CLI verified 317,593 bytes; prototype build restored. Previews .local/font-steps/prop/. App-only. NOT done: G2
+check; Eugene's pick among the six; MS Sans Serif is LGPL (licence text bundled; keeping it
+needs the source pointer kept too).
+
 2026-11-29 UTC beta 1.0.104 (Eugene: 'on the font selector menu the font names are not left aligned
 make them all left aligned with native. UW type 9 by 17 is to[o wide] ... replace that with something
 else. add the rest of your fonts I will decide on the next turn'). Compare fonts: every label's first

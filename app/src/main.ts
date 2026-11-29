@@ -141,9 +141,16 @@ const imageModes = (view: ImageView) => IMAGE_VIEWS.filter(mode => (mode !== 're
   (mode !== 'labels' || (imageLabelsOffered && view.noText !== view.n)));
 type Comparison = 'fonts' | 'backgrounds';
 const DEFAULT_SMALL_FONT: FineFont = 'terminus';
-// Fonts no longer offered, with the font a saved choice of one moves to (UW ttyp0 9x17, removed
-// 2026-11-29 as too wide: Pixellari 16px, the proportional font with its 11 px capitals).
-const REMOVED_FONTS: Record<string, FineFont> = { fixed9: DEFAULT_SMALL_FONT, gohu14: DEFAULT_SMALL_FONT, shinonome: DEFAULT_SMALL_FONT, ttyp17: 'pixellari' };
+// Fonts no longer offered, with the font a saved choice of one moves to. UW ttyp0 9x17 (removed in
+// 1.0.104 as too wide) and the 1.0.104 trial fonts Eugene did not keep in 1.0.105 (not single-pixel
+// thin) move to the kept font nearest in capital height: Helvetica 17 (capitals 12) for 11-12,
+// Galmuri14 for 13-14.
+const REMOVED_FONTS: Record<string, FineFont> = {
+  fixed9: DEFAULT_SMALL_FONT, gohu14: DEFAULT_SMALL_FONT, shinonome: DEFAULT_SMALL_FONT,
+  ttyp17: 'helv17', pixellari: 'helv17', utopia17: 'helv17', ncs17: 'helv17', lusans17: 'helv17',
+  times18: 'galmuri14', times20: 'galmuri14', charter19: 'galmuri14', lubright17: 'galmuri14', helv18: 'galmuri14',
+  ncs18: 'galmuri14', helv20: 'galmuri14', cronyx20: 'galmuri14',
+};
 const replacedFont = (saved: string | null | undefined) => saved && Object.prototype.hasOwnProperty.call(REMOVED_FONTS, saved) ? REMOVED_FONTS[saved] : undefined;
 let readerText: ReaderText = 'native';
 // The small font the menu offers when native text is on (last one used).

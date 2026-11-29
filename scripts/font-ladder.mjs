@@ -452,9 +452,11 @@ const row = (e, step) => ({
   cap: e.m.cap, xh: e.m.xh, span: e.m.span, mInk: e.m.mInk, cols: e.l.columns, rows: e.l.rows,
   status: e.status ?? 'new', licence: e.licence, note: e.note ?? '',
 });
-// Eugene, 2026-11-29: 'add the rest of your fonts, I will decide on the next turn': every kept
-// proportional font is in beta 1.0.104 (app/src/fonts/proportional.ts, scripts/build-prop-fonts.py).
-for (const e of PROP_KEPT) e.status ??= 'app 1.0.104 (trial)';
+// Eugene, 2026-11-29: 'add the rest of your fonts, I will decide on the next turn' put every kept
+// proportional font in beta 1.0.104; then 'keep galmuri14, helvetica 17, cronyx17 ... I only want
+// thin, single pixel thick fonts' (1.0.105; app/src/fonts/proportional.ts, scripts/build-prop-fonts.py).
+const IN_APP = new Set(['galmuri14', 'helv17', 'cronyx17']);
+for (const e of PROP_KEPT) e.status ??= IN_APP.has(e.id) ? 'app 1.0.105' : 'removed 1.0.105 (Eugene: thin only)';
 const PICKS = PROP_KEPT.filter(e => e.pick), OTHERS = PROP_KEPT.filter(e => !e.pick);
 const ladderRows = [...LADDER.map((e, i) => row(e, i + 1)), ...PICKS.map((e, i) => row(e, LADDER.length + i + 1))];
 const data = {
@@ -561,7 +563,7 @@ const html = `<!doctype html>
   <li>UW ttyp0 2.1 (t0-13 ... t0-22): ttyp0 License (MIT-style; a modified font must be renamed, without "UW"), Uwe Waldmann. people.mpi-inf.mpg.de/~uwe/misc/uw-ttyp0. The 13/15/17 sizes are built the way its Makefile builds them (scripts/build-fine-fonts.py, ttyp0_lines).</li>
   <li>Spleen 2.1.0: BSD-2-Clause, Frederic Cambus. github.com/fcambus/spleen.</li>
   <li>Sony 8x16: Sony X11 licence (use, copy, modify, distribute with the notice). gitlab.freedesktop.org/xorg/font/sony-misc.</li>
-  <li>In the app already: Scientifica (OFL 1.1), GohuFont (WTFPL), Departure Mono (OFL 1.1), Terminus 6x12, Misc Fixed 6x13 and 7x14, UW ttyp0 8x15, and since beta 1.0.104 the 15 proportional fonts that fit within native (on trial; UW ttyp0 9x17 removed).</li>
+  <li>In the app already: Scientifica (OFL 1.1), GohuFont (WTFPL), Departure Mono (OFL 1.1), Terminus 6x12, Misc Fixed 6x13 and 7x14, UW ttyp0 8x15, and Galmuri14, Helvetica 17 and Cronyx 17 (kept in 1.0.105 from the 1.0.104 trial; UW ttyp0 9x17 removed). 1.0.105 also has single-pixel fonts not on this page on trial: Sony 8x16, MS Sans Serif 20, Roboto Mono 14, Ark Pixel 16, Galmuri11, Helvetica 14.</li>
 ${propSources}
 </ul>
 <p class="dim">Measured on the bitmaps: capitals = rows of ink in H; x-height = rows in x; span = top of d (or H) to the bottom of g; M ink = columns of ink in M; avg = total advance of the page text's words joined by single spaces, divided by its characters. Outline pixel fonts were drawn at their pixel grid by FreeType in monochrome mode (scripts/pixel-font-to-bdf.py). Native: capitals and x-height from the simulator capture, widths from GLASS_ADVANCE in app/src/text.ts.</p>

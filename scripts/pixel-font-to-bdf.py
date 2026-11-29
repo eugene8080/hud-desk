@@ -2,13 +2,18 @@
 native pixel size, for the font ladder review page (scripts/font-ladder.mjs reads BDF only). Run by
 hand; nothing from the font package is executed.
 
-    python -I scripts/pixel-font-to-bdf.py FONT PPEM OUT.bdf [--first 0x20 --last 0x7e]
+    python -I scripts/pixel-font-to-bdf.py FONT PPEM OUT.bdf [--first 0x20 --last 0x7e] [--cell N]
 
 Each glyph is drawn by FreeType in monochrome mode (Pillow fontmode "1": hinted, no anti-aliasing),
 the way scripts/build-fine-fonts.py draws Departure Mono. A pixel font only stays crisp at a whole
 multiple of its grid, so the script refuses a size whose advances are not whole pixels and reports
 the font's own grid (em / the largest step all outline coordinates share) next to the size asked for.
 Proportional fonts are expected: every glyph keeps its own advance (DWIDTH) and ink box (BBX).
+
+--cell N (2026-11-29, Roboto Mono from Eugene's Garmin watch faces): a monospace outline font that is
+not drawn on a pixel grid. Its advance at PPEM may be fractional (Roboto Mono at 14 px: 8.4), so
+every glyph is given the advance N instead, each drawn by FreeType's hinting from its own pen
+position. Glyphs whose advance is not the font's single advance are refused.
 """
 from __future__ import annotations
 
@@ -33,7 +38,9 @@ def grid_size(font_path: Path) -> int | None:
             values.append(font["hmtx"][cmap[code]][0])
             pen = RecordingPen()
             glyphs[cmap[code]].draw(pen)
-            values += [abs(round(v)) for _, pts in pen.value for pt in pts for v in pt]
+            # Variable fonts' pens record component names (strings) too: keep coordinates only.
+            values += [abs(round(v)) for _, pts in pen.value for pt in pts if isinstance(pt, tuple)
+                       for v in pt if isinstance(v, (int, float))]
     unit = reduce(gcd, [v for v in values if v], 0)
     upm = font["head"].unitsPerEm
     return upm // unit if unit and upm % unit == 0 else None
@@ -46,6 +53,7 @@ def main() -> None:
     ap.add_argument("out", type=Path)
     ap.add_argument("--first", type=lambda v: int(v, 0), default=0x20)
     ap.add_argument("--last", type=lambda v: int(v, 0), default=0x7E)
+    ap.add_argument("--cell", type=int, help="fixed advance in pixels for a monospace outline font")
     args = ap.parse_args()
     from fontTools.ttLib import TTFont
     from PIL import Image, ImageDraw, ImageFont
@@ -56,11 +64,21 @@ def main() -> None:
     pad = args.ppem  # room for ink outside the advance (negative side bearings, descenders)
     records: list[str] = []
     fractional = []
+    if args.cell:
+        # A monospace font: every glyph has one advance in design units (hinting rounds it to 8 or
+        # 9 px per glyph at 14 px, so the check is on the font's hmtx, not on the drawn lengths).
+        tt = TTFont(str(args.font))
+        cmap, hmtx = tt.getBestCmap(), tt["hmtx"]
+        units = {hmtx[cmap[c]][0] for c in range(max(args.first, 0x21), min(args.last, 0x7E) + 1) if c in cmap}
+        if len(units) != 1:
+            sys.exit(f"--cell: {args.font.name} is not monospaced (advances {sorted(units)} units)")
     for code in range(args.first, args.last + 1):
         if code not in covered:
             continue
         ch = chr(code)
         length = font.getlength(ch)
+        if args.cell:
+            length = args.cell
         advance = round(length)
         if abs(length - advance) > 1e-6:
             fractional.append(f"{ch!r} {length}")
