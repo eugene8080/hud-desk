@@ -65,6 +65,14 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-29 UTC OPEN: Blex missing pixels (Eugene on 1.0.110: 'blex is now missing pixels, in
+particular at the top and the bottom of characters'). Dispatched to Orca worker blex-pixels (claude,
+dispatch ctx_19edd9304f9f, task task_02f879dfcda3, run run_79e62279f8cf), child worktree
+C:/Users/eugen/orca/workspaces/orca-glass/blex-pixels; brief: find the dropped pixels at ExtraLight
+(wght 200), fix (weight and/or a restore rule), add a check that fails on 1.0.110, keep 1 px strokes
+(2 px only at joins), other tables byte-identical. Worker does not upload or push; the coordinator
+merges and releases.
+
 2026-11-29 UTC beta 1.0.111 (Eugene: 'can you enable selecting the font, background, app brightness
 in the even android app settings page?'). Phone Settings tab, first card 'Glasses reader'
 (app/index.html #reader-card): Font (Native ~10x27 + Compare fonts' labels, 'mono' included),
