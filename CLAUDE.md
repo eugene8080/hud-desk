@@ -58,6 +58,22 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-29 UTC beta 1.0.103 (Eugene on the font ladder page: 'add steps 4,5,6. 7 to 10 are too
+wide'): Misc Fixed 7x14 (ucs-fonts 7x14.bdf, public domain; the cached ucs 6x13 rebuilds the app's
+FIXED table byte-identically, so it is the same Misc Fixed), UW ttyp0 8x15 and 9x17 (ttyp0 License,
+app/src/fonts/TTYP0-LICENSE.txt, bundled in FONT-LICENSES.txt). scripts/build-fine-fonts.py: ttyp0's
+default build ported (mkshallow line by line, odd size overrides, unicode.mgl IFDEF/COPYTO/PUT;
+VARIANTS.dat must be default; glyphs unchanged, so no rename needed) and --only TABLE,... to rebuild
+tables in place. ASCII identical to the review page's reader; box drawing keeps ttyp0's mid-cell
+row. Ids fixed14/ttyp15/ttyp17, labels 'Misc Fixed 7x14', 'UW ttyp0 8x15', 'UW ttyp0 9x17'; Compare
+fonts largest first; its sample column still starts at Native's x (labels now measured per row:
+'UW ttyp0 9x17' ends at x 148 < 153). Fixed-row screens fall back to the largest font that fits:
+keys page ('?', 37 rows) in Misc Fixed 7x14 for both ttyp0 sizes; Compare backgrounds in 8x15 for
+9x17. Previews .local/font-steps/*.png checked. 335 tests, build pass; beta 1.0.103 CLI verified
+290,133 bytes (+37 KB); prototype build restored. App-only. G2 check pending. Steps 7-10 (Terminus
+10x18 and up) not added: too wide (Eugene). Proportional candidates for steps above 9x17: research
+running (see the next entry when done).
+
 2026-11-29 UTC Eugene: 'my personal email is not loading'. Live bridge (supervisor 57432): accounts
 work ok, personal ok; Inbox page 0 8 rows each; but the app's /api/mail/threads calls answered 502
 'network'. Read-only probe (counts and status codes only): 47 of 54 personal labels failed through

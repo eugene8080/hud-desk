@@ -1477,11 +1477,15 @@ test('IDE keys: Ctrl+F finds the next page with a word; Ctrl+Home/End; Ctrl+R; C
 test('? shows every key on one image page in two columns, in every pixel font; any back returns', async () => {
   const rows = i18nExports.dictionaryFor('en').keysAll.split('\n');
   assert.ok(rows.length > 30);
-  // Every row fits two columns in every font (a heading never ends a column).
+  // Every row fits two columns (a heading never ends a column): in the reader's font, or for fonts
+  // too tall for that (UW ttyp0 8x15 and 9x17), the largest that fits, Misc Fixed 7x14.
   for (const font of fineExports.FINE_FONTS) {
-    const perColumn = Math.floor((288 - 4 - 4) / fineExports.fineLayout(font).line);
+    const used = fineExports.keysPageFont(rows.length, font);
+    assert.equal(used, ['ttyp15', 'ttyp17'].includes(font) ? 'fixed14' : font, font);
+    const perColumn = Math.floor((288 - 4 - 4) / fineExports.fineLayout(used).line);
     assert.ok(rows.length + 1 <= 2 * perColumn, `${font}: ${rows.length} rows, ${perColumn} a column`);
   }
+  assert.equal(JSON.stringify(fineExports.renderKeysPage(rows, 'ttyp17', 15)), JSON.stringify(fineExports.renderKeysPage(rows, 'fixed14', 15)));
   const h = await harness(2);
   await h.key('?');
   assert.equal(JSON.stringify(shownTiles(h)), JSON.stringify(fineExports.renderKeysPage(rows, 'terminus', 15)));
@@ -2609,11 +2613,12 @@ test('small text draws the whole screen, status row included, as four tiles and 
   assert.match(nativeRow.content, /^>Native ~10x27 {2}Quick/);
   assert.deepEqual([nativeRow.isEventCapture, nativeRow.zOrderIndex], [0, 5]);
   assert.equal(compare.textObject.find(c => c.containerName === 'fine-input').content, ' ', 'the swipe container has no text to scroll');
-  assert.deepEqual([...fineExports.FONTS_BY_SIZE], ['departure', 'fixed', 'terminus', 'gohu', 'scientifica']);
-  assert.deepEqual(Object.keys(glyphExports), ['DEPARTURE_MONO', 'TERMINUS', 'GOHU', 'SCIENTIFICA', 'FIXED', 'CJK_12']);
+  assert.deepEqual([...fineExports.FONTS_BY_SIZE], ['ttyp17', 'ttyp15', 'fixed14', 'departure', 'fixed', 'terminus', 'gohu', 'scientifica']);
+  assert.deepEqual(Object.keys(glyphExports), ['DEPARTURE_MONO', 'TERMINUS', 'GOHU', 'SCIENTIFICA', 'FIXED', 'FIXED14', 'TTYP0_15', 'TTYP0_17', 'CJK_12']);
+  assert.deepEqual([...fineExports.FONTS_BY_SIZE.slice(0, 3).map(f => fineExports.fineLabel(f))], ['UW ttyp0 9x17', 'UW ttyp0 8x15', 'Misc Fixed 7x14']);
   await h.scroll('up'); // wraps to the last row (Scientifica)
   await h.scroll('down'); // back to Native
-  for (let i = 0; i < 3; i++) await h.scroll('down'); // Departure, Misc Fixed, Terminus
+  for (let i = 0; i < 6; i++) await h.scroll('down'); // UW ttyp0 9x17, 8x15, Misc Fixed 7x14, Departure, Misc Fixed 6x13, Terminus
   await h.tap();
   const page = h.pages.at(-1);
   assert.deepEqual(saved.slice(-2), [['reader-text', 'terminus'], ['reader-font', 'terminus']]);
@@ -2630,7 +2635,8 @@ test('small text draws the whole screen, status row included, as four tiles and 
   // Every font on its own whole-pixel grid, filling the 574px inside the frame.
   assert.equal(JSON.stringify(Object.fromEntries(fineExports.FINE_FONTS.map(f => { const l = fineExports.fineLayout(f); return [f, [l.cell, l.line, l.columns, l.rows]]; }))),
     JSON.stringify({ scientifica: [5, 11, 114, 24], gohu: [6, 11, 95, 24], terminus: [6, 12, 95, 22],
-      fixed: [6, 13, 95, 20], departure: [7, 14, 82, 18] }));
+      fixed: [6, 13, 95, 20], departure: [7, 14, 82, 18], fixed14: [7, 14, 82, 18], ttyp15: [8, 15, 71, 17],
+      ttyp17: [9, 17, 63, 15] }));
   // A full row is exactly `columns` cells, and one more cell wraps. The gap
   // inside the frame is shorter than one cell, so Departure 7px (82) and the
   // narrower fonts both run to the right edge.
@@ -2728,7 +2734,7 @@ test('small text draws the whole screen, status row included, as four tiles and 
   for (const tile of dimmed) assert.equal(JSON.stringify(tile.imageData), JSON.stringify(dim[Number(tile.containerName.slice(5))]));
   // Back to native text on the page holding the same first line, at the chosen ink.
   await h.menu(1101);
-  for (let i = 0; i < 3; i++) await h.scroll('up');
+  for (let i = 0; i <= fineExports.FONTS_BY_SIZE.indexOf('terminus'); i++) await h.scroll('up'); // up to Native
   await h.tap();
   assert.deepEqual(saved.at(-1), ['reader-text', 'native']);
   assert.equal(h.pages.at(-1).containerTotalNum, 7);
@@ -2837,9 +2843,13 @@ test('Backgrounds menu: Compare first, Lines 1/3 by default, page-two options sa
   assert.ok(Array.from({ length: line }, (_, r) => tilePixel(comparison, right, row(frameRow) + r) === 34).every(Boolean), '1px frame');
   assert.equal(tilePixel(comparison, right - 1, row(frameRow) + 1), 0);
   const count = fineExports.TURN_BACKGROUNDS.length + 1;
+  // Every font shows the comparison in itself, except UW ttyp0 9x17 (17 px lines are too tall for
+  // the rows), which shows it in UW ttyp0 8x15.
   for (const font of fineExports.FINE_FONTS) {
-    const { line: fontLine } = fineExports.fineLayout(font);
-    assert.ok(4 + count * (fontLine + fineExports.backgroundGap(font)) + 8 + fontLine <= 287, font);
+    const used = fineExports.backgroundComparisonFont(font);
+    assert.equal(used, font === 'ttyp17' ? 'ttyp15' : font, font);
+    const { line: fontLine } = fineExports.fineLayout(used);
+    assert.ok(4 + count * (fontLine + fineExports.backgroundGap(used)) + 8 + fontLine <= 287, font);
   }
   await h.back();
   // Choose Tube on the page: from Lines 1/3 down to Tube, then click.

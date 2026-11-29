@@ -15,17 +15,22 @@
 // to on/off pixels. East Asian wide characters take two cells.
 import { getLang, t } from './i18n';
 import { readerPages, type ReaderPage } from './text';
-import { DEPARTURE_MONO, TERMINUS, GOHU, SCIENTIFICA, FIXED, CJK_12 } from './fonts/glyphs';
+import { DEPARTURE_MONO, TERMINUS, GOHU, SCIENTIFICA, FIXED, FIXED14, TTYP0_15, TTYP0_17, CJK_12 } from './fonts/glyphs';
 
-// Menu order: narrowest cell first, then by height. (2026-11-10: Spleen, Monogram,
-// Cozette, Pixeloid Mono and JetBrains Mono removed at the user's request.)
+// Menu order: narrowest cell first, then by height, then by letter size (Misc Fixed 7x14's capitals
+// are 10 px, Departure 7x14's 8). (2026-11-10: Spleen, Monogram, Cozette, Pixeloid Mono and
+// JetBrains Mono removed at the user's request. 2026-11-29: Misc Fixed 7x14, UW ttyp0 8x15 and
+// UW ttyp0 9x17 added, Eugene's steps 4-6 of the font ladder, scripts/font-ladder.mjs: capitals
+// 10, 10 and 11 px, one more pixel of letter or advance per step.)
 const TABLES = {
   scientifica: SCIENTIFICA, gohu: GOHU, terminus: TERMINUS, fixed: FIXED, departure: DEPARTURE_MONO,
+  fixed14: FIXED14, ttyp15: TTYP0_15, ttyp17: TTYP0_17,
 };
 export type FineFont = keyof typeof TABLES;
 export const FINE_FONTS = Object.keys(TABLES) as FineFont[];
 const NAMES: Record<FineFont, string> = {
   scientifica: 'Scientifica', gohu: 'GohuFont', terminus: 'Terminus', fixed: 'Misc Fixed', departure: 'Departure',
+  fixed14: 'Misc Fixed', ttyp15: 'UW ttyp0', ttyp17: 'UW ttyp0',
 };
 // 'Cozette 6x13': short name and native cell. The glasses menu truncates labels
 // beyond about 210px, so names are short (Pixeloid Mono -> Pixeloid).
@@ -492,12 +497,12 @@ export const NATIVE_SIZE = '~10x27';
 export const FONTS_BY_SIZE: FineFont[] = [...FINE_FONTS].reverse();
 // sampleX: where every row's sample sentence starts, so "Quick" lines up down the page (Eugene,
 // 2026-11-28); the app passes the x where the glasses draw Native text's sentence. The sentence never
-// starts left of the widest pixel-font label (with its '>' and two spaces).
+// starts left of the end of any row's label (its '>', the label and two spaces, in that row's own
+// font: 'UW ttyp0 9x17' ends at x 148, left of Native's sentence at about 151).
 export function renderFontComparison(level = INK_MAX, selected = -1, nativeRow = false, sampleX = 0): number[][] {
   const s = new Surface(FINE_FONTS[0], inkByte(level));
   s.frame();
-  const nameCells = Math.max(...FINE_FONTS.map(font => fineLabel(font).length)) + 2;
-  const labelEnd = Math.max(...FONTS_BY_SIZE.map(font => fineLayout(font).textX + (1 + nameCells) * TABLES[font].width));
+  const labelEnd = Math.max(...FONTS_BY_SIZE.map(font => fineLayout(font).textX + (1 + fineLabel(font).length + 2) * TABLES[font].width));
   const x0 = Math.max(labelEnd, sampleX);
   let y = TOP + (nativeRow ? NATIVE_COMPARE_ROW : 0);
   for (const [i, font] of FONTS_BY_SIZE.entries()) {
@@ -700,13 +705,23 @@ export function renderUsagePage(page: UsagePage, font: FineFont, level = INK_MAX
 // page"): every key in two columns in the pixel font, a heading row per group ('# Group') with a
 // thin rule under it, then 'action<TAB>keys' rows with the keys at the right of the column. A group
 // heading never ends a column.
-export function renderKeysPage(rows: string[], font: FineFont, level = INK_MAX): number[][] {
+// Screens with a fixed number of rows draw in the reader's font when it fits, else in the largest
+// smaller font that does (2026-11-29: the keys page's 37 rows in two columns need lines of at most
+// 14 px, so UW ttyp0 8x15 and 9x17 show it in Misc Fixed 7x14; Compare backgrounds' 17 rows fit
+// lines of 15 px, so 9x17 shows it in 8x15).
+function fitting(font: FineFont, fits: (font: FineFont) => boolean): FineFont {
+  return FONTS_BY_SIZE.slice(Math.max(0, FONTS_BY_SIZE.indexOf(font))).find(fits) ?? FONTS_BY_SIZE[FONTS_BY_SIZE.length - 1];
+}
+const keysPerColumn = (font: FineFont) => Math.floor((SCREEN.height - TOP - 4) / TABLES[font].height);
+export const keysPageFont = (rows: number, font: FineFont) => fitting(font, f => rows + 1 <= 2 * keysPerColumn(f));
+export function renderKeysPage(rows: string[], readerFont: FineFont, level = INK_MAX): number[][] {
+  const font = keysPageFont(rows.length, readerFont);
   const s = new Surface(font, inkByte(level));
   s.frame();
   const { width: cw, height: ch } = TABLES[font];
   const { columns, textX } = fineLayout(font);
   const colCells = Math.floor((columns - 2) / 2);
-  const perColumn = Math.floor((SCREEN.height - TOP - 4) / ch);
+  const perColumn = keysPerColumn(font);
   const rule = Math.max(inkByte(1), Math.round(s.ink * 0.3 / 17) * 17);
   let col = 0, row = 0;
   for (const [i, line] of rows.entries()) {
@@ -734,10 +749,14 @@ export function renderKeysPage(rows: string[], font: FineFont, level = INK_MAX):
 // fits the screen in every font (Departure 7x14 included). The gap between rows is 2px when it
 // fits and shrinks (to 0 at worst) as the list grows; the back row below needs line + 10px.
 export const BACKGROUND_GAP = 2;
-export function backgroundGap(font: FineFont): number {
+const backgroundRoom = (font: FineFont) => {
   const { height: line } = TABLES[font];
   const count = TURN_BACKGROUNDS.length + 1; // the Halo row, then every option
-  const room = SCREEN.height - 1 - TOP - count * line - 8 - line;
+  return { count, room: SCREEN.height - 1 - TOP - count * line - 8 - line };
+};
+export const backgroundComparisonFont = (font: FineFont) => fitting(font, f => backgroundRoom(f).room >= 0);
+export function backgroundGap(font: FineFont): number {
+  const { count, room } = backgroundRoom(font);
   return Math.max(0, Math.min(BACKGROUND_GAP, Math.floor(room / count)));
 }
 export function backgroundComparisonLayout(font: FineFont) {
@@ -748,7 +767,8 @@ export function backgroundComparisonLayout(font: FineFont) {
   // The Halo row's label runs across the sample column; only the option labels set the width.
   return { labelCells, sample: { textX: textX + labelCells * cell, textWidth: textWidth - labelCells * cell, columns: columns - labelCells } };
 }
-export function renderBackgroundComparison(font: FineFont, level = INK_MAX, halo = false, selected = -1): number[][] {
+export function renderBackgroundComparison(readerFont: FineFont, level = INK_MAX, halo = false, selected = -1): number[][] {
+  const font = backgroundComparisonFont(readerFont);
   const s = new Surface(font, inkByte(level));
   const { line, columns, textX, textWidth, rows } = fineLayout(font);
   const { labelCells, sample: region } = backgroundComparisonLayout(font);

@@ -6,13 +6,20 @@ Inputs (downloaded release archives, unpacked):
   --gohu        gohufont-uni-11.bdf, github.com/hchargois/gohufont   (WTFPL, Hugo Chargois)
   --scientifica scientifica-11.bdf, github.com/nerdypepper/scientifica v2.3   (OFL-1.1, Akshay Oppiliappan)
   --fixed       6x13.bdf, gitlab.freedesktop.org/xorg/font/misc-misc   (public domain)
+  --fixed14     7x14.bdf, Markus Kuhn's ucs-fonts (cl.cam.ac.uk/~mgk25/ucs-fonts.html), the same
+                public-domain Misc Fixed that X.Org ships (7x14.bdf,v 1.47 2006-01-05)
+  --ttyp0       uw-ttyp0-2.1/ unpacked from uw-ttyp0-2.1.tar.gz (people.mpi-inf.mpg.de/~uwe/misc/uw-ttyp0/)
+                (ttyp0 License, Uwe Waldmann): sizes 8x15 and 9x17, rebuilt here as its Makefile
+                builds them (see ttyp0_lines); the archive's Perl is not run.
   --shinonome   shinonome-0.9.11/bdf/ from openlab.jp/efont/dist/shinonome/shinonome-0.9.11p1.tar.bz2
                 (public domain): shnmk12.bdf for the old JIS X 0208 coverage and fallback shapes.
   --fusion      fusion-pixel-12px-monospaced-zh_hk.bdf from Fusion Pixel Font v2026.11.10
                 (SIL OFL-1.1), TakWolf/fusion-pixel-font releases.
 Output: app/src/fonts/glyphs.ts with one table per font. Every table records its
 ascent (baseline row) so wide glyphs can be aligned to any font. Use --wide-only
-with --fusion and --shinonome to regenerate the shared table without the Latin sources.
+with --fusion and --shinonome to regenerate the shared table without the Latin sources,
+or --only TABLE[,TABLE] with those tables' sources to rebuild just them in place (every
+other table stays byte-identical; the header comment is rewritten).
 
 The shared 12x12 table keeps Shinonome's JIS rows 0x21–0x4F, Big5 level 1,
 common Cantonese characters and full-width punctuation. Fusion is already
@@ -24,7 +31,8 @@ pixel font rasterised at its own grid (11px, per its README "increments of 11px"
 by FreeType in monochrome mode; its line is 14 rows with ascent/descent.
 (2026-11-10: Spleen, Monogram, Cozette, Pixeloid Mono and JetBrains Mono removed
 at the user's request. 2026-11-12: Departure 7x11, Misc Fixed 8x13, Terminus 8x14
-and Terminus 8x16 removed.)
+and Terminus 8x16 removed. 2026-11-29: Misc Fixed 7x14, UW ttyp0 8x15 and UW ttyp0 9x17 added,
+steps 4-6 of the font ladder, scripts/font-ladder.mjs.)
 """
 from __future__ import annotations
 
@@ -51,13 +59,16 @@ def encode(code: int, rows: list[int], row_bits: int = 8) -> str:
     return f"{code:x}:" + "".join(f"{r:0{digits}x}" for r in rows)
 
 
-def bdf(path: Path, ranges=None, *, cell_width: int | None = None) -> tuple[int, int, list[str]]:
+def bdf(path: Path, ranges=None, *, cell_width: int | None = None,
+        lines: list[str] | None = None) -> tuple[int, int, list[str]]:
     """Any BDF bitmap font at its native cell: width = the (single) ASCII advance,
     height = FONT_ASCENT + FONT_DESCENT. Monospace is required for ASCII; glyphs
     of any other advance (double-width emoji etc.) are skipped, and pixels outside
     the cell are clipped. A fixed width allows the shared table to include
-    narrower symbols from a mixed-width Unicode BDF."""
-    lines = path.read_text(encoding="latin-1").splitlines()
+    narrower symbols from a mixed-width Unicode BDF. `lines` replaces reading `path` (which then
+    only names the font in messages)."""
+    if lines is None:
+        lines = path.read_text(encoding="latin-1").splitlines()
     prop = lambda key: int(next(l for l in lines if l.startswith(key + " ")).split()[1])
     ascent, descent = prop("FONT_ASCENT"), prop("FONT_DESCENT")
     cell_h = ascent + descent
@@ -194,6 +205,136 @@ def bdf_ascent(path: Path) -> int:
     return int(next(l for l in lines if l.startswith("FONT_ASCENT ")).split()[1])
 
 
+# UW ttyp0 keeps its sources under glyph names (bdf/t0-NN.bdf) and builds each Unicode font with
+# its Makefile: an odd size is `mkshallow t0-<even>.bdf | cat - t0-<odd>.bdf | bdfmangle - VARIANTS.dat
+# mgl/unicode.mgl`, an even size `bdfmangle t0-<even>.bdf ...`. ttyp0_lines() does the same steps in
+# Python so no archive code runs: mkshallow (a 1-row-shallower copy of the even size, ported line by
+# line from bin/mkshallow below), the odd size's own redesigned glyphs replacing the shallow ones by
+# name, then unicode.mgl's IFDEF/IFUNDEF, COPYTO and PUT commands. The ttyp0 License asks for a rename
+# only if glyph designs are modified or glyphs added; this reproduces the default build unchanged
+# (VARIANTS.dat must have no active line) and keeps a subset of its characters.
+TTYP0_COMB = re.compile(r"^STARTCHAR (Comb[A-Z]|ThSaraUu?D?\b|ThPhinthu)")
+
+
+def mkshallow(lines: list[str]) -> list[str]:
+    """bin/mkshallow (MIT, Uwe Waldmann): one pixel row less, taken from the descent. Header sizes
+    drop by one; each glyph loses its last bitmap row, except combining marks below the baseline
+    (their first, empty row), Armenian small ligatures (a row near the bottom) and the box-drawing
+    and graphic characters (the row `midline` rows above the bottom, so lines stay centred)."""
+    out: list[str] = []
+    midline = am_elim_row = None
+    glyph: list[str] | None = None
+    for line in lines:
+        line = re.sub(r"^(FONT\s+-[^-]*-[^-]*-[^-]*-[^-]*-[^-]*-[^-]*-)(\d+)-(\d+)(-[^-]*-[^-]*-[^-]*-[^-]*-[^-]*-[^-]*)",
+                      lambda m: f"{m[1]}{int(m[2]) - 1}-{int(m[3]) - 10}{m[4]}", line)
+        line = re.sub(r"^(SIZE\s+)(\d+)(\s+\d+\s+\d+)", lambda m: f"{m[1]}{int(m[2]) - 1}{m[3]}", line)
+        line = re.sub(r"^(FONTBOUNDINGBOX\s+\d+\s+)(\d+)(\s+\d+\s+-)(\d+)",
+                      lambda m: f"{m[1]}{int(m[2]) - 1}{m[3]}{int(m[4]) - 1}", line)
+        pixel = re.match(r"^(PIXEL_SIZE\s+)(\d+)", line)
+        if pixel:
+            size = int(pixel[2])
+            line = f"{pixel[1]}{size - 1}{line[pixel.end():]}"
+            midline = size // 2
+            am_elim_row = 3 if size == 16 else 2  # the Perl: 16 matters only for italics
+        line = re.sub(r"^(POINT_SIZE\s+)(\d+)", lambda m: f"{m[1]}{int(m[2]) - 10}", line)
+        line = re.sub(r"^(FONT_DESCENT\s+)(\d+)", lambda m: f"{m[1]}{int(m[2]) - 1}", line)
+        line = re.sub(r"^(BBX\s+)(\d+)(\s+)(\d+)(\s+\d+\s+-)(\d+)",
+                      lambda m: f"{m[1]}{m[2]}{m[3]}{int(m[4]) - 1}{m[5]}{int(m[6]) - 1}", line)
+        line = line.replace("\t", " ")
+        if glyph is None and line.startswith("STARTCHAR"):
+            glyph = []
+        if glyph is None:
+            out.append(line)
+            continue
+        glyph.append(line)
+        if not line.startswith("ENDCHAR"):
+            continue
+        # The Perl joins the glyph's lines with tabs and edits that one string.
+        c = "\t".join(glyph)
+        if midline is None:
+            raise SystemExit("mkshallow: glyph before PIXEL_SIZE")
+        if (TTYP0_COMB.match(c) and not re.search(r"\t0+\tENDCHAR", c)
+                and re.search(r"BITMAP[0\t]+(\t\w+){1,5}\tENDCHAR$", c)):
+            c = re.sub(r"BITMAP\t0+", "BITMAP", c, count=1)
+        elif re.match(r"^STARTCHAR AmSml[A-Z]", c):
+            c = re.sub(r"\t\w+((\t\w+){%d})\tENDCHAR$" % am_elim_row, r"\1\tENDCHAR", c, count=1)
+        elif re.match(r"^STARTCHAR (GDiagCross|GPlSep[A-Z]|GBbx)", c):
+            c = re.sub(r"\t\w+((\t\w+){%d})\tENDCHAR$" % midline, r"\1\tENDCHAR", c, count=1)
+        else:
+            c = re.sub(r"\t\w+\tENDCHAR", "\tENDCHAR", c, count=1)
+        out.extend(c.split("\t"))
+        glyph = None
+    return out
+
+
+def ttyp0_lines(root: Path, size: int) -> list[str]:
+    """genbdf/t0-<size>-uni.bdf of UW ttyp0's default build, as BDF lines with Unicode ENCODINGs."""
+    variants = [l for l in (root / "VARIANTS.dat").read_text(encoding="latin-1").splitlines()
+                if l.strip() and not l.lstrip().startswith("#")]
+    if variants:
+        raise SystemExit("ttyp0: VARIANTS.dat selects variants; this builder reproduces the default build only")
+    even = size + 1 if size % 2 else size
+    source = (root / "bdf" / f"t0-{even}.bdf").read_text(encoding="latin-1").splitlines()
+    if size != even:
+        source = mkshallow(source) + (root / "bdf" / f"t0-{size}.bdf").read_text(encoding="latin-1").splitlines()
+    # Header from the first font; glyphs by name, a later definition (the odd size's own) replacing
+    # an earlier one, as the odd size's file is meant to.
+    header: list[str] = []
+    glyphs: dict[str, list[str]] = {}
+    current: list[str] | None = None
+    in_first = True
+    for line in source:
+        if line.startswith("STARTCHAR"):
+            current = [line]
+        elif current is not None:
+            current.append(line)
+            if line.startswith("ENDCHAR"):
+                glyphs[current[0].split(None, 1)[1].strip()] = current
+                current = None
+        elif line.startswith("ENDFONT"):
+            in_first = False
+        elif in_first and not line.startswith(("CHARS ", "STARTFONT")):
+            header.append(line)
+    for g in glyphs.values():  # every bitmap must still match its BBX height after mkshallow
+        box = next(l for l in g if l.startswith("BBX")).split()
+        rows = len(g) - g.index("BITMAP") - 2
+        if rows != int(box[2]):
+            raise SystemExit(f"ttyp0 {size}: {g[0]} has {rows} rows for BBX height {box[2]}")
+    placed: dict[int, str] = {}
+    missing = 0
+    for line in (root / "mgl" / "unicode.mgl").read_text(encoding="latin-1").splitlines():
+        tokens = line.split()
+        if not tokens or tokens[0].startswith("#"):
+            continue
+        i, applies = 0, True
+        # Conditions chain: IFDEF/IFUNDEF <name>, true when a glyph of that name exists now. Flags such
+        # as Flag_ReorderOnly are never defined in a font build.
+        while tokens[i] in ("IFDEF", "IFUNDEF"):
+            applies = applies and ((tokens[i] == "IFDEF") == (tokens[i + 1] in glyphs))
+            i += 2
+        if not applies:
+            continue
+        op = tokens[i]
+        if op == "COPYTO":
+            src, dst = tokens[i + 1], tokens[i + 2]
+            if src in glyphs:
+                glyphs[dst] = [f"STARTCHAR {dst}", *glyphs[src][1:]]
+        elif op == "PUT":
+            name, code = tokens[i + 1], int(tokens[i + 2], 0)
+            if name not in glyphs:
+                missing += 1
+            elif code not in placed:
+                placed[code] = name
+        elif op not in ("FONT", "CHARSET_REGISTRY", "CHARSET_ENCODING", "DEFAULT_CHAR"):
+            raise SystemExit(f"ttyp0: unknown unicode.mgl command {op!r}")
+    out = list(header)
+    for code, name in sorted(placed.items()):
+        g = glyphs[name]
+        out += [g[0], f"ENCODING {code}", *(l for l in g[1:] if not l.startswith("ENCODING"))]
+    print(f"ttyp0 {size}: {len(placed)} code points, {missing} PUT names absent from this size")
+    return out
+
+
 def jis_wide(path: Path, last_row: int = 0x4F) -> tuple[int, int, int, list[str]]:
     """A JIS X 0208 BDF as a wide table: two bytes (4 hex digits) per row, bit 15 = left.
     Rows above `last_row` (JIS level 2 kanji) are left out."""
@@ -285,19 +426,85 @@ def table(name: str, width: int, height: int, ascent: int, glyphs: list[str]) ->
     return f"export const {name} = {{ width: {width}, height: {height}, ascent: {ascent}, glyphs: '{';'.join(glyphs)}' }};\n"
 
 
+HEADER = (
+    "// Generated by scripts/build-fine-fonts.py. Do not edit by hand.\n"
+    "// Departure Mono 1.500 (c) 2022-2024 Helena Zhang, OFL-1.1: fonts/DEPARTURE-MONO-OFL.txt.\n"
+    "// Terminus Font 4.49.1 (c) Dimitar Toshkov Zhekov, OFL-1.1: fonts/TERMINUS-OFL.txt. Size 6x12.\n"
+    "// GohuFont (c) Hugo Chargois, WTFPL: fonts/GOHUFONT-LICENSE.txt. Size 6x11.\n"
+    "// scientifica 2.3 (c) Akshay Oppiliappan, OFL-1.1: fonts/SCIENTIFICA-OFL.txt.\n"
+    "// X11 misc-fixed 6x13 and 7x14: public domain, fonts/MISC-FIXED-COPYING.txt.\n"
+    "// UW ttyp0 2.1 (c) 2012-2025 Uwe Waldmann, ttyp0 License: fonts/TTYP0-LICENSE.txt. Sizes 8x15\n"
+    "// and 9x17 as its default build makes them; glyphs unchanged.\n"
+    + FUSION_CREDIT
+    + "// Shinonome 0.9.11 (The Electronic Font Open Laboratory): public domain, fonts/SHINONOME-LICENSE.txt.\n"
+    "// Entry: hex code point ':' then one byte per row (bit 7 = leftmost pixel). Cells wider than\n"
+    "// 8px, and the shared CJK table, use two bytes per row (bit 15 = leftmost).\n"
+    "// ascent = rows above the baseline.\n"
+)
+# Tables in file order, each with the command-line source it is built from. The app's own order
+# (menu, Compare fonts) is in app/src/fine-text.ts.
+LATIN = {
+    "DEPARTURE_MONO": "departure", "TERMINUS": "terminus", "GOHU": "gohu", "SCIENTIFICA": "scientifica",
+    "FIXED": "fixed", "FIXED14": "fixed14", "TTYP0_15": "ttyp0", "TTYP0_17": "ttyp0",
+}
+
+
+def latin_table(name: str, args: argparse.Namespace) -> str:
+    source = getattr(args, LATIN[name])
+    if name == "DEPARTURE_MONO":
+        from PIL import ImageFont
+        size = pixel_grid_size(source)
+        w, h, glyphs = outline(source, size, all_codes(source))
+        return table(name, w, h, ImageFont.truetype(str(source), size).getmetrics()[0], glyphs)
+    if name.startswith("TTYP0_"):
+        size = int(name.split("_")[1])
+        lines = ttyp0_lines(source, size)
+        w, h, glyphs = bdf(source / f"t0-{size}-uni.bdf", TEXT_RANGES, lines=lines)
+        ascent = int(next(l for l in lines if l.startswith("FONT_ASCENT ")).split()[1])
+        if (w, h) != ({15: 8, 17: 9}[size], size):
+            raise SystemExit(f"ttyp0 {size}: built a {w}x{h} cell")
+        return table(name, w, h, ascent, glyphs)
+    w, h, glyphs = bdf(source, TEXT_RANGES)
+    return table(name, w, h, bdf_ascent(source), glyphs)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    latin = ("departure", "terminus", "gohu", "scientifica", "fixed")
-    for name in latin:
+    for name in dict.fromkeys(LATIN.values()):
         ap.add_argument(f"--{name}", type=Path)
     for name in ("shinonome", "fusion"):
-        ap.add_argument(f"--{name}", type=Path, required=True)
+        ap.add_argument(f"--{name}", type=Path)
     ap.add_argument("--wide-only", action="store_true")
+    ap.add_argument("--only", help="comma-separated table names to rebuild in place, e.g. FIXED14,TTYP0_15")
     args = ap.parse_args()
-    if not args.wide_only and any(getattr(args, name) is None for name in latin):
-        ap.error("provide all Latin sources, or use --wide-only")
-    wide = table("CJK_12", *common_wide(args.fusion, args.shinonome / "shnmk12.bdf"))
     target = REPO / "app" / "src" / "fonts" / "glyphs.ts"
+
+    if args.only:
+        # Rebuild the named tables inside the existing file; every other table line stays as it is.
+        names = [n.strip() for n in args.only.split(",") if n.strip()]
+        unknown = [n for n in names if n not in LATIN]
+        if unknown:
+            ap.error(f"--only: unknown tables {unknown}; known: {', '.join(LATIN)}")
+        absent = sorted({LATIN[n] for n in names if getattr(args, LATIN[n]) is None})
+        if absent:
+            ap.error("--only needs " + ", ".join(f"--{a}" for a in absent))
+        existing = target.read_bytes()
+        newline = "\r\n" if b"\r\n" in existing else "\n"
+        lines = existing.decode("utf-8").replace("\r\n", "\n").split("\n")
+        tables = {m[1]: line for line in lines if (m := re.match(r"export const (\w+) = ", line))}
+        for name in names:
+            tables[name] = latin_table(name, args).rstrip("\n")
+        order = [*LATIN, "CJK_12"]
+        if set(tables) - set(order):
+            raise SystemExit(f"glyphs.ts has tables this builder does not know: {sorted(set(tables) - set(order))}")
+        text = HEADER + "".join(tables[n] + "\n" for n in order if n in tables)
+        target.write_bytes(text.replace("\n", newline).encode("utf-8"))
+        print("ok", *[f"{n} {len(tables[n])} chars" for n in names], target.stat().st_size, "bytes")
+        return
+
+    if args.fusion is None or args.shinonome is None:
+        ap.error("--fusion and --shinonome are required (or use --only)")
+    wide = table("CJK_12", *common_wide(args.fusion, args.shinonome / "shnmk12.bdf"))
     if args.wide_only:
         existing = target.read_bytes()
         updated, count = re.subn(rb"(?m)^export const (?:SHINONOME_K12|CJK_12) = [^\r\n]*", wide.rstrip("\n").encode(), existing)
@@ -311,31 +518,11 @@ def main() -> None:
         target.write_bytes(updated)
         return
 
-    sources = {"terminus": args.terminus, "gohu": args.gohu, "scientifica": args.scientifica, "fixed": args.fixed}
-    bitmaps = {name: (*bdf(path, TEXT_RANGES), bdf_ascent(path)) for name, path in sources.items()}
-    dsize = pixel_grid_size(args.departure)
-    dw, dh, departure = outline(args.departure, dsize, all_codes(args.departure))
-    from PIL import ImageFont
-    dascent = ImageFont.truetype(str(args.departure), dsize).getmetrics()[0]
-    target.write_text(
-        "// Generated by scripts/build-fine-fonts.py. Do not edit by hand.\n"
-        "// Departure Mono 1.500 (c) 2022-2024 Helena Zhang, OFL-1.1: fonts/DEPARTURE-MONO-OFL.txt.\n"
-        "// Terminus Font 4.49.1 (c) Dimitar Toshkov Zhekov, OFL-1.1: fonts/TERMINUS-OFL.txt. Size 6x12.\n"
-        "// GohuFont (c) Hugo Chargois, WTFPL: fonts/GOHUFONT-LICENSE.txt. Size 6x11.\n"
-        "// scientifica 2.3 (c) Akshay Oppiliappan, OFL-1.1: fonts/SCIENTIFICA-OFL.txt.\n"
-        "// X11 misc-fixed 6x13: public domain, fonts/MISC-FIXED-COPYING.txt.\n"
-        + FUSION_CREDIT
-        + "// Shinonome 0.9.11 (The Electronic Font Open Laboratory): public domain, fonts/SHINONOME-LICENSE.txt.\n"
-        "// Entry: hex code point ':' then one byte per row (bit 7 = leftmost pixel). Cells wider than\n"
-        "// 8px, and the shared CJK table, use two bytes per row (bit 15 = leftmost).\n"
-        "// ascent = rows above the baseline.\n"
-        + table("DEPARTURE_MONO", dw, dh, dascent, departure)
-        + "".join(table(name.upper(), w, h, a, g) for name, (w, h, g, a) in bitmaps.items())
-        + wide,
-        encoding="utf-8", newline="\n")
-    print("ok", f"departure {dsize}px {dw}x{dh}/{len(departure)}",
-          *[f"{n} {w}x{h}/{len(g)}" for n, (w, h, g, a) in bitmaps.items()],
-          target.stat().st_size, "bytes")
+    absent = [name for name in dict.fromkeys(LATIN.values()) if getattr(args, name) is None]
+    if absent:
+        ap.error("provide all Latin sources (missing " + ", ".join(f"--{a}" for a in absent) + "), or use --wide-only / --only")
+    target.write_text(HEADER + "".join(latin_table(name, args) for name in LATIN) + wide, encoding="utf-8", newline="\n")
+    print("ok", target.stat().st_size, "bytes")
 
 
 if __name__ == "__main__":

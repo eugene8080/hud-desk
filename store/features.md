@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-27. Current beta: **1.0.102**. Public: **1.0.36**.
+Updated: 2026-11-27. Current beta: **1.0.103**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -29,8 +29,9 @@ Rule for every agent: each beta release updates this file in the release commit:
   refreshes in place.
 - Phone page (in the Even app): the same module switch, linked both ways with row 0.
 - Reader shared by every module: nine text rows, whole-page swipes with `Pg X/Y` in the status row,
-  hanging indents on wrapped lines, one Font list (Native ~10x27 and pixel fonts: Departure 7x14,
-  Misc Fixed 6x13, Terminus 6x12, GohuFont 6x11, Scientifica 5x11; Compare fonts screen), App
+  hanging indents on wrapped lines, one Font list (Native ~10x27 and pixel fonts: UW ttyp0 9x17,
+  UW ttyp0 8x15, Misc Fixed 7x14, Departure 7x14, Misc Fixed 6x13, Terminus 6x12, GohuFont 6x11,
+  Scientifica 5x11; Compare fonts screen), App
   Brightness 15 down to 1. Both lists wrap at the ends.
 - With a pixel font, the user's turns sit on a dim background so they stand out. The reader's
   long-press menu's Background row opens Compare backgrounds, where you choose: Halo On/Off, None, Ink 5/8, 1/2 and
@@ -187,5 +188,5 @@ Original: https://github.com/2ero20ne/orca-glass
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.102: Compare fonts lines up: every font's sample sentence starts in the same column, so you can compare letters side by side. Native text now shows its measured size like the pixel fonts: Native ~10x27 (letters about 10 px wide on average, lines 27 px apart).
+1.0.103: Three larger pixel fonts between Departure 7x14 and Native text: Misc Fixed 7x14, UW ttyp0 8x15 and UW ttyp0 9x17 (capitals 10, 10 and 11 px). Pick them in Compare fonts. Email: a label with no mail in the last 30 days no longer stops the Email list from loading (bridge fix).
 <!-- whatsnew:end -->
