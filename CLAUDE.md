@@ -58,6 +58,33 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-29 UTC beta 1.0.107 (Eugene on 1.0.106: 'The IBM Plex Copy [Mono] font is missing some
+pixels. For example, the X and the W, the lines are not continuous. ... double check all of the
+fonts that you drew'). Cause: 1.0.106's pixel-font-to-bdf.py --thin cut one column of every 2 px
+run on 3+ rows, also where two 1 px strokes meet: M W w x (and Ŵ ŵ ₡; Cyrillic М м х ҳ and Ẁ-ẅ
+outside the app's ranges) had strokes cut off (capital X was intact; lowercase x was split).
+Fix (scripts/pixel-font-to-bdf.py): thin_stems cuts only if the lit pixels around every removed
+pixel stay one 8-connected group and the glyph keeps its pieces and counters, else tries the other
+column, else keeps the run 2 px (11 glyphs, e.g. W's middle peak, x's crossing). New for every
+outline font: outline_topology counts the outline's pieces and counters unhinted at 16x16 samples
+per pixel; join_breaks fills a 1-bit gap only when the glyph has more pieces than its outline,
+through pixels the hinted anti-aliased drawing covers >= 35 %; the build fails if a break is left.
+(Two earlier tries that placed the unhinted outline over the 1-bit drawing were wrong: hinting moves
+accents and macrons ~1 px, so they thickened macrons and joined tildes to letters; not shipped.)
+Findings: IBM Plex Mono's '#' (open bars), dotted '0' and fraction slash with a gap (also in ¼ ½ ¾)
+are its design (checked at 28-40 px). Roboto Mono: 3 real FreeType gaps (Ӆ Ӎ Ԓ, tail cut from the
+stem), joined; Cyrillic is not in the app, so the app's Roboto table is unchanged. MS Sans Serif 20
+is the font's 20 px bitmap strike (BDF rebuilt byte-identical). Check of every app table against its
+source file (scratch source_compare.py): Terminus, Misc Fixed 6x13 and 7x14, UW ttyp0 8x15/9x17,
+Helvetica 14/17, Galmuri11/14, Ark Pixel 16, Cronyx 17, Sony 8x16, MS Sans Serif 20 identical pixel
+for pixel; Scientifica loses 2 pixels its font draws outside the 5x11 cell (top of U+00A6, left of
+U+019D); CJK_12: 130 half-width glyphs centred (+3 px, no pixel lost), U+3031/3032 (vertical-text
+marks taller than the cell) clipped. Departure Mono and GohuFont not compared: their source files
+are no longer on this PC (cross-font piece count found nothing odd; Departure's (c) and (R) have open
+sides, design unconfirmed). New test: every reader font draws A-Z, a-z (not i j) and 1-9 as one
+8-connected piece (fails on 1.0.106 with 'blex14 M: 2 pieces'). 339 tests, build pass. Preview
+.local/font-steps/blex-fix-1.0.107.png; review page regenerated. App-only. NOT done: G2 check.
+
 2026-11-29 UTC beta 1.0.106 (Eugene: 'menu can you add a mono suffix to the names of the fonts that
 are mono? what happened to IBM Plex mono, can you add it?'). Compare fonts (the selector) labels
 every monospace font '<name> <cell> mono' (cell fonts, and Sony/Roboto/Blex on the proportional

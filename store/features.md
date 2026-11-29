@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-29. Current beta: **1.0.106**. Public: **1.0.36**.
+Updated: 2026-11-29. Current beta: **1.0.107**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -195,5 +195,5 @@ Original: https://github.com/2ero20ne/orca-glass
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.106: Compare fonts marks every monospace font with 'mono' (Terminus 6x12 mono, Sony 8x16 mono ...); the sample sentences, Native's too, move right to stay in one column. New on trial: Blex 8x19, IBM Plex Mono drawn thin (its 2 px stems made 1 px), the Claude Grid watch face's typeface. Roboto Mono 14 is now listed as Roboto 8x19.
+1.0.107: Blex 8x19 draws W, w, x and M whole again: the step that made its 2 px stems 1 px had cut strokes off where two lines meet (also in Ŵ, ŵ and ₡). Every reader font was checked pixel by pixel against its font file; no other font had a gap.
 <!-- whatsnew:end -->

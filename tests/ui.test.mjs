@@ -2840,6 +2840,40 @@ test('every proportional font is single-pixel thin: 1 px stems and 1 px bars (Eu
   }
 });
 
+test('every reader font draws each letter and digit as one joined piece: no stroke has a gap (Eugene, 2026-11-29)', () => {
+  // Eugene on 1.0.106: "The IBM Plex ... font is missing some pixels. For example, the X and the W, the
+  // lines are not continuous." Its 2 px -> 1 px step had cut strokes off in M W w x (fixed 1.0.107 in
+  // scripts/pixel-font-to-bdf.py). What the reader draws for one character must be one 8-connected
+  // piece (a diagonal step joins, as it does to the eye). Left out: i and j (their dot) and 0 (IBM
+  // Plex Mono's zero has a dot inside).
+  for (const font of fineExports.FINE_FONTS) {
+    const { textX, line } = fineExports.fineLayout(font);
+    for (const ch of 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghklmnopqrstuvwxyz123456789') {
+      const tiles = renderFineText(ch, font, { left: '', right: '' });
+      const lit = new Set();
+      // From x 1 (x 0 is the frame) to 24 px past the text column's start.
+      for (let y = 1; y < 4 + line + 4; y++) for (let x = Math.max(1, textX - 2); x < textX + 24; x++) if (tilePixel(tiles, x, y)) lit.add(`${x},${y}`);
+      assert.ok(lit.size > 0, `${font} ${ch} drawn`);
+      const seen = new Set();
+      let pieces = 0;
+      for (const start of lit) {
+        if (seen.has(start)) continue;
+        pieces++;
+        seen.add(start);
+        const stack = [start];
+        while (stack.length) {
+          const [x, y] = stack.pop().split(',').map(Number);
+          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+            const q = `${x + dx},${y + dy}`;
+            if (lit.has(q) && !seen.has(q)) { seen.add(q); stack.push(q); }
+          }
+        }
+      }
+      assert.equal(pieces, 1, `${font} ${ch}: ${pieces} pieces`);
+    }
+  }
+});
+
 test('proportional fonts draw each glyph from its table at its own advance, and pad tables to the pixel', () => {
   const nl = String.fromCharCode(10);
   // 'H' of Helvetica 17 lands pixel for pixel where its BDF box says: offsets from the pen position on
