@@ -79,9 +79,12 @@ source file (scratch source_compare.py): Terminus, Misc Fixed 6x13 and 7x14, UW 
 Helvetica 14/17, Galmuri11/14, Ark Pixel 16, Cronyx 17, Sony 8x16, MS Sans Serif 20 identical pixel
 for pixel; Scientifica loses 2 pixels its font draws outside the 5x11 cell (top of U+00A6, left of
 U+019D); CJK_12: 130 half-width glyphs centred (+3 px, no pixel lost), U+3031/3032 (vertical-text
-marks taller than the cell) clipped. Departure Mono and GohuFont not compared: their source files
-are no longer on this PC (cross-font piece count found nothing odd; Departure's (c) and (R) have open
-sides, design unconfirmed). New test: every reader font draws A-Z, a-z (not i j) and 1-9 as one
+marks taller than the cell) clipped. Departure Mono and GohuFont: official releases downloaded
+again with Eugene's OK (2026-11-29, data only, .local/font-src/: DepartureMono-1.500.zip 82,890 B
+sha256 bf3e4805..., GohuFont tag 2.1 gohufont-uni-11.bdf 200,325 B sha256 c6bbb029...). GohuFont: all
+946 glyphs identical to the BDF. Departure: all 1,069 glyphs equal a fresh FreeType drawing, no ink
+outside the 7x14 cell, every outline point on a whole pixel at 11 px, 1-bit = anti-aliased >= 50 %
+everywhere (largest grey sliver 4/255); its (c) and (R) with open sides are the design. New test: every reader font draws A-Z, a-z (not i j) and 1-9 as one
 8-connected piece (fails on 1.0.106 with 'blex14 M: 2 pieces'). 339 tests, build pass. Preview
 .local/font-steps/blex-fix-1.0.107.png; review page regenerated. App-only. NOT done: G2 check.
 
