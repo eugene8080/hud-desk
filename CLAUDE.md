@@ -81,6 +81,11 @@ cap 9. 338 tests (new: every proportional font draws 1 px stems and bars), build
 1.0.105 CLI verified 317,593 bytes; prototype build restored. Previews .local/font-steps/prop/. App-only. NOT done: G2
 check; Eugene's pick among the six; MS Sans Serif is LGPL (licence text bundled; keeping it
 needs the source pointer kept too).
+Then (Eugene: 'did you update the HTML?'; it had only the statuses): scripts/font-ladder.mjs now
+shows the app's 1.0.105 fonts as the ladder (5 monospace steps, then the 3 kept and 6 trial fonts
+by capitals), the 12 removed in section 5, UW ttyp0 9x17 in Alternates, and stem/bar stroke
+columns (all 14 app fonts 1/1; removed ones 2-3 px except Lucida Bright 17). Page checked by
+running its script on a stub DOM (no errors, tables filled); not opened in a browser this time.
 
 2026-11-29 UTC beta 1.0.104 (Eugene: 'on the font selector menu the font names are not left aligned
 make them all left aligned with native. UW type 9 by 17 is to[o wide] ... replace that with something

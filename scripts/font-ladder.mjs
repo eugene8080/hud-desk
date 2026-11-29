@@ -216,13 +216,33 @@ function inkBox(font, ch) {
 const advanceOf = (font, ch) => (font.recs.get(ch.codePointAt(0)) ?? font.recs.get(63)).adv;
 const widthOf = (font, text) => [...text].reduce((sum, ch) => sum + advanceOf(font, ch), 0);
 const AZ = 'abcdefghijklmnopqrstuvwxyz';
+// Stroke widths (2026-11-29, Eugene: 'I only want thin, single pixel thick fonts'). stem: per letter of
+// H I l n h d i u, the median width of the leftmost ink run over its rows (crossbars, serifs and
+// shoulders are a minority of rows), the widest letter's. bar: the longest vertical ink run down the
+// middle ink column of E, F and H (their horizontal bars). 1 and 1 = single-pixel thin.
+const runsOf = bits => { const out = []; let n = 0; for (const b of [...bits, 0]) { if (b) n++; else if (n) { out.push(n); n = 0; } } return out; };
+const bitsOf = (g, r) => Array.from({ length: g.w }, (_, b) => (r >> (g.w - 1 - b)) & 1);
+function strokes(font) {
+  let stem = 0, bar = 0;
+  for (const ch of 'HIlnhdiu') {
+    const g = font.recs.get(ch.codePointAt(0));
+    const firsts = g.rows.map(r => bitsOf(g, r)).filter(b => b.includes(1)).map(b => runsOf(b.slice(b.indexOf(1)))[0]).sort((a, b) => a - b);
+    if (firsts.length) stem = Math.max(stem, firsts[firsts.length >> 1]);
+  }
+  for (const ch of 'EFH') {
+    const g = font.recs.get(ch.codePointAt(0)), rows = g.rows.map(r => bitsOf(g, r)).filter(b => b.includes(1));
+    const left = Math.min(...rows.map(b => b.indexOf(1))), right = Math.max(...rows.map(b => b.lastIndexOf(1)));
+    bar = Math.max(bar, ...runsOf(rows.map(b => b[(left + right) >> 1])));
+  }
+  return { stem, bar };
+}
 function metrics(font) {
   const H = inkBox(font, 'H'), x = inkBox(font, 'x'), d = inkBox(font, 'd'), g = inkBox(font, 'g'), M = inkBox(font, 'M');
   const advances = [...font.recs.values()].map(r => r.adv);
   return {
     cap: H.height, xh: x.height, span: g.bottom - Math.min(d.top, H.top) + 1, desc: g.bottom - H.bottom, mInk: M.width,
     minAdv: Math.min(...advances.filter(a => a > 0)), maxAdv: Math.max(...advances),
-    azAvg: widthOf(font, AZ) / AZ.length,
+    azAvg: widthOf(font, AZ) / AZ.length, ...strokes(font),
   };
 }
 // The reader layout of app/src/fine-text.ts fineLayout(): 1 px frame, rows from y 4, divider,
@@ -281,7 +301,6 @@ const LADDER = [
   { id: 'fix6x13', name: 'Misc Fixed 6x13', font: app.fixed, status: 'app', licence: 'public domain' },
   { id: 'fix7x14', name: 'Misc Fixed 7x14', font: app.fixed14, status: 'app 1.0.103', licence: 'public domain' },
   { id: 'tt8x15', name: 'UW ttyp0 8x15', font: app.ttyp15, status: 'app 1.0.103', licence: 'ttyp0 (MIT-style)' },
-  { id: 'tt9x17', name: 'UW ttyp0 9x17', font: app.ttyp17, status: 'removed 1.0.104 (too wide, Eugene)', licence: 'ttyp0 (MIT-style)' },
 ];
 const P = (...parts) => path.join(DL, 'prop', ...parts);
 // Proportional candidates above UW ttyp0 9x17 (filled from the 2026-11-29 search). Each one is kept
@@ -341,6 +360,20 @@ const PROPORTIONAL = [
     licence: 'Bitstream X11 licence (use, copy, modify, distribute with the notice)', licenceNote: '"Charter" is a Bitstream trademark.', source: X('font-bitstream-75dpi-1.0.4'), note: 'charR18 at 75 dpi. A serif designed for low-resolution output.' },
   { id: 'utopia17', name: 'Utopia 17px', family: 'Adobe Utopia (X11 bitmaps)', font: readPropBdf(xu(100, 'UTRG__12.bdf'), 'UTRG12'),
     licence: 'Adobe Utopia licence (use, reproduce, display, distribute)', licenceNote: 'No explicit right to modify; notice and trademark line required.', source: X('font-adobe-utopia-100dpi-1.0.5'), note: 'UTRG__12 at 100 dpi.' },
+  // 2026-11-29 thin survey ('are there more options single pixel thick?'): single-pixel fonts within
+  // native that were not on the page, all on trial in beta 1.0.105. Roboto Mono (from Eugene's Garmin
+  // watch faces' repository) and Wine's MS Sans Serif 20 px strike were drawn into BDFs by
+  // scripts/pixel-font-to-bdf.py (see scripts/build-prop-fonts.py for the commands).
+  { id: 'helv14', name: 'Helvetica 14px', family: 'Adobe Helvetica (X11 bitmaps)', font: readPropBdf(xa(100, 'helvR10.bdf'), 'helvR10'),
+    licence: ADOBE, licenceNote: ADOBE_TM, source: X('font-adobe-100dpi-1.0.4'), note: 'helvR10 at 100 dpi: Helvetica 17px a size smaller.' },
+  { id: 'galmuri11', name: 'Galmuri11', family: 'Galmuri 2.40.4 (Lee Minseo)', font: readPropBdf(P('galmuri', 'Galmuri11.bdf'), 'Galmuri11'),
+    licence: 'OFL 1.1, no Reserved Font Name', source: 'github.com/quiple/galmuri releases, Galmuri-v2.40.4.zip', note: 'Galmuri14 a size smaller.' },
+  { id: 'ark16', name: 'Ark Pixel 16', family: 'Ark Pixel Font 16px proportional latin (TakWolf)', font: readPropBdf(P('ark-pixel-16px', 'ark-pixel-16px-proportional-latin.bdf'), 'Ark Pixel 16'),
+    licence: 'OFL 1.1', source: 'github.com/TakWolf/ark-pixel-font releases (16px proportional BDF)', note: 'By the designer of Fusion Pixel, the app\'s CJK font. Airy line (22).' },
+  { id: 'roboto14', name: 'Roboto Mono 14', family: 'Roboto Mono (Garmin watch faces repository)', font: readPropBdf(path.join(REPO, '.local', 'fonts-prop', 'RobotoMono-14.bdf'), 'Roboto Mono 14'),
+    licence: 'OFL 1.1', source: 'claude-usage-widget garmin/faces/grid/tools/RobotoMono-VariableFont_wght.ttf, drawn at 14 px in an 8 px cell (pixel-font-to-bdf.py --cell 8)', note: 'Monospace outline font, hinted to 1 px strokes at 14 px. % and @ touch the next cell.' },
+  { id: 'mssans20', name: 'MS Sans Serif 20', family: 'MS Sans Serif replacement (Wine)', font: readPropBdf(path.join(REPO, '.local', 'fonts-prop', 'MSSansSerif-20.bdf'), 'MS Sans Serif 20'),
+    licence: 'GNU LGPL 2.1 or later', licenceNote: 'Keeping it means shipping the LGPL text and pointing to Wine\'s source.', source: 'Wine, fonts/ms_sans_serif.sfd (its 20 px bitmap strike)', note: 'The Windows UI font (14 pt at 96 dpi).' },
 ];
 const TOO_WIDE = 'too wide (Eugene, 2026-11-29)';
 const ALTERNATES = [
@@ -348,6 +381,7 @@ const ALTERNATES = [
   { id: 'ter10x20', name: 'Terminus 10x20', font: readBdf(T(20), 'ter 20'), status: TOO_WIDE, licence: 'OFL 1.1', note: 'Was step 8. Capitals 13, 10 px cell.' },
   { id: 'ter11x22', name: 'Terminus 11x22', font: readBdf(T(22), 'ter 22'), status: TOO_WIDE, licence: 'OFL 1.1', note: 'Was step 9. Capitals 14, 11 px cell.' },
   { id: 'ter12x24', name: 'Terminus 12x24', font: readBdf(T(24), 'ter 24'), status: TOO_WIDE, licence: 'OFL 1.1', note: 'Was step 10. Capitals 15, 12 px cell: 47 characters a line.' },
+  { id: 'tt9x17', name: 'UW ttyp0 9x17', font: app.ttyp17, status: 'removed 1.0.104 (too wide, Eugene)', licence: 'ttyp0 (MIT-style)', note: 'Was step 6 (1.0.103). Capitals 11 in a 9 px cell: 109 % of native.' },
   { id: 'gohu6x11', name: 'GohuFont 6x11', font: app.gohu, status: 'app', licence: 'WTFPL', note: 'In the app. Capitals 8 like Terminus 6x12, but x-height 5.' },
   { id: 'dep7x14', name: 'Departure 7x14', font: app.departure, status: 'app', licence: 'OFL 1.1', note: 'In the app. A 7 px cell, but capitals only 8 px (the size of Terminus 6x12).' },
   { id: 'fix7x13', name: 'Misc Fixed 7x13', font: readBdf(U('7x13'), '7x13'), status: 'new', licence: 'public domain', note: 'Capitals 9 like 6x13, one pixel wider.' },
@@ -449,23 +483,31 @@ const row = (e, step) => ({
   cell: e.font.prop ? `line ${e.font.height}` : `${e.font.width}x${e.font.height}`,
   adv: e.font.prop ? `${e.m.minAdv}-${e.m.maxAdv} (a-z ${e.m.azAvg.toFixed(1)})` : String(e.font.width),
   avg: e.m.textAvg, pct: Math.round(e.m.textAvg / native.avgText * 100),
-  cap: e.m.cap, xh: e.m.xh, span: e.m.span, mInk: e.m.mInk, cols: e.l.columns, rows: e.l.rows,
+  cap: e.m.cap, xh: e.m.xh, span: e.m.span, mInk: e.m.mInk, stem: e.m.stem, bar: e.m.bar, cols: e.l.columns, rows: e.l.rows,
   status: e.status ?? 'new', licence: e.licence, note: e.note ?? '',
 });
 // Eugene, 2026-11-29: 'add the rest of your fonts, I will decide on the next turn' put every kept
 // proportional font in beta 1.0.104; then 'keep galmuri14, helvetica 17, cronyx17 ... I only want
 // thin, single pixel thick fonts' (1.0.105; app/src/fonts/proportional.ts, scripts/build-prop-fonts.py).
-const IN_APP = new Set(['galmuri14', 'helv17', 'cronyx17']);
-for (const e of PROP_KEPT) e.status ??= IN_APP.has(e.id) ? 'app 1.0.105' : 'removed 1.0.105 (Eugene: thin only)';
-const PICKS = PROP_KEPT.filter(e => e.pick), OTHERS = PROP_KEPT.filter(e => !e.pick);
-const ladderRows = [...LADDER.map((e, i) => row(e, i + 1)), ...PICKS.map((e, i) => row(e, LADDER.length + i + 1))];
+// The ladder is the app's fonts now: the monospace steps, then the proportional ones (and Sony 8x16)
+// by capitals and width. Everything else proportional within native goes in section 5.
+const KEPT = new Set(['galmuri14', 'helv17', 'cronyx17']);
+const TRIAL = new Set(['helv14', 'galmuri11', 'ark16', 'roboto14', 'mssans20', 'sony8x16']);
+for (const e of [...PROPORTIONAL, ...ALTERNATES]) {
+  if (KEPT.has(e.id)) e.status = 'app 1.0.104, kept';
+  else if (TRIAL.has(e.id)) e.status = 'trial 1.0.105';
+  else if (PROP_KEPT.includes(e)) e.status ??= 'removed 1.0.105 (thin only)';
+}
+const IN_APP = [...PROP_KEPT, ...ALTERNATES].filter(e => KEPT.has(e.id) || TRIAL.has(e.id)).sort(byCap);
+const OTHERS = PROP_KEPT.filter(e => !KEPT.has(e.id) && !TRIAL.has(e.id));
+const ladderRows = [...LADDER.map((e, i) => row(e, i + 1)), ...IN_APP.map((e, i) => row(e, LADDER.length + i + 1))];
 const data = {
   ink, sample: SAMPLE, pageText,
   fonts: [...LADDER, ...PROPORTIONAL, ...ALTERNATES].map(pack),
   ladder: ladderRows,
   others: OTHERS.map(e => row(e, '')),
   propOver: PROP_OVER.map(e => row(e, '')),
-  alternates: ALTERNATES.map(e => row(e, '')),
+  alternates: ALTERNATES.filter(e => !TRIAL.has(e.id)).map(e => row(e, '')),
   native: { ...native, word, wordBase: N.bottom, sentence, sentenceTop: nativeRow.top, sentenceBottom: nativeRow.bottom },
   shots: {
     compare: `data:image/png;base64,${readFileSync(shot18).toString('base64')}`,
@@ -522,8 +564,8 @@ const html = `<!doctype html>
   <span class="dim">Zoom 1x = glasses pixels; 2x or 3x is closer to how big the lenses look.</span>
 </div>
 
-<h2>1. Ladder</h2>
-<p>Steps 1-6 are monospace and in HUD Desk (4-6 since beta 1.0.103). From step 7 on (marked at the left edge) the fonts are proportional, like native: every letter has its own width, so a font can have taller letters without a wider line. A proportional step is listed only if it does not overshoot native: capitals no taller, average advance over ordinary text no wider (spaces and punctuation included), line no taller than 27 px. <b>avg</b> is that average in pixels, <b>vs native</b> the same as a percentage of native's, <b>chars</b> the characters a 574 px line holds at that average.</p>
+<h2>1. Ladder: the pixel fonts in HUD Desk (beta 1.0.105)</h2>
+<p>Steps 1-5 are the monospace fonts (4-5 since beta 1.0.103; UW ttyp0 9x17, step 6 in 1.0.103, was too wide and is in Alternates). From step 6 on (marked at the left edge) the fonts are proportional, like native, and all single-pixel thin: the three kept from the 1.0.104 trial (Galmuri14, Helvetica 17px, Cronyx Helvetica 17px) and, on trial since 1.0.105, the thin ones found when asked for more (status "trial"; Sony 8x16 among them is monospace). Every font listed here is within native: capitals no taller, average advance over ordinary text no wider (spaces and punctuation included), line no taller than 27 px. <b>avg</b> is that average in pixels, <b>vs native</b> the same as a percentage of native's, <b>stem</b> and <b>bar</b> the stroke widths in pixels (1 and 1 = single-pixel; greyed when wider), <b>chars</b> the characters a 574 px line holds at that average.</p>
 <div id="ladderTable"></div>
 <p class="dim">Native averages <span id="nativeAvg"></span>. The monospace steps 7-10 offered on 2026-11-28 (Terminus 10x18 to 12x24) are in Alternates: a cell must fit M and W, so they held 57 to 47 characters a line.</p>
 <p class="dim">In the app, a proportional font would wrap by pixel width (the reader already measures native text that way). What it cannot do is line up Markdown tables and code by padding with spaces: those would need the monospace fonts (or drawing tables by measured column widths).</p>
@@ -541,7 +583,7 @@ const html = `<!doctype html>
 <div class="pages" id="pages"></div>
 
 <h2>5. Other proportional fonts within native</h2>
-<p>Also no taller and no wider than native, not suggested as a step: 2 px stems (bolder than every font in the app), serif, or the same capital height as a step already chosen. Their reader pages are under the table.</p>
+<p>Also no taller and no wider than native, not in the app: on trial in 1.0.104 and removed in 1.0.105 (Eugene: "I only want thin, single pixel thick fonts"; see the stem and bar columns: Lucida Bright 17px is the one thin font among them, a serif). Their reader pages are under the table.</p>
 <div id="otherTable"></div>
 <div class="lines" id="otherLines"></div>
 <details><summary>Reader pages</summary><div class="pages" id="otherPages"></div></details>
@@ -563,7 +605,7 @@ const html = `<!doctype html>
   <li>UW ttyp0 2.1 (t0-13 ... t0-22): ttyp0 License (MIT-style; a modified font must be renamed, without "UW"), Uwe Waldmann. people.mpi-inf.mpg.de/~uwe/misc/uw-ttyp0. The 13/15/17 sizes are built the way its Makefile builds them (scripts/build-fine-fonts.py, ttyp0_lines).</li>
   <li>Spleen 2.1.0: BSD-2-Clause, Frederic Cambus. github.com/fcambus/spleen.</li>
   <li>Sony 8x16: Sony X11 licence (use, copy, modify, distribute with the notice). gitlab.freedesktop.org/xorg/font/sony-misc.</li>
-  <li>In the app already: Scientifica (OFL 1.1), GohuFont (WTFPL), Departure Mono (OFL 1.1), Terminus 6x12, Misc Fixed 6x13 and 7x14, UW ttyp0 8x15, and Galmuri14, Helvetica 17 and Cronyx 17 (kept in 1.0.105 from the 1.0.104 trial; UW ttyp0 9x17 removed). 1.0.105 also has single-pixel fonts not on this page on trial: Sony 8x16, MS Sans Serif 20, Roboto Mono 14, Ark Pixel 16, Galmuri11, Helvetica 14.</li>
+  <li>In the app already: Scientifica (OFL 1.1), GohuFont (WTFPL), Departure Mono (OFL 1.1), Terminus 6x12, Misc Fixed 6x13 and 7x14, UW ttyp0 8x15, Galmuri14, Helvetica 17 and Cronyx 17, and on trial the six in section 1 (UW ttyp0 9x17 removed in 1.0.104).</li>
 ${propSources}
 </ul>
 <p class="dim">Measured on the bitmaps: capitals = rows of ink in H; x-height = rows in x; span = top of d (or H) to the bottom of g; M ink = columns of ink in M; avg = total advance of the page text's words joined by single spaces, divided by its characters. Outline pixel fonts were drawn at their pixel grid by FreeType in monochrome mode (scripts/pixel-font-to-bdf.py). Native: capitals and x-height from the simulator capture, widths from GLASS_ADVANCE in app/src/text.ts.</p>
@@ -624,10 +666,10 @@ const shot = src => new Promise(ok => { const im = new Image(); im.onload = () =
 function table(rows, { withNative = false, withNote = false } = {}) {
   const n = DATA.native;
   const bars = (cap, avg) => '<td class="l"><span class="bar" style="width:' + cap * 6 + 'px" title="capitals"></span><br><span class="bar" style="width:' + (avg * 6).toFixed(0) + 'px;opacity:.4" title="average advance"></span></td>';
-  const head = '<tr><th>step</th><th class="l">font</th><th>cell / line</th><th>capitals</th><th>x-height</th><th>span</th><th>advance</th><th>avg</th><th>vs native</th><th>M ink</th><th>chars</th><th>rows</th><th class="l"></th><th class="l">status</th><th class="l">licence</th>' + (withNote ? '<th class="l">note</th>' : '') + '</tr>';
-  const body = rows.map(r => '<tr class="' + (r.status.startsWith('app') ? 'app ' : '') + (r.prop ? 'prop' : '') + '"><td>' + r.step + '</td><td class="l">' + r.name + '</td><td>' + r.cell + '</td><td>' + r.cap + '</td><td>' + r.xh + '</td><td>' + r.span + '</td><td>' + r.adv + '</td><td>' + r.avg.toFixed(2) + '</td><td>' + r.pct + '%</td><td>' + r.mInk + '</td><td>' + (r.prop ? '~' : '') + r.cols + '</td><td>' + r.rows + '</td>'
+  const head = '<tr><th>step</th><th class="l">font</th><th>cell / line</th><th>capitals</th><th>x-height</th><th>span</th><th>advance</th><th>avg</th><th>vs native</th><th>M ink</th><th>stem</th><th>bar</th><th>chars</th><th>rows</th><th class="l"></th><th class="l">status</th><th class="l">licence</th>' + (withNote ? '<th class="l">note</th>' : '') + '</tr>';
+  const body = rows.map(r => '<tr class="' + (r.status.startsWith('app') ? 'app ' : '') + (r.prop ? 'prop' : '') + '"><td>' + r.step + '</td><td class="l">' + r.name + '</td><td>' + r.cell + '</td><td>' + r.cap + '</td><td>' + r.xh + '</td><td>' + r.span + '</td><td>' + r.adv + '</td><td>' + r.avg.toFixed(2) + '</td><td>' + r.pct + '%</td><td>' + r.mInk + '</td><td' + (r.stem > 1 ? ' class="dim"' : '') + '>' + r.stem + '</td><td' + (r.bar > 1 ? ' class="dim"' : '') + '>' + r.bar + '</td><td>' + (r.prop ? '~' : '') + r.cols + '</td><td>' + r.rows + '</td>'
     + bars(r.cap, r.avg) + '<td class="l status">' + r.status + '</td><td class="l">' + r.licence + '</td>' + (withNote ? '<td class="l dim note">' + r.note + '</td>' : '') + '</tr>').join('');
-  const nat = withNative ? '<tr class="native"><td>' + (rows.length + 1) + '</td><td class="l">Native</td><td>~10x27</td><td>' + n.cap + '</td><td>' + n.xh + '</td><td>21</td><td>' + n.adv + '</td><td>' + n.avgText.toFixed(2) + '</td><td>100%</td><td>16</td><td>~' + n.columns + '</td><td>' + n.rows + '</td>'
+  const nat = withNative ? '<tr class="native"><td>' + (rows.length + 1) + '</td><td class="l">Native</td><td>~10x27</td><td>' + n.cap + '</td><td>' + n.xh + '</td><td>21</td><td>' + n.adv + '</td><td>' + n.avgText.toFixed(2) + '</td><td>100%</td><td>16</td><td>-</td><td>-</td><td>~' + n.columns + '</td><td>' + n.rows + '</td>'
     + bars(n.cap, n.avgText) + '<td class="l">glasses</td><td class="l">-</td>' + (withNote ? '<td></td>' : '') + '</tr>' : '';
   return '<table>' + head + body + nat + '</table>';
 }
@@ -778,8 +820,8 @@ mkdirSync(path.dirname(OUT), { recursive: true });
 writeFileSync(OUT, html, 'utf8');
 // Console summary (the same figures the page shows).
 console.log(`wrote ${OUT} (${(html.length / 1024).toFixed(0)} KB); ink ${ink}; native cap ${native.cap}, avg ${native.avgText.toFixed(2)} px, ~${native.columns} chars`);
-const line = r => `${String(r.step).padStart(4)}  ${r.name.padEnd(24)} ${r.cell.padEnd(8)} ${String(r.cap).padStart(3)} ${String(r.xh).padStart(3)} ${r.avg.toFixed(2).padStart(6)} ${String(r.pct).padStart(4)}% ${String(r.cols).padStart(5)} ${String(r.rows).padStart(4)}  ${r.status}`;
-console.log('step  font                     cell     cap   x    avg  vs nat chars rows  status');
+const line = r => `${String(r.step).padStart(4)}  ${r.name.padEnd(24)} ${r.cell.padEnd(8)} ${String(r.cap).padStart(3)} ${String(r.xh).padStart(3)} ${r.avg.toFixed(2).padStart(6)} ${String(r.pct).padStart(4)}% ${String(r.stem).padStart(4)} ${String(r.bar).padStart(3)} ${String(r.cols).padStart(5)} ${String(r.rows).padStart(4)}  ${r.status}`;
+console.log('step  font                     cell     cap   x    avg  vs nat stem bar chars rows  status');
 for (const r of data.ladder) console.log(line(r));
 console.log('other fonts within native:'); for (const r of data.others) console.log(line(r));
 if (data.propOver.length) { console.log('overshoot native:'); for (const r of data.propOver) console.log(line(r), '|', r.note); }
