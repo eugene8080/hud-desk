@@ -110,6 +110,32 @@ function readBdf(file, label) {
   return cellFont(records, ascent, descent, label);
 }
 
+// A proportional BDF (2026-11-29, Eugene: 'non-mono spaced pixel fonts ... not as wide'): every
+// printable ASCII glyph keeps its own advance (DWIDTH) and ink box (BBX), drawn from the pen
+// position on the baseline. `leading` adds blank rows under the font's ascent + descent when the
+// font itself sets lines too tight to read (none is added unless an entry says so).
+function readPropBdf(file, label, { leading = 0 } = {}) {
+  const { ascent, descent, records } = parseBdf(file);
+  if (ascent === undefined || descent === undefined) throw new Error(`${file}: no FONT_ASCENT/FONT_DESCENT`);
+  const recs = new Map();
+  for (const [code, g] of records) {
+    if (code === undefined || code < 0x20 || code > 0x7e) continue;
+    if (g.adv === undefined) throw new Error(`${label}: glyph ${code} has no DWIDTH`);
+    recs.set(code, { adv: g.adv, w: g.w, h: g.h, xo: g.xo, yo: g.yo, rows: g.rows.map(v => v >> (Math.ceil(g.w / 8) * 8 - g.w)) });
+  }
+  for (const ch of 'HxdgM ?') if (!recs.has(ch.codePointAt(0))) throw new Error(`${label}: no glyph ${JSON.stringify(ch)}`);
+  return { prop: true, height: ascent + descent + leading, ascent, recs, clipped: 0 };
+}
+
+// Cell fonts in the same glyph-record form (advance = cell width, box = whole cell), so metrics,
+// widths and drawing have one code path for both kinds.
+function asRecords(font) {
+  if (font.prop) return font;
+  const recs = new Map();
+  for (const [code, rows] of font.glyphs) recs.set(code, { adv: font.width, w: font.width, h: font.height, xo: 0, yo: font.ascent - font.height, rows });
+  return { ...font, prop: false, recs };
+}
+
 // UW ttyp0 keeps glyphs under its own names (bdf/t0-NN.bdf) and maps them to Unicode in
 // mgl/unicode.mgl ('PUT <name> 0xCODE'). An odd size is generated from the next even size with
 // the bottom row of every glyph removed (the archive's bin/mkshallow), then the odd size's own
@@ -161,31 +187,44 @@ async function appTables() {
   return {
     scientifica: convert(exports.SCIENTIFICA), gohu: convert(exports.GOHU), terminus: convert(exports.TERMINUS),
     fixed: convert(exports.FIXED), departure: convert(exports.DEPARTURE_MONO),
+    fixed14: convert(exports.FIXED14), ttyp15: convert(exports.TTYP0_15), ttyp17: convert(exports.TTYP0_17),
   };
 }
 
 // ---- Metrics -----------------------------------------------------------------------------------
+// Ink box of one glyph in line coordinates (row 0 = top of the line, the baseline `ascent` rows down).
 function inkBox(font, ch) {
-  const rows = font.glyphs.get(ch.codePointAt(0));
-  if (!rows) throw new Error(`no glyph ${ch}`);
-  let top = -1, bottom = -1, left = font.width, right = -1;
-  rows.forEach((r, y) => {
+  const g = font.recs.get(ch.codePointAt(0));
+  if (!g) throw new Error(`no glyph ${ch}`);
+  const top0 = font.ascent - (g.yo + g.h);
+  let top = -1, bottom = -1, left = g.w, right = -1;
+  g.rows.forEach((r, y) => {
     if (!r) return;
-    if (top < 0) top = y;
-    bottom = y;
-    for (let b = 0; b < font.width; b++) if (r & (1 << (font.width - 1 - b))) { left = Math.min(left, b); right = Math.max(right, b); }
+    if (top < 0) top = top0 + y;
+    bottom = top0 + y;
+    for (let b = 0; b < g.w; b++) if (r & (1 << (g.w - 1 - b))) { left = Math.min(left, b); right = Math.max(right, b); }
   });
   return { top, bottom, height: bottom - top + 1, width: right - left + 1 };
 }
+const advanceOf = (font, ch) => (font.recs.get(ch.codePointAt(0)) ?? font.recs.get(63)).adv;
+const widthOf = (font, text) => [...text].reduce((sum, ch) => sum + advanceOf(font, ch), 0);
+const AZ = 'abcdefghijklmnopqrstuvwxyz';
 function metrics(font) {
   const H = inkBox(font, 'H'), x = inkBox(font, 'x'), d = inkBox(font, 'd'), g = inkBox(font, 'g'), M = inkBox(font, 'M');
-  return { cap: H.height, xh: x.height, span: g.bottom - Math.min(d.top, H.top) + 1, desc: g.bottom - H.bottom, mInk: M.width };
+  const advances = [...font.recs.values()].map(r => r.adv);
+  return {
+    cap: H.height, xh: x.height, span: g.bottom - Math.min(d.top, H.top) + 1, desc: g.bottom - H.bottom, mInk: M.width,
+    minAdv: Math.min(...advances.filter(a => a > 0)), maxAdv: Math.max(...advances),
+    azAvg: widthOf(font, AZ) / AZ.length,
+  };
 }
 // The reader layout of app/src/fine-text.ts fineLayout(): 1 px frame, rows from y 4, divider,
-// one status row; columns = whole cells inside the frame (574 px).
-function layout(font) {
+// one status row. Cell fonts: columns = whole cells inside the frame (574 px). Proportional fonts
+// would wrap by pixel width over the same 574 px; their characters a line is 574 / the average
+// advance over the page text (spaces and punctuation included), like native's.
+function layout(font, textAvg) {
   const statusY = 288 - 1 - 2 - font.height, dividerY = statusY - 3;
-  return { rows: Math.floor((dividerY - 2 - 4) / font.height), columns: Math.floor(574 / font.width) };
+  return { rows: Math.floor((dividerY - 2 - 4) / font.height), columns: Math.floor(574 / (font.prop ? textAvg : font.width)) };
 }
 
 // ---- Native captures ---------------------------------------------------------------------------
@@ -226,19 +265,82 @@ const app = await appTables();
 const T = n => path.join(DL, 'terminus', 'x', 'terminus-font-4.49.1', `ter-u${n}n.bdf`);
 const U = s => path.join(DL, 'ucs', `${s}.bdf`);
 // status: 'app' = in HUD Desk now; 'removed' = was in the app, removed by Eugene (date); 'new'.
+// 2026-11-29 (Eugene: 'add steps 4,5,6. 7 to 10 are too wide'): steps 4-6 shipped in beta 1.0.103;
+// the monospace steps 7-10 (Terminus 10x18 ... 12x24) moved to the alternates, and the ladder goes
+// on above UW ttyp0 9x17 with proportional pixel fonts no wider and no taller than native.
 const LADDER = [
   { id: 'sci5x11', name: 'Scientifica 5x11', font: app.scientifica, status: 'app', licence: 'OFL 1.1' },
   { id: 'ter6x12', name: 'Terminus 6x12', font: app.terminus, status: 'app', licence: 'OFL 1.1' },
   { id: 'fix6x13', name: 'Misc Fixed 6x13', font: app.fixed, status: 'app', licence: 'public domain' },
-  { id: 'fix7x14', name: 'Misc Fixed 7x14', font: readBdf(U('7x14'), '7x14'), status: 'new', licence: 'public domain' },
-  { id: 'tt8x15', name: 'UW ttyp0 8x15', font: readTtyp0(15, 'ttyp0 15'), status: 'new', licence: 'ttyp0 (MIT-style)' },
-  { id: 'tt9x17', name: 'UW ttyp0 9x17', font: readTtyp0(17, 'ttyp0 17'), status: 'new', licence: 'ttyp0 (MIT-style)' },
-  { id: 'ter10x18', name: 'Terminus 10x18', font: readBdf(T(18), 'ter 18'), status: 'new', licence: 'OFL 1.1' },
-  { id: 'ter10x20', name: 'Terminus 10x20', font: readBdf(T(20), 'ter 20'), status: 'new', licence: 'OFL 1.1' },
-  { id: 'ter11x22', name: 'Terminus 11x22', font: readBdf(T(22), 'ter 22'), status: 'new', licence: 'OFL 1.1' },
-  { id: 'ter12x24', name: 'Terminus 12x24', font: readBdf(T(24), 'ter 24'), status: 'new', licence: 'OFL 1.1' },
+  { id: 'fix7x14', name: 'Misc Fixed 7x14', font: app.fixed14, status: 'app 1.0.103', licence: 'public domain' },
+  { id: 'tt8x15', name: 'UW ttyp0 8x15', font: app.ttyp15, status: 'app 1.0.103', licence: 'ttyp0 (MIT-style)' },
+  { id: 'tt9x17', name: 'UW ttyp0 9x17', font: app.ttyp17, status: 'app 1.0.103', licence: 'ttyp0 (MIT-style)' },
 ];
+const P = (...parts) => path.join(DL, 'prop', ...parts);
+// Proportional candidates above UW ttyp0 9x17 (filled from the 2026-11-29 search). Each one is kept
+// only if it does not overshoot native: capitals <= native's, average advance over the page text <=
+// native's, line <= 27 px. The others are listed under 'Measured, overshoot native'.
+// pick: the suggested next step for its capital height (sans and 1 px stems like the app's fonts,
+// where one exists). Sources: X.Org releases (www.x.org/releases/individual/font/<package>.tar.xz),
+// Galmuri v2.40.4 (github.com/quiple/galmuri releases), Pixellari (its GitHub repository; the TTF
+// drawn at its 16 px grid by scripts/pixel-font-to-bdf.py).
+const X = pkg => `X.Org ${pkg}, www.x.org/releases/individual/font/${pkg}.tar.xz`;
+const ADOBE = 'X11 Adobe/DEC licence (use, copy, modify, distribute with the notice)';
+const ADOBE_TM = 'The name is a Linotype trademark: in the app it would need another name.';
+const BH = 'B&H/Sun Lucida notice (royalty-free use in software)';
+const BH_TM = '"Lucida" may name the font only if unmodified; the notice goes in the documentation.';
+const xa = (dpi, file) => P(`font-adobe-${dpi}dpi`, `font-adobe-${dpi}dpi-1.0.4`, file);
+const xb = (dpi, file) => P(`font-bh-${dpi}dpi`, `font-bh-${dpi}dpi-1.0.4`, file);
+const xs = (dpi, file) => P(`font-bitstream-${dpi}dpi`, `font-bitstream-${dpi}dpi-1.0.4`, file);
+const xu = (dpi, file) => P(`font-adobe-utopia-${dpi}dpi`, `font-adobe-utopia-${dpi}dpi-1.0.5`, file);
+const xc = file => P('font-cronyx-cyrillic', 'font-cronyx-cyrillic-1.0.4', file);
+const PROPORTIONAL = [
+  // Sans
+  { id: 'helv17', name: 'Helvetica 17px', family: 'Adobe Helvetica (X11 bitmaps)', font: readPropBdf(xa(100, 'helvR12.bdf'), 'helvR12'), pick: true,
+    licence: ADOBE, licenceNote: ADOBE_TM, source: X('font-adobe-100dpi-1.0.4'), note: 'helvR12 at 100 dpi. 1 px stems. Narrow for its height.' },
+  { id: 'helv18', name: 'Helvetica 18px', family: 'Adobe Helvetica (X11 bitmaps)', font: readPropBdf(xa(75, 'helvR18.bdf'), 'helvR18 75'),
+    licence: ADOBE, licenceNote: ADOBE_TM, source: X('font-adobe-75dpi-1.0.4'), note: 'helvR18 at 75 dpi. 2 px stems (bolder).' },
+  { id: 'helv20', name: 'Helvetica 20px', family: 'Adobe Helvetica (X11 bitmaps)', font: readPropBdf(xa(100, 'helvR14.bdf'), 'helvR14'),
+    licence: ADOBE, licenceNote: ADOBE_TM, source: X('font-adobe-100dpi-1.0.4'), note: 'helvR14 at 100 dpi. 2 px stems (bolder).' },
+  { id: 'helv24', name: 'Helvetica 24px', family: 'Adobe Helvetica (X11 bitmaps)', font: readPropBdf(xa(75, 'helvR24.bdf'), 'helvR24 75'),
+    licence: ADOBE, licenceNote: ADOBE_TM, source: X('font-adobe-75dpi-1.0.4'), note: 'helvR24 at 75 dpi, the next Helvetica size up.' },
+  { id: 'cronyx17', name: 'Cronyx Helvetica 17px', family: 'Cronyx Helvetica (X11 Cyrillic bitmaps)', font: readPropBdf(xc('crox3h.bdf'), 'crox3h'),
+    licence: 'Cronyx permissive licence (keep the copyright and terms)', licenceNote: 'Helvetica name: rename in the app. ASCII and KOI8-R only.', source: X('font-cronyx-cyrillic-1.0.4'), note: 'crox3h. 1 px stems; narrower than Adobe Helvetica 17px.' },
+  { id: 'cronyx20', name: 'Cronyx Helvetica 20px', family: 'Cronyx Helvetica (X11 Cyrillic bitmaps)', font: readPropBdf(xc('crox4h.bdf'), 'crox4h'),
+    licence: 'Cronyx permissive licence (keep the copyright and terms)', licenceNote: 'Helvetica name: rename in the app.', source: X('font-cronyx-cyrillic-1.0.4'), note: 'crox4h. 2 px stems.' },
+  { id: 'lusans17', name: 'Lucida Sans 17px', family: 'B&H Lucida Sans (X11 bitmaps)', font: readPropBdf(xb(100, 'luRS12.bdf'), 'luRS12'),
+    licence: BH, licenceNote: BH_TM, source: X('font-bh-100dpi-1.0.4'), note: 'luRS12 at 100 dpi. 2 px stems.' },
+  { id: 'lusans18', name: 'Lucida Sans 18px', family: 'B&H Lucida Sans (X11 bitmaps)', font: readPropBdf(xb(75, 'luRS18.bdf'), 'luRS18 75'),
+    licence: BH, licenceNote: BH_TM, source: X('font-bh-75dpi-1.0.4'), note: 'luRS18 at 75 dpi.' },
+  { id: 'galmuri14', name: 'Galmuri14', family: 'Galmuri 2.40.4 (Lee Minseo)', font: readPropBdf(P('galmuri', 'Galmuri14.bdf'), 'Galmuri14'), pick: true,
+    licence: 'OFL 1.1, no Reserved Font Name', licenceNote: 'Its README says the Latin-1 glyphs are not the author\'s own work (inspired by the Nintendo DS font).',
+    source: 'github.com/quiple/galmuri releases, Galmuri-v2.40.4.zip', note: '15 px grid (100 units a pixel), 1 px stems. Korean pixel font with a full Latin set.' },
+  { id: 'pixellari', name: 'Pixellari 16px', family: 'Pixellari (Zacchary Dempsey-Plante)', font: readPropBdf(P('pixellari', 'Pixellari-16.bdf'), 'Pixellari'),
+    licence: 'OFL 1.1', source: 'Pixellari repository on GitHub (TTF drawn at its 16 px grid)', note: 'Capitals 11 like UW ttyp0 9x17, but proportional and much narrower. 1 px stems; line 16 is tight.' },
+  // Serif (no sans font has 13 px capitals and a width within native)
+  { id: 'lubright17', name: 'Lucida Bright 17px', family: 'B&H Lucida Bright (X11 bitmaps)', font: readPropBdf(xb(100, 'lubR12.bdf'), 'lubR12'), pick: true,
+    licence: BH, licenceNote: BH_TM, source: X('font-bh-100dpi-1.0.4'), note: 'lubR12 at 100 dpi. Serif, 1 px stems. The only 1 px-stem font found with 13 px capitals.' },
+  { id: 'lubright18', name: 'Lucida Bright 18px', family: 'B&H Lucida Bright (X11 bitmaps)', font: readPropBdf(xb(75, 'lubR18.bdf'), 'lubR18 75'),
+    licence: BH, licenceNote: BH_TM, source: X('font-bh-75dpi-1.0.4'), note: 'lubR18 at 75 dpi.' },
+  { id: 'times18', name: 'Times 18px', family: 'Adobe Times (X11 bitmaps)', font: readPropBdf(xa(75, 'timR18.bdf'), 'timR18 75'),
+    licence: ADOBE, licenceNote: ADOBE_TM, source: X('font-adobe-75dpi-1.0.4'), note: 'timR18 at 75 dpi. The narrowest serif.' },
+  { id: 'times20', name: 'Times 20px', family: 'Adobe Times (X11 bitmaps)', font: readPropBdf(xa(100, 'timR14.bdf'), 'timR14'),
+    licence: ADOBE, licenceNote: ADOBE_TM, source: X('font-adobe-100dpi-1.0.4'), note: 'timR14 at 100 dpi.' },
+  { id: 'ncs17', name: 'New Century Schoolbook 17px', family: 'Adobe New Century Schoolbook (X11 bitmaps)', font: readPropBdf(xa(100, 'ncenR12.bdf'), 'ncenR12'),
+    licence: ADOBE, licenceNote: ADOBE_TM, source: X('font-adobe-100dpi-1.0.4'), note: 'ncenR12 at 100 dpi.' },
+  { id: 'ncs18', name: 'New Century Schoolbook 18px', family: 'Adobe New Century Schoolbook (X11 bitmaps)', font: readPropBdf(xa(75, 'ncenR18.bdf'), 'ncenR18 75'),
+    licence: ADOBE, licenceNote: ADOBE_TM, source: X('font-adobe-75dpi-1.0.4'), note: 'ncenR18 at 75 dpi.' },
+  { id: 'charter19', name: 'Charter 19px', family: 'Bitstream Charter (X11 bitmaps)', font: readPropBdf(xs(75, 'charR18.bdf'), 'charR18 75'),
+    licence: 'Bitstream X11 licence (use, copy, modify, distribute with the notice)', licenceNote: '"Charter" is a Bitstream trademark.', source: X('font-bitstream-75dpi-1.0.4'), note: 'charR18 at 75 dpi. A serif designed for low-resolution output.' },
+  { id: 'utopia17', name: 'Utopia 17px', family: 'Adobe Utopia (X11 bitmaps)', font: readPropBdf(xu(100, 'UTRG__12.bdf'), 'UTRG12'),
+    licence: 'Adobe Utopia licence (use, reproduce, display, distribute)', licenceNote: 'No explicit right to modify; notice and trademark line required.', source: X('font-adobe-utopia-100dpi-1.0.5'), note: 'UTRG__12 at 100 dpi.' },
+];
+const TOO_WIDE = 'too wide (Eugene, 2026-11-29)';
 const ALTERNATES = [
+  { id: 'ter10x18', name: 'Terminus 10x18', font: readBdf(T(18), 'ter 18'), status: TOO_WIDE, licence: 'OFL 1.1', note: 'Was step 7. Capitals 12 in a 10 px cell: 57 characters a line.' },
+  { id: 'ter10x20', name: 'Terminus 10x20', font: readBdf(T(20), 'ter 20'), status: TOO_WIDE, licence: 'OFL 1.1', note: 'Was step 8. Capitals 13, 10 px cell.' },
+  { id: 'ter11x22', name: 'Terminus 11x22', font: readBdf(T(22), 'ter 22'), status: TOO_WIDE, licence: 'OFL 1.1', note: 'Was step 9. Capitals 14, 11 px cell.' },
+  { id: 'ter12x24', name: 'Terminus 12x24', font: readBdf(T(24), 'ter 24'), status: TOO_WIDE, licence: 'OFL 1.1', note: 'Was step 10. Capitals 15, 12 px cell: 47 characters a line.' },
   { id: 'gohu6x11', name: 'GohuFont 6x11', font: app.gohu, status: 'app', licence: 'WTFPL', note: 'In the app. Capitals 8 like Terminus 6x12, but x-height 5.' },
   { id: 'dep7x14', name: 'Departure 7x14', font: app.departure, status: 'app', licence: 'OFL 1.1', note: 'In the app. A 7 px cell, but capitals only 8 px (the size of Terminus 6x12).' },
   { id: 'fix7x13', name: 'Misc Fixed 7x13', font: readBdf(U('7x13'), '7x13'), status: 'new', licence: 'public domain', note: 'Capitals 9 like 6x13, one pixel wider.' },
@@ -254,10 +356,10 @@ const ALTERNATES = [
   { id: 'tt11x22', name: 'UW ttyp0 11x22', font: readTtyp0(22, 'ttyp0 22'), status: 'new', licence: 'ttyp0 (MIT-style)', note: 'Capitals 13 in an 11 px cell.' },
   { id: 'spl12x24', name: 'Spleen 12x24', font: readBdf(path.join(DL, 'spleen', 'x', 'spleen-2.1.0', 'spleen-12x24.bdf'), 'spleen 12x24'), status: 'new', licence: 'BSD-2', note: 'Capitals 15, x 11, like Terminus 12x24; rounder.' },
 ];
-for (const entry of [...LADDER, ...ALTERNATES]) {
+for (const entry of [...LADDER, ...PROPORTIONAL, ...ALTERNATES]) {
   if (entry.font.clipped) throw new Error(`${entry.name}: ${entry.font.clipped} pixels outside the cell`);
+  entry.font = asRecords(entry.font);
   entry.m = metrics(entry.font);
-  entry.l = layout(entry.font);
 }
 
 // ---- Native measurements -----------------------------------------------------------------------
@@ -280,15 +382,9 @@ const sentenceX0 = row0[13][0];                                       // 'Q' of 
 const SAMPLE = 'Quick brown fox 0O1lI| {}[] -> !=';
 const sentence = { x0: sentenceX0, x1: Math.min(575, sentenceX0 + nativeWidth(SAMPLE) + 1) };
 const nativeRow = rowsWithInk(px18, sentence.x0, sentence.x1, 1, 29);
-const NATIVE_TEXT = 'The sign-in flow now shares one session check. Changes ready for review: expired sessions show a clear message, existing sessions stay signed in.';
-const native = {
-  cap: N.bottom - N.top + 1, xh: 11, lineH: 27, adv: '4-17 (a-z 9.8)',
-  // Average advance over ordinary text (spaces and punctuation included) and the characters per
-  // 574 px line that gives.
-  avgText: nativeWidth(NATIVE_TEXT) / NATIVE_TEXT.length,
-  rows: 9,
-};
-native.columns = Math.floor(574 / native.avgText);
+// avgText (average advance over ordinary text, spaces and punctuation included) and columns (the
+// characters a 574 px line holds at that average) are set from the page text below.
+const native = { cap: N.bottom - N.top + 1, xh: 11, lineH: 27, adv: '4-17 (a-z 9.8)', rows: 9, avgText: 0, columns: 0 };
 const ink = inkColour(px18);
 
 // ---- Page text: the store fixture's dense reply, then the native capture's page ------------------
@@ -316,19 +412,47 @@ const asciiOnly = text => {
 };
 const pageText = asciiOnly([literal('denseText'), literal('nativeText')].join('\n'));
 
+// Width over ordinary text: the page text's words joined by single spaces (indents and line breaks
+// are layout, not text), for native and every font alike.
+const flatText = pageText.split(/\s+/).filter(Boolean).join(' ');
+const textLength = [...flatText].length;
+native.avgText = nativeWidth(flatText) / textLength;
+native.columns = Math.floor(574 / native.avgText);
+for (const entry of [...LADDER, ...PROPORTIONAL, ...ALTERNATES]) {
+  entry.m.textAvg = widthOf(entry.font, flatText) / textLength;
+  entry.l = layout(entry.font, entry.m.textAvg);
+}
+// Overshoot: taller capitals, a wider average or a taller line than native.
+const overshoots = e => [e.m.cap > native.cap && `capitals ${e.m.cap} > ${native.cap}`,
+  e.m.textAvg > native.avgText && `average ${e.m.textAvg.toFixed(2)} px > ${native.avgText.toFixed(2)}`,
+  e.font.height > native.lineH && `line ${e.font.height} > ${native.lineH}`].filter(Boolean);
+const byCap = (a, b) => a.m.cap - b.m.cap || a.m.textAvg - b.m.textAvg;
+const PROP_KEPT = PROPORTIONAL.filter(e => !overshoots(e).length).sort(byCap);
+const PROP_OVER = PROPORTIONAL.filter(e => overshoots(e).length).sort(byCap).map(e => ({ ...e, note: `${overshoots(e).join('; ')}. ${e.note ?? ''}` }));
+
 // ---- HTML --------------------------------------------------------------------------------------
+// Glyphs travel as 'advance,w,h,xoff,yoff,row.row...' (rows in hex, bit w-1 = left pixel), the same
+// for cell and proportional fonts.
 const pack = entry => ({
-  id: entry.id, name: entry.name, w: entry.font.width, h: entry.font.height, a: entry.font.ascent,
-  g: Object.fromEntries([...entry.font.glyphs].map(([code, rows]) => [code, rows.map(r => r.toString(16)).join(',')])),
+  id: entry.id, name: entry.name, prop: entry.font.prop, h: entry.font.height, a: entry.font.ascent,
+  g: Object.fromEntries([...entry.font.recs].map(([code, r]) => [code, [r.adv, r.w, r.h, r.xo, r.yo, r.rows.map(v => v.toString(16)).join('.')].join(',')])),
 });
-const row = (e, i) => ({
-  step: i, id: e.id, name: e.name, cell: `${e.font.width}x${e.font.height}`, adv: e.font.width, pitch: e.font.height,
-  cap: e.m.cap, xh: e.m.xh, span: e.m.span, mInk: e.m.mInk, cols: e.l.columns, rows: e.l.rows, status: e.status, licence: e.licence, note: e.note ?? '',
+const row = (e, step) => ({
+  step, id: e.id, name: e.name, prop: e.font.prop,
+  cell: e.font.prop ? `line ${e.font.height}` : `${e.font.width}x${e.font.height}`,
+  adv: e.font.prop ? `${e.m.minAdv}-${e.m.maxAdv} (a-z ${e.m.azAvg.toFixed(1)})` : String(e.font.width),
+  avg: e.m.textAvg, pct: Math.round(e.m.textAvg / native.avgText * 100),
+  cap: e.m.cap, xh: e.m.xh, span: e.m.span, mInk: e.m.mInk, cols: e.l.columns, rows: e.l.rows,
+  status: e.status ?? 'new', licence: e.licence, note: e.note ?? '',
 });
+const PICKS = PROP_KEPT.filter(e => e.pick), OTHERS = PROP_KEPT.filter(e => !e.pick);
+const ladderRows = [...LADDER.map((e, i) => row(e, i + 1)), ...PICKS.map((e, i) => row(e, LADDER.length + i + 1))];
 const data = {
   ink, sample: SAMPLE, pageText,
-  fonts: [...LADDER, ...ALTERNATES].map(pack),
-  ladder: LADDER.map((e, i) => row(e, i + 1)),
+  fonts: [...LADDER, ...PROPORTIONAL, ...ALTERNATES].map(pack),
+  ladder: ladderRows,
+  others: OTHERS.map(e => row(e, '')),
+  propOver: PROP_OVER.map(e => row(e, '')),
   alternates: ALTERNATES.map(e => row(e, '')),
   native: { ...native, word, wordBase: N.bottom, sentence, sentenceTop: nativeRow.top, sentenceBottom: nativeRow.bottom },
   shots: {
@@ -336,6 +460,9 @@ const data = {
     page: `data:image/png;base64,${readFileSync(shot05).toString('base64')}`,
   },
 };
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const propSources = [...new Map(PROPORTIONAL.map(e => [e.source, e])).values()]
+  .map(e => `  <li>${esc(e.family ?? e.name)}: ${esc(e.licence)}. ${esc(e.source)}${e.licenceNote ? ` <span class="dim">${esc(e.licenceNote)}</span>` : ''}</li>`).join('\n');
 const generated = new Date().toISOString().slice(0, 10);
 const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -354,8 +481,10 @@ const html = `<!doctype html>
   th, td { padding: 3px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
   th { color: var(--dim); font-weight: normal; }
   td.l, th.l { text-align: left; }
+  td.note { white-space: normal; min-width: 30ch; max-width: 60ch; }
   tr.native td { color: var(--ink); }
   tr.app td.status { color: var(--ink); }
+  tr.prop td:first-child { border-left: 2px solid var(--ink); }
   .bar { display: inline-block; height: 9px; background: var(--ink); opacity: .75; vertical-align: middle; }
   canvas { image-rendering: pixelated; image-rendering: crisp-edges; display: block; background: #000; }
   .controls { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 8px 0; border-bottom: 1px solid var(--line); display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
@@ -381,10 +510,11 @@ const html = `<!doctype html>
   <span class="dim">Zoom 1x = glasses pixels; 2x or 3x is closer to how big the lenses look.</span>
 </div>
 
-<h2>1. Suggested ladder</h2>
-<p>One step = one more pixel of capital height (or, where no font exists at the next height, one more pixel of width at the same height). Advance is the cell width every character takes. Columns and rows are for the HUD Desk reader page (574 px inside the frame, one status row).</p>
+<h2>1. Ladder</h2>
+<p>Steps 1-6 are monospace and in HUD Desk (4-6 since beta 1.0.103). From step 7 on (marked at the left edge) the fonts are proportional, like native: every letter has its own width, so a font can have taller letters without a wider line. A proportional step is listed only if it does not overshoot native: capitals no taller, average advance over ordinary text no wider (spaces and punctuation included), line no taller than 27 px. <b>avg</b> is that average in pixels, <b>vs native</b> the same as a percentage of native's, <b>chars</b> the characters a 574 px line holds at that average.</p>
 <div id="ladderTable"></div>
-<p class="dim">Native has no monospace twin: it is proportional (an i is 5 px, an M 16 px). Over ordinary text, spaces included, it averages <span id="nativeAvg"></span> px a character. A monospace font needs a cell wide enough for M and W, so at native's letter size (capitals 15-16) the cell is 12 px and a line holds fewer characters than native. UW ttyp0 9x17 is the last step narrower than native's average a-z letter (9.8 px); from Terminus 10x18 on, every line holds fewer characters than a native line.</p>
+<p class="dim">Native averages <span id="nativeAvg"></span>. The monospace steps 7-10 offered on 2026-11-28 (Terminus 10x18 to 12x24) are in Alternates: a cell must fit M and W, so they held 57 to 47 characters a line.</p>
+<p class="dim">In the app, a proportional font would wrap by pixel width (the reader already measures native text that way). What it cannot do is line up Markdown tables and code by padding with spaces: those would need the monospace fonts (or drawing tables by measured column widths).</p>
 
 <h2>2. Letter size step by step</h2>
 <p>The word "Native" in each ladder font, every canvas aligned on its baseline, the native renderer's own word last.</p>
@@ -395,46 +525,66 @@ const html = `<!doctype html>
 <div class="lines" id="lines"></div>
 
 <h2>4. Reader page</h2>
-<p>A full 576x288 page per font, laid out like the HUD Desk reader (frame, rows from y 4, divider, status row) and filled from the end of the same reply, so every page ends with the lines of the native page (last).</p>
+<p>A full 576x288 page per font, laid out like the HUD Desk reader (frame, rows from y 4, divider, status row) and filled from the end of the same reply, so every page ends with the lines of the native page (last). Proportional pages wrap by pixel width with hanging indents.</p>
 <div class="pages" id="pages"></div>
 
-<h2>5. Alternates</h2>
-<p>Other fonts measured for the same steps, with the reason each is not in the ladder.</p>
+<h2>5. Other proportional fonts within native</h2>
+<p>Also no taller and no wider than native, not suggested as a step: 2 px stems (bolder than every font in the app), serif, or the same capital height as a step already chosen. Their reader pages are under the table.</p>
+<div id="otherTable"></div>
+<div class="lines" id="otherLines"></div>
+<details><summary>Reader pages</summary><div class="pages" id="otherPages"></div></details>
+
+<h2>6. Proportional fonts that overshoot native</h2>
+<p>Measured the same way, left out for the reason given.</p>
+<div id="overTable"></div>
+<div class="lines" id="overLines"></div>
+
+<h2>7. Monospace alternates</h2>
+<p>Other monospace fonts measured for the same steps, with the reason each is not in the ladder.</p>
 <div id="altTable"></div>
 <div class="lines" id="altLines"></div>
 
-<h2>6. Sources and licences</h2>
+<h2>8. Sources and licences</h2>
 <ul>
   <li>Misc Fixed 6x13, 7x13, 7x14, 8x13, 9x15, 10x20: public domain. Markus Kuhn's ucs-fonts (cl.cam.ac.uk/~mgk25/ucs-fonts.html), the X11 "fixed" fonts.</li>
   <li>Terminus 4.49.1 (ter-u14n ... ter-u24n): SIL OFL 1.1, Dimitar Zhekov; "Terminus" is a Reserved Font Name. sourceforge.net/projects/terminus-font.</li>
-  <li>UW ttyp0 2.1 (t0-13 ... t0-22): ttyp0 License (MIT-style; a modified font must be renamed, without "UW"), Uwe Waldmann. people.mpi-inf.mpg.de/~uwe/misc/uw-ttyp0. The 13/15/17 sizes are built the way its Makefile builds them (next even size, bottom row removed, then its own redesigned glyphs).</li>
+  <li>UW ttyp0 2.1 (t0-13 ... t0-22): ttyp0 License (MIT-style; a modified font must be renamed, without "UW"), Uwe Waldmann. people.mpi-inf.mpg.de/~uwe/misc/uw-ttyp0. The 13/15/17 sizes are built the way its Makefile builds them (scripts/build-fine-fonts.py, ttyp0_lines).</li>
   <li>Spleen 2.1.0: BSD-2-Clause, Frederic Cambus. github.com/fcambus/spleen.</li>
   <li>Sony 8x16: Sony X11 licence (use, copy, modify, distribute with the notice). gitlab.freedesktop.org/xorg/font/sony-misc.</li>
-  <li>In the app already: Scientifica (OFL 1.1), GohuFont (WTFPL), Departure Mono (OFL 1.1), Terminus 6x12, Misc Fixed 6x13.</li>
+  <li>In the app already: Scientifica (OFL 1.1), GohuFont (WTFPL), Departure Mono (OFL 1.1), Terminus 6x12, Misc Fixed 6x13 and 7x14, UW ttyp0 8x15 and 9x17.</li>
+${propSources}
 </ul>
-<p class="dim">Measured on the bitmaps: capitals = rows of ink in H; x-height = rows in x; span = top of d (or H) to the bottom of g; M ink = columns of ink in M. Native: capitals and x-height from the simulator capture, widths from GLASS_ADVANCE in app/src/text.ts.</p>
+<p class="dim">Measured on the bitmaps: capitals = rows of ink in H; x-height = rows in x; span = top of d (or H) to the bottom of g; M ink = columns of ink in M; avg = total advance of the page text's words joined by single spaces, divided by its characters. Outline pixel fonts were drawn at their pixel grid by FreeType in monochrome mode (scripts/pixel-font-to-bdf.py). Native: capitals and x-height from the simulator capture, widths from GLASS_ADVANCE in app/src/text.ts.</p>
 </main>
 <script>
 const DATA = ${JSON.stringify(data)};
 const INK = DATA.ink.split(',').map(Number);
-const fonts = Object.fromEntries(DATA.fonts.map(f => [f.id, { ...f, g: Object.fromEntries(Object.entries(f.g).map(([c, rows]) => [c, rows.split(',').map(h => parseInt(h, 16))])) }]));
+// Each glyph: { d: advance, w, h, x: xoff, y: yoff, r: rows } (BDF conventions, y up from the baseline).
+const fonts = Object.fromEntries(DATA.fonts.map(f => [f.id, { ...f, g: Object.fromEntries(Object.entries(f.g).map(([c, v]) => {
+  const [d, w, h, x, y, rows] = v.split(',');
+  return [c, { d: +d, w: +w, h: +h, x: +x, y: +y, r: rows ? rows.split('.').map(r => parseInt(r, 16)) : [] }];
+})) }]));
 let zoom = 2;
+const glyph = (f, ch) => f.g[ch.codePointAt(0)] ?? f.g[63];
+const measure = (f, text) => { let w = 0; for (const ch of text) w += glyph(f, ch).d; return w; };
 
-// Draw text into an RGBA buffer (w x h) at x, y; returns the x after the last cell. Characters the
-// font lacks draw as its '?' so a gap is never mistaken for a space.
-function drawText(buf, bw, font, text, x, y, maxCols = Infinity) {
-  let cols = 0;
+// Draw text into an RGBA buffer (bw wide) with the pen at x on the line whose top is y; stops
+// before a character that would pass maxX. Characters the font lacks draw as its '?' so a gap is
+// never mistaken for a space. Returns the pen position after the last character.
+function drawText(buf, bw, f, text, x, y, maxX = Infinity) {
+  const bh = buf.length / 4 / bw;
   for (const ch of text) {
-    if (cols++ >= maxCols) break;
-    const rows = font.g[ch.codePointAt(0)] ?? font.g[63];
-    if (rows) rows.forEach((bits, r) => {
-      const py = y + r;
-      for (let b = 0; b < font.w; b++) if (bits & (1 << (font.w - 1 - b))) {
-        const px = x + b, i = (py * bw + px) * 4;
-        if (px >= 0 && px < bw && py >= 0 && i + 3 < buf.length) { buf[i] = INK[0]; buf[i + 1] = INK[1]; buf[i + 2] = INK[2]; buf[i + 3] = 255; }
+    const g = glyph(f, ch);
+    if (x + g.d > maxX) break;
+    const top = y + f.a - (g.y + g.h);
+    g.r.forEach((bits, r) => {
+      const py = top + r;
+      for (let b = 0; b < g.w; b++) if (bits & (1 << (g.w - 1 - b))) {
+        const px = x + g.x + b;
+        if (px >= 0 && px < bw && py >= 0 && py < bh) { const i = (py * bw + px) * 4; buf[i] = INK[0]; buf[i + 1] = INK[1]; buf[i + 2] = INK[2]; buf[i + 3] = 255; }
       }
     });
-    x += font.w;
+    x += g.d;
   }
   return x;
 }
@@ -458,20 +608,22 @@ function scaleAll() {
 }
 const shot = src => new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.src = src; });
 
-// 1. Ladder table, with bars for capitals and advance so the steps show at a glance.
-function table(rows, withNative) {
+// 1. Tables, with bars for capitals and average advance so the steps show at a glance.
+function table(rows, { withNative = false, withNote = false } = {}) {
   const n = DATA.native;
-  const head = '<tr><th>step</th><th class="l">font</th><th>cell</th><th>capitals</th><th>x-height</th><th>span</th><th>advance</th><th>M ink</th><th>cols</th><th>rows</th><th class="l"></th><th class="l">status</th><th class="l">licence</th>' + (withNative ? '' : '<th class="l">note</th>') + '</tr>';
-  const body = rows.map(r => '<tr class="' + (r.status === 'app' ? 'app' : '') + '"><td>' + r.step + '</td><td class="l">' + r.name + '</td><td>' + r.cell + '</td><td>' + r.cap + '</td><td>' + r.xh + '</td><td>' + r.span + '</td><td>' + r.adv + '</td><td>' + r.mInk + '</td><td>' + r.cols + '</td><td>' + r.rows + '</td>'
-    + '<td class="l"><span class="bar" style="width:' + r.cap * 6 + 'px" title="capitals"></span><br><span class="bar" style="width:' + r.adv * 6 + 'px;opacity:.4" title="advance"></span></td>'
-    + '<td class="l status">' + r.status + '</td><td class="l">' + r.licence + '</td>' + (withNative ? '' : '<td class="l dim">' + r.note + '</td>') + '</tr>').join('');
-  const nat = withNative ? '<tr class="native"><td>' + (rows.length + 1) + '</td><td class="l">Native</td><td>~10x27</td><td>' + n.cap + '</td><td>' + n.xh + '</td><td>21</td><td>' + n.adv + '</td><td>16</td><td>~' + n.columns + '</td><td>' + n.rows + '</td>'
-    + '<td class="l"><span class="bar" style="width:' + n.cap * 6 + 'px"></span><br><span class="bar" style="width:' + (n.avgText * 6).toFixed(0) + 'px;opacity:.4"></span></td><td class="l">glasses</td><td class="l">-</td></tr>' : '';
+  const bars = (cap, avg) => '<td class="l"><span class="bar" style="width:' + cap * 6 + 'px" title="capitals"></span><br><span class="bar" style="width:' + (avg * 6).toFixed(0) + 'px;opacity:.4" title="average advance"></span></td>';
+  const head = '<tr><th>step</th><th class="l">font</th><th>cell / line</th><th>capitals</th><th>x-height</th><th>span</th><th>advance</th><th>avg</th><th>vs native</th><th>M ink</th><th>chars</th><th>rows</th><th class="l"></th><th class="l">status</th><th class="l">licence</th>' + (withNote ? '<th class="l">note</th>' : '') + '</tr>';
+  const body = rows.map(r => '<tr class="' + (r.status.startsWith('app') ? 'app ' : '') + (r.prop ? 'prop' : '') + '"><td>' + r.step + '</td><td class="l">' + r.name + '</td><td>' + r.cell + '</td><td>' + r.cap + '</td><td>' + r.xh + '</td><td>' + r.span + '</td><td>' + r.adv + '</td><td>' + r.avg.toFixed(2) + '</td><td>' + r.pct + '%</td><td>' + r.mInk + '</td><td>' + (r.prop ? '~' : '') + r.cols + '</td><td>' + r.rows + '</td>'
+    + bars(r.cap, r.avg) + '<td class="l status">' + r.status + '</td><td class="l">' + r.licence + '</td>' + (withNote ? '<td class="l dim note">' + r.note + '</td>' : '') + '</tr>').join('');
+  const nat = withNative ? '<tr class="native"><td>' + (rows.length + 1) + '</td><td class="l">Native</td><td>~10x27</td><td>' + n.cap + '</td><td>' + n.xh + '</td><td>21</td><td>' + n.adv + '</td><td>' + n.avgText.toFixed(2) + '</td><td>100%</td><td>16</td><td>~' + n.columns + '</td><td>' + n.rows + '</td>'
+    + bars(n.cap, n.avgText) + '<td class="l">glasses</td><td class="l">-</td>' + (withNote ? '<td></td>' : '') + '</tr>' : '';
   return '<table>' + head + body + nat + '</table>';
 }
-document.getElementById('ladderTable').innerHTML = table(DATA.ladder, true);
-document.getElementById('altTable').innerHTML = table(DATA.alternates, false);
-document.getElementById('nativeAvg').textContent = DATA.native.avgText.toFixed(1) + ' (about ' + DATA.native.columns + ' characters a line)';
+document.getElementById('ladderTable').innerHTML = table(DATA.ladder, { withNative: true, withNote: true });
+document.getElementById('otherTable').innerHTML = table(DATA.others, { withNote: true });
+document.getElementById('overTable').innerHTML = DATA.propOver.length ? table(DATA.propOver, { withNote: true }) : '<p class="dim">None.</p>';
+document.getElementById('altTable').innerHTML = table(DATA.alternates, { withNote: true });
+document.getElementById('nativeAvg').textContent = DATA.native.avgText.toFixed(2) + ' px a character over the same text (about ' + DATA.native.columns + ' characters a line)';
 
 // 2. Staircase: "Native" per font at a fixed 5x with a pixel grid, baselines aligned.
 async function stairs() {
@@ -483,17 +635,17 @@ async function stairs() {
   const grid = (ctx, w) => { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, w * Z, H * Z); ctx.fillStyle = '#1b231e'; for (let x = 0; x <= w; x++) ctx.fillRect(x * Z, 0, 1, H * Z); for (let y = 0; y <= H; y++) ctx.fillRect(0, y * Z, w * Z, 1); ctx.fillStyle = '#3b4a40'; ctx.fillRect(0, above * Z, w * Z, 1); };
   const figure = (c, caption) => { const f = document.createElement('figure'); f.append(c); const cap = document.createElement('figcaption'); cap.innerHTML = caption; f.append(cap); el.append(f); };
   for (const r of DATA.ladder) {
-    const f = fonts[r.id], w = f.w * 6 + 2;
+    const f = fonts[r.id], w = measure(f, 'Native') + 2;
     const c = document.createElement('canvas'); c.width = w * Z; c.height = H * Z;
     const ctx = c.getContext('2d'); grid(ctx, w);
     ctx.fillStyle = 'rgb(' + DATA.ink + ')';
     let x = 1;
     for (const ch of 'Native') {
-      const rows = f.g[ch.codePointAt(0)];
-      rows.forEach((bits, ry) => { for (let b = 0; b < f.w; b++) if (bits & (1 << (f.w - 1 - b))) ctx.fillRect((x + b) * Z + 1, (above - f.a + ry) * Z + 1, Z - 1, Z - 1); });
-      x += f.w;
+      const g = glyph(f, ch), top = above - (g.y + g.h);
+      g.r.forEach((bits, ry) => { for (let b = 0; b < g.w; b++) if (bits & (1 << (g.w - 1 - b))) ctx.fillRect((x + g.x + b) * Z + 1, (top + ry) * Z + 1, Z - 1, Z - 1); });
+      x += g.d;
     }
-    figure(c, '<b>' + r.name + '</b><br>cap ' + r.cap + ' &middot; x ' + r.xh + ' &middot; adv ' + r.adv);
+    figure(c, '<b>' + r.step + '. ' + r.name + '</b><br>cap ' + r.cap + ' &middot; x ' + r.xh + ' &middot; avg ' + r.avg.toFixed(1));
   }
   // Native: copy the captured word pixel by pixel onto the same grid.
   const tmp = document.createElement('canvas'); tmp.width = 576; tmp.height = 288;
@@ -506,20 +658,19 @@ async function stairs() {
     const i = (y * 576 + x) * 4;
     if (px[i + 1] > 40) { ctx.fillStyle = 'rgb(' + px[i] + ',' + px[i + 1] + ',' + px[i + 2] + ')'; ctx.fillRect((x - n.word.x0 + 1) * Z + 1, (above - (n.wordBase + 1) + y) * Z + 1, Z - 1, Z - 1); }
   }
-  figure(c, '<b>Native (simulator)</b><br>cap ' + n.cap + ' &middot; x ' + n.xh + ' &middot; adv ' + n.adv);
+  figure(c, '<b>Native (simulator)</b><br>cap ' + n.cap + ' &middot; x ' + n.xh + ' &middot; avg ' + n.avgText.toFixed(1));
 }
 
-// 3. Sentences (ladder) and alternates.
+// 3. Sentences.
 function sentences(target, rows) {
   const el = document.getElementById(target);
   el.innerHTML = '';
   const text = document.getElementById('sample').value;
   for (const r of rows) {
     const f = fonts[r.id];
-    const cols = Math.min([...text].length, Math.floor(574 / f.w));
-    const c = canvasOf(cols * f.w + 4, f.h + 2, (buf, bw) => drawText(buf, bw, f, text, 2, 1));
+    const c = canvasOf(Math.min(measure(f, text), 574) + 4, f.h + 2, (buf, bw) => drawText(buf, bw, f, text, 2, 1, 576));
     scale(c);
-    const name = document.createElement('div'); name.className = 'name'; name.innerHTML = '<b>' + r.name + '</b><br>' + r.cell + ', cap ' + r.cap;
+    const name = document.createElement('div'); name.className = 'name'; name.innerHTML = '<b>' + (r.step ? r.step + '. ' : '') + r.name + '</b><br>' + r.cell + ', cap ' + r.cap;
     el.append(name, c);
   }
   return el;
@@ -535,40 +686,56 @@ async function nativeSentence(el) {
 }
 
 // 4. Reader pages, filled from the end of the reply with hanging indents like the HUD Desk reader.
-function wrap(text, cols) {
+// Wrapping is by pixel width for both kinds (for a cell font that is the same as by columns).
+function wrap(f, text, width) {
   const out = [];
   for (const line of text.split('\\n')) {
-    const lead = /^(\\s*(?:[>/] |[-*] |\\d+\\. )?\\s*)/.exec(line)[1].length;
-    let rest = line;
-    while ([...rest].length > cols) {
-      let cut = rest.lastIndexOf(' ', cols);
-      if (cut <= lead) cut = cols;
-      out.push(rest.slice(0, cut).trimEnd());
-      rest = ' '.repeat(lead) + rest.slice(cut).trimStart();
+    const lead = /^(\\s*(?:[>/] |[-*] |\\d+\\. )?\\s*)/.exec(line)[1];
+    const indent = measure(f, lead);
+    let rest = line, first = true;
+    while (measure(f, rest) > (first ? width : width - indent)) {
+      const avail = first ? width : width - indent;
+      let cut = -1;
+      for (let i = rest.indexOf(' ', first ? lead.length : 0); i > 0; i = rest.indexOf(' ', i + 1)) {
+        if (measure(f, rest.slice(0, i)) <= avail) cut = i; else break;
+      }
+      if (cut <= 0) { cut = 1; while (cut < rest.length && measure(f, rest.slice(0, cut + 1)) <= avail) cut++; }
+      out.push({ text: rest.slice(0, cut).trimEnd(), indent: first ? 0 : indent });
+      rest = rest.slice(cut).trimStart();
+      first = false;
     }
-    out.push(rest);
+    out.push({ text: rest, indent: first ? 0 : indent });
   }
   return out;
 }
 function page(f) {
   const statusY = 288 - 1 - 2 - f.h, dividerY = statusY - 3;
-  const rows = Math.floor((dividerY - 2 - 4) / f.h), cols = Math.floor(574 / f.w);
-  const textW = cols * f.w, textX = 1 + Math.floor((574 - textW) / 2);
-  const lines = wrap(DATA.pageText, cols).slice(-rows);
+  const rows = Math.floor((dividerY - 2 - 4) / f.h);
+  // Cell fonts: whole cells, centred inside the frame (fineLayout). Proportional: 1 px margins.
+  const cell = f.prop ? 0 : glyph(f, 'M').d;
+  const textW = f.prop ? 572 : Math.floor(574 / cell) * cell, textX = f.prop ? 2 : 1 + Math.floor((574 - textW) / 2);
+  const lines = wrap(f, DATA.pageText, textW).slice(-rows);
   return canvasOf(576, 288, (buf, bw) => {
     rect(buf, bw, 0, 0, 576, 1); rect(buf, bw, 0, 287, 576, 1); rect(buf, bw, 0, 0, 1, 288); rect(buf, bw, 575, 0, 1, 288);
-    lines.forEach((l, i) => drawText(buf, bw, f, l, textX, 4 + i * f.h, cols));
+    lines.forEach((l, i) => drawText(buf, bw, f, l.text, textX + l.indent, 4 + i * f.h, textX + textW));
     rect(buf, bw, textX, dividerY, textW, 1);
-    const right = '1m23s [Tap&Hold] Pg2/2';
-    drawText(buf, bw, f, 'Composer 2.5 * Computing...', textX, statusY, cols - right.length - 1);
-    drawText(buf, bw, f, right, textX + (cols - right.length) * f.w, statusY);
+    const right = '1m23s [Tap&Hold] Pg2/2', rightX = textX + textW - measure(f, right);
+    drawText(buf, bw, f, 'Composer 2.5 * Computing...', textX, statusY, rightX - glyph(f, ' ').d);
+    drawText(buf, bw, f, right, rightX, statusY);
   });
 }
+function pageFigures(el, rows) {
+  for (const r of rows) {
+    const fig = document.createElement('figure'), c = page(fonts[r.id]); scale(c); fig.append(c);
+    const cap = document.createElement('figcaption'); cap.innerHTML = '<b>' + (r.step ? r.step + '. ' : '') + r.name + '</b> &middot; ' + (r.prop ? 'about ' : '') + r.cols + ' characters x ' + r.rows + ' rows'; fig.append(cap); el.append(fig);
+  }
+}
 async function pages() {
+  pageFigures(document.getElementById('otherPages'), DATA.others);
   const el = document.getElementById('pages');
   for (const r of DATA.ladder) {
     const fig = document.createElement('figure'), c = page(fonts[r.id]); scale(c); fig.append(c);
-    const cap = document.createElement('figcaption'); cap.innerHTML = '<b>' + r.step + '. ' + r.name + '</b> &middot; ' + r.cols + ' columns x ' + r.rows + ' rows'; fig.append(cap); el.append(fig);
+    const cap = document.createElement('figcaption'); cap.innerHTML = '<b>' + r.step + '. ' + r.name + '</b> &middot; ' + (r.prop ? 'about ' : '') + r.cols + ' characters x ' + r.rows + ' rows'; fig.append(cap); el.append(fig);
   }
   const im = await shot(DATA.shots.page);
   const c = document.createElement('canvas'); c.width = 576; c.height = 288; c.dataset.w = 576; c.dataset.h = 288;
@@ -586,7 +753,10 @@ for (const z of [1, 2, 3, 4]) {
 }
 const sample = document.getElementById('sample');
 sample.value = DATA.sample;
-async function drawSentences() { const el = sentences('lines', DATA.ladder); await nativeSentence(el); sentences('altLines', DATA.alternates); }
+async function drawSentences() {
+  const el = sentences('lines', DATA.ladder); await nativeSentence(el);
+  sentences('otherLines', DATA.others); sentences('overLines', DATA.propOver); sentences('altLines', DATA.alternates);
+}
 sample.oninput = drawSentences;
 stairs(); drawSentences(); pages().then(scaleAll);
 </script>
@@ -594,7 +764,10 @@ stairs(); drawSentences(); pages().then(scaleAll);
 `;
 mkdirSync(path.dirname(OUT), { recursive: true });
 writeFileSync(OUT, html, 'utf8');
-// Console summary as a padded table (the same figures the page shows).
+// Console summary (the same figures the page shows).
 console.log(`wrote ${OUT} (${(html.length / 1024).toFixed(0)} KB); ink ${ink}; native cap ${native.cap}, avg ${native.avgText.toFixed(2)} px, ~${native.columns} chars`);
-console.log('step  font              cell   cap  x  span  adv  cols rows  status');
-for (const r of data.ladder) console.log(`${String(r.step).padStart(4)}  ${r.name.padEnd(17)} ${r.cell.padEnd(6)} ${String(r.cap).padStart(3)} ${String(r.xh).padStart(2)} ${String(r.span).padStart(5)} ${String(r.adv).padStart(4)} ${String(r.cols).padStart(5)} ${String(r.rows).padStart(4)}  ${r.status}`);
+const line = r => `${String(r.step).padStart(4)}  ${r.name.padEnd(24)} ${r.cell.padEnd(8)} ${String(r.cap).padStart(3)} ${String(r.xh).padStart(3)} ${r.avg.toFixed(2).padStart(6)} ${String(r.pct).padStart(4)}% ${String(r.cols).padStart(5)} ${String(r.rows).padStart(4)}  ${r.status}`;
+console.log('step  font                     cell     cap   x    avg  vs nat chars rows  status');
+for (const r of data.ladder) console.log(line(r));
+console.log('other fonts within native:'); for (const r of data.others) console.log(line(r));
+if (data.propOver.length) { console.log('overshoot native:'); for (const r of data.propOver) console.log(line(r), '|', r.note); }

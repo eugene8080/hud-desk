@@ -71,8 +71,24 @@ fonts largest first; its sample column still starts at Native's x (labels now me
 keys page ('?', 37 rows) in Misc Fixed 7x14 for both ttyp0 sizes; Compare backgrounds in 8x15 for
 9x17. Previews .local/font-steps/*.png checked. 335 tests, build pass; beta 1.0.103 CLI verified
 290,133 bytes (+37 KB); prototype build restored. App-only. G2 check pending. Steps 7-10 (Terminus
-10x18 and up) not added: too wide (Eugene). Proportional candidates for steps above 9x17: research
-running (see the next entry when done).
+10x18 and up) not added: too wide (Eugene).
+Then (same request: 'find some non-mono spaced pixel fonts ... not as wide. I don't want them to over
+shoot the native font'): research worker searched X.Org bitmaps, Google Fonts pixel families, Ark/
+Fusion Pixel, Galmuri, Pixellari, Plan 9, SerenityOS, Wine (downloads in .local/font-ladder/dl/prop/,
+data only, nothing run). scripts/font-ladder.mjs now reads proportional BDFs (per-glyph advance and
+box) and wraps pages by pixel width; scripts/pixel-font-to-bdf.py draws pixel TTF/OTB at their grid
+(FreeType mono) for it. Overshoot rule, measured on the page text (words joined by single spaces):
+capitals <= 16, average advance <= native's on the same text (8.26 px here; 8.85 on plain prose,
+so the % column is the fair figure), line <= 27. Suggested steps 7-9: Helvetica 17px (X11 100dpi
+helvR12, cap 12, 84 %), Lucida Bright 17px (lubR12, serif, cap 13, 95 %; no sans at 13), Galmuri14
+(OFL, cap 14, 97 %). 12 more fit (Helvetica 18/20px 2 px stems, Cronyx Helvetica, Lucida Sans,
+Times, NCS, Charter, Utopia, Pixellari cap 11); Lucida Sans/Bright 18px (102-103 %) and Helvetica
+24px overshoot. Nothing proportional with capitals 15-16 within native's width was found. UW ttyp0
+9x17 is 109 % of native on this text. Licence notes: Helvetica/Times/Lucida/Charter names are
+trademarks (rename if shipped); Utopia has no explicit modify right; Galmuri's Latin-1 provenance
+caveat (its README). Page checked in Chrome Profile 5 over localhost (Orca tab, closed after).
+NOT done: no proportional font in the app (needs Eugene's pick and pixel-width wrapping for pixel
+fonts; Markdown tables would no longer line up by padding).
 
 2026-11-29 UTC Eugene: 'my personal email is not loading'. Live bridge (supervisor 57432): accounts
 work ok, personal ok; Inbox page 0 8 rows each; but the app's /api/mail/threads calls answered 502
