@@ -17,8 +17,8 @@
 import { getLang, t } from './i18n';
 import { readerPages, type ReaderPage } from './text';
 import { DEPARTURE_MONO, TERMINUS, GOHU, SCIENTIFICA, FIXED, FIXED14, TTYP0_15, CJK_12 } from './fonts/glyphs';
-import { HELVETICA_14, GALMURI_11, ARK_PIXEL_16, ROBOTO_MONO_14, CRONYX_17, MS_SANS_SERIF_20, HELVETICA_17, SONY_16,
-  GALMURI_14 } from './fonts/proportional';
+import { BLEX_MONO_14, HELVETICA_14, GALMURI_11, ARK_PIXEL_16, ROBOTO_MONO_14, CRONYX_17, MS_SANS_SERIF_20, HELVETICA_17,
+  SONY_16, GALMURI_14 } from './fonts/proportional';
 
 // Menu order: smallest first. Monospace fonts by cell, then height, then letter size (Misc Fixed
 // 7x14's capitals are 10 px, Departure 7x14's 8). (2026-11-10: Spleen, Monogram, Cozette, Pixeloid
@@ -36,10 +36,12 @@ const CELL_TABLES = {
 // watch faces' fonts): those three, plus on trial the thin ones the survey found (1 px stems and
 // bars, capitals 11-14, no wider or taller than native): Helvetica 14, Galmuri11, Ark Pixel 16,
 // Roboto Mono 14 (from the Garmin faces' repository), MS Sans Serif 20 (Wine) and Sony 8x16
-// (monospace). Order: capitals, then average advance. Built by scripts/build-prop-fonts.py,
-// glyphs unchanged.
+// (monospace). 1.0.106 (Eugene: 'what happened to IBM Plex mono, can you add it?', the Garmin grid
+// face's typeface): Blex 14, IBM Plex Mono at 14 px in an 8 px cell with its 2 px stems drawn 1 px
+// (named Blex because the OFL reserves 'Plex' for the unmodified font). Order: capitals, then
+// average advance. Built by scripts/build-prop-fonts.py.
 const PROP_TABLES = {
-  helv14: HELVETICA_14, galmuri11: GALMURI_11, ark16: ARK_PIXEL_16, roboto14: ROBOTO_MONO_14, cronyx17: CRONYX_17,
+  blex14: BLEX_MONO_14, helv14: HELVETICA_14, galmuri11: GALMURI_11, ark16: ARK_PIXEL_16, roboto14: ROBOTO_MONO_14, cronyx17: CRONYX_17,
   mssans20: MS_SANS_SERIF_20, helv17: HELVETICA_17, sony16: SONY_16, galmuri14: GALMURI_14,
 };
 const TABLES = { ...CELL_TABLES, ...PROP_TABLES };
@@ -54,17 +56,33 @@ const NAMES: Record<FineFont, string> = {
   scientifica: 'Scientifica', gohu: 'GohuFont', terminus: 'Terminus', fixed: 'Misc Fixed', departure: 'Departure',
   fixed14: 'Misc Fixed', ttyp15: 'UW ttyp0',
   // Proportional fonts: the family and its pixel size ('Helvetica 17' is the review page's
-  // 'Helvetica 17px'; Galmuri's sizes are in its names). Short, so that in its own font every label
-  // ends left of Native's sample sentence on Compare fonts (x 153). Sony 8x16 is monospace: its cell.
-  helv14: 'Helvetica 14', galmuri11: 'Galmuri11', ark16: 'Ark Pixel 16', roboto14: 'Roboto Mono 14',
-  cronyx17: 'Cronyx 17', mssans20: 'MS Sans Serif 20', helv17: 'Helvetica 17', sony16: 'Sony 8x16',
+  // 'Helvetica 17px'; Galmuri's sizes are in its names). The monospace ones on this path take their
+  // cell like the cell fonts ('Sony 8x16'; Roboto Mono and IBM Plex Mono drop 'Mono' as Departure
+  // Mono does: 'Roboto 8x19 mono', 'Blex 8x19 mono' in Compare fonts).
+  blex14: 'Blex', helv14: 'Helvetica 14', galmuri11: 'Galmuri11', ark16: 'Ark Pixel 16', roboto14: 'Roboto',
+  cronyx17: 'Cronyx 17', mssans20: 'MS Sans Serif 20', helv17: 'Helvetica 17', sony16: 'Sony',
   galmuri14: 'Galmuri14',
 };
-// 'Cozette 6x13': short name and native cell. The glasses menu truncates labels
-// beyond about 210px, so names are short (Pixeloid Mono -> Pixeloid). A proportional font has no
-// cell: its name carries its size.
-export const fineLabel = (font: FineFont) => isProportional(font) ? NAMES[font]
-  : `${NAMES[font]} ${unitOf(font)}x${TABLES[font].height}`;
+// Monospace: a cell font, or a table on the proportional path whose printable ASCII all share one
+// advance (Sony 8x16, Roboto, Blex: drawn from their own boxes, but every character as wide).
+export function isMonospace(font: FineFont): boolean {
+  if (!isProportional(font)) return true;
+  const advance = propGlyph(font, 0x30)?.adv;
+  for (let c = 0x21; c <= 0x7e; c++) if (propGlyph(font, c)?.adv !== advance) return false;
+  return true;
+}
+// The name and size the long-press menu row shows ('Font: Terminus 6x12'): short, because the glasses
+// menu cuts a row past about 210 px (Pixeloid Mono -> Pixeloid). A monospace font shows its cell,
+// a proportional one the size in its name.
+export function fineMenuLabel(font: FineFont): string {
+  if (!isMonospace(font)) return NAMES[font];
+  const cell = isProportional(font) ? propGlyph(font, 0x30)!.adv : unitOf(font);
+  return `${NAMES[font]} ${cell}x${TABLES[font].height}`;
+}
+// Compare fonts (the font selector) adds 'mono' to every monospace font (Eugene, 2026-11-29: "can
+// you add a mono suffix to the names of the fonts that are mono?"). Not on the menu row: with it,
+// 'Font: Misc Fixed 7x14 mono' is 238 px.
+export const fineLabel = (font: FineFont) => isMonospace(font) ? `${fineMenuLabel(font)} mono` : NAMES[font];
 // User-turn backgrounds. Ink 1 is the panel's lowest step, so every dimmer option lights only part
 // of the band at Ink 1. Fill fractions come from one 4x4 ordered (Bayer) dither in absolute screen
 // coordinates, so they read as an even, finer grey. Eugene, 2026-11-27 (second pass): Ink 5/8, Ink
@@ -640,7 +658,7 @@ export function compareLabel(font: FineFont, labelX = COMPARE_LABEL_X, markerX =
 // sampleX: where every row's sample sentence starts, so "Quick" lines up down the page (Eugene,
 // 2026-11-28); the app passes the x where the glasses draw Native text's sentence. The sentence never
 // starts left of the end of any row's label plus two spaces, on any page, so it stays put from page
-// to page (Native's sentence starts at x 153; see the label widths above NAMES).
+// to page. The app moves Native's sentence right until it starts there too (main.ts, compareGap).
 export const compareSampleStart = (labelX = COMPARE_LABEL_X, markerX = COMPARE_MARKER_X) =>
   Math.max(...FONTS_BY_SIZE.map(font => compareLabel(font, labelX, markerX).end + fineCells('  ', font) * unitOf(font)));
 export function renderFontComparison(level = INK_MAX, selected = -1, nativeRow = false, sampleX = 0,

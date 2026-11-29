@@ -20,7 +20,11 @@ Inputs (read as data; nothing from them is run):
                  python -I scripts/pixel-font-to-bdf.py <dl>/prop/wine/ms_sans_serif.ttf 20 MSSansSerif-20.bdf --last 0x2122
              RobotoMono-14.bdf   from the Garmin faces' Roboto Mono at 14 px in an 8 px cell:
                  python -I scripts/pixel-font-to-bdf.py <garmin>/garmin/faces/grid/tools/RobotoMono-VariableFont_wght.ttf 14 RobotoMono-14.bdf --last 0x2122 --cell 8
-  --garmin the claude-usage-widget repository (Roboto Mono's OFL text)
+             BlexMono-14.bdf     from the Garmin grid face's IBM Plex Mono Regular at 14 px in an 8 px
+                                 cell, its 2 px stems drawn 1 px (Eugene, 2026-11-29: 'what happened to
+                                 IBM Plex mono, can you add it?'):
+                 python -I scripts/pixel-font-to-bdf.py <garmin>/garmin/shared/tools/IBMPlexMono-Regular.ttf 14 BlexMono-14.bdf --last 0x2122 --cell 8 --thin
+  --garmin the claude-usage-widget repository (Roboto Mono's and IBM Plex Mono's OFL texts)
 Outputs:
   app/src/fonts/proportional.ts            one table per font
   app/src/fonts/PROPORTIONAL-FONT-LICENSES.txt   every package's licence text and each font's own
@@ -52,6 +56,7 @@ CRONYX = "prop/font-cronyx-cyrillic/font-cronyx-cyrillic-1.0.4"
 # Table name, (root, BDF path under it), the package whose licence covers it. Smallest capitals
 # first, then the narrower average: the order the app lists them in (Compare fonts reverses it).
 FONTS = [
+    ("BLEX_MONO_14", ("extra", "BlexMono-14.bdf"), "plex"),
     ("HELVETICA_14", ("dl", f"{ADOBE100}/helvR10.bdf"), ADOBE100),
     ("GALMURI_11", ("dl", "prop/galmuri/Galmuri11.bdf"), "galmuri"),
     ("ARK_PIXEL_16", ("dl", "prop/ark-pixel-16px/ark-pixel-16px-proportional-latin.bdf"), "ark"),
@@ -70,6 +75,7 @@ LICENCES = {
     "galmuri": [("dl", "prop/galmuri/LICENSE.txt")],
     "ark": [("dl", "prop/ark-pixel-16px/OFL.txt")],
     "roboto": [("garmin", "garmin/faces/grid/tools/RobotoMono-OFL.txt")],
+    "plex": [("garmin", "garmin/shared/tools/IBMPlexMono-OFL.txt")],
     "wine": [("dl", "prop/wine/LICENSE"), ("dl", "prop/wine/COPYING.LIB")],
     "sony": "bdf-comments",
 }
@@ -80,6 +86,10 @@ TITLES = {
     "ark": "Ark Pixel Font 16px proportional (latin) (c) 2021 TakWolf, SIL Open Font License 1.1",
     "roboto": "Roboto Mono (c) 2015 The Roboto Mono Project Authors, SIL Open Font License 1.1; drawn at "
               "14 px in an 8 px cell by FreeType's monochrome hinting (scripts/pixel-font-to-bdf.py --cell 8)",
+    "plex": "Blex Mono 14: IBM Plex Mono Regular (c) 2017 IBM Corp., SIL Open Font License 1.1, drawn at 14 px "
+            "in an 8 px cell by FreeType's monochrome hinting with its 2 px vertical stems drawn 1 px "
+            "(scripts/pixel-font-to-bdf.py --cell 8 --thin). This is a Modified Version under the OFL, so it "
+            "does not use the Reserved Font Name \"Plex\".",
     "wine": "MS Sans Serif replacement from Wine (ms_sans_serif, its 20 px bitmap strike), GNU LGPL 2.1 or "
             "later. Source: gitlab.winehq.org/wine/wine, fonts/ms_sans_serif.sfd",
     "sony": "Sony Fixed 8x16, X.Org font-sony-misc (gitlab.freedesktop.org/xorg/font/sony-misc)",

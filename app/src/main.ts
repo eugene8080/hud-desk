@@ -25,7 +25,7 @@ import { statusRight } from './footer-hint';
 import { formatReset, RESET_MODES, resetModeLabel, type ResetMode } from './usage-reset';
 import { orcaAgents, workspaceSections, toggleWorkspace, workspaceSummary, type PickerRow } from './filters';
 import { createPhone, type Connection } from './phone';
-import { FINE_FONTS, FINE_TILES, fineLabel, NATIVE_SIZE, alignMarkdownTables, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, type UsagePage, inkByte, nativeTextColor, parseInk, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
+import { FINE_FONTS, FINE_TILES, fineMenuLabel, compareSampleStart, NATIVE_SIZE, alignMarkdownTables, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, type UsagePage, inkByte, nativeTextColor, parseInk, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
 import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, moduleLabel, offeredModules, nextModule, MENU_HEAD, MENU_COUNT, MENU_LEFT, MENU_RIGHT, MENU_CURSOR, MENU_DOTS, sessionAgentLabel, menuNativeText, menuCursorText, nativeRight, glassWidth, compactSessionTitle, type GlassModule, type ModulePosition, type SessionColumns } from './session-list';
 import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './coding-read';
 import { Mail, mailColumns, imageNumbers, MAIL_ACCOUNTS_KEY, MAIL_LABELS_KEY, type ReaderContent, type ReaderSource } from './mail';
@@ -680,7 +680,7 @@ function requestFineStatus(s: TextScreen) {
 // Reader long-press menu. The Font list includes the Backgrounds menu and the font comparison;
 // a chat reader adds Translate.
 function readerMenu(screen: TextScreen) {
-  const name = readerText === 'native' ? nativeLabel() : fineLabel(readerText);
+  const name = readerText === 'native' ? nativeLabel() : fineMenuLabel(readerText);
   return [
     // Straight into the comparison pages, where the choice is made (Eugene, 2026-11-27).
     // `up` is set when Ctrl+, or Ctrl+Shift+P opened the page: going back returns to that menu.
@@ -770,7 +770,15 @@ function moveComparison(s: TextScreen, step: number) {
 const nativeLabel = () => `${tr('nativeText')} ${NATIVE_SIZE}`;
 // The Native text row of Compare fonts, in the glasses' own font: its label and the sample. '>' and
 // two spaces are both 10 px in that font, so the sentence stays put when the marker moves.
-const nativeComparePrefix = (selected: boolean) => `${selected ? '>' : '  '}${nativeLabel()}  `;
+// The gap after the label is as many spaces as put Native's sentence where every pixel font's can
+// start, right of the longest label (two spaces until 1.0.105; seven since the 'mono' suffix, 2026-11-29).
+function compareGap(): string {
+  const need = compareSampleStart(compareLabelX(), FINE_NATIVE_ROW.xPosition);
+  let gap = '  ';
+  while (FINE_NATIVE_ROW.xPosition + nativeMeasure()(`>${nativeLabel()}${gap}`) < need && gap.length < 40) gap += ' ';
+  return gap;
+}
+const nativeComparePrefix = (selected: boolean) => `${selected ? '>' : '  '}${nativeLabel()}${compareGap()}`;
 function nativeCompareRow(s: TextScreen) {
   return `${nativeComparePrefix(s.compareSelected === 0)}${fontSample()}`;
 }

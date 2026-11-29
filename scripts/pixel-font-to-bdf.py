@@ -2,7 +2,7 @@
 native pixel size, for the font ladder review page (scripts/font-ladder.mjs reads BDF only). Run by
 hand; nothing from the font package is executed.
 
-    python -I scripts/pixel-font-to-bdf.py FONT PPEM OUT.bdf [--first 0x20 --last 0x7e] [--cell N]
+    python -I scripts/pixel-font-to-bdf.py FONT PPEM OUT.bdf [--first 0x20 --last 0x7e] [--cell N] [--thin]
 
 Each glyph is drawn by FreeType in monochrome mode (Pillow fontmode "1": hinted, no anti-aliasing),
 the way scripts/build-fine-fonts.py draws Departure Mono. A pixel font only stays crisp at a whole
@@ -14,6 +14,13 @@ Proportional fonts are expected: every glyph keeps its own advance (DWIDTH) and 
 not drawn on a pixel grid. Its advance at PPEM may be fractional (Roboto Mono at 14 px: 8.4), so
 every glyph is given the advance N instead, each drawn by FreeType's hinting from its own pen
 position. Glyphs whose advance is not the font's single advance are refused.
+
+--thin (2026-11-29, IBM Plex Mono, the Garmin grid face's typeface; Eugene wants single-pixel
+fonts): FreeType's monochrome hinting draws most of Plex Mono's stems 1 px wide at 13-14 px but
+I, l, f, T, k and a few others 2 px. With --thin, a vertical stem drawn exactly 2 px wide on 3 or
+more consecutive rows keeps one column: the one the anti-aliased rendering of the same glyph
+covers more. Nothing else changes. (The result is a modified version under the OFL, so a font with
+a Reserved Font Name must not keep that name: the app calls this one Blex, not Plex.)
 """
 from __future__ import annotations
 
@@ -46,6 +53,42 @@ def grid_size(font_path: Path) -> int | None:
     return upm // unit if unit and upm % unit == 0 else None
 
 
+def thin_stems(mono, coverage, min_rows: int = 3):
+    """Vertical stems drawn exactly 2 px wide (the same 2 lit columns on >= min_rows consecutive
+    rows) keep one column: the one with more anti-aliased coverage over those rows."""
+    w, h = mono.size
+    px, cov = mono.load(), coverage.load()
+    pairs: dict[int, list[int]] = {}  # left column of a 2 px run -> rows it appears on
+    for y in range(h):
+        x = 0
+        while x < w:
+            if not px[x, y]:
+                x += 1
+                continue
+            start = x
+            while x < w and px[x, y]:
+                x += 1
+            if x - start == 2:
+                pairs.setdefault(start, []).append(y)
+    out = mono.copy()
+    o = out.load()
+    for c, ys in pairs.items():
+        group = [ys[0]]
+        for y in ys[1:] + [None]:
+            if y is not None and y == group[-1] + 1:
+                group.append(y)
+                continue
+            if len(group) >= min_rows:
+                left = sum(cov[c, yy] for yy in group)
+                right = sum(cov[c + 1, yy] for yy in group)
+                drop = c + 1 if left >= right else c
+                for yy in group:
+                    o[drop, yy] = 0
+            if y is not None:
+                group = [y]
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("font", type=Path)
@@ -54,6 +97,7 @@ def main() -> None:
     ap.add_argument("--first", type=lambda v: int(v, 0), default=0x20)
     ap.add_argument("--last", type=lambda v: int(v, 0), default=0x7E)
     ap.add_argument("--cell", type=int, help="fixed advance in pixels for a monospace outline font")
+    ap.add_argument("--thin", action="store_true", help="draw 2 px vertical stems 1 px wide")
     args = ap.parse_args()
     from fontTools.ttLib import TTFont
     from PIL import Image, ImageDraw, ImageFont
@@ -87,6 +131,12 @@ def main() -> None:
         draw = ImageDraw.Draw(img)
         draw.fontmode = "1"
         draw.text((pad, pad), ch, font=font, fill=1)  # anchor 'la': top of the ascent at y = pad
+        if args.thin:
+            coverage = Image.new("L", img.size, 0)
+            smooth = ImageDraw.Draw(coverage)
+            smooth.fontmode = "L"
+            smooth.text((pad, pad), ch, font=font, fill=255)
+            img = thin_stems(img, coverage)
         box = img.getbbox()
         if box is None:
             w = h = xoff = 0

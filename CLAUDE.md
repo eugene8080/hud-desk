@@ -58,6 +58,23 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-29 UTC beta 1.0.106 (Eugene: 'menu can you add a mono suffix to the names of the fonts that
+are mono? what happened to IBM Plex mono, can you add it?'). Compare fonts (the selector) labels
+every monospace font '<name> <cell> mono' (cell fonts, and Sony/Roboto/Blex on the proportional
+path, isMonospace = one ASCII advance); Roboto Mono 14 shows as 'Roboto 8x19 mono' (Departure
+precedent). The long-press menu row keeps the name without 'mono' (fineMenuLabel): with it,
+'Font: Misc Fixed 7x14 mono' is 238 px, past the ~210 px the glasses show. Labels now end at up to
+x 157, so main.ts compareGap pads Native's row with spaces until its sentence starts right of
+every label (6 spaces, sentence at x 173, was 2 / x 153); all pixel sentences follow. IBM Plex
+Mono (the Garmin grid face's typeface; left out in 1.0.105 because FreeType's 1-bit drawing gives
+I l f T k 2 px stems at 13-14 px): pixel-font-to-bdf.py --thin keeps one column of any stem drawn
+exactly 2 px wide on 3+ rows (the column the anti-aliased drawing covers more); 14 px, 8 px cell,
+capitals 10, line 19; named Blex (the OFL reserves 'Plex'; a converted font is a Modified Version;
+Blex is the name others use for converted Plex). 338 tests, build pass; beta 1.0.106 CLI verified
+321,390 bytes; prototype build restored; review page has Blex (stem/bar 1/1). Previews
+.local/font-steps/prop/compare-*-with-native.png (Native row from the store screenshot, its
+sentence shifted to x 173). App-only. NOT done: G2 check.
+
 2026-11-29 UTC beta 1.0.105 (Eugene on 1.0.104: 'keep galmuri14,helvetica 17, cronyx17. remove the rest
 of the new ones. I only want thin, single pixel thick fonts. are there more options single pixel
 thick?'; then 'are there any fonts from my Garmin watch faces from the Claude widget repos we can

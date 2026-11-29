@@ -2615,21 +2615,27 @@ test('small text draws the whole screen, status row included, as four tiles and 
   const compare = h.pages.at(-1);
   assert.equal(compare.containerTotalNum, 6);
   const nativeRow = compare.textObject.find(c => c.containerName === 'fine-native');
-  assert.match(nativeRow.content, /^>Native ~10x27 {2}Quick/);
+  assert.match(nativeRow.content, /^>Native ~10x27 {2,}Quick/);
   assert.deepEqual([nativeRow.isEventCapture, nativeRow.zOrderIndex], [0, 5]);
   assert.equal(compare.textObject.find(c => c.containerName === 'fine-input').content, ' ', 'the swipe container has no text to scroll');
   // 2026-11-29: proportional fonts (capitals 14 down to 11) above the monospace ones. 1.0.105: the
   // three Eugene kept from 1.0.104's trial (Galmuri14, Helvetica 17, Cronyx 17) and the single-pixel
   // candidates on trial. UW ttyp0 9x17 is out (its table stays in glyphs.ts for the review page).
+  // 1.0.106: Blex 8x19 (IBM Plex Mono, thinned), Eugene's ask.
   assert.deepEqual([...fineExports.FONTS_BY_SIZE], ['galmuri14', 'sony16', 'helv17', 'mssans20', 'cronyx17', 'roboto14', 'ark16',
-    'galmuri11', 'helv14', 'ttyp15', 'fixed14', 'departure', 'fixed', 'terminus', 'gohu', 'scientifica']);
-  assert.equal(fineExports.FONTS_BY_SIZE.filter(f => fineExports.isProportional(f)).length, 9);
+    'galmuri11', 'helv14', 'blex14', 'ttyp15', 'fixed14', 'departure', 'fixed', 'terminus', 'gohu', 'scientifica']);
+  assert.equal(fineExports.FONTS_BY_SIZE.filter(f => fineExports.isProportional(f)).length, 10);
   assert.deepEqual(Object.keys(glyphExports), ['DEPARTURE_MONO', 'TERMINUS', 'GOHU', 'SCIENTIFICA', 'FIXED', 'FIXED14', 'TTYP0_15', 'TTYP0_17', 'CJK_12']);
-  assert.deepEqual(Object.keys(propExports), ['HELVETICA_14', 'GALMURI_11', 'ARK_PIXEL_16', 'ROBOTO_MONO_14', 'CRONYX_17', 'MS_SANS_SERIF_20',
+  assert.deepEqual(Object.keys(propExports), ['BLEX_MONO_14', 'HELVETICA_14', 'GALMURI_11', 'ARK_PIXEL_16', 'ROBOTO_MONO_14', 'CRONYX_17', 'MS_SANS_SERIF_20',
     'HELVETICA_17', 'SONY_16', 'GALMURI_14']);
-  assert.deepEqual([...fineExports.FONTS_BY_SIZE.map(f => fineExports.fineLabel(f))], ['Galmuri14', 'Sony 8x16', 'Helvetica 17', 'MS Sans Serif 20',
-    'Cronyx 17', 'Roboto Mono 14', 'Ark Pixel 16', 'Galmuri11', 'Helvetica 14',
-    'UW ttyp0 8x15', 'Misc Fixed 7x14', 'Departure 7x14', 'Misc Fixed 6x13', 'Terminus 6x12', 'GohuFont 6x11', 'Scientifica 5x11']);
+  // Compare fonts adds 'mono' to every monospace font (Eugene, 2026-11-29); the menu row does not
+  // (it would pass the ~210 px the glasses show).
+  assert.deepEqual([...fineExports.FONTS_BY_SIZE.map(f => fineExports.fineLabel(f))], ['Galmuri14', 'Sony 8x16 mono', 'Helvetica 17', 'MS Sans Serif 20',
+    'Cronyx 17', 'Roboto 8x19 mono', 'Ark Pixel 16', 'Galmuri11', 'Helvetica 14', 'Blex 8x19 mono',
+    'UW ttyp0 8x15 mono', 'Misc Fixed 7x14 mono', 'Departure 7x14 mono', 'Misc Fixed 6x13 mono', 'Terminus 6x12 mono', 'GohuFont 6x11 mono', 'Scientifica 5x11 mono']);
+  assert.deepEqual([...fineExports.FONTS_BY_SIZE.filter(f => fineExports.isMonospace(f))], ['sony16', 'roboto14', 'blex14',
+    'ttyp15', 'fixed14', 'departure', 'fixed', 'terminus', 'gohu', 'scientifica']);
+  for (const f of fineExports.FINE_FONTS) assert.equal(fineExports.fineLabel(f), fineExports.fineMenuLabel(f) + (fineExports.isMonospace(f) ? ' mono' : ''));
   await h.scroll('up'); // wraps to the last row (Scientifica)
   await h.scroll('down'); // back to Native
   for (let i = 0; i <= fineExports.FONTS_BY_SIZE.indexOf('terminus'); i++) await h.scroll('down'); // to Terminus 6x12, on page 2
@@ -2643,7 +2649,7 @@ test('small text draws the whole screen, status row included, as four tiles and 
   assert.equal(JSON.stringify(page.menuObject.menuItems.map(i => i.itemName)),
     JSON.stringify(['Font: Terminus 6x12', 'Background: Lines 1/3', 'App Brightness: 15']));
   // Every possible label fits the menu without truncation (about 210px in the firmware font).
-  for (const f of fineExports.FINE_FONTS) assert.ok(listExports.glassWidth(`Font: ${fineExports.fineLabel(f)}`) <= 210, fineExports.fineLabel(f));
+  for (const f of fineExports.FINE_FONTS) assert.ok(listExports.glassWidth(`Font: ${fineExports.fineMenuLabel(f)}`) <= 210, fineExports.fineMenuLabel(f));
   const layout = fineExports.fineLayout('terminus');
   assert.deepEqual([layout.columns, layout.rows], [95, 22]);
   // Every font on its own whole-pixel grid, filling the 574px inside the frame. A proportional font's
@@ -2651,7 +2657,7 @@ test('small text draws the whole screen, status row included, as four tiles and 
   assert.equal(JSON.stringify(Object.fromEntries(fineExports.FINE_FONTS.map(f => { const l = fineExports.fineLayout(f); return [f, [l.cell, l.line, l.columns, l.rows]]; }))),
     JSON.stringify({ scientifica: [5, 11, 114, 24], gohu: [6, 11, 95, 24], terminus: [6, 12, 95, 22],
       fixed: [6, 13, 95, 20], departure: [7, 14, 82, 18], fixed14: [7, 14, 82, 18], ttyp15: [8, 15, 71, 17],
-      helv14: [1, 16, 570, 16], galmuri11: [1, 16, 570, 16], ark16: [1, 22, 570, 11], roboto14: [1, 19, 570, 13],
+      blex14: [1, 19, 570, 13], helv14: [1, 16, 570, 16], galmuri11: [1, 16, 570, 16], ark16: [1, 22, 570, 11], roboto14: [1, 19, 570, 13],
       cronyx17: [1, 20, 570, 12], mssans20: [1, 20, 570, 12], helv17: [1, 18, 570, 14], sony16: [1, 16, 570, 16],
       galmuri14: [1, 21, 570, 12] }));
   const sentence = 'The quick brown fox jumps over the lazy dog. '.repeat(8);
@@ -2865,7 +2871,7 @@ test('proportional fonts draw each glyph from its table at its own advance, and 
   assert.equal(fineExports.fineBlank(3, 'terminus'), '   ');
   // A Markdown table lines up to the pixel: every '|' of every row at the same x.
   const table = ['| Font | Line | Note |', '|---|---:|:--:|', '| Helvetica 17 | 18 | sans |', '| Galmuri14 | 21 | wide W |'].join(nl);
-  for (const font of ['helv17', 'galmuri14', 'cronyx17', 'mssans20', 'sony16', 'roboto14', 'terminus']) {
+  for (const font of ['helv17', 'galmuri14', 'cronyx17', 'mssans20', 'sony16', 'roboto14', 'blex14', 'terminus']) {
     const aligned = fineExports.alignMarkdownTables(table, font).split(nl);
     const bars = row => { const xs = []; let x = 0; for (const ch of row) { if (ch === '|') xs.push(x); x += fineExports.cellWidth(ch, font); } return xs.join(','); };
     assert.equal(new Set(aligned.map(bars)).size, 1, `${font}: ${aligned.map(bars).join(' / ')}`);
@@ -3261,7 +3267,7 @@ test('switching the phone language to Japanese redraws glasses labels and keeps 
     assert.equal(hintExports.statusRight(null, false, 'P7/8', t => new TextEncoder().encode(t).length <= 10), '[T&H] P7/8');
     assert.equal(hintExports.statusRight(null, true, 'P1/2'), '[クリックで選択] P1/2');
     assert.equal(usageResetExports.resetModeLabel('absolute'), '残り時間');
-    for (const f of fineExports.FINE_FONTS) assert.ok(listExports.glassWidth(`フォント: ${fineExports.fineLabel(f)}`) <= 210, fineExports.fineLabel(f));
+    for (const f of fineExports.FINE_FONTS) assert.ok(listExports.glassWidth(`フォント: ${fineExports.fineMenuLabel(f)}`) <= 210, fineExports.fineMenuLabel(f));
     for (const item of page.menuObject.menuItems) assert.ok(new TextEncoder().encode(item.itemName).length <= 32, item.itemName);
   } finally { select.value = 'en'; await select.listeners.change(); await h.flush(); }
   assert.equal(statusExports.readerStatus('waiting'), '/Waiting');
@@ -3583,14 +3589,18 @@ test('Compare fonts: every sample sentence starts at one x, where the glasses st
   // Eugene, 2026-11-29: "the font names are not left aligned, make them all left aligned with
   // native": every label's ink starts where Native's does (x 14, after its 10 px '>'), and the '>'
   // of the marked row where Native's does (x 4), or left of it when the font's '>' is wider.
-  const sampleX = 4 + textExports.glassTextWidth('>Native ~10x27  ');
+  // Native's sentence starts after as many spaces as put it right of every label (the app's
+  // compareGap): six since the 'mono' suffix (x 173; two until 1.0.105, x 153).
   const labelX = 4 + textExports.glassTextWidth('>');
+  let gap = '  ';
+  while (4 + textExports.glassTextWidth(`>Native ~10x27${gap}`) < fineExports.compareSampleStart(labelX, 4)) gap += ' ';
+  const sampleX = 4 + textExports.glassTextWidth(`>Native ~10x27${gap}`);
   assert.equal(textExports.glassTextWidth('>'), textExports.glassTextWidth('  '), "the '>' marker does not move the native sentence");
-  assert.deepEqual([labelX, sampleX], [fineExports.COMPARE_LABEL_X, 153]);
-  // 16 fonts on two pages under the Native row; the page counter shows on the back row.
+  assert.deepEqual([labelX, gap.length, sampleX], [fineExports.COMPARE_LABEL_X, 6, 173]);
+  // 17 fonts on two pages under the Native row; the page counter shows on the back row.
   const pages = fineExports.fontComparisonPages(true);
   assert.deepEqual([...pages.flat()], [...fineExports.FONTS_BY_SIZE]);
-  assert.deepEqual([...pages.map(fonts => fonts.length)], [11, 5]);
+  assert.deepEqual([...pages.map(fonts => fonts.length)], [11, 6]);
   const ink = (screen, x0, x1, y0, y1) => {
     let first = Infinity, last = -1;
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (screen[y * 576 + x]) { first = Math.min(first, x); last = Math.max(last, x); }
@@ -3607,7 +3617,7 @@ test('Compare fonts: every sample sentence starts at one x, where the glasses st
       const { line } = fineExports.fineLayout(font);
       const { markerAt, labelAt, end } = fineExports.compareLabel(font, labelX, 4);
       // The label: its ink from x 14, ending left of the sample sentence with room for two spaces.
-      const [labelFirst, labelLast] = ink(screen, labelX - 1, 150, y, y + line);
+      const [labelFirst, labelLast] = ink(screen, labelX - 1, sampleX - 1, y, y + line);
       assert.equal(labelFirst, labelX, `${font}: label ink starts at ${labelFirst}`);
       assert.ok(labelLast < end && end + fineExports.fineCells('  ', font) * fineExports.unitOf(font) <= sampleX, `${font}: label ends at ${end}`);
       assert.ok(labelAt <= labelX, font);
@@ -3617,7 +3627,7 @@ test('Compare fonts: every sample sentence starts at one x, where the glasses st
         assert.ok(markFirst >= 2 && markFirst <= 4 && markLast < labelX - 1, `${font}: '>' at ${markFirst}-${markLast} (drawn from ${markerAt})`);
       } else assert.equal(markLast, -1, `${font}: no '>'`);
       // The sample: its first ink exactly at Native's x (each font's Q bearing taken off).
-      const [first] = ink(screen, 150, 570, y, y + line);
+      const [first] = ink(screen, end, 570, y, y + line);
       assert.equal(first, sampleX, `${font}: sample starts at ${first}, want ${sampleX}`);
       y += line + 2;
     }
@@ -3633,10 +3643,10 @@ test('Compare fonts has Native text as its first row, drawn by the glasses above
   await h.pick(2);
   await h.menu(1101);
   const row = h.pages.at(-1).textObject.find(c => c.containerName === 'fine-native');
-  assert.match(row.content, /^>Native ~10x27 {2}Quick/);
+  assert.match(row.content, /^>Native ~10x27 {6}Quick/);
   assert.equal(row.zOrderIndex, 5);
   await h.scroll('down');
-  assert.match(h.upgrades.findLast(u => u.containerName === 'fine-native').content, /^ {2}Native ~10x27 {2}Quick/);
+  assert.match(h.upgrades.findLast(u => u.containerName === 'fine-native').content, /^ {2}Native ~10x27 {6}Quick/);
   // The swipe container never gets text, so nothing on the page scrolls with a swipe.
   assert.ok(!h.upgrades.some(u => u.containerName === 'fine-input'));
   await h.scroll('up');

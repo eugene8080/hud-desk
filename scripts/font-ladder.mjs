@@ -372,6 +372,8 @@ const PROPORTIONAL = [
     licence: 'OFL 1.1', source: 'github.com/TakWolf/ark-pixel-font releases (16px proportional BDF)', note: 'By the designer of Fusion Pixel, the app\'s CJK font. Airy line (22).' },
   { id: 'roboto14', name: 'Roboto Mono 14', family: 'Roboto Mono (Garmin watch faces repository)', font: readPropBdf(path.join(REPO, '.local', 'fonts-prop', 'RobotoMono-14.bdf'), 'Roboto Mono 14'),
     licence: 'OFL 1.1', source: 'claude-usage-widget garmin/faces/grid/tools/RobotoMono-VariableFont_wght.ttf, drawn at 14 px in an 8 px cell (pixel-font-to-bdf.py --cell 8)', note: 'Monospace outline font, hinted to 1 px strokes at 14 px. % and @ touch the next cell.' },
+  { id: 'blex14', name: 'Blex Mono 14', family: 'IBM Plex Mono, thinned (Garmin grid face)', font: readPropBdf(path.join(REPO, '.local', 'fonts-prop', 'BlexMono-14.bdf'), 'Blex Mono 14'),
+    licence: 'OFL 1.1 (Reserved Font Name "Plex": a converted version is not called Plex)', source: 'claude-usage-widget garmin/shared/tools/IBMPlexMono-Regular.ttf, drawn at 14 px in an 8 px cell with 2 px stems made 1 px (pixel-font-to-bdf.py --cell 8 --thin)', note: 'Beta 1.0.106 (Eugene: "what happened to IBM Plex mono, can you add it?"). Capitals 10.' },
   { id: 'mssans20', name: 'MS Sans Serif 20', family: 'MS Sans Serif replacement (Wine)', font: readPropBdf(path.join(REPO, '.local', 'fonts-prop', 'MSSansSerif-20.bdf'), 'MS Sans Serif 20'),
     licence: 'GNU LGPL 2.1 or later', licenceNote: 'Keeping it means shipping the LGPL text and pointing to Wine\'s source.', source: 'Wine, fonts/ms_sans_serif.sfd (its 20 px bitmap strike)', note: 'The Windows UI font (14 pt at 96 dpi).' },
 ];
@@ -492,10 +494,10 @@ const row = (e, step) => ({
 // The ladder is the app's fonts now: the monospace steps, then the proportional ones (and Sony 8x16)
 // by capitals and width. Everything else proportional within native goes in section 5.
 const KEPT = new Set(['galmuri14', 'helv17', 'cronyx17']);
-const TRIAL = new Set(['helv14', 'galmuri11', 'ark16', 'roboto14', 'mssans20', 'sony8x16']);
+const TRIAL = new Set(['helv14', 'galmuri11', 'ark16', 'roboto14', 'mssans20', 'sony8x16', 'blex14']);
 for (const e of [...PROPORTIONAL, ...ALTERNATES]) {
   if (KEPT.has(e.id)) e.status = 'app 1.0.104, kept';
-  else if (TRIAL.has(e.id)) e.status = 'trial 1.0.105';
+  else if (TRIAL.has(e.id)) e.status = e.id === 'blex14' ? 'trial 1.0.106' : 'trial 1.0.105';
   else if (PROP_KEPT.includes(e)) e.status ??= 'removed 1.0.105 (thin only)';
 }
 const IN_APP = [...PROP_KEPT, ...ALTERNATES].filter(e => KEPT.has(e.id) || TRIAL.has(e.id)).sort(byCap);
