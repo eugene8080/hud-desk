@@ -65,13 +65,24 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
-2026-11-29 UTC OPEN: Blex missing pixels (Eugene on 1.0.110: 'blex is now missing pixels, in
-particular at the top and the bottom of characters'). Dispatched to Orca worker blex-pixels (claude,
-dispatch ctx_19edd9304f9f, task task_02f879dfcda3, run run_79e62279f8cf), child worktree
-C:/Users/eugen/orca/workspaces/orca-glass/blex-pixels; brief: find the dropped pixels at ExtraLight
-(wght 200), fix (weight and/or a restore rule), add a check that fails on 1.0.110, keep 1 px strokes
-(2 px only at joins), other tables byte-identical. Worker does not upload or push; the coordinator
-merges and releases.
+2026-11-29 UTC beta 1.0.112: Blex missing pixels fixed (Eugene on 1.0.110: 'blex is now missing
+pixels, in particular at the top and the bottom of characters'). Done by Orca worker blex-pixels
+(claude, dispatch ctx_19edd9304f9f, task task_02f879dfcda3), commit 7118224, merged 6a220f7; its
+report: C:/Users/eugen/orca/workspaces/orca-glass/blex-pixels/.local/blex-pixels-report.md. Cause
+(measured against FreeType's anti-aliased drawing, 366 app glyphs): at wght 200 (stems 0.45 px) the
+1-bit drawing cut stroke ends off in 146 glyphs (727 px; tops of b h n p u N, m's bottom row, M's
+right stem), drew 67 glyphs a row high (composites above their own base letter) and shortened bars
+(24 glyphs with an ink box >= 2 px smaller than Regular; T's bar 5 of 8). Fix: wght 250 + new
+pixel-font-to-bdf.py --restore (align_rows puts each glyph on the anti-aliased drawing's rows,
+restore_ends lights dropped stroke-end pixels and never makes a 2 px run; the build stops if a glyph
+is off its rows or has a dropped pixel) and --ranges (BDF limited to the app's code points). After:
+0 dropped, 0 off rows, 0 short boxes; 22 px restored in 19 glyphs, 61 moved down; 2 px parts in 24
+glyphs (joins and solid marks; the bitcoin sign's touching bars). Why 250: 240 lost s's terminal,
+255-275 draw a 2 px diaeresis dot. New test 'Blex keeps the tops and bottoms of its letters' (fails
+on 1.0.110: 'm bottom row 13 !== 14'). Coordinator: merged, BDF copied to .local/fonts-prop, table
+rebuilt here identical (line endings aside), 342 tests, build pass, review page regenerated.
+Preview C:/Users/eugen/orca/workspaces/orca-glass/blex-pixels/.local/font-steps/blex-missing-pixels-wght250.png.
+App-only. NOT done: G2 check.
 
 2026-11-29 UTC beta 1.0.111 (Eugene: 'can you enable selecting the font, background, app brightness
 in the even android app settings page?'). Phone Settings tab, first card 'Glasses reader'

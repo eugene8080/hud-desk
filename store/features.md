@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-29. Current beta: **1.0.111**. Public: **1.0.36**.
+Updated: 2026-11-29. Current beta: **1.0.112**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -195,5 +195,5 @@ Original: https://github.com/2ero20ne/orca-glass
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.111: Choose the glasses reader's font, background (with Halo) and app brightness on the phone too: Settings > Glasses reader. The same choices as the reader's long-press menu; a change on either screen shows on both at once.
+1.0.112: Blex 8x19 draws its letters whole again: 1.0.110 cut off stroke ends (the tops of b h n p u, the bottom of m), drew some letters a row high and shortened bars such as T's. Strokes stay 1 px; 2 px only where strokes meet.
 <!-- whatsnew:end -->
