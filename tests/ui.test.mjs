@@ -3671,6 +3671,68 @@ test('Compare fonts: every sample sentence starts at one x, where the glasses st
     JSON.stringify(fineExports.renderFontComparison(15, 999, true, sampleX, labelX, 4)));
 });
 
+test('Compare fonts: Native sits as far above the first font as the fonts sit apart; the back row in Terminus 6x12 at the names\' edge', () => {
+  // Eugene, 2026-11-29: "narrow [the gap] between native text and the first font in the list so that
+  // the gap between the two rows is the same as the other gaps", the 'Swipe to choose ...' row and the
+  // page number in Terminus 6x12 (Scientifica "looks too small"), "the 'swipe' left aligned with the
+  // font names". Gaps are measured between letters: each row's name and "Quick brown fox" (the box
+  // drawing fills every row's whole line); Native's letters end at y 23 in the simulator's capture.
+  const labelX = 4 + textExports.glassTextWidth('>');
+  const sampleX = 173;
+  const pages = fineExports.fontComparisonPages(true);
+  const screenOf = tiles => {
+    const screen = new Uint8Array(576 * 288);
+    fineExports.FINE_TILES.forEach((tile, i) => {
+      for (let y = 0; y < tile.height; y++) for (let x = 0; x < tile.width; x++) screen[(tile.yPosition + y) * 576 + tile.xPosition + x] = tiles[i][y * tile.width + x];
+    });
+    return screen;
+  };
+  const rowsWithInk = (screen, x0, x1, y0, y1) => {
+    const rows = [];
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (screen[y * 576 + x]) { rows.push(y); break; }
+    return rows;
+  };
+  // Terminus's 'S' as the reader draws it, cropped to its ink: the back row must start with it.
+  const sTiles = screenOf(renderFineText('S', 'terminus', { left: '', right: '' }));
+  const crop = (screen, x0, y0, x1, y1) => {
+    let lx = Infinity, ly = Infinity, hx = -1, hy = -1;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (screen[y * 576 + x]) { lx = Math.min(lx, x); ly = Math.min(ly, y); hx = Math.max(hx, x); hy = Math.max(hy, y); }
+    const out = [];
+    for (let y = ly; y <= hy; y++) { let r = ''; for (let x = lx; x <= hx; x++) r += screen[y * 576 + x] ? '#' : '.'; out.push(r); }
+    return { x: lx, rows: out };
+  };
+  const { textX: tx } = fineExports.fineLayout('terminus');
+  const terminusS = crop(sTiles, tx, 1, tx + 6, 20).rows;
+  assert.equal(fineExports.COMPARE_BACK_FONT, 'terminus');
+  for (const fonts of pages) {
+    const screen = screenOf(fineExports.renderFontComparison(15, fineExports.FONTS_BY_SIZE.indexOf(fonts[0]), true, sampleX, labelX, 4));
+    let y = 4 + fineExports.NATIVE_COMPARE_ROW;
+    const letters = [];
+    for (const font of fonts) {
+      const { line } = fineExports.fineLayout(font);
+      const right = sampleX + fineExports.fineCells('Quick brown fox', font) * fineExports.unitOf(font);
+      const rows = rowsWithInk(screen, fineExports.compareLabel(font, labelX, 4).labelAt, right, y, y + line);
+      letters.push([rows[0], rows.at(-1)]);
+      y += line + 2;
+    }
+    const gaps = letters.slice(1).map(([top], i) => top - letters[i][1] - 1).sort((a, b) => a - b);
+    const median = (gaps[(gaps.length - 1) >> 1] + gaps[gaps.length >> 1]) / 2;
+    const nativeGap = letters[0][0] - fineExports.NATIVE_LETTER_ROWS[1] - 1;
+    assert.ok(nativeGap >= gaps[0] && nativeGap <= gaps.at(-1) && Math.abs(nativeGap - median) <= 1,
+      `${fonts[0]}: ${nativeGap} px under Native; between the fonts ${gaps.join(',')}`);
+    // The rule, then 'Swipe to choose ...' in Terminus with its first ink at the names' x, 2 px or
+    // more clear of the frame.
+    const rule = y + 2;
+    assert.ok(screen.slice(rule * 576 + 10, rule * 576 + 560).every(Boolean), 'rule');
+    const back = crop(screen, 2, rule + 1, 60, 286);
+    assert.equal(back.x, labelX, `back row starts at ${back.x}`);
+    assert.deepEqual(crop(screen, labelX, rule + 1, labelX + terminusS[0].length, 286).rows, terminusS, 'Terminus S');
+    // Inside the frame (its bottom line is y 287): the last ink row at most 284.
+    assert.ok(rowsWithInk(screen, 2, 574, rule + 1, 287).at(-1) <= 284, 'back row clear of the frame');
+  }
+  assert.deepEqual([...pages.map(fonts => fonts.length)], [11, 6]);
+});
+
 test('Compare fonts has Native text as its first row, drawn by the glasses above the tiles', async () => {
   const h = await moduleHarness({ storage: { 'reader-text': 'native' } });
   h.api.thread = async () => ({ text: '/ Check this.\n> Checked.' });

@@ -58,6 +58,23 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-29 UTC beta 1.0.108 (Eugene on Compare fonts: 'narrow [the gap] between native text and the
+first font in the list so that the gap between the two rows is the same as the other gaps'; the
+'swipe to choose click to use double click to go back' text and the page number in Terminus 6x12,
+'scientifica looks too small compared to the rest'; 'make the "swipe" left aligned with the font
+names'). Measured between letters (name + 'Quick brown fox'; box drawing fills each row's line):
+Native's letters y 8..23 in store/screenshots/native/18-compare-fonts.png (NATIVE_LETTER_ROWS); the
+pixel rows 3-10 px apart on page 1 (median 7.5), 4-5 on page 2 (median 5); under Native 14 and 12.
+NATIVE_COMPARE_ROW 30 -> 23 gives 7 and 5 (the first row's line now starts at y 27, inside the
+transparent Native text container y 2-29). Back row: COMPARE_BACK_FONT 'terminus', its text's first
+ink at labelX (x 14, the names'), page number still right-aligned; COMPARE_BOTTOM keeps the back row's
+line 2 px above the frame (without it a 12th font fit on page 1 and Terminus's descenders touched the
+frame); pages stay 11 + 6. New test pins the gap (within the page's gaps, within 1 px of their
+median), the Terminus 'S' at x 14 and the bottom margin; it fails on 1.0.107. 340 tests, build pass.
+Previews .local/font-steps/prop/compare-{1,2}-1.0.108.png (Native row composited from the simulator
+capture, sentence at x 173). App-only. NOT done: G2 check; the store screenshot 18-compare-fonts
+still shows the 1.0.102 layout.
+
 2026-11-29 UTC beta 1.0.107 (Eugene on 1.0.106: 'The IBM Plex Copy [Mono] font is missing some
 pixels. For example, the X and the W, the lines are not continuous. ... double check all of the
 fonts that you drew'). Cause: 1.0.106's pixel-font-to-bdf.py --thin cut one column of every 2 px

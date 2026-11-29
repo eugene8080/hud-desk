@@ -611,7 +611,18 @@ export const FONT_SAMPLE_JA = 'あいうえお アイウエオ 日本語の表�
 // selected: the row marked '>' (Eugene, 2026-11-27: choose directly on the comparison pages).
 // nativeRow: leave the top NATIVE_COMPARE_ROW px free for Native text, which the glasses draw in
 // their own font in a text container above these tiles (the tiles cannot draw that font).
-export const NATIVE_COMPARE_ROW = 30;
+// Eugene, 2026-11-29: "narrow [the gap] between native text and the first font in the list so that
+// the gap between the two rows is the same as the other gaps". Native's letters end at y 23
+// (NATIVE_LETTER_ROWS, measured in the official simulator's capture
+// store/screenshots/native/18-compare-fonts.png). Measured between the letters of two rows (name and
+// "Quick brown fox"), the pixel fonts sit 3-10 px apart on page 1 (median 7.5) and 4-5 px on page 2
+// (median 5); with 30 px here Native's gap was 14 and 12 px. 23 makes it 7 and 5. The glasses' text
+// container for Native (y 2-29) is transparent, so it may reach over the first row's top.
+export const NATIVE_COMPARE_ROW = 23;
+export const NATIVE_LETTER_ROWS: [number, number] = [8, 23];
+// The bottom row of Compare fonts ('Swipe to choose, ...' and the page number) and its rule: Terminus
+// 6x12 (Eugene, 2026-11-29: Scientifica 5x11 "looks too small compared to the rest").
+export const COMPARE_BACK_FONT: FineFont = 'terminus';
 // The sample sentence every row of Compare fonts shows.
 export const fontSample = () => getLang() === 'ja' ? FONT_SAMPLE_JA : FONT_SAMPLE;
 // Native text: the glasses' own proportional font, measured on the official simulator's native
@@ -625,10 +636,11 @@ export const NATIVE_SIZE = '~10x27';
 export const FONTS_BY_SIZE: FineFont[] = [...FINE_FONTS].reverse();
 // Compare fonts holds more fonts than one screen (22 since 2026-11-29): they go on pages, every
 // page under the Native row (the reference stays on screen) and above the rule and the back row.
-// The back row is drawn in the first font 8 px under the last row's gap, inside the frame.
+// The back row is drawn in COMPARE_BACK_FONT 8 px under the last row's gap, its line ending at
+// least 2 px above the frame (Terminus's descenders reach its line's last row).
 const COMPARE_GAP = 2;
 const compareTop = (nativeRow: boolean) => TOP + (nativeRow ? NATIVE_COMPARE_ROW : 0);
-const COMPARE_BOTTOM = SCREEN.height - FRAME - 8 - TABLES[FINE_FONTS[0]].height;
+const COMPARE_BOTTOM = SCREEN.height - FRAME - 2 - 8 - TABLES[COMPARE_BACK_FONT].height;
 export function fontComparisonPages(nativeRow = true): FineFont[][] {
   const pages: FineFont[][] = [[]];
   let y = compareTop(nativeRow);
@@ -681,14 +693,18 @@ export function renderFontComparison(level = INK_MAX, selected = -1, nativeRow =
     s.text(sample, sampleAt, y, Math.max(0, Math.floor((layout.textX + layout.textWidth - sampleAt) / unitOf(font))));
     y += TABLES[font].height + COMPARE_GAP;
   }
-  s.font = FINE_FONTS[0];
-  const back = fineLayout(s.font);
+  s.font = COMPARE_BACK_FONT;
+  const back = fineLayout(s.font), unit = unitOf(s.font);
   s.rect(back.textX, y + 2, back.textWidth, 1);
-  // 'Swipe to choose, ...' and, when there is more than one page, the page number on the right.
+  // 'Swipe to choose, ...' with its first ink where the font names' is (labelX, Eugene 2026-11-29:
+  // "make the 'swipe' left aligned with the font names") and, when there is more than one page, the
+  // page number on the right.
   const where = pages.length > 1 ? `${page + 1}/${pages.length}` : '';
-  const whereCells = fineCells(where, s.font);
-  s.text(t('compareBack'), back.textX, y + 8, back.columns - whereCells - 1);
-  s.text(where, back.textX + (back.columns - whereCells) * unitOf(s.font), y + 8, whereCells);
+  const whereX = back.textX + (back.columns - fineCells(where, s.font)) * unit;
+  const message = t('compareBack');
+  const messageX = labelX - (inkSpan(s.font, message[0])?.[0] ?? 0);
+  s.text(message, messageX, y + 8, Math.max(0, Math.floor((whereX - messageX) / unit) - 1));
+  s.text(where, whereX, y + 8, fineCells(where, s.font));
   return s.tiles();
 }
 
