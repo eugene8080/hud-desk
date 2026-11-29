@@ -2926,6 +2926,69 @@ test('every reader font draws each letter and digit as one joined piece: no stro
   }
 });
 
+test('Blex keeps the tops and bottoms of its letters: stems end on the ascender, x-height, baseline and descender rows, accented letters on their base letter (Eugene, 2026-11-29)', () => {
+  // Eugene on beta 1.0.110: "blex is now missing pixels, in particular at the top and the bottom of
+  // characters". FreeType's 1-bit drawing of IBM Plex Mono ExtraLight cut stem ends off (the tops of
+  // b h n p u N, m's bottom row, M's right stem) and drew 61 accented letters one row above their
+  // base letter. Fixed in 1.0.112 by scripts/pixel-font-to-bdf.py --restore at wght 250. Read from
+  // the table itself: points are [x from the pen, row from the top of the line].
+  const { ascent, glyphs } = propExports.BLEX_MONO_14;
+  const px = new Map();
+  for (const entry of glyphs.split(';')) {
+    const [hex, rest] = entry.split(':');
+    const [, w, h, xo, yo, rows] = rest.split(',').map((v, i) => (i < 5 ? Number(v) : v));
+    const digits = 2 * Math.ceil(w / 8);
+    const top = ascent - yo - h;
+    const points = [];
+    for (let y = 0; y < h; y++) {
+      const bits = parseInt(rows.slice(y * digits, (y + 1) * digits), 16);
+      for (let x = 0; x < w; x++) if ((bits >> (digits * 4 - 1 - x)) & 1) points.push([xo + x, top + y]);
+    }
+    px.set(String.fromCodePoint(parseInt(hex, 16)), points);
+  }
+  const topRow = ch => Math.min(...px.get(ch).map(p => p[1]));
+  const bottomRow = ch => Math.max(...px.get(ch).map(p => p[1]));
+  const baseline = ascent - 1;
+  const [asc, cap, xHeight, desc] = [topRow('d'), topRow('H'), topRow('x'), bottomRow('q')];
+  assert.deepEqual([asc, cap, xHeight, baseline, desc], [5, 5, 8, 14, 17], 'rows of the 8x19 cell');
+  // Letters and digits without descenders end on the baseline (1.0.110: m and 4 one row short).
+  for (const ch of 'abcdefhiklmnorstuvwxzABCDEFGHIJKLMNOPRSTUVWXYZ0123456789') assert.equal(bottomRow(ch), baseline, `${ch} bottom row`);
+  // Straight stems are lit on every row from their top to their bottom: the leftmost (L) or
+  // rightmost (R) ink column. u's left stem turns into its bowl on the baseline row.
+  const stems = [['b', 'L', asc, baseline], ['h', 'L', asc, baseline], ['k', 'L', asc, baseline], ['d', 'R', asc, baseline],
+    ['m', 'L', xHeight, baseline], ['n', 'L', xHeight, baseline], ['p', 'L', xHeight, desc], ['q', 'R', xHeight, desc],
+    ['u', 'L', xHeight, baseline - 1], ['u', 'R', xHeight, baseline],
+    ...'BDEFHKLMNPR'.split('').map(ch => [ch, 'L', cap, baseline]), ['H', 'R', cap, baseline], ['M', 'R', cap, baseline],
+    ['N', 'R', cap, baseline], ['U', 'L', cap, baseline - 1], ['U', 'R', cap, baseline - 1]];
+  for (const [ch, side, from, to] of stems) {
+    const xs = px.get(ch).map(p => p[0]);
+    const column = side === 'L' ? Math.min(...xs) : Math.max(...xs);
+    const lit = new Set(px.get(ch).filter(p => p[0] === column).map(p => p[1]));
+    const gaps = [];
+    for (let y = from; y <= to; y++) if (!lit.has(y)) gaps.push(y);
+    assert.deepEqual(gaps, [], `${ch} ${side} stem (column ${column}): rows missing`);
+  }
+  // An accented letter of Latin-1 and Latin Extended-A sits on its base letter's rows: with marks
+  // above it ends on the base's bottom row, with a cedilla or ogonek below it starts on the base's top
+  // row (1.0.110: 63 of them a row too high). The base of i with a mark above is dotless i; j's
+  // (dotless j) is not in the table; Latvian g-cedilla carries its cedilla above, as a turned comma.
+  const below = new Set(['̧', '̨']);
+  let checked = 0;
+  for (const ch of px.keys()) {
+    const [letter, ...marks] = [...ch.normalize('NFD')];
+    if (!marks.length || !/^[A-Za-z]$/.test(letter) || !marks.every(m => /\p{Mn}/u.test(m)) || letter === 'j' || ch === 'ģ') continue;
+    if (marks.every(m => below.has(m))) {
+      assert.equal(topRow(ch), topRow(letter), `${ch} top row (base ${letter})`);
+    } else {
+      assert.ok(marks.every(m => !below.has(m)), ch);
+      const base = letter === 'i' ? 'ı' : letter;
+      assert.equal(bottomRow(ch), bottomRow(base), `${ch} bottom row (base ${base})`);
+    }
+    checked++;
+  }
+  assert.equal(checked, 159);
+});
+
 test('proportional fonts draw each glyph from its table at its own advance, and pad tables to the pixel', () => {
   const nl = String.fromCharCode(10);
   // 'H' of Helvetica 17 lands pixel for pixel where its BDF box says: offsets from the pen position on

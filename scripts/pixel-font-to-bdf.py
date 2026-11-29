@@ -2,7 +2,7 @@
 native pixel size, for the font ladder review page (scripts/font-ladder.mjs reads BDF only). Run by
 hand; nothing from the font package is executed.
 
-    python -I scripts/pixel-font-to-bdf.py FONT PPEM OUT.bdf [--first 0x20 --last 0x7e] [--cell N] [--thin] [--weight W]
+    python -I scripts/pixel-font-to-bdf.py FONT PPEM OUT.bdf [--first 0x20 --last 0x7e | --ranges R] [--cell N] [--thin] [--weight W] [--restore]
 
 Each glyph is drawn by FreeType in monochrome mode (Pillow fontmode "1": hinted, no anti-aliasing),
 the way scripts/build-fine-fonts.py draws Departure Mono. A pixel font only stays crisp at a whole
@@ -44,6 +44,37 @@ glyphs with more pieces, or fewer counters (2 px or larger), than the outline (n
 or IBM Plex Mono at 14 px).
 A font with a bitmap strike at PPEM (MS Sans Serif's 13, 16, 20 px) is drawn from the strike, as
 its designer drew it, so neither step applies.
+
+Missing pixels (beta 1.0.112; Eugene on 1.0.110, IBM Plex Mono at wght 200: "blex is now missing
+pixels, in particular at the top and the bottom of characters"). The hinted anti-aliased drawing of
+the same glyph is the reference: FreeType's 1-bit drawing left out what it has in two ways.
+  1. Whole glyphs one row too high. 1-bit hinting draws 67 of Blex's 366 app glyphs at wght 200 one
+     row above the anti-aliased drawing (g, the grave and acute accents, ¤ Ø ð ø ÷ and most accented
+     letters), 61 at wght 250 (i and j instead of g) and 16 even at 400. At 250 the 1-bit 'O' is on the
+     baseline, the 'O' of 'Ò' (a composite of O at offset 0,0 with no instructions of its own) one row
+     above it; the anti-aliased drawing has both on the same rows. align_rows moves such a glyph back.
+  2. Stroke ends cut off. At wght 200 Plex's stems are 32-35 font units wide (0.45-0.49 px at 14 px),
+     and the 1-bit pixel-centre rule misses where a stem or curve ends: the tops of b h n p u N, m's
+     bottom row, M's right stem, the bottom of 4, both ends of the vertical bar. `dropped` finds these:
+     pixels the anti-aliased drawing covers 25 % or more with nothing lit within a column in their
+     row. At wght 200, 146 of the 366 app glyphs had such pixels (727 px, the rows of the lifted
+     glyphs included; ASCII: ! # $ % * + / 4 = M N S backslash ` b g h m n p u v w y and the vertical
+     bar). restore_ends lights those that touch the ink; none has a lit neighbour in its row, so
+     strokes stay 1 px.
+--restore does both, then stops the build if any glyph is still off the anti-aliased rows or has a
+dropped pixel (without --restore both are reported only). A bar 1 px short at each end is not seen
+by `dropped` (its neighbour is lit): at wght 200 T's top bar is 5 px where Plex Regular draws 8, and
+24 app glyphs have an ink box 2 px or more smaller than Regular's (ASCII T i t { } * + `). Heavier
+stems (42-46 units, 0.6 px, at wght 250) keep them: from 250 none is. Blex is drawn at 250: 240 draws s
+without its top terminal and [ ] with serifs of 3 and 4 px; 255 to 275 (the heaviest tried) draw the
+left dot of every diaeresis 2 px wide. At 250 with --restore: 61 glyphs moved down a row, 22 stroke-end
+pixels restored in 19 glyphs (! $ s ~ ¡ ¢ £ ¸ ¿ æ ÷ ś ŝ š ₡ ₤ ₲ ₵ ™), nothing left off its rows or
+dropped. 2 px parts (2 px stems or bars on 3 rows, 2x2 blocks) in 24 glyphs (200: 26), where strokes
+meet (* 4 < M N W w and accented N W, Ŋ Æ × ₡ ₦ ₩ ₫, the small R of ®), solid by design (¶ •), and
+₿, whose two bars fall in touching columns over 2 rows.
+--ranges draws only the code points given (Blex: the ranges scripts/build-prop-fonts.py takes, up to
+U+2122), so the --restore stop covers exactly the glyphs the app uses. (Outside them, Cyrillic Љ at
+250 has its right bowl drawn 2 px narrower than the anti-aliased one, which `dropped` reports.)
 """
 from __future__ import annotations
 
@@ -284,6 +315,84 @@ def broken(lit: set[Pixel], coverage, outline_count: int, keep: float = 0.35) ->
     return len(pieces(lit)) > outline_count and bridge(lit, coverage, keep) is not None
 
 
+def align_rows(mono, coverage, ratio: float = 1.2, reach: int = 2):
+    """Move the 1-bit glyph up or down to the rows of the hinted anti-aliased drawing (beta 1.0.112).
+
+    FreeType's 1-bit hinting draws some glyphs of IBM Plex Mono Var one row higher than its
+    anti-aliased hinting does, at every weight tried (200-400): 61 glyphs at wght 250, among them
+    i j and most accented capitals and small letters. The anti-aliased drawing is the one that agrees
+    with the base letter: at 250 the 1-bit 'O' sits on the baseline, but the 'O' of 'Ò' (a composite
+    of O at offset 0,0, without instructions of its own) one row above it; both anti-aliased drawings
+    have the same rows. The glyph is moved by the dy (up to `reach` rows) under which its lit pixels
+    collect the most anti-aliased coverage, if that is more than `ratio` times the coverage where it
+    was drawn. Measured on Plex: glyphs left alone score exactly as drawn (ratio 1.00), lifted ones
+    1.4 to 4.4 times more one row down. Returns the image and dy (rows down; 0 if not moved)."""
+    from PIL import Image
+    w, h = mono.size
+    px, cov = mono.load(), coverage.load()
+    lit = [(x, y) for y in range(h) for x in range(w) if px[x, y]]
+    if not lit:
+        return mono, 0
+
+    def score(dy: int) -> float:
+        return sum(cov[x, y + dy] for x, y in lit if 0 <= y + dy < h)
+
+    scores = {dy: score(dy) for dy in range(-reach, reach + 1)}
+    best = max(scores, key=lambda dy: (scores[dy], -abs(dy)))
+    if best == 0 or scores[best] <= ratio * scores[0]:
+        return mono, 0
+    out = Image.new("1", mono.size, 0)
+    o = out.load()
+    for x, y in lit:
+        # The canvas has a PPEM-row margin above and below the line, so no ink leaves it.
+        o[x, y + best] = 1
+    return out, best
+
+
+def dropped(lit: set[Pixel], coverage, keep: float = 0.25) -> list[Pixel]:
+    """Pixels the 1-bit drawing left out (beta 1.0.112; Eugene on 1.0.110: "blex is now missing
+    pixels, in particular at the top and the bottom of characters"): the hinted anti-aliased drawing
+    covers the pixel at least `keep` (25 %) and the 1-bit drawing has nothing in its row within one
+    column of it. One column either way because 1-bit hinting may move a whole stem a column (Plex's
+    u at wght 200: its left stem one column right of the anti-aliased one); no row either way because
+    both hint the same rows (align_rows first). Such a pixel is the end of a stroke (a stem's top or
+    bottom row, a tapered tip) or a stroke left out whole. A bar 1 px short at one end is not seen
+    (its neighbour is lit); --weight keeps bars whole (see the module notes)."""
+    w, h = coverage.size
+    cov = coverage.load()
+    return [(x, y) for y in range(h) for x in range(w)
+            if cov[x, y] >= keep * 255 and not any((x + dx, y) in lit for dx in (-1, 0, 1))]
+
+
+def restore_ends(mono, coverage, keep: float = 0.25):
+    """Light the pixels `dropped` finds that touch the ink (8-connected), one at a time, the best
+    covered first, until none is left: stroke ends FreeType's 1-bit drawing cut short come back
+    as the anti-aliased drawing has them. A dropped pixel has no lit pixel in its row within one
+    column (and once one is lit, its row neighbours stop being dropped), so this never makes a run
+    2 px wide, a 2 px bar or a 2x2 block: strokes stay 1 px. Returns the image and the pixels added."""
+    lit = lit_pixels(mono)
+    cov = coverage.load()
+    added: set[Pixel] = set()
+    while True:
+        touching = [p for p in dropped(lit, coverage, keep)
+                    if any((p[0] + dx, p[1] + dy) in lit for dx, dy in NEIGHBOURS)]
+        if not touching:
+            break
+        changed = False
+        for x, y in sorted(touching, key=lambda p: (-cov[p], p[1], p[0])):
+            if not any((x + dx, y) in lit for dx in (-1, 0, 1)):  # still dropped after this round's adds
+                lit.add((x, y))
+                added.add((x, y))
+                changed = True
+        if not changed:
+            break
+    out = mono.copy()
+    o = out.load()
+    for x, y in added:
+        o[x, y] = 1
+    return out, added
+
+
 def thin_stems(mono, coverage, min_rows: int = 3, shares=None):
     """Vertical stems drawn exactly 2 px wide (the same 2 lit columns on >= min_rows consecutive
     rows) keep one column: the one with more anti-aliased coverage over those rows.
@@ -380,6 +489,20 @@ def thin_stems(mono, coverage, min_rows: int = 3, shares=None):
     return out, kept
 
 
+def code_ranges(text: str) -> list[int]:
+    """'0x20-0x7E,0xA0-0x17F,0x2122' -> the code points, in order (argparse type for --ranges)."""
+    codes: list[int] = []
+    for part in text.split(","):
+        lo, _, hi = part.strip().partition("-")
+        first, last = int(lo, 0), int(hi or lo, 0)
+        if last < first:
+            raise argparse.ArgumentTypeError(f"range {part!r} runs backwards")
+        codes += range(first, last + 1)
+    if len(set(codes)) != len(codes):
+        raise argparse.ArgumentTypeError("ranges overlap")
+    return codes
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("font", type=Path)
@@ -387,9 +510,13 @@ def main() -> None:
     ap.add_argument("out", type=Path)
     ap.add_argument("--first", type=lambda v: int(v, 0), default=0x20)
     ap.add_argument("--last", type=lambda v: int(v, 0), default=0x7E)
+    ap.add_argument("--ranges", type=code_ranges,
+                    help="code points to draw instead of --first..--last, e.g. 0x20-0x7E,0xA0-0x17F,0x2122")
     ap.add_argument("--cell", type=int, help="fixed advance in pixels for a monospace outline font")
     ap.add_argument("--thin", action="store_true", help="draw 2 px vertical stems 1 px wide")
     ap.add_argument("--weight", type=float, help="weight on a variable font's wght axis (e.g. 200)")
+    ap.add_argument("--restore", action="store_true",
+                    help="put the glyph on the anti-aliased drawing's rows and light the stroke ends it covers")
     args = ap.parse_args()
     from fontTools.ttLib import TTFont
     from PIL import Image, ImageDraw, ImageFont
@@ -424,15 +551,22 @@ def main() -> None:
     unjoined: list[str] = []
     apart: list[str] = []
     open_counters: list[str] = []
+    moved: list[str] = []
+    restored: list[str] = []
+    off_rows: list[str] = []
+    missing: list[str] = []
+    if args.restore and not outline:
+        sys.exit("--restore needs an outline font drawn from its outlines (this size is a bitmap strike)")
+    codes = args.ranges if args.ranges is not None else list(range(args.first, args.last + 1))
     if args.cell:
         # A monospace font: every glyph has one advance in design units (hinting rounds it to 8 or
         # 9 px per glyph at 14 px, so the check is on the font's hmtx, not on the drawn lengths).
         tt = TTFont(str(args.font))
         cmap, hmtx = tt.getBestCmap(), tt["hmtx"]
-        units = {hmtx[cmap[c]][0] for c in range(max(args.first, 0x21), min(args.last, 0x7E) + 1) if c in cmap}
+        units = {hmtx[cmap[c]][0] for c in codes if 0x21 <= c <= 0x7E and c in cmap}
         if len(units) != 1:
             sys.exit(f"--cell: {args.font.name} is not monospaced (advances {sorted(units)} units)")
-    for code in range(args.first, args.last + 1):
+    for code in codes:
         if code not in covered:
             continue
         ch = chr(code)
@@ -459,6 +593,14 @@ def main() -> None:
             smooth.text((pad, pad), ch, font=font, fill=255)
             outline_count, outline_counters, shares = outline_topology(glyph_set, glyph_names[code], scale, img.size,
                                                                        (pad, pad + ascent))
+            if args.restore:
+                # First the rows (align_rows), then the stroke ends the 1-bit drawing cut off.
+                img, dy = align_rows(img, coverage)
+                if dy:
+                    moved.append(f"{label} {dy:+d}")
+                img, ends = restore_ends(img, coverage)
+                if ends:
+                    restored.append(f"{label} +{len(ends)}")
             img, added = join_breaks(img, coverage, outline_count)
             if added:
                 joined.append(f"{label} +{len(added)}")
@@ -477,6 +619,13 @@ def main() -> None:
             if holes(final, *img.size) < outline_counters:
                 # A counter of the outline (2 px or more) is open or filled in the drawing.
                 open_counters.append(f"{label} {holes(final, *img.size)}/{outline_counters}")
+            # Missing pixels (1.0.112): rows the anti-aliased drawing has the glyph on, and stroke
+            # ends it covers. Reported for every outline font; with --restore the build stops on one.
+            if align_rows(img, coverage)[1]:
+                off_rows.append(label)
+            gone = dropped(final, coverage)
+            if gone:
+                missing.append(f"{label} {len(gone)}")
         box = img.getbbox()
         if box is None:
             w = h = xoff = 0
@@ -502,6 +651,9 @@ def main() -> None:
                  f"{', '.join(fractional[:5])}); its grid is {grid_size(args.font)} px")
     if unjoined:
         sys.exit(f"strokes still broken in {len(unjoined)} glyphs: {' '.join(unjoined)}")
+    if args.restore and (off_rows or missing):
+        sys.exit(f"pixels still missing: off the anti-aliased rows in {len(off_rows)} glyphs: {' '.join(off_rows)}; "
+                 f"stroke pixels dropped in {len(missing)} glyphs (pixels): {' '.join(missing)}")
     if strike:
         print(f"bitmap strike at {args.ppem} px: glyphs as the font's designer drew them")
     if joined:
@@ -512,12 +664,20 @@ def main() -> None:
         print(f"more pieces than the outline, no covered path to join (pieces/outline): {' '.join(apart)}")
     if open_counters:
         print(f"fewer counters than the outline (drawing/outline): {' '.join(open_counters)}")
+    if moved:
+        print(f"moved to the anti-aliased drawing's rows in {len(moved)} glyphs (rows down): {' '.join(moved)}")
+    if restored:
+        print(f"stroke ends restored in {len(restored)} glyphs (pixels): {' '.join(restored)}")
+    if not args.restore and (off_rows or missing):
+        print(f"not on the anti-aliased drawing's rows: {len(off_rows)} glyphs: {' '.join(off_rows)}")
+        print(f"stroke pixels the anti-aliased drawing covers, dropped: {len(missing)} glyphs (pixels): {' '.join(missing)}")
     name = args.font.stem
     args.out.write_text("\n".join([
         "STARTFONT 2.1", f"FONT -{name}{f'-wght{args.weight:g}' if location else ''}-{args.ppem}px", f"SIZE {args.ppem} 75 75",
         f"FONTBOUNDINGBOX {args.ppem * 2} {ascent + descent} 0 {-descent}",
         f"COMMENT Rasterised by scripts/pixel-font-to-bdf.py from {args.font.name} at {args.ppem} px (FreeType mono)"
-        + (f", weight {args.weight:g}" if location else "") + (", 2 px stems drawn 1 px" if args.thin else ""),
+        + (f", weight {args.weight:g}" if location else "") + (", 2 px stems drawn 1 px" if args.thin else "")
+        + (", rows and stroke ends as the anti-aliased drawing has them" if args.restore else ""),
         "STARTPROPERTIES 2", f"FONT_ASCENT {ascent}", f"FONT_DESCENT {descent}", "ENDPROPERTIES",
         f"CHARS {len(records)}", *records, "ENDFONT", ""]), encoding="ascii")
     print(f"{args.out}: {len(records)} glyphs, ascent {ascent}, descent {descent}, grid {grid_size(args.font)} px")
