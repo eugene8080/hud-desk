@@ -58,6 +58,26 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-29 UTC beta 1.0.110 (Eugene: 'The IBM Plex copy has non-single pixel thickness as well.
+Please fix that.'; then 'check all the ones that you drew custom and make sure they are a single pixel
+width'). Blex (Plex Regular from the Garmin repo) had 2 px parts in 31 ASCII glyphs: 2x2 dots
+(. : ; ! ? i j), comma, curve corners (0 Q a g &), diagonal steps (2 z < > k), '"' merged into a 4x4
+block. Only Regular and Bold were on this PC; Eugene approved downloading IBM's variable font (GitHub
+IBM/plex, @ibm/plex-mono-variable@1.0.0, plex-mono-variable.zip 1,231,040 B, sha256 46bbde4a...,
+data only, .local/font-src/plex-mono-variable-1.0.0/IBMPlexMonoVar-Roman.ttf, Version 1.000, wght
+100-700, hinted; licence = the same OFL with RFN 'Plex'). Weights at 14 px (+ --thin): 100 8 thick
+but C and = break, 200 6 (* 4 M N W w), 300 15, 400 30. Blex = ExtraLight + --thin. New in thin_stems:
+a 2 px run whose two columns belong mostly to different outline pieces (outline_topology now returns
+each piece's per-pixel share at the pen position) is two touching marks, not a stem: each goes to the
+column where the hinted anti-aliased drawing has it (ExtraLight '"' was '##' -> one mark after the
+cut; now '#.#'; also left and right double quotes). Joins kept 2 px (Eugene chose 'Keep 2 px at joins').
+Blex app glyphs with 2 px parts: 26 of 366 (ASCII * 4 M N W w; others: accented N W, « ‹ ×, ® ¶ •,
+ď's caron, ₦ ₩ ₫ ₴); 9 new glyphs from the newer font (dashes, overline, 4 blank spaces). Roboto's app
+table unchanged by the split rule. Survey of the self-drawn fonts (scratch thick_survey.py, ASCII):
+Blex 6 (joins), Roboto 8 (joins: M N V W ^ v w y), MS Sans Serif 20 4 (& 4 M N, the font's own
+20 px bitmaps), Departure 0 (its 132 non-ASCII are heavy box lines, blocks, solid shapes). 340 tests,
+build pass. Preview .local/font-steps/blex-thin-1.0.110.png. App-only. NOT done: G2 check.
+
 2026-11-29 UTC beta 1.0.109 (Eugene: 'roboto mono is not adhering to single pixel thickness can you
 fix it'). Survey (scratch thick_survey.py: exactly-2 runs on >= 3 rows/columns and 2x2 blocks): Roboto
 Mono Regular at 14 px had 26 ASCII glyphs with 2 px parts (diagonals 2 px a step: k x y z K N V Z 7

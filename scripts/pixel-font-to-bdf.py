@@ -130,7 +130,7 @@ def holes(lit: set[Pixel], w: int, h: int) -> int:
 
 
 def outline_topology(glyph_set, glyph_name: str, scale: float, size: tuple[int, int],
-                     samples: int = 16) -> tuple[int, int]:
+                     origin: tuple[float, float], samples: int = 16):
     """How many separate pieces the glyph's outline has, as designed (no hinting): the outline is
     sampled samples x samples times per pixel with TrueType's non-zero winding rule, and two samples
     belong to one piece if they touch (8-connected), so an accent 1/4 px from its letter is still
@@ -138,7 +138,9 @@ def outline_topology(glyph_set, glyph_name: str, scale: float, size: tuple[int, 
     hinting moves accents and bars by up to about 1 px, so these pixels do not line up with the
     1-bit drawing (an earlier try that used them thickened Roboto's macrons). Also returns how many
     counters of at least 2 square pixels it encloses (smaller ones may close up at this size), to
-    catch a gap in a loop, which leaves the piece count alone."""
+    catch a gap in a loop, which leaves the piece count alone. And, per piece, an (h, w) array of the
+    share of each pixel it covers, the glyph placed at origin (pen x, baseline y): only used to tell
+    which piece a column mostly belongs to (thin_stems), never to place pixels."""
     import numpy as np
     from fontTools.pens.basePen import BasePen
     from scipy import ndimage
@@ -181,11 +183,10 @@ def outline_topology(glyph_set, glyph_name: str, scale: float, size: tuple[int, 
     glyph_set[glyph_name].draw(pen)
     w, h = size
     if not pen.edges:
-        return 0, 0
+        return 0, 0, []
     e = np.array(pen.edges, dtype=float)  # (n, 2 points, x/y) in font units, y up
-    # Placed in the middle of the image (only the topology matters, not the position).
-    x0, y0 = w / 2 + e[:, 0, 0] * scale, h / 2 - e[:, 0, 1] * scale
-    x1, y1 = w / 2 + e[:, 1, 0] * scale, h / 2 - e[:, 1, 1] * scale
+    x0, y0 = origin[0] + e[:, 0, 0] * scale, origin[1] - e[:, 0, 1] * scale
+    x1, y1 = origin[0] + e[:, 1, 0] * scale, origin[1] - e[:, 1, 1] * scale
     ys = (np.arange(h * samples) + 0.5) / samples
     Y = ys[:, None]
     # An edge crosses a sample row if the row lies in [top, bottom) of the edge (half-open, so a
@@ -201,13 +202,14 @@ def outline_topology(glyph_set, glyph_name: str, scale: float, size: tuple[int, 
     diff = np.zeros((h * samples, w * samples + 1), dtype=int)
     np.add.at(diff, (rows, first), direction)
     inside = np.cumsum(diff, axis=1)[:, : w * samples] != 0
-    _, count = ndimage.label(inside, structure=np.ones((3, 3), dtype=int))
+    labels, count = ndimage.label(inside, structure=np.ones((3, 3), dtype=int))
+    shares = [(labels == k).reshape(h, samples, w, samples).mean(axis=(1, 3)) for k in range(1, count + 1)]
     # Counters: background regions (4-connected, the dual of 8-connected ink) off the image edge.
     background, n = ndimage.label(~inside)
     edge = set(np.unique(np.concatenate([background[0], background[-1], background[:, 0], background[:, -1]])))
     sizes = np.bincount(background.ravel(), minlength=n + 1)
     counters = sum(1 for k in range(1, n + 1) if k not in edge and sizes[k] >= 2 * samples * samples)
-    return int(count), counters
+    return int(count), counters, shares
 
 
 def bridge(lit: set[Pixel], coverage, keep: float):
@@ -282,7 +284,7 @@ def broken(lit: set[Pixel], coverage, outline_count: int, keep: float = 0.35) ->
     return len(pieces(lit)) > outline_count and bridge(lit, coverage, keep) is not None
 
 
-def thin_stems(mono, coverage, min_rows: int = 3):
+def thin_stems(mono, coverage, min_rows: int = 3, shares=None):
     """Vertical stems drawn exactly 2 px wide (the same 2 lit columns on >= min_rows consecutive
     rows) keep one column: the one with more anti-aliased coverage over those rows.
 
@@ -292,7 +294,13 @@ def thin_stems(mono, coverage, min_rows: int = 3):
     keeps its link; and the glyph must keep its number of pieces and of counters. If the column with
     less coverage cannot go, the other is tried; if neither can, the run stays 2 px (two 1 px strokes
     meeting, as in W's middle peak and x's crossing). A column that alone goes on past both ends of
-    the run is the stem and is kept (1.0.109). Returns the image and the runs kept 2 px."""
+    the run is the stem and is kept (1.0.109).
+
+    Two marks, not one stem (1.0.110, IBM Plex Mono ExtraLight's '"': its 1-bit hinting draws the two
+    marks in touching columns): when `shares` (outline_topology) says the two columns belong mostly to
+    different pieces of the outline, nothing is cut; each mark is drawn instead in the column where the
+    hinted anti-aliased drawing covers it most, if those two columns are apart. Returns the image and
+    the runs kept 2 px."""
     w, h = mono.size
     px, cov = mono.load(), coverage.load()
     pairs: dict[int, list[int]] = {}  # left column of a 2 px run -> rows it appears on
@@ -310,6 +318,13 @@ def thin_stems(mono, coverage, min_rows: int = 3):
     lit = lit_pixels(mono)
     before = (len(pieces(lit)), holes(lit, w, h))
 
+    def owner(col: int, rows: list[int]) -> int | None:
+        # The outline piece covering this column most over these rows (None: no piece reaches it).
+        if not shares:
+            return None
+        totals = [sum(float(sh[y, col]) for y in rows) for sh in shares]
+        return totals.index(max(totals)) if max(totals) > 0 else None
+
     def joined_after(cut: set[Pixel]) -> bool:
         rest = lit - cut
         for x, y in cut:
@@ -325,7 +340,18 @@ def thin_stems(mono, coverage, min_rows: int = 3):
             if y is not None and y == group[-1] + 1:
                 group.append(y)
                 continue
-            if len(group) >= min_rows:
+            a, b = owner(c, group), owner(c + 1, group)
+            if len(group) >= min_rows and a is not None and b is not None and a != b:
+                # Two marks drawn touching: each goes where the anti-aliased drawing has it most, within
+                # a column of the run, if that leaves a column between them; else they stay as drawn.
+                best = lambda piece, cols: max(cols, key=lambda x: (sum(float(shares[piece][yy, x]) * cov[x, yy] for yy in group), -abs(x - c)))
+                ca, cb = best(a, [c - 1, c]), best(b, [c + 1, c + 2])
+                if cb - ca >= 2 and 0 <= ca and cb < w:
+                    lit -= {(x, yy) for x in (c, c + 1) for yy in group}
+                    lit |= {(x, yy) for x in (ca, cb) for yy in group}
+                else:
+                    kept.append((c, list(group)))
+            elif len(group) >= min_rows:
                 left = sum(cov[c, yy] for yy in group)
                 right = sum(cov[c + 1, yy] for yy in group)
                 order = (c + 1, c) if left >= right else (c, c + 1)
@@ -431,12 +457,13 @@ def main() -> None:
             smooth = ImageDraw.Draw(coverage)
             smooth.fontmode = "L"
             smooth.text((pad, pad), ch, font=font, fill=255)
-            outline_count, outline_counters = outline_topology(glyph_set, glyph_names[code], scale, img.size)
+            outline_count, outline_counters, shares = outline_topology(glyph_set, glyph_names[code], scale, img.size,
+                                                                       (pad, pad + ascent))
             img, added = join_breaks(img, coverage, outline_count)
             if added:
                 joined.append(f"{label} +{len(added)}")
             if args.thin:
-                img, kept = thin_stems(img, coverage)
+                img, kept = thin_stems(img, coverage, shares=shares)
                 if kept:
                     kept_wide.append(f"{label} x{len(kept)}")
             # No break may be left (thin_stems refuses cuts that would make one).

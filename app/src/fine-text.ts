@@ -37,7 +37,8 @@ const CELL_TABLES = {
 // bars, capitals 11-14, no wider or taller than native): Helvetica 14, Galmuri11, Ark Pixel 16,
 // Roboto Mono 14 (from the Garmin faces' repository; its ExtraLight weight since 1.0.109), MS Sans Serif 20 (Wine) and Sony 8x16
 // (monospace). 1.0.106 (Eugene: 'what happened to IBM Plex mono, can you add it?', the Garmin grid
-// face's typeface): Blex 14, IBM Plex Mono at 14 px in an 8 px cell with its 2 px stems drawn 1 px
+// face's typeface): Blex 14, IBM Plex Mono (its ExtraLight weight since 1.0.110) at 14 px in an 8 px
+// cell with its 2 px stems drawn 1 px
 // (named Blex because the OFL reserves 'Plex' for the unmodified font). Order: capitals, then
 // average advance. Built by scripts/build-prop-fonts.py.
 const PROP_TABLES = {

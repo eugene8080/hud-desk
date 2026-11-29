@@ -22,11 +22,16 @@ Inputs (read as data; nothing from them is run):
                                  ExtraLight weight (200) with 2 px stems drawn 1 px (1.0.109, Eugene:
                                  'roboto mono is not adhering to single pixel thickness'):
                  python -I scripts/pixel-font-to-bdf.py <garmin>/garmin/faces/grid/tools/RobotoMono-VariableFont_wght.ttf 14 RobotoMono-14.bdf --last 0x2122 --cell 8 --weight 200 --thin
-             BlexMono-14.bdf     from the Garmin grid face's IBM Plex Mono Regular at 14 px in an 8 px
-                                 cell, its 2 px stems drawn 1 px (Eugene, 2026-11-29: 'what happened to
-                                 IBM Plex mono, can you add it?'):
-                 python -I scripts/pixel-font-to-bdf.py <garmin>/garmin/shared/tools/IBMPlexMono-Regular.ttf 14 BlexMono-14.bdf --last 0x2122 --cell 8 --thin
-  --garmin the claude-usage-widget repository (Roboto Mono's and IBM Plex Mono's OFL texts)
+             BlexMono-14.bdf     IBM Plex Mono (Eugene, 2026-11-29: 'what happened to IBM Plex mono, can
+                                 you add it?'; the Garmin grid face's typeface) at 14 px in an 8 px cell.
+                                 Since 1.0.110 ('The IBM Plex copy has non-single pixel thickness') from
+                                 IBM's variable font at its ExtraLight weight (200), 2 px stems drawn 1 px:
+                                 plex-mono-variable.zip, 1,231,040 B, sha256 46bbde4a..., GitHub IBM/plex
+                                 release @ibm/plex-mono-variable@1.0.0, unpacked to .local/font-src/:
+                 python -I scripts/pixel-font-to-bdf.py ".local/font-src/plex-mono-variable-1.0.0/IBMPlexMonoVar-Roman.ttf" 14 BlexMono-14.bdf --last 0x2122 --cell 8 --weight 200 --thin
+  --garmin the claude-usage-widget repository (Roboto Mono's and IBM Plex Mono's OFL texts; the
+           Plex text is the same OFL, copyright line and Reserved Font Name as the variable font's
+           license.txt, whitespace aside)
 Outputs:
   app/src/fonts/proportional.ts            one table per font
   app/src/fonts/PROPORTIONAL-FONT-LICENSES.txt   every package's licence text and each font's own
@@ -90,10 +95,10 @@ TITLES = {
               "Font Name); its ExtraLight weight (wght 200) drawn at 14 px in an 8 px cell by FreeType's "
               "monochrome hinting, 2 px vertical stems drawn 1 px (scripts/pixel-font-to-bdf.py --cell 8 "
               "--weight 200 --thin)",
-    "plex": "Blex Mono 14: IBM Plex Mono Regular (c) 2017 IBM Corp., SIL Open Font License 1.1, drawn at 14 px "
-            "in an 8 px cell by FreeType's monochrome hinting with its 2 px vertical stems drawn 1 px "
-            "(scripts/pixel-font-to-bdf.py --cell 8 --thin). This is a Modified Version under the OFL, so it "
-            "does not use the Reserved Font Name \"Plex\".",
+    "plex": "Blex Mono 14: IBM Plex Mono Var 1.000 (c) 2017 IBM Corp., SIL Open Font License 1.1, its "
+            "ExtraLight weight (wght 200) drawn at 14 px in an 8 px cell by FreeType's monochrome hinting with "
+            "its 2 px vertical stems drawn 1 px (scripts/pixel-font-to-bdf.py --cell 8 --weight 200 --thin). "
+            "This is a Modified Version under the OFL, so it does not use the Reserved Font Name \"Plex\".",
     "wine": "MS Sans Serif replacement from Wine (ms_sans_serif, its 20 px bitmap strike), GNU LGPL 2.1 or "
             "later. Source: gitlab.winehq.org/wine/wine, fonts/ms_sans_serif.sfd",
     "sony": "Sony Fixed 8x16, X.Org font-sony-misc (gitlab.freedesktop.org/xorg/font/sony-misc)",

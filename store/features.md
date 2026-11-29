@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-29. Current beta: **1.0.109**. Public: **1.0.36**.
+Updated: 2026-11-29. Current beta: **1.0.110**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -32,8 +32,8 @@ Rule for every agent: each beta release updates this file in the release commit:
   hanging indents on wrapped lines, one Font list (Native ~10x27; single-pixel proportional pixel
   fonts that wrap by pixel width like Native text: Galmuri14, Helvetica 17 and Cronyx 17, and on
   trial since 1.0.105 Sony 8x16 (monospace), MS Sans Serif 20, Roboto 8x19 (Roboto Mono ExtraLight),
-  Ark Pixel 16, Galmuri11 and Helvetica 14, and since 1.0.106 Blex 8x19 (IBM Plex Mono with its
-  stems drawn 1 px); then the monospace pixel fonts UW ttyp0 8x15, Misc Fixed 7x14, Departure
+  Ark Pixel 16, Galmuri11 and Helvetica 14, and since 1.0.106 Blex 8x19 (IBM Plex Mono ExtraLight,
+  strokes drawn 1 px); then the monospace pixel fonts UW ttyp0 8x15, Misc Fixed 7x14, Departure
   7x14, Misc Fixed 6x13, Terminus 6x12, GohuFont 6x11, Scientifica 5x11; Compare fonts screen,
   where every monospace font's name ends in 'mono'), App
   Brightness 15 down to 1. Both lists wrap at the ends.
@@ -195,5 +195,5 @@ Original: https://github.com/2ero20ne/orca-glass
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.109: Roboto 8x19 is single-pixel thin: drawn from Roboto Mono's own ExtraLight weight, its diagonals and curve corners are 1 px (Regular drew 26 letters and signs with 2 px parts, such as k, x, y, z, a and the period). 2 px stays only where two strokes meet, in M N V W v w y ^.
+1.0.110: Blex 8x19 is single-pixel thin: drawn from IBM Plex Mono's own ExtraLight weight, its dots, comma, curve corners and diagonal steps are 1 px (Regular had 2 px parts in 31 letters and signs), and " shows two marks again. 2 px stays only where strokes meet, in * 4 M N W w.
 <!-- whatsnew:end -->

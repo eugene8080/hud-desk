@@ -2,8 +2,8 @@ Proportional pixel fonts of the small-text reader (app/src/fonts/proportional.ts
 from their BDF files with the glyphs unchanged (scripts/build-prop-fonts.py).
 
 ==============================================================================
-Blex Mono 14: IBM Plex Mono Regular (c) 2017 IBM Corp., SIL Open Font License 1.1, drawn at 14 px in an 8 px cell by FreeType's monochrome hinting with its 2 px vertical stems drawn 1 px (scripts/pixel-font-to-bdf.py --cell 8 --thin). This is a Modified Version under the OFL, so it does not use the Reserved Font Name "Plex".
-  BlexMono-14.bdf: -IBMPlexMono-Regular-14px
+Blex Mono 14: IBM Plex Mono Var 1.000 (c) 2017 IBM Corp., SIL Open Font License 1.1, its ExtraLight weight (wght 200) drawn at 14 px in an 8 px cell by FreeType's monochrome hinting with its 2 px vertical stems drawn 1 px (scripts/pixel-font-to-bdf.py --cell 8 --weight 200 --thin). This is a Modified Version under the OFL, so it does not use the Reserved Font Name "Plex".
+  BlexMono-14.bdf: -IBMPlexMonoVar-Roman-wght200-14px
 
 Copyright © 2017 IBM Corp. with Reserved Font Name "Plex"
 
