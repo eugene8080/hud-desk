@@ -191,6 +191,25 @@ test('Mail unions and pages labels in newest-first order, fetches visible header
   assert.equal((await get('/api/mail/labels?account=work')).data[0].unread, 0);
 });
 
+// Gmail answers 204 No Content (no body) for threads.list with a fields mask when the label has no
+// thread in the window (Eugene's personal mailbox, 2026-11-29: 48 of 53 labels). The list is empty,
+// and a filter that includes such a label still shows the other labels' threads.
+test('A label with no thread in the window (Gmail 204, no body) lists as empty, not as an error', async t => {
+  const example = fixture();
+  const empty = (url, options) => {
+    const { pathname, searchParams } = new URL(url);
+    if (pathname.endsWith('/threads') && searchParams.get('labelIds') === 'Label_3') return new Response(null, { status: 204 });
+    return example.transport(url, options);
+  };
+  const get = await serve(t, config, { ...example, transport: empty });
+  const alone = await get('/api/mail/threads?filter=work:Label_3');
+  assert.equal(alone.status, 200);
+  assert.deepEqual(alone.data, { items: [], hasMore: false, unread: 0, loading: false });
+  const mixed = await get('/api/mail/threads?filter=work:INBOX,work:Label_3');
+  assert.equal(mixed.status, 200);
+  assert.deepEqual(mixed.data.items.map(i => i.id), ['newest', 'middle']);
+});
+
 test('Mail errors redact Google text and caller input', async t => {
   const example = fixture();
   const get = await serve(t, config, example);

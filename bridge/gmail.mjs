@@ -131,6 +131,11 @@ export function createGmail(clientFile, account, {
         attempt--;
         continue;
       }
+      // Google answers 204 No Content, with no body, when the fields mask leaves nothing to send:
+      // threads.list with fields=threads(id),nextPageToken on a label with no thread in the window
+      // (2026-11-29, Eugene's personal mailbox: 48 of 53 labels). That is an empty list, not an
+      // error; reading it as JSON failed and the whole Email page answered 502 'network'.
+      if (response.status === 204) return {};
       const result = await response.json().catch(() => null);
       if (response.ok && result !== null) return result;
       const reasons = result?.error?.errors;

@@ -58,6 +58,15 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-29 UTC Eugene: 'my personal email is not loading'. Live bridge (supervisor 57432): accounts
+work ok, personal ok; Inbox page 0 8 rows each; but the app's /api/mail/threads calls answered 502
+'network'. Read-only probe (counts and status codes only): 47 of 54 personal labels failed through
+the bridge; direct Gmail threads.list (fields=threads(id),nextPageToken, newer_than:30d) answers
+HTTP 204 No Content with no body for 48 of 53 user labels (no thread in the window). bridge/gmail.mjs
+read the empty body as a failure -> MailError 'network' 502, and one such label in the filter fails
+the whole page. Fix: a 204 answer is an empty result ({}). Test in tests/mail-routes.test.mjs fails
+on the old code, passes now; 335 tests pass. NOT done: bridge restart (the fix needs it; ask Eugene).
+
 2026-11-29 UTC font ladder review page (Eugene: pixel fonts stepping pixel by pixel from Scientifica
 to native ~10x27, width going up smoothly too; 'put them in an HTML for me to review'). Generator
 scripts/font-ladder.mjs -> .local/font-ladder/font-ladder.html (self-contained; zoom 1-4x, sample
