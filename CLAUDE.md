@@ -6,6 +6,13 @@ Orca, the Even Realities Android app, and G2 glasses.
 
 ## Explicit user constraint
 
+Features in worktrees (Eugene, 2026-11-29: "I thought we were supposed to be doing these features in
+work trees to reduce context usage"): the coordinator session does not build features or font work
+in this checkout. Dispatch each one to an Orca worker in a child worktree (orchestration skill,
+`worker-start --worktree new-child`), with a self-contained brief; the worker commits on its branch
+and reports; the coordinator reviews, merges, uploads the beta and pushes. Small fixes to notes and
+the release step itself stay here.
+
 Agent choice: the Codex-only rule for new agent launches is CANCELLED (Eugene, 2026-11-27: "that
 was just worth for before when I was running out of Claude usage"; "use whichever model is
 appropriate"). Pick the agent and model per task. 2026-11-04 Eugene authorizes reading his
