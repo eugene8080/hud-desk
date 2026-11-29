@@ -39,6 +39,23 @@ export type PhoneDeps = {
   resetMode(): ResetMode;
   setResetMode(mode: ResetMode): Promise<void>;
   agentName(id: string): string;
+  // The glasses reader's display (Settings tab): the long-press menu's Font, Background with its
+  // Halo switch, and App Brightness. Lists and labels come from main.ts, as the glasses show them.
+  reader(): ReaderSettings;
+  setReaderFont(id: string): Promise<void>;
+  setReaderBackground(id: string): Promise<void>;
+  setReaderHalo(on: boolean): Promise<void>;
+  setReaderInk(level: number): Promise<void>;
+};
+
+export type ReaderSettings = {
+  font: string;
+  fonts: { id: string; label: string }[];
+  background: string;
+  backgrounds: { id: string; label: string }[];
+  halo: boolean;
+  ink: number;
+  inks: number[];
 };
 
 // Dictionary keys, looked up at render time so a language change applies at once.
@@ -89,6 +106,19 @@ export function createPhone(deps: PhoneDeps) {
     const id = (ev.target as HTMLSelectElement).value;
     await deps.setProvider(id);
     renderFilters();
+  });
+  // Glasses reader settings: each control saves through main.ts, which redraws the glasses; the
+  // card is redrawn from main's values, so a refused or failed change shows the saved one again.
+  const readerControl = (id: string, set: (value: string) => Promise<void>) =>
+    byId<HTMLSelectElement>(id).addEventListener('change', ev => {
+      const select = ev.target as HTMLSelectElement;
+      void set(select.value).finally(() => { select.blur(); renderReader(); });
+    });
+  readerControl('reader-font', id => deps.setReaderFont(id));
+  readerControl('reader-background', id => deps.setReaderBackground(id));
+  readerControl('reader-ink', level => deps.setReaderInk(Number(level)));
+  byId<HTMLInputElement>('reader-halo').addEventListener('change', ev => {
+    void deps.setReaderHalo((ev.target as HTMLInputElement).checked).finally(renderReader);
   });
   const modes = byId('reset-mode');
   for (const mode of RESET_MODES) {
@@ -152,7 +182,27 @@ export function createPhone(deps: PhoneDeps) {
     return loading;
   }
 
+  // The page redraws often (polls, filters): a list's options are rebuilt only when they change (a
+  // language switch), and a list in use (focused: Android's picker may be open) keeps its value.
+  function renderReader() {
+    const r = deps.reader();
+    const fill = (id: string, options: { id: string; label: string }[], value: string) => {
+      const select = byId<HTMLSelectElement>(id);
+      const signature = JSON.stringify(options);
+      if (select.dataset.options !== signature) {
+        select.replaceChildren(...options.map(o => { const opt = el('option', '', o.label); opt.value = o.id; return opt; }));
+        select.dataset.options = signature;
+      }
+      if (document.activeElement !== select) select.value = value;
+    };
+    fill('reader-font', r.fonts, r.font);
+    fill('reader-background', r.backgrounds, r.background);
+    fill('reader-ink', r.inks.map(n => ({ id: String(n), label: String(n) })), String(r.ink));
+    byId<HTMLInputElement>('reader-halo').checked = r.halo;
+  }
+
   function render() {
+    renderReader();
     const usable = lastConnection.state === 'connected' || lastConnection.state === 'demo';
     const { offered, selected } = deps.modules();
     byId<HTMLInputElement>('mail-label-search').placeholder = tr('mailSearchLabel');

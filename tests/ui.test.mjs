@@ -2601,6 +2601,58 @@ test('phone filters and glasses share one saved selection and redraw each other'
   assert.equal(phone.filters().provider, 'all');
 });
 
+test('phone Settings choose the glasses reader font, background, Halo and App Brightness (Eugene, 2026-11-29)', async () => {
+  // "can you enable selecting the font, background, app brightness in the even android app settings
+  // page?" The phone saves the same values as the reader's long-press menu and the glasses redraw.
+  const h = await harness();
+  h.api.thread = async () => ({ text: '/ Check this.\n> Checked.' });
+  const saved = [];
+  h.bridge.setLocalStorage = async (key, value) => { saved.push([key, value]); return true; };
+  await h.pick(2);
+  const phone = h.phone();
+  const r = phone.reader();
+  assert.equal(r.font, 'native');
+  assert.deepEqual({ ...r.fonts[0] }, { id: 'native', label: 'Native ~10x27' });
+  assert.deepEqual([...r.fonts.slice(1).map(f => f.id)], [...fineExports.FONTS_BY_SIZE]);
+  assert.ok(r.fonts.some(f => f.id === 'terminus' && f.label === 'Terminus 6x12 mono'));
+  assert.deepEqual([...r.backgrounds.map(b => b.id)], [...fineExports.TURN_BACKGROUNDS]);
+  assert.equal(r.backgrounds.find(b => b.id === r.background).label, 'Lines 1/3');
+  assert.deepEqual([r.halo, r.ink, [...r.inks]], [true, 15, [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]]);
+  const fineTiles = () => h.images.filter(i => i.containerName.startsWith('fine-'));
+  // Font: the open reader is drawn in Terminus at once.
+  await phone.setReaderFont('terminus'); await h.flush();
+  assert.deepEqual(saved.slice(-2), [['reader-text', 'terminus'], ['reader-font', 'terminus']]);
+  assert.equal(phone.reader().font, 'terminus');
+  assert.ok(fineTiles().length >= 4, 'the glasses draw the reader in Terminus');
+  // Background, Halo and App Brightness redraw the reader too.
+  let sent = fineTiles().length;
+  await phone.setReaderBackground('none'); await h.flush();
+  assert.deepEqual(saved.at(-1), ['reader-turn-bg', 'none']);
+  assert.ok(fineTiles().length > sent, 'background redraw');
+  await phone.setReaderHalo(false); await h.flush();
+  assert.deepEqual(saved.at(-1), ['reader-halo', 'off']);
+  sent = fineTiles().length;
+  await phone.setReaderInk(7); await h.flush();
+  assert.deepEqual(saved.at(-1), ['reader-ink', '7']);
+  const last = fineTiles().slice(-4).map(i => i.imageData);
+  assert.ok(fineTiles().length > sent && last.flat().reduce((a, b) => Math.max(a, b), 0) === fineExports.inkByte(7), 'drawn at ink 7');
+  assert.deepEqual([phone.reader().background, phone.reader().halo, phone.reader().ink], ['none', false, 7]);
+  // Anything not on the lists is refused and nothing is saved.
+  const before = saved.length;
+  await phone.setReaderFont('pixellari');
+  await phone.setReaderBackground('bogus');
+  await phone.setReaderInk(0);
+  await phone.setReaderInk(16);
+  assert.equal(saved.length, before);
+  // A choice made on the glasses redraws the phone card.
+  const renders = () => h.phoneCalls.filter(c => c[0] === 'render').length;
+  const rendered = renders();
+  await h.menu(1101);
+  await h.scroll('up');
+  await h.tap();
+  assert.ok(renders() > rendered, 'phone redrawn after a glasses font choice');
+});
+
 test('small text draws the whole screen, status row included, as four tiles and switches back', async () => {
   const h = await harness();
   const nl = String.fromCharCode(10);

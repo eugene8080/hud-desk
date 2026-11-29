@@ -25,7 +25,7 @@ import { statusRight } from './footer-hint';
 import { formatReset, RESET_MODES, resetModeLabel, type ResetMode } from './usage-reset';
 import { orcaAgents, workspaceSections, toggleWorkspace, workspaceSummary, type PickerRow } from './filters';
 import { createPhone, type Connection } from './phone';
-import { FINE_FONTS, FINE_TILES, fineMenuLabel, compareSampleStart, NATIVE_SIZE, alignMarkdownTables, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, type UsagePage, inkByte, nativeTextColor, parseInk, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
+import { FINE_FONTS, FINE_TILES, fineMenuLabel, fineLabel, compareSampleStart, NATIVE_SIZE, alignMarkdownTables, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, type UsagePage, inkByte, nativeTextColor, parseInk, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
 import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, moduleLabel, offeredModules, nextModule, MENU_HEAD, MENU_COUNT, MENU_LEFT, MENU_RIGHT, MENU_CURSOR, MENU_DOTS, sessionAgentLabel, menuNativeText, menuCursorText, nativeRight, glassWidth, compactSessionTitle, type GlassModule, type ModulePosition, type SessionColumns } from './session-list';
 import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './coding-read';
 import { Mail, mailColumns, imageNumbers, MAIL_ACCOUNTS_KEY, MAIL_LABELS_KEY, type ReaderContent, type ReaderSource } from './mail';
@@ -724,8 +724,34 @@ function showBrightness(reader: Screen | null = current, up?: Up) {
   return showTextPicker(reader, levels.map(n => n === inkLevel ? `${n} ✓` : String(n)), at, async i => {
     inkLevel = levels[i];
     await bridge.setLocalStorage('reader-ink', String(inkLevel));
+    phone?.render();
     await show(reader);
   }, true, up);
+}
+
+// The phone Settings card (Eugene, 2026-11-29): the long-press menu's choices, labelled as the
+// glasses label them (Compare fonts' names, with 'mono'; the Background menu's names).
+function phoneReaderSettings() {
+  return {
+    font: readerText,
+    fonts: [{ id: 'native', label: nativeLabel() }, ...FONTS_BY_SIZE.map(f => ({ id: f, label: fineLabel(f) }))],
+    background: turnBackground,
+    backgrounds: TURN_BACKGROUNDS.map(b => ({ id: b, label: turnBackgroundLabel(b) })),
+    halo: turnHalo,
+    ink: inkLevel,
+    inks: Array.from({ length: 15 }, (_, i) => 15 - i),
+  };
+}
+
+// After a change on the phone: the glasses show it at once. A reader or a comparison page is drawn
+// again (a comparison's '>' moves to the new choice); other screens use it when a reader next opens.
+async function redrawReaderSettings() {
+  const s = current;
+  if (s?.kind === 'text' && !s.voice && (s.reader || s.comparison)) {
+    if (s.comparison === 'fonts') s.compareSelected = readerText === 'native' ? 0 : FONTS_BY_SIZE.indexOf(readerText) + 1;
+    if (s.comparison === 'backgrounds') s.compareSelected = Math.max(0, TURN_BACKGROUNDS.indexOf(turnBackground)) + 1;
+    await show(s);
+  }
 }
 
 // Both comparisons use the reader's tiles and return to the same page on a swipe.
@@ -944,12 +970,14 @@ function moveImage(s: TextScreen, step: number) {
 async function toggleHalo(s: TextScreen) {
   if (!await bridge.setLocalStorage(HALO_KEY, turnHalo ? 'off' : 'on')) throw new Error(tr('backgroundSaveFailed'));
   turnHalo = !turnHalo;
+  phone?.render();
   await repaintImage(s);
 }
 
 async function chooseBackground(option: TurnBackground, reader: TextScreen) {
   if (!await bridge.setLocalStorage('reader-turn-bg', option)) throw new Error(tr('backgroundSaveFailed'));
   turnBackground = option;
+  phone?.render();
   await show(reader);
 }
 
@@ -959,6 +987,7 @@ async function setReaderText(mode: ReaderText, screen: Screen | null = current) 
   await bridge.setLocalStorage('reader-text', mode);
   readerText = mode;
   if (mode !== 'native') { smallFont = mode; await bridge.setLocalStorage('reader-font', mode); }
+  phone?.render();
   const s = screen;
   if (s?.kind !== 'text' || !s.reader || s.voice) return;
   const pages = readerLayout(s);
@@ -3264,6 +3293,30 @@ async function main() {
       if (current?.kind === 'text' && current.usagePage) void usage();
     },
     agentName: providerName,
+    reader: phoneReaderSettings,
+    setReaderFont: async id => {
+      if (id !== 'native' && !FINE_FONTS.includes(id as FineFont)) return;
+      // setReaderText lays an open reader out again in the new font; a comparison page moves its '>'.
+      await setReaderText(id as ReaderText, current);
+      if (current?.kind === 'text' && current.comparison) await redrawReaderSettings();
+    },
+    setReaderBackground: async id => {
+      if (!(TURN_BACKGROUNDS as readonly string[]).includes(id)) return;
+      if (!await bridge.setLocalStorage('reader-turn-bg', id)) throw new Error(tr('backgroundSaveFailed'));
+      turnBackground = id as TurnBackground;
+      await redrawReaderSettings();
+    },
+    setReaderHalo: async on => {
+      if (!await bridge.setLocalStorage(HALO_KEY, on ? 'on' : 'off')) throw new Error(tr('backgroundSaveFailed'));
+      turnHalo = on;
+      await redrawReaderSettings();
+    },
+    setReaderInk: async level => {
+      if (!Number.isInteger(level) || level < 1 || level > 15) return;
+      inkLevel = level;
+      await bridge.setLocalStorage('reader-ink', String(inkLevel));
+      await redrawReaderSettings();
+    },
   });
   const langSelect = document.getElementById('lang') as HTMLSelectElement;
   langSelect.value = getLang();

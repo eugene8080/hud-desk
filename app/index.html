@@ -137,6 +137,17 @@
       </section>
     </main>
     <main id="page-settings" hidden>
+      <!-- The glasses reader's display (Eugene, 2026-11-29): the same Font, Background (with Halo) and
+           App Brightness as the reader's long-press menu; a change on either screen shows on both.
+           phone.ts fills the lists from main.ts. -->
+      <section class="card" id="reader-card" aria-labelledby="reader-title">
+        <h4 id="reader-title" data-i18n="readerSettingsTitle">Glasses reader</h4>
+        <div class="row"><span data-i18n="readerFontLabel">Font</span><select id="reader-font" aria-label="Font" data-i18n-aria="readerFontLabel"></select></div>
+        <div class="row"><span data-i18n="readerBackgroundLabel">Background</span><select id="reader-background" aria-label="Background" data-i18n-aria="readerBackgroundLabel"></select></div>
+        <label class="check"><input type="checkbox" id="reader-halo"><span data-i18n="readerHaloLabel">Halo: dark edge around letters</span></label>
+        <div class="row"><span data-i18n="readerInkLabel">App brightness</span><select id="reader-ink" aria-label="App brightness" data-i18n-aria="readerInkLabel"></select></div>
+        <p class="note" data-i18n="readerSettingsNote">The same choices as the reader's long-press menu on the glasses. Background and Halo apply to the pixel fonts.</p>
+      </section>
       <section class="card">
         <p data-i18n="pageIntro"></p>
         <p data-i18n="settingsVoiceNote">In a conversation, hold to talk and release to review. Click to send or double-click to cancel. Double-click while recording to cancel.</p>

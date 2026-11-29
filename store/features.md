@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-29. Current beta: **1.0.110**. Public: **1.0.36**.
+Updated: 2026-11-29. Current beta: **1.0.111**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -195,5 +195,5 @@ Original: https://github.com/2ero20ne/orca-glass
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.110: Blex 8x19 is single-pixel thin: drawn from IBM Plex Mono's own ExtraLight weight, its dots, comma, curve corners and diagonal steps are 1 px (Regular had 2 px parts in 31 letters and signs), and " shows two marks again. 2 px stays only where strokes meet, in * 4 M N W w.
+1.0.111: Choose the glasses reader's font, background (with Halo) and app brightness on the phone too: Settings > Glasses reader. The same choices as the reader's long-press menu; a change on either screen shows on both at once.
 <!-- whatsnew:end -->

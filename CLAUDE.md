@@ -58,6 +58,19 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-29 UTC beta 1.0.111 (Eugene: 'can you enable selecting the font, background, app brightness
+in the even android app settings page?'). Phone Settings tab, first card 'Glasses reader'
+(app/index.html #reader-card): Font (Native ~10x27 + Compare fonts' labels, 'mono' included),
+Background (the Background menu's names), Halo checkbox, App brightness 15..1. phone.ts renderReader()
+fills them from PhoneDeps.reader(); changes go through main.ts setReaderFont/Background/Halo/Ink, which
+save the same storage keys as the glasses (reader-text + reader-font, reader-turn-bg, reader-halo,
+reader-ink), refuse values not on the lists, and redraw an open reader or comparison page
+(redrawReaderSettings; a comparison's '>' moves). Glasses-side choices call phone.render(). Lists are
+rebuilt only when their options change and a focused list keeps its value (the page redraws on polls;
+Android's picker may be open). New test (stubbed phone page): saves, redraw at ink 7, refusals,
+phone redrawn after a glasses font choice. 341 tests, typecheck, build pass. NOT done: the phone page
+not looked at on the phone or in a browser (no preview run); G2/phone check pending.
+
 2026-11-29 UTC beta 1.0.110 (Eugene: 'The IBM Plex copy has non-single pixel thickness as well.
 Please fix that.'; then 'check all the ones that you drew custom and make sure they are a single pixel
 width'). Blex (Plex Regular from the Garmin repo) had 2 px parts in 31 ASCII glyphs: 2x2 dots
