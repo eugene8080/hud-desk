@@ -332,8 +332,8 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ==============================================================================
-Roboto Mono (c) 2015 The Roboto Mono Project Authors, SIL Open Font License 1.1; drawn at 14 px in an 8 px cell by FreeType's monochrome hinting (scripts/pixel-font-to-bdf.py --cell 8)
-  RobotoMono-14.bdf: -RobotoMono-VariableFont_wght-14px
+Roboto Mono (c) 2015 The Roboto Mono Project Authors, SIL Open Font License 1.1 (no Reserved Font Name); its ExtraLight weight (wght 200) drawn at 14 px in an 8 px cell by FreeType's monochrome hinting, 2 px vertical stems drawn 1 px (scripts/pixel-font-to-bdf.py --cell 8 --weight 200 --thin)
+  RobotoMono-14.bdf: -RobotoMono-VariableFont_wght-wght200-14px
 
 Copyright 2015 The Roboto Mono Project Authors (https://github.com/googlefonts/robotomono)
 

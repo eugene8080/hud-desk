@@ -18,8 +18,10 @@ Inputs (read as data; nothing from them is run):
   --extra  BDFs drawn by scripts/pixel-font-to-bdf.py:
              MSSansSerif-20.bdf  from Wine's ms_sans_serif.ttf at 20 px (its bitmap strike):
                  python -I scripts/pixel-font-to-bdf.py <dl>/prop/wine/ms_sans_serif.ttf 20 MSSansSerif-20.bdf --last 0x2122
-             RobotoMono-14.bdf   from the Garmin faces' Roboto Mono at 14 px in an 8 px cell:
-                 python -I scripts/pixel-font-to-bdf.py <garmin>/garmin/faces/grid/tools/RobotoMono-VariableFont_wght.ttf 14 RobotoMono-14.bdf --last 0x2122 --cell 8
+             RobotoMono-14.bdf   from the Garmin faces' Roboto Mono at 14 px in an 8 px cell, at its
+                                 ExtraLight weight (200) with 2 px stems drawn 1 px (1.0.109, Eugene:
+                                 'roboto mono is not adhering to single pixel thickness'):
+                 python -I scripts/pixel-font-to-bdf.py <garmin>/garmin/faces/grid/tools/RobotoMono-VariableFont_wght.ttf 14 RobotoMono-14.bdf --last 0x2122 --cell 8 --weight 200 --thin
              BlexMono-14.bdf     from the Garmin grid face's IBM Plex Mono Regular at 14 px in an 8 px
                                  cell, its 2 px stems drawn 1 px (Eugene, 2026-11-29: 'what happened to
                                  IBM Plex mono, can you add it?'):
@@ -84,8 +86,10 @@ TITLES = {
     CRONYX: "Cronyx Helvetica, X.Org font-cronyx-cyrillic 1.0.4",
     "galmuri": "Galmuri 2.40.4 (c) 2019-2025 Lee Minseo, SIL Open Font License 1.1",
     "ark": "Ark Pixel Font 16px proportional (latin) (c) 2021 TakWolf, SIL Open Font License 1.1",
-    "roboto": "Roboto Mono (c) 2015 The Roboto Mono Project Authors, SIL Open Font License 1.1; drawn at "
-              "14 px in an 8 px cell by FreeType's monochrome hinting (scripts/pixel-font-to-bdf.py --cell 8)",
+    "roboto": "Roboto Mono (c) 2015 The Roboto Mono Project Authors, SIL Open Font License 1.1 (no Reserved "
+              "Font Name); its ExtraLight weight (wght 200) drawn at 14 px in an 8 px cell by FreeType's "
+              "monochrome hinting, 2 px vertical stems drawn 1 px (scripts/pixel-font-to-bdf.py --cell 8 "
+              "--weight 200 --thin)",
     "plex": "Blex Mono 14: IBM Plex Mono Regular (c) 2017 IBM Corp., SIL Open Font License 1.1, drawn at 14 px "
             "in an 8 px cell by FreeType's monochrome hinting with its 2 px vertical stems drawn 1 px "
             "(scripts/pixel-font-to-bdf.py --cell 8 --thin). This is a Modified Version under the OFL, so it "

@@ -35,7 +35,7 @@ const CELL_TABLES = {
 // want thin, single pixel thick fonts. are there more options single pixel thick?' and the Garmin
 // watch faces' fonts): those three, plus on trial the thin ones the survey found (1 px stems and
 // bars, capitals 11-14, no wider or taller than native): Helvetica 14, Galmuri11, Ark Pixel 16,
-// Roboto Mono 14 (from the Garmin faces' repository), MS Sans Serif 20 (Wine) and Sony 8x16
+// Roboto Mono 14 (from the Garmin faces' repository; its ExtraLight weight since 1.0.109), MS Sans Serif 20 (Wine) and Sony 8x16
 // (monospace). 1.0.106 (Eugene: 'what happened to IBM Plex mono, can you add it?', the Garmin grid
 // face's typeface): Blex 14, IBM Plex Mono at 14 px in an 8 px cell with its 2 px stems drawn 1 px
 // (named Blex because the OFL reserves 'Plex' for the unmodified font). Order: capitals, then

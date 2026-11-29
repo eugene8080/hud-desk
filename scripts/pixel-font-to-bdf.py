@@ -2,7 +2,7 @@
 native pixel size, for the font ladder review page (scripts/font-ladder.mjs reads BDF only). Run by
 hand; nothing from the font package is executed.
 
-    python -I scripts/pixel-font-to-bdf.py FONT PPEM OUT.bdf [--first 0x20 --last 0x7e] [--cell N] [--thin]
+    python -I scripts/pixel-font-to-bdf.py FONT PPEM OUT.bdf [--first 0x20 --last 0x7e] [--cell N] [--thin] [--weight W]
 
 Each glyph is drawn by FreeType in monochrome mode (Pillow fontmode "1": hinted, no anti-aliasing),
 the way scripts/build-fine-fonts.py draws Departure Mono. A pixel font only stays crisp at a whole
@@ -22,6 +22,12 @@ more consecutive rows keeps one column: the one the anti-aliased rendering of th
 covers more. A cut is made only where it leaves every stroke joined (see thin_stems). Nothing else
 changes. (The result is a modified version under the OFL, so a font with a Reserved Font Name must
 not keep that name: the app calls this one Blex, not Plex.)
+
+--weight W (beta 1.0.109, Eugene: "roboto mono is not adhering to single pixel thickness"): draw a
+variable font at weight W of its wght axis (Roboto Mono: 100 Thin to 700 Bold, 400 the default).
+At 14 px FreeType's hinting draws Roboto Mono Regular's diagonals 2 px per step and fills curve
+corners (26 ASCII glyphs with 2 px parts); ExtraLight (200) draws them 1 px (8 left: M N V W ^ v w y,
+where strokes meet); Thin (100) breaks '!' apart. The outline checks below use the same weight.
 
 Breaks (beta 1.0.107; Eugene, 2026-11-29: "The IBM Plex ... font is missing some pixels. For example,
 the X and the W, the lines are not continuous"). Two causes, both fixed here for every outline font:
@@ -285,7 +291,8 @@ def thin_stems(mono, coverage, min_rows: int = 3):
     block) must still be one 8-connected group, so a stroke that touched only the removed column
     keeps its link; and the glyph must keep its number of pieces and of counters. If the column with
     less coverage cannot go, the other is tried; if neither can, the run stays 2 px (two 1 px strokes
-    meeting, as in W's middle peak and x's crossing). Returns the image and the runs kept 2 px."""
+    meeting, as in W's middle peak and x's crossing). A column that alone goes on past both ends of
+    the run is the stem and is kept (1.0.109). Returns the image and the runs kept 2 px."""
     w, h = mono.size
     px, cov = mono.load(), coverage.load()
     pairs: dict[int, list[int]] = {}  # left column of a 2 px run -> rows it appears on
@@ -322,6 +329,14 @@ def thin_stems(mono, coverage, min_rows: int = 3):
                 left = sum(cov[c, yy] for yy in group)
                 right = sum(cov[c + 1, yy] for yy in group)
                 order = (c + 1, c) if left >= right else (c, c + 1)
+                # A column that alone goes on past both ends of the run (the other past neither) is
+                # a stem going through, the other a stroke branching off (Roboto ExtraLight's M: its
+                # left stem and the start of the diagonal): only the branch may go, else the stem
+                # would jog sideways. An end both columns go on past (a bar, J's top) tells nothing.
+                def alone(col: int, other: int) -> int:
+                    return sum((col, yy) in lit and (other, yy) not in lit for yy in (group[0] - 1, group[-1] + 1))
+                if {alone(c, c + 1), alone(c + 1, c)} == {0, 2}:
+                    order = (c + 1,) if alone(c, c + 1) == 2 else (c,)
                 for drop in order:
                     cut = {(drop, yy) for yy in group}
                     if cut <= lit and joined_after(cut):
@@ -348,6 +363,7 @@ def main() -> None:
     ap.add_argument("--last", type=lambda v: int(v, 0), default=0x7E)
     ap.add_argument("--cell", type=int, help="fixed advance in pixels for a monospace outline font")
     ap.add_argument("--thin", action="store_true", help="draw 2 px vertical stems 1 px wide")
+    ap.add_argument("--weight", type=float, help="weight on a variable font's wght axis (e.g. 200)")
     args = ap.parse_args()
     from fontTools.ttLib import TTFont
     from PIL import Image, ImageDraw, ImageFont
@@ -355,6 +371,17 @@ def main() -> None:
     tt_font = TTFont(str(args.font))
     covered = set(tt_font.getBestCmap())
     font = ImageFont.truetype(str(args.font), args.ppem)
+    location = None
+    if args.weight is not None:
+        # Every axis at its default except wght (Pillow takes one value per axis, in fvar order).
+        axes = tt_font["fvar"].axes if "fvar" in tt_font else []
+        if not any(a.axisTag == "wght" for a in axes):
+            sys.exit(f"--weight: {args.font.name} has no wght axis")
+        wght = next(a for a in axes if a.axisTag == "wght")
+        if not wght.minValue <= args.weight <= wght.maxValue:
+            sys.exit(f"--weight {args.weight}: the wght axis runs {wght.minValue}-{wght.maxValue}")
+        font.set_variation_by_axes([args.weight if a.axisTag == "wght" else a.defaultValue for a in axes])
+        location = {"wght": args.weight}
     ascent, descent = font.getmetrics()
     pad = args.ppem  # room for ink outside the advance (negative side bearings, descenders)
     records: list[str] = []
@@ -364,7 +391,7 @@ def main() -> None:
     outline = not strike and ("glyf" in tt_font or "CFF " in tt_font)
     if args.thin and not outline:
         sys.exit("--thin needs an outline font drawn from its outlines (this size is a bitmap strike)")
-    glyph_set, glyph_names = tt_font.getGlyphSet(), tt_font.getBestCmap()
+    glyph_set, glyph_names = tt_font.getGlyphSet(location=location), tt_font.getBestCmap()
     scale = args.ppem / tt_font["head"].unitsPerEm
     joined: list[str] = []
     kept_wide: list[str] = []
@@ -460,9 +487,10 @@ def main() -> None:
         print(f"fewer counters than the outline (drawing/outline): {' '.join(open_counters)}")
     name = args.font.stem
     args.out.write_text("\n".join([
-        "STARTFONT 2.1", f"FONT -{name}-{args.ppem}px", f"SIZE {args.ppem} 75 75",
+        "STARTFONT 2.1", f"FONT -{name}{f'-wght{args.weight:g}' if location else ''}-{args.ppem}px", f"SIZE {args.ppem} 75 75",
         f"FONTBOUNDINGBOX {args.ppem * 2} {ascent + descent} 0 {-descent}",
-        f"COMMENT Rasterised by scripts/pixel-font-to-bdf.py from {args.font.name} at {args.ppem} px (FreeType mono)",
+        f"COMMENT Rasterised by scripts/pixel-font-to-bdf.py from {args.font.name} at {args.ppem} px (FreeType mono)"
+        + (f", weight {args.weight:g}" if location else "") + (", 2 px stems drawn 1 px" if args.thin else ""),
         "STARTPROPERTIES 2", f"FONT_ASCENT {ascent}", f"FONT_DESCENT {descent}", "ENDPROPERTIES",
         f"CHARS {len(records)}", *records, "ENDFONT", ""]), encoding="ascii")
     print(f"{args.out}: {len(records)} glyphs, ascent {ascent}, descent {descent}, grid {grid_size(args.font)} px")

@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-29. Current beta: **1.0.108**. Public: **1.0.36**.
+Updated: 2026-11-29. Current beta: **1.0.109**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -31,7 +31,7 @@ Rule for every agent: each beta release updates this file in the release commit:
 - Reader shared by every module: nine text rows, whole-page swipes with `Pg X/Y` in the status row,
   hanging indents on wrapped lines, one Font list (Native ~10x27; single-pixel proportional pixel
   fonts that wrap by pixel width like Native text: Galmuri14, Helvetica 17 and Cronyx 17, and on
-  trial since 1.0.105 Sony 8x16 (monospace), MS Sans Serif 20, Roboto 8x19 (Roboto Mono),
+  trial since 1.0.105 Sony 8x16 (monospace), MS Sans Serif 20, Roboto 8x19 (Roboto Mono ExtraLight),
   Ark Pixel 16, Galmuri11 and Helvetica 14, and since 1.0.106 Blex 8x19 (IBM Plex Mono with its
   stems drawn 1 px); then the monospace pixel fonts UW ttyp0 8x15, Misc Fixed 7x14, Departure
   7x14, Misc Fixed 6x13, Terminus 6x12, GohuFont 6x11, Scientifica 5x11; Compare fonts screen,
@@ -195,5 +195,5 @@ Original: https://github.com/2ero20ne/orca-glass
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.108: Compare fonts: the first font sits as close under Native text as the fonts sit to each other, and 'Swipe to choose, click to use, double-click to go back' and the page number are in Terminus 6x12 (was the smaller Scientifica), starting where the font names start.
+1.0.109: Roboto 8x19 is single-pixel thin: drawn from Roboto Mono's own ExtraLight weight, its diagonals and curve corners are 1 px (Regular drew 26 letters and signs with 2 px parts, such as k, x, y, z, a and the period). 2 px stays only where two strokes meet, in M N V W v w y ^.
 <!-- whatsnew:end -->

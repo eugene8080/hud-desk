@@ -58,6 +58,21 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-29 UTC beta 1.0.109 (Eugene: 'roboto mono is not adhering to single pixel thickness can you
+fix it'). Survey (scratch thick_survey.py: exactly-2 runs on >= 3 rows/columns and 2x2 blocks): Roboto
+Mono Regular at 14 px had 26 ASCII glyphs with 2 px parts (diagonals 2 px a step: k x y z K N V Z 7
+4; curve corners: a b d g 8 R; 2x2 dots . : ;). Its variable font's wght axis (100-700): 100 Thin 8
+glyphs but breaks '!' apart, 200 ExtraLight 8 (M N V W ^ v w y), 300 11, 400 26. Fix:
+pixel-font-to-bdf.py --weight W (Pillow set_variation_by_axes; outline checks at the same fontTools
+location); Roboto 8x19 = ExtraLight + --thin. thin_stems: a column that alone goes on past both ends
+of a 2 px run is a stem going through and is kept (ExtraLight's M had its left stem jog to the
+diagonal's column); an end both columns pass (bars, J's top) decides nothing. Blex's app table is
+unchanged by it (9 Cyrillic/No. glyphs outside the app's ranges differ). Roboto: 311 app glyphs
+change; 2 px left only where strokes meet, in M N V W ^ v w y (Helvetica 17 and Galmuri14 have the
+same at A M V X / M N X). Roboto Mono's OFL names no Reserved Font Name, so 'Roboto' stays. Build
+reports beta (U+03B2, not in the app) with its counter closed at ExtraLight. 340 tests, build pass.
+Preview .local/font-steps/roboto-thin-1.0.109.png. App-only. NOT done: G2 check.
+
 2026-11-29 UTC beta 1.0.108 (Eugene on Compare fonts: 'narrow [the gap] between native text and the
 first font in the list so that the gap between the two rows is the same as the other gaps'; the
 'swipe to choose click to use double click to go back' text and the page number in Terminus 6x12,
