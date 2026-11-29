@@ -58,6 +58,22 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-29 UTC font ladder review page (Eugene: pixel fonts stepping pixel by pixel from Scientifica
+to native ~10x27, width going up smoothly too; 'put them in an HTML for me to review'). Generator
+scripts/font-ladder.mjs -> .local/font-ladder/font-ladder.html (self-contained; zoom 1-4x, sample
+box). Sources downloaded into .local/font-ladder/dl/ (Terminus 4.49.1 SourceForge 648,345 B; Spleen
+2.1.0 GitHub 485,631 B; UW ttyp0 2.1 MPI 2,658,507 B; Tamzen 5 BDFs GitHub; Sony 8x16/12x24
+freedesktop) + cached ucs-fonts; parsed as data, no archive code run (ttyp0's odd sizes rebuilt in
+JS as its Makefile does). Suggested ladder, capitals/x-height/advance: Scientifica 5x11 7/5/5,
+Terminus 6x12 8/6/6, Misc Fixed 6x13 9/6/6, Misc Fixed 7x14 10/7/7, UW ttyp0 8x15 10/7/8, UW ttyp0
+9x17 11/8/9 (only cap-11 font found), Terminus 10x18 12/9/10, 10x20 13/9/10, 11x22 14/10/11, 12x24
+15/11/12; native 16/11, 8.85 px per character over ordinary text (~64 a line; Terminus 12x24 fits
+47). No monospace bitmap font with 16 px capitals found (ttyp0 14x30 17, Terminus 14x28 18).
+Alternates listed with Eugene's earlier removals (Terminus 8x14/8x16, Misc Fixed 8x13/10x20
+2026-11-12, 9x15 2026-11-26, Spleen 8x16 2026-11-09). Checked in Chrome Profile 5 over a
+localhost server (Orca tab, closed after). NOT done: no font added to the app (waits for Eugene's
+picks); licences checked for review only (Terminus RFN, ttyp0 rename-if-modified).
+
 2026-11-28 beta 1.0.102 (Eugene: on Compare fonts, line the quick brown fox sentences up on their
 left; measure the native text's dimensions and add them to the menu; 'the 7x14 font looks smaller than
 the 6x13 font. Can you confirm?'). Measured letters from the glyph tables (cap height / x-height / ink
