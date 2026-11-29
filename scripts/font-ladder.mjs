@@ -384,7 +384,7 @@ const html = `<!doctype html>
 <h2>1. Suggested ladder</h2>
 <p>One step = one more pixel of capital height (or, where no font exists at the next height, one more pixel of width at the same height). Advance is the cell width every character takes. Columns and rows are for the HUD Desk reader page (574 px inside the frame, one status row).</p>
 <div id="ladderTable"></div>
-<p class="dim">Native has no monospace twin: it is proportional (an i is 5 px, an M 16 px). Over ordinary text, spaces included, it averages <span id="nativeAvg"></span> px a character. A monospace font needs a cell wide enough for M and W, so at native's letter size (capitals 15-16) the cell is 12 px and a line holds fewer characters than native. Terminus 10x20 is the last step at or under native's average width.</p>
+<p class="dim">Native has no monospace twin: it is proportional (an i is 5 px, an M 16 px). Over ordinary text, spaces included, it averages <span id="nativeAvg"></span> px a character. A monospace font needs a cell wide enough for M and W, so at native's letter size (capitals 15-16) the cell is 12 px and a line holds fewer characters than native. UW ttyp0 9x17 is the last step narrower than native's average a-z letter (9.8 px); from Terminus 10x18 on, every line holds fewer characters than a native line.</p>
 
 <h2>2. Letter size step by step</h2>
 <p>The word "Native" in each ladder font, every canvas aligned on its baseline, the native renderer's own word last.</p>
