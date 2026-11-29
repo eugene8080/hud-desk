@@ -65,7 +65,10 @@ the bridge; direct Gmail threads.list (fields=threads(id),nextPageToken, newer_t
 HTTP 204 No Content with no body for 48 of 53 user labels (no thread in the window). bridge/gmail.mjs
 read the empty body as a failure -> MailError 'network' 502, and one such label in the filter fails
 the whole page. Fix: a 204 answer is an empty result ({}). Test in tests/mail-routes.test.mjs fails
-on the old code, passes now; 335 tests pass. NOT done: bridge restart (the fix needs it; ask Eugene).
+on the old code, passes now; 335 tests pass. Bridge restarted with Eugene's approval: old supervisor
+57432/server 52428/whisper 7452 (ownership checked: pid file, tree, 8787 owner); new supervisor
+16100, server 46496, whisper 36268 --vad; local and tailnet healthz ok; every label lists with 200
+(personal 54/54, work 143/143; counts only). G2 check pending (Eugene).
 
 2026-11-29 UTC font ladder review page (Eugene: pixel fonts stepping pixel by pixel from Scientifica
 to native ~10x27, width going up smoothly too; 'put them in an HTML for me to review'). Generator
