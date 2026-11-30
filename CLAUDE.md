@@ -67,6 +67,11 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC dispatched phone-header (dispatch ctx_605207b3ad47, task task_532f5b8bf59a, claude, child
+worktree). Eugene: 'the enable BT button can go next to the home button. so we can save a row. also just
+make it go from grey to green I don't like the orange color.' #key-focus into the header row between
+the title and Home; grey off/armed, green working; short label in nine languages at 360 px.
+
 2026-11-30 UTC Eugene: 'how do I load pdfs to reader from the phone. for example if I have a pdf from
 WhatsApp'. Answer: HUD Desk (an Even Hub plugin page) cannot be an Android share/Open-with target;
 today: WhatsApp > Share > OneDrive > HUD Desk Reader (personal OneDrive root, synced to the watched
