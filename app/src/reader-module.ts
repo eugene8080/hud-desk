@@ -398,7 +398,7 @@ export class Reader {
     const options = this.pdfOptions ?? [];
     return PDF_SETTINGS.filter(setting => options.includes(setting) || setting === this.pdfSetting);
   }
-  list(page: number) { return api.reader.list(page); }
+  list(page: number, size?: number) { return api.reader.list(page, size); }
   choices(item: ReaderItem) { return convertChoices(item, this.engines); }
   linkActions(item: Pick<ReaderItem, 'source' | 'status'>) { return linkActions(item, this.links); }
   opensOnActions(item: Pick<ReaderItem, 'source' | 'status' | 'length'>) { return opensOnActions(item, this.links); }

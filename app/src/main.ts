@@ -175,8 +175,14 @@ const LIST_TEXT_KEY = 'list-text';
 // fineListLayout fits (Terminus 6x12 22, Scientifica 5x11 24). Page sizes follow it.
 const NATIVE_LIST_ROWS = 10;
 const listRows = (font: ReaderText = listText) => font === 'native' ? NATIVE_LIST_ROWS : fineListLayout(font).rows;
-// Coding: row 0, Filter by Agent and Filter by Workspace, then sessions (native: seven).
-const codingPageSize = (font: ReaderText = listText) => listRows(font) - 3;
+// The module lists use edge swipes for paging, leaving every row after the fixed controls usable.
+const codingFirstRow = 3, chatFirstRow = 2, readerFirstRow = 1, aiFirstRow = 2;
+const codingPageSize = (font: ReaderText = listText) => listRows(font) - codingFirstRow;
+const chatPageSize = (font: ReaderText = listText) => listRows(font) - chatFirstRow;
+const aiPageSize = (font: ReaderText = listText) => listRows(font) - aiFirstRow;
+// Keep the existing eight-document Native layout.
+const readerPageSize = (font: ReaderText = listText) => font === 'native' ? 8 : listRows(font) - readerFirstRow;
+let listFontRevision = 0;
 // Lists drawn in the menu font: the module lists and the filter pickers (agent, workspace, label,
 // network). Not the App Brightness list, the Ctrl+, / Ctrl+P lists or the new-session pickers.
 const pixelListScreen = (s: Screen) => s.kind === 'list' && (!!s.module || !!s.agentPicker || !!s.workspacePicker);
@@ -1211,8 +1217,13 @@ type SessionMenuScreen = Extract<Screen, { kind: 'list' }>;
 // count: row 0's right label, the page's range ('1-8 of 56', session-list.ts rangeLabel); unread:
 // the number on row 0's button ('[Email 388]'). A list without a count (Email's loading screen, an
 // unavailable module) is never cached.
-type ModuleListContent = Omit<SessionMenuScreen, 'kind' | 'title' | 'module' | 'selected'>;
+type ListStride = { size: number; limit: number; first: number };
+type ModuleListContent = Omit<SessionMenuScreen, 'kind' | 'title' | 'module' | 'selected'> & { stride?: ListStride };
 const moduleCache = new Map<GlassModule, { page: number; content: ModuleListContent }>();
+const moduleStrides: Partial<Record<GlassModule, ListStride>> = {};
+// Older bridges ignore size and advance by eight on Messaging, Reader and AI Chat.
+const bridgeStride = (size: number | undefined, first: number): ListStride =>
+  ({ size: size ?? 8, limit: size === undefined ? 8 : 40, first });
 // The unread count each module's button shows, from its last list (shown, refreshed in place or
 // preloaded): a switch on row 0 paints the next module's button before its list has loaded.
 const moduleUnread: Partial<Record<GlassModule, number>> = {};
@@ -1220,8 +1231,6 @@ const moduleUnread: Partial<Record<GlassModule, number>> = {};
 // (button, centred version; the version is left out when the row is too full).
 const rowZeroButton = (module: GlassModule = activeModule) => moduleButton(moduleLabel(module), moduleUnread[module]);
 const rowZeroHeading = (right = '') => moduleHeading(moduleLabel(activeModule), undefined, moduleUnread[activeModule], right);
-// Chat and Reader lists come from the bridge eight a page (bridge/beeper.mjs, bridge/reader.mjs PAGE_SIZE).
-const BRIDGE_PAGE_SIZE = 8;
 
 // ---- Lists in the list font (2026-11-30) ----
 // What a pixel-font list shows: row 0 and the rows of a module list, or a picker's rows.
@@ -1493,10 +1502,7 @@ function openListFonts(up?: Up) {
   };
   return show(screen);
 }
-// Save the menu font. Page sizes follow it, so the cached pages go and each module's page is worked
-// out again: Coding keeps the session under the cursor on screen, Email starts at its first page
-// (the bridge pages by the new size), Chat and Reader keep their page (eight a page). The phone's
-// Menu font select follows (2026-11-30).
+// Remap the saved position by absolute item index, as Coding does, then discard the old layouts.
 async function setListText(mode: ReaderText) {
   if (mode !== 'native' && !FINE_FONTS.includes(mode)) return;
   await bridge.setLocalStorage(LIST_TEXT_KEY, mode);
@@ -1504,12 +1510,24 @@ async function setListText(mode: ReaderText) {
   listText = mode;
   phone?.render();
   if (before === mode) return;
+  listFontRevision++;
   moduleCache.clear();
-  const coding = positions.coding, first = 3; // row 0 and the two filter rows come before the sessions
-  const index = coding.page * codingPageSize(before) + Math.max(0, coding.cursor - first);
-  const size = codingPageSize(mode);
-  positions.coding = { page: Math.floor(index / size), cursor: coding.cursor < first ? coding.cursor : first + index % size };
-  if (positions.email.page) positions.email = { page: 0, cursor: 1 };
+  function resize(module: GlassModule, stride: ListStride, size: number) {
+    const { page, cursor } = positions[module];
+    const { first } = stride;
+    const index = page * stride.size + Math.max(0, cursor - first);
+    positions[module] = { page: Math.floor(index / size), cursor: cursor < first ? cursor : first + index % size };
+    moduleStrides[module] = { ...stride, size };
+  }
+  resize('coding', { size: codingPageSize(before), limit: Infinity, first: codingFirstRow }, codingPageSize(mode));
+  const email = moduleStrides.email;
+  if (email) resize('email', email, Math.min(email.limit, listRows(mode) - email.first));
+  const chat = moduleStrides.chat;
+  if (chat) resize('chat', chat, Math.min(chat.limit, chatPageSize(mode)));
+  const reader = moduleStrides.reader;
+  if (reader) resize('reader', reader, Math.min(reader.limit, readerPageSize(mode)));
+  const ai = moduleStrides.ai;
+  if (ai) resize('ai', ai, Math.min(ai.limit, aiPageSize(mode)));
 }
 
 async function showModuleList(module: GlassModule, page: number, selected: number, screen: ModuleListContent, mounted?: SessionMenuScreen) {
@@ -1525,6 +1543,7 @@ async function showModuleList(module: GlassModule, page: number, selected: numbe
     menuActions: [...(screen.menuActions ?? []), listFontAction()],
     onPick: (i) => { if (i === 0) cycleModule(list); else if (!modulePending) screen.onPick(i - 1); } };
   positions[module] = { page, cursor };
+  if (screen.stride) moduleStrides[module] = screen.stride;
   if (!mounted) visit({ key: `list:${module}`, label: moduleLabel(module), module, open: () => showModule() }, false);
   if (screen.count !== undefined) moduleCache.set(module, { page, content: screen });
   if (mounted) { await refreshModuleRows(mounted, list, screen.onPick); return mounted; }
@@ -1534,8 +1553,9 @@ async function showModuleList(module: GlassModule, page: number, selected: numbe
 
 function refreshModuleRows(mounted: SessionMenuScreen, fresh: SessionMenuScreen, pick: ModuleListContent['onPick']) {
   const revision = moduleRevision;
+  const fontRevision = listFontRevision;
   const write = sessionCursorWrites.then(async () => {
-    if (current !== mounted || revision !== moduleRevision || mounted.paging) return;
+    if (current !== mounted || revision !== moduleRevision || fontRevision !== listFontRevision || mounted.paging) return;
     const cursor = Math.min(fresh.keepRow ?? mounted.selected ?? 0, fresh.items.length - 1);
     const onPick = (i: number) => { if (i === 0) cycleModule(mounted); else if (!modulePending) pick(i - 1); };
     // Row 0's button takes the fresh unread count (moduleUnread holds what the glasses show until here).
@@ -1607,9 +1627,10 @@ function home(page = positions.coding.page, selected = positions.coding.cursor, 
   return guard('Orca-glass', async () => {
     const owner = current;
     const revision = moduleRevision;
+    const fontRevision = listFontRevision;
     const allThreads = await api.threads().catch(e => { if (mounted || current !== owner || revision !== moduleRevision) return null; throw e; });
     if (!allThreads) return; // The cached rows remain usable during a refresh failure.
-    if (current !== owner || revision !== moduleRevision) return;
+    if (current !== owner || revision !== moduleRevision || fontRevision !== listFontRevision) return;
     const left = leaving ? allThreads.find(t => t.handle === leaving) : undefined;
     setCodingSeen(withBaseline(allThreads, left ? markSeen(left, codingSeen) : codingSeen));
     // The Sessions setting first (All, Orca, Outside Orca). Hermes Agent lists only Hermes
@@ -1652,9 +1673,8 @@ function home(page = positions.coding.page, selected = positions.coding.cursor, 
   }, home);
 }
 
-// A cold bridge answers with the threads it fetched within its wait budget. While the page is
-// incomplete, read it again and redraw the rows in place (bounded: about 15 s).
-const MAIL_RETRY_MS = 1500, MAIL_RETRIES = 10;
+// A cold bridge can answer before collecting all rows. Read the same page again in place.
+const LIST_RETRY_MS = 1500, LIST_RETRIES = 10;
 let mailRetryTimer: ReturnType<typeof setTimeout> | undefined;
 
 // Rows above the threads: the mailbox on screen when there are two or more (a click switches to
@@ -1703,6 +1723,7 @@ function mailListContent(result: MailListResult, page: number, loadingRow: boole
   // move along these rows. Row 0 (2026-11-30): '[Email 388]' and '1-8 of 56', the threads of the
   // last mail.windowDays days the filter holds (the bridge's total; '56+' while it still loads).
   return { columns, count: rangeLabel(page * result.size, result.items.length, result.total, result.totalExact ?? true),
+    stride: { size: result.size, limit: result.sizeLimit, first: 1 + lead.length },
     unread: result.unread, firstItem: lead.length, mailItems: result.items,
     items: columns.map(row => `${row.marker || ' '} ${row.title} ${row.right}`),
     onPreviousPage: page > 0 ? () => mailHome(page - 1, -1) : undefined,
@@ -1731,9 +1752,10 @@ async function preloadMail(attempt = 0) {
   if (onEmail()) { scheduleMailPreload(); return; }
   const page = positions.email.page;
   const filterRevision = mailFilterRevision;
+  const fontRevision = listFontRevision;
   try {
     const result = await mail.list(page, listRows() - 1);
-    if (onEmail() || filterRevision !== mailFilterRevision) { scheduleMailPreload(); return; }
+    if (onEmail() || filterRevision !== mailFilterRevision || fontRevision !== listFontRevision) { scheduleMailPreload(); return; }
     const incomplete = result.loading ?? (result.items.length < result.size && result.hasMore);
     // An empty cold answer is not cached: Email would open on an empty list. Its unread count is
     // the button's when row 0 next switches to Email.
@@ -1753,31 +1775,33 @@ async function mailHome(page = positions.email.page, selected = positions.email.
   let placeholder = loadingShown;
   const revision = moduleRevision;
   const filterRevision = mailFilterRevision;
-  const active = () => current === owner && revision === moduleRevision && filterRevision === mailFilterRevision;
+  const fontRevision = listFontRevision;
+  const rows = listRows() - 1;
+  const active = () => current === owner && revision === moduleRevision && filterRevision === mailFilterRevision && fontRevision === listFontRevision;
   try {
     // Nothing cached yet (first open after a start): show the Email screen at once with a moving
     // dot, then fill its rows in place. No count, so this placeholder is never cached.
     if (!mounted && !moduleCache.has('email')) {
       mounted = await showModuleList('email', page, selected, mailLoadingContent(mail.mailboxName()));
-      if (current !== mounted || revision !== moduleRevision || filterRevision !== mailFilterRevision) return;
       owner = mounted;
+      if (!active()) return;
       placeholder = true;
     }
-    let result = await mail.list(page, listRows() - 1);
+    let result = await mail.list(page, rows);
     // A changed filter or external mailbox activity can remove the last page.
     // Bridges before 1.0.65 send no loading flag: a short page that has a next page is incomplete.
     const loading = () => result.loading ?? (result.items.length < result.size && result.hasMore);
-    while (page > 0 && !result.items.length && !result.hasMore && !loading() && active()) result = await mail.list(--page, listRows() - 1);
+    while (page > 0 && !result.items.length && !result.hasMore && !loading() && active()) result = await mail.list(--page, rows);
     if (!active()) return;
     // An incomplete page keeps a moving-dot row below its threads while it fills in.
     const shown = await showModuleList('email', page, selected,
-      mailListContent(result, page, loading() && retry < MAIL_RETRIES && result.items.length < result.size), mounted);
-    if (loading() && retry < MAIL_RETRIES) {
+      mailListContent(result, page, loading() && retry < LIST_RETRIES && result.items.length < result.size), mounted);
+    if (loading() && retry < LIST_RETRIES) {
       mailRetryTimer = setTimeout(() => {
         // Only while this list is still on screen with the same module and filter.
-        if (current === shown && revision === moduleRevision && filterRevision === mailFilterRevision && !shown.paging)
+        if (current === shown && revision === moduleRevision && filterRevision === mailFilterRevision && fontRevision === listFontRevision && !shown.paging)
           void mailHome(page, undefined, shown, retry + 1);
-      }, MAIL_RETRY_MS);
+      }, LIST_RETRY_MS);
     }
   } catch {
     // A failed refresh keeps the rows on screen; a failed first load replaces the loading row.
@@ -1794,32 +1818,45 @@ async function mailHome(page = positions.email.page, selected = positions.email.
   }
 }
 
-async function chatHome(page = positions.chat.page, selected = positions.chat.cursor, mounted?: SessionMenuScreen) {
+let chatRetryTimer: ReturnType<typeof setTimeout> | undefined;
+async function chatHome(page = positions.chat.page, selected = positions.chat.cursor, mounted?: SessionMenuScreen, retry = 0) {
+  clearTimeout(chatRetryTimer);
   selectThread(null);
   const owner = current;
   const revision = moduleRevision;
   const filterRevision = chatFilterRevision;
-  const active = () => current === owner && revision === moduleRevision && filterRevision === chatFilterRevision;
+  const fontRevision = listFontRevision;
+  const size = chatPageSize();
+  const active = () => current === owner && revision === moduleRevision && filterRevision === chatFilterRevision && fontRevision === listFontRevision;
   const filter = { marker: '*', title: tr('mailFilter'), right: '' };
   const pickFilter = () => { enterPage('chatNetworks'); void chatNetworks(); };
   const menuActions = [{ id: 1001, label: tr('refresh'), run: () => chatHome() }];
   try {
-    let result = await chat.list(page);
-    while (page > 0 && !result.items.length && !result.hasMore && active()) result = await chat.list(--page);
+    let result = await chat.list(page, size);
+    while (page > 0 && !result.items.length && !result.hasMore && result.totalExact !== false && active()) result = await chat.list(--page, size);
     if (!active()) return;
+    const stride = bridgeStride(result.size, chatFirstRow);
+    const scanning = result.size !== undefined && result.totalExact === false;
     // Time labels in the phone's zone at this redraw, WhatsApp Desktop style (chat.ts chatTime).
     const columns = [{ ...filter, right: result.filterColumn }, ...result.items.map(item => chatColumns(item))];
     // Row 0 (2026-11-30): '[Chat 3]' and '1-8 of 56', the chats of the network filter ('56+' while the
     // bridge is still reading Beeper's chat list).
-    await showModuleList('chat', page, selected, { columns, count: rangeLabel(page * BRIDGE_PAGE_SIZE, result.items.length, result.total, result.totalExact ?? true),
+    const shown = await showModuleList('chat', page, selected, { columns, stride, count: rangeLabel(page * stride.size, result.items.length, result.total, result.totalExact ?? true),
       unread: result.unread, firstItem: 1,
       // compactRow: the compact menu shortens the title and keeps '{N}' and [time|network].
       items: columns.map(compactRow),
       onPreviousPage: page > 0 ? () => chatHome(page - 1, -1) : undefined,
-      onNextPage: result.hasMore ? () => chatHome(page + 1, 1) : undefined,
+      onNextPage: result.hasMore && (!scanning || result.items.length === stride.size) ? () => chatHome(page + 1, 1) : undefined,
       menuActions,
       onPick: i => { if (i === 0) pickFilter(); else if (result.items[i - 1]) void openChat(result.items[i - 1]); },
     }, mounted);
+    // A cold scan may still be filling this page or counting the remaining chats.
+    if (scanning && retry < LIST_RETRIES) {
+      chatRetryTimer = setTimeout(() => {
+        if (current === shown && revision === moduleRevision && filterRevision === chatFilterRevision && fontRevision === listFontRevision && !shown.paging)
+          void chatHome(page, undefined, shown, retry + 1);
+      }, LIST_RETRY_MS);
+    }
   } catch {
     if (!mounted && active()) await showModuleList('chat', page, 0, {
       columns: [filter, { marker: '', title: tr('chatUnavailable'), right: '' }],
@@ -1877,7 +1914,7 @@ async function chatNetworks(page = 0, selected = 0, catalog?: string[]) {
 }
 
 // ---- Reader (2026-11-30): documents on the PC (app/src/reader-module.ts) ----
-// The list is Chat's: eight rows a page under row 0, newest added first, '/' never opened and '-'
+// Documents under row 0, newest added first, '/' never opened and '-'
 // opened, [kind|when] on the right; a converting document shows the moving dot and the list is read
 // again every few seconds while one converts. Row 0's count is the documents never opened.
 const READER_RETRY_MS = 3000;
@@ -1910,22 +1947,25 @@ function aiNotice(error: unknown, back: () => void) {
 async function aiHome(page = positions.ai.page, selected = positions.ai.cursor, mounted?: SessionMenuScreen) {
   selectThread(null);
   const owner = current, revision = moduleRevision;
-  const active = () => current === owner && revision === moduleRevision;
+  const fontRevision = listFontRevision;
+  const size = aiPageSize();
+  const active = () => current === owner && revision === moduleRevision && fontRevision === listFontRevision;
   const back = () => { void aiHome(); };
   const refresh = { id: 1001, label: tr('refresh'), run: back };
   const lead: SessionColumns = { marker: '', title: tr('aiNew'), right: '' };
   try {
-    let result = await api.ai.chats(page);
-    while (page > 0 && !result.items.length && active()) result = await api.ai.chats(--page);
+    let result = await api.ai.chats(page, undefined, size);
+    while (page > 0 && !result.items.length && active()) result = await api.ai.chats(--page, undefined, size);
     if (!active()) return;
     const rows = result.items;
-    const selectedChat = () => rows[positions.ai.cursor - 2];
+    const stride = bridgeStride(result.size, aiFirstRow);
+    const selectedChat = () => rows[positions.ai.cursor - aiFirstRow];
     const columns = [lead, ...rows.map(aiColumns)];
     await showModuleList('ai', page, selected, {
-      items: columns.map(compactRow), columns,
-      count: rangeLabel(page * BRIDGE_PAGE_SIZE, rows.length, result.total), firstItem: 1,
+      items: columns.map(compactRow), columns, stride,
+      count: rangeLabel(page * stride.size, rows.length, result.total), firstItem: aiFirstRow - 1,
       onPreviousPage: page > 0 ? () => aiHome(page - 1, -1) : undefined,
-      onNextPage: result.hasMore ? () => aiHome(page + 1, 2) : undefined,
+      onNextPage: result.hasMore ? () => aiHome(page + 1, aiFirstRow) : undefined,
       menuActions: [refresh,
         { id: 1122, label: tr('aiOpenItem'), run: (up?: Up) => {
           const row = selectedChat();
@@ -2090,7 +2130,9 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
   selectThread(null);
   const owner = current;
   const revision = moduleRevision;
-  const active = () => current === owner && revision === moduleRevision;
+  const fontRevision = listFontRevision;
+  const size = readerPageSize();
+  const active = () => current === owner && revision === moduleRevision && fontRevision === listFontRevision;
   const refresh = { id: 1001, label: tr('refresh'), run: () => readerHome() };
   // The engines can change while the app runs (Marker installed, a CLI signed in): read them again
   // in the background, as Chat does for its features; the next document's menu uses them.
@@ -2098,10 +2140,10 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
   // The 'PDF conversion' setting for the list's menu row (2026-11-30), read beside the list.
   const setting = !mounted && readerDocs.pdfOptions ? readerDocs.readPdfSetting() : null;
   try {
-    let result = await readerDocs.list(page);
+    let result = await readerDocs.list(page, size);
     if (setting && await setting) phone?.render();
     // A removed document can empty the last page.
-    while (page > 0 && !result.items.length && !result.hasMore && active()) result = await readerDocs.list(--page);
+    while (page > 0 && !result.items.length && !result.hasMore && active()) result = await readerDocs.list(--page, size);
     if (!active()) return;
     const items = result.items;
     // A refresh in place keeps the cursor on the same document when the rows moved (2026-11-30).
@@ -2112,7 +2154,8 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
     // the pixel menu fonts show it. A menu-font change draws the list again (showModule).
     const columns = items.length ? items.map(item => readerColumns(item, { native: listText === 'native' })) : [{ marker: '', title: tr('readerEmpty'), right: '' }];
     // Row 0 (2026-11-30): '[Reader 2]' (documents never opened) and '1-8 of 12'.
-    const shown = await showModuleList('reader', page, selected, { columns, count: rangeLabel(page * BRIDGE_PAGE_SIZE, items.length, result.total),
+    const stride = bridgeStride(result.size, readerFirstRow);
+    const shown = await showModuleList('reader', page, selected, { columns, stride, count: rangeLabel(page * stride.size, items.length, result.total),
       unread: result.unread, firstItem: 0,
       // compactRow: the compact menu shortens the title and keeps [kind|when].
       items: columns.map(compactRow), headings: items.length ? undefined : [1],
@@ -2134,7 +2177,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
     // (2026-11-30: new pages from the bookmark, the folder or the phone, and deletes, show without a
     // gesture; Refresh in the long-press menu reads at once). One GET /api/reader/list each time.
     readerRetryTimer = setTimeout(() => {
-      if (current === shown && activeModule === 'reader' && !shown.paging && !modulePending) void readerHome(page, undefined, shown);
+      if (current === shown && activeModule === 'reader' && fontRevision === listFontRevision && !shown.paging && !modulePending) void readerHome(page, undefined, shown);
     }, items.some(item => item.status === 'converting') ? READER_RETRY_MS : READER_POLL_MS);
   } catch {
     if (!mounted && active()) await showModuleList('reader', page, 0, {
@@ -4388,7 +4431,11 @@ async function main() {
       const owner = current;
       await setListText(id as ReaderText);
       if (current !== owner) return;
-      if (owner?.kind === 'list' && owner.module && !modulePending) await showModule();
+      if (modulePending) {
+        cancelModuleSwitch();
+        modulePending = true;
+        await finishModuleSwitch(owner, moduleRevision);
+      } else if (owner?.kind === 'list' && owner.module) await showModule();
       else if (owner?.kind === 'text' && owner.listFonts) await redrawReaderSettings();
     },
     setReaderBackground: async id => {

@@ -121,3 +121,64 @@ test('the PDF tests on one attachment or body structure', () => {
   assert.equal(structureHasPdf({ type: 'multipart/mixed', childNodes: [{ type: 'text/plain' }, { type: 'image/png', parameters: { name: 'p.png' } }] }), false);
   assert.equal(structureHasPdf(undefined), false);
 });
+
+test('wide Chat and Gmail pages keep the total, unread and each row’s PDF mark', async t => {
+  const now = Date.now();
+  const ids = Array.from({ length: 45 }, (_, i) => `t${i + 1}`);
+  const unread = i => i % 3 === 0;
+  const pdf = i => i % 2 === 0;
+  const threadIds = selection => ({ threads: selection.map(id => ({ id })) });
+  const h = await bridge(t, {
+    beeper: url => {
+      if (url.pathname === '/v1/accounts') return Response.json([{ accountID: 'wa', network: 'WhatsApp' }]);
+      assert.equal(url.pathname, '/v1/chats', 'the list does not fetch individual chats');
+      const start = Number(url.searchParams.get('cursor') ?? 0), next = start + 12;
+      return Response.json({ items: ids.slice(start, next).map((id, k) => {
+        const i = start + k;
+        return { id, accountID: 'wa', title: id, preview: { timestamp: new Date(now - i * 1000).toISOString(),
+          attachments: pdf(i) ? [{ fileName: 'report.PDF' }] : [] }, unreadCount: unread(i) ? i + 1 : 0 };
+      }), hasMore: next < ids.length, oldestCursor: String(next) });
+    },
+    gmail: (route, params, options) => {
+      assert.equal(options.method, 'GET');
+      if (route === '/threads') {
+        if (params.get('labelIds') === 'UNREAD') return Response.json(threadIds(ids.filter((_, i) => unread(i))));
+        if (params.get('q')?.includes('filename:pdf')) return Response.json(threadIds(ids.filter((_, i) => pdf(i))));
+        return Response.json(threadIds(ids));
+      }
+      const i = ids.indexOf(route.split('/').at(-1));
+      assert.ok(i >= 0, route);
+      assert.equal(params.get('format'), 'metadata');
+      return Response.json({ messages: [{ internalDate: String(now - i * 1000), labelIds: ['INBOX'],
+        payload: { headers: [{ name: 'Subject', value: ids[i] }] } }] });
+    },
+  });
+  for (const [module, path] of [['chat', '/api/chat/list?networks=WhatsApp'], ['gmail', '/api/mail/threads?filter=work:INBOX']]) {
+    for (const raw of ['0', '-1', '1.5', '', 'garbage']) assert.equal((await h.get(`${path}&size=${raw}`)).status, 400);
+    if (module === 'chat') assert.equal((await h.get(`${path}&size=41`)).status, 400);
+    for (const [raw, size] of [[null, 8], [22, 22], [1, 1], [40, 40], ...(module === 'gmail' ? [[90, 40]] : [])]) {
+      // Let the initial background Beeper scan finish before checking exact totals.
+      let first;
+      for (let attempt = 0; attempt < 10; attempt++) {
+        first = (await h.get(`${path}${raw === null ? '' : `&size=${raw}`}`)).data;
+        if (first.totalExact && !first.loading) break;
+      }
+      const second = (await h.get(`${path}&page=1${raw === null ? '' : `&size=${raw}`}`)).data;
+      for (const [page, result] of [first, second].entries()) {
+        const end = Math.min(ids.length, (page + 1) * size), start = page * size;
+        assert.equal(result.size, raw === null ? undefined : size, module);
+        assert.deepEqual([result.total, result.totalExact, result.unread, result.hasMore], [45, true, 15, end < 45], module);
+        assert.deepEqual(result.items.map(item => item.id), ids.slice(start, end), module);
+        for (const [j, row] of result.items.entries()) {
+          const i = start + j;
+          assert.equal(row.unread, unread(i), row.id);
+          assert.equal(Boolean(row.hasPdf), pdf(i), row.id);
+          if (module === 'chat') assert.equal(row.unreadCount, unread(i) ? i + 1 : 0, row.id);
+        }
+      }
+    }
+  }
+  assert.equal(h.calls.beeper.filter(call => call === 'GET /v1/chats').length, 4, 'a single shared Beeper scan');
+  assert.equal(h.calls.gmail.filter(({ q }) => q?.includes('filename:pdf')).length, 1, 'a single Gmail PDF index');
+  assert.equal(h.calls.gmail.filter(({ route }) => route.startsWith('/threads/')).length, 45, 'one cached summary per visible thread');
+});

@@ -150,8 +150,9 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
       return { voice: true, modules: ['coding', 'email', 'chat', 'reader'], readerEngines: { text: true, marker: true, claude: true, codex: true }, readerArchive: true, readerPage: true, readerDelete: true };
     case 'GET /api/reader/list': {
       const rows = demoDocs.filter(doc => !doc.removed).sort((a, b) => b.addedAt - a.addedAt);
-      const start = Number(searchParams.get('page')) * 8;
-      return { ok: true, items: rows.slice(start, start + 8).map(demoDocItem), hasMore: rows.length > start + 8, total: rows.length,
+      const size = Number(searchParams.get('size') ?? 8);
+      const start = Number(searchParams.get('page')) * size;
+      return { ok: true, size, items: rows.slice(start, start + size).map(demoDocItem), hasMore: rows.length > start + size, total: rows.length,
         unread: rows.filter(doc => !doc.opened).length };
     }
     case 'GET /api/reader/doc': {
@@ -206,9 +207,10 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
     case 'GET /api/chat/list': {
       const networks = searchParams.get('networks');
       const rows = demoChat().filter(row => !networks || networks.split(',').includes(row.network));
-      const start = Number(searchParams.get('page')) * 8;
+      const size = Number(searchParams.get('size') ?? 8);
+      const start = Number(searchParams.get('page')) * size;
       // total/totalExact: row 0's '1-8 of 10' (2026-11-30), as a bridge that has read every chat.
-      return { items: rows.slice(start, start + 8), hasMore: rows.length > start + 8, unread: rows.filter(row => row.unread).length,
+      return { size, items: rows.slice(start, start + size), hasMore: rows.length > start + size, unread: rows.filter(row => row.unread).length,
         total: rows.length, totalExact: true };
     }
     case 'GET /api/chat/messages': {
@@ -242,7 +244,7 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
       const page = Number(searchParams.get('page'));
       const size = Number(searchParams.get('size')) || 8;
       const rows = demoMail().filter(row => row.labels.some(label => filter.has(`${row.account}:${label}`)));
-      return { items: rows.slice(page * size, (page + 1) * size).map(({ labels, ...row }) => row), hasMore: rows.length > (page + 1) * size,
+      return { size, items: rows.slice(page * size, (page + 1) * size).map(({ labels, ...row }) => row), hasMore: rows.length > (page + 1) * size,
         unread: rows.filter(row => row.unread).length, total: rows.length, totalExact: true };
     }
     case 'GET /api/mail/thread': {

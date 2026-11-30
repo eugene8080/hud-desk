@@ -11,6 +11,7 @@ import { DEFAULT_TRANSLATION_MODEL, localModelName, translateEnglish, translatio
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const ORIGIN = 'http://127.0.0.1:23373';
 const PAGE_SIZE = 8;
+const MAX_PAGE_SIZE = 40;
 const text = value => typeof value === 'string' ? value.trim() : '';
 const date = value => Date.parse(value) || 0;
 // Beeper's count of unread messages, for the row's '{N}' (Eugene, 2026-11-29). Only a whole
@@ -199,16 +200,30 @@ function retain(map, key, value) {
 
 function snapshot(load, refreshMs) {
   let value, error, pending, attemptedAt = -Infinity;
+  const progress = new Set();
   return {
     refresh() {
       if (!pending && Date.now() - attemptedAt >= refreshMs) {
         attemptedAt = Date.now();
-        pending = load(partial => { value ??= partial; }).then(next => {
+        pending = load(partial => {
+          if (value === undefined || value.partial) value = partial;
+          for (const notify of progress) notify();
+        }).then(next => {
           value = next;
           error = undefined;
         }, failure => { error = failure; }).finally(() => { pending = undefined; });
       }
       return pending;
+    },
+    async waitFor(enough, deadline) {
+      if (!pending || enough(value)) return;
+      let notify;
+      const available = new Promise(resolve => {
+        notify = () => { if (enough(value)) resolve(); };
+        progress.add(notify);
+      });
+      try { await before(Promise.race([pending, available]), deadline); }
+      finally { progress.delete(notify); }
     },
     get ready() { return value !== undefined; },
     read(fallback) {
@@ -282,22 +297,41 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
     },
     'GET /api/chat/list': async params => {
       const page = Number(params.get('page') ?? 0);
-      if (!Number.isSafeInteger(page) || page < 0) throw badRequest();
+      const rawSize = params.get('size');
+      const size = Number(rawSize ?? PAGE_SIZE);
+      if (!Number.isSafeInteger(page) || page < 0 || !Number.isSafeInteger(size) || size < 1 || size > MAX_PAGE_SIZE) throw badRequest();
       const networks = new Set((params.get('networks') ?? '').split(',').filter(Boolean));
-      await before(Promise.all(refresh(true)), Date.now() + coldWaitMs);
+      const start = page * size, end = start + size;
+      const deadline = Date.now() + coldWaitMs;
+      const waits = refresh(true);
+      const matchesNetwork = (item, catalog) => !networks.size || networks.has(catalog.get(item.account) ?? item.network);
+      if (rawSize === null) await before(Promise.all(waits), deadline);
+      else {
+        if (!accounts.ready) await before(accounts.refresh(), deadline);
+        const catalog = accounts.read(new Map());
+        // Return once this page and its next-page cue are known. The shared scan continues in
+        // the background for exact totals and unread counts, even if nobody opens the next page.
+        await chats.waitFor(snapshot => {
+          if (!snapshot) return false;
+          if (!snapshot.partial) return true;
+          if (!networks.size) return snapshot.items.size > end;
+          let matches = 0;
+          for (const item of snapshot.items.values()) if (matchesNetwork(item, catalog) && ++matches > end) return true;
+          return false;
+        }, deadline);
+      }
       const catalog = accounts.read(new Map());
       const { items, partial } = chats.read({ items: new Map(), partial: false });
-      const matches = [...items.values()].filter(item => !networks.size ||
-        networks.has(catalog.get(item.account) ?? item.network)).sort((a, b) => b.date - a.date);
-      const start = page * PAGE_SIZE;
+      const matches = [...items.values()].filter(item => matchesNetwork(item, catalog)).sort((a, b) => b.date - a.date);
       return {
+        ...(rawSize !== null && { size }),
         // hasPdf (2026-11-30): 'recent' = the chat's last message (Beeper's preview, part of every chat
         // list read) or the message batch the bridge last read for it (when it was opened), kept until
         // that chat is read again. A list poll never reads a chat's history.
-        items: matches.slice(start, start + PAGE_SIZE).map(({ id, title, date, unread, unreadCount, readOnly, account, network, previewPdf }) =>
+        items: matches.slice(start, end).map(({ id, title, date, unread, unreadCount, readOnly, account, network, previewPdf }) =>
           ({ id, title, date, unread, unreadCount, readOnly, network: catalog.get(account) ?? network ?? '',
             ...((previewPdf || pdfChats.get(id)) && { hasPdf: true }) })),
-        unread: matches.filter(item => item.unread).length, hasMore: start + PAGE_SIZE < matches.length || (partial && start < matches.length),
+        unread: matches.filter(item => item.unread).length, hasMore: end < matches.length || (partial && start < matches.length),
         // Row 0's '1-8 of 56' (Eugene, 2026-11-30): the chats matching the network filter. Exact once
         // every page of Beeper's chat list has been read; while the first read is still paging (or has
         // not answered within the cold wait) it is the count read so far, and the app shows '56+'. A

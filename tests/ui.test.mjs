@@ -234,7 +234,7 @@ const mailFixture = () => {
     labels: async () => [{ id: 'INBOX', name: 'Inbox', unread: Number(item.unread) }, { id: 'Label_1', name: 'Bulletins', unread: Number(item.unread) }],
     threads: async (filter, page, size = 8) => {
       requests.push({ filter: [...filter], page, size });
-      return { items: Array.from({ length: size }, (_, i) => ({ ...item, id: `page${page}-${i}`, subject: page ? `Page ${page} survey` : item.subject })), hasMore: page === 0, unread: Number(item.unread) };
+      return { size, items: Array.from({ length: size }, (_, i) => ({ ...item, id: `page${page}-${i}`, subject: page ? `Page ${page} survey` : item.subject })), hasMore: page === 0, unread: Number(item.unread) };
     },
     thread: async () => ({ subject: item.subject, messages }),
     read: async () => { item.unread = false; return { ok: true }; },
@@ -5768,8 +5768,8 @@ test('Email and Chat lists end their menus with the list font, pickers draw in i
   const h = await moduleHarness({ ...options, storage: { 'list-text': 'scientifica' } });
   await h.tap(); await h.debounce();
   assert.deepEqual(menuRows(h), [[1001, 'Refresh'], [1004, 'Font: Scientifica 5x11']]);
-  // 24 rows: row 0 and Filter by Label leave 22 for threads; the bridge sends at most 20 a page.
-  assert.equal(requests.at(-1).size, 20);
+  // 24 rows: row 0 and Filter by Label leave 22 for threads.
+  assert.equal(requests.at(-1).size, 22);
   await h.tap(); await h.debounce();
   assert.deepEqual(menuRows(h), [[1001, 'Refresh'], [1004, 'Font: Scientifica 5x11']]);
   assert.equal(h.pages.at(-1).containerTotalNum, 5);
@@ -6057,6 +6057,131 @@ test('Sessions toggle in a pixel-font list: Filter by Agent stays a tile page an
 // of unread at the left next to email/chat/sessions/reader. ie the email menu would read [Email 388]
 // HUD Desk 1.0.120. 1-10 of 16,454") ----
 const headText = h => container(h, 'head').content;
+
+test('module lists fill their menu font, page both ways and keep the position on a font change', async () => {
+  const expected = {
+    chat: { native: 8, terminus: 20, scientifica: 22 },
+    reader: { native: 8, terminus: 21, scientifica: 23 },
+    email: { native: 7, terminus: 19, scientifica: 21 },
+    ai: { native: 8, terminus: 20, scientifica: 22 },
+  };
+  for (const [module, sizes] of Object.entries(expected)) {
+    const total = 1040, first = { chat: 2, reader: 1, email: 3, ai: 2 }[module];
+    const { chat } = chatFixture(), { reader } = readerFixture(), { fixture: mail } = mailFixture();
+    mail.accounts = async () => [{ id: 'work', short: 'W', ok: true }, { id: 'home', short: 'H', ok: true }];
+    const calls = [], reads = [];
+    const list = (page, size) => {
+      calls.push([page, size]);
+      if (!size) size = 8;
+      const start = page * size;
+      const items = Array.from({ length: Math.min(size, total - start) }, (_, i) => {
+        const n = start + i + 1, name = `Record ${n}`;
+        return { id: `record-${n}`, title: name, subject: name, from: 'Desk', account: 'work', network: 'Signal',
+          opened: false, kind: 'pdf', source: 'folder', status: 'ready', engine: 'text', length: 10, position: 0,
+          date: Date.now() - n, addedAt: Date.now() - n, unread: true, unreadCount: 3, count: 1, hasPdf: true,
+          ...(module === 'ai' && { engine: 'local', updatedAt: Date.now() - n }) };
+      });
+      return { items, size, total, totalExact: true, unread: total, hasMore: start + size < total };
+    };
+    chat.list = async (_networks, page, size) => list(page, size);
+    reader.list = async (page, size) => list(page, size);
+    mail.threads = async (_filter, page, size) => list(page, size);
+    chat.read = mail.read = async id => { reads.push(id); return { ok: true }; };
+    const ai = { chats: async (page, _item, size) => list(page, size) };
+    const h = await moduleHarness({ capabilities: { modules: ['coding', module], ...(module === 'ai' && { ai: ['local'] }) },
+      storage: { module }, chat, reader, mail, ai });
+    assert.deepEqual(calls.at(-1), [0, sizes.native], module);
+    assert.equal(countLabel(h), `1-${sizes.native} of 1,040`, module);
+    if (module === 'ai') assert.equal(container(h, 'body').content.split('\n')[0].trim(), 'New chat');
+    const expectPixels = (font, count) => {
+      const layout = fineExports.fineListLayout(font);
+      const model = { head: { button: '', title: '', count }, rows: [] };
+      const pixels = listScreen(h);
+      const target = fineExports.fineListBase(model, font);
+      const crop = px => Array.from({ length: layout.line }, (_, i) => [...px.slice((layout.top + i) * 576 + 440, (layout.top + i + 1) * 576)]);
+      assert.deepEqual(crop(pixels), crop(target), `${module} ${font} range ${count}`);
+      const y = layout.top + (layout.rows - 1) * layout.line;
+      assert.ok(litIn(pixels, layout.titleX, 360, y, y + layout.line), `${module} ${font} last title`);
+      if (module !== 'ai') assert.ok(litIn(pixels, layout.markerX, layout.titleX, y, y + layout.line), `${module} ${font} last unread mark`);
+    };
+    await h.phone().setMenuFont('terminus');
+    assert.deepEqual(calls.at(-1), [0, sizes.terminus], module);
+    expectPixels('terminus', `1-${sizes.terminus} of 1,040`);
+    for (let i = 0; i < 22; i++) await h.scroll('down');
+    assert.deepEqual(calls.at(-1), [1, sizes.terminus], module);
+    expectPixels('terminus', `${sizes.terminus + 1}-${sizes.terminus * 2} of 1,040`);
+
+    await h.phone().setMenuFont('scientifica');
+    assert.deepEqual(calls.at(-1), [0, sizes.scientifica], module);
+    expectPixels('scientifica', `1-${sizes.scientifica} of 1,040`);
+    // Reader and AI Chat land on the first item of page two. Chat and Email land on a control.
+    const remappedCursor = module === 'reader' || module === 'ai' ? first + sizes.terminus : 1;
+    assert.deepEqual(cursorRows(listScreen(h), 'scientifica'), [remappedCursor], module);
+    await h.menu(1001);
+    assert.deepEqual(calls.at(-1), [0, sizes.scientifica], module);
+    assert.deepEqual(cursorRows(listScreen(h), 'scientifica'), [remappedCursor], module);
+    for (let i = 0; i < 24 && calls.at(-1)[0] === 0; i++) await h.scroll('down');
+    assert.deepEqual(calls.at(-1), [1, sizes.scientifica], module);
+    for (let i = 0; i < (module === 'ai' ? 3 : 2); i++) await h.scroll('up');
+    assert.deepEqual(calls.at(-1), [0, sizes.scientifica], module);
+    assert.deepEqual(cursorRows(listScreen(h), 'scientifica'), [23], module);
+    assert.deepEqual(reads, []);
+  }
+});
+
+test('a partial Chat page fills in place before swipes can skip its missing rows', async () => {
+  const { chat, rows } = chatFixture();
+  let complete = false;
+  const requests = [];
+  chat.list = async (_networks, page, size) => {
+    requests.push([page, size]);
+    const chatRows = Array.from({ length: 25 }, (_, i) => ({ ...rows[0], id: `partial-${i}`, title: `Chat ${i}` }));
+    return { size, items: chatRows.slice(page * size, complete ? (page + 1) * size : 3), hasMore: page === 0,
+      total: complete ? 25 : 3, unread: 3, totalExact: complete };
+  };
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat', 'list-text': 'scientifica' }, chat });
+  assert.deepEqual(requests, [[0, 22]]);
+  for (let i = 0; i < 5; i++) await h.scroll('down');
+  assert.deepEqual(requests, [[0, 22]]);
+  assert.deepEqual(cursorRows(listScreen(h), 'scientifica'), [4]);
+  const pages = h.pages.length;
+  complete = true;
+  await h.debounce();
+  assert.deepEqual(requests, [[0, 22], [0, 22]]);
+  assert.equal(h.pages.length, pages, 'filled the mounted list');
+  assert.deepEqual(cursorRows(listScreen(h), 'scientifica'), [4]);
+  for (let i = 0; i < 20; i++) await h.scroll('down');
+  assert.deepEqual(requests.at(-1), [1, 22]);
+});
+
+test('older bridges keep their page stride in a pixel font and in the row-zero range', async () => {
+  const { chat } = chatFixture(), { reader } = readerFixture(), { fixture: mail } = mailFixture();
+  for (const [module, legacySize] of [['chat', 8], ['reader', 8], ['email', 20], ['ai', 8]]) {
+    const list = page => ({
+      total: 45, hasMore: (page + 1) * legacySize < 45, unread: 45, loading: false,
+      items: Array.from({ length: Math.min(legacySize, 45 - page * legacySize) }, (_, i) => ({
+        id: `older-${page}-${i}`, title: 'Older entry', subject: 'Older mail', from: 'Desk', account: 'work', network: 'Signal',
+        kind: 'text', status: 'ready', opened: false, unread: true, date: Date.now(), addedAt: Date.now(),
+        ...(module === 'ai' && { engine: 'local', updatedAt: Date.now() }),
+      })),
+    });
+    chat.list = async (_networks, page) => list(page);
+    reader.list = async page => list(page);
+    mail.threads = async (_filter, page) => list(page);
+    const ai = { chats: async page => list(page) };
+    const h = await moduleHarness({ capabilities: { modules: ['coding', module], ...(module === 'ai' && { ai: ['local'] }) },
+      storage: { module, 'list-text': 'scientifica' }, chat, reader, mail, ai });
+    const first = module === 'reader' ? 1 : 2;
+    for (let i = 0; i < first + legacySize; i++) await h.scroll('down');
+    const { top, line } = fineExports.fineListLayout('scientifica');
+    const expected = fineExports.fineListBase({ head: { button: '', title: '', count: `${legacySize + 1}-${legacySize * 2} of 45` }, rows: [] }, 'scientifica');
+    const pixels = listScreen(h);
+    for (let y = top; y < top + line; y++) {
+      assert.deepEqual([...pixels.slice(y * 576 + 440, (y + 1) * 576)], [...expected.slice(y * 576 + 440, (y + 1) * 576)], module);
+    }
+  }
+});
+
 // An Email bridge answering with a chosen total (56 threads by default), 388 unread. count: threads on
 // the page (default: a full page while threads remain); old: answer as a bridge before 2026-11-30.
 function totalMail(answer) {

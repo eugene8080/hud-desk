@@ -104,6 +104,29 @@ test('Reader: the list pages 8 at a time, newest added first', async t => {
   assert.deepEqual((await get('/api/reader/list?page=2')).data.items, []);
 });
 
+test('Reader: a requested page size uses the same stride, total and unread on every page', async t => {
+  let clock = 1_000;
+  const { get, post } = await serve(t, { readerOptions: { dir: tempDir(t), engines: noEngines, now: () => clock++ } });
+  const ids = [];
+  for (let n = 0; n < 43; n++) {
+    const { data } = await post('/api/reader/add', { text: `Document ${n}` });
+    ids.unshift(data.id);
+    if (n % 2 === 0) await post('/api/reader/position', { id: data.id, position: 1 });
+  }
+  for (const size of [1, 23, 40]) {
+    for (const page of [0, 1]) {
+      const { data } = await get(`/api/reader/list?page=${page}&size=${size}`);
+      const start = page * size, end = start + size;
+      assert.deepEqual([data.size, data.total, data.unread, data.hasMore], [size, 43, 21, end < 43]);
+      assert.deepEqual(data.items.map(item => item.id), ids.slice(start, end));
+      assert.deepEqual(data.items.map(item => item.opened), data.items.map((_, i) => (start + i) % 2 === 0));
+    }
+  }
+  for (const raw of ['0', '41', '-1', '2.5', '', 'x']) {
+    assert.deepEqual(await get(`/api/reader/list?size=${raw}`), { status: 400, data: { ok: false, error: 'bad size' } });
+  }
+});
+
 test('Reader: a link answers at once, the doc is 409 while converting, then the article is ready', async t => {
   let release;
   const gate = new Promise(resolve => { release = resolve; });
