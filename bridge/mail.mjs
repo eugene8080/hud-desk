@@ -21,6 +21,9 @@ const GMAIL_SYSTEM_LABELS = new Map([
   ['CATEGORY_UPDATES', 'Updates'],
   ['CATEGORY_FORUMS', 'Forums'],
 ]);
+const isCategory = label => label !== 'INBOX' && GMAIL_SYSTEM_LABELS.has(label);
+const THREAD_IDS_PER_PAGE = 500;
+const CATEGORY_UNREAD_PAGES = 10;
 // Keyboard actions on a thread (Eugene, 2026-11-27). Each maps to one allowlisted Gmail call;
 // 'unarchive' and 'untrash' are the undo (z) of 'archive' and 'trash'.
 const ACTIONS = {
@@ -183,19 +186,35 @@ function snapshot(load, refreshMs) {
   };
 }
 
-async function listIds(gmail, search, label) {
-  const ids = new Set();
+async function* threadPages(gmail, search, labels) {
   let pageToken;
   do {
-    const query = { maxResults: '500', fields: 'threads(id),nextPageToken' };
-    if (search) query.q = search;
-    if (label) query.labelIds = label;
-    if (pageToken) query.pageToken = pageToken;
+    const query = new URLSearchParams({ maxResults: String(THREAD_IDS_PER_PAGE), fields: 'threads(id),nextPageToken' });
+    if (search) query.set('q', search);
+    for (const label of labels) query.append('labelIds', label);
+    if (pageToken) query.set('pageToken', pageToken);
     const page = await gmail('GET', '/threads', { query });
-    for (const thread of page.threads ?? []) if (id(thread.id)) ids.add(thread.id);
+    yield page;
     pageToken = page.nextPageToken;
   } while (pageToken);
+}
+
+async function listIds(gmail, search, labels = []) {
+  const ids = new Set();
+  for await (const page of threadPages(gmail, search, labels)) {
+    for (const thread of page.threads ?? []) if (id(thread.id)) ids.add(thread.id);
+  }
   return ids;
+}
+
+async function countCategoryUnread(gmail, label) {
+  const ids = new Set();
+  let pages = 0;
+  for await (const page of threadPages(gmail, '', ['INBOX', label, 'UNREAD'])) {
+    for (const thread of page.threads ?? []) if (id(thread.id)) ids.add(thread.id);
+    if (++pages === CATEGORY_UNREAD_PAGES && page.nextPageToken) return { ids, exact: false };
+  }
+  return { ids, exact: true };
 }
 
 function pool(limit) {
@@ -254,7 +273,7 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
     const unread = snapshot(async () => {
       const started = revision;
       // An older unread message can belong to a thread with a recent read reply.
-      const ids = await listIds(gmail, '', 'UNREAD');
+      const ids = await listIds(gmail, '', ['UNREAD']);
       for (const [threadId, readAt] of recentlyRead) {
         if (readAt > started) ids.delete(threadId);
         else recentlyRead.delete(threadId);
@@ -269,15 +288,38 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
         .sort((a, b) => a.name.localeCompare(b.name));
       const visible = [...system, ...user];
       const counts = await Promise.all(visible.map(async label => {
-        const category = label.id !== 'INBOX' && GMAIL_SYSTEM_LABELS.has(label.id);
-        const fields = category ? 'threadsUnread,threadsTotal' : 'threadsUnread';
+        const category = isCategory(label.id);
+        const fields = category ? 'threadsTotal' : 'threadsUnread';
         const detail = await gmail('GET', `/labels/${label.id}`, { query: { fields } });
         // Zero unread can still mean a full category. Hide it only if Gmail confirms zero threads.
         if (category && detail.threadsTotal === 0) return null;
-        return { id: label.id, name: label.name, unread: detail.threadsUnread ?? 0 };
+        return { id: label.id, name: label.name, unread: category ? 0 : detail.threadsUnread ?? 0 };
       }));
       return counts.filter(label => label !== null);
     }, refreshMs);
+    // A slow category intersection must not hold up the ordinary label catalog. Cache counts
+    // separately, and share the same refresh interval and Gmail concurrency limit.
+    let removedDuringCategoryScan;
+    const categoryCounts = snapshot(async () => {
+      const removed = removedDuringCategoryScan = new Set();
+      try {
+        await labels.refresh();
+        const counts = await Promise.all((labels.read() ?? []).filter(label => isCategory(label.id)).map(async label => {
+          try { return [label.id, await countCategoryUnread(gmail, label.id)]; }
+          catch { return null; }
+        }));
+        const ready = new Map(counts.filter(count => count !== null));
+        for (const count of ready.values()) for (const threadId of removed) count.ids.delete(threadId);
+        return ready;
+      } finally { removedDuringCategoryScan = undefined; }
+    }, refreshMs);
+
+    function removeCategoryUnread(threadId) {
+      removedDuringCategoryScan?.add(threadId);
+      try {
+        for (const count of categoryCounts.read()?.values() ?? []) count.ids.delete(threadId);
+      } catch { /* Next snapshot reconciles. */ }
+    }
     // Threads with a PDF attachment in the window (2026-11-30, Eugene: 'it's not obvious that the
     // emails ... have pdf attachments'): one read-only threads.list with Gmail's own filename:pdf search,
     // ids only, paged like the other lists and refreshed with them (refreshSeconds). The list rows get
@@ -292,7 +334,8 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
     const selections = new Map();
     function labelIndex(label, query) {
       const key = query ? `${label}:${query}` : label;
-      if (!selections.has(key)) selections.set(key, snapshot(() => listIds(gmail, query ? `${search} (${query})` : search, label), refreshMs));
+      const required = isCategory(label) ? ['INBOX', label] : [label];
+      if (!selections.has(key)) selections.set(key, snapshot(() => listIds(gmail, query ? `${search} (${query})` : search, required), refreshMs));
       const index = selections.get(key);
       index.label = label;
       index.usedAt = Date.now();
@@ -399,9 +442,10 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
           try {
             const changed = unreadLabels.get(threadId);
             for (const label of labels.read() ?? []) {
-              if (changed?.has(label.id)) label.unread = Math.max(0, label.unread - 1);
+              if (!isCategory(label.id) && changed?.has(label.id)) label.unread = Math.max(0, label.unread - 1);
             }
           } catch { /* Next snapshot reconciles. */ }
+          removeCategoryUnread(threadId);
           labels.invalidate();
           unreadLabels.set(threadId, new Set());
           return { ok: true };
@@ -476,7 +520,7 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
       else await gmail('POST', `/threads/${threadId}/modify`, { query: { fields: 'id' }, body: change });
       revision++;
       const cached = metadata.get(threadId)?.value;
-      const inbox = [...selections.values()].filter(index => index.label === 'INBOX');
+      const inbox = [...selections.values()].filter(index => index.label === 'INBOX' || isCategory(index.label));
       if (action === 'archive') forget(threadId, inbox);
       else if (action === 'trash') { forget(threadId, indexes()); try { unread.read()?.delete(threadId); } catch { /* reload */ } }
       else if (action === 'unarchive') await reload(inbox);
@@ -486,6 +530,8 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
         try { unread.read()?.add(threadId); } catch { /* reload */ }
         if (cached) cached.unread = true;
       } else if (cached) cached.starred = action === 'star';
+      if (action === 'archive' || action === 'trash') removeCategoryUnread(threadId);
+      if (action === 'unread' || action === 'unarchive' || action === 'untrash') categoryCounts.invalidate();
       labels.invalidate();
       return { ok: true };
     }
@@ -538,7 +584,7 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
     }
 
     return [account.id, {
-      id: account.id, short: account.short, address: account.address, health, labels, labelIndex, order, unread, recentlyRead,
+      id: account.id, short: account.short, address: account.address, health, labels, categoryCounts, labelIndex, order, unread, recentlyRead,
       summary, open, mark, sortDate, selections, act, compose, send, image, pdf, pdfs,
     }];
   }));
@@ -679,9 +725,20 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
       });
     },
     'GET /api/mail/labels': async query => {
-      const { labels } = accountOf(query.get('account'));
-      await warm([labels], Date.now() + coldWaitMs);
-      return labels.read() ?? [];
+      const { labels, categoryCounts } = accountOf(query.get('account'));
+      const deadline = Date.now() + coldWaitMs;
+      await warm([labels], deadline);
+      const catalog = labels.read() ?? [];
+      if (!categoryCounts || !catalog.some(label => isCategory(label.id))) return catalog;
+      await warm([categoryCounts], deadline);
+      let counts;
+      try { counts = categoryCounts.read(); } catch { /* Keep labels selectable after a count error. */ }
+      return catalog.map(label => {
+        if (!isCategory(label.id)) return label;
+        const count = counts?.get(label.id);
+        return count ? { ...label, unread: count.ids.size, ...(!count.exact && { unreadExact: false }) }
+          : { ...label, unreadPending: true };
+      });
     },
     'GET /api/mail/threads': listThreads,
     'GET /api/mail/thread': query => accountOf(query.get('account')).open(threadId(query.get('id'))),

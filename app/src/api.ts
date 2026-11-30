@@ -104,7 +104,7 @@ type Limit = UsageLimit | null;
 export type Usage = Record<string, { provider?: string; status: string; error?: string | null; session?: Limit; weekly?: Limit; monthly?: Limit }>;
 // address: the mailbox address (bridges before 1.0.62 send only the short letter).
 export type MailAccount = { id: string; short: string; address?: string; ok: boolean; error?: string };
-export type MailLabel = { id: string; name: string; unread: number };
+export type MailLabel = { id: string; name: string; unread: number; unreadExact?: boolean; unreadPending?: boolean };
 // hasPdf (2026-11-30): the thread has a PDF attachment (Gmail's filename:pdf list; IMAP body structures).
 export type MailThread = { account: string; id: string; from: string; subject: string; date: number; unread: boolean; count: number; starred?: boolean; hasPdf?: boolean };
 // Keyboard actions on a thread (2026-11-27); 'unarchive'/'untrash' undo 'archive'/'trash'.

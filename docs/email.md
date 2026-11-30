@@ -42,7 +42,7 @@ Open the consent URL printed in the terminal and sign in to the configured mailb
 | --- | --- |
 | `GET /api/capabilities` | Voice support and `modules`. Coding is always listed. A valid mail block adds Email. |
 | `GET /api/mail/accounts` | Account aliases and connection status. |
-| `GET /api/mail/labels?account=work` | For Gmail API accounts, Inbox first, then available categories (Primary, Promotions, Social, Updates and Forums), then user labels by name. Counts come from Gmail's `threadsUnread`. Categories with a reported `threadsTotal` of zero are omitted. IMAP lists its mailbox labels or folders. |
+| `GET /api/mail/labels?account=work` | For Gmail API accounts, Inbox first, then available categories (Primary, Promotions, Social, Updates and Forums), then user labels by name. Inbox and user labels use Gmail's `threadsUnread`. Category counts cover unread threads in Inbox, across all dates. Categories with a reported `threadsTotal` of zero are omitted. IMAP lists its mailbox labels or folders. |
 | `GET /api/mail/threads?filter=work:INBOX,work:Label_123&page=0&size=8` | Union of the chosen labels, deduplicated by account and thread. Includes newest-first summaries, `hasMore`, the total unread in the configured window, `total` (the threads of the filter in the window: every thread the list can page through) and `totalExact` (false while the thread order or a label index is still loading; `total` is then the count loaded so far). Pages start at 0 and sizes default to 8 and cap at 20. An item has `hasPdf: true` when the thread has a PDF attachment (2026-11-30; absent otherwise); the glasses show ` *PDF*` after the row's title (below). |
 | `GET /api/mail/thread?account=work&id=<thread-id>` | Thread subject and cleaned plain-text messages, oldest first. This operation only reads. |
 | `POST /api/mail/read` with `{"account":"work","threadId":"<thread-id>"}` | Clears UNREAD on the entire thread and returns `{"ok":true}`. Repeating the operation is safe. |
@@ -96,8 +96,18 @@ loading its id lists, and with a bridge before 2026-11-30 (no total), row 0 show
 opens the label picker. It defaults to Inbox,
 shows each account with the unread counts for its labels, and saves multiple
 selections. Gmail API categories appear after Inbox on the glasses and phone,
-with names in the app's language. The lists and their totals use the same
-date window for categories as for other labels. Done returns to the list.
+with names in the app's language. Each category lists its Inbox threads within
+the usual date window. Selecting multiple filters shows their union, so adding
+Inbox shows the full Inbox and adding a user label can include archived threads.
+A category unread count covers all dates. `—` means the count is unavailable
+yet, and `+` means the bridge reached its scan limit. Done returns to the list.
+
+The bridge refreshes category counts on the label refresh timer using
+`threads.list` with repeated `labelIds` for Inbox, the category and Unread.
+Each category uses up to ten ID-only pages of 500 threads. A full scan for five
+categories costs up to 50 page requests per account per refresh, plus five
+category label-detail requests for visibility. If page ten has a next-page
+token, the picker shows the number of unique threads counted so far with `+`.
 
 When voice is available, hold in the label picker and speak. The voice page
 shows a live caption. Release to apply the search and return to the picker.

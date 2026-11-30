@@ -52,15 +52,16 @@ function fixture(categories = []) {
       return Response.json({ threadsTotal: members.length, threadsUnread: members.filter(id => unread.has(id)).length });
     }
     if (route === '/threads') {
-      const label = searchParams.get('labelIds');
-      if (label === 'UNREAD') return Response.json({ threads: [...unread].map(id => ({ id })) });
-      if (searchParams.get('q') === 'newer_than:30d filename:pdf') return Response.json({});
-      assert.equal(searchParams.get('q'), 'newer_than:30d');
-      const ids = label ? labels.get(label) : ['newest', 'middle', 'oldest'];
-      if (!label && !searchParams.has('pageToken')) {
+      const required = searchParams.getAll('labelIds');
+      const q = searchParams.get('q');
+      if (q === 'newer_than:30d filename:pdf') return Response.json({});
+      assert.equal(q, required.includes('UNREAD') ? null : 'newer_than:30d');
+      const ids = ['newest', 'middle', 'oldest'].filter(id => required.every(label =>
+        label === 'UNREAD' ? unread.has(id) : labels.get(label)?.includes(id)));
+      if (!required.length && !searchParams.has('pageToken')) {
         return Response.json({ threads: [{ id: 'newest' }], nextPageToken: 'fixture-next' });
       }
-      return Response.json({ threads: (label ? ids : ids.slice(1)).map(id => ({ id })) });
+      return Response.json({ threads: (required.length ? ids : ids.slice(1)).map(id => ({ id })) });
     }
     if (route === '/threads/newest/modify') {
       assert.equal(options.body, '{"removeLabelIds":["UNREAD"]}');
@@ -194,7 +195,7 @@ test('Mail unions and pages labels in newest-first order, fetches visible header
   assert.equal((await get('/api/mail/labels?account=work')).data[0].unread, 0);
 });
 
-test('Gmail categories follow Inbox in Gmail picker order and filter threads by their system ID', async t => {
+test('Gmail categories follow Inbox in picker order and intersect their system ID with Inbox', async t => {
   const example = fixture([
     ['CATEGORY_FORUMS', ['middle']], ['CATEGORY_SOCIAL', ['oldest']], ['CATEGORY_UPDATES', ['middle']],
     ['CATEGORY_PROMOTIONS', ['oldest', 'middle']], ['CATEGORY_PERSONAL', ['newest']],
@@ -203,8 +204,8 @@ test('Gmail categories follow Inbox in Gmail picker order and filter threads by 
   assert.deepEqual((await get('/api/mail/labels?account=work')).data, [
     { id: 'INBOX', name: 'Inbox', unread: 1 },
     { id: 'CATEGORY_PERSONAL', name: 'Primary', unread: 1 },
-    { id: 'CATEGORY_PROMOTIONS', name: 'Promotions', unread: 1 },
-    { id: 'CATEGORY_SOCIAL', name: 'Social', unread: 1 },
+    { id: 'CATEGORY_PROMOTIONS', name: 'Promotions', unread: 0 },
+    { id: 'CATEGORY_SOCIAL', name: 'Social', unread: 0 },
     { id: 'CATEGORY_UPDATES', name: 'Updates', unread: 0 },
     { id: 'CATEGORY_FORUMS', name: 'Forums', unread: 0 },
     { id: 'Label_3', name: 'A fixture', unread: 0 },
@@ -213,12 +214,71 @@ test('Gmail categories follow Inbox in Gmail picker order and filter threads by 
   const { status, data } = await get('/api/mail/threads?filter=work:CATEGORY_PROMOTIONS&size=1');
   assert.equal(status, 200);
   assert.deepEqual(data.items.map(item => item.id), ['middle']);
-  assert.deepEqual([data.unread, data.total, data.totalExact, data.hasMore], [1, 2, true, true]);
-  const { data: second } = await get('/api/mail/threads?filter=work:CATEGORY_PROMOTIONS&size=1&page=1');
-  assert.deepEqual(second.items.map(item => item.id), ['oldest']);
-  assert(example.calls.some(call => call.route === '/threads' && call.searchParams.get('labelIds') === 'CATEGORY_PROMOTIONS'));
-  assert(example.calls.some(call => call.route === '/labels/CATEGORY_PROMOTIONS' && call.searchParams.get('fields') === 'threadsUnread,threadsTotal'));
+  assert.deepEqual([data.unread, data.total, data.totalExact, data.hasMore], [0, 1, true, false]);
+  const { data: mixed } = await get('/api/mail/threads?filter=work:CATEGORY_PROMOTIONS,work:Label_2');
+  assert.deepEqual(mixed.items.map(item => item.id), ['newest', 'middle', 'oldest']);
+  const { data: inbox } = await get('/api/mail/threads?filter=work:INBOX,work:CATEGORY_PROMOTIONS');
+  assert.deepEqual(inbox.items.map(item => item.id), ['newest', 'middle']);
+  const labelQueries = example.calls.filter(call => call.route === '/threads' && call.searchParams.get('q') === 'newer_than:30d')
+    .map(call => call.searchParams.getAll('labelIds'));
+  assert.deepEqual(labelQueries.filter(ids => ids.length), [['INBOX', 'CATEGORY_PROMOTIONS'], ['Label_2'], ['INBOX']]);
+  assert(example.calls.some(call => call.route === '/labels/CATEGORY_PROMOTIONS' && call.searchParams.get('fields') === 'threadsTotal'));
   assert(example.calls.filter(call => call.route.startsWith('/labels') || call.route.startsWith('/threads')).every(call => call.method === 'GET'));
+  const countScans = () => example.calls.filter(call => call.searchParams.getAll('labelIds').length === 3).length;
+  const before = countScans();
+  assert.equal((await get('/api/mail/read', { method: 'POST', body: { account: 'work', threadId: 'newest' } })).status, 200);
+  assert.equal((await get('/api/mail/labels?account=work')).data[1].unread, 0);
+  assert.equal(countScans(), before, 'marking read updates the cached category count without a rescan');
+});
+
+test('category unread intersections paginate to ten pages, deduplicate IDs, and cache the result', async t => {
+  const example = fixture([['CATEGORY_PROMOTIONS', ['middle']], ['CATEGORY_PERSONAL', ['newest']]]);
+  const pages = [];
+  const get = await serve(t, config, { ...example, transport: (url, options) => {
+    const { pathname, searchParams } = new URL(url);
+    const labels = searchParams.getAll('labelIds');
+    if (!pathname.endsWith('/threads') || labels.length !== 3) return example.transport(url, options);
+    assert.equal(options.method, 'GET');
+    assert.equal(searchParams.get('q'), null);
+    assert.equal(searchParams.get('maxResults'), '500');
+    assert.equal(searchParams.get('fields'), 'threads(id),nextPageToken');
+    const category = labels[1];
+    assert.deepEqual(labels, ['INBOX', category, 'UNREAD']);
+    const page = Number(searchParams.get('pageToken') ?? 0);
+    pages.push([category, page]);
+    if (category === 'CATEGORY_PERSONAL') {
+      return Response.json(page ? { threads: [{ id: 'old' }, { id: 'same' }] }
+        : { threads: [{ id: 'same' }], nextPageToken: '1' });
+    }
+    return Response.json({ threads: Array.from({ length: 500 }, (_, i) => ({ id: `promo-${page * 500 + i}` })),
+      nextPageToken: String(page + 1) });
+  } });
+  const path = '/api/mail/labels?account=work';
+  const { data } = await get(path);
+  assert.deepEqual(data.slice(0, 3), [
+    { id: 'INBOX', name: 'Inbox', unread: 1 },
+    { id: 'CATEGORY_PERSONAL', name: 'Primary', unread: 2 },
+    { id: 'CATEGORY_PROMOTIONS', name: 'Promotions', unread: 5000, unreadExact: false },
+  ]);
+  assert.deepEqual((await get(path)).data, data);
+  assert.deepEqual(pages.filter(([label]) => label === 'CATEGORY_PERSONAL').map(([, page]) => page), [0, 1]);
+  assert.deepEqual(pages.filter(([label]) => label === 'CATEGORY_PROMOTIONS').map(([, page]) => page), Array.from({ length: 10 }, (_, i) => i));
+});
+
+test('a cold category count leaves the catalog available and fills on a later read', async t => {
+  const example = fixture([['CATEGORY_PERSONAL', ['newest']]]);
+  let finish;
+  const delayed = new Promise(resolve => { finish = resolve; });
+  const get = await serve(t, config, { ...example, transport: (url, options) => {
+    if (new URL(url).searchParams.getAll('labelIds').length === 3) return delayed.then(() => example.transport(url, options));
+    return example.transport(url, options);
+  } }, 100);
+  const path = '/api/mail/labels?account=work';
+  const { data } = await get(path);
+  assert.deepEqual(data.slice(0, 2), [{ id: 'INBOX', name: 'Inbox', unread: 1 },
+    { id: 'CATEGORY_PERSONAL', name: 'Primary', unread: 0, unreadPending: true }]);
+  finish();
+  assert.deepEqual((await get(path)).data[1], { id: 'CATEGORY_PERSONAL', name: 'Primary', unread: 1 });
 });
 
 test('Gmail category visibility skips absent labels and explicit zero totals', async t => {
