@@ -43,6 +43,7 @@ const hints = load('footer-hint.ts', { require: () => i18n });
 const usageReset = load('usage-reset.ts', { require: () => i18n });
 const mail = load('mail.ts', { require: name => ({ './i18n': i18n, './session-list': list, './api': { api: {} } })[name] });
 const chat = load('chat.ts', { require: name => ({ './i18n': i18n, './mail': mail, './api': { api: {} }, './session-list': list })[name] });
+const filters = load('filters.ts', { require: () => i18n });
 const reader = load('reader-module.ts', { TextEncoder, require: name => ({ './i18n': i18n, './api': { api: {} }, './chat': chat, './session-list': list })[name] });
 
 const LANGS = ['en', 'zh-Hans', 'zh-Hant', 'fr', 'de', 'it', 'ja', 'ko', 'es'];
@@ -204,13 +205,33 @@ test('the filter rows show their title whole beside the right label, and list ro
       'mailFilterAddress', 'mailNoMatches', 'finderNoMatch', 'loadingShort', 'commandQuickOpen', 'commandRecent', 'commandCompose',
       'commandFind', 'keysTitle', 'smallerFonts', 'brightnessTitle', 'compareFonts', 'compareBackgrounds', 'newTitle', 'step1', 'launch',
       'cancel', 'chatEmpty', 'readerEmpty', 'readerUnavailable', 'readerUntitled'].map(key => t(key));
-    // The pickers' Sessions toggle row, each of its three values.
-    rows.push(...['originAll', 'originOrca', 'originOutside'].map(key => t('sessionsToggle', t(key))));
     rows.push(t('mailSearchResult', 'Receipts'), t('commandGoTo', t('moduleEmail')), `[x] ${t('allWorkspaces')}`, `[x] ${t('chatAllNetworks')}`,
       t('unavailableSuffix', 'porttracker'), t('step2', 'porttracker'), t('step3', 'Codex'), t('step4'));
     for (const row of rows) {
       expect(within('list row', lang, row, w(` ${row}`), ROW), `${lang}: '${row}' is ${w(row)} px`);
       expect(bytes(row) <= LIST_BYTES, `${lang}: '${row}' bytes`);
+    }
+  });
+  assert.deepEqual(problems, []);
+});
+
+// The pickers' Sessions row (2026-11-30): all three choices with brackets on the current one,
+// 'Sessions: All [Orca] Outside Orca'. A native picker row is '> ' and the row, cut at 48 bytes
+// (main.ts compatibilityText); a pixel-font picker row starts at itemX and is cut with '…' at the
+// right edge (fine-text.ts fineListBase). Either cut would lose a bracket: neither may happen.
+test('the Sessions toggle row fits every picker with its brackets, in every state and language', () => {
+  const problems = [], expect = (ok, message) => { if (!ok) problems.push(message); };
+  for (const lang of LANGS) inLang(lang, () => {
+    for (const origin of filters.SESSION_ORIGINS) {
+      const row = filters.originToggleRow(origin);
+      const chosen = `[${filters.originLabel(origin)}]`;
+      expect(row.split('[').length === 2 && row.split(']').length === 2 && row.includes(chosen), `${lang}: '${row}' brackets ${chosen}`);
+      expect(within('sessions toggle (native)', lang, row, w(`> ${row}`), ROW), `${lang}: '> ${row}' is ${w(`> ${row}`)} of ${ROW} px`);
+      expect(bytes(row) <= list.COMPACT_ROW_BYTES, `${lang}: '${row}' is ${bytes(row)} of ${list.COMPACT_ROW_BYTES} bytes`);
+      for (const font of fine.FINE_FONTS) {
+        const L = fine.fineListLayout(font);
+        expect(fine.fineListTitle(row, L.right - L.itemX, font, false) === row, `${lang} ${font}: '${row}' is cut`);
+      }
     }
   });
   assert.deepEqual(problems, []);

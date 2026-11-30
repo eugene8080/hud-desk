@@ -15,9 +15,14 @@ up the sessions list". Worker session-source.
   own app and Filter by Agent already keeps it apart (Hermes Agent lists only Hermes), so it is not a
   fourth choice. A Hermes session running in an Orca pane still has a `hermes:` handle (the gateway's
   row replaces the pane's) and counts as outside.
-- Glasses: row 0 of every page of Filter by Agent and Filter by Workspace is `Sessions: <setting>`.
-  A click cycles All -> Orca -> Outside Orca; the cursor stays on it and the rows below are listed
-  again. Under Orca or Outside Orca the pickers offer only the agents and workspaces with sessions
+- Glasses: row 0 of every page of Filter by Agent and Filter by Workspace names all three choices,
+  the current one in square brackets: `Sessions: All [Orca] Outside Orca` (Eugene, 2026-11-30: "show
+  sessions in a row like Sessions : All [Orca] Outside Orca with the square brackets indicating the
+  selection"; `filters.ts` originToggleRow). A click cycles All -> Orca -> Outside Orca; the cursor
+  stays on it and the rows below are listed again. Widest state per language, native: ja 343 px of
+  544, 45 of the 48 bytes a native picker row keeps; every pixel font draws it whole (at most 55 % of
+  the row, es in Galmuri14). In Chinese, Japanese and Korean the row reads `Orca Orca 以外`: the
+  outside word starts with Orca there. Under Orca or Outside Orca the pickers offer only the agents and workspaces with sessions
   there; a saved agent or workspace without stays listed (the agent ticked, the workspace under
   Unavailable) so it can be seen and cleared. Filter by Workspace still opens on Done (now row 1).
 - Coding list: the setting, then the agent and workspace filters (`codingThreads`). Row 0 counts the
