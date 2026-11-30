@@ -41,7 +41,11 @@ Run the one-command setup, then paste the pairing code into HUD Desk on your pho
 **Keyboard**
 - Gmail-style keys everywhere; VS Code-style `Ctrl+P`, `Ctrl+Shift+P`, `Ctrl+Tab`, `Ctrl+F`, `Ctrl+,`; `?` shows every key on the glasses.
 
-**Reader**
+**Reader: articles, PDFs and notes ([how it works](docs/reader.md))**
+- Paste a link or a text on the phone page, or drop `.pdf`, `.txt` and `.md` files into the `HUD Desk Reader` folder in Documents on your PC. The PC turns each one into Markdown and keeps the library and your reading position.
+- Web articles through Mozilla Readability, with a Wayback Machine copy when a page is paywalled or gone. PDFs through their own text layer, or Marker when it is set up; for a scan or a hard layout, pick Claude Code or Codex for that one document (your own login, read-only, only when you ask).
+
+**Display**
 - Native text or pixel fonts (Departure, Misc Fixed, Terminus, GohuFont, Scientifica 5x11 at 114 columns) with Hong Kong Chinese and Japanese glyphs; aligned Markdown tables; dim replies by default, or backgrounds for your turns (lines, dots, Tube scanlines, 1px frame, left bar, underline); App Brightness. Choose fonts and backgrounds on their comparison pages.
 - Interface in the nine languages of Even's own app: English, 简体中文, 繁體中文, Français, Deutsch, Italiano, 日本語, 한국어, Español. It follows the phone's language until you pick one in the phone app's Settings. The translations other than English are agent-made and wait for native review.
 

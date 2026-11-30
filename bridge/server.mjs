@@ -18,6 +18,7 @@ import { createImaging, ImageError, readView } from './image.mjs';
 import { relayIdentity, relayOrigin } from './relay-config.mjs';
 import { createLocalAgents, isLocalAgent, localAgentKey } from './local-agents.mjs';
 import { patientConnections } from './network.mjs';
+import { createReader, MAX_BODY_BYTES, ReaderError } from './reader.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const DIST = join(here, '../app/dist');
@@ -196,6 +197,9 @@ export function createBridge({
   mailConfig = local.mail, beeperConfig = local.beeper, privateHosts = local.privateHosts, mailOptions, beeperOptions,
   relayConfig = null, identity,
   localAgentsConfig = config.localAgents, localAgentsOptions,
+  // The Reader (2026-11-30) is on unless config.local.json has reader.enabled false. Folder intake
+  // starts only with startReader (the bridge's own start below), so tests never watch a real folder.
+  readerConfig = local.reader, readerOptions, startReader = false,
 } = {}) {
   const agents = createLocalAgents(localAgentsConfig, localAgentsOptions);
   const { routes, orcaAvailable } = codingRoutes(agents, o);
@@ -204,22 +208,25 @@ export function createBridge({
   const beeperSettings = readBeeperConfig(beeperConfig);
   const chat = beeperSettings && createBeeper(beeperSettings, { imaging, ...beeperOptions });
   const privateHostAllowed = allowPrivateHost(privateHosts);
+  const reader = createReader(readerConfig, { localAgents: localAgentsConfig, ...readerOptions });
   // imageLabels: the AI Labels view (charts) exists on this bridge and the vision model answers;
   // bridges before it omit the field, and the app does not offer the view.
   const capabilities = async () => {
     const read = await imaging.readable();
-    return { voice: voiceAvailable(), images: imaging.available(), imageRead: read, imageLabels: read, modules: ['coding', ...(mail ? ['email'] : []), ...(chat ? ['chat'] : [])],
+    return { voice: voiceAvailable(), images: imaging.available(), imageRead: read, imageLabels: read,
+      modules: ['coding', ...(mail ? ['email'] : []), ...(chat ? ['chat'] : []), ...(reader ? ['reader'] : [])],
       orca: await orcaAvailable(), localAgents: agents.capabilities(),
-      ...(chat?.features && { chatFeatures: await chat.features() }) };
+      ...(chat?.features && { chatFeatures: await chat.features() }),
+      ...(reader && { readerEngines: reader.engines() }) };
   };
-  const direct = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed);
+  const direct = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader);
   const server = createServer(direct);
   const origin = relayOrigin(relayConfig);
   if (origin) {
     const pairing = identity ?? relayIdentity();
     // Only traffic authenticated and replay-checked by connectRelay enters this
     // adapter. Internet callers cannot claim a trusted host with an HTTP header.
-    const trusted = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, () => true);
+    const trusted = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, () => true, reader);
     let stopRelay;
     server.once('listening', async () => {
       try {
@@ -236,6 +243,11 @@ export function createBridge({
   }
   if (mail) server.once('close', mail.close);
   if (chat) server.once('close', chat.close);
+  if (reader) {
+    server.once('close', () => reader.close());
+    if (startReader) server.once('listening', () => reader.start().catch(() => console.error('[reader] folder intake did not start')));
+  }
+  server.reader = reader;
   return server;
 }
 
@@ -269,7 +281,7 @@ async function relayRequest(handler, token, { method, path, contentType }, bytes
   return result;
 }
 
-async function handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed) {
+async function handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader) {
   const url = new URL(req.url, 'http://x');
   // アプリを別オリジン(固定の置き場所)から開いても呼べるようにする。認証は Bearer なので Cookie は使わない
   res.setHeader('access-control-allow-origin', '*');
@@ -279,6 +291,10 @@ async function handle(req, res, token, routes, capabilities, mail, chat, private
   }
   if (url.pathname.startsWith('/api/chat/')) {
     return handlePrivate(req, res, url, 'chat', chat?.routes[key], token, privateHostAllowed);
+  }
+  // The Reader's documents are private like mail and chats: same token and private-host gate.
+  if (url.pathname.startsWith('/api/reader/')) {
+    return handlePrivate(req, res, url, 'reader', reader?.routes[key], token, privateHostAllowed);
   }
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
@@ -328,9 +344,9 @@ async function handlePrivate(req, res, url, module, route, token, privateHostAll
   let count = 0;
   // Browsers send preflight without bearer credentials. Apply the host gate to preflight as well.
   try {
-    if (req.method !== 'OPTIONS' && !authorized(req, token)) return send(res, 401, { error: 'unauthorized' });
+    if (req.method !== 'OPTIONS' && !authorized(req, token)) return send(res, 401, module === 'reader' ? { ok: false, error: 'unauthorized' } : { error: 'unauthorized' });
     res.setHeader('cache-control', 'no-store');
-    if (!privateHostAllowed(req.headers)) return send(res, 403, { error: 'private-route' });
+    if (!privateHostAllowed(req.headers)) return send(res, 403, module === 'reader' ? { ok: false, error: 'private-route' } : { error: 'private-route' });
     if (req.method === 'OPTIONS') {
       res.writeHead(204, {
         'access-control-allow-methods': 'GET, POST',
@@ -339,13 +355,14 @@ async function handlePrivate(req, res, url, module, route, token, privateHostAll
       });
       return res.end();
     }
-    if (!route) return send(res, 404, { error: 'not found' });
+    if (!route) return send(res, 404, module === 'reader' ? { ok: false, error: 'not found' } : { error: 'not found' });
     let input;
     if (req.method === 'POST') {
       try {
-        input = JSON.parse((await raw(req, 64 * 1024)).toString('utf8'));
+        // Pasted Reader text may be up to 2 MB (MAX_BODY_BYTES allows for JSON escaping).
+        input = JSON.parse((await raw(req, module === 'reader' ? MAX_BODY_BYTES : 64 * 1024)).toString('utf8'));
       } catch {
-        throw new MailError('bad request', 400);
+        throw module === 'reader' ? new ReaderError('bad request', 400) : new MailError('bad request', 400);
       }
     }
     const result = await route(url.searchParams, input);
@@ -353,6 +370,12 @@ async function handlePrivate(req, res, url, module, route, token, privateHostAll
     count = Array.isArray(result) ? result.length : result.items?.length ?? result.messages?.length ?? Number(transcribed);
     return send(res, 200, result);
   } catch (error) {
+    // Reader answers carry ok: false with the reason (the contract in docs/reader.md).
+    if (module === 'reader') {
+      return error instanceof ReaderError && error.status
+        ? send(res, error.status, { ok: false, error: error.code })
+        : send(res, 500, { ok: false, error: 'internal' });
+    }
     return error instanceof MailError || error instanceof BeeperError || error instanceof ImageError
       ? send(res, error.status, { error: error.code })
       : send(res, 500, { error: 'internal' });
@@ -365,7 +388,7 @@ async function handlePrivate(req, res, url, module, route, token, privateHostAll
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   // Before any outbound call: a slow IPv4 route must not lose to a dead IPv6 one (bridge/network.mjs).
   patientConnections();
-  createBridge({ relayConfig: config.relay }).listen(PORT, HOST, () => {
+  createBridge({ relayConfig: config.relay, startReader: true }).listen(PORT, HOST, () => {
     console.log(`evenhub-orca bridge: http://${HOST}:${PORT}/ (pair with npm run pair)`);
     if (voiceAvailable()) warmWhisper().then(() => console.log('Local speech engine ready')).catch(e => console.error(e.message));
   });

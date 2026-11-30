@@ -241,7 +241,16 @@ consent, and show the account letter in the list. No other change.
 - Bridge tests and Even simulator automation use synthetic data. The coordinator owns the live read
   check with Eugene and the beta release.
 
-## R: Reader (later; design notes only)
+## R: Reader (bridge built 2026-11-30: [docs/reader.md](reader.md))
+
+**Built, bridge side, 2026-11-30.** Eugene's choices that day override the notes below: intake is
+(1) a link or text pasted on HUD Desk's phone page and (2) a folder on the PC (Documents/HUD Desk
+Reader); formats are web articles, PDF, text and Markdown (no EPUB); PDFs go through Marker when set
+up, else their text layer, and through Claude or Codex per document when he picks one. Gmail-to-self,
+the PWA share target and archive.today were not built. The library is on the PC; the phone-side cache
+belongs to the app part. Details, privacy and the shared API: [docs/reader.md](reader.md).
+The original design notes follow.
+
 
 - **Intake.** An Even Hub plugin runs inside the Even Realities app, so it cannot be an Android share
   target. Two routes:
