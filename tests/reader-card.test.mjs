@@ -42,8 +42,9 @@ const settle = async () => { for (let i = 0; i < 6; i++) await new Promise(resol
 const doc = extra => ({ id: 'doc', title: 'Doc', kind: 'pdf', source: 'folder', addedAt: Date.parse('2026-11-30T01:00:00Z'), status: 'ready',
   engine: 'text', opened: true, position: 0, length: 100, ...extra });
 
+// extra: more phone deps (2026-11-30: the 'PDF conversion' setting, the engines a document offers).
 function card({ items = [doc({ id: 'doc-handbook', title: 'Trail handbook' }), doc({ id: 'doc-journal', title: 'Field journal', kind: 'article', source: 'link', engine: 'readability' })],
-  files = false, uploadError = null } = {}) {
+  files = false, uploadError = null, extra = {} } = {}) {
   const { document } = parseHTML(INDEX);
   // linkedom's <select> has a read-only value; the Settings card writes it.
   for (const select of document.querySelectorAll('select')) {
@@ -51,7 +52,7 @@ function card({ items = [doc({ id: 'doc-handbook', title: 'Trail handbook' }), d
     Object.defineProperty(select, 'value', { get: () => value, set: next => { value = String(next); }, configurable: true });
   }
   const timers = [];
-  const calls = { list: 0, delete: [], open: [], upload: [] };
+  const calls = { list: 0, delete: [], open: [], upload: [], convert: [], setting: [] };
   const deps = new Proxy({
     modules: () => ({ offered: ['coding', 'reader'], selected: 'reader' }),
     reader: () => ({ font: 'native', menuFont: 'native', fonts: [{ id: 'native', label: 'Native' }], background: 'none',
@@ -67,6 +68,7 @@ function card({ items = [doc({ id: 'doc-handbook', title: 'Trail handbook' }), d
       if (uploadError) throw new Error(uploadError);
       return { ok: true, id: 'doc-upload', status: 'converting', title: file.name, ...(calls.upload.length > 1 && { existing: true }) };
     },
+    ...extra,
   }, { get: (target, key) => (key in target ? target[key] : () => undefined) });
   const phone = phoneModule(document, timers).createPhone(deps);
   phone.connection({ state: 'connected', ms: 10 });
@@ -74,7 +76,7 @@ function card({ items = [doc({ id: 'doc-handbook', title: 'Trail handbook' }), d
   const row = title => rows().find(r => r.querySelector('.doc-title')?.textContent === title);
   const button = (r, label) => [...r.querySelectorAll('button')].find(b => b.textContent === label);
   const click = node => node.dispatchEvent(new document.defaultView.Event('click'));
-  return { document, timers, calls, items, rows, row, button, click, status: () => document.getElementById('docs-status').textContent };
+  return { document, phone, timers, calls, items, rows, row, button, click, status: () => document.getElementById('docs-status').textContent };
 }
 
 test('Delete on the phone asks Yes/No in place (the Recycle Bin named for a PC file); No keeps it; Yes deletes and reads the list again', async () => {
@@ -166,4 +168,71 @@ test('Choose file: shown when the bridge takes files; a picked file is uploaded 
   other.dispatchEvent(new failing.document.defaultView.Event('change'));
   await settle();
   assert.equal(failing.status(), 'Files over 50 MB cannot be added.');
+});
+// ---- PDF conversion (Eugene, 2026-11-30: "It's also not clear what is doing the PDF transcription ...
+// I think you need to give the user the option to choose instead of just doing it.") ----
+test('Settings: the PDF conversion card is hidden without the setting; it lists the bridge\'s options with a note, saves a change and says Saved', async () => {
+  const without = card();
+  await settle();
+  assert.equal(without.document.getElementById('pdf-card').hidden, true, 'a bridge without the setting');
+  let setting = { value: 'local', options: ['local', 'text', 'ask', 'claude'], choices: ['local', 'text', 'ask', 'claude'] };
+  const c = card({ extra: {
+    pdfSetting: () => setting,
+    setPdfSetting: async value => { c.calls.setting.push(value); setting = { ...setting, value }; },
+  } });
+  c.phone.render();
+  await settle();
+  const cardNode = c.document.getElementById('pdf-card');
+  assert.equal(cardNode.hidden, false);
+  assert.equal(cardNode.querySelector('[data-i18n="readerPdfSetting"]').textContent, 'PDF conversion');
+  const select = c.document.getElementById('pdf-engine');
+  assert.deepEqual([...select.querySelectorAll('option')].map(o => [o.value, o.textContent]), [
+    ['local', 'Local: Marker, else text layer'], ['text', 'Text layer only'], ['ask', 'Ask each time'], ['claude', 'Claude · cloud: Anthropic']]);
+  assert.equal(select.value, 'local');
+  assert.match(c.document.getElementById('pdf-engine-note').textContent, /^Free, on this PC: Marker when it is set up/);
+  select.value = 'claude';
+  select.dispatchEvent(new c.document.defaultView.Event('change'));
+  await settle();
+  assert.deepEqual(c.calls.setting, ['claude']);
+  assert.equal(c.document.getElementById('pdf-engine-status').textContent, 'Saved');
+  assert.match(c.document.getElementById('pdf-engine-note').textContent,
+    /^Sends each new PDF to Anthropic through the Claude Code login on the PC\. It counts toward that plan's usage; with an API key it is paid per token\./);
+  // The bridge lost Claude's CLI: the saved setting is still listed, marked as not available.
+  setting = { value: 'claude', options: ['local', 'text', 'ask'], choices: ['local', 'text', 'ask', 'claude'] };
+  c.phone.render();
+  assert.equal([...select.querySelectorAll('option')].at(-1).textContent, 'Claude · cloud: Anthropic (not available on the PC)');
+  // A refused change shows the bridge's reason.
+  const refusing = card({ extra: { pdfSetting: () => setting, setPdfSetting: async () => { throw new Error('engine not available'); } } });
+  refusing.phone.render();
+  const other = refusing.document.getElementById('pdf-engine');
+  other.value = 'ask';
+  other.dispatchEvent(new refusing.document.defaultView.Event('change'));
+  await settle();
+  assert.equal(refusing.document.getElementById('pdf-engine-status').textContent, 'engine not available');
+});
+
+test('a waiting PDF on the phone: Waiting for a choice and one button per engine saying local or cloud; a tap converts at once', async () => {
+  const items = [doc({ id: 'doc-wait', title: 'Ferry timetable', status: 'waiting', engine: null, length: 0, source: 'chat' }),
+    doc({ id: 'doc-claude', title: 'Harbour report', engine: 'claude' }),
+    doc({ id: 'doc-going', title: 'Pier notes', status: 'converting', engine: null, convertingWith: 'codex' })];
+  const c = card({ items, extra: {
+    readerChoices: item => item.status === 'waiting' ? ['marker', 'text', 'claude'] : item.status === 'converting' ? [] : ['marker', 'text'],
+    convertDocument: async (item, engine) => { c.calls.convert.push([item.id, engine]); },
+  } });
+  await settle();
+  const meta = title => c.row(title).querySelector('div.muted').textContent;
+  assert.match(meta('Ferry timetable'), / · Waiting for a choice$/);
+  assert.deepEqual([...c.row('Ferry timetable').querySelectorAll('button:not(.doc-title)')].map(b => b.textContent),
+    ['Marker · local, free', 'Text layer · local, free', 'Claude · cloud: Anthropic', 'Delete']);
+  // Where each document was converted, and which engine converts one now.
+  assert.match(meta('Harbour report'), / · Claude \(cloud\)$/);
+  assert.match(meta('Pier notes'), / · Converting with Codex \(cloud\)…$/);
+  // A converted PDF: 'Convert with ... (local)' buttons, as before.
+  assert.deepEqual([...c.row('Harbour report').querySelectorAll('button:not(.doc-title)')].map(b => b.textContent),
+    ['Convert with Marker (local)', 'Convert with text layer (local)', 'Delete']);
+  // The cloud choice of a waiting PDF converts at once: the button says where it goes.
+  c.click(c.button(c.row('Ferry timetable'), 'Claude · cloud: Anthropic'));
+  await settle();
+  assert.deepEqual(c.calls.convert, [['doc-wait', 'claude']]);
+  assert.equal(c.status(), 'Converting with Claude (cloud)…');
 });

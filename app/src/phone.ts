@@ -2,14 +2,14 @@
 // Agent / Filter by Workspace selections the glasses use, and provider usage.
 // Session titles and workspace names come from the PC, so every value is set with
 // textContent, never innerHTML.
-import { api, type ReaderConvertEngine, type ReaderEngine, type ReaderFileAdded, type ReaderItem, type ReaderList, type Thread, type Usage, type UsageLimit, type Workspace } from './api';
+import { api, type ReaderConvertEngine, type ReaderEngine, type ReaderFileAdded, type ReaderItem, type ReaderList, type ReaderPdfSetting, type Thread, type Usage, type UsageLimit, type Workspace } from './api';
 import { orcaAgents, hermesOffered, originThreads, originLabel, SESSION_ORIGINS, workspaceSections, toggleWorkspace, workspaceSummary, type SessionOrigin } from './filters';
 import { formatReset, RESET_MODES, type ResetMode } from './usage-reset';
 import { t as tr, type Key } from './i18n';
 import { accountName, matchesMailLabel, type AccountLabels } from './mail';
 import { moduleLabel, type GlassModule } from './session-list';
 import { chatTime } from './chat';
-import { docActionLabel as actionLabel, docAsksFirst as asksFirst, readerKindLabel, readerTitle, type DocAction, type LinkAction } from './reader-module';
+import { docActionLabel as actionLabel, docAsksFirst as asksFirst, readerKindLabel, readerTitle, choiceLabel, isConvertEngine, pdfEngineLabel, pdfSettingLabel, pdfSettingNote, type DocAction, type LinkAction } from './reader-module';
 import { createSendPages } from './reader-send';
 
 export type Connection =
@@ -75,6 +75,11 @@ export type PhoneDeps = {
   // bookmark's code (fresh = a new add-only key; older bookmarks stop working).
   readerPagesOffered(): boolean;
   readerBookmarklet(fresh: boolean): Promise<string>;
+  // The 'PDF conversion' setting (2026-11-30; Settings tab), kept on the bridge: null when the bridge has
+  // none. value: the saved setting (null until read); options: what the bridge takes now; choices: what
+  // the list shows (the options, and a saved Claude or Codex whose CLI is gone, marked unavailable).
+  pdfSetting(): { value: ReaderPdfSetting | null; options: readonly ReaderPdfSetting[]; choices: readonly ReaderPdfSetting[] } | null;
+  setPdfSetting(setting: ReaderPdfSetting): Promise<void>;
 };
 
 // font: the reader font; menuFont: the menu font. Both choose from `fonts` (Native first).
@@ -199,6 +204,16 @@ export function createPhone(deps: PhoneDeps) {
   byId<HTMLInputElement>('reader-halo').addEventListener('change', ev => {
     void deps.setReaderHalo((ev.target as HTMLInputElement).checked).finally(renderReader);
   });
+  // PDF conversion (2026-11-30): saved on the bridge at once; the note under the list says what the
+  // chosen setting does (Claude and Codex: where the PDF goes and whose plan it counts against).
+  byId<HTMLSelectElement>('pdf-engine').addEventListener('change', ev => {
+    const select = ev.target as HTMLSelectElement;
+    const status = byId('pdf-engine-status');
+    status.textContent = '';
+    void deps.setPdfSetting(select.value as ReaderPdfSetting)
+      .then(() => { status.textContent = tr('readerPdfSaved'); }, e => { status.textContent = (e as Error).message; })
+      .finally(() => { select.blur(); renderPdfSetting(); });
+  });
   // Sessions: All, Orca, Outside Orca, as on the glasses' toggle row (one saved setting).
   const origins = byId('origin-filter');
   for (const origin of SESSION_ORIGINS) {
@@ -275,17 +290,30 @@ export function createPhone(deps: PhoneDeps) {
 
   // The page redraws often (polls, filters): a list's options are rebuilt only when they change (a
   // language switch), and a list in use (focused: Android's picker may be open) keeps its value.
+  const fill = (id: string, options: { id: string; label: string }[], value: string) => {
+    const select = byId<HTMLSelectElement>(id);
+    const signature = JSON.stringify(options);
+    if (select.dataset.options !== signature) {
+      select.replaceChildren(...options.map(o => { const opt = el('option', '', o.label); opt.value = o.id; return opt; }));
+      select.dataset.options = signature;
+    }
+    if (document.activeElement !== select) select.value = value;
+  };
+  // The 'PDF conversion' card (2026-11-30): shown when the bridge has the setting and is connected.
+  function renderPdfSetting() {
+    const setting = deps.pdfSetting?.() ?? null;
+    const usable = lastConnection.state === 'connected' || lastConnection.state === 'demo';
+    byId('pdf-card').hidden = !setting || !usable;
+    if (!setting || !usable) return;
+    const options = setting.choices.map(id => ({ id,
+      label: setting.options.includes(id) ? pdfSettingLabel(id) : tr('readerPdfNotAvailable', pdfSettingLabel(id)) }));
+    fill('pdf-engine', options, setting.value ?? '');
+    const select = byId<HTMLSelectElement>('pdf-engine');
+    const shown = (document.activeElement === select ? select.value : setting.value) as ReaderPdfSetting | null;
+    byId('pdf-engine-note').textContent = shown && setting.choices.includes(shown) ? pdfSettingNote(shown) : '';
+  }
   function renderReader() {
     const r = deps.reader();
-    const fill = (id: string, options: { id: string; label: string }[], value: string) => {
-      const select = byId<HTMLSelectElement>(id);
-      const signature = JSON.stringify(options);
-      if (select.dataset.options !== signature) {
-        select.replaceChildren(...options.map(o => { const opt = el('option', '', o.label); opt.value = o.id; return opt; }));
-        select.dataset.options = signature;
-      }
-      if (document.activeElement !== select) select.value = value;
-    };
     fill('menu-font', r.fonts, r.menuFont);
     fill('reader-font', r.fonts, r.font);
     fill('reader-background', r.backgrounds, r.background);
@@ -295,6 +323,7 @@ export function createPhone(deps: PhoneDeps) {
 
   function render() {
     renderReader();
+    renderPdfSetting();
     const usable = lastConnection.state === 'connected' || lastConnection.state === 'demo';
     const { offered, selected } = deps.modules();
     byId<HTMLInputElement>('mail-label-search').placeholder = tr('mailSearchLabel');
@@ -412,11 +441,19 @@ export function createPhone(deps: PhoneDeps) {
     } catch (e) { status.textContent = (e as Error).message; }
   }
 
-  // Engine names are product names except the text layer and an archive copy.
+  // A PDF's engine with where it ran (2026-11-30): 'Marker (local)', 'Text layer (local)', 'Claude
+  // (cloud)', 'Codex (cloud)'; a web page's: Readability, an archive copy, your browser.
   const ENGINE_NAME: Partial<Record<ReaderEngine, () => string>> = {
-    marker: () => 'Marker', claude: () => 'Claude', codex: () => 'Codex', readability: () => 'Readability',
-    text: () => tr('readerEngineText'), archive: () => tr('readerEngineArchive'), browser: () => tr('readerEngineBrowser'),
+    readability: () => 'Readability', archive: () => tr('readerEngineArchive'), browser: () => tr('readerEngineBrowser'),
   };
+  const engineName = (engine: ReaderEngine) => isConvertEngine(engine) ? pdfEngineLabel(engine) : ENGINE_NAME[engine]?.() ?? '';
+  // The row's state: converting (with the engine running it), failed (the reason), waiting for a choice.
+  function docState(item: ReaderItem) {
+    if (item.status === 'converting') return item.convertingWith ? tr('readerConvertingWith', pdfEngineLabel(item.convertingWith)) : tr('readerConverting');
+    if (item.status === 'failed') return tr('readerFailed', item.error || tr('readerNotDone'));
+    if (item.status === 'waiting') return item.error ? `${tr('readerWaitingChoice')}: ${item.error}` : tr('readerWaitingChoice');
+    return '';
+  }
 
   function renderDocs() {
     const list = byId('docs-list');
@@ -432,8 +469,8 @@ export function createPhone(deps: PhoneDeps) {
       title.type = 'button';
       title.addEventListener('click', () => { void openOnGlasses(item); });
       row.append(title);
-      const state = item.status === 'converting' ? tr('readerConverting') : item.status === 'failed' ? tr('readerFailed', item.error || tr('readerNotDone')) : '';
-      const engine = item.engine ? ENGINE_NAME[item.engine]?.() ?? '' : '';
+      const state = docState(item);
+      const engine = item.engine && item.status !== 'waiting' ? engineName(item.engine) : '';
       row.append(el('div', 'muted', [readerKindLabel(item.kind), chatTime(item.addedAt), engine, state].filter(Boolean).join(' · ')));
       // A failed conversion of a document that still has text keeps its reason here too.
       if (item.status === 'ready' && item.error) row.append(el('div', 'muted', tr('readerFailed', item.error)));
@@ -457,8 +494,19 @@ export function createPhone(deps: PhoneDeps) {
         return row;
       }
       const actions = el('div', 'doc-actions');
+      // A PDF waiting for a choice (2026-11-30, 'Ask each time'): one button per engine the bridge offers,
+      // local first, each saying where it runs ('Claude · cloud: Anthropic'); a tap converts at once, as
+      // on the glasses' choice page. Then Delete.
+      if (item.status === 'waiting') {
+        for (const engine of deps.readerChoices(item)) {
+          const button = el('button', 'doc-choice', choiceLabel(engine));
+          button.type = 'button';
+          button.addEventListener('click', () => { void act(item, engine); });
+          actions.append(button);
+        }
+      }
       // A link's Fetch again (and Save to Wayback when it failed) first, then a PDF's engines, Delete.
-      const choices: DocAction[] = [...deps.readerLinkActions(item), ...deps.readerChoices(item), 'delete'];
+      const choices: DocAction[] = item.status === 'waiting' ? ['delete'] : [...deps.readerLinkActions(item), ...deps.readerChoices(item), 'delete'];
       for (const action of choices) {
         const button = el('button', '', actionLabel(action));
         button.type = 'button';
@@ -475,7 +523,7 @@ export function createPhone(deps: PhoneDeps) {
 
   // The status line while the bridge works on it, and after it accepted.
   const workingText = (action: DocAction) => action === 'delete' ? '' : action === 'refetch' ? tr('readerFetching')
-    : action === 'archive' ? tr('readerSavingWayback') : tr('readerConverting');
+    : action === 'archive' ? tr('readerSavingWayback') : tr('readerConvertingWith', pdfEngineLabel(action));
   async function act(item: ReaderItem, action: DocAction) {
     if (docsBusy) return;
     docsBusy = true;

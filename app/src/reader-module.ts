@@ -9,7 +9,7 @@
 // back to "the offset of its first character". Wrapping only drops or adds white space, and the
 // pixel fonts' Markdown table alignment (fine-text.ts alignMarkdownTables) changes table rows but
 // keeps one line per line; so the mapping counts non-space characters, line by line.
-import { api, type ReaderConvertEngine, type ReaderDocument, type ReaderEngines, type ReaderItem, type ReaderKind } from './api';
+import { api, type ReaderConvertEngine, type ReaderDocument, type ReaderEngine, type ReaderEngines, type ReaderItem, type ReaderKind, type ReaderPdfSetting } from './api';
 import { t, type Key } from './i18n';
 import { chatTime, phoneTimeZone } from './chat';
 import type { ReaderContent, ReaderSource } from './mail';
@@ -25,20 +25,40 @@ export const readerKindLabel = (kind: ReaderKind) => t(KIND_LABEL[kind] ?? 'read
 // the title; [kind|when] on the right, 'when' in Chat's labels (HH:MM, Yesterday, the weekday,
 // DD/MM/YYYY) of the day the document was added. A converting document shows the moving dot in its
 // gutter (as Email's loading row) and 'Converting…' for 'when'; a failed one shows 'Failed' (the
-// reason is on the phone page and in the document).
+// reason is on the phone page and in the document). A PDF waiting for the user's choice of engine
+// (2026-11-30, the 'Ask each time' setting) shows 'Waiting'.
 export function readerColumns(item: ReaderItem, { now = Date.now(), zone = phoneTimeZone() }: { now?: number; zone?: string } = {}): SessionColumns {
-  const when = item.status === 'converting' ? t('readerConverting') : item.status === 'failed' ? t('readerFailedShort') : chatTime(item.addedAt, now, zone);
+  const when = item.status === 'converting' ? t('readerConverting') : item.status === 'failed' ? t('readerFailedShort')
+    : item.status === 'waiting' ? t('readerWaitingShort') : chatTime(item.addedAt, now, zone);
   return { marker: item.opened ? '-' : '/', title: readerTitle(item), right: `[${[readerKindLabel(item.kind), when].filter(Boolean).join('|')}]`,
     busy: item.status === 'converting', preserveSuffix: false };
 }
 
 // ---- Engines ----
-// The menu and the phone offer them in this order (the brief's order).
-export const CONVERT_ENGINES: readonly ReaderConvertEngine[] = ['marker', 'claude', 'codex', 'text'];
+// Local engines first, then the cloud ones (2026-11-30: the choice page opens on the first local row,
+// so a stray click never sends a PDF to the cloud). The phone's buttons use the same order.
+export const CONVERT_ENGINES: readonly ReaderConvertEngine[] = ['marker', 'text', 'claude', 'codex'];
+export const isCloudEngine = (engine: ReaderConvertEngine) => engine === 'claude' || engine === 'codex';
+// Which engine made a PDF's text, and where it ran (Eugene, 2026-11-30: "It's also not clear what is
+// doing the PDF transcription, whether it's the local AI, cloud, or codecs"): 'Marker (local)',
+// 'Text layer (local)', 'Claude (cloud)', 'Codex (cloud)'. Shown on the phone card, in a PDF's status
+// row on the glasses and on the converting page.
+const ENGINE_LABEL: Record<ReaderConvertEngine, Key> = { marker: 'readerEngineMarker', text: 'readerEngineTextLocal', claude: 'readerEngineClaude', codex: 'readerEngineCodex' };
+export const pdfEngineLabel = (engine: ReaderConvertEngine) => t(ENGINE_LABEL[engine]);
+export const isConvertEngine = (engine: ReaderEngine | null | undefined): engine is ReaderConvertEngine =>
+  engine === 'marker' || engine === 'text' || engine === 'claude' || engine === 'codex';
+// The phone's per-document buttons: 'Convert with Claude (cloud)'. Too wide for a glasses menu row
+// (234 px of 210), so the glasses have one 'Convert…' row that opens the choice page instead.
 const CONVERT_LABEL: Record<ReaderConvertEngine, Key> = { marker: 'readerConvertMarker', claude: 'readerConvertClaude', codex: 'readerConvertCodex', text: 'readerConvertText' };
 export const convertLabel = (engine: ReaderConvertEngine) => t(CONVERT_LABEL[engine]);
-// Claude and Codex send the PDF to a third party through the user's own login: ask first.
-export const needsConfirmation = (engine: ReaderConvertEngine) => engine === 'claude' || engine === 'codex';
+// The choice page's rows (glasses) and a waiting document's buttons (phone): the engine and where it
+// runs, 'Marker · local, free', 'Claude · cloud: Anthropic'. A pick there converts at once: the row
+// already says where the PDF goes.
+const CHOICE_LABEL: Record<ReaderConvertEngine, Key> = { marker: 'readerChooseMarker', text: 'readerChooseText', claude: 'readerChooseClaude', codex: 'readerChooseCodex' };
+export const choiceLabel = (engine: ReaderConvertEngine) => t(CHOICE_LABEL[engine]);
+// The phone's Convert buttons of a converted PDF: Claude and Codex send the PDF to a third party
+// through the user's own login, so they ask first.
+export const needsConfirmation = (engine: ReaderConvertEngine) => isCloudEngine(engine);
 // A bridge before the Reader sends no readerEngines: only the text layer is assumed.
 export const DEFAULT_ENGINES: ReaderEngines = { text: true, marker: false, claude: false, codex: false };
 export function parseEngines(value: unknown): ReaderEngines {
@@ -47,10 +67,42 @@ export function parseEngines(value: unknown): ReaderEngines {
   return { text: v.text !== false, marker: v.marker === true, claude: v.claude === true, codex: v.codex === true };
 }
 // The engines a document can be converted with now: PDFs only, engines the bridge offers, not the
-// one that made the current text, and none while a conversion runs.
+// one that made the current text, and none while a conversion runs. A waiting PDF has no text: every
+// engine the bridge offers.
 export function convertChoices(item: Pick<ReaderItem, 'kind' | 'engine' | 'status'>, engines: ReaderEngines): ReaderConvertEngine[] {
   if (item.kind !== 'pdf' || item.status === 'converting') return [];
-  return CONVERT_ENGINES.filter(engine => engines[engine] && engine !== item.engine);
+  return CONVERT_ENGINES.filter(engine => engines[engine] && (item.status === 'waiting' || engine !== item.engine));
+}
+
+// ---- The 'PDF conversion' setting (2026-11-30) ----
+// Kept on the bridge (GET/POST /api/reader/settings): how a NEW PDF is converted. The phone's Settings
+// tab and the Reader list's long-press menu on the glasses show and change it.
+export const PDF_SETTINGS: readonly ReaderPdfSetting[] = ['local', 'text', 'ask', 'claude', 'codex'];
+const isPdfSetting = (value: unknown): value is ReaderPdfSetting => typeof value === 'string' && (PDF_SETTINGS as readonly string[]).includes(value);
+// The setting's full name: the phone's list and the glasses' picker rows.
+export function pdfSettingLabel(setting: ReaderPdfSetting): string {
+  if (setting === 'claude' || setting === 'codex') return choiceLabel(setting);
+  return t(setting === 'local' ? 'readerPdfLocal' : setting === 'text' ? 'readerPdfText' : 'readerPdfAsk');
+}
+// What the setting does, under the phone's list (and on the glasses' page before a cloud setting).
+const SETTING_NOTE: Record<ReaderPdfSetting, Key> = { local: 'readerPdfLocalNote', text: 'readerPdfTextNote', ask: 'readerPdfAskNote', claude: 'readerPdfClaudeNote', codex: 'readerPdfCodexNote' };
+export const pdfSettingNote = (setting: ReaderPdfSetting) => t(SETTING_NOTE[setting]);
+// The glasses menu row: 'PDFs: Local', 'PDFs: Ask', 'PDFs: Claude (cloud)'.
+export function pdfSettingMenuLabel(setting: ReaderPdfSetting): string {
+  const name = setting === 'claude' || setting === 'codex' ? pdfEngineLabel(setting)
+    : t(setting === 'local' ? 'readerPdfShortLocal' : setting === 'text' ? 'readerPdfShortText' : 'readerPdfShortAsk');
+  return t('readerPdfMenu', name);
+}
+// capabilities.readerPdfEngines: the settings the bridge takes now; null from a bridge without the
+// setting (the app then offers none).
+export function parsePdfOptions(value: unknown): ReaderPdfSetting[] | null {
+  if (!Array.isArray(value)) return null;
+  return PDF_SETTINGS.filter(setting => value.includes(setting));
+}
+// A GET or POST /api/reader/settings answer's setting; null when it is not one.
+export function parsePdfSetting(value: unknown): ReaderPdfSetting | null {
+  const pdfEngine = (value as { pdfEngine?: unknown } | null)?.pdfEngine;
+  return isPdfSetting(pdfEngine) ? pdfEngine : null;
 }
 
 // ---- Links: Fetch again and Save to Wayback (2026-11-30) ----
@@ -233,11 +285,48 @@ export class Reader {
   files = false;
   // True when the value changed (the phone card then draws again).
   setFiles(value: unknown) { const before = this.files; this.files = value === true; return before !== this.files; }
+  // capabilities.readerPdfEngines (2026-11-30): the 'PDF conversion' settings the bridge takes now (null:
+  // a bridge without the setting), and the setting itself once read (null until then).
+  pdfOptions: ReaderPdfSetting[] | null = null;
+  pdfSetting: ReaderPdfSetting | null = null;
+  // True when the options changed (the phone then draws again).
+  setPdfOptions(value: unknown) {
+    const before = JSON.stringify(this.pdfOptions);
+    this.pdfOptions = parsePdfOptions(value);
+    if (!this.pdfOptions) this.pdfSetting = null;
+    return before !== JSON.stringify(this.pdfOptions);
+  }
+  // Reads the setting from the bridge; true when it changed. A failed read keeps the last value.
+  async readPdfSetting(): Promise<boolean> {
+    if (!this.pdfOptions) return false;
+    const before = this.pdfSetting;
+    try { this.pdfSetting = parsePdfSetting(await api.reader.settings()) ?? this.pdfSetting; } catch { /* kept */ }
+    return before !== this.pdfSetting;
+  }
+  // Saves a new setting on the bridge; its errors ('engine not available', 'unknown setting') reject.
+  async savePdfSetting(setting: ReaderPdfSetting) {
+    const answer = await api.reader.setSettings(setting);
+    const saved = parsePdfSetting(answer);
+    if (!answer.ok || saved !== setting) throw new Error(t('readerNotDone'));
+    this.pdfSetting = saved;
+    const options = parsePdfOptions(answer.options);
+    if (options) this.pdfOptions = options;
+  }
+  // The settings to offer: the bridge's options, and a saved one it no longer offers (its CLI is gone)
+  // so the user sees what is set.
+  pdfChoices(): ReaderPdfSetting[] {
+    const options = this.pdfOptions ?? [];
+    return PDF_SETTINGS.filter(setting => options.includes(setting) || setting === this.pdfSetting);
+  }
   list(page: number) { return api.reader.list(page); }
   choices(item: ReaderItem) { return convertChoices(item, this.engines); }
   linkActions(item: Pick<ReaderItem, 'source' | 'status'>) { return linkActions(item, this.links); }
   opensOnActions(item: Pick<ReaderItem, 'source' | 'status' | 'length'>) { return opensOnActions(item, this.links); }
 }
+
+// The page shown while a document converts; with the engine when the bridge says which (2026-11-30).
+export const convertingText = (engine?: ReaderConvertEngine | null) =>
+  engine && isConvertEngine(engine) ? t('readerDocConvertingWith', pdfEngineLabel(engine)) : t('readerDocConverting');
 
 // The 'when' of a debounced save: a page turn waits this long for the next one.
 export const POSITION_SAVE_MS = 1500;
@@ -273,7 +362,7 @@ export class DocReader implements ReaderSource {
     } catch (e) {
       const message = (e as Error).message;
       this.real = false;
-      if (/converting/i.test(message)) return { text: t('readerDocConverting') };
+      if (/converting/i.test(message)) return { text: convertingText(this.item.convertingWith) };
       if (/not found|unknown/i.test(message)) return { text: t('readerDocMissing') };
       throw e;
     }
@@ -287,7 +376,10 @@ export class DocReader implements ReaderSource {
     return { text: doc.text };
   }
 
-  statusText = () => this.saveFailed ? t('readerPlaceNotSaved') : ' ';
+  // The status row (2026-11-30): a PDF's engine and where it ran ('Marker (local)', 'Claude (cloud)');
+  // 'place not saved' takes its place when a save failed. Other documents show nothing there.
+  statusText = () => this.saveFailed ? t('readerPlaceNotSaved')
+    : this.real && this.item.kind === 'pdf' && isConvertEngine(this.item.engine) ? pdfEngineLabel(this.item.engine) : ' ';
 
   // After the document is on screen: a document never opened is marked opened (with its place).
   afterDisplay = async () => {

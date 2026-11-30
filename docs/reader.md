@@ -44,8 +44,8 @@ part of the app (`app/src`), built against the [Bridge API](#bridge-api) below.
 |---|---|---|---|
 | Web page | `article` | `readability` | Mozilla Readability picks the article; converted to Markdown |
 | Web page, paywalled or gone | `article` | `archive` | Wayback Machine snapshot of the page |
-| PDF (folder or link) | `pdf` | `marker` or `text` | Marker when set up and working, else the PDF's text layer |
-| PDF, on request | `pdf` | `claude`, `codex`, `marker`, `text` | `POST /api/reader/convert`, per document |
+| PDF (folder, link, Chat, Email, upload) | `pdf` | as the *PDF conversion* setting says | default: Marker when set up and working, else the PDF's text layer |
+| PDF, on request | `pdf` | `claude`, `codex`, `marker`, `text` | `POST /api/reader/convert`, per document (also a PDF waiting for a choice) |
 | `.txt` / `.md` / `.markdown`, a text link | `text` / `markdown` | `plain` | stored as is (line ends made `\n`) |
 | Pasted text | `text` | `plain` | stored as is |
 
@@ -263,10 +263,77 @@ text or Markdown upload is stored as it is. Delete removes the library's copy on
 or the mailbox is touched. Logs: the source, the document id and the file's extension; never a file
 name or text. A stored PDF cut off by a bridge stop is converted again at the next start.
 
+### PDF conversion: the user's choice, and which engine did it (2026-11-30)
+
+Eugene: "It's also not clear what is doing the PDF transcription, whether it's the local AI, cloud, or
+codecs. I think you need to give the user the option to choose instead of just doing it. Some people
+might not want to pay tokens." Before this, a new PDF was always converted with Marker or the text
+layer (both local and free), and Claude or Codex ran only per document after a confirmation page; the
+phone showed the engine's bare name, the glasses nothing.
+
+- **The setting *PDF conversion*** (`reader.pdfEngine`), kept on the bridge in the library's
+  `settings.json` (`{ version: 1, pdfEngine, pdfEngineSince }`, written atomically; unreadable: the
+  default), so a folder file that arrives while no phone is open follows it too, and it survives a
+  bridge restart. Values:
+
+  | Value | Phone label | What a new PDF gets |
+  |---|---|---|
+  | `local` (default for every install) | Local: Marker, else text layer | Marker when it is set up and runs, else (or when Marker fails) the text layer; free, this PC |
+  | `text` | Text layer only | the text layer (fastest; free, this PC; a scan gets no text) |
+  | `ask` | Ask each time | nothing: status `waiting` until the user picks an engine |
+  | `claude` | Claude · cloud: Anthropic | Claude Code through the PC's login: the PDF goes to Anthropic, counts against that plan (an API key pays per token) |
+  | `codex` | Codex · cloud: OpenAI | Codex through the PC's login: pictures of the pages go to OpenAI, same terms |
+
+  Claude and Codex are offered only while the bridge finds that CLI (`readerPdfEngines`). A saved one
+  whose CLI is gone stays the setting: a new PDF then **waits** with the reason in `error` (`Claude
+  Code is not available`, `Codex is not available`); nothing falls back to another engine by itself.
+- **Which conversions follow it.** A *new* PDF (a folder file, a link that answers with a PDF, a Chat or
+  Email attachment, an upload; also one with no text yet: failed or waiting) follows the setting. A
+  document that **already has text** and is converted again by itself (a changed folder file, a link
+  fetched again) is converted on this PC: the text layer with `text`, else the default order. So a
+  cloud engine never runs by itself on a document that was already converted, and *Ask* asks for new
+  PDFs only.
+- **Only for PDFs added after the change.** `pdfEngineSince` is when the setting last changed; `claude`
+  and `codex` apply only to documents added from then on. An older document (even a failed one whose
+  file then changes) gets the local default. Nothing already in the Reader is converted again, and a
+  waiting document keeps waiting for its own choice.
+- **A bridge stop during a Claude or Codex run:** the document (no text yet) comes back **waiting**
+  (`conversion interrupted`), not sent again by itself (the run was paid for); a local run is run again
+  as before. The engine of the queued or running job is kept on the record as `running` (dropped at
+  load) and shown as `convertingWith`.
+- **A waiting folder file** keeps the version the scan saw (`fileSize`, `fileMtimeMs`), so the scan
+  leaves it alone until the file changes; a changed one is a new PDF again.
+- **The app** (glasses and phone, 2026-11-30):
+  - Labels wherever a PDF's engine shows: `Marker (local)`, `Text layer (local)`, `Claude (cloud)`,
+    `Codex (cloud)`, and `Waiting for a choice`. Phone card: the document's meta line (`PDF · 12:05 ·
+    Marker (local)`; converting: `Converting with Claude (cloud)…`). Glasses: the reader's status row,
+    left of the page counter, on every page of a PDF (`place not saved` takes its place after a failed
+    save); the converting page (`Converting with Claude (cloud)… This document opens when it is
+    ready.`); the list's right column reads `[PDF|Waiting]` for a waiting PDF.
+  - **The choice page** (glasses): a waiting PDF opens on it; a converted PDF's long-press menu has one
+    row **Convert…** (id 1110) that opens it. Rows: the title, its state (`Waiting for a choice`,
+    `Failed: ...` or `Made with Text layer (local)`), `Convert this PDF with:`, then each engine the
+    bridge offers, local first: `Marker · local, free`, `Text layer · local, free`, `Claude · cloud:
+    Anthropic`, `Codex · cloud: OpenAI` (the engine of the current text left out). The cursor starts
+    on the first local engine (coordinator: a stray click never sends a PDF to the cloud); with no local
+    engine left, on a `Cancel` row first. A click converts at once (the row already says where the PDF
+    goes, so no second confirmation) and shows the converting page, which opens the document when
+    ready; double-click goes back (a waiting PDF stays waiting); a hold deletes. The per-engine menu
+    rows of before (`Convert with Claude`, ids 1111-1113) are gone: with `(cloud)` they were too wide
+    for the 210 px menu row (`Convert with Claude (cloud)` 234 px).
+  - The phone card: a waiting PDF shows `Waiting for a choice` and one button per engine with the same
+    labels (a tap converts at once); a converted PDF keeps `Convert with Claude (cloud)` buttons, which
+    still ask first for Claude and Codex.
+  - The setting: the phone's Settings tab, card *Reader*, list *PDF conversion* with a note under it
+    for the chosen value (saved at once); on the glasses, the Reader list's long-press menu row
+    `PDFs: Local` (`PDFs: Ask`, `PDFs: Claude (cloud)`, ...; id 1119) opens a picker of the same
+    values with `✓` on the current one: local, text and Ask are saved at once, Claude and Codex first
+    show the note (click: use it, double-click: back). Then the list shows `Saved` in row 0.
+
 ### PDFs
 
-- **Default order:** Marker when `reader.markerPath` is set and `marker_single --help` exits 0;
-  otherwise, or when Marker fails, the PDF's own text layer.
+- **Default order** (the setting `local`): Marker when `reader.markerPath` is set and
+  `marker_single --help` exits 0; otherwise, or when Marker fails, the PDF's own text layer.
 - **Text layer: Mozilla pdf.js (`pdfjs-dist`) in Node.** Chosen because it is a plain npm package:
   it works the same on Windows and macOS with nothing else to install, while Poppler's `pdftotext`
   needs a separate install on Windows. It reads the CMaps for Chinese, Japanese and Korean text.
@@ -282,7 +349,8 @@ name or text. A stored PDF cut off by a bridge stop is converted again at the ne
   on PSCAP11 with Eugene's Marker 1.10.2 (`D:\dev\posangwiki\venv`) on a synthetic 2-page PDF:
   `--help` check 8.4 s; conversion 29.8 s, again 26.7 s (most of it is loading the models, once
   per document).
-- **Claude Code or Codex, only when you pick it for one document** (`POST /api/reader/convert`).
+- **Claude Code or Codex, only when you choose it**: for one document (`POST /api/reader/convert`), or
+  for every new PDF with the setting `claude` / `codex` (see *PDF conversion* above).
   The bridge runs the CLI it already finds for [Coding](local-agents.md) (your own login, no API
   key), with no shell, in a new temporary folder that holds a copy of the PDF named `document.pdf`,
   and deletes the folder afterwards. The prompt (on stdin) asks for a faithful, complete Markdown
@@ -319,7 +387,8 @@ name or text. A stored PDF cut off by a bridge stop is converted again at the ne
 
 - `.local/reader/` in the bridge folder (git-ignored): `index.json` (one record per document:
   the list fields plus the link, or the folder file's relative path, size and time),
-  `docs/<id>.md` (the text), `files/<id>.pdf` (PDFs that came from a link). Ids are 16 random hex
+  `docs/<id>.md` (the text), `files/<id>.pdf` (PDFs that came from a link), `settings.json` (the *PDF
+  conversion* setting, 2026-11-30). Ids are 16 random hex
   characters; no path is built from user input. The index is written atomically (temporary file,
   then rename).
 - It survives bridge restarts with every reading position. A conversion cut off by a restart: a
@@ -343,8 +412,8 @@ What leaves the PC, and when:
 | Save to Wayback | web.archive.org: the whole link, gift codes and tokens included; the capture is **public** | only when you confirm it for that document |
 | PDF from Chat or Email, upload | nowhere new: Beeper on this PC and your mailbox to your bridge, or your phone to your bridge | when you open one in the Reader or choose a file |
 | Send to HUD Desk | from your phone's Chrome to your bridge only: the page you are on (its address and its DOM without scripts) | each time you tap the bookmark |
-| Claude conversion | Anthropic, through your Claude Code login: the PDF copy | only when you pick Claude for that document |
-| Codex conversion | OpenAI, through your Codex login: pictures of the pages (and anything its read-only commands read in the temporary folder) | only when you pick Codex for that document |
+| Claude conversion | Anthropic, through your Claude Code login: the PDF copy | only when you pick Claude for that document, or set *PDF conversion* to Claude (then each PDF added after that) |
+| Codex conversion | OpenAI, through your Codex login: pictures of the pages (and anything its read-only commands read in the temporary folder) | only when you pick Codex for that document, or set *PDF conversion* to Codex (then each PDF added after that) |
 | Marker, text layer, pasted text, folder files | nowhere: they stay on the PC | always |
 
 Bridge logs carry document ids, kinds, engines, times, HTTP status codes and short reasons; never a
@@ -404,22 +473,36 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
   pages from the 'Send to HUD Desk' bookmark (2026-11-30; the phone card's section shows then);
   `readerDelete: true` when the bridge has `POST /api/reader/delete` (2026-11-30; an older bridge:
   the app's Delete uses Remove);
-  `readerFiles: true` when the bridge takes PDFs from Chat and Email and uploads (2026-11-30).
+  `readerFiles: true` when the bridge takes PDFs from Chat and Email and uploads (2026-11-30);
+  `readerPdfEngines: ['local', 'text', 'ask', ('claude'), ('codex')]` (2026-11-30): the *PDF conversion*
+  settings this bridge takes now (Claude and Codex while their CLI is found). Its presence means the
+  settings routes and the `waiting` status exist; an older bridge sends none and the app offers no
+  setting.
 - `GET /api/reader/list?page=N` (N from 0) -> `{ ok: true, items: ReaderItem[], hasMore, total, unread }`,
   8 items a page, newest added first.
   `ReaderItem = { id, title, kind: 'article'|'pdf'|'text'|'markdown', source: 'link'|'text'|'folder'|'chat'|'mail'|'upload',
-  addedAt (ms), status: 'ready'|'converting'|'failed', engine: 'readability'|'archive'|'browser'|'text'|'marker'|'claude'|'codex'|'plain'|null,
-  opened, position, length, error? }`. `position` and `length` count characters of the Markdown text
-  (JavaScript string length).
+  addedAt (ms), status: 'ready'|'converting'|'failed'|'waiting', engine: 'readability'|'archive'|'browser'|'text'|'marker'|'claude'|'codex'|'plain'|null,
+  opened, position, length, error?, convertingWith? }`. `position` and `length` count characters of the Markdown text
+  (JavaScript string length). `waiting` (2026-11-30): a PDF not converted until the user picks an
+  engine (the setting `ask`, or a cloud setting without its CLI, or an interrupted cloud run); `error`
+  may say why. `convertingWith` (2026-11-30): while a PDF converts, the engine running it (`marker` also
+  while Marker may still fall back to the text layer).
 - `GET /api/reader/doc?id=ID` -> `{ ok: true, id, title, text, engine, position, kind }`; 404 for an
   unknown id; 409 `{ ok: false, error: 'converting' }` while converting. A failed document answers
-  with whatever text it has (a paywall teaser, or `''`).
+  with whatever text it has (a paywall teaser, or `''`); a waiting one with `''` (an older app shows an
+  empty document).
 - `POST /api/reader/add` `{ url }` or `{ text, title? }` -> `{ ok: true, id }` at once; 400 for a
   non-https URL, an empty text or text over 2 MB. The same link again returns the same id.
 - `POST /api/reader/position` `{ id, position }` -> `{ ok: true }`; sets `opened`; clamped to the length.
 - `POST /api/reader/convert` `{ id, engine: 'text'|'marker'|'claude'|'codex' }` -> `{ ok: true, status: 'converting' }`;
   PDFs only (400 otherwise); 409 `engine not available`; 409 `converting` while that document is
-  already converting.
+  already converting. A waiting PDF is converted this way (the user's pick); a failure leaves it
+  `failed` with the reason.
+- `GET /api/reader/settings` -> `{ ok: true, pdfEngine, options }` (2026-11-30): the *PDF conversion*
+  setting and the values the bridge takes now (as `readerPdfEngines`). `POST /api/reader/settings`
+  `{ pdfEngine }` -> the same answer; 400 `unknown setting`; 409 `engine not available` (Claude or
+  Codex without its CLI); 500 `setting not saved` (the old value stays). A change applies to PDFs added
+  from then on.
 - `POST /api/reader/refetch` `{ id }` -> `{ ok: true, status: 'converting' }` at once (2026-11-30):
   fetches the link again (the site, then an existing Wayback snapshot). Link documents only (400
   `links only`); 409 `converting` while it converts; 404 for an unknown id. On failure the old text
@@ -489,6 +572,14 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
   data (`tests/reader-delete.test.mjs` with the Recycle Bin stubbed, plus one real PowerShell run on a
   path that does not exist, which touches nothing; `tests/reader-card.test.mjs`; `tests/ui.test.mjs`).
   Needs a bridge restart for `/api/reader/delete` (until then the app's Delete uses Remove).
+- 2026-11-30 PDF conversion setting and engine labels (bridge and app): tested with stub Marker, Claude
+  and Codex executables (`tests/reader-pdf-engine.test.mjs`: each setting on a new upload, Chat PDF and
+  folder PDF; Ask's waiting state and the pick; cloud only for PDFs added after the change; a missing
+  CLI; an interrupted cloud run after a restart; the HTTP contract), the glasses flows in
+  `tests/ui.test.mjs`, the phone in `tests/reader-card.test.mjs`, the widths in
+  `tests/ui-languages.test.mjs`. The real Claude and Codex CLIs were not run. Needs a bridge restart
+  (until then the app shows the labels but no setting and no waiting state: it waits for
+  `readerPdfEngines`).
 - 2026-11-30 PDFs from Chat and Email, files from the phone: tested with stubbed Beeper and Gmail
   (`tests/reader-files.test.mjs`), the glasses flows in `tests/ui.test.mjs`, the phone button in
   `tests/reader-card.test.mjs`; no real chat, mail or attachment was read. Needs a bridge restart

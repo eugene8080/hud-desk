@@ -147,8 +147,11 @@ export type ReaderConvertEngine = 'text' | 'marker' | 'claude' | 'codex';
 // position: the character offset into the document text where the reader was; length: characters.
 // error: a short English reason when status is 'failed' (or why the last conversion failed).
 // source chat, mail, upload (2026-11-30): a PDF from a Chat or Email attachment, a file from the phone.
+// status waiting (2026-11-30, the 'Ask each time' setting): a PDF not converted until the user picks an
+// engine (POST /api/reader/convert). convertingWith: while a PDF converts, the engine running it.
 export type ReaderItem = { id: string; title: string; kind: ReaderKind; source: 'link' | 'text' | 'folder' | 'chat' | 'mail' | 'upload'; addedAt: number;
-  status: 'ready' | 'converting' | 'failed'; engine: ReaderEngine | null; opened: boolean; position: number; length: number; error?: string };
+  status: 'ready' | 'converting' | 'failed' | 'waiting'; engine: ReaderEngine | null; opened: boolean; position: number; length: number; error?: string;
+  convertingWith?: ReaderConvertEngine };
 // Eight items a page, newest added first; unread = documents never opened.
 export type ReaderList = { ok?: boolean; items: ReaderItem[]; hasMore: boolean; total: number; unread: number };
 export type ReaderDocument = { ok?: boolean; id: string; title: string; text: string; engine: ReaderEngine | null; position: number; kind: ReaderKind };
@@ -158,9 +161,15 @@ export type ReaderEngines = { text: boolean; marker: boolean; claude: boolean; c
 export type ReaderFileAdded = { ok: boolean; id: string; status: ReaderItem['status']; title: string; existing?: boolean };
 // A pasted link, or pasted text with an optional title.
 export type ReaderAdd = { url: string } | { text: string; title?: string };
+// The 'PDF conversion' setting (2026-11-30), kept on the bridge: how a NEW PDF is converted. local =
+// Marker, else the text layer; text = the text layer only; ask = the PDF waits for the user's choice;
+// claude / codex = sent to Anthropic / OpenAI through the PC's CLI login (only offered when the bridge
+// has that CLI). options: what the bridge takes now (capabilities.readerPdfEngines too).
+export type ReaderPdfSetting = 'local' | 'text' | 'ask' | 'claude' | 'codex';
+export type ReaderSettings = { ok?: boolean; pdfEngine: ReaderPdfSetting; options: ReaderPdfSetting[] };
 
 export const api = {
-  capabilities: () => call<{ voice: boolean; modules?: string[]; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }> }>('GET', '/api/capabilities'),
+  capabilities: () => call<{ voice: boolean; modules?: string[]; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }> }>('GET', '/api/capabilities'),
   reader: {
     list: (page: number) => call<ReaderList>('GET', `/api/reader/list?${new URLSearchParams({ page: String(page) })}`),
     // 409 { error: 'converting' } while the document converts; 404 for an unknown id.
@@ -186,6 +195,10 @@ export const api = {
     upload: (name: string, bytes: Uint8Array) => call<ReaderFileAdded>('POST', `/api/reader/upload?${new URLSearchParams({ name })}`, bytes, 600000),
     // Before Delete (an older bridge): hides the document; never deletes a file in the user's folder.
     remove: (id: string) => call<{ ok: boolean }>('POST', '/api/reader/remove', { id }, 15000),
+    // The 'PDF conversion' setting (2026-11-30; capabilities.readerPdfEngines). It applies to PDFs added
+    // after the change: nothing already in the Reader is converted again.
+    settings: () => call<ReaderSettings>('GET', '/api/reader/settings'),
+    setSettings: (pdfEngine: ReaderPdfSetting) => call<ReaderSettings>('POST', '/api/reader/settings', { pdfEngine }, 15000),
   },
   chat: {
     networks: () => call<string[]>('GET', '/api/chat/networks'),
