@@ -77,7 +77,7 @@ The sole cloudflared launch is in `tunnel/watch.mjs`, which explicitly reads
 (`scripts/start-windows.ps1`, `scripts/start-macos.sh`) run `scripts/start.mjs`
 and this same watcher. The Windows scheduled task `HUD Desk Bridge` invokes
 `scripts/start-windows.ps1`; no separate Orca Glass Startup shortcut was found
-on PSCAP11. No launch-line override is needed. The watcher checks local and
+on the bridge PC. No launch-line override is needed. The watcher checks local and
 tunnel `/healthz` and obtains the URL from stderr, not metrics; there are no
 existing metrics/readiness probes to repoint in this repo.
 

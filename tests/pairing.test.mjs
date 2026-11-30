@@ -31,11 +31,13 @@ test('a build without an origin resolves to nothing and never asks a discovery s
   assert.equal(api.parseCode('not a code'), null);
 });
 
-test('the app manifest allows only the HTTPS bridge origin, no tunnel or discovery hosts', () => {
+test('the app manifest names no host: no bridge, tunnel or discovery origin ships in the package', () => {
+  // A listed bridge origin would publish the developer's PC and tailnet names in every public package.
+  // Each user's address comes from their pairing code (eho3) or the Bridge address field.
   const manifest = JSON.parse(readFileSync(new URL('../app/app.json', import.meta.url), 'utf8'));
-  const whitelist = manifest.permissions.find(p => p.name === 'network').whitelist;
-  assert.equal(whitelist.length, 1);
-  assert.match(whitelist[0], /^https:\/\/[a-z0-9.-]+\.ts\.net:8443$/);
+  const network = manifest.permissions.find(p => p.name === 'network');
+  assert.deepEqual(network.whitelist ?? [], []);
+  assert.doesNotMatch(JSON.stringify(manifest), /ts\.net|pscap/i);
 });
 
 test('eho2 resolves only to the configured relay and requires canonical key bytes', async () => {

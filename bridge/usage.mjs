@@ -36,6 +36,13 @@ export function normalizeUsage(data, now = Date.now()) {
   return { provider: 'codex', status: 'ok', session, weekly, source: 'selected-proxy' };
 }
 
+// A proxy on this PC, or on a Tailscale address (100.64.0.0/10, Tailscale's CGNAT range); never a
+// public host. A literal address used to be listed here; it named one machine on the tailnet.
+const tailnetAddress = host => {
+  const [a, b] = host.split('.').map(Number);
+  return isIP(host) === 4 && a === 100 && b >= 64 && b <= 127;
+};
+
 export async function proxyUsage() {
   if (cached && Date.now() - cached.time < 60000) return cached.value;
   if (pending) return pending;
@@ -45,7 +52,7 @@ export async function proxyUsage() {
     const route = JSON.parse(await readFile(routeFile, 'utf8'));
     const proxy = new URL(route.proxyUrl);
     if (proxy.protocol !== 'http:' || proxy.username || proxy.password ||
-        !['127.0.0.1', 'localhost', '[::1]', '100.73.110.10'].includes(proxy.hostname) || !isIP(route.expectedExitIp)) {
+        !(['127.0.0.1', 'localhost', '[::1]'].includes(proxy.hostname) || tailnetAddress(proxy.hostname)) || !isIP(route.expectedExitIp)) {
       throw new Error('Selected proxy route is invalid');
     }
     // Proxy settings apply to this read-only subprocess, not Orca or other apps.

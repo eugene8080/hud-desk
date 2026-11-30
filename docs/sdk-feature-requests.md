@@ -5,7 +5,7 @@ Updated: 2026-11-03
 
 2026-11-03 user explicitly authorizes filing the requests in GitHub and Discord.
 Used the user-designated dedicated Chrome profile (Eugene), not the restricted
-pscapital.com.hk profile. Verified published issue/thread bodies after submission.
+<work domain> profile. Verified published issue/thread bodies after submission.
 
 | Request | GitHub | Discord |
 | --- | --- | --- |

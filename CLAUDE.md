@@ -4,6 +4,15 @@ Updated: 2026-11-04
 Read the machine-level instructions first. This fork targets Windows desktop
 Orca, the Even Realities Android app, and G2 glasses.
 
+## Public repo: no private data in tracked files
+
+This repo is public on GitHub (Eugene, 2026-11-30: scrub the current files; history keeps older text). In every
+tracked file write no PC or tailnet names, IP addresses, personal or work mail addresses, local user paths, names
+of people from his mail or chats, keys or pairing codes. Use the placeholders (	he bridge PC, <pc>,
+https://<pc>.<tailnet>.ts.net:8443, <exit IP>, %USERPROFILE%, %OneDrive%, <marker venv>); the real values
+are in CLAUDE.local.md (gitignored, loaded by Claude Code; other agents read it when they need a value).
+Tests and fixtures use invented people and example.com/example.org addresses.
+
 ## Explicit user constraint
 
 Features in worktrees (Eugene, 2026-11-29: "I thought we were supposed to be doing these features in
@@ -63,9 +72,35 @@ render previews are still useful evidence: share them with the release report.
 User requires his dedicated agent browser for GitHub/Discord work, not restricted
 work Chrome.2026-11-03 he explicitly designated the connected Eugene Chrome profile
 with GitHub/Discord open. Confirm the dedicated profile from fresh browser inventory;
-do not fall back to pscapital.com.hk because it has an existing logged-in tab.
+do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
+
+2026-11-30 UTC public-repo scrub (Eugene chose 'Scrub the current files'; git history keeps older text): 24 tracked
+files changed: the bridge PC and tailnet names, IPs, work domain, personal mail, local user paths, the wiki
+project's name and the Marker/ASR venv paths became placeholders; contact names in docs, tests and examples
+became invented ones (Sam Lee, Riverly, Harbour Office, chats A and B); bridge/usage.mjs accepts a loopback or
+Tailscale (100.64.0.0/10) proxy host instead of one listed address (route.json's 127.0.0.1 proxy unchanged, so no
+bridge restart needed). Real values in CLAUDE.local.md (gitignored); rule 'Public repo: no private data in
+tracked files' added above. Rescan of tracked files: no host, PC name, mail, path, IP, contact name, key or
+pairing code left (remaining mail addresses: the public support address, placeholders, font licence authors).
+tsc and 637 tests (636 pass, 1 skipped by design). Eugene's three queued items are in TODOS.md (Open work, first).
+
+2026-11-30 UTC beta 1.0.143 (coordinator; release-step files only): Eugene asked to update the images and description,
+upload to Even Hub and request a review, and 'make sure there's no private data or API keys uploaded'. Found: every
+package up to 1.0.142 carried https://<his PC>.<his tailnet>.ts.net:8443 in app.json's network whitelist and as the
+built-in default bridge origin. Now: network whitelist [] (the CLI schema allows it: optional, default []), new
+permission text, scripts/build-beta.mjs builds with no default origin unless ORCA_GLASS_BRIDGE_ORIGIN names a
+whitelisted one, tests/pairing.test.mjs requires a manifest with no host (and no ts.net/pscap text),
+scripts/pair-custom.mjs takes the origin from the environment only. The phone pairs with eho3 (address inside).
+Risk: if the Even app enforces the whitelist per host, the phone stops connecting (1.0.93 showed a non-whitelisted
+port connecting): Eugene to confirm 1.0.143 connects before the review submission. Store screenshots: worker
+store-refresh (claude, dispatch ctx_84fe38b35fdd, task task_f7ae0e83e409). Tracked-file scan: no API keys or pairing
+codes in the repo; the public repo does contain his PC/tailnet name, work mail domain, personal mail and local paths
+in CLAUDE.md and docs (pre-existing, not part of the Even Hub upload).
+637 tests, 636 pass, 1 skipped by design (after the release edits); beta 1.0.143 CLI verified 481,602 B (build log:
+'Bridge: none in the package'); the packed dist and app.json scanned: no PC/tailnet name, mail, path, key or pairing
+code; prototype build restored.
 
 2026-11-30 UTC beta 1.0.142: Codex worker follow-up ctx_2ceef6d815e3 (6c790e7, merged). ollama.com web failures map
 to clear reasons (402 'out of credits', 401/403 'authentication failed', 429 'rate limited', else 'web request
@@ -276,7 +311,7 @@ versions.md). Column '[PDF|Marker|09:04]' in pixel Menu fonts, '[PDF|Marker]' in
 languages drop the time in Native under Eugene's rule; widest pixel fr 229 of 242 px). Cloud proxy:
 reader.cloudProxy, else Claude Code settings.json env HTTPS/ALL/HTTP_PROXY, else none; set in the child
 env of Claude and Codex with NO_PROXY loopback; 3 s TCP check refuses the run ('proxy not reachable',
-never direct); capability readerCloudProxy; PSCAP11 resolves 127.0.0.1:18889 from Claude Code's
+never direct); capability readerCloudProxy; the bridge PC resolves 127.0.0.1:18889 from Claude Code's
 settings. Versions: converting a PDF that has text adds a document (pdfId shared); Delete takes one
 version; the folder file / stored PDF goes only with the last. Fetch again / Save to Wayback still
 replace an article's text. After merging, one full run failed at file level in
@@ -295,20 +330,20 @@ Ollama, Claude, Codex, Cursor, OpenRouter; local first), models preset on the ph
 entered on the phone and stored only on the bridge PC; chats stored with the item on the PC
 (Continue / New); in Reader documents, Email threads and Chat conversations ('Ask AI…'); a chat opens
 empty. Cloud engines through the cloud proxy (pdf-engine work). Found: Cursor agent CLI at
-C:/Users/eugen/AppData/Local/cursor-agent/cursor-agent.ps1 (2026.11.22: -p, --output-format, --model,
+%USERPROFILE%/AppData/Local/cursor-agent/cursor-agent.ps1 (2026.11.22: -p, --output-format, --model,
 --plan); local models qwen3.8:27b (+ ctx32k/64k/128k variants), qwopus-pi-128k, Qwopus3.8 Coder Flash.
 Dispatched ai-chat (dispatch ctx_8295f2c3f919, task task_47094d61ec0f, claude, child worktree). No real
 engine runs in tests. Bridge restart needed after merge (ask).
 
-2026-11-30 UTC Eugene converted William's pitch-deck PDF with Claude ('how is it being sent to Claude
-servers? ... is it on pscap11?'). Read-only: the document is ready, engine claude, 6,771 chars; no
+2026-11-30 UTC Eugene converted a contact's pitch-deck PDF with Claude ('how is it being sent to Claude
+servers? ... is it on <pc>?'). Read-only: the document is ready, engine claude, 6,771 chars; no
 claude process running afterwards (the bridge's child `claude -p --safe-mode ...
 --no-session-persistence` in a temp folder, exited). He asked: '1) is that claude process being run
 within my SSH proxy ? I want it through the proxy 2) the new transcription should not overwrite the old
 one ...'. Facts: the bridge's environment has no proxy (no HTTP(S)_PROXY/ALL_PROXY at User or Machine
 scope); his proxy is only in ~/.claude/settings.json env (http://127.0.0.1:18889 = route.json
 proxyUrl); --safe-mode's help says it disables customizations 'and more', so whether that env applied
-is NOT proven (no live test run: project rule). Direct and proxied exit IP both 50.64.106.129 =
+is NOT proven (no live test run: project rule). Direct and proxied exit IP both <exit IP> =
 expectedExitIp (whole-PC Tailscale exit), so the traffic left from the Vancouver IP either way, but not
 provably through the SSH proxy. Codex has no proxy in ~/.codex/config.toml. Sent to the pdf-engine
 worker (msg_39ac95b75d87): reader.cloudProxy (default: the Claude settings env proxy) passed explicitly
@@ -343,7 +378,7 @@ native-after-p1 (blocks). 544 tests, 543 pass, 1 skipped by design (after the re
 1.0.131 CLI verified 460,575 B; prototype build restored. Not done: no repeated header when a table
 crosses pages; G2 check.
 
-2026-11-30 UTC beta 1.0.130: Eugene: 'should say William Au *PDF*'. Reader worker (dispatch
+2026-11-30 UTC beta 1.0.130: Eugene: 'should say Sam Lee *PDF*'. Reader worker (dispatch
 ctx_8296b16d2073; 6c261b2) set PDF_MARK '*PDF*' (literal asterisks, part of titleSuffix): native 55 px,
 pixel Menu fonts 30-53 px; width tests pass. App-only, no restart. 522 tests, 521 pass, 1 skipped by
 design (after the release edits); beta 1.0.130 CLI verified 458,906 B; prototype build restored.
@@ -373,7 +408,7 @@ setting (Local default / Text only / Ask each time / Claude / Codex), an Ask flo
 labels 'Marker (local)', 'Claude (cloud)' etc. wherever an engine shows. Bridge restart needed after
 merge (ask).
 
-2026-11-30 UTC Eugene confirmed on the G2/phone: William's chat PDF, Wesley's email PDF and a phone upload
+2026-11-30 UTC Eugene confirmed on the G2/phone: a chat PDF, an email PDF and a phone upload
 all worked in the Reader (1.0.128 after the restart). Asked: Marker tables overflow even in
 Scientifica ('a command to tell that not to make the tables overflow unless you have a better
 suggestion'); coordinator chose a display-side fit (wrap cells within columns, else one
@@ -447,7 +482,7 @@ the Reader: the bridge fetches as an anonymous visitor, so the site serves its p
 the page from the signed-in Chrome with the Send to HUD Desk bookmark (works in desktop Chrome; his
 login never reaches the bridge). Made for him: .local/send-to-hud-desk-pc.html (gitignored; holds the
 add-only key; a draggable 'HUD Desk' bookmark for the PC's bookmarks bar), from GET
-/api/reader/bookmarklet with origin https://pscap11.tailf91bf7.ts.net:8443. Not done: reading his
+/api/reader/bookmarklet with origin https://<pc>.<tailnet>.ts.net:8443. Not done: reading his
 Chrome cookies or the Terminal API for news (not proposed). He also asked: open a document on the G2
 by tapping it in the Even app; delete from the G2 (Reader list and inside a document) with a Yes/No
 screen, synced to phone and PC; asked, he chose 'Move to Recycle Bin' for folder files. Sent to the
@@ -553,7 +588,7 @@ snapshot archive.ph/92MeY and of archive.ph/newest/<url> from this PC returns th
 archive.ph is closed to the bridge for saving and reading; no CAPTCHA solving by the bridge or any
 agent. With his OK ('Yes, test it'): one anonymous Wayback Save Page Now GET for the first article ->
 HTTP 520, no capture (availability API empty). With his OK ('Test a PC browser fetch'): headless
-Chrome (temporary profile, route.json proxy, browser exit IP 50.64.106.129 = expectedExitIp, default
+Chrome (temporary profile, route.json proxy, browser exit IP <exit IP> = expectedExitIp, default
 user agent) on the gift link -> NYT's captcha-delivery bot challenge (1,620 B, no article); stopped
 there, profile deleted, no browser fallback built. Paste the text on the phone works today. He chose
 to build Wayback + Fetch again anyway: follow-up to the reader-bridge worker (dispatch
@@ -622,9 +657,9 @@ present in Claude Code 2.1.322 and codex-cli 0.172.0 (help text only). New deps 
 row 0 (count = unread documents), 8-row list, opens at the saved character offset in any font,
 position saved 1.5 s after a page turn, long-press Convert (offered engines; Claude/Codex/Remove ask
 first), phone Reader card, 41 strings in nine languages, demo + store-preview documents; keys page row
-'Modules Ctrl+1 2 3 4'. Eugene chose (asked): folder D:\eugen\OneDrive\HUD Desk Reader (Windows'
-Documents known folder on PSCAP11 is D:\eugen\OneDrive\Onenote Links, so the default was wrong);
-config.local.json reader { folder, markerPath D:\dev\posangwiki\venv\Scripts\marker_single.exe }
+'Modules Ctrl+1 2 3 4'. Eugene chose (asked): folder %OneDrive%\HUD Desk Reader (Windows'
+Documents known folder on the bridge PC is %OneDrive%\Onenote Links, so the default was wrong);
+config.local.json reader { folder, markerPath <marker venv>\Scripts\marker_single.exe }
 (gitignored; backup in the session scratchpad). Bridge restarted with his approval ('Yes, restart
 now'): old supervisor 17084/server 13532/whisper 4884 (ownership checked: pid file, tree, 8787 owner);
 new supervisor 45492, server 20492, whisper 40480 --vad; local and tailnet healthz 200; read-only:
@@ -643,7 +678,7 @@ shared bridge API contract for /api/reader/*):
 submit to evenhub with the reader included?'; asked and chose: intake = paste a link or text on the
 phone page + a watched PC folder (Documents\HUD Desk Reader); formats = web articles (Readability;
 Wayback fallback; never archive.today), PDF, text, Markdown (no EPUB); PDF engines = Marker when set
-up (his: D:/dev/posangwiki/venv/Scripts/marker_single.exe, to go in config.local.json reader.markerPath
+up (his: <marker venv>/Scripts/marker_single.exe, to go in config.local.json reader.markerPath
 after merge), the PDF text layer for everyone, and per document Claude or Codex ('also Codex, Per
 document in addtion to Claude') through the user's own CLI logins, read-only, with a confirmation
 page. Workers may not run the real Claude/Codex CLIs (stubs only). The 1.0.118 public submission waits
@@ -685,12 +720,12 @@ store-languages, ui-languages (all merged into main, clean) removed through Orca
 --force); each app/node_modules junction unlinked first (main's app/node_modules intact, 21
 entries before and after); local branches deleted (git branch -d); origin worker branches kept.
 Their .local files archived first to .local/worktrees/<name>/ (gitignored; so the report and preview
-paths under C:/Users/eugen/orca/workspaces/orca-glass/<name>/.local/ in older entries now live
+paths under %USERPROFILE%/orca/workspaces/orca-glass/<name>/.local/ in older entries now live
 there); the Fusion Pixel download to .local/font-src/fusion-pixel-12-bdf-2026.11.10/ (12 files,
 75,009,566 B). The empty chat-voice folder was deleted; Orca still lists it (its removal was
 accepted 2026-11-27 with another branch choice): remove it in Orca's sidebar or it clears after an
 Orca restart.
-(2) Portal (Chrome Profile 5, exit IP 50.64.106.129 = expectedExitIp, read-only): the Store listing
+(2) Portal (Chrome Profile 5, exit IP <exit IP> = expectedExitIp, read-only): the Store listing
 has one name (HUD Desk), one tagline and one description, no language switch; every Edit control is
 inert while v1.0.94 is In review (submitted 2026-11-27 16:23 portal time, still 'Awaiting review';
 the description in review still names Outline, removed in 1.0.97). Public v1.0.36; beta v1.0.118.
@@ -703,7 +738,7 @@ all time 52, current 41, weekly active users 7, weekly return rate 14.29 %, medi
 user per week, likes 2. Nothing edited, submitted or withdrawn.
 
 2026-11-30 UTC store-languages follow-up merged (merge 0f0a30f on its branch, merged into main 3b99616;
-report C:/Users/eugen/orca/workspaces/orca-glass/store-languages/.local/store-languages-report-2.md).
+report %USERPROFILE%/orca/workspaces/orca-glass/store-languages/.local/store-languages-report-2.md).
 All nine descriptions use the app's 1.0.118 words (a new test pins them per language); the glyph
 claim says Chinese, Japanese and Korean. Characters: en 1,990, ja 1,330, zh-Hans 1,101, zh-Hant
 1,128, ko 1,326, fr 1,986, de 1,988, it 1,979, es 1,981; store/translations.json has the new hash.
@@ -713,7 +748,7 @@ failing npm test: tests/session-list.test.mjs still expected supported_languages
 coordinator changed app.json in the release step after running the tests); fixed by its test change,
 now 379 tests, 378 pass, 1 skipped by design, build pass. The uploaded 1.0.118 package is not
 affected (the failure was a test expectation). App unchanged, no beta. Per-language listing check
-(read-only, same day): Chrome Profile 5 exit IP 50.64.106.129 = route.json expectedExitIp; the
+(read-only, same day): Chrome Profile 5 exit IP <exit IP> = route.json expectedExitIp; the
 Even Hub portal asked to sign in (hub.evenrealities.com/login; the agent does not sign in), so the
 Store listing page was not seen. Even Hub CLI `update --help`: one --name (1..20), --tagline
 (1..50), --description (1..2000; the earlier '1,024' note was wrong), no language option; the
@@ -723,7 +758,7 @@ native reviews pending.
 
 2026-11-30 UTC beta 1.0.118: worker ui-languages (dispatch ctx_7209ad633357, task task_858b1dc81bab;
 53df6bb + 33e22a7, merged d74e6e8; report
-C:/Users/eugen/orca/workspaces/orca-glass/ui-languages/.local/ui-languages/report.md). Menus in en,
+%USERPROFILE%/orca/workspaces/orca-glass/ui-languages/.local/ui-languages/report.md). Menus in en,
 zh-Hans, zh-Hant, fr, de, it, ja, ko, es, one file each in app/src/i18n/ (agent translations, native
 review pending). Phone Settings > Language: Automatic first (navigator.languages; zh-TW/HK/MO/Hant ->
 zh-Hant, other zh -> zh-Hans; re-read on languagechange), saved en/ja kept; installs with nothing
@@ -744,7 +779,7 @@ NOT done: G2 check; native reviews; store-languages (held) to align its menu ter
 and say Korean in the glyph claim.
 
 2026-11-30 UTC beta 1.0.117: worker cjk-glyphs (dispatch ctx_822e93d2418d, task task_604d55808586;
-9818cfe, merged d3971a5; report C:/Users/eugen/orca/workspaces/orca-glass/cjk-glyphs/.local/cjk-glyphs/report.md).
+9818cfe, merged d3971a5; report %USERPROFILE%/orca/workspaces/orca-glass/cjk-glyphs/.local/cjk-glyphs/report.md).
 Download with Eugene's OK (2026-11-30, by name and size): fusion-pixel-font-12px-monospaced-bdf-
 v2026.11.10.zip, 37,505,562 B, sha256 bbf8efa3...b2c0a5, GitHub TakWolf/fusion-pixel-font; its
 zh_HK BDF = the pinned FUSION_SHA256 (same release); kept as data in the worker's
@@ -762,7 +797,7 @@ rows touch (as Han did before); the store description's glyph claim ('with Chine
 waits for the store-languages follow-up (that branch holds the description block).
 
 2026-11-30 UTC store-languages reported (d78bd70 on eugene8080/store-languages, NOT merged; report
-C:/Users/eugen/orca/workspaces/orca-glass/store-languages/.local/store-languages-report.md):
+%USERPROFILE%/orca/workspaces/orca-glass/store-languages/.local/store-languages-report.md):
 English block 1,989 chars now says 'Menus in English, 简体中文, 繁體中文, Français, Deutsch, Italiano,
 日本語, 한국어 and Español' (so it is held until ui-languages merges, or it would claim menus that do
 not exist); store/description.{ja,zh-Hans,zh-Hant,ko,fr,de,it,es}.txt (1,099-1,989 chars, 29 lines
@@ -783,7 +818,7 @@ build pass; beta 1.0.116 CLI verified 323,498 bytes; prototype build restored. A
 G2 check.
 
 2026-11-30 UTC dispatched (run run_f2dcd8e55c36, claude workers in child worktrees under
-C:/Users/eugen/orca/workspaces/orca-glass/; briefs self-contained, no beta/bridge/push by workers):
+%USERPROFILE%/orca/workspaces/orca-glass/; briefs self-contained, no beta/bridge/push by workers):
 (1) ui-languages (dispatch ctx_7209ad633357, task task_858b1dc81bab). Eugene: 'I think we should
 mirror the even apps own language support.' App menus in Even's nine: en, zh-Hans, zh-Hant, fr,
 de, it, ja, ko, es; with nothing saved the phone's language (Automatic), saved en/ja kept; Chat
@@ -844,7 +879,7 @@ background's pixels? ie dim the lines, ink, dots, tube. also make dim replies th
 it second after none.'). The patterns were already at Ink 1 (inkByte 17), the lowest grey above
 black; Eugene chose 'Fewer pixels' (asked). Worker dim-backgrounds (claude, dispatch
 ctx_65c8c724d3b0, task task_96701c0ba739; a5a38f6, merged; report
-C:/Users/eugen/orca/workspaces/orca-glass/dim-backgrounds/.local/backgrounds-dim/report.md, previews
+%USERPROFILE%/orca/workspaces/orca-glass/dim-backgrounds/.local/backgrounds-dim/report.md, previews
 in the same folder). Every lit band lights half its 1.0.112 pixels at Ink 1 (measured 0.4996-0.5018):
 Ink 5/16, 1/4, 1/8; Lines 1/6, 1/8 dotted on the same rows (alternate lines offset 1 px); Dots 1/6
 (8x8 Bayer 10/64), 1/8 (its lattice turned 45 degrees, x = 5y mod 8), 1/16; Tube 1/4, 1/8, 1/2
@@ -858,8 +893,8 @@ Eugene's phone keeps its saved background (he can pick Dim replies).
 
 2026-11-29 UTC beta 1.0.113: worker chat-times (claude, dispatch ctx_244c05da2873, task
 task_cd9fde0859a2; d9c0120 + ff97cbc, merged a4500c2; report
-C:/Users/eugen/orca/workspaces/orca-glass/chat-times/.local/chat-times-report.md). (1) Chat rows in
-WhatsApp Desktop style (Eugene: 'EvryMan (in person){3} [22:17|WhatsApp]'): '{N}' after the title
+%USERPROFILE%/orca/workspaces/orca-glass/chat-times/.local/chat-times-report.md). (1) Chat rows in
+WhatsApp Desktop style (Eugene: 'Riverly (in person){3} [22:17|WhatsApp]'): '{N}' after the title
 (SessionColumns.titleSuffix, kept whole when menuTitle/compactRow shorten the title; marked-unread
 with no count and read chats get none), right column [label|network] ('|' replaces '/'); chat.ts
 chatTime by calendar day: today HH:MM, Yesterday, 2-7 days the weekday, 8+ DD/MM/YYYY, a future time
@@ -881,7 +916,7 @@ app shows the new labels in the phone's zone without '{N}'.
 2026-11-29 UTC beta 1.0.112: Blex missing pixels fixed (Eugene on 1.0.110: 'blex is now missing
 pixels, in particular at the top and the bottom of characters'). Done by Orca worker blex-pixels
 (claude, dispatch ctx_19edd9304f9f, task task_02f879dfcda3), commit 7118224, merged 6a220f7; its
-report: C:/Users/eugen/orca/workspaces/orca-glass/blex-pixels/.local/blex-pixels-report.md. Cause
+report: %USERPROFILE%/orca/workspaces/orca-glass/blex-pixels/.local/blex-pixels-report.md. Cause
 (measured against FreeType's anti-aliased drawing, 366 app glyphs): at wght 200 (stems 0.45 px) the
 1-bit drawing cut stroke ends off in 146 glyphs (727 px; tops of b h n p u N, m's bottom row, M's
 right stem), drew 67 glyphs a row high (composites above their own base letter) and shortened bars
@@ -894,7 +929,7 @@ glyphs (joins and solid marks; the bitcoin sign's touching bars). Why 250: 240 l
 255-275 draw a 2 px diaeresis dot. New test 'Blex keeps the tops and bottoms of its letters' (fails
 on 1.0.110: 'm bottom row 13 !== 14'). Coordinator: merged, BDF copied to .local/fonts-prop, table
 rebuilt here identical (line endings aside), 342 tests, build pass, review page regenerated.
-Preview C:/Users/eugen/orca/workspaces/orca-glass/blex-pixels/.local/font-steps/blex-missing-pixels-wght250.png.
+Preview %USERPROFILE%/orca/workspaces/orca-glass/blex-pixels/.local/font-steps/blex-missing-pixels-wght250.png.
 App-only. NOT done: G2 check.
 
 2026-11-29 UTC beta 1.0.111 (Eugene: 'can you enable selecting the font, background, app brightness
@@ -1189,7 +1224,7 @@ imageLabels true. Email works again.
 2026-11-28 Eugene (phone, after the 1.0.99 restart): 'why is email unavailable?' Both mailboxes
 answered ok:false error 'network'. Cause: Node fetch to oauth2.googleapis.com (and www.google.com)
 failed with UND_ERR_CONNECT_TIMEOUT at 10.6 s while curl connected in ~1 s. Through the PC's
-Tailscale exit node (100.98.13.16) IPv4 to the token server connects in ~270 ms and IPv6 never
+Tailscale exit node (<exit node IP>) IPv4 to the token server connects in ~270 ms and IPv6 never
 connects; Node tries one address at a time and drops each after 250 ms, so it abandoned IPv4 and hung
 on IPv6. Measured: per-address limit 1000/2500 ms -> token server, google.com, Gmail answer in
 <0.9 s. Fix (bridge only): bridge/network.mjs patientConnections() (1500 ms per address, ipv4first),
@@ -1218,13 +1253,13 @@ new call and background reading need it; ask Eugene), G2 check. Open: Chat trans
 outside the image queue.
 
 2026-11-28 beta 1.0.98 (Eugene: the chat 'defaults to showing just one message on the last page', sometimes
-the second last too, then a full page; his chats with Ewan MacDougal and Roger Kuo). Cause: readerLayout cut
+the second last too, then a full page; two of his chats, A and B). Cause: readerLayout cut
 Chat/Email at the newest message (openingOffset) and paged the earlier part forward, so the newest message
 sat alone and the leftover landed just before it. Fix: readerPages fromEnd (pages fill from the last row
 back); a newest message that fits one page -> whole text from the end, else earlier part from the end +
 newest forward; keepReaderLine keeps a reader on the newest page when translations reflow. Read-only,
 counts-only check through the bridge (GET; no read marks; no text printed), rows per page old -> new:
-Ewan Terminus 22|1|1 -> 2|22, Scientifica 22|1 -> 23; Roger Terminus 19|1 -> 20, Scientifica 18|1 -> 19.
+A Terminus 22|1|1 -> 2|22, Scientifica 22|1 -> 23; B Terminus 19|1 -> 20, Scientifica 18|1 -> 19.
 Coding paging unchanged (forward; its pre-response part can show the same leftover pattern, not reported).
 324 tests, build pass; beta 1.0.98 CLI verified 252,947 bytes; prototype build restored. App-only.
 
@@ -1277,7 +1312,7 @@ a Market Desk newsletter with it; real local AI Readout cached in .local/store-a
 markets-chart-readout.txt. New shots store/screenshots/19-chart-picture, 20-chart-readout (+ native),
 04-coding-list recaptured with 1.0.95 '/' and '-' marks; README, gallery, listing updated. Portal
 screenshots NOT changed (1.0.94 in review; portal max 8). (2) Worker chart-labels (claude,
-dispatch ctx_eaabec0ab8af, child worktree C:/Users/eugen/orca/workspaces/orca-glass/chart-labels):
+dispatch ctx_eaabec0ab8af, child worktree %USERPROFILE%/orca/workspaces/orca-glass/chart-labels):
 'AI Labels' view. Test chart: Bloomberg original saved once (with the bridge's fetchPublicImage) to
 .local/chart-test/anthropic-chart.jpg, evaluation only, nothing derived from it may be committed.
 Bridge restart for 1.0.95's bell: asked, no answer yet; not restarted.
@@ -1325,7 +1360,7 @@ pairing code = base64url(publicOrigin) + token, address precedence typed > code 
 scripts/setup-windows.ps1 with -DryRun/-Voice, docs/self-host.md, README; store description drops
 "not offered yet", says one command on Windows or macOS). 304 tests, build pass; beta 1.0.94 CLI
 verified 251,354 bytes; prototype build restored. Eugene switched the Even Hub review build himself:
-CLI shows 1.0.93 "In Review". Not done: a real setup on a second machine (PSCAP10 suggested: also the
+CLI shows 1.0.93 "In Review". Not done: a real setup on a second machine (the laptop suggested: also the
 different-host whitelist proof) and on a real Mac; the store description change waits for that.
 
 2026-11-27 Even Hub status (read-only portal check): public v1.0.36 live; v1.0.91 submitted
@@ -1339,11 +1374,11 @@ DO account and ~/.ssh for a future relay) and start one-command self-host setup 
 Run run_79e62279f8cf, Codex workers in child worktrees: setup-win (ctx_f4a43715e810: eho3 pairing
 code carrying publicOrigin, app parse + precedence, scripts/setup-windows.ps1, docs/self-host.md,
 README) and setup-mac (ctx_3ed426c1ad58: scripts/setup-macos.sh, docs/self-host-macos.md). Both
-dry-run only on PSCAP11 (live bridge). Eugene cleared the phone's Bridge address; `tailscale serve
+dry-run only on the bridge PC (live bridge). Eugene cleared the phone's Bridge address; `tailscale serve
 --https=8444 off` done 2026-11-27 (only :8443 remains; healthz ok).
 
 2026-11-27 whitelist test PASSED (Eugene, G2/Android, beta 1.0.93): Bridge address
-https://pscap11.tailf91bf7.ts.net:8444 (not whitelisted) connected. Only the port differed; other
+https://<pc>.<tailnet>.ts.net:8444 (not whitelisted) connected. Only the port differed; other
 apps cover different hosts. Self-hosters can type their own Tailscale address; the relay is optional.
 Eugene's phone is currently on :8444; keep `tailscale serve` :8444 until he clears the field. Droplet
 hud-relay (US$6/month) still idle; keep/destroy is his decision. docs/growth-options.md updated.
@@ -1353,13 +1388,13 @@ whitelists only ntfy.sh yet fetched trycloudflare tunnels; Claude Code G2 takes 
 Beta 1.0.93 (295 tests, CLI verified 251,093 bytes, prototype build restored) adds Settings >
 Bridge address (parseOrigin: https host[:port] only; stored as 'bridge-origin'; eho1 only).
 tailscale serve added https :8444 (tailnet only) -> 127.0.0.1:8787, not in the whitelist. Waiting on
-Eugene: type https://pscap11.tailf91bf7.ts.net:8444 in Settings and report connect/blocked. The
+Eugene: type https://<pc>.<tailnet>.ts.net:8444 in Settings and report connect/blocked. The
 droplet hud-relay (146.190.110.60, SGP1, US$6/month, created with his approval) is up but the relay
 install is PAUSED until this result. docs/growth-options.md has the evidence.
 
 2026-11-27 relay hosting chosen by Eugene: DigitalOcean droplet + Tailscale Funnel address (free
 .ts.net name, no domain). SSH key created with his OK: ~/.ssh/hud-desk-relay (no passphrase; public
-key comment hud-desk-relay@PSCAP11). PAUSED before any purchase: Eugene asked whether he needs the
+key comment hud-desk-relay@the bridge PC). PAUSED before any purchase: Eugene asked whether he needs the
 VPS himself; answer: no, it is only for other users (his phone stays on the direct tailnet path).
 Nothing created in DigitalOcean. His account has one droplet, sg-exit (SGP1, 1 GB; likely his
 Singapore exit node): do not host the public relay there. When he wants other users: Basic/Regular
@@ -1383,7 +1418,7 @@ local agents not live; ask Eugene), relay hosting/domain (Eugene), live IMAP/con
 
 2026-11-27 growth steps dispatched (Eugene: "start step 1", then one worker per step in its own
 worktree; see docs/growth-options.md). Run run_b1377f132b90, Codex workers in child worktrees under
-C:/Users/eugen/orca/workspaces/orca-glass/: relay (step 1: relay at one fixed origin + end-to-end
+%USERPROFILE%/orca/workspaces/orca-glass/: relay (step 1: relay at one fixed origin + end-to-end
 encryption + pairing v2, because Even's whitelist takes full origins only, no wildcards;
 dispatch ctx_bd8cc41e35d7), local-agents (step 2: plain Claude Code / Codex sessions without Orca;
 ctx_2ba72376710a), mail-imap (step 3: IMAP/SMTP provider + bring-your-own Google project;
@@ -1600,7 +1635,7 @@ demo. 239 tests, build pass. Bridge part (chats) live after the next approved re
 
 2026-11-27 chat-voice worktree retired (Eugene asked): branch merged (1.0.74), worker terminal and
 three idle shells closed, contents removed, git worktree pruned, local branch deleted (origin branch
-kept). The now-empty folder C:/Users/eugen/orca/workspaces/orca-glass/chat-voice stays locked by
+kept). The now-empty folder %USERPROFILE%/orca/workspaces/orca-glass/chat-voice stays locked by
 another process (most likely Orca itself), so Orca still lists it; remove it from Orca's sidebar or
 it clears after an Orca restart. Orca was not restarted by the agent.
 
@@ -1629,7 +1664,7 @@ report chatFeatures {transcribe, translate}: ffmpeg + Python interpreter found; 
 /api/show for the configured local model (1-minute cache, never throws). App hides Translate (menu
 1108, phone checkbox with a note) and ignores transcription clicks when false; re-reads on each chat
 open; missing field = both offered. 233 tests, build pass. Bridge part live after the next approved
-restart (on PSCAP11 both engines exist, so nothing changes visibly). Answered: the Cloudflare quick
+restart (on the bridge PC both engines exist, so nothing changes visibly). Answered: the Cloudflare quick
 tunnel (tunnel/watch.mjs + cloudflared) is upstream's phone-to-PC route; the packaged app only
 whitelists the tailnet origin and ntfy.sh, so it is unused here; for other users the question is
 whether Even Hub accepts a wildcard origin (e.g. *.ts.net:8443), unverified.
@@ -1678,7 +1713,7 @@ Coordinator added: opening an unread chat marks it read (POST /api/chat/read -> 
 /v1/chats/{id}/read, empty body; Eugene asked); <br> in Beeper text shows as a line break (app +
 bridge); Backgrounds menu as its own long-press row (id 1109) with Lines 1/3 default, 1px frame
 back, Compare backgrounds moved inside. config.local.json beeper block now has asrPython
-(posangwiki venv-funasr), ffmpegPath (winget Gyan.FFmpeg 9.1), asrLanguage yue, asrScript s2hk,
+(<asr venv>), ffmpegPath (winget Gyan.FFmpeg 9.1), asrLanguage yue, asrScript s2hk,
 translationModel qwen3.8:27b. Bridge features need an approved restart. GazeChat retired at
 Eugene's request: scheduled tasks 'Messenger Glass - Mail facade' and '- STT' disabled and their
 processes stopped; tailscale serve :8448 (STT, 8797) and :8449 (mail facade, 8798) removed;
@@ -1695,9 +1730,9 @@ claude-usage-widget garmin/faces/terminal: SCAN_PITCH 3, dark rows y % 3 == 2, t
 1/3, Dots 1/2 (default), Tube turns (scanlines over user turns, letters included), Tube (whole
 screen scanned: frame, text, status). Ink 2/3, Dots 1/4, 1px frame not restored; a saved one
 falls back to Dots 1/2. 221 tests, build pass; render previews checked. Also 2026-11-27: Eugene
-said his Cantonese transcription is tuned in posangwiki (FunASR SenseVoice-Small yue + OpenCC
+said his Cantonese transcription is tuned in his wiki project (FunASR SenseVoice-Small yue + OpenCC
 s2hk, _meta/asr-benchmark-2026-09-17.md); sent to the voice worker (msg_cf53edc5118c) with
-posangwiki/venv-funasr and the winget ffmpeg path; worker told not to open posangwiki raw/ or
+<asr venv> and the winget ffmpeg path; worker told not to open his wiki project raw/ or
 wiki/. Chinese pixel-font research (Traditional + HK Cantonese coverage) running.
 
 2026-11-27 beta 1.0.67 (user on G2 after the reboot: chat works, Email loading screen works; wants
@@ -1713,7 +1748,7 @@ bridge/beeper.mjs drops messages without text; Beeper Message.type has VOICE/AUD
 Local engines available: whisper.cpp (only ggml-base.en, English-only), Ollama 0.40.18 with
 qwen3.8:27b, RTX 5090, Ryzen 9 9950X3D; no ffmpeg.
 
-2026-11-27 PSCAP11 rebooted (boot 01:41:57 local); the sign-in task restarted the bridge with the
+2026-11-27 the bridge PC rebooted (boot 01:41:57 local); the sign-in task restarted the bridge with the
 1.0.65/1.0.66 bridge code and the beeper block: supervisor 20716, server 21108, whisper 21832
 --vad, tunnel watcher 21128 / cloudflared 21500; local and tailnet healthz ok. Read-only check
 (counts only, no POST, no chat opened): modules coding+email+chat, chat networks 4, chat page 0
@@ -1991,8 +2026,8 @@ prototype dist restored. App-only, no bridge restart. Phone/G2 check pending.
 Proxy' has the Claude extension, so the connection is Profile 5. Its proxy is the ZeroOmega
 extension (no Chrome proxy pref); stored profile 'Vancouver - van-brume' = 127.0.0.1:18889 =
 route.json proxyUrl, bypass 127.0.0.1/[::1]/localhost. Active ZeroOmega profile NOT verified
-(extension pages blocked to the agent). Browser ipify = 50.64.106.129 = expectedExitIp, but
-Tailscale whole-PC exit is ON and direct curl also exits 50.64.106.129, so the IP cannot prove
+(extension pages blocked to the agent). Browser ipify = <exit IP> = expectedExitIp, but
+Tailscale whole-PC exit is ON and direct curl also exits <exit IP>, so the IP cannot prove
 proxy use: external browsing NOT cleared, none done beyond the IP check. Localhost phone preview
 verified in Profile 5 (workspace toggle, Absolute resets); restored to defaults, tab LEFT OPEN.
 Headless screenshot script removed at user request.
@@ -2355,7 +2390,7 @@ Verified feature path/local/origin branch absent and main dependencies intact.
 No live provider input or public-channel change. User screenshot remains untouched.
 
 2026-11-04 workspace-filter feature is isolated in Orca child worktree
-C:/Users/eugen/orca/workspaces/orca-glass/workspace-filter on feature/workspace-filter,
+%USERPROFILE%/orca/workspaces/orca-glass/workspace-filter on feature/workspace-filter,
 based on windows-android-codex984ddbd. User requests a second session-list row
 Filter by Workspace, multi-selection [x]/[ ], and right labels [workspace/Agent].
 Implemented native text picker with Done/All workspaces and five workspace rows

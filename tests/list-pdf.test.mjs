@@ -77,7 +77,7 @@ test('Email (Gmail): hasPdf from one read-only threads.list with filename:pdf ov
 test('Chat (Beeper): hasPdf from the last message preview and from the batch last read for an opened chat; a list poll reads no history', async t => {
   const pdf = { type: 'unknown', mimeType: 'application/pdf', fileName: 'Report.pdf', srcURL: 'mxc://beeper.local/pdf' };
   const chats = [
-    { id: '!a:beeper.local', title: 'William Au', accountID: 'wa', lastActivity: '2026-11-30T02:00:00Z', unreadCount: 3,
+    { id: '!a:beeper.local', title: 'Sam Lee', accountID: 'wa', lastActivity: '2026-11-30T02:00:00Z', unreadCount: 3,
       preview: { id: 'p1', type: 'FILE', attachments: [pdf] } },
     { id: '!b:beeper.local', title: 'Plain chat', accountID: 'wa', lastActivity: '2026-11-30T01:00:00Z',
       preview: { id: 'p2', type: 'TEXT', text: 'hello' } },
@@ -98,10 +98,10 @@ test('Chat (Beeper): hasPdf from the last message preview and from the batch las
     for (let i = 0; i < 10; i++) { page = (await h.get('/api/chat/list?page=0')).data; if (page.items.length === 3) break; }
     return Object.fromEntries(page.items.map(item => [item.title, item.hasPdf]));
   };
-  assert.deepEqual(await list(), { 'William Au': true, 'Plain chat': undefined, 'Older PDF': undefined });
+  assert.deepEqual(await list(), { 'Sam Lee': true, 'Plain chat': undefined, 'Older PDF': undefined });
   // Opening the chat reads its messages once; its PDF then marks the row.
   await h.get(`/api/chat/messages?id=${encodeURIComponent('!c:beeper.local')}`);
-  assert.deepEqual(await list(), { 'William Au': true, 'Plain chat': undefined, 'Older PDF': true });
+  assert.deepEqual(await list(), { 'Sam Lee': true, 'Plain chat': undefined, 'Older PDF': true });
   // Cost: list polls read no chat's messages (only the one open above).
   for (let i = 0; i < 3; i++) await list();
   assert.equal(h.calls.beeper.filter(call => call.endsWith('/messages')).length, 1);

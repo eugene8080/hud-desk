@@ -51,7 +51,7 @@ Discovery caches/coalesces for five seconds. It waits at most 1.5 seconds per ad
 - Read-only combined roster: 33 sessions at observation, including 15 Hermes sessions. Live Desktop read returned 16 visible messages / 7,750 characters; stored Desktop read returned 6 / 878. Only counts were printed; no conversation text or IDs committed.
 - `node scripts/check-hermes-simulator.mjs`: passed on the native simulator, using seven synthetic mixed-model Hermes sessions across three profiles plus Codex/Claude rows. Verified one Hermes filter, seven Hermes rows, saved reader, no send before confirmation, exactly one reply to the selected synthetic profile/session, and live reader update. Preview remains open on the Hermes-filtered list. Existing native scroll position is preserved; no auto-follow capability is claimed.
 
-Worktree: `C:/Users/eugen/orca/workspaces/orca-glass/hermes-bridge`; branch: `eugene8080/hermes-bridge`, based on `8caa276`.
+Worktree: `%USERPROFILE%/orca/workspaces/orca-glass/hermes-bridge`; branch: `eugene8080/hermes-bridge`, based on `8caa276`.
 
 Fixture: `http://127.0.0.1:8795/?code=demo&lang=en`, terminal `term_9c62e87a-7074-4277-ba84-08ec0d2facde` (**Hermes Fixture 8795**).
 

@@ -9,7 +9,7 @@ small user count comes from Orca being niche. Listing stats that day: 51 install
 ## Facts checked (2026-11-27)
 
 - **Other users cannot connect at all today.** `app/app.json` whitelists one origin,
-  `https://pscap11.tailf91bf7.ts.net:8443` (Eugene's PC). The Even app blocks any other destination
+  `https://<pc>.<tailnet>.ts.net:8443` (Eugene's PC). The Even app blocks any other destination
   before the request leaves the WebView. Even Hub's networking docs do not say whether wildcards work
   (not tested). Everyone else gets the demo only. Source: hub.evenrealities.com/docs/build/networking.
 - **Gmail.** `gmail.modify` is a restricted scope. A public app needs Google's restricted-scope
@@ -27,7 +27,7 @@ small user count comes from Orca being niche. Listing stats that day: 51 install
 ## Whitelist enforcement in practice (2026-11-27)
 
 RESULT 2026-11-27: Eugene's phone (beta 1.0.93, Android) connected with Bridge address
-`https://pscap11.tailf91bf7.ts.net:8444`, which is not in app/app.json ("Connected · PC bridge ·
+`https://<pc>.<tailnet>.ts.net:8444`, which is not in app/app.json ("Connected · PC bridge ·
 1682ms", 43 Coding sessions). The app uses the typed address whenever it parses (no fallback to the
 built-in one), so the request went to :8444. Limit: only the PORT differed from the whitelisted
 origin; a different HOST is covered by the two apps below, not by this test. The first outside
@@ -41,8 +41,8 @@ Evidence that the Even app may not enforce the network whitelist, despite its do
   upstream 6315d7f).
 - Claude Code G2 (Even Hub) asks each user for "your own backend URL and bearer token" (Mac over
   Tailscale), which no build whitelist can list.
-Test: beta 1.0.93 adds an optional Bridge address on the phone's Settings; PSCAP11 serves the bridge
-on a second tailnet-only address, `https://pscap11.tailf91bf7.ts.net:8444` (`tailscale serve`,
+Test: beta 1.0.93 adds an optional Bridge address on the phone's Settings; the bridge PC serves the bridge
+on a second tailnet-only address, `https://<pc>.<tailnet>.ts.net:8444` (`tailscale serve`,
 remove with `tailscale serve --https=8444 off`), which is NOT in app/app.json. If Eugene's phone
 connects through it, user-typed addresses work and the relay becomes optional (users without
 Tailscale, the hosted tier, or a fallback if Even starts enforcing). If blocked, the relay is required.

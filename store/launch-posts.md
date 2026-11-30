@@ -10,7 +10,7 @@ his approval of the final text.
 | # | Condition | Status 2026-11-27 | Waits on |
 | --- | --- | --- | --- |
 | 1 | Even Hub approves 1.0.94. Until then, the public build is 1.0.36, which connects only to Eugene's PC. A stranger who installs it today cannot use it. | In review since 2026-11-27 4:23 PM (portal time) | Even Realities |
-| 2 | One-command setup works on a second PC (PSCAP10: also the different-host proof) | Not run | Eugene / agent |
+| 2 | One-command setup works on a second PC (the laptop: also the different-host proof) | Not run | Eugene / agent |
 | 3 | The GitHub landing page shows HUD Desk | Done 2026-11-27: `windows-android-codex` renamed `main` (default); the old upstream-mirror `main` deleted; old tree links redirect | - |
 | 4 | A feedback channel exists | Done 2026-11-27: GitHub Issues enabled | - |
 | 5 | README facts current (Orca optional, IMAP, macOS, 1.0.94) | Fixed 2026-11-27 | - |

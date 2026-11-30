@@ -3279,7 +3279,7 @@ test('startup uses a minimal native page and recovers an already-consumed startu
 // in Hong Kong (UTC+8) in these tests unless a test moves it.
 const PHONE_ZONE = 'Asia/Hong_Kong';
 const hk = (day, hour, minute, second = 0) => Date.UTC(2026, 10, day, hour - 8, minute, second); // Hong Kong wall time
-const chatRow = (fields = {}) => ({ id: 'c', title: 'EvryMan (in person)', date: hk(30, 22, 17), unread: true, unreadCount: 3, network: 'WhatsApp', ...fields });
+const chatRow = (fields = {}) => ({ id: 'c', title: 'Riverly (in person)', date: hk(30, 22, 17), unread: true, unreadCount: 3, network: 'WhatsApp', ...fields });
 // The chat module on a phone whose zone is `zone` (a name, or a function read at every call).
 const phoneChat = zone => chatModule({}, { Intl: phoneIntl(zone) });
 
@@ -3309,7 +3309,7 @@ test("Chat rows match Eugene's four examples: [22:17|WhatsApp], Yesterday, Frida
   const now = hk(30, 22, 30); // Monday 30/11/2026
   const row = date => chatColumns(chatRow({ date }), { now });
   const today = row(hk(30, 22, 17));
-  assert.equal(listExports.menuNativeText([today]), ' EvryMan (in person){3}');
+  assert.equal(listExports.menuNativeText([today]), ' Riverly (in person){3}');
   assert.equal(today.right, '[22:17|WhatsApp]');
   assert.equal(row(hk(29, 20, 0)).right, '[Yesterday|WhatsApp]'); // Sunday
   assert.equal(row(hk(27, 9, 0)).right, '[Friday|WhatsApp]');
@@ -3356,7 +3356,7 @@ test('Chat unread count {N} sits after the title and survives a shortened title'
   assert.equal(columns({ unread: false, unreadCount: 0 }).marker, '-');
   assert.equal(columns({ unread: false, unreadCount: 3 }).titleSuffix, '');
   for (const bad of ['3', -1, 2.5, Number.NaN, true, null]) assert.equal(columns({ unreadCount: bad }).titleSuffix, '');
-  assert.equal(listExports.menuNativeText([columns({ unread: false, unreadCount: 0 })]), ' EvryMan (in person)');
+  assert.equal(listExports.menuNativeText([columns({ unread: false, unreadCount: 0 })]), ' Riverly (in person)');
 
   // A long title is shortened; '{3}' and the right column stay whole, on one row.
   const long = columns({ title: 'Renovation committee for the east wing and the garden (in person)', date: hk(22, 9, 0) });
@@ -3369,7 +3369,7 @@ test('Chat unread count {N} sits after the title and survives a shortened title'
   const compact = listExports.compactRow(long);
   assert.match(compact, /^\/ Renovation .*…\{3\} \[22\/11\/2026\|WhatsApp\]$/);
   assert.ok(new TextEncoder().encode(compact).length <= listExports.COMPACT_ROW_BYTES);
-  assert.equal(listExports.compactRow(columns({})), '/ EvryMan (in person){3} [22:17|WhatsApp]');
+  assert.equal(listExports.compactRow(columns({})), '/ Riverly (in person){3} [22:17|WhatsApp]');
 
   // Emoji titles lose whole characters, never half of one.
   const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
@@ -3414,10 +3414,10 @@ test("Chat list rows on the glasses use the phone's zone, not the list answer's 
   let zone = 'Europe/London';
   const options = { capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat' }, chatSandbox: { Intl: phoneIntl(() => zone) } };
   const current = await moduleHarness({ ...options, chat: fixture([
-    { id: 'a', title: 'EvryMan (in person)', date: at, unread: true, unreadCount: 3, network: 'WhatsApp' },
+    { id: 'a', title: 'Riverly (in person)', date: at, unread: true, unreadCount: 3, network: 'WhatsApp' },
     { id: 'b', title: 'Marked unread', date: at, unread: true, unreadCount: 0, network: 'Signal' },
   ], { timeZone: 'Pacific/Kiritimati' }) });
-  assert.deepEqual(container(current, 'body').content.split('\n').slice(1, 3), [' EvryMan (in person){3}', ' Marked unread']);
+  assert.deepEqual(container(current, 'body').content.split('\n').slice(1, 3), [' Riverly (in person){3}', ' Marked unread']);
   const right = h => container(h, 'menu-right').content.split('\n').map(row => row.trim());
   assert.deepEqual(right(current).slice(1, 3), [`[${clock('Europe/London')}|WhatsApp]`, `[${clock('Europe/London')}|Signal]`]);
   // The phone moves to Tokyo (UTC+9) while the app runs: the next list redraw uses Tokyo.

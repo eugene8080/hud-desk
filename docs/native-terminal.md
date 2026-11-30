@@ -24,7 +24,7 @@ names are duplicated. Existing local PowerShell codex function injects --no-daem
 and conflicts with --remote, so use the executable directly for remote management:
 
 ```powershell
-$nativeCodexCli = 'C:\Users\eugen\AppData\Local\Programs\OpenAI\Codex\bin\codex.exe'
+$nativeCodexCli = '%USERPROFILE%\AppData\Local\Programs\OpenAI\Codex\bin\codex.exe'
 & $nativeCodexCli archive --remote ws://127.0.0.1:8765 '<session-uuid>'
 # To restore:
 & $nativeCodexCli unarchive --remote ws://127.0.0.1:8765 '<session-uuid>'
@@ -46,11 +46,11 @@ ignored .local/requested-native-test-archives.json for recovery.
 ## Reconnected at Eugene's request, 2026-11-01
 
 The host was stopped and ports 3456/8765 were free. Used the existing
-`C:/Users/eugen/orca/workspaces/pc-settings/even-terminal-proxy-launcher/scripts/Start-EvenTerminalVps.py --start`.
+`%USERPROFILE%/orca/workspaces/pc-settings/even-terminal-proxy-launcher/scripts/Start-EvenTerminalVps.py --start`.
 Its bounded neutral proxy-egress preflight passed against the selected route.
 No launcher, network, global environment, package or pairing config was changed.
 
-Host PID46304 listens on 127.0.0.1 and 100.115.235.106 port3456; its Codex
+Host PID46304 listens on 127.0.0.1 and <tailnet IP> port3456; its Codex
 app-server PID37820 listens on loopback8765. Read-only process inspection confirms
 HTTP_PROXY, HTTPS_PROXY and ALL_PROXY are http://127.0.0.1:18889 in both, with
 NO_PROXY=localhost,127.0.0.1,::1. Pairing config SHA256 remained unchanged.
@@ -63,7 +63,7 @@ below: use that selected-proxy launcher for subsequent starts.
 
 ## Current route
 
-Codex on PSCAP11 ↔ official Even Terminal 0.10.5 ↔ Tailscale ↔ Even Realities
+Codex on the bridge PC ↔ official Even Terminal 0.10.5 ↔ Tailscale ↔ Even Realities
 Android app ↔ paired G2 glasses. This uses Terminal Mode, not an Even Hub plugin.
 Developer Mode and a public marketplace listing are unnecessary for this route.
 
@@ -78,7 +78,7 @@ until Eugene explicitly authorizes it. No Claude session/test was run here.
 
 ## Phone pairing
 
-1. Keep Tailscale connected on Android to the same tailnet as PSCAP11.
+1. Keep Tailscale connected on Android to the same tailnet as the bridge PC.
 2. Enable Even Realities → Settings → Features → Terminal.
 3. Open Terminal from Home, then Host setup. Set Default agent to **Codex**.
 4. On Windows, run `npm run pair:native` in this repository. Open the generated
@@ -87,7 +87,7 @@ until Eugene explicitly authorizes it. No Claude session/test was run here.
 
 The generated QR uses the official package's URL fields: token, defaultProvider,
 and name. It contains a credential and must not be committed or published.
-Host on this machine: `100.115.235.106:3456`. The vendor lists G2 and R1 ring as
+Host on this machine: `<tailnet IP>:3456`. The vendor lists G2 and R1 ring as
 requirements; actual glasses/ring interaction remains to be checked by the user.
 
 ## Runtime
@@ -134,7 +134,7 @@ has user-settings proxy defaults; this distinction is not runtime egress proof.
 
 ## Termux SSH is separate
 
-`ssh pscap11` defaults to the Termux account name. Use `ssh eugen@pscap11` for
+`ssh <pc>` defaults to the Termux account name. Use `ssh eugen@<pc>` for
 this Windows user. Tailscale connectivity does not remove Windows OpenSSH
 authentication. Passwordless SSH requires installing the phone's public key for
 the Windows account. No SSH configuration was changed during this setup.

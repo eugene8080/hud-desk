@@ -9,7 +9,9 @@ const read = path => readFileSync(new URL(path, import.meta.url), 'utf8').trim()
 // The bridge's Tailscale origin, as listed in the app manifest (Tailscale only since 2026-11-27).
 const manifest = JSON.parse(read('../app/app.json'));
 const base = process.env.ORCA_GLASS_BRIDGE_ORIGIN || manifest.permissions.find(p => p.name === 'network')?.whitelist?.[0];
-if (!base || !/^https:\/\/[a-z0-9.-]+(:\d+)?$/.test(base)) throw new Error('No HTTPS bridge origin in app/app.json');
+if (!base || !/^https:\/\/[a-z0-9.-]+(:\d+)?$/.test(base)) {
+  throw new Error('Set ORCA_GLASS_BRIDGE_ORIGIN to the bridge HTTPS origin (app/app.json lists none)');
+}
 const token = read('../bridge/.token');
 const topic = read('../bridge/.topic');
 const response = await fetch(`${base}/api/capabilities`, {
