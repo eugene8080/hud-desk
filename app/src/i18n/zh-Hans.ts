@@ -330,4 +330,12 @@ export const zhHans: Record<Key, string> = {
   readerFailed: '失败: {0}',
   readerEngineText: '文本层',
   readerEngineArchive: '存档副本',
+  // Fetch again and Save to Wayback for links (2026-11-30).
+  readerFetchAgain: '重新获取',
+  readerSaveWayback: '保存到 Wayback…',
+  readerSaveWaybackConfirm: '保存到 Wayback',
+  readerWaybackNote: '这会把链接连同其中的一切（例如礼品码或分享令牌）发布到公开的 Wayback Machine（web.archive.org）。任何人都能找到并阅读保存的副本。',
+  readerWaybackHint: '单击: 保存 · 双击: 取消',
+  readerFetching: '正在重新获取…',
+  readerSavingWayback: '保存到 Wayback…',
 };

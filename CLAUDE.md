@@ -67,6 +67,30 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC beta 1.0.123: reader-bridge follow-up (dispatch ctx_f56765186bc4; 5264d8a, merged
+d63ea21; report reader-bridge/.local/reader-archive-report.md). POST /api/reader/refetch and
+/api/reader/archive (Save Page Now behind a confirmation, availability polled ~3 min, errors like
+'Wayback could not save it (HTTP 520)'), capability readerArchive; app: 'Fetch again' (link, not
+converting) and 'Save to Wayback…' (failed link) in the document menu and phone card, a failed link
+opens on its reason and the two choices; nine languages (widest es 'Guardar en Wayback…' 201 px).
+Stubbed fetches only; no real Save Page Now sent by the worker. 454 tests, 453 pass, 1 skipped by
+design (after the release edits); beta 1.0.123 CLI verified 447,185 B; prototype build restored. The
+bridge part needs a restart (asked of Eugene). Send to HUD Desk
+bookmark dispatched to the same worker (ctx_b00ba78c1916, task task_9a824ea645cf) with archive.today
+/ Wayback snapshot pages added (Eugene: 'what if it's not a gifted link and just an old archived
+article?').
+
+2026-11-30 UTC Eugene: 'for the CAPTCHA or bot check on archive.today, can I just click manually from
+G2 or the even app to get past that page?' Answer: no: the G2 cannot render reCAPTCHA; a solved
+CAPTCHA clears only the browser that solved it (the bridge fetches separately and got the CAPTCHA
+page for archive.ph/92MeY); the Even WebView reaches only whitelisted origins and cannot read another
+origin's page. He chose (asked) 'Send to HUD Desk': a bookmark in his phone's Chrome sends the page he
+sees (NYT gift link, a page he passed a CAPTCHA on) to the Reader; an add-only Reader key; CORS + Private
+Network Access preflights; form-POST fallback when a site's CSP blocks fetch; phone Reader card shows
+the bookmark code. Brief written (session scratchpad followup-send-page.md); QUEUED for the
+reader-bridge worker after it reports Fetch again / Save to Wayback (same files). Needs a bridge
+restart (ask).
+
 2026-11-30 UTC beta 1.0.122: session-source follow-ups (99fd1d3 bracketed row; ebcbae1 CJK word;
 merged 0bb1bbe). Eugene: 'Sessions : All [Orca] Outside Orca with the square brackets indicating the
 selection'. filters.ts originToggleRow; widest native es 337 / ja 322 px of 544 (ja 42 of 48 bytes);

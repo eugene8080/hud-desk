@@ -662,7 +662,8 @@ function readerDocText(paragraphs = 60) {
   for (let i = 1; i <= paragraphs; i++) rows.push(`## Section ${i}`, '', `Paragraph ${i}. Walk the section from the lower gate and note the drains, the steps and the signs in order.`, '');
   return rows.join('\n');
 }
-function readerFixture({ engines = { text: true, marker: true, claude: true, codex: false } } = {}) {
+// archive: the bridge offers Fetch again and Save to Wayback (capabilities.readerArchive, 2026-11-30).
+function readerFixture({ engines = { text: true, marker: true, claude: true, codex: false }, archive = false } = {}) {
   const now = Date.now();
   const handbook = readerDocText();
   const texts = { 'doc-handbook': handbook, 'doc-journal': 'Keeping a field journal\n\nWrite the date, the place and the weather first.', 'doc-scan': '' };
@@ -676,7 +677,7 @@ function readerFixture({ engines = { text: true, marker: true, claude: true, cod
       status: 'ready', engine: 'plain', opened: true, position: 0, length: 10 })),
   ];
   for (const row of items) texts[row.id] ??= `Note text for ${row.title}.`;
-  const calls = { list: [], doc: [], add: [], position: [], convert: [], remove: [] };
+  const calls = { list: [], doc: [], add: [], position: [], convert: [], remove: [], refetch: [], archive: [] };
   const reader = {
     list: async page => {
       calls.list.push(page);
@@ -695,10 +696,12 @@ function readerFixture({ engines = { text: true, marker: true, claude: true, cod
     position: async (id, position) => { calls.position.push([id, position]); const row = items.find(entry => entry.id === id); row.position = position; row.opened = true; return { ok: true }; },
     convert: async (id, engine) => { calls.convert.push([id, engine]); items.find(entry => entry.id === id).status = 'converting'; return { ok: true, status: 'converting' }; },
     remove: async id => { calls.remove.push(id); items.find(entry => entry.id === id).removed = true; return { ok: true }; },
+    refetch: async id => { calls.refetch.push(id); items.find(entry => entry.id === id).status = 'converting'; return { ok: true, status: 'converting' }; },
+    archive: async id => { calls.archive.push(id); items.find(entry => entry.id === id).status = 'converting'; return { ok: true, status: 'converting' }; },
   };
-  return { reader, calls, items, texts, engines };
+  return { reader, calls, items, texts, engines, archive };
 }
-const readerHarness = (fixture, extra = {}) => moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: fixture.engines },
+const readerHarness = (fixture, extra = {}) => moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: fixture.engines, ...(fixture.archive ? { readerArchive: true } : {}) },
   storage: { module: 'reader', ...(extra.storage ?? {}) }, reader: fixture.reader, ...extra.options });
 const readerRows = h => container(h, 'body').content.split('\n').map(row => row.trim());
 // The native reader's pages of a document, as main.ts readerLayout cuts them (no canvas in the
@@ -918,6 +921,129 @@ test('Reader on the phone: a link alone adds a link, anything else text; the gla
   assert.deepEqual([...h.phone().readerChoices({ ...pdf, status: 'ready' })], ['marker', 'claude']);
   await h.phone().removeDocument(docs.items[0]);
   assert.deepEqual(docs.calls.remove, ['doc-journal']);
+});
+
+// ---- Reader links: Fetch again and Save to Wayback (2026-11-30) ----
+// Eugene's New York Times gift links failed ('site refused the fetch, no archive copy'). Two link
+// documents on top of the fixture: a failed one with no text and a failed one with a paywall teaser.
+function linkFixture(options = {}) {
+  const docs = readerFixture({ archive: true, ...options });
+  const now = Date.now();
+  docs.items.unshift(
+    { id: 'doc-refused', title: 'Harbour opening times', kind: 'article', source: 'link', addedAt: now, status: 'failed', engine: null,
+      opened: false, position: 0, length: 0, error: 'site refused the fetch, no archive copy' },
+    { id: 'doc-teaser', title: 'Harbour notes', kind: 'article', source: 'link', addedAt: now - 1000, status: 'failed', engine: 'readability',
+      opened: false, position: 0, length: 43, error: 'paywalled, no archive copy' });
+  docs.texts['doc-refused'] = '';
+  docs.texts['doc-teaser'] = 'The first lines of a story, then a paywall.';
+  return docs;
+}
+const menuLabels = h => Array.from(h.pages.at(-1).menuObject.menuItems, item => item.itemName);
+
+test('Reader links: the document menu offers Fetch again for a link, Save to Wayback… only when it failed, and neither from an older bridge', async () => {
+  const docs = linkFixture();
+  const h = await readerHarness(docs);
+  await h.pickRow(2); // the failed link with a teaser opens as a document
+  assert.match(container(h, 'body').content, /^The first lines of a story, then a paywall\.$/);
+  assert.deepEqual(menuLabels(h).slice(3), ['Fetch again', 'Save to Wayback…', 'Remove from Reader']);
+  await h.back();
+  await h.pickRow(3); // a ready link: Fetch again, no Save to Wayback
+  assert.deepEqual(menuLabels(h).slice(3), ['Fetch again', 'Remove from Reader']);
+  await h.back();
+  await h.pickRow(4); // a folder PDF: no link actions
+  assert.deepEqual(menuLabels(h).slice(3), ['Convert with Marker', 'Convert with Claude', 'Remove from Reader']);
+  // An older bridge (no readerArchive): no link actions, and a failed link opens on its old note page.
+  const old = linkFixture({ archive: false });
+  const h2 = await readerHarness(old);
+  await h2.pickRow(2);
+  assert.deepEqual(menuLabels(h2).slice(3), ['Remove from Reader']);
+  await h2.back();
+  await h2.pickRow(1);
+  assert.match(container(h2, 'body').content, /^Not converted: site refused the fetch, no archive copy$/);
+  assert.deepEqual([...h2.phone().readerLinkActions(old.items[0])], []);
+});
+
+test('Reader links: a failed link with no text opens on its reason and the two actions; Fetch again runs at once', async () => {
+  const docs = linkFixture();
+  const h = await readerHarness(docs);
+  await h.pickRow(1);
+  assert.deepEqual(container(h, 'body').content.split('\n'),
+    ['Harbour opening times', 'Failed: site refused the fetch, no archive copy', '', '> Fetch again', '  Save to Wayback…']);
+  assert.deepEqual(docs.calls.doc, [], 'no empty document is opened');
+  // A swipe past the last action stays on it; the title and reason rows cannot be picked.
+  await h.scroll('down');
+  await h.scroll('down');
+  assert.deepEqual(container(h, 'body').content.split('\n').slice(3), ['  Fetch again', '> Save to Wayback…']);
+  await h.scroll('up');
+  await h.scroll('up');
+  assert.deepEqual(container(h, 'body').content.split('\n').slice(3), ['> Fetch again', '  Save to Wayback…']);
+  await h.tap();
+  await h.flush();
+  assert.deepEqual(docs.calls.refetch, ['doc-refused']);
+  assert.deepEqual(docs.calls.archive, []);
+  // Back on the Reader list: the document converting, 'Fetching again…' in row 0's count.
+  assert.match(container(h, 'head').content, /^\[Reader( \d+)?\]\s+HUD Desk/); // row 0: the button with its unread count
+  assert.equal(container(h, 'menu-right').content.split('\n')[0].trim(), '[Web|Converting…]');
+  assert.match(container(h, 'menu-count').content, /Fetching again…$/);
+  // Double-click on the failed-link page goes back to the list without doing anything.
+  docs.items[0].status = 'failed';
+  await h.debounce();
+  await h.pickRow(1);
+  await h.back();
+  assert.match(container(h, 'head').content, /^\[Reader( \d+)?\]\s+HUD Desk/); // row 0: the button with its unread count
+  assert.equal(docs.calls.refetch.length, 1);
+});
+
+test('Reader links: Save to Wayback… asks first and says it publishes the link; click saves, double-click goes back without sending', async () => {
+  const docs = linkFixture();
+  const h = await readerHarness(docs);
+  await h.pickRow(1);
+  await h.scroll('down');
+  await h.tap(); // Save to Wayback…
+  assert.equal(container(h, 'head').content, 'Save to Wayback');
+  const note = container(h, 'body').content;
+  assert.match(note, /publishes the link on the public Wayback Machine \(web\.archive\.org\)/);
+  assert.match(note, /gift code or a share token/);
+  assert.match(note, /Tap: save · Double tap: cancel$/);
+  assert.deepEqual(docs.calls.archive, [], 'nothing sent before the click');
+  await h.back(); // back to the failed-link page, cursor where it was
+  assert.deepEqual(container(h, 'body').content.split('\n').slice(3), ['  Fetch again', '> Save to Wayback…']);
+  assert.deepEqual(docs.calls.archive, []);
+  await h.tap();
+  await h.tap(); // confirmed
+  await h.flush();
+  assert.deepEqual(docs.calls.archive, ['doc-refused']);
+  assert.deepEqual(docs.calls.refetch, []);
+  assert.match(container(h, 'head').content, /^\[Reader( \d+)?\]\s+HUD Desk/); // row 0: the button with its unread count
+  assert.match(container(h, 'menu-count').content, /Saving to Wayback…$/);
+  // From the long-press menu of the teaser document: the same page; double-click returns to the
+  // document; Fetch again (1115) runs at once.
+  await h.pickRow(2);
+  await h.menu(1116);
+  assert.equal(container(h, 'head').content, 'Save to Wayback');
+  await h.back();
+  assert.ok(readerOpen(h), 'double-click returns to the document');
+  assert.deepEqual(docs.calls.archive, ['doc-refused']);
+  await h.menu(1115);
+  await h.flush();
+  assert.deepEqual(docs.calls.refetch, ['doc-teaser']);
+});
+
+test('Reader links on the phone: the same actions per status, through the same calls; Save to Wayback asks first', async () => {
+  const docs = linkFixture();
+  const h = await readerHarness(docs);
+  const [refused, teaser, journal, handbook] = docs.items;
+  assert.deepEqual([...h.phone().readerLinkActions(refused)], ['refetch', 'archive']);
+  assert.deepEqual([...h.phone().readerLinkActions(journal)], ['refetch']);
+  assert.deepEqual([...h.phone().readerLinkActions(handbook)], []);
+  assert.deepEqual([...h.phone().readerLinkActions({ ...refused, status: 'converting' })], []);
+  await h.phone().linkDocument(teaser, 'archive');
+  assert.deepEqual(docs.calls.archive, ['doc-teaser']);
+  await h.phone().linkDocument(journal, 'refetch');
+  assert.deepEqual(docs.calls.refetch, ['doc-journal']);
+  // A ready link has no Save to Wayback: refused without a call.
+  await assert.rejects(h.phone().linkDocument({ ...journal, status: 'ready' }, 'archive'), /not done/);
+  assert.deepEqual(docs.calls.archive, ['doc-teaser']);
 });
 
 test('Email opens on a moving-dot loading screen, then fills an incomplete page in place', async () => {
@@ -5278,4 +5404,42 @@ test('row 0 in a pixel font: the same button, version and range drawn in the til
   const band = image => { const out = []; for (let y = L.top; y < L.top + L.line; y++) for (let x = L.markerX; x < 576; x++) out.push(image[y * 576 + x] ? 1 : 0); return out.join(''); };
   assert.ok(band(reference).includes('1'));
   assert.equal(band(px), band(reference));
+});
+
+// Coding row 0 under the Sessions setting (coordinator, 2026-11-30): the range and the unread count
+// count only the sessions the list shows, i.e. the Sessions setting (view-origin), then the agent and
+// workspace filters; on page 1 and a later page.
+test('row 0 Coding counts the sessions shown under the Sessions setting, on page 1 and page 2', async () => {
+  // 12 plain CLI sessions outside Orca (4 unread), 6 Orca terminals (2 unread), all idle.
+  const sessions = [
+    ...Array.from({ length: 12 }, (_, i) => ({ handle: `local:claude:${i}`, title: `Outside ${i + 1}`, agent: i % 2 ? 'codex' : 'claude', state: 'idle',
+      workspaceId: 'local:w', workspaceName: 'scratch', workspaceLabel: 'scratch', unread: i % 3 === 0 })),
+    ...Array.from({ length: 6 }, (_, i) => ({ handle: `term_orca${i}`, title: `Orca ${i + 1}`, agent: 'codex', state: 'idle',
+      workspaceId: 'w-orca', workspaceName: 'orca-glass', workspaceLabel: 'orca-glass', unread: i < 2 })),
+  ];
+  const h = await harness(0, false, 'tap', '', 0, false, '', '', '', { storage: { 'view-origin': 'outside' } });
+  h.api.threads = async () => sessions.map(t => ({ ...t }));
+  await h.menu(1001);
+  assert.match(headText(h), /^\[Coding 4\]\s+HUD Desk/);
+  assert.equal(countLabel(h), '1-7 of 12');
+  // Page 2 (Refresh leaves the cursor on row 1; the ninth swipe turns the page).
+  for (let i = 0; i < 9; i++) await h.scroll('down');
+  assert.equal(countLabel(h), '8-12 of 12');
+  assert.match(headText(h), /^\[Coding 4\]/, 'unread counts the whole list, not the page');
+  assert.ok(menuItems(h).some(row => row.includes('Outside 12')) && !menuItems(h).some(row => row.includes('Orca 1')));
+  // Orca: the six terminals, two unread.
+  await h.phone().setSessionOrigin('orca'); await h.flush();
+  assert.match(headText(h), /^\[Coding 2\]\s+HUD Desk/);
+  assert.equal(countLabel(h), '1-6 of 6');
+  // All: eighteen sessions, six unread; page 2 of three.
+  await h.phone().setSessionOrigin('all'); await h.flush();
+  assert.match(headText(h), /^\[Coding 6\]\s+HUD Desk/);
+  assert.equal(countLabel(h), '1-7 of 18');
+  // A phone change draws the list again with the cursor on row 0: the tenth swipe turns the page.
+  for (let i = 0; i < 10; i++) await h.scroll('down');
+  assert.equal(countLabel(h), '8-14 of 18');
+  // With an agent as well (Outside Orca · Codex): the six Codex sessions outside Orca, two unread (4 and 10).
+  await h.phone().setSessionOrigin('outside'); await h.phone().setProvider('codex'); await h.flush();
+  assert.equal(countLabel(h), '1-6 of 6');
+  assert.match(headText(h), /^\[Coding 2\]\s+HUD Desk/);
 });

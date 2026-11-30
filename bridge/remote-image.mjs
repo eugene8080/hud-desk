@@ -39,6 +39,28 @@ function publicLookup(hostname, options, callback) {
   });
 }
 
+// https on port 443, no user name or password, a host name (not an IP literal): the URL rules shared
+// by fetchPublic and assertPublicUrl. Null for a URL that breaks them.
+function publicTarget(url) {
+  let target;
+  try { target = new URL(url); } catch { return null; }
+  if (target.protocol !== 'https:' || (target.port && target.port !== '443') || target.username || target.password ||
+      net.isIP(target.hostname.replace(/^\[|\]$/g, ''))) return null;
+  return target;
+}
+
+// The same address rules as fetchPublic, checked without fetching (2026-11-30): for a URL that is
+// handed to another service, such as the Wayback Machine's Save Page Now, which publishes it. Every
+// address the name resolves to must be public; a name that does not resolve is refused too (it may
+// be a name only a private network knows). Throws Error('remote-refused').
+export async function assertPublicUrl(url, { lookup = dns.promises.lookup } = {}) {
+  const target = publicTarget(url);
+  if (!target) throw new Error('remote-refused');
+  let addresses;
+  try { addresses = await lookup(target.hostname, { all: true }); } catch { throw new Error('remote-refused'); }
+  if (!Array.isArray(addresses) || !addresses.length || addresses.some(entry => privateAddress(entry?.address))) throw new Error('remote-refused');
+}
+
 // A public https resource (2026-11-30: generalised from the picture fetch for the Reader's links,
 // which carry the same risk: the URL is typed or pasted by someone, so it is untrusted).
 // Resolves { bytes, contentType, url, status } (url = the final address after redirects).
@@ -46,14 +68,14 @@ function publicLookup(hostname, options, callback) {
 // fails; a failure with an HTTP answer carries .status (404, 403, ...).
 // accept(contentType) decides whether the answer's type is wanted; maxBytes counts decompressed bytes;
 // timeout is the socket's idle limit and deadline the limit for the whole fetch, redirects included.
+// follow(nextUrl) decides whether a redirect is followed; when it says no, the answer resolves with
+// no bytes, the redirect's status and `location` (the Reader's Wayback save stops at the capture).
 export function fetchPublic(url, {
   redirects = 3, maxBytes = MAX_REMOTE_BYTES, timeout = 15000, deadline = 60000, lookup = publicLookup,
-  accept = () => true, headers = {},
+  accept = () => true, headers = {}, follow = () => true,
 } = {}) {
-  let target;
-  try { target = new URL(url); } catch { return Promise.reject(new Error('remote-refused')); }
-  if (target.protocol !== 'https:' || (target.port && target.port !== '443') || target.username || target.password ||
-      net.isIP(target.hostname.replace(/^\[|\]$/g, ''))) return Promise.reject(new Error('remote-refused'));
+  const target = publicTarget(url);
+  if (!target) return Promise.reject(new Error('remote-refused'));
   const started = Date.now();
   return new Promise((resolve, reject) => {
     const fail = (code, status) => reject(Object.assign(new Error(code), status ? { status } : {}));
@@ -66,12 +88,13 @@ export function fetchPublic(url, {
       if (status >= 300 && status < 400 && response.headers.location) {
         response.resume();
         clearTimeout(timer);
-        if (redirects <= 0) return fail('remote-failed', status);
         let next;
         try { next = new URL(response.headers.location, target).href; } catch { return reject(new Error('remote-refused')); }
+        if (!follow(next)) return resolve({ bytes: Buffer.alloc(0), contentType: '', url: target.href, status, location: next });
+        if (redirects <= 0) return fail('remote-failed', status);
         const left = deadline - (Date.now() - started);
         if (left <= 0) return fail('remote-failed');
-        return resolve(fetchPublic(next, { redirects: redirects - 1, maxBytes, timeout, deadline: left, lookup, accept, headers }));
+        return resolve(fetchPublic(next, { redirects: redirects - 1, maxBytes, timeout, deadline: left, lookup, accept, headers, follow }));
       }
       const contentType = String(response.headers['content-type'] ?? '');
       if (status !== 200 || !accept(contentType)) {

@@ -328,4 +328,12 @@ export const de: Record<Key, string> = {
   readerFailed: 'Fehler: {0}',
   readerEngineText: 'Textebene',
   readerEngineArchive: 'Archivkopie',
+  // Fetch again and Save to Wayback for links (2026-11-30).
+  readerFetchAgain: 'Erneut abrufen',
+  readerSaveWayback: 'In Wayback sichern…',
+  readerSaveWaybackConfirm: 'In Wayback sichern',
+  readerWaybackNote: 'Damit wird der Link in der öffentlichen Wayback Machine (web.archive.org) veröffentlicht, mit allem, was er enthält, etwa einem Geschenkcode oder einem Freigabe-Token. Jeder kann die gespeicherte Kopie finden und lesen.',
+  readerWaybackHint: 'Tippen: sichern · Doppeltippen: abbrechen',
+  readerFetching: 'Erneuter Abruf…',
+  readerSavingWayback: 'Sichere in Wayback…',
 };
