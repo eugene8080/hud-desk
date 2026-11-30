@@ -1213,9 +1213,10 @@ test('Filter by Agent stays in the list and contextual menu gets the three moved
   assert.equal(h.pages.length, count);
   assert.match(menuItems(h)[0], /Filter by Agent/);
   await h.pick(0);
-  // No title row: the first row is Hermes Agent.
+  // No title row: the first row is the Sessions toggle (2026-11-30), then Hermes Agent.
   assert.equal(h.pages.at(-1).textObject[0].content, ' ');
-  assert.equal(menuItems(h)[0], 'Hermes Agent');
+  assert.equal(menuItems(h)[0], 'Sessions: All');
+  assert.equal(menuItems(h)[1], 'Hermes Agent');
 });
 
 test('Filter by Agent lists Hermes Agent, then All coding sessions and each Orca agent', async () => {
@@ -1231,20 +1232,20 @@ test('Filter by Agent lists Hermes Agent, then All coding sessions and each Orca
   await h.pick(0);
   // No title, divider or back row; double-click returns.
   assert.equal(JSON.stringify([...menuItems(h)]),
-    JSON.stringify(['Hermes Agent', 'All Coding Sessions ✓', 'Claude', 'Codex', 'OpenCode', 'Gemini']));
+    JSON.stringify(['Sessions: All', 'Hermes Agent', 'All Coding Sessions ✓', 'Claude', 'Codex', 'OpenCode', 'Gemini']));
   // The cursor opens on the ticked row.
   await h.scroll('up');
-  assert.match(h.upgrades.at(-1).content.split('\n')[0], /^> Hermes Agent/);
+  assert.match(h.upgrades.at(-1).content.split('\n')[1], /^> Hermes Agent/);
   await h.scroll('down');
-  assert.match(h.upgrades.at(-1).content.split('\n')[1], /^> All Coding Sessions/);
-  await h.pick(4);
+  assert.match(h.upgrades.at(-1).content.split('\n')[2], /^> All Coding Sessions/);
+  await h.pick(5);
   assert.deepEqual(saved, [['view-provider', 'opencode']]);
   let items = menuItems(h);
   assert.equal(items.length, 3);
   assert.match(items[2], /OpenCode worker/);
   await h.pick(0);
-  assert.match(menuItems(h)[4], /OpenCode ✓/);
-  await h.pick(1);
+  assert.match(menuItems(h)[5], /OpenCode ✓/);
+  await h.pick(2);
   items = menuItems(h);
   assert.equal(items.length, 5);
   assert.equal(h.sends.length, 0);
@@ -1254,7 +1255,7 @@ test('saved provider filter restores even with no matching live sessions', async
   const h = await harness(2, false, 'tap', 'claude');
   assert.equal(menuItems(h).length, 2);
   await h.pick(0);
-  assert.equal(menuItems(h)[2], 'Claude ✓');
+  assert.equal(menuItems(h)[3], 'Claude ✓');
   assert.equal(h.sends.length, 0);
 });
 
@@ -1268,10 +1269,10 @@ test('Hermes mixed models share one filter and saved reader uses confirmed voice
     { handle: 'claude', title: 'Claude regression', agent: 'claude' },
   ];
   await h.pick(0);
-  assert.equal(JSON.stringify([...menuItems(h)]), JSON.stringify(['Hermes Agent', 'All Coding Sessions ✓', 'Claude', 'Codex']));
+  assert.equal(JSON.stringify([...menuItems(h)]), JSON.stringify(['Sessions: All', 'Hermes Agent', 'All Coding Sessions ✓', 'Claude', 'Codex']));
   // All Coding Sessions never includes Hermes.
   assert.ok(!menuItems(h).some(s => /^Hermes (?!Agent)/.test(s)));
-  await h.pick(0);
+  await h.pick(1);
   assert.equal(menuItems(h).length, 9);
   assert.ok(menuItems(h).slice(2).every(t => t.startsWith('Hermes ')));
   h.api.history = async () => ({ source: 'hermes-transcript', text: '> Exact Hermes saved answer' });
@@ -2703,23 +2704,23 @@ test('workspace multi-select stays open, persists, combines with agent filter an
   assert.match(right, /\[porttracker\/Claude\]/);
   assert.match(right, /\[orca-glass\/Codex\]/);
   await h.pick(1);
-  assert.deepEqual([...menuItems(h)], ['Done', '[x] All workspaces', '[ ] orca-glass', '[ ] pc-settings', '[ ] porttracker']);
-  await h.pick(2);
-  assert.equal(menuItems(h)[2], '[x] orca-glass');
-  assert.match(h.pages.at(-1).textObject.find(c => c.containerName === 'body').content.split('\n')[2], /^>/);
-  await h.pick(4);
-  assert.equal(menuItems(h)[4], '[x] porttracker');
+  assert.deepEqual([...menuItems(h)], ['Sessions: All', 'Done', '[x] All workspaces', '[ ] orca-glass', '[ ] pc-settings', '[ ] porttracker']);
+  await h.pick(3);
+  assert.equal(menuItems(h)[3], '[x] orca-glass');
+  assert.match(h.pages.at(-1).textObject.find(c => c.containerName === 'body').content.split('\n')[3], /^>/);
+  await h.pick(5);
+  assert.equal(menuItems(h)[5], '[x] porttracker');
   assert.deepEqual(JSON.parse(saved.at(-1)[1]), ['glass', 'port']);
-  await h.pick(0);
+  await h.pick(1);
   assert.equal(menuItems(h).length, 4);
   assert.ok(menuItems(h).some(s => s.includes('Archive session')));
   assert.ok(!menuItems(h).some(s => s.includes('Settings session')));
-  await h.pick(0); await h.pick(3);
+  await h.pick(0); await h.pick(4);
   assert.equal(menuItems(h).length, 3);
   assert.ok(menuItems(h)[2].includes('Glasses session'));
-  await h.pick(1); await h.pick(2); await h.pick(0);
+  await h.pick(1); await h.pick(3); await h.pick(1);
   assert.equal(menuItems(h).length, 2);
-  await h.pick(1); await h.pick(1); await h.pick(0);
+  await h.pick(1); await h.pick(2); await h.pick(1);
   assert.equal(menuItems(h).length, 3);
   assert.deepEqual(saved.at(-1), ['view-workspaces', 'all']);
   assert.equal(h.sends.length + h.choices.length, 0);
@@ -2769,7 +2770,7 @@ test('workspaces with the same project name are filtered by exact Orca ID', asyn
   ];
   await h.menu(1001); await h.pick(1);
   const child = menuItems(h).findIndex(s => s.includes('experiment'));
-  await h.pick(child); await h.pick(0);
+  await h.pick(child); await h.pick(1);
   assert.equal(menuItems(h).length, 3);
   assert.match(menuItems(h)[2], /Child session/);
 });
@@ -2803,21 +2804,24 @@ test('workspace edge swipes retain checks and reverse to the last row of the pre
   const h = await harness(0);
   h.api.workspaces = async () => Array.from({ length: 10 }, (_, i) => ({ id: `w${i}`, name: `Workspace ${String(i).padStart(2, '0')}` }));
   await h.pick(1);
-  // No activity times: no headings; Done, All and eight workspaces fill ten rows.
+  // No activity times: no headings; the Sessions toggle, Done, All and seven workspaces fill ten
+  // rows. The page opens on Done (row 1).
   assert.equal(menuItems(h).length, 10);
-  for (let i = 0; i < 9; i++) await h.scroll('down');
+  assert.match(h.pages.at(-1).textObject.find(c => c.containerName === 'body').content.split('\n')[1], /^> Done/);
+  for (let i = 0; i < 8; i++) await h.scroll('down');
   await h.tap();
-  assert.equal(menuItems(h)[9], '[x] Workspace 07');
+  assert.equal(menuItems(h)[9], '[x] Workspace 06');
   await h.scroll('down');
-  assert.equal(menuItems(h)[2], '[ ] Workspace 08');
-  assert.match(h.pages.at(-1).textObject.find(c => c.containerName === 'body').content, /^> Done/);
-  await h.scroll('up');
-  assert.equal(menuItems(h)[9], '[x] Workspace 07');
+  assert.equal(menuItems(h)[3], '[ ] Workspace 07');
+  assert.match(h.pages.at(-1).textObject.find(c => c.containerName === 'body').content.split('\n')[1], /^> Done/);
+  // Up from Done reaches the toggle; up again turns back to the previous page's last row.
+  await h.scroll('up'); await h.scroll('up');
+  assert.equal(menuItems(h)[9], '[x] Workspace 06');
   assert.match(h.pages.at(-1).textObject.find(c => c.containerName === 'body').content.split('\n')[9], /^>/);
   await h.scroll('down');
-  await h.pick(2);
-  assert.equal(menuItems(h)[2], '[x] Workspace 08');
-  await h.pick(0);
+  await h.pick(3);
+  assert.equal(menuItems(h)[3], '[x] Workspace 07');
+  await h.pick(1);
   assert.match(h.pages.at(-1).textObject.find(c => c.containerName === 'menu-right').content, /2 selected/);
 });
 
@@ -2993,19 +2997,20 @@ test('workspace picker has no title, lists four recent workspaces first and the 
   const body = page.textObject.find(c => c.containerName === 'body');
   assert.equal(body.yPosition, 4);
   assert.ok(body.height >= 270);
-  assert.equal(JSON.stringify([...menuItems(h)]), JSON.stringify(['Done', '[x] All workspaces', 'Recent workspaces',
+  assert.equal(JSON.stringify([...menuItems(h)]), JSON.stringify(['Sessions: All', 'Done', '[x] All workspaces', 'Recent workspaces',
     '[ ] porttracker', '[ ] orca-glass', '[ ] pc-settings', '[ ] zeta', 'Other workspaces',
-    '[ ] ai-family-office', '[ ] ai-stock-picker-and-alerts-app']));
+    '[ ] ai-family-office']));
   const rows = body.content.split('\n');
-  assert.equal(rows[2], 'Recent workspaces');                 // Headings carry no cursor column.
-  await h.scroll('down'); await h.scroll('down');             // All -> skips heading -> porttracker.
-  assert.match(h.upgrades.at(-1).content.split('\n')[3], /^> \[ \] porttracker/);
+  assert.equal(rows[3], 'Recent workspaces');                 // Headings carry no cursor column.
+  await h.scroll('down'); await h.scroll('down');             // Done -> All -> skips heading -> porttracker.
+  assert.match(h.upgrades.at(-1).content.split('\n')[4], /^> \[ \] porttracker/);
   for (let i = 0; i < 4; i++) await h.scroll('down');         // zeta -> skips heading -> ai-family-office.
-  assert.match(h.upgrades.at(-1).content.split('\n')[8], /^> \[ \] ai-family-office/);
-  await h.scroll('down'); await h.scroll('down');             // Past the last row: next page.
-  assert.equal(JSON.stringify([...menuItems(h)]), JSON.stringify(['Done', '[x] All workspaces', '[ ] bamboa', '[ ] desk', '[ ] market-sessions', '[ ] union-mq']));
-  await h.scroll('up');                                       // Back: previous page, last row.
-  assert.match(h.pages.at(-1).textObject.find(c => c.containerName === 'body').content.split('\n')[9], /^> \[ \] ai-stock/);
+  assert.match(h.upgrades.at(-1).content.split('\n')[9], /^> \[ \] ai-family-office/);
+  await h.scroll('down');                                     // Past the last row: next page.
+  assert.equal(JSON.stringify([...menuItems(h)]), JSON.stringify(['Sessions: All', 'Done', '[x] All workspaces',
+    '[ ] ai-stock-picker-and-alerts-app', '[ ] bamboa', '[ ] desk', '[ ] market-sessions', '[ ] union-mq']));
+  await h.scroll('up'); await h.scroll('up');                 // Done -> toggle -> previous page, last row.
+  assert.match(h.pages.at(-1).textObject.find(c => c.containerName === 'body').content.split('\n')[9], /^> \[ \] ai-family-office/);
 });
 
 test('Hermes and Orca keep separate workspace pages, selections and session lists', async () => {
@@ -3029,9 +3034,9 @@ test('Hermes and Orca keep separate workspace pages, selections and session list
   assert.ok(!hermesPage.some(s => /orca-glass|porttracker|zeta/.test(s)), hermesPage.join(' | '));
   await h.pick(hermesPage.indexOf('[ ] Grand Master Bot'));
   assert.equal(saved.at(-1)[0], 'view-hermes-workspaces');
-  await h.pick(0);
+  await h.pick(1);
   // Switch to All Coding Sessions: Orca workspace page with its own saved selection.
-  await h.pick(0); await h.pick(1);
+  await h.pick(0); await h.pick(2);
   list = [...menuItems(h)];
   assert.ok(list.some(s => s.includes('Claude port')) && !list.some(s => /Hermes chat|Codex work/.test(s)), list.join(' | '));
   await h.pick(1);
@@ -3056,12 +3061,17 @@ test('Hermes picker shows Bots, Sessions and Scheduled jobs instead of Orca work
     { id: 'job-fehd', name: 'FEHD list', hermes: 'job' },
   ];
   await h.menu(1001); await h.pick(1);
-  assert.equal(JSON.stringify([...menuItems(h)]), JSON.stringify(['Done', '[x] All workspaces',
+  assert.equal(JSON.stringify([...menuItems(h)]), JSON.stringify(['Sessions: All', 'Done', '[x] All workspaces',
     'Bots', '[ ] Grand Master Bot', '[ ] Writer Bot',
     'Sessions', '[ ] Complete porttracker',
-    'Scheduled jobs', '[ ] AMC sign-up', '[ ] FEHD list']));
+    'Scheduled jobs', '[ ] AMC sign-up']));
+  // The last job is on the next page (seven entries a page under the toggle, Done and All).
+  await h.scroll('up');
+  for (let i = 0; i < 7; i++) await h.scroll('down');
+  assert.ok(menuItems(h).includes('[ ] FEHD list'), menuItems(h).join(' | '));
+  await h.scroll('up'); await h.scroll('up');
   // Selecting a bot filters the Hermes session list to that bot's chats.
-  await h.pick(3); await h.pick(0);
+  await h.pick(4); await h.pick(1);
   const list = [...menuItems(h)];
   assert.ok(list.some(s => s.includes('Chat')) && !list.some(s => s.includes('Plan') || s.includes('Run')), list.join(' | '));
 });
@@ -3099,7 +3109,7 @@ test('phone filters and glasses share one saved selection and redraw each other'
   // A glasses change redraws the phone page.
   const renders = h.phoneCalls.filter(c => c[0] === 'render').length;
   await h.pick(0);
-  await h.pick(1); // All Coding Sessions
+  await h.pick(2); // All Coding Sessions (under the Sessions toggle and Hermes Agent)
   assert.ok(h.phoneCalls.filter(c => c[0] === 'render').length > renders);
   assert.equal(phone.filters().provider, 'all');
 });
@@ -3944,17 +3954,18 @@ test('Filter by Agent pages past ten rows with visible more-below and more-above
   h.api.threads = async () => agents.map((agent, i) => ({ handle: `t${i}`, title: agent, agent }));
   await h.pick(0);
   const rows = () => h.pages.at(-1).textObject.find(c => c.containerName === 'body').content.split(String.fromCharCode(10)).map(r => r.replace(/^[> ] /, '').trim());
-  // Hermes + All + ten agents = twelve rows: nine on page one, then the cue.
+  // The Sessions toggle, then Hermes + All + ten agents = twelve rows: eight on page one, then the cue.
   assert.equal(rows().length, 10);
-  assert.deepEqual(rows().slice(0, 2), ['Hermes Agent', 'All Coding Sessions ✓']);
+  assert.deepEqual(rows().slice(0, 3), ['Sessions: All', 'Hermes Agent', 'All Coding Sessions ✓']);
   assert.equal(rows().at(-1), 'v more below');
-  // Swipe down past the last agent (the cue row is skipped): page two.
-  for (let i = 0; i < 8; i++) await h.scroll('down');
-  assert.equal(rows()[0], '^ more above');
+  // Swipe down past the last agent (the cue row is skipped): page two, on its first agent.
+  for (let i = 0; i < 7; i++) await h.scroll('down');
+  assert.deepEqual(rows().slice(0, 2), ['Sessions: All', '^ more above']);
   assert.ok(rows().some(r => /amp/i.test(r)));
-  // Swipe up past the first agent: back to page one.
-  await h.scroll('up'); await h.scroll('up'); await h.scroll('up');
-  assert.equal(rows()[0], 'Hermes Agent');
+  assert.match(h.pages.at(-1).textObject.find(c => c.containerName === 'body').content.split(String.fromCharCode(10))[2], /^> /);
+  // Swipe up past the first agent (the cue skipped) to the toggle, then once more: back to page one.
+  await h.scroll('up'); await h.scroll('up');
+  assert.deepEqual(rows().slice(0, 2), ['Sessions: All', 'Hermes Agent']);
 });
 
 test('wrapped rows hang under the text after the / and > markers', () => {
@@ -4832,4 +4843,198 @@ test('the Reader list ends its menu with the list font and draws in it like the 
   await h.scroll('down');
   assert.deepEqual(tileWrites(h, from), ['fine-0']);
   assert.deepEqual(cursorRows(listScreen(h), 'terminus'), [1]);
+});
+
+// ---- Sessions: All, Orca, Outside Orca (Eugene, 2026-11-30: "in filter by session or filter by
+// workspace, we need a toggle to show only orca sessions or sessions outside orca. because there are a
+// lot of background sessions I cannot see that our clogging up the sessions list") ----
+// One row from each source the bridge lists, by its handle prefix: an Orca terminal pane, an Orca
+// chat ('chat:'), two plain CLI sessions outside Orca ('local:', one folder) and a Hermes session.
+const originFixture = () => [
+  { handle: 'term_orca1', title: 'Orca terminal', agent: 'codex', state: 'idle', workspaceId: 'w-orca', workspaceName: 'orca-glass', workspaceLabel: 'orca-glass', lastOutputAt: 50 },
+  { handle: 'chat:sess-1', title: 'Orca chat', agent: 'claude', state: 'idle', workspaceId: 'w-orca', workspaceName: 'orca-glass', workspaceLabel: 'orca-glass', lastOutputAt: 40, readOnly: true },
+  { handle: 'local:claude:aaaa', title: 'Background claude', agent: 'claude', state: 'idle', workspaceId: 'local:0123', workspaceName: 'scratch', workspaceLabel: 'scratch', lastOutputAt: 30 },
+  { handle: 'local:codex:bbbb', title: 'Background codex', agent: 'codex', state: 'idle', workspaceId: 'local:0123', workspaceName: 'scratch', workspaceLabel: 'scratch', lastOutputAt: 20 },
+  { handle: 'hermes:cccc', title: 'Hermes bot chat', agent: 'hermes', state: 'idle', workspaceId: 'bot-gm', workspaceName: 'Grand Master Bot', workspaceLabel: 'Grand Master Bot', hermesGroup: 'bot', lastOutputAt: 10 },
+];
+const ORIGIN_TITLES = ['Orca terminal', 'Orca chat', 'Background claude', 'Background codex', 'Hermes bot chat'];
+// The fixture sessions the Coding list shows now, in list order.
+const shownSessions = h => ORIGIN_TITLES.filter(title => menuItems(h).some(row => row.includes(title)));
+const rightLabel = (h, row) => container(h, 'menu-right').content.split('\n')[row].trim();
+const countLabel = h => container(h, 'menu-count').content.trim();
+const bodyRow = (h, row) => container(h, 'body').content.split('\n')[row];
+
+test('Sessions origin comes from the bridge handle: local: and hermes: are outside Orca, chat: and panes are Orca', () => {
+  const { sessionSource, inOrca, originThreads, parseSessionOrigin, nextSessionOrigin, codingThreads, orcaAgents, hermesOffered } = filterExports;
+  assert.deepEqual(['term_orca1', 'chat:sess-1', 'local:claude:aaaa', 'hermes:cccc', 'terminal-0'].map(sessionSource),
+    ['orca-terminal', 'orca-chat', 'local', 'hermes', 'orca-terminal']);
+  const threads = originFixture();
+  assert.deepEqual(threads.map(inOrca), [true, true, false, false, false]);
+  const titles = list => Array.from(list, t => t.title);
+  assert.deepEqual(titles(originThreads(threads, 'all')), ORIGIN_TITLES);
+  assert.deepEqual(titles(originThreads(threads, 'orca')), ['Orca terminal', 'Orca chat']);
+  assert.deepEqual(titles(originThreads(threads, 'outside')), ['Background claude', 'Background codex', 'Hermes bot chat']);
+  // The click cycles All -> Orca -> Outside Orca -> All; anything else saved reads as All.
+  assert.deepEqual(['all', 'orca', 'outside'].map(nextSessionOrigin), ['orca', 'outside', 'all']);
+  assert.deepEqual(['all', 'orca', 'outside', '', null, 'bogus', 'Orca'].map(parseSessionOrigin), ['all', 'orca', 'outside', 'all', 'all', 'all', 'all']);
+  // With the agent and workspace filters: Hermes only under Hermes Agent, as before.
+  assert.deepEqual(titles(codingThreads(threads, 'all', 'all', null)), ORIGIN_TITLES.slice(0, 4));
+  assert.deepEqual(titles(codingThreads(threads, 'orca', 'claude', null)), ['Orca chat']);
+  assert.deepEqual(titles(codingThreads(threads, 'outside', 'claude', null)), ['Background claude']);
+  assert.deepEqual(titles(codingThreads(threads, 'outside', 'hermes', null)), ['Hermes bot chat']);
+  assert.deepEqual(titles(codingThreads(threads, 'orca', 'hermes', null)), []);
+  assert.deepEqual(titles(codingThreads(threads, 'outside', 'all', new Set(['local:0123']))), ['Background claude', 'Background codex']);
+  assert.deepEqual(titles(codingThreads(threads, 'outside', 'all', new Set(['w-orca']))), []);
+  // Agents offered: Claude and Codex always under All; under Orca or Outside Orca those with sessions
+  // there, plus the saved choice. Hermes Agent: never under Orca unless it is the saved choice.
+  assert.deepEqual([...orcaAgents(threads, 'all', 'all')], ['all', 'claude', 'codex']);
+  assert.deepEqual([...orcaAgents(threads, 'all', 'orca')], ['all', 'codex', 'claude']);
+  assert.deepEqual([...orcaAgents([threads[0]], 'all', 'orca')], ['all', 'codex']);
+  assert.deepEqual([...orcaAgents([threads[0]], 'gemini', 'orca')], ['all', 'codex', 'gemini']);
+  assert.deepEqual([['all', 'all'], ['all', 'orca'], ['hermes', 'orca'], ['all', 'outside']].map(([agent, origin]) => hermesOffered(threads, agent, origin)),
+    [true, false, true, true]);
+  assert.equal(hermesOffered(threads.slice(0, 4), 'all', 'outside'), false);
+});
+
+test('Sessions toggle is the first row of Filter by Agent: a click cycles it, the cursor stays and the Coding list follows', async () => {
+  const h = await harness();
+  h.api.threads = async () => originFixture();
+  await h.menu(1001);
+  // All (nothing saved): as before the toggle; row 0 counts all five sessions.
+  assert.deepEqual(shownSessions(h), ORIGIN_TITLES.slice(0, 4));
+  assert.equal(countLabel(h), '5 sessions');
+  assert.equal(rightLabel(h, 0), '[All coding sessions]');
+  await h.pick(0);
+  assert.deepEqual([...menuItems(h)], ['Sessions: All', 'Hermes Agent', 'All Coding Sessions ✓', 'Claude', 'Codex']);
+  // Orca: only agents with Orca sessions, no Hermes Agent; the cursor stays on the toggle.
+  await h.pick(0);
+  assert.deepEqual([...menuItems(h)], ['Sessions: Orca', 'All Coding Sessions ✓', 'Codex', 'Claude']);
+  assert.match(bodyRow(h, 0), /^> Sessions: Orca/);
+  assert.equal(h.storage.get('view-origin'), 'orca');
+  await h.pick(0);
+  assert.deepEqual([...menuItems(h)], ['Sessions: Outside Orca', 'Hermes Agent', 'All Coding Sessions ✓', 'Claude', 'Codex']);
+  assert.match(bodyRow(h, 0), /^> Sessions: Outside Orca/);
+  await h.pick(0);
+  assert.deepEqual([...menuItems(h)], ['Sessions: All', 'Hermes Agent', 'All Coding Sessions ✓', 'Claude', 'Codex']);
+  await h.pick(0);
+  // Back to the list under Orca: the two Orca sessions, '[Orca]', row 0 counts two.
+  await h.back();
+  assert.deepEqual(shownSessions(h), ['Orca terminal', 'Orca chat']);
+  assert.equal(countLabel(h), '2 sessions');
+  assert.equal(rightLabel(h, 0), '[Orca]');
+  // With an agent: Orca and Claude together.
+  await h.pick(0); await h.pick(3);
+  assert.deepEqual(shownSessions(h), ['Orca chat']);
+  assert.equal(rightLabel(h, 0), '[Orca · Claude]');
+  // Outside Orca keeps the agent: the background Claude session only.
+  await h.pick(0); await h.pick(0);
+  assert.deepEqual([...menuItems(h)], ['Sessions: Outside Orca', 'Hermes Agent', 'All Coding Sessions', 'Claude ✓', 'Codex']);
+  await h.back();
+  assert.deepEqual(shownSessions(h), ['Background claude']);
+  assert.equal(countLabel(h), '3 sessions');
+  assert.equal(rightLabel(h, 0), '[Outside Orca · Claude]');
+  await h.pick(0); await h.pick(2);
+  assert.deepEqual(shownSessions(h), ['Background claude', 'Background codex']);
+  assert.equal(rightLabel(h, 0), '[Outside Orca]');
+  // Hermes Agent under Outside Orca; then Orca: the saved Hermes stays listed (ticked) though it has
+  // no session there, and the list is empty until it is changed.
+  await h.pick(0); await h.pick(1);
+  assert.deepEqual(shownSessions(h), ['Hermes bot chat']);
+  await h.pick(0); await h.pick(0); await h.pick(0);
+  assert.deepEqual([...menuItems(h)], ['Sessions: Orca', 'Hermes Agent ✓', 'All Coding Sessions', 'Codex', 'Claude']);
+  await h.back();
+  assert.deepEqual(shownSessions(h), []);
+  assert.equal(menuItems(h).length, 2);
+  assert.equal(rightLabel(h, 0), '[Orca · Hermes]');
+  assert.equal(h.sends.length + h.choices.length, 0);
+});
+
+test('Sessions toggle is the first row of Filter by Workspace; a saved workspace without sessions there stays, clearable', async () => {
+  const h = await harness(2, false, 'tap', '', 0, false, '["w-orca"]');
+  h.api.threads = async () => originFixture();
+  h.api.workspaces = async () => [{ id: 'w-orca', name: 'orca-glass' }, { id: 'w-zeta', name: 'zeta' }, { id: 'bot-gm', name: 'Grand Master Bot', hermes: 'bot' }];
+  await h.menu(1001);
+  assert.deepEqual(shownSessions(h), ['Orca terminal', 'Orca chat']);
+  await h.pick(1);
+  let rows = [...menuItems(h)];
+  // The page opens on Done, under the toggle; All lists the catalog's workspaces too.
+  assert.equal(rows[0], 'Sessions: All');
+  assert.match(bodyRow(h, 1), /^> Done/);
+  assert.ok(['[x] orca-glass', '[ ] scratch', '[ ] zeta'].every(row => rows.includes(row)), rows.join(' | '));
+  // Orca: workspaces with Orca sessions only (zeta has none, scratch is outside Orca).
+  await h.pick(0);
+  rows = [...menuItems(h)];
+  assert.equal(rows[0], 'Sessions: Orca');
+  assert.match(bodyRow(h, 0), /^> Sessions: Orca/);
+  assert.ok(rows.includes('[x] orca-glass') && !rows.some(row => /scratch|zeta|Unavailable/.test(row)), rows.join(' | '));
+  // Outside Orca: scratch; the saved orca-glass has no session there and is listed as Unavailable.
+  await h.pick(0);
+  rows = [...menuItems(h)];
+  assert.equal(rows[0], 'Sessions: Outside Orca');
+  assert.ok(rows.includes('[ ] scratch') && !rows.includes('[ ] zeta'), rows.join(' | '));
+  assert.ok(rows.indexOf('Unavailable') > rows.indexOf('[ ] scratch') && rows.indexOf('[x] orca-glass') > rows.indexOf('Unavailable'), rows.join(' | '));
+  assert.equal(h.storage.get('view-origin'), 'outside');
+  // Done: the saved choice is kept and named on the Filter by Workspace row; no session matches.
+  await h.pick(1);
+  assert.deepEqual(shownSessions(h), []);
+  assert.equal(rightLabel(h, 1), '[orca-glass]');
+  // Cleared with All workspaces: the background sessions show.
+  await h.pick(1); await h.pick(2); await h.pick(1);
+  assert.deepEqual(shownSessions(h), ['Background claude', 'Background codex']);
+  assert.equal(h.storage.get('view-workspaces'), 'all');
+});
+
+test('Sessions setting is saved, restored at start and shared with the phone both ways', async () => {
+  const storage = { 'view-origin': 'outside' };
+  const h = await harness(0, false, 'tap', '', 0, false, '', '', '', { storage });
+  h.api.threads = async () => originFixture();
+  await h.menu(1001);
+  const phone = h.phone();
+  assert.equal(phone.filters().origin, 'outside');
+  assert.deepEqual(shownSessions(h), ['Background claude', 'Background codex']);
+  // Phone -> glasses: the list redraws under Orca and the value is saved.
+  await phone.setSessionOrigin('orca');
+  await h.flush();
+  assert.equal(h.storage.get('view-origin'), 'orca');
+  assert.deepEqual(shownSessions(h), ['Orca terminal', 'Orca chat']);
+  assert.equal(rightLabel(h, 0), '[Orca]');
+  // Glasses -> phone: the toggle on Filter by Agent redraws the phone page.
+  const renders = () => h.phoneCalls.filter(call => call[0] === 'render').length;
+  await h.pick(0);
+  const before = renders();
+  await h.pick(0);
+  assert.equal(phone.filters().origin, 'outside');
+  assert.ok(renders() > before);
+  // A phone change while a picker is open redraws the picker.
+  await phone.setSessionOrigin('all');
+  await h.flush();
+  assert.equal(menuItems(h)[0], 'Sessions: All');
+  await h.pick(1); // Hermes Agent
+  await h.pick(1); await phone.setSessionOrigin('orca'); await h.flush();
+  assert.equal(menuItems(h)[0], 'Sessions: Orca');
+  // Restored at the next start, with the other filters.
+  const again = await harness(0, false, 'tap', '', 0, false, '', '', '', { storage: Object.fromEntries(h.storage) });
+  assert.equal(again.phone().filters().origin, 'orca');
+  assert.equal(again.phone().filters().provider, 'hermes');
+  // A value the app does not know opens as All.
+  const unknown = await harness(0, false, 'tap', '', 0, false, '', '', '', { storage: { 'view-origin': 'everything' } });
+  assert.equal(unknown.phone().filters().origin, 'all');
+});
+
+test('Sessions toggle in a pixel-font list: Filter by Agent stays a tile page and its first row cycles in place', async () => {
+  const h = await listHarness('terminus', 0);
+  h.api.threads = async () => originFixture();
+  await h.menu(1001);
+  await h.pick(0); // Filter by Agent
+  assert.equal(h.pages.at(-1).containerTotalNum, 5);
+  assert.deepEqual([...h.pages.at(-1).textObject].map(c => c.containerName), ['fine-input']);
+  // Opens on the ticked row (All Coding Sessions, row 2), under the toggle and Hermes Agent.
+  assert.deepEqual(cursorRows(listScreen(h), 'terminus'), [2]);
+  const pages = h.pages.length;
+  await h.pickRow(0);
+  assert.equal(h.storage.get('view-origin'), 'orca');
+  assert.deepEqual(cursorRows(listScreen(h), 'terminus'), [0]);
+  // The rows below change (Hermes Agent goes), drawn in the same tile page.
+  assert.equal(h.pages.at(-1).containerTotalNum, 5);
+  assert.ok(h.pages.length - pages <= 1);
 });

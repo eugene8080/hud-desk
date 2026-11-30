@@ -3,7 +3,7 @@
 // Session titles and workspace names come from the PC, so every value is set with
 // textContent, never innerHTML.
 import { api, type ReaderConvertEngine, type ReaderEngine, type ReaderItem, type ReaderList, type Thread, type Usage, type UsageLimit, type Workspace } from './api';
-import { orcaAgents, workspaceSections, toggleWorkspace, workspaceSummary } from './filters';
+import { orcaAgents, hermesOffered, originThreads, originLabel, SESSION_ORIGINS, workspaceSections, toggleWorkspace, workspaceSummary, type SessionOrigin } from './filters';
 import { formatReset, RESET_MODES, type ResetMode } from './usage-reset';
 import { t as tr, type Key } from './i18n';
 import { accountName, matchesMailLabel, type AccountLabels } from './mail';
@@ -35,7 +35,9 @@ export type PhoneDeps = {
   setChatTranslation(enabled: boolean): Promise<void>;
   // The glasses own these values; the phone reads and writes them through main.ts
   // so both screens stay in step (main re-renders the glasses after a phone change).
-  filters(): { provider: string; orca: Set<string> | null; hermes: Set<string> | null };
+  // origin: Sessions All / Orca / Outside Orca (2026-11-30), applied before the agent and workspace.
+  filters(): { origin: SessionOrigin; provider: string; orca: Set<string> | null; hermes: Set<string> | null };
+  setSessionOrigin(origin: SessionOrigin): Promise<void>;
   setProvider(id: string): Promise<void>;
   setWorkspaces(hermes: boolean, value: Set<string> | null): Promise<void>;
   resetMode(): ResetMode;
@@ -155,6 +157,15 @@ export function createPhone(deps: PhoneDeps) {
   byId<HTMLInputElement>('reader-halo').addEventListener('change', ev => {
     void deps.setReaderHalo((ev.target as HTMLInputElement).checked).finally(renderReader);
   });
+  // Sessions: All, Orca, Outside Orca, as on the glasses' toggle row (one saved setting).
+  const origins = byId('origin-filter');
+  for (const origin of SESSION_ORIGINS) {
+    const button = el('button', 'seg-item', originLabel(origin));
+    button.type = 'button';
+    button.dataset.origin = origin;
+    button.addEventListener('click', async () => { await deps.setSessionOrigin(origin); renderFilters(); });
+    origins.append(button);
+  }
   const modes = byId('reset-mode');
   for (const mode of RESET_MODES) {
     const button = el('button', 'seg-item', tr(MODE_LABEL[mode]));
@@ -197,6 +208,7 @@ export function createPhone(deps: PhoneDeps) {
   function retranslate() {
     byId('conn-text').textContent = connectionText(lastConnection);
     modes.querySelectorAll<HTMLButtonElement>('button').forEach(button => { button.textContent = tr(MODE_LABEL[button.dataset.mode as ResetMode]); });
+    origins.querySelectorAll<HTMLButtonElement>('button').forEach(button => { button.textContent = originLabel(button.dataset.origin as SessionOrigin); });
     if (!loading) byId('usage-refresh').textContent = tr('refresh');
     render();
   }
@@ -471,12 +483,20 @@ export function createPhone(deps: PhoneDeps) {
     if (!loaded) return;
     const f = deps.filters();
     const hermes = f.provider === 'hermes';
+    origins.querySelectorAll<HTMLButtonElement>('button').forEach(button => {
+      const on = button.dataset.origin === f.origin;
+      button.classList.toggle('on', on);
+      button.setAttribute('aria-pressed', String(on));
+    });
     // Agent select: Hermes Agent, a divider, then All Orca sessions and each agent,
-    // with session counts so an empty filter is visible before choosing it.
+    // with session counts so an empty filter is visible before choosing it. Counts and agents are
+    // those under the Sessions setting; Hermes Agent and its divider only when it is offered there.
     const select = byId<HTMLSelectElement>('agent-filter');
-    const count = (id: string) => threads.filter(t => id === 'hermes' ? t.agent === 'hermes' : t.agent !== 'hermes' && (id === 'all' || t.agent === id)).length;
-    const options: [string, string][] = [['hermes', 'Hermes Agent'], ['', '──────────'],
-      ...orcaAgents(threads, f.provider).map((id): [string, string] => [id, id === 'all' ? tr('allOrcaSessionsRow') : deps.agentName(id)])];
+    const shown = originThreads(threads, f.origin);
+    const count = (id: string) => shown.filter(t => id === 'hermes' ? t.agent === 'hermes' : t.agent !== 'hermes' && (id === 'all' || t.agent === id)).length;
+    const options: [string, string][] = [
+      ...(hermesOffered(threads, f.provider, f.origin) ? [['hermes', 'Hermes Agent'], ['', '──────────']] as [string, string][] : []),
+      ...orcaAgents(threads, f.provider, f.origin).map((id): [string, string] => [id, id === 'all' ? tr('allOrcaSessionsRow') : deps.agentName(id)])];
     select.replaceChildren(...options.map(([id, label]) => {
       const option = el('option', '', id ? `${label} (${count(id)})` : label);
       option.value = id;
@@ -491,7 +511,7 @@ export function createPhone(deps: PhoneDeps) {
     list.hidden = !workspacesOpen;
     if (!workspacesOpen) return;
     const save = (value: Set<string> | null) => async () => { await deps.setWorkspaces(hermes, value); renderFilters(); };
-    const sections = workspaceSections(threads, catalog, hermes, chosen, names);
+    const sections = workspaceSections(threads, catalog, hermes, chosen, names, f.origin);
     list.replaceChildren(
       checkbox(tr('allWorkspaces'), chosen === null, save(null)),
       ...sections.flatMap(section => [
