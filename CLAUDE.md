@@ -67,6 +67,11 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC beta 1.0.130: Eugene: 'should say William Au *PDF*'. Reader worker (dispatch
+ctx_8296b16d2073; 6c261b2) set PDF_MARK '*PDF*' (literal asterisks, part of titleSuffix): native 55 px,
+pixel Menu fonts 30-53 px; width tests pass. App-only, no restart. 522 tests, 521 pass, 1 skipped by
+design (after the release edits); beta 1.0.130 CLI verified 458,906 B; prototype build restored.
+
 2026-11-30 UTC bridge restarted at Eugene's request ('restart bridge') for 1.0.129's PDF marks: old
 supervisor 68240/server 82508/whisper 13400 (a powershell.exe child 88568 was listed and had exited by
 the leftover check; ownership checked); new supervisor 85920, server 90340, whisper 91556 --vad; local
