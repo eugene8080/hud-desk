@@ -65,6 +65,24 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC beta 1.0.117: worker cjk-glyphs (dispatch ctx_822e93d2418d, task task_604d55808586;
+9818cfe, merged d3971a5; report C:/Users/eugen/orca/workspaces/orca-glass/cjk-glyphs/.local/cjk-glyphs/report.md).
+Download with Eugene's OK (2026-11-30, by name and size): fusion-pixel-font-12px-monospaced-bdf-
+v2026.11.10.zip, 37,505,562 B, sha256 bbf8efa3...b2c0a5, GitHub TakWolf/fusion-pixel-font; its
+zh_HK BDF = the pinned FUSION_SHA256 (same release); kept as data in the worker's
+.local/font-src/ (not copied to this checkout). CJK_12 6,590 -> 12,248 glyphs: 2,350 KS X 1001
+Hangul + 94 compatibility jamo (ko variant), 3,214 GB2312 Hanzi (zh_hans; 3,513 already present keep
+their HK rows, 636 of them differ from the zh_hans shape), 36 rare level-2 Hanzi in no variant left
+out (GB2312_ABSENT); old glyphs and Latin tables byte-identical; isWide adds U+A960-A97F;
+build-fine-fonts.py pins every variant, --wide-extend. Table gzipped 104,865 -> 172,430 B; app JS
+993,543 -> 1,299,095 B. Licence file unchanged (the zip's four notices were in it); FONT-LICENSES
+heading names zh_HK, ko and zh_hans. 358 tests, build pass; beta 1.0.117 CLI verified 402,056 B
+(was 323,498); prototype build restored. Preview checked:
+.../cjk-glyphs/.local/cjk-glyphs/chat-ko-zh-hans-terminus.png. NOT done: G2 check; NFD Hangul
+(conjoining jamo) still drawn by the WebView font; in 11 px-line fonts (Scientifica, GohuFont) CJK
+rows touch (as Han did before); the store description's glyph claim ('with Chinese and Japanese')
+waits for the store-languages follow-up (that branch holds the description block).
+
 2026-11-30 UTC store-languages reported (d78bd70 on eugene8080/store-languages, NOT merged; report
 C:/Users/eugen/orca/workspaces/orca-glass/store-languages/.local/store-languages-report.md):
 English block 1,989 chars now says 'Menus in English, 简体中文, 繁體中文, Français, Deutsch, Italiano,
