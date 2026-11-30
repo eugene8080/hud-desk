@@ -67,6 +67,13 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC bridge restarted again with Eugene's approval ('Yes, restart now') for 1.0.125's Send to HUD
+Desk routes: old supervisor 59224/server 57076/whisper 54012 (ownership: pid file, server parent, 8787
+owner); new supervisor 56316, server 55556, whisper 7392 --vad; local and tailnet healthz 200;
+capabilities readerPage present, readerArchive true. Read-only: OPTIONS /api/reader/page from origin
+https://www.nytimes.com -> 204 with allow-origin echoed, allow-headers authorization, content-type,
+allow-private-network true; POST with the main bridge token -> 401 (add-only key required). Nothing sent.
+
 2026-11-30 UTC bridge restarted with Eugene's approval ('Yes, restart now'; he saw Email/Chat row 0
 show '1-7' with no total: the running bridge predated 1.0.123/1.0.124): old supervisor 45492/server
 20492/whisper 40480/python 58832 (ownership checked: pid file, tree, 8787 owner); new supervisor
