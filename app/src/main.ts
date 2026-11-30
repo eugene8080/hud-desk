@@ -2621,12 +2621,12 @@ function typeLabelSearch(key: string, shown: string): boolean {
   return true;
 }
 
-async function mailLabels(page: number, selected: number, refresh = false, search = '') {
+async function mailLabels(page: number, selected: number, refresh = false, search = '', retries = 2) {
   if (!search) typedLabelSearch = '';
   const owner = current;
   const revision = moduleRevision;
   try {
-    const pages = await mail.picker(refresh, search, listRows());
+    const { pages, countsPending } = await mail.picker(refresh, search, listRows());
     if (current !== owner || revision !== moduleRevision) return;
     page = Math.min(page, pages.length - 1);
     const rows = pages[page];
@@ -2636,7 +2636,7 @@ async function mailLabels(page: number, selected: number, refresh = false, searc
     // Done shows the filtered list; going back returns to the menu that opened the picker, if any.
     const done = () => { delete pageUp.mailLabels; return mailHome(positions.email.page, 1); };
     const back = () => leavePage('mailLabels', () => mailHome(positions.email.page, 1));
-    await show({ kind: 'list', workspacePicker: true, mailPicker: { page, search }, title: ' ', items: rows.map(row => row.text), headings, selected: cursor,
+    const picker: SessionMenuScreen = { kind: 'list', workspacePicker: true, mailPicker: { page, search }, title: ' ', items: rows.map(row => row.text), headings, selected: cursor,
       onPreviousPage: page > 0 ? () => mailLabels(page - 1, -1, false, search) : undefined,
       onNextPage: page + 1 < pages.length ? () => {
         const next = pages[page + 1].findIndex((row, index) => index > 0 && !row.heading);
@@ -2651,7 +2651,11 @@ async function mailLabels(page: number, selected: number, refresh = false, searc
         if (current === picker) await mailLabels(page, i, false, search);
       }, onBack: search ? () => mailLabels(0, 0) : back,
       onHold: voiceAvailable ? () => { void record({ search: text => mailLabels(0, 0, false, text) }, true); } : undefined,
-    });
+    };
+    await show(picker);
+    if (countsPending && retries) setTimeout(() => {
+      if (current === picker && moduleRevision === revision) void mailLabels(page, picker.selected ?? 0, true, search, retries - 1);
+    }, 2000);
   } catch {
     if (current === owner && revision === moduleRevision) {
       const back = () => leavePage('mailLabels', mailHome);

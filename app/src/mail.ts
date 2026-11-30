@@ -96,6 +96,11 @@ export function mailLabelName(label: MailLabel): string {
   return category ? t(category) : label.name;
 }
 
+export function mailLabelUnread(label: MailLabel): string {
+  if (label.unreadPending) return '—';
+  return `${label.unread}${label.unreadExact === false ? '+' : ''}`;
+}
+
 export type AccountLabels = { account: MailAccount; labels: MailLabel[] };
 // A row is a heading (not selectable) or a label toggle (key).
 export type LabelPickerRow = { text: string; key?: string; heading?: true };
@@ -175,7 +180,7 @@ export function labelPickerPages(accounts: AccountLabels[], selected: Set<string
     if (!account.ok) flat.push({ text: t('mailUnavailable'), heading: true });
     for (const label of visible) {
       const key = `${account.id}:${label.id}`;
-      flat.push({ key, text: `[${selected.has(key) ? 'x' : ' '}] ${singleLine(mailLabelName(label))} (${label.unread})` });
+      flat.push({ key, text: `[${selected.has(key) ? 'x' : ' '}] ${singleLine(mailLabelName(label))} (${mailLabelUnread(label)})` });
     }
   }
   const known = new Set(flat.map(row => row.key));
@@ -321,7 +326,9 @@ export class Mail {
   }
 
   async picker(refresh = false, search = '', rows = 10) {
-    return labelPickerPages(await this.labelGroups(refresh), this.selected!, search, this.prefs.off, rows);
+    const groups = await this.labelGroups(refresh);
+    return { pages: labelPickerPages(groups, this.selected!, search, this.prefs.off, rows),
+      countsPending: groups.some(({ account, labels }) => !this.prefs.off.has(account.id) && labels.some(label => label.unreadPending)) };
   }
 
   toggle(key: string): string {

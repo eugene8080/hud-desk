@@ -6,7 +6,7 @@ import { api, type ReaderCloudProxy, type ReaderConvertEngine, type ReaderEngine
 import { orcaAgents, hermesOffered, originThreads, originLabel, SESSION_ORIGINS, workspaceSections, toggleWorkspace, workspaceSummary, type SessionOrigin } from './filters';
 import { formatReset, RESET_MODES, type ResetMode } from './usage-reset';
 import { intlLocale, t as tr, type Key } from './i18n';
-import { accountName, mailLabelName, matchesMailLabel, type AccountLabels } from './mail';
+import { accountName, mailLabelName, mailLabelUnread, matchesMailLabel, type AccountLabels } from './mail';
 import { moduleLabel, type GlassModule } from './session-list';
 import { chatTime } from './chat';
 import { docActionLabel as actionLabel, docAsksFirst as asksFirst, readerKindLabel, readerTitle, choiceLabel, isConvertEngine, pdfEngineLabel, pdfSettingLabel, pdfSettingNote, cloudProxyLine, deleteFileNote, type DocAction, type LinkAction } from './reader-module';
@@ -786,13 +786,20 @@ export function createPhone(deps: PhoneDeps) {
     finally { docsBusy = false; void loadDocs(); }
   }
 
-  async function refreshLabels() {
+  async function refreshLabels(retries = 2) {
     if (deps.modules().selected !== 'email') return;
     const request = ++mailRequest;
     mailLoading = true;
     try {
       const groups = await deps.mailLabels();
-      if (request === mailRequest) { mailGroups = groups; mailError = false; }
+      if (request === mailRequest) {
+        mailGroups = groups;
+        mailError = false;
+        const active = groups.find(({ account }) => groups.length === 1 || account.id === deps.mailAccount());
+        if (retries && active?.labels.some(label => label.unreadPending)) setTimeout(() => {
+          if (request === mailRequest) void refreshLabels(retries - 1);
+        }, 2000);
+      }
     } catch {
       if (request === mailRequest) { mailGroups = []; mailError = true; }
     } finally {
@@ -839,7 +846,7 @@ export function createPhone(deps: PhoneDeps) {
       return [el('h5', 'section', accountName(account)), ...(!account.ok ? [el('p', 'muted', tr('mailUnavailable'))] : []),
         ...visible.map(label => {
           const key = `${account.id}:${label.id}`;
-          return checkbox(`${mailLabelName(label)} (${label.unread})`, chosen.has(key), async () => { await deps.toggleMailLabel(key); });
+          return checkbox(`${mailLabelName(label)} (${mailLabelUnread(label)})`, chosen.has(key), async () => { await deps.toggleMailLabel(key); });
         })];
     });
     list.replaceChildren(...(rows.length ? rows : [el('p', 'muted', mailError ? tr('mailUnavailable') : mailGroups ? tr('mailNoMatches') : tr('refreshing'))]));

@@ -92,23 +92,29 @@ test('the phone Email filter displays and searches localized category names and 
   const account = { id: 'fixture', short: 'F', address: 'fixture@example.com', ok: true };
   const key = 'fixture:CATEGORY_SOCIAL';
   const toggled = [];
+  let unreadPending = true;
   i18n.setLang('fr');
   try {
     const c = card({ extra: {
       modules: () => ({ offered: ['coding', 'email'], selected: 'email' }),
       mailLabels: async () => [{ account, labels: [{ id: 'INBOX', name: 'Inbox', unread: 4 },
-        { id: 'CATEGORY_SOCIAL', name: 'Social', unread: 2 }, { id: 'Label_1', name: 'Field notes', unread: 0 }] }],
+        { id: 'CATEGORY_SOCIAL', name: 'Social', ...(unreadPending ? { unread: 0, unreadPending } : { unread: 5000, unreadExact: false }) },
+        { id: 'Label_1', name: 'Field notes', unread: 0 }] }],
       mailAccount: () => account.id,
       selectedMailLabels: () => new Set([key]),
       toggleMailLabel: async id => { toggled.push(id); },
     } });
     await c.phone.refreshLabels();
     const rows = () => [...c.document.querySelectorAll('#mail-label-list label')];
-    assert.deepEqual(rows().map(row => row.textContent), ['Inbox (4)', 'Réseaux sociaux (2)', 'Field notes (0)']);
+    assert.deepEqual(rows().map(row => row.textContent), ['Inbox (4)', 'Réseaux sociaux (—)', 'Field notes (0)']);
+    unreadPending = false;
+    c.timers.findLast(timer => timer.delay === 2000).fn();
+    await settle();
+    assert.deepEqual(rows().map(row => row.textContent), ['Inbox (4)', 'Réseaux sociaux (5000+)', 'Field notes (0)']);
     const search = c.document.getElementById('mail-label-search');
     search.value = 'Réseaux';
     search.dispatchEvent(new c.document.defaultView.Event('input'));
-    assert.deepEqual(rows().map(row => row.textContent), ['Réseaux sociaux (2)']);
+    assert.deepEqual(rows().map(row => row.textContent), ['Réseaux sociaux (5000+)']);
     const box = rows()[0].querySelector('input');
     assert.equal(box.checked, true);
     box.checked = false;
