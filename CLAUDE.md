@@ -67,6 +67,13 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC Eugene made a Gemini API key in Google AI Studio for AI Chat ('is there a env file I can add
+that to'). The bridge reads no .env (the repo .env is gitignored and holds no NAME=value lines); told
+him to put the key alone in .local/gemini-key.txt (gitignored), never in chat. Sent to the AI Chat
+worker (msg_a0c5274a22b8): a sixth engine Gemini (generativelanguage.googleapis.com, cloud proxy, no
+tools, models listed by the key), keys for Gemini and OpenRouter from the phone card or
+.local/gemini-key.txt / .local/openrouter-key.txt (phone wins; source shown, key never).
+
 2026-11-30 UTC the Claude ai-chat worker (ctx_8295f2c3f919) stopped at a Claude usage limit before any
 feature code; its survey and plan are docs/ai-chat.md on eugene8080/ai-chat (1909818, not merged).
 Eugene added: an 'AI Chat' module (continue item chats, start standalone chats) and rename the 'Chat'
