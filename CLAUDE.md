@@ -67,6 +67,14 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC beta 1.0.126: row0-range follow-up (dispatch ctx_2106a669b5fb; 7d7fdea + merge
+b5bcdce, merged 133caae). Eugene: 'are there too many to count if so you can just say 1-7 of many'
+(asked: 'of many' for both an older bridge and totalExact false). rangeOfMany per language: en '1-7 of
+many', de '1-7 von vielen', fr '1-7 sur plusieurs', it '1-7 di molti', es '1-7 de muchos', ja '1-7 /
+多数', ko '다수 중 1-7', zh-Hans '1-7，共多项', zh-Hant '1-7，共多項'; widest fr 175 of 204 px to page 10;
+past item ~1,000 fr/de/es drop the version (tested). App-only, no restart. 485 tests, 484 pass, 1
+skipped by design (after the release edits); beta 1.0.126 CLI verified 454,094 B; prototype build restored.
+
 2026-11-30 UTC bridge restarted again with Eugene's approval ('Yes, restart now') for 1.0.125's Send to HUD
 Desk routes: old supervisor 59224/server 57076/whisper 54012 (ownership: pid file, server parent, 8787
 owner); new supervisor 56316, server 55556, whisper 7392 --vad; local and tailnet healthz 200;

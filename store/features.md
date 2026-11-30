@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-30. Current beta: **1.0.125**. Public: **1.0.36**.
+Updated: 2026-11-30. Current beta: **1.0.126**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -82,7 +82,7 @@ Rule for every agent: each beta release updates this file in the release commit:
   '[Coding 4]'; no number when nothing is unread), 'HUD Desk <version>' centred, and the items on this
   page with the total on the right ('1-8 of 593', numbers in the menu language's format). Email's total
   is the threads of the last 30 days (the window the list pages through), Chat's all chats once Beeper's
-  list is read; while counting, '1-8 of 120+'; with an older bridge, '1-8' alone. Coding counts only the
+  list is read; while counting or with an older bridge, '1-8 of many' (1.0.126). Coding counts only the
   sessions the Sessions setting shows.
 - List font (1.0.120): the module lists (Coding, Email, Chat, Reader) and their pickers can use any
   reader font instead of Native text, chosen with 'Font: <name>' at the end of every list's
@@ -310,5 +310,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Chats (Beeper: WhatsApp, Signal, 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.125: Send to HUD Desk: a Chrome bookmark on your phone sends the page you are reading (a gift link, an archived copy you opened) to the Reader. Set it up from the Reader card on the phone. Needs the updated bridge.
+1.0.126: When the total is not known yet (still counting, or an older bridge), the top row reads '1-7 of many' instead of '1-7'.
 <!-- whatsnew:end -->
