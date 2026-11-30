@@ -67,6 +67,23 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC dispatched (run run_f2dcd8e55c36, claude workers in child worktrees; briefs carry a
+shared bridge API contract for /api/reader/*):
+(1) reader-bridge (dispatch ctx_01f3d3073106, task task_b2fa56522d3c) and (2) reader-app
+(ctx_c40bb748ed78, task_b0691272016a). Eugene: 'can we just build the reader now so it's done then
+submit to evenhub with the reader included?'; asked and chose: intake = paste a link or text on the
+phone page + a watched PC folder (Documents\HUD Desk Reader); formats = web articles (Readability;
+Wayback fallback; never archive.today), PDF, text, Markdown (no EPUB); PDF engines = Marker when set
+up (his: D:/dev/posangwiki/venv/Scripts/marker_single.exe, to go in config.local.json reader.markerPath
+after merge), the PDF text layer for everyone, and per document Claude or Codex ('also Codex, Per
+document in addtion to Claude') through the user's own CLI logins, read-only, with a confirmation
+page. Workers may not run the real Claude/Codex CLIs (stubs only). The 1.0.118 public submission waits
+for the Reader (Eugene).
+(3) list-fonts (ctx_0fab08eda3ef, task_7d7eb76e657f). Eugene: 'the main menu also gets the same
+option of fonts as the sessions themselves, not just the Native font ... add the font selection to the
+main menu's context menu too'. Coordinator's default: a list font separate from the reader font
+(Native default); worker to measure cursor-move time (1.0.10's image list was rejected as too slow).
+
 2026-11-30 UTC store texts (Eugene, in the portal's Edit description dialog): it has Category, one
 About field (2,000) and Tags (5), no language choice; Basic info has one tagline. So the translated
 store/description.<tag>.txt files, store/translations.json and the 'Paste: other languages' taglines
