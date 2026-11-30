@@ -67,6 +67,11 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC Eugene added billing to his AI Studio project for HUD Desk's Gemini key: 'I'm doing this because I'm
+testing it for other users not because I need more web searches'. docs/ai-chat.md now says Free tier keys answer
+plain chats and Search grounding needs a billed project (with the observed 429 text). Gemini web search with the
+billed project not yet tried (his next chat, or one synthetic request if he asks).
+
 2026-11-30 UTC beta 1.0.140: Gemini/OpenRouter web fallback (Codex worker follow-up ctx_3d23d9083316; 7bafcbc,
 merged): saved per-engine Web search switches (default on), one no-web retry for Gemini 429 RESOURCE_EXHAUSTED
 and qualifying OpenRouter web-plugin errors with a note on the answer, reasons 'quota used up (plan or billing)'
