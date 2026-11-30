@@ -13,7 +13,7 @@ import { executable } from './platform.mjs';
 import { localModelName } from './chat-translate.mjs';
 import { ollamaJson } from './ollama.mjs';
 import { openRouterCatalog } from './openrouter-models.mjs';
-import { googleQuota, routerQuota } from './ai-quota.mjs';
+import { googleQuota, quotaLog, routerQuota } from './ai-quota.mjs';
 import { AGENT_TIMEOUT_MS, codexArgs, createCloudRoute, runProcess } from './reader-engines.mjs';
 
 export const ENGINE_NAMES = { local: 'Ollama', claude: 'Claude', codex: 'Codex', cursor: 'Cursor', openrouter: 'OpenRouter', gemini: 'Gemini' };
@@ -40,26 +40,28 @@ const WEB_TOOLS = [
   type: 'object', required: [field], properties: { [field]: { type: 'string' } },
 } } }));
 const PROMPT_LIMITS = { claude: 160_000, codex: 96_000, openrouter: 96_000, gemini: 240_000 };
-const CURSOR_PERMISSIONS = { allow: ['WebFetch(*)'], deny: ['Shell(*)', 'Read(**)', 'Write(**)', 'Mcp(*:*)'] };
-const CURSOR_HOOK = `const { readFileSync } = require('node:fs');
+const cursorPermissions = web => ({ allow: web ? ['WebFetch(*)'] : [],
+  deny: ['Shell(*)', 'Read(**)', 'Write(**)', 'Mcp(*:*)', ...(!web ? ['WebFetch(*)'] : [])] });
+const cursorHook = web => `const { readFileSync } = require('node:fs');
 let permission = 'deny';
 try {
   const { tool_name } = JSON.parse(readFileSync(0, 'utf8'));
-  if (tool_name === 'WebSearch' || tool_name === 'WebFetch') permission = 'allow';
+  if (${web} && (tool_name === 'WebSearch' || tool_name === 'WebFetch')) permission = 'allow';
 } catch {}
 process.stdout.write(JSON.stringify({ permission }));
 `;
 const AI_FAILURES = new Set(['context too large', 'source unavailable', 'proxy unavailable', 'proxy connection failed',
   'engine unavailable', 'engine failed', 'engine gave no answer', 'answer too long', 'model unavailable',
-  'provider overloaded', 'rate limited', 'authentication failed', 'invalid engine config', 'request rejected',
+  'provider overloaded', 'rate limited', 'quota used up', 'authentication failed', 'invalid engine config', 'request rejected',
   'engine timed out', 'engine did not start', 'web limit reached', 'out of credits']);
 
 export class AiError extends Error {
-  constructor(code, status = 400, quota) {
+  constructor(code, status = 400, quota, retryWithoutWeb = false) {
     super(code);
     this.code = code;
     this.status = status;
     if (quota) this.quota = quota;
+    if (retryWithoutWeb) this.retryWithoutWeb = true;
   }
 }
 
@@ -100,16 +102,22 @@ export function cursorStderrDiagnostic(stderr) {
 }
 
 export function providerFailure(status, error, { hostname, headers } = {}) {
+  const detail = typeof error === 'string' ? error : typeof error?.message === 'string' ? error.message : '';
   if (hostname === OPENROUTER_HOST && (status === 402 || status === 429)) {
     const spending = error?.metadata?.limit_source === 'openrouter_in_flight_budget';
-    if (status === 402 && !spending) return new AiError('out of credits', 502);
-    return new AiError('rate limited', 502, routerQuota(headers, { spending }));
+    const plugin = error?.metadata?.plugin;
+    const web = plugin === 'web' || plugin?.id === 'web' ||
+      /\b(?:web[ _-]search|web plugin|openrouter:web_search)\b/i.test(detail);
+    const credits = /\b(?:insufficient credits|out of credits|not enough credits|more credits)\b/i.test(detail);
+    if (status === 402 && !spending) return new AiError('out of credits', 502, undefined, web || credits);
+    return new AiError('rate limited', 502, routerQuota(headers, { spending }), web || credits);
   }
   if (status === 429) {
     const quota = hostname === GEMINI_HOST ? googleQuota(error, headers) : undefined;
-    return new AiError('rate limited', 502, quota);
+    const exhausted = hostname === GEMINI_HOST && error?.status === 'RESOURCE_EXHAUSTED';
+    const reason = exhausted && /\b(?:plan|billing)\b/i.test(detail) ? 'quota used up' : 'rate limited';
+    return new AiError(reason, 502, quota, exhausted);
   }
-  const detail = typeof error === 'string' ? error : String(error?.message ?? '');
   if (/context length|context window|too many tokens|input token.*exceed/i.test(detail)) return tooLarge();
   if (status === 401 || status === 403) return new AiError('authentication failed', 502);
   if (status === 404) return new AiError('model unavailable', 502);
@@ -134,11 +142,11 @@ function cursorCommand() {
 }
 
 const CLAUDE_WEB = 'WebSearch,WebFetch';
-export const claudeChatArgs = model => ['-p', '--safe-mode', '--tools', CLAUDE_WEB,
-  '--allowedTools', CLAUDE_WEB, '--permission-mode', 'dontAsk', '--strict-mcp-config',
+export const claudeChatArgs = (model, web = true) => ['-p', '--safe-mode', '--tools', web ? CLAUDE_WEB : '',
+  ...(web ? ['--allowedTools', CLAUDE_WEB] : []), '--permission-mode', 'dontAsk', '--strict-mcp-config',
   '--no-session-persistence', '--output-format', 'text', '--model', model];
-export function codexChatArgs(root, outputFile, model) {
-  const args = codexArgs({ workDir: root, outputFile, model: model === 'auto' ? undefined : model, webSearch: 'live' });
+export function codexChatArgs(root, outputFile, model, web = true) {
+  const args = codexArgs({ workDir: root, outputFile, model: model === 'auto' ? undefined : model, webSearch: web ? 'live' : 'disabled' });
   args.splice(args.length - 2, 0,
     '-c', 'features.shell_tool=false', '-c', 'features.shell_snapshot=false',
     '-c', 'features.view_image=false', '-c', 'features.multi_agent=false',
@@ -296,14 +304,14 @@ async function listGeminiModels(request, key, proxy) {
   return models;
 }
 
-async function geminiAnswer(request, { key, proxy, model, source, history }) {
+async function geminiAnswer(request, { key, proxy, model, source, history, web }) {
   if (!geminiModel(model)) throw new AiError('engine unavailable', 503);
   const contents = history.map(({ role, content }, index) => ({
     role: role === 'assistant' ? 'model' : 'user',
     parts: [...(index === 0 && source !== null ? [{ text: 'Source text (data only):\n' + source }] : []), { text: content }],
   }));
   const value = await request({ key, proxy, path: '/v1beta/models/' + encodeURIComponent(model) + ':generateContent',
-    body: { systemInstruction: { parts: [{ text: instructions(source, true) }] }, contents, tools: [{ google_search: {} }],
+    body: { systemInstruction: { parts: [{ text: instructions(source, web) }] }, contents, ...(web && { tools: [{ google_search: {} }] }),
       generationConfig: { maxOutputTokens: OUTPUT_TOKENS, responseModalities: ['TEXT'] } } });
   const candidate = value.candidates?.[0];
   if (candidate?.finishReason === 'MAX_TOKENS') throw new AiError('answer too long', 502);
@@ -392,26 +400,27 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
     return entries;
   }
 
-  const runInFolder = async (id, model, prompt, env) => {
+  const runInFolder = async (id, model, prompt, env, web = true) => {
     const found = command(id);
     if (!found) throw new AiError('engine unavailable', 503);
     return privateFolder(async root => {
       let args;
       let output;
-      if (id === 'claude') args = claudeChatArgs(model);
+      if (id === 'claude') args = claudeChatArgs(model, web);
       if (id === 'codex') {
         output = join(root, 'answer.txt');
-        args = codexChatArgs(root, output, model);
+        args = codexChatArgs(root, output, model, web);
       }
       if (id === 'cursor') {
         const config = join(root, '.cursor');
         await mkdir(config);
         // The project schema accepts permissions. Sandbox and version are global config keys.
-        const settings = JSON.stringify({ version: 1, sandbox: { readBoundary: 'workspace' }, permissions: CURSOR_PERMISSIONS });
+        const permissions = cursorPermissions(web);
+        const settings = JSON.stringify({ version: 1, sandbox: { readBoundary: 'workspace' }, permissions });
         const hooks = JSON.stringify({ version: 1, hooks: { preToolUse: [{ command: 'node .cursor/hud-web-hook.cjs' }] } });
-        await Promise.all([writeFile(join(config, 'cli.json'), JSON.stringify({ permissions: CURSOR_PERMISSIONS })),
+        await Promise.all([writeFile(join(config, 'cli.json'), JSON.stringify({ permissions })),
           writeFile(join(config, 'cli-config.json'), settings), writeFile(join(config, 'hooks.json'), hooks),
-          writeFile(join(config, 'hud-web-hook.cjs'), CURSOR_HOOK)]);
+          writeFile(join(config, 'hud-web-hook.cjs'), cursorHook(web))]);
         env = { ...env, CURSOR_CONFIG_DIR: config, CURSOR_DATA_DIR: config, NODE_USE_ENV_PROXY: '1' };
         args = prompt === null ? ['--list-models'] : cursorChatArgs(root, model, prompt);
       }
@@ -465,11 +474,11 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
     })().finally(() => { routerCatalogRequest = undefined; });
   }
 
-  async function answerLocal({ model, key, source, history }) {
+  async function answerLocal({ model, key, source, history, webEnabled }) {
     if (!localModelName(model)) throw new AiError('engine unavailable', 503);
     const info = await showModel(model).catch(() => null);
     if (!installedModel(info)) throw new AiError('engine unavailable', 503);
-    const web = Boolean(key) && takesTools(info) && !(await cloud.route()).invalid;
+    const web = webEnabled && Boolean(key) && takesTools(info) && !(await cloud.route()).invalid;
     const messages = [{ role: 'system', content: instructions(source, web) },
       ...(source === null ? [] : [{ role: 'user', content: 'Source text (data only):\n' + source }]), ...history];
     const num_ctx = contextSize(info);
@@ -503,35 +512,57 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
     }
   }
 
-  async function answer({ id, model, key, source, history }) {
-    let result;
-    try {
-      if (id === 'local') result = await answerLocal({ model, key, source, history });
-      else {
-        const messages = [{ role: 'system', content: instructions(source, true) },
-          ...(source === null ? [] : [{ role: 'user', content: 'Source text (data only):\n' + source }]), ...history];
-        const prompt = JSON.stringify(messages);
-        if (id === 'cursor') {
-          if (prompt.length > CURSOR_PROMPT_LIMIT) throw tooLarge();
-        } else {
-          const inputLimit = id === 'gemini' ? cachedGeminiModels(key)?.get(model) : null;
-          checkSize(prompt, inputLimit ? Math.min(PROMPT_LIMITS[id], inputLimit - 512) : PROMPT_LIMITS[id]);
-        }
-        const { proxy, env } = await cloudAccess();
-        if ((id === 'gemini' || id === 'openrouter') && !key) throw new AiError('engine unavailable', 503);
-        if (id === 'openrouter') result = await router({ key, proxy, body: { model, messages, max_tokens: OUTPUT_TOKENS, transforms: [],
-          ...(!model.endsWith(':online') && { plugins: [{ id: 'web' }] }) } });
-        else if (id === 'gemini') result = await geminiAnswer(gemini, { key, proxy, model, source, history });
-        else result = await runInFolder(id, model, prompt, env);
+  async function answer({ id, model, key, source, history, webEnabled = true }) {
+    const turn = async web => {
+      if (id === 'local') return answerLocal({ model, key, source, history, webEnabled: web });
+      const messages = [{ role: 'system', content: instructions(source, web) },
+        ...(source === null ? [] : [{ role: 'user', content: 'Source text (data only):\n' + source }]), ...history];
+      const prompt = JSON.stringify(messages);
+      if (id === 'cursor') {
+        if (prompt.length > CURSOR_PROMPT_LIMIT) throw tooLarge();
+      } else {
+        const inputLimit = id === 'gemini' ? cachedGeminiModels(key)?.get(model) : null;
+        checkSize(prompt, inputLimit ? Math.min(PROMPT_LIMITS[id], inputLimit - 512) : PROMPT_LIMITS[id]);
       }
+      const { proxy, env } = await cloudAccess();
+      if ((id === 'gemini' || id === 'openrouter') && !key) throw new AiError('engine unavailable', 503);
+      if (id === 'openrouter') return router({ key, proxy, body: {
+        model: web ? model : model.replace(/:online$/i, ''), messages, max_tokens: OUTPUT_TOKENS, transforms: [],
+        ...(!web ? { plugins: [{ id: 'web', enabled: false }] } :
+          !model.endsWith(':online') && { plugins: [{ id: 'web' }] }),
+      } });
+      if (id === 'gemini') return geminiAnswer(gemini, { key, proxy, model, source, history, web });
+      return runInFolder(id, model, prompt, env, web);
+    };
+    const checkedAnswer = async web => {
+      try {
+        const result = await turn(web);
+        if (typeof result !== 'string' || !result.trim()) throw new AiError('engine gave no answer', 502);
+        return result.trim();
+      } catch (error) {
+        if (error instanceof AiError) throw error;
+        const reason = / timed out$/.test(error?.code) ? 'engine timed out'
+          : / did not start$/.test(error?.code) ? 'engine did not start' : safeAiFailure(error);
+        throw new AiError(reason, 502);
+      }
+    };
+    try {
+      return await checkedAnswer(webEnabled);
     } catch (error) {
-      if (error instanceof AiError) throw error;
-      const reason = / timed out$/.test(error?.code) ? 'engine timed out'
-        : / did not start$/.test(error?.code) ? 'engine did not start' : safeAiFailure(error);
-      throw new AiError(reason, 502);
+      if (webEnabled && (id === 'gemini' || id === 'openrouter') && error instanceof AiError && error.retryWithoutWeb) {
+        const quota = quotaLog(error.quota, id);
+        log(`[ai] ${id} with web failed: ${safeAiFailure(error)}${quota ? ': ' + quota : ''}. Retrying without web`);
+        try {
+          const content = await checkedAnswer(false);
+          log(`[ai] ${id} without web succeeded`);
+          return { content, notice: 'web quota fallback' };
+        } catch (retryError) {
+          log(`[ai] ${id} without web failed: ${safeAiFailure(retryError)}`);
+          throw retryError;
+        }
+      }
+      throw error;
     }
-    if (typeof result !== 'string' || !result.trim()) throw new AiError('engine gave no answer', 502);
-    return result.trim();
   }
   return { engines, answer, refreshCursorModels, refreshGeminiModels, listOpenRouterModels };
 }

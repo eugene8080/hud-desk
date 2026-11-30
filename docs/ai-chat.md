@@ -20,6 +20,8 @@ Ollama lists installed models. Claude offers the Sonnet, Opus and Haiku aliases.
 
 OpenRouter lists suggested chat models found in its public catalog. **More…** searches the full text-chat list by model name or ID. Free variants carry a **Free** label. Paid entries show the available USD input and output prices per million tokens. The bridge fetches the catalog through the configured cloud proxy without an API key and caches successful results in memory for 24 hours. If it cannot fetch the catalog, **Other…** still accepts a model ID. [OpenRouter model catalog](https://openrouter.ai/docs/api/api-reference/models/get-models).
 
+Each engine has a **Web search** switch in the phone card. It defaults to on and applies to the next turn, including in existing chats. Ollama shows the switch when a compatible model and web key are available. On Gemini, a grounded turn that receives HTTP 429 `RESOURCE_EXHAUSTED` retries once without Google Search. OpenRouter retries once without web search for 402 or 429 errors that identify the web plugin or credits. The retry disables the OpenRouter web plugin explicitly and drops any `:online` suffix for that request. The same configuration applies when the switch is off. A successful fallback adds a note at the start of the reply, and a failed fallback shows the plain request's reason. [OpenRouter plugin settings](https://openrouter.ai/docs/guides/features/plugins/overview).
+
 For Gemini, OpenRouter and Ollama web search, enter a key in the phone card or save a single line containing the key in `.local/gemini-key.txt`, `.local/openrouter-key.txt` or `.local/ollama-key.txt` on the bridge PC. A phone-entered key takes precedence. The card shows a fixed 12-dot mask and the active source. **Replace** takes a new key. **Remove key** deletes the phone-entered key and exposes any PC-file fallback. To remove a file key, delete its file on the PC. The bridge reads the file when needed. It sends neither the key nor its length to the phone. OpenRouter web search costs extra.
 
 ## Engine invocation
@@ -53,7 +55,7 @@ The routes require the existing bridge bearer token and private-host check. Resp
 |---|---|
 | `GET /api/ai/engines` | Engine IDs, models, suggestions and availability |
 | `GET /api/ai/settings` | Engine entries and `keySources` for `openrouter`, `gemini` and `local` (Ollama web). Each value is `phone`, `file` or null |
-| `POST /api/ai/settings` | Patch `{models?, openRouterKey?, geminiKey?, ollamaKey?}`. A string saves a phone key and null removes it. Returns the masked settings response |
+| `POST /api/ai/settings` | Patch `{models?, webSearch?, openRouterKey?, geminiKey?, ollamaKey?}`. Each `webSearch` entry is a boolean keyed by engine ID. A string saves a phone key and null removes it. Returns the masked settings response. Engine entries may include `webEnabled: false` |
 | `POST /api/ai/engines/cursor/models` | Empty object. Refreshes the Cursor catalog and returns the masked settings response |
 | `POST /api/ai/engines/gemini/models` | Empty object. Lists Gemini models with the active key and returns the masked settings response |
 | `GET /api/ai/engines/openrouter/models` | Catalog with `recommended` IDs and `models` entries carrying `id`, `name` and available USD `input` and `output` prices per million tokens |
@@ -65,7 +67,7 @@ The routes require the existing bridge bearer token and private-host check. Resp
 
 A source reference is `{kind: 'reader' | 'chat', id}`, `{kind: 'email', account, id}`, or null. HTTP errors use `{ok: false, error}`. A failed background turn exposes its error in chat detail so the glasses can show it. All six engines are stubbed in automated tests.
 
-Failed turns save and log only allowlisted reasons and safe quota fields. The app shows Gemini's quota type, model, limit and suggested wait when available. It labels exhausted web search quotas and says when a zero quota requires billing. OpenRouter distinguishes depleted credits from temporary limits and shows a suggested wait when given. The bridge discards the failed question and raw provider response. It leaves retries to the user.
+Failed turns save and log only allowlisted reasons and safe quota fields. The app shows Gemini's quota type, model, limit and suggested wait when available, and names plan or billing exhaustion when Gemini returns that reason. It labels exhausted web search quotas and says when a zero quota requires billing. Overloaded models report that they are busy and suggest retrying or choosing another model. OpenRouter distinguishes depleted credits from temporary limits and shows a suggested wait when given. The bridge discards the failed question and raw provider response. A successful answer produced by the no-web retry carries the assistant message notice `web quota fallback`.
 
 ## Deployment check
 

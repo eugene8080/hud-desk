@@ -123,7 +123,9 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     const entries = await Promise.all(KEY_ENGINES.map(credential));
     const keys = Object.fromEntries(KEY_ENGINES.map((id, i) => [id, entries[i].key]));
     const keySources = Object.fromEntries(KEY_ENGINES.map((id, i) => [id, entries[i].source]));
-    return { engines: await engines.engines(settings, keys), keySources };
+    const choices = await engines.engines(settings, keys);
+    return { engines: choices.map(engine => settings.webSearch?.[engine.id] === false
+      ? { ...engine, webEnabled: false } : engine), keySources };
   }
   const safeModels = async () => (await engineSettings()).engines;
   async function phoneSettings() {
@@ -151,7 +153,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
   function detail(record) {
     const run = pending.get(record.id);
     const { error, quota, ...fields } = record;
-    const safe = error === 'rate limited' ? safeQuota(quota) : undefined;
+    const safe = error === 'rate limited' || error === 'quota used up' ? safeQuota(quota) : undefined;
     return { ...fields, working: !!run, elapsedSeconds: run ? Math.max(0, Math.floor((now() - run.startedAt) / 1000)) : null,
       ...(run ? { pending: run.text } : error ? { error: safeAiFailure({ code: error }), ...(safe && { quota: safe }) } : {}) };
   }
@@ -172,6 +174,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     if (pending.has(id)) throw new AiError('already thinking', 409);
     if (pending.size >= 12) throw new AiError('bridge busy', 503);
     const run = { text, startedAt: now() };
+    const webEnabled = settings.webSearch?.[record.engine] !== false;
     pending.set(id, run);
     // The send acknowledgement is immediate. Polling works on both private HTTP and the relay,
     // even when an engine or the local GPU queue takes longer than the request timeout.
@@ -181,13 +184,16 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
         if (record.engine !== 'local' && KEY_ENGINES.includes(record.engine) && !keyForTurn) throw new AiError('engine unavailable', 503);
         const source = record.item ? (await context(record.item, record.title)).text : null;
         const history = [...record.history, { role: 'user', content: text }];
-        const answer = await engines.answer({ id: record.engine, model: record.model, key: keyForTurn, history, source });
+        const answer = await engines.answer({ id: record.engine, model: record.model, key: keyForTurn, source, webEnabled,
+          history: history.map(({ role, content }) => ({ role, content })) });
+        const reply = { role: 'assistant', content: typeof answer === 'string' ? answer : answer.content };
+        if (answer?.notice === 'web quota fallback') reply.notice = answer.notice;
         await save({ ...record, error: undefined, quota: undefined, updatedAt: now(),
           title: record.title || (record.item ? '' : singleLine(text)),
-          history: [...history, { role: 'assistant', content: answer }] });
+          history: [...history, reply] });
       } catch (error) {
         const reason = safeAiFailure(error);
-        const quota = reason === 'rate limited' ? safeQuota(error?.quota) : undefined;
+        const quota = reason === 'rate limited' || reason === 'quota used up' ? safeQuota(error?.quota) : undefined;
         const note = quotaLog(quota, record.engine);
         console.log(`[ai] ${record.engine} failed: ${reason}${note ? ': ' + note : ''}`);
         const failed = { ...record, error: reason, quota, updatedAt: now() };
@@ -204,17 +210,22 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     const work = updating.then(async () => {
       if (!input || typeof input !== 'object' || Array.isArray(input)) throw bad();
       const models = input.models;
+      const webSearch = input.webSearch;
       if (models !== undefined && (!models || typeof models !== 'object' || Array.isArray(models))) throw bad();
       for (const [id, model] of Object.entries(models ?? {})) {
         if (!ENGINE_IDS.includes(id) || typeof model !== 'string' || model.length > 200 ||
           (model !== '' && !/^[a-z0-9][a-z0-9./:_\-\[\],=]*$/i.test(model))) throw bad();
       }
+      if (webSearch !== undefined && (!webSearch || typeof webSearch !== 'object' || Array.isArray(webSearch))) throw bad();
+      for (const [id, enabled] of Object.entries(webSearch ?? {})) {
+        if (!ENGINE_IDS.includes(id) || typeof enabled !== 'boolean') throw bad();
+      }
       for (const id of KEY_ENGINES) {
         const nextKey = input[KEY_FIELDS[id]];
         if (nextKey !== undefined && nextKey !== null && !validKey(nextKey)) throw bad();
       }
-      if (models) {
-        const next = { ...settings, ...models };
+      if (models || webSearch) {
+        const next = { ...settings, ...models, ...(webSearch && { webSearch: { ...settings.webSearch, ...webSearch } }) };
         await atomic(settingsFile, JSON.stringify(next));
         settings = next;
       }

@@ -392,6 +392,118 @@ test('AI detail persists sanitized Gemini quota details and logs them without th
   assert.equal((await restarted.get(path)).data.quota, undefined);
 });
 
+const planExhausted = {
+  status: 'RESOURCE_EXHAUSTED', message: 'You exceeded your current quota, please check your plan and billing details. ' + testKey,
+  details: [{ '@type': 'type.googleapis.com/google.rpc.Help', links: [{ description: text }] }],
+};
+const highDemand = { status: 'UNAVAILABLE', message: 'This model is currently experiencing high demand. ' + testKey };
+const geminiReply = content => ({ candidates: [{ content: { parts: [{ text: content }] } }] });
+
+test('Gemini retries a Help-only exhaustion without grounding, persists the notice, and surfaces a failed retry', async t => {
+  const dir = tempDir(t), logs = captureConsole(t), calls = [];
+  let failPlain = false;
+  const options = { readerConfig: false, aiOptions: { dir, keyDir: dir, commands: {},
+    proxyOptions: { claudeSettingsFile: join(dir, 'no-proxy.json') },
+    transport: async () => reply({ models: [] }),
+    gemini: async ({ body }) => {
+      calls.push(body);
+      if (body.tools) throw providerFailure(429, planExhausted, { hostname: geminiHost });
+      if (failPlain) throw providerFailure(503, highDemand, { hostname: geminiHost });
+      return geminiReply('OK');
+    },
+  } };
+  const bridge = await serve(t, options);
+  await bridge.post('/api/ai/settings', { geminiKey: testKey, models: { gemini: 'gemini-4-hydrogen' } });
+  const id = (await bridge.post('/api/ai/chats', { engine: 'gemini' })).data.id;
+  const ask = async (server, question) => {
+    await server.post(idPath(id) + '/messages', { text: question });
+    return until(async () => {
+      const chat = (await server.get(idPath(id))).data;
+      return !chat.working && chat;
+    });
+  };
+  assert.deepEqual((await ask(bridge, text)).history, [
+    { role: 'user', content: text }, { role: 'assistant', content: 'OK', notice: 'web quota fallback' },
+  ]);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0].tools, [{ google_search: {} }]);
+  assert.deepEqual(calls[0].contents, calls[1].contents);
+  assert.equal(calls[1].tools, undefined);
+  assert.match(calls[1].systemInstruction.parts[0].text, /no web access/);
+  const reopened = await serve(t, options);
+  assert.equal((await reopened.get(idPath(id))).data.history[1].notice, 'web quota fallback');
+  failPlain = true;
+  const failed = await ask(reopened, 'Follow-up fixture');
+  assert.equal(calls.length, 4);
+  assert.equal(failed.error, 'provider overloaded');
+  assert.equal(failed.history.length, 2);
+  assert.ok(logs.includes('[ai] gemini with web failed: quota used up. Retrying without web'));
+  assert.ok(logs.includes('[ai] gemini without web succeeded'));
+  assert.ok(logs.includes('[ai] gemini without web failed: provider overloaded'));
+  assert.ok(!logs.join().includes(text) && !logs.join().includes(testKey));
+  assert.ok(!JSON.stringify(calls[3]).includes('web quota fallback'));
+  await reopened.post('/api/ai/settings', { webSearch: { gemini: false } });
+  assert.equal((await ask(reopened, 'Plain fixture')).error, 'provider overloaded');
+  assert.equal(calls.length, 5, 'switching off affects an already open chat');
+  assert.equal(calls[4].tools, undefined);
+});
+
+test('OpenRouter retries plugin or credit errors only, overriding default plugins and stripping the online suffix', async () => {
+  const calls = [];
+  let failure;
+  const engine = createAiEngines({ commands: {}, readerConfig: { cloudProxy: false }, log() {},
+    router: async ({ body }) => {
+      calls.push(body);
+      if (body.plugins?.[0]?.enabled !== false) throw failure;
+      return 'OK';
+    },
+  });
+  const ask = (model, webEnabled = true) => engine.answer({ id: 'openrouter', model, key: testKey, webEnabled,
+    source: null, history: [{ role: 'user', content: text }] });
+  for (const [status, error, model] of [
+    [402, { message: 'Insufficient credits' }, 'fixture/model:online'],
+    [429, { message: 'Plugin quota reached', metadata: { plugin: 'web' } }, 'fixture/model'],
+  ]) {
+    failure = providerFailure(status, error, { hostname: 'openrouter.ai' });
+    const result = await ask(model);
+    assert.deepEqual(result, { content: 'OK', notice: 'web quota fallback' });
+    const [first, retry] = calls.splice(0);
+    assert.equal(first.model, model);
+    assert.deepEqual(first.plugins, status === 402 ? undefined : [{ id: 'web' }]);
+    assert.equal(retry.model, 'fixture/model');
+    assert.deepEqual(retry.plugins, [{ id: 'web', enabled: false }]);
+    assert.deepEqual(first.messages.slice(1), retry.messages.slice(1));
+  }
+  failure = providerFailure(429, { message: 'Generic rate limit' }, { hostname: 'openrouter.ai' });
+  await assert.rejects(ask('fixture/model'), { code: 'rate limited' });
+  assert.equal(calls.length, 1);
+  assert.equal(await ask('fixture/model:online', false), 'OK');
+  assert.deepEqual(calls[1].plugins, [{ id: 'web', enabled: false }]);
+});
+
+test('Web search settings validate and merge choices, default on, and persist across a restart', async t => {
+  const dir = tempDir(t);
+  const options = { readerConfig: false, aiOptions: { dir, keyDir: dir, provider: {
+    engines: async () => ENGINE_IDS.map(id => ({ id, model: models[id], available: true, ...(id === 'local' && { web: true }) })),
+  } } };
+  const bridge = await serve(t, options);
+  const settings = '/api/ai/settings';
+  const choices = response => response.data.engines.map(engine => [engine.id, engine.webEnabled !== false]);
+  assert.deepEqual(choices(await bridge.get(settings)), ENGINE_IDS.map(id => [id, true]));
+  for (const webSearch of [null, [], { cursor: 'false' }, { unknown: true }]) {
+    assert.equal((await bridge.post(settings, { webSearch })).status, 400);
+  }
+  await bridge.post(settings, { webSearch: Object.fromEntries(ENGINE_IDS.map(id => [id, false])) });
+  await bridge.post(settings, { webSearch: { cursor: true }, models: { local: 'fixture:new' } });
+  const restarted = await serve(t, options);
+  const expected = ENGINE_IDS.map(id => [id, id === 'cursor']);
+  const result = await restarted.get(settings);
+  assert.deepEqual(choices(result), expected);
+  assert.equal(result.data.engines[0].web, true, 'the local switch remains visible while off');
+  assert.deepEqual(choices(await restarted.get('/api/ai/engines')), expected);
+  assert.equal(JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8')).local, 'fixture:new');
+});
+
 test('Email and Messaging context calls only GET and includes all messages, people, PDFs and available transcripts', async () => {
   const requests = [];
   const aiContext = createItemContext({
@@ -524,6 +636,21 @@ test('each cloud engine is stateless, uses the configured or inherited proxy and
   assert.match(routed[1].body.messages[0].content, /general assistant.*your knowledge.*search the public web/);
   assert.doesNotMatch(routed[1].body.messages[0].content, /supplied source text/);
   assert.deepEqual(routed[1].body.messages.slice(1), history);
+  for (const id of ['claude', 'codex', 'cursor']) {
+    assert.match(await engines.answer({ id, model: models[id], key: testKey, source: null, history, webEnabled: false }), /answer/i);
+  }
+  const [claudeOff, codexOff, cursorOff] = runs.slice(-3);
+  assert.equal(claudeOff.args[claudeOff.args.indexOf('--tools') + 1], '');
+  assert.ok(!claudeOff.args.includes('--allowedTools'));
+  assert.ok(codexOff.args.includes('web_search="disabled"'));
+  assert.ok(!codexOff.args.includes('web_search="live"'));
+  assert.deepEqual(cursorOff.cursorConfig.permissions.allow, []);
+  assert.ok(cursorOff.cursorConfig.permissions.deny.includes('WebFetch(*)'));
+  for (const tool of ['WebSearch', 'WebFetch']) {
+    const denied = spawnSync(process.execPath, ['-e', cursorOff.cursorHook], { input: JSON.stringify({ tool_name: tool }), encoding: 'utf8' });
+    assert.equal(denied.status, 0);
+    assert.equal(JSON.parse(denied.stdout).permission, 'deny');
+  }
   const explicit = createAiEngines({ readerConfig: { cloudProxy: 'http://explicit.test:8888' }, commands,
     proxyOptions: { claudeSettingsFile, reachable: async value => { assert.equal(value.host, 'explicit.test'); return false; } },
     run: async () => assert.fail('must block without calling provider') });
@@ -612,6 +739,11 @@ test('Ollama web uses only the two hosted tools, refuses unsafe inputs, and cont
     [testKey, 'proxy.fixture.test:8888', 'web_fetch', { url: 'https://example.com/release' }],
   ]);
   assert.ok(!JSON.stringify(calls).includes(testKey));
+  calls.length = 0;
+  assert.equal(await engine.answer({ id: 'local', model: models.local, key: testKey,
+    source: null, history: [{ role: 'user', content: text }], webEnabled: false }), 'Local answer');
+  assert.equal(calls[0].tools, undefined);
+  assert.equal(hosted.length, 2);
   calls.length = 0;
   alwaysAsks = true;
   await assert.rejects(ask(testKey), { code: 'web limit reached' });
