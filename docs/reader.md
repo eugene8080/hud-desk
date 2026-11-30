@@ -113,6 +113,72 @@ phone page (the app part):
   article answered HTTP 520 and no capture exists; so this may not help NYT links, but it helps
   sites that block the bridge and not the Wayback Machine.
 
+### Send to HUD Desk: a bookmark in the phone's Chrome (2026-11-30)
+
+Eugene asked whether he could click archive.today's CAPTCHA himself from the G2 or the Even app so
+the bridge gets through. It cannot: a solved CAPTCHA clears only the browser that solved it (the
+bridge fetches on its own), and the Even WebView reaches only whitelisted origins and cannot read
+another site's page. Instead, a **bookmark in his own Chrome sends the page he is looking at**: a New
+York Times gift-link page, a page he passed a check on, an archive.today or Wayback snapshot. He
+passes any check himself; Chrome sends what it already shows. Nothing automates, solves or routes
+around a CAPTCHA. (`bridge/reader-page.mjs`, `addPage` in `bridge/reader.mjs`, the routes in
+`bridge/server.mjs`, the phone section in `app/src/reader-send.ts`.)
+
+- **The add-only key.** A separate random secret (24 bytes, base64url), not the bridge token, in
+  the Reader library (`.local/reader/page-key`, mode 600; gitignored). Made on first use (the phone
+  card asks for the code), replaced with **New key** on the phone card (every older bookmark then
+  answers *unauthorized*). It opens the two page routes and nothing else; the page routes take
+  nothing but it (the bridge token gets 401 there). Reason: a Chrome bookmark may sync to the Google
+  account, so the bookmark must not hold anything that can read.
+- **The bookmark** (one line, `javascript:...`, plain ASCII with no `%` or `#`, messages in the app's
+  language) copies the page's DOM, drops scripts (except JSON-LD metadata), styles, frames and media,
+  refuses http pages and more than 5 MB, and sends `{ url, title, html }` with
+  `fetch(origin + '/api/reader/page')` and `Authorization: Bearer <key>`. It shows a note at the top
+  of the page (no `alert()`): sent (with the title), the key replaced, the bridge's reason, or the
+  paste advice.
+- **CSP fallback.** A site whose Content-Security-Policy `connect-src` blocks the fetch (the fetch
+  fails as a network error) gets a form POST instead: the bookmark opens a tab (`window.open`), posts
+  `key, url, title, html, lang` to `/api/reader/page-form` into it, and the bridge answers with a
+  small page (*Added to HUD Desk* and the title, or the reason; its own CSP allows no script). If the
+  site's CSP also sets `form-action`, Chrome blocks the form; the bookmark sees the
+  `securitypolicyviolation` event, closes the empty tab and says: copy the text and paste it in the
+  Reader card. (A form with `target=_blank` alone left an empty tab behind in that case.)
+- **Checked in Chrome on this PC** (Profile 5 through the Claude extension, localhost only,
+  `scripts/check-reader-bookmarklet.mjs`: a test bridge and the article fixture served three ways,
+  the bookmark's code run on a button click): no CSP -> fetch, *Sent to HUD Desk*; `connect-src
+  'self'` -> console "connect-src blocked .../api/reader/page", the form tab answered *Added to HUD
+  Desk*, the test library had the page (engine `browser`); `connect-src 'self'; form-action 'self'`
+  -> both blocked, the note gave the paste advice, no tab left. Not checked: Chrome on Android, a
+  real public site (Private Network Access or Local Network Access prompts), the New York Times.
+- **CORS and Private Network Access.** The page route answers with `Access-Control-Allow-Origin` =
+  the request's Origin (or `*`) and `Vary: Origin`; its preflight allows `POST` with `authorization`
+  and `content-type`, and adds `Access-Control-Allow-Private-Network: true` when Chrome asks
+  (`Access-Control-Request-Private-Network: true`: the bridge's tailnet name resolves to a 100.x
+  address, a private one). Newer Chrome versions ask the user once per site for "local network
+  access" instead; then allow it, or the form fallback (a navigation) is used. The private-host gate
+  applies as for every Reader route (the phone reaches the bridge at its tailnet origin).
+- **What the bridge does with the page.** Readability in the worker, as for a fetched link
+  (linkedom never runs a script). At least 100 characters of article text, else *no article text on
+  the page* (422). The document is a link: `source: 'link'`, engine **`browser`** (new value, a
+  contract change for the app), the page's address. It fills a matching document instead of adding
+  one: the same address (a removed one comes back), else a **failed** link with the same site and
+  path (the browser's address may lack the gift code), else the same snapshot address.
+- **Snapshots** (coordinator, 2026-11-30: Eugene opens archive.today pages after passing their check
+  in Chrome). archive.today (`archive.ph`, `.today`, `.is`, `.li`, `.vn`, `.md`, `.fo`): the original
+  article's address comes from the path (`/2026.11.29-123456/<url>`, `/newest/<url>`) or, for a short
+  link (`archive.ph/92MeY`), from the header's **Saved from** field (its input's value, or a link next
+  to the words); the header (`#HEADER`, else the largest block around that field that is under 30 %
+  of the page's text and holds no article, main or h1) is removed before Readability, so the
+  archived article is what is read, with the archived page's title. Wayback
+  (`web.archive.org/web/<timestamp>/<url>`): the original from the path; the replay toolbar
+  (`#wm-*`) and the donation banner removed. The document's link is the **original** address (Fetch
+  again then tries the site and the Wayback), the snapshot's address kept in the library as
+  `archiveUrl`; an original that is not https keeps the snapshot address as the link. Tested with
+  local fixtures shaped like the two services' pages (`tests/fixtures/reader/archive-today.html`,
+  `wayback.html`); no archive.today or Wayback request was made.
+- **Logs:** the route, status, the page's host (and the original's host) and the time; never the
+  query (gift codes live there), the key or any text.
+
 ### PDFs
 
 - **Default order:** Marker when `reader.markerPath` is set and `marker_single --help` exits 0;
@@ -189,12 +255,14 @@ What leaves the PC, and when:
 | Fetching a link | the web site (it sees the PC's address, as a browser visit would) | each link you add |
 | Wayback lookup | archive.org: the link's address; then the snapshot is fetched from web.archive.org | only when the page fails or is a stub |
 | Save to Wayback | web.archive.org: the whole link, gift codes and tokens included; the capture is **public** | only when you confirm it for that document |
+| Send to HUD Desk | from your phone's Chrome to your bridge only: the page you are on (its address and its DOM without scripts) | each time you tap the bookmark |
 | Claude conversion | Anthropic, through your Claude Code login: the PDF copy | only when you pick Claude for that document |
 | Codex conversion | OpenAI, through your Codex login: pictures of the pages (and anything its read-only commands read in the temporary folder) | only when you pick Codex for that document |
 | Marker, text layer, pasted text, folder files | nowhere: they stay on the PC | always |
 
 Bridge logs carry document ids, kinds, engines, times, HTTP status codes and short reasons; never a
-title, text, link (not even its host) or file path. Library warnings from pdf.js and the CLIs' own output are not logged.
+title, text, link or file path. One exception (2026-11-30): a page sent from the browser logs its
+host (and its original's host for a snapshot), never the path's query or any text. Library warnings from pdf.js and the CLIs' own output are not logged.
 
 ## Limits
 
@@ -245,11 +313,12 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
   `readerEngines: { text: true, marker, claude, codex }` (marker: a configured Marker whose
   `--help` ran; it reads false until that check finishes after a bridge start);
   `readerArchive: true` when the bridge has `refetch` and `archive` (2026-11-30; an older bridge
-  sends no such field and the app offers neither action).
+  sends no such field and the app offers neither action); `readerPage: true` when the bridge takes
+  pages from the 'Send to HUD Desk' bookmark (2026-11-30; the phone card's section shows then).
 - `GET /api/reader/list?page=N` (N from 0) -> `{ ok: true, items: ReaderItem[], hasMore, total, unread }`,
   8 items a page, newest added first.
   `ReaderItem = { id, title, kind: 'article'|'pdf'|'text'|'markdown', source: 'link'|'text'|'folder',
-  addedAt (ms), status: 'ready'|'converting'|'failed', engine: 'readability'|'archive'|'text'|'marker'|'claude'|'codex'|'plain'|null,
+  addedAt (ms), status: 'ready'|'converting'|'failed', engine: 'readability'|'archive'|'browser'|'text'|'marker'|'claude'|'codex'|'plain'|null,
   opened, position, length, error? }`. `position` and `length` count characters of the Markdown text
   (JavaScript string length).
 - `GET /api/reader/doc?id=ID` -> `{ ok: true, id, title, text, engine, position, kind }`; 404 for an
@@ -270,6 +339,20 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
   refetch. Publishes the link: the app sends it only after the user confirms. Failure reasons:
   `address refused: public https sites only`, `Wayback could not save it (HTTP <code>)`,
   `no Wayback copy yet, try Fetch again later`, `Wayback saved a page with no article text`.
+- `GET /api/reader/bookmarklet?origin=<bridge origin>` -> `{ ok: true, origin, code }` (2026-11-30):
+  the 'Send to HUD Desk' bookmark for that origin (the one the app reaches: https with no path, or
+  http on this PC; its host must pass the private-host gate, else 400 `bad origin`), with the
+  add-only key (made on first use) and its messages in the request's `lang`.
+  `POST /api/reader/bookmarklet` `{ origin }`: the same with a **new** key; older bookmarks stop.
+- `POST /api/reader/page` `{ url, title?, html }` (2026-11-30), **only** with the add-only key as
+  `Authorization: Bearer <key>` (the bridge token gets 401) -> `{ ok: true, id, title }` once the
+  page is in the library. CORS from any origin (the request's Origin is allowed), Private Network
+  Access preflight answered. 400 `https pages only`, `not a URL`, `empty page`, `bad title`,
+  `bad request`; 401 `unauthorized`; 409 `converting` (that document is converting); 413
+  `page over 5 MB` (HTML over 5 MB, body over 8 MB); 422 `no article text on the page`.
+- `POST /api/reader/page-form` (form fields `key, url, title, html, lang`, urlencoded, body up to
+  20 MB): the same for the CSP fallback; answers an HTML page (added, or the reason) with the same
+  status codes, and 415 for another content type.
 - `POST /api/reader/remove` `{ id }` -> `{ ok: true }`.
 
 ## Status (2026-11-30)
@@ -289,3 +372,7 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
 - 2026-11-30 Fetch again and Save to Wayback (bridge and app): tested with stubbed fetches only
   (`tests/reader-archive.test.mjs`); no real Save Page Now request was sent by the worker (it would
   publish the link). The bridge part needs a bridge restart.
+- 2026-11-30 Send to HUD Desk (bridge and app): tested with synthetic data (`tests/reader-page.test.mjs`,
+  `tests/reader-send.test.mjs`, the phone deps in `tests/ui.test.mjs`) and in Chrome on this PC with
+  localhost pages (above). Needs a bridge restart; then, on the phone: the Reader card's 'Send pages
+  from Chrome' section, Copy code, a Chrome bookmark with that code as its URL.
