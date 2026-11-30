@@ -664,8 +664,9 @@ function readerDocText(paragraphs = 60) {
 }
 // archive: the bridge offers Fetch again and Save to Wayback (capabilities.readerArchive, 2026-11-30).
 // pages: the bridge offers 'Send to HUD Desk' (capabilities.readerPage, 2026-11-30).
-// deletes: the bridge has POST /api/reader/delete (capabilities.readerDelete, 2026-11-30).
-function readerFixture({ engines = { text: true, marker: true, claude: true, codex: false }, archive = false, pages = false, deletes = false } = {}) {
+// deletes: the bridge has POST /api/reader/delete (capabilities.readerDelete, 2026-11-30); files: PDFs
+// from Chat and Email and uploads (capabilities.readerFiles, 2026-11-30).
+function readerFixture({ engines = { text: true, marker: true, claude: true, codex: false }, archive = false, pages = false, deletes = false, files = false } = {}) {
   const now = Date.now();
   const handbook = readerDocText();
   const texts = { 'doc-handbook': handbook, 'doc-journal': 'Keeping a field journal\n\nWrite the date, the place and the weather first.', 'doc-scan': '' };
@@ -679,7 +680,7 @@ function readerFixture({ engines = { text: true, marker: true, claude: true, cod
       status: 'ready', engine: 'plain', opened: true, position: 0, length: 10 })),
   ];
   for (const row of items) texts[row.id] ??= `Note text for ${row.title}.`;
-  const calls = { list: [], doc: [], add: [], position: [], convert: [], remove: [], refetch: [], archive: [], bookmarklet: [], delete: [] };
+  const calls = { list: [], doc: [], add: [], position: [], convert: [], remove: [], refetch: [], archive: [], bookmarklet: [], delete: [], upload: [] };
   const reader = {
     list: async page => {
       calls.list.push(page);
@@ -701,12 +702,15 @@ function readerFixture({ engines = { text: true, marker: true, claude: true, cod
     refetch: async id => { calls.refetch.push(id); items.find(entry => entry.id === id).status = 'converting'; return { ok: true, status: 'converting' }; },
     archive: async id => { calls.archive.push(id); items.find(entry => entry.id === id).status = 'converting'; return { ok: true, status: 'converting' }; },
     delete: async id => { calls.delete.push(id); const at = items.findIndex(entry => entry.id === id); if (at >= 0) items.splice(at, 1); return { ok: true }; },
+    // 2026-11-30: one document's fields (the app waits on a new PDF), and an upload from the phone.
+    item: async id => { const row = items.find(entry => entry.id === id); if (!row) throw new Error('not found'); return { ok: true, item: { ...row } }; },
+    upload: async (name, bytes) => { calls.upload.push([name, bytes.length]); return { ok: true, id: 'doc-upload', status: 'converting', title: name }; },
     bookmarklet: async origin => { calls.bookmarklet.push(['get', origin]); return { ok: true, origin, code: `javascript:fixture-${calls.bookmarklet.length}` }; },
     newBookmarklet: async origin => { calls.bookmarklet.push(['new', origin]); return { ok: true, origin, code: `javascript:fixture-new-${calls.bookmarklet.length}` }; },
   };
-  return { reader, calls, items, texts, engines, archive, pages, deletes };
+  return { reader, calls, items, texts, engines, archive, pages, deletes, files };
 }
-const readerHarness = (fixture, extra = {}) => moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: fixture.engines, ...(fixture.archive ? { readerArchive: true } : {}), ...(fixture.pages ? { readerPage: true } : {}), ...(fixture.deletes ? { readerDelete: true } : {}) },
+const readerHarness = (fixture, extra = {}) => moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: fixture.engines, ...(fixture.archive ? { readerArchive: true } : {}), ...(fixture.pages ? { readerPage: true } : {}), ...(fixture.deletes ? { readerDelete: true } : {}), ...(fixture.files ? { readerFiles: true } : {}) },
   storage: { module: 'reader', ...(extra.storage ?? {}) }, reader: fixture.reader, ...extra.options });
 const readerRows = h => container(h, 'body').content.split('\n').map(row => row.trim());
 // The native reader's pages of a document, as main.ts readerLayout cuts them (no canvas in the
@@ -1186,6 +1190,121 @@ test('Reader list: read again every 20 s (3 s while converting); a new document 
   assert.equal(cursorRow(h), 3, 'still on Trail handbook');
   await h.menu(1001);
   assert.equal(docs.calls.list.length, reads + 2, 'Refresh reads at once');
+});
+
+// ---- PDFs from Chat and Email to the Reader, a file from the phone (Eugene, 2026-11-30: 'if I have
+// a pdf from WhatsApp, can that be shared to the even hud desk some how?') ----
+// A Chat/Email/Reader harness: the Reader fixture with readerFiles, the bridge's PDF calls stubbed.
+function pdfHarness({ chat, mail, docs = readerFixture({ files: true }), module = 'chat' }) {
+  return moduleHarness({ capabilities: { modules: ['coding', ...(mail ? ['email'] : []), ...(chat ? ['chat'] : []), 'reader'], readerEngines: docs.engines, readerFiles: true },
+    storage: { module }, chat, mail, reader: docs.reader });
+}
+const menuItemsOf = h => Array.from(h.pages.at(-1).menuObject?.menuItems ?? [], item => [item.itemID, item.itemName]);
+
+test('Chat PDFs: a [PDF: name] tag; Open PDF in Reader adds the page\'s PDF, switches to the Reader and opens it once converted; the same PDF again opens it at once', async () => {
+  const { chat, messages } = chatFixture();
+  Object.assign(messages[0], { id: 'latest', pdfs: [{ name: 'Harbour report.pdf' }] });
+  const docs = readerFixture({ files: true });
+  const added = [];
+  chat.pdf = async (chatId, messageId, file) => {
+    added.push([chatId, messageId, file]);
+    if (!docs.items.some(item => item.id === 'doc-chat')) {
+      docs.items.unshift({ id: 'doc-chat', title: 'Harbour report', kind: 'pdf', source: 'chat', addedAt: Date.now(), status: 'converting',
+        engine: null, opened: false, position: 0, length: 40 });
+      docs.texts['doc-chat'] = 'The harbour report, converted from the PDF.';
+      return { ok: true, id: 'doc-chat', status: 'converting', title: 'Harbour report' };
+    }
+    return { ok: true, id: 'doc-chat', status: 'ready', title: 'Harbour report', existing: true };
+  };
+  const h = await pdfHarness({ chat, docs });
+  await h.pickRow(2);
+  assert.match(container(h, 'body').content, /^> Fixture sender: \[PDF: Harbour report\.pdf\] Synthetic latest/m);
+  assert.deepEqual(menuItemsOf(h).find(([id]) => id === 1118), [1118, 'Open PDF in Reader']);
+  await h.menu(1118);
+  await h.flush();
+  assert.deepEqual(added, [['fixture-0', 'latest', 0]], 'the one PDF on the page, no picker');
+  // Converting: the waiting page in the Reader module; read again every 2 s.
+  assert.equal(container(h, 'head').content, 'Harbour report');
+  assert.match(container(h, 'body').content, /^Converting…/);
+  assert.equal(h.storage.get('module'), 'reader');
+  assert.ok([...h.timeouts.values()].some(({ delay }) => delay === 2000));
+  docs.items[0].status = 'ready';
+  docs.items[0].engine = 'text';
+  await h.debounce();
+  await h.flush();
+  assert.ok(readerOpen(h), 'the document is open');
+  assert.match(container(h, 'body').content, /The harbour report, converted from the PDF\./);
+  // Back goes to the Reader list; the same PDF from the chat again opens the existing document at once.
+  await h.back();
+  assert.ok(container(h, 'head').content.startsWith('[Reader'));
+  await h.phone().setModule('chat');
+  await h.debounce();
+  await h.pickRow(2);
+  await h.menu(1118);
+  await h.flush();
+  assert.ok(readerOpen(h));
+  assert.equal(added.length, 2);
+  // A bridge without readerFiles: no row.
+  const old = await moduleHarness({ capabilities: { modules: ['coding', 'chat', 'reader'] }, storage: { module: 'chat' }, chat, reader: docs.reader });
+  await old.pickRow(2);
+  assert.equal(menuItemsOf(old).some(([id]) => id === 1118), false);
+});
+
+test('Email PDFs: [PDF: name] rows below the message; several and none on the page: a picker; a failure shows its reason', async () => {
+  const { fixture, messages } = mailFixture();
+  messages[1].pdfs = [{ part: '1', name: 'Survey map.pdf' }, { part: '2', name: 'Survey table.pdf' }];
+  const docs = readerFixture({ files: true });
+  const added = [];
+  fixture.pdf = async (account, messageId, partId) => {
+    added.push([account, messageId, partId]);
+    if (partId === '1') throw new Error('not found');
+    docs.items.unshift({ id: 'doc-mail', title: 'Survey table', kind: 'pdf', source: 'mail', addedAt: Date.now(), status: 'ready',
+      engine: 'text', opened: false, position: 0, length: 30 });
+    docs.texts['doc-mail'] = 'The survey table, from the mail.';
+    return { ok: true, id: 'doc-mail', status: 'ready', title: 'Survey table' };
+  };
+  const h = await pdfHarness({ mail: fixture, docs, module: 'email' });
+  await h.pickRow(2);
+  assert.ok(readerOpen(h));
+  await h.menu(1118);
+  // The opening page holds the message's start, not its PDF rows: the whole thread's PDFs.
+  assert.deepEqual(container(h, 'body').content.split('\n'), ['Which PDF?', '> Survey map.pdf', '  Survey table.pdf']);
+  await h.back();
+  assert.ok(readerOpen(h), 'double-click goes back to the mail');
+  await h.menu(1118);
+  await h.tap(); // Survey map.pdf
+  await h.flush();
+  assert.deepEqual(added, [['work', 'new', '1']]);
+  assert.match(container(h, 'body').content, /not found/);
+  await h.back();
+  assert.ok(readerOpen(h), 'back in the mail');
+  await h.menu(1118);
+  await h.scroll('down');
+  await h.tap(); // Survey table.pdf
+  await h.flush();
+  assert.deepEqual(added.at(-1), ['work', 'new', '2']);
+  assert.ok(readerOpen(h));
+  assert.match(container(h, 'body').content, /The survey table, from the mail\./);
+  assert.equal(h.storage.get('module'), 'reader');
+  // The tags in the mail text: below its own text, one row each.
+  const { mailReaderText } = mailModule({});
+  const content = mailReaderText({ subject: 'Survey', messages });
+  const lines = content.text.split('\n');
+  assert.deepEqual([...content.pdfs].map(pdf => lines[pdf.line]), ['[PDF: Survey map.pdf]', '[PDF: Survey table.pdf]']);
+});
+
+test('Phone upload: a file goes to the bridge as bytes with its name; wrong types and files over 50 MB are refused before sending', async () => {
+  const docs = readerFixture({ files: true });
+  const h = await readerHarness(docs);
+  assert.equal(h.phone().readerFilesOffered(), true);
+  const file = (name, size, body = 'x') => ({ name, size, arrayBuffer: async () => new TextEncoder().encode(body).buffer });
+  const result = await h.phone().uploadToReader(file('Ferry timetable.pdf', 9, '%PDF-1.4 '));
+  assert.equal(result.id, 'doc-upload');
+  assert.deepEqual(docs.calls.upload, [['Ferry timetable.pdf', 9]]);
+  await assert.rejects(h.phone().uploadToReader(file('photo.jpg', 10)), /Only PDF, text and Markdown files can be added\./);
+  await assert.rejects(h.phone().uploadToReader(file('huge.pdf', 50 * 1024 * 1024 + 1)), /Files over 50 MB cannot be added\./);
+  assert.equal(docs.calls.upload.length, 1, 'nothing sent for a refused file');
+  assert.equal((await readerHarness(readerFixture())).phone().readerFilesOffered(), false, 'an older bridge: no upload');
 });
 
 test('Email opens on a moving-dot loading screen, then fills an incomplete page in place', async () => {

@@ -359,4 +359,15 @@ export const zhHans: Record<Key, string> = {
   readerDeleted: '已删除',
   readerOpenNote: '点按标题即可在眼镜上阅读。',
   readerOpening: '正在眼镜上打开…',
+  // PDFs from Chat and Email to the Reader, a file from the phone (2026-11-30).
+  readerOpenPdf: '在阅读中打开 PDF',
+  readerPdfChoose: '哪个 PDF？',
+  readerAddingPdf: '正在添加到阅读…',
+  readerUploadLabel: '或从这部手机添加文件',
+  readerUploadButton: '选择文件',
+  readerUploadNote: 'PDF、文本或 Markdown，最大 50 MB。如果没有打开文件选择器，请改为把文件保存到电脑上的“HUD Desk Reader”文件夹（例如用 OneDrive 分享）。',
+  readerUploading: '正在上传…',
+  readerUploadTooLarge: '无法添加超过 50 MB 的文件。',
+  readerUploadType: '只能添加 PDF、文本和 Markdown 文件。',
+  readerAlreadyAdded: '已在阅读中。',
 };

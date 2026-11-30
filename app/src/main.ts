@@ -28,10 +28,10 @@ import { createPhone, type Connection } from './phone';
 import { FINE_FONTS, FINE_TILES, fineMenuLabel, fineLabel, compareSampleStart, NATIVE_SIZE, alignMarkdownTables, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, fineListLayout, fineListBase, fineListTiles, type FineList, type UsagePage, inkByte, nativeTextColor, parseInk, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
 import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, moduleLabel, rangeLabel, offeredModules, nextModule, MENU_HEAD, MENU_COUNT, MENU_LEFT, MENU_RIGHT, MENU_CURSOR, MENU_DOTS, sessionAgentLabel, originAgentLabel, menuNativeText, menuCursorText, nativeRight, glassWidth, compactSessionTitle, compactRow, type GlassModule, type ModulePosition, type SessionColumns } from './session-list';
 import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './coding-read';
-import { Mail, mailColumns, imageNumbers, MAIL_ACCOUNTS_KEY, MAIL_LABELS_KEY, type ReaderContent, type ReaderSource } from './mail';
+import { Mail, mailColumns, imageNumbers, MAIL_ACCOUNTS_KEY, MAIL_LABELS_KEY, type ReaderContent, type ReaderPdf, type ReaderSource } from './mail';
 import { Chat, ChatReader, chatColumns, CHAT_NETWORKS_KEY, CHAT_TRANSLATE_KEY } from './chat';
 import { composeText, CURSOR, CURSOR_MARK, emptyFields, hasRecipient, MAIL_FIELDS, newSendId, sendError, type ComposeField, type ComposeFields, type MailMode } from './compose';
-import { Reader, DocReader, readerColumns, readerTitle, convertLabel, needsConfirmation, parseReaderInput, pageForPosition, positionOfPage, linkActionLabel, byteRows, type LinkAction } from './reader-module';
+import { Reader, DocReader, readerColumns, readerTitle, convertLabel, needsConfirmation, parseReaderInput, pageForPosition, positionOfPage, linkActionLabel, byteRows, uploadProblem, type LinkAction } from './reader-module';
 
 // 画面 576x288。上に見出し(テキスト)、下に本文(リスト or テキスト)の2段構成で統一する。
 const HEAD = { containerID: 1, containerName: 'head', xPosition: 0, yPosition: 0, width: 576, height: 36 };
@@ -303,11 +303,12 @@ let chatTranslate = false;
 let chatFeatures: ChatFeatures = { transcribe: true, translate: true };
 let orcaAvailable = true;
 const translating = () => chatTranslate && chatFeatures.translate;
-function applyCapabilities(capabilities: { chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; imageRead?: boolean; imageLabels?: boolean; orca?: boolean } | null) {
+function applyCapabilities(capabilities: { chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; imageRead?: boolean; imageLabels?: boolean; orca?: boolean } | null) {
   if (capabilities) {
     readerDocs.setEngines(capabilities.readerEngines);
     readerDocs.setLinks(capabilities.readerArchive);
     readerDocs.setDeletes(capabilities.readerDelete);
+    if (readerDocs.setFiles(capabilities.readerFiles)) phone?.render();
     // 'Send to HUD Desk' (2026-11-30): the phone's Reader card shows the bookmark section when offered.
     if (readerDocs.setPages(capabilities.readerPage)) phone?.render();
   }
@@ -784,6 +785,9 @@ function readerMenu(screen: TextScreen) {
     ...(screen.reader instanceof ChatReader && chatFeatures.translate
       ? [{ id: 1108, label: tr(chatTranslate ? 'chatTranslateEnglish' : 'chatTranslateOff'), run: () => setChatTranslation(!chatTranslate) }]
       : []),
+    // A Chat or Email page with PDF attachments (2026-11-30): open one in the Reader.
+    ...(readerDocs.files && modules.includes('reader') && screen.reader?.pdfs?.().length
+      ? [{ id: OPEN_PDF_MENU_ID, label: tr('readerOpenPdf'), run: (up?: Up) => openPdfFrom(screen, up) }] : []),
     ...(screen.reader instanceof DocReader ? documentMenu(screen, screen.reader) : []),
   ];
 }
@@ -2071,6 +2075,76 @@ async function deleteDocument(item: ReaderItem, fromPhone = false) {
     throw e;
   } finally { readerChanged(fromPhone); }
   if (!fromPhone) { await readerHome(positions.reader.page, positions.reader.cursor); listToast(tr('readerDeleted')); }
+}
+
+// PDFs from Chat and Email to the Reader (Eugene, 2026-11-30: 'if I have a pdf from WhatsApp, can
+// that be shared to the even hud desk some how?'). 'Open PDF in Reader' in a Chat or Email reader's
+// long-press menu (a click there still opens a picture or transcribes voice notes): one PDF on the
+// page opens at once; several (on the page, or in the conversation when the page has none) get a
+// small picker (the newest nine). The bridge downloads the attachment and adds it to the Reader; the
+// glasses switch to the Reader and open it once converted, showing 'Converting…' meanwhile. The same
+// attachment again opens its existing document.
+const OPEN_PDF_MENU_ID = 1118;
+const READER_WAIT_MS = 2000;
+function openPdfFrom(screen: TextScreen, up?: Up) {
+  const all = screen.reader?.pdfs?.() ?? [];
+  if (!all.length) return;
+  const page = readerLayout(screen)[screen.offset ?? 0];
+  const here = page ? all.filter(pdf => pdf.line >= page.firstLine && pdf.line <= page.lastLine) : [];
+  const choices = (here.length ? here : all).slice(-9);
+  const back = up ?? (() => show(screen));
+  if (choices.length === 1) return addPdf(choices[0], back);
+  return show({
+    kind: 'list', textPicker: true, title: ' ', items: [tr('readerPdfChoose'), ...choices.map(pdf => pdf.name)], headings: [0],
+    selected: 1, paintedSelection: 1, onPreviousPage: async () => {}, onNextPage: async () => {},
+    onPick: i => { const pdf = choices[i - 1]; if (pdf) void addPdf(pdf, back).catch(e => diag((e as Error).message)); },
+    onBack: () => { void Promise.resolve(back()).catch(e => diag((e as Error).message)); },
+  });
+}
+// 'Adding it to the Reader…' while the bridge downloads the attachment; then the document, or the
+// reason it could not be added (double-click goes back to the chat or mail).
+async function addPdf(pdf: ReaderPdf, back: () => unknown) {
+  const goBack = () => { void Promise.resolve(back()).catch(e => diag((e as Error).message)); };
+  const adding: Screen = { kind: 'text', title: tr('readerOpenPdf'), text: `${pdf.name}\n\n${tr('readerAddingPdf')}`, onBack: goBack, onClick: () => {} };
+  await show(adding);
+  try {
+    const added = await pdf.open();
+    if (!added.ok || !added.id) throw new Error(tr('readerNotDone'));
+    readerChanged(false);
+    if (current === adding) await openWhenReady(added.id);
+  } catch (e) {
+    if (current === adding) await show({ kind: 'text', title: tr('readerOpenPdf'), text: tr('error', (e as Error).message), onBack: goBack, onClick: goBack });
+  }
+}
+// The Reader module, then the document once it has converted: 'Converting…' (and its title) while it
+// converts, read again every 2 s; double-click goes to the Reader list (it keeps converting there).
+async function openWhenReady(id: string) {
+  if (activeModule !== 'reader' || modulePending) {
+    selectModule('reader');
+    modulePending = false;
+  }
+  let waiting: Screen | null = null;
+  for (;;) {
+    const { item } = await api.reader.item(id);
+    if (waiting && current !== waiting) return;
+    if (item.status !== 'converting') { await openDocument(item); return; }
+    if (!waiting) {
+      waiting = { kind: 'text', title: readerTitle(item), text: tr('readerDocConverting'), onBack: () => { void readerHome(); }, onClick: () => {} };
+      await show(waiting);
+    }
+    await new Promise(resolve => setTimeout(resolve, READER_WAIT_MS));
+    if (current !== waiting) return;
+  }
+}
+
+// A file from the phone's Reader card (2026-11-30): PDF, text or Markdown up to 50 MB.
+async function uploadFile(file: { name: string; size: number; arrayBuffer(): Promise<ArrayBuffer> }) {
+  const problem = uploadProblem(file.name, file.size);
+  if (problem) throw new Error(tr(problem));
+  const result = await api.reader.upload(file.name, new Uint8Array(await file.arrayBuffer()));
+  if (!result.ok || !result.id) throw new Error(tr('readerNotDone'));
+  readerChanged(true);
+  return result;
 }
 
 // Open on the glasses from the phone (Eugene, 2026-11-30: 'click on the article from the even app
@@ -3952,6 +4026,8 @@ async function main() {
     convertDocument: (item, engine) => convertDocument(item, engine, true),
     deleteDocument: item => deleteDocument(item, true),
     openOnGlasses: item => openFromPhone(item),
+    readerFilesOffered: () => readerDocs.files && modules.includes('reader'),
+    uploadToReader: file => uploadFile(file),
     readerLinkActions: item => readerDocs.linkActions(item),
     readerPagesOffered: () => readerDocs.pages,
     // The bookmark points at the origin this app reaches the bridge at (the tailnet address).

@@ -42,7 +42,8 @@ const settle = async () => { for (let i = 0; i < 6; i++) await new Promise(resol
 const doc = extra => ({ id: 'doc', title: 'Doc', kind: 'pdf', source: 'folder', addedAt: Date.parse('2026-11-30T01:00:00Z'), status: 'ready',
   engine: 'text', opened: true, position: 0, length: 100, ...extra });
 
-function card({ items = [doc({ id: 'doc-handbook', title: 'Trail handbook' }), doc({ id: 'doc-journal', title: 'Field journal', kind: 'article', source: 'link', engine: 'readability' })] } = {}) {
+function card({ items = [doc({ id: 'doc-handbook', title: 'Trail handbook' }), doc({ id: 'doc-journal', title: 'Field journal', kind: 'article', source: 'link', engine: 'readability' })],
+  files = false, uploadError = null } = {}) {
   const { document } = parseHTML(INDEX);
   // linkedom's <select> has a read-only value; the Settings card writes it.
   for (const select of document.querySelectorAll('select')) {
@@ -50,7 +51,7 @@ function card({ items = [doc({ id: 'doc-handbook', title: 'Trail handbook' }), d
     Object.defineProperty(select, 'value', { get: () => value, set: next => { value = String(next); }, configurable: true });
   }
   const timers = [];
-  const calls = { list: 0, delete: [], open: [] };
+  const calls = { list: 0, delete: [], open: [], upload: [] };
   const deps = new Proxy({
     modules: () => ({ offered: ['coding', 'reader'], selected: 'reader' }),
     reader: () => ({ font: 'native', menuFont: 'native', fonts: [{ id: 'native', label: 'Native' }], background: 'none',
@@ -60,6 +61,12 @@ function card({ items = [doc({ id: 'doc-handbook', title: 'Trail handbook' }), d
     readerBookmarklet: async () => 'javascript:void 0',
     deleteDocument: async item => { calls.delete.push(item.id); items.splice(items.findIndex(entry => entry.id === item.id), 1); },
     openOnGlasses: async item => { calls.open.push(item.id); },
+    readerFilesOffered: () => files,
+    uploadToReader: async file => {
+      calls.upload.push(file.name);
+      if (uploadError) throw new Error(uploadError);
+      return { ok: true, id: 'doc-upload', status: 'converting', title: file.name, ...(calls.upload.length > 1 && { existing: true }) };
+    },
   }, { get: (target, key) => (key in target ? target[key] : () => undefined) });
   const phone = phoneModule(document, timers).createPhone(deps);
   phone.connection({ state: 'connected', ms: 10 });
@@ -117,4 +124,46 @@ test('a tap on a title opens it on the glasses; Refresh reads at once; the card 
   c.timers.at(-1).fn();
   await settle();
   assert.equal(c.timers.at(-1).delay, 3000);
+});
+
+test('Choose file: shown when the bridge takes files; a picked file is uploaded and the list read again; without a picker nothing happens', async () => {
+  const off = card();
+  await settle();
+  assert.equal(off.document.getElementById('docs-upload-box').hidden, true, 'an older bridge: no upload');
+  const c = card({ files: true });
+  await settle();
+  assert.equal(c.document.getElementById('docs-upload-box').hidden, false);
+  const input = c.document.getElementById('docs-file');
+  assert.equal(input.getAttribute('type'), 'file');
+  assert.match(input.getAttribute('accept'), /\.pdf.*\.txt.*\.md/);
+  assert.match(c.document.querySelector('[data-i18n="readerUploadNote"]').textContent, /PDF, text or Markdown/);
+  let opened = 0;
+  input.click = () => { opened++; };
+  c.click(c.document.getElementById('docs-upload'));
+  assert.equal(opened, 1, 'the button opens the file picker');
+  // A WebView without a picker: no change event, nothing sent, the card as it was.
+  await settle();
+  assert.deepEqual(c.calls.upload, []);
+  assert.equal(c.status(), '');
+  const pick = name => {
+    Object.defineProperty(input, 'files', { value: [{ name, size: 10, arrayBuffer: async () => new ArrayBuffer(10) }], configurable: true });
+    input.dispatchEvent(new c.document.defaultView.Event('change'));
+  };
+  const reads = c.calls.list;
+  pick('Ferry timetable.pdf');
+  assert.equal(c.status(), 'Uploading…');
+  await settle();
+  assert.deepEqual(c.calls.upload, ['Ferry timetable.pdf']);
+  assert.equal(c.status(), 'Added. The PC fetches or converts it now.');
+  assert.ok(c.calls.list > reads, 'the list is read again');
+  pick('Ferry timetable.pdf');
+  await settle();
+  assert.equal(c.status(), 'Already in the Reader.');
+  const failing = card({ files: true, uploadError: 'Files over 50 MB cannot be added.' });
+  await settle();
+  const other = failing.document.getElementById('docs-file');
+  Object.defineProperty(other, 'files', { value: [{ name: 'huge.pdf', size: 1, arrayBuffer: async () => new ArrayBuffer(1) }], configurable: true });
+  other.dispatchEvent(new failing.document.defaultView.Event('change'));
+  await settle();
+  assert.equal(failing.status(), 'Files over 50 MB cannot be added.');
 });

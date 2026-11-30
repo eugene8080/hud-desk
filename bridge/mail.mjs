@@ -40,6 +40,20 @@ function imageParts(payload) {
   return found;
 }
 
+// PDF attachments of a message (2026-11-30: PDFs from mail to the Reader): parts with a PDF type or a
+// .pdf name and a body (inline data or an attachment id). Up to 10.
+export const isPdfPart = part => (/^application\/(?:x-)?pdf$/i.test(part?.mimeType ?? '') || /\.pdf$/i.test(part?.filename ?? '')) &&
+  typeof part?.partId === 'string' && PART_ID.test(part.partId) && !!(part.body?.attachmentId || part.body?.data);
+export function pdfParts(payload) {
+  const found = [];
+  (function walk(part) {
+    if (!part || found.length >= 10) return;
+    if (isPdfPart(part)) found.push({ part: part.partId, name: cleanName(part.filename).split(/[\\/]/).at(-1) || 'document.pdf' });
+    for (const child of part.parts ?? []) walk(child);
+  })(payload);
+  return found;
+}
+
 // A message's pictures and its text with [[img:N]] where they appear (Eugene, 2026-11-27:
 // newsletter images did not show). N indexes the returned list: attached and inline (cid:) parts,
 // then pictures the HTML links to (remote: K, the K-th <img> tag). Pictures the HTML marks as 48 px
@@ -50,9 +64,10 @@ function imageParts(payload) {
 const AD_IMAGE = /^https:\/\/(?:[^/]*\.)?(?:sli|ads?|adserver|track(?:ing)?|pixel|beacon|open|click)\.|liveintent|doubleclick|adsrvr|googlesyndication|\/(?:track|pixel|beacon|open)(?:[/?.]|$)/i;
 
 // Read a message's text from its HTML when the HTML has pictures to place.
+// Also its PDF attachments (pdfs: [{ part, name }]), listed by the app as '[PDF: name]'.
 export function messageWithPictures(payload, subject) {
   const placeable = messagePictures(payload, '').images.length > 0 && !!bodyHtml(payload);
-  return messagePictures(payload, bodyText(payload, { subject, preferHtml: placeable }));
+  return { ...messagePictures(payload, bodyText(payload, { subject, preferHtml: placeable })), pdfs: pdfParts(payload) };
 }
 
 export function messagePictures(payload, text) {
@@ -342,10 +357,10 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
       return {
         subject: header(messages[0] ?? {}, 'subject'),
         messages: messages.map(m => {
-          const { text, images } = messageWithPictures(m.payload, header(m, 'subject'));
+          const { text, images, pdfs } = messageWithPictures(m.payload, header(m, 'subject'));
           return {
             id: m.id, from: parseFrom(header(m, 'from')), to: header(m, 'to'), cc: header(m, 'cc'),
-            date: dateOf(m), text, ...(images.length && { images }),
+            date: dateOf(m), text, ...(images.length && { images }), ...(pdfs.length && { pdfs }),
           };
         }),
       };
@@ -400,6 +415,26 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
         if (typeof body?.data !== 'string') throw new MailError('not found', 404);
         return Buffer.from(body.data, 'base64url');
       }, view);
+    }
+
+    // One PDF attachment for the Reader (2026-11-30), read only: inline data or attachments.get (the
+    // GET already allowed for pictures). Nothing in the mailbox changes.
+    async function pdf(messageId, partId) {
+      const message = await gmail('GET', `/messages/${messageId}`, { query: { format: 'full', fields: 'id,payload' } });
+      let part;
+      (function find(node) {
+        if (!node || part) return;
+        if (node.partId === partId) part = node;
+        for (const child of node.parts ?? []) find(child);
+      })(message.payload);
+      if (!isPdfPart(part)) throw new MailError('not found', 404);
+      const name = pdfParts({ parts: [part] })[0].name;
+      if (part.body?.data) return { name, bytes: Buffer.from(part.body.data, 'base64url') };
+      const attachment = part.body?.attachmentId;
+      if (!id(attachment)) throw new MailError('not found', 404);
+      const body = await gmail('GET', `/messages/${messageId}/attachments/${attachment}`, { query: { fields: 'data' } });
+      if (typeof body?.data !== 'string') throw new MailError('not found', 404);
+      return { name, bytes: Buffer.from(body.data, 'base64url') };
     }
 
     // Lists drop a thread at once after an archive or trash, then reload in the background; an
@@ -483,7 +518,7 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
 
     return [account.id, {
       id: account.id, short: account.short, address: account.address, health, labels, labelIndex, order, unread, recentlyRead,
-      summary, open, mark, sortDate, selections, act, compose, send, image,
+      summary, open, mark, sortDate, selections, act, compose, send, image, pdf,
     }];
   }));
 
@@ -638,5 +673,22 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
         remote !== null ? Number(remote) : undefined);
     },
   };
-  return { routes, close: () => clearInterval(timer) };
+  // A PDF attachment for the Reader (2026-11-30; POST /api/mail/pdf in bridge/server.mjs):
+  // { account, messageId, partId } -> { name, bytes, key }. The key names the attachment, so the same
+  // PDF opens its existing document.
+  // pdfKey: the attachment's name for the Reader (checked before anything is downloaded).
+  function pdfKey(body) {
+    if (!body || typeof body.partId !== 'string' || !PART_ID.test(body.partId)) throw badRequest();
+    accountOf(body.account);
+    return JSON.stringify([body.account, threadId(body.messageId), body.partId]);
+  }
+  async function pdf(body) {
+    pdfKey(body);
+    const account = accountOf(body.account);
+    if (!account.pdf) throw new MailError('not found', 404);
+    const file = await account.pdf(body.messageId, body.partId);
+    if (!file.bytes.length) throw new MailError('not found', 404);
+    return file;
+  }
+  return { routes, pdf, pdfKey, close: () => clearInterval(timer) };
 }

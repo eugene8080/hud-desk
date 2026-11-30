@@ -228,6 +228,41 @@ choice), so OneDrive syncs the deletion and the file can be restored.
   The scan cannot bring it back (it is no longer in the folder); restored from the Recycle Bin it
   comes back as a new document.
 
+### PDFs from Chat and Email, files from the phone (2026-11-30)
+
+Eugene: "how do I load pdfs to reader from the phone. for example if I have a pdf from WhatsApp, can
+that be shared to the even hud desk some how?" HUD Desk is an Even Hub plugin page, so it cannot be an
+Android share or 'Open with' target (sharing to OneDrive > 'HUD Desk Reader', which syncs to the
+watched folder, already works). He chose all three of:
+
+- **A PDF in a Chat conversation** (WhatsApp and the rest through Beeper). The bridge marks a message's
+  PDF attachments (a PDF type or a `.pdf` name) and the app shows each as `[PDF: name.pdf]` in place of
+  the generic `[File]` tag. On the glasses, **'Open PDF in Reader'** in the chat page's long-press menu
+  (id 1118; a click on a Chat page still opens a picture or transcribes voice notes): one PDF on the
+  page opens at once; several on the page, or several in the conversation when the page has none, get
+  a small picker ('Which PDF?', the newest nine). `POST /api/chat/pdf { chatId, messageId, file }`
+  downloads the asset from Beeper (the allowlisted `GET /v1/assets/serve`, up to 50 MB, read only) and
+  adds it to the Reader.
+- **A PDF attached to an Email.** The same row in a mail page's menu; `[PDF: name.pdf]` rows below each
+  message's text. `POST /api/mail/pdf { account, messageId, partId }`: Gmail inline data or
+  `attachments.get` (the read already allowed for pictures); IMAP: the attachment from the message as
+  read. Nothing in the mailbox changes.
+- **A file from the phone.** The Reader card's **Choose file** (an `<input type=file>`, PDF / `.txt` /
+  `.md`) uploads the bytes (`POST /api/reader/upload?name=`, up to 50 MB). Whether the Even app's
+  WebView opens a file picker for a plugin page is **not known**: without one the button does nothing,
+  and the note under it says to save the file to the HUD Desk Reader folder on the PC instead (for
+  example with OneDrive's share).
+
+After a Chat or Email add, the glasses switch to the Reader and show 'Converting…' with the title until
+the document is ready (`GET /api/reader/item` every 2 s), then open it; double-click goes to the Reader
+list (it keeps converting there). The same attachment again opens its existing document (the bridge
+checks the attachment's key before downloading anything); the same upload bytes again are the same
+document. The documents are stored like a link's PDF (`files/<id>.pdf`; `source` 'chat', 'mail' or
+'upload'), converted like a folder PDF (Marker or the text layer; Claude or Codex on request), and a
+text or Markdown upload is stored as it is. Delete removes the library's copy only; nothing in Beeper
+or the mailbox is touched. Logs: the source, the document id and the file's extension; never a file
+name or text. A stored PDF cut off by a bridge stop is converted again at the next start.
+
 ### PDFs
 
 - **Default order:** Marker when `reader.markerPath` is set and `marker_single --help` exits 0;
@@ -306,6 +341,7 @@ What leaves the PC, and when:
 | Fetching a link | the web site (it sees the PC's address, as a browser visit would) | each link you add |
 | Wayback lookup | archive.org: the link's address; then the snapshot is fetched from web.archive.org | only when the page fails or is a stub |
 | Save to Wayback | web.archive.org: the whole link, gift codes and tokens included; the capture is **public** | only when you confirm it for that document |
+| PDF from Chat or Email, upload | nowhere new: Beeper on this PC and your mailbox to your bridge, or your phone to your bridge | when you open one in the Reader or choose a file |
 | Send to HUD Desk | from your phone's Chrome to your bridge only: the page you are on (its address and its DOM without scripts) | each time you tap the bookmark |
 | Claude conversion | Anthropic, through your Claude Code login: the PDF copy | only when you pick Claude for that document |
 | Codex conversion | OpenAI, through your Codex login: pictures of the pages (and anything its read-only commands read in the temporary folder) | only when you pick Codex for that document |
@@ -367,10 +403,11 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
   sends no such field and the app offers neither action); `readerPage: true` when the bridge takes
   pages from the 'Send to HUD Desk' bookmark (2026-11-30; the phone card's section shows then);
   `readerDelete: true` when the bridge has `POST /api/reader/delete` (2026-11-30; an older bridge:
-  the app's Delete uses Remove).
+  the app's Delete uses Remove);
+  `readerFiles: true` when the bridge takes PDFs from Chat and Email and uploads (2026-11-30).
 - `GET /api/reader/list?page=N` (N from 0) -> `{ ok: true, items: ReaderItem[], hasMore, total, unread }`,
   8 items a page, newest added first.
-  `ReaderItem = { id, title, kind: 'article'|'pdf'|'text'|'markdown', source: 'link'|'text'|'folder',
+  `ReaderItem = { id, title, kind: 'article'|'pdf'|'text'|'markdown', source: 'link'|'text'|'folder'|'chat'|'mail'|'upload',
   addedAt (ms), status: 'ready'|'converting'|'failed', engine: 'readability'|'archive'|'browser'|'text'|'marker'|'claude'|'codex'|'plain'|null,
   opened, position, length, error? }`. `position` and `length` count characters of the Markdown text
   (JavaScript string length).
@@ -406,6 +443,17 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
 - `POST /api/reader/page-form` (form fields `key, url, title, html, lang`, urlencoded, body up to
   20 MB): the same for the CSP fallback; answers an HTML page (added, or the reason) with the same
   status codes, and 415 for another content type.
+- `GET /api/reader/item?id=ID` -> `{ ok: true, item: ReaderItem }`; 404 for an unknown id (2026-11-30).
+- `POST /api/reader/upload?name=<file name>`, body: the file's bytes (`application/octet-stream`, up to
+  50 MB) -> `{ ok: true, id, status, title, existing? }` (2026-11-30). PDF (by its bytes), `.txt`,
+  `.md`, `.markdown`; 400 `PDF, text or Markdown files only`, `not a PDF`, `empty file`; 413
+  `file over 50 MB`; 415 for another content type. The same bytes again: the existing document
+  (`existing: true`).
+- `POST /api/chat/pdf` `{ chatId, messageId, file }` and `POST /api/mail/pdf`
+  `{ account, messageId, partId }` (2026-11-30; with the Chat and Email routes, same token and gate,
+  errors in their module's shape `{ error }`) -> `{ ok: true, id, status, title, existing? }`: the
+  attachment in the Reader (source 'chat' / 'mail'); the same attachment again answers with its
+  document without a download. 404 when the message has no such PDF; 400 `not a PDF`.
 - `POST /api/reader/delete` `{ id }` -> `{ ok: true }` (2026-11-30, a new route; the app calls it for
   Delete): the document leaves the library (record, text, stored PDF); a folder document's file goes
   to the Recycle Bin first. 404 `not found`; 400 `not a file in the Reader folder` (a link, `..` or a
@@ -441,3 +489,7 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
   data (`tests/reader-delete.test.mjs` with the Recycle Bin stubbed, plus one real PowerShell run on a
   path that does not exist, which touches nothing; `tests/reader-card.test.mjs`; `tests/ui.test.mjs`).
   Needs a bridge restart for `/api/reader/delete` (until then the app's Delete uses Remove).
+- 2026-11-30 PDFs from Chat and Email, files from the phone: tested with stubbed Beeper and Gmail
+  (`tests/reader-files.test.mjs`), the glasses flows in `tests/ui.test.mjs`, the phone button in
+  `tests/reader-card.test.mjs`; no real chat, mail or attachment was read. Needs a bridge restart
+  (until then the app offers none of the three: it waits for `readerFiles`).

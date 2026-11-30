@@ -358,4 +358,15 @@ export const ko: Record<Key, string> = {
   readerDeleted: '삭제됨',
   readerOpenNote: '제목을 탭하면 안경에서 읽을 수 있습니다.',
   readerOpening: '안경에서 여는 중…',
+  // PDFs from Chat and Email to the Reader, a file from the phone (2026-11-30).
+  readerOpenPdf: 'PDF를 읽기에서 열기',
+  readerPdfChoose: '어느 PDF?',
+  readerAddingPdf: '읽기에 추가하는 중…',
+  readerUploadLabel: '또는 이 휴대폰에서 파일 추가',
+  readerUploadButton: '파일 선택',
+  readerUploadNote: 'PDF, 텍스트, Markdown, 최대 50MB. 파일 선택 창이 열리지 않으면 대신 PC의 "HUD Desk Reader" 폴더에 파일을 저장하세요(예: OneDrive 공유).',
+  readerUploading: '업로드 중…',
+  readerUploadTooLarge: '50MB가 넘는 파일은 추가할 수 없습니다.',
+  readerUploadType: 'PDF, 텍스트, Markdown 파일만 추가할 수 있습니다.',
+  readerAlreadyAdded: '이미 읽기에 있습니다.',
 };

@@ -84,7 +84,8 @@ function decodeSegment(segment) {
 export function createBeeperClient(tokenFile, {
   transport = fetch, readToken = () => readFile(tokenFile, 'utf8'), sleep = delay,
 } = {}) {
-  return async (method, path, { query, body } = {}) => {
+  // limit: the most bytes an asset may have (default MAX_ASSET_BYTES; a PDF for the Reader: 50 MB).
+  return async (method, path, { query, body, limit = MAX_ASSET_BYTES } = {}) => {
     const payload = permitted(method, path, body, query);
     const url = new URL(path, ORIGIN);
     // Writes never carry query parameters. Asset URLs come from a message read.
@@ -108,7 +109,7 @@ export function createBeeperClient(tokenFile, {
         });
       } catch { throw new BeeperError('beeper-network', 502); }
       if (response.ok) {
-        try { return path === assetPath ? await readAsset(response) : await response.json(); }
+        try { return path === assetPath ? await readAsset(response, limit) : await response.json(); }
         catch { throw new BeeperError('beeper-response', 502); }
       }
       await response.body?.cancel().catch(() => {});
@@ -124,13 +125,13 @@ export function createBeeperClient(tokenFile, {
   };
 }
 
-async function readAsset(response) {
+async function readAsset(response, limit = MAX_ASSET_BYTES) {
   const chunks = [];
   let size = 0;
   // The limit applies even if Beeper has no Content-Length.
   for await (const chunk of response.body) {
     size += chunk.length;
-    if (size > MAX_ASSET_BYTES) throw new Error('Audio too large');
+    if (size > limit) throw new Error('Asset too large');
     chunks.push(chunk);
   }
   if (!size) throw new Error('Empty audio');
@@ -143,6 +144,12 @@ const isAudio = attachment => attachment?.type === 'audio' || attachment?.isVoic
   /^audio\//i.test(text(attachment?.mimeType));
 // A photo or sticker attachment the glasses can show (Beeper attachment type 'img' or an image MIME).
 const isImage = attachment => attachment?.type === 'img' || /^image\//i.test(text(attachment?.mimeType));
+// A PDF attachment (2026-11-30: 'if I have a pdf from WhatsApp ...'): the MIME type or a .pdf name.
+const isPdfFile = attachment => !!attachment && !isAudio(attachment) && !isImage(attachment) &&
+  (/^application\/(?:x-)?pdf$/i.test(text(attachment.mimeType)) || /\.pdf$/i.test(text(attachment.fileName)));
+// A file name for a tag and a title: no path, no line break, at most 120 characters.
+const pdfName = attachment => text(attachment?.fileName).split(/[\\/]/).at(-1).replace(/[\x00-\x1f\x7f]/g, '').slice(0, 120) || 'document.pdf';
+export const MAX_PDF_BYTES = 50 * 1024 * 1024;
 // A list marker or indent before a line's content (kept out of the translation request).
 const LINE_PREFIX = /^\s*(?:[•\-*]|\d{1,3}[.)]|>)?\s*/u;
 // A line worth translating: it has letters outside plain ASCII (Chinese, Japanese, accented, ...).
@@ -153,11 +160,13 @@ function chatMessage(item, transcript) {
   const attachments = Array.isArray(item.attachments) ? item.attachments : [];
   const audio = item.type === 'VOICE' || item.type === 'AUDIO' || attachments.some(isAudio);
   const attachment = audio ? attachments.find(a => isAudio(a) && a.isVoiceNote) ?? attachments.find(isAudio) : undefined;
+  // A message's PDF attachments: '[PDF: name.pdf]' in the app, in place of the generic '[File]' tag.
+  const pdfs = audio ? [] : attachments.filter(isPdfFile).filter(a => assetURL(a.srcURL) || assetURL(a.id)).slice(0, 10);
   const tag = audio ? (item.type === 'VOICE' || attachment?.isVoiceNote ? 'Voice' : 'Audio')
-    : Object.hasOwn(media, item.type) ? media[item.type] : undefined;
+    : pdfs.length && item.type === 'FILE' ? undefined : Object.hasOwn(media, item.type) ? media[item.type] : undefined;
   // The translator and the app see real lines. The chat app's formatting arrives as HTML (lists, bold, links): plain text for the glasses.
   const caption = text(chatHtmlToText(text(item.text)));
-  if (!tag && !caption) return null;
+  if (!tag && !caption && !pdfs.length) return null;
   const url = assetURL(attachment?.srcURL) || assetURL(attachment?.id);
   const picture = audio ? undefined : attachments.find(isImage);
   const imageUrl = assetURL(picture?.srcURL) || assetURL(picture?.id);
@@ -166,11 +175,12 @@ function chatMessage(item, transcript) {
     : transcript?.url === url ? transcript : undefined;
   const id = validId(item.id) ? item.id : undefined;
   return {
-    url, imageUrl,
+    url, imageUrl, pdfUrls: pdfs.map(a => assetURL(a.srcURL) || assetURL(a.id)),
     message: {
       id, from: text(item.senderName), own: item.isSender === true, date: date(item.timestamp), text: caption,
       ...(tag && { media: tag }),
       ...(imageUrl && id && { image: true }),
+      ...(pdfs.length && id && { pdfs: pdfs.map(a => ({ name: pdfName(a) })) }),
       ...(audio && { voice: {
         id, ...(Number.isFinite(attachment?.duration) && attachment.duration >= 0 && { duration: attachment.duration }),
         ...(spoken && { transcript: spoken.text, language: spoken.language }),
@@ -406,5 +416,26 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
     }
     return { transcribe: speech.available ? speech.available() : true, translate: await translateCheck.value };
   };
-  return { routes, features, close: () => { closed = true; clearInterval(timer); speech.close?.(); } };
+  // One PDF attachment for the Reader (2026-11-30; POST /api/chat/pdf in bridge/server.mjs):
+  // { chatId, messageId, file } (file: the PDF's place among that message's PDFs, from 0). The asset
+  // is read from Beeper (GET /v1/assets/serve, read only); nothing in the chat changes. The answer
+  // names the attachment (key) so the same PDF opens its existing document.
+  // pdfKey: the attachment's name for the Reader (checked before anything is downloaded).
+  function pdfKey(input) {
+    if (!input || Object.keys(input).length !== 3 || !validId(input.chatId) || !validId(input.messageId) ||
+        !Number.isInteger(input.file) || input.file < 0 || input.file > 9) throw badRequest();
+    return JSON.stringify([input.chatId, input.messageId, input.file]);
+  }
+  async function pdf(input) {
+    pdfKey(input);
+    const { chatId, messageId, file } = input;
+    const row = (await messages(chatId)).find(row => row.message.id === messageId);
+    const url = row?.pdfUrls?.[file];
+    if (!url) throw new BeeperError('pdf-unavailable', 404);
+    let bytes;
+    try { bytes = await request('GET', assetPath, { query: { url }, limit: MAX_PDF_BYTES }); }
+    catch (error) { throw error instanceof BeeperError ? error : new BeeperError('pdf-unavailable', 502); }
+    return { name: row.message.pdfs[file].name, bytes };
+  }
+  return { routes, features, pdf, pdfKey, close: () => { closed = true; clearInterval(timer); speech.close?.(); } };
 }

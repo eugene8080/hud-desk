@@ -2,7 +2,7 @@
 // Agent / Filter by Workspace selections the glasses use, and provider usage.
 // Session titles and workspace names come from the PC, so every value is set with
 // textContent, never innerHTML.
-import { api, type ReaderConvertEngine, type ReaderEngine, type ReaderItem, type ReaderList, type Thread, type Usage, type UsageLimit, type Workspace } from './api';
+import { api, type ReaderConvertEngine, type ReaderEngine, type ReaderFileAdded, type ReaderItem, type ReaderList, type Thread, type Usage, type UsageLimit, type Workspace } from './api';
 import { orcaAgents, hermesOffered, originThreads, originLabel, SESSION_ORIGINS, workspaceSections, toggleWorkspace, workspaceSummary, type SessionOrigin } from './filters';
 import { formatReset, RESET_MODES, type ResetMode } from './usage-reset';
 import { t as tr, type Key } from './i18n';
@@ -64,6 +64,9 @@ export type PhoneDeps = {
   deleteDocument(item: ReaderItem): Promise<void>;
   // A tap on a document's title opens it on the glasses (2026-11-30).
   openOnGlasses(item: ReaderItem): Promise<void>;
+  // A file from this phone (2026-11-30; capabilities.readerFiles): PDF, text or Markdown, up to 50 MB.
+  readerFilesOffered(): boolean;
+  uploadToReader(file: { name: string; size: number; arrayBuffer(): Promise<ArrayBuffer> }): Promise<ReaderFileAdded>;
   // Link documents (2026-11-30): Fetch again, and Save to Wayback for a failed one (it publishes the
   // link: the card asks first).
   readerLinkActions(item: ReaderItem): LinkAction[];
@@ -145,6 +148,22 @@ export function createPhone(deps: PhoneDeps) {
   byId('usage-refresh').addEventListener('click', () => { void load(); });
   byId('mail-label-search').addEventListener('input', renderMail);
   byId('docs-refresh').addEventListener('click', () => { void loadDocs(); });
+  // Choose file: the phone's file picker (if the WebView opens one), then the upload.
+  const fileInput = byId<HTMLInputElement>('docs-file');
+  byId('docs-upload').addEventListener('click', () => { fileInput.value = ''; fileInput.click(); });
+  fileInput.addEventListener('change', () => { const file = fileInput.files?.[0]; if (file) void uploadDoc(file); });
+  async function uploadDoc(file: { name: string; size: number; arrayBuffer(): Promise<ArrayBuffer> }) {
+    if (docsBusy) return;
+    docsBusy = true;
+    const status = byId('docs-status');
+    status.textContent = tr('readerUploading');
+    try {
+      const result = await deps.uploadToReader(file);
+      status.textContent = result.existing ? tr('readerAlreadyAdded') : tr('readerAdded');
+      void loadDocs();
+    } catch (e) { status.textContent = (e as Error).message; }
+    finally { docsBusy = false; fileInput.value = ''; }
+  }
   // Add to Reader: a link alone is a link, anything else text (reader-module.ts parseReaderInput).
   byId('docs-form').addEventListener('submit', async ev => {
     ev.preventDefault();
@@ -298,6 +317,7 @@ export function createPhone(deps: PhoneDeps) {
     if (!chat) resetNetworks();
     if (!reading) resetDocs();
     if (reading) {
+      byId('docs-upload-box').hidden = !deps.readerFilesOffered();
       sendPages.show(deps.readerPagesOffered());
       renderDocs();
       if (docs === null && !docsLoading && !docsError) void loadDocs();
