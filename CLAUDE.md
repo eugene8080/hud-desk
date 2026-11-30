@@ -65,13 +65,30 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
-2026-11-29 UTC OPEN: two Orca workers (run run_f2dcd8e55c36, claude, child worktrees under
-C:/Users/eugen/orca/workspaces/orca-glass/). (1) chat-times (dispatch ctx_244c05da2873, task
-task_cd9fde0859a2): Chat rows in WhatsApp Desktop style (Eugene: 'EvryMan (in person){3}
-[22:17|WhatsApp]'): {N} unread count after the title, right column [label|network]; label by
-calendar day in the PC's time zone: today HH:MM, Yesterday, 2-7 days the weekday, 8+ DD/MM/YYYY
-(his examples fit today = Monday 30/11/2026; he wrote 11/29, a Sunday). Bridge passes unreadCount
-and its time zone, so it needs an approved bridge restart. (2) dim-backgrounds (dispatch
+2026-11-29 UTC beta 1.0.113: worker chat-times (claude, dispatch ctx_244c05da2873, task
+task_cd9fde0859a2; d9c0120 + ff97cbc, merged a4500c2; report
+C:/Users/eugen/orca/workspaces/orca-glass/chat-times/.local/chat-times-report.md). (1) Chat rows in
+WhatsApp Desktop style (Eugene: 'EvryMan (in person){3} [22:17|WhatsApp]'): '{N}' after the title
+(SessionColumns.titleSuffix, kept whole when menuTitle/compactRow shorten the title; marked-unread
+with no count and read chats get none), right column [label|network] ('|' replaces '/'); chat.ts
+chatTime by calendar day: today HH:MM, Yesterday, 2-7 days the weekday, 8+ DD/MM/YYYY, a future time
+= today (his examples fit today = Monday 30/11/2026; he wrote 11/29, a Sunday). Days in the bridge
+PC's IANA zone: bridge/beeper.mjs sends timeZone with each /api/chat list answer and unreadCount per
+item; older bridge or unknown zone -> the phone's zone, no '{N}'. Widest common label
+[30/09/2026|Messenger] 217 px of 242; longer network names shortened with '...'. The phone page has no
+chat rows. Leading '/'/'-' read marks kept. (2) Eugene on G2 after his reboot: this coordinator showed
+as 'for the backgrounds with actual...' (Orca: 'Orca Glass super app S0 E1 orchestration'). Cause
+(read-only): live /api/threads had both the Orca terminal row and a plain Claude Code row; Claude
+resumed into a new transcript (b14cc95b...) whose first user message is that request, and Orca's
+profile-state.db has no pane/session record for this terminal since the reboot (bindings []), so the
+plain row is not hidden. Fix: bridge/local-agents.mjs titles plain Claude rows by the newest
+{"type":"ai-title"} record (Claude's own name), first prompt as fallback. The duplicate row itself
+stays until Orca records the binding (why it has not: unverified). 350 tests, build pass; beta 1.0.113 CLI verified 323,222 bytes;
+prototype build restored. NOT done: bridge restart (unreadCount, timeZone, ai-title need it; ask Eugene); G2 check. Until the restart the
+app shows the new labels in the phone's zone without '{N}'.
+
+2026-11-29 UTC OPEN: Orca worker (run run_f2dcd8e55c36, claude, child worktree under
+C:/Users/eugen/orca/workspaces/orca-glass/): dim-backgrounds (dispatch
 ctx_65c8c724d3b0, task task_96701c0ba739): Lines/Ink/Dots/Tube are already at Ink 1, the lowest
 grey above black; Eugene chose 'Fewer pixels' (half the lit pixels, same look, labels renamed);
 Dim replies becomes the default and second after None (saved choices kept). Workers do not upload

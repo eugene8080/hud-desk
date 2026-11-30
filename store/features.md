@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-29. Current beta: **1.0.112**. Public: **1.0.36**.
+Updated: 2026-11-29. Current beta: **1.0.113**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -116,7 +116,9 @@ Rule for every agent: each beta release updates this file in the release commit:
 ### Chat (Beeper; only when the bridge has a Beeper set-up)
 
 - Chats from the networks Beeper Desktop connects (WhatsApp, Signal, Telegram, ...), eight a page,
-  most recent first, `/` unread and `-` read, unread chats counted on row 0.
+  most recent first, `/` unread and `-` read, unread chats counted on row 0. Each row as in WhatsApp
+  Desktop (1.0.113): the unread count after the name, then the time today, Yesterday, the weekday up
+  to a week back, else the date, with the chat app: `EvryMan{3} [22:17|WhatsApp]`, by the PC's clock.
 - Filter by Network on the glasses and the phone page (shared picks).
 - Reader opens on the newest message: pages fill back from it, so the last page is full and the short
   page is the oldest (1.0.98); a newest message longer than a page starts its own page; your messages start `/ `, others `> ` with the sender, with
@@ -195,5 +197,5 @@ Original: https://github.com/2ero20ne/orca-glass
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.112: Blex 8x19 draws its letters whole again: 1.0.110 cut off stroke ends (the tops of b h n p u, the bottom of m), drew some letters a row high and shortened bars such as T's. Strokes stay 1 px; 2 px only where strokes meet.
+1.0.113: Chat rows look like WhatsApp Desktop: the unread count after the name ({3}), then the time for today, Yesterday, the weekday up to a week back, else the date (22/11/2026), with the chat app: [22:17|WhatsApp]. Plain Claude Code sessions in Coding show Claude's own session name.
 <!-- whatsnew:end -->
