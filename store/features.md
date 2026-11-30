@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-30. Current beta: **1.0.141**. Public: **1.0.36**.
+Updated: 2026-11-30. Current beta: **1.0.142**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -241,6 +241,9 @@ Rule for every agent: each beta release updates this file in the release commit:
   Web search, its Load button, notes and its API key on the right). Gemini's list shows Google's published
   per-token prices (aistudio.google.com/docs/pricing, as of 2026-11-30, with the dated price changes) and
   hides retired, superseded preview and media/embedding models; Search grounding's price is shown once.
+  1.0.142: when Ollama's hosted web search fails (no usage credits, key refused, busy, network), a Local
+  chat answers once without web search and says why, instead of failing; the phone's Ollama section says
+  web search uses ollama.com usage credits.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -371,5 +374,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Mensajes (Beeper: WhatsApp, Signa
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.141: The AI Chat settings are grouped by provider, each with its model, Web search, model loading and key. Gemini models show Google's prices, and old preview and video models are hidden. Needs the updated bridge.
+1.0.142: If Ollama web search fails (for example, no usage credits on ollama.com), a Local AI chat now answers without web search and says why, instead of failing. Needs the updated bridge.
 <!-- whatsnew:end -->

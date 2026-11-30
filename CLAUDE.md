@@ -67,6 +67,14 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC beta 1.0.142: Codex worker follow-up ctx_2ceef6d815e3 (6c790e7, merged). ollama.com web failures map
+to clear reasons (402 'out of credits', 401/403 'authentication failed', 429 'rate limited', else 'web request
+failed'), all retryWithoutWeb: a Local chat answers once without tools with the fallback note (credit case says why);
+the active key is marked out of credits on the phone after a 402; docs/ai-chat.md says Ollama web search needs usage
+credits. Stubbed tests only (no live ollama.com call by the worker).
+637 tests, 636 pass, 1 skipped by design (after the release edits); beta 1.0.142 CLI verified 482,638 B; prototype
+build restored. NOT done: bridge restart (ask).
+
 2026-11-30 UTC worktrees cleaned (Eugene: 'can you clean up the completed worktrees'): ai-chat, list-fonts, page-size,
 pdf-engine, phone-header, reader-app, reader-bridge, row0-range, session-source, table-fit removed through Orca
 (worktree rm --force --delete-branch; each merged into main and clean, rechecked first); their .local files archived
