@@ -9,12 +9,16 @@ Open this file when you update a release in Even Hub:
 - **Description** (Store listing > Description > Edit): paste the block under "Paste: store
   description". Portal limit 2,000 characters. `store/description.txt` holds the same text; a test
   (`tests/store-features.test.mjs`) fails if the two differ or the block is over the limit.
+  Category: Productivity (Eugene, 2026-11-30; was AI). The editor's other fields: Tags (5 at most:
+  orca, claude, codex, email, chat).
 - **Descriptions and taglines in other languages:** eight files `store/description.<tag>.txt` (ja,
   zh-Hans, zh-Hant, ko, fr, de, it, es: the languages of Even's own app), listed with their taglines
   under "Paste: other languages". Agent translations (Claude Opus 5.5, 2026-11-30) of the English
   block below; no native speaker has reviewed them. `store/translations.json` holds the sha256 of
   `store/description.txt` (LF line endings) they were made from; the test fails when the English
-  changes and the hash does not.
+  changes and the hash does not. Not pasted anywhere: the Even Hub description editor has one About
+  field and no language choice, and Basic info one tagline (Eugene in the portal, 2026-11-30). Only
+  the review release notes are asked for per language (section "Paste: review release notes").
 - **Changelog** (the build's release note): paste the block under "Paste: what's new". Limit 500
   characters (`npm run beta:update` refuses longer text).
 
@@ -199,13 +203,12 @@ Pictures: Original Picture (tuned for G2), Zoom in sections, AI Readout (a local
 
 Keyboard: Gmail-style keys everywhere, VS Code-style Ctrl+P, Ctrl+Shift+P, Ctrl+F; ? shows every key.
 
-Reader: book-style pages in Native text or pixel fonts, down to Scientifica 5x11 (114 columns), with Chinese, Japanese and Korean; backgrounds (lines, dots, scanlines, left bar, underline); App Brightness. Menus in English, 简体中文, 繁體中文, Français, Deutsch, Italiano, 日本語, 한국어 and Español.
+Display: book-style pages in Native text or pixel fonts, down to Scientifica 5x11 (114 columns), with Chinese, Japanese and Korean; backgrounds (lines, dots, scanlines, left bar, underline); App Brightness. Menus in English, 简体中文, 繁體中文, Français, Deutsch, Italiano, 日本語, 한국어 and Español.
 
 Requires G2, the Even Realities app (iPhone untested), Tailscale on your phone, the bridge on your PC. Setup is one command on Windows or macOS. Everything runs on your PC. Try the demo without a PC.
 
-Source/setup: https://github.com/eugene8080/hud-desk
-Independent fork of 2ero20ne's Orca Glass under MIT.
-Original: https://github.com/2ero20ne/orca-glass
+Source: https://github.com/eugene8080/hud-desk
+Fork of: https://github.com/2ero20ne/orca-glass under MIT License
 <!-- description:end -->
 
 ## Paste: other languages

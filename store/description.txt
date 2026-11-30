@@ -20,10 +20,9 @@ Pictures: Original Picture (tuned for G2), Zoom in sections, AI Readout (a local
 
 Keyboard: Gmail-style keys everywhere, VS Code-style Ctrl+P, Ctrl+Shift+P, Ctrl+F; ? shows every key.
 
-Reader: book-style pages in Native text or pixel fonts, down to Scientifica 5x11 (114 columns), with Chinese, Japanese and Korean; backgrounds (lines, dots, scanlines, left bar, underline); App Brightness. Menus in English, 简体中文, 繁體中文, Français, Deutsch, Italiano, 日本語, 한국어 and Español.
+Display: book-style pages in Native text or pixel fonts, down to Scientifica 5x11 (114 columns), with Chinese, Japanese and Korean; backgrounds (lines, dots, scanlines, left bar, underline); App Brightness. Menus in English, 简体中文, 繁體中文, Français, Deutsch, Italiano, 日本語, 한국어 and Español.
 
 Requires G2, the Even Realities app (iPhone untested), Tailscale on your phone, the bridge on your PC. Setup is one command on Windows or macOS. Everything runs on your PC. Try the demo without a PC.
 
-Source/setup: https://github.com/eugene8080/hud-desk
-Independent fork of 2ero20ne's Orca Glass under MIT.
-Original: https://github.com/2ero20ne/orca-glass
+Source: https://github.com/eugene8080/hud-desk
+Fork of: https://github.com/2ero20ne/orca-glass under MIT License

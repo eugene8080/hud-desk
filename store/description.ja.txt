@@ -20,10 +20,9 @@ HUD Desk（旧名 Orca Glass）は G2 を、お使いの Windows PC または Ma
 
 キーボード: どこでも Gmail 風のキー。VS Code 風の Ctrl+P、Ctrl+Shift+P、Ctrl+F。? ですべてのキーを表示。
 
-リーダー: 本のようなページ表示。標準フォント、またはピクセルフォント（Scientifica 5x11 で 114 桁まで）。中国語・日本語・韓国語にも対応。背景（横線、点、走査線、左の線、下線）とアプリの明るさ。メニューは English、简体中文、繁體中文、Français、Deutsch、Italiano、日本語、한국어、Español。
+表示: 本のようなページ表示。標準フォント、またはピクセルフォント（Scientifica 5x11 で 114 桁まで）。中国語・日本語・韓国語にも対応。背景（横線、点、走査線、左の線、下線）とアプリの明るさ。メニューは English、简体中文、繁體中文、Français、Deutsch、Italiano、日本語、한국어、Español。
 
 必要なもの: G2、Even Realities アプリ（iPhone は未確認）、スマートフォンの Tailscale、PC 上のブリッジ。セットアップは Windows でも macOS でもコマンド 1 つ。すべて PC 上で動きます。PC がなくてもデモを試せます。
 
-Source/setup: https://github.com/eugene8080/hud-desk
-2ero20ne 氏の Orca Glass（MIT ライセンス）から独立したフォークです。
-Original: https://github.com/2ero20ne/orca-glass
+Source: https://github.com/eugene8080/hud-desk
+Fork of: https://github.com/2ero20ne/orca-glass under MIT License

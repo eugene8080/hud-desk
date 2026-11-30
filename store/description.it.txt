@@ -20,10 +20,9 @@ Immagini: Immagine originale (per G2), Zoom a sezioni, Lettura IA (un'IA locale 
 
 Tastiera: tasti di Gmail ovunque, Ctrl+P, Ctrl+Shift+P, Ctrl+F stile VS Code; ? mostra tutti i tasti.
 
-Lettore: pagine da libro in testo nativo o caratteri pixel, fino a Scientifica 5x11 (114 colonne), con cinese, giapponese e coreano; sfondi (righe, punti, scansione, barra a sinistra, sottolineato); Luminosità app. Menu: English, 简体中文, 繁體中文, Français, Deutsch, Italiano, 日本語, 한국어, Español.
+Visualizzazione: pagine da libro in testo nativo o caratteri pixel, fino a Scientifica 5x11 (114 colonne), con cinese, giapponese e coreano; sfondi (righe, punti, scansione, barra a sinistra, sottolineato); Luminosità app. Menu: English, 简体中文, 繁體中文, Français, Deutsch, Italiano, 日本語, 한국어, Español.
 
 Richiede G2, l'app Even Realities (iPhone non testato), Tailscale sul telefono, il bridge sul PC. Installazione con un comando su Windows o macOS. Tutto gira sul tuo PC. Demo senza PC.
 
-Source/setup: https://github.com/eugene8080/hud-desk
-Fork indipendente di Orca Glass (2ero20ne), licenza MIT.
-Original: https://github.com/2ero20ne/orca-glass
+Source: https://github.com/eugene8080/hud-desk
+Fork of: https://github.com/2ero20ne/orca-glass under MIT License

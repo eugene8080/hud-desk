@@ -20,10 +20,9 @@ HUD Desk（原名 Orca Glass）把 G2 连接到你的 Windows 电脑或 Mac 上�
 
 键盘：处处可用 Gmail 式快捷键，以及 VS Code 式的 Ctrl+P、Ctrl+Shift+P、Ctrl+F；按 ? 显示所有按键。
 
-阅读器：书本式分页，使用原生文字或像素字体，最小到 Scientifica 5x11（每行 114 个字符），支持中文、日文和韩文；背景（横线、圆点、扫描线、左侧竖条、下划线）；应用亮度。菜单语言：English、简体中文、繁體中文、Français、Deutsch、Italiano、日本語、한국어、Español。
+显示：书本式分页，使用原生文字或像素字体，最小到 Scientifica 5x11（每行 114 个字符），支持中文、日文和韩文；背景（横线、圆点、扫描线、左侧竖条、下划线）；应用亮度。菜单语言：English、简体中文、繁體中文、Français、Deutsch、Italiano、日本語、한국어、Español。
 
 需要：G2、Even Realities 应用（iPhone 未测试）、手机上的 Tailscale 和电脑上的桥接程序。在 Windows 或 macOS 上一条命令即可安装。一切都在你的电脑上运行。没有电脑也能试用演示。
 
-Source/setup: https://github.com/eugene8080/hud-desk
-基于 2ero20ne 的 Orca Glass（MIT 许可）的独立分支。
-Original: https://github.com/2ero20ne/orca-glass
+Source: https://github.com/eugene8080/hud-desk
+Fork of: https://github.com/2ero20ne/orca-glass under MIT License

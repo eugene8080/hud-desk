@@ -20,10 +20,9 @@ HUD Desk(구 Orca Glass)는 G2를 내 Windows PC나 Mac의 코딩 에이전트, 
 
 키보드: 어디서나 Gmail식 단축키, VS Code식 Ctrl+P, Ctrl+Shift+P, Ctrl+F. ?를 누르면 모든 키 표시.
 
-리더: 책처럼 넘기는 페이지, 기본 텍스트 또는 픽셀 글꼴(가장 작은 Scientifica 5x11은 한 줄 114자), 중국어, 일본어, 한국어 지원. 배경(선, 점, 주사선, 왼쪽 막대, 밑줄), 앱 밝기. 메뉴 언어: English, 简体中文, 繁體中文, Français, Deutsch, Italiano, 日本語, 한국어, Español.
+화면: 책처럼 넘기는 페이지, 기본 텍스트 또는 픽셀 글꼴(가장 작은 Scientifica 5x11은 한 줄 114자), 중국어, 일본어, 한국어 지원. 배경(선, 점, 주사선, 왼쪽 막대, 밑줄), 앱 밝기. 메뉴 언어: English, 简体中文, 繁體中文, Français, Deutsch, Italiano, 日本語, 한국어, Español.
 
 필요한 것: G2, Even Realities 앱(iPhone 미검증), 휴대폰의 Tailscale, PC의 브리지. Windows나 macOS에서 명령 하나로 설치. 모든 것이 내 PC에서 실행됩니다. PC 없이 데모를 체험해 보세요.
 
-Source/setup: https://github.com/eugene8080/hud-desk
-2ero20ne의 Orca Glass에서 MIT 라이선스로 독립한 포크입니다.
-Original: https://github.com/2ero20ne/orca-glass
+Source: https://github.com/eugene8080/hud-desk
+Fork of: https://github.com/2ero20ne/orca-glass under MIT License

@@ -35,8 +35,8 @@ test('store/translations.json lists the eight languages of the Even app', () => 
 test('every translated description exists, fits the portal limit and keeps the lines and links', () => {
   const english = read('store/description.txt').trimEnd();
   const englishLines = english.split('\n');
-  const fixedLines = englishLines.filter(line => /^(?:Source\/setup|Original): /.test(line));
-  assert.equal(fixedLines.length, 2, 'the English has a Source/setup line and an Original line');
+  const fixedLines = englishLines.filter(line => /^(?:Source|Fork of): /.test(line));
+  assert.equal(fixedLines.length, 2, 'the English has a Source line and a Fork of line');
   const urls = english.match(/https:\/\/\S+/g) ?? [];
   assert(urls.length >= 2, 'the English has its links');
   for (const tag of LANGUAGES) {
