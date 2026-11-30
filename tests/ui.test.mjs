@@ -287,6 +287,72 @@ test('Chat list uses eight rows, unread markers and a saved filter shared with t
   assert.match(container(restored, 'menu-right').content, /\[WhatsApp\]/);
 });
 
+// Eugene, 2026-11-30: "when all networks is on, clicking on all networks should turn everything off."
+test('Chat filter: All networks toggles all -> none -> all, and some -> all; a saved [] loads as none', () => {
+  const { Chat } = chatModule({});
+  const networks = ['Signal', 'Telegram', 'WhatsApp'];
+  const on = chat => networks.filter(name => chat.isSelected(name));
+  // Nothing saved: all networks. A click on All networks turns every network off and saves '[]'.
+  const chat = new Chat('');
+  assert.equal(chat.isAll(), true);
+  assert.equal(chat.toggle(null, networks), '[]');
+  assert.equal(chat.isAll(), false);
+  assert.deepEqual(on(chat), []);
+  // From none, All networks turns every network on again.
+  assert.equal(chat.toggle(null, networks), 'null');
+  assert.equal(chat.isAll(), true);
+  assert.deepEqual(on(chat), networks);
+  // From some, All networks turns every network on.
+  const some = new Chat('["Signal"]');
+  assert.equal(some.isAll(), false);
+  assert.equal(some.toggle(null, networks), 'null');
+  assert.equal(some.isAll(), true);
+  // From none, one network click selects just that network; picking the rest collapses to all.
+  const none = new Chat(new Chat('').toggle(null, networks));
+  assert.equal(none.isAll(), false);
+  assert.deepEqual(on(none), []);
+  assert.equal(none.toggle('Telegram', networks), '["Telegram"]');
+  assert.deepEqual(on(none), ['Telegram']);
+  assert.equal(none.toggle('Signal', networks), '["Telegram","Signal"]');
+  assert.equal(none.toggle('WhatsApp', networks), 'null');
+  assert.equal(none.isAll(), true);
+  // The '[]' written by the first click round-trips through the constructor as none.
+  const saved = new Chat('[]');
+  assert.equal(saved.isAll(), false);
+  assert.deepEqual(on(saved), []);
+  assert.equal(saved.toggle(null, networks), 'null');
+});
+
+test('Chat filter on the glasses: All networks while on clears every box, Done shows the empty list', async () => {
+  const { chat, lists, networks } = chatFixture();
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat' }, chat });
+  await h.pickRow(1); // the Filter row opens Filter by Network
+  assert.match(container(h, 'body').content, /\[x\] All networks/);
+  await h.pickRow(1); // '[x] All networks'
+  const rows = container(h, 'body').content.split('\n');
+  assert.match(rows[1], /^> \[ \] All networks$/, 'the cursor stays on the All row');
+  for (const name of networks) assert.ok(rows.some(row => row.endsWith(`[ ] ${name}`)), name);
+  assert.doesNotMatch(rows.join('\n'), /\[x\]/);
+  assert.equal(h.storage.get('chat-networks'), '[]');
+  assert.equal(h.phone().chatNetworkSelected('Signal'), false);
+  // Done: the Chat list with no network has the Filter row only, [None] on its right, 0 unread,
+  // and asks the bridge for nothing (Chat.list answers an empty selection itself).
+  const listed = lists.length;
+  await h.pickRow(0);
+  assert.match(container(h, 'menu-right').content, /\[None\]/);
+  assert.match(container(h, 'menu-count').content, /0 unread chats/);
+  assert.doesNotMatch(container(h, 'body').content, /Sample group|unavailable/i);
+  assert.equal(lists.length, listed);
+  // Reopened with the saved '[]': still none; All networks from none turns every network on.
+  const restored = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: Object.fromEntries(h.storage), chat });
+  assert.match(container(restored, 'menu-right').content, /\[None\]/);
+  await restored.pickRow(1);
+  assert.match(container(restored, 'body').content, /\[ \] All networks/);
+  await restored.pickRow(1);
+  assert.match(container(restored, 'body').content.split('\n')[1], /^> \[x\] All networks$/);
+  assert.equal(restored.storage.get('chat-networks'), 'null');
+});
+
 test('Chat reader opens at the newest message start and refreshes past the last page without a write', async () => {
   const { chat, messages, reads, sends, marked } = chatFixture();
   const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat' }, chat });
