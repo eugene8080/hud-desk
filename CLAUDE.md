@@ -78,7 +78,10 @@ retired/rerouted, superseded previews, media/embedding; requires generateContent
 Card: one section per provider, 76 px name column, controls at x=109 px (Eugene: 'only the provider name should be on
 the left side ...'). Renders ai-chat-module/.local/ai-chat-card-360.png and -412.png (coordinator checked 412).
 635 tests, 634 pass, 1 skipped by design (after the release edits); beta 1.0.141 CLI verified 482,234 B; prototype
-build restored. NOT done: bridge restart for the price table and filter (ask).
+build restored. Bridge restarted with Eugene's approval: old supervisor 95004/server 122924/whisper 124456; a
+powershell.exe child (129872) was running at the check and had exited by the leftover check (not killed; the
+Reader's Recycle Bin call or the Documents lookup use PowerShell); new supervisor 112276, server 123476, whisper
+115804 --vad; local and tailnet healthz 200.
 
 2026-11-30 UTC Eugene added billing to his AI Studio project for HUD Desk's Gemini key: 'I'm doing this because I'm
 testing it for other users not because I need more web searches'. docs/ai-chat.md now says Free tier keys answer
