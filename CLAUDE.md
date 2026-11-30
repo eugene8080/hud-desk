@@ -67,6 +67,24 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC Gemini 'rate limited' diagnosed (Eugene approved two synthetic requests; key via curl stdin config,
+proxy 127.0.0.1:18889, gemini-4-hydrogen): with google_search -> 429 RESOURCE_EXHAUSTED 'You exceeded your current
+quota, please check your plan and billing details' with only a google.rpc.Help detail (no QuotaFailure/RetryInfo,
+so ai-quota.mjs could show nothing more); without the tool -> 503 UNAVAILABLE high demand (quota passed). So the
+free plan's Search grounding quota is the limit. Queued for the AI Chat worker after the dropdowns: retry
+without web on that 429 with a note, clearer reasons (plan/billing; model busy), a per-engine Web search switch
+on the phone. OpenRouter key swapped by Eugene (file, 73 B, sk-or- prefix; available with deepseek/deepseek-chat).
+
+2026-11-30 UTC beta 1.0.138: quota diagnostics (Codex worker follow-up ctx_a359330d79b9; 6b6eb74, merged):
+Gemini 429 QuotaFailure/RetryInfo details (free tier, metric, model, limit, billing needed, grounding quota,
+retry delay) and OpenRouter 402 (no credits) vs 429 in the shown reason and the bridge log (sanitized, no
+prompt, no key). Eugene asked for model dropdowns for every engine (Claude, Codex, Cursor, OpenRouter
+curated chat models filtered by OpenRouter's public list, 'Other…'): sent as the worker's next task (dispatch
+ctx_1f231bb9a05a). 624 tests, 623 pass, 1 skipped by design (after the release edits); beta 1.0.138 CLI
+verified 479,400 B; prototype build restored. Bridge restarted with Eugene's approval: old supervisor 126424/
+server 52816/whisper 125840 (ownership checked); new supervisor 128736, server 119752, whisper 123908 --vad;
+local and tailnet healthz 200.
+
 2026-11-30 UTC beta 1.0.137: Eugene: 'similar to code, AI chat should also show the top of the latest
 response. right now it's showing me the bottom'. Codex worker follow-up ctx_05c24b671a41 (37be095, merged):
 every AI Chat entry point opens at the first line of the latest answer, moves there once when a new answer
