@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-30. Current beta: **1.0.118**. Public: **1.0.36**.
+Updated: 2026-11-30. Current beta: **1.0.119**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -146,6 +146,20 @@ Rule for every agent: each beta release updates this file in the release commit:
 - Voice reply as in Coding: hold, release to review, click to send, double-click to cancel. A send
   is never repeated automatically. Opening an unread chat marks it read in Beeper.
 
+### Reader (documents; on unless bridge/config.local.json has reader.enabled false)
+
+- Add documents by pasting a link or text on the phone page (Reader card), or by dropping PDF, .txt
+  and .md files in the PC folder the bridge watches (default Documents\HUD Desk Reader; reader.folder
+  overrides). Files in that folder are never changed or deleted.
+- Web pages keep only the article (Mozilla Readability); a paywalled or missing page falls back to a
+  Wayback Machine copy when there is one.
+- PDFs: Marker when the PC has it, else the PDF's own text layer (pdf.js); a scanned PDF without
+  Marker says so. Per document, on request and after a confirmation page: Claude or Codex through the
+  user's own CLI login on the PC (read-only), which sends that PDF to Anthropic or OpenAI.
+- Eight documents a page, newest first, `/` unread and `-` opened, `[kind|when]` on the right; a
+  document opens where it was left, in any font. Long-press: Convert with another engine, Remove
+  from Reader (the file stays). 1.0.119.
+
 ### Bluetooth keyboard (paired with the phone, while HUD Desk is open in the Even app)
 
 - Gmail's PC shortcuts in every module: j/k or Up/Down move (in a reader j/k open the next or
@@ -170,15 +184,15 @@ Rule for every agent: each beta release updates this file in the release commit:
 
 ### Not yet built
 
-- Reader for documents. Sign-in for other people's own Google accounts (each
-  user runs the bridge with a mail set-up on their own PC today).
+- Sign-in for other people's own Google accounts (each user runs the bridge with a mail set-up on
+  their own PC today). EPUB in the Reader.
 
 ## Paste: store description
 
 <!-- description:start -->
-Read your agent sessions, email and chats on G2. Talk, type on a Bluetooth keyboard, open pictures.
+Your agent sessions, email, chats and documents on G2. Talk, type on a Bluetooth keyboard, open pictures.
 
-HUD Desk (renamed from Orca Glass) connects G2 to the coding agents, email and Beeper chats on your Windows PC or Mac. The top row switches Coding, Email and Chat.
+HUD Desk (formerly Orca Glass) connects G2 to your Windows PC or Mac. The top row switches Coding, Email, Chat and Reader.
 
 Coding:
 - Claude Code and Codex sessions, with or without Orca; through Orca also Cursor, OpenCode, Pi, OpenClaude and Hermes Agent, with model and status.
@@ -187,26 +201,29 @@ Coding:
 
 Email (Gmail, or any IMAP/SMTP account):
 - One mailbox at a time, Filter by Label with voice or typed search. Opening a thread marks it read.
-- With a keyboard: compose, reply, reply all, forward, archive, delete, star, undo. Drafts show on the glasses; review, then send.
-- Pictures in mail and newsletters.
+- With a keyboard: compose, reply, forward, archive, delete, star, undo; review drafts on the glasses, then send.
 
 Chat (Beeper: WhatsApp, Signal, Telegram and more):
 - Rows show the day and the app; Filter by Network; formatting kept.
-- Voice notes transcribed (Cantonese tuned). English under each line. Photos open on the glasses.
+- Voice notes transcribed (Cantonese tuned). English under each line.
 
-Pictures: Original Picture (tuned for G2), Zoom in sections, AI Readout (a local AI describes it) and AI Labels (printed text redrawn sharp).
+Reader:
+- Paste a link or text on the phone, or drop PDF, text or Markdown files in a PC folder. Articles keep only their text.
+- PDFs convert with Marker or their own text, or with Claude or Codex when you choose. Opens where you stopped.
 
-Keyboard: Gmail-style keys everywhere, VS Code-style Ctrl+P, Ctrl+Shift+P, Ctrl+F; ? shows every key.
+Pictures in mail, chats and sessions: Original Picture, Zoom, AI Readout (a local AI describes it), AI Labels (printed text redrawn sharp).
 
-Display: book-style pages in Native text or pixel fonts, down to Scientifica 5x11 (114 columns), with Chinese, Japanese and Korean; backgrounds (lines, dots, scanlines, left bar, underline); App Brightness. Menus in English, 简体中文, 繁體中文, Français, Deutsch, Italiano, 日本語, 한국어 and Español.
+Keyboard: Gmail and VS Code-style keys; ? lists them.
 
-Requires G2, the Even Realities app (iPhone untested), Tailscale on your phone, the bridge on your PC. Setup is one command on Windows or macOS. Everything runs on your PC. Try the demo without a PC.
+Display: book-style pages in Native text or pixel fonts (Chinese, Japanese, Korean too); backgrounds (lines, dots, left bar, underline); App Brightness. Menus in English, 简体中文, 繁體中文, Français, Deutsch, Italiano, 日本語, 한국어, Español.
+
+Requires G2, the Even Realities app (iPhone untested), Tailscale on your phone, the bridge on your PC. Setup is one command on Windows or macOS. Runs on your PC; Claude and Codex only when you pick them. Try the demo without a PC.
 
 Source: https://github.com/eugene8080/hud-desk
 Fork of: https://github.com/2ero20ne/orca-glass under MIT License
 <!-- description:end -->
 
-## Paste: review release notes (public submission of 1.0.118)
+## Paste: review release notes (public submission of 1.0.119)
 
 Even Hub asks for release notes for each language in app/app.json supported_languages when a build
 is submitted for review (docs/ship/app-submission, 'Release notes': 1-3 lines per locale, what changed
@@ -217,54 +234,54 @@ both scripts: Simplified first line, Traditional second.
 en:
 
 ```
-New since 1.0.36: Email (Gmail or IMAP) and Chat (Beeper: WhatsApp, Signal, Telegram and more) beside your coding agents. Pictures on the glasses with AI Readout and AI Labels. Bluetooth keyboard, pixel fonts, reader backgrounds and menus in nine languages.
+New since 1.0.36: Email (Gmail or IMAP), Chat (Beeper: WhatsApp, Signal, Telegram and more) and Reader (web articles, PDFs, text) beside your coding agents. Pictures with AI Readout and AI Labels. Bluetooth keyboard, pixel fonts and menus in nine languages.
 ```
 
 zh:
 
 ```
-1.0.36 以来新增：在编程智能体之外，加入邮件（Gmail 或 IMAP）和聊天（Beeper：WhatsApp、Signal、Telegram 等）。在眼镜上查看图片，支持 AI 识读和 AI 标注。蓝牙键盘、像素字体、阅读背景，菜单支持九种语言。
-自 1.0.36 起新增：在程式代理之外，加入郵件（Gmail 或 IMAP）與聊天（Beeper：WhatsApp、Signal、Telegram 等）。在眼鏡上檢視圖片，支援 AI 判讀與 AI 標示。藍牙鍵盤、像素字型、閱讀背景，選單支援九種語言。
+1.0.36 以来新增：在编程智能体之外，加入邮件（Gmail 或 IMAP）、聊天（Beeper：WhatsApp、Signal、Telegram 等）和阅读（网页文章、PDF、文本）。图片支持 AI 识读和 AI 标注。蓝牙键盘、像素字体，菜单支持九种语言。
+自 1.0.36 起新增：在程式代理之外，加入郵件（Gmail 或 IMAP）、聊天（Beeper：WhatsApp、Signal、Telegram 等）與閱讀（網頁文章、PDF、文字）。圖片支援 AI 判讀與 AI 標示。藍牙鍵盤、像素字型，選單支援九種語言。
 ```
 
 fr:
 
 ```
-Nouveau depuis 1.0.36 : E-mail (Gmail ou IMAP) et Discussions (Beeper : WhatsApp, Signal, Telegram…) à côté de vos agents de code. Images sur les lunettes avec Lecture IA et Étiquettes IA. Clavier Bluetooth, polices pixel, fonds de lecture et menus en neuf langues.
+Nouveau depuis 1.0.36 : E-mail (Gmail ou IMAP), Discussions (Beeper : WhatsApp, Signal, Telegram…) et Lecture (articles web, PDF, texte) à côté de vos agents de code. Images avec Lecture IA et Étiquettes IA. Clavier Bluetooth, polices pixel et menus en neuf langues.
 ```
 
 de:
 
 ```
-Neu seit 1.0.36: E-Mail (Gmail oder IMAP) und Chat (Beeper: WhatsApp, Signal, Telegram u. a.) neben deinen Coding-Agenten. Bilder auf der Brille mit KI-Auslesen und KI-Beschriftung. Bluetooth-Tastatur, Pixelschriften, Lese-Hintergründe und Menüs in neun Sprachen.
+Neu seit 1.0.36: E-Mail (Gmail oder IMAP), Chat (Beeper: WhatsApp, Signal, Telegram u. a.) und Lesen (Webartikel, PDFs, Text) neben deinen Coding-Agenten. Bilder mit KI-Auslesen und KI-Beschriftung. Bluetooth-Tastatur, Pixelschriften und Menüs in neun Sprachen.
 ```
 
 it:
 
 ```
-Novità dalla 1.0.36: Email (Gmail o IMAP) e Chat (Beeper: WhatsApp, Signal, Telegram e altro) accanto ai tuoi agenti di codice. Immagini sugli occhiali con Lettura IA ed Etichette IA. Tastiera Bluetooth, font pixel, sfondi di lettura e menu in nove lingue.
+Novità dalla 1.0.36: Email (Gmail o IMAP), Chat (Beeper: WhatsApp, Signal, Telegram e altro) e Lettura (articoli web, PDF, testo) accanto ai tuoi agenti di codice. Immagini con Lettura IA ed Etichette IA. Tastiera Bluetooth, font pixel e menu in nove lingue.
 ```
 
 ja:
 
 ```
-1.0.36 からの新機能: コーディングエージェントに加えて、メール (Gmail または IMAP) とチャット (Beeper: WhatsApp、Signal、Telegram など)。画像をグラスで表示し、AI 読み取りと AI ラベルに対応。Bluetooth キーボード、ピクセルフォント、背景、9 言語のメニュー。
+1.0.36 からの新機能: コーディングエージェントに加えて、メール (Gmail または IMAP)、チャット (Beeper: WhatsApp、Signal、Telegram など)、リーダー (Web 記事、PDF、テキスト)。画像は AI 読み取りと AI ラベルに対応。Bluetooth キーボード、ピクセルフォント、9 言語のメニュー。
 ```
 
 ko:
 
 ```
-1.0.36 이후 새 기능: 코딩 에이전트와 함께 이메일(Gmail 또는 IMAP)과 채팅(Beeper: WhatsApp, Signal, Telegram 등). 글래스에서 이미지 보기, AI 판독과 AI 라벨. 블루투스 키보드, 픽셀 글꼴, 리더 배경, 9개 언어 메뉴.
+1.0.36 이후 새 기능: 코딩 에이전트와 함께 이메일(Gmail 또는 IMAP), 채팅(Beeper: WhatsApp, Signal, Telegram 등), 읽기(웹 기사, PDF, 텍스트). 이미지 AI 판독과 AI 라벨. 블루투스 키보드, 픽셀 글꼴, 9개 언어 메뉴.
 ```
 
 es:
 
 ```
-Novedades desde 1.0.36: Correo (Gmail o IMAP) y Chats (Beeper: WhatsApp, Signal, Telegram y más) junto a tus agentes de código. Imágenes en las gafas con Lectura IA y Etiquetas IA. Teclado Bluetooth, fuentes de píxeles, fondos de lectura y menús en nueve idiomas.
+Novedades desde 1.0.36: Correo (Gmail o IMAP), Chats (Beeper: WhatsApp, Signal, Telegram y más) y Lectura (artículos web, PDF, texto) junto a tus agentes de código. Imágenes con Lectura IA y Etiquetas IA. Teclado Bluetooth, fuentes de píxeles y menús en nueve idiomas.
 ```
 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.118: Menus in the nine languages of the Even app: English, 简体中文, 繁體中文, Français, Deutsch, Italiano, 日本語, 한국어, Español. HUD Desk follows your phone's language; choose another under Settings > Language. Chat days and Usage times follow it too. The translations are new: corrections are welcome.
+1.0.119: Reader, the fourth module: paste a link or text on the phone, or drop PDF, text and Markdown files in the HUD Desk Reader folder on your PC. Articles keep only their text; PDFs convert with Marker or their own text, or with Claude or Codex when you choose. Documents open where you stopped.
 <!-- whatsnew:end -->
