@@ -67,6 +67,18 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC beta 1.0.131: table-fit (dispatch ctx_8de533f0ee1f; a12e142, merged; report
+table-fit/.local/table-fit/report.md). fitMarkdownTables (app/src/fine-text.ts) in every reader layout
+incl. native text, Chat and AI Readout: fits -> unchanged; else cells wrapped in columns (min = longest
+word capped at 12 figures, short columns whole, rest shared); else tight 'a|b' separators; else
+'Header: value' blocks (1 px rule between; native: blank row); native pads with 5 px spaces to
+absolute column positions, rows <= 552 px. A table row stays one text line (screen rows joined by
+U+2028, block header/rule lines U+2029 in text.ts), so Chat voice/PDF line indexes and Reader
+positions keep working. Coordinator looked at terminus-after-p1 (10-column table fits) and
+native-after-p1 (blocks). 544 tests, 543 pass, 1 skipped by design (after the release edits); beta
+1.0.131 CLI verified 460,575 B; prototype build restored. Not done: no repeated header when a table
+crosses pages; G2 check.
+
 2026-11-30 UTC beta 1.0.130: Eugene: 'should say William Au *PDF*'. Reader worker (dispatch
 ctx_8296b16d2073; 6c261b2) set PDF_MARK '*PDF*' (literal asterisks, part of titleSuffix): native 55 px,
 pixel Menu fonts 30-53 px; width tests pass. App-only, no restart. 522 tests, 521 pass, 1 skipped by
