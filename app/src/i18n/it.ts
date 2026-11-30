@@ -374,6 +374,10 @@ export const it: Record<Key, string> = {
   readerEngineTextLocal: 'Livello testo (locale)',
   readerEngineClaude: 'Claude (cloud)',
   readerEngineCodex: 'Codex (cloud)',
+  // The text layer in the Reader list's right column, '[PDF|Text|20:04]' (2026-11-30).
+  readerEngineTextShort: 'Testo',
+  // The Reader list's right column while a PDF converts, '[PDF|Claude|Converting…]' (2026-11-30).
+  readerConvertingShort: 'In corso…',
   readerWaitingChoice: 'In attesa di una scelta',
   readerWaitingShort: 'In attesa',
   readerConvertMenu: 'Converti…',

@@ -374,6 +374,10 @@ export const ko: Record<Key, string> = {
   readerEngineTextLocal: '텍스트 레이어 (로컬)',
   readerEngineClaude: 'Claude (클라우드)',
   readerEngineCodex: 'Codex (클라우드)',
+  // The text layer in the Reader list's right column, '[PDF|Text|20:04]' (2026-11-30).
+  readerEngineTextShort: '텍스트',
+  // The Reader list's right column while a PDF converts, '[PDF|Claude|Converting…]' (2026-11-30).
+  readerConvertingShort: '변환 중…',
   readerWaitingChoice: '선택 대기 중',
   readerWaitingShort: '대기 중',
   readerConvertMenu: '변환…',

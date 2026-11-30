@@ -1890,7 +1890,9 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
     const before = mounted ? readerShownItems[(mounted.selected ?? 0) - 1]?.id : undefined;
     const moved = before ? items.findIndex(item => item.id === before) : -1;
     readerShownItems = items;
-    const columns = items.length ? items.map(item => readerColumns(item)) : [{ marker: '', title: tr('readerEmpty'), right: '' }];
+    // Native text drops the time from '[PDF|Marker|20:04]' (2026-11-30, reader-module.ts readerColumns);
+    // the pixel menu fonts show it. A menu-font change draws the list again (showModule).
+    const columns = items.length ? items.map(item => readerColumns(item, { native: listText === 'native' })) : [{ marker: '', title: tr('readerEmpty'), right: '' }];
     // Row 0 (2026-11-30): '[Reader 2]' (documents never opened) and '1-8 of 12'.
     const shown = await showModuleList('reader', page, selected, { columns, count: rangeLabel(page * BRIDGE_PAGE_SIZE, items.length, result.total),
       unread: result.unread, firstItem: 0,

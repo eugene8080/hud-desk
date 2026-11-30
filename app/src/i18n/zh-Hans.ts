@@ -375,6 +375,10 @@ export const zhHans: Record<Key, string> = {
   readerEngineTextLocal: '文本层（本地）',
   readerEngineClaude: 'Claude（云端）',
   readerEngineCodex: 'Codex（云端）',
+  // The text layer in the Reader list's right column, '[PDF|Text|20:04]' (2026-11-30).
+  readerEngineTextShort: '文本',
+  // The Reader list's right column while a PDF converts, '[PDF|Claude|Converting…]' (2026-11-30).
+  readerConvertingShort: '转换中…',
   readerWaitingChoice: '等待你选择',
   readerWaitingShort: '待选择',
   readerConvertMenu: '转换…',

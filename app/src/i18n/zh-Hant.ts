@@ -376,6 +376,10 @@ export const zhHant: Record<Key, string> = {
   readerEngineTextLocal: '文字層（本機）',
   readerEngineClaude: 'Claude（雲端）',
   readerEngineCodex: 'Codex（雲端）',
+  // The text layer in the Reader list's right column, '[PDF|Text|20:04]' (2026-11-30).
+  readerEngineTextShort: '文字',
+  // The Reader list's right column while a PDF converts, '[PDF|Claude|Converting…]' (2026-11-30).
+  readerConvertingShort: '轉換中…',
   readerWaitingChoice: '等待你選擇',
   readerWaitingShort: '待選擇',
   readerConvertMenu: '轉換…',

@@ -367,6 +367,10 @@ export const ja: Record<Key, string> = {
   readerEngineTextLocal: 'テキスト層 (ローカル)',
   readerEngineClaude: 'Claude (クラウド)',
   readerEngineCodex: 'Codex (クラウド)',
+  // The text layer in the Reader list's right column, '[PDF|Text|20:04]' (2026-11-30).
+  readerEngineTextShort: 'テキスト',
+  // The Reader list's right column while a PDF converts, '[PDF|Claude|Converting…]' (2026-11-30).
+  readerConvertingShort: '変換中…',
   readerWaitingChoice: '変換方法の選択待ち',
   readerWaitingShort: '選択待ち',
   readerConvertMenu: '変換…',

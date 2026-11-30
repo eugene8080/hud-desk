@@ -309,7 +309,19 @@ phone showed the engine's bare name, the glasses nothing.
     Marker (local)`; converting: `Converting with Claude (cloud)…`). Glasses: the reader's status row,
     left of the page counter, on every page of a PDF (`place not saved` takes its place after a failed
     save); the converting page (`Converting with Claude (cloud)… This document opens when it is
-    ready.`); the list's right column reads `[PDF|Waiting]` for a waiting PDF.
+    ready.`); the list's right column (below).
+  - **The Reader list's right column** (Eugene, 2026-11-30: "in the reader menu can you show
+    [pdf|maker|time] or [pdf|claude|time], etc. so the user knows which method made this
+    transcription"): `[kind|method|when]` in the pixel menu fonts: `[PDF|Marker|20:04]`,
+    `[PDF|Text|Yesterday]`, `[PDF|Claude|Friday]`, `[PDF|Codex|29/11/2026]`, `[PDF|Waiting|20:04]`
+    (Ask each time), `[PDF|Claude|Converting…]` while it converts (the moving dot stays; de `Läuft…`,
+    it `In corso…`, es `En curso…` there, so it fits), `[Web|Wayback|...]` for an archive copy,
+    `[Web|Chrome|...]` for a page from the bookmark, else `[Web|20:04]`; text and Markdown and failed
+    documents as before. In **Native** text a row that names a method shows `[PDF|Marker]` without the
+    time (Eugene: "if that's taking too much space then don't show the time on the native text menu,
+    only in the smaller non-native text menus"): in every language the full label would be wider than
+    the widest `[kind|when]` of before, so the title would lose room; Native drops it in all nine. Every
+    full label is at most 242 px (the native column) in every pixel menu font; tests/ui-languages.test.mjs.
   - **The choice page** (glasses): a waiting PDF opens on it; a converted PDF's long-press menu has one
     row **Convert…** (id 1110) that opens it. Rows: the title, its state (`Waiting for a choice`,
     `Failed: ...` or `Made with Text layer (local)`), `Convert this PDF with:`, then each engine the

@@ -543,18 +543,56 @@ test('the PDF mark stays whole after the title and its unread count, beside the 
 });
 
 // ---- Reader (2026-11-30) ----
-test('the Reader right column [kind|when] fits for every kind, weekday, date and state in every language', () => {
+// The right column '[kind|method|when]' (Eugene, 2026-11-30: 'in the reader menu can you show
+// [pdf|maker|time] or [pdf|claude|time], etc.'), for every kind, engine, state, weekday and date:
+// - every pixel menu font shows the full label, at most the native column's 242 px wide, so the title
+//   keeps at least the room the native list gives it;
+// - Native text shows '[kind|method]' on a row that names a method (Eugene: 'if that's taking too much
+//   space then don't show the time on the native text menu, only in the smaller non-native text menus';
+//   coordinator: keep the title at least the room today's '[kind|when]' leaves it): every native label is
+//   at most the widest '[kind|when]' of before, in its language;
+// - the reason: in every language the full label would be wider than that (so all nine drop the time).
+function readerColumnCases(now) {
+  const ages = [0, 1, 2, 3, 4, 5, 6, 7, 70].map(days => ({ addedAt: now - days * 86_400_000 - 3_600_000 }));
+  const items = [];
+  for (const kind of ['article', 'pdf', 'text', 'markdown']) {
+    const engines = kind === 'pdf' ? [null, 'marker', 'text', 'claude', 'codex'] : kind === 'article' ? ['readability', 'archive', 'browser', null] : ['plain'];
+    for (const engine of engines) {
+      for (const age of ages) items.push({ kind, engine, status: 'ready', ...age });
+      items.push({ kind, engine, status: 'converting', addedAt: now, ...(kind === 'pdf' && engine ? { convertingWith: engine } : {}) });
+      items.push({ kind, engine, status: 'failed', addedAt: now, error: 'conversion failed' });
+    }
+    if (kind === 'pdf') for (const age of ages) items.push({ kind, engine: null, status: 'waiting', length: 0, ...age });
+  }
+  return items.map(extra => ({ id: 'd', title: 'Fixture', source: 'folder', opened: false, position: 0, length: 1, ...extra }));
+}
+// The widest '[kind|when]' of before (1.0.132) in the current language: every kind with every 'when'.
+function widestBefore(now, zone) {
+  const whens = [t('readerConverting'), t('readerFailedShort'), t('readerWaitingShort'),
+    ...[0, 1, 2, 3, 4, 5, 6, 7, 70].map(days => chat.chatTime(now - days * 86_400_000 - 3_600_000, now, zone))];
+  return Math.max(...['readerKindPdf', 'readerKindWeb', 'readerKindText', 'readerKindMd'].flatMap(kind => whens.map(when => w(`[${t(kind)}|${when}]`))));
+}
+test('the Reader right column: the full [kind|method|when] in every pixel menu font, [kind|method] in Native, in every language', () => {
   const zone = 'UTC';
   const now = Date.parse('2026-11-30T12:00:00Z');
   const problems = [];
   for (const lang of LANGS) inLang(lang, () => {
-    for (const kind of ['article', 'pdf', 'text', 'markdown']) {
-      const ages = [0, 1, 2, 3, 4, 5, 6, 7, 70].map(days => ({ status: 'ready', addedAt: now - days * 86_400_000 - 3_600_000 }));
-      for (const extra of [...ages, { status: 'converting', addedAt: now }, { status: 'failed', addedAt: now }, { status: 'waiting', addedAt: now }]) {
-        const { right } = reader.readerColumns({ id: 'd', title: 'Fixture', kind, source: 'folder', engine: null, opened: false, position: 0, length: 1, ...extra }, { now, zone });
-        if (!within('reader right column', lang, right, w(right), RIGHT)) problems.push(`${lang}: ${right} is ${w(right)} px`);
+    const before = widestBefore(now, zone);
+    let widestFull = 0;
+    for (const doc of readerColumnCases(now)) {
+      const full = reader.readerColumns(doc, { now, zone }).right;
+      const native = reader.readerColumns(doc, { now, zone, native: true }).right;
+      widestFull = Math.max(widestFull, w(full));
+      if (!within('reader right column (native)', lang, native, w(native), Math.min(before, RIGHT))) problems.push(`${lang}: native ${native} is ${w(native)} of ${before} px`);
+      for (const font of fine.FINE_FONTS) {
+        const px = fine.fineCells(full, font) * fine.unitOf(font);
+        if (!within('reader right column (pixel)', lang, full, px, RIGHT)) problems.push(`${lang} ${font}: ${full} is ${px} px`);
       }
+      // The time and the kind are never cut: the full label ends with the 'when' of the row.
+      if (!full.startsWith(`[${reader.readerKindLabel(doc.kind)}|`)) problems.push(`${lang}: ${full} lost its kind`);
     }
+    // Why Native drops the time in this language: the full label would squeeze some title more than before.
+    if (!(widestFull > before)) problems.push(`${lang}: the full label (${widestFull} px) fits today's ${before} px: Native could keep the time`);
   });
   assert.deepEqual(problems, []);
 });

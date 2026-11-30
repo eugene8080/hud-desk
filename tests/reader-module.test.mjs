@@ -38,7 +38,8 @@ const item = (extra = {}) => ({ id: 'doc', title: 'Field journal', kind: 'pdf', 
 test('Reader rows: / never opened, - opened, [kind|when] in Chat\'s time labels, a dot while converting', () => {
   const now = Date.parse('2026-11-30T02:00:00Z'), zone = 'Asia/Hong_Kong';
   const row = reader.readerColumns(item(), { now, zone });
-  assert.deepEqual({ ...row }, { marker: '/', title: 'Field journal', right: '[PDF|09:05]', busy: false, preserveSuffix: false });
+  // A PDF names the engine of its text (2026-11-30): this fixture's is the text layer.
+  assert.deepEqual({ ...row }, { marker: '/', title: 'Field journal', right: '[PDF|Text|09:05]', busy: false, preserveSuffix: false });
   assert.equal(reader.readerColumns(item({ opened: true }), { now, zone }).marker, '-');
   assert.equal(reader.readerColumns(item({ kind: 'article', addedAt: Date.parse('2026-11-29T03:00:00Z') }), { now, zone }).right, '[Web|Yesterday]');
   assert.equal(reader.readerColumns(item({ kind: 'text', addedAt: Date.parse('2026-11-27T03:00:00Z') }), { now, zone }).right, '[Text|Friday]');
@@ -127,7 +128,8 @@ test('PDF engines: each label says local or cloud; the choice rows say where the
   assert.deepEqual(['marker', 'text', 'claude', 'codex'].map(reader.isCloudEngine), [false, false, true, true]);
   const now = Date.parse('2026-11-30T02:00:00Z'), zone = 'Asia/Hong_Kong';
   const waiting = reader.readerColumns(item({ status: 'waiting', engine: null, length: 0 }), { now, zone });
-  assert.equal(waiting.right, '[PDF|Waiting]');
+  assert.equal(waiting.right, '[PDF|Waiting|09:05]');
+  assert.equal(reader.readerColumns(item({ status: 'waiting', engine: null, length: 0 }), { now, zone, native: true }).right, '[PDF|Waiting]');
   assert.equal(waiting.busy, false, 'no moving dot: nothing runs');
   // The converting page names the engine when the bridge says which.
   assert.equal(reader.convertingText('claude'), 'Converting with Claude (cloud)… This document opens when it is ready. Double tap to go back to the list.');
@@ -191,6 +193,54 @@ test('A PDF\'s status row names its engine (local or cloud); place not saved tak
   doc.turned(5, true);
   await doc.flush();
   assert.equal(doc.statusText(), 'place not saved');
+});
+
+// Eugene, 2026-11-30: 'in the reader menu can you show [pdf|maker|time] or [pdf|claude|time], etc. so the
+// user knows which method made this transcription'; then 'if that's taking too much space then don't show
+// the time on the native text menu, only in the smaller non-native text menus'.
+test('Reader list column: the method between kind and time; Native text shows it without the time', () => {
+  const now = Date.parse('2026-11-30T02:00:00Z'), zone = 'Asia/Hong_Kong';
+  const at = days => Date.parse('2026-11-30T01:05:00Z') - days * 86_400_000;
+  const cases = [
+    // item, pixel menu fonts, Native
+    [{ engine: 'marker' }, '[PDF|Marker|09:05]', '[PDF|Marker]'],
+    [{ engine: 'text', addedAt: at(1) }, '[PDF|Text|Yesterday]', '[PDF|Text]'],
+    [{ engine: 'claude', addedAt: Date.parse('2026-11-27T03:00:00Z') }, '[PDF|Claude|Friday]', '[PDF|Claude]'],
+    [{ engine: 'codex', addedAt: Date.parse('2026-11-12T03:00:00Z') }, '[PDF|Codex|12/11/2026]', '[PDF|Codex]'],
+    // Waiting for the user's choice of engine (Ask each time).
+    [{ engine: null, status: 'waiting', length: 0 }, '[PDF|Waiting|09:05]', '[PDF|Waiting]'],
+    // Converting: the engine running it, the column's short word; the moving dot in the gutter.
+    [{ engine: 'text', status: 'converting', convertingWith: 'claude' }, '[PDF|Claude|Converting…]', '[PDF|Claude]'],
+    // An older bridge (no convertingWith), and a first conversion before its engine is known: as before.
+    [{ engine: null, status: 'converting' }, '[PDF|Converting…]', '[PDF|Converting…]'],
+    // A failed document names no method: its reason is the news.
+    [{ engine: 'marker', status: 'failed', error: 'Marker exited with an error' }, '[PDF|Failed]', '[PDF|Failed]'],
+    // Web articles: a source only when it is not the page itself.
+    [{ kind: 'article', source: 'link', engine: 'readability' }, '[Web|09:05]', '[Web|09:05]'],
+    [{ kind: 'article', source: 'link', engine: 'archive' }, '[Web|Wayback|09:05]', '[Web|Wayback]'],
+    [{ kind: 'article', source: 'link', engine: 'browser', addedAt: at(1) }, '[Web|Chrome|Yesterday]', '[Web|Chrome]'],
+    // An article being fetched again: no source (the old one may not come back).
+    [{ kind: 'article', source: 'link', engine: 'archive', status: 'converting' }, '[Web|Converting…]', '[Web|Converting…]'],
+    // Text and Markdown as before.
+    [{ kind: 'text', source: 'text', engine: 'plain' }, '[Text|09:05]', '[Text|09:05]'],
+    [{ kind: 'markdown', engine: 'plain', addedAt: at(1) }, '[MD|Yesterday]', '[MD|Yesterday]'],
+  ];
+  for (const [extra, pixel, native] of cases) {
+    const doc = item({ addedAt: at(0), ...extra });
+    assert.equal(reader.readerColumns(doc, { now, zone }).right, pixel, JSON.stringify(extra));
+    assert.equal(reader.readerColumns(doc, { now, zone, native: true }).right, native, `native ${JSON.stringify(extra)}`);
+    assert.equal(reader.readerColumns(doc, { now, zone }).busy, doc.status === 'converting');
+  }
+  assert.deepEqual(['marker', 'text', 'claude', 'codex'].map(reader.pdfEngineShort), ['Marker', 'Text', 'Claude', 'Codex']);
+  // In the interface language: the text layer and the words; product names as they are.
+  const de = i18n.getLang();
+  try {
+    i18n.setLang('de');
+    assert.equal(reader.readerColumns(item({ engine: 'text', addedAt: Date.parse('2026-11-26T03:00:00Z') }), { now, zone }).right, '[PDF|Text|Donnerstag]');
+    assert.equal(reader.readerColumns(item({ engine: 'text', status: 'converting', convertingWith: 'marker' }), { now, zone }).right, '[PDF|Marker|Läuft…]');
+    i18n.setLang('ja');
+    assert.equal(reader.readerColumns(item({ engine: 'text' }), { now, zone }).right, '[PDF|テキスト|09:05]');
+  } finally { i18n.setLang(de); }
 });
 
 // A file from the phone (2026-11-30): PDF, text or Markdown by extension, up to 50 MB.

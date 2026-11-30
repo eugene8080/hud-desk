@@ -25,12 +25,41 @@ export const readerKindLabel = (kind: ReaderKind) => t(KIND_LABEL[kind] ?? 'read
 // the title; [kind|when] on the right, 'when' in Chat's labels (HH:MM, Yesterday, the weekday,
 // DD/MM/YYYY) of the day the document was added. A converting document shows the moving dot in its
 // gutter (as Email's loading row) and 'Converting…' for 'when'; a failed one shows 'Failed' (the
-// reason is on the phone page and in the document). A PDF waiting for the user's choice of engine
-// (2026-11-30, the 'Ask each time' setting) shows 'Waiting'.
-export function readerColumns(item: ReaderItem, { now = Date.now(), zone = phoneTimeZone() }: { now?: number; zone?: string } = {}): SessionColumns {
-  const when = item.status === 'converting' ? t('readerConverting') : item.status === 'failed' ? t('readerFailedShort')
-    : item.status === 'waiting' ? t('readerWaitingShort') : chatTime(item.addedAt, now, zone);
-  return { marker: item.opened ? '-' : '/', title: readerTitle(item), right: `[${[readerKindLabel(item.kind), when].filter(Boolean).join('|')}]`,
+// reason is on the phone page and in the document).
+// The method between them (Eugene, 2026-11-30: "in the reader menu can you show [pdf|maker|time] or
+// [pdf|claude|time], etc. so the user knows which method made this transcription"): for a PDF the
+// engine that made its text ('[PDF|Marker|20:04]', '[PDF|Text|Yesterday]', '[PDF|Claude|Friday]',
+// '[PDF|Codex|29/11/2026]'), while it converts the engine running it ('[PDF|Claude|Converting…]', the
+// column's short word: readerConvertingShort; the moving dot stays in the gutter), 'Waiting' for a PDF
+// waiting for the user's choice of engine ('[PDF|Waiting|20:04]', the 'Ask each time' setting); for a
+// web article only a source that is not the page itself ('[Web|Wayback|...]' for an archive copy,
+// '[Web|Chrome|...]' for a page sent from the browser bookmark), else '[Web|20:04]'; text and Markdown
+// as before. A failed document names no method (its reason is the news). An article being fetched
+// again shows no source: the old one may not be the one that comes back.
+export function readerMethod(item: Pick<ReaderItem, 'kind' | 'status' | 'engine' | 'convertingWith'>): string {
+  if (item.status === 'failed') return '';
+  if (item.kind === 'pdf') {
+    if (item.status === 'waiting') return t('readerWaitingShort');
+    const engine = item.status === 'converting' ? item.convertingWith : item.engine;
+    return isConvertEngine(engine) ? pdfEngineShort(engine) : '';
+  }
+  if (item.kind === 'article' && item.status !== 'converting') return item.engine === 'archive' ? 'Wayback' : item.engine === 'browser' ? 'Chrome' : '';
+  return '';
+}
+// native: the list is drawn in the glasses' native text (the Menu font 'Native'). There a row that
+// names a method shows '[PDF|Marker]' without the time (or the converting word: the moving dot marks
+// it): Eugene, 2026-11-30, 'if that's taking too much space then don't show the time on the native
+// text menu, only in the smaller non-native text menus'; coordinator: keep the title at least the room
+// today's '[kind|when]' leaves it. In all nine languages the full label is wider than the widest
+// '[kind|when]' of before (de '[Web|Wayback|Donnerstag]' 237 px against '[Web|Umwandlung…]' 189 px),
+// so Native drops it in every language; tests/ui-languages.test.mjs checks both. The pixel menu fonts
+// always show the full '[PDF|Marker|20:04]' (all of them fit the 242 px of the native column).
+export function readerColumns(item: ReaderItem, { now = Date.now(), zone = phoneTimeZone(), native = false }: { now?: number; zone?: string; native?: boolean } = {}): SessionColumns {
+  const method = readerMethod(item);
+  const when = item.status === 'converting' ? t(method ? 'readerConvertingShort' : 'readerConverting') : item.status === 'failed' ? t('readerFailedShort')
+    : item.status === 'waiting' && !method ? t('readerWaitingShort') : chatTime(item.addedAt, now, zone);
+  const parts = native && method ? [readerKindLabel(item.kind), method] : [readerKindLabel(item.kind), method, when];
+  return { marker: item.opened ? '-' : '/', title: readerTitle(item), right: `[${parts.filter(Boolean).join('|')}]`,
     busy: item.status === 'converting', preserveSuffix: false };
 }
 
@@ -45,6 +74,10 @@ export const isCloudEngine = (engine: ReaderConvertEngine) => engine === 'claude
 // row on the glasses and on the converting page.
 const ENGINE_LABEL: Record<ReaderConvertEngine, Key> = { marker: 'readerEngineMarker', text: 'readerEngineTextLocal', claude: 'readerEngineClaude', codex: 'readerEngineCodex' };
 export const pdfEngineLabel = (engine: ReaderConvertEngine) => t(ENGINE_LABEL[engine]);
+// The short names in the Reader list's right column (2026-11-30): product names as they are; the text
+// layer as 'Text' in the interface language.
+export const pdfEngineShort = (engine: ReaderConvertEngine) =>
+  engine === 'marker' ? 'Marker' : engine === 'claude' ? 'Claude' : engine === 'codex' ? 'Codex' : t('readerEngineTextShort');
 export const isConvertEngine = (engine: ReaderEngine | null | undefined): engine is ReaderConvertEngine =>
   engine === 'marker' || engine === 'text' || engine === 'claude' || engine === 'codex';
 // The phone's per-document buttons: 'Convert with Claude (cloud)'. Too wide for a glasses menu row

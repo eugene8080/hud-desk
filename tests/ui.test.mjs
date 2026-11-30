@@ -764,7 +764,8 @@ test('Reader list: eight documents a page, / never opened and - opened, [kind|wh
   assert.equal(rows.length, 8, 'eight documents on page 1');
   const right = container(h, 'menu-right').content.split('\n').map(row => row.trim());
   assert.equal(right[0], '[Web|Converting…]');
-  assert.match(right[1], /^\[PDF\|\d\d:\d\d\]$/);
+  // A PDF names the engine of its text; Native text leaves the time out (2026-11-30).
+  assert.equal(right[1], '[PDF|Text]');
   assert.equal(right[2], '[PDF|Failed]');
   // The gutter: row 0 then the documents; the converting row shows the moving dot, '-' opened.
   const gutter = container(h, 'menu-cursor').content.split('\n');
@@ -942,6 +943,37 @@ test('Reader Convert…: the choice page says local or cloud on each row, the cu
   await h.flush();
   assert.deepEqual(docs.calls.remove, ['doc-handbook']);
   assert.ok(!readerRows(h).includes('Trail handbook'), 'gone from the list');
+});
+
+// The method in the list's right column (Eugene, 2026-11-30: '[pdf|maker|time] or [pdf|claude|time] ... so
+// the user knows which method made this transcription'; 'don't show the time on the native text menu, only
+// in the smaller non-native text menus'). Native: '[PDF|Text]', '[Web|Wayback]'; Terminus: the full labels,
+// checked against the label drawn alone (fine-text.ts fineListBase) in the right column's strip of each row.
+function rightLabelDrawn(h, font, screenRow, label) {
+  const L = fineExports.fineListLayout(font);
+  const width = fineExports.fineCells(label, font) * fineExports.unitOf(font);
+  const reference = fineExports.fineListBase({ rows: [{ title: '', right: label }] }, font);
+  const screen = listScreen(h);
+  for (let y = 0; y < L.line; y++) for (let x = L.right - width - 2; x < L.right; x++) {
+    if (screen[(L.top + screenRow * L.line + y) * 576 + x] !== reference[(L.top + y) * 576 + x]) return false;
+  }
+  return true;
+}
+test('Reader list column: the method in Native without the time, in a pixel menu font with it', async () => {
+  const fixture = () => {
+    const docs = readerFixture();
+    const date = new Date(2026, 8, 21, 12).getTime(); // '21/09/2026' in any time zone
+    Object.assign(docs.items[0], { engine: 'archive', addedAt: date });
+    Object.assign(docs.items[1], { engine: 'claude', addedAt: date - 1 });
+    return docs;
+  };
+  const native = await readerHarness(fixture());
+  assert.deepEqual(container(native, 'menu-right').content.split('\n').slice(0, 3).map(row => row.trim()), ['[Web|Wayback]', '[PDF|Claude]', '[PDF|Failed]']);
+  const h = await readerHarness(fixture(), { storage: { 'list-text': 'terminus' } });
+  assert.ok(rightLabelDrawn(h, 'terminus', 1, '[Web|Wayback|21/09/2026]'), 'row 1: the full label');
+  assert.ok(rightLabelDrawn(h, 'terminus', 2, '[PDF|Claude|21/09/2026]'), 'row 2: the full label');
+  assert.ok(rightLabelDrawn(h, 'terminus', 3, '[PDF|Failed]'));
+  assert.equal(rightLabelDrawn(h, 'terminus', 2, '[PDF|Claude]'), false, 'not the native label');
 });
 
 test('Reader on the phone: a link alone adds a link, anything else text; the glasses list is read again', async () => {

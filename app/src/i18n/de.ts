@@ -373,6 +373,10 @@ export const de: Record<Key, string> = {
   readerEngineTextLocal: 'Textebene (lokal)',
   readerEngineClaude: 'Claude (Cloud)',
   readerEngineCodex: 'Codex (Cloud)',
+  // The text layer in the Reader list's right column, '[PDF|Text|20:04]' (2026-11-30).
+  readerEngineTextShort: 'Text',
+  // The Reader list's right column while a PDF converts, '[PDF|Claude|Converting…]' (2026-11-30).
+  readerConvertingShort: 'Läuft…',
   readerWaitingChoice: 'Wartet auf deine Wahl',
   readerWaitingShort: 'Wartet',
   readerConvertMenu: 'Umwandeln…',
