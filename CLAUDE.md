@@ -67,6 +67,29 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC Eugene: 'close the worker worktrees. i have signed into the portal now'.
+(1) Worktrees: blex-pixels, chart-labels, chat-all-off, chat-times, cjk-glyphs, dim-backgrounds,
+store-languages, ui-languages (all merged into main, clean) removed through Orca (worktree rm
+--force); each app/node_modules junction unlinked first (main's app/node_modules intact, 21
+entries before and after); local branches deleted (git branch -d); origin worker branches kept.
+Their .local files archived first to .local/worktrees/<name>/ (gitignored; so the report and preview
+paths under C:/Users/eugen/orca/workspaces/orca-glass/<name>/.local/ in older entries now live
+there); the Fusion Pixel download to .local/font-src/fusion-pixel-12-bdf-2026.11.10/ (12 files,
+75,009,566 B). The empty chat-voice folder was deleted; Orca still lists it (its removal was
+accepted 2026-11-27 with another branch choice): remove it in Orca's sidebar or it clears after an
+Orca restart.
+(2) Portal (Chrome Profile 5, exit IP 50.64.106.129 = expectedExitIp, read-only): the Store listing
+has one name (HUD Desk), one tagline and one description, no language switch; every Edit control is
+inert while v1.0.94 is In review (submitted 2026-11-27 16:23 portal time, still 'Awaiting review';
+the description in review still names Outline, removed in 1.0.97). Public v1.0.36; beta v1.0.118.
+Even Hub docs (docs/ship/app-submission, updated 2026-10-09): 'When you submit for review you
+provide release notes for each supported_language' (now eight: en, zh, fr, de, it, ja, ko, es);
+no mention of per-language descriptions or taglines. docs/ship/packaging: supported_languages valid
+values en, de, fr, es, it, zh, ja, ko. So per-language description fields remain unverified (the
+editor is locked during the review). Key stats on the listing page: listing views 558, installs
+all time 52, current 41, weekly active users 7, weekly return rate 14.29 %, median use 3.64 min per
+user per week, likes 2. Nothing edited, submitted or withdrawn.
+
 2026-11-30 UTC store-languages follow-up merged (merge 0f0a30f on its branch, merged into main 3b99616;
 report C:/Users/eugen/orca/workspaces/orca-glass/store-languages/.local/store-languages-report-2.md).
 All nine descriptions use the app's 1.0.118 words (a new test pins them per language); the glyph
