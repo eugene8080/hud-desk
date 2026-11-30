@@ -67,6 +67,16 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC worktrees cleaned (Eugene: 'can you clean up the completed worktrees'): ai-chat, list-fonts, page-size,
+pdf-engine, phone-header, reader-app, reader-bridge, row0-range, session-source, table-fit removed through Orca
+(worktree rm --force --delete-branch; each merged into main and clean, rechecked first); their .local files archived
+to .local/worktrees/<name>/ (ai-chat had none); app/node_modules junctions unlinked first (main app/node_modules 21
+entries before and after); page-size had its own node_modules, the first removal hit a lock and a retry worked;
+local branches deleted, origin branches kept. Kept: ai-chat-module (Ollama 402 fix running). The lost-worker
+escalation for the old Claude ai-chat task (task_47094d61ec0f, stopped at a usage limit) was answered by marking it
+completed with a note: superseded by ai-chat-module (task_e167db6e4717), released in 1.0.134 (the CLI has no
+cancelled status).
+
 2026-11-30 UTC Eugene: 'ollama: AI chat failed on g2 ... the model seems to refuse to do web searches'. Cause (one live
 'test' search with his key via 127.0.0.1:18889): POST https://ollama.com/api/web_search -> HTTP 402 'Add usage credits
 to use web search, or subscribe ...' (free account, no credits; Ollama's docs page still says only a free account is
