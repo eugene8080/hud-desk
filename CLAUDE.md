@@ -67,6 +67,24 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC beta 1.0.136: AI Chat follow-up (Codex worker, dispatch ctx_1fc8e86f2ab2; 98228e6; merged
+4d9fab9; report ai-chat-module/.local/ai-followup-report.md). Authorized live diagnostics (one synthetic
+'Reply with OK.' + one confirmation per engine, from the worktree's adapter, through 127.0.0.1:18889):
+Codex: the bridge's Codex CLI is 0.154.0 (PATH has 0.172.0) and gpt-6.2-sol from 0.172's cache gave HTTP
+400 model_not_found for his ChatGPT account -> preset 'auto' omits --model: confirmed OK. Cursor: exit 1,
+its project .cursor/cli.json rejected 'version'/'sandbox' -> schema fixed, still fails with a generic
+reason: cause unknown (live budget used). Gemini: gemini-flash-latest 503 high demand, then 429 rate
+limited -> new chats prefer gemini-flash-lite-latest; overload/rate-limit reasons shown; generation
+unverified. Shipped: web tools (Claude WebSearch/WebFetch; Codex web_search="live" in AI Chat only, PDF
+conversion keeps disabled; Cursor WebFetch + pre-tool hook; Gemini google_search; OpenRouter web plugin;
+Ollama via https://ollama.com/api/web_search|web_fetch with .local/ollama-key.txt or a phone key, max 5
+tool calls), general vs source prompts, persisted safe failure reasons ('[ai] <engine> failed:
+<reason>'), 'AI chat failed', twelve-dot key masks with source/Replace/Remove. OpenRouter key: Eugene
+saved it in .local/openrouter-key.txt (73 B); no model preset yet. He asked about OpenRouter's 'Connect
+a tool' (tracing): advised to skip it. 615 tests, 614 pass, 1 skipped by design (after the release edits);
+beta 1.0.136 CLI verified 477,098 B; prototype build restored. NOT done: bridge restart (ask); Cursor's
+remaining error; a live Gemini answer; Ollama web needs an Ollama API key.
+
 2026-11-30 UTC Eugene: 'why doesn't local ollama have web search'. Ollama 0.40.19 has 'ollama signin'; ~/.ollama
 key pair exists; no OLLAMA_API_KEY. Sent to the AI Chat worker (msg_564033d8b791): web_search/web_fetch tools
 for tool-capable local models, served by Ollama's hosted web search (signed-in route or .local/ollama-key.txt),
