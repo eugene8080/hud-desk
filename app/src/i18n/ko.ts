@@ -247,6 +247,7 @@ export const ko: Record<Key, string> = {
   keyFocusEnable: 'BT 키보드 사용',
   keyFocusArmed: 'BT 키보드 켜짐: 아무 키나 누르세요',
   keyFocusWorking: 'BT 키보드 작동 중 ✓ (키가 멈추면 다시 탭)',
+  keyFocusShort: '키보드',
   finderNoMatch: '일치 항목 없음',
   commandGoTo: '{0}(으)로 이동',
   commandQuickOpen: '빠른 열기 (Ctrl+P)',

@@ -248,6 +248,8 @@ export const en = {
   keyFocusEnable: 'Enable BT keyboard',
   keyFocusArmed: 'BT keyboard on: press any key',
   keyFocusWorking: 'BT keyboard working ✓ (tap again if keys stop)',
+  // The word beside the keyboard icon in the phone header (2026-11-30), where the row has room.
+  keyFocusShort: 'Keyboard',
   finderNoMatch: 'No match',
   commandGoTo: 'Go to {0}',
   commandQuickOpen: 'Quick open (Ctrl+P)',

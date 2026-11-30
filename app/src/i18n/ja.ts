@@ -241,6 +241,7 @@ export const ja: Record<Key, string> = {
   keyFocusEnable: 'Bluetooth キーボードを有効にする',
   keyFocusArmed: 'キーボード有効: キーを押してください',
   keyFocusWorking: 'キーボード使用中 ✓(止まったらもう一度タップ)',
+  keyFocusShort: 'キーボード',
   finderNoMatch: '一致なし',
   commandGoTo: '{0} へ移動',
   commandQuickOpen: 'クイックオープン (Ctrl+P)',

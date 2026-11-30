@@ -247,6 +247,7 @@ export const it: Record<Key, string> = {
   keyFocusEnable: 'Attiva tastiera BT',
   keyFocusArmed: 'Tastiera BT attiva: premi un tasto',
   keyFocusWorking: 'Tastiera BT funzionante ✓ (tocca di nuovo se i tasti smettono)',
+  keyFocusShort: 'Tastiera',
   finderNoMatch: 'Nessun risultato',
   commandGoTo: 'Vai a {0}',
   commandQuickOpen: 'Apertura rapida (Ctrl+P)',
