@@ -242,7 +242,11 @@ export function createBridge({
       // readerPage (2026-11-30): this bridge takes pages from the 'Send to HUD Desk' bookmark.
       // readerDelete (2026-11-30): POST /api/reader/delete (the library and a folder file's Recycle Bin).
       // readerFiles (2026-11-30): PDFs from Chat and Email attachments, uploads, GET /api/reader/item.
-      ...(reader && { readerEngines: reader.engines(), readerArchive: true, readerPage: true, readerDelete: true, readerFiles: true }) };
+      // readerPdfEngines (2026-11-30): the 'PDF conversion' settings this bridge takes now (local, text,
+      // ask, and claude/codex while their CLI is on the PC); its presence means GET/POST
+      // /api/reader/settings and the 'waiting' status exist.
+      ...(reader && { readerEngines: reader.engines(), readerArchive: true, readerPage: true, readerDelete: true, readerFiles: true,
+        readerPdfEngines: reader.pdfOptions() }) };
   };
   const direct = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader);
   const server = createServer(direct);

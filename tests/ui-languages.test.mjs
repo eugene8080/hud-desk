@@ -137,9 +137,10 @@ function menuLabels() {
     t('usingFont', `${t('nativeText')} ${fine.NATIVE_SIZE}`), ...fine.FINE_FONTS.map(f => t('usingFont', fine.fineMenuLabel(f))),
     ...fine.TURN_BACKGROUNDS.map(option => t('background', fine.turnBackgroundLabel(option))),
     ...Array.from({ length: 15 }, (_, i) => t('brightness', i + 1)),
-    // A Reader document (2026-11-30): each engine's Convert row and Remove; a link's Fetch again and
-    // Save to Wayback… (the same day).
-    ...reader.CONVERT_ENGINES.map(engine => reader.convertLabel(engine)), t('readerDelete'),
+    // A Reader document (2026-11-30): Convert… (one row: the per-engine 'Convert with Claude (cloud)'
+    // rows were too wide) and Delete; a link's Fetch again and Save to Wayback… (the same day); the
+    // Reader list's 'PDFs: Local' setting row in each of its values.
+    t('readerConvertMenu'), t('readerDelete'), ...reader.PDF_SETTINGS.map(setting => reader.pdfSettingMenuLabel(setting)),
     reader.linkActionLabel('refetch'), reader.linkActionLabel('archive'),
     // A Chat or Email page with PDFs (2026-11-30).
     t('readerOpenPdf')];
@@ -184,7 +185,7 @@ test('row 0 keeps the button with its unread count left of the centred version a
     }
     // Toasts in the range's place (listToast) still fit right of the version (the Reader's Fetch again
     // and Save to Wayback toasts from 1.0.123 included).
-    for (const toast of [t('readerConverting'), t('readerDeleted'), t('readerFetching'), t('readerSavingWayback')]) {
+    for (const toast of [t('readerConverting'), t('readerDeleted'), t('readerFetching'), t('readerSavingWayback'), t('readerPdfSaved')]) {
       expect(within('row 0 toast', lang, toast, w(toast), rightRoom), `${lang}: '${toast}' is ${w(toast)} px of ${rightRoom}`);
     }
     // Extremes (lists of up to 99,999 items): the version gives way; button and range never meet and
@@ -410,7 +411,9 @@ test('pixel-drawn strings in every language draw from the pixel fonts, without t
     'mailFrom', 'mailDate', 'mailSubject', 'chatSender', 'chatTranscribing', 'chatNotTranscribed', 'chatEmpty', 'findPrompt', 'findFound',
     'findNone', 'composeSent', 'sentDone', 'mailArchived', 'mailTrashed', 'mailMarkedUnread', 'mailMarkedRead', 'mailStarred',
     'mailUnstarred', 'mailUndone', 'mailNothingToUndo', 'mailActionFailed', 'conversationHistory', 'terminalOnly', 'noOlderOutput',
-    'sending', 'inputSent', 'readerDocConverting', 'readerDocFailed', 'readerDocMissing', 'readerDocEmpty', 'readerPlaceNotSaved'];
+    'sending', 'inputSent', 'readerDocConverting', 'readerDocFailed', 'readerDocMissing', 'readerDocEmpty', 'readerPlaceNotSaved',
+    // A PDF's engine in its status row (2026-11-30).
+    'readerEngineMarker', 'readerEngineTextLocal', 'readerEngineClaude', 'readerEngineCodex'];
   const pages = d => [
     // [what, font for this reader font, text]
     ...readerKeys.map(key => [key, f => f, d[key]]),
@@ -547,7 +550,7 @@ test('the Reader right column [kind|when] fits for every kind, weekday, date and
   for (const lang of LANGS) inLang(lang, () => {
     for (const kind of ['article', 'pdf', 'text', 'markdown']) {
       const ages = [0, 1, 2, 3, 4, 5, 6, 7, 70].map(days => ({ status: 'ready', addedAt: now - days * 86_400_000 - 3_600_000 }));
-      for (const extra of [...ages, { status: 'converting', addedAt: now }, { status: 'failed', addedAt: now }]) {
+      for (const extra of [...ages, { status: 'converting', addedAt: now }, { status: 'failed', addedAt: now }, { status: 'waiting', addedAt: now }]) {
         const { right } = reader.readerColumns({ id: 'd', title: 'Fixture', kind, source: 'folder', engine: null, opened: false, position: 0, length: 1, ...extra }, { now, zone });
         if (!within('reader right column', lang, right, w(right), RIGHT)) problems.push(`${lang}: ${right} is ${w(right)} px`);
       }
@@ -568,11 +571,15 @@ test('the Reader confirmation pages fit one native page in every language', () =
       t('readerDocConverting'), t('readerDocFailed', 'scanned PDF: no text layer'), t('readerDocMissing'), t('readerDocEmpty'),
       // Save to Wayback (2026-11-30): what it publishes, then the tap hint.
       `${t('readerWaybackNote')}\n\n${t('readerWaybackHint')}`,
+      // The 'PDF conversion' setting's Claude and Codex pages, and the converting page with each engine (2026-11-30).
+      ...['claude', 'codex'].map(setting => `${reader.pdfSettingNote(setting)}\n\n${t('readerPdfConfirmHint')}`),
+      ...reader.CONVERT_ENGINES.map(engine => reader.convertingText(engine)),
     ];
     for (const value of pages) {
       const rows = text.readerPages(value, measure, 552, 99, 900);
       if (rows.length !== 1 || rows[0].text.split('\n').length > 8) problems.push(`${lang}: '${value}' needs ${rows.length} pages, ${rows[0].text.split('\n').length} rows`);
-      for (const [title] of [[t('readerDelete')], [t('readerSaveWaybackConfirm')], [t('readerFetchAgain')], ...reader.CONVERT_ENGINES.map(engine => [reader.convertLabel(engine)])]) {
+      for (const [title] of [[t('readerDelete')], [t('readerSaveWaybackConfirm')], [t('readerFetchAgain')], [t('readerPdfSetting')],
+        ...reader.CONVERT_ENGINES.map(engine => [reader.pdfEngineLabel(engine)]), ...reader.PDF_SETTINGS.map(setting => [reader.pdfSettingLabel(setting)])]) {
         if (w(title) > 544) problems.push(`${lang}: title '${title}'`);
       }
     }
@@ -634,6 +641,70 @@ test('the failed-link page fits the native text picker in every language, with e
         within('failed-link row', lang, row, w(row), 560);
         if (bytes(row) > 48) problems.push(`${lang}: '${row}' is ${bytes(row)} bytes`);
         if (w(row) > 560) problems.push(`${lang}: '${row}' is ${w(row)} px`);
+      }
+    }
+  });
+  assert.deepEqual(problems, []);
+});
+
+// The choice page (2026-11-30): how to convert a PDF, opened for a waiting PDF ('Ask each time') and by
+// a document's 'Convert…' row. A native text picker: the title (up to 2 rows), its state (up to 2: waiting
+// with the bridge's reason, failed with a reason, or 'Made with <engine>'), 'Convert this PDF with:', a
+// blank row, then the engines ('> ' on the cursor's row) or 'Cancel' and the two cloud engines. Every row
+// one native row (48 bytes, narrower than the body); all within the picker's ten rows.
+test('the PDF choice page fits the native text picker in every language, in every state', () => {
+  const problems = [];
+  const title = 'The harbour reopens: what changes for boats, ferries and the fish market this winter (and next spring)';
+  for (const lang of LANGS) inLang(lang, () => {
+    const states = [t('readerWaitingChoice'), ...['Claude Code is not available', 'Codex is not available', 'conversion interrupted']
+      .map(reason => `${t('readerWaitingChoice')}: ${reason}`),
+    ...['scanned PDF: no text layer', 'Claude exited with an error', 'conversion timed out'].map(reason => t('readerFailed', reason)),
+    ...reader.CONVERT_ENGINES.map(engine => t('readerMadeWith', reader.pdfEngineLabel(engine)))];
+    const lists = [reader.CONVERT_ENGINES.map(reader.choiceLabel), [t('cancel'), reader.choiceLabel('claude'), reader.choiceLabel('codex')]];
+    for (const state of states) for (const choices of lists) {
+      const rows = [...reader.byteRows(title, 48, 2), ...reader.byteRows(state, 48, 2), t('readerChooseLead'), '', ...choices.map(row => `> ${row}`)];
+      if (rows.length > 10) problems.push(`${lang}: ${rows.length} rows for '${state}'`);
+      for (const row of rows) {
+        within('choice page row', lang, row, w(row), 560);
+        if (bytes(row) > 48) problems.push(`${lang}: '${row}' is ${bytes(row)} bytes`);
+        if (w(row) > 560) problems.push(`${lang}: '${row}' is ${w(row)} px`);
+      }
+    }
+  });
+  assert.deepEqual(problems, []);
+});
+
+// The 'PDF conversion' setting on the glasses (2026-11-30): 'PDF conversion', a blank row, then the five
+// settings with ' ✓' on the current one, each one native row in the picker.
+test('the PDF conversion setting fits the glasses picker in every language, with its check mark', () => {
+  const problems = [];
+  for (const lang of LANGS) inLang(lang, () => {
+    const rows = [t('readerPdfSetting'), '', ...reader.PDF_SETTINGS.map(setting => `> ${reader.pdfSettingLabel(setting)} ✓`)];
+    for (const row of rows) {
+      within('setting picker row', lang, row, w(row), 560);
+      if (bytes(row) > 48) problems.push(`${lang}: '${row}' is ${bytes(row)} bytes`);
+      if (w(row) > 560) problems.push(`${lang}: '${row}' is ${w(row)} px`);
+    }
+  });
+  assert.deepEqual(problems, []);
+});
+
+// A PDF's engine in the reader's status row (2026-11-30), left of the page counter: native text (the
+// status row's left part ends before 'Pg123/456' starts, right-aligned in the hint container) and every
+// pixel font (cells).
+test('a PDF\'s engine label fits the status row beside the page counter, native and in every pixel font', () => {
+  const problems = [];
+  for (const lang of LANGS) inLang(lang, () => {
+    const page = t('pageCounter', 123, 456);
+    const room = 280 + 280 - 6 - w(page) - w(' ') - 16;
+    for (const engine of reader.CONVERT_ENGINES) {
+      const label = reader.pdfEngineLabel(engine);
+      if (!within('status engine label', lang, label, w(label), room)) problems.push(`${lang}: '${label}' is ${w(label)} of ${room} px`);
+      if (w(t('readerPlaceNotSaved')) > room) problems.push(`${lang}: place not saved`);
+      for (const font of fine.FINE_FONTS) {
+        const { columns } = fine.fineLayout(font);
+        const cells = fine.fineCells(label, font) + fine.fineCells(' ', font) + fine.fineCells(page, font);
+        if (cells > columns) problems.push(`${lang} ${font}: '${label} ${page}' needs ${cells} of ${columns} cells`);
       }
     }
   });

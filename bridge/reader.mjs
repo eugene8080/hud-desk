@@ -30,10 +30,26 @@ const KINDS = new Set(['article', 'pdf', 'text', 'markdown']);
 // chat, mail, upload (2026-11-30): a PDF from a Chat or Email attachment, a file uploaded from the phone.
 const SOURCES = new Set(['link', 'text', 'folder', 'chat', 'mail', 'upload']);
 const FILE_SOURCES = new Set(['chat', 'mail', 'upload']);
-const STATUSES = new Set(['ready', 'converting', 'failed']);
+// waiting (2026-11-30, 'Ask each time'): a PDF that is not converted until the user picks an engine.
+const STATUSES = new Set(['ready', 'converting', 'failed', 'waiting']);
 // browser (2026-11-30): a page sent from the phone's Chrome ('Send to HUD Desk'), read with Readability.
 const ENGINE_NAMES = new Set(['readability', 'archive', 'browser', 'text', 'marker', 'claude', 'codex', 'plain']);
 const CONVERT_ENGINES = new Set(['text', 'marker', 'claude', 'codex']);
+// The 'PDF conversion' setting (Eugene, 2026-11-30: "It's also not clear what is doing the PDF
+// transcription, whether it's the local AI, cloud, or codecs. I think you need to give the user the
+// option to choose instead of just doing it. Some people might not want to pay tokens."). It decides
+// how a NEW PDF is converted (folder, link, Chat, Email, upload), on the bridge, so a folder file that
+// arrives while no phone is open follows it too:
+//   local   Marker when it is set up and runs, else the PDF's text layer (the default; free, this PC)
+//   text    the text layer only (fastest; free, this PC)
+//   ask     no conversion: the document waits (status 'waiting') until the user picks an engine
+//   claude  Claude Code through the PC's login (the PDF goes to Anthropic; counts against that plan)
+//   codex   Codex through the PC's login (pictures of the pages go to OpenAI; counts against that plan)
+export const PDF_SETTINGS = Object.freeze(['local', 'text', 'ask', 'claude', 'codex']);
+const CLOUD = new Set(['claude', 'codex']);
+const DEFAULT_PREFS = Object.freeze({ pdfEngine: 'local', pdfEngineSince: 0 });
+// The reason a 'claude' or 'codex' setting leaves a new PDF waiting: that CLI is not on the PC now.
+const UNAVAILABLE = { claude: 'Claude Code is not available', codex: 'Codex is not available' };
 // What a link may answer with: a page, a PDF, plain text or Markdown (octet-stream for PDFs
 // served without a proper type; the bytes decide).
 const LINK_TYPES = /^(?:text\/html|application\/xhtml\+xml|application\/pdf|application\/x-pdf|text\/plain|text\/markdown|text\/x-markdown|application\/octet-stream)\b/i;
@@ -92,11 +108,23 @@ function validRecord(r) {
     (r.source !== 'link' || typeof r.url === 'string');
 }
 
+// convertingWith (2026-11-30): while a PDF converts, the engine running it ('marker' also when Marker
+// may still fall back to the text layer), so the phone and the glasses can say who is converting it.
 const toItem = r => ({
   id: r.id, title: r.title, kind: r.kind, source: r.source, addedAt: r.addedAt, status: r.status,
   engine: r.engine ?? null, opened: !!r.opened, position: r.position, length: r.length,
+  ...(r.status === 'converting' && CONVERT_ENGINES.has(r.running) ? { convertingWith: r.running } : {}),
   ...(r.error ? { error: r.error } : {}),
 });
+
+// settings.json in the library (2026-11-30): { version: 1, pdfEngine, pdfEngineSince }. pdfEngineSince
+// is when the setting last changed (ms): a 'claude' or 'codex' setting applies only to documents added
+// from then on. Anything unreadable or of another shape gives the default.
+function readPrefs(value) {
+  const pdfEngine = PDF_SETTINGS.includes(value?.pdfEngine) ? value.pdfEngine : DEFAULT_PREFS.pdfEngine;
+  const since = Number.isSafeInteger(value?.pdfEngineSince) && value.pdfEngineSince >= 0 ? value.pdfEngineSince : 0;
+  return { pdfEngine, pdfEngineSince: pdfEngine === value?.pdfEngine ? since : 0 };
+}
 
 // Short English reasons for the list; anything unexpected becomes a fixed phrase.
 function reasonOf(error) {
@@ -169,6 +197,9 @@ export function createReader(input, options = {}) {
   // Wayback saves wait minutes for the capture: their own lane, so links and text layers go on.
   const archiving = serial();
   let loaded = null;
+  // The 'PDF conversion' setting, read from settings.json by load() (survives a bridge restart).
+  let prefs = { ...DEFAULT_PREFS };
+  let prefsSaving = Promise.resolve();
   let folderRoot = null;
   let watcher = null, scanTimer = null, soonTimer = null, scanning = null, started = false, closed = false;
 
@@ -212,6 +243,24 @@ export function createReader(input, options = {}) {
     await writeFile(`${file}.tmp`, text, 'utf8');
     await rename(`${file}.tmp`, file);
   }
+  // The setting, written atomically like the index (a temporary file, then a rename); one write at a
+  // time. Rejects when the file cannot be written (the route then answers 500 and keeps the old value).
+  function savePrefs(next) {
+    const run = prefsSaving.then(async () => {
+      await mkdir(dir, { recursive: true });
+      const file = join(dir, 'settings.json');
+      const temporary = `${file}.${process.pid}.tmp`;
+      await writeFile(temporary, JSON.stringify({ version: 1, ...next }, null, 1));
+      for (let attempt = 0; ; attempt++) {
+        try { await rename(temporary, file); break; } catch (error) {
+          if (attempt >= 4) { await rm(temporary, { force: true }).catch(() => {}); throw error; }
+          await new Promise(resolve => setTimeout(resolve, 50 * (attempt + 1)));
+        }
+      }
+    });
+    prefsSaving = run.catch(() => {});
+    return run;
+  }
   const readText = id => readFile(join(docsDir, `${id}.md`), 'utf8').catch(() => '');
   const dropText = id => Promise.all([rm(join(docsDir, `${id}.md`), { force: true }), rm(join(filesDir, `${id}.pdf`), { force: true })]).catch(() => {});
 
@@ -227,6 +276,12 @@ export function createReader(input, options = {}) {
           log('index unreadable, kept as index.json.bad-*');
         }
       }
+      // The 'PDF conversion' setting (2026-11-30); missing or unreadable: the default (local).
+      try {
+        prefs = readPrefs(JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8')));
+      } catch (error) {
+        if (error?.code !== 'ENOENT') log('settings unreadable, using the default');
+      }
       for (const record of Array.isArray(data?.items) ? data.items : []) {
         if (!validRecord(record) || byId.has(record.id)) continue;
         records.push(record);
@@ -235,17 +290,26 @@ export function createReader(input, options = {}) {
       // A conversion cut off by a bridge stop: an earlier text stays readable (a failed document's
       // teaser stays failed: `prior`); a link is fetched again (an interrupted Wayback save is never
       // sent again by itself: the plain fetch finds its capture if there is one); a folder file is
-      // read again by the next scan.
+      // read again by the next scan. A PDF that Claude or Codex was converting (2026-11-30) is never
+      // sent to the cloud again by itself: it waits for the user's choice (the run was paid for).
       // A stored PDF's job is queued once its lane is known: waited for here, so idle() sees it.
       const starts = [];
       for (const record of records) {
+        const running = record.running;
+        delete record.running;
         if (record.status !== 'converting' || record.removed) continue;
         if (record.length > 0) {
           record.status = record.prior === 'failed' ? 'failed' : 'ready';
           delete record.prior;
           record.error = 'conversion interrupted';
+        } else if (CLOUD.has(running) && record.kind === 'pdf') {
+          // A folder file keeps the version stamp its job read, so the scan leaves it waiting.
+          record.status = 'waiting';
+          delete record.prior;
+          record.error = 'conversion interrupted';
         } else if ((record.source === 'link' || FILE_SOURCES.has(record.source)) && record.stored) {
-          starts.push(schedulePdf(record, null).catch(() => {}));
+          // The same local engine again: the text layer for a text-layer run, else the default order.
+          starts.push(schedulePdf(record, running === 'text' ? 'text' : null).catch(() => {}));
         } else if (record.source === 'link') {
           scheduleLink(record);
         } else if (record.source === 'folder') {
@@ -521,27 +585,71 @@ export function createReader(input, options = {}) {
       await mkdir(filesDir, { recursive: true });
       await writeFile(join(filesDir, `${record.id}.pdf`), pdf);
       record.stored = true;
-      // Registers the PDF's own job (possibly on this same lane) and returns without waiting for it.
-      await schedulePdf(record, null, pdf, before);
+      // Registers the PDF's own job (possibly on this same lane) and returns without waiting for it;
+      // or leaves it waiting for the user's choice (the 'PDF conversion' setting).
+      await intakePdf(record, pdf, before);
     });
   }
 
   // engine null = the default order; bytes given = already read; before as for scheduleLink. Resolves
   // once the job is queued (not when it ends), so a job may call it for a follow-up job on its lane.
+  // record.running (2026-11-30): the engine of the queued or running job (the list's convertingWith;
+  // load() uses it so that an interrupted Claude or Codex run is not sent again by itself).
   async function schedulePdf(record, engine, bytes = null, before = record.status) {
     record.status = 'converting';
     save();
     const lane = engine === null ? await pdfLane() : engine === 'text' ? light : heavy;
-    schedule(record, lane, () => convert(record, before, async () => {
-      const data = bytes ?? await pdfBytes(record);
-      if (engine === null) {
-        const result = await defaultPdf(data);
-        const title = record.source === 'link' ? result.pdfTitle || urlTitle(record.url) : null;
-        return { markdown: result.markdown, engine: result.engine, title };
+    record.running = engine ?? (lane === heavy ? 'marker' : 'text');
+    schedule(record, lane, async () => {
+      try {
+        await convert(record, before, async () => {
+          const data = bytes ?? await pdfBytes(record);
+          if (engine === null) {
+            const result = await defaultPdf(data);
+            const title = record.source === 'link' ? result.pdfTitle || urlTitle(record.url) : null;
+            return { markdown: result.markdown, engine: result.engine, title };
+          }
+          if (engine === 'text') return { markdown: (await runInWorker('pdfText', { bytes: data }, { timeoutMs: 5 * 60_000 })).markdown, engine };
+          return { markdown: await engines[engine](data), engine };
+        }, engine ? `convert-${engine}` : 'pdf');
+      } finally {
+        delete record.running;
       }
-      if (engine === 'text') return { markdown: (await runInWorker('pdfText', { bytes: data }, { timeoutMs: 5 * 60_000 })).markdown, engine };
-      return { markdown: await engines[engine](data), engine };
-    }, engine ? `convert-${engine}` : 'pdf'));
+    });
+  }
+
+  // The engine for an AUTOMATIC conversion of a PDF (the 'PDF conversion' setting, 2026-11-30):
+  // null = the local default order, 'text', 'claude', 'codex', or 'wait' (none until the user picks).
+  // - A document that already has text (before 'ready': a changed folder file, a link fetched again)
+  //   is converted again on this PC: the text layer with 'text', else the default order. A cloud
+  //   engine never runs by itself on a document that was already converted, and 'ask' asks for new
+  //   PDFs only.
+  // - A new PDF (or one with no text yet: failed or waiting) follows the setting; 'claude' and 'codex'
+  //   only for documents added since the setting was chosen (an older one gets the local default),
+  //   and only while that CLI is on the PC (else it waits, with the reason in `error`).
+  async function autoEngine(record, before) {
+    const choice = prefs.pdfEngine;
+    if (before === 'ready') return choice === 'text' ? 'text' : null;
+    if (choice === 'text') return 'text';
+    if (choice === 'ask') return 'wait';
+    if (!CLOUD.has(choice) || record.addedAt < prefs.pdfEngineSince) return null;
+    return await engines.ready(choice) ? choice : 'wait';
+  }
+
+  // A new or changed PDF, converted as the setting says, or left waiting for the user's choice.
+  // version: a folder file's { size, mtimeMs } from the scan, recorded on a waiting document so the
+  // scan leaves it alone until the file changes.
+  async function intakePdf(record, bytes = null, before = record.status, version = null) {
+    const engine = await autoEngine(record, before);
+    if (engine !== 'wait') return schedulePdf(record, engine, bytes, before);
+    record.status = 'waiting';
+    delete record.prior;
+    if (CLOUD.has(prefs.pdfEngine) && record.addedAt >= prefs.pdfEngineSince) record.error = UNAVAILABLE[prefs.pdfEngine];
+    else delete record.error;
+    if (version) { record.fileSize = version.size; record.fileMtimeMs = version.mtimeMs; }
+    record.updatedAt = now();
+    save();
+    log(`pdf id=${record.id} waiting for a choice`);
   }
 
   // ---- Pages sent from a browser (2026-11-30, 'Send to HUD Desk') ---------------------------------
@@ -641,7 +749,7 @@ export function createReader(input, options = {}) {
       await mkdir(filesDir, { recursive: true });
       await writeFile(join(filesDir, `${record.id}.pdf`), bytes);
       record.stored = true;
-      await schedulePdf(record, null, bytes, 'converting');
+      await intakePdf(record, bytes, 'converting');
       log(`add ${source} file id=${record.id} ext=${ext}`);
       return { ok: true, id: record.id, status: record.status, title: record.title };
     }
@@ -690,7 +798,7 @@ export function createReader(input, options = {}) {
       // PDFs do not all sit in memory.
       read = null;
       if (before === 'converting') record.status = 'converting';
-      await schedulePdf(record, null);
+      await intakePdf(record, null, before, { size: entry.size, mtimeMs: entry.mtimeMs });
       return;
     }
     record.status = 'converting';
@@ -760,9 +868,45 @@ export function createReader(input, options = {}) {
     }
   }
 
+  // ---- The 'PDF conversion' setting (2026-11-30) -----------------------------------------------------
+
+  // The settings this bridge takes now: the three local ones always, Claude and Codex while their CLI
+  // is on the PC (GET /api/capabilities readerPdfEngines, GET /api/reader/settings options).
+  function pdfOptions() {
+    const available = engines.available();
+    return PDF_SETTINGS.filter(option => !CLOUD.has(option) || available[option] === true);
+  }
+  const settingsAnswer = () => ({ ok: true, pdfEngine: prefs.pdfEngine, options: pdfOptions() });
+
   // ---- Routes --------------------------------------------------------------------------------------
 
   const routes = {
+    // GET: { ok, pdfEngine, options }. A saved 'claude' or 'codex' whose CLI is gone stays the setting
+    // (new PDFs then wait, with the reason); options says what can be chosen now.
+    'GET /api/reader/settings': async () => {
+      await load();
+      return settingsAnswer();
+    },
+    // POST { pdfEngine }: one of PDF_SETTINGS; 400 'unknown setting'; 409 'engine not available' for
+    // Claude or Codex without its CLI; 500 'setting not saved' (the old value stays). It applies to PDFs
+    // added from now on: nothing already in the Reader is converted again, and waiting documents keep
+    // waiting for their own choice.
+    'POST /api/reader/settings': async (_q, body) => {
+      await load();
+      const choice = body && typeof body === 'object' ? body.pdfEngine : undefined;
+      if (!PDF_SETTINGS.includes(choice)) throw bad('unknown setting');
+      if (CLOUD.has(choice) && !await engines.ready(choice)) throw new ReaderError('engine not available', 409);
+      if (choice !== prefs.pdfEngine) {
+        const next = { pdfEngine: choice, pdfEngineSince: now() };
+        try { await savePrefs(next); } catch (error) {
+          log(`setting not saved (${error?.code ?? 'error'})`);
+          throw new ReaderError('setting not saved', 500);
+        }
+        prefs = next;
+        log(`setting pdfEngine=${choice}`);
+      }
+      return settingsAnswer();
+    },
     'GET /api/reader/list': async q => {
       await load();
       const raw = q.get('page') ?? '0';
@@ -949,6 +1093,8 @@ export function createReader(input, options = {}) {
     // PDFs from Chat and Email attachments (bridge/server.mjs wires the two routes).
     addFile,
     engines: () => engines.available(),
+    // The 'PDF conversion' settings this bridge takes now (2026-11-30; capabilities.readerPdfEngines).
+    pdfOptions,
     load,
     scan,
     // Starts folder intake: resolve the folder, create it if missing, watch it, scan it now and

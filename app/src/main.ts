@@ -16,7 +16,7 @@ import {
   type EvenAppBridge,
   type EvenHubEvent,
 } from '@evenrealities/even_hub_sdk';
-import { api, currentBase, setApiLang, setConnection, setDemo, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type Thread, type Usage, type Workspace } from './api';
+import { api, currentBase, setApiLang, setConnection, setDemo, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type Thread, type Usage, type Workspace } from './api';
 import { parseCode, parseOrigin, resolveBase, type Pairing } from './pairing';
 import { applyPage, getLang, LANG_AUTO, parseLangPref, resolveLang, setLang, t as tr, type LangPref } from './i18n';
 import { clipBytes, tailBytes, textSections, readerPages, latestResponseStart, choiceNumber, readerContent, glassTextWidth, type ReaderPage } from './text';
@@ -32,7 +32,7 @@ import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './c
 import { Mail, mailColumns, imageNumbers, MAIL_ACCOUNTS_KEY, MAIL_LABELS_KEY, type ReaderContent, type ReaderPdf, type ReaderSource } from './mail';
 import { Chat, ChatReader, chatColumns, CHAT_NETWORKS_KEY, CHAT_TRANSLATE_KEY } from './chat';
 import { composeText, CURSOR, CURSOR_MARK, emptyFields, hasRecipient, MAIL_FIELDS, newSendId, sendError, type ComposeField, type ComposeFields, type MailMode } from './compose';
-import { Reader, DocReader, readerColumns, readerTitle, convertLabel, needsConfirmation, parseReaderInput, pageForPosition, positionOfPage, linkActionLabel, byteRows, uploadProblem, type LinkAction } from './reader-module';
+import { Reader, DocReader, readerColumns, readerTitle, parseReaderInput, pageForPosition, positionOfPage, linkActionLabel, byteRows, uploadProblem, choiceLabel, isCloudEngine, isConvertEngine, pdfEngineLabel, pdfSettingLabel, pdfSettingMenuLabel, pdfSettingNote, convertingText, type LinkAction } from './reader-module';
 
 // 画面 576x288。上に見出し(テキスト)、下に本文(リスト or テキスト)の2段構成で統一する。
 const HEAD = { containerID: 1, containerName: 'head', xPosition: 0, yPosition: 0, width: 576, height: 36 };
@@ -304,7 +304,7 @@ let chatTranslate = false;
 let chatFeatures: ChatFeatures = { transcribe: true, translate: true };
 let orcaAvailable = true;
 const translating = () => chatTranslate && chatFeatures.translate;
-function applyCapabilities(capabilities: { chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; imageRead?: boolean; imageLabels?: boolean; orca?: boolean } | null) {
+function applyCapabilities(capabilities: { chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean } | null) {
   if (capabilities) {
     readerDocs.setEngines(capabilities.readerEngines);
     readerDocs.setLinks(capabilities.readerArchive);
@@ -312,6 +312,12 @@ function applyCapabilities(capabilities: { chatFeatures?: ChatFeatures; readerEn
     if (readerDocs.setFiles(capabilities.readerFiles)) phone?.render();
     // 'Send to HUD Desk' (2026-11-30): the phone's Reader card shows the bookmark section when offered.
     if (readerDocs.setPages(capabilities.readerPage)) phone?.render();
+    // The 'PDF conversion' setting (2026-11-30): offered with readerPdfEngines; the setting itself is read
+    // from the bridge once it is (the phone's Settings tab and the Reader list's menu show it).
+    if (readerDocs.setPdfOptions(capabilities.readerPdfEngines)) {
+      phone?.render();
+      if (readerDocs.pdfOptions) void readerDocs.readPdfSetting().then(changed => { if (changed) phone?.render(); });
+    }
   }
   imageReadOffered = capabilities?.imageRead !== false;
   imageLabelsOffered = capabilities?.imageLabels === true;
@@ -1871,8 +1877,11 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
   // The engines can change while the app runs (Marker installed, a CLI signed in): read them again
   // in the background, as Chat does for its features; the next document's menu uses them.
   if (!mounted) void api.capabilities().then(applyCapabilities, () => {});
+  // The 'PDF conversion' setting for the list's menu row (2026-11-30), read beside the list.
+  const setting = !mounted && readerDocs.pdfOptions ? readerDocs.readPdfSetting() : null;
   try {
     let result = await readerDocs.list(page);
+    if (setting && await setting) phone?.render();
     // A removed document can empty the last page.
     while (page > 0 && !result.items.length && !result.hasMore && active()) result = await readerDocs.list(--page);
     if (!active()) return;
@@ -1893,7 +1902,10 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
       // menu'): a hold on a document's row, or the Delete row of the long-press menu, opens the Yes/No
       // screen for the document under the cursor. The firmware menu is registered with the page, so its
       // row cannot name the row the cursor moves to: the Yes/No screen names the document.
-      menuActions: [refresh, { id: DELETE_LIST_MENU_ID, label: tr('readerDelete'), run: (up?: Up) => askDeleteAt(items, up) }],
+      menuActions: [refresh, { id: DELETE_LIST_MENU_ID, label: tr('readerDelete'), run: (up?: Up) => askDeleteAt(items, up) },
+        // 'PDFs: Local' (2026-11-30): the 'PDF conversion' setting, when the bridge has it; opens its picker.
+        ...(readerDocs.pdfOptions && readerDocs.pdfSetting
+          ? [{ id: PDF_SETTING_MENU_ID, label: pdfSettingMenuLabel(readerDocs.pdfSetting), run: (up?: Up) => showPdfSetting(up) }] : [])],
       onHold: () => { void askDeleteAt(items); },
       ...(moved >= 0 ? { keepRow: moved + 1 } : {}),
       onPick: i => { if (items[i]) void openDocument(items[i]); },
@@ -1919,6 +1931,8 @@ async function openDocument(item: ReaderItem) {
   visit({ key: `reader:${item.id}`, label: readerTitle(item), module: 'reader', open: () => openDocument(item) }, true);
   // A failed link with no text: its reason and Fetch again / Save to Wayback…, not an empty page.
   if (readerDocs.opensOnActions(item)) return showFailedLink(item);
+  // A PDF waiting for the user's choice of engine (2026-11-30, 'Ask each time'): the choice page.
+  if (item.status === 'waiting') return showConvertChoice(item, () => readerHome());
   const owner = current;
   const revision = moduleRevision;
   const doc = new DocReader(item);
@@ -1943,10 +1957,14 @@ function savePlace(s: TextScreen) {
   s.reader.turned(positionOfPage(s.text, s.shownText ?? s.text, readerLayout(s), s.offset ?? 0));
 }
 
-// Long-press menu rows of a document: for a PDF, each engine the bridge offers but the one that made
-// its text; then Remove. Claude and Codex, and Remove, ask first on a page of their own.
-const CONVERT_MENU_ID: Record<ReaderConvertEngine, number> = { marker: 1110, claude: 1111, codex: 1112, text: 1113 };
+// Long-press menu rows of a document: a link's Fetch again (and Save to Wayback…), for a PDF one
+// 'Convert…' row (2026-11-30) that opens the choice page, then Delete (it asks Yes/No first). The
+// per-engine rows of before ('Convert with Claude') became one row: with the local/cloud label each
+// was too wide for the glasses menu ('Convert with Claude (cloud)' 234 px of 210).
+const CONVERT_MENU_ID = 1110;
 const DELETE_MENU_ID = 1114;
+// 'PDFs: Local' in the Reader list's menu (2026-11-30): the 'PDF conversion' setting.
+const PDF_SETTING_MENU_ID = 1119;
 const DELETE_LIST_MENU_ID = 1117;
 // A link document (2026-11-30): Fetch again, and for a failed one Save to Wayback… (it asks first).
 const LINK_MENU_ID: Record<LinkAction, number> = { refetch: 1115, archive: 1116 };
@@ -1954,11 +1972,8 @@ function documentMenu(screen: TextScreen, doc: DocReader) {
   return [
     ...readerDocs.linkActions(doc.item).map(action => ({ id: LINK_MENU_ID[action], label: linkActionLabel(action),
       run: (up?: Up) => runLinkAction(doc.item, action, screen, up) })),
-    ...readerDocs.choices(doc.item).map(engine => ({ id: CONVERT_MENU_ID[engine], label: convertLabel(engine),
-      run: (up?: Up) => needsConfirmation(engine)
-        ? confirmDocument(screen, convertLabel(engine), `${tr(engine === 'claude' ? 'readerSendsClaude' : 'readerSendsCodex')}\n\n${tr('readerConfirmHint')}`,
-          () => convertDocument(doc.item, engine), up)
-        : convertDocument(doc.item, engine) })),
+    ...(readerDocs.choices(doc.item).length
+      ? [{ id: CONVERT_MENU_ID, label: tr('readerConvertMenu'), run: (up?: Up) => showConvertChoice(doc.item, up ?? (() => show(screen))) }] : []),
     { id: DELETE_MENU_ID, label: tr('readerDelete'), run: (up?: Up) => askDelete(doc.item, up ?? (() => show(screen))) },
   ];
 }
@@ -2009,19 +2024,113 @@ function confirmDocument(reader: Screen, title: string, text: string, run: () =>
 }
 
 // Glasses and phone share these: the bridge call, then the Reader list on the glasses (when it is on
-// screen) and the phone card drawn again. A glasses action ends on the Reader list with a note in
-// row 0's count; a failure shows its reason on a page of its own.
+// screen) and the phone card drawn again. A glasses conversion (picked on the choice page) then shows
+// 'Converting with Claude (cloud)…' and opens the document once it is ready (double-click: the list);
+// a failure shows its reason on a page of its own.
 async function convertDocument(item: ReaderItem, engine: ReaderConvertEngine, fromPhone = false) {
   try {
     if (!readerDocs.choices(item).includes(engine)) throw new Error(tr('readerEngineUnavailable'));
     const result = await api.reader.convert(item.id, engine);
     if (!result.ok) throw new Error(tr('readerNotDone'));
     item.status = 'converting';
+    item.convertingWith = engine;
   } catch (e) {
-    if (!fromPhone) await show({ kind: 'text', title: convertLabel(engine), text: tr('error', (e as Error).message), onBack: () => readerHome(), onClick: () => readerHome() });
+    if (!fromPhone) await show({ kind: 'text', title: pdfEngineLabel(engine), text: tr('error', (e as Error).message), onBack: () => readerHome(), onClick: () => readerHome() });
     throw e;
   } finally { readerChanged(fromPhone); }
-  if (!fromPhone) { await readerHome(); listToast(tr('readerConverting')); }
+  if (!fromPhone) await openWhenReady(item.id);
+}
+
+// The choice page (2026-11-30): how to convert a PDF, for a waiting one ('Ask each time') and from a
+// document's 'Convert…' row. A native text picker: the title (up to 2 rows), its state ('Waiting for a
+// choice', 'Failed: ...', or 'Made with Text layer (local)'), 'Convert this PDF with:', a blank row,
+// then one row per engine the bridge offers, local first: 'Marker · local, free', 'Text layer · local,
+// free', 'Claude · cloud: Anthropic', 'Codex · cloud: OpenAI' (the engine of the current text left out).
+// The cursor starts on the first local engine (coordinator, 2026-11-30: a stray click never sends a PDF
+// to the cloud); with no local engine left, on a 'Cancel' row first. A click converts at once: the row
+// says where the PDF goes, so Claude and Codex ask nothing more. Double-click goes `back`; a hold
+// deletes, as in a document.
+const CHOICE_TITLE_ROWS = 2, CHOICE_STATE_ROWS = 2;
+function showConvertChoice(item: ReaderItem, back: () => unknown): Promise<void> {
+  const engines = readerDocs.choices(item);
+  const goBack = () => { void Promise.resolve(back()).catch(e => diag((e as Error).message)); };
+  const state = item.status === 'waiting' ? (item.error ? `${tr('readerWaitingChoice')}: ${item.error}` : tr('readerWaitingChoice'))
+    : item.status === 'failed' ? tr('readerFailed', item.error || tr('readerNotDone'))
+      : isConvertEngine(item.engine) ? tr('readerMadeWith', pdfEngineLabel(item.engine)) : '';
+  const lead = [...byteRows(readerTitle(item), 48, CHOICE_TITLE_ROWS), ...(state ? byteRows(state, 48, CHOICE_STATE_ROWS) : []), tr('readerChooseLead'), ''];
+  const cancelRow = !engines.some(engine => !isCloudEngine(engine));
+  const rows = [...(cancelRow ? [tr('cancel')] : []), ...engines.map(choiceLabel)];
+  const at = lead.length;
+  let converting = false;
+  const screen: Screen = {
+    kind: 'list', textPicker: true, title: ' ', items: [...lead, ...rows], headings: lead.map((_, i) => i),
+    selected: at, paintedSelection: at,
+    onPreviousPage: async () => {}, onNextPage: async () => {},
+    onPick: i => {
+      const row = i - lead.length - (cancelRow ? 1 : 0);
+      if (cancelRow && i === lead.length) { goBack(); return; }
+      const engine = engines[row];
+      if (!engine || converting) return;
+      converting = true;
+      void convertDocument(item, engine).catch(e => diag((e as Error).message)).finally(() => { converting = false; });
+    },
+    onBack: goBack,
+    onHold: () => { void askDelete(item, () => show(screen)); },
+  };
+  return show(screen);
+}
+
+// The 'PDF conversion' setting on the glasses (2026-11-30): 'PDFs: Local' in the Reader list's menu
+// opens this picker: 'PDF conversion', a blank row, then each setting the bridge offers (with ' ✓' on
+// the current one, where the cursor starts). Local, text layer and Ask are saved at once; Claude and
+// Codex first show what they send where (click uses it, double-click goes back). Saving returns to the
+// Reader list with 'Saved' in row 0. It applies to PDFs added from now on.
+function showPdfSetting(up?: Up): Promise<void> {
+  const choices = readerDocs.pdfChoices();
+  const lead = [tr('readerPdfSetting'), ''];
+  // A saved Claude or Codex whose CLI is gone is listed by its name and ✓ alone: with '(not available
+  // on the PC)' the row passes the picker's 48 bytes. New PDFs then wait with that reason, and choosing
+  // it again answers 'engine not available'; the phone's list says it in full.
+  const label = (setting: ReaderPdfSetting) => setting === readerDocs.pdfSetting ? `${pdfSettingLabel(setting)} ✓` : pdfSettingLabel(setting);
+  const at = lead.length + Math.max(0, choices.indexOf(readerDocs.pdfSetting ?? 'local'));
+  const back = () => { void Promise.resolve(up ? up() : readerHome()).catch(e => diag((e as Error).message)); };
+  let saving = false;
+  const save = async (setting: ReaderPdfSetting) => {
+    try {
+      await readerDocs.savePdfSetting(setting);
+    } catch (e) {
+      await show({ kind: 'text', title: tr('readerPdfSetting'), text: tr('error', (e as Error).message), onBack: () => readerHome(), onClick: () => readerHome() });
+      return;
+    }
+    phone?.render();
+    await readerHome();
+    listToast(tr('readerPdfSaved'));
+  };
+  const screen: Screen = {
+    kind: 'list', textPicker: true, title: ' ', items: [...lead, ...choices.map(label)], headings: lead.map((_, i) => i),
+    selected: at, paintedSelection: at,
+    onPreviousPage: async () => {}, onNextPage: async () => {},
+    onPick: i => {
+      const setting = choices[i - lead.length];
+      if (!setting || saving) return;
+      if (setting === 'claude' || setting === 'codex') {
+        void confirmDocument(screen, pdfSettingLabel(setting), `${pdfSettingNote(setting)}\n\n${tr('readerPdfConfirmHint')}`, () => save(setting));
+        return;
+      }
+      saving = true;
+      void save(setting).catch(e => diag((e as Error).message)).finally(() => { saving = false; });
+    },
+    onBack: back,
+  };
+  return show(screen);
+}
+// The phone's Settings tab (2026-11-30): the same setting, saved on the bridge. The glasses' Reader list,
+// when on screen, is built again (the firmware keeps a page's menu until the page is rebuilt, so an
+// in-place refresh would keep the old 'PDFs: ...' row), on the same page and row.
+async function setPdfSetting(setting: ReaderPdfSetting) {
+  await readerDocs.savePdfSetting(setting);
+  const s = current;
+  if (s?.kind === 'list' && s.module === 'reader' && !modulePending) void readerHome(positions.reader.page, positions.reader.cursor);
 }
 // Fetch again or Save to Wayback (the caller has asked for Save to Wayback first). The list on the
 // glasses then shows the document converting, with 'Fetching again…' or 'Saving to Wayback…' in
@@ -2136,7 +2245,8 @@ async function openWhenReady(id: string) {
     if (waiting && current !== waiting) return;
     if (item.status !== 'converting') { await openDocument(item); return; }
     if (!waiting) {
-      waiting = { kind: 'text', title: readerTitle(item), text: tr('readerDocConverting'), onBack: () => { void readerHome(); }, onClick: () => {} };
+      // 'Converting with Claude (cloud)…' when the bridge says which engine runs it (2026-11-30).
+      waiting = { kind: 'text', title: readerTitle(item), text: convertingText(item.convertingWith), onBack: () => { void readerHome(); }, onClick: () => {} };
       await show(waiting);
     }
     await new Promise(resolve => setTimeout(resolve, READER_WAIT_MS));
@@ -4051,6 +4161,9 @@ async function main() {
     },
     readerList: page => readerDocs.list(page),
     readerChoices: item => readerDocs.choices(item),
+    // The 'PDF conversion' setting (2026-11-30): null when the bridge has none.
+    pdfSetting: () => readerDocs.pdfOptions ? { value: readerDocs.pdfSetting, options: readerDocs.pdfOptions, choices: readerDocs.pdfChoices() } : null,
+    setPdfSetting: setting => setPdfSetting(setting),
     addToReader: value => addDocument(value),
     convertDocument: (item, engine) => convertDocument(item, engine, true),
     deleteDocument: item => deleteDocument(item, true),

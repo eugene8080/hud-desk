@@ -671,7 +671,9 @@ function readerDocText(paragraphs = 60) {
 // pages: the bridge offers 'Send to HUD Desk' (capabilities.readerPage, 2026-11-30).
 // deletes: the bridge has POST /api/reader/delete (capabilities.readerDelete, 2026-11-30); files: PDFs
 // from Chat and Email and uploads (capabilities.readerFiles, 2026-11-30).
-function readerFixture({ engines = { text: true, marker: true, claude: true, codex: false }, archive = false, pages = false, deletes = false, files = false } = {}) {
+// pdfSettings: the bridge's 'PDF conversion' options (capabilities.readerPdfEngines, 2026-11-30); setting: the saved one.
+function readerFixture({ engines = { text: true, marker: true, claude: true, codex: false }, archive = false, pages = false, deletes = false, files = false,
+  pdfSettings = null, setting = 'local' } = {}) {
   const now = Date.now();
   const handbook = readerDocText();
   const texts = { 'doc-handbook': handbook, 'doc-journal': 'Keeping a field journal\n\nWrite the date, the place and the weather first.', 'doc-scan': '' };
@@ -685,7 +687,8 @@ function readerFixture({ engines = { text: true, marker: true, claude: true, cod
       status: 'ready', engine: 'plain', opened: true, position: 0, length: 10 })),
   ];
   for (const row of items) texts[row.id] ??= `Note text for ${row.title}.`;
-  const calls = { list: [], doc: [], add: [], position: [], convert: [], remove: [], refetch: [], archive: [], bookmarklet: [], delete: [], upload: [] };
+  const calls = { list: [], doc: [], add: [], position: [], convert: [], remove: [], refetch: [], archive: [], bookmarklet: [], delete: [], upload: [], settings: [] };
+  const prefs = { pdfEngine: setting };
   const reader = {
     list: async page => {
       calls.list.push(page);
@@ -702,7 +705,15 @@ function readerFixture({ engines = { text: true, marker: true, claude: true, cod
     },
     add: async input => { calls.add.push(input); return { ok: true, id: 'doc-new' }; },
     position: async (id, position) => { calls.position.push([id, position]); const row = items.find(entry => entry.id === id); row.position = position; row.opened = true; return { ok: true }; },
-    convert: async (id, engine) => { calls.convert.push([id, engine]); items.find(entry => entry.id === id).status = 'converting'; return { ok: true, status: 'converting' }; },
+    convert: async (id, engine) => { calls.convert.push([id, engine]); Object.assign(items.find(entry => entry.id === id), { status: 'converting', convertingWith: engine }); return { ok: true, status: 'converting' }; },
+    // The 'PDF conversion' setting (2026-11-30): a cloud engine the fixture's engines lack answers 409.
+    settings: async () => { calls.settings.push(['get']); return { ok: true, pdfEngine: prefs.pdfEngine, options: pdfSettings ?? [] }; },
+    setSettings: async value => {
+      calls.settings.push(['set', value]);
+      if (!(pdfSettings ?? []).includes(value)) throw new Error('engine not available');
+      prefs.pdfEngine = value;
+      return { ok: true, pdfEngine: value, options: pdfSettings };
+    },
     remove: async id => { calls.remove.push(id); items.find(entry => entry.id === id).removed = true; return { ok: true }; },
     refetch: async id => { calls.refetch.push(id); items.find(entry => entry.id === id).status = 'converting'; return { ok: true, status: 'converting' }; },
     archive: async id => { calls.archive.push(id); items.find(entry => entry.id === id).status = 'converting'; return { ok: true, status: 'converting' }; },
@@ -713,9 +724,9 @@ function readerFixture({ engines = { text: true, marker: true, claude: true, cod
     bookmarklet: async origin => { calls.bookmarklet.push(['get', origin]); return { ok: true, origin, code: `javascript:fixture-${calls.bookmarklet.length}` }; },
     newBookmarklet: async origin => { calls.bookmarklet.push(['new', origin]); return { ok: true, origin, code: `javascript:fixture-new-${calls.bookmarklet.length}` }; },
   };
-  return { reader, calls, items, texts, engines, archive, pages, deletes, files };
+  return { reader, calls, items, texts, engines, archive, pages, deletes, files, pdfSettings, prefs };
 }
-const readerHarness = (fixture, extra = {}) => moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: fixture.engines, ...(fixture.archive ? { readerArchive: true } : {}), ...(fixture.pages ? { readerPage: true } : {}), ...(fixture.deletes ? { readerDelete: true } : {}), ...(fixture.files ? { readerFiles: true } : {}) },
+const readerHarness = (fixture, extra = {}) => moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: fixture.engines, ...(fixture.archive ? { readerArchive: true } : {}), ...(fixture.pages ? { readerPage: true } : {}), ...(fixture.deletes ? { readerDelete: true } : {}), ...(fixture.files ? { readerFiles: true } : {}), ...(fixture.pdfSettings ? { readerPdfEngines: fixture.pdfSettings } : {}) },
   storage: { module: 'reader', ...(extra.storage ?? {}) }, reader: fixture.reader, ...extra.options });
 const readerRows = h => container(h, 'body').content.split('\n').map(row => row.trim());
 // The native reader's pages of a document, as main.ts readerLayout cuts them (no canvas in the
@@ -811,8 +822,9 @@ test('Reader: the same saved place opens on its page in a pixel font (Terminus)'
   const at = readerModuleExports.pageForPosition(handbook, shown, pages, docs.items[1].position);
   assert.notEqual(at, readerModuleExports.pageForPosition(handbook, handbook, nativeDocPages(handbook), docs.items[1].position), 'a different page number than native');
   await h.pickRow(2);
-  // The tiles drawn are that page with the page counter, no turn background (Dim replies -> None).
-  const expected = fineExports.renderFineScreen(pages[at], 'terminus', { left: ' ', right: `Pg${at + 1}/${pages.length}` }, 15, 'none', true);
+  // The tiles drawn are that page with the page counter, no turn background (Dim replies -> None), and
+  // the PDF's engine on the left of the status row (2026-11-30).
+  const expected = fineExports.renderFineScreen(pages[at], 'terminus', { left: 'Text layer (local)', right: `Pg${at + 1}/${pages.length}` }, 15, 'none', true);
   assert.equal(JSON.stringify(sentFineTiles(h)), JSON.stringify(expected));
   // A page turn saves the next page's first character after the pause; leaving saves nothing more.
   await h.scroll('down');
@@ -847,25 +859,29 @@ test('Reader: page turns save the place once after a pause; leaving saves a pend
   assert.equal(container(h, 'body').content, pages[at + 2].text);
 });
 
-test('Reader menu: Font, Background, App brightness, then a PDF\'s offered engines but its own, then Delete', async () => {
+// 2026-11-30: one 'Convert…' row (the per-engine rows with '(local)' and '(cloud)' were too wide for the
+// glasses menu: 'Convert with Claude (cloud)' 234 px of 210); it opens the choice page.
+test('Reader menu: Font, Background, App brightness, then Convert… for a PDF with another engine offered, then Delete', async () => {
   const labels = h => Array.from(h.pages.at(-1).menuObject.menuItems, item => item.itemName);
+  const ids = h => Array.from(h.pages.at(-1).menuObject.menuItems, item => item.itemID);
   const docs = readerFixture({ engines: { text: true, marker: true, claude: true, codex: false } });
   const h = await readerHarness(docs);
   await h.pickRow(2); // the handbook: a PDF made from its text layer
-  assert.deepEqual(labels(h).slice(3), ['Convert with Marker', 'Convert with Claude', 'Delete']);
+  assert.deepEqual(labels(h).slice(3), ['Convert…', 'Delete']);
+  assert.deepEqual(ids(h).slice(3), [1110, 1114]);
   assert.match(labels(h)[0], /^Font: /);
   await h.back();
   await h.pickRow(1); // an article: Delete only
   assert.deepEqual(labels(h).slice(3), ['Delete']);
   await h.back();
-  await h.pickRow(3); // a failed scan: every engine offered (no current one), and its reason as the text
+  await h.pickRow(3); // a failed scan: its reason as the text, Convert… offered
   assert.match(container(h, 'body').content, /^Not converted: scanned PDF: no text layer$/);
-  assert.deepEqual(labels(h).slice(3), ['Convert with Marker', 'Convert with Claude', 'Convert with text layer', 'Delete']);
+  assert.deepEqual(labels(h).slice(3), ['Convert…', 'Delete']);
   // Codex offered, Marker not: the bridge's engines decide.
   const other = readerFixture({ engines: { text: true, marker: false, claude: false, codex: true } });
   const h2 = await readerHarness(other);
   await h2.pickRow(2);
-  assert.deepEqual(labels(h2).slice(3), ['Convert with Codex', 'Delete']);
+  assert.deepEqual(labels(h2).slice(3), ['Convert…', 'Delete']);
   // A bridge without readerEngines: the text layer only (here the current engine), so Delete alone.
   const old = readerFixture({ engines: null });
   const h3 = await readerHarness(old);
@@ -873,36 +889,48 @@ test('Reader menu: Font, Background, App brightness, then a PDF\'s offered engin
   assert.deepEqual(labels(h3).slice(3), ['Delete']);
 });
 
-test('Reader: Claude and Codex ask first (click converts, double-click cancels); Marker converts at once; Delete asks Yes/No', async () => {
+// The choice page (coordinator, 2026-11-30: 'One Convert… row opening the choice page ..., the current
+// engine left out, local/cloud said on each row, no second confirmation. Keep the cursor on the first
+// local engine when the page opens, so a stray click never sends a PDF to the cloud.')
+const choiceRows = h => container(h, 'body').content.split('\n');
+test('Reader Convert…: the choice page says local or cloud on each row, the cursor on the first local engine; a click converts at once and the document opens when ready', async () => {
   const docs = readerFixture({ engines: { text: true, marker: true, claude: true, codex: true } });
   const h = await readerHarness(docs);
   await h.pickRow(2);
-  await h.menu(1111); // Convert with Claude
-  assert.equal(container(h, 'head').content, 'Convert with Claude');
-  assert.match(container(h, 'body').content, /Anthropic through your Claude Code login on the PC/);
-  assert.match(container(h, 'body').content, /Tap: convert · Double tap: cancel/);
-  assert.deepEqual(docs.calls.convert, [], 'nothing sent before the click');
+  await h.menu(1110); // Convert…
+  assert.deepEqual(choiceRows(h), ['Trail handbook', 'Made with Text layer (local)', 'Convert this PDF with:', '',
+    '> Marker · local, free', '  Claude · cloud: Anthropic', '  Codex · cloud: OpenAI']);
+  // A stray click: the local engine. Double-click instead goes back to the document, nothing sent.
   await h.back();
   assert.ok(readerOpen(h), 'double-click returns to the document');
   assert.deepEqual(docs.calls.convert, []);
-  await h.menu(1112); // Convert with Codex
-  assert.match(container(h, 'body').content, /OpenAI through your Codex login on the PC/);
+  // Claude: swipe down once, click. No second page: the row says where the PDF goes.
+  await h.menu(1110);
+  await h.scroll('down');
   await h.tap();
   await h.flush();
-  assert.deepEqual(docs.calls.convert, [['doc-handbook', 'codex']]);
-  // Back on the Reader list, the document converting (moving dot, 'Converting…').
-  assert.ok(container(h, 'head').content.startsWith('[Reader 2]'));
-  assert.equal(container(h, 'menu-right').content.split('\n')[1].trim(), '[PDF|Converting…]');
-  // Marker needs no confirmation.
-  docs.items[1].status = 'ready';
+  assert.deepEqual(docs.calls.convert, [['doc-handbook', 'claude']]);
+  // The converting page names the engine; it opens the document once ready (read every 2 s).
+  assert.equal(container(h, 'head').content, 'Trail handbook');
+  assert.match(container(h, 'body').content, /^Converting with Claude \(cloud\)… This document opens when it is ready\./);
+  assert.ok([...h.timeouts.values()].some(({ delay }) => delay === 2000));
+  Object.assign(docs.items[1], { status: 'ready', engine: 'claude', convertingWith: undefined });
   await h.debounce();
-  await h.pickRow(2);
+  await h.flush();
+  assert.ok(readerOpen(h), 'the document is open again');
+  assert.equal(container(h, 'voice').content, 'Claude (cloud)', 'its status row names the new engine');
+  // Marker: the first row, a click at once.
   await h.menu(1110);
+  assert.equal(choiceRows(h)[1], 'Made with Claude (cloud)');
+  assert.equal(choiceRows(h)[4], '> Marker · local, free');
+  await h.tap();
   await h.flush();
   assert.deepEqual(docs.calls.convert.at(-1), ['doc-handbook', 'marker']);
+  assert.match(container(h, 'body').content, /^Converting with Marker \(local\)…/);
   // Delete (the menu row) asks Yes/No, cursor on No; the folder file's Recycle Bin is named; only Yes
   // deletes (an older bridge without readerDelete: through Remove).
   docs.items[1].status = 'ready';
+  await h.back();
   await h.debounce();
   await h.pickRow(2);
   await h.menu(1114);
@@ -967,7 +995,7 @@ test('Reader links: the document menu offers Fetch again for a link, Save to Way
   assert.deepEqual(menuLabels(h).slice(3), ['Fetch again', 'Delete']);
   await h.back();
   await h.pickRow(4); // a folder PDF: no link actions
-  assert.deepEqual(menuLabels(h).slice(3), ['Convert with Marker', 'Convert with Claude', 'Delete']);
+  assert.deepEqual(menuLabels(h).slice(3), ['Convert…', 'Delete']);
   // An older bridge (no readerArchive): no link actions, and a failed link opens on its old note page.
   const old = linkFixture({ archive: false });
   const h2 = await readerHarness(old);
@@ -1195,6 +1223,156 @@ test('Reader list: read again every 20 s (3 s while converting); a new document 
   assert.equal(cursorRow(h), 3, 'still on Trail handbook');
   await h.menu(1001);
   assert.equal(docs.calls.list.length, reads + 2, 'Refresh reads at once');
+});
+
+const menuRowsOf = h => Array.from(h.pages.at(-1).menuObject?.menuItems ?? [], item => [item.itemID, item.itemName]);
+test('Reader Convert… with no local engine left: a Cancel row first holds the cursor, so a click sends nothing', async () => {
+  const docs = readerFixture({ engines: { text: true, marker: false, claude: true, codex: true } });
+  const h = await readerHarness(docs);
+  await h.pickRow(2); // made with the text layer; Marker is not on the PC
+  await h.menu(1110);
+  assert.deepEqual(choiceRows(h).slice(-3), ['> Cancel', '  Claude · cloud: Anthropic', '  Codex · cloud: OpenAI']);
+  await h.tap();
+  await h.flush();
+  assert.deepEqual(docs.calls.convert, []);
+  assert.ok(readerOpen(h), 'Cancel goes back to the document');
+});
+
+// 'Ask each time' (Eugene, 2026-11-30: "give the user the option to choose instead of just doing it.
+// Some people might not want to pay tokens"): the bridge leaves a new PDF waiting.
+function waitingFixture(options = {}) {
+  const docs = readerFixture({ engines: { text: true, marker: true, claude: true, codex: true }, pdfSettings: ['local', 'text', 'ask', 'claude', 'codex'], setting: 'ask', ...options });
+  docs.items.unshift({ id: 'doc-wait', title: 'Ferry timetable', kind: 'pdf', source: 'chat', addedAt: Date.now(), status: 'waiting', engine: null,
+    opened: false, position: 0, length: 0 });
+  docs.texts['doc-wait'] = '# Ferry timetable\n\nDepartures every hour from the north pier.';
+  return docs;
+}
+test('Reader Ask each time: a waiting PDF reads Waiting; opening it shows every engine, local first; double-click leaves it waiting; Claude converts at once and it opens when ready', async () => {
+  const docs = waitingFixture();
+  const h = await readerHarness(docs);
+  assert.equal(readerRows(h)[0], 'Ferry timetable');
+  assert.equal(container(h, 'menu-right').content.split('\n')[0].trim(), '[PDF|Waiting]');
+  await h.pickRow(1);
+  assert.deepEqual(choiceRows(h), ['Ferry timetable', 'Waiting for a choice', 'Convert this PDF with:', '',
+    '> Marker · local, free', '  Text layer · local, free', '  Claude · cloud: Anthropic', '  Codex · cloud: OpenAI']);
+  assert.deepEqual(docs.calls.doc, [], 'nothing to read yet');
+  // Double-click: back to the list, still waiting.
+  await h.back();
+  assert.ok(container(h, 'head').content.startsWith('[Reader'));
+  assert.deepEqual(docs.calls.convert, []);
+  assert.equal(docs.items[0].status, 'waiting');
+  // Claude: two swipes down, then a click; no second confirmation.
+  await h.pickRow(1);
+  await h.scroll('down');
+  await h.scroll('down');
+  await h.tap();
+  await h.flush();
+  assert.deepEqual(docs.calls.convert, [['doc-wait', 'claude']]);
+  assert.match(container(h, 'body').content, /^Converting with Claude \(cloud\)…/);
+  Object.assign(docs.items[0], { status: 'ready', engine: 'claude', length: 60, convertingWith: undefined });
+  await h.debounce();
+  await h.flush();
+  assert.ok(readerOpen(h));
+  assert.match(container(h, 'body').content, /Departures every hour/);
+  assert.equal(container(h, 'voice').content, 'Claude (cloud)');
+});
+
+test('Reader Ask each time: a waiting PDF whose cloud engine is missing says why; a hold deletes; the phone opens it on the choice page', async () => {
+  const docs = waitingFixture({ deletes: true });
+  docs.items[0].error = 'Claude Code is not available';
+  const h = await readerHarness(docs);
+  await h.pickRow(1);
+  // The reason wraps at the picker's 48 bytes a row (two state rows at most).
+  assert.deepEqual(choiceRows(h).slice(1, 4), ['Waiting for a choice: Claude Code is not', 'available', 'Convert this PDF with:']);
+  h.press();
+  await h.flush();
+  assert.equal(choiceRows(h)[0], 'Delete this document?');
+  await h.back();
+  assert.equal(choiceRows(h)[1], 'Waiting for a choice: Claude Code is not', 'No goes back to the choice page');
+  await h.back();
+  // From the phone: a tap on the title opens the choice page on the glasses.
+  await h.phone().openOnGlasses(docs.items[0]);
+  await h.flush();
+  assert.equal(choiceRows(h)[3], 'Convert this PDF with:');
+});
+
+test('Chat PDFs under Ask each time: the added PDF opens on the choice page instead of converting', async () => {
+  const { chat, messages } = chatFixture();
+  Object.assign(messages[0], { id: 'latest', pdfs: [{ name: 'Harbour report.pdf' }] });
+  const docs = readerFixture({ files: true, pdfSettings: ['local', 'text', 'ask'], setting: 'ask' });
+  chat.pdf = async () => {
+    docs.items.unshift({ id: 'doc-chat', title: 'Harbour report', kind: 'pdf', source: 'chat', addedAt: Date.now(), status: 'waiting',
+      engine: null, opened: false, position: 0, length: 0 });
+    return { ok: true, id: 'doc-chat', status: 'waiting', title: 'Harbour report' };
+  };
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat', 'reader'], readerEngines: docs.engines, readerFiles: true, readerPdfEngines: ['local', 'text', 'ask'] },
+    storage: { module: 'chat' }, chat, reader: docs.reader });
+  await h.pickRow(2);
+  await h.menu(1118);
+  await h.flush();
+  assert.equal(h.storage.get('module'), 'reader');
+  assert.deepEqual(choiceRows(h), ['Harbour report', 'Waiting for a choice', 'Convert this PDF with:', '',
+    '> Marker · local, free', '  Text layer · local, free', '  Claude · cloud: Anthropic']);
+  assert.deepEqual(docs.calls.convert, []);
+});
+
+// The 'PDF conversion' setting on the glasses (2026-11-30): the Reader list's menu shows it and opens its
+// picker; the phone's Settings tab shows and changes the same bridge setting.
+test('Reader PDF setting: PDFs: <setting> in the list menu; Ask saves at once; Claude shows what it sends first; an older bridge has no row', async () => {
+  const docs = readerFixture({ engines: { text: true, marker: true, claude: true, codex: false }, pdfSettings: ['local', 'text', 'ask', 'claude'] });
+  const h = await readerHarness(docs);
+  await h.flush();
+  assert.deepEqual(menuRowsOf(h).find(([id]) => id === 1119), [1119, 'PDFs: Local']);
+  await h.menu(1119);
+  assert.deepEqual(choiceRows(h), ['PDF conversion', '', '> Local: Marker, else text layer ✓', '  Text layer only', '  Ask each time', '  Claude · cloud: Anthropic']);
+  // Ask: saved at once, back on the list with 'Saved' in row 0 and the new menu row.
+  await h.scroll('down');
+  await h.scroll('down');
+  await h.tap();
+  await h.flush();
+  assert.deepEqual(docs.calls.settings.filter(([kind]) => kind === 'set'), [['set', 'ask']]);
+  assert.ok(container(h, 'head').content.startsWith('[Reader'));
+  assert.match(container(h, 'menu-count').content, /Saved$/);
+  assert.deepEqual(menuRowsOf(h).find(([id]) => id === 1119), [1119, 'PDFs: Ask']);
+  // Claude: a page says where new PDFs go and whose plan they count against; double-click saves nothing.
+  await h.menu(1119);
+  assert.equal(choiceRows(h)[4], '> Ask each time ✓');
+  await h.scroll('down');
+  await h.tap();
+  await h.flush();
+  assert.equal(container(h, 'head').content, 'Claude · cloud: Anthropic');
+  assert.match(container(h, 'body').content, /^Sends each new PDF to Anthropic through the Claude Code login on the PC\. It counts toward that plan's usage/);
+  assert.match(container(h, 'body').content, /Tap: use it · Double tap: cancel$/);
+  await h.back();
+  assert.deepEqual(docs.calls.settings.filter(([kind]) => kind === 'set'), [['set', 'ask']], 'nothing saved');
+  await h.scroll('down');
+  await h.tap();
+  await h.flush();
+  await h.tap();
+  await h.flush();
+  assert.deepEqual(docs.calls.settings.filter(([kind]) => kind === 'set').at(-1), ['set', 'claude']);
+  assert.deepEqual(menuRowsOf(h).find(([id]) => id === 1119), [1119, 'PDFs: Claude (cloud)']);
+  // The phone's Settings tab reads the same setting and its options.
+  assert.deepEqual(JSON.parse(JSON.stringify(h.phone().pdfSetting())), { value: 'claude', options: ['local', 'text', 'ask', 'claude'], choices: ['local', 'text', 'ask', 'claude'] });
+  // A bridge without the setting: no menu row, nothing for the phone.
+  const old = await readerHarness(readerFixture());
+  assert.equal(menuRowsOf(old).some(([id]) => id === 1119), false);
+  assert.equal(old.phone().pdfSetting(), null);
+  assert.deepEqual([], readerFixture().calls.settings);
+});
+
+test('Reader PDF setting from the phone: saved on the bridge, the glasses list menu follows; a missing engine is refused', async () => {
+  const docs = readerFixture({ pdfSettings: ['local', 'text', 'ask'] });
+  const h = await readerHarness(docs);
+  await h.flush();
+  await h.phone().setPdfSetting('text');
+  await h.flush();
+  assert.deepEqual(docs.calls.settings.filter(([kind]) => kind === 'set'), [['set', 'text']]);
+  assert.deepEqual(docs.calls.settings.at(-1), ['get'], 'the list page built again reads it back');
+  assert.equal(h.phone().pdfSetting().value, 'text');
+  assert.deepEqual(menuRowsOf(h).find(([id]) => id === 1119), [1119, 'PDFs: Text layer']);
+  await assert.rejects(h.phone().setPdfSetting('codex'), /engine not available/);
+  assert.equal(h.phone().pdfSetting().value, 'text', 'the old value stays');
 });
 
 // ---- PDFs from Chat and Email to the Reader, a file from the phone (Eugene, 2026-11-30: 'if I have
@@ -5829,8 +6007,9 @@ test('Tables fitted: a Reader document in Terminus opens at its place in the fit
   const at = readerModuleExports.pageForPosition(doc, terminus.shown, terminus.pages, position);
   assert.match(terminus.pages[at].text, /^Operating/m, 'the page shows the row of the saved place');
   await h.pickRow(2);
+  // The handbook is a PDF from the text layer: its status row names the engine (pdf-engine, 2026-11-30).
   const tiles = (font, { pages }, page) => JSON.stringify(fineExports.renderFineScreen(pages[page], font,
-    { left: ' ', right: `Pg${page + 1}/${pages.length}` }, 15, 'none', true));
+    { left: 'Text layer (local)', right: `Pg${page + 1}/${pages.length}` }, 15, 'none', true));
   assert.equal(JSON.stringify(sentFineTiles(h)), tiles('terminus', terminus, at));
   // Scientifica from the phone: the stored text is fitted again for its 114 columns, on the page that
   // holds the first character of the Terminus page.

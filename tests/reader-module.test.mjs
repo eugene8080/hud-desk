@@ -63,11 +63,15 @@ test('Phone input: a link alone is a link, anything else text with its first lin
   assert.equal(reader.parseReaderInput('t'.repeat(500)).title.length, 120);
 });
 
-test('Convert choices: PDFs only, engines the bridge offers, never the current one, none while converting', () => {
+test('Convert choices: PDFs only, engines the bridge offers, local first, never the current one, none while converting', () => {
   const all = { text: true, marker: true, claude: true, codex: true };
+  // Local engines first (2026-11-30): the choice page's cursor starts on the first row.
   assert.deepEqual([...reader.convertChoices(item({ engine: 'text' }), all)], ['marker', 'claude', 'codex']);
-  assert.deepEqual([...reader.convertChoices(item({ engine: 'marker' }), all)], ['claude', 'codex', 'text']);
-  assert.deepEqual([...reader.convertChoices(item({ engine: null, status: 'failed' }), all)], ['marker', 'claude', 'codex', 'text']);
+  assert.deepEqual([...reader.convertChoices(item({ engine: 'marker' }), all)], ['text', 'claude', 'codex']);
+  assert.deepEqual([...reader.convertChoices(item({ engine: null, status: 'failed' }), all)], ['marker', 'text', 'claude', 'codex']);
+  // A PDF waiting for a choice: every engine offered.
+  assert.deepEqual([...reader.convertChoices(item({ engine: null, status: 'waiting', length: 0 }), all)], ['marker', 'text', 'claude', 'codex']);
+  assert.deepEqual([...reader.convertChoices(item({ engine: null, status: 'waiting', length: 0 }), { text: true, marker: false, claude: false, codex: true })], ['text', 'codex']);
   assert.deepEqual([...reader.convertChoices(item({ engine: 'text' }), { text: true, marker: false, claude: true, codex: false })], ['claude']);
   assert.deepEqual([...reader.convertChoices(item({ status: 'converting' }), all)], []);
   for (const kind of ['article', 'text', 'markdown']) assert.deepEqual([...reader.convertChoices(item({ kind, engine: 'plain' }), all)], [], kind);
@@ -107,7 +111,86 @@ test('Link actions: Fetch again for a link in any state but converting, Save to 
   assert.equal(reader.linkActionLabel('archive'), 'Save to Wayback…');
   assert.deepEqual(['refetch', 'archive', 'marker', 'text', 'claude', 'codex', 'delete'].map(reader.docAsksFirst),
     [false, true, false, false, true, true, true]);
-  assert.deepEqual(['refetch', 'archive', 'delete', 'marker'].map(reader.docActionLabel), ['Fetch again', 'Save to Wayback…', 'Delete', 'Convert with Marker']);
+  // The phone's Convert buttons name where the engine runs (2026-11-30).
+  assert.deepEqual(['refetch', 'archive', 'delete', 'marker', 'text', 'claude', 'codex'].map(reader.docActionLabel),
+    ['Fetch again', 'Save to Wayback…', 'Delete', 'Convert with Marker (local)', 'Convert with text layer (local)', 'Convert with Claude (cloud)', 'Convert with Codex (cloud)']);
+});
+
+// Eugene, 2026-11-30: "It's also not clear what is doing the PDF transcription, whether it's the local
+// AI, cloud, or codecs. I think you need to give the user the option to choose instead of just doing it."
+test('PDF engines: each label says local or cloud; the choice rows say where the PDF goes; a waiting PDF reads Waiting', () => {
+  assert.deepEqual(['marker', 'text', 'claude', 'codex'].map(reader.pdfEngineLabel),
+    ['Marker (local)', 'Text layer (local)', 'Claude (cloud)', 'Codex (cloud)']);
+  assert.deepEqual(['marker', 'text', 'claude', 'codex'].map(reader.choiceLabel),
+    ['Marker · local, free', 'Text layer · local, free', 'Claude · cloud: Anthropic', 'Codex · cloud: OpenAI']);
+  assert.deepEqual(['marker', 'text', 'claude', 'codex', 'readability', 'plain', null].map(reader.isConvertEngine), [true, true, true, true, false, false, false]);
+  assert.deepEqual(['marker', 'text', 'claude', 'codex'].map(reader.isCloudEngine), [false, false, true, true]);
+  const now = Date.parse('2026-11-30T02:00:00Z'), zone = 'Asia/Hong_Kong';
+  const waiting = reader.readerColumns(item({ status: 'waiting', engine: null, length: 0 }), { now, zone });
+  assert.equal(waiting.right, '[PDF|Waiting]');
+  assert.equal(waiting.busy, false, 'no moving dot: nothing runs');
+  // The converting page names the engine when the bridge says which.
+  assert.equal(reader.convertingText('claude'), 'Converting with Claude (cloud)… This document opens when it is ready. Double tap to go back to the list.');
+  assert.equal(reader.convertingText(undefined), 'Converting… This document opens when it is ready. Double tap to go back to the list.');
+});
+
+test('The PDF conversion setting: options from the bridge, a saved one it no longer offers still listed, labels and notes', async () => {
+  assert.deepEqual([...reader.PDF_SETTINGS], ['local', 'text', 'ask', 'claude', 'codex']);
+  assert.equal(reader.parsePdfOptions(undefined), null, 'a bridge without the setting');
+  assert.deepEqual([...reader.parsePdfOptions(['codex', 'ask', 'local', 'bogus', 'text'])], ['local', 'text', 'ask', 'codex']);
+  assert.equal(reader.parsePdfSetting({ pdfEngine: 'ask' }), 'ask');
+  assert.equal(reader.parsePdfSetting({ pdfEngine: 'gpt' }), null);
+  assert.deepEqual([...reader.PDF_SETTINGS.map(reader.pdfSettingLabel)],
+    ['Local: Marker, else text layer', 'Text layer only', 'Ask each time', 'Claude · cloud: Anthropic', 'Codex · cloud: OpenAI']);
+  assert.deepEqual([...reader.PDF_SETTINGS.map(reader.pdfSettingMenuLabel)],
+    ['PDFs: Local', 'PDFs: Text layer', 'PDFs: Ask', 'PDFs: Claude (cloud)', 'PDFs: Codex (cloud)']);
+  assert.match(reader.pdfSettingNote('claude'), /Anthropic through the Claude Code login on the PC\. It counts toward that plan's usage; with an API key it is paid per token\./);
+  assert.match(reader.pdfSettingNote('codex'), /OpenAI through the Codex login/);
+  assert.match(reader.pdfSettingNote('local'), /^Free, on this PC/);
+  // The Reader object: read and save through the bridge.
+  const calls = [];
+  let saved = 'claude';
+  const api = {
+    settings: async () => { calls.push(['get']); return { ok: true, pdfEngine: saved, options: ['local', 'text', 'ask'] }; },
+    setSettings: async value => { calls.push(['set', value]); saved = value; return { ok: true, pdfEngine: value, options: ['local', 'text', 'ask', 'codex'] }; },
+  };
+  const docs = new (readerModule(api).Reader)();
+  assert.equal(await docs.readPdfSetting(), false, 'not read from a bridge without the setting');
+  assert.deepEqual(calls, []);
+  assert.equal(docs.setPdfOptions(['local', 'text', 'ask']), true);
+  assert.equal(docs.setPdfOptions(['local', 'text', 'ask']), false, 'unchanged');
+  assert.equal(await docs.readPdfSetting(), true);
+  assert.equal(docs.pdfSetting, 'claude');
+  // Claude's CLI is gone: still listed (so the user sees what is set), after the options.
+  assert.deepEqual([...docs.pdfChoices()], ['local', 'text', 'ask', 'claude']);
+  await docs.savePdfSetting('ask');
+  assert.deepEqual(calls.at(-1), ['set', 'ask']);
+  assert.equal(docs.pdfSetting, 'ask');
+  assert.deepEqual([...docs.pdfChoices()], ['local', 'text', 'ask', 'codex'], 'the answer\'s options');
+  // A bridge that loses the setting: nothing offered.
+  docs.setPdfOptions(undefined);
+  assert.equal(docs.pdfSetting, null);
+});
+
+test('A PDF\'s status row names its engine (local or cloud); place not saved takes its place; other documents show nothing', async () => {
+  const docsFor = (doc, position = async () => ({ ok: true })) => readerModule({ doc: async () => doc, position });
+  for (const [engine, label] of [['marker', 'Marker (local)'], ['text', 'Text layer (local)'], ['claude', 'Claude (cloud)'], ['codex', 'Codex (cloud)']]) {
+    const module = docsFor({ ok: true, id: 'doc', title: 'T', text: 'Body', engine, position: 0, kind: 'pdf' });
+    const doc = new module.DocReader(item({ engine: 'text', opened: true }));
+    assert.equal(doc.statusText(), ' ', 'nothing before the text is on screen');
+    await doc.load();
+    assert.equal(doc.statusText(), label, engine);
+  }
+  const article = docsFor({ ok: true, id: 'doc', title: 'T', text: 'Body', engine: 'readability', position: 0, kind: 'article' });
+  const page = new article.DocReader(item({ kind: 'article', engine: 'readability', opened: true }));
+  await page.load();
+  assert.equal(page.statusText(), ' ');
+  const failing = docsFor({ ok: true, id: 'doc', title: 'T', text: 'Body', engine: 'marker', position: 0, kind: 'pdf' }, async () => { throw new Error('offline'); });
+  const doc = new failing.DocReader(item({ engine: 'marker', opened: true }));
+  await doc.load();
+  doc.turned(5, true);
+  await doc.flush();
+  assert.equal(doc.statusText(), 'place not saved');
 });
 
 // A file from the phone (2026-11-30): PDF, text or Markdown by extension, up to 50 MB.
