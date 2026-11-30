@@ -73,7 +73,9 @@ retry delay) and OpenRouter 402 (no credits) vs 429 in the shown reason and the 
 prompt, no key). Eugene asked for model dropdowns for every engine (Claude, Codex, Cursor, OpenRouter
 curated chat models filtered by OpenRouter's public list, 'Other…'): sent as the worker's next task (dispatch
 ctx_1f231bb9a05a). 624 tests, 623 pass, 1 skipped by design (after the release edits); beta 1.0.138 CLI
-verified 479,400 B; prototype build restored. NOT done: bridge restart for the quota details (ask).
+verified 479,400 B; prototype build restored. Bridge restarted with Eugene's approval: old supervisor 126424/
+server 52816/whisper 125840 (ownership checked); new supervisor 128736, server 119752, whisper 123908 --vad;
+local and tailnet healthz 200.
 
 2026-11-30 UTC beta 1.0.137: Eugene: 'similar to code, AI chat should also show the top of the latest
 response. right now it's showing me the bottom'. Codex worker follow-up ctx_05c24b671a41 (37be095, merged):
