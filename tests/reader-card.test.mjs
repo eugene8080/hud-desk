@@ -278,6 +278,7 @@ test('AI Chat groups controls, keys and pricing under their provider and keeps a
         pricing: { models: { 'gemini-4-neon': { input: 3, output: 15, paidOnly: true } }, grounding: { perThousand: 14, monthlyAllowance: 5000 } } },
     ].map(engine => ({ ...engine, available: true })),
     keySources: { local: 'phone', openrouter: 'file', gemini: 'phone' },
+    ollamaWebNeedsCredits: true,
   };
   const c = card({ extra: { aiSupported: () => true, updateAiEngines() {} },
     fakeApi: { ai: { settings: async () => settings } } });
@@ -299,7 +300,8 @@ test('AI Chat groups controls, keys and pricing under their provider and keeps a
   assert.ok(c.button(section('local'), 'Remove key'));
   assert.ok(c.button(section('gemini'), 'Remove key'));
   assert.match(section('openrouter').textContent, /web search costs extra.*stored on PC as a key file/s);
-  assert.match(section('local').textContent, /Ollama web API key · saved from phone/);
+  assert.match(section('local').textContent, /Ollama web API key · saved from phone · No usage credits/);
+  assert.match(section('local').textContent, /uses ollama\.com usage credits \(pay per use\)/);
   const gemini = section('gemini');
   assert.equal(gemini.querySelectorAll('.ai-gemini-grounding').length, 1);
   assert.match(gemini.querySelector('.ai-gemini-grounding').textContent, /\$14\.00 per 1,000 searches after 5,000/);

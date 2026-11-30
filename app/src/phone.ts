@@ -599,8 +599,11 @@ export function createPhone(deps: PhoneDeps) {
           keyRow.append(remove);
         }
         const file = '.local/' + (id === 'local' ? 'ollama' : id) + '-key.txt';
-        controls.append(keyRow, el('p', 'note', source === 'phone' ? tr('aiKeyFromPhone', keyName) :
-          source === 'file' ? tr('aiKeyFromFile', keyName, file) : tr('aiKeyMissing', keyName)));
+        const sourceNote = source === 'phone' ? tr('aiKeyFromPhone', keyName) :
+          source === 'file' ? tr('aiKeyFromFile', keyName, file) : tr('aiKeyMissing', keyName);
+        const creditStatus = id === 'local' && source && aiSettings?.ollamaWebNeedsCredits ? ' · ' + tr('aiOllamaNoCredits') : '';
+        controls.append(keyRow, el('p', 'note', sourceNote + creditStatus));
+        if (id === 'local') controls.append(el('p', 'note', tr('aiOllamaWebCost')));
       }
       return section;
     });

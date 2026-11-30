@@ -802,7 +802,8 @@ test('Ollama web uses only the two hosted tools, refuses unsafe inputs, and cont
   alwaysAsks = false;
   reachable = false;
   calls.length = 0;
-  await assert.rejects(ask(testKey), { code: 'proxy unavailable' });
+  assert.deepEqual(await ask(testKey), { content: 'Local answer', notice: 'web quota fallback' });
+  assert.equal(calls.at(-1).tools, undefined);
   assert.equal(hosted.length, 4);
   withTools = false;
   calls.length = 0;
@@ -810,6 +811,84 @@ test('Ollama web uses only the two hosted tools, refuses unsafe inputs, and cont
   assert.doesNotMatch(JSON.stringify(calls), /web_search/);
   assert.match(calls[0].messages[0].content, /no web access/);
   assert.equal(await ask(''), 'Local answer');
+});
+
+test('Ollama retries hosted failures locally and tracks only the active key’s credit status', async t => {
+  const dir = tempDir(t), logs = captureConsole(t), calls = [];
+  const privateQuery = 'Fixture web query with no log output';
+  let hosted = 0, status = 402;
+  let releaseRequest;
+  const options = { readerConfig: false, aiOptions: { dir, keyDir: dir, commands: {},
+    proxyOptions: { claudeSettingsFile: join(dir, 'no-proxy.json') },
+    transport: async (url, init) => {
+      if (url.endsWith('/api/tags')) return reply({ models: [{ name: models.local }] });
+      if (url.endsWith('/api/show')) return reply({ ...localModel, capabilities: ['tools'] });
+      const body = JSON.parse(init.body);
+      calls.push(body);
+      if (!body.tools) return reply({ message: { content: 'Plain answer' } });
+      if (body.messages.some(message => message.role === 'tool')) return reply({ message: { content: 'Answer with web' } });
+      return reply({ message: { tool_calls: [{ function: { name: 'web_search', arguments: { query: privateQuery } } }] } });
+    },
+    ollamaWeb: async () => {
+      hosted++;
+      if (status === 200) return { results: [{ title: 'Fixture' }] };
+      if (status === 'network') throw new Error('Socket reset with ' + testKey);
+      if (status === 'pending 402') {
+        await new Promise(resolve => { releaseRequest = resolve; });
+        throw providerFailure(402, 'Add usage credits', { hostname: 'ollama.com' });
+      }
+      throw providerFailure(status, 'Add usage credits or subscribe. ' + testKey, { hostname: 'ollama.com' });
+    },
+  } };
+  const h = await serve(t, options);
+  const settings = '/api/ai/settings';
+  assert.equal((await h.post(settings, { ollamaKey: testKey })).data.ollamaWebNeedsCredits, undefined);
+  const ask = async () => {
+    const { data } = await h.post('/api/ai/chats', { engine: 'local' });
+    const path = idPath(data.id);
+    await h.post(path + '/messages', { text });
+    return until(async () => {
+      const detail = (await h.get(path)).data;
+      return !detail.working && detail;
+    });
+  };
+  const paid = await ask();
+  assert.deepEqual(paid.history, [
+    { role: 'user', content: text },
+    { role: 'assistant', content: 'Plain answer', notice: 'web quota fallback', webFallbackReason: 'out of credits' },
+  ]);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0].messages.slice(1), calls[1].messages.slice(1));
+  assert.equal(calls[1].tools, undefined);
+  assert.match(calls[1].messages[0].content, /no web access/);
+  assert.equal((await h.get(settings)).data.ollamaWebNeedsCredits, true);
+  assert.equal((await (await serve(t, options)).get(settings)).data.ollamaWebNeedsCredits, undefined);
+  assert.equal((await h.post(settings, { ollamaKey: 'fixture-replacement' })).data.ollamaWebNeedsCredits, undefined);
+  for (const [failure, reason] of [[401, 'authentication failed'], [403, 'authentication failed'], [429, 'rate limited'],
+    [503, 'web request failed'], ['network', 'web request failed']]) {
+    status = failure;
+    const reply = (await ask()).history.at(-1);
+    assert.deepEqual(reply, { role: 'assistant', content: 'Plain answer', notice: 'web quota fallback' });
+    assert.ok(logs.includes('[ai] local with web failed: ' + reason + '. Retrying without web'));
+  }
+  status = 402;
+  await ask();
+  assert.equal((await h.get(settings)).data.ollamaWebNeedsCredits, true);
+  status = 200;
+  assert.deepEqual((await ask()).history.at(-1), { role: 'assistant', content: 'Answer with web' });
+  assert.equal((await h.get(settings)).data.ollamaWebNeedsCredits, undefined);
+  assert.equal(hosted, 8);
+  status = 'pending 402';
+  const pending = ask();
+  await until(() => releaseRequest);
+  try {
+    assert.equal((await h.post(settings, { ollamaKey: 'fixture-new-active-key' })).status, 200);
+  } finally { releaseRequest(); }
+  assert.equal((await pending).history.at(-1).webFallbackReason, 'out of credits');
+  assert.equal((await h.get(settings)).data.ollamaWebNeedsCredits, undefined, 'a late 402 applies only to the old key');
+  assert.ok(logs.includes('[ai] local with web failed: out of credits. Retrying without web'));
+  assert.ok(logs.includes('[ai] local without web succeeded'));
+  assert.doesNotMatch(logs.join('\n'), new RegExp(`${testKey}|${privateQuery}|${text}`));
 });
 
 test('Ollama web key uses a masked PC file, phone replacement and removal without disabling local chat', async t => {
@@ -851,7 +930,7 @@ test('OpenRouter, Gemini and Ollama web send CONNECT to the configured proxy and
     body: { model: 'fixture/model', messages: [] } }), { code: 'proxy connection failed' });
   await assert.rejects(geminiRequest({ key: testKey, proxy, path: '/v1beta/models' }), { code: 'proxy connection failed' });
   await assert.rejects(ollamaWebRequest({ key: testKey, proxy, tool: 'web_search', body: { query: 'Synthetic fixture' } }),
-    { code: 'proxy connection failed' });
+    { code: 'proxy connection failed', retryWithoutWeb: true });
   assert.deepEqual(requests.map(entry => entry.url), ['openrouter.ai:443', 'generativelanguage.googleapis.com:443', 'ollama.com:443']);
   for (const { headers } of requests) {
     assert.equal(headers['proxy-authorization'], 'Basic ' + Buffer.from('user:pw').toString('base64'));

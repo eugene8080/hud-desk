@@ -86,9 +86,11 @@ export type AiQuota = {
   scope?: 'webSearch' | 'requestsDay' | 'requestsMinute' | 'tokensDay' | 'tokensMinute' | 'spending';
   model?: string; limit?: number; webSearch?: boolean; retryAfter?: number;
 };
-export type AiDetail = AiSummary & { history: { role: 'user' | 'assistant'; content: string; notice?: 'web quota fallback' }[];
+export type AiDetail = AiSummary & { history: { role: 'user' | 'assistant'; content: string; notice?: 'web quota fallback';
+  webFallbackReason?: 'out of credits' }[];
   working: boolean; elapsedSeconds: number | null; pending?: string; error?: string; quota?: AiQuota };
-export type AiSettings = { engines: AiEngine[]; keySources: Record<'openrouter' | 'gemini' | 'local', AiKeySource> };
+export type AiSettings = { engines: AiEngine[]; keySources: Record<'openrouter' | 'gemini' | 'local', AiKeySource>;
+  ollamaWebNeedsCredits?: boolean };
 export type AiSettingsUpdate = { models?: Partial<Record<AiEngineId, string>>; webSearch?: Partial<Record<AiEngineId, boolean>>;
   openRouterKey?: string | null; geminiKey?: string | null; ollamaKey?: string | null };
 export const isAiHandle = (handle: string) => handle.startsWith('ai:');

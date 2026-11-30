@@ -53,11 +53,16 @@ export function aiTurnFailure(chat: AiDetail) {
 export function aiTranscript(chat: AiDetail) {
   let text = '';
   let openingOffset: number | undefined;
-  for (const { role, content, notice } of chat.history) {
+  for (const { role, content, notice, webFallbackReason } of chat.history) {
     if (text) text += '\n\n';
     // Use the stored role so Markdown quotes inside a question or answer never become reply anchors.
     if (role === 'assistant') openingOffset = text.length;
-    const note = role === 'assistant' && notice === 'web quota fallback' ? t('aiNoWebQuota', aiEngineName(chat.engine)) + '\n' : '';
+    let note = '';
+    if (role === 'assistant' && notice === 'web quota fallback') {
+      note = (chat.engine === 'local'
+        ? t(webFallbackReason === 'out of credits' ? 'aiOllamaNoWebCredits' : 'aiOllamaNoWeb')
+        : t('aiNoWebQuota', aiEngineName(chat.engine))) + '\n';
+    }
     text += `${role === 'user' ? '/' : '>'} ${note}${content}`;
   }
   if (chat.pending) text += (text ? '\n\n' : '') + '/ ' + chat.pending;

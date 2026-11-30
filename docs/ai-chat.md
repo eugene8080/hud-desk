@@ -28,7 +28,9 @@ Each engine has a **Web search** switch in the phone card. It defaults to on and
 
 Gemini web search and billing (checked 2026-11-30 on PSCAP11): a Google AI Studio key in a **Free tier** project answers plain chats, but a request with Google Search grounding gets HTTP 429 `RESOURCE_EXHAUSTED` ('You exceeded your current quota, please check your plan and billing details', with only a `google.rpc.Help` detail). Search grounding needs a project with billing set up in AI Studio (Tier 1 or higher). A Free tier project is never charged; it refuses requests over quota. With a Free tier key, turn Gemini's **Web search** switch off, or leave it on and the bridge answers without search after one refusal. [OpenRouter plugin settings](https://openrouter.ai/docs/guides/features/plugins/overview).
 
-For Gemini, OpenRouter and Ollama web search, enter a key in the phone card or save a single line containing the key in `.local/gemini-key.txt`, `.local/openrouter-key.txt` or `.local/ollama-key.txt` on the bridge PC. A phone-entered key takes precedence. The card shows a fixed 12-dot mask and the active source. **Replace** takes a new key. **Remove key** deletes the phone-entered key and exposes any PC-file fallback. To remove a file key, delete its file on the PC. The bridge reads the file when needed. It sends neither the key nor its length to the phone. OpenRouter web search costs extra.
+For Gemini, OpenRouter and Ollama web search, enter a key in the phone card or save a single line containing the key in `.local/gemini-key.txt`, `.local/openrouter-key.txt` or `.local/ollama-key.txt` on the bridge PC. A phone-entered key takes precedence. The card shows a fixed 12-dot mask and the active source. **Replace** takes a new key. **Remove key** deletes the phone-entered key and exposes any PC-file fallback. To remove a file key, delete its file on the PC. The bridge reads the file when needed. It sends neither the key nor its length to the phone. OpenRouter web search costs extra. Ollama's hosted web search requires ollama.com usage credits or a plan. On November 30, 2026, the API returned HTTP 402 for a free account with no credits. Ollama's documentation still lists a free account as the authentication requirement. [Ollama Web search documentation](https://docs.ollama.com/capabilities/web-search#authentication)
+
+If an Ollama hosted web tool fails, the bridge retries the turn once with local inference and no web tools. The reply explains when usage credits were needed. The phone marks the active key as having no usage credits after HTTP 402. The marker lives in bridge memory and clears on a key change or successful web call.
 
 ## Engine invocation
 
@@ -60,7 +62,7 @@ The routes require the existing bridge bearer token and private-host check. Resp
 | Method and path | Request and response |
 |---|---|
 | `GET /api/ai/engines` | Engine IDs, models, suggestions and availability |
-| `GET /api/ai/settings` | Engine entries and `keySources` for `openrouter`, `gemini` and `local` (Ollama web). Each value is `phone`, `file` or null |
+| `GET /api/ai/settings` | Engine entries and `keySources` for `openrouter`, `gemini` and `local` (Ollama web). Each source is `phone`, `file` or null. `ollamaWebNeedsCredits: true` may be present for the active Ollama key |
 | `POST /api/ai/settings` | Patch `{models?, webSearch?, openRouterKey?, geminiKey?, ollamaKey?}`. Each `webSearch` entry is a boolean keyed by engine ID. A string saves a phone key and null removes it. Returns the masked settings response. Engine entries may include `webEnabled: false` |
 | `POST /api/ai/engines/cursor/models` | Empty object. Refreshes the Cursor catalog and returns the masked settings response |
 | `POST /api/ai/engines/gemini/models` | Empty object. Lists Gemini models with the active key and returns the masked settings response |
