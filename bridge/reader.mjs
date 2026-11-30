@@ -991,13 +991,17 @@ export function createReader(input, options = {}) {
       const raw = q.get('page') ?? '0';
       const page = Number(raw);
       if (!/^\d{1,6}$/.test(raw) || !Number.isSafeInteger(page)) throw bad('bad page');
+      const rawSize = q.get('size');
+      const size = Number(rawSize ?? PAGE_SIZE);
+      if (!Number.isSafeInteger(size) || size < 1 || size > 40) throw bad('bad size');
       const shown = records.filter(record => !record.removed)
         .sort((a, b) => b.addedAt - a.addedAt || (a.id < b.id ? -1 : 1));
       const versions = new Map();
       for (const record of shown) versions.set(sourceKey(record), (versions.get(sourceKey(record)) ?? 0) + 1);
       return {
-        ok: true, items: shown.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(record => toItem(record, versions.get(sourceKey(record)))),
-        hasMore: (page + 1) * PAGE_SIZE < shown.length, total: shown.length,
+        ok: true, ...(rawSize !== null && { size }),
+        items: shown.slice(page * size, (page + 1) * size).map(record => toItem(record, versions.get(sourceKey(record)))),
+        hasMore: (page + 1) * size < shown.length, total: shown.length,
         unread: shown.filter(record => !record.opened).length,
       };
     },

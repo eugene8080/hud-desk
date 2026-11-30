@@ -373,6 +373,44 @@ test('A cold list returns before the remaining Beeper snapshot and later serves 
   assert.deepEqual([one.items.length, one.total, one.totalExact], [0, 0, true]);
 });
 
+test('A sized Chat request waits for enough matching previews and returns before the full Beeper scan', async t => {
+  let release, reachedTail;
+  const tail = new Promise(resolve => { release = resolve; });
+  const scanningTail = new Promise(resolve => { reachedTail = resolve; });
+  const request = await serve(t, {
+    coldWaitMs: 1000,
+    transport: async url => {
+      if (url.pathname === '/v1/accounts') return Response.json([
+        { accountID: 'a', network: 'Signal' }, { accountID: 'b', network: 'WhatsApp' },
+      ]);
+      assert.equal(url.pathname, '/v1/chats');
+      const start = Number(url.searchParams.get('cursor') ?? 0);
+      if (start === 36) { reachedTail(); await tail; }
+      return Response.json({ items: Array.from({ length: 12 }, (_, i) => {
+        const index = start + i;
+        const accountID = start === 0 ? 'b' : 'a';
+        return { id: fixtureChatId(index), title: `Chat ${index}`, accountID,
+          preview: { timestamp: new Date(100_000 - index * 1000).toISOString() } };
+      }), hasMore: start < 36, oldestCursor: String(start + 12) });
+    },
+  });
+  const route = '/api/chat/list?networks=Signal&size=22';
+  let timer;
+  try {
+    const list = request(route);
+    await scanningTail;
+    const first = await Promise.race([list, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('the list still waits for the blocked Beeper page')), 500);
+    })]);
+    assert.deepEqual([first.data.items.length, first.data.total, first.data.totalExact, first.data.hasMore], [22, 24, false, true]);
+  } finally {
+    clearTimeout(timer);
+    release();
+  }
+  const last = (await request(`${route}&page=1`)).data;
+  assert.deepEqual([last.items.length, last.total, last.totalExact, last.hasMore], [14, 36, true, false]);
+});
+
 test('A Beeper disconnect after accepting a POST maps to a fixed error without replay', async t => {
   const fixture = createBeeperFixture();
   const request = await serve(t, { transport: async (...args) => {

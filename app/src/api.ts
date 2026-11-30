@@ -88,7 +88,7 @@ export type MailSend = { account: string; mode: 'new' | 'reply' | 'replyAll' | '
 // total: the threads the list can page through (the filter's threads in the bridge's mail.windowDays
 // window); totalExact false while the bridge is still loading its id lists, when total is a lower
 // bound. Bridges before 2026-11-30 send neither (row 0 then shows the range alone).
-export type MailPage = { items: MailThread[]; hasMore: boolean; unread: number; loading?: boolean; total?: number; totalExact?: boolean };
+export type MailPage = { items: MailThread[]; hasMore: boolean; unread: number; size?: number; loading?: boolean; total?: number; totalExact?: boolean };
 export type MailConversation = { subject: string; messages: { id: string; from: string; to: string; cc: string; date: number; text: string;
   images?: { part?: string; remote?: number; name: string }[];
   // PDF attachments (2026-11-30): '[PDF: name]' in the reader; part opens it in the Reader (api.mail.pdf).
@@ -119,7 +119,7 @@ export type ChatItem = { id: string; title: string; date: number; unread: boolea
 // ignores it: the time labels use the phone's zone (Eugene, 2026-11-29).
 // total: the chats matching the network filter; totalExact false while the bridge is still reading
 // Beeper's chat list (total is then the count read so far). Bridges before 2026-11-30 send neither.
-export type ChatPage = { items: ChatItem[]; hasMore: boolean; unread: number; total?: number; totalExact?: boolean };
+export type ChatPage = { items: ChatItem[]; hasMore: boolean; unread: number; size?: number; total?: number; totalExact?: boolean };
 export type ChatMessage = {
   id?: string;
   from: string;
@@ -159,7 +159,7 @@ export type ReaderItem = { id: string; title: string; kind: ReaderKind; source: 
   // Bin only with the last).
   versions?: number };
 // Eight items a page, newest added first; unread = documents never opened.
-export type ReaderList = { ok?: boolean; items: ReaderItem[]; hasMore: boolean; total: number; unread: number };
+export type ReaderList = { ok?: boolean; items: ReaderItem[]; hasMore: boolean; size?: number; total: number; unread: number };
 export type ReaderDocument = { ok?: boolean; id: string; title: string; text: string; engine: ReaderEngine | null; position: number; kind: ReaderKind };
 // marker: a configured Marker that runs; claude/codex: the CLI the bridge found on the PC.
 export type ReaderEngines = { text: boolean; marker: boolean; claude: boolean; codex: boolean };
@@ -180,7 +180,7 @@ export type ReaderSettings = { ok?: boolean; pdfEngine: ReaderPdfSetting; option
 export const api = {
   capabilities: () => call<{ voice: boolean; modules?: string[]; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }> }>('GET', '/api/capabilities'),
   reader: {
-    list: (page: number) => call<ReaderList>('GET', `/api/reader/list?${new URLSearchParams({ page: String(page) })}`),
+    list: (page: number, size?: number) => call<ReaderList>('GET', `/api/reader/list?${new URLSearchParams({ page: String(page), ...(size === undefined ? {} : { size: String(size) }) })}`),
     // 409 { error: 'converting' } while the document converts; 404 for an unknown id.
     doc: (id: string) => call<ReaderDocument>('GET', `/api/reader/doc?${new URLSearchParams({ id })}`, undefined, 20000),
     add: (input: ReaderAdd) => call<{ ok: boolean; id: string }>('POST', '/api/reader/add', input, 30000),
@@ -213,7 +213,7 @@ export const api = {
   },
   chat: {
     networks: () => call<string[]>('GET', '/api/chat/networks'),
-    list: (networks: string[], page: number) => call<ChatPage>('GET', `/api/chat/list?${new URLSearchParams({ networks: networks.join(','), page: String(page) })}`),
+    list: (networks: string[], page: number, size?: number) => call<ChatPage>('GET', `/api/chat/list?${new URLSearchParams({ networks: networks.join(','), page: String(page), ...(size === undefined ? {} : { size: String(size) }) })}`),
     messages: (id: string) => call<ChatConversation>('GET', `/api/chat/messages?${new URLSearchParams({ id })}`),
     transcribe: (chatId: string, messageId: string) =>
       call<{ text: string; language: string }>('POST', '/api/chat/transcribe', { chatId, messageId }, 360000),

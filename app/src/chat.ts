@@ -285,9 +285,9 @@ export class Chat {
     return JSON.stringify(this.selected === null ? null : [...this.selected]);
   }
 
-  async list(page: number) {
+  async list(page: number, size?: number) {
     const picks = this.selected ? [...this.selected].sort() : [];
-    const result: ChatPage = this.selected?.size === 0 ? { items: [], hasMore: false, unread: 0, total: 0, totalExact: true } : await api.chat.list(picks, page);
+    const result: ChatPage = this.selected?.size === 0 ? { items: [], hasMore: false, unread: 0, total: 0, totalExact: true, size } : await api.chat.list(picks, page, size);
     const extra = Math.max(0, picks.length - 1);
     const summary = picks.length ? `${line(picks[0])}${extra ? ` +${extra}` : ''}` : t(this.isAll() ? 'chatAllNetworks' : 'mailNoLabels');
     return { ...result, filterColumn: mailFilterColumn(summary, extra) };

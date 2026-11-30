@@ -565,7 +565,8 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
     const page = Number(query.get('page') ?? 0);
     const requestedSize = Number(query.get('size') ?? 8);
     if (!Number.isSafeInteger(page) || page < 0 || !Number.isSafeInteger(requestedSize) || requestedSize < 1) throw badRequest();
-    const size = Math.min(requestedSize, 20);
+    const size = Math.min(requestedSize, 40);
+    const pageFields = query.has('size') ? { size } : {};
     const filter = new Map();
     for (const item of (query.get('filter') || '').split(',').filter(Boolean)) {
       const [key, label, extra] = item.split(':');
@@ -611,7 +612,7 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
     });
     const offset = page * size;
     const total = feeds.reduce((count, feed) => count + feed.ids.length, 0);
-    if (offset >= total) return { items: [], hasMore: false, unread, loading, total, totalExact };
+    if (offset >= total) return { ...pageFields, items: [], hasMore: false, unread, loading, total, totalExact };
     let visible;
     if (feeds.length <= 1) {
       const [feed] = feeds;
@@ -644,7 +645,7 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
       }
     }
     items.sort((a, b) => b.date - a.date);
-    return { items, hasMore: total > offset + size, unread, loading, total, totalExact };
+    return { ...pageFields, items, hasMore: total > offset + size, unread, loading, total, totalExact };
   }
 
   const routes = {

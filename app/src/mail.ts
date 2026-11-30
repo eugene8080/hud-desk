@@ -148,7 +148,8 @@ export function matchesMailLabel(label: string, query: string): boolean {
 }
 
 // bridge/mail.mjs caps a thread page at 20.
-const MAIL_PAGE_MAX = 20;
+const MAIL_PAGE_MAX = 40;
+const LEGACY_MAIL_PAGE_MAX = 20;
 // rows: rows a picker page holds (native text 10; a pixel list font more, main.ts listRows).
 export function labelPickerPages(accounts: AccountLabels[], selected: Set<string>, search = '', off: ReadonlySet<string> = new Set(), rows = 10): LabelPickerRow[][] {
   const flat: LabelPickerRow[] = [];
@@ -297,10 +298,12 @@ export class Mail {
     // Two mailboxes: the mailbox row and Filter by Label leave seven thread rows, as Coding's two
     // filter rows leave seven sessions. One mailbox: Filter by Label and eight threads.
     const mailbox = this.mailboxName();
-    const size = Math.max(1, Math.min(MAIL_PAGE_MAX, rows - (mailbox ? 2 : 1)));
+    const requested = Math.max(1, Math.min(MAIL_PAGE_MAX, rows - (mailbox ? 2 : 1)));
     const picks = effectiveLabels(this.selected!, this.prefs.off);
-    const result: MailPage = picks.length ? await api.mail.threads(picks, page, size) : { items: [], hasMore: false, unread: 0, loading: false, total: 0, totalExact: true };
-    return { ...result, size, mailbox, items: [...result.items].sort((a, b) => b.date - a.date),
+    const result: MailPage = picks.length ? await api.mail.threads(picks, page, requested) : { items: [], hasMore: false, unread: 0, loading: false, total: 0, totalExact: true, size: requested };
+    const sizeLimit = result.size === undefined ? LEGACY_MAIL_PAGE_MAX : MAIL_PAGE_MAX;
+    const size = result.size ?? Math.min(requested, sizeLimit);
+    return { ...result, size, sizeLimit, mailbox, items: [...result.items].sort((a, b) => b.date - a.date),
       filterColumn: mailFilterColumn(mailFilterSummary(new Set(picks), this.names), Math.max(0, picks.length - 1)) };
   }
 

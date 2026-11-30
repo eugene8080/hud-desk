@@ -156,7 +156,7 @@ test('Mail unions and pages labels in newest-first order, fetches visible header
   ]);
   const route = '/api/mail/threads?filter=work:INBOX,work:Label_2&size=2';
   const first = (await get(route)).data;
-  assert.deepEqual(first, { items: [
+  assert.deepEqual(first, { size: 2, items: [
     { account: 'work', id: 'newest', from: 'Newest Sender', subject: example.newestSubject,
       date: example.now - 10, unread: true, starred: false, count: 2 },
     { account: 'work', id: 'middle', from: 'middle@example.test', subject: 'Middle',

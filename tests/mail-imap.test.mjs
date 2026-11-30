@@ -204,6 +204,26 @@ function harness(t, gmail) {
   return { ...fake, request, get, labels, threads, action, images, logs };
 }
 
+test('IMAP wide pages reuse the catalogue and carry PDF and unread on every row', async t => {
+  const h = harness(t, false);
+  const rows = Array.from({ length: 45 }, (_, i) => {
+    const index = i + 1;
+    const row = message(index, `bulk-${index}`, { age: index / 24, subject: `Bulk ${index}`, seen: index % 3 !== 0 });
+    return { ...row, bodyStructure: { type: index % 2 === 0 ? 'application/pdf' : 'text/plain' } };
+  });
+  for (const path of h.data.keys()) h.data.set(path, path === 'INBOX' ? rows : []);
+  for (const size of [22, 40]) {
+    for (const page of [0, 1]) {
+      const result = await h.threads('INBOX', `&page=${page}&size=${size}`);
+      const start = page * size, end = start + size;
+      assert.deepEqual([result.size, result.total, result.unread, result.hasMore], [size, 45, 15, end < 45]);
+      assert.deepEqual(result.items.map(item => [item.subject, Boolean(item.hasPdf), item.unread]),
+        rows.slice(start, end).map(row => [row.envelope.subject, row.uid % 2 === 0, row.uid % 3 === 0]));
+    }
+  }
+  assert.equal(h.calls.filter(([kind]) => kind === 'fetch').length, 1, 'one metadata and BODYSTRUCTURE batch');
+});
+
 test('Gmail IMAP uses Gmail IDs, labels and search, and preserves labels across mutations', async t => {
   const h = harness(t, true);
   assert.deepEqual((await h.request('/api/capabilities')).answer.modules, ['coding', 'email', 'reader']);
