@@ -1,5 +1,5 @@
 # HUD Desk: opening it to other users
-Updated: 2026-11-27
+Updated: 2026-11-29
 
 Eugene asked (2026-11-27): setup for other users (Google), Beeper with only a login (like Chesly),
 coding beyond Orca (like Claude Remote), and freemium (self-host free, hosted paid). He thinks the
@@ -57,3 +57,35 @@ Tailscale, the hosted tier, or a fallback if Even starts enforcing). If blocked,
 4. Hosted paid tier later, after 1-3 show demand. Needs: Google verification + CASA for Gmail,
    hosted chat bridges (privacy, network terms; WhatsApp bans unofficial clients), a payment route
    outside Even Hub unless Even offers one, and a new privacy policy (developer would then hold user data).
+
+## Where G2 users are, and UI languages (checked 2026-11-29)
+
+Eugene asked where G2 users come from, to decide on Traditional Chinese, Simplified Chinese and
+Korean (and maybe German, Spanish, French). Even Realities publishes no sales by country. Found:
+
+- More than half of its users are in the US, and about 80 % of its developers (CNBC, 2026-07-06,
+  https://www.cnbc.com/2026/07/06/apple-veteran-takes-on-meta-with-1-billion-smart-glasses-maker.html);
+  the US is the fastest-growing market (TechCrunch, same day,
+  https://techcrunch.com/2026/07/06/smart-glasses-maker-even-realities-hits-1b-valuation-with-150m-funding-led-by-meituan-tencent/).
+  Other main markets named: Japan, South Korea, the Middle East, Europe. Not sold in mainland China
+  (as of July 2026), although the company is in Shenzhen and backed by Tencent and Meituan.
+- Japan: on sale since November 2025 (99,800 yen, JUN GINZA stores, https://smhn.info/202511-even-g2-spec).
+  South Korea: official launch August 2026 (https://m.etnews.com/20260803000415). Taiwan: distributor
+  launch August 2026, NT$19,990 (https://www.ctee.com.tw/news/20260730701605-430502).
+- Even's own app UI: English, Simplified Chinese, Traditional Chinese, French, German, Italian,
+  Japanese, Korean, Spanish. The G2 displays Chinese (both), Korean, Japanese, Cantonese; Arabic,
+  Bengali and Hindi cannot be displayed (https://support.evenrealities.com/hc/en-us/articles/13755354799247).
+- HUD Desk's own state: UI in English and Japanese (app/src/i18n.ts; Japanese native review still
+  pending). Pixel fonts: the CJK table is Fusion Pixel 12 zh_HK (Traditional/HK set) plus Shinonome
+  for Japanese; no Hangul, and the Simplified-only characters were not checked. Native text is
+  drawn by the glasses' firmware.
+- Reading of it: HUD Desk users self-host a bridge (Node, Tailscale, a coding agent), so they read
+  English more than average G2 owners; for Chinese and Korean users the bigger gap is reading their
+  own chats and mail in the pixel fonts (Hangul, Simplified glyphs), then the UI strings. Each UI
+  language adds a translation of every new string from then on, and needs a native review.
+
+Chat networks: the bridge lists whatever Beeper Desktop has connected (no network list in
+bridge/beeper.mjs). Beeper supports Slack (https://help.beeper.com/chat-networks/slack; limits:
+workspaces behind Okta-style 2FA cannot connect, Slack Connect partial, very large workspaces slow,
+first sync up to 30 min). Eugene's Beeper on 2026-11-29: Beeper, Discord, Signal, Telegram, WhatsApp
+(no Slack connected; Slack in HUD Desk not tried).
