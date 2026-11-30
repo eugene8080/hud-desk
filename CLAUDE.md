@@ -67,6 +67,15 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC the Claude ai-chat worker (ctx_8295f2c3f919) stopped at a Claude usage limit before any
+feature code; its survey and plan are docs/ai-chat.md on eugene8080/ai-chat (1909818, not merged).
+Eugene added: an 'AI Chat' module (continue item chats, start standalone chats) and rename the 'Chat'
+module to 'Messaging' (he wrote 'Messenging'). Redispatched to a Codex worker (ai-chat-module, dispatch
+ctx_e3eca95d167b, task task_e167db6e4717; start not observed by Orca at dispatch time
+(turn_start_unobserved), not resent): merge eugene8080/ai-chat first; internal ids ('chat', /api/chat)
+unchanged; cloud engines through 1.0.133's cloud proxy. Worktree ai-chat (blocked Claude worker) left
+open.
+
 2026-11-30 UTC beta 1.0.133: pdf-engine follow-ups (ctx_ea002d123376; 6cee5c8 column, bd96bf5 proxy +
 versions, head bf45810; merged d9965ff; report pdf-engine/.local/pdf-engine/report-column-proxy-
 versions.md). Column '[PDF|Marker|09:04]' in pixel Menu fonts, '[PDF|Marker]' in Native (all nine
