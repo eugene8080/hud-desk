@@ -326,6 +326,14 @@ export const en = {
   readerFailed: 'Failed: {0}',
   readerEngineText: 'text layer',
   readerEngineArchive: 'archive copy',
+  // Fetch again and Save to Wayback for links (2026-11-30).
+  readerFetchAgain: 'Fetch again',
+  readerSaveWayback: 'Save to Wayback…',
+  readerSaveWaybackConfirm: 'Save to Wayback',
+  readerWaybackNote: 'This publishes the link on the public Wayback Machine (web.archive.org), with everything in it, such as a gift code or a share token. Anyone can find and read the saved copy.',
+  readerWaybackHint: 'Tap: save · Double tap: cancel',
+  readerFetching: 'Fetching again…',
+  readerSavingWayback: 'Saving to Wayback…',
 };
 
 export type Key = keyof typeof en;

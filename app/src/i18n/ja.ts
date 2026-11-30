@@ -319,4 +319,12 @@ export const ja: Record<Key, string> = {
   readerFailed: '失敗: {0}',
   readerEngineText: 'テキスト層',
   readerEngineArchive: 'アーカイブ',
+  // Fetch again and Save to Wayback for links (2026-11-30).
+  readerFetchAgain: '再取得',
+  readerSaveWayback: 'Waybackに保存…',
+  readerSaveWaybackConfirm: 'Waybackに保存',
+  readerWaybackNote: 'このリンクを、ギフトコードや共有トークンなど中に含まれるものごと、公開のWayback Machine（web.archive.org）に載せます。保存したコピーは誰でも見つけて読めます。',
+  readerWaybackHint: 'タップ: 保存 · ダブルタップ: やめる',
+  readerFetching: '再取得中…',
+  readerSavingWayback: 'Waybackに保存中…',
 };

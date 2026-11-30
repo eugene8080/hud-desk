@@ -136,8 +136,10 @@ function menuLabels() {
     t('usingFont', `${t('nativeText')} ${fine.NATIVE_SIZE}`), ...fine.FINE_FONTS.map(f => t('usingFont', fine.fineMenuLabel(f))),
     ...fine.TURN_BACKGROUNDS.map(option => t('background', fine.turnBackgroundLabel(option))),
     ...Array.from({ length: 15 }, (_, i) => t('brightness', i + 1)),
-    // A Reader document (2026-11-30): each engine's Convert row and Remove.
-    ...reader.CONVERT_ENGINES.map(engine => reader.convertLabel(engine)), t('readerRemove')];
+    // A Reader document (2026-11-30): each engine's Convert row and Remove; a link's Fetch again and
+    // Save to Wayback… (the same day).
+    ...reader.CONVERT_ENGINES.map(engine => reader.convertLabel(engine)), t('readerRemove'),
+    reader.linkActionLabel('refetch'), reader.linkActionLabel('archive')];
 }
 
 test('every long-press menu row fits the glasses menu (210 px, 32 bytes) in every language', () => {
@@ -162,7 +164,8 @@ test('row 0 keeps the module button left of the centred version and the count ri
       const button = list.moduleButton(list.moduleLabel(module));
       expect(within('module button', lang, button, w(button) + w(' '), centre), `${lang}: ${button}`);
     }
-    for (const count of [t('sessionCount', 99), t('mailUnread', 999), t('chatUnread', 99), t('readerUnread', 999), t('readerConverting'), t('readerRemoved')]) {
+    for (const count of [t('sessionCount', 99), t('mailUnread', 999), t('chatUnread', 99), t('readerUnread', 999), t('readerConverting'), t('readerRemoved'),
+      t('readerFetching'), t('readerSavingWayback')]) {
       const start = list.MENU_COUNT.xPosition + list.MENU_COUNT.width - 6 - w(count);
       expect(within('row 0 count', lang, count, w(count), list.MENU_COUNT.xPosition + list.MENU_COUNT.width - 6 - versionEnd - w(' ')),
         `${lang}: '${count}' starts at ${start}, the version ends at ${versionEnd}`);
@@ -441,12 +444,39 @@ test('the Reader confirmation pages fit one native page in every language', () =
       `${t('readerSendsCodex')}\n\n${t('readerConfirmHint')}`,
       `${t('readerRemoveNote', 'Trail maintenance handbook, second edition (2026)')}\n\n${t('readerRemoveHint')}`,
       t('readerDocConverting'), t('readerDocFailed', 'scanned PDF: no text layer'), t('readerDocMissing'), t('readerDocEmpty'),
+      // Save to Wayback (2026-11-30): what it publishes, then the tap hint.
+      `${t('readerWaybackNote')}\n\n${t('readerWaybackHint')}`,
     ];
     for (const value of pages) {
       const rows = text.readerPages(value, measure, 552, 99, 900);
       if (rows.length !== 1 || rows[0].text.split('\n').length > 8) problems.push(`${lang}: '${value}' needs ${rows.length} pages, ${rows[0].text.split('\n').length} rows`);
-      for (const [title] of [[t('readerRemove')], ...reader.CONVERT_ENGINES.map(engine => [reader.convertLabel(engine)])]) {
+      for (const [title] of [[t('readerRemove')], [t('readerSaveWaybackConfirm')], [t('readerFetchAgain')], ...reader.CONVERT_ENGINES.map(engine => [reader.convertLabel(engine)])]) {
         if (w(title) > 544) problems.push(`${lang}: title '${title}'`);
+      }
+    }
+  });
+  assert.deepEqual(problems, []);
+});
+
+// A failed link with no text (2026-11-30) opens on a native text picker: its title (up to 2 rows),
+// 'Failed: <reason>' (up to 4), a blank row, then '> Fetch again' and '  Save to Wayback…'. Every
+// row must stay one row: at most 48 bytes (the picker cuts there) and narrower than the body; all of
+// them within the picker's ten rows. The reasons are the bridge's (English) with the longest title.
+test('the failed-link page fits the native text picker in every language, with every bridge reason', () => {
+  const problems = [];
+  const reasons = ['site refused the fetch, no archive copy', 'paywalled, no archive copy', 'page not found, no archive copy',
+    'fetch failed, no archive copy', 'address refused: public https sites only', 'Wayback could not save it (HTTP 520)',
+    'no Wayback copy yet, try Fetch again later', 'Wayback saved a page with no article text', 'conversion interrupted'];
+  const title = 'The harbour reopens: what changes for boats, ferries and the fish market this winter (and next spring)';
+  for (const lang of LANGS) inLang(lang, () => {
+    const actions = ['refetch', 'archive'].map(action => `> ${reader.linkActionLabel(action)}`);
+    for (const reason of reasons) {
+      const rows = [...reader.byteRows(title, 48, 2), ...reader.byteRows(t('readerFailed', reason), 48, 4), '', ...actions];
+      if (rows.length > 10) problems.push(`${lang}: ${rows.length} rows for '${reason}'`);
+      for (const row of rows) {
+        within('failed-link row', lang, row, w(row), 560);
+        if (bytes(row) > 48) problems.push(`${lang}: '${row}' is ${bytes(row)} bytes`);
+        if (w(row) > 560) problems.push(`${lang}: '${row}' is ${w(row)} px`);
       }
     }
   });

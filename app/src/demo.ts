@@ -147,7 +147,7 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
   const b = (body ?? {}) as Record<string, unknown>;
   switch (`${method} ${pathname}`) {
     case 'GET /api/capabilities':
-      return { voice: true, modules: ['coding', 'email', 'chat', 'reader'], readerEngines: { text: true, marker: true, claude: true, codex: true } };
+      return { voice: true, modules: ['coding', 'email', 'chat', 'reader'], readerEngines: { text: true, marker: true, claude: true, codex: true }, readerArchive: true };
     case 'GET /api/reader/list': {
       const rows = demoDocs.filter(doc => !doc.removed).sort((a, b) => b.addedAt - a.addedAt);
       const start = Number(searchParams.get('page')) * 8;
@@ -180,6 +180,15 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
       const doc = demoDoc(b.id);
       if (doc.kind !== 'pdf' || !['text', 'marker', 'claude', 'codex'].includes(String(b.engine))) throw new Error('bad request');
       doc.engine = b.engine as DemoDoc['engine'];
+      doc.convertingUntil = Date.now() + 4000;
+      return { ok: true, status: 'converting' };
+    }
+    // Fetch again and Save to Wayback (2026-11-30): the demo fetches nothing and sends nothing to the
+    // Wayback Machine; the document converts for four seconds and keeps its text and state.
+    case 'POST /api/reader/refetch':
+    case 'POST /api/reader/archive': {
+      const doc = demoDoc(b.id);
+      if (doc.source !== 'link') throw new Error('links only');
       doc.convertingUntil = Date.now() + 4000;
       return { ok: true, status: 'converting' };
     }

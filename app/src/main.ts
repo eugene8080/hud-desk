@@ -31,7 +31,7 @@ import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './c
 import { Mail, mailColumns, imageNumbers, MAIL_ACCOUNTS_KEY, MAIL_LABELS_KEY, type ReaderContent, type ReaderSource } from './mail';
 import { Chat, ChatReader, chatColumns, CHAT_NETWORKS_KEY, CHAT_TRANSLATE_KEY } from './chat';
 import { composeText, CURSOR, CURSOR_MARK, emptyFields, hasRecipient, MAIL_FIELDS, newSendId, sendError, type ComposeField, type ComposeFields, type MailMode } from './compose';
-import { Reader, DocReader, readerColumns, readerTitle, convertLabel, needsConfirmation, parseReaderInput, pageForPosition, positionOfPage } from './reader-module';
+import { Reader, DocReader, readerColumns, readerTitle, convertLabel, needsConfirmation, parseReaderInput, pageForPosition, positionOfPage, linkActionLabel, byteRows, type LinkAction } from './reader-module';
 
 // 画面 576x288。上に見出し(テキスト)、下に本文(リスト or テキスト)の2段構成で統一する。
 const HEAD = { containerID: 1, containerName: 'head', xPosition: 0, yPosition: 0, width: 576, height: 36 };
@@ -298,8 +298,8 @@ let chatTranslate = false;
 let chatFeatures: ChatFeatures = { transcribe: true, translate: true };
 let orcaAvailable = true;
 const translating = () => chatTranslate && chatFeatures.translate;
-function applyCapabilities(capabilities: { chatFeatures?: ChatFeatures; readerEngines?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean } | null) {
-  if (capabilities) readerDocs.setEngines(capabilities.readerEngines);
+function applyCapabilities(capabilities: { chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; imageRead?: boolean; imageLabels?: boolean; orca?: boolean } | null) {
+  if (capabilities) { readerDocs.setEngines(capabilities.readerEngines); readerDocs.setLinks(capabilities.readerArchive); }
   imageReadOffered = capabilities?.imageRead !== false;
   imageLabelsOffered = capabilities?.imageLabels === true;
   if (capabilities) orcaAvailable = capabilities.orca !== false;
@@ -1832,6 +1832,8 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
 // backgrounds). Every page turn saves the place (DocReader, debounced); leaving saves it at once.
 async function openDocument(item: ReaderItem) {
   visit({ key: `reader:${item.id}`, label: readerTitle(item), module: 'reader', open: () => openDocument(item) }, true);
+  // A failed link with no text: its reason and Fetch again / Save to Wayback…, not an empty page.
+  if (readerDocs.opensOnActions(item)) return showFailedLink(item);
   const owner = current;
   const revision = moduleRevision;
   const doc = new DocReader(item);
@@ -1855,8 +1857,12 @@ function savePlace(s: TextScreen) {
 // its text; then Remove. Claude and Codex, and Remove, ask first on a page of their own.
 const CONVERT_MENU_ID: Record<ReaderConvertEngine, number> = { marker: 1110, claude: 1111, codex: 1112, text: 1113 };
 const REMOVE_MENU_ID = 1114;
+// A link document (2026-11-30): Fetch again, and for a failed one Save to Wayback… (it asks first).
+const LINK_MENU_ID: Record<LinkAction, number> = { refetch: 1115, archive: 1116 };
 function documentMenu(screen: TextScreen, doc: DocReader) {
   return [
+    ...readerDocs.linkActions(doc.item).map(action => ({ id: LINK_MENU_ID[action], label: linkActionLabel(action),
+      run: (up?: Up) => runLinkAction(doc.item, action, screen, up) })),
     ...readerDocs.choices(doc.item).map(engine => ({ id: CONVERT_MENU_ID[engine], label: convertLabel(engine),
       run: (up?: Up) => needsConfirmation(engine)
         ? confirmDocument(screen, convertLabel(engine), `${tr(engine === 'claude' ? 'readerSendsClaude' : 'readerSendsCodex')}\n\n${tr('readerConfirmHint')}`,
@@ -1867,9 +1873,40 @@ function documentMenu(screen: TextScreen, doc: DocReader) {
   ];
 }
 
+// Fetch again runs at once; Save to Wayback first shows what it publishes (the whole link, a gift
+// code or token included, on the public Wayback Machine): click saves, double-click goes back to
+// `from` (the document or the failed-link page) or to the Ctrl+, menu that opened it.
+function runLinkAction(item: ReaderItem, action: LinkAction, from: Screen, up?: Up) {
+  if (action === 'refetch') return linkDocument(item, action);
+  return confirmDocument(from, tr('readerSaveWaybackConfirm'), `${tr('readerWaybackNote')}\n\n${tr('readerWaybackHint')}`,
+    () => linkDocument(item, action), up);
+}
+
+// A failed link with no text opened on the glasses (2026-11-30): its title and reason as rows that
+// cannot be picked, a blank row, then its actions, in the native text picker (48 bytes a row).
+// A swipe past either action stays put; double-click goes back to the Reader list.
+const FAILED_TITLE_ROWS = 2, FAILED_REASON_ROWS = 4;
+function showFailedLink(item: ReaderItem, selected = 0): Promise<void> {
+  const actions = readerDocs.linkActions(item);
+  const lead = [...byteRows(readerTitle(item), 48, FAILED_TITLE_ROWS),
+    ...byteRows(tr('readerFailed', item.error || tr('readerNotDone')), 48, FAILED_REASON_ROWS), ''];
+  const at = lead.length + Math.max(0, Math.min(selected, actions.length - 1));
+  const screen: Screen = {
+    kind: 'list', textPicker: true, title: ' ', items: [...lead, ...actions.map(linkActionLabel)], headings: lead.map((_, i) => i),
+    selected: at, paintedSelection: at,
+    onPreviousPage: async () => {}, onNextPage: async () => {},
+    onPick: i => {
+      const action = actions[i - lead.length];
+      if (action) void Promise.resolve(runLinkAction(item, action, screen)).catch(e => diag((e as Error).message));
+    },
+    onBack: () => { void readerHome(); },
+  };
+  return show(screen);
+}
+
 // The confirmation page: click does it, double-click goes back to the document (or to the Ctrl+,
 // menu that opened the page) without doing anything.
-function confirmDocument(reader: TextScreen, title: string, text: string, run: () => Promise<unknown>, up?: Up) {
+function confirmDocument(reader: Screen, title: string, text: string, run: () => Promise<unknown>, up?: Up) {
   let running = false;
   const back = () => { void Promise.resolve(up ? up() : show(reader)).catch(e => diag((e as Error).message)); };
   return show({ kind: 'text', title, text, onBack: back, onClick: () => {
@@ -1893,6 +1930,22 @@ async function convertDocument(item: ReaderItem, engine: ReaderConvertEngine, fr
     throw e;
   } finally { readerChanged(fromPhone); }
   if (!fromPhone) { await readerHome(); listToast(tr('readerConverting')); }
+}
+// Fetch again or Save to Wayback (the caller has asked for Save to Wayback first). The list on the
+// glasses then shows the document converting, with 'Fetching again…' or 'Saving to Wayback…' in
+// row 0's count.
+async function linkDocument(item: ReaderItem, action: LinkAction, fromPhone = false) {
+  const title = tr(action === 'refetch' ? 'readerFetchAgain' : 'readerSaveWaybackConfirm');
+  try {
+    if (!readerDocs.linkActions(item).includes(action)) throw new Error(tr('readerNotDone'));
+    const result = await (action === 'refetch' ? api.reader.refetch(item.id) : api.reader.archive(item.id));
+    if (!result.ok) throw new Error(tr('readerNotDone'));
+    item.status = 'converting';
+  } catch (e) {
+    if (!fromPhone) await show({ kind: 'text', title, text: tr('error', (e as Error).message), onBack: () => readerHome(), onClick: () => readerHome() });
+    throw e;
+  } finally { readerChanged(fromPhone); }
+  if (!fromPhone) { await readerHome(); listToast(tr(action === 'refetch' ? 'readerFetching' : 'readerSavingWayback')); }
 }
 async function removeDocument(item: ReaderItem, fromPhone = false) {
   try {
@@ -3756,6 +3809,8 @@ async function main() {
     addToReader: value => addDocument(value),
     convertDocument: (item, engine) => convertDocument(item, engine, true),
     removeDocument: item => removeDocument(item, true),
+    readerLinkActions: item => readerDocs.linkActions(item),
+    linkDocument: (item, action) => linkDocument(item, action, true),
   });
   const langSelect = document.getElementById('lang') as HTMLSelectElement;
   langSelect.value = langPref;

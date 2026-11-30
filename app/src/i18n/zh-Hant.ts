@@ -328,4 +328,12 @@ export const zhHant: Record<Key, string> = {
   readerFailed: '失敗: {0}',
   readerEngineText: '文字層',
   readerEngineArchive: '封存副本',
+  // Fetch again and Save to Wayback for links (2026-11-30).
+  readerFetchAgain: '重新擷取',
+  readerSaveWayback: '儲存到 Wayback…',
+  readerSaveWaybackConfirm: '儲存到 Wayback',
+  readerWaybackNote: '這會把連結連同其中的一切（例如禮物碼或分享權杖）發布到公開的 Wayback Machine（web.archive.org）。任何人都能找到並閱讀儲存的副本。',
+  readerWaybackHint: '點一下: 儲存 · 點兩下: 取消',
+  readerFetching: '正在重新擷取…',
+  readerSavingWayback: '儲存到 Wayback…',
 };

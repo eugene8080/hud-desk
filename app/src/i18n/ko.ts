@@ -326,4 +326,12 @@ export const ko: Record<Key, string> = {
   readerFailed: '실패: {0}',
   readerEngineText: '텍스트 레이어',
   readerEngineArchive: '보관본',
+  // Fetch again and Save to Wayback for links (2026-11-30).
+  readerFetchAgain: '다시 가져오기',
+  readerSaveWayback: 'Wayback에 저장…',
+  readerSaveWaybackConfirm: 'Wayback에 저장',
+  readerWaybackNote: '이 링크를 선물 코드나 공유 토큰 등 안에 든 내용과 함께 공개 Wayback Machine(web.archive.org)에 게시합니다. 저장된 사본은 누구나 찾아서 읽을 수 있습니다.',
+  readerWaybackHint: '탭: 저장 · 두 번 탭: 취소',
+  readerFetching: '다시 가져오는 중…',
+  readerSavingWayback: 'Wayback에 저장 중…',
 };
