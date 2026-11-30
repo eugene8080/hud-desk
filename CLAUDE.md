@@ -76,6 +76,15 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC store-refresh merged (worker claude, dispatch ctx_84fe38b35fdd + follow-up ctx_e15613a51138; 968962e,
+20f4ca5, b91dee7, bb38316): fixture with AI Chat (six engines), *PDF* marks, Reader engine column and a fitted table,
+architecture page with a Cloud AI box; 26 glasses captures, 3 phone pages, portal set store/screenshots/portal/
+01-architecture, 02-coding-reader, 03-email, 04-messaging-translate, 05-reader-table, 06-ai-chat, 07-chart-ai-labels,
+08-voice (transparent originals; coordinator viewed all 8 + phone-ai-chat: invented data only, keys masked). README,
+gallery, listing, launch-posts updated. No app/src change. After the merge one full run failed at file level in
+tests/reader-pdf-engine.test.mjs (14/14 alone; the next full run 637 tests, 636 pass, 1 skipped): a fourth
+load-flaky file. Private-data scan of tracked files clean after the merge.
+
 2026-11-30 UTC before the public submission: Eugene reported native-text pages bouncing on a swipe-down page turn
 (regression; 'fix that before submitting'): Codex worker native-page-shift (dispatch ctx_73174cfc5c13, task
 task_8500790b448b; hypothesis to test: 1.0.131 table-fit U+2028/U+2029 joins make a page taller than the body).
