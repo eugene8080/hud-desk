@@ -67,6 +67,18 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC Eugene: 'go ahead' (to: cancel the v1.0.94 review, update the description, submit
+1.0.118 for review with release notes in the eight supported languages). Prepared: store/features.md
+'Paste: review release notes (public submission of 1.0.118)' (en, zh with Simplified then
+Traditional, fr, de, it, ja, ko, es; 151-265 chars; agent translations). In the portal (Chrome
+Profile 5, exit IP checked) the cancel-review control is the x on the 'Review in progress...' bar in
+Store listing > Publish to hub (the docs also name Builds > build detail > Cancel review); the
+agent's click on it was refused by Claude Code's auto-mode safety check ('Destructive or Unwanted
+Actions'), so NOTHING was changed: v1.0.94 still In review, description and screenshots unchanged,
+nothing submitted. Waiting on Eugene to cancel the review himself (or approve the agent doing it in
+a mode that allows it). The listing's screenshots still include Outline (removed in 1.0.97): check
+and replace before submitting (store/screenshots/21-chart-labels.png is the current picture view).
+
 2026-11-30 UTC Eugene: 'close the worker worktrees. i have signed into the portal now'.
 (1) Worktrees: blex-pixels, chart-labels, chat-all-off, chat-times, cjk-glyphs, dim-backgrounds,
 store-languages, ui-languages (all merged into main, clean) removed through Orca (worktree rm

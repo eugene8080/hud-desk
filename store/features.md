@@ -286,6 +286,63 @@ Differences from the app's words, kept on purpose:
   Mayús, Maiusc); Spanish as in Spain (gafas, mantén pulsado); Traditional Chinese as written in
   Taiwan (工作階段, 封存, 轉寄, 復原).
 
+## Paste: review release notes (public submission of 1.0.118)
+
+Even Hub asks for release notes for each language in app/app.json supported_languages when a build
+is submitted for review (docs/ship/app-submission, 'Release notes': 1-3 lines per locale, what changed
+for the user). The public build is 1.0.36, so these describe what is new since then. Agent
+translations (Claude Opus 5.5, 2026-11-30), not reviewed by native speakers. 'zh' is one field for
+both scripts: Simplified first line, Traditional second.
+
+en:
+
+```
+New since 1.0.36: Email (Gmail or IMAP) and Chat (Beeper: WhatsApp, Signal, Telegram and more) beside your coding agents. Pictures on the glasses with AI Readout and AI Labels. Bluetooth keyboard, pixel fonts, reader backgrounds and menus in nine languages.
+```
+
+zh:
+
+```
+1.0.36 以来新增：在编程智能体之外，加入邮件（Gmail 或 IMAP）和聊天（Beeper：WhatsApp、Signal、Telegram 等）。在眼镜上查看图片，支持 AI 识读和 AI 标注。蓝牙键盘、像素字体、阅读背景，菜单支持九种语言。
+自 1.0.36 起新增：在程式代理之外，加入郵件（Gmail 或 IMAP）與聊天（Beeper：WhatsApp、Signal、Telegram 等）。在眼鏡上檢視圖片，支援 AI 判讀與 AI 標示。藍牙鍵盤、像素字型、閱讀背景，選單支援九種語言。
+```
+
+fr:
+
+```
+Nouveau depuis 1.0.36 : E-mail (Gmail ou IMAP) et Discussions (Beeper : WhatsApp, Signal, Telegram…) à côté de vos agents de code. Images sur les lunettes avec Lecture IA et Étiquettes IA. Clavier Bluetooth, polices pixel, fonds de lecture et menus en neuf langues.
+```
+
+de:
+
+```
+Neu seit 1.0.36: E-Mail (Gmail oder IMAP) und Chat (Beeper: WhatsApp, Signal, Telegram u. a.) neben deinen Coding-Agenten. Bilder auf der Brille mit KI-Auslesen und KI-Beschriftung. Bluetooth-Tastatur, Pixelschriften, Lese-Hintergründe und Menüs in neun Sprachen.
+```
+
+it:
+
+```
+Novità dalla 1.0.36: Email (Gmail o IMAP) e Chat (Beeper: WhatsApp, Signal, Telegram e altro) accanto ai tuoi agenti di codice. Immagini sugli occhiali con Lettura IA ed Etichette IA. Tastiera Bluetooth, font pixel, sfondi di lettura e menu in nove lingue.
+```
+
+ja:
+
+```
+1.0.36 からの新機能: コーディングエージェントに加えて、メール (Gmail または IMAP) とチャット (Beeper: WhatsApp、Signal、Telegram など)。画像をグラスで表示し、AI 読み取りと AI ラベルに対応。Bluetooth キーボード、ピクセルフォント、背景、9 言語のメニュー。
+```
+
+ko:
+
+```
+1.0.36 이후 새 기능: 코딩 에이전트와 함께 이메일(Gmail 또는 IMAP)과 채팅(Beeper: WhatsApp, Signal, Telegram 등). 글래스에서 이미지 보기, AI 판독과 AI 라벨. 블루투스 키보드, 픽셀 글꼴, 리더 배경, 9개 언어 메뉴.
+```
+
+es:
+
+```
+Novedades desde 1.0.36: Correo (Gmail o IMAP) y Chats (Beeper: WhatsApp, Signal, Telegram y más) junto a tus agentes de código. Imágenes en las gafas con Lectura IA y Etiquetas IA. Teclado Bluetooth, fuentes de píxeles, fondos de lectura y menús en nueve idiomas.
+```
+
 ## Paste: what's new
 
 <!-- whatsnew:start -->
