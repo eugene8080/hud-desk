@@ -67,6 +67,19 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC AI chat (Eugene: 'can we add a AI Chat feature to the context menu of the doc
+reader/email? ... let's chat about it first before executing'). Coordinator proposed; his decisions:
+'1. (a) but I want local AI, Claude, codex, cursor, openrouter (so that people can simply enter the API
+key) 2. (a) 3. yes add to chat as well 4. (a)' = pick the engine on the glasses each chat (Local
+Ollama, Claude, Codex, Cursor, OpenRouter; local first), models preset on the phone, OpenRouter key
+entered on the phone and stored only on the bridge PC; chats stored with the item on the PC
+(Continue / New); in Reader documents, Email threads and Chat conversations ('Ask AI…'); a chat opens
+empty. Cloud engines through the cloud proxy (pdf-engine work). Found: Cursor agent CLI at
+C:/Users/eugen/AppData/Local/cursor-agent/cursor-agent.ps1 (2026.11.22: -p, --output-format, --model,
+--plan); local models qwen3.8:27b (+ ctx32k/64k/128k variants), qwopus-pi-128k, Qwopus3.8 Coder Flash.
+Dispatched ai-chat (dispatch ctx_8295f2c3f919, task task_47094d61ec0f, claude, child worktree). No real
+engine runs in tests. Bridge restart needed after merge (ask).
+
 2026-11-30 UTC Eugene converted William's pitch-deck PDF with Claude ('how is it being sent to Claude
 servers? ... is it on pscap11?'). Read-only: the document is ready, engine claude, 6,771 chars; no
 claude process running afterwards (the bridge's child `claude -p --safe-mode ...
