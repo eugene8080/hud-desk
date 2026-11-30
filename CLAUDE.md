@@ -77,7 +77,10 @@ on the first local engine; menu row 'PDFs: <value>' (id 1119); labels 'Marker (l
 languages (widest ja/ko 202 of 210 px). Phone: Settings card + waiting buttons. Merge conflict only in
 the reader-module.ts header (resolved by the worker; table-fit position mapping unchanged). 572 tests,
 571 pass, 1 skipped by design (after the release edits); beta 1.0.132 CLI verified 467,220 B; prototype
-build restored. NOT done: bridge restart for the setting and waiting state (ask Eugene); G2/phone check.
+build restored. Bridge restarted with his approval ('Yes, restart now'): old supervisor 85920/server 90340/
+whisper 91556 (ownership checked; no conversion child running); new supervisor 94168, server 96388,
+whisper 84368 --vad; local and tailnet healthz 200; readerPdfEngines local/text/ask/claude/codex;
+GET /api/reader/settings pdfEngine local. NOT done: G2/phone check.
 
 2026-11-30 UTC beta 1.0.131: table-fit (dispatch ctx_8de533f0ee1f; a12e142, merged; report
 table-fit/.local/table-fit/report.md). fitMarkdownTables (app/src/fine-text.ts) in every reader layout
