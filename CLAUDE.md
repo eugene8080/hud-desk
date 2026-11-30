@@ -67,6 +67,22 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC beta 1.0.127: reader-bridge follow-up (dispatch ctx_ad4db226b18d; 0fe0f1a + merge
+13abcf8, merged 1758132; report reader-bridge/.local/reader-delete-report.md). Delete: a hold in a
+document, on a failed link's page or on a list row (the Reader had no hold handler; the firmware menu
+is a separate gesture) plus Delete rows 1114/1117 in the long-press menus -> Yes/No screen (No first);
+phone in-place 'Yes, delete' / 'No'; POST /api/reader/delete (Remove kept), capability readerDelete;
+folder files to the Recycle Bin via powershell.exe with an argument list, -EncodedCommand fixed script,
+the path in an environment variable, Microsoft.VisualBasic DeleteFile SendToRecycleBin, only for a
+real file whose realpath is inside the folder (coordinator read the checks). Tap a title on the phone
+opens it on the glasses. Lists re-read every 20 s (3 s while converting) and on Refresh (id 1001),
+cursor kept. The worker's one real PowerShell run used a missing temp path (nothing moved). 500 tests,
+499 pass, 1 skipped by design (after the release edits).; beta 1.0.127 CLI verified 455,047 B; prototype build
+restored. Bridge restarted (Eugene had said 'restart the bridge' for this work): old supervisor 65104/
+server 67728/whisper 69204 (ownership checked); new supervisor 70552, server 66840, whisper 68580 --vad;
+local and tailnet healthz 200; readerDelete, readerPage, readerArchive true. NOT done: his first real
+delete (a folder file to the Recycle Bin) and G2 check.
+
 2026-11-30 UTC bridge restarted at Eugene's request ('restart bridge', repeated after being told no bridge
 code had changed since the last restart): old supervisor 56316/server 55556/whisper 7392 (ownership: pid
 file, server parent, 8787 owner); new supervisor 65104, server 67728, whisper 69204 --vad; local healthz

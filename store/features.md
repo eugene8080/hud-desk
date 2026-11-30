@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-30. Current beta: **1.0.126**. Public: **1.0.36**.
+Updated: 2026-11-30. Current beta: **1.0.127**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -169,12 +169,17 @@ Rule for every agent: each beta release updates this file in the release commit:
 
 - Add documents by pasting a link or text on the phone page (Reader card), or by dropping PDF, .txt
   and .md files in the PC folder the bridge watches (default Documents\HUD Desk Reader; reader.folder
-  overrides). Files in that folder are never changed or deleted.
+  overrides). The bridge never writes there; Delete moves a folder file to the Recycle Bin (1.0.127).
 - Web pages keep only the article (Mozilla Readability); a paywalled or missing page falls back to a
   Wayback Machine copy when there is one. 'Fetch again' (glasses menu and phone card) retries a link;
   'Save to Wayback…' asks the Wayback Machine to capture a failed link, after a confirmation page
   (it publishes the link, gift codes included); a failed link opens on its reason and these two
   choices (1.0.123). archive.today is not used: it shows automated clients a CAPTCHA.
+- Delete (1.0.127): hold on a document (or on a row of the Reader list), or Delete in the long-press
+  menu, opens a Yes/No screen (No first); on the phone, Delete turns into 'Yes, delete' / 'No'. The
+  document leaves the library on the PC, so the glasses and phone both drop it; a folder file goes to
+  the Recycle Bin. Tapping a title on the phone opens it on the glasses. The Reader list and the phone
+  card re-read every 20 s (3 s while converting) and on Refresh.
 - Send to HUD Desk (1.0.125): a bookmark in the phone's Chrome (code and steps on the phone's Reader
   card, 'Send pages from Chrome') sends the page being shown to the Reader, where the bridge keeps the
   article: a gift-link page, a page behind a check the user passed, an archive.today or Wayback snapshot
@@ -310,5 +315,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Chats (Beeper: WhatsApp, Signal, 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.126: When the total is not known yet (still counting, or an older bridge), the top row reads '1-7 of many' instead of '1-7'.
+1.0.127: Reader: hold on a document or a list row to delete it (Yes/No first); a file from your PC folder goes to the Recycle Bin. Tap a title on the phone to open it on the glasses. The list refreshes by itself and has Refresh in its menu.
 <!-- whatsnew:end -->
