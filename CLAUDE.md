@@ -65,6 +65,17 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-29 UTC beta 1.0.115 (Eugene: 'use the user phone's time zone instead. this should be
+dynamic as this app is public. would it be better to have a timezone selector on the phone rather
+than a dynamic change?'; coordinator recommended automatic, no selector). Worker chat-times
+follow-up (dispatch ctx_827e3e475a17, task task_96319f648128; fff1818, merged). chat.ts chatTime/
+chatColumns read the WebView's zone at every call (Intl.DateTimeFormat().resolvedOptions().timeZone)
+and cache formatters by that zone name (a formatter made without timeZone keeps its creation zone;
+checked in V8); main.ts no longer passes the bridge zone; bridge timeZone field and bridgeTimeZone
+removed (live at the next bridge restart; the running bridge still sends it and the app ignores it).
+353 tests, build pass; beta 1.0.115 CLI verified 323,479 bytes; prototype build restored. NOT done: whether the Even app's Android WebView reports a zone change
+without an app restart (unverified on a phone; Usage 'Phone' mode has the same open check); G2 check.
+
 2026-11-29 UTC bridge restarted with Eugene's approval ('yes restart the bridge') for 1.0.113's
 bridge parts: old supervisor 18600/server 18932/whisper 22848 (ownership checked: pid file, tree,
 8787 owner); new supervisor 17084, server 13532, whisper 4884 --vad; local and tailnet healthz 200;
