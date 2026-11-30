@@ -65,6 +65,17 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-29 UTC bridge restarted with Eugene's approval ('yes restart the bridge') for 1.0.113's
+bridge parts: old supervisor 18600/server 18932/whisper 22848 (ownership checked: pid file, tree,
+8787 owner); new supervisor 17084, server 13532, whisper 4884 --vad; local and tailnet healthz 200;
+modules coding+email+chat, imageLabels true. Read-only, counts only (GET, tailnet origin: the chat
+routes answer 403 on 127.0.0.1): chat page 0 8 rows, all with unreadCount, 3 unread with a count,
+0 marked-unread without one; timeZone America/Whitehorse (the PC's Windows zone, Yukon Standard Time,
+UTC-7), so Chat time labels follow Yukon days and times. Coding: the plain Claude rows of this repo
+now read 'Orca Glass super app S0 E1 orchestration' (ai-title): three of them (this session's
+current transcript, busy, plus two earlier transcripts with the same ai-title, idle), beside the
+Orca terminal row; Orca still has no pane/session record for this terminal. G2 check pending.
+
 2026-11-29 UTC Eugene (on 1.0.113's Compare backgrounds page): 'the background pixel brightness
 looks the same as the foreground text ... maybe it's a eye trick. can you double check?' Checked
 (read-only): the 1.0.113 page rendered from git 24e3df9 (Terminus, App brightness 15) hands the
