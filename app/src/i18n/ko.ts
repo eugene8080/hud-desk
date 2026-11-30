@@ -110,7 +110,7 @@ export const ko: Record<Key, string> = {
   sessionsToggle: '세션: {0}',
   originAll: '전체',
   originOrca: 'Orca',
-  originOutside: 'Orca 외부',
+  originOutside: '비 Orca',
   refreshSessions: '세션 새로 고침',
   menuNewSession: '새 세션',
   menuUsage: '사용량',

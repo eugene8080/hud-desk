@@ -67,6 +67,41 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC beta 1.0.122: session-source follow-ups (99fd1d3 bracketed row; ebcbae1 CJK word;
+merged 0bb1bbe). Eugene: 'Sessions : All [Orca] Outside Orca with the square brackets indicating the
+selection'. filters.ts originToggleRow; widest native es 337 / ja 322 px of 544 (ja 42 of 48 bytes);
+every pixel font draws it whole. zh/ja read 'Orca Orca 以外' with the first translation; the worker
+chose '非 Orca' (zh-Hans, zh-Hant, ja) and '비 Orca' (ko) over 'others' because the word also stands
+alone in the Filter by Agent label ('[非 Orca · Claude]'); a test checks no outside word starts with
+the Orca word. 435 tests, 434 pass, 1 skipped by design (after the release edits); beta 1.0.122 CLI
+verified 444,630 B; prototype build restored. NOT done: G2 check.
+
+2026-11-30 UTC Eugene reversed the font unification: 'go back to separating the fonts for the menus
+versus the reader pages ... because I do want the menu pages to be faster. but this time make sure
+that the font selection is also available on the even app settings so that the user can select the
+font separately for menu and the reader'. Sent to row0-range (msg_fe0cb9272e90): keep 1.0.120's
+list-text menu font and the reader font separate, names 'Menu font' / 'Reader font', phone Settings
+'Glasses reader' card gets a Menu font select beside Reader font; row 0 and bridge totals unchanged.
+And: 'on the G2 can you show sessions in a row like Sessions : All [Orca] Outside Orca with the square
+brackets indicating the selection' -> follow-up to session-source (dispatch ctx_f070b34e9aa7, task
+task_2e5fa29cc67e).
+
+2026-11-30 UTC Reader links refused by sites (Eugene: two NYT gift links failed 'site refused the
+fetch, no archive copy'; he archived one on archive.ph by hand: 'is it possible to do the manual steps
+... can it get past the captcha step? ... notify the human or Claude channels/Hermes agent ... a
+refresh option'). Checked: the bridge never uses archive.ph (design: CAPTCHAs); a plain GET of his
+snapshot archive.ph/92MeY and of archive.ph/newest/<url> from this PC returns the reCAPTCHA page, so
+archive.ph is closed to the bridge for saving and reading; no CAPTCHA solving by the bridge or any
+agent. With his OK ('Yes, test it'): one anonymous Wayback Save Page Now GET for the first article ->
+HTTP 520, no capture (availability API empty). With his OK ('Test a PC browser fetch'): headless
+Chrome (temporary profile, route.json proxy, browser exit IP 50.64.106.129 = expectedExitIp, default
+user agent) on the gift link -> NYT's captcha-delivery bot challenge (1,620 B, no article); stopped
+there, profile deleted, no browser fallback built. Paste the text on the phone works today. He chose
+to build Wayback + Fetch again anyway: follow-up to the reader-bridge worker (dispatch
+ctx_f56765186bc4, task task_05137af64b55): POST /api/reader/refetch, POST /api/reader/archive (Save
+Page Now, per document behind a confirmation: it publishes the link publicly; coordinator's rule, not
+automatic), app menu + phone card rows, nine languages. Bridge part needs a restart (ask).
+
 2026-11-30 UTC beta 1.0.121: worker session-source (dispatch ctx_96f9b4341ad9; 912edf1, merged
 0140173; report session-source/.local/session-source/report.md). Setting view-origin: All (default),
 Orca (panes + chat:), Outside Orca (local: + hermes:; Hermes there because Filter by Agent already

@@ -23,7 +23,7 @@ import { clipBytes, tailBytes, textSections, readerPages, latestResponseStart, c
 import { readerStatus, statusPixels, SPINNER, workingLabels } from './reader-status';
 import { statusRight } from './footer-hint';
 import { formatReset, RESET_MODES, resetModeLabel, type ResetMode } from './usage-reset';
-import { orcaAgents, hermesOffered, codingThreads, originLabel, nextSessionOrigin, parseSessionOrigin, SESSION_ORIGIN_KEY, workspaceSections, toggleWorkspace, workspaceSummary, type PickerRow, type SessionOrigin } from './filters';
+import { orcaAgents, hermesOffered, codingThreads, originLabel, originToggleRow, nextSessionOrigin, parseSessionOrigin, SESSION_ORIGIN_KEY, workspaceSections, toggleWorkspace, workspaceSummary, type PickerRow, type SessionOrigin } from './filters';
 import { createPhone, type Connection } from './phone';
 import { FINE_FONTS, FINE_TILES, fineMenuLabel, fineLabel, compareSampleStart, NATIVE_SIZE, alignMarkdownTables, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, fineListLayout, fineListBase, fineListTiles, type FineList, type UsagePage, inkByte, nativeTextColor, parseInk, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
 import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, moduleLabel, rangeLabel, offeredModules, nextModule, MENU_HEAD, MENU_COUNT, MENU_LEFT, MENU_RIGHT, MENU_CURSOR, MENU_DOTS, sessionAgentLabel, originAgentLabel, menuNativeText, menuCursorText, nativeRight, glassWidth, compactSessionTitle, compactRow, type GlassModule, type ModulePosition, type SessionColumns } from './session-list';
@@ -241,8 +241,9 @@ let viewOrigin: SessionOrigin = 'all';
 const providerFilterLabel = () => viewOrigin === 'all'
   ? `[${viewProvider === 'all' ? tr('allOrcaSessions') : agentLabel(viewProvider)}]`
   : originAgentLabel(originLabel(viewOrigin), viewProvider === 'all' ? '' : agentLabel(viewProvider));
-// The pickers' first row: a click cycles All -> Orca -> Outside Orca.
-const originToggleLabel = () => tr('sessionsToggle', originLabel(viewOrigin));
+// The pickers' first row: all three choices, the current one in brackets ('Sessions: All [Orca]
+// Outside Orca'); a click cycles All -> Orca -> Outside Orca.
+const originToggleLabel = () => originToggleRow(viewOrigin);
 // Save the setting. The Coding list starts again from its first page: its rows change.
 async function setSessionOrigin(origin: SessionOrigin) {
   await bridge.setLocalStorage(SESSION_ORIGIN_KEY, origin);
