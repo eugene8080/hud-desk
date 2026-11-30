@@ -40,21 +40,33 @@ function durationTag(duration?: number) {
 //   the day before  Yesterday
 //   2 to 7 days     the weekday, 'Monday' (7 days ago is today's weekday, his "last Monday")
 //   8 days or more  22/11/2026 (DD/MM/YYYY)
-// A timestamp after now (clock skew) counts as today. The days are those of `timeZone`, the bridge
-// PC's IANA zone ("it's using my computer's clock"); without one (an older bridge) or with a zone
-// this WebView does not know, the phone's own zone is used. English, as in his examples.
+// A timestamp after now (clock skew) counts as today. English, as in his examples.
+// The days are the phone's (Eugene, 2026-11-29: "use the user phone's time zone instead. this
+// should be dynamic as this app is public"): the WebView's own zone, read again at every call, so
+// a phone that changes zone while the app runs (travel) gets labels in the new zone at the next
+// list redraw. The bridge PC's zone is not used.
 const DAY_MS = 86_400_000;
 const CLOCK: Intl.DateTimeFormatOptions = { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric',
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
+// The phone's IANA zone now. A formatter made without a timeZone keeps the zone it was made in
+// (checked in V8: after a zone change it still formats in the old zone), so formatters are cached
+// by the zone resolved at call time, never under one fixed 'default' key.
+export function phoneTimeZone(): string | undefined {
+  try {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return typeof zone === 'string' && zone ? zone : undefined;
+  } catch { return undefined; }
+}
 const clocks = new Map<string, Intl.DateTimeFormat>();
-function chatClock(timeZone?: string): Intl.DateTimeFormat {
-  const key = typeof timeZone === 'string' ? timeZone : '';
-  let clock = clocks.get(key);
+function chatClock(zone?: string): Intl.DateTimeFormat {
+  // No zone name: the engine's default zone, not cached (so it cannot go stale either).
+  if (!zone) return new Intl.DateTimeFormat('en-GB', CLOCK);
+  let clock = clocks.get(zone);
   if (clock) return clock;
-  try { clock = new Intl.DateTimeFormat('en-GB', { ...CLOCK, timeZone: key || undefined }); }
-  catch { clock = chatClock(); } // RangeError: not a zone this WebView knows.
-  if (clocks.size >= 8) clocks.clear(); // The bridge sends one zone; keep the cache bounded anyway.
-  clocks.set(key, clock);
+  try { clock = new Intl.DateTimeFormat('en-GB', { ...CLOCK, timeZone: zone }); }
+  catch { return new Intl.DateTimeFormat('en-GB', CLOCK); } // RangeError: a zone name this engine does not know.
+  if (clocks.size >= 8) clocks.clear(); // One zone per place the phone has been; keep it bounded.
+  clocks.set(zone, clock);
   return clock;
 }
 function wallClock(timestamp: number, clock: Intl.DateTimeFormat) {
@@ -69,9 +81,10 @@ function wallClock(timestamp: number, clock: Intl.DateTimeFormat) {
     time: `${hour}:${(part.minute ?? '').padStart(2, '0')}`, weekday: part.weekday ?? '', date: `${day}/${month}/${year}`,
   };
 }
-export function chatTime(timestamp: number, now = Date.now(), timeZone?: string): string {
+// zone: the phone's zone unless a test passes one.
+export function chatTime(timestamp: number, now = Date.now(), zone = phoneTimeZone()): string {
   if (!Number.isFinite(timestamp) || timestamp <= 0) return '';
-  const clock = chatClock(timeZone);
+  const clock = chatClock(zone);
   const then = wallClock(timestamp, clock);
   const days = wallClock(Number.isFinite(now) ? now : Date.now(), clock).day - then.day;
   if (days <= 0) return then.time;
@@ -100,10 +113,11 @@ function chatRight(when: string, network: string): string {
   while (keep > 1 && glassWidth(label(name())) > RIGHT_ROOM) keep--;
   return label(name());
 }
-// timeZone: the bridge's zone from the list answer (ChatPage.timeZone); now: for tests.
-export function chatColumns(chat: ChatItem, timeZone?: string, now = Date.now()): SessionColumns {
+// now and zone: for tests; otherwise the phone's clock and its zone at this call. An options
+// object, so that `.map(chatColumns)` cannot pass an array index as the time (a type error).
+export function chatColumns(chat: ChatItem, { now = Date.now(), zone = phoneTimeZone() }: { now?: number; zone?: string } = {}): SessionColumns {
   return { marker: chat.unread ? '/' : '-', title: chatTitle(chat), titleSuffix: chatUnreadBadge(chat),
-    right: chatRight(chatTime(chat.date, now, timeZone), line(chat.network ?? '')), preserveSuffix: false };
+    right: chatRight(chatTime(chat.date, now, zone), line(chat.network ?? '')), preserveSuffix: false };
 }
 
 export function chatReaderText(conversation: ChatConversation, statuses = new Map<string, VoiceStatus>(),

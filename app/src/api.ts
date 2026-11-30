@@ -108,9 +108,9 @@ export type ChatFeatures = { transcribe: boolean; translate: boolean };
 // unreadCount: Beeper's count of unread messages, an integer >= 0 (bridges from 2026-11-29; older
 // ones send none, and the row shows no '{N}').
 export type ChatItem = { id: string; title: string; date: number; unread: boolean; readOnly?: boolean; network?: string; unreadCount?: number };
-// timeZone: the bridge PC's IANA zone, for the rows' time labels (bridges from 2026-11-29; older
-// ones send none, and the labels use the phone's zone).
-export type ChatPage = { items: ChatItem[]; hasMore: boolean; unread: number; timeZone?: string };
+// Bridges from beta 1.0.113 until their next restart also send timeZone (the PC's zone); the app
+// ignores it: the time labels use the phone's zone (Eugene, 2026-11-29).
+export type ChatPage = { items: ChatItem[]; hasMore: boolean; unread: number };
 export type ChatMessage = {
   id?: string;
   from: string;
