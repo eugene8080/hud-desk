@@ -76,8 +76,8 @@ Store listing > Publish to hub (the docs also name Builds > build detail > Cance
 agent's click on it was refused by Claude Code's auto-mode safety check ('Destructive or Unwanted
 Actions'), so NOTHING was changed: v1.0.94 still In review, description and screenshots unchanged,
 nothing submitted. Waiting on Eugene to cancel the review himself (or approve the agent doing it in
-a mode that allows it). The listing's screenshots still include Outline (removed in 1.0.97): check
-and replace before submitting (store/screenshots/21-chart-labels.png is the current picture view).
+a mode that allows it). Per the 1.0.97 entry the listing's screenshots include Outline (removed in
+1.0.97; not re-checked today): check and replace before submitting (store/screenshots/21-chart-labels.png is the current picture view).
 
 2026-11-30 UTC Eugene: 'close the worker worktrees. i have signed into the portal now'.
 (1) Worktrees: blex-pixels, chart-labels, chat-all-off, chat-times, cjk-glyphs, dim-backgrounds,
