@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-30. Current beta: **1.0.128**. Public: **1.0.36**.
+Updated: 2026-11-30. Current beta: **1.0.131**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -53,7 +53,9 @@ Rule for every agent: each beta release updates this file in the release commit:
   goes back unchanged. Compare fonts lists Native text first, then the pixel fonts large to small
   on two pages (Native stays at the top of both), every font name starting at Native's left edge
   and every sample sentence in one column. Markdown tables line up in every pixel font (padded
-  to the pixel in the proportional ones). The keys page, Usage and Compare backgrounds draw in a
+  to the pixel in the proportional ones). A table wider than the page is fitted (1.0.131): cells
+  wrap inside their columns, then tighter separators, and with too many columns each row becomes
+  'Header: value' lines; in every reader (Reader, Email, Chat, Coding) and every font. The keys page, Usage and Compare backgrounds draw in a
   monospace font (UW ttyp0 8x15 or smaller) when the reader uses a proportional one. Native text is labelled with its measured size,
   ~10x27: letters about 10 px wide on average (proportional, 4-17 px), lines 27 px apart.
 - Images: [Photo N] in Chat; [Image N: name] in a mail where the picture appears, including pictures a
@@ -183,6 +185,8 @@ Rule for every agent: each beta release updates this file in the release commit:
 - PDFs from Chat and Email (1.0.128): a PDF attachment shows as '[PDF: name.pdf]'; 'Open PDF in
   Reader' in the long-press menu (a picker when the page has several) downloads it read-only from
   Beeper or the mailbox, converts it and opens it in the Reader; a repeat opens the same document.
+  Email and Chat list rows with a PDF show ' *PDF*' after the name and unread count (1.0.129;
+  '*PDF*' since 1.0.130): 'William Au{3} *PDF*'.
   The phone's Reader card has 'Choose file' (PDF, .txt, .md, up to 50 MB) where the Even app allows a
   file picker.
 - Send to HUD Desk (1.0.125): a bookmark in the phone's Chrome (code and steps on the phone's Reader
@@ -320,5 +324,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Chats (Beeper: WhatsApp, Signal, 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.128: PDFs in chats and emails open in the Reader: long-press, Open PDF in Reader. The phone's Reader card can upload a file. The keyboard button is now a small tab next to Home, grey until the keyboard works, then green. Needs the updated bridge.
+1.0.131: Wide tables no longer run off the right edge: cells wrap inside their columns, and a table with too many columns shows each row as 'Header: value' lines. In every font and every module.
 <!-- whatsnew:end -->

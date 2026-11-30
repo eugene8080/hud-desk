@@ -400,3 +400,18 @@ test('mail provider config accepts mixed accounts and refuses plaintext TLS and 
   const normalized = readMailConfig(asConfig({ password: secret, smtp: { ...imap.smtp, password: secret } }));
   assert.ok(!JSON.stringify(normalized).includes(secret));
 });
+
+// The PDF mark on list rows (2026-11-30): the thread holds a message whose body structure, fetched with
+// the envelope in the same FETCH (no extra round trip), has a PDF part.
+test('IMAP list rows mark a thread with a PDF attachment from its body structure', async t => {
+  const h = harness(t, false);
+  const inbox = h.data.get('INBOX');
+  inbox[1].bodyStructure = { type: 'multipart/mixed', childNodes: [{ type: 'text/plain' },
+    { type: 'application/octet-stream', disposition: 'attachment', dispositionParameters: { filename: 'Harbour map.PDF' } }] };
+  inbox[0].bodyStructure = { type: 'text/plain' };
+  const page = await h.threads('INBOX');
+  assert.equal(page.items.length, 2);
+  assert.deepEqual(page.items.map(item => item.hasPdf), [undefined, true], 'the separate message has the PDF; the planning thread none');
+  assert.ok(h.calls.some(call => call[0] === 'fetch' && call[2].bodyStructure === true), 'body structures come with the listing FETCH');
+  assert.ok(h.calls.every(call => ['search', 'fetch'].includes(call[0])), 'read only');
+});

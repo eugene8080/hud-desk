@@ -67,6 +67,48 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC beta 1.0.131: table-fit (dispatch ctx_8de533f0ee1f; a12e142, merged; report
+table-fit/.local/table-fit/report.md). fitMarkdownTables (app/src/fine-text.ts) in every reader layout
+incl. native text, Chat and AI Readout: fits -> unchanged; else cells wrapped in columns (min = longest
+word capped at 12 figures, short columns whole, rest shared); else tight 'a|b' separators; else
+'Header: value' blocks (1 px rule between; native: blank row); native pads with 5 px spaces to
+absolute column positions, rows <= 552 px. A table row stays one text line (screen rows joined by
+U+2028, block header/rule lines U+2029 in text.ts), so Chat voice/PDF line indexes and Reader
+positions keep working. Coordinator looked at terminus-after-p1 (10-column table fits) and
+native-after-p1 (blocks). 544 tests, 543 pass, 1 skipped by design (after the release edits); beta
+1.0.131 CLI verified 460,575 B; prototype build restored. Not done: no repeated header when a table
+crosses pages; G2 check.
+
+2026-11-30 UTC beta 1.0.130: Eugene: 'should say William Au *PDF*'. Reader worker (dispatch
+ctx_8296b16d2073; 6c261b2) set PDF_MARK '*PDF*' (literal asterisks, part of titleSuffix): native 55 px,
+pixel Menu fonts 30-53 px; width tests pass. App-only, no restart. 522 tests, 521 pass, 1 skipped by
+design (after the release edits); beta 1.0.130 CLI verified 458,906 B; prototype build restored.
+
+2026-11-30 UTC bridge restarted at Eugene's request ('restart bridge') for 1.0.129's PDF marks: old
+supervisor 68240/server 82508/whisper 13400 (a powershell.exe child 88568 was listed and had exited by
+the leftover check; ownership checked); new supervisor 85920, server 90340, whisper 91556 --vad; local
+and tailnet healthz 200. Read-only counts: work and personal Inbox page 0, 7 rows each, 0 with hasPdf
+(the Gmail PDF query runs every 120 s; not re-checked); Chat pages 0-3, 32 chats, 1 with hasPdf.
+pdf-engine still running (needs another restart after merge).
+
+2026-11-30 UTC beta 1.0.129: PDF mark (reader-bridge follow-up ctx_e92d516834df; 431251d + merge
+6a1107c, merged fbc33c8; report reader-bridge/.local/list-pdf-report.md). ' PDF' after the title and
+its {N} in titleSuffix (kept whole; native 39 px, pixel Menu fonts 20-38 px). hasPdf: Gmail one
+read-only ids-only threads.list q 'newer_than:30d filename:pdf' per account every 120 s (GET threads,
+already allowlisted); IMAP BODYSTRUCTURE in the listing FETCH; Beeper the chat preview's attachments
+or the batch last read for that chat (no history read per poll). 522 tests, 521 pass, 1 skipped by
+design (after the release edits); beta 1.0.129 CLI verified 459,125 B; prototype build restored.
+Bridge part needs a restart.
+
+2026-11-30 UTC Eugene: 'It's also not clear what is doing the PDF transcription, whether it's the
+local AI, Claude, or codex ... give the user the option to choose instead of just doing it. Some people
+might not want to pay tokens.' Fact: the automatic engine is local (Marker, else the text layer);
+Claude/Codex only per document after a confirmation, on the PC's CLI logins (plan limits). Dispatched
+pdf-engine (dispatch ctx_2876bbc20eea, task task_4182b6360ac7): a bridge-stored 'PDF conversion'
+setting (Local default / Text only / Ask each time / Claude / Codex), an Ask flow on glasses and phone,
+labels 'Marker (local)', 'Claude (cloud)' etc. wherever an engine shows. Bridge restart needed after
+merge (ask).
+
 2026-11-30 UTC Eugene confirmed on the G2/phone: William's chat PDF, Wesley's email PDF and a phone upload
 all worked in the Reader (1.0.128 after the restart). Asked: Marker tables overflow even in
 Scientifica ('a command to tell that not to make the tables overflow unless you have a better

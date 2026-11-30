@@ -150,6 +150,8 @@ const isPdfFile = attachment => !!attachment && !isAudio(attachment) && !isImage
 // A file name for a tag and a title: no path, no line break, at most 120 characters.
 const pdfName = attachment => text(attachment?.fileName).split(/[\\/]/).at(-1).replace(/[\x00-\x1f\x7f]/g, '').slice(0, 120) || 'document.pdf';
 export const MAX_PDF_BYTES = 50 * 1024 * 1024;
+// A chat list row's PDF mark (2026-11-30): Beeper's preview of the chat's last message holds a PDF.
+export const previewHasPdf = preview => Array.isArray(preview?.attachments) && preview.attachments.some(isPdfFile);
 // A list marker or indent before a line's content (kept out of the translation request).
 const LINE_PREFIX = /^\s*(?:[•\-*]|\d{1,3}[.)]|>)?\s*/u;
 // A line worth translating: it has letters outside plain ASCII (Chinese, Japanese, accented, ...).
@@ -219,11 +221,15 @@ function snapshot(load, refreshMs) {
 export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech = createChatSpeech(config.speech), ollamaTransport, imaging } = {}) {
   const request = createBeeperClient(config.tokenFile, clientOptions);
   const transcripts = new Map(), transcribing = new Map(), translations = new Map(), translating = new Map();
+  // Chats whose last message batch, as the bridge last read it (opening the chat), held a PDF.
+  const pdfChats = new Map();
   const messageKey = (chatId, id) => JSON.stringify([chatId, id]);
   async function messages(chatId) {
     const page = await request('GET', messagePath(chatId));
     if (!Array.isArray(page?.items)) throw new BeeperError('beeper-response', 502);
-    return page.items.filter(visible).map(item => chatMessage(item, transcripts.get(messageKey(chatId, item.id)))).filter(Boolean);
+    const rows = page.items.filter(visible).map(item => chatMessage(item, transcripts.get(messageKey(chatId, item.id)))).filter(Boolean);
+    retain(pdfChats, chatId, rows.some(row => row.message.pdfs?.length > 0));
+    return rows;
   }
   const refreshMs = config.refreshSeconds * 1000;
   const accounts = snapshot(async () => {
@@ -245,6 +251,7 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
           id: item.id, title: text(item.title), date: date(item.lastActivity) || date(item.preview?.timestamp),
           unread: Number(item.unreadCount) > 0 || item.isMarkedUnread === true, unreadCount: unreadCount(item.unreadCount),
           readOnly: item.isReadOnly === true, account: item.accountID, network: text(item.network),
+          previewPdf: previewHasPdf(item.preview),
         });
       }
       if (!page.hasMore || closed) break;
@@ -284,8 +291,12 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
         networks.has(catalog.get(item.account) ?? item.network)).sort((a, b) => b.date - a.date);
       const start = page * PAGE_SIZE;
       return {
-        items: matches.slice(start, start + PAGE_SIZE).map(({ id, title, date, unread, unreadCount, readOnly, account, network }) =>
-          ({ id, title, date, unread, unreadCount, readOnly, network: catalog.get(account) ?? network ?? '' })),
+        // hasPdf (2026-11-30): 'recent' = the chat's last message (Beeper's preview, part of every chat
+        // list read) or the message batch the bridge last read for it (when it was opened), kept until
+        // that chat is read again. A list poll never reads a chat's history.
+        items: matches.slice(start, start + PAGE_SIZE).map(({ id, title, date, unread, unreadCount, readOnly, account, network, previewPdf }) =>
+          ({ id, title, date, unread, unreadCount, readOnly, network: catalog.get(account) ?? network ?? '',
+            ...((previewPdf || pdfChats.get(id)) && { hasPdf: true }) })),
         unread: matches.filter(item => item.unread).length, hasMore: start + PAGE_SIZE < matches.length || (partial && start < matches.length),
         // Row 0's '1-8 of 56' (Eugene, 2026-11-30): the chats matching the network filter. Exact once
         // every page of Beeper's chat list has been read; while the first read is still paging (or has

@@ -26,7 +26,7 @@ import { formatReset, RESET_MODES, resetModeLabel, type ResetMode } from './usag
 import { orcaAgents, hermesOffered, codingThreads, originLabel, originToggleRow, nextSessionOrigin, parseSessionOrigin, SESSION_ORIGIN_KEY, workspaceSections, toggleWorkspace, workspaceSummary, type PickerRow, type SessionOrigin } from './filters';
 import { createPhone, type Connection } from './phone';
 import { fitHeader, keyButtonClass, type KeyState } from './phone-header';
-import { FINE_FONTS, FINE_TILES, fineMenuLabel, fineLabel, compareSampleStart, NATIVE_SIZE, alignMarkdownTables, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, fineListLayout, fineListBase, fineListTiles, type FineList, type UsagePage, inkByte, nativeTextColor, parseInk, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
+import { FINE_FONTS, FINE_TILES, fineMenuLabel, fineLabel, compareSampleStart, NATIVE_SIZE, fitMarkdownTables, pixelTableFit, nativeTableFit, type TableFit, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, fineListLayout, fineListBase, fineListTiles, type FineList, type UsagePage, inkByte, nativeTextColor, parseInk, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
 import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, moduleLabel, rangeLabel, offeredModules, nextModule, MENU_HEAD, MENU_COUNT, MENU_LEFT, MENU_RIGHT, MENU_CURSOR, MENU_DOTS, sessionAgentLabel, originAgentLabel, menuNativeText, menuCursorText, nativeRight, glassWidth, compactSessionTitle, compactRow, type GlassModule, type ModulePosition, type SessionColumns } from './session-list';
 import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './coding-read';
 import { Mail, mailColumns, imageNumbers, MAIL_ACCOUNTS_KEY, MAIL_LABELS_KEY, type ReaderContent, type ReaderPdf, type ReaderSource } from './mail';
@@ -334,24 +334,30 @@ function readerLayout(s: TextScreen) {
   if (s.pageText === s.text && s.pages && s.pagesFine === s.fine) return s.pages;
   s.pagesFine = s.fine;
   const chatScreen = s.reader instanceof ChatReader;
-  const font = s.fine;
-  const transform = font && !chatScreen ? (text: string) => alignMarkdownTables(text, font) : (text: string) => text;
   let paginate: (text: string, startLine?: number, fromEnd?: boolean) => ReaderPage[];
+  let tables: TableFit;
   if (s.fine) {
     // Monospace small text wraps by cells, with no native byte limit.
     const { textWidth, rows } = fineLayout(s.fine);
     const measure = fineMeasure(s.fine);
     paginate = (text, startLine, fromEnd) => readerPages(text, measure, textWidth, rows, Infinity, startLine, fromEnd);
+    tables = pixelTableFit(s.fine);
   } else {
     const ctx = document.createElement?.('canvas').getContext('2d');
     if (ctx) ctx.font = '21px Arial';
     // Wrap with the measured firmware font; Arial only sizes non-ASCII glyphs.
     const measure = (text: string) => glassTextWidth(text, ch => ctx ? ctx.measureText(ch).width : 21);
     paginate = (text, startLine, fromEnd) => readerPages(text, measure, READER_WRAP_WIDTH, READER_ROWS, undefined, startLine, fromEnd);
+    tables = nativeTableFit(measure, READER_WRAP_WIDTH);
   }
+  // Markdown tables (2026-11-30): one that fits is aligned in a pixel font, as before; one wider than
+  // the page is fitted to it, in every module, font and in native text (fine-text.ts
+  // fitMarkdownTables). Chat had no table alignment before; the fitting keeps the text's line count,
+  // so Chat's voice-note and PDF line indexes still hold.
+  const transform = (text: string) => fitMarkdownTables(text, tables);
   if (s.reader instanceof DocReader) {
     // A Reader document (2026-11-30): the whole text, page after page from the top, in the current
-    // font (pixel fonts align its Markdown tables, as Email's). It has no turns: a line starting
+    // font (its Markdown tables aligned or fitted, as Email's). It has no turns: a line starting
     // '/ ' is the document's own, not a user turn, and '> ' is a quote, not "the latest response".
     // shownText keeps the text the pages were cut from, for the position <-> page mapping.
     const shown = transform(s.text);
@@ -937,7 +943,7 @@ function imageViewTiles(view: ImageView): number[][] {
     // The local AI's reading, in the pixel font, a page at a time: no divider, and "AI Readout 1/2"
     // in the same bottom-right caption box as a picture's.
     const { textWidth, rows } = fineLayout(smallFont);
-    const pages = readerPages(view.text, fineMeasure(smallFont), textWidth, rows, Infinity);
+    const pages = readerPages(fitMarkdownTables(view.text, pixelTableFit(smallFont)), fineMeasure(smallFont), textWidth, rows, Infinity);
     const page = pages[Math.min(view.textPage, pages.length - 1)];
     return captionTiles(renderTextPage(page, smallFont, inkLevel), `${label} ${Math.min(view.textPage, pages.length - 1) + 1}/${pages.length}`, smallFont, inkLevel);
   }
@@ -1068,7 +1074,7 @@ function moveImage(s: TextScreen, step: number) {
   }
   if (view.mode === 'read' && view.text !== undefined) {
     const { textWidth, rows } = fineLayout(smallFont);
-    const pages = readerPages(view.text, fineMeasure(smallFont), textWidth, rows, Infinity).length;
+    const pages = readerPages(fitMarkdownTables(view.text, pixelTableFit(smallFont)), fineMeasure(smallFont), textWidth, rows, Infinity).length;
     if (view.textPage + step >= 0 && view.textPage + step < pages) { view.textPage += step; void repaintImage(s); return; }
   }
   if (view.count < 2) return;

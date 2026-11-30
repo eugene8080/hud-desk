@@ -1,6 +1,6 @@
 import { api, type ImageAnswer, type ImageRequest, type MailAccount, type MailConversation, type MailLabel, type MailPage, type MailThread, type ReaderFileAdded } from './api';
 import { intlLocale, t } from './i18n';
-import { glassWidth, MENU_RIGHT, menuTitle, type SessionColumns } from './session-list';
+import { glassWidth, MENU_RIGHT, menuTitle, withPdfMark, type SessionColumns } from './session-list';
 
 export type ReaderContent = { text: string; openingOffset?: number };
 export type ReaderSource<Content extends ReaderContent = ReaderContent> = {
@@ -198,7 +198,8 @@ export function mailColumns(thread: MailThread): SessionColumns {
   // Gutter marks (Eugene, 2026-11-26): '/' unread, '-' read (2026-11-27, was '--'); Coding uses
   // the same two marks (app/src/coding-read.ts). '*' stays for action rows such as Filter.
   return { marker: thread.unread ? '/' : '-', title: `${singleLine(thread.from)} - ${singleLine(thread.subject)}`,
-    right: date, preserveSuffix: false };
+    // ' *PDF*' when the thread has a PDF attachment (2026-11-30), kept whole when the title is shortened.
+    titleSuffix: withPdfMark('', thread.hasPdf), right: date, preserveSuffix: false };
 }
 
 export function mailFilterColumn(summary: string, extra: number): string {
