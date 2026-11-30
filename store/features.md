@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-30. Current beta: **1.0.122**. Public: **1.0.36**.
+Updated: 2026-11-30. Current beta: **1.0.123**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -164,7 +164,10 @@ Rule for every agent: each beta release updates this file in the release commit:
   and .md files in the PC folder the bridge watches (default Documents\HUD Desk Reader; reader.folder
   overrides). Files in that folder are never changed or deleted.
 - Web pages keep only the article (Mozilla Readability); a paywalled or missing page falls back to a
-  Wayback Machine copy when there is one.
+  Wayback Machine copy when there is one. 'Fetch again' (glasses menu and phone card) retries a link;
+  'Save to Wayback…' asks the Wayback Machine to capture a failed link, after a confirmation page
+  (it publishes the link, gift codes included); a failed link opens on its reason and these two
+  choices (1.0.123). archive.today is not used: it shows automated clients a CAPTCHA.
 - PDFs: Marker when the PC has it, else the PDF's own text layer (pdf.js); a scanned PDF without
   Marker says so. Per document, on request and after a confirmation page: Claude or Codex through the
   user's own CLI login on the PC (read-only), which sends that PDF to Anthropic or OpenAI.
@@ -295,5 +298,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Chats (Beeper: WhatsApp, Signal, 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.122: The Sessions row on the glasses shows all three choices with brackets on the current one: Sessions: All [Orca] Outside Orca. Click moves the brackets.
+1.0.123: Reader links a site refused can be retried with Fetch again, or saved to the Wayback Machine first (it publishes the link, so it asks). A failed link opens on the reason and both choices. Needs the updated bridge on your PC.
 <!-- whatsnew:end -->
