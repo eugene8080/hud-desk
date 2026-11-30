@@ -9,15 +9,20 @@ Open this file when you update a release in Even Hub:
 - **Description** (Store listing > Description > Edit): paste the block under "Paste: store
   description". Portal limit 2,000 characters. `store/description.txt` holds the same text; a test
   (`tests/store-features.test.mjs`) fails if the two differ or the block is over the limit.
-- **Japanese description:** `store/description.ja.txt` (matches the English text of beta 1.0.91,
-  updated 2026-11-27). It is the agent's translation; a native review is still pending.
-  Update it together with the English block.
+- **Descriptions and taglines in other languages:** eight files `store/description.<tag>.txt` (ja,
+  zh-Hans, zh-Hant, ko, fr, de, it, es: the languages of Even's own app), listed with their taglines
+  under "Paste: other languages". Agent translations (Claude Opus 5.5, 2026-11-30) of the English
+  block below; no native speaker has reviewed them. `store/translations.json` holds the sha256 of
+  `store/description.txt` (LF line endings) they were made from; the test fails when the English
+  changes and the hash does not.
 - **Changelog** (the build's release note): paste the block under "Paste: what's new". Limit 500
   characters (`npm run beta:update` refuses longer text).
 
 Rule for every agent: each beta release updates this file in the release commit: the feature list,
 "Paste: what's new", and the description block when a listed feature changed. See `CLAUDE.md`,
-"Release policy".
+"Release policy". A release that changes the English description block re-translates all eight
+`store/description.<tag>.txt` files (and the taglines if the English tagline changed) and writes
+the new hash into `store/translations.json` in the same commit; each stays within 2,000 characters.
 
 ## Feature list (beta 1.0.89)
 
@@ -74,8 +79,10 @@ Rule for every agent: each beta release updates this file in the release commit:
   The 1px frame puts consecutive messages of yours in one frame.
   Native text has no background option in the SDK.
 - Keeps loading with the phone screen off.
-- English and Japanese (switch in the phone app); Japanese in small text uses Shinonome 12x12
-  glyphs in every pixel font.
+- Menus in English, 简体中文, 繁體中文, Français, Deutsch, Italiano, 日本語, 한국어 and Español, the
+  languages of Even's own app (switch in the phone app; Automatic follows the phone's language).
+  Every language but English is the agent's translation, pending native review. Japanese in small
+  text uses Shinonome 12x12 glyphs in every pixel font.
 - Bridge on Windows; macOS bridge scripts exist but are not verified on a real Mac.
 
 ### Coding (Orca and Hermes agents)
@@ -167,27 +174,27 @@ Rule for every agent: each beta release updates this file in the release commit:
 <!-- description:start -->
 Read your agent sessions, email and chats on G2. Talk, type on a Bluetooth keyboard, open pictures.
 
-HUD Desk (renamed from Orca Glass) connects G2 to the coding agents, email and Beeper chats on your own Windows PC or Mac. The top row switches Coding, Email and Chat.
+HUD Desk (renamed from Orca Glass) connects G2 to the coding agents, email and Beeper chats on your Windows PC or Mac. The top row switches Coding, Email and Chat.
 
 Coding:
 - Claude Code and Codex sessions, with or without Orca; through Orca also Cursor, OpenCode, Pi, OpenClaude and Hermes Agent, with model and status.
 - Filter by Agent and Workspace. Usage bars: Codex, Claude, Cursor.
-- Hold to talk: local Whisper on your PC, review, then send. Answer numbered choices.
+- Hold to talk: Whisper on your PC, review, then send. Answer numbered choices.
 
 Email (Gmail, or any IMAP/SMTP account):
 - One mailbox at a time, Filter by Label with voice or typed search. Opening a thread marks it read.
-- With a keyboard: compose, reply, reply all, forward, archive, delete, star and undo with Gmail's keys. Drafts show on the glasses; review, then send.
-- Pictures in mail, newsletters included.
+- With a keyboard: compose, reply, reply all, forward, archive, delete, star, undo. Drafts show on the glasses; review, then send.
+- Pictures in mail and newsletters.
 
 Chat (Beeper: WhatsApp, Signal, Telegram and more):
 - Rows show the day and the app; Filter by Network; formatting kept.
 - Voice notes transcribed (Cantonese tuned). English under each line. Photos open on the glasses.
 
-Pictures: Original Picture (tuned for G2), Zoom in sections, AI Readout (a local vision model describes it) and AI Labels (its printed text redrawn sharp).
+Pictures: Original Picture (tuned for G2), Zoom in sections, AI Readout (a local AI describes it) and AI Labels (its printed text redrawn sharp).
 
-Keyboard: Gmail-style keys everywhere, VS Code-style Ctrl+P, Ctrl+Shift+P, Ctrl+Tab, Ctrl+F; ? shows every key.
+Keyboard: Gmail-style keys everywhere, VS Code-style Ctrl+P, Ctrl+Shift+P, Ctrl+F; ? shows every key.
 
-Reader: book-style pages in Native text or pixel fonts, down to Scientifica 5x11 (114 columns), with Chinese and Japanese; backgrounds (lines, dots, Tube scanlines, left bar, underline); App Brightness. English and Japanese.
+Reader: book-style pages in Native text or pixel fonts, down to Scientifica 5x11 (114 columns), with Chinese and Japanese; backgrounds (lines, dots, scanlines, left bar, underline); App Brightness. Menus in English, 简体中文, 繁體中文, Français, Deutsch, Italiano, 日本語, 한국어 and Español.
 
 Requires G2, the Even Realities app (iPhone untested), Tailscale on your phone and the bridge on your PC. Setup is one command on Windows or macOS. Everything runs on your PC. Try the demo without a PC.
 
@@ -195,6 +202,53 @@ Source/setup: https://github.com/eugene8080/hud-desk
 Independent fork of 2ero20ne's Orca Glass under MIT.
 Original: https://github.com/2ero20ne/orca-glass
 <!-- description:end -->
+
+## Paste: other languages
+
+Each file is the description block above in that language, to paste as it is: within 2,000
+characters, the same lines as the English, every URL kept. The files and the taglines are agent
+translations (Claude Opus 5.5, 2026-11-30); no native speaker has reviewed them. **Not verified:
+whether the Even Hub portal takes a description and a tagline per language** (not checked, nothing
+pasted, as of 2026-11-30). Tagline limit: 1 to 50 characters (Even Hub CLI
+`--tagline`); the test checks each row.
+
+| Language | Description file | Tagline |
+| --- | --- | --- |
+| English (en) | `store/description.txt` | Agents, inbox, chats. Heads up, hands free. |
+| 日本語 (ja) | `store/description.ja.txt` | エージェント、受信トレイ、チャット。前を向いたまま、手ぶらで。 |
+| 简体中文 (zh-Hans) | `store/description.zh-Hans.txt` | 智能体、收件箱、聊天。抬头即看，解放双手。 |
+| 繁體中文 (zh-Hant) | `store/description.zh-Hant.txt` | AI 代理、收件匣、聊天。抬頭就看，雙手自由。 |
+| 한국어 (ko) | `store/description.ko.txt` | 에이전트, 받은편지함, 채팅. 고개는 들고, 손은 자유롭게. |
+| Français (fr) | `store/description.fr.txt` | Agents, e-mails, chats. Tête haute, mains libres. |
+| Deutsch (de) | `store/description.de.txt` | Agents, Mails, Chats. Blick nach vorn, Hände frei. |
+| Italiano (it) | `store/description.it.txt` | Agenti, posta, chat. Sguardo avanti, mani libere. |
+| Español (es) | `store/description.es.txt` | Agentes, correo, chats. Cabeza alta, manos libres. |
+
+Menu, view and module names the translations use. The app's own translations were written at the
+same time by another worker; when they land, line these up with `app/src/i18n.ts` (Japanese below
+already follows it):
+
+- ja: コーディング・メール・チャット; エージェントと作業場所で絞り込み; ラベルで絞り込み;
+  ネットワークで絞り込み; 元の画像, 拡大, AI 読み取り, AI ラベル; 標準フォント (Native); アプリの明るさ;
+  使用量.
+- zh-Hans: 编程、邮件、聊天; 按智能体和工作区筛选; 按标签筛选; 按网络筛选; 原图, 放大, AI 解读,
+  AI 标注; 原生文字; 应用亮度; 用量条.
+- zh-Hant: 程式設計、郵件、聊天; 依代理和工作區篩選; 依標籤篩選; 依網路篩選; 原始圖片, 放大,
+  AI 解讀, AI 標註; 原生文字; 應用程式亮度; 用量長條.
+- ko: 코딩, 이메일, 채팅; 에이전트별/작업 공간별 필터; 라벨별 필터; 네트워크별 필터; 원본 이미지,
+  확대, AI 판독, AI 라벨; 기본 텍스트; 앱 밝기; 사용량 막대.
+- fr: Code, E-mail, Chat; Filtrer par agent / espace de travail; Filtrer par libellé; Filtrer par
+  réseau; Image d'origine, Zoom, Lecture IA, Étiquettes IA; texte natif; Luminosité de l'app.
+- de: Coding, E-Mail, Chat; Nach Agent / Arbeitsbereich filtern; Nach Label filtern; Nach
+  Netzwerk filtern; Originalbild, Zoom, KI-Lesen, KI-Beschriftung; native Schrift; App-Helligkeit.
+- it: Codice, Email, Chat; Filtra per agente / area di lavoro; Filtra per etichetta; Filtra per
+  rete; Immagine originale, Zoom, Lettura IA, Etichette IA; testo nativo; Luminosità app.
+- es: Código, Correo, Chat; Filtrar por agente / espacio de trabajo; Filtrar por etiqueta; Filtrar
+  por red; Imagen original, Zoom, Lectura IA, Etiquetas IA; texto nativo; Brillo de la app.
+- Every language: key names as on the app's keys page (Ctrl, Shift; not Strg/Umschalt, Maj, Mayús,
+  Maiusc); mail actions in that language's Gmail words (star: スター, 加星标, 加上星號, 별표, suivre,
+  markieren, Speciali, destacar); Spanish as in Spain (gafas, mantén pulsado); Traditional Chinese as
+  written in Taiwan (工作階段, 封存, 轉寄, 復原).
 
 ## Paste: what's new
 
