@@ -65,6 +65,19 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-29 UTC Eugene (on 1.0.113's Compare backgrounds page): 'the background pixel brightness
+looks the same as the foreground text ... maybe it's a eye trick. can you double check?' Checked
+(read-only): the 1.0.113 page rendered from git 24e3df9 (Terminus, App brightness 15) hands the
+Even app text/labels at 255 (Ink 15, 8,474 px) and every pattern pixel at 17 (Ink 1, 16,961 px with
+Halo on); Dim replies' sample at 136/153 (Ink 8-9), 1px frame Ink 2, Left bar Ink 5, Underline Ink
+4. The SDK passes raw 0-255 greys; the Even app converts them to the glasses' 4-bit greys
+(ImageRawDataUpdateResult imageToGray4Failed). So the app is right; what the G2 shows for low greys
+is unmeasured. Hints the G2's low greys are much brighter than 1/15: G2oom draws on/off dots, not
+greys; Eugene called 1.0.83's 16-grey pictures 'all bad'. Asked Eugene for two G2 checks: (1) is the
+Dim replies sample (Ink 8-9) dimmer than the other samples; (2) reader text at App brightness 1
+(text then at Ink 1) vs 15. If greys barely dim, Dim replies and App brightness do little on the
+pixel fonts and only pixel density dims (1.0.114's approach). Waiting on Eugene.
+
 2026-11-29 UTC beta 1.0.114 (Eugene: 'for the backgrounds with actual backgrounds, can you dim the
 background's pixels? ie dim the lines, ink, dots, tube. also make dim replies the default and place
 it second after none.'). The patterns were already at Ink 1 (inkByte 17), the lowest grey above
