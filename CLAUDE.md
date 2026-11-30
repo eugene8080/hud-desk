@@ -83,7 +83,11 @@ category Gmail reports with threadsTotal 0 is hidden), then user labels sorted; 
 allowlist; IMAP shows no categories. docs/email-providers.md: Yahoo Mail and AOL rows (existing IMAP/SMTP code,
 app passwords; checked against the providers' public help). Outlook (Microsoft OAuth) still queued. Fixtures only.
 642 tests, 641 pass, 1 skipped by design (after the release edits); beta 1.0.144 CLI verified 482,239 B; packed dist
-scanned clean; prototype build restored. NOT done: bridge restart (ask).
+scanned clean; prototype build restored. Bridge restarted with Eugene's approval: new supervisor 129304, server 86464,
+whisper 104244 --vad; local and tailnet healthz 200. Live read-only labels check (ids, names and counts of Inbox and
+categories only): both accounts list Inbox then the five categories then user labels; but counts are whole-category
+(one account: Primary unread 4,049 vs 680 in the Gmail app, which counts in:inbox category:primary). Follow-up sent to
+the worker: category = Inbox AND category for the list and the unread count (bridge restart again after merge).
 
 2026-11-30 UTC store-refresh merged (worker claude, dispatch ctx_84fe38b35fdd + follow-up ctx_e15613a51138; 968962e,
 20f4ca5, b91dee7, bb38316): fixture with AI Chat (six engines), *PDF* marks, Reader engine column and a fitted table,
