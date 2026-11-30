@@ -28,9 +28,11 @@ part of the app (`app/src`), built against the [Bridge API](#bridge-api) below.
    - A changed file is converted again (same document, reading position kept in proportion).
    - A deleted file hides its document and deletes the library's copy of its text. If the file comes
      back (a sync tool can remove and restore a file), the document shows again with its position.
-   - The bridge **never writes, renames or deletes anything in the folder**. It does not follow
-     symbolic links or Windows junctions (in or out of the folder), and it reads a file only when the
-     file's real path is inside the folder.
+   - The bridge **never writes or renames anything in the folder**, and deletes a file only when you
+     delete its document (2026-11-30, *Delete* below): then the file goes to the **Recycle Bin**
+     (macOS: the Trash), from where it can be restored, and OneDrive or another sync tool passes the
+     deletion on. It does not follow symbolic links or Windows junctions (in or out of the folder),
+     and it reads or moves a file only when the file's real path is inside the folder.
    - A file that cannot be read yet (an online-only OneDrive file, a copy still in progress, a lock)
      gets no document; the bridge tries again later, waiting 15 s, 30 s, 60 s ... up to 10 minutes.
    - Hidden files (`.name`) and Office lock files (`~$name`) are skipped. Depth limit 10 folders,
@@ -179,6 +181,53 @@ around a CAPTCHA. (`bridge/reader-page.mjs`, `addPage` in `bridge/reader.mjs`, t
 - **Logs:** the route, status, the page's host (and the original's host) and the time; never the
   query (gift codes live there), the key or any text.
 
+### Delete and open from the phone (2026-11-30)
+
+Eugene: "I would like to be able to click on the article from the even app that opened the article
+on G2. I would also like to have the ability to delete the articles from g2 using tap and hold both
+from the reader menu and from the article itself. followed by a confirm deletion yes/no screen.
+deletion should be synced if it's on computer or phone." Folder files go to the Recycle Bin (his
+choice), so OneDrive syncs the deletion and the file can be restored.
+
+- **Gestures on the glasses.** A *hold* (the SDK's LONG_PRESS_EVENT, 'tap and hold') was free in
+  the Reader: in Coding and Chat it starts voice input, in the Email label picker voice search,
+  but a Reader document and the Reader list had no hold handler. The firmware's long-press
+  *menu* is a separate gesture (Coding's reader has both, voice on a hold and Font rows in the
+  menu, both confirmed on the G2). So a hold opens the Yes/No screen directly: in a document (and
+  on a failed link's reason page) for that document, on the Reader list for the document under
+  the cursor (a hold on row 0 does nothing). As a second way, **Delete** is a row of the
+  long-press menu in a document (id 1114, where Remove was) and on the Reader list (id 1117). The
+  firmware registers a menu with its page, so the list's row cannot name the row the cursor
+  moves to: the Yes/No screen names the document.
+- **The Yes/No screen:** 'Delete this document?', the title (up to 2 rows), for a folder file
+  'The file goes to the PC's Recycle Bin.', then 'Yes, delete' and 'No' with the cursor on **No**.
+  A swipe moves between the two (and stays at either end); click picks; double-click is No. No
+  goes back where the screen was opened from. After Yes the Reader list shows without the
+  document, the cursor on the row it was on (the next document moved into it), 'Deleted' in row
+  0. A failure (the Recycle Bin did not take the file) shows its reason; the document stays.
+- **The phone card:** a Delete button per document turns into 'Yes, delete' / 'No' in place, with
+  the same question (no browser dialog: it would block the Even WebView). A tap on a document's
+  **title** opens it on the glasses at its saved place, switching the glasses to the Reader
+  module if needed (as the phone's module switch does: a recording stops); a failed link opens on
+  its reason page.
+- **Sync.** The bridge deletes; the glasses list reads the bridge again when shown, every **20 s**
+  while on screen (3 s while one converts), at once with Refresh (the long-press menu, id 1001),
+  and at once after a delete or a change from the phone. The phone card reads again after its own
+  delete, on the same 20 s / 3 s poll while shown, and with its Refresh button. A refresh keeps the
+  glasses cursor on the same document when the rows move (a new document on top). Each read is
+  one `GET /api/reader/list` per page (the phone card reads up to four pages): an in-memory sort
+  of the index, no disk read, no outside request. A file deleted on the PC drops out at the next
+  folder scan (the watcher after about 1.5 s, the backstop scan every 60 s), then at the next read.
+- **The Recycle Bin call.** Windows: `powershell.exe` (System32's, not from PATH) with an argument
+  list, no shell; a fixed script (`-EncodedCommand`) runs .NET's
+  `Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(path, OnlyErrorDialogs, SendToRecycleBin)`
+  with the path from an environment variable (never in the command text); stopped after 30 s.
+  macOS: a rename into `~/.Trash` (a free name: 'name 2.pdf'). Elsewhere: *no Recycle Bin on this
+  system*. Only for a regular file whose every path step is a real folder (no symbolic link, no
+  junction, no `..`) and whose real path is inside the folder root; the file must be gone after.
+  The scan cannot bring it back (it is no longer in the folder); restored from the Recycle Bin it
+  comes back as a new document.
+
 ### PDFs
 
 - **Default order:** Marker when `reader.markerPath` is set and `marker_single --help` exits 0;
@@ -242,9 +291,11 @@ around a CAPTCHA. (`bridge/reader-page.mjs`, `addPage` in `bridge/reader.mjs`, t
   document with earlier text stays *ready* with *conversion interrupted*; a link is fetched again;
   a folder file is read again by the next scan.
 - An unreadable `index.json` is kept as `index.json.bad-<time>` and the Reader starts empty.
-- **Remove** hides the document and deletes the library's copy of its text (and its stored PDF).
-  It never deletes a file in your folder; a removed folder document stays hidden even if its file
-  changes. Adding a removed link again brings it back at the top.
+- **Delete** (2026-11-30, replaces Remove in the app) takes the document out of the library: its
+  record, its text and its stored PDF. A folder document's file goes to the Recycle Bin first (see
+  *Delete and open from the phone*). Adding a deleted link again makes a new document.
+- **Remove** (before Delete; kept for an older app) hides the document and deletes the library's
+  copy of its text; it never touches a file in the folder.
 
 ## Privacy
 
@@ -314,7 +365,9 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
   `--help` ran; it reads false until that check finishes after a bridge start);
   `readerArchive: true` when the bridge has `refetch` and `archive` (2026-11-30; an older bridge
   sends no such field and the app offers neither action); `readerPage: true` when the bridge takes
-  pages from the 'Send to HUD Desk' bookmark (2026-11-30; the phone card's section shows then).
+  pages from the 'Send to HUD Desk' bookmark (2026-11-30; the phone card's section shows then);
+  `readerDelete: true` when the bridge has `POST /api/reader/delete` (2026-11-30; an older bridge:
+  the app's Delete uses Remove).
 - `GET /api/reader/list?page=N` (N from 0) -> `{ ok: true, items: ReaderItem[], hasMore, total, unread }`,
   8 items a page, newest added first.
   `ReaderItem = { id, title, kind: 'article'|'pdf'|'text'|'markdown', source: 'link'|'text'|'folder',
@@ -353,7 +406,15 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
 - `POST /api/reader/page-form` (form fields `key, url, title, html, lang`, urlencoded, body up to
   20 MB): the same for the CSP fallback; answers an HTML page (added, or the reason) with the same
   status codes, and 415 for another content type.
-- `POST /api/reader/remove` `{ id }` -> `{ ok: true }`.
+- `POST /api/reader/delete` `{ id }` -> `{ ok: true }` (2026-11-30, a new route; the app calls it for
+  Delete): the document leaves the library (record, text, stored PDF); a folder document's file goes
+  to the Recycle Bin first. 404 `not found`; 400 `not a file in the Reader folder` (a link, `..` or a
+  path outside the folder); 409 `the Reader folder is not available`, `the file cannot be read`;
+  500 `could not move the file to the Recycle Bin (<exception>)`, `the file is still in the Reader
+  folder`; 501 `no Recycle Bin on this system`. On an error the document stays. A conversion still
+  running for it writes nothing afterwards.
+- `POST /api/reader/remove` `{ id }` -> `{ ok: true }`: kept unchanged for an older app (hides the
+  document; never touches a folder file).
 
 ## Status (2026-11-30)
 
@@ -376,3 +437,7 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
   `tests/reader-send.test.mjs`, the phone deps in `tests/ui.test.mjs`) and in Chrome on this PC with
   localhost pages (above). Needs a bridge restart; then, on the phone: the Reader card's 'Send pages
   from Chrome' section, Copy code, a Chrome bookmark with that code as its URL.
+- 2026-11-30 Delete (Yes/No, synced) and open on the glasses from the phone: tested with synthetic
+  data (`tests/reader-delete.test.mjs` with the Recycle Bin stubbed, plus one real PowerShell run on a
+  path that does not exist, which touches nothing; `tests/reader-card.test.mjs`; `tests/ui.test.mjs`).
+  Needs a bridge restart for `/api/reader/delete` (until then the app's Delete uses Remove).

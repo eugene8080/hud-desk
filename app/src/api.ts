@@ -153,7 +153,7 @@ export type ReaderEngines = { text: boolean; marker: boolean; claude: boolean; c
 export type ReaderAdd = { url: string } | { text: string; title?: string };
 
 export const api = {
-  capabilities: () => call<{ voice: boolean; modules?: string[]; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }> }>('GET', '/api/capabilities'),
+  capabilities: () => call<{ voice: boolean; modules?: string[]; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }> }>('GET', '/api/capabilities'),
   reader: {
     list: (page: number) => call<ReaderList>('GET', `/api/reader/list?${new URLSearchParams({ page: String(page) })}`),
     // 409 { error: 'converting' } while the document converts; 404 for an unknown id.
@@ -170,7 +170,10 @@ export const api = {
     // this app reaches, with the add-only key; newBookmarklet makes a new key (older bookmarks stop).
     bookmarklet: (origin: string) => call<{ ok: boolean; code: string; origin: string }>('GET', `/api/reader/bookmarklet?${new URLSearchParams({ origin })}`),
     newBookmarklet: (origin: string) => call<{ ok: boolean; code: string; origin: string }>('POST', '/api/reader/bookmarklet', { origin }, 15000),
-    // Hides the document from the list; never deletes a file in the user's folder.
+    // Delete (2026-11-30; capabilities.readerDelete): the document leaves the library; a folder file goes
+    // to the PC's Recycle Bin first (an error, and the document stays, if it cannot).
+    delete: (id: string) => call<{ ok: boolean }>('POST', '/api/reader/delete', { id }, 60000),
+    // Before Delete (an older bridge): hides the document; never deletes a file in the user's folder.
     remove: (id: string) => call<{ ok: boolean }>('POST', '/api/reader/remove', { id }, 15000),
   },
   chat: {

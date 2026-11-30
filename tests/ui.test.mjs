@@ -664,7 +664,8 @@ function readerDocText(paragraphs = 60) {
 }
 // archive: the bridge offers Fetch again and Save to Wayback (capabilities.readerArchive, 2026-11-30).
 // pages: the bridge offers 'Send to HUD Desk' (capabilities.readerPage, 2026-11-30).
-function readerFixture({ engines = { text: true, marker: true, claude: true, codex: false }, archive = false, pages = false } = {}) {
+// deletes: the bridge has POST /api/reader/delete (capabilities.readerDelete, 2026-11-30).
+function readerFixture({ engines = { text: true, marker: true, claude: true, codex: false }, archive = false, pages = false, deletes = false } = {}) {
   const now = Date.now();
   const handbook = readerDocText();
   const texts = { 'doc-handbook': handbook, 'doc-journal': 'Keeping a field journal\n\nWrite the date, the place and the weather first.', 'doc-scan': '' };
@@ -678,7 +679,7 @@ function readerFixture({ engines = { text: true, marker: true, claude: true, cod
       status: 'ready', engine: 'plain', opened: true, position: 0, length: 10 })),
   ];
   for (const row of items) texts[row.id] ??= `Note text for ${row.title}.`;
-  const calls = { list: [], doc: [], add: [], position: [], convert: [], remove: [], refetch: [], archive: [], bookmarklet: [] };
+  const calls = { list: [], doc: [], add: [], position: [], convert: [], remove: [], refetch: [], archive: [], bookmarklet: [], delete: [] };
   const reader = {
     list: async page => {
       calls.list.push(page);
@@ -699,12 +700,13 @@ function readerFixture({ engines = { text: true, marker: true, claude: true, cod
     remove: async id => { calls.remove.push(id); items.find(entry => entry.id === id).removed = true; return { ok: true }; },
     refetch: async id => { calls.refetch.push(id); items.find(entry => entry.id === id).status = 'converting'; return { ok: true, status: 'converting' }; },
     archive: async id => { calls.archive.push(id); items.find(entry => entry.id === id).status = 'converting'; return { ok: true, status: 'converting' }; },
+    delete: async id => { calls.delete.push(id); const at = items.findIndex(entry => entry.id === id); if (at >= 0) items.splice(at, 1); return { ok: true }; },
     bookmarklet: async origin => { calls.bookmarklet.push(['get', origin]); return { ok: true, origin, code: `javascript:fixture-${calls.bookmarklet.length}` }; },
     newBookmarklet: async origin => { calls.bookmarklet.push(['new', origin]); return { ok: true, origin, code: `javascript:fixture-new-${calls.bookmarklet.length}` }; },
   };
-  return { reader, calls, items, texts, engines, archive, pages };
+  return { reader, calls, items, texts, engines, archive, pages, deletes };
 }
-const readerHarness = (fixture, extra = {}) => moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: fixture.engines, ...(fixture.archive ? { readerArchive: true } : {}), ...(fixture.pages ? { readerPage: true } : {}) },
+const readerHarness = (fixture, extra = {}) => moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: fixture.engines, ...(fixture.archive ? { readerArchive: true } : {}), ...(fixture.pages ? { readerPage: true } : {}), ...(fixture.deletes ? { readerDelete: true } : {}) },
   storage: { module: 'reader', ...(extra.storage ?? {}) }, reader: fixture.reader, ...extra.options });
 const readerRows = h => container(h, 'body').content.split('\n').map(row => row.trim());
 // The native reader's pages of a document, as main.ts readerLayout cuts them (no canvas in the
@@ -836,33 +838,33 @@ test('Reader: page turns save the place once after a pause; leaving saves a pend
   assert.equal(container(h, 'body').content, pages[at + 2].text);
 });
 
-test('Reader menu: Font, Background, App brightness, then a PDF\'s offered engines but its own, then Remove', async () => {
+test('Reader menu: Font, Background, App brightness, then a PDF\'s offered engines but its own, then Delete', async () => {
   const labels = h => Array.from(h.pages.at(-1).menuObject.menuItems, item => item.itemName);
   const docs = readerFixture({ engines: { text: true, marker: true, claude: true, codex: false } });
   const h = await readerHarness(docs);
   await h.pickRow(2); // the handbook: a PDF made from its text layer
-  assert.deepEqual(labels(h).slice(3), ['Convert with Marker', 'Convert with Claude', 'Remove from Reader']);
+  assert.deepEqual(labels(h).slice(3), ['Convert with Marker', 'Convert with Claude', 'Delete']);
   assert.match(labels(h)[0], /^Font: /);
   await h.back();
-  await h.pickRow(1); // an article: Remove only
-  assert.deepEqual(labels(h).slice(3), ['Remove from Reader']);
+  await h.pickRow(1); // an article: Delete only
+  assert.deepEqual(labels(h).slice(3), ['Delete']);
   await h.back();
   await h.pickRow(3); // a failed scan: every engine offered (no current one), and its reason as the text
   assert.match(container(h, 'body').content, /^Not converted: scanned PDF: no text layer$/);
-  assert.deepEqual(labels(h).slice(3), ['Convert with Marker', 'Convert with Claude', 'Convert with text layer', 'Remove from Reader']);
+  assert.deepEqual(labels(h).slice(3), ['Convert with Marker', 'Convert with Claude', 'Convert with text layer', 'Delete']);
   // Codex offered, Marker not: the bridge's engines decide.
   const other = readerFixture({ engines: { text: true, marker: false, claude: false, codex: true } });
   const h2 = await readerHarness(other);
   await h2.pickRow(2);
-  assert.deepEqual(labels(h2).slice(3), ['Convert with Codex', 'Remove from Reader']);
-  // A bridge without readerEngines: the text layer only (here the current engine), so Remove alone.
+  assert.deepEqual(labels(h2).slice(3), ['Convert with Codex', 'Delete']);
+  // A bridge without readerEngines: the text layer only (here the current engine), so Delete alone.
   const old = readerFixture({ engines: null });
   const h3 = await readerHarness(old);
   await h3.pickRow(2);
-  assert.deepEqual(labels(h3).slice(3), ['Remove from Reader']);
+  assert.deepEqual(labels(h3).slice(3), ['Delete']);
 });
 
-test('Reader: Claude and Codex ask first (click converts, double-click cancels); Marker converts at once; Remove asks', async () => {
+test('Reader: Claude and Codex ask first (click converts, double-click cancels); Marker converts at once; Delete asks Yes/No', async () => {
   const docs = readerFixture({ engines: { text: true, marker: true, claude: true, codex: true } });
   const h = await readerHarness(docs);
   await h.pickRow(2);
@@ -889,14 +891,16 @@ test('Reader: Claude and Codex ask first (click converts, double-click cancels);
   await h.menu(1110);
   await h.flush();
   assert.deepEqual(docs.calls.convert.at(-1), ['doc-handbook', 'marker']);
-  // Remove asks, says the file stays, and only a click removes.
+  // Delete (the menu row) asks Yes/No, cursor on No; the folder file's Recycle Bin is named; only Yes
+  // deletes (an older bridge without readerDelete: through Remove).
   docs.items[1].status = 'ready';
   await h.debounce();
   await h.pickRow(2);
   await h.menu(1114);
-  assert.equal(container(h, 'head').content, 'Remove from Reader');
-  assert.match(container(h, 'body').content, /It does not delete the file on your PC\./);
+  assert.deepEqual(container(h, 'body').content.split('\n'),
+    ['Delete this document?', 'Trail handbook', "The file goes to the PC's Recycle Bin.", '', '  Yes, delete', '> No']);
   assert.deepEqual(docs.calls.remove, []);
+  await h.scroll('up');
   await h.tap();
   await h.flush();
   assert.deepEqual(docs.calls.remove, ['doc-handbook']);
@@ -916,14 +920,14 @@ test('Reader on the phone: a link alone adds a link, anything else text; the gla
   await assert.rejects(h.phone().addToReader('http://example.test/a'), /Links must start with https:\/\//);
   await assert.rejects(h.phone().addToReader('   '), /Paste a link or some text first\./);
   assert.equal(docs.calls.add.length, 2, 'nothing sent for refused input');
-  // The phone's Convert and Remove go through the same calls; the glasses' list follows.
+  // The phone's Convert and Delete go through the same calls; the glasses' list follows.
   const pdf = docs.items[1];
   await h.phone().convertDocument(pdf, 'marker');
   assert.deepEqual(docs.calls.convert.at(-1), ['doc-handbook', 'marker']);
   await assert.rejects(h.phone().convertDocument(pdf, 'codex'), /not available/, 'an engine the bridge does not offer');
   assert.deepEqual([...h.phone().readerChoices({ ...pdf, status: 'ready' })], ['marker', 'claude']);
-  await h.phone().removeDocument(docs.items[0]);
-  assert.deepEqual(docs.calls.remove, ['doc-journal']);
+  await h.phone().deleteDocument(docs.items[0]);
+  assert.deepEqual(docs.calls.remove, ['doc-journal'], 'a bridge without readerDelete: Remove');
 });
 
 // ---- Reader links: Fetch again and Save to Wayback (2026-11-30) ----
@@ -948,18 +952,18 @@ test('Reader links: the document menu offers Fetch again for a link, Save to Way
   const h = await readerHarness(docs);
   await h.pickRow(2); // the failed link with a teaser opens as a document
   assert.match(container(h, 'body').content, /^The first lines of a story, then a paywall\.$/);
-  assert.deepEqual(menuLabels(h).slice(3), ['Fetch again', 'Save to Wayback…', 'Remove from Reader']);
+  assert.deepEqual(menuLabels(h).slice(3), ['Fetch again', 'Save to Wayback…', 'Delete']);
   await h.back();
   await h.pickRow(3); // a ready link: Fetch again, no Save to Wayback
-  assert.deepEqual(menuLabels(h).slice(3), ['Fetch again', 'Remove from Reader']);
+  assert.deepEqual(menuLabels(h).slice(3), ['Fetch again', 'Delete']);
   await h.back();
   await h.pickRow(4); // a folder PDF: no link actions
-  assert.deepEqual(menuLabels(h).slice(3), ['Convert with Marker', 'Convert with Claude', 'Remove from Reader']);
+  assert.deepEqual(menuLabels(h).slice(3), ['Convert with Marker', 'Convert with Claude', 'Delete']);
   // An older bridge (no readerArchive): no link actions, and a failed link opens on its old note page.
   const old = linkFixture({ archive: false });
   const h2 = await readerHarness(old);
   await h2.pickRow(2);
-  assert.deepEqual(menuLabels(h2).slice(3), ['Remove from Reader']);
+  assert.deepEqual(menuLabels(h2).slice(3), ['Delete']);
   await h2.back();
   await h2.pickRow(1);
   assert.match(container(h2, 'body').content, /^Not converted: site refused the fetch, no archive copy$/);
@@ -1062,6 +1066,126 @@ test('Reader on the phone: Send pages from Chrome is offered with readerPage and
   assert.equal((await readerHarness(old)).phone().readerPagesOffered(), false);
   docs.reader.bookmarklet = async () => ({ ok: true, code: 'https://not.a.bookmark' });
   await assert.rejects(h.phone().readerBookmarklet(false), /not done/);
+});
+
+// ---- Reader Delete and open from the phone (Eugene, 2026-11-30) ----
+// 'delete the articles from g2 using tap and hold both from the reader menu and from the article
+// itself. followed by a confirm deletion yes/no screen'; 'click on the article from the even app that
+// opened the article on G2'. A hold is the SDK's LONG_PRESS_EVENT (h.press/h.release).
+const hold = async h => { h.press(); await h.flush(); h.release(); await h.flush(); };
+const pickerRows = h => container(h, 'body').content.split('\n');
+
+test('Reader Delete in a document: a hold asks Yes/No with No first; double-click and No go back; Yes deletes, the list follows with the cursor on the next row', async () => {
+  const docs = readerFixture({ deletes: true });
+  const h = await readerHarness(docs);
+  await h.pickRow(2); // the handbook, a PC folder file
+  assert.ok(readerOpen(h));
+  await hold(h);
+  assert.deepEqual(pickerRows(h), ['Delete this document?', 'Trail handbook', "The file goes to the PC's Recycle Bin.", '', '  Yes, delete', '> No']);
+  assert.equal(h.mic.length, 0, 'a hold in a document does not start voice input');
+  await h.back(); // double-click: No
+  assert.ok(readerOpen(h), 'back in the document');
+  await hold(h);
+  await h.tap(); // the cursor starts on No
+  assert.ok(readerOpen(h));
+  assert.deepEqual(docs.calls.delete, [], 'nothing deleted by No');
+  await hold(h);
+  await h.scroll('down'); // past No: stays
+  assert.deepEqual(pickerRows(h).slice(-2), ['  Yes, delete', '> No']);
+  await h.scroll('up');
+  assert.deepEqual(pickerRows(h).slice(-2), ['> Yes, delete', '  No']);
+  await h.tap();
+  await h.flush();
+  assert.deepEqual(docs.calls.delete, ['doc-handbook']);
+  assert.ok(container(h, 'head').content.startsWith('[Reader'));
+  assert.deepEqual(readerRows(h).slice(0, 2), ['Field journal', 'Station logbook']);
+  assert.equal(cursorRow(h), 2, 'the cursor on the next document, now in the deleted one\'s row');
+  assert.match(container(h, 'menu-count').content, /Deleted$/);
+  // A failed link's reason page: a hold deletes too.
+  const links = linkFixture({ deletes: true });
+  const h2 = await readerHarness(links);
+  await h2.pickRow(1);
+  await hold(h2);
+  assert.deepEqual(pickerRows(h2), ['Delete this document?', 'Harbour opening times', '', '  Yes, delete', '> No']);
+  await h2.back();
+  assert.equal(pickerRows(h2)[1], 'Failed: site refused the fetch, no archive copy', 'No goes back to the reason page');
+});
+
+test('Reader Delete from the list: a hold on a row, or Delete in the long-press menu, asks about the document under the cursor', async () => {
+  const docs = readerFixture({ deletes: true });
+  const h = await readerHarness(docs);
+  while (cursorRow(h) !== 1) await h.scroll(cursorRow(h) > 1 ? 'up' : 'down');
+  await hold(h);
+  assert.deepEqual(pickerRows(h), ['Delete this document?', 'Field journal', '', '  Yes, delete', '> No'], 'a link: no Recycle Bin row');
+  await h.tap(); // No
+  assert.ok(container(h, 'head').content.startsWith('[Reader'));
+  assert.equal(cursorRow(h), 1, 'the cursor where it was');
+  await h.scroll('down');
+  assert.equal(h.pages.at(-1).menuObject.menuItems.find(item => item.itemID === 1117)?.itemName, 'Delete');
+  await h.menu(1117);
+  assert.equal(pickerRows(h)[1], 'Trail handbook');
+  await h.scroll('up');
+  await h.tap();
+  await h.flush();
+  assert.deepEqual(docs.calls.delete, ['doc-handbook']);
+  assert.equal(readerRows(h)[1], 'Station logbook');
+  assert.equal(cursorRow(h), 2);
+  // On row 0 (the module row) a hold asks nothing.
+  while (cursorRow(h) > 0) await h.scroll('up');
+  await hold(h);
+  assert.ok(container(h, 'head').content.startsWith('[Reader'));
+  // An older bridge (no readerDelete): the same screens, through Remove.
+  const old = readerFixture();
+  const h3 = await readerHarness(old);
+  while (cursorRow(h3) !== 1) await h3.scroll(cursorRow(h3) > 1 ? 'up' : 'down');
+  await hold(h3);
+  await h3.scroll('up');
+  await h3.tap();
+  await h3.flush();
+  assert.deepEqual([old.calls.delete, old.calls.remove], [[], ['doc-journal']]);
+});
+
+test('Reader on the phone: a tap on a title opens it on the glasses at its saved place, switching to the Reader; a failed link opens on its reason', async () => {
+  const docs = linkFixture({ deletes: true });
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerArchive: true, readerDelete: true }, reader: docs.reader });
+  assert.ok(container(h, 'head').content.startsWith('[Coding'));
+  const handbook = docs.items.find(item => item.id === 'doc-handbook');
+  await h.phone().openOnGlasses(handbook);
+  await h.flush();
+  assert.ok(readerOpen(h));
+  const text = docs.texts['doc-handbook'];
+  const pages = nativeDocPages(text);
+  assert.equal(container(h, 'body').content, pages[readerModuleExports.pageForPosition(text, text, pages, handbook.position)].text);
+  assert.equal(h.storage.get('module'), 'reader');
+  await h.back();
+  assert.ok(container(h, 'head').content.startsWith('[Reader'), 'back on the Reader list');
+  await h.phone().openOnGlasses(docs.items[0]);
+  await h.flush();
+  assert.equal(pickerRows(h)[1], 'Failed: site refused the fetch, no archive copy');
+  // Delete from the phone goes through the bridge's delete; the glasses list follows.
+  await h.back();
+  await h.phone().deleteDocument(docs.items[0]);
+  await h.flush();
+  assert.deepEqual(docs.calls.delete, ['doc-refused']);
+  assert.equal(readerRows(h).includes('Harbour opening times'), false);
+});
+
+test('Reader list: read again every 20 s (3 s while converting); a new document on top keeps the cursor on the same document; Refresh reads at once', async () => {
+  const docs = readerFixture();
+  const h = await readerHarness(docs);
+  while (cursorRow(h) !== 2) await h.scroll(cursorRow(h) > 2 ? 'up' : 'down');
+  assert.equal(readerRows(h)[1], 'Trail handbook');
+  assert.ok([...h.timeouts.values()].some(({ delay }) => delay === 20000), 'the poll');
+  docs.items.unshift({ id: 'doc-new', title: 'Harbour opening times', kind: 'article', source: 'link', addedAt: Date.now(), status: 'ready',
+    engine: 'browser', opened: false, position: 0, length: 10 });
+  docs.texts['doc-new'] = 'New text.';
+  const reads = docs.calls.list.length;
+  await h.debounce();
+  assert.equal(docs.calls.list.length, reads + 1);
+  assert.deepEqual(readerRows(h).slice(0, 3), ['Harbour opening times', 'Field journal', 'Trail handbook']);
+  assert.equal(cursorRow(h), 3, 'still on Trail handbook');
+  await h.menu(1001);
+  assert.equal(docs.calls.list.length, reads + 2, 'Refresh reads at once');
 });
 
 test('Email opens on a moving-dot loading screen, then fills an incomplete page in place', async () => {
@@ -5055,9 +5179,9 @@ test('Email and Chat lists end their menus with the list font, pickers draw in i
 test('the Reader list ends its menu with the list font and draws in it like the other module lists', async () => {
   const docs = readerFixture();
   const native = await readerHarness(docs);
-  assert.deepEqual(menuRows(native), [[1001, 'Refresh'], [1004, 'Font: Native ~10x27']]);
+  assert.deepEqual(menuRows(native), [[1001, 'Refresh'], [1117, 'Delete'], [1004, 'Font: Native ~10x27']]);
   const h = await readerHarness(docs, { storage: { 'list-text': 'terminus' } });
-  assert.deepEqual(menuRows(h), [[1001, 'Refresh'], [1004, 'Font: Terminus 6x12']]);
+  assert.deepEqual(menuRows(h), [[1001, 'Refresh'], [1117, 'Delete'], [1004, 'Font: Terminus 6x12']]);
   assert.equal(h.pages.at(-1).containerTotalNum, 5);
   assert.deepEqual([...h.pages.at(-1).textObject].map(c => c.containerName), ['fine-input']);
   // The '>' on row 0, then one swipe moves it to the first document with one tile write.

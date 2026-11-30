@@ -74,11 +74,11 @@ export const opensOnActions = (item: Pick<ReaderItem, 'source' | 'status' | 'len
   item.status === 'failed' && !item.length && linkActions(item, available).length > 0;
 
 // The phone card's buttons for one document: a link's actions, a PDF's engines, Remove.
-export type DocAction = ReaderConvertEngine | LinkAction | 'remove';
-export const docActionLabel = (action: DocAction) => action === 'remove' ? t('readerRemove')
+export type DocAction = ReaderConvertEngine | LinkAction | 'delete';
+export const docActionLabel = (action: DocAction) => action === 'delete' ? t('readerDelete')
   : action === 'refetch' || action === 'archive' ? linkActionLabel(action) : convertLabel(action);
-// Remove, Claude, Codex and Save to Wayback ask first; Fetch again, Marker and the text layer do not.
-export const docAsksFirst = (action: DocAction) => action === 'remove' || action === 'archive' ||
+// Delete, Claude, Codex and Save to Wayback ask first; Fetch again, Marker and the text layer do not.
+export const docAsksFirst = (action: DocAction) => action === 'delete' || action === 'archive' ||
   (action !== 'refetch' && needsConfirmation(action));
 
 const utf8Length = (value: string) => new TextEncoder().encode(value).length;
@@ -216,6 +216,9 @@ export class Reader {
   pages = false;
   // True when the value changed (the phone card then draws again).
   setPages(value: unknown) { const before = this.pages; this.pages = value === true; return before !== this.pages; }
+  // capabilities.readerDelete: POST /api/reader/delete (2026-11-30); an older bridge only hides.
+  deletes = false;
+  setDeletes(value: unknown) { this.deletes = value === true; }
   list(page: number) { return api.reader.list(page); }
   choices(item: ReaderItem) { return convertChoices(item, this.engines); }
   linkActions(item: Pick<ReaderItem, 'source' | 'status'>) { return linkActions(item, this.links); }
@@ -235,6 +238,9 @@ export class DocReader implements ReaderSource {
   real = false;
   position: number;
   saveFailed = false;
+  // A hold on the document (2026-11-30): main.ts sets it to the Delete Yes/No screen. Not hold, which
+  // means voice input (Coding, Chat) and shows the hold hint in the status row.
+  onHold?: () => void;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private pending: number | null = null;
   private saved: number;

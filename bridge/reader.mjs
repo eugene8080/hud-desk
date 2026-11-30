@@ -14,7 +14,7 @@ import { assertPublicUrl, fetchPublic } from './remote-image.mjs';
 import { decodeHtml, decodeText, hostOf, MAX_HTML_BYTES, TINY_ARTICLE, titleFromText } from './reader-markdown.mjs';
 import { runInWorker } from './reader-worker.mjs';
 import { createEngines } from './reader-engines.mjs';
-import { defaultReaderFolder, MAX_FILE_BYTES, readFolderFile, scanFolder } from './reader-folder.mjs';
+import { defaultReaderFolder, MAX_FILE_BYTES, moveToTrash, readFolderFile, scanFolder, TrashError } from './reader-folder.mjs';
 import { bookmarkletCode, bookmarkletOrigin, createPageKey, MAX_PAGE_HTML_BYTES } from './reader-page.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -133,7 +133,8 @@ const waybackStamp = time => new Date(time).toISOString().replace(/\D/g, '').sli
 
 // options: { dir, folder, fetch, readFile, engines, commands, agentCli, localAgents, now, log,
 //   checkPublic (url -> rejects for a non-public address), archivePolls (ms waits), sleep (ms -> Promise),
-//   allowedHost (host -> may a bookmark point at it: the bridge's private-host gate) }
+//   allowedHost (host -> may a bookmark point at it: the bridge's private-host gate),
+//   trash ((root, rel) -> moves a folder file to the Recycle Bin; tests stub it) }
 export function createReader(input, options = {}) {
   const settings = readReaderConfig(input);
   if (!settings) return null;
@@ -148,6 +149,7 @@ export function createReader(input, options = {}) {
   const archivePolls = options.archivePolls ?? ARCHIVE_POLLS_MS;
   const sleep = options.sleep ?? (ms => new Promise(resolve => setTimeout(resolve, ms)));
   const allowedHost = options.allowedHost ?? (() => true);
+  const trash = options.trash ?? ((root, rel) => moveToTrash(root, rel));
   // The add-only key of 'Send to HUD Desk' (bridge/reader-page.mjs), kept with the library.
   const pageKey = createPageKey(join(dir, 'page-key'));
   const engines = options.engines ?? createEngines({
@@ -831,6 +833,36 @@ export function createReader(input, options = {}) {
       log('page key replaced');
       return { ok: true, origin, code: bookmarkletCode({ origin, key, lang: q.get('lang') }) };
     },
+    // Delete (Eugene, 2026-11-30: 'deletion should be synced if it's on computer or phone'): the document
+    // leaves the library (record, text and stored PDF). A folder document's FILE goes to the Recycle
+    // Bin first (moveToTrash: only a real file inside the folder); if that fails the document stays and
+    // the error says why. A job still running for it sees removed and writes nothing more. The folder
+    // scan cannot bring it back: the file is no longer in the folder (restored from the Recycle Bin, it
+    // comes back as a new document).
+    'POST /api/reader/delete': async (_q, body) => {
+      await load();
+      const record = visible(body?.id);
+      if (record.source === 'folder') {
+        if (!folderRoot) throw new ReaderError('the Reader folder is not available', 409);
+        try {
+          await trash(folderRoot, record.file);
+        } catch (error) {
+          const reason = error instanceof TrashError ? error.code : 'could not move the file to the Recycle Bin';
+          log(`delete id=${record.id} refused (${reason})`);
+          throw new ReaderError(reason, error instanceof TrashError ? error.status : 500);
+        }
+        retries.delete(record.file);
+      }
+      record.removed = 'user';
+      await dropText(record.id);
+      const at = records.indexOf(record);
+      if (at >= 0) records.splice(at, 1);
+      byId.delete(record.id);
+      save();
+      log(`delete id=${record.id} kind=${record.kind} source=${record.source}`);
+      return { ok: true };
+    },
+    // Remove (before 2026-11-30 Delete): hides the document; kept for an older app.
     'POST /api/reader/remove': async (_q, body) => {
       await load();
       const record = visible(body?.id);

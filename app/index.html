@@ -52,6 +52,8 @@
       #docs-list .doc { padding: 8px 0; border-top: 1px solid #2a2a2a; }
       #docs-list .doc-title { overflow-wrap: anywhere; }
       #docs-list .doc-title.unread { font-weight: 600; }
+      /* A title is a button that opens the document on the glasses (2026-11-30). */
+      #docs-list .doc-open { display: block; width: 100%; background: none; border: 0; padding: 0; margin: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
       .doc-actions { display: flex; flex-wrap: wrap; gap: 6px; }
       .doc-actions button { margin: 6px 0 0; padding: 6px 10px; font-size: 13px; background: #333; }
       .doc-actions button.doc-confirm { background: #3a7; }
@@ -141,7 +143,8 @@
           <p id="send-status" class="muted" role="status"></p>
           <p class="note" data-i18n="readerSendKeyNote">The code holds a key that can only add pages to your Reader.</p>
         </div>
-        <h5 class="section" data-i18n="readerListTitle">Documents</h5>
+        <div class="row"><h5 class="section" data-i18n="readerListTitle">Documents</h5><button type="button" id="docs-refresh" class="pick" data-i18n="refresh">Refresh</button></div>
+        <p class="note" data-i18n="readerOpenNote">Tap a title to read it on the glasses.</p>
         <div id="docs-list"></div>
       </section>
       <section class="card" id="filters-card" hidden>

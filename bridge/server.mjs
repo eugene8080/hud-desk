@@ -221,7 +221,8 @@ export function createBridge({
       ...(chat?.features && { chatFeatures: await chat.features() }),
       // readerArchive (2026-11-30): this bridge has POST /api/reader/refetch and /api/reader/archive.
       // readerPage (2026-11-30): this bridge takes pages from the 'Send to HUD Desk' bookmark.
-      ...(reader && { readerEngines: reader.engines(), readerArchive: true, readerPage: true }) };
+      // readerDelete (2026-11-30): POST /api/reader/delete (the library and a folder file's Recycle Bin).
+      ...(reader && { readerEngines: reader.engines(), readerArchive: true, readerPage: true, readerDelete: true }) };
   };
   const direct = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader);
   const server = createServer(direct);

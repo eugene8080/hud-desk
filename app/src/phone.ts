@@ -60,7 +60,10 @@ export type PhoneDeps = {
   readerChoices(item: ReaderItem): ReaderConvertEngine[];
   addToReader(value: string): Promise<string>;
   convertDocument(item: ReaderItem, engine: ReaderConvertEngine): Promise<void>;
-  removeDocument(item: ReaderItem): Promise<void>;
+  // Delete (2026-11-30): the document leaves the library (a PC folder file goes to its Recycle Bin).
+  deleteDocument(item: ReaderItem): Promise<void>;
+  // A tap on a document's title opens it on the glasses (2026-11-30).
+  openOnGlasses(item: ReaderItem): Promise<void>;
   // Link documents (2026-11-30): Fetch again, and Save to Wayback for a failed one (it publishes the
   // link: the card asks first).
   readerLinkActions(item: ReaderItem): LinkAction[];
@@ -82,6 +85,9 @@ export type ReaderSettings = {
   ink: number;
   inks: number[];
 };
+
+// The Reader card reads its list again while shown: every 20 s, every 3 s while one converts.
+export const DOCS_POLL_MS = 20_000, DOCS_CONVERTING_MS = 3000;
 
 // Dictionary keys, looked up at render time so a language change applies at once.
 const MODE_LABEL: Record<ResetMode, Key> = { computer: 'modeComputer', phone: 'modePhone', absolute: 'modeAbsolute' };
@@ -138,6 +144,7 @@ export function createPhone(deps: PhoneDeps) {
   byId('ws-toggle').addEventListener('click', () => { workspacesOpen = !workspacesOpen; renderFilters(); });
   byId('usage-refresh').addEventListener('click', () => { void load(); });
   byId('mail-label-search').addEventListener('input', renderMail);
+  byId('docs-refresh').addEventListener('click', () => { void loadDocs(); });
   // Add to Reader: a link alone is a link, anything else text (reader-module.ts parseReaderInput).
   byId('docs-form').addEventListener('submit', async ev => {
     ev.preventDefault();
@@ -345,7 +352,9 @@ export function createPhone(deps: PhoneDeps) {
     confirming = null;
   }
 
-  // The newest 32 documents (four bridge pages); while one converts, read again every 3 s.
+  // The newest 32 documents (four bridge pages). While the card is shown it reads them again every
+  // 20 s, every 3 s while one converts (2026-11-30: new pages from the bookmark, the folder or the
+  // glasses show without a tap); Refresh reads at once.
   async function loadDocs() {
     if (deps.modules().selected !== 'reader') return;
     const request = ++docsRequest;
@@ -361,15 +370,27 @@ export function createPhone(deps: PhoneDeps) {
       if (request !== docsRequest) return;
       docs = items;
       docsError = '';
-      if (items.some(item => item.status === 'converting')) docsTimer = setTimeout(() => { void loadDocs(); }, 3000);
     } catch (e) {
       if (request === docsRequest) docsError = (e as Error).message || tr('readerUnavailable');
     } finally {
+      if (request === docsRequest && deps.modules().selected === 'reader') {
+        docsTimer = setTimeout(() => { void loadDocs(); }, docs?.some(item => item.status === 'converting') ? DOCS_CONVERTING_MS : DOCS_POLL_MS);
+      }
       if (request === docsRequest) { docsLoading = false; renderDocs(); }
     }
   }
 
   function refreshDocs() { if (deps.modules().selected === 'reader') void loadDocs(); }
+
+  // A title tapped: the document opens on the glasses; the status line says so (or why not).
+  async function openOnGlasses(item: ReaderItem) {
+    const status = byId('docs-status');
+    status.textContent = tr('readerOpening');
+    try {
+      await deps.openOnGlasses(item);
+      if (status.textContent === tr('readerOpening')) status.textContent = '';
+    } catch (e) { status.textContent = (e as Error).message; }
+  }
 
   // Engine names are product names except the text layer and an archive copy.
   const ENGINE_NAME: Partial<Record<ReaderEngine, () => string>> = {
@@ -386,8 +407,11 @@ export function createPhone(deps: PhoneDeps) {
     if (!docs.length) { list.replaceChildren(el('p', 'muted', tr('readerEmpty'))); return; }
     list.replaceChildren(...docs.map(item => {
       const row = el('div', 'doc');
-      // Never opened: bold, as the glasses mark it '/'.
-      row.append(el('div', `doc-title${item.opened ? '' : ' unread'}`, readerTitle(item)));
+      // Never opened: bold, as the glasses mark it '/'. A tap opens it on the glasses (2026-11-30).
+      const title = el('button', `doc-title doc-open${item.opened ? '' : ' unread'}`, readerTitle(item));
+      title.type = 'button';
+      title.addEventListener('click', () => { void openOnGlasses(item); });
+      row.append(title);
       const state = item.status === 'converting' ? tr('readerConverting') : item.status === 'failed' ? tr('readerFailed', item.error || tr('readerNotDone')) : '';
       const engine = item.engine ? ENGINE_NAME[item.engine]?.() ?? '' : '';
       row.append(el('div', 'muted', [readerKindLabel(item.kind), chatTime(item.addedAt), engine, state].filter(Boolean).join(' · ')));
@@ -395,15 +419,16 @@ export function createPhone(deps: PhoneDeps) {
       if (item.status === 'ready' && item.error) row.append(el('div', 'muted', tr('readerFailed', item.error)));
       const wait = confirming?.id === item.id ? confirming.action : null;
       if (wait) {
-        // Claude, Codex, Save to Wayback and Remove ask first (the glasses do the same on a page of
-        // their own). Save to Wayback says what it publishes.
-        const note = wait === 'remove' ? tr('readerRemoveNote', readerTitle(item))
+        // Claude, Codex, Save to Wayback and Delete ask first, in place (no browser dialog: it would
+        // block the Even WebView); the glasses do the same on a page of their own. Save to Wayback says
+        // what it publishes; Delete asks Yes/No and says when a PC file goes to the Recycle Bin.
+        const note = wait === 'delete' ? [tr('readerDeleteQuestion'), item.source === 'folder' ? tr('readerDeleteFolderNote') : ''].filter(Boolean).join(' ')
           : wait === 'archive' ? tr('readerWaybackNote')
             : tr(wait === 'claude' ? 'readerSendsClaude' : 'readerSendsCodex');
-        const yes = el('button', 'doc-confirm', wait === 'archive' ? tr('readerSaveWaybackConfirm') : actionLabel(wait));
+        const yes = el('button', 'doc-confirm', wait === 'delete' ? tr('readerDeleteYes') : wait === 'archive' ? tr('readerSaveWaybackConfirm') : actionLabel(wait));
         yes.type = 'button';
         yes.addEventListener('click', () => { void act(item, wait); });
-        const no = el('button', '', tr('cancel'));
+        const no = el('button', '', wait === 'delete' ? tr('readerDeleteNo') : tr('cancel'));
         no.type = 'button';
         no.addEventListener('click', () => { confirming = null; renderDocs(); });
         const actions = el('div', 'doc-actions');
@@ -412,8 +437,8 @@ export function createPhone(deps: PhoneDeps) {
         return row;
       }
       const actions = el('div', 'doc-actions');
-      // A link's Fetch again (and Save to Wayback when it failed) first, then a PDF's engines, Remove.
-      const choices: DocAction[] = [...deps.readerLinkActions(item), ...deps.readerChoices(item), 'remove'];
+      // A link's Fetch again (and Save to Wayback when it failed) first, then a PDF's engines, Delete.
+      const choices: DocAction[] = [...deps.readerLinkActions(item), ...deps.readerChoices(item), 'delete'];
       for (const action of choices) {
         const button = el('button', '', actionLabel(action));
         button.type = 'button';
@@ -429,7 +454,7 @@ export function createPhone(deps: PhoneDeps) {
   }
 
   // The status line while the bridge works on it, and after it accepted.
-  const workingText = (action: DocAction) => action === 'remove' ? '' : action === 'refetch' ? tr('readerFetching')
+  const workingText = (action: DocAction) => action === 'delete' ? '' : action === 'refetch' ? tr('readerFetching')
     : action === 'archive' ? tr('readerSavingWayback') : tr('readerConverting');
   async function act(item: ReaderItem, action: DocAction) {
     if (docsBusy) return;
@@ -438,10 +463,10 @@ export function createPhone(deps: PhoneDeps) {
     const status = byId('docs-status');
     status.textContent = workingText(action);
     try {
-      if (action === 'remove') await deps.removeDocument(item);
+      if (action === 'delete') await deps.deleteDocument(item);
       else if (action === 'refetch' || action === 'archive') await deps.linkDocument(item, action);
       else await deps.convertDocument(item, action);
-      status.textContent = action === 'remove' ? tr('readerRemoved') : workingText(action);
+      status.textContent = action === 'delete' ? tr('readerDeleted') : workingText(action);
     } catch (e) { status.textContent = (e as Error).message; }
     finally { docsBusy = false; void loadDocs(); }
   }
