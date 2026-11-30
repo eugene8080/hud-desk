@@ -131,7 +131,10 @@ export function matchesMailLabel(label: string, query: string): boolean {
   return labelTokens(query).every(word => /^\d+$/.test(word) ? tokens.includes(word) : joined.includes(word));
 }
 
-export function labelPickerPages(accounts: AccountLabels[], selected: Set<string>, search = '', off: ReadonlySet<string> = new Set()): LabelPickerRow[][] {
+// bridge/mail.mjs caps a thread page at 20.
+const MAIL_PAGE_MAX = 20;
+// rows: rows a picker page holds (native text 10; a pixel list font more, main.ts listRows).
+export function labelPickerPages(accounts: AccountLabels[], selected: Set<string>, search = '', off: ReadonlySet<string> = new Set(), rows = 10): LabelPickerRow[][] {
   const flat: LabelPickerRow[] = [];
   // Only the mailbox on screen: its address as a heading, then its labels.
   for (const { account, labels } of accounts) {
@@ -159,7 +162,7 @@ export function labelPickerPages(accounts: AccountLabels[], selected: Set<string
     const first: LabelPickerRow[] = [{ text: t('done') }];
     if (search) first.push({ text: t('mailSearchResult', singleLine(search)), heading: true });
     if (above) first.push({ text: t('moreAbove'), heading: true });
-    const capacity = 10 - first.length;
+    const capacity = rows - first.length;
     let take = Math.min(flat.length - i, capacity);
     if (i + take < flat.length) {
       take--;
@@ -270,20 +273,22 @@ export class Mail {
     return this.accountsJson();
   }
 
-  async list(page: number) {
+  // rows: list rows under row 0 (native text nine; a pixel list font more, main.ts listRows). The
+  // bridge sends at most MAIL_PAGE_MAX threads a page.
+  async list(page: number, rows = 9) {
     await this.labelGroups();
     // Two mailboxes: the mailbox row and Filter by Label leave seven thread rows, as Coding's two
     // filter rows leave seven sessions. One mailbox: Filter by Label and eight threads.
     const mailbox = this.mailboxName();
-    const size = mailbox ? 7 : 8;
+    const size = Math.max(1, Math.min(MAIL_PAGE_MAX, rows - (mailbox ? 2 : 1)));
     const picks = effectiveLabels(this.selected!, this.prefs.off);
     const result = picks.length ? await api.mail.threads(picks, page, size) : { items: [], hasMore: false, unread: 0, loading: false };
     return { ...result, size, mailbox, items: [...result.items].sort((a, b) => b.date - a.date),
       filterColumn: mailFilterColumn(mailFilterSummary(new Set(picks), this.names), Math.max(0, picks.length - 1)) };
   }
 
-  async picker(refresh = false, search = '') {
-    return labelPickerPages(await this.labelGroups(refresh), this.selected!, search, this.prefs.off);
+  async picker(refresh = false, search = '', rows = 10) {
+    return labelPickerPages(await this.labelGroups(refresh), this.selected!, search, this.prefs.off, rows);
   }
 
   toggle(key: string): string {

@@ -11,6 +11,10 @@ const beeper = createBeeper(readBeeperConfig({}), {
 
 const port = Number(process.env.ORCA_GLASS_SIM_PORT || 8791);
 const moduleDelay = Number(process.env.ORCA_GLASS_SIM_MODULE_DELAY || 0);
+// ORCA_GLASS_SIM_TIMING=1 (2026-11-30, list fonts): log when each glasses event reaches the page and
+// when each native call returns, both in performance.now() ms, for swipe-to-accepted timings
+// (scripts/check-list-fonts-simulator.mjs).
+const timingLog = process.env.ORCA_GLASS_SIM_TIMING === '1';
 const limit = (usedPercent, minutes) => {
   const resetsAt = Date.now() + minutes * 60000;
   return { usedPercent, resetsAt, resetDescription: '', computerResetDescription: new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Hong_Kong', weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(resetsAt).replace(',', '') };
@@ -75,7 +79,8 @@ const timer=setInterval(()=>{
  const original=host.callHandler.bind(host);
  host.callHandler=async(name,...args)=>{
   let p;try{p=typeof args[0]==='string'?JSON.parse(args[0]):args[0];}catch{}
-  if(p?.method)console.log('Native call',JSON.stringify(p));
+  // Timing mode logs an image's size, not its bytes: a 288x144 tile is about 41,000 numbers.
+  if(p?.method)console.log('Native call',${timingLog}?JSON.stringify(p,(k,v)=>k==='imageData'&&v?.length>64?'['+v.length+' values]':v):JSON.stringify(p));
   if(new URLSearchParams(location.search).has('rejectAligned') && p?.method==='rebuildPageContainer' && p.data?.textObject?.some(c=>c.containerName==='menu-right'))return false;
   if(p?.method==='audioControl'){
    if(JSON.stringify(p.data).includes('true'))setTimeout(()=>window.dispatchEvent(new CustomEvent('evenHubEvent',{detail:{audioEvent:{audioPcm:Array(32000).fill(0)}}})),100);
@@ -85,11 +90,14 @@ const timer=setInterval(()=>{
   const module=/^\\[(Coding|Email|Chat)\\] /.exec(content||'')?.[1];
   const timing=phase=>{if(${moduleDelay > 0}&&module)console.log('Module timing '+JSON.stringify({module,phase,at:performance.now()}));};
   timing(p?.method==='rebuildPageContainer'?'render start':'head');
+  const started=performance.now();
   const result=await original(name,...args);
   if(p?.method==='rebuildPageContainer')timing('render end');
+  if(${timingLog}&&p?.method)console.log('Native done '+JSON.stringify({method:p.method,name:p.data?.containerName,start:started,at:performance.now(),result:typeof result==='object'?null:result}));
   return result;
  };
 },10);
+if(${timingLog})window.addEventListener('evenHubEvent',e=>console.log('Hub event '+JSON.stringify({at:performance.now(),detail:e.detail})),true);
 </script>`;
 const server = await createServer({
   root: fileURLToPath(new URL('../app/', import.meta.url)), configFile: false,

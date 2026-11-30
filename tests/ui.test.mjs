@@ -79,6 +79,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   const threads = Array.from({ length: count }, (_, i) => ({ handle: `terminal-${i}`, title: `Session ${i}`, agent: 'codex', state: 'unknown' }));
   const pages = [], sends = [], choices = [], timers = new Map(), mic = [], upgrades = [], transcriptions = [], images = [], imageIdles = [];
   const animations = new Map();
+  const intervalDelays = new Map(); // interval id -> its delay (the list font's dot step, 2026-11-30)
   const timeouts = new Map();
   const storage = new Map(Object.entries(options.storage ?? {}));
   let exited = 0;
@@ -142,7 +143,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   vm.runInNewContext(source, {
     exports: {}, require: name => imports[name], document: { getElementById: element },
     location: { search: '' }, window: { addEventListener(name, fn) { windowListeners.set(name, fn); } }, URLSearchParams, Uint8Array, TextEncoder, atob,
-    setInterval: (fn, delay) => { (delay === 200 ? animations : timers).set(++timerId, fn); return timerId; },
+    setInterval: (fn, delay) => { (delay === 200 ? animations : timers).set(++timerId, fn); intervalDelays.set(timerId, delay); return timerId; },
     clearInterval: id => { timers.delete(id); animations.delete(id); },
     setTimeout: (fn, delay) => { timeouts.set(++timerId, { fn, delay }); return timerId; },
     clearTimeout: id => timeouts.delete(id),
@@ -150,7 +151,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   const flush = () => new Promise(resolve => setImmediate(resolve));
   await flush();
   const pickRow = async i => { event({ listEvent: { currentSelectItemIndex: i, eventType: 0 } }); await flush(); };
-  return { api, bridge, elements, pages, sends, choices, threads, timers, animations, mic, upgrades, images, transcriptions, imageIdles, flush, phone: () => phoneDeps, phoneCalls, storage, timeouts, exited: () => exited, pickRow,
+  return { api, bridge, elements, pages, sends, choices, threads, timers, animations, intervalDelays, mic, upgrades, images, transcriptions, imageIdles, flush, phone: () => phoneDeps, phoneCalls, storage, timeouts, exited: () => exited, pickRow,
     debounce: async () => { for (const [id, { fn }] of timeouts) { timeouts.delete(id); fn(); } await flush(); },
     menu: async id => { event({ menuItemClickEvent: { itemID: id } }); await flush(); },
     system: async type => { event({ sysEvent: { eventType: type } }); await flush(); },
@@ -1205,7 +1206,8 @@ test('every live terminal remains reachable through session-list pages', async (
 
 test('Filter by Agent stays in the list and contextual menu gets the three moved actions', async () => {
   const h = await harness();
-  assert.deepEqual([...h.pages.at(-1).menuObject.menuItems].map(i => i.itemName), ['Refresh sessions', 'New Session', 'Usage']);
+  // 2026-11-30: the list font ends every module list's menu.
+  assert.deepEqual([...h.pages.at(-1).menuObject.menuItems].map(i => i.itemName), ['Refresh sessions', 'New Session', 'Usage', 'Font: Native ~10x27']);
   const count = h.pages.length;
   await h.menu(9999); await h.system(4); await h.system(5);
   assert.equal(h.pages.length, count);
@@ -1626,7 +1628,7 @@ test('Gmail j in a mail reader opens the next thread of the list', async () => {
 test('Ctrl+, lists the long-press menu actions on the glasses; a pick runs one, Esc returns', async () => {
   const h = await harness(2);
   await h.key(',', { ctrlKey: true });
-  assert.deepEqual(menuItems(h), ['Refresh sessions', 'New Session', 'Usage']);
+  assert.deepEqual(menuItems(h), ['Refresh sessions', 'New Session', 'Usage', 'Font: Native ~10x27']);
   await h.key('Escape');
   assert.ok(h.pages.at(-1).textObject.some(c => c.containerName === 'menu-cursor'), 'back on the home list');
   // In a reader: Font, Background and App Brightness; Font opens Compare fonts.
@@ -1696,7 +1698,7 @@ test('one layer at a time: Ctrl+, on the session list and Ctrl+Shift+P go back t
   const h = await harness(3);
   h.api.usage = async () => ({ codex: { provider: 'codex', status: 'ok', weekly: { usedPercent: 25, resetDescription: 'tomorrow' } } });
   h.api.workspaces = async () => [{ id: 'fixture', name: 'Fixture workspace' }];
-  const ctrlComma = () => JSON.stringify(menuItems(h)) === JSON.stringify(['Refresh sessions', 'New Session', 'Usage']);
+  const ctrlComma = () => JSON.stringify(menuItems(h)) === JSON.stringify(['Refresh sessions', 'New Session', 'Usage', 'Font: Native ~10x27']);
   // Usage from Ctrl+,: back returns to the list with the cursor on Usage.
   await h.key(',', { ctrlKey: true });
   await h.key('ArrowDown');
@@ -3986,7 +3988,7 @@ test('switching the phone language to Japanese redraws glasses labels and keeps 
   await h.flush();
   try {
     // Session list: contextual menu and filter rows are redrawn in Japanese.
-    assert.deepEqual([...h.pages.at(-1).menuObject.menuItems].map(i => i.itemName), ['セッションを更新', '新規セッション', '使用量']);
+    assert.deepEqual([...h.pages.at(-1).menuObject.menuItems].map(i => i.itemName), ['セッションを更新', '新規セッション', '使用量', '書体: 標準 ~10x27']);
     assert.match(menuItems(h)[0], /^エージェントで絞り込み/);
     // Reader: Japanese status word, hint and page counter share the one status row.
     await h.pick(2);
@@ -4598,4 +4600,236 @@ test('Chat and Email pages fill from the newest row back: the last page is full,
   assert.deepEqual([back[0].firstLine, back.at(-1).lastLine], [0, 22]);
   // Same rows, same order: only the page boundaries move.
   assert.equal(back.map(page => page.text).join('\n'), forward.map(page => page.text).join('\n'));
+});
+
+// ---- List fonts (Eugene, 2026-11-30: "the main menu also gets the same option of fonts as the
+// sessions themselves, not just the Native font"; "add the font selection to the main menu's context
+// menu too") ----
+// The list screen the glasses show: every tile write from `from` on, each over its tile's area.
+function listScreen(h, from = 0) {
+  const px = new Uint8Array(576 * 288);
+  for (const image of h.images.slice(from)) {
+    const i = Number(/^fine-(\d)$/.exec(image.containerName ?? '')?.[1]);
+    if (!(i >= 0)) continue;
+    const { xPosition: x0, yPosition: y0, width, height } = fineExports.FINE_TILES[i];
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) px[(y0 + y) * 576 + x0 + x] = image.imageData[y * width + x];
+  }
+  return px;
+}
+const litIn = (px, x0, x1, y0, y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (px[y * 576 + x]) return true; return false; };
+// The screen rows whose cursor cell has ink: where the '>' is.
+function cursorRows(px, font) {
+  const L = fineExports.fineListLayout(font), rows = [];
+  for (let r = 0; r < L.rows; r++) if (litIn(px, L.cursorX, L.markerX, L.top + r * L.line, L.top + (r + 1) * L.line)) rows.push(r);
+  return rows;
+}
+const tileWrites = (h, from) => h.images.slice(from).map(i => i.containerName);
+const listHarness = (font, count = 25, storage = {}) => harness(count, false, 'tap', '', 0, false, '', '', '', { storage: { 'list-text': font, ...storage } });
+// Spread first: the app's arrays come from its own VM realm.
+const menuRows = h => [...h.pages.at(-1).menuObject.menuItems].map(i => [i.itemID, i.itemName]);
+
+test('list font: its own saved setting, a Font row ending the list menu, Compare fonts on the list font', async () => {
+  const h = await listHarness('terminus', 25, { 'reader-text': 'scientifica' });
+  const page = h.pages.at(-1);
+  // The reader's tile page: one blank container that takes the swipes, then four tiles, all drawn.
+  assert.equal(page.containerTotalNum, 5);
+  assert.deepEqual([...page.textObject].map(c => [c.containerName, c.isEventCapture, c.content]), [['fine-input', 1, ' ']]);
+  assert.deepEqual([...page.imageObject].map(i => i.containerName), ['fine-0', 'fine-1', 'fine-2', 'fine-3']);
+  assert.deepEqual([...new Set(h.images.map(i => i.containerName))].sort(), ['fine-0', 'fine-1', 'fine-2', 'fine-3']);
+  assert.deepEqual(menuRows(h), [[1001, 'Refresh sessions'], [1002, 'New Session'], [1003, 'Usage'], [1004, 'Font: Terminus 6x12']]);
+  // Font opens Compare fonts; a double-click goes back to the list unchanged.
+  await h.menu(1004);
+  assert.ok(h.pages.at(-1).textObject.some(c => c.containerName === 'fine-native'), 'Compare fonts');
+  await h.back();
+  assert.equal(h.pages.at(-1).containerTotalNum, 5);
+  assert.equal(h.storage.get('list-text'), 'terminus');
+  // The '>' starts on the list font (Terminus), not the reader's (Scientifica): one swipe down is GohuFont.
+  await h.menu(1004);
+  await h.scroll('down');
+  await h.tap();
+  assert.equal(h.storage.get('list-text'), 'gohu');
+  assert.equal(h.storage.get('reader-text'), 'scientifica', 'the reader keeps its own font');
+  assert.deepEqual(menuRows(h).at(-1), [1004, 'Font: GohuFont 6x11']);
+  assert.equal(h.pages.at(-1).containerTotalNum, 5);
+  // Restored at the next start.
+  const again = await harness(25, false, 'tap', '', 0, false, '', '', '', { storage: Object.fromEntries(h.storage) });
+  assert.deepEqual(menuRows(again).at(-1), [1004, 'Font: GohuFont 6x11']);
+  // Back to Native: Compare fonts' first row. The list is the aligned native page again.
+  await again.menu(1004);
+  for (let i = 0; i <= fineExports.FONTS_BY_SIZE.indexOf('gohu'); i++) await again.scroll('up');
+  await again.tap();
+  assert.equal(again.storage.get('list-text'), 'native');
+  assert.equal(again.pages.at(-1).containerTotalNum, 6);
+  assert.ok(again.pages.at(-1).textObject.some(c => c.containerName === 'menu-cursor'));
+  assert.deepEqual(menuRows(again).at(-1), [1004, 'Font: Native ~10x27']);
+  // A saved font the app no longer offers opens in its replacement, as the reader's does.
+  const removed = await listHarness('pixellari');
+  assert.deepEqual(menuRows(removed).at(-1), [1004, 'Font: Helvetica 17']);
+});
+
+test('list font layout: whole rows above and below the middle line, more rows than native text in every font', () => {
+  const { fineListLayout, FINE_FONTS } = fineExports;
+  for (const font of FINE_FONTS) {
+    const L = fineListLayout(font);
+    assert.equal(L.rows % 2, 0, font);
+    assert.equal(L.top + (L.rows / 2) * L.line, 144, `${font}: no row crosses y 144, where the top tiles end`);
+    assert.ok(L.top >= 2 && L.top + L.rows * L.line <= 286, font);
+    assert.ok(L.rows >= 12, `${font}: ${L.rows} rows (native text: 10)`);
+  }
+  assert.deepEqual(['terminus', 'scientifica', 'galmuri14'].map(f => fineListLayout(f).rows), [22, 24, 12]);
+});
+
+test('a pixel-font Coding list holds as many sessions as its font fits and turns pages without a rebuild', async () => {
+  const h = await listHarness('terminus');
+  const L = fineExports.fineListLayout('terminus');
+  // Row 0, Filter by Agent, Filter by Workspace, then 19 sessions (native text: 7).
+  for (let i = 0; i < L.rows - 1; i++) await h.scroll('down');
+  assert.deepEqual(cursorRows(listScreen(h), 'terminus'), [L.rows - 1]);
+  await h.tap();
+  assert.match(container(h, 'body').content, /Content terminal-18/);
+  await h.back();
+  const list = h.pages.length;
+  // One more swipe: page 2, sessions 19-24, drawn into the mounted tiles (no new page).
+  await h.scroll('down');
+  assert.equal(h.pages.length, list, 'page turn in place');
+  assert.deepEqual(cursorRows(listScreen(h), 'terminus'), [1]);
+  await h.scroll('down'); await h.scroll('down');
+  await h.tap();
+  assert.match(container(h, 'body').content, /Content terminal-19/);
+  // Native text keeps seven sessions a page.
+  const native = await harness(25);
+  for (let i = 0; i < 9; i++) await native.scroll('down');
+  await native.tap();
+  assert.match(container(native, 'body').content, /Content terminal-6/);
+});
+
+test('pixel-font list: the count and every right label end on the same pixel column; titles are cut before them', () => {
+  const { fineListBase, fineListLayout, fineListTitle, fineMeasure } = fineExports;
+  for (const font of ['terminus', 'scientifica', 'helv17', 'galmuri14']) {
+    const list = { head: { button: '[Chat]', title: 'HUD Desk 1.0.118', count: '5 unread chats' }, rows: [
+      { marker: '*', title: 'Filter by Network', right: '[All networks]' },
+      { marker: '/', title: 'Sample group 1', titleSuffix: '{3}', right: '[22:17|WhatsApp]' },
+      { marker: '-', title: 'A long chat title that has to be cut before its label. '.repeat(4), right: '[Yesterday|Signal]' },
+      { marker: '-', title: 'Short', right: '[orca-glass/Codex]' },
+    ] };
+    const px = fineListBase(list, font);
+    const L = fineListLayout(font);
+    const rightmost = r => { for (let x = 575; x >= 0; x--) if (litIn(px, x, x + 1, L.top + r * L.line, L.top + (r + 1) * L.line)) return x; return -1; };
+    assert.deepEqual([0, 1, 2, 3, 4].map(rightmost), Array(5).fill(L.right - 1), font);
+  }
+  // Cut with '…', keeping the ' · handle' suffix and a Chat row's '{3}' whole, within the width given.
+  const cut = fineListTitle('A very long session title for the list · a1b2c3', 120, 'terminus', true, '{3}');
+  assert.match(cut, /…\s?· a1b2c3\{3\}$/);
+  assert.ok(fineMeasure('terminus')(cut) <= 120);
+  // Fonts without '…' cut with three dots (Sony 8x16).
+  assert.match(fineListTitle('A very long session title for the list', 100, 'sony16', false), /\.\.\.$/);
+});
+
+test('a pixel-font cursor move sends only the tiles that changed: one within a half, two across the middle', async () => {
+  const h = await listHarness('terminus');
+  const L = fineExports.fineListLayout('terminus'), half = L.rows / 2;
+  const pages = h.pages.length, upgrades = h.upgrades.length;
+  const writes = [];
+  for (let row = 1; row < L.rows; row++) {
+    const from = h.images.length;
+    await h.scroll('down');
+    writes.push(tileWrites(h, from).join(','));
+  }
+  // Rows 0-10 are in the top tiles, 11-21 in the bottom ones; '>' moves only in the left tiles, and the
+  // tile of the row reached goes first.
+  assert.deepEqual(writes, [...Array(half - 1).fill('fine-0'), 'fine-2,fine-0', ...Array(half - 1).fill('fine-2')]);
+  assert.equal(h.pages.length, pages, 'no page rebuild');
+  assert.equal(h.upgrades.length, upgrades, 'no text write');
+  assert.deepEqual(cursorRows(listScreen(h), 'terminus'), [L.rows - 1]);
+});
+
+test('a swipe during a tile write drops the rest of the old drawing: only the newest cursor is sent', async () => {
+  const h = await listHarness('terminus');
+  const L = fineExports.fineListLayout('terminus'), half = L.rows / 2;
+  for (let i = 0; i < half - 1; i++) await h.scroll('down'); // row 10, the last row of the top tiles
+  const write = h.bridge.updateImageRawData, pending = [];
+  h.bridge.updateImageRawData = value => new Promise(resolve => pending.push(() => resolve(write(value))));
+  const from = h.images.length;
+  await h.scroll('down'); // to row 11: the bottom tile is written first
+  assert.equal(pending.length, 1);
+  await h.scroll('up'); // back to row 10 while that write is in flight
+  while (pending.length) { pending.shift()(); await h.flush(); }
+  // Row 11's tile, then the same tile without it. The top tile still shows row 10's '>', so it is never
+  // sent (sending the old drawing on would take four writes).
+  assert.deepEqual(tileWrites(h, from), ['fine-2', 'fine-2']);
+  assert.deepEqual(cursorRows(listScreen(h), 'terminus'), [half - 1]);
+  h.bridge.updateImageRawData = write;
+});
+
+test('pixel-font lists step the busy dot once a second (native text 500 ms); a step writes only its tile', async () => {
+  const delays = h => [...h.timers.keys()].map(id => h.intervalDelays.get(id)).sort((a, b) => a - b);
+  assert.deepEqual(delays(await harness(3)), [500, 3000]);
+  const h = await listHarness('terminus', 3);
+  assert.deepEqual(delays(h), [1000, 3000]);
+  // Session 2 starts working; the 3 s poll picks it up and draws its dot.
+  h.threads[2].state = 'busy';
+  const interval = ms => [...h.timers].find(([id]) => h.intervalDelays.get(id) === ms)[1];
+  await interval(3000)(); await h.flush();
+  const L = fineExports.fineListLayout('terminus'), row = 5; // row 0, two filters, sessions 0-2
+  const dot = frame => fineExports.fineListDot('terminus', frame);
+  const at = (px, frame) => px[(L.top + row * L.line + dot(frame).y) * 576 + dot(frame).x];
+  const before = listScreen(h);
+  assert.ok(at(before, 0) && !at(before, 1), 'frame 0');
+  const from = h.images.length;
+  interval(1000)(); await h.flush();
+  assert.deepEqual(tileWrites(h, from), ['fine-0']);
+  const after = listScreen(h);
+  assert.ok(!at(after, 0) && at(after, 1), 'frame 1');
+});
+
+test('pixel-font lists use App brightness', async () => {
+  const h = await listHarness('terminus', 3, { 'reader-ink': '7' });
+  assert.equal(listScreen(h).reduce((max, v) => Math.max(max, v), 0), 7 * 17);
+});
+
+test('Email and Chat lists end their menus with the list font, pickers draw in it, Email pages follow it', async () => {
+  const { fixture, requests } = mailFixture();
+  const { chat } = chatFixture();
+  const options = { capabilities: { modules: ['coding', 'email', 'chat'] }, mail: fixture, chat };
+  const h = await moduleHarness({ ...options, storage: { 'list-text': 'scientifica' } });
+  await h.tap(); await h.debounce();
+  assert.deepEqual(menuRows(h), [[1001, 'Refresh'], [1004, 'Font: Scientifica 5x11']]);
+  // 24 rows: row 0 and Filter by Label leave 22 for threads; the bridge sends at most 20 a page.
+  assert.equal(requests.at(-1).size, 20);
+  await h.tap(); await h.debounce();
+  assert.deepEqual(menuRows(h), [[1001, 'Refresh'], [1004, 'Font: Scientifica 5x11']]);
+  assert.equal(h.pages.at(-1).containerTotalNum, 5);
+  // The Font row opens Compare fonts from Chat too; back returns to the Chat list.
+  await h.menu(1004);
+  assert.ok(h.pages.at(-1).textObject.some(c => c.containerName === 'fine-native'));
+  await h.back();
+  assert.deepEqual(menuRows(h).at(-1), [1004, 'Font: Scientifica 5x11']);
+  // Filter by Network: a picker, drawn in the list font (tiles, no text rows).
+  await h.pickRow(1);
+  const picker = h.pages.at(-1);
+  assert.equal(picker.containerTotalNum, 5);
+  assert.deepEqual([...picker.textObject].map(c => c.containerName), ['fine-input']);
+  // Native text: unchanged pages and an eight-thread Email page.
+  const { fixture: nativeMail, requests: nativeRequests } = mailFixture();
+  const native = await moduleHarness({ ...options, mail: nativeMail });
+  await native.tap(); await native.debounce();
+  assert.deepEqual(menuRows(native), [[1001, 'Refresh'], [1004, 'Font: Native ~10x27']]);
+  assert.equal(nativeRequests.at(-1).size, 8);
+  assert.equal(native.pages.at(-1).containerTotalNum, 6);
+});
+
+test('the Reader list ends its menu with the list font and draws in it like the other module lists', async () => {
+  const docs = readerFixture();
+  const native = await readerHarness(docs);
+  assert.deepEqual(menuRows(native), [[1001, 'Refresh'], [1004, 'Font: Native ~10x27']]);
+  const h = await readerHarness(docs, { storage: { 'list-text': 'terminus' } });
+  assert.deepEqual(menuRows(h), [[1001, 'Refresh'], [1004, 'Font: Terminus 6x12']]);
+  assert.equal(h.pages.at(-1).containerTotalNum, 5);
+  assert.deepEqual([...h.pages.at(-1).textObject].map(c => c.containerName), ['fine-input']);
+  // The '>' on row 0, then one swipe moves it to the first document with one tile write.
+  assert.deepEqual(cursorRows(listScreen(h), 'terminus'), [0]);
+  const from = h.images.length;
+  await h.scroll('down');
+  assert.deepEqual(tileWrites(h, from), ['fine-0']);
+  assert.deepEqual(cursorRows(listScreen(h), 'terminus'), [1]);
 });
