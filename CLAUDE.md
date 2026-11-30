@@ -65,6 +65,18 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC store-languages reported (d78bd70 on eugene8080/store-languages, NOT merged; report
+C:/Users/eugen/orca/workspaces/orca-glass/store-languages/.local/store-languages-report.md):
+English block 1,989 chars now says 'Menus in English, 简体中文, 繁體中文, Français, Deutsch, Italiano,
+日本語, 한국어 and Español' (so it is held until ui-languages merges, or it would claim menus that do
+not exist); store/description.{ja,zh-Hans,zh-Hant,ko,fr,de,it,es}.txt (1,099-1,989 chars, 29 lines
+each), taglines (<= 50 chars, the Even Hub CLI limit) in store/features.md 'Paste: other languages',
+store/translations.json sha256 test (a changed English fails until re-translated). Its menu terms
+were chosen without the app's new strings: align them with ui-languages' i18n before release.
+Found: app/app.json supported_languages is ["en"]; the Even Hub CLI accepts en, de, fr, es, it, zh,
+ja, ko (one 'zh'); set it in the release that ships the nine languages. The CLI caps --description at
+1,024 chars (the portal paste takes 2,000). Portal per-language fields: not checked.
+
 2026-11-30 UTC beta 1.0.116 (Eugene: 'when I'm in chat filtering networks, when all networks is on,
 clicking on all networks should turn everything off.'). Worker chat-all-off (dispatch
 ctx_e2dfb89dd397, task task_71f422376cd9; 86d034d, merged 361ac79): Chat.toggle(null) from all ->
