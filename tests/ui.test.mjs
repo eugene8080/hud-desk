@@ -12,6 +12,8 @@ const { exports: i18nExports, sandbox: i18nSandbox } = loadI18n();
 const textExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/text.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: textExports, TextEncoder });
 const readerPageText = (...args) => textExports.readerPages(...args).map(page => page.text);
+const nativeWrapWidth = 540; // Fitted rows at this width stay on one line in the native simulator.
+const nativeWidth = row => textExports.glassTextWidth(row, () => 21);
 
 test('the user-turn highlight covers wrapped and inner blank rows but not the gap before the reply', () => {
   const [page] = textExports.readerPages('/ first line\n\n  more from the user\n\n\n> the reply', text => text.length, 200, 10, Infinity);
@@ -749,7 +751,7 @@ const readerHarness = (fixture, extra = {}) => moduleHarness({ capabilities: { m
 const readerRows = h => container(h, 'body').content.split('\n').map(row => row.trim());
 // The native reader's pages of a document, as main.ts readerLayout cuts them (no canvas in the
 // harness: non-ASCII measures 21 px).
-const nativeDocPages = doc => textExports.readerPages(doc, value => textExports.glassTextWidth(value, () => 21), 552, 9);
+const nativeDocPages = doc => textExports.readerPages(doc, nativeWidth, nativeWrapWidth, 9);
 
 function fakeAi(chats = []) {
   const calls = [];
@@ -2963,7 +2965,7 @@ test('saved history is reachable in both directions without dropped or renumbere
   const text = '> Open items:\n' + Array.from({ length: 19 }, (_, i) => `  ${i + 1}. Item ${i + 1}`).join('\n') + '\n  - Group\n    1. Nested one\n    2. Nested two';
   h.api.history = async () => ({ text, source: 'claude-transcript' });
   await h.pick(2);
-  const expected = [...readerPageText(text, t => textExports.glassTextWidth(t), 552, 9)];
+  const expected = [...readerPageText(text, nativeWidth, nativeWrapWidth, 9)];
   // A single response opens at its top (page 1); page down through the rest.
   const seen = [h.pages.at(-1).textObject[1].content];
   const pageCount = h.pages.length;
@@ -3875,8 +3877,8 @@ test('native text widths use measured firmware advances so rows reach the right 
   assert.equal(textExports.glassTextWidth('[Tap & hold to input]'), 177);
   assert.equal(textExports.glassTextWidth('…', () => 9), 9);
   const prose = 'The reader now wraps every row with the measured firmware glyph widths instead of the wider browser Arial estimate, so each row runs close to the frame.';
-  const rows = readerPageText(prose, t => textExports.glassTextWidth(t), 552)[0].split('\n');
-  assert.ok(rows.every(row => textExports.glassTextWidth(row) <= 552));
+  const rows = readerPageText(prose, nativeWidth, nativeWrapWidth)[0].split('\n');
+  assert.ok(rows.every(row => nativeWidth(row) <= nativeWrapWidth));
   assert.ok(textExports.glassTextWidth(rows[0]) > 500, 'first row should fill most of the 560px body');
   // Right-aligned labels keep 3px slack: a 278px line wrapped in a 280px container.
   const padded = listExports.nativeRight('Page 2 of 2', 280);
@@ -6442,7 +6444,6 @@ const FIT_THREE = [
 const fitDoc = () => ['# Five-year plan', '',
   ...Array.from({ length: 8 }, (_, i) => [`Paragraph ${i + 1}. Walk the section from the lower gate and note the drains, the steps and the signs in order.`, '']).flat(),
   FIT_NINE, '', 'Terms follow.', '', FIT_THREE, '', 'End of the plan.'].join('\n');
-const nativeWidth = row => textExports.glassTextWidth(row, () => 21);
 // A Reader fixture whose handbook is `doc`, saved at `position`.
 function fitReader(doc, position) {
   const docs = readerFixture();
@@ -6451,12 +6452,47 @@ function fitReader(doc, position) {
   return docs;
 }
 
+test('native turns capture swipes on blank text and replace the fitted body once', async () => {
+  const table = ['| Technique | Proposal | Comment |', '|---|---|---|',
+    ...Array.from({ length: 10 }, (_, i) =>
+      `| Survey ${i + 1} | Review the measurements with the field team at the next workshop and repeat the check quarterly | See https://example.com/very/long/path/to/the/synthetic/field/station/handbook |`),
+  ].join('\n');
+  const doc = [table, 'Section one\u2028Section two\u2029Section three',
+    ...Array.from({ length: 9 }, () => '測'.repeat(27)), 'End of the plan.'].join('\n');
+  const h = await readerHarness(fitReader(doc, 0));
+  await h.pickRow(2);
+  const mounted = h.pages.at(-1);
+  const body = mounted.textObject.find(c => c.containerName === 'body');
+  const renderedRows = text => text.split(/[\n\u2028\u2029]/u)
+    .reduce((count, row) => count + Math.max(1, Math.ceil(nativeWidth(row) / nativeWrapWidth)), 0);
+  const count = Number(container(h, 'hint').content.match(/\/(\d+)$/)[1]);
+  const assertPage = content => {
+    assert.ok(renderedRows(content) <= body.height / 27, content);
+    assert.doesNotMatch(content, /[\u2028\u2029]/u, 'rendered breaks must be included in the page budget');
+  };
+  assertPage(container(h, 'body').content);
+  assert.equal(body.isEventCapture, 0);
+  assert.deepEqual([...mounted.textObject].filter(c => c.isEventCapture).map(c => c.content), [' ']);
+  const visible = [container(h, 'body').content];
+  for (let page = 1; page < count; page++) {
+    const before = h.upgrades.length;
+    await h.scroll('down');
+    assert.equal(h.pages.at(-1), mounted, 'swiping keeps the native page mounted');
+    const writes = h.upgrades.slice(before).filter(c => c.containerName === 'body');
+    assert.equal(writes.length, 1, `turn to page ${page + 1}`);
+    assertPage(writes[0].content);
+    visible.push(writes[0].content);
+  }
+  assert.match(visible.join('\n'), /Section one\nSection two\nSection three/);
+  assert.ok(visible[0].startsWith('| Technique'), 'table still renders in columns');
+});
+
 test('Tables fitted: a Reader document\'s 9-column table shows as Header: value blocks in native text, at its saved place', async () => {
   const doc = fitDoc();
   const h = await readerHarness(fitReader(doc, doc.indexOf('| Headcount (FTE)')));
   await h.pickRow(2);
   const rows = container(h, 'body').content.split('\n');
-  for (const row of rows) assert.ok(nativeWidth(row) <= 552, `${nativeWidth(row)} px: ${row}`);
+  for (const row of rows) assert.ok(nativeWidth(row) <= nativeWrapWidth, `${nativeWidth(row)} px: ${row}`);
   // The page holding the saved place shows that row's block (1.0.128 wrapped the raw '| ... |' row).
   assert.ok(rows.some(row => /^Metric \(US\$ k\):\s+Headcount \(FTE\)$/.test(row)), rows.join('\n'));
   assert.ok(!rows.some(row => row.includes('|')), 'no raw table row');
@@ -6502,7 +6538,7 @@ test('Tables fitted: a 3-column table in an Email keeps its columns in native te
   const table = rows.filter(row => row.startsWith('|'));
   assert.ok(table.length >= 9, table.join('\n'));
   const bars = row => { const xs = []; let x = 0; for (const ch of row) { if (ch === '|') xs.push(x); x += nativeWidth(ch); } return xs; };
-  for (const row of rows) assert.ok(nativeWidth(row) <= 552, `${nativeWidth(row)} px: ${row}`);
+  for (const row of rows) assert.ok(nativeWidth(row) <= nativeWrapWidth, `${nativeWidth(row)} px: ${row}`);
   // Every table row has its four bars where the first has them, to within one 5 px space.
   for (const row of table) bars(row).forEach((x, i) => assert.ok(bars(row).length === 4 && Math.abs(x - bars(table[0])[i]) <= 5, row));
   assert.ok(table.some(row => /^\| preference\s+\|/.test(row)), 'the first column wraps under itself');
@@ -6516,5 +6552,5 @@ test('Tables fitted: a table in a Chat message fits the page in native text (Cha
   const rows = container(h, 'body').content.split('\n');
   assert.equal(rows[0], '> Fixture sender: Numbers:');
   assert.match(rows[1], /^ {2}Metric \(US\$ k\):\s+Recurring revenue$/);
-  for (const row of rows) assert.ok(nativeWidth(row) <= 552, `${nativeWidth(row)} px: ${row}`);
+  for (const row of rows) assert.ok(nativeWidth(row) <= nativeWrapWidth, `${nativeWidth(row)} px: ${row}`);
 });
