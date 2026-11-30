@@ -65,6 +65,15 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC beta 1.0.116 (Eugene: 'when I'm in chat filtering networks, when all networks is on,
+clicking on all networks should turn everything off.'). Worker chat-all-off (dispatch
+ctx_e2dfb89dd397, task task_71f422376cd9; 86d034d, merged 361ac79): Chat.toggle(null) from all ->
+none (empty Set, saved '[]'), from none or some -> all; one network from none selects just it; the
+glasses picker keeps its cursor on the All row. With no network the Chat list shows only the Filter
+row ('[None]', '0 unread chats', no bridge call). Phone list unchanged (no All row). 355 tests,
+build pass; beta 1.0.116 CLI verified 323,498 bytes; prototype build restored. App-only. NOT done:
+G2 check.
+
 2026-11-30 UTC dispatched (run run_f2dcd8e55c36, claude workers in child worktrees under
 C:/Users/eugen/orca/workspaces/orca-glass/; briefs self-contained, no beta/bridge/push by workers):
 (1) ui-languages (dispatch ctx_7209ad633357, task task_858b1dc81bab). Eugene: 'I think we should
