@@ -65,6 +65,23 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-29 UTC beta 1.0.114 (Eugene: 'for the backgrounds with actual backgrounds, can you dim the
+background's pixels? ie dim the lines, ink, dots, tube. also make dim replies the default and place
+it second after none.'). The patterns were already at Ink 1 (inkByte 17), the lowest grey above
+black; Eugene chose 'Fewer pixels' (asked). Worker dim-backgrounds (claude, dispatch
+ctx_65c8c724d3b0, task task_96701c0ba739; a5a38f6, merged; report
+C:/Users/eugen/orca/workspaces/orca-glass/dim-backgrounds/.local/backgrounds-dim/report.md, previews
+in the same folder). Every lit band lights half its 1.0.112 pixels at Ink 1 (measured 0.4996-0.5018):
+Ink 5/16, 1/4, 1/8; Lines 1/6, 1/8 dotted on the same rows (alternate lines offset 1 px); Dots 1/6
+(8x8 Bayer 10/64), 1/8 (its lattice turned 45 degrees, x = 5y mod 8), 1/16; Tube 1/4, 1/8, 1/2
+(scanlines and text-on-scanline dimming unchanged). All 16 options draw distinct pixels. Order None,
+Dim replies, then as before, frame/bar/underline last; DEFAULT_TURN_BACKGROUND dimreplies; ids
+unchanged, so a saved choice stays on its option (now at half); unknown value -> Dim replies. Widest
+menu row 'Background: Dim replies' 207 px (< ~210). 353 tests, build pass; beta 1.0.114 CLI
+verified 323,373 bytes; prototype build restored. NOT done: G2 check;
+Japanese label widths not measured; store screenshot 17-backgrounds still shows the old options.
+Eugene's phone keeps its saved background (he can pick Dim replies).
+
 2026-11-29 UTC beta 1.0.113: worker chat-times (claude, dispatch ctx_244c05da2873, task
 task_cd9fde0859a2; d9c0120 + ff97cbc, merged a4500c2; report
 C:/Users/eugen/orca/workspaces/orca-glass/chat-times/.local/chat-times-report.md). (1) Chat rows in
@@ -86,13 +103,6 @@ plain row is not hidden. Fix: bridge/local-agents.mjs titles plain Claude rows b
 stays until Orca records the binding (why it has not: unverified). 350 tests, build pass; beta 1.0.113 CLI verified 323,222 bytes;
 prototype build restored. NOT done: bridge restart (unreadCount, timeZone, ai-title need it; ask Eugene); G2 check. Until the restart the
 app shows the new labels in the phone's zone without '{N}'.
-
-2026-11-29 UTC OPEN: Orca worker (run run_f2dcd8e55c36, claude, child worktree under
-C:/Users/eugen/orca/workspaces/orca-glass/): dim-backgrounds (dispatch
-ctx_65c8c724d3b0, task task_96701c0ba739): Lines/Ink/Dots/Tube are already at Ink 1, the lowest
-grey above black; Eugene chose 'Fewer pixels' (half the lit pixels, same look, labels renamed);
-Dim replies becomes the default and second after None (saved choices kept). Workers do not upload
-or push; the coordinator merges and releases.
 
 2026-11-29 UTC beta 1.0.112: Blex missing pixels fixed (Eugene on 1.0.110: 'blex is now missing
 pixels, in particular at the top and the bottom of characters'). Done by Orca worker blex-pixels

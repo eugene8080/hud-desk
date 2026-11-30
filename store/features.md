@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-29. Current beta: **1.0.113**. Public: **1.0.36**.
+Updated: 2026-11-29. Current beta: **1.0.114**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -38,10 +38,12 @@ Rule for every agent: each beta release updates this file in the release commit:
   where every monospace font's name ends in 'mono'), App
   Brightness 15 down to 1. Both lists wrap at the ends.
 - With a pixel font, the user's turns sit on a dim background so they stand out. The reader's
-  long-press menu's Background row opens Compare backgrounds, where you choose: Halo On/Off, None, Ink 5/8, 1/2 and
-  1/4, Lines 1/3 (default) and 1/4, Dots 1/3, 1/4 and 1/8, Tube 1/2 and 1/4, Tube, 1px frame,
-  and three terminal-style marks that light nothing behind the letters: Left bar (a quote bar in
-  place of the '/'), Underline, and Dim replies (the other side's text dimmer; Email shows None).
+  long-press menu's Background row opens Compare backgrounds, where you choose: Halo On/Off, None,
+  Dim replies (the default: no background, the other side's text dimmer; Email shows None), Ink
+  5/16, 1/4 and 1/8, Lines 1/6 and 1/8 (dotted), Dots 1/6, 1/8 and 1/16, Tube 1/4, 1/8 and 1/2,
+  1px frame, and two terminal-style marks that light nothing behind the letters: Left bar (a quote
+  bar in place of the '/') and Underline. The patterns light their pixels at the dimmest grey the
+  glasses show, so since 1.0.114 each lights half as many pixels as before to look dimmer.
   Halo (on by default, 2 px) keeps the background dark next to every letter. Font and Background open their comparison
   pages directly: swipe moves the '>' mark, click uses it (on the Halo row: toggles it), double-click
   goes back unchanged. Compare fonts lists Native text first, then the pixel fonts large to small
@@ -67,8 +69,8 @@ Rule for every agent: each beta release updates this file in the release commit:
   the moment it opens (AI Readout first, then AI Labels, one model call at a time), so both are
   usually ready when clicked; leaving the picture or the viewer stops that reading. Swipe moves through sections or text pages, then pictures; n toggles negative; a caption
   shows the view and position; double-click goes back.
-  Tube draws CRT scanlines on every third pixel row across the whole screen; Tube 1/2, 1/4 and
-  1/8 scan your turns over a half-, quarter- and eighth-lit band.
+  Tube 1/2 draws CRT scanlines on every third pixel row across the whole screen, over a half-lit
+  band behind your turns; Tube 1/4 and 1/8 scan your turns only, over a quarter- and eighth-lit band.
   The 1px frame puts consecutive messages of yours in one frame.
   Native text has no background option in the SDK.
 - Keeps loading with the phone screen off.
@@ -197,5 +199,5 @@ Original: https://github.com/2ero20ne/orca-glass
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.113: Chat rows look like WhatsApp Desktop: the unread count after the name ({3}), then the time for today, Yesterday, the weekday up to a week back, else the date (22/11/2026), with the chat app: [22:17|WhatsApp]. Plain Claude Code sessions in Coding show Claude's own session name.
+1.0.114: Dimmer reader backgrounds: Ink, Lines, Dots and Tube each light half as many pixels (lines become dotted), since their pixels are already at the dimmest grey. Dim replies is the new default and comes second, after None. A background you already chose stays chosen.
 <!-- whatsnew:end -->
