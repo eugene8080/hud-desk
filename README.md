@@ -66,7 +66,7 @@ still need verification. See [implementation](docs/hermes-bridge.md).
 
 ## Screenshots
 
-Native 576 × 288 simulator captures of beta 1.0.142 with invented sample data (the store fixture, `scripts/store-preview.mjs`). The chart is invented data drawn by `scripts/make-store-chart.py`; the picture is a Mandelbrot set drawn by ffmpeg; their AI Readouts and AI Labels are the local vision model's real answers. AI Chat answers are invented and cite example domains. See the [gallery](store/gallery.html); the eight portal images are in `store/screenshots/portal/`.
+Native 576 × 288 simulator captures of beta 1.0.143 (screens without the version line: 1.0.142, unchanged in 1.0.143) with invented sample data (the store fixture, `scripts/store-preview.mjs`). The chart is invented data drawn by `scripts/make-store-chart.py`; the picture is a Mandelbrot set drawn by ffmpeg; their AI Readouts and AI Labels are the local vision model's real answers. AI Chat answers are invented and cite example domains. See the [gallery](store/gallery.html); the eight portal images are in `store/screenshots/portal/`.
 
 | **Coding sessions** | **Architecture map** | **Reader: Scientifica 5x11** |
 | --- | --- | --- |

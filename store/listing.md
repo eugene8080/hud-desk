@@ -135,7 +135,7 @@ Name, tagline and description saved through the authenticated Even Hub CLI on 20
 
 The description and README credit the original author and link the upstream project. Root `LICENSE` retains `Copyright (c) 2026 2ero20ne` and the full MIT text. `app/vite.config.ts` now emits `LICENSE.txt` and `ATTRIBUTION.txt` in production builds; the built license was checked byte-for-byte against the original. This packaging change is not yet in beta1.0.21; include it in the next release candidate.
 
-## Screenshot refresh, 2026-11-30 (beta 1.0.142)
+## Screenshot refresh, 2026-11-30 (beta 1.0.143)
 
 Agent: Claude Opus 5.5, Orca worker for the coordinator (task task_f7ae0e83e409). Eugene: "update the
 images and the description and then upload everything to evenhub and request a review" and "make sure
@@ -160,7 +160,7 @@ does the description, review notes, privacy policy and the portal. No portal act
 
 | File | Shows |
 | --- | --- |
-| `01-coding-list.png` | Coding list: row 0 `[Coding 2]`, `HUD Desk 1.0.142`, `1-7 of 7`; seven sessions with `[workspace/Agent]`. |
+| `01-coding-list.png` | Coding list: row 0 `[Coding 2]`, `HUD Desk 1.0.143`, `1-7 of 7`; seven sessions with `[workspace/Agent]`. |
 | `02-architecture.png` | Architecture page (session f12g34), Terminus 6x12 on Tube 1/2, one page. |
 | `03-coding-dense.png` | Scientifica 5x11 reader, Opus 5.5 'Cooking.'. |
 | `04-live-diff.png` | Live diff and test output, Terminus 6x12, 'Processing.'. |
@@ -202,6 +202,9 @@ does the description, review notes, privacy policy and the portal. No portal act
 - Phone captures: Claude in Chrome (the connected browser), localhost only, the page in a 412 px
   iframe because the Chrome window would not go narrower; JPEG screenshots cropped to PNG; the AI Chat
   card is two screenshots joined at a 860 px scroll step.
+- Versions: the five module lists and the phone header were captured again after merging main at
+  1.0.143 (the release that took the bridge address out of the package); every other screen is from
+  1.0.142, and 1.0.143 changed no screen.
 - Not captured: a real-device photo; the keyboard compose screens; Japanese or other languages.
 - `scripts/store-capture-all.mjs` still drives the 1.0.49 navigation and file names; this set was
   captured step by step with `scripts/store-capture.mjs`-style calls (POST /api/input, GET
