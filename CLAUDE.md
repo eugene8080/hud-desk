@@ -67,6 +67,15 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC dispatched session-source (dispatch ctx_96f9b4341ad9, task task_9e428691c9e4, claude,
+child worktree). Eugene: 'in filter by session or filter by workspace, we need a toggle to show only
+orca sessions or sessions outside orca. because there are a lot of background sessions I cannot see
+that our clogging up the sessions list'. App-only: Sessions All (default) / Orca (Orca terminals +
+chat: rows) / Outside Orca (local: plain CLI + hermes:, worker to confirm Hermes's place) as the first
+row of Filter by Agent and Filter by Workspace, on the phone Filters card too; live counts per origin
+read-only. Open worktrees: reader-bridge, reader-app, list-fonts (merged; closing asked of Eugene),
+session-source (running).
+
 2026-11-30 UTC beta 1.0.120: worker list-fonts (dispatch ctx_0fab08eda3ef, task task_7d7eb76e657f;
 197368a + merge a2a74a1, merged 17739ed; report list-fonts/.local/list-fonts/report.md, archived to
 .local/worktrees when the worktree closes). Eugene: 'the main menu also gets the same option of fonts
