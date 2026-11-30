@@ -109,7 +109,7 @@ export const zhHans: Record<Key, string> = {
   sessionsToggle: '会话: {0}',
   originAll: '全部',
   originOrca: 'Orca',
-  originOutside: 'Orca 以外',
+  originOutside: '非 Orca',
   refreshSessions: '刷新会话',
   menuNewSession: '新会话',
   menuUsage: '用量',

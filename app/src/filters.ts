@@ -19,6 +19,11 @@ export const originLabel = (origin: SessionOrigin) => tr(ORIGIN_LABEL[origin]);
 // the list as it was before the setting existed.
 export const parseSessionOrigin = (value: unknown): SessionOrigin =>
   typeof value === 'string' && (SESSION_ORIGINS as readonly string[]).includes(value) ? value as SessionOrigin : 'all';
+// The pickers' toggle row shows all three choices, the current one in square brackets (Eugene,
+// 2026-11-30: "on the G2 can you show sessions in a row like Sessions : All [Orca] Outside Orca with
+// the square brackets indicating the selection"): 'Sessions: All [Orca] Outside Orca'.
+export const originToggleRow = (origin: SessionOrigin) => tr('sessionsToggle',
+  SESSION_ORIGINS.map(option => option === origin ? `[${originLabel(option)}]` : originLabel(option)).join(' '));
 // A click on the toggle row: All -> Orca -> Outside Orca -> All.
 export const nextSessionOrigin = (origin: SessionOrigin): SessionOrigin =>
   SESSION_ORIGINS[(SESSION_ORIGINS.indexOf(origin) + 1) % SESSION_ORIGINS.length];
