@@ -153,7 +153,15 @@ async function searchUids(client, criteria) {
   return uids;
 }
 
-const META = { envelope: true, flags: true, internalDate: true, headers: ['References'] };
+// bodyStructure (2026-11-30): a list row's PDF mark, from the same FETCH (no extra round trip).
+const META = { envelope: true, flags: true, internalDate: true, headers: ['References'], bodyStructure: true };
+// A message's MIME structure holds a PDF: an application/pdf part, or a part whose file name ends .pdf.
+export function structureHasPdf(node, depth = 0) {
+  if (!node || typeof node !== 'object' || depth > 20) return false;
+  const name = String(node.dispositionParameters?.filename ?? node.parameters?.name ?? '');
+  if (/^application\/(?:x-)?pdf$/i.test(String(node.type ?? '')) || /\.pdf$/i.test(name)) return true;
+  return Array.isArray(node.childNodes) && node.childNodes.some(child => structureHasPdf(child, depth + 1));
+}
 const GOOGLE = { ...META, headers: undefined, threadId: true, labels: true };
 async function readFolder(client, path, gmail, search) {
   return selected(client, path, async validity => {
@@ -216,7 +224,8 @@ async function readCatalog(client, folders, gmail, windowDays) {
     const unseen = copies.some(row => !flags(row, '\\Seen'));
     summaries.set(thread, { id: thread, from: firstFrom?.name || firstFrom?.address || '',
       subject: ordered[0].envelope?.subject ?? '', date: newest.date, count: ordered.length,
-      unread: unseen, starred: copies.some(row => flags(row, '\\Flagged')) });
+      unread: unseen, starred: copies.some(row => flags(row, '\\Flagged')),
+      ...(copies.some(row => structureHasPdf(row.bodyStructure)) && { hasPdf: true }) });
     for (const item of ordered) messages.set(item.message, item);
     if (unseen) unread.add(thread);
   }

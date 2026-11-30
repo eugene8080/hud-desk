@@ -502,6 +502,43 @@ test('the Chat right column fits every weekday of every language without shorten
   });
 });
 
+// ---- The PDF mark on Email and Chat rows (2026-11-30) ----
+// ' PDF' after the title and its unread count, part of titleSuffix: a long title is shortened, the
+// count and the mark stay whole, and the row leaves room for the right column, in the native font
+// (menuNativeText) and in every pixel font (fineListTitle with the room the list leaves beside the
+// right label), in every language (the right labels' weekdays differ; the mark is the same everywhere).
+test('the PDF mark stays whole after the title and its unread count, beside the widest right column, in every font and language', () => {
+  const problems = [];
+  const zone = 'UTC';
+  const now = Date.parse('2026-11-30T12:00:00Z');
+  const longTitle = 'William Au and the harbour committee, winter planning group for the ferries';
+  for (const lang of LANGS) inLang(lang, () => {
+    for (const days of [0, 1, 3, 9]) {
+      const item = { id: 'c', title: longTitle, network: 'Messenger', unread: true, unreadCount: 99, hasPdf: true, date: now - days * 86_400_000 };
+      const row = chat.chatColumns(item, { now, zone });
+      if (row.titleSuffix !== '{99} PDF') problems.push(`${lang}: suffix '${row.titleSuffix}'`);
+      const text = list.menuNativeText([row]);
+      if (!text.endsWith('{99} PDF') || !text.includes('…')) problems.push(`${lang}: native '${text}'`);
+      // The title column ends a gap before the right column's label.
+      if (w(text) > list.MENU_LEFT.width - 4 - w(row.right) - 8) problems.push(`${lang}: native row ${w(text)} px beside ${w(row.right)} px`);
+      for (const font of fine.FINE_FONTS) {
+        const L = fine.fineListLayout(font);
+        const unit = fine.unitOf(font);
+        const room = L.right - fine.fineCells(row.right, font) * unit - 2 * L.space - L.titleX;
+        const title = fine.fineListTitle(row.title, room, font, row.preserveSuffix, row.titleSuffix);
+        if (!title.endsWith('{99} PDF') || fine.fineCells(title, font) * unit > room) problems.push(`${lang} ${font}: '${title}'`);
+      }
+    }
+    // Email: the mark alone; no mark without a PDF.
+    const mailRow = mail.mailColumns({ account: 'work', id: 't', from: 'Wesley Harbour Office', subject: 'The winter timetable and the harbour map for every ferry', date: now, unread: false, count: 1, hasPdf: true });
+    if (mailRow.titleSuffix !== ' PDF' || !list.menuNativeText([mailRow]).endsWith(' PDF')) problems.push(`${lang}: mail '${list.menuNativeText([mailRow])}'`);
+    if (mail.mailColumns({ account: 'work', id: 't', from: 'A', subject: 'B', date: now, unread: false, count: 1 }).titleSuffix) problems.push(`${lang}: mail mark without a PDF`);
+    if (chat.chatColumns({ id: 'c', title: 'Plain', network: 'Signal', unread: true, unreadCount: 2, date: now }, { now, zone }).titleSuffix !== '{2}') problems.push(`${lang}: chat mark without a PDF`);
+    if (chat.chatColumns({ id: 'c', title: 'Read', network: 'Signal', unread: false, hasPdf: true, date: now }, { now, zone }).titleSuffix !== ' PDF') problems.push(`${lang}: read chat with a PDF`);
+  });
+  assert.deepEqual(problems, []);
+});
+
 // ---- Reader (2026-11-30) ----
 test('the Reader right column [kind|when] fits for every kind, weekday, date and state in every language', () => {
   const zone = 'UTC';
