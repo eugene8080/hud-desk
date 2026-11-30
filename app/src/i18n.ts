@@ -1,573 +1,94 @@
-// English-only interface. Use symbols supported by the G2 font.
-// Stage J1 (2026-11-10): English and Japanese. Japanese marked "upstream" below
-// is the original native-speaking author's wording (git 5323bb0, Mac -> PC);
-// every other Japanese string is the agent's translation, pending native review.
-export type Lang = 'en' | 'ja';
+// Interface languages: the nine of Even Realities' own app (Eugene, 2026-11-30: "I think we should
+// mirror the even apps own language support"). One dictionary file per language in ./i18n/; English
+// is the source and every other file is a Record<Key, string>, so TypeScript rejects a missing or an
+// extra key. History: English only from the fork, Japanese added in stage J1 (2026-11-10), the other
+// seven on 2026-11-30 (agent translations, native review pending).
+import { en, type Key } from './i18n/en';
+import { ja } from './i18n/ja';
+import { zhHans } from './i18n/zh-Hans';
+import { zhHant } from './i18n/zh-Hant';
+import { fr } from './i18n/fr';
+import { de } from './i18n/de';
+import { it } from './i18n/it';
+import { ko } from './i18n/ko';
+import { es } from './i18n/es';
 
-const en = {
-  error: 'Error: {0}',
-  homeTitle: 'Orca · {0} sessions',
-  newSession: '＋ New session',
-  usage: '◇ Usage',
-  replyTitle: 'Reply → {0}',
-  voice: '[Voice] Speak a reply',
-  sent: 'Sent: {0}',
-  failed: 'Failed {0}',
-  transcribing: 'Transcribing…',
-  processing: 'Processing {0}s of audio on your PC',
-  voiceTitle: 'Voice',
-  notHeard: 'Could not hear anything',
-  confirmSend: 'Click=send / Double=cancel',
-  recording: '● Recording {0}s',
-  recordingHint: 'Click when you are done\nDouble-click to cancel',
-  micFailed: 'Could not start the microphone',
-  usageTitle: 'Usage',
-  weekly: 'week',
-  noInfo: 'no data',
-  unavailable: 'Unavailable: {0}',
-  newTitle: 'New session',
-  step1: 'New 1/4 Workspace',
-  step2: 'New 2/4 Agent ({0})',
-  step3: 'New 3/4 Model ({0})',
-  step4: 'New 4/4 First prompt',
-  launch: '▶ Launch',
-  cancel: 'Cancel',
-  launching: 'Launching…',
-  waitingAgent: 'Waiting for the agent to be ready (up to 60s)',
-  launched: 'Launched',
-  launchedNotSent: 'Launched, but the prompt was not sent ({0})',
-  notPairedDiag: 'Not set up: paste the pairing code and save',
-  notPaired: 'Open HUD Desk on your phone\nand enter the pairing code\n\n(Setup on your PC is required)',
-  noRelay: 'This HUD Desk build has no origin configured for this pairing code.',
-  viaCode: 'pairing code',
-  diagOk: 'OK {0}ms\nVia: {1}\nBridge: {2}\nThreads: {3}',
-  diagNg: 'NG {0}\nVia: {1}\nBridge: {2}',
-  offlineTitle: 'Cannot reach your PC',
-  offline: 'Check that the bridge and tunnel are running on your PC\n\n{0}\n\nClick to reconnect',
-  badCode: 'Invalid pairing code. Use one line starting with eho1. or eho2.',
-  pageIntro: 'Read and reply to agent sessions on your PC from G2. Start new Codex sessions with <a href="https://github.com/stablyai/orca">Orca</a>. <b>Setup on your PC is required.</b>',
-  setupTitle: 'Getting started (on your PC)',
-  setupSteps: '<li>Install Claude Code, Codex CLI or Orca on your PC</li><li>Ask Codex to "set up HUD Desk" (skill: <a href="https://github.com/eugene8080/hud-desk">github.com/eugene8080/hud-desk</a>)</li><li>On Home, tap the connection bar, paste the pairing code it gives you and save</li>',
-  opsTitle: 'On the glasses',
-  opsList: '<li>Conversation: hold to talk directly; release to review. Click to send or double-click to cancel. No Reply menu is required. Double-click while recording to cancel.</li><li>Single click in a conversation does nothing. Double-click to return to sessions.</li><li>Scroll naturally within the text block.</li><li>Scrolling pauses updates. Return to the session list and reopen the session to resume.</li>',
-  codeLabel: 'Pairing code (run <code>npm run pair</code> on your PC and paste)',
-  langLabel: 'Language',
-  save: 'Save and reconnect',
-  addressLabel: 'Bridge address (optional override)',
-  codeAddress: 'Address in pairing code: {0}',
-  badAddress: 'Bridge address must be https://name or https://name:port, with no path.',
-  diagLabel: 'Status',
-  tryDemo: 'Try the demo (no PC needed)',
-  viaDemo: 'demo (sample data)',
-  // Glasses: session list, filters and pickers.
-  sessionCount: '{0} sessions',
-  moduleCoding: 'Coding',
-  moduleEmail: 'Email',
-  moduleChat: 'Chat',
-  chatUnread: '{0} unread chats',
-  chatFilterNetwork: 'Filter by Network',
-  chatAllNetworks: 'All networks',
-  chatNoNetworks: 'No networks',
-  chatUnavailable: 'Chat unavailable',
-  chatUntitled: 'Chat',
-  chatSender: 'Sender',
-  chatEmpty: 'No text messages',
-  chatSent: 'sent',
-  chatNotSent: 'not sent',
-  chatTranscribing: 'transcribing…',
-  chatNotTranscribed: 'not transcribed',
-  chatTranslateOff: 'Translate: Off',
-  chatTranslateEnglish: 'Translate: English',
-  mailUnread: '{0} unread',
-  mailFilter: 'Filter',
-  mailNoLabels: 'None',
-  mailFrom: 'From: {0}',
-  mailDate: 'Date: {0}',
-  mailSubject: 'Subject: {0}',
-  mailNotMarkedRead: 'not marked read',
-  chatNotMarkedRead: 'not marked read',
-  chatTranslateUnavailable: 'Translation needs Ollama and the translation model on the bridge PC.',
-  mailUnavailable: 'Email unavailable',
-  mailLoading: 'Loading email…',
-  mailLoadingMore: 'Loading more…',
-  moduleSelect: 'Module',
-  mailFilterLabel: 'Filter by Label',
-  mailFilterAddress: 'Email address',
-  mailSearchLabel: 'Search labels',
-  mailSearchResult: 'Search: {0}',
-  mailNoMatches: 'No labels match',
-  connectingOrca: 'Loading sessions…',
-  filterAgent: 'Filter by Agent',
-  filterWorkspace: 'Filter by Workspace',
-  filterWorkspaceHermes: 'Filter by Workspace (Hermes)',
-  allOrcaSessions: 'All coding sessions',
-  allOrcaSessionsRow: 'All Coding Sessions',
-  refreshSessions: 'Refresh sessions',
-  menuNewSession: 'New Session',
-  menuUsage: 'Usage',
-  moreBelow: 'v more below',
-  moreAbove: '^ more above',
-  done: 'Done',
-  allWorkspaces: 'All workspaces',
-  noneSelected: 'None',
-  countSelected: '{0} selected',
-  workspaceFallback: 'Workspace',
-  unavailableSuffix: '{0} (unavailable)',
-  recentWorkspaces: 'Recent workspaces',
-  otherWorkspaces: 'Other workspaces',
-  hermesBots: 'Bots',
-  hermesSessions: 'Sessions',
-  hermesJobs: 'Scheduled jobs',
-  unavailableSection: 'Unavailable',
-  // Glasses: reader status row, menu and errors.
-  statusWaiting: '/Waiting',
-  statusAttention: '/Needs attention',
-  statusUnknown: '/Status unknown',
-  workingWords: 'Processing|Thinking|Pondering|Cooking|Computing|Inferring|Burning Tokens',
-  hintTap: '[Tap&Hold for Input]',
-  hintTapShort: '[Tap&Hold]',
-  hintTapTiny: '[T&H]',
-  hintReadOnly: '[Read-only]',
-  hintChoices: '[Click:choices]',
-  hintChoicesShort: '[Click]',
-  pageCounter: 'Pg{0}/{1}',
-  refreshing: 'Refreshing…',
-  usingFont: 'Font: {0}',
-  nativeText: 'Native',
-  compareFonts: 'Compare fonts',
-  compareBackgrounds: 'Compare backgrounds',
-  background: 'Background: {0}',
-  backgroundNone: 'None',
-  backgroundInk: 'Ink {0}',
-  backgroundLines: 'Lines {0}',
-  backgroundDots: 'Dots {0}',
-  backgroundTubeBand: 'Tube {0}',
-  backgroundFrame: '1px frame',
-  imageLoading: 'Loading image {0} of {1}…',
-  imageFailed: 'Image {0} of {1} is unavailable ({2}).',
-  imageNeedsFfmpeg: 'Images need ffmpeg on the bridge PC.',
-  backgroundBar: 'Left bar',
-  backgroundUnderline: 'Underline',
-  backgroundDimReplies: 'Dim replies',
-  backgroundHalo: 'Halo: {0}',
-  backgroundHaloOn: 'On',
-  backgroundHaloOff: 'Off',
-  backgroundSaveFailed: 'Could not save the reader background.',
-  backgroundSample: '/ Can you check the total?\n> Yes, it comes to 42.',
-  smallerFonts: 'Smaller fonts',
-  brightness: 'App Brightness: {0}',
-  brightnessTitle: 'App Brightness',
-  // Phone Settings, the glasses reader card (2026-11-29).
-  readerSettingsTitle: 'Glasses reader',
-  readerFontLabel: 'Font',
-  readerBackgroundLabel: 'Background',
-  readerHaloLabel: 'Halo: dark edge around letters',
-  readerInkLabel: 'App brightness',
-  readerSettingsNote: "The same choices as the reader's long-press menu on the glasses. Background and Halo apply to the pixel fonts.",
-  compareBack: 'Swipe to choose, click to use, double-click to go back.',
-  pageRejected: 'Glasses rejected the page. Swipe to retry.',
-  textLoadFailed: 'Glasses could not load the selected text. Click to retry.',
-  screenRejected: 'glasses rejected the screen update',
-  conversationHistory: 'Conversation history',
-  terminalOnly: 'Terminal buffer only',
-  noOlderOutput: 'No older terminal output is retained.',
-  chooseHint: 'Click to choose / Double-click to cancel',
-  sending: 'Sending…',
-  inputSent: 'Input sent: {0}',
-  voiceListening: 'Listening… release to review',
-  voiceSearchListening: 'Listening… release to search',
-  voiceReview: 'Tap to send / Double tap to cancel',
-  voiceReturn: 'Tap or double tap to return',
-  finishingTranscription: 'Finishing transcription…',
-  sayOptionNumber: 'Say one of the displayed option numbers. Nothing sent.',
-  monthly: 'Monthly',
-  resetLine: 'Reset: {0}  (Click to change)',
-  resetComputer: 'Computer time',
-  resetPhone: 'Phone time',
-  resetAbsolute: 'Absolute time',
-  resetUnavailable: 'Reset time unavailable',
-  // Phone page.
-  tabHome: 'Home',
-  tabSettings: 'Settings',
-  filtersTitle: 'Filters',
-  filtersNote: 'Shared with the glasses session list.',
-  resetTimeAria: 'Reset time',
-  refresh: 'Refresh',
-  composerNote: 'Type a sentence or use your Android keyboard’s microphone, then review it before sending.',
-  messageLabel: 'Message',
-  reviewMessage: 'Review message',
-  sendToSession: 'Send to this session',
-  replyTo: 'Reply to: {0} ({1})',
-  readyToSend: 'Ready to send to {0}: {1}',
-  composeNew: 'New message',
-  composeReply: 'Reply',
-  composeReplyAll: 'Reply all',
-  composeForward: 'Forward',
-  composeTitle: '{0}: {1}',
-  composeToLine: 'To: {0}',
-  composeCcLine: 'Cc: {0}',
-  composeSubjectLine: 'Subject: {0}',
-  composeTo: 'To',
-  composeCc: 'Cc',
-  composeSubject: 'Subject',
-  mailComposeNote: 'The glasses show this draft. Ctrl+Enter reviews it there; Enter then sends it, Esc goes back to editing.',
-  composeHintMail: 'Ctrl+Enter review · Esc close',
-  composeHintReply: 'Enter review · Esc close',
-  composeReviewHint: 'Enter send · Esc edit',
-  composeLoading: 'Loading the reply…',
-  composeLoadFailed: 'Could not load the reply; type the address',
-  composeSent: 'Sent',
-  composeNoRecipient: 'Add a recipient first',
-  composeBadAddress: 'An address is not valid',
-  composeTooMany: 'Too many recipients',
-  composeEmpty: 'Type a message first',
-  composeNotSent: 'Not sent: {0} · Enter retry',
-  mailArchived: 'Archived · z undo',
-  mailTrashed: 'In Trash · z undo',
-  mailMarkedUnread: 'Unread · z undo',
-  mailMarkedRead: 'Marked read',
-  mailStarred: 'Starred',
-  mailUnstarred: 'Star removed',
-  mailUndone: 'Undone',
-  mailNothingToUndo: 'Nothing to undo',
-  mailActionFailed: 'Not changed: {0}',
-  keysTitle: 'Keyboard',
-  loadingShort: 'Loading…',
-  // The phone page's keyboard button (1.0.84): its label follows the keys that actually arrive.
-  keyFocusEnable: 'Enable BT keyboard',
-  keyFocusArmed: 'BT keyboard on: press any key',
-  keyFocusWorking: 'BT keyboard working ✓ (tap again if keys stop)',
-  finderNoMatch: 'No match',
-  commandGoTo: 'Go to {0}',
-  commandQuickOpen: 'Quick open (Ctrl+P)',
-  commandQuickOpenTitle: 'Open',
-  commandPaletteTitle: 'Command',
-  commandRecent: 'Recent (Ctrl+Tab)',
-  commandCompose: 'Compose mail',
-  commandFind: 'Find (Ctrl+F)',
-  findPrompt: 'Find: {0}',
-  findFound: 'Find: {0} · page {1}/{2}',
-  findNone: 'Find: {0} · not found',
-  // The keys page, drawn in the pixel font: '# Group' headings, 'action<TAB>keys' rows.
-  keysAll: '# Move\nRow down, up\tj k · Down Up\nPage down, up\tSpace · Shift+Space\nPage down, up\tRight Left · PgDn PgUp\nFirst, last page\tCtrl+Home · Ctrl+End\nOpen, back\to Enter · u Esc\nNext module\tTab\nCoding, Email, Chat\tCtrl+1 2 3\n# Email\nCompose\tc\nReply, reply all\tr · a\nForward\tf\nArchive, delete\te · #\nUnread, read\tShift+U · Shift+I\nStar, undo\ts · z\n# Drafts\nNext box\tTab\nReview mail\tCtrl+Enter\nReview reply\tEnter\nSend, close\tEnter · Esc\n# Coding and Chat\nReply\tr\nOpen a picture\tEnter\n# Pictures\nNext view\tEnter\nSection, picture\tswipe · j k\nNegative\tn\n# IDE\nMenu\tCtrl+,\nQuick open\tCtrl+P\nCommands\tCtrl+Shift+P\nRecent\tCtrl+E · Ctrl+Tab\nFind, next\tCtrl+F · F3\nRefresh, new\tCtrl+R · Ctrl+N\nBack, forward\tAlt+Left · Alt+Right\nThis page\t?',
-  imageViewFit: 'Original Picture',
-  imageViewZoom: 'Zoom',
-  imageViewRead: 'AI Readout',
-  imageViewLabels: 'AI Labels',
-  imageLabelsNone: 'AI Labels: no text read',
-  imageLabelling: 'Reading the chart’s text with the local AI…',
-  imageReading: 'Reading the picture with the local AI…',
-  imageReadUnavailable: 'Read needs a vision model in Ollama on the bridge PC.',
-  sentDone: 'Sent.',
-  settingsVoiceNote: 'In a conversation, hold to talk and release to review. Click to send or double-click to cancel. Double-click while recording to cancel.',
-  connConnected: 'Connected · PC bridge · {0}ms',
-  connDemo: 'Demo · sample data',
-  connOffline: 'Offline · {0}',
-  connConnecting: 'Connecting…',
-  connUnpaired: 'Not connected · tap to pair',
-  usageUnavailable: 'Usage unavailable',
-  usageNone: 'No usage information',
-  usageStatusUnavailable: 'Unavailable',
-  usageLimitLine: ' · {0} · resets {1}',
-  window5h: '5h',
-  windowWeekly: 'Weekly',
-  windowMonthly: 'Monthly',
-  modeComputer: 'Computer',
-  modePhone: 'Phone',
-  modeAbsolute: 'Absolute',
-  menuLayoutCompact: 'Menu layout: Compact compatibility',
-  menuLayoutAligned: 'Menu layout: Aligned native text (animated dots)',
+export type { Key };
+
+// BCP 47 tags. Chinese is split by script, as Even's app lists it (简体中文, 繁體中文).
+export type Lang = 'en' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'it' | 'ja' | 'ko' | 'es';
+// The saved choice: a language, or 'auto' = follow the phone's language.
+export type LangPref = Lang | 'auto';
+export const LANG_AUTO = 'auto';
+
+const dict = { en, 'zh-Hans': zhHans, 'zh-Hant': zhHant, fr, de, it, ja, ko, es } satisfies Record<Lang, Record<Key, string>>;
+
+// Even's order (support article 13755354799247): English, Simplified Chinese, Traditional Chinese,
+// French, German, Italian, Japanese, Korean, Spanish. The phone's Settings list shows each in its
+// own name, after 'Automatic'.
+export const LANGS: Lang[] = ['en', 'zh-Hans', 'zh-Hant', 'fr', 'de', 'it', 'ja', 'ko', 'es'];
+export const LANG_NAMES: Readonly<Record<Lang, string>> = {
+  en: 'English', 'zh-Hans': '简体中文', 'zh-Hant': '繁體中文', fr: 'Français', de: 'Deutsch',
+  it: 'Italiano', ja: '日本語', ko: '한국어', es: 'Español',
 };
-
-export type Key = keyof typeof en;
-
-// Record<Key, string> on an object literal makes TypeScript reject a missing or
-// an extra key, so the two dictionaries cannot drift apart.
-const ja: Record<Key, string> = {
-  error: 'エラー: {0}', // upstream
-  homeTitle: 'Orca · セッション{0}件',
-  newSession: '＋ 新規セッション', // upstream
-  usage: '◇ 使用量', // upstream
-  replyTitle: '返信 → {0}', // upstream
-  voice: '[音声] 話して返信', // upstream
-  sent: '送信: {0}', // upstream
-  failed: '失敗 {0}', // upstream
-  transcribing: '文字起こし中…', // upstream
-  processing: '{0}秒の音声を PC で処理しています', // upstream (Mac -> PC)
-  voiceTitle: '音声入力', // upstream
-  notHeard: '聞き取れませんでした', // upstream
-  confirmSend: 'クリック=送信 / ダブル=やめる', // upstream
-  recording: '● 録音中 {0}秒', // upstream
-  recordingHint: '話し終えたらクリック\nダブルクリックで中止', // upstream
-  micFailed: 'マイクを開始できませんでした', // upstream
-  usageTitle: '使用量', // upstream
-  weekly: '週', // upstream
-  noInfo: '情報なし', // upstream
-  unavailable: '使用不可: {0}', // upstream
-  newTitle: '新規セッション', // upstream
-  step1: '新規 1/4 作業場所', // upstream
-  step2: '新規 2/4 エージェント ({0})', // upstream
-  step3: '新規 3/4 モデル ({0})', // upstream
-  step4: '新規 4/4 最初の指示', // upstream
-  launch: '▶ 起動する', // upstream
-  cancel: 'やめる', // upstream
-  launching: '起動中…', // upstream
-  waitingAgent: 'エージェントの準備を待っています(最大60秒)', // upstream
-  launched: '起動しました', // upstream
-  launchedNotSent: '起動しましたが指示は未送信です({0})', // upstream
-  notPairedDiag: '未設定: 接続コードを貼って保存してください', // upstream
-  notPaired: 'スマホの HUD Desk を開いて\n接続コードを設定してください\n\n(PC 側の準備が必要です)', // upstream (Mac -> PC)
-  noRelay: 'この接続コードに対応する接続先が HUD Desk に設定されていません。',
-  viaCode: '接続コード', // upstream
-  diagOk: 'OK {0}ms\n方式: {1}\n接続先: {2}\nスレッド {3}件', // upstream
-  diagNg: 'NG {0}\n方式: {1}\n接続先: {2}', // upstream
-  offlineTitle: 'PC につながりません', // upstream (Mac -> PC)
-  offline: 'PC の中継サーバとトンネルが動いているか確認してください\n\n{0}\n\nクリックで再接続', // upstream (Mac -> PC)
-  badCode: '接続コードの形式が違います。eho1. または eho2. で始まる1行を入力してください。',
-  pageIntro: 'G2 から PC 上のエージェントの会話を読んで返信できます。新しい Codex セッションの起動には <a href="https://github.com/stablyai/orca">Orca</a> を使います。<b>PC 側の準備が必要です。</b>',
-  setupTitle: 'はじめに(PC 側の準備)', // upstream (Mac -> PC)
-  setupSteps: '<li>PC に Claude Code、Codex CLI、Orca のいずれかをインストール</li><li>Codex に「HUD Desk をセットアップして」と頼む(スキル: <a href="https://github.com/eugene8080/hud-desk">github.com/eugene8080/hud-desk</a>)</li><li>ホームで接続バーをタップし、表示された接続コードを貼って保存</li>',
-  opsTitle: 'グラスでの操作', // upstream
-  opsList: '<li>会話画面: 長押ししてそのまま話し、離すと内容を確認できます。クリックで送信、ダブルクリックで中止します。返信メニューは不要です。録音中もダブルクリックで中止できます。</li><li>会話画面でのクリックは何もしません。ダブルクリックでセッション一覧に戻ります。</li><li>テキストはそのままスクロールできます。</li><li>スクロール中は更新が止まります。セッション一覧に戻って開き直すと再開します。</li>',
-  codeLabel: '接続コード(PC で <code>npm run pair</code> を実行して貼り付け)', // upstream (Mac -> PC)
-  langLabel: '言語', // upstream
-  save: '保存して再接続', // upstream
-  addressLabel: 'ブリッジのアドレス(任意で上書き)',
-  codeAddress: '接続コードのアドレス: {0}',
-  badAddress: 'ブリッジのアドレスは https://名前 または https://名前:ポート で、パスは付けません。',
-  diagLabel: '状態',
-  tryDemo: 'デモを試す(PC なし)', // upstream (Mac -> PC)
-  viaDemo: 'デモ(架空のデータ)', // upstream
-  sessionCount: 'セッション{0}件',
-  moduleCoding: 'コーディング',
-  moduleEmail: 'メール',
-  moduleChat: 'チャット',
-  chatUnread: '未読チャット{0}件',
-  chatFilterNetwork: 'ネットワークで絞り込む',
-  chatAllNetworks: 'すべてのネットワーク',
-  chatNoNetworks: 'ネットワークなし',
-  chatUnavailable: 'チャットを取得できません',
-  chatUntitled: 'チャット',
-  chatSender: '送信者',
-  chatEmpty: 'テキストメッセージなし',
-  chatSent: '送信済み',
-  chatNotSent: '送信できませんでした',
-  chatTranscribing: '文字起こし中…',
-  chatNotTranscribed: '文字起こしできませんでした',
-  chatTranslateOff: '翻訳: オフ',
-  chatTranslateEnglish: '翻訳: 英語',
-  mailUnread: '未読{0}件',
-  mailFilter: 'フィルター',
-  mailNoLabels: 'なし',
-  mailFrom: '差出人: {0}',
-  mailDate: '日時: {0}',
-  mailSubject: '件名: {0}',
-  mailNotMarkedRead: '既読にできませんでした',
-  chatNotMarkedRead: '既読にできませんでした',
-  chatTranslateUnavailable: '翻訳にはブリッジ PC の Ollama と翻訳モデルが必要です。',
-  mailUnavailable: 'メールを取得できません',
-  mailLoading: 'メールを読み込み中…',
-  mailLoadingMore: '続きを読み込み中…',
-  moduleSelect: 'モジュール',
-  mailFilterLabel: 'ラベルで絞り込む',
-  mailFilterAddress: 'メールアドレス',
-  mailSearchLabel: 'ラベルを検索',
-  mailSearchResult: '検索: {0}',
-  mailNoMatches: '一致するラベルがありません',
-  connectingOrca: 'セッションを読み込み中…',
-  filterAgent: 'エージェントで絞り込み',
-  filterWorkspace: '作業場所で絞り込み',
-  filterWorkspaceHermes: '作業場所で絞り込み (Hermes)',
-  allOrcaSessions: 'すべてのコーディングセッション',
-  allOrcaSessionsRow: 'すべてのコーディングセッション',
-  refreshSessions: 'セッションを更新',
-  menuNewSession: '新規セッション', // upstream (newTitle)
-  menuUsage: '使用量', // upstream (usageTitle)
-  moreBelow: 'v 下に続く',
-  moreAbove: '^ 上に続く',
-  done: '完了',
-  allWorkspaces: 'すべての作業場所',
-  noneSelected: 'なし',
-  countSelected: '{0}件選択',
-  workspaceFallback: '作業場所',
-  unavailableSuffix: '{0} (利用不可)',
-  recentWorkspaces: '最近の作業場所',
-  otherWorkspaces: 'その他の作業場所',
-  hermesBots: 'ボット',
-  hermesSessions: 'セッション',
-  hermesJobs: '定期ジョブ',
-  unavailableSection: '利用不可',
-  statusWaiting: '/入力待ち',
-  statusAttention: '/要対応',
-  statusUnknown: '/状態不明',
-  workingWords: '処理中|思考中|熟考中|調理中|計算中|推論中|トークン消費中',
-  hintTap: '[長押しで入力]',
-  hintTapShort: '[長押し]',
-  hintTapTiny: '[T&H]',
-  hintReadOnly: '[閲覧のみ]',
-  hintChoices: '[クリックで選択]',
-  hintChoicesShort: '[選択]',
-  pageCounter: 'P{0}/{1}',
-  refreshing: '更新中…',
-  usingFont: 'フォント: {0}',
-  nativeText: '標準',
-  compareFonts: 'フォント比較',
-  compareBackgrounds: '背景を比較',
-  background: '背景: {0}',
-  backgroundNone: 'なし',
-  backgroundInk: '輝度 {0}',
-  backgroundLines: '横線 {0}',
-  backgroundDots: '点 {0}',
-  backgroundTubeBand: 'ブラウン管 {0}',
-  backgroundFrame: '1pxの枠',
-  imageLoading: '画像 {0}/{1} を読み込んでいます…',
-  imageFailed: '画像 {0}/{1} を表示できません ({2})。',
-  imageNeedsFfmpeg: '画像の表示には中継 PC の ffmpeg が必要です。',
-  backgroundBar: '左の線',
-  backgroundUnderline: '下線',
-  backgroundDimReplies: '返信を暗く',
-  backgroundHalo: '文字の縁: {0}',
-  backgroundHaloOn: 'オン',
-  backgroundHaloOff: 'オフ',
-  backgroundSaveFailed: '背景設定を保存できませんでした。',
-  backgroundSample: '/ 合計を確認できますか？\n> はい、合計は42です。',
-  smallerFonts: '小さいフォント',
-  brightness: 'アプリの明るさ: {0}',
-  brightnessTitle: 'アプリの明るさ',
-  readerSettingsTitle: 'グラスのリーダー',
-  readerFontLabel: 'フォント',
-  readerBackgroundLabel: '背景',
-  readerHaloLabel: '文字の縁: 文字の周りを暗くする',
-  readerInkLabel: 'アプリの明るさ',
-  readerSettingsNote: 'グラスのリーダーの長押しメニューと同じ設定です。背景と文字の縁はピクセルフォントに適用されます。',
-  compareBack: 'スワイプで選択、クリックで決定、ダブルクリックで戻ります。',
-  pageRejected: 'グラスがページを受け付けませんでした。スワイプで再試行します。',
-  textLoadFailed: 'グラスがテキストを読み込めませんでした。クリックで再試行します。',
-  screenRejected: 'グラスが画面の更新を受け付けませんでした',
-  conversationHistory: '会話履歴',
-  terminalOnly: 'ターミナル表示のみ',
-  noOlderOutput: '以前のターミナル出力は残っていません。',
-  chooseHint: 'クリックで選択 / ダブルクリックで中止',
-  sending: '送信中…',
-  inputSent: '入力を送信: {0}',
-  voiceListening: '聞き取り中… 離すと確認',
-  voiceSearchListening: '聞き取り中… 離すと検索',
-  voiceReview: 'タップで送信 / ダブルタップで中止',
-  voiceReturn: 'タップかダブルタップで戻る',
-  finishingTranscription: '文字起こしの仕上げ中…',
-  sayOptionNumber: '表示中の選択肢の番号を言ってください。送信していません。',
-  monthly: '月',
-  resetLine: 'リセット: {0}  (クリックで切替)',
-  resetComputer: 'PC の時刻',
-  resetPhone: 'スマホの時刻',
-  resetAbsolute: '残り時間',
-  resetUnavailable: 'リセット時刻不明',
-  tabHome: 'ホーム',
-  tabSettings: '設定',
-  filtersTitle: '絞り込み',
-  filtersNote: 'グラスのセッション一覧と共通の設定です。',
-  resetTimeAria: 'リセット時刻',
-  refresh: '更新',
-  composerNote: '文章を入力するか Android キーボードのマイクで話し、確認してから送信します。',
-  messageLabel: 'メッセージ',
-  reviewMessage: '内容を確認',
-  sendToSession: 'このセッションに送信',
-  replyTo: '返信先: {0} ({1})',
-  readyToSend: '{0} に送信します: {1}',
-  composeNew: '新規メッセージ',
-  composeReply: '返信',
-  composeReplyAll: '全員に返信',
-  composeForward: '転送',
-  composeTitle: '{0}: {1}',
-  composeToLine: '宛先: {0}',
-  composeCcLine: 'Cc: {0}',
-  composeSubjectLine: '件名: {0}',
-  composeTo: '宛先',
-  composeCc: 'Cc',
-  composeSubject: '件名',
-  mailComposeNote: '下書きはグラスに表示されます。Ctrl+Enter でグラスで確認し、Enter で送信、Esc で編集に戻ります。',
-  composeHintMail: 'Ctrl+Enter 確認 · Esc 閉じる',
-  composeHintReply: 'Enter 確認 · Esc 閉じる',
-  composeReviewHint: 'Enter 送信 · Esc 編集',
-  composeLoading: '返信を準備しています…',
-  composeLoadFailed: '返信を準備できません。宛先を入力してください',
-  composeSent: '送信しました',
-  composeNoRecipient: '先に宛先を入力してください',
-  composeBadAddress: '無効なアドレスがあります',
-  composeTooMany: '宛先が多すぎます',
-  composeEmpty: '先にメッセージを入力してください',
-  composeNotSent: '送信できません: {0} · Enter で再試行',
-  mailArchived: 'アーカイブしました · z で元に戻す',
-  mailTrashed: 'ゴミ箱へ移動 · z で元に戻す',
-  mailMarkedUnread: '未読にしました · z で元に戻す',
-  mailMarkedRead: '既読にしました',
-  mailStarred: 'スターを付けました',
-  mailUnstarred: 'スターを外しました',
-  mailUndone: '元に戻しました',
-  mailNothingToUndo: '元に戻す操作はありません',
-  mailActionFailed: '変更できません: {0}',
-  keysTitle: 'キーボード',
-  loadingShort: '読み込み中…',
-  keyFocusEnable: 'Bluetooth キーボードを有効にする',
-  keyFocusArmed: 'キーボード有効: キーを押してください',
-  keyFocusWorking: 'キーボード使用中 ✓(止まったらもう一度タップ)',
-  finderNoMatch: '一致なし',
-  commandGoTo: '{0} へ移動',
-  commandQuickOpen: 'クイックオープン (Ctrl+P)',
-  commandQuickOpenTitle: '開く',
-  commandPaletteTitle: 'コマンド',
-  commandRecent: '最近 (Ctrl+Tab)',
-  commandCompose: 'メールを作成',
-  commandFind: '検索 (Ctrl+F)',
-  findPrompt: '検索: {0}',
-  findFound: '検索: {0} · {1}/{2} ページ',
-  findNone: '検索: {0} · 見つかりません',
-  keysAll: '# 移動\n次・前の行\tj k · ↓ ↑\n次・前のページ\tSpace · Shift+Space\n次・前のページ\t→ ← · PgDn PgUp\n最初・最後のページ\tCtrl+Home · End\n開く・戻る\to Enter · u Esc\n次のモジュール\tTab\nコード・メール・チャット\tCtrl+1 2 3\n# メール\n作成\tc\n返信・全員に返信\tr · a\n転送\tf\nアーカイブ・削除\te · #\n未読・既読\tShift+U · Shift+I\nスター・元に戻す\ts · z\n# 下書き\n次の欄\tTab\nメールを確認\tCtrl+Enter\n返信を確認\tEnter\n送信・閉じる\tEnter · Esc\n# コードとチャット\n返信\tr\n画像を開く\tEnter\n# 画像\n次の表示\tEnter\n区画・画像\tスワイプ · j k\n反転\tn\n# IDE\nメニュー\tCtrl+,\nクイックオープン\tCtrl+P\nコマンド\tCtrl+Shift+P\n最近\tCtrl+E · Ctrl+Tab\n検索・次\tCtrl+F · F3\n更新・新規\tCtrl+R · Ctrl+N\n戻る・進む\tAlt+← · Alt+→\nこのページ\t?',
-  imageViewFit: '元の画像',
-  imageViewZoom: '拡大',
-  imageViewRead: 'AI 読み取り',
-  imageViewLabels: 'AI ラベル',
-  imageLabelsNone: 'AI ラベル: 文字を読み取れません',
-  imageLabelling: 'ローカル AI でグラフの文字を読み取っています…',
-  imageReading: 'ローカル AI で画像を読み取っています…',
-  imageReadUnavailable: '読み取りには中継 PC の Ollama に画像対応モデルが必要です。',
-  sentDone: '送信しました。',
-  settingsVoiceNote: '会話画面で長押しして話し、離すと内容を確認できます。クリックで送信、ダブルクリックで中止します。録音中もダブルクリックで中止できます。',
-  connConnected: '接続済み · PC ブリッジ · {0}ms',
-  connDemo: 'デモ · サンプルデータ',
-  connOffline: 'オフライン · {0}',
-  connConnecting: '接続中…',
-  connUnpaired: '未接続 · タップして接続設定',
-  usageUnavailable: '使用量を取得できません',
-  usageNone: '使用量の情報なし',
-  usageStatusUnavailable: '取得できません',
-  usageLimitLine: ' · {0} · リセット {1}',
-  window5h: '5時間',
-  windowWeekly: '週',
-  windowMonthly: '月',
-  modeComputer: 'PC',
-  modePhone: 'スマホ',
-  modeAbsolute: '残り',
-  menuLayoutCompact: 'メニュー表示: 互換モード(簡易)',
-  menuLayoutAligned: 'メニュー表示: 整列テキスト(ドット表示)',
-};
-
-const dict = { en, ja } satisfies Record<Lang, Record<Key, string>>;
-
-export const LANGS: Lang[] = ['en', 'ja'];
 export const dictionaryFor = (l: Lang): Readonly<Record<Key, string>> => dict[l];
+const isLang = (value: unknown): value is Lang => typeof value === 'string' && (LANGS as string[]).includes(value);
 
 let lang: Lang = 'en';
 
-export function detectLang(pref: string): Lang {
-  return pref === 'ja' ? 'ja' : 'en';
+// One BCP 47 tag (or a list in the user's order) to an interface language: the first tag that maps
+// wins, anything else is English. Chinese goes by script, then by region: zh-Hant*, zh-TW, zh-HK and
+// zh-MO are Traditional; zh-Hans*, zh, zh-CN, zh-SG (and any other region) Simplified. Every other
+// tag goes by its primary subtag, so de-AT is German and pt-BR is English. Android writes tags with
+// '-' (navigator.language); '_' (Java's locale form) is accepted too.
+export function detectLang(tags: string | readonly string[] | null | undefined): Lang {
+  for (const tag of typeof tags === 'string' ? [tags] : tags ?? []) {
+    const found = langOfTag(tag);
+    if (found) return found;
+  }
+  return 'en';
 }
+function langOfTag(tag: unknown): Lang | null {
+  if (typeof tag !== 'string') return null;
+  const parts = tag.trim().replace(/_/g, '-').toLowerCase().split('-').filter(Boolean);
+  const [primary, ...rest] = parts;
+  if (primary === 'zh') {
+    if (rest.includes('hant')) return 'zh-Hant';
+    if (rest.includes('hans')) return 'zh-Hans';
+    return rest.some(part => part === 'tw' || part === 'hk' || part === 'mo') ? 'zh-Hant' : 'zh-Hans';
+  }
+  return primary && primary !== 'zh' && isLang(primary) ? primary : null;
+}
+
+// The phone's languages as the Even app's WebView reports them, most preferred first. SDK 0.0.16 has
+// no call for the Even app's own language (getUserInfo gives a country only), so this is the best
+// signal; the WebView normally reports the phone's system language list.
+export function phoneLanguages(): string[] {
+  try {
+    const nav = (globalThis as { navigator?: { languages?: readonly string[]; language?: string } }).navigator;
+    if (!nav) return [];
+    const list = Array.isArray(nav.languages) ? nav.languages.filter((tag): tag is string => typeof tag === 'string') : [];
+    return list.length ? list : typeof nav.language === 'string' ? [nav.language] : [];
+  } catch { return []; }
+}
+
+// A saved 'lang' value to a preference: a language tag stays (an older version's 'en' or 'ja'
+// included); nothing saved, 'auto' or anything unknown follows the phone.
+export const parseLangPref = (saved: string | null | undefined): LangPref => isLang(saved) ? saved : LANG_AUTO;
+export const resolveLang = (pref: LangPref, phone: readonly string[] = phoneLanguages()): Lang =>
+  pref === LANG_AUTO ? detectLang(phone) : pref;
 
 export function setLang(l: Lang) {
   lang = l;
 }
 
 export const getLang = () => lang;
+
+// The locale Intl formats dates in for the current language. English keeps the form each caller had
+// (Chat labels 'en-GB', the Usage reset times 'en-US'); Traditional Chinese is Taiwan's.
+export function intlLocale(english = 'en-GB'): string {
+  return lang === 'en' ? english : lang === 'zh-Hant' ? 'zh-Hant-TW' : lang === 'zh-Hans' ? 'zh-Hans-CN' : lang;
+}
 
 export function t(key: Key, ...args: (string | number)[]): string {
   return dict[lang][key].replace(/\{(\d)\}/g, (_, i) => String(args[Number(i)] ?? ''));

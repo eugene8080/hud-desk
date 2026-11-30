@@ -4,10 +4,11 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
+import { loadI18n } from './load-i18n.mjs';
 
 // The real dictionary, shared by every module below (one language state).
-const i18nExports = {};
-vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/i18n.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: i18nExports });
+// i18nSandbox: the dictionary's global object; a test sets i18nSandbox.navigator for the phone's language.
+const { exports: i18nExports, sandbox: i18nSandbox } = loadI18n();
 const textExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/text.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: textExports, TextEncoder });
 const readerPageText = (...args) => textExports.readerPages(...args).map(page => page.text);
@@ -3721,14 +3722,16 @@ test('switching the phone language to Japanese redraws glasses labels and keeps 
     const hint = page.textObject.find(c => c.containerName === 'hint').content.trim();
     assert.match(hint, /^\[長押しで入力\] P1\/1$/);
     assert.ok(listExports.glassWidth(hint) <= 280 - 6);
-    assert.equal(JSON.stringify(page.menuObject.menuItems.map(i => i.itemName)), JSON.stringify(['フォント: 標準 ~10x27', '背景: 返信を暗く', 'アプリの明るさ: 15']));
+    assert.equal(JSON.stringify(page.menuObject.menuItems.map(i => i.itemName)), JSON.stringify(['書体: 標準 ~10x27', '背景: 返信を暗く', 'アプリの明るさ: 15']));
     assert.equal(statusExports.readerStatus('waiting'), '/入力待ち');
     assert.match(statusExports.readerStatus('working', 0, 5000), /思考中\.$/);
     // The hint still shrinks step by step when the row is crowded.
     assert.equal(hintExports.statusRight(null, false, 'P7/8', t => new TextEncoder().encode(t).length <= 10), '[T&H] P7/8');
-    assert.equal(hintExports.statusRight(null, true, 'P1/2'), '[クリックで選択] P1/2');
+    assert.equal(hintExports.statusRight(null, true, 'P1/2'), '[クリック:選択] P1/2');
     assert.equal(usageResetExports.resetModeLabel('absolute'), '残り時間');
-    for (const f of fineExports.FINE_FONTS) assert.ok(listExports.glassWidth(`フォント: ${fineExports.fineMenuLabel(f)}`) <= 210, fineExports.fineMenuLabel(f));
+    // 2026-11-30: 'フォント: ' became '書体: ' so every font name fits with kana measured as wide
+    // characters (tests/ui-languages.test.mjs measures every language's menu rows that way).
+    for (const f of fineExports.FINE_FONTS) assert.ok(listExports.glassWidth(`書体: ${fineExports.fineMenuLabel(f)}`) <= 210, fineExports.fineMenuLabel(f));
     for (const item of page.menuObject.menuItems) assert.ok(new TextEncoder().encode(item.itemName).length <= 32, item.itemName);
   } finally { select.value = 'en'; await select.listeners.change(); await h.flush(); }
   assert.equal(statusExports.readerStatus('waiting'), '/Waiting');
