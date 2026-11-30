@@ -65,8 +65,8 @@ Click row 0 to cycle through the offered modules or select **Chat** on the phone
 Each row follows WhatsApp Desktop (Eugene, 2026-11-29), for example `/ EvryMan (in person){3}  [22:17|WhatsApp]`:
 
 - `{3}` after the title is Beeper's count of unread messages. A chat that is marked unread with no count, and a read chat, show no braces.
-- The right column is `[time|network]`. The time is by calendar day in the bridge PC's time zone: today `22:17` (24-hour), the day before `Yesterday`, 2 to 7 days ago the weekday (`Monday`; 7 days ago is today's weekday), 8 or more days ago `22/11/2026` (DD/MM/YYYY). A timestamp after the current time counts as today.
-- The bridge sends its IANA time zone with each list answer (`timeZone`). Without it (an older bridge) the app uses the phone's zone.
+- The right column is `[time|network]`. The time is by calendar day in the phone's time zone: today `22:17` (24-hour), the day before `Yesterday`, 2 to 7 days ago the weekday (`Monday`; 7 days ago is today's weekday), 8 or more days ago `22/11/2026` (DD/MM/YYYY). A timestamp after the current time counts as today.
+- The phone's zone is read again each time the list is drawn (Eugene, 2026-11-29: "use the user phone's time zone instead. this should be dynamic as this app is public"). A phone that changes zone while the app runs shows the new zone at the next list redraw (refresh, page change or module switch), provided the WebView reports the new zone; that is not yet checked on a phone, and reopening the app picks it up in any case. There is no zone setting. Beta 1.0.113 used the bridge PC's zone; a bridge started with that version still sends a `timeZone` field, and the app ignores it.
 - A long title is shortened with `…` and keeps `{N}` and the right column, also in the compact menu. A network name too long for the 248 px right column next to the time (`Google Messages`, `Facebook Messenger`) is shortened with `…`. WhatsApp, Signal, Telegram, Instagram and Messenger always fit.
 
 The reader opens on the newest message. Pages fill from the newest row back, so the last page is full
@@ -88,7 +88,7 @@ Hold to dictate using local Whisper. Release to review the text, click to send, 
 | --- | --- |
 | `GET /api/capabilities` | Adds `chat` to `modules` when the Beeper block is configured. |
 | `GET /api/chat/networks` | Sorted network names from Beeper accounts. |
-| `GET /api/chat/list?networks=&page=0` | `{ items, unread, hasMore, timeZone }` with eight chats per page. Each item has `id`, `title`, `date`, `unread`, `unreadCount` (an integer, 0 when Beeper sends none or an invalid value), `readOnly` and `network`. `timeZone` is the PC's IANA zone, left out when the runtime reports none Intl accepts. Pass comma-separated network names or leave the filter empty for all networks. |
+| `GET /api/chat/list?networks=&page=0` | `{ items, unread, hasMore }` with eight chats per page. Each item has `id`, `title`, `date`, `unread`, `unreadCount` (an integer, 0 when Beeper sends none or an invalid value), `readOnly` and `network`. Pass comma-separated network names or leave the filter empty for all networks. |
 | `GET /api/chat/messages?id=<chat-id>` | `{ messages }` with the latest Beeper message batch in chronological order. |
 | `POST /api/chat/transcribe` with `{ chatId, messageId }` | `{ text, language }`. The language is the SenseVoice language tag, `mul` for mixed tags, or `und` when auto produces no recognized tag. |
 | `POST /api/chat/translate` with `{ chatId, messageIds }` | `{ items }` with translations identified by message ID. Each item can have `text` and `voice` translations. A null translation leaves the original as-is. |

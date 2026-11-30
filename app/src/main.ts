@@ -1469,8 +1469,8 @@ async function chatHome(page = positions.chat.page, selected = positions.chat.cu
     let result = await chat.list(page);
     while (page > 0 && !result.items.length && !result.hasMore && active()) result = await chat.list(--page);
     if (!active()) return;
-    // Time labels in the bridge PC's zone (result.timeZone), WhatsApp Desktop style (chat.ts chatTime).
-    const columns = [{ ...filter, right: result.filterColumn }, ...result.items.map(item => chatColumns(item, result.timeZone))];
+    // Time labels in the phone's zone at this redraw, WhatsApp Desktop style (chat.ts chatTime).
+    const columns = [{ ...filter, right: result.filterColumn }, ...result.items.map(item => chatColumns(item))];
     await showModuleList('chat', page, selected, { columns, count: tr('chatUnread', result.unread), firstItem: 1,
       // compactRow: the compact menu shortens the title and keeps '{N}' and [time|network].
       items: columns.map(compactRow),

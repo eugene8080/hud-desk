@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { request as httpRequest } from 'node:http';
 import test from 'node:test';
-import { bridgeTimeZone, createBeeperClient, readBeeperConfig, unreadCount } from '../bridge/beeper.mjs';
+import { createBeeperClient, readBeeperConfig, unreadCount } from '../bridge/beeper.mjs';
 import { createBridge } from '../bridge/server.mjs';
 import { createBeeperFixture, fixtureChatId } from '../scripts/beeper-fixture.mjs';
 
@@ -307,7 +307,7 @@ test('Chat routes page a cached network filter, read without mutating, and submi
   assert.equal((await request(reader)).data.messages.at(-1).own, true);
 });
 
-test("Chat list rows carry Beeper's unread count as a number and the PC's time zone (2026-11-29)", async t => {
+test("Chat list rows carry Beeper's unread count as a number and no time zone (2026-11-29)", async t => {
   const counts = [3, 0, '3', -1, 2.5, true, null, 1e20, { n: 1 }, undefined];
   const calls = [];
   const request = await serve(t, { transport: async (url, options) => {
@@ -325,8 +325,8 @@ test("Chat list rows carry Beeper's unread count as a number and the PC's time z
   assert.deepEqual(pages.map(item => item.unreadCount), [3, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
   // `unread` is unchanged: any count Number() reads as > 0, or marked unread.
   assert.deepEqual(pages.map(item => item.unread), [true, true, true, false, true, true, false, true, false, false]);
-  assert.equal(list.timeZone, Intl.DateTimeFormat().resolvedOptions().timeZone);
-  assert.doesNotThrow(() => new Intl.DateTimeFormat('en-GB', { timeZone: list.timeZone }));
+  // The labels use the phone's zone (Eugene, 2026-11-29), so the bridge sends none.
+  assert.deepEqual(Object.keys(list).sort(), ['hasMore', 'items', 'unread']);
   // Opening the chat marks it read: the count goes to 0 with it.
   assert.deepEqual((await request('/api/chat/read', { method: 'POST', body: { chatId: fixtureChatId(0) } })).data, { ok: true });
   const after = (await request('/api/chat/list?page=0')).data.items[0];
@@ -334,15 +334,7 @@ test("Chat list rows carry Beeper's unread count as a number and the PC's time z
   assert.deepEqual(calls.filter(call => call.method === 'POST').map(call => call.path), [`/v1/chats/${encodeURIComponent(fixtureChatId(0))}/read`]);
 });
 
-test('The bridge sends only a time zone Intl can use, and no zone when it has none', () => {
-  assert.equal(bridgeTimeZone(() => 'Asia/Hong_Kong'), 'Asia/Hong_Kong');
-  assert.equal(bridgeTimeZone(() => 'America/Argentina/Buenos_Aires'), 'America/Argentina/Buenos_Aires');
-  assert.equal(bridgeTimeZone(() => 'Etc/GMT+5'), 'Etc/GMT+5');
-  assert.equal(bridgeTimeZone(() => 'UTC'), 'UTC');
-  for (const bad of ['Etc/Unknown', 'Bogus/Zone', '', '../Asia/Hong_Kong', 'Asia/Hong Kong', 'x'.repeat(65), undefined, 8])
-    assert.equal(bridgeTimeZone(() => bad), undefined, String(bad));
-  assert.equal(bridgeTimeZone(() => { throw new Error('no ICU'); }), undefined);
-  assert.equal(bridgeTimeZone(), Intl.DateTimeFormat().resolvedOptions().timeZone);
+test('The bridge reads only whole unread counts >= 0', () => {
   assert.deepEqual([3, 0, 12, '3', -2, 0.5, true, null, Number.MAX_SAFE_INTEGER + 1].map(unreadCount), [3, 0, 12, 0, 0, 0, 0, 0, 0]);
 });
 

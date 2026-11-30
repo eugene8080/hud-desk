@@ -16,16 +16,6 @@ const date = value => Date.parse(value) || 0;
 // Beeper's count of unread messages, for the row's '{N}' (Eugene, 2026-11-29). Only a whole
 // number >= 0 counts; anything else (missing, text, fractions, booleans) is 0.
 export const unreadCount = value => typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : 0;
-// This PC's IANA time zone ("it's using my computer's clock", Eugene, 2026-11-29): the app runs on
-// the phone, so it formats the Chat rows' time labels in this zone. Sent with each list answer, so
-// the labels follow the PC from the next read. Omitted when the runtime reports no zone Intl can
-// use (ICU answers 'Etc/Unknown' when it cannot tell); the app then uses the phone's zone.
-export function bridgeTimeZone(resolve = () => Intl.DateTimeFormat().resolvedOptions().timeZone) {
-  let zone;
-  try { zone = resolve(); } catch { return undefined; }
-  if (typeof zone !== 'string' || !/^[A-Za-z0-9_+\-/]{1,64}$/.test(zone)) return undefined;
-  try { new Intl.DateTimeFormat('en-GB', { timeZone: zone }); return zone; } catch { return undefined; }
-}
 const validId = value => typeof value === 'string' && value.length <= 1024 &&
   !/[\s%/\\?#]/u.test(value) && value !== '.' && value !== '..' && !!value && value.isWellFormed();
 
@@ -283,12 +273,10 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
       const matches = [...items.values()].filter(item => !networks.size ||
         networks.has(catalog.get(item.account) ?? item.network)).sort((a, b) => b.date - a.date);
       const start = page * PAGE_SIZE;
-      const timeZone = bridgeTimeZone();
       return {
         items: matches.slice(start, start + PAGE_SIZE).map(({ id, title, date, unread, unreadCount, readOnly, account, network }) =>
           ({ id, title, date, unread, unreadCount, readOnly, network: catalog.get(account) ?? network ?? '' })),
         unread: matches.filter(item => item.unread).length, hasMore: start + PAGE_SIZE < matches.length || (partial && start < matches.length),
-        ...(timeZone && { timeZone }),
       };
     },
     'GET /api/chat/messages': async params => {

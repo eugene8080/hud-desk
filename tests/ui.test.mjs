@@ -53,8 +53,9 @@ function chatModule(api, sandbox = {}) {
   return exports;
 }
 // Intl with `zone` as its default time zone: the phone's clock in a test, whatever this PC's zone is.
+// `zone` is a name, or a function read each time a formatter is made (a phone that changes zone).
 const phoneIntl = zone => Object.create(Intl, { DateTimeFormat: { value: function DateTimeFormat(locale, options = {}) {
-  return new Intl.DateTimeFormat(locale, { ...options, timeZone: options.timeZone ?? zone });
+  return new Intl.DateTimeFormat(locale, { ...options, timeZone: options.timeZone ?? (typeof zone === 'function' ? zone() : zone) });
 } } });
 
 // Exercise the real controller with a simulated Even bridge: no agent input,
@@ -118,7 +119,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './session-list': listExports,
     './coding-read': codingReadExports,
     './mail': mailModule(api),
-    './chat': chatModule(api),
+    './chat': chatModule(api, options.chatSandbox),
     './filters': filterExports,
     './compose': composeExports,
     './fine-text': fineExports,
@@ -1943,15 +1944,19 @@ test('startup uses a minimal native page and recovers an already-consumed startu
 });
 
 // Chat rows, WhatsApp Desktop style (Eugene, 2026-11-29). His examples were written for "today is
-// Monday", which is Monday 30 Nov 2026; the bridge PC is in Hong Kong (UTC+8) in these tests.
-const PC_ZONE = 'Asia/Hong_Kong';
+// Monday", which is Monday 30 Nov 2026. The labels use the phone's zone (Eugene, 2026-11-29: "use
+// the user phone's time zone instead. this should be dynamic as this app is public"); the phone is
+// in Hong Kong (UTC+8) in these tests unless a test moves it.
+const PHONE_ZONE = 'Asia/Hong_Kong';
 const hk = (day, hour, minute, second = 0) => Date.UTC(2026, 10, day, hour - 8, minute, second); // Hong Kong wall time
 const chatRow = (fields = {}) => ({ id: 'c', title: 'EvryMan (in person)', date: hk(30, 22, 17), unread: true, unreadCount: 3, network: 'WhatsApp', ...fields });
+// The chat module on a phone whose zone is `zone` (a name, or a function read at every call).
+const phoneChat = zone => chatModule({}, { Intl: phoneIntl(zone) });
 
-test('Chat time labels follow WhatsApp Desktop by calendar day in the PC zone', () => {
-  const { chatTime } = chatModule({}, { Intl: phoneIntl('America/Whitehorse') });
+test('Chat time labels follow WhatsApp Desktop by calendar day in the phone zone', () => {
+  const { chatTime } = phoneChat(PHONE_ZONE);
   const now = hk(30, 23, 59, 30);
-  const label = date => chatTime(date, now, PC_ZONE);
+  const label = date => chatTime(date, now);
   assert.equal(label(hk(30, 0, 0)), '00:00');
   assert.equal(label(hk(30, 9, 5)), '09:05');
   assert.equal(label(hk(30, 23, 59)), '23:59');
@@ -1962,17 +1967,17 @@ test('Chat time labels follow WhatsApp Desktop by calendar day in the PC zone', 
   assert.equal(label(hk(23, 0, 0)), 'Monday'); // 7 days: the weekday, as his "last Monday"
   assert.equal(label(hk(22, 23, 59, 59)), '22/11/2026'); // 8 days: the date
   assert.equal(label(Date.UTC(2025, 0, 5, 4, 0)), '05/01/2025');
-  // After now (a clock ahead of the PC's): today, even past midnight.
+  // After now (a sender's clock ahead of the phone's): today, even past midnight.
   assert.equal(label(now + 10 * 60_000), '00:09');
   assert.equal(label(now + 3 * 86_400_000), '23:59');
-  assert.equal(chatTime(0, now, PC_ZONE), '');
-  assert.equal(chatTime(Number.NaN, now, PC_ZONE), '');
+  assert.equal(chatTime(0, now), '');
+  assert.equal(chatTime(Number.NaN, now), '');
 });
 
 test("Chat rows match Eugene's four examples: [22:17|WhatsApp], Yesterday, Friday, Monday, 22/11/2026", () => {
-  const { chatColumns } = chatModule({}, { Intl: phoneIntl('America/Whitehorse') });
+  const { chatColumns } = phoneChat(PHONE_ZONE);
   const now = hk(30, 22, 30); // Monday 30/11/2026
-  const row = date => chatColumns(chatRow({ date }), PC_ZONE, now);
+  const row = date => chatColumns(chatRow({ date }), { now });
   const today = row(hk(30, 22, 17));
   assert.equal(listExports.menuNativeText([today]), ' EvryMan (in person){3}');
   assert.equal(today.right, '[22:17|WhatsApp]');
@@ -1980,26 +1985,37 @@ test("Chat rows match Eugene's four examples: [22:17|WhatsApp], Yesterday, Frida
   assert.equal(row(hk(27, 9, 0)).right, '[Friday|WhatsApp]');
   assert.equal(row(hk(23, 9, 0)).right, '[Monday|WhatsApp]'); // last Monday
   assert.equal(row(hk(22, 9, 0)).right, '[22/11/2026|WhatsApp]'); // last Sunday
-  assert.equal(chatColumns(chatRow({ network: undefined }), PC_ZONE, now).right, '[22:17]');
-  assert.equal(chatColumns(chatRow({ date: 0 }), PC_ZONE, now).right, '[WhatsApp]');
+  assert.equal(chatColumns(chatRow({ network: undefined }), { now }).right, '[22:17]');
+  assert.equal(chatColumns(chatRow({ date: 0 }), { now }).right, '[WhatsApp]');
 });
 
-test("Chat days are the PC's, not the phone's, and an older bridge falls back to the phone's zone", () => {
-  // Monday 10:00 in Hong Kong is Sunday 19:00 on the phone in Whitehorse (UTC-7). The message:
-  // Sunday 20:00 in Hong Kong = Sunday 05:00 in Whitehorse.
-  const { chatColumns } = chatModule({}, { Intl: phoneIntl('America/Whitehorse') });
+test("Chat labels follow the phone's zone when it changes while the app runs", () => {
+  // Monday 10:00 in Hong Kong is Sunday 19:00 in Whitehorse (UTC-7). The message: Sunday 20:00 in
+  // Hong Kong = Sunday 05:00 in Whitehorse.
+  let zone = 'Asia/Hong_Kong';
+  const { chatTime, chatColumns, phoneTimeZone } = phoneChat(() => zone);
   const now = hk(30, 10, 0), date = hk(29, 20, 0);
-  assert.equal(chatColumns(chatRow({ date }), PC_ZONE, now).right, '[Yesterday|WhatsApp]');
-  assert.equal(chatColumns(chatRow({ date }), undefined, now).right, '[05:00|WhatsApp]');
-  assert.equal(chatColumns(chatRow({ date }), 'Not/AZone', now).right, '[05:00|WhatsApp]');
-  assert.equal(chatColumns(chatRow({ date: hk(30, 8, 0) }), PC_ZONE, now).right, '[08:00|WhatsApp]');
-  assert.equal(chatColumns(chatRow({ date: hk(30, 8, 0) }), undefined, now).right, '[17:00|WhatsApp]');
+  assert.equal(chatTime(date, now), 'Yesterday');
+  zone = 'America/Whitehorse'; // the phone travels
+  assert.equal(chatTime(date, now), '05:00');
+  assert.equal(phoneTimeZone(), 'America/Whitehorse');
+  assert.equal(chatColumns(chatRow({ date }), { now }).right, '[05:00|WhatsApp]');
+  zone = 'Asia/Hong_Kong';
+  assert.equal(chatColumns(chatRow({ date }), { now }).right, '[Yesterday|WhatsApp]');
+  zone = 'America/Whitehorse';
+  assert.equal(chatColumns(chatRow({ date }), { now }).right, '[05:00|WhatsApp]');
+  zone = 'Asia/Hong_Kong'; // and back: the cached Hong Kong clock is used again
+  assert.equal(chatTime(date, now), 'Yesterday');
+  // A test can pass the zone; an unknown name falls back to the engine's own (the phone's) zone.
+  assert.equal(chatTime(date, now, 'America/Whitehorse'), '05:00');
+  assert.equal(chatColumns(chatRow({ date }), { now, zone: 'America/Whitehorse' }).right, '[05:00|WhatsApp]');
+  assert.equal(chatTime(date, now, 'Not/AZone'), 'Yesterday');
 });
 
 test('Chat unread count {N} sits after the title and survives a shortened title', () => {
   const { chatColumns } = chatModule({});
   const now = hk(30, 22, 30);
-  const columns = fields => chatColumns(chatRow(fields), PC_ZONE, now);
+  const columns = fields => chatColumns(chatRow(fields), { now, zone: PHONE_ZONE });
   assert.equal(columns({}).titleSuffix, '{3}');
   assert.equal(columns({}).marker, '/');
   // Marked unread with no count, and read chats: no braces; the '/' and '-' marks stay.
@@ -2048,34 +2064,44 @@ test('Chat right labels fit their 248 px column for every label and the network 
   // A year of days, every hour of today: every weekday, both 1-digit and 2-digit dates and months.
   const dates = [...Array.from({ length: 400 }, (_, d) => now - d * 86_400_000), ...Array.from({ length: 24 }, (_, h) => hk(30, h, 59))];
   for (const network of [...fits, ...long]) {
-    const rights = dates.map(date => chatColumns(chatRow({ date, network }), PC_ZONE, now).right);
+    const rights = dates.map(date => chatColumns(chatRow({ date, network }), { now, zone: PHONE_ZONE }).right);
     for (const right of rights) assert.ok(listExports.glassWidth(right) <= room, `${right} is ${listExports.glassWidth(right)} px`);
     // A name that fits is never shortened; each longer one is, next to a date at least.
     if (fits.includes(network)) assert.ok(rights.every(right => right.endsWith(`|${network}]`)), network);
     else assert.ok(rights.some(right => right.endsWith('…]')), network);
   }
-  assert.equal(chatColumns(chatRow({ date: hk(25, 9, 0), network: 'Google Messages' }), PC_ZONE, now).right, '[Wednesday|Google Mess…]');
+  assert.equal(chatColumns(chatRow({ date: hk(25, 9, 0), network: 'Google Messages' }), { now, zone: PHONE_ZONE }).right, '[Wednesday|Google Mess…]');
 });
 
-test('Chat list rows on the glasses: the bridge zone and {N}; an older bridge still lists without them', async () => {
+test("Chat list rows on the glasses use the phone's zone, not the list answer's timeZone, and {N}", async () => {
   const at = Date.now();
   const fixture = (rows, extra) => ({ networks: async () => ['Signal', 'WhatsApp'],
     list: async () => ({ items: rows, hasMore: false, unread: rows.filter(row => row.unread).length, ...extra }),
     messages: async () => ({ messages: [] }), read: async () => ({ ok: true }) });
   const clock = timeZone => new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at);
-  // Kiritimati (UTC+14) is far from any zone this test runs in, so its clock differs from the phone's.
-  const current = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat' }, chat: fixture([
+  // The phone is in London; the bridge (1.0.113 until its next restart) sends its PC's zone, here
+  // Kiritimati (UTC+14), which the app must ignore.
+  let zone = 'Europe/London';
+  const options = { capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat' }, chatSandbox: { Intl: phoneIntl(() => zone) } };
+  const current = await moduleHarness({ ...options, chat: fixture([
     { id: 'a', title: 'EvryMan (in person)', date: at, unread: true, unreadCount: 3, network: 'WhatsApp' },
     { id: 'b', title: 'Marked unread', date: at, unread: true, unreadCount: 0, network: 'Signal' },
   ], { timeZone: 'Pacific/Kiritimati' }) });
   assert.deepEqual(container(current, 'body').content.split('\n').slice(1, 3), [' EvryMan (in person){3}', ' Marked unread']);
-  const right = container(current, 'menu-right').content.split('\n').map(row => row.trim());
-  assert.deepEqual(right.slice(1, 3), [`[${clock('Pacific/Kiritimati')}|WhatsApp]`, `[${clock('Pacific/Kiritimati')}|Signal]`]);
-  const older = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat' }, chat: fixture([
+  const right = h => container(h, 'menu-right').content.split('\n').map(row => row.trim());
+  assert.deepEqual(right(current).slice(1, 3), [`[${clock('Europe/London')}|WhatsApp]`, `[${clock('Europe/London')}|Signal]`]);
+  // The phone moves to Tokyo (UTC+9) while the app runs: the next list redraw uses Tokyo.
+  zone = 'Asia/Tokyo';
+  await current.menu(1001);
+  assert.deepEqual(right(current).slice(1, 3), [`[${clock('Asia/Tokyo')}|WhatsApp]`, `[${clock('Asia/Tokyo')}|Signal]`]);
+  // An answer without timeZone or unreadCount (bridges before 1.0.113, and after the next restart):
+  // the same labels, no braces.
+  zone = 'Europe/London';
+  const older = await moduleHarness({ ...options, chat: fixture([
     { id: 'a', title: 'Sample group', date: at, unread: true, network: 'Signal' },
   ]) });
   assert.equal(container(older, 'body').content.split('\n')[1], ' Sample group');
-  assert.equal(container(older, 'menu-right').content.split('\n')[1].trim(), `[${clock(undefined)}|Signal]`);
+  assert.equal(right(older)[1], `[${clock('Europe/London')}|Signal]`);
 });
 
 test('hardware rejecting aligned layout gets an operable compact fallback, kept only after three rejections in a row', async () => {
