@@ -67,6 +67,15 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC beta 1.0.122: session-source follow-ups (99fd1d3 bracketed row; ebcbae1 CJK word;
+merged 0bb1bbe). Eugene: 'Sessions : All [Orca] Outside Orca with the square brackets indicating the
+selection'. filters.ts originToggleRow; widest native es 337 / ja 322 px of 544 (ja 42 of 48 bytes);
+every pixel font draws it whole. zh/ja read 'Orca Orca 以外' with the first translation; the worker
+chose '非 Orca' (zh-Hans, zh-Hant, ja) and '비 Orca' (ko) over 'others' because the word also stands
+alone in the Filter by Agent label ('[非 Orca · Claude]'); a test checks no outside word starts with
+the Orca word. 435 tests, 434 pass, 1 skipped by design (after the release edits); beta 1.0.122 CLI
+verified 444,630 B; prototype build restored. NOT done: G2 check.
+
 2026-11-30 UTC Eugene reversed the font unification: 'go back to separating the fonts for the menus
 versus the reader pages ... because I do want the menu pages to be faster. but this time make sure
 that the font selection is also available on the even app settings so that the user can select the

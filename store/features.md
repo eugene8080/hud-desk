@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-30. Current beta: **1.0.121**. Public: **1.0.36**.
+Updated: 2026-11-30. Current beta: **1.0.122**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -99,7 +99,9 @@ Rule for every agent: each beta release updates this file in the release commit:
 - Sessions: All / Orca / Outside Orca (1.0.121), the first row of Filter by Agent and Filter by
   Workspace and a three-way control on the phone's Filters card: Orca = Orca terminals and chats;
   Outside Orca = plain Claude Code / Codex sessions found on the PC and Hermes. The Coding list, its
-  count and the agent/workspace choices follow it.
+  count and the agent/workspace choices follow it. On the glasses the row shows all three with
+  brackets on the current one: 'Sessions: All [Orca] Outside Orca' (1.0.122; zh/ja '非 Orca', ko
+  '비 Orca').
 - Sessions from Claude, Codex, Cursor, OpenCode, OpenCode 2, Pi, OpenClaude and Hermes Agent
   (bots, sessions, scheduled jobs), with workspace and agent labels and the model name.
 - Filter by Agent and Filter by Workspace (multi-select), on the glasses and the phone page.
@@ -293,5 +295,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Chats (Beeper: WhatsApp, Signal, 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.121: Coding has a Sessions switch (All, Orca, Outside Orca) at the top of Filter by Agent and Filter by Workspace, and on the phone: pick Orca to hide the background sessions found on your PC.
+1.0.122: The Sessions row on the glasses shows all three choices with brackets on the current one: Sessions: All [Orca] Outside Orca. Click moves the brackets.
 <!-- whatsnew:end -->
