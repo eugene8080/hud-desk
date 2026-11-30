@@ -67,6 +67,15 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC dispatched row0-range (dispatch ctx_c0fc8e709a96, task task_6cca885308a8, claude,
+child worktree). Eugene: 'unify the font menu into one single one for the main menu and the
+sessions' and row 0 of Coding/Email/Chat/Reader lists: unread next to the module on the left
+('[Email 388]'), 'HUD Desk <version>' centred, the range shown on the right ('1-10 of 16,454'), no
+'N sessions'/'N unread' on the right. Undoes 1.0.120's separate list font (reader font for both).
+Email/Chat totals need bridge fields total/totalExact (single Gmail label: labels.get threadsTotal;
+IMAP STATUS; else inexact '120+'), so a bridge restart will be needed (ask Eugene). session-source
+told about the row-0 overlap (msg_39f86c406e29).
+
 2026-11-30 UTC dispatched session-source (dispatch ctx_96f9b4341ad9, task task_9e428691c9e4, claude,
 child worktree). Eugene: 'in filter by session or filter by workspace, we need a toggle to show only
 orca sessions or sessions outside orca. because there are a lot of background sessions I cannot see
