@@ -67,6 +67,14 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC beta 1.0.137: Eugene: 'similar to code, AI chat should also show the top of the latest
+response. right now it's showing me the bottom'. Codex worker follow-up ctx_05c24b671a41 (37be095, merged):
+every AI Chat entry point opens at the first line of the latest answer, moves there once when a new answer
+arrives, last page before the first answer. App-only. Eugene then saw 'Gemini: Rate limited'; follow-up
+ctx_a359330d79b9 running (put Google's 429 QuotaFailure/RetryInfo details and OpenRouter 402/429 reasons
+into the shown reason and log; bridge, needs a restart). 620 tests, 619 pass, 1 skipped by design (after the
+release edits); beta 1.0.137 CLI verified 477,593 B; prototype build restored.
+
 2026-11-30 UTC Cursor fixed (Codex worker follow-up ctx_8b3f093fe30b; c6793f3, merged 231117c; bridge only, no
 beta): the extra approved synthetic test captured 'Error: Sandbox mode is enabled but not available on this
 system. Sandbox requires macOS or Linux.' -> on win32 Cursor runs '-p --output-format text --mode ask
