@@ -636,13 +636,16 @@ test('the Delete Yes/No screen fits the native text picker in every language', (
   const problems = [];
   const title = 'The harbour reopens: what changes for boats, ferries and the fish market this winter (and next spring)';
   for (const lang of LANGS) inLang(lang, () => {
-    const rows = [t('readerDeleteQuestion'), ...reader.byteRows(title, 48, 2), ...reader.byteRows(t('readerDeleteFolderNote'), 48, 2), '',
+    // The PC file's line: to the Recycle Bin (the last version), or it stays for the others (2026-11-30).
+    for (const note of [t('readerDeleteFolderNote'), t('readerDeleteKeepsFile')]) {
+    const rows = [t('readerDeleteQuestion'), ...reader.byteRows(title, 48, 2), ...reader.byteRows(note, 48, 2), '',
       `  ${t('readerDeleteYes')}`, `> ${t('readerDeleteNo')}`];
     if (rows.length > 10) problems.push(`${lang}: ${rows.length} rows`);
     for (const row of rows) {
       within('delete row', lang, row, w(row), 560);
       if (bytes(row) > 48) problems.push(`${lang}: '${row}' is ${bytes(row)} bytes`);
       if (w(row) > 560) problems.push(`${lang}: '${row}' is ${w(row)} px`);
+    }
     }
   });
   assert.deepEqual(problems, []);

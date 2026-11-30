@@ -342,6 +342,68 @@ phone showed the engine's bare name, the glasses nothing.
     values with `✓` on the current one: local, text and Ask are saved at once, Claude and Codex first
     show the note (click: use it, double-click: back). Then the list shows `Saved` in row 0.
 
+### Versions: a conversion never overwrites a transcription (2026-11-30)
+
+Eugene: "the new transcription should not overwrite the old one it should just add to the list of
+transcriptions. the new transcription should show up in the menu with the new transcription method are
+times so they should be more or less unique names. even if it's two transcriptions done with the same
+method within the minute it doesn't matter it's okay if there are duplicate names. don't overright the
+old one."
+
+- **Convert** (any engine, from the glasses' choice page or the phone) on a PDF that **has text** adds a
+  NEW document, a *version*: the same title and source, added now (so it is on top of the list, newest
+  first), its own engine, text and reading place. The old document keeps its text. The same engine
+  again makes another version (duplicate names are fine). `POST /api/reader/convert` answers with the
+  new version's id; the glasses open it once it is ready.
+- A PDF with **no text yet** (waiting for a choice, or failed) is converted **in place**: there is no
+  transcription to keep, and a second, empty document would only be in the way.
+- **Shared source, no second copy.** Versions of a folder document share the folder file (the same
+  `file`). Versions of a stored PDF (link, Chat, Email, upload) share `files/<pdfId>.pdf`: a version
+  records `pdfId`, the id the PDF was stored under (a record without it uses its own id). A link
+  version that fetches a different PDF stores it under a fresh name, so the others keep theirs.
+- **Delete** takes only that version. A folder file goes to the Recycle Bin only with the **last**
+  document made from it (the Yes/No page then says 'The file goes to the PC's Recycle Bin.'; with
+  other versions left it says 'The PC file stays for the other versions.'); a stored PDF is deleted
+  with the last version that uses it. `ReaderItem.versions` gives the count (when more than one).
+- **A changed folder file** of a converted PDF becomes a new version too (converted locally, as every
+  automatic conversion of a converted document); the earlier versions keep their text. A text or
+  Markdown file is still updated in place (it is not a transcription). A file deleted on the PC hides
+  all its versions; when it comes back, its newest version comes back and the older ones (their text
+  was deleted with the file) leave the library.
+- **Open PDF in Reader** on a Chat or Email attachment already in the Reader opens its newest version
+  (nothing is downloaded again); the same upload bytes again answer with the newest version too.
+- Not changed: *Fetch again* and *Save to Wayback* on a link still replace the article's text (they
+  fetch the page again; they are not a transcription method).
+
+### Cloud conversions through the proxy (2026-11-30)
+
+Eugene: "is that claude process being run within my SSH proxy ? I want it through the proxy". Checked by
+the coordinator: the bridge runs from the 'HUD Desk Bridge' scheduled task with no proxy in its
+environment; his proxy (`http://127.0.0.1:18889`, the pc-settings route) is set only in Claude Code's
+`~/.claude/settings.json` `env` block, and whether `--safe-mode` applies that block is not documented;
+Codex has no proxy in `~/.codex/config.toml`. So the bridge now sets the proxy itself
+(`bridge/reader-engines.mjs`):
+
+- **Which proxy:** `reader.cloudProxy` in `bridge/config.local.json` (an http(s) URL; `false` = direct);
+  else the `env` block of Claude Code's `settings.json` (`CLAUDE_CONFIG_DIR`, else `~/.claude`):
+  `HTTPS_PROXY`, then `ALL_PROXY`, then `HTTP_PROXY` (an http(s) URL only); else none (direct). Read
+  again at most every 30 s. A `reader.cloudProxy` that is not an http(s) URL blocks Claude and Codex
+  (*reader.cloudProxy is not an http(s) URL*) rather than going direct. On PSCAP11 (checked read-only
+  2026-11-30): no `reader.cloudProxy`, so the runs use `127.0.0.1:18889` from Claude Code's settings.
+- **How:** the child environment of every Claude and every Codex run gets `HTTPS_PROXY`, `HTTP_PROXY`,
+  `ALL_PROXY` (and the lower-case names) set to it, and `NO_PROXY=localhost,127.0.0.1,::1`, so it does
+  not depend on `--safe-mode` or Codex's own config. Marker and the text layer stay on the PC.
+- **Reachability:** before a run through a proxy, a TCP connection to its host and port must open
+  within 3 s; if not, the run is refused with *proxy not reachable* (the new version, or the waiting or
+  failed document, fails with that reason) and nothing is sent directly.
+- **Shown:** `GET /api/capabilities` `readerCloudProxy` and the settings answer's `cloudProxy`:
+  `{ proxy: 'host:port' | null, from: 'config'|'claude-settings'|'none', invalid? }` (never a user
+  name or password); the phone's PDF conversion card says 'Claude and Codex connect through proxy
+  127.0.0.1:18889.' (or 'directly (no proxy)').
+- **Logs:** `claude run via proxy 127.0.0.1:18889`, `codex run direct (no proxy)`, `claude not run:
+  proxy 127.0.0.1:18889 not reachable`; never credentials.
+- Not measured: a real Claude or Codex run through the proxy (project rule: no live runs by an agent).
+
 ### PDFs
 
 - **Default order** (the setting `local`): Marker when `reader.markerPath` is set and
@@ -399,8 +461,9 @@ phone showed the engine's bare name, the glasses nothing.
 
 - `.local/reader/` in the bridge folder (git-ignored): `index.json` (one record per document:
   the list fields plus the link, or the folder file's relative path, size and time),
-  `docs/<id>.md` (the text), `files/<id>.pdf` (PDFs that came from a link), `settings.json` (the *PDF
-  conversion* setting, 2026-11-30). Ids are 16 random hex
+  `docs/<id>.md` (the text), `files/<id>.pdf` (stored PDFs: from a link, Chat, Email or an upload;
+  versions share one through `pdfId`), `settings.json` (the *PDF conversion* setting, 2026-11-30). Ids
+  are 16 random hex
   characters; no path is built from user input. The index is written atomically (temporary file,
   then rename).
 - It survives bridge restarts with every reading position. A conversion cut off by a restart: a
@@ -424,8 +487,8 @@ What leaves the PC, and when:
 | Save to Wayback | web.archive.org: the whole link, gift codes and tokens included; the capture is **public** | only when you confirm it for that document |
 | PDF from Chat or Email, upload | nowhere new: Beeper on this PC and your mailbox to your bridge, or your phone to your bridge | when you open one in the Reader or choose a file |
 | Send to HUD Desk | from your phone's Chrome to your bridge only: the page you are on (its address and its DOM without scripts) | each time you tap the bookmark |
-| Claude conversion | Anthropic, through your Claude Code login: the PDF copy | only when you pick Claude for that document, or set *PDF conversion* to Claude (then each PDF added after that) |
-| Codex conversion | OpenAI, through your Codex login: pictures of the pages (and anything its read-only commands read in the temporary folder) | only when you pick Codex for that document, or set *PDF conversion* to Codex (then each PDF added after that) |
+| Claude conversion | Anthropic, through your Claude Code login and the cloud proxy (above): the PDF copy | only when you pick Claude for that document, or set *PDF conversion* to Claude (then each PDF added after that) |
+| Codex conversion | OpenAI, through your Codex login and the cloud proxy: pictures of the pages (and anything its read-only commands read in the temporary folder) | only when you pick Codex for that document, or set *PDF conversion* to Codex (then each PDF added after that) |
 | Marker, text layer, pasted text, folder files | nowhere: they stay on the PC | always |
 
 Bridge logs carry document ids, kinds, engines, times, HTTP status codes and short reasons; never a
@@ -455,6 +518,7 @@ host (and its original's host for a snapshot), never the path's query or any tex
     "codex": true,
     "claudeModel": "sonnet",
     "codexModel": "gpt-5.4",
+    "cloudProxy": "http://127.0.0.1:18889",
     "scanSeconds": 60
   }
 }
@@ -468,6 +532,9 @@ host (and its original's host for a snapshot), never the path's query or any tex
 - `claude` / `codex`: `false` hides that engine. They use the CLI found for Coding, including a
   `localAgents.claude.command` / `localAgents.codex.command` override. `claudeModel` /
   `codexModel` pick a model (letters, digits, `.`, `:`, `-`, `_`).
+- `cloudProxy` (2026-11-30): the proxy for Claude and Codex runs, an http(s) URL; `false` = direct.
+  Absent: the proxy in Claude Code's `settings.json` `env` block (see *Cloud conversions through the
+  proxy*).
 - Folder intake starts with the bridge (`npm start`, the scheduled task); a running bridge needs a
   restart to pick up the Reader code and a changed `reader` block.
 
@@ -489,16 +556,19 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
   `readerPdfEngines: ['local', 'text', 'ask', ('claude'), ('codex')]` (2026-11-30): the *PDF conversion*
   settings this bridge takes now (Claude and Codex while their CLI is found). Its presence means the
   settings routes and the `waiting` status exist; an older bridge sends none and the app offers no
-  setting.
+  setting;
+  `readerCloudProxy: { proxy: 'host:port' | null, from, invalid? }` (2026-11-30): the proxy Claude and
+  Codex runs go through (never credentials).
 - `GET /api/reader/list?page=N` (N from 0) -> `{ ok: true, items: ReaderItem[], hasMore, total, unread }`,
   8 items a page, newest added first.
   `ReaderItem = { id, title, kind: 'article'|'pdf'|'text'|'markdown', source: 'link'|'text'|'folder'|'chat'|'mail'|'upload',
   addedAt (ms), status: 'ready'|'converting'|'failed'|'waiting', engine: 'readability'|'archive'|'browser'|'text'|'marker'|'claude'|'codex'|'plain'|null,
-  opened, position, length, error?, convertingWith? }`. `position` and `length` count characters of the Markdown text
+  opened, position, length, error?, convertingWith?, versions? }`. `position` and `length` count characters of the Markdown text
   (JavaScript string length). `waiting` (2026-11-30): a PDF not converted until the user picks an
   engine (the setting `ask`, or a cloud setting without its CLI, or an interrupted cloud run); `error`
   may say why. `convertingWith` (2026-11-30): while a PDF converts, the engine running it (`marker` also
-  while Marker may still fall back to the text layer).
+  while Marker may still fall back to the text layer). `versions` (2026-11-30): how many documents
+  share this one's source, itself included, when more than one.
 - `GET /api/reader/doc?id=ID` -> `{ ok: true, id, title, text, engine, position, kind }`; 404 for an
   unknown id; 409 `{ ok: false, error: 'converting' }` while converting. A failed document answers
   with whatever text it has (a paywall teaser, or `''`); a waiting one with `''` (an older app shows an
@@ -506,11 +576,12 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
 - `POST /api/reader/add` `{ url }` or `{ text, title? }` -> `{ ok: true, id }` at once; 400 for a
   non-https URL, an empty text or text over 2 MB. The same link again returns the same id.
 - `POST /api/reader/position` `{ id, position }` -> `{ ok: true }`; sets `opened`; clamped to the length.
-- `POST /api/reader/convert` `{ id, engine: 'text'|'marker'|'claude'|'codex' }` -> `{ ok: true, status: 'converting' }`;
+- `POST /api/reader/convert` `{ id, engine: 'text'|'marker'|'claude'|'codex' }` -> `{ ok: true, status: 'converting', id }`;
   PDFs only (400 otherwise); 409 `engine not available`; 409 `converting` while that document is
-  already converting. A waiting PDF is converted this way (the user's pick); a failure leaves it
-  `failed` with the reason.
-- `GET /api/reader/settings` -> `{ ok: true, pdfEngine, options }` (2026-11-30): the *PDF conversion*
+  already converting. A PDF that has text: `id` is a NEW version's (2026-11-30); the old one keeps its
+  text. A PDF with no text (waiting, failed): converted in place, `id` is its own; a failure leaves it
+  `failed` with the reason. Bridges before 2026-11-30 answer without `id` and convert in place.
+- `GET /api/reader/settings` -> `{ ok: true, pdfEngine, options, cloudProxy }` (2026-11-30): the *PDF conversion*
   setting and the values the bridge takes now (as `readerPdfEngines`). `POST /api/reader/settings`
   `{ pdfEngine }` -> the same answer; 400 `unknown setting`; 409 `engine not available` (Claude or
   Codex without its CLI); 500 `setting not saved` (the old value stays). A change applies to PDFs added
@@ -550,8 +621,9 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
   attachment in the Reader (source 'chat' / 'mail'); the same attachment again answers with its
   document without a download. 404 when the message has no such PDF; 400 `not a PDF`.
 - `POST /api/reader/delete` `{ id }` -> `{ ok: true }` (2026-11-30, a new route; the app calls it for
-  Delete): the document leaves the library (record, text, stored PDF); a folder document's file goes
-  to the Recycle Bin first. 404 `not found`; 400 `not a file in the Reader folder` (a link, `..` or a
+  Delete): the document leaves the library (record, text; the stored PDF only with the last version
+  that uses it); a folder document's file goes to the Recycle Bin first, only when it is the last
+  document made from that file. 404 `not found`; 400 `not a file in the Reader folder` (a link, `..` or a
   path outside the folder); 409 `the Reader folder is not available`, `the file cannot be read`;
   500 `could not move the file to the Recycle Bin (<exception>)`, `the file is still in the Reader
   folder`; 501 `no Recycle Bin on this system`. On an error the document stays. A conversion still
@@ -592,6 +664,12 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
   `tests/ui-languages.test.mjs`. The real Claude and Codex CLIs were not run. Needs a bridge restart
   (until then the app shows the labels but no setting and no waiting state: it waits for
   `readerPdfEngines`).
+- 2026-11-30 Versions and the cloud proxy (bridge and app): `tests/reader-versions.test.mjs` (a version
+  per convert, shared stored PDF, Delete of one version, the Recycle Bin with the last, a folder file
+  that goes and comes back, the newest version for an attachment), `tests/reader-proxy.test.mjs`
+  (resolution from config / Claude Code settings / none, the child environment of both engines, the
+  reachability check with local listeners, refusal, capability), app flows in `tests/ui.test.mjs` and
+  `tests/reader-card.test.mjs`. No real Claude or Codex run, no real proxy used. Needs a bridge restart.
 - 2026-11-30 PDFs from Chat and Email, files from the phone: tested with stubbed Beeper and Gmail
   (`tests/reader-files.test.mjs`), the glasses flows in `tests/ui.test.mjs`, the phone button in
   `tests/reader-card.test.mjs`; no real chat, mail or attachment was read. Needs a bridge restart

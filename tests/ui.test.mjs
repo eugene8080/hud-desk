@@ -672,8 +672,10 @@ function readerDocText(paragraphs = 60) {
 // deletes: the bridge has POST /api/reader/delete (capabilities.readerDelete, 2026-11-30); files: PDFs
 // from Chat and Email and uploads (capabilities.readerFiles, 2026-11-30).
 // pdfSettings: the bridge's 'PDF conversion' options (capabilities.readerPdfEngines, 2026-11-30); setting: the saved one.
+// versions: the bridge answers a convert of a PDF that has text with a NEW version (2026-11-30); without
+// it the fixture is an older bridge (converted in place, no id in the answer).
 function readerFixture({ engines = { text: true, marker: true, claude: true, codex: false }, archive = false, pages = false, deletes = false, files = false,
-  pdfSettings = null, setting = 'local' } = {}) {
+  pdfSettings = null, setting = 'local', versions = false } = {}) {
   const now = Date.now();
   const handbook = readerDocText();
   const texts = { 'doc-handbook': handbook, 'doc-journal': 'Keeping a field journal\n\nWrite the date, the place and the weather first.', 'doc-scan': '' };
@@ -705,7 +707,17 @@ function readerFixture({ engines = { text: true, marker: true, claude: true, cod
     },
     add: async input => { calls.add.push(input); return { ok: true, id: 'doc-new' }; },
     position: async (id, position) => { calls.position.push([id, position]); const row = items.find(entry => entry.id === id); row.position = position; row.opened = true; return { ok: true }; },
-    convert: async (id, engine) => { calls.convert.push([id, engine]); Object.assign(items.find(entry => entry.id === id), { status: 'converting', convertingWith: engine }); return { ok: true, status: 'converting' }; },
+    convert: async (id, engine) => {
+      calls.convert.push([id, engine]);
+      const from = items.find(entry => entry.id === id);
+      if (!versions || !from.length) { Object.assign(from, { status: 'converting', convertingWith: engine }); return { ok: true, status: 'converting', ...(versions ? { id } : {}) }; }
+      const version = { ...from, id: `${id}-v${calls.convert.length}`, addedAt: Date.now(), status: 'converting', engine: null, convertingWith: engine,
+        opened: false, position: 0, length: 0 };
+      items.unshift(version);
+      const group = items.filter(entry => entry.title === from.title && entry.source === from.source);
+      for (const entry of group) entry.versions = group.length;
+      return { ok: true, status: 'converting', id: version.id };
+    },
     // The 'PDF conversion' setting (2026-11-30): a cloud engine the fixture's engines lack answers 409.
     settings: async () => { calls.settings.push(['get']); return { ok: true, pdfEngine: prefs.pdfEngine, options: pdfSettings ?? [] }; },
     setSettings: async value => {
@@ -1258,6 +1270,46 @@ test('Reader list: read again every 20 s (3 s while converting); a new document 
 });
 
 const menuRowsOf = h => Array.from(h.pages.at(-1).menuObject?.menuItems ?? [], item => [item.itemID, item.itemName]);
+// Versions (Eugene, 2026-11-30: "the new transcription should not overwrite the old one it should just
+// add to the list of transcriptions").
+test('Reader Convert… on a converted PDF: the new version opens when ready; the old one stays in the list; Delete says the PC file stays', async () => {
+  const docs = readerFixture({ versions: true, deletes: true });
+  const h = await readerHarness(docs);
+  await h.pickRow(2); // the handbook, made by the text layer
+  await h.menu(1110);
+  await h.tap(); // Marker, the first row
+  await h.flush();
+  assert.deepEqual(docs.calls.convert, [['doc-handbook', 'marker']]);
+  const version = docs.items[0];
+  assert.equal(version.id, 'doc-handbook-v1');
+  assert.match(container(h, 'body').content, /^Converting with Marker \(local\)…/);
+  docs.texts[version.id] = 'Marker transcription of the trail handbook.';
+  Object.assign(version, { status: 'ready', engine: 'marker', length: 44, convertingWith: undefined });
+  await h.debounce();
+  await h.flush();
+  assert.ok(readerOpen(h));
+  assert.equal(container(h, 'body').content, 'Marker transcription of the trail handbook.', 'the new version, not the old text');
+  assert.equal(container(h, 'voice').content, 'Marker (local)');
+  await h.back();
+  // Both in the list, newest first, the same title; Native shows each one's method.
+  assert.deepEqual(readerRows(h).slice(0, 3), ['Trail handbook', 'Field journal', 'Trail handbook']);
+  assert.deepEqual(container(h, 'menu-right').content.split('\n').map(row => row.trim()).filter((_, i) => i === 0 || i === 2), ['[PDF|Marker]', '[PDF|Text]']);
+  // Delete on a version of a PC folder file: the file stays for the other version.
+  await h.pickRow(1);
+  await h.menu(1114);
+  assert.deepEqual(container(h, 'body').content.split('\n').slice(0, 3), ['Delete this document?', 'Trail handbook', 'The PC file stays for the other versions.']);
+});
+
+test('Reader Convert… on a waiting PDF converts it in place (the same id)', async () => {
+  const docs = waitingFixture({ versions: true });
+  const h = await readerHarness(docs);
+  await h.pickRow(1);
+  await h.tap();
+  await h.flush();
+  assert.deepEqual(docs.calls.convert, [['doc-wait', 'marker']]);
+  assert.equal(docs.items.filter(item => item.title === 'Ferry timetable').length, 1, 'no second document');
+});
+
 test('Reader Convert… with no local engine left: a Cancel row first holds the cursor, so a click sends nothing', async () => {
   const docs = readerFixture({ engines: { text: true, marker: false, claude: true, codex: true } });
   const h = await readerHarness(docs);

@@ -17,6 +17,10 @@ export const ARTICLE_HTML = readFileSync(new URL('./fixtures/reader/article.html
 // order they were registered, so a Reader closed by a later hook can still write its index here.
 const leftovers = new Set();
 process.once('exit', () => { for (const dir of leftovers) rmSync(dir, { recursive: true, force: true }); });
+// Claude Code's settings (the cloud runs' proxy, 2026-11-30) come from an empty folder in these tests,
+// never from the user's ~/.claude: no test depends on, or connects to, the PC's real proxy.
+process.env.CLAUDE_CONFIG_DIR = mkdtempSync(join(tmpdir(), 'hud-reader-claude-'));
+leftovers.add(process.env.CLAUDE_CONFIG_DIR);
 export function tempDir(t, name = 'hud-reader-test-') {
   const dir = mkdtempSync(join(tmpdir(), name));
   leftovers.add(dir);

@@ -378,6 +378,11 @@ export const ko: Record<Key, string> = {
   readerEngineTextShort: '텍스트',
   // The Reader list's right column while a PDF converts, '[PDF|Claude|Converting…]' (2026-11-30).
   readerConvertingShort: '변환 중…',
+  // Versions and the cloud runs' proxy (2026-11-30).
+  readerDeleteKeepsFile: 'PC 파일은 다른 버전을 위해 남습니다.',
+  readerPdfProxy: 'Claude와 Codex는 프록시 {0}를 거쳐 연결합니다.',
+  readerPdfDirect: 'Claude와 Codex는 직접 연결합니다 (프록시 없음).',
+  readerPdfProxyInvalid: 'reader.cloudProxy가 http(s) URL이 아닙니다. Claude와 Codex는 실행되지 않습니다.',
   readerWaitingChoice: '선택 대기 중',
   readerWaitingShort: '대기 중',
   readerConvertMenu: '변환…',

@@ -81,6 +81,8 @@ function bounded(value, fallback, min, max) {
 //   folder             absolute folder to watch; false = no folder; default Documents/HUD Desk Reader
 //   markerPath         absolute path to Marker's marker_single executable
 //   claude, codex      false hides that engine; claudeModel, codexModel pick a model
+//   cloudProxy         the proxy for Claude and Codex runs: an http(s) URL, or false for direct;
+//                      absent: Claude Code's settings.json env proxy (bridge/reader-engines.mjs)
 //   scanSeconds        the folder's backstop scan, 10..3600 (default 60)
 export function readReaderConfig(input) {
   if (input === false || input?.enabled === false) return null;
@@ -94,6 +96,8 @@ export function readReaderConfig(input) {
     folder, folderInvalid: value.folder !== undefined && value.folder !== false && !path(value.folder),
     markerPath: path(value.markerPath), claude: value.claude !== false, codex: value.codex !== false,
     claudeModel: model(value.claudeModel), codexModel: model(value.codexModel),
+    // undefined: not set (the Claude Code settings' proxy); false: direct; anything else is checked as a URL.
+    cloudProxy: value.cloudProxy === undefined ? undefined : value.cloudProxy === false ? false : String(value.cloudProxy),
     scanSeconds: bounded(value.scanSeconds, 60, 10, 3600),
   };
 }
@@ -105,15 +109,27 @@ function validRecord(r) {
     SOURCES.has(r.source) && STATUSES.has(r.status) && Number.isFinite(r.addedAt) &&
     (r.engine === null || ENGINE_NAMES.has(r.engine)) && Number.isInteger(r.position) && Number.isInteger(r.length) &&
     (r.source !== 'folder' || (typeof r.file === 'string' && r.file.split('/').every(part => part && part !== '.' && part !== '..') && !isAbsolute(r.file))) &&
-    (r.source !== 'link' || typeof r.url === 'string');
+    (r.source !== 'link' || typeof r.url === 'string') && (r.pdfId === undefined || ID.test(r.pdfId));
 }
+
+// Versions (Eugene, 2026-11-30: "the new transcription should not overwrite the old one it should just
+// add to the list of transcriptions"): converting a PDF that has text adds a NEW document with the same
+// title and source; the old one keeps its text. Versions share their source: a folder file (the same
+// `file`), or the one stored PDF, files/<pdfId>.pdf (pdfId: the id the file was stored under; a
+// record's own id when absent), so no second copy is kept. sourceKey groups a record with its versions.
+const pdfIdOf = r => r.pdfId ?? r.id;
+const sourceKey = r => r.source === 'folder' ? `folder:${r.file}` : r.stored ? `pdf:${pdfIdOf(r)}` : `id:${r.id}`;
+const newestOf = list => list.reduce((best, r) => (!best || r.addedAt > best.addedAt ? r : best), null);
 
 // convertingWith (2026-11-30): while a PDF converts, the engine running it ('marker' also when Marker
 // may still fall back to the text layer), so the phone and the glasses can say who is converting it.
-const toItem = r => ({
+// versions (2026-11-30): how many documents share this one's source, itself included, when more than one
+// (the app's Delete page then says the PC file stays for the others).
+const toItem = (r, versions = 1) => ({
   id: r.id, title: r.title, kind: r.kind, source: r.source, addedAt: r.addedAt, status: r.status,
   engine: r.engine ?? null, opened: !!r.opened, position: r.position, length: r.length,
   ...(r.status === 'converting' && CONVERT_ENGINES.has(r.running) ? { convertingWith: r.running } : {}),
+  ...(versions > 1 ? { versions } : {}),
   ...(r.error ? { error: r.error } : {}),
 });
 
@@ -184,7 +200,11 @@ export function createReader(input, options = {}) {
   const pageKey = createPageKey(join(dir, 'page-key'));
   const engines = options.engines ?? createEngines({
     ...settings, claudeCommand: options.localAgents?.claude?.command, codexCommand: options.localAgents?.codex?.command,
-  }, { commands: options.commands, agentCli: options.agentCli });
+  }, { commands: options.commands, agentCli: options.agentCli, log,
+    ...(options.claudeSettingsFile && { claudeSettingsFile: options.claudeSettingsFile }),
+    ...(options.proxyReachable && { reachable: options.proxyReachable }) });
+  // The cloud runs' route (proxy host:port or null) for the capability and the settings answer.
+  const cloudProxy = async () => (engines.cloudProxy ? engines.cloudProxy() : { proxy: null, from: 'none' });
 
   const records = [];
   const byId = new Map();
@@ -262,7 +282,31 @@ export function createReader(input, options = {}) {
     return run;
   }
   const readText = id => readFile(join(docsDir, `${id}.md`), 'utf8').catch(() => '');
-  const dropText = id => Promise.all([rm(join(docsDir, `${id}.md`), { force: true }), rm(join(filesDir, `${id}.pdf`), { force: true })]).catch(() => {});
+  const pdfPath = record => join(filesDir, `${pdfIdOf(record)}.pdf`);
+  // The record's stored PDF, unless another record (a version) still uses it.
+  async function dropPdf(record) {
+    if (records.some(other => other !== record && other.stored && pdfIdOf(other) === pdfIdOf(record))) return;
+    await rm(pdfPath(record), { force: true }).catch(() => {});
+  }
+  // The record's text, and its stored PDF unless a version shares it.
+  const dropFiles = record => Promise.all([rm(join(docsDir, `${record.id}.md`), { force: true }).catch(() => {}), dropPdf(record)]);
+  // The documents that share a record's source (itself included), not hidden.
+  const versionsOf = record => records.filter(other => !other.removed && sourceKey(other) === sourceKey(record));
+  // A new version of `from`: the same title and source (folder file, link, attachment key, stored PDF),
+  // added now, no text yet. Converted by its own job; `from` is not touched.
+  function newVersion(from) {
+    return newRecord({ source: from.source, kind: 'pdf', title: from.title, status: 'converting',
+      ...(from.source === 'folder' ? { file: from.file } : {}),
+      ...(typeof from.url === 'string' ? { url: from.url } : {}), ...(from.archiveUrl ? { archiveUrl: from.archiveUrl } : {}),
+      ...(from.attachment ? { attachment: from.attachment } : {}),
+      ...(from.stored ? { stored: true, pdfId: pdfIdOf(from) } : {}) });
+  }
+  // A fresh name for a stored PDF (a version that stores a PDF of its own while others share its old one).
+  function freePdfId() {
+    let id;
+    do id = randomBytes(8).toString('hex'); while (byId.has(id) || records.some(record => record.pdfId === id));
+    return id;
+  }
 
   function load() {
     return loaded ??= (async () => {
@@ -379,8 +423,9 @@ export function createReader(input, options = {}) {
       // that was a PDF and is now a page drops its stored PDF.
       if (result.kind && KINDS.has(result.kind)) record.kind = result.kind;
       if (record.stored && record.kind !== 'pdf') {
+        await dropPdf(record);
         delete record.stored;
-        await rm(join(filesDir, `${record.id}.pdf`), { force: true }).catch(() => {});
+        delete record.pdfId;
       }
       record.status = 'ready';
       delete record.error;
@@ -430,7 +475,7 @@ export function createReader(input, options = {}) {
       record.fileMtimeMs = read.mtimeMs;
       return read.bytes;
     }
-    return readFile(join(filesDir, `${record.id}.pdf`));
+    return readFile(pdfPath(record));
   }
 
   async function pdfLane() {
@@ -582,8 +627,10 @@ export function createReader(input, options = {}) {
       if (!pdf || record.removed === 'user') return;
       // A link to a PDF: the file is kept for a later conversion, then converted like a folder PDF.
       record.kind = 'pdf';
+      // Versions may share this record's stored PDF: a new one goes under a name of its own.
+      if (record.stored && records.some(other => other !== record && other.stored && pdfIdOf(other) === pdfIdOf(record))) record.pdfId = freePdfId();
       await mkdir(filesDir, { recursive: true });
-      await writeFile(join(filesDir, `${record.id}.pdf`), pdf);
+      await writeFile(pdfPath(record), pdf);
       record.stored = true;
       // Registers the PDF's own job (possibly on this same lane) and returns without waiting for it;
       // or leaves it waiting for the user's choice (the 'PDF conversion' setting).
@@ -627,9 +674,9 @@ export function createReader(input, options = {}) {
   // - A new PDF (or one with no text yet: failed or waiting) follows the setting; 'claude' and 'codex'
   //   only for documents added since the setting was chosen (an older one gets the local default),
   //   and only while that CLI is on the PC (else it waits, with the reason in `error`).
-  async function autoEngine(record, before) {
+  async function autoEngine(record, before, converted = false) {
     const choice = prefs.pdfEngine;
-    if (before === 'ready') return choice === 'text' ? 'text' : null;
+    if (before === 'ready' || converted) return choice === 'text' ? 'text' : null;
     if (choice === 'text') return 'text';
     if (choice === 'ask') return 'wait';
     if (!CLOUD.has(choice) || record.addedAt < prefs.pdfEngineSince) return null;
@@ -639,8 +686,10 @@ export function createReader(input, options = {}) {
   // A new or changed PDF, converted as the setting says, or left waiting for the user's choice.
   // version: a folder file's { size, mtimeMs } from the scan, recorded on a waiting document so the
   // scan leaves it alone until the file changes.
-  async function intakePdf(record, bytes = null, before = record.status, version = null) {
-    const engine = await autoEngine(record, before);
+  // converted: the PDF is a new version of a document that already has text (its folder file changed):
+  // converted on this PC, like any automatic re-conversion of a converted document.
+  async function intakePdf(record, bytes = null, before = record.status, version = null, converted = false) {
+    const engine = await autoEngine(record, before, converted);
     if (engine !== 'wait') return schedulePdf(record, engine, bytes, before);
     record.status = 'waiting';
     delete record.prior;
@@ -729,7 +778,8 @@ export function createReader(input, options = {}) {
     await load();
     if (!FILE_SOURCES.has(source)) throw bad('bad source');
     const keyed = key ? createHash('sha256').update(`${source}\n${key}`).digest('hex').slice(0, 32) : null;
-    const known = keyed && records.find(record => record.attachment === keyed && !record.removed);
+    // Already in the Reader: its newest version (2026-11-30: a conversion adds versions).
+    const known = keyed && newestOf(records.filter(record => record.attachment === keyed && !record.removed));
     if (known) return { ok: true, id: known.id, status: known.status, title: known.title, existing: true };
     if (fetch) ({ name, bytes } = await fetch());
     if (!Buffer.isBuffer(bytes) || !bytes.length) throw bad('empty file');
@@ -740,7 +790,7 @@ export function createReader(input, options = {}) {
     if (!kind) throw bad('PDF, text or Markdown files only');
     if (kind === 'pdf' && !pdf) throw bad('not a PDF');
     const attachment = keyed ?? createHash('sha256').update(bytes).digest('hex').slice(0, 32);
-    const existing = records.find(record => record.attachment === attachment && !record.removed);
+    const existing = newestOf(records.filter(record => record.attachment === attachment && !record.removed));
     if (existing) return { ok: true, id: existing.id, status: existing.status, title: existing.title, existing: true };
     const title = clean.replace(/\.(pdf|txt|md|markdown)$/i, '').trim() || (kind === 'pdf' ? 'PDF' : 'Untitled');
     const ext = (/\.([a-z0-9]{1,8})$/i.exec(clean)?.[1] ?? kind).toLowerCase();
@@ -766,11 +816,13 @@ export function createReader(input, options = {}) {
 
   const fileTitle = rel => rel.split('/').at(-1).replace(/\.(pdf|txt|md|markdown)$/i, '') || 'Untitled';
 
-  async function intakeFile(rel, entry, record) {
+  // versionOf (2026-11-30): the file of this converted document changed; its new content becomes a new
+  // version and the document keeps its text (never overwrite a transcription).
+  async function intakeFile(rel, entry, record, { versionOf = null } = {}) {
     if (entry.size > MAX_FILE_BYTES) {
-      record ??= newRecord({ source: 'folder', file: rel, kind: entry.kind, title: fileTitle(rel), status: 'failed' });
+      record ??= versionOf ? newVersion(versionOf) : newRecord({ source: 'folder', file: rel, kind: entry.kind, title: fileTitle(rel), status: 'failed' });
       delete record.removed;
-      await dropText(record.id);
+      await dropFiles(record);
       Object.assign(record, { status: 'failed', error: 'file over 50 MB', length: 0, position: 0, engine: null,
         fileSize: entry.size, fileMtimeMs: entry.mtimeMs, updatedAt: now() });
       save();
@@ -788,7 +840,7 @@ export function createReader(input, options = {}) {
       return;
     }
     retries.delete(rel);
-    record ??= newRecord({ source: 'folder', file: rel, kind: entry.kind, title: fileTitle(rel), status: 'converting' });
+    record ??= versionOf ? newVersion(versionOf) : newRecord({ source: 'folder', file: rel, kind: entry.kind, title: fileTitle(rel), status: 'converting' });
     const before = record.removed === 'deleted' || !record.length ? 'converting' : record.status;
     delete record.removed;
     record.kind = entry.kind;
@@ -798,7 +850,7 @@ export function createReader(input, options = {}) {
       // PDFs do not all sit in memory.
       read = null;
       if (before === 'converting') record.status = 'converting';
-      await intakePdf(record, null, before, { size: entry.size, mtimeMs: entry.mtimeMs });
+      await intakePdf(record, null, before, { size: entry.size, mtimeMs: entry.mtimeMs }, !!versionOf);
       return;
     }
     record.status = 'converting';
@@ -818,7 +870,7 @@ export function createReader(input, options = {}) {
     record.status = 'failed';
     record.error = 'file deleted';
     record.updatedAt = now();
-    await dropText(record.id);
+    await dropFiles(record);
     log(`folder file gone id=${record.id}`);
     save();
   }
@@ -833,19 +885,45 @@ export function createReader(input, options = {}) {
     try { await mkdir(folderRoot, { recursive: true }); } catch { return; }
     const { files, incomplete } = await scanFolder(folderRoot);
     if (!watcher) watchFolder();
+    // Each file's documents: one, or its versions (2026-11-30). The newest shown one stands for the file.
     const known = new Map();
-    for (const record of records) if (record.source === 'folder') known.set(record.file, record);
+    for (const record of records) {
+      if (record.source !== 'folder') continue;
+      if (!known.has(record.file)) known.set(record.file, []);
+      known.get(record.file).push(record);
+    }
     for (const [rel, entry] of files) {
-      const record = known.get(rel);
-      if (record?.removed === 'user' || (record && jobs.has(record.id))) continue;
-      if (record && !record.removed && record.fileSize === entry.size && record.fileMtimeMs === entry.mtimeMs) continue;
+      const versions = known.get(rel) ?? [];
+      if (versions.some(record => jobs.has(record.id))) continue;
+      const live = versions.filter(record => !record.removed);
+      // Hidden by Remove (an older app) and nothing else shown: left hidden.
+      if (!live.length && versions.some(record => record.removed === 'user')) continue;
+      const newest = newestOf(live);
+      if (newest && newest.fileSize === entry.size && newest.fileMtimeMs === entry.mtimeMs) continue;
       const retry = retries.get(rel);
       if (retry && now() < retry.at) continue;
-      await intakeFile(rel, entry, record);
+      if (newest && entry.kind === 'pdf' && newest.length > 0) {
+        // A converted PDF whose file changed: a new version; every older one keeps its text.
+        await intakeFile(rel, entry, null, { versionOf: newest });
+      } else if (newest) {
+        // No text yet (waiting, failed, interrupted), or a text file: converted again in place.
+        await intakeFile(rel, entry, newest);
+      } else {
+        // A new file, or one that came back after it was deleted: its newest document comes back; the
+        // older versions (their text deleted with the file) leave the library.
+        const back = newestOf(versions.filter(record => record.removed === 'deleted'));
+        for (const old of versions) {
+          if (old === back || old.removed !== 'deleted') continue;
+          records.splice(records.indexOf(old), 1);
+          byId.delete(old.id);
+          save();
+        }
+        await intakeFile(rel, entry, back ?? undefined);
+      }
     }
-    // A file that is gone hides its document, unless its folder could not be listed this time.
+    // A file that is gone hides its documents, unless its folder could not be listed this time.
     if (incomplete.includes('') || files.size >= 5000) return;
-    for (const record of known.values()) {
+    for (const record of [...known.values()].flat()) {
       if (record.removed || files.has(record.file) || jobs.has(record.id)) continue;
       if (incomplete.some(prefix => record.file === prefix || record.file.startsWith(`${prefix}/`))) continue;
       await markDeleted(record);
@@ -876,7 +954,8 @@ export function createReader(input, options = {}) {
     const available = engines.available();
     return PDF_SETTINGS.filter(option => !CLOUD.has(option) || available[option] === true);
   }
-  const settingsAnswer = () => ({ ok: true, pdfEngine: prefs.pdfEngine, options: pdfOptions() });
+  // cloudProxy (2026-11-30): the proxy Claude and Codex runs go through ('host:port'), or null for direct.
+  const settingsAnswer = async () => ({ ok: true, pdfEngine: prefs.pdfEngine, options: pdfOptions(), cloudProxy: await cloudProxy() });
 
   // ---- Routes --------------------------------------------------------------------------------------
 
@@ -914,8 +993,10 @@ export function createReader(input, options = {}) {
       if (!/^\d{1,6}$/.test(raw) || !Number.isSafeInteger(page)) throw bad('bad page');
       const shown = records.filter(record => !record.removed)
         .sort((a, b) => b.addedAt - a.addedAt || (a.id < b.id ? -1 : 1));
+      const versions = new Map();
+      for (const record of shown) versions.set(sourceKey(record), (versions.get(sourceKey(record)) ?? 0) + 1);
       return {
-        ok: true, items: shown.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(toItem),
+        ok: true, items: shown.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(record => toItem(record, versions.get(sourceKey(record)))),
         hasMore: (page + 1) * PAGE_SIZE < shown.length, total: shown.length,
         unread: shown.filter(record => !record.opened).length,
       };
@@ -924,7 +1005,8 @@ export function createReader(input, options = {}) {
     // upload converts, then opens it.
     'GET /api/reader/item': async q => {
       await load();
-      return { ok: true, item: toItem(visible(q.get('id'))) };
+      const record = visible(q.get('id'));
+      return { ok: true, item: toItem(record, versionsOf(record).length) };
     },
     // A file from the phone's Reader card (2026-11-30): the bytes as the body (application/octet-stream,
     // up to 50 MB; bridge/server.mjs reads it), the file's name in ?name=. PDF, text or Markdown.
@@ -947,7 +1029,7 @@ export function createReader(input, options = {}) {
         try { url = new URL(body.url.trim()); } catch { throw bad('not a URL'); }
         if (url.protocol !== 'https:' || url.username || url.password || body.url.length > 4096) throw bad('https links only');
         const href = stripHash(url.href);
-        const existing = records.find(record => record.source === 'link' && record.url === href);
+        const existing = newestOf(records.filter(record => record.source === 'link' && record.url === href));
         if (existing) {
           if (jobs.has(existing.id)) return { ok: true, id: existing.id };
           if (existing.removed || existing.status === 'failed') {
@@ -955,8 +1037,9 @@ export function createReader(input, options = {}) {
             Object.assign(existing, { addedAt: now(), opened: false, position: 0, length: 0, engine: null, kind: 'article' });
             delete existing.removed;
             delete existing.error;
+            await dropFiles(existing);
             delete existing.stored;
-            await dropText(existing.id);
+            delete existing.pdfId;
             scheduleLink(existing);
             save();
           }
@@ -991,21 +1074,26 @@ export function createReader(input, options = {}) {
       save();
       return { ok: true };
     },
+    // A PDF that has text is converted into a NEW version (2026-11-30, Eugene: "the new transcription
+    // should not overwrite the old one it should just add to the list of transcriptions"): the same title
+    // and source, added now, converting; the answer's id is the new version's. A PDF with no text yet
+    // (waiting for a choice, failed) is converted in place: there is nothing to overwrite.
     'POST /api/reader/convert': async (_q, body) => {
       await load();
-      const record = visible(body?.id);
+      const source = visible(body?.id);
       if (!CONVERT_ENGINES.has(body?.engine)) throw bad('unknown engine');
-      if (record.kind !== 'pdf') throw bad('PDFs only');
-      if (jobs.has(record.id) || starting.has(record.id) || record.status === 'converting') throw new ReaderError('converting', 409);
-      starting.add(record.id);
+      if (source.kind !== 'pdf') throw bad('PDFs only');
+      if (jobs.has(source.id) || starting.has(source.id) || source.status === 'converting') throw new ReaderError('converting', 409);
+      starting.add(source.id);
       try {
         if (!await engines.ready(body.engine)) throw new ReaderError('engine not available', 409);
-        log(`convert id=${record.id} engine=${body.engine}`);
-        await schedulePdf(record, body.engine);
+        const record = source.length > 0 ? newVersion(source) : source;
+        log(`convert id=${source.id} engine=${body.engine}${record === source ? '' : ` new version id=${record.id}`}`);
+        await schedulePdf(record, body.engine, null, record === source ? source.status : 'converting');
+        return { ok: true, status: 'converting', id: record.id };
       } finally {
-        starting.delete(record.id);
+        starting.delete(source.id);
       }
-      return { ok: true, status: 'converting' };
     },
     // Fetch again (2026-11-30): the site, then an existing Wayback snapshot, as on add. A failure keeps
     // the old text (a ready document stays ready, with the new reason in `error`).
@@ -1048,10 +1136,13 @@ export function createReader(input, options = {}) {
     // the error says why. A job still running for it sees removed and writes nothing more. The folder
     // scan cannot bring it back: the file is no longer in the folder (restored from the Recycle Bin, it
     // comes back as a new document).
+    // Versions (2026-11-30): only this version leaves; a folder file goes to the Recycle Bin only with the
+    // last document made from it, and a stored PDF is deleted only with the last version that uses it.
     'POST /api/reader/delete': async (_q, body) => {
       await load();
       const record = visible(body?.id);
-      if (record.source === 'folder') {
+      const others = versionsOf(record).filter(other => other !== record);
+      if (record.source === 'folder' && !others.length) {
         if (!folderRoot) throw new ReaderError('the Reader folder is not available', 409);
         try {
           await trash(folderRoot, record.file);
@@ -1063,12 +1154,12 @@ export function createReader(input, options = {}) {
         retries.delete(record.file);
       }
       record.removed = 'user';
-      await dropText(record.id);
       const at = records.indexOf(record);
       if (at >= 0) records.splice(at, 1);
       byId.delete(record.id);
+      await dropFiles(record);
       save();
-      log(`delete id=${record.id} kind=${record.kind} source=${record.source}`);
+      log(`delete id=${record.id} kind=${record.kind} source=${record.source}${others.length ? ` (${others.length} other versions kept)` : ''}`);
       return { ok: true };
     },
     // Remove (before 2026-11-30 Delete): hides the document; kept for an older app.
@@ -1078,7 +1169,7 @@ export function createReader(input, options = {}) {
       record.removed = 'user';
       record.updatedAt = now();
       // Only the library's own copy is deleted; a file in the folder is never touched.
-      await dropText(record.id);
+      await dropFiles(record);
       save();
       log(`remove id=${record.id}`);
       return { ok: true };
@@ -1095,6 +1186,8 @@ export function createReader(input, options = {}) {
     engines: () => engines.available(),
     // The 'PDF conversion' settings this bridge takes now (2026-11-30; capabilities.readerPdfEngines).
     pdfOptions,
+    // The cloud runs' proxy (2026-11-30; capabilities.readerCloudProxy).
+    cloudProxy,
     load,
     scan,
     // Starts folder intake: resolve the folder, create it if missing, watch it, scan it now and

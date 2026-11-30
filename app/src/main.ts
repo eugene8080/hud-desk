@@ -32,7 +32,7 @@ import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './c
 import { Mail, mailColumns, imageNumbers, MAIL_ACCOUNTS_KEY, MAIL_LABELS_KEY, type ReaderContent, type ReaderPdf, type ReaderSource } from './mail';
 import { Chat, ChatReader, chatColumns, CHAT_NETWORKS_KEY, CHAT_TRANSLATE_KEY } from './chat';
 import { composeText, CURSOR, CURSOR_MARK, emptyFields, hasRecipient, MAIL_FIELDS, newSendId, sendError, type ComposeField, type ComposeFields, type MailMode } from './compose';
-import { Reader, DocReader, readerColumns, readerTitle, parseReaderInput, pageForPosition, positionOfPage, linkActionLabel, byteRows, uploadProblem, choiceLabel, isCloudEngine, isConvertEngine, pdfEngineLabel, pdfSettingLabel, pdfSettingMenuLabel, pdfSettingNote, convertingText, type LinkAction } from './reader-module';
+import { Reader, DocReader, readerColumns, readerTitle, parseReaderInput, pageForPosition, positionOfPage, linkActionLabel, byteRows, uploadProblem, choiceLabel, isCloudEngine, isConvertEngine, pdfEngineLabel, pdfSettingLabel, pdfSettingMenuLabel, pdfSettingNote, convertingText, deleteFileNote, type LinkAction } from './reader-module';
 
 // 画面 576x288。上に見出し(テキスト)、下に本文(リスト or テキスト)の2段構成で統一する。
 const HEAD = { containerID: 1, containerName: 'head', xPosition: 0, yPosition: 0, width: 576, height: 36 };
@@ -2030,17 +2030,20 @@ function confirmDocument(reader: Screen, title: string, text: string, run: () =>
 // 'Converting with Claude (cloud)…' and opens the document once it is ready (double-click: the list);
 // a failure shows its reason on a page of its own.
 async function convertDocument(item: ReaderItem, engine: ReaderConvertEngine, fromPhone = false) {
+  let target = item.id;
   try {
     if (!readerDocs.choices(item).includes(engine)) throw new Error(tr('readerEngineUnavailable'));
     const result = await api.reader.convert(item.id, engine);
     if (!result.ok) throw new Error(tr('readerNotDone'));
-    item.status = 'converting';
-    item.convertingWith = engine;
+    // A PDF that had text converts into a new version (2026-11-30): the answer's id; this one keeps its
+    // text. One with no text converts in place (an older bridge sends no id: in place too).
+    target = result.id ?? item.id;
+    if (target === item.id) { item.status = 'converting'; item.convertingWith = engine; }
   } catch (e) {
     if (!fromPhone) await show({ kind: 'text', title: pdfEngineLabel(engine), text: tr('error', (e as Error).message), onBack: () => readerHome(), onClick: () => readerHome() });
     throw e;
   } finally { readerChanged(fromPhone); }
-  if (!fromPhone) await openWhenReady(item.id);
+  if (!fromPhone) await openWhenReady(target);
 }
 
 // The choice page (2026-11-30): how to convert a PDF, for a waiting one ('Ask each time') and from a
@@ -2156,7 +2159,8 @@ async function linkDocument(item: ReaderItem, action: LinkAction, fromPhone = fa
 // (and stays at either end); click picks; double-click is No. No goes `back`.
 async function askDelete(item: ReaderItem, back: () => unknown = () => readerHome()) {
   const lead = [tr('readerDeleteQuestion'), ...byteRows(readerTitle(item), 48, 2),
-    ...(item.source === 'folder' ? byteRows(tr('readerDeleteFolderNote'), 48, 2) : []), ''];
+    // A PC folder file: to the Recycle Bin with the last version made from it, else it stays (2026-11-30).
+    ...(deleteFileNote(item) ? byteRows(deleteFileNote(item), 48, 2) : []), ''];
   const yes = lead.length, no = lead.length + 1;
   let deleting = false;
   const goBack = () => { void Promise.resolve(back()).catch(e => diag((e as Error).message)); };
@@ -4164,7 +4168,8 @@ async function main() {
     readerList: page => readerDocs.list(page),
     readerChoices: item => readerDocs.choices(item),
     // The 'PDF conversion' setting (2026-11-30): null when the bridge has none.
-    pdfSetting: () => readerDocs.pdfOptions ? { value: readerDocs.pdfSetting, options: readerDocs.pdfOptions, choices: readerDocs.pdfChoices() } : null,
+    pdfSetting: () => readerDocs.pdfOptions ? { value: readerDocs.pdfSetting, options: readerDocs.pdfOptions, choices: readerDocs.pdfChoices(),
+      proxy: readerDocs.cloudProxy } : null,
     setPdfSetting: setting => setPdfSetting(setting),
     addToReader: value => addDocument(value),
     convertDocument: (item, engine) => convertDocument(item, engine, true),

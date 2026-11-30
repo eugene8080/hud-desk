@@ -9,7 +9,7 @@
 // back to "the offset of its first character". Wrapping only drops or adds white space, and the
 // Markdown table layout (fine-text.ts fitMarkdownTables: aligned, wrapped or in blocks) changes
 // table rows but keeps one line per line; so the mapping counts non-space characters, line by line.
-import { api, type ReaderConvertEngine, type ReaderDocument, type ReaderEngine, type ReaderEngines, type ReaderItem, type ReaderKind, type ReaderPdfSetting } from './api';
+import { api, type ReaderCloudProxy, type ReaderConvertEngine, type ReaderDocument, type ReaderEngine, type ReaderEngines, type ReaderItem, type ReaderKind, type ReaderPdfSetting } from './api';
 import { t, type Key } from './i18n';
 import { chatTime, phoneTimeZone } from './chat';
 import type { ReaderContent, ReaderSource } from './mail';
@@ -132,6 +132,21 @@ export function parsePdfOptions(value: unknown): ReaderPdfSetting[] | null {
   if (!Array.isArray(value)) return null;
   return PDF_SETTINGS.filter(setting => value.includes(setting));
 }
+// The settings answer's cloudProxy (2026-11-30); undefined from a bridge without it.
+export function parseCloudProxy(value: unknown): ReaderCloudProxy | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const v = value as Partial<ReaderCloudProxy>;
+  const proxy = typeof v.proxy === 'string' && /^[\w.:[\]-]{1,300}$/.test(v.proxy) ? v.proxy : null;
+  const from = v.from === 'config' || v.from === 'claude-settings' ? v.from : 'none';
+  return { proxy, from, ...(v.invalid === true ? { invalid: true } : {}) };
+}
+// The phone's line under PDF conversion: 'Claude and Codex connect through proxy 127.0.0.1:18889.'
+export const cloudProxyLine = (value: ReaderCloudProxy) => value.invalid ? t('readerPdfProxyInvalid')
+  : value.proxy ? t('readerPdfProxy', value.proxy) : t('readerPdfDirect');
+// The Delete page's line about a PC folder file (2026-11-30): to the Recycle Bin with the last version
+// made from it; else it stays for the others.
+export const deleteFileNote = (item: Pick<ReaderItem, 'source' | 'versions'>) => item.source !== 'folder' ? ''
+  : (item.versions ?? 1) > 1 ? t('readerDeleteKeepsFile') : t('readerDeleteFolderNote');
 // A GET or POST /api/reader/settings answer's setting; null when it is not one.
 export function parsePdfSetting(value: unknown): ReaderPdfSetting | null {
   const pdfEngine = (value as { pdfEngine?: unknown } | null)?.pdfEngine;
@@ -346,6 +361,8 @@ export class Reader {
   // a bridge without the setting), and the setting itself once read (null until then).
   pdfOptions: ReaderPdfSetting[] | null = null;
   pdfSetting: ReaderPdfSetting | null = null;
+  // The proxy the cloud runs go through, from the settings answer (2026-11-30); undefined: not said.
+  cloudProxy: ReaderCloudProxy | undefined = undefined;
   // True when the options changed (the phone then draws again).
   setPdfOptions(value: unknown) {
     const before = JSON.stringify(this.pdfOptions);
@@ -357,8 +374,13 @@ export class Reader {
   async readPdfSetting(): Promise<boolean> {
     if (!this.pdfOptions) return false;
     const before = this.pdfSetting;
-    try { this.pdfSetting = parsePdfSetting(await api.reader.settings()) ?? this.pdfSetting; } catch { /* kept */ }
-    return before !== this.pdfSetting;
+    const proxy = JSON.stringify(this.cloudProxy);
+    try {
+      const answer = await api.reader.settings();
+      this.pdfSetting = parsePdfSetting(answer) ?? this.pdfSetting;
+      this.cloudProxy = parseCloudProxy(answer?.cloudProxy) ?? this.cloudProxy;
+    } catch { /* kept */ }
+    return before !== this.pdfSetting || proxy !== JSON.stringify(this.cloudProxy);
   }
   // Saves a new setting on the bridge; its errors ('engine not available', 'unknown setting') reject.
   async savePdfSetting(setting: ReaderPdfSetting) {
@@ -368,6 +390,7 @@ export class Reader {
     this.pdfSetting = saved;
     const options = parsePdfOptions(answer.options);
     if (options) this.pdfOptions = options;
+    this.cloudProxy = parseCloudProxy(answer.cloudProxy) ?? this.cloudProxy;
   }
   // The settings to offer: the bridge's options, and a saved one it no longer offers (its CLI is gone)
   // so the user sees what is set.

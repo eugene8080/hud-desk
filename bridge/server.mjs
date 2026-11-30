@@ -245,8 +245,10 @@ export function createBridge({
       // readerPdfEngines (2026-11-30): the 'PDF conversion' settings this bridge takes now (local, text,
       // ask, and claude/codex while their CLI is on the PC); its presence means GET/POST
       // /api/reader/settings and the 'waiting' status exist.
+      // readerCloudProxy (2026-11-30): { proxy: 'host:port' | null, from: 'config'|'claude-settings'|'none',
+      // invalid? }: the proxy Claude and Codex conversions go through (never its credentials).
       ...(reader && { readerEngines: reader.engines(), readerArchive: true, readerPage: true, readerDelete: true, readerFiles: true,
-        readerPdfEngines: reader.pdfOptions() }) };
+        readerPdfEngines: reader.pdfOptions(), readerCloudProxy: await reader.cloudProxy() }) };
   };
   const direct = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader);
   const server = createServer(direct);

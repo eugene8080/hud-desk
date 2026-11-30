@@ -6,7 +6,8 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdtemp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { connect } from 'node:net';
+import { homedir, tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { cli } from './local-agents.mjs';
 import { runInWorker } from './reader-worker.mjs';
@@ -171,10 +172,94 @@ async function withTempFolder(work) {
   }
 }
 
-// settings: { markerPath, claude, codex, claudeModel, codexModel } from readReaderConfig.
+// ---- The cloud engines' proxy (2026-11-30) ----------------------------------------------------------
+// Eugene: "is that claude process being run within my SSH proxy ? I want it through the proxy". The
+// bridge runs from a scheduled task whose environment has no proxy; his proxy is set only in Claude
+// Code's settings.json "env" block, and whether `--safe-mode` applies that block is not documented.
+// So the bridge passes the proxy itself, in the child environment of every Claude and Codex run:
+//   1. reader.cloudProxy in bridge/config.local.json: an http(s) URL; false = direct (no proxy);
+//   2. else the env block of Claude Code's settings.json (CLAUDE_CONFIG_DIR, else ~/.claude):
+//      HTTPS_PROXY, then ALL_PROXY, then HTTP_PROXY;
+//   3. else none (direct).
+// A configured value that is not an http(s) URL blocks the cloud runs instead of going direct. Before a
+// run through a proxy, a TCP connection to its host and port must open (PROXY_CHECK_MS); if it does not,
+// the run is refused with 'proxy not reachable': never sent directly. Logs and answers carry the proxy's
+// host:port only, never a user name or password.
+export const PROXY_CHECK_MS = 3000;
+export const PROXY_KEYS = ['HTTPS_PROXY', 'ALL_PROXY', 'HTTP_PROXY'];
+export const NO_PROXY = 'localhost,127.0.0.1,::1';
+// An http(s) proxy URL -> { url, host, port, address: 'host:port' }; null for anything else.
+export function proxyFromUrl(value) {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  let url;
+  try { url = new URL(value.trim()); } catch { return null; }
+  if ((url.protocol !== 'http:' && url.protocol !== 'https:') || !url.hostname) return null;
+  const port = url.port ? Number(url.port) : url.protocol === 'https:' ? 443 : 80;
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  return { url: value.trim(), host, port, address: `${url.hostname}:${port}` };
+}
+// configured: reader.cloudProxy (undefined when absent). -> { proxy, from: 'config'|'claude-settings'|'none', invalid? }
+export async function resolveCloudProxy({ configured, settingsFile }) {
+  if (configured === false) return { proxy: null, from: 'config' };
+  if (configured !== undefined) {
+    const proxy = proxyFromUrl(configured);
+    return proxy ? { proxy, from: 'config' } : { proxy: null, from: 'config', invalid: true };
+  }
+  let env = null;
+  try { env = JSON.parse(await readFile(settingsFile, 'utf8'))?.env; } catch { /* no settings file: none */ }
+  for (const key of PROXY_KEYS) {
+    const proxy = proxyFromUrl(env?.[key]);
+    if (proxy) return { proxy, from: 'claude-settings' };
+  }
+  return { proxy: null, from: 'none' };
+}
+// The child environment of a cloud run: the bridge's own, with the proxy set under every name the
+// CLIs read (upper and lower case) and loopback left direct. Without a proxy: the bridge's own.
+export function proxyEnv(proxy, base = process.env) {
+  if (!proxy) return { ...base };
+  const url = proxy.url;
+  return { ...base, HTTPS_PROXY: url, HTTP_PROXY: url, ALL_PROXY: url, https_proxy: url, http_proxy: url, all_proxy: url,
+    NO_PROXY: NO_PROXY, no_proxy: NO_PROXY };
+}
+// Does a TCP connection to host:port open within timeoutMs?
+export function proxyReachable({ host, port }, timeoutMs = PROXY_CHECK_MS, connectFn = connect) {
+  return new Promise(resolve => {
+    let done = false;
+    const finish = ok => { if (done) return; done = true; clearTimeout(timer); socket.destroy(); resolve(ok); };
+    const socket = connectFn({ host, port });
+    const timer = setTimeout(() => finish(false), timeoutMs);
+    socket.once('connect', () => finish(true));
+    socket.once('error', () => finish(false));
+  });
+}
+const defaultClaudeSettings = () => join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'settings.json');
+
+// settings: { markerPath, claude, codex, claudeModel, codexModel, cloudProxy } from readReaderConfig.
 // commands (tests): { marker, claude, codex } as { file, args } with args put before the engine's own.
-export function createEngines(settings, { commands = {}, agentCli = cli, timeouts = {} } = {}) {
+// claudeSettingsFile, reachable, log: the proxy's source, its check and the log line (tests stub them).
+export function createEngines(settings, { commands = {}, agentCli = cli, timeouts = {}, claudeSettingsFile = defaultClaudeSettings(),
+  reachable = proxy => proxyReachable(proxy), log = () => {} } = {}) {
   const limits = { marker: MARKER_TIMEOUT_MS, agent: AGENT_TIMEOUT_MS, ...timeouts };
+  // The route is read again at most every 30 s, so a change in Claude Code's settings needs no restart.
+  let routeAt = -Infinity, route = null;
+  async function cloudRoute() {
+    if (!route || Date.now() - routeAt > 30_000) {
+      route = await resolveCloudProxy({ configured: settings.cloudProxy, settingsFile: claudeSettingsFile });
+      routeAt = Date.now();
+    }
+    return route;
+  }
+  // The environment for one cloud run, after the checks; throws EngineError when it must not run.
+  async function cloudEnv(name) {
+    const { proxy, invalid } = await cloudRoute();
+    if (invalid) throw new EngineError('reader.cloudProxy is not an http(s) URL');
+    if (proxy && !await reachable(proxy)) {
+      log(`${name} not run: proxy ${proxy.address} not reachable`);
+      throw new EngineError('proxy not reachable');
+    }
+    log(proxy ? `${name} run via proxy ${proxy.address}` : `${name} run direct (no proxy)`);
+    return proxyEnv(proxy);
+  }
   const command = (name, found) => {
     if (commands[name]) return { file: commands[name].file, prefix: commands[name].args ?? [] };
     return found ? { file: found, prefix: [] } : null;
@@ -226,12 +311,13 @@ export function createEngines(settings, { commands = {}, agentCli = cli, timeout
   async function claude(bytes) {
     const run = agentCommands().claude;
     if (!run) throw new EngineError('Claude Code is not available');
+    const env = await cloudEnv('claude');
     return withTempFolder(async root => {
       const work = join(root, 'work');
       await mkdir(work);
       await writeFile(join(work, 'document.pdf'), bytes);
       const answer = await runProcess({ file: run.file, args: [...run.prefix, ...claudeArgs({ model: settings.claudeModel })] },
-        { cwd: work, input: claudePrompt(), timeoutMs: limits.agent, keepStdout: true, name: 'Claude' });
+        { cwd: work, input: claudePrompt(), timeoutMs: limits.agent, keepStdout: true, name: 'Claude', env });
       const text = cleanAnswer(answer);
       if (!text) throw new EngineError('Claude gave no text');
       return text;
@@ -244,6 +330,7 @@ export function createEngines(settings, { commands = {}, agentCli = cli, timeout
   async function codex(bytes) {
     const run = agentCommands().codex;
     if (!run) throw new EngineError('Codex is not available');
+    const env = await cloudEnv('codex');
     const deadline = Date.now() + limits.agent;
     return withTempFolder(async root => {
       const work = join(root, 'work');
@@ -279,7 +366,7 @@ export function createEngines(settings, { commands = {}, agentCli = cli, timeout
         if (left <= 0) throw new EngineError('Codex timed out');
         const outputFile = join(out, `part-${from}.md`);
         await runProcess({ file: run.file, args: [...run.prefix, ...codexArgs({ workDir: work, outputFile, images, model: settings.codexModel })] },
-          { cwd: work, input: codexPrompt({ from, to, pages, pictures }), timeoutMs: left, name: 'Codex' });
+          { cwd: work, input: codexPrompt({ from, to, pages, pictures }), timeoutMs: left, name: 'Codex', env });
         const info = await stat(outputFile).catch(() => null);
         if (!info?.isFile()) throw new EngineError('Codex gave no text');
         parts.push(cleanAnswer(await readFile(outputFile, 'utf8')));
@@ -293,6 +380,12 @@ export function createEngines(settings, { commands = {}, agentCli = cli, timeout
 
   return {
     probeMarker,
+    // The cloud runs' route for the app (2026-11-30): { proxy: 'host:port' | null, from, invalid? }; never
+    // the proxy's user name or password.
+    async cloudProxy() {
+      const { proxy, from, invalid } = await cloudRoute();
+      return { proxy: proxy?.address ?? null, from, ...(invalid ? { invalid: true } : {}) };
+    },
     // { text, marker, claude, codex } for GET /api/capabilities; marker reads false until probed.
     available() {
       const { claude: hasClaude, codex: hasCodex } = agentCommands();

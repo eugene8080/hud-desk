@@ -379,6 +379,11 @@ export const zhHans: Record<Key, string> = {
   readerEngineTextShort: '文本',
   // The Reader list's right column while a PDF converts, '[PDF|Claude|Converting…]' (2026-11-30).
   readerConvertingShort: '转换中…',
+  // Versions and the cloud runs' proxy (2026-11-30).
+  readerDeleteKeepsFile: '电脑上的文件留给其他版本。',
+  readerPdfProxy: 'Claude 和 Codex 通过代理 {0} 连接。',
+  readerPdfDirect: 'Claude 和 Codex 直接连接（不经代理）。',
+  readerPdfProxyInvalid: 'reader.cloudProxy 不是 http(s) 网址：Claude 和 Codex 不会运行。',
   readerWaitingChoice: '等待你选择',
   readerWaitingShort: '待选择',
   readerConvertMenu: '转换…',
