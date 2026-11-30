@@ -67,6 +67,20 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC beta 1.0.135: page-size (Codex, dispatch ctx_a8485855d63c, follow-up ctx_0b38f4c3a375;
+5b36b0d, main merge eda8217, d614573; merged 7ce4dd8). Chat/Reader routes take size 1-40, Email cap 40,
+default 8; the app asks for the rows the menu font shows: Coding 7/19/21, Messaging 8/20/22, Reader
+8/21/23, Email 8/20/22 (7/19/21 with a mailbox switch), AI Chat 8/20/22 (Native/Terminus/Scientifica).
+Costs (worker): cold Beeper waits only for the requested previews + next-page lookahead; Gmail up to 40
+cold metadata GETs; IMAP reuses its index. The first coordinator merge (before AI Chat was in the branch)
+broke tsc (BRIDGE_PAGE_SIZE) and 2 AI Chat tests; that local merge was reset to origin/main (not pushed)
+and the worker merged main and fixed it. Release check now includes `npx --prefix app tsc -p app
+--noEmit`. Eugene asked about 'the eight release notes': the store description is one English text;
+the review release notes are per supported_language (Even Hub docs); suggested pasting the English note
+into every field; answer pending; they need rewriting before a submission anyway. 612 tests, 611 pass, 1
+skipped by design (after the release edits); beta 1.0.135 CLI verified 474,302 B; prototype build restored.
+NOT done: bridge restart for the page sizes (ask).
+
 2026-11-30 UTC beta 1.0.134: AI Chat by the Codex worker ai-chat-module (dispatch ctx_e3eca95d167b;
 8ffde7b on top of the Claude worker's plan 1909818; merged 559cc1e; report
 ai-chat-module/.local/ai-chat-report.md, docs/ai-chat.md). Row 0: Coding, Email, Messaging (renamed from

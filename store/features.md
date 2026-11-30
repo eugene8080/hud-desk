@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-30. Current beta: **1.0.134**. Public: **1.0.36**.
+Updated: 2026-11-30. Current beta: **1.0.135**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -90,7 +90,9 @@ Rule for every agent: each beta release updates this file in the release commit:
   reader font instead of Native text, chosen with 'Font: <name>' at the end of every list's
   long-press menu (Compare fonts), or 'Menu font' on the phone's Settings card beside 'Reader font'
   (1.0.124); separate from the reader's font, Native by default. More rows fit
-  (Native 10, Terminus 6x12 22, Scientifica 5x11 24; Chat and Reader stay at 8 a page). A cursor move
+  (Native 10, Terminus 6x12 22, Scientifica 5x11 24 rows). Since 1.0.135 every module fills them:
+  Coding 7/19/21, Messaging 8/20/22, Reader 8/21/23, Email 8/20/22 (7/19/21 with a mailbox switch),
+  AI Chat 8/20/22 items a page in Native/Terminus/Scientifica (the bridge serves 1-40). A cursor move
   redraws one picture tile (two across the middle), so it is slower than Native text (simulator
   about 11 ms against 3 ms; on G2 estimated about 2x); the busy dot steps every second in pixel lists.
 - Menus in English, 简体中文, 繁體中文, Français, Deutsch, Italiano, 日本語, 한국어 and Español, the
@@ -349,5 +351,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Chats (Beeper: WhatsApp, Signal, 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.134: AI Chat: ask Local AI (Ollama), Claude, Codex, Cursor, Gemini or OpenRouter about a document, email or chat (long-press, Ask AI…), or start a new chat from the new AI Chat module. Chat is now called Messaging. Needs the updated bridge.
+1.0.135: In a small menu font, Messaging, Reader, Email and AI Chat now fill every row (up to about 22 a page in Scientifica), like Coding. Needs the updated bridge.
 <!-- whatsnew:end -->
