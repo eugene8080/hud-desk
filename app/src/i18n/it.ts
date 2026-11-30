@@ -168,11 +168,13 @@ export const it: Record<Key, string> = {
   brightnessTitle: 'Luminosità dell\'app',
   // Phone Settings, the glasses reader card.
   readerSettingsTitle: 'Lettore degli occhiali',
-  readerFontLabel: 'Font',
+  readerFontLabel: 'Font del lettore',
+  // The phone's Menu font select (2026-11-30): the module lists' font.
+  menuFontLabel: 'Font dei menu',
   readerBackgroundLabel: 'Sfondo',
   readerHaloLabel: 'Alone: bordo scuro intorno alle lettere',
   readerInkLabel: 'Luminosità dell\'app',
-  readerSettingsNote: 'Le stesse scelte del menu del lettore sugli occhiali (tieni premuto). Sfondo e alone valgono per i font pixel.',
+  readerSettingsNote: 'Le stesse scelte dei menu sugli occhiali (tieni premuto): il font dei menu nel menu degli elenchi, gli altri in quello del lettore. Sfondo e alone valgono per i font pixel.',
   compareBack: 'Scorri per scegliere, tocca per usare, tocca due volte per tornare.',
   pageRejected: 'Gli occhiali hanno rifiutato la pagina. Scorri per riprovare.',
   textLoadFailed: 'Gli occhiali non hanno caricato il testo. Tocca per riprovare.',

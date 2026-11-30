@@ -45,8 +45,10 @@ export type PhoneDeps = {
   agentName(id: string): string;
   // The glasses reader's display (Settings tab): the long-press menu's Font, Background with its
   // Halo switch, and App Brightness. Lists and labels come from main.ts, as the glasses show them.
+  // Menu font (2026-11-30): the module lists' own font ('list-text'), set apart from the reader font.
   reader(): ReaderSettings;
   setReaderFont(id: string): Promise<void>;
+  setMenuFont(id: string): Promise<void>;
   setReaderBackground(id: string): Promise<void>;
   setReaderHalo(on: boolean): Promise<void>;
   setReaderInk(level: number): Promise<void>;
@@ -60,8 +62,10 @@ export type PhoneDeps = {
   removeDocument(item: ReaderItem): Promise<void>;
 };
 
+// font: the reader font; menuFont: the menu font. Both choose from `fonts` (Native first).
 export type ReaderSettings = {
   font: string;
+  menuFont: string;
   fonts: { id: string; label: string }[];
   background: string;
   backgrounds: { id: string; label: string }[];
@@ -152,6 +156,7 @@ export function createPhone(deps: PhoneDeps) {
       void set(select.value).finally(() => { select.blur(); renderReader(); });
     });
   readerControl('reader-font', id => deps.setReaderFont(id));
+  readerControl('menu-font', id => deps.setMenuFont(id));
   readerControl('reader-background', id => deps.setReaderBackground(id));
   readerControl('reader-ink', level => deps.setReaderInk(Number(level)));
   byId<HTMLInputElement>('reader-halo').addEventListener('change', ev => {
@@ -243,6 +248,7 @@ export function createPhone(deps: PhoneDeps) {
       }
       if (document.activeElement !== select) select.value = value;
     };
+    fill('menu-font', r.fonts, r.menuFont);
     fill('reader-font', r.fonts, r.font);
     fill('reader-background', r.backgrounds, r.background);
     fill('reader-ink', r.inks.map(n => ({ id: String(n), label: String(n) })), String(r.ink));

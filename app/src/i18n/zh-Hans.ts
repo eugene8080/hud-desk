@@ -169,11 +169,13 @@ export const zhHans: Record<Key, string> = {
   brightnessTitle: '应用亮度',
   // Phone Settings, the glasses reader card.
   readerSettingsTitle: '眼镜阅读器',
-  readerFontLabel: '字体',
+  readerFontLabel: '阅读字体',
+  // The phone's Menu font select (2026-11-30): the module lists' font.
+  menuFontLabel: '菜单字体',
   readerBackgroundLabel: '背景',
   readerHaloLabel: '光晕：文字周围的暗边',
   readerInkLabel: '应用亮度',
-  readerSettingsNote: '与眼镜阅读器长按菜单中的选项相同。背景和光晕用于像素字体。',
+  readerSettingsNote: '与眼镜上长按菜单中的选项相同：菜单字体在列表的菜单中，其他在阅读器的菜单中。背景和光晕用于像素字体。',
   compareBack: '滑动选择，单击使用，双击返回。',
   pageRejected: '眼镜拒绝了该页面。滑动重试。',
   textLoadFailed: '眼镜无法加载所选文本。单击重试。',

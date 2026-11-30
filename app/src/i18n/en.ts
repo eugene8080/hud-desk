@@ -169,11 +169,13 @@ export const en = {
   brightnessTitle: 'App Brightness',
   // Phone Settings, the glasses reader card (2026-11-29).
   readerSettingsTitle: 'Glasses reader',
-  readerFontLabel: 'Font',
+  readerFontLabel: 'Reader font',
+  // The phone's Menu font select (2026-11-30): the module lists' font.
+  menuFontLabel: 'Menu font',
   readerBackgroundLabel: 'Background',
   readerHaloLabel: 'Halo: dark edge around letters',
   readerInkLabel: 'App brightness',
-  readerSettingsNote: "The same choices as the reader's long-press menu on the glasses. Background and Halo apply to the pixel fonts.",
+  readerSettingsNote: "The same choices as the long-press menus on the glasses: Menu font in the lists' menu, the others in the reader's. Background and Halo apply to the pixel fonts.",
   compareBack: 'Swipe to choose, click to use, double-click to go back.',
   pageRejected: 'Glasses rejected the page. Swipe to retry.',
   textLoadFailed: 'Glasses could not load the selected text. Click to retry.',

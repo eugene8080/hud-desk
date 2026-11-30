@@ -266,9 +266,11 @@ test('Row zero cycles Coding, Email, Chat, then Coding in bridge capability orde
   const { chat } = chatFixture();
   const h = await moduleHarness({ capabilities: { modules: ['chat', 'email', 'coding'] }, mail: mailFixture().fixture, chat });
   assert.deepEqual([...h.phone().modules().offered], ['coding', 'email', 'chat']);
-  for (const name of ['Email', 'Chat', 'Coding']) {
+  // Row 0's button carries the module's unread count (2026-11-30): the fixture mail is unread, five
+  // of the ten chats are; no Coding session is unread.
+  for (const [name, button] of [['Email', '[Email 1]'], ['Chat', '[Chat 5]'], ['Coding', '[Coding]']]) {
     await h.tap(); await h.debounce();
-    assert.ok(container(h, 'head').content.startsWith(`[${name}]`));
+    assert.ok(container(h, 'head').content.startsWith(button), container(h, 'head').content);
     assert.equal(h.storage.get('module'), name.toLowerCase());
   }
 });
@@ -276,7 +278,10 @@ test('Row zero cycles Coding, Email, Chat, then Coding in bridge capability orde
 test('Chat list uses eight rows, unread markers and a saved filter shared with the phone', async () => {
   const { chat, lists, networks } = chatFixture();
   const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat' }, chat });
-  assert.match(container(h, 'menu-count').content, /5 unread chats/);
+  // Row 0: the unread count on the button, the page's range on the right (this fixture bridge sends
+  // no total, as a bridge before 2026-11-30: the range alone).
+  assert.match(container(h, 'head').content, /^\[Chat 5\]\s+HUD Desk/);
+  assert.equal(container(h, 'menu-count').content.trim(), '1-8');
   assert.match(container(h, 'body').content, /Sample group 8/);
   assert.doesNotMatch(container(h, 'body').content, /Sample group 9/);
   assert.match(container(h, 'menu-cursor').content.split('\n')[2], /\//);
@@ -284,6 +289,7 @@ test('Chat list uses eight rows, unread markers and a saved filter shared with t
   for (let i = 0; i < 10; i++) await h.scroll('down');
   assert.match(container(h, 'body').content, /Sample group 9/);
   assert.equal(lists.at(-1).page, 1);
+  assert.equal(container(h, 'menu-count').content.trim(), '9-10');
   await h.pickRow(1);
   assert.match(container(h, 'body').content, /\[x\] Signal/);
   await h.pickRow(2);
@@ -348,12 +354,13 @@ test('Chat filter on the glasses: All networks while on clears every box, Done s
   assert.doesNotMatch(rows.join('\n'), /\[x\]/);
   assert.equal(h.storage.get('chat-networks'), '[]');
   assert.equal(h.phone().chatNetworkSelected('Signal'), false);
-  // Done: the Chat list with no network has the Filter row only, [None] on its right, 0 unread,
-  // and asks the bridge for nothing (Chat.list answers an empty selection itself).
+  // Done: the Chat list with no network has the Filter row only, [None] on its right, no unread count
+  // and no range, and asks the bridge for nothing (Chat.list answers an empty selection itself).
   const listed = lists.length;
   await h.pickRow(0);
   assert.match(container(h, 'menu-right').content, /\[None\]/);
-  assert.match(container(h, 'menu-count').content, /0 unread chats/);
+  assert.match(container(h, 'head').content, /^\[Chat\]\s+HUD Desk/);
+  assert.equal(container(h, 'menu-count').content.trim(), '');
   assert.doesNotMatch(container(h, 'body').content, /Sample group|unavailable/i);
   assert.equal(lists.length, listed);
   // Reopened with the saved '[]': still none; All networks from none turns every network on.
@@ -383,7 +390,7 @@ test('Chat reader opens at the newest message start and refreshes past the last 
   assert.match(h.upgrades.findLast(item => item.containerName === 'body').content, /Sample line 12\.\n\/ Synthetic refresh result\.$/);
   assert.equal(sends.length, 0);
   await h.back();
-  assert.match(container(h, 'menu-count').content, /4 unread chats/);
+  assert.match(container(h, 'head').content, /^\[Chat 4\]\s+HUD Desk/);
   assert.match(container(h, 'menu-cursor').content.split('\n')[2], /-$/);
   // A read chat is not marked again.
   await h.pickRow(2);
@@ -602,7 +609,7 @@ test('phone and glasses use the same module and label selection in both directio
   assert.deepEqual([...phone.modules().offered], ['coding', 'email']);
   await phone.setModule('email'); await h.flush();
   assert.equal(h.timeouts.size, 0);
-  assert.match(container(h, 'head').content, /^\[Email\]/);
+  assert.match(container(h, 'head').content, /^\[Email 1\]/);
   assert.equal(h.storage.get('module'), 'email');
   assert.equal(phone.selectedMailLabels().has('work:INBOX'), true);
   await phone.toggleMailLabel('work:Label_1');
@@ -703,9 +710,10 @@ test('Row zero cycles Coding, Email, Chat, Reader when the bridge offers the Rea
   const docs = readerFixture();
   const h = await moduleHarness({ capabilities: { modules: ['reader', 'chat', 'email', 'coding'] }, mail: mailFixture().fixture, chat, reader: docs.reader });
   assert.deepEqual([...h.phone().modules().offered], ['coding', 'email', 'chat', 'reader']);
-  for (const name of ['Email', 'Chat', 'Reader', 'Coding']) {
+  // Each button with its module's unread count (2026-11-30); no Coding session is unread.
+  for (const [name, button] of [['Email', '[Email 1]'], ['Chat', '[Chat 5]'], ['Reader', '[Reader 2]'], ['Coding', '[Coding]']]) {
     await h.tap(); await h.debounce();
-    assert.ok(container(h, 'head').content.startsWith(`[${name}]`), name);
+    assert.ok(container(h, 'head').content.startsWith(button), name);
     assert.equal(h.storage.get('module'), name.toLowerCase());
   }
   assert.ok(docs.calls.list.length > 0, 'the Reader list was read');
@@ -720,8 +728,9 @@ test('Reader list: eight documents a page, / never opened and - opened, [kind|wh
   const docs = readerFixture();
   docs.items[0].status = 'converting';
   const h = await readerHarness(docs);
-  assert.ok(container(h, 'head').content.startsWith('[Reader]'));
-  assert.match(container(h, 'menu-count').content, /2 unread$/);
+  // Row 0: the documents never opened on the button, this page of the eleven on the right.
+  assert.match(container(h, 'head').content, /^\[Reader 2\]\s+HUD Desk/);
+  assert.equal(container(h, 'menu-count').content.trim(), '1-8 of 11');
   const rows = readerRows(h);
   assert.deepEqual(rows.slice(0, 3), ['Field journal', 'Trail handbook', 'Station logbook']);
   assert.equal(rows.length, 8, 'eight documents on page 1');
@@ -747,6 +756,7 @@ test('Reader list: eight documents a page, / never opened and - opened, [kind|wh
   for (let i = 0; i < 9; i++) await h.scroll('down');
   assert.deepEqual(docs.calls.list.slice(-1), [1]);
   assert.deepEqual(readerRows(h), ['Note 6', 'Note 7', 'Note 8']);
+  assert.equal(container(h, 'menu-count').content.trim(), '9-11 of 11');
 });
 
 test('Reader: a document opens on the page holding its saved place, and opening a new one marks it opened', async () => {
@@ -864,7 +874,7 @@ test('Reader: Claude and Codex ask first (click converts, double-click cancels);
   await h.flush();
   assert.deepEqual(docs.calls.convert, [['doc-handbook', 'codex']]);
   // Back on the Reader list, the document converting (moving dot, 'Converting…').
-  assert.ok(container(h, 'head').content.startsWith('[Reader]'));
+  assert.ok(container(h, 'head').content.startsWith('[Reader 2]'));
   assert.equal(container(h, 'menu-right').content.split('\n')[1].trim(), '[PDF|Converting…]');
   // Marker needs no confirmation.
   docs.items[1].status = 'ready';
@@ -1100,7 +1110,7 @@ test('label picker applies voice search on release, replaces and clears queries,
   await h.back();
   assert.match(container(h, 'body').content, /12\. Field Notes/);
   await h.back();
-  assert.match(container(h, 'head').content, /^\[Email\]/);
+  assert.match(container(h, 'head').content, /^\[Email 1\]/);
   assert.equal(h.sends.length, 0);
   const noVoice = await moduleHarness({ capabilities: { voice: false, modules: ['coding', 'email'] }, storage: { module: 'email' }, mail: fixture });
   await noVoice.pickRow(1); noVoice.press(); noVoice.release(); await noVoice.flush();
@@ -1183,10 +1193,13 @@ test('Email restores its saved filter, skips account headings, and retries faile
   await h.scroll('up');
   assert.match(h.upgrades.findLast(update => update.containerName === 'body').content, /^From: First Desk/);
   await h.back();
-  assert.match(container(h, 'menu-count').content, /1 unread$/);
+  // Row 0: the unread count on the button; the range on the right (no total from this fixture).
+  assert.match(container(h, 'head').content, /^\[Email 1\]\s+HUD Desk/);
+  assert.equal(container(h, 'menu-count').content.trim(), '1-8');
   await h.pickRow(2); await h.back();
   assert.equal(attempts, 2);
-  assert.match(container(h, 'menu-count').content, /0 unread$/);
+  // Read: the button has no count, the version stays centred.
+  assert.match(container(h, 'head').content, /^\[Email\]\s+HUD Desk/);
 });
 const statusHint = h => h.upgrades.findLast(u => u.containerName === 'hint').content.trim();
 const menuItems = h => h.pages.at(-1).listObject?.[0].itemContainer.itemName || h.pages.at(-1).textObject.find(c => c.containerName === 'body').content.split('\n').map(row => row.trim().replace(/^> ?/, '').replace(/^[*/?+◇]\s+/, ''));
@@ -4678,6 +4691,72 @@ test('list font: its own saved setting, a Font row ending the list menu, Compare
   assert.deepEqual(menuRows(removed).at(-1), [1004, 'Font: Helvetica 17']);
 });
 
+// The phone's Settings card (Glasses reader) has both fonts (coordinator, 2026-11-30: "make sure that
+// the font selection is also available on the even app settings so that the user can select the font
+// separately for menu and the reader"): Menu font saves 'list-text' and redraws an open list on the
+// glasses at once; Reader font leaves the menu font alone; a glasses-side choice redraws the phone.
+test('phone Menu font: saves the menu font, redraws the glasses list, leaves the reader font alone', async () => {
+  const h = await harness(25, false, 'tap', '', 0, false, '', '', '', { storage: { 'reader-text': 'scientifica' } });
+  const phone = h.phone();
+  assert.deepEqual([phone.reader().menuFont, phone.reader().font], ['native', 'scientifica']);
+  assert.equal(phone.reader().fonts[0].id, 'native', 'Native first, as Compare fonts');
+  assert.equal(h.pages.at(-1).containerTotalNum, 6, 'native list');
+  await phone.setMenuFont('terminus'); await h.flush();
+  assert.equal(h.storage.get('list-text'), 'terminus');
+  assert.equal(h.storage.get('reader-text'), 'scientifica', 'the reader font is untouched');
+  assert.equal(h.pages.at(-1).containerTotalNum, 5, 'the list is drawn again in Terminus at once');
+  assert.deepEqual(menuRows(h).at(-1), [1004, 'Font: Terminus 6x12']);
+  assert.equal(phone.reader().menuFont, 'terminus');
+  // An id the app does not offer is refused.
+  await phone.setMenuFont('comic-sans'); await h.flush();
+  assert.equal(h.storage.get('list-text'), 'terminus');
+  // Reader font on the phone: the menu font and the list stay as they are.
+  const pages = h.pages.length;
+  await phone.setReaderFont('gohu'); await h.flush();
+  assert.equal(h.storage.get('reader-text'), 'gohu');
+  assert.equal(h.storage.get('list-text'), 'terminus');
+  assert.equal(h.pages.length, pages, 'no list redraw for the reader font');
+  // Back to Native from the phone: the aligned native list again.
+  await phone.setMenuFont('native'); await h.flush();
+  assert.equal(h.pages.at(-1).containerTotalNum, 6);
+});
+
+test('a glasses-side menu font choice redraws the phone select; the reader menu sets only the reader font', async () => {
+  const h = await listHarness('native', 25, { 'reader-text': 'scientifica' });
+  const phone = h.phone();
+  const renders = () => h.phoneCalls.filter(call => call[0] === 'render').length;
+  let before = renders();
+  // The list menu's Font row: Compare fonts on the menu font (Native, row 0); one swipe down is the
+  // largest pixel font.
+  await h.menu(1004);
+  await h.scroll('down');
+  await h.tap();
+  const first = fineExports.FONTS_BY_SIZE[0];
+  assert.equal(h.storage.get('list-text'), first);
+  assert.equal(phone.reader().menuFont, first);
+  assert.ok(renders() > before, 'the phone page is drawn again');
+  assert.equal(h.storage.get('reader-text'), 'scientifica');
+  // A phone change while the menu font's Compare fonts page is open moves its '>'.
+  await h.menu(1004);
+  const comparison = h.pages.length;
+  await phone.setMenuFont('terminus'); await h.flush();
+  assert.ok(h.pages.length > comparison, 'Compare fonts drawn again');
+  assert.equal(h.storage.get('list-text'), 'terminus');
+  await h.back();
+  // The reader menu's Font row (in a session) sets the reader font only.
+  await h.scroll('down'); await h.scroll('down'); await h.scroll('down');
+  await h.tap();
+  assert.deepEqual(menuRows(h)[0], [1101, 'Font: Scientifica 5x11']);
+  before = renders();
+  await h.menu(1101);
+  await h.scroll('up');
+  await h.tap();
+  assert.equal(h.storage.get('reader-text'), 'gohu');
+  assert.equal(h.storage.get('list-text'), 'terminus');
+  assert.deepEqual([phone.reader().font, phone.reader().menuFont], ['gohu', 'terminus']);
+  assert.ok(renders() > before);
+});
+
 test('list font layout: whole rows above and below the middle line, more rows than native text in every font', () => {
   const { fineListLayout, FINE_FONTS } = fineExports;
   for (const font of FINE_FONTS) {
@@ -4900,9 +4979,10 @@ test('Sessions toggle is the first row of Filter by Agent: a click cycles it, th
   const h = await harness();
   h.api.threads = async () => originFixture();
   await h.menu(1001);
-  // All (nothing saved): as before the toggle; row 0 counts all five sessions.
+  // All (nothing saved): as before the toggle. Row 0's range counts the list's sessions (2026-11-30:
+  // '1-4 of 4'; Hermes is not in the Coding list under All Coding Sessions).
   assert.deepEqual(shownSessions(h), ORIGIN_TITLES.slice(0, 4));
-  assert.equal(countLabel(h), '5 sessions');
+  assert.equal(countLabel(h), '1-4 of 4');
   assert.equal(rightLabel(h, 0), '[All coding sessions]');
   await h.pick(0);
   assert.deepEqual([...menuItems(h)], ['Sessions: All', 'Hermes Agent', 'All Coding Sessions ✓', 'Claude', 'Codex']);
@@ -4920,7 +5000,7 @@ test('Sessions toggle is the first row of Filter by Agent: a click cycles it, th
   // Back to the list under Orca: the two Orca sessions, '[Orca]', row 0 counts two.
   await h.back();
   assert.deepEqual(shownSessions(h), ['Orca terminal', 'Orca chat']);
-  assert.equal(countLabel(h), '2 sessions');
+  assert.equal(countLabel(h), '1-2 of 2');
   assert.equal(rightLabel(h, 0), '[Orca]');
   // With an agent: Orca and Claude together.
   await h.pick(0); await h.pick(3);
@@ -4931,7 +5011,7 @@ test('Sessions toggle is the first row of Filter by Agent: a click cycles it, th
   assert.deepEqual([...menuItems(h)], ['Sessions: Outside Orca', 'Hermes Agent', 'All Coding Sessions', 'Claude ✓', 'Codex']);
   await h.back();
   assert.deepEqual(shownSessions(h), ['Background claude']);
-  assert.equal(countLabel(h), '3 sessions');
+  assert.equal(countLabel(h), '1-1 of 1');
   assert.equal(rightLabel(h, 0), '[Outside Orca · Claude]');
   await h.pick(0); await h.pick(2);
   assert.deepEqual(shownSessions(h), ['Background claude', 'Background codex']);
@@ -4944,6 +5024,7 @@ test('Sessions toggle is the first row of Filter by Agent: a click cycles it, th
   assert.deepEqual([...menuItems(h)], ['Sessions: Orca', 'Hermes Agent ✓', 'All Coding Sessions', 'Codex', 'Claude']);
   await h.back();
   assert.deepEqual(shownSessions(h), []);
+  assert.equal(countLabel(h), '', 'no session: no range');
   assert.equal(menuItems(h).length, 2);
   assert.equal(rightLabel(h, 0), '[Orca · Hermes]');
   assert.equal(h.sends.length + h.choices.length, 0);
@@ -5037,4 +5118,116 @@ test('Sessions toggle in a pixel-font list: Filter by Agent stays a tile page an
   // The rows below change (Hermes Agent goes), drawn in the same tile page.
   assert.equal(h.pages.at(-1).containerTotalNum, 5);
   assert.ok(h.pages.length - pages <= 1);
+});
+
+// ---- Row 0 (Eugene, 2026-11-30: "for the code and email, chat, reader, menu I would like it to show at
+// the right top corner the group of sessions/emails currently shown i.e. 1-10 of 56 ... put the number
+// of unread at the left next to email/chat/sessions/reader. ie the email menu would read [Email 388]
+// HUD Desk 1.0.120. 1-10 of 16,454") ----
+const headText = h => container(h, 'head').content;
+// An Email bridge answering with a chosen total (56 threads by default), 388 unread. count: threads on
+// the page (default: a full page while threads remain); old: answer as a bridge before 2026-11-30.
+function totalMail(answer) {
+  const { fixture, requests } = mailFixture();
+  fixture.threads = async (filter, page, size = 8) => {
+    requests.push({ filter: [...filter], page, size });
+    const { total = 56, totalExact, count, old } = answer();
+    const n = count ?? Math.max(0, Math.min(size, total - page * size));
+    const items = Array.from({ length: n }, (_, i) =>
+      ({ account: 'work', id: `t${page}-${i}`, from: 'Test Desk', subject: `Thread ${page * size + i + 1}`, date: Date.now() - i, unread: true, count: 1 }));
+    return { items, hasMore: (page + 1) * size < total, unread: 388, ...(old ? {} : { total, totalExact }) };
+  };
+  return { fixture, requests };
+}
+
+test('row 0 Email: [Email 388] left and the range right, exact, a lower bound, an older bridge, a later page', async () => {
+  let state = { total: 56, totalExact: true };
+  const { fixture } = totalMail(() => state);
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'email'] }, storage: { module: 'email' }, mail: fixture });
+  assert.match(headText(h), /^\[Email 388\]\s+HUD Desk 1\.0\.12$/);
+  assert.equal(countLabel(h), '1-8 of 56');
+  // While the bridge still loads its id lists: '120+' (at least 120), never a guess.
+  state = { total: 120, totalExact: false };
+  await h.menu(1001);
+  assert.equal(countLabel(h), '1-8 of 120+');
+  // A lower bound no larger than the page says nothing more: the range alone.
+  state = { total: 5, totalExact: false, count: 8 };
+  await h.menu(1001);
+  assert.equal(countLabel(h), '1-8');
+  // An older bridge (no total): the range alone.
+  state = { total: 56, old: true };
+  await h.menu(1001);
+  assert.equal(countLabel(h), '1-8');
+  assert.match(headText(h), /^\[Email 388\]\s+HUD Desk/);
+  // Page 2: the next eight of the 56 (row 0 and Filter, then the threads: the tenth swipe turns the page).
+  state = { total: 56, totalExact: true };
+  await h.menu(1001);
+  for (let i = 0; i < 10; i++) await h.scroll('down');
+  assert.equal(countLabel(h), '9-16 of 56');
+});
+
+test('row 0 numbers in German: [E-Mail 388] and 1-8 von 16.454', async () => {
+  const { fixture } = totalMail(() => ({ total: 16454, totalExact: true }));
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'email'] }, storage: { module: 'email', lang: 'de' }, mail: fixture });
+  assert.match(headText(h), /^\[E-Mail 388\]\s+HUD Desk/);
+  assert.equal(countLabel(h), '1-8 von 16.454');
+});
+
+test('row 0 Chat: [Chat 5], an exact total, the next page, a lower bound while Beeper pages', async () => {
+  const { chat, rows } = chatFixture();
+  let exact = true, readSoFar = rows.length;
+  const list = chat.list;
+  chat.list = async (picks, page) => ({ ...await list(picks, page), total: readSoFar, totalExact: exact });
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat' }, chat });
+  assert.match(headText(h), /^\[Chat 5\]\s+HUD Desk/);
+  assert.equal(countLabel(h), '1-8 of 10');
+  for (let i = 0; i < 10; i++) await h.scroll('down');
+  assert.equal(countLabel(h), '9-10 of 10');
+  // The bridge has read 30 chats of a longer list so far: '30+'.
+  exact = false; readSoFar = 30;
+  await h.menu(1001);
+  assert.equal(countLabel(h), '9-10 of 30+');
+});
+
+test('row 0 Coding: [Coding N] counts the unread sessions of the whole list, the range follows the page', async () => {
+  const h = await harness(25);
+  // Orca's bell on three idle sessions with activity after the list was first read, one on page 2.
+  for (const i of [0, 3, 10]) Object.assign(h.threads[i], { state: 'idle', unread: true, activityAt: 100 });
+  await h.menu(1001);
+  assert.match(headText(h), /^\[Coding 3\]\s+HUD Desk/);
+  assert.equal(countLabel(h), '1-7 of 25');
+  for (let i = 0; i < 9; i++) await h.scroll('down');
+  assert.equal(countLabel(h), '8-14 of 25');
+  assert.match(headText(h), /^\[Coding 3\]/);
+  // A session that finishes unread while the list is open: the 3 s poll counts it on row 0.
+  Object.assign(h.threads[20], { state: 'idle', unread: true, activityAt: 100 });
+  const poll = [...h.timers].find(([id]) => h.intervalDelays.get(id) === 3000)[1];
+  await poll(); await h.flush();
+  assert.match(headText(h), /^\[Coding 4\]\s+HUD Desk/);
+  // An agent filter with no session: no count and no range.
+  const none = await harness(25, false, 'tap', 'gemini');
+  assert.match(headText(none), /^\[Coding\]\s+HUD Desk/);
+  assert.equal(countLabel(none), '');
+});
+
+test('row 0 in the compact menu: the button with its count, the range at the end of the row', async () => {
+  const h = await harness(25, false, 'tap', '', 0, true);
+  for (const i of [1, 2]) Object.assign(h.threads[i], { state: 'idle', unread: true, activityAt: 100 });
+  await h.menu(1001);
+  const first = container(h, 'body').content.split('\n')[0];
+  assert.match(first, /^. \[Coding 2\]\s+HUD Desk 1\.0\.12\s+1-7 of 25$/);
+});
+
+test('row 0 in a pixel font: the same button, version and range drawn in the tile', async () => {
+  const { fixture } = totalMail(() => ({ total: 56, totalExact: true }));
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'email'] }, storage: { module: 'email', 'list-text': 'terminus' }, mail: fixture });
+  assert.equal(h.pages.at(-1).containerTotalNum, 5);
+  const L = fineExports.fineListLayout('terminus');
+  // Terminus holds 22 rows: row 0 and Filter leave 20 threads a page (the bridge's most).
+  const reference = fineExports.fineListBase({ head: { button: '[Email 388]', title: 'HUD Desk 1.0.12', count: '1-20 of 56' }, rows: [] }, 'terminus');
+  const px = listScreen(h);
+  // Row 0 right of the cursor cell: every pixel as the reference draws it.
+  const band = image => { const out = []; for (let y = L.top; y < L.top + L.line; y++) for (let x = L.markerX; x < 576; x++) out.push(image[y * 576 + x] ? 1 : 0); return out.join(''); };
+  assert.ok(band(reference).includes('1'));
+  assert.equal(band(px), band(reference));
 });

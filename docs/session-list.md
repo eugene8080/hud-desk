@@ -1,5 +1,51 @@
 # Session list
 
+## Row 0: unread left, range right; Menu font on the phone (2026-11-30, unreleased)
+
+Eugene: "for the code and email, chat, reader, menu I would like it to show at the right top corner
+the group of sessions/emails currently shown i.e. 1-10 of 56. you don't need to show "sessions" at the right to
+or # of unread at right top. put the number of unread at the left left next to
+email/chat/sessions/reader. ie the email menu would read [Email 388]  HUD Desk 1.0.120.  1-10 of
+16,454." Worker row0-range.
+
+- Row 0 of every module list: `[<Module> <unread>]` left (`[Email 388]`, `[Chat 3]`, `[Reader 2]`,
+  `[Coding 4]`; `[Email]` when nothing is unread), `HUD Desk <version>` centred, and on the right the
+  items on this page and how many the list holds, `1-8 of 56` (`app/src/session-list.ts` moduleButton,
+  rangeLabel). Items are the module's rows, not the Filter rows above them. 'N sessions' and
+  'N unread' are gone from the right; a toast still takes the right side for four seconds.
+- Unread: Coding counts the sessions of the list marked `/` (all pages; the 3 s activity poll counts
+  again and rewrites row 0); Email the unread threads of the label filter; Chat the unread chats of
+  the network filter; Reader the documents never opened. More than 9,999 shows as `9,999+`.
+- Totals: Coding the sessions of the list (`codingThreads`: the Sessions setting, then the agent and
+  workspace filters); Reader the bridge's `total`; Email and Chat the bridge's new `total` and
+  `totalExact` (docs/email.md: the threads of the last `mail.windowDays` days; docs/chat.md: the chats
+  of the network filter). Not exact: `1-8 of 120+` when the lower bound is more than the page shows,
+  else `1-8`; a bridge without `total`: `1-8`; an empty list: nothing.
+- Numbers as the interface language writes them (`formatCount`, Intl.NumberFormat): `16,454`,
+  German and Italian and Spanish `16.454`, French `16 454` (Intl's U+202F becomes a plain space, which
+  every font draws). Patterns per language (`rangeOf`, `rangeOfAtLeast`, `rangeShown`): `1-10 of 56`,
+  `1-10 von 56`, `1-10 sur 56`, `1-10 di 56`, `1-10 de 56`, `1-10 / 56` (ja), `56개 중 1-10` (ko),
+  `1-10，共 56` (zh). An ASCII hyphen, as Eugene wrote it, so every pixel font has it.
+- Fit (`tests/ui-languages.test.mjs`, native widths): everyday rows (up to 99 unread sessions, 9,999+
+  mails, 999 chats or documents; the first pages of a list of up to 99,999) keep all three parts in
+  every language; widest button `[コーディング 99]` 174 px of 187, widest range
+  `1,200개 중 987-993` 181 px of 204. Past that (a deep page of a long list, `9.991-9.999 von 9.999`)
+  the version is left out and button and range never meet, as the pixel-font row 0 already did.
+- Fonts stay separate (Eugene, 2026-11-30, cancelling a one-font plan in the same brief: "I think we
+  need to go back to separating the fonts for the menus versus the reader pages ... because I do want
+  the menu pages to be faster. but this time make sure that the font selection is also available on
+  the even app settings"): the menu font (`list-text`, below) and the reader font (`reader-text`).
+  The phone's Settings card (Glasses reader) now has `Menu font` beside `Reader font` (it was `Font`),
+  the same list (Native first). Menu font saves `list-text`, as the lists' `Font:` row does, and draws
+  an open module list on the glasses again at once (a menu-font Compare fonts page moves its '>'); a
+  font chosen on the glasses redraws the phone's select. The glasses menus keep `Font: <name>` (with
+  `Menu`/`Reader` in front it would pass the 210 px menu row in several languages): in a list's menu
+  it is the menu font, in the reader's menu the reader font. Labels in nine languages (agent
+  translations): Menu font / Reader font, Menü-Font / Lese-Font, Police des menus / Police du lecteur,
+  メニューのフォント / リーダーのフォント, 메뉴 글꼴 / 리더 글꼴, 菜单字体 / 阅读字体, ...
+- Not done: G2 and phone check; the phone page shows no range; a filter picker (Filter by Agent,
+  Workspace, Label, Network) on the glasses takes a phone menu-font change at its next redraw.
+
 ## Sessions: All, Orca, Outside Orca (2026-11-30, unreleased)
 
 Eugene: "in filter by session or filter by workspace, we need a toggle to show only orca sessions or
@@ -21,7 +67,8 @@ up the sessions list". Worker session-source.
   there; a saved agent or workspace without stays listed (the agent ticked, the workspace under
   Unavailable) so it can be seen and cleared. Filter by Workspace still opens on Done (now row 1).
 - Coding list: the setting, then the agent and workspace filters (`codingThreads`). Row 0 counts the
-  sessions under the setting. Filter by Agent's right label: `[Orca]`, `[Orca · Claude]`,
+  sessions under the setting (superseded by row0-range: row 0's range and unread count the list's
+  sessions, i.e. after the agent and workspace filters too). Filter by Agent's right label: `[Orca]`, `[Orca · Claude]`,
   `[Outside Orca]`, `[Outside Orca · Claude]` (`session-list.ts` originAgentLabel: the setting whole,
   an unknown agent id shortened with '…' to fit the 242 px column).
 - Live counts, read-only through the bridge, 2026-11-30 UTC: 57 rows = Orca panes 14, Orca chat 1,
@@ -29,7 +76,7 @@ up the sessions list". Worker session-source.
   Outside Orca 30 (Hermes Agent: 12 under All and Outside Orca, 0 under Orca).
 - Not done: the Ctrl+P finder still lists every session; a G2 and phone check.
 
-## List font (2026-11-30, unreleased)
+## List font (2026-11-30, beta 1.0.120; the phone's Menu font, above)
 
 Eugene: "the main menu also gets the same option of fonts as the sessions themselves, not just the
 Native font ... add the font selection to the main menu's context menu too". Worker list-fonts.

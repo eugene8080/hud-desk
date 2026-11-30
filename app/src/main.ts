@@ -69,7 +69,7 @@ const POLL_MS = 1000;
 
 type Screen =
   | { kind: 'list'; title: string; items: string[]; module?: GlassModule; workspacePicker?: boolean; mailPicker?: { page: number; search: string }; chatPicker?: { page: number; networks: string[] }; agentPicker?: boolean; textPicker?: boolean; headings?: number[]; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; compat?: boolean; columns?: SessionColumns[]; count?: string; unread?: number; firstItem?: number; mailItems?: MailThread[]; selected?: number; paintedSelection?: number; menuFrame?: number; paintedCursor?: string; cursorWriting?: boolean; paging?: boolean; fine?: FineFont; tiles?: number[][]; fineBase?: { key: string; pixels: Uint8ClampedArray }; toast?: string; nativeOnly?: boolean; onPreviousPage?: () => unknown; onNextPage?: () => unknown; onPick: (i: number) => void; onBack?: () => void; onHold?: () => void }
-  | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; imageView?: ImageView; keysPage?: boolean; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; onClick?: () => void; onBack?: () => void; };
+  | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; onClick?: () => void; onBack?: () => void; };
 
 let bridge: EvenAppBridge;
 let current: Screen | null = null;
@@ -160,19 +160,20 @@ const replacedFont = (saved: string | null | undefined) => saved && Object.proto
 let readerText: ReaderText = 'native';
 // The small font the menu offers when native text is on (last one used).
 let smallFont: FineFont = DEFAULT_SMALL_FONT;
-// One font for lists and reading (Eugene, 2026-11-30: "I think you can unify the font menu into one
-// single one for the main menu and the sessions"): readerText draws the module lists (Coding, Email,
-// Chat, Reader) and their filter pickers too, in native text or a pixel font. 1.0.120 had a separate
-// list font, saved as 'list-text' (Native by default); it is no longer read and is cleared at start,
-// so a list font chosen in 1.0.120 gives way to the reader's font (Native unless one was chosen).
-const LEGACY_LIST_TEXT_KEY = 'list-text';
+// The menu font, 'list-text' (Eugene, 2026-11-30: "the main menu also gets the same option of fonts
+// as the sessions themselves, not just the Native font"): the module lists (Coding, Email, Chat,
+// Reader) and their filter pickers in native text (the default) or a pixel font. Its own setting, not
+// the reader's: kept separate (Eugene, 2026-11-30, after a brief one-font plan: "I do want the menu
+// pages to be faster"). Chosen with 'Font:' in the lists' long-press menu or 'Menu font' on the phone.
+let listText: ReaderText = 'native';
+const LIST_TEXT_KEY = 'list-text';
 // Rows on a list screen: native text shows ten (row 0 and nine 27 px rows); a pixel font as many as
 // fineListLayout fits (Terminus 6x12 22, Scientifica 5x11 24). Page sizes follow it.
 const NATIVE_LIST_ROWS = 10;
-const listRows = (font: ReaderText = readerText) => font === 'native' ? NATIVE_LIST_ROWS : fineListLayout(font).rows;
+const listRows = (font: ReaderText = listText) => font === 'native' ? NATIVE_LIST_ROWS : fineListLayout(font).rows;
 // Coding: row 0, Filter by Agent and Filter by Workspace, then sessions (native: seven).
-const codingPageSize = (font: ReaderText = readerText) => listRows(font) - 3;
-// Lists drawn in the pixel font: the module lists and the filter pickers (agent, workspace, label,
+const codingPageSize = (font: ReaderText = listText) => listRows(font) - 3;
+// Lists drawn in the menu font: the module lists and the filter pickers (agent, workspace, label,
 // network). Not the App Brightness list, the Ctrl+, / Ctrl+P lists or the new-session pickers.
 const pixelListScreen = (s: Screen) => s.kind === 'list' && (!!s.module || !!s.agentPicker || !!s.workspacePicker);
 let turnBackground: TurnBackground = DEFAULT_TURN_BACKGROUND;
@@ -564,8 +565,8 @@ async function show(s: Screen, reloadText = false) {
     s.tiles = undefined; // A rebuild clears every image container.
     s.menuActions = readerMenu(s);
   }
-  // A list in a pixel font is the reader's tile page: one blank swipe container and four tiles.
-  if (s.kind === 'list') s.fine = readerText !== 'native' && !s.nativeOnly && pixelListScreen(s) ? readerText : undefined;
+  // A list in the menu font is the reader's tile page: one blank swipe container and four tiles.
+  if (s.kind === 'list') s.fine = listText !== 'native' && !s.nativeOnly && pixelListScreen(s) ? listText : undefined;
   const previous = current;
   current = s;
   const content = s.kind === 'text' ? (s.voice ? voiceBodyText(s) : bodyText(s)) : '';
@@ -821,6 +822,8 @@ function showBrightness(reader: Screen | null = current, up?: Up) {
 function phoneReaderSettings() {
   return {
     font: readerText,
+    // The menu font (2026-11-30): the phone's Menu font select, from the same font list.
+    menuFont: listText,
     fonts: [{ id: 'native', label: nativeLabel() }, ...FONTS_BY_SIZE.map(f => ({ id: f, label: fineLabel(f) }))],
     background: turnBackground,
     backgrounds: TURN_BACKGROUNDS.map(b => ({ id: b, label: turnBackgroundLabel(b) })),
@@ -834,10 +837,12 @@ function phoneReaderSettings() {
 // again (a comparison's '>' moves to the new choice); other screens use it when a reader next opens.
 async function redrawReaderSettings() {
   const s = current;
-  // A list in a pixel font takes the new App brightness at once (its tiles carry the ink).
+  // A list in the menu font takes the new App brightness at once (its tiles carry the ink).
   if (s?.kind === 'list' && s.fine) { if (!s.cursorWriting) sessionCursorWrites = updateSessionCursor(s); return; }
   if (s?.kind === 'text' && !s.voice && (s.reader || s.comparison)) {
-    if (s.comparison === 'fonts') s.compareSelected = readerText === 'native' ? 0 : FONTS_BY_SIZE.indexOf(readerText) + 1;
+    // The menu font's comparison keeps its '>' on the menu font, the reader's on the reader font.
+    const font = s.listFonts ? listText : readerText;
+    if (s.comparison === 'fonts') s.compareSelected = font === 'native' ? 0 : FONTS_BY_SIZE.indexOf(font) + 1;
     if (s.comparison === 'backgrounds') s.compareSelected = Math.max(0, TURN_BACKGROUNDS.indexOf(turnBackground)) + 1;
     await show(s);
   }
@@ -849,35 +854,20 @@ async function redrawReaderSettings() {
 // unchanged (to the Ctrl+, or Ctrl+Shift+P menu when one opened the page). Opens on the current choice.
 function openComparison(reader: TextScreen, comparison: Comparison, up?: Up) {
   const back = () => { void Promise.resolve(up ? up() : show(reader)).catch(e => diag((e as Error).message)); };
-  if (comparison === 'fonts') return openFonts(back, mode => setReaderText(mode, reader));
-  // Compare backgrounds: row 0 is the Halo switch, then the options.
-  const compareSelected = Math.max(0, TURN_BACKGROUNDS.indexOf(turnBackground)) + 1;
+  const fonts = comparison === 'fonts';
+  // Compare fonts: row 0 is Native text, then the pixel fonts largest first. Compare backgrounds:
+  // row 0 is the Halo switch, then the options.
+  const compareSelected = fonts ? (readerText === 'native' ? 0 : FONTS_BY_SIZE.indexOf(readerText) + 1)
+    : Math.max(0, TURN_BACKGROUNDS.indexOf(turnBackground)) + 1;
   const screen: TextScreen = { kind: 'text', title: ' ', text: '', fine: reader.fine ?? smallFont, comparison, compareSelected, onBack: back };
   let choosing = false;
   screen.onClick = () => {
     if (choosing || current !== screen) return;
     choosing = true;
     const i = screen.compareSelected ?? 0;
-    const pick = i === 0 ? toggleHalo(screen) : chooseBackground(TURN_BACKGROUNDS[i - 1], reader);
+    const pick = fonts ? setReaderText(i === 0 ? 'native' : FONTS_BY_SIZE[i - 1], reader)
+      : i === 0 ? toggleHalo(screen) : chooseBackground(TURN_BACKGROUNDS[i - 1], reader);
     void pick.catch(e => diag((e as Error).message)).finally(() => { choosing = false; });
-  };
-  return show(screen);
-}
-
-// Compare fonts, the one font page (2026-11-30): opened by the reader menu's Font row and by
-// 'Font: <name>' in every module list's menu, and both set the same font, the one lists and reading
-// share (readerText). Row 0 is Native text, then the pixel fonts largest first; it opens with the '>'
-// on the font in use. `use` saves the marked font and shows where the page was opened from.
-function openFonts(back: () => void, use: (mode: ReaderText, screen: TextScreen) => Promise<unknown>) {
-  const compareSelected = readerText === 'native' ? 0 : FONTS_BY_SIZE.indexOf(readerText) + 1;
-  const screen: TextScreen = { kind: 'text', title: ' ', text: '', fine: readerText === 'native' ? smallFont : readerText,
-    comparison: 'fonts', compareSelected, onBack: back };
-  let choosing = false;
-  screen.onClick = () => {
-    if (choosing || current !== screen) return;
-    choosing = true;
-    const i = screen.compareSelected ?? 0;
-    void use(i === 0 ? 'native' : FONTS_BY_SIZE[i - 1], screen).catch(e => diag((e as Error).message)).finally(() => { choosing = false; });
   };
   return show(screen);
 }
@@ -1089,10 +1079,7 @@ async function chooseBackground(option: TurnBackground, reader: TextScreen) {
 // character of the current page stays on screen; the newest page stays newest.
 async function setReaderText(mode: ReaderText, screen: Screen | null = current) {
   await bridge.setLocalStorage('reader-text', mode);
-  const previousFont = readerText;
   readerText = mode;
-  // The lists use the same font (2026-11-30): their page sizes follow it.
-  relayoutLists(previousFont, mode);
   if (mode !== 'native') { smallFont = mode; await bridge.setLocalStorage('reader-font', mode); }
   phone?.render();
   const s = screen;
@@ -1437,32 +1424,48 @@ function cycleModule(screen: SessionMenuScreen) {
   }, 400);
 }
 
-// 'Font: Terminus 6x12' in a module list's long-press menu: the reader menu's label (it fits the
-// ~210 px menu row in every language, tests/ui-languages.test.mjs), naming the one font of lists and
-// reading (2026-11-30).
+// 'Font: Terminus 6x12' in a module list's long-press menu: the label the reader menu uses (it fits
+// the ~210 px menu row in every language, tests/ui-languages.test.mjs), naming the menu font. In a
+// list's menu it is the menu font, in the reader's menu the reader font; the phone, which shows both,
+// names them 'Menu font' and 'Reader font'.
 const LIST_FONT_ACTION = 1004;
 function listFontAction() {
-  const name = readerText === 'native' ? nativeLabel() : fineMenuLabel(readerText);
+  const name = listText === 'native' ? nativeLabel() : fineMenuLabel(listText);
   return { id: LIST_FONT_ACTION, label: tr('usingFont', name), run: (up?: Up) => openListFonts(up) };
 }
-// Compare fonts from a list: the reader menu's page. A swipe moves the '>', a click uses the font and
-// shows the list in it, a double-click goes back unchanged (to the Ctrl+, list when that opened the page).
+// Compare fonts for the menu font: the reader's comparison page (Native first, then the pixel fonts
+// largest first, the '>' on the menu font). A swipe moves the '>', a click uses the font and shows the
+// list in it, a double-click goes back unchanged (to the Ctrl+, list when that opened the page).
 function openListFonts(up?: Up) {
   const back = () => { void Promise.resolve(up ? up() : showModule()).catch(e => diag((e as Error).message)); };
-  return openFonts(back, async (mode, screen) => {
-    await setReaderText(mode, null);
-    if (current === screen) await showModule();
-  });
+  const compareSelected = listText === 'native' ? 0 : FONTS_BY_SIZE.indexOf(listText) + 1;
+  const screen: TextScreen = { kind: 'text', title: ' ', text: '', fine: listText === 'native' ? smallFont : listText, comparison: 'fonts', listFonts: true, compareSelected, onBack: back };
+  let choosing = false;
+  screen.onClick = () => {
+    if (choosing || current !== screen) return;
+    choosing = true;
+    const i = screen.compareSelected ?? 0;
+    void setListText(i === 0 ? 'native' : FONTS_BY_SIZE[i - 1])
+      .then(() => { if (current === screen) return showModule(); })
+      .catch(e => diag((e as Error).message)).finally(() => { choosing = false; });
+  };
+  return show(screen);
 }
-// List page sizes follow the font. After a font change the cached pages go and each module's page is
-// worked out again: Coding keeps the session under the cursor on screen, Email starts at its first
-// page (the bridge pages by the new size), Chat and Reader keep their page (eight a page).
-function relayoutLists(before: ReaderText, after: ReaderText) {
-  if (listRows(before) === listRows(after)) return;
+// Save the menu font. Page sizes follow it, so the cached pages go and each module's page is worked
+// out again: Coding keeps the session under the cursor on screen, Email starts at its first page
+// (the bridge pages by the new size), Chat and Reader keep their page (eight a page). The phone's
+// Menu font select follows (2026-11-30).
+async function setListText(mode: ReaderText) {
+  if (mode !== 'native' && !FINE_FONTS.includes(mode)) return;
+  await bridge.setLocalStorage(LIST_TEXT_KEY, mode);
+  const before = listText;
+  listText = mode;
+  phone?.render();
+  if (before === mode) return;
   moduleCache.clear();
   const coding = positions.coding, first = 3; // row 0 and the two filter rows come before the sessions
   const index = coding.page * codingPageSize(before) + Math.max(0, coding.cursor - first);
-  const size = codingPageSize(after);
+  const size = codingPageSize(mode);
   positions.coding = { page: Math.floor(index / size), cursor: coding.cursor < first ? coding.cursor : first + index % size };
   if (positions.email.page) positions.email = { page: 0, cursor: 1 };
 }
@@ -1475,7 +1478,7 @@ async function showModuleList(module: GlassModule, page: number, selected: numbe
   const index = mounted?.selected ?? selected;
   const cursor = index < 0 ? items.length - 1 : Math.min(index, items.length - 1);
   const list: SessionMenuScreen = { ...screen, kind: 'list', title: sessionHeading(), module, items, selected: cursor, paintedSelection: cursor,
-    // Every module list's long-press menu ends with the font (2026-11-30).
+    // Every module list's long-press menu ends with the menu font (2026-11-30).
     menuActions: [...(screen.menuActions ?? []), listFontAction()],
     onPick: (i) => { if (i === 0) cycleModule(list); else if (!modulePending) screen.onPick(i - 1); } };
   positions[module] = { page, cursor };
@@ -3733,8 +3736,9 @@ async function main() {
   const savedFont = await bridge.getLocalStorage('reader-font');
   smallFont = FINE_FONTS.includes(savedFont as FineFont) ? savedFont as FineFont : replacedFont(savedFont)
     ?? (readerText === 'native' ? DEFAULT_SMALL_FONT : readerText);
-  // 1.0.120's separate list font: dropped (lists use the reader's font); the saved value is cleared.
-  if (await bridge.getLocalStorage(LEGACY_LIST_TEXT_KEY)) await bridge.setLocalStorage(LEGACY_LIST_TEXT_KEY, '');
+  // The menu font: a reader font id or 'native' (nothing saved: native). A removed font moves to its replacement.
+  const savedList = await bridge.getLocalStorage(LIST_TEXT_KEY);
+  listText = FINE_FONTS.includes(savedList as FineFont) ? savedList as FineFont : replacedFont(savedList) ?? 'native';
   turnBackground = parseTurnBackground(await bridge.getLocalStorage('reader-turn-bg'));
   turnHalo = await bridge.getLocalStorage(HALO_KEY) !== 'off'; // no saved choice = on
   inkLevel = parseInk(await bridge.getLocalStorage('reader-ink'));
@@ -3779,12 +3783,19 @@ async function main() {
     reader: phoneReaderSettings,
     setReaderFont: async id => {
       if (id !== 'native' && !FINE_FONTS.includes(id as FineFont)) return;
-      // setReaderText lays an open reader out again in the new font; a comparison page moves its '>';
-      // a module list on the glasses is drawn again in it (one font for lists and reading, 2026-11-30).
-      const owner = current;
-      await setReaderText(id as ReaderText, owner);
+      // setReaderText lays an open reader out again in the new font; a comparison page moves its '>'.
+      await setReaderText(id as ReaderText, current);
       if (current?.kind === 'text' && current.comparison) await redrawReaderSettings();
-      else if (current === owner && owner?.kind === 'list' && owner.module && !modulePending) await showModule();
+    },
+    // Menu font (2026-11-30): the lists' font, 'list-text', as the glasses' list menu sets it. A module
+    // list on the glasses is drawn again in it at once; the menu font's Compare fonts page moves its '>'.
+    setMenuFont: async id => {
+      if (id !== 'native' && !FINE_FONTS.includes(id as FineFont)) return;
+      const owner = current;
+      await setListText(id as ReaderText);
+      if (current !== owner) return;
+      if (owner?.kind === 'list' && owner.module && !modulePending) await showModule();
+      else if (owner?.kind === 'text' && owner.listFonts) await redrawReaderSettings();
     },
     setReaderBackground: async id => {
       if (!(TURN_BACKGROUNDS as readonly string[]).includes(id)) return;

@@ -167,11 +167,13 @@ export const de: Record<Key, string> = {
   brightnessTitle: 'App-Helligkeit',
   // Phone Settings, the glasses reader card.
   readerSettingsTitle: 'Leseansicht der Brille',
-  readerFontLabel: 'Font',
+  readerFontLabel: 'Lese-Font',
+  // The phone's Menu font select (2026-11-30): the module lists' font.
+  menuFontLabel: 'Menü-Font',
   readerBackgroundLabel: 'Stil',
   readerHaloLabel: 'Halo: dunkler Rand um die Buchstaben',
   readerInkLabel: 'App-Helligkeit',
-  readerSettingsNote: 'Dieselben Einstellungen wie im Menü der Leseansicht auf der Brille (Drücken & Halten). Stil und Halo gelten für die Pixel-Fonts.',
+  readerSettingsNote: 'Dieselben Einstellungen wie in den Menüs auf der Brille (Drücken & Halten): Menü-Font im Menü der Listen, die anderen im Menü der Leseansicht. Stil und Halo gelten für die Pixel-Fonts.',
   compareBack: 'Wischen wählt, Tippen übernimmt, Doppeltippen geht zurück.',
   pageRejected: 'Die Brille hat die Seite abgelehnt. Wische, um es erneut zu versuchen.',
   textLoadFailed: 'Die Brille konnte den Text nicht laden. Tippe, um es erneut zu versuchen.',

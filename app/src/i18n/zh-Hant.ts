@@ -170,11 +170,13 @@ export const zhHant: Record<Key, string> = {
   brightnessTitle: 'App 亮度',
   // Phone Settings, the glasses reader card.
   readerSettingsTitle: '眼鏡閱讀器',
-  readerFontLabel: '字型',
+  readerFontLabel: '閱讀字型',
+  // The phone's Menu font select (2026-11-30): the module lists' font.
+  menuFontLabel: '選單字型',
   readerBackgroundLabel: '背景',
   readerHaloLabel: '光暈：文字周圍的暗邊',
   readerInkLabel: 'App 亮度',
-  readerSettingsNote: '與眼鏡閱讀器長按選單中的選項相同。背景和光暈適用於像素字型。',
+  readerSettingsNote: '與眼鏡上長按選單中的選項相同：選單字型在清單的選單中，其他在閱讀器的選單中。背景和光暈適用於像素字型。',
   compareBack: '滑動選擇，點一下套用，點兩下返回。',
   pageRejected: '眼鏡拒絕了此頁面。滑動即可重試。',
   textLoadFailed: '眼鏡無法載入所選文字。點一下重試。',

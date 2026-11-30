@@ -168,11 +168,13 @@ export const es: Record<Key, string> = {
   brightnessTitle: 'Brillo de la app',
   // Phone Settings, the glasses reader card.
   readerSettingsTitle: 'Lector de las gafas',
-  readerFontLabel: 'Tipo de letra',
+  readerFontLabel: 'Letra del lector',
+  // The phone's Menu font select (2026-11-30): the module lists' font.
+  menuFontLabel: 'Letra de los menús',
   readerBackgroundLabel: 'Fondo',
   readerHaloLabel: 'Halo: borde oscuro alrededor de las letras',
   readerInkLabel: 'Brillo de la app',
-  readerSettingsNote: 'Las mismas opciones que el menú del lector en las gafas (mantener pulsado). El fondo y el halo se aplican a las letras de píxeles.',
+  readerSettingsNote: 'Las mismas opciones que los menús de las gafas (mantener pulsado): la letra de los menús en el menú de las listas, las demás en el del lector. El fondo y el halo se aplican a las letras de píxeles.',
   compareBack: 'Desliza para elegir, toca para usar, toca dos veces para volver.',
   pageRejected: 'Las gafas rechazaron la página. Desliza para reintentar.',
   textLoadFailed: 'Las gafas no pudieron cargar el texto. Toca para reintentar.',

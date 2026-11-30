@@ -168,11 +168,13 @@ export const ko: Record<Key, string> = {
   brightnessTitle: '앱 밝기',
   // Phone Settings, the glasses reader card.
   readerSettingsTitle: '글래스 리더',
-  readerFontLabel: '글꼴',
+  readerFontLabel: '리더 글꼴',
+  // The phone's Menu font select (2026-11-30): the module lists' font.
+  menuFontLabel: '메뉴 글꼴',
   readerBackgroundLabel: '배경',
   readerHaloLabel: '외곽: 글자 주위의 어두운 테두리',
   readerInkLabel: '앱 밝기',
-  readerSettingsNote: '글래스 리더의 길게 누르기 메뉴와 같은 설정입니다. 배경과 외곽은 픽셀 글꼴에 적용됩니다.',
+  readerSettingsNote: '글래스의 길게 누르기 메뉴와 같은 설정입니다. 메뉴 글꼴은 목록 메뉴에, 나머지는 리더 메뉴에 있습니다. 배경과 외곽은 픽셀 글꼴에 적용됩니다.',
   compareBack: '스와이프로 고르고, 탭으로 적용하고, 두 번 탭하면 돌아갑니다.',
   pageRejected: '글래스가 페이지를 거부했습니다. 스와이프하면 다시 시도합니다.',
   textLoadFailed: '글래스가 선택한 텍스트를 불러오지 못했습니다. 탭하면 다시 시도합니다.',
