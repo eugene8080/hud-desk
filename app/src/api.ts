@@ -72,13 +72,13 @@ export type Thread = { handle: string; title: string; agent: string; state: 'idl
 // A POST to messages accepts one question. Poll detail for the answer or a localized error code.
 export type AiEngineId = 'local' | 'claude' | 'codex' | 'cursor' | 'openrouter' | 'gemini';
 export type AiKeySource = 'phone' | 'file' | null;
-export type AiEngine = { id: AiEngineId; model: string; models: string[]; available: boolean };
+export type AiEngine = { id: AiEngineId; model: string; models: string[]; available: boolean; web?: boolean };
 export type AiItem = { kind: 'reader' | 'chat'; id: string } | { kind: 'email'; account: string; id: string };
 export type AiSummary = { id: string; item: AiItem | null; title: string; engine: AiEngineId; model: string; updatedAt: number };
 export type AiDetail = AiSummary & { history: { role: 'user' | 'assistant'; content: string }[];
-  working: boolean; elapsedSeconds: number | null; pending?: string; error?: string; failedQuestion?: string };
-export type AiSettings = { engines: AiEngine[]; keySources: Record<'openrouter' | 'gemini', AiKeySource> };
-export type AiSettingsUpdate = { models?: Partial<Record<AiEngineId, string>>; openRouterKey?: string | null; geminiKey?: string | null };
+  working: boolean; elapsedSeconds: number | null; pending?: string; error?: string };
+export type AiSettings = { engines: AiEngine[]; keySources: Record<'openrouter' | 'gemini' | 'local', AiKeySource> };
+export type AiSettingsUpdate = { models?: Partial<Record<AiEngineId, string>>; openRouterKey?: string | null; geminiKey?: string | null; ollamaKey?: string | null };
 export const isAiHandle = (handle: string) => handle.startsWith('ai:');
 const aiPath = (id: string) => '/api/ai/chats/' + encodeURIComponent(id);
 export type ChoiceMenu = { id: string; question: string; options: { value: string; label: string; description?: string }[] };

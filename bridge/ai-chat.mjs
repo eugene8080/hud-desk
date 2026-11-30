@@ -2,12 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AiError, createAiEngines, ENGINE_IDS } from './ai-engines.mjs';
+import { AiError, createAiEngines, ENGINE_IDS, safeAiFailure } from './ai-engines.mjs';
 
 const DEFAULT_DIR = fileURLToPath(new URL('../.local/ai-chats/', import.meta.url));
 const validId = id => typeof id === 'string' && id.length > 0 && id.length <= 512 && !/[\x00-\x1f]/.test(id);
 const chatId = /^[0-9a-f-]{36}$/;
-const KEY_FIELDS = { openrouter: 'openRouterKey', gemini: 'geminiKey' };
+const KEY_FIELDS = { openrouter: 'openRouterKey', gemini: 'geminiKey', local: 'ollamaKey' };
 const KEY_ENGINES = Object.keys(KEY_FIELDS);
 const validKey = value => typeof value === 'string' && /^[\x21-\x7e]{1,512}$/.test(value);
 const singleLine = value => String(value ?? '').replace(/\s+/g, ' ').trim();
@@ -83,10 +83,10 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
   const engines = provider ?? createAiEngines(engineOptions);
   const folder = join(dir, 'chats');
   const settingsFile = join(dir, 'settings.json');
-  const keyFile = id => join(dir, id + '-key');
+  const keyName = id => id === 'local' ? 'ollama' : id;
+  const keyFile = id => join(dir, keyName(id) + '-key');
   const records = new Map();
   const pending = new Map();
-  const errors = new Map();
   let settings = {};
   const phoneKeys = {};
   let setup;
@@ -109,7 +109,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
   async function credential(id) {
     if (!KEY_ENGINES.includes(id)) return { key: '', source: null };
     if (validKey(phoneKeys[id])) return { key: phoneKeys[id], source: 'phone' };
-    const file = join(keyDir, id + '-key.txt');
+    const file = join(keyDir, keyName(id) + '-key.txt');
     try {
       const info = await lstat(file);
       if (!info.isFile() || info.size > 1024) return { key: '', source: null };
@@ -134,12 +134,12 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     await atomic(join(folder, record.id + '.json'), JSON.stringify(record));
     records.set(record.id, record);
   };
-  const summary = ({ history, ...fields }) => fields;
+  const summary = ({ history, error, ...fields }) => fields;
   function detail(record) {
     const run = pending.get(record.id);
-    const error = errors.get(record.id);
-    return { ...record, working: !!run, elapsedSeconds: run ? Math.max(0, Math.floor((now() - run.startedAt) / 1000)) : null,
-      ...(run && { pending: run.text }), ...(error && { error: error.code, failedQuestion: error.text }) };
+    const { error, ...fields } = record;
+    return { ...fields, working: !!run, elapsedSeconds: run ? Math.max(0, Math.floor((now() - run.startedAt) / 1000)) : null,
+      ...(run ? { pending: run.text } : error ? { error: safeAiFailure({ code: error }) } : {}) };
   }
   async function create(input) {
     const engine = (await safeModels()).find(row => row.id === input?.engine && row.available);
@@ -158,22 +158,28 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     if (pending.has(id)) throw new AiError('already thinking', 409);
     if (pending.size >= 12) throw new AiError('bridge busy', 503);
     const run = { text, startedAt: now() };
-    errors.delete(id);
     pending.set(id, run);
     // The send acknowledgement is immediate. Polling works on both private HTTP and the relay,
     // even when an engine or the local GPU queue takes longer than the request timeout.
     void (async () => {
       try {
         const { key: keyForTurn } = await credential(record.engine);
-        if (KEY_ENGINES.includes(record.engine) && !keyForTurn) throw new AiError('engine unavailable', 503);
+        if (record.engine !== 'local' && KEY_ENGINES.includes(record.engine) && !keyForTurn) throw new AiError('engine unavailable', 503);
         const source = record.item ? (await context(record.item, record.title)).text : null;
         const history = [...record.history, { role: 'user', content: text }];
         const answer = await engines.answer({ id: record.engine, model: record.model, key: keyForTurn, history, source });
-        await save({ ...record, updatedAt: now(),
+        await save({ ...record, error: undefined, updatedAt: now(),
           title: record.title || (record.item ? '' : singleLine(text)),
           history: [...history, { role: 'assistant', content: answer }] });
       } catch (error) {
-        errors.set(id, { text, code: error instanceof AiError ? error.code : 'internal' });
+        const reason = safeAiFailure(error);
+        console.log(`[ai] ${record.engine} failed: ${reason}`);
+        const failed = { ...record, error: reason, updatedAt: now() };
+        try { await save(failed); }
+        catch {
+          records.set(id, failed);
+          console.log(`[ai] ${record.engine} failed: could not save reason`);
+        }
       } finally { pending.delete(id); }
     })();
     return { sent: text };
@@ -255,7 +261,6 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
       records.delete(id);
       try { await rm(join(folder, id + '.json')); }
       catch (error) { records.set(id, record); throw error; }
-      errors.delete(id);
       return { ok: true };
     });
   }

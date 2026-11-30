@@ -219,6 +219,7 @@ test('AI Chat picker rows, confirmation, provider columns and status fit all nin
   for (const lang of LANGS) inLang(lang, () => {
     const entries = engines.map(engine => ({ engine, title: 'Item', updatedAt: 1 }));
     const labels = [...ai.aiEngineRows(engines.map(id => ({ id, available: true }))).map(row => row.label),
+      ...ai.aiEngineRows([{ id: 'local', available: true, web: true }]).map(row => row.label),
       ...entries.map(ai.aiContinue), ...['aiNew', 'aiDeleteQuestion', 'readerDeleteNo', 'readerDeleteYes', 'cancel'].map(key => t(key))];
     for (const label of labels) {
       check(bytes(label) <= 48 && w('> ' + label) <= 552, `${lang} ${label}: ${bytes(label)} B, ${w(label)} px`);
@@ -235,6 +236,12 @@ test('AI Chat picker rows, confirmation, provider columns and status fit all nin
       }
     }
     check(w(t('aiThinking') + '...') + 235 + 40 + w(t('pageCounter', 12, 34)) < HINT_ROW, `${lang} AI status`);
+    for (const reason of ['model unavailable', 'provider overloaded', 'rate limited', 'authentication failed',
+      'invalid engine config', 'request rejected', 'engine timed out', 'engine did not start', 'answer too long',
+      'engine gave no answer', 'engine failed', 'web limit reached']) {
+      const label = ai.aiTurnFailure({ engine: 'openrouter', error: reason });
+      check(w(label) <= 552, `${lang} ${label}`);
+    }
   });
   assert.deepEqual(problems, []);
 });

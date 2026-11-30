@@ -845,7 +845,7 @@ test('Ask AI is available in all three source readers, with direct engine select
       assert.equal(container(h, 'body').content, opening);
       await h.menu(1120); await h.tap();
     }
-    assert.match(container(h, 'body').content, /^> Local \(Ollama\) · free[\s\S]*Claude · cloud, your plan/);
+    assert.match(container(h, 'body').content, /^> Local \(Ollama\) · free, no web[\s\S]*Claude · cloud, your plan/);
     assert.doesNotMatch(container(h, 'body').content, /Cursor|OpenRouter/);
     await h.tap();
     assert.equal(container(h, 'body').content.trim(), '');
@@ -897,9 +897,11 @@ test('AI Chat shares voice review, Bluetooth keyboard and phone composer, with w
   h.elements.get('send-reply').listeners.click();
   await h.flush();
   assert.deepEqual(h.sends.at(-1), { handle: 'ai:new', text: 'Phone question' });
-  Object.assign(fake.chats[0], { error: 'context too large', failedQuestion: 'Phone question' });
+  Object.assign(fake.chats[0], { error: 'rate limited' });
   await poll();
-  assert.match(container(h, 'body').content, /larger context window/);
+  assert.match(container(h, 'body').content, /Claude: Rate limited/);
+  assert.doesNotMatch(container(h, 'body').content, /Phone question/);
+  assert.equal(h.elements.get('reply-status').textContent, 'Claude: Rate limited');
   await h.back();
   assert.match(container(h, 'head').content, /^\[AI Chat\]/);
   assert.equal(h.elements.get('composer').hidden, true);

@@ -450,7 +450,8 @@ export function createPhone(deps: PhoneDeps) {
     if (aiSettings.keySources.gemini) {
       rows.push(button('aiGeminiModels', () => { void changeAiSettings(api.ai.geminiModels); }));
     }
-    for (const [id, field, label] of [['openrouter', 'openRouterKey', 'aiKey'], ['gemini', 'geminiKey', 'aiGeminiKey']] as const) {
+    for (const [id, field, label] of [['openrouter', 'openRouterKey', 'aiKey'], ['gemini', 'geminiKey', 'aiGeminiKey'],
+      ['local', 'ollamaKey', 'aiOllamaKey']] as const) {
       const source = aiSettings.keySources[id];
       const name = tr(label);
       const key = el('input');
@@ -458,16 +459,19 @@ export function createPhone(deps: PhoneDeps) {
       key.maxLength = 512;
       key.autocomplete = 'new-password';
       key.spellcheck = false;
-      key.placeholder = name;
+      // A fixed placeholder discloses neither the actual key nor its length. Empty input never replaces it.
+      key.placeholder = source ? '••••••••••••' : name;
       key.setAttribute('aria-label', name);
       const row = el('div', 'row');
-      row.append(key, button('aiSave', () => {
+      row.append(key, button(source ? 'aiReplaceKey' : 'aiSave', () => {
         const value = key.value.trim();
         key.value = '';
         if (value) void changeAiSettings(() => api.ai.setSettings({ [field]: value }));
       }));
+      const file = '.local/' + (id === 'local' ? 'ollama' : id) + '-key.txt';
       rows.push(row, el('p', 'note', source === 'phone' ? tr('aiKeyFromPhone', name) :
-        source === 'file' ? tr('aiKeyFromFile', name) : tr('aiKeyMissing', name)));
+        source === 'file' ? tr('aiKeyFromFile', name, file) : tr('aiKeyMissing', name)));
+      if (id === 'openrouter') rows.push(el('p', 'note', tr('aiOpenRouterWebCost')));
       if (source === 'phone') {
         const remove = button('aiRemoveKey', () => { void changeAiSettings(() => api.ai.setSettings({ [field]: null })); });
         remove.setAttribute('aria-label', `${tr('aiRemoveKey')} (${name})`);
