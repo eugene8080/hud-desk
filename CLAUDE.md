@@ -67,6 +67,12 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC bridge restarted at Eugene's request ('restart bridge', repeated after being told no bridge
+code had changed since the last restart): old supervisor 56316/server 55556/whisper 7392 (ownership: pid
+file, server parent, 8787 owner); new supervisor 65104, server 67728, whisper 69204 --vad; local healthz
+200; tailnet healthz 200 (curl needs --noproxy here; the first plain curl try failed with exit 56).
+Same code as before; the delete/refresh work still needs its own restart after merge.
+
 2026-11-30 UTC Eugene: 'the reader menu needs a refresh button to get new articles I think' -> added to
 the reader-bridge task (msg_696dd119df4c: Refresh row id 1001 in the glasses Reader list menu, a poll
 while the list shows, phone card re-read + Refresh button). He also said 'restart the bridge': no bridge
