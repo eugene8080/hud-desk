@@ -72,7 +72,11 @@ export type Thread = { handle: string; title: string; agent: string; state: 'idl
 // A POST to messages accepts one question. Poll detail for the answer or a localized error code.
 export type AiEngineId = 'local' | 'claude' | 'codex' | 'cursor' | 'openrouter' | 'gemini';
 export type AiKeySource = 'phone' | 'file' | null;
-export type AiEngine = { id: AiEngineId; model: string; models: string[]; available: boolean; web?: boolean; webEnabled?: boolean; unavailableModels?: string[] };
+export type AiGeminiPrice = { input: number; output: number; paidOnly?: boolean; long?: { above: number; input: number; output: number } };
+export type AiGeminiPricing = { source: string; asOf: string; models: Record<string, AiGeminiPrice>;
+  grounding: { perThousand: number; monthlyAllowance: number } };
+export type AiEngine = { id: AiEngineId; model: string; models: string[]; available: boolean; web?: boolean; webEnabled?: boolean;
+  unavailableModels?: string[]; pricing?: AiGeminiPricing };
 export type AiCatalogModel = { id: string; name: string; input?: number; output?: number };
 export type AiCatalog = { recommended: string[]; models: AiCatalogModel[] };
 export type AiItem = { kind: 'reader' | 'chat'; id: string } | { kind: 'email'; account: string; id: string };

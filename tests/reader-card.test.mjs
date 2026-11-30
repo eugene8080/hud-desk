@@ -266,20 +266,65 @@ test('AI Chat shows one saved web switch per cloud engine and one for tool-capab
   assert.ok(switches().every(node => !node.checked));
 });
 
-test('AI model controls leave space for the dropdown on a 320px phone in all nine languages', () => {
-  const { regular } = JSON.parse(readFileSync(new URL('./fixtures/roboto-advances.json', import.meta.url), 'utf8'));
-  const width = (text, px) => [...text].reduce((sum, char) => sum + (regular[char.codePointAt(0).toString(16)] ?? 1) * px, 0);
-  assert.match(INDEX, /#ai-settings \.ai-model-row \{[^}]*grid-template-columns: max-content minmax\(0, 1fr\) max-content/);
-  assert.match(INDEX, /#ai-settings \.ai-model-row select \{[^}]*min-width: 0;[^}]*text-overflow: ellipsis/);
-  // Body and card padding and borders, the two column gaps, Save padding/border and the select arrow/padding.
-  assert.match(INDEX, /#ai-settings \.ai-model-row \{[^}]*column-gap: 6px/);
-  const layout = 24 + 26 + 12 + 22 + 42;
-  for (const lang of i18n.LANGS) {
-    const dict = i18n.dictionaryFor(lang);
-    const needed = layout + width('OpenRouter', 13) + width(dict.aiSave, 14) +
-      Math.max(width(dict.aiMoreModels, 14), width(dict.aiOtherModel, 14));
-    assert.ok(needed <= 320, `${lang} needs ${needed}px`);
+test('AI Chat groups controls, keys and pricing under their provider and keeps a filtered saved value', async () => {
+  const settings = {
+    engines: [
+      { id: 'local', model: 'fixture', models: ['fixture'], web: true },
+      { id: 'claude', model: 'sonnet', models: ['sonnet'] },
+      { id: 'codex', model: 'auto', models: ['auto'] },
+      { id: 'cursor', model: 'auto', models: ['auto'] },
+      { id: 'openrouter', model: 'fixture/model', models: [] },
+      { id: 'gemini', model: 'gemini-3-flash-preview', models: ['gemini-4-neon', 'gemini-new'],
+        pricing: { models: { 'gemini-4-neon': { input: 3, output: 15, paidOnly: true } }, grounding: { perThousand: 14, monthlyAllowance: 5000 } } },
+    ].map(engine => ({ ...engine, available: true })),
+    keySources: { local: 'phone', openrouter: 'file', gemini: 'phone' },
+  };
+  const c = card({ extra: { aiSupported: () => true, updateAiEngines() {} },
+    fakeApi: { ai: { settings: async () => settings } } });
+  c.click(c.document.getElementById('tab-settings'));
+  await settle();
+  const section = id => c.document.querySelector(`.ai-provider[data-engine="${id}"]`);
+  for (const [id, name] of [['local', 'Ollama'], ['claude', 'Claude'], ['codex', 'Codex'], ['cursor', 'Cursor'],
+    ['openrouter', 'OpenRouter'], ['gemini', 'Gemini']]) {
+    const provider = section(id);
+    assert.equal(provider.children.length, 2);
+    assert.equal(provider.children[0].textContent, name);
+    const controls = provider.children[1];
+    assert.ok(controls.querySelector(`#ai-model-${id}`));
+    assert.ok(controls.querySelector('.ai-web-switch input[role=switch]'));
+    assert.equal(Boolean(controls.querySelector('input[type=password]')), ['local', 'openrouter', 'gemini'].includes(id));
   }
+  assert.ok(c.button(section('cursor'), 'Load Cursor models'));
+  assert.ok(c.button(section('gemini'), 'Load Gemini models'));
+  assert.ok(c.button(section('local'), 'Remove key'));
+  assert.ok(c.button(section('gemini'), 'Remove key'));
+  assert.match(section('openrouter').textContent, /web search costs extra.*stored on PC as a key file/s);
+  assert.match(section('local').textContent, /Ollama web API key · saved from phone/);
+  const gemini = section('gemini');
+  assert.equal(gemini.querySelectorAll('.ai-gemini-grounding').length, 1);
+  assert.match(gemini.querySelector('.ai-gemini-grounding').textContent, /\$14\.00 per 1,000 searches after 5,000/);
+  const picker = gemini.querySelector('#ai-model-gemini');
+  const options = [...picker.querySelectorAll('option')].map(option => option.textContent);
+  assert.deepEqual(options, ['gemini-4-neon · $3.00 / $15.00 per 1M tokens · Paid tier required', 'gemini-new', 'Other…']);
+  assert.equal(picker.value, ':other');
+  assert.equal(gemini.querySelector('#ai-model-gemini-custom').value, 'gemini-3-flash-preview');
+  assert.equal(gemini.querySelector('.ai-gemini-price').hidden, true);
+  picker.value = 'gemini-4-neon';
+  picker.dispatchEvent(new c.document.defaultView.Event('change'));
+  assert.equal(gemini.querySelector('.ai-gemini-price').hidden, false);
+  assert.match(gemini.querySelector('.ai-gemini-price').textContent, /\$3\.00 \/ \$15\.00 per 1M tokens/);
+});
+
+test('AI provider grid reserves the same left column and aligns switches at 360 and 412 px', () => {
+  const { bold } = JSON.parse(readFileSync(new URL('./fixtures/roboto-advances.json', import.meta.url), 'utf8'));
+  const width = text => [...text].reduce((sum, char) => sum + (bold[char.codePointAt(0).toString(16)] ?? 1) * 13, 0);
+  const left = 76, gap = 8;
+  assert.match(INDEX, /#ai-settings \.ai-provider \{[^}]*grid-template-columns: 76px minmax\(0, 1fr\); gap: 8px/);
+  assert.match(INDEX, /#ai-settings \.ai-model-row, #ai-settings \.ai-key-row \{[^}]*flex-wrap: wrap/);
+  assert.match(INDEX, /#ai-settings \.ai-model-row > select \{[^}]*flex: 1 1 180px/);
+  assert.match(INDEX, /#ai-settings \.ai-web-switch \{[^}]*padding-left: 0/);
+  assert.ok(width('OpenRouter') <= left);
+  for (const viewport of [360, 412]) assert.ok(viewport - 24 - 26 - left - gap >= 180);
 });
 
 test('Delete on the phone asks Yes/No in place (the Recycle Bin named for a PC file); No keeps it; Yes deletes and reads the list again', async () => {

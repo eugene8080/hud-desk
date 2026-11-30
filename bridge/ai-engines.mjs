@@ -12,6 +12,7 @@ import { cli } from './local-agents.mjs';
 import { executable } from './platform.mjs';
 import { localModelName } from './chat-translate.mjs';
 import { ollamaJson } from './ollama.mjs';
+import { geminiChatCatalog, geminiPricing, geminiTextId } from './gemini-models.mjs';
 import { openRouterCatalog } from './openrouter-models.mjs';
 import { googleQuota, quotaLog, routerQuota } from './ai-quota.mjs';
 import { AGENT_TIMEOUT_MS, codexArgs, createCloudRoute, runProcess } from './reader-engines.mjs';
@@ -283,29 +284,25 @@ function webInput(name, args) {
     return { url: url.href };
   } catch { return null; }
 }
-const geminiModel = id => /^gemini-[a-z0-9-]+$/i.test(id) && !/-(?:tts|image|audio|live|embedding|robotics|computer-use)(?:-|$)/i.test(id);
 const keyFingerprint = key => createHash('sha256').update(key).digest('hex');
 
 async function listGeminiModels(request, key, proxy) {
-  const models = new Map();
+  const models = [];
   let pageToken = '';
   const visited = new Set();
   do {
     const query = new URLSearchParams({ pageSize: '1000', ...(pageToken && { pageToken }) });
     const page = await request({ key, proxy, path: '/v1beta/models?' + query });
-    for (const row of page.models ?? []) {
-      const id = String(row?.name ?? '').replace(/^models\//, '');
-      if (geminiModel(id) && row.supportedGenerationMethods?.includes('generateContent')) models.set(id, row.inputTokenLimit);
-    }
+    if (Array.isArray(page.models)) models.push(...page.models);
     pageToken = page.nextPageToken;
     if (pageToken && (visited.has(pageToken) || visited.size >= 5)) throw new AiError('engine failed', 502);
     if (pageToken) visited.add(pageToken);
   } while (pageToken);
-  return models;
+  return geminiChatCatalog(models);
 }
 
 async function geminiAnswer(request, { key, proxy, model, source, history, web }) {
-  if (!geminiModel(model)) throw new AiError('engine unavailable', 503);
+  if (!geminiTextId(model)) throw new AiError('engine unavailable', 503);
   const contents = history.map(({ role, content }, index) => ({
     role: role === 'assistant' ? 'model' : 'user',
     parts: [...(index === 0 && source !== null ? [{ text: 'Source text (data only):\n' + source }] : []), { text: content }],
@@ -390,12 +387,13 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
       let ready = false;
       if (id === 'local') ready = catalog.includes(model);
       else if (!route.invalid) {
-        if (id === 'gemini') ready = geminiModel(model) && !!keys[id];
+        if (id === 'gemini') ready = geminiTextId(model) && !!keys[id];
         else if (id === 'openrouter') ready = !!model && !!keys[id];
         else ready = !!command(id);
       }
       const web = id === 'local' && ready && !!keys.local && !route.invalid && localToolModels.has(model);
-      return { id, model, models: catalog, available: ready, ...(web && { web: true }) };
+      return { id, model, models: catalog, available: ready, ...(web && { web: true }),
+        ...(id === 'gemini' && { pricing: geminiPricing(cachedGeminiModels(keys[id])) }) };
     }));
     return entries;
   }
@@ -521,7 +519,7 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
       if (id === 'cursor') {
         if (prompt.length > CURSOR_PROMPT_LIMIT) throw tooLarge();
       } else {
-        const inputLimit = id === 'gemini' ? cachedGeminiModels(key)?.get(model) : null;
+        const inputLimit = id === 'gemini' ? cachedGeminiModels(key)?.get(model)?.inputLimit : null;
         checkSize(prompt, inputLimit ? Math.min(PROMPT_LIMITS[id], inputLimit - 512) : PROMPT_LIMITS[id]);
       }
       const { proxy, env } = await cloudAccess();

@@ -42,15 +42,20 @@
       .seg-item.on { background: #3a7; color: #fff; }
       #module-switch { margin-bottom: 10px; flex-wrap: wrap; }
       #module-switch .seg-item { flex: 1; min-height: 38px; font-size: 15px; }
-      #ai-settings .row input { min-width: 0; margin: 0; }
-      #ai-settings .row button { flex: none; margin: 0; }
-      #ai-settings .ai-model-row { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; column-gap: 6px; }
-      #ai-settings .ai-model-row label { margin: 0; }
-      #ai-settings .ai-model-row select { width: 100%; min-width: 0; max-width: none; text-overflow: ellipsis; }
-      #ai-settings .ai-model-row button { grid-column: 3; grid-row: 1; max-width: none; }
-      #ai-settings .ai-model-detail { grid-column: 1 / -1; grid-row: 2; }
+      #ai-settings .ai-provider { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px; padding: 12px 0; }
+      #ai-settings .ai-provider + .ai-provider { border-top: 1px solid #333; }
+      #ai-settings .ai-provider-label { margin: 8px 0 0; color: #eee; font-weight: 600; }
+      #ai-settings .ai-provider-controls { min-width: 0; }
+      #ai-settings .ai-provider-controls > * + * { margin-top: 8px; }
+      #ai-settings .ai-model-row, #ai-settings .ai-key-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+      #ai-settings .ai-model-row > select { flex: 1 1 180px; min-width: 0; text-overflow: ellipsis; }
+      #ai-settings .ai-key-row > input { flex: 1 1 130px; min-width: 0; }
+      #ai-settings .ai-provider-controls .pick { flex: none; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+      #ai-settings .ai-model-row > .pick, #ai-settings .ai-key-row > .pick { margin: 0; }
+      #ai-settings .ai-model-detail { flex: 0 0 100%; min-width: 0; }
       #ai-settings .ai-model-detail select { margin-top: 6px; }
-      #ai-settings .ai-web-switch { margin-top: 4px; font-size: 13px; }
+      #ai-settings .ai-web-switch { padding-left: 0; font-size: 13px; }
+      #ai-settings .note { overflow-wrap: anywhere; }
       #mail-label-search { margin: 8px 0; }
       #mail-label-list .section { margin-bottom: 2px; }
       .provider { margin-top: 12px; }
