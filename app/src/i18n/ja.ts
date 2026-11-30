@@ -106,7 +106,7 @@ export const ja: Record<Key, string> = {
   sessionsToggle: 'セッション: {0}',
   originAll: 'すべて',
   originOrca: 'Orca',
-  originOutside: 'Orca 以外',
+  originOutside: '非 Orca',
   refreshSessions: 'セッションを更新',
   menuNewSession: '新規セッション', // upstream (newTitle)
   menuUsage: '使用量', // upstream (usageTitle)

@@ -110,7 +110,7 @@ export const zhHant: Record<Key, string> = {
   sessionsToggle: '工作階段: {0}',
   originAll: '全部',
   originOrca: 'Orca',
-  originOutside: 'Orca 以外',
+  originOutside: '非 Orca',
   refreshSessions: '重新整理工作階段',
   menuNewSession: '新工作階段',
   menuUsage: '用量',
