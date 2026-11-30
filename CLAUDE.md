@@ -65,6 +65,24 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC dispatched (run run_f2dcd8e55c36, claude workers in child worktrees under
+C:/Users/eugen/orca/workspaces/orca-glass/; briefs self-contained, no beta/bridge/push by workers):
+(1) ui-languages (dispatch ctx_7209ad633357, task task_858b1dc81bab). Eugene: 'I think we should
+mirror the even apps own language support.' App menus in Even's nine: en, zh-Hans, zh-Hant, fr,
+de, it, ja, ko, es; with nothing saved the phone's language (Automatic), saved en/ja kept; Chat
+'Yesterday'/weekday localized; every glasses string measured against its width limit; bridge
+strings listed, not translated. (2) store-languages (ctx_7784f16bbe48, task_d412004f2069).
+Eugene: 'yes, we should translate ... the app description in the different languages for the
+store.' store/description.<tag>.txt for the eight non-English languages (ja refreshed from the
+current English), taglines, store/translations.json hash test so a changed English description
+fails until re-translated. Whether the Even Hub portal takes per-language text: NOT checked.
+(3) chat-all-off (ctx_e2dfb89dd397, task_71f422376cd9). Eugene: 'when all networks is on, clicking
+on all networks should turn everything off.' Chat.toggle(null) from all -> none (saved '[]').
+NOT started: Korean (Hangul) and Simplified Chinese glyphs in the pixel fonts. They need the
+Fusion Pixel 12 px monospaced BDF release (fusion-pixel-font-12px-monospaced-bdf-v2026.11.10.zip,
+37,505,562 B, GitHub TakWolf/fusion-pixel-font, the release the zh_HK table came from); download
+asked of Eugene. All translations are agent translations; native review pending.
+
 2026-11-29 UTC beta 1.0.115 (Eugene: 'use the user phone's time zone instead. this should be
 dynamic as this app is public. would it be better to have a timezone selector on the phone rather
 than a dynamic change?'; coordinator recommended automatic, no selector). Worker chat-times
