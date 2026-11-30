@@ -164,6 +164,25 @@ const chatMessages = {
     { id: 'g1', own: false, from: 'Mira', date: now - 3 * 3600000, text: 'Mandelbrot, 1,000 iterations', media: 'Photo', image: true },
   ],
 };
+// Reader (2026-11-30): invented documents only. An article, a PDF with a table, a note, a Markdown
+// agenda converting, and a scanned PDF that failed.
+const readerTexts = {
+  trail: ['# The quiet craft of trail maintenance', '', 'Most walkers never notice a well-kept trail. The drains carry the rain away, the steps sit level, and the signs point the right way. That is the point: good maintenance disappears.',
+    '', '## Water first', '', 'Every crew learns the same rule in its first season. Water does the damage, so the work starts with water. A blocked drain sends the next storm down the path, and by spring the path is a stream bed.',
+    '', '## Small repairs, often', '', 'A loose step takes ten minutes to fix in May and a whole day in October. Crews walk their section every month and fix what they find, rather than waiting for a big repair.',
+    '', '> The best trail work is the work nobody sees.', '', 'Volunteers keep notes in a shared logbook: the date, the section, and what was done. Over a few years the logbook shows which drains block and which steps move.'].join('\n'),
+  handbook: ['# Field station handbook', '', 'Routine work on the east and north loops:', '', '| Task | Tools | Crew | Every |', '|---|---|:-:|---:|',
+    '| Clear drains | Rake, spade | 2 | 2 weeks |', '| Cut back growth | Loppers | 2 | Month |', '| Check signs | Notebook | 1 | Month |', '| Repair steps | Saw, drill | 3 | Season |',
+    '', '## Drains', '', 'Clear every drain after heavy rain and after leaf fall. Record each one in the log.'].join('\n'),
+  packing: 'Packing list for the spring survey\n\n- Notebook and two pencils\n- Survey cards (20)\n- Hand lens\n- Water and a snack\n- Rain jacket\n\nMeet at the field station at 8:30.',
+};
+const readerItems = [
+  { id: 'trail', title: 'The quiet craft of trail maintenance', kind: 'article', source: 'link', addedAt: now - 15 * 60000, status: 'ready', engine: 'readability', opened: false, position: 0, length: readerTexts.trail.length },
+  { id: 'handbook', title: 'Field station handbook', kind: 'pdf', source: 'folder', addedAt: now - 2 * 3600000, status: 'ready', engine: 'marker', opened: true, position: 0, length: readerTexts.handbook.length },
+  { id: 'packing', title: 'Packing list for the spring survey', kind: 'text', source: 'text', addedAt: now - 26 * 3600000, status: 'ready', engine: 'plain', opened: true, position: 0, length: readerTexts.packing.length },
+  { id: 'agenda', title: 'Workshop agenda', kind: 'markdown', source: 'folder', addedAt: now - 30 * 3600000, status: 'converting', engine: null, opened: false, position: 0, length: 0 },
+  { id: 'scan', title: 'Scanned station logbook', kind: 'pdf', source: 'folder', addedAt: now - 9 * 86400000, status: 'failed', engine: null, opened: false, position: 0, length: 0, error: 'scanned PDF: no text layer' },
+];
 const api = `
 const byHandle = ${JSON.stringify(byHandle)};
 const defaultThread = ${JSON.stringify(defaultThread)};
@@ -184,7 +203,7 @@ export const api={
   history:async(handle)=>{const row=byHandle[handle]||defaultThread;return {text:row.text,source:'codex-transcript',model:row.model};},
   activity:async(handle)=>({state:working.has(handle)?'working':'waiting',elapsedSeconds:working.has(handle)?83:null}),
   health:async()=>({ok:true}),
-  capabilities:async()=>({voice:true,images:true,imageRead:true,imageLabels:true,modules:['coding','email','chat'],chatFeatures:{transcribe:true,translate:true}}),
+  capabilities:async()=>({voice:true,images:true,imageRead:true,imageLabels:true,modules:['coding','email','chat','reader'],chatFeatures:{transcribe:true,translate:true},readerEngines:{text:true,marker:true,claude:true,codex:true}}),
   historyImage:async(handle,n,request={})=>view(request),
   imageIdle:async()=>({ok:true}), // 1.0.99: the viewer tells the bridge it closed (stops background reading)
   mail:{
@@ -207,6 +226,15 @@ export const api={
     image:async(chatId,messageId,request={})=>chatId==='gen'?pick(fractal,request):view(request),
     read:async()=>({ok:true}),
     send:async()=>{throw new Error('Store preview: sending is disabled.');},
+  },
+  reader:{
+    list:async(page)=>({ok:true,items:page?[]:${JSON.stringify(readerItems)},hasMore:false,total:${readerItems.length},unread:${readerItems.filter(item => !item.opened).length}}),
+    doc:async(id)=>{const row=${JSON.stringify(readerItems)}.find(item=>item.id===id);if(!row)throw new Error('not found');if(row.status==='converting')throw new Error('converting');
+      return {ok:true,id,title:row.title,text:${JSON.stringify(readerTexts)}[id]||'',engine:row.engine,position:row.position,kind:row.kind};},
+    position:async()=>({ok:true}),
+    add:async()=>{throw new Error('Store preview: adding is disabled.');},
+    convert:async()=>{throw new Error('Store preview: converting is disabled.');},
+    remove:async()=>{throw new Error('Store preview: removing is disabled.');},
   },
   transcribe:async()=>({text:'Looks good. Add a test for expired sessions, then show me the diff before merging.'}),
   say:async()=>{throw new Error('Store preview: sending is disabled.');},

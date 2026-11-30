@@ -2,12 +2,14 @@
 // Agent / Filter by Workspace selections the glasses use, and provider usage.
 // Session titles and workspace names come from the PC, so every value is set with
 // textContent, never innerHTML.
-import { api, type Thread, type Usage, type UsageLimit, type Workspace } from './api';
+import { api, type ReaderConvertEngine, type ReaderEngine, type ReaderItem, type ReaderList, type Thread, type Usage, type UsageLimit, type Workspace } from './api';
 import { orcaAgents, workspaceSections, toggleWorkspace, workspaceSummary } from './filters';
 import { formatReset, RESET_MODES, type ResetMode } from './usage-reset';
 import { t as tr, type Key } from './i18n';
 import { accountName, matchesMailLabel, type AccountLabels } from './mail';
 import { moduleLabel, type GlassModule } from './session-list';
+import { chatTime } from './chat';
+import { convertLabel, needsConfirmation, readerKindLabel, readerTitle } from './reader-module';
 
 export type Connection =
   | { state: 'connected'; ms: number }
@@ -46,6 +48,14 @@ export type PhoneDeps = {
   setReaderBackground(id: string): Promise<void>;
   setReaderHalo(on: boolean): Promise<void>;
   setReaderInk(level: number): Promise<void>;
+  // The Reader module's documents (Home tab, when Reader is the module): the list, a pasted link or
+  // text to add, and per PDF the conversions the bridge offers; Remove for every document. main.ts
+  // makes the bridge calls so the glasses' list follows.
+  readerList(page: number): Promise<ReaderList>;
+  readerChoices(item: ReaderItem): ReaderConvertEngine[];
+  addToReader(value: string): Promise<string>;
+  convertDocument(item: ReaderItem, engine: ReaderConvertEngine): Promise<void>;
+  removeDocument(item: ReaderItem): Promise<void>;
 };
 
 export type ReaderSettings = {
@@ -88,6 +98,15 @@ export function createPhone(deps: PhoneDeps) {
   let networkError = false;
   let networkRequest: Promise<void> | undefined;
   const names = new Map<string, string>();
+  // Reader card: the documents (null = not read yet), a failed read, the request in flight (a newer
+  // one wins), and the Claude/Codex/Remove choice waiting for Confirm.
+  let docs: ReaderItem[] | null = null;
+  let docsError = '';
+  let docsRequest = 0;
+  let docsLoading = false;
+  let docsTimer: ReturnType<typeof setTimeout> | undefined;
+  let confirming: { id: string; action: ReaderConvertEngine | 'remove' } | null = null;
+  let docsBusy = false;
 
   // Tabs: Home (status, filters, usage, composer) and Settings (setup and log).
   for (const [tab, page] of [['tab-home', 'page-home'], ['tab-settings', 'page-settings']] as const) {
@@ -102,6 +121,22 @@ export function createPhone(deps: PhoneDeps) {
   byId('ws-toggle').addEventListener('click', () => { workspacesOpen = !workspacesOpen; renderFilters(); });
   byId('usage-refresh').addEventListener('click', () => { void load(); });
   byId('mail-label-search').addEventListener('input', renderMail);
+  // Add to Reader: a link alone is a link, anything else text (reader-module.ts parseReaderInput).
+  byId('docs-form').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const input = byId<HTMLTextAreaElement>('docs-input');
+    const status = byId('docs-status');
+    if (docsBusy) return;
+    docsBusy = true;
+    status.textContent = tr('readerAdding');
+    try {
+      await deps.addToReader(input.value);
+      input.value = '';
+      status.textContent = tr('readerAdded');
+      void loadDocs();
+    } catch (e) { status.textContent = (e as Error).message; }
+    finally { docsBusy = false; }
+  });
   byId<HTMLSelectElement>('agent-filter').addEventListener('change', async ev => {
     const id = (ev.target as HTMLSelectElement).value;
     await deps.setProvider(id);
@@ -144,6 +179,7 @@ export function createPhone(deps: PhoneDeps) {
     mailGroups = null;
     mailLoading = mailError = false;
     resetNetworks();
+    resetDocs();
     if (c.state === 'unpaired' || c.state === 'offline') setConnOpen(true);
     if (usable) { setConnOpen(false); if (deps.modules().selected === 'coding') void load(); }
     render();
@@ -217,11 +253,17 @@ export function createPhone(deps: PhoneDeps) {
     }));
     const email = usable && selected === 'email';
     const chat = usable && selected === 'chat';
+    const reading = usable && selected === 'reader';
     byId('mail-filters-card').hidden = !email;
     byId('chat-filters-card').hidden = !chat;
+    byId('docs-card').hidden = !reading;
     byId('filters-card').hidden = byId('usage-card').hidden = !usable || selected !== 'coding';
     if (!chat) resetNetworks();
-    if (email) {
+    if (!reading) resetDocs();
+    if (reading) {
+      renderDocs();
+      if (docs === null && !docsLoading && !docsError) void loadDocs();
+    } else if (email) {
       renderMail();
       if (mailGroups === null && !mailLoading) void refreshLabels();
     } else if (chat) {
@@ -260,6 +302,110 @@ export function createPhone(deps: PhoneDeps) {
     const rows = networks.map(name => checkbox(name, deps.chatNetworkSelected(name), () => deps.toggleChatNetwork(name, networks)));
     byId('chat-network-list').replaceChildren(...(rows.length ? rows :
       [el('p', 'muted', tr(networkError ? 'chatUnavailable' : networkCatalog ? 'chatNoNetworks' : 'refreshing'))]));
+  }
+
+  // ---- Reader card ----
+  function resetDocs() {
+    docsRequest++;
+    clearTimeout(docsTimer);
+    docs = null;
+    docsError = '';
+    docsLoading = false;
+    confirming = null;
+  }
+
+  // The newest 32 documents (four bridge pages); while one converts, read again every 3 s.
+  async function loadDocs() {
+    if (deps.modules().selected !== 'reader') return;
+    const request = ++docsRequest;
+    clearTimeout(docsTimer);
+    docsLoading = true;
+    try {
+      const items: ReaderItem[] = [];
+      for (let page = 0; page < 4; page++) {
+        const result = await deps.readerList(page);
+        items.push(...result.items);
+        if (!result.hasMore) break;
+      }
+      if (request !== docsRequest) return;
+      docs = items;
+      docsError = '';
+      if (items.some(item => item.status === 'converting')) docsTimer = setTimeout(() => { void loadDocs(); }, 3000);
+    } catch (e) {
+      if (request === docsRequest) docsError = (e as Error).message || tr('readerUnavailable');
+    } finally {
+      if (request === docsRequest) { docsLoading = false; renderDocs(); }
+    }
+  }
+
+  function refreshDocs() { if (deps.modules().selected === 'reader') void loadDocs(); }
+
+  // Engine names are product names except the text layer and an archive copy.
+  const ENGINE_NAME: Partial<Record<ReaderEngine, () => string>> = {
+    marker: () => 'Marker', claude: () => 'Claude', codex: () => 'Codex', readability: () => 'Readability',
+    text: () => tr('readerEngineText'), archive: () => tr('readerEngineArchive'),
+  };
+
+  function renderDocs() {
+    const list = byId('docs-list');
+    if (!docs) {
+      list.replaceChildren(el('p', 'muted', docsError ? `${tr('readerUnavailable')}: ${docsError}` : tr('refreshing')));
+      return;
+    }
+    if (!docs.length) { list.replaceChildren(el('p', 'muted', tr('readerEmpty'))); return; }
+    list.replaceChildren(...docs.map(item => {
+      const row = el('div', 'doc');
+      // Never opened: bold, as the glasses mark it '/'.
+      row.append(el('div', `doc-title${item.opened ? '' : ' unread'}`, readerTitle(item)));
+      const state = item.status === 'converting' ? tr('readerConverting') : item.status === 'failed' ? tr('readerFailed', item.error || tr('readerNotDone')) : '';
+      const engine = item.engine ? ENGINE_NAME[item.engine]?.() ?? '' : '';
+      row.append(el('div', 'muted', [readerKindLabel(item.kind), chatTime(item.addedAt), engine, state].filter(Boolean).join(' · ')));
+      // A failed conversion of a document that still has text keeps its reason here too.
+      if (item.status === 'ready' && item.error) row.append(el('div', 'muted', tr('readerFailed', item.error)));
+      const wait = confirming?.id === item.id ? confirming.action : null;
+      if (wait) {
+        // Claude, Codex and Remove ask first (the glasses do the same on a page of their own).
+        const note = wait === 'remove' ? tr('readerRemoveNote', readerTitle(item))
+          : tr(wait === 'claude' ? 'readerSendsClaude' : 'readerSendsCodex');
+        const yes = el('button', 'doc-confirm', wait === 'remove' ? tr('readerRemove') : convertLabel(wait));
+        yes.type = 'button';
+        yes.addEventListener('click', () => { void act(item, wait); });
+        const no = el('button', '', tr('cancel'));
+        no.type = 'button';
+        no.addEventListener('click', () => { confirming = null; renderDocs(); });
+        const actions = el('div', 'doc-actions');
+        actions.append(yes, no);
+        row.append(el('p', 'muted', note), actions);
+        return row;
+      }
+      const actions = el('div', 'doc-actions');
+      const choices: (ReaderConvertEngine | 'remove')[] = [...deps.readerChoices(item), 'remove'];
+      for (const action of choices) {
+        const button = el('button', '', action === 'remove' ? tr('readerRemove') : convertLabel(action));
+        button.type = 'button';
+        button.addEventListener('click', () => {
+          if (action === 'remove' || needsConfirmation(action)) { confirming = { id: item.id, action }; renderDocs(); }
+          else void act(item, action);
+        });
+        actions.append(button);
+      }
+      row.append(actions);
+      return row;
+    }));
+  }
+
+  async function act(item: ReaderItem, action: ReaderConvertEngine | 'remove') {
+    if (docsBusy) return;
+    docsBusy = true;
+    confirming = null;
+    const status = byId('docs-status');
+    status.textContent = action === 'remove' ? '' : tr('readerConverting');
+    try {
+      if (action === 'remove') await deps.removeDocument(item);
+      else await deps.convertDocument(item, action);
+      status.textContent = action === 'remove' ? tr('readerRemoved') : tr('readerConverting');
+    } catch (e) { status.textContent = (e as Error).message; }
+    finally { docsBusy = false; void loadDocs(); }
   }
 
   async function refreshLabels() {
@@ -387,5 +533,5 @@ export function createPhone(deps: PhoneDeps) {
   // Absolute (time remaining) changes every minute; nothing else needs a timer.
   setInterval(() => { if (deps.resetMode() === 'absolute') renderUsage(); }, 60000);
 
-  return { connection, load, render, retranslate, refreshLabels };
+  return { connection, load, render, retranslate, refreshLabels, refreshDocs };
 }

@@ -46,6 +46,77 @@ function newsletterText(i: number): string {
   return ([edition, ...paragraphs].join('\n\n') + history).replace(/\n\nOn Tuesday the Field Notes Desk wrote:\n(?:>[^\n]*(?:\n|$))+$/, '');
 }
 
+// Reader documents (2026-11-30): invented text only. An article, a PDF with a table, a note, a
+// Markdown agenda and a scanned PDF that failed. Conversions, places and removals stay in memory; a
+// conversion finishes four seconds later with the same text.
+type DemoDoc = { id: string; title: string; kind: 'article' | 'pdf' | 'text' | 'markdown'; source: 'link' | 'text' | 'folder';
+  addedAt: number; engine: 'readability' | 'text' | 'marker' | 'claude' | 'codex' | 'plain' | null; opened: boolean; position: number;
+  failed?: string; text: string; convertingUntil?: number; removed?: boolean };
+const journalText = [
+  '# Keeping a field journal',
+  '',
+  'A field journal is a plain notebook that you write in while you are outside. It is not a diary. Its job is to record what you saw, where, and when, so that a reader can check it later.',
+  '',
+  '## Start every page the same way',
+  '',
+  'Write the date, the place and the weather at the top of each page. Add the time when you start and when you stop. These four facts make every later note useful.',
+  '',
+  '## Write what you see, not what you expect',
+  '',
+  'Describe the thing in front of you before you name it. Count when you can. A note such as "six small birds, brown backs, feeding in the reeds" is worth more than a confident name that turns out to be wrong.',
+  '',
+  '> Draw before you identify. The drawing makes you look.',
+  '',
+  '## Keep a list of questions',
+  '',
+  'At the back of the notebook, keep a running list of questions. Each one is a reason to come back. Mark a question with a tick when a later page answers it.',
+  '',
+  ...Array.from({ length: 12 }, (_, i) => `Week ${i + 1}. Walk the same loop and note one change: a path that is wetter, a plant that has flowered, a bird that has gone quiet. Small changes add up to a record that nobody else has.`),
+].join('\n');
+const handbookText = [
+  '# Trail maintenance handbook',
+  '',
+  'This handbook covers the routine work on the east and north loops. Each task lists the tools, the crew size and how often it is done.',
+  '',
+  '| Task | Tools | Crew | Every |',
+  '|---|---|:-:|---:|',
+  '| Clear drains | Rake, spade | 2 | 2 weeks |',
+  '| Cut back growth | Loppers | 2 | Month |',
+  '| Check signs | Notebook | 1 | Month |',
+  '| Repair steps | Saw, drill | 3 | Season |',
+  '',
+  '## Drains',
+  '',
+  'Water is the main cause of damage. Clear every drain after heavy rain and after leaf fall. A blocked drain sends water down the path, and the path becomes a stream.',
+  '',
+  '## Steps',
+  '',
+  'Check each step for a loose tread. Replace a tread that moves when you stand on its edge. Record the step number and the work done in the log.',
+  '',
+  ...Array.from({ length: 20 }, (_, i) => `Section ${i + 1}. Walk the section from the lower gate. Note the drains, the steps and the signs in order, then mark the section done on the map board at the station.`),
+].join('\n');
+const packingText = 'Packing list for the spring survey\n\n- Notebook and two pencils\n- Survey cards (20)\n- Hand lens\n- Water and a snack\n- Rain jacket\n- Map of the east loop\n\nMeet at the field station at 8:30. The survey ends at noon.';
+const agendaText = '# Workshop agenda\n\n1. Welcome and safety (10 minutes)\n2. Reading the trail map (20 minutes)\n3. Practice: one section of the north loop (60 minutes)\n4. Compare notes and questions (20 minutes)\n\nBring the packing list items. Lunch is at the station.';
+const hour = 3_600_000;
+const demoDocs: DemoDoc[] = [
+  { id: 'demo-doc-1', title: 'Keeping a field journal', kind: 'article', source: 'link', addedAt: Date.now() - 25 * 60_000, engine: 'readability', opened: false, position: 0, text: journalText },
+  { id: 'demo-doc-2', title: 'Trail maintenance handbook', kind: 'pdf', source: 'folder', addedAt: Date.now() - 3 * hour, engine: 'text', opened: true, position: handbookText.indexOf('## Steps'), text: handbookText },
+  { id: 'demo-doc-3', title: 'Packing list for the spring survey', kind: 'text', source: 'text', addedAt: Date.now() - 26 * hour, engine: 'plain', opened: true, position: 0, text: packingText },
+  { id: 'demo-doc-4', title: 'Workshop agenda', kind: 'markdown', source: 'folder', addedAt: Date.now() - 50 * hour, engine: 'plain', opened: false, position: 0, text: agendaText },
+  { id: 'demo-doc-5', title: 'Scanned station logbook', kind: 'pdf', source: 'folder', addedAt: Date.now() - 200 * hour, engine: null, opened: false, position: 0, failed: 'scanned PDF: no text layer', text: '' },
+];
+function demoDocItem(doc: DemoDoc) {
+  const converting = doc.convertingUntil !== undefined && Date.now() < doc.convertingUntil;
+  return { id: doc.id, title: doc.title, kind: doc.kind, source: doc.source, addedAt: doc.addedAt, engine: doc.engine, opened: doc.opened,
+    position: doc.position, length: doc.text.length, status: converting ? 'converting' : doc.failed && !doc.text ? 'failed' : 'ready',
+    ...(doc.failed ? { error: doc.failed } : {}) };
+}
+const demoDoc = (id: unknown) => {
+  const doc = demoDocs.find(row => row.id === id && !row.removed);
+  if (!doc) throw new Error('not found');
+  return doc;
+};
+
 const content = {
   en: {
     threads: [
@@ -76,7 +147,45 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
   const b = (body ?? {}) as Record<string, unknown>;
   switch (`${method} ${pathname}`) {
     case 'GET /api/capabilities':
-      return { voice: true, modules: ['coding', 'email', 'chat'] };
+      return { voice: true, modules: ['coding', 'email', 'chat', 'reader'], readerEngines: { text: true, marker: true, claude: true, codex: true } };
+    case 'GET /api/reader/list': {
+      const rows = demoDocs.filter(doc => !doc.removed).sort((a, b) => b.addedAt - a.addedAt);
+      const start = Number(searchParams.get('page')) * 8;
+      return { ok: true, items: rows.slice(start, start + 8).map(demoDocItem), hasMore: rows.length > start + 8, total: rows.length,
+        unread: rows.filter(doc => !doc.opened).length };
+    }
+    case 'GET /api/reader/doc': {
+      const doc = demoDoc(searchParams.get('id'));
+      if (demoDocItem(doc).status === 'converting') throw new Error('converting');
+      return { ok: true, id: doc.id, title: doc.title, text: doc.text, engine: doc.engine, position: doc.position, kind: doc.kind };
+    }
+    case 'POST /api/reader/add': {
+      const id = `demo-doc-${demoDocs.length + 1}`;
+      const url = typeof b.url === 'string' ? b.url : '';
+      const text = typeof b.text === 'string' ? b.text : '';
+      if (url ? !url.startsWith('https://') : !text.trim()) throw new Error('bad request');
+      demoDocs.push({ id, title: url ? new URL(url).hostname : String(b.title || 'Note'), kind: url ? 'article' : 'text', source: url ? 'link' : 'text',
+        addedAt: Date.now(), engine: url ? 'readability' : 'plain', opened: false, position: 0,
+        text: url ? 'The demo does not fetch web pages. With your PC connected, the article text appears here.' : text,
+        ...(url ? { convertingUntil: Date.now() + 4000 } : {}) });
+      return { ok: true, id };
+    }
+    case 'POST /api/reader/position': {
+      const doc = demoDoc(b.id);
+      doc.position = Math.max(0, Number(b.position) || 0);
+      doc.opened = true;
+      return { ok: true };
+    }
+    case 'POST /api/reader/convert': {
+      const doc = demoDoc(b.id);
+      if (doc.kind !== 'pdf' || !['text', 'marker', 'claude', 'codex'].includes(String(b.engine))) throw new Error('bad request');
+      doc.engine = b.engine as DemoDoc['engine'];
+      doc.convertingUntil = Date.now() + 4000;
+      return { ok: true, status: 'converting' };
+    }
+    case 'POST /api/reader/remove':
+      demoDoc(b.id).removed = true;
+      return { ok: true };
     case 'GET /api/chat/networks':
       return demoNetworks;
     case 'GET /api/chat/list': {

@@ -1,0 +1,671 @@
+// HUD Desk Reader, bridge side (Eugene, 2026-11-30: "can we just build the reader now").
+// Documents come in two ways: a link or text pasted on HUD Desk's phone page (POST /api/reader/add),
+// and a folder on the PC (bridge/reader-folder.mjs). Each becomes Markdown in a library on this PC:
+// .local/reader/index.json (one record per document) and .local/reader/docs/<id>.md, plus
+// .local/reader/files/<id>.pdf for a PDF that came from a link (kept for a later conversion).
+// The routes follow the contract shared with the app (docs/reader.md, "Bridge API").
+// Logs carry ids, kinds, engines, times and short reasons, never a title, a path, a URL or text.
+import { randomBytes } from 'node:crypto';
+import { watch } from 'node:fs';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { isAbsolute, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { fetchPublic } from './remote-image.mjs';
+import { decodeHtml, decodeText, hostOf, MAX_HTML_BYTES, TINY_ARTICLE, titleFromText } from './reader-markdown.mjs';
+import { runInWorker } from './reader-worker.mjs';
+import { createEngines } from './reader-engines.mjs';
+import { defaultReaderFolder, MAX_FILE_BYTES, readFolderFile, scanFolder } from './reader-folder.mjs';
+
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
+export const DEFAULT_LIBRARY = join(ROOT, '.local', 'reader');
+export const PAGE_SIZE = 8;
+export const MAX_TEXT_BYTES = 2 * 1024 * 1024;
+// A POST body: 2 MB of text can grow when JSON escapes it (\n, \", \uXXXX).
+export const MAX_BODY_BYTES = 12 * 1024 * 1024;
+const ID = /^[0-9a-f]{16}$/;
+const KINDS = new Set(['article', 'pdf', 'text', 'markdown']);
+const SOURCES = new Set(['link', 'text', 'folder']);
+const STATUSES = new Set(['ready', 'converting', 'failed']);
+const ENGINE_NAMES = new Set(['readability', 'archive', 'text', 'marker', 'claude', 'codex', 'plain']);
+const CONVERT_ENGINES = new Set(['text', 'marker', 'claude', 'codex']);
+// What a link may answer with: a page, a PDF, plain text or Markdown (octet-stream for PDFs
+// served without a proper type; the bytes decide).
+const LINK_TYPES = /^(?:text\/html|application\/xhtml\+xml|application\/pdf|application\/x-pdf|text\/plain|text\/markdown|text\/x-markdown|application\/octet-stream)\b/i;
+const WAYBACK = 'https://archive.org/wayback/available?url=';
+
+export class ReaderError extends Error {
+  constructor(code, status) {
+    super(code);
+    this.code = code;
+    this.status = status;
+  }
+}
+
+const bad = code => new ReaderError(code, 400);
+
+function bounded(value, fallback, min, max) {
+  return Number.isInteger(value) ? Math.min(max, Math.max(min, value)) : fallback;
+}
+
+// The `reader` block of bridge/config.local.json. Null when the Reader is off.
+//   enabled: false     turns the Reader off (it is on by default)
+//   folder             absolute folder to watch; false = no folder; default Documents/HUD Desk Reader
+//   markerPath         absolute path to Marker's marker_single executable
+//   claude, codex      false hides that engine; claudeModel, codexModel pick a model
+//   scanSeconds        the folder's backstop scan, 10..3600 (default 60)
+export function readReaderConfig(input) {
+  if (input === false || input?.enabled === false) return null;
+  const value = input && typeof input === 'object' ? input : {};
+  const path = v => typeof v === 'string' && isAbsolute(v.trim()) ? v.trim() : null;
+  const model = v => typeof v === 'string' && /^[\w.:-]{1,64}$/.test(v) ? v : null;
+  let folder = null;
+  if (value.folder === false) folder = false;
+  else if (value.folder !== undefined) folder = path(value.folder) ?? false;
+  return {
+    folder, folderInvalid: value.folder !== undefined && value.folder !== false && !path(value.folder),
+    markerPath: path(value.markerPath), claude: value.claude !== false, codex: value.codex !== false,
+    claudeModel: model(value.claudeModel), codexModel: model(value.codexModel),
+    scanSeconds: bounded(value.scanSeconds, 60, 10, 3600),
+  };
+}
+
+// A record loaded from index.json is used only if every field has the expected shape; the file
+// path of a folder document must stay inside the folder (no '..', no absolute path).
+function validRecord(r) {
+  return r && typeof r === 'object' && ID.test(r.id) && typeof r.title === 'string' && KINDS.has(r.kind) &&
+    SOURCES.has(r.source) && STATUSES.has(r.status) && Number.isFinite(r.addedAt) &&
+    (r.engine === null || ENGINE_NAMES.has(r.engine)) && Number.isInteger(r.position) && Number.isInteger(r.length) &&
+    (r.source !== 'folder' || (typeof r.file === 'string' && r.file.split('/').every(part => part && part !== '.' && part !== '..') && !isAbsolute(r.file))) &&
+    (r.source !== 'link' || typeof r.url === 'string');
+}
+
+const toItem = r => ({
+  id: r.id, title: r.title, kind: r.kind, source: r.source, addedAt: r.addedAt, status: r.status,
+  engine: r.engine ?? null, opened: !!r.opened, position: r.position, length: r.length,
+  ...(r.error ? { error: r.error } : {}),
+});
+
+// Short English reasons for the list; anything unexpected becomes a fixed phrase.
+function reasonOf(error) {
+  const code = typeof error?.code === 'string' ? error.code : '';
+  if (code === 'timeout') return 'conversion timed out';
+  if (/^E[A-Z]+$/.test(code)) return 'file not readable';
+  if (code && code.length <= 80 && /^[\w .,:'()/-]+$/.test(code)) return code;
+  return 'conversion failed';
+}
+
+function serial() {
+  let tail = Promise.resolve();
+  return job => {
+    const run = tail.then(job, job);
+    tail = run.catch(() => {});
+    return run;
+  };
+}
+
+const normalizeText = text => text.replace(/\r\n?/g, '\n');
+const stripHash = url => { const u = new URL(url); u.hash = ''; return u.href; };
+
+function urlTitle(url) {
+  try {
+    const name = decodeURIComponent(new URL(url).pathname.split('/').filter(Boolean).at(-1) ?? '');
+    return name.replace(/\.(pdf|txt|md|markdown|html?)$/i, '').replace(/[-_]+/g, ' ').trim() || hostOf(url) || 'Link';
+  } catch { return hostOf(url) || 'Link'; }
+}
+
+const isPdf = (type, bytes) => /^application\/(?:x-)?pdf\b/i.test(type) ||
+  (bytes.length > 4 && bytes.subarray(0, 5).toString('latin1') === '%PDF-');
+
+// options: { dir, folder, fetch, readFile, engines, commands, agentCli, localAgents, now, log }
+export function createReader(input, options = {}) {
+  const settings = readReaderConfig(input);
+  if (!settings) return null;
+  const dir = options.dir ?? DEFAULT_LIBRARY;
+  const docsDir = join(dir, 'docs');
+  const filesDir = join(dir, 'files');
+  const now = options.now ?? Date.now;
+  const fetchFn = options.fetch ?? fetchPublic;
+  const readFileFn = options.readFile ?? (path => readFile(path));
+  const log = options.log ?? (line => console.log(`[reader] ${line}`));
+  const engines = options.engines ?? createEngines({
+    ...settings, claudeCommand: options.localAgents?.claude?.command, codexCommand: options.localAgents?.codex?.command,
+  }, { commands: options.commands, agentCli: options.agentCli });
+
+  const records = [];
+  const byId = new Map();
+  const jobs = new Map();
+  // Convert requests between their checks and their job being queued (two quick taps).
+  const starting = new Set();
+  const retries = new Map();
+  const light = serial();
+  const heavy = serial();
+  let loaded = null;
+  let folderRoot = null;
+  let watcher = null, scanTimer = null, soonTimer = null, scanning = null, started = false, closed = false;
+
+  // ---- Index and text files ----------------------------------------------------------------------
+
+  let dirty = false, saveTimer = null, saving = Promise.resolve();
+  function flush() {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    saving = saving.then(async () => {
+      if (!dirty) return;
+      dirty = false;
+      await mkdir(dir, { recursive: true });
+      const file = join(dir, 'index.json');
+      const temporary = `${file}.${process.pid}.tmp`;
+      await writeFile(temporary, JSON.stringify({ version: 1, items: records }, null, 1));
+      // Replacing the index can briefly fail on Windows while another program has it open.
+      for (let attempt = 0; ; attempt++) {
+        try { await rename(temporary, file); break; } catch (error) {
+          if (attempt >= 4) throw error;
+          await new Promise(resolve => setTimeout(resolve, 50 * (attempt + 1)));
+        }
+      }
+    }).catch(error => {
+      dirty = true;
+      log(`index not saved (${error?.code ?? 'error'})`);
+    });
+    return saving;
+  }
+  function save() {
+    dirty = true;
+    if (!saveTimer && !closed) {
+      saveTimer = setTimeout(() => { saveTimer = null; flush(); }, 300);
+      saveTimer.unref?.();
+    }
+  }
+
+  async function writeText(id, text) {
+    await mkdir(docsDir, { recursive: true });
+    const file = join(docsDir, `${id}.md`);
+    await writeFile(`${file}.tmp`, text, 'utf8');
+    await rename(`${file}.tmp`, file);
+  }
+  const readText = id => readFile(join(docsDir, `${id}.md`), 'utf8').catch(() => '');
+  const dropText = id => Promise.all([rm(join(docsDir, `${id}.md`), { force: true }), rm(join(filesDir, `${id}.pdf`), { force: true })]).catch(() => {});
+
+  function load() {
+    return loaded ??= (async () => {
+      let data = null;
+      try {
+        data = JSON.parse(await readFile(join(dir, 'index.json'), 'utf8'));
+      } catch (error) {
+        if (error?.code !== 'ENOENT') {
+          // Keep the unreadable index for inspection; the documents' text files stay where they are.
+          await rename(join(dir, 'index.json'), join(dir, `index.json.bad-${now()}`)).catch(() => {});
+          log('index unreadable, kept as index.json.bad-*');
+        }
+      }
+      for (const record of Array.isArray(data?.items) ? data.items : []) {
+        if (!validRecord(record) || byId.has(record.id)) continue;
+        records.push(record);
+        byId.set(record.id, record);
+      }
+      // A conversion cut off by a bridge stop: an earlier text stays readable; a link is fetched again;
+      // a folder file is read again by the next scan.
+      for (const record of records) {
+        if (record.status !== 'converting' || record.removed) continue;
+        if (record.length > 0) {
+          record.status = 'ready';
+          record.error = 'conversion interrupted';
+        } else if (record.source === 'link' && record.stored) {
+          schedulePdf(record, null);
+        } else if (record.source === 'link') {
+          scheduleLink(record);
+        } else if (record.source === 'folder') {
+          delete record.fileSize;
+          delete record.fileMtimeMs;
+        } else {
+          record.status = 'failed';
+          record.error = 'conversion interrupted';
+        }
+        save();
+      }
+    })();
+  }
+
+  function newRecord(fields) {
+    let id;
+    do id = randomBytes(8).toString('hex'); while (byId.has(id));
+    const record = { id, title: 'Untitled', engine: null, opened: false, position: 0, length: 0, addedAt: now(), ...fields };
+    records.push(record);
+    byId.set(id, record);
+    return record;
+  }
+
+  function visible(id) {
+    const record = typeof id === 'string' && ID.test(id) ? byId.get(id) : null;
+    if (!record || record.removed) throw new ReaderError('not found', 404);
+    return record;
+  }
+
+  // ---- Conversions ---------------------------------------------------------------------------------
+
+  function schedule(record, lane, job) {
+    const run = lane(async () => {
+      try { await job(); } catch (error) { log(`job error id=${record.id} (${reasonOf(error)})`); }
+    }).finally(() => { if (jobs.get(record.id) === run) jobs.delete(record.id); });
+    jobs.set(record.id, run);
+    return run;
+  }
+
+  // Runs one conversion and records its result. On failure an earlier text stays (status 'ready'
+  // with the reason in `error`); a first conversion becomes 'failed'.
+  async function convert(record, before, work, label) {
+    const started = now();
+    try {
+      const result = await work();
+      // { deferred: true }: the work handed the record on to another conversion (a link that was a PDF).
+      if (record.removed === 'user' || result?.deferred) return;
+      const markdown = normalizeText(result.markdown);
+      await writeText(record.id, markdown);
+      const previous = record.length;
+      record.length = markdown.length;
+      record.position = previous > 0 ? Math.min(record.length, Math.round(record.position * record.length / previous)) : 0;
+      record.engine = result.engine;
+      if (result.title) record.title = result.title.slice(0, 200);
+      record.status = 'ready';
+      delete record.error;
+      log(`${label} id=${record.id} kind=${record.kind} engine=${record.engine} ready ${now() - started}ms`);
+    } catch (error) {
+      if (record.removed === 'user') return;
+      record.error = reasonOf(error);
+      if (error?.partial && before !== 'ready') {
+        // A paywall teaser: kept so the reader can still open what the page showed.
+        const markdown = normalizeText(error.partial.markdown);
+        await writeText(record.id, markdown).catch(() => {});
+        record.length = markdown.length;
+        record.position = Math.min(record.position, record.length);
+        if (error.partial.title) record.title = error.partial.title.slice(0, 200);
+      }
+      record.status = before === 'ready' ? 'ready' : 'failed';
+      // A failed document whose text file is gone (a deleted file that came back unreadable) shows
+      // an empty text, not a stale length.
+      if (record.status === 'failed' && !error?.partial && !await readFile(join(docsDir, `${record.id}.md`)).then(() => true, () => false)) {
+        record.length = 0;
+        record.position = 0;
+      }
+      log(`${label} id=${record.id} kind=${record.kind} failed (${record.error}) ${now() - started}ms`);
+    } finally {
+      record.updatedAt = now();
+      save();
+    }
+  }
+
+  // The default for a PDF: Marker when it is set up and runs, else the PDF's own text layer.
+  async function defaultPdf(bytes) {
+    if (await engines.ready('marker')) {
+      try { return { markdown: await engines.marker(bytes), engine: 'marker' }; }
+      catch (error) { log(`marker failed (${reasonOf(error)}), using the text layer`); }
+    }
+    const result = await runInWorker('pdfText', { bytes }, { timeoutMs: 5 * 60_000 });
+    return { markdown: result.markdown, engine: 'text', pdfTitle: result.title };
+  }
+
+  async function pdfBytes(record) {
+    if (record.source === 'folder') {
+      if (!folderRoot) throw new ReaderError('folder not available', 409);
+      const read = await readFolderFile(folderRoot, join(folderRoot, ...record.file.split('/')), readFileFn);
+      // The version converted: the scan converts the file again only when it differs from this.
+      record.fileSize = read.size;
+      record.fileMtimeMs = read.mtimeMs;
+      return read.bytes;
+    }
+    return readFile(join(filesDir, `${record.id}.pdf`));
+  }
+
+  async function pdfLane() {
+    return await engines.ready('marker') ? heavy : light;
+  }
+
+  // ---- Links ---------------------------------------------------------------------------------------
+
+  async function article(html, url) {
+    return runInWorker('article', { html, url }, { timeoutMs: 60_000 }).catch(() => null);
+  }
+
+  // The Wayback Machine's closest snapshot of a page (its availability API), fetched raw ('id_').
+  // archive.today is not used: it answers automated requests with CAPTCHAs.
+  async function fromArchive(url) {
+    const answer = await fetchFn(WAYBACK + encodeURIComponent(url), {
+      accept: type => /json|javascript|text\/plain/i.test(type), maxBytes: 256 * 1024, timeout: 15_000, deadline: 30_000,
+      headers: { accept: 'application/json' },
+    });
+    const closest = JSON.parse(answer.bytes.toString('utf8'))?.archived_snapshots?.closest;
+    if (!closest?.available || !/^\d{14}$/.test(String(closest.timestamp)) || (closest.status && String(closest.status) !== '200')) return null;
+    const snapshot = await fetchFn(`https://web.archive.org/web/${closest.timestamp}id_/${url}`, {
+      accept: type => /html/i.test(type), maxBytes: MAX_HTML_BYTES, timeout: 20_000, deadline: 90_000,
+      headers: { accept: 'text/html,application/xhtml+xml' },
+    });
+    const found = await article(decodeHtml(snapshot.bytes, snapshot.contentType), url);
+    return found && found.length >= TINY_ARTICLE ? found : null;
+  }
+
+  // A link to a page, a PDF or a text file. A PDF is stored and converted like a folder PDF.
+  async function fetchLink(record) {
+    let page = null, failure = null;
+    try {
+      page = await fetchFn(record.url, {
+        accept: type => !type || LINK_TYPES.test(type), maxBytes: MAX_FILE_BYTES, timeout: 20_000, deadline: 120_000,
+        headers: { accept: 'text/html,application/xhtml+xml,application/pdf;q=0.9,text/plain;q=0.8,*/*;q=0.5' },
+      });
+    } catch (error) {
+      // Not public https: never handed to the archive either (that would publish a private address).
+      if (error?.message === 'remote-refused') throw new ReaderError('address refused: public https sites only');
+      failure = error;
+    }
+    let teaser = null;
+    if (page) {
+      const type = page.contentType.toLowerCase();
+      if (isPdf(type, page.bytes)) return { pdf: page.bytes };
+      if (/^text\/(?:plain|markdown|x-markdown)/.test(type)) {
+        const text = decodeText(page.bytes);
+        if (!text.trim()) throw new ReaderError('empty text');
+        record.kind = /markdown/.test(type) ? 'markdown' : 'text';
+        return { markdown: text, engine: 'plain', title: titleFromText(text, urlTitle(record.url)) };
+      }
+      if (page.bytes.length > MAX_HTML_BYTES) failure = { status: 413 };
+      else {
+        const found = await article(decodeHtml(page.bytes, page.contentType), page.url);
+        if (found && found.length >= TINY_ARTICLE) return { markdown: found.markdown, engine: 'readability', title: found.title };
+        teaser = found;
+      }
+    }
+    const archived = await fromArchive(stripHash(record.url)).catch(() => null);
+    if (archived) return { markdown: archived.markdown, engine: 'archive', title: archived.title };
+    const status = failure?.status;
+    const reason = teaser ? 'paywalled, no archive copy'
+      : status === 404 || status === 410 ? 'page not found, no archive copy'
+        : [401, 402, 403, 429, 451].includes(status) ? 'site refused the fetch, no archive copy'
+          : 'fetch failed, no archive copy';
+    throw Object.assign(new ReaderError(reason), teaser?.markdown ? { partial: teaser } : {});
+  }
+
+  function scheduleLink(record) {
+    record.status = 'converting';
+    return schedule(record, light, async () => {
+      let pdf = null;
+      await convert(record, 'converting', async () => {
+        const result = await fetchLink(record);
+        if (!result.pdf) return result;
+        pdf = result.pdf;
+        return { deferred: true };
+      }, 'link');
+      if (!pdf || record.removed === 'user') return;
+      // A link to a PDF: the file is kept for a later conversion, then converted like a folder PDF.
+      record.kind = 'pdf';
+      await mkdir(filesDir, { recursive: true });
+      await writeFile(join(filesDir, `${record.id}.pdf`), pdf);
+      record.stored = true;
+      // Registers the PDF's own job (possibly on this same lane) and returns without waiting for it.
+      await schedulePdf(record, null, pdf);
+    });
+  }
+
+  // engine null = the default order; bytes given = already read. Resolves once the job is queued
+  // (not when it ends), so a job may call it for a follow-up job on its own lane.
+  async function schedulePdf(record, engine, bytes = null) {
+    const before = record.status === 'converting' && !record.length ? 'converting' : record.status;
+    record.status = 'converting';
+    save();
+    const lane = engine === null ? await pdfLane() : engine === 'text' ? light : heavy;
+    schedule(record, lane, () => convert(record, before, async () => {
+      const data = bytes ?? await pdfBytes(record);
+      if (engine === null) {
+        const result = await defaultPdf(data);
+        const title = record.source === 'link' ? result.pdfTitle || urlTitle(record.url) : null;
+        return { markdown: result.markdown, engine: result.engine, title };
+      }
+      if (engine === 'text') return { markdown: (await runInWorker('pdfText', { bytes: data }, { timeoutMs: 5 * 60_000 })).markdown, engine };
+      return { markdown: await engines[engine](data), engine };
+    }, engine ? `convert-${engine}` : 'pdf'));
+  }
+
+  // ---- Folder --------------------------------------------------------------------------------------
+
+  const fileTitle = rel => rel.split('/').at(-1).replace(/\.(pdf|txt|md|markdown)$/i, '') || 'Untitled';
+
+  async function intakeFile(rel, entry, record) {
+    if (entry.size > MAX_FILE_BYTES) {
+      record ??= newRecord({ source: 'folder', file: rel, kind: entry.kind, title: fileTitle(rel), status: 'failed' });
+      delete record.removed;
+      await dropText(record.id);
+      Object.assign(record, { status: 'failed', error: 'file over 50 MB', length: 0, position: 0, engine: null,
+        fileSize: entry.size, fileMtimeMs: entry.mtimeMs, updatedAt: now() });
+      save();
+      return;
+    }
+    let read;
+    try {
+      read = await readFolderFile(folderRoot, entry.path, readFileFn);
+    } catch (error) {
+      // Not readable yet (an online-only cloud file, a copy in progress, a lock): try again later,
+      // waiting longer each time, up to 10 minutes. No record until the file can be read.
+      const attempts = (retries.get(rel)?.attempts ?? 0) + 1;
+      retries.set(rel, { attempts, at: now() + Math.min(600_000, 15_000 * 2 ** (attempts - 1)) });
+      log(`folder file not readable yet (${error?.code ?? 'error'}), retry ${attempts}`);
+      return;
+    }
+    retries.delete(rel);
+    record ??= newRecord({ source: 'folder', file: rel, kind: entry.kind, title: fileTitle(rel), status: 'converting' });
+    const before = record.removed === 'deleted' || !record.length ? 'converting' : record.status;
+    delete record.removed;
+    record.kind = entry.kind;
+    const stamp = () => { record.fileSize = read.size; record.fileMtimeMs = read.mtimeMs; };
+    if (entry.kind === 'pdf') {
+      // The PDF is read again by its job (which records the version it converted), so that queued
+      // PDFs do not all sit in memory.
+      read = null;
+      if (before === 'converting') record.status = 'converting';
+      await schedulePdf(record, null);
+      return;
+    }
+    record.status = 'converting';
+    save();
+    const text = decodeText(read.bytes);
+    schedule(record, light, () => convert(record, before, async () => {
+      stamp();
+      if (!text.trim()) throw new ReaderError('empty file');
+      return { markdown: text, engine: 'plain' };
+    }, 'folder'));
+  }
+
+  async function markDeleted(record) {
+    // Hidden, with its reading position kept in case the file comes back (a sync tool can remove and
+    // restore a file); its text is deleted from the library now.
+    record.removed = 'deleted';
+    record.status = 'failed';
+    record.error = 'file deleted';
+    record.updatedAt = now();
+    await dropText(record.id);
+    log(`folder file gone id=${record.id}`);
+    save();
+  }
+
+  function scan() {
+    return scanning ??= doScan().catch(error => log(`scan error (${error?.code ?? 'error'})`)).finally(() => { scanning = null; });
+  }
+
+  async function doScan() {
+    if (!folderRoot || closed) return;
+    await load();
+    try { await mkdir(folderRoot, { recursive: true }); } catch { return; }
+    const { files, incomplete } = await scanFolder(folderRoot);
+    if (!watcher) watchFolder();
+    const known = new Map();
+    for (const record of records) if (record.source === 'folder') known.set(record.file, record);
+    for (const [rel, entry] of files) {
+      const record = known.get(rel);
+      if (record?.removed === 'user' || (record && jobs.has(record.id))) continue;
+      if (record && !record.removed && record.fileSize === entry.size && record.fileMtimeMs === entry.mtimeMs) continue;
+      const retry = retries.get(rel);
+      if (retry && now() < retry.at) continue;
+      await intakeFile(rel, entry, record);
+    }
+    // A file that is gone hides its document, unless its folder could not be listed this time.
+    if (incomplete.includes('') || files.size >= 5000) return;
+    for (const record of known.values()) {
+      if (record.removed || files.has(record.file) || jobs.has(record.id)) continue;
+      if (incomplete.some(prefix => record.file === prefix || record.file.startsWith(`${prefix}/`))) continue;
+      await markDeleted(record);
+    }
+  }
+
+  function scanSoon() {
+    clearTimeout(soonTimer);
+    soonTimer = setTimeout(scan, 1500);
+    soonTimer.unref?.();
+  }
+
+  function watchFolder() {
+    try {
+      // Recursive watching works on Windows and macOS; the periodic scan covers missed events.
+      watcher = watch(folderRoot, { recursive: true, persistent: false }, scanSoon);
+      watcher.on('error', () => { watcher?.close(); watcher = null; });
+    } catch {
+      watcher = null;
+    }
+  }
+
+  // ---- Routes --------------------------------------------------------------------------------------
+
+  const routes = {
+    'GET /api/reader/list': async q => {
+      await load();
+      const raw = q.get('page') ?? '0';
+      const page = Number(raw);
+      if (!/^\d{1,6}$/.test(raw) || !Number.isSafeInteger(page)) throw bad('bad page');
+      const shown = records.filter(record => !record.removed)
+        .sort((a, b) => b.addedAt - a.addedAt || (a.id < b.id ? -1 : 1));
+      return {
+        ok: true, items: shown.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(toItem),
+        hasMore: (page + 1) * PAGE_SIZE < shown.length, total: shown.length,
+        unread: shown.filter(record => !record.opened).length,
+      };
+    },
+    'GET /api/reader/doc': async q => {
+      await load();
+      const record = visible(q.get('id'));
+      if (record.status === 'converting') throw new ReaderError('converting', 409);
+      return { ok: true, id: record.id, title: record.title, text: await readText(record.id), engine: record.engine ?? null,
+        position: record.position, kind: record.kind };
+    },
+    'POST /api/reader/add': async (_q, body) => {
+      await load();
+      if (!body || typeof body !== 'object') throw bad('bad request');
+      if (typeof body.url === 'string' && body.text === undefined) {
+        let url;
+        try { url = new URL(body.url.trim()); } catch { throw bad('not a URL'); }
+        if (url.protocol !== 'https:' || url.username || url.password || body.url.length > 4096) throw bad('https links only');
+        const href = stripHash(url.href);
+        const existing = records.find(record => record.source === 'link' && record.url === href);
+        if (existing) {
+          if (jobs.has(existing.id)) return { ok: true, id: existing.id };
+          if (existing.removed || existing.status === 'failed') {
+            // Added again: back at the top, fetched again.
+            Object.assign(existing, { addedAt: now(), opened: false, position: 0, length: 0, engine: null, kind: 'article' });
+            delete existing.removed;
+            delete existing.error;
+            delete existing.stored;
+            await dropText(existing.id);
+            scheduleLink(existing);
+            save();
+          }
+          return { ok: true, id: existing.id };
+        }
+        const record = newRecord({ source: 'link', kind: 'article', url: href, title: hostOf(href) || 'Link', status: 'converting' });
+        scheduleLink(record);
+        save();
+        log(`add link id=${record.id}`);
+        return { ok: true, id: record.id };
+      }
+      if (typeof body.text === 'string' && body.url === undefined) {
+        if (Buffer.byteLength(body.text, 'utf8') > MAX_TEXT_BYTES) throw bad('text over 2 MB');
+        const text = normalizeText(body.text);
+        if (!text.trim()) throw bad('empty text');
+        if (body.title !== undefined && typeof body.title !== 'string') throw bad('bad title');
+        const title = body.title?.replace(/\s+/g, ' ').trim().slice(0, 200) || titleFromText(text);
+        const record = newRecord({ source: 'text', kind: 'text', title, status: 'ready', engine: 'plain', length: text.length });
+        await writeText(record.id, text);
+        save();
+        log(`add text id=${record.id}`);
+        return { ok: true, id: record.id };
+      }
+      throw bad('url or text');
+    },
+    'POST /api/reader/position': async (_q, body) => {
+      await load();
+      const record = visible(body?.id);
+      if (!Number.isSafeInteger(body?.position) || body.position < 0) throw bad('bad position');
+      record.position = Math.min(body.position, record.length);
+      record.opened = true;
+      save();
+      return { ok: true };
+    },
+    'POST /api/reader/convert': async (_q, body) => {
+      await load();
+      const record = visible(body?.id);
+      if (!CONVERT_ENGINES.has(body?.engine)) throw bad('unknown engine');
+      if (record.kind !== 'pdf') throw bad('PDFs only');
+      if (jobs.has(record.id) || starting.has(record.id) || record.status === 'converting') throw new ReaderError('converting', 409);
+      starting.add(record.id);
+      try {
+        if (!await engines.ready(body.engine)) throw new ReaderError('engine not available', 409);
+        log(`convert id=${record.id} engine=${body.engine}`);
+        await schedulePdf(record, body.engine);
+      } finally {
+        starting.delete(record.id);
+      }
+      return { ok: true, status: 'converting' };
+    },
+    'POST /api/reader/remove': async (_q, body) => {
+      await load();
+      const record = visible(body?.id);
+      record.removed = 'user';
+      record.updatedAt = now();
+      // Only the library's own copy is deleted; a file in the folder is never touched.
+      await dropText(record.id);
+      save();
+      log(`remove id=${record.id}`);
+      return { ok: true };
+    },
+  };
+
+  return {
+    routes,
+    engines: () => engines.available(),
+    load,
+    scan,
+    // Starts folder intake: resolve the folder, create it if missing, watch it, scan it now and
+    // every scanSeconds. Without start() the Reader still serves links and pasted text.
+    async start() {
+      if (started || closed) return;
+      started = true;
+      engines.probeMarker?.();
+      await load();
+      if (settings.folderInvalid) log('reader.folder must be an absolute path; folder intake is off');
+      folderRoot = options.folder ?? (settings.folder === null ? await defaultReaderFolder() : settings.folder || null);
+      if (!folderRoot) return;
+      scanTimer = setInterval(scan, settings.scanSeconds * 1000);
+      scanTimer.unref?.();
+      await scan();
+    },
+    // Every queued and running conversion settled (tests).
+    async idle() {
+      while (jobs.size || scanning) await Promise.allSettled([...jobs.values(), scanning]);
+      await flush();
+    },
+    folder: () => folderRoot,
+    async close() {
+      closed = true;
+      clearInterval(scanTimer);
+      clearTimeout(soonTimer);
+      watcher?.close();
+      watcher = null;
+      await flush();
+    },
+    flush,
+  };
+}

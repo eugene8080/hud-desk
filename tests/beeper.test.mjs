@@ -259,14 +259,15 @@ test('Chat batches translation, keeps English and blocks remote Ollama models be
 test('Capabilities add Chat only with a Beeper config and put it after Email', async t => {
   const transport = () => { assert.fail('Capabilities should not reach Beeper'); };
   const absent = await serve(t, { config: null, transport });
-  assert.deepEqual((await absent('/api/capabilities')).data.modules, ['coding']);
+  // The Reader is on by default (2026-11-30) and comes last.
+  assert.deepEqual((await absent('/api/capabilities')).data.modules, ['coding', 'reader']);
   assert.equal((await absent('/api/chat/networks')).status, 404);
   const chatOnly = await serve(t, { transport });
-  assert.deepEqual((await chatOnly('/api/capabilities')).data.modules, ['coding', 'chat']);
+  assert.deepEqual((await chatOnly('/api/capabilities')).data.modules, ['coding', 'chat', 'reader']);
   const mailConfig = { oauthClientFile: 'fixture.json', windowDays: 30, refreshSeconds: 120,
     accounts: [{ id: 'fixture', short: 'F', address: 'mail@example.test', tokenFile: '.local/fixture.json' }] };
   const all = await serve(t, { mailConfig, transport });
-  assert.deepEqual((await all('/api/capabilities')).data.modules, ['coding', 'email', 'chat']);
+  assert.deepEqual((await all('/api/capabilities')).data.modules, ['coding', 'email', 'chat', 'reader']);
 });
 
 test('Chat routes page a cached network filter, read without mutating, and submit one text reply', async t => {

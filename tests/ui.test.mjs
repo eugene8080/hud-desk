@@ -54,6 +54,14 @@ function chatModule(api, sandbox = {}) {
   vm.runInNewContext(chatSource, { exports, require: name => ({ './i18n': i18nExports, './mail': mailModule(api), './api': { api }, './session-list': listExports })[name], ...sandbox });
   return exports;
 }
+const readerModuleSource = ts.transpileModule(readFileSync(new URL('../app/src/reader-module.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+// The Reader module (2026-11-30) against a stubbed bridge api; setTimeout from the harness so a
+// test runs the debounced place save itself.
+function readerModule(api, sandbox = {}) {
+  const exports = {};
+  vm.runInNewContext(readerModuleSource, { exports, TextEncoder, require: name => ({ './i18n': i18nExports, './api': { api }, './chat': chatModule(api), './session-list': listExports })[name], ...sandbox });
+  return exports;
+}
 // Intl with `zone` as its default time zone: the phone's clock in a test, whatever this PC's zone is.
 // `zone` is a name, or a function read each time a formatter is made (a phone that changes zone).
 const phoneIntl = zone => Object.create(Intl, { DateTimeFormat: { value: function DateTimeFormat(locale, options = {}) {
@@ -88,6 +96,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     health: async () => ({ ok: true }),
     mail: options.mail,
     chat: options.chat,
+    reader: options.reader,
     transcribe: async pcm => { transcriptions.push(pcm); return { text: 'A voice test.' }; },
     imageIdle: async () => { imageIdles.push(Date.now()); return { ok: true }; },
     say: async (handle, text) => { sends.push({ handle, text }); return { sent: text }; },
@@ -123,11 +132,12 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './coding-read': codingReadExports,
     './mail': mailModule(api),
     './chat': chatModule(api, options.chatSandbox),
+    './reader-module': readerModule(api, { setTimeout: (fn, delay) => { timeouts.set(++timerId, { fn, delay }); return timerId; }, clearTimeout: id => timeouts.delete(id) }),
     './filters': filterExports,
     './compose': composeExports,
     './fine-text': fineExports,
     // The phone page is DOM-only and checked in a browser preview; the glasses tests see a no-op.
-    './phone': { createPhone: deps => { phoneDeps = deps; return { connection: c => phoneCalls.push(['connection', c.state]), load() {}, render: () => phoneCalls.push(['render']), retranslate: () => phoneCalls.push(['retranslate']), refreshLabels() {} }; } },
+    './phone': { createPhone: deps => { phoneDeps = deps; return { connection: c => phoneCalls.push(['connection', c.state]), load() {}, render: () => phoneCalls.push(['render']), retranslate: () => phoneCalls.push(['retranslate']), refreshLabels() {}, refreshDocs: () => phoneCalls.push(['refreshDocs']) }; } },
   };
   const source = ts.transpileModule(readFileSync(new URL('../app/src/main.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   vm.runInNewContext(source, {
@@ -635,6 +645,269 @@ test('a cached module paints before its delayed refresh and applies new rows wit
   h.api.threads = async () => h.threads;
   await h.tap();
   assert.match(container(h, 'body').content, /All workspaces/);
+});
+
+// ---- Reader module (2026-11-30): the list, reading at the saved place, the menu, the phone ----
+// A stubbed bridge with synthetic documents; every call is recorded.
+const readerModuleExports = readerModule({});
+function readerDocText(paragraphs = 60) {
+  const rows = ['# Trail maintenance handbook', '', '| Task | Tools | Crew |', '|---|:-:|---:|', '| Clear drains | Rake | 2 |', '| Repair steps | Saw, drill | 3 |', ''];
+  for (let i = 1; i <= paragraphs; i++) rows.push(`## Section ${i}`, '', `Paragraph ${i}. Walk the section from the lower gate and note the drains, the steps and the signs in order.`, '');
+  return rows.join('\n');
+}
+function readerFixture({ engines = { text: true, marker: true, claude: true, codex: false } } = {}) {
+  const now = Date.now();
+  const handbook = readerDocText();
+  const texts = { 'doc-handbook': handbook, 'doc-journal': 'Keeping a field journal\n\nWrite the date, the place and the weather first.', 'doc-scan': '' };
+  const items = [
+    { id: 'doc-journal', title: 'Field journal', kind: 'article', source: 'link', addedAt: now - 60_000, status: 'ready', engine: 'readability', opened: false, position: 0, length: 50 },
+    { id: 'doc-handbook', title: 'Trail handbook', kind: 'pdf', source: 'folder', addedAt: now - 120_000, status: 'ready', engine: 'text', opened: true,
+      position: handbook.indexOf('Paragraph 30.'), length: handbook.length },
+    { id: 'doc-scan', title: 'Station logbook', kind: 'pdf', source: 'folder', addedAt: now - 180_000, status: 'failed', engine: null, opened: false,
+      position: 0, length: 0, error: 'scanned PDF: no text layer' },
+    ...Array.from({ length: 8 }, (_, i) => ({ id: `doc-note-${i}`, title: `Note ${i + 1}`, kind: 'text', source: 'text', addedAt: now - (i + 4) * 600_000,
+      status: 'ready', engine: 'plain', opened: true, position: 0, length: 10 })),
+  ];
+  for (const row of items) texts[row.id] ??= `Note text for ${row.title}.`;
+  const calls = { list: [], doc: [], add: [], position: [], convert: [], remove: [] };
+  const reader = {
+    list: async page => {
+      calls.list.push(page);
+      const rows = items.filter(row => !row.removed);
+      return { ok: true, items: rows.slice(page * 8, page * 8 + 8).map(row => ({ ...row })), hasMore: rows.length > (page + 1) * 8, total: rows.length,
+        unread: rows.filter(row => !row.opened).length };
+    },
+    doc: async id => {
+      calls.doc.push(id);
+      const row = items.find(entry => entry.id === id);
+      if (!row) throw new Error('not found');
+      if (row.status === 'converting') throw new Error('converting');
+      return { ok: true, id, title: row.title, text: texts[id], engine: row.engine, position: row.position, kind: row.kind };
+    },
+    add: async input => { calls.add.push(input); return { ok: true, id: 'doc-new' }; },
+    position: async (id, position) => { calls.position.push([id, position]); const row = items.find(entry => entry.id === id); row.position = position; row.opened = true; return { ok: true }; },
+    convert: async (id, engine) => { calls.convert.push([id, engine]); items.find(entry => entry.id === id).status = 'converting'; return { ok: true, status: 'converting' }; },
+    remove: async id => { calls.remove.push(id); items.find(entry => entry.id === id).removed = true; return { ok: true }; },
+  };
+  return { reader, calls, items, texts, engines };
+}
+const readerHarness = (fixture, extra = {}) => moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: fixture.engines },
+  storage: { module: 'reader', ...(extra.storage ?? {}) }, reader: fixture.reader, ...extra.options });
+const readerRows = h => container(h, 'body').content.split('\n').map(row => row.trim());
+// The native reader's pages of a document, as main.ts readerLayout cuts them (no canvas in the
+// harness: non-ASCII measures 21 px).
+const nativeDocPages = doc => textExports.readerPages(doc, value => textExports.glassTextWidth(value, () => 21), 552, 9);
+
+test('Row zero cycles Coding, Email, Chat, Reader when the bridge offers the Reader, and skips it when not', async () => {
+  const { chat } = chatFixture();
+  const docs = readerFixture();
+  const h = await moduleHarness({ capabilities: { modules: ['reader', 'chat', 'email', 'coding'] }, mail: mailFixture().fixture, chat, reader: docs.reader });
+  assert.deepEqual([...h.phone().modules().offered], ['coding', 'email', 'chat', 'reader']);
+  for (const name of ['Email', 'Chat', 'Reader', 'Coding']) {
+    await h.tap(); await h.debounce();
+    assert.ok(container(h, 'head').content.startsWith(`[${name}]`), name);
+    assert.equal(h.storage.get('module'), name.toLowerCase());
+  }
+  assert.ok(docs.calls.list.length > 0, 'the Reader list was read');
+  const without = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, chat, reader: docs.reader });
+  assert.deepEqual([...without.phone().modules().offered], ['coding', 'chat']);
+  // A saved Reader module the bridge no longer offers opens Coding.
+  const fallback = await moduleHarness({ capabilities: { modules: ['coding'] }, storage: { module: 'reader' }, reader: docs.reader });
+  assert.ok(container(fallback, 'head').content.startsWith('[Coding]'));
+});
+
+test('Reader list: eight documents a page, / never opened and - opened, [kind|when], a dot while converting', async () => {
+  const docs = readerFixture();
+  docs.items[0].status = 'converting';
+  const h = await readerHarness(docs);
+  assert.ok(container(h, 'head').content.startsWith('[Reader]'));
+  assert.match(container(h, 'menu-count').content, /2 unread$/);
+  const rows = readerRows(h);
+  assert.deepEqual(rows.slice(0, 3), ['Field journal', 'Trail handbook', 'Station logbook']);
+  assert.equal(rows.length, 8, 'eight documents on page 1');
+  const right = container(h, 'menu-right').content.split('\n').map(row => row.trim());
+  assert.equal(right[0], '[Web|Converting…]');
+  assert.match(right[1], /^\[PDF\|\d\d:\d\d\]$/);
+  assert.equal(right[2], '[PDF|Failed]');
+  // The gutter: row 0 then the documents; the converting row shows the moving dot, '-' opened.
+  const gutter = container(h, 'menu-cursor').content.split('\n');
+  assert.ok(['·  ', ' · ', '  ·'].includes(gutter[1].slice(1)), `moving dot: '${gutter[1]}'`);
+  assert.equal(gutter[2].slice(1), '-');
+  assert.equal(gutter[3].slice(1), '/');
+  // While one converts the list is read again after three seconds, in place.
+  const reads = docs.calls.list.length;
+  const retry = [...h.timeouts.values()].find(({ delay }) => delay === 3000);
+  assert.ok(retry, 'a re-read is scheduled');
+  docs.items[0].status = 'ready';
+  await h.debounce();
+  assert.equal(docs.calls.list.length, reads + 1);
+  assert.match(container(h, 'menu-right').content.split('\n')[0].trim(), /^\[Web\|\d\d:\d\d\]$/);
+  assert.ok(![...h.timeouts.values()].some(({ delay }) => delay === 3000), 'no re-read once nothing converts');
+  // Page 2 after the last row.
+  for (let i = 0; i < 9; i++) await h.scroll('down');
+  assert.deepEqual(docs.calls.list.slice(-1), [1]);
+  assert.deepEqual(readerRows(h), ['Note 6', 'Note 7', 'Note 8']);
+});
+
+test('Reader: a document opens on the page holding its saved place, and opening a new one marks it opened', async () => {
+  const docs = readerFixture();
+  const h = await readerHarness(docs);
+  const handbook = docs.texts['doc-handbook'];
+  const pages = nativeDocPages(handbook);
+  const at = readerModuleExports.pageForPosition(handbook, handbook, pages, docs.items[1].position);
+  assert.ok(at > 0 && at < pages.length - 1, 'a page in the middle');
+  await h.pickRow(2);
+  assert.equal(container(h, 'body').content, pages[at].text);
+  assert.match(container(h, 'body').content, /Paragraph 30\./);
+  assert.match(container(h, 'hint').content, new RegExp(`Pg${at + 1}/${pages.length}$`));
+  assert.deepEqual(docs.calls.position, [], 'an opened document saves nothing on open');
+  // No turn backgrounds: the menu's Background stays, but the page is a document, not a chat.
+  assert.ok(h.pages.at(-1).menuObject.menuItems.some(({ itemName }) => /^Background: /.test(itemName)));
+  // A document never opened: its place (the start) is saved at once, which marks it opened.
+  await h.back();
+  await h.pickRow(1);
+  assert.match(container(h, 'body').content, /^Keeping a field journal/);
+  assert.deepEqual(docs.calls.position, [['doc-journal', 0]]);
+  // Back on the list it reads '-' (the bridge's answer after the save).
+  await h.back();
+  assert.equal(container(h, 'menu-cursor').content.split('\n')[1].slice(1), '-');
+});
+
+test('Reader: the same saved place opens on its page in a pixel font (Terminus)', async () => {
+  const docs = readerFixture();
+  const h = await readerHarness(docs, { storage: { 'reader-text': 'terminus', 'reader-font': 'terminus' } });
+  const handbook = docs.texts['doc-handbook'];
+  const shown = fineExports.alignMarkdownTables(handbook, 'terminus');
+  const { textWidth, rows } = fineExports.fineLayout('terminus');
+  const pages = textExports.readerPages(shown, fineExports.fineMeasure('terminus'), textWidth, rows, Infinity)
+    .map(page => ({ ...page, userTurns: page.userTurns.map(() => 0) }));
+  const at = readerModuleExports.pageForPosition(handbook, shown, pages, docs.items[1].position);
+  assert.notEqual(at, readerModuleExports.pageForPosition(handbook, handbook, nativeDocPages(handbook), docs.items[1].position), 'a different page number than native');
+  await h.pickRow(2);
+  // The tiles drawn are that page with the page counter, no turn background (Dim replies -> None).
+  const expected = fineExports.renderFineScreen(pages[at], 'terminus', { left: ' ', right: `Pg${at + 1}/${pages.length}` }, 15, 'none', true);
+  assert.equal(JSON.stringify(sentFineTiles(h)), JSON.stringify(expected));
+  // A page turn saves the next page's first character after the pause; leaving saves nothing more.
+  await h.scroll('down');
+  assert.deepEqual(docs.calls.position, [], 'not saved before the pause');
+  await h.debounce();
+  assert.deepEqual(docs.calls.position, [['doc-handbook', readerModuleExports.positionOfPage(handbook, shown, pages, at + 1)]]);
+  await h.back();
+  assert.equal(docs.calls.position.length, 1);
+});
+
+test('Reader: page turns save the place once after a pause; leaving saves a pending place at once', async () => {
+  const docs = readerFixture();
+  const h = await readerHarness(docs);
+  const handbook = docs.texts['doc-handbook'];
+  const pages = nativeDocPages(handbook);
+  const at = readerModuleExports.pageForPosition(handbook, handbook, pages, docs.items[1].position);
+  await h.pickRow(2);
+  await h.scroll('down');
+  await h.scroll('down');
+  await h.scroll('up');
+  assert.deepEqual(docs.calls.position, []);
+  const saves = [...h.timeouts.values()].filter(({ delay }) => delay === readerModuleExports.POSITION_SAVE_MS);
+  assert.equal(saves.length, 1, 'one pending save for three turns');
+  await h.debounce();
+  assert.deepEqual(docs.calls.position, [['doc-handbook', readerModuleExports.positionOfPage(handbook, handbook, pages, at + 1)]]);
+  // A turn, then straight back to the list: saved without waiting.
+  await h.scroll('down');
+  await h.back();
+  assert.deepEqual(docs.calls.position.at(-1), ['doc-handbook', readerModuleExports.positionOfPage(handbook, handbook, pages, at + 2)]);
+  // Reopened, it is on that page.
+  await h.pickRow(2);
+  assert.equal(container(h, 'body').content, pages[at + 2].text);
+});
+
+test('Reader menu: Font, Background, App brightness, then a PDF\'s offered engines but its own, then Remove', async () => {
+  const labels = h => Array.from(h.pages.at(-1).menuObject.menuItems, item => item.itemName);
+  const docs = readerFixture({ engines: { text: true, marker: true, claude: true, codex: false } });
+  const h = await readerHarness(docs);
+  await h.pickRow(2); // the handbook: a PDF made from its text layer
+  assert.deepEqual(labels(h).slice(3), ['Convert with Marker', 'Convert with Claude', 'Remove from Reader']);
+  assert.match(labels(h)[0], /^Font: /);
+  await h.back();
+  await h.pickRow(1); // an article: Remove only
+  assert.deepEqual(labels(h).slice(3), ['Remove from Reader']);
+  await h.back();
+  await h.pickRow(3); // a failed scan: every engine offered (no current one), and its reason as the text
+  assert.match(container(h, 'body').content, /^Not converted: scanned PDF: no text layer$/);
+  assert.deepEqual(labels(h).slice(3), ['Convert with Marker', 'Convert with Claude', 'Convert with text layer', 'Remove from Reader']);
+  // Codex offered, Marker not: the bridge's engines decide.
+  const other = readerFixture({ engines: { text: true, marker: false, claude: false, codex: true } });
+  const h2 = await readerHarness(other);
+  await h2.pickRow(2);
+  assert.deepEqual(labels(h2).slice(3), ['Convert with Codex', 'Remove from Reader']);
+  // A bridge without readerEngines: the text layer only (here the current engine), so Remove alone.
+  const old = readerFixture({ engines: null });
+  const h3 = await readerHarness(old);
+  await h3.pickRow(2);
+  assert.deepEqual(labels(h3).slice(3), ['Remove from Reader']);
+});
+
+test('Reader: Claude and Codex ask first (click converts, double-click cancels); Marker converts at once; Remove asks', async () => {
+  const docs = readerFixture({ engines: { text: true, marker: true, claude: true, codex: true } });
+  const h = await readerHarness(docs);
+  await h.pickRow(2);
+  await h.menu(1111); // Convert with Claude
+  assert.equal(container(h, 'head').content, 'Convert with Claude');
+  assert.match(container(h, 'body').content, /Anthropic through your Claude Code login on the PC/);
+  assert.match(container(h, 'body').content, /Tap: convert · Double tap: cancel/);
+  assert.deepEqual(docs.calls.convert, [], 'nothing sent before the click');
+  await h.back();
+  assert.ok(readerOpen(h), 'double-click returns to the document');
+  assert.deepEqual(docs.calls.convert, []);
+  await h.menu(1112); // Convert with Codex
+  assert.match(container(h, 'body').content, /OpenAI through your Codex login on the PC/);
+  await h.tap();
+  await h.flush();
+  assert.deepEqual(docs.calls.convert, [['doc-handbook', 'codex']]);
+  // Back on the Reader list, the document converting (moving dot, 'Converting…').
+  assert.ok(container(h, 'head').content.startsWith('[Reader]'));
+  assert.equal(container(h, 'menu-right').content.split('\n')[1].trim(), '[PDF|Converting…]');
+  // Marker needs no confirmation.
+  docs.items[1].status = 'ready';
+  await h.debounce();
+  await h.pickRow(2);
+  await h.menu(1110);
+  await h.flush();
+  assert.deepEqual(docs.calls.convert.at(-1), ['doc-handbook', 'marker']);
+  // Remove asks, says the file stays, and only a click removes.
+  docs.items[1].status = 'ready';
+  await h.debounce();
+  await h.pickRow(2);
+  await h.menu(1114);
+  assert.equal(container(h, 'head').content, 'Remove from Reader');
+  assert.match(container(h, 'body').content, /It does not delete the file on your PC\./);
+  assert.deepEqual(docs.calls.remove, []);
+  await h.tap();
+  await h.flush();
+  assert.deepEqual(docs.calls.remove, ['doc-handbook']);
+  assert.ok(!readerRows(h).includes('Trail handbook'), 'gone from the list');
+});
+
+test('Reader on the phone: a link alone adds a link, anything else text; the glasses list is read again', async () => {
+  const docs = readerFixture();
+  const h = await readerHarness(docs);
+  const reads = docs.calls.list.length;
+  assert.equal(await h.phone().addToReader('  https://example.test/article  '), 'doc-new');
+  assert.deepEqual({ ...docs.calls.add.at(-1) }, { url: 'https://example.test/article' });
+  await h.flush();
+  assert.ok(docs.calls.list.length > reads, 'the Reader list on the glasses was read again');
+  await h.phone().addToReader('Packing list\n- Notebook\n- Pencil');
+  assert.deepEqual({ ...docs.calls.add.at(-1) }, { text: 'Packing list\n- Notebook\n- Pencil', title: 'Packing list' });
+  await assert.rejects(h.phone().addToReader('http://example.test/a'), /Links must start with https:\/\//);
+  await assert.rejects(h.phone().addToReader('   '), /Paste a link or some text first\./);
+  assert.equal(docs.calls.add.length, 2, 'nothing sent for refused input');
+  // The phone's Convert and Remove go through the same calls; the glasses' list follows.
+  const pdf = docs.items[1];
+  await h.phone().convertDocument(pdf, 'marker');
+  assert.deepEqual(docs.calls.convert.at(-1), ['doc-handbook', 'marker']);
+  await assert.rejects(h.phone().convertDocument(pdf, 'codex'), /not available/, 'an engine the bridge does not offer');
+  assert.deepEqual([...h.phone().readerChoices({ ...pdf, status: 'ready' })], ['marker', 'claude']);
+  await h.phone().removeDocument(docs.items[0]);
+  assert.deepEqual(docs.calls.remove, ['doc-journal']);
 });
 
 test('Email opens on a moving-dot loading screen, then fills an incomplete page in place', async () => {
@@ -4543,4 +4816,20 @@ test('Email and Chat lists end their menus with the list font, pickers draw in i
   assert.deepEqual(menuRows(native), [[1001, 'Refresh'], [1004, 'Font: Native ~10x27']]);
   assert.equal(nativeRequests.at(-1).size, 8);
   assert.equal(native.pages.at(-1).containerTotalNum, 6);
+});
+
+test('the Reader list ends its menu with the list font and draws in it like the other module lists', async () => {
+  const docs = readerFixture();
+  const native = await readerHarness(docs);
+  assert.deepEqual(menuRows(native), [[1001, 'Refresh'], [1004, 'Font: Native ~10x27']]);
+  const h = await readerHarness(docs, { storage: { 'list-text': 'terminus' } });
+  assert.deepEqual(menuRows(h), [[1001, 'Refresh'], [1004, 'Font: Terminus 6x12']]);
+  assert.equal(h.pages.at(-1).containerTotalNum, 5);
+  assert.deepEqual([...h.pages.at(-1).textObject].map(c => c.containerName), ['fine-input']);
+  // The '>' on row 0, then one swipe moves it to the first document with one tile write.
+  assert.deepEqual(cursorRows(listScreen(h), 'terminus'), [0]);
+  const from = h.images.length;
+  await h.scroll('down');
+  assert.deepEqual(tileWrites(h, from), ['fine-0']);
+  assert.deepEqual(cursorRows(listScreen(h), 'terminus'), [1]);
 });

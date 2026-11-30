@@ -67,6 +67,53 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC beta 1.0.119: the Reader. Workers reader-bridge (dispatch ctx_01f3d3073106; 36f15ef,
+merged 04a0148; report .local of its worktree: reader-bridge-report.md) and reader-app
+(ctx_c40bb748ed78; e224266, merged 2692f98; report reader-app/.local/reader-app/report.md). Bridge:
+.local/reader library, /api/reader/list|doc|add|position|convert|remove behind token + private-host
+gate, capability modules+reader and readerEngines; links via fetchPublic (generalised from
+remote-image) + Readability -> Markdown, Wayback fallback, no archive.today; folder watch + 60 s
+scan, links/junctions not followed, never writes there; PDFs Marker when configured else pdf.js text
+layer; Claude (`claude -p --safe-mode --tools Read --permission-mode dontAsk --allowedTools Read(./**)
+--strict-mcp-config --no-session-persistence --output-format text`) and Codex (`codex exec --sandbox
+read-only --ignore-user-config --ephemeral ... --image pages`) only per document; flags checked
+present in Claude Code 2.1.322 and codex-cli 0.172.0 (help text only). New deps @mozilla/readability
+0.6.0 Apache-2.0, linkedom 0.18.15 ISC, pdfjs-dist 6.5.438 Apache-2.0 (optional @napi-rs/canvas
+1.2.1 MIT); npm install in main. Real Marker on a synthetic 2-page PDF: 29.8 s. App: Reader fourth in
+row 0 (count = unread documents), 8-row list, opens at the saved character offset in any font,
+position saved 1.5 s after a page turn, long-press Convert (offered engines; Claude/Codex/Remove ask
+first), phone Reader card, 41 strings in nine languages, demo + store-preview documents; keys page row
+'Modules Ctrl+1 2 3 4'. Eugene chose (asked): folder D:\eugen\OneDrive\HUD Desk Reader (Windows'
+Documents known folder on PSCAP11 is D:\eugen\OneDrive\Onenote Links, so the default was wrong);
+config.local.json reader { folder, markerPath D:\dev\posangwiki\venv\Scripts\marker_single.exe }
+(gitignored; backup in the session scratchpad). Bridge restarted with his approval ('Yes, restart
+now'): old supervisor 17084/server 13532/whisper 4884 (ownership checked: pid file, tree, 8787 owner);
+new supervisor 45492, server 20492, whisper 40480 --vad; local and tailnet healthz 200; read-only:
+modules coding+email+chat+reader, readerEngines text/marker/claude/codex all true, library empty, the
+folder exists. Store: description rewritten with a Reader section (Pictures, Keyboard, Display lines
+shortened; 'Runs on your PC; Claude and Codex only when you pick them'), review release notes for
+1.0.119 in eight languages (description 1,998 chars). 417 tests, 416 pass, 1 skipped by design (run
+after the release edits), build pass; beta 1.0.119 CLI verified 441,709 B; prototype build restored.
+NOT done: first real link/PDF/Claude/Codex conversion (Eugene's); G2
+check; Mac run; the phone card cannot show the folder path (needs a contract field).
+
+2026-11-30 UTC dispatched (run run_f2dcd8e55c36, claude workers in child worktrees; briefs carry a
+shared bridge API contract for /api/reader/*):
+(1) reader-bridge (dispatch ctx_01f3d3073106, task task_b2fa56522d3c) and (2) reader-app
+(ctx_c40bb748ed78, task_b0691272016a). Eugene: 'can we just build the reader now so it's done then
+submit to evenhub with the reader included?'; asked and chose: intake = paste a link or text on the
+phone page + a watched PC folder (Documents\HUD Desk Reader); formats = web articles (Readability;
+Wayback fallback; never archive.today), PDF, text, Markdown (no EPUB); PDF engines = Marker when set
+up (his: D:/dev/posangwiki/venv/Scripts/marker_single.exe, to go in config.local.json reader.markerPath
+after merge), the PDF text layer for everyone, and per document Claude or Codex ('also Codex, Per
+document in addtion to Claude') through the user's own CLI logins, read-only, with a confirmation
+page. Workers may not run the real Claude/Codex CLIs (stubs only). The 1.0.118 public submission waits
+for the Reader (Eugene).
+(3) list-fonts (ctx_0fab08eda3ef, task_7d7eb76e657f). Eugene: 'the main menu also gets the same
+option of fonts as the sessions themselves, not just the Native font ... add the font selection to the
+main menu's context menu too'. Coordinator's default: a list font separate from the reader font
+(Native default); worker to measure cursor-move time (1.0.10's image list was rejected as too slow).
+
 2026-11-30 UTC store texts (Eugene, in the portal's Edit description dialog): it has Category, one
 About field (2,000) and Tags (5), no language choice; Basic info has one tagline. So the translated
 store/description.<tag>.txt files, store/translations.json and the 'Paste: other languages' taglines

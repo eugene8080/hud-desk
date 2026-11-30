@@ -43,7 +43,9 @@ export function readLocalAgentsConfig(input, env = process.env, home = homedir()
   return { providers, limit: bounded(input?.limit, 30, 1, 100), cacheMs: bounded(input?.cacheMs, 10_000, 1_000, 60_000) };
 }
 
-function cli(provider) {
+// The provider's CLI executable, or null. Also used by the Reader (bridge/reader-engines.mjs) to run
+// Claude Code or Codex on a document the user chose to send there.
+export function cli(provider) {
   const { agent, command } = provider;
   if (command !== undefined) {
     return typeof command === 'string' && isAbsolute(command) &&

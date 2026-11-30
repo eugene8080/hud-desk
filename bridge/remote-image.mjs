@@ -7,6 +7,7 @@
 import dns from 'node:dns';
 import https from 'node:https';
 import net from 'node:net';
+import zlib from 'node:zlib';
 
 export const MAX_REMOTE_BYTES = 10 * 1024 * 1024;
 
@@ -38,40 +39,81 @@ function publicLookup(hostname, options, callback) {
   });
 }
 
-// The picture's bytes. Throws Error('remote-refused') for a URL it will not fetch and
-// Error('remote-failed') when the fetch fails.
-export function fetchPublicImage(url, { redirects = 3, maxBytes = MAX_REMOTE_BYTES, timeout = 15000, lookup = publicLookup } = {}) {
+// A public https resource (2026-11-30: generalised from the picture fetch for the Reader's links,
+// which carry the same risk: the URL is typed or pasted by someone, so it is untrusted).
+// Resolves { bytes, contentType, url, status } (url = the final address after redirects).
+// Throws Error('remote-refused') for a URL it will not fetch, and Error('remote-failed') when the fetch
+// fails; a failure with an HTTP answer carries .status (404, 403, ...).
+// accept(contentType) decides whether the answer's type is wanted; maxBytes counts decompressed bytes;
+// timeout is the socket's idle limit and deadline the limit for the whole fetch, redirects included.
+export function fetchPublic(url, {
+  redirects = 3, maxBytes = MAX_REMOTE_BYTES, timeout = 15000, deadline = 60000, lookup = publicLookup,
+  accept = () => true, headers = {},
+} = {}) {
   let target;
   try { target = new URL(url); } catch { return Promise.reject(new Error('remote-refused')); }
   if (target.protocol !== 'https:' || (target.port && target.port !== '443') || target.username || target.password ||
       net.isIP(target.hostname.replace(/^\[|\]$/g, ''))) return Promise.reject(new Error('remote-refused'));
+  const started = Date.now();
   return new Promise((resolve, reject) => {
+    const fail = (code, status) => reject(Object.assign(new Error(code), status ? { status } : {}));
+    // Ask for the bytes as stored: no compression to undo. A server that compresses anyway is decoded
+    // below with the same byte limit on the decoded size.
     const request = https.get(target, {
-      lookup, timeout, headers: { 'user-agent': 'Mozilla/5.0', accept: 'image/*' },
+      lookup, timeout, headers: { 'user-agent': 'Mozilla/5.0', 'accept-encoding': 'identity', ...headers },
     }, response => {
       const status = response.statusCode ?? 0;
       if (status >= 300 && status < 400 && response.headers.location) {
         response.resume();
-        if (redirects <= 0) return reject(new Error('remote-failed'));
+        clearTimeout(timer);
+        if (redirects <= 0) return fail('remote-failed', status);
         let next;
         try { next = new URL(response.headers.location, target).href; } catch { return reject(new Error('remote-refused')); }
-        return resolve(fetchPublicImage(next, { redirects: redirects - 1, maxBytes, timeout, lookup }));
+        const left = deadline - (Date.now() - started);
+        if (left <= 0) return fail('remote-failed');
+        return resolve(fetchPublic(next, { redirects: redirects - 1, maxBytes, timeout, deadline: left, lookup, accept, headers }));
       }
-      if (status !== 200 || !/^image\//i.test(String(response.headers['content-type'] ?? ''))) {
+      const contentType = String(response.headers['content-type'] ?? '');
+      if (status !== 200 || !accept(contentType)) {
         response.resume();
-        return reject(new Error('remote-failed'));
+        clearTimeout(timer);
+        return fail('remote-failed', status === 200 ? 415 : status);
       }
       const chunks = [];
       let size = 0;
       response.on('data', chunk => {
         size += chunk.length;
-        if (size > maxBytes) { request.destroy(); reject(new Error('remote-failed')); return; }
+        if (size > maxBytes) { request.destroy(); fail('remote-failed', 413); return; }
         chunks.push(chunk);
       });
-      response.on('end', () => resolve(Buffer.concat(chunks)));
-      response.on('error', () => reject(new Error('remote-failed')));
+      response.on('end', () => {
+        clearTimeout(timer);
+        let bytes = Buffer.concat(chunks);
+        const encoding = String(response.headers['content-encoding'] ?? '').trim().toLowerCase();
+        try {
+          // maxOutputLength stops a small compressed answer from expanding past the limit.
+          if (encoding === 'gzip' || encoding === 'x-gzip') bytes = zlib.gunzipSync(bytes, { maxOutputLength: maxBytes });
+          else if (encoding === 'deflate') bytes = zlib.inflateSync(bytes, { maxOutputLength: maxBytes });
+          else if (encoding === 'br') bytes = zlib.brotliDecompressSync(bytes, { maxOutputLength: maxBytes });
+          else if (encoding && encoding !== 'identity') return fail('remote-failed', 415);
+        } catch { return fail('remote-failed', 413); }
+        resolve({ bytes, contentType, url: target.href, status });
+      });
+      response.on('error', () => fail('remote-failed'));
     });
+    const timer = setTimeout(() => request.destroy(new Error('deadline')), deadline);
     request.on('timeout', () => request.destroy(new Error('timeout')));
-    request.on('error', error => reject(new Error(error?.code === 'EPRIVATE' ? 'remote-refused' : 'remote-failed')));
+    request.on('error', error => {
+      clearTimeout(timer);
+      if (error?.code === 'EPRIVATE') reject(new Error('remote-refused'));
+      else fail('remote-failed');
+    });
   });
+}
+
+// The picture's bytes. Throws Error('remote-refused') for a URL it will not fetch and
+// Error('remote-failed') when the fetch fails.
+export function fetchPublicImage(url, { redirects = 3, maxBytes = MAX_REMOTE_BYTES, timeout = 15000, lookup = publicLookup } = {}) {
+  return fetchPublic(url, { redirects, maxBytes, timeout, lookup, accept: type => /^image\//i.test(type),
+    headers: { accept: 'image/*' } }).then(result => result.bytes);
 }
