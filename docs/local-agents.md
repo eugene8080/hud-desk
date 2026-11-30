@@ -11,7 +11,9 @@ when it can match the exact provider session ID to an Orca row.
   `~/.codex/sessions/**/rollout-*.jsonl`. The bridge honors `CLAUDE_CONFIG_DIR`
   and `CODEX_HOME` when set. Known IDE, SDK and subagent records are excluded.
 - Rows show `[workspace/Agent]` using the session's recorded working directory.
-  The title uses the first visible user message or a saved summary when available.
+  A Claude Code title is Claude's own session title (the newest `ai-title` record,
+  the name Orca shows; 2026-11-29). Otherwise the title uses the first visible user
+  message or a saved summary when available.
   The reader shows the latest model it finds, with `/ ` for user turns and
   `> ` for agent turns. It uses the same saved transcript reader as Orca.
 - The bridge lists up to 30 sessions across both providers by default, newest
