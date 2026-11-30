@@ -361,6 +361,7 @@ function readerLayout(s: TextScreen) {
   if (s.pageText === s.text && s.pages && s.pagesFine === s.fine) return s.pages;
   s.pagesFine = s.fine;
   const chatScreen = s.reader instanceof ChatReader;
+  const aiScreen = !!s.reader?.coding && isAiHandle(s.reader.coding.handle);
   let paginate: (text: string, startLine?: number, fromEnd?: boolean) => ReaderPage[];
   let tables: TableFit;
   if (s.fine) {
@@ -409,18 +410,16 @@ function readerLayout(s: TextScreen) {
       s.responsePage = before.length;
     }
   } else if (s.openingOffset !== undefined) {
-    // Email opens on the first page of the newest message, which starts a page of its own; earlier
-    // messages page forward from the top. A one-message mail opens on page 1. (1.0.98 gave Email the
-    // Chat fill-back, so a one-message mail opened on its LAST page; Eugene, 2026-11-28: "emails are
-    // currently opening on the last page, but it should open on the first page".)
+    // Email's newest message and AI Chat's latest answer start a new page, even when short.
     const start = s.openingOffset;
     const before = start ? paginate(transform(s.text.slice(0, start - 2))) : [];
-    s.pages = [...before, ...paginate(transform(s.text.slice(start)))];
+    const startLine = aiScreen ? s.text.slice(0, start).split('\n').length - 1 : 0;
+    s.pages = [...before, ...paginate(transform(s.text.slice(start)), startLine)];
     s.responsePage = before.length;
   } else {
     // Start the latest response on a fresh page if it spans more than the last page.
     const text = transform(s.text);
-    const start = latestResponseStart(text);
+    const start = aiScreen ? -1 : latestResponseStart(text);
     const whole = paginate(text);
     if (start < 0) {
       s.pages = whole;
@@ -1179,7 +1178,7 @@ function keepReaderLine(before: TextScreen, after: TextScreen) {
   after.offset = Math.max(first, Math.min(offset, past < 0 ? pages.length - 1 : past - 1));
 }
 
-async function updateText(title: string, text: string, openingOffset?: number, position: 'live' | 'page' | 'line' = 'live') {
+async function updateText(title: string, text: string, openingOffset?: number, position: 'live' | 'page' | 'line' | 'response' = 'live') {
   if (current?.kind !== 'text') return;
   const screen = current;
   const write = async () => {
@@ -1188,7 +1187,11 @@ async function updateText(title: string, text: string, openingOffset?: number, p
     const next = { ...screen, title, text, openingOffset: openingOffset ?? screen.openingOffset,
       ...(screen.reader instanceof ChatReader && screen.reader.content()),
     };
-    if (screen.reader && position === 'live') next.offset = undefined; // Live mode follows the newest page.
+    if (next.openingOffset !== screen.openingOffset) next.pageText = undefined;
+    if (screen.reader && (position === 'live' || position === 'response')) {
+      next.offset = undefined;
+      next.openAtResponse = position === 'response';
+    }
     if (position === 'line') keepReaderLine(screen, next);
     const content = bodyText(next);
     if (screenTitle(next) !== screenTitle(screen)) {
@@ -2076,8 +2079,8 @@ async function openAi(id: string, back: () => void, known?: AiDetail) {
       const snapshot = initial ?? await api.ai.detail(id);
       initial = undefined;
       const activityState = snapshot.working ? 'working' : 'waiting';
-      const text = aiTranscript(snapshot);
-      return { text, conversationText: text, model: t.model, activityState, reportedSeconds: snapshot.elapsedSeconds,
+      const transcript = aiTranscript(snapshot);
+      return { ...transcript, conversationText: transcript.text, model: t.model, activityState, reportedSeconds: snapshot.elapsedSeconds,
         activityLabel: readerStatus(activityState, 0, 0, true) };
     };
     const source = { title: t.title, coding: t, load,
@@ -3679,9 +3682,12 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
     if (ai) {
       try {
         if (chat) showAiReplyFailure(chat);
-        if (chat && !screen.reading) {
-          const text = aiTranscript(chat);
-          if (text !== screen.text) await updateText(screen.title, text);
+        if (chat) {
+          const { text, openingOffset } = aiTranscript(chat);
+          const newAnswer = openingOffset !== undefined && openingOffset !== screen.openingOffset;
+          if (newAnswer || (!screen.reading && text !== screen.text)) {
+            await updateText(screen.title, text, openingOffset, newAnswer ? 'response' : 'live');
+          }
         }
       } catch (e) { diag((e as Error).message); }
       finally { reading = false; }
