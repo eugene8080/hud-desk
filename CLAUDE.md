@@ -77,8 +77,14 @@ Differences kept on purpose (report): scanlines not Tube, de 'Hintergründe' whe
 failing npm test: tests/session-list.test.mjs still expected supported_languages ['en'] (the
 coordinator changed app.json in the release step after running the tests); fixed by its test change,
 now 379 tests, 378 pass, 1 skipped by design, build pass. The uploaded 1.0.118 package is not
-affected (the failure was a test expectation). App unchanged, no beta. NOT done: portal check for
-per-language description fields; nothing pasted; native reviews.
+affected (the failure was a test expectation). App unchanged, no beta. Per-language listing check
+(read-only, same day): Chrome Profile 5 exit IP 50.64.106.129 = route.json expectedExitIp; the
+Even Hub portal asked to sign in (hub.evenrealities.com/login; the agent does not sign in), so the
+Store listing page was not seen. Even Hub CLI `update --help`: one --name (1..20), --tagline
+(1..50), --description (1..2000; the earlier '1,024' note was wrong), no language option; the
+manifest's supported_languages is the only language field found. Whether the portal takes a
+description per language: still unknown (Eugene can look under Store listing). Nothing pasted;
+native reviews pending.
 
 2026-11-30 UTC beta 1.0.118: worker ui-languages (dispatch ctx_7209ad633357, task task_858b1dc81bab;
 53df6bb + 33e22a7, merged d74e6e8; report
