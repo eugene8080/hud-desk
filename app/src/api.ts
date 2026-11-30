@@ -78,7 +78,8 @@ export type Usage = Record<string, { provider?: string; status: string; error?: 
 // address: the mailbox address (bridges before 1.0.62 send only the short letter).
 export type MailAccount = { id: string; short: string; address?: string; ok: boolean; error?: string };
 export type MailLabel = { id: string; name: string; unread: number };
-export type MailThread = { account: string; id: string; from: string; subject: string; date: number; unread: boolean; count: number; starred?: boolean };
+// hasPdf (2026-11-30): the thread has a PDF attachment (Gmail's filename:pdf list; IMAP body structures).
+export type MailThread = { account: string; id: string; from: string; subject: string; date: number; unread: boolean; count: number; starred?: boolean; hasPdf?: boolean };
 // Keyboard actions on a thread (2026-11-27); 'unarchive'/'untrash' undo 'archive'/'trash'.
 export type MailAction = 'archive' | 'unarchive' | 'trash' | 'untrash' | 'unread' | 'read' | 'star' | 'unstar';
 export type MailSend = { account: string; mode: 'new' | 'reply' | 'replyAll' | 'forward'; threadId?: string;
@@ -112,7 +113,8 @@ export type ChatFeatures = { transcribe: boolean; translate: boolean };
 // network: the chat app (WhatsApp, Signal, ...); bridges before 1.0.86 do not send it.
 // unreadCount: Beeper's count of unread messages, an integer >= 0 (bridges from 2026-11-29; older
 // ones send none, and the row shows no '{N}').
-export type ChatItem = { id: string; title: string; date: number; unread: boolean; readOnly?: boolean; network?: string; unreadCount?: number };
+// hasPdf (2026-11-30): the chat's last message, or the messages the bridge last read for it, hold a PDF.
+export type ChatItem = { id: string; title: string; date: number; unread: boolean; readOnly?: boolean; network?: string; unreadCount?: number; hasPdf?: boolean };
 // Bridges from beta 1.0.113 until their next restart also send timeZone (the PC's zone); the app
 // ignores it: the time labels use the phone's zone (Eugene, 2026-11-29).
 // total: the chats matching the network filter; totalExact false while the bridge is still reading

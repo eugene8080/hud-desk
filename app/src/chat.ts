@@ -1,7 +1,7 @@
 import { api, type ImageRequest, type ChatConversation, type ChatItem, type ChatPage, type ChatTranslation } from './api';
 import { intlLocale, t } from './i18n';
 import { mailDate, mailFilterColumn, pdfTag, type ReaderContent, type ReaderPdf, type ReaderSource } from './mail';
-import { glassWidth, MENU_RIGHT, type SessionColumns } from './session-list';
+import { glassWidth, MENU_RIGHT, withPdfMark, type SessionColumns } from './session-list';
 
 export const CHAT_NETWORKS_KEY = 'chat-networks';
 export const CHAT_TRANSLATE_KEY = 'chat-translate';
@@ -137,7 +137,7 @@ function chatRight(when: string, network: string): string {
 // now and zone: for tests; otherwise the phone's clock and its zone at this call. An options
 // object, so that `.map(chatColumns)` cannot pass an array index as the time (a type error).
 export function chatColumns(chat: ChatItem, { now = Date.now(), zone = phoneTimeZone() }: { now?: number; zone?: string } = {}): SessionColumns {
-  return { marker: chat.unread ? '/' : '-', title: chatTitle(chat), titleSuffix: chatUnreadBadge(chat),
+  return { marker: chat.unread ? '/' : '-', title: chatTitle(chat), titleSuffix: withPdfMark(chatUnreadBadge(chat), chat.hasPdf),
     right: chatRight(chatTime(chat.date, now, zone), line(chat.network ?? '')), preserveSuffix: false };
 }
 

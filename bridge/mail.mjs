@@ -262,6 +262,11 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
       }));
       return counts.sort((a, b) => a.id === 'INBOX' ? -1 : b.id === 'INBOX' ? 1 : a.name.localeCompare(b.name));
     }, refreshMs);
+    // Threads with a PDF attachment in the window (2026-11-30, Eugene: 'it's not obvious that the
+    // emails ... have pdf attachments'): one read-only threads.list with Gmail's own filename:pdf search,
+    // ids only, paged like the other lists and refreshed with them (refreshSeconds). The list rows get
+    // hasPdf from it; the thread metadata the rows already read (format=metadata) has no parts.
+    const pdfs = snapshot(() => listIds(gmail, `${search} filename:pdf`), refreshMs);
     const health = snapshot(async () => {
       const profile = await gmail('GET', '/profile', { query: { fields: 'emailAddress' } });
       if (profile.emailAddress?.toLowerCase() !== account.address.toLowerCase()) throw new MailError('auth', 502);
@@ -518,7 +523,7 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
 
     return [account.id, {
       id: account.id, short: account.short, address: account.address, health, labels, labelIndex, order, unread, recentlyRead,
-      summary, open, mark, sortDate, selections, act, compose, send, image, pdf,
+      summary, open, mark, sortDate, selections, act, compose, send, image, pdf, pdfs,
     }];
   }));
 
@@ -574,7 +579,9 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
     const selected = [...filter].map(([account, labels]) => ({
       account, indexes: [...labels].map(label => account.labelIndex(label, queryText)),
     }));
-    const entries = selected.flatMap(({ account, indexes }) => [account.order, account.unread, ...indexes]);
+    // The PDF list (Gmail) is read in parallel with the others within the same cold wait; it never
+    // makes a page 'loading' (a row without it just has no mark until the next read).
+    const entries = selected.flatMap(({ account, indexes }) => [account.order, account.unread, ...indexes, ...(account.pdfs ? [account.pdfs] : [])]);
     await warm(entries, deadline);
     // loading: the cold-start wait ran out before the rows were known (thread order, label index,
     // ranking or a visible summary), so this page is incomplete and the app asks again shortly
@@ -628,8 +635,12 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
       const { account, key } = visible[i];
       if (result.value.date >= cutoff) {
         const unreadIds = account.unread.read();
-        items.push({ ...result.value, unread: !account.recentlyRead.has(key) &&
-          (unreadIds ? unreadIds.has(key) : result.value.unread) });
+        // hasPdf: Gmail's filename:pdf list, or the IMAP summary's body structures (2026-11-30).
+        let pdfIds;
+        try { pdfIds = account.pdfs?.read(); } catch { pdfIds = undefined; }
+        const { hasPdf, ...summary } = result.value;
+        items.push({ ...summary, unread: !account.recentlyRead.has(key) &&
+          (unreadIds ? unreadIds.has(key) : result.value.unread), ...((hasPdf || pdfIds?.has(key)) && { hasPdf: true }) });
       }
     }
     items.sort((a, b) => b.date - a.date);

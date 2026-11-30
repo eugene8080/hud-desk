@@ -1312,6 +1312,34 @@ test('Phone upload: a file goes to the bridge as bytes with its name; wrong type
   assert.equal((await readerHarness(readerFixture())).phone().readerFilesOffered(), false, 'an older bridge: no upload');
 });
 
+// ---- The PDF mark on Email and Chat rows (Eugene, 2026-11-30: 'maybe that a pdf indicator to next to
+// a session name on the email and chat menus') ----
+test('Chat and Email rows show ' + "'PDF'" + ' after the title and its unread count when the bridge says hasPdf, in the native font and a pixel font', async () => {
+  const { chat, rows } = chatFixture();
+  Object.assign(rows[0], { hasPdf: true, unreadCount: 3 });
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat' }, chat });
+  const lines = container(h, 'body').content.split('\n').map(line => line.trim());
+  assert.ok(lines.includes('Sample group 1{3} PDF'), lines.join(' | '));
+  assert.ok(lines.includes('Sample group 2'), 'no mark without a PDF');
+  assert.equal(lines.filter(line => line.endsWith(' PDF')).length, 1);
+  // Email rows: the mark alone after 'from - subject'.
+  const { fixture } = mailFixture();
+  const threads = fixture.threads;
+  fixture.threads = async (...args) => { const page = await threads(...args); page.items[0].hasPdf = true; return page; };
+  const m = await moduleHarness({ capabilities: { modules: ['coding', 'email'] }, storage: { module: 'email' }, mail: fixture });
+  const mailLines = container(m, 'body').content.split('\n').map(line => line.trim());
+  assert.equal(mailLines.filter(line => line.endsWith(' PDF')).length, 1, mailLines.join(' | '));
+  assert.match(mailLines.find(line => line.endsWith(' PDF')), /^Test Desk - Field survey PDF$/);
+  // A pixel-font list (the Menu font) draws the mark too: the same list without it draws other pixels.
+  const tiles = async hasPdf => {
+    const fixtureChat = chatFixture();
+    Object.assign(fixtureChat.rows[0], { hasPdf, unreadCount: 3 });
+    const p = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat', 'list-text': 'terminus' }, chat: fixtureChat.chat });
+    return JSON.stringify(sentFineTiles(p));
+  };
+  assert.notEqual(await tiles(true), await tiles(false));
+});
+
 test('Email opens on a moving-dot loading screen, then fills an incomplete page in place', async () => {
   const { fixture, requests } = mailFixture();
   const full = fixture.threads;

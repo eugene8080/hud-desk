@@ -88,7 +88,7 @@ Hold to dictate using local Whisper. Release to review the text, click to send, 
 | --- | --- |
 | `GET /api/capabilities` | Adds `chat` to `modules` when the Beeper block is configured. |
 | `GET /api/chat/networks` | Sorted network names from Beeper accounts. |
-| `GET /api/chat/list?networks=&page=0` | `{ items, unread, hasMore, total, totalExact }` with eight chats per page. `total`: the chats matching the network filter; `totalExact` false while Beeper's chat list is still being read (or, with a network filter, before its accounts list is read), when `total` is the count so far. Each item has `id`, `title`, `date`, `unread`, `unreadCount` (an integer, 0 when Beeper sends none or an invalid value), `readOnly` and `network`. Pass comma-separated network names or leave the filter empty for all networks. |
+| `GET /api/chat/list?networks=&page=0` | `{ items, unread, hasMore, total, totalExact }` with eight chats per page. `total`: the chats matching the network filter; `totalExact` false while Beeper's chat list is still being read (or, with a network filter, before its accounts list is read), when `total` is the count so far. Each item has `id`, `title`, `date`, `unread`, `unreadCount` (an integer, 0 when Beeper sends none or an invalid value), `readOnly` and `network`, plus `hasPdf: true` when the chat's recent messages hold a PDF (2026-11-30; absent otherwise; rule below). Pass comma-separated network names or leave the filter empty for all networks. |
 | `GET /api/chat/messages?id=<chat-id>` | `{ messages }` with the latest Beeper message batch in chronological order. |
 | `POST /api/chat/transcribe` with `{ chatId, messageId }` | `{ text, language }`. The language is the SenseVoice language tag, `mul` for mixed tags, or `und` when auto produces no recognized tag. |
 | `POST /api/chat/translate` with `{ chatId, messageIds }` | `{ items }` with translations identified by message ID. Each item can have `text` and `voice` translations. A null translation leaves the original as-is. |
@@ -96,6 +96,13 @@ Hold to dictate using local Whisper. Release to review the text, click to send, 
 | `POST /api/chat/pdf` with `{ chatId, messageId, file }` | A message's PDF attachment (its place among the message's `pdfs`, from 0) in the Reader: `{ ok, id, status, title, existing? }` (2026-11-30; docs/reader.md). Messages list PDF attachments as `pdfs: [{ name }]`; the app shows `[PDF: name.pdf]` and offers 'Open PDF in Reader' in the long-press menu. |
 
 The Chat routes require the bridge bearer token and an allowed private Host. Cloudflare headers cause a 403, including on CORS preflights. Responses use `Cache-Control: no-store`. The bridge keeps account and chat list snapshots in memory, refreshes them in the background, and waits up to about three seconds for a cold list before serving available rows. The unread count can be partial during initial loading. Transient upstream read failures use bounded retries with back-off. Bridge logs include the route, status, count and elapsed time.
+
+**PDF mark on list rows (2026-11-30).** Eugene: "it's not obvious that the emails or WhatsApp have pdf attachments? maybe that a pdf indicator to next to a session name on the email and chat menus". The app draws ` PDF` after the title and its unread count (`William Au{3} PDF`; `titleSuffix`, kept whole when the title is shortened, native and pixel Menu fonts, plain ASCII in every language). "Recent" means either:
+
+- the chat's last message, from Beeper's `preview` that every `GET /v1/chats` page already carries (a PDF attachment: `application/pdf` type or a `.pdf` file name, not a voice note), or
+- the message batch the bridge last read for that chat (`GET /api/chat/messages`, i.e. when it was opened, transcribed or translated), remembered in memory for up to 2,048 chats and replaced on the next read of that chat.
+
+Cost: no extra Beeper request; a list poll never reads a chat's messages. A PDF older than the last message in a chat not opened since the bridge started has no mark (a bridge restart forgets the opened chats). Whether Beeper's `preview` carries the attachments for real WhatsApp documents is not checked with real data.
 
 ## Beeper allowlist and beta limits
 
