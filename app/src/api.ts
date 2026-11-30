@@ -105,8 +105,12 @@ const viewQuery = (request: ImageRequest) => ({ ...(request.view && { view: requ
 // Optional Chat features the bridge PC can serve; a bridge before 1.0.72 omits this (both offered).
 export type ChatFeatures = { transcribe: boolean; translate: boolean };
 // network: the chat app (WhatsApp, Signal, ...); bridges before 1.0.86 do not send it.
-export type ChatItem = { id: string; title: string; date: number; unread: boolean; readOnly?: boolean; network?: string };
-export type ChatPage = { items: ChatItem[]; hasMore: boolean; unread: number };
+// unreadCount: Beeper's count of unread messages, an integer >= 0 (bridges from 2026-11-29; older
+// ones send none, and the row shows no '{N}').
+export type ChatItem = { id: string; title: string; date: number; unread: boolean; readOnly?: boolean; network?: string; unreadCount?: number };
+// timeZone: the bridge PC's IANA zone, for the rows' time labels (bridges from 2026-11-29; older
+// ones send none, and the labels use the phone's zone).
+export type ChatPage = { items: ChatItem[]; hasMore: boolean; unread: number; timeZone?: string };
 export type ChatMessage = {
   id?: string;
   from: string;

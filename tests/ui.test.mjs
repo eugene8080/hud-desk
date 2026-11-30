@@ -46,11 +46,16 @@ function mailModule(api) {
 }
 
 const chatSource = ts.transpileModule(readFileSync(new URL('../app/src/chat.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-function chatModule(api) {
+// sandbox: extra globals, e.g. an Intl whose default zone stands in for the phone's.
+function chatModule(api, sandbox = {}) {
   const exports = {};
-  vm.runInNewContext(chatSource, { exports, require: name => ({ './i18n': i18nExports, './mail': mailModule(api), './api': { api } })[name] });
+  vm.runInNewContext(chatSource, { exports, require: name => ({ './i18n': i18nExports, './mail': mailModule(api), './api': { api }, './session-list': listExports })[name], ...sandbox });
   return exports;
 }
+// Intl with `zone` as its default time zone: the phone's clock in a test, whatever this PC's zone is.
+const phoneIntl = zone => Object.create(Intl, { DateTimeFormat: { value: function DateTimeFormat(locale, options = {}) {
+  return new Intl.DateTimeFormat(locale, { ...options, timeZone: options.timeZone ?? zone });
+} } });
 
 // Exercise the real controller with a simulated Even bridge: no agent input,
 // microphone access, network, or hardware claims.
@@ -1937,11 +1942,140 @@ test('startup uses a minimal native page and recovers an already-consumed startu
   assert.equal(h.pages[2].containerTotalNum, 6);
 });
 
-test('Chat rows show [day/app] on the right, e.g. [27Nov/Signal]', () => {
-  const date = new Date(2026, 10, 27, 9, 30).getTime();
-  const chatModuleExports = chatModule({});
-  assert.equal(chatModuleExports.chatColumns({ id: 'c', title: 'Group', date, unread: true, network: 'Signal' }).right, '[27Nov/Signal]');
-  assert.equal(chatModuleExports.chatColumns({ id: 'c', title: 'Group', date, unread: false }).right, '[27Nov]');
+// Chat rows, WhatsApp Desktop style (Eugene, 2026-11-29). His examples were written for "today is
+// Monday", which is Monday 30 Nov 2026; the bridge PC is in Hong Kong (UTC+8) in these tests.
+const PC_ZONE = 'Asia/Hong_Kong';
+const hk = (day, hour, minute, second = 0) => Date.UTC(2026, 10, day, hour - 8, minute, second); // Hong Kong wall time
+const chatRow = (fields = {}) => ({ id: 'c', title: 'EvryMan (in person)', date: hk(30, 22, 17), unread: true, unreadCount: 3, network: 'WhatsApp', ...fields });
+
+test('Chat time labels follow WhatsApp Desktop by calendar day in the PC zone', () => {
+  const { chatTime } = chatModule({}, { Intl: phoneIntl('America/Whitehorse') });
+  const now = hk(30, 23, 59, 30);
+  const label = date => chatTime(date, now, PC_ZONE);
+  assert.equal(label(hk(30, 0, 0)), '00:00');
+  assert.equal(label(hk(30, 9, 5)), '09:05');
+  assert.equal(label(hk(30, 23, 59)), '23:59');
+  assert.equal(label(hk(29, 23, 59, 59)), 'Yesterday');
+  assert.equal(label(hk(29, 0, 0)), 'Yesterday');
+  assert.equal(label(hk(28, 23, 59)), 'Saturday'); // 2 days
+  assert.equal(label(hk(24, 12, 0)), 'Tuesday');
+  assert.equal(label(hk(23, 0, 0)), 'Monday'); // 7 days: the weekday, as his "last Monday"
+  assert.equal(label(hk(22, 23, 59, 59)), '22/11/2026'); // 8 days: the date
+  assert.equal(label(Date.UTC(2025, 0, 5, 4, 0)), '05/01/2025');
+  // After now (a clock ahead of the PC's): today, even past midnight.
+  assert.equal(label(now + 10 * 60_000), '00:09');
+  assert.equal(label(now + 3 * 86_400_000), '23:59');
+  assert.equal(chatTime(0, now, PC_ZONE), '');
+  assert.equal(chatTime(Number.NaN, now, PC_ZONE), '');
+});
+
+test("Chat rows match Eugene's four examples: [22:17|WhatsApp], Yesterday, Friday, Monday, 22/11/2026", () => {
+  const { chatColumns } = chatModule({}, { Intl: phoneIntl('America/Whitehorse') });
+  const now = hk(30, 22, 30); // Monday 30/11/2026
+  const row = date => chatColumns(chatRow({ date }), PC_ZONE, now);
+  const today = row(hk(30, 22, 17));
+  assert.equal(listExports.menuNativeText([today]), ' EvryMan (in person){3}');
+  assert.equal(today.right, '[22:17|WhatsApp]');
+  assert.equal(row(hk(29, 20, 0)).right, '[Yesterday|WhatsApp]'); // Sunday
+  assert.equal(row(hk(27, 9, 0)).right, '[Friday|WhatsApp]');
+  assert.equal(row(hk(23, 9, 0)).right, '[Monday|WhatsApp]'); // last Monday
+  assert.equal(row(hk(22, 9, 0)).right, '[22/11/2026|WhatsApp]'); // last Sunday
+  assert.equal(chatColumns(chatRow({ network: undefined }), PC_ZONE, now).right, '[22:17]');
+  assert.equal(chatColumns(chatRow({ date: 0 }), PC_ZONE, now).right, '[WhatsApp]');
+});
+
+test("Chat days are the PC's, not the phone's, and an older bridge falls back to the phone's zone", () => {
+  // Monday 10:00 in Hong Kong is Sunday 19:00 on the phone in Whitehorse (UTC-7). The message:
+  // Sunday 20:00 in Hong Kong = Sunday 05:00 in Whitehorse.
+  const { chatColumns } = chatModule({}, { Intl: phoneIntl('America/Whitehorse') });
+  const now = hk(30, 10, 0), date = hk(29, 20, 0);
+  assert.equal(chatColumns(chatRow({ date }), PC_ZONE, now).right, '[Yesterday|WhatsApp]');
+  assert.equal(chatColumns(chatRow({ date }), undefined, now).right, '[05:00|WhatsApp]');
+  assert.equal(chatColumns(chatRow({ date }), 'Not/AZone', now).right, '[05:00|WhatsApp]');
+  assert.equal(chatColumns(chatRow({ date: hk(30, 8, 0) }), PC_ZONE, now).right, '[08:00|WhatsApp]');
+  assert.equal(chatColumns(chatRow({ date: hk(30, 8, 0) }), undefined, now).right, '[17:00|WhatsApp]');
+});
+
+test('Chat unread count {N} sits after the title and survives a shortened title', () => {
+  const { chatColumns } = chatModule({});
+  const now = hk(30, 22, 30);
+  const columns = fields => chatColumns(chatRow(fields), PC_ZONE, now);
+  assert.equal(columns({}).titleSuffix, '{3}');
+  assert.equal(columns({}).marker, '/');
+  // Marked unread with no count, and read chats: no braces; the '/' and '-' marks stay.
+  const marked = columns({ unreadCount: 0 });
+  assert.equal(marked.titleSuffix, '');
+  assert.equal(marked.marker, '/');
+  assert.equal(columns({ unread: false, unreadCount: 0 }).titleSuffix, '');
+  assert.equal(columns({ unread: false, unreadCount: 0 }).marker, '-');
+  assert.equal(columns({ unread: false, unreadCount: 3 }).titleSuffix, '');
+  for (const bad of ['3', -1, 2.5, Number.NaN, true, null]) assert.equal(columns({ unreadCount: bad }).titleSuffix, '');
+  assert.equal(listExports.menuNativeText([columns({ unread: false, unreadCount: 0 })]), ' EvryMan (in person)');
+
+  // A long title is shortened; '{3}' and the right column stay whole, on one row.
+  const long = columns({ title: 'Renovation committee for the east wing and the garden (in person)', date: hk(22, 9, 0) });
+  assert.equal(long.right, '[22/11/2026|WhatsApp]');
+  const shown = listExports.menuNativeText([long]);
+  assert.match(shown, /^ Renovation committee.*…\{3\}$/);
+  assert.ok(listExports.glassWidth(shown) <= listExports.MENU_LEFT.width - 4 - listExports.glassWidth(long.right) - 8);
+  assert.ok(listExports.glassWidth(long.right) <= listExports.MENU_RIGHT.width - 6);
+  // The compact menu (48 bytes a row, cut at the end) shortens the title too.
+  const compact = listExports.compactRow(long);
+  assert.match(compact, /^\/ Renovation .*…\{3\} \[22\/11\/2026\|WhatsApp\]$/);
+  assert.ok(new TextEncoder().encode(compact).length <= listExports.COMPACT_ROW_BYTES);
+  assert.equal(listExports.compactRow(columns({})), '/ EvryMan (in person){3} [22:17|WhatsApp]');
+
+  // Emoji titles lose whole characters, never half of one.
+  const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+  for (let width = 120; width < 200; width++) {
+    const title = listExports.menuTitle('🎉'.repeat(30), width, false, '{3}');
+    assert.ok(!lone.test(title), `half an emoji at ${width} px`);
+    assert.ok(title.endsWith('…{3}'));
+  }
+});
+
+test('Chat right labels fit their 248 px column for every label and the network names in use', () => {
+  // The list draws in native text only (menu-left and menu-right containers, or the compact
+  // menu); the reader's pixel fonts are not used for lists.
+  const { chatColumns } = chatModule({});
+  const now = hk(30, 22, 30);
+  const room = listExports.MENU_RIGHT.width - 6;
+  // The networks from Beeper accounts we know of: the fixtures' and the bridge's fallback
+  // 'Beeper', plus Beeper's other networks, which are longer.
+  const fits = ['WhatsApp', 'Signal', 'Telegram', 'Instagram', 'Messenger', 'Facebook', 'Discord', 'Slack', 'LinkedIn',
+    'iMessage', 'Beeper', 'Matrix', 'Twitter', 'X', 'Bluesky', 'Google Chat', 'Google Voice'];
+  const long = ['Google Messages', 'Facebook Messenger', 'Beeper (Matrix)'];
+  // A year of days, every hour of today: every weekday, both 1-digit and 2-digit dates and months.
+  const dates = [...Array.from({ length: 400 }, (_, d) => now - d * 86_400_000), ...Array.from({ length: 24 }, (_, h) => hk(30, h, 59))];
+  for (const network of [...fits, ...long]) {
+    const rights = dates.map(date => chatColumns(chatRow({ date, network }), PC_ZONE, now).right);
+    for (const right of rights) assert.ok(listExports.glassWidth(right) <= room, `${right} is ${listExports.glassWidth(right)} px`);
+    // A name that fits is never shortened; each longer one is, next to a date at least.
+    if (fits.includes(network)) assert.ok(rights.every(right => right.endsWith(`|${network}]`)), network);
+    else assert.ok(rights.some(right => right.endsWith('…]')), network);
+  }
+  assert.equal(chatColumns(chatRow({ date: hk(25, 9, 0), network: 'Google Messages' }), PC_ZONE, now).right, '[Wednesday|Google Mess…]');
+});
+
+test('Chat list rows on the glasses: the bridge zone and {N}; an older bridge still lists without them', async () => {
+  const at = Date.now();
+  const fixture = (rows, extra) => ({ networks: async () => ['Signal', 'WhatsApp'],
+    list: async () => ({ items: rows, hasMore: false, unread: rows.filter(row => row.unread).length, ...extra }),
+    messages: async () => ({ messages: [] }), read: async () => ({ ok: true }) });
+  const clock = timeZone => new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at);
+  // Kiritimati (UTC+14) is far from any zone this test runs in, so its clock differs from the phone's.
+  const current = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat' }, chat: fixture([
+    { id: 'a', title: 'EvryMan (in person)', date: at, unread: true, unreadCount: 3, network: 'WhatsApp' },
+    { id: 'b', title: 'Marked unread', date: at, unread: true, unreadCount: 0, network: 'Signal' },
+  ], { timeZone: 'Pacific/Kiritimati' }) });
+  assert.deepEqual(container(current, 'body').content.split('\n').slice(1, 3), [' EvryMan (in person){3}', ' Marked unread']);
+  const right = container(current, 'menu-right').content.split('\n').map(row => row.trim());
+  assert.deepEqual(right.slice(1, 3), [`[${clock('Pacific/Kiritimati')}|WhatsApp]`, `[${clock('Pacific/Kiritimati')}|Signal]`]);
+  const older = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat' }, chat: fixture([
+    { id: 'a', title: 'Sample group', date: at, unread: true, network: 'Signal' },
+  ]) });
+  assert.equal(container(older, 'body').content.split('\n')[1], ' Sample group');
+  assert.equal(container(older, 'menu-right').content.split('\n')[1].trim(), `[${clock(undefined)}|Signal]`);
 });
 
 test('hardware rejecting aligned layout gets an operable compact fallback, kept only after three rejections in a row', async () => {

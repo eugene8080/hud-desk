@@ -1,7 +1,7 @@
 import { api, type ImageRequest, type ChatConversation, type ChatItem, type ChatTranslation } from './api';
 import { t } from './i18n';
 import { mailDate, mailFilterColumn, type ReaderContent, type ReaderSource } from './mail';
-import type { SessionColumns } from './session-list';
+import { glassWidth, MENU_RIGHT, type SessionColumns } from './session-list';
 
 export const CHAT_NETWORKS_KEY = 'chat-networks';
 export const CHAT_TRANSLATE_KEY = 'chat-translate';
@@ -34,15 +34,76 @@ function durationTag(duration?: number) {
   return ` ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-// The right column: [27Nov/Signal], the last activity's day and the chat app (Eugene, 2026-11-27).
-export function chatDay(timestamp: number): string {
-  const date = new Date(timestamp);
-  return `${date.getDate()}${new Intl.DateTimeFormat('en-GB', { month: 'short' }).format(date)}`;
+// The time label of a Chat row, as WhatsApp Desktop shows it (Eugene, 2026-11-29: "for the chat. i
+// want to use whatsapp desktop conventions for time"), by calendar day, not by 24-hour periods:
+//   same day        22:17 (24-hour, zero-padded)
+//   the day before  Yesterday
+//   2 to 7 days     the weekday, 'Monday' (7 days ago is today's weekday, his "last Monday")
+//   8 days or more  22/11/2026 (DD/MM/YYYY)
+// A timestamp after now (clock skew) counts as today. The days are those of `timeZone`, the bridge
+// PC's IANA zone ("it's using my computer's clock"); without one (an older bridge) or with a zone
+// this WebView does not know, the phone's own zone is used. English, as in his examples.
+const DAY_MS = 86_400_000;
+const CLOCK: Intl.DateTimeFormatOptions = { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
+const clocks = new Map<string, Intl.DateTimeFormat>();
+function chatClock(timeZone?: string): Intl.DateTimeFormat {
+  const key = typeof timeZone === 'string' ? timeZone : '';
+  let clock = clocks.get(key);
+  if (clock) return clock;
+  try { clock = new Intl.DateTimeFormat('en-GB', { ...CLOCK, timeZone: key || undefined }); }
+  catch { clock = chatClock(); } // RangeError: not a zone this WebView knows.
+  if (clocks.size >= 8) clocks.clear(); // The bridge sends one zone; keep the cache bounded anyway.
+  clocks.set(key, clock);
+  return clock;
 }
-export function chatColumns(chat: ChatItem): SessionColumns {
-  const parts = [chat.date ? chatDay(chat.date) : '', chat.network ?? ''].filter(Boolean);
-  return { marker: chat.unread ? '/' : '-', title: chatTitle(chat),
-    right: parts.length ? `[${parts.join('/')}]` : '', preserveSuffix: false };
+function wallClock(timestamp: number, clock: Intl.DateTimeFormat) {
+  const part: Partial<Record<Intl.DateTimeFormatPartTypes, string>> = {};
+  for (const { type, value } of clock.formatToParts(timestamp)) part[type] = value;
+  const [year, month, day] = [part.year ?? '', part.month ?? '', part.day ?? ''];
+  // Some engines ignore hourCycle and write midnight as '24'.
+  const hour = (part.hour === '24' ? '00' : part.hour ?? '').padStart(2, '0');
+  return {
+    // The calendar day as a whole number, so subtracting two of them counts calendar days.
+    day: Date.UTC(Number(year), Number(month) - 1, Number(day)) / DAY_MS,
+    time: `${hour}:${(part.minute ?? '').padStart(2, '0')}`, weekday: part.weekday ?? '', date: `${day}/${month}/${year}`,
+  };
+}
+export function chatTime(timestamp: number, now = Date.now(), timeZone?: string): string {
+  if (!Number.isFinite(timestamp) || timestamp <= 0) return '';
+  const clock = chatClock(timeZone);
+  const then = wallClock(timestamp, clock);
+  const days = wallClock(Number.isFinite(now) ? now : Date.now(), clock).day - then.day;
+  if (days <= 0) return then.time;
+  if (days === 1) return 'Yesterday';
+  if (days <= 7) return then.weekday;
+  return then.date;
+}
+// '{3}' straight after the title when Beeper counts unread messages (Eugene, 2026-11-29: "{3}
+// indicates 3 unread"). A chat marked unread with no count, and a read chat, get none.
+export function chatUnreadBadge(chat: ChatItem): string {
+  const count = chat.unreadCount;
+  return chat.unread && typeof count === 'number' && Number.isSafeInteger(count) && count > 0 ? `{${count}}` : '';
+}
+// The right column: [22:17|WhatsApp] (Eugene, 2026-11-29; it was [27Nov/Signal]). The widest
+// labels of the common networks ([30/09/2026|Messenger] 217 px, [30/09/2026|WhatsApp] 211 px,
+// [Wednesday|WhatsApp] 208 px) fit the 248 px column less nativeRight's 6 px slack; a longer
+// network name ('Google Messages', 'Facebook Messenger') is shortened with '…' so the label never
+// wraps onto the next row.
+const RIGHT_ROOM = MENU_RIGHT.width - 6;
+function chatRight(when: string, network: string): string {
+  if (!when && !network) return '';
+  const label = (name: string) => `[${[when, name].filter(Boolean).join('|')}]`;
+  const chars = Array.from(network);
+  let keep = chars.length;
+  const name = () => keep === chars.length ? network : `${chars.slice(0, keep).join('').trimEnd()}…`;
+  while (keep > 1 && glassWidth(label(name())) > RIGHT_ROOM) keep--;
+  return label(name());
+}
+// timeZone: the bridge's zone from the list answer (ChatPage.timeZone); now: for tests.
+export function chatColumns(chat: ChatItem, timeZone?: string, now = Date.now()): SessionColumns {
+  return { marker: chat.unread ? '/' : '-', title: chatTitle(chat), titleSuffix: chatUnreadBadge(chat),
+    right: chatRight(chatTime(chat.date, now, timeZone), line(chat.network ?? '')), preserveSuffix: false };
 }
 
 export function chatReaderText(conversation: ChatConversation, statuses = new Map<string, VoiceStatus>(),

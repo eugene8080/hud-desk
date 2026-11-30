@@ -145,8 +145,8 @@ const mailText = {
   news: 'Field Notes Daily\n[[img:0]]\nGood morning. This week: a fractal to stare at, the new trail map, and the spring workshop list is open.\n\nPicture of the week\n[[img:1]]\nA Mandelbrot set at 1,000 iterations: zoom into any edge and the coastline never ends.\n\nToday\n• Trail map: corrected routes for the east loop\n• Workshop sign-ups close on Friday\n• Volunteer meeting at 4 pm',
 };
 const chats = [
-  { id: 'site', title: 'Renovation: House B', date: now - 20 * 60000, unread: true, network: 'WhatsApp' },
-  { id: 'trail', title: 'Trail work', date: now - 2 * 3600000, unread: true, network: 'Signal' },
+  { id: 'site', title: 'Renovation: House B', date: now - 20 * 60000, unread: true, unreadCount: 3, network: 'WhatsApp' },
+  { id: 'trail', title: 'Trail work', date: now - 2 * 3600000, unread: true, unreadCount: 1, network: 'Signal' },
   { id: 'gen', title: 'Generative art', date: now - 3 * 3600000, unread: false, network: 'Telegram' },
   { id: 'reading', title: 'Reading group', date: now - 5 * 3600000, unread: false, network: 'Telegram' },
   { id: 'garden', title: 'Garden planning', date: now - 26 * 3600000, unread: false, network: 'WhatsApp' },
