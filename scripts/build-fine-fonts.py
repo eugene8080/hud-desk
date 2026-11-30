@@ -14,16 +14,25 @@ Inputs (downloaded release archives, unpacked):
   --shinonome   shinonome-0.9.11/bdf/ from openlab.jp/efont/dist/shinonome/shinonome-0.9.11p1.tar.bz2
                 (public domain): shnmk12.bdf for the old JIS X 0208 coverage and fallback shapes.
   --fusion      fusion-pixel-12px-monospaced-zh_hk.bdf from Fusion Pixel Font v2026.11.10
-                (SIL OFL-1.1), TakWolf/fusion-pixel-font releases.
+                (SIL OFL-1.1), TakWolf/fusion-pixel-font releases, unpacked from
+                fusion-pixel-font-12px-monospaced-bdf-v2026.11.10.zip (37,505,562 bytes, sha256
+                bbf8efa3...b2c0a5). The ko and zh_hans BDFs (and, for characters a variant lacks, the
+                other variants) are read from the same folder; every variant is pinned by sha256.
 Output: app/src/fonts/glyphs.ts with one table per font. Every table records its
 ascent (baseline row) so wide glyphs can be aligned to any font. Use --wide-only
 with --fusion and --shinonome to regenerate the shared table without the Latin sources,
-or --only TABLE[,TABLE] with those tables' sources to rebuild just them in place (every
-other table stays byte-identical; the header comment is rewritten).
+--wide-extend with --fusion to add the Korean and Simplified Chinese sets to the CJK_12 table
+already in glyphs.ts (no Shinonome needed: the table's zh_HK and Shinonome glyphs are kept and
+checked against zh_HK), or --only TABLE[,TABLE] with those tables' sources to rebuild just them in
+place (every other table stays byte-identical; the header comment is rewritten).
 
 The shared 12x12 table keeps Shinonome's JIS rows 0x21–0x4F, Big5 level 1,
-common Cantonese characters and full-width punctuation. Fusion is already
-Unicode-encoded. Only the legacy JIS source is decoded via EUC-JP.
+common Cantonese characters and full-width punctuation (Hong Kong forms, zh_HK), then adds
+(2026-11-30) the 2,350 Hangul syllables of KS X 1001 and the Hangul Compatibility Jamo from the
+ko variant and the GB2312 Hanzi (levels 1 and 2) from the zh_hans variant. A character already
+in the table keeps its glyph, so shared Hanzi keep their Hong Kong forms. Fusion is already
+Unicode-encoded. Only the legacy JIS source is decoded via EUC-JP; the KS X 1001 and GB2312
+code sets are listed by decoding their EUC-KR and GB2312 rows.
 
 Monospace only: every font must have one advance width for all of its glyphs.
 Bitmap (BDF) fonts are read at their native cell. Departure Mono is an outline
@@ -48,8 +57,23 @@ MONO_RANGES = [range(0x20, 0x7F), range(0xA0, 0x180), range(0x2010, 0x2070), ran
 # technical symbols, box drawing, blocks, shapes, dingbats and Braille.
 TEXT_RANGES = [(0x20, 0x24F), (0x2000, 0x206F), (0x2190, 0x23FF), (0x2500, 0x27BF), (0x2800, 0x28FF)]
 FUSION_SHA256 = "994fddade92110721113e56e23be2e01a356d8ed6f1b261f41ce3d8d7d2c255c"
+# Every BDF of fusion-pixel-font-12px-monospaced-bdf-v2026.11.10.zip (the zh_hk entry is FUSION_SHA256).
+FUSION_VARIANT_SHA256 = {
+    "zh_hk": FUSION_SHA256,
+    "ko": "49f88d30fb2ac46223208e2b086257d69bec01316f73605c559464ea2d8fa141",
+    "zh_hans": "fce624869a7ddc228b45173d8a9f9a3a7a7f3e86ad8008d23d5611218d608f08",
+    "zh_hant": "3e4a9bb8c8aacaed8c52ab5dbac1b2e331e11b830fc825fa9a79897059e03e0d",
+    "zh_tw": "ec7b77a2b278ac12c1c0f33de19546706ed7e8459fcedd73b0bff75bbfc1527b",
+    "ja": "b21ada7059edebdc9465cf79eb671f6310ed42bac835c3cfcbc0ad3f2aa9cf38",
+    "latin": "98f4556252e3f2b7be844c0ac7428772686c734872325c7d716698b8b899378d",
+}
 CANTONESE = "嘅咗唔冇佢啲嚟喺噉乜嘢哋㗎啩嗰咁嘞唻咩囉冚揾搵睇攰餸嬲瞓啱㩒揼掟嚿嘥攞喐擘戇閂冧窿罅嚡嘈撳"
-FUSION_CREDIT = "// Fusion Pixel Font 12px Mono zh_HK v2026.11.10 (c) 2022 TakWolf, OFL-1.1: fonts/FUSION-PIXEL-LICENSE.txt.\n"
+# GB2312 level-2 Hanzi that no variant of the v2026.11.10 release draws (checked 2026-11-30: absent
+# from all seven BDFs). They stay out of the table and are drawn by the WebView's font, as any
+# character the table lacks. The build fails if one of them appears, or if any other is missing.
+GB2312_ABSENT = "墚墼媵嫠彘悫桊棼橼炱瘛磙秭絷繇芪茚莜莸蓥蕹蘧衮褰襻觳躞郄銎饔髹麇黧鼗鼢鼷"
+FUSION_CREDIT = ("// Fusion Pixel Font 12px Mono v2026.11.10 (c) 2022 TakWolf, OFL-1.1: fonts/FUSION-PIXEL-LICENSE.txt.\n"
+                 "// Variants zh_HK (base), ko (Hangul) and zh_hans (GB2312 Hanzi not in zh_HK's set).\n")
 
 
 def encode(code: int, rows: list[int], row_bits: int = 8) -> str:
@@ -60,13 +84,14 @@ def encode(code: int, rows: list[int], row_bits: int = 8) -> str:
 
 
 def bdf(path: Path, ranges=None, *, cell_width: int | None = None,
-        lines: list[str] | None = None) -> tuple[int, int, list[str]]:
+        lines: list[str] | None = None, clipped: dict[int, int] | None = None) -> tuple[int, int, list[str]]:
     """Any BDF bitmap font at its native cell: width = the (single) ASCII advance,
     height = FONT_ASCENT + FONT_DESCENT. Monospace is required for ASCII; glyphs
     of any other advance (double-width emoji etc.) are skipped, and pixels outside
     the cell are clipped. A fixed width allows the shared table to include
     narrower symbols from a mixed-width Unicode BDF. `lines` replaces reading `path` (which then
-    only names the font in messages)."""
+    only names the font in messages). `clipped`, when given, receives code point -> number of lit
+    pixels the cell cut off (only glyphs that lost any), so a caller can refuse a clipped glyph."""
     if lines is None:
         lines = path.read_text(encoding="latin-1").splitlines()
     prop = lambda key: int(next(l for l in lines if l.startswith(key + " ")).split()[1])
@@ -123,13 +148,20 @@ def bdf(path: Path, ranges=None, *, cell_width: int | None = None,
         cell = [0] * cell_h
         top = (cell_h + base_y) - (yoff + h)  # cell row of the glyph's first bitmap row
         byte_bits = ((w + 7) // 8) * 8
+        lost = 0
         for r, value in enumerate(rows):
             y = top + r
+            bits = value >> (byte_bits - w)  # the glyph's own w pixels, left-aligned
             if 0 <= y < cell_h:
-                bits = value >> (byte_bits - w)  # the glyph's own w pixels, left-aligned
                 shift = row_bits - w - xoff  # into the row at xoff, high bit = left
                 row = bits << shift if shift >= 0 else bits >> -shift
                 cell[y] = row & (row_mask << (row_bits - cell_w)) & row_mask  # clip to the cell
+                # Lit pixels the cell cut off: the glyph's pixels minus those kept.
+                lost += bin(bits).count("1") - bin(cell[y]).count("1")
+            else:
+                lost += bin(bits).count("1")
+        if clipped is not None and lost:
+            clipped[code] = lost
         out.append(encode(code, cell, row_bits))
     return cell_w, cell_h, out
 
@@ -386,6 +418,152 @@ def jis_wide(path: Path, last_row: int = 0x4F) -> tuple[int, int, int, list[str]
     return cell_w, cell_h, ascent, out
 
 
+def glyph_map(entries: list[str]) -> dict[int, str]:
+    """Table entries 'code:rows' as code point -> rows (hex string)."""
+    return {int(code, 16): pixels for code, pixels in (entry.split(":", 1) for entry in entries)}
+
+
+def fusion_variant(zh_hk_path: Path, variant: str) -> Path:
+    """A variant's BDF beside the zh_HK one: the release zip unpacks all of them into one folder."""
+    return zh_hk_path.with_name(f"fusion-pixel-12px-monospaced-{variant}.bdf")
+
+
+_FUSION_CACHE: dict[Path, dict[int, str]] = {}
+
+
+def fusion_glyphs(path: Path, variant: str) -> dict[int, str]:
+    """One pinned Fusion Pixel 12 px variant as a 12x12 glyph map (cell 12, height 12, ascent 10, as
+    the shared table uses). Half-width glyphs are centred in the cell, as for zh_HK."""
+    if path not in _FUSION_CACHE:
+        if not path.is_file():
+            raise SystemExit(f"Fusion {variant}: {path} not found (unpack the whole v2026.11.10 BDF zip there)")
+        if hashlib.sha256(path.read_bytes()).hexdigest() != FUSION_VARIANT_SHA256[variant]:
+            raise SystemExit(f"Fusion BDF {path.name} must match the pinned v2026.11.10 {variant} font")
+        width, height, shapes = bdf(path, cell_width=12)
+        if (width, height, bdf_ascent(path)) != (12, 12, 10):
+            raise SystemExit(f"Fusion {variant}: {width}x{height} ascent {bdf_ascent(path)}, not 12x12 ascent 10")
+        _FUSION_CACHE[path] = glyph_map(shapes)
+    return _FUSION_CACHE[path]
+
+
+def ks_x_1001_hangul() -> set[int]:
+    """The 2,350 precomposed Hangul syllables of KS X 1001: EUC-KR rows 0xB0-0xC8, cells 0xA1-0xFE."""
+    codes = {ord(bytes([row, cell]).decode("euc_kr")) for row in range(0xB0, 0xC9) for cell in range(0xA1, 0xFF)}
+    if len(codes) != 2350:
+        raise SystemExit(f"KS X 1001 Hangul: {len(codes)} syllables decoded, expected 2350")
+    return codes
+
+
+HANGUL_COMPAT_JAMO = set(range(0x3131, 0x318F))  # ㄱ..ㆎ: chat text such as ㅋㅋ, ㅠㅠ
+
+
+def gb2312_hanzi(last_row: int = 0xF7) -> set[int]:
+    """GB2312 Hanzi: level 1 rows 0xB0-0xD7 (3,755), level 2 rows 0xD8-0xF7 (3,008), 6,763 in all.
+    Row 0xD7 ends at 0xF9; the five cells after it are unassigned and fail to decode."""
+    codes = set()
+    for row in range(0xB0, last_row + 1):
+        for cell in range(0xA1, 0xFF):
+            try:
+                codes.add(ord(bytes([row, cell]).decode("gb2312")))
+            except UnicodeDecodeError:
+                continue
+    expected = {0xD7: 3755, 0xF7: 6763}.get(last_row)
+    if expected is not None and len(codes) != expected:
+        raise SystemExit(f"GB2312 Hanzi to row {last_row:#x}: {len(codes)} decoded, expected {expected}")
+    return codes
+
+
+# Where a character missing from its own variant is taken from, in this order.
+VARIANT_ORDER = {"ko": ["ko", "zh_hk", "zh_hans", "zh_hant", "zh_tw", "ja", "latin"],
+                 "zh_hans": ["zh_hans", "zh_hk", "zh_hant", "zh_tw", "ja", "ko", "latin"]}
+
+
+def extend_wide(base: dict[int, str], zh_hk_path: Path) -> dict[int, str]:
+    """Add Korean and Simplified Chinese to the shared table: KS X 1001 Hangul and the compatibility
+    jamo from the ko variant, GB2312 Hanzi from zh_hans. A code point already in `base` keeps its
+    rows byte for byte (shared Hanzi keep their Hong Kong forms). A character its variant lacks is
+    taken from the next variant in VARIANT_ORDER and listed; GB2312_ABSENT (in no variant) is
+    left out. Every added glyph must fit the 12x12 cell with no pixel clipped and leave column 11
+    blank (the renderer centres 11 ink columns in a wide character's box)."""
+    absent = set(map(ord, GB2312_ABSENT))
+    if len(absent) != len(GB2312_ABSENT):
+        raise SystemExit("GB2312_ABSENT lists a character twice")
+    clipped: dict[str, dict[int, int]] = {}
+    for variant in dict.fromkeys(v for order in VARIANT_ORDER.values() for v in order):
+        path = fusion_variant(zh_hk_path, variant)
+        fusion_glyphs(path, variant)
+        lost: dict[int, int] = {}
+        bdf(path, cell_width=12, clipped=lost)
+        clipped[variant] = lost
+    out = dict(base)
+    for label, codes, primary in (("KS X 1001 Hangul", ks_x_1001_hangul(), "ko"),
+                                  ("Hangul Compatibility Jamo", HANGUL_COMPAT_JAMO, "ko"),
+                                  ("GB2312 Hanzi", gb2312_hanzi(), "zh_hans")):
+        present = codes & base.keys()
+        added, borrowed, left_out = 0, [], []
+        for code in sorted(codes - base.keys()):
+            source = next((v for v in VARIANT_ORDER[primary]
+                           if code in fusion_glyphs(fusion_variant(zh_hk_path, v), v)), None)
+            if source is None:
+                if code not in absent:
+                    raise SystemExit(f"{label}: U+{code:04X} {chr(code)} is in no Fusion variant and not in GB2312_ABSENT")
+                left_out.append(code)
+                continue
+            if code in absent:
+                raise SystemExit(f"U+{code:04X} {chr(code)} is listed in GB2312_ABSENT but {source} draws it")
+            if code in clipped[source]:
+                raise SystemExit(f"{label}: U+{code:04X} loses {clipped[source][code]} pixels to the 12x12 cell")
+            rows = fusion_glyphs(fusion_variant(zh_hk_path, source), source)[code]
+            if any(int(rows[i:i + 4], 16) & 0x000F for i in range(0, len(rows), 4)):
+                raise SystemExit(f"{label}: U+{code:04X} draws in column 11 or beyond")
+            if source != primary:
+                borrowed.append(f"U+{code:04X} {chr(code)} from {source}")
+            out[code] = rows
+            added += 1
+        print(f"{label}: {len(codes)} in the set, {len(present)} already in the table (kept), {added} added "
+              f"from {primary}, {len(borrowed)} from another variant, {len(left_out)} in no variant")
+        for line in borrowed:
+            print("   ", line)
+        if left_out:
+            print("    left out: " + "".join(map(chr, left_out)))
+    unused = absent - set(gb2312_hanzi())
+    if unused:
+        raise SystemExit("GB2312_ABSENT lists characters outside GB2312: " + "".join(map(chr, sorted(unused))))
+    return out
+
+
+def existing_wide(target: Path, zh_hk_path: Path) -> dict[int, str]:
+    """The CJK_12 table already in glyphs.ts, checked against zh_HK: every code point zh_HK draws has
+    zh_HK's rows (or, for a code point extend_wide adds, the rows of that set's own variant), the
+    alias 㩒 has 撳's rows, and exactly 32 others remain (the Shinonome fallbacks, which this mode
+    keeps as they are instead of re-reading Shinonome)."""
+    text = target.read_text(encoding="utf-8")
+    match = re.search(r"^export const CJK_12 = \{ width: 12, height: 12, ascent: 10, glyphs: '([^']*)' \};", text, re.M)
+    if not match:
+        raise SystemExit("glyphs.ts has no 12x12 CJK_12 table with ascent 10")
+    base = glyph_map(match[1].split(";"))
+    hk = fusion_glyphs(zh_hk_path, "zh_hk")
+    extended = {code: fusion_glyphs(fusion_variant(zh_hk_path, variant), variant)
+                for codes, variant in ((ks_x_1001_hangul() | HANGUL_COMPAT_JAMO, "ko"), (gb2312_hanzi(), "zh_hans"))
+                for code in codes}
+    alias = ord("㩒")
+    others = []
+    for code, rows in base.items():
+        own = extended.get(code, {}).get(code)  # the rows extend_wide would add for this code
+        if code == alias and alias not in hk:
+            if rows != hk[ord("撳")]:
+                raise SystemExit("CJK_12: 㩒 no longer draws 撳")
+        elif code in hk or own is not None:
+            if rows != hk.get(code) and rows != own:
+                raise SystemExit(f"CJK_12: U+{code:04X} matches neither zh_HK nor its own variant")
+        else:
+            others.append(code)
+    if len(others) != 32:
+        raise SystemExit(f"CJK_12: {len(others)} glyphs not from Fusion, expected the 32 Shinonome fallbacks")
+    print(f"CJK_12 in glyphs.ts: {len(base)} glyphs, {len(base) - len(others)} from Fusion, {len(others)} Shinonome fallbacks kept")
+    return base
+
+
 def common_wide(fusion_path: Path, shinonome_path: Path) -> tuple[int, int, int, list[str]]:
     if hashlib.sha256(fusion_path.read_bytes()).hexdigest() != FUSION_SHA256:
         raise SystemExit("Fusion BDF must match the pinned v2026.11.10 zh_HK font")
@@ -393,9 +571,6 @@ def common_wide(fusion_path: Path, shinonome_path: Path) -> tuple[int, int, int,
     width, height, shapes = bdf(fusion_path, cell_width=12)
     if (width, height, bdf_ascent(fusion_path)) != (w, h, a) or (w, h, a) != (12, 12, 10):
         raise SystemExit("Fusion and Shinonome must use a 12x12 cell with ascent 10")
-
-    def glyph_map(entries: list[str]) -> dict[int, str]:
-        return {int(code, 16): pixels for code, pixels in (entry.split(":", 1) for entry in entries)}
 
     fallback, fusion = glyph_map(legacy), glyph_map(shapes)
     big5 = set()
@@ -416,10 +591,15 @@ def common_wide(fusion_path: Path, shinonome_path: Path) -> tuple[int, int, int,
     if missing:
         raise SystemExit("Missing wide glyphs: " + ", ".join(f"U+{code:04X}" for code in sorted(missing)))
     used_fallback = required - fusion.keys()
-    rows = [f"{code:x}:{fusion[code] if code in fusion else fallback[code]}" for code in sorted(required)]
-    print(f"CJK_12: {len(rows)} glyphs, {len(rows) - len(used_fallback) - alias_count} Fusion, "
+    base = {code: fusion[code] if code in fusion else fallback[code] for code in required}
+    print(f"CJK_12 zh_HK base: {len(base)} glyphs, {len(base) - len(used_fallback) - alias_count} Fusion, "
           f"{alias_count} Fusion alias, {len(used_fallback)} Shinonome fallback")
-    return w, h, a, rows
+    return w, h, a, wide_rows(extend_wide(base, fusion_path))
+
+
+def wide_rows(glyphs: dict[int, str]) -> list[str]:
+    print(f"CJK_12: {len(glyphs)} glyphs")
+    return [f"{code:x}:{glyphs[code]}" for code in sorted(glyphs)]
 
 
 def table(name: str, width: int, height: int, ascent: int, glyphs: list[str]) -> str:
@@ -468,6 +648,25 @@ def latin_table(name: str, args: argparse.Namespace) -> str:
     return table(name, w, h, bdf_ascent(source), glyphs)
 
 
+def write_wide(target: Path, wide: str) -> None:
+    """Replace the one wide table line in glyphs.ts, and the Fusion credit lines with FUSION_CREDIT;
+    every other byte (Latin tables, line endings) stays as it is."""
+    existing = target.read_bytes()
+    newline = b"\r\n" if b"\r\n" in existing else b"\n"
+    updated, count = re.subn(rb"(?m)^export const (?:SHINONOME_K12|CJK_12) = [^\r\n]*", wide.rstrip("\n").encode(), existing)
+    if count != 1:
+        raise SystemExit("Expected exactly one existing wide table")
+    credit = FUSION_CREDIT.rstrip("\n").replace("\n", newline.decode()).encode("utf-8")
+    # The credit is the run of comment lines that starts '// Fusion Pixel Font' (one line before
+    # 2026-11-30, two since): replace the run, or insert it before the Shinonome line.
+    updated, count = re.subn(rb"(?m)^// Fusion Pixel Font[^\r\n]*(?:\r?\n// Variants [^\r\n]*)?", credit.replace(b"\\", b"\\\\"), updated)
+    if count == 0:
+        updated = updated.replace(b"// Shinonome", credit + newline + b"// Shinonome", 1)
+    updated = updated.replace(b"the wide Japanese table", b"the shared CJK table")
+    target.write_bytes(updated)
+    print("ok", target.stat().st_size, "bytes")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     for name in dict.fromkeys(LATIN.values()):
@@ -475,6 +674,8 @@ def main() -> None:
     for name in ("shinonome", "fusion"):
         ap.add_argument(f"--{name}", type=Path)
     ap.add_argument("--wide-only", action="store_true")
+    ap.add_argument("--wide-extend", action="store_true",
+                    help="add Hangul and GB2312 to the CJK_12 table in glyphs.ts (needs --fusion only)")
     ap.add_argument("--only", help="comma-separated table names to rebuild in place, e.g. FIXED14,TTYP0_15")
     args = ap.parse_args()
     target = REPO / "app" / "src" / "fonts" / "glyphs.ts"
@@ -502,20 +703,21 @@ def main() -> None:
         print("ok", *[f"{n} {len(tables[n])} chars" for n in names], target.stat().st_size, "bytes")
         return
 
+    if args.wide_extend:
+        # Korean and Simplified Chinese added to the table already in glyphs.ts; its zh_HK and
+        # Shinonome glyphs are checked (existing_wide) and kept byte for byte.
+        if args.fusion is None:
+            ap.error("--wide-extend needs --fusion (the zh_hk BDF; the other variants sit beside it)")
+        if hashlib.sha256(args.fusion.read_bytes()).hexdigest() != FUSION_SHA256:
+            raise SystemExit("Fusion BDF must match the pinned v2026.11.10 zh_HK font")
+        rows = wide_rows(extend_wide(existing_wide(target, args.fusion), args.fusion))
+        write_wide(target, table("CJK_12", 12, 12, 10, rows))
+        return
     if args.fusion is None or args.shinonome is None:
-        ap.error("--fusion and --shinonome are required (or use --only)")
+        ap.error("--fusion and --shinonome are required (or use --only / --wide-extend)")
     wide = table("CJK_12", *common_wide(args.fusion, args.shinonome / "shnmk12.bdf"))
     if args.wide_only:
-        existing = target.read_bytes()
-        updated, count = re.subn(rb"(?m)^export const (?:SHINONOME_K12|CJK_12) = [^\r\n]*", wide.rstrip("\n").encode(), existing)
-        if count != 1:
-            raise SystemExit("Expected exactly one existing wide table")
-        newline = b"\r\n" if b"\r\n" in existing else b"\n"
-        credit = FUSION_CREDIT.rstrip("\n").encode()
-        if credit not in updated:
-            updated = updated.replace(b"// Shinonome", credit + newline + b"// Shinonome", 1)
-        updated = updated.replace(b"the wide Japanese table", b"the shared CJK table")
-        target.write_bytes(updated)
+        write_wide(target, wide)
         return
 
     absent = [name for name in dict.fromkeys(LATIN.values()) if getattr(args, name) is None]
