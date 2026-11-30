@@ -98,7 +98,7 @@ test('AI Chat Settings offers installed models and masks OpenRouter and Gemini k
     { id: 'openrouter', model: '', models: [], available: false },
     { id: 'gemini', model: 'gemini-flash-latest', models: [], available: true },
   ];
-  const keySources = { openrouter: null, gemini: 'file' };
+  const keySources = { openrouter: null, gemini: 'file', local: null };
   const answer = () => ({ engines, keySources });
   const fakeApi = { ai: {
     settings: async () => answer(),
@@ -106,6 +106,7 @@ test('AI Chat Settings offers installed models and masks OpenRouter and Gemini k
       calls.push(JSON.parse(JSON.stringify(patch)));
       if ('openRouterKey' in patch) keySources.openrouter = patch.openRouterKey ? 'phone' : null;
       if ('geminiKey' in patch) keySources.gemini = patch.geminiKey ? 'phone' : 'file';
+      if ('ollamaKey' in patch) keySources.local = patch.ollamaKey ? 'phone' : null;
       for (const [id, model] of Object.entries(patch.models ?? {})) engines.find(engine => engine.id === id).model = model;
       const routed = engines.find(engine => engine.id === 'openrouter');
       routed.available = !!keySources.openrouter && !!routed.model;
@@ -132,6 +133,15 @@ test('AI Chat Settings offers installed models and masks OpenRouter and Gemini k
   await settle();
   const keyField = name => panel.querySelector(`input[type=password][aria-label="${name}"]`);
   let key = keyField('OpenRouter API key');
+  const mask = '••••••••••••';
+  assert.equal(key.placeholder, 'OpenRouter API key');
+  assert.match(panel.textContent, /OpenRouter API key · no key/);
+  assert.match(panel.textContent, /OpenRouter web search costs extra/);
+  const gemini = keyField('Gemini API key');
+  assert.equal(gemini.placeholder, mask);
+  assert.equal(gemini.value, '');
+  assert.ok(c.button(gemini.parentElement, 'Replace'));
+  assert.match(panel.textContent, /stored on PC as a key file.*delete \.local\/gemini-key\.txt on the PC/);
   key.value = 'fixture-secret';
   c.click(c.button(key.parentElement, 'Save'));
   assert.equal(key.value, '');
@@ -139,12 +149,13 @@ test('AI Chat Settings offers installed models and masks OpenRouter and Gemini k
   key = keyField('OpenRouter API key');
   assert.match(panel.textContent, /OpenRouter API key · saved from phone/);
   assert.equal(key.value, '');
+  assert.equal(key.placeholder, mask);
   assert.doesNotMatch(panel.outerHTML, /fixture-secret/);
   assert.deepEqual(available.at(-1), ['local', 'claude', 'codex', 'cursor', 'openrouter', 'gemini']);
   c.click(c.button(panel, 'Remove key'));
   await settle();
   assert.equal(c.button(panel, 'Remove key'), undefined);
-  assert.match(panel.textContent, /Gemini API key · using PC file/);
+  assert.match(panel.textContent, /Gemini API key · stored on PC as a key file/);
   c.click(c.button(panel, 'Load Gemini models'));
   await settle();
   assert.deepEqual([...byEngine('gemini').querySelectorAll('option')].map(option => option.value), ['gemini-flash-latest', 'gemini-fixture']);
@@ -153,16 +164,27 @@ test('AI Chat Settings offers installed models and masks OpenRouter and Gemini k
   await settle();
   key = keyField('Gemini API key');
   key.value = 'fixture-gemini-secret';
-  c.click(c.button(key.parentElement, 'Save'));
+  c.click(c.button(key.parentElement, 'Replace'));
   await settle();
   assert.match(panel.textContent, /Gemini API key · saved from phone/);
   assert.doesNotMatch(panel.outerHTML, /fixture-gemini-secret/);
   c.click(c.button(panel, 'Remove key'));
   await settle();
-  assert.match(panel.textContent, /Gemini API key · using PC file/);
+  assert.match(panel.textContent, /Gemini API key · stored on PC as a key file/);
+  assert.equal(keyField('Gemini API key').placeholder, mask);
+  key = keyField('Ollama web API key');
+  assert.equal(key.placeholder, 'Ollama web API key');
+  key.value = 'fixture-ollama-secret';
+  c.click(c.button(key.parentElement, 'Save'));
+  await settle();
+  assert.equal(keyField('Ollama web API key').placeholder, mask);
+  assert.doesNotMatch(panel.outerHTML, /fixture-ollama-secret/);
+  c.click(c.button(panel, 'Remove key'));
+  await settle();
+  assert.equal(keyField('Ollama web API key').placeholder, 'Ollama web API key');
   assert.deepEqual(calls, [{ models: { local: 'fixture:64k' } }, { models: { openrouter: 'fixture/model' } },
     { openRouterKey: 'fixture-secret' }, { openRouterKey: null }, { models: { gemini: 'gemini-fixture' } },
-    { geminiKey: 'fixture-gemini-secret' }, { geminiKey: null }]);
+    { geminiKey: 'fixture-gemini-secret' }, { geminiKey: null }, { ollamaKey: 'fixture-ollama-secret' }, { ollamaKey: null }]);
   assert.ok(!available.at(-1).includes('openrouter'));
 });
 

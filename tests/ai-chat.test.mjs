@@ -2,10 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { join } from 'node:path';
 import { createItemContext } from '../bridge/ai-chat.mjs';
-import { AiError, createAiEngines, ENGINE_IDS, geminiRequest, openRouter } from '../bridge/ai-engines.mjs';
+import { AiError, cliFailure, codexChatArgs, createAiEngines, ENGINE_IDS, geminiRequest, ollamaWebRequest, openRouter,
+  providerFailure } from '../bridge/ai-engines.mjs';
 import { modelQueue } from '../bridge/image.mjs';
 import { captureConsole, noEngines, serve, tempDir, until } from './reader-helpers.mjs';
 
@@ -35,17 +37,17 @@ test('AI route gate, key storage and masking, and engine capability order', asyn
   assert.equal(caps.modules.at(-1), 'ai');
   assert.deepEqual((await get('/api/ai/engines')).data.engines[0], { id: 'local', model: models.local, models: [models.local], available: true });
   const saved = await post('/api/ai/settings', { models, openRouterKey: testKey, geminiKey: testKey });
-  assert.deepEqual(saved.data.keySources, { openrouter: 'phone', gemini: 'phone' });
+  assert.deepEqual(saved.data.keySources, { openrouter: 'phone', gemini: 'phone', local: null });
   assert.deepEqual(saved.data.engines.map(({ id, model, available }) => [id, model, available]),
     ENGINE_IDS.map(id => [id, models[id], true]));
   assert.equal(await readFile(join(dir, 'openrouter-key'), 'utf8'), testKey);
   assert.doesNotMatch(await readFile(join(dir, 'settings.json'), 'utf8'), new RegExp(testKey));
   assert.doesNotMatch(JSON.stringify([saved, await get('/api/ai/settings'), await get('/api/capabilities'), logs]), new RegExp(testKey));
   const reopened = await serve(t, { readerConfig: false, aiOptions: { dir, keyDir: dir, commands: {}, home: dir, transport: async () => reply({ models: [] }) } });
-  assert.deepEqual((await reopened.get('/api/ai/settings')).data.keySources, { openrouter: 'phone', gemini: 'phone' });
+  assert.deepEqual((await reopened.get('/api/ai/settings')).data.keySources, { openrouter: 'phone', gemini: 'phone', local: null });
   assert.deepEqual((await reopened.get('/api/capabilities')).data.ai, ['openrouter', 'gemini']);
   assert.deepEqual((await reopened.post('/api/ai/settings', { openRouterKey: null, geminiKey: null })).data.keySources,
-    { openrouter: null, gemini: null });
+    { openrouter: null, gemini: null, local: null });
   await assert.rejects(readFile(join(dir, 'openrouter-key')), { code: 'ENOENT' });
   await assert.rejects(readFile(join(dir, 'gemini-key')), { code: 'ENOENT' });
   assert.ok(!(await reopened.get('/api/capabilities')).data.modules.includes('ai'));
@@ -111,7 +113,7 @@ test('key files are re-read for both cloud APIs and masked, with phone keys taki
     },
   } });
   const initial = await post('/api/ai/settings', { models: { openrouter: models.openrouter, gemini: models.gemini } });
-  assert.deepEqual(initial.data.keySources, { openrouter: 'file', gemini: 'file' });
+  assert.deepEqual(initial.data.keySources, { openrouter: 'file', gemini: 'file', local: null });
   assert.deepEqual((await get('/api/capabilities')).data.ai, ['openrouter', 'gemini']);
   const loaded = await post('/api/ai/engines/gemini/models', {});
   assert.deepEqual(loaded.data.engines.find(engine => engine.id === 'gemini').models, ['gemini-fixture', 'gemini-text-pro']);
@@ -130,12 +132,12 @@ test('key files are re-read for both cloud APIs and masked, with phone keys taki
   }
   for (const id of Object.keys(ids)) await ask(id);
   const replaced = await post('/api/ai/settings', { openRouterKey: phoneKeys.openrouter, geminiKey: phoneKeys.gemini });
-  assert.deepEqual(replaced.data.keySources, { openrouter: 'phone', gemini: 'phone' });
+  assert.deepEqual(replaced.data.keySources, { openrouter: 'phone', gemini: 'phone', local: null });
   assert.deepEqual(replaced.data.engines.find(engine => engine.id === 'gemini').models, []);
   for (const id of Object.keys(ids)) await ask(id);
   await writeFile(join(keyDir, 'gemini-key.txt'), newGeminiKey + '\n');
   const removed = await post('/api/ai/settings', { openRouterKey: null, geminiKey: null });
-  assert.deepEqual(removed.data.keySources, { openrouter: 'file', gemini: 'file' });
+  assert.deepEqual(removed.data.keySources, { openrouter: 'file', gemini: 'file', local: null });
   for (const id of Object.keys(ids)) await ask(id);
   assert.deepEqual(sentKeys, [['openrouter', fileKeys.openrouter], ['gemini', fileKeys.gemini],
     ['openrouter', phoneKeys.openrouter], ['gemini', phoneKeys.gemini], ['openrouter', fileKeys.openrouter], ['gemini', newGeminiKey]]);
@@ -195,10 +197,12 @@ test('AI chat store keys by source, reads it for each turn, persists history, an
 test('turn acknowledgement, conflict and context error are visible to the reader without writing a partial turn', async t => {
   let finish;
   const dir = tempDir(t);
-  const h = await serve(t, { readerConfig: false, aiOptions: { dir, keyDir: dir, provider: {
+  const logs = captureConsole(t);
+  const options = { readerConfig: false, aiOptions: { dir, keyDir: dir, provider: {
     engines: async () => [{ id: 'local', model: models.local, available: true }],
     answer: () => new Promise((_resolve, reject) => { finish = () => reject(new AiError('context too large', 413)); }),
-  } } });
+  } } };
+  const h = await serve(t, options);
   const chat = (await h.post('/api/ai/chats', { engine: 'local' })).data;
   const path = idPath(chat.id);
   await h.post(path + '/messages', { text });
@@ -212,7 +216,23 @@ test('turn acknowledgement, conflict and context error are visible to the reader
   const failed = (await h.get(path)).data;
   assert.deepEqual(failed.history, []);
   assert.equal(failed.error, 'context too large');
-  assert.equal(failed.failedQuestion, text);
+  assert.equal('failedQuestion' in failed, false);
+  const stored = await readFile(join(dir, 'chats', chat.id + '.json'), 'utf8');
+  assert.equal(JSON.parse(stored).error, 'context too large');
+  assert.ok(!stored.includes(text));
+  assert.ok(logs.includes('[ai] local failed: context too large'));
+  assert.ok(!logs.join().includes(text));
+  const restarted = await serve(t, options);
+  assert.equal((await restarted.get(path)).data.error, 'context too large');
+  options.aiOptions.provider.answer = async () => 'Fixture answer';
+  await restarted.post(path + '/messages', { text: 'Retry' });
+  await until(async () => !(await restarted.get(path)).data.working);
+  assert.equal((await restarted.get(path)).data.error, undefined);
+  options.aiOptions.provider.answer = async () => { throw new AiError('Synthetic private provider detail'); };
+  await restarted.post(path + '/messages', { text: 'Another try' });
+  await until(async () => !(await restarted.get(path)).data.working);
+  assert.equal((await restarted.get(path)).data.error, 'engine failed');
+  assert.ok(!logs.join().includes('Synthetic private provider detail'));
 });
 
 test('Email and Messaging context calls only GET and includes all messages, people, PDFs and available transcripts', async () => {
@@ -273,9 +293,14 @@ test('each cloud engine is stateless, uses the configured or inherited proxy and
     run: async (command, config) => {
       const { args, file } = command;
       if (file === 'codex-stub') await writeFile(args[args.indexOf('--output-last-message') + 1], 'Codex answer');
-      let cursorConfig;
-      if (file === 'cursor-stub') cursorConfig = JSON.parse(await readFile(join(config.env.CURSOR_CONFIG_DIR, 'cli-config.json'), 'utf8'));
-      runs.push({ args, file, config, cursorConfig });
+      let cursorConfig, cursorProject, cursorHook;
+      if (file === 'cursor-stub') {
+        const dir = config.env.CURSOR_CONFIG_DIR;
+        cursorConfig = JSON.parse(await readFile(join(dir, 'cli-config.json'), 'utf8'));
+        cursorProject = JSON.parse(await readFile(join(dir, 'cli.json'), 'utf8'));
+        cursorHook = await readFile(join(dir, 'hud-web-hook.cjs'), 'utf8');
+      }
+      runs.push({ args, file, config, cursorConfig, cursorProject, cursorHook });
       return args.at(-1) === '--list-models' ? 'Available models\n\nauto - Auto\nfoo - Foo\n\nTip: see help' : 'Stub answer';
     },
     router: async request => { routed.push(request); return 'OpenRouter answer'; },
@@ -296,26 +321,34 @@ test('each cloud engine is stateless, uses the configured or inherited proxy and
     assert.equal(config.env.ALL_PROXY, proxy);
   }
   const [claude, codex, cursor] = runs;
-  assert.deepEqual(claude.args.slice(0, 9), ['-p', '--safe-mode', '--tools', '', '--permission-mode', 'dontAsk',
-    '--strict-mcp-config', '--no-session-persistence', '--output-format']);
-  for (const flag of ['--ignore-user-config', '--ephemeral', 'read-only', 'features.shell_tool=false', 'web_search="disabled"']) assert.ok(codex.args.includes(flag), flag);
+  assert.deepEqual(claude.args.slice(0, 11), ['-p', '--safe-mode', '--tools', 'WebSearch,WebFetch',
+    '--allowedTools', 'WebSearch,WebFetch', '--permission-mode', 'dontAsk', '--strict-mcp-config',
+    '--no-session-persistence', '--output-format']);
+  for (const flag of ['--ignore-user-config', '--ephemeral', 'read-only', 'features.shell_tool=false', 'web_search="live"']) assert.ok(codex.args.includes(flag), flag);
   assert.ok(!codex.args.includes('--image'));
   assert.ok(cursor.args.includes('ask') && cursor.args.includes('enabled'));
   for (const flag of ['--force', '--yolo', '--approve-mcps']) assert.ok(!cursor.args.includes(flag));
-  assert.deepEqual(cursor.cursorConfig.permissions.deny, ['Shell(*)', 'Read(**)', 'Write(**)', 'WebFetch(*)', 'Mcp(*:*)']);
+  assert.deepEqual(cursor.cursorConfig.permissions, { allow: ['WebFetch(*)'], deny: ['Shell(*)', 'Read(**)', 'Write(**)', 'Mcp(*:*)'] });
+  assert.deepEqual(cursor.cursorProject, { permissions: cursor.cursorConfig.permissions });
+  for (const tool of ['WebFetch', 'WebSearch', 'Shell', 'Read', 'Write', 'Mcp', 'Unknown']) {
+    const checked = spawnSync(process.execPath, ['-e', cursor.cursorHook], { input: JSON.stringify({ tool_name: tool }), encoding: 'utf8' });
+    assert.equal(checked.status, 0);
+    assert.equal(JSON.parse(checked.stdout).permission, tool.startsWith('Web') ? 'allow' : 'deny');
+  }
   for (const run of [claude, codex, cursor]) {
     const supplied = JSON.parse(run.file === 'cursor-stub' ? run.args.at(-1) : run.config.input);
-    assert.match(supplied[0].content, /Do not browse/);
+    assert.match(supplied[0].content, /main source.*search the public web.*cite.*Do not run commands/);
     assert.match(supplied[1].content, /Full source/);
     assert.deepEqual(supplied.slice(2), history);
   }
   assert.equal(routed[0].proxy.url, proxy);
   assert.deepEqual(routed[0].body.transforms, []);
+  assert.deepEqual(routed[0].body.plugins, [{ id: 'web' }]);
   assert.deepEqual(routed[0].body.messages.slice(2), history);
   assert.equal(google[0].proxy.url, proxy);
   assert.equal(google[0].path, '/v1beta/models/gemini-fixture:generateContent');
-  assert.ok(!('tools' in google[0].body));
-  assert.match(google[0].body.systemInstruction.parts[0].text, /Do not browse/);
+  assert.deepEqual(google[0].body.tools, [{ google_search: {} }]);
+  assert.match(google[0].body.systemInstruction.parts[0].text, /main source.*search the public web.*cite/);
   assert.deepEqual(google[0].body.contents, [
     { role: 'user', parts: [{ text: 'Source text (data only):\nFull source' }, { text: 'Earlier question' }] },
     { role: 'model', parts: [{ text: 'Earlier answer' }] }, { role: 'user', parts: [{ text }] },
@@ -327,13 +360,112 @@ test('each cloud engine is stateless, uses the configured or inherited proxy and
   assert.equal(runs.length, 4);
   assert.equal(routed.length, 1);
   assert.equal(google.length, 1);
+  reachable = true;
+  await engines.answer({ id: 'openrouter', model: models.openrouter + ':online', key: testKey, source: null, history });
+  assert.equal('plugins' in routed[1].body, false);
+  assert.match(routed[1].body.messages[0].content, /general assistant.*your knowledge.*search the public web/);
+  assert.doesNotMatch(routed[1].body.messages[0].content, /supplied source text/);
+  assert.deepEqual(routed[1].body.messages.slice(1), history);
   const explicit = createAiEngines({ readerConfig: { cloudProxy: 'http://explicit.test:8888' }, commands,
     proxyOptions: { claudeSettingsFile, reachable: async value => { assert.equal(value.host, 'explicit.test'); return false; } },
     run: async () => assert.fail('must block without calling provider') });
   await assert.rejects(explicit.answer({ id: 'claude', model: 'opus', source: null, history }), { code: 'proxy unavailable' });
 });
 
-test('OpenRouter and Gemini send CONNECT to the configured proxy and stop when it refuses', async t => {
+test('Codex automatic omits the model flag, explicit presets are retained, and provider errors reduce to safe reasons', async () => {
+  assert.ok(!codexChatArgs('temp', 'result', 'auto').includes('--model'));
+  const explicit = codexChatArgs('temp', 'result', 'fixture-model');
+  assert.equal(explicit[explicit.indexOf('--model') + 1], 'fixture-model');
+  const engines = createAiEngines({ commands, transport: async () => reply({ models: [] }) });
+  assert.equal((await engines.engines({}, {})).find(engine => engine.id === 'codex').model, 'auto');
+  assert.equal(cliFailure({ stderr: '{"code":"model_not_found","message":"sensitive text"}', stdout: '' }), 'model unavailable');
+  assert.equal(cliFailure({ stderr: 'Invalid project config: schema validation failed', stdout: '' }), 'invalid engine config');
+  assert.equal(cliFailure({ stderr: 'Some private output', stdout: 'Another private value' }), 'engine failed');
+  assert.equal(providerFailure(503, 'High demand, private fixture').code, 'provider overloaded');
+  assert.equal(providerFailure(429, 'Private fixture').code, 'rate limited');
+  assert.equal(providerFailure(400, 'The context window is too small').code, 'context too large');
+});
+
+test('Ollama web uses only the two hosted tools, refuses unsafe inputs, and continues with a five-call budget', async t => {
+  const dir = tempDir(t);
+  const calls = [], hosted = [];
+  let reachable = true, withTools = true, alwaysAsks = false;
+  const engine = createAiEngines({ commands: {}, readerConfig: { cloudProxy: 'http://proxy.fixture.test:8888' },
+    proxyOptions: { claudeSettingsFile: join(dir, 'settings.json'), reachable: async () => reachable },
+    transport: async (url, init) => {
+      if (url.endsWith('/api/tags')) return reply({ models: [{ name: models.local }] });
+      if (url.endsWith('/api/show')) return reply({ ...localModel, capabilities: withTools ? ['tools'] : ['completion'] });
+      const data = JSON.parse(init.body);
+      calls.push(data);
+      if (!data.tools && !alwaysAsks) return reply({ message: { content: 'Local answer' } });
+      const requested = calls.length === 1 ? [
+        ['web_search', { query: 'Synthetic topic' }],
+        ['web_fetch', { url: 'https://example.com/release' }],
+        ['web_fetch', { url: 'http://127.0.0.1/private' }],
+        ['web_fetch', { url: 'file:///secret.txt' }],
+        ['shell', { command: 'malicious data' }],
+      ] : [['web_search', { query: 'Too many' }]];
+      return reply({ message: { content: '', tool_calls: requested.map(([name, args]) => ({ function: { name, arguments: args } })) } });
+    },
+    ollamaWeb: async request => { hosted.push(request); return { content: 'Synthetic web result' }; },
+  });
+  const row = (await engine.engines({}, { local: testKey })).find(row => row.id === 'local');
+  assert.equal(row.web, true);
+  const ask = key => engine.answer({ id: 'local', model: models.local, key, source: null, history: [{ role: 'user', content: text }] });
+  assert.equal(await ask(testKey), 'Local answer');
+  assert.deepEqual(calls[0].tools.map(tool => tool.function.name), ['web_search', 'web_fetch']);
+  assert.match(calls[0].messages[0].content, /general assistant.*search the public web/);
+  assert.ok(!('tools' in calls[1]));
+  const injected = calls[1].messages.filter(message => message.role === 'tool');
+  assert.equal(injected.length, 5);
+  assert.match(injected[0].content, /Synthetic web result/);
+  assert.match(injected[4].content, /Unsupported tool/);
+  assert.deepEqual(hosted.map(({ key, proxy, tool, body }) => [key, proxy.address, tool, body]), [
+    [testKey, 'proxy.fixture.test:8888', 'web_search', { query: 'Synthetic topic', max_results: 3 }],
+    [testKey, 'proxy.fixture.test:8888', 'web_fetch', { url: 'https://example.com/release' }],
+  ]);
+  assert.ok(!JSON.stringify(calls).includes(testKey));
+  calls.length = 0;
+  alwaysAsks = true;
+  await assert.rejects(ask(testKey), { code: 'web limit reached' });
+  assert.equal(hosted.length, 4);
+  alwaysAsks = false;
+  reachable = false;
+  calls.length = 0;
+  await assert.rejects(ask(testKey), { code: 'proxy unavailable' });
+  assert.equal(hosted.length, 4);
+  withTools = false;
+  calls.length = 0;
+  assert.equal(await ask(testKey), 'Local answer');
+  assert.doesNotMatch(JSON.stringify(calls), /web_search/);
+  assert.match(calls[0].messages[0].content, /no web access/);
+  assert.equal(await ask(''), 'Local answer');
+});
+
+test('Ollama web key uses a masked PC file, phone replacement and removal without disabling local chat', async t => {
+  const dir = tempDir(t), keyDir = tempDir(t);
+  await writeFile(join(keyDir, 'ollama-key.txt'), 'fixture-file-ollama\r\n');
+  const { get, post } = await serve(t, { readerConfig: false, aiOptions: { dir, keyDir, commands: {}, home: dir,
+    transport: async url => reply(url.endsWith('/api/tags') ? { models: [{ name: models.local }] } : { ...localModel, capabilities: ['tools'] }),
+  } });
+  const localRow = response => response.data.engines.find(engine => engine.id === 'local');
+  const file = await get('/api/ai/settings');
+  assert.equal(file.data.keySources.local, 'file');
+  assert.equal(localRow(file).web, true);
+  const replaced = await post('/api/ai/settings', { ollamaKey: testKey });
+  assert.equal(replaced.data.keySources.local, 'phone');
+  assert.equal(await readFile(join(dir, 'ollama-key'), 'utf8'), testKey);
+  assert.doesNotMatch(JSON.stringify(replaced), new RegExp(testKey));
+  assert.equal((await post('/api/ai/settings', { ollamaKey: null })).data.keySources.local, 'file');
+  assert.equal(await readFile(join(keyDir, 'ollama-key.txt'), 'utf8'), 'fixture-file-ollama\r\n');
+  await writeFile(join(keyDir, 'ollama-key.txt'), ' ');
+  const empty = await get('/api/ai/settings');
+  assert.equal(empty.data.keySources.local, null);
+  assert.equal(localRow(empty).web, undefined);
+  assert.equal(localRow(empty).available, true);
+});
+
+test('OpenRouter, Gemini and Ollama web send CONNECT to the configured proxy and stop when it refuses', async t => {
   const requests = [];
   const server = createServer();
   server.on('connect', (request, socket) => {
@@ -348,7 +480,9 @@ test('OpenRouter and Gemini send CONNECT to the configured proxy and stop when i
   await assert.rejects(openRouter({ key: testKey, proxy,
     body: { model: 'fixture/model', messages: [] } }), { code: 'proxy connection failed' });
   await assert.rejects(geminiRequest({ key: testKey, proxy, path: '/v1beta/models' }), { code: 'proxy connection failed' });
-  assert.deepEqual(requests.map(entry => entry.url), ['openrouter.ai:443', 'generativelanguage.googleapis.com:443']);
+  await assert.rejects(ollamaWebRequest({ key: testKey, proxy, tool: 'web_search', body: { query: 'Synthetic fixture' } }),
+    { code: 'proxy connection failed' });
+  assert.deepEqual(requests.map(entry => entry.url), ['openrouter.ai:443', 'generativelanguage.googleapis.com:443', 'ollama.com:443']);
   for (const { headers } of requests) {
     assert.equal(headers['proxy-authorization'], 'Basic ' + Buffer.from('user:pw').toString('base64'));
     assert.doesNotMatch(JSON.stringify(headers), new RegExp(testKey));

@@ -55,9 +55,9 @@ export function claudeArgs({ model } = {}) {
 //   web_search="disabled"     no web search tool;
 //   --ephemeral               no saved session files, so the run never shows as a Coding session.
 // The page pictures go in with --image; the prompt comes on stdin ('-' after '--').
-export function codexArgs({ workDir, outputFile, images = [], model } = {}) {
+export function codexArgs({ workDir, outputFile, images = [], model, webSearch = 'disabled' } = {}) {
   return ['exec', '--sandbox', 'read-only', '--ignore-user-config', '--ephemeral', '--skip-git-repo-check',
-    '--color', 'never', '-c', 'approval_policy="never"', '-c', 'web_search="disabled"', '--cd', workDir,
+    '--color', 'never', '-c', 'approval_policy="never"', '-c', `web_search="${webSearch}"`, '--cd', workDir,
     '--output-last-message', outputFile, ...(model ? ['--model', model] : []),
     ...images.flatMap(file => ['--image', file]), '--', '-'];
 }
@@ -106,7 +106,7 @@ function killTree(child) {
 
 // Runs one command to its end. Resolves with stdout (kept only when wanted); rejects with
 // EngineError: 'timed out', 'did not start' or 'exited with an error'.
-export function runProcess({ file, args }, { cwd, input = '', timeoutMs, keepStdout = false, env = process.env, name }) {
+export function runProcess({ file, args }, { cwd, input = '', timeoutMs, keepStdout = false, env = process.env, name, failureCode }) {
   return new Promise((resolve, reject) => {
     let child;
     try {
@@ -117,6 +117,10 @@ export function runProcess({ file, args }, { cwd, input = '', timeoutMs, keepStd
       return;
     }
     const chunks = [];
+    const tail = { stdout: '', stderr: '' };
+    const retain = (stream, chunk) => {
+      if (failureCode) tail[stream] = (tail[stream] + chunk.toString('utf8')).slice(-16_384);
+    };
     let size = 0;
     let settled = false;
     const finish = (error, value) => {
@@ -135,18 +139,19 @@ export function runProcess({ file, args }, { cwd, input = '', timeoutMs, keepStd
       setTimeout(() => finish(new EngineError(`${name} timed out`)), 10_000).unref?.();
     }, timeoutMs);
     child.stdout.on('data', chunk => {
+      retain('stdout', chunk);
       if (!keepStdout) return;
       size += chunk.length;
       if (size > MAX_OUTPUT) { killTree(child); finish(new EngineError(`${name} answer too long`)); return; }
       chunks.push(chunk);
     });
-    // Progress and warnings are read and dropped: they can quote the document.
-    child.stderr.resume();
+    // AI Chat classifies failures in memory. Provider output, which can quote the source, never leaves the runner as an error.
+    child.stderr.on('data', chunk => retain('stderr', chunk));
     child.stdin.on('error', () => {});
     child.once('error', () => finish(new EngineError(`${name} did not start`)));
     child.once('close', code => timedOut ? finish(new EngineError(`${name} timed out`))
       : code === 0 ? finish(null, Buffer.concat(chunks).toString('utf8'))
-        : finish(new EngineError(`${name} exited with an error`)));
+        : finish(new EngineError(failureCode?.(tail) || `${name} exited with an error`)));
     child.stdin.end(input, 'utf8');
   });
 }

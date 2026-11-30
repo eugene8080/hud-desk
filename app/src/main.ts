@@ -18,7 +18,7 @@ import {
 } from '@evenrealities/even_hub_sdk';
 import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type AiDetail, type AiEngineId, type AiItem, type AiSummary, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type Thread, type Usage, type Workspace } from './api';
 import { parseCode, parseOrigin, resolveBase, type Pairing } from './pairing';
-import { aiColumns, aiContinue, aiEngineRows, aiError, aiStatusModel, aiTitle, aiTranscript } from './ai-chat';
+import { aiColumns, aiContinue, aiEngineRows, aiError, aiStatusModel, aiTitle, aiTranscript, aiTurnFailure } from './ai-chat';
 import { applyPage, getLang, LANG_AUTO, parseLangPref, resolveLang, setLang, t as tr, type LangPref } from './i18n';
 import { clipBytes, tailBytes, textSections, readerPages, latestResponseStart, choiceNumber, readerContent, glassTextWidth, type ReaderPage } from './text';
 import { readerStatus, statusPixels, SPINNER, workingLabels } from './reader-status';
@@ -309,6 +309,15 @@ async function sayToThread(thread: Thread, text: string) {
     if (isAiHandle(thread.handle)) throw new Error(aiError((error as Error).message));
     throw error;
   }
+}
+
+let priorAiReplyFailure = '';
+function showAiReplyFailure(chat: AiDetail) {
+  if (replyTarget?.key !== 'ai:' + chat.id) return;
+  const status = document.getElementById('reply-status')!;
+  const failure = aiTurnFailure(chat);
+  if (failure || status.textContent === priorAiReplyFailure) status.textContent = failure;
+  priorAiReplyFailure = failure;
 }
 
 // Reader body is 560px wide with no padding. 560px rows fit in the simulator; keep
@@ -2031,7 +2040,7 @@ async function selectAiEngine(source: AiSource | null, back: () => void, cancel 
     const { engines } = await api.ai.engines();
     if (current !== owner) return;
     const rows = aiEngineRows(engines);
-    if (!rows.length) return aiNotice(new Error('engine unavailable'), cancel);
+    if (!rows.length) return show({ kind: 'text', title: moduleLabel('ai'), text: tr('aiNoEngines'), onBack: cancel, onClick: cancel });
     const needsCancel = rows[0].id !== 'local';
     let choosing = false;
     const labels = [...(needsCancel ? [tr('cancel')] : []), ...rows.map(row => row.label)];
@@ -2074,7 +2083,10 @@ async function openAi(id: string, back: () => void, known?: AiDetail) {
     const source = { title: t.title, coding: t, load,
       hold: voiceAvailable ? () => { void record({ thread: t }, true); } : undefined };
     const screen = await openReader(source, goBack);
-    if (screen && current === screen) selectThread(t);
+    if (screen && current === screen) {
+      selectThread(t);
+      showAiReplyFailure(chat);
+    }
   } catch (error) { if (current === owner) await aiNotice(error, goBack); }
 }
 
@@ -3666,6 +3678,7 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
     if (current !== screen) { reading = false; return; }
     if (ai) {
       try {
+        if (chat) showAiReplyFailure(chat);
         if (chat && !screen.reading) {
           const text = aiTranscript(chat);
           if (text !== screen.text) await updateText(screen.title, text);
