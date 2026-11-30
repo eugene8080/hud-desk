@@ -67,6 +67,13 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC Eugene: 'the chat menu seems to only show eight chats even if I switch to a font that can hold
+many more rows ... displays the maximum number allowed'. Cause: bridge page sizes fixed (beeper.mjs
+PAGE_SIZE 8, reader list 8; Email size capped 20). Dispatched page-size (Codex, dispatch
+ctx_a8485855d63c, task task_34a73ecaf8d4): size param 1..40 for chat/reader lists, Email cap 40, the app
+asks for the rows the menu font shows. Bridge restart needed after merge. Gemini key: Eugene added it
+(.local/gemini-key.txt: one 53-char line, not the old 39-char AIza form; validity unchecked).
+
 2026-11-30 UTC Eugene made a Gemini API key in Google AI Studio for AI Chat ('is there a env file I can add
 that to'). The bridge reads no .env (the repo .env is gitignored and holds no NAME=value lines); told
 him to put the key alone in .local/gemini-key.txt (gitignored), never in chat. Sent to the AI Chat
