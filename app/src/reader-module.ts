@@ -1,0 +1,239 @@
+// The Reader module (Eugene, 2026-11-30: "can we just build the reader now so it's done then submit
+// to evenhub with the reader included?"). Documents live on the PC (docs/super-app-task.md, R:
+// Reader): web articles from a pasted link, pasted text, and PDF, text and Markdown files dropped in
+// the PC's Reader folder. The bridge converts them to Markdown and keeps each reading position; the
+// glasses list them like Chat and read them in the shared reader like Email.
+//
+// Position: a character offset into the document's text (the bridge contract). The glasses page the
+// text in the current font, so a saved offset maps to "the page holding that character" and a page
+// back to "the offset of its first character". Wrapping only drops or adds white space, and the
+// pixel fonts' Markdown table alignment (fine-text.ts alignMarkdownTables) changes table rows but
+// keeps one line per line; so the mapping counts non-space characters, line by line.
+import { api, type ReaderConvertEngine, type ReaderDocument, type ReaderEngines, type ReaderItem, type ReaderKind } from './api';
+import { t, type Key } from './i18n';
+import { chatTime, phoneTimeZone } from './chat';
+import type { ReaderContent, ReaderSource } from './mail';
+import type { SessionColumns } from './session-list';
+
+const line = (value: string) => value.replace(/\s+/g, ' ').trim();
+export const readerTitle = (item: { title: string }) => line(item.title) || t('readerUntitled');
+
+const KIND_LABEL: Record<ReaderKind, Key> = { pdf: 'readerKindPdf', article: 'readerKindWeb', text: 'readerKindText', markdown: 'readerKindMd' };
+export const readerKindLabel = (kind: ReaderKind) => t(KIND_LABEL[kind] ?? 'readerKindText');
+
+// A list row (Eugene's brief): '/' never opened, '-' opened, as Email and Chat mark unread and read;
+// the title; [kind|when] on the right, 'when' in Chat's labels (HH:MM, Yesterday, the weekday,
+// DD/MM/YYYY) of the day the document was added. A converting document shows the moving dot in its
+// gutter (as Email's loading row) and 'Converting…' for 'when'; a failed one shows 'Failed' (the
+// reason is on the phone page and in the document).
+export function readerColumns(item: ReaderItem, { now = Date.now(), zone = phoneTimeZone() }: { now?: number; zone?: string } = {}): SessionColumns {
+  const when = item.status === 'converting' ? t('readerConverting') : item.status === 'failed' ? t('readerFailedShort') : chatTime(item.addedAt, now, zone);
+  return { marker: item.opened ? '-' : '/', title: readerTitle(item), right: `[${[readerKindLabel(item.kind), when].filter(Boolean).join('|')}]`,
+    busy: item.status === 'converting', preserveSuffix: false };
+}
+
+// ---- Engines ----
+// The menu and the phone offer them in this order (the brief's order).
+export const CONVERT_ENGINES: readonly ReaderConvertEngine[] = ['marker', 'claude', 'codex', 'text'];
+const CONVERT_LABEL: Record<ReaderConvertEngine, Key> = { marker: 'readerConvertMarker', claude: 'readerConvertClaude', codex: 'readerConvertCodex', text: 'readerConvertText' };
+export const convertLabel = (engine: ReaderConvertEngine) => t(CONVERT_LABEL[engine]);
+// Claude and Codex send the PDF to a third party through the user's own login: ask first.
+export const needsConfirmation = (engine: ReaderConvertEngine) => engine === 'claude' || engine === 'codex';
+// A bridge before the Reader sends no readerEngines: only the text layer is assumed.
+export const DEFAULT_ENGINES: ReaderEngines = { text: true, marker: false, claude: false, codex: false };
+export function parseEngines(value: unknown): ReaderEngines {
+  if (!value || typeof value !== 'object') return { ...DEFAULT_ENGINES };
+  const v = value as Partial<Record<keyof ReaderEngines, unknown>>;
+  return { text: v.text !== false, marker: v.marker === true, claude: v.claude === true, codex: v.codex === true };
+}
+// The engines a document can be converted with now: PDFs only, engines the bridge offers, not the
+// one that made the current text, and none while a conversion runs.
+export function convertChoices(item: Pick<ReaderItem, 'kind' | 'engine' | 'status'>, engines: ReaderEngines): ReaderConvertEngine[] {
+  if (item.kind !== 'pdf' || item.status === 'converting') return [];
+  return CONVERT_ENGINES.filter(engine => engines[engine] && engine !== item.engine);
+}
+
+// ---- Phone input: a link alone, or text ----
+const URL_ALONE = /^https?:\/\/\S+$/i;
+export const READER_TEXT_LIMIT = 2 * 1024 * 1024; // the bridge refuses text over 2 MB
+export type ReaderInput = { url: string } | { text: string; title: string } | { error: 'readerAddEmpty' | 'readerHttpsOnly' | 'readerTooLarge' };
+// A URL alone (nothing else in the box) is a link; anything else is text, its first line the title.
+export function parseReaderInput(value: string): ReaderInput {
+  const trimmed = value.trim();
+  if (!trimmed) return { error: 'readerAddEmpty' };
+  if (URL_ALONE.test(trimmed)) return /^https:\/\//i.test(trimmed) ? { url: trimmed } : { error: 'readerHttpsOnly' };
+  if (new TextEncoder().encode(trimmed).length > READER_TEXT_LIMIT) return { error: 'readerTooLarge' };
+  const first = trimmed.split('\n').find(row => row.trim()) ?? '';
+  // A Markdown heading's '#' marks are not part of its title.
+  const title = Array.from(line(first.replace(/^#{1,6}\s+/, ''))).slice(0, 120).join('');
+  return { text: trimmed, title };
+}
+
+// ---- Position <-> page ----
+// Non-space characters, counted by code point (an emoji is one), as the loops below step.
+function nonSpace(text: string): number {
+  const stripped = text.replace(/\s+/gu, '');
+  let n = stripped.length;
+  for (let i = 0; i < stripped.length; i++) {
+    const c = stripped.charCodeAt(i);
+    if (c >= 0xdc00 && c <= 0xdfff) n--; // the second half of a surrogate pair
+  }
+  return n;
+}
+
+// The number of non-space characters of `shown` before the character at `position` of `raw`.
+// shown: raw as the pages were cut from it (pixel fonts: tables aligned); the same line count, or
+// raw itself. On a line the alignment changed, the line's start stands for any place in it.
+export function shownCount(raw: string, shown: string, position: number): number {
+  const at = Math.max(0, Math.min(Number.isFinite(position) ? Math.floor(position) : 0, raw.length));
+  const rawLines = raw.split('\n');
+  const shownLines = shown === raw ? rawLines : shown.split('\n');
+  const same = shownLines.length === rawLines.length;
+  let start = 0, count = 0;
+  for (let i = 0; i < rawLines.length; i++) {
+    const end = start + rawLines[i].length;
+    const shownLine = same ? shownLines[i] : rawLines[i];
+    if (at <= end) return count + (shownLine === rawLines[i] ? nonSpace(rawLines[i].slice(0, at - start)) : 0);
+    count += nonSpace(shownLine);
+    start = end + 1;
+  }
+  return count;
+}
+
+// The character offset into `raw` of the `count`-th non-space character of `shown` (0-based); the
+// end of raw when there are fewer.
+export function rawPosition(raw: string, shown: string, count: number): number {
+  const rawLines = raw.split('\n');
+  const shownLines = shown === raw ? rawLines : shown.split('\n');
+  const same = shownLines.length === rawLines.length;
+  let start = 0, seen = 0;
+  for (let i = 0; i < rawLines.length; i++) {
+    const rawLine = rawLines[i];
+    const shownLine = same ? shownLines[i] : rawLine;
+    const here = nonSpace(shownLine);
+    if (seen + here > count) {
+      if (shownLine !== rawLine) return start; // an aligned table row: its start
+      let k = count - seen;
+      let offset = 0;
+      for (const ch of rawLine) {
+        if (!/\s/u.test(ch)) { if (k === 0) return start + offset; k--; }
+        offset += ch.length;
+      }
+      return start + offset;
+    }
+    seen += here;
+    start += rawLine.length + 1;
+  }
+  return raw.length;
+}
+
+// The page holding the `count`-th non-space character (the last page when there are fewer).
+export function pageAtCount(pages: readonly { text: string }[], count: number): number {
+  let seen = 0;
+  for (let i = 0; i < pages.length; i++) {
+    seen += nonSpace(pages[i].text);
+    if (count < seen) return i;
+  }
+  return Math.max(0, pages.length - 1);
+}
+// Non-space characters on the pages before `index`.
+export function countBefore(pages: readonly { text: string }[], index: number): number {
+  let seen = 0;
+  for (let i = 0; i < Math.min(index, pages.length); i++) seen += nonSpace(pages[i].text);
+  return seen;
+}
+export const pageForPosition = (raw: string, shown: string, pages: readonly { text: string }[], position: number) =>
+  pageAtCount(pages, shownCount(raw, shown, position));
+// The offset saved for a page: its first character's; page 1 is always 0.
+export const positionOfPage = (raw: string, shown: string, pages: readonly { text: string }[], index: number) =>
+  index <= 0 ? 0 : rawPosition(raw, shown, countBefore(pages, index));
+
+// ---- The list and a document ----
+export class Reader {
+  engines: ReaderEngines = { ...DEFAULT_ENGINES };
+  setEngines(value: unknown) { this.engines = parseEngines(value); }
+  list(page: number) { return api.reader.list(page); }
+  choices(item: ReaderItem) { return convertChoices(item, this.engines); }
+}
+
+// The 'when' of a debounced save: a page turn waits this long for the next one.
+export const POSITION_SAVE_MS = 1500;
+
+// A document in the shared reader. load() gives its text, or a short note while it converts or when
+// it failed (no position is saved for a note). turned() is called after every page turn and saves
+// the new place after POSITION_SAVE_MS; flush() saves at once (leaving the document).
+export class DocReader implements ReaderSource {
+  readonly title: string;
+  readonly document = true;
+  // The text on screen is the document's own (not a note): positions apply.
+  real = false;
+  position: number;
+  saveFailed = false;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private pending: number | null = null;
+  private saved: number;
+  private saving: Promise<void> = Promise.resolve();
+
+  constructor(readonly item: ReaderItem) {
+    this.title = readerTitle(item);
+    this.position = Math.max(0, Number.isFinite(item.position) ? item.position : 0);
+    this.saved = item.opened ? this.position : -1; // never opened: the first save marks it opened
+  }
+
+  async load(): Promise<ReaderContent> {
+    let doc: ReaderDocument;
+    try {
+      doc = await api.reader.doc(this.item.id);
+    } catch (e) {
+      const message = (e as Error).message;
+      this.real = false;
+      if (/converting/i.test(message)) return { text: t('readerDocConverting') };
+      if (/not found|unknown/i.test(message)) return { text: t('readerDocMissing') };
+      throw e;
+    }
+    if (!doc.text?.trim()) {
+      this.real = false;
+      return { text: this.item.status === 'failed' && this.item.error ? t('readerDocFailed', this.item.error) : t('readerDocEmpty') };
+    }
+    this.real = true;
+    if (Number.isFinite(doc.position) && doc.position >= 0) this.position = doc.position;
+    if (doc.engine !== undefined) this.item.engine = doc.engine;
+    return { text: doc.text };
+  }
+
+  statusText = () => this.saveFailed ? t('readerPlaceNotSaved') : ' ';
+
+  // After the document is on screen: a document never opened is marked opened (with its place).
+  afterDisplay = async () => {
+    if (!this.real || this.item.opened) return;
+    this.turned(this.position, true);
+    await this.flush();
+  };
+
+  turned(position: number, now = false) {
+    if (!this.real) return;
+    this.position = position;
+    this.pending = position;
+    if (this.timer !== undefined) clearTimeout(this.timer);
+    this.timer = undefined;
+    if (!now) this.timer = setTimeout(() => { this.timer = undefined; void this.flush(); }, POSITION_SAVE_MS);
+  }
+
+  flush(): Promise<void> {
+    if (this.timer !== undefined) { clearTimeout(this.timer); this.timer = undefined; }
+    const position = this.pending;
+    this.pending = null;
+    if (position === null || position === this.saved) return this.saving;
+    this.saving = this.saving.then(async () => {
+      try {
+        const result = await api.reader.position(this.item.id, position);
+        if (!result.ok) throw new Error('not saved');
+        this.saved = position;
+        this.item.position = position;
+        this.item.opened = true;
+        this.saveFailed = false;
+      } catch { this.saveFailed = true; }
+    });
+    return this.saving;
+  }
+}

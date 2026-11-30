@@ -18,14 +18,16 @@ export function sessionRow(title: string, handle: string, agent: string, marker:
 // count '{3}' (Eugene, 2026-11-29); a long title is shortened before it.
 export type SessionColumns = { marker: string; title: string; right: string; busy?: boolean; handle?: string; preserveSuffix?: boolean; titleSuffix?: string };
 export const sessionHeading = () => `HUD Desk ${__APP_VERSION__}`;
-export type GlassModule = 'coding' | 'email' | 'chat';
+// Row 0 cycles Coding, Email, Chat, Reader (the Reader, 2026-11-30), each after Coding only when the
+// bridge offers it.
+export type GlassModule = 'coding' | 'email' | 'chat' | 'reader';
 export type ModulePosition = { page: number; cursor: number };
 export function offeredModules(modules?: string[]): GlassModule[] {
-  const optional = (['email', 'chat'] as const).filter(id => modules?.includes(id));
+  const optional = (['email', 'chat', 'reader'] as const).filter(id => modules?.includes(id));
   return ['coding', ...optional];
 }
 export const nextModule = (modules: GlassModule[], current: GlassModule) => modules[(modules.indexOf(current) + 1) % modules.length];
-const MODULE_LABELS = { coding: 'moduleCoding', email: 'moduleEmail', chat: 'moduleChat' } as const;
+const MODULE_LABELS = { coding: 'moduleCoding', email: 'moduleEmail', chat: 'moduleChat', reader: 'moduleReader' } as const;
 export const moduleLabel = (id: GlassModule) => t(MODULE_LABELS[id]);
 export const MENU_HEAD = { xPosition: 28, width: 548, height: 28 };
 export const MENU_COUNT = { containerID: 3, containerName: 'menu-count', xPosition: 300, yPosition: 0, width: 276, height: 28 };
