@@ -72,7 +72,9 @@ export type Thread = { handle: string; title: string; agent: string; state: 'idl
 // A POST to messages accepts one question. Poll detail for the answer or a localized error code.
 export type AiEngineId = 'local' | 'claude' | 'codex' | 'cursor' | 'openrouter' | 'gemini';
 export type AiKeySource = 'phone' | 'file' | null;
-export type AiEngine = { id: AiEngineId; model: string; models: string[]; available: boolean; web?: boolean };
+export type AiEngine = { id: AiEngineId; model: string; models: string[]; available: boolean; web?: boolean; unavailableModels?: string[] };
+export type AiCatalogModel = { id: string; name: string; input?: number; output?: number };
+export type AiCatalog = { recommended: string[]; models: AiCatalogModel[] };
 export type AiItem = { kind: 'reader' | 'chat'; id: string } | { kind: 'email'; account: string; id: string };
 export type AiSummary = { id: string; item: AiItem | null; title: string; engine: AiEngineId; model: string; updatedAt: number };
 export type AiQuota = {
@@ -203,6 +205,7 @@ export const api = {
     setSettings: (patch: AiSettingsUpdate) => call<AiSettings>('POST', '/api/ai/settings', patch),
     cursorModels: () => call<AiSettings>('POST', '/api/ai/engines/cursor/models', {}, 40_000),
     geminiModels: () => call<AiSettings>('POST', '/api/ai/engines/gemini/models', {}, 40_000),
+    openRouterModels: () => call<AiCatalog>('GET', '/api/ai/engines/openrouter/models', undefined, 10_000),
     chats: (page = 0, item?: AiItem, size?: number) => call<{ items: AiSummary[]; total: number; hasMore: boolean; size?: number }>('GET',
       '/api/ai/chats?' + new URLSearchParams({ page: String(page), ...(item && { item: JSON.stringify(item) }),
         ...(size === undefined ? {} : { size: String(size) }) })),

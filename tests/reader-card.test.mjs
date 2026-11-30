@@ -88,14 +88,14 @@ function card({ items = [doc({ id: 'doc-handbook', title: 'Trail handbook' }), d
   return { document, phone, timers, calls, items, rows, row, button, click, status: () => document.getElementById('docs-status').textContent };
 }
 
-test('AI Chat Settings offers installed models and masks OpenRouter and Gemini keys while showing their sources', async () => {
+test('AI Chat Settings offers selects, honors saved and custom models, and masks API keys', async () => {
   const calls = [], available = [];
   const engines = [
     { id: 'local', model: 'fixture:32k', models: ['fixture:32k', 'fixture:64k'], available: true },
     { id: 'claude', model: 'sonnet', models: ['sonnet', 'opus', 'haiku'], available: true },
-    { id: 'codex', model: 'fixture-codex', models: ['fixture-codex'], available: true },
+    { id: 'codex', model: 'fixture-codex', models: ['fixture-codex'], available: true, unavailableModels: ['fixture-codex'] },
     { id: 'cursor', model: 'auto', models: [], available: true },
-    { id: 'openrouter', model: '', models: [], available: false },
+    { id: 'openrouter', model: 'fixture/original', models: [], available: false },
     { id: 'gemini', model: 'gemini-flash-latest', models: [], available: true },
   ];
   const keySources = { openrouter: null, gemini: 'file', local: null };
@@ -114,6 +114,11 @@ test('AI Chat Settings offers installed models and masks OpenRouter and Gemini k
     },
     cursorModels: async () => { engines[3].models = ['auto', 'fixture-cursor']; return answer(); },
     geminiModels: async () => { engines[5].models = ['gemini-flash-latest', 'gemini-fixture']; return answer(); },
+    openRouterModels: async () => ({ recommended: ['deepseek/deepseek-chat', 'meta/fixture:free'], models: [
+      { id: 'deepseek/deepseek-chat', name: 'DeepSeek Chat', input: 0.25, output: 1 },
+      { id: 'meta/fixture:free', name: 'Fixture Free' },
+      { id: 'mistral/other', name: 'Mistral Sample', output: 2 },
+    ] }),
   } };
   const c = card({ extra: { aiSupported: () => true, updateAiEngines: ids => available.push([...ids]) }, fakeApi });
   c.click(c.document.getElementById('tab-settings'));
@@ -121,16 +126,53 @@ test('AI Chat Settings offers installed models and masks OpenRouter and Gemini k
   const panel = c.document.getElementById('ai-card');
   assert.equal(panel.hidden, false);
   const byEngine = id => c.document.getElementById('ai-model-' + id);
-  assert.deepEqual([...byEngine('local').querySelectorAll('option')].map(option => option.value), ['fixture:32k', 'fixture:64k']);
+  const customField = id => c.document.getElementById('ai-model-' + id + '-custom');
+  const options = id => [...byEngine(id).querySelectorAll('option')];
+  const optionIds = id => options(id).map(option => option.value);
+  const emit = (node, event) => node.dispatchEvent(new c.document.defaultView.Event(event));
+  for (const { id } of engines) {
+    assert.equal(byEngine(id).tagName, 'SELECT', id);
+    assert.equal(options(id).at(-1).textContent, 'Other…', id);
+  }
+  assert.deepEqual(optionIds('local'), ['fixture:32k', 'fixture:64k', ':other']);
+  assert.deepEqual(optionIds('claude'), ['sonnet', 'opus', 'haiku', ':other']);
+  assert.deepEqual(optionIds('cursor'), ['auto', ':other']);
+  assert.equal(options('codex')[0].textContent, 'Auto (Codex chooses)');
+  assert.equal(options('codex')[1].textContent, 'fixture-codex · last attempt rejected');
+  assert.equal(byEngine('codex').value, 'fixture-codex');
+  assert.match(panel.textContent, /Codex account may not have access/);
   byEngine('local').value = 'fixture:64k';
   c.click(c.button(byEngine('local').parentElement, 'Save'));
   await settle();
   c.click(c.button(panel, 'Load Cursor models'));
   await settle();
-  assert.equal(c.document.querySelector('#ai-model-cursor-list option[value="fixture-cursor"]').value, 'fixture-cursor');
-  byEngine('openrouter').value = 'fixture/model';
+  assert.deepEqual(optionIds('cursor'), ['auto', 'fixture-cursor', ':other']);
+  assert.equal(byEngine('openrouter').value, ':other');
+  assert.equal(customField('openrouter').hidden, false);
+  assert.equal(customField('openrouter').value, 'fixture/original');
+  assert.deepEqual(optionIds('openrouter'), ['deepseek/deepseek-chat', 'meta/fixture:free', ':more', ':other']);
+  assert.match(options('openrouter')[0].textContent, /\$0\.25 in \/ \$1\.00 out per 1M tokens/);
+  assert.equal(options('openrouter')[1].textContent, 'Fixture Free · Free');
+  byEngine('openrouter').value = ':more';
+  emit(byEngine('openrouter'), 'change');
+  const search = panel.querySelector('input[type=search]');
+  const matches = c.document.getElementById('ai-model-openrouter-matches');
+  search.value = 'mistral';
+  emit(search, 'input');
+  assert.deepEqual([...matches.querySelectorAll('option')].map(option => option.value), ['', 'mistral/other']);
+  matches.value = 'mistral/other';
+  emit(matches, 'change');
   c.click(c.button(byEngine('openrouter').parentElement, 'Save'));
   await settle();
+  assert.equal(byEngine('openrouter').value, 'mistral/other');
+  byEngine('openrouter').value = ':other';
+  emit(byEngine('openrouter'), 'change');
+  customField('openrouter').value = 'fixture/model';
+  emit(customField('openrouter'), 'input');
+  c.click(c.button(byEngine('openrouter').parentElement, 'Save'));
+  await settle();
+  assert.equal(byEngine('openrouter').value, ':other');
+  assert.equal(customField('openrouter').value, 'fixture/model');
   const keyField = name => panel.querySelector(`input[type=password][aria-label="${name}"]`);
   let key = keyField('OpenRouter API key');
   const mask = '••••••••••••';
@@ -158,7 +200,7 @@ test('AI Chat Settings offers installed models and masks OpenRouter and Gemini k
   assert.match(panel.textContent, /Gemini API key · stored on PC as a key file/);
   c.click(c.button(panel, 'Load Gemini models'));
   await settle();
-  assert.deepEqual([...byEngine('gemini').querySelectorAll('option')].map(option => option.value), ['gemini-flash-latest', 'gemini-fixture']);
+  assert.deepEqual(optionIds('gemini'), ['gemini-flash-latest', 'gemini-fixture', ':other']);
   byEngine('gemini').value = 'gemini-fixture';
   c.click(c.button(byEngine('gemini').parentElement, 'Save'));
   await settle();
@@ -182,10 +224,26 @@ test('AI Chat Settings offers installed models and masks OpenRouter and Gemini k
   c.click(c.button(panel, 'Remove key'));
   await settle();
   assert.equal(keyField('Ollama web API key').placeholder, 'Ollama web API key');
-  assert.deepEqual(calls, [{ models: { local: 'fixture:64k' } }, { models: { openrouter: 'fixture/model' } },
+  assert.deepEqual(calls, [{ models: { local: 'fixture:64k' } }, { models: { openrouter: 'mistral/other' } }, { models: { openrouter: 'fixture/model' } },
     { openRouterKey: 'fixture-secret' }, { openRouterKey: null }, { models: { gemini: 'gemini-fixture' } },
     { geminiKey: 'fixture-gemini-secret' }, { geminiKey: null }, { ollamaKey: 'fixture-ollama-secret' }, { ollamaKey: null }]);
   assert.ok(!available.at(-1).includes('openrouter'));
+});
+
+test('AI model controls leave space for the dropdown on a 320px phone in all nine languages', () => {
+  const { regular } = JSON.parse(readFileSync(new URL('./fixtures/roboto-advances.json', import.meta.url), 'utf8'));
+  const width = (text, px) => [...text].reduce((sum, char) => sum + (regular[char.codePointAt(0).toString(16)] ?? 1) * px, 0);
+  assert.match(INDEX, /#ai-settings \.ai-model-row \{[^}]*grid-template-columns: max-content minmax\(0, 1fr\) max-content/);
+  assert.match(INDEX, /#ai-settings \.ai-model-row select \{[^}]*min-width: 0;[^}]*text-overflow: ellipsis/);
+  // Body and card padding and borders, the two column gaps, Save padding/border and the select arrow/padding.
+  assert.match(INDEX, /#ai-settings \.ai-model-row \{[^}]*column-gap: 6px/);
+  const layout = 24 + 26 + 12 + 22 + 42;
+  for (const lang of i18n.LANGS) {
+    const dict = i18n.dictionaryFor(lang);
+    const needed = layout + width('OpenRouter', 13) + width(dict.aiSave, 14) +
+      Math.max(width(dict.aiMoreModels, 14), width(dict.aiOtherModel, 14));
+    assert.ok(needed <= 320, `${lang} needs ${needed}px`);
+  }
 });
 
 test('Delete on the phone asks Yes/No in place (the Recycle Bin named for a PC file); No keeps it; Yes deletes and reads the list again', async () => {

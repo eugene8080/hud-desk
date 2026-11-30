@@ -12,6 +12,7 @@ import { cli } from './local-agents.mjs';
 import { executable } from './platform.mjs';
 import { localModelName } from './chat-translate.mjs';
 import { ollamaJson } from './ollama.mjs';
+import { openRouterCatalog } from './openrouter-models.mjs';
 import { googleQuota, routerQuota } from './ai-quota.mjs';
 import { AGENT_TIMEOUT_MS, codexArgs, createCloudRoute, runProcess } from './reader-engines.mjs';
 
@@ -322,7 +323,9 @@ export function contextSize(info) {
 
 export function createAiEngines({ readerConfig, localAgents, queue, commands,
   transport = fetch, run = runProcess, router = openRouter, gemini = geminiRequest,
-  ollamaWeb = ollamaWebRequest, proxyOptions, home = homedir(), log = line => console.log(line) } = {}) {
+  ollamaWeb = ollamaWebRequest, proxyOptions, home = homedir(), log = line => console.log(line),
+  routerModels = proxy => cloudJson({ hostname: OPENROUTER_HOST, path: '/api/v1/models', proxy, timeoutMs: 5000 }),
+  routerCatalogNow = Date.now } = {}) {
   const cloud = createCloudRoute({ cloudProxy: readerConfig?.cloudProxy }, proxyOptions);
   const command = id => {
     if (commands) return commands[id];
@@ -335,6 +338,8 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
   const takesTools = info => info?.capabilities?.includes('tools') === true;
   let cursorCatalog = [];
   let geminiCatalog = null;
+  let routerCatalog;
+  let routerCatalogRequest;
   const cachedGeminiModels = key => key && geminiCatalog?.fingerprint === keyFingerprint(key)
     ? geminiCatalog.models : null;
   let localCatalog;
@@ -357,10 +362,11 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
     if (id === 'codex') {
       try {
         const { models } = JSON.parse(await readFile(join(process.env.CODEX_HOME || join(home, '.codex'), 'models_cache.json'), 'utf8'));
-        return models.filter(row => row.visibility === 'list' && typeof row.slug === 'string').map(row => row.slug);
-      } catch { return []; }
+        return ['auto', ...new Set(models.filter(row => row?.visibility === 'list' &&
+          typeof row.slug === 'string' && row.slug !== 'auto').map(row => row.slug))];
+      } catch { return ['auto']; }
     }
-    if (id === 'cursor') return cursorCatalog;
+    if (id === 'cursor') return ['auto', ...cursorCatalog.filter(model => model !== 'auto')];
     if (id === 'gemini') return [...(cachedGeminiModels(key)?.keys() ?? [])];
     return [];
   }
@@ -446,6 +452,19 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
     }
   }
 
+  async function listOpenRouterModels() {
+    if (routerCatalog && routerCatalogNow() < routerCatalog.expires) return routerCatalog.value;
+    return routerCatalogRequest ??= (async () => {
+      const { proxy } = await cloudAccess();
+      if (!proxy) throw new AiError('proxy unavailable', 503);
+      const result = await routerModels(proxy);
+      if (!Array.isArray(result?.data)) throw new AiError('engine failed', 502);
+      const value = openRouterCatalog(result.data);
+      routerCatalog = { value, expires: routerCatalogNow() + 86_400_000 };
+      return value;
+    })().finally(() => { routerCatalogRequest = undefined; });
+  }
+
   async function answerLocal({ model, key, source, history }) {
     if (!localModelName(model)) throw new AiError('engine unavailable', 503);
     const info = await showModel(model).catch(() => null);
@@ -514,5 +533,5 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
     if (typeof result !== 'string' || !result.trim()) throw new AiError('engine gave no answer', 502);
     return result.trim();
   }
-  return { engines, answer, refreshCursorModels, refreshGeminiModels };
+  return { engines, answer, refreshCursorModels, refreshGeminiModels, listOpenRouterModels };
 }
