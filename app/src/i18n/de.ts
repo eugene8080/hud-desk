@@ -246,6 +246,7 @@ export const de: Record<Key, string> = {
   keyFocusEnable: 'BT-Tastatur aktivieren',
   keyFocusArmed: 'BT-Tastatur an: drück eine Taste',
   keyFocusWorking: 'BT-Tastatur aktiv ✓ (erneut tippen, wenn Tasten ausfallen)',
+  keyFocusShort: 'Tastatur',
   finderNoMatch: 'Kein Treffer',
   commandGoTo: 'Gehe zu {0}',
   commandQuickOpen: 'Schnell öffnen (Ctrl+P)',

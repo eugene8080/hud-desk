@@ -25,6 +25,7 @@ import { statusRight } from './footer-hint';
 import { formatReset, RESET_MODES, resetModeLabel, type ResetMode } from './usage-reset';
 import { orcaAgents, hermesOffered, codingThreads, originLabel, originToggleRow, nextSessionOrigin, parseSessionOrigin, SESSION_ORIGIN_KEY, workspaceSections, toggleWorkspace, workspaceSummary, type PickerRow, type SessionOrigin } from './filters';
 import { createPhone, type Connection } from './phone';
+import { fitHeader, keyButtonClass, type KeyState } from './phone-header';
 import { FINE_FONTS, FINE_TILES, fineMenuLabel, fineLabel, compareSampleStart, NATIVE_SIZE, alignMarkdownTables, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, fineListLayout, fineListBase, fineListTiles, type FineList, type UsagePage, inkByte, nativeTextColor, parseInk, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
 import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, moduleLabel, rangeLabel, offeredModules, nextModule, MENU_HEAD, MENU_COUNT, MENU_LEFT, MENU_RIGHT, MENU_CURSOR, MENU_DOTS, sessionAgentLabel, originAgentLabel, menuNativeText, menuCursorText, nativeRight, glassWidth, compactSessionTitle, compactRow, type GlassModule, type ModulePosition, type SessionColumns } from './session-list';
 import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './coding-read';
@@ -3660,22 +3661,41 @@ function confirm(w: Workspace, p: Provider, model: string, prompt: number, label
 // itself at start, when it is shown again, and on every glasses gesture, unless a text box has it.
 // Android gives the keyboard to the Even app's page only after a tap on it, which the page cannot
 // do for itself. The phone page's top button (1.0.84; Eugene: "one press wakes the keyboard ...
-// better than toggling back and forth") is that tap. Its label follows what is seen, not
+// better than toggling back and forth") is that tap. Its state follows what is seen, not
 // document.hasFocus() (1.0.83's banner hid on hasFocus() and did not help on G2):
-// off (amber) at start, armed after a press, working once a key event arrives; a blur or a hidden
-// page turns it off again.
-type KeyState = 'off' | 'armed' | 'working';
+// off at start, armed after a press, working once a key event arrives; a blur or a hidden page turns
+// it off again. Since 2026-11-30 (Eugene: "the enable BT button can go next to the home button ...
+// just make it go from grey to green") it is a small tab in the header row (phone-header.ts): grey
+// while off or armed, green while working. Its full state text is its aria-label and title; the
+// armed text ('press any key') shows in a hint under the header for the whole armed state, the
+// working text ('tap again if keys stop') for KEY_HINT_MS after keys start to arrive.
 let keyState: KeyState = 'off';
+const KEY_HINT_MS = 4000;
+let keyHintTimer: ReturnType<typeof setTimeout> | undefined; // set while the working hint shows
 function setKeyState(next: KeyState) {
   if (next === keyState) return;
   keyState = next;
+  if (keyHintTimer !== undefined) { clearTimeout(keyHintTimer); keyHintTimer = undefined; }
+  if (next === 'working') keyHintTimer = setTimeout(() => { keyHintTimer = undefined; showKeyFocus(); }, KEY_HINT_MS);
   showKeyFocus();
 }
 function showKeyFocus() {
   const button = document.getElementById('key-focus');
   if (!button) return;
-  button.setAttribute?.('data-state', keyState); // the CSS colours follow it
-  button.textContent = tr(keyState === 'working' ? 'keyFocusWorking' : keyState === 'armed' ? 'keyFocusArmed' : 'keyFocusEnable');
+  const text = tr(keyState === 'working' ? 'keyFocusWorking' : keyState === 'armed' ? 'keyFocusArmed' : 'keyFocusEnable');
+  button.className = keyButtonClass(keyState); // grey tab, or the selected tab's green while keys arrive
+  button.setAttribute?.('data-state', keyState);
+  button.setAttribute?.('aria-label', text); // the visible label is an icon (and a word where it fits)
+  button.title = text;
+  const hint = document.getElementById('key-hint');
+  if (!hint) return;
+  const shown = keyState === 'armed' || (keyState === 'working' && keyHintTimer !== undefined);
+  hint.textContent = shown ? text : '';
+  hint.hidden = !shown;
+}
+// The header row: the language sets the tab names and the button's word, the viewport the room.
+function layoutHeader() {
+  fitHeader(document.getElementById('app-header') as HTMLElement | null);
 }
 function pressKeyButton() {
   // The tap has already given this page the keyboard. Move the DOM focus off the button to the body
@@ -3900,7 +3920,8 @@ function useLang(saved: string | null | undefined) {
   setApiLang(l);
   applyPage();
   showCodeOrigin(parseCode($('code').value));
-  showKeyFocus(); // its label is not a data-i18n text
+  showKeyFocus(); // its aria-label, title and hint are not data-i18n texts
+  layoutHeader(); // new tab names and keyboard word: fit the header row again
 }
 
 // Phone Settings language change: redraw the glasses screen that shows
@@ -3923,6 +3944,8 @@ function redrawForLanguage() {
 
 async function main() {
   document.getElementById('app-heading')!.textContent = sessionHeading();
+  layoutHeader(); // the title now has its version; English until the saved language loads
+  window.addEventListener('resize', layoutHeader); // rotation, or a WebView that changes width
   bridge = await waitForEvenAppBridge();
   // 開発用URLからも接続コードと言語だけを読み込む
   const q = new URLSearchParams(location.search);

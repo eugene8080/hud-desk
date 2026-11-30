@@ -248,6 +248,7 @@ export const zhHans: Record<Key, string> = {
   keyFocusEnable: '启用蓝牙键盘',
   keyFocusArmed: '蓝牙键盘已开启: 请按任意键',
   keyFocusWorking: '蓝牙键盘工作中 ✓（按键失灵时再点一次）',
+  keyFocusShort: '键盘',
   finderNoMatch: '无匹配',
   commandGoTo: '转到{0}',
   commandQuickOpen: '快速打开 (Ctrl+P)',

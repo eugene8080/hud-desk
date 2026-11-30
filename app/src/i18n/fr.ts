@@ -247,6 +247,7 @@ export const fr: Record<Key, string> = {
   keyFocusEnable: 'Activer le clavier BT',
   keyFocusArmed: 'Clavier BT actif : appuyez sur une touche',
   keyFocusWorking: 'Clavier BT opérationnel ✓ (touchez à nouveau si les touches s\'arrêtent)',
+  keyFocusShort: 'Clavier',
   finderNoMatch: 'Aucun résultat',
   commandGoTo: 'Aller à {0}',
   commandQuickOpen: 'Ouverture rapide (Ctrl+P)',

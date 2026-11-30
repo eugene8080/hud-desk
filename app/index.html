@@ -14,9 +14,14 @@
       a { color: #7cd; }
       h3 { margin: 0; font-size: 18px; }
       h4 { margin: 0; font-size: 15px; }
-      .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-      .tabs { display: flex; gap: 6px; }
-      .tab { margin: 0; padding: 6px 12px; font-size: 14px; background: #222; color: #ccc; border: 1px solid #333; }
+      /* Header row (2026-11-30): title left; keyboard button, Home and Settings right, all on one row.
+         app/src/phone-header.ts fitHeader sets the three custom properties and data-word per step;
+         the values here are its step 1 (icon only, full padding), drawn before the script runs. */
+      .top { position: relative; display: flex; align-items: center; justify-content: space-between; column-gap: 8px; margin-bottom: 10px;
+             --tab-pad-x: 12px; --nav-gap: 6px; --title-size: 18px; }
+      .top h3 { flex: none; white-space: nowrap; font-size: var(--title-size); }
+      .tabs { display: flex; flex: none; gap: var(--nav-gap); }
+      .tab { margin: 0; padding: 6px var(--tab-pad-x); font-size: 14px; white-space: nowrap; background: #222; color: #ccc; border: 1px solid #333; }
       .tab.on { background: #3a7; color: #fff; border-color: #3a7; }
       .card { background: #1b1b1b; border: 1px solid #2a2a2a; border-radius: 10px; padding: 12px; margin-bottom: 10px; }
       .status { display: flex; align-items: center; gap: 8px; width: 100%; margin: 0; padding: 10px 12px; background: #222; color: #eee; text-align: left; }
@@ -58,24 +63,31 @@
       .doc-actions button { margin: 6px 0 0; padding: 6px 10px; font-size: 13px; background: #333; }
       .doc-actions button.doc-confirm { background: #3a7; }
       #docs-status { overflow-wrap: anywhere; }
-      /* Keyboard button: amber until keys can arrive, green while they do. */
-      #key-focus { display: block; width: 100%; margin: 0 0 10px; padding: 12px 16px; font-size: 16px; font-weight: 600; background: #b7791f; color: #fff; }
-      #key-focus[data-state="armed"] { background: #2f7d5b; }
-      #key-focus[data-state="working"] { background: #3a7; }
+      /* Keyboard button: a tab in the header row (classes 'tab key', plus 'on' while keys arrive), so
+         it is the unselected tab's grey until keys arrive and the selected tab's green while they do.
+         The icon follows the text colour; the word shows only where the row has room for it. */
+      #key-focus { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+      #key-focus svg { flex: none; width: 18px; height: 12px; }
+      .top[data-word="off"] .key-word { display: none; }
+      /* The state's hint under the header's right end, over the page (nothing below moves): while armed
+         ('press any key'), and for a few seconds once keys arrive ('tap again if keys stop'). */
+      .key-hint { position: absolute; top: calc(100% + 4px); right: 0; z-index: 5; max-width: 100%; box-sizing: border-box; margin: 0; padding: 6px 10px; font-size: 13px; line-height: 1.35; color: #eee; background: #2a2a2a; border: 1px solid #444; border-radius: 6px; pointer-events: none; }
     </style>
   </head>
   <body>
-    <header class="top">
+    <header class="top" id="app-header" data-word="off">
       <h3 id="app-heading">HUD Desk</h3>
       <nav class="tabs">
+        <!-- Bluetooth keyboard (Eugene, 2026-11-27: one press instead of toggling a module back and
+             forth; 2026-11-30: in the header next to Home, grey to green). Android gives the keys to the
+             Even app's page only after a tap on it; this button is that tap, on every page of the phone
+             app. main.ts sets its classes, aria-label and title per state; the word is data-i18n. -->
+        <button type="button" id="key-focus" class="tab key" data-state="off" aria-label="Enable BT keyboard" title="Enable BT keyboard"><svg viewBox="0 0 18 12" aria-hidden="true" focusable="false"><rect x="0.75" y="0.75" width="16.5" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><g fill="currentColor"><rect x="3" y="3" width="2" height="1.75"/><rect x="6.33" y="3" width="2" height="1.75"/><rect x="9.67" y="3" width="2" height="1.75"/><rect x="13" y="3" width="2" height="1.75"/><rect x="4.5" y="5.6" width="2" height="1.75"/><rect x="8" y="5.6" width="2" height="1.75"/><rect x="11.5" y="5.6" width="2" height="1.75"/><rect x="5" y="8.2" width="8" height="1.4"/></g></svg><span class="key-word" data-i18n="keyFocusShort">Keyboard</span></button>
         <button type="button" id="tab-home" class="tab on" data-i18n="tabHome">Home</button>
         <button type="button" id="tab-settings" class="tab" data-i18n="tabSettings">Settings</button>
       </nav>
+      <p id="key-hint" class="key-hint" role="status" hidden></p>
     </header>
-    <!-- Bluetooth keyboard (Eugene, 2026-11-27: one press instead of toggling a module back and
-         forth). Android gives the keys to the Even app's page only after a tap on it; this button is
-         that tap, on every page of the phone app. main.ts sets its label (no data-i18n). -->
-    <button type="button" id="key-focus" data-state="off">Enable BT keyboard</button>
     <main id="page-home">
       <div class="seg" id="module-switch" role="group" aria-label="Module" data-i18n-aria="moduleSelect" hidden></div>
       <section class="card">

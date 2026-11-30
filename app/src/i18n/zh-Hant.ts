@@ -249,6 +249,7 @@ export const zhHant: Record<Key, string> = {
   keyFocusEnable: '啟用藍牙鍵盤',
   keyFocusArmed: '藍牙鍵盤已開啟: 請按任一鍵',
   keyFocusWorking: '藍牙鍵盤運作中 ✓（按鍵沒反應時再點一下）',
+  keyFocusShort: '鍵盤',
   finderNoMatch: '沒有相符項目',
   commandGoTo: '前往{0}',
   commandQuickOpen: '快速開啟 (Ctrl+P)',

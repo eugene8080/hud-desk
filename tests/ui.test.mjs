@@ -36,6 +36,10 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/filters.t
 
 const composeExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/compose.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: composeExports, require: () => i18nExports });
+// The phone header (2026-11-30): its fit needs a laid-out page, which the stub page lacks (fitHeader
+// skips it); the keyboard button's classes come from it.
+const phoneHeaderExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/phone-header.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: phoneHeaderExports });
 const codingReadExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/coding-read.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: codingReadExports });
 const listExports = {};
@@ -135,6 +139,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './reader-module': readerModule(api, { setTimeout: (fn, delay) => { timeouts.set(++timerId, { fn, delay }); return timerId; }, clearTimeout: id => timeouts.delete(id) }),
     './filters': filterExports,
     './compose': composeExports,
+    './phone-header': phoneHeaderExports,
     './fine-text': fineExports,
     // The phone page is DOM-only and checked in a browser preview; the glasses tests see a no-op.
     './phone': { createPhone: deps => { phoneDeps = deps; return { connection: c => phoneCalls.push(['connection', c.state]), load() {}, render: () => phoneCalls.push(['render']), retranslate: () => phoneCalls.push(['retranslate']), refreshLabels() {}, refreshDocs: () => phoneCalls.push(['refreshDocs']) }; } },
@@ -2143,19 +2148,48 @@ test('one layer at a time: Ctrl+, on the session list and Ctrl+Shift+P go back t
   assert.ok(h.pages.at(-1).textObject.some(c => c.containerName === 'menu-cursor'), 'home-row Filter by Agent goes home');
 });
 
-test('phone keyboard button: amber until pressed, then waits for a key, green once keys arrive, off again on blur', async () => {
+test('phone keyboard button: a grey tab until keys arrive, green while they do, its hint under the header', async () => {
+  // 2026-11-30 (Eugene: "next to the home button ... just make it go from grey to green"): the
+  // button is a header tab whose label is an icon; the state text is its title (and aria-label),
+  // and the hint shows it while armed and for a few seconds once keys arrive.
   const h = await harness(2);
   const button = h.elements.get('key-focus');
-  assert.equal(button.textContent, 'Enable BT keyboard');
+  const hint = h.elements.get('key-hint');
+  assert.equal(button.className, 'tab key', 'off: the unselected tab grey');
+  assert.equal(button.title, 'Enable BT keyboard');
+  assert.equal(hint.hidden, true, 'no hint while off');
   button.listeners.click();
-  assert.equal(button.textContent, 'BT keyboard on: press any key');
+  assert.equal(button.className, 'tab key', 'armed: still grey, no key has arrived yet');
+  assert.equal(button.title, 'BT keyboard on: press any key');
+  assert.equal(hint.hidden, false);
+  assert.equal(hint.textContent, 'BT keyboard on: press any key', 'the armed hint shows under the header');
   await h.key('j');
-  assert.equal(button.textContent, 'BT keyboard working ✓ (tap again if keys stop)');
+  assert.equal(button.className, 'tab key on', 'working: the selected tab green');
+  assert.equal(button.title, 'BT keyboard working ✓ (tap again if keys stop)');
+  assert.equal(hint.textContent, 'BT keyboard working ✓ (tap again if keys stop)');
+  const [id, hide] = [...h.timeouts].find(([, t]) => t.delay === 4000);
+  h.timeouts.delete(id);
+  hide.fn();
+  assert.equal(hint.hidden, true, 'the working hint goes after 4 s; the button stays green');
+  assert.equal(button.className, 'tab key on');
+  await h.key('k');
+  assert.equal(hint.hidden, true, 'more keys do not bring the hint back');
   h.blur();
-  assert.equal(button.textContent, 'Enable BT keyboard');
+  assert.equal(button.className, 'tab key', 'off again on blur: grey');
+  assert.equal(button.title, 'Enable BT keyboard');
+  assert.equal(hint.hidden, true);
+  assert.ok(![...h.timeouts.values()].some(t => t.delay === 4000), 'no hint timer left');
   // A key that arrives without a press also shows it works.
   await h.keyup('k');
-  assert.equal(button.textContent, 'BT keyboard working ✓ (tap again if keys stop)');
+  assert.equal(button.className, 'tab key on');
+  // The labels follow the language; the button's class does not.
+  i18nExports.setLang('de');
+  try {
+    h.blur();
+    assert.equal(button.title, 'BT-Tastatur aktivieren');
+  } finally {
+    i18nExports.setLang('en');
+  }
 });
 
 test('IDE keys: Ctrl+P quick-opens a session by typed words; Ctrl+Shift+P runs a command', async () => {
