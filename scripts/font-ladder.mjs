@@ -22,7 +22,7 @@
 //                   gitlab.freedesktop.org/xorg/font/sony-misc
 //   .local/fonts/gohufont-uni-14.bdf  GohuFont 14 (WTFPL)
 // Fonts already in the app come from app/src/fonts/glyphs.ts. The native captures are the store
-// screenshots of the official simulator's native renderer (store/screenshots/05, 18).
+// screenshots of the official simulator's native renderer (store/screenshots/05-coding-native.png, 26-compare-fonts.png).
 //
 // Metrics are counted on the bitmaps: cap height = rows of ink in 'H', x-height = 'x', span = top
 // of 'd' (or 'H') to the bottom of 'g', advance = the font's single ASCII cell width.
@@ -414,7 +414,7 @@ const GLASS_ADVANCE = (() => {
 })();
 const nativeWidth = s => [...s].reduce((sum, ch) => sum + (GLASS_ADVANCE[ch.codePointAt(0) - 32] ?? 21), 0);
 
-const shot18 = path.join(REPO, 'store/screenshots/18-compare-fonts.png');
+const shot18 = path.join(REPO, 'store/screenshots/26-compare-fonts.png');
 const shot05 = path.join(REPO, 'store/screenshots/05-coding-native.png');
 const px18 = decodePng(shot18);
 const row0 = spans(px18, 1, 29);   // the Native row of Compare fonts (container y 2..30)
@@ -558,7 +558,7 @@ const html = `<!doctype html>
 </style></head>
 <body><main>
 <h1>Font ladder: Scientifica 5x11 &rarr; Native ~10x27</h1>
-<p class="dim">Generated ${generated} by scripts/font-ladder.mjs. Every font is drawn from its own bitmap at its own pixel grid (no scaling, no smoothing) in the colour of the glasses captures. Native rows are cropped from the official simulator's native renderer (store/screenshots/18-compare-fonts.png and 05-coding-native.png).</p>
+<p class="dim">Generated ${generated} by scripts/font-ladder.mjs. Every font is drawn from its own bitmap at its own pixel grid (no scaling, no smoothing) in the colour of the glasses captures. Native rows are cropped from the official simulator's native renderer (store/screenshots/26-compare-fonts.png and 05-coding-native.png).</p>
 
 <div class="controls">
   <span>Zoom</span><span id="zoom"></span>
