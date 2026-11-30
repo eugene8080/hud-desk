@@ -64,8 +64,7 @@ export const ko: Record<Key, string> = {
   sessionCount: '세션 {0}개',
   // Row 0's right label (2026-11-30): agent translation, native review pending.
   rangeOf: '{2}개 중 {0}-{1}',
-  rangeOfAtLeast: '{2}+개 중 {0}-{1}',
-  rangeShown: '{0}-{1}',
+  rangeOfMany: '다수 중 {0}-{1}',
   moduleCoding: '코딩',
   moduleEmail: '이메일',
   moduleChat: '채팅',

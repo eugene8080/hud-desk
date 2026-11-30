@@ -19,13 +19,18 @@ email/chat/sessions/reader. ie the email menu would read [Email 388]  HUD Desk 1
 - Totals: Coding the sessions of the list (`codingThreads`: the Sessions setting, then the agent and
   workspace filters); Reader the bridge's `total`; Email and Chat the bridge's new `total` and
   `totalExact` (docs/email.md: the threads of the last `mail.windowDays` days; docs/chat.md: the chats
-  of the network filter). Not exact: `1-8 of 120+` when the lower bound is more than the page shows,
-  else `1-8`; a bridge without `total`: `1-8`; an empty list: nothing.
+  of the network filter). When the bridge cannot give the total, still counting (`totalExact`
+  false) or a bridge without `total`: `1-8 of many` (Eugene, 2026-11-30, asked and chose; it was
+  `1-8 of 120+` or `1-8`). An empty list: nothing.
 - Numbers as the interface language writes them (`formatCount`, Intl.NumberFormat): `16,454`,
   German and Italian and Spanish `16.454`, French `16 454` (Intl's U+202F becomes a plain space, which
-  every font draws). Patterns per language (`rangeOf`, `rangeOfAtLeast`, `rangeShown`): `1-10 of 56`,
-  `1-10 von 56`, `1-10 sur 56`, `1-10 di 56`, `1-10 de 56`, `1-10 / 56` (ja), `56개 중 1-10` (ko),
-  `1-10，共 56` (zh). An ASCII hyphen, as Eugene wrote it, so every pixel font has it.
+  every font draws). Patterns per language (`rangeOf`, `rangeOfMany`): `1-10 of 56` / `1-10 of many`,
+  `1-10 von 56` / `von vielen`, `1-10 sur 56` / `sur plusieurs`, `1-10 di 56` / `di molti`,
+  `1-10 de 56` / `de muchos`, `1-10 / 56` / `1-10 / 多数` (ja), `56개 중 1-10` / `다수 중 1-10` (ko),
+  `1-10，共 56` / `1-10，共多项` (zh-Hans; zh-Hant `共多項`); agent translations. An ASCII hyphen,
+  as Eugene wrote it, so every pixel font has it. `of many` fits beside the version in every language
+  up to page 10 (widest French `64-70 sur plusieurs`, 175 of 204 px); past item ~1,000 French, German
+  and Spanish drop the version (`994-1 000 sur plusieurs`, 211 px).
 - Fit (`tests/ui-languages.test.mjs`, native widths): everyday rows (up to 99 unread sessions, 9,999+
   mails, 999 chats or documents; the first pages of a list of up to 99,999) keep all three parts in
   every language; widest button `[コーディング 99]` 174 px of 187, widest range

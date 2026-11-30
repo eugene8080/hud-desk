@@ -66,8 +66,7 @@ export const zhHant: Record<Key, string> = {
   sessionCount: '{0} 個工作階段',
   // Row 0's right label (2026-11-30): agent translation, native review pending.
   rangeOf: '{0}-{1}，共 {2}',
-  rangeOfAtLeast: '{0}-{1}，共 {2}+',
-  rangeShown: '{0}-{1}',
+  rangeOfMany: '{0}-{1}，共多項',
   moduleCoding: '程式',
   moduleEmail: '郵件',
   moduleChat: '聊天',

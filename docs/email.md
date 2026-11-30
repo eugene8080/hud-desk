@@ -86,8 +86,7 @@ the unread threads of the selected labels on the button (none when nothing is un
 right the threads on this page and how many the list holds. Email lists the last `mail.windowDays`
 days (30 on PSCAP11), so that total is the window's thread count, not the whole label (Gmail's
 `threadsTotal` counts all time and the list could never page that far). While the bridge is still
-loading its id lists the total is a lower bound: `1-8 of 120+`, or `1-8` alone when it is not more
-than the page shows; a bridge before 2026-11-30 sends no total and row 0 shows `1-8`. The next row
+loading its id lists, and with a bridge before 2026-11-30 (no total), row 0 shows `1-8 of many`. The next row
 opens the label picker. It defaults to Inbox,
 shows each account with the unread counts for its labels, and saves multiple
 selections. Done returns to the list.

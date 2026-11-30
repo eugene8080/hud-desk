@@ -64,8 +64,7 @@ export const it: Record<Key, string> = {
   sessionCount: '{0} sessioni',
   // Row 0's right label (2026-11-30): agent translation, native review pending.
   rangeOf: '{0}-{1} di {2}',
-  rangeOfAtLeast: '{0}-{1} di {2}+',
-  rangeShown: '{0}-{1}',
+  rangeOfMany: '{0}-{1} di molti',
   moduleCoding: 'Codice',
   moduleEmail: 'Email',
   moduleChat: 'Chat',
