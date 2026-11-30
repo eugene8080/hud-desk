@@ -157,9 +157,11 @@ try { readout = readFileSync(readoutFile, 'utf8'); } catch {
   writeFileSync(readoutFile, readout);
 }
 const now = Date.now();
+// Subjects stay short of the time column: a row that just fills it runs into its time with no gap (the
+// Email row-overlap bug in TODOS.md), so 'Field Notes Daily - Morning briefing' (2026-11-30 review).
 const mailThreads = [
   { account: 'work', id: 'markets', from: 'Market Desk', subject: 'Evening wrap: Nimbus back above its offer price', date: now - 12 * 60000, unread: true, count: 1 },
-  { account: 'work', id: 'news', from: 'Field Notes Daily', subject: 'Morning briefing: picture of the week', date: now - 25 * 60000, unread: true, count: 1 },
+  { account: 'work', id: 'news', from: 'Field Notes Daily', subject: 'Morning briefing', date: now - 25 * 60000, unread: true, count: 1 },
   { account: 'work', id: 'plan', from: 'Workshop Desk', subject: 'Workshop schedule for Thursday', date: now - 3 * 3600000, unread: true, count: 2, hasPdf: true },
   { account: 'work', id: 'pack', from: 'Trail Team', subject: 'Revised packing list', date: now - 7 * 3600000, unread: false, count: 1 },
   { account: 'work', id: 'room', from: 'Facilities', subject: 'A new meeting room', date: now - 26 * 3600000, unread: false, count: 1 },
