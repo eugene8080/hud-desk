@@ -310,7 +310,9 @@ const figureWidth = (font: FineFont) => propGlyph(font, 0x30)?.adv ?? 8;
 const HAIR_SPACE = 0x200a;
 
 // Every small font shares a 12x12 CJK table with Hong Kong glyph forms, Big5
-// level 1, common Cantonese and the existing JIS level 1 and kana coverage.
+// level 1, common Cantonese and the existing JIS level 1 and kana coverage, plus
+// (2026-11-30) the KS X 1001 Hangul syllables, the Hangul Compatibility Jamo and the
+// GB2312 Hanzi (Simplified forms where zh_HK did not already have the character).
 // Most shapes use 11 ink columns. Rows are 16-bit, bit 15 = leftmost pixel.
 const WIDE = CJK_12;
 let wideParsed: Map<number, number[]> | null = null;
@@ -332,7 +334,10 @@ function wideGlyph(code: number): number[] | undefined {
 const wideCells = (font?: FineFont) => (font && 2 * unitOf(font) < WIDE.width ? 3 : 2);
 // A proportional font gives a wide character the 12 px glyph and one pixel of space.
 const PROP_WIDE = WIDE.width + 1;
-const isWide = (c: number) => (c >= 0x1100 && c <= 0x115f) || (c >= 0x2e80 && c <= 0xa4cf) || (c >= 0xac00 && c <= 0xd7a3) ||
+// Hangul: leading jamo U+1100-115F and U+A960-A97F (Extended-A), compatibility jamo U+3131-318E
+// (inside U+2E80-A4CF) and the syllables U+AC00-D7A3 are wide, as Unicode's East Asian Width has
+// them. The conjoining vowels and final consonants (U+1160-11FF, U+D7B0-D7FF) are not.
+const isWide = (c: number) => (c >= 0x1100 && c <= 0x115f) || (c >= 0x2e80 && c <= 0xa4cf) || (c >= 0xa960 && c <= 0xa97f) || (c >= 0xac00 && c <= 0xd7a3) ||
   (c >= 0xf900 && c <= 0xfaff) || (c >= 0xfe30 && c <= 0xfe4f) || (c >= 0xff00 && c <= 0xff60) ||
   (c >= 0xffe0 && c <= 0xffe6) || (c >= 0x1f300 && c <= 0x1faff) || (c >= 0x20000 && c <= 0x3fffd);
 // Light, heavy, double and rounded box drawing share one single-pixel line style.

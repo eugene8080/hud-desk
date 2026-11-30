@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 
 // The real dictionary, shared by every module below (one language state).
@@ -3774,6 +3775,97 @@ test('Cantonese uses the shared CJK table and 㩒 draws the same glyph as 撳', 
   for (const font of fineExports.FINE_FONTS) {
     assert.ok(countPixels(renderFineText(sample, font, status)) > countPixels(renderFineText('', font, status)) + 100, font);
     assert.deepEqual(renderFineText('㩒', font, status), renderFineText('撳', font, status), font);
+  }
+});
+
+// ---- Korean and Simplified Chinese in the shared CJK table (2026-11-30). The character sets come
+// from Node's WHATWG decoders (full ICU), independent of the Python build script. ----
+const decodeOne = (encoding, bytes) => new TextDecoder(encoding).decode(new Uint8Array(bytes));
+const legacyCodes = (encoding, firstRow, lastRow, keep = s => [...s].length === 1 && s !== '\ufffd') => {
+  const codes = new Set();
+  for (let row = firstRow; row <= lastRow; row++) for (let cell = 0xa1; cell <= 0xfe; cell++) {
+    const s = decodeOne(encoding, [row, cell]);
+    if (keep(s)) codes.add(s.codePointAt(0));
+  }
+  return codes;
+};
+// KS X 1001 Hangul syllables: EUC-KR rows 0xB0-0xC8. GB2312 Hanzi: rows 0xB0-0xF7 (the WHATWG
+// 'gb2312' label is GBK, which puts private-use characters in GB2312's five empty cells D7FA-D7FE,
+// so keep Han only).
+const KSX1001_HANGUL = legacyCodes('euc-kr', 0xb0, 0xc8);
+const GB2312_HANZI = legacyCodes('gb2312', 0xb0, 0xf7, s => /^\p{Script=Han}$/u.test(s));
+const HANGUL_COMPAT_JAMO = new Set(Array.from({ length: 0x318e - 0x3131 + 1 }, (_, i) => 0x3131 + i));
+// In no variant of Fusion Pixel 12 v2026.11.10 (scripts/build-fine-fonts.py GB2312_ABSENT).
+const GB2312_ABSENT = new Set([...'墚墼媵嫠彘悫桊棼橼炱瘛磙秭絷繇芪茚莜莸蓥蕹蘧衮褰襻觳躞郄銎饔髹麇黧鼗鼢鼷'].map(c => c.codePointAt(0)));
+
+test('the CJK table holds every KS X 1001 Hangul syllable, the compatibility jamo and the GB2312 Hanzi', () => {
+  const table = new Map(glyphExports.CJK_12.glyphs.split(';').map(entry => entry.split(':')).map(([hex, rows]) => [parseInt(hex, 16), rows]));
+  assert.equal(KSX1001_HANGUL.size, 2350);
+  assert.equal(HANGUL_COMPAT_JAMO.size, 94);
+  assert.equal(GB2312_HANZI.size, 6763);
+  // Code points with no ink in the table (U+3164 Hangul Filler is blank by design).
+  const lacking = set => [...set].filter(code => !/[1-9a-f]/.test(table.get(code) ?? '') && code !== 0x3164);
+  const none = (codes, label) => assert.equal(codes.length, 0,
+    `${label}: ${codes.length} without a glyph, e.g. ${codes.slice(0, 12).map(c => String.fromCodePoint(c)).join('')}`);
+  none(lacking(KSX1001_HANGUL), 'KS X 1001 Hangul');
+  none(lacking(HANGUL_COMPAT_JAMO), 'Hangul Compatibility Jamo');
+  assert.ok(table.has(0x3164), 'the Hangul Filler is in the table (blank)');
+  // Every GB2312 Hanzi but the 36 that no variant of the release draws.
+  none(lacking(GB2312_HANZI).filter(code => !GB2312_ABSENT.has(code)), 'GB2312 Hanzi');
+  for (const code of GB2312_ABSENT) assert.ok(GB2312_HANZI.has(code) && !table.has(code), String.fromCodePoint(code));
+  // 12 rows of 16 bits; column 11 (the last bit) stays blank so wide characters do not touch.
+  for (const code of [...KSX1001_HANGUL, ...HANGUL_COMPAT_JAMO]) {
+    const rows = table.get(code);
+    assert.equal(rows.length, 48, String.fromCodePoint(code));
+    for (let i = 0; i < 48; i += 4) assert.equal(parseInt(rows.slice(i, i + 4), 16) & 0xf, 0, String.fromCodePoint(code));
+  }
+});
+
+test('every glyph of the zh_HK + Shinonome table keeps its rows', () => {
+  // The table before Korean and Simplified Chinese were added (git 4f70422): 6,590 entries whose
+  // ';'-joined text is 355,723 characters with this SHA-256. The added code points are the Hangul,
+  // the jamo and the GB2312 Hanzi that set lacked; the Hanzi it already had are exactly those in JIS
+  // X 0208 rows 0x21-0x4F, Big5 level 1 or the Cantonese list (scripts/build-fine-fonts.py).
+  const before = new Set([...legacyCodes('euc-jp', 0xa1, 0xcf)]);
+  for (let code = 0xa440; code <= 0xc67e; code++) {
+    const s = decodeOne('big5', [code >> 8, code & 0xff]);
+    if ([...s].length === 1 && s !== '\ufffd') before.add(s.codePointAt(0));
+  }
+  for (const ch of '嘅咗唔冇佢啲嚟喺噉乜嘢哋㗎啩嗰咁嘞唻咩囉冚揾搵睇攰餸嬲瞓啱㩒揼掟嚿嘥攞喐擘戇閂冧窿罅嚡嘈撳') before.add(ch.codePointAt(0));
+  const added = code => KSX1001_HANGUL.has(code) || HANGUL_COMPAT_JAMO.has(code) || (GB2312_HANZI.has(code) && !before.has(code));
+  const kept = glyphExports.CJK_12.glyphs.split(';').filter(entry => !added(parseInt(entry, 16))).join(';');
+  assert.equal(kept.split(';').length, 6590);
+  assert.equal(kept.length, 355723);
+  assert.equal(createHash('sha256').update(kept).digest('hex'), '196d943728151d6b40aedf4bf64a01893874518cf559abc6c30c7dcbd8da4fd2');
+});
+
+test('Korean and Simplified Chinese draw in every reader font, and Hangul is wide', () => {
+  const table = new Map(glyphExports.CJK_12.glyphs.split(';').map(entry => entry.split(':')));
+  const korean = '내일 회의는 오후 3시예요. 늦지 마세요 ㅋㅋ';
+  const chinese = '我们明天去哪里吃饭？记得带伞，天气预报说会下雨。';
+  for (const ch of korean + chinese) if (ch.codePointAt(0) >= 0x2e80) assert.match(table.get(ch.codePointAt(0).toString(16)) ?? '', /[1-9a-f]/, ch);
+  // Hangul takes two cells like Han (three in Scientifica 5x11, whose two cells are 10 px; the 12 px
+  // glyph and 1 px in a proportional font). Compatibility jamo and the leading jamo too (U+1100-115F,
+  // and U+A960-A97F, which isWide lacked before 2026-11-30).
+  assert.equal(fineExports.fineCells('한국어'), 6);
+  assert.equal(fineExports.fineCells('한국어', 'terminus'), 6);
+  assert.equal(fineExports.fineCells('한국어', 'scientifica'), 9);
+  assert.equal(fineExports.fineCells('한국어', 'galmuri14'), 39);
+  assert.equal(fineExports.fineCells('ㅋㅋ', 'terminus'), 4);
+  assert.equal(fineExports.cellWidth(String.fromCodePoint(0x1100)), 2);
+  assert.equal(fineExports.cellWidth(String.fromCodePoint(0xa960)), 2);
+  assert.equal(fineExports.fineMeasure('terminus')('한국어 abc'), (6 + 4) * 6);
+  const status = { left: '', right: '' };
+  const lit = tiles => tiles.reduce((n, tile) => n + tile.filter(v => v > 0).length, 0);
+  // The renderer VM has no document: a character the tables lack reaches the canvas fallback and throws.
+  for (const font of fineExports.FINE_FONTS) {
+    const blank = lit(renderFineText('', font, status));
+    for (const line of [korean, chinese]) assert.ok(lit(renderFineText(`> ${line}`, font, status)) > blank + 400, `${font}: ${line}`);
+    // Side by side, two syllables light what each lights alone: each box is wide enough, nothing overlaps.
+    for (const [a, b] of [['한', '국'], ['们', '说']]) {
+      const one = lit(renderFineText(a, font, status)) - blank, two = lit(renderFineText(b, font, status)) - blank;
+      assert.equal(lit(renderFineText(a + b, font, status)) - blank, one + two, `${font}: ${a}${b}`);
+    }
   }
 });
 
