@@ -75,7 +75,9 @@ probe without search got 503, not 429), search grounding needs billing; free-tie
 postpaid billing gives budget alerts only; his Posang Wiki key is 'Tier 1 · Prepay' (behaviour on empty credit
 not verified).
 633 tests, 632 pass, 1 skipped by design (after the release edits); beta 1.0.140 CLI verified 482,046 B; prototype
-build restored. NOT done: bridge restart for 1.0.139 + 1.0.140 bridge parts (ask).
+build restored. Bridge restarted with Eugene's approval for 1.0.139 + 1.0.140: old supervisor 128736/server 119752/
+whisper 123908 (ownership checked); new supervisor 95004, server 122924, whisper 124456 --vad; local and tailnet
+healthz 200. NOT done: his first Gemini chat after the fallback.
 
 2026-11-30 UTC beta 1.0.139: model dropdowns (Codex worker follow-up ctx_1f231bb9a05a; 3ea5606, merged): six
 localized selects with 'Other…' and saved custom ids, Codex 'auto' + local cache with rejection labels,
