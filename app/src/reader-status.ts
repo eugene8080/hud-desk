@@ -4,12 +4,12 @@ export const WORKING_LABELS = ['Processing', 'Thinking', 'Pondering', 'Cooking',
 // The rotating words in the current language (WORKING_LABELS is the English set).
 export const workingLabels = (): string[] => t('workingWords').split('|');
 
-export function readerStatus(state: string, frame = 0, elapsedMs = frame * 200): string {
+export function readerStatus(state: string, frame = 0, elapsedMs = frame * 200, thinking = false): string {
   if (state === 'working') {
     const labels = workingLabels();
     const phase = Math.floor(elapsedMs / 5000) % labels.length;
     const dots = '.'.repeat(Math.floor((elapsedMs % 5000) / 500) % 3 + 1);
-    return `${SPINNER[frame % SPINNER.length]} ${labels[phase]}${dots}`;
+    return `${SPINNER[frame % SPINNER.length]} ${thinking ? t('aiThinking') : labels[phase]}${dots}`;
   }
   // Compact words for the one-row status: '/Waiting Opus5.5 [Tap&hold] Pg7/8'.
   return t(state === 'waiting' ? 'statusWaiting' : state === 'attention' ? 'statusAttention' : 'statusUnknown');

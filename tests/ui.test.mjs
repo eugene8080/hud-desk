@@ -44,6 +44,10 @@ const codingReadExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/coding-read.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: codingReadExports });
 const listExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/session-list.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: listExports, __APP_VERSION__: '1.0.12', require: name => name === './i18n' ? i18nExports : textExports, TextEncoder, document: { createElement: () => ({ getContext: () => ({ font: '', measureText: t => ({ width: t.length * 10 }) }) }) } });
+const aiExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/ai-chat.ts', import.meta.url), 'utf8'),
+  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
+{ exports: aiExports, require: () => i18nExports });
 const mailSource = ts.transpileModule(readFileSync(new URL('../app/src/mail.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 function mailModule(api) {
   const exports = {};
@@ -101,6 +105,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     mail: options.mail,
     chat: options.chat,
     reader: options.reader,
+    ai: options.ai,
     transcribe: async pcm => { transcriptions.push(pcm); return { text: 'A voice test.' }; },
     imageIdle: async () => { imageIdles.push(Date.now()); return { ok: true }; },
     say: async (handle, text) => { sends.push({ handle, text }); return { sent: text }; },
@@ -121,7 +126,8 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   const sdk = new Proxy({ ImageRawDataUpdateResult: { success: 'success' }, waitForEvenAppBridge: async () => bridge, AudioInputSource: { Glasses: 0 }, OsEventTypeList: { CLICK_EVENT: 0, SCROLL_TOP_EVENT: 1, SCROLL_BOTTOM_EVENT: 2, DOUBLE_CLICK_EVENT: 3, SYSTEM_EXIT_EVENT: 7, ABNORMAL_EXIT_EVENT: 6, LONG_PRESS_EVENT: 9, LONG_PRESS_RELEASE_EVENT: 10 } }, { get: (target, key) => target[key] ?? Property });
   const imports = {
     '@evenrealities/even_hub_sdk': sdk,
-    './api': { api, setDemo() {}, setApiLang() {}, setConnection() {}, currentBase: () => '' },
+    './api': { api, isAiHandle: handle => handle.startsWith('ai:'), setDemo() {}, setApiLang() {}, setConnection() {}, currentBase: () => '' },
+    './ai-chat': aiExports,
     // options.paired: run as a paired (non-demo) app; the stored code must then be 'eho1.fixture.code'.
     './pairing': options.pairing ?? (options.paired
       ? { parseCode: code => code === 'eho1.fixture.code' ? { topic: 'fixture', token: 'code' } : null, resolveBase: async () => 'https://bridge.fixture.test' }
@@ -267,13 +273,13 @@ function chatFixture() {
   return { chat, sends, lists, reads, marked, messages, networks, rows };
 }
 
-test('Row zero cycles Coding, Email, Chat, then Coding in bridge capability order', async () => {
+test('Row zero cycles Coding, Email, Messaging, then Coding in bridge capability order', async () => {
   const { chat } = chatFixture();
   const h = await moduleHarness({ capabilities: { modules: ['chat', 'email', 'coding'] }, mail: mailFixture().fixture, chat });
   assert.deepEqual([...h.phone().modules().offered], ['coding', 'email', 'chat']);
   // Row 0's button carries the module's unread count (2026-11-30): the fixture mail is unread, five
   // of the ten chats are; no Coding session is unread.
-  for (const [name, button] of [['Email', '[Email 1]'], ['Chat', '[Chat 5]'], ['Coding', '[Coding]']]) {
+  for (const [name, button] of [['Email', '[Email 1]'], ['Chat', '[Messaging 5]'], ['Coding', '[Coding]']]) {
     await h.tap(); await h.debounce();
     assert.ok(container(h, 'head').content.startsWith(button), container(h, 'head').content);
     assert.equal(h.storage.get('module'), name.toLowerCase());
@@ -285,7 +291,7 @@ test('Chat list uses eight rows, unread markers and a saved filter shared with t
   const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat' }, chat });
   // Row 0: the unread count on the button, the page's range on the right (this fixture bridge sends
   // no total, as a bridge before 2026-11-30: 'of many').
-  assert.match(container(h, 'head').content, /^\[Chat 5\]\s+HUD Desk/);
+  assert.match(container(h, 'head').content, /^\[Messaging 5\]\s+HUD Desk/);
   assert.equal(container(h, 'menu-count').content.trim(), '1-8 of many');
   assert.match(container(h, 'body').content, /Sample group 8/);
   assert.doesNotMatch(container(h, 'body').content, /Sample group 9/);
@@ -364,7 +370,7 @@ test('Chat filter on the glasses: All networks while on clears every box, Done s
   const listed = lists.length;
   await h.pickRow(0);
   assert.match(container(h, 'menu-right').content, /\[None\]/);
-  assert.match(container(h, 'head').content, /^\[Chat\]\s+HUD Desk/);
+  assert.match(container(h, 'head').content, /^\[Messaging\]\s+HUD Desk/);
   assert.equal(container(h, 'menu-count').content.trim(), '');
   assert.doesNotMatch(container(h, 'body').content, /Sample group|unavailable/i);
   assert.equal(lists.length, listed);
@@ -395,7 +401,7 @@ test('Chat reader opens at the newest message start and refreshes past the last 
   assert.match(h.upgrades.findLast(item => item.containerName === 'body').content, /Sample line 12\.\n\/ Synthetic refresh result\.$/);
   assert.equal(sends.length, 0);
   await h.back();
-  assert.match(container(h, 'head').content, /^\[Chat 4\]\s+HUD Desk/);
+  assert.match(container(h, 'head').content, /^\[Messaging 4\]\s+HUD Desk/);
   assert.match(container(h, 'menu-cursor').content.split('\n')[2], /-$/);
   // A read chat is not marked again.
   await h.pickRow(2);
@@ -745,13 +751,180 @@ const readerRows = h => container(h, 'body').content.split('\n').map(row => row.
 // harness: non-ASCII measures 21 px).
 const nativeDocPages = doc => textExports.readerPages(doc, value => textExports.glassTextWidth(value, () => 21), 552, 9);
 
-test('Row zero cycles Coding, Email, Chat, Reader when the bridge offers the Reader, and skips it when not', async () => {
+function fakeAi(chats = []) {
+  const calls = [];
+  const engines = [
+    { id: 'cursor', model: 'auto', available: false },
+    { id: 'claude', model: 'sonnet', available: true },
+    { id: 'local', model: 'fixture:32k', available: true },
+  ];
+  const snapshot = id => {
+    const record = chats.find(chat => chat.id === id);
+    if (!record) throw new Error('not found');
+    return structuredClone(record);
+  };
+  const api = {
+    chats: async (page, item) => {
+      calls.push(['list', page, item?.kind ?? null]);
+      const rows = chats.filter(chat => !item || chat.item?.kind === item.kind && chat.item?.id === item.id);
+      return { items: rows.slice(page * 8, page * 8 + 8), total: rows.length, hasMore: rows.length > (page + 1) * 8 };
+    },
+    engines: async () => ({ engines }),
+    create: async (engine, item, title) => {
+      calls.push(['create', engine, item?.kind ?? null]);
+      const chat = chatRecord({ id: 'new', engine, item, title: title ?? '', model: engines.find(row => row.id === engine).model });
+      chats.unshift(chat);
+      return snapshot(chat.id);
+    },
+    detail: async id => snapshot(id),
+    delete: async id => { calls.push(['delete', id]); chats.splice(chats.findIndex(chat => chat.id === id), 1); return { ok: true }; },
+  };
+  return { calls, api, chats, engines };
+}
+
+function chatRecord(extra) {
+  return { id: 'old', title: 'Field survey', engine: 'claude', model: 'sonnet',
+    item: { kind: 'email', account: 'work', id: 'page0-0' }, updatedAt: new Date(2026, 10, 30, 14, 20).valueOf(),
+    history: [], working: false, elapsedSeconds: null, ...extra };
+}
+const aiCaps = { voice: true, modules: ['ai', 'reader', 'chat', 'email', 'coding'], ai: ['local', 'claude'] };
+
+test('AI Chat follows Reader, lists New chat and titled sessions with provider and time, and opens source read-only', async () => {
+  const mail = mailFixture();
+  let readCalls = 0;
+  mail.fixture.read = async () => { readCalls++; throw new Error('unwanted mark read'); };
+  const chat = chatFixture();
+  const fake = fakeAi([chatRecord({ history: [{ role: 'assistant', content: 'Source-backed answer' }] }),
+    chatRecord({ id: 'standalone', item: null, title: 'How far is the trail?', engine: 'local' })]);
+  const h = await moduleHarness({ capabilities: aiCaps, storage: { module: 'reader' }, reader: readerFixture().reader, mail: mail.fixture, chat: chat.chat, ai: fake.api });
+  assert.deepEqual([...h.phone().modules().offered], ['coding', 'email', 'chat', 'reader', 'ai']);
+  await h.pickRow(0); await h.debounce();
+  assert.equal(h.storage.get('module'), 'ai');
+  assert.match(container(h, 'head').content, /^\[AI Chat\]/);
+  assert.match(container(h, 'menu-count').content, /1-2 of 2/);
+  assert.match(container(h, 'body').content, /New chat\n.*Field survey\n.*How far is the trail\?/);
+  assert.match(container(h, 'menu-right').content, /\[Claude\|14:20\]\n\s*\[Ollama\|14:20\]/);
+  await h.pickRow(2);
+  assert.match(container(h, 'body').content, /Source-backed answer/);
+  await h.back();
+  await h.menu(1122);
+  assert.match(container(h, 'body').content, /Subject: Field survey|Survey line/);
+  assert.equal(readCalls, 0);
+  await h.back();
+  await h.menu(1123);
+  assert.match(container(h, 'body').content, /Delete this AI chat\?[\s\S]*> No/);
+  await h.tap();
+  assert.ok(!fake.calls.some(([verb]) => verb === 'delete'));
+  await h.menu(1123);
+  await h.scroll('up');
+  await h.tap();
+  assert.deepEqual(fake.calls.filter(([verb]) => verb === 'delete'), [['delete', 'old']]);
+  assert.doesNotMatch(container(h, 'body').content, /Field survey/);
+});
+
+test('Ask AI is available in all three source readers, with direct engine selection or New and Continue', async () => {
+  const email = fakeAi([chatRecord({ history: [{ role: 'user', content: 'Earlier question' }, { role: 'assistant', content: 'Earlier answer' }] })]);
+  const sources = [
+    ['reader', { reader: readerFixture().reader }, 1, fakeAi(), 'reader'],
+    ['email', { mail: mailFixture().fixture }, 2, email, 'email'],
+    ['chat', { chat: chatFixture().chat }, 2, fakeAi(), 'chat'],
+  ];
+  for (const [module, deps, choice, fake, kind] of sources) {
+    const h = await moduleHarness({ ...deps, capabilities: { ...aiCaps, modules: ['coding', module, 'ai'] }, storage: { module }, ai: fake.api });
+    await h.pickRow(choice);
+    assert.ok(h.pages.at(-1).menuObject.menuItems.some(action => action.itemName === 'Ask AI…'), kind);
+    const opening = container(h, 'body').content;
+    await h.menu(1120);
+    if (kind === 'email') {
+      const picker = container(h, 'body').content;
+      assert.match(picker, /New chat/);
+      assert.match(picker, /Continue: Claude, 14:20/);
+      await h.scroll('down'); await h.tap();
+      assert.match(container(h, 'body').content, /Earlier answer/);
+      await h.back();
+      assert.equal(container(h, 'body').content, opening);
+      await h.menu(1120); await h.tap();
+    }
+    assert.match(container(h, 'body').content, /^> Local \(Ollama\) · free[\s\S]*Claude · cloud, your plan/);
+    assert.doesNotMatch(container(h, 'body').content, /Cursor|OpenRouter/);
+    await h.tap();
+    assert.equal(container(h, 'body').content.trim(), '');
+    assert.deepEqual(fake.calls.find(([verb]) => verb === 'create'), ['create', 'local', kind]);
+    await h.back();
+    assert.equal(container(h, 'body').content, opening);
+  }
+});
+
+test('AI Chat shares voice review, Bluetooth keyboard and phone composer, with working and error states in its reader', async () => {
+  const fake = fakeAi();
+  fake.engines[2].available = false;
+  const h = await harness(0, true, 'hold', '', 0, false, '', '', '',
+    { capabilities: { modules: ['coding', 'ai'], ai: ['claude'] }, storage: { module: 'ai' }, ai: fake.api });
+  await h.pickRow(1);
+  assert.match(container(h, 'body').content, /^> Cancel\n/);
+  await h.scroll('down'); await h.tap();
+  assert.deepEqual(fake.calls.find(([verb]) => verb === 'create'), ['create', 'claude', null]);
+  assert.equal(container(h, 'body').content.trim(), '');
+  assert.match(container(h, 'voice').content, /Claude sonnet/);
+  assert.equal(h.elements.get('composer').hidden, false);
+  h.press(); await h.flush(); h.audio(); h.release(); await h.flush();
+  assert.equal(voiceBody(h), 'A voice test.');
+  assert.equal(h.sends.length, 0);
+  await h.tap();
+  assert.deepEqual(h.sends, [{ handle: 'ai:new', text: 'A voice test.' }]);
+  const poll = async () => { await Promise.all([...h.timers.values()].map(fn => fn())); await h.flush(); };
+  Object.assign(fake.chats[0], { working: true, elapsedSeconds: 5, pending: 'A voice test.' });
+  await poll();
+  assert.match(container(h, 'voice').content, /Thinking/);
+  assert.match(container(h, 'body').content, /\/ A voice test\./);
+  Object.assign(fake.chats[0], { working: false, pending: undefined, elapsedSeconds: null, history: [
+    { role: 'user', content: 'A voice test.' },
+    { role: 'assistant', content: 'Top of reply.\n' + Array.from({ length: 17 }, (_, i) => 'Reply line ' + (i + 1)).join('\n') },
+  ] });
+  await poll();
+  assert.match(container(h, 'body').content, /Reply line 17/);
+  const end = container(h, 'body').content;
+  await h.scroll('up');
+  assert.notEqual(container(h, 'body').content, end);
+  await h.scroll('down');
+  assert.equal(container(h, 'body').content, end);
+  await h.key('r');
+  await typeInto(h, 'reply-text', 'Keyboard question');
+  await h.key('Enter', inField('reply-text')); await h.key('Enter');
+  assert.deepEqual(h.sends.at(-1), { handle: 'ai:new', text: 'Keyboard question' });
+  h.elements.get('reply-text').value = 'Phone question';
+  h.elements.get('reply-form').listeners.submit({ preventDefault() {} });
+  h.elements.get('send-reply').listeners.click();
+  await h.flush();
+  assert.deepEqual(h.sends.at(-1), { handle: 'ai:new', text: 'Phone question' });
+  Object.assign(fake.chats[0], { error: 'context too large', failedQuestion: 'Phone question' });
+  await poll();
+  assert.match(container(h, 'body').content, /larger context window/);
+  await h.back();
+  assert.match(container(h, 'head').content, /^\[AI Chat\]/);
+  assert.equal(h.elements.get('composer').hidden, true);
+});
+
+test('API maps only AI handles to the private AI message route, without replay', async () => {
+  const exports = {}, requests = [];
+  const source = ts.transpileModule(readFileSync(new URL('../app/src/api.ts', import.meta.url), 'utf8'),
+    { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  vm.runInNewContext(source, { exports, require: () => ({}), TextEncoder, Uint8Array, AbortSignal,
+    fetch: async (url, req) => { requests.push([new URL(url).pathname, JSON.parse(req.body)]); throw new Error('synthetic disconnect'); } });
+  exports.setConnection({ token: 'sample', base: 'http://127.0.0.1:12345' });
+  await assert.rejects(exports.api.say('ai:fixture', 'Question'), /Delivery uncertain/);
+  await assert.rejects(exports.api.say('terminal-1', 'Reply'), /Delivery uncertain/);
+  assert.deepEqual(requests, [['/api/ai/chats/fixture/messages', { text: 'Question' }],
+    ['/api/say', { handle: 'terminal-1', text: 'Reply' }]]);
+});
+
+test('Row zero cycles Coding, Email, Messaging, Reader when the bridge offers the Reader, and skips it when not', async () => {
   const { chat } = chatFixture();
   const docs = readerFixture();
   const h = await moduleHarness({ capabilities: { modules: ['reader', 'chat', 'email', 'coding'] }, mail: mailFixture().fixture, chat, reader: docs.reader });
   assert.deepEqual([...h.phone().modules().offered], ['coding', 'email', 'chat', 'reader']);
   // Each button with its module's unread count (2026-11-30); no Coding session is unread.
-  for (const [name, button] of [['Email', '[Email 1]'], ['Chat', '[Chat 5]'], ['Reader', '[Reader 2]'], ['Coding', '[Coding]']]) {
+  for (const [name, button] of [['Email', '[Email 1]'], ['Chat', '[Messaging 5]'], ['Reader', '[Reader 2]'], ['Coding', '[Coding]']]) {
     await h.tap(); await h.debounce();
     assert.ok(container(h, 'head').content.startsWith(button), name);
     assert.equal(h.storage.get('module'), name.toLowerCase());
@@ -5507,7 +5680,7 @@ test('a pixel-font Coding list holds as many sessions as its font fits and turns
 test('pixel-font list: the count and every right label end on the same pixel column; titles are cut before them', () => {
   const { fineListBase, fineListLayout, fineListTitle, fineMeasure } = fineExports;
   for (const font of ['terminus', 'scientifica', 'helv17', 'galmuri14']) {
-    const list = { head: { button: '[Chat]', title: 'HUD Desk 1.0.118', count: '5 unread chats' }, rows: [
+    const list = { head: { button: '[Messaging]', title: 'HUD Desk 1.0.118', count: '5 unread chats' }, rows: [
       { marker: '*', title: 'Filter by Network', right: '[All networks]' },
       { marker: '/', title: 'Sample group 1', titleSuffix: '{3}', right: '[22:17|WhatsApp]' },
       { marker: '-', title: 'A long chat title that has to be cut before its label. '.repeat(4), right: '[Yesterday|Signal]' },
@@ -6048,13 +6221,13 @@ test('row 0 numbers in German: [E-Mail 388] and 1-8 von 16.454', async () => {
   assert.equal(countLabel(h), '1-8 von 16.454');
 });
 
-test('row 0 Chat: [Chat 5], an exact total, the next page, "of many" while Beeper pages', async () => {
+test('row 0 Chat: [Messaging 5], an exact total, the next page, "of many" while Beeper pages', async () => {
   const { chat, rows } = chatFixture();
   let exact = true, readSoFar = rows.length;
   const list = chat.list;
   chat.list = async (picks, page) => ({ ...await list(picks, page), total: readSoFar, totalExact: exact });
   const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat' }, chat });
-  assert.match(headText(h), /^\[Chat 5\]\s+HUD Desk/);
+  assert.match(headText(h), /^\[Messaging 5\]\s+HUD Desk/);
   assert.equal(countLabel(h), '1-8 of 10');
   for (let i = 0; i < 10; i++) await h.scroll('down');
   assert.equal(countLabel(h), '9-10 of 10');

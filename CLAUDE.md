@@ -67,6 +67,30 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC beta 1.0.134: AI Chat by the Codex worker ai-chat-module (dispatch ctx_e3eca95d167b;
+8ffde7b on top of the Claude worker's plan 1909818; merged 559cc1e; report
+ai-chat-module/.local/ai-chat-report.md, docs/ai-chat.md). Row 0: Coding, Email, Messaging (renamed from
+Chat; ids/routes 'chat' unchanged), Reader, AI Chat. Engines: Ollama (/api/chat, shared GPU queue,
+num_ctx or 4096 default), Claude (`claude -p --safe-mode --tools "" --permission-mode dontAsk
+--strict-mcp-config --no-session-persistence`), Codex (`codex exec --sandbox read-only
+--ignore-user-config --ephemeral`, web search off), Cursor (its node CLI `-p --mode ask --sandbox enabled
+--workspace TEMP --trust`, deny list + pre-tool deny hook; argv limit 12,000 chars), OpenRouter and Gemini
+over HTTPS with the user's key (phone key in .local/ai-chats/<name>-key wins over
+.local/<name>-key.txt). All cloud engines via the Reader cloud proxy (CONNECT for HTTPS) with the 3 s
+check. Chats in .local/ai-chats/chats/<uuid>.json, presets in .local/ai-chats/settings.json. Store test
+now requires 'Messaging' and 'AI Chat' in store/description.txt from 1.0.134: description rewritten
+(intro, top row, Messaging header, AI Chat line, shorter Coding and 'cloud AI' lines). The review
+release notes in store/features.md still name 'Chat' and predate the bookmark/delete/PDF/AI Chat work:
+update before submitting. Description 2,000 chars exactly. 604 tests, 603 pass, 1 skipped by design (after the
+release edits); beta 1.0.134 CLI verified 473,170 B; prototype build restored. (A first try of the
+release script stopped at 2,066 chars; the chained upload then failed for lack of a note; nothing was
+uploaded; the chain now stops when the script fails.) Bridge restarted with Eugene's approval ('Yes, restart
+now'): old supervisor 113244/server 114724/whisper 108732 (ownership checked); new supervisor 118348, server
+120296, whisper 120600 --vad; local and tailnet healthz 200; modules coding+email+chat+reader+ai; engines
+(read-only GET /api/ai/engines, no prompt): local qwen3.8:27b, claude sonnet, codex gpt-6.2-sol, cursor
+auto, gemini gemini-flash-latest available (key from .local/gemini-key.txt), openrouter unavailable (no
+key). NOT done: first real AI chat (Eugene), Gemini model list on the phone, G2 check.
+
 2026-11-30 UTC Eugene: 'the chat menu seems to only show eight chats even if I switch to a font that can hold
 many more rows ... displays the maximum number allowed'. Cause: bridge page sizes fixed (beeper.mjs
 PAGE_SIZE 8, reader list 8; Email size capped 20). Dispatched page-size (Codex, dispatch

@@ -182,7 +182,7 @@ export class ChatReader implements ReaderSource<ChatContent> {
   private statuses = new Map<string, VoiceStatus>();
   private translations = new Map<string, ChatTranslation>();
 
-  constructor(private chat: ChatItem, private translateEnabled: () => boolean,
+  constructor(readonly chat: ChatItem, private translateEnabled: () => boolean,
     readonly statusText: () => string, readonly hold?: () => void) {
     this.title = chatTitle(chat);
   }

@@ -1,4 +1,6 @@
-# Chat module
+# Messaging module
+
+Updated: 2026-11-30 UTC
 
 Updated 2026-11-29
 
@@ -60,7 +62,7 @@ The verified weights are 936,291,369 bytes for SenseVoice and 1,721,366 bytes fo
 
 ## Use
 
-Click row 0 to cycle through the offered modules or select **Chat** on the phone. The first row below it opens **Filter by Network**. Network checkboxes on the phone and the glasses share the same saved selection. On the glasses, **All networks** while it is on turns every network off (the list then shows no chats); with none or some on, it turns them all on. The glasses show up to eight chats per page in activity order, with `/` for unread and `-` for read. Row 0 (2026-11-30) reads `[Chat 3]  HUD Desk 1.0.x  1-8 of 56`: the unread chats of the selected networks on the button, and on the right the chats on this page and how many match the network filter. That total is exact once the bridge has read every page of Beeper's chat list; until then, and with a bridge before 2026-11-30 (no total), row 0 shows `1-8 of many`.
+Click row 0 to cycle through the offered modules or select **Messaging** on the phone. The first row below it opens **Filter by Network**. Network checkboxes on the phone and the glasses share the same saved selection. On the glasses, **All networks** while it is on turns every network off (the list then shows no chats); with none or some on, it turns them all on. The glasses show up to eight chats per page in activity order, with `/` for unread and `-` for read. Row 0 (2026-11-30) reads `[Messaging 3]  HUD Desk 1.0.x  1-8 of 56`: the unread chats of the selected networks on the button, and on the right the chats on this page and how many match the network filter. That total is exact once the bridge has read every page of Beeper's chat list; until then, and with a bridge before 2026-11-30 (no total), row 0 shows `1-8 of many`.
 
 Each row follows WhatsApp Desktop (Eugene, 2026-11-29), for example `/ EvryMan (in person){3}  [22:17|WhatsApp]`:
 
@@ -78,7 +80,7 @@ Media uses `[Voice 0:12]`, `[Audio 0:12]`, `[Photo]`, `[Video]`, `[Sticker]`, `[
 
 Click once to transcribe voice and audio messages visible on that page that lack transcripts. `[Voice 0:12 · transcribing…]` becomes `[Voice 0:12] transcript`. `[Voice 0:12 · not transcribed]` can be retried with another click. The reader keeps its page number and rewraps the text, so additional pages can appear and later messages can move to a later page. Double-click goes back.
 
-Use **Translate: Off** / **Translate: English** in the reader menu or the **Translate: English** checkbox in the phone's Chat section. It defaults to Off and the app saves the setting across restarts. When enabled, Chat shows the original immediately and adds its English translation in parentheses as it becomes available. English stays as-is. Received audio first appears in the recognized language, then gains the English translation.
+Use **Translate: Off** / **Translate: English** in the reader menu or the **Translate: English** checkbox in the phone's Messaging section. It defaults to Off and the app saves the setting across restarts. When enabled, Messaging shows the original immediately and adds its English translation in parentheses as it becomes available. English stays as-is. Received audio first appears in the recognized language, then gains the English translation.
 
 Hold to dictate using local Whisper. Release to review the text, click to send, or double-click to cancel. The reader shows `sent` when Beeper accepts the submission and assigns a pending message ID. It shows `not sent` when the app receives no success response. A disconnect can hide an accepted send, so refresh the chat to check before submitting again. Neither the app nor the bridge automatically replays a send. [Beeper send response](https://developers.beeper.com/desktop-api-reference/resources/messages/methods/send/)
 
@@ -95,7 +97,7 @@ Hold to dictate using local Whisper. Release to review the text, click to send, 
 | `POST /api/chat/send` with `{"chatId":"<chat-id>","text":"<reply>"}` | `{"ok":true}` after Beeper accepts one text message. |
 | `POST /api/chat/pdf` with `{ chatId, messageId, file }` | A message's PDF attachment (its place among the message's `pdfs`, from 0) in the Reader: `{ ok, id, status, title, existing? }` (2026-11-30; docs/reader.md). Messages list PDF attachments as `pdfs: [{ name }]`; the app shows `[PDF: name.pdf]` and offers 'Open PDF in Reader' in the long-press menu. |
 
-The Chat routes require the bridge bearer token and an allowed private Host. Cloudflare headers cause a 403, including on CORS preflights. Responses use `Cache-Control: no-store`. The bridge keeps account and chat list snapshots in memory, refreshes them in the background, and waits up to about three seconds for a cold list before serving available rows. The unread count can be partial during initial loading. Transient upstream read failures use bounded retries with back-off. Bridge logs include the route, status, count and elapsed time.
+The Messaging routes require the bridge bearer token and an allowed private Host. Cloudflare headers cause a 403, including on CORS preflights. Responses use `Cache-Control: no-store`. The bridge keeps account and chat list snapshots in memory, refreshes them in the background, and waits up to about three seconds for a cold list before serving available rows. The unread count can be partial during initial loading. Transient upstream read failures use bounded retries with back-off. Bridge logs include the route, status, count and elapsed time.
 
 **PDF mark on list rows (2026-11-30).** Eugene: "it's not obvious that the emails or WhatsApp have pdf attachments? maybe that a pdf indicator to next to a session name on the email and chat menus". The app draws ` *PDF*` after the title and its unread count (`William Au{3} *PDF*`; Eugene, same day: "should say William Au *PDF*"; the asterisks are literal characters on the glasses, not Markdown; `titleSuffix`, kept whole when the title is shortened, native and pixel Menu fonts, plain ASCII in every language). "Recent" means either:
 
@@ -122,3 +124,5 @@ bridge finds ffmpeg and the Python interpreter (PATH, `beeper.ffmpegPath`, `beep
 `beeper.translationModel` with a local model (cached one minute). The app hides Translate (reader menu
 and phone) and ignores reader clicks for transcription when a feature is false, and re-reads the
 capabilities each time a chat opens. A bridge without the field offers both, as before.
+
+Use **Ask AI…** in a conversation’s long-press menu to ask about its messages and available voice-note transcripts. [AI Chat setup](ai-chat.md) covers engine choice and chat history.

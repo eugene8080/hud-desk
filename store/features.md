@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-30. Current beta: **1.0.133**. Public: **1.0.36**.
+Updated: 2026-11-30. Current beta: **1.0.134**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -146,7 +146,7 @@ Rule for every agent: each beta release updates this file in the release commit:
   removed and hard-wrapped plain text is reflowed to the glasses' width.
 - Mail routes answer only over the private Tailscale address, never through the public tunnel.
 
-### Chat (Beeper; only when the bridge has a Beeper set-up)
+### Messaging (Beeper; only when the bridge has a Beeper set-up; named Chat before 1.0.134)
 
 - Chats from the networks Beeper Desktop connects (WhatsApp, Signal, Telegram, ...), eight a page,
   most recent first, `/` unread and `-` read, unread chats counted on row 0. Each row as in WhatsApp
@@ -213,6 +213,17 @@ Rule for every agent: each beta release updates this file in the release commit:
   document opens where it was left, in any font. Long-press: Convert with another engine, Remove
   from Reader (the file stays). 1.0.119.
 
+### AI Chat (1.0.134)
+
+- 'Ask AI…' in the long-press menu of a Reader document, an Email thread and a Messaging conversation;
+  the AI Chat module (fifth on row 0) lists every AI chat (from an item, or standalone via 'New chat').
+- Engines picked per chat on the glasses, local first: Local (Ollama), Claude, Codex, Cursor (their CLI
+  logins on the PC), Gemini and OpenRouter (the user's API key, entered on the phone or in a key file
+  on the PC); models preset on the phone's AI chat card. No tools: answers come from the given text only.
+  Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
+  chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
+  item and continue later.
+
 ### Bluetooth keyboard (paired with the phone, while HUD Desk is open in the Even app)
 
 - Gmail's PC shortcuts in every module: j/k or Up/Down move (in a reader j/k open the next or
@@ -243,12 +254,12 @@ Rule for every agent: each beta release updates this file in the release commit:
 ## Paste: store description
 
 <!-- description:start -->
-Your agent sessions, email, chats and documents on G2. Talk, type on a Bluetooth keyboard, open pictures.
+Agents, email, chats and documents on G2, with AI to ask.
 
-HUD Desk (formerly Orca Glass) connects G2 to your Windows PC or Mac. The top row switches Coding, Email, Chat and Reader.
+HUD Desk (formerly Orca Glass) connects G2 to your Windows PC or Mac. The top row switches Coding, Email, Messaging, Reader and AI Chat.
 
 Coding:
-- Claude Code and Codex sessions, with or without Orca; through Orca also Cursor, OpenCode, Pi, OpenClaude and Hermes Agent, with model and status.
+- Claude Code and Codex sessions, with or without Orca; through Orca also Cursor, OpenCode, Pi, OpenClaude and Hermes.
 - Filter by Agent and Workspace. Usage bars: Codex, Claude, Cursor.
 - Hold to talk: Whisper on your PC, review, then send. Answer numbered choices.
 
@@ -256,13 +267,15 @@ Email (Gmail, or any IMAP/SMTP account):
 - One mailbox at a time, Filter by Label with voice or typed search. Opening a thread marks it read.
 - With a keyboard: compose, reply, forward, archive, delete, star, undo; review drafts on the glasses, then send.
 
-Chat (Beeper: WhatsApp, Signal, Telegram and more):
+Messaging (Beeper: WhatsApp, Signal, Telegram and more):
 - Rows show the day and the app; Filter by Network; formatting kept.
 - Voice notes transcribed (Cantonese tuned). English under each line.
 
 Reader:
 - Paste a link or text on the phone, or drop PDF, text or Markdown files in a PC folder. Articles keep only their text.
-- PDFs convert with Marker or their own text, or with Claude or Codex when you choose. Opens where you stopped.
+- PDFs convert locally, or with Claude or Codex if you choose. Opens where you stopped.
+
+AI Chat: ask Ollama, Claude, Codex, Cursor, Gemini or OpenRouter about a document, email or chat.
 
 Pictures in mail, chats and sessions: Original Picture, Zoom, AI Readout (a local AI describes it), AI Labels (printed text redrawn sharp).
 
@@ -270,7 +283,7 @@ Keyboard: Gmail and VS Code-style keys; ? lists them.
 
 Display: book-style pages in Native text or pixel fonts (Chinese, Japanese, Korean too); backgrounds (lines, dots, left bar, underline); App Brightness. Menus in English, 简体中文, 繁體中文, Français, Deutsch, Italiano, 日本語, 한국어, Español.
 
-Requires G2, the Even Realities app (iPhone untested), Tailscale on your phone, the bridge on your PC. Setup is one command on Windows or macOS. Runs on your PC; Claude and Codex only when you pick them. Try the demo without a PC.
+Needs G2, the Even Realities app (iPhone untested), Tailscale on your phone, the bridge on your PC. Setup is one command on Windows or macOS. Runs on your PC; cloud AI only if you pick it. Try the demo without a PC.
 
 Source: https://github.com/eugene8080/hud-desk
 Fork of: https://github.com/2ero20ne/orca-glass under MIT License
@@ -336,5 +349,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Chats (Beeper: WhatsApp, Signal, 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.133: The Reader list shows which method made each PDF's text ([PDF|Marker|09:04]). Converting again keeps the old version and adds the new one. Claude and Codex conversions go through your proxy and never directly. Needs the updated bridge.
+1.0.134: AI Chat: ask Local AI (Ollama), Claude, Codex, Cursor, Gemini or OpenRouter about a document, email or chat (long-press, Ask AI…), or start a new chat from the new AI Chat module. Chat is now called Messaging. Needs the updated bridge.
 <!-- whatsnew:end -->
