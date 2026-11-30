@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-30. Current beta: **1.0.131**. Public: **1.0.36**.
+Updated: 2026-11-30. Current beta: **1.0.132**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -177,6 +177,12 @@ Rule for every agent: each beta release updates this file in the release commit:
   'Save to Wayback…' asks the Wayback Machine to capture a failed link, after a confirmation page
   (it publishes the link, gift codes included); a failed link opens on its reason and these two
   choices (1.0.123). archive.today is not used: it shows automated clients a CAPTCHA.
+- PDF conversion setting (1.0.132; phone Settings, and 'PDFs: <setting>' in the glasses menu): Local
+  (Marker, else the PDF's own text; the default, free), PDF text only, Ask each time, Claude, Codex
+  (cloud, through the PC's login, counting against that plan; only for PDFs added after the choice).
+  Every PDF says what converted it: 'Marker (local)', 'Text layer (local)', 'Claude (cloud)',
+  'Codex (cloud)', or 'Waiting for a choice'. One 'Convert…' row opens a choice page (local first,
+  the cursor on a local engine); the same page answers 'Ask each time'.
 - Delete (1.0.127): hold on a document (or on a row of the Reader list), or Delete in the long-press
   menu, opens a Yes/No screen (No first); on the phone, Delete turns into 'Yes, delete' / 'No'. The
   document leaves the library on the PC, so the glasses and phone both drop it; a folder file goes to
@@ -324,5 +330,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Chats (Beeper: WhatsApp, Signal, 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.131: Wide tables no longer run off the right edge: cells wrap inside their columns, and a table with too many columns shows each row as 'Header: value' lines. In every font and every module.
+1.0.132: Choose how PDFs are converted: Local (free, the default), PDF text only, Ask each time, or Claude / Codex (cloud, your plan). Every PDF shows what converted it, and Convert… lists each method as local or cloud. Needs the updated bridge.
 <!-- whatsnew:end -->

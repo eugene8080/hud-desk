@@ -67,6 +67,18 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC beta 1.0.132: pdf-engine (dispatch ctx_2876bbc20eea, follow-up ctx_b6a43d5b3af2;
+edb42de + merge dc76877; report pdf-engine/.local/pdf-engine/report.md). Bridge setting 'PDF
+conversion' in .local/reader/settings.json (local default, text, ask, claude, codex), GET/POST
+/api/reader/settings, capability readerPdfEngines, ReaderItem status 'waiting' + convertingWith; cloud
+only for PDFs added after the change; an interrupted or CLI-less cloud run waits instead of being sent.
+Glasses: one 'Convert…' row (id 1110; coordinator chose option A) -> choice page, local first, cursor
+on the first local engine; menu row 'PDFs: <value>' (id 1119); labels 'Marker (local)' etc. in nine
+languages (widest ja/ko 202 of 210 px). Phone: Settings card + waiting buttons. Merge conflict only in
+the reader-module.ts header (resolved by the worker; table-fit position mapping unchanged). 572 tests,
+571 pass, 1 skipped by design (after the release edits); beta 1.0.132 CLI verified 467,220 B; prototype
+build restored. NOT done: bridge restart for the setting and waiting state (ask Eugene); G2/phone check.
+
 2026-11-30 UTC beta 1.0.131: table-fit (dispatch ctx_8de533f0ee1f; a12e142, merged; report
 table-fit/.local/table-fit/report.md). fitMarkdownTables (app/src/fine-text.ts) in every reader layout
 incl. native text, Chat and AI Readout: fits -> unchanged; else cells wrapped in columns (min = longest
