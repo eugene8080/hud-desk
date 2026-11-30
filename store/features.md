@@ -291,61 +291,62 @@ Source: https://github.com/eugene8080/hud-desk
 Fork of: https://github.com/2ero20ne/orca-glass under MIT License
 <!-- description:end -->
 
-## Paste: review release notes (public submission of 1.0.119)
+## Paste: review release notes (next public submission; rewritten at 1.0.135)
 
 Even Hub asks for release notes for each language in app/app.json supported_languages when a build
 is submitted for review (docs/ship/app-submission, 'Release notes': 1-3 lines per locale, what changed
 for the user). The public build is 1.0.36, so these describe what is new since then. Agent
 translations (Claude Opus 5.5, 2026-11-30), not reviewed by native speakers. 'zh' is one field for
-both scripts: Simplified first line, Traditional second.
+both scripts: Simplified first line, Traditional second. Pasting the English note into every language field is also
+fine if the portal accepts it (Eugene's choice at submission; 2026-11-30).
 
 en:
 
 ```
-New since 1.0.36: Email (Gmail or IMAP), Chat (Beeper: WhatsApp, Signal, Telegram and more) and Reader (web articles, PDFs, text) beside your coding agents. Pictures with AI Readout and AI Labels. Bluetooth keyboard, pixel fonts and menus in nine languages.
+New since 1.0.36: Email (Gmail or IMAP), Messaging (Beeper: WhatsApp, Signal, Telegram and more), Reader (web pages, PDFs and files; send pages from Chrome) and AI Chat (local AI, Claude, Codex, Cursor, Gemini, OpenRouter) beside your coding agents. Pictures with AI Readout and AI Labels. Bluetooth keyboard, pixel fonts, menus in nine languages.
 ```
 
 zh:
 
 ```
-1.0.36 以来新增：在编程智能体之外，加入邮件（Gmail 或 IMAP）、聊天（Beeper：WhatsApp、Signal、Telegram 等）和阅读（网页文章、PDF、文本）。图片支持 AI 识读和 AI 标注。蓝牙键盘、像素字体，菜单支持九种语言。
-自 1.0.36 起新增：在程式代理之外，加入郵件（Gmail 或 IMAP）、聊天（Beeper：WhatsApp、Signal、Telegram 等）與閱讀（網頁文章、PDF、文字）。圖片支援 AI 判讀與 AI 標示。藍牙鍵盤、像素字型，選單支援九種語言。
+1.0.36 以来新增：在编程智能体之外，加入邮件（Gmail 或 IMAP）、消息（Beeper：WhatsApp、Signal、Telegram 等）、阅读（网页、PDF 和文件；可从 Chrome 发送网页）以及 AI 对话（本地 AI、Claude、Codex、Cursor、Gemini、OpenRouter）。图片支持 AI 识读和 AI 标注。蓝牙键盘、像素字体，菜单支持九种语言。
+自 1.0.36 起新增：在程式代理之外，加入郵件（Gmail 或 IMAP）、訊息（Beeper：WhatsApp、Signal、Telegram 等）、閱讀（網頁、PDF 與檔案；可從 Chrome 傳送網頁）以及 AI 對話（本機 AI、Claude、Codex、Cursor、Gemini、OpenRouter）。圖片支援 AI 判讀與 AI 標示。藍牙鍵盤、像素字型，選單支援九種語言。
 ```
 
 fr:
 
 ```
-Nouveau depuis 1.0.36 : E-mail (Gmail ou IMAP), Discussions (Beeper : WhatsApp, Signal, Telegram…) et Lecture (articles web, PDF, texte) à côté de vos agents de code. Images avec Lecture IA et Étiquettes IA. Clavier Bluetooth, polices pixel et menus en neuf langues.
+Nouveau depuis 1.0.36 : E-mail (Gmail ou IMAP), Messagerie (Beeper : WhatsApp, Signal, Telegram…), Lecture (pages web, PDF et fichiers ; envoi depuis Chrome) et Chat IA (IA locale, Claude, Codex, Cursor, Gemini, OpenRouter) à côté de vos agents de code. Images avec Lecture IA et Étiquettes IA. Clavier Bluetooth, polices pixel, menus en neuf langues.
 ```
 
 de:
 
 ```
-Neu seit 1.0.36: E-Mail (Gmail oder IMAP), Chat (Beeper: WhatsApp, Signal, Telegram u. a.) und Lesen (Webartikel, PDFs, Text) neben deinen Coding-Agenten. Bilder mit KI-Auslesen und KI-Beschriftung. Bluetooth-Tastatur, Pixelschriften und Menüs in neun Sprachen.
+Neu seit 1.0.36: E-Mail (Gmail oder IMAP), Nachrichten (Beeper: WhatsApp, Signal, Telegram u. a.), Lesen (Webseiten, PDFs und Dateien; Seiten aus Chrome senden) und KI-Chat (lokale KI, Claude, Codex, Cursor, Gemini, OpenRouter) neben deinen Coding-Agenten. Bilder mit KI-Auslesen und KI-Beschriftung. Bluetooth-Tastatur, Pixelschriften, Menüs in neun Sprachen.
 ```
 
 it:
 
 ```
-Novità dalla 1.0.36: Email (Gmail o IMAP), Chat (Beeper: WhatsApp, Signal, Telegram e altro) e Lettura (articoli web, PDF, testo) accanto ai tuoi agenti di codice. Immagini con Lettura IA ed Etichette IA. Tastiera Bluetooth, font pixel e menu in nove lingue.
+Novità dalla 1.0.36: Email (Gmail o IMAP), Messaggi (Beeper: WhatsApp, Signal, Telegram e altro), Lettura (pagine web, PDF e file; invio da Chrome) e Chat IA (IA locale, Claude, Codex, Cursor, Gemini, OpenRouter) accanto ai tuoi agenti di codice. Immagini con Lettura IA ed Etichette IA. Tastiera Bluetooth, font pixel, menu in nove lingue.
 ```
 
 ja:
 
 ```
-1.0.36 からの新機能: コーディングエージェントに加えて、メール (Gmail または IMAP)、チャット (Beeper: WhatsApp、Signal、Telegram など)、リーダー (Web 記事、PDF、テキスト)。画像は AI 読み取りと AI ラベルに対応。Bluetooth キーボード、ピクセルフォント、9 言語のメニュー。
+1.0.36 からの新機能: コーディングエージェントに加えて、メール (Gmail または IMAP)、メッセージ (Beeper: WhatsApp、Signal、Telegram など)、リーダー (Web ページ、PDF、ファイル。Chrome からページを送信)、AIチャット (ローカル AI、Claude、Codex、Cursor、Gemini、OpenRouter)。画像は AI 読み取りと AI ラベルに対応。Bluetooth キーボード、ピクセルフォント、9 言語のメニュー。
 ```
 
 ko:
 
 ```
-1.0.36 이후 새 기능: 코딩 에이전트와 함께 이메일(Gmail 또는 IMAP), 채팅(Beeper: WhatsApp, Signal, Telegram 등), 읽기(웹 기사, PDF, 텍스트). 이미지 AI 판독과 AI 라벨. 블루투스 키보드, 픽셀 글꼴, 9개 언어 메뉴.
+1.0.36 이후 새 기능: 코딩 에이전트와 함께 이메일(Gmail 또는 IMAP), 메시지(Beeper: WhatsApp, Signal, Telegram 등), 읽기(웹 페이지, PDF, 파일; Chrome에서 페이지 보내기), AI 채팅(로컬 AI, Claude, Codex, Cursor, Gemini, OpenRouter). 이미지 AI 판독과 AI 라벨. 블루투스 키보드, 픽셀 글꼴, 9개 언어 메뉴.
 ```
 
 es:
 
 ```
-Novedades desde 1.0.36: Correo (Gmail o IMAP), Chats (Beeper: WhatsApp, Signal, Telegram y más) y Lectura (artículos web, PDF, texto) junto a tus agentes de código. Imágenes con Lectura IA y Etiquetas IA. Teclado Bluetooth, fuentes de píxeles y menús en nueve idiomas.
+Novedades desde 1.0.36: Correo (Gmail o IMAP), Mensajes (Beeper: WhatsApp, Signal, Telegram y más), Lectura (páginas web, PDF y archivos; envío desde Chrome) y Chat IA (IA local, Claude, Codex, Cursor, Gemini, OpenRouter) junto a tus agentes de código. Imágenes con Lectura IA y Etiquetas IA. Teclado Bluetooth, fuentes de píxeles, menús en nueve idiomas.
 ```
 
 ## Paste: what's new

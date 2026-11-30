@@ -67,6 +67,15 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC bridge restarted for 1.0.135 with Eugene's approval: old supervisor 118348/server 120296/whisper
+120600; new supervisor 114328, server 112916, whisper 91964 --vad; healthz 200; chat list size=22 -> 22 items
+(total 200, still counting). Eugene on AI Chat: Local and Claude answered but refused ('supplied source text'
+instruction also in standalone chats); Codex, Cursor, Gemini 'AI messaging unavailable' (no reason saved).
+Gemini key valid (model list through the proxy: 9 models). He chose web search in new and item chats, and
+one synthetic live test per engine for Codex, Cursor, Gemini. Sent to the Codex worker (dispatch
+ctx_1fc8e86f2ab2, task task_4fb1d5e8d4ca). Review release notes rewritten for the next submission (since
+1.0.36: Email, Messaging, Reader, AI Chat; nine languages incl. both zh scripts).
+
 2026-11-30 UTC beta 1.0.135: page-size (Codex, dispatch ctx_a8485855d63c, follow-up ctx_0b38f4c3a375;
 5b36b0d, main merge eda8217, d614573; merged 7ce4dd8). Chat/Reader routes take size 1-40, Email cap 40,
 default 8; the app asks for the rows the menu font shows: Coding 7/19/21, Messaging 8/20/22, Reader
