@@ -9,11 +9,11 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 ## Open work
 
 - [ ] **Queued by Eugene (2026-11-30, 'don't do this now but queue it for later'):**
-  1. **Email: Gmail categories as filters.** IN PROGRESS 2026-11-30 (worker gmail-categories, with Yahoo docs). Primary, Promotions, Social, Updates, Forums, as in the Gmail app's
+  1. **Email: Gmail categories as filters.** DONE in beta 1.0.144 (bb6d5e9). Primary, Promotions, Social, Updates, Forums, as in the Gmail app's
      drawer (Gmail system labels CATEGORY_PERSONAL, CATEGORY_PROMOTIONS, CATEGORY_SOCIAL, CATEGORY_UPDATES,
      CATEGORY_FORUMS), in the glasses Filter by Label picker and the phone, with their unread counts. IMAP
      mailboxes have no categories: hide the rows there.
-  2. **Email: Yahoo and Outlook.** Yahoo works today through the IMAP/SMTP provider with an app password (check
+  2. **Email: Yahoo and Outlook.** Yahoo and AOL guide rows DONE in 1.0.144; Outlook still open. Yahoo works today through the IMAP/SMTP provider with an app password (check
      and document it); Outlook.com / Microsoft 365 needs Microsoft OAuth (docs/email-providers.md: not done).
   3. **Phone Settings: choose the AI for the other AI features.** Today Messaging translation, AI Readout and AI
      Labels always use the local Ollama model (translationModel / visionModel). Add a choice per feature between

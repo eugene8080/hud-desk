@@ -76,6 +76,15 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC beta 1.0.144: Codex worker gmail-categories (dispatch ctx_b50c7d183762; bb6d5e9, merged). Gmail
+labels list: Inbox, then Primary/Promotions/Social/Updates/Forums (CATEGORY_* system labels the account has; a
+category Gmail reports with threadsTotal 0 is hidden), then user labels sorted; names localized in nine languages
+(native picker max 344/544 px, filter summary 227/242 px); saved picks kept; same gmail.modify scope and GET
+allowlist; IMAP shows no categories. docs/email-providers.md: Yahoo Mail and AOL rows (existing IMAP/SMTP code,
+app passwords; checked against the providers' public help). Outlook (Microsoft OAuth) still queued. Fixtures only.
+642 tests, 641 pass, 1 skipped by design (after the release edits); beta 1.0.144 CLI verified 482,239 B; packed dist
+scanned clean; prototype build restored. NOT done: bridge restart (ask).
+
 2026-11-30 UTC store-refresh merged (worker claude, dispatch ctx_84fe38b35fdd + follow-up ctx_e15613a51138; 968962e,
 20f4ca5, b91dee7, bb38316): fixture with AI Chat (six engines), *PDF* marks, Reader engine column and a fitted table,
 architecture page with a Cloud AI box; 26 glasses captures, 3 phone pages, portal set store/screenshots/portal/

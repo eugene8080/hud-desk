@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-30. Current beta: **1.0.143**. Public: **1.0.36**.
+Updated: 2026-11-30. Current beta: **1.0.144**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -377,5 +377,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Mensajes (Beeper: WhatsApp, Signa
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.143: The app no longer has a built-in bridge address. Your phone uses the address in your pairing code (or the Bridge address field), so pair again with npm run pair if it does not connect.
+1.0.144: Email's Filter by Label lists Gmail's categories (Primary, Promotions, Social, Updates, Forums) after Inbox, with unread counts. The setup guide adds Yahoo Mail and AOL over IMAP. Needs the updated bridge.
 <!-- whatsnew:end -->
