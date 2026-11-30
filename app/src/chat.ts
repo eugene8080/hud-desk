@@ -1,6 +1,6 @@
 import { api, type ImageRequest, type ChatConversation, type ChatItem, type ChatPage, type ChatTranslation } from './api';
 import { intlLocale, t } from './i18n';
-import { mailDate, mailFilterColumn, type ReaderContent, type ReaderSource } from './mail';
+import { mailDate, mailFilterColumn, pdfTag, type ReaderContent, type ReaderPdf, type ReaderSource } from './mail';
 import { glassWidth, MENU_RIGHT, type SessionColumns } from './session-list';
 
 export const CHAT_NETWORKS_KEY = 'chat-networks';
@@ -26,7 +26,9 @@ export function withEnglishLines(original: string, english?: (string | null)[] |
 }
 type VoiceStatus = 'chatTranscribing' | 'chatNotTranscribed';
 // images: message ids of the [Photo N] / [Sticker N] rows, N from 1 (2026-11-27).
-type ChatContent = ReaderContent & { voiceLines: { id: string; line: number }[]; images: string[] };
+// pdfs (2026-11-30): each '[PDF: name]' tag, its message, its place among that message's PDFs, its line.
+type ChatContent = ReaderContent & { voiceLines: { id: string; line: number }[]; images: string[];
+  pdfs: { messageId: string; file: number; name: string; line: number }[] };
 
 function durationTag(duration?: number) {
   if (duration === undefined || !Number.isFinite(duration) || duration < 0) return '';
@@ -144,6 +146,7 @@ export function chatReaderText(conversation: ChatConversation, statuses = new Ma
   let lineIndex = 0;
   const voiceLines: ChatContent['voiceLines'] = [];
   const images: string[] = [];
+  const pdfs: ChatContent['pdfs'] = [];
   const messages = [...conversation.messages].sort((a, b) => a.date - b.date).map(message => {
     const who = message.own ? '/' : `> ${line(message.from) || t('chatSender')}:`;
     const voice = message.voice;
@@ -154,18 +157,22 @@ export function chatReaderText(conversation: ChatConversation, statuses = new Ma
     const picture = message.image && message.id ? ` ${images.push(message.id)}` : '';
     const media = message.media ?? (picture ? 'Photo' : '');
     const tag = media ? `[${media}${picture}${duration}${status && !voice?.transcript ? ` · ${t(status)}` : ''}]` : '';
+    // PDF attachments on the message's first line (2026-11-30).
+    const files = message.id ? message.pdfs ?? [] : [];
+    files.forEach((file, i) => pdfs.push({ messageId: message.id!, file: i, name: file.name, line: lineIndex }));
+    const fileTags = files.map(file => pdfTag(file.name)).join(' ');
     const translated = translations.get(message.id ?? id ?? '');
     const caption = translated?.textLines ? withEnglishLines(htmlBreaks(message.text), translated.textLines)
       : withEnglish(htmlBreaks(message.text), translated?.text);
     const transcript = voice?.transcript ? withEnglish(voice.transcript, translated?.voice) : '';
-    const text = `${who} ${[tag, caption, transcript].filter(Boolean).join(' ').replace(/\r\n?|\n/g, '\n  ')}`;
+    const text = `${who} ${[tag, fileTags, caption, transcript].filter(Boolean).join(' ').replace(/\r\n?|\n/g, '\n  ')}`;
     lineIndex += text.split('\n').length;
     return text;
   });
   // No blank row between messages (Eugene, 2026-11-27): the '/ ' and '> Sender:' prefixes
   // already mark where each one starts.
   const earlier = messages.slice(0, -1).join('\n');
-  return { text: messages.join('\n') || t('chatEmpty'), openingOffset: earlier ? earlier.length + 1 : 0, voiceLines, images };
+  return { text: messages.join('\n') || t('chatEmpty'), openingOffset: earlier ? earlier.length + 1 : 0, voiceLines, images, pdfs };
 }
 
 export class ChatReader implements ReaderSource<ChatContent> {
@@ -183,6 +190,10 @@ export class ChatReader implements ReaderSource<ChatContent> {
   content() {
     return chatReaderText(this.conversation, this.statuses, this.translateEnabled() ? this.translations : undefined);
   }
+
+  // The chat's PDF attachments (2026-11-30): each adds itself to the Reader through the bridge.
+  readonly pdfs = (): ReaderPdf[] => this.content().pdfs.map(file => ({ name: file.name, line: file.line,
+    open: () => api.chat.pdf(this.chat.id, file.messageId, file.file) }));
 
   // Photo or sticker N of the chat, from Beeper through the bridge.
   readonly image = async (n: number, request?: ImageRequest) => {

@@ -360,4 +360,15 @@ export const zhHant: Record<Key, string> = {
   readerDeleted: '已刪除',
   readerOpenNote: '點一下標題即可在眼鏡上閱讀。',
   readerOpening: '正在眼鏡上開啟…',
+  // PDFs from Chat and Email to the Reader, a file from the phone (2026-11-30).
+  readerOpenPdf: '在閱讀中開啟 PDF',
+  readerPdfChoose: '哪個 PDF？',
+  readerAddingPdf: '正在新增到閱讀…',
+  readerUploadLabel: '或從這支手機新增檔案',
+  readerUploadButton: '選擇檔案',
+  readerUploadNote: 'PDF、文字或 Markdown，最大 50 MB。如果沒有開啟檔案選擇器，請改為把檔案儲存到電腦上的「HUD Desk Reader」資料夾（例如用 OneDrive 分享）。',
+  readerUploading: '正在上傳…',
+  readerUploadTooLarge: '無法新增超過 50 MB 的檔案。',
+  readerUploadType: '只能新增 PDF、文字和 Markdown 檔案。',
+  readerAlreadyAdded: '已在閱讀中。',
 };

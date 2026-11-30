@@ -351,4 +351,15 @@ export const ja: Record<Key, string> = {
   readerDeleted: '削除しました',
   readerOpenNote: 'タイトルをタップするとグラスで読めます。',
   readerOpening: 'グラスで開いています…',
+  // PDFs from Chat and Email to the Reader, a file from the phone (2026-11-30).
+  readerOpenPdf: 'PDFをリーダーで開く',
+  readerPdfChoose: 'どのPDF?',
+  readerAddingPdf: 'リーダーに追加しています…',
+  readerUploadLabel: 'またはこのスマホからファイルを追加',
+  readerUploadButton: 'ファイルを選ぶ',
+  readerUploadNote: 'PDF・テキスト・Markdown、50 MBまで。ファイル選択が開かない場合は、代わりにPCの「HUD Desk Reader」フォルダーに保存してください(OneDriveの共有など)。',
+  readerUploading: 'アップロード中…',
+  readerUploadTooLarge: '50 MBを超えるファイルは追加できません。',
+  readerUploadType: '追加できるのはPDF・テキスト・Markdownファイルだけです。',
+  readerAlreadyAdded: 'すでにリーダーにあります。',
 };

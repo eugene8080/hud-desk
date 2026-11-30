@@ -19,6 +19,7 @@ import { relayIdentity, relayOrigin } from './relay-config.mjs';
 import { createLocalAgents, isLocalAgent, localAgentKey } from './local-agents.mjs';
 import { patientConnections } from './network.mjs';
 import { createReader, MAX_BODY_BYTES, ReaderError } from './reader.mjs';
+import { MAX_FILE_BYTES as MAX_UPLOAD_BYTES } from './reader-folder.mjs';
 import { MAX_PAGE_BODY_BYTES, MAX_PAGE_FORM_BYTES, RESULT_PAGE_CSP, resultPage } from './reader-page.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -211,6 +212,24 @@ export function createBridge({
   const privateHostAllowed = allowPrivateHost(privateHosts);
   // allowedHost: a 'Send to HUD Desk' bookmark may point only at a host the private-host gate allows.
   const reader = createReader(readerConfig, { localAgents: localAgentsConfig, allowedHost: host => privateHostAllowed({ host }), ...readerOptions });
+  // PDF attachments to the Reader (2026-11-30): the Chat or Email module downloads the attachment
+  // (read only: nothing in Beeper or the mailbox changes), the Reader stores and converts it. The
+  // routes sit with their module (same token and private-host gate); a Reader error answers in that
+  // module's error shape.
+  if (reader && chat?.pdf) {
+    chat.routes['POST /api/chat/pdf'] = async (_query, body) => {
+      const key = chat.pdfKey(body);
+      try { return await reader.addFile({ source: 'chat', key, fetch: () => chat.pdf(body) }); }
+      catch (error) { throw error instanceof ReaderError ? new BeeperError(error.code, error.status ?? 500) : error; }
+    };
+  }
+  if (reader && mail?.pdf) {
+    mail.routes['POST /api/mail/pdf'] = async (_query, body) => {
+      const key = mail.pdfKey(body);
+      try { return await reader.addFile({ source: 'mail', key, fetch: () => mail.pdf(body) }); }
+      catch (error) { throw error instanceof ReaderError ? new MailError(error.code, error.status ?? 500) : error; }
+    };
+  }
   // imageLabels: the AI Labels view (charts) exists on this bridge and the vision model answers;
   // bridges before it omit the field, and the app does not offer the view.
   const capabilities = async () => {
@@ -222,7 +241,8 @@ export function createBridge({
       // readerArchive (2026-11-30): this bridge has POST /api/reader/refetch and /api/reader/archive.
       // readerPage (2026-11-30): this bridge takes pages from the 'Send to HUD Desk' bookmark.
       // readerDelete (2026-11-30): POST /api/reader/delete (the library and a folder file's Recycle Bin).
-      ...(reader && { readerEngines: reader.engines(), readerArchive: true, readerPage: true, readerDelete: true }) };
+      // readerFiles (2026-11-30): PDFs from Chat and Email attachments, uploads, GET /api/reader/item.
+      ...(reader && { readerEngines: reader.engines(), readerArchive: true, readerPage: true, readerDelete: true, readerFiles: true }) };
   };
   const direct = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader);
   const server = createServer(direct);
@@ -366,7 +386,12 @@ async function handlePrivate(req, res, url, module, route, token, privateHostAll
     }
     if (!route) return send(res, 404, module === 'reader' ? { ok: false, error: 'not found' } : { error: 'not found' });
     let input;
-    if (req.method === 'POST') {
+    if (module === 'reader' && url.pathname === '/api/reader/upload') {
+      // A file from the phone (2026-11-30): the raw bytes, up to 50 MB; announced larger is refused unread.
+      if (!/^application\/octet-stream\b/i.test(String(req.headers['content-type'] ?? ''))) throw new ReaderError('bad request', 415);
+      if (Number(req.headers['content-length']) > MAX_UPLOAD_BYTES) throw new ReaderError('file over 50 MB', 413);
+      try { input = await raw(req, MAX_UPLOAD_BYTES); } catch { throw new ReaderError('file over 50 MB', 413); }
+    } else if (req.method === 'POST') {
       try {
         // Pasted Reader text may be up to 2 MB (MAX_BODY_BYTES allows for JSON escaping).
         input = JSON.parse((await raw(req, module === 'reader' ? MAX_BODY_BYTES : 64 * 1024)).toString('utf8'));

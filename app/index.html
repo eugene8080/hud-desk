@@ -118,6 +118,14 @@
           <textarea id="docs-input" rows="3" autocomplete="off"></textarea>
           <button type="submit" id="docs-add" data-i18n="readerAddButton">Add to Reader</button>
         </form>
+        <!-- A file from this phone (2026-11-30): PDF, text or Markdown. Whether the Even app's WebView opens
+             a file picker for a plugin page is not known; without one the button does nothing and the
+             note says what to do instead. -->
+        <div id="docs-upload-box" hidden>
+          <div class="row"><span data-i18n="readerUploadLabel">Or add a file from this phone</span><button type="button" id="docs-upload" class="pick" data-i18n="readerUploadButton">Choose file</button></div>
+          <input type="file" id="docs-file" accept=".pdf,.txt,.md,.markdown,application/pdf,text/plain,text/markdown" hidden>
+          <p class="note" data-i18n="readerUploadNote">PDF, text or Markdown, up to 50 MB.</p>
+        </div>
         <p id="docs-status" class="muted" role="status"></p>
         <p class="note" data-i18n="readerFolderNote">Files you drop in the HUD Desk Reader folder in Documents on your PC show here too.</p>
         <div id="send-pages" hidden>

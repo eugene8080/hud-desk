@@ -79,13 +79,20 @@ async function content(client, item, parse) {
   }, true, item.validity);
   const mail = await parse(source);
   const from = addressText(mail.from), to = addressText(mail.to), cc = addressText(mail.cc);
+  const pictures = mail.attachments.filter(file => file.contentType?.startsWith('image/')).slice(0, 20);
+  // PDF attachments (2026-11-30, for the Reader): numbered after the pictures, so a picture's part id
+  // does not change.
+  const documents = mail.attachments.filter(file => /^application\/(?:x-)?pdf$/i.test(file.contentType ?? '') ||
+    /\.pdf$/i.test(file.filename ?? '')).slice(0, 10);
   const payload = { parts: [
     ...(mail.text ? [part('text/plain', mail.text)] : []),
     ...(mail.html ? [part('text/html', mail.html)] : []),
-    ...mail.attachments.filter(file => file.contentType?.startsWith('image/')).slice(0, 20).map((file, i) =>
+    ...pictures.map((file, i) =>
       part(file.contentType, file.content, {
         partId: String(i + 1), filename: file.filename, headers: [{ name: 'Content-ID', value: file.contentId }],
       })),
+    ...documents.map((file, i) => part('application/pdf', file.content, {
+      partId: String(pictures.length + i + 1), filename: file.filename || 'document.pdf' })),
   ] };
   return { from, to, cc, payload, subject: mail.subject ?? '', replyTo: addressText(mail.replyTo),
     date: mail.date?.toUTCString() ?? '', timestamp: item.date, messageId: mail.messageId ?? '',
@@ -328,9 +335,9 @@ export function createImapAccount(account, shared, {
     for (const row of rows) {
       const mail = await content(client, row, parse);
       subject ??= mail.subject;
-      const { text, images } = messageWithPictures(mail.payload, mail.subject);
+      const { text, images, pdfs = [] } = messageWithPictures(mail.payload, mail.subject);
       messages.push({ id: row.message, from: parseFrom(mail.from), to: mail.to, cc: mail.cc, date: row.date,
-        text, ...(images.length && { images }) });
+        text, ...(images.length && { images }), ...(pdfs.length && { pdfs }) });
     }
     return { subject, messages };
   }));
@@ -534,6 +541,24 @@ export function createImapAccount(account, shared, {
     return result;
   }
 
+  // The message's parts (pictures and PDFs), read only.
+  const payloadOf = message => run(() => withClient(async (client, gmail) => {
+    const list = await folders(client);
+    let row;
+    if (gmail) {
+      const all = mailboxPath(list, '\\All');
+      if (all && /^gm_\d{1,20}$/.test(message)) [row] = await readFolder(client, all, true, { emailId: message.slice(3) });
+    } else row = (await readCatalog(client, list, false, windowDays)).messages.get(message);
+    if (!row) throw missing();
+    return (await content(client, row, parse)).payload;
+  }));
+  // One PDF attachment for the Reader (2026-11-30): { name, bytes }.
+  async function pdf(message, partId) {
+    const file = (await payloadOf(message)).parts.find(item => item.partId === partId);
+    if (!file || !/^application\/(?:x-)?pdf$/i.test(file.mimeType ?? '')) throw missing();
+    return { name: String(file.filename ?? '').split(/[\\/]/).at(-1).slice(0, 120) || 'document.pdf', bytes: Buffer.from(file.body.data, 'base64url') };
+  }
+
   async function image(message, partId, view, remote) {
     if (!imaging) throw new MailError('images-unavailable', 503);
     return imaging.render(`mail:${account.id}:${message}:${remote === undefined ? partId : `remote-${remote}`}`, async () => {
@@ -563,6 +588,6 @@ export function createImapAccount(account, shared, {
     id: account.id, short: account.short, address: account.address, health, labels: project('labels'),
     order: project('order'), unread: project('unread'), labelIndex, selections, recentlyRead, summary,
     sortDate: thread => summary(thread).value?.date ?? 0, open, mark: thread => act(thread, 'read'),
-    act, compose, send, image,
+    act, compose, send, image, pdf,
   };
 }

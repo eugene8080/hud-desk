@@ -357,4 +357,15 @@ export const de: Record<Key, string> = {
   readerDeleted: 'Gelöscht',
   readerOpenNote: 'Tippe auf einen Titel, um ihn auf der Brille zu lesen.',
   readerOpening: 'Wird auf der Brille geöffnet…',
+  // PDFs from Chat and Email to the Reader, a file from the phone (2026-11-30).
+  readerOpenPdf: 'PDF in Lesen öffnen',
+  readerPdfChoose: 'Welches PDF?',
+  readerAddingPdf: 'Wird zu Lesen hinzugefügt…',
+  readerUploadLabel: 'Oder eine Datei von diesem Telefon hinzufügen',
+  readerUploadButton: 'Datei wählen',
+  readerUploadNote: 'PDF, Text oder Markdown, bis 50 MB. Öffnet sich keine Dateiauswahl, speichere die Datei stattdessen im Ordner „HUD Desk Reader“ auf deinem PC (zum Beispiel über „Teilen“ mit OneDrive).',
+  readerUploading: 'Wird hochgeladen…',
+  readerUploadTooLarge: 'Dateien über 50 MB können nicht hinzugefügt werden.',
+  readerUploadType: 'Nur PDF-, Text- und Markdown-Dateien können hinzugefügt werden.',
+  readerAlreadyAdded: 'Schon in Lesen.',
 };

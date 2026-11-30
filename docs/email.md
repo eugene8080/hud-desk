@@ -50,6 +50,7 @@ Open the consent URL printed in the terminal and sign in to the configured mailb
 | `GET /api/mail/compose?account=work&id=<thread-id>&mode=reply` | Prefills recipients and subject for reply, replyAll or forward. |
 | `POST /api/mail/send` with account, mode, sendId, to, cc, subject and body | Sends a new message or uses threadId to quote an original. |
 | `GET /api/mail/image?account=work&message=<message-id>&part=<part-id>` | Renders one image. Use remote instead of part for an HTML picture index. |
+| `POST /api/mail/pdf` with `{ account, messageId, partId }` | A PDF attachment in the Reader (read only): `{ ok, id, status, title, existing? }` (2026-11-30; docs/reader.md). Thread messages list PDF attachments as `pdfs: [{ part, name }]`; the app shows `[PDF: name.pdf]` rows and offers 'Open PDF in Reader' in the long-press menu. |
 
 The bridge uses paged Gmail thread ID lists for label membership, ordering and unread totals. It loads From, Subject and Date metadata only for the visible E1 page and fetches bodies on explicit open. When configured for multiple accounts, it also reads dates for candidates to merge mailbox orderings. The per-account snapshots refresh in the background after first use. A cold list waits up to about three seconds before returning cached results. A successful mark-read clears the unread flag and count in memory immediately.
 

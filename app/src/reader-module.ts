@@ -110,6 +110,16 @@ export function byteRows(text: string, maxBytes = 48, maxRows = 4): string[] {
   return kept;
 }
 
+// ---- A file from the phone (2026-11-30) ----
+// What the bridge takes (POST /api/reader/upload): PDF, text or Markdown by the name's extension, up
+// to 50 MB. The key of the reason it is refused, or null.
+export const UPLOAD_LIMIT = 50 * 1024 * 1024;
+export function uploadProblem(name: string, size: number): 'readerUploadType' | 'readerUploadTooLarge' | 'readerAddEmpty' | null {
+  if (!/\.(pdf|txt|md|markdown)$/i.test(String(name ?? '').trim())) return 'readerUploadType';
+  if (!(size > 0)) return 'readerAddEmpty';
+  return size > UPLOAD_LIMIT ? 'readerUploadTooLarge' : null;
+}
+
 // ---- Phone input: a link alone, or text ----
 const URL_ALONE = /^https?:\/\/\S+$/i;
 export const READER_TEXT_LIMIT = 2 * 1024 * 1024; // the bridge refuses text over 2 MB
@@ -219,6 +229,10 @@ export class Reader {
   // capabilities.readerDelete: POST /api/reader/delete (2026-11-30); an older bridge only hides.
   deletes = false;
   setDeletes(value: unknown) { this.deletes = value === true; }
+  // capabilities.readerFiles: PDFs from Chat and Email, uploads from the phone (2026-11-30).
+  files = false;
+  // True when the value changed (the phone card then draws again).
+  setFiles(value: unknown) { const before = this.files; this.files = value === true; return before !== this.files; }
   list(page: number) { return api.reader.list(page); }
   choices(item: ReaderItem) { return convertChoices(item, this.engines); }
   linkActions(item: Pick<ReaderItem, 'source' | 'status'>) { return linkActions(item, this.links); }

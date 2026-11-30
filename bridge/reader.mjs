@@ -5,7 +5,7 @@
 // .local/reader/files/<id>.pdf for a PDF that came from a link (kept for a later conversion).
 // The routes follow the contract shared with the app (docs/reader.md, "Bridge API").
 // Logs carry ids, kinds, engines, times and short reasons, never a title, a path, a URL or text.
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { watch } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
@@ -14,7 +14,7 @@ import { assertPublicUrl, fetchPublic } from './remote-image.mjs';
 import { decodeHtml, decodeText, hostOf, MAX_HTML_BYTES, TINY_ARTICLE, titleFromText } from './reader-markdown.mjs';
 import { runInWorker } from './reader-worker.mjs';
 import { createEngines } from './reader-engines.mjs';
-import { defaultReaderFolder, MAX_FILE_BYTES, moveToTrash, readFolderFile, scanFolder, TrashError } from './reader-folder.mjs';
+import { defaultReaderFolder, kindOf, MAX_FILE_BYTES, moveToTrash, readFolderFile, scanFolder, TrashError } from './reader-folder.mjs';
 import { bookmarkletCode, bookmarkletOrigin, createPageKey, MAX_PAGE_HTML_BYTES } from './reader-page.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -27,7 +27,9 @@ export const MIN_PAGE_TEXT = 100;
 export const MAX_BODY_BYTES = 12 * 1024 * 1024;
 const ID = /^[0-9a-f]{16}$/;
 const KINDS = new Set(['article', 'pdf', 'text', 'markdown']);
-const SOURCES = new Set(['link', 'text', 'folder']);
+// chat, mail, upload (2026-11-30): a PDF from a Chat or Email attachment, a file uploaded from the phone.
+const SOURCES = new Set(['link', 'text', 'folder', 'chat', 'mail', 'upload']);
+const FILE_SOURCES = new Set(['chat', 'mail', 'upload']);
 const STATUSES = new Set(['ready', 'converting', 'failed']);
 // browser (2026-11-30): a page sent from the phone's Chrome ('Send to HUD Desk'), read with Readability.
 const ENGINE_NAMES = new Set(['readability', 'archive', 'browser', 'text', 'marker', 'claude', 'codex', 'plain']);
@@ -234,14 +236,16 @@ export function createReader(input, options = {}) {
       // teaser stays failed: `prior`); a link is fetched again (an interrupted Wayback save is never
       // sent again by itself: the plain fetch finds its capture if there is one); a folder file is
       // read again by the next scan.
+      // A stored PDF's job is queued once its lane is known: waited for here, so idle() sees it.
+      const starts = [];
       for (const record of records) {
         if (record.status !== 'converting' || record.removed) continue;
         if (record.length > 0) {
           record.status = record.prior === 'failed' ? 'failed' : 'ready';
           delete record.prior;
           record.error = 'conversion interrupted';
-        } else if (record.source === 'link' && record.stored) {
-          schedulePdf(record, null);
+        } else if ((record.source === 'link' || FILE_SOURCES.has(record.source)) && record.stored) {
+          starts.push(schedulePdf(record, null).catch(() => {}));
         } else if (record.source === 'link') {
           scheduleLink(record);
         } else if (record.source === 'folder') {
@@ -253,6 +257,7 @@ export function createReader(input, options = {}) {
         }
         save();
       }
+      await Promise.all(starts);
     })();
   }
 
@@ -601,6 +606,54 @@ export function createReader(input, options = {}) {
     return { ok: true, id: record.id, title: record.title };
   }
 
+  // ---- Files from Chat, Email and the phone (2026-11-30) -------------------------------------------
+  // Eugene: 'if I have a pdf from WhatsApp, can that be shared to the even hud desk some how?' A PDF
+  // attachment of a Chat message or an Email, or a file uploaded from the phone's Reader card, is kept
+  // in the library like a link's PDF (files/<id>.pdf) and converted like a folder PDF (Marker or the
+  // text layer; Claude or Codex on request). Text and Markdown uploads are stored as they are.
+  // `key` names the attachment (source and its ids); the same attachment again answers with the
+  // existing document. An upload has no key: the same bytes again are the same document. Delete takes
+  // only the library's copy: nothing in Beeper or the mailbox is touched.
+  // Logs: the source, the id, the extension; never a file name or text.
+  const fileName = value => String(value ?? '').split(/[\\/]/).at(-1).replace(/[\x00-\x1f\x7f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  // fetch: () => { name, bytes } for an attachment, called only when the key is not in the library yet.
+  async function addFile({ source, name, bytes, key, fetch }) {
+    await load();
+    if (!FILE_SOURCES.has(source)) throw bad('bad source');
+    const keyed = key ? createHash('sha256').update(`${source}\n${key}`).digest('hex').slice(0, 32) : null;
+    const known = keyed && records.find(record => record.attachment === keyed && !record.removed);
+    if (known) return { ok: true, id: known.id, status: known.status, title: known.title, existing: true };
+    if (fetch) ({ name, bytes } = await fetch());
+    if (!Buffer.isBuffer(bytes) || !bytes.length) throw bad('empty file');
+    if (bytes.length > MAX_FILE_BYTES) throw new ReaderError('file over 50 MB', 413);
+    const clean = fileName(name);
+    const pdf = isPdf('', bytes);
+    const kind = pdf ? 'pdf' : kindOf(clean);
+    if (!kind) throw bad('PDF, text or Markdown files only');
+    if (kind === 'pdf' && !pdf) throw bad('not a PDF');
+    const attachment = keyed ?? createHash('sha256').update(bytes).digest('hex').slice(0, 32);
+    const existing = records.find(record => record.attachment === attachment && !record.removed);
+    if (existing) return { ok: true, id: existing.id, status: existing.status, title: existing.title, existing: true };
+    const title = clean.replace(/\.(pdf|txt|md|markdown)$/i, '').trim() || (kind === 'pdf' ? 'PDF' : 'Untitled');
+    const ext = (/\.([a-z0-9]{1,8})$/i.exec(clean)?.[1] ?? kind).toLowerCase();
+    if (kind === 'pdf') {
+      const record = newRecord({ source, kind, title, status: 'converting', attachment });
+      await mkdir(filesDir, { recursive: true });
+      await writeFile(join(filesDir, `${record.id}.pdf`), bytes);
+      record.stored = true;
+      await schedulePdf(record, null, bytes, 'converting');
+      log(`add ${source} file id=${record.id} ext=${ext}`);
+      return { ok: true, id: record.id, status: record.status, title: record.title };
+    }
+    const text = normalizeText(decodeText(bytes));
+    if (!text.trim()) throw bad('empty file');
+    const record = newRecord({ source, kind, title, status: 'ready', engine: 'plain', length: text.length, attachment });
+    await writeText(record.id, text);
+    save();
+    log(`add ${source} file id=${record.id} ext=${ext}`);
+    return { ok: true, id: record.id, status: record.status, title: record.title };
+  }
+
   // ---- Folder --------------------------------------------------------------------------------------
 
   const fileTitle = rel => rel.split('/').at(-1).replace(/\.(pdf|txt|md|markdown)$/i, '') || 'Untitled';
@@ -722,6 +775,18 @@ export function createReader(input, options = {}) {
         hasMore: (page + 1) * PAGE_SIZE < shown.length, total: shown.length,
         unread: shown.filter(record => !record.opened).length,
       };
+    },
+    // One document's list fields (2026-11-30): the app waits on it while a PDF from Chat, Email or an
+    // upload converts, then opens it.
+    'GET /api/reader/item': async q => {
+      await load();
+      return { ok: true, item: toItem(visible(q.get('id'))) };
+    },
+    // A file from the phone's Reader card (2026-11-30): the bytes as the body (application/octet-stream,
+    // up to 50 MB; bridge/server.mjs reads it), the file's name in ?name=. PDF, text or Markdown.
+    'POST /api/reader/upload': async (q, body) => {
+      if (!Buffer.isBuffer(body)) throw bad('bad request');
+      return addFile({ source: 'upload', name: q.get('name'), bytes: body });
     },
     'GET /api/reader/doc': async q => {
       await load();
@@ -881,6 +946,8 @@ export function createReader(input, options = {}) {
     // The page routes (bridge/server.mjs): the add-only key's check, and the page itself.
     pageKey: { check: candidate => pageKey.check(candidate) },
     addPage,
+    // PDFs from Chat and Email attachments (bridge/server.mjs wires the two routes).
+    addFile,
     engines: () => engines.available(),
     load,
     scan,

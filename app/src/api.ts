@@ -89,7 +89,9 @@ export type MailSend = { account: string; mode: 'new' | 'reply' | 'replyAll' | '
 // bound. Bridges before 2026-11-30 send neither (row 0 then shows the range alone).
 export type MailPage = { items: MailThread[]; hasMore: boolean; unread: number; loading?: boolean; total?: number; totalExact?: boolean };
 export type MailConversation = { subject: string; messages: { id: string; from: string; to: string; cc: string; date: number; text: string;
-  images?: { part?: string; remote?: number; name: string }[] }[] };
+  images?: { part?: string; remote?: number; name: string }[];
+  // PDF attachments (2026-11-30): '[PDF: name]' in the reader; part opens it in the Reader (api.mail.pdf).
+  pdfs?: { part: string; name: string }[] }[] };
 // A picture for the glasses (2026-11-27): 576x288, two 4-bit panel levels a byte, base64; mean
 // brightness 0..1 (the app shows a mostly white picture in negative by default).
 // style: 'graphic' (charts, screenshots) or 'photo', from the bridge's Original Picture test.
@@ -125,6 +127,8 @@ export type ChatMessage = {
   media?: 'Voice' | 'Audio' | 'Photo' | 'Video' | 'Sticker' | 'File' | 'Location';
   voice?: { id?: string; duration?: number; transcript?: string; language?: string };
   image?: boolean;
+  // PDF attachments (2026-11-30): '[PDF: name]'; the n-th opens in the Reader (api.chat.pdf).
+  pdfs?: { name: string }[];
 };
 export type ChatConversation = { messages: ChatMessage[] };
 // textLines (1.0.89): the English for each line of the message text, null where none is needed.
@@ -142,18 +146,21 @@ export type ReaderEngine = 'readability' | 'archive' | 'browser' | 'text' | 'mar
 export type ReaderConvertEngine = 'text' | 'marker' | 'claude' | 'codex';
 // position: the character offset into the document text where the reader was; length: characters.
 // error: a short English reason when status is 'failed' (or why the last conversion failed).
-export type ReaderItem = { id: string; title: string; kind: ReaderKind; source: 'link' | 'text' | 'folder'; addedAt: number;
+// source chat, mail, upload (2026-11-30): a PDF from a Chat or Email attachment, a file from the phone.
+export type ReaderItem = { id: string; title: string; kind: ReaderKind; source: 'link' | 'text' | 'folder' | 'chat' | 'mail' | 'upload'; addedAt: number;
   status: 'ready' | 'converting' | 'failed'; engine: ReaderEngine | null; opened: boolean; position: number; length: number; error?: string };
 // Eight items a page, newest added first; unread = documents never opened.
 export type ReaderList = { ok?: boolean; items: ReaderItem[]; hasMore: boolean; total: number; unread: number };
 export type ReaderDocument = { ok?: boolean; id: string; title: string; text: string; engine: ReaderEngine | null; position: number; kind: ReaderKind };
 // marker: a configured Marker that runs; claude/codex: the CLI the bridge found on the PC.
 export type ReaderEngines = { text: boolean; marker: boolean; claude: boolean; codex: boolean };
+// A file added to the Reader (2026-11-30): its document, new or (existing: true) the one it already was.
+export type ReaderFileAdded = { ok: boolean; id: string; status: ReaderItem['status']; title: string; existing?: boolean };
 // A pasted link, or pasted text with an optional title.
 export type ReaderAdd = { url: string } | { text: string; title?: string };
 
 export const api = {
-  capabilities: () => call<{ voice: boolean; modules?: string[]; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }> }>('GET', '/api/capabilities'),
+  capabilities: () => call<{ voice: boolean; modules?: string[]; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }> }>('GET', '/api/capabilities'),
   reader: {
     list: (page: number) => call<ReaderList>('GET', `/api/reader/list?${new URLSearchParams({ page: String(page) })}`),
     // 409 { error: 'converting' } while the document converts; 404 for an unknown id.
@@ -173,6 +180,10 @@ export const api = {
     // Delete (2026-11-30; capabilities.readerDelete): the document leaves the library; a folder file goes
     // to the PC's Recycle Bin first (an error, and the document stays, if it cannot).
     delete: (id: string) => call<{ ok: boolean }>('POST', '/api/reader/delete', { id }, 60000),
+    // One document's list fields (2026-11-30): the app waits on it while a new PDF converts.
+    item: (id: string) => call<{ ok: boolean; item: ReaderItem }>('GET', `/api/reader/item?${new URLSearchParams({ id })}`),
+    // A file from the phone (2026-11-30): PDF, text or Markdown, up to 50 MB, its bytes as the body.
+    upload: (name: string, bytes: Uint8Array) => call<ReaderFileAdded>('POST', `/api/reader/upload?${new URLSearchParams({ name })}`, bytes, 600000),
     // Before Delete (an older bridge): hides the document; never deletes a file in the user's folder.
     remove: (id: string) => call<{ ok: boolean }>('POST', '/api/reader/remove', { id }, 15000),
   },
@@ -188,6 +199,10 @@ export const api = {
     read: (chatId: string) => call<{ ok: boolean }>('POST', '/api/chat/read', { chatId }),
     image: (chatId: string, messageId: string, request: ImageRequest = {}) =>
       call<ImageAnswer>('POST', '/api/chat/image', { chatId, messageId, ...request }, 200000),
+    // A PDF attachment to the Reader (2026-11-30; capabilities.readerFiles): file is its place among the
+    // message's PDFs. The same attachment again answers with the existing document.
+    pdf: (chatId: string, messageId: string, file: number) =>
+      call<ReaderFileAdded>('POST', '/api/chat/pdf', { chatId, messageId, file }, 180000),
   },
   mail: {
     accounts: () => call<MailAccount[]>('GET', '/api/mail/accounts'),
@@ -204,6 +219,9 @@ export const api = {
       call<ImageAnswer>('GET', `/api/mail/image?${new URLSearchParams({ account, message,
         ...(ref.remote !== undefined ? { remote: String(ref.remote) } : { part: ref.part ?? '' }), ...viewQuery(request) })}`, undefined, 200000),
     send: (draft: MailSend) => call<{ ok: boolean; id?: string }>('POST', '/api/mail/send', draft, 30000),
+    // A PDF attachment to the Reader (2026-11-30; capabilities.readerFiles).
+    pdf: (account: string, messageId: string, partId: string) =>
+      call<ReaderFileAdded>('POST', '/api/mail/pdf', { account, messageId, partId }, 180000),
   },
   health: () => call<{ ok: boolean }>('GET', '/healthz'),
   threads: () => call<Thread[]>('GET', '/api/threads'),

@@ -93,6 +93,7 @@ Hold to dictate using local Whisper. Release to review the text, click to send, 
 | `POST /api/chat/transcribe` with `{ chatId, messageId }` | `{ text, language }`. The language is the SenseVoice language tag, `mul` for mixed tags, or `und` when auto produces no recognized tag. |
 | `POST /api/chat/translate` with `{ chatId, messageIds }` | `{ items }` with translations identified by message ID. Each item can have `text` and `voice` translations. A null translation leaves the original as-is. |
 | `POST /api/chat/send` with `{"chatId":"<chat-id>","text":"<reply>"}` | `{"ok":true}` after Beeper accepts one text message. |
+| `POST /api/chat/pdf` with `{ chatId, messageId, file }` | A message's PDF attachment (its place among the message's `pdfs`, from 0) in the Reader: `{ ok, id, status, title, existing? }` (2026-11-30; docs/reader.md). Messages list PDF attachments as `pdfs: [{ name }]`; the app shows `[PDF: name.pdf]` and offers 'Open PDF in Reader' in the long-press menu. |
 
 The Chat routes require the bridge bearer token and an allowed private Host. Cloudflare headers cause a 403, including on CORS preflights. Responses use `Cache-Control: no-store`. The bridge keeps account and chat list snapshots in memory, refreshes them in the background, and waits up to about three seconds for a cold list before serving available rows. The unread count can be partial during initial loading. Transient upstream read failures use bounded retries with back-off. Bridge logs include the route, status, count and elapsed time.
 

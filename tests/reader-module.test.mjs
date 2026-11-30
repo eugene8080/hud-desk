@@ -110,6 +110,20 @@ test('Link actions: Fetch again for a link in any state but converting, Save to 
   assert.deepEqual(['refetch', 'archive', 'delete', 'marker'].map(reader.docActionLabel), ['Fetch again', 'Save to Wayback…', 'Delete', 'Convert with Marker']);
 });
 
+// A file from the phone (2026-11-30): PDF, text or Markdown by extension, up to 50 MB.
+test('uploadProblem: PDF, text and Markdown names up to 50 MB; everything else refused with its reason', () => {
+  for (const name of ['report.pdf', 'Report.PDF', 'notes.txt', 'plan.md', 'plan.markdown', ' spaced.pdf ']) assert.equal(reader.uploadProblem(name, 10), null, name);
+  for (const name of ['photo.jpg', 'archive.zip', 'report.pdf.exe', 'pdf', '']) assert.equal(reader.uploadProblem(name, 10), 'readerUploadType', name);
+  assert.equal(reader.uploadProblem('big.pdf', 50 * 1024 * 1024), null);
+  assert.equal(reader.uploadProblem('big.pdf', 50 * 1024 * 1024 + 1), 'readerUploadTooLarge');
+  assert.equal(reader.uploadProblem('empty.txt', 0), 'readerAddEmpty');
+  const docs = new reader.Reader();
+  assert.equal(docs.files, false, 'off until the bridge says readerFiles');
+  assert.equal(docs.setFiles(true), true);
+  assert.equal(docs.setFiles(true), false, 'unchanged');
+  assert.equal(docs.files, true);
+});
+
 test('byteRows: rows of at most 48 bytes, broken at spaces, CJK cut between characters, an ellipsis past the last row', () => {
   const bytes = value => new TextEncoder().encode(value).length;
   assert.deepEqual([...reader.byteRows('Failed: site refused the fetch, no archive copy')], ['Failed: site refused the fetch, no archive copy']);

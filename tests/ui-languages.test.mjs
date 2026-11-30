@@ -140,7 +140,9 @@ function menuLabels() {
     // A Reader document (2026-11-30): each engine's Convert row and Remove; a link's Fetch again and
     // Save to Wayback… (the same day).
     ...reader.CONVERT_ENGINES.map(engine => reader.convertLabel(engine)), t('readerDelete'),
-    reader.linkActionLabel('refetch'), reader.linkActionLabel('archive')];
+    reader.linkActionLabel('refetch'), reader.linkActionLabel('archive'),
+    // A Chat or Email page with PDFs (2026-11-30).
+    t('readerOpenPdf')];
 }
 
 test('every long-press menu row fits the glasses menu (210 px, 32 bytes) in every language', () => {
@@ -560,6 +562,22 @@ test('the Delete Yes/No screen fits the native text picker in every language', (
       if (bytes(row) > 48) problems.push(`${lang}: '${row}' is ${bytes(row)} bytes`);
       if (w(row) > 560) problems.push(`${lang}: '${row}' is ${w(row)} px`);
     }
+  });
+  assert.deepEqual(problems, []);
+});
+
+// PDFs from Chat and Email (2026-11-30): the picker's heading row and the 'Adding it…' page (a native
+// text page: the file name, a blank row, the note) fit one row / one page in every language.
+test('the PDF picker heading and the adding page fit in every language', () => {
+  const problems = [];
+  for (const lang of LANGS) inLang(lang, () => {
+    const heading = t('readerPdfChoose');
+    within('pdf picker row', lang, heading, w(heading), 560);
+    if (bytes(heading) > 48 || w(heading) > 560) problems.push(`${lang}: '${heading}'`);
+    const page = `Harbour opening times and the new ferry timetable for the winter.pdf\n\n${t('readerAddingPdf')}`;
+    const rows = text.readerPages(page, value => w(value), 552, 99, 900);
+    if (rows.length !== 1 || rows[0].text.split('\n').length > 8) problems.push(`${lang}: adding page`);
+    if (w(t('readerOpenPdf')) > 544) problems.push(`${lang}: title`);
   });
   assert.deepEqual(problems, []);
 });

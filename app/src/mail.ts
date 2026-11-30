@@ -1,4 +1,4 @@
-import { api, type ImageAnswer, type ImageRequest, type MailAccount, type MailConversation, type MailLabel, type MailPage, type MailThread } from './api';
+import { api, type ImageAnswer, type ImageRequest, type MailAccount, type MailConversation, type MailLabel, type MailPage, type MailThread, type ReaderFileAdded } from './api';
 import { intlLocale, t } from './i18n';
 import { glassWidth, MENU_RIGHT, menuTitle, type SessionColumns } from './session-list';
 
@@ -14,7 +14,11 @@ export type ReaderSource<Content extends ReaderContent = ReaderContent> = {
   mail?: MailThread;
   // Image N of the text's [Image N] / [Photo N] / [Sticker N] rows (2026-11-27).
   image?: (n: number, request?: ImageRequest) => Promise<ImageAnswer>;
+  // The text's '[PDF: name]' attachments (2026-11-30), each with the text line its tag is on; open()
+  // adds it to the Reader (Chat and Email readers).
+  pdfs?: () => ReaderPdf[];
 };
+export type ReaderPdf = { name: string; line: number; open: () => Promise<ReaderFileAdded> };
 
 // The numbers of the image rows in a reader text, in order (each once).
 const IMAGE_TAG = /\[(?:Image|Photo|Sticker) (\d+)[\]: ·]/g;
@@ -38,9 +42,14 @@ export function mailFilterSummary(selected: Set<string>, names: Map<string, stri
 }
 
 type ImageRef = { message: string; part?: string; remote?: number };
-export function mailReaderText(conversation: MailConversation): ReaderContent & { images: ImageRef[] } {
+type PdfRef = { message: string; part: string; name: string; line: number };
+// A PDF attachment's tag (2026-11-30), in Chat and Email alike.
+export const pdfTag = (name: string) => `[PDF: ${singleLine(name)}]`;
+export function mailReaderText(conversation: MailConversation): ReaderContent & { images: ImageRef[]; pdfs: PdfRef[] } {
   const subject = singleLine(conversation.subject);
   const images: ImageRef[] = [];
+  const pdfs: PdfRef[] = [];
+  let line = 0; // the text line each message starts on (messages are a blank line apart)
   const messages = [...conversation.messages].sort((a, b) => a.date - b.date).map(message => {
     const list = message.images ?? [];
     const placed = new Set<number>();
@@ -52,7 +61,7 @@ export function mailReaderText(conversation: MailConversation): ReaderContent & 
     };
     // Pictures where the mail shows them ([[img:N]] from the bridge, 2026-11-27); the rest below.
     const text = message.text.replace(/\[\[img:(\d+)\]\]/g, (_, n) => list[Number(n)] && !placed.has(Number(n)) ? tag(Number(n)) : '');
-    return [
+    const body = [
       t('mailFrom', singleLine(message.from)),
       t('mailDate', new Date(message.date).toLocaleString(intlLocale('en'))),
       t('mailSubject', subject),
@@ -60,9 +69,16 @@ export function mailReaderText(conversation: MailConversation): ReaderContent & 
       text,
       ...list.map((_, i) => i).filter(i => !placed.has(i)).map(tag),
     ].join('\n');
+    // PDF attachments below, one line each (2026-11-30).
+    const files = (message.pdfs ?? []).filter(file => file.part);
+    const start = line + body.split('\n').length;
+    files.forEach((file, i) => pdfs.push({ message: message.id, part: file.part, name: file.name, line: start + i }));
+    const all = [body, ...files.map(file => pdfTag(file.name))].join('\n');
+    line += all.split('\n').length + 1;
+    return all;
   });
   const before = messages.slice(0, -1).join('\n\n');
-  return { text: messages.join('\n\n'), openingOffset: before ? before.length + 2 : 0, images };
+  return { text: messages.join('\n\n'), openingOffset: before ? before.length + 2 : 0, images, pdfs };
 }
 
 function singleLine(text: string): string { return text.replace(/\s+/g, ' ').trim(); }
@@ -301,14 +317,17 @@ export class Mail {
     let failed = false;
     let displayed = false;
     let images: ImageRef[] = [];
+    let pdfs: PdfRef[] = [];
     return {
       title: singleLine(thread.subject),
       mail: thread,
       load: async () => {
         const content = mailReaderText(await api.mail.thread(thread.account, thread.id));
         images = content.images;
+        pdfs = content.pdfs;
         return content;
       },
+      pdfs: () => pdfs.map(ref => ({ name: ref.name, line: ref.line, open: () => api.mail.pdf(thread.account, ref.message, ref.part) })),
       image: async (n, request) => {
         const ref = images[n - 1];
         if (!ref) throw new Error('not found');

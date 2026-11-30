@@ -359,6 +359,17 @@ export const en = {
   readerDeleted: 'Deleted',
   readerOpenNote: 'Tap a title to read it on the glasses.',
   readerOpening: 'Opening on the glasses…',
+  // PDFs from Chat and Email to the Reader, a file from the phone (2026-11-30).
+  readerOpenPdf: 'Open PDF in Reader',
+  readerPdfChoose: 'Which PDF?',
+  readerAddingPdf: 'Adding it to the Reader…',
+  readerUploadLabel: 'Or add a file from this phone',
+  readerUploadButton: 'Choose file',
+  readerUploadNote: 'PDF, text or Markdown, up to 50 MB. If no file picker opens, save the file to the HUD Desk Reader folder on your PC instead (for example with OneDrive\'s share).',
+  readerUploading: 'Uploading…',
+  readerUploadTooLarge: 'Files over 50 MB cannot be added.',
+  readerUploadType: 'Only PDF, text and Markdown files can be added.',
+  readerAlreadyAdded: 'Already in the Reader.',
 };
 
 export type Key = keyof typeof en;
