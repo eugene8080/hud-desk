@@ -5,14 +5,14 @@
 import { api, type ReaderCloudProxy, type ReaderConvertEngine, type ReaderEngine, type ReaderFileAdded, type ReaderItem, type ReaderList, type ReaderPdfSetting, type Thread, type Usage, type UsageLimit, type Workspace } from './api';
 import { orcaAgents, hermesOffered, originThreads, originLabel, SESSION_ORIGINS, workspaceSections, toggleWorkspace, workspaceSummary, type SessionOrigin } from './filters';
 import { formatReset, RESET_MODES, type ResetMode } from './usage-reset';
-import { t as tr, type Key } from './i18n';
+import { intlLocale, t as tr, type Key } from './i18n';
 import { accountName, matchesMailLabel, type AccountLabels } from './mail';
 import { moduleLabel, type GlassModule } from './session-list';
 import { chatTime } from './chat';
 import { docActionLabel as actionLabel, docAsksFirst as asksFirst, readerKindLabel, readerTitle, choiceLabel, isConvertEngine, pdfEngineLabel, pdfSettingLabel, pdfSettingNote, cloudProxyLine, deleteFileNote, type DocAction, type LinkAction } from './reader-module';
 import { createSendPages } from './reader-send';
 import { aiEngineName, aiError } from './ai-chat';
-import type { AiEngineId, AiSettings } from './api';
+import type { AiCatalog, AiCatalogModel, AiEngineId, AiSettings } from './api';
 
 export type Connection =
   | { state: 'connected'; ms: number }
@@ -142,6 +142,7 @@ export function createPhone(deps: PhoneDeps) {
   let confirming: { id: string; action: DocAction } | null = null;
   let docsBusy = false;
   let aiSettings: AiSettings | undefined;
+  let aiRouterCatalog: AiCatalog | undefined;
   let aiRequest = false;
   let aiConnection = 0;
   // 'Send pages from Chrome' in the Reader card (app/src/reader-send.ts).
@@ -154,7 +155,7 @@ export function createPhone(deps: PhoneDeps) {
         byId(t).classList.toggle('on', t === tab);
         byId(p).hidden = p !== page;
       }
-      if (page === 'page-settings' && deps.aiSupported?.()) void changeAiSettings(api.ai.settings);
+      if (page === 'page-settings' && deps.aiSupported?.()) void loadAiSettings();
     });
   }
   byId('conn-toggle').addEventListener('click', () => setConnOpen(byId('conn-body').hidden));
@@ -249,6 +250,7 @@ export function createPhone(deps: PhoneDeps) {
   function connection(c: Connection) {
     aiConnection++;
     aiSettings = undefined;
+    aiRouterCatalog = undefined;
     aiRequest = false;
     byId('ai-settings-status').textContent = '';
     lastConnection = c;
@@ -265,7 +267,7 @@ export function createPhone(deps: PhoneDeps) {
     if (c.state === 'unpaired' || c.state === 'offline') setConnOpen(true);
     if (usable) { setConnOpen(false); if (deps.modules().selected === 'coding') void load(); }
     render();
-    if (!byId('page-settings').hidden && deps.aiSupported?.()) void changeAiSettings(api.ai.settings);
+    if (!byId('page-settings').hidden && deps.aiSupported?.()) void loadAiSettings();
   }
 
   function connectionText(c: Connection) {
@@ -401,6 +403,27 @@ export function createPhone(deps: PhoneDeps) {
     }
   }
 
+  function loadAiSettings() {
+    const connection = aiConnection;
+    return changeAiSettings(async () => {
+      const [settings, catalog] = await Promise.all([
+        api.ai.settings(),
+        api.ai.openRouterModels?.().catch(() => undefined),
+      ]);
+      if (connection === aiConnection && Array.isArray(catalog?.models) && Array.isArray(catalog.recommended)) aiRouterCatalog = catalog;
+      return settings;
+    });
+  }
+
+  function routerModelLabel(model: AiCatalogModel, currency: Intl.NumberFormat) {
+    if (model.id.endsWith(':free')) return model.name + ' · ' + tr('aiModelFree');
+    const prices = [
+      model.input !== undefined && tr('aiPriceInput', currency.format(model.input)),
+      model.output !== undefined && tr('aiPriceOutput', currency.format(model.output)),
+    ].filter(Boolean).join(' / ');
+    return prices ? model.name + ' · ' + tr('aiPricePerMillion', prices) : model.name;
+  }
+
   function renderAiSettings() {
     const card = byId('ai-card');
     card.hidden = !deps.aiSupported?.() || (lastConnection.state !== 'connected' && lastConnection.state !== 'demo');
@@ -413,36 +436,95 @@ export function createPhone(deps: PhoneDeps) {
       item.addEventListener('click', run);
       return item;
     };
-    const rows: HTMLElement[] = aiSettings.engines.map(engine => {
-      const row = el('div', 'row');
-      const label = el('label', '', aiEngineName(engine.id));
-      label.htmlFor = 'ai-model-' + engine.id;
-      const useList = engine.id === 'local' || engine.id === 'gemini';
-      const input = useList ? el('select') : el('input');
-      input.id = label.htmlFor;
-      input.setAttribute('aria-label', aiEngineName(engine.id) + ' ' + tr('aiModel'));
-      if (input instanceof HTMLInputElement) {
-        input.type = 'text';
-        input.maxLength = 200;
-        input.autocomplete = 'off';
-        input.spellcheck = false;
-        input.placeholder = tr('aiModel');
-        if (engine.models.length) input.setAttribute('list', input.id + '-list');
+    const option = (value: string, name: string) => {
+      const item = el('option', '', name);
+      item.value = value;
+      return item;
+    };
+    const more = ':more';
+    const other = ':other';
+    const currency = new Intl.NumberFormat(intlLocale(), {
+      style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', maximumFractionDigits: 6,
+    });
+    const rows: HTMLElement[] = aiSettings.engines.flatMap(engine => {
+      const row = el('div', 'row ai-model-row');
+      const name = aiEngineName(engine.id);
+      const label = el('label', '', name);
+      const select = el('select');
+      select.id = label.htmlFor = 'ai-model-' + engine.id;
+      select.setAttribute('aria-label', name + ' ' + tr('aiModel'));
+      const catalog = engine.id === 'openrouter' ? aiRouterCatalog : undefined;
+      const routerLabels = new Map(catalog?.models.map(model => [model.id, routerModelLabel(model, currency)]));
+      const supportsAuto = engine.id === 'codex' || engine.id === 'cursor';
+      const ids = catalog ? [...catalog.recommended, ...(routerLabels.has(engine.model) ? [engine.model] : [])]
+        : [...(supportsAuto ? ['auto'] : []), ...engine.models];
+      const known = new Set(ids.filter(Boolean));
+      if (!engine.model) select.append(option('', tr('aiPickModel')));
+      for (const id of known) {
+        const text = engine.id === 'codex' && id === 'auto' ? tr('aiCodexAuto') :
+          engine.unavailableModels?.includes(id) ? tr('aiModelRejected', id) : routerLabels.get(id) ?? id;
+        select.append(option(id, text));
       }
-      const list = useList ? input : el('datalist');
-      if (!useList) list.id = input.id + '-list';
-      for (const model of new Set([engine.model, ...engine.models].filter(Boolean))) {
-        const option = el('option', '', model);
-        option.value = model;
-        list.append(option);
-      }
-      input.value = engine.model;
-      input.disabled = useList && !engine.models.length;
-      const save = button('aiSave', () => { void changeAiSettings(() => api.ai.setSettings({ models: { [engine.id]: input.value.trim() } })); });
-      save.disabled = input.disabled;
-      row.append(label, input, save);
-      if (!useList) row.append(list);
-      return row;
+      if (catalog?.models.length) select.append(option(more, tr('aiMoreModels')));
+      select.append(option(other, tr('aiOtherModel')));
+      select.value = !engine.model || known.has(engine.model) ? engine.model : other;
+
+      const custom = el('input', 'ai-model-detail');
+      custom.id = select.id + '-custom';
+      custom.type = 'text';
+      custom.maxLength = 200;
+      custom.autocomplete = 'off';
+      custom.spellcheck = false;
+      custom.placeholder = tr('aiCustomModel');
+      custom.setAttribute('aria-label', name + ' ' + tr('aiCustomModel'));
+      custom.value = engine.model;
+      const rejection = el('p', 'note');
+      const finder = el('div', 'ai-model-detail');
+      const search = el('input');
+      search.type = 'search';
+      search.placeholder = tr('aiSearchModels');
+      search.setAttribute('aria-label', tr('aiSearchModels'));
+      const matches = el('select');
+      matches.id = select.id + '-matches';
+      matches.setAttribute('aria-label', name + ' · ' + tr('aiMoreModels'));
+      finder.append(search, matches);
+
+      const selected = () => select.value === other ? custom.value.trim() : select.value === more ? matches.value : select.value;
+      const save = button('aiSave', () => {
+        const value = selected();
+        if (value) void changeAiSettings(() => api.ai.setSettings({ models: { [engine.id]: value } }));
+      });
+      const updateSave = () => {
+        const value = selected();
+        save.disabled = !value;
+        const rejected = select.value === other && engine.unavailableModels?.includes(value);
+        rejection.hidden = !rejected;
+        if (rejected) rejection.textContent = tr('aiModelRejected', value);
+      };
+      const searchCatalog = () => {
+        const query = search.value.toLowerCase().trim();
+        const found = (catalog?.models ?? []).filter(model => `${model.name} ${model.id}`.toLowerCase().includes(query));
+        const prior = matches.value;
+        matches.replaceChildren(option('', tr(found.length ? 'aiPickModel' : 'aiNoModels')),
+          ...found.map(model => option(model.id, routerLabels.get(model.id) ?? model.id)));
+        matches.value = found.some(model => model.id === prior) ? prior : '';
+        updateSave();
+      };
+      const updateMode = () => {
+        custom.hidden = select.value !== other;
+        finder.hidden = select.value !== more;
+        if (!finder.hidden && matches.options.length === 0) searchCatalog();
+        updateSave();
+      };
+      select.addEventListener('change', updateMode);
+      custom.addEventListener('input', updateSave);
+      search.addEventListener('input', searchCatalog);
+      matches.addEventListener('change', updateSave);
+      updateMode();
+      row.append(label, select, custom);
+      if (catalog?.models.length) row.append(finder);
+      row.append(save);
+      return [row, ...(engine.id === 'codex' ? [rejection, el('p', 'note', tr('aiCodexModelNote'))] : [])];
     });
     if (aiSettings.engines.some(engine => engine.id === 'cursor' && engine.available)) {
       rows.push(button('aiCursorModels', () => { void changeAiSettings(api.ai.cursorModels); }));

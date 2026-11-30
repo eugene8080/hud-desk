@@ -44,6 +44,12 @@
       #module-switch .seg-item { flex: 1; min-height: 38px; font-size: 15px; }
       #ai-settings .row input { min-width: 0; margin: 0; }
       #ai-settings .row button { flex: none; margin: 0; }
+      #ai-settings .ai-model-row { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; column-gap: 6px; }
+      #ai-settings .ai-model-row label { margin: 0; }
+      #ai-settings .ai-model-row select { width: 100%; min-width: 0; max-width: none; text-overflow: ellipsis; }
+      #ai-settings .ai-model-row button { grid-column: 3; grid-row: 1; max-width: none; }
+      #ai-settings .ai-model-detail { grid-column: 1 / -1; grid-row: 2; }
+      #ai-settings .ai-model-detail select { margin-top: 6px; }
       #mail-label-search { margin: 8px 0; }
       #mail-label-list .section { margin-bottom: 2px; }
       .provider { margin-top: 12px; }

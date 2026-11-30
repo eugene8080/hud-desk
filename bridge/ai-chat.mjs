@@ -126,6 +126,18 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     return { engines: await engines.engines(settings, keys), keySources };
   }
   const safeModels = async () => (await engineSettings()).engines;
+  async function phoneSettings() {
+    const result = await engineSettings();
+    const codex = result.engines.find(engine => engine.id === 'codex');
+    if (!codex) return result;
+    const latest = new Map();
+    for (const record of records.values()) {
+      if (record.engine !== 'codex' || (record.error !== 'model unavailable' && (record.error || !record.history.length))) continue;
+      if (!latest.has(record.model) || latest.get(record.model).updatedAt < record.updatedAt) latest.set(record.model, record);
+    }
+    const unavailableModels = [...latest.values()].filter(record => record.error === 'model unavailable').map(record => record.model);
+    return { ...result, engines: result.engines.map(engine => engine === codex ? { ...engine, unavailableModels } : engine) };
+  }
   const recordOf = id => {
     const record = chatId.test(id) ? records.get(id) : null;
     if (!record) throw new AiError('not found', 404);
@@ -211,25 +223,29 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
         if (nextKey === null) { await rm(keyFile(id), { force: true }); phoneKeys[id] = ''; }
         else if (nextKey !== undefined) { await atomic(keyFile(id), nextKey); phoneKeys[id] = nextKey; }
       }
-      return engineSettings();
+      return phoneSettings();
     });
     updating = work.catch(() => {});
     return work;
   }
   const routes = {
     'GET /api/ai/engines': async () => ({ engines: await safeModels() }),
-    'GET /api/ai/settings': engineSettings,
+    'GET /api/ai/settings': phoneSettings,
     'POST /api/ai/settings': (_q, input) => updateSettings(input),
+    'GET /api/ai/engines/openrouter/models': async () => {
+      if (!engines.listOpenRouterModels) throw new AiError('engine unavailable', 503);
+      return engines.listOpenRouterModels();
+    },
     'POST /api/ai/engines/cursor/models': async () => {
       if (!engines.refreshCursorModels) throw new AiError('engine unavailable', 503);
       await engines.refreshCursorModels();
-      return engineSettings();
+      return phoneSettings();
     },
     'POST /api/ai/engines/gemini/models': async () => {
       if (!engines.refreshGeminiModels) throw new AiError('engine unavailable', 503);
       const { key } = await credential('gemini');
       await engines.refreshGeminiModels(key);
-      return engineSettings();
+      return phoneSettings();
     },
     'GET /api/ai/chats': q => {
       const page = Number(q.get('page') ?? 0);

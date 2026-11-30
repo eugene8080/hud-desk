@@ -88,6 +88,96 @@ test('AI Chat listing accepts a size without changing the default or the source 
   for (const raw of ['0', '41', '-1', '1.5', '', 'no']) assert.equal((await get(`/api/ai/chats?size=${raw}`)).status, 400);
 });
 
+test('OpenRouter model list is private, filtered against the public catalog, and cached for one day', async t => {
+  const dir = tempDir(t);
+  const proxy = 'http://fixture.test:8881';
+  const claudeSettingsFile = join(dir, 'proxy.json');
+  await writeFile(claudeSettingsFile, JSON.stringify({ env: { HTTPS_PROXY: proxy } }));
+  const architecture = { input_modalities: ['text', 'image'], output_modalities: ['text'] };
+  const row = (id, name, pricing = {}) => ({ id, name, architecture, pricing, raw: testKey });
+  const freeLlama = 'meta-llama/llama-3.3-70b-instruct:free';
+  const qwen = 'qwen/qwen3-30b-a3b-instruct-2507';
+  let stamp = date, reachable = true;
+  const requested = [];
+  const options = { dir, keyDir: dir, commands: {}, home: dir, routerCatalogNow: () => stamp,
+    proxyOptions: { claudeSettingsFile, reachable: async () => reachable },
+    transport: async () => reply({ models: [] }),
+    routerModels: async (...args) => {
+      requested.push(args);
+      return { data: [
+        row('deepseek/deepseek-v3.2', 'DeepSeek', { prompt: '0.00000025', completion: '0.000001' }),
+        row(freeLlama, 'Free Llama'), row(qwen, 'Qwen', { completion: '-1' }),
+        row('other/model', 'Another chat model'),
+        { ...row('mistralai/mistral-small-3.2-24b-instruct', 'Images'), architecture: { ...architecture, output_modalities: ['image'] } },
+      ] };
+    },
+  };
+  const bridge = await serve(t, { readerConfig: false, aiOptions: options });
+  const path = '/api/ai/engines/openrouter/models';
+  assert.equal((await bridge.call(path, { token: '' })).status, 401);
+  assert.equal((await bridge.call(path, { host: 'public.example.test' })).status, 403);
+  assert.equal(requested.length, 0);
+  const [first, concurrent] = await Promise.all([bridge.get(path), bridge.get(path)]);
+  assert.equal(first.status, 200);
+  assert.deepEqual(first, concurrent);
+  assert.deepEqual(first.data.recommended, ['deepseek/deepseek-v3.2', freeLlama, qwen]);
+  assert.deepEqual(first.data.models.find(model => model.id === 'deepseek/deepseek-v3.2'),
+    { id: 'deepseek/deepseek-v3.2', name: 'DeepSeek', input: 0.25, output: 1 });
+  assert.equal(first.data.models.length, 4);
+  assert.equal(first.data.models.find(model => model.id === qwen).output, undefined);
+  assert.ok(!JSON.stringify(first.data).includes(testKey));
+  assert.equal(requested.length, 1);
+  assert.equal(requested[0].length, 1);
+  assert.equal(requested[0][0].url, proxy);
+  stamp += 86_399_999;
+  reachable = false;
+  assert.deepEqual(await bridge.get(path), first);
+  stamp += 1;
+  assert.equal((await bridge.get(path)).status, 503);
+  assert.equal(requested.length, 1);
+  reachable = true;
+  assert.deepEqual(await bridge.get(path), first);
+  assert.equal(requested.length, 2);
+});
+
+test('Codex settings flag a saved model rejection until a newer successful turn', async t => {
+  const dir = tempDir(t);
+  let fail = true, stamp = date;
+  const bridge = await serve(t, { readerConfig: false, aiOptions: { dir, keyDir: dir, now: () => ++stamp, provider: {
+    engines: async () => [{ id: 'codex', model: 'fixture-codex', models: ['auto', 'fixture-codex'], available: true }],
+    answer: async () => { if (fail) throw new AiError(cliFailure({ stderr: 'model_not_found' })); return 'OK'; },
+  } } });
+  const chat = (await bridge.post('/api/ai/chats', { engine: 'codex' })).data;
+  const ask = async () => {
+    await bridge.post(idPath(chat.id) + '/messages', { text });
+    await until(async () => !(await bridge.get(idPath(chat.id))).data.working);
+  };
+  await ask();
+  assert.deepEqual((await bridge.get('/api/ai/settings')).data.engines[0].unavailableModels, ['fixture-codex']);
+  fail = false;
+  await ask();
+  assert.deepEqual((await bridge.get('/api/ai/settings')).data.engines[0].unavailableModels, []);
+});
+
+test('Codex lists cache-visible models after auto and has an auto fallback for a missing cache', async t => {
+  const dir = tempDir(t);
+  const previous = process.env.CODEX_HOME;
+  process.env.CODEX_HOME = dir;
+  t.after(() => {
+    if (previous === undefined) delete process.env.CODEX_HOME;
+    else process.env.CODEX_HOME = previous;
+  });
+  const engines = createAiEngines({ commands, transport: async () => reply({ models: [] }),
+    proxyOptions: { claudeSettingsFile: join(dir, 'no-proxy.json') } });
+  const codex = async () => (await engines.engines({}, {})).find(row => row.id === 'codex');
+  assert.deepEqual((await codex()).models, ['auto']);
+  const allowed = { slug: 'fixture-codex', visibility: 'list' };
+  await writeFile(join(dir, 'models_cache.json'), JSON.stringify({ models: [allowed, allowed,
+    { slug: 'hidden-fixture', visibility: 'hidden' }, { slug: 'other-fixture', visibility: 'list' }] }));
+  assert.equal((await codex()).model, 'auto');
+  assert.deepEqual((await codex()).models, ['auto', 'fixture-codex', 'other-fixture']);
+});
+
 test('key files are re-read for both cloud APIs and masked, with phone keys taking precedence', async t => {
   const dir = tempDir(t), keyDir = tempDir(t), logs = captureConsole(t);
   const fileKeys = { openrouter: 'fixture-openrouter-file', gemini: 'fixture-gemini-file' };
