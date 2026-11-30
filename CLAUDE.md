@@ -67,6 +67,14 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC Eugene confirmed on the G2/phone: William's chat PDF, Wesley's email PDF and a phone upload
+all worked in the Reader (1.0.128 after the restart). Asked: Marker tables overflow even in
+Scientifica ('a command to tell that not to make the tables overflow unless you have a better
+suggestion'); coordinator chose a display-side fit (wrap cells within columns, else one
+'Header: value' block per row), dispatched table-fit (ctx_8de533f0ee1f, task task_c5ceef40b1f8). And a
+PDF mark on Email and Chat list rows: follow-up to the reader-bridge worker (ctx_e92d516834df, task
+task_84d1a080f0a1); bridge part may need a restart.
+
 2026-11-30 UTC beta 1.0.128. (1) reader-bridge follow-up (dispatch ctx_179798e88d28; c419e10 + merge
 db502a0, merged 8870c57; report reader-bridge/.local/reader-files-report.md): Chat and Email PDF
 attachments as '[PDF: name.pdf]', long-press 'Open PDF in Reader' (picker for several) -> POST
