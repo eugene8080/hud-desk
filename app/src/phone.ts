@@ -10,6 +10,7 @@ import { accountName, matchesMailLabel, type AccountLabels } from './mail';
 import { moduleLabel, type GlassModule } from './session-list';
 import { chatTime } from './chat';
 import { docActionLabel as actionLabel, docAsksFirst as asksFirst, readerKindLabel, readerTitle, type DocAction, type LinkAction } from './reader-module';
+import { createSendPages } from './reader-send';
 
 export type Connection =
   | { state: 'connected'; ms: number }
@@ -64,6 +65,10 @@ export type PhoneDeps = {
   // link: the card asks first).
   readerLinkActions(item: ReaderItem): LinkAction[];
   linkDocument(item: ReaderItem, action: LinkAction): Promise<void>;
+  // 'Send pages from Chrome' (2026-11-30): offered by the bridge (capabilities.readerPage), and the
+  // bookmark's code (fresh = a new add-only key; older bookmarks stop working).
+  readerPagesOffered(): boolean;
+  readerBookmarklet(fresh: boolean): Promise<string>;
 };
 
 // font: the reader font; menuFont: the menu font. Both choose from `fonts` (Native first).
@@ -117,6 +122,8 @@ export function createPhone(deps: PhoneDeps) {
   let docsTimer: ReturnType<typeof setTimeout> | undefined;
   let confirming: { id: string; action: DocAction } | null = null;
   let docsBusy = false;
+  // 'Send pages from Chrome' in the Reader card (app/src/reader-send.ts).
+  const sendPages = createSendPages({ bookmarklet: fresh => deps.readerBookmarklet(fresh) }, id => byId(id));
 
   // Tabs: Home (status, filters, usage, composer) and Settings (setup and log).
   for (const [tab, page] of [['tab-home', 'page-home'], ['tab-settings', 'page-settings']] as const) {
@@ -200,6 +207,7 @@ export function createPhone(deps: PhoneDeps) {
     mailLoading = mailError = false;
     resetNetworks();
     resetDocs();
+    if (!usable) sendPages.reset();
     if (c.state === 'unpaired' || c.state === 'offline') setConnOpen(true);
     if (usable) { setConnOpen(false); if (deps.modules().selected === 'coding') void load(); }
     render();
@@ -283,6 +291,7 @@ export function createPhone(deps: PhoneDeps) {
     if (!chat) resetNetworks();
     if (!reading) resetDocs();
     if (reading) {
+      sendPages.show(deps.readerPagesOffered());
       renderDocs();
       if (docs === null && !docsLoading && !docsError) void loadDocs();
     } else if (email) {
@@ -365,7 +374,7 @@ export function createPhone(deps: PhoneDeps) {
   // Engine names are product names except the text layer and an archive copy.
   const ENGINE_NAME: Partial<Record<ReaderEngine, () => string>> = {
     marker: () => 'Marker', claude: () => 'Claude', codex: () => 'Codex', readability: () => 'Readability',
-    text: () => tr('readerEngineText'), archive: () => tr('readerEngineArchive'),
+    text: () => tr('readerEngineText'), archive: () => tr('readerEngineArchive'), browser: () => tr('readerEngineBrowser'),
   };
 
   function renderDocs() {

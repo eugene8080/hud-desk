@@ -663,7 +663,8 @@ function readerDocText(paragraphs = 60) {
   return rows.join('\n');
 }
 // archive: the bridge offers Fetch again and Save to Wayback (capabilities.readerArchive, 2026-11-30).
-function readerFixture({ engines = { text: true, marker: true, claude: true, codex: false }, archive = false } = {}) {
+// pages: the bridge offers 'Send to HUD Desk' (capabilities.readerPage, 2026-11-30).
+function readerFixture({ engines = { text: true, marker: true, claude: true, codex: false }, archive = false, pages = false } = {}) {
   const now = Date.now();
   const handbook = readerDocText();
   const texts = { 'doc-handbook': handbook, 'doc-journal': 'Keeping a field journal\n\nWrite the date, the place and the weather first.', 'doc-scan': '' };
@@ -677,7 +678,7 @@ function readerFixture({ engines = { text: true, marker: true, claude: true, cod
       status: 'ready', engine: 'plain', opened: true, position: 0, length: 10 })),
   ];
   for (const row of items) texts[row.id] ??= `Note text for ${row.title}.`;
-  const calls = { list: [], doc: [], add: [], position: [], convert: [], remove: [], refetch: [], archive: [] };
+  const calls = { list: [], doc: [], add: [], position: [], convert: [], remove: [], refetch: [], archive: [], bookmarklet: [] };
   const reader = {
     list: async page => {
       calls.list.push(page);
@@ -698,10 +699,12 @@ function readerFixture({ engines = { text: true, marker: true, claude: true, cod
     remove: async id => { calls.remove.push(id); items.find(entry => entry.id === id).removed = true; return { ok: true }; },
     refetch: async id => { calls.refetch.push(id); items.find(entry => entry.id === id).status = 'converting'; return { ok: true, status: 'converting' }; },
     archive: async id => { calls.archive.push(id); items.find(entry => entry.id === id).status = 'converting'; return { ok: true, status: 'converting' }; },
+    bookmarklet: async origin => { calls.bookmarklet.push(['get', origin]); return { ok: true, origin, code: `javascript:fixture-${calls.bookmarklet.length}` }; },
+    newBookmarklet: async origin => { calls.bookmarklet.push(['new', origin]); return { ok: true, origin, code: `javascript:fixture-new-${calls.bookmarklet.length}` }; },
   };
-  return { reader, calls, items, texts, engines, archive };
+  return { reader, calls, items, texts, engines, archive, pages };
 }
-const readerHarness = (fixture, extra = {}) => moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: fixture.engines, ...(fixture.archive ? { readerArchive: true } : {}) },
+const readerHarness = (fixture, extra = {}) => moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: fixture.engines, ...(fixture.archive ? { readerArchive: true } : {}), ...(fixture.pages ? { readerPage: true } : {}) },
   storage: { module: 'reader', ...(extra.storage ?? {}) }, reader: fixture.reader, ...extra.options });
 const readerRows = h => container(h, 'body').content.split('\n').map(row => row.trim());
 // The native reader's pages of a document, as main.ts readerLayout cuts them (no canvas in the
@@ -1044,6 +1047,21 @@ test('Reader links on the phone: the same actions per status, through the same c
   // A ready link has no Save to Wayback: refused without a call.
   await assert.rejects(h.phone().linkDocument({ ...journal, status: 'ready' }, 'archive'), /not done/);
   assert.deepEqual(docs.calls.archive, ['doc-teaser']);
+});
+
+test('Reader on the phone: Send pages from Chrome is offered with readerPage and reads the code for the bridge origin the app uses', async () => {
+  const docs = readerFixture({ pages: true });
+  const h = await readerHarness(docs);
+  assert.equal(h.phone().readerPagesOffered(), true);
+  assert.equal(await h.phone().readerBookmarklet(false), 'javascript:fixture-1');
+  assert.equal(await h.phone().readerBookmarklet(true), 'javascript:fixture-new-2');
+  // The origin is the one this app reaches the bridge at (the harness's base is '').
+  assert.deepEqual(docs.calls.bookmarklet, [['get', ''], ['new', '']]);
+  // A bridge before it: not offered. An answer that is not a bookmark is refused.
+  const old = readerFixture();
+  assert.equal((await readerHarness(old)).phone().readerPagesOffered(), false);
+  docs.reader.bookmarklet = async () => ({ ok: true, code: 'https://not.a.bookmark' });
+  await assert.rejects(h.phone().readerBookmarklet(false), /not done/);
 });
 
 test('Email opens on a moving-dot loading screen, then fills an incomplete page in place', async () => {

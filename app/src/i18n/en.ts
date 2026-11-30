@@ -337,6 +337,23 @@ export const en = {
   readerWaybackHint: 'Tap: save · Double tap: cancel',
   readerFetching: 'Fetching again…',
   readerSavingWayback: 'Saving to Wayback…',
+  // 'Send pages from Chrome' on the phone's Reader card (2026-11-30).
+  readerSendTitle: 'Send pages from Chrome',
+  readerSendIntro: 'A bookmark in your phone\'s Chrome sends the page you are reading to the Reader: a gift link, a page that asked you to prove you are human, an archive.today or Wayback snapshot. Chrome sends what it already shows; HUD Desk never answers a check for you.',
+  readerSendStep1: 'In Chrome, bookmark any page, then edit that bookmark.',
+  readerSendStep2: 'Paste the code below as its URL and name it HUD Desk.',
+  readerSendStep3: 'On a page you want to read, type HUD Desk in the address bar and tap the bookmark.',
+  readerSendCodeLabel: 'Bookmark code',
+  readerSendCopy: 'Copy code',
+  readerSendCopied: 'Copied. Paste it as the bookmark\'s URL.',
+  readerSendCopyFailed: 'Could not copy: select the code and copy it.',
+  readerSendNewKey: 'New key',
+  readerSendNewKeyNote: 'A new key stops every bookmark made with the old code. Edit each one and paste the new code.',
+  readerSendNewKeyDone: 'New key made. Replace the URL of your bookmark with the new code.',
+  readerSendMakingKey: 'Making a new key…',
+  readerSendKeyNote: 'The code holds a key that can only add pages to your Reader; it cannot read anything. Chrome may sync bookmarks to your Google account. If a site blocks sending, the bookmark says so: then copy the text and paste it above.',
+  readerSendUnavailable: 'Bookmark code not available',
+  readerEngineBrowser: 'your browser',
 };
 
 export type Key = keyof typeof en;

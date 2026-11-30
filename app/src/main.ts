@@ -303,8 +303,13 @@ let chatTranslate = false;
 let chatFeatures: ChatFeatures = { transcribe: true, translate: true };
 let orcaAvailable = true;
 const translating = () => chatTranslate && chatFeatures.translate;
-function applyCapabilities(capabilities: { chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; imageRead?: boolean; imageLabels?: boolean; orca?: boolean } | null) {
-  if (capabilities) { readerDocs.setEngines(capabilities.readerEngines); readerDocs.setLinks(capabilities.readerArchive); }
+function applyCapabilities(capabilities: { chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; imageRead?: boolean; imageLabels?: boolean; orca?: boolean } | null) {
+  if (capabilities) {
+    readerDocs.setEngines(capabilities.readerEngines);
+    readerDocs.setLinks(capabilities.readerArchive);
+    // 'Send to HUD Desk' (2026-11-30): the phone's Reader card shows the bookmark section when offered.
+    if (readerDocs.setPages(capabilities.readerPage)) phone?.render();
+  }
   imageReadOffered = capabilities?.imageRead !== false;
   imageLabelsOffered = capabilities?.imageLabels === true;
   if (capabilities) orcaAvailable = capabilities.orca !== false;
@@ -3874,6 +3879,13 @@ async function main() {
     convertDocument: (item, engine) => convertDocument(item, engine, true),
     removeDocument: item => removeDocument(item, true),
     readerLinkActions: item => readerDocs.linkActions(item),
+    readerPagesOffered: () => readerDocs.pages,
+    // The bookmark points at the origin this app reaches the bridge at (the tailnet address).
+    readerBookmarklet: async fresh => {
+      const result = await (fresh ? api.reader.newBookmarklet(currentBase()) : api.reader.bookmarklet(currentBase()));
+      if (!result.ok || typeof result.code !== 'string' || !result.code.startsWith('javascript:')) throw new Error(tr('readerNotDone'));
+      return result.code;
+    },
     linkDocument: (item, action) => linkDocument(item, action, true),
   });
   const langSelect = document.getElementById('lang') as HTMLSelectElement;

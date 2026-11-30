@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-30. Current beta: **1.0.124**. Public: **1.0.36**.
+Updated: 2026-11-30. Current beta: **1.0.125**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -175,6 +175,11 @@ Rule for every agent: each beta release updates this file in the release commit:
   'Save to Wayback…' asks the Wayback Machine to capture a failed link, after a confirmation page
   (it publishes the link, gift codes included); a failed link opens on its reason and these two
   choices (1.0.123). archive.today is not used: it shows automated clients a CAPTCHA.
+- Send to HUD Desk (1.0.125): a bookmark in the phone's Chrome (code and steps on the phone's Reader
+  card, 'Send pages from Chrome') sends the page being shown to the Reader, where the bridge keeps the
+  article: a gift-link page, a page behind a check the user passed, an archive.today or Wayback snapshot
+  (stored under the original article's URL). It uses its own add-only key ('New key' replaces it);
+  when a site's security settings block it, a new tab adds it, or the user is told to paste the text.
 - PDFs: Marker when the PC has it, else the PDF's own text layer (pdf.js); a scanned PDF without
   Marker says so. Per document, on request and after a confirmation page: Claude or Codex through the
   user's own CLI login on the PC (read-only), which sends that PDF to Anthropic or OpenAI.
@@ -305,5 +310,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Chats (Beeper: WhatsApp, Signal, 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.124: The top row of each list shows the unread count beside the module ([Email 388]) and where you are on the right (1-8 of 593). The phone's Settings card sets the Menu font and the Reader font separately. Totals need the updated bridge.
+1.0.125: Send to HUD Desk: a Chrome bookmark on your phone sends the page you are reading (a gift link, an archived copy you opened) to the Reader. Set it up from the Reader card on the phone. Needs the updated bridge.
 <!-- whatsnew:end -->
