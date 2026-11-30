@@ -217,9 +217,22 @@ test('row 0 numbers are written as the interface language writes them', () => {
 test('the filter rows show their title whole beside the right label, and list rows fit a row', () => {
   const problems = [], expect = (ok, message) => { if (!ok) problems.push(message); };
   for (const lang of LANGS) inLang(lang, () => {
+    // Filter by Agent under Sessions Orca / Outside Orca (2026-11-30): the setting alone and with each
+    // agent name the app knows ('Outside Orca · OpenCode'), as list.originAgentLabel shortens it.
+    const origins = ['originOrca', 'originOutside'].map(key => t(key));
+    const agents = ['', 'Hermes', 'Claude', 'Codex', 'Cursor', 'OpenCode', 'Gemini', 'OpenClaude', 'opencode2'];
+    const originLeads = origins.flatMap(origin => agents.map(agent => ['filterAgent', list.originAgentLabel(origin, agent)]));
+    for (const origin of origins) for (const agent of agents) {
+      const label = list.originAgentLabel(origin, agent);
+      expect(label.startsWith(`[${origin}`), `${lang}: '${label}' keeps '${origin}' whole`);
+      expect(!agent || label.includes(` · ${agent.slice(0, 1)}`), `${lang}: '${label}' names the agent`);
+      // The agents session-list.ts agentLabel names are never shortened (an unknown id may be).
+      const known = ['Hermes', 'Claude', 'Codex', 'Cursor', 'OpenCode', 'Gemini'].includes(agent);
+      expect(!known || label === `[${origin} · ${agent}]`, `${lang}: '${label}' shortens '${agent}'`);
+    }
     const leads = [['filterAgent', `[${t('allOrcaSessions')}]`], ['filterWorkspace', `[${t('allWorkspaces')}]`],
       ['filterWorkspace', `[${t('countSelected', 12)}]`], ['filterWorkspace', `[${t('noneSelected')}]`],
-      ['mailFilter', `[${t('mailNoLabels')}]`], ['mailFilter', `[${t('chatAllNetworks')}]`]];
+      ['mailFilter', `[${t('mailNoLabels')}]`], ['mailFilter', `[${t('chatAllNetworks')}]`], ...originLeads];
     for (const [key, right] of leads) {
       const title = t(key);
       expect(within('right label', lang, right, w(right), RIGHT), `${lang}: '${right}' is ${w(right)} px`);
@@ -234,6 +247,8 @@ test('the filter rows show their title whole beside the right label, and list ro
       'mailFilterAddress', 'mailNoMatches', 'finderNoMatch', 'loadingShort', 'commandQuickOpen', 'commandRecent', 'commandCompose',
       'commandFind', 'keysTitle', 'smallerFonts', 'brightnessTitle', 'compareFonts', 'compareBackgrounds', 'newTitle', 'step1', 'launch',
       'cancel', 'chatEmpty', 'readerEmpty', 'readerUnavailable', 'readerUntitled'].map(key => t(key));
+    // The pickers' Sessions toggle row, each of its three values.
+    rows.push(...['originAll', 'originOrca', 'originOutside'].map(key => t('sessionsToggle', t(key))));
     rows.push(t('mailSearchResult', 'Receipts'), t('commandGoTo', t('moduleEmail')), `[x] ${t('allWorkspaces')}`, `[x] ${t('chatAllNetworks')}`,
       t('unavailableSuffix', 'porttracker'), t('step2', 'porttracker'), t('step3', 'Codex'), t('step4'));
     for (const row of rows) {

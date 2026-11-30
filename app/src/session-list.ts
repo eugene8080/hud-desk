@@ -103,6 +103,17 @@ export function sessionAgentLabel(workspace: string, agent: string): string {
   while (name.length > 1 && glassWidth(`[${name}${name === workspace ? '' : '…'}/${provider}]`) > MENU_RIGHT.width) name = name.slice(0, -1);
   return `[${name}${name === workspace ? '' : '…'}/${provider}]`;
 }
+// The Filter by Agent row's right label under Sessions Orca or Outside Orca (2026-11-30): the
+// setting, then the agent when one is chosen: '[Orca]', '[Orca · Claude]'. The setting's name is
+// never shortened; a long agent name is, with '…', so the label fits the right column (nativeRight
+// keeps 6 px slack).
+export function originAgentLabel(origin: string, agent: string): string {
+  if (!agent) return `[${origin}]`;
+  const label = (name: string) => `[${origin} · ${name}${name === agent ? '' : '…'}]`;
+  let name = agent;
+  while (name.length > 1 && glassWidth(label(name)) > MENU_RIGHT.width - 6) name = name.slice(0, -1);
+  return label(name);
+}
 export const MENU_CURSOR = { containerID: 4, containerName: 'menu-cursor', xPosition: 0, yPosition: 0, width: 32, height: 288 };
 // Keep arrow plus three marker cells inside the gutter, including selected rows.
 // An extra separator can wrap one row and displace every later marker.

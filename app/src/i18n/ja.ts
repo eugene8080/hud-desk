@@ -104,6 +104,11 @@ export const ja: Record<Key, string> = {
   filterWorkspaceHermes: '作業場所で絞り込み (Hermes)',
   allOrcaSessions: 'すべてのセッション',
   allOrcaSessionsRow: 'すべてのコーディングセッション',
+  sessionsLabel: 'セッション',
+  sessionsToggle: 'セッション: {0}',
+  originAll: 'すべて',
+  originOrca: 'Orca',
+  originOutside: 'Orca 以外',
   refreshSessions: 'セッションを更新',
   menuNewSession: '新規セッション', // upstream (newTitle)
   menuUsage: '使用量', // upstream (usageTitle)
