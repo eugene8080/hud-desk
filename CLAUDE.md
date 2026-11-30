@@ -67,6 +67,15 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC beta 1.0.129: PDF mark (reader-bridge follow-up ctx_e92d516834df; 431251d + merge
+6a1107c, merged fbc33c8; report reader-bridge/.local/list-pdf-report.md). ' PDF' after the title and
+its {N} in titleSuffix (kept whole; native 39 px, pixel Menu fonts 20-38 px). hasPdf: Gmail one
+read-only ids-only threads.list q 'newer_than:30d filename:pdf' per account every 120 s (GET threads,
+already allowlisted); IMAP BODYSTRUCTURE in the listing FETCH; Beeper the chat preview's attachments
+or the batch last read for that chat (no history read per poll). 522 tests, 521 pass, 1 skipped by
+design (after the release edits); beta 1.0.129 CLI verified 459,125 B; prototype build restored.
+Bridge part needs a restart.
+
 2026-11-30 UTC Eugene: 'It's also not clear what is doing the PDF transcription, whether it's the
 local AI, Claude, or codex ... give the user the option to choose instead of just doing it. Some people
 might not want to pay tokens.' Fact: the automatic engine is local (Marker, else the text layer);

@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-30. Current beta: **1.0.128**. Public: **1.0.36**.
+Updated: 2026-11-30. Current beta: **1.0.129**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -183,6 +183,7 @@ Rule for every agent: each beta release updates this file in the release commit:
 - PDFs from Chat and Email (1.0.128): a PDF attachment shows as '[PDF: name.pdf]'; 'Open PDF in
   Reader' in the long-press menu (a picker when the page has several) downloads it read-only from
   Beeper or the mailbox, converts it and opens it in the Reader; a repeat opens the same document.
+  Email and Chat list rows with a PDF show ' PDF' after the name and unread count (1.0.129).
   The phone's Reader card has 'Choose file' (PDF, .txt, .md, up to 50 MB) where the Even app allows a
   file picker.
 - Send to HUD Desk (1.0.125): a bookmark in the phone's Chrome (code and steps on the phone's Reader
@@ -320,5 +321,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Chats (Beeper: WhatsApp, Signal, 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.128: PDFs in chats and emails open in the Reader: long-press, Open PDF in Reader. The phone's Reader card can upload a file. The keyboard button is now a small tab next to Home, grey until the keyboard works, then green. Needs the updated bridge.
+1.0.129: Email threads and chats with a PDF show 'PDF' after the name in the list, so you know where Open PDF in Reader works. Needs the updated bridge.
 <!-- whatsnew:end -->
