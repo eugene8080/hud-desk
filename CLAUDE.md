@@ -67,6 +67,22 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC Eugene converted William's pitch-deck PDF with Claude ('how is it being sent to Claude
+servers? ... is it on pscap11?'). Read-only: the document is ready, engine claude, 6,771 chars; no
+claude process running afterwards (the bridge's child `claude -p --safe-mode ...
+--no-session-persistence` in a temp folder, exited). He asked: '1) is that claude process being run
+within my SSH proxy ? I want it through the proxy 2) the new transcription should not overwrite the old
+one ...'. Facts: the bridge's environment has no proxy (no HTTP(S)_PROXY/ALL_PROXY at User or Machine
+scope); his proxy is only in ~/.claude/settings.json env (http://127.0.0.1:18889 = route.json
+proxyUrl); --safe-mode's help says it disables customizations 'and more', so whether that env applied
+is NOT proven (no live test run: project rule). Direct and proxied exit IP both 50.64.106.129 =
+expectedExitIp (whole-PC Tailscale exit), so the traffic left from the Vancouver IP either way, but not
+provably through the SSH proxy. Codex has no proxy in ~/.codex/config.toml. Sent to the pdf-engine
+worker (msg_39ac95b75d87): reader.cloudProxy (default: the Claude settings env proxy) passed explicitly
+to Claude and Codex runs, a reachability check that blocks a run instead of going direct, the proxy shown
+on the phone; and conversions add a new version instead of overwriting (shared source PDF; a folder file
+recycled only when its last version is deleted). Bridge restart needed after merge.
+
 2026-11-30 UTC beta 1.0.132: pdf-engine (dispatch ctx_2876bbc20eea, follow-up ctx_b6a43d5b3af2;
 edb42de + merge dc76877; report pdf-engine/.local/pdf-engine/report.md). Bridge setting 'PDF
 conversion' in .local/reader/settings.json (local default, text, ask, claude, codex), GET/POST
