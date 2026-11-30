@@ -526,6 +526,22 @@ no anti-aliasing. Each font uses its own native cell, never a scaled size.
   waveguide brightness non-uniformity, not resampling. New fonts work well.
 - Small-text modes pad Markdown tables (alignMarkdownTables in app/src/fine-text.ts)
   so columns line up in monospace; the rule row's colons set alignment.
+- 2026-11-30 (Eugene: a Marker conversion's tables overflowed even in Scientifica 5x11):
+  every reader (Coding, Email, Chat, Reader, AI Readout) fits a table wider than the page
+  when it lays the page out (fitMarkdownTables in app/src/fine-text.ts), in every pixel
+  font and in native text; the stored text is unchanged, so a font change fits it again.
+  Order: fits -> unchanged (pixel fonts aligned as before, native text as written);
+  '| a | b |' rows with cells wrapped in their columns (each column at least its longest
+  word, capped at 12 figures; columns whose longest cell is within the cap kept whole when
+  the rest fit; the room left shared by the text each column still has to wrap); the same
+  with tight '|' separators (native ' |'); else one 'Header: value' block per row, values
+  lined up, a 1 px rule (native: a blank row) between blocks. Native text pads with its
+  5 px space to absolute column positions (bars within half a space). A table row stays
+  one line of the text: its screen rows are joined by ROW_BREAK (U+2028) and the header
+  and rule lines of the block layout are NO_ROWS (U+2029) (app/src/text.ts), so Chat's
+  voice-note/PDF line indexes and Reader positions keep counting the text's own lines;
+  reader-module.ts maps positions inside a fitted line in proportion. Tests:
+  tests/table-fit.test.mjs and the 'Tables fitted' tests in tests/ui.test.mjs.
 
 ## Other agent CLIs (2026-11-09)
 

@@ -7,8 +7,8 @@
 // Position: a character offset into the document's text (the bridge contract). The glasses page the
 // text in the current font, so a saved offset maps to "the page holding that character" and a page
 // back to "the offset of its first character". Wrapping only drops or adds white space, and the
-// pixel fonts' Markdown table alignment (fine-text.ts alignMarkdownTables) changes table rows but
-// keeps one line per line; so the mapping counts non-space characters, line by line.
+// Markdown table layout (fine-text.ts fitMarkdownTables: aligned, wrapped or in blocks) changes
+// table rows but keeps one line per line; so the mapping counts non-space characters, line by line.
 import { api, type ReaderConvertEngine, type ReaderDocument, type ReaderEngines, type ReaderItem, type ReaderKind } from './api';
 import { t, type Key } from './i18n';
 import { chatTime, phoneTimeZone } from './chat';
@@ -148,9 +148,33 @@ function nonSpace(text: string): number {
   return n;
 }
 
+// A line the table layout changed (fine-text.ts: aligned, or fitted to the page with several rows
+// in one line, 2026-11-30) has `shown` non-space characters for the `raw` ones of the text's own
+// line. Inside it the two are matched in proportion: raw character k stands for shown character
+// floor(k * shown / raw), and shown character j comes back as the first raw character that stands
+// for j or later. So a page that starts inside a wrapped table row maps to an offset that opens on
+// that page again, not on the page where the row began. A line that draws nothing (a table's header
+// in the block layout: 0 shown) stands for its start.
+const shownOf = (k: number, raw: number, shown: number) => raw ? Math.floor(k * shown / raw) : 0;
+function rawOf(j: number, raw: number, shown: number): number {
+  let k = Math.min(raw, Math.ceil(j * raw / shown));
+  while (k > 0 && shownOf(k - 1, raw, shown) >= j) k--;
+  while (k < raw && shownOf(k, raw, shown) < j) k++;
+  return k;
+}
+// The offset in `line` of its k-th non-space character (0-based); the line's length past the last.
+function nonSpaceOffset(line: string, k: number): number {
+  let offset = 0;
+  for (const ch of line) {
+    if (!/\s/u.test(ch)) { if (k === 0) return offset; k--; }
+    offset += ch.length;
+  }
+  return offset;
+}
+
 // The number of non-space characters of `shown` before the character at `position` of `raw`.
-// shown: raw as the pages were cut from it (pixel fonts: tables aligned); the same line count, or
-// raw itself. On a line the alignment changed, the line's start stands for any place in it.
+// shown: raw as the pages were cut from it (tables aligned or fitted); the same line count, or raw
+// itself.
 export function shownCount(raw: string, shown: string, position: number): number {
   const at = Math.max(0, Math.min(Number.isFinite(position) ? Math.floor(position) : 0, raw.length));
   const rawLines = raw.split('\n');
@@ -160,7 +184,10 @@ export function shownCount(raw: string, shown: string, position: number): number
   for (let i = 0; i < rawLines.length; i++) {
     const end = start + rawLines[i].length;
     const shownLine = same ? shownLines[i] : rawLines[i];
-    if (at <= end) return count + (shownLine === rawLines[i] ? nonSpace(rawLines[i].slice(0, at - start)) : 0);
+    if (at <= end) {
+      const before = nonSpace(rawLines[i].slice(0, at - start));
+      return count + (shownLine === rawLines[i] ? before : shownOf(before, nonSpace(rawLines[i]), nonSpace(shownLine)));
+    }
     count += nonSpace(shownLine);
     start = end + 1;
   }
@@ -179,14 +206,11 @@ export function rawPosition(raw: string, shown: string, count: number): number {
     const shownLine = same ? shownLines[i] : rawLine;
     const here = nonSpace(shownLine);
     if (seen + here > count) {
-      if (shownLine !== rawLine) return start; // an aligned table row: its start
-      let k = count - seen;
-      let offset = 0;
-      for (const ch of rawLine) {
-        if (!/\s/u.test(ch)) { if (k === 0) return start + offset; k--; }
-        offset += ch.length;
-      }
-      return start + offset;
+      const total = nonSpace(rawLine);
+      const k = shownLine === rawLine ? count - seen : rawOf(count - seen, total, here);
+      if (k < total) return start + nonSpaceOffset(rawLine, k);
+      // The line's last shown characters, which no raw one stands for: the next line's first.
+      count = seen + here;
     }
     seen += here;
     start += rawLine.length + 1;

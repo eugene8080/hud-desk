@@ -140,10 +140,10 @@ test('byteRows: rows of at most 48 bytes, broken at spaces, CJK cut between char
 
 // The reader's two layouts, as main.ts readerLayout cuts a Reader document: the native font wraps by
 // the measured firmware advances (552 px, nine rows, 900 bytes a page); a pixel font wraps by cells
-// with its Markdown tables aligned first.
+// with its Markdown tables aligned (or fitted, when wider than the page) first.
 const nativePages = doc => text.readerPages(doc, value => text.glassTextWidth(value, () => 21), 552, 9);
 function pixelLayout(doc, font) {
-  const shown = fine.alignMarkdownTables(doc, font);
+  const shown = fine.fitMarkdownTables(doc, fine.pixelTableFit(font));
   const { textWidth, rows } = fine.fineLayout(font);
   return { shown, pages: text.readerPages(shown, fine.fineMeasure(font), textWidth, rows, Infinity) };
 }

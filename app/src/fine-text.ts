@@ -15,7 +15,7 @@
 // fitted to the cell; anything else via the WebView monospace font, thresholded
 // to on/off pixels. East Asian wide characters take two cells.
 import { getLang, t, type Lang } from './i18n';
-import { readerPages, type ReaderPage } from './text';
+import { readerPages, ROW_BREAK, NO_ROWS, type ReaderPage } from './text';
 import { DEPARTURE_MONO, TERMINUS, GOHU, SCIENTIFICA, FIXED, FIXED14, TTYP0_15, CJK_12 } from './fonts/glyphs';
 import { BLEX_MONO_14, HELVETICA_14, GALMURI_11, ARK_PIXEL_16, ROBOTO_MONO_14, CRONYX_17, MS_SANS_SERIF_20, HELVETICA_17,
   SONY_16, GALMURI_14 } from './fonts/proportional';
@@ -1212,15 +1212,21 @@ export function renderBackgroundComparison(readerFont: FineFont, level = INK_MAX
   return s.tiles();
 }
 
-// Markdown tables in replies are padded so their columns line up in the
-// small-text fonts (native text is proportional and cannot be padded to the pixel). In a
-// proportional pixel font the padding is exact too: spaces, then 1 px hair spaces (fineBlank).
-// A table is a run of '| ... |' rows whose second row is the '|---|:--:|' rule;
-// that rule's colons set each column's alignment. Role prefixes ('> ', '/ ',
-// two-space continuation) are kept. Anything else passes through unchanged.
-export function alignMarkdownTables(text: string, font?: FineFont): string {
+// ---- Markdown tables ----
+// A table is a run of '| ... |' rows whose second row is the '|---|:--:|' rule; that rule's colons
+// set each column's alignment. Role prefixes ('> ', '/ ', two-space continuation) are kept.
+// Anything else passes through unchanged.
+type Align = 'left' | 'right' | 'center';
+type MarkdownTable = { lines: string[]; prefixes: string[]; rows: string[][]; count: number; align: Align[] };
+const TABLE_PREFIX = /^(?:[/>] | {2})/;
+const sum = (values: readonly number[]) => values.reduce((n, v) => n + v, 0);
+
+// Calls `layout` for every table of `text`. It returns one line for each line of the table, so the
+// text keeps its line count: Chat's voice-note and PDF line indexes and the Reader's saved positions
+// count the text's own lines (text.ts ROW_BREAK and NO_ROWS carry the extra rows inside a line).
+function eachMarkdownTable(text: string, layout: (table: MarkdownTable) => string[]): string {
   const lines = text.split('\n');
-  const prefix = (line: string) => /^(?:[/>] | {2})/.exec(line)?.[0] ?? '';
+  const prefix = (line: string) => TABLE_PREFIX.exec(line)?.[0] ?? '';
   const body = (line: string) => line.slice(prefix(line).length).trim();
   const isRow = (line: string) => /^\|.*\|$/.test(body(line));
   const out: string[] = [];
@@ -1229,29 +1235,250 @@ export function alignMarkdownTables(text: string, font?: FineFont): string {
     let j = i;
     while (j < lines.length && isRow(lines[j])) j++;
     const block = lines.slice(i, j);
-    const cells = block.map(line => body(line).slice(1, -1).split('|').map(cell => cell.trim()));
-    if (block.length < 2 || !cells[1].every(cell => /^:?-+:?$/.test(cell))) { out.push(...block); i = j; continue; }
-    const count = Math.max(...cells.map(row => row.length));
-    const align = Array.from({ length: count }, (_, c) => {
-      const rule = cells[1][c] ?? '';
+    const rows = block.map(line => body(line).slice(1, -1).split('|').map(cell => cell.trim()));
+    i = j;
+    if (block.length < 2 || !rows[1].every(cell => /^:?-+:?$/.test(cell))) { out.push(...block); continue; }
+    const count = Math.max(...rows.map(row => row.length));
+    const align = Array.from({ length: count }, (_, c): Align => {
+      const rule = rows[1][c] ?? '';
       return rule.endsWith(':') ? (rule.startsWith(':') ? 'center' : 'right') : 'left';
     });
-    const dash = fineCells('-', font);
-    const widths = Array.from({ length: count }, (_, c) =>
-      Math.max(3 * dash, ...cells.filter((_, r) => r !== 1).map(row => fineCells(row[c] ?? '', font))));
-    const blank = (units: number) => fineBlank(units, font);
-    const pad = (cell: string, width: number, how: string) => {
-      const gap = width - fineCells(cell, font);
-      return how === 'right' ? blank(gap) + cell : how === 'center'
-        ? blank(gap >> 1) + cell + blank(gap - (gap >> 1)) : cell + blank(gap);
-    };
-    // The rule row: as many dashes as fit the column, the rest blank.
-    const rule = (width: number) => '-'.repeat(Math.floor(width / dash)) + blank(width % dash);
-    block.forEach((line, r) => {
-      const row = r === 1 ? widths.map(rule) : widths.map((w, c) => pad(cells[r][c] ?? '', w, align[c]));
-      out.push(`${prefix(line)}| ${row.join(' | ')} |`);
-    });
-    i = j;
+    out.push(...layout({ lines: block, prefixes: block.map(prefix), rows, count, align }));
   }
   return out.join('\n');
+}
+
+// A table that fits is padded so its columns line up in the small-text fonts (native text is
+// proportional and cannot be padded to the pixel). In a proportional pixel font the padding is
+// exact too: spaces, then 1 px hair spaces (fineBlank). Unchanged since 1.0.104.
+function alignedRows({ prefixes, rows, count, align }: MarkdownTable, font?: FineFont): string[] {
+  const dash = fineCells('-', font);
+  const widths = Array.from({ length: count }, (_, c) =>
+    Math.max(3 * dash, ...rows.filter((_, r) => r !== 1).map(row => fineCells(row[c] ?? '', font))));
+  const blank = (units: number) => fineBlank(units, font);
+  const pad = (cell: string, width: number, how: string) => {
+    const gap = width - fineCells(cell, font);
+    return how === 'right' ? blank(gap) + cell : how === 'center'
+      ? blank(gap >> 1) + cell + blank(gap - (gap >> 1)) : cell + blank(gap);
+  };
+  // The rule row: as many dashes as fit the column, the rest blank.
+  const rule = (width: number) => '-'.repeat(Math.floor(width / dash)) + blank(width % dash);
+  return rows.map((cells, r) => {
+    const row = r === 1 ? widths.map(rule) : widths.map((w, c) => pad(cells[c] ?? '', w, align[c]));
+    return `${prefixes[r]}| ${row.join(' | ')} |`;
+  });
+}
+// Every table padded, however wide (the layout before 2026-11-30; tests and previews compare with it).
+export const alignMarkdownTables = (text: string, font?: FineFont) => eachMarkdownTable(text, table => alignedRows(table, font));
+
+// ---- Tables fitted to the page (Eugene, 2026-11-30) ----
+// "when I converted wills chat ... even when I used scientifica which is the smallest font the asci
+// key tables still overflow". A Marker conversion of a slide deck had tables wider than the page in
+// every font. Every table is fitted when the page is laid out, in the current font; the stored text
+// is unchanged, so a font change fits it again. In order:
+//  1. it fits: unchanged (pixel fonts: aligned as before; native text: as written);
+//  2. '| a | b |' rows with each cell wrapped in its column: every column gets at least its longest
+//     word (at most TABLE_WORD_CAP figures wide, so one long URL or number cannot take the page),
+//     a column whose longest cell is no wider than that cap gets all of it when the rest still fit,
+//     and the width left over is shared in proportion to the text each column still has to wrap;
+//  3. the same with tight pipes, 'a|b' (fit.tight; a table of numbers, whose words cannot wrap, often
+//     fits only so: '| ' and ' | ' take 3 units a column, '|' one);
+//  4. one block per row: 'Header: value' rows, wrapped with a hanging indent under the value, a rule
+//     (native text: a blank row) between blocks; the header and rule lines draw nothing.
+export const TABLE_WORD_CAP = 12;
+// Block labels line up when the widest 'Header: ' takes at most this share of the row.
+const LABEL_SHARE = 0.4;
+
+// How wide text is where the table is shown, and the width it must fit.
+export type TableFit = {
+  // Layout units: a monospace font's cells, else pixels (proportional pixel fonts, native text).
+  width: (text: string) => number;
+  // Blank `units` wide. Exact in a pixel font; native text has only its 5 px space, so the nearest
+  // number of spaces: columns line up to within half a space, and never drift (rows pad to absolute
+  // positions).
+  blank: (units: number) => string;
+  // A row's width in units, its role prefix included (the reader's wrap width).
+  limit: number;
+  // Units kept free for that rounding: one space in native text, none in a pixel font.
+  slack: number;
+  // The separator of the tight layout: '|' in a pixel font, whose glyph keeps 2-3 px from its
+  // neighbours; ' |' in native text, whose '|' is 4 px wide (the space keeps a right-aligned
+  // number off it).
+  tight: string;
+  // A pixel font: a table that fits is padded (alignedRows), and blocks are parted by a box-drawn
+  // 1 px rule. Native text: a table that fits is shown as written (as before) and blocks are parted
+  // by a blank row (the firmware font's box drawing is not verified).
+  font?: FineFont;
+};
+export const pixelTableFit = (font: FineFont): TableFit => ({
+  width: text => fineCells(text, font), blank: units => fineBlank(units, font), limit: fineLayout(font).columns, slack: 0, tight: '|', font,
+});
+export function nativeTableFit(measure: (text: string) => number, limit: number): TableFit {
+  const space = measure(' ');
+  return { width: measure, blank: units => ' '.repeat(Math.max(0, Math.round(units / space))), limit, slack: space, tight: ' |' };
+}
+
+export const fitMarkdownTables = (text: string, fit: TableFit) => eachMarkdownTable(text, table => fitTable(table, fit));
+
+// A cell's text in fitted rows: '<br>' (Marker writes it for a line break inside a cell) starts a new
+// row of the cell; runs of spaces close up. At least one part, maybe empty.
+function cellParts(cell: string): string[] {
+  const parts = cell.split(/<br\s*\/?>/i).map(part => part.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  return parts.length ? parts : [''];
+}
+
+// The rows of `text` within `width` units: words whole where they fit, a word wider than the column
+// cut between characters. At least one row, maybe empty.
+function wrapCell(text: string, width: number, w: (text: string) => number): string[] {
+  const out: string[] = [];
+  let row = '';
+  for (const word of text.split(' ').filter(Boolean)) {
+    const joined = row ? `${row} ${word}` : word;
+    if (w(joined) <= width) { row = joined; continue; }
+    if (row) out.push(row);
+    row = '';
+    for (const ch of word) {
+      if (row && w(row + ch) > width) { out.push(row); row = ''; }
+      row += ch;
+    }
+  }
+  out.push(row);
+  return out;
+}
+
+// Widths from `base` up to `full`: the room left is shared in proportion to `demand` (the text each
+// column still has to wrap), a column never past its widest line; whole units, the last ones one at
+// a time to the column with the most text left.
+function shareWidths(base: readonly number[], full: readonly number[], demand: readonly number[], avail: number): number[] {
+  const widths = [...base];
+  const weight = (c: number) => Math.max(1, demand[c]);
+  let room = avail - sum(widths);
+  while (room > 0) {
+    const open = widths.map((_, c) => c).filter(c => widths[c] < full[c]);
+    if (!open.length) break;
+    const total = sum(open.map(weight));
+    let given = 0;
+    for (const c of open) {
+      const add = Math.min(Math.floor(room * weight(c) / total), full[c] - widths[c]);
+      widths[c] += add;
+      given += add;
+    }
+    if (!given) {
+      const c = open.reduce((a, b) => weight(b) > weight(a) ? b : a);
+      given = Math.min(1, full[c] - widths[c], room);
+      widths[c] += given;
+    }
+    room -= given;
+  }
+  return widths;
+}
+
+function fitTable(table: MarkdownTable, fit: TableFit): string[] {
+  const { lines, prefixes, rows, count } = table;
+  const { width: w, limit } = fit;
+  const columns = Array.from({ length: count }, (_, c) => c);
+  const left = Math.max(...prefixes.map(w));
+  const dash = w('-');
+  const pipes = { start: w('| '), between: w(' | '), end: w(' |') };
+  // 1. It fits. The widths alignedRows pads to: the longest cell, at least three dashes.
+  const content = rows.filter((_, r) => r !== 1);
+  const natural = columns.map(c => Math.max(3 * dash, ...content.map(row => w(row[c] ?? ''))));
+  if (fit.font) {
+    if (left + pipes.start + sum(natural) + (count - 1) * pipes.between + pipes.end <= limit) return alignedRows(table, fit.font);
+  } else if (lines.every(line => w(line) <= limit)) return lines;
+  const parts = rows.map(row => columns.map(c => cellParts(row[c] ?? '')));
+  const bodyParts = parts.filter((_, r) => r !== 1);
+  const room = limit - fit.slack - left;
+  const cap = TABLE_WORD_CAP * w('0');
+  // full: the column's widest line; word: its widest word, capped; whole: all of a short column.
+  const widest = (c: number, of: (part: string) => number[]) => Math.max(dash, ...bodyParts.flatMap(row => row[c].flatMap(of)));
+  const full = columns.map(c => widest(c, part => [w(part)]));
+  const word = columns.map(c => Math.min(cap, widest(c, part => part.split(' ').map(w))));
+  const whole = columns.map(c => full[c] <= cap ? full[c] : word[c]);
+  const styles: Separators[] = [{ start: '| ', between: ' | ', end: ' |' }, { start: '', between: fit.tight, end: '' }];
+  for (const sep of styles) {
+    const avail = room - w(sep.start) - (count - 1) * w(sep.between) - w(sep.end);
+    const base = sum(whole) <= avail ? whole : sum(word) <= avail ? word : null;
+    if (!base) continue;
+    const demand = columns.map(c => sum(bodyParts.map(row => Math.max(0, Math.max(...row[c].map(w)) - base[c]))));
+    return gridRows(table, fit, parts, shareWidths(base, full, demand, avail), sep, left);
+  }
+  return blockRows(table, fit, parts, left, room);
+}
+
+type Separators = { start: string; between: string; end: string };
+// 2 and 3: a table row is one line; its screen rows are joined by ROW_BREAK. Every row pads to the
+// columns' absolute positions, so native text's rounded spaces never add up along a row.
+function gridRows(table: MarkdownTable, fit: TableFit, parts: string[][][], widths: number[], sep: Separators, left: number): string[] {
+  const { width: w, blank } = fit;
+  const x: number[] = []; // where each column's text starts
+  let at = left + w(sep.start);
+  for (const width of widths) { x.push(at); at += width + w(sep.between); }
+  const dash = w('-');
+  return table.rows.map((_, r) => {
+    const cells = r === 1 ? widths.map(width => ['-'.repeat(Math.max(1, Math.floor(width / dash)))])
+      : widths.map((width, c) => parts[r][c].flatMap(part => wrapCell(part, width, w)));
+    const height = Math.max(...cells.map(rows => rows.length));
+    const segments: string[] = [];
+    for (let k = 0; k < height; k++) {
+      // The first row keeps the line's role prefix; the rows under it start blank as wide.
+      let row = k ? blank(w(table.prefixes[r])) : table.prefixes[r];
+      const padTo = (target: number) => { row += blank(target - w(row)); };
+      padTo(left);
+      row += sep.start;
+      widths.forEach((width, c) => {
+        if (c) { padTo(x[c - 1] + widths[c - 1]); row += sep.between; }
+        const text = cells[c][k] ?? '';
+        const free = width - w(text);
+        const how = r === 1 ? 'left' : table.align[c];
+        padTo(x[c] + (how === 'right' ? free : how === 'center' ? Math.floor(free / 2) : 0));
+        row += text;
+      });
+      if (sep.end) { padTo(x[x.length - 1] + widths[widths.length - 1]); row += sep.end; }
+      segments.push(sep.end ? row : row.trimEnd());
+    }
+    return segments.join(ROW_BREAK);
+  });
+}
+
+// 4: one block per table row. 'Header: value', the values lined up when the labels are short
+// (LABEL_SHARE), else each under its own label's end; a label wider than that share takes rows of
+// its own and its value goes under it, two spaces in. An empty header cell (a row-title column)
+// shows its value alone at the left; an empty value is left out.
+function blockRows(table: MarkdownTable, fit: TableFit, parts: string[][][], left: number, room: number): string[] {
+  const { width: w, blank } = fit;
+  const labels = parts[0].map(cell => { const name = cell.filter(Boolean).join(' '); return name ? `${name}: ` : ''; });
+  const hangCap = Math.floor(room * LABEL_SHARE);
+  const widestLabel = Math.max(0, ...labels.map(w));
+  const rule = fit.font ? '─'.repeat(Math.max(1, Math.floor(room / w('─')))) : '';
+  return table.rows.map((_, r) => {
+    const prefix = table.prefixes[r];
+    // The header and rule lines draw nothing: their names head every block. A role marker ('/ ', '> ')
+    // keeps a row (the rule) so the turn still starts on this line.
+    if (r < 2) return /^[/>] /.test(prefix) ? prefix + rule : NO_ROWS;
+    const segments: string[] = [];
+    const start = () => segments.length ? blank(w(prefix)) : prefix;
+    const put = (text: string, indent: number, label = '') => {
+      let row = start();
+      row += blank(left - w(row)) + label;
+      row += blank(left + indent - w(row)) + text;
+      segments.push(row);
+    };
+    if (r > 2) put(rule, 0);
+    parts[r].forEach((cell, c) => {
+      const values = cell.filter(Boolean);
+      if (!values.length) return;
+      let label = labels[c];
+      let hang = !label ? 0 : widestLabel <= hangCap ? widestLabel : w(label) <= hangCap ? w(label) : -1;
+      if (hang < 0) {
+        for (const row of wrapCell(label.trim(), room, w)) put(row, 0);
+        label = '';
+        hang = w('  ');
+      }
+      values.flatMap(value => wrapCell(value, room - hang, w)).forEach((text, k) => put(text, hang, k ? '' : label));
+    });
+    // A row with no values at all: one blank row.
+    if (!segments.length) segments.push(prefix);
+    return segments.join(ROW_BREAK);
+  });
 }
