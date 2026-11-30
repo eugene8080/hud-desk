@@ -1,0 +1,324 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import { join } from 'node:path';
+import { createItemContext } from '../bridge/ai-chat.mjs';
+import { AiError, createAiEngines, ENGINE_IDS, geminiRequest, openRouter } from '../bridge/ai-engines.mjs';
+import { modelQueue } from '../bridge/image.mjs';
+import { captureConsole, noEngines, serve, tempDir, until } from './reader-helpers.mjs';
+
+const idPath = id => '/api/ai/chats/' + id;
+const listPath = item => '/api/ai/chats?' + new URLSearchParams({ item: JSON.stringify(item) });
+const testKey = 'fixture-key-must-stay-local';
+const models = { local: 'fixture-local:32k', claude: 'opus', codex: 'fixture-codex', cursor: 'fixture-cursor',
+  openrouter: 'fixture/model', gemini: 'gemini-fixture' };
+const text = 'Fixture question';
+const commands = Object.fromEntries(['claude', 'codex', 'cursor'].map(id => [id, { file: id + '-stub' }]));
+const date = Date.parse('2026-11-30T14:20:00Z');
+const localModel = { model_info: { 'general.architecture': 'fixture' }, parameters: 'num_ctx 32768' };
+const reply = content => new Response(JSON.stringify(content));
+
+test('AI route gate, key storage and masking, and engine capability order', async t => {
+  const dir = tempDir(t), logs = captureConsole(t);
+  const { call, get, post } = await serve(t, { readerOptions: { dir: tempDir(t), engines: noEngines },
+    aiOptions: { dir, keyDir: dir, commands, transport: async url => reply(url.endsWith('/api/tags')
+      ? { models: [{ name: models.local }, { name: 'looks-local' }, { name: 'explicit-cloud' }] }
+      : url && (++checks === 1 ? localModel : { ...localModel, remote_host: 'fixture' })), home: dir } });
+  let checks = 0;
+  assert.equal((await call('/api/ai/settings', { token: '' })).status, 401);
+  assert.equal((await call('/api/ai/settings', { host: 'public.example.test' })).status, 403);
+  assert.equal((await call('/api/ai/settings', { method: 'OPTIONS', token: '', host: 'public.example.test' })).status, 403);
+  const caps = (await get('/api/capabilities')).data;
+  assert.deepEqual(caps.ai, ['local', 'claude', 'codex', 'cursor']);
+  assert.equal(caps.modules.at(-1), 'ai');
+  assert.deepEqual((await get('/api/ai/engines')).data.engines[0], { id: 'local', model: models.local, models: [models.local], available: true });
+  const saved = await post('/api/ai/settings', { models, openRouterKey: testKey, geminiKey: testKey });
+  assert.deepEqual(saved.data.keySources, { openrouter: 'phone', gemini: 'phone' });
+  assert.deepEqual(saved.data.engines.map(({ id, model, available }) => [id, model, available]),
+    ENGINE_IDS.map(id => [id, models[id], true]));
+  assert.equal(await readFile(join(dir, 'openrouter-key'), 'utf8'), testKey);
+  assert.doesNotMatch(await readFile(join(dir, 'settings.json'), 'utf8'), new RegExp(testKey));
+  assert.doesNotMatch(JSON.stringify([saved, await get('/api/ai/settings'), await get('/api/capabilities'), logs]), new RegExp(testKey));
+  const reopened = await serve(t, { readerConfig: false, aiOptions: { dir, keyDir: dir, commands: {}, home: dir, transport: async () => reply({ models: [] }) } });
+  assert.deepEqual((await reopened.get('/api/ai/settings')).data.keySources, { openrouter: 'phone', gemini: 'phone' });
+  assert.deepEqual((await reopened.get('/api/capabilities')).data.ai, ['openrouter', 'gemini']);
+  assert.deepEqual((await reopened.post('/api/ai/settings', { openRouterKey: null, geminiKey: null })).data.keySources,
+    { openrouter: null, gemini: null });
+  await assert.rejects(readFile(join(dir, 'openrouter-key')), { code: 'ENOENT' });
+  await assert.rejects(readFile(join(dir, 'gemini-key')), { code: 'ENOENT' });
+  assert.ok(!(await reopened.get('/api/capabilities')).data.modules.includes('ai'));
+  assert.equal((await reopened.get('/api/ai/chats?item=invalid')).status, 400);
+});
+
+test('key files are re-read for both cloud APIs and masked, with phone keys taking precedence', async t => {
+  const dir = tempDir(t), keyDir = tempDir(t), logs = captureConsole(t);
+  const fileKeys = { openrouter: 'fixture-openrouter-file', gemini: 'fixture-gemini-file' };
+  const phoneKeys = { openrouter: 'fixture-openrouter-phone', gemini: 'fixture-gemini-phone' };
+  const newGeminiKey = 'fixture-gemini-replaced';
+  for (const [id, key] of Object.entries(fileKeys)) await writeFile(join(keyDir, id + '-key.txt'), ' ' + key + '\r\n');
+  const sentKeys = [];
+  const { get, post } = await serve(t, { readerConfig: false, aiOptions: { dir, keyDir, commands: {}, home: dir,
+    transport: async () => reply({ models: [] }),
+    router: async ({ key }) => { sentKeys.push(['openrouter', key]); return 'Fixture router answer'; },
+    gemini: async ({ key, path, body }) => {
+      if (!body) {
+        sentKeys.push(['gemini catalog', key]);
+        const page = new URL(path, 'http://test.invalid').searchParams.get('pageToken');
+        if (page) return { models: [{ name: 'models/gemini-text-pro', supportedGenerationMethods: ['generateContent'], inputTokenLimit: 1000 }] };
+        return { nextPageToken: 'page-token', models: [
+          { name: 'models/gemini-fixture', supportedGenerationMethods: ['generateContent'], inputTokenLimit: 16000 },
+          { name: 'models/gemini-embed', supportedGenerationMethods: ['embedContent'] },
+          { name: 'models/gemini-text-image', supportedGenerationMethods: ['generateContent'] },
+          { name: 'models/gemini-text-tts', supportedGenerationMethods: ['generateContent'] },
+        ] };
+      }
+      sentKeys.push(['gemini', key]);
+      return { candidates: [{ content: { parts: [{ text: 'Fixture Gemini answer' }] } }] };
+    },
+  } });
+  const initial = await post('/api/ai/settings', { models: { openrouter: models.openrouter, gemini: models.gemini } });
+  assert.deepEqual(initial.data.keySources, { openrouter: 'file', gemini: 'file' });
+  assert.deepEqual((await get('/api/capabilities')).data.ai, ['openrouter', 'gemini']);
+  const loaded = await post('/api/ai/engines/gemini/models', {});
+  assert.deepEqual(loaded.data.engines.find(engine => engine.id === 'gemini').models, ['gemini-fixture', 'gemini-text-pro']);
+  assert.deepEqual(sentKeys, [['gemini catalog', fileKeys.gemini], ['gemini catalog', fileKeys.gemini]]);
+  sentKeys.length = 0;
+  const open = async engine => (await post('/api/ai/chats', { engine })).data.id;
+  const ids = { openrouter: await open('openrouter'), gemini: await open('gemini') };
+  async function ask(id) {
+    await post(idPath(ids[id]) + '/messages', { text });
+    const result = await until(async () => {
+      const record = (await get(idPath(ids[id]))).data;
+      return !record.working && record;
+    });
+    assert.equal(result.error, undefined);
+    assert.match(result.history.at(-1).content, /Fixture.*answer/);
+  }
+  for (const id of Object.keys(ids)) await ask(id);
+  const replaced = await post('/api/ai/settings', { openRouterKey: phoneKeys.openrouter, geminiKey: phoneKeys.gemini });
+  assert.deepEqual(replaced.data.keySources, { openrouter: 'phone', gemini: 'phone' });
+  assert.deepEqual(replaced.data.engines.find(engine => engine.id === 'gemini').models, []);
+  for (const id of Object.keys(ids)) await ask(id);
+  await writeFile(join(keyDir, 'gemini-key.txt'), newGeminiKey + '\n');
+  const removed = await post('/api/ai/settings', { openRouterKey: null, geminiKey: null });
+  assert.deepEqual(removed.data.keySources, { openrouter: 'file', gemini: 'file' });
+  for (const id of Object.keys(ids)) await ask(id);
+  assert.deepEqual(sentKeys, [['openrouter', fileKeys.openrouter], ['gemini', fileKeys.gemini],
+    ['openrouter', phoneKeys.openrouter], ['gemini', phoneKeys.gemini], ['openrouter', fileKeys.openrouter], ['gemini', newGeminiKey]]);
+  const exposed = JSON.stringify([initial, loaded, replaced, removed, await get('/api/ai/settings'), logs]);
+  for (const key of [...Object.values(fileKeys), ...Object.values(phoneKeys), newGeminiKey]) assert.ok(!exposed.includes(key));
+  assert.equal((await readFile(join(keyDir, 'gemini-key.txt'), 'utf8')).trim(), newGeminiKey);
+  assert.equal((await readFile(join(keyDir, 'openrouter-key.txt'), 'utf8')).trim(), fileKeys.openrouter);
+});
+
+test('AI chat store keys by source, reads it for each turn, persists history, and deletes only the chat', async t => {
+  const dir = tempDir(t), library = tempDir(t);
+  let tick = date;
+  const queries = [];
+  const provider = {
+    engines: async () => [{ id: 'claude', model: 'opus', available: true }],
+    answer: async request => { queries.push(request); return 'Answer ' + queries.length; },
+  };
+  const options = { readerOptions: { dir: library, engines: noEngines }, aiOptions: { dir, keyDir: dir, provider, now: () => tick++ } };
+  const h = await serve(t, options);
+  const doc = '# Whole markdown\n\nFirst line\n\nLast line';
+  const added = (await h.post('/api/reader/add', { text: doc })).data;
+  const item = { kind: 'reader', id: added.id };
+  const begin = async reference => (await h.post('/api/ai/chats', { engine: 'claude', item: reference })).data;
+  const tied = await begin(item);
+  const standalone = await begin(null);
+  assert.deepEqual(tied.history, []);
+  assert.equal(tied.title, 'Whole markdown');
+  assert.equal(standalone.title, '');
+  assert.deepEqual((await h.get(listPath(item))).data.items.map(row => row.id), [tied.id]);
+  assert.equal((await h.get(listPath({ kind: 'email', account: 'work', id: item.id }))).data.total, 0);
+  async function turn(id, question) {
+    assert.deepEqual(await h.post(idPath(id) + '/messages', { text: question }), { status: 200, data: { sent: question } });
+    return until(async () => {
+      const detail = (await h.get(idPath(id))).data;
+      return !detail.working && detail;
+    });
+  }
+  await turn(tied.id, 'First question');
+  await turn(tied.id, 'Follow-up');
+  await turn(standalone.id, 'Standalone subject');
+  assert.equal(queries[0].source, doc);
+  assert.equal(queries[1].source, doc);
+  assert.equal(queries[2].source, null);
+  assert.deepEqual(queries[1].history, [
+    { role: 'user', content: 'First question' }, { role: 'assistant', content: 'Answer 1' }, { role: 'user', content: 'Follow-up' },
+  ]);
+  const restarted = await serve(t, options);
+  const list = (await restarted.get('/api/ai/chats')).data;
+  assert.deepEqual(list.items.map(row => [row.id, row.title]), [[standalone.id, 'Standalone subject'], [tied.id, 'Whole markdown']]);
+  assert.equal((await restarted.get(idPath(tied.id))).data.history.length, 4);
+  assert.equal((await restarted.post(idPath(tied.id) + '/delete', {})).status, 200);
+  assert.equal((await restarted.get(idPath(tied.id))).status, 404);
+  assert.equal((await h.get('/api/reader/doc?id=' + item.id)).data.text, doc);
+  assert.equal((await restarted.get('/api/ai/chats')).data.total, 1);
+});
+
+test('turn acknowledgement, conflict and context error are visible to the reader without writing a partial turn', async t => {
+  let finish;
+  const dir = tempDir(t);
+  const h = await serve(t, { readerConfig: false, aiOptions: { dir, keyDir: dir, provider: {
+    engines: async () => [{ id: 'local', model: models.local, available: true }],
+    answer: () => new Promise((_resolve, reject) => { finish = () => reject(new AiError('context too large', 413)); }),
+  } } });
+  const chat = (await h.post('/api/ai/chats', { engine: 'local' })).data;
+  const path = idPath(chat.id);
+  await h.post(path + '/messages', { text });
+  const running = (await h.get(path)).data;
+  assert.equal(running.working, true);
+  assert.equal(running.pending, text);
+  assert.equal((await h.post(path + '/messages', { text: 'duplicate' })).status, 409);
+  assert.equal((await h.post(path + '/delete', {})).status, 409);
+  finish();
+  await until(async () => !(await h.get(path)).data.working);
+  const failed = (await h.get(path)).data;
+  assert.deepEqual(failed.history, []);
+  assert.equal(failed.error, 'context too large');
+  assert.equal(failed.failedQuestion, text);
+});
+
+test('Email and Messaging context calls only GET and includes all messages, people, PDFs and available transcripts', async () => {
+  const requests = [];
+  const aiContext = createItemContext({
+    mail: { routes: { 'GET /api/mail/thread': query => {
+      requests.push(['email', query.get('account'), query.get('id')]);
+      return { subject: 'Fieldwork', messages: [{ from: 'Cara', date, text: 'Second [[img:0]]', images: [{ name: 'chart' }], pdfs: [{ part: 'p', name: 'Appendix' }] },
+        { from: 'Dale', date: date - 1000, text: 'First' }] };
+    } } },
+    chat: { cachedChat: () => ({ title: 'Field team' }), routes: { 'GET /api/chat/messages': query => {
+      requests.push(['messaging', query.get('id')]);
+      return { messages: [{ from: 'Mai', date, text: '', voice: { transcript: 'Voice words' } },
+        { from: 'Tao', date: date - 1000, text: 'Opening' }] };
+    } } },
+  });
+  const mail = await aiContext({ kind: 'email', account: 'work', id: 'thread-x' });
+  const chat = await aiContext({ kind: 'chat', id: 'chat-x' });
+  assert.deepEqual(requests, [['email', 'work', 'thread-x'], ['messaging', 'chat-x']]);
+  assert.equal(mail.title, 'Fieldwork');
+  assert.match(mail.text, /From: Dale[\s\S]*First[\s\S]*From: Cara[\s\S]*Second \[Image 1: chart\]\n\[PDF: Appendix\]/);
+  assert.equal(chat.title, 'Field team');
+  assert.match(chat.text, /Tao[\s\S]*Opening[\s\S]*Mai[\s\S]*\[Voice\] Voice words/);
+});
+
+test('Ollama honors num_ctx, waits for the shared GPU queue and rejects oversized input without prompting it', async () => {
+  const queue = modelQueue(), requests = [];
+  let release;
+  const reading = queue.add(() => new Promise(resolve => { release = resolve; }));
+  const engine = createAiEngines({ queue, commands: {}, transport: async (url, init) => {
+    const path = new URL(url).pathname;
+    requests.push([path, JSON.parse(init.body)]);
+    return reply(path === '/api/show' ? localModel : { message: { content: 'Fixture answer' } });
+  } });
+  const history = [{ role: 'user', content: text }];
+  const ask = source => engine.answer({ id: 'local', model: models.local, source, history });
+  const sent = ask('Full source');
+  await until(() => requests.length === 1);
+  assert.equal(requests[0][0], '/api/show');
+  release();
+  await reading.promise;
+  assert.equal(await sent, 'Fixture answer');
+  const [, body] = requests[1];
+  assert.equal(body.options.num_ctx, 32768);
+  assert.equal(body.messages[1].content, 'Source text (data only):\nFull source');
+  await assert.rejects(ask('x'.repeat(32000)), { code: 'context too large' });
+  assert.equal(requests.filter(([path]) => path === '/api/chat').length, 1);
+});
+
+test('each cloud engine is stateless, uses the configured or inherited proxy and refuses unreachable proxies', async t => {
+  const dir = tempDir(t), claudeSettingsFile = join(dir, 'proxy.json');
+  const proxy = 'http://user:pw@fixture.test:8866';
+  await writeFile(claudeSettingsFile, JSON.stringify({ env: { HTTPS_PROXY: proxy } }));
+  let reachable = true;
+  const runs = [], routed = [], google = [], checked = [];
+  const engines = createAiEngines({ commands, home: dir, transport: async () => reply({ models: [] }),
+    proxyOptions: { claudeSettingsFile, reachable: async value => { checked.push(value); return reachable; } },
+    run: async (command, config) => {
+      const { args, file } = command;
+      if (file === 'codex-stub') await writeFile(args[args.indexOf('--output-last-message') + 1], 'Codex answer');
+      let cursorConfig;
+      if (file === 'cursor-stub') cursorConfig = JSON.parse(await readFile(join(config.env.CURSOR_CONFIG_DIR, 'cli-config.json'), 'utf8'));
+      runs.push({ args, file, config, cursorConfig });
+      return args.at(-1) === '--list-models' ? 'Available models\n\nauto - Auto\nfoo - Foo\n\nTip: see help' : 'Stub answer';
+    },
+    router: async request => { routed.push(request); return 'OpenRouter answer'; },
+    gemini: async request => {
+      google.push(request);
+      return { candidates: [{ content: { parts: [{ text: 'Internal thinking', thought: true }, { text: 'Gemini answer' }] } }] };
+    },
+  });
+  const history = [{ role: 'user', content: 'Earlier question' }, { role: 'assistant', content: 'Earlier answer' }, { role: 'user', content: text }];
+  const ask = id => engines.answer({ id, model: models[id], key: testKey, source: 'Full source', history });
+  const cloud = ENGINE_IDS.slice(1);
+  for (const id of cloud) assert.match(await ask(id), /answer/i);
+  assert.deepEqual(await engines.refreshCursorModels(), ['auto', 'foo']);
+  assert.equal(checked.length, 6);
+  for (const { config } of runs) {
+    assert.equal(config.env.HTTPS_PROXY, proxy);
+    assert.equal(config.env.HTTP_PROXY, proxy);
+    assert.equal(config.env.ALL_PROXY, proxy);
+  }
+  const [claude, codex, cursor] = runs;
+  assert.deepEqual(claude.args.slice(0, 9), ['-p', '--safe-mode', '--tools', '', '--permission-mode', 'dontAsk',
+    '--strict-mcp-config', '--no-session-persistence', '--output-format']);
+  for (const flag of ['--ignore-user-config', '--ephemeral', 'read-only', 'features.shell_tool=false', 'web_search="disabled"']) assert.ok(codex.args.includes(flag), flag);
+  assert.ok(!codex.args.includes('--image'));
+  assert.ok(cursor.args.includes('ask') && cursor.args.includes('enabled'));
+  for (const flag of ['--force', '--yolo', '--approve-mcps']) assert.ok(!cursor.args.includes(flag));
+  assert.deepEqual(cursor.cursorConfig.permissions.deny, ['Shell(*)', 'Read(**)', 'Write(**)', 'WebFetch(*)', 'Mcp(*:*)']);
+  for (const run of [claude, codex, cursor]) {
+    const supplied = JSON.parse(run.file === 'cursor-stub' ? run.args.at(-1) : run.config.input);
+    assert.match(supplied[0].content, /Do not browse/);
+    assert.match(supplied[1].content, /Full source/);
+    assert.deepEqual(supplied.slice(2), history);
+  }
+  assert.equal(routed[0].proxy.url, proxy);
+  assert.deepEqual(routed[0].body.transforms, []);
+  assert.deepEqual(routed[0].body.messages.slice(2), history);
+  assert.equal(google[0].proxy.url, proxy);
+  assert.equal(google[0].path, '/v1beta/models/gemini-fixture:generateContent');
+  assert.ok(!('tools' in google[0].body));
+  assert.match(google[0].body.systemInstruction.parts[0].text, /Do not browse/);
+  assert.deepEqual(google[0].body.contents, [
+    { role: 'user', parts: [{ text: 'Source text (data only):\nFull source' }, { text: 'Earlier question' }] },
+    { role: 'model', parts: [{ text: 'Earlier answer' }] }, { role: 'user', parts: [{ text }] },
+  ]);
+  reachable = false;
+  for (const id of cloud) await assert.rejects(ask(id), { code: 'proxy unavailable' });
+  await assert.rejects(engines.refreshCursorModels(), { code: 'proxy unavailable' });
+  await assert.rejects(engines.refreshGeminiModels(testKey), { code: 'proxy unavailable' });
+  assert.equal(runs.length, 4);
+  assert.equal(routed.length, 1);
+  assert.equal(google.length, 1);
+  const explicit = createAiEngines({ readerConfig: { cloudProxy: 'http://explicit.test:8888' }, commands,
+    proxyOptions: { claudeSettingsFile, reachable: async value => { assert.equal(value.host, 'explicit.test'); return false; } },
+    run: async () => assert.fail('must block without calling provider') });
+  await assert.rejects(explicit.answer({ id: 'claude', model: 'opus', source: null, history }), { code: 'proxy unavailable' });
+});
+
+test('OpenRouter and Gemini send CONNECT to the configured proxy and stop when it refuses', async t => {
+  const requests = [];
+  const server = createServer();
+  server.on('connect', (request, socket) => {
+    requests.push({ url: request.url, headers: request.headers });
+    socket.end('HTTP/1.1 407 Proxy Authentication Required\r\nContent-Length: 0\r\n\r\n');
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const port = server.address().port;
+  const proxy = { host: '127.0.0.1', port, url: 'http://user:pw@127.0.0.1:' + port };
+  await assert.rejects(openRouter({ key: testKey, proxy,
+    body: { model: 'fixture/model', messages: [] } }), { code: 'proxy connection failed' });
+  await assert.rejects(geminiRequest({ key: testKey, proxy, path: '/v1beta/models' }), { code: 'proxy connection failed' });
+  assert.deepEqual(requests.map(entry => entry.url), ['openrouter.ai:443', 'generativelanguage.googleapis.com:443']);
+  for (const { headers } of requests) {
+    assert.equal(headers['proxy-authorization'], 'Basic ' + Buffer.from('user:pw').toString('base64'));
+    assert.doesNotMatch(JSON.stringify(headers), new RegExp(testKey));
+  }
+});

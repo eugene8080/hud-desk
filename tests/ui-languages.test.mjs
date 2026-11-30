@@ -45,6 +45,7 @@ const mail = load('mail.ts', { require: name => ({ './i18n': i18n, './session-li
 const chat = load('chat.ts', { require: name => ({ './i18n': i18n, './mail': mail, './api': { api: {} }, './session-list': list })[name] });
 const filters = load('filters.ts', { require: () => i18n });
 const reader = load('reader-module.ts', { TextEncoder, require: name => ({ './i18n': i18n, './api': { api: {} }, './chat': chat, './session-list': list })[name] });
+const ai = load('ai-chat.ts', { require: () => i18n });
 
 const LANGS = ['en', 'zh-Hans', 'zh-Hant', 'fr', 'de', 'it', 'ja', 'ko', 'es'];
 const w = list.glassWidth;
@@ -143,7 +144,7 @@ function menuLabels() {
     t('readerConvertMenu'), t('readerDelete'), ...reader.PDF_SETTINGS.map(setting => reader.pdfSettingMenuLabel(setting)),
     reader.linkActionLabel('refetch'), reader.linkActionLabel('archive'),
     // A Chat or Email page with PDFs (2026-11-30).
-    t('readerOpenPdf')];
+    t('readerOpenPdf'), t('aiAsk'), t('aiOpenItem')];
 }
 
 test('every long-press menu row fits the glasses menu (210 px, 32 bytes) in every language', () => {
@@ -175,6 +176,7 @@ test('row 0 keeps the button with its unread count left of the centred version a
     const everyday = [['coding', 99, list.rangeLabel(14, 7, 99)], ['email', 388, list.rangeLabel(0, 10, 16454)],
       ['email', 10000, list.rangeLabel(70, 8, 99999, false)], ['chat', 999, list.rangeLabel(16, 8, 999)],
       ['reader', 999, list.rangeLabel(0, 8, 120)], ['email', 388, list.rangeLabel(986, 7, 1200)],
+      ['ai', 0, list.rangeLabel(0, 8, 120)],
       // 'of many' (2026-11-30): an older bridge or one still counting.
       ['chat', 999, list.rangeLabel(0, 8)], ['email', 10000, list.rangeLabel(63, 7, 1200, false)]];
     for (const [module, unread, right] of everyday) {
@@ -206,6 +208,33 @@ test('row 0 keeps the button with its unread count left of the centred version a
         expect(list.MENU_HEAD.xPosition + w(button) + w(' ') <= rightStart, `${lang}: '${button}' meets '${right}'`);
       }
     }
+  });
+  assert.deepEqual(problems, []);
+});
+
+test('AI Chat picker rows, confirmation, provider columns and status fit all nine languages', () => {
+  const problems = [];
+  const check = (ok, why) => { if (!ok) problems.push(why); };
+  const engines = ['local', 'claude', 'codex', 'cursor', 'openrouter', 'gemini'];
+  for (const lang of LANGS) inLang(lang, () => {
+    const entries = engines.map(engine => ({ engine, title: 'Item', updatedAt: 1 }));
+    const labels = [...ai.aiEngineRows(engines.map(id => ({ id, available: true }))).map(row => row.label),
+      ...entries.map(ai.aiContinue), ...['aiNew', 'aiDeleteQuestion', 'readerDeleteNo', 'readerDeleteYes', 'cancel'].map(key => t(key))];
+    for (const label of labels) {
+      check(bytes(label) <= 48 && w('> ' + label) <= 552, `${lang} ${label}: ${bytes(label)} B, ${w(label)} px`);
+      for (const font of fine.FINE_FONTS) {
+        const layout = fine.fineListLayout(font);
+        check(fine.fineListTitle(label, layout.right - layout.itemX, font, false) === label, `${lang} ${font} ${label}`);
+      }
+    }
+    for (const entry of entries) {
+      const { right } = ai.aiColumns(entry);
+      check(w(right) <= RIGHT && bytes(right) < 48, `${lang} ${right}`);
+      for (const font of fine.FINE_FONTS) {
+        check(fine.fineMeasure(font)(right) <= RIGHT, `${lang} ${font} ${right}`);
+      }
+    }
+    check(w(t('aiThinking') + '...') + 235 + 40 + w(t('pageCounter', 12, 34)) < HINT_ROW, `${lang} AI status`);
   });
   assert.deepEqual(problems, []);
 });

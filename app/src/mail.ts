@@ -314,7 +314,7 @@ export class Mail {
     return JSON.stringify([...selected]);
   }
 
-  reader(thread: MailThread): ReaderSource {
+  reader(thread: MailThread, markRead = true): ReaderSource {
     let failed = false;
     let displayed = false;
     let images: ImageRef[] = [];
@@ -336,7 +336,7 @@ export class Mail {
       },
       statusText: () => failed ? t('mailNotMarkedRead') : ' ',
       afterDisplay: async () => {
-        if (displayed || !thread.unread) return;
+        if (!markRead || displayed || !thread.unread) return;
         displayed = true;
         const key = `${thread.account}:${thread.id}`;
         let request = this.marking.get(key);

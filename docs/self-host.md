@@ -46,7 +46,7 @@ when you use HUD Desk.
 ## Optional modules
 
 - [Email setup](email-providers.md) covers Gmail and IMAP/SMTP providers.
-- [Chat setup](chat.md) covers Beeper Desktop and its local API.
+- [Messaging setup](chat.md) covers Beeper Desktop and its local API.
 
 ## Troubleshooting
 

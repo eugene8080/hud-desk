@@ -19,6 +19,7 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { executable } from './platform.mjs';
 import { LABELS_CALL, labelsView, modelTexts } from './chart-labels.mjs';
+import { ollamaJson, ollamaRequest } from './ollama.mjs';
 
 export const IMAGE_WIDTH = 576, IMAGE_HEIGHT = 288;
 export const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
@@ -29,7 +30,6 @@ const RETIRED_VIEWS = { outline: 'fit' };
 const MAX_SIDE = 2400;
 const FORMATS = 'png_pipe,jpeg_pipe,webp_pipe,gif,bmp_pipe,tiff_pipe,image2pipe,mov';
 const DECODE_FILTER = `scale='min(${MAX_SIDE},iw)':'min(${MAX_SIDE},ih)':force_original_aspect_ratio=decrease,format=gray`;
-const OLLAMA = 'http://127.0.0.1:11434';
 export const READ_PROMPT = [
   'You describe a picture for a person reading it on smart glasses with a tiny monochrome text screen.',
   'Write plain text, at most 12 short lines, no Markdown.',
@@ -363,9 +363,8 @@ export function createImaging({ ffmpeg, model, transport = fetch, codec, prefetc
     if (vision && Date.now() - vision.at < 60000) return vision.ok;
     let ok = false;
     try {
-      const res = await transport(`${OLLAMA}/api/show`, { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ model }), signal: AbortSignal.timeout(3000) });
-      ok = res.ok && (await res.json()).capabilities?.includes('vision') === true;
+      const info = await ollamaJson('/api/show', { model }, transport, 3000);
+      ok = info.capabilities?.includes('vision') === true;
     } catch { /* Ollama not running. */ }
     vision = { at: Date.now(), ok };
     return ok;
@@ -373,9 +372,9 @@ export function createImaging({ ffmpeg, model, transport = fetch, codec, prefetc
   // One chat call; the answer's text ('' when the model gave none). Stopped by `signal` (prefetch
   // left behind) or after 180 s.
   async function chat(messages, signal, format) {
-    const res = await transport(`${OLLAMA}/api/chat`, { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ model, stream: false, think: false, ...(format && { format }), options: { temperature: 0 }, messages }),
-      signal: AbortSignal.any([signal, AbortSignal.timeout(180000)]) });
+    const res = await ollamaRequest('/api/chat', { model, stream: false, think: false,
+      ...(format && { format }), options: { temperature: 0 }, messages }, transport,
+    AbortSignal.any([signal, AbortSignal.timeout(180_000)]));
     return res.ok ? String((await res.json()).message?.content ?? '').trim() : '';
   }
   // Whether Original Picture draws it in flat tones (a chart, a screenshot); once per picture.
@@ -467,6 +466,7 @@ export function createImaging({ ffmpeg, model, transport = fetch, codec, prefetc
   }
   return {
     available: () => Boolean(path()),
+    modelQueue: queue,
     readable,
     // The app left the picture viewer: stop the background readings.
     idle: () => queue.cancel(),

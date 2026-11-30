@@ -2,13 +2,13 @@
 
 **Read your agent sessions, email and chats on G2. Talk, type on a Bluetooth keyboard, open pictures.**
 
-HUD Desk (formerly Orca Glass, renamed 2026-11-27) connects Even Realities G2 glasses to the Claude Code and Codex sessions on your Windows PC or Mac (with or without Orca), to Gmail or any IMAP/SMTP mailbox, and to Beeper chats. The top row on the glasses switches between Coding, Email and Chat. Agents, mail, chats, voice transcription and the picture reader all run on your PC; the phone and the glasses only display and send.
+HUD Desk (formerly Orca Glass, renamed 2026-11-27) connects Even Realities G2 glasses to the Claude Code and Codex sessions on your Windows PC or Mac (with or without Orca), to Gmail or any IMAP/SMTP mailbox, and to Beeper chats. The top row on the glasses switches between Coding, Email, Messaging, Reader and AI Chat as the bridge offers them. The bridge on your PC handles mail, messages, speech and local models. AI Chat can also use a cloud engine you choose.
 
 This is Eugene's Windows/Android fork of [2ero20ne's Orca Glass](https://github.com/2ero20ne/orca-glass), licensed under MIT. It is developed and tested with the Even Realities app on Android; the Even Hub app has no Android-specific code, but it has not been tried on an iPhone. The plugin ID stays `com.eugene8080.orcaglass`.
 
 ## Availability
 
-As of 2026-11-27 the Even Hub **public build is 1.0.36** (Coding only, connects only to the developer's PC) and the **beta is 1.0.94**. 1.0.94 was submitted for public review on 2026-11-27. Email, Chat, pictures, the keyboard and self-hosting need 1.0.94.
+As of 2026-11-27 the Even Hub **public build is 1.0.36** (Coding only, connects only to the developer's PC) and the **beta is 1.0.94**. 1.0.94 was submitted for public review on 2026-11-27. Email, Messaging, pictures, the keyboard and self-hosting need 1.0.94.
 
 See [current work](TODOS.md), [beta setup and release history](docs/beta-install.md) and the [feature list](store/features.md).
 
@@ -29,10 +29,13 @@ Run the one-command setup, then paste the pairing code into HUD Desk on your pho
 - With a Bluetooth keyboard: compose, reply, reply all, forward, archive, delete, star and undo with Gmail's keys. Drafts show on the glasses; review, then send.
 - Pictures in mail, including newsletter images fetched over HTTPS when you open them (ad and tracking images skipped).
 
-**Chat (Beeper Desktop: WhatsApp, Signal, Telegram and more)**
-- Rows show the day and the app, e.g. `[27Nov/Signal]`; Filter by Network. Chat formatting (lists, quotes, line breaks) shown as plain text.
+**Messaging (Beeper Desktop: WhatsApp, Signal, Telegram and more)**
+- Rows show the day and the app, e.g. `[27Nov/Signal]`; Filter by Network. Conversation formatting (lists, quotes, line breaks) shown as plain text.
 - Voice notes transcribed on the PC (FunASR, tuned for Cantonese). Translate puts English on the row under each foreign line, through a local Ollama model.
 - Photos open on the glasses.
+
+**[AI Chat](docs/ai-chat.md)**
+- Start a standalone chat or ask about a Reader document, email thread or Messaging conversation. Choose local Ollama, Claude, Codex, Cursor, OpenRouter or Gemini, then use voice or type on the phone. Chat history stays on the bridge PC.
 
 **Pictures**
 - AI Labels: the local AI reads every printed line of a chart, infographic or screenshot and HUD Desk draws it back in place in Scientifica 5x11, so titles, ticks and notes become readable. [How it works](docs/pictures.md)
@@ -76,8 +79,8 @@ Native 576 × 288 simulator captures of beta 1.0.91 (Coding list and charts: 1.0
 | ![Usage bars](store/screenshots/11-usage.png) | ![AI Readout](store/screenshots/12-ai-readout.png) | |
 | **Chart on the G2** | **Chart: AI Labels** | **Chart: AI Readout** |
 | ![Chart on the G2](store/screenshots/19-chart-picture.png) | ![Chart: AI Labels](store/screenshots/21-chart-labels.png) | ![Chart: AI Readout](store/screenshots/20-chart-readout.png) |
-| **Chat** | **Filter by Network** | **Chat translation** |
-| ![Chat](store/screenshots/13-chat.png) | ![Filter by Network](store/screenshots/14-chat-networks.png) | ![Chat translation](store/screenshots/15-chat-translate.png) |
+| **Messaging** | **Filter by Network** | **Message translation** |
+| ![Messaging](store/screenshots/13-chat.png) | ![Filter by Network](store/screenshots/14-chat-networks.png) | ![Message translation](store/screenshots/15-chat-translate.png) |
 | **Keyboard keys** | **Compare backgrounds** | **Compare fonts** |
 | ![Keyboard keys](store/screenshots/16-keys.png) | ![Compare backgrounds](store/screenshots/17-backgrounds.png) | ![Compare fonts](store/screenshots/18-compare-fonts.png) |
 
@@ -85,7 +88,7 @@ The simulator omits OS contextual entries. See [store listing notes](store/listi
 
 ## Development
 
-Requirements: Node.js 22+. The development build's Coding module supports Orca or [plain Claude Code and Codex CLI sessions](docs/local-agents.md). Voice needs local Whisper. Email needs a Gmail OAuth client ([docs/email.md](docs/email.md)); Chat needs Beeper Desktop with its API on ([docs/chat.md](docs/chat.md)); pictures and voice notes need ffmpeg; Translate and AI Readout need Ollama with a vision-capable model. Windows is the primary verified environment; macOS setup is documented separately. The installed beta and earlier Quick Tunnel prototype use different network routes.
+Requirements: Node.js 22+. The development build's Coding module supports Orca or [plain Claude Code and Codex CLI sessions](docs/local-agents.md). Voice needs local Whisper. Email needs a Gmail OAuth client ([docs/email.md](docs/email.md)); Messaging needs Beeper Desktop with its API on ([docs/chat.md](docs/chat.md)); pictures and voice notes need ffmpeg; Translate and AI Readout need Ollama with a vision-capable model. Windows is the primary verified environment; macOS setup is documented separately. The installed beta and earlier Quick Tunnel prototype use different network routes.
 
 **Windows**
 

@@ -35,13 +35,21 @@ test('the store description names the menus, views and modules with the app word
   const { exports: i18n } = loadI18n();
   // Words the description uses as the app shows them (app/src/i18n/en.ts). Case is ignored: a
   // sentence may write a menu name in lower case.
-  const KEYS = ['moduleCoding', 'moduleEmail', 'moduleChat', 'imageViewFit', 'imageViewZoom', 'imageViewRead',
+  const KEYS = ['moduleCoding', 'moduleEmail', 'imageViewFit', 'imageViewZoom', 'imageViewRead',
     'imageViewLabels', 'mailFilterLabel', 'chatFilterNetwork', 'backgroundBar', 'backgroundUnderline', 'usageTitle'];
   const words = i18n.dictionaryFor('en');
   const text = read('store/description.txt').toLocaleLowerCase();
   const has = word => text.includes(word.toLocaleLowerCase());
   for (const key of KEYS) {
     assert(has(words[key]), `store/description.txt uses the app's ${key} "${words[key]}" (re-check it against app/src/i18n/en.ts)`);
+  }
+  // Up to the 1.0.133 beta, the published module was named Chat. Feature branches leave
+  // the release metadata in place until release, when the listing must name both modules.
+  const { version } = JSON.parse(read('app/app.json'));
+  const [major, minor, patch] = version.split('.').map(Number);
+  const hasAiChat = major > 1 || major === 1 && (minor > 0 || patch > 133);
+  for (const label of hasAiChat ? [words.moduleChat, words.moduleAi] : ['Chat']) {
+    assert(has(label), `store/description.txt uses the ${version} module label "${label}"`);
   }
   // App brightness: the menu row ('App Brightness: {0}') or the page title.
   const brightness = [words.brightness.replace(/:\s*\{0\}$/, ''), words.brightnessTitle];

@@ -14,7 +14,7 @@ traffic. Both the phone and the bridge connect to a single public origin.
   and body are inside the encrypted request. The relay attaches a random correlation ID to the
   WebSocket frame so it can return the matching encrypted response to the right HTTP caller.
 - After decryption and replay checks, the bridge dispatches to its existing `/healthz` and
-  `/api/` handlers. This also covers Email and Chat. The direct HTTP host gate still applies to
+  `/api/` handlers. This also covers Email, Messaging, Reader and AI Chat. The direct HTTP host gate still applies to
   direct callers. Relayed requests use their own encrypted authentication and enter through an
   in-process adapter. Raw voice PCM travels as bytes. The current image APIs return the panel
   pixels in JSON, and the transport supports binary responses too.

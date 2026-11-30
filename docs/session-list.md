@@ -8,16 +8,16 @@ or # of unread at right top. put the number of unread at the left left next to
 email/chat/sessions/reader. ie the email menu would read [Email 388]  HUD Desk 1.0.120.  1-10 of
 16,454." Worker row0-range.
 
-- Row 0 of every module list: `[<Module> <unread>]` left (`[Email 388]`, `[Chat 3]`, `[Reader 2]`,
+- Row 0 of every module list: `[<Module> <unread>]` left (`[Email 388]`, `[Messaging 3]`, `[Reader 2]`,
   `[Coding 4]`; `[Email]` when nothing is unread), `HUD Desk <version>` centred, and on the right the
   items on this page and how many the list holds, `1-8 of 56` (`app/src/session-list.ts` moduleButton,
   rangeLabel). Items are the module's rows, not the Filter rows above them. 'N sessions' and
   'N unread' are gone from the right; a toast still takes the right side for four seconds.
 - Unread: Coding counts the sessions of the list marked `/` (all pages; the 3 s activity poll counts
-  again and rewrites row 0); Email the unread threads of the label filter; Chat the unread chats of
+  again and rewrites row 0); Email the unread threads of the label filter; Messaging the unread chats of
   the network filter; Reader the documents never opened. More than 9,999 shows as `9,999+`.
 - Totals: Coding the sessions of the list (`codingThreads`: the Sessions setting, then the agent and
-  workspace filters); Reader the bridge's `total`; Email and Chat the bridge's new `total` and
+  workspace filters); Reader the bridge's `total`; Email and Messaging the bridge's new `total` and
   `totalExact` (docs/email.md: the threads of the last `mail.windowDays` days; docs/chat.md: the chats
   of the network filter). When the bridge cannot give the total, still counting (`totalExact`
   false) or a bridge without `total`: `1-8 of many` (Eugene, 2026-11-30, asked and chose; it was
@@ -99,13 +99,13 @@ Native font ... add the font selection to the main menu's context menu too". Wor
 - Choosing: every module list's long-press menu ends with `Font: <name>` (menu id 1004, the reader
   menu's label, widest 208 px in French against the 210 px row). It opens Compare fonts with the '>'
   on the list font; a click uses the font and shows the list in it, a double-click goes back.
-- Drawn in the font: the Coding, Email and Chat lists and the Filter by Agent, Workspace, Label and
+- Drawn in the font: the Coding, Email and Messaging lists and the Filter by Agent, Workspace, Label and
   Network pickers. Not the App Brightness list, the Ctrl+, / Ctrl+P lists or the new-session pickers.
 - Layout (`app/src/fine-text.ts` fineListLayout, fineListBase, fineListTiles): the reader's four
   288x144 tiles over one blank text container that takes the swipes. Rows are laid out outwards from
   y 144, so no row crosses from the top tiles into the bottom ones. Rows on screen: native 10,
   Terminus 6x12 22, Scientifica 5x11 24, every pixel font at least 12. Coding sessions per page:
-  7, 19, 21. Email asks the bridge for up to 20 threads a page. Chat stays at 8 a page: the bridge
+  7, 19, 21. Email asks the bridge for up to 20 threads a page. Messaging stays at 8 a page: the bridge
   fixes that (`bridge/beeper.mjs` PAGE_SIZE). Right labels and the count end on one pixel column.
 - Writes: a cursor move sends the one tile that changed (two when it crosses y 144), the cursor's
   tile first. Swipes that arrive during a write are drawn together in the next one, and the rest of
@@ -123,7 +123,7 @@ Native font ... add the font selection to the main menu's context menu too". Wor
 ## Read marks (2026-11-27, beta 1.0.95)
 
 Eugene: Orca shows a bell for unread sessions and a dot for read ones; Coding should use `/` for
-unread and `-` for read, like Email and Chat. Marks now: `/` unread, `-` read, the moving dot while
+unread and `-` for read, like Email and Messaging. Marks now: `/` unread, `-` read, the moving dot while
 working, `?` unknown. Logic: `app/src/coding-read.ts`.
 
 - Orca rows (terminals and Orca chats) carry Orca's own read state from `orca worktree ps`
