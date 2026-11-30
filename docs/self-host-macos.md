@@ -40,7 +40,7 @@ awake and connected to Tailscale when you want to use HUD Desk.
 
 Use `bash scripts/setup-macos.sh --dry-run` to preview the steps. Add
 `--voice` to set up local voice transcription. The optional
-[Email](email-providers.md) and [Chat](chat.md) guides cover account setup.
+[Email](email-providers.md) and [Messaging](chat.md) guides cover account setup.
 
 ## Pair the phone
 

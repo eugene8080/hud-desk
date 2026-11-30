@@ -16,8 +16,9 @@ import {
   type EvenAppBridge,
   type EvenHubEvent,
 } from '@evenrealities/even_hub_sdk';
-import { api, currentBase, setApiLang, setConnection, setDemo, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type Thread, type Usage, type Workspace } from './api';
+import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type AiDetail, type AiEngineId, type AiItem, type AiSummary, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type Thread, type Usage, type Workspace } from './api';
 import { parseCode, parseOrigin, resolveBase, type Pairing } from './pairing';
+import { aiColumns, aiContinue, aiEngineRows, aiError, aiStatusModel, aiTitle, aiTranscript } from './ai-chat';
 import { applyPage, getLang, LANG_AUTO, parseLangPref, resolveLang, setLang, t as tr, type LangPref } from './i18n';
 import { clipBytes, tailBytes, textSections, readerPages, latestResponseStart, choiceNumber, readerContent, glassTextWidth, type ReaderPage } from './text';
 import { readerStatus, statusPixels, SPINNER, workingLabels } from './reader-status';
@@ -100,7 +101,8 @@ let sessionCursorWrites: Promise<void> = Promise.resolve();
 let modules: GlassModule[] = ['coding'];
 let activeModule: GlassModule = 'coding';
 const positions: Record<GlassModule, ModulePosition> = {
-  coding: { page: 0, cursor: 0 }, email: { page: 0, cursor: 0 }, chat: { page: 0, cursor: 0 }, reader: { page: 0, cursor: 0 },
+  coding: { page: 0, cursor: 0 }, email: { page: 0, cursor: 0 }, chat: { page: 0, cursor: 0 },
+  reader: { page: 0, cursor: 0 }, ai: { page: 0, cursor: 0 },
 };
 let moduleTimer: ReturnType<typeof setTimeout> | undefined;
 let moduleRevision = 0;
@@ -110,6 +112,7 @@ let chat: Chat;
 // Reader (2026-11-30): its list and the engines the bridge offers (capabilities.readerEngines).
 const readerDocs = new Reader();
 let voiceAvailable = false;
+let aiSupported = false;
 let moduleStorageWrites = Promise.resolve();
 let mailStorageWrites = Promise.resolve();
 let mailFilterRevision = 0;
@@ -291,7 +294,15 @@ function selectThread(t: Thread | null) {
   if (selectedThread?.handle !== t?.handle) void bridge.setLocalStorage('open-thread', t?.handle || '');
   selectedThread = t;
   setReplyTarget(t ? { key: t.handle, label: tr('replyTo', t.title, t.handle.slice(-8)), readOnly: t.readOnly,
-    send: async text => { await api.say(t.handle, text); } } : null);
+    send: async text => { await sayToThread(t, text); } } : null);
+}
+
+async function sayToThread(thread: Thread, text: string) {
+  try { await api.say(thread.handle, text); }
+  catch (error) {
+    if (isAiHandle(thread.handle)) throw new Error(aiError((error as Error).message));
+    throw error;
+  }
 }
 
 // Reader body is 560px wide with no padding. 560px rows fit in the simulator; keep
@@ -304,7 +315,8 @@ let chatTranslate = false;
 let chatFeatures: ChatFeatures = { transcribe: true, translate: true };
 let orcaAvailable = true;
 const translating = () => chatTranslate && chatFeatures.translate;
-function applyCapabilities(capabilities: { chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean } | null) {
+function applyCapabilities(capabilities: { ai?: AiEngineId[]; chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean } | null) {
+  if (capabilities) applyAiEngines(capabilities.ai);
   if (capabilities) {
     readerDocs.setEngines(capabilities.readerEngines);
     readerDocs.setLinks(capabilities.readerArchive);
@@ -472,7 +484,8 @@ function readerHint(s: TextScreen, seconds: number | null | undefined) {
   if (!s.reader?.coding) return nativeRight(s.reader?.hold
     ? statusRight(null, false, page, text => glassWidth(text) <= HINT.width - 6) : page, HINT.width);
   const left = s.activityState === 'working'
-    ? Math.max(...workingLabels().map(word => glassWidth(statusLeft(`. ${word}...`, s.model))))
+    ? Math.max(...(isAiHandle(s.reader.coding.handle) ? [tr('aiThinking')] : workingLabels())
+      .map(word => glassWidth(statusLeft(`. ${word}...`, s.model))))
     : glassWidth(statusLeft(s.activityLabel || readerStatus('unknown'), s.model));
   const room = Math.min(VOICE.width - 6 - left - 10, HINT.width - 6);
   return nativeRight(statusRight(seconds, !!s.choiceMenu, page, text => glassWidth(text) <= room, !!s.reader.coding.readOnly), HINT.width);
@@ -802,6 +815,10 @@ function readerMenu(screen: TextScreen) {
     ...(readerDocs.files && modules.includes('reader') && screen.reader?.pdfs?.().length
       ? [{ id: OPEN_PDF_MENU_ID, label: tr('readerOpenPdf'), run: (up?: Up) => openPdfFrom(screen, up) }] : []),
     ...(screen.reader instanceof DocReader ? documentMenu(screen, screen.reader) : []),
+    ...(modules.includes('ai') && aiSource(screen)
+      ? [{ id: 1120, label: tr('aiAsk'), run: (up?: Up) => askAi(screen, up) }] : []),
+    ...(screen.reader?.coding && isAiHandle(screen.reader.coding.handle)
+      ? [{ id: 1121, label: tr('readerDelete'), run: (up?: Up) => deleteOpenAi(screen, up) }] : []),
   ];
 }
 
@@ -809,7 +826,7 @@ function readerMenu(screen: TextScreen) {
 // last row opens the next page; a swipe past the first opens the previous one.
 // Both lists wrap: past the first row lands on the last, and the reverse.
 const TEXT_PICKER_ROWS = 10;
-function showTextPicker(reader: TextScreen, labels: string[], selected: number, onPick: (i: number) => unknown, wrap = false, up?: Up) {
+function showTextPicker(reader: Screen, labels: string[], selected: number, onPick: (i: number) => unknown, wrap = false, up?: Up) {
   const pageCount = Math.max(1, Math.ceil(labels.length / TEXT_PICKER_ROWS));
   const open = (page: number, cursor: number): Promise<void> => {
     const start = page * TEXT_PICKER_ROWS;
@@ -1383,6 +1400,7 @@ function cancelModuleSwitch() {
 }
 
 function showModule(mounted?: SessionMenuScreen) {
+  if (activeModule === 'ai') return aiHome(undefined, undefined, mounted);
   if (activeModule === 'reader') return readerHome(undefined, undefined, mounted);
   if (activeModule === 'chat') return chatHome(undefined, undefined, mounted);
   if (activeModule === 'email') return mailHome(undefined, undefined, mounted);
@@ -1867,6 +1885,206 @@ const READER_POLL_MS = 20_000;
 // The documents of the Reader list on screen, by row (row 1 = index 0).
 let readerShownItems: ReaderItem[] = [];
 let readerRetryTimer: ReturnType<typeof setTimeout> | undefined;
+
+// ---- AI Chat ----
+function applyAiEngines(available: AiEngineId[] | undefined) {
+  const hadSupport = aiSupported;
+  aiSupported = available !== undefined;
+  const next = offeredModules([...modules.filter(id => id !== 'ai'), ...(available?.length ? ['ai'] : [])]);
+  if (next.join() !== modules.join() || hadSupport !== aiSupported) { modules = next; phone?.render(); }
+}
+
+type AiSource = { item: AiItem; title: string };
+function aiSource(screen: TextScreen): AiSource | null {
+  const source = screen.reader;
+  if (source instanceof DocReader) return { item: { kind: 'reader', id: source.item.id }, title: source.title };
+  if (source instanceof ChatReader) return { item: { kind: 'chat', id: source.chat.id }, title: source.title };
+  if (source?.mail) return { item: { kind: 'email', account: source.mail.account, id: source.mail.id }, title: source.title };
+  return null;
+}
+
+function aiNotice(error: unknown, back: () => void) {
+  return show({ kind: 'text', title: moduleLabel('ai'), text: aiError((error as Error).message), onBack: back, onClick: back });
+}
+
+async function aiHome(page = positions.ai.page, selected = positions.ai.cursor, mounted?: SessionMenuScreen) {
+  selectThread(null);
+  const owner = current, revision = moduleRevision;
+  const active = () => current === owner && revision === moduleRevision;
+  const back = () => { void aiHome(); };
+  const refresh = { id: 1001, label: tr('refresh'), run: back };
+  const lead: SessionColumns = { marker: '', title: tr('aiNew'), right: '' };
+  try {
+    let result = await api.ai.chats(page);
+    while (page > 0 && !result.items.length && active()) result = await api.ai.chats(--page);
+    if (!active()) return;
+    const rows = result.items;
+    const selectedChat = () => rows[positions.ai.cursor - 2];
+    const columns = [lead, ...rows.map(aiColumns)];
+    await showModuleList('ai', page, selected, {
+      items: columns.map(compactRow), columns,
+      count: rangeLabel(page * BRIDGE_PAGE_SIZE, rows.length, result.total), firstItem: 1,
+      onPreviousPage: page > 0 ? () => aiHome(page - 1, -1) : undefined,
+      onNextPage: result.hasMore ? () => aiHome(page + 1, 2) : undefined,
+      menuActions: [refresh,
+        { id: 1122, label: tr('aiOpenItem'), run: (up?: Up) => {
+          const row = selectedChat();
+          if (row?.item) return openAiItem(row, () => { void Promise.resolve(up ? up() : back()); });
+        } },
+        { id: 1123, label: tr('readerDelete'), run: (up?: Up) => {
+          const row = selectedChat();
+          if (row) return confirmAiDelete(row, () => { void Promise.resolve(up ? up() : back()); }, back);
+        } },
+      ],
+      onPick: index => {
+        if (index === 0) void selectAiEngine(null, back);
+        else if (rows[index - 1]) void openAi(rows[index - 1].id, back);
+      },
+    }, mounted);
+  } catch {
+    if (!mounted && active()) await showModuleList('ai', page, 0, {
+      items: [tr('aiUnavailable')], columns: [{ marker: '', title: tr('aiUnavailable'), right: '' }],
+      headings: [1], menuActions: [refresh], onPick: () => {},
+    });
+  }
+}
+
+async function askAi(screen: TextScreen, up?: Up) {
+  const source = aiSource(screen);
+  if (!source) return;
+  const owner = current;
+  const reply = replyTarget;
+  const back = () => { selectThread(null); setReplyTarget(reply); void show(screen); };
+  const cancel = () => { if (up) void up(); else back(); };
+  try {
+    const result = await api.ai.chats(0, source.item);
+    if (current !== owner) return;
+    if (!result.items.length) return selectAiEngine(source, back, cancel);
+    const showHistory = async (page: number, picked?: number, data?: typeof result) => {
+      const owner = current;
+      const { items, hasMore } = data ?? await api.ai.chats(page, source.item);
+      if (current !== owner) return;
+      let choosing = false;
+      const labels = [tr('aiNew'), ...items.map(aiContinue)];
+      const at = picked ?? 0;
+      await show({
+        kind: 'list', textPicker: true, title: ' ', items: labels, selected: at, paintedSelection: at,
+        onPreviousPage: page > 0 ? () => showHistory(page - 1).catch(error => aiNotice(error, cancel)) : undefined,
+        onNextPage: hasMore ? () => showHistory(page + 1).catch(error => aiNotice(error, cancel)) : undefined,
+        onBack: cancel,
+        onPick: i => {
+          if (choosing) return;
+          choosing = true;
+          if (i === 0) void selectAiEngine(source, back, () => { void showHistory(page).catch(error => aiNotice(error, cancel)); });
+          else if (items[i - 1]) void openAi(items[i - 1].id, back);
+        },
+      });
+    };
+    await showHistory(0, 0, result);
+  } catch (error) { if (current === owner) await aiNotice(error, cancel); }
+}
+
+async function selectAiEngine(source: AiSource | null, back: () => void, cancel = back) {
+  const owner = current;
+  if (!owner) return;
+  try {
+    const { engines } = await api.ai.engines();
+    if (current !== owner) return;
+    const rows = aiEngineRows(engines);
+    if (!rows.length) return aiNotice(new Error('engine unavailable'), cancel);
+    const needsCancel = rows[0].id !== 'local';
+    let choosing = false;
+    const labels = [...(needsCancel ? [tr('cancel')] : []), ...rows.map(row => row.label)];
+    await showTextPicker(owner, labels, 0, i => {
+      if (needsCancel && i === 0) { cancel(); return; }
+      const engine = rows[i - Number(needsCancel)];
+      if (!engine || choosing) return;
+      choosing = true;
+      const picker = current;
+      void api.ai.create(engine.id, source?.item ?? null, source?.title)
+        .then(chat => { if (current === picker) return openAi(chat.id, back, chat); })
+        .catch(error => { if (current === picker) return aiNotice(error, cancel); })
+        .finally(() => { choosing = false; });
+    }, false, cancel);
+  } catch (error) { if (current === owner) await aiNotice(error, cancel); }
+}
+
+async function openAi(id: string, back: () => void, known?: AiDetail) {
+  const owner = current;
+  const goBack = () => { selectThread(null); back(); };
+  try {
+    const chat = known ?? await api.ai.detail(id);
+    if (current !== owner) return;
+    const statusModel = aiStatusModel(chat);
+    let shownModel = '';
+    for (const ch of statusModel) {
+      if (glassWidth(shownModel + ch + '…') > 235) { shownModel += '…'; break; }
+      shownModel += ch;
+    }
+    const t: Thread = { handle: 'ai:' + id, agent: 'ai', title: aiTitle(chat), model: shownModel, state: 'idle' };
+    let initial: AiDetail | undefined = chat;
+    const load = async () => {
+      const snapshot = initial ?? await api.ai.detail(id);
+      initial = undefined;
+      const activityState = snapshot.working ? 'working' : 'waiting';
+      const text = aiTranscript(snapshot);
+      return { text, conversationText: text, model: t.model, activityState, reportedSeconds: snapshot.elapsedSeconds,
+        activityLabel: readerStatus(activityState, 0, 0, true) };
+    };
+    const source = { title: t.title, coding: t, load,
+      hold: voiceAvailable ? () => { void record({ thread: t }, true); } : undefined };
+    const screen = await openReader(source, goBack);
+    if (screen && current === screen) selectThread(t);
+  } catch (error) { if (current === owner) await aiNotice(error, goBack); }
+}
+
+async function openAiItem(chat: AiSummary, back: () => void) {
+  const owner = current, item = chat.item;
+  if (!item) return;
+  try {
+    if (item.kind === 'reader') {
+      const { item: doc } = await api.reader.item(item.id);
+      if (current === owner) {
+        if (readerDocs.opensOnActions(doc) || doc.status === 'waiting') throw new Error('source unavailable');
+        await openDocument(doc, back);
+      }
+    } else if (item.kind === 'email') {
+      await openMail({ account: item.account, id: item.id, subject: chat.title, from: '', date: 0, unread: false, count: 0 }, back);
+    } else {
+      await openChat({ id: item.id, title: chat.title, unread: false, unreadCount: 0, readOnly: true, date: 0, network: '' }, back);
+    }
+  } catch (error) { if (current === owner) await aiNotice(error, back); }
+}
+
+function confirmAiDelete(chat: AiSummary, back: () => void, deleted: () => void) {
+  const lead = [tr('aiDeleteQuestion'), ...byteRows(aiTitle(chat), 48, 2), ''];
+  const yes = lead.length, no = yes + 1;
+  let deleting = false;
+  return show({
+    kind: 'list', textPicker: true, title: ' ', items: [...lead, tr('readerDeleteYes'), tr('readerDeleteNo')],
+    headings: lead.map((_, i) => i), selected: no, paintedSelection: no,
+    onBack: back, onPick: i => {
+      if (i !== yes) { if (i === no) back(); return; }
+      if (deleting) return;
+      deleting = true;
+      const owner = current;
+      void api.ai.delete(chat.id).then(() => {
+        moduleCache.delete('ai');
+        if (current === owner) deleted();
+      }).catch(error => { if (current === owner) return aiNotice(error, back); }).finally(() => { deleting = false; });
+    },
+  });
+}
+
+async function deleteOpenAi(screen: TextScreen, up?: Up) {
+  const owner = current;
+  const back = () => { if (up) void up(); else void show(screen); };
+  try {
+    const chat = await api.ai.detail(screen.reader!.coding!.handle.slice(3));
+    if (current === owner) return confirmAiDelete(chat, back, screen.onBack ?? back);
+  } catch (error) { if (current === owner) await aiNotice(error, back); }
+}
+
 async function readerHome(page = positions.reader.page, selected = positions.reader.cursor, mounted?: SessionMenuScreen) {
   clearTimeout(readerRetryTimer);
   selectThread(null);
@@ -1929,8 +2147,8 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
 
 // A document in the shared reader, on the page holding its saved place (Email's path: no turn
 // backgrounds). Every page turn saves the place (DocReader, debounced); leaving saves it at once.
-async function openDocument(item: ReaderItem) {
-  visit({ key: `reader:${item.id}`, label: readerTitle(item), module: 'reader', open: () => openDocument(item) }, true);
+async function openDocument(item: ReaderItem, returnTo?: () => void) {
+  if (!returnTo) visit({ key: `reader:${item.id}`, label: readerTitle(item), module: 'reader', open: () => openDocument(item) }, true);
   // A failed link with no text: its reason and Fetch again / Save to Wayback…, not an empty page.
   if (readerDocs.opensOnActions(item)) return showFailedLink(item);
   // A PDF waiting for the user's choice of engine (2026-11-30, 'Ask each time'): the choice page.
@@ -1943,7 +2161,7 @@ async function openDocument(item: ReaderItem) {
   // Coding and Chat it starts voice input; the long-press menu is the firmware's other gesture).
   // (Not hold: a reader with hold shows the voice hint in its status row.)
   doc.onHold = () => { const page = current; void askDelete(item, () => page ? show(page) : readerHome()); };
-  const back = () => { void doc.flush(); return readerHome(); };
+  const back = () => { void doc.flush(); return returnTo ? returnTo() : readerHome(); };
   try {
     const screen = await openReader(doc, back);
     // Opening marks the document opened (afterDisplay): the cached rows are out of date.
@@ -2553,14 +2771,14 @@ async function openReader<T extends ReaderContent>(source: ReaderSource<T> & { c
   return screen;
 }
 
-async function openMail(thread: MailThread) {
-  visit({ key: `mail:${thread.account}:${thread.id}`, label: `${thread.from} - ${thread.subject}`.replace(/\s+/g, ' '), module: 'email', open: () => openMail(thread) }, true);
+async function openMail(thread: MailThread, returnTo?: () => void) {
+  if (!returnTo) visit({ key: `mail:${thread.account}:${thread.id}`, label: `${thread.from} - ${thread.subject}`.replace(/\s+/g, ' '), module: 'email', open: () => openMail(thread) }, true);
   const owner = current;
   const revision = moduleRevision;
-  const back = () => mailHome();
+  const back = returnTo ?? (() => mailHome());
   const unread = thread.unread;
   try {
-    await openReader(mail.reader(thread), back, () => { openPageImage(current); });
+    await openReader(mail.reader(thread, !returnTo), back, () => { openPageImage(current); });
     if (unread && !thread.unread) void phone?.refreshLabels();
   }
   catch {
@@ -2568,11 +2786,11 @@ async function openMail(thread: MailThread) {
   }
 }
 
-async function openChat(item: ChatItem) {
-  visit({ key: `chat:${item.id}`, label: item.title, module: 'chat', open: () => openChat(item) }, true);
+async function openChat(item: ChatItem, returnTo?: () => void) {
+  if (!returnTo) visit({ key: `chat:${item.id}`, label: item.title, module: 'chat', open: () => openChat(item) }, true);
   const owner = current;
   const revision = moduleRevision;
-  const back = () => chatHome();
+  const back = returnTo ?? (() => chatHome());
   let outcome: 'chatSent' | 'chatNotSent' | undefined;
   const hold = voiceAvailable && !item.readOnly ? () => {
     void record({ reply: async text => (await api.chat.send(item.id, text)).ok,
@@ -2597,7 +2815,7 @@ async function openChat(item: ChatItem) {
     });
     // Opening an unread chat on the glasses marks it read in Beeper (Eugene, 2026-11-27), once,
     // after it is on screen; a failure shows in the status row and the chat stays unread.
-    if (screen && item.unread) {
+    if (screen && item.unread && !returnTo) {
       void Promise.resolve().then(() => api.chat.read(item.id)).then(result => {
         if (!result.ok) throw new Error('Mark read failed');
         item.unread = false;
@@ -2946,7 +3164,6 @@ const recentPlaces: Place[] = [];
 const visited: Place[] = [];
 let visitedAt = -1;
 let restoringPlace = false;
-const MODULE_TAG = { coding: 'Coding', email: 'Email', chat: 'Chat', reader: 'Reader' } as const;
 
 // Conversations go to the recent list; conversations and module lists go to the history.
 function visit(place: Place, conversation: boolean) {
@@ -3049,6 +3266,10 @@ async function quickOpenItems(): Promise<FinderItem[]> {
     const pages = await Promise.all([0, 1, 2, 3, 4].map(page => readerDocs.list(page).catch(() => null)));
     return pages.flatMap(page => page?.items ?? []).map(item => ({ label: readerTitle(item), run: () => openDocument(item) }));
   }
+  if (activeModule === 'ai') {
+    const pages = await Promise.all([0, 1, 2, 3, 4].map(page => api.ai.chats(page).catch(() => null)));
+    return pages.flatMap(page => page?.items ?? []).map(item => ({ label: aiTitle(item), run: () => openAi(item.id, () => { void aiHome(); }) }));
+  }
   return (await api.threads()).map(t => ({ label: `${t.title} [${sessionAgentLabel(t.workspaceName || '', t.agent).replace(/^\[|\]$/g, '')}]`, run: () => thread(t) }));
 }
 
@@ -3093,7 +3314,7 @@ function showRecent(start: number, up?: Up, from: Screen | null = current): Prom
   const origin = from;
   const at = Math.min(start, places.length - 1);
   const screen: Screen = {
-    kind: 'list', textPicker: true, title: ' ', items: places.map(p => `[${MODULE_TAG[p.module]}] ${p.label}`), selected: at, paintedSelection: at,
+    kind: 'list', textPicker: true, title: ' ', items: places.map(p => `[${moduleLabel(p.module)}] ${p.label}`), selected: at, paintedSelection: at,
     // Past either end the cursor wraps, as VS Code's Ctrl+Tab does.
     onNextPage: places.length > 1 ? () => showRecent(0, up, origin) : undefined,
     onPreviousPage: places.length > 1 ? () => showRecent(places.length - 1, up, origin) : undefined,
@@ -3176,8 +3397,8 @@ function ideKey(ev: KeyboardEvent): boolean {
     // Ctrl+E: the same recent list without holding Ctrl (j/k or arrows move, Enter opens).
     case 'e': void showRecent(1); return true;
     case 'f': startFind(); return true;
-    case '1': case '2': case '3': case '4': {
-      const module = (['coding', 'email', 'chat', 'reader'] as const)[Number(key) - 1];
+    case '1': case '2': case '3': case '4': case '5': {
+      const module = (['coding', 'email', 'chat', 'reader', 'ai'] as const)[Number(key) - 1];
       if (modules.includes(module)) void choosePhoneModule(module);
       return true;
     }
@@ -3195,6 +3416,7 @@ function ideKey(ev: KeyboardEvent): boolean {
     case 'n':
       if (activeModule === 'coding' && orcaAvailable) { enterPage('newSession'); void newSession(); }
       else if (activeModule === 'email') void startMailDraft('new');
+      else if (s.kind === 'list' && s.module === 'ai') void selectAiEngine(null, () => { void aiHome(); });
       return true;
   }
   return false;
@@ -3354,12 +3576,13 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
   clearInterval(statusAnimation);
   if (screen?.kind !== 'text' || !screen.reader?.coding) return;
   const t = screen.reader.coding;
+  const ai = isAiHandle(t.handle);
   screen.statusStartedAt ??= Date.now();
   let animating = false;
   statusAnimation = setInterval(async () => {
     if (animating || current !== screen || screen.activityState !== 'working') return;
     animating = true;
-    const label = readerStatus('working', screen.statusFrame = (screen.statusFrame || 0) + 1, Date.now() - screen.statusStartedAt!);
+    const label = readerStatus('working', screen.statusFrame = (screen.statusFrame || 0) + 1, Date.now() - screen.statusStartedAt!, ai);
     try {
       const accepted = await writePanel(label, () => current === screen && screen.activityState === 'working');
       if (accepted && current === screen) screen.activityLabel = label;
@@ -3370,7 +3593,9 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
   const tick = async () => {
     if (reading || current !== screen) return;
     reading = true;
-    const activity = await api.activity(t.handle).catch(e => {
+    const chat = ai ? await api.ai.detail(t.handle.slice(3)).catch(() => null) : null;
+    const activity = ai ? { state: chat?.working ? 'working' : chat ? 'waiting' : 'unknown', elapsedSeconds: chat?.elapsedSeconds }
+      : await api.activity(t.handle).catch(e => {
       diag(`Activity request failed: ${(e as Error).message}`);
       return { state: 'unknown', elapsedSeconds: null };
     });
@@ -3388,7 +3613,7 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
       try { await inputHint(); } catch (e) { diag((e as Error).message); }
       if (current !== screen) { reading = false; return; }
     }
-    const label = readerStatus(activity.state, screen.statusFrame || 0, Date.now() - screen.statusStartedAt!);
+    const label = readerStatus(activity.state, screen.statusFrame || 0, Date.now() - screen.statusStartedAt!, ai);
     if (screen.activityLabel !== label) {
       try {
         const accepted = await writePanel(label, () => current === screen);
@@ -3396,6 +3621,16 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
       } catch (e) { diag((e as Error).message); }
     }
     if (current !== screen) { reading = false; return; }
+    if (ai) {
+      try {
+        if (chat && !screen.reading) {
+          const text = aiTranscript(chat);
+          if (text !== screen.text) await updateText(screen.title, text);
+        }
+      } catch (e) { diag((e as Error).message); }
+      finally { reading = false; }
+      return;
+    }
     // Choice prompts live in the terminal UI, not saved chat. Check them even
     // when history is selected, without rebuilding or moving a paused reader.
     const snapshot = await api.thread(t.handle).catch(() => null);
@@ -3580,7 +3815,7 @@ async function record(target: VoiceTarget, hold = false) {
         const value = choiceNumber(text);
         if (!value || !choiceMenu.options.some(o => o.value === value)) throw new Error(tr('sayOptionNumber'));
         await api.choice(target.thread.handle, choiceMenu.id, value);
-      } else await api.say(target.thread.handle, text);
+      } else await sayToThread(target.thread, text);
       await closeVoice();
       if ('reply' in target && background.kind === 'text' && current === background) void refreshReader(background);
     } catch (e) {
@@ -4017,6 +4252,11 @@ async function openSavedOrHome(connection: Connection, known?: Thread[]) {
   if (modules.includes('email') && !demoConnection) scheduleMailPreload(MAIL_PRELOAD_FIRST_MS);
   chatTranslate = await bridge.getLocalStorage(CHAT_TRANSLATE_KEY) === 'en';
   phone?.connection(connection);
+  if (activeModule === 'ai') {
+    const handle = await bridge.getLocalStorage('open-thread');
+    if (handle && isAiHandle(handle)) return openAi(handle.slice(3), () => aiHome());
+    return aiHome();
+  }
   if (activeModule === 'email') return mailHome();
   if (activeModule === 'chat') return chatHome();
   if (activeModule === 'reader') return readerHome();
@@ -4058,7 +4298,8 @@ function redrawForLanguage() {
   if (s.kind === 'list' && (s.workspacePicker || s.agentPicker)) { refreshGlasses(); return; }
   if (s.kind === 'text' && s.usagePage) { void usage(); return; }
   if (s.kind === 'text' && s.reader && !s.voice) {
-    s.activityLabel = s.reader.statusText?.() ?? readerStatus(s.activityState || 'unknown', s.statusFrame || 0, Date.now() - (s.statusStartedAt ?? Date.now()));
+    s.activityLabel = s.reader.statusText?.() ?? readerStatus(s.activityState || 'unknown', s.statusFrame || 0,
+      Date.now() - (s.statusStartedAt ?? Date.now()), !!s.reader.coding && isAiHandle(s.reader.coding.handle));
     s.fineLabel = undefined;
     void show(s).catch(e => diag((e as Error).message));
   }
@@ -4103,6 +4344,8 @@ async function main() {
   }
   useLang(pref);
   phone = createPhone({
+    aiSupported: () => aiSupported,
+    updateAiEngines: applyAiEngines,
     modules: () => ({ offered: modules, selected: activeModule }),
     setModule: choosePhoneModule,
     mailLabels: () => mail?.labelGroups(true) ?? Promise.resolve([]),

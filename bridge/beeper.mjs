@@ -385,7 +385,8 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
         if (!pending) {
           if (translating.size >= 4) throw new BeeperError('translation-busy', 503);
           if (!localModelName(config.translationModel)) throw new BeeperError('translation-model', 502);
-          pending = translateEnglish(config.translationModel, entries.map(entry => entry.source), ollamaTransport)
+          const run = () => translateEnglish(config.translationModel, entries.map(entry => entry.source), ollamaTransport);
+          pending = (imaging?.modelQueue ? imaging.modelQueue.add(run).promise : run())
             .catch(() => { throw new BeeperError('translation-failed', 502); })
             .finally(() => translating.delete(key));
           translating.set(key, pending);
@@ -448,5 +449,6 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
     catch (error) { throw error instanceof BeeperError ? error : new BeeperError('pdf-unavailable', 502); }
     return { name: row.message.pdfs[file].name, bytes };
   }
-  return { routes, features, pdf, pdfKey, close: () => { closed = true; clearInterval(timer); speech.close?.(); } };
+  return { routes, features, pdf, pdfKey, cachedChat: id => chats.read({ items: new Map() }).items.get(id),
+    close: () => { closed = true; clearInterval(timer); speech.close?.(); } };
 }

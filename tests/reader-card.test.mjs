@@ -19,11 +19,11 @@ const transpile = name => ts.transpileModule(readFileSync(new URL(`../app/src/${
 const load = (name, context) => { const exports = {}; vm.runInNewContext(transpile(name), { exports, ...context }); return exports; };
 
 // The phone page's modules, each with its own imports; the DOM ones on `document`.
-function phoneModule(document, timers) {
+function phoneModule(document, timers, fakeApi = {}) {
   const canvas = { createElement: () => ({ getContext: () => ({ font: '', measureText: value => ({ width: value.length * 10 }) }) }) };
   const text = load('text.ts', { TextEncoder });
   const list = load('session-list.ts', { __APP_VERSION__: '1.0.126', TextEncoder, document: canvas, require: name => (name === './i18n' ? i18n : text) });
-  const api = { api: {} };
+  const api = { api: fakeApi };
   const mail = load('mail.ts', { require: name => ({ './i18n': i18n, './session-list': list, './api': api })[name] });
   const chat = load('chat.ts', { require: name => ({ './i18n': i18n, './mail': mail, './api': api, './session-list': list })[name] });
   const modules = {
@@ -32,8 +32,10 @@ function phoneModule(document, timers) {
     './usage-reset': load('usage-reset.ts', { require: () => i18n }),
     './reader-module': load('reader-module.ts', { TextEncoder, require: name => ({ './i18n': i18n, './api': api, './chat': chat, './session-list': list })[name] }),
     './reader-send': load('reader-send.ts', { document, navigator: {}, require: () => i18n }),
+    './ai-chat': load('ai-chat.ts', { require: () => i18n }),
   };
   return load('phone.ts', { document, navigator: {}, window: document.defaultView, TextEncoder,
+    HTMLInputElement: document.defaultView.HTMLInputElement,
     setTimeout: (fn, delay) => { timers.push({ fn, delay }); return timers.length; }, clearTimeout: () => {}, setInterval: () => 0,
     require: name => modules[name] });
 }
@@ -44,13 +46,20 @@ const doc = extra => ({ id: 'doc', title: 'Doc', kind: 'pdf', source: 'folder', 
 
 // extra: more phone deps (2026-11-30: the 'PDF conversion' setting, the engines a document offers).
 function card({ items = [doc({ id: 'doc-handbook', title: 'Trail handbook' }), doc({ id: 'doc-journal', title: 'Field journal', kind: 'article', source: 'link', engine: 'readability' })],
-  files = false, uploadError = null, extra = {} } = {}) {
+  files = false, uploadError = null, extra = {}, fakeApi = {} } = {}) {
   const { document } = parseHTML(INDEX);
   // linkedom's <select> has a read-only value; the Settings card writes it.
-  for (const select of document.querySelectorAll('select')) {
+  const mockValue = select => {
     let value = '';
     Object.defineProperty(select, 'value', { get: () => value, set: next => { value = String(next); }, configurable: true });
-  }
+  };
+  for (const select of document.querySelectorAll('select')) mockValue(select);
+  const make = document.createElement.bind(document);
+  document.createElement = (tag, options) => {
+    const element = make(tag, options);
+    if (tag === 'select') mockValue(element);
+    return element;
+  };
   const timers = [];
   const calls = { list: 0, delete: [], open: [], upload: [], convert: [], setting: [] };
   const deps = new Proxy({
@@ -70,7 +79,7 @@ function card({ items = [doc({ id: 'doc-handbook', title: 'Trail handbook' }), d
     },
     ...extra,
   }, { get: (target, key) => (key in target ? target[key] : () => undefined) });
-  const phone = phoneModule(document, timers).createPhone(deps);
+  const phone = phoneModule(document, timers, fakeApi).createPhone(deps);
   phone.connection({ state: 'connected', ms: 10 });
   const rows = () => [...document.querySelectorAll('#docs-list .doc')];
   const row = title => rows().find(r => r.querySelector('.doc-title')?.textContent === title);
@@ -78,6 +87,84 @@ function card({ items = [doc({ id: 'doc-handbook', title: 'Trail handbook' }), d
   const click = node => node.dispatchEvent(new document.defaultView.Event('click'));
   return { document, phone, timers, calls, items, rows, row, button, click, status: () => document.getElementById('docs-status').textContent };
 }
+
+test('AI Chat Settings offers installed models and masks OpenRouter and Gemini keys while showing their sources', async () => {
+  const calls = [], available = [];
+  const engines = [
+    { id: 'local', model: 'fixture:32k', models: ['fixture:32k', 'fixture:64k'], available: true },
+    { id: 'claude', model: 'sonnet', models: ['sonnet', 'opus', 'haiku'], available: true },
+    { id: 'codex', model: 'fixture-codex', models: ['fixture-codex'], available: true },
+    { id: 'cursor', model: 'auto', models: [], available: true },
+    { id: 'openrouter', model: '', models: [], available: false },
+    { id: 'gemini', model: 'gemini-flash-latest', models: [], available: true },
+  ];
+  const keySources = { openrouter: null, gemini: 'file' };
+  const answer = () => ({ engines, keySources });
+  const fakeApi = { ai: {
+    settings: async () => answer(),
+    setSettings: async patch => {
+      calls.push(JSON.parse(JSON.stringify(patch)));
+      if ('openRouterKey' in patch) keySources.openrouter = patch.openRouterKey ? 'phone' : null;
+      if ('geminiKey' in patch) keySources.gemini = patch.geminiKey ? 'phone' : 'file';
+      for (const [id, model] of Object.entries(patch.models ?? {})) engines.find(engine => engine.id === id).model = model;
+      const routed = engines.find(engine => engine.id === 'openrouter');
+      routed.available = !!keySources.openrouter && !!routed.model;
+      return answer();
+    },
+    cursorModels: async () => { engines[3].models = ['auto', 'fixture-cursor']; return answer(); },
+    geminiModels: async () => { engines[5].models = ['gemini-flash-latest', 'gemini-fixture']; return answer(); },
+  } };
+  const c = card({ extra: { aiSupported: () => true, updateAiEngines: ids => available.push([...ids]) }, fakeApi });
+  c.click(c.document.getElementById('tab-settings'));
+  await settle();
+  const panel = c.document.getElementById('ai-card');
+  assert.equal(panel.hidden, false);
+  const byEngine = id => c.document.getElementById('ai-model-' + id);
+  assert.deepEqual([...byEngine('local').querySelectorAll('option')].map(option => option.value), ['fixture:32k', 'fixture:64k']);
+  byEngine('local').value = 'fixture:64k';
+  c.click(c.button(byEngine('local').parentElement, 'Save'));
+  await settle();
+  c.click(c.button(panel, 'Load Cursor models'));
+  await settle();
+  assert.equal(c.document.querySelector('#ai-model-cursor-list option[value="fixture-cursor"]').value, 'fixture-cursor');
+  byEngine('openrouter').value = 'fixture/model';
+  c.click(c.button(byEngine('openrouter').parentElement, 'Save'));
+  await settle();
+  const keyField = name => panel.querySelector(`input[type=password][aria-label="${name}"]`);
+  let key = keyField('OpenRouter API key');
+  key.value = 'fixture-secret';
+  c.click(c.button(key.parentElement, 'Save'));
+  assert.equal(key.value, '');
+  await settle();
+  key = keyField('OpenRouter API key');
+  assert.match(panel.textContent, /OpenRouter API key · saved from phone/);
+  assert.equal(key.value, '');
+  assert.doesNotMatch(panel.outerHTML, /fixture-secret/);
+  assert.deepEqual(available.at(-1), ['local', 'claude', 'codex', 'cursor', 'openrouter', 'gemini']);
+  c.click(c.button(panel, 'Remove key'));
+  await settle();
+  assert.equal(c.button(panel, 'Remove key'), undefined);
+  assert.match(panel.textContent, /Gemini API key · using PC file/);
+  c.click(c.button(panel, 'Load Gemini models'));
+  await settle();
+  assert.deepEqual([...byEngine('gemini').querySelectorAll('option')].map(option => option.value), ['gemini-flash-latest', 'gemini-fixture']);
+  byEngine('gemini').value = 'gemini-fixture';
+  c.click(c.button(byEngine('gemini').parentElement, 'Save'));
+  await settle();
+  key = keyField('Gemini API key');
+  key.value = 'fixture-gemini-secret';
+  c.click(c.button(key.parentElement, 'Save'));
+  await settle();
+  assert.match(panel.textContent, /Gemini API key · saved from phone/);
+  assert.doesNotMatch(panel.outerHTML, /fixture-gemini-secret/);
+  c.click(c.button(panel, 'Remove key'));
+  await settle();
+  assert.match(panel.textContent, /Gemini API key · using PC file/);
+  assert.deepEqual(calls, [{ models: { local: 'fixture:64k' } }, { models: { openrouter: 'fixture/model' } },
+    { openRouterKey: 'fixture-secret' }, { openRouterKey: null }, { models: { gemini: 'gemini-fixture' } },
+    { geminiKey: 'fixture-gemini-secret' }, { geminiKey: null }]);
+  assert.ok(!available.at(-1).includes('openrouter'));
+});
 
 test('Delete on the phone asks Yes/No in place (the Recycle Bin named for a PC file); No keeps it; Yes deletes and reads the list again', async () => {
   const c = card();

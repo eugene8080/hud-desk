@@ -68,6 +68,19 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, tim
 }
 
 export type Thread = { handle: string; title: string; agent: string; state: 'idle' | 'busy' | 'unknown'; workspaceId?: string; workspaceName?: string; workspaceLabel?: string; lastOutputAt?: number; unread?: boolean; activityAt?: number; hermesGroup?: 'bot' | 'session' | 'job'; readOnly?: boolean; model?: string };
+// AI Chat, under the same authenticated private routes as Reader, Email and Messaging.
+// A POST to messages accepts one question. Poll detail for the answer or a localized error code.
+export type AiEngineId = 'local' | 'claude' | 'codex' | 'cursor' | 'openrouter' | 'gemini';
+export type AiKeySource = 'phone' | 'file' | null;
+export type AiEngine = { id: AiEngineId; model: string; models: string[]; available: boolean };
+export type AiItem = { kind: 'reader' | 'chat'; id: string } | { kind: 'email'; account: string; id: string };
+export type AiSummary = { id: string; item: AiItem | null; title: string; engine: AiEngineId; model: string; updatedAt: number };
+export type AiDetail = AiSummary & { history: { role: 'user' | 'assistant'; content: string }[];
+  working: boolean; elapsedSeconds: number | null; pending?: string; error?: string; failedQuestion?: string };
+export type AiSettings = { engines: AiEngine[]; keySources: Record<'openrouter' | 'gemini', AiKeySource> };
+export type AiSettingsUpdate = { models?: Partial<Record<AiEngineId, string>>; openRouterKey?: string | null; geminiKey?: string | null };
+export const isAiHandle = (handle: string) => handle.startsWith('ai:');
+const aiPath = (id: string) => '/api/ai/chats/' + encodeURIComponent(id);
 export type ChoiceMenu = { id: string; question: string; options: { value: string; label: string; description?: string }[] };
 export type Provider = { id: string; models: string[]; ok: boolean; note: string };
 export type Workspace = { id: string; name: string; lastActivityAt?: number; hermes?: 'bot' | 'session' | 'job' };
@@ -178,7 +191,19 @@ export type ReaderCloudProxy = { proxy: string | null; from: 'config' | 'claude-
 export type ReaderSettings = { ok?: boolean; pdfEngine: ReaderPdfSetting; options: ReaderPdfSetting[]; cloudProxy?: ReaderCloudProxy };
 
 export const api = {
-  capabilities: () => call<{ voice: boolean; modules?: string[]; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }> }>('GET', '/api/capabilities'),
+  capabilities: () => call<{ voice: boolean; modules?: string[]; ai?: AiEngineId[]; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }> }>('GET', '/api/capabilities'),
+  ai: {
+    engines: () => call<{ engines: AiEngine[] }>('GET', '/api/ai/engines'),
+    settings: () => call<AiSettings>('GET', '/api/ai/settings'),
+    setSettings: (patch: AiSettingsUpdate) => call<AiSettings>('POST', '/api/ai/settings', patch),
+    cursorModels: () => call<AiSettings>('POST', '/api/ai/engines/cursor/models', {}, 40_000),
+    geminiModels: () => call<AiSettings>('POST', '/api/ai/engines/gemini/models', {}, 40_000),
+    chats: (page = 0, item?: AiItem) => call<{ items: AiSummary[]; total: number; hasMore: boolean }>('GET',
+      '/api/ai/chats?' + new URLSearchParams({ page: String(page), ...(item && { item: JSON.stringify(item) }) })),
+    create: (engine: AiEngineId, item: AiItem | null, title?: string) => call<AiDetail>('POST', '/api/ai/chats', { engine, item, title }),
+    detail: (id: string) => call<AiDetail>('GET', aiPath(id)),
+    delete: (id: string) => call<{ ok: true }>('POST', aiPath(id) + '/delete', {}),
+  },
   reader: {
     list: (page: number) => call<ReaderList>('GET', `/api/reader/list?${new URLSearchParams({ page: String(page) })}`),
     // 409 { error: 'converting' } while the document converts; 404 for an unknown id.
@@ -261,7 +286,9 @@ export const api = {
   replies: () => call<string[]>('GET', '/api/replies'),
   reply: (handle: string, index: number) => call<{ sent: string }>('POST', '/api/reply', { handle, index }),
   transcribe: (pcm: Uint8Array) => call<{ text: string }>('POST', '/api/transcribe', pcm),
-  say: (handle: string, text: string) => call<{ sent: string }>('POST', '/api/say', { handle, text }),
+  say: (handle: string, text: string) => isAiHandle(handle)
+    ? call<{ sent: string }>('POST', aiPath(handle.slice(3)) + '/messages', { text })
+    : call<{ sent: string }>('POST', '/api/say', { handle, text }),
   usage: () => call<Usage>('GET', '/api/usage'),
   providers: () => call<Provider[]>('GET', '/api/providers'),
   workspaces: () => call<Workspace[]>('GET', '/api/workspaces'),

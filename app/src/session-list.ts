@@ -27,16 +27,16 @@ export type SessionColumns = { marker: string; title: string; right: string; bus
 export const PDF_MARK = '*PDF*';
 export const withPdfMark = (suffix: string, hasPdf?: boolean) => hasPdf ? `${suffix} ${PDF_MARK}` : suffix;
 export const sessionHeading = () => `HUD Desk ${__APP_VERSION__}`;
-// Row 0 cycles Coding, Email, Chat, Reader (the Reader, 2026-11-30), each after Coding only when the
+// Row 0 cycles Coding, Email, Messaging, Reader, AI Chat, each after Coding only when the
 // bridge offers it.
-export type GlassModule = 'coding' | 'email' | 'chat' | 'reader';
+export type GlassModule = 'coding' | 'email' | 'chat' | 'reader' | 'ai';
 export type ModulePosition = { page: number; cursor: number };
 export function offeredModules(modules?: string[]): GlassModule[] {
-  const optional = (['email', 'chat', 'reader'] as const).filter(id => modules?.includes(id));
+  const optional = (['email', 'chat', 'reader', 'ai'] as const).filter(id => modules?.includes(id));
   return ['coding', ...optional];
 }
 export const nextModule = (modules: GlassModule[], current: GlassModule) => modules[(modules.indexOf(current) + 1) % modules.length];
-const MODULE_LABELS = { coding: 'moduleCoding', email: 'moduleEmail', chat: 'moduleChat', reader: 'moduleReader' } as const;
+const MODULE_LABELS = { coding: 'moduleCoding', email: 'moduleEmail', chat: 'moduleChat', reader: 'moduleReader', ai: 'moduleAi' } as const;
 export const moduleLabel = (id: GlassModule) => t(MODULE_LABELS[id]);
 export const MENU_HEAD = { xPosition: 28, width: 548, height: 28 };
 export const MENU_COUNT = { containerID: 3, containerName: 'menu-count', xPosition: 300, yPosition: 0, width: 276, height: 28 };

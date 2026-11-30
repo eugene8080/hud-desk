@@ -1,0 +1,260 @@
+import { randomUUID } from 'node:crypto';
+import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { AiError, createAiEngines, ENGINE_IDS } from './ai-engines.mjs';
+
+const DEFAULT_DIR = fileURLToPath(new URL('../.local/ai-chats/', import.meta.url));
+const validId = id => typeof id === 'string' && id.length > 0 && id.length <= 512 && !/[\x00-\x1f]/.test(id);
+const chatId = /^[0-9a-f-]{36}$/;
+const KEY_FIELDS = { openrouter: 'openRouterKey', gemini: 'geminiKey' };
+const KEY_ENGINES = Object.keys(KEY_FIELDS);
+const validKey = value => typeof value === 'string' && /^[\x21-\x7e]{1,512}$/.test(value);
+const singleLine = value => String(value ?? '').replace(/\s+/g, ' ').trim();
+const query = input => new URLSearchParams(input);
+const bad = () => new AiError('bad request');
+
+function itemRef(item) {
+  if (item === null || item === undefined) return null;
+  if (!validId(item?.id)) throw bad();
+  if (item.kind === 'email' && validId(item.account)) return { kind: 'email', account: item.account, id: item.id };
+  if (item.kind === 'reader' || item.kind === 'chat') return { kind: item.kind, id: item.id };
+  throw bad();
+}
+
+export function emailContext({ subject, messages }) {
+  let imageNumber = 0;
+  return [...messages].sort((a, b) => a.date - b.date).map(message => {
+    const images = message.images ?? [];
+    const used = new Set();
+    function tag(i) {
+      if (used.has(i) || !images[i]) return '';
+      used.add(i);
+      const name = singleLine(images[i].name);
+      return '[Image ' + ++imageNumber + (name ? ': ' + name : '') + ']';
+    }
+    return [`From: ${singleLine(message.from)}`, `Date: ${new Date(message.date).toISOString()}`,
+      `Subject: ${singleLine(subject)}`, '', message.text.replace(/\[\[img:(\d+)\]\]/g, (_, n) => tag(Number(n))),
+      ...images.map((_, i) => tag(i)).filter(Boolean),
+      ...(message.pdfs ?? []).filter(file => file.part).map(file => '[PDF: ' + singleLine(file.name) + ']'),
+    ].join('\n');
+  }).join('\n\n');
+}
+
+export function messagingContext({ messages }) {
+  return [...messages].sort((a, b) => a.date - b.date).map(message => [
+    `${singleLine(message.from) || (message.own ? 'Me' : 'Unknown sender')} (${new Date(message.date).toISOString()})`, message.text,
+    message.voice?.transcript ? '[Voice] ' + message.voice.transcript : message.voice ? '[Voice note]' :
+      message.media ? '[' + message.media + ']' : '',
+    ...(message.pdfs ?? []).map(file => '[PDF: ' + singleLine(file.name) + ']'),
+  ].filter(Boolean).join('\n')).join('\n\n');
+}
+
+export function createItemContext({ reader, mail, chat }) {
+  async function get(module, path, input) {
+    const route = module?.routes['GET /api/' + path];
+    if (!route) throw new AiError('source unavailable', 404);
+    try { return await route(query(input)); }
+    catch { throw new AiError('source unavailable', 404); }
+  }
+  return async ({ kind, id, account }, fallbackTitle) => {
+    if (kind === 'reader') {
+      const doc = await get(reader, 'reader/doc', { id });
+      return { title: doc.title, text: doc.text };
+    }
+    if (kind === 'email') {
+      const thread = await get(mail, 'mail/thread', { account, id });
+      return { title: thread.subject, text: emailContext(thread) };
+    }
+    const conversation = await get(chat, 'chat/messages', { id });
+    return { title: chat.cachedChat?.(id)?.title || fallbackTitle, text: messagingContext(conversation) };
+  };
+}
+
+async function atomic(file, text) {
+  const temp = file + '.' + randomUUID() + '.tmp';
+  try {
+    await writeFile(temp, text, { mode: 0o600, flag: 'wx' });
+    await rename(temp, file);
+  } finally { await rm(temp, { force: true }); }
+}
+
+export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.now, context, provider, ...engineOptions }) {
+  const engines = provider ?? createAiEngines(engineOptions);
+  const folder = join(dir, 'chats');
+  const settingsFile = join(dir, 'settings.json');
+  const keyFile = id => join(dir, id + '-key');
+  const records = new Map();
+  const pending = new Map();
+  const errors = new Map();
+  let settings = {};
+  const phoneKeys = {};
+  let setup;
+  let updating = Promise.resolve();
+  const load = () => setup ??= (async () => {
+    await mkdir(folder, { recursive: true, mode: 0o700 });
+    const optional = (file, fallback) => readFile(file, 'utf8').catch(error => {
+      if (error.code === 'ENOENT') return fallback;
+      throw error;
+    });
+    settings = JSON.parse(await optional(settingsFile, '{}'));
+    for (const id of KEY_ENGINES) phoneKeys[id] = (await optional(keyFile(id), '')).trim();
+    for (const file of await readdir(folder)) {
+      const id = file.slice(0, -5);
+      if (!file.endsWith('.json') || !chatId.test(id)) continue;
+      const record = JSON.parse(await readFile(join(folder, file), 'utf8'));
+      if (record.id === id) records.set(id, record);
+    }
+  })().catch(error => { setup = undefined; throw error; });
+  async function credential(id) {
+    if (!KEY_ENGINES.includes(id)) return { key: '', source: null };
+    if (validKey(phoneKeys[id])) return { key: phoneKeys[id], source: 'phone' };
+    const file = join(keyDir, id + '-key.txt');
+    try {
+      const info = await lstat(file);
+      if (!info.isFile() || info.size > 1024) return { key: '', source: null };
+      const key = (await readFile(file, 'utf8')).trim();
+      if (validKey(key)) return { key, source: 'file' };
+    } catch { /* Missing or unreadable local key. */ }
+    return { key: '', source: null };
+  }
+  async function engineSettings() {
+    const entries = await Promise.all(KEY_ENGINES.map(credential));
+    const keys = Object.fromEntries(KEY_ENGINES.map((id, i) => [id, entries[i].key]));
+    const keySources = Object.fromEntries(KEY_ENGINES.map((id, i) => [id, entries[i].source]));
+    return { engines: await engines.engines(settings, keys), keySources };
+  }
+  const safeModels = async () => (await engineSettings()).engines;
+  const recordOf = id => {
+    const record = chatId.test(id) ? records.get(id) : null;
+    if (!record) throw new AiError('not found', 404);
+    return record;
+  };
+  const save = async record => {
+    await atomic(join(folder, record.id + '.json'), JSON.stringify(record));
+    records.set(record.id, record);
+  };
+  const summary = ({ history, ...fields }) => fields;
+  function detail(record) {
+    const run = pending.get(record.id);
+    const error = errors.get(record.id);
+    return { ...record, working: !!run, elapsedSeconds: run ? Math.max(0, Math.floor((now() - run.startedAt) / 1000)) : null,
+      ...(run && { pending: run.text }), ...(error && { error: error.code, failedQuestion: error.text }) };
+  }
+  async function create(input) {
+    const engine = (await safeModels()).find(row => row.id === input?.engine && row.available);
+    if (!engine) throw new AiError('engine unavailable', 503);
+    const item = itemRef(input.item);
+    const title = item ? (await context(item, singleLine(input.title))).title : '';
+    const record = { id: randomUUID(), item, title: singleLine(title), engine: engine.id, model: engine.model,
+      updatedAt: now(), history: [] };
+    await save(record);
+    return detail(record);
+  }
+  async function send(id, input) {
+    const record = recordOf(id);
+    const text = typeof input?.text === 'string' ? input.text.trim() : '';
+    if (!text || text.includes('\0')) throw bad();
+    if (pending.has(id)) throw new AiError('already thinking', 409);
+    if (pending.size >= 12) throw new AiError('bridge busy', 503);
+    const run = { text, startedAt: now() };
+    errors.delete(id);
+    pending.set(id, run);
+    // The send acknowledgement is immediate. Polling works on both private HTTP and the relay,
+    // even when an engine or the local GPU queue takes longer than the request timeout.
+    void (async () => {
+      try {
+        const { key: keyForTurn } = await credential(record.engine);
+        if (KEY_ENGINES.includes(record.engine) && !keyForTurn) throw new AiError('engine unavailable', 503);
+        const source = record.item ? (await context(record.item, record.title)).text : null;
+        const history = [...record.history, { role: 'user', content: text }];
+        const answer = await engines.answer({ id: record.engine, model: record.model, key: keyForTurn, history, source });
+        await save({ ...record, updatedAt: now(),
+          title: record.title || (record.item ? '' : singleLine(text)),
+          history: [...history, { role: 'assistant', content: answer }] });
+      } catch (error) {
+        errors.set(id, { text, code: error instanceof AiError ? error.code : 'internal' });
+      } finally { pending.delete(id); }
+    })();
+    return { sent: text };
+  }
+  function updateSettings(input) {
+    const work = updating.then(async () => {
+      if (!input || typeof input !== 'object' || Array.isArray(input)) throw bad();
+      const models = input.models;
+      if (models !== undefined && (!models || typeof models !== 'object' || Array.isArray(models))) throw bad();
+      for (const [id, model] of Object.entries(models ?? {})) {
+        if (!ENGINE_IDS.includes(id) || typeof model !== 'string' || model.length > 200 ||
+          (model !== '' && !/^[a-z0-9][a-z0-9./:_\-\[\],=]*$/i.test(model))) throw bad();
+      }
+      for (const id of KEY_ENGINES) {
+        const nextKey = input[KEY_FIELDS[id]];
+        if (nextKey !== undefined && nextKey !== null && !validKey(nextKey)) throw bad();
+      }
+      if (models) {
+        const next = { ...settings, ...models };
+        await atomic(settingsFile, JSON.stringify(next));
+        settings = next;
+      }
+      for (const id of KEY_ENGINES) {
+        const nextKey = input[KEY_FIELDS[id]];
+        if (nextKey === null) { await rm(keyFile(id), { force: true }); phoneKeys[id] = ''; }
+        else if (nextKey !== undefined) { await atomic(keyFile(id), nextKey); phoneKeys[id] = nextKey; }
+      }
+      return engineSettings();
+    });
+    updating = work.catch(() => {});
+    return work;
+  }
+  const routes = {
+    'GET /api/ai/engines': async () => ({ engines: await safeModels() }),
+    'GET /api/ai/settings': engineSettings,
+    'POST /api/ai/settings': (_q, input) => updateSettings(input),
+    'POST /api/ai/engines/cursor/models': async () => {
+      if (!engines.refreshCursorModels) throw new AiError('engine unavailable', 503);
+      await engines.refreshCursorModels();
+      return engineSettings();
+    },
+    'POST /api/ai/engines/gemini/models': async () => {
+      if (!engines.refreshGeminiModels) throw new AiError('engine unavailable', 503);
+      const { key } = await credential('gemini');
+      await engines.refreshGeminiModels(key);
+      return engineSettings();
+    },
+    'GET /api/ai/chats': q => {
+      let item = null;
+      try { if (q.has('item')) item = JSON.stringify(itemRef(JSON.parse(q.get('item')))); }
+      catch { throw bad(); }
+      const rows = [...records.values()]
+        .filter(record => item === null || item === JSON.stringify(record.item))
+        .sort((a, b) => b.updatedAt - a.updatedAt || b.id.localeCompare(a.id));
+      const page = Number(q.get('page') ?? 0);
+      if (!Number.isSafeInteger(page) || page < 0) throw bad();
+      const start = page * 8;
+      return { items: rows.slice(start, start + 8).map(summary), total: rows.length, hasMore: start + 8 < rows.length };
+    },
+    'POST /api/ai/chats': (_q, input) => create(input),
+  };
+  const wrap = route => async (...args) => { await load(); return route(...args); };
+  function routeFor(method, path) {
+    const fixed = routes[method + ' ' + path];
+    if (fixed) return wrap(fixed);
+    const match = /^\/api\/ai\/chats\/([0-9a-f-]{36})(?:\/(messages|delete))?$/.exec(path);
+    if (!match) return undefined;
+    const [, id, action] = match;
+    if (method === 'GET' && !action) return wrap(() => detail(recordOf(id)));
+    if (method === 'POST' && action === 'messages') return wrap((_q, input) => send(id, input));
+    if (method === 'POST' && action === 'delete') return wrap(async () => {
+      recordOf(id);
+      if (pending.has(id)) throw new AiError('already thinking', 409);
+      // Reserve the id before rm yields so a new send cannot recreate the file.
+      const record = records.get(id);
+      records.delete(id);
+      try { await rm(join(folder, id + '.json')); }
+      catch (error) { records.set(id, record); throw error; }
+      errors.delete(id);
+      return { ok: true };
+    });
+  }
+  return { routeFor, available: wrap(async () => (await safeModels()).filter(row => row.available).map(({ id }) => id)) };
+}

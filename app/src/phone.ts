@@ -11,6 +11,8 @@ import { moduleLabel, type GlassModule } from './session-list';
 import { chatTime } from './chat';
 import { docActionLabel as actionLabel, docAsksFirst as asksFirst, readerKindLabel, readerTitle, choiceLabel, isConvertEngine, pdfEngineLabel, pdfSettingLabel, pdfSettingNote, cloudProxyLine, deleteFileNote, type DocAction, type LinkAction } from './reader-module';
 import { createSendPages } from './reader-send';
+import { aiEngineName, aiError } from './ai-chat';
+import type { AiEngineId, AiSettings } from './api';
 
 export type Connection =
   | { state: 'connected'; ms: number }
@@ -20,6 +22,8 @@ export type Connection =
   | { state: 'connecting' };
 
 export type PhoneDeps = {
+  aiSupported(): boolean;
+  updateAiEngines(engines: AiEngineId[]): void;
   modules(): { offered: readonly GlassModule[]; selected: GlassModule };
   setModule(module: GlassModule): Promise<void>;
   mailLabels(): Promise<AccountLabels[]>;
@@ -137,6 +141,9 @@ export function createPhone(deps: PhoneDeps) {
   let docsTimer: ReturnType<typeof setTimeout> | undefined;
   let confirming: { id: string; action: DocAction } | null = null;
   let docsBusy = false;
+  let aiSettings: AiSettings | undefined;
+  let aiRequest = false;
+  let aiConnection = 0;
   // 'Send pages from Chrome' in the Reader card (app/src/reader-send.ts).
   const sendPages = createSendPages({ bookmarklet: fresh => deps.readerBookmarklet(fresh) }, id => byId(id));
 
@@ -147,6 +154,7 @@ export function createPhone(deps: PhoneDeps) {
         byId(t).classList.toggle('on', t === tab);
         byId(p).hidden = p !== page;
       }
+      if (page === 'page-settings' && deps.aiSupported?.()) void changeAiSettings(api.ai.settings);
     });
   }
   byId('conn-toggle').addEventListener('click', () => setConnOpen(byId('conn-body').hidden));
@@ -239,6 +247,10 @@ export function createPhone(deps: PhoneDeps) {
   }
 
   function connection(c: Connection) {
+    aiConnection++;
+    aiSettings = undefined;
+    aiRequest = false;
+    byId('ai-settings-status').textContent = '';
     lastConnection = c;
     const dot = byId('conn-dot');
     dot.className = `dot ${c.state === 'connected' || c.state === 'demo' ? 'ok' : c.state === 'offline' ? 'bad' : ''}`;
@@ -253,6 +265,7 @@ export function createPhone(deps: PhoneDeps) {
     if (c.state === 'unpaired' || c.state === 'offline') setConnOpen(true);
     if (usable) { setConnOpen(false); if (deps.modules().selected === 'coding') void load(); }
     render();
+    if (!byId('page-settings').hidden && deps.aiSupported?.()) void changeAiSettings(api.ai.settings);
   }
 
   function connectionText(c: Connection) {
@@ -329,6 +342,7 @@ export function createPhone(deps: PhoneDeps) {
   function render() {
     renderReader();
     renderPdfSetting();
+    renderAiSettings();
     const usable = lastConnection.state === 'connected' || lastConnection.state === 'demo';
     const { offered, selected } = deps.modules();
     byId<HTMLInputElement>('mail-label-search').placeholder = tr('mailSearchLabel');
@@ -366,6 +380,101 @@ export function createPhone(deps: PhoneDeps) {
       renderFilters();
       renderUsage();
     }
+  }
+
+  async function changeAiSettings(action: () => Promise<AiSettings>) {
+    if (aiRequest || byId('ai-card').hidden) return;
+    const connection = aiConnection;
+    const status = byId('ai-settings-status');
+    aiRequest = true;
+    status.textContent = tr('refreshing');
+    try {
+      const result = await action();
+      if (connection !== aiConnection) return;
+      aiSettings = result;
+      deps.updateAiEngines(result.engines.filter(engine => engine.available).map(engine => engine.id));
+      status.textContent = '';
+    } catch (error) {
+      if (connection === aiConnection) status.textContent = aiError((error as Error).message);
+    } finally {
+      if (connection === aiConnection) { aiRequest = false; renderAiSettings(); }
+    }
+  }
+
+  function renderAiSettings() {
+    const card = byId('ai-card');
+    card.hidden = !deps.aiSupported?.() || (lastConnection.state !== 'connected' && lastConnection.state !== 'demo');
+    if (card.hidden || aiRequest) return;
+    const body = byId('ai-settings');
+    if (!aiSettings) { body.replaceChildren(); return; }
+    const button = (label: Key, run: () => void) => {
+      const item = el('button', 'pick', tr(label));
+      item.type = 'button';
+      item.addEventListener('click', run);
+      return item;
+    };
+    const rows: HTMLElement[] = aiSettings.engines.map(engine => {
+      const row = el('div', 'row');
+      const label = el('label', '', aiEngineName(engine.id));
+      label.htmlFor = 'ai-model-' + engine.id;
+      const useList = engine.id === 'local' || engine.id === 'gemini';
+      const input = useList ? el('select') : el('input');
+      input.id = label.htmlFor;
+      input.setAttribute('aria-label', aiEngineName(engine.id) + ' ' + tr('aiModel'));
+      if (input instanceof HTMLInputElement) {
+        input.type = 'text';
+        input.maxLength = 200;
+        input.autocomplete = 'off';
+        input.spellcheck = false;
+        input.placeholder = tr('aiModel');
+        if (engine.models.length) input.setAttribute('list', input.id + '-list');
+      }
+      const list = useList ? input : el('datalist');
+      if (!useList) list.id = input.id + '-list';
+      for (const model of new Set([engine.model, ...engine.models].filter(Boolean))) {
+        const option = el('option', '', model);
+        option.value = model;
+        list.append(option);
+      }
+      input.value = engine.model;
+      input.disabled = useList && !engine.models.length;
+      const save = button('aiSave', () => { void changeAiSettings(() => api.ai.setSettings({ models: { [engine.id]: input.value.trim() } })); });
+      save.disabled = input.disabled;
+      row.append(label, input, save);
+      if (!useList) row.append(list);
+      return row;
+    });
+    if (aiSettings.engines.some(engine => engine.id === 'cursor' && engine.available)) {
+      rows.push(button('aiCursorModels', () => { void changeAiSettings(api.ai.cursorModels); }));
+    }
+    if (aiSettings.keySources.gemini) {
+      rows.push(button('aiGeminiModels', () => { void changeAiSettings(api.ai.geminiModels); }));
+    }
+    for (const [id, field, label] of [['openrouter', 'openRouterKey', 'aiKey'], ['gemini', 'geminiKey', 'aiGeminiKey']] as const) {
+      const source = aiSettings.keySources[id];
+      const name = tr(label);
+      const key = el('input');
+      key.type = 'password';
+      key.maxLength = 512;
+      key.autocomplete = 'new-password';
+      key.spellcheck = false;
+      key.placeholder = name;
+      key.setAttribute('aria-label', name);
+      const row = el('div', 'row');
+      row.append(key, button('aiSave', () => {
+        const value = key.value.trim();
+        key.value = '';
+        if (value) void changeAiSettings(() => api.ai.setSettings({ [field]: value }));
+      }));
+      rows.push(row, el('p', 'note', source === 'phone' ? tr('aiKeyFromPhone', name) :
+        source === 'file' ? tr('aiKeyFromFile', name) : tr('aiKeyMissing', name)));
+      if (source === 'phone') {
+        const remove = button('aiRemoveKey', () => { void changeAiSettings(() => api.ai.setSettings({ [field]: null })); });
+        remove.setAttribute('aria-label', `${tr('aiRemoveKey')} (${name})`);
+        rows.push(remove);
+      }
+    }
+    body.replaceChildren(...rows);
   }
 
   function resetNetworks() {

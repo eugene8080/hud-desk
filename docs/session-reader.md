@@ -527,7 +527,7 @@ no anti-aliasing. Each font uses its own native cell, never a scaled size.
 - Small-text modes pad Markdown tables (alignMarkdownTables in app/src/fine-text.ts)
   so columns line up in monospace; the rule row's colons set alignment.
 - 2026-11-30 (Eugene: a Marker conversion's tables overflowed even in Scientifica 5x11):
-  every reader (Coding, Email, Chat, Reader, AI Readout) fits a table wider than the page
+  every reader (Coding, Email, Messaging, Reader, AI Chat, AI Readout) fits a table wider than the page
   when it lays the page out (fitMarkdownTables in app/src/fine-text.ts), in every pixel
   font and in native text; the stored text is unchanged, so a font change fits it again.
   Order: fits -> unchanged (pixel fonts aligned as before, native text as written);

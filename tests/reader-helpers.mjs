@@ -42,9 +42,9 @@ export const noEngines = {
   probeMarker: async () => false,
 };
 
-export async function serve(t, { readerConfig = { folder: false }, readerOptions = {}, start = false } = {}) {
+export async function serve(t, { readerConfig = { folder: false }, readerOptions = {}, start = false, aiOptions } = {}) {
   const server = createBridge({ token: TOKEN, mailConfig: null, beeperConfig: null, privateHosts: [PRIVATE_HOST],
-    localAgentsConfig: false, readerConfig, readerOptions });
+    localAgentsConfig: false, readerConfig, readerOptions, aiOptions });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(async () => {

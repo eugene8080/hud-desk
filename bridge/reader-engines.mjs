@@ -237,28 +237,40 @@ const defaultClaudeSettings = () => join(process.env.CLAUDE_CONFIG_DIR || join(h
 // settings: { markerPath, claude, codex, claudeModel, codexModel, cloudProxy } from readReaderConfig.
 // commands (tests): { marker, claude, codex } as { file, args } with args put before the engine's own.
 // claudeSettingsFile, reachable, log: the proxy's source, its check and the log line (tests stub them).
-export function createEngines(settings, { commands = {}, agentCli = cli, timeouts = {}, claudeSettingsFile = defaultClaudeSettings(),
-  reachable = proxy => proxyReachable(proxy), log = () => {} } = {}) {
-  const limits = { marker: MARKER_TIMEOUT_MS, agent: AGENT_TIMEOUT_MS, ...timeouts };
-  // The route is read again at most every 30 s, so a change in Claude Code's settings needs no restart.
+export function createCloudRoute(settings, { claudeSettingsFile = defaultClaudeSettings(),
+  reachable = proxy => proxyReachable(proxy) } = {}) {
   let routeAt = -Infinity, route = null;
-  async function cloudRoute() {
+  async function loadRoute() {
     if (!route || Date.now() - routeAt > 30_000) {
       route = await resolveCloudProxy({ configured: settings.cloudProxy, settingsFile: claudeSettingsFile });
       routeAt = Date.now();
     }
     return route;
   }
+  return {
+    route: loadRoute,
+    async checked(onBlocked = () => {}) {
+      const { proxy, invalid } = await loadRoute();
+      if (invalid) throw new EngineError('reader.cloudProxy is not an http(s) URL');
+      if (proxy && !await reachable(proxy)) {
+        onBlocked(proxy);
+        throw new EngineError('proxy not reachable');
+      }
+      return { proxy, env: proxyEnv(proxy) };
+    },
+  };
+}
+
+export function createEngines(settings, { commands = {}, agentCli = cli, timeouts = {}, claudeSettingsFile = defaultClaudeSettings(),
+  reachable = proxy => proxyReachable(proxy), log = () => {} } = {}) {
+  const limits = { marker: MARKER_TIMEOUT_MS, agent: AGENT_TIMEOUT_MS, ...timeouts };
+  // The route is read again at most every 30 s, so a change in Claude Code's settings needs no restart.
+  const cloud = createCloudRoute(settings, { claudeSettingsFile, reachable });
   // The environment for one cloud run, after the checks; throws EngineError when it must not run.
   async function cloudEnv(name) {
-    const { proxy, invalid } = await cloudRoute();
-    if (invalid) throw new EngineError('reader.cloudProxy is not an http(s) URL');
-    if (proxy && !await reachable(proxy)) {
-      log(`${name} not run: proxy ${proxy.address} not reachable`);
-      throw new EngineError('proxy not reachable');
-    }
+    const { proxy, env } = await cloud.checked(blocked => log(`${name} not run: proxy ${blocked.address} not reachable`));
     log(proxy ? `${name} run via proxy ${proxy.address}` : `${name} run direct (no proxy)`);
-    return proxyEnv(proxy);
+    return env;
   }
   const command = (name, found) => {
     if (commands[name]) return { file: commands[name].file, prefix: commands[name].args ?? [] };
@@ -383,7 +395,7 @@ export function createEngines(settings, { commands = {}, agentCli = cli, timeout
     // The cloud runs' route for the app (2026-11-30): { proxy: 'host:port' | null, from, invalid? }; never
     // the proxy's user name or password.
     async cloudProxy() {
-      const { proxy, from, invalid } = await cloudRoute();
+      const { proxy, from, invalid } = await cloud.route();
       return { proxy: proxy?.address ?? null, from, ...(invalid ? { invalid: true } : {}) };
     },
     // { text, marker, claude, codex } for GET /api/capabilities; marker reads false until probed.

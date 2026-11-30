@@ -237,7 +237,7 @@ consent, and show the account letter in the list. No other change.
   Chat shares Coding's recording flow. The status row reports whether Beeper acknowledged the submission.
 - The bridge calls Beeper Desktop on loopback with a dedicated Orca Glass token. Its four routes require
   the bridge bearer token and an allowed private Host. The API client allows three Beeper reads and a
-  single text-send operation. See [Chat setup and limits](chat.md).
+  single text-send operation. See [Messaging setup and limits](chat.md).
 - Bridge tests and Even simulator automation use synthetic data. The coordinator owns the live read
   check with Eugene and the beta release.
 
