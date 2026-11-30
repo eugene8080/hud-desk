@@ -80,6 +80,50 @@ test('Convert choices: PDFs only, engines the bridge offers, never the current o
   assert.equal(reader.needsConfirmation('text'), false);
 });
 
+// Fetch again and Save to Wayback (2026-11-30): which documents offer them, and what asks first.
+test('Link actions: Fetch again for a link in any state but converting, Save to Wayback only when it failed, none from an older bridge', () => {
+  const link = extra => item({ kind: 'article', source: 'link', engine: 'readability', ...extra });
+  assert.deepEqual([...reader.linkActions(link({ status: 'ready' }), true)], ['refetch']);
+  assert.deepEqual([...reader.linkActions(link({ status: 'failed', engine: null, error: 'site refused the fetch, no archive copy' }), true)], ['refetch', 'archive']);
+  assert.deepEqual([...reader.linkActions(link({ status: 'converting' }), true)], [], 'the bridge answers 409 while it converts');
+  // A link that turned out to be a PDF is still a link.
+  assert.deepEqual([...reader.linkActions(link({ kind: 'pdf', status: 'failed' }), true)], ['refetch', 'archive']);
+  for (const source of ['text', 'folder']) assert.deepEqual([...reader.linkActions(item({ source, status: 'failed' }), true)], [], source);
+  // A bridge without capabilities.readerArchive has neither route.
+  assert.deepEqual([...reader.linkActions(link({ status: 'failed' }), false)], []);
+  const docs = new reader.Reader();
+  assert.deepEqual([...docs.linkActions(link({ status: 'failed' }))], [], 'off until the bridge says so');
+  docs.setLinks(true);
+  assert.deepEqual([...docs.linkActions(link({ status: 'failed' }))], ['refetch', 'archive']);
+  docs.setLinks('yes');
+  assert.equal(docs.links, false, 'only true turns them on');
+  // A failed link with no text opens on its actions; one with a teaser opens as a document.
+  assert.equal(reader.opensOnActions(link({ status: 'failed', length: 0 }), true), true);
+  assert.equal(reader.opensOnActions(link({ status: 'failed', length: 40 }), true), false);
+  assert.equal(reader.opensOnActions(link({ status: 'failed', length: 0 }), false), false);
+  assert.equal(reader.opensOnActions(item({ status: 'failed', length: 0 }), true), false, 'a failed folder PDF keeps its note page');
+  // The labels, and what asks first on the phone: Save to Wayback publishes the link.
+  assert.equal(reader.linkActionLabel('refetch'), 'Fetch again');
+  assert.equal(reader.linkActionLabel('archive'), 'Save to Wayback…');
+  assert.deepEqual(['refetch', 'archive', 'marker', 'text', 'claude', 'codex', 'remove'].map(reader.docAsksFirst),
+    [false, true, false, false, true, true, true]);
+  assert.deepEqual(['refetch', 'archive', 'remove', 'marker'].map(reader.docActionLabel), ['Fetch again', 'Save to Wayback…', 'Remove from Reader', 'Convert with Marker']);
+});
+
+test('byteRows: rows of at most 48 bytes, broken at spaces, CJK cut between characters, an ellipsis past the last row', () => {
+  const bytes = value => new TextEncoder().encode(value).length;
+  assert.deepEqual([...reader.byteRows('Failed: site refused the fetch, no archive copy')], ['Failed: site refused the fetch, no archive copy']);
+  const long = reader.byteRows('Failed: Wayback could not save it (HTTP 520) and the site refused the fetch as well', 48, 4);
+  assert.deepEqual([...long], ['Failed: Wayback could not save it (HTTP 520) and', 'the site refused the fetch as well']);
+  const cjk = reader.byteRows('失敗: ' + '保存できませんでした'.repeat(4), 48, 4);
+  for (const row of cjk) assert.ok(bytes(row) <= 48, row);
+  assert.equal(cjk.join('').replace(/\s/g, ''), ('失敗:' + '保存できませんでした'.repeat(4)));
+  const cut = reader.byteRows('word '.repeat(60), 48, 2);
+  assert.equal(cut.length, 2);
+  assert.ok(cut[1].endsWith('…') && bytes(cut[1]) <= 48, cut[1]);
+  assert.deepEqual([...reader.byteRows('  \n ')], []);
+});
+
 // The reader's two layouts, as main.ts readerLayout cuts a Reader document: the native font wraps by
 // the measured firmware advances (552 px, nine rows, 900 bytes a page); a pixel font wraps by cells
 // with its Markdown tables aligned first.

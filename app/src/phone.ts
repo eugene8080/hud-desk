@@ -9,7 +9,7 @@ import { t as tr, type Key } from './i18n';
 import { accountName, matchesMailLabel, type AccountLabels } from './mail';
 import { moduleLabel, type GlassModule } from './session-list';
 import { chatTime } from './chat';
-import { convertLabel, needsConfirmation, readerKindLabel, readerTitle } from './reader-module';
+import { docActionLabel as actionLabel, docAsksFirst as asksFirst, readerKindLabel, readerTitle, type DocAction, type LinkAction } from './reader-module';
 
 export type Connection =
   | { state: 'connected'; ms: number }
@@ -58,6 +58,10 @@ export type PhoneDeps = {
   addToReader(value: string): Promise<string>;
   convertDocument(item: ReaderItem, engine: ReaderConvertEngine): Promise<void>;
   removeDocument(item: ReaderItem): Promise<void>;
+  // Link documents (2026-11-30): Fetch again, and Save to Wayback for a failed one (it publishes the
+  // link: the card asks first).
+  readerLinkActions(item: ReaderItem): LinkAction[];
+  linkDocument(item: ReaderItem, action: LinkAction): Promise<void>;
 };
 
 export type ReaderSettings = {
@@ -107,7 +111,7 @@ export function createPhone(deps: PhoneDeps) {
   let docsRequest = 0;
   let docsLoading = false;
   let docsTimer: ReturnType<typeof setTimeout> | undefined;
-  let confirming: { id: string; action: ReaderConvertEngine | 'remove' } | null = null;
+  let confirming: { id: string; action: DocAction } | null = null;
   let docsBusy = false;
 
   // Tabs: Home (status, filters, usage, composer) and Settings (setup and log).
@@ -376,10 +380,12 @@ export function createPhone(deps: PhoneDeps) {
       if (item.status === 'ready' && item.error) row.append(el('div', 'muted', tr('readerFailed', item.error)));
       const wait = confirming?.id === item.id ? confirming.action : null;
       if (wait) {
-        // Claude, Codex and Remove ask first (the glasses do the same on a page of their own).
+        // Claude, Codex, Save to Wayback and Remove ask first (the glasses do the same on a page of
+        // their own). Save to Wayback says what it publishes.
         const note = wait === 'remove' ? tr('readerRemoveNote', readerTitle(item))
-          : tr(wait === 'claude' ? 'readerSendsClaude' : 'readerSendsCodex');
-        const yes = el('button', 'doc-confirm', wait === 'remove' ? tr('readerRemove') : convertLabel(wait));
+          : wait === 'archive' ? tr('readerWaybackNote')
+            : tr(wait === 'claude' ? 'readerSendsClaude' : 'readerSendsCodex');
+        const yes = el('button', 'doc-confirm', wait === 'archive' ? tr('readerSaveWaybackConfirm') : actionLabel(wait));
         yes.type = 'button';
         yes.addEventListener('click', () => { void act(item, wait); });
         const no = el('button', '', tr('cancel'));
@@ -391,12 +397,13 @@ export function createPhone(deps: PhoneDeps) {
         return row;
       }
       const actions = el('div', 'doc-actions');
-      const choices: (ReaderConvertEngine | 'remove')[] = [...deps.readerChoices(item), 'remove'];
+      // A link's Fetch again (and Save to Wayback when it failed) first, then a PDF's engines, Remove.
+      const choices: DocAction[] = [...deps.readerLinkActions(item), ...deps.readerChoices(item), 'remove'];
       for (const action of choices) {
-        const button = el('button', '', action === 'remove' ? tr('readerRemove') : convertLabel(action));
+        const button = el('button', '', actionLabel(action));
         button.type = 'button';
         button.addEventListener('click', () => {
-          if (action === 'remove' || needsConfirmation(action)) { confirming = { id: item.id, action }; renderDocs(); }
+          if (asksFirst(action)) { confirming = { id: item.id, action }; renderDocs(); }
           else void act(item, action);
         });
         actions.append(button);
@@ -406,16 +413,20 @@ export function createPhone(deps: PhoneDeps) {
     }));
   }
 
-  async function act(item: ReaderItem, action: ReaderConvertEngine | 'remove') {
+  // The status line while the bridge works on it, and after it accepted.
+  const workingText = (action: DocAction) => action === 'remove' ? '' : action === 'refetch' ? tr('readerFetching')
+    : action === 'archive' ? tr('readerSavingWayback') : tr('readerConverting');
+  async function act(item: ReaderItem, action: DocAction) {
     if (docsBusy) return;
     docsBusy = true;
     confirming = null;
     const status = byId('docs-status');
-    status.textContent = action === 'remove' ? '' : tr('readerConverting');
+    status.textContent = workingText(action);
     try {
       if (action === 'remove') await deps.removeDocument(item);
+      else if (action === 'refetch' || action === 'archive') await deps.linkDocument(item, action);
       else await deps.convertDocument(item, action);
-      status.textContent = action === 'remove' ? tr('readerRemoved') : tr('readerConverting');
+      status.textContent = action === 'remove' ? tr('readerRemoved') : workingText(action);
     } catch (e) { status.textContent = (e as Error).message; }
     finally { docsBusy = false; void loadDocs(); }
   }

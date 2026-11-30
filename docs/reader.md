@@ -78,6 +78,41 @@ EPUB is not supported yet.
   `.local/reader/files/<id>.pdf` and converted like a folder PDF. Its title is the PDF's own title,
   else the file name in the URL.
 
+### Fetch again and Save to Wayback (2026-11-30)
+
+Eugene's two New York Times gift links failed with *site refused the fetch, no archive copy*. Two
+actions per link document, from the document's long-press menu on the glasses and its row on the
+phone page (the app part):
+
+- **Fetch again** (`POST /api/reader/refetch`): the same steps as adding the link (the site, then
+  an existing Wayback snapshot). A ready document keeps its text if this fails (it stays ready; the
+  new reason is in `error`); a new text replaces the old one and the reading place moves in
+  proportion to the new length.
+- **Save to Wayback** (`POST /api/reader/archive`): asks the Wayback Machine's Save Page Now to
+  capture the page, then reads the capture. **This publishes the link**, including anything in it
+  (a gift code, a share token), on the public Wayback Machine. The app offers it for failed link
+  documents only, behind a confirmation page that says so; the bridge never does it by itself (an
+  interrupted save is not sent again after a restart: the link is fetched again instead, which finds
+  the capture if the Wayback Machine finished it).
+  1. The link's host must be public: every address it resolves to passes the same rules as a
+     fetch (`assertPublicUrl` in `bridge/remote-image.mjs`), else *address refused: public https
+     sites only* and nothing is sent.
+  2. `GET https://web.archive.org/save/<link>` under `fetchPublic`'s rules (up to 5 redirects,
+     150 s). An HTTP error answer ends it: *Wayback could not save it (HTTP 520)* (or 429, ...). A
+     redirect to a capture (`/web/<timestamp>/...`) is not followed; that capture is read at once.
+  3. Otherwise (a 'saving' page, or no answer in time) the availability API is asked for the
+     snapshot closest to the save time after waits of 10, 20, 30, 50 and 70 s (about 3 minutes);
+     each new snapshot is read raw (`id_`) like the fallback above.
+  4. No capture in that time: *no Wayback copy yet, try Fetch again later*. A capture with no
+     article (a bot check or sign-in page): *Wayback saved a page with no article text*.
+- Saves run on their own queue, one at a time, so links and text layers go on meanwhile.
+- archive.ph (archive.today) stays out: it answers this PC with a reCAPTCHA even for an existing
+  snapshot, and the bridge never solves or routes around a CAPTCHA. There is no headless-browser
+  fallback (the New York Times answers one with its bot check).
+- Checked by the coordinator on 2026-11-30: one anonymous Save Page Now request for the first NYT
+  article answered HTTP 520 and no capture exists; so this may not help NYT links, but it helps
+  sites that block the bridge and not the Wayback Machine.
+
 ### PDFs
 
 - **Default order:** Marker when `reader.markerPath` is set and `marker_single --help` exits 0;
@@ -153,12 +188,13 @@ What leaves the PC, and when:
 |---|---|---|
 | Fetching a link | the web site (it sees the PC's address, as a browser visit would) | each link you add |
 | Wayback lookup | archive.org: the link's address; then the snapshot is fetched from web.archive.org | only when the page fails or is a stub |
+| Save to Wayback | web.archive.org: the whole link, gift codes and tokens included; the capture is **public** | only when you confirm it for that document |
 | Claude conversion | Anthropic, through your Claude Code login: the PDF copy | only when you pick Claude for that document |
 | Codex conversion | OpenAI, through your Codex login: pictures of the pages (and anything its read-only commands read in the temporary folder) | only when you pick Codex for that document |
 | Marker, text layer, pasted text, folder files | nowhere: they stay on the PC | always |
 
-Bridge logs carry document ids, kinds, engines, times and short reasons; never a title, text, link
-or file path. Library warnings from pdf.js and the CLIs' own output are not logged.
+Bridge logs carry document ids, kinds, engines, times, HTTP status codes and short reasons; never a
+title, text, link (not even its host) or file path. Library warnings from pdf.js and the CLIs' own output are not logged.
 
 ## Limits
 
@@ -207,7 +243,9 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
 
 - `GET /api/capabilities` (existing): `modules` includes `'reader'` when the Reader is on;
   `readerEngines: { text: true, marker, claude, codex }` (marker: a configured Marker whose
-  `--help` ran; it reads false until that check finishes after a bridge start).
+  `--help` ran; it reads false until that check finishes after a bridge start);
+  `readerArchive: true` when the bridge has `refetch` and `archive` (2026-11-30; an older bridge
+  sends no such field and the app offers neither action).
 - `GET /api/reader/list?page=N` (N from 0) -> `{ ok: true, items: ReaderItem[], hasMore, total, unread }`,
   8 items a page, newest added first.
   `ReaderItem = { id, title, kind: 'article'|'pdf'|'text'|'markdown', source: 'link'|'text'|'folder',
@@ -223,6 +261,15 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
 - `POST /api/reader/convert` `{ id, engine: 'text'|'marker'|'claude'|'codex' }` -> `{ ok: true, status: 'converting' }`;
   PDFs only (400 otherwise); 409 `engine not available`; 409 `converting` while that document is
   already converting.
+- `POST /api/reader/refetch` `{ id }` -> `{ ok: true, status: 'converting' }` at once (2026-11-30):
+  fetches the link again (the site, then an existing Wayback snapshot). Link documents only (400
+  `links only`); 409 `converting` while it converts; 404 for an unknown id. On failure the old text
+  stays: a ready document stays `ready` with the new `error`, a failed one stays `failed`.
+- `POST /api/reader/archive` `{ id }` -> `{ ok: true, status: 'converting' }` at once (2026-11-30):
+  Save Page Now, then the capture (see "Fetch again and Save to Wayback"). Same 400/404/409 as
+  refetch. Publishes the link: the app sends it only after the user confirms. Failure reasons:
+  `address refused: public https sites only`, `Wayback could not save it (HTTP <code>)`,
+  `no Wayback copy yet, try Fetch again later`, `Wayback saved a page with no article text`.
 - `POST /api/reader/remove` `{ id }` -> `{ ok: true }`.
 
 ## Status (2026-11-30)
@@ -239,3 +286,6 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
   document. macOS paths (folder default, process-group kill) are written but not run on a Mac.
 - Needs: a bridge restart (Eugene's approval) and, for Marker, `reader.markerPath` in
   `bridge/config.local.json`; the app part for the glasses and phone screens.
+- 2026-11-30 Fetch again and Save to Wayback (bridge and app): tested with stubbed fetches only
+  (`tests/reader-archive.test.mjs`); no real Save Page Now request was sent by the worker (it would
+  publish the link). The bridge part needs a bridge restart.

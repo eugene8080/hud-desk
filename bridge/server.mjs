@@ -217,7 +217,8 @@ export function createBridge({
       modules: ['coding', ...(mail ? ['email'] : []), ...(chat ? ['chat'] : []), ...(reader ? ['reader'] : [])],
       orca: await orcaAvailable(), localAgents: agents.capabilities(),
       ...(chat?.features && { chatFeatures: await chat.features() }),
-      ...(reader && { readerEngines: reader.engines() }) };
+      // readerArchive (2026-11-30): this bridge has POST /api/reader/refetch and /api/reader/archive.
+      ...(reader && { readerEngines: reader.engines(), readerArchive: true }) };
   };
   const direct = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader);
   const server = createServer(direct);

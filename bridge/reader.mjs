@@ -10,7 +10,7 @@ import { watch } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fetchPublic } from './remote-image.mjs';
+import { assertPublicUrl, fetchPublic } from './remote-image.mjs';
 import { decodeHtml, decodeText, hostOf, MAX_HTML_BYTES, TINY_ARTICLE, titleFromText } from './reader-markdown.mjs';
 import { runInWorker } from './reader-worker.mjs';
 import { createEngines } from './reader-engines.mjs';
@@ -32,6 +32,13 @@ const CONVERT_ENGINES = new Set(['text', 'marker', 'claude', 'codex']);
 // served without a proper type; the bytes decide).
 const LINK_TYPES = /^(?:text\/html|application\/xhtml\+xml|application\/pdf|application\/x-pdf|text\/plain|text\/markdown|text\/x-markdown|application\/octet-stream)\b/i;
 const WAYBACK = 'https://archive.org/wayback/available?url=';
+// Save Page Now (2026-11-30, 'Save to Wayback'): an anonymous GET of this prefix + the page's URL asks
+// the Wayback Machine to capture the page. The capture is public: the app asks first, per document.
+const WAYBACK_SAVE = 'https://web.archive.org/save/';
+const CAPTURE = /^https:\/\/web\.archive\.org\/web\/(\d{14})(?:id_)?\//;
+// The waits before each availability check after the save request: five checks in about three
+// minutes (a capture can take a minute or more to show in the availability API).
+export const ARCHIVE_POLLS_MS = [10_000, 20_000, 30_000, 50_000, 70_000];
 
 export class ReaderError extends Error {
   constructor(code, status) {
@@ -116,7 +123,11 @@ function urlTitle(url) {
 const isPdf = (type, bytes) => /^application\/(?:x-)?pdf\b/i.test(type) ||
   (bytes.length > 4 && bytes.subarray(0, 5).toString('latin1') === '%PDF-');
 
-// options: { dir, folder, fetch, readFile, engines, commands, agentCli, localAgents, now, log }
+// A UTC time as the Wayback Machine writes it: YYYYMMDDhhmmss.
+const waybackStamp = time => new Date(time).toISOString().replace(/\D/g, '').slice(0, 14);
+
+// options: { dir, folder, fetch, readFile, engines, commands, agentCli, localAgents, now, log,
+//   checkPublic (url -> rejects for a non-public address), archivePolls (ms waits), sleep (ms -> Promise) }
 export function createReader(input, options = {}) {
   const settings = readReaderConfig(input);
   if (!settings) return null;
@@ -127,6 +138,9 @@ export function createReader(input, options = {}) {
   const fetchFn = options.fetch ?? fetchPublic;
   const readFileFn = options.readFile ?? (path => readFile(path));
   const log = options.log ?? (line => console.log(`[reader] ${line}`));
+  const checkPublic = options.checkPublic ?? (url => assertPublicUrl(url));
+  const archivePolls = options.archivePolls ?? ARCHIVE_POLLS_MS;
+  const sleep = options.sleep ?? (ms => new Promise(resolve => setTimeout(resolve, ms)));
   const engines = options.engines ?? createEngines({
     ...settings, claudeCommand: options.localAgents?.claude?.command, codexCommand: options.localAgents?.codex?.command,
   }, { commands: options.commands, agentCli: options.agentCli });
@@ -139,6 +153,8 @@ export function createReader(input, options = {}) {
   const retries = new Map();
   const light = serial();
   const heavy = serial();
+  // Wayback saves wait minutes for the capture: their own lane, so links and text layers go on.
+  const archiving = serial();
   let loaded = null;
   let folderRoot = null;
   let watcher = null, scanTimer = null, soonTimer = null, scanning = null, started = false, closed = false;
@@ -203,12 +219,15 @@ export function createReader(input, options = {}) {
         records.push(record);
         byId.set(record.id, record);
       }
-      // A conversion cut off by a bridge stop: an earlier text stays readable; a link is fetched again;
-      // a folder file is read again by the next scan.
+      // A conversion cut off by a bridge stop: an earlier text stays readable (a failed document's
+      // teaser stays failed: `prior`); a link is fetched again (an interrupted Wayback save is never
+      // sent again by itself: the plain fetch finds its capture if there is one); a folder file is
+      // read again by the next scan.
       for (const record of records) {
         if (record.status !== 'converting' || record.removed) continue;
         if (record.length > 0) {
-          record.status = 'ready';
+          record.status = record.prior === 'failed' ? 'failed' : 'ready';
+          delete record.prior;
           record.error = 'conversion interrupted';
         } else if (record.source === 'link' && record.stored) {
           schedulePdf(record, null);
@@ -241,6 +260,14 @@ export function createReader(input, options = {}) {
     return record;
   }
 
+  // Refetch and archive: a link document that is not converting now.
+  function linkRecord(id) {
+    const record = visible(id);
+    if (record.source !== 'link' || typeof record.url !== 'string') throw bad('links only');
+    if (jobs.has(record.id) || starting.has(record.id) || record.status === 'converting') throw new ReaderError('converting', 409);
+    return record;
+  }
+
   // ---- Conversions ---------------------------------------------------------------------------------
 
   function schedule(record, lane, job) {
@@ -255,10 +282,12 @@ export function createReader(input, options = {}) {
   // with the reason in `error`); a first conversion becomes 'failed'.
   async function convert(record, before, work, label) {
     const started = now();
+    let deferred = false;
     try {
       const result = await work();
       // { deferred: true }: the work handed the record on to another conversion (a link that was a PDF).
-      if (record.removed === 'user' || result?.deferred) return;
+      deferred = !!result?.deferred;
+      if (record.removed === 'user' || deferred) return;
       const markdown = normalizeText(result.markdown);
       await writeText(record.id, markdown);
       const previous = record.length;
@@ -266,6 +295,13 @@ export function createReader(input, options = {}) {
       record.position = previous > 0 ? Math.min(record.length, Math.round(record.position * record.length / previous)) : 0;
       record.engine = result.engine;
       if (result.title) record.title = result.title.slice(0, 200);
+      // A link fetched again can come back as another kind (a page that is now a text file); a link
+      // that was a PDF and is now a page drops its stored PDF.
+      if (result.kind && KINDS.has(result.kind)) record.kind = result.kind;
+      if (record.stored && record.kind !== 'pdf') {
+        delete record.stored;
+        await rm(join(filesDir, `${record.id}.pdf`), { force: true }).catch(() => {});
+      }
       record.status = 'ready';
       delete record.error;
       log(`${label} id=${record.id} kind=${record.kind} engine=${record.engine} ready ${now() - started}ms`);
@@ -289,6 +325,7 @@ export function createReader(input, options = {}) {
       }
       log(`${label} id=${record.id} kind=${record.kind} failed (${record.error}) ${now() - started}ms`);
     } finally {
+      if (!deferred) delete record.prior;
       record.updatedAt = now();
       save();
     }
@@ -326,20 +363,34 @@ export function createReader(input, options = {}) {
     return runInWorker('article', { html, url }, { timeoutMs: 60_000 }).catch(() => null);
   }
 
-  // The Wayback Machine's closest snapshot of a page (its availability API), fetched raw ('id_').
+  // The timestamp of the Wayback Machine's snapshot closest to `near` (YYYYMMDDhhmmss; default: the
+  // API's own choice), from its availability API; null when it has none that answered 200.
   // archive.today is not used: it answers automated requests with CAPTCHAs.
-  async function fromArchive(url) {
-    const answer = await fetchFn(WAYBACK + encodeURIComponent(url), {
+  async function closestSnapshot(url, near) {
+    const answer = await fetchFn(WAYBACK + encodeURIComponent(url) + (near ? `&timestamp=${near}` : ''), {
       accept: type => /json|javascript|text\/plain/i.test(type), maxBytes: 256 * 1024, timeout: 15_000, deadline: 30_000,
       headers: { accept: 'application/json' },
     });
     const closest = JSON.parse(answer.bytes.toString('utf8'))?.archived_snapshots?.closest;
     if (!closest?.available || !/^\d{14}$/.test(String(closest.timestamp)) || (closest.status && String(closest.status) !== '200')) return null;
-    const snapshot = await fetchFn(`https://web.archive.org/web/${closest.timestamp}id_/${url}`, {
+    return String(closest.timestamp);
+  }
+
+  // One snapshot, fetched raw ('id_': the page as captured, without the Wayback's own bar), read as
+  // an article. The article may be short (a teaser or a block page): the caller decides.
+  async function readSnapshot(url, timestamp) {
+    const snapshot = await fetchFn(`https://web.archive.org/web/${timestamp}id_/${url}`, {
       accept: type => /html/i.test(type), maxBytes: MAX_HTML_BYTES, timeout: 20_000, deadline: 90_000,
       headers: { accept: 'text/html,application/xhtml+xml' },
     });
-    const found = await article(decodeHtml(snapshot.bytes, snapshot.contentType), url);
+    return article(decodeHtml(snapshot.bytes, snapshot.contentType), url);
+  }
+
+  // The closest snapshot of a page as an article, or null.
+  async function fromArchive(url) {
+    const timestamp = await closestSnapshot(url);
+    if (!timestamp) return null;
+    const found = await readSnapshot(url, timestamp);
     return found && found.length >= TINY_ARTICLE ? found : null;
   }
 
@@ -363,18 +414,17 @@ export function createReader(input, options = {}) {
       if (/^text\/(?:plain|markdown|x-markdown)/.test(type)) {
         const text = decodeText(page.bytes);
         if (!text.trim()) throw new ReaderError('empty text');
-        record.kind = /markdown/.test(type) ? 'markdown' : 'text';
-        return { markdown: text, engine: 'plain', title: titleFromText(text, urlTitle(record.url)) };
+        return { markdown: text, engine: 'plain', title: titleFromText(text, urlTitle(record.url)), kind: /markdown/.test(type) ? 'markdown' : 'text' };
       }
       if (page.bytes.length > MAX_HTML_BYTES) failure = { status: 413 };
       else {
         const found = await article(decodeHtml(page.bytes, page.contentType), page.url);
-        if (found && found.length >= TINY_ARTICLE) return { markdown: found.markdown, engine: 'readability', title: found.title };
+        if (found && found.length >= TINY_ARTICLE) return { markdown: found.markdown, engine: 'readability', title: found.title, kind: 'article' };
         teaser = found;
       }
     }
     const archived = await fromArchive(stripHash(record.url)).catch(() => null);
-    if (archived) return { markdown: archived.markdown, engine: 'archive', title: archived.title };
+    if (archived) return { markdown: archived.markdown, engine: 'archive', title: archived.title, kind: 'article' };
     const status = failure?.status;
     const reason = teaser ? 'paywalled, no archive copy'
       : status === 404 || status === 410 ? 'page not found, no archive copy'
@@ -383,16 +433,72 @@ export function createReader(input, options = {}) {
     throw Object.assign(new ReaderError(reason), teaser?.markdown ? { partial: teaser } : {});
   }
 
-  function scheduleLink(record) {
+  // Wayback Save Page Now for a link the site refuses (Eugene, 2026-11-30: NYT gift links failed with
+  // 'site refused the fetch, no archive copy'). Only on the user's request (POST /api/reader/archive,
+  // behind a confirmation in the app): the capture publishes the link, gift codes and tokens included.
+  // 1. The address must be public (assertPublicUrl): a private name or address is never published.
+  // 2. GET web.archive.org/save/<url> under fetchPublic's rules. An HTTP error answer (520, 429, ...)
+  //    ends it at once; a redirect to a capture gives the capture's timestamp; a 'saving' page or no
+  //    answer in time (a capture can take minutes) goes on to step 3.
+  // 3. The availability API, after each wait in archivePolls (about three minutes in all), for the
+  //    snapshot closest to the save; each new snapshot is read like the fallback of an ordinary fetch.
+  async function saveToWayback(record) {
+    const url = stripHash(record.url);
+    try { await checkPublic(url); } catch { throw new ReaderError('address refused: public https sites only'); }
+    const asked = now();
+    let captured = null;
+    try {
+      const answer = await fetchFn(WAYBACK_SAVE + url, {
+        accept: () => true, maxBytes: 2 * 1024 * 1024, timeout: 60_000, deadline: 150_000, redirects: 5,
+        follow: next => !CAPTURE.test(next), headers: { accept: 'text/html,application/xhtml+xml' },
+      });
+      captured = CAPTURE.exec(answer.location ?? answer.url ?? '')?.[1] ?? null;
+      log(`archive id=${record.id} save answered ${answer.status}${captured ? ' with a capture' : ''}`);
+    } catch (error) {
+      const status = error?.status;
+      if (Number.isInteger(status) && status >= 400) {
+        log(`archive id=${record.id} save refused HTTP ${status}`);
+        throw new ReaderError(`Wayback could not save it (HTTP ${status})`);
+      }
+      log(`archive id=${record.id} save gave no answer in time; looking for the capture`);
+    }
+    const tried = new Set();
+    let short = false;
+    const read = async timestamp => {
+      if (!timestamp || tried.has(timestamp)) return null;
+      tried.add(timestamp);
+      const found = await readSnapshot(url, timestamp).catch(() => null);
+      if (found && found.length >= TINY_ARTICLE) return found;
+      if (found) short = true;
+      return null;
+    };
+    let found = await read(captured);
+    for (const wait of archivePolls) {
+      if (found || record.removed === 'user' || closed) break;
+      await sleep(wait);
+      if (record.removed === 'user' || closed) break;
+      found = await read(await closestSnapshot(url, waybackStamp(asked)).catch(() => null));
+    }
+    if (found) return { markdown: found.markdown, engine: 'archive', title: found.title, kind: 'article' };
+    // A capture of a block or sign-in page has no article; with none at all, a later 'Fetch again'
+    // still finds the capture if the Wayback Machine finishes it.
+    throw new ReaderError(short ? 'Wayback saved a page with no article text' : 'no Wayback copy yet, try Fetch again later');
+  }
+
+  // A link job: the site (fetchLink) or the Wayback save, on its lane. A link that answers with a PDF
+  // is stored and converted like a folder PDF. before: the status a failure goes back to ('ready'
+  // keeps the old text, 'failed' keeps a failed document failed, 'converting' = a new document).
+  function scheduleLink(record, { before = 'converting', label = 'link', lane = light, work = () => fetchLink(record) } = {}) {
     record.status = 'converting';
-    return schedule(record, light, async () => {
+    if (before !== 'converting') record.prior = before;
+    return schedule(record, lane, async () => {
       let pdf = null;
-      await convert(record, 'converting', async () => {
-        const result = await fetchLink(record);
+      await convert(record, before, async () => {
+        const result = await work();
         if (!result.pdf) return result;
         pdf = result.pdf;
         return { deferred: true };
-      }, 'link');
+      }, label);
       if (!pdf || record.removed === 'user') return;
       // A link to a PDF: the file is kept for a later conversion, then converted like a folder PDF.
       record.kind = 'pdf';
@@ -400,14 +506,13 @@ export function createReader(input, options = {}) {
       await writeFile(join(filesDir, `${record.id}.pdf`), pdf);
       record.stored = true;
       // Registers the PDF's own job (possibly on this same lane) and returns without waiting for it.
-      await schedulePdf(record, null, pdf);
+      await schedulePdf(record, null, pdf, before);
     });
   }
 
-  // engine null = the default order; bytes given = already read. Resolves once the job is queued
-  // (not when it ends), so a job may call it for a follow-up job on its own lane.
-  async function schedulePdf(record, engine, bytes = null) {
-    const before = record.status === 'converting' && !record.length ? 'converting' : record.status;
+  // engine null = the default order; bytes given = already read; before as for scheduleLink. Resolves
+  // once the job is queued (not when it ends), so a job may call it for a follow-up job on its lane.
+  async function schedulePdf(record, engine, bytes = null, before = record.status) {
     record.status = 'converting';
     save();
     const lane = engine === null ? await pdfLane() : engine === 'text' ? light : heavy;
@@ -618,6 +723,26 @@ export function createReader(input, options = {}) {
       } finally {
         starting.delete(record.id);
       }
+      return { ok: true, status: 'converting' };
+    },
+    // Fetch again (2026-11-30): the site, then an existing Wayback snapshot, as on add. A failure keeps
+    // the old text (a ready document stays ready, with the new reason in `error`).
+    'POST /api/reader/refetch': async (_q, body) => {
+      await load();
+      const record = linkRecord(body?.id);
+      log(`refetch id=${record.id}`);
+      scheduleLink(record, { before: record.status, label: 'refetch' });
+      save();
+      return { ok: true, status: 'converting' };
+    },
+    // Save to Wayback (2026-11-30): publishes the link on the Wayback Machine, then reads the capture.
+    // The app asks the user first; the bridge never does this by itself.
+    'POST /api/reader/archive': async (_q, body) => {
+      await load();
+      const record = linkRecord(body?.id);
+      log(`archive id=${record.id}`);
+      scheduleLink(record, { before: record.status, label: 'archive', lane: archiving, work: () => saveToWayback(record) });
+      save();
       return { ok: true, status: 'converting' };
     },
     'POST /api/reader/remove': async (_q, body) => {

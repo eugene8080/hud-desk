@@ -326,4 +326,12 @@ export const it: Record<Key, string> = {
   readerFailed: 'Errore: {0}',
   readerEngineText: 'livello testo',
   readerEngineArchive: 'copia d\'archivio',
+  // Fetch again and Save to Wayback for links (2026-11-30).
+  readerFetchAgain: 'Scarica di nuovo',
+  readerSaveWayback: 'Salva su Wayback…',
+  readerSaveWaybackConfirm: 'Salva su Wayback',
+  readerWaybackNote: 'Il link viene pubblicato sulla Wayback Machine pubblica (web.archive.org), con tutto ciò che contiene, come un codice regalo o un token di condivisione. Chiunque potrà trovare e leggere la copia salvata.',
+  readerWaybackHint: 'Tocca: salva · Tocca due volte: annulla',
+  readerFetching: 'Nuovo download…',
+  readerSavingWayback: 'Invio a Wayback…',
 };

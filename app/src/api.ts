@@ -147,7 +147,7 @@ export type ReaderEngines = { text: boolean; marker: boolean; claude: boolean; c
 export type ReaderAdd = { url: string } | { text: string; title?: string };
 
 export const api = {
-  capabilities: () => call<{ voice: boolean; modules?: string[]; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }> }>('GET', '/api/capabilities'),
+  capabilities: () => call<{ voice: boolean; modules?: string[]; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }> }>('GET', '/api/capabilities'),
   reader: {
     list: (page: number) => call<ReaderList>('GET', `/api/reader/list?${new URLSearchParams({ page: String(page) })}`),
     // 409 { error: 'converting' } while the document converts; 404 for an unknown id.
@@ -156,6 +156,10 @@ export const api = {
     // Also marks the document opened.
     position: (id: string, position: number) => call<{ ok: boolean }>('POST', '/api/reader/position', { id, position }, 15000),
     convert: (id: string, engine: ReaderConvertEngine) => call<{ ok: boolean; status: 'converting' }>('POST', '/api/reader/convert', { id, engine }, 30000),
+    // A link document again (2026-11-30; capabilities.readerArchive): refetch = the site, then an existing
+    // Wayback snapshot; archive = Save Page Now, which PUBLISHES the link: only after the user confirms.
+    refetch: (id: string) => call<{ ok: boolean; status: 'converting' }>('POST', '/api/reader/refetch', { id }, 15000),
+    archive: (id: string) => call<{ ok: boolean; status: 'converting' }>('POST', '/api/reader/archive', { id }, 15000),
     // Hides the document from the list; never deletes a file in the user's folder.
     remove: (id: string) => call<{ ok: boolean }>('POST', '/api/reader/remove', { id }, 15000),
   },

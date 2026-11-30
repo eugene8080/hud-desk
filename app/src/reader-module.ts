@@ -53,6 +53,63 @@ export function convertChoices(item: Pick<ReaderItem, 'kind' | 'engine' | 'statu
   return CONVERT_ENGINES.filter(engine => engines[engine] && engine !== item.engine);
 }
 
+// ---- Links: Fetch again and Save to Wayback (2026-11-30) ----
+// Eugene's New York Times gift links failed ('site refused the fetch, no archive copy'). Fetch again
+// (POST /api/reader/refetch) tries the site and an existing Wayback snapshot again. Save to Wayback
+// (POST /api/reader/archive) asks the Wayback Machine to capture the page: that PUBLISHES the link,
+// gift codes and tokens included, so it is offered only for a failed link and only after a
+// confirmation page (glasses) or a confirm button (phone) that says so; the app never sends it alone.
+export type LinkAction = 'refetch' | 'archive';
+const LINK_LABEL: Record<LinkAction, Key> = { refetch: 'readerFetchAgain', archive: 'readerSaveWayback' };
+export const linkActionLabel = (action: LinkAction) => t(LINK_LABEL[action]);
+// The actions a document offers: Fetch again for a link in any state but converting (the bridge
+// answers 409 then), Save to Wayback for a failed one. None from a bridge without the routes
+// (capabilities.readerArchive missing) or for pasted text and folder files.
+export function linkActions(item: Pick<ReaderItem, 'source' | 'status'>, available: boolean): LinkAction[] {
+  if (!available || item.source !== 'link' || item.status === 'converting') return [];
+  return item.status === 'failed' ? ['refetch', 'archive'] : ['refetch'];
+}
+// A failed link with no text opens on its reason and its actions instead of an empty page.
+export const opensOnActions = (item: Pick<ReaderItem, 'source' | 'status' | 'length'>, available: boolean) =>
+  item.status === 'failed' && !item.length && linkActions(item, available).length > 0;
+
+// The phone card's buttons for one document: a link's actions, a PDF's engines, Remove.
+export type DocAction = ReaderConvertEngine | LinkAction | 'remove';
+export const docActionLabel = (action: DocAction) => action === 'remove' ? t('readerRemove')
+  : action === 'refetch' || action === 'archive' ? linkActionLabel(action) : convertLabel(action);
+// Remove, Claude, Codex and Save to Wayback ask first; Fetch again, Marker and the text layer do not.
+export const docAsksFirst = (action: DocAction) => action === 'remove' || action === 'archive' ||
+  (action !== 'refetch' && needsConfirmation(action));
+
+const utf8Length = (value: string) => new TextEncoder().encode(value).length;
+// Rows of at most maxBytes UTF-8 bytes (the glasses' native text picker cuts a row at 48 bytes),
+// broken at spaces; a word longer than a row (CJK text has no spaces) is cut between characters.
+// More than maxRows rows: the last one ends in '…'.
+export function byteRows(text: string, maxBytes = 48, maxRows = 4): string[] {
+  const rows: string[] = [];
+  let row = '';
+  for (const word of line(text).split(' ').filter(Boolean)) {
+    const joined = row ? `${row} ${word}` : word;
+    if (utf8Length(joined) <= maxBytes) { row = joined; continue; }
+    if (row) rows.push(row);
+    let rest = word;
+    while (utf8Length(rest) > maxBytes) {
+      let cut = '';
+      for (const ch of rest) { if (utf8Length(cut + ch) > maxBytes) break; cut += ch; }
+      rows.push(cut);
+      rest = rest.slice(cut.length);
+    }
+    row = rest;
+  }
+  if (row) rows.push(row);
+  if (rows.length <= maxRows) return rows;
+  const kept = rows.slice(0, maxRows);
+  let last = Array.from(kept[maxRows - 1]);
+  while (last.length && utf8Length(`${last.join('')}…`) > maxBytes) last.pop();
+  kept[maxRows - 1] = `${last.join('').trimEnd()}…`;
+  return kept;
+}
+
 // ---- Phone input: a link alone, or text ----
 const URL_ALONE = /^https?:\/\/\S+$/i;
 export const READER_TEXT_LIMIT = 2 * 1024 * 1024; // the bridge refuses text over 2 MB
@@ -151,9 +208,14 @@ export const positionOfPage = (raw: string, shown: string, pages: readonly { tex
 // ---- The list and a document ----
 export class Reader {
   engines: ReaderEngines = { ...DEFAULT_ENGINES };
+  // capabilities.readerArchive: the bridge has refetch and archive (2026-11-30).
+  links = false;
   setEngines(value: unknown) { this.engines = parseEngines(value); }
+  setLinks(value: unknown) { this.links = value === true; }
   list(page: number) { return api.reader.list(page); }
   choices(item: ReaderItem) { return convertChoices(item, this.engines); }
+  linkActions(item: Pick<ReaderItem, 'source' | 'status'>) { return linkActions(item, this.links); }
+  opensOnActions(item: Pick<ReaderItem, 'source' | 'status' | 'length'>) { return opensOnActions(item, this.links); }
 }
 
 // The 'when' of a debounced save: a page turn waits this long for the next one.
