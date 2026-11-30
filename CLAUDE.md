@@ -73,7 +73,9 @@ system. Sandbox requires macOS or Linux.' -> on win32 Cursor runs '-p --output-f
 --sandbox disabled --workspace <temp> --trust --model <m>' with the temp permissions allowlist (web only) and
 the pre-tool deny hook (no --force/--yolo); confirmation exited 0 with OK. On Windows the guard is Cursor's ask
 mode + deny list + hook, not an OS sandbox. Redacted first stderr line now logged as '[ai] cursor failed: ...'.
-tsc, 617 tests (616 pass, 1 skipped by design). NOT done: bridge restart (ask).
+tsc, 617 tests (616 pass, 1 skipped by design). Bridge restarted with Eugene's approval: old supervisor
+124560/server 110428/whisper 124960 (ownership checked); new supervisor 126424, server 52816, whisper 125840
+--vad; local and tailnet healthz 200. NOT done: his first real Cursor chat.
 
 2026-11-30 UTC beta 1.0.136: AI Chat follow-up (Codex worker, dispatch ctx_1fc8e86f2ab2; 98228e6; merged
 4d9fab9; report ai-chat-module/.local/ai-followup-report.md). Authorized live diagnostics (one synthetic
