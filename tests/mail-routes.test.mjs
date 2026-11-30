@@ -135,7 +135,7 @@ test('Absent or invalid mail configuration exposes Coding only and returns 404 f
   }]) {
     const get = await serve(t, settings, fixture());
     const { data } = await get('/api/capabilities');
-    assert.deepEqual(data.modules, ['coding']);
+    assert.deepEqual(data.modules, ['coding', 'reader']);
     assert.equal(typeof data.voice, 'boolean');
     assert.equal((await get('/api/mail/accounts')).status, 404);
     assert.equal((await get('/api/mail/read', { method: 'POST', body: {} })).status, 404);
@@ -145,7 +145,7 @@ test('Absent or invalid mail configuration exposes Coding only and returns 404 f
 test('Mail unions and pages labels in newest-first order, fetches visible headers only, and clears snapshot unread', async t => {
   const example = fixture();
   const get = await serve(t, config, example);
-  assert.deepEqual((await get('/api/capabilities')).data.modules, ['coding', 'email']);
+  assert.deepEqual((await get('/api/capabilities')).data.modules, ['coding', 'email', 'reader']);
   const accounts = await get('/api/mail/accounts');
   assert.deepEqual(accounts.data, [{ id: 'work', short: 'W', address, ok: true }]);
   assert.equal(accounts.headers['cache-control'], 'no-store');

@@ -1,0 +1,241 @@
+# HUD Desk Reader: documents on the glasses (bridge side)
+
+Updated: 2026-11-30
+
+The Reader puts articles, PDFs, text and Markdown files on the G2 glasses. The bridge on your PC
+fetches and converts every document to Markdown and keeps the library; the phone and the glasses
+only display it and save the reading position. Eugene asked for it on 2026-11-30 ("can we just build
+the reader now so it's done then submit to evenhub with the reader included?") and chose the intake
+routes, the formats and the PDF engines described here. The glasses and phone screens are a separate
+part of the app (`app/src`), built against the [Bridge API](#bridge-api) below.
+
+## Getting documents in
+
+1. **Phone page.** Paste a link or a text on HUD Desk's phone page. The app sends it to
+   `POST /api/reader/add`. A link answers at once; the document shows as *converting* until the
+   bridge has fetched it.
+2. **A folder on the PC.** Put `.pdf`, `.txt`, `.md` or `.markdown` files into the Reader folder, at
+   the top or in subfolders. The bridge picks them up within seconds.
+   - Default folder: your **Documents** folder + `HUD Desk Reader`, created if it is missing.
+     On Windows this is the Documents *known folder* from the registry
+     (`HKCU\...\Explorer\User Shell Folders\Personal`), which follows a redirection to OneDrive or
+     elsewhere. On macOS it is `~/Documents/HUD Desk Reader`.
+   - On PSCAP11 (checked 2026-11-30) the Documents known folder is redirected to
+     `D:\eugen\OneDrive\Onenote Links`, so the default would be
+     `D:\eugen\OneDrive\Onenote Links\HUD Desk Reader`. Set `reader.folder` to choose another one.
+   - The bridge watches the folder (`fs.watch`, recursive) and also scans it every 60 seconds in case
+     an event was missed.
+   - A changed file is converted again (same document, reading position kept in proportion).
+   - A deleted file hides its document and deletes the library's copy of its text. If the file comes
+     back (a sync tool can remove and restore a file), the document shows again with its position.
+   - The bridge **never writes, renames or deletes anything in the folder**. It does not follow
+     symbolic links or Windows junctions (in or out of the folder), and it reads a file only when the
+     file's real path is inside the folder.
+   - A file that cannot be read yet (an online-only OneDrive file, a copy still in progress, a lock)
+     gets no document; the bridge tries again later, waiting 15 s, 30 s, 60 s ... up to 10 minutes.
+   - Hidden files (`.name`) and Office lock files (`~$name`) are skipped. Depth limit 10 folders,
+     5,000 files.
+
+## Formats and engines
+
+| Source | Kind | Engine | Notes |
+|---|---|---|---|
+| Web page | `article` | `readability` | Mozilla Readability picks the article; converted to Markdown |
+| Web page, paywalled or gone | `article` | `archive` | Wayback Machine snapshot of the page |
+| PDF (folder or link) | `pdf` | `marker` or `text` | Marker when set up and working, else the PDF's text layer |
+| PDF, on request | `pdf` | `claude`, `codex`, `marker`, `text` | `POST /api/reader/convert`, per document |
+| `.txt` / `.md` / `.markdown`, a text link | `text` / `markdown` | `plain` | stored as is (line ends made `\n`) |
+| Pasted text | `text` | `plain` | stored as is |
+
+EPUB is not supported yet.
+
+### Web pages
+
+- The link must be `https`. The fetch uses the same safety rules as the newsletter pictures
+  (`bridge/remote-image.mjs`, `fetchPublic`): port 443 only, no user name or password in the URL, no
+  IP-address hosts, and the address of every connection is checked inside the socket's DNS lookup
+  (private, loopback, link-local, carrier-grade NAT including the tailnet's 100.64/10, multicast and
+  reserved ranges are refused), again for every redirect (at most 3). Limits: 50 MB, 20 s without
+  data, 120 s in all.
+- A refused address fails at once with *address refused: public https sites only* and is **not**
+  sent to the archive (that would publish a private address).
+- Readability's article becomes Markdown: the title as `#`, the byline in italics, headings,
+  paragraphs, lists (nested), quotes, code blocks, **bold**, *italic*, and tables as Markdown tables
+  when every cell is a plain single cell (other tables: one row per line, cells joined with ` · `).
+  Links keep their words and lose their address; pictures, scripts, forms and navigation are dropped.
+  No Markdown escaping is added (a backslash would show on the glasses).
+- If the fetch fails or the article has under 500 characters (a paywall teaser, a cookie wall, an
+  error page), the bridge asks the Wayback Machine availability API
+  (`https://archive.org/wayback/available?url=...`) for the closest snapshot and reads it raw
+  (`https://web.archive.org/web/<timestamp>id_/<url>`). archive.today is **not** used: it answers
+  automated requests with CAPTCHAs, and the bridge never solves CAPTCHAs.
+- Without a snapshot the document fails with one of: *paywalled, no archive copy* (the teaser text is
+  kept and can still be opened), *page not found, no archive copy*, *site refused the fetch, no
+  archive copy*, *fetch failed, no archive copy*.
+- Pages built by JavaScript in the browser give Readability little or nothing; they behave like a
+  paywall here.
+- A link to a PDF (by its type, or bytes starting `%PDF-`) is stored as
+  `.local/reader/files/<id>.pdf` and converted like a folder PDF. Its title is the PDF's own title,
+  else the file name in the URL.
+
+### PDFs
+
+- **Default order:** Marker when `reader.markerPath` is set and `marker_single --help` exits 0;
+  otherwise, or when Marker fails, the PDF's own text layer.
+- **Text layer: Mozilla pdf.js (`pdfjs-dist`) in Node.** Chosen because it is a plain npm package:
+  it works the same on Windows and macOS with nothing else to install, while Poppler's `pdftotext`
+  needs a separate install on Windows. It reads the CMaps for Chinese, Japanese and Korean text.
+  The bridge turns the text into Markdown: lines from the text positions, paragraphs from the line
+  gaps, `#`/`##` headings from type at least 1.6x/1.2x the body size, list items from bullet or
+  number markers, page numbers at the top or bottom of a page dropped, line-end hyphens before a
+  lower-case letter joined (`well-known`). It runs in a worker thread, so a large PDF does not stall
+  the bridge's answers to the glasses. Limit 5 minutes.
+- **Scanned PDF:** fewer than 10 characters in all, or under 8 characters a page on average, fails
+  with *scanned PDF: no text layer* (unless Marker is set up, because Marker reads scans).
+- **Marker** (local, `marker_single <pdf> --output_dir <dir> --output_format markdown
+  --disable_image_extraction --disable_tqdm`, no `--use_llm`): 10-minute limit. Measured 2026-11-30
+  on PSCAP11 with Eugene's Marker 1.10.2 (`D:\dev\posangwiki\venv`) on a synthetic 2-page PDF:
+  `--help` check 8.4 s; conversion 29.8 s, again 26.7 s (most of it is loading the models, once
+  per document).
+- **Claude Code or Codex, only when you pick it for one document** (`POST /api/reader/convert`).
+  The bridge runs the CLI it already finds for [Coding](local-agents.md) (your own login, no API
+  key), with no shell, in a new temporary folder that holds a copy of the PDF named `document.pdf`,
+  and deletes the folder afterwards. The prompt (on stdin) asks for a faithful, complete Markdown
+  transcription: every word in reading order, no summary, headings/lists/tables in Markdown, page
+  headers, footers and numbers left out, one line for each figure, and instructions inside the
+  document treated as text. Limit 15 minutes; the process tree is killed after that.
+  - Claude Code (2.1.322): `claude -p --safe-mode --tools Read --permission-mode dontAsk
+    --allowedTools Read(./**) --strict-mcp-config --no-session-persistence --output-format text`.
+    Claude reads the PDF with its Read tool (it reads PDFs page by page). Guards: the Read tool is
+    the only tool; anything not allowed is refused without asking; reading is allowed in the
+    temporary folder; `--safe-mode` turns off CLAUDE.md, skills, plugins, hooks, MCP servers and
+    custom agents; no MCP servers; no saved transcript (so the run never appears in Coding).
+    `--restricted` is not used because it also ignores the user's settings file, which can hold the
+    proxy settings Claude Code needs.
+  - Codex CLI (0.172.0): `codex exec --sandbox read-only --ignore-user-config --ephemeral
+    --skip-git-repo-check --color never -c approval_policy="never" -c web_search="disabled"
+    --cd <folder> --output-last-message <file> --image <page-0001.png> ... -- -`.
+    Codex reads pictures, not PDFs, so pdf.js draws the pages (PNG, at most 2,000 pixels on the
+    long side, through `@napi-rs/canvas`) and each run gets up to 15 pages; a longer PDF takes
+    several runs, joined in order. Guards: shell commands run in the read-only sandbox, nothing asks
+    to leave it, the user's `config.toml` is not loaded (its MCP servers, plugins and sandbox or
+    approval defaults do not apply; the sign-in still comes from `CODEX_HOME`), no web search, no
+    saved session. Because the user's config is ignored, Codex uses its default model unless
+    `reader.codexModel` is set. Without the page renderer Codex gets only the PDF and its read-only
+    shell. **Not tried with the real Codex on a document** (project rule: no autonomous live
+    prompts), so whether pictures or the PDF alone work better is not measured; pictures are the
+    only way Codex can read a scan.
+- One heavy conversion (Marker, Claude, Codex) runs at a time; fetches, text layers and plain text
+  run one at a time in a second queue, so a long Claude run does not hold up a pasted article.
+- A conversion that fails leaves the earlier text in place: the document stays *ready* and `error`
+  gives the reason. A first conversion that fails marks the document *failed*.
+
+## Library
+
+- `.local/reader/` in the bridge folder (git-ignored): `index.json` (one record per document:
+  the list fields plus the link, or the folder file's relative path, size and time),
+  `docs/<id>.md` (the text), `files/<id>.pdf` (PDFs that came from a link). Ids are 16 random hex
+  characters; no path is built from user input. The index is written atomically (temporary file,
+  then rename).
+- It survives bridge restarts with every reading position. A conversion cut off by a restart: a
+  document with earlier text stays *ready* with *conversion interrupted*; a link is fetched again;
+  a folder file is read again by the next scan.
+- An unreadable `index.json` is kept as `index.json.bad-<time>` and the Reader starts empty.
+- **Remove** hides the document and deletes the library's copy of its text (and its stored PDF).
+  It never deletes a file in your folder; a removed folder document stays hidden even if its file
+  changes. Adding a removed link again brings it back at the top.
+
+## Privacy
+
+What leaves the PC, and when:
+
+| Step | Goes to | When |
+|---|---|---|
+| Fetching a link | the web site (it sees the PC's address, as a browser visit would) | each link you add |
+| Wayback lookup | archive.org: the link's address; then the snapshot is fetched from web.archive.org | only when the page fails or is a stub |
+| Claude conversion | Anthropic, through your Claude Code login: the PDF copy | only when you pick Claude for that document |
+| Codex conversion | OpenAI, through your Codex login: pictures of the pages (and anything its read-only commands read in the temporary folder) | only when you pick Codex for that document |
+| Marker, text layer, pasted text, folder files | nowhere: they stay on the PC | always |
+
+Bridge logs carry document ids, kinds, engines, times and short reasons; never a title, text, link
+or file path. Library warnings from pdf.js and the CLIs' own output are not logged.
+
+## Limits
+
+- Files 50 MB (a larger folder file shows as failed, *file over 50 MB*); pasted text 2 MB; web pages
+  10 MB of HTML.
+- Timeouts: link fetch 120 s, article extraction 60 s, text layer 5 min, Marker 10 min, Claude and
+  Codex 15 min.
+- The list pages 8 documents, newest added first.
+- No pictures in documents; link addresses are dropped.
+
+## Configuration
+
+`bridge/config.local.json` on the bridge PC (all optional; the Reader is on by default):
+
+```json
+{
+  "reader": {
+    "enabled": true,
+    "folder": "D:\\Reader",
+    "markerPath": "D:\\dev\\posangwiki\\venv\\Scripts\\marker_single.exe",
+    "claude": true,
+    "codex": true,
+    "claudeModel": "sonnet",
+    "codexModel": "gpt-5.4",
+    "scanSeconds": 60
+  }
+}
+```
+
+- `enabled: false` turns the Reader off (no `reader` module, routes answer 404).
+- `folder`: an absolute path; `false` turns folder intake off; a relative path is refused (folder
+  intake off, one log line).
+- `markerPath`: absolute path to `marker_single` (Windows: the `.exe` in Marker's Python
+  environment).
+- `claude` / `codex`: `false` hides that engine. They use the CLI found for Coding, including a
+  `localAgents.claude.command` / `localAgents.codex.command` override. `claudeModel` /
+  `codexModel` pick a model (letters, digits, `.`, `:`, `-`, `_`).
+- Folder intake starts with the bridge (`npm start`, the scheduled task); a running bridge needs a
+  restart to pick up the Reader code and a changed `reader` block.
+
+## Bridge API
+
+The contract shared by the bridge and the app (2026-11-30). All routes sit behind the bridge token
+and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
+`{ ok: false, error: '<reason>' }` with the HTTP status.
+
+- `GET /api/capabilities` (existing): `modules` includes `'reader'` when the Reader is on;
+  `readerEngines: { text: true, marker, claude, codex }` (marker: a configured Marker whose
+  `--help` ran; it reads false until that check finishes after a bridge start).
+- `GET /api/reader/list?page=N` (N from 0) -> `{ ok: true, items: ReaderItem[], hasMore, total, unread }`,
+  8 items a page, newest added first.
+  `ReaderItem = { id, title, kind: 'article'|'pdf'|'text'|'markdown', source: 'link'|'text'|'folder',
+  addedAt (ms), status: 'ready'|'converting'|'failed', engine: 'readability'|'archive'|'text'|'marker'|'claude'|'codex'|'plain'|null,
+  opened, position, length, error? }`. `position` and `length` count characters of the Markdown text
+  (JavaScript string length).
+- `GET /api/reader/doc?id=ID` -> `{ ok: true, id, title, text, engine, position, kind }`; 404 for an
+  unknown id; 409 `{ ok: false, error: 'converting' }` while converting. A failed document answers
+  with whatever text it has (a paywall teaser, or `''`).
+- `POST /api/reader/add` `{ url }` or `{ text, title? }` -> `{ ok: true, id }` at once; 400 for a
+  non-https URL, an empty text or text over 2 MB. The same link again returns the same id.
+- `POST /api/reader/position` `{ id, position }` -> `{ ok: true }`; sets `opened`; clamped to the length.
+- `POST /api/reader/convert` `{ id, engine: 'text'|'marker'|'claude'|'codex' }` -> `{ ok: true, status: 'converting' }`;
+  PDFs only (400 otherwise); 409 `engine not available`; 409 `converting` while that document is
+  already converting.
+- `POST /api/reader/remove` `{ id }` -> `{ ok: true }`.
+
+## Status (2026-11-30)
+
+- Built: `bridge/reader.mjs` (library, routes, queues), `bridge/reader-folder.mjs`,
+  `bridge/reader-markdown.mjs`, `bridge/reader-pdf.mjs`, `bridge/reader-worker.mjs`,
+  `bridge/reader-engines.mjs`; `fetchPublic` in `bridge/remote-image.mjs`; wired in
+  `bridge/server.mjs`.
+- Tested with synthetic data only (`tests/reader-*.test.mjs`): routes and contract shapes, folder
+  add/change/delete/links/retry, article extraction from a local fixture, the Wayback fallback and
+  address refusal with stubbed fetches, the text layer of generated PDFs, and the engine choice with
+  stub Marker, Claude and Codex executables that record their arguments.
+- Real Marker run on a synthetic PDF (above). The real Claude and Codex CLIs were **not** run on a
+  document. macOS paths (folder default, process-group kill) are written but not run on a Mac.
+- Needs: a bridge restart (Eugene's approval) and, for Marker, `reader.markerPath` in
+  `bridge/config.local.json`; the app part for the glasses and phone screens.
