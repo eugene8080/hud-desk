@@ -965,6 +965,25 @@ test('AI quota details reach the glasses and phone composer', async () => {
   assert.match(container(h, 'body').content.replace(/\s+/g, ' '), /web search quota, limit 0, billing needed for this model/);
 });
 
+test('AI Chat opens a fallback answer with the no-web note at the top', async () => {
+  const fake = fakeAi([chatRecord({ engine: 'gemini', history: [
+    { role: 'user', content: 'Fixture question' },
+    { role: 'assistant', content: 'Plain answer', notice: 'web quota fallback' },
+  ] })]);
+  const h = await moduleHarness({ capabilities: { ...aiCaps, ai: ['gemini'] }, storage: { module: 'ai' }, ai: fake.api });
+  await h.pickRow(2);
+  assert.match(container(h, 'body').content, /^> No web: Gemini search quota used up\nPlain answer/);
+  for (const [error, reason] of [
+    ['quota used up', 'Quota used up (plan or billing)'],
+    ['provider overloaded', 'Model busy. Try again or pick another model.'],
+  ]) {
+    fake.chats[0].error = error;
+    await Promise.all([...h.timers.values()].map(fn => fn()));
+    await h.flush();
+    assert.equal(h.elements.get('reply-status').textContent, 'Gemini: ' + reason);
+  }
+});
+
 test('API maps only AI handles to the private AI message route, without replay', async () => {
   const exports = {}, requests = [];
   const source = ts.transpileModule(readFileSync(new URL('../app/src/api.ts', import.meta.url), 'utf8'),

@@ -524,7 +524,25 @@ export function createPhone(deps: PhoneDeps) {
       row.append(label, select, custom);
       if (catalog?.models.length) row.append(finder);
       row.append(save);
-      return [row, ...(engine.id === 'codex' ? [rejection, el('p', 'note', tr('aiCodexModelNote'))] : [])];
+      const controls: HTMLElement[] = [row];
+      if (engine.id !== 'local' || engine.web) {
+        const webLabel = el('label', 'check ai-web-switch');
+        const toggle = el('input');
+        toggle.type = 'checkbox';
+        toggle.setAttribute('role', 'switch');
+        toggle.setAttribute('aria-label', name + ' · ' + tr('aiWebSearch'));
+        toggle.checked = engine.webEnabled !== false;
+        toggle.addEventListener('change', () => {
+          if (aiRequest) { toggle.checked = engine.webEnabled !== false; return; }
+          const enabled = toggle.checked;
+          toggle.disabled = true;
+          void changeAiSettings(() => api.ai.setSettings({ webSearch: { [engine.id]: enabled } }));
+        });
+        webLabel.append(toggle, el('span', '', tr('aiWebSearch')));
+        controls.push(webLabel);
+      }
+      if (engine.id === 'codex') controls.push(rejection, el('p', 'note', tr('aiCodexModelNote')));
+      return controls;
     });
     if (aiSettings.engines.some(engine => engine.id === 'cursor' && engine.available)) {
       rows.push(button('aiCursorModels', () => { void changeAiSettings(api.ai.cursorModels); }));

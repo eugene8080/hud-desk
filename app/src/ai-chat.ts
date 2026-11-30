@@ -15,7 +15,7 @@ export function aiEngineRows(engines: AiEngine[]) {
   const available = engines.filter(engine => engine.available);
   const order = Object.keys(names);
   return available.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)).map(engine => ({
-    ...engine, label: engine.id === 'local' ? t(engine.web ? 'aiLocalWeb' : 'aiLocal') : engine.id === 'gemini' ? t('aiCloudGemini') :
+    ...engine, label: engine.id === 'local' ? t(engine.web && engine.webEnabled !== false ? 'aiLocalWeb' : 'aiLocal') : engine.id === 'gemini' ? t('aiCloudGemini') :
       engine.id === 'openrouter' ? t('aiCloudKey', names[engine.id]) : t('aiCloudPlan', names[engine.id]),
   }));
 }
@@ -24,7 +24,7 @@ const errors = new Map<string, Key>([
   ['proxy unavailable', 'aiProxyUnavailable'], ['proxy connection failed', 'aiProxyUnavailable'],
   ['already thinking', 'aiThinking'], ['engine unavailable', 'aiEngineUnavailable'],
   ['model unavailable', 'aiModelUnavailable'], ['provider overloaded', 'aiProviderOverloaded'],
-  ['rate limited', 'aiRateLimited'], ['out of credits', 'aiOutOfCredits'], ['authentication failed', 'aiAuthenticationFailed'],
+  ['rate limited', 'aiRateLimited'], ['quota used up', 'aiQuotaUsedUp'], ['out of credits', 'aiOutOfCredits'], ['authentication failed', 'aiAuthenticationFailed'],
   ['invalid engine config', 'aiConfigFailed'], ['request rejected', 'aiRequestRejected'],
   ['engine timed out', 'aiTimedOut'], ['engine did not start', 'aiStartFailed'],
   ['answer too long', 'aiAnswerTooLong'], ['engine gave no answer', 'aiNoAnswer'], ['web limit reached', 'aiWebLimit'],
@@ -53,11 +53,12 @@ export function aiTurnFailure(chat: AiDetail) {
 export function aiTranscript(chat: AiDetail) {
   let text = '';
   let openingOffset: number | undefined;
-  for (const { role, content } of chat.history) {
+  for (const { role, content, notice } of chat.history) {
     if (text) text += '\n\n';
     // Use the stored role so Markdown quotes inside a question or answer never become reply anchors.
     if (role === 'assistant') openingOffset = text.length;
-    text += `${role === 'user' ? '/' : '>'} ${content}`;
+    const note = role === 'assistant' && notice === 'web quota fallback' ? t('aiNoWebQuota', aiEngineName(chat.engine)) + '\n' : '';
+    text += `${role === 'user' ? '/' : '>'} ${note}${content}`;
   }
   if (chat.pending) text += (text ? '\n\n' : '') + '/ ' + chat.pending;
   if (chat.error) text += (text ? '\n\n' : '') + aiTurnFailure(chat);

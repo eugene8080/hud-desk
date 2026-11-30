@@ -230,6 +230,42 @@ test('AI Chat Settings offers selects, honors saved and custom models, and masks
   assert.ok(!available.at(-1).includes('openrouter'));
 });
 
+test('AI Chat shows one saved web switch per cloud engine and one for tool-capable Ollama', async () => {
+  const calls = [];
+  const engines = ['local', 'claude', 'codex', 'cursor', 'openrouter', 'gemini']
+    .map(id => ({ id, model: 'fixture', models: ['fixture'], available: true }));
+  const settings = () => ({ engines, keySources: {} });
+  const fakeApi = { ai: {
+    settings: async () => settings(),
+    setSettings: async ({ webSearch }) => {
+      const [id, enabled] = Object.entries(webSearch)[0];
+      calls.push([id, enabled]);
+      engines.find(engine => engine.id === id).webEnabled = enabled;
+      return settings();
+    },
+  } };
+  const c = card({ extra: { aiSupported: () => true, updateAiEngines() {} }, fakeApi });
+  const showSettings = () => c.click(c.document.getElementById('tab-settings'));
+  showSettings();
+  await settle();
+  const switches = () => [...c.document.querySelectorAll('#ai-settings [role=switch]')];
+  assert.deepEqual(switches().map(node => node.getAttribute('aria-label')),
+    ['Claude', 'Codex', 'Cursor', 'OpenRouter', 'Gemini'].map(id => id + ' · Web search'));
+  assert.ok(switches().every(node => node.checked));
+  engines[0].web = true;
+  showSettings();
+  await settle();
+  assert.equal(switches()[0].getAttribute('aria-label'), 'Ollama · Web search');
+  for (const index of engines.keys()) {
+    const toggle = switches()[index];
+    toggle.checked = false;
+    toggle.dispatchEvent(new c.document.defaultView.Event('change'));
+    await settle();
+  }
+  assert.deepEqual(calls, engines.map(engine => [engine.id, false]));
+  assert.ok(switches().every(node => !node.checked));
+});
+
 test('AI model controls leave space for the dropdown on a 320px phone in all nine languages', () => {
   const { regular } = JSON.parse(readFileSync(new URL('./fixtures/roboto-advances.json', import.meta.url), 'utf8'));
   const width = (text, px) => [...text].reduce((sum, char) => sum + (regular[char.codePointAt(0).toString(16)] ?? 1) * px, 0);

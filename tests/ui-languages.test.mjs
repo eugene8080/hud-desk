@@ -236,7 +236,8 @@ test('AI Chat picker rows, confirmation, provider columns and status fit all nin
       }
     }
     check(w(t('aiThinking') + '...') + 235 + 40 + w(t('pageCounter', 12, 34)) < HINT_ROW, `${lang} AI status`);
-    for (const reason of ['model unavailable', 'provider overloaded', 'rate limited', 'out of credits', 'authentication failed',
+    check(w(t('aiNoWebQuota', 'OpenRouter')) <= 552, `${lang} AI no-web note`);
+    for (const reason of ['model unavailable', 'provider overloaded', 'rate limited', 'quota used up', 'out of credits', 'authentication failed',
       'invalid engine config', 'request rejected', 'engine timed out', 'engine did not start', 'answer too long',
       'engine gave no answer', 'engine failed', 'web limit reached']) {
       const label = ai.aiTurnFailure({ engine: 'openrouter', error: reason });

@@ -72,7 +72,7 @@ export type Thread = { handle: string; title: string; agent: string; state: 'idl
 // A POST to messages accepts one question. Poll detail for the answer or a localized error code.
 export type AiEngineId = 'local' | 'claude' | 'codex' | 'cursor' | 'openrouter' | 'gemini';
 export type AiKeySource = 'phone' | 'file' | null;
-export type AiEngine = { id: AiEngineId; model: string; models: string[]; available: boolean; web?: boolean; unavailableModels?: string[] };
+export type AiEngine = { id: AiEngineId; model: string; models: string[]; available: boolean; web?: boolean; webEnabled?: boolean; unavailableModels?: string[] };
 export type AiCatalogModel = { id: string; name: string; input?: number; output?: number };
 export type AiCatalog = { recommended: string[]; models: AiCatalogModel[] };
 export type AiItem = { kind: 'reader' | 'chat'; id: string } | { kind: 'email'; account: string; id: string };
@@ -82,10 +82,11 @@ export type AiQuota = {
   scope?: 'webSearch' | 'requestsDay' | 'requestsMinute' | 'tokensDay' | 'tokensMinute' | 'spending';
   model?: string; limit?: number; webSearch?: boolean; retryAfter?: number;
 };
-export type AiDetail = AiSummary & { history: { role: 'user' | 'assistant'; content: string }[];
+export type AiDetail = AiSummary & { history: { role: 'user' | 'assistant'; content: string; notice?: 'web quota fallback' }[];
   working: boolean; elapsedSeconds: number | null; pending?: string; error?: string; quota?: AiQuota };
 export type AiSettings = { engines: AiEngine[]; keySources: Record<'openrouter' | 'gemini' | 'local', AiKeySource> };
-export type AiSettingsUpdate = { models?: Partial<Record<AiEngineId, string>>; openRouterKey?: string | null; geminiKey?: string | null; ollamaKey?: string | null };
+export type AiSettingsUpdate = { models?: Partial<Record<AiEngineId, string>>; webSearch?: Partial<Record<AiEngineId, boolean>>;
+  openRouterKey?: string | null; geminiKey?: string | null; ollamaKey?: string | null };
 export const isAiHandle = (handle: string) => handle.startsWith('ai:');
 const aiPath = (id: string) => '/api/ai/chats/' + encodeURIComponent(id);
 export type ChoiceMenu = { id: string; question: string; options: { value: string; label: string; description?: string }[] };
