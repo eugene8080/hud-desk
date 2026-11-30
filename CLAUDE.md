@@ -67,6 +67,26 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC bridge restarted with Eugene's approval ('Yes, restart now'; he saw Email/Chat row 0
+show '1-7' with no total: the running bridge predated 1.0.123/1.0.124): old supervisor 45492/server
+20492/whisper 40480/python 58832 (ownership checked: pid file, tree, 8787 owner); new supervisor
+59224, server 57076, whisper 54012 --vad; local and tailnet healthz 200; capabilities
+modules coding+email+chat+reader, readerArchive true. Read-only counts: Chat total 1,040 exact; work
+Inbox total 118 and personal 774, exact (first cold read still loading rows). He chose '1-7 of many'
+when there is no total (older bridge or still counting): follow-up to row0-range (dispatch
+ctx_2106a669b5fb, task task_7aec8e647faa).
+
+2026-11-30 UTC beta 1.0.125: Send to HUD Desk (reader-bridge follow-up ctx_b00ba78c1916; bdb18d4 +
+84f3493 + 9343d87, merged 889f805; report reader-bridge/.local/send-to-hud-desk-report.md): add-only
+key .local/reader/page-key (the bridge token is refused by the page routes; New key replaces it), POST
+/api/reader/page (CORS + Private Network Access preflights), /api/reader/page-form (CSP fallback in a
+new tab), GET/POST /api/reader/bookmarklet, engine 'browser', archive.today/Wayback snapshots stored
+under the original URL with archiveUrl, toolbars stripped; phone Reader card 'Send pages from Chrome'
+in nine languages. Checked by the worker in desktop Chrome on localhost pages only (no CSP: fetch;
+connect-src 'self': form tab; + form-action 'self': paste advice). 485 tests, 484 pass, 1 skipped by
+design (after the release edits); beta 1.0.125 CLI verified 454,081 B; prototype build restored. NOT done: bridge restart for its routes (ask Eugene); his first real
+send from Android Chrome (Private Network Access prompt and popup behaviour unverified).
+
 2026-11-30 UTC beta 1.0.124: worker row0-range (dispatch ctx_c0fc8e709a96, follow-up ctx_0b051cb7c9fa;
 3fe6eda + main merge 27fdc8e, merged into main 1cb7b34; report row0-range/.local/row0-range/report.md).
 Row 0: '[Module unread]' left (none when 0), 'HUD Desk <version>' centred (gives way only when the row
