@@ -2,17 +2,15 @@
   "package_id": "com.eugene8080.orcaglass",
   "edition": "202601",
   "name": "HUD Desk",
-  "version": "1.0.142",
+  "version": "1.0.143",
   "min_app_version": "2.2.10",
   "min_sdk_version": "0.0.16",
   "entrypoint": "index.html",
   "permissions": [
     {
       "name": "network",
-      "desc": "Connects over Tailscale to the Orca bridge running on your own PC for agent sessions, email and chats.",
-      "whitelist": [
-        "https://pscap11.tailf91bf7.ts.net:8443"
-      ]
+      "desc": "Connects to the HUD Desk bridge on your own PC over Tailscale (agent sessions, email, messaging, reader, AI chat). The address comes from your pairing code.",
+      "whitelist": []
     },
     {
       "name": "g2-microphone",

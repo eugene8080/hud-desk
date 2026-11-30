@@ -67,6 +67,22 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC beta 1.0.143 (coordinator; release-step files only): Eugene asked to update the images and description,
+upload to Even Hub and request a review, and 'make sure there's no private data or API keys uploaded'. Found: every
+package up to 1.0.142 carried https://<his PC>.<his tailnet>.ts.net:8443 in app.json's network whitelist and as the
+built-in default bridge origin. Now: network whitelist [] (the CLI schema allows it: optional, default []), new
+permission text, scripts/build-beta.mjs builds with no default origin unless ORCA_GLASS_BRIDGE_ORIGIN names a
+whitelisted one, tests/pairing.test.mjs requires a manifest with no host (and no ts.net/pscap text),
+scripts/pair-custom.mjs takes the origin from the environment only. The phone pairs with eho3 (address inside).
+Risk: if the Even app enforces the whitelist per host, the phone stops connecting (1.0.93 showed a non-whitelisted
+port connecting): Eugene to confirm 1.0.143 connects before the review submission. Store screenshots: worker
+store-refresh (claude, dispatch ctx_84fe38b35fdd, task task_f7ae0e83e409). Tracked-file scan: no API keys or pairing
+codes in the repo; the public repo does contain his PC/tailnet name, work mail domain, personal mail and local paths
+in CLAUDE.md and docs (pre-existing, not part of the Even Hub upload).
+637 tests, 636 pass, 1 skipped by design (after the release edits); beta 1.0.143 CLI verified 481,602 B (build log:
+'Bridge: none in the package'); the packed dist and app.json scanned: no PC/tailnet name, mail, path, key or pairing
+code; prototype build restored.
+
 2026-11-30 UTC beta 1.0.142: Codex worker follow-up ctx_2ceef6d815e3 (6c790e7, merged). ollama.com web failures map
 to clear reasons (402 'out of credits', 401/403 'authentication failed', 429 'rate limited', else 'web request
 failed'), all retryWithoutWeb: a Local chat answers once without tools with the fallback note (credit case says why);

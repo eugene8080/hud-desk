@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-30. Current beta: **1.0.142**. Public: **1.0.36**.
+Updated: 2026-11-30. Current beta: **1.0.143**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -244,6 +244,8 @@ Rule for every agent: each beta release updates this file in the release commit:
   1.0.142: when Ollama's hosted web search fails (no usage credits, key refused, busy, network), a Local
   chat answers once without web search and says why, instead of failing; the phone's Ollama section says
   web search uses ollama.com usage credits.
+  1.0.143: the app package names no bridge address (empty network whitelist, no built-in default); each
+  phone uses the address in its pairing code or the Bridge address field.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -374,5 +376,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Mensajes (Beeper: WhatsApp, Signa
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.142: If Ollama web search fails (for example, no usage credits on ollama.com), a Local AI chat now answers without web search and says why, instead of failing. Needs the updated bridge.
+1.0.143: The app no longer has a built-in bridge address. Your phone uses the address in your pairing code (or the Bridge address field), so pair again with npm run pair if it does not connect.
 <!-- whatsnew:end -->
