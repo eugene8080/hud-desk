@@ -76,6 +76,14 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC before the public submission: Eugene reported native-text pages bouncing on a swipe-down page turn
+(regression; 'fix that before submitting'): Codex worker native-page-shift (dispatch ctx_73174cfc5c13, task
+task_8500790b448b; hypothesis to test: 1.0.131 table-fit U+2028/U+2029 joins make a page taller than the body).
+He asked which queued items fit this release: Gmail categories (bridge keeps only INBOX + user labels today) and a
+Yahoo row in docs/email-providers.md went to Codex worker gmail-categories (dispatch ctx_b50c7d183762, task
+task_7a53305b0100; bridge restart after merge, ask); Outlook (Microsoft OAuth) and the per-feature AI choice stay
+queued. store-refresh follow-up (shorter Email subject, recapture 03-email): dispatch ctx_e15613a51138.
+
 2026-11-30 UTC Eugene confirmed beta 1.0.143 (no bridge address in the package) connects on his phone (paired with
 the eho3 code): the empty network whitelist is not enforced against the paired address. Public submission no longer
 blocked by the whitelist risk. Open before submitting: store-refresh screenshots (worker ctx_84fe38b35fdd), the
