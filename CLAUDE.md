@@ -82,8 +82,12 @@ tool calls), general vs source prompts, persisted safe failure reasons ('[ai] <e
 <reason>'), 'AI chat failed', twelve-dot key masks with source/Replace/Remove. OpenRouter key: Eugene
 saved it in .local/openrouter-key.txt (73 B); no model preset yet. He asked about OpenRouter's 'Connect
 a tool' (tracing): advised to skip it. 615 tests, 614 pass, 1 skipped by design (after the release edits);
-beta 1.0.136 CLI verified 477,098 B; prototype build restored. NOT done: bridge restart (ask); Cursor's
-remaining error; a live Gemini answer; Ollama web needs an Ollama API key.
+beta 1.0.136 CLI verified 477,098 B; prototype build restored. Bridge restarted with Eugene's approval:
+old supervisor 114328/server 112916/whisper 91964 (+ a short-lived orca.exe child; ownership checked); new
+supervisor 124560, server 110428, whisper 124960 --vad; healthz 200; engines: local qwen3.8:27b, claude
+sonnet, codex auto, cursor auto, gemini gemini-flash-lite-latest available; openrouter unavailable (no
+model preset). He approved one more synthetic Cursor test with full error capture (follow-up
+ctx_8b3f093fe30b). NOT done: Cursor fix; a live Gemini answer; Ollama web needs an Ollama API key.
 
 2026-11-30 UTC Eugene: 'why doesn't local ollama have web search'. Ollama 0.40.19 has 'ollama signin'; ~/.ollama
 key pair exists; no OLLAMA_API_KEY. Sent to the AI Chat worker (msg_564033d8b791): web_search/web_fetch tools
