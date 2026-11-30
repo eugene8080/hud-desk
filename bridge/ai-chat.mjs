@@ -3,6 +3,7 @@ import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AiError, createAiEngines, ENGINE_IDS, safeAiFailure } from './ai-engines.mjs';
+import { quotaLog, safeQuota } from './ai-quota.mjs';
 
 const DEFAULT_DIR = fileURLToPath(new URL('../.local/ai-chats/', import.meta.url));
 const validId = id => typeof id === 'string' && id.length > 0 && id.length <= 512 && !/[\x00-\x1f]/.test(id);
@@ -134,12 +135,13 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     await atomic(join(folder, record.id + '.json'), JSON.stringify(record));
     records.set(record.id, record);
   };
-  const summary = ({ history, error, ...fields }) => fields;
+  const summary = ({ history, error, quota, ...fields }) => fields;
   function detail(record) {
     const run = pending.get(record.id);
-    const { error, ...fields } = record;
+    const { error, quota, ...fields } = record;
+    const safe = error === 'rate limited' ? safeQuota(quota) : undefined;
     return { ...fields, working: !!run, elapsedSeconds: run ? Math.max(0, Math.floor((now() - run.startedAt) / 1000)) : null,
-      ...(run ? { pending: run.text } : error ? { error: safeAiFailure({ code: error }) } : {}) };
+      ...(run ? { pending: run.text } : error ? { error: safeAiFailure({ code: error }), ...(safe && { quota: safe }) } : {}) };
   }
   async function create(input) {
     const engine = (await safeModels()).find(row => row.id === input?.engine && row.available);
@@ -168,13 +170,15 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
         const source = record.item ? (await context(record.item, record.title)).text : null;
         const history = [...record.history, { role: 'user', content: text }];
         const answer = await engines.answer({ id: record.engine, model: record.model, key: keyForTurn, history, source });
-        await save({ ...record, error: undefined, updatedAt: now(),
+        await save({ ...record, error: undefined, quota: undefined, updatedAt: now(),
           title: record.title || (record.item ? '' : singleLine(text)),
           history: [...history, { role: 'assistant', content: answer }] });
       } catch (error) {
         const reason = safeAiFailure(error);
-        console.log(`[ai] ${record.engine} failed: ${reason}`);
-        const failed = { ...record, error: reason, updatedAt: now() };
+        const quota = reason === 'rate limited' ? safeQuota(error?.quota) : undefined;
+        const note = quotaLog(quota, record.engine);
+        console.log(`[ai] ${record.engine} failed: ${reason}${note ? ': ' + note : ''}`);
+        const failed = { ...record, error: reason, quota, updatedAt: now() };
         try { await save(failed); }
         catch {
           records.set(id, failed);

@@ -12,6 +12,7 @@ import { cli } from './local-agents.mjs';
 import { executable } from './platform.mjs';
 import { localModelName } from './chat-translate.mjs';
 import { ollamaJson } from './ollama.mjs';
+import { googleQuota, routerQuota } from './ai-quota.mjs';
 import { AGENT_TIMEOUT_MS, codexArgs, createCloudRoute, runProcess } from './reader-engines.mjs';
 
 export const ENGINE_NAMES = { local: 'Ollama', claude: 'Claude', codex: 'Codex', cursor: 'Cursor', openrouter: 'OpenRouter', gemini: 'Gemini' };
@@ -50,13 +51,14 @@ process.stdout.write(JSON.stringify({ permission }));
 const AI_FAILURES = new Set(['context too large', 'source unavailable', 'proxy unavailable', 'proxy connection failed',
   'engine unavailable', 'engine failed', 'engine gave no answer', 'answer too long', 'model unavailable',
   'provider overloaded', 'rate limited', 'authentication failed', 'invalid engine config', 'request rejected',
-  'engine timed out', 'engine did not start', 'web limit reached']);
+  'engine timed out', 'engine did not start', 'web limit reached', 'out of credits']);
 
 export class AiError extends Error {
-  constructor(code, status = 400) {
+  constructor(code, status = 400, quota) {
     super(code);
     this.code = code;
     this.status = status;
+    if (quota) this.quota = quota;
   }
 }
 
@@ -96,11 +98,20 @@ export function cursorStderrDiagnostic(stderr) {
   return '[unrecognized stderr redacted]';
 }
 
-export function providerFailure(status, detail = '') {
+export function providerFailure(status, error, { hostname, headers } = {}) {
+  if (hostname === OPENROUTER_HOST && (status === 402 || status === 429)) {
+    const spending = error?.metadata?.limit_source === 'openrouter_in_flight_budget';
+    if (status === 402 && !spending) return new AiError('out of credits', 502);
+    return new AiError('rate limited', 502, routerQuota(headers, { spending }));
+  }
+  if (status === 429) {
+    const quota = hostname === GEMINI_HOST ? googleQuota(error, headers) : undefined;
+    return new AiError('rate limited', 502, quota);
+  }
+  const detail = typeof error === 'string' ? error : String(error?.message ?? '');
   if (/context length|context window|too many tokens|input token.*exceed/i.test(detail)) return tooLarge();
   if (status === 401 || status === 403) return new AiError('authentication failed', 502);
   if (status === 404) return new AiError('model unavailable', 502);
-  if (status === 429) return new AiError('rate limited', 502);
   if (status === 503 || /high demand|overloaded/i.test(detail)) return new AiError('provider overloaded', 503);
   return new AiError(status === 400 ? 'request rejected' : 'engine failed', 502);
 }
@@ -215,8 +226,12 @@ async function cloudJson({ hostname, path, headers, proxy, body, timeoutMs = 180
             try { value = JSON.parse(Buffer.concat(chunks)); } catch {
               if (response.statusCode === 200) throw new AiError('request rejected', 502);
             }
-            if (response.statusCode !== 200) {
-              throw providerFailure(response.statusCode, String(value?.error?.message ?? ''));
+            const error = value?.error ?? (hostname === OPENROUTER_HOST ? value?.choices?.[0]?.error : undefined);
+            if (response.statusCode !== 200 || (hostname === OPENROUTER_HOST && error)) {
+              const status = response.statusCode !== 200 ? response.statusCode :
+                error?.code === 402 || error?.code === '402' ? 402 :
+                  error?.code === 429 || error?.code === '429' ? 429 : 502;
+              throw providerFailure(status, error, { hostname, headers: response.headers });
             }
             resolve(value);
           } catch (error) { reject(error); }

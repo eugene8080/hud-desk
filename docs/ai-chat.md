@@ -54,11 +54,13 @@ The routes require the existing bridge bearer token and private-host check. Resp
 | `POST /api/ai/engines/gemini/models` | Empty object. Lists Gemini models with the active key and returns the masked settings response |
 | `GET /api/ai/chats?page=0&item=…&size=…` | Eight summaries by default, up to 40 when requested, plus `total` and `hasMore`. Omit `item` for all chats or pass a URL-encoded JSON source reference |
 | `POST /api/ai/chats` | `{engine, item?, title?}`. Creates an empty chat and returns its detail |
-| `GET /api/ai/chats/<id>` | Metadata, history, working state and elapsed seconds. An in-progress turn includes its pending question. A failed turn returns an allowlisted `error` without the failed question |
+| `GET /api/ai/chats/<id>` | Metadata, history, working state and elapsed seconds. An in-progress turn includes its pending question. A failed turn returns an allowlisted `error` plus optional sanitized `quota` details |
 | `POST /api/ai/chats/<id>/messages` | `{text}`. Acknowledges once with `{sent}`. Poll chat detail for the answer or error. Another turn or delete while working returns 409 |
 | `POST /api/ai/chats/<id>/delete` | Empty object. Deletes the chat and returns `{ok: true}` |
 
 A source reference is `{kind: 'reader' | 'chat', id}`, `{kind: 'email', account, id}`, or null. HTTP errors use `{ok: false, error}`. A failed background turn exposes its error in chat detail so the glasses can show it. All six engines are stubbed in automated tests.
+
+Failed turns save and log only allowlisted reasons and safe quota fields. The app shows Gemini's quota type, model, limit and suggested wait when available. It labels exhausted web search quotas and says when a zero quota requires billing. OpenRouter distinguishes depleted credits from temporary limits and shows a suggested wait when given. The bridge discards the failed question and raw provider response. It leaves retries to the user.
 
 ## Deployment check
 
