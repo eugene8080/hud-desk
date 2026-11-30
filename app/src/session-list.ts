@@ -14,7 +14,9 @@ export function sessionRow(title: string, handle: string, agent: string, marker:
   return prefix + clipBytes(title, budget) + suffix;
 }
 
-export type SessionColumns = { marker: string; title: string; right: string; busy?: boolean; handle?: string; preserveSuffix?: boolean };
+// titleSuffix: text drawn straight after the title and never shortened, e.g. a Chat row's unread
+// count '{3}' (Eugene, 2026-11-29); a long title is shortened before it.
+export type SessionColumns = { marker: string; title: string; right: string; busy?: boolean; handle?: string; preserveSuffix?: boolean; titleSuffix?: string };
 export const sessionHeading = () => `HUD Desk ${__APP_VERSION__}`;
 export type GlassModule = 'coding' | 'email' | 'chat';
 export type ModulePosition = { page: number; cursor: number };
@@ -62,7 +64,7 @@ export const MENU_CURSOR = { containerID: 4, containerName: 'menu-cursor', xPosi
 // during animation, and there is no trailing text padding before the title column.
 export const MENU_DOTS = ['·  ', ' · ', '  ·'];
 export function menuNativeText(rows: SessionColumns[]): string {
-  return rows.map(row => ' ' + menuTitle(row.title, MENU_LEFT.width - 4 - (row.right ? glassWidth(row.right) + TITLE_LABEL_GAP : 0), row.preserveSuffix)).join('\n');
+  return rows.map(row => ' ' + menuTitle(row.title, MENU_LEFT.width - 4 - (row.right ? glassWidth(row.right) + TITLE_LABEL_GAP : 0), row.preserveSuffix, row.titleSuffix)).join('\n');
 }
 export function menuCursorText(rows: SessionColumns[], selected: number, frame = 0): string {
   return [{ marker: '', title: '', right: '' }, ...rows].map((row, i) => `${i === selected ? '>' : ' '}${row.busy ? MENU_DOTS[frame % MENU_DOTS.length] : row.marker || ' '}`).join('\n');
@@ -74,12 +76,24 @@ export function nativeRight(text: string, width: number): string {
   return ' '.repeat(Math.max(0, Math.floor((width - 6 - glassWidth(text)) / glassWidth(' ')))) + text;
 }
 // Shorten the title head and keep any ' · handle' suffix so rows stay distinguishable.
-export function menuTitle(text: string, maxWidth = MENU_LEFT.width - 4, preserveSuffix = true): string {
+// keep: text after the title that stays whole too (SessionColumns.titleSuffix).
+export function menuTitle(text: string, maxWidth = MENU_LEFT.width - 4, preserveSuffix = true, keep = ''): string {
   const cut = preserveSuffix ? text.lastIndexOf(' · ') : -1;
-  const suffix = cut > 0 ? text.slice(cut) : '';
+  const suffix = (cut > 0 ? text.slice(cut) : '') + keep;
   let head = clipBytes(cut > 0 ? text.slice(0, cut) : text, TITLE_BYTES - new TextEncoder().encode(suffix).length);
-  while (head.length > 1 && glassWidth(' ' + head + suffix) > maxWidth) head = head.replace(/…$/, '').slice(0, -1) + '…';
+  // Drop whole code points: a chat title's emoji is two UTF-16 units, and half of one would be
+  // sent to the glasses as a replacement character.
+  while (head.length > 1 && glassWidth(' ' + head + suffix) > maxWidth) head = Array.from(head.replace(/…$/, '')).slice(0, -1).join('') + '…';
   return head + suffix;
+}
+// A row of the compact menu (one text container, 48 bytes a row, cut at the end; see
+// compatibilityText in main.ts): shorten the title, never the kept suffix or the right label.
+export const COMPACT_ROW_BYTES = 48;
+export function compactRow(row: SessionColumns): string {
+  const bytes = (value: string) => new TextEncoder().encode(value).length;
+  const head = `${row.marker || ' '} `;
+  const tail = `${row.titleSuffix ?? ''}${row.right ? ` ${row.right}` : ''}`;
+  return head + clipBytes(row.title, Math.max(4, COMPACT_ROW_BYTES - bytes(head) - bytes(tail))) + tail;
 }
 export function compactSessionTitle(title: string, handle: string): string {
   const suffix = ` · ${handle.slice(-6)}`;

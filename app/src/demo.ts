@@ -15,6 +15,7 @@ const demoChatTitles = ['Trail work', 'Workshop', 'Reading group', 'Garden plann
   'Map review', 'Field reports', 'Walking group', 'Library room'];
 const demoChat = () => demoChatTitles.map((title, i) => ({
   id: `demo-chat-${i}`, title, network: demoNetworks[i % demoNetworks.length], date: mailDate(i), unread: i % 3 !== 1,
+  unreadCount: i % 3 !== 1 ? i % 4 + 1 : 0, // '{N}' after the title (2026-11-29)
 }));
 const demoReplies = new Map<string, ChatConversation['messages']>();
 const homeSubjects = ['Garden club picnic', 'Library card renewal', 'Weekend market list'];

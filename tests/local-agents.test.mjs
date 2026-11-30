@@ -23,7 +23,8 @@ async function fixture(t) {
   await mkdir(cwd);
   return {
     dir, cwd, claude, codex,
-    async put(agent, n, { at = old, pending = false, source = 'cli', folder } = {}) {
+    // extra: Claude records placed after the first user message (e.g. ai-title records).
+    async put(agent, n, { at = old, pending = false, source = 'cli', folder, extra = [] } = {}) {
       const sessionId = id(n);
       const file = agent === 'claude'
         ? join(claude, folder ?? 'project', `${sessionId}.jsonl`)
@@ -32,6 +33,7 @@ async function fixture(t) {
       const records = agent === 'claude' ? [
         { type: 'attachment', attachment: { kind: 'fixture' } },
         { type: 'user', sessionId, cwd, entrypoint: source, message: { role: 'user', content: 'Inspect the fixture\nsecond line' } },
+        ...extra.map(row => ({ sessionId, ...row })),
         ...(!pending ? [{ type: 'assistant', sessionId, cwd, message: { role: 'assistant', content: [{ type: 'text', text: 'Fixture inspected.' }], model: 'claude-sonnet-4-6', stop_reason: 'end_turn' } }] : []),
       ] : [
         { type: 'session_meta', payload: { id: sessionId, cwd, source } },
@@ -101,6 +103,41 @@ test('discovers recent CLI transcripts, skips Orca bindings and ambiguous IDs, a
   assert.equal((await agents.list())[0].handle, fresh);
   assert.deepEqual(await agents.activity(fresh), { state: 'working', elapsedSeconds: null, readOnly: true });
   assert.deepEqual(await createLocalAgents({ enabled: false }).list(), []);
+});
+
+// Eugene on G2, 2026-11-29: after a reboot a resumed Claude Code session showed its new transcript's
+// first request as its title, while Orca names it by Claude's own title ("Orca Glass super app S0
+// E1 orchestration"). Claude Code writes that title as {"type":"ai-title","aiTitle":...} records.
+test('plain Claude Code rows use the newest ai-title, else the first user message', async t => {
+  const f = await fixture(t);
+  const title = aiTitle => ({ type: 'ai-title', aiTitle });
+  // A record longer than the 256 KB samples, so the head and the tail are read separately.
+  const pad = { type: 'attachment', attachment: { kind: 'fixture', text: 'x'.repeat(300 * 1024) } };
+  const handles = {
+    named: await f.put('claude', 11, { extra: [title('Orca Glass  super app\nS0 E1 orchestration')] }),
+    renamed: await f.put('claude', 12, { extra: [title('First title'), title('Second title')] }),
+    none: await f.put('claude', 13),
+    invalid: await f.put('claude', 14, { extra: [title(42), title('   '), title(null), { type: 'ai-title' }] }),
+    newestValid: await f.put('claude', 15, { extra: [title('Kept title'), title(''), title({ text: 'object' })] }),
+    headOnly: await f.put('claude', 16, { extra: [title('Head title'), pad] }),
+    tailWins: await f.put('claude', 17, { extra: [title('Head title'), pad, title('Tail title')] }),
+    long: await f.put('claude', 18, { extra: [title('T'.repeat(200))] }),
+    codex: await f.put('codex', 19),
+  };
+  const agents = createLocalAgents({ limit: 20, claude: { root: f.claude }, codex: { root: f.codex } },
+    { running: async () => new Set(['claude', 'codex']) });
+  const titles = new Map((await agents.list()).map(row => [row.handle, row.title]));
+  assert.deepEqual(Object.fromEntries(Object.entries(handles).map(([name, handle]) => [name, titles.get(handle)])), {
+    named: 'Orca Glass super app S0 E1 orchestration',
+    renamed: 'Second title',
+    none: 'Inspect the fixture second line',
+    invalid: 'Inspect the fixture second line',
+    newestValid: 'Kept title',
+    headOnly: 'Head title',
+    tailWins: 'Tail title',
+    long: 'T'.repeat(160),
+    codex: 'Check the fixture',
+  });
 });
 
 test('extracts exact Orca terminal and chat provider IDs without matching workspaces', async t => {

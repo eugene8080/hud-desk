@@ -26,7 +26,7 @@ import { formatReset, RESET_MODES, resetModeLabel, type ResetMode } from './usag
 import { orcaAgents, workspaceSections, toggleWorkspace, workspaceSummary, type PickerRow } from './filters';
 import { createPhone, type Connection } from './phone';
 import { FINE_FONTS, FINE_TILES, fineMenuLabel, fineLabel, compareSampleStart, NATIVE_SIZE, alignMarkdownTables, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, type UsagePage, inkByte, nativeTextColor, parseInk, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
-import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, moduleLabel, offeredModules, nextModule, MENU_HEAD, MENU_COUNT, MENU_LEFT, MENU_RIGHT, MENU_CURSOR, MENU_DOTS, sessionAgentLabel, menuNativeText, menuCursorText, nativeRight, glassWidth, compactSessionTitle, type GlassModule, type ModulePosition, type SessionColumns } from './session-list';
+import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, moduleLabel, offeredModules, nextModule, MENU_HEAD, MENU_COUNT, MENU_LEFT, MENU_RIGHT, MENU_CURSOR, MENU_DOTS, sessionAgentLabel, menuNativeText, menuCursorText, nativeRight, glassWidth, compactSessionTitle, compactRow, type GlassModule, type ModulePosition, type SessionColumns } from './session-list';
 import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './coding-read';
 import { Mail, mailColumns, imageNumbers, MAIL_ACCOUNTS_KEY, MAIL_LABELS_KEY, type ReaderContent, type ReaderSource } from './mail';
 import { Chat, ChatReader, chatColumns, CHAT_NETWORKS_KEY, CHAT_TRANSLATE_KEY } from './chat';
@@ -1469,9 +1469,11 @@ async function chatHome(page = positions.chat.page, selected = positions.chat.cu
     let result = await chat.list(page);
     while (page > 0 && !result.items.length && !result.hasMore && active()) result = await chat.list(--page);
     if (!active()) return;
-    const columns = [{ ...filter, right: result.filterColumn }, ...result.items.map(chatColumns)];
+    // Time labels in the bridge PC's zone (result.timeZone), WhatsApp Desktop style (chat.ts chatTime).
+    const columns = [{ ...filter, right: result.filterColumn }, ...result.items.map(item => chatColumns(item, result.timeZone))];
     await showModuleList('chat', page, selected, { columns, count: tr('chatUnread', result.unread), firstItem: 1,
-      items: columns.map(row => `${row.marker} ${row.title} ${row.right}`),
+      // compactRow: the compact menu shortens the title and keeps '{N}' and [time|network].
+      items: columns.map(compactRow),
       onPreviousPage: page > 0 ? () => chatHome(page - 1, -1) : undefined,
       onNextPage: result.hasMore ? () => chatHome(page + 1, 1) : undefined,
       menuActions,
@@ -1811,6 +1813,7 @@ async function openChat(item: ChatItem) {
       void Promise.resolve().then(() => api.chat.read(item.id)).then(result => {
         if (!result.ok) throw new Error('Mark read failed');
         item.unread = false;
+        item.unreadCount = 0;
         moduleCache.delete('chat');
       }).catch(() => { readFailed = true; });
     }

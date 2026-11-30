@@ -144,6 +144,12 @@ async function summarize({ agent, id, file, size }) {
     const visible = claude ? visibleClaudeMessage : visibleMessage;
     const firstUser = head.map(visible).find(message => message?.role === 'user' && message.text);
     const summary = claude ? [...tail].reverse().find(r => r.type === 'summary' && typeof r.summary === 'string')?.summary : null;
+    // Claude Code's own session title, the name Orca shows: {"type":"ai-title","aiTitle":...}
+    // records, repeated through the transcript; the newest in the tail sample, else in the head.
+    // A resumed session can start a new transcript whose first user message is a later request
+    // (Eugene on G2, 2026-11-29), so this comes before the first user message.
+    const aiTitle = sample => [...sample].reverse().find(r => r.type === 'ai-title' && typeof r.aiTitle === 'string' && r.aiTitle.trim())?.aiTitle.trim();
+    const named = claude ? aiTitle(tail) || aiTitle(head) : null;
     let model = modelLabel(meta.model), unfinished = false;
     for (const record of tail) {
       if (claude && !record.isSidechain) {
@@ -163,7 +169,7 @@ async function summarize({ agent, id, file, size }) {
         unfinished = false;
       }
     }
-    const title = (firstUser?.text || summary?.trim() || (claude ? 'Claude Code session' : 'Codex session')).replace(/\s+/g, ' ').slice(0, 160);
+    const title = (named || firstUser?.text || summary?.trim() || (claude ? 'Claude Code session' : 'Codex session')).replace(/\s+/g, ' ').slice(0, 160);
     return { title, cwd: meta.cwd, model: model || undefined, unfinished };
   } finally { await fd.close(); }
 }
