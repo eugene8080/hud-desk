@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-30. Current beta: **1.0.139**. Public: **1.0.36**.
+Updated: 2026-11-30. Current beta: **1.0.140**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -234,6 +234,10 @@ Rule for every agent: each beta release updates this file in the release commit:
   Codex 'auto' plus its local cache (models the account rejected are marked), Cursor's loaded list,
   OpenRouter's recommended chat models checked against its public catalog with prices and a search
   (cached a day, through the proxy), Ollama's and Gemini's lists.
+  A Web search switch per engine on the phone (1.0.140, on by default). When Gemini or OpenRouter
+  refuses the web search part for quota or credits, the turn is retried once without it and the
+  answer says so ('no web: search quota used up'); 'quota used up (plan or billing)' and 'model busy'
+  are told apart.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -364,5 +368,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Mensajes (Beeper: WhatsApp, Signa
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.139: Every AI Chat engine's model is now a dropdown on the phone, with Other… for any model. OpenRouter suggests chat models with their prices and can search its full list. Needs the updated bridge.
+1.0.140: AI Chat has a Web search switch per engine on the phone. If Gemini or OpenRouter refuses the web search part, the chat is answered without it and says so. Clearer quota and busy-model messages. Needs the updated bridge.
 <!-- whatsnew:end -->

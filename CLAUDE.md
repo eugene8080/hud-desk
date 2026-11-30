@@ -67,6 +67,16 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC beta 1.0.140: Gemini/OpenRouter web fallback (Codex worker follow-up ctx_3d23d9083316; 7bafcbc,
+merged): saved per-engine Web search switches (default on), one no-web retry for Gemini 429 RESOURCE_EXHAUSTED
+and qualifying OpenRouter web-plugin errors with a note on the answer, reasons 'quota used up (plan or billing)'
+and 'model busy'. Eugene asked whether Gemini needs billing: answered that plain chats pass the free tier (the
+probe without search got 503, not 429), search grounding needs billing; free-tier projects are not charged;
+postpaid billing gives budget alerts only; his Posang Wiki key is 'Tier 1 · Prepay' (behaviour on empty credit
+not verified).
+633 tests, 632 pass, 1 skipped by design (after the release edits); beta 1.0.140 CLI verified 482,046 B; prototype
+build restored. NOT done: bridge restart for 1.0.139 + 1.0.140 bridge parts (ask).
+
 2026-11-30 UTC beta 1.0.139: model dropdowns (Codex worker follow-up ctx_1f231bb9a05a; 3ea5606, merged): six
 localized selects with 'Other…' and saved custom ids, Codex 'auto' + local cache with rejection labels,
 on-demand Cursor loading, OpenRouter searchable catalog with verified recommendations and prices (public list,
