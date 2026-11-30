@@ -117,9 +117,16 @@ export function runProcess({ file, args }, { cwd, input = '', timeoutMs, keepStd
       return;
     }
     const chunks = [];
-    const tail = { stdout: '', stderr: '' };
+    const diagnostics = { stdout: '', stderr: '', firstStderr: '' };
+    let stderrLineComplete = false;
     const retain = (stream, chunk) => {
-      if (failureCode) tail[stream] = (tail[stream] + chunk.toString('utf8')).slice(-16_384);
+      if (!failureCode) return;
+      const text = chunk.toString('utf8');
+      diagnostics[stream] = (diagnostics[stream] + text).slice(-16_384);
+      if (stream !== 'stderr' || stderrLineComplete) return;
+      const end = text.indexOf('\n');
+      diagnostics.firstStderr = (diagnostics.firstStderr + (end < 0 ? text : text.slice(0, end))).slice(0, 1024);
+      stderrLineComplete = end >= 0 || diagnostics.firstStderr.length === 1024;
     };
     let size = 0;
     let settled = false;
@@ -151,7 +158,7 @@ export function runProcess({ file, args }, { cwd, input = '', timeoutMs, keepStd
     child.once('error', () => finish(new EngineError(`${name} did not start`)));
     child.once('close', code => timedOut ? finish(new EngineError(`${name} timed out`))
       : code === 0 ? finish(null, Buffer.concat(chunks).toString('utf8'))
-        : finish(new EngineError(failureCode?.(tail) || `${name} exited with an error`)));
+        : finish(new EngineError(failureCode?.(diagnostics) || `${name} exited with an error`)));
     child.stdin.end(input, 'utf8');
   });
 }
