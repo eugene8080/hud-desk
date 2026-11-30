@@ -84,7 +84,12 @@ release notes in store/features.md still name 'Chat' and predate the bookmark/de
 update before submitting. Description 2,000 chars exactly. 604 tests, 603 pass, 1 skipped by design (after the
 release edits); beta 1.0.134 CLI verified 473,170 B; prototype build restored. (A first try of the
 release script stopped at 2,066 chars; the chained upload then failed for lack of a note; nothing was
-uploaded; the chain now stops when the script fails.) NOT done: bridge restart for AI Chat (ask).
+uploaded; the chain now stops when the script fails.) Bridge restarted with Eugene's approval ('Yes, restart
+now'): old supervisor 113244/server 114724/whisper 108732 (ownership checked); new supervisor 118348, server
+120296, whisper 120600 --vad; local and tailnet healthz 200; modules coding+email+chat+reader+ai; engines
+(read-only GET /api/ai/engines, no prompt): local qwen3.8:27b, claude sonnet, codex gpt-6.2-sol, cursor
+auto, gemini gemini-flash-latest available (key from .local/gemini-key.txt), openrouter unavailable (no
+key). NOT done: first real AI chat (Eugene), Gemini model list on the phone, G2 check.
 
 2026-11-30 UTC Eugene: 'the chat menu seems to only show eight chats even if I switch to a font that can hold
 many more rows ... displays the maximum number allowed'. Cause: bridge page sizes fixed (beeper.mjs
