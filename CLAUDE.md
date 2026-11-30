@@ -67,6 +67,16 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC Eugene reversed the font unification: 'go back to separating the fonts for the menus
+versus the reader pages ... because I do want the menu pages to be faster. but this time make sure
+that the font selection is also available on the even app settings so that the user can select the
+font separately for menu and the reader'. Sent to row0-range (msg_fe0cb9272e90): keep 1.0.120's
+list-text menu font and the reader font separate, names 'Menu font' / 'Reader font', phone Settings
+'Glasses reader' card gets a Menu font select beside Reader font; row 0 and bridge totals unchanged.
+And: 'on the G2 can you show sessions in a row like Sessions : All [Orca] Outside Orca with the square
+brackets indicating the selection' -> follow-up to session-source (dispatch ctx_f070b34e9aa7, task
+task_2e5fa29cc67e).
+
 2026-11-30 UTC Reader links refused by sites (Eugene: two NYT gift links failed 'site refused the
 fetch, no archive copy'; he archived one on archive.ph by hand: 'is it possible to do the manual steps
 ... can it get past the captcha step? ... notify the human or Claude channels/Hermes agent ... a
