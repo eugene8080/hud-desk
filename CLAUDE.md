@@ -67,6 +67,15 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC Eugene: 'It's also not clear what is doing the PDF transcription, whether it's the
+local AI, Claude, or codex ... give the user the option to choose instead of just doing it. Some people
+might not want to pay tokens.' Fact: the automatic engine is local (Marker, else the text layer);
+Claude/Codex only per document after a confirmation, on the PC's CLI logins (plan limits). Dispatched
+pdf-engine (dispatch ctx_2876bbc20eea, task task_4182b6360ac7): a bridge-stored 'PDF conversion'
+setting (Local default / Text only / Ask each time / Claude / Codex), an Ask flow on glasses and phone,
+labels 'Marker (local)', 'Claude (cloud)' etc. wherever an engine shows. Bridge restart needed after
+merge (ask).
+
 2026-11-30 UTC Eugene confirmed on the G2/phone: William's chat PDF, Wesley's email PDF and a phone upload
 all worked in the Reader (1.0.128 after the restart). Asked: Marker tables overflow even in
 Scientifica ('a command to tell that not to make the tables overflow unless you have a better
