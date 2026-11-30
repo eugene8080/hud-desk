@@ -102,6 +102,13 @@ export const en = {
   filterWorkspaceHermes: 'Filter by Workspace (Hermes)',
   allOrcaSessions: 'All coding sessions',
   allOrcaSessionsRow: 'All Coding Sessions',
+  // Coding: Sessions All / Orca / Outside Orca (2026-11-30). The phone row, the glasses toggle row,
+  // then the three options (also the Filter by Agent row's right label: '[Orca · Claude]').
+  sessionsLabel: 'Sessions',
+  sessionsToggle: 'Sessions: {0}',
+  originAll: 'All',
+  originOrca: 'Orca',
+  originOutside: 'Outside Orca',
   refreshSessions: 'Refresh sessions',
   menuNewSession: 'New Session',
   menuUsage: 'Usage',
