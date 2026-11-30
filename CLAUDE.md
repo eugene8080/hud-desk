@@ -67,6 +67,14 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC Eugene: 'how do I load pdfs to reader from the phone. for example if I have a pdf from
+WhatsApp'. Answer: HUD Desk (an Even Hub plugin page) cannot be an Android share/Open-with target;
+today: WhatsApp > Share > OneDrive > HUD Desk Reader (personal OneDrive root, synced to the watched
+folder; not tried end to end). He chose (asked) all three builds: PDFs in Chat (Beeper attachment ->
+Reader), PDFs in Email attachments, a phone Reader-card upload button (the Even WebView file picker is
+unverified). Sent to the reader-bridge worker (dispatch ctx_179798e88d28, task task_8235edc96728).
+Bridge restart needed after merge (ask).
+
 2026-11-30 UTC beta 1.0.127: reader-bridge follow-up (dispatch ctx_ad4db226b18d; 0fe0f1a + merge
 13abcf8, merged 1758132; report reader-bridge/.local/reader-delete-report.md). Delete: a hold in a
 document, on a failed link's page or on a list row (the Reader had no hold handler; the firmware menu
