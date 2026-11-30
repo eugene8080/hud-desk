@@ -64,10 +64,13 @@ export const api={
   mail:{
    accounts:()=>privateRequest('/api/mail/accounts'),
    labels:(account)=>privateRequest('/api/mail/labels',{account}),
-   threads:(filter,page)=>timed('Email',()=>privateRequest('/api/mail/threads',{filter:filter.join(','),page,size:'8'})),
+   // The page size the app asks for (seven with two mailboxes; more in a pixel font), as the bridge pages.
+   threads:(filter,page,size=8)=>timed('Email',()=>privateRequest('/api/mail/threads',{filter:filter.join(','),page,size:String(size)})),
    thread:(account,id)=>privateRequest('/api/mail/thread',{account,id}),
    read:(account,threadId)=>privateRequest('/api/mail/read',null,{account,threadId}),
   },
+  // The Reader list from the demo's documents (2026-11-30, row 0 previews); reading a document is not served.
+  reader:{list:page=>privateRequest('/api/reader/list',{page})},
   usage:async()=>(await request()).usage,
   transcribe:async()=>({text:(await request()).transcript}),
   choice:async(handle,menuId,value)=>{const r=await fetch('/__fixture/choice',{method:'POST',body:JSON.stringify({handle,menuId,value})});const data=await r.json();if(!r.ok)throw new Error(data.error);return data;},
@@ -87,7 +90,8 @@ const timer=setInterval(()=>{
    return true;
   }
   const content=p?.method==='rebuildPageContainer'?p.data.textObject?.find(c=>c.containerName==='head')?.content:p?.data?.containerName==='head'?p.data.content:'';
-  const module=/^\\[(Coding|Email|Chat)\\] /.exec(content||'')?.[1];
+  // Row 0's button: '[Email]' or, with unread (2026-11-30), '[Email 388]'.
+  const module=/^\\[(Coding|Email|Chat|Reader)(?: [^\\]]+)?\\] /.exec(content||'')?.[1];
   const timing=phase=>{if(${moduleDelay > 0}&&module)console.log('Module timing '+JSON.stringify({module,phase,at:performance.now()}));};
   timing(p?.method==='rebuildPageContainer'?'render start':'head');
   const started=performance.now();

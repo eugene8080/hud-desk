@@ -163,14 +163,16 @@
     <main id="page-settings" hidden>
       <!-- The glasses reader's display (Eugene, 2026-11-29): the same Font, Background (with Halo) and
            App Brightness as the reader's long-press menu; a change on either screen shows on both.
+           Menu font (2026-11-30): the module lists' own font, as their long-press menu sets it.
            phone.ts fills the lists from main.ts. -->
       <section class="card" id="reader-card" aria-labelledby="reader-title">
         <h4 id="reader-title" data-i18n="readerSettingsTitle">Glasses reader</h4>
-        <div class="row"><span data-i18n="readerFontLabel">Font</span><select id="reader-font" aria-label="Font" data-i18n-aria="readerFontLabel"></select></div>
+        <div class="row"><span data-i18n="menuFontLabel">Menu font</span><select id="menu-font" aria-label="Menu font" data-i18n-aria="menuFontLabel"></select></div>
+        <div class="row"><span data-i18n="readerFontLabel">Reader font</span><select id="reader-font" aria-label="Reader font" data-i18n-aria="readerFontLabel"></select></div>
         <div class="row"><span data-i18n="readerBackgroundLabel">Background</span><select id="reader-background" aria-label="Background" data-i18n-aria="readerBackgroundLabel"></select></div>
         <label class="check"><input type="checkbox" id="reader-halo"><span data-i18n="readerHaloLabel">Halo: dark edge around letters</span></label>
         <div class="row"><span data-i18n="readerInkLabel">App brightness</span><select id="reader-ink" aria-label="App brightness" data-i18n-aria="readerInkLabel"></select></div>
-        <p class="note" data-i18n="readerSettingsNote">The same choices as the reader's long-press menu on the glasses. Background and Halo apply to the pixel fonts.</p>
+        <p class="note" data-i18n="readerSettingsNote">The same choices as the long-press menus on the glasses: Menu font in the lists' menu, the others in the reader's. Background and Halo apply to the pixel fonts.</p>
       </section>
       <section class="card">
         <p data-i18n="pageIntro"></p>

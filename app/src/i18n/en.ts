@@ -59,10 +59,14 @@ export const en = {
   viaDemo: 'demo (sample data)',
   // Glasses: session list, filters and pickers.
   sessionCount: '{0} sessions',
+  // Row 0's right label (2026-11-30): the items on this page and how many there are, e.g. '1-8 of 56';
+  // '{2}+' when the total is a lower bound (the bridge still loading); the range alone without a total.
+  rangeOf: '{0}-{1} of {2}',
+  rangeOfAtLeast: '{0}-{1} of {2}+',
+  rangeShown: '{0}-{1}',
   moduleCoding: 'Coding',
   moduleEmail: 'Email',
   moduleChat: 'Chat',
-  chatUnread: '{0} unread chats',
   chatFilterNetwork: 'Filter by Network',
   chatAllNetworks: 'All networks',
   chatNoNetworks: 'No networks',
@@ -78,7 +82,6 @@ export const en = {
   chatNotTranscribed: 'not transcribed',
   chatTranslateOff: 'Translate: Off',
   chatTranslateEnglish: 'Translate: English',
-  mailUnread: '{0} unread',
   mailFilter: 'Filter',
   mailNoLabels: 'None',
   mailFrom: 'From: {0}',
@@ -166,11 +169,13 @@ export const en = {
   brightnessTitle: 'App Brightness',
   // Phone Settings, the glasses reader card (2026-11-29).
   readerSettingsTitle: 'Glasses reader',
-  readerFontLabel: 'Font',
+  readerFontLabel: 'Reader font',
+  // The phone's Menu font select (2026-11-30): the module lists' font.
+  menuFontLabel: 'Menu font',
   readerBackgroundLabel: 'Background',
   readerHaloLabel: 'Halo: dark edge around letters',
   readerInkLabel: 'App brightness',
-  readerSettingsNote: "The same choices as the reader's long-press menu on the glasses. Background and Halo apply to the pixel fonts.",
+  readerSettingsNote: "The same choices as the long-press menus on the glasses: Menu font in the lists' menu, the others in the reader's. Background and Halo apply to the pixel fonts.",
   compareBack: 'Swipe to choose, click to use, double-click to go back.',
   pageRejected: 'Glasses rejected the page. Swipe to retry.',
   textLoadFailed: 'Glasses could not load the selected text. Click to retry.',
@@ -286,7 +291,6 @@ export const en = {
   menuLayoutAligned: 'Menu layout: Aligned native text (animated dots)',
   // Reader module (2026-11-30).
   moduleReader: 'Reader',
-  readerUnread: '{0} unread',
   readerKindPdf: 'PDF',
   readerKindWeb: 'Web',
   readerKindText: 'Text',

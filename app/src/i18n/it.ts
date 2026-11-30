@@ -62,10 +62,13 @@ export const it: Record<Key, string> = {
   viaDemo: 'demo (dati di esempio)',
   // Glasses: session list, filters and pickers.
   sessionCount: '{0} sessioni',
+  // Row 0's right label (2026-11-30): agent translation, native review pending.
+  rangeOf: '{0}-{1} di {2}',
+  rangeOfAtLeast: '{0}-{1} di {2}+',
+  rangeShown: '{0}-{1}',
   moduleCoding: 'Codice',
   moduleEmail: 'Email',
   moduleChat: 'Chat',
-  chatUnread: '{0} chat non lette',
   chatFilterNetwork: 'Filtra per rete',
   chatAllNetworks: 'Tutte le reti',
   chatNoNetworks: 'Nessuna rete',
@@ -80,7 +83,6 @@ export const it: Record<Key, string> = {
   chatNotTranscribed: 'non trascritto',
   chatTranslateOff: 'Traduci: no',
   chatTranslateEnglish: 'Traduci: inglese',
-  mailUnread: '{0} non lette',
   mailFilter: 'Filtro',
   mailNoLabels: 'Nessuna',
   mailFrom: 'Da: {0}',
@@ -166,11 +168,13 @@ export const it: Record<Key, string> = {
   brightnessTitle: 'Luminosità dell\'app',
   // Phone Settings, the glasses reader card.
   readerSettingsTitle: 'Lettore degli occhiali',
-  readerFontLabel: 'Font',
+  readerFontLabel: 'Font del lettore',
+  // The phone's Menu font select (2026-11-30): the module lists' font.
+  menuFontLabel: 'Font dei menu',
   readerBackgroundLabel: 'Sfondo',
   readerHaloLabel: 'Alone: bordo scuro intorno alle lettere',
   readerInkLabel: 'Luminosità dell\'app',
-  readerSettingsNote: 'Le stesse scelte del menu del lettore sugli occhiali (tieni premuto). Sfondo e alone valgono per i font pixel.',
+  readerSettingsNote: 'Le stesse scelte dei menu sugli occhiali (tieni premuto): il font dei menu nel menu degli elenchi, gli altri in quello del lettore. Sfondo e alone valgono per i font pixel.',
   compareBack: 'Scorri per scegliere, tocca per usare, tocca due volte per tornare.',
   pageRejected: 'Gli occhiali hanno rifiutato la pagina. Scorri per riprovare.',
   textLoadFailed: 'Gli occhiali non hanno caricato il testo. Tocca per riprovare.',
@@ -286,7 +290,6 @@ export const it: Record<Key, string> = {
   menuLayoutAligned: 'Menu: testo nativo allineato (punti animati)',
   // Reader module (2026-11-30): agent translation, native review pending.
   moduleReader: 'Lettura',
-  readerUnread: '{0} non letti',
   readerKindPdf: 'PDF',
   readerKindWeb: 'Web',
   readerKindText: 'Testo',

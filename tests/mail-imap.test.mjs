@@ -299,6 +299,30 @@ test('generic IMAP groups References across folders and restores each copy to it
   assert.ok(!h.calls.some(call => call[0] === 'search' && call[2].gmraw));
 });
 
+// Row 0's '1-8 of 56' (2026-11-30): an IMAP list's total is what the list can page through, the
+// folder's (or Gmail label's) threads in the window, exact once the catalog is read. Gmail IMAP's
+// older read Inbox member is outside the window and is not counted.
+for (const gmail of [true, false]) {
+  test(`${gmail ? 'Gmail' : 'generic'} IMAP thread lists carry the window's thread count as an exact total`, async t => {
+    const h = harness(t, gmail);
+    const labels = await h.labels();
+    for (const filter of ['INBOX', labels.map(label => label.id).join(',fixture:')]) {
+      const seen = new Set();
+      let first;
+      for (let page = 0; page < 20; page++) {
+        const answer = await h.threads(filter, `&size=1&page=${page}`);
+        first ??= answer;
+        assert.equal(answer.totalExact, true, filter);
+        assert.equal(answer.total, first.total, filter);
+        for (const item of answer.items) seen.add(item.id);
+        if (!answer.hasMore) break;
+      }
+      assert.equal(first.total, seen.size, `${filter}: ${first.total} vs ${seen.size} reachable`);
+    }
+    if (gmail) assert.equal((await h.threads('INBOX')).total, 1);
+  });
+}
+
 test('SMTP builds new, reply, reply-all and forward mail once per send ID', async t => {
   const h = harness(t, false);
   const [{ id }] = (await h.threads()).items;

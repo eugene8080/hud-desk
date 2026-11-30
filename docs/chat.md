@@ -60,7 +60,7 @@ The verified weights are 936,291,369 bytes for SenseVoice and 1,721,366 bytes fo
 
 ## Use
 
-Click row 0 to cycle through the offered modules or select **Chat** on the phone. The first row below it opens **Filter by Network**. Network checkboxes on the phone and the glasses share the same saved selection. On the glasses, **All networks** while it is on turns every network off (the list then shows no chats); with none or some on, it turns them all on. The glasses show up to eight chats per page in activity order, with `/` for unread and `-` for read. The count covers the selected networks.
+Click row 0 to cycle through the offered modules or select **Chat** on the phone. The first row below it opens **Filter by Network**. Network checkboxes on the phone and the glasses share the same saved selection. On the glasses, **All networks** while it is on turns every network off (the list then shows no chats); with none or some on, it turns them all on. The glasses show up to eight chats per page in activity order, with `/` for unread and `-` for read. Row 0 (2026-11-30) reads `[Chat 3]  HUD Desk 1.0.x  1-8 of 56`: the unread chats of the selected networks on the button, and on the right the chats on this page and how many match the network filter. That total is exact once the bridge has read every page of Beeper's chat list; until then it is the count read so far (`1-8 of 56+`, or `1-8` alone when it is not more than the page shows). A bridge before 2026-11-30 sends no total and row 0 shows `1-8`.
 
 Each row follows WhatsApp Desktop (Eugene, 2026-11-29), for example `/ EvryMan (in person){3}  [22:17|WhatsApp]`:
 
@@ -88,7 +88,7 @@ Hold to dictate using local Whisper. Release to review the text, click to send, 
 | --- | --- |
 | `GET /api/capabilities` | Adds `chat` to `modules` when the Beeper block is configured. |
 | `GET /api/chat/networks` | Sorted network names from Beeper accounts. |
-| `GET /api/chat/list?networks=&page=0` | `{ items, unread, hasMore }` with eight chats per page. Each item has `id`, `title`, `date`, `unread`, `unreadCount` (an integer, 0 when Beeper sends none or an invalid value), `readOnly` and `network`. Pass comma-separated network names or leave the filter empty for all networks. |
+| `GET /api/chat/list?networks=&page=0` | `{ items, unread, hasMore, total, totalExact }` with eight chats per page. `total`: the chats matching the network filter; `totalExact` false while Beeper's chat list is still being read (or, with a network filter, before its accounts list is read), when `total` is the count so far. Each item has `id`, `title`, `date`, `unread`, `unreadCount` (an integer, 0 when Beeper sends none or an invalid value), `readOnly` and `network`. Pass comma-separated network names or leave the filter empty for all networks. |
 | `GET /api/chat/messages?id=<chat-id>` | `{ messages }` with the latest Beeper message batch in chronological order. |
 | `POST /api/chat/transcribe` with `{ chatId, messageId }` | `{ text, language }`. The language is the SenseVoice language tag, `mul` for mixed tags, or `und` when auto produces no recognized tag. |
 | `POST /api/chat/translate` with `{ chatId, messageIds }` | `{ items }` with translations identified by message ID. Each item can have `text` and `voice` translations. A null translation leaves the original as-is. |

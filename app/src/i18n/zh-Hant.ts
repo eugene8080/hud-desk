@@ -64,10 +64,13 @@ export const zhHant: Record<Key, string> = {
   viaDemo: '示範（範例資料）',
   // Glasses: session list, filters and pickers.
   sessionCount: '{0} 個工作階段',
+  // Row 0's right label (2026-11-30): agent translation, native review pending.
+  rangeOf: '{0}-{1}，共 {2}',
+  rangeOfAtLeast: '{0}-{1}，共 {2}+',
+  rangeShown: '{0}-{1}',
   moduleCoding: '程式',
   moduleEmail: '郵件',
   moduleChat: '聊天',
-  chatUnread: '{0} 個未讀聊天',
   chatFilterNetwork: '依網路篩選',
   chatAllNetworks: '所有網路',
   chatNoNetworks: '沒有網路',
@@ -82,7 +85,6 @@ export const zhHant: Record<Key, string> = {
   chatNotTranscribed: '未轉錄',
   chatTranslateOff: '翻譯: 關閉',
   chatTranslateEnglish: '翻譯: 英文',
-  mailUnread: '{0} 封未讀',
   mailFilter: '篩選',
   mailNoLabels: '無',
   mailFrom: '寄件者: {0}',
@@ -168,11 +170,13 @@ export const zhHant: Record<Key, string> = {
   brightnessTitle: 'App 亮度',
   // Phone Settings, the glasses reader card.
   readerSettingsTitle: '眼鏡閱讀器',
-  readerFontLabel: '字型',
+  readerFontLabel: '閱讀字型',
+  // The phone's Menu font select (2026-11-30): the module lists' font.
+  menuFontLabel: '選單字型',
   readerBackgroundLabel: '背景',
   readerHaloLabel: '光暈：文字周圍的暗邊',
   readerInkLabel: 'App 亮度',
-  readerSettingsNote: '與眼鏡閱讀器長按選單中的選項相同。背景和光暈適用於像素字型。',
+  readerSettingsNote: '與眼鏡上長按選單中的選項相同：選單字型在清單的選單中，其他在閱讀器的選單中。背景和光暈適用於像素字型。',
   compareBack: '滑動選擇，點一下套用，點兩下返回。',
   pageRejected: '眼鏡拒絕了此頁面。滑動即可重試。',
   textLoadFailed: '眼鏡無法載入所選文字。點一下重試。',
@@ -288,7 +292,6 @@ export const zhHant: Record<Key, string> = {
   menuLayoutAligned: '選單版面: 對齊的原生文字（動態圓點）',
   // Reader module (2026-11-30): agent translation, native review pending.
   moduleReader: '閱讀',
-  readerUnread: '{0} 篇未讀',
   readerKindPdf: 'PDF',
   readerKindWeb: '網頁',
   readerKindText: '文字',

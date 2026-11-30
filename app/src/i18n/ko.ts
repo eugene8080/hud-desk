@@ -62,10 +62,13 @@ export const ko: Record<Key, string> = {
   viaDemo: '데모 (예시 데이터)',
   // Glasses: session list, filters and pickers.
   sessionCount: '세션 {0}개',
+  // Row 0's right label (2026-11-30): agent translation, native review pending.
+  rangeOf: '{2}개 중 {0}-{1}',
+  rangeOfAtLeast: '{2}+개 중 {0}-{1}',
+  rangeShown: '{0}-{1}',
   moduleCoding: '코딩',
   moduleEmail: '이메일',
   moduleChat: '채팅',
-  chatUnread: '읽지 않은 채팅 {0}개',
   chatFilterNetwork: '네트워크별 필터',
   chatAllNetworks: '모든 네트워크',
   chatNoNetworks: '네트워크 없음',
@@ -80,7 +83,6 @@ export const ko: Record<Key, string> = {
   chatNotTranscribed: '받아쓰지 못함',
   chatTranslateOff: '번역: 끔',
   chatTranslateEnglish: '번역: 영어',
-  mailUnread: '읽지 않음 {0}개',
   mailFilter: '필터',
   mailNoLabels: '없음',
   mailFrom: '보낸 사람: {0}',
@@ -166,11 +168,13 @@ export const ko: Record<Key, string> = {
   brightnessTitle: '앱 밝기',
   // Phone Settings, the glasses reader card.
   readerSettingsTitle: '글래스 리더',
-  readerFontLabel: '글꼴',
+  readerFontLabel: '리더 글꼴',
+  // The phone's Menu font select (2026-11-30): the module lists' font.
+  menuFontLabel: '메뉴 글꼴',
   readerBackgroundLabel: '배경',
   readerHaloLabel: '외곽: 글자 주위의 어두운 테두리',
   readerInkLabel: '앱 밝기',
-  readerSettingsNote: '글래스 리더의 길게 누르기 메뉴와 같은 설정입니다. 배경과 외곽은 픽셀 글꼴에 적용됩니다.',
+  readerSettingsNote: '글래스의 길게 누르기 메뉴와 같은 설정입니다. 메뉴 글꼴은 목록 메뉴에, 나머지는 리더 메뉴에 있습니다. 배경과 외곽은 픽셀 글꼴에 적용됩니다.',
   compareBack: '스와이프로 고르고, 탭으로 적용하고, 두 번 탭하면 돌아갑니다.',
   pageRejected: '글래스가 페이지를 거부했습니다. 스와이프하면 다시 시도합니다.',
   textLoadFailed: '글래스가 선택한 텍스트를 불러오지 못했습니다. 탭하면 다시 시도합니다.',
@@ -286,7 +290,6 @@ export const ko: Record<Key, string> = {
   menuLayoutAligned: '메뉴 배치: 정렬된 기본 텍스트 (움직이는 점)',
   // Reader module (2026-11-30): agent translation, native review pending.
   moduleReader: '읽기',
-  readerUnread: '읽지 않음 {0}개',
   readerKindPdf: 'PDF',
   readerKindWeb: '웹',
   readerKindText: '텍스트',

@@ -1,4 +1,4 @@
-import { api, type ImageRequest, type ChatConversation, type ChatItem, type ChatTranslation } from './api';
+import { api, type ImageRequest, type ChatConversation, type ChatItem, type ChatPage, type ChatTranslation } from './api';
 import { intlLocale, t } from './i18n';
 import { mailDate, mailFilterColumn, type ReaderContent, type ReaderSource } from './mail';
 import { glassWidth, MENU_RIGHT, type SessionColumns } from './session-list';
@@ -276,7 +276,7 @@ export class Chat {
 
   async list(page: number) {
     const picks = this.selected ? [...this.selected].sort() : [];
-    const result = this.selected?.size === 0 ? { items: [], hasMore: false, unread: 0 } : await api.chat.list(picks, page);
+    const result: ChatPage = this.selected?.size === 0 ? { items: [], hasMore: false, unread: 0, total: 0, totalExact: true } : await api.chat.list(picks, page);
     const extra = Math.max(0, picks.length - 1);
     const summary = picks.length ? `${line(picks[0])}${extra ? ` +${extra}` : ''}` : t(this.isAll() ? 'chatAllNetworks' : 'mailNoLabels');
     return { ...result, filterColumn: mailFilterColumn(summary, extra) };
