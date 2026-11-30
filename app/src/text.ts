@@ -163,6 +163,16 @@ const WRAP_TOKENS = new RegExp(`\\s+|[${NO_END}]*[${CJK}][${NO_START}]*|[^\\s${C
 
 export type ReaderPage = { text: string; userTurns: number[]; firstLine: number; lastLine: number };
 
+// Markdown tables fitted to the page (fine-text.ts fitMarkdownTables, 2026-11-30) keep one line per
+// line of the text, so line indexes (Chat's voice notes, PDFs on a page) and Reader positions still
+// count the text's own lines. ROW_BREAK inside a line starts a new screen row: a table row wrapped
+// over several rows, or a row shown as a block. A line that is only NO_ROWS draws no row: a table's
+// header and rule lines when its rows are shown as blocks. Both are white space to \s, so counting
+// non-space characters (positions, readerChars) skips them. Neither reaches the glasses: page text
+// is rows joined by '\n'.
+export const ROW_BREAK = '\u2028';
+export const NO_ROWS = '\u2029';
+
 // fromEnd: fill pages from the last row back, so the newest page is full and the oldest page is
 // the short one (Chat and Email, 2026-11-28). Default: from the first row, as Coding pages.
 export function readerPages(text: string, measure: (text: string) => number, width = 550, rowsPerPage = 6, byteLimit = 900,
@@ -172,6 +182,8 @@ export function readerPages(text: string, measure: (text: string) => number, wid
   let userTurn = 0, lastTurn = 0;
   for (const [index, line] of text.split('\n').entries()) {
     const lineIndex = index + startLine;
+    // Checked before the role: such a line neither starts nor ends a turn.
+    if (line === NO_ROWS) continue;
     // Resolve the role before wrapping, including when a wrap starts a new page.
     if (line.startsWith('/ ')) userTurn = ++lastTurn;
     // Progress and choice prompts are unindented, outside the transcript turn.
@@ -182,7 +194,7 @@ export function readerPages(text: string, measure: (text: string) => number, wid
     // The indent is the run of spaces closest in width to that prefix: exactly
     // two cells in a monospace font, nearest match in the proportional native font.
     // A list marker after it ('- ', '* ', '• ', '1. ', '2) ') extends the hang to the item text.
-    const prefix = /^(?:[/>] | {2})(?:\s*(?:[-*•]|\d{1,3}[.)]) )?/u.exec(line)?.[0] ?? '';
+    const prefix = /^(?:[/>] | {2})(?:\s*(?:[-*•]|\d{1,3}[.)]) )?/u.exec(line.split(ROW_BREAK, 1)[0])?.[0] ?? '';
     let indent = '';
     if (prefix) {
       const target = measure(prefix);
@@ -193,13 +205,18 @@ export function readerPages(text: string, measure: (text: string) => number, wid
     }
     let row = '';
     const wrap = () => { rows.push({ text: row.trimEnd(), turn: userTurn, lineIndex }); row = indent; }; // drop the space before a wrap point
-    for (const token of line.match(WRAP_TOKENS) || []) {
-      if (fits(row + token)) { row += token; continue; }
-      if (row.trim()) wrap();
-      if (!token.trim()) continue; // whitespace at a wrap point is dropped, never leads a row
-      for (const ch of token) {
-        if (row.trim() && !fits(row + ch)) wrap();
-        row += ch;
+    // A fitted table's segments already fit the width and carry their own leading blank, so each one
+    // starts its row as written; one that still does not fit wraps like any other text.
+    for (const [k, segment] of line.split(ROW_BREAK).entries()) {
+      if (k) { rows.push({ text: row, turn: userTurn, lineIndex }); row = ''; }
+      for (const token of segment.match(WRAP_TOKENS) || []) {
+        if (fits(row + token)) { row += token; continue; }
+        if (row.trim()) wrap();
+        if (!token.trim()) continue; // whitespace at a wrap point is dropped, never leads a row
+        for (const ch of token) {
+          if (row.trim() && !fits(row + ch)) wrap();
+          row += ch;
+        }
       }
     }
     rows.push({ text: row, turn: userTurn, lineIndex });

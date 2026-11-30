@@ -804,7 +804,7 @@ test('Reader: the same saved place opens on its page in a pixel font (Terminus)'
   const docs = readerFixture();
   const h = await readerHarness(docs, { storage: { 'reader-text': 'terminus', 'reader-font': 'terminus' } });
   const handbook = docs.texts['doc-handbook'];
-  const shown = fineExports.alignMarkdownTables(handbook, 'terminus');
+  const shown = fineExports.fitMarkdownTables(handbook, fineExports.pixelTableFit('terminus'));
   const { textWidth, rows } = fineExports.fineLayout('terminus');
   const pages = textExports.readerPages(shown, fineExports.fineMeasure('terminus'), textWidth, rows, Infinity)
     .map(page => ({ ...page, userTurns: page.userTurns.map(() => 0) }));
@@ -5768,4 +5768,103 @@ test('row 0 Coding counts the sessions shown under the Sessions setting, on page
   await h.phone().setSessionOrigin('outside'); await h.phone().setProvider('codex'); await h.flush();
   assert.equal(countLabel(h), '1-6 of 6');
   assert.match(headText(h), /^\[Coding 2\]\s+HUD Desk/);
+});
+
+// ---- Markdown tables fitted to the page (Eugene, 2026-11-30: "even when I used scientifica which is
+// the smallest font the asci key tables still overflow") ----
+// Through the real reader: a Reader document, an Email and a Chat message, in native text and in a
+// pixel font, and a font change. Synthetic tables; the layout rules are in tests/table-fit.test.mjs.
+const FIT_YEARS = ['FY2020A', 'FY2021A', 'FY2022A', 'FY2023A', 'FY2024E', 'FY2025E', 'FY2026E'];
+const fitMoney = (label, values, cagr) => `| ${label} | ${values.join(' | ')} | ${cagr} |`;
+const FIT_NINE = [
+  `| Metric (US$ k) | ${FIT_YEARS.join(' | ')} | CAGR 20-26 |`,
+  `|:--|${FIT_YEARS.map(() => '--:').join('|')}|--:|`,
+  fitMoney('Recurring revenue', ['2,318.0', '4,077.9', '6,912.4', '10,850.2', '15,730.6', '21,904.1', '29,388.7'], '52.7%'),
+  fitMoney('Gross margin (%)', ['51.7%', '55.0%', '58.4%', '61.3%', '63.8%', '65.5%', '66.9%'], 'n.m.'),
+  fitMoney('Operating cash flow', ['(3,118.6)', '(2,904.4)', '(1,276.0)', '845.9', '3,512.7', '6,880.2', '10,415.0'], 'n.m.'),
+  fitMoney('Headcount (FTE)', ['31', '54', '87', '122', '160', '205', '248'], '41.4%'),
+].join('\n');
+const FIT_THREE = [
+  '| Term | Proposal | Comment |',
+  '|---|---|---|',
+  '| Valuation | US$120m pre-money, fully diluted including the enlarged option pool of 12% | Above the last round (US$85m) by 41%; see https://example.com/very/long/url/to/the/term/sheet/appendix |',
+  '| Liquidation preference | 1x non-participating, pari passu with Series A | Market standard |',
+].join('\n');
+const fitDoc = () => ['# Five-year plan', '',
+  ...Array.from({ length: 8 }, (_, i) => [`Paragraph ${i + 1}. Walk the section from the lower gate and note the drains, the steps and the signs in order.`, '']).flat(),
+  FIT_NINE, '', 'Terms follow.', '', FIT_THREE, '', 'End of the plan.'].join('\n');
+const nativeWidth = row => textExports.glassTextWidth(row, () => 21);
+// A Reader fixture whose handbook is `doc`, saved at `position`.
+function fitReader(doc, position) {
+  const docs = readerFixture();
+  docs.texts['doc-handbook'] = doc;
+  Object.assign(docs.items.find(item => item.id === 'doc-handbook'), { position, length: doc.length });
+  return docs;
+}
+
+test('Tables fitted: a Reader document\'s 9-column table shows as Header: value blocks in native text, at its saved place', async () => {
+  const doc = fitDoc();
+  const h = await readerHarness(fitReader(doc, doc.indexOf('| Headcount (FTE)')));
+  await h.pickRow(2);
+  const rows = container(h, 'body').content.split('\n');
+  for (const row of rows) assert.ok(nativeWidth(row) <= 552, `${nativeWidth(row)} px: ${row}`);
+  // The page holding the saved place shows that row's block (1.0.128 wrapped the raw '| ... |' row).
+  assert.ok(rows.some(row => /^Metric \(US\$ k\):\s+Headcount \(FTE\)$/.test(row)), rows.join('\n'));
+  assert.ok(!rows.some(row => row.includes('|')), 'no raw table row');
+});
+
+test('Tables fitted: a Reader document in Terminus opens at its place in the fitted table; a font change fits it again', async () => {
+  const doc = fitDoc();
+  const position = doc.indexOf('| Operating cash flow');
+  const h = await readerHarness(fitReader(doc, position), { storage: { 'reader-text': 'terminus', 'reader-font': 'terminus' } });
+  const layout = font => {
+    const shown = fineExports.fitMarkdownTables(doc, fineExports.pixelTableFit(font));
+    const { textWidth, rows } = fineExports.fineLayout(font);
+    const pages = textExports.readerPages(shown, fineExports.fineMeasure(font), textWidth, rows, Infinity)
+      .map(page => ({ ...page, userTurns: page.userTurns.map(() => 0) }));
+    for (const page of pages) for (const row of page.text.split('\n')) assert.ok(fineExports.fineMeasure(font)(row) <= textWidth, `${font}: ${row}`);
+    return { shown, pages };
+  };
+  const terminus = layout('terminus');
+  const at = readerModuleExports.pageForPosition(doc, terminus.shown, terminus.pages, position);
+  assert.match(terminus.pages[at].text, /^Operating/m, 'the page shows the row of the saved place');
+  await h.pickRow(2);
+  const tiles = (font, { pages }, page) => JSON.stringify(fineExports.renderFineScreen(pages[page], font,
+    { left: ' ', right: `Pg${page + 1}/${pages.length}` }, 15, 'none', true));
+  assert.equal(JSON.stringify(sentFineTiles(h)), tiles('terminus', terminus, at));
+  // Scientifica from the phone: the stored text is fitted again for its 114 columns, on the page that
+  // holds the first character of the Terminus page.
+  await h.phone().setReaderFont('scientifica'); await h.flush();
+  const scientifica = layout('scientifica');
+  assert.notEqual(scientifica.shown, terminus.shown);
+  const atScientifica = readerModuleExports.pageForPosition(doc, scientifica.shown, scientifica.pages,
+    readerModuleExports.positionOfPage(doc, terminus.shown, terminus.pages, at));
+  assert.equal(JSON.stringify(sentFineTiles(h)), tiles('scientifica', scientifica, atScientifica));
+});
+
+test('Tables fitted: a 3-column table in an Email keeps its columns in native text, its long cells wrapped inside them', async () => {
+  const { fixture, messages } = mailFixture();
+  messages[1].text = `Proposal below.\n\n${FIT_THREE}\n\nRegards.`;
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'email'] }, storage: { module: 'email' }, mail: fixture });
+  await h.pickRow(2);
+  const rows = [];
+  for (let page = 0; page < 3; page++) { rows.push(...container(h, 'body').content.split('\n')); await h.scroll('down'); }
+  const table = rows.filter(row => row.startsWith('|'));
+  assert.ok(table.length >= 9, table.join('\n'));
+  const bars = row => { const xs = []; let x = 0; for (const ch of row) { if (ch === '|') xs.push(x); x += nativeWidth(ch); } return xs; };
+  for (const row of rows) assert.ok(nativeWidth(row) <= 552, `${nativeWidth(row)} px: ${row}`);
+  // Every table row has its four bars where the first has them, to within one 5 px space.
+  for (const row of table) bars(row).forEach((x, i) => assert.ok(bars(row).length === 4 && Math.abs(x - bars(table[0])[i]) <= 5, row));
+  assert.ok(table.some(row => /^\| preference\s+\|/.test(row)), 'the first column wraps under itself');
+});
+
+test('Tables fitted: a table in a Chat message fits the page in native text (Chat had no table layout before)', async () => {
+  const { chat, messages } = chatFixture();
+  messages[0].text = `Numbers:\n${FIT_NINE}`;
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat' }, chat });
+  await h.pickRow(2);
+  const rows = container(h, 'body').content.split('\n');
+  assert.equal(rows[0], '> Fixture sender: Numbers:');
+  assert.match(rows[1], /^ {2}Metric \(US\$ k\):\s+Recurring revenue$/);
+  for (const row of rows) assert.ok(nativeWidth(row) <= 552, `${nativeWidth(row)} px: ${row}`);
 });
