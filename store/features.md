@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-30. Current beta: **1.0.140**. Public: **1.0.36**.
+Updated: 2026-11-30. Current beta: **1.0.141**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -237,7 +237,10 @@ Rule for every agent: each beta release updates this file in the release commit:
   A Web search switch per engine on the phone (1.0.140, on by default). When Gemini or OpenRouter
   refuses the web search part for quota or credits, the turn is retried once without it and the
   answer says so ('no web: search quota used up'); 'quota used up (plan or billing)' and 'model busy'
-  are told apart.
+  are told apart. 1.0.141: the phone's AI Chat card is one section per provider (name on the left; model,
+  Web search, its Load button, notes and its API key on the right). Gemini's list shows Google's published
+  per-token prices (aistudio.google.com/docs/pricing, as of 2026-11-30, with the dated price changes) and
+  hides retired, superseded preview and media/embedding models; Search grounding's price is shown once.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -368,5 +371,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Mensajes (Beeper: WhatsApp, Signa
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.140: AI Chat has a Web search switch per engine on the phone. If Gemini or OpenRouter refuses the web search part, the chat is answered without it and says so. Clearer quota and busy-model messages. Needs the updated bridge.
+1.0.141: The AI Chat settings are grouped by provider, each with its model, Web search, model loading and key. Gemini models show Google's prices, and old preview and video models are hidden. Needs the updated bridge.
 <!-- whatsnew:end -->

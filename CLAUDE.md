@@ -67,6 +67,19 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC beta 1.0.141: Codex worker follow-up ctx_f9abcd12844e (a8f1b4c, merged; report
+ai-chat-module/.local/ai-chat-gemini-pricing-report.md). Gemini prices from https://aistudio.google.com/docs/pricing
+as of 2026-11-30 (Hydrogen $1.50/$7.50, Neon $3/$15, Carbon and Argon $2/$10 until Dec 1 then $4/$20, Flash
+3.8/3.6 $0.75/$3.75 until 2027-01-01 then $1.50/$7.50, Flash-Lite 3.5 $0.30/$2.50, 3.1 Pro Preview $2/$12 (<=200k)
+and $4/$18; Search grounding $14 per 1,000 after 5,000 shared monthly; Hydrogen text free-tier eligible, not
+grounding); the pasted Gemini summary gave future Carbon/Argon rates and said all Gemini 4 need a paid tier (Google
+lists Hydrogen text as free). Aliases unpriced unless the catalog names their exact target. Filter: no Gemini 1.x/2.x,
+retired/rerouted, superseded previews, media/embedding; requires generateContent; saved filtered id under Other….
+Card: one section per provider, 76 px name column, controls at x=109 px (Eugene: 'only the provider name should be on
+the left side ...'). Renders ai-chat-module/.local/ai-chat-card-360.png and -412.png (coordinator checked 412).
+635 tests, 634 pass, 1 skipped by design (after the release edits); beta 1.0.141 CLI verified 482,234 B; prototype
+build restored. NOT done: bridge restart for the price table and filter (ask).
+
 2026-11-30 UTC Eugene added billing to his AI Studio project for HUD Desk's Gemini key: 'I'm doing this because I'm
 testing it for other users not because I need more web searches'. docs/ai-chat.md now says Free tier keys answer
 plain chats and Search grounding needs a billed project (with the observed 429 text). Gemini web search with the
