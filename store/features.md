@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-30. Current beta: **1.0.136**. Public: **1.0.36**.
+Updated: 2026-11-30. Current beta: **1.0.137**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -226,7 +226,8 @@ Rule for every agent: each beta release updates this file in the release commit:
   plugin at extra cost, Local via Ollama's hosted web search with an Ollama API key); no shell, files or
   sending. A new chat uses general instructions; a chat about an item uses its text as the main source.
   A failed turn shows the engine and the reason ('AI chat failed'). Codex defaults to 'auto'. Stored
-  keys show as twelve dots with their source (phone or PC file), Replace and Remove.
+  keys show as twelve dots with their source (phone or PC file), Replace and Remove. A chat opens on
+  the page where the latest answer begins, and moves there once when a new answer arrives (1.0.137).
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -357,5 +358,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Mensajes (Beeper: WhatsApp, Signa
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.136: AI Chat can search the web (Claude, Codex, Gemini, Cursor, OpenRouter; Local with an Ollama key). New chats are general; chats about an item use its text first. Failures show the reason. Codex uses its own default model. Needs the updated bridge.
+1.0.137: AI Chat opens at the top of the latest answer, like Coding, and jumps there once when a new answer arrives. Cursor works on Windows (bridge).
 <!-- whatsnew:end -->
