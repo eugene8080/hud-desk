@@ -60,10 +60,13 @@ export const ja: Record<Key, string> = {
   tryDemo: 'デモを試す(PC なし)', // upstream (Mac -> PC)
   viaDemo: 'デモ(架空のデータ)', // upstream
   sessionCount: 'セッション{0}件',
+  // Row 0's right label (2026-11-30): agent translation, native review pending.
+  rangeOf: '{0}-{1} / {2}',
+  rangeOfAtLeast: '{0}-{1} / {2}+',
+  rangeShown: '{0}-{1}',
   moduleCoding: 'コーディング',
   moduleEmail: 'メール',
   moduleChat: 'チャット',
-  chatUnread: '未読チャット{0}件',
   chatFilterNetwork: 'ネットワークで絞り込む',
   chatAllNetworks: 'すべてのネットワーク',
   chatNoNetworks: 'ネットワークなし',
@@ -78,7 +81,6 @@ export const ja: Record<Key, string> = {
   chatNotTranscribed: '文字起こしできませんでした',
   chatTranslateOff: '翻訳: オフ',
   chatTranslateEnglish: '翻訳: 英語',
-  mailUnread: '未読{0}件',
   mailFilter: 'フィルター',
   mailNoLabels: 'なし',
   mailFrom: '差出人: {0}',
@@ -274,7 +276,6 @@ export const ja: Record<Key, string> = {
   menuLayoutAligned: 'メニュー表示: 整列テキスト(ドット表示)',
   // Reader module (2026-11-30): agent translation, native review pending.
   moduleReader: 'リーダー',
-  readerUnread: '未読{0}件',
   readerKindPdf: 'PDF',
   readerKindWeb: 'Web',
   readerKindText: 'テキスト',

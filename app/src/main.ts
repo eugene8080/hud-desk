@@ -26,7 +26,7 @@ import { formatReset, RESET_MODES, resetModeLabel, type ResetMode } from './usag
 import { orcaAgents, workspaceSections, toggleWorkspace, workspaceSummary, type PickerRow } from './filters';
 import { createPhone, type Connection } from './phone';
 import { FINE_FONTS, FINE_TILES, fineMenuLabel, fineLabel, compareSampleStart, NATIVE_SIZE, alignMarkdownTables, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, fineListLayout, fineListBase, fineListTiles, type FineList, type UsagePage, inkByte, nativeTextColor, parseInk, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
-import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, moduleLabel, offeredModules, nextModule, MENU_HEAD, MENU_COUNT, MENU_LEFT, MENU_RIGHT, MENU_CURSOR, MENU_DOTS, sessionAgentLabel, menuNativeText, menuCursorText, nativeRight, glassWidth, compactSessionTitle, compactRow, type GlassModule, type ModulePosition, type SessionColumns } from './session-list';
+import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, moduleLabel, rangeLabel, offeredModules, nextModule, MENU_HEAD, MENU_COUNT, MENU_LEFT, MENU_RIGHT, MENU_CURSOR, MENU_DOTS, sessionAgentLabel, menuNativeText, menuCursorText, nativeRight, glassWidth, compactSessionTitle, compactRow, type GlassModule, type ModulePosition, type SessionColumns } from './session-list';
 import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './coding-read';
 import { Mail, mailColumns, imageNumbers, MAIL_ACCOUNTS_KEY, MAIL_LABELS_KEY, type ReaderContent, type ReaderSource } from './mail';
 import { Chat, ChatReader, chatColumns, CHAT_NETWORKS_KEY, CHAT_TRANSLATE_KEY } from './chat';
@@ -68,8 +68,8 @@ const TEXT_BYTES = 999;
 const POLL_MS = 1000;
 
 type Screen =
-  | { kind: 'list'; title: string; items: string[]; module?: GlassModule; workspacePicker?: boolean; mailPicker?: { page: number; search: string }; chatPicker?: { page: number; networks: string[] }; agentPicker?: boolean; textPicker?: boolean; headings?: number[]; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; compat?: boolean; columns?: SessionColumns[]; count?: string; firstItem?: number; mailItems?: MailThread[]; selected?: number; paintedSelection?: number; menuFrame?: number; paintedCursor?: string; cursorWriting?: boolean; paging?: boolean; fine?: FineFont; tiles?: number[][]; fineBase?: { key: string; pixels: Uint8ClampedArray }; toast?: string; nativeOnly?: boolean; onPreviousPage?: () => unknown; onNextPage?: () => unknown; onPick: (i: number) => void; onBack?: () => void; onHold?: () => void }
-  | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; onClick?: () => void; onBack?: () => void; };
+  | { kind: 'list'; title: string; items: string[]; module?: GlassModule; workspacePicker?: boolean; mailPicker?: { page: number; search: string }; chatPicker?: { page: number; networks: string[] }; agentPicker?: boolean; textPicker?: boolean; headings?: number[]; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; compat?: boolean; columns?: SessionColumns[]; count?: string; unread?: number; firstItem?: number; mailItems?: MailThread[]; selected?: number; paintedSelection?: number; menuFrame?: number; paintedCursor?: string; cursorWriting?: boolean; paging?: boolean; fine?: FineFont; tiles?: number[][]; fineBase?: { key: string; pixels: Uint8ClampedArray }; toast?: string; nativeOnly?: boolean; onPreviousPage?: () => unknown; onNextPage?: () => unknown; onPick: (i: number) => void; onBack?: () => void; onHold?: () => void }
+  | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; imageView?: ImageView; keysPage?: boolean; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; onClick?: () => void; onBack?: () => void; };
 
 let bridge: EvenAppBridge;
 let current: Screen | null = null;
@@ -160,19 +160,19 @@ const replacedFont = (saved: string | null | undefined) => saved && Object.proto
 let readerText: ReaderText = 'native';
 // The small font the menu offers when native text is on (last one used).
 let smallFont: FineFont = DEFAULT_SMALL_FONT;
-// List text (Eugene, 2026-11-30: "the main menu also gets the same option of fonts as the sessions
-// themselves, not just the Native font"): the module lists (Coding, Email, Chat) and their filter
-// pickers in native text (the default) or a pixel font. Its own setting, not the reader's: small text
-// for reading does not force small lists. Chosen with 'Font:' in the lists' long-press menu.
-let listText: ReaderText = 'native';
-const LIST_TEXT_KEY = 'list-text';
+// One font for lists and reading (Eugene, 2026-11-30: "I think you can unify the font menu into one
+// single one for the main menu and the sessions"): readerText draws the module lists (Coding, Email,
+// Chat, Reader) and their filter pickers too, in native text or a pixel font. 1.0.120 had a separate
+// list font, saved as 'list-text' (Native by default); it is no longer read and is cleared at start,
+// so a list font chosen in 1.0.120 gives way to the reader's font (Native unless one was chosen).
+const LEGACY_LIST_TEXT_KEY = 'list-text';
 // Rows on a list screen: native text shows ten (row 0 and nine 27 px rows); a pixel font as many as
 // fineListLayout fits (Terminus 6x12 22, Scientifica 5x11 24). Page sizes follow it.
 const NATIVE_LIST_ROWS = 10;
-const listRows = (font: ReaderText = listText) => font === 'native' ? NATIVE_LIST_ROWS : fineListLayout(font).rows;
+const listRows = (font: ReaderText = readerText) => font === 'native' ? NATIVE_LIST_ROWS : fineListLayout(font).rows;
 // Coding: row 0, Filter by Agent and Filter by Workspace, then sessions (native: seven).
-const codingPageSize = (font: ReaderText = listText) => listRows(font) - 3;
-// Lists drawn in the list font: the module lists and the filter pickers (agent, workspace, label,
+const codingPageSize = (font: ReaderText = readerText) => listRows(font) - 3;
+// Lists drawn in the pixel font: the module lists and the filter pickers (agent, workspace, label,
 // network). Not the App Brightness list, the Ctrl+, / Ctrl+P lists or the new-session pickers.
 const pixelListScreen = (s: Screen) => s.kind === 'list' && (!!s.module || !!s.agentPicker || !!s.workspacePicker);
 let turnBackground: TurnBackground = DEFAULT_TURN_BACKGROUND;
@@ -255,6 +255,11 @@ function setReplyTarget(target: ReplyTarget | null) {
 // (app/src/coding-read.ts). Saved in the Even app's storage so marks survive a restart.
 const CODING_SEEN_KEY = 'coding-seen';
 let codingSeen: SeenMap = {};
+// Row 0's '[Coding 4]' (2026-11-30): sessions of the filtered Coding list whose gutter shows '/'
+// (unread). codingListHandles: that list's sessions, so the 3 s activity poll can count again
+// without the filters.
+const codingUnread = (threads: Thread[]) => threads.filter(t => readMarker(t, codingSeen) === '/').length;
+let codingListHandles = new Set<string>();
 let codingSeenWrites = Promise.resolve();
 function setCodingSeen(next: SeenMap) {
   if (next === codingSeen) return; // the helpers return the same object when nothing changed
@@ -545,8 +550,8 @@ async function show(s: Screen, reloadText = false) {
     s.tiles = undefined; // A rebuild clears every image container.
     s.menuActions = readerMenu(s);
   }
-  // A list in the list font is the reader's tile page: one blank swipe container and four tiles.
-  if (s.kind === 'list') s.fine = listText !== 'native' && !s.nativeOnly && pixelListScreen(s) ? listText : undefined;
+  // A list in a pixel font is the reader's tile page: one blank swipe container and four tiles.
+  if (s.kind === 'list') s.fine = readerText !== 'native' && !s.nativeOnly && pixelListScreen(s) ? readerText : undefined;
   const previous = current;
   current = s;
   const content = s.kind === 'text' ? (s.voice ? voiceBodyText(s) : bodyText(s)) : '';
@@ -563,7 +568,7 @@ async function show(s: Screen, reloadText = false) {
           containerTotalNum: s.module ? 6 : 2,
           ...menu,
           textObject: s.module ? [
-            new TextContainerProperty({ ...HEAD, ...MENU_HEAD, content: moduleHeading(moduleLabel(activeModule)), isEventCapture: 0, paddingLength: 0, zOrderIndex: 1 }),
+            new TextContainerProperty({ ...HEAD, ...MENU_HEAD, content: rowZeroHeading(s.count), isEventCapture: 0, paddingLength: 0, zOrderIndex: 1 }),
             new TextContainerProperty({ ...MENU_COUNT, content: nativeRight(s.count ?? '', MENU_COUNT.width), isEventCapture: 0, paddingLength: 0, zOrderIndex: 2 }),
             new TextContainerProperty({ containerID: 5, containerName: 'menu-input', xPosition: 0, yPosition: 0, width: 576, height: 288, content: ' ', isEventCapture: 1, paddingLength: 0, zOrderIndex: 0 }),
             new TextContainerProperty({ ...MENU_CURSOR, content: menuCursorText(s.columns!, s.selected || 0), isEventCapture: 0, paddingLength: 0, zOrderIndex: 3 }),
@@ -815,12 +820,10 @@ function phoneReaderSettings() {
 // again (a comparison's '>' moves to the new choice); other screens use it when a reader next opens.
 async function redrawReaderSettings() {
   const s = current;
-  // A list in the list font takes the new App brightness at once (its tiles carry the ink).
+  // A list in a pixel font takes the new App brightness at once (its tiles carry the ink).
   if (s?.kind === 'list' && s.fine) { if (!s.cursorWriting) sessionCursorWrites = updateSessionCursor(s); return; }
   if (s?.kind === 'text' && !s.voice && (s.reader || s.comparison)) {
-    // The list font's comparison keeps its '>' on the list font; the phone sets the reader's.
-    const font = s.listFonts ? listText : readerText;
-    if (s.comparison === 'fonts') s.compareSelected = font === 'native' ? 0 : FONTS_BY_SIZE.indexOf(font) + 1;
+    if (s.comparison === 'fonts') s.compareSelected = readerText === 'native' ? 0 : FONTS_BY_SIZE.indexOf(readerText) + 1;
     if (s.comparison === 'backgrounds') s.compareSelected = Math.max(0, TURN_BACKGROUNDS.indexOf(turnBackground)) + 1;
     await show(s);
   }
@@ -832,20 +835,35 @@ async function redrawReaderSettings() {
 // unchanged (to the Ctrl+, or Ctrl+Shift+P menu when one opened the page). Opens on the current choice.
 function openComparison(reader: TextScreen, comparison: Comparison, up?: Up) {
   const back = () => { void Promise.resolve(up ? up() : show(reader)).catch(e => diag((e as Error).message)); };
-  const fonts = comparison === 'fonts';
-  // Compare fonts: row 0 is Native text, then the pixel fonts largest first. Compare backgrounds:
-  // row 0 is the Halo switch, then the options.
-  const compareSelected = fonts ? (readerText === 'native' ? 0 : FONTS_BY_SIZE.indexOf(readerText) + 1)
-    : Math.max(0, TURN_BACKGROUNDS.indexOf(turnBackground)) + 1;
+  if (comparison === 'fonts') return openFonts(back, mode => setReaderText(mode, reader));
+  // Compare backgrounds: row 0 is the Halo switch, then the options.
+  const compareSelected = Math.max(0, TURN_BACKGROUNDS.indexOf(turnBackground)) + 1;
   const screen: TextScreen = { kind: 'text', title: ' ', text: '', fine: reader.fine ?? smallFont, comparison, compareSelected, onBack: back };
   let choosing = false;
   screen.onClick = () => {
     if (choosing || current !== screen) return;
     choosing = true;
     const i = screen.compareSelected ?? 0;
-    const pick = fonts ? setReaderText(i === 0 ? 'native' : FONTS_BY_SIZE[i - 1], reader)
-      : i === 0 ? toggleHalo(screen) : chooseBackground(TURN_BACKGROUNDS[i - 1], reader);
+    const pick = i === 0 ? toggleHalo(screen) : chooseBackground(TURN_BACKGROUNDS[i - 1], reader);
     void pick.catch(e => diag((e as Error).message)).finally(() => { choosing = false; });
+  };
+  return show(screen);
+}
+
+// Compare fonts, the one font page (2026-11-30): opened by the reader menu's Font row and by
+// 'Font: <name>' in every module list's menu, and both set the same font, the one lists and reading
+// share (readerText). Row 0 is Native text, then the pixel fonts largest first; it opens with the '>'
+// on the font in use. `use` saves the marked font and shows where the page was opened from.
+function openFonts(back: () => void, use: (mode: ReaderText, screen: TextScreen) => Promise<unknown>) {
+  const compareSelected = readerText === 'native' ? 0 : FONTS_BY_SIZE.indexOf(readerText) + 1;
+  const screen: TextScreen = { kind: 'text', title: ' ', text: '', fine: readerText === 'native' ? smallFont : readerText,
+    comparison: 'fonts', compareSelected, onBack: back };
+  let choosing = false;
+  screen.onClick = () => {
+    if (choosing || current !== screen) return;
+    choosing = true;
+    const i = screen.compareSelected ?? 0;
+    void use(i === 0 ? 'native' : FONTS_BY_SIZE[i - 1], screen).catch(e => diag((e as Error).message)).finally(() => { choosing = false; });
   };
   return show(screen);
 }
@@ -1057,7 +1075,10 @@ async function chooseBackground(option: TurnBackground, reader: TextScreen) {
 // character of the current page stays on screen; the newest page stays newest.
 async function setReaderText(mode: ReaderText, screen: Screen | null = current) {
   await bridge.setLocalStorage('reader-text', mode);
+  const previousFont = readerText;
   readerText = mode;
+  // The lists use the same font (2026-11-30): their page sizes follow it.
+  relayoutLists(previousFont, mode);
   if (mode !== 'native') { smallFont = mode; await bridge.setLocalStorage('reader-font', mode); }
   phone?.render();
   const s = screen;
@@ -1145,14 +1166,26 @@ async function guard(title: string, f: () => Promise<void>, back: () => void) {
 
 
 type SessionMenuScreen = Extract<Screen, { kind: 'list' }>;
+// count: row 0's right label, the page's range ('1-8 of 56', session-list.ts rangeLabel); unread:
+// the number on row 0's button ('[Email 388]'). A list without a count (Email's loading screen, an
+// unavailable module) is never cached.
 type ModuleListContent = Omit<SessionMenuScreen, 'kind' | 'title' | 'module' | 'selected'>;
 const moduleCache = new Map<GlassModule, { page: number; content: ModuleListContent }>();
+// The unread count each module's button shows, from its last list (shown, refreshed in place or
+// preloaded): a switch on row 0 paints the next module's button before its list has loaded.
+const moduleUnread: Partial<Record<GlassModule, number>> = {};
+// Row 0's button for the module on screen, and the native row 0 left of the right label `right`
+// (button, centred version; the version is left out when the row is too full).
+const rowZeroButton = (module: GlassModule = activeModule) => moduleButton(moduleLabel(module), moduleUnread[module]);
+const rowZeroHeading = (right = '') => moduleHeading(moduleLabel(activeModule), undefined, moduleUnread[activeModule], right);
+// Chat and Reader lists come from the bridge eight a page (bridge/beeper.mjs, bridge/reader.mjs PAGE_SIZE).
+const BRIDGE_PAGE_SIZE = 8;
 
 // ---- Lists in the list font (2026-11-30) ----
 // What a pixel-font list shows: row 0 and the rows of a module list, or a picker's rows.
 function fineListModel(s: SessionMenuScreen): FineList {
   if (s.module) return {
-    head: { button: moduleButton(moduleLabel(activeModule)), title: sessionHeading(), count: s.toast ?? s.count ?? '' },
+    head: { button: rowZeroButton(), title: sessionHeading(), count: s.toast ?? s.count ?? '' },
     // columns[i] is screen row i + 1 (row 0 is the head); headings index screen rows.
     rows: (s.columns ?? []).map((row, i) => ({ ...row, heading: !!s.headings?.includes(i + 1) })),
   };
@@ -1235,7 +1268,7 @@ function compatibilityText(screen: SessionMenuScreen, selected = screen.selected
   // Section headings sit flush left without a cursor column.
   return screen.items.map((item, i) => {
     if (screen.module && i === 0) {
-      const left = `${i === selected ? '>' : ' '} ${moduleHeading(moduleLabel(activeModule))}`;
+      const left = `${i === selected ? '>' : ' '} ${rowZeroHeading(screen.count)}`;
       return left + nativeRight(screen.count ?? '', 576 - glassWidth(left));
     }
     return screen.headings?.includes(i) ? clipBytes(item, 48) : `${i === selected ? '>' : ' '} ${clipBytes(item, 48)}`;
@@ -1281,6 +1314,13 @@ function startMenuSpinner(screen: SessionMenuScreen) {
         // A session that finishes while the list is open turns '/' (unread) here.
         const t = latest.find(x => x.handle === row.handle);
         row.busy = t?.state === 'busy'; row.marker = t ? readMarker(t, codingSeen) : '?';
+      }
+      // Row 0's unread count follows (sessions on other pages of the list included).
+      const unread = codingUnread(latest.filter(t => codingListHandles.has(t.handle)));
+      if (unread !== moduleUnread.coding && activeModule === 'coding' && !modulePending) {
+        moduleUnread.coding = screen.unread = unread;
+        // Pixel lists draw row 0 with the cursor's tile (below); native text rewrites row 0.
+        if (!screen.fine) paintModuleHeading(screen, moduleRevision);
       }
       if (!screen.cursorWriting) sessionCursorWrites = updateSessionCursor(screen);
     } catch (e) { diag((e as Error).message); }
@@ -1340,7 +1380,7 @@ function paintModuleHeading(screen: SessionMenuScreen, revision: number) {
     if (current !== screen || revision !== moduleRevision) return;
     const container = screen.compat ? BODY : HEAD;
     await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: container.containerID, containerName: container.containerName,
-      content: screen.compat ? compatibilityText(screen) : moduleHeading(moduleLabel(activeModule)) }));
+      content: screen.compat ? compatibilityText(screen) : rowZeroHeading(screen.count) }));
   }).catch(e => diag((e as Error).message));
 }
 
@@ -1383,54 +1423,45 @@ function cycleModule(screen: SessionMenuScreen) {
   }, 400);
 }
 
-// 'Font: Terminus 6x12' in a module list's long-press menu: the label the reader menu uses (it fits
-// the ~210 px menu row in every language, tests/ui-languages.test.mjs), naming the list font.
+// 'Font: Terminus 6x12' in a module list's long-press menu: the reader menu's label (it fits the
+// ~210 px menu row in every language, tests/ui-languages.test.mjs), naming the one font of lists and
+// reading (2026-11-30).
 const LIST_FONT_ACTION = 1004;
 function listFontAction() {
-  const name = listText === 'native' ? nativeLabel() : fineMenuLabel(listText);
+  const name = readerText === 'native' ? nativeLabel() : fineMenuLabel(readerText);
   return { id: LIST_FONT_ACTION, label: tr('usingFont', name), run: (up?: Up) => openListFonts(up) };
 }
-// Compare fonts for the list font: the reader's comparison page (Native first, then the pixel fonts
-// largest first, the '>' on the list font). A swipe moves the '>', a click uses the font and shows the
-// list in it, a double-click goes back unchanged (to the Ctrl+, list when that opened the page).
+// Compare fonts from a list: the reader menu's page. A swipe moves the '>', a click uses the font and
+// shows the list in it, a double-click goes back unchanged (to the Ctrl+, list when that opened the page).
 function openListFonts(up?: Up) {
   const back = () => { void Promise.resolve(up ? up() : showModule()).catch(e => diag((e as Error).message)); };
-  const compareSelected = listText === 'native' ? 0 : FONTS_BY_SIZE.indexOf(listText) + 1;
-  const screen: TextScreen = { kind: 'text', title: ' ', text: '', fine: listText === 'native' ? smallFont : listText, comparison: 'fonts', listFonts: true, compareSelected, onBack: back };
-  let choosing = false;
-  screen.onClick = () => {
-    if (choosing || current !== screen) return;
-    choosing = true;
-    const i = screen.compareSelected ?? 0;
-    void setListText(i === 0 ? 'native' : FONTS_BY_SIZE[i - 1])
-      .then(() => { if (current === screen) return showModule(); })
-      .catch(e => diag((e as Error).message)).finally(() => { choosing = false; });
-  };
-  return show(screen);
+  return openFonts(back, async (mode, screen) => {
+    await setReaderText(mode, null);
+    if (current === screen) await showModule();
+  });
 }
-// Save the list font. Page sizes follow it, so the cached pages go and each module's page is worked
-// out again: Coding keeps the session under the cursor on screen, Email starts at its first page
-// (the bridge pages by the new size), Chat keeps its page (the bridge sends eight chats a page).
-async function setListText(mode: ReaderText) {
-  if (mode !== 'native' && !FINE_FONTS.includes(mode)) return;
-  await bridge.setLocalStorage(LIST_TEXT_KEY, mode);
-  const before = listText;
-  listText = mode;
-  if (before === mode) return;
+// List page sizes follow the font. After a font change the cached pages go and each module's page is
+// worked out again: Coding keeps the session under the cursor on screen, Email starts at its first
+// page (the bridge pages by the new size), Chat and Reader keep their page (eight a page).
+function relayoutLists(before: ReaderText, after: ReaderText) {
+  if (listRows(before) === listRows(after)) return;
   moduleCache.clear();
   const coding = positions.coding, first = 3; // row 0 and the two filter rows come before the sessions
   const index = coding.page * codingPageSize(before) + Math.max(0, coding.cursor - first);
-  const size = codingPageSize(mode);
+  const size = codingPageSize(after);
   positions.coding = { page: Math.floor(index / size), cursor: coding.cursor < first ? coding.cursor : first + index % size };
   if (positions.email.page) positions.email = { page: 0, cursor: 1 };
 }
 
 async function showModuleList(module: GlassModule, page: number, selected: number, screen: ModuleListContent, mounted?: SessionMenuScreen) {
-  const items = [moduleButton(moduleLabel(module)), ...screen.items];
+  // A list that knows its unread count sets the button's (a loading screen keeps the last one). A list
+  // refreshed in place sets it in refreshModuleRows, after reading what the glasses show.
+  if (!mounted && screen.unread !== undefined) moduleUnread[module] = screen.unread;
+  const items = [rowZeroButton(module), ...screen.items];
   const index = mounted?.selected ?? selected;
   const cursor = index < 0 ? items.length - 1 : Math.min(index, items.length - 1);
   const list: SessionMenuScreen = { ...screen, kind: 'list', title: sessionHeading(), module, items, selected: cursor, paintedSelection: cursor,
-    // Every module list's long-press menu ends with the list font (2026-11-30).
+    // Every module list's long-press menu ends with the font (2026-11-30).
     menuActions: [...(screen.menuActions ?? []), listFontAction()],
     onPick: (i) => { if (i === 0) cycleModule(list); else if (!modulePending) screen.onPick(i - 1); } };
   positions[module] = { page, cursor };
@@ -1447,10 +1478,13 @@ function refreshModuleRows(mounted: SessionMenuScreen, fresh: SessionMenuScreen,
     if (current !== mounted || revision !== moduleRevision || mounted.paging) return;
     const cursor = Math.min(mounted.selected ?? 0, fresh.items.length - 1);
     const onPick = (i: number) => { if (i === 0) cycleModule(mounted); else if (!modulePending) pick(i - 1); };
+    // Row 0's button takes the fresh unread count (moduleUnread holds what the glasses show until here).
+    const takeUnread = () => { if (fresh.unread !== undefined) moduleUnread[mounted.module!] = fresh.unread; };
     if (mounted.fine) {
       // Pixel-font list: take the new rows, then send the tiles whose pixels changed.
       mounted.paging = true;
       try {
+        takeUnread();
         Object.assign(mounted, { ...fresh, selected: cursor, paintedSelection: cursor, compat: false, menuFrame: mounted.menuFrame,
           fine: mounted.fine, tiles: mounted.tiles, fineBase: mounted.fineBase, toast: mounted.toast, onPick });
         positions[mounted.module!].cursor = cursor;
@@ -1465,6 +1499,7 @@ function refreshModuleRows(mounted: SessionMenuScreen, fresh: SessionMenuScreen,
       return;
     }
     const before = moduleRowText(mounted);
+    takeUnread();
     const after = moduleRowText({ ...fresh, selected: cursor, compat: mounted.compat, menuFrame: mounted.menuFrame });
     mounted.paging = true;
     try {
@@ -1492,9 +1527,12 @@ function refreshModuleRows(mounted: SessionMenuScreen, fresh: SessionMenuScreen,
   return sessionCursorWrites;
 }
 
+// The native containers of a module list and their text; row 0's button carries the unread count
+// (moduleUnread), so a refresh in place rewrites it when the count changed.
 function moduleRowText(list: SessionMenuScreen): [number, string, string][] {
   if (list.compat) return [[BODY.containerID, BODY.containerName, compatibilityText(list)]];
   return [
+    [HEAD.containerID, HEAD.containerName, rowZeroHeading(list.count)],
     [MENU_LEFT.containerID, MENU_LEFT.containerName, menuNativeText(list.columns!)],
     [6, 'menu-right', list.columns!.map(row => nativeRight(row.right, MENU_RIGHT.width)).join('\n')],
     [MENU_COUNT.containerID, MENU_COUNT.containerName, nativeRight(list.count ?? '', MENU_COUNT.width)],
@@ -1538,7 +1576,11 @@ function home(page = positions.coding.page, selected = positions.coding.cursor, 
       return i === 0 ? { marker: '*', title: tr('filterAgent'), right: `[${providerFilterLabel()}]` }
         : i === 1 ? { marker: '*', title: tr('filterWorkspace'), right: `[${workspaceFilter}]` } : { marker: '', title: a.label, right: '' };
     });
-    await showModuleList('coding', page, selected, { columns, count: tr('sessionCount', allThreads.length), firstItem: 2,
+    // Row 0 (2026-11-30): '[Coding 4]', the sessions marked '/' in this filter; '1-7 of 23', this page's
+    // sessions of the filtered list.
+    codingListHandles = new Set(threads.map(t => t.handle));
+    await showModuleList('coding', page, selected, { columns, count: rangeLabel(start, visible.length, threads.length),
+      unread: codingUnread(threads), firstItem: 2,
       onPreviousPage: page > 0 ? () => home(page - 1, -1) : undefined,
       onNextPage: page + 1 < pageCount ? () => home(page + 1, 1) : undefined,
       menuActions: [
@@ -1599,8 +1641,10 @@ function mailListContent(result: MailListResult, page: number, loadingRow: boole
   const columns = [...lead, ...result.items.map(item => mailColumns(item))];
   if (loadingRow) columns.push({ marker: '', title: tr('mailLoadingMore'), right: '', busy: true });
   // firstItem/mailItems: the keyboard acts on the thread under the cursor and j/k in the reader
-  // move along these rows.
-  return { columns, count: tr('mailUnread', result.unread), firstItem: lead.length, mailItems: result.items,
+  // move along these rows. Row 0 (2026-11-30): '[Email 388]' and '1-8 of 56', the threads of the
+  // last mail.windowDays days the filter holds (the bridge's total; '56+' while it still loads).
+  return { columns, count: rangeLabel(page * result.size, result.items.length, result.total, result.totalExact ?? true),
+    unread: result.unread, firstItem: lead.length, mailItems: result.items,
     items: columns.map(row => `${row.marker || ' '} ${row.title} ${row.right}`),
     onPreviousPage: page > 0 ? () => mailHome(page - 1, -1) : undefined,
     onNextPage: result.hasMore ? () => mailHome(page + 1, 1) : undefined,
@@ -1632,8 +1676,12 @@ async function preloadMail(attempt = 0) {
     const result = await mail.list(page, listRows() - 1);
     if (onEmail() || filterRevision !== mailFilterRevision) { scheduleMailPreload(); return; }
     const incomplete = result.loading ?? (result.items.length < result.size && result.hasMore);
-    // An empty cold answer is not cached: Email would open on an empty list.
-    if (result.items.length || !incomplete) moduleCache.set('email', { page, content: mailListContent(result, page, false) });
+    // An empty cold answer is not cached: Email would open on an empty list. Its unread count is
+    // the button's when row 0 next switches to Email.
+    if (result.items.length || !incomplete) {
+      moduleCache.set('email', { page, content: mailListContent(result, page, false) });
+      moduleUnread.email = result.unread;
+    }
     if (incomplete && attempt < MAIL_PRELOAD_RETRIES) { scheduleMailPreload(MAIL_PRELOAD_RETRY_MS, attempt + 1); return; }
   } catch { /* Email unavailable now; opening it shows why, and the next preload tries again. */ }
   scheduleMailPreload();
@@ -1702,7 +1750,10 @@ async function chatHome(page = positions.chat.page, selected = positions.chat.cu
     if (!active()) return;
     // Time labels in the phone's zone at this redraw, WhatsApp Desktop style (chat.ts chatTime).
     const columns = [{ ...filter, right: result.filterColumn }, ...result.items.map(item => chatColumns(item))];
-    await showModuleList('chat', page, selected, { columns, count: tr('chatUnread', result.unread), firstItem: 1,
+    // Row 0 (2026-11-30): '[Chat 3]' and '1-8 of 56', the chats of the network filter ('56+' while the
+    // bridge is still reading Beeper's chat list).
+    await showModuleList('chat', page, selected, { columns, count: rangeLabel(page * BRIDGE_PAGE_SIZE, result.items.length, result.total, result.totalExact ?? true),
+      unread: result.unread, firstItem: 1,
       // compactRow: the compact menu shortens the title and keeps '{N}' and [time|network].
       items: columns.map(compactRow),
       onPreviousPage: page > 0 ? () => chatHome(page - 1, -1) : undefined,
@@ -1789,7 +1840,9 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
     if (!active()) return;
     const items = result.items;
     const columns = items.length ? items.map(item => readerColumns(item)) : [{ marker: '', title: tr('readerEmpty'), right: '' }];
-    const shown = await showModuleList('reader', page, selected, { columns, count: tr('readerUnread', result.unread), firstItem: 0,
+    // Row 0 (2026-11-30): '[Reader 2]' (documents never opened) and '1-8 of 12'.
+    const shown = await showModuleList('reader', page, selected, { columns, count: rangeLabel(page * BRIDGE_PAGE_SIZE, items.length, result.total),
+      unread: result.unread, firstItem: 0,
       // compactRow: the compact menu shortens the title and keeps [kind|when].
       items: columns.map(compactRow), headings: items.length ? undefined : [1],
       onPreviousPage: page > 0 ? () => readerHome(page - 1, -1) : undefined,
@@ -3647,9 +3700,8 @@ async function main() {
   const savedFont = await bridge.getLocalStorage('reader-font');
   smallFont = FINE_FONTS.includes(savedFont as FineFont) ? savedFont as FineFont : replacedFont(savedFont)
     ?? (readerText === 'native' ? DEFAULT_SMALL_FONT : readerText);
-  // The list font: a reader font id or 'native' (nothing saved: native). A removed font moves to its replacement.
-  const savedList = await bridge.getLocalStorage(LIST_TEXT_KEY);
-  listText = FINE_FONTS.includes(savedList as FineFont) ? savedList as FineFont : replacedFont(savedList) ?? 'native';
+  // 1.0.120's separate list font: dropped (lists use the reader's font); the saved value is cleared.
+  if (await bridge.getLocalStorage(LEGACY_LIST_TEXT_KEY)) await bridge.setLocalStorage(LEGACY_LIST_TEXT_KEY, '');
   turnBackground = parseTurnBackground(await bridge.getLocalStorage('reader-turn-bg'));
   turnHalo = await bridge.getLocalStorage(HALO_KEY) !== 'off'; // no saved choice = on
   inkLevel = parseInk(await bridge.getLocalStorage('reader-ink'));
@@ -3693,9 +3745,12 @@ async function main() {
     reader: phoneReaderSettings,
     setReaderFont: async id => {
       if (id !== 'native' && !FINE_FONTS.includes(id as FineFont)) return;
-      // setReaderText lays an open reader out again in the new font; a comparison page moves its '>'.
-      await setReaderText(id as ReaderText, current);
+      // setReaderText lays an open reader out again in the new font; a comparison page moves its '>';
+      // a module list on the glasses is drawn again in it (one font for lists and reading, 2026-11-30).
+      const owner = current;
+      await setReaderText(id as ReaderText, owner);
       if (current?.kind === 'text' && current.comparison) await redrawReaderSettings();
+      else if (current === owner && owner?.kind === 'list' && owner.module && !modulePending) await showModule();
     },
     setReaderBackground: async id => {
       if (!(TURN_BACKGROUNDS as readonly string[]).includes(id)) return;

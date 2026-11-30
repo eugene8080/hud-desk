@@ -547,6 +547,12 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
     // out: it has no date window, took 20-30 s on a large mailbox after the 2026-11-27 reboot, and
     // only feeds the row-0 count; each row's own mark falls back to its summary's UNREAD label.
     let loading = selected.some(({ account, indexes }) => !account.order.ready || indexes.some(index => !index.ready));
+    // total: the threads the list can page through, i.e. every thread of the filter within the last
+    // mail.windowDays days (Eugene, 2026-11-30: row 0 shows '1-8 of 56'; coordinator: the number after
+    // 'of' must be reachable by paging, so it is the window's count, not Gmail's whole-label
+    // threadsTotal). Exact once the thread order and every label index are loaded; before that it
+    // counts the ids loaded so far and totalExact is false (the app shows '1-8 of 120+').
+    const totalExact = !loading;
 
     let unread = 0;
     const feeds = selected.map(({ account, indexes }) => {
@@ -563,7 +569,7 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
     });
     const offset = page * size;
     const total = feeds.reduce((count, feed) => count + feed.ids.length, 0);
-    if (offset >= total) return { items: [], hasMore: false, unread, loading };
+    if (offset >= total) return { items: [], hasMore: false, unread, loading, total, totalExact };
     let visible;
     if (feeds.length <= 1) {
       const [feed] = feeds;
@@ -592,7 +598,7 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
       }
     }
     items.sort((a, b) => b.date - a.date);
-    return { items, hasMore: total > offset + size, unread, loading };
+    return { items, hasMore: total > offset + size, unread, loading, total, totalExact };
   }
 
   const routes = {

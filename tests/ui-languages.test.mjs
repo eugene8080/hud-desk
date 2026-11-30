@@ -151,24 +151,67 @@ test('every long-press menu row fits the glasses menu (210 px, 32 bytes) in ever
   assert.deepEqual(problems, []);
 });
 
-test('row 0 keeps the module button left of the centred version and the count right of it', () => {
+// Row 0 (Eugene, 2026-11-30): '[Email 388]' left, 'HUD Desk 1.0.x' centred, '1-8 of 16,454' right.
+// Everyday rows keep all three; past that (a deep page of a long list, thousands unread) the version
+// gives way and the button and the range still never meet (session-list.ts moduleHeading).
+test('row 0 keeps the button with its unread count left of the centred version and the range right of it', () => {
   const problems = [], expect = (ok, message) => { if (!ok) problems.push(message); };
   const version = list.sessionHeading();
   assert.equal(version, `HUD Desk ${VERSION}`);
   const centre = (576 - w(version)) / 2 - list.MENU_HEAD.xPosition;
   const versionEnd = list.MENU_HEAD.xPosition + centre + w(version);
+  const rightEnd = list.MENU_COUNT.xPosition + list.MENU_COUNT.width - 6;
+  const rightRoom = rightEnd - versionEnd - w(' ');
+  const label = module => list.moduleLabel(module);
   for (const lang of LANGS) inLang(lang, () => {
-    for (const module of ['coding', 'email', 'chat', 'reader']) {
-      const button = list.moduleButton(list.moduleLabel(module));
+    // Everyday: up to 99 unread sessions, 9,999+ unread mail, 999 unread chats and documents; the
+    // first pages of a list of up to 99,999 (exact or still loading).
+    const everyday = [['coding', 99, list.rangeLabel(14, 7, 99)], ['email', 388, list.rangeLabel(0, 10, 16454)],
+      ['email', 10000, list.rangeLabel(70, 8, 99999, false)], ['chat', 999, list.rangeLabel(16, 8, 999)],
+      ['reader', 999, list.rangeLabel(0, 8, 120)], ['email', 388, list.rangeLabel(986, 7, 1200)]];
+    for (const [module, unread, right] of everyday) {
+      const button = list.moduleButton(label(module), unread);
       expect(within('module button', lang, button, w(button) + w(' '), centre), `${lang}: ${button}`);
+      expect(within('row 0 range', lang, right, w(right), rightRoom), `${lang}: '${right}' is ${w(right)} px of ${rightRoom}`);
+      expect(list.moduleHeading(label(module), version, unread, right).endsWith(version), `${lang}: ${button} ... ${right} lost the version`);
     }
-    for (const count of [t('sessionCount', 99), t('mailUnread', 999), t('chatUnread', 99), t('readerUnread', 999), t('readerConverting'), t('readerRemoved')]) {
-      const start = list.MENU_COUNT.xPosition + list.MENU_COUNT.width - 6 - w(count);
-      expect(within('row 0 count', lang, count, w(count), list.MENU_COUNT.xPosition + list.MENU_COUNT.width - 6 - versionEnd - w(' ')),
-        `${lang}: '${count}' starts at ${start}, the version ends at ${versionEnd}`);
+    // Toasts in the range's place (listToast) still fit right of the version.
+    for (const toast of [t('readerConverting'), t('readerRemoved')]) {
+      expect(within('row 0 toast', lang, toast, w(toast), rightRoom), `${lang}: '${toast}' is ${w(toast)} px of ${rightRoom}`);
+    }
+    // Extremes (lists of up to 99,999 items): the version gives way; button and range never meet and
+    // the range fits its container.
+    const extremes = [['coding', 10000, list.rangeLabel(99976, 23, 99999)], ['chat', 10000, list.rangeLabel(9991, 8, 9999, false)],
+      ['email', 10000, list.rangeLabel(16440, 14, 16454)], ['reader', 0, list.rangeLabel(99990, 10, 99999)]];
+    for (const [module, unread, right] of [...everyday, ...extremes]) {
+      const head = list.moduleHeading(label(module), version, unread, right);
+      const button = list.moduleButton(label(module), unread);
+      const rightStart = rightEnd - w(right);
+      expect(w(right) <= list.MENU_COUNT.width - 6, `${lang}: '${right}' wider than its container`);
+      if (head.endsWith(version)) {
+        const versionStart = list.MENU_HEAD.xPosition + w(head.slice(0, -version.length));
+        expect(versionStart + w(version) + w(' ') <= rightStart, `${lang}: '${head}' runs into '${right}'`);
+      } else {
+        expect(head === button, `${lang}: '${head}'`);
+        expect(list.MENU_HEAD.xPosition + w(button) + w(' ') <= rightStart, `${lang}: '${button}' meets '${right}'`);
+      }
     }
   });
   assert.deepEqual(problems, []);
+});
+
+test('row 0 numbers are written as the interface language writes them', () => {
+  const cases = { en: ['16,454', '1-10 of 16,454', '1-8 of 120+'], de: ['16.454', '1-10 von 16.454', '1-8 von 120+'],
+    fr: ['16 454', '1-10 sur 16 454', '1-8 sur 120+'], ja: ['16,454', '1-10 / 16,454', '1-8 / 120+'],
+    ko: ['16,454', '16,454개 중 1-10', '120+개 중 1-8'], 'zh-Hans': ['16,454', '1-10，共 16,454', '1-8，共 120+'] };
+  for (const [lang, [count, exact, atLeast]] of Object.entries(cases)) inLang(lang, () => {
+    assert.equal(list.formatCount(16454), count, lang);
+    assert.equal(list.rangeLabel(0, 10, 16454), exact, lang);
+    assert.equal(list.rangeLabel(0, 8, 120, false), atLeast, lang);
+    // A plain space, never U+202F (French): the glasses' font draws it.
+    assert.doesNotMatch(list.rangeLabel(0, 10, 16454), /[   ]/u, lang);
+  });
+  inLang('de', () => assert.equal(list.moduleButton(t('moduleEmail'), 16454), '[E-Mail 9.999+]'));
 });
 
 test('the filter rows show their title whole beside the right label, and list rows fit a row', () => {

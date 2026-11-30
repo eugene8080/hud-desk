@@ -62,10 +62,13 @@ export const es: Record<Key, string> = {
   viaDemo: 'demo (datos de ejemplo)',
   // Glasses: session list, filters and pickers.
   sessionCount: '{0} sesiones',
+  // Row 0's right label (2026-11-30): agent translation, native review pending.
+  rangeOf: '{0}-{1} de {2}',
+  rangeOfAtLeast: '{0}-{1} de {2}+',
+  rangeShown: '{0}-{1}',
   moduleCoding: 'Código',
   moduleEmail: 'Correo',
   moduleChat: 'Chats',
-  chatUnread: '{0} chats sin leer',
   chatFilterNetwork: 'Filtrar por red',
   chatAllNetworks: 'Todas las redes',
   chatNoNetworks: 'Sin redes',
@@ -80,7 +83,6 @@ export const es: Record<Key, string> = {
   chatNotTranscribed: 'sin transcribir',
   chatTranslateOff: 'Traducir: no',
   chatTranslateEnglish: 'Traducir: inglés',
-  mailUnread: '{0} sin leer',
   mailFilter: 'Filtro',
   mailNoLabels: 'Ninguna',
   mailFrom: 'De: {0}',
@@ -281,7 +283,6 @@ export const es: Record<Key, string> = {
   menuLayoutAligned: 'Menú: texto nativo alineado (puntos animados)',
   // Reader module (2026-11-30): agent translation, native review pending.
   moduleReader: 'Lectura',
-  readerUnread: '{0} sin leer',
   readerKindPdf: 'PDF',
   readerKindWeb: 'Web',
   readerKindText: 'Texto',

@@ -62,10 +62,13 @@ export const ko: Record<Key, string> = {
   viaDemo: '데모 (예시 데이터)',
   // Glasses: session list, filters and pickers.
   sessionCount: '세션 {0}개',
+  // Row 0's right label (2026-11-30): agent translation, native review pending.
+  rangeOf: '{2}개 중 {0}-{1}',
+  rangeOfAtLeast: '{2}+개 중 {0}-{1}',
+  rangeShown: '{0}-{1}',
   moduleCoding: '코딩',
   moduleEmail: '이메일',
   moduleChat: '채팅',
-  chatUnread: '읽지 않은 채팅 {0}개',
   chatFilterNetwork: '네트워크별 필터',
   chatAllNetworks: '모든 네트워크',
   chatNoNetworks: '네트워크 없음',
@@ -80,7 +83,6 @@ export const ko: Record<Key, string> = {
   chatNotTranscribed: '받아쓰지 못함',
   chatTranslateOff: '번역: 끔',
   chatTranslateEnglish: '번역: 영어',
-  mailUnread: '읽지 않음 {0}개',
   mailFilter: '필터',
   mailNoLabels: '없음',
   mailFrom: '보낸 사람: {0}',
@@ -281,7 +283,6 @@ export const ko: Record<Key, string> = {
   menuLayoutAligned: '메뉴 배치: 정렬된 기본 텍스트 (움직이는 점)',
   // Reader module (2026-11-30): agent translation, native review pending.
   moduleReader: '읽기',
-  readerUnread: '읽지 않음 {0}개',
   readerKindPdf: 'PDF',
   readerKindWeb: '웹',
   readerKindText: '텍스트',

@@ -59,10 +59,14 @@ export const en = {
   viaDemo: 'demo (sample data)',
   // Glasses: session list, filters and pickers.
   sessionCount: '{0} sessions',
+  // Row 0's right label (2026-11-30): the items on this page and how many there are, e.g. '1-8 of 56';
+  // '{2}+' when the total is a lower bound (the bridge still loading); the range alone without a total.
+  rangeOf: '{0}-{1} of {2}',
+  rangeOfAtLeast: '{0}-{1} of {2}+',
+  rangeShown: '{0}-{1}',
   moduleCoding: 'Coding',
   moduleEmail: 'Email',
   moduleChat: 'Chat',
-  chatUnread: '{0} unread chats',
   chatFilterNetwork: 'Filter by Network',
   chatAllNetworks: 'All networks',
   chatNoNetworks: 'No networks',
@@ -78,7 +82,6 @@ export const en = {
   chatNotTranscribed: 'not transcribed',
   chatTranslateOff: 'Translate: Off',
   chatTranslateEnglish: 'Translate: English',
-  mailUnread: '{0} unread',
   mailFilter: 'Filter',
   mailNoLabels: 'None',
   mailFrom: 'From: {0}',
@@ -279,7 +282,6 @@ export const en = {
   menuLayoutAligned: 'Menu layout: Aligned native text (animated dots)',
   // Reader module (2026-11-30).
   moduleReader: 'Reader',
-  readerUnread: '{0} unread',
   readerKindPdf: 'PDF',
   readerKindWeb: 'Web',
   readerKindText: 'Text',

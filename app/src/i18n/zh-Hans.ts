@@ -63,10 +63,13 @@ export const zhHans: Record<Key, string> = {
   viaDemo: '演示（示例数据）',
   // Glasses: session list, filters and pickers.
   sessionCount: '{0} 个会话',
+  // Row 0's right label (2026-11-30): agent translation, native review pending.
+  rangeOf: '{0}-{1}，共 {2}',
+  rangeOfAtLeast: '{0}-{1}，共 {2}+',
+  rangeShown: '{0}-{1}',
   moduleCoding: '编程',
   moduleEmail: '邮件',
   moduleChat: '聊天',
-  chatUnread: '{0} 个未读聊天',
   chatFilterNetwork: '按网络筛选',
   chatAllNetworks: '全部网络',
   chatNoNetworks: '没有网络',
@@ -81,7 +84,6 @@ export const zhHans: Record<Key, string> = {
   chatNotTranscribed: '未转写',
   chatTranslateOff: '翻译: 关',
   chatTranslateEnglish: '翻译: 英语',
-  mailUnread: '{0} 封未读',
   mailFilter: '筛选',
   mailNoLabels: '无',
   mailFrom: '发件人: {0}',
@@ -282,7 +284,6 @@ export const zhHans: Record<Key, string> = {
   menuLayoutAligned: '菜单布局: 对齐的原生文字（动态圆点）',
   // Reader module (2026-11-30): agent translation, native review pending.
   moduleReader: '阅读',
-  readerUnread: '{0} 篇未读',
   readerKindPdf: 'PDF',
   readerKindWeb: '网页',
   readerKindText: '文本',

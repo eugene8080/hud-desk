@@ -326,8 +326,10 @@ test("Chat list rows carry Beeper's unread count as a number and no time zone (2
   assert.deepEqual(pages.map(item => item.unreadCount), [3, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
   // `unread` is unchanged: any count Number() reads as > 0, or marked unread.
   assert.deepEqual(pages.map(item => item.unread), [true, true, true, false, true, true, false, true, false, false]);
-  // The labels use the phone's zone (Eugene, 2026-11-29), so the bridge sends none.
-  assert.deepEqual(Object.keys(list).sort(), ['hasMore', 'items', 'unread']);
+  // The labels use the phone's zone (Eugene, 2026-11-29), so the bridge sends none. Row 0's range
+  // (2026-11-30) adds total and totalExact: all ten chats, the whole list read.
+  assert.deepEqual(Object.keys(list).sort(), ['hasMore', 'items', 'total', 'totalExact', 'unread']);
+  assert.deepEqual([list.total, list.totalExact], [10, true]);
   // Opening the chat marks it read: the count goes to 0 with it.
   assert.deepEqual((await request('/api/chat/read', { method: 'POST', body: { chatId: fixtureChatId(0) } })).data, { ok: true });
   const after = (await request('/api/chat/list?page=0')).data.items[0];
@@ -355,10 +357,20 @@ test('A cold list returns before the remaining Beeper snapshot and later serves 
     const partial = await list;
     assert.equal(partial.status, 200);
     assert.ok(partial.data.items.length <= 6);
-    assert.equal((await request('/api/chat/list')).data.items.length, 6);
+    // Row 0 (2026-11-30): while Beeper's chat list is still paging, the total is the chats read so
+    // far and not exact ('1-6 of 6+' is never claimed as the whole list).
+    assert.equal(partial.data.totalExact, false);
+    const during = (await request('/api/chat/list')).data;
+    assert.equal(during.items.length, 6);
+    assert.deepEqual([during.total, during.totalExact], [6, false]);
   } finally { release(); }
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal((await request('/api/chat/list')).data.items.length, 8);
+  const done = (await request('/api/chat/list')).data;
+  assert.equal(done.items.length, 8);
+  assert.deepEqual([done.total, done.totalExact], [10, true]);
+  // A network filter counts only its chats.
+  const one = (await request('/api/chat/list?networks=NoSuchNetwork')).data;
+  assert.deepEqual([one.items.length, one.total, one.totalExact], [0, 0, true]);
 });
 
 test('A Beeper disconnect after accepting a POST maps to a fixed error without replay', async t => {

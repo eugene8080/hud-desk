@@ -64,10 +64,13 @@ export const zhHant: Record<Key, string> = {
   viaDemo: '示範（範例資料）',
   // Glasses: session list, filters and pickers.
   sessionCount: '{0} 個工作階段',
+  // Row 0's right label (2026-11-30): agent translation, native review pending.
+  rangeOf: '{0}-{1}，共 {2}',
+  rangeOfAtLeast: '{0}-{1}，共 {2}+',
+  rangeShown: '{0}-{1}',
   moduleCoding: '程式',
   moduleEmail: '郵件',
   moduleChat: '聊天',
-  chatUnread: '{0} 個未讀聊天',
   chatFilterNetwork: '依網路篩選',
   chatAllNetworks: '所有網路',
   chatNoNetworks: '沒有網路',
@@ -82,7 +85,6 @@ export const zhHant: Record<Key, string> = {
   chatNotTranscribed: '未轉錄',
   chatTranslateOff: '翻譯: 關閉',
   chatTranslateEnglish: '翻譯: 英文',
-  mailUnread: '{0} 封未讀',
   mailFilter: '篩選',
   mailNoLabels: '無',
   mailFrom: '寄件者: {0}',
@@ -283,7 +285,6 @@ export const zhHant: Record<Key, string> = {
   menuLayoutAligned: '選單版面: 對齊的原生文字（動態圓點）',
   // Reader module (2026-11-30): agent translation, native review pending.
   moduleReader: '閱讀',
-  readerUnread: '{0} 篇未讀',
   readerKindPdf: 'PDF',
   readerKindWeb: '網頁',
   readerKindText: '文字',

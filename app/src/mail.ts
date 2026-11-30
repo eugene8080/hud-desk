@@ -1,4 +1,4 @@
-import { api, type ImageAnswer, type ImageRequest, type MailAccount, type MailConversation, type MailLabel, type MailThread } from './api';
+import { api, type ImageAnswer, type ImageRequest, type MailAccount, type MailConversation, type MailLabel, type MailPage, type MailThread } from './api';
 import { intlLocale, t } from './i18n';
 import { glassWidth, MENU_RIGHT, menuTitle, type SessionColumns } from './session-list';
 
@@ -282,7 +282,7 @@ export class Mail {
     const mailbox = this.mailboxName();
     const size = Math.max(1, Math.min(MAIL_PAGE_MAX, rows - (mailbox ? 2 : 1)));
     const picks = effectiveLabels(this.selected!, this.prefs.off);
-    const result = picks.length ? await api.mail.threads(picks, page, size) : { items: [], hasMore: false, unread: 0, loading: false };
+    const result: MailPage = picks.length ? await api.mail.threads(picks, page, size) : { items: [], hasMore: false, unread: 0, loading: false, total: 0, totalExact: true };
     return { ...result, size, mailbox, items: [...result.items].sort((a, b) => b.date - a.date),
       filterColumn: mailFilterColumn(mailFilterSummary(new Set(picks), this.names), Math.max(0, picks.length - 1)) };
   }
