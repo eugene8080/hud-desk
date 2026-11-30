@@ -84,7 +84,10 @@ export type MailAction = 'archive' | 'unarchive' | 'trash' | 'untrash' | 'unread
 export type MailSend = { account: string; mode: 'new' | 'reply' | 'replyAll' | 'forward'; threadId?: string;
   to: string; cc: string; subject: string; body: string; sendId: string };
 // loading: the bridge's cold-start wait ran out and the page is incomplete (bridges before 1.0.65 omit it).
-export type MailPage = { items: MailThread[]; hasMore: boolean; unread: number; loading?: boolean };
+// total: the threads the list can page through (the filter's threads in the bridge's mail.windowDays
+// window); totalExact false while the bridge is still loading its id lists, when total is a lower
+// bound. Bridges before 2026-11-30 send neither (row 0 then shows the range alone).
+export type MailPage = { items: MailThread[]; hasMore: boolean; unread: number; loading?: boolean; total?: number; totalExact?: boolean };
 export type MailConversation = { subject: string; messages: { id: string; from: string; to: string; cc: string; date: number; text: string;
   images?: { part?: string; remote?: number; name: string }[] }[] };
 // A picture for the glasses (2026-11-27): 576x288, two 4-bit panel levels a byte, base64; mean
@@ -110,7 +113,9 @@ export type ChatFeatures = { transcribe: boolean; translate: boolean };
 export type ChatItem = { id: string; title: string; date: number; unread: boolean; readOnly?: boolean; network?: string; unreadCount?: number };
 // Bridges from beta 1.0.113 until their next restart also send timeZone (the PC's zone); the app
 // ignores it: the time labels use the phone's zone (Eugene, 2026-11-29).
-export type ChatPage = { items: ChatItem[]; hasMore: boolean; unread: number };
+// total: the chats matching the network filter; totalExact false while the bridge is still reading
+// Beeper's chat list (total is then the count read so far). Bridges before 2026-11-30 send neither.
+export type ChatPage = { items: ChatItem[]; hasMore: boolean; unread: number; total?: number; totalExact?: boolean };
 export type ChatMessage = {
   id?: string;
   from: string;

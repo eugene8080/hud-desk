@@ -277,6 +277,11 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
         items: matches.slice(start, start + PAGE_SIZE).map(({ id, title, date, unread, unreadCount, readOnly, account, network }) =>
           ({ id, title, date, unread, unreadCount, readOnly, network: catalog.get(account) ?? network ?? '' })),
         unread: matches.filter(item => item.unread).length, hasMore: start + PAGE_SIZE < matches.length || (partial && start < matches.length),
+        // Row 0's '1-8 of 56' (Eugene, 2026-11-30): the chats matching the network filter. Exact once
+        // every page of Beeper's chat list has been read; while the first read is still paging (or has
+        // not answered within the cold wait) it is the count read so far, and the app shows '56+'. A
+        // network filter also needs the accounts list (it names each chat's network).
+        total: matches.length, totalExact: chats.ready && !partial && (!networks.size || accounts.ready),
       };
     },
     'GET /api/chat/messages': async params => {

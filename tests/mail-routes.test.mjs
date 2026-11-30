@@ -161,7 +161,7 @@ test('Mail unions and pages labels in newest-first order, fetches visible header
       date: example.now - 10, unread: true, starred: false, count: 2 },
     { account: 'work', id: 'middle', from: 'middle@example.test', subject: 'Middle',
       date: example.now - 20, unread: false, starred: false, count: 1 },
-  ], hasMore: true, unread: 2, loading: false });
+  ], hasMore: true, unread: 2, loading: false, total: 3, totalExact: true });
   const threadCalls = () => example.calls.filter(c => c.route.startsWith('/threads/'));
   assert.deepEqual(threadCalls().map(c => c.route), ['/threads/newest', '/threads/middle']);
   assert(threadCalls().every(c => c.searchParams.get('format') === 'metadata'));
@@ -204,7 +204,7 @@ test('A label with no thread in the window (Gmail 204, no body) lists as empty, 
   const get = await serve(t, config, { ...example, transport: empty });
   const alone = await get('/api/mail/threads?filter=work:Label_3');
   assert.equal(alone.status, 200);
-  assert.deepEqual(alone.data, { items: [], hasMore: false, unread: 0, loading: false });
+  assert.deepEqual(alone.data, { items: [], hasMore: false, unread: 0, loading: false, total: 0, totalExact: true });
   const mixed = await get('/api/mail/threads?filter=work:INBOX,work:Label_3');
   assert.equal(mixed.status, 200);
   assert.deepEqual(mixed.data.items.map(i => i.id), ['newest', 'middle']);
@@ -273,11 +273,51 @@ test('A page whose thread summaries are still arriving is marked loading and com
   for (let i = 0; i < 10 && !first?.items.length; i++) first = (await get(route)).data;
   assert.deepEqual(first.items.map(item => item.id), ['newest']);
   assert.equal(first.loading, true);
+  // The id lists are loaded, so the total is known even while a summary is still on its way.
+  assert.deepEqual([first.total, first.totalExact], [2, true]);
   release();
   let page;
   for (let i = 0; i < 10 && page?.items.length !== 2; i++) page = (await get(route)).data;
   assert.deepEqual(page.items.map(item => item.id), ['newest', 'middle']);
   assert.equal(page.loading, false);
+});
+
+// Row 0's '1-8 of 56' (Eugene, 2026-11-30). The total is the threads the list can page through: the
+// filter's threads in the mail.windowDays window (coordinator, 2026-11-30: not Gmail's whole-label
+// threadsTotal, which the list cannot reach). Exact once every id list is loaded; a lower bound before.
+test('Email totals: the window count of one label or several, a lower bound while an index loads, no labels.get', async t => {
+  const example = fixture();
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  const get = await serve(t, config, { ...example, transport: async (url, options) => {
+    const parsed = new URL(url);
+    if (parsed.pathname.endsWith('/threads') && parsed.searchParams.get('labelIds') === 'Label_2') await held;
+    return example.transport(url, options);
+  } }, 25);
+  // One label, loaded: its two threads in the window, exact.
+  let inbox;
+  for (let i = 0; i < 10 && inbox?.items.length !== 2; i++) inbox = (await get('/api/mail/threads?filter=work:INBOX')).data;
+  assert.deepEqual([inbox.items.length, inbox.total, inbox.totalExact], [2, 2, true]);
+  // Two labels while Label_2's index is still loading: Inbox's two threads so far, not exact.
+  const route = '/api/mail/threads?filter=work:INBOX,work:Label_2&size=1';
+  const partial = (await get(route)).data;
+  assert.equal(partial.loading, true);
+  assert.deepEqual([partial.total, partial.totalExact], [2, false]);
+  release();
+  let both;
+  for (let i = 0; i < 10 && !both?.totalExact; i++) both = (await get(route)).data;
+  assert.deepEqual([both.total, both.totalExact], [3, true]);
+  // Paging one thread at a time reaches exactly `total` threads.
+  const seen = [];
+  for (let page = 0; ; page++) {
+    const answer = (await get(`${route}&page=${page}`)).data;
+    seen.push(...answer.items.map(item => item.id));
+    assert.equal(answer.total, 3);
+    if (!answer.hasMore) break;
+  }
+  assert.deepEqual(seen, ['newest', 'middle', 'oldest']);
+  // No label metadata was read for the count (no new Gmail endpoint).
+  assert.deepEqual(example.calls.filter(call => call.route.startsWith('/labels')), []);
 });
 
 // Keyboard mail actions, compose prefill and send (2026-11-27). Synthetic mailbox only.

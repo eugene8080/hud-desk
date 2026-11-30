@@ -43,7 +43,7 @@ Open the consent URL printed in the terminal and sign in to the configured mailb
 | `GET /api/capabilities` | Voice support and `modules`. Coding is always listed. A valid mail block adds Email. |
 | `GET /api/mail/accounts` | Account aliases and connection status. |
 | `GET /api/mail/labels?account=work` | Inbox first, then user labels by name. Counts come from Gmail's `threadsUnread`. |
-| `GET /api/mail/threads?filter=work:INBOX,work:Label_123&page=0&size=8` | Union of the chosen labels, deduplicated by account and thread. Includes newest-first summaries, `hasMore`, and the total unread in the configured window. Pages start at 0 and sizes default to 8 and cap at 20. |
+| `GET /api/mail/threads?filter=work:INBOX,work:Label_123&page=0&size=8` | Union of the chosen labels, deduplicated by account and thread. Includes newest-first summaries, `hasMore`, the total unread in the configured window, `total` (the threads of the filter in the window: every thread the list can page through) and `totalExact` (false while the thread order or a label index is still loading; `total` is then the count loaded so far). Pages start at 0 and sizes default to 8 and cap at 20. |
 | `GET /api/mail/thread?account=work&id=<thread-id>` | Thread subject and cleaned plain-text messages, oldest first. This operation only reads. |
 | `POST /api/mail/read` with `{"account":"work","threadId":"<thread-id>"}` | Clears UNREAD on the entire thread and returns `{"ok":true}`. Repeating the operation is safe. |
 | `POST /api/mail/modify` with account, threadId and action | Mark read or unread, star or unstar, archive or restore, and trash or restore. |
@@ -81,8 +81,14 @@ Mail response caching is disabled for HTTP clients. Bridge logs record the fixed
 When the bridge offers Email, select row 0 and click to switch modules. The
 name changes immediately. After 400 ms without another click, a previously
 shown list appears from its cached rows and refreshes in place, keeping the
-cursor on the same row while it exists. The right edge shows the unread thread count for the
-selected labels. The next row opens the label picker. It defaults to Inbox,
+cursor on the same row while it exists. Row 0 (2026-11-30) reads `[Email 388]  HUD Desk 1.0.x  1-8 of 56`:
+the unread threads of the selected labels on the button (none when nothing is unread), and on the
+right the threads on this page and how many the list holds. Email lists the last `mail.windowDays`
+days (30 on PSCAP11), so that total is the window's thread count, not the whole label (Gmail's
+`threadsTotal` counts all time and the list could never page that far). While the bridge is still
+loading its id lists the total is a lower bound: `1-8 of 120+`, or `1-8` alone when it is not more
+than the page shows; a bridge before 2026-11-30 sends no total and row 0 shows `1-8`. The next row
+opens the label picker. It defaults to Inbox,
 shows each account with the unread counts for its labels, and saves multiple
 selections. Done returns to the list.
 

@@ -61,10 +61,13 @@ export const de: Record<Key, string> = {
   viaDemo: 'Demo (Beispieldaten)',
   // Glasses: session list, filters and pickers.
   sessionCount: '{0} Sitzungen',
+  // Row 0's right label (2026-11-30): agent translation, native review pending.
+  rangeOf: '{0}-{1} von {2}',
+  rangeOfAtLeast: '{0}-{1} von {2}+',
+  rangeShown: '{0}-{1}',
   moduleCoding: 'Coding',
   moduleEmail: 'E-Mail',
   moduleChat: 'Chat',
-  chatUnread: '{0} ungelesene Chats',
   chatFilterNetwork: 'Nach Netzwerk filtern',
   chatAllNetworks: 'Alle Netzwerke',
   chatNoNetworks: 'Keine Netzwerke',
@@ -79,7 +82,6 @@ export const de: Record<Key, string> = {
   chatNotTranscribed: 'nicht transkribiert',
   chatTranslateOff: 'Übersetzen: Aus',
   chatTranslateEnglish: 'Übersetzen: Englisch',
-  mailUnread: '{0} ungelesen',
   mailFilter: 'Filter',
   mailNoLabels: 'Keine',
   mailFrom: 'Von: {0}',
@@ -165,11 +167,13 @@ export const de: Record<Key, string> = {
   brightnessTitle: 'App-Helligkeit',
   // Phone Settings, the glasses reader card.
   readerSettingsTitle: 'Leseansicht der Brille',
-  readerFontLabel: 'Font',
+  readerFontLabel: 'Lese-Font',
+  // The phone's Menu font select (2026-11-30): the module lists' font.
+  menuFontLabel: 'Menü-Font',
   readerBackgroundLabel: 'Stil',
   readerHaloLabel: 'Halo: dunkler Rand um die Buchstaben',
   readerInkLabel: 'App-Helligkeit',
-  readerSettingsNote: 'Dieselben Einstellungen wie im Menü der Leseansicht auf der Brille (Drücken & Halten). Stil und Halo gelten für die Pixel-Fonts.',
+  readerSettingsNote: 'Dieselben Einstellungen wie in den Menüs auf der Brille (Drücken & Halten): Menü-Font im Menü der Listen, die anderen im Menü der Leseansicht. Stil und Halo gelten für die Pixel-Fonts.',
   compareBack: 'Wischen wählt, Tippen übernimmt, Doppeltippen geht zurück.',
   pageRejected: 'Die Brille hat die Seite abgelehnt. Wische, um es erneut zu versuchen.',
   textLoadFailed: 'Die Brille konnte den Text nicht laden. Tippe, um es erneut zu versuchen.',
@@ -285,7 +289,6 @@ export const de: Record<Key, string> = {
   menuLayoutAligned: 'Menü: ausgerichteter nativer Text (animierte Punkte)',
   // Reader module (2026-11-30): agent translation, native review pending.
   moduleReader: 'Lesen',
-  readerUnread: '{0} ungelesen',
   readerKindPdf: 'PDF',
   readerKindWeb: 'Web',
   readerKindText: 'Text',

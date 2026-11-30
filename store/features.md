@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-30. Current beta: **1.0.122**. Public: **1.0.36**.
+Updated: 2026-11-30. Current beta: **1.0.124**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -78,9 +78,16 @@ Rule for every agent: each beta release updates this file in the release commit:
   The 1px frame puts consecutive messages of yours in one frame.
   Native text has no background option in the SDK.
 - Keeps loading with the phone screen off.
+- Row 0 of every module list (1.0.124): the module and its unread count on the left ('[Email 388]',
+  '[Coding 4]'; no number when nothing is unread), 'HUD Desk <version>' centred, and the items on this
+  page with the total on the right ('1-8 of 593', numbers in the menu language's format). Email's total
+  is the threads of the last 30 days (the window the list pages through), Chat's all chats once Beeper's
+  list is read; while counting, '1-8 of 120+'; with an older bridge, '1-8' alone. Coding counts only the
+  sessions the Sessions setting shows.
 - List font (1.0.120): the module lists (Coding, Email, Chat, Reader) and their pickers can use any
   reader font instead of Native text, chosen with 'Font: <name>' at the end of every list's
-  long-press menu (Compare fonts); separate from the reader's font, Native by default. More rows fit
+  long-press menu (Compare fonts), or 'Menu font' on the phone's Settings card beside 'Reader font'
+  (1.0.124); separate from the reader's font, Native by default. More rows fit
   (Native 10, Terminus 6x12 22, Scientifica 5x11 24; Chat and Reader stay at 8 a page). A cursor move
   redraws one picture tile (two across the middle), so it is slower than Native text (simulator
   about 11 ms against 3 ms; on G2 estimated about 2x); the busy dot steps every second in pixel lists.
@@ -164,7 +171,10 @@ Rule for every agent: each beta release updates this file in the release commit:
   and .md files in the PC folder the bridge watches (default Documents\HUD Desk Reader; reader.folder
   overrides). Files in that folder are never changed or deleted.
 - Web pages keep only the article (Mozilla Readability); a paywalled or missing page falls back to a
-  Wayback Machine copy when there is one.
+  Wayback Machine copy when there is one. 'Fetch again' (glasses menu and phone card) retries a link;
+  'Save to Wayback…' asks the Wayback Machine to capture a failed link, after a confirmation page
+  (it publishes the link, gift codes included); a failed link opens on its reason and these two
+  choices (1.0.123). archive.today is not used: it shows automated clients a CAPTCHA.
 - PDFs: Marker when the PC has it, else the PDF's own text layer (pdf.js); a scanned PDF without
   Marker says so. Per document, on request and after a confirmation page: Claude or Codex through the
   user's own CLI login on the PC (read-only), which sends that PDF to Anthropic or OpenAI.
@@ -295,5 +305,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Chats (Beeper: WhatsApp, Signal, 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.122: The Sessions row on the glasses shows all three choices with brackets on the current one: Sessions: All [Orca] Outside Orca. Click moves the brackets.
+1.0.124: The top row of each list shows the unread count beside the module ([Email 388]) and where you are on the right (1-8 of 593). The phone's Settings card sets the Menu font and the Reader font separately. Totals need the updated bridge.
 <!-- whatsnew:end -->

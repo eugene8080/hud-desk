@@ -60,10 +60,13 @@ export const ja: Record<Key, string> = {
   tryDemo: 'デモを試す(PC なし)', // upstream (Mac -> PC)
   viaDemo: 'デモ(架空のデータ)', // upstream
   sessionCount: 'セッション{0}件',
+  // Row 0's right label (2026-11-30): agent translation, native review pending.
+  rangeOf: '{0}-{1} / {2}',
+  rangeOfAtLeast: '{0}-{1} / {2}+',
+  rangeShown: '{0}-{1}',
   moduleCoding: 'コーディング',
   moduleEmail: 'メール',
   moduleChat: 'チャット',
-  chatUnread: '未読チャット{0}件',
   chatFilterNetwork: 'ネットワークで絞り込む',
   chatAllNetworks: 'すべてのネットワーク',
   chatNoNetworks: 'ネットワークなし',
@@ -78,7 +81,6 @@ export const ja: Record<Key, string> = {
   chatNotTranscribed: '文字起こしできませんでした',
   chatTranslateOff: '翻訳: オフ',
   chatTranslateEnglish: '翻訳: 英語',
-  mailUnread: '未読{0}件',
   mailFilter: 'フィルター',
   mailNoLabels: 'なし',
   mailFrom: '差出人: {0}',
@@ -162,11 +164,13 @@ export const ja: Record<Key, string> = {
   brightness: 'アプリの明るさ: {0}',
   brightnessTitle: 'アプリの明るさ',
   readerSettingsTitle: 'グラスのリーダー',
-  readerFontLabel: 'フォント',
+  readerFontLabel: 'リーダーのフォント',
+  // The phone's Menu font select (2026-11-30): the module lists' font.
+  menuFontLabel: 'メニューのフォント',
   readerBackgroundLabel: '背景',
   readerHaloLabel: '文字の縁: 文字の周りを暗くする',
   readerInkLabel: 'アプリの明るさ',
-  readerSettingsNote: 'グラスのリーダーの長押しメニューと同じ設定です。背景と文字の縁はピクセルフォントに適用されます。',
+  readerSettingsNote: 'グラスの長押しメニューと同じ設定です。メニューのフォントは一覧のメニュー、ほかはリーダーのメニューにあります。背景と文字の縁はピクセルフォントに適用されます。',
   compareBack: 'スワイプで選択、クリックで決定、ダブルクリックで戻ります。',
   pageRejected: 'グラスがページを受け付けませんでした。スワイプで再試行します。',
   textLoadFailed: 'グラスがテキストを読み込めませんでした。クリックで再試行します。',
@@ -279,7 +283,6 @@ export const ja: Record<Key, string> = {
   menuLayoutAligned: 'メニュー表示: 整列テキスト(ドット表示)',
   // Reader module (2026-11-30): agent translation, native review pending.
   moduleReader: 'リーダー',
-  readerUnread: '未読{0}件',
   readerKindPdf: 'PDF',
   readerKindWeb: 'Web',
   readerKindText: 'テキスト',

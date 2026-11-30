@@ -67,6 +67,33 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC beta 1.0.124: worker row0-range (dispatch ctx_c0fc8e709a96, follow-up ctx_0b051cb7c9fa;
+3fe6eda + main merge 27fdc8e, merged into main 1cb7b34; report row0-range/.local/row0-range/report.md).
+Row 0: '[Module unread]' left (none when 0), 'HUD Desk <version>' centred (gives way only when the row
+is too full), 'start-end of total' right, Intl number format per language; Coding counts and ranges
+only the sessions shown (codingThreads with view-origin, provider, selection; checked on pages 1-2).
+Bridge (restart needed): Email total/totalExact = the mail.windowDays (30) window's thread count, exact
+once every id list is loaded (Eugene's 16,454 example was the whole label; coordinator chose the
+reachable count, 'window'); Chat total exact once Beeper's list is fully read. Fonts: Eugene reversed
+the unification, so list-text (Menu font) and the reader font stay separate; phone Settings card has
+'Menu font' beside 'Reader font', linked both ways. Live read-only (counts): work Inbox 118 and
+personal 770 threads in 30 days, Beeper 1,040 chats. 467 tests, 466 pass, 1 skipped by design (after
+the release edits); beta 1.0.124 CLI verified 448,025 B; prototype build restored. NOT done: bridge restart (1.0.123 + 1.0.124 bridge parts; Eugene asked whether to
+restart once after the bookmark lands), G2/phone checks.
+
+2026-11-30 UTC beta 1.0.123: reader-bridge follow-up (dispatch ctx_f56765186bc4; 5264d8a, merged
+d63ea21; report reader-bridge/.local/reader-archive-report.md). POST /api/reader/refetch and
+/api/reader/archive (Save Page Now behind a confirmation, availability polled ~3 min, errors like
+'Wayback could not save it (HTTP 520)'), capability readerArchive; app: 'Fetch again' (link, not
+converting) and 'Save to Wayback…' (failed link) in the document menu and phone card, a failed link
+opens on its reason and the two choices; nine languages (widest es 'Guardar en Wayback…' 201 px).
+Stubbed fetches only; no real Save Page Now sent by the worker. 454 tests, 453 pass, 1 skipped by
+design (after the release edits); beta 1.0.123 CLI verified 447,185 B; prototype build restored. The
+bridge part needs a restart (asked of Eugene). Send to HUD Desk
+bookmark dispatched to the same worker (ctx_b00ba78c1916, task task_9a824ea645cf) with archive.today
+/ Wayback snapshot pages added (Eugene: 'what if it's not a gifted link and just an old archived
+article?').
+
 2026-11-30 UTC Eugene: 'for the CAPTCHA or bot check on archive.today, can I just click manually from
 G2 or the even app to get past that page?' Answer: no: the G2 cannot render reCAPTCHA; a solved
 CAPTCHA clears only the browser that solved it (the bridge fetches separately and got the CAPTCHA

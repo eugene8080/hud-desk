@@ -201,7 +201,9 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
       const networks = searchParams.get('networks');
       const rows = demoChat().filter(row => !networks || networks.split(',').includes(row.network));
       const start = Number(searchParams.get('page')) * 8;
-      return { items: rows.slice(start, start + 8), hasMore: rows.length > start + 8, unread: rows.filter(row => row.unread).length };
+      // total/totalExact: row 0's '1-8 of 10' (2026-11-30), as a bridge that has read every chat.
+      return { items: rows.slice(start, start + 8), hasMore: rows.length > start + 8, unread: rows.filter(row => row.unread).length,
+        total: rows.length, totalExact: true };
     }
     case 'GET /api/chat/messages': {
       const chat = demoChat().find(row => row.id === searchParams.get('id'));
@@ -235,7 +237,7 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
       const size = Number(searchParams.get('size')) || 8;
       const rows = demoMail().filter(row => row.labels.some(label => filter.has(`${row.account}:${label}`)));
       return { items: rows.slice(page * size, (page + 1) * size).map(({ labels, ...row }) => row), hasMore: rows.length > (page + 1) * size,
-        unread: rows.filter(row => row.unread).length };
+        unread: rows.filter(row => row.unread).length, total: rows.length, totalExact: true };
     }
     case 'GET /api/mail/thread': {
       const thread = demoMail().find(row => row.account === searchParams.get('account') && row.id === searchParams.get('id'));

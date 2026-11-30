@@ -62,10 +62,13 @@ export const fr: Record<Key, string> = {
   viaDemo: 'démo (données fictives)',
   // Glasses: session list, filters and pickers.
   sessionCount: '{0} sessions',
+  // Row 0's right label (2026-11-30): agent translation, native review pending.
+  rangeOf: '{0}-{1} sur {2}',
+  rangeOfAtLeast: '{0}-{1} sur {2}+',
+  rangeShown: '{0}-{1}',
   moduleCoding: 'Code',
   moduleEmail: 'E-mail',
   moduleChat: 'Discussions',
-  chatUnread: '{0} non lues',
   chatFilterNetwork: 'Filtrer par réseau',
   chatAllNetworks: 'Tous les réseaux',
   chatNoNetworks: 'Aucun réseau',
@@ -80,7 +83,6 @@ export const fr: Record<Key, string> = {
   chatNotTranscribed: 'non transcrit',
   chatTranslateOff: 'Traduire: non',
   chatTranslateEnglish: 'Traduire: anglais',
-  mailUnread: '{0} non lus',
   mailFilter: 'Filtre',
   mailNoLabels: 'Aucun',
   mailFrom: 'De : {0}',
@@ -166,11 +168,13 @@ export const fr: Record<Key, string> = {
   brightnessTitle: 'Luminosité de l\'appli',
   // Phone Settings, the glasses reader card.
   readerSettingsTitle: 'Lecteur des lunettes',
-  readerFontLabel: 'Police',
+  readerFontLabel: 'Police du lecteur',
+  // The phone's Menu font select (2026-11-30): the module lists' font.
+  menuFontLabel: 'Police des menus',
   readerBackgroundLabel: 'Fond',
   readerHaloLabel: 'Halo : bord sombre autour des lettres',
   readerInkLabel: 'Luminosité de l\'appli',
-  readerSettingsNote: 'Les mêmes choix que dans le menu du lecteur sur les lunettes (maintenir appuyé). Le fond et le halo s\'appliquent aux polices pixel.',
+  readerSettingsNote: "Les mêmes choix que dans les menus des lunettes (maintenir appuyé) : la police des menus dans le menu des listes, les autres dans celui du lecteur. Le fond et le halo s'appliquent aux polices pixel.",
   compareBack: 'Balayez pour choisir, appuyez pour valider, deux fois pour revenir.',
   pageRejected: 'Les lunettes ont refusé la page. Balayez pour réessayer.',
   textLoadFailed: 'Les lunettes n\'ont pas pu charger le texte. Appuyez pour réessayer.',
@@ -286,7 +290,6 @@ export const fr: Record<Key, string> = {
   menuLayoutAligned: 'Menu : texte natif aligné (points animés)',
   // Reader module (2026-11-30): agent translation, native review pending.
   moduleReader: 'Lecture',
-  readerUnread: '{0} non lus',
   readerKindPdf: 'PDF',
   readerKindWeb: 'Web',
   readerKindText: 'Texte',

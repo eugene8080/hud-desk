@@ -1,5 +1,5 @@
 import { clipBytes, glassTextWidth } from './text';
-import { t } from './i18n';
+import { intlLocale, t } from './i18n';
 declare const __APP_VERSION__: string;
 export const agentLabel = (id: string) => ({ hermes: 'Hermes', codex: 'Codex', claude: 'Claude', pi: 'Pi', cursor: 'Cursor', opencode: 'OpenCode', gemini: 'Gemini' }[id] || id);
 export const sessionListTitle = (count: number) => `HUD Desk ${__APP_VERSION__} · ${t('sessionCount', count)}`;
@@ -31,13 +31,57 @@ const MODULE_LABELS = { coding: 'moduleCoding', email: 'moduleEmail', chat: 'mod
 export const moduleLabel = (id: GlassModule) => t(MODULE_LABELS[id]);
 export const MENU_HEAD = { xPosition: 28, width: 548, height: 28 };
 export const MENU_COUNT = { containerID: 3, containerName: 'menu-count', xPosition: 300, yPosition: 0, width: 276, height: 28 };
+// A count as the interface language writes numbers (Eugene, 2026-11-30: '16,454'; German 16.454,
+// French 16 454). Intl's thousands separator in French is U+202F, a narrow no-break space the
+// glasses' font and several pixel fonts do not have: every space-like separator becomes a plain
+// space, which every font draws.
+export function formatCount(value: number): string {
+  const n = Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
+  let text: string;
+  try { text = new Intl.NumberFormat(intlLocale('en-GB'), { maximumFractionDigits: 0 }).format(n); }
+  catch { text = String(n); } // an engine without that locale
+  return text.replace(/[    ]/g, ' ');
+}
+// The most unread items row 0 counts on its button; more show as '9,999+' (true: at least that
+// many). Keeps '[Coding 9,999+]' inside the space left of the centred version in every language
+// (tests/ui-languages.test.mjs).
+export const UNREAD_SHOWN_MAX = 9999;
 // Row 0 on the glasses: brackets mark the module name as a button ("[Email]"), because a
-// click there switches module.
-export const moduleButton = (label: string) => `[${label}]`;
-export function moduleHeading(label: string, versionTitle = sessionHeading()): string {
-  const button = moduleButton(label);
+// click there switches module. The module's unread count follows the name (Eugene, 2026-11-30:
+// "put the number of unread at the left next to email/chat/sessions/reader. ie [Email 388]"); none
+// when nothing is unread or the count is not known yet.
+export function moduleButton(label: string, unread = 0): string {
+  if (!Number.isFinite(unread) || unread < 1) return `[${label}]`;
+  const count = unread > UNREAD_SHOWN_MAX ? `${formatCount(UNREAD_SHOWN_MAX)}+` : formatCount(unread);
+  return `[${label} ${count}]`;
+}
+// Row 0's right label: the items on this page and how many there are (Eugene, 2026-11-30: "show at
+// the right top corner the group of sessions/emails currently shown i.e. 1-10 of 56"). first: the
+// index of the page's first item (0-based); shown: items on this page (the module's own rows, not the
+// Filter rows above them). total: every item the list can page through; exact false when it is only
+// a lower bound (the bridge still loading): '1-8 of 120+' when it says more than the page shows, else
+// the range alone. No total (an older bridge): the range alone. Nothing on the page: blank.
+export function rangeLabel(first: number, shown: number, total?: number, exact = true): string {
+  if (!Number.isFinite(first) || !Number.isFinite(shown) || shown < 1) return '';
+  const from = Math.max(0, Math.floor(first)) + 1, to = from + Math.floor(shown) - 1;
+  const range = [formatCount(from), formatCount(to)] as const;
+  if (typeof total !== 'number' || !Number.isFinite(total)) return t('rangeShown', ...range);
+  if (exact) return t('rangeOf', ...range, formatCount(Math.max(total, to)));
+  return total > to ? t('rangeOfAtLeast', ...range, formatCount(total)) : t('rangeShown', ...range);
+}
+// Row 0 in native text: the button, then the version centred on the screen (MENU_HEAD), with the right
+// label in its own container (MENU_COUNT, right-aligned, ending at x 570). right: that label, so the
+// version is left out when the row is too full for all three: a button reaching the centre, or a
+// right label running into the version (a deep page of a long list in German, '9.991-9.999 von 9.999').
+// The pixel-font row 0 does the same (fine-text.ts fineListBase).
+export function moduleHeading(label: string, versionTitle = sessionHeading(), unread = 0, right = ''): string {
+  const button = moduleButton(label, unread);
+  const space = glassWidth(' ');
   const centre = (576 - glassWidth(versionTitle)) / 2 - MENU_HEAD.xPosition;
-  const spaces = Math.max(1, Math.round((centre - glassWidth(button)) / glassWidth(' ')));
+  const versionEnd = (576 + glassWidth(versionTitle)) / 2;
+  const rightStart = MENU_COUNT.xPosition + MENU_COUNT.width - 6 - glassWidth(right);
+  if (glassWidth(button) + space > centre || (right && versionEnd + space > rightStart)) return button;
+  const spaces = Math.max(1, Math.round((centre - glassWidth(button)) / space));
   return button + ' '.repeat(spaces) + versionTitle;
 }
 // Titles span to the right edge and sit under the right-label column; each row's
