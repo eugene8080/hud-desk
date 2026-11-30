@@ -121,45 +121,78 @@ export const fineLabel = (font: FineFont) => isMonospace(font) ? `${fineMenuLabe
 //   pixels within HALO_RADIUS of a letter (square neighbourhood) stay dark, so each letter stands on
 //   black. 1 px in 1.0.79-1.0.83; 2 px from 1.0.84 (Eugene: "make it stronger still").
 // Default Lines 1/3 (Eugene, 2026-11-27). Ink 2/3 were dropped; a saved one falls back to the default.
-export const TURN_BACKGROUNDS = ['none', 'ink58', 'ink12', 'ink14', 'lines3', 'lines4', 'dots3', 'dots14',
-  'dots18', 'tubedim', 'tubexdim', 'tube', 'frame', 'bar', 'underline', 'dimreplies'] as const;
+// Fourth pass (Eugene, 2026-11-29: "for the backgrounds with actual backgrounds, can you dim the
+// background's pixels? ie dim the lines, ink, dots, tube. also make dim replies the default and
+// place it second after none."). The band is already at Ink 1, the lowest step above black, so it
+// cannot get dimmer by level; Eugene chose "Fewer pixels": every lit band lights half the pixels it
+// lit in 1.0.112, at Ink 1, keeping its look. Each label names the new fraction:
+// - Ink 5/8, 1/2, 1/4 -> Ink 5/16, 1/4, 1/8: the Bayer count halved (10, 8, 4 of 16 -> 5, 4, 2).
+// - Dots 1/3 (5/16) -> Dots 1/6 (5/32): 2.5 of 16 is not a 4x4 count, so the dither is the 8x8
+//   Bayer matrix (10 of 64). Its multiples of 4 are the 4x4 patterns, so the other counts draw the
+//   same pixels as before. (2 of 16 would equal Ink 1/8; 3 of 16 is 3/16, as far off as 2.)
+// - Dots 1/8 (Bayer 2) -> Dots 1/16 (Bayer 1: one pixel in each 4x4).
+// - Dots 1/4 (staggered: every 2nd row, every 2nd pixel, alternate rows offset by 1) -> Dots 1/8:
+//   the same lattice turned 45 degrees and spaced sqrt(2) wider (one pixel per row, x = 5y mod 8).
+//   Halving it on its own rows (every 4th pixel, rows offset by 2) is Bayer 2, which is Ink 1/8.
+// - Lines 1/3, 1/4 -> Lines 1/6, 1/8: the same rows, dotted (every other pixel), the dots of
+//   consecutive lines offset by one pixel so they do not stack into columns.
+// - Tube 1/2, 1/4, Tube -> Tube 1/4, 1/8, 1/2: the same pitch-3 scanlines and text dimming, the
+//   rows between them at half their fill (8, 4, 16 of 16 -> 4, 2, 8).
+// Order: None, then Dim replies (now the default), then the others as before.
+export const TURN_BACKGROUNDS = ['none', 'dimreplies', 'ink58', 'ink12', 'ink14', 'lines3', 'lines4', 'dots3',
+  'dots14', 'dots18', 'tubedim', 'tubexdim', 'tube', 'frame', 'bar', 'underline'] as const;
 // Options drawn as marks or text levels rather than a lit band (no TURN_PATTERNS entry).
 type MarkBackground = 'none' | 'frame' | 'bar' | 'underline' | 'dimreplies';
 const MARKS: readonly string[] = ['none', 'frame', 'bar', 'underline', 'dimreplies'];
 const BAR_INK = 5, UNDERLINE_INK = 4, DIM_REPLIES = 0.55;
 export const HALO_RADIUS = 2;
 // Saved values from earlier betas that map onto an option that still exists.
-// Tube 1/8 (tubexxdim) was removed on 2026-11-27; a saved one shows as Tube 1/4.
+// Tube 1/8 (tubexxdim) was removed on 2026-11-27; a saved one shows as Tube 1/4 (1.0.112's
+// tubexdim, which 2026-11-29 draws at half and labels Tube 1/8).
+// Ids keep their 1.0.112 names when the fourth pass halves them, so a saved choice stays on its
+// option (now drawn at half); the id no longer spells the label (lines3 is Lines 1/6).
 const RENAMED: Record<string, TurnBackground> = { dots2: 'ink12', dots4: 'ink14', tubexxdim: 'tubexdim' };
 export type TurnBackground = typeof TURN_BACKGROUNDS[number];
-export const DEFAULT_TURN_BACKGROUND: TurnBackground = 'lines3';
+// A fresh install, or a saved value no option or RENAMED knows.
+export const DEFAULT_TURN_BACKGROUND: TurnBackground = 'dimreplies';
 export const SCAN_PITCH = 3;
 const SCAN_TEXT = 0.62;
 const scanRow = (y: number, pitch = SCAN_PITCH) => y % pitch === pitch - 1;
+// The standard 8x8 ordered-dither (Bayer) matrix, built from the 4x4 one: entry
+// 4 * BAYER4[y & 3][x & 3] + [[0, 2], [3, 1]][(y >> 2) & 1][(x >> 2) & 1]. Because the 2x2 term is
+// below 4, BAYER8 < 4k lights exactly the pixels BAYER4 < k does: whole counts of 16 keep their
+// 4x4 patterns, and half counts (2.5 of 16 = 10 of 64) add every other 4x4 block's next pixel.
 const BAYER4 = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
-// k of 16 pixels lit in every 4x4 block, spread as evenly as the grid allows.
-const dither = (k: number) => (x: number, y: number) => BAYER4[y & 3][x & 3] < k;
-// Tube variants: scanline pitch and the lit fraction of the band's other rows (16 = solid).
+const BAYER8 = Array.from({ length: 8 }, (_, y) => Array.from({ length: 8 }, (_, x) =>
+  4 * BAYER4[y & 3][x & 3] + [[0, 2], [3, 1]][(y >> 2) & 1][(x >> 2) & 1]));
+// k of 16 pixels lit (k a multiple of 1/4), spread as evenly as the grid allows.
+const dither = (k: number) => {
+  const of64 = Math.round(k * 4);
+  return (x: number, y: number) => BAYER8[y & 7][x & 7] < of64;
+};
+// Tube variants: scanline pitch and the lit fraction (of 16) of the band's rows between the
+// scanlines. 2026-11-29: half of 1.0.112's 8, 4, 16.
 const TUBES: Partial<Record<TurnBackground, { pitch: number; fill: number }>> = {
-  tubedim: { pitch: 3, fill: 8 }, tubexdim: { pitch: 3, fill: 4 },
-  tube: { pitch: 3, fill: 16 },
+  tubedim: { pitch: 3, fill: 4 }, tubexdim: { pitch: 3, fill: 2 },
+  tube: { pitch: 3, fill: 8 },
 };
 export function parseTurnBackground(value: string | null | undefined): TurnBackground {
   return TURN_BACKGROUNDS.find(option => option === value) ?? (value ? RENAMED[value] : undefined) ?? DEFAULT_TURN_BACKGROUND;
 }
 export function turnBackgroundLabel(option: TurnBackground): string {
   if (option === 'none') return t('backgroundNone');
-  if (option === 'ink58') return t('backgroundInk', '5/8');
-  if (option === 'ink12') return t('backgroundInk', '1/2');
-  if (option === 'ink14') return t('backgroundInk', '1/4');
-  if (option === 'lines3') return t('backgroundLines', '1/3');
-  if (option === 'lines4') return t('backgroundLines', '1/4');
-  if (option === 'dots3') return t('backgroundDots', '1/3');
-  if (option === 'dots14') return t('backgroundDots', '1/4');
-  if (option === 'dots18') return t('backgroundDots', '1/8');
-  if (option === 'tubedim') return t('backgroundTubeBand', '1/2');
-  if (option === 'tubexdim') return t('backgroundTubeBand', '1/4');
-  if (option === 'tube') return t('backgroundTube');
+  // The lit fraction of the band (Tube: of its rows between the scanlines), 2026-11-29 halves.
+  if (option === 'ink58') return t('backgroundInk', '5/16');
+  if (option === 'ink12') return t('backgroundInk', '1/4');
+  if (option === 'ink14') return t('backgroundInk', '1/8');
+  if (option === 'lines3') return t('backgroundLines', '1/6');
+  if (option === 'lines4') return t('backgroundLines', '1/8');
+  if (option === 'dots3') return t('backgroundDots', '1/6');
+  if (option === 'dots14') return t('backgroundDots', '1/8');
+  if (option === 'dots18') return t('backgroundDots', '1/16');
+  if (option === 'tubedim') return t('backgroundTubeBand', '1/4');
+  if (option === 'tubexdim') return t('backgroundTubeBand', '1/8');
+  if (option === 'tube') return t('backgroundTubeBand', '1/2');
   if (option === 'frame') return t('backgroundFrame');
   if (option === 'bar') return t('backgroundBar');
   if (option === 'underline') return t('backgroundUnderline');
@@ -170,15 +203,20 @@ export function turnBackgroundLabel(option: TurnBackground): string {
 const tubeLit = ({ pitch, fill }: { pitch: number; fill: number }) => (x: number, y: number) => !scanRow(y, pitch) && dither(fill)(x, y);
 // Which pixels of a band a background lights, in absolute screen coordinates so the pattern
 // stays continuous across rows and fonts with odd line heights.
+// 2026-11-29: each half of its 1.0.112 pattern (comment above TURN_BACKGROUNDS).
+// A dotted line on row y: every other pixel, the n-th line of the pitch shifted by n's parity.
+const dotted = (pitch: number) => (x: number, y: number) => y % pitch === 0 && (x & 1) === ((y / pitch) & 1);
 const TURN_PATTERNS: Record<Exclude<TurnBackground, MarkBackground>, (x: number, y: number) => boolean> = {
-  ink58: dither(10),
-  ink12: dither(8),
-  ink14: dither(4),
-  lines3: (_x, y) => y % 3 === 0,
-  lines4: (_x, y) => y % 4 === 0,
-  dots3: dither(5),
-  dots14: (x, y) => y % 2 === 0 && x % 2 === (y >> 1) % 2,
-  dots18: dither(2),
+  ink58: dither(5),
+  ink12: dither(4),
+  ink14: dither(2),
+  lines3: dotted(3),
+  lines4: dotted(4),
+  dots3: dither(2.5),
+  // 1.0.112's lattice (steps (2, 0) and (1, 2)) turned 45 degrees and scaled by sqrt(2): steps (2, 2)
+  // and (-1, 3), one pixel in each row at x = 5y mod 8.
+  dots14: (x, y) => ((x + 3 * y) & 7) === 0,
+  dots18: dither(1),
   tubedim: tubeLit(TUBES.tubedim!),
   tubexdim: tubeLit(TUBES.tubexdim!),
   tube: tubeLit(TUBES.tube!),
@@ -580,7 +618,10 @@ function drawTurnRows(s: Surface, page: ReaderPage, top: number, background: Tur
   }
 }
 
-export function renderFineScreen(page: ReaderPage, font: FineFont, status: FineStatus, level = INK_MAX, background = DEFAULT_TURN_BACKGROUND, halo = false): number[][] {
+// background: the reader passes its choice (DEFAULT_TURN_BACKGROUND, Dim replies, when none is
+// saved). Without one the renderer draws none: Dim replies on a page with no turns of yours would
+// dim every row. (Until 1.0.112 the default was Lines 1/3, which draws nothing on such a page either.)
+export function renderFineScreen(page: ReaderPage, font: FineFont, status: FineStatus, level = INK_MAX, background: TurnBackground = 'none', halo = false): number[][] {
   const s = new Surface(font, inkByte(level));
   const { line, columns, textX, textWidth, statusY, dividerY } = fineLayout(font);
   s.frame();

@@ -42,7 +42,7 @@ Run the one-command setup, then paste the pairing code into HUD Desk on your pho
 - Gmail-style keys everywhere; VS Code-style `Ctrl+P`, `Ctrl+Shift+P`, `Ctrl+Tab`, `Ctrl+F`, `Ctrl+,`; `?` shows every key on the glasses.
 
 **Reader**
-- Native text or pixel fonts (Departure, Misc Fixed, Terminus, GohuFont, Scientifica 5x11 at 114 columns) with Hong Kong Chinese and Japanese glyphs; aligned Markdown tables; backgrounds for your turns (lines, dots, Tube scanlines, 1px frame, left bar, underline, dim replies); App Brightness. Choose fonts and backgrounds on their comparison pages.
+- Native text or pixel fonts (Departure, Misc Fixed, Terminus, GohuFont, Scientifica 5x11 at 114 columns) with Hong Kong Chinese and Japanese glyphs; aligned Markdown tables; dim replies by default, or backgrounds for your turns (lines, dots, Tube scanlines, 1px frame, left bar, underline); App Brightness. Choose fonts and backgrounds on their comparison pages.
 - Interface in English and Japanese (chosen in the phone app).
 
 Other agents may appear in the session list and filters, but discovery does not guarantee full reader support. Tool output, internal reasoning and terminal chrome are filtered. New-session creation remains Codex-only.
