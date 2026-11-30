@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-30. Current beta: **1.0.138**. Public: **1.0.36**.
+Updated: 2026-11-30. Current beta: **1.0.139**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -230,6 +230,10 @@ Rule for every agent: each beta release updates this file in the release commit:
   the page where the latest answer begins, and moves there once when a new answer arrives (1.0.137).
   A refused turn names the limit (1.0.138): Gemini's quota (free tier, per minute/day, model, limit,
   billing needed, web search quota, retry delay) and OpenRouter's out-of-credits vs rate limit.
+  Every engine's model is a dropdown on the phone with 'Other…' for any id (1.0.139): Claude aliases,
+  Codex 'auto' plus its local cache (models the account rejected are marked), Cursor's loaded list,
+  OpenRouter's recommended chat models checked against its public catalog with prices and a search
+  (cached a day, through the proxy), Ollama's and Gemini's lists.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -360,5 +364,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Mensajes (Beeper: WhatsApp, Signa
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.138: When Gemini or OpenRouter refuses a chat, the message says why: which quota (per minute or per day, web search), when to retry, if billing is needed, or out of credits. Needs the updated bridge.
+1.0.139: Every AI Chat engine's model is now a dropdown on the phone, with Other… for any model. OpenRouter suggests chat models with their prices and can search its full list. Needs the updated bridge.
 <!-- whatsnew:end -->

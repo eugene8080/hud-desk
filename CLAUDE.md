@@ -67,6 +67,13 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC beta 1.0.139: model dropdowns (Codex worker follow-up ctx_1f231bb9a05a; 3ea5606, merged): six
+localized selects with 'Other…' and saved custom ids, Codex 'auto' + local cache with rejection labels,
+on-demand Cursor loading, OpenRouter searchable catalog with verified recommendations and prices (public list,
+cached 24 h, through the proxy). The Gemini fallback/web-switch task was resent as the next follow-up
+(ctx_3d23d9083316). 628 tests, 627 pass, 1 skipped by design (after the release edits); beta 1.0.139 CLI verified
+481,346 B; prototype build restored. NOT done: bridge restart for the catalogs (ask).
+
 2026-11-30 UTC Gemini 'rate limited' diagnosed (Eugene approved two synthetic requests; key via curl stdin config,
 proxy 127.0.0.1:18889, gemini-4-hydrogen): with google_search -> 429 RESOURCE_EXHAUSTED 'You exceeded your current
 quota, please check your plan and billing details' with only a google.rpc.Help detail (no QuotaFailure/RetryInfo,
