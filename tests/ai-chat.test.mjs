@@ -6,8 +6,10 @@ import { spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { join } from 'node:path';
 import { createItemContext } from '../bridge/ai-chat.mjs';
-import { AiError, cliFailure, codexChatArgs, createAiEngines, ENGINE_IDS, geminiRequest, ollamaWebRequest, openRouter,
+import { AiError, cliFailure, codexChatArgs, createAiEngines, cursorChatArgs, cursorStderrDiagnostic,
+  ENGINE_IDS, geminiRequest, ollamaWebRequest, openRouter,
   providerFailure } from '../bridge/ai-engines.mjs';
+import { runProcess } from '../bridge/reader-engines.mjs';
 import { modelQueue } from '../bridge/image.mjs';
 import { captureConsole, noEngines, serve, tempDir, until } from './reader-helpers.mjs';
 
@@ -326,7 +328,8 @@ test('each cloud engine is stateless, uses the configured or inherited proxy and
     '--no-session-persistence', '--output-format']);
   for (const flag of ['--ignore-user-config', '--ephemeral', 'read-only', 'features.shell_tool=false', 'web_search="live"']) assert.ok(codex.args.includes(flag), flag);
   assert.ok(!codex.args.includes('--image'));
-  assert.ok(cursor.args.includes('ask') && cursor.args.includes('enabled'));
+  assert.equal(cursor.args[cursor.args.indexOf('--mode') + 1], 'ask');
+  assert.equal(cursor.args[cursor.args.indexOf('--sandbox') + 1], process.platform === 'win32' ? 'disabled' : 'enabled');
   for (const flag of ['--force', '--yolo', '--approve-mcps']) assert.ok(!cursor.args.includes(flag));
   assert.deepEqual(cursor.cursorConfig.permissions, { allow: ['WebFetch(*)'], deny: ['Shell(*)', 'Read(**)', 'Write(**)', 'Mcp(*:*)'] });
   assert.deepEqual(cursor.cursorProject, { permissions: cursor.cursorConfig.permissions });
@@ -384,6 +387,35 @@ test('Codex automatic omits the model flag, explicit presets are retained, and p
   assert.equal(providerFailure(503, 'High demand, private fixture').code, 'provider overloaded');
   assert.equal(providerFailure(429, 'Private fixture').code, 'rate limited');
   assert.equal(providerFailure(400, 'The context window is too small').code, 'context too large');
+});
+
+test('Cursor uses Windows allowlist mode and keeps sandbox mode on macOS and Linux', () => {
+  for (const [platform, mode] of [['win32', 'disabled'], ['darwin', 'enabled'], ['linux', 'enabled']]) {
+    const args = cursorChatArgs('fixture-dir', 'auto', 'fixture', platform);
+    assert.equal(args[args.indexOf('--sandbox') + 1], mode);
+    assert.equal(args[args.indexOf('--mode') + 1], 'ask');
+    for (const flag of ['--force', '--yolo', '--approve-mcps']) assert.ok(!args.includes(flag));
+  }
+});
+
+test('Cursor logs recognized first-stderr wording even with a long tail and never logs prompt or credential text', async () => {
+  const first = 'Error: Sandbox mode is enabled but not available on this system. Sandbox requires macOS or Linux.';
+  const query = 'Private fixture question';
+  const script = `process.stderr.write(${JSON.stringify(first + ' token=' + testKey + '\n')});
+    process.stderr.write('x'.repeat(18000));
+    process.stdout.write(${JSON.stringify(query)});
+    process.exitCode = 1;`;
+  const logs = [];
+  const engine = createAiEngines({ commands: { cursor: { file: process.execPath } }, readerConfig: { cloudProxy: false },
+    log: line => logs.push(line),
+    run: (_command, options) => runProcess({ file: process.execPath, args: ['-e', script] }, options),
+  });
+  await assert.rejects(engine.answer({ id: 'cursor', model: 'auto', source: null, history: [{ role: 'user', content: query }] }),
+    { code: 'invalid engine config' });
+  assert.deepEqual(logs, ['[ai] cursor failed: ' + first]);
+  assert.equal(cursorStderrDiagnostic('HTTP 401 Bearer ' + testKey), 'HTTP 401 [stderr redacted]');
+  assert.equal(cursorStderrDiagnostic(query + ' ' + testKey + '\nHTTP 401'), '[unrecognized stderr redacted]');
+  assert.equal(cursorStderrDiagnostic(''), '');
 });
 
 test('Ollama web uses only the two hosted tools, refuses unsafe inputs, and continues with a five-call budget', async t => {

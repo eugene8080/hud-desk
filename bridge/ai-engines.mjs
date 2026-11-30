@@ -64,14 +64,36 @@ export function safeAiFailure(error) {
   return AI_FAILURES.has(error?.code) ? error.code : 'engine failed';
 }
 
-export function cliFailure({ stderr, stdout }) {
-  const text = stderr + '\n' + stdout;
+export function cliFailure({ firstStderr = '', stderr, stdout }) {
+  const text = firstStderr + '\n' + stderr + '\n' + stdout;
   if (/model_not_found|model is not supported|model .*is not (?:available|supported)/i.test(text)) return 'model unavailable';
   if (/authentication required|not logged in|unauthorized|\b401\b/i.test(text)) return 'authentication failed';
-  if (/schema validation failed|invalid project config|unexpected argument|unrecognized option/i.test(text)) return 'invalid engine config';
+  if (/schema validation failed|invalid project config|unexpected argument|unrecognized option|sandbox mode is enabled but not available/i.test(text)) return 'invalid engine config';
   if (/rate.limit|too many requests|\b429\b/i.test(text)) return 'rate limited';
   if (/high demand|overloaded|\b503\b/i.test(text)) return 'provider overloaded';
   return 'engine failed';
+}
+
+// Cursor can echo prompt text and credentials. Retain only recognized wording and standard
+// status codes from the first stderr line. Arbitrary trailing text and unknown lines stay redacted.
+export function cursorStderrDiagnostic(stderr) {
+  const line = stderr.split('\n', 1)[0].replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '').trim();
+  if (!line) return '';
+  const standard = [
+    [/^Error: Sandbox mode is enabled but not available on this system\. Sandbox requires macOS or Linux\./i,
+      'Error: Sandbox mode is enabled but not available on this system. Sandbox requires macOS or Linux.'],
+    [/^Invalid project config .*schema validation failed/i, 'Invalid project config: schema validation failed.'],
+    [/^(?:Error: )?Authentication required\.?/i, 'Authentication required.'],
+    [/^(?:Error: )?Not logged in\b/i, 'Not logged in.'],
+    [/^Unknown model\b/i, 'Unknown model.'],
+  ];
+  const known = standard.find(([pattern]) => pattern.test(line));
+  if (known) return known[1];
+  const status = /\b(?:HTTP(?:\/\d(?:\.\d)?)?|status(?: code)?)\s*[:=]?\s*([45]\d\d)\b/i.exec(line);
+  if (status) return 'HTTP ' + status[1] + ' [stderr redacted]';
+  const network = /\b(ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_VERIFY_LEAF_SIGNATURE)\b/.exec(line);
+  if (network) return network[1] + ' [stderr redacted]';
+  return '[unrecognized stderr redacted]';
 }
 
 export function providerFailure(status, detail = '') {
@@ -113,8 +135,11 @@ export function codexChatArgs(root, outputFile, model) {
     '-c', 'mcp_servers={}', '-c', 'project_doc_max_bytes=0');
   return args;
 }
-export const cursorChatArgs = (root, model, prompt) => ['-p', '--output-format', 'text', '--mode', 'ask',
-  '--sandbox', 'enabled', '--workspace', root, '--trust', '--model', model, '--', prompt];
+export const cursorChatArgs = (root, model, prompt, platform = process.platform) => [
+  '-p', '--output-format', 'text', '--mode', 'ask',
+  // Windows Cursor refuses sandbox startup. Ask mode still uses the private web-only allowlist.
+  '--sandbox', platform === 'win32' ? 'disabled' : 'enabled', '--workspace', root, '--trust', '--model', model, '--', prompt,
+];
 
 export function cursorModels(text) {
   const lines = text.replace(/\x1b\[[0-9;]*m/g, '').split(/\r?\n/);
@@ -282,7 +307,7 @@ export function contextSize(info) {
 
 export function createAiEngines({ readerConfig, localAgents, queue, commands,
   transport = fetch, run = runProcess, router = openRouter, gemini = geminiRequest,
-  ollamaWeb = ollamaWebRequest, proxyOptions, home = homedir() } = {}) {
+  ollamaWeb = ollamaWebRequest, proxyOptions, home = homedir(), log = line => console.log(line) } = {}) {
   const cloud = createCloudRoute({ cloudProxy: readerConfig?.cloudProxy }, proxyOptions);
   const command = id => {
     if (commands) return commands[id];
@@ -371,7 +396,11 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
       }
       const answer = await run({ file: found.file, args: [...(found.args ?? []), ...args] },
         { cwd: root, input: id === 'cursor' ? '' : prompt, timeoutMs: prompt === null ? 30_000 : AGENT_TIMEOUT_MS,
-          keepStdout: !output, name: ENGINE_NAMES[id], env, failureCode: cliFailure });
+          keepStdout: !output, name: ENGINE_NAMES[id], env, failureCode: id === 'cursor' ? diagnostics => {
+            const line = cursorStderrDiagnostic(diagnostics.firstStderr);
+            if (line) log(`[ai] cursor failed: ${line}`);
+            return cliFailure(diagnostics);
+          } : cliFailure });
       return output ? readFile(output, 'utf8') : answer;
     });
   };
