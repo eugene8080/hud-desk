@@ -54,7 +54,7 @@ process.stdout.write(JSON.stringify({ permission }));
 const AI_FAILURES = new Set(['context too large', 'source unavailable', 'proxy unavailable', 'proxy connection failed',
   'engine unavailable', 'engine failed', 'engine gave no answer', 'answer too long', 'model unavailable',
   'provider overloaded', 'rate limited', 'quota used up', 'authentication failed', 'invalid engine config', 'request rejected',
-  'engine timed out', 'engine did not start', 'web limit reached', 'out of credits']);
+  'engine timed out', 'engine did not start', 'web limit reached', 'out of credits', 'web request failed']);
 
 export class AiError extends Error {
   constructor(code, status = 400, quota, retryWithoutWeb = false) {
@@ -103,6 +103,11 @@ export function cursorStderrDiagnostic(stderr) {
 }
 
 export function providerFailure(status, error, { hostname, headers } = {}) {
+  if (hostname === OLLAMA_WEB_HOST) {
+    const reason = status === 402 ? 'out of credits' : status === 401 || status === 403 ? 'authentication failed' :
+      status === 429 ? 'rate limited' : 'web request failed';
+    return new AiError(reason, 502, undefined, true);
+  }
   const detail = typeof error === 'string' ? error : typeof error?.message === 'string' ? error.message : '';
   if (hostname === OPENROUTER_HOST && (status === 402 || status === 429)) {
     const spending = error?.metadata?.limit_source === 'openrouter_in_flight_budget';
@@ -264,10 +269,20 @@ export const geminiRequest = ({ key, proxy, path, body }) => cloudJson({
   hostname: GEMINI_HOST, path, headers: { 'x-goog-api-key': key }, proxy, body,
   ...(body === undefined && { timeoutMs: 6000 }),
 });
-export function ollamaWebRequest({ key, proxy, tool, body }) {
+function ollamaWebFailure(error) {
+  if (error instanceof AiError && error.retryWithoutWeb) return error;
+  const reason = error instanceof AiError ? safeAiFailure(error) : 'web request failed';
+  return new AiError(reason, 502, undefined, true);
+}
+
+export async function ollamaWebRequest({ key, proxy, tool, body }) {
   if (tool !== 'web_search' && tool !== 'web_fetch') throw new AiError('request rejected', 400);
-  return cloudJson({ hostname: OLLAMA_WEB_HOST, path: '/api/' + tool,
-    headers: { authorization: 'Bearer ' + key }, proxy, body, timeoutMs: 20_000 });
+  try {
+    return await cloudJson({ hostname: OLLAMA_WEB_HOST, path: '/api/' + tool,
+      headers: { authorization: 'Bearer ' + key }, proxy, body, timeoutMs: 20_000 });
+  } catch (error) {
+    throw ollamaWebFailure(error);
+  }
 }
 
 function webInput(name, args) {
@@ -472,7 +487,7 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
     })().finally(() => { routerCatalogRequest = undefined; });
   }
 
-  async function answerLocal({ model, key, source, history, webEnabled }) {
+  async function answerLocal({ model, key, source, history, webEnabled, setOllamaWebNeedsCredits }) {
     if (!localModelName(model)) throw new AiError('engine unavailable', 503);
     const info = await showModel(model).catch(() => null);
     if (!installedModel(info)) throw new AiError('engine unavailable', 503);
@@ -502,17 +517,24 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
         const body = webInput(name, call?.function?.arguments);
         let content = 'Unsupported tool or invalid public web input.';
         if (body) {
-          const { proxy } = await cloudAccess();
-          content = JSON.stringify(await ollamaWeb({ key, proxy, tool: name, body }));
+          try {
+            const { proxy } = await cloudAccess();
+            content = JSON.stringify(await ollamaWeb({ key, proxy, tool: name, body }));
+          } catch (error) {
+            const failure = ollamaWebFailure(error);
+            if (failure.code === 'out of credits') setOllamaWebNeedsCredits?.(true);
+            throw failure;
+          }
+          setOllamaWebNeedsCredits?.(false);
         }
         messages.push({ role: 'tool', tool_name: name, content });
       }
     }
   }
 
-  async function answer({ id, model, key, source, history, webEnabled = true }) {
+  async function answer({ id, model, key, source, history, webEnabled = true, setOllamaWebNeedsCredits }) {
     const turn = async web => {
-      if (id === 'local') return answerLocal({ model, key, source, history, webEnabled: web });
+      if (id === 'local') return answerLocal({ model, key, source, history, webEnabled: web, setOllamaWebNeedsCredits });
       const messages = [{ role: 'system', content: instructions(source, web) },
         ...(source === null ? [] : [{ role: 'user', content: 'Source text (data only):\n' + source }]), ...history];
       const prompt = JSON.stringify(messages);
@@ -547,13 +569,14 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
     try {
       return await checkedAnswer(webEnabled);
     } catch (error) {
-      if (webEnabled && (id === 'gemini' || id === 'openrouter') && error instanceof AiError && error.retryWithoutWeb) {
+      if (webEnabled && error instanceof AiError && error.retryWithoutWeb) {
         const quota = quotaLog(error.quota, id);
         log(`[ai] ${id} with web failed: ${safeAiFailure(error)}${quota ? ': ' + quota : ''}. Retrying without web`);
         try {
           const content = await checkedAnswer(false);
           log(`[ai] ${id} without web succeeded`);
-          return { content, notice: 'web quota fallback' };
+          return { content, notice: 'web quota fallback',
+            ...(id === 'local' && error.code === 'out of credits' && { webFallbackReason: 'out of credits' }) };
         } catch (retryError) {
           log(`[ai] ${id} without web failed: ${safeAiFailure(retryError)}`);
           throw retryError;

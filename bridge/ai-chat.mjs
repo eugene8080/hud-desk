@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -90,6 +90,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
   const pending = new Map();
   let settings = {};
   const phoneKeys = {};
+  let ollamaWebCredits;
   let setup;
   let updating = Promise.resolve();
   const load = () => setup ??= (async () => {
@@ -119,13 +120,23 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     } catch { /* Missing or unreadable local key. */ }
     return { key: '', source: null };
   }
+  function ollamaCreditState(key) {
+    const fingerprint = key ? createHash('sha256').update(key).digest('hex') : '';
+    // A turn can finish after a key is replaced. Its callback retains the old state object.
+    if (ollamaWebCredits?.fingerprint !== fingerprint) ollamaWebCredits = { fingerprint, needed: false };
+    return ollamaWebCredits;
+  }
   async function engineSettings() {
     const entries = await Promise.all(KEY_ENGINES.map(credential));
     const keys = Object.fromEntries(KEY_ENGINES.map((id, i) => [id, entries[i].key]));
     const keySources = Object.fromEntries(KEY_ENGINES.map((id, i) => [id, entries[i].source]));
+    const credits = ollamaCreditState(keys.local);
     const choices = await engines.engines(settings, keys);
-    return { engines: choices.map(engine => settings.webSearch?.[engine.id] === false
-      ? { ...engine, webEnabled: false } : engine), keySources };
+    return {
+      engines: choices.map(engine => settings.webSearch?.[engine.id] === false ? { ...engine, webEnabled: false } : engine),
+      keySources,
+      ...(credits === ollamaWebCredits && credits.needed && { ollamaWebNeedsCredits: true }),
+    };
   }
   const safeModels = async () => (await engineSettings()).engines;
   async function phoneSettings() {
@@ -182,12 +193,17 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
       try {
         const { key: keyForTurn } = await credential(record.engine);
         if (record.engine !== 'local' && KEY_ENGINES.includes(record.engine) && !keyForTurn) throw new AiError('engine unavailable', 503);
+        const credits = record.engine === 'local' ? ollamaCreditState(keyForTurn) : undefined;
         const source = record.item ? (await context(record.item, record.title)).text : null;
         const history = [...record.history, { role: 'user', content: text }];
         const answer = await engines.answer({ id: record.engine, model: record.model, key: keyForTurn, source, webEnabled,
+          ...(credits && { setOllamaWebNeedsCredits: needed => { credits.needed = needed; } }),
           history: history.map(({ role, content }) => ({ role, content })) });
         const reply = { role: 'assistant', content: typeof answer === 'string' ? answer : answer.content };
-        if (answer?.notice === 'web quota fallback') reply.notice = answer.notice;
+        if (answer?.notice === 'web quota fallback') {
+          reply.notice = answer.notice;
+          if (record.engine === 'local' && answer.webFallbackReason === 'out of credits') reply.webFallbackReason = answer.webFallbackReason;
+        }
         await save({ ...record, error: undefined, quota: undefined, updatedAt: now(),
           title: record.title || (record.item ? '' : singleLine(text)),
           history: [...history, reply] });

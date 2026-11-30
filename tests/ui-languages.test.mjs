@@ -237,6 +237,9 @@ test('AI Chat picker rows, confirmation, provider columns and status fit all nin
     }
     check(w(t('aiThinking') + '...') + 235 + 40 + w(t('pageCounter', 12, 34)) < HINT_ROW, `${lang} AI status`);
     check(w(t('aiNoWebQuota', 'OpenRouter')) <= 552, `${lang} AI no-web note`);
+    for (const key of ['aiOllamaNoWebCredits', 'aiOllamaNoWeb']) {
+      check(w('> ' + t(key)) <= 552, `${lang} ${key}`);
+    }
     for (const reason of ['model unavailable', 'provider overloaded', 'rate limited', 'quota used up', 'out of credits', 'authentication failed',
       'invalid engine config', 'request rejected', 'engine timed out', 'engine did not start', 'answer too long',
       'engine gave no answer', 'engine failed', 'web limit reached']) {

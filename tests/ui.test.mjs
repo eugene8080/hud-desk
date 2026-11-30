@@ -984,6 +984,16 @@ test('AI Chat opens a fallback answer with the no-web note at the top', async ()
   }
 });
 
+test('Local AI Chat explains when an answer used no web because Ollama needs credits', async () => {
+  const fake = fakeAi([chatRecord({ engine: 'local', history: [
+    { role: 'user', content: 'Fixture question' },
+    { role: 'assistant', content: 'Plain answer', notice: 'web quota fallback', webFallbackReason: 'out of credits' },
+  ] })]);
+  const h = await moduleHarness({ capabilities: { ...aiCaps, ai: ['local'] }, storage: { module: 'ai' }, ai: fake.api });
+  await h.pickRow(2);
+  assert.match(container(h, 'body').content, /^> No web: Ollama needs credits on ollama\.com\nPlain answer/);
+});
+
 test('API maps only AI handles to the private AI message route, without replay', async () => {
   const exports = {}, requests = [];
   const source = ts.transpileModule(readFileSync(new URL('../app/src/api.ts', import.meta.url), 'utf8'),
