@@ -1,5 +1,38 @@
 # Session list
 
+## List font (2026-11-30, unreleased)
+
+Eugene: "the main menu also gets the same option of fonts as the sessions themselves, not just the
+Native font ... add the font selection to the main menu's context menu too". Worker list-fonts.
+
+- Setting: `list-text` in the Even app's storage, `native` (the default) or a reader font id. It is
+  separate from the reader font (`reader-text`): a pixel reader font does not switch the lists, and
+  users who already read in a pixel font keep native lists after the update. A removed font moves to
+  its replacement, as the reader font does.
+- Choosing: every module list's long-press menu ends with `Font: <name>` (menu id 1004, the reader
+  menu's label, widest 208 px in French against the 210 px row). It opens Compare fonts with the '>'
+  on the list font; a click uses the font and shows the list in it, a double-click goes back.
+- Drawn in the font: the Coding, Email and Chat lists and the Filter by Agent, Workspace, Label and
+  Network pickers. Not the App Brightness list, the Ctrl+, / Ctrl+P lists or the new-session pickers.
+- Layout (`app/src/fine-text.ts` fineListLayout, fineListBase, fineListTiles): the reader's four
+  288x144 tiles over one blank text container that takes the swipes. Rows are laid out outwards from
+  y 144, so no row crosses from the top tiles into the bottom ones. Rows on screen: native 10,
+  Terminus 6x12 22, Scientifica 5x11 24, every pixel font at least 12. Coding sessions per page:
+  7, 19, 21. Email asks the bridge for up to 20 threads a page. Chat stays at 8 a page: the bridge
+  fixes that (`bridge/beeper.mjs` PAGE_SIZE). Right labels and the count end on one pixel column.
+- Writes: a cursor move sends the one tile that changed (two when it crosses y 144), the cursor's
+  tile first. Swipes that arrive during a write are drawn together in the next one, and the rest of
+  an older drawing is dropped, not sent. A page turn keeps the mounted page (no rebuild) and sends the
+  tiles that changed. The busy dot steps every 1 s in pixel lists (`PIXEL_LIST_DOT_MS`; native 500
+  ms); 0 there makes it a still dot with no writes.
+- Simulator (official, 2026-11-30, `scripts/check-list-fonts-simulator.mjs`, 20 swipes each, swipe
+  arrival to write accepted, median/worst ms): native 2.8/5.6 slow, 2.6/3.3 fast; Terminus 6x12
+  11.0/20.2 and 10.7/20.8; Scientifica 5x11 11.3/23.4 and 10.4/20.9. About 2 ms of a pixel move is
+  the app's drawing; the rest is the simulator's image write. A burst of 20 swipes: 3 writes in every
+  font. Page turn: native 8.3 ms (rebuild), pixel fonts 47 ms (4 tiles). On the G2 the published
+  host-call timings (`docs/books-rendering-investigation.md`, about 83 ms per text update, 185 ms
+  per tile) put a pixel move at about 2.2x native. Not checked on the G2.
+
 ## Read marks (2026-11-27, beta 1.0.95)
 
 Eugene: Orca shows a bell for unread sessions and a dot for read ones; Coding should use `/` for

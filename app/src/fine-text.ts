@@ -795,6 +795,150 @@ export function renderTextPage(page: ReaderPage, font: FineFont, level = INK_MAX
   return s.tiles();
 }
 
+// ---- Module lists and pickers in a pixel font (Eugene, 2026-11-30: "the main menu also gets the
+// same option of fonts as the sessions themselves, not just the Native font") ----
+// The list uses the reader's four 288x144 tiles over one blank text container that takes the swipes.
+// A tile is sent again only when its pixels change, so a cursor move costs as many tile uploads as
+// tiles it touches. Rows are laid out outwards from the screen's middle line (y 144, where the top
+// tiles end and the bottom tiles begin): as many whole rows as fit above it, the same number below.
+// No row crosses y 144, so a row's '>' lies in one tile: a move within a half sends one tile, a move
+// across the middle sends two (the row left and the row reached). Only '>' and the busy rows' moving
+// dot change on a move or an animation frame, and both are in the gutter (x < 288): only the two left
+// tiles ever change then. (1.0.10 drew the session list as four tiles and sent all four, one after
+// the other, on every move; Eugene rejected it as too slow. docs/books-rendering-investigation.md.)
+const LIST_MARGIN = 2; // at least 2 px above the first row and below the last
+// A row of a module list (SessionColumns' fields) or of a picker (`title` only).
+export type FineListRow = { title: string; marker?: string; right?: string; busy?: boolean; heading?: boolean;
+  preserveSuffix?: boolean; titleSuffix?: string };
+// head: row 0 of a module list ('[Coding]' left, 'HUD Desk 1.0.x' centred, the count right).
+// items: a picker (Filter by Agent, Workspace, Label, Network): each row is one text after the
+// cursor, with no marker or right column, as the native picker shows it.
+export type FineList = { head?: { button: string; title: string; count: string }; rows: FineListRow[]; items?: boolean };
+export function fineListLayout(font: FineFont) {
+  const line = TABLES[font].height;
+  const perHalf = Math.floor((SCREEN.height / 2 - LIST_MARGIN) / line);
+  const { textX, textWidth } = fineLayout(font);
+  // One gutter cell: a monospace cell, or the widest gutter character of a proportional font, so
+  // '>' and every mark sit in a column of their own.
+  const cell = isProportional(font) ? Math.max(...[...'>/-?*0'].map(c => cellWidth(c, font))) : unitOf(font);
+  const space = fineMeasure(font)(' ');
+  const markerX = textX + cell;
+  return {
+    line, rows: 2 * perHalf, top: SCREEN.height / 2 - perHalf * line, cell, space, cursorX: textX, markerX,
+    // Module rows: titles after the cursor cell, the mark cell and one cell of space (the moving dot
+    // runs over the mark cell and half the next). Picker rows: '> [x] Name', as the native picker.
+    titleX: markerX + 2 * cell, itemX: markerX + space,
+    // Right column: the last ink column of every right label is right - 1.
+    right: textX + textWidth,
+  };
+}
+// '…' where the font has it; three dots where it does not (Sony 8x16, Cronyx 17).
+const ellipsisFor = (font: FineFont) => missingGlyphs('…', font).length ? '...' : '…';
+// A row title cut to `maxWidth` pixels with '…', keeping a ' · handle' suffix (Coding rows; unless
+// preserveSuffix is false) and `keep` (a Chat row's '{3}') whole, as session-list.ts menuTitle does
+// for native text. No byte limit: that is a native text container's, not a pixel font's.
+export function fineListTitle(text: string, maxWidth: number, font: FineFont, preserveSuffix = true, keep = ''): string {
+  const unit = unitOf(font);
+  const width = (value: string) => fineCells(value, font) * unit;
+  const cut = preserveSuffix ? text.lastIndexOf(' · ') : -1;
+  const suffix = (cut > 0 ? text.slice(cut) : '') + keep;
+  const head = cut > 0 ? text.slice(0, cut) : text;
+  if (width(head + suffix) <= maxWidth) return head + suffix;
+  const dots = ellipsisFor(font);
+  const room = maxWidth - width(dots + suffix);
+  // Whole code points from the start while they fit (one pass: prefix widths add up).
+  const chars = Array.from(head);
+  let used = 0, n = 0;
+  while (n < chars.length && used + cellWidth(chars[n], font) * unit <= room) used += cellWidth(chars[n++], font) * unit;
+  return chars.slice(0, Math.max(1, n)).join('').trimEnd() + dots + suffix;
+}
+// The ink rows of a character relative to its row's top, [first, last]; null when blank or missing.
+function inkRows(font: FineFont, ch: string): [number, number] | null {
+  const code = ch.codePointAt(0) || 0;
+  const g = propGlyph(font, code);
+  const rows = g ? g.rows : glyph(font, code);
+  if (!rows) return null;
+  const first = rows.findIndex(row => row !== 0);
+  if (first < 0) return null;
+  const last = rows.length - 1 - [...rows].reverse().findIndex(row => row !== 0);
+  const top = g ? TABLES[font].ascent - g.yo - g.h : 0;
+  return [top + first, top + last];
+}
+// Draw `text` so that its last ink column is `right - 1` (the advance when the last character has no
+// ink in the table). Returns the x where the text starts.
+function drawRight(s: Surface, text: string, right: number, y: number): number {
+  const unit = unitOf(s.font), chars = Array.from(text);
+  const last = chars[chars.length - 1] ?? '';
+  const width = fineCells(text, s.font) * unit;
+  const span = last ? inkSpan(s.font, last) : null;
+  const x = span ? right - 1 - span[1] - (width - cellWidth(last, s.font) * unit) : right - width;
+  s.text(text, x, y, Infinity);
+  return x;
+}
+// The busy row's moving dot (native text moves '·' through three cells): a 2x2 square on the
+// minus sign's row, stepping over the mark cell and half the next in three frames.
+export function fineListDot(font: FineFont, frame: number) {
+  const L = fineListLayout(font), size = 2;
+  const travel = Math.max(0, Math.round(1.5 * L.cell) - size);
+  const step = [0, Math.round(travel / 2), travel][((frame % 3) + 3) % 3];
+  const [first, last] = inkRows(font, '-') ?? [L.line >> 1, L.line >> 1];
+  return { x: L.markerX + step, y: Math.round((first + last) / 2 - (size - 1) / 2), size };
+}
+// Everything that stays put while the cursor moves and the dots step: row 0, the rows' marks (not the
+// busy rows' dots), titles and right labels. main.ts keeps it per screen and draws the cursor and dots
+// over a copy (fineListTiles), so a move does not draw every row's text again.
+export function fineListBase(list: FineList, font: FineFont, level = INK_MAX): Uint8ClampedArray {
+  const s = new Surface(font, inkByte(level));
+  const L = fineListLayout(font), unit = unitOf(font);
+  const width = (text: string) => fineCells(text, font) * unit;
+  const cells = (px: number) => Math.max(0, Math.floor(px / unit));
+  let first = 0;
+  if (list.head) {
+    const { button, title, count } = list.head, y = L.top;
+    s.text(button, L.titleX, y, cells(L.right - L.titleX));
+    const countX = count ? drawRight(s, count, L.right, y) : L.right;
+    // The version centred on the screen; moved right of the button, and left out rather than drawn
+    // over the count when the row is too full (a long translated module name and count).
+    const gap = 2 * L.space;
+    const x = Math.max(Math.round((SCREEN.width - width(title)) / 2), L.titleX + width(button) + gap);
+    if (x + width(title) + gap <= countX) s.text(title, x, y, Infinity);
+    first = 1;
+  }
+  list.rows.forEach((row, i) => {
+    const at = first + i;
+    if (at >= L.rows) return; // page sizes follow fineListLayout().rows; never draw past the last row
+    const y = L.top + at * L.line;
+    // Section headings and paging cues ('v more below') flush left, with no cursor column.
+    if (row.heading) { s.text(fineListTitle(row.title, L.right - L.cursorX, font, false), L.cursorX, y, cells(L.right - L.cursorX)); return; }
+    if (list.items) { s.text(fineListTitle(row.title, L.right - L.itemX, font, false), L.itemX, y, cells(L.right - L.itemX)); return; }
+    if (row.marker && !row.busy) s.text(row.marker, L.markerX + ((L.cell - width(row.marker)) >> 1), y, Infinity);
+    const labelX = row.right ? drawRight(s, row.right, L.right, y) : L.right;
+    const room = labelX - (row.right ? 2 * L.space : 0) - L.titleX;
+    s.text(fineListTitle(row.title, room, font, row.preserveSuffix, row.titleSuffix), L.titleX, y, cells(room));
+  });
+  s.applyFallback();
+  return s.pixels;
+}
+// The list screen: `base` (fineListBase of the same list) with the '>' on screen row `selected`
+// (row 0 is the head when there is one) and the dot of every busy row at animation `frame`.
+export function fineListTiles(list: FineList, font: FineFont, level: number, selected: number, frame = 0,
+  base: Uint8ClampedArray = fineListBase(list, font, level)): number[][] {
+  const s = new Surface(font, inkByte(level));
+  s.pixels.set(base);
+  const L = fineListLayout(font), first = list.head ? 1 : 0;
+  const rowY = (at: number) => L.top + at * L.line;
+  if (selected >= 0 && selected < L.rows && !list.rows[selected - first]?.heading) {
+    s.text('>', L.cursorX + ((L.cell - fineCells('>', font) * unitOf(font)) >> 1), rowY(selected), Infinity);
+  }
+  if (!list.items) {
+    const dot = fineListDot(font, frame);
+    list.rows.forEach((row, i) => {
+      if (row.busy && !row.heading && first + i < L.rows) s.rect(dot.x, rowY(first + i) + dot.y, dot.size, dot.size);
+    });
+  }
+  return s.tiles();
+}
+
 // A caption in the bottom-right corner of a picture (2026-11-27: the viewer's view and position,
 // "Zoom 2/4 · 1/3"), on a black box so it reads over any picture.
 export function captionTiles(tiles: number[][], caption: string, font: FineFont, level = INK_MAX): number[][] {
