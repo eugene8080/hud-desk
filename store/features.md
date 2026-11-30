@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-29. Current beta: **1.0.115**. Public: **1.0.36**.
+Updated: 2026-11-30. Current beta: **1.0.117**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -74,8 +74,10 @@ Rule for every agent: each beta release updates this file in the release commit:
   The 1px frame puts consecutive messages of yours in one frame.
   Native text has no background option in the SDK.
 - Keeps loading with the phone screen off.
-- English and Japanese (switch in the phone app); Japanese in small text uses Shinonome 12x12
-  glyphs in every pixel font.
+- English and Japanese (switch in the phone app). Chinese (Traditional and Simplified), Japanese
+  and Korean draw in every pixel font from one shared 12x12 table (Fusion Pixel 12: Hong Kong
+  Traditional forms, GB2312 Simplified and the 2,350 common Hangul syllables; Korean and
+  Simplified since 1.0.117).
 - Bridge on Windows; macOS bridge scripts exist but are not verified on a real Mac.
 
 ### Coding (Orca and Hermes agents)
@@ -121,7 +123,8 @@ Rule for every agent: each beta release updates this file in the release commit:
   most recent first, `/` unread and `-` read, unread chats counted on row 0. Each row as in WhatsApp
   Desktop (1.0.113): the unread count after the name, then the time today, Yesterday, the weekday up
   to a week back, else the date, with the chat app: `EvryMan{3} [22:17|WhatsApp]`, in the phone's time zone (1.0.115).
-- Filter by Network on the glasses and the phone page (shared picks).
+- Filter by Network on the glasses and the phone page (shared picks). On the glasses, All networks
+  while on turns every network off; with none or some on it turns them all on (1.0.116).
 - Reader opens on the newest message: pages fill back from it, so the last page is full and the short
   page is the oldest (1.0.98); a newest message longer than a page starts its own page; your messages start `/ `, others `> ` with the sender, with
   no blank row between messages and line breaks kept.
@@ -199,5 +202,5 @@ Original: https://github.com/2ero20ne/orca-glass
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.115: Chat times (22:17, Yesterday, the weekday, the date) now follow your phone's time zone, including when you travel, instead of the PC's.
+1.0.117: Korean and Simplified Chinese now draw in every pixel font: chats, mail and agent sessions in those languages no longer have gaps outside Native text. The app is about 80 KB larger.
 <!-- whatsnew:end -->

@@ -53,7 +53,9 @@ export default defineConfig({
           + '\n\n' + readFileSync(new URL('./src/fonts/PROPORTIONAL-FONT-LICENSES.txt', import.meta.url), 'utf8')
           + '\n\nShinonome 0.9.11 (wide glyph fallbacks, public domain):\n\n'
           + readFileSync(new URL('./src/fonts/SHINONOME-LICENSE.txt', import.meta.url), 'utf8')
-          + '\n\nFusion Pixel Font 12px Mono zh_HK v2026.11.10 (shared CJK glyphs and upstream notices):\n\n'
+          // One release zip: its zh_HK, ko and zh_hans BDFs carry the same four notices (Fusion Pixel,
+          // Ark Pixel, Cubic 11 with JF Dot M+H 12 and M+, Galmuri), all in this file (2026-11-30).
+          + '\n\nFusion Pixel Font 12px Mono v2026.11.10, variants zh_HK, ko and zh_hans (shared CJK and Hangul glyphs and upstream notices):\n\n'
           + readFileSync(new URL('./src/fonts/FUSION-PIXEL-LICENSE.txt', import.meta.url), 'utf8'),
       });
     },

@@ -261,8 +261,11 @@ export class Chat {
   isSelected(name: string) { return this.selected?.has(name) ?? true; }
   isAll() { return this.selected === null; }
 
+  // name null = the 'All networks' row. Clicked while all are on it turns every network off (an empty
+  // Set, saved as '[]'); clicked with none or some on it turns every network on (Eugene, 2026-11-30:
+  // "when all networks is on, clicking on all networks should turn everything off").
   toggle(name: string | null, networks: string[]) {
-    if (name === null) this.selected = null;
+    if (name === null) this.selected = this.selected === null ? new Set() : null;
     else {
       const chosen = this.selected ?? new Set(networks);
       if (!chosen.delete(name)) chosen.add(name);
