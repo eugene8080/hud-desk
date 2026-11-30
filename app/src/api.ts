@@ -130,8 +130,9 @@ export type ChatTranslation = { id: string; text?: string | null; textLines?: (s
 // files dropped in the PC's Reader folder (PDF, text, Markdown).
 export type ReaderKind = 'article' | 'pdf' | 'text' | 'markdown';
 // How the text was made: readability/archive for web articles, text = a PDF's text layer, marker,
-// claude, codex = a PDF converted by that engine, plain = a text or Markdown file as it is.
-export type ReaderEngine = 'readability' | 'archive' | 'text' | 'marker' | 'claude' | 'codex' | 'plain';
+// claude, codex = a PDF converted by that engine, plain = a text or Markdown file as it is; browser
+// (2026-11-30) = a page sent from the phone's Chrome with the 'Send to HUD Desk' bookmark.
+export type ReaderEngine = 'readability' | 'archive' | 'browser' | 'text' | 'marker' | 'claude' | 'codex' | 'plain';
 // The engines a PDF can be converted with again (POST /api/reader/convert).
 export type ReaderConvertEngine = 'text' | 'marker' | 'claude' | 'codex';
 // position: the character offset into the document text where the reader was; length: characters.
@@ -147,7 +148,7 @@ export type ReaderEngines = { text: boolean; marker: boolean; claude: boolean; c
 export type ReaderAdd = { url: string } | { text: string; title?: string };
 
 export const api = {
-  capabilities: () => call<{ voice: boolean; modules?: string[]; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }> }>('GET', '/api/capabilities'),
+  capabilities: () => call<{ voice: boolean; modules?: string[]; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }> }>('GET', '/api/capabilities'),
   reader: {
     list: (page: number) => call<ReaderList>('GET', `/api/reader/list?${new URLSearchParams({ page: String(page) })}`),
     // 409 { error: 'converting' } while the document converts; 404 for an unknown id.
@@ -160,6 +161,10 @@ export const api = {
     // Wayback snapshot; archive = Save Page Now, which PUBLISHES the link: only after the user confirms.
     refetch: (id: string) => call<{ ok: boolean; status: 'converting' }>('POST', '/api/reader/refetch', { id }, 15000),
     archive: (id: string) => call<{ ok: boolean; status: 'converting' }>('POST', '/api/reader/archive', { id }, 15000),
+    // 'Send to HUD Desk' (2026-11-30; capabilities.readerPage): the bookmark's code for the bridge origin
+    // this app reaches, with the add-only key; newBookmarklet makes a new key (older bookmarks stop).
+    bookmarklet: (origin: string) => call<{ ok: boolean; code: string; origin: string }>('GET', `/api/reader/bookmarklet?${new URLSearchParams({ origin })}`),
+    newBookmarklet: (origin: string) => call<{ ok: boolean; code: string; origin: string }>('POST', '/api/reader/bookmarklet', { origin }, 15000),
     // Hides the document from the list; never deletes a file in the user's folder.
     remove: (id: string) => call<{ ok: boolean }>('POST', '/api/reader/remove', { id }, 15000),
   },

@@ -118,6 +118,29 @@
         </form>
         <p id="docs-status" class="muted" role="status"></p>
         <p class="note" data-i18n="readerFolderNote">Files you drop in the HUD Desk Reader folder in Documents on your PC show here too.</p>
+        <div id="send-pages" hidden>
+          <h5 class="section" data-i18n="readerSendTitle">Send pages from Chrome</h5>
+          <p class="note" data-i18n="readerSendIntro">A bookmark in Chrome sends the page you are reading to the Reader.</p>
+          <ol class="note" id="send-steps">
+            <li data-i18n="readerSendStep1">Bookmark any page in Chrome, then edit the bookmark.</li>
+            <li data-i18n="readerSendStep2">Paste the code below as its URL and name it HUD Desk.</li>
+            <li data-i18n="readerSendStep3">On a page, type HUD Desk in the address bar and tap the bookmark.</li>
+          </ol>
+          <textarea id="send-code" rows="3" readonly spellcheck="false" aria-label="Bookmark code" data-i18n-aria="readerSendCodeLabel"></textarea>
+          <div class="doc-actions">
+            <button type="button" id="send-copy" data-i18n="readerSendCopy">Copy code</button>
+            <button type="button" id="send-new" data-i18n="readerSendNewKey">New key</button>
+          </div>
+          <div id="send-confirm" hidden>
+            <p class="muted" data-i18n="readerSendNewKeyNote">A new key stops every older bookmark.</p>
+            <div class="doc-actions">
+              <button type="button" id="send-confirm-yes" class="doc-confirm" data-i18n="readerSendNewKey">New key</button>
+              <button type="button" id="send-confirm-no" data-i18n="cancel">Cancel</button>
+            </div>
+          </div>
+          <p id="send-status" class="muted" role="status"></p>
+          <p class="note" data-i18n="readerSendKeyNote">The code holds a key that can only add pages to your Reader.</p>
+        </div>
         <h5 class="section" data-i18n="readerListTitle">Documents</h5>
         <div id="docs-list"></div>
       </section>

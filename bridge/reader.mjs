@@ -15,6 +15,7 @@ import { decodeHtml, decodeText, hostOf, MAX_HTML_BYTES, TINY_ARTICLE, titleFrom
 import { runInWorker } from './reader-worker.mjs';
 import { createEngines } from './reader-engines.mjs';
 import { defaultReaderFolder, MAX_FILE_BYTES, readFolderFile, scanFolder } from './reader-folder.mjs';
+import { bookmarkletCode, bookmarkletOrigin, createPageKey, MAX_PAGE_HTML_BYTES } from './reader-page.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 export const DEFAULT_LIBRARY = join(ROOT, '.local', 'reader');
@@ -26,7 +27,8 @@ const ID = /^[0-9a-f]{16}$/;
 const KINDS = new Set(['article', 'pdf', 'text', 'markdown']);
 const SOURCES = new Set(['link', 'text', 'folder']);
 const STATUSES = new Set(['ready', 'converting', 'failed']);
-const ENGINE_NAMES = new Set(['readability', 'archive', 'text', 'marker', 'claude', 'codex', 'plain']);
+// browser (2026-11-30): a page sent from the phone's Chrome ('Send to HUD Desk'), read with Readability.
+const ENGINE_NAMES = new Set(['readability', 'archive', 'browser', 'text', 'marker', 'claude', 'codex', 'plain']);
 const CONVERT_ENGINES = new Set(['text', 'marker', 'claude', 'codex']);
 // What a link may answer with: a page, a PDF, plain text or Markdown (octet-stream for PDFs
 // served without a proper type; the bytes decide).
@@ -111,6 +113,7 @@ function serial() {
 }
 
 const normalizeText = text => text.replace(/\r\n?/g, '\n');
+const single = text => String(text ?? '').replace(/\s+/g, ' ').trim();
 const stripHash = url => { const u = new URL(url); u.hash = ''; return u.href; };
 
 function urlTitle(url) {
@@ -127,7 +130,8 @@ const isPdf = (type, bytes) => /^application\/(?:x-)?pdf\b/i.test(type) ||
 const waybackStamp = time => new Date(time).toISOString().replace(/\D/g, '').slice(0, 14);
 
 // options: { dir, folder, fetch, readFile, engines, commands, agentCli, localAgents, now, log,
-//   checkPublic (url -> rejects for a non-public address), archivePolls (ms waits), sleep (ms -> Promise) }
+//   checkPublic (url -> rejects for a non-public address), archivePolls (ms waits), sleep (ms -> Promise),
+//   allowedHost (host -> may a bookmark point at it: the bridge's private-host gate) }
 export function createReader(input, options = {}) {
   const settings = readReaderConfig(input);
   if (!settings) return null;
@@ -141,6 +145,9 @@ export function createReader(input, options = {}) {
   const checkPublic = options.checkPublic ?? (url => assertPublicUrl(url));
   const archivePolls = options.archivePolls ?? ARCHIVE_POLLS_MS;
   const sleep = options.sleep ?? (ms => new Promise(resolve => setTimeout(resolve, ms)));
+  const allowedHost = options.allowedHost ?? (() => true);
+  // The add-only key of 'Send to HUD Desk' (bridge/reader-page.mjs), kept with the library.
+  const pageKey = createPageKey(join(dir, 'page-key'));
   const engines = options.engines ?? createEngines({
     ...settings, claudeCommand: options.localAgents?.claude?.command, codexCommand: options.localAgents?.codex?.command,
   }, { commands: options.commands, agentCli: options.agentCli });
@@ -528,6 +535,67 @@ export function createReader(input, options = {}) {
     }, engine ? `convert-${engine}` : 'pdf'));
   }
 
+  // ---- Pages sent from a browser (2026-11-30, 'Send to HUD Desk') ---------------------------------
+
+  // A link record for the page: the same address (also a removed or failed one, which comes back);
+  // else a FAILED link with the same site and path (the address in the browser can differ from the
+  // pasted one in its query, e.g. a gift link's code); else the same snapshot address.
+  function matchPage(url, archiveUrl) {
+    const links = records.filter(record => record.source === 'link' && typeof record.url === 'string');
+    const path = value => { try { const u = new URL(value); return u.origin + u.pathname; } catch { return null; } };
+    return links.find(record => record.url === url)
+      ?? links.find(record => !record.removed && record.status === 'failed' && path(record.url) === path(url))
+      ?? (archiveUrl ? links.find(record => record.archiveUrl === archiveUrl) : undefined);
+  }
+
+  // A page from the bookmark: { url, title?, html } -> { ok, id, title }. The HTML is the page as the
+  // browser shows it (the bookmark drops scripts first); linkedom parses it and never runs a script.
+  // Readability reads it in a worker, as a fetched link. A snapshot (archive.today, Wayback) becomes
+  // a link to the ORIGINAL article (refetch then tries the site and the Wayback), the snapshot's
+  // address kept as archiveUrl; an original that is not https keeps the snapshot as the link. The
+  // text replaces a matching document's (a failed gift link gets its article), else a new document.
+  async function addPage(input) {
+    await load();
+    if (!input || typeof input !== 'object') throw bad('bad request');
+    let page;
+    try { page = new URL(String(input.url ?? '').trim()); } catch { throw bad('not a URL'); }
+    if (page.protocol !== 'https:' || page.username || page.password || String(input.url).length > 8192) throw bad('https pages only');
+    if (typeof input.html !== 'string' || !input.html.trim()) throw bad('empty page');
+    if (Buffer.byteLength(input.html, 'utf8') > MAX_PAGE_HTML_BYTES) throw new ReaderError('page over 5 MB', 413);
+    if (input.title !== undefined && input.title !== null && typeof input.title !== 'string') throw bad('bad title');
+    const pageUrl = stripHash(page.href);
+    const started = now();
+    const found = await runInWorker('page', { html: input.html, url: pageUrl }, { timeoutMs: 60_000 }).catch(() => null);
+    if (!found?.markdown || !(found.length > 0)) throw new ReaderError('no article text on the page', 422);
+    const original = found.original && /^https:/i.test(found.original) ? stripHash(found.original) : null;
+    const url = original ?? pageUrl;
+    const archiveUrl = found.archive ? pageUrl : null;
+    const title = single(found.title || input.title || '') || hostOf(url) || 'Link';
+    let record = matchPage(url, archiveUrl);
+    if (record && (jobs.has(record.id) || starting.has(record.id) || record.status === 'converting')) throw new ReaderError('converting', 409);
+    let before = 'converting';
+    if (record) {
+      before = record.removed || record.status === 'failed' ? 'converting' : record.status;
+      if (record.removed) {
+        // Removed earlier and sent again: back as a new document.
+        Object.assign(record, { opened: false, position: 0, length: 0 });
+        delete record.removed;
+      }
+      record.addedAt = now();
+    } else {
+      record = newRecord({ source: 'link', kind: 'article', url, title, status: 'converting' });
+    }
+    if (archiveUrl) record.archiveUrl = archiveUrl;
+    record.status = 'converting';
+    const run = convert(record, before, async () => ({ markdown: found.markdown, engine: 'browser', title, kind: 'article' }), 'page');
+    jobs.set(record.id, run);
+    try { await run; } finally { if (jobs.get(record.id) === run) jobs.delete(record.id); }
+    if (record.status !== 'ready' || record.engine !== 'browser') throw new ReaderError(record.error || 'not saved', 500);
+    // Hosts only: a gift code or a token lives in the query, which is never logged.
+    log(`page id=${record.id} host=${hostOf(pageUrl) || '-'}${original ? ` original=${hostOf(original) || '-'}` : ''} ${record.length} chars ${now() - started}ms`);
+    return { ok: true, id: record.id, title: record.title };
+  }
+
   // ---- Folder --------------------------------------------------------------------------------------
 
   const fileTitle = rel => rel.split('/').at(-1).replace(/\.(pdf|txt|md|markdown)$/i, '') || 'Untitled';
@@ -745,6 +813,21 @@ export function createReader(input, options = {}) {
       save();
       return { ok: true, status: 'converting' };
     },
+    // 'Send to HUD Desk' (2026-11-30): the bookmark's code for the bridge origin the app reaches (it must
+    // pass the private-host gate), with the add-only key (made on first use) and messages in the app's
+    // language. POST makes a new key: every older bookmark stops working.
+    'GET /api/reader/bookmarklet': async q => {
+      const origin = bookmarkletOrigin(q.get('origin'), allowedHost);
+      if (!origin) throw bad('bad origin');
+      return { ok: true, origin, code: bookmarkletCode({ origin, key: await pageKey.get(), lang: q.get('lang') }) };
+    },
+    'POST /api/reader/bookmarklet': async (q, body) => {
+      const origin = bookmarkletOrigin(body?.origin, allowedHost);
+      if (!origin) throw bad('bad origin');
+      const key = await pageKey.replace();
+      log('page key replaced');
+      return { ok: true, origin, code: bookmarkletCode({ origin, key, lang: q.get('lang') }) };
+    },
     'POST /api/reader/remove': async (_q, body) => {
       await load();
       const record = visible(body?.id);
@@ -760,6 +843,9 @@ export function createReader(input, options = {}) {
 
   return {
     routes,
+    // The page routes (bridge/server.mjs): the add-only key's check, and the page itself.
+    pageKey: { check: candidate => pageKey.check(candidate) },
+    addPage,
     engines: () => engines.available(),
     load,
     scan,

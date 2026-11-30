@@ -215,7 +215,97 @@ const single = text => String(text ?? '').replace(/\s+/g, ' ').trim();
 // added title), or null when Readability finds nothing.
 export function articleFromHtml(html, url) {
   if (typeof html !== 'string' || !html) return null;
+  return articleFromDocument(parseHTML(html).document, url);
+}
+
+// ---- Pages sent from a browser (2026-11-30, 'Send to HUD Desk') ----------------------------------
+// Eugene sends the page he is looking at, including snapshots he opened himself: archive.today
+// (after passing its check in his own Chrome) and the Wayback Machine. A snapshot's text is the
+// archived article; its address is the original article's, from the snapshot's own path or, for an
+// archive.today short link (archive.ph/92MeY), from the 'Saved from' field of its header. The header
+// and the Wayback toolbar are removed before Readability, so neither becomes the article.
+const ARCHIVE_TODAY = /^(?:www\.)?archive\.(?:ph|today|is|li|vn|md|fo)$/i;
+const WAYBACK_HOST = /^(?:web|wayback)\.archive\.org$/i;
+const isArchiveHost = host => ARCHIVE_TODAY.test(host) || WAYBACK_HOST.test(host);
+// A snapshot path's embedded address may have lost a slash ('https:/example.com/a').
+function embedded(rest) {
+  const fixed = rest.replace(/^(https?):\/+/i, '$1://');
+  try {
+    const url = new URL(fixed);
+    return /^https?:$/.test(url.protocol) && !isArchiveHost(url.hostname) ? url.href : null;
+  } catch { return null; }
+}
+
+// Which snapshot service a page address belongs to, and the original address its path carries:
+// web.archive.org/web/<timestamp>[flags_]/<original>, archive.today/<YYYY.MM.DD-hhmmss>/<original>,
+// archive.today/newest|oldest/<original>. A short link (archive.ph/92MeY) has no original in it.
+export function snapshotOf(pageUrl) {
+  let url;
+  try { url = new URL(pageUrl); } catch { return null; }
+  const rest = url.pathname + url.search;
+  if (WAYBACK_HOST.test(url.hostname)) {
+    const match = /^\/web\/\d{1,14}(?:[a-z]{2}_)?\/(.+)$/i.exec(rest);
+    return { service: 'wayback', original: match ? embedded(match[1]) : null };
+  }
+  if (ARCHIVE_TODAY.test(url.hostname)) {
+    const match = /^\/(?:\d{4}\.\d{2}\.\d{2}-\d{6}|\d{14}|newest|oldest)\/(.+)$/i.exec(rest);
+    return { service: 'archive.today', original: match ? embedded(match[1]) : null };
+  }
+  return null;
+}
+
+// archive.today's header: the block holding the 'Saved from' address (an input whose value is the
+// original URL, or a link next to the words 'Saved from'). Returns the original address and the
+// header element to remove: #HEADER when the page has one, else the largest element around the
+// address with at most 2,000 characters of text (a header, never the page).
+function archiveTodayHeader(document) {
+  const header = document.getElementById('HEADER');
+  const scope = header ?? document;
+  let original = null, holder = null;
+  for (const input of scope.querySelectorAll('input')) {
+    original = embedded(String(input.getAttribute('value') ?? '').trim());
+    if (original) { holder = input; break; }
+  }
+  if (!original) {
+    for (const link of scope.querySelectorAll('a[href]')) {
+      const near = single(link.parentNode?.textContent ?? '');
+      if (!/saved from/i.test(near)) continue;
+      original = embedded(String(link.getAttribute('href')).trim());
+      if (original) { holder = link; break; }
+    }
+  }
+  let block = header;
+  if (!block && holder) {
+    for (let node = holder; node && node !== document.body && node !== document.documentElement; node = node.parentNode) {
+      if (single(node.textContent).length > 2000) break;
+      block = node;
+    }
+  }
+  return { original, header: block };
+}
+
+// A page sent from a browser: { title, markdown, length, original, archive } or null. `original` is
+// the article's own address when the page is a snapshot (null if it cannot be found), `archive` the
+// snapshot's address; both null for an ordinary page.
+export function pageArticle(html, pageUrl) {
+  if (typeof html !== 'string' || !html) return null;
   const { document } = parseHTML(html);
+  const snapshot = snapshotOf(pageUrl);
+  let original = snapshot?.original ?? null;
+  if (snapshot?.service === 'archive.today') {
+    const found = archiveTodayHeader(document);
+    original ??= found.original;
+    found.header?.remove();
+  } else if (snapshot?.service === 'wayback') {
+    // The Wayback Machine's replay toolbar and its donation banner.
+    for (const element of document.querySelectorAll('[id^="wm-"],[id^="donato"]')) element.remove();
+  }
+  const article = articleFromDocument(document, original ?? pageUrl);
+  if (!article) return null;
+  return { ...article, original: snapshot ? original : null, archive: snapshot ? pageUrl : null };
+}
+
+function articleFromDocument(document, url) {
   const pageTitle = single(document.querySelector('title')?.textContent);
   let article = null;
   try {

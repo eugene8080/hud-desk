@@ -7,6 +7,8 @@ import { isMainThread, parentPort, Worker, workerData } from 'node:worker_thread
 const TASKS = {
   // { html, url } -> { title, markdown, length } | null
   article: async ({ html, url }) => (await import('./reader-markdown.mjs')).articleFromHtml(html, url),
+  // A page sent from a browser (2026-11-30): snapshots recognised, their toolbars removed first.
+  page: async ({ html, url }) => (await import('./reader-markdown.mjs')).pageArticle(html, url),
   // { bytes } -> { markdown, title, pages }
   pdfText: async ({ bytes }) => (await import('./reader-pdf.mjs')).pdfToMarkdown(bytes),
   // { bytes, from, to } -> { pictures: [{ page, png }], pages }

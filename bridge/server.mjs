@@ -19,6 +19,7 @@ import { relayIdentity, relayOrigin } from './relay-config.mjs';
 import { createLocalAgents, isLocalAgent, localAgentKey } from './local-agents.mjs';
 import { patientConnections } from './network.mjs';
 import { createReader, MAX_BODY_BYTES, ReaderError } from './reader.mjs';
+import { MAX_PAGE_BODY_BYTES, MAX_PAGE_FORM_BYTES, RESULT_PAGE_CSP, resultPage } from './reader-page.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const DIST = join(here, '../app/dist');
@@ -208,7 +209,8 @@ export function createBridge({
   const beeperSettings = readBeeperConfig(beeperConfig);
   const chat = beeperSettings && createBeeper(beeperSettings, { imaging, ...beeperOptions });
   const privateHostAllowed = allowPrivateHost(privateHosts);
-  const reader = createReader(readerConfig, { localAgents: localAgentsConfig, ...readerOptions });
+  // allowedHost: a 'Send to HUD Desk' bookmark may point only at a host the private-host gate allows.
+  const reader = createReader(readerConfig, { localAgents: localAgentsConfig, allowedHost: host => privateHostAllowed({ host }), ...readerOptions });
   // imageLabels: the AI Labels view (charts) exists on this bridge and the vision model answers;
   // bridges before it omit the field, and the app does not offer the view.
   const capabilities = async () => {
@@ -218,7 +220,8 @@ export function createBridge({
       orca: await orcaAvailable(), localAgents: agents.capabilities(),
       ...(chat?.features && { chatFeatures: await chat.features() }),
       // readerArchive (2026-11-30): this bridge has POST /api/reader/refetch and /api/reader/archive.
-      ...(reader && { readerEngines: reader.engines(), readerArchive: true }) };
+      // readerPage (2026-11-30): this bridge takes pages from the 'Send to HUD Desk' bookmark.
+      ...(reader && { readerEngines: reader.engines(), readerArchive: true, readerPage: true }) };
   };
   const direct = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader);
   const server = createServer(direct);
@@ -292,6 +295,10 @@ async function handle(req, res, token, routes, capabilities, mail, chat, private
   }
   if (url.pathname.startsWith('/api/chat/')) {
     return handlePrivate(req, res, url, 'chat', chat?.routes[key], token, privateHostAllowed);
+  }
+  // 'Send to HUD Desk' (2026-11-30): pages from the phone's Chrome, authorised by the add-only key only.
+  if (reader && (url.pathname === '/api/reader/page' || url.pathname === '/api/reader/page-form')) {
+    return handlePage(req, res, url, reader, privateHostAllowed);
   }
   // The Reader's documents are private like mail and chats: same token and private-host gate.
   if (url.pathname.startsWith('/api/reader/')) {
@@ -383,6 +390,70 @@ async function handlePrivate(req, res, url, module, route, token, privateHostAll
   } finally {
     const path = route ? url.pathname : `/api/${module}/*`;
     console.log(`[${module}] ${path} ${res.statusCode} count=${count} ${Date.now() - started}ms`);
+  }
+}
+
+// 'Send to HUD Desk' (2026-11-30; bridge/reader-page.mjs). A page from the bookmark in the phone's
+// Chrome, sent from the page's own origin (any site):
+// - POST /api/reader/page: JSON { url, title, html }, the add-only key as 'Authorization: Bearer'.
+//   CORS: the answer allows the request's Origin (or *); a preflight (OPTIONS) allows POST with the
+//   authorization and content-type headers, and Chrome's Private Network Access preflight (the bridge
+//   is on the tailnet's 100.x address) gets Access-Control-Allow-Private-Network: true.
+// - POST /api/reader/page-form: the same as a form (key, url, title, html, lang), for a site whose
+//   Content-Security-Policy blocks the fetch; the answer is a small page for the new tab.
+// Only the add-only key works here, and it works nowhere else: the bridge token is refused (401), so
+// a bookmark never holds a credential that reads anything. The private-host gate applies as for every
+// Reader route. Logs: the status, the page's host and the time; never the query, the key or the text.
+async function handlePage(req, res, url, reader, privateHostAllowed) {
+  const started = Date.now();
+  const form = url.pathname === '/api/reader/page-form';
+  let host = '-', lang = null;
+  const origin = typeof req.headers.origin === 'string' && /^https?:\/\/[^\s/]+$/i.test(req.headers.origin) ? req.headers.origin : '*';
+  res.setHeader('access-control-allow-origin', origin);
+  res.setHeader('vary', 'Origin');
+  res.setHeader('cache-control', 'no-store');
+  const answer = (status, result) => {
+    if (!form) return send(res, status, result);
+    res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': RESULT_PAGE_CSP,
+      'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' });
+    return res.end(resultPage({ ok: !!result.ok, title: result.title, reason: result.error, lang }));
+  };
+  try {
+    if (!privateHostAllowed(req.headers)) return answer(403, { ok: false, error: 'private-route' });
+    if (req.method === 'OPTIONS') {
+      const allow = { 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'authorization, content-type',
+        'access-control-max-age': '600' };
+      if (String(req.headers['access-control-request-private-network'] ?? '').toLowerCase() === 'true') allow['access-control-allow-private-network'] = 'true';
+      res.writeHead(204, allow);
+      return res.end();
+    }
+    if (req.method !== 'POST') return answer(405, { ok: false, error: 'POST only' });
+    let key, input;
+    if (form) {
+      if (!/^application\/x-www-form-urlencoded\b/i.test(String(req.headers['content-type'] ?? ''))) return answer(415, { ok: false, error: 'bad request' });
+      let fields;
+      try { fields = new URLSearchParams((await raw(req, MAX_PAGE_FORM_BYTES)).toString('utf8')); }
+      catch { return answer(413, { ok: false, error: 'page over 5 MB' }); }
+      lang = fields.get('lang');
+      key = fields.get('key');
+      if (!await reader.pageKey.check(key)) return answer(401, { ok: false, error: 'unauthorized' });
+      input = { url: fields.get('url'), title: fields.get('title') ?? undefined, html: fields.get('html') };
+    } else {
+      // The key before the body: an unauthorised caller never gets 8 MB read.
+      key = String(req.headers.authorization ?? '').replace(/^Bearer /, '');
+      if (!await reader.pageKey.check(key)) return answer(401, { ok: false, error: 'unauthorized' });
+      let bytes;
+      try { bytes = await raw(req, MAX_PAGE_BODY_BYTES); } catch { return answer(413, { ok: false, error: 'page over 5 MB' }); }
+      try { input = JSON.parse(bytes.toString('utf8')); } catch { return answer(400, { ok: false, error: 'bad request' }); }
+    }
+    try { host = new URL(input?.url).hostname || '-'; } catch {}
+    return answer(200, await reader.addPage(input));
+  } catch (error) {
+    return error instanceof ReaderError && error.status
+      ? answer(error.status, { ok: false, error: error.code })
+      : answer(500, { ok: false, error: 'internal' });
+  } finally {
+    console.log(`[reader] ${url.pathname} ${res.statusCode} host=${host} ${Date.now() - started}ms`);
   }
 }
 
