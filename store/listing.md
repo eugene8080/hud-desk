@@ -1,5 +1,5 @@
 # Even Hub listing — Orca Glass
-Updated: 2026-11-27
+Updated: 2026-11-30
 
 ## Current status
 
@@ -98,7 +98,7 @@ developer collection/retention/sharing and embeds the entered phone/address.
 User clarifies app traffic stays with their own PC bridge and service accounts;
 Quiet Signal does not receive or share normal app data.
 
-Corrected [two-page PDF](Orca-Glass-Privacy-and-Terms.pdf) and
+Corrected [two-page PDF](HUD-Desk-Privacy-and-Terms.pdf) (renamed from Orca-Glass-Privacy-and-Terms.pdf on 2026-11-27) and
 [editable text](privacy-and-terms.md) prepared and visually/text verified.
 It distinguishes user-controlled processing from developer collection, covers
 voluntary support emails separately, preserves MIT rights, and omits phone/address.
@@ -135,7 +135,86 @@ Name, tagline and description saved through the authenticated Even Hub CLI on 20
 
 The description and README credit the original author and link the upstream project. Root `LICENSE` retains `Copyright (c) 2026 2ero20ne` and the full MIT text. `app/vite.config.ts` now emits `LICENSE.txt` and `ATTRIBUTION.txt` in production builds; the built license was checked byte-for-byte against the original. This packaging change is not yet in beta1.0.21; include it in the next release candidate.
 
-## Listing refresh, 2026-11-27 (beta 1.0.90, renamed HUD Desk)
+## Screenshot refresh, 2026-11-30 (beta 1.0.143)
+
+Agent: Claude Opus 5.5, Orca worker for the coordinator (task task_f7ae0e83e409). Eugene: "update the
+images and the description and then upload everything to evenhub and request a review" and "make sure
+there's no private data or API keys uploaded". This section covers the pictures only; the coordinator
+does the description, review notes, privacy policy and the portal. No portal action by this worker.
+
+- Portal set, upload in this order (transparent originals, as the portal wants; the portal keeps 8):
+
+| Portal file | Same pixels as | Shows |
+| --- | --- | --- |
+| `screenshots/portal/01-architecture.png` | `native/02-architecture.png` | Architecture: G2, phone, bridge; Orca, Gmail, Beeper, Whisper, Ollama and cloud AI; what leaves the PC (cloud AI only for the engine you pick, your login or key). |
+| `screenshots/portal/02-coding-reader.png` | `native/03-coding-dense.png` | Coding reader in Scientifica 5x11: Opus 5.5 working, a table, Japanese and Cantonese with English. |
+| `screenshots/portal/03-email.png` | `native/07-email.png` | Email list: one mailbox, Filter by Label, read marks, `*PDF*`. |
+| `screenshots/portal/04-messaging-translate.png` | `native/11-messaging-translate.png` | Messaging: a Cantonese list with English under each line. |
+| `screenshots/portal/05-reader-table.png` | `native/13-reader-table.png` | Reader: a Marker PDF whose wide table is fitted (cells wrap in their column); status 'Marker (local)'. |
+| `screenshots/portal/06-ai-chat.png` | `native/16-ai-chat-answer.png` | AI Chat: a Claude answer with web search, a table and sources (example domains). |
+| `screenshots/portal/07-chart-ai-labels.png` | `native/20-chart-labels.png` | Pictures: AI Labels on an invented chart. |
+| `screenshots/portal/08-voice.png` | `native/06-voice.png` | Voice review: tap to send, double-tap to cancel. |
+
+- All files (`native/` = transparent originals; `screenshots/<name>.png` = the same laid on black for
+  viewing, made by `python scripts/store-previews.py`):
+
+| File | Shows |
+| --- | --- |
+| `01-coding-list.png` | Coding list: row 0 `[Coding 2]`, `HUD Desk 1.0.143`, `1-7 of 7`; seven sessions with `[workspace/Agent]`. |
+| `02-architecture.png` | Architecture page (session f12g34), Terminus 6x12 on Tube 1/2, one page. |
+| `03-coding-dense.png` | Scientifica 5x11 reader, Opus 5.5 'Cooking.'. |
+| `04-live-diff.png` | Live diff and test output, Terminus 6x12, 'Processing.'. |
+| `05-coding-native.png` | Native text reader, Composer 2.5, Braille spinner, 'Burning Tokens.'. |
+| `06-voice.png` | Voice review (the fixture's fixed transcript). |
+| `07-email.png` | Email list with `*PDF*` on 'Workshop schedule for Thursday'. |
+| `08-email-pictures.png` | Newsletter with two `[Image]` rows, Terminus 6x12. |
+| `09-messaging.png` | Messaging list: `{3}`, `{1} *PDF*`, `[12:10|WhatsApp]`, `[Yesterday|WhatsApp]`. |
+| `10-messaging-networks.png` | Filter by Network. |
+| `11-messaging-translate.png` | Translate on, native text. |
+| `12-reader-list.png` | Reader list (Native menu font: `[PDF|Marker]` without the time, `[Web|Wayback]`, `[PDF|Claude]`, a PDF converting). |
+| `13-reader-table.png` | Reader page with a fitted table, Terminus 6x12. |
+| `14-ai-chat-list.png` | AI Chat list: New chat and six chats, one per engine. |
+| `15-ai-chat-engines.png` | AI Chat engine picker: 'Local model · web via ollama.com', then the five cloud engines with 'your plan' or 'your key'. |
+| `16-ai-chat-answer.png` | Claude answer with web search, Terminus 6x12. |
+| `17-ai-chat-document.png` | Ollama answer in a chat about a Reader article. |
+| `18-chart-picture.png` | Invented chart, Original Picture. |
+| `19-chart-readout.png` | Same chart, AI Readout (cached real model answer). |
+| `20-chart-labels.png` | Same chart, AI Labels (cached real model answer). |
+| `21-picture.png` | Mandelbrot set, Original Picture. |
+| `22-picture-readout.png` | Mandelbrot set, AI Readout (cached real model answer). |
+| `23-usage.png` | Usage bars (sample figures). |
+| `24-keys.png` | Keys page (`?`), current: Modules Ctrl+1 2 3 4 5. |
+| `25-backgrounds.png` | Compare backgrounds (16 options, Halo row). |
+| `26-compare-fonts.png` | Compare fonts, page 1 of 2. |
+| `phone-companion.png` | Phone Home (Coding tab): connection bar, Filters, Usage. 412 px wide. |
+| `phone-setup.png` | Phone Home with the connection bar open: pairing code `demo`, Bridge address placeholder only. |
+| `phone-ai-chat.png` | Phone Settings, AI Chat card: one section per engine; keys as a fixed 12-dot mask with their source. |
+
+- Data: all invented in `scripts/store-preview.mjs` (AI Chat chats, engines and settings added this
+  time; mail and chat `*PDF*`; Reader engines column; a wide table in the handbook PDF; the architecture
+  text now has a Cloud AI box and an AI Chat table row). Addresses are example.com/org/net; model ids
+  are public ones (qwen3:32b, sonnet, deepseek/deepseek-chat, gemini-flash-lite-latest). The fixture
+  serves no key: the phone shows the fixed mask only.
+- Fixture additions: `--phone` serves the same data on 8797 with the SDK stub of
+  `scripts/phone-preview-sdk.ts`, for the phone page in a browser; a key hook (POST
+  `{"key":"?"}` to `http://127.0.0.1:8792/__store/keys`; the page dispatches it as a keydown) opens
+  keyboard-only screens such as the keys page, which the simulator's touchpad API cannot reach.
+- Phone captures: Claude in Chrome (the connected browser), localhost only, the page in a 412 px
+  iframe because the Chrome window would not go narrower; JPEG screenshots cropped to PNG; the AI Chat
+  card is two screenshots joined at a 860 px scroll step.
+- Versions: the five module lists and the phone header were captured again after merging main at
+  1.0.143 (the release that took the bridge address out of the package); every other screen is from
+  1.0.142, and 1.0.143 changed no screen.
+- Not captured: a real-device photo; the keyboard compose screens; Japanese or other languages.
+- `scripts/store-capture-all.mjs` still drives the 1.0.49 navigation and file names; this set was
+  captured step by step with `scripts/store-capture.mjs`-style calls (POST /api/input, GET
+  /api/screenshot/glasses) and every frame was looked at before it was kept.
+- Seen while capturing (app behaviour, not changed here): in Native text a fitted table row can be a
+  few pixels too wide for the simulator's native renderer, so its last `|` wraps onto a row of its own
+  (handbook PDF and the AI Chat table in Native); in pixel fonts the same tables are fine. AI Chat
+  answers of more than one line are not indented under the `>` (Coding replies are).
+
+## Listing refresh, 2026-11-27 (beta 1.0.90, renamed HUD Desk) — its file table is superseded by 2026-11-30
 
 Agent: Claude Opus 5.5. Eugene: "update the listing with new description. this was a big
 update we did. make sure you cover everything. take new screenshots for it"; then, while it ran:
@@ -166,7 +245,7 @@ spinner on its L frame, and the GitHub README.
   (`store/privacy-and-terms.md`, `store/HUD-Desk-Privacy-and-Terms.pdf`) is reference only.
 - Usage bars (Eugene asked): built in beta 1.0.91 (renderUsagePage in app/src/fine-text.ts).
 - Kettle photo replaced by the fractal everywhere (Eugene, 2026-11-27); no third-party image remains.
-- Files:
+- Files (2026-11-27 names; replaced 2026-11-30, in git history):
 
 | File | Shows |
 | --- | --- |
@@ -252,14 +331,14 @@ No real chats, account usage, credentials or microphone audio. Not G2 photograph
 
 | Order | Upload PNG |
 | --- | --- |
-| 1 | [Orca session list](screenshots/1-threads.png) |
-| 2 | [Nine-row reader](screenshots/2-answer.png) |
-| 3 | [Full-screen voice review](screenshots/3-reply.png) |
-| 4 | [Codex/Claude/Cursor usage](screenshots/4-usage.png) |
-| 5 | [Orca workspace filter](screenshots/5-workspaces.png) |
-| 6 | [Separate agent filter](screenshots/7-agent-filter.png) |
-| 7 | [Hermes workspace groups](screenshots/8-hermes-workspaces.png) |
-| 8 | [Hermes session list](screenshots/9-hermes-sessions.png) |
+| 1 | Orca session list (`1-threads.png`) |
+| 2 | Nine-row reader (`2-answer.png`) |
+| 3 | Full-screen voice review (`3-reply.png`) |
+| 4 | Codex/Claude/Cursor usage (`4-usage.png`) |
+| 5 | Orca workspace filter (`5-workspaces.png`) |
+| 6 | Separate agent filter (`7-agent-filter.png`) |
+| 7 | Hermes workspace groups (`8-hermes-workspaces.png`) |
+| 8 | Hermes session list (`9-hermes-sessions.png`) |
 
 Upload the opaque RGB PNGs in store/screenshots, not the transparent files in
 store/screenshots/native. Original RGBA captures are retained unchanged; the upload

@@ -66,23 +66,27 @@ still need verification. See [implementation](docs/hermes-bridge.md).
 
 ## Screenshots
 
-Native 576 × 288 simulator captures of beta 1.0.91 (Coding list and charts: 1.0.95) with fictional sample data. The chart is invented data drawn by `scripts/make-store-chart.py`; its AI Readout is the local vision model's real answer (see the [gallery](store/gallery.html)). The picture is a Mandelbrot set drawn by ffmpeg; the keys page is rendered by the app's own code.
+Native 576 × 288 simulator captures of beta 1.0.143 (screens without the version line: 1.0.142, unchanged in 1.0.143) with invented sample data (the store fixture, `scripts/store-preview.mjs`). The chart is invented data drawn by `scripts/make-store-chart.py`; the picture is a Mandelbrot set drawn by ffmpeg; their AI Readouts and AI Labels are the local vision model's real answers. AI Chat answers are invented and cite example domains. See the [gallery](store/gallery.html); the eight portal images are in `store/screenshots/portal/`.
 
-| **Reader: Scientifica 5x11 on Tube** | **Architecture map** | **Live coding** |
+| **Coding sessions** | **Architecture map** | **Reader: Scientifica 5x11** |
 | --- | --- | --- |
-| ![Reader: Scientifica 5x11 on Tube](store/screenshots/01-coding-dense.png) | ![Architecture map](store/screenshots/02-architecture.png) | ![Live coding](store/screenshots/03-live-diff.png) |
-| **Coding sessions** | **Reader: native text** | **Voice review** |
-| ![Coding sessions](store/screenshots/04-coding-list.png) | ![Reader: native text](store/screenshots/05-coding-native.png) | ![Voice review](store/screenshots/06-voice.png) |
-| **Email** | **Email with pictures** | **Original Picture** |
-| ![Email](store/screenshots/07-email.png) | ![Email with pictures](store/screenshots/08-email-pictures.png) | ![Original Picture](store/screenshots/09-picture.png) |
-| **Usage bars** | **AI Readout** | |
-| ![Usage bars](store/screenshots/11-usage.png) | ![AI Readout](store/screenshots/12-ai-readout.png) | |
-| **Chart on the G2** | **Chart: AI Labels** | **Chart: AI Readout** |
-| ![Chart on the G2](store/screenshots/19-chart-picture.png) | ![Chart: AI Labels](store/screenshots/21-chart-labels.png) | ![Chart: AI Readout](store/screenshots/20-chart-readout.png) |
-| **Messaging** | **Filter by Network** | **Message translation** |
-| ![Messaging](store/screenshots/13-chat.png) | ![Filter by Network](store/screenshots/14-chat-networks.png) | ![Message translation](store/screenshots/15-chat-translate.png) |
-| **Keyboard keys** | **Compare backgrounds** | **Compare fonts** |
-| ![Keyboard keys](store/screenshots/16-keys.png) | ![Compare backgrounds](store/screenshots/17-backgrounds.png) | ![Compare fonts](store/screenshots/18-compare-fonts.png) |
+| ![Coding sessions](store/screenshots/01-coding-list.png) | ![Architecture map](store/screenshots/02-architecture.png) | ![Reader: Scientifica 5x11](store/screenshots/03-coding-dense.png) |
+| **Live coding** | **Reader: native text** | **Voice review** |
+| ![Live coding](store/screenshots/04-live-diff.png) | ![Reader: native text](store/screenshots/05-coding-native.png) | ![Voice review](store/screenshots/06-voice.png) |
+| **Email** | **Email with pictures** | **Messaging** |
+| ![Email](store/screenshots/07-email.png) | ![Email with pictures](store/screenshots/08-email-pictures.png) | ![Messaging](store/screenshots/09-messaging.png) |
+| **Filter by Network** | **Message translation** | **Reader** |
+| ![Filter by Network](store/screenshots/10-messaging-networks.png) | ![Message translation](store/screenshots/11-messaging-translate.png) | ![Reader](store/screenshots/12-reader-list.png) |
+| **Reader: a PDF table fitted** | **AI Chat** | **AI Chat: pick an engine** |
+| ![Reader: a PDF table fitted](store/screenshots/13-reader-table.png) | ![AI Chat](store/screenshots/14-ai-chat-list.png) | ![AI Chat: pick an engine](store/screenshots/15-ai-chat-engines.png) |
+| **AI Chat: web search answer** | **AI Chat about a document** | **Chart on the G2** |
+| ![AI Chat: web search answer](store/screenshots/16-ai-chat-answer.png) | ![AI Chat about a document](store/screenshots/17-ai-chat-document.png) | ![Chart on the G2](store/screenshots/18-chart-picture.png) |
+| **Chart: AI Readout** | **Chart: AI Labels** | **Original Picture** |
+| ![Chart: AI Readout](store/screenshots/19-chart-readout.png) | ![Chart: AI Labels](store/screenshots/20-chart-labels.png) | ![Original Picture](store/screenshots/21-picture.png) |
+| **AI Readout** | **Usage bars** | **Keyboard keys** |
+| ![AI Readout](store/screenshots/22-picture-readout.png) | ![Usage bars](store/screenshots/23-usage.png) | ![Keyboard keys](store/screenshots/24-keys.png) |
+| **Compare backgrounds** | **Compare fonts** | **Phone: AI Chat settings** |
+| ![Compare backgrounds](store/screenshots/25-backgrounds.png) | ![Compare fonts](store/screenshots/26-compare-fonts.png) | ![Phone: AI Chat settings](store/screenshots/phone-ai-chat.png) |
 
 The simulator omits OS contextual entries. See [store listing notes](store/listing.md).
 

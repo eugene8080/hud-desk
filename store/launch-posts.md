@@ -40,8 +40,8 @@ Post the Mac setup as new and not yet tested on a real Mac until someone runs it
 
 ## 1. r/EvenRealities
 
-Images (gallery, in this order): `store/screenshots/04-coding-list.png`, `01-coding-dense.png`,
-`06-voice.png`, `07-email.png`, `15-chat-translate.png`, `09-picture.png`. Add the demo clip when
+Images (gallery, in this order): `store/screenshots/01-coding-list.png`, `03-coding-dense.png`,
+`06-voice.png`, `07-email.png`, `11-messaging-translate.png`, `21-picture.png`. Add the demo clip when
 it exists.
 
 **Title:** I made HUD Desk: my coding agents, email and chats on the G2 (free, runs on your own PC)
@@ -77,7 +77,7 @@ it exists.
 ## 2. Even Realities Discord
 
 Post in the channel the server uses for sharing apps (check the channel list; `even-hub-help` is
-for help questions). Attach `04-coding-list.png`, `07-email.png` and `15-chat-translate.png`.
+for help questions). Attach `01-coding-list.png`, `07-email.png` and `11-messaging-translate.png`.
 
 > **HUD Desk** (formerly Orca Glass) is on Even Hub: coding agents (Claude Code, Codex, and more
 > through Orca), email (Gmail or IMAP) and Beeper chats on the G2. Hold to talk with local Whisper,
@@ -89,7 +89,7 @@ for help questions). Attach `04-coding-list.png`, `07-email.png` and `15-chat-tr
 ## 3. r/ClaudeAI
 
 Check the subreddit's flair for projects (for example "Built with Claude") before posting.
-Images: `01-coding-dense.png`, `06-voice.png`, `11-usage.png`.
+Images: `03-coding-dense.png`, `06-voice.png`, `23-usage.png`.
 
 **Title:** Reading and answering my Claude Code sessions from smart glasses
 
@@ -113,7 +113,7 @@ Images: `01-coding-dense.png`, `06-voice.png`, `11-usage.png`.
 
 ## 4. r/beeper
 
-Images: `14-chat-networks.png`, `13-chat.png`, `15-chat-translate.png`.
+Images: `10-messaging-networks.png`, `09-messaging.png`, `11-messaging-translate.png`.
 
 **Title:** All my Beeper chats on smart glasses, with voice notes transcribed and translated
 
@@ -189,11 +189,11 @@ Burn in captions (most viewers watch muted).
 
 | Time | Shot | Caption | Voiceover |
 | --- | --- | --- | --- |
-| 0:00-0:03 | Wearing the G2 (real), cut to the Coding list with the moving dot (`04-coding-list`) | My agents, inbox and chats. On my glasses. | "These are my coding agents, my inbox and my chats, on my glasses." |
-| 0:03-0:13 | Open the Opus session: thinking bars and Braille spinner (`01-coding-dense`); hold, the transcript appears (`06-voice`); click send | Hold to talk. Whisper runs on my PC. | "Claude Code and Codex sessions, live. I hold to talk, Whisper transcribes on my own PC, I check the text, and click to send." |
+| 0:00-0:03 | Wearing the G2 (real), cut to the Coding list with the moving dot (`01-coding-list`) | My agents, inbox and chats. On my glasses. | "These are my coding agents, my inbox and my chats, on my glasses." |
+| 0:03-0:13 | Open the Opus session: thinking bars and Braille spinner (`03-coding-dense`); hold, the transcript appears (`06-voice`); click send | Hold to talk. Whisper runs on my PC. | "Claude Code and Codex sessions, live. I hold to talk, Whisper transcribes on my own PC, I check the text, and click to send." |
 | 0:13-0:21 | Email list (`07-email`), open the newsletter with pictures (`08-email-pictures`); keyboard B-roll | Gmail or any IMAP account | "Email: Gmail or any IMAP account, pictures included. With a Bluetooth keyboard I reply with Gmail's shortcuts." |
-| 0:21-0:31 | Filter by Network (`14-chat-networks`), translated chat (`15-chat-translate`), a photo (`09-picture`) | WhatsApp, Signal, Telegram via Beeper | "Chats from WhatsApp, Signal and Telegram through Beeper. Voice notes are transcribed, and English appears under each line." |
-| 0:31-0:38 | Compare fonts (`18-compare-fonts`), Scientifica on Tube (`01-coding-dense`) | 114 columns in a 5x11 pixel font | "Pixel fonts fit 114 columns on the display, Chinese and Japanese too." |
+| 0:21-0:31 | Filter by Network (`10-messaging-networks`), translated chat (`11-messaging-translate`), a photo (`21-picture`) | WhatsApp, Signal, Telegram via Beeper | "Chats from WhatsApp, Signal and Telegram through Beeper. Voice notes are transcribed, and English appears under each line." |
+| 0:31-0:38 | Compare fonts (`26-compare-fonts`), Scientifica on Tube (`03-coding-dense`) | 114 columns in a 5x11 pixel font | "Pixel fonts fit 114 columns on the display, Chinese and Japanese too." |
 | 0:38-0:45 | Architecture map (`02-architecture`), then the [>_] icon and the name | Runs on your PC · Free on Even Hub · Open source | "Everything runs on your own computer. HUD Desk: free on Even Hub, open source on GitHub." |
 
 Voiceover: about 100 words, about 2.2 words a second.
