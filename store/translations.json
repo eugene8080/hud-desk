@@ -1,0 +1,8 @@
+{
+  "source": "store/description.txt",
+  "sourceSha256": "33c760e3d716dfb889df29aab7a680f8fe152e61d4f70dd3df332951d84382af",
+  "hashOf": "store/description.txt with CRLF read as LF (the text as git stores it)",
+  "translatedOn": "2026-11-30",
+  "translatedBy": "Claude Opus 5.5 (agent translation; no native review yet); menu words checked against app/src/i18n/<tag>.ts of beta 1.0.118",
+  "languages": ["ja", "zh-Hans", "zh-Hant", "ko", "fr", "de", "it", "es"]
+}

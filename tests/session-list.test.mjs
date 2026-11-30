@@ -30,8 +30,10 @@ test('a saved language stays; nothing saved or an unknown value follows the phon
   for (const saved of ['auto', '', 'jp', 'ja-JP', null]) assert.equal(exports.resolveLang(exports.parseLangPref(saved)), 'ja', String(saved));
   sandbox.navigator = { language: 'pt-BR' };
   assert.equal(exports.resolveLang(exports.parseLangPref('')), 'en', 'a language HUD Desk does not have: English');
-  // The store manifest still lists English only until Japanese voice and listing land (plan stages J2/J4).
-  assert.deepEqual(JSON.parse(readFileSync(new URL('../app/app.json', import.meta.url))).supported_languages, ['en']);
+  // The store manifest lists the menu languages since 1.0.118 (c6a1205). The Even Hub CLI takes one
+  // 'zh' for both Chinese scripts (its enum: en, de, fr, es, it, zh, ja, ko).
+  assert.deepEqual(JSON.parse(readFileSync(new URL('../app/app.json', import.meta.url))).supported_languages,
+    ['en', 'zh', 'fr', 'de', 'it', 'ja', 'ko', 'es']);
 });
 
 test('the Japanese dictionary has every English key, each non-empty with the same placeholders', () => {

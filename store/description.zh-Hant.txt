@@ -1,0 +1,29 @@
+在 G2 上閱讀 AI 代理工作階段、郵件和聊天。可以說話、用藍牙鍵盤打字、開啟圖片。
+
+HUD Desk（原名 Orca Glass）將 G2 連接到你 Windows 電腦或 Mac 上的程式設計代理、郵件和 Beeper 聊天。最上面一列可切換程式、郵件和聊天。
+
+程式：
+- Claude Code 和 Codex 工作階段，有沒有 Orca 都可以；透過 Orca 還支援 Cursor、OpenCode、Pi、OpenClaude 和 Hermes Agent，並顯示模型和狀態。
+- 依代理和工作區篩選。用量長條：Codex、Claude、Cursor。
+- 長按說話：電腦上的 Whisper 轉成文字，確認後傳送。可回答編號選項。
+
+郵件（Gmail 或任何 IMAP/SMTP 帳戶）：
+- 一次顯示一個信箱，依標籤篩選，可用語音或打字搜尋。開啟會話即標示為已讀。
+- 使用鍵盤：撰寫、回覆、全部回覆、轉寄、封存、刪除、星號、復原。草稿顯示在眼鏡上，確認後傳送。
+- 顯示郵件和電子報中的圖片。
+
+聊天（Beeper：WhatsApp、Signal、Telegram 等）：
+- 每列顯示日期和所屬應用程式；依網路篩選；保留格式。
+- 語音訊息轉成文字（針對粵語調校）。每行下方附英文翻譯。相片可在眼鏡上開啟。
+
+圖片：原始圖片（為 G2 最佳化）、分區放大、AI 判讀（本機 AI 描述圖片）和 AI 標示（把圖中的印刷文字清晰重繪）。
+
+鍵盤：處處可用 Gmail 式快速鍵，以及 VS Code 式的 Ctrl+P、Ctrl+Shift+P、Ctrl+F；按 ? 顯示所有按鍵。
+
+閱讀器：書本式分頁，使用原生文字或像素字型，最小到 Scientifica 5x11（每行 114 個字元），支援中文、日文和韓文；背景（橫線、圓點、掃描線、左側直條、底線）；App 亮度。選單語言：English、简体中文、繁體中文、Français、Deutsch、Italiano、日本語、한국어、Español。
+
+需求：G2、Even Realities App（iPhone 未經測試）、手機上的 Tailscale 和電腦上的橋接程式。在 Windows 或 macOS 上只要一個指令即可安裝。一切都在你的電腦上執行。沒有電腦也能試用示範模式。
+
+Source/setup: https://github.com/eugene8080/hud-desk
+以 MIT 授權，從 2ero20ne 的 Orca Glass 獨立分支而來。
+Original: https://github.com/2ero20ne/orca-glass

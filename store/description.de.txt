@@ -1,0 +1,29 @@
+Agent-Sitzungen, E-Mails und Chats auf der G2. Sprechen, per BT-Tastatur tippen, Bilder öffnen.
+
+HUD Desk (früher Orca Glass) verbindet G2 mit Coding-Agents, E-Mail und Beeper-Chats auf deinem PC oder Mac. Oben: Coding, E-Mail oder Chat.
+
+Coding:
+- Claude Code- und Codex-Sitzungen, mit oder ohne Orca; über Orca auch Cursor, OpenCode, Pi, OpenClaude und Hermes Agent, mit Modell und Status.
+- Nach Agent und Arbeitsbereich filtern. Nutzungsbalken: Codex, Claude, Cursor.
+- Halten und sprechen: Whisper auf dem PC, prüfen, senden. Nummerierte Auswahl.
+
+E-Mail (Gmail oder jedes IMAP/SMTP-Konto):
+- Ein Postfach zur Zeit, Nach Label filtern per Sprach- oder Textsuche. Öffnen markiert als gelesen.
+- Per Tastatur: verfassen, antworten, allen antworten, weiterleiten, archivieren, löschen, markieren, rückgängig. Entwürfe auf der Brille prüfen und senden.
+- Bilder in Mails und Newslettern.
+
+Chat (Beeper: WhatsApp, Signal, Telegram u. a.):
+- Zeilen mit Tag und App; Nach Netzwerk filtern; Formatierung bleibt.
+- Sprachnachrichten als Text (Kantonesisch optimiert). Englisch unter jeder Zeile. Fotos auf der Brille.
+
+Bilder: Originalbild (für G2), Zoom (Abschnitte), KI-Auslesen (lokale KI beschreibt es) und KI-Beschriftung (Text scharf neu gezeichnet).
+
+Tastatur: Gmail-Tasten überall, Ctrl+P, Ctrl+Shift+P, Ctrl+F wie in VS Code; ? zeigt alle Tasten.
+
+Leseansicht: Buchseiten in nativer oder Pixelschrift, bis Scientifica 5x11 (114 Spalten), mit Chinesisch, Japanisch und Koreanisch; Hintergründe (Linien, Punkte, Scanlines, Linker Balken, Unterstrich); App-Helligkeit. Menüs: English, 简体中文, 繁體中文, Français, Deutsch, Italiano, 日本語, 한국어, Español.
+
+Benötigt: G2, Even Realities App (iPhone ungetestet), Tailscale auf dem Handy, Bridge auf dem PC. Einrichtung: ein Befehl (Windows, macOS). Alles läuft auf deinem PC. Demo ohne PC.
+
+Source/setup: https://github.com/eugene8080/hud-desk
+Unabhängiger Fork von Orca Glass (2ero20ne), MIT-Lizenz.
+Original: https://github.com/2ero20ne/orca-glass
