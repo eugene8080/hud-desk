@@ -2,7 +2,7 @@
   "package_id": "com.eugene8080.orcaglass",
   "edition": "202601",
   "name": "HUD Desk",
-  "version": "1.0.115",
+  "version": "1.0.118",
   "min_app_version": "2.2.10",
   "min_sdk_version": "0.0.16",
   "entrypoint": "index.html",
@@ -20,6 +20,13 @@
     }
   ],
   "supported_languages": [
-    "en"
+    "en",
+    "zh",
+    "fr",
+    "de",
+    "it",
+    "ja",
+    "ko",
+    "es"
   ]
 }

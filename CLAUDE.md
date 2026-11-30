@@ -65,6 +65,85 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC beta 1.0.118: worker ui-languages (dispatch ctx_7209ad633357, task task_858b1dc81bab;
+53df6bb + 33e22a7, merged d74e6e8; report
+C:/Users/eugen/orca/workspaces/orca-glass/ui-languages/.local/ui-languages/report.md). Menus in en,
+zh-Hans, zh-Hant, fr, de, it, ja, ko, es, one file each in app/src/i18n/ (agent translations, native
+review pending). Phone Settings > Language: Automatic first (navigator.languages; zh-TW/HK/MO/Hant ->
+zh-Hant, other zh -> zh-Hans; re-read on languagechange), saved en/ja kept; installs with nothing
+saved now follow the phone. SDK 0.0.16 has no Even-app language (getUserInfo: uid, name, avatar,
+country); whether the Even WebView reports the Even app's or Android's language: unverified.
+Chat Yesterday/weekday and Usage times localized; Compare fonts sample per language. Width test
+(tests/ui-languages.test.mjs) measures non-ASCII at 21 px Arial, CJK/Hangul 21 px (firmware CJK
+advance unmeasured); it shortened de/fr/es/it strings and five existing Japanese ones ('フォント:'
+-> '書体:', 'すべてのコーディングセッション' -> 'すべてのセッション', 'アーカイブしました' ->
+'アーカイブ済み', '[クリックで選択]' -> '[クリック:選択]', 'トークン消費中' -> 'トークン燃焼').
+Gesture terms confirmed from Even's pages for de and ja only. app/app.json supported_languages
+en, zh, fr, de, it, ja, ko, es (the CLI's list; one zh). 374 tests pass, 1 skipped (the width-report
+test, skipped by design), build pass; beta 1.0.118 CLI verified 431,225 B, changelog's non-ASCII
+intact (ls --json); prototype build restored. Not translated: bridge messages, Email list dates ('29 Nov');
+voice input for new languages uses the English Whisper path. Pixel-font gaps (old): Cronyx 17
+ASCII only (accents fall back to the WebView font), Sony 8x16/Cronyx lack '…' and '’'.
+NOT done: G2 check; native reviews; store-languages (held) to align its menu terms with app/src/i18n/
+and say Korean in the glyph claim.
+
+2026-11-30 UTC beta 1.0.117: worker cjk-glyphs (dispatch ctx_822e93d2418d, task task_604d55808586;
+9818cfe, merged d3971a5; report C:/Users/eugen/orca/workspaces/orca-glass/cjk-glyphs/.local/cjk-glyphs/report.md).
+Download with Eugene's OK (2026-11-30, by name and size): fusion-pixel-font-12px-monospaced-bdf-
+v2026.11.10.zip, 37,505,562 B, sha256 bbf8efa3...b2c0a5, GitHub TakWolf/fusion-pixel-font; its
+zh_HK BDF = the pinned FUSION_SHA256 (same release); kept as data in the worker's
+.local/font-src/ (not copied to this checkout). CJK_12 6,590 -> 12,248 glyphs: 2,350 KS X 1001
+Hangul + 94 compatibility jamo (ko variant), 3,214 GB2312 Hanzi (zh_hans; 3,513 already present keep
+their HK rows, 636 of them differ from the zh_hans shape), 36 rare level-2 Hanzi in no variant left
+out (GB2312_ABSENT); old glyphs and Latin tables byte-identical; isWide adds U+A960-A97F;
+build-fine-fonts.py pins every variant, --wide-extend. Table gzipped 104,865 -> 172,430 B; app JS
+993,543 -> 1,299,095 B. Licence file unchanged (the zip's four notices were in it); FONT-LICENSES
+heading names zh_HK, ko and zh_hans. 358 tests, build pass; beta 1.0.117 CLI verified 402,056 B
+(was 323,498); prototype build restored. Preview checked:
+.../cjk-glyphs/.local/cjk-glyphs/chat-ko-zh-hans-terminus.png. NOT done: G2 check; NFD Hangul
+(conjoining jamo) still drawn by the WebView font; in 11 px-line fonts (Scientifica, GohuFont) CJK
+rows touch (as Han did before); the store description's glyph claim ('with Chinese and Japanese')
+waits for the store-languages follow-up (that branch holds the description block).
+
+2026-11-30 UTC store-languages reported (d78bd70 on eugene8080/store-languages, NOT merged; report
+C:/Users/eugen/orca/workspaces/orca-glass/store-languages/.local/store-languages-report.md):
+English block 1,989 chars now says 'Menus in English, 简体中文, 繁體中文, Français, Deutsch, Italiano,
+日本語, 한국어 and Español' (so it is held until ui-languages merges, or it would claim menus that do
+not exist); store/description.{ja,zh-Hans,zh-Hant,ko,fr,de,it,es}.txt (1,099-1,989 chars, 29 lines
+each), taglines (<= 50 chars, the Even Hub CLI limit) in store/features.md 'Paste: other languages',
+store/translations.json sha256 test (a changed English fails until re-translated). Its menu terms
+were chosen without the app's new strings: align them with ui-languages' i18n before release.
+Found: app/app.json supported_languages is ["en"]; the Even Hub CLI accepts en, de, fr, es, it, zh,
+ja, ko (one 'zh'); set it in the release that ships the nine languages. The CLI caps --description at
+1,024 chars (the portal paste takes 2,000). Portal per-language fields: not checked.
+
+2026-11-30 UTC beta 1.0.116 (Eugene: 'when I'm in chat filtering networks, when all networks is on,
+clicking on all networks should turn everything off.'). Worker chat-all-off (dispatch
+ctx_e2dfb89dd397, task task_71f422376cd9; 86d034d, merged 361ac79): Chat.toggle(null) from all ->
+none (empty Set, saved '[]'), from none or some -> all; one network from none selects just it; the
+glasses picker keeps its cursor on the All row. With no network the Chat list shows only the Filter
+row ('[None]', '0 unread chats', no bridge call). Phone list unchanged (no All row). 355 tests,
+build pass; beta 1.0.116 CLI verified 323,498 bytes; prototype build restored. App-only. NOT done:
+G2 check.
+
+2026-11-30 UTC dispatched (run run_f2dcd8e55c36, claude workers in child worktrees under
+C:/Users/eugen/orca/workspaces/orca-glass/; briefs self-contained, no beta/bridge/push by workers):
+(1) ui-languages (dispatch ctx_7209ad633357, task task_858b1dc81bab). Eugene: 'I think we should
+mirror the even apps own language support.' App menus in Even's nine: en, zh-Hans, zh-Hant, fr,
+de, it, ja, ko, es; with nothing saved the phone's language (Automatic), saved en/ja kept; Chat
+'Yesterday'/weekday localized; every glasses string measured against its width limit; bridge
+strings listed, not translated. (2) store-languages (ctx_7784f16bbe48, task_d412004f2069).
+Eugene: 'yes, we should translate ... the app description in the different languages for the
+store.' store/description.<tag>.txt for the eight non-English languages (ja refreshed from the
+current English), taglines, store/translations.json hash test so a changed English description
+fails until re-translated. Whether the Even Hub portal takes per-language text: NOT checked.
+(3) chat-all-off (ctx_e2dfb89dd397, task_71f422376cd9). Eugene: 'when all networks is on, clicking
+on all networks should turn everything off.' Chat.toggle(null) from all -> none (saved '[]').
+NOT started: Korean (Hangul) and Simplified Chinese glyphs in the pixel fonts. They need the
+Fusion Pixel 12 px monospaced BDF release (fusion-pixel-font-12px-monospaced-bdf-v2026.11.10.zip,
+37,505,562 B, GitHub TakWolf/fusion-pixel-font, the release the zh_HK table came from); download
+asked of Eugene. All translations are agent translations; native review pending.
+
 2026-11-29 UTC beta 1.0.115 (Eugene: 'use the user phone's time zone instead. this should be
 dynamic as this app is public. would it be better to have a timezone selector on the phone rather
 than a dynamic change?'; coordinator recommended automatic, no selector). Worker chat-times

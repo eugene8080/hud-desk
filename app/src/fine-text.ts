@@ -14,7 +14,7 @@
 // Missing characters: box drawing as geometric lines and Braille as dots, both
 // fitted to the cell; anything else via the WebView monospace font, thresholded
 // to on/off pixels. East Asian wide characters take two cells.
-import { getLang, t } from './i18n';
+import { getLang, t, type Lang } from './i18n';
 import { readerPages, type ReaderPage } from './text';
 import { DEPARTURE_MONO, TERMINUS, GOHU, SCIENTIFICA, FIXED, FIXED14, TTYP0_15, CJK_12 } from './fonts/glyphs';
 import { BLEX_MONO_14, HELVETICA_14, GALMURI_11, ARK_PIXEL_16, ROBOTO_MONO_14, CRONYX_17, MS_SANS_SERIF_20, HELVETICA_17,
@@ -310,7 +310,9 @@ const figureWidth = (font: FineFont) => propGlyph(font, 0x30)?.adv ?? 8;
 const HAIR_SPACE = 0x200a;
 
 // Every small font shares a 12x12 CJK table with Hong Kong glyph forms, Big5
-// level 1, common Cantonese and the existing JIS level 1 and kana coverage.
+// level 1, common Cantonese and the existing JIS level 1 and kana coverage, plus
+// (2026-11-30) the KS X 1001 Hangul syllables, the Hangul Compatibility Jamo and the
+// GB2312 Hanzi (Simplified forms where zh_HK did not already have the character).
 // Most shapes use 11 ink columns. Rows are 16-bit, bit 15 = leftmost pixel.
 const WIDE = CJK_12;
 let wideParsed: Map<number, number[]> | null = null;
@@ -332,7 +334,10 @@ function wideGlyph(code: number): number[] | undefined {
 const wideCells = (font?: FineFont) => (font && 2 * unitOf(font) < WIDE.width ? 3 : 2);
 // A proportional font gives a wide character the 12 px glyph and one pixel of space.
 const PROP_WIDE = WIDE.width + 1;
-const isWide = (c: number) => (c >= 0x1100 && c <= 0x115f) || (c >= 0x2e80 && c <= 0xa4cf) || (c >= 0xac00 && c <= 0xd7a3) ||
+// Hangul: leading jamo U+1100-115F and U+A960-A97F (Extended-A), compatibility jamo U+3131-318E
+// (inside U+2E80-A4CF) and the syllables U+AC00-D7A3 are wide, as Unicode's East Asian Width has
+// them. The conjoining vowels and final consonants (U+1160-11FF, U+D7B0-D7FF) are not.
+const isWide = (c: number) => (c >= 0x1100 && c <= 0x115f) || (c >= 0x2e80 && c <= 0xa4cf) || (c >= 0xa960 && c <= 0xa97f) || (c >= 0xac00 && c <= 0xd7a3) ||
   (c >= 0xf900 && c <= 0xfaff) || (c >= 0xfe30 && c <= 0xfe4f) || (c >= 0xff00 && c <= 0xff60) ||
   (c >= 0xffe0 && c <= 0xffe6) || (c >= 0x1f300 && c <= 0x1faff) || (c >= 0x20000 && c <= 0x3fffd);
 // Light, heavy, double and rounded box drawing share one single-pixel line style.
@@ -352,6 +357,19 @@ export function cellWidth(ch: string, font?: FineFont): number {
   if (!prop) return 1;
   if (c === HAIR_SPACE) return 1;
   return propGlyph(font, c)?.adv ?? figureWidth(font);
+}
+// The characters of `text` that `font` cannot draw from its own tables, the shared CJK table, box
+// drawing or Braille: Surface.text draws those with the phone's fallback font instead (2026-11-30;
+// the same branches in the same order). Each character once, in order.
+export function missingGlyphs(text: string, font: FineFont): string[] {
+  const missing: string[] = [];
+  for (const c of text) {
+    const code = c.codePointAt(0) || 0;
+    if (cellWidth(c, font) === 0 || !c.trim()) continue;
+    if (propGlyph(font, code) || glyph(font, code) || (isWide(code) && wideGlyph(code)) || BOX[c] || (code >= 0x2800 && code <= 0x28ff)) continue;
+    if (!missing.includes(c)) missing.push(c);
+  }
+  return missing;
 }
 // Without a font, wide characters count two cells (labels and status rows); pass the font where
 // text is drawn in it so wrapping and table padding match what text() draws (a proportional font
@@ -651,6 +669,23 @@ export const FONT_SAMPLE = 'Quick brown fox 0O1lI| {}[] -> != ─┼─ ⠋';
 export const FONT_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789';
 // Japanese mode shows kana, kanji and full-width punctuation on the second line instead.
 export const FONT_SAMPLE_JA = 'あいうえお アイウエオ 日本語の表示、漢字。「東雲」 ABC abc 0123';
+// The sample in the interface language (2026-11-30): the language's own letters, then the same
+// look-alikes, brackets, box drawing and Braille as English. Every glyph is in every reader font's
+// table except Cronyx 17, which has printable ASCII only (its row draws the accents with the phone's
+// fallback font). No Œ œ Ÿ, curly quotes or dashes: Sony 8x16 and Scientifica lack them. Chinese and
+// Korean draw from the shared 12x12 CJK table; the Simplified and Korean sentences are the ones the
+// glyph worker checked in every reader font when it added those glyphs (1.0.117).
+const FONT_SAMPLE_TAIL = ' 0O1lI| {}[] -> != ─┼─ ⠋';
+export const FONT_SAMPLES: Readonly<Partial<Record<Lang, string>>> = {
+  ja: FONT_SAMPLE_JA,
+  'zh-Hant': '繁體中文的顯示，漢字。「臺灣」 ABC abc 0123',
+  'zh-Hans': '我们明天去哪里吃饭？记得带伞，天气预报说会下雨。',
+  ko: '내일 회의는 오후 3시예요. 늦지 마세요 ㅋㅋ',
+  fr: `Ça va ? Déjà Noël !${FONT_SAMPLE_TAIL}`,
+  de: `Schöne Grüße, Bär${FONT_SAMPLE_TAIL}`,
+  it: `Perché è già lì?${FONT_SAMPLE_TAIL}`,
+  es: `¿Qué pasó? ¡Mañana!${FONT_SAMPLE_TAIL}`,
+};
 // selected: the row marked '>' (Eugene, 2026-11-27: choose directly on the comparison pages).
 // nativeRow: leave the top NATIVE_COMPARE_ROW px free for Native text, which the glasses draw in
 // their own font in a text container above these tiles (the tiles cannot draw that font).
@@ -667,7 +702,7 @@ export const NATIVE_LETTER_ROWS: [number, number] = [8, 23];
 // 6x12 (Eugene, 2026-11-29: Scientifica 5x11 "looks too small compared to the rest").
 export const COMPARE_BACK_FONT: FineFont = 'terminus';
 // The sample sentence every row of Compare fonts shows.
-export const fontSample = () => getLang() === 'ja' ? FONT_SAMPLE_JA : FONT_SAMPLE;
+export const fontSample = () => FONT_SAMPLES[getLang()] ?? FONT_SAMPLE;
 // Native text: the glasses' own proportional font, measured on the official simulator's native
 // renderer (2026-11-28, store/screenshots/native/05-coding-native.png and 18-compare-fonts.png):
 // lines 27 px apart, capitals 16 px tall, x-height 11 px, 21 px from ascender to descender; letters

@@ -1,0 +1,412 @@
+// The nine interface languages (Eugene, 2026-11-30: "I think we should mirror the even apps own
+// language support"): every dictionary complete and well-formed, every string the glasses show
+// within its row's limit, the language chosen from the phone, and Chat time labels in the language.
+// Synthetic data only. `REPORT=1 node --test tests/ui-languages.test.mjs` prints the widest string
+// per limit per language.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { readFileSync } from 'node:fs';
+import ts from '../app/node_modules/typescript/lib/typescript.js';
+import { loadI18n } from './load-i18n.mjs';
+
+const transpile = name => ts.transpileModule(readFileSync(new URL(`../app/src/${name}`, import.meta.url), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const load = (name, context = {}) => { const exports = {}; vm.runInNewContext(transpile(name), { exports, ...context }); return exports; };
+
+const { exports: i18n, sandbox: i18nSandbox } = loadI18n();
+const text = load('text.ts', { TextEncoder });
+
+// Width of native text as the app measures it (session-list.ts glassWidth): the firmware advances
+// measured for printable ASCII, and for every other character what the phone's canvas reports for
+// 21 px Arial. Arial's own advances stand in for that canvas (tests/fixtures/arial-21px-advances.json,
+// from Windows arial.ttf); a wide character (CJK, kana, Hangul, full-width forms) is one em, 21 px,
+// as a CJK font draws it at 21 px; anything else unknown counts 21 px. Accented letters measure
+// wider in Arial than the firmware's base letters (e 10 px, Arial é 11.7 px), so this errs long.
+const ARIAL = JSON.parse(readFileSync(new URL('./fixtures/arial-21px-advances.json', import.meta.url), 'utf8')).advances;
+const isWide = c => (c >= 0x1100 && c <= 0x115f) || (c >= 0x2e80 && c <= 0xa4cf) || (c >= 0xa960 && c <= 0xa97f) || (c >= 0xac00 && c <= 0xd7a3) ||
+  (c >= 0xf900 && c <= 0xfaff) || (c >= 0xfe30 && c <= 0xfe4f) || (c >= 0xff00 && c <= 0xff60) || (c >= 0xffe0 && c <= 0xffe6);
+const canvasWidth = value => [...value].reduce((sum, ch) => {
+  const c = ch.codePointAt(0);
+  return sum + (isWide(c) ? 21 : ARIAL[c.toString(16)] ?? 21);
+}, 0);
+const canvasDocument = { createElement: () => ({ getContext: () => ({ font: '', measureText: value => ({ width: canvasWidth(value) }) }) }) };
+const VERSION = '1.0.115';
+const list = load('session-list.ts', { __APP_VERSION__: VERSION, TextEncoder, document: canvasDocument,
+  require: name => name === './i18n' ? i18n : text });
+const glyphs = load('fonts/glyphs.ts'), proportional = load('fonts/proportional.ts');
+const fine = load('fine-text.ts', { Uint8ClampedArray,
+  require: name => ({ './i18n': i18n, './text': text, './fonts/glyphs': glyphs, './fonts/proportional': proportional })[name] });
+const status = load('reader-status.ts', { require: () => i18n });
+const hints = load('footer-hint.ts', { require: () => i18n });
+const usageReset = load('usage-reset.ts', { require: () => i18n });
+const mail = load('mail.ts', { require: name => ({ './i18n': i18n, './session-list': list, './api': { api: {} } })[name] });
+const chat = load('chat.ts', { require: name => ({ './i18n': i18n, './mail': mail, './api': { api: {} }, './session-list': list })[name] });
+
+const LANGS = ['en', 'zh-Hans', 'zh-Hant', 'fr', 'de', 'it', 'ja', 'ko', 'es'];
+const w = list.glassWidth;
+const bytes = value => new TextEncoder().encode(value).length;
+const REPORT = process.env.REPORT === '1';
+const widest = new Map(); // limit -> lang -> [width, text]
+function within(limit, lang, value, width, max) {
+  const row = widest.get(limit) ?? new Map();
+  widest.set(limit, row);
+  if (!row.has(lang) || row.get(lang)[0] < width) row.set(lang, [width, value]);
+  return width <= max;
+}
+function inLang(lang, fn) {
+  const before = i18n.getLang();
+  i18n.setLang(lang);
+  try { return fn(i18n.dictionaryFor(lang)); } finally { i18n.setLang(before); }
+}
+const t = (key, ...args) => i18n.t(key, ...args);
+
+test('the nine languages are Even app\'s, each listed in its own name, in Even\'s order', () => {
+  assert.deepEqual([...i18n.LANGS], LANGS);
+  assert.deepEqual({ ...i18n.LANG_NAMES }, { en: 'English', 'zh-Hans': '简体中文', 'zh-Hant': '繁體中文', fr: 'Français', de: 'Deutsch',
+    it: 'Italiano', ja: '日本語', ko: '한국어', es: 'Español' });
+  // The phone's Settings list: Automatic first, then the nine in that order, each in its own name.
+  const html = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
+  const select = html.slice(html.indexOf('<select id="lang">'), html.indexOf('</select>', html.indexOf('<select id="lang">')));
+  const options = [...select.matchAll(/<option value="([^"]+)"([^>]*)>([^<]*)<\/option>/g)].map(m => [m[1], m[3], m[2].trim()]);
+  assert.deepEqual(options.map(([value]) => value), ['auto', ...LANGS]);
+  assert.deepEqual(options.slice(1).map(([, name]) => name), LANGS.map(l => i18n.LANG_NAMES[l]));
+  assert.equal(options[0][2], 'data-i18n="langAuto"', 'Automatic is translated on the page');
+});
+
+test('every language has every English key, the same {N} placeholders, HTML tags, names and keys', () => {
+  const en = i18n.dictionaryFor('en');
+  const holes = value => (value.match(/\{\d\}/g) || []).sort().join();
+  const tags = value => (value.match(/<[^>]+>/g) || []).join('');
+  // Product and service names stay as they are; key names and pairing prefixes too.
+  const NAMES = ['HUD Desk', 'Orca', 'Codex', 'Claude Code', 'Cursor', 'Hermes', 'Beeper', 'Gmail', 'WhatsApp', 'Even Realities', 'G2',
+    'Tailscale', 'Ollama', 'ffmpeg', 'npm run pair', 'eho1.', 'eho2.', 'https://'];
+  const keyNames = value => (value.match(/\b(?:Ctrl|Shift|Alt)\+[A-Za-z0-9,]+|\b(?:Enter|Esc|Tab|Space|PgDn|PgUp|F3)\b/g) || []).sort().join();
+  for (const lang of LANGS) {
+    const d = i18n.dictionaryFor(lang);
+    assert.deepEqual(Object.keys(d).sort(), Object.keys(en).sort(), lang);
+    for (const key of Object.keys(en)) {
+      const where = `${lang}.${key}`;
+      assert.equal(typeof d[key], 'string', where);
+      assert.ok(d[key].trim(), `${where} is empty`);
+      assert.equal(holes(d[key]), holes(en[key]), `${where} placeholders`);
+      assert.equal(tags(d[key]), tags(en[key]), `${where} HTML tags`);
+      for (const name of NAMES) if (en[key].includes(name)) assert.ok(d[key].includes(name), `${where} keeps '${name}'`);
+      // The keys page writes arrows for the arrow keys in some languages ('↓ ↑' for 'Down Up').
+      if (key !== 'keysAll') assert.equal(keyNames(d[key]), keyNames(en[key]), `${where} key names`);
+    }
+    // The status row logic depends on these shapes.
+    assert.equal(d.workingWords.split('|').length, en.workingWords.split('|').length, `${lang} working words`);
+    for (const key of ['statusWaiting', 'statusAttention', 'statusUnknown']) assert.ok(d[key].startsWith('/'), `${lang}.${key}`);
+    assert.equal(d.backgroundSample.split('\n').length, 2, `${lang} background sample`);
+    assert.match(d.backgroundSample, /^\/ [^\n]+\n> /, `${lang} background sample turns`);
+    // The keys page: the same rows and group headings as English, every row 'action<TAB>keys'.
+    const rows = d.keysAll.split('\n'), enRows = en.keysAll.split('\n');
+    assert.equal(rows.length, enRows.length, `${lang} keys rows`);
+    rows.forEach((row, i) => {
+      assert.equal(row.startsWith('# '), enRows[i].startsWith('# '), `${lang} keys row ${i}: ${row}`);
+      if (!row.startsWith('# ')) assert.equal(row.split('\t').length, 2, `${lang} keys row ${i}: ${row}`);
+    });
+  }
+});
+
+test('the file header of every new language marks it as an agent translation pending review', () => {
+  for (const file of ['zh-Hans', 'zh-Hant', 'fr', 'de', 'it', 'ko', 'es']) {
+    const head = readFileSync(new URL(`../app/src/i18n/${file}.ts`, import.meta.url), 'utf8').split('\n')[0];
+    assert.match(head, /agent translation, native review pending \(2026-11-30\)/, file);
+  }
+});
+
+// ---- Glasses limits ----
+const MENU_PX = 210, MENU_BYTES = 32; // a long-press menu row (G2: 'Background: Tube xx dim' 218 px was cut)
+const ROW = list.MENU_LEFT.width - 4; // a list row of native text with no right label
+const RIGHT = list.MENU_RIGHT.width - 6; // the right label column (nativeRight keeps 6 px slack)
+const TITLE_BYTES = 60; // session-list.ts menuTitle cuts a row title at 60 bytes
+const LIST_BYTES = 63; // a native list item
+const HINT_ROW = 544 - 6; // the voice page's instruction row and the reader status row (VOICE)
+// A status-row note ('Find: ...', 'Archived · z undo') is written two spaces in from x 16 (main.ts
+// statusNote, VOICE) and must end before the right part starts: the hold hint and page counter,
+// right-aligned in HINT (x 280, 280 px, 6 px slack), with a space between.
+const noteRoom = () => 280 + 280 - 6 - w(`${t('hintTap')} ${t('pageCounter', 12, 34)}`) - w(' ') - 16;
+
+function menuLabels() {
+  return [t('refreshSessions'), t('menuNewSession'), t('menuUsage'), t('refresh'), t('chatTranslateOff'), t('chatTranslateEnglish'),
+    t('usingFont', `${t('nativeText')} ${fine.NATIVE_SIZE}`), ...fine.FINE_FONTS.map(f => t('usingFont', fine.fineMenuLabel(f))),
+    ...fine.TURN_BACKGROUNDS.map(option => t('background', fine.turnBackgroundLabel(option))),
+    ...Array.from({ length: 15 }, (_, i) => t('brightness', i + 1))];
+}
+
+test('every long-press menu row fits the glasses menu (210 px, 32 bytes) in every language', () => {
+  const problems = [], expect = (ok, message) => { if (!ok) problems.push(message); };
+  for (const lang of LANGS) inLang(lang, () => {
+    for (const label of menuLabels()) {
+      expect(within('menu row', lang, label, w(label), MENU_PX), `${lang}: '${label}' is ${w(label)} px`);
+      expect(bytes(label) <= MENU_BYTES, `${lang}: '${label}' is ${bytes(label)} bytes`);
+    }
+  });
+  assert.deepEqual(problems, []);
+});
+
+test('row 0 keeps the module button left of the centred version and the count right of it', () => {
+  const problems = [], expect = (ok, message) => { if (!ok) problems.push(message); };
+  const version = list.sessionHeading();
+  assert.equal(version, `HUD Desk ${VERSION}`);
+  const centre = (576 - w(version)) / 2 - list.MENU_HEAD.xPosition;
+  const versionEnd = list.MENU_HEAD.xPosition + centre + w(version);
+  for (const lang of LANGS) inLang(lang, () => {
+    for (const module of ['coding', 'email', 'chat']) {
+      const button = list.moduleButton(list.moduleLabel(module));
+      expect(within('module button', lang, button, w(button) + w(' '), centre), `${lang}: ${button}`);
+    }
+    for (const count of [t('sessionCount', 99), t('mailUnread', 999), t('chatUnread', 99)]) {
+      const start = list.MENU_COUNT.xPosition + list.MENU_COUNT.width - 6 - w(count);
+      expect(within('row 0 count', lang, count, w(count), list.MENU_COUNT.xPosition + list.MENU_COUNT.width - 6 - versionEnd - w(' ')),
+        `${lang}: '${count}' starts at ${start}, the version ends at ${versionEnd}`);
+    }
+  });
+  assert.deepEqual(problems, []);
+});
+
+test('the filter rows show their title whole beside the right label, and list rows fit a row', () => {
+  const problems = [], expect = (ok, message) => { if (!ok) problems.push(message); };
+  for (const lang of LANGS) inLang(lang, () => {
+    const leads = [['filterAgent', `[${t('allOrcaSessions')}]`], ['filterWorkspace', `[${t('allWorkspaces')}]`],
+      ['filterWorkspace', `[${t('countSelected', 12)}]`], ['filterWorkspace', `[${t('noneSelected')}]`],
+      ['mailFilter', `[${t('mailNoLabels')}]`], ['mailFilter', `[${t('chatAllNetworks')}]`]];
+    for (const [key, right] of leads) {
+      const title = t(key);
+      expect(within('right label', lang, right, w(right), RIGHT), `${lang}: '${right}' is ${w(right)} px`);
+      const room = list.MENU_LEFT.width - 4 - w(right) - 8;
+      expect(within('filter row title', lang, title, w(` ${title}`), room), `${lang}: '${title}' beside '${right}'`);
+      expect(bytes(title) <= TITLE_BYTES, `${lang}: '${title}' bytes`);
+      // The row as the glasses get it: not shortened.
+      expect(list.menuNativeText([{ marker: '*', title, right }]) === ` ${title}`, `${lang}: ${key} row shortened`);
+    }
+    const rows = ['mailLoading', 'mailLoadingMore', 'connectingOrca', 'chatUnavailable', 'mailUnavailable', 'done', 'allOrcaSessionsRow',
+      'recentWorkspaces', 'otherWorkspaces', 'hermesBots', 'hermesSessions', 'hermesJobs', 'unavailableSection', 'moreBelow', 'moreAbove',
+      'mailFilterAddress', 'mailNoMatches', 'finderNoMatch', 'loadingShort', 'commandQuickOpen', 'commandRecent', 'commandCompose',
+      'commandFind', 'keysTitle', 'smallerFonts', 'brightnessTitle', 'compareFonts', 'compareBackgrounds', 'newTitle', 'step1', 'launch',
+      'cancel', 'chatEmpty'].map(key => t(key));
+    rows.push(t('mailSearchResult', 'Receipts'), t('commandGoTo', t('moduleEmail')), `[x] ${t('allWorkspaces')}`, `[x] ${t('chatAllNetworks')}`,
+      t('unavailableSuffix', 'porttracker'), t('step2', 'porttracker'), t('step3', 'Codex'), t('step4'));
+    for (const row of rows) {
+      expect(within('list row', lang, row, w(` ${row}`), ROW), `${lang}: '${row}' is ${w(row)} px`);
+      expect(bytes(row) <= LIST_BYTES, `${lang}: '${row}' bytes`);
+    }
+  });
+  assert.deepEqual(problems, []);
+});
+
+// main.ts readerHint and statusLeft: the status row's left part is the model, the spinner's four
+// spaces and the working word, or '/Waiting'; the right part is the hint and the page counter, the
+// hint shrinking step by step until both fit.
+const statusLeft = (label, model) => `${model ? `${model} ` : ''}${label[0] !== '/' && label.length > 2 ? `    ${label.slice(2)}` : label}`;
+function hintStep(state, model, choices = false, readOnly = false) {
+  const left = state === 'working'
+    ? Math.max(...status.workingLabels().map(word => w(statusLeft(`. ${word}...`, model))))
+    : w(statusLeft(status.readerStatus(state), model));
+  const room = Math.min(544 - 6 - left - 10, 280 - 6);
+  const page = t('pageCounter', 77, 78);
+  const right = hints.statusRight(null, choices, page, value => w(value) <= room, readOnly);
+  const steps = readOnly ? [t('hintReadOnly'), ''] : choices ? hints.choiceHints() : hints.tapHints();
+  return { right, room, step: steps.findIndex(hint => right === [hint, page].filter(Boolean).join(' ')) };
+}
+
+test('the reader status row shows the same hint step in every language as in English', () => {
+  const problems = [], expect = (ok, message) => { if (!ok) problems.push(message); };
+  const cases = [['waiting'], ['attention'], ['unknown'], ['working'], ['waiting', true], ['working', true], ['waiting', false, true]];
+  for (const model of ['Opus5.5', 'GPT-5.6 Sol high']) {
+    const english = inLang('en', () => cases.map(([state, choices, readOnly]) => hintStep(state, model, choices, readOnly).step));
+    for (const lang of LANGS) inLang(lang, () => cases.forEach(([state, choices, readOnly], i) => {
+      const { right, room, step } = hintStep(state, model, choices, readOnly);
+      within('status row right', lang, right, w(right), room);
+      expect(step >= 0 && step <= english[i], `${lang} ${model} ${state}${choices ? ' choices' : ''}${readOnly ? ' read-only' : ''}: '${right}' (step ${step}, English ${english[i]})`);
+    }));
+  }
+  assert.deepEqual(problems, []);
+});
+
+test('voice page hints and status-row notes fit their row in every language', () => {
+  const problems = [], expect = (ok, message) => { if (!ok) problems.push(message); };
+  for (const lang of LANGS) inLang(lang, () => {
+    const rowHints = ['voiceListening', 'voiceSearchListening', 'voiceReview', 'voiceReturn', 'composeHintMail', 'composeHintReply',
+      'composeReviewHint', 'composeLoading', 'composeLoadFailed', 'composeNoRecipient', 'composeBadAddress', 'composeTooMany',
+      'composeEmpty', 'transcribing', 'finishingTranscription', 'notHeard', 'sending', 'chooseHint', 'micFailed'].map(key => t(key));
+    rowHints.push(t('composeNotSent', 'network'), t('inputSent', '2'));
+    for (const hint of rowHints) expect(within('one-row hint', lang, hint, w(hint), HINT_ROW), `${lang}: '${hint}' is ${w(hint)} px`);
+    const notes = ['composeSent', 'sentDone', 'mailArchived', 'mailTrashed', 'mailMarkedUnread', 'mailMarkedRead', 'mailStarred',
+      'mailUnstarred', 'mailUndone', 'mailNothingToUndo', 'refreshing'].map(key => t(key));
+    notes.push(t('findPrompt', 'invoice|'), t('findFound', 'invoice', 12, 34), t('findNone', 'invoice'), t('mailActionFailed', 'network'));
+    for (const note of notes) expect(within('status note', lang, note, w(`  ${note}`), noteRoom()), `${lang}: '${note}' is ${w(`  ${note}`)} of ${noteRoom()} px`);
+  });
+  assert.deepEqual(problems, []);
+});
+
+test('Compare fonts keeps Native\'s sentence where the pixel fonts\' sentences start', () => {
+  const problems = [], expect = (ok, message) => { if (!ok) problems.push(message); };
+  for (const lang of LANGS) inLang(lang, () => {
+    const label = `>${t('nativeText')} ${fine.NATIVE_SIZE}  `;
+    expect(within('Native label', lang, label, 4 + w(label), fine.compareSampleStart()), `${lang}: '${label}'`);
+  });
+  assert.deepEqual(problems, []);
+});
+
+// Pixel-font pages: cells, as fine-text.ts lays them out (a wide character 2 cells, 3 in Scientifica).
+test('pixel-font pages fit in every reader font in every language', () => {
+  const problems = [], expect = (ok, message) => { if (!ok) problems.push(message); };
+  for (const lang of LANGS) inLang(lang, d => {
+    const keyRows = d.keysAll.split('\n');
+    for (const font of fine.FINE_FONTS) {
+      // The keys page: 'action  keys' in each of two columns (renderKeysPage).
+      const keysFont = fine.keysPageFont(keyRows.length, font);
+      const { columns } = fine.fineLayout(keysFont);
+      const colCells = Math.floor((columns - 2) / 2);
+      for (const row of keyRows) {
+        const [action, keys = ''] = row.replace(/^# /, '').split('\t');
+        const cells = fine.fineCells(action, keysFont) + (keys ? 1 + fine.fineCells(keys) : 0);
+        expect(within(`keys row (cells of ${colCells})`, lang, row.replace('\t', '  '), cells, colCells),
+          `${lang} ${keysFont}: '${row}' needs ${cells} of ${colCells} cells`);
+      }
+      // Compare fonts' and Compare backgrounds' back row.
+      const back = fine.fineLayout(fine.COMPARE_BACK_FONT);
+      expect(fine.fineCells(t('compareBack'), fine.COMPARE_BACK_FONT) <= back.columns - 6, `${lang}: compareBack in Terminus`);
+      const bgFont = fine.backgroundComparisonFont(font);
+      const bg = fine.fineLayout(bgFont);
+      expect(fine.fineCells(t('compareBack'), bgFont) <= bg.columns, `${lang} ${bgFont}: compareBack`);
+      const halo = ` ${t('backgroundHalo', t('backgroundHaloOff'))}`;
+      expect(fine.fineCells(halo, bgFont) <= bg.columns, `${lang} ${bgFont}: ${halo}`);
+      // The option labels leave at least half the row for the sample turn.
+      const { labelCells } = fine.backgroundComparisonLayout(bgFont);
+      expect(labelCells * fine.unitOf(bgFont) <= bg.textWidth / 2, `${lang} ${bgFont}: background labels take ${labelCells} cells`);
+      // Usage: title and reset mode share the first row.
+      const grid = fine.gridFont(font);
+      const usageColumns = fine.fineLayout(grid).columns;
+      for (const mode of usageReset.RESET_MODES) {
+        const top = `${t('usageTitle')} ${t('resetLine', usageReset.resetModeLabel(mode))}`;
+        expect(fine.fineCells(top, grid) <= usageColumns, `${lang} ${grid}: '${top}'`);
+      }
+    }
+  });
+  assert.deepEqual(problems, []);
+});
+
+// Every pixel-drawn string draws from the pixel tables (fine-text.ts missingGlyphs), in the font
+// its page draws in. Allowed gaps: what English already misses in that font ('…' and '’' in
+// Sony 8x16 and Cronyx 17), and in Cronyx 17 (printable ASCII only) every accented Latin letter.
+// Korean and Simplified Chinese draw from the CJK table since 1.0.117 (merged here 2026-11-30).
+test('pixel-drawn strings in every language draw from the pixel fonts, without the fallback font', () => {
+  const problems = [];
+  const readerKeys = ['statusWaiting', 'statusAttention', 'statusUnknown', 'workingWords', 'hintTap', 'hintTapShort', 'hintTapTiny',
+    'hintReadOnly', 'hintChoices', 'hintChoicesShort', 'refreshing', 'imageViewFit', 'imageViewZoom', 'imageViewRead', 'imageViewLabels',
+    'imageLoading', 'imageFailed', 'imageNeedsFfmpeg', 'imageLabelsNone', 'imageLabelling', 'imageReading', 'imageReadUnavailable',
+    'mailFrom', 'mailDate', 'mailSubject', 'chatSender', 'chatTranscribing', 'chatNotTranscribed', 'chatEmpty', 'findPrompt', 'findFound',
+    'findNone', 'composeSent', 'sentDone', 'mailArchived', 'mailTrashed', 'mailMarkedUnread', 'mailMarkedRead', 'mailStarred',
+    'mailUnstarred', 'mailUndone', 'mailNothingToUndo', 'mailActionFailed', 'conversationHistory', 'terminalOnly', 'noOlderOutput',
+    'sending', 'inputSent'];
+  const pages = d => [
+    // [what, font for this reader font, text]
+    ...readerKeys.map(key => [key, f => f, d[key]]),
+    ['pageCounter', f => f, i18n.t('pageCounter', 12, 34)],
+    ['font sample', f => f, fine.fontSample()],
+    ['keysAll', f => fine.keysPageFont(d.keysAll.split('\n').length, f), d.keysAll.replace(/^# /gm, '')],
+    ['compareBack', () => fine.COMPARE_BACK_FONT, d.compareBack],
+    ...['compareBack', 'backgroundHalo', 'backgroundHaloOn', 'backgroundHaloOff', 'backgroundSample'].map(key => [key, f => fine.backgroundComparisonFont(f), d[key]]),
+    ['background labels', f => fine.backgroundComparisonFont(f), fine.TURN_BACKGROUNDS.map(fine.turnBackgroundLabel).join(' ')],
+    ...['usageTitle', 'resetLine', 'resetComputer', 'resetPhone', 'resetAbsolute', 'resetUnavailable', 'weekly', 'monthly', 'noInfo', 'unavailable']
+      .map(key => [key, f => fine.gridFont(f), d[key]]),
+  ];
+  const english = inLang('en', d => pages(d));
+  for (const lang of LANGS) inLang(lang, d => pages(d).forEach(([what, fontFor, value], i) => {
+    for (const reader of fine.FINE_FONTS) {
+      const font = fontFor(reader);
+      const allowed = new Set(fine.missingGlyphs(english[i][2], english[i][1](reader)));
+      const missing = fine.missingGlyphs(value, font).filter(ch => !allowed.has(ch)
+        && !(font === 'cronyx17' && ch.codePointAt(0) >= 0xa0 && ch.codePointAt(0) <= 0x17f));
+      if (missing.length) problems.push(`${lang} ${what} in ${font}: ${missing.join('')}`);
+    }
+  }));
+  assert.deepEqual(problems, []);
+});
+
+// ---- Language choice ----
+test('detectLang maps phone language tags to the nine languages, anything else to English', () => {
+  const cases = {
+    'zh-TW': 'zh-Hant', 'zh-HK': 'zh-Hant', 'zh-MO': 'zh-Hant', 'zh-Hant': 'zh-Hant', 'zh-Hant-TW': 'zh-Hant', 'zh-Hant-CN': 'zh-Hant',
+    zh: 'zh-Hans', 'zh-CN': 'zh-Hans', 'zh-SG': 'zh-Hans', 'zh-Hans': 'zh-Hans', 'zh-Hans-HK': 'zh-Hans', zh_TW: 'zh-Hant', 'ZH-tw': 'zh-Hant',
+    'fr-FR': 'fr', 'fr-CA': 'fr', 'de-DE': 'de', 'de-AT': 'de', 'de-CH': 'de', 'it-IT': 'it', 'ja-JP': 'ja', ja: 'ja', 'ko-KR': 'ko',
+    'es-ES': 'es', 'es-419': 'es', 'es-MX': 'es', 'en-US': 'en', 'en-GB': 'en', en: 'en',
+    'pt-BR': 'en', 'nl-NL': 'en', 'yue-HK': 'en', jp: 'en', '': 'en', auto: 'en', 'x-unknown': 'en',
+  };
+  for (const [tag, lang] of Object.entries(cases)) assert.equal(i18n.detectLang(tag), lang, tag);
+  // A list: the first tag that maps wins (the phone's preference order).
+  assert.equal(i18n.detectLang(['nl-NL', 'de-DE', 'fr-FR']), 'de');
+  assert.equal(i18n.detectLang(['pt-PT', 'pl-PL']), 'en');
+  assert.equal(i18n.detectLang(null), 'en');
+  assert.equal(i18n.detectLang([]), 'en');
+});
+
+test('Automatic follows the phone\'s language; a saved language (an older en or ja too) stays', () => {
+  try {
+    i18nSandbox.navigator = { language: 'ko-KR', languages: undefined };
+    assert.deepEqual([...i18n.phoneLanguages()], ['ko-KR']);
+    for (const saved of ['', null, undefined, 'auto', 'jp', 'xx']) {
+      assert.equal(i18n.parseLangPref(saved), 'auto', String(saved));
+      assert.equal(i18n.resolveLang(i18n.parseLangPref(saved)), 'ko', String(saved));
+    }
+    i18nSandbox.navigator = { language: 'en-US', languages: ['zh-HK', 'en-US'] };
+    assert.equal(i18n.resolveLang('auto'), 'zh-Hant', 'navigator.languages comes first');
+    for (const saved of ['en', 'ja', 'de', 'zh-Hans']) assert.equal(i18n.resolveLang(i18n.parseLangPref(saved)), saved, saved);
+    delete i18nSandbox.navigator;
+    assert.deepEqual([...i18n.phoneLanguages()], []);
+    assert.equal(i18n.resolveLang('auto'), 'en', 'no navigator: English');
+  } finally { delete i18nSandbox.navigator; }
+});
+
+// ---- Chat time labels ----
+test('Chat time labels say Yesterday and the weekday in the interface language', () => {
+  // Monday 30/11/2026 10:00 in Hong Kong; the phone's zone passed explicitly.
+  const zone = 'Asia/Hong_Kong';
+  const now = Date.parse('2026-11-30T02:00:00Z');
+  const yesterday = Date.parse('2026-11-29T03:00:00Z'), friday = Date.parse('2026-11-27T03:00:00Z');
+  const expected = {
+    en: ['Yesterday', 'Friday'], 'zh-Hans': ['昨天', '星期五'], 'zh-Hant': ['昨天', '星期五'], fr: ['Hier', 'vendredi'],
+    de: ['Gestern', 'Freitag'], it: ['Ieri', 'venerdì'], ja: ['昨日', '金曜日'], ko: ['어제', '금요일'], es: ['Ayer', 'viernes'],
+  };
+  for (const lang of LANGS) inLang(lang, () => {
+    assert.equal(chat.chatTime(yesterday, now, zone), expected[lang][0], lang);
+    assert.equal(chat.chatTime(friday, now, zone), expected[lang][1], lang);
+    // Today and older dates keep their numeric forms.
+    assert.equal(chat.chatTime(Date.parse('2026-11-30T01:05:00Z'), now, zone), '09:05', lang);
+    assert.equal(chat.chatTime(Date.parse('2026-11-12T01:05:00Z'), now, zone), '12/11/2026', lang);
+  });
+});
+
+test('the Chat right column fits every weekday of every language without shortening the network', () => {
+  const zone = 'UTC';
+  const now = Date.parse('2026-11-30T12:00:00Z');
+  for (const lang of LANGS) inLang(lang, () => {
+    for (let days = 1; days <= 7; days++) for (const network of ['WhatsApp', 'Messenger', 'Telegram', 'Signal']) {
+      const item = { id: 'c', title: 'Fixture', network, unread: false, date: now - days * 86_400_000 };
+      const { right } = chat.chatColumns(item, { now, zone });
+      assert.ok(right.endsWith(`|${network}]`), `${lang}: ${right} keeps ${network}`);
+      assert.ok(within('chat right column', lang, right, w(right), list.MENU_RIGHT.width - 6), `${lang}: ${right} is ${w(right)} px`);
+    }
+  });
+});
+
+test('the Usage page reset times follow the interface language', () => {
+  const limit = { usedPercent: 10, resetsAt: Date.parse('2026-12-03T09:00:00Z') }; // a Thursday
+  const at = lang => inLang(lang, () => usageReset.formatReset(limit, 'phone', Date.parse('2026-11-30T00:00:00Z'), 'UTC'));
+  assert.equal(at('en'), 'Thu 9:00 AM');
+  assert.match(at('de'), /^Do\.? 09:00$/);
+  assert.match(at('fr'), /^jeu\.? 09:00$/);
+  assert.match(at('ja'), /木/);
+});
+
+test('report the widest string per limit and language', { skip: !REPORT }, () => {
+  for (const [limit, row] of widest) {
+    console.log(`\n${limit}`);
+    for (const lang of LANGS) if (row.has(lang)) console.log(`  ${lang.padEnd(8)} ${String(Math.round(row.get(lang)[0] * 10) / 10).padStart(6)}  ${row.get(lang)[1]}`);
+  }
+});

@@ -75,10 +75,12 @@ Korean (and maybe German, Spanish, French). Even Realities publishes no sales by
 - Even's own app UI: English, Simplified Chinese, Traditional Chinese, French, German, Italian,
   Japanese, Korean, Spanish. The G2 displays Chinese (both), Korean, Japanese, Cantonese; Arabic,
   Bengali and Hindi cannot be displayed (https://support.evenrealities.com/hc/en-us/articles/13755354799247).
-- HUD Desk's own state: UI in English and Japanese (app/src/i18n.ts; Japanese native review still
-  pending). Pixel fonts: the CJK table is Fusion Pixel 12 zh_HK (Traditional/HK set) plus Shinonome
-  for Japanese; no Hangul, and the Simplified-only characters were not checked. Native text is
-  drawn by the glasses' firmware.
+- HUD Desk's own state: UI in the same nine languages as Even's app since 2026-11-30 (app/src/i18n/,
+  one file per language; every translation but English awaits native review; docs/i18n-mac-plan.md). Pixel fonts (2026-11-30): the CJK table is Fusion Pixel 12 zh_HK (Traditional/HK set)
+  plus Shinonome for Japanese, plus the KS X 1001 Hangul syllables and compatibility jamo (ko) and
+  the GB2312 Hanzi (zh_hans) except 36 rare level-2 ones that no variant of the release draws; a
+  Hanzi zh_HK already had keeps its HK form (636 of them differ from the zh_hans shape). Native
+  text is drawn by the glasses' firmware.
 - Reading of it: HUD Desk users self-host a bridge (Node, Tailscale, a coding agent), so they read
   English more than average G2 owners; for Chinese and Korean users the bigger gap is reading their
   own chats and mail in the pixel fonts (Hangul, Simplified glyphs), then the UI strings. Each UI

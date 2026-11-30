@@ -60,7 +60,7 @@ The verified weights are 936,291,369 bytes for SenseVoice and 1,721,366 bytes fo
 
 ## Use
 
-Click row 0 to cycle through the offered modules or select **Chat** on the phone. The first row below it opens **Filter by Network**. Network checkboxes on the phone and the glasses share the same saved selection. The glasses show up to eight chats per page in activity order, with `/` for unread and `-` for read. The count covers the selected networks.
+Click row 0 to cycle through the offered modules or select **Chat** on the phone. The first row below it opens **Filter by Network**. Network checkboxes on the phone and the glasses share the same saved selection. On the glasses, **All networks** while it is on turns every network off (the list then shows no chats); with none or some on, it turns them all on. The glasses show up to eight chats per page in activity order, with `/` for unread and `-` for read. The count covers the selected networks.
 
 Each row follows WhatsApp Desktop (Eugene, 2026-11-29), for example `/ EvryMan (in person){3}  [22:17|WhatsApp]`:
 

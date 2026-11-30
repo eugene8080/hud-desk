@@ -18,7 +18,7 @@ import {
 } from '@evenrealities/even_hub_sdk';
 import { api, currentBase, setApiLang, setConnection, setDemo, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type MailAction, type MailThread, type Provider, type Thread, type Usage, type Workspace } from './api';
 import { parseCode, parseOrigin, resolveBase, type Pairing } from './pairing';
-import { applyPage, detectLang, getLang, setLang, t as tr } from './i18n';
+import { applyPage, getLang, LANG_AUTO, parseLangPref, resolveLang, setLang, t as tr, type LangPref } from './i18n';
 import { clipBytes, tailBytes, textSections, readerPages, latestResponseStart, choiceNumber, readerContent, glassTextWidth, type ReaderPage } from './text';
 import { readerStatus, statusPixels, SPINNER, workingLabels } from './reader-status';
 import { statusRight } from './footer-hint';
@@ -3210,8 +3210,14 @@ async function openSavedOrHome(connection: Connection, known?: Thread[]) {
   return home();
 }
 
-function useLang(pref: string) {
-  const l = detectLang(pref);
+// The saved choice: 'auto' (Automatic, also when nothing is saved) or one of the nine languages.
+let langPref: LangPref = LANG_AUTO;
+// Automatic follows the phone's language list as the Even app's WebView reports it (i18n.ts
+// phoneLanguages; SDK 0.0.16 has no call for the Even app's own language). A saved 'en' or 'ja' from
+// an older version stays as it is.
+function useLang(saved: string | null | undefined) {
+  langPref = parseLangPref(saved);
+  const l = resolveLang(langPref);
   setLang(l);
   setApiLang(l);
   applyPage();
@@ -3243,11 +3249,12 @@ async function main() {
   // 開発用URLからも接続コードと言語だけを読み込む
   const q = new URLSearchParams(location.search);
   for (const k of ['code']) {
-    // Accept escaped QR query keys; language is fixed to English.
+    // Accept escaped QR query keys; the language comes from Settings or the phone, not the URL.
     const v = q.get(k) ?? q.get(`amp;${k}`);
     if (v != null) await bridge.setLocalStorage(k, v);
   }
-  const pref = (await bridge.getLocalStorage('lang')) || 'en';
+  // Nothing saved (every install before 2026-11-30 that never touched the selector): Automatic.
+  const pref = await bridge.getLocalStorage('lang');
   viewProvider = (await bridge.getLocalStorage('view-provider')) || 'all';
   codingSeen = parseSeen(await bridge.getLocalStorage(CODING_SEEN_KEY));
   const savedText = await bridge.getLocalStorage('reader-text');
@@ -3322,11 +3329,20 @@ async function main() {
     },
   });
   const langSelect = document.getElementById('lang') as HTMLSelectElement;
-  langSelect.value = getLang();
+  langSelect.value = langPref;
   langSelect.addEventListener('change', async () => {
-    const next = detectLang(langSelect.value);
+    const next = parseLangPref(langSelect.value);
     await bridge.setLocalStorage('lang', next);
     useLang(next);
+    phone?.retranslate();
+    redrawForLanguage();
+  });
+  // Automatic: the phone's language changed while the app runs (the WebView fires languagechange).
+  window.addEventListener('languagechange', () => {
+    if (langPref !== LANG_AUTO) return;
+    const before = getLang();
+    useLang(LANG_AUTO);
+    if (getLang() === before) return;
     phone?.retranslate();
     redrawForLanguage();
   });

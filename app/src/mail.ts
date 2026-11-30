@@ -1,5 +1,5 @@
 import { api, type ImageAnswer, type ImageRequest, type MailAccount, type MailConversation, type MailLabel, type MailThread } from './api';
-import { getLang, t } from './i18n';
+import { intlLocale, t } from './i18n';
 import { glassWidth, MENU_RIGHT, menuTitle, type SessionColumns } from './session-list';
 
 export type ReaderContent = { text: string; openingOffset?: number };
@@ -54,7 +54,7 @@ export function mailReaderText(conversation: MailConversation): ReaderContent & 
     const text = message.text.replace(/\[\[img:(\d+)\]\]/g, (_, n) => list[Number(n)] && !placed.has(Number(n)) ? tag(Number(n)) : '');
     return [
       t('mailFrom', singleLine(message.from)),
-      t('mailDate', new Date(message.date).toLocaleString(getLang())),
+      t('mailDate', new Date(message.date).toLocaleString(intlLocale('en'))),
       t('mailSubject', subject),
       '',
       text,

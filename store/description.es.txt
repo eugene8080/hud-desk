@@ -1,6 +1,6 @@
 Tus sesiones de agentes, correos y chats en G2. Habla, escribe con teclado Bluetooth, abre imágenes.
 
-HUD Desk (antes Orca Glass) conecta G2 con agentes de código, correo y chats de Beeper de tu PC Windows o Mac. Arriba eliges Código, Correo o Chat.
+HUD Desk (antes Orca Glass) conecta G2 con agentes de código, correo y chats de Beeper de tu PC o Mac. Arriba eliges Código, Correo o Chats.
 
 Código:
 - Sesiones de Claude Code y Codex, con o sin Orca; mediante Orca también Cursor, OpenCode, Pi, OpenClaude y Hermes Agent, con modelo y estado.
@@ -12,15 +12,15 @@ Correo (Gmail o cualquier cuenta IMAP/SMTP):
 - Con teclado: redactar, responder, responder a todos, reenviar, archivar, eliminar, destacar, deshacer. Borradores en las gafas; revisa y envía.
 - Imágenes en correos y boletines.
 
-Chat (Beeper: WhatsApp, Signal, Telegram y más):
+Chats (Beeper: WhatsApp, Signal, Telegram y más):
 - Filas con el día y la app; Filtrar por red; formato conservado.
 - Notas de voz transcritas (ajustadas al cantonés). Inglés bajo cada línea. Fotos en las gafas.
 
-Imágenes: Imagen original (para G2), Zoom por secciones, Lectura IA (una IA local la describe) y Etiquetas IA (texto impreso redibujado nítido).
+Imágenes: Imagen original (para G2), Zoom por secciones, Lectura IA (una IA local la describe) y Etiquetas IA (texto redibujado nítido).
 
 Teclado: atajos de Gmail en todo, Ctrl+P, Ctrl+Shift+P, Ctrl+F estilo VS Code; ? muestra las teclas.
 
-Lector: páginas de libro en texto nativo o fuentes de píxeles, hasta Scientifica 5x11 (114 columnas), con chino y japonés; fondos (líneas, puntos, barrido, barra izquierda, subrayado); Brillo de la app. Menús: English, 简体中文, 繁體中文, Français, Deutsch, Italiano, 日本語, 한국어, Español.
+Lector: páginas de libro en texto nativo o fuentes de píxeles, hasta Scientifica 5x11 (114 columnas), con chino, japonés y coreano; fondos (líneas, puntos, barrido, barra izquierda, subrayado); Brillo de la app. Menús: English, 简体中文, 繁體中文, Français, Deutsch, Italiano, 日本語, 한국어, Español.
 
 Requiere G2, la app Even Realities (iPhone sin probar), Tailscale en el teléfono y el puente en tu PC. Instalación: un comando en Windows o macOS. Todo se ejecuta en tu PC. Demo sin PC.
 

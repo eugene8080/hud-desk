@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-29. Current beta: **1.0.115**. Public: **1.0.36**.
+Updated: 2026-11-30. Current beta: **1.0.118**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -80,9 +80,13 @@ the new hash into `store/translations.json` in the same commit; each stays withi
   Native text has no background option in the SDK.
 - Keeps loading with the phone screen off.
 - Menus in English, 简体中文, 繁體中文, Français, Deutsch, Italiano, 日本語, 한국어 and Español, the
-  languages of Even's own app (switch in the phone app; Automatic follows the phone's language).
-  Every language but English is the agent's translation, pending native review. Japanese in small
-  text uses Shinonome 12x12 glyphs in every pixel font.
+  languages of Even's own app (1.0.118). The phone's Settings > Language starts with Automatic
+  (follows the phone's language); a saved English or Japanese stays. Chat days and Usage times
+  follow the language. Every language but English is the agent's translation, pending native
+  review; bridge messages and voice input stay English. Chinese (Traditional and Simplified),
+  Japanese and Korean draw in every pixel font from one shared 12x12 table (Fusion Pixel 12: Hong Kong
+  Traditional forms, GB2312 Simplified and the 2,350 common Hangul syllables; Korean and
+  Simplified since 1.0.117).
 - Bridge on Windows; macOS bridge scripts exist but are not verified on a real Mac.
 
 ### Coding (Orca and Hermes agents)
@@ -128,7 +132,8 @@ the new hash into `store/translations.json` in the same commit; each stays withi
   most recent first, `/` unread and `-` read, unread chats counted on row 0. Each row as in WhatsApp
   Desktop (1.0.113): the unread count after the name, then the time today, Yesterday, the weekday up
   to a week back, else the date, with the chat app: `EvryMan{3} [22:17|WhatsApp]`, in the phone's time zone (1.0.115).
-- Filter by Network on the glasses and the phone page (shared picks).
+- Filter by Network on the glasses and the phone page (shared picks). On the glasses, All networks
+  while on turns every network off; with none or some on it turns them all on (1.0.116).
 - Reader opens on the newest message: pages fill back from it, so the last page is full and the short
   page is the oldest (1.0.98); a newest message longer than a page starts its own page; your messages start `/ `, others `> ` with the sender, with
   no blank row between messages and line breaks kept.
@@ -190,13 +195,13 @@ Chat (Beeper: WhatsApp, Signal, Telegram and more):
 - Rows show the day and the app; Filter by Network; formatting kept.
 - Voice notes transcribed (Cantonese tuned). English under each line. Photos open on the glasses.
 
-Pictures: Original Picture (tuned for G2), Zoom in sections, AI Readout (a local AI describes it) and AI Labels (its printed text redrawn sharp).
+Pictures: Original Picture (tuned for G2), Zoom in sections, AI Readout (a local AI describes it) and AI Labels (printed text redrawn sharp).
 
 Keyboard: Gmail-style keys everywhere, VS Code-style Ctrl+P, Ctrl+Shift+P, Ctrl+F; ? shows every key.
 
-Reader: book-style pages in Native text or pixel fonts, down to Scientifica 5x11 (114 columns), with Chinese and Japanese; backgrounds (lines, dots, scanlines, left bar, underline); App Brightness. Menus in English, 简体中文, 繁體中文, Français, Deutsch, Italiano, 日本語, 한국어 and Español.
+Reader: book-style pages in Native text or pixel fonts, down to Scientifica 5x11 (114 columns), with Chinese, Japanese and Korean; backgrounds (lines, dots, scanlines, left bar, underline); App Brightness. Menus in English, 简体中文, 繁體中文, Français, Deutsch, Italiano, 日本語, 한국어 and Español.
 
-Requires G2, the Even Realities app (iPhone untested), Tailscale on your phone and the bridge on your PC. Setup is one command on Windows or macOS. Everything runs on your PC. Try the demo without a PC.
+Requires G2, the Even Realities app (iPhone untested), Tailscale on your phone, the bridge on your PC. Setup is one command on Windows or macOS. Everything runs on your PC. Try the demo without a PC.
 
 Source/setup: https://github.com/eugene8080/hud-desk
 Independent fork of 2ero20ne's Orca Glass under MIT.
@@ -224,34 +229,65 @@ pasted, as of 2026-11-30). Tagline limit: 1 to 50 characters (Even Hub CLI
 | Italiano (it) | `store/description.it.txt` | Agenti, posta, chat. Sguardo avanti, mani libere. |
 | Español (es) | `store/description.es.txt` | Agentes, correo, chats. Cabeza alta, manos libres. |
 
-Menu, view and module names the translations use. The app's own translations were written at the
-same time by another worker; when they land, line these up with `app/src/i18n.ts` (Japanese below
-already follows it):
+Menu, view, module and gesture words in the translations are the app's own (app/src/i18n/<tag>.ts,
+beta 1.0.118; checked 2026-11-30):
 
-- ja: コーディング・メール・チャット; エージェントと作業場所で絞り込み; ラベルで絞り込み;
-  ネットワークで絞り込み; 元の画像, 拡大, AI 読み取り, AI ラベル; 標準フォント (Native); アプリの明るさ;
-  使用量.
-- zh-Hans: 编程、邮件、聊天; 按智能体和工作区筛选; 按标签筛选; 按网络筛选; 原图, 放大, AI 解读,
-  AI 标注; 原生文字; 应用亮度; 用量条.
-- zh-Hant: 程式設計、郵件、聊天; 依代理和工作區篩選; 依標籤篩選; 依網路篩選; 原始圖片, 放大,
-  AI 解讀, AI 標註; 原生文字; 應用程式亮度; 用量長條.
-- ko: 코딩, 이메일, 채팅; 에이전트별/작업 공간별 필터; 라벨별 필터; 네트워크별 필터; 원본 이미지,
-  확대, AI 판독, AI 라벨; 기본 텍스트; 앱 밝기; 사용량 막대.
-- fr: Code, E-mail, Chat; Filtrer par agent / espace de travail; Filtrer par libellé; Filtrer par
-  réseau; Image d'origine, Zoom, Lecture IA, Étiquettes IA; texte natif; Luminosité de l'app.
-- de: Coding, E-Mail, Chat; Nach Agent / Arbeitsbereich filtern; Nach Label filtern; Nach
-  Netzwerk filtern; Originalbild, Zoom, KI-Lesen, KI-Beschriftung; native Schrift; App-Helligkeit.
-- it: Codice, Email, Chat; Filtra per agente / area di lavoro; Filtra per etichetta; Filtra per
-  rete; Immagine originale, Zoom, Lettura IA, Etichette IA; testo nativo; Luminosità app.
-- es: Código, Correo, Chat; Filtrar por agente / espacio de trabajo; Filtrar por etiqueta; Filtrar
-  por red; Imagen original, Zoom, Lectura IA, Etiquetas IA; texto nativo; Brillo de la app.
-- Every language: key names as on the app's keys page (Ctrl, Shift; not Strg/Umschalt, Maj, Mayús,
-  Maiusc); mail actions in that language's Gmail words (star: スター, 加星标, 加上星號, 별표, suivre,
-  markieren, Speciali, destacar); Spanish as in Spain (gafas, mantén pulsado); Traditional Chinese as
-  written in Taiwan (工作階段, 封存, 轉寄, 復原).
+- ja: コーディング・メール・チャット; エージェントで絞り込み, 作業場所で絞り込み; ラベルで絞り込む;
+  ネットワークで絞り込む; 元の画像, 拡大, AI 読み取り, AI ラベル; 横線, 点, 左の線, 下線;
+  アプリの明るさ; 使用量; 長押し, 確認; グラス; 作成, 返信, 全員に返信, 転送, アーカイブ, 削除,
+  スター, 元に戻す.
+- zh-Hans: 编程、邮件、聊天; 按智能体筛选, 按工作区筛选; 按标签筛选; 按网络筛选; 原图, 放大,
+  AI 识读, AI 标注; 横线, 圆点, 左侧竖条, 下划线; 应用亮度; 用量; 长按, 检查; 眼镜; 写邮件, 回复,
+  全部回复, 转发, 归档, 删除, 星标, 撤销.
+- zh-Hant: 程式、郵件、聊天; 依代理篩選, 依工作區篩選; 依標籤篩選; 依網路篩選; 原始圖片, 放大,
+  AI 判讀, AI 標示; 橫線, 圓點, 左側直條, 底線; App 亮度; 用量; 長按, 確認; 眼鏡; 撰寫, 回覆,
+  全部回覆, 轉寄, 封存, 刪除, 星號, 復原.
+- ko: 코딩, 이메일, 채팅; 에이전트별 필터, 작업 공간별 필터; 라벨별 필터; 네트워크별 필터; 원본 이미지,
+  확대, AI 판독, AI 라벨; 선, 점, 왼쪽 막대, 밑줄; 앱 밝기; 사용량; 길게 눌러, 확인; 글래스;
+  메일 쓰기, 답장, 전체 답장, 전달, 보관, 삭제, 별표, 실행 취소.
+- fr: Code, E-mail, Discussions; Filtrer par agent, Filtrer par espace de travail; Filtrer par
+  libellé; Filtrer par réseau; Image d'origine, Zoom, Lecture IA, Étiquettes IA; Lignes, Points,
+  Barre à gauche, Souligné; Luminosité de l'appli; Utilisation; Maintenir pour parler, vérifier;
+  lunettes; clavier BT; rédiger, répondre, répondre à tous, transférer, archiver, supprimer, annuler.
+- de: Coding, E-Mail, Chat; Nach Agent filtern, Nach Arbeitsbereich filtern; Nach Label filtern;
+  Nach Netzwerk filtern; Originalbild, Zoom, KI-Auslesen, KI-Beschriftung; Linien, Punkte, Linker
+  Balken, Unterstrich; App-Helligkeit; Nutzung; Halten, prüfen; Brille; Leseansicht; BT-Tastatur;
+  verfassen, antworten, allen antworten, weiterleiten, archivieren, löschen, rückgängig.
+- it: Codice, Email, Chat; Filtra per agente, Filtra per area di lavoro; Filtra per etichetta;
+  Filtra per rete; Immagine originale, Zoom, Lettura IA, Etichette IA; Righe, Punti, Barra a
+  sinistra, Sottolineato; Luminosità app; Utilizzo; Tieni premuto, rivedi; occhiali; scrivi,
+  rispondi, rispondi a tutti, inoltra, archivia, elimina, Speciale, annulla.
+- es: Código, Correo, Chats; Filtrar por agente, Filtrar por espacio de trabajo; Filtrar por
+  etiqueta; Filtrar por red; Imagen original, Zoom, Lectura IA, Etiquetas IA; Líneas, Puntos, Barra
+  izquierda, Subrayado; Brillo de la app; Uso; Mantén pulsado, revisa; gafas; redactar, responder,
+  responder a todos, reenviar, archivar, eliminar, destacar, deshacer.
+
+Differences from the app's words, kept on purpose:
+
+- Every language: the two filters as one phrase, as the English "Filter by Agent and Workspace"
+  (エージェントと作業場所で絞り込み, 按智能体和工作区筛选, 依代理和工作區篩選, 에이전트별, 작업 공간별 필터,
+  Filtrer par agent et espace de travail, Nach Agent und Arbeitsbereich filtern, Filtra per agente
+  e area di lavoro, Filtrar por agente y espacio de trabajo).
+- Every language: the scanline background by what it draws, as the English "scanlines" does
+  (走査線, 扫描线, 掃描線, 주사선, balayage, Scanlines, scansione, barrido), not the option name Tube
+  (ブラウン管, 显像管, 映像管, 브라운관, Tube, Röhre, Tubo, Tubo).
+- Every language: Native text with a noun added (標準フォント, 原生文字, 原生文字, 기본 텍스트, texte
+  natif, nativer ... Schrift, testo nativo, texto nativo); the Font menu shows the word alone (標準,
+  原生, 原生, 기본, Natif, Nativ, Nativo, Nativa).
+- de: "Hintergründe" (the app shortened Background to "Stil" to fit the menu row); "markieren" for
+  star (keys page "Stern", status "Mit Stern markiert").
+- fr: "suivre" for star (the app's "Suivi" is a noun); "chats" in the first two lines, where the
+  English describes chats (the module is "Discussions"); key names Ctrl and Shift, not Maj.
+- es: "fuentes de píxeles" (the app shortened Font to "Letra"; the phone label is "Tipo de letra");
+  "chats" in the first two lines (the module is "Chats").
+- it: "Luminosità app" is the menu row; the page title is "Luminosità dell'app".
+- zh-Hant: "程式設計代理" in line 3 describes coding agents; the module is 程式.
+- Every language: key names as on the app's keys page (Ctrl, Shift; not Strg/Umschalt, Maj,
+  Mayús, Maiusc); Spanish as in Spain (gafas, mantén pulsado); Traditional Chinese as written in
+  Taiwan (工作階段, 封存, 轉寄, 復原).
 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.115: Chat times (22:17, Yesterday, the weekday, the date) now follow your phone's time zone, including when you travel, instead of the PC's.
+1.0.118: Menus in the nine languages of the Even app: English, 简体中文, 繁體中文, Français, Deutsch, Italiano, 日本語, 한국어, Español. HUD Desk follows your phone's language; choose another under Settings > Language. Chat days and Usage times follow it too. The translations are new: corrections are welcome.
 <!-- whatsnew:end -->

@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
+import { loadI18n } from './load-i18n.mjs';
 
 const fileUrl = path => new URL(`../${path}`, import.meta.url);
 // CRLF is read as LF: git stores LF, and a Windows checkout (core.autocrlf) writes CRLF.
@@ -57,6 +58,27 @@ test('the translations were made from the current English description', () => {
   assert.equal(translations().sourceSha256, hash,
     'store/description.txt changed: re-translate every store/description.<tag>.txt '
     + `(${LANGUAGES.join(', ')}), then write the new sha256 ${hash} into store/translations.json`);
+});
+
+test('each store description names the menus, views and modules with the app words of its language', () => {
+  const { exports: i18n } = loadI18n();
+  // Words the description uses as the app shows them (app/src/i18n/<tag>.ts). Case is ignored: a
+  // description writes "barre à gauche" inside a sentence where the menu shows "Barre à gauche".
+  const KEYS = ['moduleCoding', 'moduleEmail', 'moduleChat', 'imageViewFit', 'imageViewZoom', 'imageViewRead',
+    'imageViewLabels', 'mailFilterLabel', 'chatFilterNetwork', 'backgroundBar', 'backgroundUnderline', 'usageTitle'];
+  for (const tag of ['en', ...LANGUAGES]) {
+    assert(i18n.LANGS.includes(tag), `the app has a ${tag} dictionary`);
+    const words = i18n.dictionaryFor(tag);
+    const path = tag === 'en' ? 'store/description.txt' : `store/description.${tag}.txt`;
+    const text = read(path).toLocaleLowerCase();
+    const has = word => text.includes(word.toLocaleLowerCase());
+    for (const key of KEYS) {
+      assert(has(words[key]), `${path} uses the app's ${key} "${words[key]}" (re-check it against app/src/i18n/${tag}.ts)`);
+    }
+    // App brightness: the menu row ('App Brightness: {0}') or the page title; fr and it shorten the row.
+    const brightness = [words.brightness.replace(/:\s*\{0\}$/, ''), words.brightnessTitle];
+    assert(brightness.some(has), `${path} uses the app's App brightness "${brightness.join('" or "')}"`);
+  }
 });
 
 test('Paste: other languages names every description file with a tagline within the CLI limit', () => {

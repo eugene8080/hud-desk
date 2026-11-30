@@ -2,11 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
+import { loadI18n } from './load-i18n.mjs';
 
 // The real dictionary, shared by every module below (one language state).
-const i18nExports = {};
-vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/i18n.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: i18nExports });
+// i18nSandbox: the dictionary's global object; a test sets i18nSandbox.navigator for the phone's language.
+const { exports: i18nExports, sandbox: i18nSandbox } = loadI18n();
 const textExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/text.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: textExports, TextEncoder });
 const readerPageText = (...args) => textExports.readerPages(...args).map(page => page.text);
@@ -285,6 +287,72 @@ test('Chat list uses eight rows, unread markers and a saved filter shared with t
     storage: Object.fromEntries(h.storage), chat });
   assert.equal(restored.phone().chatNetworkSelected('Signal'), false);
   assert.match(container(restored, 'menu-right').content, /\[WhatsApp\]/);
+});
+
+// Eugene, 2026-11-30: "when all networks is on, clicking on all networks should turn everything off."
+test('Chat filter: All networks toggles all -> none -> all, and some -> all; a saved [] loads as none', () => {
+  const { Chat } = chatModule({});
+  const networks = ['Signal', 'Telegram', 'WhatsApp'];
+  const on = chat => networks.filter(name => chat.isSelected(name));
+  // Nothing saved: all networks. A click on All networks turns every network off and saves '[]'.
+  const chat = new Chat('');
+  assert.equal(chat.isAll(), true);
+  assert.equal(chat.toggle(null, networks), '[]');
+  assert.equal(chat.isAll(), false);
+  assert.deepEqual(on(chat), []);
+  // From none, All networks turns every network on again.
+  assert.equal(chat.toggle(null, networks), 'null');
+  assert.equal(chat.isAll(), true);
+  assert.deepEqual(on(chat), networks);
+  // From some, All networks turns every network on.
+  const some = new Chat('["Signal"]');
+  assert.equal(some.isAll(), false);
+  assert.equal(some.toggle(null, networks), 'null');
+  assert.equal(some.isAll(), true);
+  // From none, one network click selects just that network; picking the rest collapses to all.
+  const none = new Chat(new Chat('').toggle(null, networks));
+  assert.equal(none.isAll(), false);
+  assert.deepEqual(on(none), []);
+  assert.equal(none.toggle('Telegram', networks), '["Telegram"]');
+  assert.deepEqual(on(none), ['Telegram']);
+  assert.equal(none.toggle('Signal', networks), '["Telegram","Signal"]');
+  assert.equal(none.toggle('WhatsApp', networks), 'null');
+  assert.equal(none.isAll(), true);
+  // The '[]' written by the first click round-trips through the constructor as none.
+  const saved = new Chat('[]');
+  assert.equal(saved.isAll(), false);
+  assert.deepEqual(on(saved), []);
+  assert.equal(saved.toggle(null, networks), 'null');
+});
+
+test('Chat filter on the glasses: All networks while on clears every box, Done shows the empty list', async () => {
+  const { chat, lists, networks } = chatFixture();
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat' }, chat });
+  await h.pickRow(1); // the Filter row opens Filter by Network
+  assert.match(container(h, 'body').content, /\[x\] All networks/);
+  await h.pickRow(1); // '[x] All networks'
+  const rows = container(h, 'body').content.split('\n');
+  assert.match(rows[1], /^> \[ \] All networks$/, 'the cursor stays on the All row');
+  for (const name of networks) assert.ok(rows.some(row => row.endsWith(`[ ] ${name}`)), name);
+  assert.doesNotMatch(rows.join('\n'), /\[x\]/);
+  assert.equal(h.storage.get('chat-networks'), '[]');
+  assert.equal(h.phone().chatNetworkSelected('Signal'), false);
+  // Done: the Chat list with no network has the Filter row only, [None] on its right, 0 unread,
+  // and asks the bridge for nothing (Chat.list answers an empty selection itself).
+  const listed = lists.length;
+  await h.pickRow(0);
+  assert.match(container(h, 'menu-right').content, /\[None\]/);
+  assert.match(container(h, 'menu-count').content, /0 unread chats/);
+  assert.doesNotMatch(container(h, 'body').content, /Sample group|unavailable/i);
+  assert.equal(lists.length, listed);
+  // Reopened with the saved '[]': still none; All networks from none turns every network on.
+  const restored = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: Object.fromEntries(h.storage), chat });
+  assert.match(container(restored, 'menu-right').content, /\[None\]/);
+  await restored.pickRow(1);
+  assert.match(container(restored, 'body').content, /\[ \] All networks/);
+  await restored.pickRow(1);
+  assert.match(container(restored, 'body').content.split('\n')[1], /^> \[x\] All networks$/);
+  assert.equal(restored.storage.get('chat-networks'), 'null');
 });
 
 test('Chat reader opens at the newest message start and refreshes past the last page without a write', async () => {
@@ -3654,14 +3722,16 @@ test('switching the phone language to Japanese redraws glasses labels and keeps 
     const hint = page.textObject.find(c => c.containerName === 'hint').content.trim();
     assert.match(hint, /^\[長押しで入力\] P1\/1$/);
     assert.ok(listExports.glassWidth(hint) <= 280 - 6);
-    assert.equal(JSON.stringify(page.menuObject.menuItems.map(i => i.itemName)), JSON.stringify(['フォント: 標準 ~10x27', '背景: 返信を暗く', 'アプリの明るさ: 15']));
+    assert.equal(JSON.stringify(page.menuObject.menuItems.map(i => i.itemName)), JSON.stringify(['書体: 標準 ~10x27', '背景: 返信を暗く', 'アプリの明るさ: 15']));
     assert.equal(statusExports.readerStatus('waiting'), '/入力待ち');
     assert.match(statusExports.readerStatus('working', 0, 5000), /思考中\.$/);
     // The hint still shrinks step by step when the row is crowded.
     assert.equal(hintExports.statusRight(null, false, 'P7/8', t => new TextEncoder().encode(t).length <= 10), '[T&H] P7/8');
-    assert.equal(hintExports.statusRight(null, true, 'P1/2'), '[クリックで選択] P1/2');
+    assert.equal(hintExports.statusRight(null, true, 'P1/2'), '[クリック:選択] P1/2');
     assert.equal(usageResetExports.resetModeLabel('absolute'), '残り時間');
-    for (const f of fineExports.FINE_FONTS) assert.ok(listExports.glassWidth(`フォント: ${fineExports.fineMenuLabel(f)}`) <= 210, fineExports.fineMenuLabel(f));
+    // 2026-11-30: 'フォント: ' became '書体: ' so every font name fits with kana measured as wide
+    // characters (tests/ui-languages.test.mjs measures every language's menu rows that way).
+    for (const f of fineExports.FINE_FONTS) assert.ok(listExports.glassWidth(`書体: ${fineExports.fineMenuLabel(f)}`) <= 210, fineExports.fineMenuLabel(f));
     for (const item of page.menuObject.menuItems) assert.ok(new TextEncoder().encode(item.itemName).length <= 32, item.itemName);
   } finally { select.value = 'en'; await select.listeners.change(); await h.flush(); }
   assert.equal(statusExports.readerStatus('waiting'), '/Waiting');
@@ -3708,6 +3778,97 @@ test('Cantonese uses the shared CJK table and 㩒 draws the same glyph as 撳', 
   for (const font of fineExports.FINE_FONTS) {
     assert.ok(countPixels(renderFineText(sample, font, status)) > countPixels(renderFineText('', font, status)) + 100, font);
     assert.deepEqual(renderFineText('㩒', font, status), renderFineText('撳', font, status), font);
+  }
+});
+
+// ---- Korean and Simplified Chinese in the shared CJK table (2026-11-30). The character sets come
+// from Node's WHATWG decoders (full ICU), independent of the Python build script. ----
+const decodeOne = (encoding, bytes) => new TextDecoder(encoding).decode(new Uint8Array(bytes));
+const legacyCodes = (encoding, firstRow, lastRow, keep = s => [...s].length === 1 && s !== '\ufffd') => {
+  const codes = new Set();
+  for (let row = firstRow; row <= lastRow; row++) for (let cell = 0xa1; cell <= 0xfe; cell++) {
+    const s = decodeOne(encoding, [row, cell]);
+    if (keep(s)) codes.add(s.codePointAt(0));
+  }
+  return codes;
+};
+// KS X 1001 Hangul syllables: EUC-KR rows 0xB0-0xC8. GB2312 Hanzi: rows 0xB0-0xF7 (the WHATWG
+// 'gb2312' label is GBK, which puts private-use characters in GB2312's five empty cells D7FA-D7FE,
+// so keep Han only).
+const KSX1001_HANGUL = legacyCodes('euc-kr', 0xb0, 0xc8);
+const GB2312_HANZI = legacyCodes('gb2312', 0xb0, 0xf7, s => /^\p{Script=Han}$/u.test(s));
+const HANGUL_COMPAT_JAMO = new Set(Array.from({ length: 0x318e - 0x3131 + 1 }, (_, i) => 0x3131 + i));
+// In no variant of Fusion Pixel 12 v2026.11.10 (scripts/build-fine-fonts.py GB2312_ABSENT).
+const GB2312_ABSENT = new Set([...'墚墼媵嫠彘悫桊棼橼炱瘛磙秭絷繇芪茚莜莸蓥蕹蘧衮褰襻觳躞郄銎饔髹麇黧鼗鼢鼷'].map(c => c.codePointAt(0)));
+
+test('the CJK table holds every KS X 1001 Hangul syllable, the compatibility jamo and the GB2312 Hanzi', () => {
+  const table = new Map(glyphExports.CJK_12.glyphs.split(';').map(entry => entry.split(':')).map(([hex, rows]) => [parseInt(hex, 16), rows]));
+  assert.equal(KSX1001_HANGUL.size, 2350);
+  assert.equal(HANGUL_COMPAT_JAMO.size, 94);
+  assert.equal(GB2312_HANZI.size, 6763);
+  // Code points with no ink in the table (U+3164 Hangul Filler is blank by design).
+  const lacking = set => [...set].filter(code => !/[1-9a-f]/.test(table.get(code) ?? '') && code !== 0x3164);
+  const none = (codes, label) => assert.equal(codes.length, 0,
+    `${label}: ${codes.length} without a glyph, e.g. ${codes.slice(0, 12).map(c => String.fromCodePoint(c)).join('')}`);
+  none(lacking(KSX1001_HANGUL), 'KS X 1001 Hangul');
+  none(lacking(HANGUL_COMPAT_JAMO), 'Hangul Compatibility Jamo');
+  assert.ok(table.has(0x3164), 'the Hangul Filler is in the table (blank)');
+  // Every GB2312 Hanzi but the 36 that no variant of the release draws.
+  none(lacking(GB2312_HANZI).filter(code => !GB2312_ABSENT.has(code)), 'GB2312 Hanzi');
+  for (const code of GB2312_ABSENT) assert.ok(GB2312_HANZI.has(code) && !table.has(code), String.fromCodePoint(code));
+  // 12 rows of 16 bits; column 11 (the last bit) stays blank so wide characters do not touch.
+  for (const code of [...KSX1001_HANGUL, ...HANGUL_COMPAT_JAMO]) {
+    const rows = table.get(code);
+    assert.equal(rows.length, 48, String.fromCodePoint(code));
+    for (let i = 0; i < 48; i += 4) assert.equal(parseInt(rows.slice(i, i + 4), 16) & 0xf, 0, String.fromCodePoint(code));
+  }
+});
+
+test('every glyph of the zh_HK + Shinonome table keeps its rows', () => {
+  // The table before Korean and Simplified Chinese were added (git 4f70422): 6,590 entries whose
+  // ';'-joined text is 355,723 characters with this SHA-256. The added code points are the Hangul,
+  // the jamo and the GB2312 Hanzi that set lacked; the Hanzi it already had are exactly those in JIS
+  // X 0208 rows 0x21-0x4F, Big5 level 1 or the Cantonese list (scripts/build-fine-fonts.py).
+  const before = new Set([...legacyCodes('euc-jp', 0xa1, 0xcf)]);
+  for (let code = 0xa440; code <= 0xc67e; code++) {
+    const s = decodeOne('big5', [code >> 8, code & 0xff]);
+    if ([...s].length === 1 && s !== '\ufffd') before.add(s.codePointAt(0));
+  }
+  for (const ch of '嘅咗唔冇佢啲嚟喺噉乜嘢哋㗎啩嗰咁嘞唻咩囉冚揾搵睇攰餸嬲瞓啱㩒揼掟嚿嘥攞喐擘戇閂冧窿罅嚡嘈撳') before.add(ch.codePointAt(0));
+  const added = code => KSX1001_HANGUL.has(code) || HANGUL_COMPAT_JAMO.has(code) || (GB2312_HANZI.has(code) && !before.has(code));
+  const kept = glyphExports.CJK_12.glyphs.split(';').filter(entry => !added(parseInt(entry, 16))).join(';');
+  assert.equal(kept.split(';').length, 6590);
+  assert.equal(kept.length, 355723);
+  assert.equal(createHash('sha256').update(kept).digest('hex'), '196d943728151d6b40aedf4bf64a01893874518cf559abc6c30c7dcbd8da4fd2');
+});
+
+test('Korean and Simplified Chinese draw in every reader font, and Hangul is wide', () => {
+  const table = new Map(glyphExports.CJK_12.glyphs.split(';').map(entry => entry.split(':')));
+  const korean = '내일 회의는 오후 3시예요. 늦지 마세요 ㅋㅋ';
+  const chinese = '我们明天去哪里吃饭？记得带伞，天气预报说会下雨。';
+  for (const ch of korean + chinese) if (ch.codePointAt(0) >= 0x2e80) assert.match(table.get(ch.codePointAt(0).toString(16)) ?? '', /[1-9a-f]/, ch);
+  // Hangul takes two cells like Han (three in Scientifica 5x11, whose two cells are 10 px; the 12 px
+  // glyph and 1 px in a proportional font). Compatibility jamo and the leading jamo too (U+1100-115F,
+  // and U+A960-A97F, which isWide lacked before 2026-11-30).
+  assert.equal(fineExports.fineCells('한국어'), 6);
+  assert.equal(fineExports.fineCells('한국어', 'terminus'), 6);
+  assert.equal(fineExports.fineCells('한국어', 'scientifica'), 9);
+  assert.equal(fineExports.fineCells('한국어', 'galmuri14'), 39);
+  assert.equal(fineExports.fineCells('ㅋㅋ', 'terminus'), 4);
+  assert.equal(fineExports.cellWidth(String.fromCodePoint(0x1100)), 2);
+  assert.equal(fineExports.cellWidth(String.fromCodePoint(0xa960)), 2);
+  assert.equal(fineExports.fineMeasure('terminus')('한국어 abc'), (6 + 4) * 6);
+  const status = { left: '', right: '' };
+  const lit = tiles => tiles.reduce((n, tile) => n + tile.filter(v => v > 0).length, 0);
+  // The renderer VM has no document: a character the tables lack reaches the canvas fallback and throws.
+  for (const font of fineExports.FINE_FONTS) {
+    const blank = lit(renderFineText('', font, status));
+    for (const line of [korean, chinese]) assert.ok(lit(renderFineText(`> ${line}`, font, status)) > blank + 400, `${font}: ${line}`);
+    // Side by side, two syllables light what each lights alone: each box is wide enough, nothing overlaps.
+    for (const [a, b] of [['한', '국'], ['们', '说']]) {
+      const one = lit(renderFineText(a, font, status)) - blank, two = lit(renderFineText(b, font, status)) - blank;
+      assert.equal(lit(renderFineText(a + b, font, status)) - blank, one + two, `${font}: ${a}${b}`);
+    }
   }
 });
 
