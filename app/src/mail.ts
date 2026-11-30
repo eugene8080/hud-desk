@@ -1,5 +1,5 @@
 import { api, type ImageAnswer, type ImageRequest, type MailAccount, type MailConversation, type MailLabel, type MailPage, type MailThread, type ReaderFileAdded } from './api';
-import { intlLocale, t } from './i18n';
+import { intlLocale, t, type Key } from './i18n';
 import { glassWidth, MENU_RIGHT, menuTitle, withPdfMark, type SessionColumns } from './session-list';
 
 export type ReaderContent = { text: string; openingOffset?: number };
@@ -83,6 +83,19 @@ export function mailReaderText(conversation: MailConversation): ReaderContent & 
 
 function singleLine(text: string): string { return text.replace(/\s+/g, ' ').trim(); }
 
+const categoryNames = new Map<string, Key>([
+  ['CATEGORY_PERSONAL', 'mailCategoryPrimary'],
+  ['CATEGORY_PROMOTIONS', 'mailCategoryPromotions'],
+  ['CATEGORY_SOCIAL', 'mailCategorySocial'],
+  ['CATEGORY_UPDATES', 'mailCategoryUpdates'],
+  ['CATEGORY_FORUMS', 'mailCategoryForums'],
+]);
+
+export function mailLabelName(label: MailLabel): string {
+  const category = categoryNames.get(label.id);
+  return category ? t(category) : label.name;
+}
+
 export type AccountLabels = { account: MailAccount; labels: MailLabel[] };
 // A row is a heading (not selectable) or a label toggle (key).
 export type LabelPickerRow = { text: string; key?: string; heading?: true };
@@ -156,13 +169,13 @@ export function labelPickerPages(accounts: AccountLabels[], selected: Set<string
   // Only the mailbox on screen: its address as a heading, then its labels.
   for (const { account, labels } of accounts) {
     if (off.has(account.id)) continue;
-    const visible = search ? labels.filter(label => matchesMailLabel(label.name, search)) : labels;
+    const visible = search ? labels.filter(label => matchesMailLabel(mailLabelName(label), search)) : labels;
     if (search && !visible.length) continue;
     flat.push({ text: accountName(account), heading: true });
     if (!account.ok) flat.push({ text: t('mailUnavailable'), heading: true });
     for (const label of visible) {
       const key = `${account.id}:${label.id}`;
-      flat.push({ key, text: `[${selected.has(key) ? 'x' : ' '}] ${singleLine(label.name)} (${label.unread})` });
+      flat.push({ key, text: `[${selected.has(key) ? 'x' : ' '}] ${singleLine(mailLabelName(label))} (${label.unread})` });
     }
   }
   const known = new Set(flat.map(row => row.key));
@@ -252,7 +265,7 @@ export class Mail {
     if (adopted || narrowed) this.save(MAIL_ACCOUNTS_KEY, this.accountsJson());
     for (const { account, labels } of catalog) {
       this.addresses.set(account.id, accountName(account));
-      for (const label of labels) this.names.set(`${account.id}:${label.id}`, singleLine(label.name));
+      for (const label of labels) this.names.set(`${account.id}:${label.id}`, singleLine(mailLabelName(label)));
     }
     return catalog;
   }

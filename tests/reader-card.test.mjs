@@ -88,6 +88,35 @@ function card({ items = [doc({ id: 'doc-handbook', title: 'Trail handbook' }), d
   return { document, phone, timers, calls, items, rows, row, button, click, status: () => document.getElementById('docs-status').textContent };
 }
 
+test('the phone Email filter displays and searches localized category names and toggles the saved ID', async () => {
+  const account = { id: 'fixture', short: 'F', address: 'fixture@example.com', ok: true };
+  const key = 'fixture:CATEGORY_SOCIAL';
+  const toggled = [];
+  i18n.setLang('fr');
+  try {
+    const c = card({ extra: {
+      modules: () => ({ offered: ['coding', 'email'], selected: 'email' }),
+      mailLabels: async () => [{ account, labels: [{ id: 'INBOX', name: 'Inbox', unread: 4 },
+        { id: 'CATEGORY_SOCIAL', name: 'Social', unread: 2 }, { id: 'Label_1', name: 'Field notes', unread: 0 }] }],
+      mailAccount: () => account.id,
+      selectedMailLabels: () => new Set([key]),
+      toggleMailLabel: async id => { toggled.push(id); },
+    } });
+    await c.phone.refreshLabels();
+    const rows = () => [...c.document.querySelectorAll('#mail-label-list label')];
+    assert.deepEqual(rows().map(row => row.textContent), ['Inbox (4)', 'Réseaux sociaux (2)', 'Field notes (0)']);
+    const search = c.document.getElementById('mail-label-search');
+    search.value = 'Réseaux';
+    search.dispatchEvent(new c.document.defaultView.Event('input'));
+    assert.deepEqual(rows().map(row => row.textContent), ['Réseaux sociaux (2)']);
+    const box = rows()[0].querySelector('input');
+    assert.equal(box.checked, true);
+    box.checked = false;
+    box.dispatchEvent(new c.document.defaultView.Event('change'));
+    assert.deepEqual(toggled, [key]);
+  } finally { i18n.setLang('en'); }
+});
+
 test('AI Chat Settings offers selects, honors saved and custom models, and masks API keys', async () => {
   const calls = [], available = [];
   const engines = [

@@ -314,6 +314,30 @@ test('the filter rows show their title whole beside the right label, and list ro
   assert.deepEqual(problems, []);
 });
 
+test('Gmail categories fit glasses picker rows and filter summaries in all nine languages', () => {
+  const labels = ['PERSONAL', 'PROMOTIONS', 'SOCIAL', 'UPDATES', 'FORUMS']
+    .map(id => ({ id: `CATEGORY_${id}`, name: id, unread: 999999999 }));
+  const account = { id: 'fixture', short: 'F', ok: true };
+  const picks = new Set(labels.map(label => `fixture:${label.id}`));
+  for (const lang of LANGS) inLang(lang, () => {
+    const [page] = mail.labelPickerPages([{ account, labels }], picks);
+    for (const [i, label] of labels.entries()) {
+      const name = mail.mailLabelName(label);
+      const row = page[i + 2].text;
+      assert.equal(row, `[x] ${name} (${label.unread})`);
+      assert.ok(within('Gmail category picker', lang, row, w(`> ${row}`), ROW));
+      assert.ok(bytes(row) <= list.COMPACT_ROW_BYTES, `${lang}: ${row}`);
+      for (const font of fine.FINE_FONTS) {
+        const layout = fine.fineListLayout(font);
+        assert.equal(fine.fineListTitle(row, layout.right - layout.itemX, font, false), row, `${lang} ${font}`);
+      }
+      const summary = mail.mailFilterColumn(`${name} +99`, 99);
+      assert.equal(summary, `[${name} +99]`, lang);
+      assert.ok(within('Gmail category filter summary', lang, summary, w(summary), RIGHT));
+    }
+  });
+});
+
 // The pickers' Sessions row (2026-11-30): all three choices with brackets on the current one,
 // 'Sessions: All [Orca] Outside Orca'. A native picker row is '> ' and the row, cut at 48 bytes
 // (main.ts compatibilityText); a pixel-font picker row starts at itemX and is cut with '…' at the

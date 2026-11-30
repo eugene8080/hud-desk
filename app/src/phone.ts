@@ -6,7 +6,7 @@ import { api, type ReaderCloudProxy, type ReaderConvertEngine, type ReaderEngine
 import { orcaAgents, hermesOffered, originThreads, originLabel, SESSION_ORIGINS, workspaceSections, toggleWorkspace, workspaceSummary, type SessionOrigin } from './filters';
 import { formatReset, RESET_MODES, type ResetMode } from './usage-reset';
 import { intlLocale, t as tr, type Key } from './i18n';
-import { accountName, matchesMailLabel, type AccountLabels } from './mail';
+import { accountName, mailLabelName, matchesMailLabel, type AccountLabels } from './mail';
 import { moduleLabel, type GlassModule } from './session-list';
 import { chatTime } from './chat';
 import { docActionLabel as actionLabel, docAsksFirst as asksFirst, readerKindLabel, readerTitle, choiceLabel, isConvertEngine, pdfEngineLabel, pdfSettingLabel, pdfSettingNote, cloudProxyLine, deleteFileNote, type DocAction, type LinkAction } from './reader-module';
@@ -834,12 +834,12 @@ export function createPhone(deps: PhoneDeps) {
     byId('mail-account-list').replaceChildren(...groups.map(({ account }) =>
       choice('mail-account', accountName(account), account.id === currentAccount, async () => { await deps.selectMailAccount(account.id); })));
     const rows = groups.filter(({ account }) => groups.length < 2 || account.id === currentAccount).flatMap(({ account, labels }) => {
-      const visible = labels.filter(label => matchesMailLabel(label.name, query));
+      const visible = labels.filter(label => matchesMailLabel(mailLabelName(label), query));
       if (query && !visible.length) return [];
       return [el('h5', 'section', accountName(account)), ...(!account.ok ? [el('p', 'muted', tr('mailUnavailable'))] : []),
         ...visible.map(label => {
           const key = `${account.id}:${label.id}`;
-          return checkbox(`${label.name} (${label.unread})`, chosen.has(key), async () => { await deps.toggleMailLabel(key); });
+          return checkbox(`${mailLabelName(label)} (${label.unread})`, chosen.has(key), async () => { await deps.toggleMailLabel(key); });
         })];
     });
     list.replaceChildren(...(rows.length ? rows : [el('p', 'muted', mailError ? tr('mailUnavailable') : mailGroups ? tr('mailNoMatches') : tr('refreshing'))]));

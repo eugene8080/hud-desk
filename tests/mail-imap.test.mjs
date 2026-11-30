@@ -233,6 +233,7 @@ test('Gmail IMAP uses Gmail IDs, labels and search, and preserves labels across 
   const labels = await h.labels();
   const work = labels.find(label => label.name === project);
   assert.deepEqual(labels.map(label => [label.name, label.unread]), [['Inbox', 0], [project, 1]]);
+  assert(labels.every(label => !label.id.startsWith('CATEGORY_')));
   const page = await h.threads('INBOX', '&size=1');
   assert.equal(page.hasMore, false); // The older read Inbox member is outside the metadata window.
   assert.equal(page.items[0].id, 'gt_99');
@@ -287,6 +288,7 @@ test('generic IMAP groups References across folders and restores each copy to it
   const sent = labels.find(row => row.name === 'Sent');
   const archive = labels.find(row => row.name === 'Archive');
   assert.deepEqual(labels.map(row => row.name), ['Inbox', 'Archive', project, 'Sent']);
+  assert(labels.every(label => !label.id.startsWith('CATEGORY_')));
   assert.equal(work.unread, 1);
   const page = await h.threads(`INBOX,fixture:${work.id},fixture:${sent.id}`, '&size=1');
   const [summary] = page.items;

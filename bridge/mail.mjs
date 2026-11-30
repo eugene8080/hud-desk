@@ -13,6 +13,14 @@ const string = value => typeof value === 'string' && value.trim().length > 0;
 const id = value => string(value) && ID.test(value);
 const dayMs = 86_400_000;
 const badRequest = () => new MailError('bad request', 400);
+const GMAIL_SYSTEM_LABELS = new Map([
+  ['INBOX', 'Inbox'],
+  ['CATEGORY_PERSONAL', 'Primary'],
+  ['CATEGORY_PROMOTIONS', 'Promotions'],
+  ['CATEGORY_SOCIAL', 'Social'],
+  ['CATEGORY_UPDATES', 'Updates'],
+  ['CATEGORY_FORUMS', 'Forums'],
+]);
 // Keyboard actions on a thread (Eugene, 2026-11-27). Each maps to one allowlisted Gmail call;
 // 'unarchive' and 'untrash' are the undo (z) of 'archive' and 'trash'.
 const ACTIONS = {
@@ -255,12 +263,20 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
     }, refreshMs);
     const labels = snapshot(async () => {
       const { labels = [] } = await gmail('GET', '/labels', { query: { fields: 'labels(id,name,type)' } });
-      const visible = labels.filter(label => label.id === 'INBOX' || label.type === 'user');
+      const ids = new Set(labels.map(label => label.id));
+      const system = [...GMAIL_SYSTEM_LABELS].filter(([id]) => ids.has(id)).map(([id, name]) => ({ id, name }));
+      const user = labels.filter(label => label.type === 'user' && !GMAIL_SYSTEM_LABELS.has(label.id))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      const visible = [...system, ...user];
       const counts = await Promise.all(visible.map(async label => {
-        const detail = await gmail('GET', `/labels/${label.id}`, { query: { fields: 'threadsUnread' } });
-        return { id: label.id, name: label.id === 'INBOX' ? 'Inbox' : label.name, unread: detail.threadsUnread ?? 0 };
+        const category = label.id !== 'INBOX' && GMAIL_SYSTEM_LABELS.has(label.id);
+        const fields = category ? 'threadsUnread,threadsTotal' : 'threadsUnread';
+        const detail = await gmail('GET', `/labels/${label.id}`, { query: { fields } });
+        // Zero unread can still mean a full category. Hide it only if Gmail confirms zero threads.
+        if (category && detail.threadsTotal === 0) return null;
+        return { id: label.id, name: label.name, unread: detail.threadsUnread ?? 0 };
       }));
-      return counts.sort((a, b) => a.id === 'INBOX' ? -1 : b.id === 'INBOX' ? 1 : a.name.localeCompare(b.name));
+      return counts.filter(label => label !== null);
     }, refreshMs);
     // Threads with a PDF attachment in the window (2026-11-30, Eugene: 'it's not obvious that the
     // emails ... have pdf attachments'): one read-only threads.list with Gmail's own filename:pdf search,

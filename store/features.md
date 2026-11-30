@@ -141,8 +141,9 @@ Rule for every agent: each beta release updates this file in the release commit:
   mailbox address and a click switches to the next one; the phone page has a choice per address.
   Each mailbox keeps its own label picks. A newly added mailbox starts with its Inbox.
 - Filter by Label on the glasses and the phone page (shared picks): the labels of the mailbox on
-  screen with unread counts, several at once. The phone has a type-to-narrow box; on the glasses,
-  hold to search by voice (labels containing every spoken word; double-click clears).
+  screen with unread counts, several at once. Gmail API accounts also offer available categories
+  after Inbox (Primary, Promotions, Social, Updates, Forums). Type to search on the phone or hold
+  to search by voice on the glasses. Labels must match every word. Double-click clears the search.
 - Threads read oldest to newest and open at the top of the newest message, which starts its own page
   (a one-message mail opens on page 1); quoted reply history is
   removed and hard-wrapped plain text is reflowed to the glasses' width.
