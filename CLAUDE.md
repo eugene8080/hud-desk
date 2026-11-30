@@ -67,6 +67,12 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC Eugene: 'the reader menu needs a refresh button to get new articles I think' -> added to
+the reader-bridge task (msg_696dd119df4c: Refresh row id 1001 in the glasses Reader list menu, a poll
+while the list shows, phone card re-read + Refresh button). He also said 'restart the bridge': no bridge
+code changed since the last restart (5dd9ba2; git log -- bridge/ empty), so a restart now changes
+nothing; his approval is used for the restart that the delete/refresh work needs once merged.
+
 2026-11-30 UTC Eugene: a Bloomberg article (he is signed in; Terminal user) loaded only its head in
 the Reader: the bridge fetches as an anonymous visitor, so the site serves its preview. Answer: send
 the page from the signed-in Chrome with the Send to HUD Desk bookmark (works in desktop Chrome; his
