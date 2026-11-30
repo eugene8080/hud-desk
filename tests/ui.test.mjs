@@ -789,6 +789,51 @@ function chatRecord(extra) {
 }
 const aiCaps = { voice: true, modules: ['ai', 'reader', 'chat', 'email', 'coding'], ai: ['local', 'claude'] };
 
+test('AI Chat opens on the first line of the latest answer in Native, including a short answer', async () => {
+  const fake = fakeAi([chatRecord({ history: [
+    { role: 'user', content: 'Earlier question' },
+    { role: 'assistant', content: 'Earlier answer' },
+    { role: 'user', content: 'Latest question' },
+    { role: 'assistant', content: 'Latest answer' },
+  ] })]);
+  const h = await moduleHarness({ capabilities: aiCaps, storage: { module: 'ai' }, ai: fake.api });
+  await h.pickRow(2);
+  assert.equal(container(h, 'body').content.trim(), '> Latest answer');
+  await h.scroll('up');
+  assert.match(container(h, 'body').content, /Latest question/);
+  await h.scroll('down');
+  assert.equal(container(h, 'body').content.trim(), '> Latest answer');
+});
+
+test('AI Chat Continue in Terminus opens at the start of a long reply with Markdown quotes', async () => {
+  const reply = ['First line of this answer', '> Quoted material', ...Array.from({ length: 36 }, (_, i) => `Reply line ${i + 1}`)].join('\n');
+  const fake = fakeAi([chatRecord({ history: [{ role: 'user', content: 'Earlier question' }, { role: 'assistant', content: reply }] })]);
+  const h = await moduleHarness({ capabilities: aiCaps, storage: { module: 'email', 'reader-text': 'terminus', 'reader-turn-bg': 'none' },
+    mail: mailFixture().fixture, ai: fake.api });
+  await h.pickRow(2);
+  await h.menu(1120);
+  await h.scroll('down'); await h.tap();
+  const { textWidth, rows } = fineExports.fineLayout('terminus');
+  const pages = textExports.readerPages('> ' + reply, fineExports.fineMeasure('terminus'), textWidth, rows, Infinity);
+  const tile = data => createHash('sha256').update(Buffer.from(data)).digest('hex');
+  const expected = page => tile(fineExports.renderFineScreen(page, 'terminus', { left: '', right: '' }, 15, 'none', true)[0]);
+  const visible = () => tile(h.images.findLast(image => image.containerName === 'fine-0').imageData);
+  assert.ok(pages.length > 1);
+  assert.equal(visible(), expected(pages[0]), 'the first tile shows the start of the answer');
+  await h.scroll('down');
+  assert.equal(visible(), expected(pages[1]), 'a swipe continues to the next page of the answer');
+});
+
+test('AI Chat with no answer yet opens on the last page of the pending question', async () => {
+  const pending = ['Question starts here', '> A quote in the question', ...Array.from({ length: 28 }, (_, i) => `Question line ${i + 1}`)].join('\n');
+  const fake = fakeAi([chatRecord({ working: true, elapsedSeconds: 1, pending })]);
+  const h = await moduleHarness({ capabilities: aiCaps, storage: { module: 'ai' }, ai: fake.api });
+  await h.pickRow(2);
+  const body = container(h, 'body').content;
+  assert.match(body, /Question line 28/);
+  assert.doesNotMatch(body, /Question starts here|A quote in the question/);
+});
+
 test('AI Chat follows Reader, lists New chat and titled sessions with provider and time, and opens source read-only', async () => {
   const mail = mailFixture();
   let readCalls = 0;
@@ -882,12 +927,15 @@ test('AI Chat shares voice review, Bluetooth keyboard and phone composer, with w
     { role: 'assistant', content: 'Top of reply.\n' + Array.from({ length: 17 }, (_, i) => 'Reply line ' + (i + 1)).join('\n') },
   ] });
   await poll();
-  assert.match(container(h, 'body').content, /Reply line 17/);
-  const end = container(h, 'body').content;
-  await h.scroll('up');
-  assert.notEqual(container(h, 'body').content, end);
+  assert.match(container(h, 'body').content, /^> Top of reply\./);
+  const first = container(h, 'body').content;
   await h.scroll('down');
-  assert.equal(container(h, 'body').content, end);
+  const end = container(h, 'body').content;
+  assert.match(end, /Reply line 17/);
+  await poll();
+  assert.equal(container(h, 'body').content, end, 'the same answer does not reposition a reader browsing its pages');
+  await h.scroll('up');
+  assert.equal(container(h, 'body').content, first);
   await h.key('r');
   await typeInto(h, 'reply-text', 'Keyboard question');
   await h.key('Enter', inField('reply-text')); await h.key('Enter');

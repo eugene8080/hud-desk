@@ -32,8 +32,15 @@ const errors = new Map<string, Key>([
 export const aiError = (code: string) => t(errors.get(code) ?? 'aiUnavailable');
 export const aiTurnFailure = (chat: AiDetail) => chat.error ? `${aiEngineName(chat.engine)}: ${aiError(chat.error)}` : '';
 export function aiTranscript(chat: AiDetail) {
-  const lines = chat.history.map(({ role, content }) => `${role === 'user' ? '/' : '>'} ${content}`);
-  if (chat.pending) lines.push('/ ' + chat.pending);
-  if (chat.error) lines.push(aiTurnFailure(chat));
-  return lines.join('\n\n');
+  let text = '';
+  let openingOffset: number | undefined;
+  for (const { role, content } of chat.history) {
+    if (text) text += '\n\n';
+    // Use the stored role so Markdown quotes inside a question or answer never become reply anchors.
+    if (role === 'assistant') openingOffset = text.length;
+    text += `${role === 'user' ? '/' : '>'} ${content}`;
+  }
+  if (chat.pending) text += (text ? '\n\n' : '') + '/ ' + chat.pending;
+  if (chat.error) text += (text ? '\n\n' : '') + aiTurnFailure(chat);
+  return { text, openingOffset };
 }
