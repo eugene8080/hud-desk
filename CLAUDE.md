@@ -76,6 +76,14 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC store texts for the public submission: store/description.txt (+ features.md block) AI Chat line now says
+'on its own or about a document, email or chat; web search optional' (1,977 chars; two phrases trimmed); review
+release notes unchanged (they already cover everything since 1.0.36). store/privacy-and-terms.md rewritten for
+Messaging, Reader (Wayback save publishes a capture; bookmark add-only key), AI Chat (cloud engines get the question,
+history and item text under the user's key; Ollama web search), self-host setup and pairing code; PDF re-rendered
+(3 pages, no private data). The portal keeps its wizard-generated PDF (Eugene: keep the contact phone and address).
+Category to change to Productivity in the portal (Eugene chose).
+
 2026-11-30 UTC public-repo scrub (Eugene chose 'Scrub the current files'; git history keeps older text): 24 tracked
 files changed: the bridge PC and tailnet names, IPs, work domain, personal mail, local user paths, the wiki
 project's name and the Marker/ASR venv paths became placeholders; contact names in docs, tests and examples

@@ -16,12 +16,12 @@ Messaging (Beeper: WhatsApp, Signal, Telegram and more):
 - Voice notes transcribed (Cantonese tuned). English under each line.
 
 Reader:
-- Paste a link or text on the phone, or drop PDF, text or Markdown files in a PC folder. Articles keep only their text.
+- Paste a link or text on the phone, or drop PDF, text or Markdown files in a PC folder.
 - PDFs convert locally, or with Claude or Codex if you choose. Opens where you stopped.
 
-AI Chat: ask Ollama, Claude, Codex, Cursor, Gemini or OpenRouter about a document, email or chat.
+AI Chat: ask Ollama, Claude, Codex, Cursor, Gemini or OpenRouter, on its own or about a document, email or chat; web search optional.
 
-Pictures in mail, chats and sessions: Original Picture, Zoom, AI Readout (a local AI describes it), AI Labels (printed text redrawn sharp).
+Pictures: Original Picture, Zoom, AI Readout (a local AI describes it), AI Labels (printed text redrawn sharp).
 
 Keyboard: Gmail and VS Code-style keys; ? lists them.
 
