@@ -81,8 +81,11 @@ at 360 px (zh/ja/ko word; en/es icon; fr/de/it tighter padding/title). After mer
 run failed 'macOS setup config updater preserves unrelated fields and is idempotent'
 (tests/setup-macos.test.mjs, spawns Git Bash); it passed 3/3 alone and the next two full runs (flaky
 under load; not fixed). 516 tests, 515 pass, 1 skipped by design (after the release edits); beta
-1.0.128 CLI verified 459,150 B; prototype build restored. NOT done: bridge restart for the PDF routes
-(ask Eugene); his first real WhatsApp PDF, mail PDF and phone picker try; phone header check.
+1.0.128 CLI verified 459,150 B; prototype build restored. Bridge restarted with his approval ('Yes,
+restart now'): old supervisor 70552/server 66840/whisper 68580 (+ a short-lived orca.exe child; ownership
+checked); new supervisor 68240, server 82508, whisper 13400 --vad; local and tailnet healthz 200;
+readerFiles and readerDelete true. NOT done: his first real WhatsApp PDF, mail PDF and phone picker
+try; phone header check.
 
 2026-11-30 UTC dispatched phone-header (dispatch ctx_605207b3ad47, task task_532f5b8bf59a, claude, child
 worktree). Eugene: 'the enable BT button can go next to the home button. so we can save a row. also just
