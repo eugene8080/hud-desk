@@ -198,7 +198,7 @@ export function mailColumns(thread: MailThread): SessionColumns {
   // Gutter marks (Eugene, 2026-11-26): '/' unread, '-' read (2026-11-27, was '--'); Coding uses
   // the same two marks (app/src/coding-read.ts). '*' stays for action rows such as Filter.
   return { marker: thread.unread ? '/' : '-', title: `${singleLine(thread.from)} - ${singleLine(thread.subject)}`,
-    // ' PDF' when the thread has a PDF attachment (2026-11-30), kept whole when the title is shortened.
+    // ' *PDF*' when the thread has a PDF attachment (2026-11-30), kept whole when the title is shortened.
     titleSuffix: withPdfMark('', thread.hasPdf), right: date, preserveSuffix: false };
 }
 

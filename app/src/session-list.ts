@@ -18,11 +18,13 @@ export function sessionRow(title: string, handle: string, agent: string, marker:
 // count '{3}' (Eugene, 2026-11-29); a long title is shortened before it.
 export type SessionColumns = { marker: string; title: string; right: string; busy?: boolean; handle?: string; preserveSuffix?: boolean; titleSuffix?: string };
 // The PDF mark on an Email or Chat row (Eugene, 2026-11-30: 'it's not obvious that the emails or WhatsApp
-// have pdf attachments? maybe that a pdf indicator to next to a session name'): ' PDF' after the title
-// and its unread count ('William Au{3} PDF'), part of titleSuffix, so a long title is shortened and the
-// mark stays whole. Plain ASCII: the native font and every pixel font draw it (a paperclip or an emoji
-// would fall back to the WebView font in the pixel fonts); the same in every language.
-export const PDF_MARK = 'PDF';
+// have pdf attachments? maybe that a pdf indicator to next to a session name'): ' *PDF*' after the title
+// and its unread count ('William Au{3} *PDF*'; Eugene, same day: 'should say William Au *PDF*'; the
+// asterisks are literal characters on the glasses, list rows are not Markdown), part of titleSuffix, so
+// a long title is shortened and the mark stays whole. Plain ASCII: the native font and every pixel font
+// draw it (a paperclip or an emoji would fall back to the WebView font in the pixel fonts); the same in
+// every language.
+export const PDF_MARK = '*PDF*';
 export const withPdfMark = (suffix: string, hasPdf?: boolean) => hasPdf ? `${suffix} ${PDF_MARK}` : suffix;
 export const sessionHeading = () => `HUD Desk ${__APP_VERSION__}`;
 // Row 0 cycles Coding, Email, Chat, Reader (the Reader, 2026-11-30), each after Coding only when the
