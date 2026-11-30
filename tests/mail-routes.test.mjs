@@ -12,7 +12,7 @@ const config = {
   windowDays: 30, refreshSeconds: 120,
 };
 
-function fixture() {
+function fixture(categories = []) {
   const now = Date.now();
   const calls = [];
   const unread = new Set(['newest', 'oldest']);
@@ -20,6 +20,7 @@ function fixture() {
     ['INBOX', ['newest', 'middle']],
     ['Label_2', ['newest', 'oldest']],
     ['Label_3', []],
+    ...categories,
   ]);
   const newestSubject = 'First synthetic subject';
   const mail = (id, offset, name, subject, membership = []) => ({
@@ -44,14 +45,16 @@ function fixture() {
       { id: 'SENT', type: 'system', name: 'SENT' },
       { id: 'INBOX', type: 'system', name: 'INBOX' },
       { id: 'Label_3', type: 'user', name: 'A fixture' },
+      ...categories.map(([id]) => ({ id, type: 'system', name: id })),
     ] });
     if (route.startsWith('/labels/')) {
       const members = labels.get(route.split('/').at(-1)) ?? [];
-      return Response.json({ threadsUnread: members.filter(id => unread.has(id)).length });
+      return Response.json({ threadsTotal: members.length, threadsUnread: members.filter(id => unread.has(id)).length });
     }
     if (route === '/threads') {
       const label = searchParams.get('labelIds');
       if (label === 'UNREAD') return Response.json({ threads: [...unread].map(id => ({ id })) });
+      if (searchParams.get('q') === 'newer_than:30d filename:pdf') return Response.json({});
       assert.equal(searchParams.get('q'), 'newer_than:30d');
       const ids = label ? labels.get(label) : ['newest', 'middle', 'oldest'];
       if (!label && !searchParams.has('pageToken')) {
@@ -189,6 +192,44 @@ test('Mail unions and pages labels in newest-first order, fetches visible header
   assert.equal(updated.items[0].unread, false);
   assert.equal(updated.unread, 1);
   assert.equal((await get('/api/mail/labels?account=work')).data[0].unread, 0);
+});
+
+test('Gmail categories follow Inbox in Gmail picker order and filter threads by their system ID', async t => {
+  const example = fixture([
+    ['CATEGORY_FORUMS', ['middle']], ['CATEGORY_SOCIAL', ['oldest']], ['CATEGORY_UPDATES', ['middle']],
+    ['CATEGORY_PROMOTIONS', ['oldest', 'middle']], ['CATEGORY_PERSONAL', ['newest']],
+  ]);
+  const get = await serve(t, config, example);
+  assert.deepEqual((await get('/api/mail/labels?account=work')).data, [
+    { id: 'INBOX', name: 'Inbox', unread: 1 },
+    { id: 'CATEGORY_PERSONAL', name: 'Primary', unread: 1 },
+    { id: 'CATEGORY_PROMOTIONS', name: 'Promotions', unread: 1 },
+    { id: 'CATEGORY_SOCIAL', name: 'Social', unread: 1 },
+    { id: 'CATEGORY_UPDATES', name: 'Updates', unread: 0 },
+    { id: 'CATEGORY_FORUMS', name: 'Forums', unread: 0 },
+    { id: 'Label_3', name: 'A fixture', unread: 0 },
+    { id: 'Label_2', name: 'Z fixture', unread: 2 },
+  ]);
+  const { status, data } = await get('/api/mail/threads?filter=work:CATEGORY_PROMOTIONS&size=1');
+  assert.equal(status, 200);
+  assert.deepEqual(data.items.map(item => item.id), ['middle']);
+  assert.deepEqual([data.unread, data.total, data.totalExact, data.hasMore], [1, 2, true, true]);
+  const { data: second } = await get('/api/mail/threads?filter=work:CATEGORY_PROMOTIONS&size=1&page=1');
+  assert.deepEqual(second.items.map(item => item.id), ['oldest']);
+  assert(example.calls.some(call => call.route === '/threads' && call.searchParams.get('labelIds') === 'CATEGORY_PROMOTIONS'));
+  assert(example.calls.some(call => call.route === '/labels/CATEGORY_PROMOTIONS' && call.searchParams.get('fields') === 'threadsUnread,threadsTotal'));
+  assert(example.calls.filter(call => call.route.startsWith('/labels') || call.route.startsWith('/threads')).every(call => call.method === 'GET'));
+});
+
+test('Gmail category visibility skips absent labels and explicit zero totals', async t => {
+  const example = fixture([['CATEGORY_SOCIAL', []], ['CATEGORY_FORUMS', ['middle']], ['CATEGORY_UPDATES', ['middle']]]);
+  const get = await serve(t, config, { ...example, transport: (url, options) => {
+    if (new URL(url).pathname.endsWith('/labels/CATEGORY_UPDATES')) return Response.json({ threadsUnread: 0 });
+    return example.transport(url, options);
+  } });
+  const { data } = await get('/api/mail/labels?account=work');
+  assert.deepEqual(data.map(label => label.id), ['INBOX', 'CATEGORY_UPDATES', 'CATEGORY_FORUMS', 'Label_3', 'Label_2']);
+  assert(!example.calls.some(call => call.route === '/labels/CATEGORY_PERSONAL'));
 });
 
 // Gmail answers 204 No Content (no body) for threads.list with a fields mask when the label has no

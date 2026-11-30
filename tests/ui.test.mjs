@@ -2023,6 +2023,36 @@ test('one mailbox keeps its address as a plain heading in the picker', async () 
   assert.equal(container(h, 'body').content.split('\n')[1], 'work@example.test');
 });
 
+test('the Gmail category catalog preserves saved labels and reloads category picks by ID', async () => {
+  const { fixture, requests } = mailFixture();
+  const labels = await fixture.labels();
+  const category = { id: 'CATEGORY_SOCIAL', name: 'Social', unread: 2 };
+  fixture.labels = async () => [labels[0], category, ...labels.slice(1)];
+  fixture.threads = async (filter, page, size) => {
+    requests.push({ filter: [...filter], page, size });
+    return { items: [{ account: 'work', id: 'thread', from: 'Example', subject: 'Test offer', date: Date.now(), unread: true, count: 1 }],
+      unread: 1, loading: false, total: 1, totalExact: true, hasMore: false, size };
+  };
+  const settings = { capabilities: { modules: ['coding', 'email'] }, mail: fixture };
+  const storage = { module: 'email', lang: 'fr', 'mail-labels': '["work:Label_1"]' };
+  try {
+    const h = await moduleHarness({ ...settings, storage });
+    assert.deepEqual(requests.at(-1).filter, ['work:Label_1']);
+    assert.equal(h.storage.get('mail-labels'), storage['mail-labels']);
+    await h.pickRow(1);
+    assert.match(container(h, 'body').content, /\[ \] Réseaux sociaux \(2\)\n.*\[x\] Bulletins/);
+    await h.phone().toggleMailLabel('work:Label_1');
+    await h.phone().toggleMailLabel(`work:${category.id}`);
+    const saved = h.storage.get('mail-labels');
+    assert.equal(saved, '["work:CATEGORY_SOCIAL"]');
+    const reopened = await moduleHarness({ ...settings, storage: { ...storage, 'mail-labels': saved } });
+    assert.deepEqual(requests.at(-1).filter, ['work:CATEGORY_SOCIAL']);
+    assert.match(container(reopened, 'menu-right').content, /\[Réseaux sociaux\]/);
+    assert.match(container(reopened, 'head').content, /^\[E-mail 1\]/i);
+    assert.match(container(reopened, 'menu-count').content, /1-1 sur 1/);
+  } finally { i18nExports.setLang('en'); }
+});
+
 test('label search ignores case, numbering and punctuation and requires every word', () => {
   const { matchesMailLabel } = mailModule({});
   assert.equal(matchesMailLabel('6. FIELD—NOTES / Updates', 'notes, FIELD!'), true);

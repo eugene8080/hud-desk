@@ -42,7 +42,7 @@ Open the consent URL printed in the terminal and sign in to the configured mailb
 | --- | --- |
 | `GET /api/capabilities` | Voice support and `modules`. Coding is always listed. A valid mail block adds Email. |
 | `GET /api/mail/accounts` | Account aliases and connection status. |
-| `GET /api/mail/labels?account=work` | Inbox first, then user labels by name. Counts come from Gmail's `threadsUnread`. |
+| `GET /api/mail/labels?account=work` | For Gmail API accounts, Inbox first, then available categories (Primary, Promotions, Social, Updates and Forums), then user labels by name. Counts come from Gmail's `threadsUnread`. Categories with a reported `threadsTotal` of zero are omitted. IMAP lists its mailbox labels or folders. |
 | `GET /api/mail/threads?filter=work:INBOX,work:Label_123&page=0&size=8` | Union of the chosen labels, deduplicated by account and thread. Includes newest-first summaries, `hasMore`, the total unread in the configured window, `total` (the threads of the filter in the window: every thread the list can page through) and `totalExact` (false while the thread order or a label index is still loading; `total` is then the count loaded so far). Pages start at 0 and sizes default to 8 and cap at 20. An item has `hasPdf: true` when the thread has a PDF attachment (2026-11-30; absent otherwise); the glasses show ` *PDF*` after the row's title (below). |
 | `GET /api/mail/thread?account=work&id=<thread-id>` | Thread subject and cleaned plain-text messages, oldest first. This operation only reads. |
 | `POST /api/mail/read` with `{"account":"work","threadId":"<thread-id>"}` | Clears UNREAD on the entire thread and returns `{"ok":true}`. Repeating the operation is safe. |
@@ -95,7 +95,9 @@ days (30 on the bridge PC), so that total is the window's thread count, not the 
 loading its id lists, and with a bridge before 2026-11-30 (no total), row 0 shows `1-8 of many`. The next row
 opens the label picker. It defaults to Inbox,
 shows each account with the unread counts for its labels, and saves multiple
-selections. Done returns to the list.
+selections. Gmail API categories appear after Inbox on the glasses and phone,
+with names in the app's language. The lists and their totals use the same
+date window for categories as for other labels. Done returns to the list.
 
 When voice is available, hold in the label picker and speak. The voice page
 shows a live caption. Release to apply the search and return to the picker.
