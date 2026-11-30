@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-30. Current beta: **1.0.119**. Public: **1.0.36**.
+Updated: 2026-11-30. Current beta: **1.0.120**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -78,6 +78,12 @@ Rule for every agent: each beta release updates this file in the release commit:
   The 1px frame puts consecutive messages of yours in one frame.
   Native text has no background option in the SDK.
 - Keeps loading with the phone screen off.
+- List font (1.0.120): the module lists (Coding, Email, Chat, Reader) and their pickers can use any
+  reader font instead of Native text, chosen with 'Font: <name>' at the end of every list's
+  long-press menu (Compare fonts); separate from the reader's font, Native by default. More rows fit
+  (Native 10, Terminus 6x12 22, Scientifica 5x11 24; Chat and Reader stay at 8 a page). A cursor move
+  redraws one picture tile (two across the middle), so it is slower than Native text (simulator
+  about 11 ms against 3 ms; on G2 estimated about 2x); the busy dot steps every second in pixel lists.
 - Menus in English, 简体中文, 繁體中文, Français, Deutsch, Italiano, 日本語, 한국어 and Español, the
   languages of Even's own app (1.0.118). The phone's Settings > Language starts with Automatic
   (follows the phone's language); a saved English or Japanese stays. Chat days and Usage times
@@ -283,5 +289,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Chats (Beeper: WhatsApp, Signal, 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.119: Reader, the fourth module: paste a link or text on the phone, or drop PDF, text and Markdown files in the HUD Desk Reader folder on your PC. Articles keep only their text; PDFs convert with Marker or their own text, or with Claude or Codex when you choose. Documents open where you stopped.
+1.0.120: The lists can use the pixel fonts too: long-press a list and pick Font. Up to 24 rows a page instead of 10. Native stays the default, and the reading font is set separately. Moving the cursor is a little slower in a pixel font.
 <!-- whatsnew:end -->

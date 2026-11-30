@@ -67,6 +67,22 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC beta 1.0.120: worker list-fonts (dispatch ctx_0fab08eda3ef, task task_7d7eb76e657f;
+197368a + merge a2a74a1, merged 17739ed; report list-fonts/.local/list-fonts/report.md, archived to
+.local/worktrees when the worktree closes). Eugene: 'the main menu also gets the same option of fonts
+as the sessions themselves ... add the font selection to the main menu's context menu too'. List font
+'list-text', separate from the reader font, Native default; Coding, Email, Chat, Reader lists and the
+agent/workspace/label/network pickers drawn as the reader's four tiles, rows from y 144 (Native 10,
+Terminus 6x12 22, Scientifica 5x11 24 rows); 'Font: <name>' (id 1004) ends every module list menu
+(widest 208 px, fr). Worker asked (pixel move > 2x native); coordinator chose its option B: busy dot
+every 1 s in pixel lists (PIXEL_LIST_DOT_MS; 0 = still mark), pending dot writes dropped on a swipe.
+Simulator median/worst ms per slow swipe: Native 2.8/5.6, Terminus 11.0/20.2, Scientifica 11.3/23.4;
+page turn 8.3 vs 47 ms; G2 estimate ~2.2x native per move (from published host-call timings, not
+measured). 427 tests, 426 pass, 1 skipped by design (after the release edits), build pass; beta
+1.0.120 CLI verified 444,058 B; prototype build restored. NOT done:
+G2 check (decides whether B or a still mark), a phone control for the list font, Chat/Reader page
+size (8, bridge-fixed).
+
 2026-11-30 UTC beta 1.0.119: the Reader. Workers reader-bridge (dispatch ctx_01f3d3073106; 36f15ef,
 merged 04a0148; report .local of its worktree: reader-bridge-report.md) and reader-app
 (ctx_c40bb748ed78; e224266, merged 2692f98; report reader-app/.local/reader-app/report.md). Bridge:
