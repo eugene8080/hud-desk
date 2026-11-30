@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-30. Current beta: **1.0.132**. Public: **1.0.36**.
+Updated: 2026-11-30. Current beta: **1.0.133**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -183,6 +183,12 @@ Rule for every agent: each beta release updates this file in the release commit:
   Every PDF says what converted it: 'Marker (local)', 'Text layer (local)', 'Claude (cloud)',
   'Codex (cloud)', or 'Waiting for a choice'. One 'Convert…' row opens a choice page (local first,
   the cursor on a local engine); the same page answers 'Ask each time'.
+- 1.0.133: the Reader list shows the method: '[PDF|Marker|09:04]' in pixel Menu fonts, '[PDF|Marker]'
+  in Native (no room for the time). Converting again adds a new version next to the old one instead of
+  replacing it (versions share the source PDF; Delete takes one version; a folder file goes to the
+  Recycle Bin only with the last). Claude and Codex conversions go through the proxy set for the
+  bridge (reader.cloudProxy, else the proxy in Claude Code's settings), checked before each run; when
+  it does not answer, the PDF waits ('proxy not reachable') and is never sent directly.
 - Delete (1.0.127): hold on a document (or on a row of the Reader list), or Delete in the long-press
   menu, opens a Yes/No screen (No first); on the phone, Delete turns into 'Yes, delete' / 'No'. The
   document leaves the library on the PC, so the glasses and phone both drop it; a folder file goes to
@@ -330,5 +336,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Chats (Beeper: WhatsApp, Signal, 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.132: Choose how PDFs are converted: Local (free, the default), PDF text only, Ask each time, or Claude / Codex (cloud, your plan). Every PDF shows what converted it, and Convert… lists each method as local or cloud. Needs the updated bridge.
+1.0.133: The Reader list shows which method made each PDF's text ([PDF|Marker|09:04]). Converting again keeps the old version and adds the new one. Claude and Codex conversions go through your proxy and never directly. Needs the updated bridge.
 <!-- whatsnew:end -->

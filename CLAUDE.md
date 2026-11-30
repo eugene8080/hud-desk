@@ -67,6 +67,21 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC beta 1.0.133: pdf-engine follow-ups (ctx_ea002d123376; 6cee5c8 column, bd96bf5 proxy +
+versions, head bf45810; merged d9965ff; report pdf-engine/.local/pdf-engine/report-column-proxy-
+versions.md). Column '[PDF|Marker|09:04]' in pixel Menu fonts, '[PDF|Marker]' in Native (all nine
+languages drop the time in Native under Eugene's rule; widest pixel fr 229 of 242 px). Cloud proxy:
+reader.cloudProxy, else Claude Code settings.json env HTTPS/ALL/HTTP_PROXY, else none; set in the child
+env of Claude and Codex with NO_PROXY loopback; 3 s TCP check refuses the run ('proxy not reachable',
+never direct); capability readerCloudProxy; PSCAP11 resolves 127.0.0.1:18889 from Claude Code's
+settings. Versions: converting a PDF that has text adds a document (pdfId shared); Delete takes one
+version; the folder file / stored PDF goes only with the last. Fetch again / Save to Wayback still
+replace an article's text. After merging, one full run failed at file level in
+tests/reader-page.test.mjs (14/14 alone twice; two later full runs 590 tests, 589 pass): a third
+load-flaky file today with relay.test.mjs and setup-macos.test.mjs (not fixed). Beta 1.0.133 CLI verified
+468,343 B (tests after the release edits 590/589/1 skipped); prototype build restored. NOT done: bridge
+restart for the proxy and versions (ask).
+
 2026-11-30 UTC AI chat (Eugene: 'can we add a AI Chat feature to the context menu of the doc
 reader/email? ... let's chat about it first before executing'). Coordinator proposed; his decisions:
 '1. (a) but I want local AI, Claude, codex, cursor, openrouter (so that people can simply enter the API
