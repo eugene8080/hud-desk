@@ -159,7 +159,7 @@ export function clipboardCommand(context) {
   return null;
 }
 
-// PSCAP11's own AI routing file (pc-settings). Windows-only; null elsewhere, and
+// the bridge PC's own AI routing file (pc-settings). Windows-only; null elsewhere, and
 // callers treat null as "no proxy route configured".
 export function aiRouteFile(context) {
   const { platform, env, path } = ctxOf(context);

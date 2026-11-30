@@ -193,7 +193,7 @@ G2 validation pending. See docs/session-reader.md for provider/source limitation
 
 2026-11-02 update availability report: user cannot see the1.0.6 update and has
 not checked the new menu on G2. CLI recheck confirms version1.0.6 assigned beta,
-signed account eugene8080@gmail.com, tester roster still Invited. Earlier user
+signed account <personal Gmail>, tester roster still Invited. Earlier user
 acceptance/installations do not resolve that server mismatch; do not dismiss it
 as proven cosmetic. App listing was renamed Orca Glass (without Windows).
 Asked user to reopen phone app and report Me→Beta tester listing/details version.
@@ -291,7 +291,7 @@ one full-text send, lost-history fallback and rejected-upload retry.
 
 Version 1.0.2 is packaged in ignored `.local/orca-glass-1.0.2.ehpk`.
 38 automated tests, beta packing, ordinary build and doctor passed.
-2026-11-02: signed in as eugene8080@gmail.com; registered
+2026-11-02: signed in as <personal Gmail>; registered
 `com.eugene8080.orcaglass`, uploaded version 1.0.2 (45,776 bytes), and
 promoted it to beta. Server listing confirms channels=[beta]. User confirmed
 accepting the tester invitation; their phone screenshot shows Orca Glass Windows
@@ -301,7 +301,7 @@ unverified. No public submission or publication performed.
 
 ## Stable bridge
 
-Beta builds connect to `https://pscap11.tailf91bf7.ts.net:8443`, explicitly
+Beta builds connect to `https://<pc>.<tailnet>.ts.net:8443`, explicitly
 allowed by `app/app.json`. Phone Tailscale must be connected to the same tailnet.
 The existing signed Quick Tunnel discovery remains available in prototype builds.
 Beta packages contain no pairing credential. Enter the existing connection code
@@ -320,7 +320,7 @@ automatic sign-in startup is configured below. To remove only this proxy:
 
 ## Windows automatic startup
 
-2026-11-02: registered Task Scheduler task **HUD Desk Bridge** for PSCAP11's
+2026-11-02: registered Task Scheduler task **HUD Desk Bridge** for the bridge PC's
 `eugen` user, triggered at that user's Windows sign-in. It runs PowerShell and the
 existing bridge/tunnel supervisor hidden, with normal user privileges, no stored
 password, no execution time limit, and no battery restriction. Failure recovery

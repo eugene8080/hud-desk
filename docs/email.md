@@ -54,7 +54,7 @@ Open the consent URL printed in the terminal and sign in to the configured mailb
 
 The bridge uses paged Gmail thread ID lists for label membership, ordering and unread totals. It loads From, Subject and Date metadata only for the visible E1 page and fetches bodies on explicit open. When configured for multiple accounts, it also reads dates for candidates to merge mailbox orderings. The per-account snapshots refresh in the background after first use. A cold list waits up to about three seconds before returning cached results. A successful mark-read clears the unread flag and count in memory immediately.
 
-**PDF mark on list rows (2026-11-30).** Eugene: "it's not obvious that the emails or WhatsApp have pdf attachments? maybe that a pdf indicator to next to a session name on the email and chat menus". The list items carry `hasPdf: true`; the app draws ` *PDF*` after `from - subject` (Eugene, same day: "should say William Au *PDF*"; the asterisks are literal characters on the glasses, not Markdown) (`titleSuffix`, so a long title is shortened and the mark stays whole, in the native font and every pixel Menu font; plain ASCII, the same in every language).
+**PDF mark on list rows (2026-11-30).** Eugene: "it's not obvious that the emails or WhatsApp have pdf attachments? maybe that a pdf indicator to next to a session name on the email and chat menus". The list items carry `hasPdf: true`; the app draws ` *PDF*` after `from - subject` (Eugene, same day: "should say Sam Lee *PDF*"; the asterisks are literal characters on the glasses, not Markdown) (`titleSuffix`, so a long title is shortened and the mark stays whole, in the native font and every pixel Menu font; plain ASCII, the same in every language).
 
 - Gmail: one extra read-only `GET /threads` (already allowlisted; no new GET) with `q=newer_than:<windowDays>d filename:pdf` and `fields=threads(id),nextPageToken`, paged like the other id lists, per account. It refreshes with the other snapshots (`refreshSeconds`, 120 s), so the cost is one ids-only request a page of 500 per account every two minutes while Email is in use, whatever the number of labels or pages read. A listed thread is marked when its id is in that set. It is read in parallel with the other lists within the cold wait and never makes a page `loading`; when it has not answered yet, or failed, rows have no mark. Gmail's `filename:pdf` matches attachments named `.pdf`; a PDF sent under another name is not marked.
 - IMAP: the listing FETCH asks for `BODYSTRUCTURE` with the envelope (the same round trip, a few hundred bytes more a message). A thread is marked when one of its messages has an `application/pdf` part or a part whose file name ends `.pdf`.
@@ -90,7 +90,7 @@ shown list appears from its cached rows and refreshes in place, keeping the
 cursor on the same row while it exists. Row 0 (2026-11-30) reads `[Email 388]  HUD Desk 1.0.x  1-8 of 56`:
 the unread threads of the selected labels on the button (none when nothing is unread), and on the
 right the threads on this page and how many the list holds. Email lists the last `mail.windowDays`
-days (30 on PSCAP11), so that total is the window's thread count, not the whole label (Gmail's
+days (30 on the bridge PC), so that total is the window's thread count, not the whole label (Gmail's
 `threadsTotal` counts all time and the list could never page that far). While the bridge is still
 loading its id lists, and with a bridge before 2026-11-30 (no total), row 0 shows `1-8 of many`. The next row
 opens the label picker. It defaults to Inbox,

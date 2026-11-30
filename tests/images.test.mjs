@@ -64,7 +64,7 @@ test('mail HTML: <img> tags are read in order, placed as markers, tracking pixel
 });
 
 test('remote pictures: private, loopback, tailnet and link-local addresses are refused; only https on 443', async () => {
-  for (const address of ['127.0.0.1', '10.1.2.3', '172.20.0.1', '192.168.1.10', '100.65.128.14', '169.254.1.1', '0.0.0.0',
+  for (const address of ['127.0.0.1', '10.1.2.3', '172.20.0.1', '192.168.1.10', '100.64.0.10', '169.254.1.1', '0.0.0.0',
     '::1', 'fd7a:115c:a1e0::1', 'fe80::1', '::ffff:192.168.1.1', '224.0.0.1']) assert.equal(privateAddress(address), true, address);
   for (const address of ['8.8.8.8', '151.101.1.69', '2606:4700::6810:84e5']) assert.equal(privateAddress(address), false, address);
   for (const url of ['http://cdn.example.test/a.png', 'https://cdn.example.test:8443/a.png', 'https://127.0.0.1/a.png',

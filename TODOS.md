@@ -8,6 +8,21 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
+- [ ] **Queued by Eugene (2026-11-30, 'don't do this now but queue it for later'):**
+  1. **Email: Gmail categories as filters.** Primary, Promotions, Social, Updates, Forums, as in the Gmail app's
+     drawer (Gmail system labels CATEGORY_PERSONAL, CATEGORY_PROMOTIONS, CATEGORY_SOCIAL, CATEGORY_UPDATES,
+     CATEGORY_FORUMS), in the glasses Filter by Label picker and the phone, with their unread counts. IMAP
+     mailboxes have no categories: hide the rows there.
+  2. **Email: Yahoo and Outlook.** Yahoo works today through the IMAP/SMTP provider with an app password (check
+     and document it); Outlook.com / Microsoft 365 needs Microsoft OAuth (docs/email-providers.md: not done).
+  3. **Phone Settings: choose the AI for the other AI features.** Today Messaging translation, AI Readout and AI
+     Labels always use the local Ollama model (translationModel / visionModel). Add a choice per feature between
+     the local model and the engines that already have keys or logins (Gemini, OpenRouter; Claude, Codex, Cursor
+     where they can take a picture), through the cloud proxy, with the same 'cloud only when chosen' wording.
+     Other AI already in the app: PDF conversion (has its own engine setting: Marker, text layer, Claude,
+     Codex), AI Chat (engine per chat), voice input (Whisper, local) and Cantonese voice notes (FunASR, local):
+     ask Eugene whether those should join the same setting.
+
 - [ ] **Intermittent test (2026-11-27):** `tests/local-agents.test.mjs` fails about one full
   `npm test` run in three with a file-level 'test failed' (no subtest named); it passes 6/6 when run
   alone. Likely an async leak or timing under parallel load. Not investigated yet.
@@ -60,7 +75,7 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   other options. Consent done, bridge restarted (supervisor 43672, server 52048); both mailboxes read
   live. G2 check of 1.0.62 pending. Workers: reader highlight + font removal, Chat (Beeper token
   from Eugene needed), global Cursor tab names (pc-settings). Open question from Eugene: Email when
-  PSCAP11 is off (options in the 2026-11-26 reply; no decision yet).
+  the bridge PC is off (options in the 2026-11-26 reply; no decision yet).
   2026-11-26 Eugene: voice works on G2 (1.0.61). Beta 1.0.62: [Coding]/[Email] row 0, address
   headings, Filter by email address (phone + glasses picker), account letters. Personal account in
   config; waits on Eugene's consent (scripts/mail-auth.mjs --account personal) and a bridge restart

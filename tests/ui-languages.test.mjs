@@ -554,7 +554,7 @@ test('the PDF mark stays whole after the title and its unread count, beside the 
   const problems = [];
   const zone = 'UTC';
   const now = Date.parse('2026-11-30T12:00:00Z');
-  const longTitle = 'William Au and the harbour committee, winter planning group for the ferries';
+  const longTitle = 'Sam Lee and the harbour committee, winter planning group for the ferries';
   for (const lang of LANGS) inLang(lang, () => {
     for (const days of [0, 1, 3, 9]) {
       const item = { id: 'c', title: longTitle, network: 'Messenger', unread: true, unreadCount: 99, hasPdf: true, date: now - days * 86_400_000 };
@@ -573,7 +573,7 @@ test('the PDF mark stays whole after the title and its unread count, beside the 
       }
     }
     // Email: the mark alone; no mark without a PDF.
-    const mailRow = mail.mailColumns({ account: 'work', id: 't', from: 'Wesley Harbour Office', subject: 'The winter timetable and the harbour map for every ferry', date: now, unread: false, count: 1, hasPdf: true });
+    const mailRow = mail.mailColumns({ account: 'work', id: 't', from: 'Harbour Office', subject: 'The winter timetable and the harbour map for every ferry', date: now, unread: false, count: 1, hasPdf: true });
     if (mailRow.titleSuffix !== ' *PDF*' || !list.menuNativeText([mailRow]).endsWith(' *PDF*')) problems.push(`${lang}: mail '${list.menuNativeText([mailRow])}'`);
     if (mail.mailColumns({ account: 'work', id: 't', from: 'A', subject: 'B', date: now, unread: false, count: 1 }).titleSuffix) problems.push(`${lang}: mail mark without a PDF`);
     if (chat.chatColumns({ id: 'c', title: 'Plain', network: 'Signal', unread: true, unreadCount: 2, date: now }, { now, zone }).titleSuffix !== '{2}') problems.push(`${lang}: chat mark without a PDF`);

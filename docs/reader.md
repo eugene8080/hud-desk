@@ -20,9 +20,9 @@ part of the app (`app/src`), built against the [Bridge API](#bridge-api) below.
      On Windows this is the Documents *known folder* from the registry
      (`HKCU\...\Explorer\User Shell Folders\Personal`), which follows a redirection to OneDrive or
      elsewhere. On macOS it is `~/Documents/HUD Desk Reader`.
-   - On PSCAP11 (checked 2026-11-30) the Documents known folder is redirected to
-     `D:\eugen\OneDrive\Onenote Links`, so the default would be
-     `D:\eugen\OneDrive\Onenote Links\HUD Desk Reader`. Set `reader.folder` to choose another one.
+   - On the bridge PC (checked 2026-11-30) the Documents known folder is redirected to
+     `%OneDrive%\Onenote Links`, so the default would be
+     `%OneDrive%\Onenote Links\HUD Desk Reader`. Set `reader.folder` to choose another one.
    - The bridge watches the folder (`fs.watch`, recursive) and also scans it every 60 seconds in case
      an event was missed.
    - A changed file is converted again (same document, reading position kept in proportion).
@@ -388,7 +388,7 @@ Codex has no proxy in `~/.codex/config.toml`. So the bridge now sets the proxy i
   else the `env` block of Claude Code's `settings.json` (`CLAUDE_CONFIG_DIR`, else `~/.claude`):
   `HTTPS_PROXY`, then `ALL_PROXY`, then `HTTP_PROXY` (an http(s) URL only); else none (direct). Read
   again at most every 30 s. A `reader.cloudProxy` that is not an http(s) URL blocks Claude and Codex
-  (*reader.cloudProxy is not an http(s) URL*) rather than going direct. On PSCAP11 (checked read-only
+  (*reader.cloudProxy is not an http(s) URL*) rather than going direct. On the bridge PC (checked read-only
   2026-11-30): no `reader.cloudProxy`, so the runs use `127.0.0.1:18889` from Claude Code's settings.
 - **How:** the child environment of every Claude and every Codex run gets `HTTPS_PROXY`, `HTTP_PROXY`,
   `ALL_PROXY` (and the lower-case names) set to it, and `NO_PROXY=localhost,127.0.0.1,::1`, so it does
@@ -420,7 +420,7 @@ Codex has no proxy in `~/.codex/config.toml`. So the bridge now sets the proxy i
   with *scanned PDF: no text layer* (unless Marker is set up, because Marker reads scans).
 - **Marker** (local, `marker_single <pdf> --output_dir <dir> --output_format markdown
   --disable_image_extraction --disable_tqdm`, no `--use_llm`): 10-minute limit. Measured 2026-11-30
-  on PSCAP11 with Eugene's Marker 1.10.2 (`D:\dev\posangwiki\venv`) on a synthetic 2-page PDF:
+  on the bridge PC with Eugene's Marker 1.10.2 (`<marker venv>`) on a synthetic 2-page PDF:
   `--help` check 8.4 s; conversion 29.8 s, again 26.7 s (most of it is loading the models, once
   per document).
 - **Claude Code or Codex, only when you choose it**: for one document (`POST /api/reader/convert`), or
@@ -513,7 +513,7 @@ host (and its original's host for a snapshot), never the path's query or any tex
   "reader": {
     "enabled": true,
     "folder": "D:\\Reader",
-    "markerPath": "D:\\dev\\posangwiki\\venv\\Scripts\\marker_single.exe",
+    "markerPath": "<marker venv>\\Scripts\\marker_single.exe",
     "claude": true,
     "codex": true,
     "claudeModel": "sonnet",

@@ -115,7 +115,7 @@ Verified feature path/local/origin branch absent and main dependencies intact.
 No live provider input or public-channel change. User screenshot remains untouched.
 
 2026-11-04 workspace-filter feature is isolated in Orca child worktree
-C:/Users/eugen/orca/workspaces/orca-glass/workspace-filter on feature/workspace-filter,
+%USERPROFILE%/orca/workspaces/orca-glass/workspace-filter on feature/workspace-filter,
 based on windows-android-codex984ddbd. User requests a second session-list row
 Filter by Workspace, multi-selection [x]/[ ], and right labels [workspace/Agent].
 Implemented native text picker with Done/All workspaces and five workspace rows

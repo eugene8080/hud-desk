@@ -10,6 +10,7 @@ tunnel/current-url
 bridge/.topic
 bridge/config.local.json
 INTERNAL.md
+CLAUDE.local.md
 store/review-*/
 store/screenshots/review-*/
 .env

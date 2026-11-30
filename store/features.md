@@ -153,7 +153,7 @@ Rule for every agent: each beta release updates this file in the release commit:
 - Chats from the networks Beeper Desktop connects (WhatsApp, Signal, Telegram, ...), eight a page,
   most recent first, `/` unread and `-` read, unread chats counted on row 0. Each row as in WhatsApp
   Desktop (1.0.113): the unread count after the name, then the time today, Yesterday, the weekday up
-  to a week back, else the date, with the chat app: `EvryMan{3} [22:17|WhatsApp]`, in the phone's time zone (1.0.115).
+  to a week back, else the date, with the chat app: `Riverly{3} [22:17|WhatsApp]`, in the phone's time zone (1.0.115).
 - Filter by Network on the glasses and the phone page (shared picks). On the glasses, All networks
   while on turns every network off; with none or some on it turns them all on (1.0.116).
 - Reader opens on the newest message: pages fill back from it, so the last page is full and the short
@@ -200,7 +200,7 @@ Rule for every agent: each beta release updates this file in the release commit:
   Reader' in the long-press menu (a picker when the page has several) downloads it read-only from
   Beeper or the mailbox, converts it and opens it in the Reader; a repeat opens the same document.
   Email and Chat list rows with a PDF show ' *PDF*' after the name and unread count (1.0.129;
-  '*PDF*' since 1.0.130): 'William Au{3} *PDF*'.
+  '*PDF*' since 1.0.130): 'Sam Lee{3} *PDF*'.
   The phone's Reader card has 'Choose file' (PDF, .txt, .md, up to 50 MB) where the Even app allows a
   file picker.
 - Send to HUD Desk (1.0.125): a bookmark in the phone's Chrome (code and steps on the phone's Reader
