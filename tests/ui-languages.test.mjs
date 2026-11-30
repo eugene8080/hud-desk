@@ -139,7 +139,7 @@ function menuLabels() {
     ...Array.from({ length: 15 }, (_, i) => t('brightness', i + 1)),
     // A Reader document (2026-11-30): each engine's Convert row and Remove; a link's Fetch again and
     // Save to Wayback… (the same day).
-    ...reader.CONVERT_ENGINES.map(engine => reader.convertLabel(engine)), t('readerRemove'),
+    ...reader.CONVERT_ENGINES.map(engine => reader.convertLabel(engine)), t('readerDelete'),
     reader.linkActionLabel('refetch'), reader.linkActionLabel('archive')];
 }
 
@@ -182,7 +182,7 @@ test('row 0 keeps the button with its unread count left of the centred version a
     }
     // Toasts in the range's place (listToast) still fit right of the version (the Reader's Fetch again
     // and Save to Wayback toasts from 1.0.123 included).
-    for (const toast of [t('readerConverting'), t('readerRemoved'), t('readerFetching'), t('readerSavingWayback')]) {
+    for (const toast of [t('readerConverting'), t('readerDeleted'), t('readerFetching'), t('readerSavingWayback')]) {
       expect(within('row 0 toast', lang, toast, w(toast), rightRoom), `${lang}: '${toast}' is ${w(toast)} px of ${rightRoom}`);
     }
     // Extremes (lists of up to 99,999 items): the version gives way; button and range never meet and
@@ -526,7 +526,6 @@ test('the Reader confirmation pages fit one native page in every language', () =
     const pages = [
       `${t('readerSendsClaude')}\n\n${t('readerConfirmHint')}`,
       `${t('readerSendsCodex')}\n\n${t('readerConfirmHint')}`,
-      `${t('readerRemoveNote', 'Trail maintenance handbook, second edition (2026)')}\n\n${t('readerRemoveHint')}`,
       t('readerDocConverting'), t('readerDocFailed', 'scanned PDF: no text layer'), t('readerDocMissing'), t('readerDocEmpty'),
       // Save to Wayback (2026-11-30): what it publishes, then the tap hint.
       `${t('readerWaybackNote')}\n\n${t('readerWaybackHint')}`,
@@ -534,7 +533,7 @@ test('the Reader confirmation pages fit one native page in every language', () =
     for (const value of pages) {
       const rows = text.readerPages(value, measure, 552, 99, 900);
       if (rows.length !== 1 || rows[0].text.split('\n').length > 8) problems.push(`${lang}: '${value}' needs ${rows.length} pages, ${rows[0].text.split('\n').length} rows`);
-      for (const [title] of [[t('readerRemove')], [t('readerSaveWaybackConfirm')], [t('readerFetchAgain')], ...reader.CONVERT_ENGINES.map(engine => [reader.convertLabel(engine)])]) {
+      for (const [title] of [[t('readerDelete')], [t('readerSaveWaybackConfirm')], [t('readerFetchAgain')], ...reader.CONVERT_ENGINES.map(engine => [reader.convertLabel(engine)])]) {
         if (w(title) > 544) problems.push(`${lang}: title '${title}'`);
       }
     }
@@ -546,6 +545,25 @@ test('the Reader confirmation pages fit one native page in every language', () =
 // 'Failed: <reason>' (up to 4), a blank row, then '> Fetch again' and '  Save to Wayback…'. Every
 // row must stay one row: at most 48 bytes (the picker cuts there) and narrower than the body; all of
 // them within the picker's ten rows. The reasons are the bridge's (English) with the longest title.
+// The Delete Yes/No screen (2026-11-30): the question, the title (up to 2 rows), for a PC folder file
+// the Recycle Bin note (up to 2), a blank row, then '  Yes, delete' and '> No'; every row one native row
+// (48 bytes, narrower than the body), all of them within the picker's ten rows.
+test('the Delete Yes/No screen fits the native text picker in every language', () => {
+  const problems = [];
+  const title = 'The harbour reopens: what changes for boats, ferries and the fish market this winter (and next spring)';
+  for (const lang of LANGS) inLang(lang, () => {
+    const rows = [t('readerDeleteQuestion'), ...reader.byteRows(title, 48, 2), ...reader.byteRows(t('readerDeleteFolderNote'), 48, 2), '',
+      `  ${t('readerDeleteYes')}`, `> ${t('readerDeleteNo')}`];
+    if (rows.length > 10) problems.push(`${lang}: ${rows.length} rows`);
+    for (const row of rows) {
+      within('delete row', lang, row, w(row), 560);
+      if (bytes(row) > 48) problems.push(`${lang}: '${row}' is ${bytes(row)} bytes`);
+      if (w(row) > 560) problems.push(`${lang}: '${row}' is ${w(row)} px`);
+    }
+  });
+  assert.deepEqual(problems, []);
+});
+
 test('the failed-link page fits the native text picker in every language, with every bridge reason', () => {
   const problems = [];
   const reasons = ['site refused the fetch, no archive copy', 'paywalled, no archive copy', 'page not found, no archive copy',

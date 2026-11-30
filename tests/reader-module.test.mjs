@@ -105,9 +105,9 @@ test('Link actions: Fetch again for a link in any state but converting, Save to 
   // The labels, and what asks first on the phone: Save to Wayback publishes the link.
   assert.equal(reader.linkActionLabel('refetch'), 'Fetch again');
   assert.equal(reader.linkActionLabel('archive'), 'Save to Wayback…');
-  assert.deepEqual(['refetch', 'archive', 'marker', 'text', 'claude', 'codex', 'remove'].map(reader.docAsksFirst),
+  assert.deepEqual(['refetch', 'archive', 'marker', 'text', 'claude', 'codex', 'delete'].map(reader.docAsksFirst),
     [false, true, false, false, true, true, true]);
-  assert.deepEqual(['refetch', 'archive', 'remove', 'marker'].map(reader.docActionLabel), ['Fetch again', 'Save to Wayback…', 'Remove from Reader', 'Convert with Marker']);
+  assert.deepEqual(['refetch', 'archive', 'delete', 'marker'].map(reader.docActionLabel), ['Fetch again', 'Save to Wayback…', 'Delete', 'Convert with Marker']);
 });
 
 test('byteRows: rows of at most 48 bytes, broken at spaces, CJK cut between characters, an ellipsis past the last row', () => {

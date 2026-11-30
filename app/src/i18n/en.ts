@@ -303,13 +303,9 @@ export const en = {
   readerConvertClaude: 'Convert with Claude',
   readerConvertCodex: 'Convert with Codex',
   readerConvertText: 'Convert with text layer',
-  readerRemove: 'Remove from Reader',
   readerSendsClaude: 'This sends the PDF to Anthropic through your Claude Code login on the PC. It counts toward your Claude usage.',
   readerSendsCodex: 'This sends the PDF to OpenAI through your Codex login on the PC. It counts toward your Codex usage.',
   readerConfirmHint: 'Tap: convert · Double tap: cancel',
-  readerRemoveNote: 'This hides "{0}" from the Reader. It does not delete the file on your PC.',
-  readerRemoveHint: 'Tap: remove · Double tap: cancel',
-  readerRemoved: 'Removed',
   readerNotDone: 'not done',
   readerEngineUnavailable: 'That engine is not available on the PC.',
   readerDocConverting: 'Converting… This document opens when it is ready. Double tap to go back to the list.',
@@ -354,6 +350,15 @@ export const en = {
   readerSendKeyNote: 'The code holds a key that can only add pages to your Reader; it cannot read anything. Chrome may sync bookmarks to your Google account. If a site blocks sending, the bookmark says so: then copy the text and paste it above.',
   readerSendUnavailable: 'Bookmark code not available',
   readerEngineBrowser: 'your browser',
+  // Delete (Yes/No, synced with the PC and the phone) and open on the glasses from the phone (2026-11-30).
+  readerDelete: 'Delete',
+  readerDeleteQuestion: 'Delete this document?',
+  readerDeleteYes: 'Yes, delete',
+  readerDeleteNo: 'No',
+  readerDeleteFolderNote: 'The file goes to the PC\'s Recycle Bin.',
+  readerDeleted: 'Deleted',
+  readerOpenNote: 'Tap a title to read it on the glasses.',
+  readerOpening: 'Opening on the glasses…',
 };
 
 export type Key = keyof typeof en;

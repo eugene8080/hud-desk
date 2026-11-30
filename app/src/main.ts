@@ -68,7 +68,7 @@ const TEXT_BYTES = 999;
 const POLL_MS = 1000;
 
 type Screen =
-  | { kind: 'list'; title: string; items: string[]; module?: GlassModule; workspacePicker?: boolean; mailPicker?: { page: number; search: string }; chatPicker?: { page: number; networks: string[] }; agentPicker?: boolean; textPicker?: boolean; headings?: number[]; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; compat?: boolean; columns?: SessionColumns[]; count?: string; unread?: number; firstItem?: number; mailItems?: MailThread[]; selected?: number; paintedSelection?: number; menuFrame?: number; paintedCursor?: string; cursorWriting?: boolean; paging?: boolean; fine?: FineFont; tiles?: number[][]; fineBase?: { key: string; pixels: Uint8ClampedArray }; toast?: string; nativeOnly?: boolean; onPreviousPage?: () => unknown; onNextPage?: () => unknown; onPick: (i: number) => void; onBack?: () => void; onHold?: () => void }
+  | { kind: 'list'; title: string; items: string[]; module?: GlassModule; workspacePicker?: boolean; mailPicker?: { page: number; search: string }; chatPicker?: { page: number; networks: string[] }; agentPicker?: boolean; textPicker?: boolean; headings?: number[]; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; compat?: boolean; columns?: SessionColumns[]; count?: string; unread?: number; firstItem?: number; mailItems?: MailThread[]; selected?: number; paintedSelection?: number; menuFrame?: number; paintedCursor?: string; cursorWriting?: boolean; paging?: boolean; fine?: FineFont; tiles?: number[][]; fineBase?: { key: string; pixels: Uint8ClampedArray }; toast?: string; nativeOnly?: boolean; onPreviousPage?: () => unknown; onNextPage?: () => unknown; onPick: (i: number) => void; onBack?: () => void; onHold?: () => void; keepRow?: number }
   | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; onClick?: () => void; onBack?: () => void; };
 
 let bridge: EvenAppBridge;
@@ -303,10 +303,11 @@ let chatTranslate = false;
 let chatFeatures: ChatFeatures = { transcribe: true, translate: true };
 let orcaAvailable = true;
 const translating = () => chatTranslate && chatFeatures.translate;
-function applyCapabilities(capabilities: { chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; imageRead?: boolean; imageLabels?: boolean; orca?: boolean } | null) {
+function applyCapabilities(capabilities: { chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; imageRead?: boolean; imageLabels?: boolean; orca?: boolean } | null) {
   if (capabilities) {
     readerDocs.setEngines(capabilities.readerEngines);
     readerDocs.setLinks(capabilities.readerArchive);
+    readerDocs.setDeletes(capabilities.readerDelete);
     // 'Send to HUD Desk' (2026-11-30): the phone's Reader card shows the bookmark section when offered.
     if (readerDocs.setPages(capabilities.readerPage)) phone?.render();
   }
@@ -1481,7 +1482,8 @@ async function showModuleList(module: GlassModule, page: number, selected: numbe
   // refreshed in place sets it in refreshModuleRows, after reading what the glasses show.
   if (!mounted && screen.unread !== undefined) moduleUnread[module] = screen.unread;
   const items = [rowZeroButton(module), ...screen.items];
-  const index = mounted?.selected ?? selected;
+  // keepRow: a refresh that moved the row under the cursor (the Reader: a new document on top).
+  const index = screen.keepRow ?? mounted?.selected ?? selected;
   const cursor = index < 0 ? items.length - 1 : Math.min(index, items.length - 1);
   const list: SessionMenuScreen = { ...screen, kind: 'list', title: sessionHeading(), module, items, selected: cursor, paintedSelection: cursor,
     // Every module list's long-press menu ends with the menu font (2026-11-30).
@@ -1499,7 +1501,7 @@ function refreshModuleRows(mounted: SessionMenuScreen, fresh: SessionMenuScreen,
   const revision = moduleRevision;
   const write = sessionCursorWrites.then(async () => {
     if (current !== mounted || revision !== moduleRevision || mounted.paging) return;
-    const cursor = Math.min(mounted.selected ?? 0, fresh.items.length - 1);
+    const cursor = Math.min(fresh.keepRow ?? mounted.selected ?? 0, fresh.items.length - 1);
     const onPick = (i: number) => { if (i === 0) cycleModule(mounted); else if (!modulePending) pick(i - 1); };
     // Row 0's button takes the fresh unread count (moduleUnread holds what the glasses show until here).
     const takeUnread = () => { if (fresh.unread !== undefined) moduleUnread[mounted.module!] = fresh.unread; };
@@ -1844,6 +1846,9 @@ async function chatNetworks(page = 0, selected = 0, catalog?: string[]) {
 // opened, [kind|when] on the right; a converting document shows the moving dot and the list is read
 // again every few seconds while one converts. Row 0's count is the documents never opened.
 const READER_RETRY_MS = 3000;
+const READER_POLL_MS = 20_000;
+// The documents of the Reader list on screen, by row (row 1 = index 0).
+let readerShownItems: ReaderItem[] = [];
 let readerRetryTimer: ReturnType<typeof setTimeout> | undefined;
 async function readerHome(page = positions.reader.page, selected = positions.reader.cursor, mounted?: SessionMenuScreen) {
   clearTimeout(readerRetryTimer);
@@ -1851,7 +1856,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
   const owner = current;
   const revision = moduleRevision;
   const active = () => current === owner && revision === moduleRevision;
-  const menuActions = [{ id: 1001, label: tr('refresh'), run: () => readerHome() }];
+  const refresh = { id: 1001, label: tr('refresh'), run: () => readerHome() };
   // The engines can change while the app runs (Marker installed, a CLI signed in): read them again
   // in the background, as Chat does for its features; the next document's menu uses them.
   if (!mounted) void api.capabilities().then(applyCapabilities, () => {});
@@ -1861,6 +1866,10 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
     while (page > 0 && !result.items.length && !result.hasMore && active()) result = await readerDocs.list(--page);
     if (!active()) return;
     const items = result.items;
+    // A refresh in place keeps the cursor on the same document when the rows moved (2026-11-30).
+    const before = mounted ? readerShownItems[(mounted.selected ?? 0) - 1]?.id : undefined;
+    const moved = before ? items.findIndex(item => item.id === before) : -1;
+    readerShownItems = items;
     const columns = items.length ? items.map(item => readerColumns(item)) : [{ marker: '', title: tr('readerEmpty'), right: '' }];
     // Row 0 (2026-11-30): '[Reader 2]' (documents never opened) and '1-8 of 12'.
     const shown = await showModuleList('reader', page, selected, { columns, count: rangeLabel(page * BRIDGE_PAGE_SIZE, items.length, result.total),
@@ -1869,19 +1878,25 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
       items: columns.map(compactRow), headings: items.length ? undefined : [1],
       onPreviousPage: page > 0 ? () => readerHome(page - 1, -1) : undefined,
       onNextPage: result.hasMore ? () => readerHome(page + 1, 1) : undefined,
-      menuActions,
+      // Delete (Eugene, 2026-11-30: 'delete the articles from g2 using tap and hold ... from the reader
+      // menu'): a hold on a document's row, or the Delete row of the long-press menu, opens the Yes/No
+      // screen for the document under the cursor. The firmware menu is registered with the page, so its
+      // row cannot name the row the cursor moves to: the Yes/No screen names the document.
+      menuActions: [refresh, { id: DELETE_LIST_MENU_ID, label: tr('readerDelete'), run: (up?: Up) => askDeleteAt(items, up) }],
+      onHold: () => { void askDeleteAt(items); },
+      ...(moved >= 0 ? { keepRow: moved + 1 } : {}),
       onPick: i => { if (items[i]) void openDocument(items[i]); },
     }, mounted);
-    if (items.some(item => item.status === 'converting')) {
-      readerRetryTimer = setTimeout(() => {
-        // Only while this list is still on screen.
-        if (current === shown && activeModule === 'reader' && !shown.paging && !modulePending) void readerHome(page, undefined, shown);
-      }, READER_RETRY_MS);
-    }
+    // Read again in place while this list is on screen: every 3 s while one converts, else every 20 s
+    // (2026-11-30: new pages from the bookmark, the folder or the phone, and deletes, show without a
+    // gesture; Refresh in the long-press menu reads at once). One GET /api/reader/list each time.
+    readerRetryTimer = setTimeout(() => {
+      if (current === shown && activeModule === 'reader' && !shown.paging && !modulePending) void readerHome(page, undefined, shown);
+    }, items.some(item => item.status === 'converting') ? READER_RETRY_MS : READER_POLL_MS);
   } catch {
     if (!mounted && active()) await showModuleList('reader', page, 0, {
       columns: [{ marker: '', title: tr('readerUnavailable'), right: '' }],
-      items: [tr('readerUnavailable')], headings: [1], menuActions,
+      items: [tr('readerUnavailable')], headings: [1], menuActions: [refresh],
       onPick: () => {},
     });
   }
@@ -1896,6 +1911,11 @@ async function openDocument(item: ReaderItem) {
   const owner = current;
   const revision = moduleRevision;
   const doc = new DocReader(item);
+  // Delete from inside the document (Eugene, 2026-11-30: 'tap and hold ... from the article itself'):
+  // a hold opens the Yes/No screen; No goes back to this page. A hold is free in a Reader document (in
+  // Coding and Chat it starts voice input; the long-press menu is the firmware's other gesture).
+  // (Not hold: a reader with hold shows the voice hint in its status row.)
+  doc.onHold = () => { const page = current; void askDelete(item, () => page ? show(page) : readerHome()); };
   const back = () => { void doc.flush(); return readerHome(); };
   try {
     const screen = await openReader(doc, back);
@@ -1915,7 +1935,8 @@ function savePlace(s: TextScreen) {
 // Long-press menu rows of a document: for a PDF, each engine the bridge offers but the one that made
 // its text; then Remove. Claude and Codex, and Remove, ask first on a page of their own.
 const CONVERT_MENU_ID: Record<ReaderConvertEngine, number> = { marker: 1110, claude: 1111, codex: 1112, text: 1113 };
-const REMOVE_MENU_ID = 1114;
+const DELETE_MENU_ID = 1114;
+const DELETE_LIST_MENU_ID = 1117;
 // A link document (2026-11-30): Fetch again, and for a failed one Save to Wayback… (it asks first).
 const LINK_MENU_ID: Record<LinkAction, number> = { refetch: 1115, archive: 1116 };
 function documentMenu(screen: TextScreen, doc: DocReader) {
@@ -1927,8 +1948,7 @@ function documentMenu(screen: TextScreen, doc: DocReader) {
         ? confirmDocument(screen, convertLabel(engine), `${tr(engine === 'claude' ? 'readerSendsClaude' : 'readerSendsCodex')}\n\n${tr('readerConfirmHint')}`,
           () => convertDocument(doc.item, engine), up)
         : convertDocument(doc.item, engine) })),
-    { id: REMOVE_MENU_ID, label: tr('readerRemove'), run: (up?: Up) => confirmDocument(screen, tr('readerRemove'),
-      `${tr('readerRemoveNote', doc.title)}\n\n${tr('readerRemoveHint')}`, () => removeDocument(doc.item), up) },
+    { id: DELETE_MENU_ID, label: tr('readerDelete'), run: (up?: Up) => askDelete(doc.item, up ?? (() => show(screen))) },
   ];
 }
 
@@ -1959,6 +1979,8 @@ function showFailedLink(item: ReaderItem, selected = 0): Promise<void> {
       if (action) void Promise.resolve(runLinkAction(item, action, screen)).catch(e => diag((e as Error).message));
     },
     onBack: () => { void readerHome(); },
+    // A hold deletes, as inside a document (2026-11-30).
+    onHold: () => { void askDelete(item, () => show(screen)); },
   };
   return show(screen);
 }
@@ -2006,15 +2028,66 @@ async function linkDocument(item: ReaderItem, action: LinkAction, fromPhone = fa
   } finally { readerChanged(fromPhone); }
   if (!fromPhone) { await readerHome(); listToast(tr(action === 'refetch' ? 'readerFetching' : 'readerSavingWayback')); }
 }
-async function removeDocument(item: ReaderItem, fromPhone = false) {
+// The Yes/No screen before a delete (Eugene, 2026-11-30: 'followed by a confirm deletion yes/no
+// screen'): the question, the document's title, for a PC folder file that it goes to the Recycle
+// Bin, a blank row, then 'Yes, delete' and 'No' with the cursor on No. A swipe moves between the two
+// (and stays at either end); click picks; double-click is No. No goes `back`.
+async function askDelete(item: ReaderItem, back: () => unknown = () => readerHome()) {
+  const lead = [tr('readerDeleteQuestion'), ...byteRows(readerTitle(item), 48, 2),
+    ...(item.source === 'folder' ? byteRows(tr('readerDeleteFolderNote'), 48, 2) : []), ''];
+  const yes = lead.length, no = lead.length + 1;
+  let deleting = false;
+  const goBack = () => { void Promise.resolve(back()).catch(e => diag((e as Error).message)); };
+  return show({
+    kind: 'list', textPicker: true, title: ' ', items: [...lead, tr('readerDeleteYes'), tr('readerDeleteNo')], headings: lead.map((_, i) => i),
+    selected: no, paintedSelection: no,
+    onPreviousPage: async () => {}, onNextPage: async () => {},
+    onPick: i => {
+      if (i !== yes) { if (i === no) goBack(); return; }
+      if (deleting) return;
+      deleting = true;
+      void deleteDocument(item).catch(e => diag((e as Error).message)).finally(() => { deleting = false; });
+    },
+    onBack: goBack,
+  });
+}
+// The Reader list: the document under the cursor (row 0 is the module row, no document).
+function askDeleteAt(items: readonly ReaderItem[], up?: Up) {
+  const item = items[(positions.reader.cursor ?? 0) - 1];
+  return item ? askDelete(item, up ?? (() => readerHome())) : undefined;
+}
+
+// Delete on the bridge (glasses and phone): POST /api/reader/delete, or on a bridge before it the old
+// Remove (hides). Then the list on the glasses (when on screen) and the phone card read again. A
+// glasses delete ends on the Reader list without the document, the cursor on the row it was on (the
+// next document moved into it), 'Deleted' in row 0's count; a failure shows its reason (a folder
+// file the Recycle Bin did not take stays in the Reader).
+async function deleteDocument(item: ReaderItem, fromPhone = false) {
   try {
-    const result = await api.reader.remove(item.id);
+    const result = await (readerDocs.deletes ? api.reader.delete(item.id) : api.reader.remove(item.id));
     if (!result.ok) throw new Error(tr('readerNotDone'));
   } catch (e) {
-    if (!fromPhone) await show({ kind: 'text', title: tr('readerRemove'), text: tr('error', (e as Error).message), onBack: () => readerHome(), onClick: () => readerHome() });
+    if (!fromPhone) await show({ kind: 'text', title: tr('readerDelete'), text: tr('error', (e as Error).message), onBack: () => readerHome(), onClick: () => readerHome() });
     throw e;
   } finally { readerChanged(fromPhone); }
-  if (!fromPhone) { await readerHome(); listToast(tr('readerRemoved')); }
+  if (!fromPhone) { await readerHome(positions.reader.page, positions.reader.cursor); listToast(tr('readerDeleted')); }
+}
+
+// Open on the glasses from the phone (Eugene, 2026-11-30: 'click on the article from the even app
+// that opened the article on G2'): a tap on a title in the phone's Reader card. The glasses switch
+// to the Reader module if needed (as the phone's module choice does: a recording stops, a pending
+// switch is dropped) and open the document at its saved place; a failed link opens on its reason.
+// A document open on the glasses saves its place first.
+async function openFromPhone(item: ReaderItem) {
+  if (!modules.includes('reader')) throw new Error(tr('readerUnavailable'));
+  cancelCapture?.();
+  holding = false;
+  if (current?.kind === 'text' && current.reader instanceof DocReader) await current.reader.flush();
+  if (activeModule !== 'reader' || modulePending) {
+    selectModule('reader');
+    modulePending = false;
+  }
+  await openDocument(item);
 }
 // A pasted link or text from the phone page: a link alone is a link, anything else text.
 async function addDocument(value: string): Promise<string> {
@@ -3620,7 +3693,7 @@ function onEvent(e: EvenHubEvent) {
     diag(holding ? 'Hold received; waiting for button release.' : 'Hold event received.');
     if (!holding) {
       holding = true;
-      if (s.kind === 'text') s.reader?.hold?.();
+      if (s.kind === 'text') { if (s.reader instanceof DocReader) s.reader.onHold?.(); else s.reader?.hold?.(); }
       else s.onHold?.();
     }
     return;
@@ -3877,7 +3950,8 @@ async function main() {
     readerChoices: item => readerDocs.choices(item),
     addToReader: value => addDocument(value),
     convertDocument: (item, engine) => convertDocument(item, engine, true),
-    removeDocument: item => removeDocument(item, true),
+    deleteDocument: item => deleteDocument(item, true),
+    openOnGlasses: item => openFromPhone(item),
     readerLinkActions: item => readerDocs.linkActions(item),
     readerPagesOffered: () => readerDocs.pages,
     // The bookmark points at the origin this app reaches the bridge at (the tailnet address).
