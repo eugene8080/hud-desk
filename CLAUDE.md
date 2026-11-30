@@ -73,7 +73,9 @@ failed'), all retryWithoutWeb: a Local chat answers once without tools with the 
 the active key is marked out of credits on the phone after a 402; docs/ai-chat.md says Ollama web search needs usage
 credits. Stubbed tests only (no live ollama.com call by the worker).
 637 tests, 636 pass, 1 skipped by design (after the release edits); beta 1.0.142 CLI verified 482,638 B; prototype
-build restored. NOT done: bridge restart (ask).
+build restored. Bridge restarted with Eugene's approval: old supervisor 112276/server 123476/whisper 115804
+(ownership checked, no other children); new supervisor 125496, server 43028, whisper 94312 --vad; local and tailnet
+healthz 200. NOT done: his first Local chat with Web search on after the fix.
 
 2026-11-30 UTC worktrees cleaned (Eugene: 'can you clean up the completed worktrees'): ai-chat, list-fonts, page-size,
 pdf-engine, phone-header, reader-app, reader-bridge, row0-range, session-source, table-fit removed through Orca
