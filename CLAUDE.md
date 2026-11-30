@@ -67,6 +67,17 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC Eugene: a Bloomberg article (he is signed in; Terminal user) loaded only its head in
+the Reader: the bridge fetches as an anonymous visitor, so the site serves its preview. Answer: send
+the page from the signed-in Chrome with the Send to HUD Desk bookmark (works in desktop Chrome; his
+login never reaches the bridge). Made for him: .local/send-to-hud-desk-pc.html (gitignored; holds the
+add-only key; a draggable 'HUD Desk' bookmark for the PC's bookmarks bar), from GET
+/api/reader/bookmarklet with origin https://pscap11.tailf91bf7.ts.net:8443. Not done: reading his
+Chrome cookies or the Terminal API for news (not proposed). He also asked: open a document on the G2
+by tapping it in the Even app; delete from the G2 (Reader list and inside a document) with a Yes/No
+screen, synced to phone and PC; asked, he chose 'Move to Recycle Bin' for folder files. Sent to the
+reader-bridge worker (dispatch ctx_ad4db226b18d, task task_4172700a0a27). Bridge part needs a restart.
+
 2026-11-30 UTC beta 1.0.126: row0-range follow-up (dispatch ctx_2106a669b5fb; 7d7fdea + merge
 b5bcdce, merged 133caae). Eugene: 'are there too many to count if so you can just say 1-7 of many'
 (asked: 'of many' for both an older bridge and totalExact false). rangeOfMany per language: en '1-7 of
