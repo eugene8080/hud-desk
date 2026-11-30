@@ -211,6 +211,39 @@ test('Settings: the PDF conversion card is hidden without the setting; it lists 
   assert.equal(refusing.document.getElementById('pdf-engine-status').textContent, 'engine not available');
 });
 
+test('Delete of one version of a PC folder file says the file stays; the last version says the Recycle Bin', async () => {
+  const items = [doc({ id: 'doc-v2', title: 'Harbour plan', engine: 'claude', versions: 2 }), doc({ id: 'doc-v1', title: 'Harbour plan', engine: 'marker', versions: 2 }),
+    doc({ id: 'doc-only', title: 'Survey', engine: 'text' })];
+  const c = card({ items });
+  await settle();
+  const rows = c.rows();
+  c.click(c.button(rows[0], 'Delete'));
+  assert.equal(c.rows()[0].querySelector('p').textContent, 'Delete this document? The PC file stays for the other versions.');
+  c.click(c.button(c.rows()[0], 'No'));
+  c.click(c.button(c.row('Survey'), 'Delete'));
+  assert.equal(c.row('Survey').querySelector('p').textContent, "Delete this document? The file goes to the PC's Recycle Bin.");
+});
+
+test('Settings: the PDF conversion card says how Claude and Codex connect: through the proxy, directly, or not at all', async () => {
+  let setting = { value: 'local', options: ['local', 'text', 'ask', 'claude'], choices: ['local', 'text', 'ask', 'claude'],
+    proxy: { proxy: '127.0.0.1:18889', from: 'claude-settings' } };
+  const c = card({ extra: { pdfSetting: () => setting, setPdfSetting: async () => {} } });
+  c.phone.render();
+  const route = c.document.getElementById('pdf-engine-route');
+  assert.equal(route.hidden, false);
+  assert.equal(route.textContent, 'Claude and Codex connect through proxy 127.0.0.1:18889.');
+  setting = { ...setting, proxy: { proxy: null, from: 'none' } };
+  c.phone.render();
+  assert.equal(route.textContent, 'Claude and Codex connect directly (no proxy).');
+  setting = { ...setting, proxy: { proxy: null, from: 'config', invalid: true } };
+  c.phone.render();
+  assert.equal(route.textContent, 'reader.cloudProxy is not an http(s) URL: Claude and Codex do not run.');
+  // A bridge that does not say: no line.
+  setting = { ...setting, proxy: undefined };
+  c.phone.render();
+  assert.equal(route.hidden, true);
+});
+
 test('a waiting PDF on the phone: Waiting for a choice and one button per engine saying local or cloud; a tap converts at once', async () => {
   const items = [doc({ id: 'doc-wait', title: 'Ferry timetable', status: 'waiting', engine: null, length: 0, source: 'chat' }),
     doc({ id: 'doc-claude', title: 'Harbour report', engine: 'claude' }),

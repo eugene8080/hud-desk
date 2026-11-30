@@ -9,7 +9,7 @@
 // back to "the offset of its first character". Wrapping only drops or adds white space, and the
 // Markdown table layout (fine-text.ts fitMarkdownTables: aligned, wrapped or in blocks) changes
 // table rows but keeps one line per line; so the mapping counts non-space characters, line by line.
-import { api, type ReaderConvertEngine, type ReaderDocument, type ReaderEngine, type ReaderEngines, type ReaderItem, type ReaderKind, type ReaderPdfSetting } from './api';
+import { api, type ReaderCloudProxy, type ReaderConvertEngine, type ReaderDocument, type ReaderEngine, type ReaderEngines, type ReaderItem, type ReaderKind, type ReaderPdfSetting } from './api';
 import { t, type Key } from './i18n';
 import { chatTime, phoneTimeZone } from './chat';
 import type { ReaderContent, ReaderSource } from './mail';
@@ -25,12 +25,41 @@ export const readerKindLabel = (kind: ReaderKind) => t(KIND_LABEL[kind] ?? 'read
 // the title; [kind|when] on the right, 'when' in Chat's labels (HH:MM, Yesterday, the weekday,
 // DD/MM/YYYY) of the day the document was added. A converting document shows the moving dot in its
 // gutter (as Email's loading row) and 'Converting…' for 'when'; a failed one shows 'Failed' (the
-// reason is on the phone page and in the document). A PDF waiting for the user's choice of engine
-// (2026-11-30, the 'Ask each time' setting) shows 'Waiting'.
-export function readerColumns(item: ReaderItem, { now = Date.now(), zone = phoneTimeZone() }: { now?: number; zone?: string } = {}): SessionColumns {
-  const when = item.status === 'converting' ? t('readerConverting') : item.status === 'failed' ? t('readerFailedShort')
-    : item.status === 'waiting' ? t('readerWaitingShort') : chatTime(item.addedAt, now, zone);
-  return { marker: item.opened ? '-' : '/', title: readerTitle(item), right: `[${[readerKindLabel(item.kind), when].filter(Boolean).join('|')}]`,
+// reason is on the phone page and in the document).
+// The method between them (Eugene, 2026-11-30: "in the reader menu can you show [pdf|maker|time] or
+// [pdf|claude|time], etc. so the user knows which method made this transcription"): for a PDF the
+// engine that made its text ('[PDF|Marker|20:04]', '[PDF|Text|Yesterday]', '[PDF|Claude|Friday]',
+// '[PDF|Codex|29/11/2026]'), while it converts the engine running it ('[PDF|Claude|Converting…]', the
+// column's short word: readerConvertingShort; the moving dot stays in the gutter), 'Waiting' for a PDF
+// waiting for the user's choice of engine ('[PDF|Waiting|20:04]', the 'Ask each time' setting); for a
+// web article only a source that is not the page itself ('[Web|Wayback|...]' for an archive copy,
+// '[Web|Chrome|...]' for a page sent from the browser bookmark), else '[Web|20:04]'; text and Markdown
+// as before. A failed document names no method (its reason is the news). An article being fetched
+// again shows no source: the old one may not be the one that comes back.
+export function readerMethod(item: Pick<ReaderItem, 'kind' | 'status' | 'engine' | 'convertingWith'>): string {
+  if (item.status === 'failed') return '';
+  if (item.kind === 'pdf') {
+    if (item.status === 'waiting') return t('readerWaitingShort');
+    const engine = item.status === 'converting' ? item.convertingWith : item.engine;
+    return isConvertEngine(engine) ? pdfEngineShort(engine) : '';
+  }
+  if (item.kind === 'article' && item.status !== 'converting') return item.engine === 'archive' ? 'Wayback' : item.engine === 'browser' ? 'Chrome' : '';
+  return '';
+}
+// native: the list is drawn in the glasses' native text (the Menu font 'Native'). There a row that
+// names a method shows '[PDF|Marker]' without the time (or the converting word: the moving dot marks
+// it): Eugene, 2026-11-30, 'if that's taking too much space then don't show the time on the native
+// text menu, only in the smaller non-native text menus'; coordinator: keep the title at least the room
+// today's '[kind|when]' leaves it. In all nine languages the full label is wider than the widest
+// '[kind|when]' of before (de '[Web|Wayback|Donnerstag]' 237 px against '[Web|Umwandlung…]' 189 px),
+// so Native drops it in every language; tests/ui-languages.test.mjs checks both. The pixel menu fonts
+// always show the full '[PDF|Marker|20:04]' (all of them fit the 242 px of the native column).
+export function readerColumns(item: ReaderItem, { now = Date.now(), zone = phoneTimeZone(), native = false }: { now?: number; zone?: string; native?: boolean } = {}): SessionColumns {
+  const method = readerMethod(item);
+  const when = item.status === 'converting' ? t(method ? 'readerConvertingShort' : 'readerConverting') : item.status === 'failed' ? t('readerFailedShort')
+    : item.status === 'waiting' && !method ? t('readerWaitingShort') : chatTime(item.addedAt, now, zone);
+  const parts = native && method ? [readerKindLabel(item.kind), method] : [readerKindLabel(item.kind), method, when];
+  return { marker: item.opened ? '-' : '/', title: readerTitle(item), right: `[${parts.filter(Boolean).join('|')}]`,
     busy: item.status === 'converting', preserveSuffix: false };
 }
 
@@ -45,6 +74,10 @@ export const isCloudEngine = (engine: ReaderConvertEngine) => engine === 'claude
 // row on the glasses and on the converting page.
 const ENGINE_LABEL: Record<ReaderConvertEngine, Key> = { marker: 'readerEngineMarker', text: 'readerEngineTextLocal', claude: 'readerEngineClaude', codex: 'readerEngineCodex' };
 export const pdfEngineLabel = (engine: ReaderConvertEngine) => t(ENGINE_LABEL[engine]);
+// The short names in the Reader list's right column (2026-11-30): product names as they are; the text
+// layer as 'Text' in the interface language.
+export const pdfEngineShort = (engine: ReaderConvertEngine) =>
+  engine === 'marker' ? 'Marker' : engine === 'claude' ? 'Claude' : engine === 'codex' ? 'Codex' : t('readerEngineTextShort');
 export const isConvertEngine = (engine: ReaderEngine | null | undefined): engine is ReaderConvertEngine =>
   engine === 'marker' || engine === 'text' || engine === 'claude' || engine === 'codex';
 // The phone's per-document buttons: 'Convert with Claude (cloud)'. Too wide for a glasses menu row
@@ -99,6 +132,21 @@ export function parsePdfOptions(value: unknown): ReaderPdfSetting[] | null {
   if (!Array.isArray(value)) return null;
   return PDF_SETTINGS.filter(setting => value.includes(setting));
 }
+// The settings answer's cloudProxy (2026-11-30); undefined from a bridge without it.
+export function parseCloudProxy(value: unknown): ReaderCloudProxy | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const v = value as Partial<ReaderCloudProxy>;
+  const proxy = typeof v.proxy === 'string' && /^[\w.:[\]-]{1,300}$/.test(v.proxy) ? v.proxy : null;
+  const from = v.from === 'config' || v.from === 'claude-settings' ? v.from : 'none';
+  return { proxy, from, ...(v.invalid === true ? { invalid: true } : {}) };
+}
+// The phone's line under PDF conversion: 'Claude and Codex connect through proxy 127.0.0.1:18889.'
+export const cloudProxyLine = (value: ReaderCloudProxy) => value.invalid ? t('readerPdfProxyInvalid')
+  : value.proxy ? t('readerPdfProxy', value.proxy) : t('readerPdfDirect');
+// The Delete page's line about a PC folder file (2026-11-30): to the Recycle Bin with the last version
+// made from it; else it stays for the others.
+export const deleteFileNote = (item: Pick<ReaderItem, 'source' | 'versions'>) => item.source !== 'folder' ? ''
+  : (item.versions ?? 1) > 1 ? t('readerDeleteKeepsFile') : t('readerDeleteFolderNote');
 // A GET or POST /api/reader/settings answer's setting; null when it is not one.
 export function parsePdfSetting(value: unknown): ReaderPdfSetting | null {
   const pdfEngine = (value as { pdfEngine?: unknown } | null)?.pdfEngine;
@@ -313,6 +361,8 @@ export class Reader {
   // a bridge without the setting), and the setting itself once read (null until then).
   pdfOptions: ReaderPdfSetting[] | null = null;
   pdfSetting: ReaderPdfSetting | null = null;
+  // The proxy the cloud runs go through, from the settings answer (2026-11-30); undefined: not said.
+  cloudProxy: ReaderCloudProxy | undefined = undefined;
   // True when the options changed (the phone then draws again).
   setPdfOptions(value: unknown) {
     const before = JSON.stringify(this.pdfOptions);
@@ -324,8 +374,13 @@ export class Reader {
   async readPdfSetting(): Promise<boolean> {
     if (!this.pdfOptions) return false;
     const before = this.pdfSetting;
-    try { this.pdfSetting = parsePdfSetting(await api.reader.settings()) ?? this.pdfSetting; } catch { /* kept */ }
-    return before !== this.pdfSetting;
+    const proxy = JSON.stringify(this.cloudProxy);
+    try {
+      const answer = await api.reader.settings();
+      this.pdfSetting = parsePdfSetting(answer) ?? this.pdfSetting;
+      this.cloudProxy = parseCloudProxy(answer?.cloudProxy) ?? this.cloudProxy;
+    } catch { /* kept */ }
+    return before !== this.pdfSetting || proxy !== JSON.stringify(this.cloudProxy);
   }
   // Saves a new setting on the bridge; its errors ('engine not available', 'unknown setting') reject.
   async savePdfSetting(setting: ReaderPdfSetting) {
@@ -335,6 +390,7 @@ export class Reader {
     this.pdfSetting = saved;
     const options = parsePdfOptions(answer.options);
     if (options) this.pdfOptions = options;
+    this.cloudProxy = parseCloudProxy(answer.cloudProxy) ?? this.cloudProxy;
   }
   // The settings to offer: the bridge's options, and a saved one it no longer offers (its CLI is gone)
   // so the user sees what is set.

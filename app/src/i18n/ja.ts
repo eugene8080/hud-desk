@@ -367,6 +367,15 @@ export const ja: Record<Key, string> = {
   readerEngineTextLocal: 'テキスト層 (ローカル)',
   readerEngineClaude: 'Claude (クラウド)',
   readerEngineCodex: 'Codex (クラウド)',
+  // The text layer in the Reader list's right column, '[PDF|Text|20:04]' (2026-11-30).
+  readerEngineTextShort: 'テキスト',
+  // The Reader list's right column while a PDF converts, '[PDF|Claude|Converting…]' (2026-11-30).
+  readerConvertingShort: '変換中…',
+  // Versions and the cloud runs' proxy (2026-11-30).
+  readerDeleteKeepsFile: 'PCのファイルは他の版のために残ります。',
+  readerPdfProxy: 'Claude と Codex はプロキシ {0} を通して接続します。',
+  readerPdfDirect: 'Claude と Codex は直接接続します (プロキシなし)。',
+  readerPdfProxyInvalid: 'reader.cloudProxy が http(s) の URL ではありません。Claude と Codex は実行されません。',
   readerWaitingChoice: '変換方法の選択待ち',
   readerWaitingShort: '選択待ち',
   readerConvertMenu: '変換…',

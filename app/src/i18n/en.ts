@@ -376,6 +376,15 @@ export const en = {
   readerEngineTextLocal: 'Text layer (local)',
   readerEngineClaude: 'Claude (cloud)',
   readerEngineCodex: 'Codex (cloud)',
+  // The text layer in the Reader list's right column, '[PDF|Text|20:04]' (2026-11-30).
+  readerEngineTextShort: 'Text',
+  // The Reader list's right column while a PDF converts, '[PDF|Claude|Converting…]' (2026-11-30).
+  readerConvertingShort: 'Converting…',
+  // Versions and the cloud runs' proxy (2026-11-30).
+  readerDeleteKeepsFile: 'The PC file stays for the other versions.',
+  readerPdfProxy: 'Claude and Codex connect through proxy {0}.',
+  readerPdfDirect: 'Claude and Codex connect directly (no proxy).',
+  readerPdfProxyInvalid: 'reader.cloudProxy is not an http(s) URL: Claude and Codex do not run.',
   readerWaitingChoice: 'Waiting for a choice',
   readerWaitingShort: 'Waiting',
   readerConvertMenu: 'Convert…',

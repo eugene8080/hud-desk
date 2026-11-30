@@ -218,15 +218,22 @@ test('Reader engines: Claude and Codex run only on request, read-only, in a temp
   assert.deepEqual(records(record), [], 'nothing runs until the user asks');
   assert.equal((await item(a.id)).engine, 'text');
 
-  assert.deepEqual(await convert({ id: a.id, engine: 'claude' }), { ok: true, status: 'converting' });
-  assert.deepEqual(await convert({ id: b.id, engine: 'codex' }), { ok: true, status: 'converting' });
-  await assert.rejects(convert({ id: a.id, engine: 'codex' }), { code: 'converting', status: 409 });
-  await assert.rejects(doc(a.id), { code: 'converting', status: 409 });
+  // Each conversion of a document that has text is a new version (2026-11-30); the old text stays.
+  const before = (await doc(a.id)).text;
+  const ca = await convert({ id: a.id, engine: 'claude' });
+  const cb = await convert({ id: b.id, engine: 'codex' });
+  assert.deepEqual([ca.ok, ca.status, cb.ok, cb.status], [true, 'converting', true, 'converting']);
+  assert.ok(ca.id !== a.id && cb.id !== b.id, 'new versions');
+  await assert.rejects(convert({ id: ca.id, engine: 'codex' }), { code: 'converting', status: 409 });
+  await assert.rejects(doc(ca.id), { code: 'converting', status: 409 });
+  assert.equal((await doc(a.id)).text, before, 'the old version reads on meanwhile');
   await reader.idle();
-  assert.deepEqual(await item(a.id).then(i => [i.status, i.engine]), ['ready', 'claude']);
-  assert.equal((await doc(a.id)).text, '# Claude Transcript\n\nTranscribed by the stub.');
-  assert.deepEqual(await item(b.id).then(i => [i.status, i.engine]), ['ready', 'codex']);
-  assert.equal((await doc(b.id)).text, '# Codex Part\n\nPages seen: 2');
+  assert.deepEqual(await item(ca.id).then(i => [i.status, i.engine]), ['ready', 'claude']);
+  assert.equal((await doc(ca.id)).text, '# Claude Transcript\n\nTranscribed by the stub.');
+  assert.deepEqual(await item(cb.id).then(i => [i.status, i.engine]), ['ready', 'codex']);
+  assert.equal((await doc(cb.id)).text, '# Codex Part\n\nPages seen: 2');
+  assert.deepEqual(await item(a.id).then(i => [i.status, i.engine]), ['ready', 'text']);
+  assert.equal((await doc(a.id)).text, before);
 
   const [claudeRun, codexRun] = records(record);
   assert.equal(claudeRun.mode, 'claude-slow');
@@ -258,14 +265,16 @@ test('Reader engines: an unavailable engine is 409; a failed or timed-out conver
   const before = (await doc(id)).text;
   await assert.rejects(convert({ id, engine: 'codex' }), { code: 'engine not available', status: 409 });
   await assert.rejects(convert({ id, engine: 'marker' }), { code: 'engine not available', status: 409 });
-  await convert({ id, engine: 'claude' });
+  // A failed conversion: its new version fails with the reason; the document keeps its text.
+  const tried = await convert({ id, engine: 'claude' });
   await reader.idle();
-  assert.deepEqual(await item(id).then(i => [i.status, i.engine, i.error]), ['ready', 'text', 'Claude exited with an error']);
+  assert.deepEqual(await item(tried.id).then(i => [i.status, i.engine, i.error]), ['failed', null, 'Claude exited with an error']);
+  assert.deepEqual(await item(id).then(i => [i.status, i.engine, 'error' in i]), ['ready', 'text', false]);
   assert.equal((await doc(id)).text, before);
-  // The text engine can always run again, and clears the reason.
-  await convert({ id, engine: 'text' });
+  // The failed version has no text: the text layer converts it in place, and clears the reason.
+  assert.equal((await convert({ id: tried.id, engine: 'text' })).id, tried.id);
   await reader.idle();
-  assert.equal('error' in await item(id), false);
+  assert.deepEqual(await item(tried.id).then(i => [i.status, 'error' in i]), ['ready', false]);
 
   const slow = createEngines({ claude: true, codex: false }, { commands: { claude: stub('sleep', record) }, timeouts: { agent: 700 } });
   const started = Date.now();

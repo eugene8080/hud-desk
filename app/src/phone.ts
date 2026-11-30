@@ -2,14 +2,14 @@
 // Agent / Filter by Workspace selections the glasses use, and provider usage.
 // Session titles and workspace names come from the PC, so every value is set with
 // textContent, never innerHTML.
-import { api, type ReaderConvertEngine, type ReaderEngine, type ReaderFileAdded, type ReaderItem, type ReaderList, type ReaderPdfSetting, type Thread, type Usage, type UsageLimit, type Workspace } from './api';
+import { api, type ReaderCloudProxy, type ReaderConvertEngine, type ReaderEngine, type ReaderFileAdded, type ReaderItem, type ReaderList, type ReaderPdfSetting, type Thread, type Usage, type UsageLimit, type Workspace } from './api';
 import { orcaAgents, hermesOffered, originThreads, originLabel, SESSION_ORIGINS, workspaceSections, toggleWorkspace, workspaceSummary, type SessionOrigin } from './filters';
 import { formatReset, RESET_MODES, type ResetMode } from './usage-reset';
 import { t as tr, type Key } from './i18n';
 import { accountName, matchesMailLabel, type AccountLabels } from './mail';
 import { moduleLabel, type GlassModule } from './session-list';
 import { chatTime } from './chat';
-import { docActionLabel as actionLabel, docAsksFirst as asksFirst, readerKindLabel, readerTitle, choiceLabel, isConvertEngine, pdfEngineLabel, pdfSettingLabel, pdfSettingNote, type DocAction, type LinkAction } from './reader-module';
+import { docActionLabel as actionLabel, docAsksFirst as asksFirst, readerKindLabel, readerTitle, choiceLabel, isConvertEngine, pdfEngineLabel, pdfSettingLabel, pdfSettingNote, cloudProxyLine, deleteFileNote, type DocAction, type LinkAction } from './reader-module';
 import { createSendPages } from './reader-send';
 
 export type Connection =
@@ -78,7 +78,8 @@ export type PhoneDeps = {
   // The 'PDF conversion' setting (2026-11-30; Settings tab), kept on the bridge: null when the bridge has
   // none. value: the saved setting (null until read); options: what the bridge takes now; choices: what
   // the list shows (the options, and a saved Claude or Codex whose CLI is gone, marked unavailable).
-  pdfSetting(): { value: ReaderPdfSetting | null; options: readonly ReaderPdfSetting[]; choices: readonly ReaderPdfSetting[] } | null;
+  // proxy (2026-11-30): the proxy the cloud runs go through; undefined from a bridge that does not say.
+  pdfSetting(): { value: ReaderPdfSetting | null; options: readonly ReaderPdfSetting[]; choices: readonly ReaderPdfSetting[]; proxy?: ReaderCloudProxy } | null;
   setPdfSetting(setting: ReaderPdfSetting): Promise<void>;
 };
 
@@ -311,6 +312,10 @@ export function createPhone(deps: PhoneDeps) {
     const select = byId<HTMLSelectElement>('pdf-engine');
     const shown = (document.activeElement === select ? select.value : setting.value) as ReaderPdfSetting | null;
     byId('pdf-engine-note').textContent = shown && setting.choices.includes(shown) ? pdfSettingNote(shown) : '';
+    // How Claude and Codex connect (2026-11-30, Eugene: "I want it through the proxy").
+    const route = byId('pdf-engine-route');
+    route.hidden = !setting.proxy;
+    route.textContent = setting.proxy ? cloudProxyLine(setting.proxy) : '';
   }
   function renderReader() {
     const r = deps.reader();
@@ -479,7 +484,7 @@ export function createPhone(deps: PhoneDeps) {
         // Claude, Codex, Save to Wayback and Delete ask first, in place (no browser dialog: it would
         // block the Even WebView); the glasses do the same on a page of their own. Save to Wayback says
         // what it publishes; Delete asks Yes/No and says when a PC file goes to the Recycle Bin.
-        const note = wait === 'delete' ? [tr('readerDeleteQuestion'), item.source === 'folder' ? tr('readerDeleteFolderNote') : ''].filter(Boolean).join(' ')
+        const note = wait === 'delete' ? [tr('readerDeleteQuestion'), deleteFileNote(item)].filter(Boolean).join(' ')
           : wait === 'archive' ? tr('readerWaybackNote')
             : tr(wait === 'claude' ? 'readerSendsClaude' : 'readerSendsCodex');
         const yes = el('button', 'doc-confirm', wait === 'delete' ? tr('readerDeleteYes') : wait === 'archive' ? tr('readerSaveWaybackConfirm') : actionLabel(wait));

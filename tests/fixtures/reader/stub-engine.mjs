@@ -11,7 +11,10 @@ process.stdin.setEncoding('utf8');
 process.stdin.on('data', chunk => { stdin += chunk; });
 process.stdin.on('end', async () => {
   const value = flag => args[args.indexOf(flag) + 1];
-  const entry = { mode, args, cwd: process.cwd(), stdin, files: readdirSync(process.cwd()), started };
+  // The proxy variables it was given (2026-11-30: cloud runs go through the user's proxy).
+  const proxy = Object.fromEntries(['HTTPS_PROXY', 'HTTP_PROXY', 'ALL_PROXY', 'NO_PROXY', 'https_proxy', 'http_proxy', 'all_proxy', 'no_proxy']
+    .filter(key => Object.keys(process.env).includes(key)).map(key => [key, process.env[key]]));
+  const entry = { mode, args, cwd: process.cwd(), stdin, files: readdirSync(process.cwd()), started, proxy };
   const pdf = join(process.cwd(), 'document.pdf');
   entry.pdfHead = existsSync(pdf) ? readFileSync(pdf).subarray(0, 5).toString('latin1') : null;
   let code = 0;

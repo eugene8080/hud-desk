@@ -153,7 +153,11 @@ export type ReaderConvertEngine = 'text' | 'marker' | 'claude' | 'codex';
 // engine (POST /api/reader/convert). convertingWith: while a PDF converts, the engine running it.
 export type ReaderItem = { id: string; title: string; kind: ReaderKind; source: 'link' | 'text' | 'folder' | 'chat' | 'mail' | 'upload'; addedAt: number;
   status: 'ready' | 'converting' | 'failed' | 'waiting'; engine: ReaderEngine | null; opened: boolean; position: number; length: number; error?: string;
-  convertingWith?: ReaderConvertEngine };
+  convertingWith?: ReaderConvertEngine;
+  // versions (2026-11-30): documents sharing this one's source, itself included, when more than one (a
+  // conversion of a PDF that has text adds a version; Delete takes one; a folder file goes to the Recycle
+  // Bin only with the last).
+  versions?: number };
 // Eight items a page, newest added first; unread = documents never opened.
 export type ReaderList = { ok?: boolean; items: ReaderItem[]; hasMore: boolean; total: number; unread: number };
 export type ReaderDocument = { ok?: boolean; id: string; title: string; text: string; engine: ReaderEngine | null; position: number; kind: ReaderKind };
@@ -168,10 +172,13 @@ export type ReaderAdd = { url: string } | { text: string; title?: string };
 // claude / codex = sent to Anthropic / OpenAI through the PC's CLI login (only offered when the bridge
 // has that CLI). options: what the bridge takes now (capabilities.readerPdfEngines too).
 export type ReaderPdfSetting = 'local' | 'text' | 'ask' | 'claude' | 'codex';
-export type ReaderSettings = { ok?: boolean; pdfEngine: ReaderPdfSetting; options: ReaderPdfSetting[] };
+// cloudProxy (2026-11-30): the proxy Claude and Codex runs go through ('host:port', never credentials),
+// null for direct; invalid when reader.cloudProxy is not an http(s) URL (then they do not run).
+export type ReaderCloudProxy = { proxy: string | null; from: 'config' | 'claude-settings' | 'none'; invalid?: boolean };
+export type ReaderSettings = { ok?: boolean; pdfEngine: ReaderPdfSetting; options: ReaderPdfSetting[]; cloudProxy?: ReaderCloudProxy };
 
 export const api = {
-  capabilities: () => call<{ voice: boolean; modules?: string[]; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }> }>('GET', '/api/capabilities'),
+  capabilities: () => call<{ voice: boolean; modules?: string[]; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }> }>('GET', '/api/capabilities'),
   reader: {
     list: (page: number) => call<ReaderList>('GET', `/api/reader/list?${new URLSearchParams({ page: String(page) })}`),
     // 409 { error: 'converting' } while the document converts; 404 for an unknown id.
@@ -179,7 +186,9 @@ export const api = {
     add: (input: ReaderAdd) => call<{ ok: boolean; id: string }>('POST', '/api/reader/add', input, 30000),
     // Also marks the document opened.
     position: (id: string, position: number) => call<{ ok: boolean }>('POST', '/api/reader/position', { id, position }, 15000),
-    convert: (id: string, engine: ReaderConvertEngine) => call<{ ok: boolean; status: 'converting' }>('POST', '/api/reader/convert', { id, engine }, 30000),
+    // id (2026-11-30): the document converting: a NEW version when the PDF had text (the old one keeps
+    // it), the same id when it had none (waiting, failed). Older bridges answer without it.
+    convert: (id: string, engine: ReaderConvertEngine) => call<{ ok: boolean; status: 'converting'; id?: string }>('POST', '/api/reader/convert', { id, engine }, 30000),
     // A link document again (2026-11-30; capabilities.readerArchive): refetch = the site, then an existing
     // Wayback snapshot; archive = Save Page Now, which PUBLISHES the link: only after the user confirms.
     refetch: (id: string) => call<{ ok: boolean; status: 'converting' }>('POST', '/api/reader/refetch', { id }, 15000),

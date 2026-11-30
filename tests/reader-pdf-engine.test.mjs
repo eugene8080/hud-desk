@@ -14,6 +14,8 @@ import { articlePdf, makePdf, scannedPdf } from './pdf-fixture.mjs';
 import { records, serve, stub, tempDir } from './reader-helpers.mjs';
 
 const q = text => new URLSearchParams(text);
+// No proxy for the cloud runs (tests/reader-helpers.mjs points CLAUDE_CONFIG_DIR at an empty folder).
+const DIRECT = { proxy: null, from: 'none' };
 // A one-page PDF with its own words, so that each file has its own bytes (uploads are matched by them).
 const pdfWith = words => makePdf([[{ text: words, y: 700 }]]);
 
@@ -50,8 +52,8 @@ test('the setting: local by default; GET lists what the bridge takes; POST saves
   assert.deepEqual([...PDF_SETTINGS], ['local', 'text', 'ask', 'claude', 'codex']);
   const { engines } = stubEngines(t, { codex: false });
   const lib = await library(t, engines);
-  assert.deepEqual(await lib.get(), { ok: true, pdfEngine: 'local', options: ['local', 'text', 'ask', 'claude'] });
-  assert.deepEqual(await lib.set('ask'), { ok: true, pdfEngine: 'ask', options: ['local', 'text', 'ask', 'claude'] });
+  assert.deepEqual(await lib.get(), { ok: true, pdfEngine: 'local', options: ['local', 'text', 'ask', 'claude'], cloudProxy: DIRECT });
+  assert.deepEqual(await lib.set('ask'), { ok: true, pdfEngine: 'ask', options: ['local', 'text', 'ask', 'claude'], cloudProxy: DIRECT });
   await assert.rejects(lib.set('gpt'), { code: 'unknown setting', status: 400 });
   await assert.rejects(lib.set(undefined), { code: 'unknown setting', status: 400 });
   await assert.rejects(lib.set('codex'), { code: 'engine not available', status: 409 });
@@ -122,18 +124,22 @@ test('Ask each time: a waiting PDF has no text yet; the scan leaves an unchanged
   await lib.reader.idle();
   assert.equal((await lib.item(waiting.id)).status, 'waiting');
   assert.deepEqual(runs(), []);
-  // The pick: Claude straight away (the choice page already said where it goes).
-  assert.deepEqual(await lib.convert({ id: waiting.id, engine: 'claude' }), { ok: true, status: 'converting' });
+  // The pick: Claude straight away (the choice page already said where it goes), in place: a waiting PDF
+  // has no transcription to keep.
+  assert.deepEqual(await lib.convert({ id: waiting.id, engine: 'claude' }), { ok: true, status: 'converting', id: waiting.id });
   await lib.reader.idle();
   assert.deepEqual(await lib.item(waiting.id).then(item => [item.status, item.engine]), ['ready', 'claude']);
   assert.deepEqual(runs(), ['claude']);
-  // A changed folder file of a converted document is converted again on this PC, not left waiting.
+  // A changed folder file of a converted document becomes a new version, converted on this PC (not left
+  // waiting); the Claude transcription stays.
   writeFileSync(join(folder, 'Station log.pdf'), pdfWith('A new version of the log.'));
   const later = new Date(Date.now() + 5000);
   utimesSync(join(folder, 'Station log.pdf'), later, later);
   await lib.reader.scan();
   await lib.reader.idle();
-  assert.deepEqual(await lib.item(waiting.id).then(item => [item.status, item.engine]), ['ready', 'marker']);
+  assert.deepEqual(await lib.item(waiting.id).then(item => [item.status, item.engine]), ['ready', 'claude']);
+  const [newer] = await lib.list();
+  assert.deepEqual([newer.title, newer.status, newer.engine, newer.versions], ['Station log', 'ready', 'marker', 2]);
   assert.deepEqual(runs(), ['claude', 'marker']);
 });
 
@@ -186,7 +192,7 @@ test('a Claude default without its CLI on the PC: a new PDF waits, with the reas
   assert.equal(added.status, 'waiting');
   const item = await lib.item(added.id);
   assert.deepEqual([item.status, item.error], ['waiting', 'Claude Code is not available']);
-  assert.deepEqual(await lib.get(), { ok: true, pdfEngine: 'claude', options: ['local', 'text', 'ask', 'codex'] });
+  assert.deepEqual(await lib.get(), { ok: true, pdfEngine: 'claude', options: ['local', 'text', 'ask', 'codex'], cloudProxy: DIRECT });
   // The user picks the text layer: converted, the reason gone.
   await lib.convert({ id: added.id, engine: 'text' });
   await lib.reader.idle();
@@ -226,10 +232,10 @@ test('while a PDF converts, the list says which engine runs it (convertingWith);
   const added = await lib.upload('Report.pdf', pdfWith('Report words.'));
   assert.equal((await lib.item(added.id)).convertingWith, 'marker', 'the default order with Marker set up');
   await lib.reader.idle();
-  await lib.convert({ id: added.id, engine: 'claude' });
-  assert.deepEqual(await lib.item(added.id).then(item => [item.status, item.convertingWith]), ['converting', 'claude']);
+  const version = await lib.convert({ id: added.id, engine: 'claude' });
+  assert.deepEqual(await lib.item(version.id).then(item => [item.status, item.convertingWith]), ['converting', 'claude']);
   await lib.reader.idle();
-  const done = await lib.item(added.id);
+  const done = await lib.item(version.id);
   assert.deepEqual([done.status, done.engine, 'convertingWith' in done], ['ready', 'claude', false]);
 });
 
@@ -238,7 +244,7 @@ test('over HTTP: capabilities list readerPdfEngines; GET and POST /api/reader/se
   const { call, get, post } = await serve(t, { readerOptions: { dir: tempDir(t), engines, log: () => {} } });
   const capabilities = await get('/api/capabilities');
   assert.deepEqual(capabilities.data.readerPdfEngines, ['local', 'text', 'ask', 'codex']);
-  assert.deepEqual((await get('/api/reader/settings')).data, { ok: true, pdfEngine: 'local', options: ['local', 'text', 'ask', 'codex'] });
+  assert.deepEqual((await get('/api/reader/settings')).data, { ok: true, pdfEngine: 'local', options: ['local', 'text', 'ask', 'codex'], cloudProxy: DIRECT });
   assert.deepEqual(await post('/api/reader/settings', { pdfEngine: 'codex' }).then(r => [r.status, r.data.pdfEngine]), [200, 'codex']);
   assert.deepEqual(await post('/api/reader/settings', { pdfEngine: 'claude' }).then(r => [r.status, r.data]), [409, { ok: false, error: 'engine not available' }]);
   assert.deepEqual(await post('/api/reader/settings', { pdfEngine: 'everything' }).then(r => [r.status, r.data]), [400, { ok: false, error: 'unknown setting' }]);

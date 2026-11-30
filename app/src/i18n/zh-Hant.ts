@@ -376,6 +376,15 @@ export const zhHant: Record<Key, string> = {
   readerEngineTextLocal: '文字層（本機）',
   readerEngineClaude: 'Claude（雲端）',
   readerEngineCodex: 'Codex（雲端）',
+  // The text layer in the Reader list's right column, '[PDF|Text|20:04]' (2026-11-30).
+  readerEngineTextShort: '文字',
+  // The Reader list's right column while a PDF converts, '[PDF|Claude|Converting…]' (2026-11-30).
+  readerConvertingShort: '轉換中…',
+  // Versions and the cloud runs' proxy (2026-11-30).
+  readerDeleteKeepsFile: '電腦上的檔案留給其他版本。',
+  readerPdfProxy: 'Claude 和 Codex 透過代理 {0} 連線。',
+  readerPdfDirect: 'Claude 和 Codex 直接連線（不經代理）。',
+  readerPdfProxyInvalid: 'reader.cloudProxy 不是 http(s) 網址：Claude 和 Codex 不會執行。',
   readerWaitingChoice: '等待你選擇',
   readerWaitingShort: '待選擇',
   readerConvertMenu: '轉換…',
