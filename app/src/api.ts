@@ -75,8 +75,13 @@ export type AiKeySource = 'phone' | 'file' | null;
 export type AiEngine = { id: AiEngineId; model: string; models: string[]; available: boolean; web?: boolean };
 export type AiItem = { kind: 'reader' | 'chat'; id: string } | { kind: 'email'; account: string; id: string };
 export type AiSummary = { id: string; item: AiItem | null; title: string; engine: AiEngineId; model: string; updatedAt: number };
+export type AiQuota = {
+  tier?: 'free' | 'paid';
+  scope?: 'webSearch' | 'requestsDay' | 'requestsMinute' | 'tokensDay' | 'tokensMinute' | 'spending';
+  model?: string; limit?: number; webSearch?: boolean; retryAfter?: number;
+};
 export type AiDetail = AiSummary & { history: { role: 'user' | 'assistant'; content: string }[];
-  working: boolean; elapsedSeconds: number | null; pending?: string; error?: string };
+  working: boolean; elapsedSeconds: number | null; pending?: string; error?: string; quota?: AiQuota };
 export type AiSettings = { engines: AiEngine[]; keySources: Record<'openrouter' | 'gemini' | 'local', AiKeySource> };
 export type AiSettingsUpdate = { models?: Partial<Record<AiEngineId, string>>; openRouterKey?: string | null; geminiKey?: string | null; ollamaKey?: string | null };
 export const isAiHandle = (handle: string) => handle.startsWith('ai:');

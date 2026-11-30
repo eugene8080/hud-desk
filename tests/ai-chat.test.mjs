@@ -237,6 +237,71 @@ test('turn acknowledgement, conflict and context error are visible to the reader
   assert.ok(!logs.join().includes('Synthetic private provider detail'));
 });
 
+const geminiHost = 'generativelanguage.googleapis.com';
+const quotaMetric = geminiHost + '/generate_content_free_tier_requests';
+const quotaFailure = violations => ({ '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations });
+const retryInfo = { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '39.125s' };
+const dailyQuota = { quotaMetric, quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier',
+  quotaDimensions: { model: 'gemini-flash-lite', project: testKey } };
+
+test('Gemini 429 distinguishes model billing, temporary rate limits and grounding quotas using allowlisted fields', () => {
+  const failure = (details, message) => providerFailure(429, { details, message }, { hostname: geminiHost }).quota;
+  const zeroQuota = { tier: 'free', scope: 'requestsDay', model: 'gemini-flash-lite', limit: 0 };
+  assert.deepEqual(failure([quotaFailure([{ ...dailyQuota, quotaValue: '0' }]), retryInfo]), zeroQuota);
+  assert.deepEqual(failure([quotaFailure([dailyQuota]), retryInfo],
+    `* Quota exceeded for metric: ${quotaMetric}, limit: 0, model: ${testKey}`), zeroQuota);
+  assert.deepEqual(failure([quotaFailure([{ ...dailyQuota, quotaValue: '20' }]), retryInfo]),
+    { ...zeroQuota, limit: 20, retryAfter: 40 });
+  assert.deepEqual(failure([quotaFailure([{ quotaId: 'GenerateContentGoogleSearchGroundingRequestsPerDay-FreeTier',
+    quotaValue: 500, quotaDimensions: { model: testKey } }]), retryInfo]),
+    { tier: 'free', scope: 'webSearch', limit: 500, retryAfter: 40 });
+  assert.deepEqual(failure([retryInfo], testKey), { retryAfter: 40 });
+  assert.equal(failure([{ ...retryInfo, retryDelay: testKey }], testKey), undefined);
+});
+
+test('OpenRouter 402 separates depleted credits from temporary spending and rate limits', () => {
+  const failure = (status, metadata, headers) => providerFailure(status, { message: testKey, metadata },
+    { hostname: 'openrouter.ai', headers });
+  assert.equal(failure(402).code, 'out of credits');
+  assert.equal(failure(402).quota, undefined);
+  const budget = failure(402, { limit_source: 'openrouter_in_flight_budget', raw: testKey }, { 'retry-after': '4' });
+  assert.equal(budget.code, 'rate limited');
+  assert.deepEqual(budget.quota, { scope: 'spending', retryAfter: 4 });
+  const limited = failure(429, { raw: testKey }, { 'retry-after': '40', 'x-ratelimit-limit': '20' });
+  assert.equal(limited.code, 'rate limited');
+  assert.deepEqual(limited.quota, { limit: 20, retryAfter: 40 });
+  assert.equal(failure(429, { raw: testKey }, { 'retry-after': testKey }).quota, undefined);
+});
+
+test('AI detail persists sanitized Gemini quota details and logs them without the question or provider payload', async t => {
+  const dir = tempDir(t), logs = captureConsole(t);
+  const body = { message: testKey, details: [quotaFailure([{ ...dailyQuota, quotaValue: '0', description: text }])] };
+  const options = { readerConfig: false, aiOptions: { dir, keyDir: dir, provider: {
+    engines: async () => [{ id: 'gemini', model: 'gemini-flash-lite', available: true }],
+    answer: async () => { throw providerFailure(429, body, { hostname: geminiHost }); },
+  } } };
+  const bridge = await serve(t, options);
+  assert.equal((await bridge.post('/api/ai/settings', { geminiKey: testKey })).status, 200);
+  const path = idPath((await bridge.post('/api/ai/chats', { engine: 'gemini' })).data.id);
+  await bridge.post(path + '/messages', { text });
+  await until(async () => !(await bridge.get(path)).data.working);
+  const restarted = await serve(t, options);
+  const { data } = await restarted.get(path);
+  assert.equal(data.error, 'rate limited');
+  assert.deepEqual(data.quota, { tier: 'free', scope: 'requestsDay', model: 'gemini-flash-lite', limit: 0 });
+  assert.deepEqual(data.history, []);
+  const stored = await readFile(join(dir, 'chats', data.id + '.json'), 'utf8');
+  assert.ok(logs.includes('[ai] gemini failed: rate limited: free tier, requests per day for gemini-flash-lite, limit 0, billing needed for this model'));
+  for (const output of [stored, JSON.stringify(data), logs.join('\n')]) {
+    assert.ok(!output.includes(testKey));
+    assert.ok(!output.includes(text));
+  }
+  options.aiOptions.provider.answer = async () => 'OK';
+  await restarted.post(path + '/messages', { text: 'Retry' });
+  await until(async () => !(await restarted.get(path)).data.working);
+  assert.equal((await restarted.get(path)).data.quota, undefined);
+});
+
 test('Email and Messaging context calls only GET and includes all messages, people, PDFs and available transcripts', async () => {
   const requests = [];
   const aiContext = createItemContext({

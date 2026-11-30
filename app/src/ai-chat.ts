@@ -1,4 +1,4 @@
-import type { AiDetail, AiEngine, AiEngineId, AiSummary } from './api';
+import type { AiDetail, AiEngine, AiEngineId, AiQuota, AiSummary } from './api';
 import { intlLocale, t, type Key } from './i18n';
 import type { SessionColumns } from './session-list';
 
@@ -24,13 +24,32 @@ const errors = new Map<string, Key>([
   ['proxy unavailable', 'aiProxyUnavailable'], ['proxy connection failed', 'aiProxyUnavailable'],
   ['already thinking', 'aiThinking'], ['engine unavailable', 'aiEngineUnavailable'],
   ['model unavailable', 'aiModelUnavailable'], ['provider overloaded', 'aiProviderOverloaded'],
-  ['rate limited', 'aiRateLimited'], ['authentication failed', 'aiAuthenticationFailed'],
+  ['rate limited', 'aiRateLimited'], ['out of credits', 'aiOutOfCredits'], ['authentication failed', 'aiAuthenticationFailed'],
   ['invalid engine config', 'aiConfigFailed'], ['request rejected', 'aiRequestRejected'],
   ['engine timed out', 'aiTimedOut'], ['engine did not start', 'aiStartFailed'],
   ['answer too long', 'aiAnswerTooLong'], ['engine gave no answer', 'aiNoAnswer'], ['web limit reached', 'aiWebLimit'],
 ]);
 export const aiError = (code: string) => t(errors.get(code) ?? 'aiUnavailable');
-export const aiTurnFailure = (chat: AiDetail) => chat.error ? `${aiEngineName(chat.engine)}: ${aiError(chat.error)}` : '';
+const quotaScopes: Record<NonNullable<AiQuota['scope']>, Key> = {
+  webSearch: 'aiQuotaWeb', requestsDay: 'aiQuotaRequestsDay', requestsMinute: 'aiQuotaRequestsMinute',
+  tokensDay: 'aiQuotaTokensDay', tokensMinute: 'aiQuotaTokensMinute', spending: 'aiQuotaSpending',
+};
+export function aiTurnFailure(chat: AiDetail) {
+  if (!chat.error) return '';
+  const reason = `${aiEngineName(chat.engine)}: ${aiError(chat.error)}`;
+  const quota = chat.quota;
+  if (!quota) return reason;
+  const scope = quota.scope && t(quotaScopes[quota.scope]);
+  const details = [
+    quota.tier && t(quota.tier === 'free' ? 'aiQuotaFree' : 'aiQuotaPaid'),
+    scope && quota.model ? t('aiQuotaForModel', scope, quota.model) : scope || quota.model,
+    quota.webSearch && t('aiQuotaWeb'),
+    quota.limit !== undefined && t('aiQuotaLimit', String(quota.limit)),
+    chat.engine === 'gemini' && quota.limit === 0 && t('aiQuotaBilling'),
+    quota.retryAfter !== undefined && t('aiQuotaRetry', String(quota.retryAfter)),
+  ].filter(Boolean);
+  return details.length ? `${reason}: ${details.join(', ')}` : reason;
+}
 export function aiTranscript(chat: AiDetail) {
   let text = '';
   let openingOffset: number | undefined;

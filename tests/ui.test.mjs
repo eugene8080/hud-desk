@@ -955,6 +955,16 @@ test('AI Chat shares voice review, Bluetooth keyboard and phone composer, with w
   assert.equal(h.elements.get('composer').hidden, true);
 });
 
+test('AI quota details reach the glasses and phone composer', async () => {
+  const fake = fakeAi([chatRecord({ engine: 'gemini', error: 'rate limited',
+    quota: { tier: 'free', scope: 'requestsDay', model: 'gemini-flash-lite', limit: 0, webSearch: true } })]);
+  const h = await moduleHarness({ capabilities: { ...aiCaps, ai: ['gemini'] }, storage: { module: 'ai' }, ai: fake.api });
+  await h.pickRow(2);
+  const reason = 'Gemini: Rate limited: free tier, requests per day for gemini-flash-lite, web search quota, limit 0, billing needed for this model';
+  assert.equal(h.elements.get('reply-status').textContent, reason);
+  assert.match(container(h, 'body').content.replace(/\s+/g, ' '), /web search quota, limit 0, billing needed for this model/);
+});
+
 test('API maps only AI handles to the private AI message route, without replay', async () => {
   const exports = {}, requests = [];
   const source = ts.transpileModule(readFileSync(new URL('../app/src/api.ts', import.meta.url), 'utf8'),
