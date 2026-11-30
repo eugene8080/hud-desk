@@ -67,6 +67,13 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC bridge restarted at Eugene's request ('restart bridge') for 1.0.129's PDF marks: old
+supervisor 68240/server 82508/whisper 13400 (a powershell.exe child 88568 was listed and had exited by
+the leftover check; ownership checked); new supervisor 85920, server 90340, whisper 91556 --vad; local
+and tailnet healthz 200. Read-only counts: work and personal Inbox page 0, 7 rows each, 0 with hasPdf
+(the Gmail PDF query runs every 120 s; not re-checked); Chat pages 0-3, 32 chats, 1 with hasPdf.
+pdf-engine still running (needs another restart after merge).
+
 2026-11-30 UTC beta 1.0.129: PDF mark (reader-bridge follow-up ctx_e92d516834df; 431251d + merge
 6a1107c, merged fbc33c8; report reader-bridge/.local/list-pdf-report.md). ' PDF' after the title and
 its {N} in titleSuffix (kept whole; native 39 px, pixel Menu fonts 20-38 px). hasPdf: Gmail one
