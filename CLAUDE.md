@@ -67,6 +67,14 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC Cursor fixed (Codex worker follow-up ctx_8b3f093fe30b; c6793f3, merged 231117c; bridge only, no
+beta): the extra approved synthetic test captured 'Error: Sandbox mode is enabled but not available on this
+system. Sandbox requires macOS or Linux.' -> on win32 Cursor runs '-p --output-format text --mode ask
+--sandbox disabled --workspace <temp> --trust --model <m>' with the temp permissions allowlist (web only) and
+the pre-tool deny hook (no --force/--yolo); confirmation exited 0 with OK. On Windows the guard is Cursor's ask
+mode + deny list + hook, not an OS sandbox. Redacted first stderr line now logged as '[ai] cursor failed: ...'.
+tsc, 617 tests (616 pass, 1 skipped by design). NOT done: bridge restart (ask).
+
 2026-11-30 UTC beta 1.0.136: AI Chat follow-up (Codex worker, dispatch ctx_1fc8e86f2ab2; 98228e6; merged
 4d9fab9; report ai-chat-module/.local/ai-followup-report.md). Authorized live diagnostics (one synthetic
 'Reply with OK.' + one confirmation per engine, from the worktree's adapter, through 127.0.0.1:18889):
