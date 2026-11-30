@@ -67,6 +67,14 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC beta 1.0.138: quota diagnostics (Codex worker follow-up ctx_a359330d79b9; 6b6eb74, merged):
+Gemini 429 QuotaFailure/RetryInfo details (free tier, metric, model, limit, billing needed, grounding quota,
+retry delay) and OpenRouter 402 (no credits) vs 429 in the shown reason and the bridge log (sanitized, no
+prompt, no key). Eugene asked for model dropdowns for every engine (Claude, Codex, Cursor, OpenRouter
+curated chat models filtered by OpenRouter's public list, 'Other…'): sent as the worker's next task (dispatch
+ctx_1f231bb9a05a). 624 tests, 623 pass, 1 skipped by design (after the release edits); beta 1.0.138 CLI
+verified 479,400 B; prototype build restored. NOT done: bridge restart for the quota details (ask).
+
 2026-11-30 UTC beta 1.0.137: Eugene: 'similar to code, AI chat should also show the top of the latest
 response. right now it's showing me the bottom'. Codex worker follow-up ctx_05c24b671a41 (37be095, merged):
 every AI Chat entry point opens at the first line of the latest answer, moves there once when a new answer
