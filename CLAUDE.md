@@ -76,6 +76,11 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC Eugene confirmed beta 1.0.143 (no bridge address in the package) connects on his phone (paired with
+the eho3 code): the empty network whitelist is not enforced against the paired address. Public submission no longer
+blocked by the whitelist risk. Open before submitting: store-refresh screenshots (worker ctx_84fe38b35fdd), the
+portal privacy wizard's AI declaration (asked; no answer yet), category Productivity.
+
 2026-11-30 UTC store texts for the public submission: store/description.txt (+ features.md block) AI Chat line now says
 'on its own or about a document, email or chat; web search optional' (1,977 chars; two phrases trimmed); review
 release notes unchanged (they already cover everything since 1.0.36). store/privacy-and-terms.md rewritten for
