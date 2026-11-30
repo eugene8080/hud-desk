@@ -88,8 +88,10 @@ version; the folder file / stored PDF goes only with the last. Fetch again / Sav
 replace an article's text. After merging, one full run failed at file level in
 tests/reader-page.test.mjs (14/14 alone twice; two later full runs 590 tests, 589 pass): a third
 load-flaky file today with relay.test.mjs and setup-macos.test.mjs (not fixed). Beta 1.0.133 CLI verified
-468,343 B (tests after the release edits 590/589/1 skipped); prototype build restored. NOT done: bridge
-restart for the proxy and versions (ask).
+468,343 B (tests after the release edits 590/589/1 skipped); prototype build restored. Bridge restarted
+with Eugene's approval ('Yes, restart now'): old supervisor 94168/server 96388/whisper 84368 (ownership
+checked, no conversion running); new supervisor 113244, server 114724, whisper 108732 --vad; local and
+tailnet healthz 200; readerCloudProxy 127.0.0.1:18889 from claude-settings.
 
 2026-11-30 UTC AI chat (Eugene: 'can we add a AI Chat feature to the context menu of the doc
 reader/email? ... let's chat about it first before executing'). Coordinator proposed; his decisions:
