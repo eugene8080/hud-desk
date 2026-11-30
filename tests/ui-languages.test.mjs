@@ -43,6 +43,7 @@ const hints = load('footer-hint.ts', { require: () => i18n });
 const usageReset = load('usage-reset.ts', { require: () => i18n });
 const mail = load('mail.ts', { require: name => ({ './i18n': i18n, './session-list': list, './api': { api: {} } })[name] });
 const chat = load('chat.ts', { require: name => ({ './i18n': i18n, './mail': mail, './api': { api: {} }, './session-list': list })[name] });
+const reader = load('reader-module.ts', { TextEncoder, require: name => ({ './i18n': i18n, './api': { api: {} }, './chat': chat, './session-list': list })[name] });
 
 const LANGS = ['en', 'zh-Hans', 'zh-Hant', 'fr', 'de', 'it', 'ja', 'ko', 'es'];
 const w = list.glassWidth;
@@ -134,7 +135,9 @@ function menuLabels() {
   return [t('refreshSessions'), t('menuNewSession'), t('menuUsage'), t('refresh'), t('chatTranslateOff'), t('chatTranslateEnglish'),
     t('usingFont', `${t('nativeText')} ${fine.NATIVE_SIZE}`), ...fine.FINE_FONTS.map(f => t('usingFont', fine.fineMenuLabel(f))),
     ...fine.TURN_BACKGROUNDS.map(option => t('background', fine.turnBackgroundLabel(option))),
-    ...Array.from({ length: 15 }, (_, i) => t('brightness', i + 1))];
+    ...Array.from({ length: 15 }, (_, i) => t('brightness', i + 1)),
+    // A Reader document (2026-11-30): each engine's Convert row and Remove.
+    ...reader.CONVERT_ENGINES.map(engine => reader.convertLabel(engine)), t('readerRemove')];
 }
 
 test('every long-press menu row fits the glasses menu (210 px, 32 bytes) in every language', () => {
@@ -155,11 +158,11 @@ test('row 0 keeps the module button left of the centred version and the count ri
   const centre = (576 - w(version)) / 2 - list.MENU_HEAD.xPosition;
   const versionEnd = list.MENU_HEAD.xPosition + centre + w(version);
   for (const lang of LANGS) inLang(lang, () => {
-    for (const module of ['coding', 'email', 'chat']) {
+    for (const module of ['coding', 'email', 'chat', 'reader']) {
       const button = list.moduleButton(list.moduleLabel(module));
       expect(within('module button', lang, button, w(button) + w(' '), centre), `${lang}: ${button}`);
     }
-    for (const count of [t('sessionCount', 99), t('mailUnread', 999), t('chatUnread', 99)]) {
+    for (const count of [t('sessionCount', 99), t('mailUnread', 999), t('chatUnread', 99), t('readerUnread', 999), t('readerConverting'), t('readerRemoved')]) {
       const start = list.MENU_COUNT.xPosition + list.MENU_COUNT.width - 6 - w(count);
       expect(within('row 0 count', lang, count, w(count), list.MENU_COUNT.xPosition + list.MENU_COUNT.width - 6 - versionEnd - w(' ')),
         `${lang}: '${count}' starts at ${start}, the version ends at ${versionEnd}`);
@@ -187,7 +190,7 @@ test('the filter rows show their title whole beside the right label, and list ro
       'recentWorkspaces', 'otherWorkspaces', 'hermesBots', 'hermesSessions', 'hermesJobs', 'unavailableSection', 'moreBelow', 'moreAbove',
       'mailFilterAddress', 'mailNoMatches', 'finderNoMatch', 'loadingShort', 'commandQuickOpen', 'commandRecent', 'commandCompose',
       'commandFind', 'keysTitle', 'smallerFonts', 'brightnessTitle', 'compareFonts', 'compareBackgrounds', 'newTitle', 'step1', 'launch',
-      'cancel', 'chatEmpty'].map(key => t(key));
+      'cancel', 'chatEmpty', 'readerEmpty', 'readerUnavailable', 'readerUntitled'].map(key => t(key));
     rows.push(t('mailSearchResult', 'Receipts'), t('commandGoTo', t('moduleEmail')), `[x] ${t('allWorkspaces')}`, `[x] ${t('chatAllNetworks')}`,
       t('unavailableSuffix', 'porttracker'), t('step2', 'porttracker'), t('step3', 'Codex'), t('step4'));
     for (const row of rows) {
@@ -236,7 +239,7 @@ test('voice page hints and status-row notes fit their row in every language', ()
     rowHints.push(t('composeNotSent', 'network'), t('inputSent', '2'));
     for (const hint of rowHints) expect(within('one-row hint', lang, hint, w(hint), HINT_ROW), `${lang}: '${hint}' is ${w(hint)} px`);
     const notes = ['composeSent', 'sentDone', 'mailArchived', 'mailTrashed', 'mailMarkedUnread', 'mailMarkedRead', 'mailStarred',
-      'mailUnstarred', 'mailUndone', 'mailNothingToUndo', 'refreshing'].map(key => t(key));
+      'mailUnstarred', 'mailUndone', 'mailNothingToUndo', 'refreshing', 'readerPlaceNotSaved'].map(key => t(key));
     notes.push(t('findPrompt', 'invoice|'), t('findFound', 'invoice', 12, 34), t('findNone', 'invoice'), t('mailActionFailed', 'network'));
     for (const note of notes) expect(within('status note', lang, note, w(`  ${note}`), noteRoom()), `${lang}: '${note}' is ${w(`  ${note}`)} of ${noteRoom()} px`);
   });
@@ -303,7 +306,7 @@ test('pixel-drawn strings in every language draw from the pixel fonts, without t
     'mailFrom', 'mailDate', 'mailSubject', 'chatSender', 'chatTranscribing', 'chatNotTranscribed', 'chatEmpty', 'findPrompt', 'findFound',
     'findNone', 'composeSent', 'sentDone', 'mailArchived', 'mailTrashed', 'mailMarkedUnread', 'mailMarkedRead', 'mailStarred',
     'mailUnstarred', 'mailUndone', 'mailNothingToUndo', 'mailActionFailed', 'conversationHistory', 'terminalOnly', 'noOlderOutput',
-    'sending', 'inputSent'];
+    'sending', 'inputSent', 'readerDocConverting', 'readerDocFailed', 'readerDocMissing', 'readerDocEmpty', 'readerPlaceNotSaved'];
   const pages = d => [
     // [what, font for this reader font, text]
     ...readerKeys.map(key => [key, f => f, d[key]]),
@@ -393,6 +396,46 @@ test('the Chat right column fits every weekday of every language without shorten
       assert.ok(within('chat right column', lang, right, w(right), list.MENU_RIGHT.width - 6), `${lang}: ${right} is ${w(right)} px`);
     }
   });
+});
+
+// ---- Reader (2026-11-30) ----
+test('the Reader right column [kind|when] fits for every kind, weekday, date and state in every language', () => {
+  const zone = 'UTC';
+  const now = Date.parse('2026-11-30T12:00:00Z');
+  const problems = [];
+  for (const lang of LANGS) inLang(lang, () => {
+    for (const kind of ['article', 'pdf', 'text', 'markdown']) {
+      const ages = [0, 1, 2, 3, 4, 5, 6, 7, 70].map(days => ({ status: 'ready', addedAt: now - days * 86_400_000 - 3_600_000 }));
+      for (const extra of [...ages, { status: 'converting', addedAt: now }, { status: 'failed', addedAt: now }]) {
+        const { right } = reader.readerColumns({ id: 'd', title: 'Fixture', kind, source: 'folder', engine: null, opened: false, position: 0, length: 1, ...extra }, { now, zone });
+        if (!within('reader right column', lang, right, w(right), RIGHT)) problems.push(`${lang}: ${right} is ${w(right)} px`);
+      }
+    }
+  });
+  assert.deepEqual(problems, []);
+});
+
+// The confirmation pages (Convert with Claude or Codex, Remove) are native text pages: the text and
+// its tap hint must fit the body (nine rows of 552 px, 900 bytes) without scrolling.
+test('the Reader confirmation pages fit one native page in every language', () => {
+  const problems = [];
+  const measure = value => w(value);
+  for (const lang of LANGS) inLang(lang, () => {
+    const pages = [
+      `${t('readerSendsClaude')}\n\n${t('readerConfirmHint')}`,
+      `${t('readerSendsCodex')}\n\n${t('readerConfirmHint')}`,
+      `${t('readerRemoveNote', 'Trail maintenance handbook, second edition (2026)')}\n\n${t('readerRemoveHint')}`,
+      t('readerDocConverting'), t('readerDocFailed', 'scanned PDF: no text layer'), t('readerDocMissing'), t('readerDocEmpty'),
+    ];
+    for (const value of pages) {
+      const rows = text.readerPages(value, measure, 552, 99, 900);
+      if (rows.length !== 1 || rows[0].text.split('\n').length > 8) problems.push(`${lang}: '${value}' needs ${rows.length} pages, ${rows[0].text.split('\n').length} rows`);
+      for (const [title] of [[t('readerRemove')], ...reader.CONVERT_ENGINES.map(engine => [reader.convertLabel(engine)])]) {
+        if (w(title) > 544) problems.push(`${lang}: title '${title}'`);
+      }
+    }
+  });
+  assert.deepEqual(problems, []);
 });
 
 test('the Usage page reset times follow the interface language', () => {

@@ -16,7 +16,7 @@ import {
   type EvenAppBridge,
   type EvenHubEvent,
 } from '@evenrealities/even_hub_sdk';
-import { api, currentBase, setApiLang, setConnection, setDemo, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type MailAction, type MailThread, type Provider, type Thread, type Usage, type Workspace } from './api';
+import { api, currentBase, setApiLang, setConnection, setDemo, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type Thread, type Usage, type Workspace } from './api';
 import { parseCode, parseOrigin, resolveBase, type Pairing } from './pairing';
 import { applyPage, getLang, LANG_AUTO, parseLangPref, resolveLang, setLang, t as tr, type LangPref } from './i18n';
 import { clipBytes, tailBytes, textSections, readerPages, latestResponseStart, choiceNumber, readerContent, glassTextWidth, type ReaderPage } from './text';
@@ -31,6 +31,7 @@ import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './c
 import { Mail, mailColumns, imageNumbers, MAIL_ACCOUNTS_KEY, MAIL_LABELS_KEY, type ReaderContent, type ReaderSource } from './mail';
 import { Chat, ChatReader, chatColumns, CHAT_NETWORKS_KEY, CHAT_TRANSLATE_KEY } from './chat';
 import { composeText, CURSOR, CURSOR_MARK, emptyFields, hasRecipient, MAIL_FIELDS, newSendId, sendError, type ComposeField, type ComposeFields, type MailMode } from './compose';
+import { Reader, DocReader, readerColumns, readerTitle, convertLabel, needsConfirmation, parseReaderInput, pageForPosition, positionOfPage } from './reader-module';
 
 // 画面 576x288。上に見出し(テキスト)、下に本文(リスト or テキスト)の2段構成で統一する。
 const HEAD = { containerID: 1, containerName: 'head', xPosition: 0, yPosition: 0, width: 576, height: 36 };
@@ -66,7 +67,7 @@ const POLL_MS = 1000;
 
 type Screen =
   | { kind: 'list'; title: string; items: string[]; module?: GlassModule; workspacePicker?: boolean; mailPicker?: { page: number; search: string }; chatPicker?: { page: number; networks: string[] }; agentPicker?: boolean; textPicker?: boolean; headings?: number[]; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; compat?: boolean; columns?: SessionColumns[]; count?: string; firstItem?: number; mailItems?: MailThread[]; selected?: number; paintedSelection?: number; menuFrame?: number; paintedCursor?: string; cursorWriting?: boolean; paging?: boolean; onPreviousPage?: () => unknown; onNextPage?: () => unknown; onPick: (i: number) => void; onBack?: () => void; onHold?: () => void }
-  | { kind: 'text'; title: string; text: string; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; imageView?: ImageView; keysPage?: boolean; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; onClick?: () => void; onBack?: () => void; };
+  | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; imageView?: ImageView; keysPage?: boolean; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; onClick?: () => void; onBack?: () => void; };
 
 let bridge: EvenAppBridge;
 let current: Screen | null = null;
@@ -96,13 +97,15 @@ let sessionCursorWrites: Promise<void> = Promise.resolve();
 let modules: GlassModule[] = ['coding'];
 let activeModule: GlassModule = 'coding';
 const positions: Record<GlassModule, ModulePosition> = {
-  coding: { page: 0, cursor: 0 }, email: { page: 0, cursor: 0 }, chat: { page: 0, cursor: 0 },
+  coding: { page: 0, cursor: 0 }, email: { page: 0, cursor: 0 }, chat: { page: 0, cursor: 0 }, reader: { page: 0, cursor: 0 },
 };
 let moduleTimer: ReturnType<typeof setTimeout> | undefined;
 let moduleRevision = 0;
 let modulePending = false;
 let mail: Mail;
 let chat: Chat;
+// Reader (2026-11-30): its list and the engines the bridge offers (capabilities.readerEngines).
+const readerDocs = new Reader();
 let voiceAvailable = false;
 let moduleStorageWrites = Promise.resolve();
 let mailStorageWrites = Promise.resolve();
@@ -180,8 +183,10 @@ function leavePage(page: UpPage, fallback: Up): unknown {
   delete pageUp[page];
   return (up ?? fallback)();
 }
-// Email has no turns of yours: Dim replies would dim the whole mail, so its reader shows None.
-const backgroundFor = (s: TextScreen): TurnBackground => turnBackground === 'dimreplies' && s.reader?.mail ? 'none' : turnBackground;
+// Email and a Reader document have no turns of yours: Dim replies would dim the whole text, so
+// their reader shows None.
+const backgroundFor = (s: TextScreen): TurnBackground =>
+  turnBackground === 'dimreplies' && (s.reader?.mail || s.reader instanceof DocReader) ? 'none' : turnBackground;
 // Reader ink, panel steps 1..15. 15 is full white. 0 is not offered: it would blank the font and frame. This is not the system brightness.
 let inkLevel = 15;
 const textBrightness = () => nativeTextColor(inkLevel);
@@ -260,7 +265,8 @@ let chatTranslate = false;
 let chatFeatures: ChatFeatures = { transcribe: true, translate: true };
 let orcaAvailable = true;
 const translating = () => chatTranslate && chatFeatures.translate;
-function applyCapabilities(capabilities: { chatFeatures?: ChatFeatures; imageRead?: boolean; imageLabels?: boolean; orca?: boolean } | null) {
+function applyCapabilities(capabilities: { chatFeatures?: ChatFeatures; readerEngines?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean } | null) {
+  if (capabilities) readerDocs.setEngines(capabilities.readerEngines);
   imageReadOffered = capabilities?.imageRead !== false;
   imageLabelsOffered = capabilities?.imageLabels === true;
   if (capabilities) orcaAvailable = capabilities.orca !== false;
@@ -291,7 +297,16 @@ function readerLayout(s: TextScreen) {
     const measure = (text: string) => glassTextWidth(text, ch => ctx ? ctx.measureText(ch).width : 21);
     paginate = (text, startLine, fromEnd) => readerPages(text, measure, READER_WRAP_WIDTH, READER_ROWS, undefined, startLine, fromEnd);
   }
-  if (s.openingOffset !== undefined && chatScreen) {
+  if (s.reader instanceof DocReader) {
+    // A Reader document (2026-11-30): the whole text, page after page from the top, in the current
+    // font (pixel fonts align its Markdown tables, as Email's). It has no turns: a line starting
+    // '/ ' is the document's own, not a user turn, and '> ' is a quote, not "the latest response".
+    // shownText keeps the text the pages were cut from, for the position <-> page mapping.
+    const shown = transform(s.text);
+    s.shownText = shown;
+    s.pages = paginate(shown).map(page => ({ ...page, userTurns: page.userTurns.map(() => 0) }));
+    s.responsePage = undefined;
+  } else if (s.openingOffset !== undefined && chatScreen) {
     // Chat opens at the newest message (Eugene, 2026-11-28: "the chat defaults to showing just
     // one message on the last page"; the page before it could hold one more, the rest full). Pages fill
     // from the newest row back, so the last page is full and the short page is the oldest one. A newest
@@ -345,6 +360,11 @@ function bodyText(s: TextScreen) {
     return sections[s.offset];
   }
   const sections = readerLayout(s);
+  // A Reader document opens on the page holding its saved character (once).
+  if (s.openAtPosition !== undefined) {
+    s.offset = pageForPosition(s.text, s.shownText ?? s.text, sections, s.openAtPosition);
+    s.openAtPosition = undefined;
+  }
   // Opening a session shows the top of the latest response once; later live
   // updates and refreshes follow the newest page.
   const tail = s.openAtResponse && s.responsePage !== undefined ? s.responsePage : sections.length - 1;
@@ -421,6 +441,7 @@ function flipReader(s: TextScreen, delta: number) {
       else if (!await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: BODY.containerID, containerName: BODY.containerName, content }))) throw new Error(tr('pageRejected'));
       if (current !== s) return;
       s.offset = target;
+      savePlace(s);
       await inputHint();
       if (current !== s) return;
     }
@@ -690,6 +711,7 @@ function readerMenu(screen: TextScreen) {
     ...(screen.reader instanceof ChatReader && chatFeatures.translate
       ? [{ id: 1108, label: tr(chatTranslate ? 'chatTranslateEnglish' : 'chatTranslateOff'), run: () => setChatTranslation(!chatTranslate) }]
       : []),
+    ...(screen.reader instanceof DocReader ? documentMenu(screen, screen.reader) : []),
   ];
 }
 
@@ -991,6 +1013,15 @@ async function setReaderText(mode: ReaderText, screen: Screen | null = current) 
   const s = screen;
   if (s?.kind !== 'text' || !s.reader || s.voice) return;
   const pages = readerLayout(s);
+  if (s.reader instanceof DocReader && s.reader.real) {
+    // A Reader document: the page that holds the first character of the page on screen, by its
+    // offset into the document (the bridge's position), whatever the fonts do to tables.
+    s.openAtPosition = positionOfPage(s.text, s.shownText ?? s.text, pages, s.offset ?? 0);
+    s.fine = mode === 'native' ? undefined : mode;
+    s.offset = undefined;
+    await show(s);
+    return;
+  }
   const atEnd = (s.offset ?? 0) >= pages.length - 1;
   const before = pages.slice(0, s.offset ?? 0).reduce((count, page) => count + readerChars(page.text), 0);
   s.fine = mode === 'native' ? undefined : mode;
@@ -1153,6 +1184,7 @@ function cancelModuleSwitch() {
 }
 
 function showModule(mounted?: SessionMenuScreen) {
+  if (activeModule === 'reader') return readerHome(undefined, undefined, mounted);
   if (activeModule === 'chat') return chatHome(undefined, undefined, mounted);
   if (activeModule === 'email') return mailHome(undefined, undefined, mounted);
   return home(undefined, undefined, mounted);
@@ -1535,6 +1567,146 @@ async function chatNetworks(page = 0, selected = 0, catalog?: string[]) {
   }
 }
 
+// ---- Reader (2026-11-30): documents on the PC (app/src/reader-module.ts) ----
+// The list is Chat's: eight rows a page under row 0, newest added first, '/' never opened and '-'
+// opened, [kind|when] on the right; a converting document shows the moving dot and the list is read
+// again every few seconds while one converts. Row 0's count is the documents never opened.
+const READER_RETRY_MS = 3000;
+let readerRetryTimer: ReturnType<typeof setTimeout> | undefined;
+async function readerHome(page = positions.reader.page, selected = positions.reader.cursor, mounted?: SessionMenuScreen) {
+  clearTimeout(readerRetryTimer);
+  selectThread(null);
+  const owner = current;
+  const revision = moduleRevision;
+  const active = () => current === owner && revision === moduleRevision;
+  const menuActions = [{ id: 1001, label: tr('refresh'), run: () => readerHome() }];
+  // The engines can change while the app runs (Marker installed, a CLI signed in): read them again
+  // in the background, as Chat does for its features; the next document's menu uses them.
+  if (!mounted) void api.capabilities().then(applyCapabilities, () => {});
+  try {
+    let result = await readerDocs.list(page);
+    // A removed document can empty the last page.
+    while (page > 0 && !result.items.length && !result.hasMore && active()) result = await readerDocs.list(--page);
+    if (!active()) return;
+    const items = result.items;
+    const columns = items.length ? items.map(item => readerColumns(item)) : [{ marker: '', title: tr('readerEmpty'), right: '' }];
+    const shown = await showModuleList('reader', page, selected, { columns, count: tr('readerUnread', result.unread), firstItem: 0,
+      // compactRow: the compact menu shortens the title and keeps [kind|when].
+      items: columns.map(compactRow), headings: items.length ? undefined : [1],
+      onPreviousPage: page > 0 ? () => readerHome(page - 1, -1) : undefined,
+      onNextPage: result.hasMore ? () => readerHome(page + 1, 1) : undefined,
+      menuActions,
+      onPick: i => { if (items[i]) void openDocument(items[i]); },
+    }, mounted);
+    if (items.some(item => item.status === 'converting')) {
+      readerRetryTimer = setTimeout(() => {
+        // Only while this list is still on screen.
+        if (current === shown && activeModule === 'reader' && !shown.paging && !modulePending) void readerHome(page, undefined, shown);
+      }, READER_RETRY_MS);
+    }
+  } catch {
+    if (!mounted && active()) await showModuleList('reader', page, 0, {
+      columns: [{ marker: '', title: tr('readerUnavailable'), right: '' }],
+      items: [tr('readerUnavailable')], headings: [1], menuActions,
+      onPick: () => {},
+    });
+  }
+}
+
+// A document in the shared reader, on the page holding its saved place (Email's path: no turn
+// backgrounds). Every page turn saves the place (DocReader, debounced); leaving saves it at once.
+async function openDocument(item: ReaderItem) {
+  visit({ key: `reader:${item.id}`, label: readerTitle(item), module: 'reader', open: () => openDocument(item) }, true);
+  const owner = current;
+  const revision = moduleRevision;
+  const doc = new DocReader(item);
+  const back = () => { void doc.flush(); return readerHome(); };
+  try {
+    const screen = await openReader(doc, back);
+    // Opening marks the document opened (afterDisplay): the cached rows are out of date.
+    if (screen && item.opened) moduleCache.delete('reader');
+  } catch {
+    if (current === owner && revision === moduleRevision) await show({ kind: 'text', title: moduleLabel('reader'), text: tr('readerUnavailable'), onBack: back, onClick: back });
+  }
+}
+
+// The place of the page on screen, saved after a short pause (reader-module.ts DocReader.turned).
+function savePlace(s: TextScreen) {
+  if (!(s.reader instanceof DocReader) || !s.reader.real) return;
+  s.reader.turned(positionOfPage(s.text, s.shownText ?? s.text, readerLayout(s), s.offset ?? 0));
+}
+
+// Long-press menu rows of a document: for a PDF, each engine the bridge offers but the one that made
+// its text; then Remove. Claude and Codex, and Remove, ask first on a page of their own.
+const CONVERT_MENU_ID: Record<ReaderConvertEngine, number> = { marker: 1110, claude: 1111, codex: 1112, text: 1113 };
+const REMOVE_MENU_ID = 1114;
+function documentMenu(screen: TextScreen, doc: DocReader) {
+  return [
+    ...readerDocs.choices(doc.item).map(engine => ({ id: CONVERT_MENU_ID[engine], label: convertLabel(engine),
+      run: (up?: Up) => needsConfirmation(engine)
+        ? confirmDocument(screen, convertLabel(engine), `${tr(engine === 'claude' ? 'readerSendsClaude' : 'readerSendsCodex')}\n\n${tr('readerConfirmHint')}`,
+          () => convertDocument(doc.item, engine), up)
+        : convertDocument(doc.item, engine) })),
+    { id: REMOVE_MENU_ID, label: tr('readerRemove'), run: (up?: Up) => confirmDocument(screen, tr('readerRemove'),
+      `${tr('readerRemoveNote', doc.title)}\n\n${tr('readerRemoveHint')}`, () => removeDocument(doc.item), up) },
+  ];
+}
+
+// The confirmation page: click does it, double-click goes back to the document (or to the Ctrl+,
+// menu that opened the page) without doing anything.
+function confirmDocument(reader: TextScreen, title: string, text: string, run: () => Promise<unknown>, up?: Up) {
+  let running = false;
+  const back = () => { void Promise.resolve(up ? up() : show(reader)).catch(e => diag((e as Error).message)); };
+  return show({ kind: 'text', title, text, onBack: back, onClick: () => {
+    if (running) return;
+    running = true;
+    void run().catch(e => diag((e as Error).message)).finally(() => { running = false; });
+  } });
+}
+
+// Glasses and phone share these: the bridge call, then the Reader list on the glasses (when it is on
+// screen) and the phone card drawn again. A glasses action ends on the Reader list with a note in
+// row 0's count; a failure shows its reason on a page of its own.
+async function convertDocument(item: ReaderItem, engine: ReaderConvertEngine, fromPhone = false) {
+  try {
+    if (!readerDocs.choices(item).includes(engine)) throw new Error(tr('readerEngineUnavailable'));
+    const result = await api.reader.convert(item.id, engine);
+    if (!result.ok) throw new Error(tr('readerNotDone'));
+    item.status = 'converting';
+  } catch (e) {
+    if (!fromPhone) await show({ kind: 'text', title: convertLabel(engine), text: tr('error', (e as Error).message), onBack: () => readerHome(), onClick: () => readerHome() });
+    throw e;
+  } finally { readerChanged(fromPhone); }
+  if (!fromPhone) { await readerHome(); listToast(tr('readerConverting')); }
+}
+async function removeDocument(item: ReaderItem, fromPhone = false) {
+  try {
+    const result = await api.reader.remove(item.id);
+    if (!result.ok) throw new Error(tr('readerNotDone'));
+  } catch (e) {
+    if (!fromPhone) await show({ kind: 'text', title: tr('readerRemove'), text: tr('error', (e as Error).message), onBack: () => readerHome(), onClick: () => readerHome() });
+    throw e;
+  } finally { readerChanged(fromPhone); }
+  if (!fromPhone) { await readerHome(); listToast(tr('readerRemoved')); }
+}
+// A pasted link or text from the phone page: a link alone is a link, anything else text.
+async function addDocument(value: string): Promise<string> {
+  const input = parseReaderInput(value);
+  if ('error' in input) throw new Error(tr(input.error));
+  const result = await api.reader.add(input);
+  if (!result.ok) throw new Error(tr('readerNotDone'));
+  readerChanged(true);
+  return result.id;
+}
+// After a change: the cached rows are stale. A change from the phone redraws the glasses' Reader
+// list in place when it is on screen (a glasses action shows the list itself); the phone card follows.
+function readerChanged(fromPhone: boolean) {
+  moduleCache.delete('reader');
+  const s = current;
+  if (fromPhone && s?.kind === 'list' && s.module === 'reader' && !modulePending) void readerHome(positions.reader.page, undefined, s);
+  if (!fromPhone) phone?.refreshDocs();
+}
+
 function saveMailPref(key: string, value: string) {
   mailStorageWrites = mailStorageWrites.then(async () => { await bridge.setLocalStorage(key, value); }).catch(e => diag((e as Error).message));
   return mailStorageWrites;
@@ -1751,6 +1923,7 @@ async function openReader<T extends ReaderContent>(source: ReaderSource<T> & { c
   const loaded = await source.load();
   if (current !== owner || revision !== moduleRevision) return;
   const screen: TextScreen = { ...loaded, kind: 'text', title: source.title, tail: true, openAtResponse: true, reader: source, onBack, onClick };
+  if (source instanceof DocReader && source.real) Object.assign(screen, { tail: false, openAtResponse: false, openAtPosition: source.position });
   await show(screen);
   if (current !== screen) return;
   if (!source.afterDisplay) return screen;
@@ -2151,7 +2324,7 @@ const recentPlaces: Place[] = [];
 const visited: Place[] = [];
 let visitedAt = -1;
 let restoringPlace = false;
-const MODULE_TAG = { coding: 'Coding', email: 'Email', chat: 'Chat' } as const;
+const MODULE_TAG = { coding: 'Coding', email: 'Email', chat: 'Chat', reader: 'Reader' } as const;
 
 // Conversations go to the recent list; conversations and module lists go to the history.
 function visit(place: Place, conversation: boolean) {
@@ -2249,6 +2422,10 @@ async function quickOpenItems(): Promise<FinderItem[]> {
   if (activeModule === 'chat') {
     const pages = await Promise.all([0, 1, 2, 3, 4].map(page => chat.list(page).catch(() => null)));
     return pages.flatMap(page => page?.items ?? []).map(item => ({ label: item.title, run: () => openChat(item) }));
+  }
+  if (activeModule === 'reader') {
+    const pages = await Promise.all([0, 1, 2, 3, 4].map(page => readerDocs.list(page).catch(() => null)));
+    return pages.flatMap(page => page?.items ?? []).map(item => ({ label: readerTitle(item), run: () => openDocument(item) }));
   }
   return (await api.threads()).map(t => ({ label: `${t.title} [${sessionAgentLabel(t.workspaceName || '', t.agent).replace(/^\[|\]$/g, '')}]`, run: () => thread(t) }));
 }
@@ -2377,8 +2554,8 @@ function ideKey(ev: KeyboardEvent): boolean {
     // Ctrl+E: the same recent list without holding Ctrl (j/k or arrows move, Enter opens).
     case 'e': void showRecent(1); return true;
     case 'f': startFind(); return true;
-    case '1': case '2': case '3': {
-      const module = (['coding', 'email', 'chat'] as const)[Number(key) - 1];
+    case '1': case '2': case '3': case '4': {
+      const module = (['coding', 'email', 'chat', 'reader'] as const)[Number(key) - 1];
       if (modules.includes(module)) void choosePhoneModule(module);
       return true;
     }
@@ -3036,6 +3213,7 @@ function onEvent(e: EvenHubEvent) {
   }
   const systemType = e.sysEvent?.eventType;
   if (systemType === OsEventTypeList.SYSTEM_EXIT_EVENT || systemType === OsEventTypeList.ABNORMAL_EXIT_EVENT) {
+    if (current?.kind === 'text' && current.reader instanceof DocReader) void current.reader.flush();
     cancelModuleSwitch();
     clearInterval(poll);
     clearInterval(statusAnimation);
@@ -3200,6 +3378,7 @@ async function openSavedOrHome(connection: Connection, known?: Thread[]) {
   phone?.connection(connection);
   if (activeModule === 'email') return mailHome();
   if (activeModule === 'chat') return chatHome();
+  if (activeModule === 'reader') return readerHome();
   const handle = await bridge.getLocalStorage('open-thread');
   if (handle) {
     const list = known ?? await api.threads().catch(() => []);
@@ -3327,6 +3506,11 @@ async function main() {
       await bridge.setLocalStorage('reader-ink', String(inkLevel));
       await redrawReaderSettings();
     },
+    readerList: page => readerDocs.list(page),
+    readerChoices: item => readerDocs.choices(item),
+    addToReader: value => addDocument(value),
+    convertDocument: (item, engine) => convertDocument(item, engine, true),
+    removeDocument: item => removeDocument(item, true),
   });
   const langSelect = document.getElementById('lang') as HTMLSelectElement;
   langSelect.value = langPref;

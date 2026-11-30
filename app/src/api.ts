@@ -125,8 +125,40 @@ export type ChatConversation = { messages: ChatMessage[] };
 // textLines (1.0.89): the English for each line of the message text, null where none is needed.
 export type ChatTranslation = { id: string; text?: string | null; textLines?: (string | null)[] | null; voice?: string | null };
 
+// ---- Reader (2026-11-30): documents on the PC, the bridge contract shared with the reader-bridge
+// worker (do not change it without the coordinator). Articles from a pasted link, pasted text, and
+// files dropped in the PC's Reader folder (PDF, text, Markdown).
+export type ReaderKind = 'article' | 'pdf' | 'text' | 'markdown';
+// How the text was made: readability/archive for web articles, text = a PDF's text layer, marker,
+// claude, codex = a PDF converted by that engine, plain = a text or Markdown file as it is.
+export type ReaderEngine = 'readability' | 'archive' | 'text' | 'marker' | 'claude' | 'codex' | 'plain';
+// The engines a PDF can be converted with again (POST /api/reader/convert).
+export type ReaderConvertEngine = 'text' | 'marker' | 'claude' | 'codex';
+// position: the character offset into the document text where the reader was; length: characters.
+// error: a short English reason when status is 'failed' (or why the last conversion failed).
+export type ReaderItem = { id: string; title: string; kind: ReaderKind; source: 'link' | 'text' | 'folder'; addedAt: number;
+  status: 'ready' | 'converting' | 'failed'; engine: ReaderEngine | null; opened: boolean; position: number; length: number; error?: string };
+// Eight items a page, newest added first; unread = documents never opened.
+export type ReaderList = { ok?: boolean; items: ReaderItem[]; hasMore: boolean; total: number; unread: number };
+export type ReaderDocument = { ok?: boolean; id: string; title: string; text: string; engine: ReaderEngine | null; position: number; kind: ReaderKind };
+// marker: a configured Marker that runs; claude/codex: the CLI the bridge found on the PC.
+export type ReaderEngines = { text: boolean; marker: boolean; claude: boolean; codex: boolean };
+// A pasted link, or pasted text with an optional title.
+export type ReaderAdd = { url: string } | { text: string; title?: string };
+
 export const api = {
-  capabilities: () => call<{ voice: boolean; modules?: string[]; chatFeatures?: ChatFeatures; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }> }>('GET', '/api/capabilities'),
+  capabilities: () => call<{ voice: boolean; modules?: string[]; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }> }>('GET', '/api/capabilities'),
+  reader: {
+    list: (page: number) => call<ReaderList>('GET', `/api/reader/list?${new URLSearchParams({ page: String(page) })}`),
+    // 409 { error: 'converting' } while the document converts; 404 for an unknown id.
+    doc: (id: string) => call<ReaderDocument>('GET', `/api/reader/doc?${new URLSearchParams({ id })}`, undefined, 20000),
+    add: (input: ReaderAdd) => call<{ ok: boolean; id: string }>('POST', '/api/reader/add', input, 30000),
+    // Also marks the document opened.
+    position: (id: string, position: number) => call<{ ok: boolean }>('POST', '/api/reader/position', { id, position }, 15000),
+    convert: (id: string, engine: ReaderConvertEngine) => call<{ ok: boolean; status: 'converting' }>('POST', '/api/reader/convert', { id, engine }, 30000),
+    // Hides the document from the list; never deletes a file in the user's folder.
+    remove: (id: string) => call<{ ok: boolean }>('POST', '/api/reader/remove', { id }, 15000),
+  },
   chat: {
     networks: () => call<string[]>('GET', '/api/chat/networks'),
     list: (networks: string[], page: number) => call<ChatPage>('GET', `/api/chat/list?${new URLSearchParams({ networks: networks.join(','), page: String(page) })}`),
