@@ -829,7 +829,7 @@ test('Email restores its saved filter, skips account headings, and retries faile
   await h.pickRow(2);
   assert.equal(attempts, 1);
   assert.equal(h.upgrades.findLast(update => update.containerName === 'voice').content, 'not marked read');
-  assert.deepEqual(Array.from(h.pages.at(-1).menuObject.menuItems, item => item.itemName), ['Font: Native ~10x27', 'Background: Lines 1/3', 'App Brightness: 15']);
+  assert.deepEqual(Array.from(h.pages.at(-1).menuObject.menuItems, item => item.itemName), ['Font: Native ~10x27', 'Background: Dim replies', 'App Brightness: 15']);
   h.press(); h.release(); await h.flush();
   assert.equal(h.mic.length, 0);
   await h.scroll('up');
@@ -1304,7 +1304,7 @@ test('one layer at a time: pages opened from Ctrl+, go back to the Ctrl+, list; 
   const inReader = () => h.pages.at(-1).textObject.some(c => c.containerName === 'fine-input');
   const inMenu = () => /^Font: /.test(menuItems(h)[0]) && !inReader();
   const backgrounds = () => JSON.stringify(sentFineTiles(h)) === JSON.stringify(fineExports.renderBackgroundComparison('terminus', 15, true,
-    fineExports.TURN_BACKGROUNDS.indexOf('lines3') + 1));
+    fineExports.TURN_BACKGROUNDS.indexOf('dimreplies') + 1));
   assert.ok(inReader());
   // Font: Compare fonts; a double-click goes back to the list, not to the reader.
   await h.key(',', { ctrlKey: true });
@@ -1334,9 +1334,9 @@ test('one layer at a time: pages opened from Ctrl+, go back to the Ctrl+, list; 
   await h.key(',', { ctrlKey: true });
   await h.key('ArrowDown');
   await h.key('Enter');
-  await h.scroll('up');
+  await h.scroll('down');
   await h.tap();
-  assert.equal(h.storage.get('reader-turn-bg'), 'ink14');
+  assert.equal(h.storage.get('reader-turn-bg'), 'ink58');
   assert.ok(inReader(), 'a choice returns to the reader');
   // The glasses' long-press menu is the firmware's and cannot be reopened: its pages go back to the reader.
   await h.menu(1101);
@@ -2065,7 +2065,7 @@ test('contextual actions refresh roster, open workspace picker and display usage
   await h.back(); await h.pick(2);
   // The reader's own menu only switches text size; session-list actions do nothing there.
   assert.equal(JSON.stringify(h.pages.at(-1).menuObject.menuItems.map(i => [i.itemID, i.itemName])),
-    JSON.stringify([[1101, 'Font: Native ~10x27'], [1109, 'Background: Lines 1/3'], [1107, 'App Brightness: 15']]));
+    JSON.stringify([[1101, 'Font: Native ~10x27'], [1109, 'Background: Dim replies'], [1107, 'App Brightness: 15']]));
   const pages = h.pages.length;
   await h.menu(1002);
   assert.equal(h.pages.length, pages);
@@ -2616,7 +2616,7 @@ test('phone Settings choose the glasses reader font, background, Halo and App Br
   assert.deepEqual([...r.fonts.slice(1).map(f => f.id)], [...fineExports.FONTS_BY_SIZE]);
   assert.ok(r.fonts.some(f => f.id === 'terminus' && f.label === 'Terminus 6x12 mono'));
   assert.deepEqual([...r.backgrounds.map(b => b.id)], [...fineExports.TURN_BACKGROUNDS]);
-  assert.equal(r.backgrounds.find(b => b.id === r.background).label, 'Lines 1/3');
+  assert.equal(r.backgrounds.find(b => b.id === r.background).label, 'Dim replies');
   assert.deepEqual([r.halo, r.ink, [...r.inks]], [true, 15, [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]]);
   const fineTiles = () => h.images.filter(i => i.containerName.startsWith('fine-'));
   // Font: the open reader is drawn in Terminus at once.
@@ -2699,7 +2699,7 @@ test('small text draws the whole screen, status row included, as four tiles and 
   assert.equal(JSON.stringify(page.imageObject.map(i => [i.containerID, i.xPosition, i.yPosition, i.width, i.height])),
     JSON.stringify([[2, 0, 0, 288, 144], [3, 288, 0, 288, 144], [4, 0, 144, 288, 144], [5, 288, 144, 288, 144]]));
   assert.equal(JSON.stringify(page.menuObject.menuItems.map(i => i.itemName)),
-    JSON.stringify(['Font: Terminus 6x12', 'Background: Lines 1/3', 'App Brightness: 15']));
+    JSON.stringify(['Font: Terminus 6x12', 'Background: Dim replies', 'App Brightness: 15']));
   // Every possible label fits the menu without truncation (about 210px in the firmware font).
   for (const f of fineExports.FINE_FONTS) assert.ok(listExports.glassWidth(`Font: ${fineExports.fineMenuLabel(f)}`) <= 210, fineExports.fineMenuLabel(f));
   const layout = fineExports.fineLayout('terminus');
@@ -2766,10 +2766,11 @@ test('small text draws the whole screen, status row included, as four tiles and 
   await h.tap();
   assert.deepEqual(saved.at(-1), ['reader-font', 'terminus']);
   // 50 lines at 22 rows: three pages, opening on the newest. The tiles sent are
-  // exactly the rendered screen with the status row drawn in.
+  // exactly the rendered screen with the status row drawn in, in the default background (Dim
+  // replies: none of these rows is yours, so all are at 55 %).
   const sent = () => h.images.filter(i => /^fine-/.test(i.containerName));
   const expected = (from, pageNo) => renderFineText(Array.from({ length: Math.min(22, 50 - from) }, (_, i) => `Line ${from + i}`).join(nl),
-    'terminus', { left: '/Status unknown', right: `[Tap&Hold for Input] Pg${pageNo}/3` });
+    'terminus', { left: '/Status unknown', right: `[Tap&Hold for Input] Pg${pageNo}/3` }, 15, fineExports.DEFAULT_TURN_BACKGROUND);
   // A rebuild re-sends all four tiles for the Terminus page.
   assert.equal(JSON.stringify(sent().slice(-4).map(i => i.containerName)), JSON.stringify(['fine-0', 'fine-1', 'fine-2', 'fine-3']));
   assert.equal(JSON.stringify(sent().slice(-4).map(i => i.imageData)), JSON.stringify(expected(44, 3)));
@@ -2815,7 +2816,7 @@ test('small text draws the whole screen, status row included, as four tiles and 
   const dimFrom = sent().length;
   await h.pick(7);
   assert.deepEqual(saved.at(-1), ['reader-ink', '8']);
-  const dim = renderFineText(Array.from({ length: 22 }, (_, i) => `Line ${22 + i}`).join(nl), 'terminus', { left: '/Status unknown', right: '[Tap&Hold for Input] Pg2/3' }, 8);
+  const dim = renderFineText(Array.from({ length: 22 }, (_, i) => `Line ${22 + i}`).join(nl), 'terminus', { left: '/Status unknown', right: '[Tap&Hold for Input] Pg2/3' }, 8, fineExports.DEFAULT_TURN_BACKGROUND);
   const dimmed = sent().slice(dimFrom);
   assert.equal(dimmed.length, 4);
   for (const tile of dimmed) assert.equal(JSON.stringify(tile.imageData), JSON.stringify(dim[Number(tile.containerName.slice(5))]));
@@ -2848,7 +2849,7 @@ test('saved removed reader modes and the saved comparison font fall back to Term
   await h.menu(1109);
   // Halo is on when nothing is saved (1.0.84).
   assert.equal(JSON.stringify(sentFineTiles(h)), JSON.stringify(fineExports.renderBackgroundComparison('terminus', 15, true,
-    fineExports.TURN_BACKGROUNDS.indexOf('lines3') + 1)));
+    fineExports.TURN_BACKGROUNDS.indexOf('dimreplies') + 1)));
   await h.back();
   assert.equal(h.pages.at(-1).containerTotalNum, 7);
   assert.equal(container(h, 'body').content, native);
@@ -3051,7 +3052,7 @@ test('user turn background follows wrapped and indented rows across pages withou
   await h.pick(2);
   const tiles = sentFineTiles(h);
   const right = textX + textWidth - 1;
-  const dot = (x, y) => (x + y) % 2 === 0 ? 17 : 0;
+  const dot = (x, y) => x % 2 === 0 && y % 2 === 0 ? 17 : 0;
   for (let y = 4; y < 4 + line * 2; y++) assert.equal(tilePixel(tiles, right, y), dot(right, y));
   const secondPage = textExports.readerPages(text, fineExports.fineMeasure('terminus'), textWidth, rows, Infinity)[1];
   const plain = fineExports.renderFineScreen(secondPage, 'terminus',
@@ -3071,74 +3072,158 @@ test('user turn background follows wrapped and indented rows across pages withou
   const changed = new Map(h.images.slice(before).map(image => [image.containerName, image.imageData]));
   const earlier = tiles.map((tile, i) => changed.get(`fine-${i}`) ?? tile);
   const lastRow = 4 + (rows - 1) * line;
-  assert.equal(tilePixel(earlier, right, lastRow) + tilePixel(earlier, right, lastRow + 1), 17);
-  assert.equal(tilePixel(earlier, right, 4 + (rows - 2) * line), 0);
+  const lit = y => tilePixel(earlier, right - 1, y) + tilePixel(earlier, right, y);
+  assert.equal(lit(lastRow) + lit(lastRow + 1), 17);
+  assert.equal(lit(4 + (rows - 2) * line) + lit(4 + (rows - 2) * line + 1), 0);
 });
 
 const BAYER4 = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
 const ditherLit = k => (x, y) => BAYER4[y & 3][x & 3] < k;
+// The standard 8x8 ordered-dither matrix, written out (not derived from the app's formula).
+const BAYER8 = [[0, 32, 8, 40, 2, 34, 10, 42], [48, 16, 56, 24, 50, 18, 58, 26], [12, 44, 4, 36, 14, 46, 6, 38],
+  [60, 28, 52, 20, 62, 30, 54, 22], [3, 35, 11, 43, 1, 33, 9, 41], [51, 19, 59, 27, 49, 17, 57, 25],
+  [15, 47, 7, 39, 13, 45, 5, 37], [63, 31, 55, 23, 61, 29, 53, 21]];
+const dither64 = k => (x, y) => BAYER8[y & 7][x & 7] < k;
+// 1.0.112's bands (before Eugene's 2026-11-29 "dim the background's pixels"), for the half-count test.
+const scan112 = fill => (x, y) => y % 3 !== 2 && ditherLit(fill)(x, y);
+const BANDS_112 = {
+  ink58: ditherLit(10), ink12: ditherLit(8), ink14: ditherLit(4), lines3: (_x, y) => y % 3 === 0, lines4: (_x, y) => y % 4 === 0,
+  dots3: ditherLit(5), dots14: (x, y) => y % 2 === 0 && x % 2 === (y >> 1) % 2, dots18: ditherLit(2),
+  tubedim: scan112(8), tubexdim: scan112(4), tube: scan112(16),
+};
+// The bands from 2026-11-29: half of each, same rows, same level.
+const scan = fill64 => (x, y) => y % 3 !== 2 && dither64(fill64)(x, y);
+const dottedLine = pitch => (x, y) => y % pitch === 0 && x % 2 === (y / pitch) % 2;
+const BANDS = {
+  ink58: dither64(20), ink12: dither64(16), ink14: dither64(8), lines3: dottedLine(3), lines4: dottedLine(4),
+  dots3: dither64(10), dots14: (x, y) => (x + 3 * y) % 8 === 0, dots18: dither64(4),
+  tubedim: scan(16), tubexdim: scan(8), tube: scan(32),
+};
+const BACKGROUND_ORDER = ['none', 'dimreplies', 'ink58', 'ink12', 'ink14', 'lines3', 'lines4', 'dots3', 'dots14', 'dots18',
+  'tubedim', 'tubexdim', 'tube', 'frame', 'bar', 'underline'];
+const BACKGROUND_LABELS = ['None', 'Dim replies', 'Ink 5/16', 'Ink 1/4', 'Ink 1/8', 'Lines 1/6', 'Lines 1/8', 'Dots 1/6', 'Dots 1/8',
+  'Dots 1/16', 'Tube 1/4', 'Tube 1/8', 'Tube 1/2', '1px frame', 'Left bar', 'Underline'];
 
-test('Backgrounds menu: Compare first, Lines 1/3 by default, page-two options save, one comparison row each', async () => {
+// Eugene, 2026-11-29: "make dim replies the default and place it second after none."
+test('Backgrounds: None, then Dim replies, the default; a saved choice stays on its option', () => {
+  assert.deepEqual([...fineExports.TURN_BACKGROUNDS], BACKGROUND_ORDER);
+  assert.equal(fineExports.DEFAULT_TURN_BACKGROUND, 'dimreplies');
+  assert.deepEqual([...fineExports.TURN_BACKGROUNDS.map(fineExports.turnBackgroundLabel)], BACKGROUND_LABELS);
+  // Every 1.0.112 id parses to itself (now drawn at half); older renamed ids keep their mapping.
+  for (const id of BACKGROUND_ORDER) assert.equal(fineExports.parseTurnBackground(id), id);
+  assert.equal(fineExports.parseTurnBackground('dots2'), 'ink12');
+  assert.equal(fineExports.parseTurnBackground('dots4'), 'ink14');
+  assert.equal(fineExports.parseTurnBackground('tubexxdim'), 'tubexdim');
+  // Nothing saved, a removed option or anything else: Dim replies.
+  for (const unknown of [null, undefined, '', '1', '3', 'ink78', 'lines2', 'lines8', 'tubeturns', 'tubewide', 'nonsense'])
+    assert.equal(fineExports.parseTurnBackground(unknown), 'dimreplies', String(unknown));
+});
+
+// Eugene, 2026-11-29: "can you dim the background's pixels? ie dim the lines, ink, dots, tube."
+// Ink 1 is the lowest step above black, so each lit band lights half its 1.0.112 pixels instead.
+test('Backgrounds: every lit band lights half its 1.0.112 pixels at Ink 1; Lines stay on their rows', () => {
+  const status = { left: '', right: '' };
+  const { rows, line, textX, textWidth } = fineExports.fineLayout('terminus');
+  // Every row an empty turn of yours: the band alone, 570 x 264 px.
+  const page = { text: Array(rows).fill('').join('\n'), userTurns: Array(rows).fill(1) };
+  const top = 4, bottom = 4 + rows * line;
+  for (const [option, old] of Object.entries(BANDS_112)) {
+    const tiles = fineExports.renderFineScreen(page, 'terminus', status, 15, option);
+    let lit = 0, was = 0;
+    for (let y = top; y < bottom; y++) for (let x = textX; x < textX + textWidth; x++) {
+      const v = tilePixel(tiles, x, y);
+      assert.ok(v === 0 || v === 17, `${option}: only Ink 1 in the band (${x},${y} = ${v})`);
+      assert.equal(v === 17, BANDS[option](x, y), `${option} ${x},${y}`);
+      if (v) lit++;
+      if (old(x, y)) was++;
+    }
+    assert.ok(Math.abs(lit / was - 0.5) <= 0.005, `${option}: ${lit} of ${was} (1.0.112) lit`);
+  }
+  // Lines: only their rows, about every other pixel of each, consecutive lines offset by a pixel.
+  for (const [option, pitch] of [['lines3', 3], ['lines4', 4]]) {
+    const tiles = fineExports.renderFineScreen(page, 'terminus', status, 15, option);
+    for (let y = top; y < bottom; y++) {
+      let lit = 0;
+      for (let x = textX; x < textX + textWidth; x++) if (tilePixel(tiles, x, y)) lit++;
+      assert.equal(lit, y % pitch === 0 ? textWidth / 2 : 0, `${option} row ${y}`);
+    }
+    const first = y => { for (let x = textX; ; x++) if (tilePixel(tiles, x, y)) return x; };
+    const y0 = Math.ceil(top / pitch) * pitch;
+    assert.equal(Math.abs(first(y0) - first(y0 + pitch)), 1, `${option}: alternate lines shifted`);
+  }
+});
+
+test('Backgrounds: no two options draw the same pixels', () => {
+  const status = { left: '', right: '' };
+  // A row of yours with letters, a blank row of yours (the band alone), a reply.
+  const page = { text: '/ MMMM HHHH\n\n> Reply here.', userTurns: [1, 1, 0] };
+  for (const halo of [false, true]) {
+    const seen = new Map();
+    for (const option of fineExports.TURN_BACKGROUNDS) {
+      const key = JSON.stringify(fineExports.renderFineScreen(page, 'terminus', status, 15, option, halo));
+      assert.ok(!seen.has(key), `${option} draws the same pixels as ${seen.get(key)} (Halo ${halo})`);
+      seen.set(key, option);
+    }
+  }
+  // Over one 24 x 24 block (a period of every band) the lit bands differ pixel for pixel too.
+  const bands = Object.values(BANDS).map(lit => Array.from({ length: 576 }, (_, i) => lit(i % 24, i / 24 | 0) ? 1 : 0).join(''));
+  assert.equal(new Set(bands).size, bands.length);
+});
+
+test('Backgrounds menu: Compare backgrounds draws each band in its row, Dim replies by default, page choices save', async () => {
   const { line, textX, textWidth } = fineExports.fineLayout('terminus');
   const right = textX + textWidth - 1;
   const text = '/ Check this.\n> Checked.';
-  // A value saved by a removed option (Ink 3) falls back to Lines 1/3; the old Dots 1/2 is Ink 1/2.
-  assert.equal(fineExports.parseTurnBackground('dots2'), 'ink12');
-  assert.equal(fineExports.parseTurnBackground('dots4'), 'ink14');
-  for (const old of ['1', '3', 'ink78', 'lines2', 'lines8', 'tubeturns', 'tubewide']) assert.equal(fineExports.parseTurnBackground(old), 'lines3');
+  // A value saved by a removed option (Ink 3) opens on the default, Dim replies: your row at full
+  // ink, the reply's letters at step 8, no band.
   const h = await moduleHarness({ storage: { 'reader-text': 'terminus', 'reader-turn-bg': '3' } });
   h.api.thread = async () => ({ text });
   await h.pick(2);
-  for (const y of [3, 4, 5, 6]) assert.equal(tilePixel(sentFineTiles(h), right, y), y >= 4 && y % 3 === 0 ? 17 : 0);
+  const reader = sentFineTiles(h);
+  assert.equal(JSON.stringify(reader.map(tile => tile.includes(17))), JSON.stringify([false, false, false, false]), 'no band');
+  assert.ok(reader[0].includes(136) && reader[0].includes(255), 'the reply dimmed, your row at full ink');
   // Background opens Compare backgrounds directly: row 0 the Halo switch, then one row per option.
   await h.menu(1109);
   const comparison = sentFineTiles(h);
   const row = i => 4 + (i + 1) * (line + fineExports.backgroundGap('terminus'));
+  // The last 8 columns of the sample (one period of the 8x8 dither).
+  const columns = Array.from({ length: 8 }, (_, i) => right - 7 + i);
   const lit = (i, test) => Array.from({ length: line }, (_, r) => row(i) + r)
-    .every(y => [right - 3, right - 2, right - 1, right].every(x => tilePixel(comparison, x, y) === (test(x, y) ? 17 : 0)));
-  const scan = (pitch, fill) => (x, y) => y % pitch !== pitch - 1 && ditherLit(fill)(x, y);
-  // Dots 1/4: a quarter lit like Ink 1/4, but every other dotted row shifted by one pixel.
-  const staggered = (x, y) => y % 2 === 0 && x % 2 === (y >> 1) % 2;
-  const expected = [() => false, ditherLit(10), ditherLit(8), ditherLit(4), (_x, y) => y % 3 === 0, (_x, y) => y % 4 === 0,
-    ditherLit(5), staggered, ditherLit(2), scan(3, 8), scan(3, 4), scan(3, 16)];
-  const names = ['None', 'Ink 5/8', 'Ink 1/2', 'Ink 1/4', 'Lines 1/3', 'Lines 1/4', 'Dots 1/3', 'Dots 1/4', 'Dots 1/8',
-    'Tube 1/2', 'Tube 1/4', 'Tube'];
-  // Tube 1/8 was removed: a saved one shows as Tube 1/4.
-  assert.equal(fineExports.parseTurnBackground('tubexxdim'), 'tubexdim');
-  expected.forEach((test, i) => assert.ok(lit(i, test), names[i]));
-  // Dots 1/4 is not a copy of Ink 1/4.
-  assert.ok([0, 1, 2, 3].some(y => [0, 1, 2, 3].some(x => staggered(x, y) !== ditherLit(4)(x, y))));
+    .every(y => columns.every(x => tilePixel(comparison, x, y) === (test(x, y) ? 17 : 0)));
+  const options = fineExports.TURN_BACKGROUNDS;
+  assert.ok(lit(options.indexOf('none'), () => false), 'None');
+  assert.ok(lit(options.indexOf('dimreplies'), () => false), 'Dim replies');
+  for (const [option, test] of Object.entries(BANDS)) assert.ok(lit(options.indexOf(option), test), option);
   // 1px frame at Ink 2: the right edge lit on every row of the turn, inside empty.
-  const frameRow = fineExports.TURN_BACKGROUNDS.indexOf('frame');
+  const frameRow = options.indexOf('frame');
   assert.ok(Array.from({ length: line }, (_, r) => tilePixel(comparison, right, row(frameRow) + r) === 34).every(Boolean), '1px frame');
   assert.equal(tilePixel(comparison, right - 1, row(frameRow) + 1), 0);
-  const count = fineExports.TURN_BACKGROUNDS.length + 1;
-  // Every font shows the comparison in itself, except UW ttyp0 9x17 (17 px lines are too tall for
-  // the rows), which shows it in UW ttyp0 8x15.
+  const count = options.length + 1;
+  // Every font shows the comparison in itself, except the proportional ones (16-24 px lines are too
+  // tall for 17 rows), which show it in UW ttyp0 8x15.
   for (const font of fineExports.FINE_FONTS) {
     const used = fineExports.backgroundComparisonFont(font);
-    // 17 rows fit lines of 15 px: a proportional font (16-24 px lines) shows them in UW ttyp0 8x15.
     assert.equal(used, fineExports.isProportional(font) ? 'ttyp15' : font, font);
     const { line: fontLine } = fineExports.fineLayout(used);
     assert.ok(4 + count * (fontLine + fineExports.backgroundGap(used)) + 8 + fontLine <= 287, font);
   }
   await h.back();
-  // Choose Tube on the page: from Lines 1/3 down to Tube, then click.
+  // Choose Tube 1/2 on the page: from Dim replies down to it, then click.
   await h.menu(1109);
-  const options = fineExports.TURN_BACKGROUNDS;
-  for (let i = options.indexOf('lines3'); i < options.indexOf('tube'); i++) await h.scroll('down');
+  for (let i = options.indexOf('dimreplies'); i < options.indexOf('tube'); i++) await h.scroll('down');
   await h.tap();
   assert.equal(h.storage.get('reader-turn-bg'), 'tube');
   const tube = sentFineTiles(h);
-  assert.equal(tilePixel(tube, right, 4), 17);
-  assert.equal(tilePixel(tube, right, 5), 0);
+  // Row 4 is lit at half: one of each two pixels; row 5 is a scanline.
+  assert.equal(tilePixel(tube, right - 1, 4) + tilePixel(tube, right, 4), 17);
+  assert.equal(tilePixel(tube, right - 1, 5) + tilePixel(tube, right, 5), 0);
   assert.equal(tilePixel(tube, 0, 5), 153); // the whole screen is scanned: frame at step 9 on y = 5
   assert.equal(tilePixel(tube, 0, 4), 255);
   // At App Brightness 1 no background is drawn: no step below Ink 1 text.
   const dim = await moduleHarness({ storage: { 'reader-text': 'terminus', 'reader-ink': '1', 'reader-turn-bg': 'ink58' } });
   dim.api.thread = async () => ({ text });
   await dim.pick(2);
-  for (const y of [4, 5]) assert.equal(tilePixel(sentFineTiles(dim), right, y), 0);
+  for (const y of [4, 5]) for (const x of columns) assert.equal(tilePixel(sentFineTiles(dim), x, y), 0);
 });
 
 test('terminal-style backgrounds: left bar, underline and dim replies light nothing behind the letters', () => {
@@ -3172,12 +3257,12 @@ test('the comparison pages choose directly: swipe moves the mark, click uses it,
   await h.pick(2);
   await h.menu(1109);
   const options = fineExports.TURN_BACKGROUNDS;
-  // Rows: 0 Halo, then the options. Opens on Lines 1/3; up three times, down once: two rows up.
-  await h.scroll('up');
-  await h.scroll('up');
-  await h.scroll('up');
+  // Rows: 0 Halo, then the options. Opens on Dim replies; down three times, up once: two rows down.
   await h.scroll('down');
-  const expected = options.indexOf('lines3') + 1 - 2;
+  await h.scroll('down');
+  await h.scroll('down');
+  await h.scroll('up');
+  const expected = options.indexOf('dimreplies') + 1 + 2;
   // Only changed tiles are sent again: the newest copy of each tile is what the glasses show.
   const shown = [0, 1, 2, 3].map(i => h.images.findLast(image => image.containerName === `fine-${i}`).imageData);
   assert.equal(JSON.stringify(shown), JSON.stringify(fineExports.renderBackgroundComparison('terminus', 15, true, expected)));
@@ -3216,12 +3301,12 @@ test('Halo keeps the background dark within 2 px of every letter, is on by defau
   assert.ok(near(plain, 2) > near(plain, 1), 'the 2 px halo clears more than the 1 px one did');
   assert.ok([0, 1, 2, 3].some(dx => tilePixel(halo, textX + textWidth - 2 - dx, 4) === 17), 'the band away from the letters stays');
   // Nothing saved: the reader draws with Halo. A value saved by 1.0.79-1.0.83 under the old key is ignored.
-  const h = await moduleHarness({ storage: { 'reader-text': 'terminus', 'reader-turn-halo': 'off' } });
+  const h = await moduleHarness({ storage: { 'reader-text': 'terminus', 'reader-turn-bg': 'lines3', 'reader-turn-halo': 'off' } });
   h.api.thread = async () => ({ text: '/ Check this.\n> Checked.' });
   await h.pick(2);
   const reader = sentFineTiles(h);
   assert.ok(near(reader, 1) === 0 && near(reader, 2) === 0, 'the reader opens with Halo on');
-  assert.ok(reader.flat().includes(17), 'the Lines 1/3 band is still drawn');
+  assert.ok(reader.flat().includes(17), 'the Lines 1/6 band is still drawn');
   // Row 0 of Compare backgrounds: a click toggles Halo (here off), saves it and redraws the page in place.
   await h.menu(1109);
   for (let i = 0; i < fineExports.TURN_BACKGROUNDS.indexOf('lines3') + 1; i++) await h.scroll('up');
@@ -3236,7 +3321,7 @@ test('Halo keeps the background dark within 2 px of every letter, is on by defau
   await off.pick(2);
   await off.menu(1109);
   assert.equal(JSON.stringify(sentFineTiles(off)), JSON.stringify(fineExports.renderBackgroundComparison('terminus', 15, false,
-    fineExports.TURN_BACKGROUNDS.indexOf('lines3') + 1)));
+    fineExports.TURN_BACKGROUNDS.indexOf('dimreplies') + 1)));
 });
 
 test('every Background label fits the glasses menu, and Tube dim scans only your turns', () => {
@@ -3409,7 +3494,7 @@ test('switching the phone language to Japanese redraws glasses labels and keeps 
     const hint = page.textObject.find(c => c.containerName === 'hint').content.trim();
     assert.match(hint, /^\[長押しで入力\] P1\/1$/);
     assert.ok(listExports.glassWidth(hint) <= 280 - 6);
-    assert.equal(JSON.stringify(page.menuObject.menuItems.map(i => i.itemName)), JSON.stringify(['フォント: 標準 ~10x27', '背景: 横線 1/3', 'アプリの明るさ: 15']));
+    assert.equal(JSON.stringify(page.menuObject.menuItems.map(i => i.itemName)), JSON.stringify(['フォント: 標準 ~10x27', '背景: 返信を暗く', 'アプリの明るさ: 15']));
     assert.equal(statusExports.readerStatus('waiting'), '/入力待ち');
     assert.match(statusExports.readerStatus('working', 0, 5000), /思考中\.$/);
     // The hint still shrinks step by step when the row is crowded.
