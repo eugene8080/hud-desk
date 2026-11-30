@@ -76,6 +76,22 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC beta 1.0.145. (1) Codex worker native-page-shift (dispatch ctx_73174cfc5c13; 8cd8e17, merged; report
+native-page-shift/.local/native-page-shift/report.md): in the official simulator a swipe animates the native
+event-capture container; the reader body owned input, so the text moved 15 px and back on every page turn (present
+since the first book-style paging commit b718e21; 1.0.31 too); separately nine near-limit rows could make a tenth
+native line (wide tables; 1.0.130/1.0.131) so the first swipe scrolled the body 27 px. Fix: the blank reader head
+captures gestures; native pagination and table fitting share a 540 px budget with measured ASCII advances and a
+minimum width for non-ASCII; U+2028/U+2029 counted as rows; one body textContainerUpgrade per turn, no rebuild
+(checked in Coding, Email, Messaging, Reader prose and table, AI Chat; voice round trip). G2 check pending.
+(2) gmail-categories follow-up (dispatch ctx_99dc5a87f8a2; d2c025b, merged): a category lists Inbox AND the
+category (repeated labelIds) in the usual window, several picks are a union; its unread count = Inbox AND category
+AND UNREAD ids, all dates, up to 10 pages of 500 per category (then the cap with '+'), refreshed with the label
+counts (mail refreshSeconds); up to 50 threads.list GETs + 5 label reads per account per refresh. Same scope and
+allowlist.
+645 tests, 644 pass, 1 skipped by design (after the release edits); beta 1.0.145 CLI verified 482,433 B; packed dist
+scanned clean; prototype build restored. NOT done: bridge restart for (2) (ask); G2 check of (1) and of the counts.
+
 2026-11-30 UTC beta 1.0.144: Codex worker gmail-categories (dispatch ctx_b50c7d183762; bb6d5e9, merged). Gmail
 labels list: Inbox, then Primary/Promotions/Social/Updates/Forums (CATEGORY_* system labels the account has; a
 category Gmail reports with threadsTotal 0 is hidden), then user labels sorted; names localized in nine languages
