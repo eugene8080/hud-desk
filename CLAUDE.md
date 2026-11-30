@@ -65,6 +65,28 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC beta 1.0.118: worker ui-languages (dispatch ctx_7209ad633357, task task_858b1dc81bab;
+53df6bb + 33e22a7, merged d74e6e8; report
+C:/Users/eugen/orca/workspaces/orca-glass/ui-languages/.local/ui-languages/report.md). Menus in en,
+zh-Hans, zh-Hant, fr, de, it, ja, ko, es, one file each in app/src/i18n/ (agent translations, native
+review pending). Phone Settings > Language: Automatic first (navigator.languages; zh-TW/HK/MO/Hant ->
+zh-Hant, other zh -> zh-Hans; re-read on languagechange), saved en/ja kept; installs with nothing
+saved now follow the phone. SDK 0.0.16 has no Even-app language (getUserInfo: uid, name, avatar,
+country); whether the Even WebView reports the Even app's or Android's language: unverified.
+Chat Yesterday/weekday and Usage times localized; Compare fonts sample per language. Width test
+(tests/ui-languages.test.mjs) measures non-ASCII at 21 px Arial, CJK/Hangul 21 px (firmware CJK
+advance unmeasured); it shortened de/fr/es/it strings and five existing Japanese ones ('フォント:'
+-> '書体:', 'すべてのコーディングセッション' -> 'すべてのセッション', 'アーカイブしました' ->
+'アーカイブ済み', '[クリックで選択]' -> '[クリック:選択]', 'トークン消費中' -> 'トークン燃焼').
+Gesture terms confirmed from Even's pages for de and ja only. app/app.json supported_languages
+en, zh, fr, de, it, ja, ko, es (the CLI's list; one zh). 374 tests pass, 1 skipped (the width-report
+test, skipped by design), build pass; beta 1.0.118 CLI verified 431,225 B, changelog's non-ASCII
+intact (ls --json); prototype build restored. Not translated: bridge messages, Email list dates ('29 Nov');
+voice input for new languages uses the English Whisper path. Pixel-font gaps (old): Cronyx 17
+ASCII only (accents fall back to the WebView font), Sony 8x16/Cronyx lack '…' and '’'.
+NOT done: G2 check; native reviews; store-languages (held) to align its menu terms with app/src/i18n/
+and say Korean in the glyph claim.
+
 2026-11-30 UTC beta 1.0.117: worker cjk-glyphs (dispatch ctx_822e93d2418d, task task_604d55808586;
 9818cfe, merged d3971a5; report C:/Users/eugen/orca/workspaces/orca-glass/cjk-glyphs/.local/cjk-glyphs/report.md).
 Download with Eugene's OK (2026-11-30, by name and size): fusion-pixel-font-12px-monospaced-bdf-
