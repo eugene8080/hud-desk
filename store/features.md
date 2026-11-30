@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-30. Current beta: **1.0.127**. Public: **1.0.36**.
+Updated: 2026-11-30. Current beta: **1.0.128**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -180,6 +180,11 @@ Rule for every agent: each beta release updates this file in the release commit:
   document leaves the library on the PC, so the glasses and phone both drop it; a folder file goes to
   the Recycle Bin. Tapping a title on the phone opens it on the glasses. The Reader list and the phone
   card re-read every 20 s (3 s while converting) and on Refresh.
+- PDFs from Chat and Email (1.0.128): a PDF attachment shows as '[PDF: name.pdf]'; 'Open PDF in
+  Reader' in the long-press menu (a picker when the page has several) downloads it read-only from
+  Beeper or the mailbox, converts it and opens it in the Reader; a repeat opens the same document.
+  The phone's Reader card has 'Choose file' (PDF, .txt, .md, up to 50 MB) where the Even app allows a
+  file picker.
 - Send to HUD Desk (1.0.125): a bookmark in the phone's Chrome (code and steps on the phone's Reader
   card, 'Send pages from Chrome') sends the page being shown to the Reader, where the bridge keeps the
   article: a gift-link page, a page behind a check the user passed, an archive.today or Wayback snapshot
@@ -315,5 +320,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Chats (Beeper: WhatsApp, Signal, 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.127: Reader: hold on a document or a list row to delete it (Yes/No first); a file from your PC folder goes to the Recycle Bin. Tap a title on the phone to open it on the glasses. The list refreshes by itself and has Refresh in its menu.
+1.0.128: PDFs in chats and emails open in the Reader: long-press, Open PDF in Reader. The phone's Reader card can upload a file. The keyboard button is now a small tab next to Home, grey until the keyboard works, then green. Needs the updated bridge.
 <!-- whatsnew:end -->

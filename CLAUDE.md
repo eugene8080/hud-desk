@@ -67,6 +67,23 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC beta 1.0.128. (1) reader-bridge follow-up (dispatch ctx_179798e88d28; c419e10 + merge
+db502a0, merged 8870c57; report reader-bridge/.local/reader-files-report.md): Chat and Email PDF
+attachments as '[PDF: name.pdf]', long-press 'Open PDF in Reader' (picker for several) -> POST
+/api/chat/pdf or /api/mail/pdf (read-only download: Beeper GET /v1/assets/serve, Gmail attachments.get,
+IMAP part; no allowlist change), Reader sources chat/mail/upload, GET /api/reader/item, phone 'Choose
+file' -> POST /api/reader/upload (50 MB, PDF/txt/md), capability readerFiles; stubbed Beeper/Gmail only;
+the worker also fixed a start-up race (an interrupted stored PDF queued without await). (2) phone-header
+(dispatch ctx_605207b3ad47; 6cf1df9, merged d23d3e4; report phone-header/.local/phone-header/report.md):
+the keyboard button is a header tab left of Home (icon + word where it fits), grey off/armed, green
+working, no orange; hints in a bubble under the header; phone-header.ts fitHeader shrinks in five steps
+at 360 px (zh/ja/ko word; en/es icon; fr/de/it tighter padding/title). After merging: one full npm test
+run failed 'macOS setup config updater preserves unrelated fields and is idempotent'
+(tests/setup-macos.test.mjs, spawns Git Bash); it passed 3/3 alone and the next two full runs (flaky
+under load; not fixed). 516 tests, 515 pass, 1 skipped by design (after the release edits); beta
+1.0.128 CLI verified 459,150 B; prototype build restored. NOT done: bridge restart for the PDF routes
+(ask Eugene); his first real WhatsApp PDF, mail PDF and phone picker try; phone header check.
+
 2026-11-30 UTC dispatched phone-header (dispatch ctx_605207b3ad47, task task_532f5b8bf59a, claude, child
 worktree). Eugene: 'the enable BT button can go next to the home button. so we can save a row. also just
 make it go from grey to green I don't like the orange color.' #key-focus into the header row between
