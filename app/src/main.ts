@@ -20,7 +20,7 @@ import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type 
 import { parseCode, parseOrigin, resolveBase, type Pairing } from './pairing';
 import { aiColumns, aiContinue, aiEngineRows, aiError, aiStatusModel, aiTitle, aiTranscript, aiTurnFailure } from './ai-chat';
 import { applyPage, getLang, LANG_AUTO, parseLangPref, resolveLang, setLang, t as tr, type LangPref } from './i18n';
-import { clipBytes, tailBytes, textSections, readerPages, latestResponseStart, choiceNumber, readerContent, glassTextWidth, type ReaderPage } from './text';
+import { clipBytes, tailBytes, textSections, readerPages, ROW_BREAK, NO_ROWS, latestResponseStart, choiceNumber, readerContent, glassTextWidth, type ReaderPage } from './text';
 import { readerStatus, statusPixels, SPINNER, workingLabels } from './reader-status';
 import { statusRight } from './footer-hint';
 import { formatReset, RESET_MODES, resetModeLabel, type ResetMode } from './usage-reset';
@@ -320,9 +320,9 @@ function showAiReplyFailure(chat: AiDetail) {
   priorAiReplyFailure = failure;
 }
 
-// Reader body is 560px wide with no padding. 560px rows fit in the simulator; keep
-// 8px (under one glyph) in case hardware rendering differs slightly.
-const READER_WRAP_WIDTH = 552;
+// Native body rows near 552 px can wrap in the 560 px viewport, especially
+// when a fitted table pads its columns with spaces. Leave room for that wrap margin.
+const NATIVE_READER_WRAP_WIDTH = 540;
 type TextScreen = Extract<Screen, { kind: 'text' }>;
 const readerChars = (text: string) => text.replace(/\s/g, '').length; // wrapping only adds/drops spaces
 let chatTranslate = false;
@@ -371,12 +371,15 @@ function readerLayout(s: TextScreen) {
     paginate = (text, startLine, fromEnd) => readerPages(text, measure, textWidth, rows, Infinity, startLine, fromEnd);
     tables = pixelTableFit(s.fine);
   } else {
-    const ctx = document.createElement?.('canvas').getContext('2d');
-    if (ctx) ctx.font = '21px Arial';
-    // Wrap with the measured firmware font; Arial only sizes non-ASCII glyphs.
-    const measure = (text: string) => glassTextWidth(text, ch => ctx ? ctx.measureText(ch).width : 21);
-    paginate = (text, startLine, fromEnd) => readerPages(text, measure, READER_WRAP_WIDTH, READER_ROWS, undefined, startLine, fromEnd);
-    tables = nativeTableFit(measure, READER_WRAP_WIDTH);
+    // Arial can measure fallback glyphs narrower than the native font.
+    const measure = nativeMeasure(21);
+    paginate = (text, startLine, fromEnd) => {
+      // A standalone NO_ROWS is a table placeholder. Embedded paragraph breaks
+      // take a screen row just like ROW_BREAK, without changing source line indexes.
+      const lines = text.split('\n').map(line => line === NO_ROWS ? line : line.replaceAll(NO_ROWS, ROW_BREAK));
+      return readerPages(lines.join('\n'), measure, NATIVE_READER_WRAP_WIDTH, READER_ROWS, undefined, startLine, fromEnd);
+    };
+    tables = nativeTableFit(measure, NATIVE_READER_WRAP_WIDTH);
   }
   // Markdown tables (2026-11-30): one that fits is aligned in a pixel font, as before; one wider than
   // the page is fitted to it, in every module, font and in native text (fine-text.ts
@@ -620,7 +623,12 @@ async function show(s: Screen, reloadText = false) {
   const content = s.kind === 'text' ? (s.voice ? voiceBodyText(s) : bodyText(s)) : '';
   const fine = s.kind === 'text' && !!s.fine && (!!s.reader || !!s.comparison || !!s.imageView || !!s.keysPage || !!s.usagePage);
   const uploadText = !fine && (reloadText || (s.kind === 'text' && !!s.reader && s.text.length > 900) || new TextEncoder().encode(content).length > 999);
-  const head = new TextContainerProperty({ ...HEAD, ...(s.kind === 'text' && s.reader ? { xPosition: 16, yPosition: 2, width: 544, height: 28, zOrderIndex: 1 } : {}), content: clipBytes(screenTitle(s), TEXT_BYTES), isEventCapture: 0 });
+  // A swipe animates the native event container, even when its text fits.
+  // Reuse the reader's blank head for input so the text body stays anchored.
+  const nativeReader = s.kind === 'text' && !!s.reader && !fine && !s.voice;
+  const head = new TextContainerProperty({ ...HEAD,
+    ...(nativeReader ? { height: 288, paddingLength: 0, zOrderIndex: 1 } : {}),
+    content: clipBytes(screenTitle(s), TEXT_BYTES), isEventCapture: nativeReader ? 1 : 0 });
   // Firmware retains Display off, Brightness and Close alongside these actions.
   const menu = s.menuActions ? { menuObject: new MenuContainerProperty({
     menuItems: s.menuActions!.map(action => new MenuItemProperty({ itemID: action.id, itemName: action.label })),
@@ -652,7 +660,7 @@ async function show(s: Screen, reloadText = false) {
       : {
           containerTotalNum: s.reader ? 7 : 2,
           ...menu,
-          textObject: [head, new TextContainerProperty({ ...BODY, ...(s.reader ? { xPosition: 8, yPosition: READER_TOP, width: 560, paddingLength: 0, zOrderIndex: 2, height: READER_HEIGHT, textColor: textBrightness() } : {}), content: uploadText ? '' : content, isEventCapture: 1 }),
+          textObject: [head, new TextContainerProperty({ ...BODY, ...(s.reader ? { xPosition: 8, yPosition: READER_TOP, width: 560, paddingLength: 0, zOrderIndex: 2, height: READER_HEIGHT, textColor: textBrightness() } : {}), content: uploadText ? '' : content, isEventCapture: nativeReader ? 0 : 1 }),
             ...(s.reader ? [
               new TextContainerProperty({ ...HINT, content: readerHint(s, s.reportedSeconds), textColor: textBrightness(), isEventCapture: 0, paddingLength: 0, zOrderIndex: 6 }),
               new TextContainerProperty({ ...VOICE, content: readerStatusLeft(s), textColor: textBrightness(), isEventCapture: 0, paddingLength: 0, zOrderIndex: 5 }),
@@ -2914,10 +2922,10 @@ const fieldId = (draft: Draft, field: ComposeField) => draft.mail ? COMPOSE_IDS[
 const fieldElement = (draft: Draft, field: ComposeField) =>
   document.getElementById(fieldId(draft, field)) as (HTMLInputElement | HTMLTextAreaElement | null);
 
-function nativeMeasure() {
+function nativeMeasure(minFallback = 0) {
   const ctx = document.createElement?.('canvas').getContext('2d');
   if (ctx) ctx.font = '21px Arial';
-  return (text: string) => glassTextWidth(text, ch => ctx ? ctx.measureText(ch).width : 21);
+  return (text: string) => glassTextWidth(text, ch => Math.max(minFallback, ctx ? ctx.measureText(ch).width : 21));
 }
 
 function readDraftFields(c: Composing) {
@@ -2934,7 +2942,7 @@ function composeContent(c: Composing) {
   const el = editing ? fieldElement(c.draft, c.focus) : null;
   const cursor = typeof el?.selectionStart === 'number' ? el.selectionStart : undefined;
   const raw = composeText(c.draft.title, c.draft.fields, !!c.draft.mail, editing ? c.focus : undefined, cursor);
-  const pages = readerPages(raw, nativeMeasure(), READER_WRAP_WIDTH, READER_ROWS);
+  const pages = readerPages(raw, nativeMeasure(), 552, READER_ROWS);
   const page = editing ? pages.find(p => p.text.includes(CURSOR_MARK)) ?? pages[pages.length - 1] : pages[0];
   const hint = c.note || (c.sending ? tr('sending') : c.review ? tr('composeReviewHint')
     : c.draft.loading ? tr('composeLoading') : tr(c.draft.mail ? 'composeHintMail' : 'composeHintReply'));
