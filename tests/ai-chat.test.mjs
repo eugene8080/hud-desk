@@ -10,6 +10,7 @@ import { AiError, cliFailure, codexChatArgs, createAiEngines, cursorChatArgs, cu
   ENGINE_IDS, geminiRequest, ollamaWebRequest, openRouter,
   providerFailure } from '../bridge/ai-engines.mjs';
 import { runProcess } from '../bridge/reader-engines.mjs';
+import { geminiChatCatalog, geminiPricing } from '../bridge/gemini-models.mjs';
 import { modelQueue } from '../bridge/image.mjs';
 import { captureConsole, noEngines, serve, tempDir, until } from './reader-helpers.mjs';
 
@@ -176,6 +177,56 @@ test('Codex lists cache-visible models after auto and has an auto fallback for a
     { slug: 'hidden-fixture', visibility: 'hidden' }, { slug: 'other-fixture', visibility: 'list' }] }));
   assert.equal((await codex()).model, 'auto');
   assert.deepEqual((await codex()).models, ['auto', 'fixture-codex', 'other-fixture']);
+});
+
+test('Gemini settings order and filter the account catalog while retaining a saved legacy ID', async t => {
+  const row = (id, extra = {}) => ({ name: 'models/' + id, supportedGenerationMethods: ['generateContent', 'countTokens'], ...extra });
+  const rows = [
+    row('gemini-pro-latest', { baseModelId: 'models/gemini-3.1-pro-preview' }),
+    row('gemini-4-carbon'), row('gemini-3-flash-preview'), row('gemini-4-neon'),
+    row('gemini-4-argon'), row('gemini-4-hydrogen'), row('gemini-flash-lite-latest', { version: 'gemini-3.5-flash-lite' }),
+    row('gemini-flash-latest', { baseModelId: 'gemini-flash-latest' }), row('gemini-3.8-flash'),
+    row('gemini-omni-flash-preview'), row('gemini-video-fixture'),
+    row('gemini-other-fixture', { displayName: 'Video model' }),
+    row('gemini-special-fixture', { supportedGenerationMethods: ['generateContent', 'generateImages'] }),
+    row('gemini-tool-fixture', { supportedGenerationMethods: ['embedContent'] }),
+    row('gemini-2.0-flash-001'), row('gemini-3-pro-preview'),
+    row('gemini-3.6-flash-preview-07-26'), row('gemini-3.9-flash-preview'), row('gemini-4-unknown'),
+  ];
+  const dir = tempDir(t);
+  const bridge = await serve(t, { readerConfig: false, aiOptions: { dir, keyDir: dir, commands: {},
+    proxyOptions: { claudeSettingsFile: join(dir, 'no-proxy.json') }, transport: async () => reply({ models: [] }),
+    gemini: async () => ({ models: rows }),
+  } });
+  const saved = 'gemini-3-flash-preview';
+  await bridge.post('/api/ai/settings', { geminiKey: testKey, models: { gemini: saved } });
+  const result = await bridge.post('/api/ai/engines/gemini/models', {});
+  assert.equal(result.status, 200);
+  const gemini = result.data.engines.find(engine => engine.id === 'gemini');
+  assert.equal(gemini.model, saved);
+  assert.deepEqual(gemini.models, [
+    'gemini-4-hydrogen', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-4-argon',
+    'gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-pro-latest',
+    'gemini-3.8-flash', 'gemini-3.9-flash-preview', 'gemini-4-unknown',
+  ]);
+  assert.equal(gemini.pricing.source, 'https://aistudio.google.com/docs/pricing');
+  assert.equal(gemini.pricing.asOf, '2026-11-30');
+  assert.deepEqual(gemini.pricing.grounding, { perThousand: 14, monthlyAllowance: 5000 });
+  assert.deepEqual(gemini.pricing.models['gemini-4-hydrogen'], { input: 1.5, output: 7.5 });
+  assert.deepEqual(gemini.pricing.models['gemini-4-neon'], { input: 3, output: 15, paidOnly: true });
+  assert.deepEqual(gemini.pricing.models['gemini-flash-lite-latest'], { input: 0.3, output: 2.5 });
+  assert.deepEqual(gemini.pricing.models['gemini-pro-latest'],
+    { input: 2, output: 12, paidOnly: true, long: { above: 200_000, input: 4, output: 18 } });
+  assert.equal(gemini.pricing.models['gemini-flash-latest'], undefined);
+  assert.equal(gemini.pricing.models['gemini-4-unknown'], undefined);
+
+  const catalog = geminiChatCatalog(rows);
+  for (const model of ['gemini-4-carbon', 'gemini-4-argon']) {
+    assert.deepEqual(geminiPricing(catalog, '2026-11-30').models[model], { input: 2, output: 10, paidOnly: true });
+    assert.deepEqual(geminiPricing(catalog, '2026-12-01').models[model], { input: 4, output: 20, paidOnly: true });
+  }
+  assert.deepEqual(geminiPricing(catalog, '2026-11-30').models['gemini-3.8-flash'], { input: 0.75, output: 3.75 });
+  assert.deepEqual(geminiPricing(catalog, '2027-01-01').models['gemini-3.8-flash'], { input: 1.5, output: 7.5 });
 });
 
 test('key files are re-read for both cloud APIs and masked, with phone keys taking precedence', async t => {

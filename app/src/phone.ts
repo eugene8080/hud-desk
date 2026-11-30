@@ -446,13 +446,26 @@ export function createPhone(deps: PhoneDeps) {
     const currency = new Intl.NumberFormat(intlLocale(), {
       style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', maximumFractionDigits: 6,
     });
-    const rows: HTMLElement[] = aiSettings.engines.flatMap(engine => {
-      const row = el('div', 'row ai-model-row');
+    const number = new Intl.NumberFormat(intlLocale());
+    const rates = (price: { input: number; output: number }) => tr('aiPricePerMillion',
+      currency.format(price.input) + ' / ' + currency.format(price.output));
+    const keyFields = {
+      local: ['ollamaKey', 'aiOllamaKey'], openrouter: ['openRouterKey', 'aiKey'], gemini: ['geminiKey', 'aiGeminiKey'],
+    } as const;
+    const rows = aiSettings.engines.map(engine => {
+      const section = el('section', 'ai-provider');
+      section.dataset.engine = engine.id;
+      const controls = el('div', 'ai-provider-controls');
+      const row = el('div', 'ai-model-row');
       const name = aiEngineName(engine.id);
-      const label = el('label', '', name);
+      const label = el('label', 'ai-provider-label', name);
+      section.append(label, controls);
+      controls.append(row);
       const select = el('select');
       select.id = label.htmlFor = 'ai-model-' + engine.id;
       select.setAttribute('aria-label', name + ' ' + tr('aiModel'));
+      const pricing = engine.id === 'gemini' ? engine.pricing : undefined;
+      const priceNote = el('p', 'note ai-gemini-price');
       const catalog = engine.id === 'openrouter' ? aiRouterCatalog : undefined;
       const routerLabels = new Map(catalog?.models.map(model => [model.id, routerModelLabel(model, currency)]));
       const supportsAuto = engine.id === 'codex' || engine.id === 'cursor';
@@ -461,8 +474,10 @@ export function createPhone(deps: PhoneDeps) {
       const known = new Set(ids.filter(Boolean));
       if (!engine.model) select.append(option('', tr('aiPickModel')));
       for (const id of known) {
-        const text = engine.id === 'codex' && id === 'auto' ? tr('aiCodexAuto') :
-          engine.unavailableModels?.includes(id) ? tr('aiModelRejected', id) : routerLabels.get(id) ?? id;
+        const price = pricing?.models[id];
+        const text = price ? [id, rates(price), ...(price.paidOnly ? [tr('aiGeminiPaidOnly')] : [])].join(' · ') :
+          engine.id === 'codex' && id === 'auto' ? tr('aiCodexAuto') :
+            engine.unavailableModels?.includes(id) ? tr('aiModelRejected', id) : routerLabels.get(id) ?? id;
         select.append(option(id, text));
       }
       if (catalog?.models.length) select.append(option(more, tr('aiMoreModels')));
@@ -500,6 +515,13 @@ export function createPhone(deps: PhoneDeps) {
         const rejected = select.value === other && engine.unavailableModels?.includes(value);
         rejection.hidden = !rejected;
         if (rejected) rejection.textContent = tr('aiModelRejected', value);
+        const price = known.has(value) ? pricing?.models[value] : undefined;
+        priceNote.hidden = !price;
+        if (price) {
+          priceNote.textContent = [tr('aiGeminiStandardPrice', rates(price)),
+            ...(price.long ? [tr('aiGeminiLongPrice', number.format(price.long.above), rates(price.long))] : []),
+            ...(price.paidOnly ? [tr('aiGeminiPaidOnly')] : [])].join(' · ');
+        }
       };
       const searchCatalog = () => {
         const query = search.value.toLowerCase().trim();
@@ -521,10 +543,9 @@ export function createPhone(deps: PhoneDeps) {
       search.addEventListener('input', searchCatalog);
       matches.addEventListener('change', updateSave);
       updateMode();
-      row.append(label, select, custom);
+      row.append(select, custom);
       if (catalog?.models.length) row.append(finder);
       row.append(save);
-      const controls: HTMLElement[] = [row];
       if (engine.id !== 'local' || engine.web) {
         const webLabel = el('label', 'check ai-web-switch');
         const toggle = el('input');
@@ -539,45 +560,50 @@ export function createPhone(deps: PhoneDeps) {
           void changeAiSettings(() => api.ai.setSettings({ webSearch: { [engine.id]: enabled } }));
         });
         webLabel.append(toggle, el('span', '', tr('aiWebSearch')));
-        controls.push(webLabel);
+        controls.append(webLabel);
       }
-      if (engine.id === 'codex') controls.push(rejection, el('p', 'note', tr('aiCodexModelNote')));
-      return controls;
+      if (engine.id === 'codex') controls.append(rejection, el('p', 'note', tr('aiCodexModelNote')));
+      if (engine.id === 'cursor' && engine.available) {
+        controls.append(button('aiCursorModels', () => { void changeAiSettings(api.ai.cursorModels); }));
+      }
+      if (engine.id === 'gemini' && aiSettings?.keySources.gemini) {
+        controls.append(button('aiGeminiModels', () => { void changeAiSettings(api.ai.geminiModels); }));
+      }
+      if (pricing) {
+        controls.append(priceNote, el('p', 'note ai-gemini-grounding', tr('aiGeminiGroundingPrice',
+          currency.format(pricing.grounding.perThousand), number.format(1000), number.format(pricing.grounding.monthlyAllowance))));
+      }
+      if (engine.id === 'openrouter') controls.append(el('p', 'note', tr('aiOpenRouterWebCost')));
+      const id = engine.id;
+      if (id === 'local' || id === 'openrouter' || id === 'gemini') {
+        const [field, labelKey] = keyFields[id];
+        const source = aiSettings?.keySources[id];
+        const keyName = tr(labelKey);
+        const key = el('input');
+        key.type = 'password';
+        key.maxLength = 512;
+        key.autocomplete = 'new-password';
+        key.spellcheck = false;
+        // The fixed mask discloses neither the key nor its length.
+        key.placeholder = source ? '••••••••••••' : keyName;
+        key.setAttribute('aria-label', keyName);
+        const keyRow = el('div', 'ai-key-row');
+        keyRow.append(key, button(source ? 'aiReplaceKey' : 'aiSave', () => {
+          const value = key.value.trim();
+          key.value = '';
+          if (value) void changeAiSettings(() => api.ai.setSettings({ [field]: value }));
+        }));
+        if (source === 'phone') {
+          const remove = button('aiRemoveKey', () => { void changeAiSettings(() => api.ai.setSettings({ [field]: null })); });
+          remove.setAttribute('aria-label', `${tr('aiRemoveKey')} (${keyName})`);
+          keyRow.append(remove);
+        }
+        const file = '.local/' + (id === 'local' ? 'ollama' : id) + '-key.txt';
+        controls.append(keyRow, el('p', 'note', source === 'phone' ? tr('aiKeyFromPhone', keyName) :
+          source === 'file' ? tr('aiKeyFromFile', keyName, file) : tr('aiKeyMissing', keyName)));
+      }
+      return section;
     });
-    if (aiSettings.engines.some(engine => engine.id === 'cursor' && engine.available)) {
-      rows.push(button('aiCursorModels', () => { void changeAiSettings(api.ai.cursorModels); }));
-    }
-    if (aiSettings.keySources.gemini) {
-      rows.push(button('aiGeminiModels', () => { void changeAiSettings(api.ai.geminiModels); }));
-    }
-    for (const [id, field, label] of [['openrouter', 'openRouterKey', 'aiKey'], ['gemini', 'geminiKey', 'aiGeminiKey'],
-      ['local', 'ollamaKey', 'aiOllamaKey']] as const) {
-      const source = aiSettings.keySources[id];
-      const name = tr(label);
-      const key = el('input');
-      key.type = 'password';
-      key.maxLength = 512;
-      key.autocomplete = 'new-password';
-      key.spellcheck = false;
-      // A fixed placeholder discloses neither the actual key nor its length. Empty input never replaces it.
-      key.placeholder = source ? '••••••••••••' : name;
-      key.setAttribute('aria-label', name);
-      const row = el('div', 'row');
-      row.append(key, button(source ? 'aiReplaceKey' : 'aiSave', () => {
-        const value = key.value.trim();
-        key.value = '';
-        if (value) void changeAiSettings(() => api.ai.setSettings({ [field]: value }));
-      }));
-      const file = '.local/' + (id === 'local' ? 'ollama' : id) + '-key.txt';
-      rows.push(row, el('p', 'note', source === 'phone' ? tr('aiKeyFromPhone', name) :
-        source === 'file' ? tr('aiKeyFromFile', name, file) : tr('aiKeyMissing', name)));
-      if (id === 'openrouter') rows.push(el('p', 'note', tr('aiOpenRouterWebCost')));
-      if (source === 'phone') {
-        const remove = button('aiRemoveKey', () => { void changeAiSettings(() => api.ai.setSettings({ [field]: null })); });
-        remove.setAttribute('aria-label', `${tr('aiRemoveKey')} (${name})`);
-        rows.push(remove);
-      }
-    }
     body.replaceChildren(...rows);
   }
 
