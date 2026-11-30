@@ -176,9 +176,10 @@ const LIST_TEXT_KEY = 'list-text';
 const NATIVE_LIST_ROWS = 10;
 const listRows = (font: ReaderText = listText) => font === 'native' ? NATIVE_LIST_ROWS : fineListLayout(font).rows;
 // The module lists use edge swipes for paging, leaving every row after the fixed controls usable.
-const codingFirstRow = 3, chatFirstRow = 2, readerFirstRow = 1;
+const codingFirstRow = 3, chatFirstRow = 2, readerFirstRow = 1, aiFirstRow = 2;
 const codingPageSize = (font: ReaderText = listText) => listRows(font) - codingFirstRow;
 const chatPageSize = (font: ReaderText = listText) => listRows(font) - chatFirstRow;
+const aiPageSize = (font: ReaderText = listText) => listRows(font) - aiFirstRow;
 // Keep the existing eight-document Native layout.
 const readerPageSize = (font: ReaderText = listText) => font === 'native' ? 8 : listRows(font) - readerFirstRow;
 let listFontRevision = 0;
@@ -1220,7 +1221,7 @@ type ListStride = { size: number; limit: number; first: number };
 type ModuleListContent = Omit<SessionMenuScreen, 'kind' | 'title' | 'module' | 'selected'> & { stride?: ListStride };
 const moduleCache = new Map<GlassModule, { page: number; content: ModuleListContent }>();
 const moduleStrides: Partial<Record<GlassModule, ListStride>> = {};
-// Old Chat and Reader bridges ignore size and always advance by eight, even on a short last page.
+// Older bridges ignore size and advance by eight on Messaging, Reader and AI Chat.
 const bridgeStride = (size: number | undefined, first: number): ListStride =>
   ({ size: size ?? 8, limit: size === undefined ? 8 : 40, first });
 // The unread count each module's button shows, from its last list (shown, refreshed in place or
@@ -1525,6 +1526,8 @@ async function setListText(mode: ReaderText) {
   if (chat) resize('chat', chat, Math.min(chat.limit, chatPageSize(mode)));
   const reader = moduleStrides.reader;
   if (reader) resize('reader', reader, Math.min(reader.limit, readerPageSize(mode)));
+  const ai = moduleStrides.ai;
+  if (ai) resize('ai', ai, Math.min(ai.limit, aiPageSize(mode)));
 }
 
 async function showModuleList(module: GlassModule, page: number, selected: number, screen: ModuleListContent, mounted?: SessionMenuScreen) {
@@ -1944,22 +1947,25 @@ function aiNotice(error: unknown, back: () => void) {
 async function aiHome(page = positions.ai.page, selected = positions.ai.cursor, mounted?: SessionMenuScreen) {
   selectThread(null);
   const owner = current, revision = moduleRevision;
-  const active = () => current === owner && revision === moduleRevision;
+  const fontRevision = listFontRevision;
+  const size = aiPageSize();
+  const active = () => current === owner && revision === moduleRevision && fontRevision === listFontRevision;
   const back = () => { void aiHome(); };
   const refresh = { id: 1001, label: tr('refresh'), run: back };
   const lead: SessionColumns = { marker: '', title: tr('aiNew'), right: '' };
   try {
-    let result = await api.ai.chats(page);
-    while (page > 0 && !result.items.length && active()) result = await api.ai.chats(--page);
+    let result = await api.ai.chats(page, undefined, size);
+    while (page > 0 && !result.items.length && active()) result = await api.ai.chats(--page, undefined, size);
     if (!active()) return;
     const rows = result.items;
-    const selectedChat = () => rows[positions.ai.cursor - 2];
+    const stride = bridgeStride(result.size, aiFirstRow);
+    const selectedChat = () => rows[positions.ai.cursor - aiFirstRow];
     const columns = [lead, ...rows.map(aiColumns)];
     await showModuleList('ai', page, selected, {
-      items: columns.map(compactRow), columns,
-      count: rangeLabel(page * BRIDGE_PAGE_SIZE, rows.length, result.total), firstItem: 1,
+      items: columns.map(compactRow), columns, stride,
+      count: rangeLabel(page * stride.size, rows.length, result.total), firstItem: aiFirstRow - 1,
       onPreviousPage: page > 0 ? () => aiHome(page - 1, -1) : undefined,
-      onNextPage: result.hasMore ? () => aiHome(page + 1, 2) : undefined,
+      onNextPage: result.hasMore ? () => aiHome(page + 1, aiFirstRow) : undefined,
       menuActions: [refresh,
         { id: 1122, label: tr('aiOpenItem'), run: (up?: Up) => {
           const row = selectedChat();

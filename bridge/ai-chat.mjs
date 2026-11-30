@@ -222,16 +222,19 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
       return engineSettings();
     },
     'GET /api/ai/chats': q => {
+      const page = Number(q.get('page') ?? 0);
+      const rawSize = q.get('size');
+      const size = Number(rawSize ?? 8);
+      if (!Number.isSafeInteger(page) || page < 0 || !Number.isSafeInteger(size) || size < 1 || size > 40) throw bad();
       let item = null;
       try { if (q.has('item')) item = JSON.stringify(itemRef(JSON.parse(q.get('item')))); }
       catch { throw bad(); }
       const rows = [...records.values()]
         .filter(record => item === null || item === JSON.stringify(record.item))
         .sort((a, b) => b.updatedAt - a.updatedAt || b.id.localeCompare(a.id));
-      const page = Number(q.get('page') ?? 0);
-      if (!Number.isSafeInteger(page) || page < 0) throw bad();
-      const start = page * 8;
-      return { items: rows.slice(start, start + 8).map(summary), total: rows.length, hasMore: start + 8 < rows.length };
+      const start = page * size;
+      const end = start + size;
+      return { items: rows.slice(start, end).map(summary), total: rows.length, hasMore: end < rows.length, ...(rawSize !== null && { size }) };
     },
     'POST /api/ai/chats': (_q, input) => create(input),
   };

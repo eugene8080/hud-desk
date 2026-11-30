@@ -52,6 +52,38 @@ test('AI route gate, key storage and masking, and engine capability order', asyn
   assert.equal((await reopened.get('/api/ai/chats?item=invalid')).status, 400);
 });
 
+test('AI Chat listing accepts a size without changing the default or the source filter', async t => {
+  const dir = tempDir(t), item = { kind: 'reader', id: 'fixture-doc' };
+  let now = date;
+  const { get, post } = await serve(t, { readerConfig: false, aiOptions: {
+    dir, keyDir: dir, now: () => ++now,
+    provider: { engines: async () => [{ id: 'local', model: 'fixture', available: true }] },
+    context: async () => ({ title: 'Fixture source' }),
+  } });
+  const ids = [], linked = [];
+  for (let i = 0; i < 43; i++) {
+    const source = i % 2 === 0 ? item : null;
+    const { status, data } = await post('/api/ai/chats', { engine: 'local', item: source });
+    assert.equal(status, 200);
+    ids.unshift(data.id);
+    if (source) linked.unshift(data.id);
+  }
+  for (const raw of [null, 1, 22, 40]) {
+    const size = raw ?? 8;
+    for (const page of [0, 1]) {
+      const { data } = await get(`/api/ai/chats?page=${page}${raw === null ? '' : `&size=${raw}`}`);
+      assert.equal(data.size, raw === null ? undefined : size);
+      assert.deepEqual(data.items.map(row => row.id), ids.slice(page * size, (page + 1) * size));
+      assert.equal(data.total, ids.length);
+      assert.equal(data.hasMore, (page + 1) * size < ids.length);
+    }
+  }
+  const filtered = (await get(listPath(item) + '&page=1&size=20')).data;
+  assert.deepEqual(filtered.items.map(row => row.id), linked.slice(20));
+  assert.deepEqual([filtered.size, filtered.total, filtered.hasMore], [20, linked.length, false]);
+  for (const raw of ['0', '41', '-1', '1.5', '', 'no']) assert.equal((await get(`/api/ai/chats?size=${raw}`)).status, 400);
+});
+
 test('key files are re-read for both cloud APIs and masked, with phone keys taking precedence', async t => {
   const dir = tempDir(t), keyDir = tempDir(t), logs = captureConsole(t);
   const fileKeys = { openrouter: 'fixture-openrouter-file', gemini: 'fixture-gemini-file' };

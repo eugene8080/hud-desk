@@ -6063,9 +6063,10 @@ test('module lists fill their menu font, page both ways and keep the position on
     chat: { native: 8, terminus: 20, scientifica: 22 },
     reader: { native: 8, terminus: 21, scientifica: 23 },
     email: { native: 7, terminus: 19, scientifica: 21 },
+    ai: { native: 8, terminus: 20, scientifica: 22 },
   };
   for (const [module, sizes] of Object.entries(expected)) {
-    const total = 1040, first = { chat: 2, reader: 1, email: 3 }[module];
+    const total = 1040, first = { chat: 2, reader: 1, email: 3, ai: 2 }[module];
     const { chat } = chatFixture(), { reader } = readerFixture(), { fixture: mail } = mailFixture();
     mail.accounts = async () => [{ id: 'work', short: 'W', ok: true }, { id: 'home', short: 'H', ok: true }];
     const calls = [], reads = [];
@@ -6077,7 +6078,8 @@ test('module lists fill their menu font, page both ways and keep the position on
         const n = start + i + 1, name = `Record ${n}`;
         return { id: `record-${n}`, title: name, subject: name, from: 'Desk', account: 'work', network: 'Signal',
           opened: false, kind: 'pdf', source: 'folder', status: 'ready', engine: 'text', length: 10, position: 0,
-          date: Date.now() - n, addedAt: Date.now() - n, unread: true, unreadCount: 3, count: 1, hasPdf: true };
+          date: Date.now() - n, addedAt: Date.now() - n, unread: true, unreadCount: 3, count: 1, hasPdf: true,
+          ...(module === 'ai' && { engine: 'local', updatedAt: Date.now() - n }) };
       });
       return { items, size, total, totalExact: true, unread: total, hasMore: start + size < total };
     };
@@ -6085,9 +6087,12 @@ test('module lists fill their menu font, page both ways and keep the position on
     reader.list = async (page, size) => list(page, size);
     mail.threads = async (_filter, page, size) => list(page, size);
     chat.read = mail.read = async id => { reads.push(id); return { ok: true }; };
-    const h = await moduleHarness({ capabilities: { modules: ['coding', module] }, storage: { module }, chat, reader, mail });
+    const ai = { chats: async (page, _item, size) => list(page, size) };
+    const h = await moduleHarness({ capabilities: { modules: ['coding', module], ...(module === 'ai' && { ai: ['local'] }) },
+      storage: { module }, chat, reader, mail, ai });
     assert.deepEqual(calls.at(-1), [0, sizes.native], module);
     assert.equal(countLabel(h), `1-${sizes.native} of 1,040`, module);
+    if (module === 'ai') assert.equal(container(h, 'body').content.split('\n')[0].trim(), 'New chat');
     const expectPixels = (font, count) => {
       const layout = fineExports.fineListLayout(font);
       const model = { head: { button: '', title: '', count }, rows: [] };
@@ -6097,7 +6102,7 @@ test('module lists fill their menu font, page both ways and keep the position on
       assert.deepEqual(crop(pixels), crop(target), `${module} ${font} range ${count}`);
       const y = layout.top + (layout.rows - 1) * layout.line;
       assert.ok(litIn(pixels, layout.titleX, 360, y, y + layout.line), `${module} ${font} last title`);
-      assert.ok(litIn(pixels, layout.markerX, layout.titleX, y, y + layout.line), `${module} ${font} last unread mark`);
+      if (module !== 'ai') assert.ok(litIn(pixels, layout.markerX, layout.titleX, y, y + layout.line), `${module} ${font} last unread mark`);
     };
     await h.phone().setMenuFont('terminus');
     assert.deepEqual(calls.at(-1), [0, sizes.terminus], module);
@@ -6109,15 +6114,15 @@ test('module lists fill their menu font, page both ways and keep the position on
     await h.phone().setMenuFont('scientifica');
     assert.deepEqual(calls.at(-1), [0, sizes.scientifica], module);
     expectPixels('scientifica', `1-${sizes.scientifica} of 1,040`);
-    // The next-page gesture lands on row 1, a filter in Chat and Email. Coding keeps that
-    // row selected on a font change. Reader keeps the original document's absolute index.
-    assert.deepEqual(cursorRows(listScreen(h), 'scientifica'), [module === 'reader' ? first + sizes.terminus : 1], module);
+    // Reader and AI Chat land on the first item of page two. Chat and Email land on a control.
+    const remappedCursor = module === 'reader' || module === 'ai' ? first + sizes.terminus : 1;
+    assert.deepEqual(cursorRows(listScreen(h), 'scientifica'), [remappedCursor], module);
     await h.menu(1001);
     assert.deepEqual(calls.at(-1), [0, sizes.scientifica], module);
-    assert.deepEqual(cursorRows(listScreen(h), 'scientifica'), [module === 'reader' ? first + sizes.terminus : 1], module);
+    assert.deepEqual(cursorRows(listScreen(h), 'scientifica'), [remappedCursor], module);
     for (let i = 0; i < 24 && calls.at(-1)[0] === 0; i++) await h.scroll('down');
     assert.deepEqual(calls.at(-1), [1, sizes.scientifica], module);
-    await h.scroll('up'); await h.scroll('up');
+    for (let i = 0; i < (module === 'ai' ? 3 : 2); i++) await h.scroll('up');
     assert.deepEqual(calls.at(-1), [0, sizes.scientifica], module);
     assert.deepEqual(cursorRows(listScreen(h), 'scientifica'), [23], module);
     assert.deepEqual(reads, []);
@@ -6151,18 +6156,21 @@ test('a partial Chat page fills in place before swipes can skip its missing rows
 
 test('older bridges keep their page stride in a pixel font and in the row-zero range', async () => {
   const { chat } = chatFixture(), { reader } = readerFixture(), { fixture: mail } = mailFixture();
-  for (const [module, legacySize] of [['chat', 8], ['reader', 8], ['email', 20]]) {
+  for (const [module, legacySize] of [['chat', 8], ['reader', 8], ['email', 20], ['ai', 8]]) {
     const list = page => ({
       total: 45, hasMore: (page + 1) * legacySize < 45, unread: 45, loading: false,
       items: Array.from({ length: Math.min(legacySize, 45 - page * legacySize) }, (_, i) => ({
         id: `older-${page}-${i}`, title: 'Older entry', subject: 'Older mail', from: 'Desk', account: 'work', network: 'Signal',
         kind: 'text', status: 'ready', opened: false, unread: true, date: Date.now(), addedAt: Date.now(),
+        ...(module === 'ai' && { engine: 'local', updatedAt: Date.now() }),
       })),
     });
     chat.list = async (_networks, page) => list(page);
     reader.list = async page => list(page);
     mail.threads = async (_filter, page) => list(page);
-    const h = await moduleHarness({ capabilities: { modules: ['coding', module] }, storage: { module, 'list-text': 'scientifica' }, chat, reader, mail });
+    const ai = { chats: async page => list(page) };
+    const h = await moduleHarness({ capabilities: { modules: ['coding', module], ...(module === 'ai' && { ai: ['local'] }) },
+      storage: { module, 'list-text': 'scientifica' }, chat, reader, mail, ai });
     const first = module === 'reader' ? 1 : 2;
     for (let i = 0; i < first + legacySize; i++) await h.scroll('down');
     const { top, line } = fineExports.fineListLayout('scientifica');
