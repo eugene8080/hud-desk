@@ -67,6 +67,12 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC Eugene: 'why doesn't local ollama have web search'. Ollama 0.40.19 has 'ollama signin'; ~/.ollama
+key pair exists; no OLLAMA_API_KEY. Sent to the AI Chat worker (msg_564033d8b791): web_search/web_fetch tools
+for tool-capable local models, served by Ollama's hosted web search (signed-in route or .local/ollama-key.txt),
+through the cloud proxy; label 'local model, web via ollama.com'. Created empty .local/openrouter-key.txt
+(gitignored) at his request; whether to make an OpenRouter key is his choice (prepaid, pay per use).
+
 2026-11-30 UTC bridge restarted for 1.0.135 with Eugene's approval: old supervisor 118348/server 120296/whisper
 120600; new supervisor 114328, server 112916, whisper 91964 --vad; healthz 200; chat list size=22 -> 22 items
 (total 200, still counting). Eugene on AI Chat: Local and Claude answered but refused ('supplied source text'
