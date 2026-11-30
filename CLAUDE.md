@@ -67,6 +67,15 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC Eugene: 'ollama: AI chat failed on g2 ... the model seems to refuse to do web searches'. Cause (one live
+'test' search with his key via 127.0.0.1:18889): POST https://ollama.com/api/web_search -> HTTP 402 'Add usage credits
+to use web search, or subscribe ...' (free account, no credits; Ollama's docs page still says only a free account is
+required; the coordinator had told him search was free: corrected). Ollama server log: each failed chat made one
+/api/chat and then the web call failed; providerFailure has no 402 case for ollama.com -> 'engine failed'. Fix sent
+to the AI Chat worker (dispatch ctx_2ceef6d815e3, task task_2fed8c2cd822): web failures retry without web with a note,
+clear reasons, phone line about usage credits, docs. Bridge restart needed after merge (ask). Workaround now: Local's
+Web search switch off.
+
 2026-11-30 UTC beta 1.0.141: Codex worker follow-up ctx_f9abcd12844e (a8f1b4c, merged; report
 ai-chat-module/.local/ai-chat-gemini-pricing-report.md). Gemini prices from https://aistudio.google.com/docs/pricing
 as of 2026-11-30 (Hydrogen $1.50/$7.50, Neon $3/$15, Carbon and Argon $2/$10 until Dec 1 then $4/$20, Flash
