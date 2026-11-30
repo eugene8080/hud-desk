@@ -14,7 +14,7 @@
 // Missing characters: box drawing as geometric lines and Braille as dots, both
 // fitted to the cell; anything else via the WebView monospace font, thresholded
 // to on/off pixels. East Asian wide characters take two cells.
-import { getLang, t } from './i18n';
+import { getLang, t, type Lang } from './i18n';
 import { readerPages, type ReaderPage } from './text';
 import { DEPARTURE_MONO, TERMINUS, GOHU, SCIENTIFICA, FIXED, FIXED14, TTYP0_15, CJK_12 } from './fonts/glyphs';
 import { BLEX_MONO_14, HELVETICA_14, GALMURI_11, ARK_PIXEL_16, ROBOTO_MONO_14, CRONYX_17, MS_SANS_SERIF_20, HELVETICA_17,
@@ -651,6 +651,21 @@ export const FONT_SAMPLE = 'Quick brown fox 0O1lI| {}[] -> != ─┼─ ⠋';
 export const FONT_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789';
 // Japanese mode shows kana, kanji and full-width punctuation on the second line instead.
 export const FONT_SAMPLE_JA = 'あいうえお アイウエオ 日本語の表示、漢字。「東雲」 ABC abc 0123';
+// The sample in the interface language (2026-11-30): the language's own letters, then the same
+// look-alikes, brackets, box drawing and Braille as English. Every glyph is in every reader font's
+// table except Cronyx 17, which has printable ASCII only (its row draws the accents with the phone's
+// fallback font). No Œ œ Ÿ, curly quotes or dashes: Sony 8x16 and Scientifica lack them. Traditional
+// Chinese uses the shared 12x12 CJK table. Simplified Chinese and Korean keep the English sentence
+// until the pixel fonts get their glyphs (another task, 2026-11-30).
+const FONT_SAMPLE_TAIL = ' 0O1lI| {}[] -> != ─┼─ ⠋';
+export const FONT_SAMPLES: Readonly<Partial<Record<Lang, string>>> = {
+  ja: FONT_SAMPLE_JA,
+  'zh-Hant': '繁體中文的顯示，漢字。「臺灣」 ABC abc 0123',
+  fr: `Ça va ? Déjà Noël !${FONT_SAMPLE_TAIL}`,
+  de: `Schöne Grüße, Bär${FONT_SAMPLE_TAIL}`,
+  it: `Perché è già lì?${FONT_SAMPLE_TAIL}`,
+  es: `¿Qué pasó? ¡Mañana!${FONT_SAMPLE_TAIL}`,
+};
 // selected: the row marked '>' (Eugene, 2026-11-27: choose directly on the comparison pages).
 // nativeRow: leave the top NATIVE_COMPARE_ROW px free for Native text, which the glasses draw in
 // their own font in a text container above these tiles (the tiles cannot draw that font).
@@ -667,7 +682,7 @@ export const NATIVE_LETTER_ROWS: [number, number] = [8, 23];
 // 6x12 (Eugene, 2026-11-29: Scientifica 5x11 "looks too small compared to the rest").
 export const COMPARE_BACK_FONT: FineFont = 'terminus';
 // The sample sentence every row of Compare fonts shows.
-export const fontSample = () => getLang() === 'ja' ? FONT_SAMPLE_JA : FONT_SAMPLE;
+export const fontSample = () => FONT_SAMPLES[getLang()] ?? FONT_SAMPLE;
 // Native text: the glasses' own proportional font, measured on the official simulator's native
 // renderer (2026-11-28, store/screenshots/native/05-coding-native.png and 18-compare-fonts.png):
 // lines 27 px apart, capitals 16 px tall, x-height 11 px, 21 px from ascender to descender; letters

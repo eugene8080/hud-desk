@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
+import { loadI18n } from './load-i18n.mjs';
 
 test('native session rows retain provider and handle within byte budget', () => {
   const text = {};
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/text.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: text, TextEncoder });
-  const i18n = {};
-  vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/i18n.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: i18n });
+  const { exports: i18n } = loadI18n();
   const result = {};
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/session-list.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: result, __APP_VERSION__: '1.0.11', require: name => name === './i18n' ? i18n : text, TextEncoder });
   for (const title of ['A long title '.repeat(50), '語'.repeat(100)]) {
@@ -21,20 +21,21 @@ test('native session rows retain provider and handle within byte budget', () => 
   assert.match(result.sessionRow('Read', 'terminal', 'cursor', '-'), /^- /);
 });
 
-test('only the saved preference ja selects Japanese; anything else is English', () => {
-  const exports = {};
-  const source = ts.transpileModule(readFileSync(new URL('../app/src/i18n.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  vm.runInNewContext(source, { exports });
-  assert.equal(exports.detectLang('ja'), 'ja');
-  for (const preference of ['auto', 'en', '', 'jp', 'ja-JP']) assert.equal(exports.detectLang(preference), 'en');
+// 2026-11-30: until 1.0.115 only a saved 'ja' gave Japanese and everything else English. Now a saved
+// language stays, and nothing saved, 'auto' or an unknown value follows the phone (Automatic).
+test('a saved language stays; nothing saved or an unknown value follows the phone', () => {
+  const { exports, sandbox } = loadI18n();
+  sandbox.navigator = { language: 'ja-JP' };
+  for (const saved of ['ja', 'en']) assert.equal(exports.resolveLang(exports.parseLangPref(saved)), saved, saved);
+  for (const saved of ['auto', '', 'jp', 'ja-JP', null]) assert.equal(exports.resolveLang(exports.parseLangPref(saved)), 'ja', String(saved));
+  sandbox.navigator = { language: 'pt-BR' };
+  assert.equal(exports.resolveLang(exports.parseLangPref('')), 'en', 'a language HUD Desk does not have: English');
   // The store manifest still lists English only until Japanese voice and listing land (plan stages J2/J4).
   assert.deepEqual(JSON.parse(readFileSync(new URL('../app/app.json', import.meta.url))).supported_languages, ['en']);
 });
 
 test('the Japanese dictionary has every English key, each non-empty with the same placeholders', () => {
-  const exports = {};
-  const source = ts.transpileModule(readFileSync(new URL('../app/src/i18n.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  vm.runInNewContext(source, { exports });
+  const { exports } = loadI18n();
   const en = exports.dictionaryFor('en'), ja = exports.dictionaryFor('ja');
   assert.deepEqual(Object.keys(ja).sort(), Object.keys(en).sort());
   const holes = text => (text.match(/\{\d\}/g) || []).sort().join();

@@ -1,5 +1,5 @@
 import { api, type ImageRequest, type ChatConversation, type ChatItem, type ChatTranslation } from './api';
-import { t } from './i18n';
+import { intlLocale, t } from './i18n';
 import { mailDate, mailFilterColumn, type ReaderContent, type ReaderSource } from './mail';
 import { glassWidth, MENU_RIGHT, type SessionColumns } from './session-list';
 
@@ -40,13 +40,15 @@ function durationTag(duration?: number) {
 //   the day before  Yesterday
 //   2 to 7 days     the weekday, 'Monday' (7 days ago is today's weekday, his "last Monday")
 //   8 days or more  22/11/2026 (DD/MM/YYYY)
-// A timestamp after now (clock skew) counts as today. English, as in his examples.
+// A timestamp after now (clock skew) counts as today. 'Yesterday' and the weekday are in the
+// interface language (2026-11-30: 'Gestern', 'Donnerstag'; the weekday from Intl, as that language
+// writes it, e.g. French 'jeudi' in lower case); the time and the date keep these numeric forms.
 // The days are the phone's (Eugene, 2026-11-29: "use the user phone's time zone instead. this
 // should be dynamic as this app is public"): the WebView's own zone, read again at every call, so
 // a phone that changes zone while the app runs (travel) gets labels in the new zone at the next
 // list redraw. The bridge PC's zone is not used.
 const DAY_MS = 86_400_000;
-const CLOCK: Intl.DateTimeFormatOptions = { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric',
+const CLOCK: Intl.DateTimeFormatOptions = { day: '2-digit', month: '2-digit', year: 'numeric',
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
 // The phone's IANA zone now. A formatter made without a timeZone keeps the zone it was made in
 // (checked in V8: after a zone change it still formats in the old zone), so formatters are cached
@@ -69,6 +71,23 @@ function chatClock(zone?: string): Intl.DateTimeFormat {
   clocks.set(zone, clock);
   return clock;
 }
+// The weekday's name in the interface language, in the same zone as the day count. Cached by
+// locale and zone together, for the same reason as the clocks (a formatter keeps its zone).
+const weekdays = new Map<string, Intl.DateTimeFormat>();
+function weekdayName(timestamp: number, zone?: string): string {
+  const locale = intlLocale('en-GB');
+  const key = `${locale}|${zone ?? ''}`;
+  let names = zone ? weekdays.get(key) : undefined;
+  if (!names) {
+    try { names = new Intl.DateTimeFormat(locale, { weekday: 'long', ...(zone ? { timeZone: zone } : {}) }); }
+    catch { names = new Intl.DateTimeFormat(locale, { weekday: 'long' }); } // an unknown zone name
+    if (zone) {
+      if (weekdays.size >= 16) weekdays.clear();
+      weekdays.set(key, names);
+    }
+  }
+  return names.format(timestamp);
+}
 function wallClock(timestamp: number, clock: Intl.DateTimeFormat) {
   const part: Partial<Record<Intl.DateTimeFormatPartTypes, string>> = {};
   for (const { type, value } of clock.formatToParts(timestamp)) part[type] = value;
@@ -78,7 +97,7 @@ function wallClock(timestamp: number, clock: Intl.DateTimeFormat) {
   return {
     // The calendar day as a whole number, so subtracting two of them counts calendar days.
     day: Date.UTC(Number(year), Number(month) - 1, Number(day)) / DAY_MS,
-    time: `${hour}:${(part.minute ?? '').padStart(2, '0')}`, weekday: part.weekday ?? '', date: `${day}/${month}/${year}`,
+    time: `${hour}:${(part.minute ?? '').padStart(2, '0')}`, date: `${day}/${month}/${year}`,
   };
 }
 // zone: the phone's zone unless a test passes one.
@@ -88,8 +107,8 @@ export function chatTime(timestamp: number, now = Date.now(), zone = phoneTimeZo
   const then = wallClock(timestamp, clock);
   const days = wallClock(Number.isFinite(now) ? now : Date.now(), clock).day - then.day;
   if (days <= 0) return then.time;
-  if (days === 1) return 'Yesterday';
-  if (days <= 7) return then.weekday;
+  if (days === 1) return t('chatYesterday');
+  if (days <= 7) return weekdayName(timestamp, zone);
   return then.date;
 }
 // '{3}' straight after the title when Beeper counts unread messages (Eugene, 2026-11-29: "{3}
