@@ -67,6 +67,20 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC store texts (Eugene, in the portal's Edit description dialog): it has Category, one
+About field (2,000) and Tags (5), no language choice; Basic info has one tagline. So the translated
+store/description.<tag>.txt files, store/translations.json and the 'Paste: other languages' taglines
+were deleted at his request ('delete them?' after 'Should I delete them?'; still in git at 33f23ba).
+Kept: the per-language review release notes (store/features.md 'Paste: review release notes'; a test
+now checks one note per app.json supported_languages entry) and the app's nine menu languages.
+Description edits the same day (33f23ba): 'Reader:' -> 'Display:' (Eugene: 'we haven't built the
+reader yet right? why is that in the description?'; the line described the reading view, the Reader
+module is not built), licence lines -> 'Source: ...' + 'Fork of: https://github.com/2ero20ne/orca-glass
+under MIT License' (his wording), category Productivity (his suggestion, agreed). Portal: Eugene is
+pasting the description himself; review of v1.0.94 cancel, screenshots and the 1.0.118 submission are
+his clicks (the agent's cancel-review click was refused by the auto-mode check). 377 tests, 376 pass,
+1 skipped by design.
+
 2026-11-30 UTC Eugene: 'go ahead' (to: cancel the v1.0.94 review, update the description, submit
 1.0.118 for review with release notes in the eight supported languages). Prepared: store/features.md
 'Paste: review release notes (public submission of 1.0.118)' (en, zh with Simplified then

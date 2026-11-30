@@ -11,22 +11,17 @@ Open this file when you update a release in Even Hub:
   (`tests/store-features.test.mjs`) fails if the two differ or the block is over the limit.
   Category: Productivity (Eugene, 2026-11-30; was AI). The editor's other fields: Tags (5 at most:
   orca, claude, codex, email, chat).
-- **Descriptions and taglines in other languages:** eight files `store/description.<tag>.txt` (ja,
-  zh-Hans, zh-Hant, ko, fr, de, it, es: the languages of Even's own app), listed with their taglines
-  under "Paste: other languages". Agent translations (Claude Opus 5.5, 2026-11-30) of the English
-  block below; no native speaker has reviewed them. `store/translations.json` holds the sha256 of
-  `store/description.txt` (LF line endings) they were made from; the test fails when the English
-  changes and the hash does not. Not pasted anywhere: the Even Hub description editor has one About
-  field and no language choice, and Basic info one tagline (Eugene in the portal, 2026-11-30). Only
-  the review release notes are asked for per language (section "Paste: review release notes").
+- **Other languages:** the listing has one description and one tagline; the Even Hub description
+  editor has no language choice (Eugene in the portal, 2026-11-30). The translated descriptions and
+  taglines made that day were deleted at his request (they are in git at 33f23ba). Only the review
+  release notes are asked for per language: section "Paste: review release notes", one per
+  `supported_languages` entry in app/app.json (a test checks it).
 - **Changelog** (the build's release note): paste the block under "Paste: what's new". Limit 500
   characters (`npm run beta:update` refuses longer text).
 
 Rule for every agent: each beta release updates this file in the release commit: the feature list,
 "Paste: what's new", and the description block when a listed feature changed. See `CLAUDE.md`,
-"Release policy". A release that changes the English description block re-translates all eight
-`store/description.<tag>.txt` files (and the taglines if the English tagline changed) and writes
-the new hash into `store/translations.json` in the same commit; each stays within 2,000 characters.
+"Release policy".
 
 ## Feature list (beta 1.0.89)
 
@@ -210,84 +205,6 @@ Requires G2, the Even Realities app (iPhone untested), Tailscale on your phone, 
 Source: https://github.com/eugene8080/hud-desk
 Fork of: https://github.com/2ero20ne/orca-glass under MIT License
 <!-- description:end -->
-
-## Paste: other languages
-
-Each file is the description block above in that language, to paste as it is: within 2,000
-characters, the same lines as the English, every URL kept. The files and the taglines are agent
-translations (Claude Opus 5.5, 2026-11-30); no native speaker has reviewed them. **Not verified:
-whether the Even Hub portal takes a description and a tagline per language** (not checked, nothing
-pasted, as of 2026-11-30). Tagline limit: 1 to 50 characters (Even Hub CLI
-`--tagline`); the test checks each row.
-
-| Language | Description file | Tagline |
-| --- | --- | --- |
-| English (en) | `store/description.txt` | Agents, inbox, chats. Heads up, hands free. |
-| 日本語 (ja) | `store/description.ja.txt` | エージェント、受信トレイ、チャット。前を向いたまま、手ぶらで。 |
-| 简体中文 (zh-Hans) | `store/description.zh-Hans.txt` | 智能体、收件箱、聊天。抬头即看，解放双手。 |
-| 繁體中文 (zh-Hant) | `store/description.zh-Hant.txt` | AI 代理、收件匣、聊天。抬頭就看，雙手自由。 |
-| 한국어 (ko) | `store/description.ko.txt` | 에이전트, 받은편지함, 채팅. 고개는 들고, 손은 자유롭게. |
-| Français (fr) | `store/description.fr.txt` | Agents, e-mails, chats. Tête haute, mains libres. |
-| Deutsch (de) | `store/description.de.txt` | Agents, Mails, Chats. Blick nach vorn, Hände frei. |
-| Italiano (it) | `store/description.it.txt` | Agenti, posta, chat. Sguardo avanti, mani libere. |
-| Español (es) | `store/description.es.txt` | Agentes, correo, chats. Cabeza alta, manos libres. |
-
-Menu, view, module and gesture words in the translations are the app's own (app/src/i18n/<tag>.ts,
-beta 1.0.118; checked 2026-11-30):
-
-- ja: コーディング・メール・チャット; エージェントで絞り込み, 作業場所で絞り込み; ラベルで絞り込む;
-  ネットワークで絞り込む; 元の画像, 拡大, AI 読み取り, AI ラベル; 横線, 点, 左の線, 下線;
-  アプリの明るさ; 使用量; 長押し, 確認; グラス; 作成, 返信, 全員に返信, 転送, アーカイブ, 削除,
-  スター, 元に戻す.
-- zh-Hans: 编程、邮件、聊天; 按智能体筛选, 按工作区筛选; 按标签筛选; 按网络筛选; 原图, 放大,
-  AI 识读, AI 标注; 横线, 圆点, 左侧竖条, 下划线; 应用亮度; 用量; 长按, 检查; 眼镜; 写邮件, 回复,
-  全部回复, 转发, 归档, 删除, 星标, 撤销.
-- zh-Hant: 程式、郵件、聊天; 依代理篩選, 依工作區篩選; 依標籤篩選; 依網路篩選; 原始圖片, 放大,
-  AI 判讀, AI 標示; 橫線, 圓點, 左側直條, 底線; App 亮度; 用量; 長按, 確認; 眼鏡; 撰寫, 回覆,
-  全部回覆, 轉寄, 封存, 刪除, 星號, 復原.
-- ko: 코딩, 이메일, 채팅; 에이전트별 필터, 작업 공간별 필터; 라벨별 필터; 네트워크별 필터; 원본 이미지,
-  확대, AI 판독, AI 라벨; 선, 점, 왼쪽 막대, 밑줄; 앱 밝기; 사용량; 길게 눌러, 확인; 글래스;
-  메일 쓰기, 답장, 전체 답장, 전달, 보관, 삭제, 별표, 실행 취소.
-- fr: Code, E-mail, Discussions; Filtrer par agent, Filtrer par espace de travail; Filtrer par
-  libellé; Filtrer par réseau; Image d'origine, Zoom, Lecture IA, Étiquettes IA; Lignes, Points,
-  Barre à gauche, Souligné; Luminosité de l'appli; Utilisation; Maintenir pour parler, vérifier;
-  lunettes; clavier BT; rédiger, répondre, répondre à tous, transférer, archiver, supprimer, annuler.
-- de: Coding, E-Mail, Chat; Nach Agent filtern, Nach Arbeitsbereich filtern; Nach Label filtern;
-  Nach Netzwerk filtern; Originalbild, Zoom, KI-Auslesen, KI-Beschriftung; Linien, Punkte, Linker
-  Balken, Unterstrich; App-Helligkeit; Nutzung; Halten, prüfen; Brille; Leseansicht; BT-Tastatur;
-  verfassen, antworten, allen antworten, weiterleiten, archivieren, löschen, rückgängig.
-- it: Codice, Email, Chat; Filtra per agente, Filtra per area di lavoro; Filtra per etichetta;
-  Filtra per rete; Immagine originale, Zoom, Lettura IA, Etichette IA; Righe, Punti, Barra a
-  sinistra, Sottolineato; Luminosità app; Utilizzo; Tieni premuto, rivedi; occhiali; scrivi,
-  rispondi, rispondi a tutti, inoltra, archivia, elimina, Speciale, annulla.
-- es: Código, Correo, Chats; Filtrar por agente, Filtrar por espacio de trabajo; Filtrar por
-  etiqueta; Filtrar por red; Imagen original, Zoom, Lectura IA, Etiquetas IA; Líneas, Puntos, Barra
-  izquierda, Subrayado; Brillo de la app; Uso; Mantén pulsado, revisa; gafas; redactar, responder,
-  responder a todos, reenviar, archivar, eliminar, destacar, deshacer.
-
-Differences from the app's words, kept on purpose:
-
-- Every language: the two filters as one phrase, as the English "Filter by Agent and Workspace"
-  (エージェントと作業場所で絞り込み, 按智能体和工作区筛选, 依代理和工作區篩選, 에이전트별, 작업 공간별 필터,
-  Filtrer par agent et espace de travail, Nach Agent und Arbeitsbereich filtern, Filtra per agente
-  e area di lavoro, Filtrar por agente y espacio de trabajo).
-- Every language: the scanline background by what it draws, as the English "scanlines" does
-  (走査線, 扫描线, 掃描線, 주사선, balayage, Scanlines, scansione, barrido), not the option name Tube
-  (ブラウン管, 显像管, 映像管, 브라운관, Tube, Röhre, Tubo, Tubo).
-- Every language: Native text with a noun added (標準フォント, 原生文字, 原生文字, 기본 텍스트, texte
-  natif, nativer ... Schrift, testo nativo, texto nativo); the Font menu shows the word alone (標準,
-  原生, 原生, 기본, Natif, Nativ, Nativo, Nativa).
-- de: "Hintergründe" (the app shortened Background to "Stil" to fit the menu row); "markieren" for
-  star (keys page "Stern", status "Mit Stern markiert").
-- fr: "suivre" for star (the app's "Suivi" is a noun); "chats" in the first two lines, where the
-  English describes chats (the module is "Discussions"); key names Ctrl and Shift, not Maj.
-- es: "fuentes de píxeles" (the app shortened Font to "Letra"; the phone label is "Tipo de letra");
-  "chats" in the first two lines (the module is "Chats").
-- it: "Luminosità app" is the menu row; the page title is "Luminosità dell'app".
-- zh-Hant: "程式設計代理" in line 3 describes coding agents; the module is 程式.
-- Every language: key names as on the app's keys page (Ctrl, Shift; not Strg/Umschalt, Maj,
-  Mayús, Maiusc); Spanish as in Spain (gafas, mantén pulsado); Traditional Chinese as written in
-  Taiwan (工作階段, 封存, 轉寄, 復原).
 
 ## Paste: review release notes (public submission of 1.0.118)
 
