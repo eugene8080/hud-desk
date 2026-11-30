@@ -76,7 +76,11 @@ is unmeasured. Hints the G2's low greys are much brighter than 1/15: G2oom draws
 greys; Eugene called 1.0.83's 16-grey pictures 'all bad'. Asked Eugene for two G2 checks: (1) is the
 Dim replies sample (Ink 8-9) dimmer than the other samples; (2) reader text at App brightness 1
 (text then at Ink 1) vs 15. If greys barely dim, Dim replies and App brightness do little on the
-pixel fonts and only pixel density dims (1.0.114's approach). Waiting on Eugene.
+pixel fonts and only pixel density dims (1.0.114's approach). Result (Eugene, same day): his App
+brightness was 2, so text was Ink 2 and backgrounds Ink 1 (drawTurnRows keeps one step below the
+text); 'with app brightness at 15, i can see the difference between the foreground and background
+pixels'. G2 greys work. 1.0.114's half-density patterns kept: at low App brightness only density
+can dim a background further.
 
 2026-11-29 UTC beta 1.0.114 (Eugene: 'for the backgrounds with actual backgrounds, can you dim the
 background's pixels? ie dim the lines, ink, dots, tube. also make dim replies the default and place
