@@ -67,6 +67,22 @@ do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC Reader links refused by sites (Eugene: two NYT gift links failed 'site refused the
+fetch, no archive copy'; he archived one on archive.ph by hand: 'is it possible to do the manual steps
+... can it get past the captcha step? ... notify the human or Claude channels/Hermes agent ... a
+refresh option'). Checked: the bridge never uses archive.ph (design: CAPTCHAs); a plain GET of his
+snapshot archive.ph/92MeY and of archive.ph/newest/<url> from this PC returns the reCAPTCHA page, so
+archive.ph is closed to the bridge for saving and reading; no CAPTCHA solving by the bridge or any
+agent. With his OK ('Yes, test it'): one anonymous Wayback Save Page Now GET for the first article ->
+HTTP 520, no capture (availability API empty). With his OK ('Test a PC browser fetch'): headless
+Chrome (temporary profile, route.json proxy, browser exit IP 50.64.106.129 = expectedExitIp, default
+user agent) on the gift link -> NYT's captcha-delivery bot challenge (1,620 B, no article); stopped
+there, profile deleted, no browser fallback built. Paste the text on the phone works today. He chose
+to build Wayback + Fetch again anyway: follow-up to the reader-bridge worker (dispatch
+ctx_f56765186bc4, task task_05137af64b55): POST /api/reader/refetch, POST /api/reader/archive (Save
+Page Now, per document behind a confirmation: it publishes the link publicly; coordinator's rule, not
+automatic), app menu + phone card rows, nine languages. Bridge part needs a restart (ask).
+
 2026-11-30 UTC beta 1.0.121: worker session-source (dispatch ctx_96f9b4341ad9; 912edf1, merged
 0140173; report session-source/.local/session-source/report.md). Setting view-origin: All (default),
 Orca (panes + chat:), Outside Orca (local: + hermes:; Hermes there because Filter by Agent already
