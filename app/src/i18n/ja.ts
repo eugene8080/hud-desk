@@ -62,8 +62,7 @@ export const ja: Record<Key, string> = {
   sessionCount: 'セッション{0}件',
   // Row 0's right label (2026-11-30): agent translation, native review pending.
   rangeOf: '{0}-{1} / {2}',
-  rangeOfAtLeast: '{0}-{1} / {2}+',
-  rangeShown: '{0}-{1}',
+  rangeOfMany: '{0}-{1} / 多数',
   moduleCoding: 'コーディング',
   moduleEmail: 'メール',
   moduleChat: 'チャット',

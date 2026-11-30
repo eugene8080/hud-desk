@@ -279,9 +279,9 @@ test('Chat list uses eight rows, unread markers and a saved filter shared with t
   const { chat, lists, networks } = chatFixture();
   const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat' }, chat });
   // Row 0: the unread count on the button, the page's range on the right (this fixture bridge sends
-  // no total, as a bridge before 2026-11-30: the range alone).
+  // no total, as a bridge before 2026-11-30: 'of many').
   assert.match(container(h, 'head').content, /^\[Chat 5\]\s+HUD Desk/);
-  assert.equal(container(h, 'menu-count').content.trim(), '1-8');
+  assert.equal(container(h, 'menu-count').content.trim(), '1-8 of many');
   assert.match(container(h, 'body').content, /Sample group 8/);
   assert.doesNotMatch(container(h, 'body').content, /Sample group 9/);
   assert.match(container(h, 'menu-cursor').content.split('\n')[2], /\//);
@@ -289,7 +289,7 @@ test('Chat list uses eight rows, unread markers and a saved filter shared with t
   for (let i = 0; i < 10; i++) await h.scroll('down');
   assert.match(container(h, 'body').content, /Sample group 9/);
   assert.equal(lists.at(-1).page, 1);
-  assert.equal(container(h, 'menu-count').content.trim(), '9-10');
+  assert.equal(container(h, 'menu-count').content.trim(), '9-10 of many');
   await h.pickRow(1);
   assert.match(container(h, 'body').content, /\[x\] Signal/);
   await h.pickRow(2);
@@ -1319,9 +1319,9 @@ test('Email restores its saved filter, skips account headings, and retries faile
   await h.scroll('up');
   assert.match(h.upgrades.findLast(update => update.containerName === 'body').content, /^From: First Desk/);
   await h.back();
-  // Row 0: the unread count on the button; the range on the right (no total from this fixture).
+  // Row 0: the unread count on the button; the range on the right ('of many': no total from this fixture).
   assert.match(container(h, 'head').content, /^\[Email 1\]\s+HUD Desk/);
-  assert.equal(container(h, 'menu-count').content.trim(), '1-8');
+  assert.equal(container(h, 'menu-count').content.trim(), '1-8 of many');
   await h.pickRow(2); await h.back();
   assert.equal(attempts, 2);
   // Read: the button has no count, the version stays centred.
@@ -5314,24 +5314,23 @@ function totalMail(answer) {
   return { fixture, requests };
 }
 
-test('row 0 Email: [Email 388] left and the range right, exact, a lower bound, an older bridge, a later page', async () => {
+test('row 0 Email: [Email 388] left and the range right, exact, "of many" while counting and from an older bridge, a later page', async () => {
   let state = { total: 56, totalExact: true };
   const { fixture } = totalMail(() => state);
   const h = await moduleHarness({ capabilities: { modules: ['coding', 'email'] }, storage: { module: 'email' }, mail: fixture });
   assert.match(headText(h), /^\[Email 388\]\s+HUD Desk 1\.0\.12$/);
   assert.equal(countLabel(h), '1-8 of 56');
-  // While the bridge still loads its id lists: '120+' (at least 120), never a guess.
+  // While the bridge still counts its id lists: 'of many' (Eugene, 2026-11-30), never the count so far.
   state = { total: 120, totalExact: false };
   await h.menu(1001);
-  assert.equal(countLabel(h), '1-8 of 120+');
-  // A lower bound no larger than the page says nothing more: the range alone.
+  assert.equal(countLabel(h), '1-8 of many');
   state = { total: 5, totalExact: false, count: 8 };
   await h.menu(1001);
-  assert.equal(countLabel(h), '1-8');
-  // An older bridge (no total): the range alone.
+  assert.equal(countLabel(h), '1-8 of many');
+  // An older bridge (no total): 'of many' too.
   state = { total: 56, old: true };
   await h.menu(1001);
-  assert.equal(countLabel(h), '1-8');
+  assert.equal(countLabel(h), '1-8 of many');
   assert.match(headText(h), /^\[Email 388\]\s+HUD Desk/);
   // Page 2: the next eight of the 56 (row 0 and Filter, then the threads: the tenth swipe turns the page).
   state = { total: 56, totalExact: true };
@@ -5347,7 +5346,7 @@ test('row 0 numbers in German: [E-Mail 388] and 1-8 von 16.454', async () => {
   assert.equal(countLabel(h), '1-8 von 16.454');
 });
 
-test('row 0 Chat: [Chat 5], an exact total, the next page, a lower bound while Beeper pages', async () => {
+test('row 0 Chat: [Chat 5], an exact total, the next page, "of many" while Beeper pages', async () => {
   const { chat, rows } = chatFixture();
   let exact = true, readSoFar = rows.length;
   const list = chat.list;
@@ -5357,10 +5356,14 @@ test('row 0 Chat: [Chat 5], an exact total, the next page, a lower bound while B
   assert.equal(countLabel(h), '1-8 of 10');
   for (let i = 0; i < 10; i++) await h.scroll('down');
   assert.equal(countLabel(h), '9-10 of 10');
-  // The bridge has read 30 chats of a longer list so far: '30+'.
+  // The bridge has read 30 chats of a longer list so far: 'of many'.
   exact = false; readSoFar = 30;
   await h.menu(1001);
-  assert.equal(countLabel(h), '9-10 of 30+');
+  assert.equal(countLabel(h), '9-10 of many');
+  // Exact again: the total.
+  exact = true; readSoFar = 10;
+  await h.menu(1001);
+  assert.equal(countLabel(h), '9-10 of 10');
 });
 
 test('row 0 Coding: [Coding N] counts the unread sessions of the whole list, the range follows the page', async () => {

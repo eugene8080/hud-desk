@@ -171,7 +171,9 @@ test('row 0 keeps the button with its unread count left of the centred version a
     // first pages of a list of up to 99,999 (exact or still loading).
     const everyday = [['coding', 99, list.rangeLabel(14, 7, 99)], ['email', 388, list.rangeLabel(0, 10, 16454)],
       ['email', 10000, list.rangeLabel(70, 8, 99999, false)], ['chat', 999, list.rangeLabel(16, 8, 999)],
-      ['reader', 999, list.rangeLabel(0, 8, 120)], ['email', 388, list.rangeLabel(986, 7, 1200)]];
+      ['reader', 999, list.rangeLabel(0, 8, 120)], ['email', 388, list.rangeLabel(986, 7, 1200)],
+      // 'of many' (2026-11-30): an older bridge or one still counting.
+      ['chat', 999, list.rangeLabel(0, 8)], ['email', 10000, list.rangeLabel(63, 7, 1200, false)]];
     for (const [module, unread, right] of everyday) {
       const button = list.moduleButton(label(module), unread);
       expect(within('module button', lang, button, w(button) + w(' '), centre), `${lang}: ${button}`);
@@ -186,7 +188,8 @@ test('row 0 keeps the button with its unread count left of the centred version a
     // Extremes (lists of up to 99,999 items): the version gives way; button and range never meet and
     // the range fits its container.
     const extremes = [['coding', 10000, list.rangeLabel(99976, 23, 99999)], ['chat', 10000, list.rangeLabel(9991, 8, 9999, false)],
-      ['email', 10000, list.rangeLabel(16440, 14, 16454)], ['reader', 0, list.rangeLabel(99990, 10, 99999)]];
+      ['email', 10000, list.rangeLabel(16440, 14, 16454)], ['reader', 0, list.rangeLabel(99990, 10, 99999)],
+      ['email', 10000, list.rangeLabel(99976, 23)], ['email', 10000, list.rangeLabel(993, 7, 1200, false)]];
     for (const [module, unread, right] of [...everyday, ...extremes]) {
       const head = list.moduleHeading(label(module), version, unread, right);
       const button = list.moduleButton(label(module), unread);
@@ -205,13 +208,20 @@ test('row 0 keeps the button with its unread count left of the centred version a
 });
 
 test('row 0 numbers are written as the interface language writes them', () => {
-  const cases = { en: ['16,454', '1-10 of 16,454', '1-8 of 120+'], de: ['16.454', '1-10 von 16.454', '1-8 von 120+'],
-    fr: ['16 454', '1-10 sur 16 454', '1-8 sur 120+'], ja: ['16,454', '1-10 / 16,454', '1-8 / 120+'],
-    ko: ['16,454', '16,454개 중 1-10', '120+개 중 1-8'], 'zh-Hans': ['16,454', '1-10，共 16,454', '1-8，共 120+'] };
-  for (const [lang, [count, exact, atLeast]] of Object.entries(cases)) inLang(lang, () => {
+  // The last column: 'of many' (Eugene, 2026-11-30) when the bridge cannot give the total, still
+  // counting (exact false) or an older bridge (no total), in each language's own words.
+  const cases = { en: ['16,454', '1-10 of 16,454', '1-8 of many'], de: ['16.454', '1-10 von 16.454', '1-8 von vielen'],
+    fr: ['16 454', '1-10 sur 16 454', '1-8 sur plusieurs'], ja: ['16,454', '1-10 / 16,454', '1-8 / 多数'],
+    ko: ['16,454', '16,454개 중 1-10', '다수 중 1-8'], 'zh-Hans': ['16,454', '1-10，共 16,454', '1-8，共多项'],
+    'zh-Hant': ['16,454', '1-10，共 16,454', '1-8，共多項'], it: ['16.454', '1-10 di 16.454', '1-8 di molti'],
+    es: ['16.454', '1-10 de 16.454', '1-8 de muchos'] };
+  assert.deepEqual(Object.keys(cases).sort(), [...LANGS].sort());
+  for (const [lang, [count, exact, many]] of Object.entries(cases)) inLang(lang, () => {
     assert.equal(list.formatCount(16454), count, lang);
     assert.equal(list.rangeLabel(0, 10, 16454), exact, lang);
-    assert.equal(list.rangeLabel(0, 8, 120, false), atLeast, lang);
+    assert.equal(list.rangeLabel(0, 8, 120, false), many, `${lang}: still counting`);
+    assert.equal(list.rangeLabel(0, 8), many, `${lang}: an older bridge, no total`);
+    assert.equal(list.rangeLabel(0, 8, 5, false), many, `${lang}: a count below the page end is not shown either`);
     // A plain space, never U+202F (French): the glasses' font draws it.
     assert.doesNotMatch(list.rangeLabel(0, 10, 16454), /[   ]/u, lang);
   });

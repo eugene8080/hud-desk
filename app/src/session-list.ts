@@ -58,16 +58,16 @@ export function moduleButton(label: string, unread = 0): string {
 // Row 0's right label: the items on this page and how many there are (Eugene, 2026-11-30: "show at
 // the right top corner the group of sessions/emails currently shown i.e. 1-10 of 56"). first: the
 // index of the page's first item (0-based); shown: items on this page (the module's own rows, not the
-// Filter rows above them). total: every item the list can page through; exact false when it is only
-// a lower bound (the bridge still loading): '1-8 of 120+' when it says more than the page shows, else
-// the range alone. No total (an older bridge): the range alone. Nothing on the page: blank.
+// Filter rows above them). total: every item the list can page through. When the bridge cannot give
+// it, an older bridge with no total or one still counting (exact false: total is only what it has
+// counted so far), the label reads '1-8 of many' (Eugene, 2026-11-30, asked and chose, in place of
+// '1-8' or '1-8 of 120+'). Nothing on the page: blank.
 export function rangeLabel(first: number, shown: number, total?: number, exact = true): string {
   if (!Number.isFinite(first) || !Number.isFinite(shown) || shown < 1) return '';
   const from = Math.max(0, Math.floor(first)) + 1, to = from + Math.floor(shown) - 1;
   const range = [formatCount(from), formatCount(to)] as const;
-  if (typeof total !== 'number' || !Number.isFinite(total)) return t('rangeShown', ...range);
-  if (exact) return t('rangeOf', ...range, formatCount(Math.max(total, to)));
-  return total > to ? t('rangeOfAtLeast', ...range, formatCount(total)) : t('rangeShown', ...range);
+  if (typeof total !== 'number' || !Number.isFinite(total) || !exact) return t('rangeOfMany', ...range);
+  return t('rangeOf', ...range, formatCount(Math.max(total, to)));
 }
 // Row 0 in native text: the button, then the version centred on the screen (MENU_HEAD), with the right
 // label in its own container (MENU_COUNT, right-aligned, ending at x 570). right: that label, so the

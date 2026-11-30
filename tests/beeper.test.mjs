@@ -358,7 +358,7 @@ test('A cold list returns before the remaining Beeper snapshot and later serves 
     assert.equal(partial.status, 200);
     assert.ok(partial.data.items.length <= 6);
     // Row 0 (2026-11-30): while Beeper's chat list is still paging, the total is the chats read so
-    // far and not exact ('1-6 of 6+' is never claimed as the whole list).
+    // far and not exact (the app shows '1-6 of many', never 6 as the whole list).
     assert.equal(partial.data.totalExact, false);
     const during = (await request('/api/chat/list')).data;
     assert.equal(during.items.length, 6);

@@ -60,10 +60,9 @@ export const en = {
   // Glasses: session list, filters and pickers.
   sessionCount: '{0} sessions',
   // Row 0's right label (2026-11-30): the items on this page and how many there are, e.g. '1-8 of 56';
-  // '{2}+' when the total is a lower bound (the bridge still loading); the range alone without a total.
+  // 'of many' when the bridge cannot say (an older bridge, or one still counting; Eugene's wording).
   rangeOf: '{0}-{1} of {2}',
-  rangeOfAtLeast: '{0}-{1} of {2}+',
-  rangeShown: '{0}-{1}',
+  rangeOfMany: '{0}-{1} of many',
   moduleCoding: 'Coding',
   moduleEmail: 'Email',
   moduleChat: 'Chat',
