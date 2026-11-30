@@ -21,8 +21,9 @@ up the sessions list". Worker session-source.
   selection"; `filters.ts` originToggleRow). A click cycles All -> Orca -> Outside Orca; the cursor
   stays on it and the rows below are listed again. Widest state per language, native: ja 343 px of
   544, 45 of the 48 bytes a native picker row keeps; every pixel font draws it whole (at most 55 % of
-  the row, es in Galmuri14). In Chinese, Japanese and Korean the row reads `Orca Orca 以外`: the
-  outside word starts with Orca there. Under Orca or Outside Orca the pickers offer only the agents and workspaces with sessions
+  the row, es in Galmuri14). Chinese and Japanese say 非 Orca and Korean 비 Orca ("not Orca") for
+  Outside Orca, so the row never reads `Orca Orca 以外` (coordinator, 2026-11-30); the word keeps
+  the name Orca, which the language test requires, and also reads alone in the right label. Under Orca or Outside Orca the pickers offer only the agents and workspaces with sessions
   there; a saved agent or workspace without stays listed (the agent ticked, the workspace under
   Unavailable) so it can be seen and cleared. Filter by Workspace still opens on Done (now row 1).
 - Coding list: the setting, then the agent and workspace filters (`codingThreads`). Row 0 counts the
