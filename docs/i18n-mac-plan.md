@@ -1,6 +1,83 @@
-# Japanese and macOS support: plan
+# Interface languages and macOS support: plan
 
 Generated: 2026-11-10
+Updated: 2026-11-30 (nine interface languages; section below)
+
+## Nine interface languages (2026-11-30)
+
+Eugene, 2026-11-30: "I think we should mirror the even apps own language support." Even's app UI
+is English, Simplified Chinese, Traditional Chinese, French, German, Italian, Japanese, Korean and
+Spanish (support article 13755354799247; docs/growth-options.md). HUD Desk now has the same nine.
+
+Done:
+
+- Dictionaries: `app/src/i18n/<tag>.ts`, one file per language (`en`, `zh-Hans`, `zh-Hant`, `fr`,
+  `de`, `it`, `ja`, `ko`, `es`); `app/src/i18n/en.ts` is the source and defines `Key`; every other
+  file is `Record<Key, string>`, so a missing or extra key fails the TypeScript build.
+  `app/src/i18n.ts` holds the logic. The seven new files are agent translations, native review
+  pending; each file's header says so and lists its touch words.
+- Language choice: the phone Settings list is Automatic, then the nine in their own names
+  (English, 简体中文, 繁體中文, Français, Deutsch, Italiano, 日本語, 한국어, Español). The saved
+  value is `lang` = `auto` or a tag. Nothing saved (every install before this change that never
+  touched the list) or `auto` follows `navigator.languages`, first tag that maps: zh-TW, zh-HK,
+  zh-MO and zh-Hant* to zh-Hant; any other zh to zh-Hans; other tags by their primary subtag;
+  anything else English. A saved `en` or `ja` stays. The app re-reads the list on the WebView's
+  `languagechange` event. SDK 0.0.16 has no call for the Even app's own language (`getUserInfo`
+  returns uid, name, avatar and country only), so the WebView's languages are the signal; whether
+  the Even app's WebView reports the Even app's language or Android's system language is not
+  verified on a phone.
+- Touch words: Even's own pages give them only in German (Tippen, Doppeltippen, Drücken & Halten;
+  evenrealities.com/de-DE touchbar guide) and Japanese (タップ, ダブルタップ, 長押し; the existing
+  Japanese strings keep their upstream クリック). support.evenrealities.com refused automated
+  reads (403). The others use plain words: fr appuyer / appuyer deux fois / maintenir / balayer;
+  es tocar / tocar dos veces / mantener pulsado / deslizar; it toccare / toccare due volte /
+  tenere premuto / scorrere; ko 탭 / 두 번 탭 / 길게 누르기 / 스와이프; zh-Hans 单击 / 双击 / 长按 /
+  滑动; zh-Hant 點一下 / 點兩下 / 長按 / 滑動. The tiny status hint stays `[T&H]` in every language.
+- Chat time labels: 'Yesterday' from the dictionary, the weekday from Intl in the interface
+  language ('Donnerstag', 'jeudi', '목요일', '星期四'), in the phone's zone read at every call as
+  in 1.0.115; HH:MM and DD/MM/YYYY unchanged. Usage phone-mode reset times use the interface
+  locale (English and Japanese keep their 12-hour clock); mail header dates too.
+- Compare fonts: a sample sentence per language. fr/de/it/es use their accents; Cronyx 17 has
+  printable ASCII only, so its row draws the accents with the phone's fallback font; Sony 8x16
+  and Scientifica lack Œ œ Ÿ, so the samples avoid them. zh-Hant, zh-Hans and ko draw from the
+  shared 12x12 CJK table (Hangul and GB2312 added in 1.0.117).
+- Widths: `tests/ui-languages.test.mjs` checks every glasses string in every language against its
+  row: long-press menu rows (210 px, 32 bytes), row 0 (module button left of the centred version,
+  count right of it), filter rows beside their right label (242 px column), list rows, the
+  reader status row (same hint step as English), the voice page's one-row hints, status-row notes
+  (they must end before the hint and page counter), Native's label in Compare fonts, and in every
+  pixel font the keys page, Compare fonts/backgrounds back rows, background labels and the Usage
+  title row. Native text is measured as the app measures it: the firmware's ASCII advances, and
+  for every other character the canvas's 21 px Arial (from `tests/fixtures/arial-21px-advances.json`,
+  Windows arial.ttf) or 21 px for CJK and Hangul. The firmware's real CJK advance is not measured.
+  Measured this way, some existing Japanese strings overflowed and were shortened ('フォント:' to
+  '書体:', 'すべてのコーディングセッション' to 'すべてのセッション' in the 242 px right column,
+  'アーカイブしました' to 'アーカイブ済み', '[クリックで選択]' to '[クリック:選択]', 'トークン消費中' to
+  'トークン燃焼').
+- Glyphs: every pixel-drawn string in every language draws from the pixel tables
+  (`fine-text.ts missingGlyphs`), except what English already lacks (… and ’ in Sony 8x16 and
+  Cronyx 17) and Cronyx 17's accents.
+
+Not done, or open:
+
+- Native review of all eight translations (Japanese included).
+- G2 check of native-text CJK and Hangul widths and of the pixel pages in each language.
+- `app/app.json` `supported_languages` still lists `en` (store listing; not changed here).
+- Voice: the bridge maps every `lang` but `ja` to English, and the default Whisper model is
+  English-only, so spoken replies in the new languages need the multilingual model (J2).
+- The bridge stays English. Text it sends that the glasses or phone show verbatim: thrown error
+  messages shown as 'Error: …' pages or after 'Not sent:' / 'Not changed:' (bridge/orca.mjs,
+  hermes.mjs, local-agents.mjs, choices.mjs, conversation.mjs, server.mjs, usage.mjs,
+  whisper.mjs, chat-voice.mjs, chat-translate.mjs); new-session `reason` and provider `note`
+  (server.mjs `L`: 'usage unknown', 'not installed', 'the agent did not become ready', …);
+  history `reason` ('No verified saved conversation is associated with this terminal.');
+  Chat media tags ('Voice', 'Audio', 'Photo', 'Video', 'Sticker', 'File', 'Location';
+  bridge/beeper.mjs) and '[Image N]' rows (bridge/conversation.mjs); the 'Inbox' label name
+  (bridge/mail.mjs, mail-imap.mjs); Usage computer-mode reset descriptions ('Thu 1:12 AM');
+  AI Readout and AI Labels text (the vision model answers in English). The app's own English
+  errors in app/src/api.ts ('Bridge is not connected', 'Delivery uncertain. …') and the phone's
+  diagnostic log are not in the dictionary either.
+- Email list dates stay 'DD Mon' in English (app/src/mail.ts mailDate).
 
 Eugene, 2026-11-10: "can we re-enable japanese and Mac support? i realize those are
 popular for G2 users. but i don't have a mac and i cannot read japanese." He chose

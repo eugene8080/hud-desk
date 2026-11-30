@@ -43,7 +43,7 @@ Run the one-command setup, then paste the pairing code into HUD Desk on your pho
 
 **Reader**
 - Native text or pixel fonts (Departure, Misc Fixed, Terminus, GohuFont, Scientifica 5x11 at 114 columns) with Hong Kong Chinese and Japanese glyphs; aligned Markdown tables; dim replies by default, or backgrounds for your turns (lines, dots, Tube scanlines, 1px frame, left bar, underline); App Brightness. Choose fonts and backgrounds on their comparison pages.
-- Interface in English and Japanese (chosen in the phone app).
+- Interface in the nine languages of Even's own app: English, 简体中文, 繁體中文, Français, Deutsch, Italiano, 日本語, 한국어, Español. It follows the phone's language until you pick one in the phone app's Settings. The translations other than English are agent-made and wait for native review.
 
 Other agents may appear in the session list and filters, but discovery does not guarantee full reader support. Tool output, internal reasoning and terminal chrome are filtered. New-session creation remains Codex-only.
 

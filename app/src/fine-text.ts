@@ -358,6 +358,19 @@ export function cellWidth(ch: string, font?: FineFont): number {
   if (c === HAIR_SPACE) return 1;
   return propGlyph(font, c)?.adv ?? figureWidth(font);
 }
+// The characters of `text` that `font` cannot draw from its own tables, the shared CJK table, box
+// drawing or Braille: Surface.text draws those with the phone's fallback font instead (2026-11-30;
+// the same branches in the same order). Each character once, in order.
+export function missingGlyphs(text: string, font: FineFont): string[] {
+  const missing: string[] = [];
+  for (const c of text) {
+    const code = c.codePointAt(0) || 0;
+    if (cellWidth(c, font) === 0 || !c.trim()) continue;
+    if (propGlyph(font, code) || glyph(font, code) || (isWide(code) && wideGlyph(code)) || BOX[c] || (code >= 0x2800 && code <= 0x28ff)) continue;
+    if (!missing.includes(c)) missing.push(c);
+  }
+  return missing;
+}
 // Without a font, wide characters count two cells (labels and status rows); pass the font where
 // text is drawn in it so wrapping and table padding match what text() draws (a proportional font
 // needs it: its units are pixels).
@@ -659,13 +672,15 @@ export const FONT_SAMPLE_JA = 'あいうえお アイウエオ 日本語の表�
 // The sample in the interface language (2026-11-30): the language's own letters, then the same
 // look-alikes, brackets, box drawing and Braille as English. Every glyph is in every reader font's
 // table except Cronyx 17, which has printable ASCII only (its row draws the accents with the phone's
-// fallback font). No Œ œ Ÿ, curly quotes or dashes: Sony 8x16 and Scientifica lack them. Traditional
-// Chinese uses the shared 12x12 CJK table. Simplified Chinese and Korean keep the English sentence
-// until the pixel fonts get their glyphs (another task, 2026-11-30).
+// fallback font). No Œ œ Ÿ, curly quotes or dashes: Sony 8x16 and Scientifica lack them. Chinese and
+// Korean draw from the shared 12x12 CJK table; the Simplified and Korean sentences are the ones the
+// glyph worker checked in every reader font when it added those glyphs (1.0.117).
 const FONT_SAMPLE_TAIL = ' 0O1lI| {}[] -> != ─┼─ ⠋';
 export const FONT_SAMPLES: Readonly<Partial<Record<Lang, string>>> = {
   ja: FONT_SAMPLE_JA,
   'zh-Hant': '繁體中文的顯示，漢字。「臺灣」 ABC abc 0123',
+  'zh-Hans': '我们明天去哪里吃饭？记得带伞，天气预报说会下雨。',
+  ko: '내일 회의는 오후 3시예요. 늦지 마세요 ㅋㅋ',
   fr: `Ça va ? Déjà Noël !${FONT_SAMPLE_TAIL}`,
   de: `Schöne Grüße, Bär${FONT_SAMPLE_TAIL}`,
   it: `Perché è già lì?${FONT_SAMPLE_TAIL}`,

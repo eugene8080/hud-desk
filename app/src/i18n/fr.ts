@@ -185,7 +185,7 @@ export const fr: Record<Key, string> = {
   monthly: 'mois',
   resetLine: 'Reset : {0}  (appui pour changer)',
   resetComputer: 'Heure du PC',
-  resetPhone: 'Heure du tél.',
+  resetPhone: 'Heure du téléphone',
   resetAbsolute: 'Temps restant',
   resetUnavailable: 'Heure de reset inconnue',
   // Phone page.

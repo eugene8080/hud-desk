@@ -25,7 +25,7 @@ const text = load('text.ts', { TextEncoder });
 // as a CJK font draws it at 21 px; anything else unknown counts 21 px. Accented letters measure
 // wider in Arial than the firmware's base letters (e 10 px, Arial é 11.7 px), so this errs long.
 const ARIAL = JSON.parse(readFileSync(new URL('./fixtures/arial-21px-advances.json', import.meta.url), 'utf8')).advances;
-const isWide = c => (c >= 0x1100 && c <= 0x115f) || (c >= 0x2e80 && c <= 0xa4cf) || (c >= 0xac00 && c <= 0xd7a3) ||
+const isWide = c => (c >= 0x1100 && c <= 0x115f) || (c >= 0x2e80 && c <= 0xa4cf) || (c >= 0xa960 && c <= 0xa97f) || (c >= 0xac00 && c <= 0xd7a3) ||
   (c >= 0xf900 && c <= 0xfaff) || (c >= 0xfe30 && c <= 0xfe4f) || (c >= 0xff00 && c <= 0xff60) || (c >= 0xffe0 && c <= 0xffe6);
 const canvasWidth = value => [...value].reduce((sum, ch) => {
   const c = ch.codePointAt(0);
@@ -288,6 +288,44 @@ test('pixel-font pages fit in every reader font in every language', () => {
       }
     }
   });
+  assert.deepEqual(problems, []);
+});
+
+// Every pixel-drawn string draws from the pixel tables (fine-text.ts missingGlyphs), in the font
+// its page draws in. Allowed gaps: what English already misses in that font ('…' and '’' in
+// Sony 8x16 and Cronyx 17), and in Cronyx 17 (printable ASCII only) every accented Latin letter.
+// Korean and Simplified Chinese draw from the CJK table since 1.0.117 (merged here 2026-11-30).
+test('pixel-drawn strings in every language draw from the pixel fonts, without the fallback font', () => {
+  const problems = [];
+  const readerKeys = ['statusWaiting', 'statusAttention', 'statusUnknown', 'workingWords', 'hintTap', 'hintTapShort', 'hintTapTiny',
+    'hintReadOnly', 'hintChoices', 'hintChoicesShort', 'refreshing', 'imageViewFit', 'imageViewZoom', 'imageViewRead', 'imageViewLabels',
+    'imageLoading', 'imageFailed', 'imageNeedsFfmpeg', 'imageLabelsNone', 'imageLabelling', 'imageReading', 'imageReadUnavailable',
+    'mailFrom', 'mailDate', 'mailSubject', 'chatSender', 'chatTranscribing', 'chatNotTranscribed', 'chatEmpty', 'findPrompt', 'findFound',
+    'findNone', 'composeSent', 'sentDone', 'mailArchived', 'mailTrashed', 'mailMarkedUnread', 'mailMarkedRead', 'mailStarred',
+    'mailUnstarred', 'mailUndone', 'mailNothingToUndo', 'mailActionFailed', 'conversationHistory', 'terminalOnly', 'noOlderOutput',
+    'sending', 'inputSent'];
+  const pages = d => [
+    // [what, font for this reader font, text]
+    ...readerKeys.map(key => [key, f => f, d[key]]),
+    ['pageCounter', f => f, i18n.t('pageCounter', 12, 34)],
+    ['font sample', f => f, fine.fontSample()],
+    ['keysAll', f => fine.keysPageFont(d.keysAll.split('\n').length, f), d.keysAll.replace(/^# /gm, '')],
+    ['compareBack', () => fine.COMPARE_BACK_FONT, d.compareBack],
+    ...['compareBack', 'backgroundHalo', 'backgroundHaloOn', 'backgroundHaloOff', 'backgroundSample'].map(key => [key, f => fine.backgroundComparisonFont(f), d[key]]),
+    ['background labels', f => fine.backgroundComparisonFont(f), fine.TURN_BACKGROUNDS.map(fine.turnBackgroundLabel).join(' ')],
+    ...['usageTitle', 'resetLine', 'resetComputer', 'resetPhone', 'resetAbsolute', 'resetUnavailable', 'weekly', 'monthly', 'noInfo', 'unavailable']
+      .map(key => [key, f => fine.gridFont(f), d[key]]),
+  ];
+  const english = inLang('en', d => pages(d));
+  for (const lang of LANGS) inLang(lang, d => pages(d).forEach(([what, fontFor, value], i) => {
+    for (const reader of fine.FINE_FONTS) {
+      const font = fontFor(reader);
+      const allowed = new Set(fine.missingGlyphs(english[i][2], english[i][1](reader)));
+      const missing = fine.missingGlyphs(value, font).filter(ch => !allowed.has(ch)
+        && !(font === 'cronyx17' && ch.codePointAt(0) >= 0xa0 && ch.codePointAt(0) <= 0x17f));
+      if (missing.length) problems.push(`${lang} ${what} in ${font}: ${missing.join('')}`);
+    }
+  }));
   assert.deepEqual(problems, []);
 });
 
