@@ -21,6 +21,8 @@ const ROOT = fileURLToPath(new URL('../', import.meta.url));
 export const DEFAULT_LIBRARY = join(ROOT, '.local', 'reader');
 export const PAGE_SIZE = 8;
 export const MAX_TEXT_BYTES = 2 * 1024 * 1024;
+// The least article text a page from the browser may have (Readability's own characters).
+export const MIN_PAGE_TEXT = 100;
 // A POST body: 2 MB of text can grow when JSON escapes it (\n, \", \uXXXX).
 export const MAX_BODY_BYTES = 12 * 1024 * 1024;
 const ID = /^[0-9a-f]{16}$/;
@@ -566,7 +568,8 @@ export function createReader(input, options = {}) {
     const pageUrl = stripHash(page.href);
     const started = now();
     const found = await runInWorker('page', { html: input.html, url: pageUrl }, { timeoutMs: 60_000 }).catch(() => null);
-    if (!found?.markdown || !(found.length > 0)) throw new ReaderError('no article text on the page', 422);
+    // A page sent on purpose may be short, but not a menu or a cookie notice alone.
+    if (!found?.markdown || !(found.length >= MIN_PAGE_TEXT)) throw new ReaderError('no article text on the page', 422);
     const original = found.original && /^https:/i.test(found.original) ? stripHash(found.original) : null;
     const url = original ?? pageUrl;
     const archiveUrl = found.archive ? pageUrl : null;

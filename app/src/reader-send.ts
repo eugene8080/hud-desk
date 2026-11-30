@@ -50,8 +50,9 @@ export function createSendPages(deps: SendPagesDeps, byId: (id: typeof SEND_IDS[
       status.textContent = t('readerSendCopied');
       return;
     } catch { /* fall through to the selection */ }
-    box.focus();
-    box.select();
+    // Selected for a copy by hand when no copy works (optional calls: not every DOM has them).
+    box.focus?.();
+    box.select?.();
     let copied = false;
     try { copied = doc.execCommand('copy'); } catch { copied = false; }
     status.textContent = t(copied ? 'readerSendCopied' : 'readerSendCopyFailed');

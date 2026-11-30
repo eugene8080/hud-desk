@@ -276,8 +276,12 @@ function archiveTodayHeader(document) {
   }
   let block = header;
   if (!block && holder) {
+    // Climb while the element is still a header: at most 2,000 characters and under 30 % of the page's
+    // text, with no article, main or h1 inside (a short article must never go with it).
+    const pageText = single(document.body?.textContent ?? '').length;
     for (let node = holder; node && node !== document.body && node !== document.documentElement; node = node.parentNode) {
-      if (single(node.textContent).length > 2000) break;
+      const text = single(node.textContent).length;
+      if (text > 2000 || text > pageText * 0.3 || node.querySelector?.('article, main, h1')) break;
       block = node;
     }
   }

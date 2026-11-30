@@ -212,6 +212,10 @@ export class Reader {
   links = false;
   setEngines(value: unknown) { this.engines = parseEngines(value); }
   setLinks(value: unknown) { this.links = value === true; }
+  // capabilities.readerPage: the bridge takes pages from the 'Send to HUD Desk' bookmark (2026-11-30).
+  pages = false;
+  // True when the value changed (the phone card then draws again).
+  setPages(value: unknown) { const before = this.pages; this.pages = value === true; return before !== this.pages; }
   list(page: number) { return api.reader.list(page); }
   choices(item: ReaderItem) { return convertChoices(item, this.engines); }
   linkActions(item: Pick<ReaderItem, 'source' | 'status'>) { return linkActions(item, this.links); }

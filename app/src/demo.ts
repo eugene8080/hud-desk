@@ -147,7 +147,7 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
   const b = (body ?? {}) as Record<string, unknown>;
   switch (`${method} ${pathname}`) {
     case 'GET /api/capabilities':
-      return { voice: true, modules: ['coding', 'email', 'chat', 'reader'], readerEngines: { text: true, marker: true, claude: true, codex: true }, readerArchive: true };
+      return { voice: true, modules: ['coding', 'email', 'chat', 'reader'], readerEngines: { text: true, marker: true, claude: true, codex: true }, readerArchive: true, readerPage: true };
     case 'GET /api/reader/list': {
       const rows = demoDocs.filter(doc => !doc.removed).sort((a, b) => b.addedAt - a.addedAt);
       const start = Number(searchParams.get('page')) * 8;
@@ -192,6 +192,10 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
       doc.convertingUntil = Date.now() + 4000;
       return { ok: true, status: 'converting' };
     }
+    // 'Send pages from Chrome' (2026-11-30): the demo's bookmark sends nothing (no PC, no key).
+    case 'GET /api/reader/bookmarklet':
+    case 'POST /api/reader/bookmarklet':
+      return { ok: true, origin: 'https://demo.invalid', code: 'javascript:void("HUD Desk demo: pair this phone with your PC for the real bookmark")' };
     case 'POST /api/reader/remove':
       demoDoc(b.id).removed = true;
       return { ok: true };

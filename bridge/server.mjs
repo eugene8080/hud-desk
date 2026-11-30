@@ -428,6 +428,10 @@ async function handlePage(req, res, url, reader, privateHostAllowed) {
       return res.end();
     }
     if (req.method !== 'POST') return answer(405, { ok: false, error: 'POST only' });
+    // A body announced as too large is refused unread (Node discards it, and the browser gets the
+    // answer instead of a reset connection).
+    const announced = Number(req.headers['content-length']);
+    if (Number.isFinite(announced) && announced > (form ? MAX_PAGE_FORM_BYTES : MAX_PAGE_BODY_BYTES)) return answer(413, { ok: false, error: 'page over 5 MB' });
     let key, input;
     if (form) {
       if (!/^application\/x-www-form-urlencoded\b/i.test(String(req.headers['content-type'] ?? ''))) return answer(415, { ok: false, error: 'bad request' });

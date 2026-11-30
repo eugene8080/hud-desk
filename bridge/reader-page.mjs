@@ -144,7 +144,9 @@ export function asciiLiteral(value) {
 //   and byline), styles, frames and media, and refuses more than 5 MB;
 // - fetch with the key in the Authorization header; a network failure (the page's CSP connect-src,
 //   no route to the PC) falls back to a form POST in a new tab, whose CSP form-action violation, if
-//   the page has one, is reported as 'paste the text instead';
+//   the page has one, is reported as 'paste the text instead'. The tab is opened first with
+//   window.open and closed again on that violation: a form with target _blank alone left an empty
+//   tab behind when form-action blocked it (Chrome, local check 2026-11-30);
 // - a note at the top of the page (no alert(): a dialog would block the page) says what happened.
 /* eslint-disable */
 function hudDeskSend(O, K, L, M) {
@@ -178,13 +180,20 @@ function hudDeskSend(O, K, L, M) {
   if (new Blob([html]).size > 5242880) { say(M.big); finish(); return; }
   say(M.sending);
   var viaForm = function () {
+    var tab = null;
+    try { tab = w.open('', 'hud-desk-send'); } catch (e) { tab = null; }
     var f = d.createElement('form');
-    f.method = 'post'; f.action = O + '/api/reader/page-form'; f.target = '_blank';
+    f.method = 'post'; f.action = O + '/api/reader/page-form'; f.target = tab ? 'hud-desk-send' : '_blank';
     f.acceptCharset = 'utf-8'; f.enctype = 'application/x-www-form-urlencoded';
     var add = function (k, v) { var x = d.createElement('input'); x.type = 'hidden'; x.name = k; x.value = v; f.appendChild(x); };
     add('key', K); add('url', url); add('title', title); add('html', html); add('lang', L);
     f.style.display = 'none';
-    var blocked = function (e) { if (/form-action/.test(String(e.effectiveDirective || e.violatedDirective || ''))) { say(M.blocked); } };
+    var blocked = function (e) {
+      if (/form-action/.test(String(e.effectiveDirective || e.violatedDirective || ''))) {
+        say(M.blocked);
+        if (tab) { try { tab.close(); } catch (x) { tab = null; } }
+      }
+    };
     d.addEventListener('securitypolicyviolation', blocked);
     setTimeout(function () { d.removeEventListener('securitypolicyviolation', blocked); }, 5000);
     (d.body || d.documentElement).appendChild(f);
