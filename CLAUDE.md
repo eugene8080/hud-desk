@@ -47,7 +47,9 @@ workspace/worktree. This applies to every agent working here.
 Eugene, 2026-11-10: "please just upload beta automatically from now on". After a
 change passes `npm test` and the app build, bump `app/app.json`, run
 `npm run beta:update -- "<changelog>"`, verify the beta channel, restore the
-prototype build, then commit and push. In the same release commit update `store/features.md`
+prototype build, then commit and push. Run `npm test` again AFTER the release edits and before the
+upload: tests read app/app.json and store/ (2026-11-30: 1.0.118 changed supported_languages after the
+test run and main c6a1205 failed tests/session-list.test.mjs until 3b99616). In the same release commit update `store/features.md`
 (feature list, "Paste: what's new" starting with the version, and the description block plus
 `store/description.txt` when a listed feature changed; `tests/store-features.test.mjs` checks
 them). Eugene pastes from that file into Even Hub (2026-11-26). Do not wait for preview approval. This covers
@@ -64,6 +66,19 @@ with GitHub/Discord open. Confirm the dedicated profile from fresh browser inven
 do not fall back to pscapital.com.hk because it has an existing logged-in tab.
 
 ## Current work
+
+2026-11-30 UTC store-languages follow-up merged (merge 0f0a30f on its branch, merged into main 3b99616;
+report C:/Users/eugen/orca/workspaces/orca-glass/store-languages/.local/store-languages-report-2.md).
+All nine descriptions use the app's 1.0.118 words (a new test pins them per language); the glyph
+claim says Chinese, Japanese and Korean. Characters: en 1,990, ja 1,330, zh-Hans 1,101, zh-Hant
+1,128, ko 1,326, fr 1,986, de 1,988, it 1,979, es 1,981; store/translations.json has the new hash.
+Differences kept on purpose (report): scanlines not Tube, de 'Hintergründe' where the menu says
+'Stil', es 'fuentes' where the menu says 'Letra', others. The worker found main c6a1205 (beta 1.0.118)
+failing npm test: tests/session-list.test.mjs still expected supported_languages ['en'] (the
+coordinator changed app.json in the release step after running the tests); fixed by its test change,
+now 379 tests, 378 pass, 1 skipped by design, build pass. The uploaded 1.0.118 package is not
+affected (the failure was a test expectation). App unchanged, no beta. NOT done: portal check for
+per-language description fields; nothing pasted; native reviews.
 
 2026-11-30 UTC beta 1.0.118: worker ui-languages (dispatch ctx_7209ad633357, task task_858b1dc81bab;
 53df6bb + 33e22a7, merged d74e6e8; report
