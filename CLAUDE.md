@@ -76,6 +76,14 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC Google client handling changed (Eugene, after reading another AI's review: the repo is public, so GitHub
+secret scanning may report a committed secret to Google, which may disable it): the client stays OUT of the code.
+Release 'google-client' published (tag on main, not marked latest) with asset hud-desk-google-client.json (the Desktop
+client file; download checked 200, 397 B; values never printed). The gmail-signin worker (follow-up to
+ctx_d432abd52719) rewrites its branch so no commit holds the id/secret, and the bridge/setup download the asset into
+.local/google-oauth-client.json with a shape check; rotation = replace the asset. Eugene does NOT need to use the
+GitHub 'allow secret' links.
+
 2026-12-01 UTC CI green on main again (ci-fix d36b9b9 merged 898bf95; run 46574179050 passed macOS + Windows; cause: temp
 path aliases on the runners). gmail-signin (16eb3e3) merged locally but GitHub PUSH PROTECTION refused it (Google
 OAuth client id + secret in bridge/gmail-client.mjs); local main reset to origin/main (--keep; nothing lost, the
