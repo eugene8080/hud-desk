@@ -76,6 +76,13 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC style lab keyboard control (00b2d74 on eugene8080/style-lab, pushed branch): Tab order, radio groups with one
+tab stop and arrow selection, native range sliders (Shift x10, PageUp/Down, Home/End), font comboboxes (arrows apply
+live, type-ahead, Enter opens, Esc cancels), quick keys 1-4/T/C/[ ]/R/? (not while typing). Verified with key presses in
+Orca's browser (PC and 390 px). Rule slip reported by the worker: its type-ahead test landed on two Google fonts (Exo 2,
+Rajdhani), so Orca's browser made two fonts.googleapis.com requests WITHOUT the verified proxy route (global rule:
+agent browsers verify the exit IP first). Eugene told. Not done: his own Bluetooth keyboard check.
+
 2026-12-01 UTC style lab round 3 (eugene8080/style-lab 34dfec6 accents, aa8fec9 fonts; branch pushed, not merged): D's accent
 presets were all near-white in dark (preset table, not the swatch code): now Lens green/Teal/Blue/Violet/Coral/Amber per
 theme + neutral Ink/Graphite, live contrast check (lowest 4.8:1 light, 7.6:1 dark). Three searchable font pickers
