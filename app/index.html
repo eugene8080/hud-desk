@@ -37,6 +37,9 @@
         --font-head: "HD Mono", "Roboto Mono", "Droid Sans Mono", ui-monospace, monospace;
         --font-body: "HD Mono", "Roboto Mono", "Droid Sans Mono", ui-monospace, monospace;
         --head-weight: 650;
+        /* Lens chips (values the glasses show too): the phone's own monospace, as in the style lab. */
+        --font-value: ui-monospace, "Roboto Mono", "Droid Sans Mono", "Cascadia Mono", Consolas, monospace;
+        --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M2.5 7.5l3 3 6-7' fill='none' stroke='%23000000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
         /* The four text sizes, and the roles that use them. */
         --s1: 12px; --s2: 14.5px; --s3: 17.5px; --s4: 21.5px;
         --card-title: var(--s3); --readout: var(--s3);
@@ -53,16 +56,19 @@
         --bad-text: #b3261e; --warn-text: #8a5300;
         /* Light selection: a soft tint of the accent with accent text, no solid block. */
         --sel-bg: color-mix(in srgb, var(--accent) 13%, #ffffff); --sel-ink: var(--accent);
+        --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M2.5 7.5l3 3 6-7' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
         --chev-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M4.5 7.5 10 13l5.5-5.5' fill='none' stroke='%235b5b59' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
       }
       *, *::before, *::after { box-sizing: border-box; }
+      [hidden] { display: none !important; }
       body {
         margin: 0; padding: 12px var(--side) 24px; background: var(--bg); color: var(--text);
         font: 400 var(--s2)/1.4 var(--font-body); -webkit-text-size-adjust: 100%;
       }
       :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
       a { color: var(--accent); text-underline-offset: 3px; }
-      code { font-family: var(--font-body); font-size: 1em; }
+      /* Commands in the phone's own monospace, as the style lab and the lens chips. */
+      code { font-family: var(--font-value); font-size: 1em; }
       h3, h4, h5, p { margin: 0; }
       h4 { font-family: var(--font-head); font-weight: var(--head-weight); font-size: var(--card-title); line-height: 1.25; }
       label { display: block; margin-top: 12px; font-size: var(--s1); color: var(--muted); }
@@ -84,7 +90,7 @@
         background: var(--accent); border: 0; border-radius: 999px; cursor: pointer;
       }
       button:disabled { opacity: .5; cursor: default; }
-      button.sec, .pick, #usage-refresh, .doc-actions button {
+      button.sec, .pick, .doc-actions button {
         color: var(--text); background: var(--surface-2); font-weight: 500;
       }
       pre {
@@ -142,6 +148,14 @@
         color: var(--text); background: none; font-weight: 400; text-align: left; border-radius: var(--r-ctl);
       }
       .status #conn-text { flex: 1; min-width: 0; }
+      /* Demo mode on: the connection row's text becomes a lens chip, 'Demo: sample data' (2026-12-01). */
+      .chip {
+        display: inline-block; padding: 4px 8px; border-radius: 6px; font-family: ui-monospace, "Roboto Mono", "Droid Sans Mono", monospace;
+        font-size: var(--s1); line-height: 1.4; color: var(--chip-ink); background: var(--chip-bg); border: 1px solid var(--chip-line);
+      }
+      .status #conn-text.chip { flex: 0 1 auto; margin-right: auto; }
+      /* The Demo mode switch above the pairing form, a rule between them. */
+      #conn { margin-top: 8px; border-top: 1px solid var(--line); }
       .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ctl-line); flex: none; }
       .dot.ok { background: var(--ok); }
       .dot.bad { background: var(--bad); }
@@ -186,24 +200,39 @@
         color: var(--muted); background: transparent; background-clip: padding-box; border: 3px solid transparent; border-radius: 999px;
       }
       .seg-item.on { color: var(--sel-ink); background-color: var(--sel-bg); font-weight: 600; }
-      /* The five module tabs in one row at 360 px in every language (tests/phone-style.test.mjs): small
-         text, a 2 px inset and 3 px padding; they wrap only if a phone font draws wider than HD Mono. */
-      #module-switch { flex-wrap: wrap; margin-bottom: var(--gap); }
-      #module-switch .seg-item { flex: 1 1 auto; padding: 0 3px; border-width: 2px; font-size: var(--s1); }
+      /* The module tabs (style lab): five tabs, an icon over each name, the chosen one tinted. Equal widths
+         where the names fit, never narrower than a name; they wrap only if a phone font draws wider than
+         HD Mono (tests/phone-style.test.mjs measures all nine languages at 360 px). */
+      .mods { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: var(--gap); }
+      .mod {
+        flex: 1 1 0; min-width: max-content; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+        min-height: 56px; margin: 0; padding: 4px 0; border: 0; border-radius: var(--r-ctl); background: transparent;
+        color: var(--muted); font-size: var(--s1); font-weight: 500; line-height: 1.2;
+      }
+      .mod svg { width: 22px; height: 22px; flex: none; }
+      .mod span { white-space: nowrap; padding: 0 4px; }
+      .mod.on { background: var(--sel-bg); color: var(--sel-ink); font-weight: 600; }
 
-      /* ---- AI Chat: one section per engine; the name left, its controls right ------------------------ */
-      #ai-settings .ai-provider { display: grid; grid-template-columns: 11ch minmax(0, 1fr); gap: 8px; padding: 12px 0; }
+      /* ---- AI Chat (style lab): one collapsible section per engine. Header: the name, its model, where it
+         runs (local / cloud) and a chevron; open: the model, Web search, the key and the notes. ---------- */
       #ai-settings .ai-provider + .ai-provider { border-top: 1px solid var(--line); }
-      #ai-settings .ai-provider-label { margin: 12px 0 0; color: var(--text); font-size: var(--s2); font-family: var(--font-head); font-weight: var(--head-weight); }
-      #ai-settings .ai-provider-controls { min-width: 0; }
-      #ai-settings .ai-provider-controls > * + * { margin-top: 8px; }
+      .prov-h {
+        display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--row); margin: 0; padding: 0;
+        color: var(--text); background: none; border: 0; border-radius: 0; font-weight: 400; text-align: left;
+      }
+      .prov-n { flex: none; font-family: var(--font-head); font-weight: var(--head-weight); }
+      .prov-m { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+      .prov-warn { flex: none; color: var(--warn-text); font-size: var(--s1); }
+      .prov-b { padding-bottom: 12px; }
+      .prov-b > * + * { margin-top: 8px; }
       #ai-settings .ai-model-row, #ai-settings .ai-key-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-      #ai-settings .ai-model-row > select { flex: 1 1 180px; min-width: 0; margin: 0; }
-      #ai-settings .ai-key-row > input { flex: 1 1 130px; min-width: 0; margin: 0; }
-      #ai-settings .ai-provider-controls .pick { flex: none; max-width: 100%; margin: 0; white-space: normal; overflow-wrap: anywhere; }
+      #ai-settings .ai-key-row > input { flex: 1 1 100%; min-width: 0; margin: 0; }
+      #ai-settings .ai-model-row > .pick-row { flex: 1 1 100%; }
+      #ai-settings .ai-provider .pick { flex: none; max-width: 100%; margin: 0; white-space: normal; overflow-wrap: anywhere; }
       #ai-settings .ai-model-detail { flex: 0 0 100%; min-width: 0; }
       #ai-settings .ai-model-detail select { margin-top: 8px; }
       #ai-settings .ai-web-switch { padding: 0; }
+      #ai-settings .ai-key-label { margin-top: 4px; }
       #ai-settings .note { overflow-wrap: anywhere; }
       #mail-label-search { margin: 8px 0; }
       #mail-label-list .section { margin-bottom: 0; }
@@ -211,27 +240,115 @@
       /* ---- Usage ------------------------------------------------------------------------------------- */
       .provider { margin-top: 12px; }
       .provider-name { font-weight: 600; }
-      .limit { display: flex; align-items: baseline; gap: 8px; margin-top: 4px; }
+      .limit { display: flex; align-items: baseline; gap: 8px; margin-top: 8px; }
+      .limit .meter-l { color: var(--muted); font-size: var(--s1); }
+      .limit .meter-r { margin-left: auto; color: var(--muted); font-size: var(--s1); text-align: right; }
       .pct { min-width: 3.2em; font-family: var(--font-head); font-weight: var(--head-weight); font-size: var(--readout); font-variant-numeric: tabular-nums; }
       .muted { color: var(--muted); font-size: var(--s1); margin: 4px 0; }
       .bar { height: 6px; background: var(--surface-2); border-radius: 3px; margin-top: 4px; overflow: hidden; }
       .fill { height: 100%; background: var(--accent); border-radius: 3px; }
       .note { color: var(--muted); font-size: var(--s1); line-height: 1.45; margin: 8px 0 0; }
-      #usage-refresh { margin-top: 12px; }
 
       /* ---- Reader documents: one row per document, its actions as small buttons --------------------- */
       #docs-list .doc { padding: 8px 0; border-top: 1px solid var(--line); }
       #docs-list .doc-title { overflow-wrap: anywhere; }
       #docs-list .doc-title.unread { font-weight: 650; }
       /* A title is a button that opens the document on the glasses (2026-11-30). */
-      #docs-list .doc-open { display: block; width: 100%; min-height: var(--tap); margin: 0; padding: 0; color: inherit; background: none; font: inherit; font-weight: 400; text-align: left; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; border-radius: var(--r-ctl); }
+      #docs-list .doc-open { display: block; width: 100%; min-height: var(--tap); margin: 0; padding: 0; color: inherit; background: none; font: inherit; font-weight: 400; text-align: left; cursor: pointer; border-radius: var(--r-ctl); }
       .doc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-      .doc-actions button { margin: 8px 0 0; padding: 0 12px; font-size: var(--s1); }
+      .doc-actions button { margin: 8px 0 0; padding: 0 16px; }
       .doc-actions button.doc-confirm { color: var(--accent-ink); background: var(--accent); font-weight: 600; }
+      /* One action row per document (Eugene, 2026-12-01): 'Convert:' and short engine pills, one line at
+         360 px for up to three engines (tests/phone-style.test.mjs); Delete is a trash icon at the right end
+         of the title line. */
+      .doc-head { display: flex; align-items: flex-start; gap: 8px; }
+      .doc-head .doc-title { flex: 1 1 auto; min-width: 0; }
+      .doc-head .doc-delete { margin: 0; padding: 0; background: var(--surface); }
+      .doc-row { align-items: center; gap: 4px; margin-top: 4px; }
+      .doc-row .doc-label { font-size: var(--s1); color: var(--muted); margin-right: 2px; }
+      .doc-row .doc-pill { margin: 0; min-height: var(--tap); min-width: var(--tap); padding: 0 6px; font-size: var(--s1); font-weight: 500;
+        color: var(--text); background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; }
       #docs-status { overflow-wrap: anywhere; }
 
       /* ---- Appearance (Settings, first card): Light, Dark, System ----------------------------------- */
       #theme-switch { margin-top: 8px; }
+
+      /* ---- D Lens parity with the style lab (2026-12-01) ------------------------------------------------ */
+      /* The legend under the header: a green chip is a value the glasses show too. */
+      .mirror-key { display: flex; align-items: center; gap: 8px; margin: 0 0 var(--gap); font-size: var(--s1); line-height: 1.35; color: var(--muted); }
+      .mirror-key .chip { flex: none; white-space: nowrap; }
+      .row-v.mirror { font-family: var(--font-value); font-size: var(--s1); line-height: 1.4; color: var(--chip-ink); background: var(--chip-bg);
+        border: 1px solid var(--chip-line); padding: 4px 8px; border-radius: 6px; }
+      /* Value rows: label, value, chevron; the row's <select> lies over the whole row (pick-rows.ts). */
+      .pick-row {
+        position: relative; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; width: 100%; min-height: var(--row); margin: 0; padding: 4px 0;
+        color: var(--text); background: none; border: 0; border-radius: 0; font-size: var(--s2); font-weight: 400; line-height: 1.4; text-align: left; cursor: pointer;
+      }
+      .pick-row .row-l { flex: 1 1 auto; min-width: 0; }
+      /* A settings row keeps its label on one line; a long value shortens with an ellipsis instead. */
+      label.pick-row .row-l, #ws-toggle .row-l { min-width: min-content; white-space: nowrap; }
+      .pick-row > .chev { flex: none; }
+      .pick-row .row-v { flex: 0 1 auto; min-width: 0; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+      .pick-row .row-v.mirror { color: var(--chip-ink); }
+      .pick-row .row-v:empty { display: none; }
+      /* 2 px past the row above and below: a row under a line keeps a 44 px target. */
+      .pick-row > select { position: absolute; inset: -2px 0; width: 100%; height: auto; min-height: 0; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+      .pick-row:has(> select:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: var(--r-ctl); }
+      .field { display: block; padding: 8px 0; }
+      .field-l { display: block; margin-bottom: 4px; font-size: var(--s1); color: var(--muted); }
+      .field + .row, .row + .field, .field + .check, .check + .row, .row + .check, .row + #ws-list, #ws-list + .note { border-top: 1px solid var(--line); }
+      #ws-list .check { padding-left: 0; }
+      /* A card title with an icon button at its right end (Usage, Documents). */
+      .card-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+      .icon-btn {
+        display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--tap); height: var(--tap); min-width: var(--tap); margin: 0; padding: 0;
+        color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
+      }
+      .icon-btn svg { width: 22px; height: 22px; }
+      .icon-btn[aria-busy="true"] svg { opacity: .5; }
+      .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+      .btns > button { margin: 0; }
+      .status .meta { flex: none; color: var(--muted); font-size: var(--s1); }
+      .status .meta:empty { display: none; }
+      /* Check boxes and radio buttons drawn as in the lab: a 22 px box, the accent with a tick when on. */
+      .check input[type="checkbox"]:not([role="switch"]), .check input[type="radio"] {
+        appearance: none; -webkit-appearance: none; border: 2px solid var(--ctl-line); border-radius: 6px; background: transparent;
+      }
+      .check input[type="checkbox"]:not([role="switch"]):checked { border-color: var(--accent); background: var(--accent) var(--tick) center / 14px 14px no-repeat; }
+      .check input[type="radio"] { border-radius: 50%; }
+      .check input[type="radio"]:checked { border-color: var(--accent); background: radial-gradient(circle, var(--accent) 0 5px, transparent 6px); }
+      .check > span:not(.check-n):not(.tag) { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+      .check-n { flex: none; margin-left: auto; color: var(--muted); font-size: var(--s1); font-variant-numeric: tabular-nums; }
+      .tag { flex: none; margin-left: auto; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: var(--s1); line-height: 1.4; }
+      .account-state { display: block; margin: -4px 0 8px 34px; font-size: var(--s1); color: var(--muted); }
+      .account-state.bad { color: var(--bad-text); }
+      /* App brightness: minus, the level, plus. */
+      .stepper { display: inline-flex; align-items: center; gap: 8px; }
+      .stepper button { width: var(--tap); height: var(--tap); min-width: var(--tap); margin: 0; padding: 0; color: var(--text); background: var(--surface); border: 1px solid var(--ctl-line);
+        border-radius: var(--r-ctl); font-size: var(--s3); font-weight: 400; line-height: 1; }
+      .stepper output { min-width: 3ch; text-align: center; font-variant-numeric: tabular-nums; }
+      /* What the glasses show (glasses-strip.ts): green light over a scene, as in the lab. --scrim darkens the
+         scene enough that the green keeps 4.5:1 on its brightest part. */
+      .lens { margin: 0 0 var(--gap); padding: 8px; background: var(--surface); border-radius: var(--r); }
+      .lens-bar { display: flex; justify-content: space-between; gap: 8px; margin: 0 4px 8px; font-size: var(--s1); color: var(--muted); }
+      .lens-bar b { color: var(--text); font-weight: 600; }
+      .lens-view { position: relative; overflow: hidden; aspect-ratio: 2 / 1; border-radius: max(0px, calc(var(--r) - 8px)); background: #15171a center / cover no-repeat; }
+      .lens[data-scene="office"] .lens-view { background-image: url("./src/scenes/office.svg"); }
+      .lens[data-scene="cafe"] .lens-view { background-image: url("./src/scenes/cafe.svg"); }
+      .lens[data-scene="street"] .lens-view { background-image: url("./src/scenes/street.svg"); }
+      .lens[data-scene="plain"] .lens-view { background-image: radial-gradient(ellipse at 30% 25%, #2b3036, #111316 70%); }
+      .lens-view::before { content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, var(--scrim, .6)); }
+      .lens-view canvas { position: relative; display: block; width: 100%; height: auto; filter: drop-shadow(0 0 1.5px rgba(0, 255, 0, .45)); }
+      /* Settings disclosures (Help, Send pages from Chrome): rows with a line between them. */
+      #page-settings details { margin-top: 0; }
+      /* Settings disclosures read as the lab's rows: body text, not headings. */
+      #page-settings summary { font-family: var(--font-body); font-weight: 400; }
+      #page-settings details + details, #pdf-card + details { border-top: 1px solid var(--line); }
+      #page-settings details[open] { padding-bottom: 8px; }
+      #page-settings details > p + p, #page-settings details > p + ol, #page-settings details > p + ul { margin-top: 8px; }
+      /* Recent AI chats on Home: a row per chat, its engine on the right. */
+      #ai-recent-list .pick-row + .pick-row { border-top: 1px solid var(--line); }
+      #ai-recent-list .row-v { flex: none; max-width: none; }
     </style>
     <!-- The theme before the first paint (app/src/theme.ts takes over once the page runs): the cached
          Appearance choice, else what the WebView reports for the phone's light or dark setting (dark
@@ -261,100 +378,101 @@
       </nav>
       <p id="key-hint" class="key-hint" role="status" hidden></p>
     </header>
+    <!-- D Lens legend (style lab): a green chip is a value the glasses show too. The chip shows the
+         reader font now chosen (phone.ts). -->
+    <p class="mirror-key"><span class="chip" id="mirror-key-chip" aria-hidden="true">Terminus 6x12</span><span data-i18n="mirrorKey">A green chip: your glasses show this value too.</span></p>
     <main id="page-home">
-      <div class="seg" id="module-switch" role="group" aria-label="Module" data-i18n-aria="moduleSelect" hidden></div>
-      <section class="card">
-        <button type="button" id="conn-toggle" class="status" aria-expanded="false"><span id="conn-dot" class="dot"></span><span id="conn-text" data-i18n="connConnecting">Connecting…</span><span id="conn-chevron" class="chev" aria-hidden="true"></span></button>
+      <section class="card" id="conn-card">
+        <button type="button" id="conn-toggle" class="status" aria-expanded="false"><span id="conn-dot" class="dot"></span><span id="conn-text" data-i18n="connConnecting">Connecting…</span><span id="conn-meta" class="meta"></span><span id="conn-chevron" class="chev" aria-hidden="true"></span></button>
         <div id="conn-body" hidden>
+          <!-- Demo mode is a switch that keeps the pairing (Eugene, 2026-12-01: the old 'Try the demo'
+               button overwrote the pairing code). app/src/demo-mode.ts. -->
+          <label class="check" id="demo-row"><input type="checkbox" role="switch" id="demo-mode"><span data-i18n="demoMode">Demo mode (sample data, no PC needed)</span></label>
+          <p id="demo-note" class="note" role="status" hidden></p>
           <form id="conn">
             <label data-i18n="codeLabel"></label>
-            <input id="code" placeholder="Pairing code" autocomplete="off" aria-describedby="pair-code-origin" />
+            <input id="code" placeholder="Paste the code" autocomplete="off" aria-describedby="pair-code-origin pair-help" />
             <p id="pair-code-origin" class="muted" role="status" style="overflow-wrap:anywhere" hidden></p>
+            <!-- Where the code comes from, for anyone without help (Eugene, 2026-12-01). -->
+            <p id="pair-help" class="note" data-i18n="pairHelp"></p>
             <label data-i18n="addressLabel"></label>
             <input id="bridge-origin" placeholder="https://your-pc.your-tailnet.ts.net:8443" autocomplete="off" inputmode="url" />
             <button type="submit" data-i18n="save"></button>
-            <button type="button" id="demo" class="sec" data-i18n="tryDemo"></button>
           </form>
         </div>
       </section>
-      <section class="card" id="mail-filters-card" hidden>
-        <section id="mail-account-filter" aria-labelledby="mail-account-title" hidden>
-          <h4 id="mail-account-title" data-i18n="mailFilterAddress">Email address</h4>
-          <div id="mail-account-list"></div>
-        </section>
-        <section aria-labelledby="mail-label-title">
-          <h4 id="mail-label-title" data-i18n="mailFilterLabel">Filter by Label</h4>
-          <input id="mail-label-search" type="search" aria-label="Search labels" data-i18n-aria="mailSearchLabel" autocomplete="off" />
-          <div id="mail-label-list"></div>
-        </section>
+      <!-- What the glasses show now, as see-through green over a scene (style lab 'On your glasses'; live
+           since 2026-12-01: glasses-mirror.ts copies every page the glasses accept, glasses-strip.ts draws it).
+           Settings > Glasses preview turns it off and picks the scene. -->
+      <figure class="lens" id="glasses-strip" data-scene="office">
+        <figcaption class="lens-bar"><span data-i18n="glassesStripTitle">On your glasses</span><b id="glasses-strip-kind"></b></figcaption>
+        <div class="lens-view"><canvas id="glasses-canvas" width="576" height="288" role="img" aria-label="What the glasses show now"></canvas></div>
+      </figure>
+      <nav class="mods" id="module-switch" aria-label="Module" data-i18n-aria="moduleSelect" hidden></nav>
+      <section class="card" id="filters-card" hidden>
+        <h4 data-i18n="filtersTitle">Filters</h4>
+        <div class="field"><span class="field-l" data-i18n="sessionsLabel">Sessions</span><div class="seg" id="origin-filter" role="group" aria-label="Sessions" data-i18n-aria="sessionsLabel"></div></div>
+        <label class="row pick-row"><span class="row-l" data-i18n="agentLabel">Agent</span><span class="row-v mirror" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span><select id="agent-filter" aria-label="Agent" data-i18n-aria="agentLabel"></select></label>
+        <button type="button" id="ws-toggle" class="row pick-row" aria-expanded="false"><span class="row-l" id="ws-label">Workspace</span><span class="row-v mirror" id="ws-summary">All workspaces</span><span class="chev" aria-hidden="true"></span></button>
+        <div id="ws-list" hidden></div>
+        <p class="note" data-i18n="filtersNote">The glasses’ session list uses the same filters.</p>
+      </section>
+      <section class="card" id="usage-card" hidden>
+        <header class="card-h"><h4 data-i18n="usageTitle">Usage</h4><button type="button" id="usage-refresh" class="icon-btn" aria-label="Refresh usage" data-i18n-aria="usageRefresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></header>
+        <div class="field"><span class="field-l" id="reset-label" data-i18n="resetLabel">Show reset times as</span><div class="seg" id="reset-mode" role="group" aria-labelledby="reset-label"></div></div>
+        <div id="usage-body"></div>
+      </section>
+      <section class="card" id="mailbox-card" aria-labelledby="mail-account-title" hidden>
+        <h4 id="mail-account-title" data-i18n="mailboxTitle">Mailbox</h4>
+        <div id="mail-account-list"></div>
+        <p class="note" data-i18n="mailboxNote">The glasses show one mailbox at a time.</p>
+      </section>
+      <section class="card" id="mail-filters-card" aria-labelledby="mail-label-title" hidden>
+        <h4 id="mail-label-title" data-i18n="labelsTitle">Labels</h4>
+        <label for="mail-label-search" data-i18n="mailSearchLabel">Search labels</label>
+        <input id="mail-label-search" type="search" autocomplete="off" />
+        <div id="mail-label-list"></div>
+        <p class="note" data-i18n="labelsNote">The glasses’ email list uses the same labels.</p>
       </section>
       <section class="card" id="chat-filters-card" aria-labelledby="chat-network-title" hidden>
-        <h4 id="chat-network-title" data-i18n="chatFilterNetwork">Filter by Network</h4>
+        <h4 id="chat-network-title" data-i18n="networksTitle">Networks</h4>
         <div id="chat-network-list"></div>
         <div id="chat-translation"></div>
       </section>
-      <!-- Reader (2026-11-30): paste a link or text to add it; the documents with their state, and per
-           PDF the conversions the bridge offers (Claude and Codex ask first); Remove hides a document
-           and never deletes a file on the PC. phone.ts fills it; every value from the PC is textContent. -->
-      <section class="card" id="docs-card" aria-labelledby="docs-title" hidden>
-        <h4 id="docs-title" data-i18n="moduleReader">Reader</h4>
+      <!-- Reader (2026-11-30): paste a link or text, or choose a file; then the documents with their state, and
+           per PDF the conversions the bridge offers (Claude and Codex ask first). phone.ts fills it; every
+           value from the PC is textContent. -->
+      <section class="card" id="docs-add-card" aria-labelledby="docs-add-title" hidden>
+        <h4 id="docs-add-title" data-i18n="readerAddButton">Add to Reader</h4>
         <form id="docs-form">
           <label for="docs-input" data-i18n="readerAddLabel">Paste a link or text</label>
-          <textarea id="docs-input" rows="3" autocomplete="off"></textarea>
-          <button type="submit" id="docs-add" data-i18n="readerAddButton">Add to Reader</button>
+          <textarea id="docs-input" rows="3" autocomplete="off" placeholder="https://…"></textarea>
+          <div class="btns">
+            <button type="submit" id="docs-add" data-i18n="readerAddButton">Add to Reader</button>
+            <!-- A file from this phone (2026-11-30): whether the Even app's WebView opens a file picker for
+                 a plugin page is not known; without one the note says what to do instead. -->
+            <button type="button" id="docs-upload" class="sec" data-i18n="readerUploadButton" hidden>Choose file</button>
+          </div>
         </form>
-        <!-- A file from this phone (2026-11-30): PDF, text or Markdown. Whether the Even app's WebView opens
-             a file picker for a plugin page is not known; without one the button does nothing and the
-             note says what to do instead. -->
-        <div id="docs-upload-box" hidden>
-          <div class="row"><span data-i18n="readerUploadLabel">Or add a file from this phone</span><button type="button" id="docs-upload" class="pick" data-i18n="readerUploadButton">Choose file</button></div>
-          <input type="file" id="docs-file" accept=".pdf,.txt,.md,.markdown,application/pdf,text/plain,text/markdown" hidden>
-          <p class="note" data-i18n="readerUploadNote">PDF, text or Markdown, up to 50 MB.</p>
-        </div>
-        <p id="docs-status" class="muted" role="status"></p>
+        <input type="file" id="docs-file" accept=".pdf,.txt,.md,.markdown,application/pdf,text/plain,text/markdown" hidden>
+        <p class="note" id="docs-upload-box" data-i18n="readerUploadNote" hidden>PDF, text or Markdown, up to 50 MB.</p>
         <p class="note" data-i18n="readerFolderNote">Files you drop in the HUD Desk Reader folder in Documents on your PC show here too.</p>
-        <div id="send-pages" hidden>
-          <h5 class="section" data-i18n="readerSendTitle">Send pages from Chrome</h5>
-          <p class="note" data-i18n="readerSendIntro">A bookmark in Chrome sends the page you are reading to the Reader.</p>
-          <ol class="note" id="send-steps">
-            <li data-i18n="readerSendStep1">Bookmark any page in Chrome, then edit the bookmark.</li>
-            <li data-i18n="readerSendStep2">Paste the code below as its URL and name it HUD Desk.</li>
-            <li data-i18n="readerSendStep3">On a page, type HUD Desk in the address bar and tap the bookmark.</li>
-          </ol>
-          <textarea id="send-code" rows="3" readonly spellcheck="false" aria-label="Bookmark code" data-i18n-aria="readerSendCodeLabel"></textarea>
-          <div class="doc-actions">
-            <button type="button" id="send-copy" data-i18n="readerSendCopy">Copy code</button>
-            <button type="button" id="send-new" data-i18n="readerSendNewKey">New key</button>
-          </div>
-          <div id="send-confirm" hidden>
-            <p class="muted" data-i18n="readerSendNewKeyNote">A new key stops every older bookmark.</p>
-            <div class="doc-actions">
-              <button type="button" id="send-confirm-yes" class="doc-confirm" data-i18n="readerSendNewKey">New key</button>
-              <button type="button" id="send-confirm-no" data-i18n="cancel">Cancel</button>
-            </div>
-          </div>
-          <p id="send-status" class="muted" role="status"></p>
-          <p class="note" data-i18n="readerSendKeyNote">The code holds a key that can only add pages to your Reader.</p>
-        </div>
-        <div class="row"><h5 class="section" data-i18n="readerListTitle">Documents</h5><button type="button" id="docs-refresh" class="pick" data-i18n="refresh">Refresh</button></div>
+        <p id="docs-status" class="muted" role="status"></p>
+      </section>
+      <section class="card" id="docs-card" aria-labelledby="docs-title" hidden>
+        <header class="card-h"><h4 id="docs-title" data-i18n="readerListTitle">Documents</h4><button type="button" id="docs-refresh" class="icon-btn" aria-label="Refresh documents" data-i18n-aria="docsRefresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></header>
         <p class="note" data-i18n="readerOpenNote">Tap a title to read it on the glasses.</p>
         <div id="docs-list"></div>
       </section>
-      <section class="card" id="filters-card" hidden>
-        <h4 data-i18n="filtersTitle">Filters</h4>
-        <div class="row"><span data-i18n="sessionsLabel">Sessions</span><div class="seg" id="origin-filter" role="group" aria-label="Sessions" data-i18n-aria="sessionsLabel"></div></div>
-        <div class="row"><span data-i18n="filterAgent">Filter by Agent</span><select id="agent-filter" aria-label="Filter by Agent" data-i18n-aria="filterAgent"></select></div>
-        <div class="row"><span id="ws-label">Filter by Workspace</span><button type="button" id="ws-toggle" class="pick chevron" aria-expanded="false">All workspaces</button></div>
-        <div id="ws-list" hidden></div>
-        <p class="note" data-i18n="filtersNote">Shared with the glasses session list.</p>
-      </section>
-      <section class="card" id="usage-card" hidden>
-        <div class="row"><h4 data-i18n="usageTitle">Usage</h4><div class="seg" id="reset-mode" role="group" aria-label="Reset time" data-i18n-aria="resetTimeAria"></div></div>
-        <div id="usage-body"></div>
-        <button type="button" id="usage-refresh" data-i18n="refresh">Refresh</button>
+      <!-- AI Chat (style lab 'Recent chats'): the newest chats; a tap opens one on the glasses. -->
+      <section class="card" id="ai-recent-card" aria-labelledby="ai-recent-title" hidden>
+        <h4 id="ai-recent-title" data-i18n="aiRecentTitle">Recent chats</h4>
+        <div id="ai-recent-list"></div>
+        <p class="note" data-i18n="aiRecentNote">Start a chat on the glasses: Ask AI in a document, an email or a chat, or New chat in AI Chat.</p>
       </section>
       <section class="card" id="composer" hidden>
-        <h4 id="reply-target"></h4>
+        <h4 data-i18n="replyCardTitle">Reply</h4>
+        <p class="note" id="reply-target"></p>
         <p class="muted" data-i18n="composerNote">Type a sentence or use your Android keyboard’s microphone, then review it before sending.</p>
         <form id="reply-form">
           <label for="reply-text" data-i18n="messageLabel">Message</label>
@@ -392,51 +510,92 @@
         </div>
         <p class="note" id="theme-note" role="status"></p>
       </section>
-      <!-- The glasses reader's display (Eugene, 2026-11-29): the same Font, Background (with Halo) and
-           App Brightness as the reader's long-press menu; a change on either screen shows on both.
-           Menu font (2026-11-30): the module lists' own font, as their long-press menu sets it.
-           phone.ts fills the lists from main.ts. -->
+      <!-- The glasses' display (Eugene, 2026-11-29): the same Font, Background (with Halo) and App
+           Brightness as the reader's long-press menu, and the lists' Menu font; a change on either screen shows
+           on both. phone.ts fills the lists from main.ts. Green chips: the glasses show these values. -->
       <section class="card" id="reader-card" aria-labelledby="reader-title">
-        <h4 id="reader-title" data-i18n="readerSettingsTitle">Glasses reader</h4>
-        <div class="row"><span data-i18n="menuFontLabel">Menu font</span><select id="menu-font" aria-label="Menu font" data-i18n-aria="menuFontLabel"></select></div>
-        <div class="row"><span data-i18n="readerFontLabel">Reader font</span><select id="reader-font" aria-label="Reader font" data-i18n-aria="readerFontLabel"></select></div>
-        <div class="row"><span data-i18n="readerBackgroundLabel">Background</span><select id="reader-background" aria-label="Background" data-i18n-aria="readerBackgroundLabel"></select></div>
-        <label class="check"><input type="checkbox" role="switch" id="reader-halo"><span data-i18n="readerHaloLabel">Halo: dark edge around letters</span></label>
-        <div class="row"><span data-i18n="readerInkLabel">App brightness</span><select id="reader-ink" aria-label="App brightness" data-i18n-aria="readerInkLabel"></select></div>
-        <p class="note" data-i18n="readerSettingsNote">The same choices as the long-press menus on the glasses: Menu font in the lists' menu, the others in the reader's. Background and Halo apply to the pixel fonts.</p>
+        <h4 id="reader-title" data-i18n="readerSettingsTitle">Glasses display</h4>
+        <label class="row pick-row"><span class="row-l" data-i18n="menuFontLabel">Menu font</span><span class="row-v mirror" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span><select id="menu-font" aria-label="Menu font" data-i18n-aria="menuFontLabel"></select></label>
+        <label class="row pick-row"><span class="row-l" data-i18n="readerFontLabel">Reader font</span><span class="row-v mirror" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span><select id="reader-font" aria-label="Reader font" data-i18n-aria="readerFontLabel"></select></label>
+        <label class="row pick-row"><span class="row-l" data-i18n="readerBackgroundLabel">Background</span><span class="row-v mirror" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span><select id="reader-background" aria-label="Background" data-i18n-aria="readerBackgroundLabel"></select></label>
+        <label class="check"><input type="checkbox" role="switch" id="reader-halo"><span data-i18n="readerHaloLabel">Halo around letters</span></label>
+        <div class="row"><span class="row-l" id="reader-ink-label" data-i18n="readerInkLabel">App brightness</span>
+          <div class="stepper" role="group" aria-labelledby="reader-ink-label">
+            <button type="button" id="reader-ink-down" aria-label="Dimmer" data-i18n-aria="inkDimmer">−</button><output id="reader-ink" aria-live="polite">15</output><button type="button" id="reader-ink-up" aria-label="Brighter" data-i18n-aria="inkBrighter">+</button>
+          </div>
+        </div>
+        <p class="note" data-i18n="readerSettingsNote">The same choices as the long-press menus on the glasses. Background and Halo apply to the pixel fonts.</p>
       </section>
-      <!-- PDF conversion (Eugene, 2026-11-30: "give the user the option to choose instead of just doing it.
-           Some people might not want to pay tokens"). Kept on the bridge, so folder files that arrive with
-           no phone open follow it too; the glasses show and change it from the Reader list's menu. phone.ts
-           fills the list from the bridge's options and writes the chosen setting's note; hidden when the
-           bridge has no such setting. -->
-      <section class="card" id="pdf-card" aria-labelledby="pdf-title" hidden>
-        <h4 id="pdf-title" data-i18n="moduleReader">Reader</h4>
-        <div class="row"><span data-i18n="readerPdfSetting">PDF conversion</span><select id="pdf-engine" aria-label="PDF conversion" data-i18n-aria="readerPdfSetting"></select></div>
-        <p id="pdf-engine-note" class="note"></p>
-        <p id="pdf-engine-route" class="note" hidden></p>
-        <p id="pdf-engine-status" class="muted" role="status"></p>
+      <!-- The 'On your glasses' strip on Home (glasses-strip.ts): on or off, and the scene behind it. -->
+      <section class="card" id="glasses-preview-card" aria-labelledby="glasses-preview-title">
+        <h4 id="glasses-preview-title" data-i18n="glassesPreviewTitle">Glasses preview</h4>
+        <label class="check"><input type="checkbox" role="switch" id="glasses-preview-on" checked><span data-i18n="glassesPreviewShow">Show the glasses on Home</span></label>
+        <div class="field"><span class="field-l" id="glasses-scene-label" data-i18n="glassesPreviewScene">Scene</span>
+          <div class="seg" id="glasses-scene" role="group" aria-labelledby="glasses-scene-label">
+            <button type="button" class="seg-item" data-scene="office" data-i18n="sceneOffice">Office</button>
+            <button type="button" class="seg-item" data-scene="cafe" data-i18n="sceneCafe">Cafe</button>
+            <button type="button" class="seg-item" data-scene="street" data-i18n="sceneStreet">Street</button>
+            <button type="button" class="seg-item" data-scene="plain" data-i18n="sceneDark">Dark</button>
+          </div>
+        </div>
+        <p class="note" data-i18n="glassesPreviewNote">Pixel fonts and pictures are drawn exactly as the glasses get them; native text is drawn in a similar font (approximate). The long-press menu and the list cursor are not shown.</p>
       </section>
       <section class="card" id="ai-card" aria-labelledby="ai-title" hidden>
         <h4 id="ai-title" data-i18n="moduleAi">AI Chat</h4>
         <div id="ai-settings"></div>
         <p id="ai-settings-status" class="muted" role="status"></p>
       </section>
-      <section class="card">
-        <p data-i18n="pageIntro"></p>
-        <p data-i18n="settingsVoiceNote">In a conversation, hold to talk and release to review. Click to send or double-click to cancel. Double-click while recording to cancel.</p>
-        <details open>
-          <summary data-i18n="setupTitle"></summary>
-          <ol data-i18n="setupSteps"></ol>
-        </details>
-        <details>
-          <summary data-i18n="opsTitle"></summary>
-          <ul data-i18n="opsList"></ul>
+      <!-- Email accounts (style lab): every mailbox the bridge has, its provider and state, and the mailbox the
+           glasses show (the same choice as Home's Mailbox and the glasses' address row). -->
+      <section class="card" id="mail-accounts-card" aria-labelledby="mail-accounts-title" hidden>
+        <h4 id="mail-accounts-title" data-i18n="mailAccountsTitle">Email accounts</h4>
+        <div id="mail-accounts-list"></div>
+        <p class="note" data-i18n="mailAccountsNote">The glasses show the chosen mailbox; switch it here or on the glasses.</p>
+        <p class="note" data-i18n="mailAddHint"></p>
+      </section>
+      <section class="card" id="chat-settings-card" aria-labelledby="chat-settings-title" hidden>
+        <h4 id="chat-settings-title" data-i18n="messagingNetworksTitle">Messaging networks</h4>
+        <div id="chat-settings-list"></div>
+        <div id="chat-settings-translation"></div>
+      </section>
+      <!-- Reader settings: PDF conversion (Eugene, 2026-11-30: "give the user the option to choose instead of
+           just doing it. Some people might not want to pay tokens"; kept on the bridge, the glasses show it in
+           the Reader list's menu) and Send pages from Chrome. -->
+      <section class="card" id="reader-settings-card" aria-labelledby="pdf-title" hidden>
+        <h4 id="pdf-title" data-i18n="moduleReader">Reader</h4>
+        <div id="pdf-card" hidden>
+          <label class="row pick-row"><span class="row-l" data-i18n="readerPdfSetting">PDF conversion</span><span class="row-v mirror" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span><select id="pdf-engine" aria-label="PDF conversion" data-i18n-aria="readerPdfSetting"></select></label>
+          <p id="pdf-engine-note" class="note"></p>
+          <p id="pdf-engine-route" class="note" hidden></p>
+          <p id="pdf-engine-status" class="muted" role="status"></p>
+        </div>
+        <details id="send-pages" hidden>
+          <summary data-i18n="readerSendTitle">Send pages from Chrome</summary>
+          <p class="note" data-i18n="readerSendIntro">A bookmark in Chrome sends the page you are reading to the Reader.</p>
+          <ol class="note" id="send-steps">
+            <li data-i18n="readerSendStep1">Bookmark any page in Chrome, then edit the bookmark.</li>
+            <li data-i18n="readerSendStep2">Paste the code below as its URL and name it HUD Desk.</li>
+            <li data-i18n="readerSendStep3">On a page, type HUD Desk in the address bar and tap the bookmark.</li>
+          </ol>
+          <textarea id="send-code" rows="3" readonly spellcheck="false" aria-label="Bookmark code" data-i18n-aria="readerSendCodeLabel"></textarea>
+          <div class="doc-actions">
+            <button type="button" id="send-copy" data-i18n="readerSendCopy">Copy code</button>
+            <button type="button" id="send-new" data-i18n="readerSendNewKey">New key</button>
+          </div>
+          <div id="send-confirm" hidden>
+            <p class="muted" data-i18n="readerSendNewKeyNote">A new key stops every older bookmark.</p>
+            <div class="doc-actions">
+              <button type="button" id="send-confirm-yes" class="doc-confirm" data-i18n="readerSendNewKey">New key</button>
+              <button type="button" id="send-confirm-no" data-i18n="cancel">Cancel</button>
+            </div>
+          </div>
+          <p id="send-status" class="muted" role="status"></p>
+          <p class="note" data-i18n="readerSendKeyNote">The code holds a key that can only add pages to your Reader.</p>
         </details>
       </section>
-      <section class="card">
-        <label for="lang" data-i18n="langLabel">Language</label>
-        <select id="lang">
+      <section class="card" aria-labelledby="lang-title">
+        <h4 id="lang-title" data-i18n="langLabel">Language</h4>
+        <label class="row pick-row"><span class="row-l" data-i18n="langLabel">Language</span><span class="row-v mirror" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span><select id="lang" aria-label="Language" data-i18n-aria="langLabel">
           <option value="auto" data-i18n="langAuto">Automatic</option>
           <option value="en">English</option>
           <option value="zh-Hans">简体中文</option>
@@ -447,12 +606,27 @@
           <option value="ja">日本語</option>
           <option value="ko">한국어</option>
           <option value="es">Español</option>
-        </select>
+        </select></label>
+        <p class="note" data-i18n="languageNote">The glasses’ menus follow this too.</p>
       </section>
-      <section class="card">
-        <p id="menu-layout" aria-live="polite"></p>
-        <label data-i18n="diagLabel"></label>
-        <pre id="diag">…</pre>
+      <section class="card" aria-labelledby="help-title">
+        <h4 id="help-title" data-i18n="helpTitle">Help</h4>
+        <details>
+          <summary data-i18n="setupTitle">Getting started on your PC</summary>
+          <p data-i18n="pageIntro"></p>
+          <ol data-i18n="setupSteps"></ol>
+        </details>
+        <details>
+          <summary data-i18n="opsTitle">Gestures on the glasses</summary>
+          <p data-i18n="settingsVoiceNote">In a conversation, hold to talk and release to review. Click to send or double-click to cancel. Double-click while recording to cancel.</p>
+          <ul data-i18n="opsList"></ul>
+        </details>
+        <details>
+          <summary data-i18n="diagTitle">Diagnostics</summary>
+          <p id="menu-layout" aria-live="polite"></p>
+          <label data-i18n="diagLabel"></label>
+          <pre id="diag">…</pre>
+        </details>
       </section>
     </main>
     <script type="module" src="/src/main.ts"></script>

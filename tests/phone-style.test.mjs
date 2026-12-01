@@ -133,7 +133,12 @@ test('chevrons are 20 px and turn with aria-expanded; selects show a 20 px down 
   assert.match(dark['--chev-down'], /stroke='%23a8a8a8'/, 'dark: the muted colour');
   assert.match(light['--chev-down'], /stroke='%235b5b59'/, 'light: the muted colour');
   assert.match(html, /<button type="button" id="conn-toggle" class="status" aria-expanded="false">[\s\S]*?<span id="conn-chevron" class="chev" aria-hidden="true"><\/span><\/button>/);
-  assert.match(html, /<button type="button" id="ws-toggle" class="pick chevron" aria-expanded="false">/);
+  // Value rows (style lab): label, value, a 20 px chevron; the workspace row turns its chevron when open.
+  assert.match(html, /<button type="button" id="ws-toggle" class="row pick-row" aria-expanded="false">[\s\S]*?<span class="chev" aria-hidden="true"><\/span><\/button>/);
+  const pickRows = [...html.matchAll(/<label class="row pick-row">([\s\S]*?)<\/label>/g)].map(m => m[1]);
+  assert.ok(pickRows.length >= 6, 'agent, three glasses values, PDF conversion, language');
+  for (const row of pickRows) assert.match(row, /<span class="row-l"[^>]*>[\s\S]*?<span class="row-v[^"]*" aria-hidden="true"><\/span><span class="chev" aria-hidden="true"><\/span><select /);
+  assert.match(css, /\.pick-row > \.chev \{ flex: none; \}/);
   // The phone page code no longer writes arrow characters for them.
   assert.doesNotMatch(readFileSync(new URL('../app/src/phone.ts', import.meta.url), 'utf8'), /'▾'|'▴'|▾|▴/);
 });
@@ -175,7 +180,8 @@ test('segmented controls and module tabs fit at 360 and 412 px in all nine langu
       const d = i18n.dictionaryFor(lang);
       const groups = {
         sessions: [d.originAll ?? d.sessionsAll, d.originOrca, d.originOutside].filter(Boolean),
-        reset: [d.modeComputer, d.modePhone, d.modeAbsolute],
+        reset: [d.resetPc, d.resetPhone, d.resetLeft],
+        scene: [d.sceneOffice, d.sceneCafe, d.sceneStreet, d.sceneDark],
         appearance: [d.themeLight, d.themeDark, d.themeSystem],
       };
       for (const [name, labels] of Object.entries(groups)) {
@@ -184,16 +190,19 @@ test('segmented controls and module tabs fit at 360 and 412 px in all nine langu
         rows.push(`${viewport} ${lang.padEnd(8)} ${name.padEnd(10)} ${width.toFixed(1).padStart(6)} of ${inner}`);
         assert.ok(width <= inner, `${lang} ${name} at ${viewport} px: ${width.toFixed(1)} of ${inner}`);
       }
-      // Module tabs: five in one row (small text, 3 px padding, 2 px inset; at least 44 px each).
-      const tab = label => Math.max(44, monoWidth(label, 12, chars, roboto) + 2 * 3 + 2 * 2);
+      // Module tabs (style lab tab bar): five in one row, the name at --s1 with 4 px each side, at least
+      // 44 px each, 4 px between.
+      const tab = label => Math.max(44, monoWidth(label, 12, chars, roboto) + 2 * 4);
       const labels = ['moduleCoding', 'moduleEmail', 'moduleChat', 'moduleReader', 'moduleAi'].map(k => d[k]);
-      const row = labels.reduce((sum, label) => sum + tab(label), 0) + 2;
+      const row = labels.reduce((sum, label) => sum + tab(label), 0) + 4 * 4;
       rows.push(`${viewport} ${lang.padEnd(8)} modules    ${row.toFixed(1).padStart(6)} of ${viewport - 24}`);
       assert.ok(row <= viewport - 24, `${lang} module tabs at ${viewport} px: ${row.toFixed(1)} of ${viewport - 24}`);
     }
   }
   // The CSS the module-tab sum above models.
-  assert.match(css, /#module-switch \.seg-item \{ flex: 1 1 auto; padding: 0 3px; border-width: 2px; font-size: var\(--s1\); \}/);
+  assert.match(css, /\.mods \{ display: flex; flex-wrap: wrap; gap: 4px;/);
+  assert.match(css, /\.mod \{\s*flex: 1 1 0; min-width: max-content;[\s\S]*?min-height: 56px; margin: 0; padding: 4px 0;[\s\S]*?font-size: var\(--s1\)/);
+  assert.match(css, /\.mod span \{ white-space: nowrap; padding: 0 4px; \}/);
   console.log(rows.filter(r => r.startsWith('360')).join('\n'));
 });
 
@@ -292,4 +301,82 @@ test('the inline script sets the theme before the first paint: the cached choice
   assert.equal(run({ cached: 'system', light: true }), 'light');
   assert.equal(run({ storage: false, light: true }), 'light', 'no storage: System');
   assert.ok(existsSync(new URL('../app/src/theme.ts', import.meta.url)));
+});
+
+// The style lab is the specification (coordinator, 2026-12-01: "Treat the lab ... as the specification").
+test('Home and Settings follow the lab: order of the cards, the legend, the Help disclosures, the pairing help', () => {
+  const home = html.slice(html.indexOf('<main id="page-home">'), html.indexOf('</main>', html.indexOf('<main id="page-home">')));
+  const order = ids => ids.map(id => home.indexOf(`id="${id}"`));
+  const homeIds = ['conn-card', 'glasses-strip', 'module-switch', 'filters-card', 'usage-card', 'mailbox-card', 'mail-filters-card',
+    'chat-filters-card', 'docs-add-card', 'docs-card', 'ai-recent-card', 'composer'];
+  assert.ok(order(homeIds).every(at => at >= 0), 'every Home card');
+  assert.deepEqual(order(homeIds), [...order(homeIds)].sort((a, b) => a - b), 'connection, glasses, modules, then the module cards');
+  const settings = html.slice(html.indexOf('<main id="page-settings"'), html.indexOf('</main>', html.indexOf('<main id="page-settings"')));
+  const titles = [...settings.matchAll(/<h4[^>]*data-i18n="(\w+)"/g)].map(m => m[1]);
+  assert.deepEqual(titles, ['appearanceTitle', 'readerSettingsTitle', 'glassesPreviewTitle', 'moduleAi', 'mailAccountsTitle',
+    'messagingNetworksTitle', 'moduleReader', 'langLabel', 'helpTitle']);
+  const en = i18n.dictionaryFor('en');
+  assert.deepEqual([en.readerSettingsTitle, en.mailAccountsTitle, en.messagingNetworksTitle, en.helpTitle],
+    ['Glasses display', 'Email accounts', 'Messaging networks', 'Help']);
+  // Help: three disclosure rows, as the lab (Getting started on your PC, Gestures on the glasses, Diagnostics).
+  const help = settings.slice(settings.indexOf('id="help-title"'));
+  assert.deepEqual([...help.matchAll(/<summary data-i18n="(\w+)"/g)].map(m => m[1]), ['setupTitle', 'opsTitle', 'diagTitle']);
+  assert.deepEqual([en.setupTitle, en.opsTitle, en.diagTitle], ['Getting started on your PC', 'Gestures on the glasses', 'Diagnostics']);
+  assert.match(help, /id="diag"/);
+  // The legend under the header, and the pairing help under the code field with the website's setup guide.
+  assert.match(html, /<\/header>\s*<!--[\s\S]*?-->\s*<p class="mirror-key"><span class="chip" id="mirror-key-chip"/);
+  assert.match(html, /<input id="code"[^>]*>\s*<p id="pair-code-origin"[^>]*><\/p>\s*<!--[^>]*-->\s*<p id="pair-help" class="note" data-i18n="pairHelp"><\/p>/);
+  for (const lang of i18n.LANGS) {
+    const d = i18n.dictionaryFor(lang);
+    assert.match(d.pairHelp, /<code>npm run pair<\/code>/, lang);
+    assert.match(d.pairHelp, /href="https:\/\/eugene8080\.github\.io\/hud-desk\/#setup" target="_blank" rel="noopener"/, lang);
+  }
+  // Send pages from Chrome lives in Settings > Reader now; the Demo mode switch in the pairing card.
+  assert.match(settings, /<details id="send-pages" hidden>/);
+  assert.match(home, /<label class="check" id="demo-row"><input type="checkbox" role="switch" id="demo-mode">/);
+});
+
+// Reader document actions in one row (Eugene, 2026-12-01: "convert these buttons to one row"): 'Convert:',
+// short engine pills (Delete is a trash icon on the title line). Lines the row takes, by flex wrapping at
+// HD Mono widths (pills and label at --s1 = 12 px; pill padding 6 px and a 1 px border each side, at least
+// 44 px; 4 px gaps). One line for up to three engines; never more than two.
+test('Reader document actions: one row, wrapping once at most, at 360 and 412 px in all nine languages', () => {
+  const roboto = JSON.parse(readFileSync(new URL('./fixtures/roboto-advances.json', import.meta.url), 'utf8'));
+  const chars = hdMonoChars();
+  const text = label => monoWidth(label, 12, chars, roboto);
+  const pill = label => Math.max(44, text(label) + 2 * 6 + 2);
+  const lines = (items, inner) => {
+    let count = 1, used = 0;
+    for (const width of items) {
+      if (used && used + 4 + width > inner) { count++; used = width; } else used += (used ? 4 : 0) + width;
+    }
+    return count;
+  };
+  assert.match(css, /\.doc-row \.doc-pill \{ margin: 0; min-height: var\(--tap\); min-width: var\(--tap\); padding: 0 6px; font-size: var\(--s1\);/);
+  assert.match(css, /\.doc-head \.doc-delete \{ margin: 0; padding: 0;/);
+  const rows = [];
+  const report = {};
+  for (const viewport of [360, 412]) {
+    const inner = viewport - 2 * 12 - 2 * 12;
+    for (const lang of i18n.LANGS) {
+      const d = i18n.dictionaryFor(lang);
+      const local = name => d.docLocalEngine.replace('{0}', name);
+      const label = text(d.docConvertLabel) + 2;
+      const cases = {
+        'text claude codex': [label, pill(local(d.docTextEngine)), pill('Claude'), pill('Codex')],
+        'marker text codex': [label, pill(local('Marker')), pill(local(d.docTextEngine)), pill('Codex')],
+        'all four engines': [label, pill(local('Marker')), pill(local(d.docTextEngine)), pill('Claude'), pill('Codex')],
+        'failed link': [pill(d.readerFetchAgain), pill(d.readerSaveWayback)],
+      };
+      for (const [name, items] of Object.entries(cases)) {
+        const n = lines(items, inner);
+        report[`${viewport} ${name}`] = Math.max(report[`${viewport} ${name}`] ?? 0, n);
+        rows.push(`${viewport} ${lang.padEnd(8)} ${name.padEnd(18)} ${n} line${n > 1 ? 's' : ''}`);
+        assert.ok(n <= 2, `${lang} ${name} at ${viewport} px: ${n} lines`);
+      }
+    }
+  }
+  // Eugene's case (Text, Claude, Codex) and a failed link: one line everywhere.
+  for (const key of ['360 text claude codex', '412 text claude codex', '360 failed link', '412 failed link']) assert.equal(report[key], 1, key);
+  console.log(JSON.stringify(report));
 });

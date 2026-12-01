@@ -12,7 +12,8 @@ import { chatTime } from './chat';
 import { docActionLabel as actionLabel, docAsksFirst as asksFirst, readerKindLabel, readerTitle, choiceLabel, isConvertEngine, pdfEngineLabel, pdfSettingLabel, pdfSettingNote, cloudProxyLine, deleteFileNote, type DocAction, type LinkAction } from './reader-module';
 import { createSendPages } from './reader-send';
 import { aiEngineName, aiError } from './ai-chat';
-import type { AiCatalog, AiCatalogModel, AiEngineId, AiSettings } from './api';
+import type { AiCatalog, AiCatalogModel, AiEngine, AiEngineId, AiSettings, AiSummary, MailAccount } from './api';
+import { syncPickRows, watchPickRows } from './pick-rows';
 
 export type Connection =
   | { state: 'connected'; ms: number }
@@ -22,6 +23,15 @@ export type Connection =
   | { state: 'connecting' };
 
 export type PhoneDeps = {
+  // Phone-only choices kept in the Even app's storage (loaded by main.ts at start): the AI Chat section
+  // last opened ('phone-ai-open').
+  phonePref(key: 'phone-ai-open'): string;
+  setPhonePref(key: 'phone-ai-open', value: string): Promise<void>;
+  // Settings > Email accounts: every mailbox the bridge has, with its state.
+  mailAccounts(): Promise<MailAccount[]>;
+  // Home > AI Chat > Recent chats: the newest chats, and one opened on the glasses.
+  aiChats(): Promise<AiSummary[]>;
+  openAiChat(id: string): Promise<void>;
   aiSupported(): boolean;
   updateAiEngines(engines: AiEngineId[]): void;
   modules(): { offered: readonly GlassModule[]; selected: GlassModule };
@@ -103,7 +113,24 @@ export type ReaderSettings = {
 export const DOCS_POLL_MS = 20_000, DOCS_CONVERTING_MS = 3000;
 
 // Dictionary keys, looked up at render time so a language change applies at once.
-const MODE_LABEL: Record<ResetMode, Key> = { computer: 'modeComputer', phone: 'modePhone', absolute: 'modeAbsolute' };
+// The style lab's words for the reset modes (PC time / Phone time / Time left); the glasses keep their own.
+const MODE_LABEL: Record<ResetMode, Key> = { computer: 'resetPc', phone: 'resetPhone', absolute: 'resetLeft' };
+// The module tabs' icons (style lab; inline SVG in the text colour, static markup).
+const MODULE_ICON: Record<GlassModule, string> = {
+  coding: '<path d="M4 6l6 6-6 6"/><path d="M12 18h8"/>',
+  email: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5 12 13l8.5-6.5"/>',
+  chat: '<path d="M4 5h16v11H10l-5 4v-4H4z"/>',
+  reader: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 12h7M9 16h5"/>',
+  ai: '<path d="M12 3l2 6.5 6.5 2.5-6.5 2.5L12 21l-2-6.5L3.5 12 10 9.5z"/>',
+};
+const iconSvg = (paths: string) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" ' +
+  'stroke-linejoin="round" aria-hidden="true" focusable="false">' + paths + '</svg>';
+// The mailbox's provider as the lab's tag (bridges before 2026-12-01 do not say).
+// A conversion engine as a short pill: local ones say so; Claude and Codex are cloud by name.
+const engineShort = (engine: ReaderConvertEngine) => engine === 'text' ? tr('docLocalEngine', tr('docTextEngine'))
+  : engine === 'marker' ? tr('docLocalEngine', 'Marker') : engine === 'claude' ? 'Claude' : 'Codex';
+const TRASH_SVG = iconSvg('<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>');
+const providerTag = (account: MailAccount) => account.provider === 'imap' ? 'IMAP' : account.provider === 'gmail' ? 'Gmail' : '';
 const WINDOWS = [['session', 'window5h'], ['weekly', 'windowWeekly'], ['monthly', 'windowMonthly']] as const;
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
@@ -145,6 +172,18 @@ export function createPhone(deps: PhoneDeps) {
   let aiRouterCatalog: AiCatalog | undefined;
   let aiRequest = false;
   let aiConnection = 0;
+  // AI Chat sections open on this phone (null until the settings first arrive: then the last opened one,
+  // else the first with a problem).
+  let aiOpen: Set<AiEngineId> | null = null;
+  // Settings > Email accounts (null = not read yet) and Home > AI Chat > Recent chats.
+  let mailAccounts: MailAccount[] | null = null;
+  let mailAccountsError = '';
+  let mailAccountsRequest = 0;
+  let mailAccountsLoading = false;
+  let aiChats: AiSummary[] | null = null;
+  let aiChatsError = '';
+  let aiChatsRequest = 0;
+  watchPickRows();
   // 'Send pages from Chrome' in the Reader card (app/src/reader-send.ts).
   const sendPages = createSendPages({ bookmarklet: fresh => deps.readerBookmarklet(fresh) }, id => byId(id));
 
@@ -155,12 +194,26 @@ export function createPhone(deps: PhoneDeps) {
         byId(t).classList.toggle('on', t === tab);
         byId(p).hidden = p !== page;
       }
-      if (page === 'page-settings' && deps.aiSupported?.()) void loadAiSettings();
+      if (page === 'page-settings') {
+        if (deps.aiSupported?.()) void loadAiSettings();
+        if (mailAccounts === null && !mailAccountsLoading) void loadMailAccounts();
+        if (deps.modules().offered.includes('chat') && !networkCatalog && !networkRequest) loadNetworks();
+        render();
+      }
     });
   }
   byId('conn-toggle').addEventListener('click', () => setConnOpen(byId('conn-body').hidden));
   byId('ws-toggle').addEventListener('click', () => { workspacesOpen = !workspacesOpen; renderFilters(); });
   byId('usage-refresh').addEventListener('click', () => { void load(); });
+  // App brightness: one step dimmer or brighter, as the glasses' list steps (15 down to 1).
+  const inkStep = (direction: 1 | -1) => {
+    const r = deps.reader();
+    const levels = [...r.inks].sort((a, b) => a - b);
+    const next = direction > 0 ? levels.find(n => n > r.ink) : [...levels].reverse().find(n => n < r.ink);
+    if (next !== undefined) void deps.setReaderInk(next).finally(renderReader);
+  };
+  byId('reader-ink-down').addEventListener('click', () => inkStep(-1));
+  byId('reader-ink-up').addEventListener('click', () => inkStep(1));
   byId('mail-label-search').addEventListener('input', renderMail);
   byId('docs-refresh').addEventListener('click', () => { void loadDocs(); });
   // Choose file: the phone's file picker (if the WebView opens one), then the upload.
@@ -210,7 +263,6 @@ export function createPhone(deps: PhoneDeps) {
   readerControl('reader-font', id => deps.setReaderFont(id));
   readerControl('menu-font', id => deps.setMenuFont(id));
   readerControl('reader-background', id => deps.setReaderBackground(id));
-  readerControl('reader-ink', level => deps.setReaderInk(Number(level)));
   byId<HTMLInputElement>('reader-halo').addEventListener('change', ev => {
     void deps.setReaderHalo((ev.target as HTMLInputElement).checked).finally(renderReader);
   });
@@ -250,6 +302,11 @@ export function createPhone(deps: PhoneDeps) {
 
   function connection(c: Connection) {
     aiConnection++;
+    mailAccounts = null;
+    mailAccountsRequest++;
+    mailAccountsLoading = false;
+    aiChats = null;
+    aiChatsRequest++;
     aiSettings = undefined;
     aiRouterCatalog = undefined;
     aiRequest = false;
@@ -258,6 +315,9 @@ export function createPhone(deps: PhoneDeps) {
     const dot = byId('conn-dot');
     dot.className = `dot ${c.state === 'connected' || c.state === 'demo' ? 'ok' : c.state === 'offline' ? 'bad' : ''}`;
     byId('conn-text').textContent = connectionText(c);
+    // Demo mode shows as a lens chip in the connection row, so sample data is never taken for real data.
+    byId('conn-text').classList.toggle('chip', c.state === 'demo');
+    byId('conn-meta').textContent = connectionMeta(c);
     const usable = c.state === 'connected' || c.state === 'demo';
     mailRequest++;
     mailGroups = null;
@@ -271,8 +331,10 @@ export function createPhone(deps: PhoneDeps) {
     if (!byId('page-settings').hidden && deps.aiSupported?.()) void loadAiSettings();
   }
 
+  // The lab's row: 'Connected to your PC', the round trip on the right.
+  const connectionMeta = (c: Connection) => c.state === 'connected' ? tr('connMs', c.ms) : '';
   function connectionText(c: Connection) {
-    return c.state === 'connected' ? tr('connConnected', c.ms)
+    return c.state === 'connected' ? tr('connConnected')
       : c.state === 'demo' ? tr('connDemo')
       : c.state === 'offline' ? tr('connOffline', c.error)
       : c.state === 'connecting' ? tr('connConnecting') : tr('connUnpaired');
@@ -282,16 +344,16 @@ export function createPhone(deps: PhoneDeps) {
   // handled by applyPage() in main.ts.
   function retranslate() {
     byId('conn-text').textContent = connectionText(lastConnection);
+    byId('conn-meta').textContent = connectionMeta(lastConnection);
     modes.querySelectorAll<HTMLButtonElement>('button').forEach(button => { button.textContent = tr(MODE_LABEL[button.dataset.mode as ResetMode]); });
     origins.querySelectorAll<HTMLButtonElement>('button').forEach(button => { button.textContent = originLabel(button.dataset.origin as SessionOrigin); });
-    if (!loading) byId('usage-refresh').textContent = tr('refresh');
     render();
   }
 
   async function load() {
     if (loading) return loading;
     loading = (async () => {
-      byId('usage-refresh').textContent = tr('refreshing');
+      byId('usage-refresh').setAttribute('aria-busy', 'true');
       const [t, w, u] = await Promise.allSettled([api.threads(), api.workspaces(), api.usage()]);
       if (t.status === 'fulfilled') threads = t.value;
       if (w.status === 'fulfilled') catalog = w.value;
@@ -301,7 +363,7 @@ export function createPhone(deps: PhoneDeps) {
       for (const x of catalog) names.set(x.id, x.name);
       loaded = true;
       render();
-    })().finally(() => { loading = null; byId('usage-refresh').textContent = tr('refresh'); });
+    })().finally(() => { loading = null; byId('usage-refresh').removeAttribute('aria-busy'); });
     return loading;
   }
 
@@ -321,6 +383,11 @@ export function createPhone(deps: PhoneDeps) {
     const setting = deps.pdfSetting?.() ?? null;
     const usable = lastConnection.state === 'connected' || lastConnection.state === 'demo';
     byId('pdf-card').hidden = !setting || !usable;
+    // Settings > Reader: PDF conversion and Send pages from Chrome (read only while Settings shows).
+    const pages = usable && deps.readerPagesOffered();
+    byId('reader-settings-card').hidden = !usable || (!setting && !pages);
+    if (!pages) sendPages.show(false);
+    else if (!byId('page-settings').hidden) sendPages.show(true);
     if (!setting || !usable) return;
     const options = setting.choices.map(id => ({ id,
       label: setting.options.includes(id) ? pdfSettingLabel(id) : tr('readerPdfNotAvailable', pdfSettingLabel(id)) }));
@@ -332,14 +399,20 @@ export function createPhone(deps: PhoneDeps) {
     const route = byId('pdf-engine-route');
     route.hidden = !setting.proxy;
     route.textContent = setting.proxy ? cloudProxyLine(setting.proxy) : '';
+    syncPickRows();
   }
   function renderReader() {
     const r = deps.reader();
     fill('menu-font', r.fonts, r.menuFont);
     fill('reader-font', r.fonts, r.font);
     fill('reader-background', r.backgrounds, r.background);
-    fill('reader-ink', r.inks.map(n => ({ id: String(n), label: String(n) })), String(r.ink));
+    byId('reader-ink').textContent = String(r.ink);
+    byId<HTMLButtonElement>('reader-ink-down').disabled = !r.inks.some(n => n < r.ink);
+    byId<HTMLButtonElement>('reader-ink-up').disabled = !r.inks.some(n => n > r.ink);
     byId<HTMLInputElement>('reader-halo').checked = r.halo;
+    // The legend's sample chip: the reader font now chosen.
+    byId('mirror-key-chip').textContent = r.fonts.find(f => f.id === r.font)?.label ?? '';
+    syncPickRows();
   }
 
   function render() {
@@ -348,12 +421,13 @@ export function createPhone(deps: PhoneDeps) {
     renderAiSettings();
     const usable = lastConnection.state === 'connected' || lastConnection.state === 'demo';
     const { offered, selected } = deps.modules();
-    byId<HTMLInputElement>('mail-label-search').placeholder = tr('mailSearchLabel');
     const switcher = byId('module-switch');
     switcher.hidden = !usable;
     switcher.replaceChildren(...offered.map(module => {
-      const button = el('button', `seg-item${module === selected ? ' on' : ''}`, moduleLabel(module));
+      const button = el('button', `mod${module === selected ? ' on' : ''}`);
       button.type = 'button';
+      button.innerHTML = iconSvg(MODULE_ICON[module]); // static markup; the name below as text
+      button.append(el('span', '', moduleLabel(module)));
       button.setAttribute('aria-pressed', String(module === selected));
       button.addEventListener('click', () => { void deps.setModule(module); });
       return button;
@@ -361,15 +435,23 @@ export function createPhone(deps: PhoneDeps) {
     const email = usable && selected === 'email';
     const chat = usable && selected === 'chat';
     const reading = usable && selected === 'reader';
+    const ai = usable && selected === 'ai';
     byId('mail-filters-card').hidden = !email;
+    byId('mailbox-card').hidden = !email || !(mailGroups?.length);
     byId('chat-filters-card').hidden = !chat;
-    byId('docs-card').hidden = !reading;
+    byId('docs-add-card').hidden = byId('docs-card').hidden = !reading;
+    byId('ai-recent-card').hidden = !ai;
+    renderSettingsCards(usable, offered);
+    if (ai) {
+      renderAiChats();
+      if (aiChats === null && !aiChatsError) void loadAiChats();
+    }
     byId('filters-card').hidden = byId('usage-card').hidden = !usable || selected !== 'coding';
-    if (!chat) resetNetworks();
+    // The network list is kept while Messaging is offered (Settings shows it too); a new connection reads it again.
+    if (!offered.includes('chat')) resetNetworks();
     if (!reading) resetDocs();
     if (reading) {
-      byId('docs-upload-box').hidden = !deps.readerFilesOffered();
-      sendPages.show(deps.readerPagesOffered());
+      byId('docs-upload-box').hidden = byId('docs-upload').hidden = !deps.readerFilesOffered();
       renderDocs();
       if (docs === null && !docsLoading && !docsError) void loadDocs();
     } else if (email) {
@@ -453,17 +535,40 @@ export function createPhone(deps: PhoneDeps) {
     const keyFields = {
       local: ['ollamaKey', 'aiOllamaKey'], openrouter: ['openRouterKey', 'aiKey'], gemini: ['geminiKey', 'aiGeminiKey'],
     } as const;
-    const rows = aiSettings.engines.map(engine => {
+    const settings = aiSettings;
+    if (!aiOpen) {
+      // First view: the section last opened on this phone, else the first one that needs setting up.
+      const saved = deps.phonePref('phone-ai-open') as AiEngineId;
+      const first = settings.engines.find(engine => engineProblem(engine, settings));
+      aiOpen = new Set(settings.engines.some(engine => engine.id === saved) ? [saved] : first ? [first.id] : []);
+    }
+    const rows = settings.engines.map(engine => {
       const section = el('section', 'ai-provider');
       section.dataset.engine = engine.id;
-      const controls = el('div', 'ai-provider-controls');
-      const row = el('div', 'ai-model-row');
       const name = aiEngineName(engine.id);
-      const label = el('label', 'ai-provider-label', name);
-      section.append(label, controls);
+      const open = aiOpen!.has(engine.id);
+      const controls = el('div', 'ai-provider-controls prov-b');
+      controls.id = 'ai-provider-' + engine.id;
+      controls.hidden = !open;
+      const head = el('button', 'prov-h');
+      head.type = 'button';
+      head.setAttribute('aria-expanded', String(open));
+      head.setAttribute('aria-controls', controls.id);
+      const problem = engineProblem(engine, settings);
+      head.append(el('span', 'prov-n', name), el('span', 'prov-m', engineModelText(engine)),
+        ...(problem ? [el('span', 'prov-warn', tr('aiNeedsSetup'))] : []),
+        el('span', 'tag', tr(engine.id === 'local' ? 'aiTagLocal' : 'aiTagCloud')), chevron());
+      head.addEventListener('click', () => {
+        if (aiOpen!.has(engine.id)) aiOpen!.delete(engine.id); else aiOpen!.add(engine.id);
+        const opened = aiOpen!.has(engine.id);
+        if (opened || deps.phonePref('phone-ai-open') === engine.id) void deps.setPhonePref('phone-ai-open', opened ? engine.id : '');
+        renderAiSettings();
+      });
+      section.append(head, controls);
+      const row = el('div', 'ai-model-row');
       controls.append(row);
       const select = el('select');
-      select.id = label.htmlFor = 'ai-model-' + engine.id;
+      select.id = 'ai-model-' + engine.id;
       select.setAttribute('aria-label', name + ' ' + tr('aiModel'));
       const pricing = engine.id === 'gemini' ? engine.pricing : undefined;
       const priceNote = el('p', 'note ai-gemini-price');
@@ -536,15 +641,25 @@ export function createPhone(deps: PhoneDeps) {
       const updateMode = () => {
         custom.hidden = select.value !== other;
         finder.hidden = select.value !== more;
+        // A model from the list is saved at once (as the lab's row); Other and More need Save.
+        save.hidden = select.value !== other && select.value !== more;
         if (!finder.hidden && matches.options.length === 0) searchCatalog();
         updateSave();
+        syncPickRows(body);
       };
-      select.addEventListener('change', updateMode);
+      select.addEventListener('change', () => {
+        updateMode();
+        const value = selected();
+        if (save.hidden && value && value !== engine.model) void changeAiSettings(() => api.ai.setSettings({ models: { [engine.id]: value } }));
+      });
       custom.addEventListener('input', updateSave);
       search.addEventListener('input', searchCatalog);
       matches.addEventListener('change', updateSave);
       updateMode();
-      row.append(select, custom);
+      // The model as a lab row: 'Model', the chosen one, a chevron; the list over the whole row.
+      const pick = el('label', 'row pick-row');
+      pick.append(el('span', 'row-l', tr('aiModel')), Object.assign(el('span', 'row-v'), { ariaHidden: 'true' }), chevron(), select);
+      row.append(pick, custom);
       if (catalog?.models.length) row.append(finder);
       row.append(save);
       if (engine.id !== 'local' || engine.web) {
@@ -588,6 +703,9 @@ export function createPhone(deps: PhoneDeps) {
         // The fixed mask discloses neither the key nor its length.
         key.placeholder = source ? '••••••••••••' : keyName;
         key.setAttribute('aria-label', keyName);
+        key.id = 'ai-key-' + id;
+        const keyLabel = el('label', 'ai-key-label', tr('aiKeyLabel'));
+        keyLabel.htmlFor = key.id;
         const keyRow = el('div', 'ai-key-row');
         keyRow.append(key, button(source ? 'aiReplaceKey' : 'aiSave', () => {
           const value = key.value.trim();
@@ -603,12 +721,103 @@ export function createPhone(deps: PhoneDeps) {
         const sourceNote = source === 'phone' ? tr('aiKeyFromPhone', keyName) :
           source === 'file' ? tr('aiKeyFromFile', keyName, file) : tr('aiKeyMissing', keyName);
         const creditStatus = id === 'local' && source && aiSettings?.ollamaWebNeedsCredits ? ' · ' + tr('aiOllamaNoCredits') : '';
-        controls.append(keyRow, el('p', 'note', sourceNote + creditStatus));
+        controls.append(keyLabel, keyRow, el('p', 'note', sourceNote + creditStatus));
         if (id === 'local') controls.append(el('p', 'note', tr('aiOllamaWebCost')));
       }
       return section;
     });
     body.replaceChildren(...rows);
+    syncPickRows(body);
+  }
+
+  // A section that needs the user: the engine is missing, its key is missing (OpenRouter, Gemini), its
+  // model was refused, or Ollama's web search is out of credits.
+  function engineProblem(engine: AiEngine, settings: AiSettings) {
+    const keyed = engine.id === 'openrouter' || engine.id === 'gemini';
+    return !engine.available || (keyed && !settings.keySources[engine.id as 'openrouter' | 'gemini']) ||
+      !!engine.unavailableModels?.includes(engine.model) ||
+      (engine.id === 'local' && !!settings.ollamaWebNeedsCredits && engine.webEnabled !== false);
+  }
+  function engineModelText(engine: AiEngine) {
+    if (!engine.model) return tr('aiPickModel');
+    if (engine.id === 'codex' && engine.model === 'auto') return tr('aiCodexAuto');
+    if (engine.id === 'openrouter') return aiRouterCatalog?.models.find(model => model.id === engine.model)?.name ?? engine.model;
+    return engine.model;
+  }
+  function chevron() {
+    const mark = el('span', 'chev');
+    mark.setAttribute('aria-hidden', 'true');
+    return mark;
+  }
+
+  // ---- Settings cards that follow the bridge: Email accounts, Messaging networks ----
+  function renderSettingsCards(usable: boolean, offered: readonly GlassModule[]) {
+    byId('mail-accounts-card').hidden = !usable || !offered.includes('email');
+    byId('chat-settings-card').hidden = !usable || !offered.includes('chat');
+    if (byId('page-settings').hidden) return;
+    if (!byId('mail-accounts-card').hidden) {
+      renderMailAccounts();
+      if (mailAccounts === null && !mailAccountsLoading) void loadMailAccounts();
+    }
+    if (!byId('chat-settings-card').hidden) {
+      renderNetworks();
+      if (!networkCatalog && !networkRequest && !networkError) loadNetworks();
+    }
+  }
+
+  async function loadMailAccounts() {
+    const usable = lastConnection.state === 'connected' || lastConnection.state === 'demo';
+    if (!usable || !deps.modules().offered.includes('email')) return;
+    const request = ++mailAccountsRequest;
+    mailAccountsLoading = true;
+    try {
+      const list = await deps.mailAccounts();
+      if (request === mailAccountsRequest) { mailAccounts = Array.isArray(list) ? list : []; mailAccountsError = ''; }
+    } catch (e) {
+      if (request === mailAccountsRequest) { mailAccounts = []; mailAccountsError = (e as Error).message || tr('mailUnavailable'); }
+    } finally {
+      if (request === mailAccountsRequest) { mailAccountsLoading = false; renderMailAccounts(); }
+    }
+  }
+
+  // Each mailbox: the address, Gmail or IMAP, its state; the choice is the mailbox the glasses show.
+  function renderMailAccounts() {
+    const list = byId('mail-accounts-list');
+    if (mailAccounts === null) { list.replaceChildren(el('p', 'muted', tr('refreshing'))); return; }
+    if (!mailAccounts.length) { list.replaceChildren(el('p', 'muted', mailAccountsError || tr('mailNoAccounts'))); return; }
+    const current = deps.mailAccount() ?? mailAccounts[0]?.id;
+    list.replaceChildren(...mailAccounts.flatMap(account => {
+      const row = choice('mail-settings-account', accountName(account), account.id === current,
+        async () => { await deps.selectMailAccount(account.id); renderMailAccounts(); renderMail(); }, providerTag(account));
+      const state = el('span', `account-state${account.ok ? '' : ' bad'}`, account.ok ? tr('mailAccountOk')
+        : account.error === 'auth' ? tr('mailNeedsSignIn', account.id) : tr('mailAccountError', account.error || 'network'));
+      return [row, state];
+    }));
+  }
+
+  // ---- Home > AI Chat > Recent chats ----
+  async function loadAiChats() {
+    const request = ++aiChatsRequest;
+    try {
+      const list = await deps.aiChats();
+      if (request === aiChatsRequest) { aiChats = Array.isArray(list) ? list : []; aiChatsError = ''; }
+    } catch (e) {
+      if (request === aiChatsRequest) { aiChats = []; aiChatsError = aiError((e as Error).message); }
+    } finally {
+      if (request === aiChatsRequest) renderAiChats();
+    }
+  }
+  function renderAiChats() {
+    const list = byId('ai-recent-list');
+    if (aiChats === null) { list.replaceChildren(el('p', 'muted', tr('refreshing'))); return; }
+    if (!aiChats.length) { list.replaceChildren(el('p', 'muted', aiChatsError || tr('aiNoChats'))); return; }
+    list.replaceChildren(...aiChats.slice(0, 8).map(chat => {
+      const row = el('button', 'row pick-row');
+      row.type = 'button';
+      row.append(el('span', 'row-l', chat.title || tr('aiChatUntitled')), el('span', 'row-v', aiEngineName(chat.engine)), chevron());
+      row.addEventListener('click', () => { void deps.openAiChat(chat.id); });
+      return row;
+    }));
   }
 
   function resetNetworks() {
@@ -628,15 +837,19 @@ export function createPhone(deps: PhoneDeps) {
     networkRequest = request;
   }
 
+  // Home > Networks and Settings > Messaging networks show the same choices (both screens save them).
   function renderNetworks() {
-    // Hidden when the bridge PC has no local translation model.
-    byId('chat-translation').replaceChildren(...(deps.chatTranslateAvailable()
-      ? [checkbox(tr('chatTranslateEnglish'), deps.chatTranslate(), () => deps.setChatTranslation(!deps.chatTranslate()))]
-      : [el('p', 'muted', tr('chatTranslateUnavailable'))]));
-    const networks = networkCatalog ?? [];
-    const rows = networks.map(name => checkbox(name, deps.chatNetworkSelected(name), () => deps.toggleChatNetwork(name, networks)));
-    byId('chat-network-list').replaceChildren(...(rows.length ? rows :
-      [el('p', 'muted', tr(networkError ? 'chatUnavailable' : networkCatalog ? 'chatNoNetworks' : 'refreshing'))]));
+    for (const [listId, translateId] of [['chat-network-list', 'chat-translation'], ['chat-settings-list', 'chat-settings-translation']] as const) {
+      // Hidden when the bridge PC has no local translation model.
+      byId(translateId).replaceChildren(...(deps.chatTranslateAvailable()
+        ? [switchRow(tr('translateEnglishSwitch'), deps.chatTranslate(), () => deps.setChatTranslation(!deps.chatTranslate()).then(renderNetworks)),
+          el('p', 'note', tr('translateNote'))]
+        : [el('p', 'muted', tr('chatTranslateUnavailable'))]));
+      const networks = networkCatalog ?? [];
+      const rows = networks.map(name => checkbox(name, deps.chatNetworkSelected(name), () => deps.toggleChatNetwork(name, networks).then(renderNetworks)));
+      byId(listId).replaceChildren(...(rows.length ? rows :
+        [el('p', 'muted', tr(networkError ? 'chatUnavailable' : networkCatalog ? 'chatNoNetworks' : 'refreshing'))]));
+    }
   }
 
   // ---- Reader card ----
@@ -716,7 +929,12 @@ export function createPhone(deps: PhoneDeps) {
       const title = el('button', `doc-title doc-open${item.opened ? '' : ' unread'}`, readerTitle(item));
       title.type = 'button';
       title.addEventListener('click', () => { void openOnGlasses(item); });
-      row.append(title);
+      // The title line: the title, and Delete as a trash icon at its right end, apart from the action row
+      // (2026-12-01: with Delete in it the row did not fit one line at 360 px; a destructive button away
+      // from the conversion pills is also harder to tap by mistake). Delete still asks Yes/No.
+      const head = el('div', 'doc-head');
+      head.append(title);
+      row.append(head);
       const state = docState(item);
       const engine = item.engine && item.status !== 'waiting' ? engineName(item.engine) : '';
       row.append(el('div', 'muted', [readerKindLabel(item.kind), chatTime(item.addedAt), engine, state].filter(Boolean).join(' · ')));
@@ -741,29 +959,39 @@ export function createPhone(deps: PhoneDeps) {
         row.append(el('p', 'muted', note), actions);
         return row;
       }
-      const actions = el('div', 'doc-actions');
-      // A PDF waiting for a choice (2026-11-30, 'Ask each time'): one button per engine the bridge offers,
-      // local first, each saying where it runs ('Claude · cloud: Anthropic'); a tap converts at once, as
-      // on the glasses' choice page. Then Delete.
-      if (item.status === 'waiting') {
-        for (const engine of deps.readerChoices(item)) {
-          const button = el('button', 'doc-choice', choiceLabel(engine));
-          button.type = 'button';
-          button.addEventListener('click', () => { void act(item, engine); });
-          actions.append(button);
-        }
-      }
-      // A link's Fetch again (and Save to Wayback when it failed) first, then a PDF's engines, Delete.
-      const choices: DocAction[] = item.status === 'waiting' ? ['delete'] : [...deps.readerLinkActions(item), ...deps.readerChoices(item), 'delete'];
-      for (const action of choices) {
-        const button = el('button', '', actionLabel(action));
+      // One action row (Eugene, 2026-12-01: "convert these buttons to one row ... you only need the 'convert w'
+      // once ... you don't need to write cloud for Claude and codex"): a link's Fetch again / Save to
+      // Wayback…, then 'Convert:' and a short pill per engine the bridge offers (local ones say so). One line
+      // at 360 px for up to three engines in all nine languages; all four wrap once
+      // (tests/phone-style.test.mjs counts the lines). Each pill's accessible name is the full action
+      // ('Convert with Claude (cloud)').
+      const actions = el('div', 'doc-actions doc-row');
+      const waiting = item.status === 'waiting';
+      const engines = deps.readerChoices(item);
+      const pill = (text: string, name: string, run: () => void) => {
+        const button = el('button', 'doc-pill', text);
         button.type = 'button';
-        button.addEventListener('click', () => {
-          if (asksFirst(action)) { confirming = { id: item.id, action }; renderDocs(); }
-          else void act(item, action);
-        });
+        button.setAttribute('aria-label', name);
+        button.addEventListener('click', run);
         actions.append(button);
-      }
+      };
+      // A waiting PDF converts at once on a tap (the choice it waited for); a converted one asks first for
+      // Claude and Codex, as before.
+      const ask = (action: DocAction) => () => {
+        if (!waiting && asksFirst(action)) { confirming = { id: item.id, action }; renderDocs(); }
+        else void act(item, action);
+      };
+      for (const action of waiting ? [] : deps.readerLinkActions(item)) pill(actionLabel(action), actionLabel(action), ask(action));
+      if (engines.length) actions.append(el('span', 'doc-label', tr('docConvertLabel')));
+      for (const engine of engines) pill(engineShort(engine), waiting ? choiceLabel(engine) : actionLabel(engine), ask(engine));
+      const trash = el('button', 'icon-btn doc-delete');
+      trash.type = 'button';
+      trash.innerHTML = TRASH_SVG; // static markup
+      trash.setAttribute('aria-label', actionLabel('delete'));
+      trash.title = actionLabel('delete');
+      trash.addEventListener('click', () => { confirming = { id: item.id, action: 'delete' }; renderDocs(); });
+      head.append(trash);
+      if (!actions.children.length) return row;
       row.append(actions);
       return row;
     }));
@@ -808,17 +1036,29 @@ export function createPhone(deps: PhoneDeps) {
     }
   }
 
-  function checkbox(label: string, checked: boolean, onChange: () => Promise<void>) {
+  function checkbox(label: string, checked: boolean, onChange: () => Promise<void>, count?: number | string) {
     const wrap = el('label', 'check');
     const box = el('input');
     box.type = 'checkbox';
     box.checked = checked;
     box.addEventListener('change', () => { void onChange(); });
     wrap.append(box, el('span', '', label));
+    if (count !== undefined && count !== '') wrap.append(el('span', 'check-n', String(count)));
     return wrap;
   }
 
-  function choice(name: string, label: string, checked: boolean, onChange: () => Promise<void>) {
+  function switchRow(label: string, checked: boolean, onChange: () => Promise<unknown>) {
+    const wrap = el('label', 'check');
+    const box = el('input');
+    box.type = 'checkbox';
+    box.setAttribute('role', 'switch');
+    box.checked = checked;
+    box.addEventListener('change', () => { void onChange(); });
+    wrap.append(box, el('span', '', label));
+    return wrap;
+  }
+
+  function choice(name: string, label: string, checked: boolean, onChange: () => Promise<void>, tag = '') {
     const wrap = el('label', 'check');
     const input = el('input');
     input.type = 'radio';
@@ -826,6 +1066,7 @@ export function createPhone(deps: PhoneDeps) {
     input.checked = checked;
     input.addEventListener('change', () => { if (input.checked) void onChange(); });
     wrap.append(input, el('span', '', label));
+    if (tag) wrap.append(el('span', 'tag', tag));
     return wrap;
   }
 
@@ -837,17 +1078,19 @@ export function createPhone(deps: PhoneDeps) {
     // One mailbox at a time: a choice per address (two or more mailboxes), and the labels of the
     // chosen one below. The glasses toggle the same choice from the row under row 0.
     const groups = mailGroups ?? [];
-    const accounts = byId('mail-account-filter');
-    accounts.hidden = groups.length < 2;
+    const email = (lastConnection.state === 'connected' || lastConnection.state === 'demo') && deps.modules().selected === 'email';
+    byId('mailbox-card').hidden = !email || !groups.length;
     byId('mail-account-list').replaceChildren(...groups.map(({ account }) =>
-      choice('mail-account', accountName(account), account.id === currentAccount, async () => { await deps.selectMailAccount(account.id); })));
+      choice('mail-account', accountName(account), account.id === currentAccount || groups.length === 1,
+        async () => { await deps.selectMailAccount(account.id); renderMailAccounts(); }, providerTag(account))));
+    byId<HTMLInputElement>('mail-label-search').placeholder = tr('labelsPlaceholder');
     const rows = groups.filter(({ account }) => groups.length < 2 || account.id === currentAccount).flatMap(({ account, labels }) => {
       const visible = labels.filter(label => matchesMailLabel(mailLabelName(label), query));
       if (query && !visible.length) return [];
-      return [el('h5', 'section', accountName(account)), ...(!account.ok ? [el('p', 'muted', tr('mailUnavailable'))] : []),
+      return [...(!account.ok ? [el('p', 'muted', tr('mailUnavailable'))] : []),
         ...visible.map(label => {
           const key = `${account.id}:${label.id}`;
-          return checkbox(`${mailLabelName(label)} (${mailLabelUnread(label)})`, chosen.has(key), async () => { await deps.toggleMailLabel(key); });
+          return checkbox(mailLabelName(label), chosen.has(key), async () => { await deps.toggleMailLabel(key); }, mailLabelUnread(label));
         })];
     });
     list.replaceChildren(...(rows.length ? rows : [el('p', 'muted', mailError ? tr('mailUnavailable') : mailGroups ? tr('mailNoMatches') : tr('refreshing'))]));
@@ -879,19 +1122,22 @@ export function createPhone(deps: PhoneDeps) {
       return option;
     }));
     const chosen = hermes ? f.hermes : f.orca;
-    byId('ws-label').textContent = hermes ? tr('filterWorkspaceHermes') : tr('filterWorkspace');
-    byId('ws-toggle').textContent = workspaceSummary(chosen, names);
+    byId('ws-label').textContent = hermes ? tr('workspaceHermesLabel') : tr('workspaceLabel');
+    byId('ws-summary').textContent = workspaceSummary(chosen, names);
     byId('ws-toggle').setAttribute('aria-expanded', String(workspacesOpen));
+    syncPickRows();
     const list = byId('ws-list');
     list.hidden = !workspacesOpen;
     if (!workspacesOpen) return;
+    // Sessions per workspace under the Sessions setting, as the lab shows them on the right.
+    const inWorkspace = (id: string) => shown.filter(t => t.workspaceId === id && (hermes ? t.agent === 'hermes' : t.agent !== 'hermes')).length;
     const save = (value: Set<string> | null) => async () => { await deps.setWorkspaces(hermes, value); renderFilters(); };
     const sections = workspaceSections(threads, catalog, hermes, chosen, names, f.origin);
     list.replaceChildren(
       checkbox(tr('allWorkspaces'), chosen === null, save(null)),
       ...sections.flatMap(section => [
         ...(section.title ? [el('div', 'section', section.title)] : []),
-        ...section.rows.map(([id, name]) => checkbox(name, !!chosen?.has(id), () => save(toggleWorkspace(deps.filters()[hermes ? 'hermes' : 'orca'], id))())),
+        ...section.rows.map(([id, name]) => checkbox(name, !!chosen?.has(id), () => save(toggleWorkspace(deps.filters()[hermes ? 'hermes' : 'orca'], id))(), inWorkspace(id))),
       ]),
     );
   }
@@ -913,7 +1159,7 @@ export function createPhone(deps: PhoneDeps) {
         const limit = v[key] as UsageLimit;
         const percent = Math.max(0, Math.min(100, Math.round(limit.usedPercent * 10) / 10));
         const line = el('div', 'limit');
-        line.append(el('span', 'pct', `${percent}%`), el('span', 'muted', tr('usageLimitLine', tr(label), formatReset(limit, mode))));
+        line.append(el('span', 'pct', `${percent}%`), el('span', 'meter-l', tr(label)), el('span', 'meter-r', formatReset(limit, mode)));
         const bar = el('div', 'bar');
         const fill = el('div', 'fill');
         fill.style.width = `${percent}%`;
@@ -928,5 +1174,5 @@ export function createPhone(deps: PhoneDeps) {
   // Absolute (time remaining) changes every minute; nothing else needs a timer.
   setInterval(() => { if (deps.resetMode() === 'absolute') renderUsage(); }, 60000);
 
-  return { connection, load, render, retranslate, refreshLabels, refreshDocs };
+  return { connection, load, render, retranslate, refreshLabels, refreshDocs, refreshAiChats: () => { aiChats = null; aiChatsError = ''; render(); } };
 }

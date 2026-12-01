@@ -716,11 +716,14 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
       await warm(list.map(a => a.health), Date.now() + coldWaitMs);
       // The address names the mailbox on the glasses and the phone. This route sits behind the
       // bearer token and the private-host gate, like the mail itself.
+      // provider (2026-12-01): the phone's Email accounts card names Gmail or IMAP.
+      const providerOf = id => config.accounts.find(account => account.id === id)?.provider === 'imap' ? 'imap' : 'gmail';
       return list.map(({ id, short, address, health }) => {
+        const provider = providerOf(id);
         try {
-          return health.read() ? { id, short, address, ok: true } : { id, short, address, ok: false, error: 'network' };
+          return health.read() ? { id, short, address, ok: true, provider } : { id, short, address, ok: false, error: 'network', provider };
         } catch (error) {
-          return { id, short, address, ok: false, error: publicError(error) };
+          return { id, short, address, ok: false, error: publicError(error), provider };
         }
       });
     },

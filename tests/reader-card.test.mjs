@@ -33,6 +33,7 @@ function phoneModule(document, timers, fakeApi = {}) {
     './reader-module': load('reader-module.ts', { TextEncoder, require: name => ({ './i18n': i18n, './api': api, './chat': chat, './session-list': list })[name] }),
     './reader-send': load('reader-send.ts', { document, navigator: {}, require: () => i18n }),
     './ai-chat': load('ai-chat.ts', { require: () => i18n }),
+    './pick-rows': load('pick-rows.ts', { document }),
   };
   return load('phone.ts', { document, navigator: {}, window: document.defaultView, TextEncoder,
     HTMLInputElement: document.defaultView.HTMLInputElement,
@@ -83,7 +84,8 @@ function card({ items = [doc({ id: 'doc-handbook', title: 'Trail handbook' }), d
   phone.connection({ state: 'connected', ms: 10 });
   const rows = () => [...document.querySelectorAll('#docs-list .doc')];
   const row = title => rows().find(r => r.querySelector('.doc-title')?.textContent === title);
-  const button = (r, label) => [...r.querySelectorAll('button')].find(b => b.textContent === label);
+  // A button by its text, or by its accessible name (the trash icon, the short engine pills; 2026-12-01).
+  const button = (r, label) => [...r.querySelectorAll('button')].find(b => b.textContent === label || b.getAttribute('aria-label') === label);
   const click = node => node.dispatchEvent(new document.defaultView.Event('click'));
   return { document, phone, timers, calls, items, rows, row, button, click, status: () => document.getElementById('docs-status').textContent };
 }
@@ -105,16 +107,18 @@ test('the phone Email filter displays and searches localized category names and 
       toggleMailLabel: async id => { toggled.push(id); },
     } });
     await c.phone.refreshLabels();
-    const rows = () => [...c.document.querySelectorAll('#mail-label-list label')];
-    assert.deepEqual(rows().map(row => row.textContent), ['Inbox (4)', 'Réseaux sociaux (—)', 'Field notes (0)']);
+    // A label row: its name, then its unread count on the right (style lab).
+    const rows = () => [...c.document.querySelectorAll('#mail-label-list label')]
+      .map(row => Object.assign(row, { shown: `${row.querySelector('span').textContent} (${row.querySelector('.check-n').textContent})` }));
+    assert.deepEqual(rows().map(row => row.shown), ['Inbox (4)', 'Réseaux sociaux (—)', 'Field notes (0)']);
     unreadPending = false;
     c.timers.findLast(timer => timer.delay === 2000).fn();
     await settle();
-    assert.deepEqual(rows().map(row => row.textContent), ['Inbox (4)', 'Réseaux sociaux (5000+)', 'Field notes (0)']);
+    assert.deepEqual(rows().map(row => row.shown), ['Inbox (4)', 'Réseaux sociaux (5000+)', 'Field notes (0)']);
     const search = c.document.getElementById('mail-label-search');
     search.value = 'Réseaux';
     search.dispatchEvent(new c.document.defaultView.Event('input'));
-    assert.deepEqual(rows().map(row => row.textContent), ['Réseaux sociaux (5000+)']);
+    assert.deepEqual(rows().map(row => row.shown), ['Réseaux sociaux (5000+)']);
     const box = rows()[0].querySelector('input');
     assert.equal(box.checked, true);
     box.checked = false;
@@ -176,8 +180,10 @@ test('AI Chat Settings offers selects, honors saved and custom models, and masks
   assert.equal(options('codex')[1].textContent, 'fixture-codex · last attempt rejected');
   assert.equal(byEngine('codex').value, 'fixture-codex');
   assert.match(panel.textContent, /Codex account may not have access/);
+  // A model from the list is saved at once (style lab row); Save shows only for Other… and More.
+  assert.equal(c.button(byEngine('local').closest('.ai-model-row'), 'Save').hidden, true);
   byEngine('local').value = 'fixture:64k';
-  c.click(c.button(byEngine('local').parentElement, 'Save'));
+  emit(byEngine('local'), 'change');
   await settle();
   c.click(c.button(panel, 'Load Cursor models'));
   await settle();
@@ -197,14 +203,14 @@ test('AI Chat Settings offers selects, honors saved and custom models, and masks
   assert.deepEqual([...matches.querySelectorAll('option')].map(option => option.value), ['', 'mistral/other']);
   matches.value = 'mistral/other';
   emit(matches, 'change');
-  c.click(c.button(byEngine('openrouter').parentElement, 'Save'));
+  c.click(c.button(byEngine('openrouter').closest('.ai-model-row'), 'Save'));
   await settle();
   assert.equal(byEngine('openrouter').value, 'mistral/other');
   byEngine('openrouter').value = ':other';
   emit(byEngine('openrouter'), 'change');
   customField('openrouter').value = 'fixture/model';
   emit(customField('openrouter'), 'input');
-  c.click(c.button(byEngine('openrouter').parentElement, 'Save'));
+  c.click(c.button(byEngine('openrouter').closest('.ai-model-row'), 'Save'));
   await settle();
   assert.equal(byEngine('openrouter').value, ':other');
   assert.equal(customField('openrouter').value, 'fixture/model');
@@ -237,7 +243,7 @@ test('AI Chat Settings offers selects, honors saved and custom models, and masks
   await settle();
   assert.deepEqual(optionIds('gemini'), ['gemini-flash-latest', 'gemini-fixture', ':other']);
   byEngine('gemini').value = 'gemini-fixture';
-  c.click(c.button(byEngine('gemini').parentElement, 'Save'));
+  emit(byEngine('gemini'), 'change');
   await settle();
   key = keyField('Gemini API key');
   key.value = 'fixture-gemini-secret';
@@ -324,7 +330,7 @@ test('AI Chat groups controls, keys and pricing under their provider and keeps a
     ['openrouter', 'OpenRouter'], ['gemini', 'Gemini']]) {
     const provider = section(id);
     assert.equal(provider.children.length, 2);
-    assert.equal(provider.children[0].textContent, name);
+    assert.equal(provider.children[0].querySelector('.prov-n').textContent, name);
     const controls = provider.children[1];
     assert.ok(controls.querySelector(`#ai-model-${id}`));
     assert.ok(controls.querySelector('.ai-web-switch input[role=switch]'));
@@ -352,18 +358,58 @@ test('AI Chat groups controls, keys and pricing under their provider and keeps a
   assert.match(gemini.querySelector('.ai-gemini-price').textContent, /\$3\.00 \/ \$15\.00 per 1M tokens/);
 });
 
-test('AI provider grid reserves the same left column and aligns switches at 360 and 412 px', () => {
-  // D Lens (2026-12-01): the page font is HD Mono, 0.6 em a character at 14.5 px (--s2), so the name
-  // column is 11 characters (11ch) wide; the card has 12 px padding and no border.
-  const px = 14.5, width = text => [...text].length * 0.6 * px;
-  const left = 11 * 0.6 * px, gap = 8;
-  assert.match(INDEX, /#ai-settings \.ai-provider \{[^}]*grid-template-columns: 11ch minmax\(0, 1fr\); gap: 8px/);
-  assert.match(INDEX, /#ai-settings \.ai-provider-label \{[^}]*font-size: var\(--s2\)/);
-  assert.match(INDEX, /#ai-settings \.ai-model-row, #ai-settings \.ai-key-row \{[^}]*flex-wrap: wrap/);
-  assert.match(INDEX, /#ai-settings \.ai-model-row > select \{[^}]*flex: 1 1 180px/);
+test('AI Chat sections fold (style lab): name, model, local or cloud, a chevron; the header fits at 360 px in nine languages', () => {
+  // HD Mono: 0.6 em a Latin character; CJK and Hangul 1 em. Name at --s2 (14.5 px), the rest at --s1 (12 px).
+  const width = (text, px) => [...text].reduce((sum, ch) => sum + (/[⺀-￿]/u.test(ch) ? 1 : 0.6) * px, 0);
+  assert.match(INDEX, /\.prov-h \{\s*display: flex; align-items: center; gap: 8px; width: 100%; min-height: var\(--row\);/);
+  assert.match(INDEX, /\.prov-m \{ flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;/);
   assert.match(INDEX, /#ai-settings \.ai-web-switch \{[^}]*padding: 0/);
-  for (const name of ['Ollama', 'Claude', 'Codex', 'Cursor', 'OpenRouter', 'Gemini']) assert.ok(width(name) <= left, name);
-  for (const viewport of [360, 412]) assert.ok(viewport - 24 - 24 - left - gap >= 180, `${viewport} px`);
+  const inner = 360 - 2 * 12 - 2 * 12;
+  for (const lang of i18n.LANGS) {
+    const d = i18n.dictionaryFor(lang);
+    for (const name of ['Ollama', 'Claude', 'Codex', 'Cursor', 'OpenRouter', 'Gemini']) {
+      const tag = name === 'Ollama' ? d.aiTagLocal : d.aiTagCloud;
+      // Name, the warning, the tag (8 px padding, 1 px border each side), the chevron, three 8 px gaps;
+      // the model text takes what is left (and shortens with an ellipsis).
+      const fixed = width(name, 14.5) + width(d.aiNeedsSetup, 12) + width(tag, 12) + 18 + 20 + 4 * 8;
+      assert.ok(fixed <= inner, `${lang} ${name}: ${fixed.toFixed(1)} of ${inner}`);
+    }
+  }
+});
+
+test('AI Chat sections: closed but the last opened (remembered on the phone), else the first that needs setting up', async () => {
+  const engines = [
+    { id: 'local', model: 'fixture:32k', models: ['fixture:32k'], available: true },
+    { id: 'claude', model: 'sonnet', models: ['sonnet'], available: true },
+    { id: 'openrouter', model: '', models: [], available: false },
+    { id: 'gemini', model: 'gemini-flash-latest', models: [], available: true },
+  ];
+  const fakeApi = { ai: { settings: async () => ({ engines, keySources: { openrouter: null, gemini: 'file', local: null } }) } };
+  const open = c => [...c.document.querySelectorAll('.ai-provider')].filter(s => !s.querySelector('.prov-b').hidden).map(s => s.dataset.engine);
+  // Nothing saved: OpenRouter (no key, no model) is open and says it needs setting up.
+  const saved = [];
+  let pref = '';
+  const c = card({ extra: { aiSupported: () => true, updateAiEngines: () => {}, phonePref: () => pref,
+    setPhonePref: async (key, value) => { saved.push([key, value]); pref = value; } }, fakeApi });
+  c.click(c.document.getElementById('tab-settings'));
+  await settle();
+  assert.deepEqual(open(c), ['openrouter']);
+  const head = id => c.document.querySelector(`.ai-provider[data-engine="${id}"] .prov-h`);
+  assert.equal(head('openrouter').getAttribute('aria-expanded'), 'true');
+  assert.match(head('openrouter').textContent, /^OpenRouter.*Needs setup.*cloud$/);
+  assert.match(head('local').textContent, /^Ollamafixture:32k.*local$/);
+  // Opening Claude remembers it; closing it forgets it.
+  c.click(head('claude'));
+  assert.deepEqual(open(c), ['claude', 'openrouter']);
+  assert.deepEqual(saved, [['phone-ai-open', 'claude']]);
+  c.click(head('claude'));
+  assert.deepEqual(saved.at(-1), ['phone-ai-open', '']);
+  // A later start with Gemini remembered opens Gemini only.
+  pref = 'gemini';
+  const later = card({ extra: { aiSupported: () => true, updateAiEngines: () => {}, phonePref: () => pref, setPhonePref: async () => {} }, fakeApi });
+  later.click(later.document.getElementById('tab-settings'));
+  await settle();
+  assert.deepEqual(open(later), ['gemini']);
 });
 
 test('Delete on the phone asks Yes/No in place (the Recycle Bin named for a PC file); No keeps it; Yes deletes and reads the list again', async () => {
@@ -542,17 +588,131 @@ test('a waiting PDF on the phone: Waiting for a choice and one button per engine
   await settle();
   const meta = title => c.row(title).querySelector('div.muted').textContent;
   assert.match(meta('Ferry timetable'), / · Waiting for a choice$/);
-  assert.deepEqual([...c.row('Ferry timetable').querySelectorAll('button:not(.doc-title)')].map(b => b.textContent),
-    ['Marker · local, free', 'Text layer · local, free', 'Claude · cloud: Anthropic', 'Delete']);
+  // One row (2026-12-01): 'Convert:', short pills (the full choice as each one's name); Delete is a trash
+  // icon at the right end of the title line.
+  const pills = title => [...c.row(title).querySelectorAll('.doc-row button')].map(b => [b.textContent, b.getAttribute('aria-label')]);
+  assert.equal(c.row('Ferry timetable').querySelector('.doc-row .doc-label').textContent, 'Convert:');
+  assert.deepEqual(pills('Ferry timetable'), [['Marker (local)', 'Marker · local, free'], ['Text (local)', 'Text layer · local, free'],
+    ['Claude', 'Claude · cloud: Anthropic']]);
+  const trash = c.row('Ferry timetable').querySelector('.doc-head .doc-delete');
+  assert.ok(trash.querySelector('svg'), 'a trash icon');
+  assert.equal(trash.getAttribute('aria-label'), 'Delete');
   // Where each document was converted, and which engine converts one now.
   assert.match(meta('Harbour report'), / · Claude \(cloud\)$/);
   assert.match(meta('Pier notes'), / · Converting with Codex \(cloud\)…$/);
-  // A converted PDF: 'Convert with ... (local)' buttons, as before.
-  assert.deepEqual([...c.row('Harbour report').querySelectorAll('button:not(.doc-title)')].map(b => b.textContent),
-    ['Convert with Marker (local)', 'Convert with text layer (local)', 'Delete']);
+  // A converted PDF: the same row; each pill's name is the full action.
+  assert.deepEqual(pills('Harbour report'), [['Marker (local)', 'Convert with Marker (local)'], ['Text (local)', 'Convert with text layer (local)']]);
   // The cloud choice of a waiting PDF converts at once: the button says where it goes.
   c.click(c.button(c.row('Ferry timetable'), 'Claude · cloud: Anthropic'));
   await settle();
   assert.deepEqual(c.calls.convert, [['doc-wait', 'claude']]);
   assert.equal(c.status(), 'Converting with Claude (cloud)…');
+});
+
+// ---- D Lens parity with the style lab (2026-12-01): the phone page's other cards ----
+const listApi = { threads: async () => [], workspaces: async () => [], usage: async () => ({}) };
+// What the Coding cards read (they render whenever the module is not Email, Messaging or Reader).
+const codingDeps = { filters: () => ({ origin: 'all', provider: 'all', orca: null, hermes: null }), resetMode: () => 'computer', agentName: id => id };
+
+test('module tabs carry the lab icon above each name; the connection row says Connected to your PC, the round trip on the right', async () => {
+  const c = card({ extra: { modules: () => ({ offered: ['coding', 'email', 'chat', 'reader', 'ai'], selected: 'reader' }) } });
+  await settle();
+  const tabs = [...c.document.querySelectorAll('#module-switch .mod')];
+  assert.deepEqual(tabs.map(tab => tab.querySelector('span').textContent), ['Coding', 'Email', 'Messaging', 'Reader', 'AI Chat']);
+  assert.ok(tabs.every(tab => tab.querySelector('svg[aria-hidden="true"]')), 'an icon in each tab');
+  assert.deepEqual(tabs.map(tab => tab.getAttribute('aria-pressed')), ['false', 'false', 'false', 'true', 'false']);
+  assert.equal(c.document.getElementById('conn-text').textContent, 'Connected to your PC');
+  assert.equal(c.document.getElementById('conn-meta').textContent, '10 ms');
+  c.phone.connection({ state: 'demo' });
+  assert.equal(c.document.getElementById('conn-text').textContent, 'Demo: sample data');
+  assert.ok(c.document.getElementById('conn-text').classList.contains('chip'), 'demo as a lens chip');
+  assert.equal(c.document.getElementById('conn-meta').textContent, '');
+});
+
+test('Settings > Email accounts: each mailbox with Gmail or IMAP, its state, the sign-in command; the choice is the glasses mailbox', async () => {
+  const chosen = [];
+  let current = 'work';
+  const accounts = [{ id: 'work', short: 'W', address: 'work@example.com', ok: true, provider: 'gmail' },
+    { id: 'home', short: 'H', address: 'home@example.org', ok: false, error: 'auth', provider: 'gmail' },
+    { id: 'club', short: 'C', address: 'club@example.net', ok: false, error: 'network', provider: 'imap' }];
+  const c = card({ extra: { ...codingDeps, modules: () => ({ offered: ['coding', 'email'], selected: 'coding' }), mailAccounts: async () => accounts,
+    mailAccount: () => current, selectMailAccount: async id => { chosen.push(id); current = id; }, mailLabels: async () => [] }, fakeApi: listApi });
+  assert.equal(c.document.getElementById('mail-accounts-card').hidden, false);
+  c.click(c.document.getElementById('tab-settings'));
+  await settle();
+  const rows = [...c.document.querySelectorAll('#mail-accounts-list label.check')];
+  assert.deepEqual(rows.map(row => [row.querySelector('span').textContent, row.querySelector('.tag').textContent, row.querySelector('input').checked]),
+    [['work@example.com', 'Gmail', true], ['home@example.org', 'Gmail', false], ['club@example.net', 'IMAP', false]]);
+  const states = [...c.document.querySelectorAll('#mail-accounts-list .account-state')].map(node => node.textContent);
+  assert.deepEqual(states, ['Signed in', 'Needs sign-in. On your PC, in the HUD Desk folder, run: npm run mail:connect -- --account home', 'Unavailable: network']);
+  // The add hint is a dictionary text (main.ts applyPage fills data-i18n).
+  assert.ok(c.document.querySelector('#mail-accounts-card [data-i18n="mailAddHint"]'));
+  assert.match(i18n.dictionaryFor('en').mailAddHint, /npm run mail:connect -- --account &lt;name&gt;/);
+  const box = rows[2].querySelector('input');
+  box.checked = true;
+  box.dispatchEvent(new c.document.defaultView.Event('change'));
+  await settle();
+  assert.deepEqual(chosen, ['club']);
+  // Without Email on the bridge the card stays hidden.
+  const plain = card();
+  assert.equal(plain.document.getElementById('mail-accounts-card').hidden, true);
+});
+
+test('Home > AI Chat lists recent chats with their engine; a tap opens one on the glasses', async () => {
+  const opened = [];
+  const c = card({ extra: { ...codingDeps, modules: () => ({ offered: ['coding', 'ai'], selected: 'ai' }),
+    aiChats: async () => [{ id: 'a1', title: 'Weekend plan', engine: 'claude', model: 'sonnet', item: null, updatedAt: 1 },
+      { id: 'a2', title: '', engine: 'local', model: 'fixture', item: null, updatedAt: 0 }],
+    openAiChat: async id => { opened.push(id); } }, fakeApi: listApi });
+  await settle();
+  assert.equal(c.document.getElementById('ai-recent-card').hidden, false);
+  const rows = [...c.document.querySelectorAll('#ai-recent-list .pick-row')];
+  assert.deepEqual(rows.map(row => row.querySelector('.row-l').textContent), ['Weekend plan', 'Untitled chat']);
+  assert.equal(rows[0].querySelector('.row-v').textContent, 'Claude');
+  c.click(rows[0]);
+  await settle();
+  assert.deepEqual(opened, ['a1']);
+  assert.equal(c.document.getElementById('docs-card').hidden, true);
+});
+
+test('Settings > Messaging networks shows the same networks and Translate switch as Home', async () => {
+  const toggled = [];
+  const c = card({ extra: { ...codingDeps, modules: () => ({ offered: ['coding', 'chat'], selected: 'coding' }), chatNetworks: async () => ['Signal', 'WhatsApp'],
+    chatNetworkSelected: name => name === 'Signal', toggleChatNetwork: async name => { toggled.push(name); },
+    chatTranslateAvailable: () => true, chatTranslate: () => false, setChatTranslation: async () => {} }, fakeApi: listApi });
+  c.click(c.document.getElementById('tab-settings'));
+  await settle();
+  assert.equal(c.document.getElementById('chat-settings-card').hidden, false);
+  const rows = [...c.document.querySelectorAll('#chat-settings-list label.check')];
+  assert.deepEqual(rows.map(row => [row.textContent, row.querySelector('input').checked]), [['Signal', true], ['WhatsApp', false]]);
+  assert.ok(c.document.querySelector('#chat-settings-translation input[role="switch"]'), 'Translate to English as a switch');
+  assert.match(c.document.getElementById('chat-settings-translation').textContent, /Translate to English.*local model/);
+  rows[1].querySelector('input').dispatchEvent(new c.document.defaultView.Event('change'));
+  await settle();
+  assert.deepEqual(toggled, ['WhatsApp']);
+});
+
+test('Glasses display: values as lens chips in rows, App brightness as minus / level / plus; the legend shows the reader font', async () => {
+  const set = [];
+  const c = card({ extra: { ...codingDeps, reader: () => ({ font: 'terminus', menuFont: 'native', fonts: [{ id: 'native', label: 'Native ~10x27' }, { id: 'terminus', label: 'Terminus 6x12' }],
+    background: 'dim', backgrounds: [{ id: 'none', label: 'None' }, { id: 'dim', label: 'Dim replies' }], halo: true, ink: 14, inks: [15, 14, 13] }),
+    setReaderInk: async level => { set.push(level); }, setReaderBackground: async () => {} }, fakeApi: listApi });
+  c.click(c.document.getElementById('tab-settings'));
+  await settle();
+  const value = id => c.document.getElementById(id).closest('.pick-row').querySelector('.row-v');
+  assert.equal(value('menu-font').textContent, 'Native ~10x27');
+  assert.equal(value('reader-font').textContent, 'Terminus 6x12');
+  assert.equal(value('reader-background').textContent, 'Dim replies');
+  assert.ok(value('reader-font').classList.contains('mirror'), 'a green chip: the glasses show it');
+  assert.equal(c.document.getElementById('mirror-key-chip').textContent, 'Terminus 6x12');
+  assert.equal(c.document.getElementById('reader-ink').textContent, '14');
+  c.click(c.document.getElementById('reader-ink-down'));
+  c.click(c.document.getElementById('reader-ink-up'));
+  await settle();
+  assert.deepEqual(set, [13, 15]);
+  // A change on the phone shows in the chip at once.
+  const select = c.document.getElementById('reader-background');
+  select.value = 'none';
+  select.dispatchEvent(new c.document.defaultView.Event('change', { bubbles: true }));
+  assert.equal(value('reader-background').textContent, 'None');
 });

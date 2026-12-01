@@ -60,9 +60,11 @@ test('the keyboard button sits in the header row between the title and Home, not
   assert.ok(header.indexOf('id="app-heading"') < header.indexOf('<nav'), 'the title stays left of the buttons');
   // Home and Settings are one segmented control.
   assert.match(nav, /<span class="nav-seg">\s*<button type="button" id="tab-home" class="tab on"[^>]*>Home<\/button>\s*<button type="button" id="tab-settings" class="tab"[^>]*>Settings<\/button>\s*<\/span>/);
-  // Nothing between the header and the first page: the old full-width row is gone.
+  // Between the header and the first page only the D Lens legend (style lab): the old full-width
+  // keyboard row is gone.
   const after = html.slice(html.indexOf('</header>') + '</header>'.length, html.indexOf('<main id="page-home"'));
-  assert.equal(after.replace(/<!--[\s\S]*?-->/g, '').trim(), '', 'no element between the header and the Home page');
+  assert.match(after.replace(/<!--[\s\S]*?-->/g, '').trim(), /^<p class="mirror-key">[\s\S]*<\/p>$/, 'only the legend between the header and the Home page');
+  assert.doesNotMatch(after, /key-focus|<button/);
   assert.equal(html.match(/id="key-focus"/g).length, 1, 'one keyboard button');
   // Its word is a dictionary text; the full state text is its aria-label and title.
   assert.match(header, /<span class="key-word" data-i18n="keyFocusShort">/);

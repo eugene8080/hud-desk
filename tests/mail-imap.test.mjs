@@ -227,7 +227,7 @@ test('IMAP wide pages reuse the catalogue and carry PDF and unread on every row'
 test('Gmail IMAP uses Gmail IDs, labels and search, and preserves labels across mutations', async t => {
   const h = harness(t, true);
   assert.deepEqual((await h.request('/api/capabilities')).answer.modules, ['coding', 'email', 'reader']);
-  assert.deepEqual(await h.get('accounts'), [{ id: 'fixture', short: 'F', address, ok: true }]);
+  assert.deepEqual(await h.get('accounts'), [{ id: 'fixture', short: 'F', address, ok: true, provider: 'imap' }]);
   assert.equal((await h.request('/api/mail/accounts', null, { token: 'wrong' })).status, 401);
   assert.equal((await h.request('/api/mail/accounts', null, { host: 'public.example.test' })).status, 403);
   const labels = await h.labels();
