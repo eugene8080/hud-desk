@@ -90,7 +90,11 @@ AND UNREAD ids, all dates, up to 10 pages of 500 per category (then the cap with
 counts (mail refreshSeconds); up to 50 threads.list GETs + 5 label reads per account per refresh. Same scope and
 allowlist.
 645 tests, 644 pass, 1 skipped by design (after the release edits); beta 1.0.145 CLI verified 482,433 B; packed dist
-scanned clean; prototype build restored. NOT done: bridge restart for (2) (ask); G2 check of (1) and of the counts.
+scanned clean; prototype build restored. Bridge restarted with Eugene's approval: new supervisor 125160, server 120612,
+whisper 122468 --vad; local and tailnet healthz 200. Live read-only counts (Inbox + categories only): work Primary 681
+(Gmail app showed 680 earlier), Promotions 425, Social 0, Updates 2,406, Forums 1; personal Primary 108, Promotions and
+Updates at the cap (5000+), Social 42, Forums 1; computing took under ~1 min after the restart (unreadPending first).
+NOT done: G2 check of the page turns and the counts. Eugene chose to declare AI in the portal privacy wizard.
 
 2026-11-30 UTC beta 1.0.144: Codex worker gmail-categories (dispatch ctx_b50c7d183762; bb6d5e9, merged). Gmail
 labels list: Inbox, then Primary/Promotions/Social/Updates/Forums (CATEGORY_* system labels the account has; a
