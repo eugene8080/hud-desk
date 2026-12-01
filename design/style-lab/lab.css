@@ -11,7 +11,8 @@ body {
 }
 code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; color: #c9d1dc; }
 button, select, input { font: inherit; color: inherit; }
-:focus-visible { outline: 2px solid #8ab4ff; outline-offset: 2px; }
+/* Keyboard focus: a 3 px light-blue ring with a gap, on every control of the lab chrome. */
+:focus-visible { outline: 3px solid #8ab4ff; outline-offset: 2px; }
 
 /* ---- Top bar ---------------------------------------------------------------------------- */
 
@@ -30,6 +31,23 @@ button, select, input { font: inherit; color: inherit; }
 .dir-tabs button b { font-weight: 700; margin-right: 6px; }
 .dir-tabs button.on, .lab-view button.on, .lab-seg button.on { background: #e4e6ea; color: #121316; border-color: #e4e6ea; }
 .lab-view { display: flex; gap: 4px; margin-left: auto; }
+.lab-actions { display: flex; gap: 4px; }
+#keys-btn { min-width: 36px; font-weight: 700; }
+.pick-row .hex { width: 92px; min-height: 32px; padding: 4px 8px; border: 1px solid #3c4047; border-radius: 6px; background: #24262a;
+  font: 12px ui-monospace, "Cascadia Mono", Consolas, monospace; }
+/* The keys list. */
+#keys-dialog { max-width: min(560px, calc(100vw - 32px)); padding: 16px 20px; border: 1px solid #4a4d53; border-radius: 10px; background: #1c1d21; color: #e4e6ea; }
+#keys-dialog::backdrop { background: rgba(0, 0, 0, .55); }
+#keys-dialog h2 { margin: 0 0 8px; font-size: 16px; }
+.keys { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0 0 8px; font-size: 13px; }
+.keys dt { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; color: #cfe0ff; white-space: nowrap; }
+.keys dd { margin: 0; color: #c5c9cf; }
+@media (max-width: 560px) { .keys { grid-template-columns: minmax(0, 1fr); } .keys dd { margin-bottom: 6px; } }
+/* A PC with the side panel hidden (C, or Hide controls). */
+@media (min-width: 701px) {
+  body.side-hidden .lab { grid-template-columns: minmax(0, 1fr); }
+  body.side-hidden .lab-side { display: none; }
+}
 .lab-seg { display: flex; gap: 4px; flex-wrap: wrap; }
 .lab-seg button:disabled { opacity: .35; cursor: not-allowed; }
 
@@ -135,6 +153,8 @@ button, select, input { font: inherit; color: inherit; }
 }
 .fp-item:hover, .fp-item:focus-visible { background: #2a2d32; }
 .fp-item[aria-selected="true"] { background: #33373e; box-shadow: inset 3px 0 0 #8ab4ff; }
+/* The option the keyboard is on (aria-activedescendant of the search box). */
+.fp-item.active { outline: 2px solid #8ab4ff; outline-offset: -2px; background: #2c3139; }
 .fp-item[hidden], .fp-group[hidden] { display: none; }
 .fp-name { display: inline-flex; align-items: center; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.25; }
 .fp-name canvas { display: block; }
@@ -168,7 +188,9 @@ body.bare .stage { padding: 24px; }
   .dir-tabs .long { display: none; }
   .dir-tabs .short { display: inline; }
   .phone-bar { width: 100%; align-items: center; justify-content: space-between; gap: 8px; }
-  .phone-bar .lab-seg button, #toggle-controls { min-height: 36px; }
+  .phone-bar .lab-seg button, #toggle-controls, #keys-btn { min-height: 36px; }
+  .phone-bar { width: auto; flex: 1; }
+  .lab-actions { margin-left: auto; }
   .lab { display: block; }
   .lab-side {
     position: fixed; left: 0; right: 0; top: auto; bottom: 0; z-index: 30;

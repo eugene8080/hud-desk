@@ -14,19 +14,23 @@
 <body>
   <header class="lab-top">
     <h1>HUD Desk phone style lab</h1>
-    <nav class="dir-tabs" id="dir-tabs" aria-label="Direction"></nav>
-    <div class="lab-view" role="group" aria-label="View">
+    <div class="dir-tabs" id="dir-tabs" data-roving aria-label="Direction"></div>
+    <div class="lab-view" data-roving aria-label="View">
       <button type="button" data-view="one" class="on">One direction</button>
       <button type="button" data-view="all">All four side by side</button>
     </div>
-    <!-- Phone view (narrow screens): one frame, its width, and the controls as a sheet at the bottom. -->
+    <!-- Phone view (narrow screens): one frame and its width. -->
     <div class="phone-only phone-bar">
-      <div class="lab-seg" id="phone-width" role="group" aria-label="Frame width">
+      <div class="lab-seg" id="phone-width" data-roving aria-label="Frame width">
         <button type="button" data-pw="fit">Fit</button>
         <button type="button" data-pw="360">360</button>
         <button type="button" data-pw="412">412</button>
       </div>
-      <button type="button" class="lab-btn" id="toggle-controls" aria-expanded="false" aria-controls="lab-side">Controls</button>
+    </div>
+    <!-- Keys list (?) and the controls: a sheet at the bottom on a phone, the side panel on a PC. -->
+    <div class="lab-actions">
+      <button type="button" class="lab-btn" id="keys-btn" aria-haspopup="dialog" aria-label="Keyboard keys" title="Keyboard keys (?)">?</button>
+      <button type="button" class="lab-btn" id="toggle-controls" aria-expanded="true" aria-controls="lab-side">Hide controls</button>
     </div>
   </header>
 
@@ -42,7 +46,7 @@
 
       <section class="panel" id="type-panel" aria-labelledby="type-title">
         <h2 id="type-title">Text size</h2>
-        <div class="lab-seg" id="type-presets" role="group" aria-label="Start from">
+        <div class="lab-seg" id="type-presets" data-roving aria-label="Text size: start from">
           <button type="button" data-base="14">Small 14</button>
           <button type="button" data-base="15">Today's app 15</button>
           <button type="button" data-base="16">Lab 16</button>
@@ -69,23 +73,23 @@
         <h2 id="ctl-title">Adjust this direction</h2>
         <div class="ctl" id="ctl-theme">
           <span>Theme</span>
-          <div class="lab-seg" role="group" aria-label="Theme">
+          <div class="lab-seg" data-roving aria-label="Theme">
             <button type="button" data-theme="dark">Dark</button>
             <button type="button" data-theme="light">Light</button>
           </div>
         </div>
         <div class="ctl">
           <span>Accent</span>
-          <div class="swatches" id="accent-swatches"></div>
+          <div class="swatches" id="accent-swatches" data-roving aria-label="Accent"></div>
         </div>
         <p class="lab-note" id="accent-note" hidden></p>
         <div class="ctl">
           <label for="accent-pick">Custom accent</label>
-          <div class="pick-row"><input type="color" id="accent-pick"><code id="accent-hex"></code></div>
+          <div class="pick-row"><input type="color" id="accent-pick" aria-label="Custom accent colour"><input type="text" id="accent-hex" class="hex" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Custom accent, hex"></div>
         </div>
         <div class="ctl" id="ctl-accent2">
           <label for="accent2-pick">Second accent</label>
-          <div class="pick-row"><input type="color" id="accent2-pick"><code id="accent2-hex"></code></div>
+          <div class="pick-row"><input type="color" id="accent2-pick" aria-label="Second accent colour"><input type="text" id="accent2-hex" class="hex" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Second accent, hex"></div>
         </div>
         <div class="ctl ctl-font"><span>Heading font</span><div class="fpick" data-role="head"></div></div>
         <div class="ctl ctl-font"><span>Body font</span><div class="fpick" data-role="body"></div></div>
@@ -95,7 +99,7 @@
           Show previews (lab only).</p>
         <div class="ctl">
           <span>Density</span>
-          <div class="lab-seg" role="group" aria-label="Density">
+          <div class="lab-seg" data-roving aria-label="Density">
             <button type="button" data-density="comfortable">Comfortable</button>
             <button type="button" data-density="compact">Compact</button>
           </div>
@@ -114,11 +118,11 @@
         </div>
         <div class="ctl">
           <span>Seen through</span>
-          <div class="lab-seg" id="scene-seg" role="group" aria-label="Scene behind the glasses"></div>
+          <div class="lab-seg" id="scene-seg" data-roving aria-label="Scene behind the glasses"></div>
         </div>
         <div class="ctl">
           <span>Screens</span>
-          <div class="lab-seg" role="group" aria-label="Screens">
+          <div class="lab-seg" data-roving aria-label="Screens">
             <button type="button" data-screens="home">Home</button>
             <button type="button" data-screens="settings">Settings</button>
             <button type="button" data-screens="both">Both</button>
@@ -126,7 +130,7 @@
         </div>
         <div class="ctl">
           <span>Widths</span>
-          <div class="lab-seg" role="group" aria-label="Widths">
+          <div class="lab-seg" data-roving aria-label="Widths">
             <button type="button" data-widths="both">360 and 412</button>
             <button type="button" data-widths="412">412 only</button>
           </div>
@@ -146,7 +150,7 @@
         <h2 id="export-title">Export</h2>
         <p class="lab-note">The chosen tokens, for the app's phone page. The direction's component rules are in
           <code>design/style-lab/phone.css</code> under <code>.ph[data-dir="…"]</code>.</p>
-        <div class="lab-seg" role="group" aria-label="Export format">
+        <div class="lab-seg" data-roving aria-label="Export format">
           <button type="button" data-export="css" class="on">CSS</button>
           <button type="button" data-export="json">JSON</button>
         </div>
@@ -191,8 +195,33 @@
     <main class="stage" id="stage" aria-label="Phone screens"></main>
   </div>
 
+  <dialog id="keys-dialog" aria-labelledby="keys-title">
+    <h2 id="keys-title">Keyboard</h2>
+    <dl class="keys">
+      <dt>Tab, Shift+Tab</dt><dd>Next, previous control (each button row is one stop)</dd>
+      <dt>← → ↑ ↓ in a button row</dt><dd>Previous, next choice, applied at once (direction, view, width, theme, accent, density, scene, screens, scale, export)</dd>
+      <dt>← ↓ / → ↑ on a slider</dt><dd>One step down / up; with Shift 10 steps</dd>
+      <dt>Page Down, Page Up</dt><dd>A large step on a slider (a quarter of its range, at least 10 steps)</dd>
+      <dt>Home, End</dt><dd>Slider minimum, maximum; first, last font or choice</dd>
+      <dt>↑ ↓ on a font picker</dt><dd>Previous, next font, applied at once</dd>
+      <dt>Letters on a font picker</dt><dd>Jump to the next font whose name starts with them</dd>
+      <dt>Enter or Space on a font picker</dt><dd>Open the full list: type to search, ↑ ↓ to move, Enter to pick, Esc to cancel</dd>
+      <dt>1, 2, 3, 4</dt><dd>Direction A, B, C, D</dd>
+      <dt>T</dt><dd>Light / dark (B and D)</dd>
+      <dt>C</dt><dd>Show or hide the controls</dd>
+      <dt>[ and ]</dt><dd>Base text size down / up 0.5 px</dd>
+      <dt>R</dt><dd>Reset this direction</dd>
+      <dt>?</dt><dd>This list</dd>
+      <dt>Esc</dt><dd>Close this list, an open font list, or the controls sheet; focus goes back to what opened it</dd>
+    </dl>
+    <p class="lab-note">The quick keys (1-4, T, C, [ ], R, ?) do nothing while you type in a text box.</p>
+    <form method="dialog"><button class="lab-btn" id="keys-close">Close</button></form>
+  </dialog>
+  <p id="sr-status" class="bm-text" role="status" aria-live="polite"></p>
+
   <script src="fonts/g2-bitmap-fonts.js"></script>
   <script src="fonts.js"></script>
   <script src="lab.js"></script>
+  <script src="keys.js"></script>
 </body>
 </html>

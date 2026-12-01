@@ -467,13 +467,33 @@ function render() {
   // Keep the scroll position of the stage while frames redraw (the page itself scrolls).
   const y = window.scrollY;
   for (const id of DIR_IDS) for (const role of ['head', 'body', 'values']) ensureGoogleFont(S.dirs[id][role]);
+  const focusInStage = stageFocusKey();
   stage.innerHTML = frames();
   paintBitmaps(stage);
   fitFrames();
   window.scrollTo(0, y);
+  restoreStageFocus(focusInStage);
   syncControls();
   // Fonts may still be loading on the first draw; measure once they are in.
   document.fonts.ready.then(() => { runChecks(); writeExport(); });
+}
+
+// Focus inside a frame survives a redraw: the same control (same frame, data-act and data-v), else the
+// control at the same place in the frame's tab order.
+const FOCUSABLE = 'button, input, textarea, select, [tabindex]:not([tabindex="-1"])';
+function stageFocusKey() {
+  const el = document.activeElement;
+  if (!el || !stage.contains(el)) return null;
+  const ph = el.closest('.ph');
+  if (!ph) return null;
+  return { key: ph.dataset.key, act: el.dataset.act, v: el.dataset.v ?? '', index: [...ph.querySelectorAll(FOCUSABLE)].indexOf(el) };
+}
+function restoreStageFocus(k) {
+  if (!k) return;
+  const ph = stage.querySelector(`.ph[data-key="${k.key}"]`);
+  if (!ph) return;
+  const same = k.act && k.act !== 'none' ? [...ph.querySelectorAll(`[data-act="${k.act}"]`)].find(el => (el.dataset.v ?? '') === k.v) : null;
+  (same || ph.querySelectorAll(FOCUSABLE)[k.index])?.focus({ preventScroll: true });
 }
 
 // A frame wider than the phone's screen (412 on a 390 px phone) is shrunk to fit with a transform, so
@@ -576,11 +596,7 @@ $('type-presets').addEventListener('click', e => {
 $('scene-seg').innerHTML = Object.entries(SCENES).map(([id, sc]) => `<button type="button" data-scene="${id}">${sc.label}</button>`).join('');
 $('scene-seg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.scene = b.dataset.scene; changed(); } });
 $('phone-width').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.phoneWidth = b.dataset.pw; flips = {}; changed(); } });
-$('toggle-controls').addEventListener('click', () => {
-  const open = document.body.classList.toggle('controls-open');
-  $('toggle-controls').setAttribute('aria-expanded', String(open));
-  $('toggle-controls').textContent = open ? 'Close controls' : 'Controls';
-});
+
 initFontPickers();
 // A font that finishes loading (local file or Google) changes widths: measure again.
 document.fonts.addEventListener('loadingdone', () => { fitFrames(); runChecks(); writeExport(); });
@@ -612,6 +628,18 @@ $('accent2-pick').addEventListener('input', e => {
   cur().preset = -1; cur().custom = before.accent; cur().custom2 = e.target.value;
   changed();
 });
+// The hex boxes beside the colour pickers: a valid #rrggbb (the # may be left out) applies on Enter or
+// when the box loses focus; anything else puts the current colour back.
+for (const [box, pick] of [['accent-hex', 'accent-pick'], ['accent2-hex', 'accent2-pick']]) {
+  const apply = () => {
+    const m = /^#?([0-9a-f]{6})$/i.exec($(box).value.trim());
+    if (!m) { syncControls(); return; }
+    $(pick).value = `#${m[1].toLowerCase()}`;
+    $(pick).dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  $(box).addEventListener('change', apply);
+  $(box).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); apply(); } });
+}
 
 $('radius').addEventListener('input', e => { cur().radius = Number(e.target.value); changed(); });
 $('scan').addEventListener('change', e => { cur().scan = e.target.checked; changed(); });
@@ -639,15 +667,18 @@ function syncControls() {
     const dots = `<i style="background:${color}"></i>${p.accent2 ? `<i style="background:${p.accent2}"></i>` : ''}`;
     return `<button type="button" data-preset="${i}" class="${s.preset === i ? 'on' : ''}" aria-pressed="${s.preset === i}" title="${color}">${dots}${p.name}</button>`;
   };
+  const swatchFocus = $('accent-swatches').contains(document.activeElement) ? document.activeElement.dataset.preset : null;
   const listed = d.presets.map((p, i) => [p, i]);
   const neutral = listed.filter(([p]) => p.neutral);
   $('accent-swatches').innerHTML = listed.filter(([p]) => !p.neutral).map(([p, i]) => swatch(p, i)).join('') +
     (neutral.length ? `<span class="swatch-group">Neutral</span>${neutral.map(([p, i]) => swatch(p, i)).join('')}` : '');
   $('accent-note').hidden = !d.accentNote;
   $('accent-note').textContent = d.accentNote || '';
-  $('accent-pick').value = accent; $('accent-hex').textContent = accent;
+  if (swatchFocus != null) $('accent-swatches').querySelector(`button[data-preset="${swatchFocus}"]`)?.focus();
+  $('accent-pick').value = accent;
+  if (document.activeElement !== $('accent-hex')) $('accent-hex').value = accent;
   $('ctl-accent2').hidden = !d.second;
-  if (accent2) { $('accent2-pick').value = accent2; $('accent2-hex').textContent = accent2; }
+  if (accent2) { $('accent2-pick').value = accent2; if (document.activeElement !== $('accent2-hex')) $('accent2-hex').value = accent2; }
   syncFontPickers();
   $('radius').value = String(s.radius); $('radius-out').textContent = `${s.radius} px`; $('radius-label').textContent = d.corner;
   $('ctl-scan').hidden = S.dir !== 'a'; $('scan').checked = !!s.scan; $('lens').checked = !!s.lens;
@@ -670,9 +701,12 @@ function syncControls() {
     Number(b.dataset.base) === t.base && t.ratio === DIRS[S.dir].defaults.type.ratio && !Object.keys(t.over).length));
   document.querySelectorAll('#scene-seg button').forEach(b => b.classList.toggle('on', b.dataset.scene === S.scene));
   document.querySelectorAll('#phone-width button').forEach(b => b.classList.toggle('on', b.dataset.pw === S.phoneWidth));
-  const sheetOpen = document.body.classList.contains('controls-open');
-  $('toggle-controls').setAttribute('aria-expanded', String(sheetOpen));
-  $('toggle-controls').textContent = sheetOpen ? 'Close controls' : 'Controls';
+  // Phone: the bottom sheet; PC: the side panel (keys.js toggleControls).
+  const sheetOpen = document.body.classList.contains('controls-open'), sideHidden = document.body.classList.contains('side-hidden');
+  $('toggle-controls').setAttribute('aria-expanded', String(isPhone() ? sheetOpen : !sideHidden));
+  $('toggle-controls').textContent = isPhone() ? (sheetOpen ? 'Close controls' : 'Controls') : (sideHidden ? 'Show controls' : 'Hide controls');
+  // Roving tab stops of the button rows (keys.js; not yet loaded on the very first draw).
+  if (typeof syncRoving === 'function') syncRoving();
   $('dir-info').innerHTML = `<div class="dir-info"><h3>${d.letter} ${d.name}</h3><p>${d.lead}</p>
     <ul>${d.pros.map(x => `<li>+ ${x}</li>`).join('')}${d.cons.map(x => `<li>− ${x}</li>`).join('')}</ul></div>`;
 }

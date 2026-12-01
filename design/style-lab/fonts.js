@@ -208,8 +208,15 @@ function fontInfo(id, scale) {
 }
 
 // ---- Pickers ---------------------------------------------------------------------------------------
+// Keyboard (Eugene, 2026-12-01: "use my keyboard navigate around the html and use the arrows to quickly
+// edit the dropdowns"). Closed, the picker is a select-only combobox: Up/Down apply the previous/next
+// font at once, Home/End the first/last, typed letters the next name that starts with them, Enter or
+// Space open the list. Open, focus is in the search box (a combobox over the listbox): typing filters,
+// Up/Down move the active option (aria-activedescendant), Enter picks it, Esc closes and returns to the
+// picker button. Fonts are picked the same way by mouse, touch and keys (applyFont).
 const PICKER_ROLES = { head: 'Heading font', body: 'Body font', values: 'Glasses values' };
 const pickerState = { open: null };
+const typeAhead = { text: '', at: 0 };
 
 function previewNode(f, size = 18) {
   if (f.bitmap) {
@@ -228,17 +235,36 @@ function previewNode(f, size = 18) {
   return span;
 }
 
+// The groups a picker lists, and its options in list order.
+function pickerGroups(role) {
+  return [...(role === 'values' ? [{ title: 'Default', fonts: [AUTO_VALUES] }] : []), ...FONT_GROUPS.filter(g => g.roles.includes(role))];
+}
+const pickerOptions = role => pickerGroups(role).flatMap(g => g.fonts);
+const currentFontId = role => (role === 'values' && fontId(cur().values) === 'auto') ? 'auto' : fontOf(cur()[role]).id;
+
+// One way to choose a font: the list (click, tap, Enter) and the closed picker's keys all come here.
+function applyFont(role, id) {
+  cur()[role] = id;
+  // A G2 font's starting scale: headings 2x for fonts up to 15 px, 1x from 16 px (2x of a 17-21 px
+  // font does not fit the header at 360 px); values 1x.
+  const bitmap = bitmapOf(id);
+  if (bitmap && role === 'head') cur().hscale = bitmap.height >= 16 ? 1 : 2;
+  if (bitmap && role === 'values') cur().vscale = 1;
+  changed();
+  if (typeof announce === 'function') announce(`${PICKER_ROLES[role]}: ${FONT_BY_ID.get(id)?.name ?? id}`);
+}
+
 function buildList(role, list) {
-  const s = cur();
-  const groups = FONT_GROUPS.filter(g => g.roles.includes(role));
-  const parts = [];
-  if (role === 'values') parts.push({ title: 'Default', fonts: [AUTO_VALUES] });
-  parts.push(...groups);
-  list.replaceChildren(...parts.map(g => {
+  const selectedId = currentFontId(role);
+  let n = 0;
+  list.replaceChildren(...pickerGroups(role).map(g => {
     const box = document.createElement('div');
     box.className = 'fp-group';
+    box.setAttribute('role', 'group');
     const head = document.createElement('div');
     head.className = 'fp-gh';
+    head.id = `fp-${role}-g${n++}`;
+    box.setAttribute('aria-labelledby', head.id);
     head.textContent = g.title;
     if (g.note) { const small = document.createElement('small'); small.textContent = g.note; head.append(small); }
     if (g.google) {
@@ -251,14 +277,14 @@ function buildList(role, list) {
     }
     box.append(head);
     for (const f of g.fonts) {
-      const item = document.createElement('button');
-      item.type = 'button';
+      // Options are not tab stops: the search box keeps focus and points at the active one.
+      const item = document.createElement('div');
       item.className = 'fp-item';
+      item.id = `fp-${role}-o${n++}`;
       item.dataset.id = f.id;
       item.dataset.search = f.name.toLowerCase();
       item.setAttribute('role', 'option');
-      const selected = fontId(s[role]) === f.id;
-      item.setAttribute('aria-selected', String(selected));
+      item.setAttribute('aria-selected', String(selectedId === f.id));
       item.append(previewNode(f));
       if (f.bitmap) { const sr = document.createElement('span'); sr.className = 'bm-text'; sr.textContent = f.name; item.append(sr); }
       if (f.displayOnly) { const tag = document.createElement('span'); tag.className = 'fp-tag'; tag.textContent = 'display only'; item.append(tag); }
@@ -282,36 +308,96 @@ function filterList(list, query) {
   }
 }
 
+// The active option of an open list (aria-activedescendant on the search box).
+function setActive(root, item) {
+  const search = root.querySelector('.fp-search');
+  root.querySelectorAll('.fp-item.active').forEach(el => el.classList.remove('active'));
+  if (!item) { search.removeAttribute('aria-activedescendant'); return; }
+  item.classList.add('active');
+  search.setAttribute('aria-activedescendant', item.id);
+  item.scrollIntoView({ block: 'nearest' });
+}
+
+function openPicker(root) {
+  const role = root.dataset.role;
+  closeFontPickers(false);
+  pickerState.open = role;
+  const btn = root.querySelector('.fp-btn'), pop = root.querySelector('.fp-pop'), list = root.querySelector('.fp-list'), search = root.querySelector('.fp-search');
+  buildList(role, list);
+  search.value = '';
+  pop.hidden = false;
+  btn.setAttribute('aria-expanded', 'true');
+  search.setAttribute('aria-expanded', 'true');
+  setActive(root, list.querySelector('[aria-selected="true"]') || list.querySelector('.fp-item'));
+  search.focus();
+}
+
 function initFontPickers() {
   for (const root of document.querySelectorAll('.fpick')) {
     const role = root.dataset.role;
-    root.innerHTML = `<button type="button" class="fp-btn" aria-expanded="false" aria-label="${PICKER_ROLES[role]}"><span class="fp-cur"></span><span class="fp-src"></span><span class="fp-caret" aria-hidden="true">▾</span></button>
-      <div class="lab-seg fp-scale" role="group" aria-label="Pixel scale" hidden><button type="button" data-scale="1">1x</button><button type="button" data-scale="2">2x</button><button type="button" data-scale="3">3x</button></div>
-      <div class="fp-pop" hidden><input type="search" class="fp-search" placeholder="Search ${PICKER_ROLES[role].toLowerCase()}s" aria-label="Search fonts"><div class="fp-list" role="listbox" aria-label="${PICKER_ROLES[role]}"></div></div>`;
-    const btn = root.querySelector('.fp-btn'), pop = root.querySelector('.fp-pop'), list = root.querySelector('.fp-list'), search = root.querySelector('.fp-search');
-    btn.addEventListener('click', () => {
-      const opening = pickerState.open !== role;
-      closeFontPickers();
-      if (!opening) return;
-      pickerState.open = role;
-      buildList(role, list);
-      search.value = '';
-      pop.hidden = false;
-      btn.setAttribute('aria-expanded', 'true');
-      list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+    root.innerHTML = `<button type="button" class="fp-btn" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="fp-list-${role}" aria-label="${PICKER_ROLES[role]}"><span class="fp-cur"></span><span class="fp-src"></span><span class="fp-caret" aria-hidden="true">▾</span></button>
+      <div class="lab-seg fp-scale" data-roving role="radiogroup" aria-label="${PICKER_ROLES[role]} pixel scale" hidden><button type="button" data-scale="1">1x</button><button type="button" data-scale="2">2x</button><button type="button" data-scale="3">3x</button></div>
+      <div class="fp-pop" hidden><input type="search" class="fp-search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="fp-list-${role}" placeholder="Search ${PICKER_ROLES[role].toLowerCase()}s" aria-label="Search ${PICKER_ROLES[role].toLowerCase()}s"><div class="fp-list" id="fp-list-${role}" role="listbox" aria-label="${PICKER_ROLES[role]}"></div></div>`;
+    const btn = root.querySelector('.fp-btn'), list = root.querySelector('.fp-list'), search = root.querySelector('.fp-search');
+    btn.addEventListener('click', () => { if (pickerState.open === role) closeFontPickers(true); else openPicker(root); });
+    // Closed picker: arrows, Home/End and type-ahead apply a font at once.
+    btn.addEventListener('keydown', ev => {
+      if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
+      const options = pickerOptions(role);
+      const at = options.findIndex(f => f.id === currentFontId(role));
+      let next = null;
+      if (ev.key === 'ArrowDown') next = Math.min(options.length - 1, at + 1);
+      else if (ev.key === 'ArrowUp') next = Math.max(0, at - 1);
+      else if (ev.key === 'Home') next = 0;
+      else if (ev.key === 'End') next = options.length - 1;
+      else if (ev.key.length === 1 && /\S/.test(ev.key) && !(typeAhead.text === '' && /[0-9[\]?]/.test(ev.key))) {
+        // Letters typed within 0.7 s add up ("te" -> Terminus); a match after the current one wins.
+        const now = Date.now();
+        typeAhead.text = (now - typeAhead.at < 700 ? typeAhead.text : '') + ev.key.toLowerCase();
+        typeAhead.at = now;
+        const order = [...options.slice(at + 1), ...options.slice(0, at + 1)];
+        const hit = order.find(f => f.name.toLowerCase().startsWith(typeAhead.text)) || order.find(f => f.name.toLowerCase().includes(typeAhead.text));
+        if (hit) next = options.indexOf(hit);
+        ev.stopPropagation();  // a letter here is type-ahead, not a lab quick key
+      } else return;
+      ev.preventDefault();
+      if (next !== null && next !== at && options[next]) applyFont(role, options[next].id);
     });
-    search.addEventListener('input', () => filterList(list, search.value));
+    // Open list: the search box keeps focus.
+    search.addEventListener('input', () => {
+      filterList(list, search.value);
+      setActive(root, list.querySelector('.fp-item:not([hidden])'));
+    });
+    search.addEventListener('keydown', ev => {
+      const items = [...list.querySelectorAll('.fp-item:not([hidden])')];
+      const at = items.indexOf(list.querySelector('.fp-item.active'));
+      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+        ev.preventDefault();
+        const next = ev.key === 'ArrowDown' ? Math.min(items.length - 1, at + 1) : Math.max(0, at - 1);
+        setActive(root, items[next]);
+      } else if (ev.key === 'PageDown' || ev.key === 'PageUp') {
+        ev.preventDefault();
+        const next = ev.key === 'PageDown' ? Math.min(items.length - 1, at + 8) : Math.max(0, at - 8);
+        setActive(root, items[next]);
+      } else if (ev.key === 'Enter') {
+        ev.preventDefault();
+        const item = items[at] || items[0];
+        if (item) { closeFontPickers(true); applyFont(role, item.dataset.id); }
+      } else if (ev.key === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        closeFontPickers(true);
+      }
+    });
     list.addEventListener('click', ev => {
       const item = ev.target.closest('.fp-item');
       if (!item) return;
-      cur()[role] = item.dataset.id;
-      // A G2 font's starting scale: headings 2x for fonts up to 15 px, 1x from 16 px (2x of a 17-21 px
-      // font does not fit the header at 360 px); values 1x.
-      const bitmap = bitmapOf(item.dataset.id);
-      if (bitmap && role === 'head') cur().hscale = bitmap.height >= 16 ? 1 : 2;
-      if (bitmap && role === 'values') cur().vscale = 1;
-      closeFontPickers();
-      changed();
+      closeFontPickers(true);
+      applyFont(role, item.dataset.id);
+    });
+    // Focus leaving the picker (Tab out of the search box) closes the list.
+    root.addEventListener('focusout', ev => {
+      if (pickerState.open === role && !root.contains(ev.relatedTarget)) closeFontPickers(false);
     });
     root.querySelector('.fp-scale').addEventListener('click', ev => {
       const b = ev.target.closest('button[data-scale]');
@@ -321,12 +407,17 @@ function initFontPickers() {
     });
   }
 }
-function closeFontPickers() {
+// returnFocus: put focus back on the picker button that opened the list (Esc, a pick).
+function closeFontPickers(returnFocus = false) {
+  const open = pickerState.open;
   pickerState.open = null;
   for (const root of document.querySelectorAll('.fpick')) {
     root.querySelector('.fp-pop').hidden = true;
     root.querySelector('.fp-btn').setAttribute('aria-expanded', 'false');
+    root.querySelector('.fp-search').setAttribute('aria-expanded', 'false');
+    if (returnFocus && open && root.dataset.role === open) root.querySelector('.fp-btn').focus();
   }
+  return Boolean(open);
 }
 // Called from syncControls: the current choice of each picker, its source and its pixel scale.
 function syncFontPickers() {
@@ -336,6 +427,8 @@ function syncFontPickers() {
     const f = role === 'values' && fontId(s.values) === 'auto' ? AUTO_VALUES : fontOf(s[role]);
     root.querySelector('.fp-cur').replaceChildren(previewNode(f, 16));
     root.querySelector('.fp-src').textContent = f.google ? 'Google Fonts' : f.bitmap ? 'G2 bitmap' : f.id.startsWith('local:') ? 'local file' : f.id === 'auto' ? 'default' : 'system';
+    // The button's name carries the value, so a screen reader reads "Heading font: Terminus 6x12 mono".
+    root.querySelector('.fp-btn').setAttribute('aria-label', `${PICKER_ROLES[role]}: ${f.name}`);
     const scaleBox = root.querySelector('.fp-scale');
     scaleBox.hidden = !f.bitmap || role === 'body';
     const scale = role === 'head' ? (s.hscale || 2) : (s.vscale || 1);
