@@ -85,7 +85,9 @@ ancestors, links/junctions, unreadable paths, files, missing folders unless crea
 keeps library items. Phone Reader card + Settings > Reader: path chip with Copy, types, count, Change folder sheet.
 Native glasses mirror: right column right-aligned on the same row. Coordinator read the validation code.
 714 tests, 713 pass, 1 skipped by design (after the release edits); beta 1.0.149 CLI verified 534,320 B; prototype build
-restored. NOT done: bridge restart (ask); his phone check.
+restored. Bridge restarted with Eugene's approval: new supervisor 12692, server 146596, whisper 140544 --vad; healthz 200;
+GET /api/reader/settings folder exists, watching, 0 files, source config, accepted .pdf .txt .md .markdown. NOT done:
+his phone check.
 
 2026-12-01 UTC beta 1.0.148: worker mail-filter-fix (fd5e314, merged): bridge listThreads skips unknown account/label ids
 (ignored[] in the answer; malformed input still 400; falls back to Inbox), the app prunes stale mail/chat/agent/workspace
