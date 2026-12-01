@@ -8,6 +8,18 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
+- [ ] **Sharing, chosen by Eugene (2026-12-01; after beta 1.0.147; no server, the user chooses what to share).** Context:
+  he asked whether converted Reader documents (today .local/reader/docs/<id>.md on the PC, never uploaded) could be
+  shared with other users or with a 'transcribed by HUD Desk' note to promote the app. A hosted sharing network was
+  declined for now (hosting, moderation, privacy policy, copyright of shared third-party documents).
+  1. **Share/export a Reader document:** Markdown or text through the phone's share sheet (Web Share API in the Even
+     WebView is unverified: fall back to copy text / save to a PC folder), with an optional footer 'Converted on Even G2
+     with HUD Desk · https://eugene8080.github.io/hud-desk/' (on by default, one-tap off, remembered).
+  2. **Share what my glasses see:** an image of the current glasses screen as see-through green over a scene with a
+     small HUD Desk mark (builds on the Home glasses strip of 1.0.147).
+  3. **Optional mail signature:** 'Sent from my glasses with HUD Desk' on replies composed on the glasses; off by
+     default; nine languages.
+
 - [ ] **Gmail sign-in (2026-11-30):** Verify a live sign-in after merging the shared HUD Desk OAuth
   flow and restart the bridge to load the new account. Existing mailboxes keep the client that issued
   their token. See [Email setup](docs/email-providers.md).
