@@ -86,7 +86,9 @@ pairing help 'Where is my code? npm run pair' + website setup link, Reader actio
 in the row Text+Claude+Codex needed 337 of 312 px at 360; AI model shown as muted text as in the lab). Coordinator
 checked home-coding-dark pair and the Reader before/after. QR pairing page proposed in the report, not built.
 702 tests, 701 pass, 1 skipped by design (after the release edits); beta 1.0.147 CLI verified 526,788 B; packed dist scanned
-clean; prototype build restored. NOT done: bridge restart for the Gmail/IMAP provider tag (ask); his phone check.
+clean; prototype build restored. Bridge restarted with Eugene's approval: old supervisor 120544/server 133480/whisper 134484;
+new supervisor 148496, server 152908, whisper 149280 --vad; local and tailnet healthz 200; /api/mail/accounts: work and
+personal ok, provider gmail. NOT done: his phone check.
 
 2026-12-01 UTC Eugene on 1.0.146: 'Try the demo' cleared his pairing (pairing code re-sent to his Telegram via claude_notify,
 not printed); missing vs the lab: glasses strip, module tab icons (plain text), value chips not shaded/coloured,
