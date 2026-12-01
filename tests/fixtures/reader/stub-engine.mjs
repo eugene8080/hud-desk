@@ -1,7 +1,7 @@
 // Stand-in for marker_single, claude and codex in the Reader tests (2026-11-30). It never calls a
 // model. argv: <mode> <record file> <the engine's own arguments...>. Each run appends one JSON line
 // to the record file: its mode, arguments, working folder, stdin, the files it saw and its times.
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const [mode, record, ...args] = process.argv.slice(2);
@@ -30,6 +30,10 @@ process.stdin.on('end', async () => {
     process.stdout.write('```markdown\n# Claude Transcript\n\nTranscribed by the stub.\n```\n');
   } else if (mode === 'codex' || mode === 'codex-slow') {
     if (mode === 'codex-slow') await new Promise(resolve => setTimeout(resolve, 400));
+    // Resolve both paths before the caller removes the workspace. On macOS,
+    // TMPDIR can use /var while the child's cwd is reported under /private/var.
+    entry.resolvedCwd = realpathSync.native(entry.cwd);
+    entry.resolvedCdArg = realpathSync.native(value('--cd'));
     const images = args.filter((arg, i) => args[i - 1] === '--image');
     entry.imageHeads = images.map(file => readFileSync(file).subarray(1, 4).toString('latin1'));
     writeFileSync(value('--output-last-message'), `# Codex Part\n\nPages seen: ${images.length}\n`);

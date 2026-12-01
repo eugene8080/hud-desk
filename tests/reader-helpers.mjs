@@ -1,10 +1,12 @@
 // Shared set-up for the Reader tests (2026-11-30): a bridge on a free port with a Reader in a
 // temporary library, stub engines, and polling helpers. Synthetic data only.
-import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { request } from 'node:http';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createBridge } from '../bridge/server.mjs';
 
@@ -13,19 +15,14 @@ export const PRIVATE_HOST = 'device.example.test';
 export const STUB = fileURLToPath(new URL('./fixtures/reader/stub-engine.mjs', import.meta.url));
 export const ARTICLE_HTML = readFileSync(new URL('./fixtures/reader/article.html', import.meta.url), 'utf8');
 
-// Removed after the test and again when the test process exits: node:test runs after-hooks in the
-// order they were registered, so a Reader closed by a later hook can still write its index here.
-const leftovers = new Set();
-process.once('exit', () => { for (const dir of leftovers) rmSync(dir, { recursive: true, force: true }); });
+// Wait for each test's Reader and server to close before removing their files.
+const fixtureRoot = mkdtempSync(join(tmpdir(), 'hud-reader-suite-'));
+after(() => rm(fixtureRoot, { recursive: true, force: true, maxRetries: 5 }));
 // Claude Code's settings (the cloud runs' proxy, 2026-11-30) come from an empty folder in these tests,
 // never from the user's ~/.claude: no test depends on, or connects to, the PC's real proxy.
-process.env.CLAUDE_CONFIG_DIR = mkdtempSync(join(tmpdir(), 'hud-reader-claude-'));
-leftovers.add(process.env.CLAUDE_CONFIG_DIR);
-export function tempDir(t, name = 'hud-reader-test-') {
-  const dir = mkdtempSync(join(tmpdir(), name));
-  leftovers.add(dir);
-  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
-  return dir;
+process.env.CLAUDE_CONFIG_DIR = join(fixtureRoot, 'claude');
+export function tempDir(_t, name = 'hud-reader-test-') {
+  return mkdtempSync(join(fixtureRoot, name));
 }
 
 // A stub engine command: node <stub> <mode> <record file> <engine args...>.

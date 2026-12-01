@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { createReader } from '../bridge/reader.mjs';
 import { articleFromHtml, decodeHtml, decodeText, htmlToMarkdown } from '../bridge/reader-markdown.mjs';
 import { linesToMarkdown, pdfToMarkdown } from '../bridge/reader-pdf.mjs';
@@ -245,13 +245,15 @@ test('Reader engines: Claude and Codex run only on request, read-only, in a temp
   assert.equal(codexRun.mode, 'codex-slow');
   assert.deepEqual(codexRun.args.slice(0, 13), ['exec', '--sandbox', 'read-only', '--ignore-user-config', '--ephemeral',
     '--skip-git-repo-check', '--color', 'never', '-c', 'approval_policy="never"', '-c', 'web_search="disabled"', '--cd']);
-  assert.equal(codexRun.args[13], codexRun.cwd);
+  assert.ok(isAbsolute(codexRun.args[13]));
+  assert.equal(codexRun.resolvedCdArg, codexRun.resolvedCwd);
   assert.deepEqual(codexRun.args.slice(-2), ['--', '-']);
   assert.deepEqual(codexRun.imageHeads, ['PNG', 'PNG'], 'two page pictures');
   assert.match(codexRun.stdin, /pages 1 to 2 of the PDF file document\.pdf/);
   assert.ok(claudeRun.ended <= codexRun.started, 'one conversion at a time');
   assert.notEqual(claudeRun.cwd, codexRun.cwd);
   assert.equal(existsSync(claudeRun.cwd), false, 'the temporary folder is deleted');
+  assert.equal(existsSync(codexRun.cwd), false, 'the temporary folder is deleted');
 });
 
 test('Reader engines: an unavailable engine is 409; a failed or timed-out conversion keeps the earlier text', async t => {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, utimes, writeFile } from 'node:fs/promises';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -17,12 +17,14 @@ const older = new Date(Date.now() - 180_000);
 
 async function fixture(t) {
   const dir = await mkdtemp(join(tmpdir(), 'hud-desk-cli-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const cwd = join(dir, 'Sample workspace');
-  const claude = join(dir, 'claude-home', 'projects'), codex = join(dir, 'codex-home', 'sessions');
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }));
+  // Discovery resolves transcript roots, including aliases in the OS temp path.
+  const resolvedDir = await realpath(dir);
+  const cwd = join(resolvedDir, 'Sample workspace');
+  const claude = join(resolvedDir, 'claude-home', 'projects'), codex = join(resolvedDir, 'codex-home', 'sessions');
   await mkdir(cwd);
   return {
-    dir, cwd, claude, codex,
+    dir: resolvedDir, cwd, claude, codex,
     // extra: Claude records placed after the first user message (e.g. ai-title records).
     async put(agent, n, { at = old, pending = false, source = 'cli', folder, extra = [] } = {}) {
       const sessionId = id(n);
@@ -177,6 +179,7 @@ test('bridge discovers, reads, refuses live replies, and sends exact resume argv
   else process.env.ORCA_BIN = savedOrca;
   let live = new Set();
   const server = createBridge({ token: 'fixture-only', mailConfig: false, beeperConfig: false,
+    readerConfig: { enabled: false }, privateHosts: [],
     localAgentsConfig: { claude: { root: f.claude, command }, codex: { root: f.codex, command } },
     localAgentsOptions: { running: async () => {
       if (live === null) throw new Error('simulated process query failure');
