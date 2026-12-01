@@ -76,6 +76,16 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC website round 2 (worker website, follow-ups ctx_c73aff484231 and later; 296bb04 on eugene8080/website, NOT
+merged or published; report website/.local/website/report.md): tube look (3 px scanlines, every third row ~38 %
+darker, device-pixel snapped, glow, vignette, rolling band off for reduced motion, WCAG AA body text); all 26 glasses
+pictures recaptured with Blex 8x19 / Terminus 6x12 / Tube 1/2 / Halo off (10 came out identical: those screens use
+neither); new 27-28 Claude choices, 29 friends chat (Jo), 30 newspaper-style article, 31-34 invented Northwind Shoals
+infographic in Original/Zoom/AI Readout/AI Labels (real local model output; AI Labels shrinks '1.2 GW'); AI Chat 16 =
+Eugene's concerts prompt (he told the worker directly); issue-form links; portal 01-08 updated in the repo only (the
+Even Hub listing is untouched during the review). Coordinator viewed 16, 28-31, 34 and the 1280 top: invented content
+only. Site 510,395 B. Publishing (Pages on, then merge + push) waits for Eugene's review.
+
 2026-11-30 UTC GitHub issue forms (Eugene chose 'Bug report + feature request forms'; Issues were already on since
 2026-11-27): .github/ISSUE_TEMPLATE/bug_report.yml (module, what happened, steps, HUD Desk version, bridge OS, phone,
 optional log lines, a public-repo privacy warning; label bug), feature_request.yml (label enhancement), config.yml
