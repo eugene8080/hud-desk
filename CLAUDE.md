@@ -76,6 +76,14 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC Microsoft (Graph) app registration BLOCKED on a directory: Eugene made quietsignal.app@outlook.com (no s;
+signed in in Chrome Profile 5, exit IP checked). entra.microsoft.com signs in through the organizations endpoint, so it
+opens his work directory (Global Administrator) and never the Outlook account; a personal account cannot own an app
+without a directory. Eugene chose a new free Quiet Signal directory: Entra Manage tenants > Create shows 'Customers must
+own a paid license to create Microsoft Entra Workforce tenant' and needs an Azure Subscription + Resource group; the
+work directory has no subscription. Wizard closed, nothing created (3 tenants as before; External tenants cannot host a
+personal-account app). Asked Eugene on Telegram: Azure free account on the Outlook account (he enters the card) or wait.
+
 2026-12-01 UTC imap-connect diagnostics merged (9f834da; scripts/mail-connect-imap.mjs + tests only, no app change, no
 beta): a failed check prints the server reply redacted (password, spaced form, base64 LOGIN/PLAIN forms, address; 200
 chars), the character count after removing spaces, a 16-letter hint for Yahoo/AOL, and a normal-password warning. Eugene:
