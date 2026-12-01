@@ -76,6 +76,15 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC CI green on main again (ci-fix d36b9b9 merged 898bf95; run 46574179050 passed macOS + Windows; cause: temp
+path aliases on the runners). gmail-signin (16eb3e3) merged locally but GitHub PUSH PROTECTION refused it (Google
+OAuth client id + secret in bridge/gmail-client.mjs); local main reset to origin/main (--keep; nothing lost, the
+branch holds it). Eugene chose 'Allow it once on GitHub': he opens the two unblock links from the push error, then
+the coordinator re-merges and pushes. Eugene: ask him before any further website change. Phone page redesign: he chose
+an HTML style lab (worker style-lab, claude, dispatch ctx_7c1cca170644, task task_65699dbccba0: design/style-lab with
+the real phone screens, 3-4 directions incl. phosphor terminal and grouped cards, live font/accent/density controls,
+token export; no app change).
+
 2026-12-01 UTC WEBSITE LIVE: https://eugene8080.github.io/hud-desk/ (Eugene had the website worker turn on GitHub Pages,
 workflow source, HTTPS; coordinator merged d6f14a2 and pushed; pages run 46572228047 succeeded; index and
 privacy.html 200; worker recorded it in docs/website.md e925120). Google sign-in app PUBLISHED: Branding home page
