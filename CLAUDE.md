@@ -76,6 +76,13 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC beta 1.0.150: worker imap-connect (a30d3f1, merged): npm run mail:connect -- --provider
+yahoo|aol|icloud|fastmail|imap (hidden app-password prompt, IMAP login + SMTP AUTH check without sending, password alone
+in .local/mail/<account>-password.txt with private ACL, config.local.json merge), Windows/macOS setup menu step, phone
+Email accounts 'Add a mailbox' row (nine languages), Yahoo folder names/search compatibility; tests use a loopback TLS
+stub only. NOT done: Eugene's live Yahoo test (run the command, then a bridge restart). Microsoft: Eugene chose Graph and
+signed in to outlook.live.com in Chrome Profile 5; app registration next.
+
 2026-12-01 UTC Yahoo Mail: today only generic IMAP/SMTP (docs/email-providers.md rows for Yahoo and AOL; manual password
 file + config.local.json block + restart; never tried with a real Yahoo account; no categories). Eugene chose a guided
 connect then a test: worker imap-connect (codex, dispatch ctx_7673aa4ab646, task task_0a70396acd37): npm run mail:connect

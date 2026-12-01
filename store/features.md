@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-30. Current beta: **1.0.149**. Public: **1.0.36**.
+Updated: 2026-11-30. Current beta: **1.0.150**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -263,6 +263,9 @@ Rule for every agent: each beta release updates this file in the release commit:
   accepted types and file count, and change it (suggestions, any path, optional create; the bridge refuses
   roots, system, profile, AppData/Library, dot-folders, the repo and links); the glasses mirror lays out the
   right-hand column like the glasses.
+  1.0.150: guided IMAP connect on the PC (npm run mail:connect -- --provider yahoo|aol|icloud|fastmail|imap:
+  hidden app-password prompt, login and SMTP checks, private password file, config merge), a mailbox step in
+  both setup scripts, an 'Add a mailbox' row on the phone's Email accounts card, Yahoo folder names handled.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -393,5 +396,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Mensajes (Beeper: WhatsApp, Signa
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.149: The Reader shows which folder on your PC it reads files from, and you can change it from the phone. The glasses preview on Home lines up like the glasses. Needs the updated bridge.
+1.0.150: Add a Yahoo, AOL, iCloud or Fastmail mailbox with one command on your PC. The phone's Email accounts card shows how. Needs the updated bridge.
 <!-- whatsnew:end -->
