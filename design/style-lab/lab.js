@@ -36,7 +36,7 @@ const DIRS = {
     lead: 'Calm and plain, the Weather plugin’s approach: a title above each group, rows split by hairlines, grey values with a chevron, one accent used only for state (switches, ticks, the selected tab). Light and dark.',
     pros: ['The easiest to read and to scan; every row works the same way.', 'Grows to many settings without getting messy.'],
     cons: ['The least distinctive: it could be any well-made app.', 'Nothing in it says “glasses”.'],
-    presets: [{ name: 'Green', light: '#0b7d50', dark: '#3ddc97' }, { name: 'Blue', light: '#1f5fd6', dark: '#7aa7ff' }, { name: 'Ink', light: '#15181d', dark: '#f1f3f6' }, { name: 'Plum', light: '#7b3fb8', dark: '#c59bff' }],
+    presets: [{ name: 'Green', light: '#0b7d50', dark: '#3ddc97' }, { name: 'Blue', light: '#1f5fd6', dark: '#7aa7ff' }, { name: 'Ink', light: '#15181d', dark: '#f1f3f6', neutral: true }, { name: 'Plum', light: '#7b3fb8', dark: '#c59bff' }],
     defaults: { theme: 'light', preset: 0, custom: '#0b7d50', custom2: '#0b7d50', head: 'sans', body: 'sans', density: 'comfortable', radius: 16, scan: false, lens: true, type: { base: 16, ratio: 1.25, over: {} } },
   },
   c: {
@@ -49,10 +49,23 @@ const DIRS = {
   },
   d: {
     letter: 'D', name: 'Lens (proposal)', themes: ['light', 'dark'], second: false, corner: 'Corner radius',
-    lead: 'The quiet look of the Even app itself, plus one device that carries information: a value the glasses show too is printed as a lens chip in monospace green. You see at a glance which settings change the glasses. Light: soft green tints for selection and chips, no solid black blocks. Dark: white selection, green-on-black chips.',
+    lead: 'The quiet look of the Even app itself, plus one device that carries information: a value the glasses show too is printed as a lens chip in monospace green. You see at a glance which settings change the glasses. The accent colours only the phone’s own controls: a soft tint of it marks the selection on light, the accent filled on dark.',
     pros: ['As calm and readable as B, with an identity that comes from the product.', 'Sits naturally inside the Even app; the green appears only where it means “on your glasses”.'],
     cons: ['Two visual languages on one page: the chips must stay strictly for shared values.', 'Light by default; the website is dark.'],
-    presets: [{ name: 'Lens green', light: '#0d6b3b', dark: '#f2f2f2' }, { name: 'Ink', light: '#121212', dark: '#f2f2f2' }, { name: 'Graphite', light: '#3a4250', dark: '#c9d1dc' }],
+    // One shade per theme: darker on light (text and pill on white), lighter on dark (text on the dark
+    // card, black label on the fill). Before 2026-12-01 every dark shade here was near-white (#f2f2f2,
+    // #c9d1dc), so D dark had no visible accent choice.
+    presets: [
+      { name: 'Lens green', light: '#0d6b3b', dark: '#5fd38d' },
+      { name: 'Teal', light: '#0a6b6b', dark: '#4fd1c5' },
+      { name: 'Blue', light: '#1d5bd0', dark: '#7aa7ff' },
+      { name: 'Violet', light: '#6a3fc2', dark: '#b89cff' },
+      { name: 'Coral', light: '#b23c25', dark: '#ff8a70' },
+      { name: 'Amber', light: '#8a5300', dark: '#f5b942' },
+      { name: 'Ink', light: '#121212', dark: '#f2f2f2', neutral: true },
+      { name: 'Graphite', light: '#3a4250', dark: '#c9d1dc', neutral: true },
+    ],
+    accentNote: 'Green chips always mean “the glasses show this”; the accent colours only the phone’s own controls (selection, switches, buttons), so Ink or Graphite is a fine neutral choice.',
     defaults: { theme: 'light', preset: 0, custom: '#0d6b3b', custom2: '#0d6b3b', head: 'sans', body: 'sans', density: 'comfortable', radius: 20, scan: false, lens: true, type: { base: 16, ratio: 1.2, over: {} } },
   },
 };
@@ -617,11 +630,19 @@ function syncControls() {
   document.querySelectorAll('[data-screens]').forEach(b => b.classList.toggle('on', b.dataset.screens === S.screens));
   document.querySelectorAll('[data-widths]').forEach(b => { b.classList.toggle('on', b.dataset.widths === S.widths); b.disabled = S.view === 'all'; });
   document.querySelectorAll('[data-export]').forEach(b => b.classList.toggle('on', b.dataset.export === S.exportFmt));
-  $('accent-swatches').innerHTML = d.presets.map((p, i) => {
+  // Each swatch shows the colour its preset applies in the theme shown now (runChecks compares it with a
+  // frame drawn with that preset).
+  const swatch = (p, i) => {
     const color = p.accent ?? p[s.theme];
     const dots = `<i style="background:${color}"></i>${p.accent2 ? `<i style="background:${p.accent2}"></i>` : ''}`;
-    return `<button type="button" data-preset="${i}" class="${s.preset === i ? 'on' : ''}" aria-pressed="${s.preset === i}">${dots}${p.name}</button>`;
-  }).join('');
+    return `<button type="button" data-preset="${i}" class="${s.preset === i ? 'on' : ''}" aria-pressed="${s.preset === i}" title="${color}">${dots}${p.name}</button>`;
+  };
+  const listed = d.presets.map((p, i) => [p, i]);
+  const neutral = listed.filter(([p]) => p.neutral);
+  $('accent-swatches').innerHTML = listed.filter(([p]) => !p.neutral).map(([p, i]) => swatch(p, i)).join('') +
+    (neutral.length ? `<span class="swatch-group">Neutral</span>${neutral.map(([p, i]) => swatch(p, i)).join('')}` : '');
+  $('accent-note').hidden = !d.accentNote;
+  $('accent-note').textContent = d.accentNote || '';
   $('accent-pick').value = accent; $('accent-hex').textContent = accent;
   $('ctl-accent2').hidden = !d.second;
   if (accent2) { $('accent2-pick').value = accent2; $('accent2-hex').textContent = accent2; }
@@ -754,6 +775,7 @@ function runChecks() {
     const body = typeSteps(dir).s2;
     out.push(chk(null, 'Text fields', `${body} px${body < 16 ? '; an iPhone zooms in on focus under 16 px' : ''}`));
   }
+  out.push(...presetChecks(S.dir));
   // The glasses preview: green text over the scene's brightest 5 % (after the tint).
   if (stage.querySelector('.lens')) {
     const ratio = sceneContrast(S.scene);
@@ -763,6 +785,58 @@ function runChecks() {
         : chk(ratio >= 4.5, `Green text over ${SCENES[S.scene].label} (brightest 5 %)`, `${ratio.toFixed(1)}:1 (needs 4.5)`));
   }
   $('checks').innerHTML = `<div class="checks">${out.join('')}</div>`;
+}
+
+// Every accent preset of a direction, in the theme shown now: a hidden frame is drawn with that preset
+// (the same frameStyle as the visible frames), its colours are read back, and (1) the preset's swatch
+// must show exactly the accent that frame uses, (2) the accent must pass contrast for its uses: the
+// selected label on its fill and the button label on the accent (4.5:1), the accent as text on a card
+// (4.5:1 in A, C and D, where it colours text; 3:1 in B, where it only fills), and the accent against the
+// page as a focus ring or switch (3:1). C's second accent must reach 3:1 on a card.
+function presetChecks(dir) {
+  const s = S.dirs[dir], d = DIRS[dir];
+  const theme = d.themes.includes(s.theme) ? s.theme : d.themes[0];
+  const kept = s.preset;
+  const live = stage.querySelector(`.ph[data-dir="${dir}"]`);
+  const swatches = [...document.querySelectorAll('#accent-swatches button[data-preset]')];
+  const textNeed = dir === 'b' ? 3 : 4.5;
+  const rows = [], mismatch = [];
+  try {
+    d.presets.forEach((p, i) => {
+      s.preset = i;
+      const probe = document.createElement('div');
+      probe.className = 'ph';
+      Object.assign(probe.dataset, { dir, theme, density: s.density, hf: s.head === 'pixel' ? 'pixel' : 'other' });
+      probe.style.cssText = `${frameStyle(dir, 412)};position:absolute;left:-9999px;top:0;visibility:hidden`;
+      stage.append(probe);
+      const c = n => colorOf(probe, n);
+      const accent = c('accent');
+      const dots = swatches.find(b => Number(b.dataset.preset) === i)?.querySelectorAll('i') ?? [];
+      const same = (el, want) => {
+        const got = el ? parseColor(getComputedStyle(el).backgroundColor) : null;
+        return got && want && got.slice(0, 3).every((v, k) => Math.abs(v - want[k]) < 1);
+      };
+      if (!same(dots[0], accent) || (d.second && !same(dots[1], c('accent-2')))) mismatch.push(p.name);
+      if (i === kept && live && !same(dots[0], colorOf(live, 'accent'))) mismatch.push(`${p.name} (shown frame)`);
+      const uses = [
+        ['pill', contrast(c('sel-ink'), c('sel-bg')), 4.5],
+        ['button', contrast(c('accent-ink'), accent), 4.5],
+        ['text', contrast(accent, c('surface')), textNeed],
+        ['ring', contrast(accent, c('bg')), 3],
+        ...(d.second ? [['second', contrast(c('accent-2'), c('surface')), 3]] : []),
+      ];
+      const failed = uses.filter(([, r, need]) => r < need);
+      const lowest = uses.reduce((a, b) => (b[1] / b[2] < a[1] / a[2] ? b : a));
+      rows.push(chk(failed.length === 0, `${p.name} ${toHex(accent)}`,
+        failed.length ? failed.map(([k, r, need]) => `${k} ${r.toFixed(1)} < ${need}`).join(', ') : `lowest ${lowest[1].toFixed(1)}:1 (${lowest[0]})`));
+      probe.remove();
+    });
+  } finally {
+    s.preset = kept;
+  }
+  return [`<h3>Accent presets (${theme})</h3>`,
+    chk(mismatch.length === 0, 'Swatches show the colour they apply', mismatch.length ? mismatch.join(', ') : `${d.presets.length} of ${d.presets.length}`),
+    ...rows];
 }
 
 // Draws the scene into a canvas (same origin, so its pixels can be read), darkens it by the tint and

@@ -421,9 +421,10 @@
 /* =================================================================================================
    D  Lens (proposal): the quiet look of the Even app itself, plus one information device: a value
    the glasses show too is printed as a lens chip (monospace, green). The legend under the header says
-   so. Light: soft green tints, no solid black blocks (Eugene, 2026-12-01: "a bit jarring with those
-   black on whites"); the selection is a green tint with green text. Dark: white selection, green on
-   black chips.
+   so. Light: soft tints, no solid black blocks (Eugene, 2026-12-01: "a bit jarring with those black
+   on whites"); the selection is a tint of the accent with accent text. Dark: the selection is the accent
+   filled, with a black label; chips green on black. The accent (Lens green, Teal, Blue, Violet, Coral,
+   Amber, or neutral Ink / Graphite) colours only the phone's own controls; the chips stay lens green.
    ================================================================================================= */
 
 .ph[data-dir="d"] {
@@ -439,7 +440,7 @@
 }
 .ph[data-dir="d"][data-theme="dark"] {
   --bg: #000; --surface: #161616; --surface-2: #262626; --line: #2a2a2a; --ctl-line: #7a7a7a;
-  --text: #f2f2f2; --muted: #a8a8a8; --accent: #f2f2f2; --accent-2: #f2f2f2; --ok: #38d26f;
+  --text: #f2f2f2; --muted: #a8a8a8; --accent: #5fd38d; --accent-2: var(--accent); --ok: #38d26f;
   --sel-bg: var(--accent); --sel-ink: var(--accent-ink);
   --chip-bg: #000; --chip-ink: #00ff00; --chip-line: #2f5f2f;
 }
