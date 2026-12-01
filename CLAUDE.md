@@ -76,6 +76,10 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC coding-reflow follow-up merged (59be3ca, bridge only): Orca's reported pane columns when available, else
+the wrap width estimated per block from continuation pairs (a 109-char outlier no longer sets it); list items and
+deeper paragraphs joined at their text column, markers kept. NOT done: bridge restart (ask), live re-measure.
+
 2026-12-01 UTC coding-reflow merged (4104feb; bridge only: conversation.mjs, orca.mjs, new unwrap-text.mjs shared with
 mail-text/reader-text; no app change, no beta): terminal-buffer rows rejoined by pane width, user-turn prose rejoined
 conservatively; lists, code, menus, [Image N] rows, latest-response offset and hanging indent kept. Synthetic breaks
