@@ -76,6 +76,12 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC beta 1.0.148: worker mail-filter-fix (fd5e314, merged): bridge listThreads skips unknown account/label ids
+(ignored[] in the answer; malformed input still 400; falls back to Inbox), the app prunes stale mail/chat/agent/workspace
+ids when lists arrive and resets to Inbox with a one-line note, Demo mode uses its own preferences namespace (the user's
+prefs are never written by the demo). Regression test reproduces the demo on/off case.
+Tests after the release edits passed; beta 1.0.148 uploaded; prototype build restored. NOT done: bridge restart (ask).
+
 2026-12-01 UTC BUG: Eugene sees 'Email unavailable' on 1.0.147. Live check: /api/mail/accounts 200 (work, personal ok, gmail);
 every app GET /api/mail/threads answers 400. Cause (most likely): the demo (app/src/demo.ts mailboxes work + home) wrote
 its mailbox/label picks into the real prefs (mail-labels, mail-accounts); the 1.0.147 demo switch restores only the

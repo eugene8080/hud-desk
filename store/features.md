@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-30. Current beta: **1.0.147**. Public: **1.0.36**.
+Updated: 2026-11-30. Current beta: **1.0.148**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -256,6 +256,9 @@ Rule for every agent: each beta release updates this file in the release commit:
   the design: live 'On your glasses' strip over a scene (pixel fonts exact, native text approximate), module
   icons, green value chips, collapsible AI Chat providers, Email accounts, Messaging networks, Help, recent AI
   chats, 'Where is my code?' pairing help, and Reader document actions in one row.
+  1.0.148: Demo mode keeps its own settings (the user's filters are never changed by the demo); a mailbox or
+  label that no longer exists is dropped from the Email filter (bridge skips unknown ids; the app resets to
+  Inbox with a note); the same pruning for Messaging networks and Coding filters.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -386,5 +389,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Mensajes (Beeper: WhatsApp, Signa
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.147: Demo mode is now a switch and keeps your pairing. The phone page shows what your glasses show, with module icons, Email accounts, Messaging networks and tidier Reader buttons. If you were in the old demo, turning it off returns to the pairing form.
+1.0.148: Fixes 'Email unavailable' after using the demo. The demo now keeps its own settings, and a filter that names a mailbox or label that no longer exists resets to Inbox. Needs the updated bridge.
 <!-- whatsnew:end -->
