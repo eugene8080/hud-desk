@@ -1,6 +1,6 @@
 # HUD Desk website
 
-Updated: 2026-11-30
+Updated: 2026-12-01
 
 A one-page site for HUD Desk in `site/`, deployed to GitHub Pages by `.github/workflows/pages.yml`.
 Nothing in it is built: plain HTML, CSS, a little JavaScript, images and one font.
@@ -58,6 +58,9 @@ Serve `site/` and open it: `python -m http.server 8805 --bind 127.0.0.1 --direct
    build_type workflow, HTTPS enforced, address below; nothing deployed until step 2.
 2. Merge to `main`. The workflow runs on a push to `main` that changes `site/**` or the workflow,
    and from the Actions tab (workflow_dispatch). Before step 1 its configure-pages step fails.
+   DONE 2026-12-01 03:57 UTC at Eugene's request ("merge to main and push it"): merge d6f14a2, pages
+   run 46572228047 succeeded; checked live: index, privacy page, CSS (byte-identical to site/), font and
+   pictures answer 200.
 3. The address will be `https://eugene8080.github.io/hud-desk/` (all links in the site are relative,
    so the `/hud-desk/` path needs no change).
 
