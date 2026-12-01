@@ -76,6 +76,13 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC Eugene asked (phone page): delete AI chats from the phone; Coding: pick sessions from the phone (list =
+the glasses' current page only) + collapsible Sessions and Usage; Email: collapsible Labels + pick threads (glasses page
+only); then Messaging: collapsible Networks + pick chats. Worker phone-lists (claude, dispatch ctx_b0cfe66089f0, task
+task_f4393deb4206; Messaging as follow-up). Tap = open on the glasses (as Reader/recent AI chats do); delete uses the
+existing POST /api/ai/chats/<id>/delete with a Yes/No confirmation; collapse state remembered, default open. App-only
+expected (no bridge restart).
+
 2026-12-01 UTC Eugene: 'A lot of the fonts are not using the full width' = the Coding reader, small monospace and
 proportional fonts (asked). The app wraps at full width (fineLayout 574 px); the TEXT arrives broken. Live /api/history,
 56 sessions, counts only (long line >= 40 chars, no closing punctuation, next line lower case, outside code): transcript
