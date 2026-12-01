@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:net';
-import { once } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createReader } from '../bridge/reader.mjs';
@@ -25,19 +25,12 @@ function claudeSettings(t, env) {
   writeFileSync(file, JSON.stringify({ env, permissions: { allow: [] } }));
   return file;
 }
-// A listener that accepts connections (a stand-in for the proxy's port), and a port nothing listens on.
+// A listener that accepts connections as a stand-in for the proxy's port.
 async function listening(t) {
   const server = createServer(socket => socket.destroy()).listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => new Promise(resolve => server.close(resolve)));
   return server.address().port;
-}
-async function closedPort() {
-  const server = createServer().listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const { port } = server.address();
-  await new Promise(resolve => server.close(resolve));
-  return port;
 }
 
 test('the proxy comes from reader.cloudProxy, else Claude Code\'s settings env (HTTPS_PROXY, ALL_PROXY, HTTP_PROXY), else none', async t => {
@@ -75,12 +68,24 @@ test('the child environment carries the proxy under every name, loopback direct;
 test('the reachability check opens a TCP connection to the proxy\'s host and port, with a short time limit', async t => {
   const open = await listening(t);
   assert.equal(await proxyReachable({ host: '127.0.0.1', port: open }), true);
-  assert.equal(await proxyReachable({ host: '127.0.0.1', port: await closedPort() }), false);
-  // A connection that never answers: false after the time limit.
-  const silent = () => { const listeners = {}; return { once: (name, fn) => { listeners[name] = fn; }, destroy() {} }; };
-  const started = Date.now();
-  assert.equal(await proxyReachable({ host: '192.0.2.1', port: 9 }, 150, silent), false);
-  assert.ok(Date.now() - started < 2000);
+  const socket = new EventEmitter();
+  socket.destroy = t.mock.fn();
+  const address = { host: '192.0.2.1', port: 9 };
+  const refused = proxyReachable(address, 150, () => socket);
+  socket.emit('error', Object.assign(new Error('Connection refused'), { code: 'ECONNREFUSED' }));
+  assert.equal(await refused, false);
+  assert.equal(socket.destroy.mock.callCount(), 1);
+
+  // Verify the deadline with a clock the test controls.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const silent = new EventEmitter();
+  silent.destroy = t.mock.fn();
+  const timedOut = proxyReachable(address, 150, () => silent);
+  t.mock.timers.tick(149);
+  assert.equal(silent.destroy.mock.callCount(), 0);
+  t.mock.timers.tick(1);
+  assert.equal(silent.destroy.mock.callCount(), 1);
+  assert.equal(await timedOut, false);
 });
 
 test('Claude and Codex runs both get the proxy variables; the log names the proxy\'s host and port only', async t => {
@@ -107,9 +112,13 @@ test('Claude and Codex runs both get the proxy variables; the log names the prox
 test('a proxy that does not accept a connection: the run is refused (proxy not reachable), never sent directly', async t => {
   const record = join(tempDir(t), 'runs.jsonl');
   const lines = [];
-  const port = await closedPort();
+  const port = 18889;
   const engines = createEngines({ claude: true, codex: true, cloudProxy: `http://127.0.0.1:${port}` },
-    { commands: { claude: stub('claude', record), codex: stub('codex', record) }, agentCli: () => null, log: line => lines.push(line) });
+    { commands: { claude: stub('claude', record), codex: stub('codex', record) }, agentCli: () => null, log: line => lines.push(line),
+      reachable: async proxy => {
+        assert.deepEqual([proxy.host, proxy.port], ['127.0.0.1', port]);
+        return false;
+      } });
   const pdf = makePdf([[{ text: 'Blocked words.', y: 700 }]]);
   await assert.rejects(engines.claude(pdf), { code: 'proxy not reachable' });
   await assert.rejects(engines.codex(pdf), { code: 'proxy not reachable' });
