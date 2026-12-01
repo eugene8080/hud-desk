@@ -76,6 +76,12 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC imap-connect diagnostics merged (9f834da; scripts/mail-connect-imap.mjs + tests only, no app change, no
+beta): a failed check prints the server reply redacted (password, spaced form, base64 LOGIN/PLAIN forms, address; 200
+chars), the character count after removing spaces, a 16-letter hint for Yahoo/AOL, and a normal-password warning. Eugene:
+Yahoo's Security page shows no Create app password (2-step verification off; this browser listed as an unrecognized
+device in Vancouver = the PC's exit); Yahoo's help limits app passwords to browsers signed in for several days.
+
 2026-12-01 UTC Eugene's first live Yahoo run (beta 1.0.150 command): 'IMAP sign-in failed'. Checked: TLS to
 imap.mail.yahoo.com:993 ok; Yahoo offers AUTH=PLAIN/XOAUTH2/OAUTHBEARER; the tool sends user = full address, pass = the
 entered password, so Yahoo refused the credentials (likely the normal password or an incomplete copy; Yahoo's reply text
