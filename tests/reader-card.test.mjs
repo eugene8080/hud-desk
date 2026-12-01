@@ -793,3 +793,232 @@ test('Glasses display: values as lens chips in rows, App brightness as minus / l
   select.dispatchEvent(new c.document.defaultView.Event('change', { bubbles: true }));
   assert.equal(value('reader-background').textContent, 'None');
 });
+
+// ---- The glasses' list page as a card (Eugene, 2026-12-01: "select the sessions from the phone ... select
+// individual emails ... select each chat from the phone app ... just show whatever is visible on the G2") and
+// the collapsible cards ("that section should be collapsible and the usage section should also be
+// collapsible ... the labels section should be collapsible ... collapse networks"). Invented rows; the
+// glasses' page comes from a stub glassesList, as main.ts hands it over.
+const glassesPages = () => ({
+  coding: { count: '1-3 of 9', rows: [
+    { key: 'h-1', marker: '/', title: 'Polish search UI · ixture', suffix: '', right: '[website/Cursor]', busy: false, cursor: false },
+    { key: 'h-2', marker: '', title: 'Retry the sync · fixtur', suffix: '', right: '[sample-app/OpenCode]', busy: true, cursor: true },
+    { key: 'h-3', marker: '-', title: 'Architecture map · fixtu', suffix: '', right: '[orca-glass/OpenClaude]', busy: false, cursor: false },
+  ] },
+  email: { count: '1-2 of 2', rows: [
+    { key: 'work:m1', marker: '/', title: 'Field Notes Desk - Workshop schedule', suffix: ' *PDF*', right: '09:14', busy: false, cursor: false },
+    { key: 'work:m2', marker: '-', title: 'Trail Team - Map corrections', suffix: '', right: '28 Nov', busy: false, cursor: false },
+    { marker: '', title: 'Loading more…', suffix: '', right: '', busy: true, cursor: false },
+  ] },
+  chat: { count: '1-2 of 2', rows: [
+    { key: 'c1', marker: '/', title: 'Trail work', suffix: '{3}', right: '[22:17|Signal]', busy: false, cursor: false },
+    { key: 'c2', marker: '-', title: 'Reading group', suffix: '', right: '[Yesterday|WhatsApp]', busy: false, cursor: true },
+  ] },
+});
+
+function listCards(selected = 'coding', { pages = glassesPages(), pref = '', open = async () => {} } = {}) {
+  const opened = [], saved = [];
+  let module = selected, closed = pref;
+  const c = card({ extra: { ...codingDeps,
+    modules: () => ({ offered: ['coding', 'email', 'chat'], selected: module }),
+    glassesList: m => pages[m] ?? null,
+    openGlassesRow: async (m, key) => { opened.push([m, key]); await open(m, key); },
+    phonePref: key => (key === 'phone-closed' ? closed : ''),
+    setPhonePref: async (key, value) => { saved.push([key, value]); if (key === 'phone-closed') closed = value; },
+    mailLabels: async () => [], selectedMailLabels: () => new Set(), mailAccount: () => undefined,
+    chatNetworks: async () => ['Signal', 'WhatsApp'], chatNetworkSelected: () => true,
+  }, fakeApi: listApi });
+  const rows = id => [...c.document.querySelectorAll(`#${id} .glist-row`)];
+  return { ...c, opened, saved, pages, rows, select: next => { module = next; c.phone.render(); } };
+}
+
+test('phone Sessions: the glasses\' Coding page as rows: cursor, marks, title, right column, the range in the title', async () => {
+  const c = listCards('coding');
+  await settle();
+  const doc = c.document;
+  assert.equal(doc.getElementById('sessions-card').hidden, false);
+  assert.equal(doc.getElementById('mail-list-card').hidden, true);
+  assert.equal(doc.getElementById('chat-list-card').hidden, true);
+  assert.equal(doc.getElementById('sessions-title').textContent, 'Sessions');
+  assert.equal(doc.getElementById('sessions-count').textContent, '1-3 of 9');
+  const rows = c.rows('sessions-list');
+  assert.deepEqual(rows.map(row => row.dataset.key), ['h-1', 'h-2', 'h-3']);
+  assert.deepEqual(rows.map(row => row.querySelector('.glist-tt').textContent), ['Polish search UI · ixture', 'Retry the sync · fixtur', 'Architecture map · fixtu']);
+  assert.deepEqual(rows.map(row => row.querySelector('.glist-r').textContent), ['[website/Cursor]', '[sample-app/OpenCode]', '[orca-glass/OpenClaude]']);
+  // The glasses' marks: '/' unread (bold), '-' read, the moving dot of a working session; '>' on the cursor row.
+  assert.deepEqual(rows.map(row => row.querySelector('.glist-m').textContent), ['/', '', '-']);
+  assert.ok(rows[1].querySelector('.glist-m .dot'), 'a dot while the session works');
+  assert.ok(rows[0].classList.contains('unread') && !rows[2].classList.contains('unread'));
+  assert.deepEqual(rows.map(row => row.querySelector('.glist-c').textContent), ['', '>', '']);
+  assert.deepEqual(rows.map(row => row.getAttribute('aria-current')), [null, 'true', null]);
+  assert.equal(rows[0].getAttribute('aria-label'), 'Polish search UI · ixture · [website/Cursor] · unread');
+  assert.equal(rows[1].querySelector('.glist-c').getAttribute('aria-hidden'), 'true');
+  assert.match(doc.getElementById('sessions-card').textContent, /The page your glasses show\. Tap one to open it there\./);
+});
+
+test('phone list cards: a tap opens the row on the glasses; the cards follow the glasses\' cursor, page and filter', async () => {
+  let fail = false;
+  const c = listCards('coding', { open: async () => { if (fail) throw new Error('That row is no longer on the glasses’ page.'); } });
+  await settle();
+  c.click(c.rows('sessions-list')[2]);
+  await settle();
+  assert.deepEqual(c.opened, [['coding', 'h-3']]);
+  assert.equal(c.document.getElementById('sessions-status').textContent, '');
+  // The glasses moved their cursor: main.ts calls renderLists, and only the marks move.
+  c.pages.coding.rows[1].cursor = false;
+  c.pages.coding.rows[2].cursor = true;
+  const first = c.rows('sessions-list')[0];
+  c.phone.renderLists();
+  assert.deepEqual(c.rows('sessions-list').map(row => row.querySelector('.glist-c').textContent), ['', '', '>']);
+  // Nothing changed: the rows stay the same nodes (a focused row keeps its focus).
+  const same = c.rows('sessions-list')[0];
+  c.phone.renderLists();
+  assert.equal(c.rows('sessions-list')[0], same);
+  assert.notEqual(same, first);
+  // The next page, or another filter: other rows; an empty page says so.
+  c.pages.coding = { count: '4-4 of 4', rows: [{ key: 'h-9', marker: '?', title: 'API sketch · fixture', suffix: '', right: '[archive/Claude]', busy: false, cursor: false }] };
+  c.phone.renderLists();
+  assert.deepEqual(c.rows('sessions-list').map(row => row.dataset.key), ['h-9']);
+  assert.equal(c.document.getElementById('sessions-count').textContent, '4-4 of 4');
+  c.pages.coding = { count: '', rows: [] };
+  c.phone.renderLists();
+  assert.equal(c.document.getElementById('sessions-list').textContent, 'Nothing on this page.');
+  // A row the glasses no longer have: the reason in the status line.
+  c.pages.coding = glassesPages().coding;
+  c.phone.renderLists();
+  fail = true;
+  c.click(c.rows('sessions-list')[0]);
+  await settle();
+  assert.equal(c.document.getElementById('sessions-status').textContent, 'That row is no longer on the glasses’ page.');
+  // Not shown yet on the glasses: the card waits.
+  delete c.pages.coding;
+  c.phone.renderLists();
+  assert.equal(c.document.getElementById('sessions-list').textContent, 'Refreshing…');
+});
+
+test('phone Mail and Chats: the glasses\' Email and Messaging pages, what the glasses keep after the title, note rows', async () => {
+  const c = listCards('email');
+  await settle();
+  const doc = c.document;
+  assert.equal(doc.getElementById('sessions-card').hidden, true);
+  assert.equal(doc.getElementById('mail-list-card').hidden, false);
+  assert.equal(doc.getElementById('mail-list-title').textContent, 'Mail');
+  const mail = c.rows('mail-list');
+  assert.deepEqual(mail.map(row => [row.querySelector('.glist-m').textContent, row.querySelector('.glist-tt').textContent,
+    row.querySelector('.glist-s')?.textContent ?? '', row.querySelector('.glist-r').textContent]),
+  [['/', 'Field Notes Desk - Workshop schedule', ' *PDF*', '09:14'], ['-', 'Trail Team - Map corrections', '', '28 Nov']]);
+  // A row without a key is what the glasses show in its place: no button, the dot when it loads.
+  const note = doc.querySelector('#mail-list .glist-note');
+  assert.equal(note.textContent, 'Loading more…');
+  assert.ok(note.querySelector('.dot'));
+  c.click(mail[0]);
+  await settle();
+  assert.deepEqual(c.opened, [['email', 'work:m1']]);
+  c.select('chat');
+  await settle();
+  assert.equal(doc.getElementById('mail-list-card').hidden, true);
+  assert.equal(doc.getElementById('chat-list-card').hidden, false);
+  assert.equal(doc.getElementById('chat-list-title').textContent, 'Chats');
+  const chats = c.rows('chat-list');
+  assert.deepEqual(chats.map(row => row.querySelector('.glist-s')?.textContent ?? ''), ['{3}', '']);
+  assert.deepEqual(chats.map(row => row.querySelector('.glist-r').textContent), ['[22:17|Signal]', '[Yesterday|WhatsApp]']);
+  assert.deepEqual(chats.map(row => row.querySelector('.glist-c').textContent), ['', '>']);
+  c.click(chats[1]);
+  await settle();
+  assert.deepEqual(c.opened.at(-1), ['chat', 'c2']);
+});
+
+test('phone collapsible cards: Sessions, Usage, Labels, Mail, Networks and Chats open by default, closed ones saved', async () => {
+  const c = listCards('coding');
+  await settle();
+  const doc = c.document;
+  const fold = name => [doc.getElementById(`${name}-toggle`), doc.getElementById(`${name}-fold`)];
+  const names = ['sessions', 'usage', 'labels', 'mail', 'networks', 'chats'];
+  for (const name of names) {
+    const [toggle, body] = fold(name);
+    assert.equal(toggle.tagName, 'BUTTON', name);
+    assert.equal(toggle.getAttribute('aria-expanded'), 'true', name);
+    assert.equal(toggle.getAttribute('aria-controls'), `${name}-fold`);
+    assert.ok(toggle.querySelector('.chev[aria-hidden="true"]'), `${name}: the 20 px chevron`);
+    assert.equal(toggle.parentElement.tagName, 'H4', `${name}: the title is the button`);
+    assert.equal(body.hidden, false, name);
+  }
+  // Closing Sessions and Usage: hidden, the chevron state on the button, saved on the phone.
+  c.click(fold('sessions')[0]);
+  c.click(fold('usage')[0]);
+  assert.equal(fold('sessions')[0].getAttribute('aria-expanded'), 'false');
+  assert.equal(fold('sessions')[1].hidden, true);
+  assert.equal(fold('usage')[1].hidden, true);
+  assert.deepEqual(c.saved.at(-1), ['phone-closed', 'sessions,usage']);
+  // The range stays in the closed title, so the page is still visible at a glance.
+  assert.equal(doc.getElementById('sessions-count').textContent, '1-3 of 9');
+  c.click(fold('sessions')[0]);
+  assert.deepEqual(c.saved.at(-1), ['phone-closed', 'usage']);
+  assert.equal(fold('sessions')[1].hidden, false);
+  // A later start (or a new connection) reads the saved ones; unknown names are ignored.
+  const later = listCards('email', { pref: 'labels,mail,bogus' });
+  await settle();
+  const ldoc = later.document;
+  assert.equal(ldoc.getElementById('labels-fold').hidden, true);
+  assert.equal(ldoc.getElementById('mail-fold').hidden, true);
+  assert.equal(ldoc.getElementById('mail-toggle').getAttribute('aria-expanded'), 'false');
+  assert.equal(ldoc.getElementById('networks-fold').hidden, false);
+  assert.equal(ldoc.getElementById('usage-fold').hidden, false);
+});
+
+test('phone Recent chats: Delete asks Yes / No in place; No keeps the chat, Yes deletes it and the list reads again', async () => {
+  const chats = [{ id: 'a1', title: 'Weekend plan', engine: 'claude', model: 'sonnet', item: null, updatedAt: 1 },
+    { id: 'a2', title: 'Trail questions', engine: 'local', model: 'fixture', item: null, updatedAt: 0 }];
+  const deleted = [];
+  let fail = false;
+  const c = card({ extra: { ...codingDeps, modules: () => ({ offered: ['coding', 'ai'], selected: 'ai' }),
+    aiChats: async () => chats.map(chat => ({ ...chat })),
+    deleteAiChat: async id => { if (fail) throw new Error('not found'); deleted.push(id); chats.splice(chats.findIndex(chat => chat.id === id), 1); },
+    openAiChat: async () => {} }, fakeApi: listApi });
+  await settle();
+  const doc = c.document;
+  const trash = () => [...doc.querySelectorAll('#ai-recent-list .ai-delete')];
+  assert.equal(trash().length, 2);
+  assert.equal(trash()[0].getAttribute('aria-label'), 'Delete: Weekend plan');
+  assert.ok(trash()[0].querySelector('svg'), 'a trash icon');
+  c.click(trash()[0]);
+  const confirm = doc.querySelector('#ai-recent-list .ai-chat-confirm');
+  assert.match(confirm.textContent, /^Delete this AI chat\?Weekend plan/);
+  const buttons = [...confirm.querySelectorAll('button')];
+  assert.deepEqual(buttons.map(button => button.textContent), ['Yes, delete', 'No']);
+  c.click(buttons[1]);
+  assert.equal(doc.querySelector('#ai-recent-list .ai-chat-confirm'), null);
+  assert.deepEqual(deleted, []);
+  c.click(trash()[0]);
+  c.click(doc.querySelector('#ai-recent-list .ai-chat-confirm .doc-confirm'));
+  await settle();
+  assert.deepEqual(deleted, ['a1']);
+  assert.deepEqual([...doc.querySelectorAll('#ai-recent-list .row-l')].map(row => row.textContent), ['Trail questions']);
+  assert.equal(doc.getElementById('ai-recent-status').textContent, 'Chat deleted.');
+  // A failed delete keeps the chat and says why.
+  fail = true;
+  c.click(trash()[0]);
+  c.click(doc.querySelector('#ai-recent-list .ai-chat-confirm .doc-confirm'));
+  await settle();
+  assert.deepEqual([...doc.querySelectorAll('#ai-recent-list .row-l')].map(row => row.textContent), ['Trail questions']);
+  assert.notEqual(doc.getElementById('ai-recent-status').textContent, '');
+});
+
+test('phone list cards and AI delete: the words in all nine languages', () => {
+  const keys = ['sessionsLabel', 'mailListTitle', 'chatListTitle', 'glassesPageNote', 'listRowGone', 'listEmpty', 'listUnread', 'aiChatDeleted',
+    'aiDeleteQuestion', 'readerDeleteYes', 'readerDeleteNo', 'readerDelete'];
+  const en = i18n.dictionaryFor('en');
+  for (const lang of i18n.LANGS) {
+    const d = i18n.dictionaryFor(lang);
+    for (const key of keys) assert.ok(d[key]?.trim(), `${lang}: ${key}`);
+    // Translated (the titles may match English where the word is the same, as 'Chats' in German).
+    if (lang !== 'en') for (const key of ['glassesPageNote', 'listRowGone', 'listEmpty', 'aiChatDeleted']) assert.notEqual(d[key], en[key], `${lang}: ${key}`);
+  }
+  // The cards take the language at once: a retranslated page shows the new words.
+  i18n.setLang('de');
+  try {
+    const c = listCards('coding', { pages: { coding: { count: '', rows: [] } } });
+    c.phone.retranslate();
+    assert.equal(c.document.getElementById('sessions-list').textContent, 'Auf dieser Seite ist nichts.');
+  } finally { i18n.setLang('en'); }
+});

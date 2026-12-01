@@ -307,8 +307,9 @@ test('the inline script sets the theme before the first paint: the cached choice
 test('Home and Settings follow the lab: order of the cards, the legend, the Help disclosures, the pairing help', () => {
   const home = html.slice(html.indexOf('<main id="page-home">'), html.indexOf('</main>', html.indexOf('<main id="page-home">')));
   const order = ids => ids.map(id => home.indexOf(`id="${id}"`));
-  const homeIds = ['conn-card', 'glasses-strip', 'module-switch', 'filters-card', 'usage-card', 'mailbox-card', 'mail-filters-card',
-    'chat-filters-card', 'docs-add-card', 'docs-card', 'ai-recent-card', 'composer'];
+  // The glasses' list page first in its module (2026-12-01): Sessions, Mail, Chats, then the module's filters.
+  const homeIds = ['conn-card', 'glasses-strip', 'module-switch', 'sessions-card', 'filters-card', 'usage-card', 'mail-list-card',
+    'mailbox-card', 'mail-filters-card', 'chat-list-card', 'chat-filters-card', 'docs-add-card', 'docs-card', 'ai-recent-card', 'composer'];
   assert.ok(order(homeIds).every(at => at >= 0), 'every Home card');
   assert.deepEqual(order(homeIds), [...order(homeIds)].sort((a, b) => a - b), 'connection, glasses, modules, then the module cards');
   const settings = html.slice(html.indexOf('<main id="page-settings"'), html.indexOf('</main>', html.indexOf('<main id="page-settings"')));
@@ -379,4 +380,46 @@ test('Reader document actions: one row, wrapping once at most, at 360 and 412 px
   // Eugene's case (Text, Claude, Codex) and a failed link: one line everywhere.
   for (const key of ['360 text claude codex', '412 text claude codex', '360 failed link', '412 failed link']) assert.equal(report[key], 1, key);
   console.log(JSON.stringify(report));
+});
+
+// The glasses' list page as a card and the collapsible titles (Eugene, 2026-12-01). Widths at HD Mono advances
+// (titles at --card-title 17.5 px, chips and the right column at --s1 12 px; CJK and Hangul 1 em).
+test('list cards and collapsible titles fit at 360 and 412 px in all nine languages; rows shorten instead of overflowing', () => {
+  const roboto = JSON.parse(readFileSync(new URL('./fixtures/roboto-advances.json', import.meta.url), 'utf8'));
+  const chars = hdMonoChars();
+  const w = (text, px) => monoWidth(text, px, chars, roboto);
+  // The title button: the title (it shortens with an ellipsis past this), a lens chip (8 px padding and a 1 px
+  // border each side), the 20 px chevron, 8 px gaps; Usage has the 44 px refresh button after it.
+  assert.match(css, /\.card-toggle \{\s*display: flex; align-items: center; gap: 8px; width: 100%; min-height: var\(--tap\);/);
+  assert.match(css, /\.card-toggle \.card-tt \{ flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; \}/);
+  assert.match(css, /\.card-h > \.card-t \{ flex: 1 1 auto; min-width: 0; \}/);
+  // A row: the glasses' cursor and marker (2ch each in the value font), the title and right column shortened.
+  assert.match(css, /\.glist-row \{\s*display: flex; align-items: flex-start; gap: 4px; width: 100%; min-height: var\(--row\);/);
+  assert.match(css, /\.glist-b \{ flex: 1 1 auto; min-width: 0;/);
+  assert.match(css, /\.glist-tt \{ flex: 0 1 auto; min-width: 0; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;/);
+  assert.match(css, /\.glist-r \{ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var\(--s1\);/);
+  assert.match(css, /#ai-recent-list \.ai-chat > \.pick-row \{ flex: 1 1 auto; min-width: 0; \}/);
+  const rows = [];
+  for (const viewport of [360, 412]) {
+    const inner = viewport - 2 * 12 - 2 * 12;
+    for (const lang of i18n.LANGS) {
+      const d = i18n.dictionaryFor(lang);
+      const n = value => new Intl.NumberFormat(lang).format(value);
+      // Row 0's range for a long list's first page (Eugene's Messaging list had 1,040 chats on 2026-11-30).
+      const range = d.rangeOf.replace('{0}', n(1)).replace('{1}', n(8)).replace('{2}', n(1040));
+      const chip = w(range, 12) + 18;
+      for (const [name, title, extra] of [['sessions', d.sessionsLabel, chip], ['mail', d.mailListTitle, chip], ['chats', d.chatListTitle, chip],
+        ['usage', d.usageTitle, 8 + 44], ['labels', d.labelsTitle, 0], ['networks', d.networksTitle, 0]]) {
+        const width = w(title, 17.5) + (extra ? 8 + extra : 0) + 8 + 20;
+        rows.push(`${viewport} ${lang.padEnd(8)} ${name.padEnd(9)} ${width.toFixed(1).padStart(6)} of ${inner}`);
+        assert.ok(width <= inner, `${lang} ${name} title at ${viewport} px: ${width.toFixed(1)} of ${inner}`);
+      }
+      // Recent chats: the engine name, the chevron and the trash icon leave room for the title.
+      const fixed = w('OpenRouter', 14.5) + 20 + 8 + 8 + 44;
+      assert.ok(inner - fixed >= 120, `${lang} recent chat title at ${viewport} px: ${(inner - fixed).toFixed(1)} px left`);
+      // A list row's fixed part: two 2ch columns of the value font at --s2, two 4 px gaps, 8 px right padding.
+      assert.ok(inner - (2 * 2 * 0.6 * 14.5 + 2 * 4 + 8) >= 240, 'room for the title');
+    }
+  }
+  console.log(rows.filter(r => r.startsWith('360')).join('\n'));
 });

@@ -605,4 +605,12 @@ export const zhHant: Record<Key, string> = {
   docConvertLabel: '轉換：',
   docLocalEngine: '{0}（本機）',
   docTextEngine: '文字',
+  // Phone: the glasses' list page as a card (Sessions, Mail, Chats) and AI chat delete (2026-12-01).
+  mailListTitle: '郵件',
+  chatListTitle: '對話',
+  glassesPageNote: '眼鏡目前顯示的頁面。點一下即可在眼鏡上開啟。',
+  listRowGone: '該列已不在眼鏡的頁面上。',
+  listEmpty: '此頁沒有內容。',
+  listUnread: '未讀',
+  aiChatDeleted: '對話已刪除。',
 };

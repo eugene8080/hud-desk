@@ -180,7 +180,8 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './pick-rows': pickRowsExports,
     './fine-text': fineExports,
     // The phone page is DOM-only and checked in a browser preview; the glasses tests see a no-op.
-    './phone': { createPhone: deps => { phoneDeps = deps; return { connection: c => phoneCalls.push(['connection', c.state]), load() {}, render: () => phoneCalls.push(['render']), retranslate: () => phoneCalls.push(['retranslate']), refreshLabels() {}, refreshDocs: () => phoneCalls.push(['refreshDocs']) }; } },
+    './phone': { createPhone: deps => { phoneDeps = deps; return { connection: c => phoneCalls.push(['connection', c.state]), load() {}, render: () => phoneCalls.push(['render']), retranslate: () => phoneCalls.push(['retranslate']), refreshLabels() {}, refreshDocs: () => phoneCalls.push(['refreshDocs']),
+      renderLists: () => phoneCalls.push(['renderLists']), refreshAiChats: () => phoneCalls.push(['refreshAiChats']) }; } },
   };
   const source = ts.transpileModule(readFileSync(new URL('../app/src/main.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   vm.runInNewContext(source, {
@@ -6825,4 +6826,131 @@ test('Tables fitted: a table in a Chat message fits the page in native text (Cha
   assert.equal(rows[0], '> Fixture sender: Numbers:');
   assert.match(rows[1], /^ {2}Metric \(US\$ k\):\s+Recurring revenue$/);
   for (const row of rows) assert.ok(nativeWidth(row) <= nativeWrapWidth, `${nativeWidth(row)} px: ${row}`);
+});
+
+// ---- The glasses' list page on the phone (Eugene, 2026-12-01: "I want to be able to select the sessions from the
+// phone ... select individual emails on my phone ... select each chat from the phone app ... just show whatever
+// is visible on the G2"). main.ts glassesList and openRowFromPhone against the stub glasses; invented rows only.
+// A plain copy: the controller runs in its own VM realm, whose arrays deepEqual refuses.
+const phoneRows = (h, module) => JSON.parse(JSON.stringify(h.phone().glassesList(module)));
+const phoneCursor = list => list.rows.findIndex(row => row.cursor);
+
+test('phone Sessions: the rows of the glasses\' Coding page, following its cursor, page and filter', async () => {
+  const h = await moduleHarness();
+  const list = phoneRows(h, 'coding');
+  // Native: seven sessions under the two filter rows; the filter rows stay on the phone's Filters card.
+  assert.equal(list.rows.length, 7);
+  assert.equal(list.count, container(h, 'menu-count').content.trim());
+  assert.equal(list.count, '1-7 of 15');
+  const body = container(h, 'body').content;
+  let at = -1;
+  for (const row of list.rows) {
+    const next = body.indexOf(row.title);
+    assert.ok(next > at, `${row.title} in the glasses' order`);
+    at = next;
+  }
+  assert.deepEqual(list.rows.map(row => row.key), Array.from({ length: 7 }, (_, i) => `terminal-${i}`));
+  assert.ok(list.rows.every(row => row.right === '[Codex]' && row.marker === '?'), 'the glasses\' marks and right column');
+  // Row 0 then the two filter rows: no session under the cursor yet; four swipes reach the second session.
+  assert.equal(phoneCursor(list), -1);
+  const renders = () => h.phoneCalls.filter(([kind]) => kind === 'renderLists').length;
+  const before = renders();
+  for (let i = 0; i < 4; i++) await h.scroll('down');
+  assert.ok(renders() >= before + 4, 'every cursor move tells the phone');
+  assert.equal(phoneCursor(phoneRows(h, 'coding')), 1);
+  // Past the last row: the next page, on the phone too.
+  for (let i = 0; i < 6; i++) await h.scroll('down');
+  const next = phoneRows(h, 'coding');
+  assert.equal(next.count, '8-14 of 15');
+  assert.deepEqual(next.rows.map(row => row.key), Array.from({ length: 7 }, (_, i) => `terminal-${i + 7}`));
+  // A filter from the phone: the glasses' list is drawn again, and so is the card (no Claude sessions here).
+  await h.phone().setProvider('claude');
+  await h.flush();
+  assert.deepEqual(phoneRows(h, 'coding').rows, []);
+});
+
+test('phone Sessions: a tap opens that session on the glasses through the list\'s own click, and back returns to its row', async () => {
+  const h = await moduleHarness();
+  const key = phoneRows(h, 'coding').rows[2].key;
+  await h.phone().openGlassesRow('coding', key);
+  await h.flush();
+  assert.match(container(h, 'body').content, /Content terminal-2/);
+  // The cursor moved to the opened row, so the card marks it while the session is open, and back lands on it.
+  assert.equal(phoneCursor(phoneRows(h, 'coding')), 2);
+  await h.back();
+  assert.equal(phoneCursor(phoneRows(h, 'coding')), 2);
+  // From inside a session the phone still opens another row of the page the glasses go back to.
+  await h.pickRow(4);
+  assert.match(container(h, 'body').content, /Content terminal-1/);
+  await h.phone().openGlassesRow('coding', phoneRows(h, 'coding').rows[0].key);
+  await h.flush();
+  assert.match(container(h, 'body').content, /Content terminal-0/);
+  await assert.rejects(h.phone().openGlassesRow('coding', 'no-such-session'), /no longer on the glasses/);
+  await assert.rejects(h.phone().openGlassesRow('email', 'work:x'), /no longer on the glasses/);
+});
+
+test('phone Mail: the glasses\' Email page with unread marks; a tap opens the thread there (marked read, as on the glasses)', async () => {
+  const { fixture } = mailFixture();
+  const read = [];
+  const markRead = fixture.read;
+  fixture.read = async (...args) => { read.push(args); return markRead(...args); };
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'email'] }, storage: { module: 'email' }, mail: fixture });
+  const list = phoneRows(h, 'email');
+  assert.ok(list.rows.length >= 7, `${list.rows.length} thread rows`);
+  assert.deepEqual(list.rows.slice(0, 2).map(row => row.key), ['work:page0-0', 'work:page0-1']);
+  assert.ok(list.rows.every(row => row.marker === '/' && row.title === 'Test Desk - Field survey'));
+  assert.equal(list.count, container(h, 'menu-count').content.trim());
+  const body = container(h, 'body').content.split('\n');
+  assert.equal(body.filter(line => line.includes('Field survey')).length, list.rows.length, 'one card row per thread row');
+  await h.phone().openGlassesRow('email', 'work:page0-1');
+  await h.flush();
+  assert.match(container(h, 'body').content, /Survey line/);
+  assert.equal(read.length, 1);
+  assert.equal(phoneCursor(phoneRows(h, 'email')), 1);
+});
+
+test('phone Chats: the glasses\' Messaging page; a tap opens the chat there and an unread one is marked read', async () => {
+  const { chat, reads, marked, rows } = chatFixture();
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat' }, chat });
+  const list = phoneRows(h, 'chat');
+  assert.deepEqual(list.rows.map(row => row.key), rows.slice(0, 8).map(row => row.id));
+  assert.deepEqual(list.rows.map(row => row.marker), rows.slice(0, 8).map(row => row.unread ? '/' : '-'));
+  assert.match(list.rows[0].right, /\|Signal\]$/);
+  await h.phone().openGlassesRow('chat', 'fixture-2');
+  await h.flush();
+  assert.equal(reads.at(-1), 'fixture-2');
+  assert.deepEqual(marked, ['fixture-2']);
+  // A network filter from the phone: back on the glasses' list, the card follows it.
+  await h.back();
+  await h.phone().toggleChatNetwork('Signal', ['Signal', 'Telegram', 'WhatsApp']);
+  await h.flush();
+  assert.ok(phoneRows(h, 'chat').rows.length > 0);
+  // From all networks, one tap leaves that network out (chat.ts toggle).
+  assert.ok(phoneRows(h, 'chat').rows.every(row => !/\|Signal\]$/.test(row.right)), 'no Signal');
+});
+
+test('phone AI chat delete: the chat open on the glasses closes to the AI Chat list; a list on screen reads again', async () => {
+  const fake = fakeAi([chatRecord({ id: 'first', title: 'First fixture chat', item: null }), chatRecord({ id: 'second', title: 'Second fixture chat', item: null })]);
+  const h = await moduleHarness({ capabilities: aiCaps, storage: { module: 'ai' }, ai: fake.api });
+  await h.pickRow(2);
+  assert.doesNotMatch(container(h, 'head').content, /^\[AI Chat\]/, 'the chat is open');
+  await h.phone().deleteAiChat('first');
+  await h.flush();
+  assert.deepEqual(fake.calls.filter(([verb]) => verb === 'delete'), [['delete', 'first']]);
+  assert.match(container(h, 'head').content, /^\[AI Chat\]/);
+  assert.doesNotMatch(container(h, 'body').content, /First fixture chat/);
+  assert.match(container(h, 'body').content, /Second fixture chat/);
+  // Not open: the list on screen is read again in place.
+  await h.phone().deleteAiChat('second');
+  await h.flush();
+  assert.doesNotMatch(container(h, 'body').content, /Second fixture chat/);
+  // A delete on the glasses tells the phone's Recent chats to read again.
+  fake.chats.push(chatRecord({ id: 'third', title: 'Third fixture chat', item: null }));
+  await h.menu(1001);
+  await h.scroll('down'); await h.scroll('down');
+  await h.menu(1123);
+  await h.scroll('up');
+  await h.tap();
+  assert.deepEqual(fake.calls.filter(([verb]) => verb === 'delete').at(-1), ['delete', 'third']);
+  assert.equal(h.phoneCalls.filter(([kind]) => kind === 'refreshAiChats').length, 1);
 });

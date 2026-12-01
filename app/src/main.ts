@@ -25,7 +25,7 @@ import { readerStatus, statusPixels, SPINNER, workingLabels } from './reader-sta
 import { statusRight } from './footer-hint';
 import { formatReset, RESET_MODES, resetModeLabel, type ResetMode } from './usage-reset';
 import { orcaAgents, hermesOffered, codingThreads, originLabel, originToggleRow, nextSessionOrigin, parseSessionOrigin, SESSION_ORIGIN_KEY, workspaceSections, toggleWorkspace, workspaceSummary, pruneFilter, availableAgent, availableWorkspaces, type PickerRow, type SessionOrigin } from './filters';
-import { createPhone, type Connection } from './phone';
+import { createPhone, type Connection, type GlassesList, type ListModule } from './phone';
 import { fitHeader, keyButtonClass, type KeyState } from './phone-header';
 import { createTheme, THEME_KEY } from './theme';
 import { DEMO_CODE, enterDemo, isDemoCode, leaveDemo, preferenceStore, readSlot, type PairingStore } from './demo-mode';
@@ -75,7 +75,7 @@ const TEXT_BYTES = 999;
 const POLL_MS = 1000;
 
 type Screen =
-  | { kind: 'list'; title: string; items: string[]; module?: GlassModule; workspacePicker?: boolean; mailPicker?: { page: number; search: string }; chatPicker?: { page: number; networks: string[] }; agentPicker?: boolean; textPicker?: boolean; headings?: number[]; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; compat?: boolean; columns?: SessionColumns[]; count?: string; unread?: number; firstItem?: number; mailItems?: MailThread[]; selected?: number; paintedSelection?: number; menuFrame?: number; paintedCursor?: string; cursorWriting?: boolean; paging?: boolean; fine?: FineFont; tiles?: number[][]; fineBase?: { key: string; pixels: Uint8ClampedArray }; toast?: string; nativeOnly?: boolean; onPreviousPage?: () => unknown; onNextPage?: () => unknown; onPick: (i: number) => void; onBack?: () => void; onHold?: () => void; keepRow?: number }
+  | { kind: 'list'; title: string; items: string[]; module?: GlassModule; workspacePicker?: boolean; mailPicker?: { page: number; search: string }; chatPicker?: { page: number; networks: string[] }; agentPicker?: boolean; textPicker?: boolean; headings?: number[]; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; compat?: boolean; columns?: SessionColumns[]; count?: string; unread?: number; firstItem?: number; mailItems?: MailThread[]; rowKeys?: (string | undefined)[]; selected?: number; paintedSelection?: number; menuFrame?: number; paintedCursor?: string; cursorWriting?: boolean; paging?: boolean; fine?: FineFont; tiles?: number[][]; fineBase?: { key: string; pixels: Uint8ClampedArray }; toast?: string; nativeOnly?: boolean; onPreviousPage?: () => unknown; onNextPage?: () => unknown; onPick: (i: number) => void; onBack?: () => void; onHold?: () => void; keepRow?: number }
   | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; onClick?: () => void; onBack?: () => void; };
 
 let bridge: EvenAppBridge;
@@ -651,6 +651,8 @@ async function show(s: Screen, reloadText = false) {
   if (s.kind === 'list') s.fine = listText !== 'native' && !s.nativeOnly && pixelListScreen(s) ? listText : undefined;
   const previous = current;
   current = s;
+  // A module list on the glasses is the page the phone's Sessions, Mail or Chats card shows.
+  if (s.kind === 'list' && s.module) { lastLists[s.module] = s; phone?.renderLists(); }
   const content = s.kind === 'text' ? (s.voice ? voiceBodyText(s) : bodyText(s)) : '';
   const fine = s.kind === 'text' && !!s.fine && (!!s.reader || !!s.comparison || !!s.imageView || !!s.keysPage || !!s.usagePage);
   const uploadText = !fine && (reloadText || (s.kind === 'text' && !!s.reader && s.text.length > 900) || new TextEncoder().encode(content).length > 999);
@@ -1282,6 +1284,10 @@ type ListStride = { size: number; limit: number; first: number };
 type ModuleListContent = Omit<SessionMenuScreen, 'kind' | 'title' | 'module' | 'selected'> & { stride?: ListStride };
 const moduleCache = new Map<GlassModule, { page: number; content: ModuleListContent }>();
 const moduleStrides: Partial<Record<GlassModule, ListStride>> = {};
+// The phone's Sessions, Mail and Chats cards (Eugene, 2026-12-01: "just show whatever is visible on the
+// G2"): per module, the list screen the glasses showed last: on screen now, or the page a reader goes
+// back to. A refresh in place updates the same object (refreshModuleRows), so it stays current.
+const lastLists: Partial<Record<GlassModule, SessionMenuScreen>> = {};
 // Older bridges ignore size and advance by eight on Messaging, Reader and AI Chat.
 const bridgeStride = (size: number | undefined, first: number): ListStride =>
   ({ size: size ?? 8, limit: size === undefined ? 8 : 40, first });
@@ -1632,6 +1638,7 @@ function refreshModuleRows(mounted: SessionMenuScreen, fresh: SessionMenuScreen,
         Object.assign(mounted, { ...fresh, selected: cursor, paintedSelection: cursor, compat: false, menuFrame: mounted.menuFrame,
           fine: mounted.fine, tiles: mounted.tiles, fineBase: mounted.fineBase, toast: mounted.toast, onPick });
         positions[mounted.module!].cursor = cursor;
+        phone?.renderLists();
         await paintFineList(mounted);
         if (mounted.module !== 'coding') syncLoadingDots(mounted);
       } catch (error) {
@@ -1657,6 +1664,7 @@ function refreshModuleRows(mounted: SessionMenuScreen, fresh: SessionMenuScreen,
         paintedCursor: menuCursorText(fresh.columns!, cursor, mounted.menuFrame),
         onPick: (i: number) => { if (i === 0) cycleModule(mounted); else if (!modulePending) pick(i - 1); } });
       positions[mounted.module!].cursor = cursor;
+      phone?.renderLists();
       if (mounted.module !== 'coding') syncLoadingDots(mounted);
     } catch (error) {
       if (current !== mounted || revision !== moduleRevision) return;
@@ -1728,7 +1736,7 @@ function home(page = positions.coding.page, selected = positions.coding.cursor, 
     // page's sessions of the list. Both count only the sessions the list shows: the Sessions setting
     // (All, Orca, Outside Orca), then the agent and workspace filters (codingThreads).
     await showModuleList('coding', page, selected, { columns, count: rangeLabel(start, visible.length, threads.length),
-      unread: codingUnread(threads), firstItem: 2,
+      unread: codingUnread(threads), firstItem: 2, rowKeys: [undefined, undefined, ...visible.map(t => t.handle)],
       onPreviousPage: page > 0 ? () => home(page - 1, -1) : undefined,
       onNextPage: page + 1 < pageCount ? () => home(page + 1, 1) : undefined,
       menuActions: [
@@ -1793,6 +1801,7 @@ function mailListContent(result: MailListResult, page: number, loadingRow: boole
   return { columns, count: rangeLabel(page * result.size, result.items.length, result.total, result.totalExact ?? true),
     stride: { size: result.size, limit: result.sizeLimit, first: 1 + lead.length },
     unread: result.unread, firstItem: lead.length, mailItems: result.items,
+    rowKeys: [...lead.map(() => undefined), ...result.items.map(item => `${item.account}:${item.id}`)],
     items: columns.map(row => `${row.marker || ' '} ${row.title} ${row.right}`),
     onPreviousPage: page > 0 ? () => mailHome(page - 1, -1) : undefined,
     onNextPage: result.hasMore ? () => mailHome(page + 1, 1) : undefined,
@@ -1931,7 +1940,7 @@ async function chatHome(page = positions.chat.page, selected = positions.chat.cu
     // Row 0 (2026-11-30): '[Chat 3]' and '1-8 of 56', the chats of the network filter ('56+' while the
     // bridge is still reading Beeper's chat list).
     const shown = await showModuleList('chat', page, selected, { columns, stride, count: rangeLabel(page * stride.size, result.items.length, result.total, result.totalExact ?? true),
-      unread: result.unread, firstItem: 1,
+      unread: result.unread, firstItem: 1, rowKeys: [undefined, ...result.items.map(item => item.id)],
       // compactRow: the compact menu shortens the title and keeps '{N}' and [time|network].
       items: columns.map(compactRow),
       onPreviousPage: page > 0 ? () => chatHome(page - 1, -1) : undefined,
@@ -2206,6 +2215,7 @@ function confirmAiDelete(chat: AiSummary, back: () => void, deleted: () => void)
       const owner = current;
       void api.ai.delete(chat.id).then(() => {
         moduleCache.delete('ai');
+        phone?.refreshAiChats();
         if (current === owner) deleted();
       }).catch(error => { if (current === owner) return aiNotice(error, back); }).finally(() => { deleting = false; });
     },
@@ -2655,6 +2665,68 @@ async function openAiFromPhone(id: string) {
     modulePending = false;
   }
   await openAi(id, () => aiHome());
+}
+
+// ---- The glasses' list page on the phone (Eugene, 2026-12-01: "I want to be able to select the sessions
+// from the phone ... select individual emails ... select each chat from the phone app ... just show
+// whatever is visible on the G2") ----
+// The rows of the module's last list page, in order: the filter rows ('*') are left out (the phone has its
+// own Filters, Labels and Networks cards); a row without a key is a note ('Loading more…', 'Email
+// unavailable'). cursor: the row the glasses' cursor is on (positions: row 0 is the module button).
+function glassesList(module: ListModule): GlassesList | null {
+  const list = lastLists[module];
+  if (!list?.columns) return null;
+  const cursor = positions[module].cursor - 1;
+  return {
+    count: list.count ?? '',
+    rows: list.columns.flatMap((row, i) => row.marker === '*' ? [] : [{
+      key: list.rowKeys?.[i], marker: row.marker, title: row.title, suffix: row.titleSuffix ?? '', right: row.right,
+      busy: !!row.busy, cursor: i === cursor,
+    }]),
+  };
+}
+
+// A row tapped on the phone opens through the list's own click handler, as a click on the glasses does
+// (the session, the thread: marked read in Gmail, the chat: marked read in Beeper). The key finds the row
+// again, so a list refreshed since the phone drew it opens the right one (or says the row has gone). The
+// cursor moves to it, so going back on the glasses returns to that row. A recording stops and an open
+// document saves its place first, as openFromPhone does; a pending module switch is dropped.
+async function openRowFromPhone(module: ListModule, key: string) {
+  const list = lastLists[module];
+  const index = list?.rowKeys?.indexOf(key) ?? -1;
+  if (!list || index < 0 || module !== activeModule || !modules.includes(module)) throw new Error(tr('listRowGone'));
+  cancelCapture?.();
+  holding = false;
+  if (current?.kind === 'text' && current.reader instanceof DocReader) await current.reader.flush();
+  if (modulePending) cancelModuleSwitch();
+  const row = index + 1; // list.items[0] is row 0's module button
+  positions[module].cursor = row;
+  if (current === list) {
+    list.selected = row;
+    // Finish in-flight cursor writes before the list's containers are replaced.
+    await sessionCursorWrites;
+    if (current !== list) return;
+  }
+  phone?.renderLists();
+  list.onPick(row);
+}
+
+// Delete from the phone's Recent chats (2026-12-01): the bridge deletes the chat; a glasses AI Chat list
+// is read again in place; the chat open on the glasses (selectedThread 'ai:<id>', also while recording a
+// reply) closes to the AI Chat list.
+async function deleteAiFromPhone(id: string) {
+  await api.ai.delete(id);
+  moduleCache.delete('ai');
+  const s = current;
+  if (selectedThread?.handle === 'ai:' + id) {
+    cancelCapture?.();
+    holding = false;
+    if (activeModule !== 'ai' || modulePending) {
+      selectModule('ai');
+      modulePending = false;
+    }
+    await aiHome();
+  } else if (s?.kind === 'list' && s.module === 'ai' && !modulePending) await aiHome(positions.ai.page, undefined, s);
 }
 // A pasted link or text from the phone page: a link alone is a link, anything else text.
 async function addDocument(value: string): Promise<string> {
@@ -3318,6 +3390,7 @@ function openNeighbor(delta: number) {
   const i = positions[activeModule].cursor - 1 + delta;
   if (i < (cached.content.firstItem ?? 0) || i >= cached.content.items.length) return;
   positions[activeModule].cursor = i + 1;
+  phone?.renderLists();
   cached.content.onPick(i);
 }
 
@@ -4304,7 +4377,7 @@ function onEvent(e: EvenHubEvent) {
       return;
     }
     s.selected = Math.max(0, Math.min(s.items.length - 1, next));
-    if (s.module) positions[s.module].cursor = s.selected;
+    if (s.module) { positions[s.module].cursor = s.selected; phone?.renderLists(); }
     if (!s.cursorWriting) sessionCursorWrites = updateSessionCursor(s);
     return;
   }
@@ -4341,7 +4414,7 @@ function onEvent(e: EvenHubEvent) {
       const index = e.listEvent?.currentSelectItemIndex ?? s.selected ?? 0;
       if (s.module && index === 0) { cycleModule(s); return; }
       // The opened row is the list position: back returns to it and j/k in the reader move from it.
-      if (s.module) positions[s.module].cursor = index;
+      if (s.module) { positions[s.module].cursor = index; phone?.renderLists(); }
       // Finish in-flight cursor writes before reusing BODY on the next page.
       void sessionCursorWrites.then(() => { if (current === s) s.onPick(index); });
     }
@@ -4381,7 +4454,8 @@ let demoBusy = false;
 const glassesState = emptyMirror();
 let strip: ReturnType<typeof createGlassesStrip> | undefined;
 // Phone-only choices the phone page reads synchronously (loaded once at start).
-const PHONE_PREF_KEYS = ['phone-ai-open'] as const;
+// 'phone-closed' (2026-12-01): the collapsible Home cards closed on this phone.
+const PHONE_PREF_KEYS = ['phone-ai-open', 'phone-closed'] as const;
 const phonePrefs = new Map<string, string>();
 let demoNote: 'demoKept' | 'demoNoSlot' | null = null;
 
@@ -4426,6 +4500,8 @@ async function setDemoMode(on: boolean) {
 async function connect() {
   cancelModuleSwitch();
   moduleCache.clear();
+  // The phone's list cards show nothing from the last connection (or the other namespace).
+  for (const module of Object.keys(lastLists) as GlassModule[]) delete lastLists[module];
   const code = await pairingStore.get('code');
   const typedOrigin = await pairingStore.get('bridge-origin');
   const pairing = parseCode(code);
@@ -4668,6 +4744,9 @@ async function main() {
     mailAccounts: () => mail?.accounts() ?? Promise.resolve([]),
     aiChats: async () => (await api.ai.chats(0)).items,
     openAiChat: id => openAiFromPhone(id),
+    deleteAiChat: id => deleteAiFromPhone(id),
+    glassesList,
+    openGlassesRow: (module, key) => openRowFromPhone(module, key),
     aiSupported: () => aiSupported,
     updateAiEngines: applyAiEngines,
     modules: () => ({ offered: modules, selected: activeModule }),

@@ -23,16 +23,33 @@ export type Connection =
   | { state: 'unpaired' }
   | { state: 'connecting' };
 
+// The modules whose list page the phone shows as a card: Coding 'Sessions', Email 'Mail', Messaging 'Chats'.
+export type ListModule = 'coding' | 'email' | 'chat';
+// One row of the glasses' list page (main.ts glassesList): key = what a tap opens (none: a note row such as
+// 'Loading more…'); the glasses' marker ('/' unread, '-' read, '?' unknown); the title and what the glasses
+// keep after it ('{3}' unread messages, ' *PDF*'); the right column ('[orca-glass/Claude]', a date,
+// '[22:17|WhatsApp]'); busy: the moving dot of a working session or a loading row; cursor: the glasses'
+// cursor is on it.
+export type GlassesRow = { key?: string; marker: string; title: string; suffix: string; right: string; busy: boolean; cursor: boolean };
+// count: row 0's range on the glasses ('1-7 of 23').
+export type GlassesList = { rows: GlassesRow[]; count: string };
+// Phone-only choices kept in the Even app's storage (loaded by main.ts at start; demo mode has its own):
+// the AI Chat section last opened, and the Home cards closed on this phone (a comma list).
+export type PhonePrefKey = 'phone-ai-open' | 'phone-closed';
+
 export type PhoneDeps = {
-  // Phone-only choices kept in the Even app's storage (loaded by main.ts at start): the AI Chat section
-  // last opened ('phone-ai-open').
-  phonePref(key: 'phone-ai-open'): string;
-  setPhonePref(key: 'phone-ai-open', value: string): Promise<void>;
+  phonePref(key: PhonePrefKey): string;
+  setPhonePref(key: PhonePrefKey, value: string): Promise<void>;
   // Settings > Email accounts: every mailbox the bridge has, with its state.
   mailAccounts(): Promise<MailAccount[]>;
-  // Home > AI Chat > Recent chats: the newest chats, and one opened on the glasses.
+  // Home > AI Chat > Recent chats: the newest chats, one opened on the glasses, one deleted (2026-12-01).
   aiChats(): Promise<AiSummary[]>;
   openAiChat(id: string): Promise<void>;
+  deleteAiChat(id: string): Promise<void>;
+  // The glasses' list page for the module on Home (null: the glasses have not shown it yet), and a row
+  // opened on the glasses (the same handler as a click there; it throws when the row is gone).
+  glassesList(module: ListModule): GlassesList | null;
+  openGlassesRow(module: ListModule, key: string): Promise<void>;
   aiSupported(): boolean;
   updateAiEngines(engines: AiEngineId[]): void;
   modules(): { offered: readonly GlassModule[]; selected: GlassModule };
@@ -138,6 +155,20 @@ const engineShort = (engine: ReaderConvertEngine) => engine === 'text' ? tr('doc
 const TRASH_SVG = iconSvg('<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>');
 const providerTag = (account: MailAccount) => account.provider === 'imap' ? 'IMAP' : account.provider === 'gmail' ? 'Gmail' : '';
 const WINDOWS = [['session', 'window5h'], ['weekly', 'windowWeekly'], ['monthly', 'windowMonthly']] as const;
+// Collapsible Home cards (Eugene, 2026-12-01: "that section should be collapsible and the usage section
+// should also be collapsible ... the labels section should be collapsible ... collapse networks"): each has
+// a title button '<name>-toggle' (aria-expanded, the 20 px chevron) over '<name>-fold'. Open by default;
+// the closed ones are saved on the phone ('phone-closed').
+export const FOLDS = ['sessions', 'usage', 'labels', 'mail', 'networks', 'chats'] as const;
+export type Fold = typeof FOLDS[number];
+export const parseFolds = (value: string | null | undefined) =>
+  new Set(String(value ?? '').split(',').filter((name): name is Fold => (FOLDS as readonly string[]).includes(name)));
+// The card of each module's list page: its list, the range chip in its title, its status line.
+const LIST_CARDS: Record<ListModule, { card: string; list: string; count: string; status: string }> = {
+  coding: { card: 'sessions-card', list: 'sessions-list', count: 'sessions-count', status: 'sessions-status' },
+  email: { card: 'mail-list-card', list: 'mail-list', count: 'mail-list-count', status: 'mail-list-status' },
+  chat: { card: 'chat-list-card', list: 'chat-list', count: 'chat-list-count', status: 'chat-list-status' },
+};
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -189,6 +220,11 @@ export function createPhone(deps: PhoneDeps) {
   let aiChats: AiSummary[] | null = null;
   let aiChatsError = '';
   let aiChatsRequest = 0;
+  // Recent chats: the chat whose Delete waits for 'Yes, delete', and a delete in flight.
+  let aiConfirm: string | null = null;
+  let aiDeleting = false;
+  // The closed Home cards (null: read the saved ones again, after a connection that may switch to or from demo).
+  let closed: Set<Fold> | null = null;
   watchPickRows();
   // 'Send pages from Chrome' in the Reader card (app/src/reader-send.ts).
   const sendPages = createSendPages({ bookmarklet: fresh => deps.readerBookmarklet(fresh) }, id => byId(id));
@@ -225,6 +261,14 @@ export function createPhone(deps: PhoneDeps) {
   }
   byId('conn-toggle').addEventListener('click', () => setConnOpen(byId('conn-body').hidden));
   byId('ws-toggle').addEventListener('click', () => { workspacesOpen = !workspacesOpen; renderFilters(); });
+  for (const fold of FOLDS) {
+    byId(`${fold}-toggle`).addEventListener('click', () => {
+      const now = folds();
+      if (now.has(fold)) now.delete(fold); else now.add(fold);
+      void deps.setPhonePref('phone-closed', FOLDS.filter(name => now.has(name)).join(','));
+      renderFolds();
+    });
+  }
   byId('usage-refresh').addEventListener('click', () => { void load(); });
   // App brightness: one step dimmer or brighter, as the glasses' list steps (15 down to 1).
   const inkStep = (direction: 1 | -1) => {
@@ -321,6 +365,15 @@ export function createPhone(deps: PhoneDeps) {
     byId('conn-toggle').setAttribute('aria-expanded', String(open));
   }
 
+  const folds = () => closed ??= parseFolds(deps.phonePref('phone-closed'));
+  function renderFolds() {
+    const now = folds();
+    for (const fold of FOLDS) {
+      byId(`${fold}-toggle`).setAttribute('aria-expanded', String(!now.has(fold)));
+      byId(`${fold}-fold`).hidden = now.has(fold);
+    }
+  }
+
   function connection(c: Connection) {
     aiConnection++;
     threads = [];
@@ -336,6 +389,9 @@ export function createPhone(deps: PhoneDeps) {
     mailAccountsLoading = false;
     aiChats = null;
     aiChatsRequest++;
+    aiConfirm = null;
+    closed = null;
+    for (const { list } of Object.values(LIST_CARDS)) delete byId(list).dataset.rows;
     aiSettings = undefined;
     aiRouterCatalog = undefined;
     aiRequest = false;
@@ -480,6 +536,8 @@ export function createPhone(deps: PhoneDeps) {
     byId('chat-filters-card').hidden = !chat;
     byId('docs-add-card').hidden = byId('docs-card').hidden = !reading;
     byId('ai-recent-card').hidden = !ai;
+    renderFolds();
+    renderLists();
     renderSettingsCards(usable, offered);
     if (ai) {
       renderAiChats();
@@ -877,6 +935,81 @@ export function createPhone(deps: PhoneDeps) {
     }));
   }
 
+  // ---- Home: the glasses' list page (Sessions, Mail, Chats; Eugene, 2026-12-01) ----
+  // The card of the module on Home shows the rows of the list page the glasses show (main.ts glassesList):
+  // the same filter, page and order, the glasses' cursor row marked, and their marks and right column. main.ts
+  // calls renderLists when the glasses change page, filter or cursor; the rows are rebuilt only when
+  // something in them changed, and a focused row keeps the focus.
+  function renderLists() {
+    const usable = lastConnection.state === 'connected' || lastConnection.state === 'demo';
+    const { selected } = deps.modules();
+    for (const module of Object.keys(LIST_CARDS) as ListModule[]) {
+      const ids = LIST_CARDS[module];
+      const shown = usable && selected === module;
+      byId(ids.card).hidden = !shown;
+      if (shown) renderGlassesList(module);
+    }
+  }
+
+  function renderGlassesList(module: ListModule) {
+    const ids = LIST_CARDS[module];
+    const data = deps.glassesList(module);
+    byId(ids.count).textContent = data?.count ?? '';
+    const list = byId(ids.list);
+    const signature = JSON.stringify([intlLocale(), data]);
+    if (list.dataset.rows === signature) return;
+    list.dataset.rows = signature;
+    const active = document.activeElement as HTMLElement | null;
+    const focused = active && list.contains(active) ? active.dataset?.key : undefined;
+    if (!data) { list.replaceChildren(el('p', 'muted', tr('refreshing'))); return; }
+    if (!data.rows.length) { list.replaceChildren(el('p', 'muted', tr('listEmpty'))); return; }
+    list.replaceChildren(...data.rows.map(row => row.key ? listRow(module, row, row.key) : listNote(row)));
+    if (focused) Array.from(list.querySelectorAll<HTMLElement>('.glist-row')).find(node => node.dataset.key === focused)?.focus();
+  }
+
+  // A row: the glasses' cursor '>' and marker (a dot while it works), the title with what the glasses keep
+  // after it (the title up to two lines), and the right column on one line under it; both shorten with an
+  // ellipsis. Every value from the PC is textContent.
+  function listRow(module: ListModule, row: GlassesRow, key: string) {
+    const button = el('button', `glist-row${row.cursor ? ' cur' : ''}${row.marker === '/' ? ' unread' : ''}`);
+    button.type = 'button';
+    button.dataset.key = key;
+    if (row.cursor) button.setAttribute('aria-current', 'true');
+    // The name a screen reader says: the marks are the glasses' symbols, so the unread state is a word.
+    button.setAttribute('aria-label', [row.title + row.suffix, row.right, row.marker === '/' ? tr('listUnread') : ''].filter(Boolean).join(' · '));
+    const cursor = el('span', 'glist-c', row.cursor ? '>' : '');
+    const mark = el('span', 'glist-m', row.busy ? '' : row.marker);
+    if (row.busy) mark.append(el('span', 'dot ok'));
+    const text = el('span', 'glist-b');
+    const head = el('span', 'glist-t');
+    head.append(el('span', 'glist-tt', row.title));
+    if (row.suffix) head.append(el('span', 'glist-s', row.suffix));
+    text.append(head);
+    if (row.right) text.append(el('span', 'glist-r', row.right));
+    for (const node of [cursor, mark]) node.setAttribute('aria-hidden', 'true');
+    button.append(cursor, mark, text);
+    button.addEventListener('click', () => { void openRow(module, key); });
+    return button;
+  }
+
+  // A row without a key: what the glasses show in its place ('Loading more…' with its dot, 'Email unavailable').
+  function listNote(row: GlassesRow) {
+    const note = el('p', 'muted glist-note');
+    if (row.busy) note.append(el('span', 'dot ok'));
+    note.append(el('span', '', row.title));
+    return note;
+  }
+
+  // A tap opens the row on the glasses; the status line says so, or why not.
+  async function openRow(module: ListModule, key: string) {
+    const status = byId(LIST_CARDS[module].status);
+    status.textContent = tr('readerOpening');
+    try {
+      await deps.openGlassesRow(module, key);
+      if (status.textContent === tr('readerOpening')) status.textContent = '';
+    } catch (e) { status.textContent = (e as Error).message; }
+  }
+
   // ---- Home > AI Chat > Recent chats ----
   async function loadAiChats() {
     const request = ++aiChatsRequest;
@@ -894,12 +1027,58 @@ export function createPhone(deps: PhoneDeps) {
     if (aiChats === null) { list.replaceChildren(el('p', 'muted', tr('refreshing'))); return; }
     if (!aiChats.length) { list.replaceChildren(el('p', 'muted', aiChatsError || tr('aiNoChats'))); return; }
     list.replaceChildren(...aiChats.slice(0, 8).map(chat => {
+      const title = chat.title || tr('aiChatUntitled');
+      const item = el('div', 'ai-chat');
+      // Delete asks in place, as the Reader card does (no browser dialog: it would block the Even WebView).
+      if (aiConfirm === chat.id) {
+        const yes = el('button', 'doc-confirm', tr('readerDeleteYes'));
+        yes.type = 'button';
+        yes.addEventListener('click', () => { void deleteAiChat(chat.id); });
+        const no = el('button', '', tr('readerDeleteNo'));
+        no.type = 'button';
+        no.addEventListener('click', () => { aiConfirm = null; renderAiChats(); });
+        const actions = el('div', 'doc-actions');
+        actions.append(yes, no);
+        item.classList.add('ai-chat-confirm');
+        item.append(el('p', 'muted', tr('aiDeleteQuestion')), el('p', 'ai-chat-title', title), actions);
+        return item;
+      }
       const row = el('button', 'row pick-row');
       row.type = 'button';
-      row.append(el('span', 'row-l', chat.title || tr('aiChatUntitled')), el('span', 'row-v', aiEngineName(chat.engine)), chevron());
+      row.append(el('span', 'row-l', title), el('span', 'row-v', aiEngineName(chat.engine)), chevron());
       row.addEventListener('click', () => { void deps.openAiChat(chat.id); });
-      return row;
+      const trash = el('button', 'icon-btn ai-delete');
+      trash.type = 'button';
+      trash.innerHTML = TRASH_SVG; // static markup
+      trash.setAttribute('aria-label', `${tr('readerDelete')}: ${title}`);
+      trash.title = tr('readerDelete');
+      trash.disabled = aiDeleting;
+      trash.addEventListener('click', () => { aiConfirm = chat.id; renderAiChats(); });
+      item.append(row, trash);
+      return item;
     }));
+  }
+
+  // Yes, delete: the bridge deletes the chat (main.ts closes it on the glasses if it is open there), the
+  // list reads again.
+  async function deleteAiChat(id: string) {
+    if (aiDeleting) return;
+    aiDeleting = true;
+    aiConfirm = null;
+    const status = byId('ai-recent-status');
+    status.textContent = '';
+    const connection = aiConnection;
+    try {
+      await deps.deleteAiChat(id);
+      if (connection !== aiConnection) return;
+      if (aiChats) aiChats = aiChats.filter(chat => chat.id !== id);
+      status.textContent = tr('aiChatDeleted');
+    } catch (e) {
+      if (connection === aiConnection) status.textContent = aiError((e as Error).message);
+    } finally {
+      aiDeleting = false;
+      if (connection === aiConnection) { renderAiChats(); void loadAiChats(); }
+    }
   }
 
   function resetNetworks() {
@@ -1261,5 +1440,6 @@ export function createPhone(deps: PhoneDeps) {
     if (!byId('page-settings').hidden && deps.modules().selected !== 'reader') refreshFolder();
   }, DOCS_POLL_MS);
 
-  return { connection, load, render, retranslate, refreshLabels, refreshDocs, refreshAiChats: () => { aiChats = null; aiChatsError = ''; render(); } };
+  return { connection, load, render, retranslate, refreshLabels, refreshDocs, renderLists,
+    refreshAiChats: () => { aiChats = null; aiChatsError = ''; render(); } };
 }

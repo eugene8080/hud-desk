@@ -603,4 +603,12 @@ export const fr: Record<Key, string> = {
   docConvertLabel: 'Convertir :',
   docLocalEngine: '{0} (local)',
   docTextEngine: 'Texte',
+  // Phone: the glasses' list page as a card (Sessions, Mail, Chats) and AI chat delete (2026-12-01).
+  mailListTitle: 'E-mails',
+  chatListTitle: 'Discussions',
+  glassesPageNote: 'La page affichée sur vos lunettes. Touchez une ligne pour l’y ouvrir.',
+  listRowGone: 'Cette ligne n’est plus sur la page des lunettes.',
+  listEmpty: 'Rien sur cette page.',
+  listUnread: 'non lu',
+  aiChatDeleted: 'Discussion supprimée.',
 };
