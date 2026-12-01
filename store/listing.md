@@ -135,6 +135,38 @@ Name, tagline and description saved through the authenticated Even Hub CLI on 20
 
 The description and README credit the original author and link the upstream project. Root `LICENSE` retains `Copyright (c) 2026 2ero20ne` and the full MIT text. `app/vite.config.ts` now emits `LICENSE.txt` and `ATTRIBUTION.txt` in production builds; the built license was checked byte-for-byte against the original. This packaging change is not yet in beta1.0.21; include it in the next release candidate.
 
+## Screenshot recapture, 2026-11-30 (beta 1.0.145, Eugene's display settings)
+
+Agent: Claude Opus 5.5, Orca worker for the coordinator (task task_1def38fee5ce). Eugene: "for the app preview
+images I want you to use these settings": Menu font Blex 8x19, Reader font Terminus 6x12, Background Tube 1/2,
+Halo off. Seeded through the store fixture (`?prefs=` in the URL it prints). Supersedes the portal table of the
+1.0.143 refresh below. Repo only: the Even Hub listing is not touched while 1.0.145 is in review.
+
+- Portal set, upload in this order (transparent originals; each byte-identical to its `native/` source):
+
+| Portal file | Same pixels as | Shows |
+| --- | --- | --- |
+| `screenshots/portal/01-architecture.png` | `native/02-architecture.png` | Architecture page, Terminus 6x12 on Tube 1/2. |
+| `screenshots/portal/02-coding-reader.png` | `native/03-coding-dense.png` | Coding reader, Terminus 6x12, page 1 of 2: table, Japanese and Cantonese with English. |
+| `screenshots/portal/03-email.png` | `native/07-email.png` | Email list in Blex 8x19 (20 px between the longest subject and its time). |
+| `screenshots/portal/04-messaging-translate.png` | `native/11-messaging-translate.png` | Cantonese list with English under each line, Terminus 6x12. |
+| `screenshots/portal/05-reader-article.png` | `native/30-reader-article.png` | Reader: an invented news-style article (replaces the table page; Eugene: "you don't need the table again"). |
+| `screenshots/portal/06-ai-chat.png` | `native/16-ai-chat-answer.png` | AI Chat: Eugene's prompt 'Find me concerts in my area coming up in the next two months.' on the Tube band, four invented concerts in a table, example-domain sources, the follow-up question. |
+| `screenshots/portal/07-chart-ai-labels.png` | `native/20-chart-labels.png` | AI Labels on the invented chart. |
+| `screenshots/portal/08-voice.png` | `native/06-voice.png` | Voice review. |
+
+- New: `27-coding-question` (Claude Code waits on a numbered question, [Click:choices]), `28-coding-choices` (the
+  option list, option 1 selected), `29-messaging-friends` (Jo: Saturday coffee), `30-reader-article`,
+  `31-infographic-picture`, `32-infographic-zoom` (section 2 of 3), `33-infographic-readout`, `34-infographic-labels`
+  (the invented Northwind Shoals sheet from `scripts/make-store-infographic.py`; readout and labels are the local
+  model's real answers, cached in `.local/store-assets/`).
+- Changed content: 01 (session c90e12 is now 'Nightly sync retries'), 09 (Jo added), 14 and 16 (a concert search
+  replaces the jacket chat; Eugene's prompt, page 1 of 2).
+- Kept on purpose: 05 Native text; 06, 15 and 28 are drawn in Native text by the app; 25 and 26 are the comparison
+  pages (25 marks Tube 1/2 with Halo: Off, 26 marks Blex 8x19 on page 1); AI Labels use Scientifica 5x11 by design.
+  06, 13, 15, 18 to 24 came out byte-identical to the 1.0.143 captures: those screens do not use the menu font or the
+  background, or were already in Terminus 6x12.
+
 ## Screenshot refresh, 2026-11-30 (beta 1.0.143)
 
 Agent: Claude Opus 5.5, Orca worker for the coordinator (task task_f7ae0e83e409). Eugene: "update the

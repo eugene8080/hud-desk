@@ -16,7 +16,8 @@
     "beta:pack": "node scripts/build-beta.mjs",
     "beta:update": "node scripts/update-beta.mjs",
     "test": "node --test tests/*.test.mjs",
-    "pair:native": "node scripts/pair-native.mjs"
+    "pair:native": "node scripts/pair-native.mjs",
+    "site:privacy": "node scripts/build-site-privacy.mjs"
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",

@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HUD Desk: agents, inbox, chats on Even Realities G2</title>
+  <meta name="description" content="HUD Desk is a plugin for Even Realities G2 glasses: coding agents, email, messaging, documents and AI chats on the display, from a bridge on your own Windows PC or Mac.">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#000000">
+  <meta property="og:title" content="HUD Desk">
+  <meta property="og:description" content="Agents, inbox, chats. Heads up, hands free. A plugin for Even Realities G2.">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/DepartureMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <!-- Set before first paint: the rotators show one screen at a time only when site.js runs.
+       Without JavaScript every screen stays visible, stacked. -->
+  <script>document.documentElement.classList.add('js');</script>
+  <script src="site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap top-row">
+    <a class="brand" href="./" aria-label="HUD Desk home">
+      <img src="favicon.svg" width="24" height="24" alt="">
+      <span>HUD Desk</span>
+    </a>
+    <nav class="top-nav" aria-label="Main">
+      <a href="#features">Features</a>
+      <a href="#your-data">Your data</a>
+      <a href="#setup">Set up</a>
+      <a href="privacy.html">Privacy</a>
+      <a href="https://github.com/eugene8080/hud-desk">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="hero" aria-labelledby="hero-title">
+  <div class="wrap hero-grid">
+    <div class="hero-text">
+      <p class="eyebrow">For Even Realities G2</p>
+      <h1 id="hero-title">HUD Desk</h1>
+      <p class="tagline">Agents, inbox, chats. Heads up, hands free.</p>
+      <p class="lead">Your coding agents, email, messages, documents and AI chats on the G2 display. A bridge on your own Windows PC or Mac does the work; the glasses show it.</p>
+      <div class="cta">
+        <a class="btn btn-primary" href="https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass">Get it on Even Hub</a>
+        <a class="btn" href="https://github.com/eugene8080/hud-desk">Source on GitHub</a>
+      </div>
+      <p class="fine">Formerly Orca Glass. Open source under the MIT License. Try the demo in the app without a PC.</p>
+    </div>
+
+    <figure class="rotator hero-rotator" data-rotator data-autoplay="4500" aria-roledescription="carousel" aria-label="HUD Desk screens on G2">
+      <div class="lens">
+        <div class="lens-bar" aria-hidden="true"><span>G2</span><span>576 x 288</span></div>
+        <div class="slides">
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 8">
+            <img src="img/glasses/01-coding-list.png" width="576" height="288" alt="The Coding list on G2: seven agent sessions, each tagged with its workspace and agent">
+            <p class="slide-cap"><b>Coding</b> Every agent session, with its workspace and agent.</p>
+          </div>
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 8">
+            <img src="img/glasses/28-coding-choices.png" width="576" height="288" alt="Claude Code&#x27;s numbered options on G2, the first one selected" loading="lazy">
+            <p class="slide-cap"><b>Coding</b> Claude Code asks; swipe to an option, click to choose.</p>
+          </div>
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="3 of 8">
+            <img src="img/glasses/07-email.png" width="576" height="288" alt="The Email list: six threads with sender, subject and time" loading="lazy">
+            <p class="slide-cap"><b>Email</b> One mailbox at a time, newest first.</p>
+          </div>
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="4 of 8">
+            <img src="img/glasses/29-messaging-friends.png" width="576" height="288" alt="A chat between two friends planning Saturday coffee; your own messages on a scanline band" loading="lazy">
+            <p class="slide-cap"><b>Messaging</b> Your chats, your turns on a scanline band.</p>
+          </div>
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="5 of 8">
+            <img src="img/glasses/30-reader-article.png" width="576" height="288" alt="A news-style article in the Reader: headline, byline, dateline and a pull quote" loading="lazy">
+            <p class="slide-cap"><b>Reader</b> Articles and PDFs, read like a book.</p>
+          </div>
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="6 of 8">
+            <img src="img/glasses/16-ai-chat-answer.png" width="576" height="288" alt="An AI Chat that starts with the user's prompt: find me concerts in my area in the next two months; a table of four concerts and a follow-up question" loading="lazy">
+            <p class="slide-cap"><b>AI Chat</b> Ask a model, with web search if you want it.</p>
+          </div>
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="7 of 8">
+            <img src="img/glasses/34-infographic-labels.png" width="576" height="288" alt="An infographic whose printed text is redrawn in a sharp pixel font" loading="lazy">
+            <p class="slide-cap"><b>Pictures</b> AI Labels redraws printed text sharp.</p>
+          </div>
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="8 of 8">
+            <img src="img/glasses/06-voice.png" width="576" height="288" alt="A spoken reply shown for review: tap to send, double tap to cancel" loading="lazy">
+            <p class="slide-cap"><b>Voice</b> Hold to talk, read it back, then send.</p>
+          </div>
+        </div>
+      </div>
+      <div class="rotator-controls"></div>
+    </figure>
+  </div>
+</section>
+
+<section class="features-intro" id="features" aria-labelledby="features-title">
+  <div class="wrap">
+    <h2 id="features-title"><span class="prompt" aria-hidden="true">&gt;</span> One row, five modules</h2>
+    <p class="section-lead">Row 0 of the glasses switches modules, the same way the tabs on the phone page do. Every module uses the same book-style reader: swipe for the next page, hold to talk, double tap to go back.</p>
+    <ul class="modules" aria-label="Modules">
+      <li><a href="#coding">[Coding]</a></li>
+      <li><a href="#email">[Email]</a></li>
+      <li><a href="#messaging">[Messaging]</a></li>
+      <li><a href="#reader">[Reader]</a></li>
+      <li><a href="#ai-chat">[AI Chat]</a></li>
+    </ul>
+    <ul class="modules modules-also" aria-label="In every module">
+      <li><a href="#pictures">Pictures</a></li>
+      <li><a href="#keyboard">Keyboard</a></li>
+      <li><a href="#display">Display</a></li>
+    </ul>
+  </div>
+</section>
+
+<section class="feature" id="coding" aria-labelledby="coding-title">
+  <div class="wrap feature-grid">
+    <div class="feature-text">
+      <h2 id="coding-title"><span class="prompt" aria-hidden="true">&gt;</span> Coding</h2>
+      <ul class="points">
+        <li>Read Claude Code and Codex sessions on your PC, with or without Orca. Through Orca you also get Cursor, OpenCode, Pi, OpenClaude and Hermes.</li>
+        <li>Filter by Agent and by Workspace. Each row shows who is working and where.</li>
+        <li>Hold to talk: Whisper transcribes on your PC, you review the text, then send it to the session.</li>
+        <li class="callout">Guide Claude Code from your G2: when it asks a question with numbered options, swipe to an option and click to choose.</li>
+        <li>A session opens at the top of the latest answer, with the model, status and timer in the status row. With Orca, usage bars for Codex, Claude and Cursor.</li>
+      </ul>
+    </div>
+    <figure class="rotator feature-media" data-rotator aria-roledescription="carousel" aria-label="Coding screens">
+      <div class="lens">
+        <div class="slides">
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 4">
+            <img src="img/glasses/05-coding-native.png" width="576" height="288" alt="The latest answer of a coding session in native text, with the model, a status word and a timer" loading="lazy">
+            <p class="slide-cap">Native text: the latest answer and the status row.</p>
+          </div>
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 4">
+            <img src="img/glasses/04-live-diff.png" width="576" height="288" alt="A diff and a test run from a coding session in a small pixel font" loading="lazy">
+            <p class="slide-cap">A diff and a test run in Terminus 6x12.</p>
+          </div>
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="3 of 4">
+            <img src="img/glasses/27-coding-question.png" width="576" height="288" alt="Claude Code waiting on a numbered question about retry logic, with Click: choices in the status row" loading="lazy">
+            <p class="slide-cap">Claude Code asks a question with numbered options.</p>
+          </div>
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="4 of 4">
+            <img src="img/glasses/28-coding-choices.png" width="576" height="288" alt="The five options as a list on G2, the first one selected" loading="lazy">
+            <p class="slide-cap">Guide Claude Code from your G2: swipe to an option, click to choose.</p>
+          </div>
+        </div>
+      </div>
+      <div class="rotator-controls"></div>
+    </figure>
+  </div>
+</section>
+
+<section class="feature" id="email" aria-labelledby="email-title">
+  <div class="wrap feature-grid">
+    <div class="feature-text">
+      <h2 id="email-title"><span class="prompt" aria-hidden="true">&gt;</span> Email</h2>
+      <p class="kicker">Gmail, or any IMAP/SMTP account.</p>
+      <ul class="points">
+        <li>One mailbox at a time. Filter by Label or by Gmail category, with voice or typed search.</li>
+        <li>Opening a thread marks it read. A picture in a mail opens only when you open it.</li>
+        <li>With a keyboard: compose, reply, forward, archive, delete, star and undo. You review each draft on the glasses before it is sent.</li>
+      </ul>
+    </div>
+    <figure class="rotator feature-media" data-rotator aria-roledescription="carousel" aria-label="Email screens">
+      <div class="lens">
+        <div class="slides">
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 2">
+            <img src="img/glasses/08-email-pictures.png" width="576" height="288" alt="A newsletter open in the reader, with markers where its pictures are" loading="lazy">
+            <p class="slide-cap">A mail with its pictures marked in place.</p>
+          </div>
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 2">
+            <img src="img/glasses/07-email.png" width="576" height="288" alt="The Email list: six threads with sender, subject and time" loading="lazy">
+            <p class="slide-cap">The Inbox: unread marked with /.</p>
+          </div>
+        </div>
+      </div>
+      <div class="rotator-controls"></div>
+    </figure>
+  </div>
+</section>
+
+<section class="feature" id="messaging" aria-labelledby="messaging-title">
+  <div class="wrap feature-grid">
+    <div class="feature-text">
+      <h2 id="messaging-title"><span class="prompt" aria-hidden="true">&gt;</span> Messaging</h2>
+      <p class="kicker">Through Beeper Desktop: WhatsApp, Signal, Telegram and more.</p>
+      <ul class="points">
+        <li>Each row shows the unread count, the day and the app. Filter by Network. Lists and formatting are kept.</li>
+        <li>Voice notes are transcribed on your PC (tuned for Cantonese).</li>
+        <li>English under each line, translated by a model on your PC.</li>
+        <li>Reply by voice, read it back, then send.</li>
+      </ul>
+    </div>
+    <figure class="rotator feature-media" data-rotator aria-roledescription="carousel" aria-label="Messaging screens">
+      <div class="lens">
+        <div class="slides">
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 2">
+            <img src="img/glasses/29-messaging-friends.png" width="576" height="288" alt="A chat between two friends planning Saturday coffee; your own messages on a scanline band" loading="lazy">
+            <p class="slide-cap">A chat with a friend; your turns on the Tube 1/2 band.</p>
+          </div>
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 2">
+            <img src="img/glasses/11-messaging-translate.png" width="576" height="288" alt="A chat in Cantonese with an English translation under each line" loading="lazy">
+            <p class="slide-cap">Translation under each line.</p>
+          </div>
+        </div>
+      </div>
+      <div class="rotator-controls"></div>
+    </figure>
+  </div>
+</section>
+
+<section class="feature" id="reader" aria-labelledby="reader-title">
+  <div class="wrap feature-grid">
+    <div class="feature-text">
+      <h2 id="reader-title"><span class="prompt" aria-hidden="true">&gt;</span> Reader</h2>
+      <ul class="points">
+        <li>Add a link or text on the phone, send a page from your browser with a bookmark, or drop PDF, text or Markdown files in a folder on your PC.</li>
+        <li>Open a PDF from an email or a chat in the Reader.</li>
+        <li>PDFs convert on your PC (Marker or the PDF text layer), or with Claude or Codex when you choose them.</li>
+        <li>A document opens where you stopped. Wide tables are fitted to the page.</li>
+      </ul>
+    </div>
+    <figure class="rotator feature-media" data-rotator aria-roledescription="carousel" aria-label="Reader screens">
+      <div class="lens">
+        <div class="slides">
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 2">
+            <img src="img/glasses/30-reader-article.png" width="576" height="288" alt="A news-style article in the Reader: headline, standfirst, byline, dateline and a pull quote" loading="lazy">
+            <p class="slide-cap">A web article, read on the glasses.</p>
+          </div>
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 2">
+            <img src="img/glasses/12-reader-list.png" width="576" height="288" alt="The Reader list: web pages, PDFs, text and Markdown files, each with its source and engine" loading="lazy">
+            <p class="slide-cap">The library, with the engine for each PDF.</p>
+          </div>
+        </div>
+      </div>
+      <div class="rotator-controls"></div>
+    </figure>
+  </div>
+</section>
+
+<section class="feature" id="ai-chat" aria-labelledby="ai-chat-title">
+  <div class="wrap feature-grid">
+    <div class="feature-text">
+      <h2 id="ai-chat-title"><span class="prompt" aria-hidden="true">&gt;</span> AI Chat</h2>
+      <ul class="points">
+        <li>Ask a model on its own, or about a document, an email thread or a chat.</li>
+        <li>Pick the engine for each chat: Ollama on your PC, or Claude, Codex, Cursor, Gemini or OpenRouter under your own login or key.</li>
+        <li>Web search is optional, per engine.</li>
+        <li>Chats are kept on your PC, so you can continue one later.</li>
+      </ul>
+    </div>
+    <figure class="rotator feature-media" data-rotator aria-roledescription="carousel" aria-label="AI Chat screens">
+      <div class="lens">
+        <div class="slides">
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 2">
+            <img src="img/glasses/16-ai-chat-answer.png" width="576" height="288" alt="An AI Chat that starts with the user's prompt: find me concerts in my area in the next two months; a table of four concerts and a follow-up question" loading="lazy">
+            <p class="slide-cap">Your prompt on the Tube band, then the answer with web sources.</p>
+          </div>
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 2">
+            <img src="img/glasses/15-ai-chat-engines.png" width="576" height="288" alt="The engine choice: a local model first, then Claude, Codex, Cursor, OpenRouter and Gemini" loading="lazy">
+            <p class="slide-cap">Local first; cloud only when you pick it.</p>
+          </div>
+        </div>
+      </div>
+      <div class="rotator-controls"></div>
+    </figure>
+  </div>
+</section>
+
+<section class="pictures" id="pictures" aria-labelledby="pictures-title">
+  <div class="wrap">
+    <h2 id="pictures-title"><span class="prompt" aria-hidden="true">&gt;</span> Pictures</h2>
+    <p class="section-lead">Photos in chats, pictures in mail and screenshots pasted into agent sessions open on the glasses. A click moves through four views. Here is one invented fact sheet: first as it arrives, in colour, then in all four views on the G2.</p>
+    <figure class="source">
+      <img src="img/source/infographic.png" width="1080" height="1200" alt="The original fact sheet in colour: Northwind Shoals, an invented offshore wind farm, with a headline number, five specifications with icons, a timeline and a footnote" loading="lazy">
+      <figcaption><b>The original</b> The picture as it arrives: full colour, 1080 x 1200. Invented data.</figcaption>
+    </figure>
+    <p class="views-lead">On the G2, a click moves through these four views:</p>
+  </div>
+  <div class="wrap wrap-wide">
+    <div class="views">
+      <figure class="view">
+        <img src="img/glasses/31-infographic-picture.png" width="576" height="288" alt="The whole fact sheet drawn for the G2 in four flat tones" loading="lazy">
+        <figcaption><b>Original Picture</b> The whole picture, drawn for the green display.</figcaption>
+      </figure>
+      <figure class="view">
+        <img src="img/glasses/32-infographic-zoom.png" width="576" height="288" alt="The fact sheet&#x27;s specification row at twice the size" loading="lazy">
+        <figcaption><b>Zoom</b> At least twice the size, one section at a time.</figcaption>
+      </figure>
+      <figure class="view">
+        <img src="img/glasses/33-infographic-readout.png" width="576" height="288" alt="A vision model&#x27;s plain-text reading of the whole fact sheet" loading="lazy">
+        <figcaption><b>AI Readout</b> A vision model on your PC reads it out as text.</figcaption>
+      </figure>
+      <figure class="view">
+        <img src="img/glasses/34-infographic-labels.png" width="576" height="288" alt="The fact sheet with its printed lines redrawn in a sharp pixel font" loading="lazy">
+        <figcaption><b>AI Labels</b> Its printed text redrawn sharp, where it was printed.</figcaption>
+      </figure>
+    </div>
+  </div>
+  <div class="wrap feature-grid pictures-more">
+    <div class="feature-text">
+      <h3>A second example: a chart</h3>
+      <p>An invented share-price chart: the AI Readout lists every value, and AI Labels puts the title, ticks and notes back where they were printed. AI Labels draws in Scientifica 5x11; the readout and the labels come from a model on your PC.</p>
+    </div>
+    <figure class="rotator feature-media" data-rotator aria-roledescription="carousel" aria-label="Chart screens">
+      <div class="lens">
+        <div class="slides">
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 3">
+            <img src="img/glasses/20-chart-labels.png" width="576" height="288" alt="A share price chart with its title, ticks and notes redrawn in a sharp pixel font" loading="lazy">
+            <p class="slide-cap">AI Labels on a chart.</p>
+          </div>
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 3">
+            <img src="img/glasses/19-chart-readout.png" width="576" height="288" alt="The chart&#x27;s values read out as text by a vision model" loading="lazy">
+            <p class="slide-cap">AI Readout: every value as text.</p>
+          </div>
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="3 of 3">
+            <img src="img/glasses/18-chart-picture.png" width="576" height="288" alt="The same chart as Original Picture" loading="lazy">
+            <p class="slide-cap">Original Picture.</p>
+          </div>
+        </div>
+      </div>
+      <div class="rotator-controls"></div>
+    </figure>
+  </div>
+</section>
+
+<section class="feature" id="keyboard" aria-labelledby="keyboard-title">
+  <div class="wrap feature-grid">
+    <div class="feature-text">
+      <h2 id="keyboard-title"><span class="prompt" aria-hidden="true">&gt;</span> Keyboard</h2>
+      <ul class="points">
+        <li>Pair a Bluetooth keyboard with your phone and drive the glasses with it.</li>
+        <li>Gmail keys (j, k, c, r, e, #) and VS Code-style keys (Ctrl+P, Ctrl+Shift+P, Ctrl+Tab, Ctrl+F).</li>
+        <li>Ctrl+1 to 5 switch modules. Press ? to see every key.</li>
+      </ul>
+    </div>
+    <figure class="feature-media still">
+      <div class="lens">
+        <img src="img/glasses/24-keys.png" width="576" height="288" alt="The keys page: keys to move, open, compose, reply, archive and search, in two columns" loading="lazy">
+        <p class="slide-cap">The keys page, one press of ? away.</p>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<section class="feature" id="display" aria-labelledby="display-title">
+  <div class="wrap feature-grid">
+    <div class="feature-text">
+      <h2 id="display-title"><span class="prompt" aria-hidden="true">&gt;</span> Display</h2>
+      <ul class="points">
+        <li>Book-style pages: swipe for the next page, with the page number in the status row.</li>
+        <li>Native text or pixel fonts with single-pixel strokes, including Chinese, Japanese and Korean glyphs.</li>
+        <li>Backgrounds that mark your own turns: lines, dots, left bar, underline. App Brightness 15 down to 1.</li>
+        <li class="langs">Menus in nine languages: English, <span lang="zh-Hans">简体中文</span>, <span lang="zh-Hant">繁體中文</span>, <span lang="fr">Français</span>, <span lang="de">Deutsch</span>, <span lang="it">Italiano</span>, <span lang="ja">日本語</span>, <span lang="ko">한국어</span>, <span lang="es">Español</span>.</li>
+      </ul>
+    </div>
+    <figure class="rotator feature-media" data-rotator aria-roledescription="carousel" aria-label="Display screens">
+      <div class="lens">
+        <div class="slides">
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 2">
+            <img src="img/glasses/26-compare-fonts.png" width="576" height="288" alt="Compare fonts: the same sample sentence in native text and eleven pixel fonts" loading="lazy">
+            <p class="slide-cap">Compare fonts, then pick one.</p>
+          </div>
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 2">
+            <img src="img/glasses/25-backgrounds.png" width="576" height="288" alt="Compare backgrounds: one line of a chat drawn with each background style" loading="lazy">
+            <p class="slide-cap">Compare backgrounds for your turns.</p>
+          </div>
+        </div>
+      </div>
+      <div class="rotator-controls"></div>
+    </figure>
+  </div>
+</section>
+
+<section class="phone" id="phone" aria-labelledby="phone-title">
+  <div class="wrap">
+    <h2 id="phone-title"><span class="prompt" aria-hidden="true">&gt;</span> On the phone</h2>
+    <p class="section-lead">HUD Desk's page in the Even Realities app switches modules, sets the filters, shows usage, pairs your bridge and holds the AI engine choices and keys.</p>
+    <div class="phones">
+      <figure class="phone-shot">
+        <div class="phone-frame"><img src="img/phone/phone-companion.png" width="412" height="804" alt="The phone page: module tabs, connection, session filters and usage bars" loading="lazy"></div>
+        <figcaption>Home: filters and usage.</figcaption>
+      </figure>
+      <figure class="phone-shot">
+        <div class="phone-frame"><img src="img/phone/phone-setup.png" width="412" height="414" alt="The connection form: a pairing code field, an optional bridge address and a Try the demo button" loading="lazy"></div>
+        <figcaption>Pair with a code, or try the demo.</figcaption>
+      </figure>
+      <figure class="phone-shot">
+        <div class="phone-frame tall"><img src="img/phone/phone-ai-chat.png" width="412" height="1204" alt="The AI Chat settings: a model, a web search switch and a key for each engine" loading="lazy"></div>
+        <figcaption>AI Chat: a model and key per engine.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="your-data" id="your-data" aria-labelledby="your-data-title">
+  <div class="wrap data-grid">
+    <div class="data-text">
+      <h2 id="your-data-title"><span class="prompt" aria-hidden="true">&gt;</span> What leaves your PC</h2>
+      <p>HUD Desk has no server of its own. The bridge runs on your PC, and your phone reaches it over your private Tailscale network. Voice, translation and picture readouts run on your PC; so does PDF conversion, unless you choose Claude or Codex for a document.</p>
+      <p>Cloud AI is used only when you pick it, under your own login or key. Quiet Signal, the developer, receives none of your data, and the app has no analytics or tracking.</p>
+      <p><a href="privacy.html">Read the privacy policy and terms</a></p>
+    </div>
+    <figure class="feature-media still">
+      <div class="lens">
+        <img src="img/glasses/02-architecture.png" width="576" height="288" alt="A diagram from glasses to phone to the bridge on the PC, and a table of what runs where" loading="lazy">
+        <p class="slide-cap">The path from the glasses to your agents, drawn on G2.</p>
+      </div>
+    </figure>
+  </div>
+  <div class="wrap">
+    <div class="table-scroll">
+      <table class="where">
+        <caption>Where each part runs</caption>
+        <thead>
+          <tr><th scope="col">Part</th><th scope="col">Runs on</th><th scope="col">Talks to</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Voice (Whisper)</th><td data-label="Runs on">your PC</td><td data-label="Talks to">nothing outside</td></tr>
+          <tr><th scope="row">Translation, picture readouts, local AI Chat (Ollama)</th><td data-label="Runs on">your PC</td><td data-label="Talks to">nothing; web search goes to ollama.com only with your Ollama key</td></tr>
+          <tr><th scope="row">PDF conversion</th><td data-label="Runs on">your PC (Marker or the text layer)</td><td data-label="Talks to">Claude or Codex only for a document you send to them</td></tr>
+          <tr><th scope="row">Email</th><td data-label="Runs on">your mail provider</td><td data-label="Talks to">the bridge, with the permission you grant</td></tr>
+          <tr><th scope="row">Messaging</th><td data-label="Runs on">Beeper Desktop on your PC</td><td data-label="Talks to">your chat networks</td></tr>
+          <tr><th scope="row">Cloud AI Chat</th><td data-label="Runs on">the engine you pick</td><td data-label="Talks to">Claude, Codex, Cursor, Gemini or OpenRouter, with your own login or key</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="setup" id="setup" aria-labelledby="setup-title">
+  <div class="wrap">
+    <h2 id="setup-title"><span class="prompt" aria-hidden="true">&gt;</span> Set up</h2>
+    <p class="section-lead">You need G2 glasses, the Even Realities app (tested on Android; iPhone untested), Tailscale, and a Windows 11 PC or a Mac that is on while you use HUD Desk.</p>
+
+    <ol class="steps">
+      <li>
+        <h3>Run one command on your PC</h3>
+        <p>Setup checks for Git, Node.js 22 or later and Tailscale, asks before it installs anything, starts the bridge at sign-in and prints a pairing code.</p>
+        <div class="code-block">
+          <div class="code-head"><span>macOS, in Terminal</span><button class="copy" type="button" data-copy="cmd-mac">Copy</button></div>
+          <pre><code id="cmd-mac">git clone https://github.com/eugene8080/hud-desk.git &amp;&amp; cd hud-desk &amp;&amp; bash scripts/setup-macos.sh</code></pre>
+        </div>
+        <div class="code-block">
+          <div class="code-head"><span>Windows, in PowerShell as Administrator (Git installed)</span><button class="copy" type="button" data-copy="cmd-win">Copy</button></div>
+          <pre><code id="cmd-win">git clone https://github.com/eugene8080/hud-desk.git; if ($LASTEXITCODE -eq 0) { powershell.exe -NoProfile -ExecutionPolicy Bypass -File hud-desk/scripts/setup-windows.ps1 }</code></pre>
+        </div>
+        <p class="note">No Git on Windows yet? The <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/self-host.md">Windows guide</a> has a one-line version that installs it first. For voice input on your PC, add <code>-Voice</code> (Windows) or <code>--voice</code> (macOS). Full guides: <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/self-host.md">Windows</a>, <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/self-host-macos.md">macOS</a>.</p>
+      </li>
+      <li>
+        <h3>Connect your phone to your tailnet</h3>
+        <p>Install Tailscale on the phone and sign in to the same tailnet as the PC.</p>
+      </li>
+      <li>
+        <h3>Pair HUD Desk</h3>
+        <p>In the Even Realities app, install HUD Desk from <a href="https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass">Even Hub</a>, open it, tap the connection bar and paste the pairing code. The code gives access to your bridge: keep it private. <code>npm run pair</code> in the folder shows it again.</p>
+      </li>
+      <li>
+        <h3>Add what you use</h3>
+        <p>Each module is optional: <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/local-agents.md">Claude Code and Codex without Orca</a>, <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/email-providers.md">Email</a>, <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/chat.md">Messaging</a>, <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/reader.md">Reader</a> and <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/ai-chat.md">AI Chat</a>.</p>
+      </li>
+    </ol>
+    <p class="help">Stuck, or found a bug? <a href="https://github.com/eugene8080/hud-desk/issues/new/choose">Report a bug</a> or <a href="https://github.com/eugene8080/hud-desk/issues/new/choose">suggest a feature</a> on GitHub.</p>
+    <p class="demo">No PC yet? Install HUD Desk, tap the connection bar and choose <b>Try the demo</b>: sample data, no bridge.</p>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <p class="foot-brand">HUD Desk</p>
+      <p>By Quiet Signal. <a href="mailto:quietsignal.apps@gmail.com">quietsignal.apps@gmail.com</a></p>
+      <p>An independent plugin; not made or endorsed by Even Realities.</p>
+    </div>
+    <div>
+      <p><a href="privacy.html">Privacy policy and terms</a></p>
+      <p><a href="https://github.com/eugene8080/hud-desk">Source on GitHub</a>, <a href="https://github.com/eugene8080/hud-desk/blob/main/LICENSE">MIT License</a></p>
+      <p>Fork of <a href="https://github.com/2ero20ne/orca-glass">2ero20ne/orca-glass</a></p>
+      <p><a href="https://github.com/eugene8080/hud-desk/issues/new/choose">Report a bug</a> · <a href="https://github.com/eugene8080/hud-desk/issues/new/choose">Suggest a feature</a></p>
+    </div>
+    <div>
+      <p>Headings in Departure Mono by Helena Zhang, <a href="fonts/DEPARTURE-MONO-OFL.txt">SIL Open Font License 1.1</a>.</p>
+      <p>Screens show sample data.</p>
+    </div>
+  </div>
+</footer>
+</body>
+</html>
