@@ -80,7 +80,9 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 (ignored[] in the answer; malformed input still 400; falls back to Inbox), the app prunes stale mail/chat/agent/workspace
 ids when lists arrive and resets to Inbox with a one-line note, Demo mode uses its own preferences namespace (the user's
 prefs are never written by the demo). Regression test reproduces the demo on/off case.
-Tests after the release edits passed; beta 1.0.148 uploaded; prototype build restored. NOT done: bridge restart (ask).
+Tests after the release edits (708: 707 pass, 1 skipped by design); beta 1.0.148 CLI verified 528,645 B; prototype build
+restored. Bridge restarted with Eugene's approval: new supervisor 143532, server 150648, whisper 25808 --vad; healthz 200;
+the stale filter 'home:INBOX,work:INBOX' now answers 200 with ignored ['home:INBOX']. NOT done: his phone check.
 
 2026-12-01 UTC BUG: Eugene sees 'Email unavailable' on 1.0.147. Live check: /api/mail/accounts 200 (work, personal ok, gmail);
 every app GET /api/mail/threads answers 400. Cause (most likely): the demo (app/src/demo.ts mailboxes work + home) wrote
