@@ -83,17 +83,22 @@ export function createGlassesStrip(deps: StripDeps) {
     await deps.save(GLASSES_SCENE_KEY, value);
   }
 
+  async function load() {
+    const [preview, savedScene] = await Promise.all([deps.load(GLASSES_PREVIEW_KEY), deps.load(GLASSES_SCENE_KEY)]);
+    on = preview !== 'off';
+    scene = parseScene(savedScene);
+    render();
+  }
+
   async function start() {
-    on = (await deps.load(GLASSES_PREVIEW_KEY)) !== 'off';
-    scene = parseScene(await deps.load(GLASSES_SCENE_KEY));
     byId('glasses-preview-on')?.addEventListener?.('change', event => {
       void setOn((event.target as HTMLInputElement).checked);
     });
     doc?.querySelectorAll?.<HTMLButtonElement>('#glasses-scene [data-scene]')?.forEach(button => {
       button.addEventListener('click', () => { void setScene(parseScene(button.dataset.scene)); });
     });
-    render();
+    await load();
   }
 
-  return { start, changed, render, on: () => on, scene: () => scene, setOn, setScene };
+  return { start, load, changed, render, on: () => on, scene: () => scene, setOn, setScene };
 }

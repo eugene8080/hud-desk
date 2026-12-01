@@ -27,6 +27,16 @@ export type PairingStore = {
   set(key: string, value: string): Promise<unknown>;
 };
 
+// Bind a store to one mode so delayed writes still land in the namespace that started them.
+// Pairing is managed separately above this store, and phone Appearance is deliberately shared.
+export function preferenceStore(store: PairingStore, demo: boolean): PairingStore {
+  const keyFor = (key: string) => demo && key !== 'phone-theme' ? `demo:${key}` : key;
+  return {
+    get: key => store.get(keyFor(key)),
+    set: (key, value) => store.set(keyFor(key), value),
+  };
+}
+
 export type SavedPairing = { code: string; origin: string };
 
 export class DemoModeError extends Error {}

@@ -32,6 +32,21 @@ const ODD = [
   { code: '', origin: '' },
 ];
 
+test('a delayed demo preference write stays in demo after exit, with Appearance shared', async () => {
+  const physical = store({ code: 'eho1.fixture.code', 'mail-labels': '["fixture:INBOX"]', 'phone-theme': 'dark' });
+  const real = demo.preferenceStore(physical, false);
+  await demo.enterDemo(physical);
+  const samples = demo.preferenceStore(physical, true);
+  assert.equal(await samples.get('mail-labels'), '');
+  assert.equal(await samples.get('phone-theme'), 'dark');
+  await samples.set('phone-theme', 'light');
+  await demo.leaveDemo(physical);
+  await samples.set('mail-labels', '["home:INBOX"]');
+  assert.equal(await real.get('mail-labels'), '["fixture:INBOX"]');
+  assert.equal(await real.get('phone-theme'), 'light');
+  assert.equal(await samples.get('mail-labels'), '["home:INBOX"]');
+});
+
 test('on, then off: the code and the address come back byte for byte and the slot is cleared', async () => {
   for (const pairing of ODD) {
     const s = store({ code: pairing.code, 'bridge-origin': pairing.origin });

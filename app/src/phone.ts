@@ -52,6 +52,7 @@ export type PhoneDeps = {
   // so both screens stay in step (main re-renders the glasses after a phone change).
   // origin: Sessions All / Orca / Outside Orca (2026-11-30), applied before the agent and workspace.
   filters(): { origin: SessionOrigin; provider: string; orca: Set<string> | null; hermes: Set<string> | null };
+  reconcileSessionFilters?(threads: Thread[], catalog?: Workspace[]): void;
   setSessionOrigin(origin: SessionOrigin): Promise<void>;
   setProvider(id: string): Promise<void>;
   setWorkspaces(hermes: boolean, value: Set<string> | null): Promise<void>;
@@ -302,6 +303,14 @@ export function createPhone(deps: PhoneDeps) {
 
   function connection(c: Connection) {
     aiConnection++;
+    threads = [];
+    catalog = [];
+    names.clear();
+    usage = null;
+    usageError = '';
+    loaded = false;
+    loading = null;
+    byId('usage-refresh').removeAttribute('aria-busy');
     mailAccounts = null;
     mailAccountsRequest++;
     mailAccountsLoading = false;
@@ -352,18 +361,25 @@ export function createPhone(deps: PhoneDeps) {
 
   async function load() {
     if (loading) return loading;
+    const connection = aiConnection;
     loading = (async () => {
       byId('usage-refresh').setAttribute('aria-busy', 'true');
       const [t, w, u] = await Promise.allSettled([api.threads(), api.workspaces(), api.usage()]);
+      if (connection !== aiConnection) return;
       if (t.status === 'fulfilled') threads = t.value;
       if (w.status === 'fulfilled') catalog = w.value;
+      if (t.status === 'fulfilled') deps.reconcileSessionFilters?.(threads, w.status === 'fulfilled' ? catalog : undefined);
       if (u.status === 'fulfilled') { usage = u.value; usageError = ''; }
       else usageError = (u.reason as Error)?.message || '';
       for (const x of threads) if (x.workspaceId) names.set(x.workspaceId, (x.agent === 'hermes' ? x.workspaceLabel : x.workspaceName) || x.workspaceLabel || x.workspaceName || tr('workspaceFallback'));
       for (const x of catalog) names.set(x.id, x.name);
       loaded = true;
       render();
-    })().finally(() => { loading = null; byId('usage-refresh').removeAttribute('aria-busy'); });
+    })().finally(() => {
+      if (connection !== aiConnection) return;
+      loading = null;
+      byId('usage-refresh').removeAttribute('aria-busy');
+    });
     return loading;
   }
 

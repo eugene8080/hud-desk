@@ -75,7 +75,7 @@ const chatSource = ts.transpileModule(readFileSync(new URL('../app/src/chat.ts',
 // sandbox: extra globals, e.g. an Intl whose default zone stands in for the phone's.
 function chatModule(api, sandbox = {}) {
   const exports = {};
-  vm.runInNewContext(chatSource, { exports, require: name => ({ './i18n': i18nExports, './mail': mailModule(api), './api': { api }, './session-list': listExports })[name], ...sandbox });
+  vm.runInNewContext(chatSource, { exports, require: name => ({ './i18n': i18nExports, './mail': mailModule(api), './api': { api }, './session-list': listExports, './filters': filterExports })[name], ...sandbox });
   return exports;
 }
 const readerModuleSource = ts.transpileModule(readFileSync(new URL('../app/src/reader-module.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
@@ -105,7 +105,15 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   const animations = new Map();
   const intervalDelays = new Map(); // interval id -> its delay (the list font's dot step, 2026-11-30)
   const timeouts = new Map();
-  const storage = new Map(Object.entries(options.storage ?? {}));
+  // Most controller fixtures start offline in demo and specify their preferences without a prefix.
+  // Explicit pairing/demo fixtures use raw SDK keys so they can verify namespace isolation.
+  const fixtureDemo = !options.pairing && !options.paired && !Object.hasOwn(options.storage ?? {}, 'code');
+  const fixtureKey = key => fixtureDemo && key !== 'phone-theme' ? `demo:${key}` : key;
+  const storage = new Map(Object.entries(options.storage ?? {}).map(([key, value]) => [fixtureKey(key), value]));
+  const stored = fixtureDemo ? {
+    get: key => storage.get(fixtureKey(key)),
+    *[Symbol.iterator]() { for (const [key, value] of storage) yield [key.replace(/^demo:/, ''), value]; },
+  } : storage;
   let exited = 0;
   let timerId = 0, event, phoneDeps;
   const windowListeners = new Map();
@@ -113,7 +121,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   const api = {
     activity: async () => ({ state: 'unknown' }),
     threads: async () => threads,
-    workspaces: async () => [],
+    workspaces: async () => options.workspaces ?? [],
     thread: async h => ({ text: `Content ${h}` }),
     history: async () => ({ text: 'Older terminal output' }),
     capabilities: async () => ({ voice, ...(options.capabilities ?? {}) }),
@@ -129,7 +137,10 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   };
   const bridge = {
     updateImageRawData: async value => { images.push(value); return 'success'; },
-    getLocalStorage: async key => storage.get(key) ?? (key === 'code' ? 'demo' : key === 'recording-mode' ? mode : key === 'lang' ? 'en' : key === 'view-provider' ? savedView : key === 'view-workspaces' ? savedWorkspaces : key === 'usage-reset-mode' ? savedUsage : key === 'open-thread' ? savedOpen : ''),
+    getLocalStorage: async key => {
+      const pref = fixtureDemo ? key.replace(/^demo:/, '') : key;
+      return storage.get(key) ?? (key === 'code' ? 'demo' : pref === 'recording-mode' ? mode : pref === 'lang' ? 'en' : pref === 'view-provider' ? savedView : pref === 'view-workspaces' ? savedWorkspaces : pref === 'usage-reset-mode' ? savedUsage : pref === 'open-thread' ? savedOpen : '');
+    },
     setLocalStorage: async (key, value) => { storage.set(key, value); return true; },
     shutDownPageContainer: async () => { exited++; },
     createStartUpPageContainer: async p => { pages.push(p); pageMarks.set(p, upgrades.length); return startupResult; },
@@ -142,7 +153,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   const sdk = new Proxy({ ImageRawDataUpdateResult: { success: 'success' }, waitForEvenAppBridge: async () => bridge, AudioInputSource: { Glasses: 0 }, OsEventTypeList: { CLICK_EVENT: 0, SCROLL_TOP_EVENT: 1, SCROLL_BOTTOM_EVENT: 2, DOUBLE_CLICK_EVENT: 3, SYSTEM_EXIT_EVENT: 7, ABNORMAL_EXIT_EVENT: 6, LONG_PRESS_EVENT: 9, LONG_PRESS_RELEASE_EVENT: 10 } }, { get: (target, key) => target[key] ?? Property });
   const imports = {
     '@evenrealities/even_hub_sdk': sdk,
-    './api': { api, isAiHandle: handle => handle.startsWith('ai:'), setDemo() {}, setApiLang() {}, setConnection() {}, currentBase: () => '' },
+    './api': { api, isAiHandle: handle => handle.startsWith('ai:'), setDemo: options.setDemo ?? (() => {}), setApiLang() {}, setConnection() {}, currentBase: () => '' },
     './ai-chat': aiExports,
     // options.paired: run as a paired (non-demo) app; the stored code must then be 'eho1.fixture.code'.
     './pairing': options.pairing ?? (options.paired
@@ -183,7 +194,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   const flush = () => new Promise(resolve => setImmediate(resolve));
   await flush();
   const pickRow = async i => { event({ listEvent: { currentSelectItemIndex: i, eventType: 0 } }); await flush(); };
-  return { api, bridge, elements, pages, sends, choices, threads, timers, animations, intervalDelays, mic, upgrades, images, transcriptions, imageIdles, flush, phone: () => phoneDeps, phoneCalls, storage, timeouts, exited: () => exited, pickRow,
+  return { api, bridge, elements, pages, sends, choices, threads, timers, animations, intervalDelays, mic, upgrades, images, transcriptions, imageIdles, flush, phone: () => phoneDeps, phoneCalls, storage: stored, timeouts, exited: () => exited, pickRow,
     debounce: async () => { for (const [id, { fn }] of timeouts) { timeouts.delete(id); fn(); } await flush(); },
     menu: async id => { event({ menuItemClickEvent: { itemID: id } }); await flush(); },
     system: async type => { event({ sysEvent: { eventType: type } }); await flush(); },
@@ -249,6 +260,109 @@ const flipDemo = async (h, on) => {
   for (let i = 0; i < 5; i++) await h.flush();
 };
 const lastConnection = h => h.phoneCalls.filter(([kind]) => kind === 'connection').at(-1)?.[1];
+
+const mailboxPrefs = (off, known) => JSON.stringify({ off, known });
+
+test('Demo mailbox and label changes stay isolated, and exiting opens the original real Email filter', async () => {
+  let demo = false;
+  const { pairing } = demoPairing();
+  const { fixture, requests } = mailFixture();
+  const labels = fixture.labels;
+  fixture.accounts = async () => ['work', demo ? 'home' : 'archive'].map(id => ({ id, short: id, ok: true }));
+  fixture.labels = async id => {
+    if (id === 'home' && !demo) throw new Error('400');
+    return labels();
+  };
+  const list = fixture.threads;
+  fixture.threads = (filter, page, size) => {
+    if (!demo && filter.some(key => key.startsWith('home:'))) throw new Error('400');
+    return list(filter, page, size);
+  };
+  const real = {
+    module: 'email',
+    'mail-labels': '["work:Label_1","archive:INBOX"]',
+    'mail-accounts': mailboxPrefs(['archive'], ['work', 'archive']),
+    'chat-networks': '["Signal"]',
+    'view-provider': 'codex',
+    'view-workspaces': '["fixture-workspace"]',
+    'phone-ai-open': 'local',
+  };
+  const h = await moduleHarness({ pairing, setDemo: on => { demo = on; }, mail: fixture,
+    capabilities: { modules: ['coding', 'email'] }, workspaces: [{ id: 'fixture-workspace' }],
+    storage: { code: 'eho1.old.code', lang: 'en', ...real } });
+  assert.deepEqual(requests.at(-1).filter, ['work:Label_1']);
+  await flipDemo(h, true);
+  await h.phone().setModule('email');
+  await h.phone().selectMailAccount('home');
+  await h.phone().toggleMailLabel('home:Label_1');
+  await h.phone().setWorkspaces(false, new Set(['demo-workspace']));
+  await h.phone().setPhonePref('phone-ai-open', 'demo-provider');
+  assert.deepEqual(requests.at(-1).filter, ['home:INBOX', 'home:Label_1']);
+  assert.equal(h.storage.get('demo:mail-accounts'), mailboxPrefs(['work'], ['work', 'home']));
+  assert.match(h.storage.get('demo:mail-labels'), /home:Label_1/);
+  await flipDemo(h, false);
+  assert.equal(lastConnection(h), 'connected');
+  assert.deepEqual(requests.at(-1).filter, ['work:Label_1']);
+  assert.match(container(h, 'body').content, /Field survey/);
+  for (const [key, value] of Object.entries(real)) assert.equal(h.storage.get(key), value, key);
+  assert.equal(h.phone().phonePref('phone-ai-open'), 'local');
+});
+
+test('Email recovers from 1.0.147 demo residue against a bridge that still rejects unknown accounts', async () => {
+  const { fixture, requests } = mailFixture();
+  fixture.accounts = async () => ['work', 'archive'].map(id => ({ id, short: id, ok: true }));
+  const list = fixture.threads;
+  fixture.threads = (filter, page, size) => {
+    if (filter.some(key => key.startsWith('home:'))) throw new Error('400');
+    return list(filter, page, size);
+  };
+  const h = await moduleHarness({ paired: true, mail: fixture, capabilities: { modules: ['coding', 'email'] },
+    storage: { code: 'eho1.fixture.code', lang: 'en', module: 'email',
+      'mail-labels': '["work:Label_demo","home:INBOX"]', 'mail-accounts': mailboxPrefs(['work'], ['work', 'home']) } });
+  assert.deepEqual(requests.at(-1).filter, ['work:INBOX']);
+  assert.match(container(h, 'body').content, /Field survey/);
+  assert.equal(h.storage.get('mail-accounts'), mailboxPrefs(['archive'], ['work', 'archive']));
+  assert.deepEqual(JSON.parse(h.storage.get('mail-labels')).sort(), ['archive:INBOX', 'work:INBOX']);
+  const notice = 'Filter reset: a mailbox in it no longer exists';
+  assert.equal(h.elements.get('mail-filter-reset').textContent, notice);
+  const timeout = [...h.timeouts.values()].find(timer => timer.delay === 8000);
+  assert(timeout);
+  timeout.fn();
+  await h.menu(1001);
+  assert.equal(h.elements.get('mail-filter-reset').hidden, true);
+});
+
+test('A late ignored label response restores the active Inbox and revised preferences', async () => {
+  const { fixture, requests } = mailFixture();
+  const list = fixture.threads;
+  fixture.threads = async (filter, page, size) => {
+    if (filter.includes('work:Label_1')) {
+      fixture.labels = async () => [{ id: 'INBOX', name: 'Inbox', unread: 0 }];
+      return { size, items: [], hasMore: false, unread: 0, ignored: ['work:Label_1'] };
+    }
+    return list(filter, page, size);
+  };
+  const h = await moduleHarness({ mail: fixture, capabilities: { modules: ['coding', 'email'] },
+    storage: { module: 'email', 'mail-labels': '["work:Label_1"]' } });
+  assert.deepEqual(requests.at(-1).filter, ['work:INBOX']);
+  assert.equal(h.storage.get('mail-labels'), '["work:INBOX"]');
+  assert.equal(h.elements.get('mail-filter-reset').textContent, 'Filter reset: a label in it no longer exists');
+});
+
+test('Saved messaging networks, agents and workspaces prune retired IDs without hiding remaining rows', async () => {
+  const { chat, lists } = chatFixture();
+  const h = await moduleHarness({ chat, capabilities: { modules: ['coding', 'chat'] }, storage: {
+    module: 'chat', 'chat-networks': '["Retired network"]',
+    'view-provider': 'retired-agent', 'view-workspaces': '["retired-workspace"]',
+  } });
+  assert.deepEqual(lists.at(-1).picks, []);
+  assert.equal(h.storage.get('chat-networks'), 'null');
+  assert.match(container(h, 'body').content, /Sample group 1/);
+  await h.phone().setModule('coding');
+  assert.match(container(h, 'body').content, /Session 0/);
+  assert.equal(h.storage.get('view-provider'), 'all');
+  assert.equal(h.storage.get('view-workspaces'), 'all');
+});
 
 test('Demo mode on keeps the pairing; off restores code and address byte for byte and reconnects', async () => {
   const { pairing } = demoPairing();
@@ -2344,7 +2458,7 @@ test('Filter by Agent lists Hermes Agent, then All coding sessions and each Orca
   ];
   const saved = [];
   // Read marks are saved on every list load; these tests check the filter writes only.
-  h.bridge.setLocalStorage = async (key, value) => { if (key !== 'coding-seen') saved.push([key, value]); };
+  h.bridge.setLocalStorage = async (storedKey, value) => { const key = storedKey.replace(/^demo:/, ''); if (key !== 'coding-seen') saved.push([key, value]); };
   await h.pick(0);
   // No title, divider or back row; double-click returns.
   assert.equal(JSON.stringify([...menuItems(h)]),
@@ -3841,7 +3955,7 @@ test('workspace multi-select stays open, persists, combines with agent filter an
   const h = await harness();
   const saved = [];
   h.api.threads = async () => workspaceThreads;
-  h.bridge.setLocalStorage = async (key, value) => { saved.push([key, value]); };
+  h.bridge.setLocalStorage = async (key, value) => { saved.push([key.replace(/^demo:/, ''), value]); };
   await h.menu(1001);
   assert.match(menuItems(h)[0], /Filter by Agent/);
   assert.match(menuItems(h)[1], /Filter by Workspace/);
@@ -3871,8 +3985,8 @@ test('workspace multi-select stays open, persists, combines with agent filter an
   assert.equal(h.sends.length + h.choices.length, 0);
 });
 
-test('restored workspace IDs survive missing sessions; empty and malformed preferences are distinct', async () => {
-  const h = await harness(2, false, 'tap', '', 0, false, '["port"]');
+test('known workspace IDs survive missing sessions; empty and malformed preferences are distinct', async () => {
+  const h = await harness(2, false, 'tap', '', 0, false, '["port"]', '', '', { workspaces: [{ id: 'port', name: 'Archive' }] });
   assert.equal(menuItems(h).length, 2);
   h.api.threads = async () => workspaceThreads;
   await h.menu(1001);
@@ -3885,7 +3999,7 @@ test('restored workspace IDs survive missing sessions; empty and malformed prefe
   assert.equal(menuItems(corrupt).length, 4);
 });
 
-test('workspace picker pages reach every entry and saved unavailable workspaces can be cleared', async () => {
+test('workspace picker pages reach every entry and prune a retired workspace', async () => {
   const h = await harness(0, false, 'tap', '', 0, false, '["missing"]');
   h.api.workspaces = async () => Array.from({ length: 15 }, (_, i) => ({ id: `w${i}`, name: `Workspace ${String(i).padStart(2, '0')}` }));
   await h.pick(1);
@@ -3897,11 +4011,12 @@ test('workspace picker pages reach every entry and saved unavailable workspaces 
     items.filter(s => s.includes('Workspace ')).forEach(s => seen.add(s));
     assert.ok(items.length <= 10);
     assert.ok(!items.some(s => /^(Next|Previous) page$/.test(s)));
-    if (seen.size === 15 && unavailable) break;
+    if (seen.size === 15) break;
     for (let row = 0; row < items.length; row++) await h.scroll('down');
   }
   assert.equal(seen.size, 15);
-  assert.ok(unavailable, 'saved missing workspace is listed so it can be cleared');
+  assert.equal(unavailable, false);
+  assert.equal(h.storage.get('view-workspaces'), 'all');
   await h.back();
   assert.equal(menuItems(h).length, 2);
 });
@@ -3999,7 +4114,7 @@ test('Usage top toggle cycles and persists three reset modes without re-fetching
   const h = await harness();
   let requests = 0;
   const saved = [];
-  h.bridge.setLocalStorage = async (key, value) => { saved.push([key, value]); };
+  h.bridge.setLocalStorage = async (key, value) => { saved.push([key.replace(/^demo:/, ''), value]); };
   h.api.usage = async () => { requests++; return { codex: { provider: 'codex', status: 'ok', weekly: {
     usedPercent: 42, resetsAt: Date.now() + (2 * 1440 + 5 * 60 + 12) * 60000,
     resetDescription: 'Original label', computerResetDescription: 'Thu 1:12 AM',
@@ -4161,7 +4276,7 @@ test('workspace picker has no title, lists four recent workspaces first and the 
 test('Hermes and Orca keep separate workspace pages, selections and session lists', async () => {
   const h = await harness(0, false, 'tap', 'hermes', 0, false, '["porttracker-id"]');
   const saved = [];
-  h.bridge.setLocalStorage = async (key, value) => { saved.push([key, value]); };
+  h.bridge.setLocalStorage = async (key, value) => { saved.push([key.replace(/^demo:/, ''), value]); };
   h.api.threads = async () => [
     { handle: 'codex-1', title: 'Codex work', agent: 'codex', state: 'idle', workspaceId: 'orca-glass-id', workspaceName: 'orca-glass', workspaceLabel: 'orca-glass', lastOutputAt: 50 },
     { handle: 'claude-1', title: 'Claude port', agent: 'claude', state: 'idle', workspaceId: 'porttracker-id', workspaceName: 'porttracker', workspaceLabel: 'porttracker', lastOutputAt: 45 },
@@ -4230,7 +4345,7 @@ test('phone filters and glasses share one saved selection and redraw each other'
   ];
   const saved = [];
   // Read marks are saved on every list load; these tests check the filter writes only.
-  h.bridge.setLocalStorage = async (key, value) => { if (key !== 'coding-seen') saved.push([key, value]); };
+  h.bridge.setLocalStorage = async (storedKey, value) => { const key = storedKey.replace(/^demo:/, ''); if (key !== 'coding-seen') saved.push([key, value]); };
   // Demo start reports the connection to the phone page.
   assert.deepEqual(h.phoneCalls[0], ['connection', 'demo']);
   const phone = h.phone();
@@ -4265,7 +4380,7 @@ test('phone Settings choose the glasses reader font, background, Halo and App Br
   const h = await harness();
   h.api.thread = async () => ({ text: '/ Check this.\n> Checked.' });
   const saved = [];
-  h.bridge.setLocalStorage = async (key, value) => { saved.push([key, value]); return true; };
+  h.bridge.setLocalStorage = async (key, value) => { saved.push([key.replace(/^demo:/, ''), value]); return true; };
   await h.pick(2);
   const phone = h.phone();
   const r = phone.reader();
@@ -4317,7 +4432,7 @@ test('small text draws the whole screen, status row included, as four tiles and 
   const output = Array.from({ length: 50 }, (_, i) => `Line ${i}`).join(nl);
   h.api.thread = async () => ({ text: output });
   const saved = [];
-  h.bridge.setLocalStorage = async (key, value) => { saved.push([key, value]); };
+  h.bridge.setLocalStorage = async (key, value) => { saved.push([key.replace(/^demo:/, ''), value]); };
   await h.pick(2);
   // Font opens Compare fonts directly (no list): Native text first, in its own container above the
   // tiles that takes no swipes, then the pixel fonts largest first; the '>' starts on the face in use.
@@ -6163,9 +6278,9 @@ test('Sessions toggle is the first row of Filter by Agent: a click cycles it, th
 });
 
 test('Sessions toggle is the first row of Filter by Workspace; a saved workspace without sessions there stays, clearable', async () => {
-  const h = await harness(2, false, 'tap', '', 0, false, '["w-orca"]');
+  const workspaces = [{ id: 'w-orca', name: 'orca-glass' }, { id: 'w-zeta', name: 'zeta' }, { id: 'bot-gm', name: 'Grand Master Bot', hermes: 'bot' }];
+  const h = await harness(2, false, 'tap', '', 0, false, '["w-orca"]', '', '', { workspaces });
   h.api.threads = async () => originFixture();
-  h.api.workspaces = async () => [{ id: 'w-orca', name: 'orca-glass' }, { id: 'w-zeta', name: 'zeta' }, { id: 'bot-gm', name: 'Grand Master Bot', hermes: 'bot' }];
   await h.menu(1001);
   assert.deepEqual(shownSessions(h), ['Orca terminal', 'Orca chat']);
   await h.pick(1);
@@ -6513,7 +6628,7 @@ test('row 0 Coding: [Coding N] counts the unread sessions of the whole list, the
   await poll(); await h.flush();
   assert.match(headText(h), /^\[Coding 4\]\s+HUD Desk/);
   // An agent filter with no session: no count and no range.
-  const none = await harness(25, false, 'tap', 'gemini');
+  const none = await harness(25, false, 'tap', 'claude');
   assert.match(headText(none), /^\[Coding\]\s+HUD Desk/);
   assert.equal(countLabel(none), '');
 });

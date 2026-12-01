@@ -322,6 +322,27 @@ test('Mail errors redact Google text and caller input', async t => {
   assert.deepEqual(input.data, { error: 'bad request' });
 });
 
+test('A demo mailbox and retired label are ignored, with configured Inbox fallback', async t => {
+  const example = fixture();
+  const get = await serve(t, { ...config, accounts: [...config.accounts,
+    { ...config.accounts[0], id: 'archive', short: 'A', address: 'archive@example.test' }] }, example);
+  const mixed = await get('/api/mail/threads?filter=home:INBOX,work:Label_removed,work:Label_2');
+  assert.equal(mixed.status, 200);
+  assert.deepEqual(mixed.data.ignored, ['home:INBOX', 'work:Label_removed']);
+  assert.deepEqual(mixed.data.items.map(item => [item.account, item.id]), [['work', 'newest'], ['work', 'oldest']]);
+  const stale = await get('/api/mail/threads?filter=home:INBOX,work:Label_removed');
+  assert.equal(stale.status, 200);
+  assert.deepEqual(stale.data.ignored, ['home:INBOX', 'work:Label_removed']);
+  assert.deepEqual([...new Set(stale.data.items.map(item => item.account))], ['work', 'archive']);
+  assert.equal(stale.data.total, 4);
+  assert(!example.calls.some(call => call.searchParams.getAll('labelIds').includes('Label_removed')));
+  for (const filter of ['home:Inbox!', 'bad@account:INBOX', 'home:INBOX,', 'home:INBOX:extra', `work:${'a'.repeat(257)}`]) {
+    const malformed = await get(`/api/mail/threads?filter=${encodeURIComponent(filter)}`);
+    assert.equal(malformed.status, 400);
+    assert.deepEqual(malformed.data, { error: 'bad request' });
+  }
+});
+
 test('Cold mail lists return cached data within the wait budget and finish loading in the background', async t => {
   const example = fixture();
   let release;
@@ -417,8 +438,8 @@ test('Email totals: the window count of one label or several, a lower bound whil
     if (!answer.hasMore) break;
   }
   assert.deepEqual(seen, ['newest', 'middle', 'oldest']);
-  // No label metadata was read for the count (no new Gmail endpoint).
-  assert.deepEqual(example.calls.filter(call => call.route.startsWith('/labels')), []);
+  // Only the ID catalog is required to validate the filter. The count still uses thread IDs.
+  assert.deepEqual(example.calls.filter(call => call.route.startsWith('/labels')).map(call => call.route), ['/labels']);
 });
 
 // Keyboard mail actions, compose prefill and send (2026-11-27). Synthetic mailbox only.

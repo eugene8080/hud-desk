@@ -24,11 +24,11 @@ import { clipBytes, tailBytes, textSections, readerPages, ROW_BREAK, NO_ROWS, la
 import { readerStatus, statusPixels, SPINNER, workingLabels } from './reader-status';
 import { statusRight } from './footer-hint';
 import { formatReset, RESET_MODES, resetModeLabel, type ResetMode } from './usage-reset';
-import { orcaAgents, hermesOffered, codingThreads, originLabel, originToggleRow, nextSessionOrigin, parseSessionOrigin, SESSION_ORIGIN_KEY, workspaceSections, toggleWorkspace, workspaceSummary, type PickerRow, type SessionOrigin } from './filters';
+import { orcaAgents, hermesOffered, codingThreads, originLabel, originToggleRow, nextSessionOrigin, parseSessionOrigin, SESSION_ORIGIN_KEY, workspaceSections, toggleWorkspace, workspaceSummary, pruneFilter, availableAgent, availableWorkspaces, type PickerRow, type SessionOrigin } from './filters';
 import { createPhone, type Connection } from './phone';
 import { fitHeader, keyButtonClass, type KeyState } from './phone-header';
 import { createTheme, THEME_KEY } from './theme';
-import { DEMO_CODE, enterDemo, isDemoCode, leaveDemo, readSlot, type PairingStore } from './demo-mode';
+import { DEMO_CODE, enterDemo, isDemoCode, leaveDemo, preferenceStore, readSlot, type PairingStore } from './demo-mode';
 import { emptyMirror, mirrorBridge } from './glasses-mirror';
 import { createGlassesStrip } from './glasses-strip';
 import { syncPickRows } from './pick-rows';
@@ -105,17 +105,20 @@ let panelWrites: Promise<void> = Promise.resolve();
 let sessionCursorWrites: Promise<void> = Promise.resolve();
 let modules: GlassModule[] = ['coding'];
 let activeModule: GlassModule = 'coding';
-const positions: Record<GlassModule, ModulePosition> = {
+const initialPositions = (): Record<GlassModule, ModulePosition> => ({
   coding: { page: 0, cursor: 0 }, email: { page: 0, cursor: 0 }, chat: { page: 0, cursor: 0 },
   reader: { page: 0, cursor: 0 }, ai: { page: 0, cursor: 0 },
-};
+});
+const realPositions = initialPositions(), demoPositions = initialPositions();
+let positions = realPositions;
 let moduleTimer: ReturnType<typeof setTimeout> | undefined;
 let moduleRevision = 0;
 let modulePending = false;
 let mail: Mail;
 let chat: Chat;
 // Reader (2026-11-30): its list and the engines the bridge offers (capabilities.readerEngines).
-const readerDocs = new Reader();
+let readerDocs = new Reader();
+let openDoc: DocReader | undefined;
 let voiceAvailable = false;
 let aiSupported = false;
 let moduleStorageWrites = Promise.resolve();
@@ -234,7 +237,26 @@ function setActiveWorkspaces(value: Set<string> | null) {
   if (hermesView()) viewHermesWorkspaces = value; else viewWorkspaces = value;
 }
 const saveWorkspaces = (hermes: boolean, value: Set<string> | null) =>
-  bridge.setLocalStorage(hermes ? 'view-hermes-workspaces' : 'view-workspaces', value === null ? 'all' : JSON.stringify([...value]));
+  prefs.set(hermes ? 'view-hermes-workspaces' : 'view-workspaces', value === null ? 'all' : JSON.stringify([...value]));
+function reconcileSessionFilters(threads: Thread[], catalog?: Workspace[]) {
+  const provider = availableAgent(threads, viewProvider);
+  if (provider !== viewProvider) {
+    viewProvider = provider;
+    void prefs.set('view-provider', provider);
+  }
+  if (catalog && (catalog.length || threads.length)) {
+    const coding = pruneFilter(viewWorkspaces, availableWorkspaces(threads, catalog, false));
+    const hermes = pruneFilter(viewHermesWorkspaces, availableWorkspaces(threads, catalog, true));
+    if (coding !== viewWorkspaces) {
+      viewWorkspaces = coding;
+      void saveWorkspaces(false, coding);
+    }
+    if (hermes !== viewHermesWorkspaces) {
+      viewHermesWorkspaces = hermes;
+      void saveWorkspaces(true, hermes);
+    }
+  }
+}
 // A glasses change also redraws the phone page's filters.
 const saveActiveWorkspaces = async () => { await saveWorkspaces(hermesView(), activeWorkspaces()); phone?.render(); };
 let phone: ReturnType<typeof createPhone> | null = null;
@@ -264,8 +286,8 @@ const providerFilterLabel = () => viewOrigin === 'all'
 const originToggleLabel = () => originToggleRow(viewOrigin);
 // Save the setting. The Coding list starts again from its first page: its rows change.
 async function setSessionOrigin(origin: SessionOrigin) {
-  await bridge.setLocalStorage(SESSION_ORIGIN_KEY, origin);
   viewOrigin = origin;
+  await prefs.set(SESSION_ORIGIN_KEY, origin);
   moduleCache.delete('coding');
   positions.coding.page = 0;
 }
@@ -299,13 +321,14 @@ function setCodingSeen(next: SeenMap) {
   if (next === codingSeen) return; // the helpers return the same object when nothing changed
   codingSeen = next;
   const value = JSON.stringify(next);
-  codingSeenWrites = codingSeenWrites.then(async () => { await bridge.setLocalStorage(CODING_SEEN_KEY, value); })
+  const store = prefs;
+  codingSeenWrites = codingSeenWrites.then(async () => { await store.set(CODING_SEEN_KEY, value); })
     .catch(e => diag((e as Error).message));
 }
 
 function selectThread(t: Thread | null) {
   // The open chat has to survive the phone recreating this page with the screen off.
-  if (selectedThread?.handle !== t?.handle) void bridge.setLocalStorage('open-thread', t?.handle || '');
+  if (selectedThread?.handle !== t?.handle) void prefs.set('open-thread', t?.handle || '');
   selectedThread = t;
   setReplyTarget(t ? { key: t.handle, label: tr('replyTo', t.title, t.handle.slice(-8)), readOnly: t.readOnly,
     send: async text => { await sayToThread(t, text); } } : null);
@@ -882,7 +905,7 @@ function showBrightness(reader: Screen | null = current, up?: Up) {
   const at = Math.max(0, levels.indexOf(inkLevel));
   return showTextPicker(reader, levels.map(n => n === inkLevel ? `${n} ✓` : String(n)), at, async i => {
     inkLevel = levels[i];
-    await bridge.setLocalStorage('reader-ink', String(inkLevel));
+    await prefs.set('reader-ink', String(inkLevel));
     phone?.render();
     await show(reader);
   }, true, up);
@@ -1133,14 +1156,20 @@ function moveImage(s: TextScreen, step: number) {
 
 // The Halo row of Compare backgrounds: toggles, saves and redraws the page (it stays open).
 async function toggleHalo(s: TextScreen) {
-  if (!await bridge.setLocalStorage(HALO_KEY, turnHalo ? 'off' : 'on')) throw new Error(tr('backgroundSaveFailed'));
-  turnHalo = !turnHalo;
+  const store = prefs;
+  const on = !turnHalo;
+  if (!await store.set(HALO_KEY, on ? 'on' : 'off')) throw new Error(tr('backgroundSaveFailed'));
+  if (store !== prefs || current !== s) return;
+  turnHalo = on;
   phone?.render();
   await repaintImage(s);
 }
 
 async function chooseBackground(option: TurnBackground, reader: TextScreen) {
-  if (!await bridge.setLocalStorage('reader-turn-bg', option)) throw new Error(tr('backgroundSaveFailed'));
+  const store = prefs;
+  const owner = current;
+  if (!await store.set('reader-turn-bg', option)) throw new Error(tr('backgroundSaveFailed'));
+  if (store !== prefs || current !== owner) return;
   turnBackground = option;
   phone?.render();
   await show(reader);
@@ -1149,9 +1178,13 @@ async function chooseBackground(option: TurnBackground, reader: TextScreen) {
 // Switch fonts in place and keep the reader near the same text: the first
 // character of the current page stays on screen; the newest page stays newest.
 async function setReaderText(mode: ReaderText, screen: Screen | null = current) {
-  await bridge.setLocalStorage('reader-text', mode);
+  const store = prefs;
+  const owner = current;
+  await store.set('reader-text', mode);
+  if (mode !== 'native') await store.set('reader-font', mode);
+  if (store !== prefs || current !== owner) return;
   readerText = mode;
-  if (mode !== 'native') { smallFont = mode; await bridge.setLocalStorage('reader-font', mode); }
+  if (mode !== 'native') smallFont = mode;
   phone?.render();
   const s = screen;
   if (s?.kind !== 'text' || !s.reader || s.voice) return;
@@ -1448,7 +1481,8 @@ function selectModule(next: GlassModule) {
   cancelModuleSwitch();
   activeModule = next;
   modulePending = true;
-  moduleStorageWrites = moduleStorageWrites.then(async () => { await bridge.setLocalStorage('module', next); }).catch(e => diag((e as Error).message));
+  const store = prefs;
+  moduleStorageWrites = moduleStorageWrites.then(async () => { await store.set('module', next); }).catch(e => diag((e as Error).message));
   phone?.render();
   return moduleRevision;
 }
@@ -1533,7 +1567,9 @@ function openListFonts(up?: Up) {
 // Remap the saved position by absolute item index, as Coding does, then discard the old layouts.
 async function setListText(mode: ReaderText) {
   if (mode !== 'native' && !FINE_FONTS.includes(mode)) return;
-  await bridge.setLocalStorage(LIST_TEXT_KEY, mode);
+  const store = prefs;
+  await store.set(LIST_TEXT_KEY, mode);
+  if (store !== prefs) return;
   const before = listText;
   listText = mode;
   phone?.render();
@@ -1656,9 +1692,13 @@ function home(page = positions.coding.page, selected = positions.coding.cursor, 
     const owner = current;
     const revision = moduleRevision;
     const fontRevision = listFontRevision;
-    const allThreads = await api.threads().catch(e => { if (mounted || current !== owner || revision !== moduleRevision) return null; throw e; });
+    const [allThreads, catalog] = await Promise.all([
+      api.threads().catch(e => { if (mounted || current !== owner || revision !== moduleRevision) return null; throw e; }),
+      viewWorkspaces?.size || viewHermesWorkspaces?.size ? api.workspaces().catch(() => undefined) : undefined,
+    ]);
     if (!allThreads) return; // The cached rows remain usable during a refresh failure.
     if (current !== owner || revision !== moduleRevision || fontRevision !== listFontRevision) return;
+    reconcileSessionFilters(allThreads, catalog);
     const left = leaving ? allThreads.find(t => t.handle === leaving) : undefined;
     setCodingSeen(withBaseline(allThreads, left ? markSeen(left, codingSeen) : codingSeen));
     // The Sessions setting first (All, Orca, Outside Orca). Hermes Agent lists only Hermes
@@ -1719,7 +1759,7 @@ function pickMailLead(i: number, mailbox: string): boolean {
 function mailLoadingContent(mailbox: string): ModuleListContent {
   const columns = [...mailLeadRows(mailbox, ''), { marker: '', title: tr('mailLoading'), right: '', busy: true }];
   return { columns, items: columns.map(row => row.title),
-    menuActions: [{ id: 1001, label: tr('refresh'), run: () => mailHome() }],
+    menuActions: [{ id: 1001, label: tr('refresh'), run: () => refreshMailHome() }],
     onPick: i => { pickMailLead(i, mailbox); } };
 }
 
@@ -1778,11 +1818,13 @@ const onEmail = () => activeModule === 'email';
 async function preloadMail(attempt = 0) {
   if (!modules.includes('email') || demoConnection) return;
   if (onEmail()) { scheduleMailPreload(); return; }
+  const owner = mail;
   const page = positions.email.page;
   const filterRevision = mailFilterRevision;
   const fontRevision = listFontRevision;
   try {
-    const result = await mail.list(page, listRows() - 1);
+    const result = await owner.list(page, listRows() - 1);
+    if (owner !== mail || demoConnection) return;
     if (onEmail() || filterRevision !== mailFilterRevision || fontRevision !== listFontRevision) { scheduleMailPreload(); return; }
     const incomplete = result.loading ?? (result.items.length < result.size && result.hasMore);
     // An empty cold answer is not cached: Email would open on an empty list. Its unread count is
@@ -1793,10 +1835,11 @@ async function preloadMail(attempt = 0) {
     }
     if (incomplete && attempt < MAIL_PRELOAD_RETRIES) { scheduleMailPreload(MAIL_PRELOAD_RETRY_MS, attempt + 1); return; }
   } catch { /* Email unavailable now; opening it shows why, and the next preload tries again. */ }
-  scheduleMailPreload();
+  if (owner === mail && !demoConnection) scheduleMailPreload();
 }
 
-async function mailHome(page = positions.email.page, selected = positions.email.cursor, mounted?: SessionMenuScreen, retry = 0, loadingShown = false) {
+const refreshMailHome = () => mailHome(undefined, undefined, undefined, 0, false, true);
+async function mailHome(page = positions.email.page, selected = positions.email.cursor, mounted?: SessionMenuScreen, retry = 0, loadingShown = false, refresh = false) {
   clearTimeout(mailRetryTimer);
   selectThread(null);
   let owner = current;
@@ -1815,7 +1858,7 @@ async function mailHome(page = positions.email.page, selected = positions.email.
       if (!active()) return;
       placeholder = true;
     }
-    let result = await mail.list(page, rows);
+    let result = await mail.list(page, rows, refresh);
     // A changed filter or external mailbox activity can remove the last page.
     // Bridges before 1.0.65 send no loading flag: a short page that has a next page is incomplete.
     const loading = () => result.loading ?? (result.items.length < result.size && result.hasMore);
@@ -1824,6 +1867,7 @@ async function mailHome(page = positions.email.page, selected = positions.email.
     // An incomplete page keeps a moving-dot row below its threads while it fills in.
     const shown = await showModuleList('email', page, selected,
       mailListContent(result, page, loading() && retry < LIST_RETRIES && result.items.length < result.size), mounted);
+    if (current === shown) showMailFilterReset();
     if (loading() && retry < LIST_RETRIES) {
       mailRetryTimer = setTimeout(() => {
         // Only while this list is still on screen with the same module and filter.
@@ -1840,10 +1884,27 @@ async function mailHome(page = positions.email.page, selected = positions.email.
       columns: [...lead, { marker: '', title: tr('mailUnavailable'), right: '' }],
       items: [...lead.map(row => row.title), tr('mailUnavailable')],
       headings: [lead.length + 1],
-      menuActions: [{ id: 1001, label: tr('refresh'), run: () => mailHome() }],
+      menuActions: [{ id: 1001, label: tr('refresh'), run: () => refreshMailHome() }],
       onPick: i => { pickMailLead(i, mailbox); },
     });
   }
+}
+
+let mailNoticeTimer: ReturnType<typeof setTimeout> | undefined;
+function hideMailFilterReset() {
+  clearTimeout(mailNoticeTimer);
+  const note = document.getElementById('mail-filter-reset');
+  if (note) { note.hidden = true; note.textContent = ''; }
+}
+
+function showMailFilterReset() {
+  const reset = mail?.takeFilterReset();
+  if (!reset) return;
+  const note = document.getElementById('mail-filter-reset');
+  if (note) { note.hidden = false; note.textContent = tr(reset); }
+  if (current?.kind === 'list' && current.module === 'email') listToast(tr('mailFilterReset'));
+  clearTimeout(mailNoticeTimer);
+  mailNoticeTimer = setTimeout(hideMailFilterReset, 8000);
 }
 
 let chatRetryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1901,13 +1962,17 @@ async function toggleChatNetwork(name: string | null, networks: string[], fromPh
   moduleCache.delete('chat');
   positions.chat.page = 0;
   phone?.render();
-  chatStorageWrites = chatStorageWrites.then(async () => { await bridge.setLocalStorage(CHAT_NETWORKS_KEY, value); })
-    .catch(e => diag((e as Error).message));
+  enqueueChatPref(prefs, value);
   await chatStorageWrites;
   if (!fromPhone || current !== owner || revision !== chatFilterRevision || activeModule !== 'chat') return;
   if (owner?.kind === 'list' && owner.chatPicker) await chatNetworks(owner.chatPicker.page, owner.selected, networks);
   else if (owner?.kind === 'list' && owner.module === 'chat') await chatHome(0);
   else if (modulePending) await finishModuleSwitch(owner, moduleRevision);
+}
+
+function enqueueChatPref(store: PairingStore, value: string) {
+  chatStorageWrites = chatStorageWrites.then(async () => { await store.set(CHAT_NETWORKS_KEY, value); })
+    .catch(e => diag((e as Error).message));
 }
 
 async function chatNetworks(page = 0, selected = 0, catalog?: string[]) {
@@ -2229,7 +2294,7 @@ async function openDocument(item: ReaderItem, returnTo?: () => void) {
   if (item.status === 'waiting') return showConvertChoice(item, () => readerHome());
   const owner = current;
   const revision = moduleRevision;
-  const doc = new DocReader(item);
+  const doc = openDoc = new DocReader(item);
   // Delete from inside the document (Eugene, 2026-11-30: 'tap and hold ... from the article itself'):
   // a hold opens the Yes/No screen; No goes back to this page. A hold is free in a Reader document (in
   // Coding and Chat it starts voice input; the long-press menu is the firmware's other gesture).
@@ -2609,8 +2674,8 @@ function readerChanged(fromPhone: boolean) {
   if (!fromPhone) phone?.refreshDocs();
 }
 
-function saveMailPref(key: string, value: string) {
-  mailStorageWrites = mailStorageWrites.then(async () => { await bridge.setLocalStorage(key, value); }).catch(e => diag((e as Error).message));
+function saveMailPref(key: string, value: string, store = prefs) {
+  mailStorageWrites = mailStorageWrites.then(async () => { await store.set(key, value); }).catch(e => diag((e as Error).message));
   return mailStorageWrites;
 }
 
@@ -2710,12 +2775,18 @@ const moreBelow = () => tr('moreBelow');
 const moreAbove = () => tr('moreAbove');
 function viewOptions(page?: number, selected?: number) {
   return guard(tr('filterAgent'), async () => {
+    const owner = current;
     const threads = await api.threads();
+    if (current !== owner) return;
+    reconcileSessionFilters(threads);
     const orca = orcaAgents(threads, viewProvider, viewOrigin);
     const choose = (id: string) => async () => {
       delete pageUp.agents; // a choice shows the filtered list
-      await bridge.setLocalStorage('view-provider', id);
+      const store = prefs;
+      const picker = current;
       viewProvider = id;
+      await store.set('view-provider', id);
+      if (store !== prefs || current !== picker) return;
       moduleCache.delete('coding');
       phone?.render();
       await home(0, 0);
@@ -2768,11 +2839,12 @@ const WORKSPACE_DONE_ROW = 1;
 function workspaceOptions(page = 0, selected = WORKSPACE_DONE_ROW) {
   return guard(tr('filterWorkspace'), async () => {
     const owner = current;
-    const [threads, catalog] = await Promise.all([api.threads(), api.workspaces().catch(() => [])]);
+    const [threads, catalog] = await Promise.all([api.threads(), api.workspaces().catch(() => undefined)]);
     if (current !== owner) return;
+    reconcileSessionFilters(threads, catalog);
     const hermesOnly = hermesView();
     const chosen = activeWorkspaces();
-    const sections = workspaceSections(threads, catalog, hermesOnly, chosen, workspaceNames, viewOrigin);
+    const sections = workspaceSections(threads, catalog ?? [], hermesOnly, chosen, workspaceNames, viewOrigin);
     // Flatten to headings and rows, then page them below the toggle, Done and All.
     const flat: ({ heading: string } | { row: PickerRow })[] = sections.filter(x => x.rows.length)
       .flatMap(x => [...(x.title ? [{ heading: x.title }] : []), ...x.rows.map(row => ({ row }))]);
@@ -2937,7 +3009,8 @@ type Draft = {
 type Composing = { draft: Draft; background: Screen; screen: TextScreen; review: boolean; sending: boolean; note: string;
   focus: ComposeField; writes: Promise<void>; queued: boolean };
 // A closed draft is kept (as Gmail keeps one) until it is sent; the same key opens it again.
-const drafts = new Map<string, Draft>();
+const realDrafts = new Map<string, Draft>(), demoDrafts = new Map<string, Draft>();
+let drafts = realDrafts;
 let composing: Composing | null = null;
 // Read through a call: after an await TypeScript would keep an earlier narrowing of `composing`.
 const activeDraft = () => composing?.draft;
@@ -3058,9 +3131,11 @@ async function composeSend() {
   if (!c || !c.review || c.sending) return;
   readDraftFields(c);
   const { draft } = c;
+  const savedDrafts = drafts;
   c.sending = true;
   c.note = '';
   await renderCompose();
+  if (composing !== c) return;
   try {
     if (draft.mail) {
       const { account, mode, threadId } = draft.mail;
@@ -3076,7 +3151,8 @@ async function composeSend() {
     await renderCompose();
     return;
   }
-  drafts.delete(draft.key);
+  savedDrafts.delete(draft.key);
+  if (composing !== c) return;
   for (const field of composeFieldsOf(draft)) {
     const el = fieldElement(draft, field);
     if (el) el.value = '';
@@ -3203,9 +3279,11 @@ async function mailAction(thread: MailThread, action: MailAction, undo = false) 
   if (mailActing || composing) return;
   mailActing = true;
   const screen = current;
+  const revision = moduleRevision;
   const fromReader = screen?.kind === 'text' && !!screen.reader;
   try {
     const result = action === 'read' ? await api.mail.read(thread.account, thread.id) : await api.mail.modify(thread.account, thread.id, action);
+    if (revision !== moduleRevision) return;
     if (!result.ok) throw new Error('network');
     if (action === 'read' || action === 'unread') thread.unread = action === 'unread';
     if (action === 'star' || action === 'unstar') thread.starred = action === 'star';
@@ -3220,7 +3298,7 @@ async function mailAction(thread: MailThread, action: MailAction, undo = false) 
     else if (fromReader || current?.kind === 'list' && current.module === 'email') await mailHome();
     listToast(note);
   } catch (e) {
-    await mailNote(tr('mailActionFailed', (e as Error).message), current);
+    if (revision === moduleRevision) await mailNote(tr('mailActionFailed', (e as Error).message), current);
   } finally { mailActing = false; }
 }
 
@@ -3643,7 +3721,8 @@ async function translateChat(screen: TextScreen, source: ChatReader) {
 
 async function setChatTranslation(enabled: boolean) {
   chatTranslate = enabled;
-  chatTranslateWrites = chatTranslateWrites.then(async () => { await bridge.setLocalStorage(CHAT_TRANSLATE_KEY, enabled ? 'en' : 'off'); })
+  const store = prefs;
+  chatTranslateWrites = chatTranslateWrites.then(async () => { await store.set(CHAT_TRANSLATE_KEY, enabled ? 'en' : 'off'); })
     .catch(() => {});
   phone?.render();
   const screen = current;
@@ -4016,7 +4095,8 @@ function usage() {
       try {
         if (cycle) {
           const next = RESET_MODES[(RESET_MODES.indexOf(usageResetMode) + 1) % RESET_MODES.length];
-          await bridge.setLocalStorage('usage-reset-mode', next);
+          await prefs.set('usage-reset-mode', next);
+          if (current !== screen) return;
           usageResetMode = next;
           phone?.render();
         }
@@ -4293,6 +4373,9 @@ const pairingStore: PairingStore = {
   get: key => bridge.getLocalStorage(key),
   set: (key, value) => bridge.setLocalStorage(key, value),
 };
+const realPrefs = preferenceStore(pairingStore, false);
+const demoPrefs = preferenceStore(pairingStore, true);
+let prefs = realPrefs;
 let demoBusy = false;
 // The live copy of the glasses' screen for the phone page, and the strip that draws it.
 const glassesState = emptyMirror();
@@ -4327,25 +4410,60 @@ async function setDemoMode(on: boolean) {
   cancelCapture?.();
   holding = false;
   try {
-    if (on) await enterDemo(pairingStore);
-    else await leaveDemo(pairingStore);
+    try {
+      if (on) await enterDemo(pairingStore);
+      else await leaveDemo(pairingStore);
+    } catch (e) { diag(tr('demoFailed', (e as Error).message)); }
+    await connect();
   } catch (e) {
     diag(tr('demoFailed', (e as Error).message));
   } finally {
     demoBusy = false;
+    if (toggle) toggle.disabled = false;
   }
-  await connect();
 }
 
 async function connect() {
   cancelModuleSwitch();
   moduleCache.clear();
-  const code = await bridge.getLocalStorage('code');
-  const typedOrigin = await bridge.getLocalStorage('bridge-origin');
+  const code = await pairingStore.get('code');
+  const typedOrigin = await pairingStore.get('bridge-origin');
   const pairing = parseCode(code);
   // In demo mode the form shows the kept pairing, never the word 'demo': Save and reconnect then leaves
   // the demo with it (or with what the user typed instead).
   const demoOn = isDemoCode(code);
+  const nextPrefs = demoOn ? demoPrefs : realPrefs;
+  if (nextPrefs !== prefs) {
+    // Stop callbacks from the old screen before changing the API's transport or preference store.
+    current = null;
+    phone?.connection({ state: 'connecting' });
+    clearTimeout(mailPreloadTimer);
+    clearTimeout(mailRetryTimer);
+    clearTimeout(chatRetryTimer);
+    clearTimeout(typedLabelTimer);
+    clearInterval(poll);
+    clearInterval(menuPoll);
+    clearInterval(menuAnimation);
+    clearInterval(statusAnimation);
+    hideMailFilterReset();
+    for (const key of Object.keys(pageUp) as UpPage[]) delete pageUp[key];
+    for (const module of Object.keys(moduleUnread) as GlassModule[]) delete moduleUnread[module];
+    await openDoc?.flush();
+    openDoc = undefined;
+    await closeCompose();
+    drafts = demoOn ? demoDrafts : realDrafts;
+    lastMailAction = null;
+    selectedThread = null;
+    setReplyTarget(null);
+    workspaceNames = new Map();
+    readerDocs = new Reader();
+    positions = demoOn ? demoPositions : realPositions;
+    // A write may still be queued from a prior visit to the namespace we are about to load.
+    await Promise.all([moduleStorageWrites, mailStorageWrites, chatStorageWrites, codingSeenWrites, chatTranslateWrites]);
+    prefs = nextPrefs;
+    await loadPreferences();
+    await strip?.load();
+  }
   const kept = demoOn ? await readSlot(pairingStore) : null;
   const shown = demoOn ? kept?.code ?? '' : code;
   $('code').value = shown;
@@ -4354,9 +4472,9 @@ async function connect() {
   const originInput = document.getElementById('bridge-origin') as HTMLInputElement | null;
   if (originInput) originInput.value = typedOrigin;
   const t0 = Date.now();
-  setDemo(code === 'demo');
-  demoConnection = code === 'demo';
-  if (code === 'demo') {
+  setDemo(demoOn);
+  demoConnection = demoOn;
+  if (demoOn) {
     diag(tr('diagOk', 0, tr('viaDemo'), '-', 3));
     return openSavedOrHome({ state: 'demo' });
   }
@@ -4396,27 +4514,28 @@ async function openSavedOrHome(connection: Connection, known?: Thread[]) {
   voiceAvailable = capabilities?.voice === true;
   modules = offeredModules(capabilities?.modules);
   applyCapabilities(capabilities);
-  const stored = await bridge.getLocalStorage('module') as GlassModule;
+  const store = prefs;
+  const stored = await store.get('module') as GlassModule;
   activeModule = modules.includes(stored) ? stored : 'coding';
-  mail = new Mail(await bridge.getLocalStorage(MAIL_LABELS_KEY), await bridge.getLocalStorage(MAIL_ACCOUNTS_KEY), saveMailPref);
-  chat = new Chat(await bridge.getLocalStorage(CHAT_NETWORKS_KEY));
+  mail = new Mail(await store.get(MAIL_LABELS_KEY), await store.get(MAIL_ACCOUNTS_KEY), (key, value) => { void saveMailPref(key, value, store); });
+  chat = new Chat(await store.get(CHAT_NETWORKS_KEY), value => enqueueChatPref(store, value));
   if (modules.includes('email') && !demoConnection) scheduleMailPreload(MAIL_PRELOAD_FIRST_MS);
-  chatTranslate = await bridge.getLocalStorage(CHAT_TRANSLATE_KEY) === 'en';
+  chatTranslate = await prefs.get(CHAT_TRANSLATE_KEY) === 'en';
   phone?.connection(connection);
   if (activeModule === 'ai') {
-    const handle = await bridge.getLocalStorage('open-thread');
+    const handle = await prefs.get('open-thread');
     if (handle && isAiHandle(handle)) return openAi(handle.slice(3), () => aiHome());
     return aiHome();
   }
   if (activeModule === 'email') return mailHome();
   if (activeModule === 'chat') return chatHome();
   if (activeModule === 'reader') return readerHome();
-  const handle = await bridge.getLocalStorage('open-thread');
+  const handle = await prefs.get('open-thread');
   if (handle) {
     const list = known ?? await api.threads().catch(() => []);
     const t = list.find(row => row.handle === handle);
     if (t) return thread(t);
-    await bridge.setLocalStorage('open-thread', '');
+    await store.set('open-thread', '');
   }
   return home();
 }
@@ -4476,6 +4595,38 @@ function redrawForLanguage() {
   }
 }
 
+async function loadPreferences() {
+  // Nothing saved (every install before 2026-11-30 that never touched the selector): Automatic.
+  const pref = await prefs.get('lang');
+  viewProvider = (await prefs.get('view-provider')) || 'all';
+  viewOrigin = parseSessionOrigin(await prefs.get(SESSION_ORIGIN_KEY));
+  codingSeen = parseSeen(await prefs.get(CODING_SEEN_KEY));
+  const savedText = await prefs.get('reader-text');
+  if (FINE_FONTS.includes(savedText as FineFont)) readerText = savedText as FineFont;
+  else readerText = replacedFont(savedText) ?? 'native';
+  const savedFont = await prefs.get('reader-font');
+  smallFont = FINE_FONTS.includes(savedFont as FineFont) ? savedFont as FineFont : replacedFont(savedFont)
+    ?? (readerText === 'native' ? DEFAULT_SMALL_FONT : readerText);
+  // The menu font: a reader font id or 'native' (nothing saved: native). A removed font moves to its replacement.
+  const savedList = await prefs.get(LIST_TEXT_KEY);
+  listText = FINE_FONTS.includes(savedList as FineFont) ? savedList as FineFont : replacedFont(savedList) ?? 'native';
+  turnBackground = parseTurnBackground(await prefs.get('reader-turn-bg'));
+  turnHalo = await prefs.get(HALO_KEY) !== 'off'; // no saved choice = on
+  inkLevel = parseInk(await prefs.get('reader-ink'));
+  const resetMode = await prefs.get('usage-reset-mode');
+  usageResetMode = RESET_MODES.includes(resetMode as ResetMode) ? resetMode as ResetMode : 'computer';
+  viewWorkspaces = viewHermesWorkspaces = null;
+  for (const [key, set] of [['view-workspaces', (v: Set<string>) => { viewWorkspaces = v; }], ['view-hermes-workspaces', (v: Set<string>) => { viewHermesWorkspaces = v; }]] as const) {
+    try {
+      const stored = JSON.parse(await prefs.get(key) || 'null');
+      if (Array.isArray(stored) && stored.every(id => typeof id === 'string')) set(new Set(stored));
+    } catch { /* Older or corrupt preferences safely restore all workspaces. */ }
+  }
+  for (const key of PHONE_PREF_KEYS) phonePrefs.set(key, await prefs.get(key));
+  useLang(pref);
+  $('lang').value = langPref;
+}
+
 async function main() {
   showHeading();
   layoutHeader(); // the title and its version; English until the saved language loads
@@ -4490,61 +4641,43 @@ async function main() {
   for (const k of ['code']) {
     // Accept escaped QR query keys; the language comes from Settings or the phone, not the URL.
     const v = q.get(k) ?? q.get(`amp;${k}`);
-    if (v != null) await bridge.setLocalStorage(k, v);
+    if (v != null) await pairingStore.set(k, v);
   }
-  // Nothing saved (every install before 2026-11-30 that never touched the selector): Automatic.
-  const pref = await bridge.getLocalStorage('lang');
-  viewProvider = (await bridge.getLocalStorage('view-provider')) || 'all';
-  viewOrigin = parseSessionOrigin(await bridge.getLocalStorage(SESSION_ORIGIN_KEY));
-  codingSeen = parseSeen(await bridge.getLocalStorage(CODING_SEEN_KEY));
-  const savedText = await bridge.getLocalStorage('reader-text');
-  if (FINE_FONTS.includes(savedText as FineFont)) readerText = savedText as FineFont;
-  else if (replacedFont(savedText)) readerText = replacedFont(savedText)!;
-  const savedFont = await bridge.getLocalStorage('reader-font');
-  smallFont = FINE_FONTS.includes(savedFont as FineFont) ? savedFont as FineFont : replacedFont(savedFont)
-    ?? (readerText === 'native' ? DEFAULT_SMALL_FONT : readerText);
-  // The menu font: a reader font id or 'native' (nothing saved: native). A removed font moves to its replacement.
-  const savedList = await bridge.getLocalStorage(LIST_TEXT_KEY);
-  listText = FINE_FONTS.includes(savedList as FineFont) ? savedList as FineFont : replacedFont(savedList) ?? 'native';
-  turnBackground = parseTurnBackground(await bridge.getLocalStorage('reader-turn-bg'));
-  turnHalo = await bridge.getLocalStorage(HALO_KEY) !== 'off'; // no saved choice = on
-  inkLevel = parseInk(await bridge.getLocalStorage('reader-ink'));
-  const resetMode = await bridge.getLocalStorage('usage-reset-mode');
-  if (RESET_MODES.includes(resetMode as ResetMode)) usageResetMode = resetMode as ResetMode;
-  for (const [key, set] of [['view-workspaces', (v: Set<string>) => { viewWorkspaces = v; }], ['view-hermes-workspaces', (v: Set<string>) => { viewHermesWorkspaces = v; }]] as const) {
-    try {
-      const stored = JSON.parse(await bridge.getLocalStorage(key) || 'null');
-      if (Array.isArray(stored) && stored.every(id => typeof id === 'string')) set(new Set(stored));
-    } catch { /* Older or corrupt preferences safely restore all workspaces. */ }
-  }
-  useLang(pref);
+  prefs = isDemoCode(await pairingStore.get('code')) ? demoPrefs : realPrefs;
+  positions = prefs === demoPrefs ? demoPositions : realPositions;
+  drafts = prefs === demoPrefs ? demoDrafts : realDrafts;
+  await loadPreferences();
   theme = createTheme({
     win: typeof window === 'undefined' ? undefined : window,
     doc: document,
-    load: () => bridge.getLocalStorage(THEME_KEY),
-    save: pref => bridge.setLocalStorage(THEME_KEY, pref),
+    load: () => prefs.get(THEME_KEY),
+    save: pref => prefs.set(THEME_KEY, pref),
     label: (key, arg) => arg === undefined ? tr(key) : tr(key, arg),
   });
   void theme.start().catch(e => diag((e as Error).message));
   strip = createGlassesStrip({
     state: glassesState,
-    load: key => bridge.getLocalStorage(key),
-    save: (key, value) => bridge.setLocalStorage(key, value),
+    load: key => prefs.get(key),
+    save: (key, value) => prefs.set(key, value),
     label: key => tr(key),
   });
   void strip.start().catch(e => diag((e as Error).message));
-  for (const key of PHONE_PREF_KEYS) phonePrefs.set(key, await bridge.getLocalStorage(key));
   phone = createPhone({
     phonePref: key => phonePrefs.get(key) ?? '',
-    setPhonePref: async (key, value) => { phonePrefs.set(key, value); await bridge.setLocalStorage(key, value); },
-    mailAccounts: () => api.mail.accounts(),
+    setPhonePref: async (key, value) => { phonePrefs.set(key, value); await prefs.set(key, value); },
+    mailAccounts: () => mail?.accounts() ?? Promise.resolve([]),
     aiChats: async () => (await api.ai.chats(0)).items,
     openAiChat: id => openAiFromPhone(id),
     aiSupported: () => aiSupported,
     updateAiEngines: applyAiEngines,
     modules: () => ({ offered: modules, selected: activeModule }),
     setModule: choosePhoneModule,
-    mailLabels: () => mail?.labelGroups(true) ?? Promise.resolve([]),
+    mailLabels: async () => {
+      const owner = mail;
+      const groups = await owner?.labelGroups(true) ?? [];
+      if (owner === mail) showMailFilterReset();
+      return groups;
+    },
     selectedMailLabels: () => mail?.selectedLabels() ?? new Set(),
     toggleMailLabel: key => toggleMailLabel(key, true),
     mailAccount: () => mail?.currentMailbox(),
@@ -4556,8 +4689,14 @@ async function main() {
     chatTranslateAvailable: () => chatFeatures.translate,
     setChatTranslation,
     filters: () => ({ origin: viewOrigin, provider: viewProvider, orca: viewWorkspaces, hermes: viewHermesWorkspaces }),
+    reconcileSessionFilters,
     setSessionOrigin: async origin => { await setSessionOrigin(parseSessionOrigin(origin)); refreshGlasses(); },
-    setProvider: async id => { await bridge.setLocalStorage('view-provider', id); viewProvider = id; refreshGlasses(); },
+    setProvider: async id => {
+      const store = prefs;
+      viewProvider = id;
+      await store.set('view-provider', id);
+      if (store === prefs) refreshGlasses();
+    },
     setWorkspaces: async (hermes, value) => {
       if (hermes) viewHermesWorkspaces = value; else viewWorkspaces = value;
       await saveWorkspaces(hermes, value);
@@ -4565,7 +4704,9 @@ async function main() {
     },
     resetMode: () => usageResetMode,
     setResetMode: async mode => {
-      await bridge.setLocalStorage('usage-reset-mode', mode);
+      const store = prefs;
+      await store.set('usage-reset-mode', mode);
+      if (store !== prefs) return;
       usageResetMode = mode;
       if (current?.kind === 'text' && current.usagePage) void usage();
     },
@@ -4593,19 +4734,23 @@ async function main() {
     },
     setReaderBackground: async id => {
       if (!(TURN_BACKGROUNDS as readonly string[]).includes(id)) return;
-      if (!await bridge.setLocalStorage('reader-turn-bg', id)) throw new Error(tr('backgroundSaveFailed'));
+      const store = prefs;
+      if (!await store.set('reader-turn-bg', id)) throw new Error(tr('backgroundSaveFailed'));
+      if (store !== prefs) return;
       turnBackground = id as TurnBackground;
       await redrawReaderSettings();
     },
     setReaderHalo: async on => {
-      if (!await bridge.setLocalStorage(HALO_KEY, on ? 'on' : 'off')) throw new Error(tr('backgroundSaveFailed'));
+      const store = prefs;
+      if (!await store.set(HALO_KEY, on ? 'on' : 'off')) throw new Error(tr('backgroundSaveFailed'));
+      if (store !== prefs) return;
       turnHalo = on;
       await redrawReaderSettings();
     },
     setReaderInk: async level => {
       if (!Number.isInteger(level) || level < 1 || level > 15) return;
       inkLevel = level;
-      await bridge.setLocalStorage('reader-ink', String(inkLevel));
+      await prefs.set('reader-ink', String(inkLevel));
       await redrawReaderSettings();
     },
     readerList: page => readerDocs.list(page),
@@ -4635,7 +4780,9 @@ async function main() {
   syncPickRows();
   langSelect.addEventListener('change', async () => {
     const next = parseLangPref(langSelect.value);
-    await bridge.setLocalStorage('lang', next);
+    const store = prefs;
+    await store.set('lang', next);
+    if (store !== prefs) return;
     useLang(next);
     phone?.retranslate();
     redrawForLanguage();
@@ -4791,16 +4938,23 @@ async function main() {
     const origin = typed ? parseOrigin(typed) : '';
     if (origin === null) return diag(tr('badAddress'));
     if (demoBusy) return;
-    if (await bridge.getLocalStorage('code') === DEMO_CODE) {
+    if (await pairingStore.get('code') === DEMO_CODE) {
       // Save and reconnect while demo is on leaves the demo first, with the pairing in the form: the
       // kept one, unless the user typed a new one, which replaces it by this press only.
       demoBusy = true;
-      try { await leaveDemo(pairingStore, { code, origin }); }
-      catch (e) { diag(tr('demoFailed', (e as Error).message)); }
-      finally { demoBusy = false; }
+      try {
+        try { await leaveDemo(pairingStore, { code, origin }); }
+        catch (e) { diag(tr('demoFailed', (e as Error).message)); }
+        await connect();
+      } finally {
+        demoBusy = false;
+        const toggle = document.getElementById('demo-mode') as HTMLInputElement | null;
+        if (toggle) toggle.disabled = false;
+      }
+      return;
     } else {
-      await bridge.setLocalStorage('code', code);
-      await bridge.setLocalStorage('bridge-origin', origin);
+      await pairingStore.set('code', code);
+      await pairingStore.set('bridge-origin', origin);
     }
     await connect();
   });
