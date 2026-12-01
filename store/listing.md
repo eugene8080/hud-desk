@@ -218,10 +218,10 @@ does the description, review notes, privacy policy and the portal. No portal act
 | `24-keys.png` | Keys page (`?`), current: Modules Ctrl+1 2 3 4 5. |
 | `25-backgrounds.png` | Compare backgrounds (16 options, Halo row). |
 | `26-compare-fonts.png` | Compare fonts, page 1 of 2. |
-| `phone-companion.png` | Phone Home (Coding tab), the style lab's layout: legend, connection row, the live 'On your glasses' strip, module tabs with icons, Filters with lens chips, Usage. 412 px wide, dark theme (D Lens, HD Mono). |
-| `phone-setup.png` | The pairing card open in demo mode: the Demo mode switch, 'Where is my code?' help, Bridge address placeholder only. |
-| `phone-ai-chat.png` | Phone Settings, AI Chat card: one folding section per engine (Ollama open); keys as a fixed 12-dot mask with their source. |
-| `phone-*-light.png` | The same three pictures with Settings › Appearance on Light. Recaptured 2026-12-01 from the store fixture (`STORE_PREVIEW_PORT=8799 node scripts/store-preview.mjs --phone`) in an iframe of 412 px. |
+| `phone-companion.png` | Phone Home (Coding tab), the style lab's layout: legend, connection row, the live 'On your glasses' strip, module tabs with icons, Filters with lens chips, Usage. 412x1204, dark theme (D Lens, HD Mono). |
+| `phone-setup.png` | The pairing card open in demo mode: the Demo mode switch, 'Where is my code?' help, Bridge address placeholder only. 412x552. |
+| `phone-ai-chat.png` | Phone Settings, AI Chat card: one folding section per engine (Ollama open); keys as a fixed 12-dot mask with their source. 412x639. |
+| `phone-*-light.png` | The same three pictures with Settings › Appearance on Light. All six recaptured 2026-12-01 from beta 1.0.150 (the 1.0.146 set showed the old version line and the glasses strip's right column over the titles, fixed in 1.0.149): store fixture `--phone`, 412 px iframe, lossless 2.25x strips joined and scaled by `scripts/phone-shots.py` (docs/website.md, 'Phone pictures'). |
 
 - Data: all invented in `scripts/store-preview.mjs` (AI Chat chats, engines and settings added this
   time; mail and chat `*PDF*`; Reader engines column; a wide table in the handbook PDF; the architecture
@@ -233,8 +233,8 @@ does the description, review notes, privacy policy and the portal. No portal act
   `{"key":"?"}` to `http://127.0.0.1:8792/__store/keys`; the page dispatches it as a keydown) opens
   keyboard-only screens such as the keys page, which the simulator's touchpad API cannot reach.
 - Phone captures: Claude in Chrome (the connected browser), localhost only, the page in a 412 px
-  iframe because the Chrome window would not go narrower; JPEG screenshots cropped to PNG; the AI Chat
-  card is two screenshots joined at a 860 px scroll step.
+  iframe because the Chrome window would not go narrower. Superseded 2026-12-01: the JPEG screenshots
+  of this set were replaced by lossless zoom captures (docs/website.md, 'Phone pictures').
 - Versions: the five module lists and the phone header were captured again after merging main at
   1.0.143 (the release that took the bridge address out of the package); every other screen is from
   1.0.142, and 1.0.143 changed no screen.
