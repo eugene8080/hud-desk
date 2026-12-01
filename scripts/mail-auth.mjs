@@ -13,6 +13,7 @@ import {
 } from '../bridge/gmail.mjs';
 import { readMailConfig } from '../bridge/mail.mjs';
 import { parseOrigin } from '../app/src/bridge-origin.mjs';
+import { connectImap } from './mail-connect-imap.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const TIMEOUT_MS = 10 * 60 * 1000;
@@ -265,7 +266,12 @@ export async function connectGmail(args, {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  connectGmail(process.argv.slice(2)).catch(error => {
+  const args = process.argv.slice(2);
+  // Keep the original Gmail command valid. The setup menu can also name Gmail explicitly.
+  const gmail = args[0] === '--provider' && args[1] === 'gmail';
+  const connect = args.includes('--provider') && !gmail ? connectImap(args, { root: ROOT })
+    : connectGmail(gmail ? args.slice(2) : args);
+  connect.catch(error => {
     const message = error.code === 'auth' ? 'Could not read the installed OAuth client.' : error.message;
     console.error(`[mail-auth] ${message}`);
     process.exitCode = 1;

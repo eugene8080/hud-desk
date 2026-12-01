@@ -569,8 +569,28 @@
       <section class="card" id="mail-accounts-card" aria-labelledby="mail-accounts-title" hidden>
         <h4 id="mail-accounts-title" data-i18n="mailAccountsTitle">Email accounts</h4>
         <div id="mail-accounts-list"></div>
-        <p class="note" data-i18n="mailAccountsNote">The glasses show the chosen mailbox; switch it here or on the glasses.</p>
-        <p class="note" data-i18n="mailAddHint"></p>
+        <p class="note" id="mail-accounts-note" data-i18n="mailAccountsNote">The glasses show the chosen mailbox; switch it here or on the glasses.</p>
+        <details>
+          <summary class="row" data-i18n="mailAddTitle">Add a mailbox</summary>
+          <label class="row">
+            <span data-i18n="mailAddProvider">Mail provider</span>
+            <select id="mail-add-provider">
+              <option value="gmail">Gmail</option>
+              <option value="yahoo">Yahoo Mail</option>
+              <option value="icloud">iCloud Mail</option>
+              <option value="aol">AOL Mail</option>
+              <option value="fastmail">Fastmail</option>
+              <option value="imap" data-i18n="mailAddOther">Other IMAP</option>
+            </select>
+          </label>
+          <p class="note" id="mail-add-provider-note"></p>
+          <p class="note" data-i18n="mailAddRun">Run this command in the HUD Desk folder on your PC. Use a unique account name.</p>
+          <div class="folder-path-row">
+            <code class="chip folder-path" id="mail-add-command" dir="ltr"></code>
+            <button type="button" class="sec" id="mail-add-copy" data-i18n="readerFolderCopy">Copy</button>
+          </div>
+          <p class="note" id="mail-add-status" role="status"></p>
+        </details>
       </section>
       <section class="card" id="chat-settings-card" aria-labelledby="chat-settings-title" hidden>
         <h4 id="chat-settings-title" data-i18n="messagingNetworksTitle">Messaging networks</h4>

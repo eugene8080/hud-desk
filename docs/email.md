@@ -1,11 +1,11 @@
 # Email module (E1): bridge setup, routes and glasses UI
 
-Updated: 2026-11-30
+Updated: 2026-12-01
 
 ## Bridge setup
 
-Choose **Connect Gmail now?** during self-host setup or run this command from
-the bridge checkout on the PC.
+Choose **Gmail** at **Connect a mailbox now?** during self-host setup, or run
+this command from the bridge checkout on the PC.
 
 ```powershell
 npm run mail:connect -- --account personal
@@ -17,6 +17,13 @@ production and unverified, with a lifetime cap of 100 users. You can also
 [use your own Google Cloud project or connect via IMAP/SMTP](email-providers.md).
 [Google's unverified app limits](https://support.google.com/cloud/answer/7454865)
 [HUD Desk privacy policy](https://eugene8080.github.io/hud-desk/privacy.html)
+
+For Yahoo Mail, run `npm run mail:connect -- --provider yahoo --account yahoo`
+and enter the mailbox address and app password when prompted. The wizard checks
+both IMAP and SMTP sign-in and saves the account for the next bridge start.
+The same flow supports AOL, iCloud, Fastmail and custom IMAP servers. See the
+[provider guide](email-providers.md#imap-and-smtp-with-an-app-password) for
+settings, Yahoo folder behavior and message size limits.
 
 The command uses PKCE and checks state on a random IPv4 loopback port. It
 checks the granted `gmail.modify` scope and reads the Gmail profile address

@@ -36,7 +36,7 @@ function phoneModule(document, timers, fakeApi = {}, navigator = {}) {
     './ai-chat': load('ai-chat.ts', { require: () => i18n }),
     './pick-rows': load('pick-rows.ts', { document }),
   };
-  return load('phone.ts', { document, navigator: {}, window: document.defaultView, TextEncoder,
+  return load('phone.ts', { document, navigator, window: document.defaultView, TextEncoder,
     HTMLInputElement: document.defaultView.HTMLInputElement,
     setTimeout: (fn, delay) => { timers.push({ fn, delay }); return timers.length; }, clearTimeout: () => {}, setInterval: () => 0,
     require: name => modules[name] });
@@ -692,13 +692,14 @@ test('module tabs carry the lab icon above each name; the connection row says Co
 });
 
 test('Settings > Email accounts: each mailbox with Gmail or IMAP, its state, the sign-in command; the choice is the glasses mailbox', async () => {
-  const chosen = [];
+  const chosen = [], copied = [];
   let current = 'work';
   const accounts = [{ id: 'work', short: 'W', address: 'work@example.com', ok: true, provider: 'gmail' },
     { id: 'home', short: 'H', address: 'home@example.org', ok: false, error: 'auth', provider: 'gmail' },
     { id: 'club', short: 'C', address: 'club@example.net', ok: false, error: 'network', provider: 'imap' }];
   const c = card({ extra: { ...codingDeps, modules: () => ({ offered: ['coding', 'email'], selected: 'coding' }), mailAccounts: async () => accounts,
-    mailAccount: () => current, selectMailAccount: async id => { chosen.push(id); current = id; }, mailLabels: async () => [] }, fakeApi: listApi });
+    mailAccount: () => current, selectMailAccount: async id => { chosen.push(id); current = id; }, mailLabels: async () => [] },
+  fakeApi: listApi, navigator: { clipboard: { writeText: async text => { copied.push(text); } } } });
   assert.equal(c.document.getElementById('mail-accounts-card').hidden, false);
   c.click(c.document.getElementById('tab-settings'));
   await settle();
@@ -707,17 +708,31 @@ test('Settings > Email accounts: each mailbox with Gmail or IMAP, its state, the
     [['work@example.com', 'Gmail', true], ['home@example.org', 'Gmail', false], ['club@example.net', 'IMAP', false]]);
   const states = [...c.document.querySelectorAll('#mail-accounts-list .account-state')].map(node => node.textContent);
   assert.deepEqual(states, ['Signed in', 'Needs sign-in. On your PC, in the HUD Desk folder, run: npm run mail:connect -- --account home', 'Unavailable: network']);
-  // The add hint is a dictionary text (main.ts applyPage fills data-i18n).
-  assert.ok(c.document.querySelector('#mail-accounts-card [data-i18n="mailAddHint"]'));
-  assert.match(i18n.dictionaryFor('en').mailAddHint, /npm run mail:connect -- --account &lt;name&gt;/);
+  assert.ok(c.document.querySelector('#mail-accounts-card summary[data-i18n="mailAddTitle"]'));
+  const provider = c.document.getElementById('mail-add-provider');
+  for (const [value, instructions] of [
+    ['gmail', /Google/], ['yahoo', /Yahoo Account Security/], ['icloud', /Apple/],
+    ['aol', /AOL Account Security/], ['fastmail', /Fastmail/], ['imap', /hostnames/],
+  ]) {
+    provider.value = value;
+    provider.dispatchEvent(new c.document.defaultView.Event('change'));
+    assert.match(c.document.getElementById('mail-add-provider-note').textContent, instructions);
+    assert.equal(c.document.getElementById('mail-add-command').textContent,
+      'npm run mail:connect -- --provider ' + value + ' --account ' + value);
+  }
+  c.click(c.document.getElementById('mail-add-copy'));
+  await settle();
+  assert.deepEqual(copied, ['npm run mail:connect -- --provider imap --account imap']);
   const box = rows[2].querySelector('input');
   box.checked = true;
   box.dispatchEvent(new c.document.defaultView.Event('change'));
   await settle();
   assert.deepEqual(chosen, ['club']);
-  // Without Email on the bridge the card stays hidden.
+  // The first mailbox can be added before the bridge offers Email.
   const plain = card();
-  assert.equal(plain.document.getElementById('mail-accounts-card').hidden, true);
+  plain.click(plain.document.getElementById('tab-settings'));
+  assert.equal(plain.document.getElementById('mail-accounts-card').hidden, false);
+  assert.ok(plain.document.getElementById('mail-add-command').textContent.includes('--provider gmail'));
 });
 
 test('Home > AI Chat lists recent chats with their engine; a tap opens one on the glasses', async () => {

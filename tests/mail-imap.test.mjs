@@ -48,10 +48,12 @@ function message(uid, id, { subject = 'Planning', age = uid, references = [], re
     flags: new Set(seen ? ['\\Seen'] : []), labels: new Set(labels) };
 }
 
-function fakeMailbox(gmail) {
+function fakeMailbox(gmail, yahoo = false) {
+  const inbox = yahoo ? 'Inbox' : 'INBOX';
   const folders = [
-    mailbox('INBOX'), mailbox(project), mailbox('Sent', '\\Sent'), mailbox(trash, '\\Trash'),
+    mailbox(inbox), mailbox(project), mailbox('Sent', yahoo ? undefined : '\\Sent'), mailbox(trash, '\\Trash'),
     mailbox(gmail ? all : 'Archive', gmail ? '\\All' : '\\Archive'),
+    ...(yahoo ? ['Bulk', 'Bulk Mail', 'Draft', 'All Mail'].map(path => mailbox(path)) : []),
     { ...mailbox('Parent'), flags: new Set(['\\Noselect']) },
   ];
   const first = message(1, 'first', { age: 40, labels: ['\\Inbox', project], seen: gmail });
@@ -59,7 +61,7 @@ function fakeMailbox(gmail) {
     labels: [project], replyTo: 'Replies <reply@example.test>', html: true });
   const separate = message(3, 'separate', { age: 2, labels: ['\\Inbox'], seen: true, threadId: '99' });
   const data = gmail ? new Map([[all, [first, latest, separate]], [trash, []]]) : new Map([
-    ['INBOX', [first, separate]],
+    [inbox, [first, separate]],
     [project, [{ ...first, uid: 51, flags: new Set() }]],
     ['Sent', [latest]], ['Archive', []], [trash, []],
   ]);
@@ -77,13 +79,18 @@ function fakeMailbox(gmail) {
     async list() { return folders; }
     async getMailboxLock(path, { readOnly }) {
       assert.equal(this.mailbox, undefined);
-      this.mailbox = { path, readOnly, uidValidity: BigInt(folders.findIndex(folder => folder.path === path) + 1) };
+      this.mailbox = { path, readOnly, exists: data.get(path)?.length ?? 0,
+        uidValidity: BigInt(folders.findIndex(folder => folder.path === path) + 1) };
       return { release: () => { this.mailbox = undefined; } };
     }
     async search(criteria, options) {
       assert.equal(options.uid, true);
       calls.push(['search', this.mailbox.path, criteria]);
       let rows = data.get(this.mailbox.path) ?? [];
+      if (criteria.seq) {
+        const [start, end] = criteria.seq.split(':').map(Number);
+        rows = rows.slice(start - 1, end);
+      } else if (yahoo) rows = rows.slice(-500); // Simulate a successful but truncated SEARCH.
       if (criteria.threadId) rows = rows.filter(row => row.threadId === criteria.threadId);
       if (criteria.uid) rows = rows.filter(row => String(row.uid) === criteria.uid);
       if (criteria.emailId) rows = rows.filter(row => row.emailId === criteria.emailId);
@@ -161,15 +168,18 @@ function fakeMailbox(gmail) {
       } };
     },
   };
-  return { options, calls, sent, appended, data, failure };
+  return { options, calls, sent, appended, data, failure, inbox };
 }
 
-function harness(t, gmail) {
-  const fake = fakeMailbox(gmail);
+function harness(t, gmail, yahoo = false) {
+  const fake = fakeMailbox(gmail, yahoo);
   const images = [];
   const logs = [];
   t.mock.method(console, 'log', (...args) => logs.push(args.join(' ')));
-  const server = createBridge({ token: 'fake-bridge', privateHosts: [privateHost], mailConfig: config,
+  const mailConfig = yahoo ? { ...config, accounts: config.accounts.map(account => ({
+    ...account, imap: { ...account.imap, host: 'imap.mail.yahoo.com' },
+  })) } : config;
+  const server = createBridge({ token: 'fake-bridge', privateHosts: [privateHost], mailConfig,
     beeperConfig: null, mailOptions: {
       imapOptions: fake.options, coldWaitMs: 1000,
       imaging: { available: () => true, readable: async () => false, render: async (_key, load) => ({ bytes: (await load()).length }) },
@@ -203,6 +213,32 @@ function harness(t, gmail) {
   };
   return { ...fake, request, get, labels, threads, action, images, logs };
 }
+
+test('Yahoo handles mixed-case Inbox, special-use fallbacks, paged SEARCH and explicit Seen changes', async t => {
+  const h = harness(t, false, true);
+  const inbox = Array.from({ length: 505 }, (_, i) => message(i + 10, 'yahoo-' + i,
+    { age: i / 24, subject: 'Yahoo ' + i, seen: i > 0 }));
+  h.data.set(h.inbox, inbox);
+  assert.deepEqual((await h.labels()).map(row => row.name), ['Inbox', 'Archive', project, 'Sent']);
+  const page = await h.threads();
+  assert.equal(page.total, 505);
+  assert.deepEqual(h.calls.filter(([verb, path]) => verb === 'search' && path === h.inbox)
+    .map(call => call[2].seq), ['6:505', '1:5']);
+  const item = page.items[0];
+  assert.equal(item.subject, 'Yahoo 0');
+  assert.equal(item.unread, true);
+  await h.get('thread?account=fixture&id=' + item.id);
+  assert.equal(inbox[0].flags.has('\\Seen'), false);
+  await h.action(item.id, 'read');
+  assert.equal(inbox[0].flags.has('\\Seen'), true);
+  await h.action(item.id, 'unread');
+  assert.equal(inbox[0].flags.has('\\Seen'), false);
+  const result = await h.request('/api/mail/send', { account: 'fixture', sendId: 'yahoo-send',
+    mode: 'new', to: 'recipient@example.com', subject: 'Fixture', body: 'Fixture' });
+  assert.equal(result.status, 200, JSON.stringify(result.answer));
+  assert.equal(h.appended[0]?.path, 'Sent');
+  assert.deepEqual(h.appended[0].flags, ['\\Seen']);
+});
 
 test('IMAP wide pages reuse the catalogue and carry PDF and unread on every row', async t => {
   const h = harness(t, false);

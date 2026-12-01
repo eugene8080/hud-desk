@@ -39,8 +39,8 @@ bridge at login. Keep the checkout in the same directory and leave your Mac
 awake and connected to Tailscale when you want to use HUD Desk.
 
 Use `bash scripts/setup-macos.sh --dry-run` to preview the steps. Add
-`--voice` to set up local voice transcription. Choose **Connect Gmail now?**
-during setup to sign in to Google on the Mac. The optional [Email](email-providers.md)
+`--voice` to set up local voice transcription. Choose a provider at
+**Connect a mailbox now?** during setup. The optional [Email](email-providers.md)
 and [Messaging](chat.md) guides cover account setup.
 
 ## Pair the phone
