@@ -80,7 +80,11 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 mail-text/reader-text; no app change, no beta): terminal-buffer rows rejoined by pane width, user-turn prose rejoined
 conservatively; lists, code, menus, [Image N] rows, latest-response offset and hanging indent kept. Synthetic breaks
 4/5 -> 0 (80 cols), 2/3 -> 0 (120), 3/4 -> 0 (118-col brief). Coordinator viewed before/after (Terminus, Scientifica).
-735 tests, 734 pass, 1 skipped. NOT done: bridge restart (ask), live re-measure, G2 check.
+735 tests, 734 pass, 1 skipped. Bridge restarted with Eugene's approval: new supervisor 159672, server 136076, whisper
+159292 --vad; healthz 200. Live re-measure: transcript user turns 28% -> 8% broken, transcript agent 0%, terminal-buffer
+agent 63% -> 47% (20 of 21 in ONE session: buffer max line 109 while rows wrap at 71-81, so the width inference failed;
+wrapped list items not joined). Follow-up sent to the worker (width per block or Orca columns; list continuations).
+NOT done: G2 check.
 
 2026-12-01 UTC Eugene asked (phone page): delete AI chats from the phone; Coding: pick sessions from the phone (list =
 the glasses' current page only) + collapsible Sessions and Usage; Email: collapsible Labels + pick threads (glasses page
