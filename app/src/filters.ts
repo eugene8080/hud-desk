@@ -72,6 +72,24 @@ export function codingThreads(threads: Thread[], origin: SessionOrigin, viewProv
     && (workspaces === null || !!t.workspaceId && workspaces.has(t.workspaceId)));
 }
 
+// Preserve an explicit "None". If a previously nonempty filter loses all its IDs, restore "All".
+export function pruneFilter(picks: Set<string> | null, offered: Iterable<string>): Set<string> | null {
+  if (!picks?.size) return picks;
+  const ids = new Set(offered);
+  const valid = new Set([...picks].filter(id => ids.has(id)));
+  return valid.size === picks.size ? picks : valid.size ? valid : null;
+}
+
+export const availableAgent = (threads: Thread[], provider: string) =>
+  provider === 'hermes' || orcaAgents(threads, 'all').includes(provider) ? provider : 'all';
+
+export function availableWorkspaces(threads: Thread[], catalog: Workspace[], hermes: boolean): string[] {
+  return [
+    ...catalog.filter(workspace => !!workspace.hermes === hermes).map(workspace => workspace.id),
+    ...threads.flatMap(thread => thread.workspaceId && (thread.agent === 'hermes') === hermes ? [thread.workspaceId] : []),
+  ];
+}
+
 export const RECENT_WORKSPACES = 4;
 export type PickerRow = [id: string, name: string];
 export type PickerSection = { title?: string; rows: PickerRow[] };

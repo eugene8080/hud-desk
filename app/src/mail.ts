@@ -109,6 +109,7 @@ export type LabelPickerRow = { text: string; key?: string; heading?: true };
 // sends only the short letter.
 export const accountName = (account: MailAccount) => singleLine(account.address || account.short);
 const accountOf = (key: string) => key.slice(0, key.indexOf(':'));
+const validLabelKey = /^[a-zA-Z0-9_-]{1,256}:[a-zA-Z0-9_-]{1,256}$/;
 
 // One mailbox at a time (Eugene, 2026-11-27: "toggle between the two emails, not to filter and
 // see one or both at once"): every account but the one on screen is in `off`. `known` lists the
@@ -234,10 +235,14 @@ export class Mail {
   private selected: Set<string> | null;
   private prefs: AccountPrefs;
   private catalog?: Promise<AccountLabels[]>;
+  private accountCatalog?: Promise<MailAccount[]>;
+  private catalogPending = false;
+  private catalogAt = 0;
   private names = new Map<string, string>();
   private addresses = new Map<string, string>();
   private accountIds: string[] = [];
   private marking = new Map<string, Promise<void>>();
+  private filterReset: 'mailResetLabel' | 'mailResetMailbox' | undefined;
 
   // save persists a preference the class changes by itself (a new account's Inbox).
   constructor(stored: string, storedAccounts = '', private save: (key: string, value: string) => void = () => {}) {
@@ -251,28 +256,86 @@ export class Mail {
 
   private accountsJson() { return JSON.stringify({ off: [...this.prefs.off], known: [...(this.prefs.known ?? [])] }); }
 
-  async labelGroups(refresh = false) {
-    if (refresh || !this.catalog) {
-      const request = api.mail.accounts().then(accounts => Promise.all(accounts.map(async account => {
+  async labelGroups(refresh = false): Promise<AccountLabels[]> {
+    if (!this.catalog || !this.catalogPending && (refresh || Date.now() - this.catalogAt >= 60_000)) {
+      this.catalogAt = Date.now();
+      this.catalogPending = true;
+      const accounts = this.accountCatalog = api.mail.accounts().then(accounts => {
+        this.reconcileFilter(accounts);
+        return accounts;
+      });
+      const request = accounts.then(accounts => Promise.all(accounts.map(async account => {
         if (!account.ok) return { account, labels: [] };
         try { return { account, labels: await api.mail.labels(account.id) }; }
         catch { return { account: { ...account, ok: false }, labels: [] }; }
-      })));
+      }))).then(catalog => {
+        this.reconcileFilter(catalog.map(({ account }) => account), catalog);
+        for (const { account, labels } of catalog) {
+          for (const label of labels) this.names.set(`${account.id}:${label.id}`, singleLine(mailLabelName(label)));
+        }
+        return catalog;
+      }).finally(() => { this.catalogPending = false; });
       this.catalog = request;
       void request.catch(() => { if (this.catalog === request) this.catalog = undefined; });
     }
-    const catalog = await this.catalog;
-    this.selected ??= new Set(catalog.map(({ account }) => `${account.id}:INBOX`));
-    const adopted = adoptNewAccounts(catalog.map(({ account }) => account), this.selected, this.prefs);
-    this.accountIds = catalog.map(({ account }) => account.id);
+    return this.catalog;
+  }
+
+  accounts() {
+    void this.labelGroups(true).catch(() => {});
+    return this.accountCatalog!;
+  }
+
+  private reconcileFilter(accounts: MailAccount[], catalog: AccountLabels[] = []) {
+    this.selected ??= new Set(accounts.map(account => `${account.id}:INBOX`));
+    const off = this.prefs.off;
+    const previous = this.currentMailbox() ?? [...(this.prefs.known ?? new Set([...this.selected].map(accountOf)))].find(id => !off.has(id));
+    const ids = new Set(accounts.map(account => account.id));
+    const missingAccounts = [...off, ...(this.prefs.known ?? [])].some(id => !ids.has(id));
+    for (const id of off) if (!ids.has(id)) off.delete(id);
+    for (const id of this.prefs.known ?? []) if (!ids.has(id)) this.prefs.known!.delete(id);
+    const labelsByAccount = new Map(catalog.filter(({ labels }) => labels.length).map(({ account, labels }) =>
+      [account.id, new Set(['INBOX', ...labels.map(label => label.id)])]));
+    const stale = [...this.selected].filter(key => {
+      const id = accountOf(key);
+      const labels = labelsByAccount.get(id);
+      return !validLabelKey.test(key) || !ids.has(id) || !!labels && !labels.has(key.slice(id.length + 1));
+    });
+    const removedActive = previous !== undefined && !ids.has(previous);
+    if (missingAccounts || stale.some(key => !ids.has(accountOf(key)))) this.filterReset = 'mailResetMailbox';
+    const adopted = adoptNewAccounts(accounts, this.selected, this.prefs);
+    this.accountIds = [...ids];
+    // If the active mailbox disappeared, the first configured mailbox is the recovery target.
+    if (removedActive) this.prefs.off.clear();
     const narrowed = this.keepOneMailbox();
-    if (adopted) this.save(MAIL_LABELS_KEY, JSON.stringify([...this.selected]));
-    if (adopted || narrowed) this.save(MAIL_ACCOUNTS_KEY, this.accountsJson());
-    for (const { account, labels } of catalog) {
-      this.addresses.set(account.id, accountName(account));
-      for (const label of labels) this.names.set(`${account.id}:${label.id}`, singleLine(mailLabelName(label)));
+    const reset = this.removeLabels(stale, removedActive);
+    if (adopted && !reset) this.save(MAIL_LABELS_KEY, JSON.stringify([...this.selected]));
+    if (adopted || missingAccounts || narrowed) this.save(MAIL_ACCOUNTS_KEY, this.accountsJson());
+    for (const account of accounts) this.addresses.set(account.id, accountName(account));
+  }
+
+  takeFilterReset() {
+    const notice = this.filterReset;
+    this.filterReset = undefined;
+    return notice;
+  }
+
+  private removeLabels(stale: string[], removedActive = false): boolean {
+    if (!stale.length && !removedActive) return false;
+    this.filterReset ??= removedActive ? 'mailResetMailbox' : 'mailResetLabel';
+    const selected = this.selected!;
+    stale.forEach(key => selected.delete(key));
+    const affected = new Set(stale.map(accountOf));
+    const mailbox = this.currentMailbox();
+    if (removedActive && mailbox) {
+      for (const key of selected) if (accountOf(key) === mailbox) selected.delete(key);
+      affected.add(mailbox);
     }
-    return catalog;
+    for (const id of this.accountIds) {
+      if (affected.has(id) && ![...selected].some(key => accountOf(key) === id)) selected.add(`${id}:INBOX`);
+    }
+    this.save(MAIL_LABELS_KEY, JSON.stringify([...selected]));
+    return true;
   }
 
   selectedLabels(): ReadonlySet<string> { return this.selected ?? new Set(); }
@@ -281,7 +344,7 @@ export class Mail {
   // Returns true when `off` changed (a saved two-mailbox filter from 1.0.62-1.0.66 narrows here).
   private keepOneMailbox(): boolean {
     const ids = this.accountIds;
-    if (ids.length < 2) return false;
+    if (!ids.length) return false;
     const on = ids.filter(id => !this.prefs.off.has(id));
     if (on.length === 1) return false;
     const keep = on[0] ?? ids[0];
@@ -311,17 +374,28 @@ export class Mail {
 
   // rows: list rows under row 0 (native text nine; a pixel list font more, main.ts listRows). The
   // bridge sends at most MAIL_PAGE_MAX threads a page.
-  async list(page: number, rows = 9) {
-    await this.labelGroups();
+  async list(page: number, rows = 9, refresh = false) {
+    await this.labelGroups(refresh);
     // Two mailboxes: the mailbox row and Filter by Label leave seven thread rows, as Coding's two
     // filter rows leave seven sessions. One mailbox: Filter by Label and eight threads.
     const mailbox = this.mailboxName();
     const requested = Math.max(1, Math.min(MAIL_PAGE_MAX, rows - (mailbox ? 2 : 1)));
-    const picks = effectiveLabels(this.selected!, this.prefs.off);
-    const result: MailPage = picks.length ? await api.mail.threads(picks, page, requested) : { items: [], hasMore: false, unread: 0, loading: false, total: 0, totalExact: true, size: requested };
+    let picks = effectiveLabels(this.selected!, this.prefs.off);
+    let result: MailPage = picks.length ? await api.mail.threads(picks, page, requested) : { items: [], hasMore: false, unread: 0, loading: false, total: 0, totalExact: true, size: requested };
+    if (result.ignored?.length) {
+      // Keep the usable page returned by the bridge if its catalog is temporarily unreachable.
+      await this.labelGroups(true).catch(() => undefined);
+      const ignored = new Set(result.ignored);
+      this.removeLabels([...this.selected!].filter(key => ignored.has(key) && !key.endsWith(':INBOX')));
+      const currentPicks = effectiveLabels(this.selected!, this.prefs.off);
+      if (currentPicks.join(',') !== picks.join(',')) {
+        picks = currentPicks;
+        if (picks.length) result = await api.mail.threads(picks, page, requested);
+      }
+    }
     const sizeLimit = result.size === undefined ? LEGACY_MAIL_PAGE_MAX : MAIL_PAGE_MAX;
     const size = result.size ?? Math.min(requested, sizeLimit);
-    return { ...result, size, sizeLimit, mailbox, items: [...result.items].sort((a, b) => b.date - a.date),
+    return { ...result, size, sizeLimit, mailbox: this.mailboxName(), items: [...result.items].sort((a, b) => b.date - a.date),
       filterColumn: mailFilterColumn(mailFilterSummary(new Set(picks), this.names), Math.max(0, picks.length - 1)) };
   }
 

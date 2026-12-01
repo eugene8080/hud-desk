@@ -116,7 +116,7 @@ export type MailSend = { account: string; mode: 'new' | 'reply' | 'replyAll' | '
 // total: the threads the list can page through (the filter's threads in the bridge's mail.windowDays
 // window); totalExact false while the bridge is still loading its id lists, when total is a lower
 // bound. Bridges before 2026-11-30 send neither (row 0 then shows the range alone).
-export type MailPage = { items: MailThread[]; hasMore: boolean; unread: number; size?: number; loading?: boolean; total?: number; totalExact?: boolean };
+export type MailPage = { items: MailThread[]; hasMore: boolean; unread: number; size?: number; loading?: boolean; total?: number; totalExact?: boolean; ignored?: string[] };
 export type MailConversation = { subject: string; messages: { id: string; from: string; to: string; cc: string; date: number; text: string;
   images?: { part?: string; remote?: number; name: string }[];
   // PDF attachments (2026-11-30): '[PDF: name]' in the reader; part opens it in the Reader (api.mail.pdf).

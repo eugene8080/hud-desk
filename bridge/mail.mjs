@@ -280,11 +280,16 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
       }
       return ids;
     }, refreshMs);
-    const labels = snapshot(async () => {
+    const labelCatalog = snapshot(async () => {
       const { labels = [] } = await gmail('GET', '/labels', { query: { fields: 'labels(id,name,type)' } });
-      const ids = new Set(labels.map(label => label.id));
+      return labels;
+    }, refreshMs);
+    const labels = snapshot(async () => {
+      await labelCatalog.refresh();
+      const catalog = labelCatalog.read() ?? [];
+      const ids = new Set(catalog.map(label => label.id));
       const system = [...GMAIL_SYSTEM_LABELS].filter(([id]) => ids.has(id)).map(([id, name]) => ({ id, name }));
-      const user = labels.filter(label => label.type === 'user' && !GMAIL_SYSTEM_LABELS.has(label.id))
+      const user = catalog.filter(label => label.type === 'user' && !GMAIL_SYSTEM_LABELS.has(label.id))
         .sort((a, b) => a.name.localeCompare(b.name));
       const visible = [...system, ...user];
       const counts = await Promise.all(visible.map(async label => {
@@ -584,7 +589,7 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
     }
 
     return [account.id, {
-      id: account.id, short: account.short, address: account.address, health, labels, categoryCounts, labelIndex, order, unread, recentlyRead,
+      id: account.id, short: account.short, address: account.address, health, labels, labelCatalog, categoryCounts, labelIndex, order, unread, recentlyRead,
       summary, open, mark, sortDate, selections, act, compose, send, image, pdf, pdfs,
     }];
   }));
@@ -629,16 +634,34 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
     if (!Number.isSafeInteger(page) || page < 0 || !Number.isSafeInteger(requestedSize) || requestedSize < 1) throw badRequest();
     const size = Math.min(requestedSize, 40);
     const pageFields = query.has('size') ? { size } : {};
-    const filter = new Map();
-    for (const item of (query.get('filter') || '').split(',').filter(Boolean)) {
+    const rawFilter = query.get('filter') ?? '';
+    if (rawFilter.length > 8192) throw badRequest();
+    const pairs = (rawFilter ? rawFilter.split(',') : []).map(item => {
       const [key, label, extra] = item.split(':');
-      const account = accountOf(key);
-      if (!id(label) || extra !== undefined) throw badRequest();
+      if (!id(key) || !id(label) || key.length > 256 || label.length > 256 || extra !== undefined) throw badRequest();
+      return { item, account: accounts.get(key), label };
+    });
+    const queryText = query.get('q')?.trim() || '';
+    if (queryText.length > 256 || /[\u0000-\u001f\u007f]/.test(queryText)) throw badRequest();
+    const catalogs = new Set(pairs.flatMap(({ account, label }) =>
+      account && label !== 'INBOX' ? [account.labelCatalog ?? account.labels] : []));
+    await warm(catalogs, deadline);
+    const filter = new Map();
+    const ignored = new Set();
+    let validating = false;
+    for (const { item, account, label } of pairs) {
+      if (!account) { ignored.add(item); continue; }
+      if (label !== 'INBOX') {
+        const catalog = (account.labelCatalog ?? account.labels).read();
+        // A cold catalog can outlast the page's wait budget. Retry before declaring an ID stale.
+        if (!catalog) { validating = true; continue; }
+        if (!catalog.some(entry => entry.id === label)) { ignored.add(item); continue; }
+      }
       if (!filter.has(account)) filter.set(account, new Set());
       filter.get(account).add(label);
     }
-    const queryText = query.get('q')?.trim() || '';
-    if (queryText.length > 256 || /[\u0000-\u001f\u007f]/.test(queryText)) throw badRequest();
+    if (!filter.size && !validating) for (const account of accounts.values()) filter.set(account, new Set(['INBOX']));
+    const filterFields = ignored.size ? { ignored: [...ignored] } : {};
     const selected = [...filter].map(([account, labels]) => ({
       account, indexes: [...labels].map(label => account.labelIndex(label, queryText)),
     }));
@@ -651,7 +674,7 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
     // (G2 2026-11-27: the first Email open showed one thread). The mailbox-wide UNREAD scan is left
     // out: it has no date window, took 20-30 s on a large mailbox after the 2026-11-27 reboot, and
     // only feeds the row-0 count; each row's own mark falls back to its summary's UNREAD label.
-    let loading = selected.some(({ account, indexes }) => !account.order.ready || indexes.some(index => !index.ready));
+    let loading = validating || selected.some(({ account, indexes }) => !account.order.ready || indexes.some(index => !index.ready));
     // total: the threads the list can page through, i.e. every thread of the filter within the last
     // mail.windowDays days (Eugene, 2026-11-30: row 0 shows '1-8 of 56'; coordinator: the number after
     // 'of' must be reachable by paging, so it is the window's count, not Gmail's whole-label
@@ -674,7 +697,7 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
     });
     const offset = page * size;
     const total = feeds.reduce((count, feed) => count + feed.ids.length, 0);
-    if (offset >= total) return { ...pageFields, items: [], hasMore: false, unread, loading, total, totalExact };
+    if (offset >= total) return { ...pageFields, ...filterFields, items: [], hasMore: false, unread, loading, total, totalExact };
     let visible;
     if (feeds.length <= 1) {
       const [feed] = feeds;
@@ -707,7 +730,7 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
       }
     }
     items.sort((a, b) => b.date - a.date);
-    return { ...pageFields, items, hasMore: total > offset + size, unread, loading, total, totalExact };
+    return { ...pageFields, ...filterFields, items, hasMore: total > offset + size, unread, loading, total, totalExact };
   }
 
   const routes = {

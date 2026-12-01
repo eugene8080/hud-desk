@@ -8,6 +8,10 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
+- [x] **Email after leaving Demo (2026-12-01):** Isolate Demo preferences, recover retired mailbox and
+  label filters, and prune retired Messaging and Coding filters. Verified with synthetic bridge and
+  controller fixtures. Coordinator owns the beta rollout and bridge restart.
+
 - [ ] **Sharing, chosen by Eugene (2026-12-01; after beta 1.0.147; no server, the user chooses what to share).** Context:
   he asked whether converted Reader documents (today .local/reader/docs/<id>.md on the PC, never uploaded) could be
   shared with other users or with a 'transcribed by HUD Desk' note to promote the app. A hosted sharing network was

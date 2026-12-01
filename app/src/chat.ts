@@ -1,5 +1,6 @@
 import { api, type ImageRequest, type ChatConversation, type ChatItem, type ChatPage, type ChatTranslation } from './api';
 import { intlLocale, t } from './i18n';
+import { pruneFilter } from './filters';
 import { mailDate, mailFilterColumn, pdfTag, type ReaderContent, type ReaderPdf, type ReaderSource } from './mail';
 import { glassWidth, MENU_RIGHT, withPdfMark, type SessionColumns } from './session-list';
 
@@ -261,14 +262,25 @@ export class ChatReader implements ReaderSource<ChatContent> {
 
 export class Chat {
   private selected: Set<string> | null = null;
-  constructor(stored: string) {
+  constructor(stored: string, private save: (value: string) => void = () => {}) {
     try {
       const parsed: unknown = JSON.parse(stored);
       if (Array.isArray(parsed) && parsed.every(name => typeof name === 'string')) this.selected = new Set(parsed);
     } catch { /* Default to all networks. */ }
   }
 
-  networks() { return api.chat.networks(); }
+  async networks() {
+    const networks = await api.chat.networks();
+    // The bridge can return an empty catalog during its cold wait.
+    if (networks.length) {
+      const valid = pruneFilter(this.selected, networks);
+      if (valid !== this.selected) {
+        this.selected = valid;
+        this.save(JSON.stringify(valid && [...valid]));
+      }
+    }
+    return networks;
+  }
   isSelected(name: string) { return this.selected?.has(name) ?? true; }
   isAll() { return this.selected === null; }
 
@@ -286,10 +298,11 @@ export class Chat {
   }
 
   async list(page: number, size?: number) {
-    const picks = this.selected ? [...this.selected].sort() : [];
+    const networks = this.selected?.size ? await this.networks().catch(() => null) : null;
+    const picks = this.selected && networks?.length !== 0 ? [...this.selected].sort() : [];
     const result: ChatPage = this.selected?.size === 0 ? { items: [], hasMore: false, unread: 0, total: 0, totalExact: true, size } : await api.chat.list(picks, page, size);
     const extra = Math.max(0, picks.length - 1);
-    const summary = picks.length ? `${line(picks[0])}${extra ? ` +${extra}` : ''}` : t(this.isAll() ? 'chatAllNetworks' : 'mailNoLabels');
+    const summary = picks.length ? `${line(picks[0])}${extra ? ` +${extra}` : ''}` : t(this.selected?.size === 0 ? 'mailNoLabels' : 'chatAllNetworks');
     return { ...result, filterColumn: mailFilterColumn(summary, extra) };
   }
 }
