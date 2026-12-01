@@ -76,6 +76,14 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC Eugene chose D Lens for the phone page (dark, compact, Lens green #5fd38d, IBM Plex Mono heading 650 + body, base
+14.5 px ratio 1.22: 12/14.5/17.5/21.5, pad 12, gap 8, row/tap 44, radius 14/8; tokens pasted in chat) and wants a
+Light/Dark/System choice in the app. Sent to the style-lab worker (follow-up of ctx_355a86ac8c00): restyle the real phone
+page with D's component rules, light = the lab's D light set, Appearance setting (default System, prefers-color-scheme;
+fallback Dark if the Even WebView does not report it), Plex Mono variable from .local/font-src converted to a subset
+woff2 and renamed (OFL Reserved Font Name 'Plex'), nine languages, no overflow at 360/412, recaptured phone store
+pictures; site/ untouched until Eugene confirms.
+
 2026-12-01 UTC style lab keyboard control (00b2d74 on eugene8080/style-lab, pushed branch): Tab order, radio groups with one
 tab stop and arrow selection, native range sliders (Shift x10, PageUp/Down, Home/End), font comboboxes (arrows apply
 live, type-ahead, Enter opens, Esc cancels), quick keys 1-4/T/C/[ ]/R/? (not while typing). Verified with key presses in
