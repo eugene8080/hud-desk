@@ -76,6 +76,13 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC gmail-signin merged and pushed (b34b6cf, merge c1d0082; GitHub accepted: no client id/secret in the pushed
+commits). npm run mail:connect: downloads the google-client release file (follows GitHub's redirect) into
+.local/google-oauth-client.json with a shape check, loopback 127.0.0.1 random port + PKCE + state, offline consent for
+gmail.modify, saves the token with its issuing client, profile check, config entry; optional step in both setup
+scripts; Google calls refuse redirects. Eugene's mailboxes keep mail.oauthClientFile (the old client). 668 tests, 667
+pass, 1 skipped by design. NOT done: bridge restart (ask); his first live mail:connect.
+
 2026-12-01 UTC Google client handling changed (Eugene, after reading another AI's review: the repo is public, so GitHub
 secret scanning may report a committed secret to Google, which may disable it): the client stays OUT of the code.
 Release 'google-client' published (tag on main, not marked latest) with asset hud-desk-google-client.json (the Desktop
