@@ -76,6 +76,14 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC Even Hub portal (Chrome Profile 5, exit IP checked = route.json expectedExitIp): privacy wizard regenerated
+with 'AI technology used' ticked (Eugene chose; contact details kept as he chose; permissions microphone + local
+network; third-party list empty); Description = store/description.txt (1,995 chars, now names Gmail categories) and
+Category Productivity; Preview = the 8 portal screenshots in order. Reloaded: all persisted; pending listing changes
+Basic info, Preview, Description, Privacy. NOT done: Select build (1.0.145), review release notes, Submit for review
+(after Eugene's G2 check of 1.0.145's page turns and Gmail categories). Worktrees native-page-shift and
+gmail-categories removed (empty folders left locked by Orca; branches deleted).
+
 2026-11-30 UTC beta 1.0.145. (1) Codex worker native-page-shift (dispatch ctx_73174cfc5c13; 8cd8e17, merged; report
 native-page-shift/.local/native-page-shift/report.md): in the official simulator a swipe animates the native
 event-capture container; the reader body owned input, so the text moved 15 px and back on every page turn (present

@@ -238,6 +238,12 @@ spinner on its L frame, and the GitHub README.
   02-architecture, 01-coding-dense, 03-live-diff, 10-outline, 11-usage, 13-chat, 15-chat-translate, 07-email.
   2026-11-28: the Outline view was removed (1.0.97) and `10-outline.png` deleted; the portal still shows
   it until a portal edit replaces it (candidate: `native/21-chart-labels.png`).
+- 2026-11-30 (coordinator, Eugene asked to update images and description and request a review): portal Preview
+  replaced with store/screenshots/portal/01-architecture .. 08-voice (transparent originals, uploaded in that order;
+  cover = 01-architecture over the Office photo); Description = store/description.txt (1,995 chars); Category
+  Productivity (was AI); privacy wizard regenerated with 'AI technology used' ticked (contact details unchanged,
+  third-party list left empty); tags unchanged. Verified after a reload. Build selection and review submission follow
+  Eugene's G2 check of 1.0.145.
 - Portal also updated 2026-11-27: name HUD Desk, tagline 'Agents, inbox, chats. Heads up, hands free.',
   icon `store/icon/hud-desk-icon.png` (ink must be exactly #F4F4F4), tags orca claude codex email chat.
 - Portal privacy attachment: left as it is; Eugene ruled 2026-11-27 "no update to privacy statement
