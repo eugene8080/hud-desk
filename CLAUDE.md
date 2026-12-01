@@ -76,6 +76,18 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC beta 1.0.147: phone-page worker (1cc8efa on eugene8080/style-lab, merged; report
+style-lab/.local/phone-parity/report.md, side-by-side pairs in .../phone-parity/pairs/): Demo mode switch with a saved
+pairing slot (byte-for-byte restore + reconnect; Save while in demo leaves demo; older demo without a slot returns to the
+pairing form); parity with the lab: legend, live 'On your glasses' strip (pixel fonts and pictures exact, native text
+approximate; Settings > Glasses preview), module icons, green value chips, collapsible AI Chat providers, Email accounts
+(provider tag needs a bridge restart: /api/mail/accounts now sends provider), Messaging networks, Help, recent AI chats,
+pairing help 'Where is my code? npm run pair' + website setup link, Reader actions in one row (Delete beside the title:
+in the row Text+Claude+Codex needed 337 of 312 px at 360; AI model shown as muted text as in the lab). Coordinator
+checked home-coding-dark pair and the Reader before/after. QR pairing page proposed in the report, not built.
+702 tests, 701 pass, 1 skipped by design (after the release edits); beta 1.0.147 CLI verified 526,788 B; packed dist scanned
+clean; prototype build restored. NOT done: bridge restart for the Gmail/IMAP provider tag (ask); his phone check.
+
 2026-12-01 UTC Eugene on 1.0.146: 'Try the demo' cleared his pairing (pairing code re-sent to his Telegram via claude_notify,
 not printed); missing vs the lab: glasses strip, module tab icons (plain text), value chips not shaded/coloured,
 AI Chat providers not collapsible, Email accounts card; and 'where do users find the pairing code without AI'. All sent
