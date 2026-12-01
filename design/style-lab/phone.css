@@ -153,7 +153,13 @@
   width: 100%; padding: 0 12px; border: 1px solid transparent; border-radius: var(--r-ctl);
   background: transparent; text-align: left;
 }
-.ph .row-v { flex: 0 1 auto; min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.ph .row-v { flex: 0 1 auto; min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-family: var(--font-values, inherit); }
+/* G2 bitmap text (lab.js paintBitmaps): the canvas is the picture; .bm-text keeps the words for screen
+   readers and the checks. The canvas is drawn at whole device pixels, so no smoothing is wanted. */
+.ph canvas.bm { display: inline-block; vertical-align: middle; image-rendering: pixelated; }
+.ph .bm-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ph .has-bm { line-height: 0; }
+.ph[data-dir="a"] canvas.bm { filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent) 45%, transparent)); }
 .ph .chev { flex: none; width: 20px; height: 20px; fill: none; stroke: var(--muted); stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s ease; }
 .ph [aria-expanded="true"] > .chev { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .ph .chev { transition: none; } }
@@ -386,6 +392,9 @@
    is off its grid at 13 px and too wide for five tabs at 360 px. */
 .ph[data-dir="c"][data-hf="pixel"] :is(.mod, .seg-i, .btn, .tag, .prov-n, .lens-bar) { font-family: var(--font-body); }
 .ph[data-dir="c"][data-hf="pixel"] .brand-name { letter-spacing: 0; }
+/* A G2 bitmap heading draws only titles; C's caps labels then keep the condensed system font (the
+   heading font's fallback, system mono, is too wide for five tabs at 360 px). */
+.ph[data-dir="c"][data-hbm="on"] :is(.mod, .seg-i, .btn, .tag, .prov-n, .lens-bar) { font-family: var(--f-cond); }
 .ph[data-dir="c"] .card-t::before { content: ""; width: 12px; height: 2px; background: var(--accent); }
 .ph[data-dir="c"] .seg, .ph[data-dir="c"] .seg-i { border-radius: 0; }
 /* Segments and module tabs use the small step in bold caps, as the card titles do. */
@@ -463,7 +472,7 @@
 .ph[data-dir="d"] .bar { height: 6px; border-radius: 3px; }
 .ph[data-dir="d"] .bar i { background: var(--accent); }
 .ph[data-dir="d"] .row-v.mirror, .ph[data-dir="d"] .mirror-key i {
-  font-family: var(--f-mono); font-size: var(--s1); color: var(--chip-ink); background: var(--chip-bg);
+  font-family: var(--font-values, var(--f-mono)); font-size: var(--s1); color: var(--chip-ink); background: var(--chip-bg);
   border: 1px solid var(--chip-line); padding: 4px 8px; border-radius: 6px; letter-spacing: .01em;
 }
 .ph[data-dir="d"] .mirror-key { display: flex; align-items: center; gap: 8px; margin: -4px 0 var(--gap); font-size: var(--s1); color: var(--muted); }

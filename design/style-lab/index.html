@@ -8,6 +8,7 @@
        another origin. lab.js draws the phone screens from invented data. -->
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="lab.css">
+  <link rel="stylesheet" href="fonts.css">
   <link rel="stylesheet" href="phone.css">
 </head>
 <body>
@@ -86,14 +87,12 @@
           <label for="accent2-pick">Second accent</label>
           <div class="pick-row"><input type="color" id="accent2-pick"><code id="accent2-hex"></code></div>
         </div>
-        <div class="ctl">
-          <label for="head-font">Heading font</label>
-          <select id="head-font"></select>
-        </div>
-        <div class="ctl">
-          <label for="body-font">Body font</label>
-          <select id="body-font"></select>
-        </div>
+        <div class="ctl ctl-font"><span>Heading font</span><div class="fpick" data-role="head"></div></div>
+        <div class="ctl ctl-font"><span>Body font</span><div class="fpick" data-role="body"></div></div>
+        <div class="ctl ctl-font"><span>Glasses values</span><div class="fpick" data-role="values"></div></div>
+        <p class="lab-note">Search or scroll; each font shows its own name. HUD Desk on G2 = the glasses' own fonts,
+          drawn pixel by pixel (1x, 2x, 3x) for headings and values. Google groups load only when you pick a font or tap
+          Show previews (lab only).</p>
         <div class="ctl">
           <span>Density</span>
           <div class="lab-seg" role="group" aria-label="Density">
@@ -183,13 +182,17 @@
         <p class="lab-note">Only Departure Mono (from <code>site/fonts</code>, SIL OFL 1.1) is bundled. The rest are the phone's own fonts:
           on Android <em>sans</em> is Roboto and <em>condensed</em> is Roboto Condensed. On this PC the preview shows
           Segoe UI and Bahnschrift in their place, so letter widths differ a little from the phone.</p>
-        <p class="lab-note">Not bundled, would need a download (ask first): Inter, IBM Plex Sans, Space Grotesk, JetBrains Mono. Sources and sizes are in the worker report.</p>
+        <p class="lab-note">Also bundled for the font pickers: the app's 17 G2 bitmap fonts (glyph data from
+          <code>app/src/fonts</code>, licences in <code>fonts/g2</code>) and six outline fonts copied from this PC with their
+          OFL texts (<code>fonts/outline</code>). Google Fonts entries are not bundled: the lab loads them only when picked.</p>
       </section>
     </aside>
 
     <main class="stage" id="stage" aria-label="Phone screens"></main>
   </div>
 
+  <script src="fonts/g2-bitmap-fonts.js"></script>
+  <script src="fonts.js"></script>
   <script src="lab.js"></script>
 </body>
 </html>

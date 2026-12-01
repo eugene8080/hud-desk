@@ -111,6 +111,38 @@ button, select, input { font: inherit; color: inherit; }
 .lab-btn:disabled { opacity: .4; cursor: default; }
 .panel .pick-row + .lab-note { margin-top: 8px; }
 .dir-tabs .short { display: none; }
+
+/* Font pickers: a button with the current font, an optional pixel scale, and a searchable list. */
+.ctl.ctl-font { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.fpick { position: relative; display: flex; flex-direction: column; gap: 6px; }
+.fp-btn {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 4px 10px;
+  border: 1px solid #3c4047; border-radius: 6px; background: #24262a; color: #e4e6ea; cursor: pointer; text-align: left;
+}
+.fp-cur { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; }
+.fp-src { font-size: 11px; color: #a3a8b0; white-space: nowrap; }
+.fp-pop { border: 1px solid #4a4d53; border-radius: 6px; background: #17181b; padding: 6px; }
+.fp-search { width: 100%; min-height: 34px; padding: 4px 8px; border: 1px solid #3c4047; border-radius: 6px; background: #24262a; }
+.fp-list { max-height: 48vh; overflow: auto; margin-top: 6px; overscroll-behavior: contain; }
+.fp-group { padding: 4px 0 8px; border-top: 1px solid #2c2f34; }
+.fp-group:first-child { border-top: 0; }
+.fp-gh { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 4px 2px; background: #17181b; font-size: 12px; font-weight: 600; color: #cfd3d9; }
+.fp-gh small { font-weight: 400; color: #8f959e; }
+.fp-gh .fp-preview { margin-left: auto; }
+.fp-item {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 4px 8px; border: 0; border-radius: 4px;
+  background: transparent; color: #e4e6ea; cursor: pointer; text-align: left;
+}
+.fp-item:hover, .fp-item:focus-visible { background: #2a2d32; }
+.fp-item[aria-selected="true"] { background: #33373e; box-shadow: inset 3px 0 0 #8ab4ff; }
+.fp-item[hidden], .fp-group[hidden] { display: none; }
+.fp-name { display: inline-flex; align-items: center; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.25; }
+.fp-name canvas { display: block; }
+.fp-tag { margin-left: auto; font-size: 11px; color: #a3a8b0; white-space: nowrap; }
+.fp-scale button { min-height: 28px; }
+/* .lab-seg sets display: flex, which would override the hidden attribute. */
+.fpick [hidden] { display: none !important; }
+.bm-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .phone-only { display: none; }
 
 /* ?chrome=0: frames only, for screenshots. */

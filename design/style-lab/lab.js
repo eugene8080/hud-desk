@@ -11,14 +11,11 @@
 
 const STORE_KEY = 'hud-desk-style-lab-v1';
 
-// ---- Fonts: the stacks match phone.css (--f-pixel, --f-sans, --f-cond, --f-mono) ----------------
-const FONTS = {
-  pixel: { label: 'Departure Mono (pixel, bundled)', cssVar: 'var(--f-pixel)', stack: '"Departure Mono", ui-monospace, monospace' },
-  sans: { label: 'Sans (Roboto on Android)', cssVar: 'var(--f-sans)', stack: 'Roboto, system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif' },
-  cond: { label: 'Condensed (Roboto Condensed)', cssVar: 'var(--f-cond)', stack: '"Roboto Condensed", "sans-serif-condensed", Bahnschrift, "Arial Narrow", sans-serif' },
-  mono: { label: 'Mono (system)', cssVar: 'var(--f-mono)', stack: 'ui-monospace, "Roboto Mono", "Droid Sans Mono", "Cascadia Mono", Consolas, monospace' },
-};
-const BODY_FONTS = ['sans', 'cond', 'mono'];
+// ---- Fonts: the catalogue, the G2 bitmap drawing and the pickers are in fonts.js -------------------
+// A direction keeps three choices (font ids from fonts.js): head, body and values ('auto' = as the
+// direction draws its values), and the pixel scale of a G2 bitmap heading (hscale) and values (vscale).
+// Departure Mono (local:departure) as the heading font snaps the heading sizes to its 11 px grid.
+const isPixelHead = id => fontId(S.dirs[id].head) === 'local:departure';
 
 // ---- The four directions ---------------------------------------------------------------------
 // presets: a single accent, or one per theme ({ light, dark }) where the direction has both.
@@ -29,7 +26,7 @@ const DIRS = {
     pros: ['Unmistakably HUD Desk: the phone, the glasses and the website look like one product.', 'Inverse selection is the clearest “this one is on” signal of the four.'],
     cons: ['One hue for everything: hierarchy comes only from size and boxes; long Settings pages get tiring.', 'Departure Mono is sharp only at 11, 22 and 33 px, which fixes the heading sizes.'],
     presets: [{ name: 'G2 green', accent: '#00ff00' }, { name: 'Amber', accent: '#ffb000' }, { name: 'White', accent: '#e8f1ff' }],
-    defaults: { theme: 'dark', preset: 0, custom: '#00ff00', custom2: '#00ff00', head: 'pixel', body: 'sans', density: 'comfortable', radius: 0, scan: true, lens: true, type: { base: 16, ratio: 1.25, over: {} } },
+    defaults: { theme: 'dark', preset: 0, custom: '#00ff00', custom2: '#00ff00', head: 'local:departure', body: 'sys:sans', values: 'auto', hscale: 2, vscale: 1, density: 'comfortable', radius: 0, scan: true, lens: true, type: { base: 16, ratio: 1.25, over: {} } },
   },
   b: {
     letter: 'B', name: 'Grouped cards', themes: ['light', 'dark'], second: false, corner: 'Corner radius',
@@ -37,7 +34,7 @@ const DIRS = {
     pros: ['The easiest to read and to scan; every row works the same way.', 'Grows to many settings without getting messy.'],
     cons: ['The least distinctive: it could be any well-made app.', 'Nothing in it says “glasses”.'],
     presets: [{ name: 'Green', light: '#0b7d50', dark: '#3ddc97' }, { name: 'Blue', light: '#1f5fd6', dark: '#7aa7ff' }, { name: 'Ink', light: '#15181d', dark: '#f1f3f6', neutral: true }, { name: 'Plum', light: '#7b3fb8', dark: '#c59bff' }],
-    defaults: { theme: 'light', preset: 0, custom: '#0b7d50', custom2: '#0b7d50', head: 'sans', body: 'sans', density: 'comfortable', radius: 16, scan: false, lens: true, type: { base: 16, ratio: 1.25, over: {} } },
+    defaults: { theme: 'light', preset: 0, custom: '#0b7d50', custom2: '#0b7d50', head: 'sys:sans', body: 'sys:sans', values: 'auto', hscale: 2, vscale: 1, density: 'comfortable', radius: 16, scan: false, lens: true, type: { base: 16, ratio: 1.25, over: {} } },
   },
   c: {
     letter: 'C', name: 'HUD panels', themes: ['dark'], second: true, corner: 'Corner cut',
@@ -45,7 +42,7 @@ const DIRS = {
     pros: ['Confident and memorable; the two accents carry meaning, not decoration.', 'Meters read like gauges.'],
     cons: ['The busiest of the four; caps headings at 13 px are small.', 'Cut corners need clip-path layers: more CSS to keep.'],
     presets: [{ name: 'Avionics', accent: '#ff4fd8', accent2: '#3cf08a' }, { name: 'Ember', accent: '#ff7a3d', accent2: '#3cf08a' }, { name: 'Violet', accent: '#b48cff', accent2: '#7fe3ff' }],
-    defaults: { theme: 'dark', preset: 0, custom: '#ff4fd8', custom2: '#3cf08a', head: 'cond', body: 'sans', density: 'comfortable', radius: 12, scan: false, lens: true, type: { base: 16, ratio: 1.25, over: {} } },
+    defaults: { theme: 'dark', preset: 0, custom: '#ff4fd8', custom2: '#3cf08a', head: 'sys:cond', body: 'sys:sans', values: 'auto', hscale: 2, vscale: 1, density: 'comfortable', radius: 12, scan: false, lens: true, type: { base: 16, ratio: 1.25, over: {} } },
   },
   d: {
     letter: 'D', name: 'Lens (proposal)', themes: ['light', 'dark'], second: false, corner: 'Corner radius',
@@ -66,7 +63,7 @@ const DIRS = {
       { name: 'Graphite', light: '#3a4250', dark: '#c9d1dc', neutral: true },
     ],
     accentNote: 'Green chips always mean “the glasses show this”; the accent colours only the phone’s own controls (selection, switches, buttons), so Ink or Graphite is a fine neutral choice.',
-    defaults: { theme: 'light', preset: 0, custom: '#0d6b3b', custom2: '#0d6b3b', head: 'sans', body: 'sans', density: 'comfortable', radius: 20, scan: false, lens: true, type: { base: 16, ratio: 1.2, over: {} } },
+    defaults: { theme: 'light', preset: 0, custom: '#0d6b3b', custom2: '#0d6b3b', head: 'sys:sans', body: 'sys:sans', values: 'auto', hscale: 2, vscale: 1, density: 'comfortable', radius: 20, scan: false, lens: true, type: { base: 16, ratio: 1.2, over: {} } },
   },
 };
 const DIR_IDS = Object.keys(DIRS);
@@ -89,7 +86,7 @@ function typeSteps(id) {
   const steps = { s1: half(t.base / t.ratio), s2: half(t.base), s3: half(t.base * t.ratio), s4: half(t.base * t.ratio * t.ratio) };
   for (const k of STEP_KEYS) if (typeof t.over?.[k] === 'number') steps[k] = t.over[k];
   // Departure Mono is sharp only on its 11 px grid: the two heading steps snap to 11, 22, 33...
-  if (S.dirs[id].head === 'pixel') {
+  if (isPixelHead(id)) {
     steps.s3 = Math.max(11, Math.round(steps.s3 / 11) * 11);
     steps.s4 = Math.max(steps.s3 + 11, Math.round(steps.s4 / 11) * 11);
   }
@@ -172,6 +169,9 @@ function loadState() {
         const type = { ...clone(DIRS[id].defaults.type), ...(d.type || {}) };
         type.over = { ...(d.type?.over || {}) };
         Object.assign(state.dirs[id], d, { type });
+        // Font choices saved before the pickers ('pixel', 'sans', ...) or no longer known fall back.
+        for (const role of ['head', 'body']) state.dirs[id][role] = fontId(state.dirs[id][role]) ?? DIRS[id].defaults[role];
+        state.dirs[id].values = fontId(state.dirs[id].values ?? 'auto') ?? 'auto';
       }
       if (saved.ui) Object.assign(state.ui, saved.ui);
     }
@@ -424,7 +424,7 @@ function frameStyle(id, w) {
   const t = typeSteps(id);
   // w 'fit': the frame takes the screen's own width (phone view).
   const vars = [`--w:${w === 'fit' ? '100%' : w + 'px'}`, `--accent:${accent}`, `--accent-ink:${inkFor(accent)}`,
-    `--font-head:${FONTS[s.head].cssVar}`, `--font-body:${FONTS[s.body].cssVar}`,
+    `--font-head:${fontCss(s.head)}`, `--font-body:${fontCss(s.body)}`, ...(fontId(s.values) !== 'auto' ? [`--font-values:${fontCss(s.values)}`] : []),
     `--s1:${t.s1}px`, `--s2:${t.s2}px`, `--s3:${t.s3}px`, `--s4:${t.s4}px`];
   if (accent2) vars.push(`--accent-2:${accent2}`);
   // C turns the corner control into the size of its cut; the others round their corners.
@@ -443,7 +443,7 @@ function frameHtml({ dir, page, w, slot }) {
   const body = header(shown) + (dir === 'd' ? mirrorKey() : '') + (shown === 'home' ? home() : settings());
   return `<figure class="frame" data-key="${key}">
     <figcaption class="frame-cap"><span><b>${DIRS[dir].letter} ${DIRS[dir].name}</b> · ${shown === 'home' ? 'Home' : 'Settings'}${DIRS[dir].themes.length > 1 ? ' · ' + theme : ''}</span><span class="frame-w">${w === 'fit' ? 'fit' : w + ' px'}</span></figcaption>
-    <div class="bezel"><div class="ph" data-dir="${dir}" data-theme="${theme}" data-density="${s.density}" data-hf="${s.head === 'pixel' ? 'pixel' : 'other'}" data-scan="${dir === 'a' && s.scan ? 'on' : 'off'}" data-key="${key}" style="${frameStyle(dir, w)}">${body}</div></div>
+    <div class="bezel"><div class="ph" data-dir="${dir}" data-theme="${theme}" data-density="${s.density}" data-hf="${isPixelHead(dir) ? 'pixel' : 'other'}" data-hbm="${bitmapOf(s.head) ? 'on' : 'off'}" data-scan="${dir === 'a' && s.scan ? 'on' : 'off'}" data-key="${key}" style="${frameStyle(dir, w)}">${body}</div></div>
   </figure>`;
 }
 
@@ -466,7 +466,9 @@ const stage = document.getElementById('stage');
 function render() {
   // Keep the scroll position of the stage while frames redraw (the page itself scrolls).
   const y = window.scrollY;
+  for (const id of DIR_IDS) for (const role of ['head', 'body', 'values']) ensureGoogleFont(S.dirs[id][role]);
   stage.innerHTML = frames();
+  paintBitmaps(stage);
   fitFrames();
   window.scrollTo(0, y);
   syncControls();
@@ -579,8 +581,9 @@ $('toggle-controls').addEventListener('click', () => {
   $('toggle-controls').setAttribute('aria-expanded', String(open));
   $('toggle-controls').textContent = open ? 'Close controls' : 'Controls';
 });
-$('head-font').innerHTML = Object.entries(FONTS).map(([id, f]) => `<option value="${id}">${f.label}</option>`).join('');
-$('body-font').innerHTML = BODY_FONTS.map(id => `<option value="${id}">${FONTS[id].label}</option>`).join('');
+initFontPickers();
+// A font that finishes loading (local file or Google) changes widths: measure again.
+document.fonts.addEventListener('loadingdone', () => { fitFrames(); runChecks(); writeExport(); });
 
 const cur = () => S.dirs[S.dir];
 function changed() { save(); render(); }
@@ -609,8 +612,7 @@ $('accent2-pick').addEventListener('input', e => {
   cur().preset = -1; cur().custom = before.accent; cur().custom2 = e.target.value;
   changed();
 });
-$('head-font').addEventListener('change', e => { cur().head = e.target.value; changed(); });
-$('body-font').addEventListener('change', e => { cur().body = e.target.value; changed(); });
+
 $('radius').addEventListener('input', e => { cur().radius = Number(e.target.value); changed(); });
 $('scan').addEventListener('change', e => { cur().scan = e.target.checked; changed(); });
 $('lens').addEventListener('change', e => { cur().lens = e.target.checked; changed(); });
@@ -646,7 +648,7 @@ function syncControls() {
   $('accent-pick').value = accent; $('accent-hex').textContent = accent;
   $('ctl-accent2').hidden = !d.second;
   if (accent2) { $('accent2-pick').value = accent2; $('accent2-hex').textContent = accent2; }
-  $('head-font').value = s.head; $('body-font').value = s.body;
+  syncFontPickers();
   $('radius').value = String(s.radius); $('radius-out').textContent = `${s.radius} px`; $('radius-label').textContent = d.corner;
   $('ctl-scan').hidden = S.dir !== 'a'; $('scan').checked = !!s.scan; $('lens').checked = !!s.lens;
   // Text size controls.
@@ -662,7 +664,7 @@ function syncControls() {
     const input = row.querySelector('input');
     if (document.activeElement !== input) input.value = String(steps[k]);
     row.querySelector('.step-reset').disabled = !set;
-    row.querySelector('.step-hint').textContent = hint + (s.head === 'pixel' && (k === 's3' || k === 's4') ? '; pixel font: snapped to 11, 22 or 33 px' : '');
+    row.querySelector('.step-hint').textContent = hint + (isPixelHead(S.dir) && (k === 's3' || k === 's4') ? '; pixel font: snapped to 11, 22 or 33 px' : '');
   }
   document.querySelectorAll('#type-presets button').forEach(b => b.classList.toggle('on',
     Number(b.dataset.base) === t.base && t.ratio === DIRS[S.dir].defaults.type.ratio && !Object.keys(t.over).length));
@@ -772,6 +774,10 @@ function runChecks() {
     for (const row of contrastRows(m[m.length - 1].ph, dir)) {
       out.push(chk(row.ratio >= row.need, row.label, `${row.ratio.toFixed(1)}:1 (needs ${row.need})`));
     }
+    for (const [role, label, scale] of [['head', 'Heading font', S.dirs[dir].hscale || 2], ['body', 'Body font', 1], ['values', 'Glasses values', S.dirs[dir].vscale || 1]]) {
+      const f = role === 'values' && fontId(S.dirs[dir].values) === 'auto' ? AUTO_VALUES : fontOf(S.dirs[dir][role]);
+      out.push(chk(null, label, f.bitmap ? `${f.name}, ${scale}x (${f.bitmap.height * scale} px line, G2 bitmap)` : `${f.name} (${f.google ? 'Google Fonts' : f.id.startsWith('local:') ? 'local file' : f.id === 'auto' ? 'default' : 'system'})`));
+    }
     const body = typeSteps(dir).s2;
     out.push(chk(null, 'Text fields', `${body} px${body < 16 ? '; an iPhone zooms in on focus under 16 px' : ''}`));
   }
@@ -806,7 +812,7 @@ function presetChecks(dir) {
       s.preset = i;
       const probe = document.createElement('div');
       probe.className = 'ph';
-      Object.assign(probe.dataset, { dir, theme, density: s.density, hf: s.head === 'pixel' ? 'pixel' : 'other' });
+      Object.assign(probe.dataset, { dir, theme, density: s.density, hf: isPixelHead(dir) ? 'pixel' : 'other' });
       probe.style.cssText = `${frameStyle(dir, 412)};position:absolute;left:-9999px;top:0;visibility:hidden`;
       stage.append(probe);
       const c = n => colorOf(probe, n);
@@ -882,8 +888,9 @@ function tokens(dir) {
     accentPreset: s.preset >= 0 ? DIRS[dir].presets[s.preset].name : 'custom',
     colors: Object.fromEntries(colorNames.map(n => [n, hex(n)])),
     fonts: {
-      heading: { stack: FONTS[s.head].stack, weight: st.getPropertyValue('--head-weight').trim(), case: st.getPropertyValue('--head-case').trim(), tracking: st.getPropertyValue('--head-track').trim() },
-      body: { stack: FONTS[s.body].stack },
+      heading: { ...fontInfo(s.head, s.hscale || 2), weight: st.getPropertyValue('--head-weight').trim(), case: st.getPropertyValue('--head-case').trim(), tracking: st.getPropertyValue('--head-track').trim() },
+      body: fontInfo(s.body),
+      values: fontInfo(s.values, s.vscale || 1),
     },
     type: { base: s.type.base, ratio: s.type.ratio, overrides: { ...s.type.over }, s1: px('s1'), s2: px('s2'), s3: px('s3'), s4: px('s4'), title: px('title'), cardTitle: px('card-title'), readout: px('readout') },
     glassesPreview: { scene: S.scene, tint: SCENES[S.scene].scrim },
@@ -902,11 +909,13 @@ function writeExport() {
     '   From design/style-lab. Component rules: phone.css, .ph[data-dir="' + S.dir + '"]. */',
     ':root {',
     ...Object.entries(t.colors).filter(([, v]) => v).map(([k, v]) => `  --hd-${k}: ${v};`),
+    ...['heading', 'body', 'values'].map(role => { const f = t.fonts[role]; return `  /* ${role}: ${f.name}; ${f.source}${f.bitmap ? `, ${f.bitmap.scale}x = ${f.bitmap.linePx} px line` : ''}; licence: ${f.licence || 'n/a'}${f.file ? `; ${f.file}` : ''}${f.url ? `; ${f.url}` : ''} */`; }),
     `  --hd-font-head: ${t.fonts.heading.stack};`,
     `  --hd-head-weight: ${t.fonts.heading.weight};`,
     `  --hd-head-case: ${t.fonts.heading.case};`,
     `  --hd-head-track: ${t.fonts.heading.tracking};`,
     `  --hd-font-body: ${t.fonts.body.stack};`,
+    ...(t.fonts.values.stack ? [`  --hd-font-values: ${t.fonts.values.stack};`] : []),
     `  /* type: base ${t.type.base} px, ratio ${t.type.ratio}${Object.keys(t.type.overrides).length ? ', set by hand: ' + Object.keys(t.type.overrides).join(', ') : ''} */`,
     ...Object.entries(t.type).filter(([, v]) => typeof v === 'number').filter(([k]) => k !== 'base' && k !== 'ratio')
       .map(([k, v]) => `  --hd-${k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}: ${v}px;`),
