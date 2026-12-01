@@ -76,6 +76,12 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC old branches deleted on GitHub (Eugene: 'delete the old branches too'): 13 worker branches, each checked to be an
+ancestor of origin/main first (no open PRs): eugene8080/chart-labels, chat-module, chat-voice, ci-fix, local-agents,
+mail-imap, reader-highlight, relay, setup-mac, setup-win, style-lab, super-app-ui, and super-app-bridge. GitHub and the
+local checkout now have only main (plus the google-client release tag). Policy from here: delete a worker branch on
+GitHub when its worktree is retired.
+
 2026-12-01 UTC worktrees retired (Eugene asked): style-lab and website removed through Orca (worktree rm --force --delete-branch;
 .local archived to .local/worktrees/<name>/; servers 8810/8797 stopped with them); tailscale serve --https=8446 off (only
 :8443 bridge remains); ci-fix and gmail-signin: files and git registration gone, local branches deleted (git branch -d),
