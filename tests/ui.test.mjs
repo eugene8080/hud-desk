@@ -46,6 +46,16 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/phone-hea
 // document parts to change, and it reads and saves its choice through the stub bridge.
 const themeExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/theme.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: themeExports });
+// The phone page's glasses strip and value rows (2026-12-01): the real modules.
+const mirrorExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/glasses-mirror.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: mirrorExports, Proxy, Reflect, Uint8Array, Uint8ClampedArray, ArrayBuffer });
+const pickRowsExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/pick-rows.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: pickRowsExports });
+const stripExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/glasses-strip.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: stripExports, require: name => ({ './glasses-mirror': mirrorExports })[name], setTimeout, clearTimeout });
+// Demo mode's pairing slot (2026-12-01): the real module.
+const demoModeExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/demo-mode.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: demoModeExports, JSON });
 const codingReadExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/coding-read.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: codingReadExports });
 const listExports = {};
@@ -153,6 +163,10 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './compose': composeExports,
     './phone-header': phoneHeaderExports,
     './theme': themeExports,
+    './demo-mode': demoModeExports,
+    './glasses-mirror': mirrorExports,
+    './glasses-strip': stripExports,
+    './pick-rows': pickRowsExports,
     './fine-text': fineExports,
     // The phone page is DOM-only and checked in a browser preview; the glasses tests see a no-op.
     './phone': { createPhone: deps => { phoneDeps = deps; return { connection: c => phoneCalls.push(['connection', c.state]), load() {}, render: () => phoneCalls.push(['render']), retranslate: () => phoneCalls.push(['retranslate']), refreshLabels() {}, refreshDocs: () => phoneCalls.push(['refreshDocs']) }; } },
@@ -219,6 +233,114 @@ test('pasting an address-carrying code shows a read-only hint and keeps the manu
   input.listeners.input();
   assert.equal(hint.hidden, true);
 });
+// Demo mode is a switch that keeps the pairing (Eugene, 2026-12-01, beta 1.0.146: 'Try the demo' cleared
+// his pairing code and bridge address). Two synthetic codes; the stub bridge answers health and threads.
+const demoPairing = () => {
+  const calls = { health: 0 };
+  return {
+    calls,
+    pairing: { parseCode: code => /^eho1\.(old|new)\.code$/.test(code) ? { topic: 'fixture', token: code } : null, resolveBase: async () => 'https://bridge.fixture.test' },
+  };
+};
+const flipDemo = async (h, on) => {
+  const toggle = h.elements.get('demo-mode');
+  toggle.checked = on;
+  await toggle.listeners.change();
+  for (let i = 0; i < 5; i++) await h.flush();
+};
+const lastConnection = h => h.phoneCalls.filter(([kind]) => kind === 'connection').at(-1)?.[1];
+
+test('Demo mode on keeps the pairing; off restores code and address byte for byte and reconnects', async () => {
+  const { pairing } = demoPairing();
+  const origin = 'https://pc.fixture.test:8444';
+  const h = await moduleHarness({ pairing, storage: { code: 'eho1.old.code', 'bridge-origin': origin } });
+  let health = 0;
+  const healthCheck = h.api.health;
+  h.api.health = async () => { health++; return healthCheck(); };
+  assert.equal(lastConnection(h), 'connected');
+  assert.equal(h.elements.get('demo-mode').checked, false);
+  assert.equal(h.elements.get('demo-note').hidden, true);
+
+  await flipDemo(h, true);
+  assert.equal(h.storage.get('code'), 'demo');
+  assert.equal(h.storage.get('bridge-origin'), origin);
+  assert.deepEqual(JSON.parse(h.storage.get('demo-saved-pairing')), { v: 1, code: 'eho1.old.code', origin });
+  assert.equal(lastConnection(h), 'demo');
+  assert.equal(h.elements.get('demo-mode').checked, true);
+  // The form shows the kept pairing, never the word 'demo'; the note says it comes back.
+  assert.equal(h.elements.get('code').value, 'eho1.old.code');
+  assert.equal(h.elements.get('bridge-origin').value, origin);
+  assert.equal(h.elements.get('demo-note').hidden, false);
+  assert.match(h.elements.get('demo-note').textContent, /pairing is kept/);
+  assert.equal(health, 0, 'no bridge call in demo mode');
+
+  await flipDemo(h, false);
+  assert.equal(h.storage.get('code'), 'eho1.old.code');
+  assert.equal(h.storage.get('bridge-origin'), origin);
+  assert.equal(h.storage.get('demo-saved-pairing'), '');
+  assert.equal(health, 1, 'reconnect attempted with the restored pairing');
+  assert.equal(lastConnection(h), 'connected');
+  assert.equal(h.elements.get('demo-mode').checked, false);
+  assert.equal(h.elements.get('demo-mode').disabled, false);
+  assert.equal(h.elements.get('demo-note').hidden, true);
+});
+
+test('Save and reconnect while demo is on leaves the demo; a typed code replaces the kept one only by that press', async () => {
+  const { pairing } = demoPairing();
+  const h = await moduleHarness({ pairing, storage: { code: 'eho1.old.code', 'bridge-origin': '' } });
+  await flipDemo(h, true);
+  const slot = h.storage.get('demo-saved-pairing');
+  // Typing alone changes nothing stored.
+  h.elements.get('code').value = 'eho1.new.code';
+  h.elements.get('code').listeners.input();
+  assert.equal(h.storage.get('demo-saved-pairing'), slot);
+  assert.equal(h.storage.get('code'), 'demo');
+  // A bad code is refused with demo mode and the kept pairing unchanged.
+  h.elements.get('code').value = 'not-a-code';
+  await h.elements.get('conn').listeners.submit({ preventDefault() {} });
+  await h.flush();
+  assert.equal(h.storage.get('code'), 'demo');
+  assert.equal(h.storage.get('demo-saved-pairing'), slot);
+  // Save with the new code: demo ends, the new code is stored, the slot is gone.
+  h.elements.get('code').value = 'eho1.new.code';
+  await h.elements.get('conn').listeners.submit({ preventDefault() {} });
+  for (let i = 0; i < 5; i++) await h.flush();
+  assert.equal(h.storage.get('code'), 'eho1.new.code');
+  assert.equal(h.storage.get('demo-saved-pairing'), '');
+  assert.equal(lastConnection(h), 'connected');
+  // 'demo' typed as the code works like the switch: the current pairing is kept.
+  h.elements.get('code').value = 'demo';
+  await h.elements.get('conn').listeners.submit({ preventDefault() {} });
+  for (let i = 0; i < 5; i++) await h.flush();
+  assert.equal(h.storage.get('code'), 'demo');
+  assert.equal(JSON.parse(h.storage.get('demo-saved-pairing')).code, 'eho1.new.code');
+  // Save with the kept code shown in the form, untouched: the same pairing comes back.
+  assert.equal(h.elements.get('code').value, 'eho1.new.code');
+  await h.elements.get('conn').listeners.submit({ preventDefault() {} });
+  for (let i = 0; i < 5; i++) await h.flush();
+  assert.equal(h.storage.get('code'), 'eho1.new.code');
+  assert.equal(lastConnection(h), 'connected');
+});
+
+test('demo from an older version (no saved slot): Off shows the unpaired form; no pairing before: the same', async () => {
+  const h = await moduleHarness({ storage: { code: 'demo', 'bridge-origin': 'https://kept.fixture.test' } });
+  assert.equal(lastConnection(h), 'demo');
+  assert.equal(h.elements.get('demo-mode').checked, true);
+  assert.equal(h.elements.get('code').value, '');
+  assert.match(h.elements.get('demo-note').textContent, /No earlier pairing/);
+  await flipDemo(h, false);
+  assert.equal(h.storage.get('code'), '');
+  assert.equal(h.storage.get('bridge-origin'), 'https://kept.fixture.test', 'an older demo never cleared the address');
+  assert.equal(lastConnection(h), 'unpaired');
+  assert.equal(h.elements.get('demo-mode').checked, false);
+  // Unpaired, on, off: back to unpaired, nothing invented.
+  await flipDemo(h, true);
+  assert.deepEqual(JSON.parse(h.storage.get('demo-saved-pairing')), { v: 1, code: '', origin: 'https://kept.fixture.test' });
+  await flipDemo(h, false);
+  assert.equal(h.storage.get('code'), '');
+  assert.equal(lastConnection(h), 'unpaired');
+});
+
 // What the glasses show in a container: the latest page's text, or a newer in-place update of it
 // (Email fills its rows in place after the loading screen).
 const pageMarks = new WeakMap();

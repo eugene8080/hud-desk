@@ -28,6 +28,10 @@ import { orcaAgents, hermesOffered, codingThreads, originLabel, originToggleRow,
 import { createPhone, type Connection } from './phone';
 import { fitHeader, keyButtonClass, type KeyState } from './phone-header';
 import { createTheme, THEME_KEY } from './theme';
+import { DEMO_CODE, enterDemo, isDemoCode, leaveDemo, readSlot, type PairingStore } from './demo-mode';
+import { emptyMirror, mirrorBridge } from './glasses-mirror';
+import { createGlassesStrip } from './glasses-strip';
+import { syncPickRows } from './pick-rows';
 import { FINE_FONTS, FINE_TILES, fineMenuLabel, fineLabel, compareSampleStart, NATIVE_SIZE, fitMarkdownTables, pixelTableFit, nativeTableFit, type TableFit, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, fineListLayout, fineListBase, fineListTiles, type FineList, type UsagePage, inkByte, nativeTextColor, parseInk, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
 import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, moduleLabel, rangeLabel, offeredModules, nextModule, MENU_HEAD, MENU_COUNT, MENU_LEFT, MENU_RIGHT, MENU_CURSOR, MENU_DOTS, sessionAgentLabel, originAgentLabel, menuNativeText, menuCursorText, nativeRight, glassWidth, compactSessionTitle, compactRow, type GlassModule, type ModulePosition, type SessionColumns } from './session-list';
 import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './coding-read';
@@ -2574,6 +2578,19 @@ async function openFromPhone(item: ReaderItem) {
   }
   await openDocument(item);
 }
+// A chat tapped in the phone's Recent chats (style lab parity, 2026-12-01) opens on the glasses, in the
+// AI Chat module, as a document tapped in the Reader card does.
+async function openAiFromPhone(id: string) {
+  if (!modules.includes('ai')) return;
+  cancelCapture?.();
+  holding = false;
+  if (current?.kind === 'text' && current.reader instanceof DocReader) await current.reader.flush();
+  if (activeModule !== 'ai' || modulePending) {
+    selectModule('ai');
+    modulePending = false;
+  }
+  await openAi(id, () => aiHome());
+}
 // A pasted link or text from the phone page: a link alone is a link, anything else text.
 async function addDocument(value: string): Promise<string> {
   const input = parseReaderInput(value);
@@ -4270,14 +4287,70 @@ function showCodeOrigin(pairing: Pairing | null) {
   hint.hidden = !origin;
 }
 
+// Demo mode keeps the pairing in a saved slot (app/src/demo-mode.ts; Eugene, 2026-12-01): the phone's
+// storage through the bridge, read at call time.
+const pairingStore: PairingStore = {
+  get: key => bridge.getLocalStorage(key),
+  set: (key, value) => bridge.setLocalStorage(key, value),
+};
+let demoBusy = false;
+// The live copy of the glasses' screen for the phone page, and the strip that draws it.
+const glassesState = emptyMirror();
+let strip: ReturnType<typeof createGlassesStrip> | undefined;
+// Phone-only choices the phone page reads synchronously (loaded once at start).
+const PHONE_PREF_KEYS = ['phone-ai-open'] as const;
+const phonePrefs = new Map<string, string>();
+let demoNote: 'demoKept' | 'demoNoSlot' | null = null;
+
+// The Demo mode switch and the line under it follow the stored state; the note says whether a pairing
+// is kept to come back to.
+function showDemoMode(on: boolean, kept: boolean) {
+  const toggle = document.getElementById('demo-mode') as HTMLInputElement | null;
+  if (toggle) { toggle.checked = on; toggle.disabled = demoBusy; }
+  demoNote = on ? (kept ? 'demoKept' : 'demoNoSlot') : null;
+  showDemoNote();
+}
+function showDemoNote() {
+  const note = document.getElementById('demo-note');
+  if (!note) return;
+  note.textContent = demoNote ? tr(demoNote) : '';
+  note.hidden = !demoNote;
+}
+
+// The switch (or 'demo' typed as the code). On: the pairing goes to the slot first. Off: the slot comes
+// back, then the app reconnects with it. A failure leaves the stored pairing as it was.
+async function setDemoMode(on: boolean) {
+  if (demoBusy) return;
+  demoBusy = true;
+  const toggle = document.getElementById('demo-mode') as HTMLInputElement | null;
+  if (toggle) toggle.disabled = true;
+  cancelCapture?.();
+  holding = false;
+  try {
+    if (on) await enterDemo(pairingStore);
+    else await leaveDemo(pairingStore);
+  } catch (e) {
+    diag(tr('demoFailed', (e as Error).message));
+  } finally {
+    demoBusy = false;
+  }
+  await connect();
+}
+
 async function connect() {
   cancelModuleSwitch();
   moduleCache.clear();
   const code = await bridge.getLocalStorage('code');
   const typedOrigin = await bridge.getLocalStorage('bridge-origin');
   const pairing = parseCode(code);
-  $('code').value = code;
-  showCodeOrigin(pairing);
+  // In demo mode the form shows the kept pairing, never the word 'demo': Save and reconnect then leaves
+  // the demo with it (or with what the user typed instead).
+  const demoOn = isDemoCode(code);
+  const kept = demoOn ? await readSlot(pairingStore) : null;
+  const shown = demoOn ? kept?.code ?? '' : code;
+  $('code').value = shown;
+  showCodeOrigin(demoOn ? parseCode(shown) : pairing);
+  showDemoMode(demoOn, kept !== null);
   const originInput = document.getElementById('bridge-origin') as HTMLInputElement | null;
   if (originInput) originInput.value = typedOrigin;
   const t0 = Date.now();
@@ -4360,8 +4433,16 @@ function useLang(saved: string | null | undefined) {
   setApiLang(l);
   applyPage();
   showCodeOrigin(parseCode($('code').value));
+  $('code').placeholder = tr('pairPlaceholder');
+  showDemoNote();
+  // Automatic names the language it resolved to, as the style lab's 'Automatic (English)'.
+  const langList = document.getElementById('lang') as HTMLSelectElement | null;
+  const auto = langList?.querySelector?.('option[value="auto"]');
+  if (auto) auto.textContent = `${tr('langAuto')} (${langList?.querySelector?.(`option[value="${l}"]`)?.textContent ?? l})`;
+  syncPickRows();
   showKeyFocus(); // its aria-label, title and hint are not data-i18n texts
   theme?.render(); // the Appearance card's "Following your phone: ..." line
+  strip?.render(); // its caption and the canvas's description
   layoutHeader(); // new tab names and keyboard word: fit the header row again
 }
 // The page title: the name on its first line, the version under it in small text (D Lens, 2026-12-01).
@@ -4401,7 +4482,9 @@ async function main() {
   window.addEventListener('resize', layoutHeader); // rotation, or a WebView that changes width
   // The page font (HD Mono) arrives after the first layout (font-display: swap): fit the row again.
   if (typeof document.fonts?.ready?.then === 'function') void document.fonts.ready.then(layoutHeader);
-  bridge = await waitForEvenAppBridge();
+  // Every page, text and image the glasses accept is copied for the phone's 'On your glasses' strip
+  // (glasses-mirror.ts, 2026-12-01).
+  bridge = mirrorBridge(await waitForEvenAppBridge(), glassesState, () => strip?.changed());
   // 開発用URLからも接続コードと言語だけを読み込む
   const q = new URLSearchParams(location.search);
   for (const k of ['code']) {
@@ -4443,7 +4526,20 @@ async function main() {
     label: (key, arg) => arg === undefined ? tr(key) : tr(key, arg),
   });
   void theme.start().catch(e => diag((e as Error).message));
+  strip = createGlassesStrip({
+    state: glassesState,
+    load: key => bridge.getLocalStorage(key),
+    save: (key, value) => bridge.setLocalStorage(key, value),
+    label: key => tr(key),
+  });
+  void strip.start().catch(e => diag((e as Error).message));
+  for (const key of PHONE_PREF_KEYS) phonePrefs.set(key, await bridge.getLocalStorage(key));
   phone = createPhone({
+    phonePref: key => phonePrefs.get(key) ?? '',
+    setPhonePref: async (key, value) => { phonePrefs.set(key, value); await bridge.setLocalStorage(key, value); },
+    mailAccounts: () => api.mail.accounts(),
+    aiChats: async () => (await api.ai.chats(0)).items,
+    openAiChat: id => openAiFromPhone(id),
     aiSupported: () => aiSupported,
     updateAiEngines: applyAiEngines,
     modules: () => ({ offered: modules, selected: activeModule }),
@@ -4536,6 +4632,7 @@ async function main() {
   });
   const langSelect = document.getElementById('lang') as HTMLSelectElement;
   langSelect.value = langPref;
+  syncPickRows();
   langSelect.addEventListener('change', async () => {
     const next = parseLangPref(langSelect.value);
     await bridge.setLocalStorage('lang', next);
@@ -4687,17 +4784,28 @@ async function main() {
     cancelCapture?.();
     holding = false;
     const code = $('code').value.trim();
-    if (code && code !== 'demo' && !parseCode(code)) return diag(tr('badCode'));
+    // 'demo' typed as the code is the switch turned on: the stored pairing is kept, as with the switch.
+    if (isDemoCode(code)) return setDemoMode(true);
+    if (code && !parseCode(code)) return diag(tr('badCode'));
     const typed = ((document.getElementById('bridge-origin') as HTMLInputElement | null)?.value ?? '').trim();
     const origin = typed ? parseOrigin(typed) : '';
     if (origin === null) return diag(tr('badAddress'));
-    await bridge.setLocalStorage('code', code);
-    await bridge.setLocalStorage('bridge-origin', origin);
+    if (demoBusy) return;
+    if (await bridge.getLocalStorage('code') === DEMO_CODE) {
+      // Save and reconnect while demo is on leaves the demo first, with the pairing in the form: the
+      // kept one, unless the user typed a new one, which replaces it by this press only.
+      demoBusy = true;
+      try { await leaveDemo(pairingStore, { code, origin }); }
+      catch (e) { diag(tr('demoFailed', (e as Error).message)); }
+      finally { demoBusy = false; }
+    } else {
+      await bridge.setLocalStorage('code', code);
+      await bridge.setLocalStorage('bridge-origin', origin);
+    }
     await connect();
   });
-  $('demo').addEventListener('click', async () => {
-    await bridge.setLocalStorage('code', 'demo');
-    await connect();
+  document.getElementById('demo-mode')?.addEventListener('change', () => {
+    void setDemoMode((document.getElementById('demo-mode') as HTMLInputElement).checked);
   });
   bridge.onEvenHubEvent(onEvent);
   ensureKeyFocus();

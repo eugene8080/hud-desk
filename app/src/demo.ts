@@ -229,8 +229,8 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
       return { ok: true };
     }
     case 'GET /api/mail/accounts':
-      return [{ id: 'work', short: 'W', address: 'work@example.com', ok: true },
-        { id: 'home', short: 'H', address: 'home@example.com', ok: true }];
+      return [{ id: 'work', short: 'W', address: 'work@example.com', ok: true, provider: 'gmail' },
+        { id: 'home', short: 'H', address: 'home@example.com', ok: true, provider: 'imap' }];
     case 'GET /api/mail/labels':
       if (searchParams.get('account') === 'home') {
         return [{ id: 'INBOX', name: 'Inbox', unread: demoMail().filter(row => row.account === 'home' && row.unread).length }];

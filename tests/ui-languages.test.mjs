@@ -71,7 +71,7 @@ test('the nine languages are Even app\'s, each listed in its own name, in Even\'
     it: 'Italiano', ja: '日本語', ko: '한국어', es: 'Español' });
   // The phone's Settings list: Automatic first, then the nine in that order, each in its own name.
   const html = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
-  const select = html.slice(html.indexOf('<select id="lang">'), html.indexOf('</select>', html.indexOf('<select id="lang">')));
+  const select = html.slice(html.indexOf('<select id="lang"'), html.indexOf('</select>', html.indexOf('<select id="lang"')));
   const options = [...select.matchAll(/<option value="([^"]+)"([^>]*)>([^<]*)<\/option>/g)].map(m => [m[1], m[3], m[2].trim()]);
   assert.deepEqual(options.map(([value]) => value), ['auto', ...LANGS]);
   assert.deepEqual(options.slice(1).map(([, name]) => name), LANGS.map(l => i18n.LANG_NAMES[l]));

@@ -39,7 +39,10 @@ test('the Reader card has the section, its three steps and every string in the d
   for (const id of ['send-pages', 'send-code', 'send-copy', 'send-new', 'send-confirm', 'send-confirm-yes', 'send-confirm-no', 'send-status']) {
     assert.ok(el(id), id);
   }
-  assert.ok(el('docs-card').contains(el('send-pages')), 'inside the Reader card');
+  // Settings > Reader since the style lab parity pass (2026-12-01): a disclosure row under PDF conversion.
+  assert.ok(el('reader-settings-card').contains(el('send-pages')), 'inside Settings > Reader');
+  assert.equal(el('send-pages').tagName, 'DETAILS');
+  assert.equal(el('send-pages').querySelector('summary').getAttribute('data-i18n'), 'readerSendTitle');
   assert.equal(el('send-pages').hidden, true, 'hidden until the bridge offers it');
   assert.equal(document.querySelectorAll('#send-steps li').length, 3);
   const en = i18n.dictionaryFor('en');
