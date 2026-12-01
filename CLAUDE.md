@@ -76,6 +76,18 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC WEBSITE LIVE: https://eugene8080.github.io/hud-desk/ (Eugene had the website worker turn on GitHub Pages,
+workflow source, HTTPS; coordinator merged d6f14a2 and pushed; pages run 46572228047 succeeded; index and
+privacy.html 200; worker recorded it in docs/website.md e925120). Google sign-in app PUBLISHED: Branding home page
+https://eugene8080.github.io/hud-desk/, privacy .../privacy.html, terms .../privacy.html#terms-of-use, authorized
+domain eugene8080.github.io (saved, reloaded); Audience: In production, External, unverified, 0/100 user cap (Google
+shows 'Your app requires verification'). Workers started: gmail-signin (codex, dispatch ctx_d432abd52719,
+task task_b021a7f56dcc: HUD Desk client as the bridge default, old tokens keep their client, npm run mail:connect,
+setup scripts, docs) and ci-fix (codex, dispatch ctx_6d64820c9df2, task task_fb6cd8966150: the GitHub Actions test
+workflow failed 99 of the last 100 pushes, macOS and Windows: 'bridge discovers ... resume argv with Orca absent'
+and 'Reader engines: Claude and Codex run only on request ...'; may push its own branch for CI). Coordinator note:
+a browser typing slip put the three URLs into the console search box (nothing saved); fixed by clicking fields.
+
 2026-11-30 UTC website round 2 (worker website, follow-ups ctx_c73aff484231 and later; 296bb04 on eugene8080/website, NOT
 merged or published; report website/.local/website/report.md): tube look (3 px scanlines, every third row ~38 %
 darker, device-pixel snapped, glow, vignette, rolling band off for reduced motion, WCAG AA body text); all 26 glasses
