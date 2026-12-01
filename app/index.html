@@ -269,6 +269,24 @@
       .doc-row .doc-pill { margin: 0; min-height: var(--tap); min-width: var(--tap); padding: 0 6px; font-size: var(--s1); font-weight: 500;
         color: var(--text); background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; }
       #docs-status { overflow-wrap: anywhere; }
+      .reader-folder { margin: var(--gap) 0; padding-block: var(--gap); border-bottom: 1px solid var(--line); }
+      #docs-folder .reader-folder { margin-top: 0; margin-bottom: 4px; }
+      .folder-path-row { display: flex; align-items: center; gap: var(--gap); margin-top: 4px; }
+      .folder-path { flex: 1; min-width: 0; user-select: text; overflow-wrap: anywhere; font-family: var(--font-body); }
+      .reader-folder button { margin: 0; }
+      .folder-meta { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; }
+      .folder-watching { display: inline-flex; align-items: center; gap: 6px; }
+      .folder-status:empty { display: none; }
+      .folder-sheet { box-sizing: border-box; position: fixed; inset: auto 0 0; width: min(100%, 520px); max-width: 100%;
+        max-height: 85vh; max-height: 85dvh; margin: 0 auto; padding: 16px 16px max(16px, env(safe-area-inset-bottom));
+        color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r) var(--r) 0 0; }
+      .folder-sheet::backdrop { background: rgb(0 0 0 / .56); }
+      .folder-sheet h4 { margin-bottom: var(--gap); }
+      .folder-suggestions { display: grid; gap: var(--gap); margin: var(--gap) 0; }
+      .folder-suggestions button { margin: 0; text-align: left; font: inherit; font-size: var(--s1); overflow-wrap: anywhere; }
+      .folder-sheet input[type="text"] { min-height: var(--tap); }
+      .folder-error { color: var(--bad-text); overflow-wrap: anywhere; }
+      .folder-error:empty { display: none; }
 
       /* ---- Appearance (Settings, first card): Light, Dark, System ----------------------------------- */
       #theme-switch { margin-top: 8px; }
@@ -445,6 +463,7 @@
            value from the PC is textContent. -->
       <section class="card" id="docs-add-card" aria-labelledby="docs-add-title" hidden>
         <h4 id="docs-add-title" data-i18n="readerAddButton">Add to Reader</h4>
+        <div id="docs-folder" hidden></div>
         <form id="docs-form">
           <label for="docs-input" data-i18n="readerAddLabel">Paste a link or text</label>
           <textarea id="docs-input" rows="3" autocomplete="off" placeholder="https://…"></textarea>
@@ -457,7 +476,6 @@
         </form>
         <input type="file" id="docs-file" accept=".pdf,.txt,.md,.markdown,application/pdf,text/plain,text/markdown" hidden>
         <p class="note" id="docs-upload-box" data-i18n="readerUploadNote" hidden>PDF, text or Markdown, up to 50 MB.</p>
-        <p class="note" data-i18n="readerFolderNote">Files you drop in the HUD Desk Reader folder in Documents on your PC show here too.</p>
         <p id="docs-status" class="muted" role="status"></p>
       </section>
       <section class="card" id="docs-card" aria-labelledby="docs-title" hidden>
@@ -564,6 +582,7 @@
            the Reader list's menu) and Send pages from Chrome. -->
       <section class="card" id="reader-settings-card" aria-labelledby="pdf-title" hidden>
         <h4 id="pdf-title" data-i18n="moduleReader">Reader</h4>
+        <div id="settings-folder" hidden></div>
         <div id="pdf-card" hidden>
           <label class="row pick-row"><span class="row-l" data-i18n="readerPdfSetting">PDF conversion</span><span class="row-v mirror" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span><select id="pdf-engine" aria-label="PDF conversion" data-i18n-aria="readerPdfSetting"></select></label>
           <p id="pdf-engine-note" class="note"></p>
@@ -630,6 +649,39 @@
         </details>
       </section>
     </main>
+    <template id="reader-folder-panel">
+      <div class="reader-folder">
+        <p class="note folder-drop" data-i18n="readerFolderDrop">Drop files on your PC in:</p>
+        <div class="folder-path-row">
+          <code class="chip folder-path" dir="ltr"></code>
+          <button type="button" class="sec folder-copy" data-i18n="readerFolderCopy">Copy</button>
+        </div>
+        <div class="folder-meta note">
+          <span data-i18n="readerFolderTypes">PDF, TXT, Markdown</span>
+          <span class="folder-count"></span>
+          <span class="folder-watching"><span class="dot" aria-hidden="true"></span><span class="folder-state"></span></span>
+        </div>
+        <div class="btns">
+          <button type="button" class="sec folder-change" data-i18n="readerFolderChange">Change folder</button>
+        </div>
+        <p class="folder-status note" role="status"></p>
+      </div>
+    </template>
+    <dialog id="reader-folder-sheet" class="folder-sheet" aria-labelledby="reader-folder-title">
+      <form id="reader-folder-form">
+        <h4 id="reader-folder-title" data-i18n="readerFolderChange">Change folder</h4>
+        <div id="reader-folder-suggestions" class="folder-suggestions"></div>
+        <label for="reader-folder-input" data-i18n="readerFolderPath">Full path on your PC</label>
+        <input type="text" id="reader-folder-input" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false"
+          aria-describedby="reader-folder-error" aria-required="true">
+        <label class="check"><input type="checkbox" id="reader-folder-create"> <span data-i18n="readerFolderCreate">Create the folder if it does not exist</span></label>
+        <p id="reader-folder-error" class="note folder-error" role="alert"></p>
+        <div class="btns">
+          <button type="button" class="sec" id="reader-folder-cancel" data-i18n="cancel">Cancel</button>
+          <button type="submit" id="reader-folder-save" data-i18n="readerFolderSave">Save</button>
+        </div>
+      </form>
+    </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

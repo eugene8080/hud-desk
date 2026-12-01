@@ -63,7 +63,11 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, tim
     res = await req();
   }
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || res.statusText);
+  if (!res.ok) {
+    const error = new Error(data.error || res.statusText);
+    if (typeof data.folderIssue === 'string') Object.assign(error, { folderIssue: data.folderIssue });
+    throw error;
+  }
   return data as T;
 }
 
@@ -203,7 +207,10 @@ export type ReaderPdfSetting = 'local' | 'text' | 'ask' | 'claude' | 'codex';
 // cloudProxy (2026-11-30): the proxy Claude and Codex runs go through ('host:port', never credentials),
 // null for direct; invalid when reader.cloudProxy is not an http(s) URL (then they do not run).
 export type ReaderCloudProxy = { proxy: string | null; from: 'config' | 'claude-settings' | 'none'; invalid?: boolean };
-export type ReaderSettings = { ok?: boolean; pdfEngine: ReaderPdfSetting; options: ReaderPdfSetting[]; cloudProxy?: ReaderCloudProxy };
+export type ReaderFolder = { path: string | null; exists: boolean; watching: boolean; fileCount: number;
+  source: 'config' | 'phone' | 'default'; suggestions: string[] };
+export type ReaderSettings = { ok?: boolean; pdfEngine: ReaderPdfSetting; options: ReaderPdfSetting[]; cloudProxy?: ReaderCloudProxy;
+  folder?: ReaderFolder; accepted?: string[] };
 
 export const api = {
   capabilities: () => call<{ voice: boolean; modules?: string[]; ai?: AiEngineId[]; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }> }>('GET', '/api/capabilities'),
@@ -252,6 +259,7 @@ export const api = {
     // after the change: nothing already in the Reader is converted again.
     settings: () => call<ReaderSettings>('GET', '/api/reader/settings'),
     setSettings: (pdfEngine: ReaderPdfSetting) => call<ReaderSettings>('POST', '/api/reader/settings', { pdfEngine }, 15000),
+    setFolder: (folder: string, create: boolean) => call<ReaderSettings>('POST', '/api/reader/settings', { folder, create }, 20000),
   },
   chat: {
     networks: () => call<string[]>('GET', '/api/chat/networks'),

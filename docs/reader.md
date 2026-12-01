@@ -1,6 +1,6 @@
 # HUD Desk Reader: documents on the glasses (bridge side)
 
-Updated: 2026-11-30
+Updated: 2026-12-01
 
 The Reader puts articles, PDFs, text and Markdown files on the G2 glasses. The bridge on your PC
 fetches and converts every document to Markdown and keeps the library; the phone and the glasses
@@ -20,9 +20,16 @@ part of the app (`app/src`), built against the [Bridge API](#bridge-api) below.
      On Windows this is the Documents *known folder* from the registry
      (`HKCU\...\Explorer\User Shell Folders\Personal`), which follows a redirection to OneDrive or
      elsewhere. On macOS it is `~/Documents/HUD Desk Reader`.
-   - On the bridge PC (checked 2026-11-30) the Documents known folder is redirected to
-     `%OneDrive%\Onenote Links`, so the default would be
-     `%OneDrive%\Onenote Links\HUD Desk Reader`. Set `reader.folder` to choose another one.
+   - The phone's **Reader** card and **Settings > Reader** show the full PC path, a Copy button,
+     accepted types, the last scan's file count and whether the watcher is active.
+   - **Change folder** offers the PC's Documents and Desktop folders, plus OneDrive when configured.
+     Choose a suggestion or enter a full path. To create a missing folder, tick **Create the folder
+     if it does not exist**. Its parent must already exist.
+   - The bridge refuses drive and volume roots, administrative shares, system and program folders,
+     the profile root and its ancestors, AppData or Library, dot-folders, the HUD Desk repo and its
+     ancestors, and any path through a link or junction. The folder must be readable.
+   - Saving starts watching and indexing the new folder. Existing documents keep their original
+     source file, even when the new folder contains a file with the same name.
    - The bridge watches the folder (`fs.watch`, recursive) and also scans it every 60 seconds in case
      an event was missed.
    - A changed file is converted again (same document, reading position kept in proportion).
@@ -247,11 +254,9 @@ watched folder, already works). He chose all three of:
   message's text. `POST /api/mail/pdf { account, messageId, partId }`: Gmail inline data or
   `attachments.get` (the read already allowed for pictures); IMAP: the attachment from the message as
   read. Nothing in the mailbox changes.
-- **A file from the phone.** The Reader card's **Choose file** (an `<input type=file>`, PDF / `.txt` /
-  `.md`) uploads the bytes (`POST /api/reader/upload?name=`, up to 50 MB). Whether the Even app's
-  WebView opens a file picker for a plugin page is **not known**: without one the button does nothing,
-  and the note under it says to save the file to the HUD Desk Reader folder on the PC instead (for
-  example with OneDrive's share).
+- **A file from the phone.** The Reader card's **Choose file** uploads the bytes
+  (`POST /api/reader/upload?name=`, up to 50 MB). If the Even app's WebView does not open a file
+  picker, save the file to the PC folder shown above **Paste a link or text**.
 
 After a Chat or Email add, the glasses switch to the Reader and show 'Converting…' with the title until
 the document is ready (`GET /api/reader/item` every 2 s), then open it; double-click goes to the Reader
@@ -460,9 +465,9 @@ Codex has no proxy in `~/.codex/config.toml`. So the bridge now sets the proxy i
 ## Library
 
 - `.local/reader/` in the bridge folder (git-ignored): `index.json` (one record per document:
-  the list fields plus the link, or the folder file's relative path, size and time),
+  the list fields plus the link, or the folder file's original root, relative path, size and time),
   `docs/<id>.md` (the text), `files/<id>.pdf` (stored PDFs: from a link, Chat, Email or an upload;
-  versions share one through `pdfId`), `settings.json` (the *PDF conversion* setting, 2026-11-30). Ids
+  versions share one through `pdfId`), `settings.json` (PDF conversion and the folder override). Ids
   are 16 random hex
   characters; no path is built from user input. The index is written atomically (temporary file,
   then rename).
@@ -526,7 +531,7 @@ host (and its original's host for a snapshot), never the path's query or any tex
 
 - `enabled: false` turns the Reader off (no `reader` module, routes answer 404).
 - `folder`: an absolute path; `false` turns folder intake off; a relative path is refused (folder
-  intake off, one log line).
+  intake off, one log line). A folder saved from the phone takes precedence over this value.
 - `markerPath`: absolute path to `marker_single` (Windows: the `.exe` in Marker's Python
   environment).
 - `claude` / `codex`: `false` hides that engine. They use the CLI found for Coding, including a
@@ -535,8 +540,9 @@ host (and its original's host for a snapshot), never the path's query or any tex
 - `cloudProxy` (2026-11-30): the proxy for Claude and Codex runs, an http(s) URL; `false` = direct.
   Absent: the proxy in Claude Code's `settings.json` `env` block (see *Cloud conversions through the
   proxy*).
-- Folder intake starts with the bridge (`npm start`, the scheduled task); a running bridge needs a
-  restart to pick up the Reader code and a changed `reader` block.
+- Folder intake starts with the bridge (`npm start`, the scheduled task). Changing the phone's
+  folder setting switches intake while the bridge is running. Changes to the `reader` config block
+  take effect on restart.
 
 ## Bridge API
 
@@ -581,11 +587,16 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
   already converting. A PDF that has text: `id` is a NEW version's (2026-11-30); the old one keeps its
   text. A PDF with no text (waiting, failed): converted in place, `id` is its own; a failure leaves it
   `failed` with the reason. Bridges before 2026-11-30 answer without `id` and convert in place.
-- `GET /api/reader/settings` -> `{ ok: true, pdfEngine, options, cloudProxy }` (2026-11-30): the *PDF conversion*
-  setting and the values the bridge takes now (as `readerPdfEngines`). `POST /api/reader/settings`
-  `{ pdfEngine }` -> the same answer; 400 `unknown setting`; 409 `engine not available` (Claude or
-  Codex without its CLI); 500 `setting not saved` (the old value stays). A change applies to PDFs added
-  from then on.
+- `GET /api/reader/settings` returns `{ ok: true, pdfEngine, options, cloudProxy, folder, accepted }`.
+  `folder` contains `path` (null when disabled), `exists`, `watching`, `fileCount`, `source`
+  (`config`, `phone` or `default`) and `suggestions` (absolute paths). `accepted` contains
+  `.pdf`, `.txt`, `.md` and `.markdown`.
+- `POST /api/reader/settings` with `{ folder, create? }` validates the path, saves it in
+  `.local/reader/settings.json` and switches the watcher. If validation fails, HTTP 400 carries
+  `error` and `folderIssue` for the inline phone message. The file count updates as the scan runs.
+- `POST /api/reader/settings` with `{ pdfEngine }` changes conversion for newly added PDFs. It
+  returns the same settings response. HTTP 409 `engine not available` means the requested Claude
+  or Codex CLI is unavailable. Either settings update can return HTTP 500 `setting not saved`.
 - `POST /api/reader/refetch` `{ id }` -> `{ ok: true, status: 'converting' }` at once (2026-11-30):
   fetches the link again (the site, then an existing Wayback snapshot). Link documents only (400
   `links only`); 409 `converting` while it converts; 404 for an unknown id. On failure the old text

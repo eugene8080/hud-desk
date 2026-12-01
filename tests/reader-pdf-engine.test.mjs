@@ -16,6 +16,7 @@ import { records, serve, stub, tempDir } from './reader-helpers.mjs';
 const q = text => new URLSearchParams(text);
 // No proxy for the cloud runs (tests/reader-helpers.mjs points CLAUDE_CONFIG_DIR at an empty folder).
 const DIRECT = { proxy: null, from: 'none' };
+const pdfSettings = ({ ok, pdfEngine, options, cloudProxy }) => ({ ok, pdfEngine, options, cloudProxy });
 // A one-page PDF with its own words, so that each file has its own bytes (uploads are matched by them).
 const pdfWith = words => makePdf([[{ text: words, y: 700 }]]);
 
@@ -52,8 +53,8 @@ test('the setting: local by default; GET lists what the bridge takes; POST saves
   assert.deepEqual([...PDF_SETTINGS], ['local', 'text', 'ask', 'claude', 'codex']);
   const { engines } = stubEngines(t, { codex: false });
   const lib = await library(t, engines);
-  assert.deepEqual(await lib.get(), { ok: true, pdfEngine: 'local', options: ['local', 'text', 'ask', 'claude'], cloudProxy: DIRECT });
-  assert.deepEqual(await lib.set('ask'), { ok: true, pdfEngine: 'ask', options: ['local', 'text', 'ask', 'claude'], cloudProxy: DIRECT });
+  assert.deepEqual(pdfSettings(await lib.get()), { ok: true, pdfEngine: 'local', options: ['local', 'text', 'ask', 'claude'], cloudProxy: DIRECT });
+  assert.deepEqual(pdfSettings(await lib.set('ask')), { ok: true, pdfEngine: 'ask', options: ['local', 'text', 'ask', 'claude'], cloudProxy: DIRECT });
   await assert.rejects(lib.set('gpt'), { code: 'unknown setting', status: 400 });
   await assert.rejects(lib.set(undefined), { code: 'unknown setting', status: 400 });
   await assert.rejects(lib.set('codex'), { code: 'engine not available', status: 409 });
@@ -192,7 +193,7 @@ test('a Claude default without its CLI on the PC: a new PDF waits, with the reas
   assert.equal(added.status, 'waiting');
   const item = await lib.item(added.id);
   assert.deepEqual([item.status, item.error], ['waiting', 'Claude Code is not available']);
-  assert.deepEqual(await lib.get(), { ok: true, pdfEngine: 'claude', options: ['local', 'text', 'ask', 'codex'], cloudProxy: DIRECT });
+  assert.deepEqual(pdfSettings(await lib.get()), { ok: true, pdfEngine: 'claude', options: ['local', 'text', 'ask', 'codex'], cloudProxy: DIRECT });
   // The user picks the text layer: converted, the reason gone.
   await lib.convert({ id: added.id, engine: 'text' });
   await lib.reader.idle();
@@ -244,7 +245,7 @@ test('over HTTP: capabilities list readerPdfEngines; GET and POST /api/reader/se
   const { call, get, post } = await serve(t, { readerOptions: { dir: tempDir(t), engines, log: () => {} } });
   const capabilities = await get('/api/capabilities');
   assert.deepEqual(capabilities.data.readerPdfEngines, ['local', 'text', 'ask', 'codex']);
-  assert.deepEqual((await get('/api/reader/settings')).data, { ok: true, pdfEngine: 'local', options: ['local', 'text', 'ask', 'codex'], cloudProxy: DIRECT });
+  assert.deepEqual(pdfSettings((await get('/api/reader/settings')).data), { ok: true, pdfEngine: 'local', options: ['local', 'text', 'ask', 'codex'], cloudProxy: DIRECT });
   assert.deepEqual(await post('/api/reader/settings', { pdfEngine: 'codex' }).then(r => [r.status, r.data.pdfEngine]), [200, 'codex']);
   assert.deepEqual(await post('/api/reader/settings', { pdfEngine: 'claude' }).then(r => [r.status, r.data]), [409, { ok: false, error: 'engine not available' }]);
   assert.deepEqual(await post('/api/reader/settings', { pdfEngine: 'everything' }).then(r => [r.status, r.data]), [400, { ok: false, error: 'unknown setting' }]);

@@ -8,11 +8,12 @@
 import { execFile, spawn } from 'node:child_process';
 import { lstat, mkdir, readdir, realpath, rename } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, extname, isAbsolute, join, relative, sep } from 'node:path';
+import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 export const FOLDER_NAME = 'HUD Desk Reader';
 export const MAX_FILE_BYTES = 50 * 1024 * 1024;
 const KINDS = { '.pdf': 'pdf', '.txt': 'text', '.md': 'markdown', '.markdown': 'markdown' };
+export const ACCEPTED = Object.freeze(Object.keys(KINDS));
 const MAX_DEPTH = 10;
 const MAX_FILES = 5000;
 
@@ -42,20 +43,38 @@ function regQuery(key, name, env) {
 // The user's Documents folder. Windows: the Documents known folder from the registry
 // (User Shell Folders\Personal), which follows a redirection to OneDrive or a network share;
 // [Environment]::GetFolderPath('MyDocuments') reads the same value. macOS and others: ~/Documents.
-export async function documentsFolder({ platform = process.platform, env = process.env, home = homedir(), query = regQuery } = {}) {
+async function knownFolder(name, fallback, { platform = process.platform, env = process.env, home = homedir(), query = regQuery } = {}) {
   if (platform === 'win32') {
     const shell = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer';
-    const expandable = await query(`${shell}\\User Shell Folders`, 'Personal', env);
+    const expandable = await query(`${shell}\\User Shell Folders`, name, env);
     const expanded = expandable && expandWindowsVariables(expandable, env);
     if (expanded && !expanded.includes('%')) return expanded;
-    const plain = await query(`${shell}\\Shell Folders`, 'Personal', env);
+    const plain = await query(`${shell}\\Shell Folders`, name, env);
     if (plain) return plain;
   }
-  return join(home, 'Documents');
+  return join(home, fallback);
 }
+
+export const documentsFolder = context => knownFolder('Personal', 'Documents', context);
 
 export async function defaultReaderFolder(context) {
   return join(await documentsFolder(context), FOLDER_NAME);
+}
+
+export async function readerFolderSuggestions(context = {}) {
+  const { platform = process.platform, env = process.env, query = regQuery } = context;
+  const configured = [env.OneDriveConsumer, env.OneDriveCommercial, env.OneDrive].find(path => path && isAbsolute(path));
+  const [documents, desktop, oneDrive] = await Promise.all([
+    documentsFolder(context), knownFolder('Desktop', 'Desktop', context),
+    configured ?? (platform === 'win32' ? query('HKCU\\Software\\Microsoft\\OneDrive', 'UserFolder', env) : null),
+  ]);
+  return [...new Set([documents, oneDrive, desktop].filter(path => path && isAbsolute(path)).map(path => resolve(path, FOLDER_NAME)))];
+}
+
+// Source roots are stored canonically. If one is replaced by a link, stop reading from it.
+export async function availableReaderRoot(root) {
+  return !!root && await lstat(root).then(info => info.isDirectory(), () => false)
+    && await realpath(root).then(real => relative(root, real) === '', () => false);
 }
 
 export function inside(root, path) {
@@ -98,9 +117,12 @@ export async function scanFolder(root) {
 // A file's bytes, read only if its real path is inside the folder's real path and it did not change
 // while it was read (a file still being copied in is read again on a later scan).
 export async function readFolderFile(root, path, readFile) {
-  const realRoot = await realpath(root);
+  if (!await availableReaderRoot(root)) throw Object.assign(new Error('folder not available'), { code: 'EOUTSIDE' });
+  const realRoot = root;
   const real = await realpath(path);
-  if (!inside(realRoot, real)) throw Object.assign(new Error('outside the folder'), { code: 'EOUTSIDE' });
+  if (!inside(realRoot, real) || relative(path, real) !== '') {
+    throw Object.assign(new Error('outside the folder or through a link'), { code: 'EOUTSIDE' });
+  }
   const before = await lstat(path);
   if (!before.isFile()) throw Object.assign(new Error('not a file'), { code: 'ENOTFILE' });
   const bytes = await readFile(real);
