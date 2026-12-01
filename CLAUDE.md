@@ -76,6 +76,12 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC site-phone merged (f0b0017): six phone pictures recaptured from 1.0.150 (store fixture --phone, localhost
+only, scripts/phone-shots.py, procedure in docs/website.md): store/screenshots/phone-*.png dark+light and the three
+site/img/phone pictures (width/height, alt text). Coordinator viewed the three site pictures (1.0.150, strip aligned,
+sample data, masked key). Pushed to main = Pages deploy. Worker found: the phone 'On your glasses' strip leaves out
+row 0's range '1-7 of 7' that the glasses draw (not fixed).
+
 2026-12-01 UTC Eugene chose ONE website change: new phone pictures (not the email/theme/Reader text). The store phone
 pictures (1cc8efa) show 1.0.146 and the pre-1.0.149 glasses-strip overlap, so worker site-phone (claude, dispatch
 ctx_2d1425d6750f, task task_8d40c8a1910c) recaptures all six from the current build and swaps the three site/img/phone
