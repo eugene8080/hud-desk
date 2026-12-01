@@ -76,6 +76,12 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC Yahoo Mail: today only generic IMAP/SMTP (docs/email-providers.md rows for Yahoo and AOL; manual password
+file + config.local.json block + restart; never tried with a real Yahoo account; no categories). Eugene chose a guided
+connect then a test: worker imap-connect (codex, dispatch ctx_7673aa4ab646, task task_0a70396acd37): npm run mail:connect
+-- --provider yahoo|aol|icloud|fastmail|imap (hidden password input, login + SMTP AUTH check, private password file, config
+merge), setup-script step, phone 'Add a mailbox' row, Yahoo folder specifics. Then Eugene's live Yahoo test.
+
 2026-12-01 UTC beta 1.0.149: worker reader-folder (5ec01ae, merged clean on top of 1.0.148; report
 reader-folder/.local/reader-folder-review/report.md): GET/POST /api/reader/settings carry the folder (path, exists,
 watching, count, source, suggestions, accepted types), saved in .local/reader/settings.json over config.local.json;
