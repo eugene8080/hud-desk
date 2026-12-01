@@ -4,7 +4,7 @@ import { lstat, link, mkdir, readFile, realpath, rename, rm, rmdir, writeFile } 
 import { dirname, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
-import { promisify } from 'node:util';
+import { promisify, stripVTControlCharacters } from 'node:util';
 import { parseOrigin } from '../app/src/bridge-origin.mjs';
 import { mailConnectionOptions, newImap, newSmtp } from '../bridge/mail-imap.mjs';
 import { readMailConfig } from '../bridge/mail.mjs';
@@ -93,27 +93,66 @@ async function genericEndpoint(ask, label) {
   return { host, port: /^\d+$/.test(portText) ? Number(portText) : NaN, tls, ...(username && { username }) };
 }
 
-function probeError(error, protocol, help) {
-  const code = String(error?.code ?? '');
-  const response = String(error?.responseText ?? error?.response ?? error?.message ?? '');
-  if (error?.disabled || (protocol === 'IMAP' &&
-      /(?:imap|login|mailbox access).{0,35}(?:disabled|not enabled|not allowed)|(?:enable|disabled).{0,20}imap/i.test(response))) {
-    return new ConnectError('IMAP access is disabled or unavailable. Enable IMAP in your mail account settings and retry.');
+const oneLine = value => stripVTControlCharacters(value)
+  .replace(/[\r\n\t\u2028\u2029]/g, ' ')
+  .replace(/[\p{Cc}\p{Cf}]/gu, '');
+
+function safeServerReply(error, protocol, account, { entered, password }) {
+  const imapText = typeof error?.responseText === 'string' ? error.responseText.trim() : '';
+  const response = protocol === 'IMAP'
+    ? imapText || error?.serverResponseCode
+    : error?.response;
+  // Read only server response fields, never the transport's error message,
+  // which can include a copy of the command or connection options.
+  if (typeof response !== 'string') return '';
+  const username = (protocol === 'IMAP' ? account.imap : account.smtp).username ?? account.address;
+  const privateValues = [entered, password, account.address, username];
+  const encoded = [...privateValues, ['', username, password].join('\0')].flatMap(value => {
+    const bytes = Buffer.from(value);
+    const base64 = bytes.toString('base64');
+    return [base64, base64.replace(/=+$/, ''), bytes.toString('base64url')];
+  });
+  // Cover exact credentials and their LOGIN and PLAIN encodings even when short.
+  const patterns = [...new Set([...privateValues, ...encoded].map(oneLine).filter(Boolean))]
+    .sort((a, b) => b.length - a.length)
+    .map(value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const text = oneLine(response);
+  const base64Tokens = [...text.matchAll(/[A-Za-z0-9+/_-]+={0,2}/g)].filter(match => match[0].length >= 12);
+  const matches = [...text.matchAll(new RegExp(patterns.join('|'), 'gi')),
+    ...base64Tokens].sort((a, b) => a.index - b.index);
+  // Merge overlaps before replacing. A literal can be part of a larger token,
+  // and the spaced password can itself contain a long base64-looking word.
+  let redacted = '', cursor = 0;
+  for (const match of matches) {
+    if (match.index >= cursor) redacted += text.slice(cursor, match.index) + '[redacted]';
+    cursor = Math.max(cursor, match.index + match[0].length);
   }
-  if (/TIMEOUT|ETIMEDOUT/i.test(code) || /\btimed? ?out\b/i.test(response)) {
-    return new ConnectError(protocol + ' connection timed out. Check your network and the server settings, then retry.');
-  }
-  if (error?.authenticationFailed || code === 'EAUTH' || error?.serverResponseCode === 'AUTHENTICATIONFAILED') {
-    return new ConnectError(protocol + ' sign-in failed. Check your email address and generate a new app password in your mail provider’s security settings.' +
-      (help ? ' ' + help : ''));
-  }
-  return new ConnectError('Could not reach or complete the ' + protocol + ' check. Check the network, server name, port and TLS setting.');
+  redacted += text.slice(cursor);
+  return [...redacted.replace(/\s+/g, ' ').trim()].slice(0, 200).join('');
 }
 
-async function checkImap(account, password, help, createClient) {
+function probeError(error, protocol, account, credentials) {
+  const code = String(error?.code ?? '');
+  const response = String(error?.responseText ?? error?.response ?? error?.message ?? '');
+  const reply = safeServerReply(error, protocol, account, credentials);
+  const withReply = message => new ConnectError(message + (reply ? '\nServer reply: ' + reply : ''));
+  if (error?.disabled || (protocol === 'IMAP' &&
+      /(?:imap|login|mailbox access).{0,35}(?:disabled|not enabled|not allowed)|(?:enable|disabled).{0,20}imap/i.test(response))) {
+    return withReply('IMAP access is disabled or unavailable. Enable IMAP in your mail account settings and retry.');
+  }
+  if (/TIMEOUT|ETIMEDOUT/i.test(code) || /\btimed? ?out\b/i.test(response)) {
+    return withReply(protocol + ' connection timed out. Check your network and the server settings, then retry.');
+  }
+  if (error?.authenticationFailed || code === 'EAUTH' || error?.serverResponseCode === 'AUTHENTICATIONFAILED') {
+    return withReply(protocol + ' sign-in failed. Check your email address and app password.');
+  }
+  return withReply('Could not reach or complete the ' + protocol + ' check. Check the network, server name, port and TLS setting.');
+}
+
+async function checkImap(account, credentials, createClient) {
   let client, connected;
   try {
-    client = await createClient(mailConnectionOptions(account, 'imap', password));
+    client = await createClient(mailConnectionOptions(account, 'imap', credentials.password));
     client.on('error', () => {}); // Server diagnostics may contain credentials.
     await client.connect();
     connected = true;
@@ -124,20 +163,20 @@ async function checkImap(account, password, help, createClient) {
     }
   } catch (error) {
     if (error instanceof ConnectError) throw error;
-    throw probeError(error, 'IMAP', help);
+    throw probeError(error, 'IMAP', account, credentials);
   } finally {
     if (connected) { try { await client.logout(); } catch { /* Close below. */ } }
     try { client?.close(); } catch { /* The socket may already be closed. */ }
   }
 }
 
-async function checkSmtp(account, password, help, createTransport) {
+async function checkSmtp(account, credentials, createTransport) {
   let transport;
   try {
-    transport = await createTransport(mailConnectionOptions(account, 'smtp', password));
+    transport = await createTransport(mailConnectionOptions(account, 'smtp', credentials.password));
     if (!await transport.verify()) throw new Error();
   } catch (error) {
-    throw probeError(error, 'SMTP', help);
+    throw probeError(error, 'SMTP', account, credentials);
   } finally {
     try { transport?.close(); } catch { /* The socket may already be closed. */ }
   }
@@ -260,10 +299,11 @@ export async function connectImap(args, {
   const replaces = oldFile?.toLowerCase() === passwordPath.toLowerCase();
   const preset = own(presets, provider) ? presets[provider] : undefined;
   const terminal = prompt();
-  let account, password;
+  let account, entered, password;
   try {
     const ask = terminal.ask.bind(terminal);
-    if (preset?.help) log('Create an app password: ' + preset.help);
+    log('Your normal account password does not work here; create an app password' +
+      (preset?.help ? ': ' + preset.help : ' in your mail provider’s security settings.'));
     const address = (suppliedAddress ?? await ask('Email address' + (existing ? ' [keep current]' : '') + ': ')).trim()
       || (suppliedAddress === undefined ? existing?.address : undefined);
     const imap = preset ? { ...preset.imap } : await genericEndpoint(ask, 'IMAP');
@@ -283,8 +323,11 @@ export async function connectImap(args, {
         (entry.tokenFile ?? entry.secretFile).toLowerCase() === passwordPath.toLowerCase())) {
       throw new ConnectError('The password file path is already used by another mail account.');
     }
-    const entered = await ask('App password (hidden): ', true);
+    entered = await ask('App password (hidden): ', true);
     password = entered.replace(/[\p{Zs}]/gu, '');
+    const length = [...password].length;
+    log('App password characters received after removing spaces: ' + length + '.');
+    if ((provider === 'yahoo' || provider === 'aol') && length !== 16) log('Yahoo app passwords are 16 letters.');
     if (!password || password.length > 4096 || /[\x00-\x1f\x7f-\x9f]/.test(password)) {
       throw new ConnectError('Enter a valid app password.');
     }
@@ -293,9 +336,9 @@ export async function connectImap(args, {
   }
 
   log('Checking IMAP sign-in and folder access…');
-  await checkImap(account, password, preset?.help, createClient);
+  await checkImap(account, { entered, password }, createClient);
   log('Checking SMTP sign-in…');
-  await checkSmtp(account, password, preset?.help, createTransport);
+  await checkSmtp(account, { entered, password }, createTransport);
 
   const origin = parseOrigin(config.publicOrigin);
   const host = origin && new URL(origin).hostname;

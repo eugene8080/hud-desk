@@ -116,11 +116,11 @@ test('hidden input can be cancelled without echoing text', async () => {
 
 test('errors identify the failed check and leave the config and password untouched', async t => {
   for (const [label, error, expected] of [
-    ['IMAP', { authenticationFailed: true }, /IMAP sign-in failed.*app password.*sln15241/],
+    ['IMAP', { authenticationFailed: true }, /IMAP sign-in failed.*app password/],
     ['IMAP', { responseText: 'IMAP disabled' }, /IMAP access is disabled/],
     ['IMAP', { code: 'ETIMEOUT' }, /IMAP connection timed out/],
     ['IMAP', { code: 'ECONNREFUSED' }, /Could not reach or complete the IMAP check/],
-    ['SMTP', { code: 'EAUTH' }, /SMTP sign-in failed.*app password.*sln15241/],
+    ['SMTP', { code: 'EAUTH' }, /SMTP sign-in failed.*app password/],
   ]) {
     const h = await harness(t);
     const original = '{ "marker": "keep" }\n';
@@ -136,7 +136,103 @@ test('errors identify the failed check and leave the config and password untouch
     assert.equal(await readFile(h.configPath, 'utf8'), original);
     await assert.rejects(access(h.path), { code: 'ENOENT' });
     assert.ok(!h.log.join('\n').includes(secret));
+    assert.match(h.log[0], /^Your normal account password does not work here; create an app password: https:\/\/.*sln15241\.html$/);
   }
+});
+
+test('IMAP and SMTP replies redact passwords, addresses and encoded AUTH payloads before display', async t => {
+  const password = 'syntheticlongword!?abc';
+  const spaced = 'syntheticlongword !? abc';
+  const encode = value => Buffer.from(value).toString('base64');
+  const plain = encode('\0' + address + '\0' + password);
+  const login = encode(password);
+  const arbitrary = 'QkFTRTY0LVVOS05PV04=';
+  const reply = '535 Bad login: \x1b[31m' + address.toUpperCase() + '\x1b[0m ' +
+    password + ' ' + spaced + ' ' + plain + ' ' + login + ' ' + arbitrary + '\r\nTry again.\u0085\u202E';
+  for (const protocol of ['IMAP', 'SMTP']) {
+    const h = await harness(t, [spaced]);
+    if (protocol === 'IMAP') {
+      const client = h.options.createClient();
+      client.connect = async () => {
+        throw Object.assign(new Error('private details ' + password), {
+          authenticationFailed: true, responseText: reply, serverResponseCode: 'AUTHENTICATIONFAILED',
+        });
+      };
+      h.options.createClient = () => client;
+    } else {
+      h.options.createTransport = () => ({ verify: async () => {
+        throw Object.assign(new Error('private details ' + password), { code: 'EAUTH', response: reply });
+      } });
+    }
+    await assert.rejects(connectImap(yahooArgs, h.options), error => {
+      assert.equal(error.message.split('\n')[1],
+        'Server reply: 535 Bad login: [redacted] [redacted] [redacted] [redacted] [redacted] [redacted] Try again.');
+      const output = [...h.log, error.message].join('\n');
+      for (const privateValue of [password, spaced, address, plain, login, arbitrary, 'private details']) {
+        assert.ok(!output.toLowerCase().includes(privateValue.toLowerCase()));
+      }
+      assert.doesNotMatch(output, /[\x00-\x09\x0b-\x1f\x7f-\x9f\u202e]/i);
+      assert.ok(h.log.includes('App password characters received after removing spaces: ' + password.length + '.'));
+      assert.ok(h.log.includes('Yahoo app passwords are 16 letters.'));
+      return true;
+    });
+  }
+});
+
+test('IMAP uses a server code if reply text is missing, and SMTP caps reply text after redaction', async t => {
+  const imap = await harness(t);
+  const client = imap.options.createClient();
+  client.connect = async () => { throw Object.assign(new Error('internal details'), { serverResponseCode: 'UNAVAILABLE' }); };
+  imap.options.createClient = () => client;
+  await assert.rejects(connectImap(yahooArgs, imap.options), /Server reply: UNAVAILABLE$/);
+
+  const icloud = await harness(t, ['b', 'a?']);
+  const shortPlain = Buffer.from('\0b\0a?').toString('base64');
+  const icloudClient = icloud.options.createClient();
+  icloudClient.connect = async () => {
+    throw Object.assign(new Error('internal details'), { authenticationFailed: true, responseText: 'No: ' + shortPlain });
+  };
+  icloud.options.createClient = () => icloudClient;
+  await assert.rejects(connectImap(['--provider', 'icloud', '--account', 'fixture', '--address', address], icloud.options),
+    /Server reply: No: \[redacted\]$/);
+
+  const smtp = await harness(t, ['a?']);
+  const shortLogin = Buffer.from('a?').toString('base64');
+  const twelveCharToken = Buffer.from('testdata').toString('base64');
+  smtp.options.createTransport = () => ({ verify: async () => {
+    throw Object.assign(new Error('internal details'), {
+      code: 'EAUTH', response: '535 ' + shortLogin + ' ' + twelveCharToken + ' ' + 'x '.repeat(110),
+    });
+  } });
+  await assert.rejects(connectImap(yahooArgs, smtp.options), error => {
+    const reply = error.message.split('\n')[1].replace(/^Server reply: /, '');
+    assert.match(reply, /^535 \[redacted\] \[redacted\] x /);
+    assert.equal(reply.length, 200);
+    assert.ok(!error.message.includes(shortLogin));
+    return true;
+  });
+});
+
+test('an empty Yahoo or AOL paste reports zero characters and never reaches a server', async t => {
+  for (const provider of ['yahoo', 'aol']) {
+    const h = await harness(t, [provider === 'yahoo' ? '' : '   ']);
+    await assert.rejects(connectImap(['--provider', provider, '--account', 'fixture', '--address', address], h.options),
+      /Enter a valid app password/);
+    assert.deepEqual(h.calls, []);
+    assert.match(h.log[0], /^Your normal account password does not work here; create an app password: https:\/\//);
+    assert.deepEqual(h.log.slice(1), ['App password characters received after removing spaces: 0.', 'Yahoo app passwords are 16 letters.']);
+  }
+});
+
+test('Yahoo reports a correctly grouped 16-letter count without the mismatch hint', async t => {
+  const h = await harness(t, ['abcd efgh ijkl mnop']);
+  const client = h.options.createClient();
+  client.connect = async () => { throw Object.assign(new Error('denied'), { authenticationFailed: true }); };
+  h.options.createClient = () => client;
+  await assert.rejects(connectImap(yahooArgs, h.options), /IMAP sign-in failed/);
+  assert.ok(h.log.includes('App password characters received after removing spaces: 16.'));
+  assert.ok(!h.log.includes('Yahoo app passwords are 16 letters.'));
+  assert.doesNotMatch(h.log.join('\n'), /abcd|efgh|ijkl|mnop/);
 });
 
 test('connect merges accounts, updates only the named IMAP entry, and protects its password file', async t => {
@@ -220,7 +316,7 @@ async function tlsStub(t, key, cert, greeting, reply) {
   return server.address().port;
 }
 
-test('generic wizard checks actual loopback IMAP and SMTP over TLS without sending', { skip: !certificateTool, timeout: 20_000 }, async t => {
+test('loopback IMAP and SMTP over TLS report refusals safely and verify without sending', { skip: !certificateTool, timeout: 20_000 }, async t => {
   const answers = [];
   const h = await harness(t, answers);
   const certPath = join(h.root, 'cert.pem'), keyPath = join(h.root, 'key.pem');
@@ -228,12 +324,16 @@ test('generic wizard checks actual loopback IMAP and SMTP over TLS without sendi
     '-keyout', keyPath, '-out', certPath], { windowsHide: true, stdio: 'ignore' });
   const [key, cert] = await Promise.all([readFile(keyPath), readFile(certPath)]);
   let imapLogin = false, listed = false, smtpLogin = false;
+  let refuse = 'IMAP';
   const unexpected = [];
   const imapPort = await tlsStub(t, key, cert, '* OK Test IMAP', line => {
     const [tag, verb] = line.split(' ');
     switch (verb) {
       case 'CAPABILITY': return '* CAPABILITY IMAP4rev1\r\n' + tag + ' OK capability';
-      case 'LOGIN': imapLogin = line.includes(secret); return tag + (imapLogin ? ' OK login' : ' NO incorrect');
+      case 'LOGIN':
+        imapLogin = line.includes(secret);
+        if (refuse === 'IMAP') return tag + ' NO [AUTHENTICATIONFAILED] Bad app password ' + secret;
+        return tag + (imapLogin ? ' OK login' : ' NO incorrect');
       case 'LIST': listed = true; return '* LIST (\\HasNoChildren) "/" Inbox\r\n' + tag + ' OK list';
       case 'LSUB': return '* LSUB (\\HasNoChildren) "/" Inbox\r\n' + tag + ' OK lsub';
       case 'LOGOUT': return '* BYE done\r\n' + tag + ' OK logout';
@@ -245,18 +345,28 @@ test('generic wizard checks actual loopback IMAP and SMTP over TLS without sendi
     if (verb === 'EHLO') return '250-localhost\r\n250 AUTH PLAIN';
     if (verb === 'AUTH' && mechanism === 'PLAIN') {
       smtpLogin = Buffer.from(token, 'base64').toString() === '\0' + address + '\0' + secret;
+      if (refuse === 'SMTP') return '535 Bad app password ' + token;
       return smtpLogin ? '235 authenticated' : '535 incorrect';
     }
     if (verb === 'QUIT') return '221 done';
     unexpected.push(verb);
     return '500 unsupported';
   });
-  answers.push('127.0.0.1', String(imapPort), 'implicit', '', '127.0.0.1', String(smtpPort), 'implicit', '', grouped);
+  const connect = () => {
+    answers.push('127.0.0.1', String(imapPort), 'implicit', '', '127.0.0.1', String(smtpPort), 'implicit', '', grouped);
+    return connectImap(['--provider', 'imap', '--account', 'fixture', '--address', address], h.options);
+  };
   // Trust only the temporary certificate for this test. Endpoints stay on loopback.
   const trust = options => ({ ...options, tls: { ...options.tls, ca: cert, servername: 'localhost' } });
   h.options.createClient = options => newImap(trust(options));
   h.options.createTransport = options => newSmtp(trust(options));
-  await connectImap(['--provider', 'imap', '--account', 'fixture', '--address', address], h.options);
+  await assert.rejects(connect(), /IMAP sign-in failed[^\n]*\nServer reply: .*Bad app password \[redacted\]$/);
+  assert.equal(smtpLogin, false);
+  refuse = 'SMTP';
+  await assert.rejects(connect(), /SMTP sign-in failed[^\n]*\nServer reply: 535 Bad app password \[redacted\]$/);
+  await assert.rejects(access(h.path), { code: 'ENOENT' });
+  refuse = undefined;
+  await connect();
   assert.equal(imapLogin && listed && smtpLogin, true);
   assert.deepEqual(unexpected, []);
   assert.equal(await readFile(h.path, 'utf8'), secret);
