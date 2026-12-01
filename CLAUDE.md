@@ -81,7 +81,9 @@ commits). npm run mail:connect: downloads the google-client release file (follow
 .local/google-oauth-client.json with a shape check, loopback 127.0.0.1 random port + PKCE + state, offline consent for
 gmail.modify, saves the token with its issuing client, profile check, config entry; optional step in both setup
 scripts; Google calls refuse redirects. Eugene's mailboxes keep mail.oauthClientFile (the old client). 668 tests, 667
-pass, 1 skipped by design. NOT done: bridge restart (ask); his first live mail:connect.
+pass, 1 skipped by design. Bridge restarted with Eugene's approval: old supervisor 125160/server 120612/whisper 122468 (two
+short-lived orca.exe children had exited); new supervisor 120544, server 133480, whisper 134484 --vad; local and tailnet
+healthz 200. NOT done: his first live mail:connect.
 
 2026-12-01 UTC Google client handling changed (Eugene, after reading another AI's review: the repo is public, so GitHub
 secret scanning may report a committed secret to Google, which may disable it): the client stays OUT of the code.
