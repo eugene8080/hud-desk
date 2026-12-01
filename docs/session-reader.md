@@ -425,9 +425,11 @@ newest page. Text without turn markers (terminal fallback) opens at the newest p
 ## Coding prose reflow (2026-12-01)
 
 The bridge joins wrapped terminal prose when the next word would have run past
-the pane width at the same continuation indent. If Orca omits the column count,
-the bridge uses the longest visible row as a lower bound. The choices parser
-still reads the original screen rows, including the menu cursor and descriptions.
+the pane width at the same continuation indent. A list item's continuation uses
+the item's text column and keeps the marker. If Orca omits the column count, the
+bridge estimates it from the widths supported by nearby continuation pairs.
+The choices parser still reads the original screen rows, including the menu
+cursor and descriptions.
 
 For saved Coding transcripts, the bridge joins likely hard wraps in pasted user
 prose. It preserves Markdown structure, short lines, deliberate breaks, assistant

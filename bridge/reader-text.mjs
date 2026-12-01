@@ -1,4 +1,4 @@
-import { canJoinProse, joinSoftLines, reflowProse, trimBlankRows } from './unwrap-text.mjs';
+import { canJoinProse, joinSoftLines, LIST_ITEM, reflowProse, trimBlankRows } from './unwrap-text.mjs';
 
 // Preserve role boundaries and hanging indentation without spacer rows between turns.
 // Preserve explicit paragraph/code line breaks. Native text uses a proportional
@@ -96,24 +96,48 @@ const wide = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han
 const screenWidth = line => [...line].reduce((width, ch) =>
   width + (/\p{Mark}|\u200d/u.test(ch) ? 0 : wide.test(ch) ? 2 : 1), 0);
 
-function paneColumns(lines, columns) {
-  if (Number.isInteger(columns) && columns > 0) return columns;
-  // Orca usually trims the right padding. The longest visible row is the
-  // lower bound on pane width. Very short captures give too little evidence.
-  const observed = lines.reduce((max, row) => Math.max(max, screenWidth(row.trimEnd())), 0);
-  return observed >= 40 ? observed : 0;
+function wrapCandidate(left, right) {
+  const leftBody = left.text.trimStart(), rightBody = right.text.trimStart();
+  const marker = LIST_ITEM.exec(leftBody)?.[0] || '';
+  const textColumn = left.column + indentOf(left.text) + marker.length;
+  if (right.startsBlock || LIST_ITEM.test(rightBody) || !canJoinProse(left.text) ||
+      textColumn !== right.column + indentOf(right.text)) return null;
+  const used = left.column + screenWidth(left.text.trimEnd());
+  return { used, through: used + screenWidth(rightBody.match(/^\S+/u)[0]),
+    continuesSentence: !/[.!?…:]\s*$/u.test(leftBody) && /^\p{Ll}/u.test(rightBody) };
+}
+
+function inferColumns(pairs) {
+  // Each candidate supports the widths at which its row fits but the next
+  // word would not. Prefer the width supported by the most nearby pairs.
+  const edges = new Map();
+  const add = (at, delta) => edges.set(at, (edges.get(at) || 0) + delta);
+  for (const pair of pairs) {
+    if (!pair || pair.used < 40) continue;
+    add(pair.used, 1);
+    add(pair.through + 1, -1);
+  }
+  let width = 0, support = 0, best = 0;
+  for (const [column, delta] of [...edges].sort(([left], [right]) => left - right)) {
+    support += delta;
+    if (support > best) { best = support; width = column; }
+  }
+  if (best >= 2) return width;
+  // A single pair can still be a wrap in a short capture. Require a likely
+  // sentence continuation, since there is no corroborating row.
+  return pairs.find(pair => pair?.used >= 40 && pair.continuesSentence)?.used || 0;
 }
 
 function terminalText(rows, columns) {
-  if (!columns) return rows.map(row => row.text).join('\n');
-  return reflowProse(rows.map(row => row.text), (paragraph, start) =>
-    joinSoftLines(paragraph, (line, next, i) => {
-      const left = rows[start + i], right = rows[start + i + 1];
-      const used = left.indent + screenWidth(line.trimEnd());
-      return left.aligned && right.aligned && !right.startsBlock && left.indent === right.indent &&
-        canJoinProse(line) && used <= columns &&
-        used + 1 + screenWidth(next.match(/^\S+/u)[0]) > columns;
-    })).join('\n');
+  const reported = Number.isInteger(columns) && columns > 0 ? columns : 0;
+  return reflowProse(rows.map(row => row.text), (paragraph, start) => {
+    const pairs = paragraph.slice(1).map((_, i) => wrapCandidate(rows[start + i], rows[start + i + 1]));
+    const width = reported || inferColumns(pairs);
+    return joinSoftLines(paragraph, (_, __, i) => {
+      const pair = pairs[i];
+      return pair && pair.used <= width && width <= pair.through;
+    });
+  }, { terminal: true }).join('\n');
 }
 
 export function cursorConversation(lines, columns) {
@@ -126,21 +150,24 @@ export function cursorConversation(lines, columns) {
     const indent = raw.length - raw.trimStart().length;
     const line = raw.trim();
     if (!line) {
-      if (mode === 'reply') kept.push({ text: '', indent, aligned: false });
+      if (mode === 'reply') kept.push({ text: '', column: indent });
       mode = mode === 'tool' ? 'tool' : 'none';
       continue;
     }
     if (indent <= 3) {
       if (line.startsWith('$ ') || /^(?:Cursor Agent\b|v\d{4}\.|Tip:)/.test(line)) { mode = 'tool'; continue; }
-      kept.push({ text: raw.slice(indent), indent, aligned: true, startsBlock: mode !== 'reply' });
+      kept.push({ text: raw.slice(indent), column: indent, startsBlock: mode !== 'reply' });
       mode = 'reply';
     } else if (mode === 'reply' && !CURSOR_TOOL.test(line)) {
       const last = kept.at(-1);
-      if (/^[-*+•]\s/.test(last.text)) last.text += ' ' + line; // Cursor's hanging bullet
-      else kept.push({ text: raw.slice(2), indent: 2, aligned: false });
+      const marker = LIST_ITEM.exec(last.text)?.[0] || '';
+      // Cursor signals bullet continuation with extra indent even when its
+      // terminal rows are already shorter than the physical pane.
+      if (marker && last.column + marker.length === indent && /^\p{Ll}/u.test(line) && !/[|│┃]/u.test(line)) last.text += ' ' + line;
+      else kept.push({ text: raw.slice(2), column: 2 });
     } else mode = 'tool';
   }
-  return kept.length ? formatMessages([{ role: 'assistant', text: terminalText(kept, paneColumns(lines, columns)) }]) : '';
+  return kept.length ? formatMessages([{ role: 'assistant', text: terminalText(kept, columns) }]) : '';
 }
 
 export function terminalConversation(lines, provider, columns) {
@@ -159,22 +186,21 @@ export function terminalConversation(lines, provider, columns) {
     if (line === user || line.startsWith(user + ' ')) {
       const prefix = indent + 2;
       current = line.length > 1 ? { role: 'user', indent: prefix,
-        rows: [{ text: raw.slice(prefix), indent: prefix, aligned: true }] } : null;
+        rows: [{ text: raw.slice(prefix), column: prefix }] } : null;
       if (current) messages.push(current);
     } else if (replies.some(reply => line.startsWith(reply + ' '))) {
       const text = line.slice(1).trim();
       const prefix = indent + 2;
       current = tool.test(text) ? null : { role: 'assistant', indent: prefix,
-        rows: [{ text: raw.slice(prefix), indent: prefix, aligned: true }] };
+        rows: [{ text: raw.slice(prefix), column: prefix }] };
       if (current) messages.push(current);
     } else if (/^(?:[└⎿⚠■]|[✻✢✳✶✽∴◐◓◑◒⠁-⣿]\s|─{3,}|\+ Show details|↓ Back to bottom)/u.test(line)) {
       current = null;
     } else if (current) {
-      current.rows.push({ text: line ? raw.slice(Math.min(indent, current.indent)) : '',
-        indent, aligned: indent === current.indent });
+      const column = Math.min(indent, current.indent);
+      current.rows.push({ text: line ? raw.slice(column) : '', column });
     }
   }
-  const width = paneColumns(lines, columns);
-  return formatMessages(messages.map(({ role, rows }) => ({ role, text: terminalText(rows, width) })),
+  return formatMessages(messages.map(({ role, rows }) => ({ role, text: terminalText(rows, columns) })),
     { preserveIndent: true });
 }

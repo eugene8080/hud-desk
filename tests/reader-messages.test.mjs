@@ -61,6 +61,40 @@ test('Claude screen prose rejoins at both reported and inferred pane widths', ()
   }
 });
 
+test('a 109-column outlier does not set the width of the nearby 80-column wraps', () => {
+  const stray = 'a '.repeat(52) + 'stale';
+  assert.equal(stray.length, 109);
+  const wrapped = wrapWords(reply, 78).map(row => '  ' + row);
+  const screen = ['● ' + stray.slice(2), ...wrapped, '❯ '];
+  assert.equal(terminalConversation(screen, 'claude'), '> ' + stray.slice(2) + '\n  ' + reply);
+  assert.equal(terminalConversation(screen, 'claude', 110), '> ' + stray.slice(2) + ' ' + wrapped[0].trim() +
+    '\n' + wrapped.slice(1).join('\n'));
+});
+
+test('terminal list items rejoin at their hanging indent and preserve the next marker', () => {
+  const items = [
+    ['  - ', 'verify each subtotal in the current report before sending the new copy to the review team'],
+    ['  1. ', 'make a record of the first example so the next reviewer can trace the original transfer'],
+    ['     * ', 'confirm that the labels in the report agree with those in the appendix and the notes'],
+  ];
+  assert.deepEqual(items.map(([prefix]) => prefix.length), [4, 5, 7]);
+  const list = items.flatMap(([prefix, line]) =>
+    wrapWords(line, 80 - prefix.length).map((row, i) => (i ? ' '.repeat(prefix.length) : prefix) + row));
+  const separateItems = ['  - ' + 'x'.repeat(75), '    * Nested item', '  - Next item'];
+  const screen = ['● Checklist', ...list, ...separateItems, '❯ '];
+  const expected = ['> Checklist', ...items.map(([prefix, line]) => prefix + line), ...separateItems].join('\n');
+  assert.equal(terminalConversation(screen, 'claude', 80), expected);
+  assert.equal(terminalConversation(screen, 'claude'), expected);
+});
+
+test('terminal prose at a deeper indent keeps the original paragraph indent', () => {
+  const paragraph = reply.toLowerCase();
+  const rows = wrapWords(paragraph, 76).map(row => '    ' + row);
+  const screen = ['● Details', '', ...rows, '', ...code.map(row => '    ' + row), '❯ '];
+  const expected = ['> Details', '  ', '    ' + paragraph, '  ', ...code.map(row => '    ' + row)].join('\n');
+  assert.equal(terminalConversation(screen, 'claude'), expected);
+});
+
 test('a word that fits or an indented code row does not join the prior terminal row', () => {
   const rows = ['● ' + 'a'.repeat(72), '  short continuation',
     '    nested code stays on its own line', '  [Image 2]'];

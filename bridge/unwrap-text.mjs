@@ -12,28 +12,30 @@ export function joinSoftLines(lines, joins) {
 }
 
 const FENCE = /^\s*(\x60{3,}|~{3,})(.*)$/;
-const LIST_OR_QUOTE = /^(?:[-*+•]|\d+[.)])(?:\s|$)|^>/u;
+export const LIST_ITEM = /^(?:[-*+•]|\d+[.)])(?:\s+|$)/u;
 const SETEXT = /^(?:=+|-+) *$/;
 const STRUCTURE = /^(?:\s|#|\/\s|[❯›●⏺]|\[Image \d+\]\s*$|\[(?:!?\[|[^\]]+\]:)|<[/!\w]|(?:─{3,}|[*_-]{3,})\s*$)|[|│┃]/u;
 const HARD_BREAK = /(?: {2,}|\\)$/;
 
-// Work only within prose runs. Lists and quotes may have unmarked continuation
-// lines, so keep the rest of their block until a blank line or a new heading.
-export function reflowProse(lines, reflow) {
+// Saved text can contain lazy list and quote continuations. Terminal text has
+// screen columns and hanging indents that can identify a wrapped list item.
+export function reflowProse(lines, reflow, { terminal = false } = {}) {
   const out = [];
   let start = 0, fence = '', inListOrQuote = false;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i], trimmed = line.trim();
+    const content = terminal ? trimmed : line;
     const delimiter = FENCE.exec(line);
     if (delimiter) {
       const [, marker, suffix] = delimiter;
       if (!fence) fence = marker;
       else if (marker[0] === fence[0] && marker.length >= fence.length && !suffix.trim()) fence = '';
     }
-    if (!trimmed || /^#{1,6}\s/.test(line)) inListOrQuote = false;
-    else if (LIST_OR_QUOTE.test(trimmed)) inListOrQuote = true;
-    if (delimiter || fence || inListOrQuote || !trimmed || STRUCTURE.test(line) ||
-        SETEXT.test(line) || SETEXT.test(lines[i + 1] || '')) {
+    if (!trimmed || /^#{1,6}\s/.test(content)) inListOrQuote = false;
+    else if (trimmed.startsWith('>') || (!terminal && LIST_ITEM.test(trimmed))) inListOrQuote = true;
+    const next = lines[i + 1] || '';
+    if (delimiter || fence || inListOrQuote || !trimmed || STRUCTURE.test(content) ||
+        SETEXT.test(content) || SETEXT.test(terminal ? next.trim() : next)) {
       if (start < i) for (const row of reflow(lines.slice(start, i), start)) out.push(row);
       out.push(line);
       start = i + 1;
