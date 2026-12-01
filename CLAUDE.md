@@ -76,6 +76,14 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC Eugene asked where to drop Reader files and to see/change the folder from the app. Answered: reader.folder =
+%OneDrive%\HUD Desk Reader on the bridge PC (empty now; subfolders read to depth 10; also reachable from the phone's
+OneDrive app), types .pdf .txt .md .markdown. Worker reader-folder (codex, dispatch ctx_b1c7926bef9f, task
+task_9053eb155d03): folder in GET/POST /api/reader/settings (saved in .local/reader/settings.json, strict validation
+refusing system/profile/dot/repo folders and links), phone Reader card + Settings > Reader showing the path (copy), types,
+count and a Change folder sheet; also fix the Home glasses mirror (approximate Native text) drawing the right column over
+the titles and wrapping it. Bridge restart needed after merge.
+
 2026-12-01 UTC old branches deleted on GitHub (Eugene: 'delete the old branches too'): 13 worker branches, each checked to be an
 ancestor of origin/main first (no open PRs): eugene8080/chart-labels, chat-module, chat-voice, ci-fix, local-agents,
 mail-imap, reader-highlight, relay, setup-mac, setup-win, style-lab, super-app-ui, and super-app-bridge. GitHub and the
