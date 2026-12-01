@@ -53,7 +53,9 @@ Serve `site/` and open it: `python -m http.server 8805 --bind 127.0.0.1 --direct
 
 ## Publish (needs Eugene's approval)
 
-1. GitHub repository Settings > Pages > Build and deployment > Source: **GitHub Actions**.
+1. GitHub repository Settings > Pages > Build and deployment > Source: **GitHub Actions**. DONE
+   2026-11-30 UTC at Eugene's request (`gh api -X POST repos/eugene8080/hud-desk/pages -f build_type=workflow`):
+   build_type workflow, HTTPS enforced, address below; nothing deployed until step 2.
 2. Merge to `main`. The workflow runs on a push to `main` that changes `site/**` or the workflow,
    and from the Actions tab (workflow_dispatch). Before step 1 its configure-pages step fails.
 3. The address will be `https://eugene8080.github.io/hud-desk/` (all links in the site are relative,
