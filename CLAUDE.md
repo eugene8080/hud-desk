@@ -76,6 +76,14 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC Eugene: 'A lot of the fonts are not using the full width' = the Coding reader, small monospace and
+proportional fonts (asked). The app wraps at full width (fineLayout 574 px); the TEXT arrives broken. Live /api/history,
+56 sessions, counts only (long line >= 40 chars, no closing punctuation, next line lower case, outside code): transcript
+agent turns 0/5,974 broken; terminal-buffer agent turns 34/54 (63%) at the pane width (77, continuation indent 2);
+transcript user turns 582/2,081 (28%; pasted text and briefs wrapped ~70-120). Worker coding-reflow (codex, dispatch
+ctx_c2034fa4f757, task task_7dae7213d15d): rejoin terminal rows by pane width, conservative unwrapPlain-style rejoin of
+user prose, keep markers/images/menus. Bridge restart needed after merge (ask).
+
 2026-12-01 UTC website LIVE with the 1.0.150 phone pictures: pages run 46659081417 first failed (deploy-pages 'No
 artifacts named github-pages' right after a successful upload; the artifact existed, 391,966 B), re-run of the failed
 job succeeded; live phone-companion/-setup/-ai-chat match site/img/phone byte for byte, sizes 1204/552/639. Worktree
