@@ -76,6 +76,16 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC Eugene asked: apply for the Even Enterprise SDK alpha? build a website like ocuclaw.com for HUD Desk?
+Enterprise facts (read in Chrome Profile 5 from enterprise.evenrealities.com, its FAQ and the Hub Enterprise tab):
+your own Flutter/Android/iOS phone app drives G2 directly over Bluetooth (text, lists, images, menus, interaction
+and motion events, audio and IMU), no Even app or Even sign-in for end users; licenses per glasses serial + app id
+(no free licenses during the alpha); needs Enterprise firmware, which Even pushes to the account's glasses on
+approval; OTA firmware updates through the app. Coordinator advice: not for the public HUD Desk (every user would
+need enterprise firmware and a license); only for a later native Android HUD Desk, and not on his only pair of
+glasses while it is unknown whether the Even app and Even Hub plugins still work on Enterprise firmware. Website:
+recommended (GitHub Pages, one page, pixel look, screenshots, privacy page); asked him.
+
 2026-11-30 UTC PUBLIC REVIEW SUBMITTED: Eugene confirmed beta 1.0.145 on G2 ('page flip and Gmail categories work').
 In Chrome Profile 5 (still signed in; his own browser had timed out, nothing was lost) v1.0.145 was selected under
 Publish to hub and submitted for review: portal 'Submitted Nov 30, 2026 6:56 PM' (portal time), 'In review /
