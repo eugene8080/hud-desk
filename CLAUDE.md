@@ -76,6 +76,11 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC Eugene chose ONE website change: new phone pictures (not the email/theme/Reader text). The store phone
+pictures (1cc8efa) show 1.0.146 and the pre-1.0.149 glasses-strip overlap, so worker site-phone (claude, dispatch
+ctx_2d1425d6750f, task task_8d40c8a1910c) recaptures all six from the current build and swaps the three site/img/phone
+pictures (width/height, alt text). Then merge + push to main = Pages deploys (pages.yml on site/** changes).
+
 2026-12-01 UTC worktrees retired (Eugene asked): mail-filter-fix, reader-folder, imap-connect (each merged into main and
 clean; never pushed to GitHub); reader-folder .local archived to .local/worktrees/reader-folder (the others had none);
 git worktrees pruned, local branches deleted; main app/node_modules 21 entries before and after. Their empty folders
