@@ -1,0 +1,94 @@
+<!doctype html>
+<!-- Generated from store/privacy-and-terms.md by scripts/build-site-privacy.mjs. Do not edit by hand: edit the
+     Markdown and run npm run site:privacy. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HUD Desk: privacy policy and terms of use</title>
+  <meta name="description" content="Privacy policy and terms of use for HUD Desk, a plugin for Even Realities G2 by Quiet Signal.">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#000000">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap top-row">
+    <a class="brand" href="./" aria-label="HUD Desk home">
+      <img src="favicon.svg" width="24" height="24" alt="">
+      <span>HUD Desk</span>
+    </a>
+    <nav class="top-nav" aria-label="Main">
+      <a href="index.html#features">Features</a>
+      <a href="index.html#your-data">Your data</a>
+      <a href="index.html#setup">Set up</a>
+      <a href="privacy.html" aria-current="page">Privacy</a>
+      <a href="https://github.com/eugene8080/hud-desk">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="doc">
+<h1 id="hud-desk">HUD Desk</h1>
+<h2 id="privacy-policy">Privacy Policy</h2>
+<p class="updated">Updated 30 November 2026 | Developer: Quiet Signal</p>
+<p>HUD Desk was called Orca Glass until 27 November 2026.</p>
+<h3 id="no-developer-collection-of-app-data">No developer collection of app data</h3>
+<p>HUD Desk connects your glasses and phone to a companion bridge on a PC you control. Quiet Signal does not receive, collect, store, sell or share your microphone recordings, transcripts, conversations, prompts, emails, chat messages, documents, AI chats, pictures, session details or account-usage data through the app. The app has no Quiet Signal analytics, advertising or tracking service. Processing on your devices, and by services you choose under your own accounts, is not collection by Quiet Signal.</p>
+<h3 id="how-your-data-is-processed">How your data is processed</h3>
+<p><strong>Coding.</strong> Session titles, conversation text, activity and available usage information travel from your PC to the app for display. The bridge uses your local agent sessions and their permissions.</p>
+<p><strong>Voice.</strong> When you start voice input, microphone audio travels from the glasses through the Even Realities app to your PC bridge, where Whisper transcribes it. You review the transcript before it is sent; cancelling sends nothing.</p>
+<p><strong>Email.</strong> If you connect a Gmail account, the bridge on your PC reads your mailbox through the Gmail API with the permission you grant (gmail.modify) and stores that authorisation on your PC; an IMAP/SMTP account works the same way with credentials kept on your PC. Opening a thread marks it read. Archive, delete, star, unread and undo change your mailbox only when you choose them. A message is sent only after you review it and confirm. Pictures in an email open only when you open them; a picture hosted on the sender's server is then fetched from that server by your PC, so the sender may see that it was opened.</p>
+<p><strong>Messaging.</strong> If you connect Beeper Desktop, the bridge reads your chats through Beeper Desktop's local API on your PC. Opening an unread chat marks it read. A reply is sent only after you review and confirm it. Voice notes you choose to transcribe are transcribed on your PC; translation and the AI Readout and AI Labels of a picture use a model running on your PC (Ollama).</p>
+<p><strong>Reader.</strong> Links you add are fetched by your PC; if a site refuses, the bridge may read a public archive copy. &quot;Save to Wayback&quot; asks the Internet Archive to save a link, which makes that capture public; it runs only after you confirm. Files are read from the folder you choose on your PC. PDFs are converted on your PC (Marker or the PDF text layer) unless you choose Claude or Codex for a document; that document is then processed by the provider under your own account. The &quot;Send to HUD Desk&quot; bookmark sends the page you are viewing from your browser to your PC with a key that can only add pages.</p>
+<p><strong>AI Chat.</strong> You choose the engine for each chat. The local engine (Ollama) runs on your PC. If you choose Claude, Codex, Cursor, Gemini or OpenRouter, your question, the chat so far and the text of the item you ask about (a document, an email thread or a chat) are sent to that provider under your account or API key. With web search on, the engine may search the web; for the local engine, search queries and fetched pages go through Ollama's web search service with your Ollama key. API keys you enter are stored only on your PC.</p>
+<p>Microphone access enables voice input. Network access connects to the PC bridge over your Tailscale network. HUD Desk does not request location, push-notification or direct Bluetooth access, and does not track your location. The Even Realities app manages the glasses connection under its own permissions and privacy policy.</p>
+<h3 id="your-devices-accounts-and-service-providers">Your devices, accounts and service providers</h3>
+<p>Your Tailscale connection, email accounts, Beeper account, AI providers (for example Anthropic, OpenAI, Cursor, Google, OpenRouter and Ollama) and the Internet Archive are used under your own accounts and choices. A confirmed instruction may be processed by the AI provider used by your selected agent or AI Chat engine; email goes through your mail provider and chat messages through the networks Beeper connects to. This is your use of those services, not Quiet Signal collecting your content and sharing it. Those services and Even Realities have their own policies, retention settings and terms, and some of them charge for use.</p>
+<h3 id="storage-and-your-controls">Storage and your controls</h3>
+<p>Pairing credentials and display preferences are stored through the Even app's local storage. Mail authorisations, the Beeper token, AI keys, Reader documents and AI chats stay on your PC. Audio is buffered for transcription; the bridge does not intentionally save recordings or log transcripts, email, chat, document or AI chat content. Your agents, mail provider, Beeper, AI providers and your PC may retain content and logs according to their own configuration. Quiet Signal has no central copy of this app data to retrieve or erase.</p>
+<p>You can stop processing by closing the app or stopping the bridge, revoke microphone access, revoke mail permissions with your provider, revoke the Beeper token in Beeper Desktop, remove AI keys on the phone page or from your PC, delete Reader documents and AI chats from the app, and manage local histories and provider records through their own controls. Uninstalling HUD Desk does not necessarily delete PC histories or records held by your providers.</p>
+<h3 id="support-and-privacy-enquiries">Support and privacy enquiries</h3>
+<p>If you choose to email <a href="mailto:quietsignal.apps@gmail.com">quietsignal.apps@gmail.com</a>, Quiet Signal receives your email address and whatever you include, through Gmail. This voluntary support correspondence is separate from app operation. We use it to answer your request and keep necessary support records, not for marketing. Do not send credentials or private conversations. You can request access, correction or deletion of support correspondence at the same address, subject to applicable retention requirements. We publish an updated policy when these practices change.</p>
+<hr>
+<h2 id="terms-of-use">Terms of Use</h2>
+<p class="updated">Updated 30 November 2026 | Developer: Quiet Signal</p>
+<h3 id="scope-and-requirements">Scope and requirements</h3>
+<p>HUD Desk (formerly Orca Glass) is an independent fork of Orca Glass by 2ero20ne. It is a companion interface for coding agents, email, messaging, documents and AI chats on your PC, not an LLM, email or messaging service. You supply compatible glasses, the Even Realities app, a PC running the HUD Desk bridge (set up with one command on Windows or macOS), Tailscale, network connectivity and any accounts you choose to connect (agents such as Claude Code, Codex or Orca; Gmail or an IMAP account; Beeper; AI providers). You pair your phone with your own bridge using a pairing code.</p>
+<h3 id="your-control-and-responsibilities">Your control and responsibilities</h3>
+<p>Use only devices, workspaces, accounts, mailboxes, chats, documents and content you are authorised to access. Protect your pairing code and API keys, and review the selected session, message and recipients before sending. Instructions sent to an agent may cause actions on your PC or through your accounts; your agent's permissions and approval settings govern them. Cloud AI engines and web search may charge you under your provider's terms. You remain responsible for configuring them and for complying with the terms of services you use.</p>
+<p>Speech recognition, translation, picture readouts, document conversion and AI output can be wrong. Review output and proposed actions before relying on them. Features and compatibility may change with updates to the glasses, Even SDK, agents, mail providers, Beeper or AI providers. No uninterrupted availability or support response time is promised.</p>
+<h3 id="open-source-licence-and-attribution">Open-source licence and attribution</h3>
+<p>The software is distributed under the MIT License. The original copyright notice is Copyright (c) 2026 2ero20ne. Preserve the applicable copyright and licence notices when redistributing copies or substantial portions. Nothing in these terms removes or restricts rights granted by the MIT License, including rights to use, copy, modify and distribute the software. Other components retain their respective licences. Quiet Signal is the name used by this fork's developer; it does not imply endorsement by the original author or Even Realities.</p>
+<p>Source and full licence:<br>
+<a href="https://github.com/eugene8080/hud-desk">https://github.com/eugene8080/hud-desk</a></p>
+<p>Original project:<br>
+<a href="https://github.com/2ero20ne/orca-glass">https://github.com/2ero20ne/orca-glass</a></p>
+<h3 id="warranty-and-liability">Warranty and liability</h3>
+<p>The software is supplied &quot;as is&quot;, under the warranty disclaimer and liability provisions in its MIT License. Nothing in this document excludes rights or liabilities that applicable law does not allow to be excluded.</p>
+<h3 id="other-services-and-updates">Other services and updates</h3>
+<p>Even Realities, Tailscale, your mail provider, Beeper, the Internet Archive and any agents or AI providers you use operate under their own terms. This document does not replace those terms. A revised version will carry a new update date. Updates do not revoke the rights already granted under the MIT License.</p>
+<h3 id="contact">Contact</h3>
+<p>Quiet Signal | <a href="mailto:quietsignal.apps@gmail.com">quietsignal.apps@gmail.com</a></p>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div>
+      <p class="foot-brand">HUD Desk</p>
+      <p>By Quiet Signal. <a href="mailto:quietsignal.apps@gmail.com">quietsignal.apps@gmail.com</a></p>
+    </div>
+    <div>
+      <p><a href="index.html">Back to the HUD Desk page</a></p>
+      <p><a href="https://github.com/eugene8080/hud-desk/blob/main/store/privacy-and-terms.md">This policy on GitHub</a></p>
+    </div>
+    <div>
+      <p>Headings in Departure Mono by Helena Zhang, <a href="fonts/DEPARTURE-MONO-OFL.txt">SIL Open Font License 1.1</a>.</p>
+    </div>
+  </div>
+</footer>
+</body>
+</html>
