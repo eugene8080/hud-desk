@@ -76,6 +76,15 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC style lab ready (worker style-lab, claude, dispatch ctx_7c1cca170644; d8f14a0 on eugene8080/style-lab, branch
+pushed, not merged; report style-lab/.local/style-lab/report.md): design/style-lab with HUD Desk's Home and Settings
+from invented data at 360 and 412 px in four directions (A Phosphor terminal, B Grouped cards light/dark, C HUD panels
+magenta/green/amber, D Lens = worker's proposal: grouped rows and segmented controls, the glasses' green and pixel font
+only on values the glasses also show), live controls and a CSS/JSON token export; checks: 4 type sizes, tap targets >=
+44 px, 20 px chevrons, WCAG AA. Served at http://127.0.0.1:8810/ (Orca tab 'Style Lab Server 8810'), opened in
+Eugene's Chrome. Font candidates needing his OK to download: Inter, IBM Plex Sans, Space Grotesk, JetBrains Mono (OFL).
+Waiting on his choice; then a worker ports the tokens and component rules into app/ (phone page only).
+
 2026-12-01 UTC gmail-signin merged and pushed (b34b6cf, merge c1d0082; GitHub accepted: no client id/secret in the pushed
 commits). npm run mail:connect: downloads the google-client release file (follows GitHub's redirect) into
 .local/google-oauth-client.json with a shape check, loopback 127.0.0.1 random port + PKCE + state, offline consent for
