@@ -76,6 +76,14 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC worktrees retired (Eugene asked): mail-filter-fix, reader-folder, imap-connect (each merged into main and
+clean; never pushed to GitHub); reader-folder .local archived to .local/worktrees/reader-folder (the others had none);
+git worktrees pruned, local branches deleted; main app/node_modules 21 entries before and after. Their empty folders
+stay locked by Orca (orca worktree rm: 'open in another program'; no terminals there): clear after an Orca restart or
+from the sidebar. Website: last deploy d6f14a2 (pages run 2026-12-01 03:57 UTC, success); site/ unchanged since 296bb04,
+so it lacks the phone redesign pictures (store has new dark and light ones), Light/Dark/System, guided mailbox connect
+(Gmail sign-in, Yahoo/AOL/iCloud/Fastmail) and the Reader folder setting. Asked Eugene before changing it.
+
 2026-12-01 UTC Eugene: 'just skip outlook for now' (TODOS.md queued item 2 updated) and 'I am unable to find any app
 password field anywhere in Yahoo! security'. Yahoo: the app-password generator depends on 2-step verification and
 Yahoo's eligibility (account age, recognized browser); his page shows 2-step verification off. OAuth fallback needs
