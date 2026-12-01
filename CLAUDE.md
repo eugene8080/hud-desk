@@ -76,6 +76,14 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC BUG: Eugene sees 'Email unavailable' on 1.0.147. Live check: /api/mail/accounts 200 (work, personal ok, gmail);
+every app GET /api/mail/threads answers 400. Cause (most likely): the demo (app/src/demo.ts mailboxes work + home) wrote
+its mailbox/label picks into the real prefs (mail-labels, mail-accounts); the 1.0.147 demo switch restores only the
+pairing, so the filter names 'home' and bridge/mail.mjs accountOf() refuses the page. Urgent worker mail-filter-fix
+(codex, dispatch ctx_9edb9e7fb4a2, task task_99e341b13b31): bridge skips unknown ids (ignored[]), app prunes stale ids
+and resets to Inbox, demo gets its own prefs namespace / restores all prefs, same pruning for chat/agent/workspace
+filters. Next: release + bridge restart (ask).
+
 2026-12-01 UTC Eugene asked where to drop Reader files and to see/change the folder from the app. Answered: reader.folder =
 %OneDrive%\HUD Desk Reader on the bridge PC (empty now; subfolders read to depth 10; also reachable from the phone's
 OneDrive app), types .pdf .txt .md .markdown. Worker reader-folder (codex, dispatch ctx_b1c7926bef9f, task
