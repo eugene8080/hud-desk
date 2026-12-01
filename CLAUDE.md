@@ -76,6 +76,13 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC Eugene on 1.0.146: 'Try the demo' cleared his pairing (pairing code re-sent to his Telegram via claude_notify,
+not printed); missing vs the lab: glasses strip, module tab icons (plain text), value chips not shaded/coloured,
+AI Chat providers not collapsible, Email accounts card; and 'where do users find the pairing code without AI'. All sent
+to the phone-page worker (follow-ups of ctx_e63b66853577): demo as a toggle that saves and restores the pairing, live
+glasses strip over a scene, icons, chips, collapsible providers, Email accounts card, a 'Where is my code? npm run
+pair' line; a PC-side pairing page/QR proposed only. Next beta 1.0.147.
+
 2026-12-01 UTC beta 1.0.146: phone page restyle (style-lab worker, f5cdc09, merged with the lab design/style-lab): D Lens
 tokens (Eugene's dark and light sets), HD Mono = IBM Plex Mono variable subset to woff2 (20,672 B; renamed for the OFL
 'Plex' reserved name; OFL in FONT-LICENSES.txt), Settings > Appearance Light/Dark/System first (local storage
