@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { formatMessages, terminalConversation, stripTerminalChrome } from '../bridge/reader-text.mjs';
+import { parseChoices } from '../bridge/choices.mjs';
+import { brokenLines, code, numbered, reply, terminalScreen, wrapWords } from './fixtures/coding-reflow.mjs';
 
 test('compact role markers hang-indent continuation lines without blank rows between turns', () => {
   assert.equal(formatMessages([{ role: 'user', text: 'Question\ncontinued' }, { role: 'assistant', text: 'Answer\ncontinued' }]),
@@ -41,6 +43,42 @@ test('synthetic Claude tool blocks and unsupported formats never expose raw tool
 test('Claude solid-circle replies are recognized while tool-only screens stay filtered', () => {
   assert.equal(terminalConversation(['❯ Question', '● Update(file.txt)', '  hidden diff', '● Visible answer', '  continuation', '❯ ', '? for shortcuts'], 'claude'), '/ Question\n> Visible answer\n  continuation');
   assert.equal(terminalConversation(['● Update(file.txt)', '  hidden diff', '⎿ Allowed by auto', '✻ Thinking'], 'claude'), '');
+});
+
+test('Claude screen prose rejoins at both reported and inferred pane widths', () => {
+  const expected = formatMessages([
+    { role: 'user', text: 'What changed in the report?' },
+    { role: 'assistant', text: [reply, '', ...numbered, '', ...code].join('\n') },
+  ]);
+  for (const columns of [80, 120]) {
+    assert.ok(brokenLines(wrapWords(reply, columns - 2).join('\n')) > 0);
+    const screen = terminalScreen(columns);
+    for (const width of [columns, undefined]) {
+      const reflowed = terminalConversation(screen, 'claude', width);
+      assert.equal(reflowed, expected);
+      assert.equal(brokenLines(reflowed.split('\n').slice(1, 3).join('\n')), 0);
+    }
+  }
+});
+
+test('a word that fits or an indented code row does not join the prior terminal row', () => {
+  const rows = ['● ' + 'a'.repeat(72), '  short continuation',
+    '    nested code stays on its own line', '  [Image 2]'];
+  assert.equal(terminalConversation(rows, 'claude', 80),
+    '> ' + 'a'.repeat(72) + '\n  short continuation\n    nested code stays on its own line\n  [Image 2]');
+});
+
+test('Claude choices still use the original cursor, option and description rows', () => {
+  const screen = [...terminalScreen(80).slice(0, -2), 'Choose a sample report', '❯ 1. Summary',
+    '     Includes the source totals.', '  2. Detail', '     Includes each entry.',
+    'Enter to select · Esc to cancel'];
+  const before = parseChoices(screen);
+  assert.deepEqual(before.options, [
+    { value: '1', label: 'Summary', description: 'Includes the source totals.' },
+    { value: '2', label: 'Detail', description: 'Includes each entry.' },
+  ]);
+  terminalConversation(Object.freeze(screen), 'claude', 80);
+  assert.deepEqual(parseChoices(screen), before);
 });
 
 test('nested bullets and two-digit list numbers remain literal in conversation display', () => {

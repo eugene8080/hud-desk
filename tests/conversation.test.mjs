@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, appendFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { transcriptBinding, readTranscript, visibleMessage, visibleClaudeMessage } from '../bridge/conversation.mjs';
+import { transcriptBinding, readTranscript, readTranscriptImageFile, visibleMessage, visibleClaudeMessage,
+  opencodeMessages, piMessages, cursorMessages } from '../bridge/conversation.mjs';
+import { brief, brokenLines, code, numbered, verse, wrapWords } from './fixtures/coding-reflow.mjs';
 
 const binding = { id: '01a187f8-bcde-7550-9ff0-f9ecc8c16ede', cwd: 'D:/dev/example', path: 'example.jsonl' };
 const terminal = { tabId: 'tab', leafId: 'leaf', incarnationId: 'incarnation', worktreeId: 'workspace', worktreePath: binding.cwd, connected: true, agentIdentity: 'codex', executionHostId: 'local' };
@@ -25,6 +27,58 @@ test('reader extracts conversation text without instructions, tools or internal 
   assert.equal(visibleMessage(message('user', '# AGENTS.md instructions for example')), null);
   assert.equal(visibleMessage({ type: 'response_item', payload: { type: 'function_call_output', output: 'Secret tool output' } }), null);
   assert.equal(visibleMessage(message('assistant', 'Visible answer', 'final_answer')).text, 'Visible answer');
+});
+
+test('Coding transcript providers rejoin only user prose', () => {
+  const wrapped = wrapWords(brief, 118).join('\n');
+  assert.ok(brokenLines(wrapped) > 0);
+  const structure = [
+    numbered.join('\n'), code.join('\n'), verse.join('\n'),
+    '    ' + wrapped.replaceAll('\n', '\n    '), '> ' + wrapped.replaceAll('\n', '\n> '),
+    [wrapped.split('\n')[0] + '  ', ...verse].join('\n'),
+    [wrapped.split('\n')[0] + '\\', ...verse].join('\n'),
+    [wrapped.split('\n')[0], 'heading', '======='].join('\n'),
+    '| Report | Notes |\n| --- | --- |\n| Summary | Example |',
+    'A deliberately short line\n' + wrapped,
+  ].join('\n\n');
+  const input = wrapped + '\n\n' + structure;
+  const expected = brief + '\n\n' + structure.replace('A deliberately short line\n' + wrapped,
+    'A deliberately short line\n' + brief);
+  const claude = (role, content) => visibleClaudeMessage({ type: role, message: { role, content } }).text;
+  const opencode = (role, text) => opencodeMessages([{ type: role, data: JSON.stringify(role === 'user' ?
+    { text } : { content: [{ type: 'text', text }] }) }]).messages[0].text;
+  const pi = (role, content) => piMessages([{ type: 'message', id: 'entry', message: { role, content } }]).messages[0].text;
+  const cursor = (role, text) => {
+    const root = Buffer.from([0x0a, 0x20, ...Array(32).fill(1)]);
+    const content = [{ type: 'text', text: role === 'user' ? '<user_query>' + text + '</user_query>' : text }];
+    const blob = Buffer.from(JSON.stringify({ role, content }));
+    return cursorMessages({ latestRootBlobId: 'root' }, id => id === 'root' ? root : blob)[0].text;
+  };
+  const codex = (role, text) => visibleMessage(message(role, text, 'final_answer')).text;
+  for (const read of [claude, codex, opencode, pi, cursor]) {
+    const reflowed = read('user', input);
+    assert.equal(reflowed, expected);
+    assert.equal(brokenLines(reflowed.split('\n\n')[0]), 0);
+    assert.equal(read('assistant', input), input);
+  }
+});
+
+test('reflow keeps pasted images on their original numbered rows', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-reflow-images-'));
+  const path = join(dir, 'session.jsonl');
+  try {
+    const prompt = message('user', wrapWords(brief, 118).join('\n'));
+    const images = [Buffer.from('synthetic first image'), Buffer.from('synthetic second image')];
+    for (const image of images) prompt.payload.content.push({
+      type: 'input_image', image_url: 'data:image/png;base64,' + image.toString('base64'),
+    });
+    const records = [{ type: 'session_meta', payload: { id: binding.id, cwd: binding.cwd } },
+      prompt, message('assistant', 'Checked.', 'final_answer')];
+    await writeFile(path, records.map(r => JSON.stringify(r)).join('\n') + '\n');
+    const { text } = await readTranscript(path, binding);
+    assert.equal(text, '/ ' + brief + '\n  [Image 1]\n  [Image 2]\n> Checked.');
+    for (const [i, image] of images.entries()) assert.deepEqual(await readTranscriptImageFile(path, binding, i + 1), image);
+  } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
 test('saved history survives compaction, incremental partial writes and concurrent reads', async () => {

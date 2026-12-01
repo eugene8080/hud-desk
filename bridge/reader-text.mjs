@@ -1,10 +1,13 @@
+import { canJoinProse, joinSoftLines, reflowProse, trimBlankRows } from './unwrap-text.mjs';
+
 // Preserve role boundaries and hanging indentation without spacer rows between turns.
 // Preserve explicit paragraph/code line breaks. Native text uses a proportional
 // font, so a fixed character count wastes width and cannot predict visual wraps.
 // Let the native container wrap each original line to its actual pixel width.
-export function formatMessages(messages) {
+export function formatMessages(messages, { preserveIndent = false } = {}) {
   return messages.filter(m => ['user', 'assistant'].includes(m.role) && m.text.trim())
-    .map(m => m.text.trim().split('\n').map((line, i) => `${i ? '  ' : m.role === 'user' ? '/ ' : '> '}${line}`).join('\n'))
+    .map(m => (preserveIndent ? trimBlankRows(m.text) : m.text.trim())
+      .split('\n').map((line, i) => `${i ? '  ' : m.role === 'user' ? '/ ' : '> '}${line}`).join('\n'))
     .join('\n');
 }
 
@@ -86,7 +89,34 @@ export function stripTerminalChrome(lines) {
 // the model/context line and the working directory. The screen does not mark the
 // user's own messages, so every kept line is shown as the agent's.
 const CURSOR_TOOL = /^(?:Read|Reading|Grepped|Grepping|Glob|Globbed|Listed|Searched|Edited|Editing|Wrote|Created|Deleted|Ran|Running|Fetched|Explored|Thought|Thinking|Updated|…|▎)/u;
-export function cursorConversation(lines) {
+const indentOf = line => line.length - line.trimStart().length;
+// Common full-width screen glyphs use two cells. Combining marks and variation
+// selectors occupy no cell of their own.
+const wide = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Emoji_Presentation}\uff01-\uff60\u3000-\u303f]/u;
+const screenWidth = line => [...line].reduce((width, ch) =>
+  width + (/\p{Mark}|\u200d/u.test(ch) ? 0 : wide.test(ch) ? 2 : 1), 0);
+
+function paneColumns(lines, columns) {
+  if (Number.isInteger(columns) && columns > 0) return columns;
+  // Orca usually trims the right padding. The longest visible row is the
+  // lower bound on pane width. Very short captures give too little evidence.
+  const observed = lines.reduce((max, row) => Math.max(max, screenWidth(row.trimEnd())), 0);
+  return observed >= 40 ? observed : 0;
+}
+
+function terminalText(rows, columns) {
+  if (!columns) return rows.map(row => row.text).join('\n');
+  return reflowProse(rows.map(row => row.text), (paragraph, start) =>
+    joinSoftLines(paragraph, (line, next, i) => {
+      const left = rows[start + i], right = rows[start + i + 1];
+      const used = left.indent + screenWidth(line.trimEnd());
+      return left.aligned && right.aligned && !right.startsBlock && left.indent === right.indent &&
+        canJoinProse(line) && used <= columns &&
+        used + 1 + screenWidth(next.match(/^\S+/u)[0]) > columns;
+    })).join('\n');
+}
+
+export function cursorConversation(lines, columns) {
   let end = lines.length;
   const follow = lines.findLastIndex(line => /^\s*→\s/.test(line));
   if (follow >= 0 && follow >= lines.length - 6) end = follow;
@@ -95,20 +125,26 @@ export function cursorConversation(lines) {
   for (const raw of lines.slice(0, end)) {
     const indent = raw.length - raw.trimStart().length;
     const line = raw.trim();
-    if (!line) { mode = mode === 'tool' ? 'tool' : 'none'; continue; }
+    if (!line) {
+      if (mode === 'reply') kept.push({ text: '', indent, aligned: false });
+      mode = mode === 'tool' ? 'tool' : 'none';
+      continue;
+    }
     if (indent <= 3) {
       if (line.startsWith('$ ') || /^(?:Cursor Agent\b|v\d{4}\.|Tip:)/.test(line)) { mode = 'tool'; continue; }
-      kept.push(line);
+      kept.push({ text: raw.slice(indent), indent, aligned: true, startsBlock: mode !== 'reply' });
       mode = 'reply';
     } else if (mode === 'reply' && !CURSOR_TOOL.test(line)) {
-      kept[kept.length - 1] += ' ' + line; // a wrapped reply line or bullet
+      const last = kept.at(-1);
+      if (/^[-*+•]\s/.test(last.text)) last.text += ' ' + line; // Cursor's hanging bullet
+      else kept.push({ text: raw.slice(2), indent: 2, aligned: false });
     } else mode = 'tool';
   }
-  return kept.length ? formatMessages([{ role: 'assistant', text: kept.join('\n') }]) : '';
+  return kept.length ? formatMessages([{ role: 'assistant', text: terminalText(kept, paneColumns(lines, columns)) }]) : '';
 }
 
-export function terminalConversation(lines, provider) {
-  if (provider === 'cursor') return cursorConversation(lines);
+export function terminalConversation(lines, provider, columns) {
+  if (provider === 'cursor') return cursorConversation(lines, columns);
   if (provider === 'openclaude') provider = 'claude'; // Claude Code fork, same screen
   const messages = [];
   let current = null;
@@ -119,19 +155,26 @@ export function terminalConversation(lines, provider) {
   if (!['codex', 'claude'].includes(provider)) return '';
   for (const raw of stripTerminalChrome(lines)) {
     const line = raw.trim();
+    const indent = indentOf(raw);
     if (line === user || line.startsWith(user + ' ')) {
-      const text = line.slice(1).trim();
-      current = text ? { role: 'user', text } : null;
+      const prefix = indent + 2;
+      current = line.length > 1 ? { role: 'user', indent: prefix,
+        rows: [{ text: raw.slice(prefix), indent: prefix, aligned: true }] } : null;
       if (current) messages.push(current);
     } else if (replies.some(reply => line.startsWith(reply + ' '))) {
       const text = line.slice(1).trim();
-      current = tool.test(text) ? null : { role: 'assistant', text };
+      const prefix = indent + 2;
+      current = tool.test(text) ? null : { role: 'assistant', indent: prefix,
+        rows: [{ text: raw.slice(prefix), indent: prefix, aligned: true }] };
       if (current) messages.push(current);
     } else if (/^(?:[└⎿⚠■]|[✻✢✳✶✽∴◐◓◑◒⠁-⣿]\s|─{3,}|\+ Show details|↓ Back to bottom)/u.test(line)) {
       current = null;
     } else if (current) {
-      current.text += '\n' + line;
+      current.rows.push({ text: line ? raw.slice(Math.min(indent, current.indent)) : '',
+        indent, aligned: indent === current.indent });
     }
   }
-  return formatMessages(messages);
+  const width = paneColumns(lines, columns);
+  return formatMessages(messages.map(({ role, rows }) => ({ role, text: terminalText(rows, width) })),
+    { preserveIndent: true });
 }
