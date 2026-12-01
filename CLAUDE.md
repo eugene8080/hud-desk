@@ -76,6 +76,11 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC website LIVE with the 1.0.150 phone pictures: pages run 46659081417 first failed (deploy-pages 'No
+artifacts named github-pages' right after a successful upload; the artifact existed, 391,966 B), re-run of the failed
+job succeeded; live phone-companion/-setup/-ai-chat match site/img/phone byte for byte, sizes 1204/552/639. Worktree
+site-phone retired (.local archived to .local/worktrees/site-phone, junction unlinked, branch deleted).
+
 2026-12-01 UTC site-phone merged (f0b0017): six phone pictures recaptured from 1.0.150 (store fixture --phone, localhost
 only, scripts/phone-shots.py, procedure in docs/website.md): store/screenshots/phone-*.png dark+light and the three
 site/img/phone pictures (width/height, alt text). Coordinator viewed the three site pictures (1.0.150, strip aligned,
