@@ -27,6 +27,7 @@ import { formatReset, RESET_MODES, resetModeLabel, type ResetMode } from './usag
 import { orcaAgents, hermesOffered, codingThreads, originLabel, originToggleRow, nextSessionOrigin, parseSessionOrigin, SESSION_ORIGIN_KEY, workspaceSections, toggleWorkspace, workspaceSummary, type PickerRow, type SessionOrigin } from './filters';
 import { createPhone, type Connection } from './phone';
 import { fitHeader, keyButtonClass, type KeyState } from './phone-header';
+import { createTheme, THEME_KEY } from './theme';
 import { FINE_FONTS, FINE_TILES, fineMenuLabel, fineLabel, compareSampleStart, NATIVE_SIZE, fitMarkdownTables, pixelTableFit, nativeTableFit, type TableFit, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, fineListLayout, fineListBase, fineListTiles, type FineList, type UsagePage, inkByte, nativeTextColor, parseInk, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
 import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, moduleLabel, rangeLabel, offeredModules, nextModule, MENU_HEAD, MENU_COUNT, MENU_LEFT, MENU_RIGHT, MENU_CURSOR, MENU_DOTS, sessionAgentLabel, originAgentLabel, menuNativeText, menuCursorText, nativeRight, glassWidth, compactSessionTitle, compactRow, type GlassModule, type ModulePosition, type SessionColumns } from './session-list';
 import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './coding-read';
@@ -233,6 +234,9 @@ const saveWorkspaces = (hermes: boolean, value: Set<string> | null) =>
 // A glasses change also redraws the phone page's filters.
 const saveActiveWorkspaces = async () => { await saveWorkspaces(hermesView(), activeWorkspaces()); phone?.render(); };
 let phone: ReturnType<typeof createPhone> | null = null;
+// The phone page's Appearance: Light, Dark or System (app/src/theme.ts), set up once the bridge is up.
+let theme: ReturnType<typeof createTheme> | null = null;
+declare const __APP_VERSION__: string;
 
 // A phone change redraws whichever filter-dependent glasses page is showing.
 function refreshGlasses() {
@@ -4357,7 +4361,19 @@ function useLang(saved: string | null | undefined) {
   applyPage();
   showCodeOrigin(parseCode($('code').value));
   showKeyFocus(); // its aria-label, title and hint are not data-i18n texts
+  theme?.render(); // the Appearance card's "Following your phone: ..." line
   layoutHeader(); // new tab names and keyboard word: fit the header row again
+}
+// The page title: the name on its first line, the version under it in small text (D Lens, 2026-12-01).
+// A host without DOM building (the controller tests' stub page) gets the plain heading.
+function showHeading() {
+  const heading = document.getElementById('app-heading');
+  if (!heading) return;
+  if (typeof document.createElement !== 'function' || typeof heading.replaceChildren !== 'function') { heading.textContent = sessionHeading(); return; }
+  const version = document.createElement('span');
+  version.className = 'ver';
+  version.textContent = __APP_VERSION__;
+  heading.replaceChildren('HUD Desk', version);
 }
 
 // Phone Settings language change: redraw the glasses screen that shows
@@ -4380,9 +4396,11 @@ function redrawForLanguage() {
 }
 
 async function main() {
-  document.getElementById('app-heading')!.textContent = sessionHeading();
-  layoutHeader(); // the title now has its version; English until the saved language loads
+  showHeading();
+  layoutHeader(); // the title and its version; English until the saved language loads
   window.addEventListener('resize', layoutHeader); // rotation, or a WebView that changes width
+  // The page font (HD Mono) arrives after the first layout (font-display: swap): fit the row again.
+  if (typeof document.fonts?.ready?.then === 'function') void document.fonts.ready.then(layoutHeader);
   bridge = await waitForEvenAppBridge();
   // 開発用URLからも接続コードと言語だけを読み込む
   const q = new URLSearchParams(location.search);
@@ -4417,6 +4435,14 @@ async function main() {
     } catch { /* Older or corrupt preferences safely restore all workspaces. */ }
   }
   useLang(pref);
+  theme = createTheme({
+    win: typeof window === 'undefined' ? undefined : window,
+    doc: document,
+    load: () => bridge.getLocalStorage(THEME_KEY),
+    save: pref => bridge.setLocalStorage(THEME_KEY, pref),
+    label: (key, arg) => arg === undefined ? tr(key) : tr(key, arg),
+  });
+  void theme.start().catch(e => diag((e as Error).message));
   phone = createPhone({
     aiSupported: () => aiSupported,
     updateAiEngines: applyAiEngines,

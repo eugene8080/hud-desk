@@ -5,88 +5,245 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>HUD Desk</title>
     <style>
-      body { font: 15px/1.5 -apple-system, sans-serif; margin: 0; padding: 12px 12px 24px; background: #111; color: #eee; }
-      label { display: block; margin-top: 12px; font-size: 13px; color: #aaa; }
-      input, select, textarea { width: 100%; box-sizing: border-box; padding: 8px; font-size: 14px; background: #222; color: #eee; border: 1px solid #444; border-radius: 6px; }
-      button:disabled { opacity: .5; }
-      button { margin-top: 14px; padding: 10px 16px; font-size: 15px; border: 0; border-radius: 6px; background: #3a7; color: #fff; }
-      pre { white-space: pre-wrap; word-break: break-all; background: #1b1b1b; padding: 10px; border-radius: 6px; font-size: 12px; }
-      a { color: #7cd; }
-      h3 { margin: 0; font-size: 18px; }
-      h4 { margin: 0; font-size: 15px; }
-      /* Header row (2026-11-30): title left; keyboard button, Home and Settings right, all on one row.
-         app/src/phone-header.ts fitHeader sets the three custom properties and data-word per step;
-         the values here are its step 1 (icon only, full padding), drawn before the script runs. */
-      .top { position: relative; display: flex; align-items: center; justify-content: space-between; column-gap: 8px; margin-bottom: 10px;
-             --tab-pad-x: 12px; --nav-gap: 6px; --title-size: 18px; }
-      .top h3 { flex: none; white-space: nowrap; font-size: var(--title-size); }
-      .tabs { display: flex; flex: none; gap: var(--nav-gap); }
-      .tab { margin: 0; padding: 6px var(--tab-pad-x); font-size: 14px; white-space: nowrap; background: #222; color: #ccc; border: 1px solid #333; }
-      .tab.on { background: #3a7; color: #fff; border-color: #3a7; }
-      .card { background: #1b1b1b; border: 1px solid #2a2a2a; border-radius: 10px; padding: 12px; margin-bottom: 10px; }
-      .status { display: flex; align-items: center; gap: 8px; width: 100%; margin: 0; padding: 10px 12px; background: #222; color: #eee; text-align: left; }
-      .status #conn-text { flex: 1; }
-      .dot { width: 9px; height: 9px; border-radius: 50%; background: #777; flex: none; }
-      .dot.ok { background: #3c6; }
-      .dot.bad { background: #d55; }
-      .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
-      .row > span { color: #ccc; flex: none; }
-      .row select, .row .pick { width: auto; max-width: 60%; margin: 0; }
-      .pick { padding: 8px 10px; font-size: 14px; background: #222; color: #eee; border: 1px solid #444; }
-      #ws-list { margin-top: 8px; border-top: 1px solid #2a2a2a; }
-      .check { display: flex; align-items: center; gap: 10px; margin: 0; padding: 7px 2px; font-size: 15px; color: #eee; }
-      .check input { width: 18px; height: 18px; margin: 0; flex: none; }
-      .section { margin-top: 10px; font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: #888; }
-      .seg { display: flex; background: #222; border-radius: 6px; padding: 2px; }
-      .seg-item { margin: 0; padding: 4px 8px; font-size: 13px; background: transparent; color: #aaa; }
-      .seg-item.on { background: #3a7; color: #fff; }
-      #module-switch { margin-bottom: 10px; flex-wrap: wrap; }
-      #module-switch .seg-item { flex: 1; min-height: 38px; font-size: 15px; }
-      #ai-settings .ai-provider { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px; padding: 12px 0; }
-      #ai-settings .ai-provider + .ai-provider { border-top: 1px solid #333; }
-      #ai-settings .ai-provider-label { margin: 8px 0 0; color: #eee; font-weight: 600; }
-      #ai-settings .ai-provider-controls { min-width: 0; }
-      #ai-settings .ai-provider-controls > * + * { margin-top: 8px; }
-      #ai-settings .ai-model-row, #ai-settings .ai-key-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-      #ai-settings .ai-model-row > select { flex: 1 1 180px; min-width: 0; text-overflow: ellipsis; }
-      #ai-settings .ai-key-row > input { flex: 1 1 130px; min-width: 0; }
-      #ai-settings .ai-provider-controls .pick { flex: none; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-      #ai-settings .ai-model-row > .pick, #ai-settings .ai-key-row > .pick { margin: 0; }
-      #ai-settings .ai-model-detail { flex: 0 0 100%; min-width: 0; }
-      #ai-settings .ai-model-detail select { margin-top: 6px; }
-      #ai-settings .ai-web-switch { padding-left: 0; font-size: 13px; }
-      #ai-settings .note { overflow-wrap: anywhere; }
-      #mail-label-search { margin: 8px 0; }
-      #mail-label-list .section { margin-bottom: 2px; }
-      .provider { margin-top: 12px; }
-      .provider-name { font-weight: 600; }
-      .limit { margin-top: 4px; }
-      .pct { font-size: 20px; }
-      .muted { color: #999; font-size: 13px; margin: 2px 0; }
-      .bar { height: 4px; background: #333; border-radius: 2px; margin-top: 3px; }
-      .fill { height: 100%; background: #3a7; border-radius: 2px; }
-      .note { color: #888; font-size: 12px; margin: 10px 0 0; }
-      #usage-refresh { margin-top: 12px; padding: 6px 12px; font-size: 13px; background: #333; }
-      /* Reader documents (2026-11-30): one row per document, its actions as small buttons. */
-      #docs-list .doc { padding: 8px 0; border-top: 1px solid #2a2a2a; }
-      #docs-list .doc-title { overflow-wrap: anywhere; }
-      #docs-list .doc-title.unread { font-weight: 600; }
-      /* A title is a button that opens the document on the glasses (2026-11-30). */
-      #docs-list .doc-open { display: block; width: 100%; background: none; border: 0; padding: 0; margin: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
-      .doc-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-      .doc-actions button { margin: 6px 0 0; padding: 6px 10px; font-size: 13px; background: #333; }
-      .doc-actions button.doc-confirm { background: #3a7; }
-      #docs-status { overflow-wrap: anywhere; }
-      /* Keyboard button: a tab in the header row (classes 'tab key', plus 'on' while keys arrive), so
-         it is the unselected tab's grey until keys arrive and the selected tab's green while they do.
-         The icon follows the text colour; the word shows only where the row has room for it. */
-      #key-focus { display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
+      /* Phone page in the D Lens style (Eugene, 2026-12-01: "lets use D Lens with these settings. but i
+         want the light/dark/system choice in the app so the user can choose"). Tokens from his export of
+         the style lab (design/style-lab): dark and light, compact, Lens green, HD Mono (IBM Plex Mono,
+         subset and renamed) for headings at 650 and body at 400.
+         Rules (tests/phone-style.test.mjs checks them): four text sizes (--s1..--s4); spacing from 4, 8,
+         12, 16, 24; every tap target at least 44 px; a segmented control for 2-4 choices; 20 px chevrons;
+         one card header style; text at WCAG AA (4.5:1) in both themes, controls and icons 3:1.
+         Theme: html[data-theme] is "dark" or "light", set by app/src/theme.ts (Appearance in Settings:
+         Light, Dark or System; the inline script in <head> sets it before the first paint). */
+      @font-face {
+        font-family: "HD Mono";
+        src: url("./src/fonts/hd-mono.woff2") format("woff2");
+        font-weight: 400 650;
+        font-style: normal;
+        font-display: swap;
+      }
+      :root {
+        color-scheme: dark;
+        --bg: #000000; --surface: #161616; --surface-2: #262626; --line: #2a2a2a; --ctl-line: #7a7a7a;
+        --text: #f2f2f2; --muted: #a8a8a8; --accent: #5fd38d; --accent-ink: #000000; --accent-2: #5fd38d;
+        --ok: #38d26f; --bad: #ff5f56; --warn: #ffb000;
+        --chip-bg: #000000; --chip-ink: #00ff00; --chip-line: #2f5f2f;
+        /* Text in the state colours: the fills above are bright enough on dark. */
+        --bad-text: #ff5f56; --warn-text: #ffb000;
+        /* A selected segment or tab: the accent filled, its ink on it. */
+        --sel-bg: var(--accent); --sel-ink: var(--accent-ink);
+        /* 20 px chevrons drawn as masks (any colour), and the select's down chevron in the muted colour. */
+        --chev-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M7.5 4.5 13 10l-5.5 5.5' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+        --chev-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M4.5 7.5 10 13l5.5-5.5' fill='none' stroke='%23a8a8a8' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+        --font-head: "HD Mono", "Roboto Mono", "Droid Sans Mono", ui-monospace, monospace;
+        --font-body: "HD Mono", "Roboto Mono", "Droid Sans Mono", ui-monospace, monospace;
+        --head-weight: 650;
+        /* The four text sizes, and the roles that use them. */
+        --s1: 12px; --s2: 14.5px; --s3: 17.5px; --s4: 21.5px;
+        --card-title: var(--s3); --readout: var(--s3);
+        /* Spacing (compact) and shape. */
+        --side: 12px; --pad: 12px; --gap: 8px; --row: 44px; --tap: 44px; --r: 14px; --r-ctl: 8px;
+      }
+      html[data-theme="light"] {
+        color-scheme: light;
+        --bg: #f2f2f0; --surface: #ffffff; --surface-2: #ebebea; --line: #e2e2e0; --ctl-line: #8a8a88;
+        --text: #121212; --muted: #5b5b59; --accent: #0d6b3b; --accent-ink: #ffffff; --accent-2: #0d6b3b;
+        --ok: #129a4a; --bad: #ff5f56; --warn: #ffb000;
+        --chip-bg: #e6f3ea; --chip-ink: #0b5a2b; --chip-line: #c6e2cf;
+        /* On white the fills are under 3:1, so text in a state colour uses darker shades. */
+        --bad-text: #b3261e; --warn-text: #8a5300;
+        /* Light selection: a soft tint of the accent with accent text, no solid block. */
+        --sel-bg: color-mix(in srgb, var(--accent) 13%, #ffffff); --sel-ink: var(--accent);
+        --chev-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M4.5 7.5 10 13l5.5-5.5' fill='none' stroke='%235b5b59' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+      }
+      *, *::before, *::after { box-sizing: border-box; }
+      body {
+        margin: 0; padding: 12px var(--side) 24px; background: var(--bg); color: var(--text);
+        font: 400 var(--s2)/1.4 var(--font-body); -webkit-text-size-adjust: 100%;
+      }
+      :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+      a { color: var(--accent); text-underline-offset: 3px; }
+      code { font-family: var(--font-body); font-size: 1em; }
+      h3, h4, h5, p { margin: 0; }
+      h4 { font-family: var(--font-head); font-weight: var(--head-weight); font-size: var(--card-title); line-height: 1.25; }
+      label { display: block; margin-top: 12px; font-size: var(--s1); color: var(--muted); }
+      input, select, textarea {
+        width: 100%; min-height: var(--tap); padding: 8px 12px; margin-top: 4px;
+        font: inherit; font-size: var(--s2); color: var(--text);
+        background: var(--surface-2); border: 1px solid var(--ctl-line); border-radius: var(--r-ctl);
+      }
+      textarea { line-height: 1.4; resize: vertical; }
+      input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
+      select {
+        appearance: none; -webkit-appearance: none; padding-right: 40px; text-overflow: ellipsis;
+        background: var(--surface-2) var(--chev-down) no-repeat right 10px center / 20px 20px;
+      }
+      /* Buttons: the accent filled (the main action of a card); .pick and the small ones are quiet. */
+      button {
+        min-height: var(--tap); min-width: var(--tap); margin-top: 12px; padding: 0 16px;
+        font: inherit; font-size: var(--s2); font-weight: 600; color: var(--accent-ink);
+        background: var(--accent); border: 0; border-radius: 999px; cursor: pointer;
+      }
+      button:disabled { opacity: .5; cursor: default; }
+      button.sec, .pick, #usage-refresh, .doc-actions button {
+        color: var(--text); background: var(--surface-2); font-weight: 500;
+      }
+      pre {
+        white-space: pre-wrap; word-break: break-all; margin: 8px 0 0; padding: 12px; border-radius: var(--r-ctl);
+        background: var(--surface-2); font: var(--s1)/1.45 var(--font-body);
+      }
+      details { margin-top: 12px; }
+      summary { min-height: var(--tap); display: flex; align-items: center; justify-content: space-between; gap: 8px; list-style: none;
+        font-family: var(--font-head); font-weight: var(--head-weight); cursor: pointer; }
+      summary::-webkit-details-marker { display: none; }
+      /* The same 20 px chevron as the connection row: right when closed, down when open. */
+      summary::after { content: ""; flex: none; width: 20px; height: 20px; background: var(--muted);
+        -webkit-mask: var(--chev-right) center / 20px 20px no-repeat; mask: var(--chev-right) center / 20px 20px no-repeat; transition: transform .15s ease; }
+      details[open] > summary::after { transform: rotate(90deg); }
+      @media (prefers-reduced-motion: reduce) { summary::after { transition: none; } }
+      details ol, details ul { margin: 4px 0 0; padding-left: 20px; }
+      details li + li { margin-top: 4px; }
+
+      /* ---- Header: title and version left; keyboard, Home and Settings right ------------------------
+         app/src/phone-header.ts fitHeader sets the three custom properties and data-word per step; the
+         values here are its step 1 (icon only, full padding), drawn before the script runs. */
+      .top { position: relative; display: flex; align-items: center; justify-content: space-between; column-gap: 8px; min-height: var(--tap); margin-bottom: var(--gap);
+             --tab-pad-x: 12px; --nav-gap: 8px; --title-size: 21.5px; }
+      .top h3 { flex: none; white-space: nowrap; display: flex; flex-direction: column; font-family: var(--font-head); font-weight: var(--head-weight); font-size: var(--title-size); line-height: 1.1; }
+      .top h3 .ver { font-family: var(--font-body); font-weight: 400; font-size: var(--s1); line-height: 1.3; color: var(--muted); }
+      .tabs { display: flex; flex: none; align-items: center; gap: var(--nav-gap); }
+      .nav-seg { display: inline-flex; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); }
+      .tab {
+        margin: 0; min-height: var(--tap); padding: 0 var(--tab-pad-x); font-size: var(--s2); font-weight: 500; white-space: nowrap;
+        color: var(--muted); background: transparent; background-clip: padding-box; border: 3px solid transparent; border-radius: 999px;
+      }
+      .tab.on { color: var(--sel-ink); background-color: var(--sel-bg); font-weight: 600; }
+      /* Keyboard button: a round icon button (the tab classes 'tab key', plus 'on' while keys arrive):
+         quiet while off or armed, the accent filled while keys arrive. The word shows where it fits. */
+      .tab.key { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: var(--tap); border: 1px solid var(--line); background: var(--surface); color: var(--text); }
+      .tab.key.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
       #key-focus svg { flex: none; width: 18px; height: 12px; }
       .top[data-word="off"] .key-word { display: none; }
-      /* The state's hint under the header's right end, over the page (nothing below moves): while armed
-         ('press any key'), and for a few seconds once keys arrive ('tap again if keys stop'). */
-      .key-hint { position: absolute; top: calc(100% + 4px); right: 0; z-index: 5; max-width: 100%; box-sizing: border-box; margin: 0; padding: 6px 10px; font-size: 13px; line-height: 1.35; color: #eee; background: #2a2a2a; border: 1px solid #444; border-radius: 6px; pointer-events: none; }
+      .top[data-word="off"] .tab.key { padding: 0; }
+      /* The keyboard state's hint under the header's right end, over the page (nothing below moves). */
+      .key-hint {
+        position: absolute; top: calc(100% + 4px); right: 0; z-index: 5; max-width: 100%; margin: 0; padding: 8px 12px;
+        font-size: var(--s1); line-height: 1.4; color: var(--text); background: var(--surface-2);
+        border: 1px solid var(--ctl-line); border-radius: var(--r-ctl); pointer-events: none;
+      }
+
+      /* ---- Cards ------------------------------------------------------------------------------------ */
+      .card { background: var(--surface); border-radius: var(--r); padding: var(--pad); margin-bottom: var(--gap); }
+      .card > h4:first-child, .card > section > h4:first-child { margin-bottom: 4px; }
+      .card > p + p { margin-top: 8px; }
+      .card > label:first-child { margin-top: 0; }
+      /* The connection row: a disclosure (dot, state, chevron). */
+      .status {
+        display: flex; align-items: center; gap: 12px; width: 100%; min-height: var(--row); margin: 0; padding: 0;
+        color: var(--text); background: none; font-weight: 400; text-align: left; border-radius: var(--r-ctl);
+      }
+      .status #conn-text { flex: 1; min-width: 0; }
+      .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ctl-line); flex: none; }
+      .dot.ok { background: var(--ok); }
+      .dot.bad { background: var(--bad); }
+      /* 20 px chevrons: › on a disclosure (turned down when open), on the row's right end. */
+      .chev { flex: none; width: 20px; height: 20px; background: var(--muted);
+        -webkit-mask: var(--chev-right) center / 20px 20px no-repeat; mask: var(--chev-right) center / 20px 20px no-repeat; transition: transform .15s ease; }
+      [aria-expanded="true"] > .chev { transform: rotate(90deg); }
+      @media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
+
+      /* ---- Rows: a label and its control; a control wraps under its label when they do not fit -------- */
+      .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; min-height: var(--row); padding: 4px 0; }
+      .row + .row, .card > p + .row, #filters-card > h4 + .row { border-top: 1px solid var(--line); }
+      .row > span { flex: 1 1 auto; min-width: 0; }
+      .row select, .row .pick { flex: 0 1 auto; width: auto; max-width: 100%; min-width: 0; margin: 0; }
+      /* A segmented control under its label, the full width. */
+      .row > .seg { flex: 1 1 100%; }
+      .pick { display: inline-flex; align-items: center; gap: 8px; padding: 0 12px 0 16px; text-align: left; }
+      .pick.chevron::after { content: ""; flex: none; width: 20px; height: 20px; background: var(--muted);
+        -webkit-mask: var(--chev-right) center / 20px 20px no-repeat; mask: var(--chev-right) center / 20px 20px no-repeat; transform: rotate(90deg); transition: transform .15s ease; }
+      .pick.chevron[aria-expanded="true"]::after { transform: rotate(-90deg); }
+      #ws-list { margin-top: 4px; border-top: 1px solid var(--line); }
+      /* Check and radio rows: 22 px boxes in the accent, the whole row tappable. Switches (role=switch). */
+      .check { display: flex; align-items: center; gap: 12px; min-height: var(--tap); margin: 0; padding: 4px 0; font-size: var(--s2); color: var(--text); }
+      .check + .check { border-top: 1px solid var(--line); }
+      .check input { width: 22px; height: 22px; min-height: 0; margin: 0; padding: 0; flex: none; accent-color: var(--accent); }
+      .check input[role="switch"] {
+        appearance: none; -webkit-appearance: none; order: 2; margin-left: auto; width: 48px; height: 28px; border-radius: 14px;
+        border: 1px solid var(--ctl-line);
+        background: radial-gradient(circle at 13px 50%, var(--muted) 9px, transparent 10px), var(--surface-2);
+      }
+      .check input[role="switch"]:checked {
+        border-color: var(--accent);
+        background: radial-gradient(circle at calc(100% - 13px) 50%, var(--accent-ink) 9px, transparent 10px), var(--accent);
+      }
+      .section { margin: 12px 0 4px; font-family: var(--font-head); font-weight: var(--head-weight); font-size: var(--s1); color: var(--muted); }
+
+      /* ---- Segmented controls (2-4 choices) and the module tabs (five: they may wrap) ---------------- */
+      .seg { display: flex; padding: 0; gap: 0; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); }
+      html[data-theme="light"] .seg { background: var(--surface); }
+      .seg-item {
+        flex: 1 1 auto; margin: 0; min-height: var(--tap); min-width: var(--tap); padding: 0 8px; font-size: var(--s2); font-weight: 500; white-space: nowrap;
+        color: var(--muted); background: transparent; background-clip: padding-box; border: 3px solid transparent; border-radius: 999px;
+      }
+      .seg-item.on { color: var(--sel-ink); background-color: var(--sel-bg); font-weight: 600; }
+      /* The five module tabs in one row at 360 px in every language (tests/phone-style.test.mjs): small
+         text, a 2 px inset and 3 px padding; they wrap only if a phone font draws wider than HD Mono. */
+      #module-switch { flex-wrap: wrap; margin-bottom: var(--gap); }
+      #module-switch .seg-item { flex: 1 1 auto; padding: 0 3px; border-width: 2px; font-size: var(--s1); }
+
+      /* ---- AI Chat: one section per engine; the name left, its controls right ------------------------ */
+      #ai-settings .ai-provider { display: grid; grid-template-columns: 11ch minmax(0, 1fr); gap: 8px; padding: 12px 0; }
+      #ai-settings .ai-provider + .ai-provider { border-top: 1px solid var(--line); }
+      #ai-settings .ai-provider-label { margin: 12px 0 0; color: var(--text); font-size: var(--s2); font-family: var(--font-head); font-weight: var(--head-weight); }
+      #ai-settings .ai-provider-controls { min-width: 0; }
+      #ai-settings .ai-provider-controls > * + * { margin-top: 8px; }
+      #ai-settings .ai-model-row, #ai-settings .ai-key-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+      #ai-settings .ai-model-row > select { flex: 1 1 180px; min-width: 0; margin: 0; }
+      #ai-settings .ai-key-row > input { flex: 1 1 130px; min-width: 0; margin: 0; }
+      #ai-settings .ai-provider-controls .pick { flex: none; max-width: 100%; margin: 0; white-space: normal; overflow-wrap: anywhere; }
+      #ai-settings .ai-model-detail { flex: 0 0 100%; min-width: 0; }
+      #ai-settings .ai-model-detail select { margin-top: 8px; }
+      #ai-settings .ai-web-switch { padding: 0; }
+      #ai-settings .note { overflow-wrap: anywhere; }
+      #mail-label-search { margin: 8px 0; }
+      #mail-label-list .section { margin-bottom: 0; }
+
+      /* ---- Usage ------------------------------------------------------------------------------------- */
+      .provider { margin-top: 12px; }
+      .provider-name { font-weight: 600; }
+      .limit { display: flex; align-items: baseline; gap: 8px; margin-top: 4px; }
+      .pct { min-width: 3.2em; font-family: var(--font-head); font-weight: var(--head-weight); font-size: var(--readout); font-variant-numeric: tabular-nums; }
+      .muted { color: var(--muted); font-size: var(--s1); margin: 4px 0; }
+      .bar { height: 6px; background: var(--surface-2); border-radius: 3px; margin-top: 4px; overflow: hidden; }
+      .fill { height: 100%; background: var(--accent); border-radius: 3px; }
+      .note { color: var(--muted); font-size: var(--s1); line-height: 1.45; margin: 8px 0 0; }
+      #usage-refresh { margin-top: 12px; }
+
+      /* ---- Reader documents: one row per document, its actions as small buttons --------------------- */
+      #docs-list .doc { padding: 8px 0; border-top: 1px solid var(--line); }
+      #docs-list .doc-title { overflow-wrap: anywhere; }
+      #docs-list .doc-title.unread { font-weight: 650; }
+      /* A title is a button that opens the document on the glasses (2026-11-30). */
+      #docs-list .doc-open { display: block; width: 100%; min-height: var(--tap); margin: 0; padding: 0; color: inherit; background: none; font: inherit; font-weight: 400; text-align: left; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; border-radius: var(--r-ctl); }
+      .doc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+      .doc-actions button { margin: 8px 0 0; padding: 0 12px; font-size: var(--s1); }
+      .doc-actions button.doc-confirm { color: var(--accent-ink); background: var(--accent); font-weight: 600; }
+      #docs-status { overflow-wrap: anywhere; }
+
+      /* ---- Appearance (Settings, first card): Light, Dark, System ----------------------------------- */
+      #theme-switch { margin-top: 8px; }
     </style>
+    <!-- The theme before the first paint (app/src/theme.ts takes over once the page runs): the cached
+         Appearance choice, else what the WebView reports for the phone's light or dark setting (dark
+         unless it reports light). -->
+    <script>
+      (function () {
+        var pref = 'system';
+        try { pref = localStorage.getItem('hd-theme') || 'system'; } catch (e) { /* no storage: System */ }
+        var light = pref === 'light' || (pref !== 'dark' && !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches));
+        document.documentElement.setAttribute('data-theme', light ? 'light' : 'dark');
+      })();
+    </script>
   </head>
   <body>
     <header class="top" id="app-header" data-word="off">
@@ -97,15 +254,17 @@
              Even app's page only after a tap on it; this button is that tap, on every page of the phone
              app. main.ts sets its classes, aria-label and title per state; the word is data-i18n. -->
         <button type="button" id="key-focus" class="tab key" data-state="off" aria-label="Enable BT keyboard" title="Enable BT keyboard"><svg viewBox="0 0 18 12" aria-hidden="true" focusable="false"><rect x="0.75" y="0.75" width="16.5" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><g fill="currentColor"><rect x="3" y="3" width="2" height="1.75"/><rect x="6.33" y="3" width="2" height="1.75"/><rect x="9.67" y="3" width="2" height="1.75"/><rect x="13" y="3" width="2" height="1.75"/><rect x="4.5" y="5.6" width="2" height="1.75"/><rect x="8" y="5.6" width="2" height="1.75"/><rect x="11.5" y="5.6" width="2" height="1.75"/><rect x="5" y="8.2" width="8" height="1.4"/></g></svg><span class="key-word" data-i18n="keyFocusShort">Keyboard</span></button>
-        <button type="button" id="tab-home" class="tab on" data-i18n="tabHome">Home</button>
-        <button type="button" id="tab-settings" class="tab" data-i18n="tabSettings">Settings</button>
+        <span class="nav-seg">
+          <button type="button" id="tab-home" class="tab on" data-i18n="tabHome">Home</button>
+          <button type="button" id="tab-settings" class="tab" data-i18n="tabSettings">Settings</button>
+        </span>
       </nav>
       <p id="key-hint" class="key-hint" role="status" hidden></p>
     </header>
     <main id="page-home">
       <div class="seg" id="module-switch" role="group" aria-label="Module" data-i18n-aria="moduleSelect" hidden></div>
       <section class="card">
-        <button type="button" id="conn-toggle" class="status"><span id="conn-dot" class="dot"></span><span id="conn-text" data-i18n="connConnecting">Connecting…</span><span id="conn-chevron">▾</span></button>
+        <button type="button" id="conn-toggle" class="status" aria-expanded="false"><span id="conn-dot" class="dot"></span><span id="conn-text" data-i18n="connConnecting">Connecting…</span><span id="conn-chevron" class="chev" aria-hidden="true"></span></button>
         <div id="conn-body" hidden>
           <form id="conn">
             <label data-i18n="codeLabel"></label>
@@ -114,7 +273,7 @@
             <label data-i18n="addressLabel"></label>
             <input id="bridge-origin" placeholder="https://your-pc.your-tailnet.ts.net:8443" autocomplete="off" inputmode="url" />
             <button type="submit" data-i18n="save"></button>
-            <button type="button" id="demo" data-i18n="tryDemo" style="background:#555"></button>
+            <button type="button" id="demo" class="sec" data-i18n="tryDemo"></button>
           </form>
         </div>
       </section>
@@ -185,12 +344,12 @@
         <h4 data-i18n="filtersTitle">Filters</h4>
         <div class="row"><span data-i18n="sessionsLabel">Sessions</span><div class="seg" id="origin-filter" role="group" aria-label="Sessions" data-i18n-aria="sessionsLabel"></div></div>
         <div class="row"><span data-i18n="filterAgent">Filter by Agent</span><select id="agent-filter" aria-label="Filter by Agent" data-i18n-aria="filterAgent"></select></div>
-        <div class="row"><span id="ws-label">Filter by Workspace</span><button type="button" id="ws-toggle" class="pick">All workspaces ▾</button></div>
+        <div class="row"><span id="ws-label">Filter by Workspace</span><button type="button" id="ws-toggle" class="pick chevron" aria-expanded="false">All workspaces</button></div>
         <div id="ws-list" hidden></div>
         <p class="note" data-i18n="filtersNote">Shared with the glasses session list.</p>
       </section>
       <section class="card" id="usage-card" hidden>
-        <div class="row" style="margin-top:0"><h4 data-i18n="usageTitle">Usage</h4><div class="seg" id="reset-mode" role="group" aria-label="Reset time" data-i18n-aria="resetTimeAria"></div></div>
+        <div class="row"><h4 data-i18n="usageTitle">Usage</h4><div class="seg" id="reset-mode" role="group" aria-label="Reset time" data-i18n-aria="resetTimeAria"></div></div>
         <div id="usage-body"></div>
         <button type="button" id="usage-refresh" data-i18n="refresh">Refresh</button>
       </section>
@@ -221,6 +380,18 @@
       </section>
     </main>
     <main id="page-settings" hidden>
+      <!-- Appearance (Eugene, 2026-12-01: "i want the light/dark/system choice in the app so the user can
+           choose"): saved on the phone, System by default; app/src/theme.ts applies it and follows the
+           phone's setting while System is chosen. -->
+      <section class="card" id="appearance-card" aria-labelledby="appearance-title">
+        <h4 id="appearance-title" data-i18n="appearanceTitle">Appearance</h4>
+        <div class="seg" id="theme-switch" role="group" aria-labelledby="appearance-title">
+          <button type="button" class="seg-item" data-theme-pref="light" data-i18n="themeLight">Light</button>
+          <button type="button" class="seg-item" data-theme-pref="dark" data-i18n="themeDark">Dark</button>
+          <button type="button" class="seg-item" data-theme-pref="system" data-i18n="themeSystem">System</button>
+        </div>
+        <p class="note" id="theme-note" role="status"></p>
+      </section>
       <!-- The glasses reader's display (Eugene, 2026-11-29): the same Font, Background (with Halo) and
            App Brightness as the reader's long-press menu; a change on either screen shows on both.
            Menu font (2026-11-30): the module lists' own font, as their long-press menu sets it.
@@ -230,7 +401,7 @@
         <div class="row"><span data-i18n="menuFontLabel">Menu font</span><select id="menu-font" aria-label="Menu font" data-i18n-aria="menuFontLabel"></select></div>
         <div class="row"><span data-i18n="readerFontLabel">Reader font</span><select id="reader-font" aria-label="Reader font" data-i18n-aria="readerFontLabel"></select></div>
         <div class="row"><span data-i18n="readerBackgroundLabel">Background</span><select id="reader-background" aria-label="Background" data-i18n-aria="readerBackgroundLabel"></select></div>
-        <label class="check"><input type="checkbox" id="reader-halo"><span data-i18n="readerHaloLabel">Halo: dark edge around letters</span></label>
+        <label class="check"><input type="checkbox" role="switch" id="reader-halo"><span data-i18n="readerHaloLabel">Halo: dark edge around letters</span></label>
         <div class="row"><span data-i18n="readerInkLabel">App brightness</span><select id="reader-ink" aria-label="App brightness" data-i18n-aria="readerInkLabel"></select></div>
         <p class="note" data-i18n="readerSettingsNote">The same choices as the long-press menus on the glasses: Menu font in the lists' menu, the others in the reader's. Background and Halo apply to the pixel fonts.</p>
       </section>
@@ -255,12 +426,12 @@
         <p data-i18n="pageIntro"></p>
         <p data-i18n="settingsVoiceNote">In a conversation, hold to talk and release to review. Click to send or double-click to cancel. Double-click while recording to cancel.</p>
         <details open>
-          <summary style="font-weight:bold" data-i18n="setupTitle"></summary>
-          <ol style="padding-left:20px;font-size:14px" data-i18n="setupSteps"></ol>
+          <summary data-i18n="setupTitle"></summary>
+          <ol data-i18n="setupSteps"></ol>
         </details>
         <details>
-          <summary style="font-weight:bold" data-i18n="opsTitle"></summary>
-          <ul style="padding-left:20px;font-size:14px" data-i18n="opsList"></ul>
+          <summary data-i18n="opsTitle"></summary>
+          <ul data-i18n="opsList"></ul>
         </details>
       </section>
       <section class="card">

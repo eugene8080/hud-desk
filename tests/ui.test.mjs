@@ -42,6 +42,10 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/compose.t
 // skips it); the keyboard button's classes come from it.
 const phoneHeaderExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/phone-header.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: phoneHeaderExports });
+// The phone page's Appearance (Light, Dark, System): the real module; on the stub page it has no
+// document parts to change, and it reads and saves its choice through the stub bridge.
+const themeExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/theme.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: themeExports });
 const codingReadExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/coding-read.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: codingReadExports });
 const listExports = {};
@@ -148,6 +152,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './filters': filterExports,
     './compose': composeExports,
     './phone-header': phoneHeaderExports,
+    './theme': themeExports,
     './fine-text': fineExports,
     // The phone page is DOM-only and checked in a browser preview; the glasses tests see a no-op.
     './phone': { createPhone: deps => { phoneDeps = deps; return { connection: c => phoneCalls.push(['connection', c.state]), load() {}, render: () => phoneCalls.push(['render']), retranslate: () => phoneCalls.push(['retranslate']), refreshLabels() {}, refreshDocs: () => phoneCalls.push(['refreshDocs']) }; } },

@@ -283,6 +283,11 @@ export const ko: Record<Key, string> = {
   // Phone page.
   tabHome: '홈',
   tabSettings: '설정',
+  appearanceTitle: '화면 모드',
+  themeLight: '라이트',
+  themeDark: '다크',
+  themeSystem: '시스템',
+  themeFollowing: '휴대폰 설정 따름: {0}',
   filtersTitle: '필터',
   filtersNote: '글래스의 세션 목록과 함께 사용됩니다.',
   resetTimeAria: '초기화 시간',

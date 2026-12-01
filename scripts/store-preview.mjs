@@ -497,7 +497,8 @@ const answerKeys = response => {
 // --phone (store refresh 2026-11-30): the same sample data for the phone page in an ordinary browser, with
 // the Even Hub SDK replaced by scripts/phone-preview-sdk.ts (as scripts/phone-preview.mjs does), on 8797.
 const phone = process.argv.includes('--phone');
-const port = phone ? 8797 : 8792;
+// STORE_PREVIEW_PORT: another port when the usual one is taken (2026-12-01: 8797 served the website).
+const port = Number(process.env.STORE_PREVIEW_PORT) || (phone ? 8797 : 8792);
 const server = await createServer({
   root: fileURLToPath(new URL('../app/', import.meta.url)), configFile: false,
   define: { __BRIDGE_ORIGIN__: '""', __APP_VERSION__: JSON.stringify(version) },
