@@ -1,0 +1,49 @@
+name: Feature request
+description: An idea or a change you would like in HUD Desk.
+title: "[Idea]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas are welcome. Issues on this repository are public, so please leave out private data
+        (mail or chat content, names, keys, tokens, pairing codes).
+  - type: dropdown
+    id: module
+    attributes:
+      label: Which part of HUD Desk?
+      options:
+        - Coding
+        - Email
+        - Messaging
+        - Reader
+        - AI Chat
+        - Pictures
+        - Keyboard
+        - Display (fonts, backgrounds, brightness)
+        - Phone page / settings
+        - Setup or pairing
+        - Something new
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+      description: The task or situation, in your own words. What gets in the way today?
+      placeholder: When I read long newsletters on the glasses, I would like to ...
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it work?
+      description: Your idea for the glasses and the phone page. Rough is fine.
+    validations:
+      required: false
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Anything you tried instead?
+    validations:
+      required: false
