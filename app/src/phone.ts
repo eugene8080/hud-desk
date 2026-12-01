@@ -117,6 +117,10 @@ export const DOCS_POLL_MS = 20_000, DOCS_CONVERTING_MS = 3000;
 // Dictionary keys, looked up at render time so a language change applies at once.
 // The style lab's words for the reset modes (PC time / Phone time / Time left); the glasses keep their own.
 const MODE_LABEL: Record<ResetMode, Key> = { computer: 'resetPc', phone: 'resetPhone', absolute: 'resetLeft' };
+const MAIL_SETUP: Readonly<Record<string, Key>> = {
+  gmail: 'mailAddGmail', yahoo: 'mailAddYahoo', icloud: 'mailAddIcloud',
+  aol: 'mailAddAol', fastmail: 'mailAddFastmail', imap: 'mailAddImap',
+};
 // The module tabs' icons (style lab; inline SVG in the text colour, static markup).
 const MODULE_ICON: Record<GlassModule, string> = {
   coding: '<path d="M4 6l6 6-6 6"/><path d="M12 18h8"/>',
@@ -786,13 +790,54 @@ export function createPhone(deps: PhoneDeps) {
   }
 
   // ---- Settings cards that follow the bridge: Email accounts, Messaging networks ----
+  const mailProvider = byId<HTMLSelectElement>('mail-add-provider');
+  const mailCommand = byId('mail-add-command');
+  const mailCopyStatus = byId('mail-add-status');
+  let mailCopyResult: Key | undefined;
+  function renderMailSetup() {
+    const provider = Object.hasOwn(MAIL_SETUP, mailProvider.value) ? mailProvider.value : 'gmail';
+    byId('mail-add-provider-note').textContent = tr(MAIL_SETUP[provider]);
+    const command = 'npm run mail:connect -- --provider ' + provider + ' --account ' + provider;
+    if (mailCommand.textContent !== command) mailCommand.textContent = command;
+    mailCopyStatus.textContent = mailCopyResult ? tr(mailCopyResult) : '';
+  }
+  mailProvider.addEventListener('change', () => {
+    mailCopyResult = undefined;
+    renderMailSetup();
+  });
+  byId('mail-add-copy').addEventListener('click', async () => {
+    const command = mailCommand.textContent ?? '';
+    const provider = mailProvider.value;
+    let copied = false;
+    try { await navigator.clipboard.writeText(command); copied = true; }
+    catch {
+      if (provider !== mailProvider.value) return;
+      // Older WebViews can copy a selection even when the Clipboard API is unavailable.
+      try {
+        const selection = document.getSelection();
+        const range = document.createRange();
+        range.selectNodeContents(mailCommand);
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+        copied = document.execCommand('copy');
+      } catch { /* The command remains selectable. */ }
+    }
+    if (provider !== mailProvider.value) return;
+    mailCopyResult = copied ? 'mailAddCopied' : 'mailAddCopyFailed';
+    renderMailSetup();
+  });
+
   function renderSettingsCards(usable: boolean, offered: readonly GlassModule[]) {
-    byId('mail-accounts-card').hidden = !usable || !offered.includes('email');
+    // The setup instructions also need to be discoverable before the first mailbox is connected.
+    byId('mail-accounts-card').hidden = !usable;
+    const emailOffered = offered.includes('email');
+    byId('mail-accounts-note').hidden = !emailOffered;
     byId('chat-settings-card').hidden = !usable || !offered.includes('chat');
     if (byId('page-settings').hidden) return;
     if (!byId('mail-accounts-card').hidden) {
+      renderMailSetup();
       renderMailAccounts();
-      if (mailAccounts === null && !mailAccountsLoading) void loadMailAccounts();
+      if (emailOffered && mailAccounts === null && !mailAccountsLoading) void loadMailAccounts();
     }
     if (!byId('chat-settings-card').hidden) {
       renderNetworks();
@@ -818,6 +863,7 @@ export function createPhone(deps: PhoneDeps) {
   // Each mailbox: the address, Gmail or IMAP, its state; the choice is the mailbox the glasses show.
   function renderMailAccounts() {
     const list = byId('mail-accounts-list');
+    if (!deps.modules().offered.includes('email')) { list.replaceChildren(el('p', 'muted', tr('mailNoAccounts'))); return; }
     if (mailAccounts === null) { list.replaceChildren(el('p', 'muted', tr('refreshing'))); return; }
     if (!mailAccounts.length) { list.replaceChildren(el('p', 'muted', mailAccountsError || tr('mailNoAccounts'))); return; }
     const current = deps.mailAccount() ?? mailAccounts[0]?.id;
@@ -825,7 +871,8 @@ export function createPhone(deps: PhoneDeps) {
       const row = choice('mail-settings-account', accountName(account), account.id === current,
         async () => { await deps.selectMailAccount(account.id); renderMailAccounts(); renderMail(); }, providerTag(account));
       const state = el('span', `account-state${account.ok ? '' : ' bad'}`, account.ok ? tr('mailAccountOk')
-        : account.error === 'auth' ? tr('mailNeedsSignIn', account.id) : tr('mailAccountError', account.error || 'network'));
+        : account.error === 'auth' ? account.provider === 'imap' ? tr('mailImapNeedsSignIn', account.id) : tr('mailNeedsSignIn', account.id)
+          : tr('mailAccountError', account.error || 'network'));
       return [row, state];
     }));
   }

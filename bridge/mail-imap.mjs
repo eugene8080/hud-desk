@@ -23,6 +23,11 @@ const hash = value => createHash('sha256').update(value).digest('base64url');
 const labelId = path => /^inbox$/i.test(path) ? 'INBOX' : `f_${hash(path)}`;
 const imapIds = value => String(value ?? '').match(/<[^<>\s]+>/g) ?? [];
 const mailboxPath = (folders, role) => folders.find(folder => folder.specialUse === role)?.path;
+const yahooFamily = host => /^imap\.(?:mail\.)?(?:yahoo|aol)\.com$/i.test(host);
+const YAHOO_ROLES = new Map([
+  ['sent', '\\Sent'], ['draft', '\\Drafts'], ['bulk', '\\Junk'], ['bulk mail', '\\Junk'],
+  ['trash', '\\Trash'], ['archive', '\\Archive'], ['all mail', '\\All'],
+]);
 const dateOf = item => +new Date(item.internalDate ?? 0) || +new Date(item.envelope?.date ?? 0) || 0;
 
 async function passwordFile(account) {
@@ -38,8 +43,8 @@ async function passwordFile(account) {
   }
 }
 
-const newImap = async options => new (await import('imapflow')).ImapFlow(options);
-const newSmtp = async options => (await import('nodemailer')).default.createTransport(options);
+export const newImap = async options => new (await import('imapflow')).ImapFlow(options);
+export const newSmtp = async options => (await import('nodemailer')).default.createTransport(options);
 const parseMime = async source => (await import('mailparser')).simpleParser(source, {
   keepCidLinks: true, skipHtmlToText: true, skipTextToHtml: true,
 });
@@ -47,6 +52,14 @@ const parseMime = async source => (await import('mailparser')).simpleParser(sour
 function tlsOptions({ host, port, tls, username }, address, pass) {
   return { host, port, secure: tls === 'implicit', auth: { user: username ?? address, pass }, logger: false,
     tls: { rejectUnauthorized: true } };
+}
+
+export function mailConnectionOptions(account, protocol, pass) {
+  const options = tlsOptions(account[protocol], account.address, pass);
+  const timeouts = { connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 30_000 };
+  return protocol === 'imap'
+    ? { ...options, ...timeouts, ...(options.secure ? {} : { doSTARTTLS: true }), disableAutoIdle: true }
+    : { ...options, ...timeouts, requireTLS: !options.secure, debug: false };
 }
 
 async function selected(client, path, task, readOnly = true, validity) {
@@ -147,7 +160,17 @@ function flags(item, flag) {
   return item.flags?.has(flag) ?? false;
 }
 
-async function searchUids(client, criteria) {
+async function searchUids(client, criteria, paged = false) {
+  if (paged && client.mailbox.exists > 500) {
+    // Yahoo/AOL can return success with only the newest matches in a large SEARCH.
+    // Bound each search by sequence count, but use stable UIDs for FETCH and STORE.
+    const ids = new Set();
+    for (let end = client.mailbox.exists; end > 0; end -= 500) {
+      const seq = `${Math.max(1, end - 499)}:${end}`;
+      for (const uid of await searchUids(client, { ...criteria, seq })) ids.add(uid);
+    }
+    return [...ids];
+  }
   const uids = await client.search({ ...criteria, deleted: false }, SEARCH_UIDS);
   if (!Array.isArray(uids)) throw network();
   return uids;
@@ -163,9 +186,9 @@ export function structureHasPdf(node, depth = 0) {
   return Array.isArray(node.childNodes) && node.childNodes.some(child => structureHasPdf(child, depth + 1));
 }
 const GOOGLE = { ...META, headers: undefined, threadId: true, labels: true };
-async function readFolder(client, path, gmail, search) {
+async function readFolder(client, path, gmail, search, paged) {
   return selected(client, path, async validity => {
-    const uids = await searchUids(client, search);
+    const uids = await searchUids(client, search, paged);
     const items = [];
     for (let offset = 0; offset < uids.length; offset += 500) {
       for (const wire of await client.fetchAll(uids.slice(offset, offset + 500), gmail ? GOOGLE : META, UID)) {
@@ -187,7 +210,7 @@ function googleLabels(item) {
   return [...(item.labels ?? [])].map(label => /^\\inbox$/i.test(label) ? 'INBOX' : labelId(label));
 }
 
-async function readCatalog(client, folders, gmail, windowDays) {
+async function readCatalog(client, folders, gmail, windowDays, paged) {
   const visible = gmail ? folders.filter(folder => folder.path.toUpperCase() === 'INBOX' ||
     (!folder.specialUse && !/^\[(?:Gmail|GoogleMail)\](?:[/.]|$)/i.test(folder.path)))
     : folders.filter(folder => !VIRTUAL.has(folder.specialUse));
@@ -198,7 +221,7 @@ async function readCatalog(client, folders, gmail, windowDays) {
   if (gmail && !all) throw new MailError('all-mail-unavailable', 502);
   const rows = [];
   for (const path of gmail ? [all] : visible.map(folder => folder.path)) {
-    for (const row of await readFolder(client, path, gmail, gmail ? { gmraw: `{newer_than:${windowDays}d is:unread}` } : {})) {
+    for (const row of await readFolder(client, path, gmail, gmail ? { gmraw: `{newer_than:${windowDays}d is:unread}` } : {}, paged)) {
       rows.push(row);
     }
   }
@@ -248,6 +271,7 @@ export function createImapAccount(account, shared, {
   createClient = newImap, createTransport = newSmtp, credentials = () => passwordFile(account), parse = parseMime,
 } = {}) {
   const { snapshot, windowDays, imaging, fetchRemote, messageWithPictures } = shared;
+  const yahoo = yahooFamily(account.imap.host);
   const selections = new Map(), moves = new Map(), sends = new Map(), recentlyRead = new Map();
   let queue = Promise.resolve();
 
@@ -262,9 +286,7 @@ export function createImapAccount(account, shared, {
   async function withClient(task) {
     let client, connected;
     try {
-      const options = tlsOptions(account.imap, account.address, await credentials());
-      client = await createClient({ ...options, ...(options.secure ? {} : { doSTARTTLS: true }),
-        connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 30_000, disableAutoIdle: true });
+      client = await createClient(mailConnectionOptions(account, 'imap', await credentials()));
       client.on('error', () => {}); // Protocol errors may embed server responses and credentials.
       await client.connect();
       connected = true;
@@ -281,12 +303,18 @@ export function createImapAccount(account, shared, {
   }
 
   async function folders(client, { hidden = false } = {}) {
-    return (await client.list()).filter(folder => !folder.flags?.has('\\Noselect') &&
-      (hidden || !HIDDEN.has(folder.specialUse)));
+    const selectable = (await client.list()).filter(folder =>
+      !folder.flags?.has('\\Noselect') && !folder.flags?.has('\\NonExistent'));
+    const known = new Set(selectable.map(folder => folder.specialUse));
+    const classified = yahoo ? selectable.map(folder => {
+      const role = YAHOO_ROLES.get(folder.path.toLowerCase());
+      return !folder.specialUse && role && !known.has(role) ? { ...folder, specialUse: role } : folder;
+    }) : selectable;
+    return hidden ? classified : classified.filter(folder => !HIDDEN.has(folder.specialUse));
   }
   const health = snapshot(() => run(() => withClient(() => true)));
   const catalog = snapshot(() => run(() => withClient(async (client, gmail) =>
-    readCatalog(client, await folders(client), gmail, windowDays))));
+    readCatalog(client, await folders(client), gmail, windowDays, yahoo))));
   function project(key) {
     return { refresh: catalog.refresh, get ready() { return catalog.ready; }, read: () => catalog.read()?.[key] };
   }
@@ -303,7 +331,7 @@ export function createImapAccount(account, shared, {
       const path = gmail ? data.all : folder.path;
       const result = await selected(client, path, async validity => ({
         validity, hits: new Set(await searchUids(client,
-          gmail ? { gmraw: `newer_than:${windowDays}d (${query})` } : { text: query })),
+          gmail ? { gmraw: `newer_than:${windowDays}d (${query})` } : { text: query }, yahoo)),
       }));
       return new Set([...data.groups.entries()].filter(([, rows]) => rows.some(row =>
         row.path === path && row.validity === result.validity && result.hits.has(row.uid) &&
@@ -328,7 +356,7 @@ export function createImapAccount(account, shared, {
       if (!all || !/^gt_\d{1,20}$/.test(thread)) throw missing();
       return readFolder(client, all, true, { threadId: thread.slice(3) });
     }
-    return (await readCatalog(client, list.filter(folder => !HIDDEN.has(folder.specialUse)), false, windowDays))
+    return (await readCatalog(client, list.filter(folder => !HIDDEN.has(folder.specialUse)), false, windowDays, yahoo))
       .groups.get(thread) ?? [];
   }
   async function messageRows(client, gmail, thread) {
@@ -507,11 +535,10 @@ export function createImapAccount(account, shared, {
       const encoded = draft.mode === 'new' ? await build() :
         await withClient((client, gmail) => build(thread => latest(client, gmail, thread)));
       const raw = Buffer.from(encoded, 'base64url');
-      const options = tlsOptions(account.smtp, account.address, await credentials());
+      const options = mailConnectionOptions(account, 'smtp', await credentials());
       let transport;
       try {
-        transport = await createTransport({ ...options, requireTLS: !options.secure, debug: false,
-          connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 30_000 });
+        transport = await createTransport(options);
       } catch {
         throw network();
       }

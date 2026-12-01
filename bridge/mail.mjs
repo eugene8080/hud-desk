@@ -132,7 +132,7 @@ export function readMailConfig(config, root = ROOT) {
       if (!tokenFile || (client !== undefined && !string(client))) return null;
       accounts.push({ ...identity, tokenFile, oauthClientFile: client === undefined ? undefined : resolve(root, client) });
     } else if (provider === 'imap') {
-      const secretFile = privateFile(account.secretFile);
+      const secretFile = privateFile(account.passwordFile ?? account.secretFile);
       const imap = endpoint(account.imap);
       const smtp = endpoint(account.smtp);
       if (!secretFile || !imap || !smtp || !/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+$/i.test(account.address) ||

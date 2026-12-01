@@ -33,8 +33,9 @@ Completed/superseded release notes: [history](docs/todo-history.md).
      drawer (Gmail system labels CATEGORY_PERSONAL, CATEGORY_PROMOTIONS, CATEGORY_SOCIAL, CATEGORY_UPDATES,
      CATEGORY_FORUMS), in the glasses Filter by Label picker and the phone, with their unread counts. IMAP
      mailboxes have no categories: hide the rows there.
-  2. **Email: Yahoo and Outlook.** Yahoo and AOL guide rows DONE in 1.0.144; Outlook still open. Yahoo works today through the IMAP/SMTP provider with an app password (check
-     and document it); Outlook.com / Microsoft 365 needs Microsoft OAuth (docs/email-providers.md: not done).
+  2. **Email: Yahoo and Outlook.** Guided Yahoo, AOL, iCloud, Fastmail and custom IMAP setup is implemented.
+     Yahoo compatibility is covered by synthetic fixtures. The live Yahoo account check is pending.
+     Outlook.com / Microsoft 365 still needs Microsoft OAuth (docs/email-providers.md).
   3. **Phone Settings: choose the AI for the other AI features.** Today Messaging translation, AI Readout and AI
      Labels always use the local Ollama model (translationModel / visionModel). Add a choice per feature between
      the local model and the engines that already have keys or logins (Gemini, OpenRouter; Claude, Codex, Cursor

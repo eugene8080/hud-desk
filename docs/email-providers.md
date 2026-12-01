@@ -1,6 +1,6 @@
 # Email for self-hosters
 
-Updated: 2026-11-27
+Updated: 2026-12-01
 
 HUD Desk's bridge can use Gmail API or IMAP with SMTP. Accounts can mix providers.
 The phone and glasses use the same Email module and private bridge routes. Keep
@@ -9,6 +9,36 @@ the bridge behind your private HTTPS hostname and include that hostname in
 checkout to install the Node dependencies.
 
 ## IMAP and SMTP with an app password
+
+Choose a provider at **Connect a mailbox now?** during Windows or macOS
+setup, or open a terminal in the HUD Desk folder on the bridge PC and run:
+
+```sh
+npm run mail:connect -- --provider yahoo --account yahoo
+```
+
+Use a unique short account name. The built-in providers are `yahoo`, `aol`,
+`icloud` and `fastmail`. Use `imap` for another provider and enter its IMAP
+and SMTP hostnames, ports and TLS modes. Choose **implicit** for TLS from
+the start or **starttls** if the server requires a TLS upgrade. For iCloud,
+the wizard suggests the part of the address before `@` for the IMAP username.
+You can override it with the full address. SMTP uses the full address.
+
+Generate an app password with mail access (see the provider links below).
+The wizard asks for the mailbox address unless you supply
+`--address you@example.com`. Type or paste the password at the hidden prompt.
+It removes grouping spaces, checks IMAP sign-in and folder access, and
+authenticates to SMTP without sending a message.
+
+After both checks pass, the wizard stores only the password in
+`.local/mail/<account>-password.txt` with owner-only access (mode 0600 on
+macOS/Linux, current-user ACL on Windows). It merges the account into
+`bridge/config.local.json`. Rerun the command with the same account name to
+update that IMAP account. Start or restart the bridge to load the settings.
+On the phone, **Settings → Email accounts → Add a mailbox** shows the
+command for each provider.
+
+### Manual configuration
 
 1. Enable IMAP if your provider requires it. Generate an app password with mail
    access. Save only that password on the first line of a UTF-8 text file under
@@ -29,7 +59,7 @@ checkout to install the Node dependencies.
          "short": "P",
          "provider": "imap",
          "address": "you@example.com",
-         "secretFile": ".local/my-mail.pass",
+         "passwordFile": ".local/my-mail.pass",
          "imap": { "host": "imap.gmail.com", "port": 993, "tls": "implicit" },
          "smtp": { "host": "smtp.gmail.com", "port": 465, "tls": "implicit" }
        }],
@@ -42,6 +72,8 @@ checkout to install the Node dependencies.
 
 3. Start your self-hosted bridge with that configuration and select Email in
    HUD Desk. The account status checks IMAP sign-in. SMTP is used on Send.
+
+Existing IMAP accounts can still use the legacy field name `secretFile`.
 
 | Mail service | IMAP | SMTP | Setup |
 | --- | --- | --- | --- |
@@ -57,9 +89,30 @@ TLS. A Microsoft mailbox that requires Modern Auth needs a separate Microsoft
 OAuth integration. Outlook used as a desktop client for a supported mailbox
 doesn't affect the bridge's setup. [Microsoft server settings](https://support.microsoft.com/en-us/outlook/pop-imap-and-smtp-settings-for-outlook-com)
 
+### Yahoo Mail and AOL Mail
+
+- Yahoo lists its inbox as `Inbox`, sent messages as `Sent`, spam as `Bulk`
+  or `Bulk Mail`, and drafts as `Draft`. HUD Desk uses the IMAP special-use
+  flags when present and recognizes those names as fallbacks on Yahoo and
+  AOL. Spam, Draft and the virtual All Mail folder stay out of the label
+  picker. [Yahoo IMAP folder examples](https://developer.yahoo.com/blogs/174023151641/)
+- Opening a thread reads the message in read-only mode using `BODY.PEEK`.
+  **Mark read** adds `\Seen` on the known copies of each message, and
+  **Mark unread** removes it. HUD Desk calculates unread counts from those
+  flags. [Yahoo/AOL IMAP flags and message operations](https://senders.yahooinc.com/static/Yahoo_Aol%20IMAP%20Pagination%20and%20Mail%20Sync-7564bd8d996168f4b38eee1440784515.pdf)
+- Yahoo and AOL can return only part of a large IMAP search, even with a
+  success response. HUD Desk searches large folders in batches of up to 500
+  messages. Yahoo also warns that folders with around 100,000 messages
+  can be difficult to download and suggests moving some mail into another
+  folder. [Yahoo/AOL pagination guide](https://senders.yahooinc.com/static/Yahoo_Aol%20IMAP%20Pagination%20and%20Mail%20Sync-7564bd8d996168f4b38eee1440784515.pdf) [Yahoo large-folder guidance](https://help.yahoo.com/kb/mail/manually-download-yahoo-emails-sln28681.html)
+- Yahoo publishes a 25 MB limit on the combined attachments of an incoming
+  or outgoing message. HUD Desk has a separate 25 MiB limit on the full
+  encoded MIME message it opens over IMAP. Encoding and headers count
+  toward the HUD Desk limit. [Yahoo message size limits](https://help.yahoo.com/kb/message-size-limits-yahoo-mail-sln5673.html)
+
 ## Gmail with HUD Desk Google sign-in
 
-Choose **Connect Gmail now?** during Windows or macOS setup, or run this
+Choose **Gmail** at **Connect a mailbox now?** during setup, or run this
 command from the bridge checkout on the PC that runs HUD Desk.
 
 ```sh

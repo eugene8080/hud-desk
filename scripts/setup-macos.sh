@@ -235,16 +235,19 @@ fi
 
 step "Set only publicOrigin in $CONFIG, creating the file if absent ($ORIGIN)" node scripts/setup-macos-config.mjs "$CONFIG" "$ORIGIN"
 if [ "$DRY_RUN" -eq 1 ]; then
-  say "Dry run: ask whether to connect a Gmail mailbox with Google sign-in."
+  say 'Dry run: offer Gmail, Yahoo, iCloud, AOL, Fastmail, other IMAP or skip.'
 else
-  read -r -p 'Connect Gmail now? [y/N] ' connect_mail || connect_mail=''
-  case "$connect_mail" in
-    [yY]|[yY][eE][sS])
+  read -r -p 'Connect a mailbox now? [Gmail / Yahoo / iCloud / AOL / Fastmail / imap (other) / skip] ' connect_mail || connect_mail=''
+  provider=$(printf '%s' "$connect_mail" | tr '[:upper:]' '[:lower:]')
+  case "$provider" in
+    gmail|yahoo|icloud|aol|fastmail|imap)
       read -r -p 'Local account name [personal] ' mail_account || mail_account=''
-      if ! npm run mail:connect -- --account "${mail_account:-personal}"; then
-        say 'Gmail setup did not finish. You can retry with npm run mail:connect -- --account <name>.'
+      if ! npm run mail:connect -- --provider "$provider" --account "${mail_account:-personal}"; then
+        say "Mailbox setup did not finish. Retry with npm run mail:connect -- --provider $provider --account <name>."
       fi
       ;;
+    ''|skip) ;;
+    *) say 'Unknown mail provider. Mailbox setup skipped.' ;;
   esac
 fi
 step "Install the login LaunchAgent (scripts/install-macos-startup.sh install)" bash scripts/install-macos-startup.sh install

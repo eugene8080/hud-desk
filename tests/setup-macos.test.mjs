@@ -14,7 +14,7 @@ const skip = (process.platform === 'win32' && !existsSync(bash)) ||
 const host = 'fixture.example.ts.net';
 const target = 'http://127.0.0.1:8787';
 
-test('macOS setup selects a safe Serve port and offers Gmail before starting the bridge', { skip }, t => {
+test('macOS setup selects a safe Serve port and offers mail setup before starting the bridge', { skip }, t => {
   const root = mkdtempSync(join(tmpdir(), 'hud-desk-mac-test-'));
   t.after(() => rmSync(root, { recursive: true }));
   const fixtures = join(root, 'bin');
@@ -60,7 +60,7 @@ esac`);
   assert.equal(dry.status, 0, dry.stderr);
   assert.match(dry.stdout, /--https=8444/);
   assert.match(dry.stdout, /npm ci --prefix app/);
-  assert.match(dry.stdout, /ask whether to connect a Gmail mailbox/);
+  assert.match(dry.stdout, /offer Gmail, Yahoo, iCloud, AOL, Fastmail, other IMAP or skip/);
   assert.match(dry.stdout, /npm run pair/);
   assert.match(dry.stdout, /scripts\/setup-voice\.sh/);
 
@@ -91,7 +91,7 @@ esac`);
   writeFileSync(join(root, 'scripts', 'install-macos-startup.sh'), 'echo "start bridge" >>"$MUTATIONS"\n');
   const configured = spawnSync(bash, ['-c', 'export PATH="./bin:$PATH"; exec "$BASH" "$@"', 'fixture',
     'scripts/setup-macos.sh'], {
-    cwd: root, encoding: 'utf8', input: 'y\ny\nwork\n',
+    cwd: root, encoding: 'utf8', input: 'y\nYahoo\nwork\n',
     env: { ...process.env, MUTATIONS: mutations, BUSY_LOCAL: '',
       TAILSCALE_STATUS: JSON.stringify(running), SERVE_STATUS: JSON.stringify(sameMapping) },
   });
@@ -101,7 +101,7 @@ esac`);
     publicOrigin: `https://${host}:8444`, localAgents: { enabled: false },
   });
   assert.match(readFileSync(join(root, mutations), 'utf8'),
-    /npm run mail:connect -- --account work\r?\nstart bridge\r?\nnpm run pair/);
+    /npm run mail:connect -- --provider yahoo --account work\r?\nstart bridge\r?\nnpm run pair/);
 });
 
 test('macOS setup config updater preserves unrelated fields and is idempotent', t => {

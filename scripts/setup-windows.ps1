@@ -135,7 +135,7 @@ function Invoke-WindowsSetup([switch]$Voice, [switch]$DryRun) {
         Write-Host 'Tailscale: check sign-in and MagicDNS, then reuse or choose a free HTTPS port (8443, 8444, 10000).'
         Write-Host "Tailscale Serve: run tailscale serve --bg --https=<port> $target if the selected mapping is new."
         Write-Host 'Bridge config: create a minimal bridge/config.local.json if missing, otherwise merge publicOrigin only.'
-        Write-Host 'Gmail: ask whether to connect a mailbox with Google sign-in.'
+        Write-Host 'Email: offer Gmail, Yahoo, iCloud, AOL, Fastmail, other IMAP or skip.'
         if ($Voice) { Write-Host 'Voice: ask before running scripts/setup-voice.ps1 for local Whisper.' }
         else { Write-Host 'Voice: skip local Whisper (use -Voice to install it).' }
         Write-Host 'Startup: register HUD Desk Bridge for the current user and start it now.'
@@ -191,12 +191,17 @@ function Invoke-WindowsSetup([switch]$Voice, [switch]$DryRun) {
         & $node scripts/self-host-config.mjs $origin
         if ($LASTEXITCODE -ne 0) { throw 'Could not save the bridge origin.' }
 
-        if (-not [Console]::IsInputRedirected -and (Read-Host 'Connect Gmail now? [y/N]') -match '^y(es)?$') {
-            $account = Read-Host 'Local account name [personal]'
-            if (-not $account) { $account = 'personal' }
-            & $node scripts/mail-auth.mjs --account $account
-            if ($LASTEXITCODE -ne 0) {
-                Write-Warning 'Gmail setup did not finish. You can retry with npm run mail:connect -- --account <name>.'
+        if (-not [Console]::IsInputRedirected) {
+            $provider = ([string](Read-Host 'Connect a mailbox now? [Gmail / Yahoo / iCloud / AOL / Fastmail / imap (other) / skip]')).Trim().ToLowerInvariant()
+            if ($provider -in @('gmail', 'yahoo', 'icloud', 'aol', 'fastmail', 'imap')) {
+                $account = Read-Host 'Local account name [personal]'
+                if (-not $account) { $account = 'personal' }
+                & $node scripts/mail-auth.mjs --provider $provider --account $account
+                if ($LASTEXITCODE -ne 0) {
+                    Write-Warning "Mailbox setup did not finish. Retry with npm run mail:connect -- --provider $provider --account <name>."
+                }
+            } elseif ($provider -and $provider -ne 'skip') {
+                Write-Warning 'Unknown mail provider. Mailbox setup skipped.'
             }
         }
 
