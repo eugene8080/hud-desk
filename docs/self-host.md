@@ -45,7 +45,8 @@ when you use HUD Desk.
 
 ## Optional modules
 
-- [Email setup](email-providers.md) covers Gmail and IMAP/SMTP providers.
+- Choose **Connect Gmail now?** during setup for Google sign-in on the PC.
+  [Email setup](email-providers.md) covers connecting later and IMAP/SMTP.
 - [Messaging setup](chat.md) covers Beeper Desktop and its local API.
 
 ## Troubleshooting
