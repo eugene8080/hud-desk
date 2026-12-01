@@ -76,6 +76,14 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC worktrees retired (Eugene asked): style-lab and website removed through Orca (worktree rm --force --delete-branch;
+.local archived to .local/worktrees/<name>/; servers 8810/8797 stopped with them); tailscale serve --https=8446 off (only
+:8443 bridge remains); ci-fix and gmail-signin: files and git registration gone, local branches deleted (git branch -d),
+but their empty folders stay locked by Orca and Orca still lists them; gmail-categories and native-page-shift empty folders
+removed. Orca's '3 discovered worktrees' (chat-voice, local-agents, ai-chat-module) are not on disk or in git; Orca
+remembers them (their origin branches still exist; kept). Both clear after an Orca restart or from the sidebar. main
+app/node_modules intact (21 entries). The style lab stays on main in design/style-lab.
+
 2026-12-01 UTC beta 1.0.147: phone-page worker (1cc8efa on eugene8080/style-lab, merged; report
 style-lab/.local/phone-parity/report.md, side-by-side pairs in .../phone-parity/pairs/): Demo mode switch with a saved
 pairing slot (byte-for-byte restore + reconnect; Save while in demo leaves demo; older demo without a slot returns to the
