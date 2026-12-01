@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-30. Current beta: **1.0.145**. Public: **1.0.36**.
+Updated: 2026-11-30. Current beta: **1.0.146**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -249,6 +249,9 @@ Rule for every agent: each beta release updates this file in the release commit:
   phone uses the address in its pairing code or the Bridge address field.
   1.0.145: Native text pages stay still on a page turn (a blank layer takes the swipe; each page fits a
   540 px row budget, table rows and line separators counted; one body write per turn).
+  1.0.146: the phone page has its own design (D Lens, chosen in design/style-lab): one type scale, 44 px
+  targets, segmented controls, HD Mono (IBM Plex Mono subset, OFL), Lens green accents, and a Light / Dark /
+  System appearance setting (default System; dark when the WebView reports no preference).
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -379,5 +382,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Mensajes (Beeper: WhatsApp, Signa
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.145: Native text pages no longer jump on a page turn. Gmail's Primary, Promotions, Social, Updates and Forums now work like the Gmail app's tabs: Inbox mail only, with the same unread counts. Needs the updated bridge.
+1.0.146: A new look for the phone page: one clean type scale, bigger buttons and arrows, Lens green accents, and Settings > Appearance to choose Light, Dark or System.
 <!-- whatsnew:end -->

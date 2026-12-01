@@ -76,6 +76,17 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC beta 1.0.146: phone page restyle (style-lab worker, f5cdc09, merged with the lab design/style-lab): D Lens
+tokens (Eugene's dark and light sets), HD Mono = IBM Plex Mono variable subset to woff2 (20,672 B; renamed for the OFL
+'Plex' reserved name; OFL in FONT-LICENSES.txt), Settings > Appearance Light/Dark/System first (local storage
+'phone-theme', default System, nine languages; 'Following your phone: Dark/Light' shows what the WebView reports).
+Light text shades for error #b3261e and warning #8a5300 (his #ff5f56/#ffb000 kept for dots). Worker's fixture check:
+216 views (360/412 px, nine languages, both themes) without overflow, target under 44 px or text under 4.5:1. Package
+482,276 -> 507,103 B (worker). Phone store pictures recaptured (dark + -light); site/ untouched (ask Eugene first).
+678 tests, 677 pass, 1 skipped by design (after the release edits); beta 1.0.146 CLI verified 506,901 B; packed dist scanned
+clean; prototype build restored. App-only, no bridge restart. NOT done: his phone check (and whether System follows his
+phone's dark mode in the Even WebView); tailnet share :8446 for the lab still on (turn off when he is done).
+
 2026-12-01 UTC Eugene chose D Lens for the phone page (dark, compact, Lens green #5fd38d, IBM Plex Mono heading 650 + body, base
 14.5 px ratio 1.22: 12/14.5/17.5/21.5, pad 12, gap 8, row/tap 44, radius 14/8; tokens pasted in chat) and wants a
 Light/Dark/System choice in the app. Sent to the style-lab worker (follow-up of ctx_355a86ac8c00): restyle the real phone
