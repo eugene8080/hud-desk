@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { dirname, extname, join, relative, resolve } from 'node:path';
+import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderMarkdown, renderPrivacyPage, SOURCE } from '../scripts/build-site-privacy.mjs';
 
@@ -198,4 +198,87 @@ test('the Pages workflow deploys site/ with the official actions', () => {
   assert.match(workflow, /branches:\s*\[main\]/, 'deploys from main only');
   assert.match(workflow, /'site\/\*\*'/, 'runs when site/ changes');
   assert.match(workflow, /workflow_dispatch:/, 'can be started by hand');
+});
+
+// ---- The tube look (Eugene, 2026-11-30: "a tube TV feel like my terminal watch face") ----------------
+
+/** A CSS custom property's value from :root in style.css. */
+const cssVar = (css, name) => {
+  const match = css.match(new RegExp(`--${name}:\\s*([^;]+);`));
+  assert(match, `style.css defines --${name}`);
+  return match[1].trim();
+};
+/** WCAG 2 relative luminance of an sRGB colour given as #rrggbb, scaled by `factor` (a dimmed row). */
+const luminance = (hex, factor = 1) => {
+  const [r, g, b] = [1, 3, 5].map(i => (parseInt(hex.slice(i, i + 2), 16) / 255) * factor)
+    .map(c => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrastOnBlack = (hex, factor) => (luminance(hex, factor) + 0.05) / 0.05;
+
+test('the page has the terminal face\'s scanlines: a 3 px pitch, every third row 38 % darker', () => {
+  const css = read(join(site, 'style.css'));
+  assert.equal(cssVar(css, 'scan-pitch'), '3px');
+  assert.equal(cssVar(css, 'scan-dark'), '1px');
+  assert.equal(cssVar(css, 'scan-dim'), '0.38');
+  const overlay = css.match(/body::after\s*\{([^}]*)\}/);
+  assert(overlay, 'a body::after overlay');
+  assert.match(overlay[1], /position:\s*fixed/);
+  assert.match(overlay[1], /pointer-events:\s*none/, 'links and buttons work through the overlay');
+  assert.match(overlay[1], /background-size:\s*100% var\(--scan-pitch\)/);
+  // site.js rounds the pitch to whole device pixels.
+  assert.match(read(join(site, 'site.js')), /setProperty\('--scan-pitch'/);
+});
+
+test('the rolling band stops for reduced motion, and the overlay goes for more contrast and print', () => {
+  const css = read(join(site, 'style.css'));
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*body::before\s*\{[^}]*animation:\s*none/);
+  assert.match(css, /@media \(prefers-contrast: more\), \(forced-colors: active\), print\s*\{\s*body::before, body::after\s*\{\s*display:\s*none/);
+  assert(!/@keyframes[^{]*\{[^}]*opacity/.test(css), 'no flicker: no animated opacity');
+});
+
+test('body and muted text pass WCAG AA (4.5:1) even on a dimmed scanline row', () => {
+  const css = read(join(site, 'style.css'));
+  const dim = 1 - Number(cssVar(css, 'scan-dim'));
+  assert.equal(cssVar(css, 'bg'), '#000');
+  for (const name of ['text', 'muted', 'green']) {
+    const hex = cssVar(css, name).split(/\s/)[0];
+    const ratio = contrastOnBlack(hex, dim);
+    assert(ratio >= 4.5, `--${name} ${hex} on a scanline row: ${ratio.toFixed(2)}:1`);
+  }
+});
+
+// ---- Content added on 2026-11-30 -------------------------------------------------------------------
+
+test('the footer and the setup section link to the issue forms', () => {
+  const issues = 'https://github.com/eugene8080/hud-desk/issues/new/choose';
+  const index = read(join(site, 'index.html'));
+  const footer = index.slice(index.indexOf('<footer'));
+  const setup = index.slice(index.indexOf('id="setup"'), index.indexOf('</section>', index.indexOf('id="setup"')));
+  for (const [where, html] of [['footer', footer], ['setup', setup], ['privacy footer', read(join(site, 'privacy.html'))]]) {
+    assert(html.includes(`href="${issues}">Report a bug</a>`), `${where}: Report a bug`);
+    // 'Suggest a feature' in the footers, 'suggest a feature' inside the setup sentence.
+    assert(['Suggest', 'suggest'].some(word => html.includes(`href="${issues}">${word} a feature</a>`)), `${where}: Suggest a feature`);
+  }
+});
+
+test('the Pictures section shows one picture in all four views, in order', () => {
+  const index = read(join(site, 'index.html'));
+  const section = index.slice(index.indexOf('id="pictures"'), index.indexOf('</section>', index.indexOf('id="pictures"')));
+  const views = [...section.matchAll(/<figure class="view">[^]*?<img src="([^"]+)"[^]*?<b>([^<]+)<\/b>/g)].map(m => [m[1], m[2]]);
+  assert.deepEqual(views.map(v => v[1]), ['Original Picture', 'Zoom', 'AI Readout', 'AI Labels']);
+  // The colour original comes first (Eugene: "show the original colored picture before being processed").
+  const source = section.indexOf('<figure class="source">');
+  assert(source >= 0 && source < section.indexOf('<figure class="view">'), 'the colour original precedes the four views');
+  assert(section.includes('src="img/source/infographic.png"'), 'the original is the infographic');
+  assert.deepEqual(views.map(v => v[0]), ['31-infographic-picture', '32-infographic-zoom', '33-infographic-readout', '34-infographic-labels']
+    .map(name => `img/glasses/${name}.png`));
+});
+
+test('every picture in site/img is used by a page', () => {
+  const pagesText = pages().map(read).join('\n');
+  for (const path of walk(join(site, 'img'))) {
+    const rel = relative(site, path).split(sep).join('/');
+    assert(pagesText.includes(`"${rel}"`), `${rel} is referenced`);
+  }
 });

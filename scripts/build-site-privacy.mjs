@@ -12,6 +12,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const SOURCE = 'store/privacy-and-terms.md';
 export const TARGET = 'site/privacy.html';
+// The repository's issue forms (bug report, feature request), as linked from the site's footer.
+export const ISSUES = 'https://github.com/eugene8080/hud-desk/issues/new/choose';
 
 const root = new URL('../', import.meta.url);
 
@@ -137,6 +139,7 @@ ${html}
     <div>
       <p><a href="index.html">Back to the HUD Desk page</a></p>
       <p><a href="https://github.com/eugene8080/hud-desk/blob/main/${SOURCE}">This policy on GitHub</a></p>
+      <p><a href="${ISSUES}">Report a bug</a> · <a href="${ISSUES}">Suggest a feature</a></p>
     </div>
     <div>
       <p>Headings in Departure Mono by Helena Zhang, <a href="fonts/DEPARTURE-MONO-OFL.txt">SIL Open Font License 1.1</a>.</p>

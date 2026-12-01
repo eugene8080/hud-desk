@@ -7,8 +7,9 @@ Nothing in it is built: plain HTML, CSS, a little JavaScript, images and one fon
 
 ## Files
 
-- `site/index.html`: the page (hero with rotating G2 screens, the five modules, Pictures, Keyboard,
-  Display, the phone page, what leaves your PC, set up, footer).
+- `site/index.html`: the page (hero with rotating G2 screens, the five modules, Pictures with one
+  picture in all four views, Keyboard, Display, the phone page, what leaves your PC, set up with links
+  to the issue forms, footer).
 - `site/privacy.html`: generated from `store/privacy-and-terms.md` by
   `scripts/build-site-privacy.mjs`. After you change the Markdown, run `npm run site:privacy`.
   `tests/site.test.mjs` fails while the two differ.
@@ -19,7 +20,28 @@ Nothing in it is built: plain HTML, CSS, a little JavaScript, images and one fon
   sizes are multiples of 11 px so the pixels stay sharp.
 - `site/img/glasses/`: copies of `store/screenshots/*.png` (opaque 576x288 captures; the test checks
   that they are byte-identical to the store files). `site/img/phone/`: the three phone captures,
-  re-encoded to 256-colour PNG (same size, about half the bytes).
+  re-encoded to 256-colour PNG (same size, about half the bytes). `site/img/source/infographic.png`: the
+  invented fact sheet in colour (from `scripts/make-store-infographic.py`), shown before its four G2 views
+  (Eugene: "show the original colored picture before being processed"); it sits above the scanline layer.
+
+## The tube look
+
+Eugene, 2026-11-30: "more of a tube TV feel like my terminal watch face with the scan lines". One fixed
+layer over the page (`body::after` in `site/style.css`): every third row darker by 38 % (`--scan-pitch`
+3px, `--scan-dark` 1px, `--scan-dim` 0.38, as on his Garmin terminal face), and a light vignette at the
+outer edge. `site.js` rounds the pitch and the dark row to whole device pixels (at 2.25x: 7 and 2), so
+the lines stay sharp. Green text has a phosphor glow; the body copy has none. A faint band rolls down
+every 9 s (`body::before`); it is off for `prefers-reduced-motion`, and the whole overlay is off for
+`prefers-contrast: more`, forced colours and print. No flicker. The test checks that the body, muted and
+green text keep 4.5:1 on black even on a dimmed scanline row.
+
+## Pictures
+
+The glasses pictures come from the store fixture with Eugene's display settings (Menu font Blex 8x19,
+Reader font Terminus 6x12, Background Tube 1/2, Halo off). `node scripts/store-preview.mjs` prints the
+URL that seeds them (`?prefs=...`); open it in the official simulator and capture with its automation
+API (`store/listing.md`, 'Screenshot recapture, 2026-11-30'). The infographic is drawn by
+`scripts/make-store-infographic.py` (invented data, gitignored output in `.local/store-assets/`).
 
 The site loads nothing from another origin: no web fonts, analytics, trackers or CDNs
 (`tests/site.test.mjs` checks every `src` and `href` the browser fetches by itself).

@@ -151,7 +151,24 @@
     });
   }
 
+  /**
+   * Keep the scanlines sharp: the pitch (3 CSS px) and the dark row (1 CSS px) are rounded to whole device
+   * pixels. At 2.25x a 3 px pitch is 6.75 device pixels, which the browser would smear across rows; 7 and 2
+   * device pixels draw clean lines. Runs again when the ratio changes (browser zoom, another screen).
+   */
+  function crispScanlines() {
+    const dpr = window.devicePixelRatio || 1;
+    const pitch = Math.max(3, Math.round(3 * dpr)) / dpr;
+    const dark = Math.max(1, Math.round(dpr)) / dpr;
+    const root = document.documentElement.style;
+    root.setProperty('--scan-pitch', `${pitch}px`);
+    root.setProperty('--scan-dark', `${dark}px`);
+    // A media query on the current ratio fires once when it stops matching; listen again after that.
+    window.matchMedia(`(resolution: ${dpr}dppx)`).addEventListener('change', crispScanlines, { once: true });
+  }
+
   function init() {
+    crispScanlines();
     document.querySelectorAll('[data-rotator]').forEach(el => setupRotator(/** @type {HTMLElement} */ (el)));
     document.querySelectorAll('button.copy[data-copy]').forEach(el => setupCopy(/** @type {HTMLButtonElement} */ (el)));
   }

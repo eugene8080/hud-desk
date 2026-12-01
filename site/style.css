@@ -19,7 +19,15 @@
   --line-soft: #0b2a0b;
   --green: #00ff00;         /* the exact colour of the G2 captures */
   --text: #dcefdc;          /* body text: green-tinted white, easier on the eye than pure green */
-  --muted: #93b893;
+  /* Brighter than a plain grey-green so it still passes WCAG AA (4.5:1) on a dark scanline row. */
+  --muted: #a9cfa9;
+  /* The tube (Eugene, 2026-11-30: "more of a tube TV feel like my terminal watch face with the scan lines"):
+     his Garmin terminal face darkens every third pixel row, and a letter on that row is about 38 % dimmer.
+     site.js rounds the pitch to whole device pixels so the lines stay sharp on 1.25x, 1.5x, 2.25x screens. */
+  --scan-pitch: 3px;
+  --scan-dark: 1px;
+  --scan-dim: 0.38;
+  --glow: 0 0 5px rgba(0, 255, 0, 0.45), 0 0 16px rgba(0, 255, 0, 0.16);
   --pixel: "Departure Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --wrap: 1180px;
@@ -39,6 +47,40 @@ body {
 }
 
 img { max-width: 100%; height: auto; display: block; }
+
+/* ---- Tube look ------------------------------------------------------------------------- */
+
+/* Scanlines and vignette: one fixed layer over the whole page, like the glass of a CRT. It sits above
+   the content but takes no pointer events, so links and buttons work through it. */
+body::after {
+  content: ""; position: fixed; inset: 0; z-index: 50; pointer-events: none;
+  background-image:
+    linear-gradient(to bottom,
+      transparent 0, transparent calc(var(--scan-pitch) - var(--scan-dark)),
+      rgba(0, 0, 0, var(--scan-dim)) calc(var(--scan-pitch) - var(--scan-dark)), rgba(0, 0, 0, var(--scan-dim)) var(--scan-pitch)),
+    /* The vignette darkens only the outer edge (from 72 % of the way out), never the reading column. */
+    radial-gradient(ellipse at center, transparent 72%, rgba(0, 0, 0, 0.32) 100%);
+  background-size: 100% var(--scan-pitch), 100% 100%;
+}
+/* A faint band of phosphor light that rolls down the screen every 9 s. Motion only: no flicker. */
+body::before {
+  content: ""; position: fixed; left: 0; right: 0; top: 0; height: 22vh; z-index: 49; pointer-events: none;
+  background: linear-gradient(to bottom, rgba(0, 255, 0, 0), rgba(0, 255, 0, 0.035) 50%, rgba(0, 255, 0, 0));
+  transform: translateY(-25vh);
+  animation: crt-roll 9s linear infinite;
+  will-change: transform;
+}
+@keyframes crt-roll {
+  from { transform: translateY(-25vh); }
+  to { transform: translateY(125vh); }
+}
+/* Reduced motion: no rolling band. More contrast or forced colours: no overlay at all. Print: none. */
+@media (prefers-reduced-motion: reduce) {
+  body::before { animation: none; display: none; }
+}
+@media (prefers-contrast: more), (forced-colors: active), print {
+  body::before, body::after { display: none; }
+}
 
 a { color: var(--green); text-underline-offset: 3px; }
 a:hover { text-decoration-thickness: 2px; }
@@ -85,11 +127,14 @@ h1, h2, h3, .eyebrow, .tagline, .btn, .modules a, .foot-brand, .lens-bar, .slide
 }
 h1 {
   font-size: 66px; line-height: 1.1; margin: 0 0 12px; color: var(--green);
-  /* A faint bloom, like light from a waveguide display. */
-  text-shadow: 0 0 18px rgba(0, 255, 0, 0.35);
+  /* Phosphor bloom, stronger on the big title. */
+  text-shadow: 0 0 6px rgba(0, 255, 0, 0.55), 0 0 24px rgba(0, 255, 0, 0.3);
 }
 h2 { font-size: 33px; line-height: 1.2; margin: 0 0 18px; color: var(--green); }
 h3 { font-size: 22px; line-height: 1.3; margin: 0 0 8px; color: var(--green); }
+/* Green text glows like phosphor; the body copy stays sharp for reading. */
+h2, h3, .tagline, .brand, .btn:not(.btn-primary), .modules a, .slide-cap b, .views b, a { text-shadow: var(--glow); }
+.btn-primary { box-shadow: 0 0 14px rgba(0, 255, 0, 0.45); }
 .prompt { color: var(--muted); margin-right: 4px; }
 .eyebrow { font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin: 0 0 14px; }
 .tagline { font-size: 22px; line-height: 1.4; color: var(--green); margin: 0 0 20px; }
@@ -128,7 +173,8 @@ h3 { font-size: 22px; line-height: 1.3; margin: 0 0 8px; color: var(--green); }
   border: 1px solid var(--line);
   border-radius: 14px;
   padding: 14px;
-  box-shadow: 0 0 0 1px #020802, 0 0 56px rgba(0, 255, 0, 0.07);
+  /* The lens: a green rim glow outside and a soft glow inside, like a lit tube face. */
+  box-shadow: 0 0 0 1px #020802, 0 0 56px rgba(0, 255, 0, 0.1), inset 0 0 40px rgba(0, 255, 0, 0.05);
   max-width: var(--lens);
 }
 .lens-bar {
@@ -324,6 +370,39 @@ table.where tbody th { color: var(--text); font-weight: 600; }
 .doc strong { color: var(--green); font-weight: 600; }
 .doc a { overflow-wrap: anywhere; }
 
+/* ---- Pictures: one picture in four views ---------------------------------------------- */
+
+.pictures { padding: 56px 0; border-top: 1px solid var(--line-soft); }
+/* Wide enough for two 576 px captures side by side at 1280 px; below that one per row, so a capture
+   is never shrunk by a few pixels (a 1-bit picture loses whole rows when it is). */
+.wrap-wide { max-width: 1240px; }
+.views {
+  display: grid; gap: 28px 40px; justify-content: center;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 576px), 576px));
+}
+.view { margin: 0; }
+.view img {
+  width: 576px; image-rendering: pixelated;
+  border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 0 40px rgba(0, 255, 0, 0.08);
+}
+.view figcaption { color: var(--muted); font-size: 15px; margin-top: 10px; }
+.view b { font: 11px/1 var(--pixel); letter-spacing: 0.08em; text-transform: uppercase; color: var(--green); margin-right: 8px; }
+/* The picture before HUD Desk processes it (Eugene, 2026-11-30: "you need to show the original colored
+   picture before being processed"). It sits above the scanline layer (z-index 51 > 50), so it shows
+   as an ordinary screen shows it, next to the G2 views under the tube. Scaled smoothly: a photo-like
+   picture, not pixel art. */
+.source { margin: 0 auto 28px; max-width: 432px; position: relative; z-index: 51; }
+.source img { width: 100%; border-radius: 8px; border: 1px solid var(--line); image-rendering: auto; }
+.source figcaption { color: var(--muted); font-size: 15px; margin-top: 10px; text-align: center; }
+.source b { font: 11px/1 var(--pixel); letter-spacing: 0.08em; text-transform: uppercase; color: var(--green); margin-right: 8px; }
+.views-lead { text-align: center; color: var(--text); margin: 0 0 18px; }
+.pictures-more { margin-top: 48px; }
+.pictures-more p { margin: 0 0 12px; }
+
+/* The Coding callout: the one thing people do not expect a pair of glasses to do. */
+.points li.callout { color: var(--green); text-shadow: var(--glow); }
+.help { max-width: 880px; margin: 0 0 12px; }
+
 /* ---- Narrow screens -------------------------------------------------------------------- */
 
 @media (max-width: 1100px) {
@@ -358,5 +437,5 @@ table.where tbody th { color: var(--text); font-weight: 600; }
    whole rows of a 1-bit picture (what pixelated does when it shrinks) breaks letters apart, so
    smooth scaling reads better there. High-density phones scale up, and keep pixelated. */
 @media (max-width: 640px) and (max-resolution: 1.49dppx) {
-  .lens img { image-rendering: auto; }
+  .lens img, .view img { image-rendering: auto; }
 }

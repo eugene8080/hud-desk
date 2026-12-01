@@ -9,7 +9,7 @@ const version = JSON.parse(readFileSync(new URL('../app/app.json', import.meta.u
 const samples = [
   { handle: 'store-a12c34', title: 'Polish search UI', agent: 'cursor', state: 'busy', workspaceId: 'site', workspaceName: 'website' },
   { handle: 'store-b56d78', title: 'Review project', agent: 'pi', state: 'idle', workspaceId: 'docs', workspaceName: 'docs' },
-  { handle: 'store-c90e12', title: 'Release notes', agent: 'claude', state: 'idle', unread: true, workspaceId: 'glass', workspaceName: 'orca-glass' },
+  { handle: 'store-c90e12', title: 'Nightly sync retries', agent: 'claude', state: 'idle', unread: true, workspaceId: 'glass', workspaceName: 'orca-glass' },
   { handle: 'store-d34f56', title: 'Simplify sign-in', agent: 'codex', state: 'idle', unread: true, workspaceId: 'app', workspaceName: 'sample-app' },
   { handle: 'store-e78a90', title: 'Retry the sync', agent: 'opencode', state: 'busy', workspaceId: 'app', workspaceName: 'sample-app' },
   { handle: 'store-f12g34', title: 'Architecture map', agent: 'openclaude', state: 'idle', workspaceId: 'glass', workspaceName: 'orca-glass' },
@@ -81,19 +81,28 @@ const diagramText = [
   '  |          |                     | with your own login or key                   |',
 ].join('\n');
 const diffText = "/ The sync job fails when the vendor rate-limits us. Add retry with backoff.\n> Found it: fetchPrices() throws on 429 and the whole run stops. Patching src/sync.ts:\n  ```diff\n  @@ -41,7 +41,12 @@ export async function fetchPrices(region: Region) {\n  -  const res = await fetch(url, { headers });\n  -  if (!res.ok) throw new Error(`HTTP ${res.status}`);\n  +  const res = await retry(() => fetch(url, { headers }), {\n  +    tries: 5, baseMs: 250, factor: 2, jitter: 0.2,\n  +    retryOn: (r) => r.status === 429 || r.status >= 500,\n  +  });\n  +  if (!res.ok) log.warn('prices', region, res.status);\n  ```\n  $ npm test -- sync\n  PASS  tests/sync.test.ts (12 tests)\n  PASS  tests/retry.test.ts (7 tests)\n  FAIL  tests/report.test.ts > totals match the vendor file\n  Tests: 41 passed, 1 failed, 42 total\n> One report test still expects the old error text; updating it now.";
+// Claude Code asking a numbered question (Eugene, 2026-11-30: show that users can guide Claude Code from
+// the G2). The menu is what bridge/choices.mjs parses from an AskUserQuestion prompt; invented content.
+const choiceText = [
+  '/ The nightly sync stops when the vendor rate-limits us. Make it retry.',
+  '> I read src/sync.ts and the vendor docs: they answer 429 with a Retry-After header.',
+  '  There are a few ways to retry, and they change how long a run can take.',
+].join('\n'); // The reader adds the menu's question and options under this (no need to repeat them here).
 const choiceMenu = {
   id: 'store-choice-1',
-  question: 'How should we ship this UI refresh?',
+  question: 'Which approach should I take for the retry logic?',
   options: [
-    { value: '1', label: 'Beta channel first' },
-    { value: '2', label: 'Wait for G2 checks' },
-    { value: '3', label: 'Type something' },
+    { value: '1', label: 'Exponential backoff with jitter' },
+    { value: '2', label: 'Fixed delay between tries' },
+    { value: '3', label: 'Queue and retry later' },
+    { value: '4', label: 'Type something' },
+    { value: '5', label: 'Chat about this option' },
   ],
 };
 const byHandle = Object.fromEntries([
   ['store-a12c34', { text: nativeText, model: 'Composer 2.5', menu: null, progress: 'Editing files' }],
   ['store-b56d78', { text: nativeText, model: 'Qwopus-Pi-128k', menu: null }],
-  ['store-c90e12', { text: nativeText, model: 'Opus 5.5', menu: choiceMenu }],
+  ['store-c90e12', { text: choiceText, model: 'Opus 5.5', menu: choiceMenu }],
   ['store-d34f56', { text: tableText, model: 'GPT-6.1-Sol low', menu: null }],
   ['store-e78a90', { text: diffText, model: 'Qwopus3.8-27B-Coder-Flash', menu: null, progress: 'Running tests' }],
   ['store-f12g34', { text: diagramText, model: 'GPT-5.6 Sol high', menu: null }],
@@ -118,7 +127,9 @@ const usage = {
 const pictureFile = new URL('../.local/store-assets/fractal.png', import.meta.url);
 const readoutFile = new URL('../.local/store-assets/fractal-readout.txt', import.meta.url);
 const local = (() => { try { return JSON.parse(readFileSync(new URL('../bridge/config.local.json', import.meta.url), 'utf8')); } catch { return {}; } })();
-const imaging = createImaging({ ffmpeg: local.ffmpegPath ?? local.beeper?.ffmpegPath, model: local.visionModel ?? local.beeper?.translationModel });
+// STORE_VISION_MODEL names the local Ollama vision model where this checkout has no bridge config (a worktree).
+const imaging = createImaging({ ffmpeg: local.ffmpegPath ?? local.beeper?.ffmpegPath,
+  model: process.env.STORE_VISION_MODEL || local.visionModel || local.beeper?.translationModel });
 const pictureBytes = readFileSync(pictureFile);
 const load = async () => pictureBytes;
 const views = { fit: await imaging.render('picture', load, { view: 'fit' }), zoom: [] };
@@ -151,6 +162,26 @@ try { chart.labels = JSON.parse(readFileSync(chartLabelsFile, 'utf8')); } catch 
   chart.labels = await imaging.render('chart', chartLoad, { view: 'labels' });
   writeFileSync(chartLabelsFile, JSON.stringify(chart.labels));
 }
+// An invented infographic (scripts/make-store-infographic.py; Eugene, 2026-11-30: the website's Pictures
+// section shows one picture in all four views). Original Picture and Zoom come from the bridge's picture
+// code; the AI Readout and AI Labels are the local vision model's answers, cached next to it like the chart's.
+const infoBytes = readFileSync(new URL('../.local/store-assets/infographic.png', import.meta.url));
+const infoLoad = async () => infoBytes;
+const info = { fit: await imaging.render('infographic', infoLoad, { view: 'fit' }), zoom: [] };
+const infoZoom = await imaging.render('infographic', infoLoad, { view: 'zoom', region: 0 });
+for (let region = 0; region < infoZoom.regions; region++) info.zoom.push(await imaging.render('infographic', infoLoad, { view: 'zoom', region }));
+const infoReadoutFile = new URL('../.local/store-assets/infographic-readout.txt', import.meta.url);
+let infoReadout;
+try { infoReadout = readFileSync(infoReadoutFile, 'utf8'); } catch {
+  infoReadout = (await imaging.render('infographic', infoLoad, { view: 'read' })).text;
+  if (typeof infoReadout !== 'string' || !infoReadout.trim()) throw new Error('The vision model gave no readout for the infographic.');
+  writeFileSync(infoReadoutFile, infoReadout);
+}
+const infoLabelsFile = new URL('../.local/store-assets/infographic-labels.json', import.meta.url);
+try { info.labels = JSON.parse(readFileSync(infoLabelsFile, 'utf8')); } catch {
+  info.labels = await imaging.render('infographic', infoLoad, { view: 'labels' });
+  writeFileSync(infoLabelsFile, JSON.stringify(info.labels));
+}
 let readout;
 try { readout = readFileSync(readoutFile, 'utf8'); } catch {
   readout = (await imaging.render('picture', load, { view: 'read' })).text;
@@ -172,7 +203,10 @@ const mailText = {
   plan: 'Hi all,\n\nThursday runs 9:00 to 15:00 at the field station. The schedule is attached; please read the safety page before you come.\n\n- 9:00 Welcome and safety\n- 9:30 Reading the trail map\n- 10:30 Practice on the north loop\n- 14:00 Compare notes\n\nBring the packing list items. Lunch is at the station.\n\nWorkshop Desk',
   news: 'Field Notes Daily\n[[img:0]]\nGood morning. This week: a fractal to stare at, the new trail map, and the spring workshop list is open.\n\nPicture of the week\n[[img:1]]\nA Mandelbrot set at 1,000 iterations: zoom into any edge and the coastline never ends.\n\nToday\n• Trail map: corrected routes for the east loop\n• Workshop sign-ups close on Friday\n• Volunteer meeting at 4 pm',
 };
+// Jo (2026-11-30, Eugene: a friendly chat between two friends, so Tube 1/2 shows off the chat look): an
+// invented one-to-one chat, newest in the list. No emoji (the glasses fonts lack them).
 const chats = [
+  { id: 'jo', title: 'Jo', date: now - 6 * 60000, unread: true, unreadCount: 1, network: 'WhatsApp' },
   { id: 'site', title: 'Renovation: House B', date: now - 20 * 60000, unread: true, unreadCount: 3, network: 'WhatsApp' },
   { id: 'trail', title: 'Trail work', date: now - 2 * 3600000, unread: true, unreadCount: 1, network: 'Signal', hasPdf: true },
   { id: 'gen', title: 'Generative art', date: now - 3 * 3600000, unread: false, network: 'Telegram' },
@@ -183,6 +217,16 @@ const chats = [
 const siteList = 'Site walk notes\n• 2/F 走廊窗好緊, 開唔到\n• G/F 廚房窗要換鉸\n• 1/F corridor window - cannot tilt\n• LG/F 泳池門鎖唔到';
 const siteLines = [null, '2/F corridor window is very tight, cannot be opened', 'G/F kitchen window needs new hinges', null, 'LG/F pool door cannot be locked'];
 const chatMessages = {
+  jo: [
+    { id: 'j1', own: false, from: 'Jo', date: now - 41 * 60000, text: 'Hey! What are you up to this weekend?' },
+    { id: 'j2', own: true, from: '', date: now - 38 * 60000, text: 'Finishing a project on Friday, then nothing. You?' },
+    { id: 'j3', own: false, from: 'Jo', date: now - 35 * 60000, text: 'Same. Coffee on Saturday?' },
+    { id: 'j4', own: true, from: '', date: now - 30 * 60000, text: 'Yes! 10:00 at Tidewater Coffee? It is quiet, right by the harbour.' },
+    { id: 'j5', own: false, from: 'Jo', date: now - 24 * 60000, text: 'Perfect. The one with the big window seats?' },
+    { id: 'j6', own: true, from: '', date: now - 20 * 60000, text: 'That one. Whoever loses the crossword buys the second round.' },
+    { id: 'j7', own: true, from: '', date: now - 19 * 60000, text: 'See you at 10!' },
+    { id: 'j8', own: false, from: 'Jo', date: now - 6 * 60000, text: 'Deal. Bringing a pen and a strategy.' },
+  ],
   site: [
     { id: 's1', own: true, from: '', date: now - 40 * 60000, text: 'Can you list what still needs fixing?' },
     { id: 's2', own: false, from: 'Site team', date: now - 20 * 60000, text: siteList },
@@ -195,14 +239,24 @@ const chatMessages = {
     { id: 'g0', own: false, from: 'Mira', date: now - 3 * 3600000 - 60000, text: 'Rendered the whole set at 1600x800 tonight.' },
     { id: 'g1', own: false, from: 'Mira', date: now - 3 * 3600000, text: 'Mandelbrot, 1,000 iterations', media: 'Photo', image: true },
   ],
+  reading: [
+    { id: 'r0', own: false, from: 'Ana', date: now - 5 * 3600000 - 60000, text: 'Poster for Thursday: the wind farm talk.' },
+    { id: 'r1', own: false, from: 'Ana', date: now - 5 * 3600000, text: 'Northwind Shoals fact sheet', media: 'Photo', image: true },
+  ],
 };
 // Reader (2026-11-30): invented documents only. Articles (one a Wayback copy), PDFs made by Marker and by
 // Claude, a PDF from a chat still converting, a pasted note and a Markdown agenda.
 const readerTexts = {
-  trail: ['# The quiet craft of trail maintenance', '', 'Most walkers never notice a well-kept trail. The drains carry the rain away, the steps sit level, and the signs point the right way. That is the point: good maintenance disappears.',
-    '', '## Water first', '', 'Every crew learns the same rule in its first season. Water does the damage, so the work starts with water. A blocked drain sends the next storm down the path, and by spring the path is a stream bed.',
-    '', '## Small repairs, often', '', 'A loose step takes ten minutes to fix in May and a whole day in October. Crews walk their section every month and fix what they find, rather than waiting for a big repair.',
-    '', '> The best trail work is the work nobody sees.', '', 'Volunteers keep notes in a shared logbook: the date, the section, and what was done. Over a few years the logbook shows which drains block and which steps move.'].join('\n'),
+  // A newspaper-style story (Eugene, 2026-11-30: the Reader picture should look like a newspaper article,
+  // not the table again). Invented: no real publication, place, person or quote. Same facts as before, so
+  // the AI Chat summary of this article (aiChats 'trail-sum') still matches it.
+  trail: ['# The quiet craft of trail maintenance', '', 'Volunteers keep forty kilometres of valley paths open, one drain at a time.', '',
+    'By a staff writer', '',
+    'ELMBROOK VALLEY, 30 November - Most walkers never notice a well-kept trail. The drains carry the rain away, the steps sit level, and the signs point the right way. That is the point: good maintenance disappears.',
+    '', 'Every crew learns the same rule in its first season. Water does the damage, so the work starts with water. A blocked drain sends the next storm down the path, and by spring the path is a stream bed.',
+    '', '> "The best trail work is the work nobody sees," one crew leader said.',
+    '', 'A loose step takes ten minutes to fix in May and a whole day in October. Crews walk their section every month and fix what they find, rather than waiting for a big repair.',
+    '', 'Volunteers keep notes in a shared logbook: the date, the section, and what was done. Over a few years the logbook shows which drains block and which steps move.'].join('\n'),
   // A PDF converted by Marker with a table too wide for the glasses: the reader fits it (fitMarkdownTables,
   // 1.0.131) by wrapping the long Notes cells inside their column.
   handbook: ['# Field station handbook', '', 'Routine work on the east and north loops:', '', '| Task | Tools | Crew | Every | Notes |', '|---|---|:-:|---:|---|',
@@ -244,14 +298,22 @@ const aiCatalog = { recommended: ['deepseek/deepseek-chat', 'meta-llama/llama-3.
   models: [{ id: 'deepseek/deepseek-chat', name: 'DeepSeek: DeepSeek V3' }, { id: 'meta-llama/llama-3.3-70b-instruct:free', name: 'Meta: Llama 3.3 70B Instruct (free)' },
     { id: 'mistralai/mistral-small-3.2-24b-instruct', name: 'Mistral: Mistral Small 3.2 24B' }] };
 const aiChats = [
-  { id: 'jackets', item: null, title: 'Light rain jackets for trail work', engine: 'claude', model: 'sonnet', updatedAt: now - 6 * 60000, history: [
-    { role: 'user', content: 'Compare three light rain jackets under $150 for trail work. Search the web and cite sources.' },
-    { role: 'assistant', content: ['I searched the web and read three recent reviews. Three jackets come up for wet, brushy work:', '',
-      '| Jacket | Weight | Price | Good for |', '|---|---|---|---|',
-      '| Ridgeline Shell | 310 g | $129 | Pit zips; the hood fits over a helmet |', '| Cloudbreak 2 | 280 g | $145 | Breathes best on climbs |',
-      '| Mistwalk Lite | 240 g | $99 | Lightest; thin fabric snags on thorns |', '',
-      'For cutting back growth, pick the Ridgeline Shell: its face fabric held up best in the abrasion test.', '',
-      'Sources: gear.example.org/rain-shells, trailcrew.example.com/kit-list, outdoors.example.net/jacket-test'].join('\n') },
+  // The concert search (Eugene, 2026-11-30: "AI chat should include the original prompt from the user ...
+  // 'find me concerts in my area coming up in the next two months'"). The app starts the latest answer on a
+  // new page, so a short follow-up turn keeps his prompt and the concert answer together on page 1.
+  // Invented concerts, venues and sources (example domains); dates from 30 Nov 2026, weekdays checked.
+  { id: 'concerts', item: null, title: 'Concerts in the next two months', engine: 'claude', model: 'sonnet', updatedAt: now - 45 * 60000, history: [
+    { role: 'user', content: 'Find me concerts in my area coming up in the next two months.' },
+    { role: 'assistant', content: ['I searched the web. Four concerts near you between now and the end of January:', '',
+      '| Date | Concert | Venue | From |', '|---|---|---|---|',
+      '| Sat 5 Dec | Harbour Strings: winter Bach | Quayside Hall | $35 |',
+      '| Fri 11 Dec | The Low Tide Trio (jazz) | Lantern Room | $28 |',
+      '| Sat 9 Jan | Northline (indie rock) | The Depot | $45 |',
+      '| Sun 24 Jan | City Youth Orchestra: film music | Riverside Theatre | $20 |', '',
+      'Tickets for Northline sell fast; the others still have seats.', '',
+      'Sources: events.example.com/concerts, tickets.example.org/winter, listings.example.net/january'].join('\n') },
+    { role: 'user', content: 'Which ones are under $30?' },
+    { role: 'assistant', content: 'The Low Tide Trio on Friday 11 December ($28) and the City Youth Orchestra on Sunday 24 January ($20).' },
   ] },
   { id: 'trail-sum', item: { kind: 'reader', id: 'trail' }, title: 'The quiet craft of trail maintenance', engine: 'local', model: 'qwen3:32b', updatedAt: now - 14 * 60000, history: [
     { role: 'user', content: 'Summarize this in three points for a new volunteer.' },
@@ -293,6 +355,9 @@ const fractal=${JSON.stringify(fractal)};
 const readout=${JSON.stringify(readout)};
 const chart=${JSON.stringify(chart)};
 const chartReadout=${JSON.stringify(chartReadout)};
+const info=${JSON.stringify(info)};
+const infoReadout=${JSON.stringify(infoReadout)};
+const infoView=(request)=>request.view==='read'?{text:infoReadout}:request.view==='labels'?info.labels:request.view==='zoom'?info.zoom[Math.min(request.region||0,info.zoom.length-1)]:info.fit;
 const chartView=(request)=>request.view==='read'?{text:chartReadout}:request.view==='labels'?chart.labels:request.view==='zoom'?chart.zoom[Math.min(request.region||0,chart.zoom.length-1)]:chart.fit;
 const pick=(v,request)=>request.view==='zoom'?v.zoom[Math.min(request.region||0,v.zoom.length-1)]:request.view==='read'?{text:'A Mandelbrot set: a black cardioid with a round bulb on its left and smaller bulbs around it, on a lighter background.'}:v.fit;
 const view=(request)=>request.view==='read'?{text:readout}:request.view==='zoom'?views.zoom[Math.min(request.region||0,views.zoom.length-1)]:views.fit;
@@ -341,7 +406,7 @@ export const api={
     messages:async id=>({messages:${JSON.stringify(chatMessages)}[id]||[{id:'x1',own:false,from:'Fixture sender',date:${now},text:'The sample schedule is ready for review.'}]}),
     translate:async(chatId,ids)=>({items:ids.map(id=>id==='s2'?{id,textLines:${JSON.stringify(siteLines)}}:{id,textLines:null})}),
     transcribe:async()=>({text:'',language:''}),
-    image:async(chatId,messageId,request={})=>chatId==='gen'?pick(fractal,request):view(request),
+    image:async(chatId,messageId,request={})=>chatId==='gen'?pick(fractal,request):chatId==='reading'?infoView(request):view(request),
     read:async()=>({ok:true}),
     send:async()=>{throw new Error('Store preview: sending is disabled.');},
   },
@@ -386,6 +451,18 @@ const timer=setInterval(()=>{
    const q={...p,method:'setLocalStorage',data:{...p.data,value:new URLSearchParams(location.search).get('lang')}};
    await original(name,typeof args[0]==='string'?JSON.stringify(q):q,...args.slice(1));
   }
+  // Seed saved settings once per page load from ?prefs=key:value,key:value (2026-11-30: the store pictures
+  // use Menu font Blex, Reader font Terminus 6x12, Background Tube 1/2, Halo off). Each key is written just
+  // before the app first reads it, so the app starts with it; a change made on the glasses afterwards stays
+  // until the page reloads. Only [a-z0-9-] keys and values are accepted.
+  const seeds=window.__prefSeeds??=Object.fromEntries((new URLSearchParams(location.search).get('prefs')||'').split(',')
+   .map(pair=>pair.split(':')).filter(kv=>kv.length===2&&kv.every(s=>/^[a-z0-9-]{1,40}$/.test(s))));
+  const seedKey=p?.data?.key;
+  if(p?.method==='getLocalStorage'&&typeof seedKey==='string'&&Object.hasOwn(seeds,seedKey)){
+   const value=seeds[seedKey];delete seeds[seedKey];
+   const q={...p,method:'setLocalStorage',data:{...p.data,value}};
+   await original(name,typeof args[0]==='string'?JSON.stringify(q):q,...args.slice(1));
+  }
   if(p?.method==='audioControl'){
    if(JSON.stringify(p.data).includes('true'))setTimeout(()=>window.dispatchEvent(new CustomEvent('evenHubEvent',{detail:{audioEvent:{audioPcm:Array(32000).fill(0)}}})),100);
    return true;
@@ -397,13 +474,26 @@ const timer=setInterval(()=>{
 // gestures, so the keys page ('?') and other keyboard screens were unreachable. A key POSTed to this
 // fixture (curl -X POST -d '{"key":"?"}' http://127.0.0.1:8792/__store/keys) is dispatched here as a
 // window keydown, the event a Bluetooth keyboard gives the app. Fixture only; the app is unchanged.
-setInterval(async()=>{
- let keys=[];try{keys=await (await fetch('/__store/keys')).json();}catch{}
- for(const k of keys)window.dispatchEvent(new KeyboardEvent('keydown',{key:k.key,code:k.code||'',ctrlKey:!!k.ctrl,shiftKey:!!k.shift,altKey:!!k.alt,bubbles:true}));
-},400);
+// A long poll, not a timer: the simulator's timer shim ('[ShadowTimers] ... queued') can starve a page
+// interval, and keys then wait forever (2026-11-30). The fixture holds each request until a key arrives
+// (or 20 s pass), so one fetch at a time carries the keys with no timer involved.
+(async()=>{
+ for(;;){
+  let keys=[];
+  try{keys=await (await fetch('/__store/keys?wait=1',{cache:'no-store'})).json();}
+  catch{await new Promise(r=>setTimeout(r,1000));}
+  for(const k of keys)window.dispatchEvent(new KeyboardEvent('keydown',{key:k.key,code:k.code||'',ctrlKey:!!k.ctrl,shiftKey:!!k.shift,altKey:!!k.alt,bubbles:true}));
+ }
+})();
 </script>`;
-// Keys waiting for the page's next poll (see the shim above).
+// Keys waiting for the page's next poll (see the shim above), and the page's held request, if any.
 let pendingKeys = [];
+let heldPoll = null;
+const answerKeys = response => {
+  const keys = pendingKeys; pendingKeys = [];
+  response.setHeader('content-type', 'application/json'); response.setHeader('cache-control', 'no-store');
+  response.end(JSON.stringify(keys));
+};
 // --phone (store refresh 2026-11-30): the same sample data for the phone page in an ordinary browser, with
 // the Even Hub SDK replaced by scripts/phone-preview-sdk.ts (as scripts/phone-preview.mjs does), on 8797.
 const phone = process.argv.includes('--phone');
@@ -428,14 +518,25 @@ const server = await createServer({
               const key = JSON.parse(body);
               if (typeof key?.key !== 'string' || key.key.length > 20) throw new Error('bad key');
               pendingKeys.push(key);
+              // Hand the key to a waiting long poll at once.
+              if (heldPoll) { const held = heldPoll; heldPoll = null; clearTimeout(held.timer); answerKeys(held.response); }
               response.statusCode = 204; response.end();
             } catch { response.statusCode = 400; response.end('Expected {"key":"?","ctrl"?:true,"shift"?:true}'); }
           });
           return;
         }
-        const keys = pendingKeys; pendingKeys = [];
-        response.setHeader('content-type', 'application/json'); response.setHeader('cache-control', 'no-store');
-        response.end(JSON.stringify(keys));
+        // ?wait=1: hold the request until a key arrives or 20 s pass. One held request at a time: a newer
+        // one (a page reload) answers the older with no keys.
+        if (/[?&]wait=1\b/.test(request.url ?? '') && pendingKeys.length === 0) {
+          if (heldPoll) { clearTimeout(heldPoll.timer); answerKeys(heldPoll.response); }
+          const held = { response, timer: setTimeout(() => { if (heldPoll === held) heldPoll = null; answerKeys(response); }, 20000) };
+          heldPoll = held;
+          // The response's 'close' (not the request's, which fires once a GET has been read) tells
+          // that the page went away before an answer.
+          response.on('close', () => { if (heldPoll === held) { clearTimeout(held.timer); heldPoll = null; } });
+          return;
+        }
+        answerKeys(response);
       });
     },
   }],
@@ -443,4 +544,7 @@ const server = await createServer({
 await server.listen();
 console.log(`HUD Desk ${version} store preview${phone ? ' (phone page)' : ''}: http://127.0.0.1:${port}/?code=demo&lang=en`);
 console.log(`Japanese preview URL: http://127.0.0.1:${port}/?code=demo&lang=ja`);
+// The settings of the store pictures (Eugene, 2026-11-30): Menu font Blex, Reader font Terminus 6x12,
+// Background Tube 1/2, Halo off. Pictures that show Native text or a comparison page change it on the glasses.
+console.log(`Store pictures URL: http://127.0.0.1:${port}/?code=demo&lang=en&prefs=list-text:blex14,reader-text:terminus,reader-font:terminus,reader-turn-bg:tube,reader-halo:off`);
 console.log('Synthetic data only. Sending and session creation are disabled.');
