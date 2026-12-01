@@ -293,7 +293,7 @@ Coding:
 - Hold to talk: Whisper on your PC, review, then send. Answer numbered choices.
 
 Email (Gmail, or any IMAP/SMTP account):
-- One mailbox at a time, Filter by Label with voice or typed search. Opening a thread marks it read.
+- One mailbox at a time, Filter by Label or Gmail category with voice or typed search. Opening a thread marks it read.
 - With a keyboard: compose, reply, forward, archive, delete, star, undo; review drafts on the glasses, then send.
 
 Messaging (Beeper: WhatsApp, Signal, Telegram and more):
