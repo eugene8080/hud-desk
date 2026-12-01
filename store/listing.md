@@ -244,6 +244,10 @@ spinner on its L frame, and the GitHub README.
   Productivity (was AI); privacy wizard regenerated with 'AI technology used' ticked (contact details unchanged,
   third-party list left empty); tags unchanged. Verified after a reload. Build selection and review submission follow
   Eugene's G2 check of 1.0.145.
+- 2026-11-30: Eugene confirmed 1.0.145 on G2 (native page turns still; Gmail categories). v1.0.145 selected under
+  Publish to hub and SUBMITTED for review (portal: Submitted Nov 30, 2026 6:56 PM portal time, In review / Awaiting
+  review; CLI ls: 1.0.145 In Review). The portal asked for no release notes at submission (no form appeared); the
+  build's own changelog is its 1.0.145 beta note. Public stays 1.0.36 until approval.
 - Portal also updated 2026-11-27: name HUD Desk, tagline 'Agents, inbox, chats. Heads up, hands free.',
   icon `store/icon/hud-desk-icon.png` (ink must be exactly #F4F4F4), tags orca claude codex email chat.
 - Portal privacy attachment: left as it is; Eugene ruled 2026-11-27 "no update to privacy statement

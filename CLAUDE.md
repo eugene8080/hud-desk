@@ -76,6 +76,14 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC PUBLIC REVIEW SUBMITTED: Eugene confirmed beta 1.0.145 on G2 ('page flip and Gmail categories work').
+In Chrome Profile 5 (still signed in; his own browser had timed out, nothing was lost) v1.0.145 was selected under
+Publish to hub and submitted for review: portal 'Submitted Nov 30, 2026 6:56 PM' (portal time), 'In review /
+Awaiting review'; CLI ls 1.0.145 In Review. No release-notes form appeared (store/features.md 'Paste: review release
+notes' unused this time). Listing as submitted: name HUD Desk, tagline unchanged, category Productivity, description =
+store/description.txt (1,995 chars), 8 screenshots store/screenshots/portal/, privacy PDF regenerated with AI declared.
+Public stays 1.0.36 until Even approves. Waiting on Even Realities.
+
 2026-11-30 UTC Even Hub portal (Chrome Profile 5, exit IP checked = route.json expectedExitIp): privacy wizard regenerated
 with 'AI technology used' ticked (Eugene chose; contact details kept as he chose; permissions microphone + local
 network; third-party list empty); Description = store/description.txt (1,995 chars, now names Gmail categories) and
