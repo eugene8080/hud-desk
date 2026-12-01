@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HUD Desk phone style lab</title>
+  <!-- Design exploration only (2026-11-30). Nothing here is loaded by the app; nothing is fetched from
+       another origin. lab.js draws the phone screens from invented data. -->
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="lab.css">
+  <link rel="stylesheet" href="phone.css">
+</head>
+<body>
+  <header class="lab-top">
+    <h1>HUD Desk phone style lab</h1>
+    <nav class="dir-tabs" id="dir-tabs" aria-label="Direction"></nav>
+    <div class="lab-view" role="group" aria-label="View">
+      <button type="button" data-view="one" class="on">One direction</button>
+      <button type="button" data-view="all">All four side by side</button>
+    </div>
+  </header>
+
+  <div class="lab">
+    <aside class="lab-side" aria-label="Controls">
+      <section class="panel" aria-labelledby="rec-title">
+        <h2 id="rec-title">Recommendation</h2>
+        <p class="lab-note rec">D Lens, light by default with the dark variant offered. It keeps B's calm grouped rows and
+          segmented controls, and takes its identity from the product: the glasses' green appears only on values the
+          glasses show too. A Phosphor is the runner-up if the phone page should match the website exactly.</p>
+      </section>
+      <section class="panel" id="dir-info" aria-live="polite"></section>
+
+      <section class="panel" aria-labelledby="ctl-title">
+        <h2 id="ctl-title">Adjust this direction</h2>
+        <div class="ctl" id="ctl-theme">
+          <span>Theme</span>
+          <div class="lab-seg" role="group" aria-label="Theme">
+            <button type="button" data-theme="dark">Dark</button>
+            <button type="button" data-theme="light">Light</button>
+          </div>
+        </div>
+        <div class="ctl">
+          <span>Accent</span>
+          <div class="swatches" id="accent-swatches"></div>
+        </div>
+        <div class="ctl">
+          <label for="accent-pick">Custom accent</label>
+          <div class="pick-row"><input type="color" id="accent-pick"><code id="accent-hex"></code></div>
+        </div>
+        <div class="ctl" id="ctl-accent2">
+          <label for="accent2-pick">Second accent</label>
+          <div class="pick-row"><input type="color" id="accent2-pick"><code id="accent2-hex"></code></div>
+        </div>
+        <div class="ctl">
+          <label for="head-font">Heading font</label>
+          <select id="head-font"></select>
+        </div>
+        <div class="ctl">
+          <label for="body-font">Body font</label>
+          <select id="body-font"></select>
+        </div>
+        <div class="ctl">
+          <span>Density</span>
+          <div class="lab-seg" role="group" aria-label="Density">
+            <button type="button" data-density="comfortable">Comfortable</button>
+            <button type="button" data-density="compact">Compact</button>
+          </div>
+        </div>
+        <div class="ctl">
+          <label for="radius" id="radius-label">Corner radius</label>
+          <div class="pick-row"><input type="range" id="radius" min="0" max="24" step="2"><output id="radius-out" for="radius"></output></div>
+        </div>
+        <div class="ctl" id="ctl-scan">
+          <label for="scan">Scanlines</label>
+          <input type="checkbox" id="scan">
+        </div>
+        <div class="ctl">
+          <label for="lens">Glasses strip</label>
+          <input type="checkbox" id="lens">
+        </div>
+        <div class="ctl">
+          <span>Screens</span>
+          <div class="lab-seg" role="group" aria-label="Screens">
+            <button type="button" data-screens="home">Home</button>
+            <button type="button" data-screens="settings">Settings</button>
+            <button type="button" data-screens="both">Both</button>
+          </div>
+        </div>
+        <div class="ctl">
+          <span>Widths</span>
+          <div class="lab-seg" role="group" aria-label="Widths">
+            <button type="button" data-widths="both">360 and 412</button>
+            <button type="button" data-widths="412">412 only</button>
+          </div>
+        </div>
+        <div class="ctl">
+          <span></span>
+          <button type="button" class="lab-btn" id="reset-dir">Reset this direction</button>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="checks-title">
+        <h2 id="checks-title">Checks (live, measured in the frames)</h2>
+        <div id="checks"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="export-title">
+        <h2 id="export-title">Export</h2>
+        <p class="lab-note">The chosen tokens, for the app's phone page. The direction's component rules are in
+          <code>design/style-lab/phone.css</code> under <code>.ph[data-dir="…"]</code>.</p>
+        <div class="lab-seg" role="group" aria-label="Export format">
+          <button type="button" data-export="css" class="on">CSS</button>
+          <button type="button" data-export="json">JSON</button>
+        </div>
+        <textarea id="export-box" readonly spellcheck="false" aria-label="Exported tokens"></textarea>
+        <button type="button" class="lab-btn" id="copy-export">Copy</button>
+        <span id="copy-status" class="lab-note" role="status"></span>
+      </section>
+
+      <section class="panel" aria-labelledby="rules-title">
+        <h2 id="rules-title">Rules every direction follows</h2>
+        <ol class="rules">
+          <li>Four type sizes: small (notes, captions, tab labels), body (rows, controls, inputs: 16 px so Android does not zoom into a field), titles, display.</li>
+          <li>Spacing only from 4, 8, 12, 16 and 24 px.</li>
+          <li>Every tap target at least 44 × 44 px.</li>
+          <li>A segmented control for 2 to 4 options; a list row with a chevron for more.</li>
+          <li>Chevrons 20 px with a 2.25 px stroke, at least 3:1 against their card.</li>
+          <li>One card header style per direction.</li>
+          <li>Text at WCAG AA: 4.5:1. Control borders and icons 3:1.</li>
+        </ol>
+      </section>
+
+      <section class="panel" aria-labelledby="fonts-title">
+        <h2 id="fonts-title">Fonts</h2>
+        <p class="lab-note">Only Departure Mono (from <code>site/fonts</code>, SIL OFL 1.1) is bundled. The rest are the phone's own fonts:
+          on Android <em>sans</em> is Roboto and <em>condensed</em> is Roboto Condensed. On this PC the preview shows
+          Segoe UI and Bahnschrift in their place, so letter widths differ a little from the phone.</p>
+        <p class="lab-note">Not bundled, would need a download (ask first): Inter, IBM Plex Sans, Space Grotesk, JetBrains Mono. Sources and sizes are in the worker report.</p>
+      </section>
+    </aside>
+
+    <main class="stage" id="stage" aria-label="Phone screens"></main>
+  </div>
+
+  <script src="lab.js"></script>
+</body>
+</html>

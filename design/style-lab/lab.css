@@ -1,0 +1,109 @@
+/* The lab's own chrome: neutral grey, so it does not pull the eye from the phone frames.
+   The phone screens are styled only by phone.css. */
+
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: #24262a;
+  color: #e4e6ea;
+  font: 14px/1.45 system-ui, "Segoe UI", Roboto, sans-serif;
+}
+code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; color: #c9d1dc; }
+button, select, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid #8ab4ff; outline-offset: 2px; }
+
+/* ---- Top bar ---------------------------------------------------------------------------- */
+
+.lab-top {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  min-height: 56px; padding: 8px 16px;
+  background: #18191c; border-bottom: 1px solid #34373d;
+}
+.lab-top h1 { margin: 0; font-size: 15px; font-weight: 600; white-space: nowrap; }
+.dir-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+.dir-tabs button, .lab-view button, .lab-seg button {
+  min-height: 32px; padding: 4px 12px; border: 1px solid #3c4047; border-radius: 6px;
+  background: #24262a; color: #cfd3d9; cursor: pointer;
+}
+.dir-tabs button b { font-weight: 700; margin-right: 6px; }
+.dir-tabs button.on, .lab-view button.on, .lab-seg button.on { background: #e4e6ea; color: #121316; border-color: #e4e6ea; }
+.lab-view { display: flex; gap: 4px; margin-left: auto; }
+.lab-seg { display: flex; gap: 4px; flex-wrap: wrap; }
+.lab-seg button:disabled { opacity: .35; cursor: not-allowed; }
+
+/* ---- Layout: controls left, frames right ------------------------------------------------ */
+
+.lab { display: grid; grid-template-columns: 340px minmax(0, 1fr); }
+.lab-side {
+  position: sticky; top: 56px; align-self: start;
+  height: calc(100vh - 56px); overflow: auto;
+  padding: 16px; background: #1c1d21; border-right: 1px solid #34373d;
+}
+.panel { margin-bottom: 24px; }
+.panel h2 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: #aeb3bb; }
+.lab-note { margin: 4px 0 8px; font-size: 12px; color: #a3a8b0; }
+.lab-note.rec { font-size: 13px; color: #d7dbe1; padding: 8px 10px; border-left: 3px solid #8ab4ff; background: #23252a; }
+.dir-info h3 { margin: 0 0 4px; font-size: 16px; }
+.dir-info p { margin: 0 0 8px; color: #c5c9cf; }
+.dir-info ul { margin: 0; padding-left: 18px; color: #c5c9cf; font-size: 13px; }
+.dir-info li { margin: 2px 0; }
+.dir-info .verdict { margin-top: 8px; padding: 8px 10px; border-left: 3px solid #8ab4ff; background: #23252a; font-size: 13px; }
+
+.ctl { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: center; gap: 8px; margin: 10px 0; }
+.ctl > span, .ctl > label { color: #b9bec6; font-size: 13px; }
+.ctl select { width: 100%; min-height: 32px; padding: 4px 8px; background: #24262a; border: 1px solid #3c4047; border-radius: 6px; }
+.ctl[hidden] { display: none; }
+.pick-row { display: flex; align-items: center; gap: 8px; }
+.pick-row input[type="color"] { width: 44px; height: 32px; padding: 0 2px; border: 1px solid #3c4047; border-radius: 6px; background: #24262a; }
+.pick-row input[type="range"] { flex: 1; }
+.pick-row output { white-space: nowrap; }
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.swatches button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 2px 10px 2px 4px;
+  border: 1px solid #3c4047; border-radius: 999px; background: #24262a; color: #cfd3d9; cursor: pointer; font-size: 12px;
+}
+.swatches button i { width: 20px; height: 20px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); }
+.swatches button.on { border-color: #e4e6ea; color: #fff; }
+.lab-btn { min-height: 32px; padding: 4px 12px; border: 1px solid #3c4047; border-radius: 6px; background: #2c2f34; cursor: pointer; }
+.lab-btn:hover { background: #34373d; }
+
+/* Checks */
+.checks { display: grid; gap: 4px; font-size: 12.5px; }
+.chk { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; }
+.chk b { font-weight: 700; font-size: 11px; text-align: center; border-radius: 4px; padding: 1px 0; }
+.chk b.pass { background: #1e4d2e; color: #b8f5cb; }
+.chk b.fail { background: #5c1f22; color: #ffc9cb; }
+.chk b.info { background: #2d3340; color: #c9d4e8; }
+.chk em { font-style: normal; color: #a3a8b0; font-variant-numeric: tabular-nums; }
+.checks h3 { margin: 10px 0 2px; font-size: 12px; font-weight: 600; color: #aeb3bb; }
+
+/* Export */
+#export-box {
+  display: block; width: 100%; height: 240px; margin: 8px 0; padding: 8px;
+  background: #141518; color: #d6dbe2; border: 1px solid #3c4047; border-radius: 6px;
+  font: 11.5px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace; white-space: pre; resize: vertical;
+}
+.rules { margin: 0; padding-left: 20px; font-size: 13px; color: #c5c9cf; }
+.rules li { margin: 4px 0; }
+
+/* ---- Stage: the phone frames ------------------------------------------------------------ */
+
+.stage { display: flex; flex-wrap: wrap; gap: 40px 32px; align-items: flex-start; padding: 24px 32px 64px; min-width: 0; }
+.col { display: flex; flex-direction: column; gap: 32px; }
+.frame { display: flex; flex-direction: column; gap: 10px; margin: 0; }
+.frame-cap { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; color: #b5b9c0; }
+.frame-cap b { color: #e4e6ea; font-weight: 600; }
+/* A plain bezel: enough to read as a phone, nothing that competes with the screen. */
+.bezel { border-radius: 26px; overflow: hidden; box-shadow: 0 0 0 7px #0b0b0c, 0 0 0 8px #4a4d53, 0 18px 40px rgba(0, 0, 0, .45); }
+
+/* ?chrome=0: frames only, for screenshots. */
+body.bare .lab-top, body.bare .lab-side { display: none; }
+body.bare .lab { grid-template-columns: minmax(0, 1fr); }
+body.bare .stage { padding: 24px; }
+
+@media (max-width: 900px) {
+  .lab { grid-template-columns: minmax(0, 1fr); }
+  .lab-side { position: static; height: auto; border-right: 0; border-bottom: 1px solid #34373d; }
+}

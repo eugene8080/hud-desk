@@ -1,0 +1,1 @@
+HUD Desk phone-page style lab (design exploration, 2026-11-30): serve this folder (`python -m http.server 8810 --bind 127.0.0.1 --directory design/style-lab`) and open it; four directions with live token controls, checks and a token export. Not used by the app.
