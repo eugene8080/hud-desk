@@ -76,6 +76,13 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC style lab round 2 (8aaafba on eugene8080/style-lab, pushed branch; follow-ups after Eugene viewed it on his
+phone): text size sliders per direction (base 12-18 px, ratio 1.10-1.40, per-step overrides, presets incl. today's
+app = body 15/title 18/notes 12/labels 13/numbers 20 px measured from store/screenshots/phone-*.png), phone view (one
+frame, Fit/360/412, controls in a bottom sheet), see-through glasses preview (transparent native captures over our
+own SVG scenes Office/Cafe/Street/Plain dark, scrim tuned to 4.5:1), D light softened (green tint selections, light
+green chips). Tap targets stay 44 px at all sizes. Eugene notified on Telegram. Waiting for his pick.
+
 2026-12-01 UTC Eugene away from the PC asked for a phone link to the style lab: tailscale serve --bg --https=8446
 http://127.0.0.1:8810 (tailnet only; :8443 bridge entry unchanged); check 200; link sent to his Telegram via
 claude_notify. Turn off when the design is chosen: tailscale serve --https=8446 off.
