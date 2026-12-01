@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 288" width="576" height="288" preserveAspectRatio="xMidYMid slice">
+  <!-- A street seen through the lenses, drawn soft on purpose (HUD Desk style lab, 2026-12-01): sky,
+       three buildings with windows, trees, a pavement, a road with lane marks and three cars. Simple
+       shapes under one blur: our own drawing, free to publish. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a9c2da"/>
+      <stop offset="1" stop-color="#e0e8ef"/>
+    </linearGradient>
+    <pattern id="win" width="22" height="24" patternUnits="userSpaceOnUse">
+      <rect x="4" y="5" width="12" height="13" fill="#6f6359"/>
+    </pattern>
+    <pattern id="win2" width="20" height="22" patternUnits="userSpaceOnUse">
+      <rect x="4" y="4" width="11" height="12" fill="#5d636c"/>
+    </pattern>
+    <filter id="soft" x="-5%" y="-5%" width="110%" height="110%">
+      <feGaussianBlur stdDeviation="6"/>
+    </filter>
+  </defs>
+  <g filter="url(#soft)">
+    <rect width="576" height="288" fill="url(#sky)"/>
+    <!-- Buildings. -->
+    <rect x="0" y="44" width="170" height="170" fill="#b09985"/>
+    <rect x="8" y="56" width="154" height="150" fill="url(#win)"/>
+    <rect x="186" y="16" width="130" height="198" fill="#8b929c"/>
+    <rect x="194" y="26" width="114" height="180" fill="url(#win2)"/>
+    <rect x="332" y="70" width="244" height="144" fill="#c1b4a2"/>
+    <rect x="340" y="82" width="228" height="124" fill="url(#win)"/>
+    <!-- Trees. -->
+    <g fill="#6a8a55">
+      <circle cx="150" cy="176" r="30"/>
+      <circle cx="350" cy="172" r="32"/>
+      <circle cx="540" cy="178" r="28"/>
+    </g>
+    <!-- Pavement and road. -->
+    <rect y="206" width="576" height="18" fill="#9c9da0"/>
+    <rect y="224" width="576" height="64" fill="#4e5156"/>
+    <g fill="#d9d9d6">
+      <rect x="20" y="256" width="60" height="4"/>
+      <rect x="140" y="256" width="60" height="4"/>
+      <rect x="260" y="256" width="60" height="4"/>
+      <rect x="380" y="256" width="60" height="4"/>
+      <rect x="500" y="256" width="60" height="4"/>
+    </g>
+    <!-- Cars. -->
+    <rect x="60" y="226" width="96" height="30" rx="10" fill="#b4412e"/>
+    <rect x="250" y="232" width="100" height="30" rx="10" fill="#e4e4e2"/>
+    <rect x="430" y="224" width="94" height="30" rx="10" fill="#2e517c"/>
+    <g fill="#1e1f22">
+      <circle cx="80" cy="258" r="8"/>
+      <circle cx="136" cy="258" r="8"/>
+      <circle cx="272" cy="264" r="8"/>
+      <circle cx="328" cy="264" r="8"/>
+      <circle cx="450" cy="256" r="8"/>
+      <circle cx="504" cy="256" r="8"/>
+    </g>
+  </g>
+</svg>

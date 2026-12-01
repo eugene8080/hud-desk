@@ -2,12 +2,14 @@
    Every phone frame is one .ph element. Its data attributes choose the direction (data-dir a|b|c|d),
    the theme (data-theme dark|light), the density (data-density comfortable|compact), the heading font
    kind (data-hf pixel|other) and the scanline layer (data-scan on|off). lab.js sets the overrides the
-   lab controls change (accent, second accent, fonts, radius) as inline custom properties on .ph, so a
-   direction's defaults below are only the starting point.
+   lab controls change (accent, second accent, fonts, radius, and the four type sizes --s1..--s4 from the
+   Text size sliders) as inline custom properties on .ph, so a direction's defaults below are only the
+   starting point. Control heights are fixed in px, never in em: smaller text keeps 44 px targets.
 
    Rules every direction follows (also stated on the lab page; lab.js checks the first four live):
-   - four type sizes: --s1 small (notes, captions, tab labels), --s2 body (rows, controls, inputs: 16 px
-     so Android does not zoom into a focused input), --s3 titles, --s4 display;
+   - four type sizes: --s1 small (notes, captions, tab labels), --s2 body (rows, controls, inputs),
+     --s3 headings, --s4 the largest (title or numbers, per direction). On an iPhone (not tried yet) a
+     text field under 16 px makes the page zoom in when it is focused; Android does not;
    - spacing only from 4, 8, 12, 16, 24;
    - every tap target at least 44 x 44 px;
    - a segmented control for 2 to 4 options, a list row with a chevron for more;
@@ -36,6 +38,8 @@
   --bg: #000; --surface: #111; --surface-2: #1c1c1c; --line: #2a2a2a; --ctl-line: #666;
   --text: #eee; --muted: #aaa; --accent: #3a7; --accent-ink: #000; --accent-2: var(--accent);
   --ok: var(--accent); --bad: #ff5f56; --warn: #ffb000;
+  /* A selected segment or tab: its fill and its label (D light softens them to a tint). */
+  --sel-bg: var(--accent); --sel-ink: var(--accent-ink);
   --font-head: var(--f-sans); --font-body: var(--f-sans);
   --head-weight: 700; --head-case: none; --head-track: 0;
 
@@ -91,7 +95,7 @@
   min-width: var(--tap); min-height: var(--tap); padding: 0 9px; border: 3px solid transparent; border-radius: var(--r-ctl);
   background: transparent; background-clip: padding-box; color: var(--muted); font-size: var(--s2); white-space: nowrap;
 }
-.ph .seg-i.on { background-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.ph .seg-i.on { background-color: var(--sel-bg); color: var(--sel-ink); font-weight: 600; }
 /* A shadow or glow on the selected item must follow the inset fill, not the 44 px box: a pseudo
    element over the padding box carries it (the button is its own stacking context). */
 .ph .seg-i { position: relative; isolation: isolate; }
@@ -110,14 +114,26 @@
 .ph .mod span { white-space: nowrap; padding: 0 4px; }
 .ph .mod.on { color: var(--text); font-weight: 600; }
 
-/* ---- What the glasses show ----------------------------------------------------------------- */
+/* ---- What the glasses show: see-through lenses over a scene ----------------------------------------
+   The transparent captures (green text on alpha, store/screenshots/native) sit on a soft scene drawn for
+   the lab (img/scenes, our own SVG paintings) under a dark tint, as the Even Hub listing shows a plugin:
+   light added to what you see, not a black screen. --scrim (set per scene by lab.js) keeps the green text
+   at 4.5:1 or more on the brightest part of the scene; lab.js measures it. */
 
-.ph .lens { margin: 0 0 var(--gap); padding: 8px; background: #000; border: 1px solid var(--line); border-radius: var(--r); }
-.ph .lens-bar { display: flex; justify-content: space-between; gap: 8px; margin: 0 4px 8px; font-size: var(--s1); color: #b8c4b8; }
-/* The capture is 1-bit pixel art at 576 x 288; it is shrunk here, so smooth scaling reads better
-   than dropping whole pixel rows. */
-.ph .lens img { display: block; width: 100%; height: auto; image-rendering: auto; border-radius: max(0px, calc(var(--r) - 8px)); }
-.ph .lens-bar b { color: #00ff00; font-weight: 600; }
+.ph .lens { margin: 0 0 var(--gap); padding: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
+.ph .lens-bar { display: flex; justify-content: space-between; gap: 8px; margin: 0 4px 8px; font-size: var(--s1); color: var(--muted); }
+.ph .lens-bar b { color: var(--text); font-weight: 600; }
+.ph .lens-view {
+  position: relative; overflow: hidden; aspect-ratio: 2 / 1; border-radius: max(0px, calc(var(--r) - 8px));
+  background: #15171a center / cover no-repeat;
+}
+.ph .lens[data-scene="office"] .lens-view { background-image: url("img/scenes/office.svg"); }
+.ph .lens[data-scene="cafe"] .lens-view { background-image: url("img/scenes/cafe.svg"); }
+.ph .lens[data-scene="street"] .lens-view { background-image: url("img/scenes/street.svg"); }
+.ph .lens[data-scene="plain"] .lens-view { background-image: radial-gradient(ellipse at 30% 25%, #2b3036, #111316 70%); }
+.ph .lens-view::before { content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, var(--scrim, .4)); }
+/* The capture is 576 x 288 pixel art shrunk to the card: smooth scaling reads better than dropped rows. */
+.ph .lens-view img { position: relative; display: block; width: 100%; height: auto; image-rendering: auto; filter: drop-shadow(0 0 1.5px rgba(0, 255, 0, .45)); }
 
 /* ---- Cards: one header style per direction ----------------------------------------------- */
 
@@ -292,6 +308,7 @@
 .ph[data-dir="a"] .prov { border-top-style: dashed; }
 .ph[data-dir="a"] .doc { border-top-style: dashed; }
 .ph[data-dir="a"] .lens { border-color: var(--ctl-line); }
+.ph[data-dir="a"] .lens-bar b { color: var(--accent); text-shadow: var(--glow); }
 /* The tube: every third row darker, as on the website and the Garmin terminal face. A letter on a dark
    row stays above 4.5:1 at this strength (the lab's contrast check uses the dimmed colour). */
 .ph[data-dir="a"][data-scan="on"]::after {
@@ -327,9 +344,10 @@
 .ph[data-dir="b"] .card-b > .note { padding: 8px 0 12px; }
 .ph[data-dir="b"] .card-b > .field, .ph[data-dir="b"] .card-b > .meters, .ph[data-dir="b"] .card-b > .btns { padding: 12px 0; }
 .ph[data-dir="b"] .row-pick { padding: 0; border-radius: 0; }
-.ph[data-dir="b"] .seg-i.on { background-color: var(--surface); color: var(--text); }
+.ph[data-dir="b"] { --sel-bg: var(--surface); --sel-ink: var(--text); }
+.ph[data-dir="b"][data-theme="dark"] { --sel-bg: #4a505a; }
+.ph[data-dir="b"] .seg-i.on { background-color: var(--sel-bg); color: var(--sel-ink); }
 .ph[data-dir="b"] .seg-i.on::before { box-shadow: 0 1px 2px rgba(0, 0, 0, .2), 0 0 0 1px var(--line); }
-.ph[data-dir="b"][data-theme="dark"] .seg-i.on { background-color: #4a505a; }
 .ph[data-dir="b"][data-theme="dark"] .seg-i.on::before { box-shadow: none; }
 .ph[data-dir="b"] .seg { border: 0; }
 .ph[data-dir="b"] .mods { background: var(--surface-2); padding: 4px; border-radius: var(--r-ctl); }
@@ -402,24 +420,28 @@
 
 /* =================================================================================================
    D  Lens (proposal): the quiet look of the Even app itself, plus one information device: a value
-   the glasses show too is printed as a lens chip (phosphor green on black, monospace). The legend
-   under the header says so. Light and dark.
+   the glasses show too is printed as a lens chip (monospace, green). The legend under the header says
+   so. Light: soft green tints, no solid black blocks (Eugene, 2026-12-01: "a bit jarring with those
+   black on whites"); the selection is a green tint with green text. Dark: white selection, green on
+   black chips.
    ================================================================================================= */
 
 .ph[data-dir="d"] {
   --bg: #f2f2f0; --surface: #ffffff; --surface-2: #ebebea; --line: #e2e2e0; --ctl-line: #8a8a88;
-  --text: #121212; --muted: #5b5b59; --accent: #121212;
-  --accent-2: #121212; --ok: #129a4a;
+  --text: #121212; --muted: #5b5b59; --accent: #0d6b3b;
+  --accent-2: var(--accent); --ok: #129a4a;
+  --sel-bg: color-mix(in srgb, var(--accent) 13%, #ffffff); --sel-ink: var(--accent);
   --font-head: var(--f-sans); --head-weight: 650;
   --s1: 13px; --s2: 16px; --s3: 19px; --s4: 24px;
   --title: var(--s4); --card-title: var(--s3); --readout: var(--s3);
   --r: 20px; --r-ctl: 12px; --stack: 0px;
-  --chip-bg: #000; --chip-ink: #00ff00; --chip-line: #000;
+  --chip-bg: #e6f3ea; --chip-ink: #0b5a2b; --chip-line: #c6e2cf;
 }
 .ph[data-dir="d"][data-theme="dark"] {
   --bg: #000; --surface: #161616; --surface-2: #262626; --line: #2a2a2a; --ctl-line: #7a7a7a;
   --text: #f2f2f2; --muted: #a8a8a8; --accent: #f2f2f2; --accent-2: #f2f2f2; --ok: #38d26f;
-  --chip-line: #2f5f2f;
+  --sel-bg: var(--accent); --sel-ink: var(--accent-ink);
+  --chip-bg: #000; --chip-ink: #00ff00; --chip-line: #2f5f2f;
 }
 .ph[data-dir="d"] .card-in { border: 0; }
 .ph[data-dir="d"] .card-b > .row + .row, .ph[data-dir="d"] .card-b > .row + .check,
@@ -429,10 +451,11 @@
 .ph[data-dir="d"] .card-b > .field, .ph[data-dir="d"] .card-b > .meters, .ph[data-dir="d"] .card-b > .btns { padding: 8px 0; }
 .ph[data-dir="d"] .row-pick { padding: 0; border-radius: 0; }
 .ph[data-dir="d"] .seg { border: 0; border-radius: 999px; }
+.ph[data-dir="d"][data-theme="light"] .seg { background: var(--surface); border: 1px solid var(--line); }
 .ph[data-dir="d"] .seg-i { border-radius: 999px; }
 .ph[data-dir="d"] .mods { gap: 4px; }
 .ph[data-dir="d"] .mod { border-radius: var(--r-ctl); }
-.ph[data-dir="d"] .mod.on { background: var(--accent); color: var(--accent-ink); }
+.ph[data-dir="d"] .mod.on { background: var(--sel-bg); color: var(--sel-ink); }
 .ph[data-dir="d"] .icon-btn { border-radius: 999px; background: var(--surface); border-color: var(--line); color: var(--text); }
 .ph[data-dir="d"] .btn { border-radius: 999px; }
 .ph[data-dir="d"] .btn.sec { background: var(--surface-2); border-color: transparent; }
@@ -444,12 +467,11 @@
 }
 .ph[data-dir="d"] .mirror-key { display: flex; align-items: center; gap: 8px; margin: -4px 0 var(--gap); font-size: var(--s1); color: var(--muted); }
 .ph[data-dir="d"] .mirror-key i { font-style: normal; flex: none; white-space: nowrap; }
-.ph[data-dir="d"] .lens { border-radius: var(--r); border-color: #000; }
-.ph[data-dir="d"][data-theme="dark"] .lens { border-color: var(--line); }
+.ph[data-dir="d"] .lens { border: 0; }
 
-/* ---- Pixel headings (last, so they win over every direction's sizes) -----------------------------
-   Departure Mono is drawn on an 11 px grid: headings in it use 11 px multiples only (lab.js sets
-   data-hf="pixel" when the heading font is the pixel font). The title stays 22 px so the header row
-   fits at 360 px. */
-.ph[data-hf="pixel"] { --s3: 22px; --s4: 33px; --title: 22px; --card-title: 22px; --readout: 22px; --head-weight: 400; --head-case: none; --head-track: 0; }
-.ph[data-dir="a"][data-hf="pixel"] { --readout: 33px; }
+/* ---- Pixel headings (last, so they win over every direction's roles) -----------------------------
+   Departure Mono is drawn on an 11 px grid: lab.js snaps --s3 and --s4 to 11 px multiples when the
+   heading font is the pixel font (data-hf="pixel"). The title uses the smaller of the two so the header
+   row fits at 360 px. */
+.ph[data-hf="pixel"] { --title: var(--s3); --card-title: var(--s3); --readout: var(--s3); --head-weight: 400; --head-case: none; --head-track: 0; }
+.ph[data-dir="a"][data-hf="pixel"] { --readout: var(--s4); }

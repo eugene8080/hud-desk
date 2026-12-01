@@ -29,7 +29,7 @@ const DIRS = {
     pros: ['Unmistakably HUD Desk: the phone, the glasses and the website look like one product.', 'Inverse selection is the clearest “this one is on” signal of the four.'],
     cons: ['One hue for everything: hierarchy comes only from size and boxes; long Settings pages get tiring.', 'Departure Mono is sharp only at 11, 22 and 33 px, which fixes the heading sizes.'],
     presets: [{ name: 'G2 green', accent: '#00ff00' }, { name: 'Amber', accent: '#ffb000' }, { name: 'White', accent: '#e8f1ff' }],
-    defaults: { theme: 'dark', preset: 0, custom: '#00ff00', custom2: '#00ff00', head: 'pixel', body: 'sans', density: 'comfortable', radius: 0, scan: true, lens: true },
+    defaults: { theme: 'dark', preset: 0, custom: '#00ff00', custom2: '#00ff00', head: 'pixel', body: 'sans', density: 'comfortable', radius: 0, scan: true, lens: true, type: { base: 16, ratio: 1.25, over: {} } },
   },
   b: {
     letter: 'B', name: 'Grouped cards', themes: ['light', 'dark'], second: false, corner: 'Corner radius',
@@ -37,7 +37,7 @@ const DIRS = {
     pros: ['The easiest to read and to scan; every row works the same way.', 'Grows to many settings without getting messy.'],
     cons: ['The least distinctive: it could be any well-made app.', 'Nothing in it says “glasses”.'],
     presets: [{ name: 'Green', light: '#0b7d50', dark: '#3ddc97' }, { name: 'Blue', light: '#1f5fd6', dark: '#7aa7ff' }, { name: 'Ink', light: '#15181d', dark: '#f1f3f6' }, { name: 'Plum', light: '#7b3fb8', dark: '#c59bff' }],
-    defaults: { theme: 'light', preset: 0, custom: '#0b7d50', custom2: '#0b7d50', head: 'sans', body: 'sans', density: 'comfortable', radius: 16, scan: false, lens: true },
+    defaults: { theme: 'light', preset: 0, custom: '#0b7d50', custom2: '#0b7d50', head: 'sans', body: 'sans', density: 'comfortable', radius: 16, scan: false, lens: true, type: { base: 16, ratio: 1.25, over: {} } },
   },
   c: {
     letter: 'C', name: 'HUD panels', themes: ['dark'], second: true, corner: 'Corner cut',
@@ -45,18 +45,54 @@ const DIRS = {
     pros: ['Confident and memorable; the two accents carry meaning, not decoration.', 'Meters read like gauges.'],
     cons: ['The busiest of the four; caps headings at 13 px are small.', 'Cut corners need clip-path layers: more CSS to keep.'],
     presets: [{ name: 'Avionics', accent: '#ff4fd8', accent2: '#3cf08a' }, { name: 'Ember', accent: '#ff7a3d', accent2: '#3cf08a' }, { name: 'Violet', accent: '#b48cff', accent2: '#7fe3ff' }],
-    defaults: { theme: 'dark', preset: 0, custom: '#ff4fd8', custom2: '#3cf08a', head: 'cond', body: 'sans', density: 'comfortable', radius: 12, scan: false, lens: true },
+    defaults: { theme: 'dark', preset: 0, custom: '#ff4fd8', custom2: '#3cf08a', head: 'cond', body: 'sans', density: 'comfortable', radius: 12, scan: false, lens: true, type: { base: 16, ratio: 1.25, over: {} } },
   },
   d: {
     letter: 'D', name: 'Lens (proposal)', themes: ['light', 'dark'], second: false, corner: 'Corner radius',
-    lead: 'The quiet look of the Even app itself, plus one device that carries information: a value the glasses show too is printed as a lens chip, phosphor green on black. You see at a glance which settings change the glasses. Black for selection, no other colour.',
+    lead: 'The quiet look of the Even app itself, plus one device that carries information: a value the glasses show too is printed as a lens chip in monospace green. You see at a glance which settings change the glasses. Light: soft green tints for selection and chips, no solid black blocks. Dark: white selection, green-on-black chips.',
     pros: ['As calm and readable as B, with an identity that comes from the product.', 'Sits naturally inside the Even app; the green appears only where it means “on your glasses”.'],
     cons: ['Two visual languages on one page: the chips must stay strictly for shared values.', 'Light by default; the website is dark.'],
-    presets: [{ name: 'Ink', light: '#121212', dark: '#f2f2f2' }, { name: 'Graphite', light: '#3a4250', dark: '#c9d1dc' }, { name: 'Forest', light: '#0f5132', dark: '#7fe0a8' }],
-    defaults: { theme: 'light', preset: 0, custom: '#121212', custom2: '#121212', head: 'sans', body: 'sans', density: 'comfortable', radius: 20, scan: false, lens: true },
+    presets: [{ name: 'Lens green', light: '#0d6b3b', dark: '#f2f2f2' }, { name: 'Ink', light: '#121212', dark: '#f2f2f2' }, { name: 'Graphite', light: '#3a4250', dark: '#c9d1dc' }],
+    defaults: { theme: 'light', preset: 0, custom: '#0d6b3b', custom2: '#0d6b3b', head: 'sans', body: 'sans', density: 'comfortable', radius: 20, scan: false, lens: true, type: { base: 16, ratio: 1.2, over: {} } },
   },
 };
 const DIR_IDS = Object.keys(DIRS);
+const SHORT = { a: 'Phosphor', b: 'Cards', c: 'HUD', d: 'Lens' };
+
+// ---- Type scale ------------------------------------------------------------------------------------
+// Four steps from a base (the body size) and a ratio: small = base / ratio, body = base,
+// heading = base x ratio, largest = base x ratio^2, each rounded to 0.5 px; a step can be set on its
+// own (an override). What each step is used for differs by direction (ROLES).
+const STEP_KEYS = ['s4', 's3', 's2', 's1'];
+const ROLES = {
+  a: { s4: ['Numbers', 'usage readouts'], s3: ['Title and headings', 'page title, card titles'], s2: ['Body', 'rows, controls, fields'], s1: ['Small', 'notes, captions, tab labels'] },
+  b: { s4: ['Title', 'page title'], s3: ['Section heading', 'card titles, usage numbers'], s2: ['Body', 'rows, controls, fields'], s1: ['Small', 'notes, captions, tab labels'] },
+  c: { s4: ['Numbers', 'usage readouts'], s3: ['Title', 'page title'], s2: ['Body', 'rows, controls, fields'], s1: ['Small', 'notes, captions, caps card titles, tabs, segments'] },
+  d: { s4: ['Title', 'page title'], s3: ['Section heading', 'card titles, usage numbers'], s2: ['Body', 'rows, controls, fields'], s1: ['Small', 'notes, captions, tab labels, lens chips'] },
+};
+const half = v => Math.round(v * 2) / 2;
+function typeSteps(id) {
+  const t = S.dirs[id].type;
+  const steps = { s1: half(t.base / t.ratio), s2: half(t.base), s3: half(t.base * t.ratio), s4: half(t.base * t.ratio * t.ratio) };
+  for (const k of STEP_KEYS) if (typeof t.over?.[k] === 'number') steps[k] = t.over[k];
+  // Departure Mono is sharp only on its 11 px grid: the two heading steps snap to 11, 22, 33...
+  if (S.dirs[id].head === 'pixel') {
+    steps.s3 = Math.max(11, Math.round(steps.s3 / 11) * 11);
+    steps.s4 = Math.max(steps.s3 + 11, Math.round(steps.s4 / 11) * 11);
+  }
+  return steps;
+}
+
+// ---- Glasses preview scenes (img/scenes: our own soft SVG paintings) -------------------------------
+// scrim: the dark tint over the scene, so the green text keeps 4.5:1 on its brightest part (checked).
+const SCENES = {
+  // Measured in the lab (95th-percentile luminance of each painting): the least tint that keeps 4.5:1 is
+  // 0.594 (office), 0.540 (cafe) and 0.512 (street).
+  office: { label: 'Office', scrim: 0.6 },
+  cafe: { label: 'Cafe', scrim: 0.55 },
+  street: { label: 'Street', scrim: 0.52 },
+  plain: { label: 'Plain dark', scrim: 0 },
+};
 
 // ---- Invented data (no real people, mail or machines) ------------------------------------------
 const MODULES = [['coding', 'Coding'], ['email', 'Email'], ['chat', 'Messaging'], ['reader', 'Reader'], ['ai', 'AI Chat']];
@@ -105,7 +141,7 @@ const DEFAULT_UI = {
 const clone = value => JSON.parse(JSON.stringify(value));
 function freshState() {
   return {
-    dir: 'a', view: 'one', screens: 'both', widths: 'both', exportFmt: 'css',
+    dir: 'a', view: 'one', screens: 'both', widths: 'both', exportFmt: 'css', scene: 'office', phoneWidth: 'fit',
     dirs: Object.fromEntries(DIR_IDS.map(id => [id, clone(DIRS[id].defaults)])),
     ui: clone(DEFAULT_UI),
   };
@@ -115,8 +151,15 @@ function loadState() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
     if (saved && typeof saved === 'object') {
-      for (const k of ['dir', 'view', 'screens', 'widths', 'exportFmt']) if (typeof saved[k] === 'string') state[k] = saved[k];
-      for (const id of DIR_IDS) if (saved.dirs?.[id]) Object.assign(state.dirs[id], saved.dirs[id]);
+      for (const k of ['dir', 'view', 'screens', 'widths', 'exportFmt', 'scene', 'phoneWidth']) if (typeof saved[k] === 'string') state[k] = saved[k];
+      for (const id of DIR_IDS) {
+        const d = saved.dirs?.[id];
+        if (!d) continue;
+        // A saved direction from before the text-size sliders has no type: keep the default one.
+        const type = { ...clone(DIRS[id].defaults.type), ...(d.type || {}) };
+        type.over = { ...(d.type?.over || {}) };
+        Object.assign(state.dirs[id], d, { type });
+      }
       if (saved.ui) Object.assign(state.ui, saved.ui);
     }
   } catch (error) {
@@ -131,6 +174,11 @@ function loadState() {
   const theme = q.get('theme');
   if (theme && DIRS[state.dir].themes.includes(theme)) state.dirs[state.dir].theme = theme;
   if (MODULES.some(([id]) => id === q.get('module'))) state.ui.module = q.get('module');
+  if (SCENES[q.get('scene')]) state.scene = q.get('scene');
+  if (['fit', '360', '412'].includes(q.get('pw'))) state.phoneWidth = q.get('pw');
+  if (q.get('controls') === '1') document.body.classList.add('controls-open');
+  if (!SCENES[state.scene]) state.scene = 'office';
+  if (!['fit', '360', '412'].includes(state.phoneWidth)) state.phoneWidth = 'fit';
   if (q.get('chrome') === '0') document.body.classList.add('bare');
   // ?zoom=2: for a capture browser that renders at half scale (Orca's embedded browser here), so the
   // saved picture has one image pixel per CSS pixel.
@@ -233,7 +281,7 @@ function header(page) {
   </header>`;
 }
 // Direction D's legend: a lens chip means the glasses show this value too.
-const mirrorKey = () => '<p class="mirror-key"><i>Terminus 6x12</i><span>Green on black: your glasses show this too.</span></p>';
+const mirrorKey = () => '<p class="mirror-key"><i>Terminus 6x12</i><span>A green chip: your glasses show this value too.</span></p>';
 
 function connection() {
   const ui = U();
@@ -246,9 +294,11 @@ function connection() {
   return card('', row + form, { cls: 'conn' });
 }
 
+// The glasses' text as see-through light over a scene (transparent capture over a drawn background).
 function lensStrip() {
   const [file, caption] = LENS[U().module];
-  return `<figure class="lens"><figcaption class="lens-bar"><span>On your glasses</span><b>${caption}</b></figcaption><img src="img/${file}" width="576" height="288" alt="What the glasses show: ${caption}"></figure>`;
+  const scene = SCENES[S.scene];
+  return `<figure class="lens" data-scene="${S.scene}" style="--scrim:${scene.scrim}"><figcaption class="lens-bar"><span>On your glasses</span><b>${caption}</b></figcaption><div class="lens-view"><img src="img/glasses/${file}" width="576" height="288" alt="What the glasses show: ${caption}, over ${scene.label.toLowerCase()}"></div></figure>`;
 }
 
 function moduleTabs() {
@@ -358,8 +408,11 @@ let currentDir = 'a';
 function frameStyle(id, w) {
   const s = S.dirs[id];
   const { accent, accent2 } = accents(id);
-  const vars = [`--w:${w}px`, `--accent:${accent}`, `--accent-ink:${inkFor(accent)}`,
-    `--font-head:${FONTS[s.head].cssVar}`, `--font-body:${FONTS[s.body].cssVar}`];
+  const t = typeSteps(id);
+  // w 'fit': the frame takes the screen's own width (phone view).
+  const vars = [`--w:${w === 'fit' ? '100%' : w + 'px'}`, `--accent:${accent}`, `--accent-ink:${inkFor(accent)}`,
+    `--font-head:${FONTS[s.head].cssVar}`, `--font-body:${FONTS[s.body].cssVar}`,
+    `--s1:${t.s1}px`, `--s2:${t.s2}px`, `--s3:${t.s3}px`, `--s4:${t.s4}px`];
   if (accent2) vars.push(`--accent-2:${accent2}`);
   // C turns the corner control into the size of its cut; the others round their corners.
   if (id === 'c') vars.push(`--cut:${Math.max(4, s.radius)}px`);
@@ -376,12 +429,17 @@ function frameHtml({ dir, page, w, slot }) {
   const theme = DIRS[dir].themes.includes(s.theme) ? s.theme : DIRS[dir].themes[0];
   const body = header(shown) + (dir === 'd' ? mirrorKey() : '') + (shown === 'home' ? home() : settings());
   return `<figure class="frame" data-key="${key}">
-    <figcaption class="frame-cap"><span><b>${DIRS[dir].letter} ${DIRS[dir].name}</b> · ${shown === 'home' ? 'Home' : 'Settings'}${DIRS[dir].themes.length > 1 ? ' · ' + theme : ''}</span><span>${w} px</span></figcaption>
+    <figcaption class="frame-cap"><span><b>${DIRS[dir].letter} ${DIRS[dir].name}</b> · ${shown === 'home' ? 'Home' : 'Settings'}${DIRS[dir].themes.length > 1 ? ' · ' + theme : ''}</span><span class="frame-w">${w === 'fit' ? 'fit' : w + ' px'}</span></figcaption>
     <div class="bezel"><div class="ph" data-dir="${dir}" data-theme="${theme}" data-density="${s.density}" data-hf="${s.head === 'pixel' ? 'pixel' : 'other'}" data-scan="${dir === 'a' && s.scan ? 'on' : 'off'}" data-key="${key}" style="${frameStyle(dir, w)}">${body}</div></div>
   </figure>`;
 }
 
+// Phone view (a narrow screen such as Eugene's phone): one frame at a time, at its true CSS width.
+const phoneQuery = matchMedia('(max-width: 700px)');
+const isPhone = () => phoneQuery.matches;
+
 function frames() {
+  if (isPhone()) return frameHtml({ dir: S.dir, page: S.screens === 'settings' ? 'settings' : 'home', w: S.phoneWidth, slot: 'phone' });
   const pages = S.screens === 'both' ? ['home', 'settings'] : [S.screens];
   if (S.view === 'all') {
     // One column per direction, 412 px, Home above Settings.
@@ -396,11 +454,36 @@ function render() {
   // Keep the scroll position of the stage while frames redraw (the page itself scrolls).
   const y = window.scrollY;
   stage.innerHTML = frames();
+  fitFrames();
   window.scrollTo(0, y);
   syncControls();
   // Fonts may still be loading on the first draw; measure once they are in.
   document.fonts.ready.then(() => { runChecks(); writeExport(); });
 }
+
+// A frame wider than the phone's screen (412 on a 390 px phone) is shrunk to fit with a transform, so
+// the page never scrolls sideways; its layout stays 412 px wide and the caption says the shown scale.
+// The checks divide their measurements by that scale, so tap targets are judged at true size.
+function fitFrames() {
+  for (const frame of stage.querySelectorAll('.frame')) {
+    const bezel = frame.querySelector('.bezel'), ph = frame.querySelector('.ph');
+    ph.style.transform = ''; bezel.style.height = ''; bezel.style.width = ''; bezel.style.margin = '';
+    const room = isPhone() ? stage.clientWidth : Infinity;
+    const k = Math.min(1, room / ph.offsetWidth);
+    // Narrower than the screen (360 on a 390 px phone): centred at its own width.
+    if (isPhone() && ph.offsetWidth < room) { bezel.style.width = `${ph.offsetWidth}px`; bezel.style.margin = '0 auto'; }
+    if (k < 1) {
+      ph.style.transform = `scale(${k})`;
+      ph.style.transformOrigin = '0 0';
+      bezel.style.width = `${room}px`;
+      bezel.style.height = `${Math.ceil(ph.offsetHeight * k)}px`;
+    }
+    frame.querySelector('.frame-w').textContent = `${ph.offsetWidth} px` + (k < 1 ? `, shown at ${Math.round(k * 100)} %` : '');
+  }
+}
+let resizeTimer;
+window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { fitFrames(); runChecks(); }, 150); });
+phoneQuery.addEventListener('change', () => { flips = {}; render(); });
 
 // ---- Phone interactions (shared state: every frame shows the same choices) -------------------
 stage.addEventListener('click', event => {
@@ -445,7 +528,44 @@ stage.addEventListener('change', event => {
 // ---- Lab controls ------------------------------------------------------------------------------
 const $ = id => document.getElementById(id);
 const dirTabs = $('dir-tabs');
-dirTabs.innerHTML = DIR_IDS.map(id => `<button type="button" data-dir="${id}"><b>${DIRS[id].letter}</b>${DIRS[id].name}</button>`).join('');
+dirTabs.innerHTML = DIR_IDS.map(id => `<button type="button" data-dir="${id}"><b>${DIRS[id].letter}</b><span class="long">${DIRS[id].name}</span><span class="short">${SHORT[id]}</span></button>`).join('');
+
+// Text size: four step rows built once (rebuilding a slider while it is dragged would drop the drag);
+// syncControls only updates their labels and values.
+$('type-steps').innerHTML = STEP_KEYS.map(k => `<div class="step-row" data-step="${k}">
+  <div class="step-head"><label for="step-${k}" class="step-label"></label><output class="step-out" for="step-${k}"></output><button type="button" class="lab-btn small step-reset" data-step="${k}">Reset</button></div>
+  <input type="range" id="step-${k}" data-step="${k}" min="10" max="40" step="0.5">
+  <p class="step-hint lab-note"></p>
+</div>`).join('');
+const curType = () => cur().type;
+$('type-base').addEventListener('input', e => { curType().base = Number(e.target.value); changed(); });
+$('type-ratio').addEventListener('input', e => { curType().ratio = Number(e.target.value); changed(); });
+$('type-steps').addEventListener('input', e => {
+  const k = e.target.dataset.step;
+  if (k && e.target.type === 'range') { curType().over[k] = Number(e.target.value); changed(); }
+});
+$('type-steps').addEventListener('click', e => {
+  const b = e.target.closest('.step-reset');
+  if (b) { delete curType().over[b.dataset.step]; changed(); }
+});
+$('type-reset').addEventListener('click', () => { cur().type = clone(DIRS[S.dir].defaults.type); changed(); });
+$('type-all').addEventListener('click', () => { for (const id of DIR_IDS) S.dirs[id].type = clone(cur().type); changed(); });
+// Quick starts: a base size with the direction's own ratio, overrides cleared.
+$('type-presets').addEventListener('click', e => {
+  const b = e.target.closest('button[data-base]');
+  if (!b) return;
+  cur().type = { base: Number(b.dataset.base), ratio: DIRS[S.dir].defaults.type.ratio, over: {} };
+  changed();
+});
+// Glasses preview scene, the phone view's frame width, and the phone's controls sheet.
+$('scene-seg').innerHTML = Object.entries(SCENES).map(([id, sc]) => `<button type="button" data-scene="${id}">${sc.label}</button>`).join('');
+$('scene-seg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.scene = b.dataset.scene; changed(); } });
+$('phone-width').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.phoneWidth = b.dataset.pw; flips = {}; changed(); } });
+$('toggle-controls').addEventListener('click', () => {
+  const open = document.body.classList.toggle('controls-open');
+  $('toggle-controls').setAttribute('aria-expanded', String(open));
+  $('toggle-controls').textContent = open ? 'Close controls' : 'Controls';
+});
 $('head-font').innerHTML = Object.entries(FONTS).map(([id, f]) => `<option value="${id}">${f.label}</option>`).join('');
 $('body-font').innerHTML = BODY_FONTS.map(id => `<option value="${id}">${FONTS[id].label}</option>`).join('');
 
@@ -508,6 +628,28 @@ function syncControls() {
   $('head-font').value = s.head; $('body-font').value = s.body;
   $('radius').value = String(s.radius); $('radius-out').textContent = `${s.radius} px`; $('radius-label').textContent = d.corner;
   $('ctl-scan').hidden = S.dir !== 'a'; $('scan').checked = !!s.scan; $('lens').checked = !!s.lens;
+  // Text size controls.
+  const t = s.type, steps = typeSteps(S.dir);
+  $('type-base').value = String(t.base); $('type-base-out').textContent = `${t.base} px`;
+  $('type-ratio').value = String(t.ratio); $('type-ratio-out').textContent = t.ratio.toFixed(2);
+  for (const k of STEP_KEYS) {
+    const row = document.querySelector(`.step-row[data-step="${k}"]`);
+    const [name, hint] = ROLES[S.dir][k];
+    const set = typeof t.over[k] === 'number';
+    row.querySelector('.step-label').textContent = name;
+    row.querySelector('.step-out').textContent = `${steps[k]} px ${set ? '(set)' : '(auto)'}`;
+    const input = row.querySelector('input');
+    if (document.activeElement !== input) input.value = String(steps[k]);
+    row.querySelector('.step-reset').disabled = !set;
+    row.querySelector('.step-hint').textContent = hint + (s.head === 'pixel' && (k === 's3' || k === 's4') ? '; pixel font: snapped to 11, 22 or 33 px' : '');
+  }
+  document.querySelectorAll('#type-presets button').forEach(b => b.classList.toggle('on',
+    Number(b.dataset.base) === t.base && t.ratio === DIRS[S.dir].defaults.type.ratio && !Object.keys(t.over).length));
+  document.querySelectorAll('#scene-seg button').forEach(b => b.classList.toggle('on', b.dataset.scene === S.scene));
+  document.querySelectorAll('#phone-width button').forEach(b => b.classList.toggle('on', b.dataset.pw === S.phoneWidth));
+  const sheetOpen = document.body.classList.contains('controls-open');
+  $('toggle-controls').setAttribute('aria-expanded', String(sheetOpen));
+  $('toggle-controls').textContent = sheetOpen ? 'Close controls' : 'Controls';
   $('dir-info').innerHTML = `<div class="dir-info"><h3>${d.letter} ${d.name}</h3><p>${d.lead}</p>
     <ul>${d.pros.map(x => `<li>+ ${x}</li>`).join('')}${d.cons.map(x => `<li>− ${x}</li>`).join('')}</ul></div>`;
 }
@@ -527,6 +669,8 @@ const colorOf = (ph, name) => parseColor(resolve(ph, `var(--${name})`));
 
 function measureFrame(ph) {
   const box = ph.getBoundingClientRect();
+  // A frame shrunk to fit a phone screen is drawn at scale k: sizes are divided by k (true CSS px).
+  const k = box.width / ph.offsetWidth || 1;
   // Type sizes: every element that holds text of its own, and the text fields.
   const sizes = new Set();
   for (const el of ph.querySelectorAll('*')) {
@@ -538,7 +682,7 @@ function measureFrame(ph) {
   }
   // Tap targets: what a finger hits (a check row's label, a switch row's label, buttons, fields).
   const targets = [...ph.querySelectorAll('button, a[href], textarea, select, input:not([type=checkbox]):not([type=radio]), label.check, label.row-sw')]
-    .map(el => el.getBoundingClientRect()).filter(r => r.width && r.height);
+    .map(el => el.getBoundingClientRect()).filter(r => r.width && r.height).map(r => ({ width: r.width / k, height: r.height / k }));
   const minH = Math.min(...targets.map(r => r.height)), minW = Math.min(...targets.map(r => r.width));
   const small = targets.filter(r => r.height < 43.5 || r.width < 43.5).length;
   // Anything drawn past the frame's edge (a row too wide for 360 px).
@@ -552,7 +696,7 @@ function measureFrame(ph) {
     const st = getComputedStyle(el);
     return st.display !== 'inline' && st.overflowX === 'visible' && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1;
   }).map(el => (el.className.baseVal ?? el.className) || el.tagName.toLowerCase());
-  const chevs = [...ph.querySelectorAll('.chev')].map(el => el.getBoundingClientRect().width);
+  const chevs = [...ph.querySelectorAll('.chev')].map(el => el.getBoundingClientRect().width / k);
   const chevColor = ph.querySelector('.chev') ? parseColor(getComputedStyle(ph.querySelector('.chev')).stroke) : null;
   return { sizes, count: targets.length, minH, minW, small, over, spill, chevMin: Math.min(...chevs), chevColor };
 }
@@ -564,7 +708,7 @@ function contrastRows(ph, dir) {
     ['Text on page', c('text'), c('bg'), 4.5],
     ['Muted text on card', c('muted'), c('surface'), 4.5],
     ['Muted text on page', c('muted'), c('bg'), 4.5],
-    ['Selected label on accent', c('accent-ink'), c('accent'), 4.5],
+    ['Selected label on its fill', c('sel-ink'), c('sel-bg'), 4.5],
     [dir === 'a' || dir === 'c' ? 'Accent text on card' : 'Accent (fills, icons) on card', c('accent'), c('surface'), dir === 'a' || dir === 'c' ? 4.5 : 3],
     ['Control border on card', c('ctl-line'), c('surface'), 3],
   ];
@@ -589,11 +733,12 @@ function runChecks() {
   for (const dir of dirs) {
     const phs = [...stage.querySelectorAll(`.ph[data-dir="${dir}"]`)];
     if (!phs.length) continue;
-    const m = phs.map(ph => ({ ph, w: parseInt(ph.style.getPropertyValue('--w'), 10), ...measureFrame(ph) }));
+    const m = phs.map(ph => ({ ph, w: ph.offsetWidth, ...measureFrame(ph) }));
     const sizes = [...new Set(m.flatMap(x => [...x.sizes]))].sort((a, b) => a - b);
     const minH = Math.min(...m.map(x => x.minH)), minW = Math.min(...m.map(x => x.minW));
     const small = m.reduce((n, x) => n + x.small, 0), count = m.reduce((n, x) => n + x.count, 0);
-    const narrow = m.filter(x => x.w === 360);
+    const narrowest = Math.min(...m.map(x => x.w));
+    const narrow = m.filter(x => x.w === narrowest);
     const over = [...new Set(narrow.flatMap(x => x.over))];
     const spill = [...new Set(m.flatMap(x => x.spill))];
     const chevMin = Math.min(...m.map(x => x.chevMin));
@@ -601,13 +746,49 @@ function runChecks() {
     out.push(chk(sizes.length <= 4, 'Type sizes', `${sizes.join(' / ')} px`));
     out.push(chk(small === 0, `Tap targets (${count})`, `smallest ${Math.round(minW)} × ${Math.round(minH)} px`));
     out.push(chk(chevMin >= 16, 'Chevron size', `${Math.round(chevMin)} px`));
-    out.push(narrow.length ? chk(over.length === 0, 'Nothing past the edge at 360 px', over.length ? over.slice(0, 3).join(', ') : 'none') : chk(null, 'Overflow at 360 px', 'no 360 frame shown'));
+    out.push(chk(over.length === 0, `Nothing past the edge at ${narrowest} px`, over.length ? over.slice(0, 3).join(', ') : 'none'));
     out.push(chk(spill.length === 0, 'No text spills out of its box', spill.length ? spill.slice(0, 3).join(', ') : 'none'));
     for (const row of contrastRows(m[m.length - 1].ph, dir)) {
       out.push(chk(row.ratio >= row.need, row.label, `${row.ratio.toFixed(1)}:1 (needs ${row.need})`));
     }
+    const body = typeSteps(dir).s2;
+    out.push(chk(null, 'Text fields', `${body} px${body < 16 ? '; an iPhone zooms in on focus under 16 px' : ''}`));
+  }
+  // The glasses preview: green text over the scene's brightest 5 % (after the tint).
+  if (stage.querySelector('.lens')) {
+    const ratio = sceneContrast(S.scene);
+    out.push(`<h3>Glasses preview</h3>`);
+    out.push(ratio === null ? chk(null, `Green text over ${SCENES[S.scene].label}`, 'measuring…')
+      : Number.isNaN(ratio) ? chk(null, `Green text over ${SCENES[S.scene].label}`, 'scene not readable')
+        : chk(ratio >= 4.5, `Green text over ${SCENES[S.scene].label} (brightest 5 %)`, `${ratio.toFixed(1)}:1 (needs 4.5)`));
   }
   $('checks').innerHTML = `<div class="checks">${out.join('')}</div>`;
+}
+
+// Draws the scene into a canvas (same origin, so its pixels can be read), darkens it by the tint and
+// takes the 95th percentile of luminance: the green (#00ff00) must keep 4.5:1 against that.
+const sceneContrastCache = {};
+function sceneContrast(id) {
+  if (id in sceneContrastCache) return sceneContrastCache[id];
+  sceneContrastCache[id] = null;
+  const keep = 1 - SCENES[id].scrim;
+  const finish = lum => { sceneContrastCache[id] = (luminance([0, 255, 0]) + 0.05) / (lum + 0.05); runChecks(); };
+  if (id === 'plain') { setTimeout(() => finish(luminance([0x2b * keep, 0x30 * keep, 0x36 * keep])), 0); return null; }
+  const img = new Image();
+  img.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 576; canvas.height = 288;
+    const g = canvas.getContext('2d');
+    g.drawImage(img, 0, 0, 576, 288);
+    const data = g.getImageData(0, 0, 576, 288).data;
+    const lums = [];
+    for (let i = 0; i < data.length; i += 4) lums.push(luminance([data[i] * keep, data[i + 1] * keep, data[i + 2] * keep]));
+    lums.sort((a, b) => a - b);
+    finish(lums[Math.floor(lums.length * 0.95)]);
+  };
+  img.onerror = () => { sceneContrastCache[id] = NaN; runChecks(); };
+  img.src = `img/scenes/${id}.svg`;
+  return null;
 }
 
 // ---- Export ------------------------------------------------------------------------------------
@@ -616,7 +797,7 @@ function tokens(dir) {
   if (!ph) return null;
   const s = S.dirs[dir];
   const hex = name => { const c = colorOf(ph, name); return c ? toHex(c) : null; };
-  const px = name => Math.round(parseFloat(resolve(ph, `var(--${name})`, 'width')));
+  const px = name => half(parseFloat(resolve(ph, `var(--${name})`, 'width')));
   const colorNames = ['bg', 'surface', 'surface-2', 'line', 'ctl-line', 'text', 'muted', 'accent', 'accent-ink', 'accent-2', 'ok', 'bad', 'warn'];
   if (dir === 'd') colorNames.push('chip-bg', 'chip-ink', 'chip-line');
   const st = getComputedStyle(ph);
@@ -630,7 +811,8 @@ function tokens(dir) {
       heading: { stack: FONTS[s.head].stack, weight: st.getPropertyValue('--head-weight').trim(), case: st.getPropertyValue('--head-case').trim(), tracking: st.getPropertyValue('--head-track').trim() },
       body: { stack: FONTS[s.body].stack },
     },
-    type: { s1: px('s1'), s2: px('s2'), s3: px('s3'), s4: px('s4'), title: px('title'), cardTitle: px('card-title'), readout: px('readout') },
+    type: { base: s.type.base, ratio: s.type.ratio, overrides: { ...s.type.over }, s1: px('s1'), s2: px('s2'), s3: px('s3'), s4: px('s4'), title: px('title'), cardTitle: px('card-title'), readout: px('readout') },
+    glassesPreview: { scene: S.scene, tint: SCENES[S.scene].scrim },
     space: { side: px('side'), pad: px('pad'), gap: px('gap'), stack: px('stack'), row: px('row'), tap: px('tap') },
     shape: dir === 'c' ? { cut: px('cut'), radius: 0, controlRadius: 0 } : { radius: px('r'), controlRadius: px('r-ctl') },
     rules: ['four type sizes', 'spacing 4/8/12/16/24', 'tap targets >= 44 px', 'segmented control for 2-4 options', 'chevrons 20 px, >= 3:1', 'one card header style', 'WCAG AA text 4.5:1, controls 3:1'],
@@ -651,7 +833,9 @@ function writeExport() {
     `  --hd-head-case: ${t.fonts.heading.case};`,
     `  --hd-head-track: ${t.fonts.heading.tracking};`,
     `  --hd-font-body: ${t.fonts.body.stack};`,
-    ...Object.entries(t.type).map(([k, v]) => `  --hd-${k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}: ${v}px;`),
+    `  /* type: base ${t.type.base} px, ratio ${t.type.ratio}${Object.keys(t.type.overrides).length ? ', set by hand: ' + Object.keys(t.type.overrides).join(', ') : ''} */`,
+    ...Object.entries(t.type).filter(([, v]) => typeof v === 'number').filter(([k]) => k !== 'base' && k !== 'ratio')
+      .map(([k, v]) => `  --hd-${k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}: ${v}px;`),
     ...Object.entries(t.space).map(([k, v]) => `  --hd-${k}: ${v}px;`),
     ...Object.entries(t.shape).map(([k, v]) => `  --hd-${k.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}: ${v}px;`),
     '}',
