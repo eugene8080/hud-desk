@@ -76,6 +76,19 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC website built, NOT published (worker website, claude, dispatch ctx_1f1f8ef348b8; d036c69 on eugene8080/website,
+not merged; report website/.local/website/report.md): site/ (index with rotating G2 captures and all sections,
+privacy.html generated from store/privacy-and-terms.md by npm run site:privacy, Departure Mono 1.500 woff2 under OFL
+with licence, 405,436 B, nothing from other origins), .github/workflows/pages.yml (deploys site/ on push to main
+touching site/** or manually), tests/site.test.mjs, docs/website.md. Even Hub link
+https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass (shows the old 1.0.36 listing until approval).
+Previews sent to Eugene. Publishing order: enable GitHub Pages (Source: GitHub Actions) first, then merge and push
+(else the first run fails at configure-pages); both wait for his approval. Google sign-in: recommended a shared
+Quiet Signal OAuth app (External, In production, unverified: free under 100 Gmail users; verification later, CASA
+maybe not needed since Gmail data stays on the user's PC; community-reported Tier 2 CASA ~US-675/yr if required);
+waiting for him to sign in to Google Cloud as Quiet Signal in Chrome Profile 5. Guided onboarding (phone checklist
+with live step status): proposed, waiting for his go.
+
 2026-11-30 UTC Eugene asked: apply for the Even Enterprise SDK alpha? build a website like ocuclaw.com for HUD Desk?
 Enterprise facts (read in Chrome Profile 5 from enterprise.evenrealities.com, its FAQ and the Hub Enterprise tab):
 your own Flutter/Android/iOS phone app drives G2 directly over Bluetooth (text, lists, images, menus, interaction
