@@ -76,6 +76,20 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC Google sign-in app for HUD Desk (Eugene approved each step; created by the coordinator in Chrome Profile 5,
+Google account quietsignal.apps@gmail.com): project 'HUD Desk' (id hud-desk, number 960708728202, no organization, no
+billing); Gmail API enabled; Google Auth Platform: app name HUD Desk, user support and developer contact
+quietsignal.apps@gmail.com, audience External, Google API Services User Data Policy accepted (Eugene: 'Yes, agree and
+create'); Data access: one restricted scope gmail.modify; client 'HUD Desk bridge', type Desktop app (redirect
+http://localhost). Client file in .local/google-oauth-client-hud-desk.json (gitignored; Chrome first saved it to the
+OneDrive Downloads folder for ~1 min, then moved). Publishing status still Testing: 'Publish app' needs the Branding
+page completed (home page, privacy policy link, authorized domain) = the website once live (eugene8080.github.io).
+No logo on purpose (a logo forces verification outside Testing). NOT done: Branding links + Publish app; the bridge
+worker that makes this client the default (bring-your-own kept); his mailboxes stay on the old hermes-agent client.
+Website follow-up sent (ctx_c73aff484231): tube/CRT look like his Garmin terminal face; all app pictures recaptured with
+Menu font Blex 8x19, Reader font Terminus 6x12, Background Tube 1/2, Halo off. The public review screenshots stay as
+submitted until the review ends.
+
 2026-11-30 UTC website built, NOT published (worker website, claude, dispatch ctx_1f1f8ef348b8; d036c69 on eugene8080/website,
 not merged; report website/.local/website/report.md): site/ (index with rotating G2 captures and all sections,
 privacy.html generated from store/privacy-and-terms.md by npm run site:privacy, Departure Mono 1.500 woff2 under OFL
