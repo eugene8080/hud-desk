@@ -76,6 +76,15 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC style lab round 3 (eugene8080/style-lab 34dfec6 accents, aa8fec9 fonts; branch pushed, not merged): D's accent
+presets were all near-white in dark (preset table, not the swatch code): now Lens green/Teal/Blue/Violet/Coral/Amber per
+theme + neutral Ink/Graphite, live contrast check (lowest 4.8:1 light, 7.6:1 dark). Three searchable font pickers
+(Heading, Body, Glasses values): system stacks; 17 G2 fonts drawn pixel-true on canvas from the app's glyph tables
+(1x/2x/3x, headings and values only); local OFL outline fonts copied (Plex Mono, Roboto Mono, Chivo Mono, Doto, Chakra
+Petch, Departure); Eugene's Garmin editor FONT_GROUPS (55) and a UI-sans group loaded from Google Fonts on demand in the
+LAB only. Sweep: monospace body fonts at 16 px spill at 360 px; UW ttyp0 8x15 at 2x spills in C. Eugene notified on
+Telegram. Waiting for his pick.
+
 2026-12-01 UTC style lab round 2 (8aaafba on eugene8080/style-lab, pushed branch; follow-ups after Eugene viewed it on his
 phone): text size sliders per direction (base 12-18 px, ratio 1.10-1.40, per-step overrides, presets incl. today's
 app = body 15/title 18/notes 12/labels 13/numbers 20 px measured from store/screenshots/phone-*.png), phone view (one
