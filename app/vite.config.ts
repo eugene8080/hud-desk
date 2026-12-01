@@ -30,13 +30,16 @@ export default defineConfig({
           + 'Copyright (c) 2026 2ero20ne\n'
           + 'Used under the MIT License; see LICENSE.txt.\n'
           + 'Shared CJK glyphs: Fusion Pixel Font by TakWolf, with Shinonome fallbacks.\n'
+          + 'Phone page font: HD Mono, a subset of IBM Plex Mono (SIL Open Font License 1.1).\n'
           + 'See FONT-LICENSES.txt for the font notices.\n',
       });
-      // Small-text reader fonts ship with their licences (OFL-1.1 requires the
-      // notice to travel with the font; the others are kept for attribution).
+      // Small-text reader fonts and the phone page's font ship with their licences (OFL-1.1 requires
+      // the notice to travel with the font; the others are kept for attribution).
       this.emitFile({
         type: 'asset', fileName: 'FONT-LICENSES.txt',
-        source: 'Departure Mono 1.500 (glyph tables), SIL Open Font License 1.1:\n\n'
+        source: 'HD Mono (the phone page\'s font: IBM Plex Mono, subset and renamed), SIL Open Font License 1.1:\n\n'
+          + readFileSync(new URL('./src/fonts/HD-MONO-OFL.txt', import.meta.url), 'utf8')
+          + '\n\nDeparture Mono 1.500 (glyph tables), SIL Open Font License 1.1:\n\n'
           + readFileSync(new URL('./src/fonts/DEPARTURE-MONO-OFL.txt', import.meta.url), 'utf8')
           + '\n\nTerminus Font 4.49.1 (glyph table; Reserved Font Name "Terminus Font"), SIL Open Font License 1.1:\n\n'
           + readFileSync(new URL('./src/fonts/TERMINUS-OFL.txt', import.meta.url), 'utf8')

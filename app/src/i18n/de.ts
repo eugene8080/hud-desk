@@ -282,6 +282,11 @@ export const de: Record<Key, string> = {
   // Phone page.
   tabHome: 'Start',
   tabSettings: 'Einstellungen',
+  appearanceTitle: 'Darstellung',
+  themeLight: 'Hell',
+  themeDark: 'Dunkel',
+  themeSystem: 'System',
+  themeFollowing: 'Wie das Telefon: {0}',
   filtersTitle: 'Filter',
   filtersNote: 'Gemeinsam mit der Sitzungsliste der Brille.',
   resetTimeAria: 'Reset-Zeit',

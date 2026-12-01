@@ -353,15 +353,17 @@ test('AI Chat groups controls, keys and pricing under their provider and keeps a
 });
 
 test('AI provider grid reserves the same left column and aligns switches at 360 and 412 px', () => {
-  const { bold } = JSON.parse(readFileSync(new URL('./fixtures/roboto-advances.json', import.meta.url), 'utf8'));
-  const width = text => [...text].reduce((sum, char) => sum + (bold[char.codePointAt(0).toString(16)] ?? 1) * 13, 0);
-  const left = 76, gap = 8;
-  assert.match(INDEX, /#ai-settings \.ai-provider \{[^}]*grid-template-columns: 76px minmax\(0, 1fr\); gap: 8px/);
+  // D Lens (2026-12-01): the page font is HD Mono, 0.6 em a character at 14.5 px (--s2), so the name
+  // column is 11 characters (11ch) wide; the card has 12 px padding and no border.
+  const px = 14.5, width = text => [...text].length * 0.6 * px;
+  const left = 11 * 0.6 * px, gap = 8;
+  assert.match(INDEX, /#ai-settings \.ai-provider \{[^}]*grid-template-columns: 11ch minmax\(0, 1fr\); gap: 8px/);
+  assert.match(INDEX, /#ai-settings \.ai-provider-label \{[^}]*font-size: var\(--s2\)/);
   assert.match(INDEX, /#ai-settings \.ai-model-row, #ai-settings \.ai-key-row \{[^}]*flex-wrap: wrap/);
   assert.match(INDEX, /#ai-settings \.ai-model-row > select \{[^}]*flex: 1 1 180px/);
-  assert.match(INDEX, /#ai-settings \.ai-web-switch \{[^}]*padding-left: 0/);
-  assert.ok(width('OpenRouter') <= left);
-  for (const viewport of [360, 412]) assert.ok(viewport - 24 - 26 - left - gap >= 180);
+  assert.match(INDEX, /#ai-settings \.ai-web-switch \{[^}]*padding: 0/);
+  for (const name of ['Ollama', 'Claude', 'Codex', 'Cursor', 'OpenRouter', 'Gemini']) assert.ok(width(name) <= left, name);
+  for (const viewport of [360, 412]) assert.ok(viewport - 24 - 24 - left - gap >= 180, `${viewport} px`);
 });
 
 test('Delete on the phone asks Yes/No in place (the Recycle Bin named for a PC file); No keeps it; Yes deletes and reads the list again', async () => {

@@ -285,6 +285,11 @@ export const zhHant: Record<Key, string> = {
   // Phone page.
   tabHome: '首頁',
   tabSettings: '設定',
+  appearanceTitle: '外觀',
+  themeLight: '淺色',
+  themeDark: '深色',
+  themeSystem: '跟隨系統',
+  themeFollowing: '跟隨手機：{0}',
   filtersTitle: '篩選',
   filtersNote: '與眼鏡上的工作階段清單共用。',
   resetTimeAria: '重設時間',

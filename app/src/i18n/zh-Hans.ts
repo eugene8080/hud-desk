@@ -284,6 +284,11 @@ export const zhHans: Record<Key, string> = {
   // Phone page.
   tabHome: '主页',
   tabSettings: '设置',
+  appearanceTitle: '外观',
+  themeLight: '浅色',
+  themeDark: '深色',
+  themeSystem: '跟随系统',
+  themeFollowing: '跟随手机：{0}',
   filtersTitle: '筛选',
   filtersNote: '与眼镜上的会话列表共用。',
   resetTimeAria: '重置时间',

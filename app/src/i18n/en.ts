@@ -284,6 +284,12 @@ export const en = {
   // Phone page.
   tabHome: 'Home',
   tabSettings: 'Settings',
+  // Appearance card (Settings, 2026-12-01): Light, Dark or System; System follows the phone.
+  appearanceTitle: 'Appearance',
+  themeLight: 'Light',
+  themeDark: 'Dark',
+  themeSystem: 'System',
+  themeFollowing: 'Following your phone: {0}',
   filtersTitle: 'Filters',
   filtersNote: 'Shared with the glasses session list.',
   resetTimeAria: 'Reset time',

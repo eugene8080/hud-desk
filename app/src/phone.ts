@@ -244,7 +244,8 @@ export function createPhone(deps: PhoneDeps) {
 
   function setConnOpen(open: boolean) {
     byId('conn-body').hidden = !open;
-    byId('conn-chevron').textContent = open ? '▴' : '▾';
+    // The chevron is drawn by CSS and turns with aria-expanded (D Lens, 2026-12-01).
+    byId('conn-toggle').setAttribute('aria-expanded', String(open));
   }
 
   function connection(c: Connection) {
@@ -879,7 +880,8 @@ export function createPhone(deps: PhoneDeps) {
     }));
     const chosen = hermes ? f.hermes : f.orca;
     byId('ws-label').textContent = hermes ? tr('filterWorkspaceHermes') : tr('filterWorkspace');
-    byId('ws-toggle').textContent = `${workspaceSummary(chosen, names)} ${workspacesOpen ? '▴' : '▾'}`;
+    byId('ws-toggle').textContent = workspaceSummary(chosen, names);
+    byId('ws-toggle').setAttribute('aria-expanded', String(workspacesOpen));
     const list = byId('ws-list');
     list.hidden = !workspacesOpen;
     if (!workspacesOpen) return;

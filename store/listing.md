@@ -218,9 +218,10 @@ does the description, review notes, privacy policy and the portal. No portal act
 | `24-keys.png` | Keys page (`?`), current: Modules Ctrl+1 2 3 4 5. |
 | `25-backgrounds.png` | Compare backgrounds (16 options, Halo row). |
 | `26-compare-fonts.png` | Compare fonts, page 1 of 2. |
-| `phone-companion.png` | Phone Home (Coding tab): connection bar, Filters, Usage. 412 px wide. |
+| `phone-companion.png` | Phone Home (Coding tab): connection bar, Filters, Usage. 412 px wide, dark theme (D Lens, HD Mono). |
 | `phone-setup.png` | Phone Home with the connection bar open: pairing code `demo`, Bridge address placeholder only. |
 | `phone-ai-chat.png` | Phone Settings, AI Chat card: one section per engine; keys as a fixed 12-dot mask with their source. |
+| `phone-*-light.png` | The same three pictures with Settings › Appearance on Light. Recaptured 2026-12-01 from the store fixture (`STORE_PREVIEW_PORT=8799 node scripts/store-preview.mjs --phone`) in an iframe of 412 px. |
 
 - Data: all invented in `scripts/store-preview.mjs` (AI Chat chats, engines and settings added this
   time; mail and chat `*PDF*`; Reader engines column; a wide table in the handbook PDF; the architecture

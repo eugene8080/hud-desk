@@ -283,6 +283,11 @@ export const it: Record<Key, string> = {
   // Phone page.
   tabHome: 'Home',
   tabSettings: 'Impostazioni',
+  appearanceTitle: 'Aspetto',
+  themeLight: 'Chiaro',
+  themeDark: 'Scuro',
+  themeSystem: 'Sistema',
+  themeFollowing: 'Come il telefono: {0}',
   filtersTitle: 'Filtri',
   filtersNote: 'Condivisi con l\'elenco delle sessioni degli occhiali.',
   resetTimeAria: 'Ora del reset',

@@ -1,0 +1,42 @@
+/* Outline fonts copied into the lab from this PC (tools/build-fonts.py), unchanged, each with its OFL
+   text beside it in fonts/outline/. Families are prefixed "HD" so a Google font of the same name, loaded
+   later by a picker, cannot stand in for the local file. Variable fonts declare their weight range so
+   the browser uses the font's own weights instead of a synthetic bold. */
+
+@font-face {
+  font-family: "HD IBM Plex Mono Var";
+  src: url("fonts/outline/IBMPlexMonoVar-Roman.ttf") format("truetype");
+  font-weight: 100 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "HD IBM Plex Mono";
+  src: url("fonts/outline/IBMPlexMono-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "HD Roboto Mono";
+  src: url("fonts/outline/RobotoMono-VariableFont_wght.ttf") format("truetype");
+  font-weight: 100 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "HD Chivo Mono";
+  src: url("fonts/outline/ChivoMono-VariableFont_wght.ttf") format("truetype");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "HD Doto";
+  src: url("fonts/outline/Doto-Variable.ttf") format("truetype");
+  font-weight: 100 900;
+  font-display: swap;
+}
+/* Only the SemiBold file is on this PC: it stands for every weight (no synthetic bold over it). */
+@font-face {
+  font-family: "HD Chakra Petch";
+  src: url("fonts/outline/ChakraPetch-SemiBold.ttf") format("truetype");
+  font-weight: 100 900;
+  font-display: swap;
+}

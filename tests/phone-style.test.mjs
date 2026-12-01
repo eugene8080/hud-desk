@@ -1,0 +1,295 @@
+// The phone page's D Lens look (Eugene, 2026-12-01: "lets use D Lens with these settings. but i want the
+// light/dark/system choice in the app so the user can choose"). Synthetic: app/index.html as text, the
+// page font decoded from app/src/fonts/hd-mono.woff2, app/src/theme.ts in a VM with stub window and
+// document, the real dictionaries. The page as a browser draws it (overflow, targets, contrast in all
+// nine languages at 360 and 412 px) was checked by hand in the store fixture; see the commit notes.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { readFileSync, existsSync } from 'node:fs';
+import ts from '../app/node_modules/typescript/lib/typescript.js';
+import { loadI18n } from './load-i18n.mjs';
+import { hdMonoBytes, hdMonoChars, hdMonoNames, monoWidth } from './hd-mono-font.mjs';
+
+const html = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
+const css = html.slice(html.indexOf('<style>'), html.indexOf('</style>'));
+const body = html.slice(html.indexOf('<body>'));
+const { exports: i18n } = loadI18n();
+
+// The tokens of one theme block: '--name: value;' pairs.
+function block(selector) {
+  const at = css.indexOf(`${selector} {`);
+  assert.ok(at >= 0, `${selector} block`);
+  const text = css.slice(at, css.indexOf('\n      }', at));
+  return Object.fromEntries([...text.matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)].map(m => [m[1], m[2].trim()]));
+}
+const dark = block(':root');
+const light = { ...dark, ...block('html[data-theme="light"]') };
+
+// Eugene's exports from the style lab (D Lens, compact, Lens green), dark and light.
+const DARK = { bg: '#000000', surface: '#161616', 'surface-2': '#262626', line: '#2a2a2a', 'ctl-line': '#7a7a7a', text: '#f2f2f2',
+  muted: '#a8a8a8', accent: '#5fd38d', 'accent-ink': '#000000', 'accent-2': '#5fd38d', ok: '#38d26f', bad: '#ff5f56', warn: '#ffb000',
+  'chip-bg': '#000000', 'chip-ink': '#00ff00', 'chip-line': '#2f5f2f' };
+const LIGHT = { bg: '#f2f2f0', surface: '#ffffff', 'surface-2': '#ebebea', line: '#e2e2e0', 'ctl-line': '#8a8a88', text: '#121212',
+  muted: '#5b5b59', accent: '#0d6b3b', 'accent-ink': '#ffffff', 'accent-2': '#0d6b3b', ok: '#129a4a', bad: '#ff5f56', warn: '#ffb000',
+  'chip-bg': '#e6f3ea', 'chip-ink': '#0b5a2b', 'chip-line': '#c6e2cf' };
+
+const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+const lum = ([r, g, b]) => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+// A token's colour: a hex, a var() of another token, or the light theme's 13 % tint of the accent.
+function colour(tokens, name) {
+  const value = tokens[name];
+  const ref = /^var\((--[a-z0-9-]+)\)$/.exec(value);
+  if (ref) return colour(tokens, ref[1]);
+  const mix = /^color-mix\(in srgb, var\((--[a-z0-9-]+)\) (\d+)%, (#[0-9a-f]{6})\)$/i.exec(value);
+  if (mix) { const a = colour(tokens, mix[1]), b = rgb(mix[3]), t = Number(mix[2]) / 100; return a.map((v, i) => v * t + b[i] * (1 - t)); }
+  assert.match(value, /^#[0-9a-f]{6}$/i, `${name}: ${value}`);
+  return rgb(value);
+}
+
+test('the two themes carry Eugene\'s exported tokens exactly', () => {
+  for (const [name, value] of Object.entries(DARK)) assert.equal(dark[`--${name}`], value, `dark --${name}`);
+  for (const [name, value] of Object.entries(LIGHT)) assert.equal(light[`--${name}`], value, `light --${name}`);
+  // Type scale, spacing and shape (the same in both themes).
+  assert.deepEqual(['--s1', '--s2', '--s3', '--s4'].map(n => dark[n]), ['12px', '14.5px', '17.5px', '21.5px']);
+  assert.deepEqual(['--side', '--pad', '--gap', '--row', '--tap', '--r', '--r-ctl'].map(n => dark[n]), ['12px', '12px', '8px', '44px', '44px', '14px', '8px']);
+  assert.equal(dark['--card-title'], 'var(--s3)');
+  assert.equal(dark['--readout'], 'var(--s3)');
+  assert.equal(dark['--head-weight'], '650');
+  assert.match(dark['--font-head'], /^"HD Mono", /);
+  assert.match(dark['--font-body'], /^"HD Mono", /);
+  assert.match(css, /\.top \{[^}]*--title-size: 21\.5px;/, 'the title starts at --s4');
+});
+
+test('text passes WCAG AA in both themes; controls and focus rings 3:1; state colours as text use darker shades on light', () => {
+  const rows = [];
+  for (const [name, tokens] of [['dark', dark], ['light', light]]) {
+    const c = n => colour(tokens, n);
+    const pairs = [
+      ['text on card', 'text', 'surface', 4.5], ['text on page', 'text', 'bg', 4.5], ['text on a field', 'text', 'surface-2', 4.5],
+      ['muted on card', 'muted', 'surface', 4.5], ['muted on page', 'muted', 'bg', 4.5], ['muted on a field', 'muted', 'surface-2', 4.5],
+      ['selected tab or segment', 'sel-ink', 'sel-bg', 4.5], ['button label on the accent', 'accent-ink', 'accent', 4.5],
+      ['link (the accent as text) on card', 'accent', 'surface', 4.5], ['lens chip', 'chip-ink', 'chip-bg', 4.5],
+      ['error text on card', 'bad-text', 'surface', 4.5], ['warning text on card', 'warn-text', 'surface', 4.5],
+      ['field border on card', 'ctl-line', 'surface', 3], ['focus ring on page', 'accent', 'bg', 3], ['focus ring on card', 'accent', 'surface', 3],
+      ['switch or check on card', 'accent', 'surface', 3],
+    ];
+    for (const [label, fg, bg, need] of pairs) {
+      const r = ratio(c(`--${fg}`), c(`--${bg}`));
+      rows.push(`${name.padEnd(5)} ${label.padEnd(34)} ${r.toFixed(2).padStart(5)}:1 (needs ${need})`);
+      assert.ok(r >= need, `${name}: ${label} ${r.toFixed(2)}:1`);
+    }
+  }
+  // On light, the bright state fills (his values, kept for dots) are under 3:1, so text uses darker shades.
+  assert.ok(ratio(rgb(LIGHT.bad), rgb(LIGHT.surface)) < 3 && ratio(rgb(LIGHT.warn), rgb(LIGHT.surface)) < 3);
+  assert.notEqual(light['--bad-text'], LIGHT.bad);
+  assert.notEqual(light['--warn-text'], LIGHT.warn);
+  // The state fills are used for dots only, never as text colour.
+  assert.doesNotMatch(css, /(?<!background(?:-color)?: )(?<![-a-z])color: var\(--(bad|warn)\)/);
+  console.log(rows.join('\n'));
+});
+
+test('four text sizes only: every font-size is a type-scale step', () => {
+  const sizes = [...css.matchAll(/font-size: ([^;]+);/g)].map(m => m[1].trim());
+  const allowed = new Set(['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--title-size)', 'var(--card-title)', 'var(--readout)', '1em']);
+  for (const size of sizes) assert.ok(allowed.has(size), `font-size: ${size}`);
+  // The font shorthand too (body and pre).
+  for (const m of css.matchAll(/ font: ([^;]+);/g)) assert.match(m[1], /var\(--s[1-4]\)|inherit/, `font: ${m[1]}`);
+  // No inline styles or sizes in the page body, the scripts or the cards they build.
+  assert.doesNotMatch(body.replace(/style="overflow-wrap:anywhere"/g, ''), /style="/);
+  for (const file of ['phone.ts', 'main.ts', 'theme.ts', 'reader-send.ts']) {
+    assert.doesNotMatch(readFileSync(new URL(`../app/src/${file}`, import.meta.url), 'utf8'), /style\.fontSize|font-size:/, file);
+  }
+});
+
+test('every tap target is at least 44 px: buttons, fields, rows, segments, tabs, checks and switches', () => {
+  const minHeight = selector => {
+    const at = css.indexOf(`\n      ${selector} {`);
+    assert.ok(at >= 0, `${selector} rule`);
+    return css.slice(at, css.indexOf('}', at));
+  };
+  assert.equal(dark['--tap'], '44px');
+  assert.equal(dark['--row'], '44px');
+  assert.match(minHeight('button'), /min-height: var\(--tap\); min-width: var\(--tap\);/);
+  assert.match(minHeight('input, select, textarea'), /min-height: var\(--tap\);/);
+  for (const selector of ['.tab', '.seg-item', '.check']) assert.match(minHeight(selector), /min-height: var\(--tap\);/, selector);
+  for (const selector of ['.status', '.row']) assert.match(minHeight(selector), /min-height: var\(--row\);/, selector);
+  assert.match(css, /summary \{ min-height: var\(--tap\);/);
+  assert.match(css, /#docs-list \.doc-open \{[^}]*min-height: var\(--tap\);/);
+  // Checkboxes and switches sit in a full-width 44 px row (label.check), which is the target.
+  assert.match(html, /<label class="check"><input type="checkbox" role="switch" id="reader-halo">/);
+  // No rule makes a control smaller again.
+  assert.doesNotMatch(css, /min-height: (?:[0-3]?\d|4[0-3])px/);
+});
+
+test('chevrons are 20 px and turn with aria-expanded; selects show a 20 px down chevron in the muted colour', () => {
+  assert.match(css, /\.chev \{ flex: none; width: 20px; height: 20px;/);
+  assert.match(css, /\[aria-expanded="true"\] > \.chev \{ transform: rotate\(90deg\); \}/);
+  assert.match(css, /\.pick\.chevron::after \{ content: ""; flex: none; width: 20px; height: 20px;/);
+  assert.match(css, /summary::after \{ content: ""; flex: none; width: 20px; height: 20px;/, 'setup sections');
+  assert.match(css, /details\[open\] > summary::after \{ transform: rotate\(90deg\); \}/);
+  assert.match(css, /var\(--chev-down\) no-repeat right 10px center \/ 20px 20px/);
+  assert.match(dark['--chev-down'], /stroke='%23a8a8a8'/, 'dark: the muted colour');
+  assert.match(light['--chev-down'], /stroke='%235b5b59'/, 'light: the muted colour');
+  assert.match(html, /<button type="button" id="conn-toggle" class="status" aria-expanded="false">[\s\S]*?<span id="conn-chevron" class="chev" aria-hidden="true"><\/span><\/button>/);
+  assert.match(html, /<button type="button" id="ws-toggle" class="pick chevron" aria-expanded="false">/);
+  // The phone page code no longer writes arrow characters for them.
+  assert.doesNotMatch(readFileSync(new URL('../app/src/phone.ts', import.meta.url), 'utf8'), /'▾'|'▴'|▾|▴/);
+});
+
+test('HD Mono: a small WOFF2 subset of IBM Plex Mono, renamed (the OFL reserves "Plex"), with its licence bundled', () => {
+  const bytes = hdMonoBytes();
+  assert.equal(bytes.toString('latin1', 0, 4), 'wOF2');
+  assert.ok(bytes.length < 24 * 1024, `${bytes.length} B`);
+  assert.match(css, /@font-face \{\s*font-family: "HD Mono";\s*src: url\("\.\/src\/fonts\/hd-mono\.woff2"\) format\("woff2"\);\s*font-weight: 400 650;/);
+  // Every name a user or the system sees says HD Mono; the copyright, trademark and licence notices stay.
+  const names = new Map(hdMonoNames().map(([id, text]) => [id, text]));
+  assert.equal(names.get(1), 'HD Mono');
+  assert.equal(names.get(6), 'HDMono-Regular');
+  for (const [id, text] of hdMonoNames()) if (![0, 7, 13, 14].includes(id)) assert.doesNotMatch(text, /Plex/, `name ${id}: ${text}`);
+  assert.match(names.get(0), /IBM Corp/);
+  assert.match(names.get(13), /SIL Open Font License/);
+  assert.doesNotMatch(css, /font-family: "IBM Plex|'IBM Plex/);
+  // The page's Latin languages are covered; CJK and Hangul are left to the system font.
+  const chars = hdMonoChars();
+  const latin = ['en', 'fr', 'de', 'it', 'es'].flatMap(lang => Object.values(i18n.dictionaryFor(lang)).join(''));
+  const missing = [...new Set(latin.join(''))].filter(ch => ch.codePointAt(0) >= 0x20 && !/[Ͱ-῿←-⇿⌀-⯿⺀-￿]/u.test(ch) && !chars.has(ch.codePointAt(0)));
+  assert.deepEqual(missing, [], `characters of the Latin dictionaries missing from HD Mono: ${missing.join(' ')}`);
+  assert.ok(!chars.has(0x4e00) && !chars.has(0xac00), 'no CJK or Hangul in the subset');
+  // The licence travels with the font.
+  const licence = readFileSync(new URL('../app/src/fonts/HD-MONO-OFL.txt', import.meta.url), 'utf8');
+  assert.match(licence, /Reserved Font Name "Plex"/);
+  assert.match(licence, /Modified Version of IBM Plex Mono/);
+  assert.match(readFileSync(new URL('../app/vite.config.ts', import.meta.url), 'utf8'), /readFileSync\(new URL\('\.\/src\/fonts\/HD-MONO-OFL\.txt'/);
+});
+
+test('segmented controls and module tabs fit at 360 and 412 px in all nine languages (HD Mono widths)', () => {
+  const roboto = JSON.parse(readFileSync(new URL('./fixtures/roboto-advances.json', import.meta.url), 'utf8'));
+  const chars = hdMonoChars();
+  const px = 14.5, item = text => Math.max(44, monoWidth(text, px, chars, roboto) + 2 * 8 + 2 * 3);
+  const rows = [];
+  for (const viewport of [360, 412]) {
+    const inner = viewport - 2 * 12 - 2 * 12 - 2; // body padding, card padding, the control's border
+    for (const lang of i18n.LANGS) {
+      const d = i18n.dictionaryFor(lang);
+      const groups = {
+        sessions: [d.originAll ?? d.sessionsAll, d.originOrca, d.originOutside].filter(Boolean),
+        reset: [d.modeComputer, d.modePhone, d.modeAbsolute],
+        appearance: [d.themeLight, d.themeDark, d.themeSystem],
+      };
+      for (const [name, labels] of Object.entries(groups)) {
+        if (labels.length < 2) continue;
+        const width = labels.reduce((sum, label) => sum + item(label), 0);
+        rows.push(`${viewport} ${lang.padEnd(8)} ${name.padEnd(10)} ${width.toFixed(1).padStart(6)} of ${inner}`);
+        assert.ok(width <= inner, `${lang} ${name} at ${viewport} px: ${width.toFixed(1)} of ${inner}`);
+      }
+      // Module tabs: five in one row (small text, 3 px padding, 2 px inset; at least 44 px each).
+      const tab = label => Math.max(44, monoWidth(label, 12, chars, roboto) + 2 * 3 + 2 * 2);
+      const labels = ['moduleCoding', 'moduleEmail', 'moduleChat', 'moduleReader', 'moduleAi'].map(k => d[k]);
+      const row = labels.reduce((sum, label) => sum + tab(label), 0) + 2;
+      rows.push(`${viewport} ${lang.padEnd(8)} modules    ${row.toFixed(1).padStart(6)} of ${viewport - 24}`);
+      assert.ok(row <= viewport - 24, `${lang} module tabs at ${viewport} px: ${row.toFixed(1)} of ${viewport - 24}`);
+    }
+  }
+  // The CSS the module-tab sum above models.
+  assert.match(css, /#module-switch \.seg-item \{ flex: 1 1 auto; padding: 0 3px; border-width: 2px; font-size: var\(--s1\); \}/);
+  console.log(rows.filter(r => r.startsWith('360')).join('\n'));
+});
+
+test('Appearance: the first Settings card, Light / Dark / System as a segmented control, words in all nine languages', () => {
+  const settings = html.slice(html.indexOf('<main id="page-settings"'));
+  const firstCard = settings.slice(settings.indexOf('<section'), settings.indexOf('</section>') + '</section>'.length);
+  assert.match(firstCard, /id="appearance-card"/);
+  assert.match(firstCard, /<h4 id="appearance-title" data-i18n="appearanceTitle">Appearance<\/h4>/);
+  const buttons = [...firstCard.matchAll(/<button type="button" class="seg-item" data-theme-pref="(\w+)" data-i18n="(\w+)">/g)].map(m => [m[1], m[2]]);
+  assert.deepEqual(buttons, [['light', 'themeLight'], ['dark', 'themeDark'], ['system', 'themeSystem']]);
+  assert.match(firstCard, /<p class="note" id="theme-note" role="status"><\/p>/);
+  for (const lang of i18n.LANGS) {
+    const d = i18n.dictionaryFor(lang);
+    for (const key of ['appearanceTitle', 'themeLight', 'themeDark', 'themeSystem', 'themeFollowing']) assert.ok(d[key], `${lang}: ${key}`);
+    assert.match(d.themeFollowing, /\{0\}/, `${lang}: themeFollowing has {0}`);
+  }
+});
+
+// app/src/theme.ts with stub window and document.
+const theme = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/theme.ts', import.meta.url), 'utf8'),
+  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: theme });
+function host({ light = false, saved = null } = {}) {
+  const listeners = [];
+  const media = { matches: light, addEventListener: (type, fn) => listeners.push(fn) };
+  const cache = new Map();
+  const win = { matchMedia: query => { assert.equal(query, '(prefers-color-scheme: light)'); return media; }, localStorage: { setItem: (k, v) => cache.set(k, v) } };
+  const root = { attrs: new Map(), setAttribute(name, value) { this.attrs.set(name, value); } };
+  const button = pref => ({ dataset: { themePref: pref }, on: false, attrs: new Map(), handlers: [],
+    classList: { toggle(name, on) { if (name === 'on') button.last = on; } },
+    setAttribute(name, value) { this.attrs.set(name, value); }, addEventListener(type, fn) { this.handlers.push(fn); } });
+  const buttons = ['light', 'dark', 'system'].map(pref => { const b = button(pref); b.classList = { toggle: (name, on) => { if (name === 'on') b.on = on; } }; return b; });
+  const note = { textContent: '', hidden: false };
+  const doc = { documentElement: root, getElementById: id => (id === 'theme-note' ? note : null), querySelectorAll: () => buttons };
+  const saves = [];
+  const words = { themeLight: 'Light', themeDark: 'Dark', themeFollowing: 'Following your phone: {0}' };
+  const t = theme.createTheme({ win, doc, load: async () => saved, save: async pref => { saves.push(pref); },
+    label: (key, arg) => words[key].replace('{0}', arg ?? '') });
+  return { t, media, change: () => listeners.forEach(fn => fn()), root, buttons, note, saves, cache };
+}
+
+test('theme: System by default, follows the phone and its changes; Light and Dark hold; the choice is saved', async () => {
+  assert.equal(theme.THEME_KEY, 'phone-theme');
+  assert.equal(theme.parseThemePref(null), 'system');
+  assert.equal(theme.parseThemePref('sepia'), 'system');
+  assert.equal(theme.parseThemePref('light'), 'light');
+  assert.equal(theme.resolveTheme('system', 'light'), 'light');
+  assert.equal(theme.resolveTheme('dark', 'light'), 'dark');
+  // Nothing saved: System; a phone reporting dark (or nothing) gives dark.
+  const h = host();
+  await h.t.start();
+  assert.equal(h.t.pref(), 'system');
+  assert.equal(h.root.attrs.get('data-theme'), 'dark');
+  assert.equal(h.note.textContent, 'Following your phone: Dark');
+  assert.deepEqual(h.buttons.map(b => b.on), [false, false, true]);
+  assert.deepEqual(h.buttons.map(b => b.attrs.get('aria-pressed')), ['false', 'false', 'true']);
+  // The phone switches to light while the page is open: System follows.
+  h.media.matches = true;
+  h.change();
+  assert.equal(h.root.attrs.get('data-theme'), 'light');
+  assert.equal(h.note.textContent, 'Following your phone: Light');
+  // A tap on Dark: saved, applied, and the phone's changes no longer move it.
+  h.buttons[1].handlers[0]();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(h.saves, ['dark']);
+  assert.equal(h.cache.get(theme.THEME_CACHE_KEY), 'dark', 'cached for the first paint of the next start');
+  assert.equal(h.root.attrs.get('data-theme'), 'dark');
+  assert.equal(h.note.hidden, true);
+  h.media.matches = false; h.change(); h.media.matches = true; h.change();
+  assert.equal(h.root.attrs.get('data-theme'), 'dark');
+  // A saved Light on a phone in dark mode stays light.
+  const l = host({ saved: 'light', light: false });
+  await l.t.start();
+  assert.equal(l.root.attrs.get('data-theme'), 'light');
+  // A host with no window or document parts (the controller tests' stub page) is left alone.
+  const bare = theme.createTheme({ win: undefined, doc: { getElementById: () => null }, load: async () => null, save: async () => {}, label: k => k });
+  await bare.start();
+  assert.equal(bare.theme(), 'dark');
+});
+
+test('the inline script sets the theme before the first paint: the cached choice, else the phone (dark unless it reports light)', () => {
+  const script = /<script>\s*([\s\S]*?)<\/script>/.exec(html.slice(0, html.indexOf('</head>')))[1];
+  const run = ({ cached = null, light = false, storage = true }) => {
+    const attrs = new Map();
+    vm.runInNewContext(script, {
+      localStorage: storage ? { getItem: key => (key === 'hd-theme' ? cached : null) } : undefined,
+      window: { matchMedia: query => ({ matches: query === '(prefers-color-scheme: light)' && light }) },
+      document: { documentElement: { setAttribute: (name, value) => attrs.set(name, value) } },
+    });
+    return attrs.get('data-theme');
+  };
+  assert.equal(run({}), 'dark');
+  assert.equal(run({ light: true }), 'light');
+  assert.equal(run({ cached: 'dark', light: true }), 'dark');
+  assert.equal(run({ cached: 'light' }), 'light');
+  assert.equal(run({ cached: 'system', light: true }), 'light');
+  assert.equal(run({ storage: false, light: true }), 'light', 'no storage: System');
+  assert.ok(existsSync(new URL('../app/src/theme.ts', import.meta.url)));
+});
