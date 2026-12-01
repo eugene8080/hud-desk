@@ -76,6 +76,10 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC Eugene away from the PC asked for a phone link to the style lab: tailscale serve --bg --https=8446
+http://127.0.0.1:8810 (tailnet only; :8443 bridge entry unchanged); check 200; link sent to his Telegram via
+claude_notify. Turn off when the design is chosen: tailscale serve --https=8446 off.
+
 2026-12-01 UTC style lab ready (worker style-lab, claude, dispatch ctx_7c1cca170644; d8f14a0 on eugene8080/style-lab, branch
 pushed, not merged; report style-lab/.local/style-lab/report.md): design/style-lab with HUD Desk's Home and Settings
 from invented data at 360 and 412 px in four directions (A Phosphor terminal, B Grouped cards light/dark, C HUD panels
