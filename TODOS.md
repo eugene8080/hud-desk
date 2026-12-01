@@ -34,8 +34,14 @@ Completed/superseded release notes: [history](docs/todo-history.md).
      CATEGORY_FORUMS), in the glasses Filter by Label picker and the phone, with their unread counts. IMAP
      mailboxes have no categories: hide the rows there.
   2. **Email: Yahoo and Outlook.** Guided Yahoo, AOL, iCloud, Fastmail and custom IMAP setup is implemented.
-     Yahoo compatibility is covered by synthetic fixtures. The live Yahoo account check is pending.
-     Outlook.com / Microsoft 365 still needs Microsoft OAuth (docs/email-providers.md).
+     Yahoo compatibility is covered by synthetic fixtures. The live Yahoo account check is pending:
+     2026-12-01 Eugene's first run was refused (AUTHENTICATIONFAILED) and his Yahoo Security page offers no
+     'Create app password' (2-step verification off; Yahoo limits the option to eligible accounts and browsers).
+     Waits on Eugene: turn on 2-step verification / a recognized browser, then retry. Fallback: 'Sign in with
+     Yahoo' over IMAP XOAUTH2 (Yahoo lists AUTH=XOAUTH2) needs Yahoo's commercial mail-access review
+     (mail-r/mail-w scopes, form at senders.yahooinc.com/developer/developer-access): Eugene's call, not started.
+     Outlook.com / Microsoft 365: SKIPPED for now (Eugene, 2026-12-01). Graph chosen; the app registration needs a
+     directory, which needs an Azure subscription (quietsignal.app@outlook.com exists; nothing registered).
   3. **Phone Settings: choose the AI for the other AI features.** Today Messaging translation, AI Readout and AI
      Labels always use the local Ollama model (translationModel / visionModel). Add a choice per feature between
      the local model and the engines that already have keys or logins (Gemini, OpenRouter; Claude, Codex, Cursor

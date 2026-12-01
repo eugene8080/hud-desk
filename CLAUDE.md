@@ -76,6 +76,11 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC Eugene: 'just skip outlook for now' (TODOS.md queued item 2 updated) and 'I am unable to find any app
+password field anywhere in Yahoo! security'. Yahoo: the app-password generator depends on 2-step verification and
+Yahoo's eligibility (account age, recognized browser); his page shows 2-step verification off. OAuth fallback needs
+Yahoo's commercial mail-access review (form; outward, his call). Waiting on Eugene.
+
 2026-12-01 UTC Microsoft (Graph) app registration BLOCKED on a directory: Eugene made quietsignal.app@outlook.com (no s;
 signed in in Chrome Profile 5, exit IP checked). entra.microsoft.com signs in through the organizations endpoint, so it
 opens his work directory (Global Administrator) and never the Outlook account; a personal account cannot own an app
