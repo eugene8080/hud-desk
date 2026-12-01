@@ -78,7 +78,10 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 2026-12-01 UTC coding-reflow follow-up merged (59be3ca, bridge only): Orca's reported pane columns when available, else
 the wrap width estimated per block from continuation pairs (a 109-char outlier no longer sets it); list items and
-deeper paragraphs joined at their text column, markers kept. NOT done: bridge restart (ask), live re-measure.
+deeper paragraphs joined at their text column, markers kept. Bridge restarted with Eugene's approval: new supervisor
+44980, server 159800, whisper 36332 --vad; healthz 200. Live re-measure: terminal-buffer agent 63% -> 47% -> 3% (1 left:
+a 240-char line, a real break), transcript user 8%, transcript agent 0%. Worktree coding-reflow retired. NOT done: G2
+check of a Coding session in Terminus/Scientifica.
 
 2026-12-01 UTC coding-reflow merged (4104feb; bridge only: conversation.mjs, orca.mjs, new unwrap-text.mjs shared with
 mail-text/reader-text; no app change, no beta): terminal-buffer rows rejoined by pane width, user-turn prose rejoined
