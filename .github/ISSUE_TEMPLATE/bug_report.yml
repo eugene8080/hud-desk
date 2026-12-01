@@ -1,0 +1,81 @@
+name: Bug report
+description: Something in HUD Desk does not work as it should.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. Please **remove private data** before you submit:
+        no email or chat content, no names or addresses, no API keys, tokens or pairing codes (they start
+        with `eho`), no PC or network names. Issues on this repository are public.
+  - type: dropdown
+    id: module
+    attributes:
+      label: Where does it happen?
+      options:
+        - Coding
+        - Email
+        - Messaging
+        - Reader
+        - AI Chat
+        - Pictures
+        - Keyboard
+        - Display (fonts, backgrounds, brightness)
+        - Phone page / settings
+        - Setup or pairing
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you saw, and what you expected instead.
+      placeholder: On the glasses, the Email list shows ... but I expected ...
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The shortest way to make it happen again.
+      placeholder: |
+        1. Open Email on the glasses
+        2. Long-press, choose Filter by Label
+        3. ...
+    validations:
+      required: false
+  - type: input
+    id: app-version
+    attributes:
+      label: HUD Desk version
+      description: Shown at the top of the HUD Desk phone page (for example "HUD Desk 1.0.145").
+      placeholder: "1.0.145"
+    validations:
+      required: true
+  - type: dropdown
+    id: bridge-os
+    attributes:
+      label: Bridge PC
+      options:
+        - Windows
+        - macOS
+        - Not set up yet
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and Even Realities app version
+      placeholder: "Pixel 9, Android 16, Even Realities app 2.x"
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Bridge log lines (optional)
+      description: Lines from the bridge window or log around the time it happened. Check them for private data first.
+      render: shell
+    validations:
+      required: false

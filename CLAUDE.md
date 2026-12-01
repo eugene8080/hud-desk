@@ -76,6 +76,12 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-11-30 UTC GitHub issue forms (Eugene chose 'Bug report + feature request forms'; Issues were already on since
+2026-11-27): .github/ISSUE_TEMPLATE/bug_report.yml (module, what happened, steps, HUD Desk version, bridge OS, phone,
+optional log lines, a public-repo privacy warning; label bug), feature_request.yml (label enhancement), config.yml
+(blank issues off). Private vulnerability reporting is OFF, so no security contact link (turning it on is Eugene's
+call). Pages and Discussions unchanged.
+
 2026-11-30 UTC Google sign-in app for HUD Desk (Eugene approved each step; created by the coordinator in Chrome Profile 5,
 Google account quietsignal.apps@gmail.com): project 'HUD Desk' (id hud-desk, number 960708728202, no organization, no
 billing); Gmail API enabled; Google Auth Platform: app name HUD Desk, user support and developer contact
