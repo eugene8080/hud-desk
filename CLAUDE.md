@@ -76,6 +76,13 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC Eugene's first live Yahoo run (beta 1.0.150 command): 'IMAP sign-in failed'. Checked: TLS to
+imap.mail.yahoo.com:993 ok; Yahoo offers AUTH=PLAIN/XOAUTH2/OAUTHBEARER; the tool sends user = full address, pass = the
+entered password, so Yahoo refused the credentials (likely the normal password or an incomplete copy; Yahoo's reply text
+is hidden by the tool). Follow-up to worker imap-connect (ctx_7673aa4ab646): print Yahoo's reply redacted (password,
+base64 AUTH forms, address), the character count (Yahoo app passwords are 16 letters), a normal-password warning.
+Eugene to retry with a fresh app password. Microsoft: Eugene chose a new quietsignal.apps@outlook.com account (he creates it).
+
 2026-12-01 UTC beta 1.0.150: worker imap-connect (a30d3f1, merged): npm run mail:connect -- --provider
 yahoo|aol|icloud|fastmail|imap (hidden app-password prompt, IMAP login + SMTP AUTH check without sending, password alone
 in .local/mail/<account>-password.txt with private ACL, config.local.json merge), Windows/macOS setup menu step, phone
