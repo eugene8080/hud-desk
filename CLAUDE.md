@@ -76,6 +76,17 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC beta 1.0.149: worker reader-folder (5ec01ae, merged clean on top of 1.0.148; report
+reader-folder/.local/reader-folder-review/report.md): GET/POST /api/reader/settings carry the folder (path, exists,
+watching, count, source, suggestions, accepted types), saved in .local/reader/settings.json over config.local.json;
+bridge/reader-folder-settings.mjs validateReaderFolder refuses relative/malformed paths, drive/volume roots, admin
+shares, system and program folders, the profile root and its ancestors, AppData/Library, dot-folders, the repo and its
+ancestors, links/junctions, unreadable paths, files, missing folders unless create (parent must exist); watcher switch
+keeps library items. Phone Reader card + Settings > Reader: path chip with Copy, types, count, Change folder sheet.
+Native glasses mirror: right column right-aligned on the same row. Coordinator read the validation code.
+714 tests, 713 pass, 1 skipped by design (after the release edits); beta 1.0.149 CLI verified 534,320 B; prototype build
+restored. NOT done: bridge restart (ask); his phone check.
+
 2026-12-01 UTC beta 1.0.148: worker mail-filter-fix (fd5e314, merged): bridge listThreads skips unknown account/label ids
 (ignored[] in the answer; malformed input still 400; falls back to Inbox), the app prunes stale mail/chat/agent/workspace
 ids when lists arrive and resets to Inbox with a one-line note, Demo mode uses its own preferences namespace (the user's

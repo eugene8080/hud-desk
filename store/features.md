@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-30. Current beta: **1.0.148**. Public: **1.0.36**.
+Updated: 2026-11-30. Current beta: **1.0.149**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -259,6 +259,10 @@ Rule for every agent: each beta release updates this file in the release commit:
   1.0.148: Demo mode keeps its own settings (the user's filters are never changed by the demo); a mailbox or
   label that no longer exists is dropped from the Email filter (bridge skips unknown ids; the app resets to
   Inbox with a note); the same pruning for Messaging networks and Coding filters.
+  1.0.149: the phone's Reader card and Settings > Reader show the PC folder the Reader watches (copyable), the
+  accepted types and file count, and change it (suggestions, any path, optional create; the bridge refuses
+  roots, system, profile, AppData/Library, dot-folders, the repo and links); the glasses mirror lays out the
+  right-hand column like the glasses.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -389,5 +393,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Mensajes (Beeper: WhatsApp, Signa
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.148: Fixes 'Email unavailable' after using the demo. The demo now keeps its own settings, and a filter that names a mailbox or label that no longer exists resets to Inbox. Needs the updated bridge.
+1.0.149: The Reader shows which folder on your PC it reads files from, and you can change it from the phone. The glasses preview on Home lines up like the glasses. Needs the updated bridge.
 <!-- whatsnew:end -->
