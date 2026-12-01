@@ -1,4 +1,6 @@
 // MIME conversion adapted from messenger-glass/companion/mail-facade.mjs (MIT).
+import { joinSoftLines } from './unwrap-text.mjs';
+
 const ENTITIES = new Map(Object.entries({
   amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
   rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', mdash: '—', ndash: '–',
@@ -109,16 +111,7 @@ export function unwrapPlain(text) {
   const joins = (line, next) => next !== undefined && line.trim() !== '' && next.trim() !== '' &&
     !QUOTED.test(line) && !QUOTED.test(next) && !LIST_ITEM.test(next) &&
     (soft(line) || wrapped(line));
-  const out = [];
-  for (let i = 0; i < lines.length; i++) {
-    let paragraph = lines[i];
-    while (joins(lines[i], lines[i + 1])) {
-      paragraph = `${paragraph.trimEnd()} ${lines[i + 1].trimStart()}`;
-      i++;
-    }
-    out.push(paragraph);
-  }
-  return out.join('\n');
+  return joinSoftLines(lines, joins).join('\n');
 }
 
 // Replies from Outlook and Gmail carry the earlier messages below the new text without `>` marks:

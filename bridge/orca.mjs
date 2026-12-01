@@ -194,12 +194,12 @@ async function agentOf(handle) {
 export async function readThread(handle) {
   if (isHermes(handle)) return hermes.read(handle);
   if (isChat(handle)) { const { text } = await readChat(handle); return { text, menu: null, progress: '' }; }
-  await requireLiveTerminal(handle);
+  const live = await requireLiveTerminal(handle);
   const { terminal } = await orca(['terminal', 'read', '--terminal', handle, '--screen']);
   const lines = terminal.tail || [];
   const menu = parseChoices(lines);
   const agent = await agentOf(handle);
-  const answer = terminalConversation(lines, agent);
+  const answer = menu ? '' : terminalConversation(lines, agent, terminal.columns ?? terminal.cols ?? live.columns ?? live.cols);
   // Orca's agentIdentity can survive after Codex exits back to PowerShell.
   // Native voice must see a current Codex input row, never type into that shell.
   const bottom = lines.slice(-12);
@@ -228,7 +228,8 @@ export async function readHistory(handle) {
   if (fallback.incarnationId !== live.incarnationId) throw new Error('Terminal changed while loading history');
   const { terminal } = await orca(['terminal', 'read', '--terminal', handle, '--limit', '1000']);
   // This is bounded Orca scrollback, not an invented or inferred conversation.
-  return { text: terminalConversation(terminal.tail || [], fallback.agentIdentity) || (['codex', 'claude', 'cursor', 'openclaude'].includes(fallback.agentIdentity) ? '' : '> Conversation-only text is unavailable for this terminal format.'), limited: true, source: 'terminal-buffer', reason };
+  const columns = terminal.columns ?? terminal.cols ?? fallback.columns ?? fallback.cols;
+  return { text: terminalConversation(terminal.tail || [], fallback.agentIdentity, columns) || (['codex', 'claude', 'cursor', 'openclaude'].includes(fallback.agentIdentity) ? '' : '> Conversation-only text is unavailable for this terminal format.'), limited: true, source: 'terminal-buffer', reason };
 }
 
 // The bytes of image N of a session's saved transcript (Claude or Codex), for the glasses.

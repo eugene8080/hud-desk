@@ -422,6 +422,18 @@ it can be short) and records `responsePage`. Opening a session (`openAtResponse`
 shows that page once. Live updates and the swipe-down refresh still follow the
 newest page. Text without turn markers (terminal fallback) opens at the newest page.
 
+## Coding prose reflow (2026-12-01)
+
+The bridge joins wrapped terminal prose when the next word would have run past
+the pane width at the same continuation indent. If Orca omits the column count,
+the bridge uses the longest visible row as a lower bound. The choices parser
+still reads the original screen rows, including the menu cursor and descriptions.
+
+For saved Coding transcripts, the bridge joins likely hard wraps in pasted user
+prose. It preserves Markdown structure, short lines, deliberate breaks, assistant
+turns, and numbered image rows. The reader then wraps the prose at the selected
+font's width and derives the latest-response offset from the formatted turns.
+
 ## Nine chat rows, one status row, full-screen voice (2026-11-05, beta 1.0.34)
 
 User request: allocate nine rows to chat and one bottom row reading, for example,

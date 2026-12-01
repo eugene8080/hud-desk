@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { open, readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, join, relative, resolve } from 'node:path';
 import { formatMessages, modelLabel, modelName } from './reader-text.mjs';
+import { unwrapUserText } from './unwrap-text.mjs';
 import { cursorChatsDir, opencodeDatabase, orcaProfileDir, orcaUserDataDir, piSessionRoots, transcriptRoots } from './platform.mjs';
 
 const profile = orcaProfileDir();
@@ -14,6 +15,7 @@ const MAX_TEXT = 1_000_000;
 // OpenClaude is a Claude Code fork: same transcript format, its own storage folder.
 const CLAUDE_LIKE = new Set(['claude', 'openclaude']);
 const normalize = value => String(value || '').replace(/^\\\\\?\\/, '').replaceAll('\\', '/').replace(/\/$/, '').toLowerCase();
+const formatTranscript = messages => formatMessages(messages, { preserveIndent: true });
 
 export function transcriptBinding(session, terminal) {
   const key = `${terminal.tabId}:${terminal.leafId}`;
@@ -90,7 +92,7 @@ export function opencodeMessages(rows) {
   for (const row of rows) {
     let data;
     try { data = JSON.parse(row.data); } catch { continue; }
-    if (row.type === 'user' && typeof data?.text === 'string' && data.text.trim()) messages.push({ role: 'user', text: data.text.trim() });
+    if (row.type === 'user' && typeof data?.text === 'string' && data.text.trim()) messages.push({ role: 'user', text: unwrapUserText(data.text) });
     else if (row.type === 'assistant') {
       if (typeof data?.model?.id === 'string') model = data.model.id;
       const text = (Array.isArray(data?.content) ? data.content : []).filter(part => part?.type === 'text' && typeof part.text === 'string')
@@ -120,11 +122,11 @@ export function piMessages(entries) {
     if (entry.type !== 'message') continue;
     const message = entry.message || {};
     const parts = typeof message.content === 'string' ? [{ type: 'text', text: message.content }] : Array.isArray(message.content) ? message.content : [];
-    const text = parts.filter(part => part?.type === 'text' && typeof part.text === 'string').map(part => part.text).join('\n').trim();
-    if (message.role === 'user' && text) messages.push({ role: 'user', text });
+    const text = parts.filter(part => part?.type === 'text' && typeof part.text === 'string').map(part => part.text).join('\n');
+    if (message.role === 'user' && text.trim()) messages.push({ role: 'user', text: unwrapUserText(text) });
     else if (message.role === 'assistant') {
       if (typeof message.model === 'string') model = message.model;
-      if (text) messages.push({ role: 'assistant', text });
+      if (text.trim()) messages.push({ role: 'assistant', text: text.trim() });
     }
   }
   return { messages, model };
@@ -153,7 +155,7 @@ async function readPiSession(binding) {
   const { messages, model } = piMessages(entries);
   let kept = messages, size = 0;
   for (let i = messages.length - 1; i >= 0; i--) { size += messages[i].text.length; if (size > MAX_TEXT) { kept = messages.slice(i + 1); break; } }
-  return { text: formatMessages(kept), model: modelName(model) || undefined, source: 'pi-transcript', limited: kept.length !== messages.length, messageCount: kept.length };
+  return { text: formatTranscript(kept), model: modelName(model) || undefined, source: 'pi-transcript', limited: kept.length !== messages.length, messageCount: kept.length };
 }
 
 async function readOpencodeStore(binding) {
@@ -166,7 +168,7 @@ async function readOpencodeStore(binding) {
     const sessionModel = () => { try { return JSON.parse(db.prepare('SELECT model FROM session_v2 WHERE id = ?').get(binding.id)?.model || 'null')?.id; } catch { return undefined; } };
     let kept = messages, size = 0;
     for (let i = messages.length - 1; i >= 0; i--) { size += messages[i].text.length; if (size > MAX_TEXT) { kept = messages.slice(i + 1); break; } }
-    return { text: formatMessages(kept), model: modelName(model ?? sessionModel()) || undefined, source: 'opencode-transcript', limited: kept.length !== messages.length, messageCount: kept.length };
+    return { text: formatTranscript(kept), model: modelName(model ?? sessionModel()) || undefined, source: 'opencode-transcript', limited: kept.length !== messages.length, messageCount: kept.length };
   } finally { db.close(); }
 }
 
@@ -203,8 +205,8 @@ export function cursorMessages(meta, blob) {
       // Content is a string or a list of { type: 'text', text } parts.
       const content = typeof record.content === 'string' ? record.content : Array.isArray(record.content)
         ? record.content.filter(part => part?.type === 'text' && typeof part.text === 'string').map(part => part.text).join('\n') : '';
-      const query = /<user_query>([\s\S]*?)<\/user_query>/.exec(content)?.[1]?.trim();
-      if (query) messages.push({ role: 'user', text: query });
+      const query = /<user_query>([\s\S]*?)<\/user_query>/.exec(content)?.[1];
+      if (query?.trim()) messages.push({ role: 'user', text: unwrapUserText(query) });
     } else if (record?.role === 'assistant' && Array.isArray(record.content)) {
       const text = record.content.filter(part => part?.type === 'text' && typeof part.text === 'string').map(part => part.text).join('\n').trim();
       if (text) messages.push({ role: 'assistant', text });
@@ -231,7 +233,7 @@ async function readCursorStore(binding) {
     let kept = messages, size = 0;
     for (let i = messages.length - 1; i >= 0; i--) { size += messages[i].text.length; if (size > MAX_TEXT) { kept = messages.slice(i + 1); break; } }
     const model = modelName(meta.lastUsedModel) || undefined;
-    return { text: formatMessages(kept), model, source: 'cursor-transcript', limited: kept.length !== messages.length, messageCount: kept.length };
+    return { text: formatTranscript(kept), model, source: 'cursor-transcript', limited: kept.length !== messages.length, messageCount: kept.length };
   } finally { db.close(); }
 }
 
@@ -251,11 +253,12 @@ export function visibleMessage(record) {
   const p = record.payload;
   if (record.type !== 'response_item' || p?.type !== 'message' || !['user', 'assistant'].includes(p.role)) return null;
   if (p.role === 'assistant' && p.phase && !['final_answer', 'commentary'].includes(p.phase)) return null;
-  const text = (p.content || []).filter(c => ['input_text', 'output_text', 'text'].includes(c.type) && typeof c.text === 'string').map(c => c.text).join('\n').trim();
+  const body = (p.content || []).filter(c => ['input_text', 'output_text', 'text'].includes(c.type) && typeof c.text === 'string').map(c => c.text).join('\n');
+  const text = body.trim();
   // Images pasted into the session (2026-11-27): shown as [Image N] rows the glasses can open.
   const images = (p.content || []).filter(codexImage).length;
   if ((!text && !images) || (text && p.role === 'user' && /^(?:# AGENTS\.md instructions|<environment_context>|<permissions instructions>|<turn_aborted>)/.test(text))) return null;
-  return { role: p.role, text, id: p.id || null, images };
+  return { role: p.role, text: text && p.role === 'user' ? unwrapUserText(body) : text, id: p.id || null, images };
 }
 
 // Claude JSONL contains tools and reasoning alongside visible chat. Only text
@@ -265,12 +268,13 @@ export function visibleClaudeMessage(record) {
   const message = record.message;
   if (message?.role !== record.type) return null;
   const content = message.content;
-  const text = (typeof content === 'string' ? content : Array.isArray(content)
-    ? content.filter(b => b.type === 'text' && typeof b.text === 'string').map(b => b.text).join('\n') : '').trim();
+  const body = typeof content === 'string' ? content : Array.isArray(content)
+    ? content.filter(b => b.type === 'text' && typeof b.text === 'string').map(b => b.text).join('\n') : '';
+  const text = body.trim();
   // Top-level image blocks only (pasted by the user); images inside tool results stay hidden.
   const images = Array.isArray(content) ? content.filter(claudeImage).length : 0;
   if ((!text && !images) || (text && record.type === 'user' && /^(?:<local-command|<command-name>|<system-reminder>|<task-notification>|This session is being continued from a previous conversation)/.test(text))) return null;
-  return { role: record.type, text, id: record.uuid || null, images };
+  return { role: record.type, text: text && record.type === 'user' ? unwrapUserText(body) : text, id: record.uuid || null, images };
 }
 
 export function readTranscript(file, binding) {
@@ -346,7 +350,7 @@ async function parseTranscript(file, binding) {
   state.size = info.size;
   state.mtime = info.mtimeMs;
   if ((state.meta?.id || state.meta?.session_id) !== binding.id || normalize(state.meta?.cwd) !== normalize(binding.cwd)) throw new Error('Transcript identity does not match the selected terminal');
-  return { text: formatMessages(state.messages), model: state.model || undefined,
+  return { text: formatTranscript(state.messages), model: state.model || undefined,
     source: CLAUDE_LIKE.has(binding.provider) ? 'claude-transcript' : 'codex-transcript', limited: state.limited, messageCount: state.messages.length };
 }
 
