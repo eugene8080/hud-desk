@@ -100,16 +100,16 @@ export function messagePictures(payload, text) {
   return { text: placed, images };
 }
 
-export function readMailConfig(config) {
+export function readMailConfig(config, root = ROOT) {
   if (!Array.isArray(config?.accounts) || !config.accounts.length ||
       !Number.isInteger(config.windowDays) || config.windowDays < 1 || config.windowDays > 365 ||
       !Number.isInteger(config.refreshSeconds) || config.refreshSeconds < 1 ||
       config.refreshSeconds * 1000 > 2 ** 31 - 1) return null;
   const accounts = [];
-  const local = resolve(ROOT, '.local');
+  const local = resolve(root, '.local');
   function privateFile(value) {
     if (!string(value)) return null;
-    const file = resolve(ROOT, value);
+    const file = resolve(root, value);
     const within = relative(local, file);
     return within && within !== '..' && !within.startsWith('..' + sep) && !isAbsolute(within) ? file : null;
   }
@@ -129,8 +129,8 @@ export function readMailConfig(config) {
     if (provider === 'gmail-api') {
       const tokenFile = privateFile(account.tokenFile);
       const client = account.oauthClientFile ?? config.oauthClientFile;
-      if (!tokenFile || !string(client)) return null;
-      accounts.push({ ...identity, tokenFile, oauthClientFile: resolve(ROOT, client) });
+      if (!tokenFile || (client !== undefined && !string(client))) return null;
+      accounts.push({ ...identity, tokenFile, oauthClientFile: client === undefined ? undefined : resolve(root, client) });
     } else if (provider === 'imap') {
       const secretFile = privateFile(account.secretFile);
       const imap = endpoint(account.imap);

@@ -8,6 +8,10 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
+- [ ] **Gmail sign-in (2026-11-30):** Verify a live sign-in after merging the shared HUD Desk OAuth
+  flow and restart the bridge to load the new account. Existing mailboxes keep the client that issued
+  their token. See [Email setup](docs/email-providers.md).
+
 - [ ] **Queued by Eugene (2026-11-30, 'don't do this now but queue it for later'):**
   1. **Email: Gmail categories as filters.** DONE in beta 1.0.144 (bb6d5e9). Primary, Promotions, Social, Updates, Forums, as in the Gmail app's
      drawer (Gmail system labels CATEGORY_PERSONAL, CATEGORY_PROMOTIONS, CATEGORY_SOCIAL, CATEGORY_UPDATES,

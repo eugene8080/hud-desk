@@ -1,40 +1,36 @@
 # Email module (E1): bridge setup, routes and glasses UI
 
-Updated: 2026-11-26
+Updated: 2026-11-30
 
 ## Bridge setup
 
-For IMAP/SMTP or a Gmail API account using your own Google Cloud project, see
-[Email for self-hosters](email-providers.md).
-
-Add the following keys to the existing gitignored `bridge/config.local.json` in the checkout that runs the bridge. Fill the private values from the checkout's local setup notes. Use the existing installed-app OAuth client and mint an Orca Glass token for the chosen mailbox.
-
-```json
-{
-  "mail": {
-    "oauthClientFile": "<path to installed-app OAuth client JSON>",
-    "accounts": [
-      {
-        "id": "work",
-        "short": "W",
-        "address": "<configured Gmail address>",
-        "tokenFile": ".local/mail/work.json"
-      }
-    ],
-    "windowDays": 30,
-    "refreshSeconds": 120
-  },
-  "privateHosts": ["<Tailscale Serve DNS hostname>"]
-}
-```
-
-Run the one-time consent command from the bridge checkout.
+Choose **Connect Gmail now?** during self-host setup or run this command from
+the bridge checkout on the PC.
 
 ```powershell
-node scripts/mail-auth.mjs --account work
+npm run mail:connect -- --account personal
 ```
 
-Open the consent URL printed in the terminal and sign in to the configured mailbox. The script uses PKCE, validates the state on a random loopback port, and checks both the granted `gmail.modify` scope and the Gmail profile address. It saves a refresh token under the gitignored `.local/` tree with creation mode `0600`. On Windows the directory's inherited NTFS permissions govern access. The access token stays in process memory.
+Sign in when the system browser opens. At Google's unverified-app screen,
+choose **Advanced**, then continue to **HUD Desk**. The shared app is in
+production and unverified, with a lifetime cap of 100 users. You can also
+[use your own Google Cloud project or connect via IMAP/SMTP](email-providers.md).
+[Google's unverified app limits](https://support.google.com/cloud/answer/7454865)
+[HUD Desk privacy policy](https://eugene8080.github.io/hud-desk/privacy.html)
+
+The command uses PKCE and checks state on a random IPv4 loopback port. It
+checks the granted `gmail.modify` scope and reads the Gmail profile address
+before saving the refresh token and its issuing client in the gitignored
+`.local/mail/` directory. Token files use creation mode `0600`. On Windows,
+inherited NTFS permissions govern access. The access token stays in memory.
+The command adds new accounts to `bridge/config.local.json`. Start or restart
+the bridge to load account changes.
+
+The command downloads the public Desktop OAuth client from the HUD Desk
+GitHub release on first use and caches it at
+`.local/google-oauth-client.json`. If Google disables that client, HUD Desk
+can replace the release file and users can fetch it on reconnect.
+[Replacing the cached OAuth client](email-providers.md#gmail-with-hud-desk-google-sign-in)
 
 ## Bridge routes
 

@@ -233,8 +233,21 @@ else
   say "Tailscale Serve configured at $ORIGIN."
 fi
 
-step "Set only publicOrigin in $CONFIG, creating the file if absent ($ORIGIN)" +  node scripts/setup-macos-config.mjs "$CONFIG" "$ORIGIN"
-step "Install the login LaunchAgent (scripts/install-macos-startup.sh install)" +  bash scripts/install-macos-startup.sh install
+step "Set only publicOrigin in $CONFIG, creating the file if absent ($ORIGIN)" node scripts/setup-macos-config.mjs "$CONFIG" "$ORIGIN"
+if [ "$DRY_RUN" -eq 1 ]; then
+  say "Dry run: ask whether to connect a Gmail mailbox with Google sign-in."
+else
+  read -r -p 'Connect Gmail now? [y/N] ' connect_mail || connect_mail=''
+  case "$connect_mail" in
+    [yY]|[yY][eE][sS])
+      read -r -p 'Local account name [personal] ' mail_account || mail_account=''
+      if ! npm run mail:connect -- --account "${mail_account:-personal}"; then
+        say 'Gmail setup did not finish. You can retry with npm run mail:connect -- --account <name>.'
+      fi
+      ;;
+  esac
+fi
+step "Install the login LaunchAgent (scripts/install-macos-startup.sh install)" bash scripts/install-macos-startup.sh install
 
 wait_for_health() {
   local url="$1" attempt response

@@ -3,7 +3,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 export const GMAIL_SCOPE = 'https://www.googleapis.com/auth/gmail.modify';
 export const TOKEN_URL = 'https://oauth2.googleapis.com/token';
-const GMAIL_URL = 'https://gmail.googleapis.com/gmail/v1/users/me';
+export const GMAIL_URL = 'https://gmail.googleapis.com/gmail/v1/users/me';
+export const SHARED_GMAIL_CLIENT_FILE = '.local/google-oauth-client.json';
+const sharedClientPath = new URL(`../${SHARED_GMAIL_CLIENT_FILE}`, import.meta.url);
 const RATE_REASONS = new Set(['rateLimitExceeded', 'userRateLimitExceeded']);
 const ID = '[a-zA-Z0-9_-]+';
 // messages/{id}/attachments/{id}: image parts for the glasses (2026-11-27), read only.
@@ -51,12 +53,31 @@ function permittedBody(method, path, body) {
   throw new MailError('disallowed', 400);
 }
 
+function validOAuthClient(client) {
+  return typeof client?.client_id === 'string' && client.client_id &&
+    typeof client.client_secret === 'string' && client.client_secret;
+}
+
+export function isSharedOAuthClient(document) {
+  const client = document?.installed;
+  return Boolean(validOAuthClient(client) &&
+    /^[a-z0-9-]+\.apps\.googleusercontent\.com$/i.test(client.client_id) &&
+    client.project_id === 'hud-desk' && client.client_secret.trim() &&
+    Array.isArray(client.redirect_uris) && client.redirect_uris.includes('http://localhost'));
+}
+
+export function tokenOAuthClient(token) {
+  const client = token?.oauthClient;
+  if (client !== undefined && !validOAuthClient(client)) throw new MailError('auth', 502);
+  return client;
+}
+
 export async function readOAuthClient(file) {
   try {
-    const { installed } = JSON.parse(await readFile(file, 'utf8'));
-    if (typeof installed?.client_id !== 'string' || !installed.client_id ||
-        typeof installed.client_secret !== 'string' || !installed.client_secret) throw new Error();
-    return installed;
+    const document = JSON.parse(await readFile(file ?? sharedClientPath, 'utf8'));
+    const installed = document?.installed;
+    if (file === undefined ? !isSharedOAuthClient(document) : !validOAuthClient(installed)) throw new Error();
+    return { client_id: installed.client_id, client_secret: installed.client_secret };
   } catch {
     throw new MailError('auth', 502);
   }
@@ -64,11 +85,12 @@ export async function readOAuthClient(file) {
 
 async function loadCredentials(clientFile, account) {
   try {
-    const client = await readOAuthClient(clientFile);
     const token = JSON.parse(await readFile(account.tokenFile, 'utf8'));
     if (token.account?.toLowerCase() !== account.address.toLowerCase() ||
         !Array.isArray(token.scopes) || !token.scopes.includes(GMAIL_SCOPE) ||
         typeof token.refresh_token !== 'string' || !token.refresh_token) throw new Error();
+    // The issuing client travels with new tokens. Older tokens use the configured client file.
+    const client = tokenOAuthClient(token) ?? await readOAuthClient(clientFile);
     return { ...client, refresh_token: token.refresh_token };
   } catch {
     throw new MailError('auth', 502);

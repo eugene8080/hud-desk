@@ -57,6 +57,42 @@ TLS. A Microsoft mailbox that requires Modern Auth needs a separate Microsoft
 OAuth integration. Outlook used as a desktop client for a supported mailbox
 doesn't affect the bridge's setup. [Microsoft server settings](https://support.microsoft.com/en-us/outlook/pop-imap-and-smtp-settings-for-outlook-com)
 
+## Gmail with HUD Desk Google sign-in
+
+Choose **Connect Gmail now?** during Windows or macOS setup, or run this
+command from the bridge checkout on the PC that runs HUD Desk.
+
+```sh
+npm run mail:connect -- --account personal
+```
+
+The command opens your system browser. Sign in to the mailbox you want to
+connect. If Google shows **Google hasn't verified this app**, choose
+**Advanced**, then **Go to HUD Desk (unsafe)** to continue, and grant the Gmail
+permission. The shared OAuth app is in production and unverified. Google
+allows 100 users over the lifetime of the project. Google Workspace policies
+can also block access. [Google's unverified app limits](https://support.google.com/cloud/answer/7454865)
+
+The command checks the signed-in mailbox, stores its refresh token in
+`.local/mail/personal.json`, and adds the account to
+`bridge/config.local.json`. The setup scripts supply the private Tailscale
+hostname. For a manual install, make sure `privateHosts` contains your private
+bridge hostname. Start the bridge, or restart it if already running, to load
+the account. Use a different local account name to add another mailbox.
+[HUD Desk privacy policy](https://eugene8080.github.io/hud-desk/privacy.html)
+
+On first use, the command downloads the shared OAuth client JSON from a
+[HUD Desk GitHub release](https://github.com/eugene8080/hud-desk/releases/tag/google-client)
+and saves it under `.local/google-oauth-client.json`. The client file is public by
+design. An installed Desktop app cannot keep its OAuth client credentials
+confidential. Your mailbox token stays on your PC.
+[Google's Desktop app OAuth guide](https://developers.google.com/identity/protocols/oauth2/native-app)
+
+If Google disables the shared client, HUD Desk can replace the release asset
+with a new Desktop client. Move the cached client file aside once a
+replacement is available and run the command again with the same account name
+to download the replacement and grant access again.
+
 ## Gmail API with your own Google Cloud project
 
 1. In [Google Cloud Console](https://console.cloud.google.com/), create or
@@ -98,16 +134,19 @@ doesn't affect the bridge's setup. [Microsoft server settings](https://support.m
    ```
 
 6. From the bridge checkout run
-   `node scripts/mail-auth.mjs --account personal --client .local/my-google-client.json`.
-   Open the URL the script prints and sign into the configured mailbox. When
+   `npm run mail:connect -- --account personal`.
+   Sign into the configured mailbox in the browser that opens. When
    Google's warning appears for the project you just created, choose
    **Advanced**, then the option to continue to your app. Grant the requested
    access. The script verifies the scope and the account address before saving
    the refresh token. Start your self-hosted bridge with the new configuration.
 
 Existing Gmail setups can keep the default provider and the shared
-`mail.oauthClientFile`. The account-level file takes precedence. The consent
-script also accepts the existing `--account` command without `--client`.
+`mail.oauthClientFile`. Tokens created before issuer information was saved
+use the account-level file first, then the shared file. New tokens refresh
+with the client that issued them. When signing in again, an account-level
+client file takes precedence. The old `node scripts/mail-auth.mjs --account`
+form still works, and `--client` can name the same file as the configured client.
 If you change a configured account's provider, reselect its saved labels in
 HUD Desk. Each provider uses its own label IDs.
 
