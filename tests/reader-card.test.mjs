@@ -19,7 +19,7 @@ const transpile = name => ts.transpileModule(readFileSync(new URL(`../app/src/${
 const load = (name, context) => { const exports = {}; vm.runInNewContext(transpile(name), { exports, ...context }); return exports; };
 
 // The phone page's modules, each with its own imports; the DOM ones on `document`.
-function phoneModule(document, timers, fakeApi = {}) {
+function phoneModule(document, timers, fakeApi = {}, navigator = {}) {
   const canvas = { createElement: () => ({ getContext: () => ({ font: '', measureText: value => ({ width: value.length * 10 }) }) }) };
   const text = load('text.ts', { TextEncoder });
   const list = load('session-list.ts', { __APP_VERSION__: '1.0.126', TextEncoder, document: canvas, require: name => (name === './i18n' ? i18n : text) });
@@ -32,6 +32,7 @@ function phoneModule(document, timers, fakeApi = {}) {
     './usage-reset': load('usage-reset.ts', { require: () => i18n }),
     './reader-module': load('reader-module.ts', { TextEncoder, require: name => ({ './i18n': i18n, './api': api, './chat': chat, './session-list': list })[name] }),
     './reader-send': load('reader-send.ts', { document, navigator: {}, require: () => i18n }),
+    './reader-folder': load('reader-folder.ts', { document, navigator, require: () => i18n }),
     './ai-chat': load('ai-chat.ts', { require: () => i18n }),
     './pick-rows': load('pick-rows.ts', { document }),
   };
@@ -47,8 +48,11 @@ const doc = extra => ({ id: 'doc', title: 'Doc', kind: 'pdf', source: 'folder', 
 
 // extra: more phone deps (2026-11-30: the 'PDF conversion' setting, the engines a document offers).
 function card({ items = [doc({ id: 'doc-handbook', title: 'Trail handbook' }), doc({ id: 'doc-journal', title: 'Field journal', kind: 'article', source: 'link', engine: 'readability' })],
-  files = false, uploadError = null, extra = {}, fakeApi = {} } = {}) {
+  files = false, uploadError = null, extra = {}, fakeApi = {}, navigator = {} } = {}) {
   const { document } = parseHTML(INDEX);
+  const sheet = document.getElementById('reader-folder-sheet');
+  sheet.showModal = () => { sheet.open = true; };
+  sheet.close = () => { sheet.open = false; };
   // linkedom's <select> has a read-only value; the Settings card writes it.
   const mockValue = select => {
     let value = '';
@@ -80,7 +84,7 @@ function card({ items = [doc({ id: 'doc-handbook', title: 'Trail handbook' }), d
     },
     ...extra,
   }, { get: (target, key) => (key in target ? target[key] : () => undefined) });
-  const phone = phoneModule(document, timers, fakeApi).createPhone(deps);
+  const phone = phoneModule(document, timers, fakeApi, navigator).createPhone(deps);
   phone.connection({ state: 'connected', ms: 10 });
   const rows = () => [...document.querySelectorAll('#docs-list .doc')];
   const row = title => rows().find(r => r.querySelector('.doc-title')?.textContent === title);
@@ -501,6 +505,64 @@ test('Choose file: shown when the bridge takes files; a picked file is uploaded 
   other.dispatchEvent(new failing.document.defaultView.Event('change'));
   await settle();
   assert.equal(failing.status(), 'Files over 50 MB cannot be added.');
+});
+
+test('Reader PC folder shows the path and status in Home and Settings, and the sheet handles a refused path and Save', async () => {
+  const path = 'C:\\Example\\Documents\\HUD Desk Reader';
+  const next = 'C:\\Example\\Desktop\\HUD Desk Reader';
+  const refused = 'C:\\Windows';
+  let current = { path, exists: true, watching: true, fileCount: 3, source: 'config', suggestions: [path, next] };
+  const answer = () => ({ ok: true, folder: current });
+  const submitted = [], copied = [];
+  const c = card({ navigator: { clipboard: { writeText: async path => { copied.push(path); } } }, fakeApi: { reader: {
+    settings: async () => answer(),
+    setFolder: async (path, create) => {
+      submitted.push({ path, create });
+      if (path === refused) throw Object.assign(new Error('System and program folders are not allowed.'), { folderIssue: 'system' });
+      current = { ...current, path, fileCount: 0, source: 'phone' };
+      return answer();
+    },
+  } } });
+  const by = id => c.document.getElementById(id);
+  await settle();
+  for (const id of ['docs-folder', 'settings-folder']) {
+    const panel = by(id);
+    assert.equal(panel.hidden, false);
+    assert.equal(panel.querySelector('.folder-path').textContent, path);
+    assert.equal(panel.querySelector('.folder-count').textContent, 'Files: 3');
+    assert.equal(panel.querySelector('.folder-state').textContent, 'Watching');
+    assert.match(panel.textContent, /PDF, TXT, Markdown/);
+  }
+  c.click(by('docs-folder').querySelector('.folder-copy'));
+  await settle();
+  assert.deepEqual(copied, [path]);
+  assert.equal(by('docs-folder').querySelector('.folder-status').textContent, 'Path copied.');
+
+  const sheet = by('reader-folder-sheet');
+  c.click(by('docs-folder').querySelector('.folder-change'));
+  assert.equal(sheet.open, true);
+  const input = by('reader-folder-input');
+  assert.equal(input.value, path);
+  const submit = () => by('reader-folder-form').dispatchEvent(new c.document.defaultView.Event('submit'));
+  input.value = refused;
+  submit();
+  await settle();
+  assert.equal(sheet.open, true);
+  assert.equal(input.getAttribute('aria-invalid'), 'true');
+  assert.equal(by('reader-folder-error').textContent, 'System and program folders are not allowed.');
+  c.click([...by('reader-folder-suggestions').querySelectorAll('button')].find(button => button.textContent === next));
+  assert.equal(input.value, next);
+  assert.equal(by('reader-folder-error').textContent, '');
+  by('reader-folder-create').checked = true;
+  submit();
+  await settle();
+  assert.equal(sheet.open, false);
+  assert.deepEqual(submitted, [{ path: refused, create: false }, { path: next, create: true }]);
+  c.click(by('tab-settings'));
+  assert.equal(by('reader-settings-card').hidden, false);
+  assert.equal(by('settings-folder').querySelector('.folder-path').textContent, next);
+  c.click(by('settings-folder').querySelector('.folder-change'));
+  assert.equal(input.value, next);
 });
 // ---- PDF conversion (Eugene, 2026-11-30: "It's also not clear what is doing the PDF transcription ...
 // I think you need to give the user the option to choose instead of just doing it.") ----

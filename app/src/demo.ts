@@ -1,6 +1,6 @@
 // デモモード: 中継サーバなしで全画面を試せる架空データ(審査・ストア画像用)。実在の名前や会話は入れない
 import type { Lang } from './i18n';
-import type { ChatConversation, MailThread } from './api';
+import type { ChatConversation, MailThread, ReaderSettings } from './api';
 
 type Thread = { handle: string; title: string; agent: string; state: 'idle' | 'busy' | 'unknown'; unread?: boolean };
 
@@ -116,6 +116,15 @@ const demoDoc = (id: unknown) => {
   if (!doc) throw new Error('not found');
   return doc;
 };
+const demoFolderSuggestions = ['Documents', 'OneDrive', 'Desktop'].map(place => `C:\\Users\\Sample\\${place}\\HUD Desk Reader`);
+let demoFolderPath = demoFolderSuggestions[0];
+let demoFolderSource: 'default' | 'phone' = 'default';
+const demoReaderSettings = (): ReaderSettings => ({
+  ok: true, pdfEngine: 'local', options: ['local', 'ask', 'text'],
+  accepted: ['.pdf', '.txt', '.md', '.markdown'],
+  folder: { path: demoFolderPath, exists: true, watching: true, source: demoFolderSource, suggestions: demoFolderSuggestions,
+    fileCount: demoFolderPath === demoFolderSuggestions[0] ? demoDocs.filter(doc => doc.source === 'folder' && !doc.removed).length : 0 },
+});
 
 const content = {
   en: {
@@ -148,6 +157,18 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
   switch (`${method} ${pathname}`) {
     case 'GET /api/capabilities':
       return { voice: true, modules: ['coding', 'email', 'chat', 'reader'], readerEngines: { text: true, marker: true, claude: true, codex: true }, readerArchive: true, readerPage: true, readerDelete: true };
+    case 'GET /api/reader/settings':
+      return demoReaderSettings();
+    case 'POST /api/reader/settings':
+      if (typeof b.folder !== 'string' || !/^(?:[a-z]:[\\/]|[\\/]{2}|\/)/i.test(b.folder)) {
+        throw Object.assign(new Error('Enter a full absolute path.'), { folderIssue: 'absolute' });
+      }
+      if (b.folder !== demoFolderPath && !demoFolderSuggestions.includes(b.folder) && b.create !== true) {
+        throw Object.assign(new Error('This folder does not exist.'), { folderIssue: 'missing' });
+      }
+      demoFolderPath = b.folder;
+      demoFolderSource = 'phone';
+      return demoReaderSettings();
     case 'GET /api/reader/list': {
       const rows = demoDocs.filter(doc => !doc.removed).sort((a, b) => b.addedAt - a.addedAt);
       const size = Number(searchParams.get('size') ?? 8);

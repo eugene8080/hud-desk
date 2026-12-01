@@ -427,7 +427,7 @@ async function handlePrivate(req, res, url, module, route, token, privateHostAll
     // Reader answers carry ok: false with the reason (the contract in docs/reader.md).
     if (module === 'reader') {
       return error instanceof ReaderError && error.status
-        ? send(res, error.status, { ok: false, error: error.code })
+        ? send(res, error.status, { ok: false, error: error.code, ...(error.folderIssue && { folderIssue: error.folderIssue }) })
         : send(res, 500, { ok: false, error: 'internal' });
     }
     return error instanceof MailError || error instanceof BeeperError || error instanceof ImageError

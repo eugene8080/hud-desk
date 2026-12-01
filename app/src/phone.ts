@@ -11,6 +11,7 @@ import { moduleLabel, type GlassModule } from './session-list';
 import { chatTime } from './chat';
 import { docActionLabel as actionLabel, docAsksFirst as asksFirst, readerKindLabel, readerTitle, choiceLabel, isConvertEngine, pdfEngineLabel, pdfSettingLabel, pdfSettingNote, cloudProxyLine, deleteFileNote, type DocAction, type LinkAction } from './reader-module';
 import { createSendPages } from './reader-send';
+import { createReaderFolder } from './reader-folder';
 import { aiEngineName, aiError } from './ai-chat';
 import type { AiCatalog, AiCatalogModel, AiEngine, AiEngineId, AiSettings, AiSummary, MailAccount } from './api';
 import { syncPickRows, watchPickRows } from './pick-rows';
@@ -186,6 +187,20 @@ export function createPhone(deps: PhoneDeps) {
   watchPickRows();
   // 'Send pages from Chrome' in the Reader card (app/src/reader-send.ts).
   const sendPages = createSendPages({ bookmarklet: fresh => deps.readerBookmarklet(fresh) }, id => byId(id));
+  const folder = createReaderFolder({
+    read: () => api.reader.settings(),
+    save: (path, create) => api.reader.setFolder(path, create),
+    changed: renderPdfSetting,
+    saved: () => {
+      if (deps.modules().selected === 'reader') refreshDocs();
+      else refreshFolder();
+    },
+  });
+  const refreshFolder = () => {
+    if ((lastConnection.state === 'connected' || lastConnection.state === 'demo') && deps.modules().offered.includes('reader')) {
+      void folder.refresh();
+    }
+  };
 
   // Tabs: Home (status, filters, usage, composer) and Settings (setup and log).
   for (const [tab, page] of [['tab-home', 'page-home'], ['tab-settings', 'page-settings']] as const) {
@@ -195,6 +210,7 @@ export function createPhone(deps: PhoneDeps) {
         byId(p).hidden = p !== page;
       }
       if (page === 'page-settings') {
+        refreshFolder();
         if (deps.aiSupported?.()) void loadAiSettings();
         if (mailAccounts === null && !mailAccountsLoading) void loadMailAccounts();
         if (deps.modules().offered.includes('chat') && !networkCatalog && !networkRequest) loadNetworks();
@@ -324,10 +340,12 @@ export function createPhone(deps: PhoneDeps) {
     mailLoading = mailError = false;
     resetNetworks();
     resetDocs();
+    folder.reset();
     if (!usable) sendPages.reset();
     if (c.state === 'unpaired' || c.state === 'offline') setConnOpen(true);
     if (usable) { setConnOpen(false); if (deps.modules().selected === 'coding') void load(); }
     render();
+    if (!byId('page-settings').hidden) refreshFolder();
     if (!byId('page-settings').hidden && deps.aiSupported?.()) void loadAiSettings();
   }
 
@@ -343,6 +361,7 @@ export function createPhone(deps: PhoneDeps) {
   // Language change: redraw every text this module wrote; data-i18n text is
   // handled by applyPage() in main.ts.
   function retranslate() {
+    folder.render();
     byId('conn-text').textContent = connectionText(lastConnection);
     byId('conn-meta').textContent = connectionMeta(lastConnection);
     modes.querySelectorAll<HTMLButtonElement>('button').forEach(button => { button.textContent = tr(MODE_LABEL[button.dataset.mode as ResetMode]); });
@@ -385,7 +404,7 @@ export function createPhone(deps: PhoneDeps) {
     byId('pdf-card').hidden = !setting || !usable;
     // Settings > Reader: PDF conversion and Send pages from Chrome (read only while Settings shows).
     const pages = usable && deps.readerPagesOffered();
-    byId('reader-settings-card').hidden = !usable || (!setting && !pages);
+    byId('reader-settings-card').hidden = !usable || (!setting && !pages && !folder.offered());
     if (!pages) sendPages.show(false);
     else if (!byId('page-settings').hidden) sendPages.show(true);
     if (!setting || !usable) return;
@@ -867,6 +886,7 @@ export function createPhone(deps: PhoneDeps) {
   // glasses show without a tap); Refresh reads at once.
   async function loadDocs() {
     if (deps.modules().selected !== 'reader') return;
+    refreshFolder();
     const request = ++docsRequest;
     clearTimeout(docsTimer);
     docsLoading = true;
@@ -1173,6 +1193,10 @@ export function createPhone(deps: PhoneDeps) {
 
   // Absolute (time remaining) changes every minute; nothing else needs a timer.
   setInterval(() => { if (deps.resetMode() === 'absolute') renderUsage(); }, 60000);
+  // Home > Reader refreshes the folder beside the library; the Settings card can be open on its own.
+  setInterval(() => {
+    if (!byId('page-settings').hidden && deps.modules().selected !== 'reader') refreshFolder();
+  }, DOCS_POLL_MS);
 
   return { connection, load, render, retranslate, refreshLabels, refreshDocs, refreshAiChats: () => { aiChats = null; aiChatsError = ''; render(); } };
 }

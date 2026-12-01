@@ -157,3 +157,32 @@ test('the strip redraws at most every 300 ms, hides when switched off, and keeps
   // The scene paintings ship with the app; plain is a gradient.
   for (const scene of ['office', 'cafe', 'street']) assert.ok(readFileSync(new URL(`../app/src/scenes/${scene}.svg`, import.meta.url), 'utf8').startsWith('<svg'));
 });
+
+test('native Reader titles and padded labels occupy separate columns on the same rows', () => {
+  const state = mirror.emptyMirror();
+  mirror.applyPage(state, { textObject: [
+    { containerID: 2, containerName: 'body', xPosition: 28, yPosition: 28, width: 548, height: 260,
+      content: ' ' + 'A very long title '.repeat(5) + '\n A second long title ' + 'PDF '.repeat(15) + '\n An unlabelled row' },
+    { containerID: 6, containerName: 'menu-right', xPosition: 328, yPosition: 28, width: 248, height: 260,
+      content: ' '.repeat(25) + '[Web|Chrome]\n' + ' '.repeat(16) + '[PDF|Marker|20:04]\n' },
+  ] });
+  const draws = [];
+  const ctx = {
+    clearRect() {}, save() {}, restore() {}, beginPath() {}, rect() {}, clip() {}, strokeRect() {}, putImageData() {},
+    createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+    measureText: line => ({ width: [...line].length * 10 }),
+    fillText: (line, x, y, max = Infinity) => draws.push({ line, y, x, right: x + Math.min([...line].length * 10, max) }),
+  };
+  mirror.drawMirror(ctx, state, 'monospace');
+  assert.equal(draws.length, 5, 'three titles and two intact labels');
+  for (const [index, label] of ['[Web|Chrome]', '[PDF|Marker|20:04]'].entries()) {
+    const title = draws[index];
+    const right = draws.find(entry => entry.line === label);
+    assert.equal(right.y, 33 + index * 27);
+    assert.equal(title.y, right.y);
+    assert.match(title.line, /…$/);
+    assert.ok(title.right + 12 <= right.x);
+    assert.equal(right.right, 570);
+  }
+  assert.equal(draws[2].line, ' An unlabelled row');
+});

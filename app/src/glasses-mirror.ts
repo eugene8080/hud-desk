@@ -151,6 +151,14 @@ type Ctx = Pick<CanvasRenderingContext2D, 'clearRect' | 'createImageData' | 'put
   'fillText' | 'measureText' | 'strokeRect'> & { font: string; fillStyle: string | CanvasGradient | CanvasPattern; strokeStyle: string | CanvasGradient | CanvasPattern;
   lineWidth: number; textBaseline: CanvasTextBaseline };
 
+function ellipsize(line: string, width: number, measure: (s: string) => number): string {
+  if (measure(line) <= width) return line;
+  if (measure('…') > width) return '';
+  const chars = Array.from(line.trimEnd());
+  while (chars.length && measure(chars.join('') + '…') > width) chars.pop();
+  return chars.join('').trimEnd() + '…';
+}
+
 // Draws the screen into a 576 x 288 canvas: glasses light as green over transparency (the page puts a
 // scene behind it). fontFamily: the monospace face for native text.
 export function drawMirror(ctx: Ctx, state: MirrorState, fontFamily: string): void {
@@ -165,6 +173,15 @@ export function drawMirror(ctx: Ctx, state: MirrorState, fontFamily: string): vo
   ctx.putImageData(image, 0, 0);
   ctx.font = `${NATIVE_FONT_PX}px ${fontFamily}`;
   ctx.textBaseline = 'top';
+  const measure = (text: string) => ctx.measureText(text).width;
+  const right = state.items.find((item): item is MirrorText => item.kind === 'text' && item.name === 'menu-right');
+  const menu = right && state.items.find((item): item is MirrorText =>
+    item.kind === 'text' && item.name === 'body' && item.y === right.y && item.h === right.h);
+  // The SDK receives spaces measured for the proportional glasses font. Recalculate the
+  // positions with the canvas font and preserve the explicit rows in both containers.
+  const labels = menu && right ? right.content.split('\n').map(line => line.trim()) : [];
+  const rightEdge = right ? right.x + right.w - right.padding - right.border - 6 : 0;
+  const rightWidth = right ? rightEdge - right.x - right.padding - right.border : 0;
   const green = (level: number, levels: number) => `rgba(0, 255, 0, ${Math.max(0, Math.min(1, level / levels)).toFixed(3)})`;
   for (const item of state.items) {
     if (item.kind === 'image') continue;
@@ -174,7 +191,8 @@ export function drawMirror(ctx: Ctx, state: MirrorState, fontFamily: string): vo
       ctx.strokeRect(item.x + item.border / 2, item.y + item.border / 2, item.w - item.border, item.h - item.border);
     }
     const inset = item.border + item.padding;
-    const lines = item.kind === 'text' ? wrapNative(item.content, item.w - 2 * inset, s => ctx.measureText(s).width) : item.items;
+    const fixedRows = menu && (item === menu || item === right || item.name === 'menu-cursor');
+    const lines = item.kind === 'text' ? fixedRows ? item.content.split('\n') : wrapNative(item.content, item.w - 2 * inset, measure) : item.items;
     if (!lines.some(line => line.trim())) continue;
     ctx.save();
     ctx.beginPath();
@@ -182,7 +200,20 @@ export function drawMirror(ctx: Ctx, state: MirrorState, fontFamily: string): vo
     ctx.clip();
     ctx.fillStyle = green(item.kind === 'text' ? item.level : TEXT_LEVELS, TEXT_LEVELS);
     // Rows 27 px apart; the letters sit about 5 px below the row's top, as on the glasses.
-    lines.forEach((line, row) => ctx.fillText(line, item.x + inset, item.y + inset + 5 + row * NATIVE_LINE));
+    lines.forEach((line, row) => {
+      const y = item.y + inset + 5 + row * NATIVE_LINE;
+      const label = labels[row] ?? '';
+      const labelWidth = Math.min(measure(label), rightWidth);
+      const x = item.x + inset;
+      if (menu && item === right) {
+        if (label && rightWidth > 0) ctx.fillText(label, rightEdge - labelWidth, y, rightWidth);
+      } else if (item === menu) {
+        const end = label ? rightEdge - labelWidth - 12 : item.x + item.w - inset;
+        ctx.fillText(ellipsize(line, end - x, measure), x, y);
+      } else {
+        ctx.fillText(line, x, y);
+      }
+    });
     ctx.restore();
   }
 }

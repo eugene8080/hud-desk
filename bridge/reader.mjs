@@ -7,14 +7,15 @@
 // Logs carry ids, kinds, engines, times and short reasons, never a title, a path, a URL or text.
 import { createHash, randomBytes } from 'node:crypto';
 import { watch } from 'node:fs';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { isAbsolute, join } from 'node:path';
+import { mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertPublicUrl, fetchPublic } from './remote-image.mjs';
 import { decodeHtml, decodeText, hostOf, MAX_HTML_BYTES, TINY_ARTICLE, titleFromText } from './reader-markdown.mjs';
 import { runInWorker } from './reader-worker.mjs';
 import { createEngines } from './reader-engines.mjs';
-import { defaultReaderFolder, kindOf, MAX_FILE_BYTES, moveToTrash, readFolderFile, scanFolder, TrashError } from './reader-folder.mjs';
+import { ACCEPTED, availableReaderRoot, defaultReaderFolder, inside, kindOf, MAX_FILE_BYTES, moveToTrash, readerFolderSuggestions, readFolderFile, scanFolder, TrashError } from './reader-folder.mjs';
+import { FolderError, validateReaderFolder } from './reader-folder-settings.mjs';
 import { bookmarkletCode, bookmarkletOrigin, createPageKey, MAX_PAGE_HTML_BYTES } from './reader-page.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -108,17 +109,21 @@ function validRecord(r) {
   return r && typeof r === 'object' && ID.test(r.id) && typeof r.title === 'string' && KINDS.has(r.kind) &&
     SOURCES.has(r.source) && STATUSES.has(r.status) && Number.isFinite(r.addedAt) &&
     (r.engine === null || ENGINE_NAMES.has(r.engine)) && Number.isInteger(r.position) && Number.isInteger(r.length) &&
-    (r.source !== 'folder' || (typeof r.file === 'string' && r.file.split('/').every(part => part && part !== '.' && part !== '..') && !isAbsolute(r.file))) &&
+    (r.source !== 'folder' || (typeof r.file === 'string' && r.file.split('/').every(part => part && part !== '.' && part !== '..') && !isAbsolute(r.file) &&
+      (process.platform !== 'win32' || !/[\\:]/.test(r.file)) && (r.folderPath == null || (typeof r.folderPath === 'string' && isAbsolute(r.folderPath))))) &&
     (r.source !== 'link' || typeof r.url === 'string') && (r.pdfId === undefined || ID.test(r.pdfId));
 }
 
 // Versions (Eugene, 2026-11-30: "the new transcription should not overwrite the old one it should just
 // add to the list of transcriptions"): converting a PDF that has text adds a NEW document with the same
-// title and source; the old one keeps its text. Versions share their source: a folder file (the same
-// `file`), or the one stored PDF, files/<pdfId>.pdf (pdfId: the id the file was stored under; a
+// title and source; the old one keeps its text. Versions share their source: a folder file (its
+// absolute path), or the one stored PDF, files/<pdfId>.pdf (pdfId: the id the file was stored under; a
 // record's own id when absent), so no second copy is kept. sourceKey groups a record with its versions.
 const pdfIdOf = r => r.pdfId ?? r.id;
-const sourceKey = r => r.source === 'folder' ? `folder:${r.file}` : r.stored ? `pdf:${pdfIdOf(r)}` : `id:${r.id}`;
+const folderFile = record => record.folderPath && join(record.folderPath, ...record.file.split('/'));
+const fileKey = path => process.platform === 'win32' ? path.toLowerCase() : path;
+const sourceKey = r => r.source === 'folder' && r.folderPath ? `folder:${fileKey(folderFile(r))}`
+  : r.stored ? `pdf:${pdfIdOf(r)}` : `id:${r.id}`;
 const newestOf = list => list.reduce((best, r) => (!best || r.addedAt > best.addedAt ? r : best), null);
 
 // convertingWith (2026-11-30): while a PDF converts, the engine running it ('marker' also when Marker
@@ -133,13 +138,14 @@ const toItem = (r, versions = 1) => ({
   ...(r.error ? { error: r.error } : {}),
 });
 
-// settings.json in the library (2026-11-30): { version: 1, pdfEngine, pdfEngineSince }. pdfEngineSince
+// settings.json in the library: { version: 1, pdfEngine, pdfEngineSince, folder? }. pdfEngineSince
 // is when the setting last changed (ms): a 'claude' or 'codex' setting applies only to documents added
 // from then on. Anything unreadable or of another shape gives the default.
 function readPrefs(value) {
   const pdfEngine = PDF_SETTINGS.includes(value?.pdfEngine) ? value.pdfEngine : DEFAULT_PREFS.pdfEngine;
   const since = Number.isSafeInteger(value?.pdfEngineSince) && value.pdfEngineSince >= 0 ? value.pdfEngineSince : 0;
-  return { pdfEngine, pdfEngineSince: pdfEngine === value?.pdfEngine ? since : 0 };
+  return { pdfEngine, pdfEngineSince: pdfEngine === value?.pdfEngine ? since : 0,
+    ...(typeof value?.folder === 'string' && isAbsolute(value.folder) && { folder: value.folder }) };
 }
 
 // Short English reasons for the list; anything unexpected becomes a fixed phrase.
@@ -177,7 +183,7 @@ const isPdf = (type, bytes) => /^application\/(?:x-)?pdf\b/i.test(type) ||
 // A UTC time as the Wayback Machine writes it: YYYYMMDDhhmmss.
 const waybackStamp = time => new Date(time).toISOString().replace(/\D/g, '').slice(0, 14);
 
-// options: { dir, folder, fetch, readFile, engines, commands, agentCli, localAgents, now, log,
+// options: { dir, folder, folderContext, watch, fetch, readFile, engines, commands, agentCli, localAgents, now, log,
 //   checkPublic (url -> rejects for a non-public address), archivePolls (ms waits), sleep (ms -> Promise),
 //   allowedHost (host -> may a bookmark point at it: the bridge's private-host gate),
 //   trash ((root, rel) -> moves a folder file to the Recycle Bin; tests stub it) }
@@ -219,8 +225,12 @@ export function createReader(input, options = {}) {
   let loaded = null;
   // The 'PDF conversion' setting, read from settings.json by load() (survives a bridge restart).
   let prefs = { ...DEFAULT_PREFS };
-  let prefsSaving = Promise.resolve();
-  let folderRoot = null;
+  const updateSettings = serial();
+  const validateFolder = (path, create) => validateReaderFolder(path, { repo: ROOT, create });
+  const configuredSource = options.folder !== undefined || settings.folder !== null ? 'config' : 'default';
+  const configuredFolder = async () => options.folder ?? (settings.folder === null ? await defaultReaderFolder(options.folderContext) : settings.folder || null);
+  let folderRoot = null, folderCount = 0, switchingFolder = false;
+  let suggestions;
   let watcher = null, scanTimer = null, soonTimer = null, scanning = null, started = false, closed = false;
 
   // ---- Index and text files ----------------------------------------------------------------------
@@ -230,7 +240,7 @@ export function createReader(input, options = {}) {
     clearTimeout(saveTimer);
     saveTimer = null;
     saving = saving.then(async () => {
-      if (!dirty) return;
+      if (!dirty) return true;
       dirty = false;
       await mkdir(dir, { recursive: true });
       const file = join(dir, 'index.json');
@@ -243,9 +253,11 @@ export function createReader(input, options = {}) {
           await new Promise(resolve => setTimeout(resolve, 50 * (attempt + 1)));
         }
       }
+      return true;
     }).catch(error => {
       dirty = true;
       log(`index not saved (${error?.code ?? 'error'})`);
+      return false;
     });
     return saving;
   }
@@ -263,23 +275,18 @@ export function createReader(input, options = {}) {
     await writeFile(`${file}.tmp`, text, 'utf8');
     await rename(`${file}.tmp`, file);
   }
-  // The setting, written atomically like the index (a temporary file, then a rename); one write at a
-  // time. Rejects when the file cannot be written (the route then answers 500 and keeps the old value).
-  function savePrefs(next) {
-    const run = prefsSaving.then(async () => {
-      await mkdir(dir, { recursive: true });
-      const file = join(dir, 'settings.json');
-      const temporary = `${file}.${process.pid}.tmp`;
-      await writeFile(temporary, JSON.stringify({ version: 1, ...next }, null, 1));
-      for (let attempt = 0; ; attempt++) {
-        try { await rename(temporary, file); break; } catch (error) {
-          if (attempt >= 4) { await rm(temporary, { force: true }).catch(() => {}); throw error; }
-          await new Promise(resolve => setTimeout(resolve, 50 * (attempt + 1)));
-        }
+  // Settings writes run in updateSettings, which also serializes the state change and watcher swap.
+  async function savePrefs(next) {
+    await mkdir(dir, { recursive: true });
+    const file = join(dir, 'settings.json');
+    const temporary = `${file}.${process.pid}.tmp`;
+    await writeFile(temporary, JSON.stringify({ version: 1, ...next }, null, 1));
+    for (let attempt = 0; ; attempt++) {
+      try { await rename(temporary, file); break; } catch (error) {
+        if (attempt >= 4) { await rm(temporary, { force: true }).catch(() => {}); throw error; }
+        await new Promise(resolve => setTimeout(resolve, 50 * (attempt + 1)));
       }
-    });
-    prefsSaving = run.catch(() => {});
-    return run;
+    }
   }
   const readText = id => readFile(join(docsDir, `${id}.md`), 'utf8').catch(() => '');
   const pdfPath = record => join(filesDir, `${pdfIdOf(record)}.pdf`);
@@ -296,7 +303,7 @@ export function createReader(input, options = {}) {
   // added now, no text yet. Converted by its own job; `from` is not touched.
   function newVersion(from) {
     return newRecord({ source: from.source, kind: 'pdf', title: from.title, status: 'converting',
-      ...(from.source === 'folder' ? { file: from.file } : {}),
+      ...(from.source === 'folder' ? { file: from.file, folderPath: from.folderPath } : {}),
       ...(typeof from.url === 'string' ? { url: from.url } : {}), ...(from.archiveUrl ? { archiveUrl: from.archiveUrl } : {}),
       ...(from.attachment ? { attachment: from.attachment } : {}),
       ...(from.stored ? { stored: true, pdfId: pdfIdOf(from) } : {}) });
@@ -326,8 +333,17 @@ export function createReader(input, options = {}) {
       } catch (error) {
         if (error?.code !== 'ENOENT') log('settings unreadable, using the default');
       }
-      for (const record of Array.isArray(data?.items) ? data.items : []) {
+      const stored = Array.isArray(data?.items) ? data.items : [];
+      const legacy = !prefs.folder || stored.some(record => record?.source === 'folder' && record.folderPath === undefined)
+        ? await configuredFolder() : null;
+      const original = legacy ? await realpath(legacy).catch(() => legacy) : null;
+      folderRoot = prefs.folder ?? original;
+      for (const record of stored) {
         if (!validRecord(record) || byId.has(record.id)) continue;
+        if (record.source === 'folder' && record.folderPath === undefined) {
+          record.folderPath = original;
+          save();
+        }
         records.push(record);
         byId.set(record.id, record);
       }
@@ -468,8 +484,8 @@ export function createReader(input, options = {}) {
 
   async function pdfBytes(record) {
     if (record.source === 'folder') {
-      if (!folderRoot) throw new ReaderError('folder not available', 409);
-      const read = await readFolderFile(folderRoot, join(folderRoot, ...record.file.split('/')), readFileFn);
+      if (!record.folderPath) throw new ReaderError('folder not available', 409);
+      const read = await readFolderFile(record.folderPath, folderFile(record), readFileFn);
       // The version converted: the scan converts the file again only when it differs from this.
       record.fileSize = read.size;
       record.fileMtimeMs = read.mtimeMs;
@@ -820,7 +836,7 @@ export function createReader(input, options = {}) {
   // version and the document keeps its text (never overwrite a transcription).
   async function intakeFile(rel, entry, record, { versionOf = null } = {}) {
     if (entry.size > MAX_FILE_BYTES) {
-      record ??= versionOf ? newVersion(versionOf) : newRecord({ source: 'folder', file: rel, kind: entry.kind, title: fileTitle(rel), status: 'failed' });
+      record ??= versionOf ? newVersion(versionOf) : newRecord({ source: 'folder', folderPath: folderRoot, file: rel, kind: entry.kind, title: fileTitle(rel), status: 'failed' });
       delete record.removed;
       await dropFiles(record);
       Object.assign(record, { status: 'failed', error: 'file over 50 MB', length: 0, position: 0, engine: null,
@@ -840,7 +856,7 @@ export function createReader(input, options = {}) {
       return;
     }
     retries.delete(rel);
-    record ??= versionOf ? newVersion(versionOf) : newRecord({ source: 'folder', file: rel, kind: entry.kind, title: fileTitle(rel), status: 'converting' });
+    record ??= versionOf ? newVersion(versionOf) : newRecord({ source: 'folder', folderPath: folderRoot, file: rel, kind: entry.kind, title: fileTitle(rel), status: 'converting' });
     const before = record.removed === 'deleted' || !record.length ? 'converting' : record.status;
     delete record.removed;
     record.kind = entry.kind;
@@ -876,24 +892,32 @@ export function createReader(input, options = {}) {
   }
 
   function scan() {
+    if (closed || switchingFolder) return;
     return scanning ??= doScan().catch(error => log(`scan error (${error?.code ?? 'error'})`)).finally(() => { scanning = null; });
   }
 
   async function doScan() {
-    if (!folderRoot || closed) return;
     await load();
-    try { await mkdir(folderRoot, { recursive: true }); } catch { return; }
+    if (!await availableReaderRoot(folderRoot)) {
+      watcher?.close();
+      watcher = null;
+      folderCount = 0;
+      return;
+    }
     const { files, incomplete } = await scanFolder(folderRoot);
-    if (!watcher) watchFolder();
+    folderCount = files.size;
+    if (!watcher && !closed && !switchingFolder && !incomplete.includes('')) watchFolder();
     // Each file's documents: one, or its versions (2026-11-30). The newest shown one stands for the file.
     const known = new Map();
     for (const record of records) {
-      if (record.source !== 'folder') continue;
-      if (!known.has(record.file)) known.set(record.file, []);
-      known.get(record.file).push(record);
+      const path = record.source === 'folder' && folderFile(record);
+      if (!path || !inside(folderRoot, path)) continue;
+      const key = fileKey(relative(folderRoot, path).split(sep).join('/'));
+      if (!known.has(key)) known.set(key, []);
+      known.get(key).push(record);
     }
     for (const [rel, entry] of files) {
-      const versions = known.get(rel) ?? [];
+      const versions = known.get(fileKey(rel)) ?? [];
       if (versions.some(record => jobs.has(record.id))) continue;
       const live = versions.filter(record => !record.removed);
       // Hidden by Remove (an older app) and nothing else shown: left hidden.
@@ -923,10 +947,13 @@ export function createReader(input, options = {}) {
     }
     // A file that is gone hides its documents, unless its folder could not be listed this time.
     if (incomplete.includes('') || files.size >= 5000) return;
-    for (const record of [...known.values()].flat()) {
-      if (record.removed || files.has(record.file) || jobs.has(record.id)) continue;
-      if (incomplete.some(prefix => record.file === prefix || record.file.startsWith(`${prefix}/`))) continue;
-      await markDeleted(record);
+    const found = new Set([...files.keys()].map(fileKey));
+    for (const [key, versions] of known) {
+      if (found.has(key) || incomplete.some(path => key === fileKey(path) || key.startsWith(`${fileKey(path)}/`))) continue;
+      // An overlapping parent may omit an old source because of the scan depth or skipped paths.
+      for (const record of versions) {
+        if (record.folderPath === folderRoot && !record.removed && !jobs.has(record.id)) await markDeleted(record);
+      }
     }
   }
 
@@ -939,14 +966,34 @@ export function createReader(input, options = {}) {
   function watchFolder() {
     try {
       // Recursive watching works on Windows and macOS; the periodic scan covers missed events.
-      watcher = watch(folderRoot, { recursive: true, persistent: false }, scanSoon);
-      watcher.on('error', () => { watcher?.close(); watcher = null; });
+      const active = (options.watch ?? watch)(folderRoot, { recursive: true, persistent: false }, () => {
+        if (watcher === active) scanSoon();
+      });
+      watcher = active;
+      active.on('error', () => { if (watcher === active) { active.close(); watcher = null; } });
     } catch {
       watcher = null;
     }
   }
 
-  // ---- The 'PDF conversion' setting (2026-11-30) -----------------------------------------------------
+  function stopFolder() {
+    clearInterval(scanTimer);
+    clearTimeout(soonTimer);
+    scanTimer = soonTimer = null;
+    watcher?.close();
+    watcher = null;
+  }
+
+  async function startFolder() {
+    if (!folderRoot || closed) return;
+    const exists = await availableReaderRoot(folderRoot);
+    if (closed) return;
+    if (exists) watchFolder();
+    scanTimer = setInterval(scan, settings.scanSeconds * 1000);
+    scanTimer.unref?.();
+  }
+
+  // ---- Settings -------------------------------------------------------------------------------------
 
   // The settings this bridge takes now: the three local ones always, Claude and Codex while their CLI
   // is on the PC (GET /api/capabilities readerPdfEngines, GET /api/reader/settings options).
@@ -955,7 +1002,65 @@ export function createReader(input, options = {}) {
     return PDF_SETTINGS.filter(option => !CLOUD.has(option) || available[option] === true);
   }
   // cloudProxy (2026-11-30): the proxy Claude and Codex runs go through ('host:port'), or null for direct.
-  const settingsAnswer = async () => ({ ok: true, pdfEngine: prefs.pdfEngine, options: pdfOptions(), cloudProxy: await cloudProxy() });
+  async function settingsAnswer() {
+    const path = folderRoot;
+    const source = prefs.folder ? 'phone' : configuredSource;
+    const [proxy, exists, paths] = await Promise.all([
+      cloudProxy(), availableReaderRoot(path), suggestions ??= readerFolderSuggestions(options.folderContext),
+    ]);
+    if (path !== folderRoot || source !== (prefs.folder ? 'phone' : configuredSource)) return settingsAnswer();
+    return { ok: true, pdfEngine: prefs.pdfEngine, options: pdfOptions(), cloudProxy: proxy, accepted: ACCEPTED,
+      folder: { path, exists, watching: exists && !!watcher, fileCount: exists ? folderCount : 0, source, suggestions: paths } };
+  }
+
+  async function saveSettings(body) {
+    await load();
+    const changingFolder = Object.hasOwn(body ?? {}, 'folder');
+    const changingPdf = Object.hasOwn(body ?? {}, 'pdfEngine');
+    if (!changingFolder && !changingPdf) throw bad('unknown setting');
+    const next = { ...prefs };
+    if (changingPdf) {
+      const choice = body.pdfEngine;
+      if (!PDF_SETTINGS.includes(choice)) throw bad('unknown setting');
+      if (CLOUD.has(choice) && !await engines.ready(choice)) throw new ReaderError('engine not available', 409);
+      if (choice !== prefs.pdfEngine) Object.assign(next, { pdfEngine: choice, pdfEngineSince: now() });
+    }
+    if (changingFolder) {
+      if (body.create !== undefined && typeof body.create !== 'boolean') throw bad('create must be a boolean');
+      try { next.folder = await validateFolder(body.folder, body.create); }
+      catch (error) {
+        if (error instanceof FolderError) throw Object.assign(bad(error.message), { folderIssue: error.key });
+        throw error;
+      }
+    }
+    if (next.folder === prefs.folder && next.pdfEngine === prefs.pdfEngine) return settingsAnswer();
+    const switchFolder = changingFolder && next.folder !== folderRoot;
+    // Save legacy source bindings before persisting the first phone override.
+    try {
+      if (changingFolder && !await flush()) throw new Error('index write failed');
+      await savePrefs(next);
+    } catch (error) {
+      log(`setting not saved (${error?.code ?? 'error'})`);
+      throw new ReaderError('setting not saved', 500);
+    }
+    if (switchFolder) {
+      switchingFolder = true;
+      stopFolder();
+      await scanning;
+      folderRoot = next.folder;
+      folderCount = 0;
+      retries.clear();
+      switchingFolder = false;
+    }
+    if (next.pdfEngine !== prefs.pdfEngine) log(`setting pdfEngine=${next.pdfEngine}`);
+    prefs = next;
+    if (changingFolder) log('setting folder changed from phone');
+    if (switchFolder || (changingFolder && !scanTimer)) {
+      await startFolder();
+      void scan();
+    }
+    return settingsAnswer();
+  }
 
   // ---- Routes --------------------------------------------------------------------------------------
 
@@ -970,22 +1075,7 @@ export function createReader(input, options = {}) {
     // Claude or Codex without its CLI; 500 'setting not saved' (the old value stays). It applies to PDFs
     // added from now on: nothing already in the Reader is converted again, and waiting documents keep
     // waiting for their own choice.
-    'POST /api/reader/settings': async (_q, body) => {
-      await load();
-      const choice = body && typeof body === 'object' ? body.pdfEngine : undefined;
-      if (!PDF_SETTINGS.includes(choice)) throw bad('unknown setting');
-      if (CLOUD.has(choice) && !await engines.ready(choice)) throw new ReaderError('engine not available', 409);
-      if (choice !== prefs.pdfEngine) {
-        const next = { pdfEngine: choice, pdfEngineSince: now() };
-        try { await savePrefs(next); } catch (error) {
-          log(`setting not saved (${error?.code ?? 'error'})`);
-          throw new ReaderError('setting not saved', 500);
-        }
-        prefs = next;
-        log(`setting pdfEngine=${choice}`);
-      }
-      return settingsAnswer();
-    },
+    'POST /api/reader/settings': (_q, body) => updateSettings(() => saveSettings(body)),
     'GET /api/reader/list': async q => {
       await load();
       const raw = q.get('page') ?? '0';
@@ -1147,15 +1237,15 @@ export function createReader(input, options = {}) {
       const record = visible(body?.id);
       const others = versionsOf(record).filter(other => other !== record);
       if (record.source === 'folder' && !others.length) {
-        if (!folderRoot) throw new ReaderError('the Reader folder is not available', 409);
+        if (!await availableReaderRoot(record.folderPath)) throw new ReaderError('the Reader folder is not available', 409);
         try {
-          await trash(folderRoot, record.file);
+          await trash(record.folderPath, record.file);
         } catch (error) {
           const reason = error instanceof TrashError ? error.code : 'could not move the file to the Recycle Bin';
           log(`delete id=${record.id} refused (${reason})`);
           throw new ReaderError(reason, error instanceof TrashError ? error.status : 500);
         }
-        retries.delete(record.file);
+        if (record.folderPath === folderRoot) retries.delete(record.file);
       }
       record.removed = 'user';
       const at = records.indexOf(record);
@@ -1200,13 +1290,19 @@ export function createReader(input, options = {}) {
       if (started || closed) return;
       started = true;
       engines.probeMarker?.();
-      await load();
-      if (settings.folderInvalid) log('reader.folder must be an absolute path; folder intake is off');
-      folderRoot = options.folder ?? (settings.folder === null ? await defaultReaderFolder() : settings.folder || null);
-      if (!folderRoot) return;
-      scanTimer = setInterval(scan, settings.scanSeconds * 1000);
-      scanTimer.unref?.();
-      await scan();
+      return updateSettings(async () => {
+        await load();
+        if (settings.folderInvalid && !prefs.folder) log('reader.folder must be an absolute path; folder intake is off');
+        if (!folderRoot || scanTimer || closed) return;
+        // Only the trusted PC default keeps the original first-run auto-create behavior.
+        if (!prefs.folder) {
+          await mkdir(folderRoot, { recursive: true }).catch(() => {});
+          folderRoot = await realpath(folderRoot).catch(() => folderRoot);
+        }
+        // Even an unavailable drive can return without a bridge restart.
+        await startFolder();
+        await scan();
+      });
     },
     // Every queued and running conversion settled (tests).
     async idle() {
@@ -1216,10 +1312,8 @@ export function createReader(input, options = {}) {
     folder: () => folderRoot,
     async close() {
       closed = true;
-      clearInterval(scanTimer);
-      clearTimeout(soonTimer);
-      watcher?.close();
-      watcher = null;
+      stopFolder();
+      await scanning;
       await flush();
     },
     flush,
