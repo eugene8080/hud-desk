@@ -8,7 +8,9 @@ This is Eugene's Windows/Android fork of [2ero20ne's Orca Glass](https://github.
 
 ## Availability
 
-As of 2026-11-27 the Even Hub **public build is 1.0.36** (Coding only, connects only to the developer's PC) and the **beta is 1.0.94**. 1.0.94 was submitted for public review on 2026-11-27. Email, Messaging, pictures, the keyboard and self-hosting need 1.0.94.
+As of 2026-12-02 the Even Hub **public build is 1.0.145** (approved 2026-12-02; install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.153**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
+
+**Newer builds:** betas come out often and go to Even Hub's Testing group. To join, email quietsignal.apps@gmail.com with the email address of your Even Realities account; the beta then appears in the Even app under Me > Beta tester. Even Hub's "Upload a build" adds versions to an app in your own developer account, so to run your own copy, build it from source under your own package ID.
 
 See [current work](TODOS.md), [beta setup and release history](docs/beta-install.md) and the [feature list](store/features.md).
 
