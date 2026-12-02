@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { request as httpRequest } from 'node:http';
 import test from 'node:test';
-import { createBeeperClient, readBeeperConfig, unreadCount } from '../bridge/beeper.mjs';
+import { accountOwner, createBeeperClient, readBeeperConfig, selfChatName, selfFacts, unreadCount } from '../bridge/beeper.mjs';
 import { createBridge } from '../bridge/server.mjs';
 import { createBeeperFixture, fixtureChatId } from '../scripts/beeper-fixture.mjs';
 
@@ -335,6 +335,75 @@ test("Chat list rows carry Beeper's unread count as a number and no time zone (2
   const after = (await request('/api/chat/list?page=0')).data.items[0];
   assert.deepEqual([after.unread, after.unreadCount], [false, 0]);
   assert.deepEqual(calls.filter(call => call.method === 'POST').map(call => call.path), [`/v1/chats/${encodeURIComponent(fixtureChatId(0))}/read`]);
+});
+
+// The owner's own chat (Eugene, 2026-12-02: the WhatsApp 'Message yourself' chat showed his phone number, not his
+// name). Fixture shapes as Beeper Desktop's local API returned them (read-only; field names and booleans only were
+// printed): the account's user { id, fullName, phoneNumber, displayText, isSelf }; the WhatsApp self-chat a 'single'
+// chat titled with displayText (the number), its participants one isSelf with an id only and one whose phoneNumber
+// is the owner's; Beeper's 'Note to self' a single chat with one isSelf participant. Invented names and numbers.
+const OWNER = { id: '@owner:wa.example', fullName: 'Sam Example', phoneNumber: '+1 555 0100', displayText: '+1 555 0100', isSelf: true };
+const selfChats = [
+  // 0: WhatsApp 'Message yourself': renamed.
+  { id: fixtureChatId(0), accountID: 'wa', type: 'single', title: '+1 555 0100', participants: { hasMore: false, total: 2,
+    items: [{ id: 'self-1', isSelf: true }, { id: '15550100@s.wa.example', phoneNumber: '+15550100', fullName: '+1 555 0100', isSelf: false }] } },
+  // 1: a contact saved under a bare number: unchanged.
+  { id: fixtureChatId(1), accountID: 'wa', type: 'single', title: '+1 555 0199', participants: { hasMore: false, total: 2,
+    items: [{ id: 'self-1', isSelf: true }, { id: '15550199@s.wa.example', phoneNumber: '+15550199', isSelf: false }] } },
+  // 2: Beeper's own 'Note to self': a name of its own, unchanged.
+  { id: fixtureChatId(2), accountID: 'bp', type: 'single', title: 'Note to self', participants: { hasMore: false, total: 1,
+    items: [{ id: '@sam:beeper.example', username: 'sam', fullName: 'Sam Example', isSelf: true }] } },
+  // 3: a group with only the owner in it: not a self-chat.
+  { id: fixtureChatId(3), accountID: 'wa', type: 'group', title: '+1 555 0100', participants: { hasMore: false, total: 1, items: [{ id: 'self-1', isSelf: true }] } },
+  // 4: an incomplete participant list: not judged.
+  { id: fixtureChatId(4), accountID: 'wa', type: 'single', title: '+1 555 0100', participants: { hasMore: true, total: 9, items: [{ id: 'self-1', isSelf: true }] } },
+  // 5: a self-chat on another network, titled with the owner's handle: renamed.
+  { id: fixtureChatId(5), accountID: 'sg', type: 'single', title: 'sam.01', participants: { hasMore: false, total: 1, items: [{ id: 'self-sg', isSelf: true }] } },
+];
+const selfAccounts = [{ accountID: 'wa', network: 'WhatsApp', user: OWNER },
+  { accountID: 'bp', network: 'Beeper', user: { id: '@sam:beeper.example', fullName: 'Sam Example', username: 'sam', displayText: 'Sam Example', isSelf: true } },
+  { accountID: 'sg', network: 'Signal', user: { id: 'sg-owner', username: 'sam.01', displayText: 'sam.01', isSelf: true } }];
+
+test("The owner's own chat carries the owner's name (selfName); other chats, Note to self and groups do not (2026-12-02)", async t => {
+  const request = await serve(t, { transport: async (url, options) => {
+    if (options.method !== 'GET') return assert.fail(`Unexpected ${options.method} ${url.pathname}`);
+    if (url.pathname === '/v1/accounts') return Response.json(selfAccounts);
+    if (url.pathname === '/v1/chats') return Response.json({ hasMore: false, items: selfChats.map((chat, i) =>
+      ({ ...chat, lastActivity: new Date(Date.UTC(2026, 11, 2, 10) - i * 60_000).toISOString() })) });
+    return assert.fail(`Unexpected ${options.method} ${url.pathname}`);
+  } });
+  let list;
+  for (let i = 0; i < 10 && !list?.items?.length; i++) list = (await request('/api/chat/list?page=0&size=10')).data;
+  const byId = new Map(list.items.map(item => [item.id, item]));
+  // The title as Beeper sent it stays; the name rides beside it. No participant data leaves the bridge.
+  assert.deepEqual(selfChats.map(chat => byId.get(chat.id).selfName), ['Sam Example', undefined, undefined, undefined, undefined, 'sam.01']);
+  assert.equal(byId.get(fixtureChatId(0)).title, '+1 555 0100');
+  for (const item of list.items) assert.equal('people' in item || 'participants' in item, false);
+});
+
+test('selfChatName: the rule on Beeper shapes, and accountOwner keeps only identifiers', () => {
+  const owner = accountOwner(OWNER);
+  assert.deepEqual(owner, { id: '@owner:wa.example', fullName: 'Sam Example', displayText: '+1 555 0100', username: '', phone: '15550100' });
+  const name = chat => selfChatName({ title: chat.title, people: selfFacts(chat) }, owner);
+  assert.equal(name(selfChats[0]), 'Sam Example');
+  assert.equal(name(selfChats[1]), undefined);
+  assert.equal(name({ ...selfChats[0], title: '' }), 'Sam Example', 'an untitled self-chat');
+  assert.equal(name({ ...selfChats[0], title: 'Sam Example' }), 'Sam Example', 'titled with the name already');
+  assert.equal(name({ ...selfChats[0], title: 'Ideas' }), undefined, 'a self-chat the owner named keeps its name');
+  // Matched by the owner's user id as well as by phone; a stranger in the list is never the owner.
+  const byId = { type: 'single', title: '+1 555 0100', participants: { items: [{ id: 'x', isSelf: true }, { id: '@owner:wa.example', isSelf: false }] } };
+  assert.equal(name(byId), 'Sam Example');
+  const stranger = { ...selfChats[0], participants: { ...selfChats[0].participants, items: [...selfChats[0].participants.items, { id: 'z', phoneNumber: '+15550111' }] } };
+  assert.equal(name(stranger), undefined);
+  // No owner participant marked isSelf: not judged (Beeper always marks one in these chats).
+  assert.equal(name({ ...selfChats[0], participants: { items: [{ id: 'y', phoneNumber: '+15550100' }] } }), undefined);
+  // No name on the account: its display text.
+  assert.equal(selfChatName({ title: '+1 555 0100', people: selfFacts(selfChats[0]) }, accountOwner({ ...OWNER, fullName: '' })), '+1 555 0100');
+  assert.equal(selfChatName({ title: '+1 555 0100', people: selfFacts(selfChats[0]) }, null), undefined);
+  assert.equal(accountOwner(null), null);
+  assert.equal(accountOwner({ isSelf: true }), null);
+  assert.equal(selfFacts(selfChats[3]), undefined);
+  assert.equal(selfFacts(selfChats[4]), undefined);
 });
 
 test('The bridge reads only whole unread counts >= 0', () => {

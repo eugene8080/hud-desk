@@ -153,6 +153,7 @@ export const ja: Record<Key, string> = {
   chatNoNetworks: 'ネットワークなし',
   chatUnavailable: 'メッセージを取得できません',
   chatUntitled: 'チャット',
+  chatSelf: '{0} (自分)',
   chatSender: '送信者',
   chatEmpty: 'テキストメッセージなし',
   chatYesterday: '昨日',

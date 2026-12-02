@@ -12,6 +12,16 @@ export const CHAT_TRANSLATE_KEY = 'chat-translate';
 export const htmlBreaks = (value: string) => value.replace(/<br\s*\/?>/gi, '\n');
 const line = (value: string) => htmlBreaks(value).replace(/\s+/g, ' ').trim();
 const chatTitle = (chat: ChatItem) => line(chat.title) || t('chatUntitled');
+// The owner's own chat (Eugene, 2026-12-02: "why does the G2 messaging module show me under my phone number instead
+// of my name? ... in my actual WhatsApp it shows <his name> (you)"): the bridge names the owner (selfName,
+// bridge/beeper.mjs selfChatName) and the title becomes '<name> (You)' in the interface language, on every list
+// that reads chats (the glasses' Messaging list and Send to a chat, the phone's chat picker), so the row, the
+// review's 'To:', a reply's target and the chat's own title agree. Any other chat is returned unchanged.
+export function chatSelfTitle<T extends ChatItem>(chat: T): T {
+  const name = typeof chat.selfName === 'string' ? line(chat.selfName) : '';
+  return name ? { ...chat, title: t('chatSelf', name) } : chat;
+}
+export const withSelfTitles = <P extends ChatPage>(page: P): P => ({ ...page, items: page.items.map(chatSelfTitle) });
 const withEnglish = (original: string, english?: string | null) => english ? `${original} (${line(english)})` : original;
 // Each original line, then its English on the next row, in brackets, indented under the line's text
 // (after a bullet or number), so a translated list keeps its shape (Eugene, 2026-11-27).
@@ -325,6 +335,6 @@ export class Chat {
     const result: ChatPage = this.selected?.size === 0 ? { items: [], hasMore: false, unread: 0, total: 0, totalExact: true, size } : await api.chat.list(picks, page, size, this.sort());
     const extra = Math.max(0, picks.length - 1);
     const summary = picks.length ? `${line(picks[0])}${extra ? ` +${extra}` : ''}` : t(this.selected?.size === 0 ? 'mailNoLabels' : 'chatAllNetworks');
-    return { ...result, filterColumn: mailFilterColumn(summary, extra) };
+    return { ...withSelfTitles(result), filterColumn: mailFilterColumn(summary, extra) };
   }
 }

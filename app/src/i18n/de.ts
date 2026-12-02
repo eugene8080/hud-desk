@@ -154,6 +154,7 @@ export const de: Record<Key, string> = {
   chatNoNetworks: 'Keine Netzwerke',
   chatUnavailable: 'Nachrichten nicht verfügbar',
   chatUntitled: 'Chat',
+  chatSelf: '{0} (Du)',
   chatSender: 'Absender',
   chatEmpty: 'Keine Textnachrichten',
   chatYesterday: 'Gestern',

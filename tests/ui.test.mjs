@@ -542,6 +542,25 @@ function chatFixture() {
   return { chat, sends, lists, reads, marked, messages, networks, rows };
 }
 
+// The owner's own chat (Eugene, 2026-12-02: WhatsApp shows '<his name> (you)', the glasses showed his number): the
+// bridge's selfName becomes '<name> (You)' in the interface language on the glasses' list and the phone's chat
+// picker (Send to a chat), and other chats keep their titles. Invented name and number.
+test("Messaging shows the owner's own chat as '<name> (You)' on the glasses and in the phone's chat picker, in the menu language", async () => {
+  for (const [lang, title] of [['en', 'Sam Example (You)'], ['de', 'Sam Example (Du)'], ['ja', 'Sam Example (自分)']]) {
+    const fixture = chatFixture();
+    Object.assign(fixture.rows[0], { title: '+1 555 0100', selfName: 'Sam Example' });
+    fixture.rows[1].title = '+1 555 0199';
+    const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat', lang }, chat: fixture.chat });
+    const rows = container(h, 'body').content.split('\n').map(row => row.trim());
+    assert.equal(rows[1].startsWith(title), true, `${lang}: '${rows[1]}'`);
+    assert.equal(rows[2].startsWith('+1 555 0199'), true, `${lang}: a contact saved as a number keeps it`);
+    assert.ok(!rows.some(row => row.includes('+1 555 0100')), `${lang}: the number is not shown`);
+    const picker = await h.phone().recentChats(0);
+    assert.deepEqual(picker.items.slice(0, 2).map(item => item.title), [title, '+1 555 0199'], lang);
+    assert.equal(picker.items[0].id, 'fixture-0', 'the chat itself is unchanged');
+  }
+});
+
 test('Row zero cycles Coding, Email, Messaging, then Coding in bridge capability order', async () => {
   const { chat } = chatFixture();
   const h = await moduleHarness({ capabilities: { modules: ['chat', 'email', 'coding'] }, mail: mailFixture().fixture, chat });

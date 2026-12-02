@@ -762,6 +762,36 @@ test('the Chat right column fits every weekday of every language without shorten
   });
 });
 
+// The owner's own chat (2026-12-02): '<name> (You)' in each language, ASCII parentheses (every pixel font has
+// them), the whole title shown with its unread count beside the widest right column, natively and in every
+// pixel font, for an everyday name; other chats unchanged.
+test("the owner's own chat reads '<name> (You)' in every language and fits a Chat row in every font", () => {
+  const problems = [];
+  const zone = 'UTC';
+  const now = Date.parse('2026-11-30T12:00:00Z');
+  const words = { en: 'You', de: 'Du', fr: 'Vous', it: 'Tu', es: 'Tú', ja: '自分', ko: '나', 'zh-Hans': '你', 'zh-Hant': '你' };
+  assert.deepEqual(Object.keys(words).sort(), [...LANGS].sort());
+  for (const lang of LANGS) inLang(lang, () => {
+    const self = chat.chatSelfTitle({ id: 'c', title: '+1 555 0100', selfName: 'Alexandra Example-Smith', network: 'WhatsApp', unread: true, unreadCount: 12, date: now - 9 * 86_400_000 });
+    if (self.title !== `Alexandra Example-Smith (${words[lang]})`) problems.push(`${lang}: '${self.title}'`);
+    const other = { id: 'd', title: '+1 555 0199', network: 'WhatsApp', unread: false, date: now };
+    if (chat.chatSelfTitle(other) !== other) problems.push(`${lang}: another chat changed`);
+    const blank = { ...other, selfName: '  ' };
+    if (chat.chatSelfTitle(blank) !== blank) problems.push(`${lang}: a blank selfName changed the title`);
+    const row = chat.chatColumns({ ...self, network: 'Messenger' }, { now, zone });
+    const text = list.menuNativeText([row]).slice(1);
+    if (text !== `${self.title}{12}`) problems.push(`${lang}: native '${text}'`);
+    for (const font of fine.FINE_FONTS) {
+      const L = fine.fineListLayout(font);
+      const unit = fine.unitOf(font);
+      const room = L.right - fine.fineCells(row.right, font) * unit - 2 * L.space - L.titleX;
+      const title = fine.fineListTitle(row.title, room, font, row.preserveSuffix, row.titleSuffix);
+      if (title !== `${self.title}{12}`) problems.push(`${lang} ${font}: '${title}'`);
+    }
+  });
+  assert.deepEqual(problems, []);
+});
+
 // ---- The PDF mark on Email and Chat rows (2026-11-30) ----
 // ' *PDF*' after the title and its unread count, part of titleSuffix: a long title is shortened, the
 // count and the mark stay whole, and the row leaves room for the right column, in the native font
