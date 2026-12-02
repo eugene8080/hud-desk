@@ -347,6 +347,8 @@ AI Chat: chat with Claude, Codex, Gemini, Ollama and more, or use Ask AI on the 
 
 Pictures: view images and zoom in; AI describes them, or redraws their small text sharp so it is readable on G2. Menus in nine languages.
 
+Streamlined UI with animated menus and pixel fonts custom formatted for the G2
+
 Runs on your PC; cloud AI only if you pick it. Try the demo without a PC.
 
 See everything it does: https://eugene8080.github.io/hud-desk/

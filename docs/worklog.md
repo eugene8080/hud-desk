@@ -16,6 +16,10 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-02 UTC Eugene added one line to the portal description ("added one line only"): 'Streamlined UI with
+animated menus and pixel fonts custom formatted for the G2' (no final period, kept as in the portal) after the
+Pictures paragraph; store/description.txt and the features.md block match it (1,424 characters).
+
 2026-12-02 UTC Eugene typed a request into the module-badges worker by mistake; it forwarded it (msg_0c7546a9dd59)
 without acting: "for menu font on the phone, say "Native ~10x27 (Fastest)" I want people to understand that they
 will slow down the menu if they use non-native fonts." Worker font-fastest (claude, ctx_1bdc6a1b061a, task
