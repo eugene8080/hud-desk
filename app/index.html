@@ -340,6 +340,19 @@
       .tag { flex: none; margin-left: auto; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: var(--s1); line-height: 1.4; }
       .account-state { display: block; margin: -4px 0 8px 34px; font-size: var(--s1); color: var(--muted); }
       .account-state.bad { color: var(--bad-text); }
+      /* Calendars (2026-12-02): one block per Google account, a line between accounts. */
+      .cal-account { padding: 8px 0; }
+      .cal-account + .cal-account { border-top: 1px solid var(--line); }
+      .cal-head { display: flex; align-items: center; gap: 8px; min-height: var(--row); }
+      .cal-head .row-l { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+      /* The account's letter keeps its own width (.row > span stretches every span of a row). */
+      .cal-head > .tag, .cal-row > .tag { flex: none; }
+      .cal-problem { color: var(--warn-text); }
+      #calendar-options { border-top: 1px solid var(--line); margin-top: 4px; }
+      #calendar-options:empty { display: none; }
+      /* Add to calendar: the title, then date, time, calendar and place, as the glasses review shows them. */
+      #ai-event-body p { margin: 4px 0 0; overflow-wrap: anywhere; }
+      #ai-event-body .ai-event-title { font-family: var(--font-head); font-weight: var(--head-weight); font-size: var(--s3); }
       /* App brightness: minus, the level, plus. */
       .stepper { display: inline-flex; align-items: center; gap: 8px; }
       .stepper button { width: var(--tap); height: var(--tap); min-width: var(--tap); margin: 0; padding: 0; color: var(--text); background: var(--surface); border: 1px solid var(--ctl-line);
@@ -605,6 +618,18 @@
         <p id="ai-recent-status" class="muted" role="status"></p>
         <p class="note" data-i18n="aiRecentNote">Start a chat on the glasses: Ask AI in a document, an email or a chat, or New chat in AI Chat.</p>
       </section>
+      <!-- Add to calendar (2026-12-02; app/src/phone-calendar.ts): the event the AI chat open on the glasses proposed,
+           the same review as the glasses page. Nothing is added without Add here or the glasses' click. -->
+      <section class="card" id="ai-event-card" aria-labelledby="ai-event-title" hidden>
+        <h4 id="ai-event-title" data-i18n="aiEventCardTitle">Add to calendar</h4>
+        <div id="ai-event-body"></div>
+        <p class="note" data-i18n="aiEventCardNote">Nothing is added until you tap Add here or tap on the glasses.</p>
+        <div class="doc-actions">
+          <button type="button" id="ai-event-add" class="doc-confirm" data-i18n="aiEventAdd">Add</button>
+          <button type="button" id="ai-event-cancel" data-i18n="cancel">Cancel</button>
+        </div>
+        <p id="ai-event-status" class="muted" role="status"></p>
+      </section>
       <section class="card" id="composer" hidden>
         <h4 data-i18n="replyCardTitle">Reply</h4>
         <p class="note" id="reply-target"></p>
@@ -679,6 +704,17 @@
         <h4 id="ai-title" data-i18n="moduleAi">AI Chat</h4>
         <div id="ai-settings"></div>
         <p id="ai-settings-status" class="muted" role="status"></p>
+      </section>
+      <!-- Calendars (Eugene, 2026-12-02: "phone app gets a section to filter calenders"; app/src/phone-calendar.ts):
+           per Google account its calendars with a switch each (which ones AI Chat reads), the calendar new events go
+           to, and the connection state with the command to run on the PC. Saved on the bridge. -->
+      <section class="card" id="calendar-card" aria-labelledby="calendar-title" hidden>
+        <h4 id="calendar-title" data-i18n="calTitle">Calendars</h4>
+        <p class="note" data-i18n="calIntro">AI Chat reads the calendars switched on here.</p>
+        <div id="calendar-accounts"></div>
+        <div id="calendar-options"></div>
+        <p class="note" id="calendar-zones"></p>
+        <p id="calendar-status" class="muted" role="status"></p>
       </section>
       <!-- Email accounts (style lab): every mailbox the bridge has, its provider and state, and the mailbox the
            glasses show (the same choice as Home's Mailbox and the glasses' address row). -->

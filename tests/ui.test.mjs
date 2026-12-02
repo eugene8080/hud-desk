@@ -73,10 +73,15 @@ const codingReadExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/coding-read.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: codingReadExports });
 const listExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/session-list.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: listExports, __APP_VERSION__: '1.0.12', require: name => name === './i18n' ? i18nExports : textExports, TextEncoder, document: { createElement: () => ({ getContext: () => ({ font: '', measureText: t => ({ width: t.length * 10 }) }) }) } });
+// Google Calendar in AI Chat (2026-12-02): ai-calendar.ts, imported by ai-chat.ts and main.ts.
+const aiCalendarExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/ai-calendar.ts', import.meta.url), 'utf8'),
+  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
+{ exports: aiCalendarExports, require: () => i18nExports, Intl });
 const aiExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/ai-chat.ts', import.meta.url), 'utf8'),
   { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
-{ exports: aiExports, require: name => name === './coding-read' ? codingReadExports : i18nExports });
+{ exports: aiExports, require: name => name === './ai-calendar' ? aiCalendarExports : name === './coding-read' ? codingReadExports : i18nExports });
 const mailSource = ts.transpileModule(readFileSync(new URL('../app/src/mail.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 function mailModule(api) {
   const exports = {};
@@ -168,6 +173,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     '@evenrealities/even_hub_sdk': sdk,
     './api': { api, isAiHandle: handle => handle.startsWith('ai:'), setDemo: options.setDemo ?? (() => {}), setApiLang() {}, setConnection() {}, currentBase: () => '' },
     './ai-chat': aiExports,
+    './ai-calendar': aiCalendarExports,
     // options.paired: run as a paired (non-demo) app; the stored code must then be 'eho1.fixture.code'.
     './pairing': options.pairing ?? (options.paired
       ? { parseCode: code => code === 'eho1.fixture.code' ? { topic: 'fixture', token: 'code' } : null, resolveBase: async () => 'https://bridge.fixture.test' }
@@ -1392,7 +1398,8 @@ test('API maps only AI handles to the private AI message route, without replay',
   exports.setConnection({ token: 'sample', base: 'http://127.0.0.1:12345' });
   await assert.rejects(exports.api.say('ai:fixture', 'Question'), /Delivery uncertain/);
   await assert.rejects(exports.api.say('terminal-1', 'Reply'), /Delivery uncertain/);
-  assert.deepEqual(requests, [['/api/ai/chats/fixture/messages', { text: 'Question' }],
+  // An AI question carries the phone's time zone (2026-12-02: calendar answers and events use it).
+  assert.deepEqual(requests, [['/api/ai/chats/fixture/messages', { text: 'Question', timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }],
     ['/api/say', { handle: 'terminal-1', text: 'Reply' }]]);
 });
 
