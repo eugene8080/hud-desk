@@ -76,6 +76,15 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC beta 1.0.151: worker phone-lists (979da00, merged fec9e7d; app only, no bridge restart): phone Home cards
+Sessions, Mail and Chats show the rows of the glasses' last list page per module (same filter, page, order, marks, right
+column, cursor row marked, range chip; follow page/filter/refresh/cursor) and a tap opens the row through the list's own
+glasses click handler (keyed: a refreshed list opens the right row or says it has gone); Sessions, Usage, Labels, Mail,
+Networks and Chats collapse (phone pref 'phone-closed', open by default); Recent AI chats trash icon with in-place
+Yes, delete / No (POST /api/ai/chats/<id>/delete; a chat open on the glasses returns to the AI Chat list). Seven new
+strings are agent translations. List cards sit above the filters (worker's choice). Coordinator viewed the 360 px dark
+and light renders (phone-lists/.local/phone-lists/). NOT done: Eugene's phone check.
+
 2026-12-01 UTC coding-reflow follow-up merged (59be3ca, bridge only): Orca's reported pane columns when available, else
 the wrap width estimated per block from continuation pairs (a 109-char outlier no longer sets it); list items and
 deeper paragraphs joined at their text column, markers kept. Bridge restarted with Eugene's approval: new supervisor
