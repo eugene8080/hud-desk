@@ -76,6 +76,15 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-02 UTC PUBLIC: Even Hub approved v1.0.145 (Eugene's portal screenshot: 'Your project is Live', current version
+v1.0.145 Public, uploaded Nov 30; listing views 565, installs all time 56, current 44, weekly active users 7, weekly
+return 14.29 %, median use 1.17 min/user/week, likes 2, 152 versions). Beta is 1.0.153. Eugene asked about GitHub
+releases with the newer builds for people who want the latest and Even Hub's 'Upload a build': that button uploads
+versions of HIS app in his developer portal; the CLI says each account has a namespace, so another account cannot
+upload com.eugene8080.orcaglass (they would rebuild from source under their own id). The way to give others the
+latest beta is the Testing group (evenhub testers add <email>; Even app > Me > Beta tester). GitHub Releases today: only
+google-client (shown as Latest). Asked him before any public release.
+
 2026-12-01 UTC beta 1.0.153: worker sharing (61a2d7e, merged): Reader card share icon -> panel (footer 'Converted on Even
 G2 with HUD Desk · <site>' on by default, remembered; Share -> clipboard -> copy command -> selectable text box; Save on
 the PC); new bridge/reader-export.mjs: GET/POST /api/reader/exports, POST /api/reader/export (.md, 4 MB) and
