@@ -215,6 +215,9 @@ const chats = [
   { id: 'gen', title: 'Generative art', date: now - 3 * 3600000, unread: false, network: 'Telegram' },
   { id: 'reading', title: 'Reading group', date: now - 5 * 3600000, unread: false, network: 'Telegram' },
   { id: 'garden', title: 'Garden planning', date: now - 26 * 3600000, unread: false, network: 'WhatsApp' },
+  // The owner's own chat (2026-12-02): Beeper's title is the owner's number; the bridge sends the owner's name
+  // (selfName), shown as 'Alex Sample (You)'. Invented name and number.
+  { id: 'me', title: '+1 555 0100', selfName: 'Alex Sample', date: now - 30 * 3600000, unread: false, network: 'WhatsApp' },
   { id: 'equip', title: 'Equipment', date: now - 50 * 3600000, unread: false, network: 'Signal' },
 ];
 const siteList = 'Site walk notes\n• 2/F 走廊窗好緊, 開唔到\n• G/F 廚房窗要換鉸\n• 1/F corridor window - cannot tilt\n• LG/F 泳池門鎖唔到';
@@ -344,7 +347,11 @@ const aiChats = [
     { role: 'assistant', content: 'Two kinds of wraps (24), a large fruit bowl, crackers with cheese, and 12 litres of water. Buy on the morning of the work day.' },
   ] },
 ];
-const aiSummaries = aiChats.map(({ history, ...summary }) => summary);
+// Read marks (2026-12-02; Coding's marks on AI Chat rows): 'Renovation: House B' is making a reply (the moving
+// dot), the concerts and the trail summary have replies not yet opened ('/'), the rest are read ('-').
+const aiMarks = { concerts: { unread: true }, 'trail-sum': { unread: true }, 'site-fixes': { working: true, pending: 'Which of these need a contractor?' } };
+for (const chat of aiChats) Object.assign(chat, { working: false, unread: false, repliedAt: chat.updatedAt }, aiMarks[chat.id]);
+const aiSummaries = aiChats.map(({ history, pending, ...summary }) => summary);
 const aiSettings = { engines: aiEngines, keySources: { openrouter: 'file', gemini: 'phone', local: 'phone' }, ollamaWebNeedsCredits: false };
 const api = `
 const aiSettings = ${JSON.stringify(aiSettings)};
@@ -384,9 +391,13 @@ export const api={
     geminiModels:async()=>aiSettings,
     openRouterModels:async()=>(${JSON.stringify(aiCatalog)}),
     chats:async(page=0,item,size=8)=>{const rows=aiSummaries.filter(row=>!item||JSON.stringify(row.item)===JSON.stringify(item));
-      return {items:rows.slice(page*size,page*size+size),total:rows.length,hasMore:rows.length>(page+1)*size,size};},
+      return {items:rows.slice(page*size,page*size+size),total:rows.length,unread:rows.filter(row=>row.unread).length,hasMore:rows.length>(page+1)*size,size};},
     create:async()=>{throw new Error('engine unavailable');},
-    detail:async(id)=>{const chat=aiChats.find(row=>row.id===id);if(!chat)throw new Error('source unavailable');return {...chat,working:false,elapsedSeconds:null};},
+    detail:async(id)=>{const chat=aiChats.find(row=>row.id===id);if(!chat)throw new Error('source unavailable');
+      const marks=aiSummaries.find(row=>row.id===id);return {...chat,...marks,elapsedSeconds:chat.working?12:null};},
+    // Opened on the glasses: read in this page only (nothing is stored).
+    read:async(id)=>{const row=aiSummaries.find(item=>item.id===id);if(row)row.unread=false;
+      return {ok:true,working:!!row?.working,unread:false,listUnread:aiSummaries.filter(item=>item.unread).length};},
     delete:async()=>{throw new Error('Store preview: deleting is disabled.');},
   },
   historyImage:async(handle,n,request={})=>view(request),
