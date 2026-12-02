@@ -10,7 +10,7 @@ Messaging: WhatsApp, Signal, Telegram and more. AI turns voice notes into text, 
 
 Reader: articles and PDFs as clean text for G2, with AI converting the PDFs. Send articles from your phone or PC to G2, then share them to a friend's chat inside HUD Desk.
 
-AI Chat: chat with Claude, Codex, Gemini, Ollama and more, or use Ask AI on the email, chat or document you are reading.
+AI Chat: chat with Claude, Codex, Gemini, Ollama and more, or use Ask AI on the email, chat or document you are reading. It can search the web, and check or add events in your Google Calendar.
 
 Pictures: view images and zoom in; AI describes them, or redraws their small text sharp so it is readable on G2. Menus in nine languages.
 

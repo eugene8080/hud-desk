@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-02. Current beta: **1.0.156**. Public: **1.0.145**.
+Updated: 2026-12-02. Current beta: **1.0.157**. Public: **1.0.145**.
 
 Open this file when you update a release in Even Hub:
 
@@ -297,6 +297,8 @@ Rule for every agent: each beta release updates this file in the release commit:
   Filter by Network and the phone's Networks card; the bridge sorts before paging) and Coding 'Agent
   activity' (sessions waiting for you, then finished ones you have not read, then working ones, then the
   rest; on the long-press menu, Filter by Agent and the phone's Filters card).
+  1.0.157: the phone's Menu font list names the native font 'Native ~10x27 (Fastest)': pixel fonts make
+  the glasses menus slower.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -343,7 +345,7 @@ Messaging: WhatsApp, Signal, Telegram and more. AI turns voice notes into text, 
 
 Reader: articles and PDFs as clean text for G2, with AI converting the PDFs. Send articles from your phone or PC to G2, then share them to a friend's chat inside HUD Desk.
 
-AI Chat: chat with Claude, Codex, Gemini, Ollama and more, or use Ask AI on the email, chat or document you are reading.
+AI Chat: chat with Claude, Codex, Gemini, Ollama and more, or use Ask AI on the email, chat or document you are reading. It can search the web, and check or add events in your Google Calendar.
 
 Pictures: view images and zoom in; AI describes them, or redraws their small text sharp so it is readable on G2. Menus in nine languages.
 
@@ -419,5 +421,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Mensajes (Beeper: WhatsApp, Signa
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.156: Sort Messaging with unread chats first, and Coding by agent activity: sessions waiting for you, then finished ones you have not read, then working ones. On the glasses and the phone. Needs the updated bridge.
+1.0.157: The phone's Menu font list marks the native font as the fastest: pixel fonts make the glasses menus slower.
 <!-- whatsnew:end -->

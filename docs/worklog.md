@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-02 UTC beta 1.0.157: worker font-fastest (f2c2272, merged c946f84; ctx_1bdc6a1b061a): the phone Menu font
+picker's native option reads 'Native ~10x27 (Fastest)' in nine languages (key menuFontNativeFastest); the closed row's
+chip keeps 'Native ~10x27' (option data-row-text, app/src/pick-rows.ts pickText) because the simulator WebView at 360 px
+cut the longer text in es, fr and it; the glasses 'Font:' row and the phone's Reader font picker (the only other font
+picker) unchanged. Coordinator read the diff and the open-list render (360 px dark). Worker: npm test 857 tests, 854
+pass, 3 skipped. App only, no bridge restart. Same commit: the store description gains Eugene's AI Chat sentence 'It
+can search the web, and check or add events in your Google Calendar.' (1,497 characters); Eugene: "I'm adding the
+version with the calendar and I'm holding off publishing until the AI calendar integration is added". NOT done:
+Eugene's phone check; the calendar build (worker ai-calendar).
+
 2026-12-02 UTC Eugene added one line to the portal description ("added one line only"): 'Streamlined UI with
 animated menus and pixel fonts custom formatted for the G2.' after the Pictures paragraph (full stop added in the
 portal afterwards, Eugene: "added the fullstop"); store/description.txt and the features.md block match it (1,425
