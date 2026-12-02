@@ -85,8 +85,8 @@ Updated 2026-12-02 UTC from the newest worklog entries:
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
   npm run bridge:restart or Eugene's desktop shortcut (each restart still needs his approval).
-- No worker running. 1.0.155's bridge part is live (restarted 2026-12-02); Eugene's first real article send on
-  1.0.155 is open (how WhatsApp shows Beeper's rich text and a .txt).
+- Worker running: sort-options (dispatch ctx_e4bf6d232b7b): Messaging 'Unread first' and Coding 'Agent activity'
+  sort on the glasses and the phone. 1.0.155 article text confirmed working by Eugene.
 - Waiting on Eugene (each NOT done in its entry): G2 checks of 1.0.152 and of the Coding reflow (Terminus/Scientifica); his first live Gmail sign-in
   (`npm run mail:connect`); Yahoo (no app password: his 2-step verification is off). Outlook/Microsoft: skipped for
   now (Eugene, 2026-12-01). Older betas' open checks: see their entries.

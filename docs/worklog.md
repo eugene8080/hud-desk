@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-02 UTC Eugene on 1.0.155: "great it works" (a web article sent to a chat carries its text). New requests:
+"messaging: I want an option in the filter menu to sort by unread both in the g2n on the app"; "coding: in orca I'm
+able to sort by "agent activity" ... when a agent by their needs my attention or is recently finished it goes to the
+top. can you add that sorting option to the context menu on the G2 as well as to the phone app" (screenshot: Orca's
+phone app, Workspace options > Sort by = Agent Activity; Orca's bundle has sortBy smart, recent, repo, name, manual).
+Worker sort-options (claude, dispatch ctx_e4bf6d232b7b, task task_7c5f001b7d9e): Messaging 'Unread first' sorted by
+the bridge before paging, one saved preference for glasses and phone, the Send to a chat picker follows it; Coding
+'Agent activity' after reading Orca's own rule (read-only), needs-you first, then unseen finished, then working, then
+by last activity, stable selection. NOT yet seen: how WhatsApp shows a .txt attachment.
+
 2026-12-02 UTC bridge restarted for 1.0.155 with Eugene's approval ('Yes, restart now'), npm run bridge:restart: old
 supervisor 50780, server 48896, whisper 53188 stopped; new supervisor 46420, server 56580, whisper 37552 --vad; loopback
 healthz 200 after 1.6 s, tailnet healthz 200; capabilities chatShare true; mail ok, ok; one whisper-server. GET
