@@ -311,5 +311,6 @@ The original design notes follow.
   reader's fonts. In Gmail on the web that thread now shows as read, and no label on it has changed. Coding
   is unchanged. With no `mail` config the bridge offers Coding only. The allowlist tests and both
   private-host refusals pass. `npm test` and the app build pass, the beta is uploaded per policy, and
-  `TODOS.md` and the `CLAUDE.md` Current work log are updated.
+  `TODOS.md` and the work log `docs/worklog.md` (until 2026-12-02 the `CLAUDE.md` Current work section) are
+  updated.
 - Report: what changed, the test count, the beta version, and what was not done and why.
