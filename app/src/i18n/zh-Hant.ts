@@ -261,6 +261,7 @@ export const zhHant: Record<Key, string> = {
   readerFontLabel: '閱讀字型',
   // The phone's Menu font select (2026-11-30): the module lists' font.
   menuFontLabel: '選單字型',
+  menuFontNativeFastest: '{0} (最快)',
   readerBackgroundLabel: '背景',
   readerHaloLabel: '文字光暈',
   readerInkLabel: 'App 亮度',
