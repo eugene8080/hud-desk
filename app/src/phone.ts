@@ -13,7 +13,7 @@ import { docActionLabel as actionLabel, docAsksFirst as asksFirst, readerKindLab
 import { createSendPages } from './reader-send';
 import { createReaderFolder, FOLDER_ISSUES } from './reader-folder';
 import { copyPicture, copyText, openShareSheet, shareDiagLine, shareDocument, shareDocumentText, shareSupport, SHARE_FOOTER_KEY, SITE_URL, type ShareResult } from './share';
-import { chatShareText } from './chat-share';
+import { chatShareMessage } from './chat-share';
 import { sendToChatView } from './phone-chat';
 import { aiEngineName, aiError } from './ai-chat';
 import type { AiCatalog, AiCatalogModel, AiEngine, AiEngineId, AiSettings, AiSummary, ChatItem, ChatPage, MailAccount, ReaderExported, ReaderExportFolder, ReaderExportSettings, ReaderShareSource } from './api';
@@ -138,7 +138,8 @@ export type PhoneDeps = {
   chatShareOffered(): boolean;
   recentChats(page: number): Promise<ChatPage>;
   shareSource(id: string): Promise<ReaderShareSource>;
-  sendDocToChat(chat: ChatItem, readerId: string, text: string, sendId: string): Promise<void>;
+  // attach (2026-12-02): the web article's text goes as its .txt (the review named it).
+  sendDocToChat(chat: ChatItem, readerId: string, text: string, sendId: string, attach: boolean): Promise<void>;
   sendPictureToChat(chat: ChatItem, png: Uint8Array, name: string, sendId: string): Promise<void>;
   // The optional mail signature (2026-12-01; off by default), added to mail drafts at review (main.ts).
   mailSignature(): boolean;
@@ -1647,16 +1648,17 @@ export function createPhone(deps: PhoneDeps) {
       if (state.busy) return;
       status.textContent = '';
       // The message as reviewed: the footer switch's state when the chat is picked; the bridge attaches the
-      // document's file itself (shareSource says which), so nothing but the text leaves the phone.
-      let message = '';
+      // document's file itself (shareSource says which), so nothing but the text leaves the phone. A web
+      // article's text (2026-12-02) fits the picked chat's cap or goes as its .txt (chatShareMessage, the
+      // same as on the glasses); the review shows the whole message and the send carries that review.
       extra.replaceChildren(sendToChatView({
         chats: page => deps.recentChats(page),
-        what: async () => {
+        what: async chat => {
           const source = await deps.shareSource(id);
-          message = chatShareText({ ...source, title: source.title || readerTitle(item) }, box.checked);
-          return { message, file: source.file };
+          const composed = chatShareMessage({ ...source, title: source.title || readerTitle(item) }, chat, box.checked);
+          return { message: composed.text, file: composed.file, attach: composed.attach };
         },
-        send: (chat, sendId) => deps.sendDocToChat(chat, id, message, sendId),
+        send: (chat, sendId, reviewed) => deps.sendDocToChat(chat, id, reviewed.message, sendId, reviewed.attach === true),
         done: result => noteShare('document', result),
         close: () => extra.replaceChildren(),
       }));

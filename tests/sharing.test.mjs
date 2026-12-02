@@ -16,6 +16,8 @@ import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { createReader } from '../bridge/reader.mjs';
 import { EXPORT_FOLDER_NAME, exportFileName, MAX_EXPORT_IMAGE_BYTES } from '../bridge/reader-export.mjs';
 import { loadI18n } from './load-i18n.mjs';
+// The shared web-article text module (2026-12-02): chat-share.ts imports it, as the bridge does.
+import * as chatArticle from '../app/src/chat-article.mjs';
 import { noEngines, serve } from './reader-helpers.mjs';
 
 const require = createRequire(import.meta.url);
@@ -377,7 +379,7 @@ function phoneModule(document, navigator, clipboardItem) {
     './ai-chat': load('ai-chat.ts', { require: () => i18n }),
     './pick-rows': load('pick-rows.ts', { document }),
   };
-  const chatShare = load('chat-share.ts', { require: name => ({ './i18n': i18n, './share': share })[name] });
+  const chatShare = load('chat-share.ts', { require: name => ({ './i18n': i18n, './share': share, './chat-article.mjs': chatArticle })[name] });
   modules['./chat-share'] = chatShare;
   modules['./phone-chat'] = load('phone-chat.ts', { document, require: name => ({ './i18n': i18n, './chat': chat, './chat-share': chatShare,
     './compose': load('compose.ts', { require: () => i18n }) })[name] });
@@ -690,7 +692,7 @@ function chatDeps({ pages = [CHATS], source, failures = [] } = {}) {
     chatShareOffered: () => true,
     recentChats: async n => { calls.pages.push(n); return { items: (pages[n] ?? []).map(chat => ({ ...chat })), hasMore: n + 1 < pages.length, unread: 0 }; },
     shareSource: async id => { calls.sources.push(id); return source ?? { ok: true, id, title: TEXTS[id].title, url: TEXTS[id].url }; },
-    sendDocToChat: async (chat, readerId, text, sendId) => { calls.docs.push({ chat: chat.id, readerId, text, sendId }); if (failures.length) throw new Error(failures.shift()); },
+    sendDocToChat: async (chat, readerId, text, sendId, attach) => { calls.docs.push({ chat: chat.id, readerId, text, sendId, attach }); if (failures.length) throw new Error(failures.shift()); },
     sendPictureToChat: async (chat, png, name, sendId) => { calls.pictures.push({ chat: chat.id, size: png.length, name, sendId }); if (failures.length) throw new Error(failures.shift()); },
   };
   return { calls, deps };
@@ -778,7 +780,7 @@ test('phone: a document goes to a chat as its reviewed message; the bridge attac
   p.click(p.button(panel(), 'Send'));
   await settle();
   assert.equal(calls.docs.length, 2);
-  assert.deepEqual({ ...calls.docs[0], sendId: undefined }, { chat: 'c1', readerId: 'journal', text: message, sendId: undefined });
+  assert.deepEqual({ ...calls.docs[0], sendId: undefined }, { chat: 'c1', readerId: 'journal', text: message, sendId: undefined, attach: false });
   assert.equal(calls.docs[1].sendId, calls.docs[0].sendId);
   assert.match(panel().textContent, /Sent to Riverly \[WhatsApp\]\./);
   // The footer switch off, Other chat: the next review's message has no HUD Desk line.
@@ -818,7 +820,7 @@ test('phone: a document goes to a chat as its reviewed message; the bridge attac
 });
 
 // ---- The message helpers (app/src/chat-share.ts) -------------------------------------------------------------
-const chatShare = load('chat-share.ts', { require: name => ({ './i18n': i18n, './share': share })[name] });
+const chatShare = load('chat-share.ts', { require: name => ({ './i18n': i18n, './share': share, './chat-article.mjs': chatArticle })[name] });
 test('chat-share helpers: the message, the review text, sizes, the search, the error words', () => {
   assert.equal(chatShare.chatShareText({ title: '  Tidal\n gardens ', url: 'https://example.org/a' }, false), 'Tidal gardens\nhttps://example.org/a');
   assert.equal(chatShare.chatShareText({ title: 'Packing list' }, true), 'Packing list\n\nConverted on Even G2 with HUD Desk · https://eugene8080.github.io/hud-desk/');
@@ -834,4 +836,130 @@ test('chat-share helpers: the message, the review text, sizes, the search, the e
   assert.equal(chatShare.chatShareError('file not available'), 'The document’s file is no longer on the PC.');
   assert.equal(chatShare.chatShareError('Delivery uncertain. Reopen the thread before sending again.'), 'Not sent: Delivery uncertain. Reopen the thread before sending again.',
     'the phone\'s own lost answer is safe to retry: the bridge remembers the send id');
+});
+
+// ---- A web article's TEXT (2026-12-02, task share-article-text) ---------------------------------------------
+// The bridge gives the article's text as a chat shows it (body) and the .txt for a chat whose cap the message
+// passes (textFile); each chat row carries its cap (shareLimit, UTF-8 bytes). Invented example.org article.
+const FOOTER_LINE = 'Converted on Even G2 with HUD Desk · https://eugene8080.github.io/hud-desk/';
+const PARAGRAPH = 'A field journal is a plain notebook kept outdoors: the date, the place, the weather, and what was seen, in that order.';
+const ARTICLE_BODY = Array.from({ length: 40 }, (_, i) => `${i % 8 === 0 ? `**Part ${i / 8 + 1}**\n\n` : ''}${PARAGRAPH} (${i + 1})`).join('\n\n');
+const ARTICLE = { ok: true, id: 'journal', title: 'Keeping a field journal', url: 'https://example.org/field-journal', body: ARTICLE_BODY,
+  textFile: { name: 'Keeping a field journal.txt', type: 'text/plain', size: 5_321 } };
+const WIDE = { text: 65_536, caption: 65_536 };
+const fullText = (footer = true) => [`${ARTICLE.title}\n${ARTICLE.url}`, ARTICLE_BODY, footer ? FOOTER_LINE : ''].filter(Boolean).join('\n\n');
+
+test('chat-share: a web article\'s message within the chat\'s cap, over it, from an older bridge, and a non-link document', () => {
+  const whatsapp = { title: 'Riverly', network: 'WhatsApp', shareLimit: WIDE };
+  // Within the cap: title, link, blank line, text, HUD Desk line; nothing attached.
+  const inCap = chatShare.chatShareMessage(ARTICLE, whatsapp, true);
+  assert.equal(inCap.text, fullText());
+  assert.equal(inCap.attach, false);
+  assert.equal(inCap.file, undefined);
+  assert.equal([inCap.head, inCap.body, inCap.tail].join('\n\n'), inCap.text, 'head, body and tail make the message');
+  assert.equal(chatShare.chatShareMessage(ARTICLE, whatsapp, false).text, fullText(false), 'footer off');
+  // Over the cap: the title, the link, the attached line, the HUD Desk line; the .txt goes with it.
+  const small = { title: 'Allotment', network: 'Telegram', shareLimit: { text: 4_096, caption: 1_024 } };
+  const over = chatShare.chatShareMessage(ARTICLE, small, true);
+  assert.ok(chatShare.utf8Length(fullText()) > 4_096);
+  assert.equal(over.text, `${ARTICLE.title}\n${ARTICLE.url}\n\nThe full text is attached as a file.\n\n${FOOTER_LINE}`);
+  assert.equal(over.attach, true);
+  assert.deepEqual(over.file, ARTICLE.textFile);
+  assert.ok(chatShare.utf8Length(over.text) <= 1_024, 'fits the caption cap');
+  assert.equal(chatShare.chatShareMessage(ARTICLE, small, false).text, `${ARTICLE.title}\n${ARTICLE.url}\n\nThe full text is attached as a file.`);
+  // Exactly at the cap: one message; one byte over: the file.
+  const exact = { shareLimit: { text: chatShare.utf8Length(fullText()), caption: 1_024 } };
+  assert.equal(chatShare.chatShareMessage(ARTICLE, exact, true).attach, false);
+  assert.equal(chatShare.chatShareMessage(ARTICLE, { shareLimit: { text: exact.shareLimit.text - 1, caption: 1_024 } }, true).attach, true);
+  // Bytes, not characters: a CJK text of 2,000 characters is 6,000 bytes.
+  const cjk = { ...ARTICLE, body: '潮'.repeat(2_000) };
+  assert.equal(chatShare.chatShareMessage(cjk, { shareLimit: { text: 4_096, caption: 1_024 } }, false).attach, true);
+  // A chat row without shareLimit (a bridge from 1.0.154): 4,000.
+  assert.equal(chatShare.chatShareMessage({ ...ARTICLE, body: 'x'.repeat(3_900) }, {}, true).attach, true);
+  assert.equal(chatShare.chatShareMessage({ ...ARTICLE, body: 'x'.repeat(3_700) }, {}, false).attach, false);
+  // An older bridge (no body): title and link, as in 1.0.154. A web article with no text yet: the same.
+  const old = { ok: true, id: 'journal', title: ARTICLE.title, url: ARTICLE.url };
+  assert.equal(chatShare.chatShareMessage(old, whatsapp, true).text, `${ARTICLE.title}\n${ARTICLE.url}\n\n${FOOTER_LINE}`);
+  assert.equal(chatShare.chatShareMessage({ ...old, body: '' }, whatsapp, true).text, `${ARTICLE.title}\n${ARTICLE.url}\n\n${FOOTER_LINE}`);
+  // A document that is not a web article: its title, its file attached by the bridge (attach stays false).
+  const pdf = chatShare.chatShareMessage({ ok: true, id: 'map', title: 'East loop map', file: { name: 'East loop map.pdf', type: 'application/pdf', size: 2_000 } }, whatsapp, true);
+  assert.deepEqual({ text: pdf.text, attach: pdf.attach, file: pdf.file },
+    { text: `East loop map\n\n${FOOTER_LINE}`, attach: false, file: { name: 'East loop map.pdf', type: 'application/pdf', size: 2_000 } });
+  assert.equal(chatShare.chatShareError('too long for this chat'), 'Too long for this chat now. Go back and pick the chat again.');
+});
+
+test('chat-share: the glasses review shows the head, the first lines, how many characters more, and the tail', () => {
+  const whatsapp = { title: 'Riverly', network: 'WhatsApp', shareLimit: WIDE };
+  const message = chatShare.chatShareMessage(ARTICLE, whatsapp, true);
+  const review = chatShare.chatShareGlassesReview(whatsapp, message);
+  const head = `To: Riverly [WhatsApp]\n\n${ARTICLE.title}\n${ARTICLE.url}\n\n`;
+  assert.ok(review.startsWith(head), review);
+  assert.ok(review.endsWith(`\n\n${FOOTER_LINE}`), 'the HUD Desk line as it goes');
+  const middle = review.slice(head.length, review.length - FOOTER_LINE.length - 2);
+  const match = /^([\s\S]*)\n… \+ ([\d,]+) more characters of article text$/.exec(middle);
+  assert.ok(match, middle);
+  const [, shown, count] = match;
+  assert.ok(ARTICLE_BODY.startsWith(shown), 'the first lines exactly as they go');
+  assert.ok(shown.length > 100);
+  assert.equal(Number(count.replace(/,/g, '')), Array.from(ARTICLE_BODY).length - Array.from(shown).length, 'the count is exact');
+  assert.ok(chatShare.utf8Length(review) <= chatShare.GLASSES_REVIEW_BYTES);
+  // A short article: the whole message.
+  const short = chatShare.chatShareMessage({ ...ARTICLE, body: PARAGRAPH }, whatsapp, true);
+  assert.equal(chatShare.chatShareGlassesReview(whatsapp, short), `To: Riverly [WhatsApp]\n\n${short.text}`);
+  // Over the cap: the whole (short) message and the attached file.
+  const over = chatShare.chatShareMessage(ARTICLE, { shareLimit: { text: 4_096, caption: 1_024 } }, true);
+  assert.equal(chatShare.chatShareGlassesReview({ title: 'Allotment', network: 'Telegram' }, over),
+    `To: Allotment [Telegram]\n\n${over.text}\n\nAttached: Keeping a field journal.txt (5.3 kB)`);
+  // One long paragraph: cut after a word, still a true prefix.
+  const long = chatShare.chatShareMessage({ ...ARTICLE, body: `${'tide '.repeat(400)}end` }, whatsapp, false);
+  const cut = /\n\n(tide[\s\S]*?)\n… \+ ([\d,]+) more/.exec(chatShare.chatShareGlassesReview(whatsapp, long));
+  assert.ok(cut && long.body.startsWith(cut[1]) && cut[1].endsWith('tide'));
+  assert.equal(Number(cut[2].replace(/,/g, '')), long.body.length - cut[1].length);
+  // German: its words and its number format.
+  i18n.setLang('de');
+  try {
+    const de = chatShare.chatShareGlassesReview(whatsapp, chatShare.chatShareMessage(ARTICLE, whatsapp, true));
+    assert.match(de, /^An: Riverly \[WhatsApp\]/);
+    assert.match(de, /\n… \+ \d\.\d{3} weitere Zeichen Artikeltext\n\nAuf der Even G2 mit HUD Desk umgewandelt · /);
+    assert.equal(chatShare.chatShareMessage(ARTICLE, { shareLimit: { text: 4_096, caption: 1_024 } }, false).text,
+      `${ARTICLE.title}\n${ARTICLE.url}\n\nDer vollständige Text ist als Datei angehängt.`);
+  } finally { i18n.setLang('en'); }
+});
+
+test('phone: a web article\'s review shows the whole message in a scrolling box; Send carries exactly that, in-cap or with the .txt', async () => {
+  const chats = [{ ...CHATS[0], shareLimit: WIDE }, { ...CHATS[1], shareLimit: { text: 2_000, caption: 2_000 } }];
+  const { calls, deps } = chatDeps({ pages: [chats], source: ARTICLE });
+  const p = page({ navigator: {}, extra: deps });
+  await settle();
+  p.click(p.button(p.row('Keeping a field journal'), 'Share'));
+  await settle();
+  const panel = () => p.row('Keeping a field journal').querySelector('.share-panel');
+  p.click(p.button(panel(), 'Send to a chat'));
+  await settle();
+  p.click(panel().querySelector('.glist-row')); // Riverly, WhatsApp: the whole text fits
+  await settle();
+  const box = () => panel().querySelector('.chat-send-message');
+  const attached = () => [...panel().querySelectorAll('p.note')].find(node => /^Attached:/.test(node.textContent));
+  assert.equal(box().textContent, fullText());
+  assert.equal(attached()?.hidden ?? true, true, 'nothing attached');
+  p.click(p.button(panel(), 'Send'));
+  await settle();
+  assert.equal(calls.docs.length, 1);
+  assert.deepEqual({ ...calls.docs[0], sendId: undefined }, { chat: 'c1', readerId: 'journal', text: fullText(), sendId: undefined, attach: false });
+  assert.equal(calls.docs[0].text, box().textContent, 'sent = reviewed, byte for byte');
+  // Harbour Office (2,000 bytes): the short message, and the .txt named.
+  p.click(p.button(panel(), 'Send to a chat'));
+  await settle();
+  p.click(panel().querySelectorAll('.glist-row')[1]);
+  await settle();
+  const short = `${ARTICLE.title}\n${ARTICLE.url}\n\nThe full text is attached as a file.\n\n${FOOTER_LINE}`;
+  assert.equal(box().textContent, short);
+  assert.equal(attached().hidden, false);
+  assert.equal(attached().textContent, 'Attached: Keeping a field journal.txt (5.3 kB)');
+  p.click(p.button(panel(), 'Send'));
+  await settle();
+  assert.deepEqual({ ...calls.docs[1], sendId: undefined }, { chat: 'c2', readerId: 'journal', text: short, sendId: undefined, attach: true });
+  assert.notEqual(calls.docs[1].sendId, calls.docs[0].sendId, 'a new review, a new send id');
+  // The message box scrolls (app/index.html), so Send stays in reach under a long article.
+  assert.match(INDEX, /\.chat-send-message \{ max-height: 45vh; overflow-y: auto;/);
 });

@@ -149,7 +149,10 @@ export type ChatFeatures = { transcribe: boolean; translate: boolean };
 // unreadCount: Beeper's count of unread messages, an integer >= 0 (bridges from 2026-11-29; older
 // ones send none, and the row shows no '{N}').
 // hasPdf (2026-11-30): the chat's last message, or the messages the bridge last read for it, hold a PDF.
-export type ChatItem = { id: string; title: string; date: number; unread: boolean; readOnly?: boolean; network?: string; unreadCount?: number; hasPdf?: boolean };
+// shareLimit (2026-12-02, bridges after beta 1.0.154): how long a shared text may be in this chat, in UTF-8
+// bytes: text alone, and caption = the text that goes with a file (app/src/chat-article.mjs shareLimits).
+export type ChatShareLimit = { text: number; caption: number };
+export type ChatItem = { id: string; title: string; date: number; unread: boolean; readOnly?: boolean; network?: string; unreadCount?: number; hasPdf?: boolean; shareLimit?: ChatShareLimit };
 // Bridges from beta 1.0.113 until their next restart also send timeZone (the PC's zone); the app
 // ignores it: the time labels use the phone's zone (Eugene, 2026-11-29).
 // total: the chats matching the network filter; totalExact false while the bridge is still reading
@@ -202,8 +205,11 @@ export type ReaderExportFolder = { path: string; source: 'phone' | 'config' | 'd
 export type ReaderExportSettings = { ok?: boolean; folder: ReaderExportFolder };
 export type ReaderExported = { ok: boolean; path: string; name: string; folder: string };
 // Send to a chat (2026-12-02): a document's link (web articles), else the file that goes with its message.
+// body and textFile (bridges after beta 1.0.154): a web article's text as a chat shows it, and the .txt
+// that goes instead when the message would be too long for the chat. Older bridges send neither: the
+// message is then the title and the link, as in 1.0.154.
 export type ReaderShareFile = { name: string; type: string; size: number };
-export type ReaderShareSource = { ok?: boolean; id: string; title: string; url?: string; file?: ReaderShareFile };
+export type ReaderShareSource = { ok?: boolean; id: string; title: string; url?: string; body?: string; textFile?: ReaderShareFile; file?: ReaderShareFile };
 // marker: a configured Marker that runs; claude/codex: the CLI the bridge found on the PC.
 export type ReaderEngines = { text: boolean; marker: boolean; claude: boolean; codex: boolean };
 // A file added to the Reader (2026-11-30): its document, new or (existing: true) the one it already was.
@@ -300,8 +306,9 @@ export const api = {
     // Send to a chat (2026-12-02; capabilities.chatShare): a Reader document's message (text as reviewed;
     // the bridge attaches the document's file itself, api.reader.share says which), and the glasses
     // picture (its PNG bytes, no text). One send per sendId: a repeat returns the first answer.
-    share: (chatId: string, readerId: string, text: string, sendId: string) =>
-      call<{ ok: boolean }>('POST', '/api/chat/share', { chatId, readerId, text, sendId }, 180000),
+    // attach (2026-12-02): send the web article's text as its .txt (the review named it).
+    share: (chatId: string, readerId: string, text: string, sendId: string, attach = false) =>
+      call<{ ok: boolean }>('POST', '/api/chat/share', { chatId, readerId, text, sendId, ...(attach && { attach: true }) }, 180000),
     shareImage: (chatId: string, png: Uint8Array, sendId: string, name: string) =>
       call<{ ok: boolean }>('POST', `/api/chat/share-image?${new URLSearchParams({ chatId, sendId, name })}`, png, 120000),
   },

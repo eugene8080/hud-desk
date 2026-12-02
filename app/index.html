@@ -397,6 +397,10 @@
       .chat-send-list .glist-row[aria-disabled="true"] { opacity: .55; }
       .chat-send-to { margin: 0 0 4px; font-weight: 650; overflow-wrap: anywhere; }
       .chat-send-message { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0; padding: 8px; border-radius: var(--r-ctl); background: var(--surface-2); }
+      /* A web article's whole text (2026-12-02): the box scrolls, so Send stays near the top of the review;
+         words wrap at spaces (the pre rule's break-all, meant for logs, split them mid-word), and only a
+         word longer than the line (a link) breaks inside. */
+      .chat-send-message { max-height: 45vh; overflow-y: auto; overscroll-behavior: contain; word-break: normal; }
 
       /* ---- Collapsible cards (2026-12-01): the title is a button with the 20 px chevron, turned down while
          open (as the connection row); a lens chip after it carries a value the glasses show (row 0's range). */

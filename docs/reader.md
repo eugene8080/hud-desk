@@ -570,6 +570,25 @@ a module.
   copy), else the document's Markdown as `<title>.md`. The HUD Desk line follows the share panel's remembered
   switch (`phone-share-footer`, on by default) and is part of the reviewed text; nothing is added after the review.
   The phone never uploads a document: the bridge reads the file from the library when the send runs.
+- **A web article's text (2026-12-02, task share-article-text).** Eugene on 1.0.154: "Shared a article but it only
+  send the article link. Where is the text?" (a paywalled article read from an archive copy: the link alone is
+  useless to the receiver). The message is now the title, the link, a blank line, the article's text and the HUD
+  Desk line. Beeper parses the text as Markdown and converts it per network, so the text is Markdown limited to
+  what the networks render (`app/src/chat-article.mjs`, shared by the bridge, the app and the demo): a heading
+  becomes a bold line (the title heading is dropped: the message starts with the title), a link `words
+  (address)`, a picture is dropped, a table one line per row (cells joined with ` · `); bold, italic, lists,
+  quotes and code stay. Each chat's cap comes with the chat list (`shareLimit`, UTF-8 bytes; docs/chat.md). A
+  message over the cap goes as the title, the link, *The full text is attached as a file.*, the HUD Desk line, and
+  the article as `<title>.txt` (`text/plain`, no marks: a phone opens it with its own text viewer; a `.md` needs a
+  Markdown app on Android); never as several messages. `GET /api/reader/share` adds `body` (the text as sent) and
+  `textFile` (name, type, size); `POST /api/chat/share` takes `attach: true` for the `.txt`. The phone and the
+  glasses build the message with the same function (`chatShareMessage`), and the bridge refuses a text over the
+  chat's cap, so the review, the send and the cap cannot disagree. Review: the phone shows the whole message in a
+  scrolling box; the glasses page (which cannot show 6,000 characters) shows *To:*, the title, the link, the
+  first lines of the text (about 200 bytes), *… + 2,870 more characters of article text*, and the HUD Desk line;
+  over the cap the short message and *Attached: <title>.txt (<size>)*. The review shows the Markdown marks that
+  Beeper turns into formatting (`**bold**`). A bridge before this change sends no `body`: the app then sends the
+  title and the link as before.
 - **Glasses:** a document's long-press menu has **Send to a chat…** (before Delete). It opens the Messaging list
   as a picker: the same rows, menu font, Filter by Network (the same saved filter; Done comes back to the picker)
   and paging, under its own row 0 (`[Send to a chat]` and the range), which the cursor skips. A read-only chat
@@ -585,7 +604,9 @@ a module.
 - **Bridge:** `POST /api/chat/share` and `POST /api/chat/share-image` (docs/chat.md: routes, the two Beeper
   allowlist shapes, once per `sendId` for 10 minutes). No title, text, file name or chat name is logged.
 - **Not verified:** a real send through Beeper (the tests use a stub Beeper; Eugene's first send is the real
-  check), how WhatsApp and the other networks show a Markdown file and a caption, and whether the Even WebView
+  check), how each network shows Beeper's rich text from the article's Markdown (a single line break kept as a
+  line break, as 1.0.154's title and link lines were), whether Beeper's chat list carries per-chat caps, how
+  WhatsApp and the other networks show a Markdown or text file and a caption, and whether the Even WebView
   takes a picture on its clipboard (Copy picture appears only where it says it can).
 
 ## Configuration

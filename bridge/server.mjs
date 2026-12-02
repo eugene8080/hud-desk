@@ -234,17 +234,23 @@ export function createBridge({
   // message the glasses or the phone showed for review; the bridge adds the document's file itself
   // (reader.shareSource: none for a web article, whose text carries its link; else the PDF or the
   // Markdown), read from the library when the send runs. The phone never uploads a document.
+  // attach: true (2026-12-02, task share-article-text): a web article too long for the chat goes with its
+  // text as a .txt (reader.shareSource textFile); the review named that file. Only a web article with
+  // text has one ('nothing to share' otherwise). Without attach a web article sends its text alone.
   if (reader && chat?.share) {
     chat.routes['POST /api/chat/share'] = async (_query, body) => {
-      if (!body || typeof body !== 'object' || Array.isArray(body) ||
-          Object.keys(body).sort().join() !== 'chatId,readerId,sendId,text' || typeof body.readerId !== 'string') {
+      const keys = body && typeof body === 'object' && !Array.isArray(body) ? Object.keys(body).sort().join() : '';
+      if ((keys !== 'chatId,readerId,sendId,text' && !(keys === 'attach,chatId,readerId,sendId,text' && body.attach === true)) ||
+          typeof body.readerId !== 'string') {
         throw new BeeperError('bad request', 400);
       }
       const asBeeper = error => error instanceof ReaderError ? new BeeperError(error.code, error.status ?? 500) : error;
       return chat.share({ chatId: body.chatId, sendId: body.sendId, text: body.text, file: async () => {
         try {
           const source = await reader.shareSource(body.readerId);
-          return source.file ? { name: source.file.name, mimeType: source.file.mimeType, bytes: await source.file.read() } : null;
+          const file = body.attach ? source.textFile : source.file;
+          if (body.attach && !file) throw new BeeperError('nothing to share', 409);
+          return file ? { name: file.name, mimeType: file.mimeType, bytes: await file.read() } : null;
         } catch (error) { throw asBeeper(error); }
       } });
     };

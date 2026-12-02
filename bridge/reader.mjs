@@ -15,6 +15,7 @@ import { decodeHtml, decodeText, hostOf, MAX_HTML_BYTES, TINY_ARTICLE, titleFrom
 import { runInWorker } from './reader-worker.mjs';
 import { createEngines } from './reader-engines.mjs';
 import { createExports, exportFileName } from './reader-export.mjs';
+import { articleChatText, articleTextFile } from '../app/src/chat-article.mjs';
 import { ACCEPTED, availableReaderRoot, defaultReaderFolder, inside, kindOf, MAX_FILE_BYTES, moveToTrash, readerFolderSuggestions, readFolderFile, scanFolder, TrashError } from './reader-folder.mjs';
 import { FolderError, validateReaderFolder } from './reader-folder-settings.mjs';
 import { bookmarkletCode, bookmarkletOrigin, createPageKey, MAX_PAGE_HTML_BYTES } from './reader-page.mjs';
@@ -513,11 +514,24 @@ export function createReader(input, options = {}) {
   // original as url; only an original that is not https leaves the snapshot as url). Anything else goes
   // as its original file: the PDF (the folder file or the stored copy), else the document's Markdown as
   // <title>.md. Nothing is read until the send runs (file.read), and the record is never changed.
+  // A web article's TEXT (2026-12-02, task share-article-text; Eugene on 1.0.154: 'it only send the
+  // article link. Where is the text?' - a paywalled page read from an archive copy, so the link alone
+  // is useless to the receiver): body is its text as a chat shows it (app/src/chat-article.mjs
+  // articleChatText), and textFile the same text as a .txt for a chat whose cap the message passes (the
+  // app then sends the title, the link and a line saying the text is attached). A link with no text yet
+  // (still being fetched, or failed) goes as its link alone, as before.
   async function shareSource(id) {
     await load();
     const record = visible(id);
     const title = single(record.title) || 'Untitled';
-    if (record.source === 'link' && typeof record.url === 'string') return { title, url: record.url };
+    if (record.source === 'link' && typeof record.url === 'string') {
+      const url = record.url;
+      const markdown = record.status === 'converting' ? '' : await readText(record.id);
+      const body = articleChatText(markdown, { title });
+      if (!body) return { title, url, body: '' };
+      const bytes = Buffer.from(articleTextFile({ title, url, markdown }), 'utf8');
+      return { title, url, body, textFile: { name: exportFileName(title, 'txt'), mimeType: 'text/plain', size: bytes.length, read: async () => bytes } };
+    }
     if (record.kind === 'pdf') {
       const path = record.source === 'folder' ? folderFile(record) : pdfPath(record);
       const size = path ? await stat(path).then(info => info.isFile() ? info.size : 0, () => 0) : 0;
@@ -1161,10 +1175,15 @@ export function createReader(input, options = {}) {
     // Send to a chat (2026-12-02): what a document's message carries, without the file's bytes: the
     // link of a web article, else the file that goes with it (name, MIME type, size), so the review page
     // can show it before anything is sent.
+    // A web article (2026-12-02) also gives its text as a chat shows it (body) and the .txt that goes
+    // instead when the message would be too long for the chat (textFile: name, type, size).
     'GET /api/reader/share': async q => {
       const source = await shareSource(q.get('id'));
+      const meta = file => ({ name: file.name, type: file.mimeType, size: file.size });
       return { ok: true, id: q.get('id'), title: source.title, ...(source.url && { url: source.url }),
-        ...(source.file && { file: { name: source.file.name, type: source.file.mimeType, size: source.file.size } }) };
+        ...(typeof source.body === 'string' && { body: source.body }),
+        ...(source.textFile && { textFile: meta(source.textFile) }),
+        ...(source.file && { file: meta(source.file) }) };
     },
     'GET /api/reader/doc': async q => {
       await load();
