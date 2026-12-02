@@ -17,8 +17,9 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 ---
 
 2026-12-02 UTC Eugene added one line to the portal description ("added one line only"): 'Streamlined UI with
-animated menus and pixel fonts custom formatted for the G2' (no final period, kept as in the portal) after the
-Pictures paragraph; store/description.txt and the features.md block match it (1,424 characters).
+animated menus and pixel fonts custom formatted for the G2.' after the Pictures paragraph (full stop added in the
+portal afterwards, Eugene: "added the fullstop"); store/description.txt and the features.md block match it (1,425
+characters).
 
 2026-12-02 UTC Eugene typed a request into the module-badges worker by mistake; it forwarded it (msg_0c7546a9dd59)
 without acting: "for menu font on the phone, say "Native ~10x27 (Fastest)" I want people to understand that they
