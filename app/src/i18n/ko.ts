@@ -668,4 +668,8 @@ export const ko: Record<Key, string> = {
   shotCopy: '사진 복사',
   shotCopied: '사진을 복사했습니다. 원하는 곳에 붙여 넣으세요.',
   shotCopyFailed: '여기서는 사진을 복사할 수 없습니다.',
+  sortToggle: '정렬: {0}',
+  sortLabel: '정렬',
+  sortRecent: '최근',
+  sortUnread: '읽지 않음 먼저',
 };

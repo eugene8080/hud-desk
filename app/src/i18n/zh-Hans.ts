@@ -669,4 +669,8 @@ export const zhHans: Record<Key, string> = {
   shotCopy: '复制图片',
   shotCopied: '图片已复制，可以粘贴到需要的地方。',
   shotCopyFailed: '这里无法复制图片。',
+  sortToggle: '排序: {0}',
+  sortLabel: '排序',
+  sortRecent: '最近',
+  sortUnread: '未读优先',
 };

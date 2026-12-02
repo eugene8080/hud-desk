@@ -44,6 +44,7 @@ import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, mo
 import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './coding-read';
 import { Mail, mailColumns, imageNumbers, MAIL_ACCOUNTS_KEY, MAIL_LABELS_KEY, type ReaderContent, type ReaderPdf, type ReaderSource } from './mail';
 import { Chat, ChatReader, chatColumns, CHAT_NETWORKS_KEY, CHAT_TRANSLATE_KEY } from './chat';
+import { CHAT_SORTS, CHAT_SORT_KEY, chatSortOffered, sortToggleRow, type ChatSort } from './sort';
 import { composeText, CURSOR, CURSOR_MARK, emptyFields, hasRecipient, MAIL_FIELDS, MAIL_SIGNATURE_KEY, newSendId, sendError, withSignature, type ComposeField, type ComposeFields, type MailMode } from './compose';
 import { Reader, DocReader, readerColumns, readerTitle, parseReaderInput, pageForPosition, positionOfPage, linkActionLabel, byteRows, uploadProblem, choiceLabel, isCloudEngine, isConvertEngine, pdfEngineLabel, pdfSettingLabel, pdfSettingMenuLabel, pdfSettingNote, convertingText, deleteFileNote, type LinkAction } from './reader-module';
 
@@ -375,9 +376,20 @@ let orcaAvailable = true;
 const translating = () => chatTranslate && chatFeatures.translate;
 // Save on the PC (2026-12-01; capabilities.readerExport): the phone offers it with sharing.
 let readerExport = false;
-function applyCapabilities(capabilities: { ai?: AiEngineId[]; chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; chatShare?: boolean; imageRead?: boolean; imageLabels?: boolean; orca?: boolean } | null) {
+// The bridge sorts the chat list (2026-12-02; capabilities.chatSort): kept here, as the capabilities
+// arrive before the Chat object is made at start.
+let chatSortBridge = false;
+function applyCapabilities(capabilities: { ai?: AiEngineId[]; chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; chatShare?: boolean; chatSort?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean } | null) {
   if (capabilities) applyAiEngines(capabilities.ai);
   if (capabilities) {
+    // Unread first (2026-12-02): offered while the bridge sorts the chat list (capabilities.chatSort).
+    // A change of order starts the Messaging list again from its first page.
+    const sorting = chatSortOffered(capabilities.chatSort);
+    if (sorting !== chatSortBridge) {
+      chatSortBridge = sorting;
+      if (chat?.setSortOffered(sorting)) { moduleCache.delete('chat'); positions.chat.page = 0; }
+      phone?.render();
+    }
     if ((capabilities.readerExport === true) !== readerExport) { readerExport = capabilities.readerExport === true; phone?.render(); }
     // Send to a chat (2026-12-02): the document menu's row and the phone's buttons.
     if ((capabilities.chatShare === true) !== chatShareOffered) { chatShareOffered = capabilities.chatShare === true; phone?.render(); }
@@ -1999,15 +2011,37 @@ async function toggleChatNetwork(name: string | null, networks: string[], fromPh
   else if (modulePending) await finishModuleSwitch(owner, moduleRevision);
 }
 
-function enqueueChatPref(store: PairingStore, value: string) {
-  chatStorageWrites = chatStorageWrites.then(async () => { await store.set(CHAT_NETWORKS_KEY, value); })
+// key: the network filter ('chat-networks') or the order ('chat-sort'); one queue keeps them in order.
+function enqueueChatPref(store: PairingStore, value: string, key = CHAT_NETWORKS_KEY) {
+  chatStorageWrites = chatStorageWrites.then(async () => { await store.set(key, value); })
     .catch(e => diag((e as Error).message));
+}
+
+// Messaging's order (2026-12-02; app/src/sort.ts): sort undefined = the next choice (a click on Filter by
+// Network's sort row), else the phone's choice. Saved as the network filter is, in the same queue, and
+// the list starts again from its first page. A phone change redraws the glasses' picker or list, as a
+// network change from the phone does.
+async function setChatSort(sort?: ChatSort, fromPhone = false) {
+  const value = chat.setSort(sort);
+  const revision = ++chatFilterRevision;
+  const owner = current;
+  moduleCache.delete('chat');
+  positions.chat.page = 0;
+  phone?.render();
+  enqueueChatPref(prefs, value, CHAT_SORT_KEY);
+  await chatStorageWrites;
+  if (!fromPhone || current !== owner || revision !== chatFilterRevision || (activeModule !== 'chat' && !networksReturn)) return;
+  if (owner?.kind === 'list' && owner.chatPicker) await chatNetworks(owner.chatPicker.page, owner.selected, owner.chatPicker.networks);
+  else if (owner?.kind === 'list' && owner.module === 'chat') await chatHome(0);
+  else if (modulePending) await finishModuleSwitch(owner, moduleRevision);
 }
 
 // Filter by Network opened from Send to a chat's chat list (2026-12-02): Done and back return there, not to
 // the Messaging list; null when the Messaging list (or the Ctrl+, menu) opened it.
 let networksReturn: (() => unknown) | null = null;
-async function chatNetworks(page = 0, selected = 0, catalog?: string[]) {
+// The sort row (2026-12-02): 'Sort: [Recent] Unread first' above Done while the bridge sorts; a click
+// selects the next order and the cursor stays on it. The page opens on Done, as before the row.
+async function chatNetworks(page = 0, selected?: number, catalog?: string[]) {
   // Done shows the filtered list; going back returns to the menu that opened the picker, if any.
   const returnTo = networksReturn;
   const done = () => {
@@ -2024,20 +2058,29 @@ async function chatNetworks(page = 0, selected = 0, catalog?: string[]) {
   try {
     const networks = catalog ?? await chat.networks();
     if (current !== owner || revision !== moduleRevision || (activeModule !== 'chat' && !returnTo)) return;
-    const size = listRows() - 2; // Done and All networks, then the networks (native: eight)
+    const sortRow = chat.sortOffered();
+    const doneRow = sortRow ? 1 : 0;
+    // [the sort row,] Done and All networks, then the networks (native: eight, seven with the sort row)
+    const size = listRows() - 2 - doneRow;
     page = Math.max(0, Math.min(page, Math.ceil(networks.length / size) - 1));
     const visible = networks.slice(page * size, (page + 1) * size);
     const check = (on: boolean, label: string) => `[${on ? 'x' : ' '}] ${label}`;
-    const items = [tr('done'), check(chat.isAll(), tr('chatAllNetworks')),
+    const items = [...(sortRow ? [sortToggleRow(CHAT_SORTS, chat.sort())] : []), tr('done'), check(chat.isAll(), tr('chatAllNetworks')),
       ...visible.map(name => check(chat.isSelected(name), name))];
+    const at = selected ?? doneRow;
     await show({ kind: 'list', workspacePicker: true, chatPicker: { page, networks }, title: tr('chatFilterNetwork'),
-      items, selected: selected < 0 ? items.length - 1 : Math.min(selected, items.length - 1),
+      items, selected: at < 0 ? items.length - 1 : Math.min(at, items.length - 1),
       onPreviousPage: page ? () => chatNetworks(page - 1, -1, networks) : undefined,
-      onNextPage: (page + 1) * size < networks.length ? () => chatNetworks(page + 1, 2, networks) : undefined,
+      onNextPage: (page + 1) * size < networks.length ? () => chatNetworks(page + 1, doneRow + 2, networks) : undefined,
       onBack: back, onPick: async i => {
-        if (i === 0) { await done(); return; }
         const picker = current;
-        await toggleChatNetwork(i === 1 ? null : visible[i - 2], networks);
+        if (sortRow && i === 0) {
+          await setChatSort();
+          if (current === picker) await chatNetworks(page, 0, networks);
+          return;
+        }
+        if (i === doneRow) { await done(); return; }
+        await toggleChatNetwork(i === doneRow + 1 ? null : visible[i - doneRow - 2], networks);
         if (current === picker) await chatNetworks(page, i, networks);
       },
     });
@@ -4845,7 +4888,8 @@ async function openSavedOrHome(connection: Connection, known?: Thread[]) {
   const stored = await store.get('module') as GlassModule;
   activeModule = modules.includes(stored) ? stored : 'coding';
   mail = new Mail(await store.get(MAIL_LABELS_KEY), await store.get(MAIL_ACCOUNTS_KEY), (key, value) => { void saveMailPref(key, value, store); });
-  chat = new Chat(await store.get(CHAT_NETWORKS_KEY), value => enqueueChatPref(store, value));
+  chat = new Chat(await store.get(CHAT_NETWORKS_KEY), value => enqueueChatPref(store, value), await store.get(CHAT_SORT_KEY));
+  chat.setSortOffered(chatSortBridge);
   if (modules.includes('email') && !demoConnection) scheduleMailPreload(MAIL_PRELOAD_FIRST_MS);
   chatTranslate = await prefs.get(CHAT_TRANSLATE_KEY) === 'en';
   phone?.connection(connection);
@@ -5019,6 +5063,9 @@ async function main() {
     chatTranslate: () => chatTranslate,
     chatTranslateAvailable: () => chatFeatures.translate,
     setChatTranslation,
+    chatSort: () => chat?.sort() ?? 'recent',
+    chatSortOffered: () => chat?.sortOffered() ?? chatSortBridge,
+    setChatSort: sort => setChatSort(sort, true),
     filters: () => ({ origin: viewOrigin, provider: viewProvider, orca: viewWorkspaces, hermes: viewHermesWorkspaces }),
     reconcileSessionFilters,
     setSessionOrigin: async origin => { await setSessionOrigin(parseSessionOrigin(origin)); refreshGlasses(); },
@@ -5118,9 +5165,10 @@ async function main() {
     glassesPicture,
     glassesPrivate: () => PRIVATE_MODULES.includes(activeModule),
     // Send to a chat (2026-12-02): the phone's picker lists every network's recent chats (its search finds the
-    // one); a send is one bridge call, once per send id.
+    // one) in Messaging's saved order (Unread first too, where the bridge sorts); a send is one bridge call,
+    // once per send id.
     chatShareOffered: () => canSendToChat(),
-    recentChats: page => api.chat.list([], page, PHONE_CHAT_PAGE),
+    recentChats: page => api.chat.list([], page, PHONE_CHAT_PAGE, chat?.sort() ?? 'recent'),
     shareSource: id => api.reader.share(id),
     sendDocToChat: async (target, readerId, text, sendId, attach) => {
       if (target.readOnly) throw new Error('chat-read-only');

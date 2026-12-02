@@ -411,6 +411,82 @@ test('A sized Chat request waits for enough matching previews and returns before
   assert.deepEqual([last.items.length, last.total, last.totalExact, last.hasMore], [14, 36, true, false]);
 });
 
+// Unread first (Eugene, 2026-12-02: "an option in the filter menu to sort by unread"): GET /api/chat/list
+// ?sort=unread sorts before paging, so the pages, row 0's count and Filter by Network agree with the
+// newest-first order; capabilities name the orders (an app hides the option on a bridge without them).
+// Invented chats: 20 on two networks, every third one unread, a minute apart.
+function sortFixture({ blockTail } = {}) {
+  const chats = Array.from({ length: 20 }, (_, i) => ({ id: fixtureChatId(i), title: `Invented ${i}`,
+    accountID: i % 2 ? 'b' : 'a', unreadCount: i % 3 === 2 ? 1 : 0,
+    lastActivity: new Date(Date.UTC(2026, 11, 2, 10) - i * 60_000).toISOString() }));
+  return async url => {
+    if (url.pathname === '/v1/accounts') return Response.json([{ accountID: 'a', network: 'Signal' }, { accountID: 'b', network: 'WhatsApp' }]);
+    assert.equal(url.pathname, '/v1/chats');
+    if (url.searchParams.get('cursor') === 'older') {
+      await blockTail?.();
+      return Response.json({ items: chats.slice(10), hasMore: false });
+    }
+    return Response.json({ items: chats.slice(0, 10), hasMore: true, oldestCursor: 'older' });
+  };
+}
+const ids = items => items.map(item => Number(item.id.match(/fixture-(\d+)/)[1]));
+
+test('Unread first: the bridge sorts before paging; pages, counts and the network filter agree (2026-12-02)', async t => {
+  const request = await serve(t, { transport: sortFixture() });
+  assert.deepEqual((await request('/api/capabilities')).data.chatSort, ['recent', 'unread']);
+  const recent = (await request('/api/chat/list?size=40')).data;
+  assert.deepEqual(ids(recent.items), Array.from({ length: 20 }, (_, i) => i));
+  // Unread (2, 5, 8, 11, 14, 17) newest first, then the read chats newest first; one order across pages.
+  const expected = [2, 5, 8, 11, 14, 17, 0, 1, 3, 4, 6, 7, 9, 10, 12, 13, 15, 16, 18, 19];
+  const pages = [];
+  for (let page = 0; page < 4; page++) {
+    const data = (await request(`/api/chat/list?sort=unread&size=5&page=${page}`)).data;
+    pages.push(data);
+    assert.equal(data.hasMore, page < 3, `page ${page}`);
+  }
+  assert.deepEqual(pages.flatMap(data => ids(data.items)), expected);
+  // Row 0's count and the unread count do not depend on the order.
+  for (const data of pages) assert.deepEqual([data.total, data.totalExact, data.unread, data.size], [20, true, 6, 5]);
+  assert.deepEqual([recent.total, recent.unread], [20, 6]);
+  // 'recent' is the order without the parameter.
+  assert.deepEqual(ids((await request('/api/chat/list?sort=recent&size=40')).data.items), ids(recent.items));
+  // Filter by Network first, then the order: WhatsApp = the odd chats; unread among them 5, 11, 17.
+  const whatsapp = (await request('/api/chat/list?networks=WhatsApp&sort=unread&size=4')).data;
+  assert.deepEqual(ids(whatsapp.items), [5, 11, 17, 1]);
+  assert.deepEqual([whatsapp.total, whatsapp.unread, whatsapp.hasMore], [10, 3, true]);
+  const next = (await request('/api/chat/list?networks=WhatsApp&sort=unread&size=4&page=1')).data;
+  assert.deepEqual(ids(next.items), [3, 7, 9, 13]);
+  // An unknown order is refused, not shown as some other order.
+  for (const bad of ['Unread', 'oldest', '']) assert.equal((await request(`/api/chat/list?sort=${bad}`)).status, 400, bad);
+});
+
+test('Unread first during a cold scan: a page is returned only once it is final, else marked not exact', async t => {
+  let release, reached;
+  const tail = new Promise(resolve => { release = resolve; });
+  const scanning = new Promise(resolve => { reached = resolve; });
+  const request = await serve(t, { coldWaitMs: 150, transport: sortFixture({ blockTail: () => { reached(); return tail; } }) });
+  try {
+    // Newest first: the first 4 of the 10 chats read so far are final, so the page comes at once.
+    const first = request('/api/chat/list?size=4');
+    await scanning;
+    const recent = (await first).data;
+    assert.deepEqual([ids(recent.items), recent.totalExact, recent.hasMore], [[0, 1, 2, 3], false, true]);
+    // Unread first: Beeper's first page holds 3 unread chats (2, 5, 8). A 2-row page needs 3 unread to be
+    // known (its 2 rows and the next-page cue): answered at once and final.
+    const two = (await request('/api/chat/list?sort=unread&size=2')).data;
+    assert.deepEqual(ids(two.items), [2, 5]);
+    // A 4-row page could still gain an older unread chat (11) from the tail: the bridge waits for the cold
+    // wait, then answers with what it has, marked not exact, so the app reads the page again.
+    const started = Date.now();
+    const four = (await request('/api/chat/list?sort=unread&size=4')).data;
+    assert.ok(Date.now() - started >= 100, 'waited for the tail');
+    assert.deepEqual([ids(four.items), four.totalExact], [[2, 5, 8, 0], false]);
+  } finally { release(); }
+  await new Promise(resolve => setImmediate(resolve));
+  const done = (await request('/api/chat/list?sort=unread&size=4')).data;
+  assert.deepEqual([ids(done.items), done.total, done.totalExact], [[2, 5, 8, 11], 20, true]);
+});
+
 test('A Beeper disconnect after accepting a POST maps to a fixed error without replay', async t => {
   const fixture = createBeeperFixture();
   const request = await serve(t, { transport: async (...args) => {

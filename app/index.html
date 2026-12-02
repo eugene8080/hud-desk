@@ -558,6 +558,9 @@
       <section class="card" id="chat-filters-card" aria-labelledby="chat-network-title" hidden>
         <h4 class="card-t"><button type="button" class="card-toggle" id="networks-toggle" aria-expanded="true" aria-controls="networks-fold"><span class="card-tt" id="chat-network-title" data-i18n="networksTitle">Networks</span><span class="chev" aria-hidden="true"></span></button></h4>
         <div id="networks-fold">
+          <!-- Sort (2026-12-02): Recent or Unread first, as the glasses' Filter by Network sort row; shown while the
+               bridge sorts the chat list (capabilities.chatSort). -->
+          <div class="field" id="chat-sort-field" hidden><span class="field-l" data-i18n="sortLabel">Sort</span><div class="seg" id="chat-sort" role="group" aria-label="Sort" data-i18n-aria="sortLabel"></div></div>
           <div id="chat-network-list"></div>
           <div id="chat-translation"></div>
         </div>

@@ -668,4 +668,8 @@ export const es: Record<Key, string> = {
   shotCopy: 'Copiar imagen',
   shotCopied: 'Imagen copiada. Pégala donde quieras.',
   shotCopyFailed: 'Aquí no se puede copiar la imagen.',
+  sortToggle: 'Orden: {0}',
+  sortLabel: 'Orden',
+  sortRecent: 'Recientes',
+  sortUnread: 'No leídos primero',
 };

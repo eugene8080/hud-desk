@@ -670,4 +670,8 @@ export const zhHant: Record<Key, string> = {
   shotCopy: '複製圖片',
   shotCopied: '圖片已複製，可以貼到需要的地方。',
   shotCopyFailed: '這裡無法複製圖片。',
+  sortToggle: '排序: {0}',
+  sortLabel: '排序',
+  sortRecent: '最近',
+  sortUnread: '未讀優先',
 };

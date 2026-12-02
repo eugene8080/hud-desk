@@ -2,6 +2,7 @@
 import { demoCall } from './demo';
 import type { Lang } from './i18n';
 import { createRelayTransport, type RelayPairing } from './relay-transport';
+import type { ChatSort } from './sort';
 let token = '';
 let base = '';
 
@@ -230,7 +231,7 @@ export type ReaderSettings = { ok?: boolean; pdfEngine: ReaderPdfSetting; option
   folder?: ReaderFolder; accepted?: string[] };
 
 export const api = {
-  capabilities: () => call<{ voice: boolean; modules?: string[]; ai?: AiEngineId[]; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; chatShare?: boolean; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }> }>('GET', '/api/capabilities'),
+  capabilities: () => call<{ voice: boolean; modules?: string[]; ai?: AiEngineId[]; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; chatShare?: boolean; chatSort?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }> }>('GET', '/api/capabilities'),
   ai: {
     engines: () => call<{ engines: AiEngine[] }>('GET', '/api/ai/engines'),
     settings: () => call<AiSettings>('GET', '/api/ai/settings'),
@@ -289,7 +290,9 @@ export const api = {
   },
   chat: {
     networks: () => call<string[]>('GET', '/api/chat/networks'),
-    list: (networks: string[], page: number, size?: number) => call<ChatPage>('GET', `/api/chat/list?${new URLSearchParams({ networks: networks.join(','), page: String(page), ...(size === undefined ? {} : { size: String(size) }) })}`),
+    // sort (2026-12-02): 'unread' asks a bridge that offers it (capabilities.chatSort) for the unread chats
+    // first; 'recent' sends no ?sort=, the request an older bridge has always had.
+    list: (networks: string[], page: number, size?: number, sort: ChatSort = 'recent') => call<ChatPage>('GET', `/api/chat/list?${new URLSearchParams({ networks: networks.join(','), page: String(page), ...(size === undefined ? {} : { size: String(size) }), ...(sort === 'recent' ? {} : { sort }) })}`),
     messages: (id: string) => call<ChatConversation>('GET', `/api/chat/messages?${new URLSearchParams({ id })}`),
     transcribe: (chatId: string, messageId: string) =>
       call<{ text: string; language: string }>('POST', '/api/chat/transcribe', { chatId, messageId }, 360000),

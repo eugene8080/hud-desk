@@ -169,7 +169,7 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
   switch (`${method} ${pathname}`) {
     case 'GET /api/capabilities':
       return { voice: true, modules: ['coding', 'email', 'chat', 'reader'], readerEngines: { text: true, marker: true, claude: true, codex: true }, readerArchive: true, readerPage: true, readerDelete: true,
-        readerExport: true, chatShare: true };
+        readerExport: true, chatShare: true, chatSort: ['recent', 'unread'] };
     case 'GET /api/reader/exports':
       return demoExports();
     case 'POST /api/reader/exports':
@@ -264,6 +264,8 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
     case 'GET /api/chat/list': {
       const networks = searchParams.get('networks');
       const rows = demoChat().filter(row => !networks || networks.split(',').includes(row.network));
+      // ?sort=unread (2026-12-02), as the bridge sorts before paging: unread first, each part newest first.
+      if (searchParams.get('sort') === 'unread') rows.sort((a, b) => Number(b.unread) - Number(a.unread) || b.date - a.date);
       const size = Number(searchParams.get('size') ?? 8);
       const start = Number(searchParams.get('page')) * size;
       // total/totalExact: row 0's '1-8 of 10' (2026-11-30), as a bridge that has read every chat.

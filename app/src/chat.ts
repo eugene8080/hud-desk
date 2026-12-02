@@ -3,6 +3,7 @@ import { intlLocale, t } from './i18n';
 import { pruneFilter } from './filters';
 import { mailDate, mailFilterColumn, pdfTag, type ReaderContent, type ReaderPdf, type ReaderSource } from './mail';
 import { glassWidth, MENU_RIGHT, withPdfMark, type SessionColumns } from './session-list';
+import { CHAT_SORTS, nextSort, parseChatSort, type ChatSort } from './sort';
 
 export const CHAT_NETWORKS_KEY = 'chat-networks';
 export const CHAT_TRANSLATE_KEY = 'chat-translate';
@@ -262,11 +263,32 @@ export class ChatReader implements ReaderSource<ChatContent> {
 
 export class Chat {
   private selected: Set<string> | null = null;
-  constructor(stored: string, private save: (value: string) => void = () => {}) {
+  // The saved order (app/src/sort.ts, 'chat-sort'), and whether this bridge sorts (capabilities.chatSort).
+  // A bridge that does not keeps the saved choice: the list is newest first and the option is hidden
+  // until a bridge that sorts is connected again.
+  private sortChoice: ChatSort;
+  private sorting = false;
+  constructor(stored: string, private save: (value: string) => void = () => {}, storedSort?: string) {
     try {
       const parsed: unknown = JSON.parse(stored);
       if (Array.isArray(parsed) && parsed.every(name => typeof name === 'string')) this.selected = new Set(parsed);
     } catch { /* Default to all networks. */ }
+    this.sortChoice = parseChatSort(storedSort);
+  }
+
+  // The order the lists use: the saved choice where the bridge offers it, else newest first.
+  sort(): ChatSort { return this.sorting ? this.sortChoice : 'recent'; }
+  sortOffered() { return this.sorting; }
+  // capabilities.chatSort (true: this bridge takes ?sort=unread). Returns whether the order changed.
+  setSortOffered(offered: boolean) {
+    const before = this.sort();
+    this.sorting = offered;
+    return this.sort() !== before;
+  }
+  // A click on the pickers' sort row (the next choice), or the phone's choice; the value to save.
+  setSort(sort?: ChatSort) {
+    this.sortChoice = sort ?? nextSort(CHAT_SORTS, this.sortChoice);
+    return this.sortChoice;
   }
 
   async networks() {
@@ -300,7 +322,7 @@ export class Chat {
   async list(page: number, size?: number) {
     const networks = this.selected?.size ? await this.networks().catch(() => null) : null;
     const picks = this.selected && networks?.length !== 0 ? [...this.selected].sort() : [];
-    const result: ChatPage = this.selected?.size === 0 ? { items: [], hasMore: false, unread: 0, total: 0, totalExact: true, size } : await api.chat.list(picks, page, size);
+    const result: ChatPage = this.selected?.size === 0 ? { items: [], hasMore: false, unread: 0, total: 0, totalExact: true, size } : await api.chat.list(picks, page, size, this.sort());
     const extra = Math.max(0, picks.length - 1);
     const summary = picks.length ? `${line(picks[0])}${extra ? ` +${extra}` : ''}` : t(this.selected?.size === 0 ? 'mailNoLabels' : 'chatAllNetworks');
     return { ...result, filterColumn: mailFilterColumn(summary, extra) };

@@ -367,9 +367,10 @@ function phoneModule(document, navigator, clipboardItem) {
   const list = load('session-list.ts', { __APP_VERSION__: '1.0.153', TextEncoder, document: canvas, require: name => (name === './i18n' ? i18n : text) });
   const api = { api: {} };
   const mail = load('mail.ts', { require: name => ({ './i18n': i18n, './session-list': list, './api': api })[name] });
-  const chat = load('chat.ts', { require: name => ({ './i18n': i18n, './mail': mail, './api': api, './session-list': list })[name] });
+  const sort = load('sort.ts', { require: () => i18n });
+  const chat = load('chat.ts', { require: name => ({ './i18n': i18n, './mail': mail, './api': api, './session-list': list, './sort': sort })[name] });
   const modules = {
-    './api': api, './i18n': i18n, './session-list': list, './mail': mail, './chat': chat,
+    './api': api, './i18n': i18n, './session-list': list, './mail': mail, './chat': chat, './sort': sort,
     './filters': load('filters.ts', { require: () => i18n }),
     './usage-reset': load('usage-reset.ts', { require: () => i18n }),
     './reader-module': load('reader-module.ts', { TextEncoder, require: name => ({ './i18n': i18n, './api': api, './chat': chat, './session-list': list })[name] }),

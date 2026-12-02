@@ -275,6 +275,9 @@ export function createBridge({
       // chatShare (2026-12-02): POST /api/chat/share-image, and POST /api/chat/share with the Reader:
       // a document or the glasses picture sent to a chat (one message, once per sendId).
       ...(chat?.share && { chatShare: true }),
+      // chatSort (2026-12-02): the orders GET /api/chat/list takes as ?sort= ('recent', 'unread'); it sorts
+      // before paging. Bridges before it omit the field, and the app does not offer Unread first.
+      ...(chat?.sorts && { chatSort: [...chat.sorts] }),
       // readerArchive (2026-11-30): this bridge has POST /api/reader/refetch and /api/reader/archive.
       // readerPage (2026-11-30): this bridge takes pages from the 'Send to HUD Desk' bookmark.
       // readerDelete (2026-11-30): POST /api/reader/delete (the library and a folder file's Recycle Bin).

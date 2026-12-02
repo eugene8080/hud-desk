@@ -372,7 +372,7 @@ export const api={
   health:async()=>({ok:true}),
   capabilities:async()=>({voice:true,images:true,imageRead:true,imageLabels:true,modules:['coding','email','chat','reader','ai'],ai:${JSON.stringify(aiEngines.map(engine => engine.id))},
     chatFeatures:{transcribe:true,translate:true},readerEngines:{text:true,marker:true,claude:true,codex:true},readerArchive:true,readerPage:true,readerDelete:true,readerFiles:true,
-    readerPdfEngines:['local','text','ask','claude','codex'],readerCloudProxy:{proxy:null,from:'none'},readerExport:true,chatShare:true}),
+    readerPdfEngines:['local','text','ask','claude','codex'],readerCloudProxy:{proxy:null,from:'none'},readerExport:true,chatShare:true,chatSort:['recent','unread']}),
   ai:{
     engines:async()=>({engines:aiSettings.engines}),
     settings:async()=>aiSettings,
@@ -403,7 +403,9 @@ export const api={
   },
   chat:{
     networks:async()=>['Signal','Telegram','WhatsApp'],
-    list:async(picks,page)=>({items:page?[]:${JSON.stringify(chats)},hasMore:false,unread:2,total:${chats.length},totalExact:true}),
+    // Unread first (2026-12-02): sorted as the bridge sorts (unread first, each part newest first).
+    list:async(picks,page,size,sort)=>{const rows=${JSON.stringify(chats)};if(sort==='unread')rows.sort((a,b)=>Number(b.unread)-Number(a.unread)||b.date-a.date);
+      return {items:page?[]:rows,hasMore:false,unread:2,total:rows.length,totalExact:true};},
     pdf:async()=>{throw new Error('Store preview: adding is disabled.');},
     messages:async id=>({messages:${JSON.stringify(chatMessages)}[id]||[{id:'x1',own:false,from:'Fixture sender',date:${now},text:'The sample schedule is ready for review.'}]}),
     translate:async(chatId,ids)=>({items:ids.map(id=>id==='s2'?{id,textLines:${JSON.stringify(siteLines)}}:{id,textLines:null})}),

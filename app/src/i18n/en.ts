@@ -674,6 +674,11 @@ export const en = {
   shotCopy: 'Copy picture',
   shotCopied: 'Picture copied. Paste it where you want it.',
   shotCopyFailed: 'The picture cannot be copied here.',
+  // Sort (2026-12-02): Messaging 'Unread first' (app/src/sort.ts).
+  sortToggle: 'Sort: {0}',
+  sortLabel: 'Sort',
+  sortRecent: 'Recent',
+  sortUnread: 'Unread first',
 };
 
 export type Key = keyof typeof en;
