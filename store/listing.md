@@ -1,5 +1,5 @@
 # Even Hub listing — Orca Glass
-Updated: 2026-11-30
+Updated: 2026-12-02
 
 ## Current status
 
@@ -74,8 +74,10 @@ PC origin/self-service limitation remains in the current manifest and descriptio
 ## Profile
 
 - Package ID: `com.eugene8080.orcaglass`
-- App name: **Orca Glass**
-- Tagline: **Read your Orca sessions. Speak your next step.**
+- App name: **HUD Desk** (formerly Orca Glass; portal name since 2026-11-27)
+- Tagline: **Code Email Message Read AI. Heads up, Hands free.** (Eugene, 2026-12-02, for the next beta
+  submission; before: 'Agents, inbox, chats. Heads up, hands free.' from 2026-11-27, and 'Read your Orca
+  sessions. Speak your next step.' before that)
 - Description: [exact portal text](description.txt), under 2,000 characters.
 - Windows source/setup: https://github.com/eugene8080/hud-desk
 - Chosen creator: Quiet Signal (Personal Information now complete in portal).
@@ -281,6 +283,8 @@ spinner on its L frame, and the GitHub README.
   Publish to hub and SUBMITTED for review (portal: Submitted Nov 30, 2026 6:56 PM portal time, In review / Awaiting
   review; CLI ls: 1.0.145 In Review). The portal asked for no release notes at submission (no form appeared); the
   build's own changelog is its 1.0.145 beta note. Public stays 1.0.36 until approval.
+- 2026-12-02: Eugene set the tagline 'Code Email Message Read AI. Heads up, Hands free.' and his own description
+  (store/description.txt) in the portal for the next beta submission.
 - Portal also updated 2026-11-27: name HUD Desk, tagline 'Agents, inbox, chats. Heads up, hands free.',
   icon `store/icon/hud-desk-icon.png` (ink must be exactly #F4F4F4), tags orca claude codex email chat.
 - Portal privacy attachment: left as it is; Eugene ruled 2026-11-27 "no update to privacy statement
