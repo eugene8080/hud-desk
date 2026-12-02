@@ -258,17 +258,29 @@ test('a long document goes to the share sheet as a .md file where the WebView sh
   assert.deepEqual(copied, [long.text.length]);
 });
 
+// A ClipboardItem stand-in that says it takes PNGs (Chromium's ClipboardItem.supports, 2026-12-02).
+function PngItem(items) { this.items = items; }
+PngItem.supports = type => type === 'image/png';
+
 test('the diagnostic line says what the WebView offers and what the last try did', () => {
   const none = share.shareSupport({}, {}, () => { throw new Error('no File'); });
-  assert.deepEqual({ ...none }, { text: false, files: false, clipboard: false, command: false });
-  assert.equal(share.shareDiagLine(none), 'Sharing: Web Share text no, files no; clipboard no; copy command no.');
-  const all = share.shareSupport({ share: async () => {}, canShare: () => true, clipboard: { writeText: async () => {} } }, { queryCommandSupported: () => true },
-    (parts, name, type) => ({ parts, name, type }));
-  assert.deepEqual({ ...all }, { text: true, files: true, clipboard: true, command: true });
+  assert.deepEqual({ ...none }, { text: false, files: false, clipboard: false, image: false, command: false });
+  assert.equal(share.shareDiagLine(none), 'Sharing: Web Share text no, files no; clipboard text no, picture no; copy command no.');
+  const all = share.shareSupport({ share: async () => {}, canShare: () => true, clipboard: { writeText: async () => {}, write: async () => {} } }, { queryCommandSupported: () => true },
+    (parts, name, type) => ({ parts, name, type }), PngItem);
+  assert.deepEqual({ ...all }, { text: true, files: true, clipboard: true, image: true, command: true });
   assert.equal(share.shareDiagLine(all, { what: 'picture', result: 'pc' }),
-    'Sharing: Web Share text yes, files yes; clipboard yes; copy command yes. Last (picture): saved on the PC.');
+    'Sharing: Web Share text yes, files yes; clipboard text yes, picture yes; copy command yes. Last (picture): saved on the PC.');
+  assert.match(share.shareDiagLine(all, { what: 'document', result: 'chat' }), /Last \(document\): sent to a chat\.$/);
   // share without canShare: text only (a file cannot be checked first).
-  assert.deepEqual({ ...share.shareSupport({ share: async () => {} }, {}, (p, n, t) => ({ p, n, t })) }, { text: true, files: false, clipboard: false, command: false });
+  assert.deepEqual({ ...share.shareSupport({ share: async () => {} }, {}, (p, n, t) => ({ p, n, t })) }, { text: true, files: false, clipboard: false, image: false, command: false });
+  // A picture on the clipboard (2026-12-02): only where ClipboardItem.supports('image/png') says yes.
+  const write = { clipboard: { write: async () => {} } };
+  assert.equal(share.shareSupport(write, {}, undefined, PngItem).image, true);
+  assert.equal(share.shareSupport(write, {}, undefined, function ClipboardItem() {}).image, false, 'no supports(): not trusted');
+  assert.equal(share.shareSupport(write, {}, undefined, Object.assign(function ClipboardItem() {}, { supports: () => false })).image, false);
+  assert.equal(share.shareSupport({ clipboard: {} }, {}, undefined, PngItem).image, false, 'no clipboard.write');
+  assert.equal(share.shareSupport(write, {}, undefined, undefined).image, false, 'no ClipboardItem');
 });
 
 // ---- The glasses picture (app/src/glasses-shot.ts) ---------------------------------------------------------
@@ -347,7 +359,7 @@ test('the picture file name is the phone time', () => {
 
 // ---- The phone page (app/src/phone.ts in linkedom) ----------------------------------------------------------
 
-function phoneModule(document, navigator) {
+function phoneModule(document, navigator, clipboardItem) {
   const canvas = { createElement: () => ({ getContext: () => ({ font: '', measureText: value => ({ width: value.length * 10 }) }) }) };
   const text = load('text.ts', { TextEncoder });
   const list = load('session-list.ts', { __APP_VERSION__: '1.0.153', TextEncoder, document: canvas, require: name => (name === './i18n' ? i18n : text) });
@@ -361,10 +373,14 @@ function phoneModule(document, navigator) {
     './reader-module': load('reader-module.ts', { TextEncoder, require: name => ({ './i18n': i18n, './api': api, './chat': chat, './session-list': list })[name] }),
     './reader-send': load('reader-send.ts', { document, navigator: {}, require: () => i18n }),
     './reader-folder': load('reader-folder.ts', { document, navigator, require: () => i18n }),
-    './share': share,
+    './share': clipboardItem ? load('share.ts', { require: () => i18n, File, Blob, ClipboardItem: clipboardItem }) : share,
     './ai-chat': load('ai-chat.ts', { require: () => i18n }),
     './pick-rows': load('pick-rows.ts', { document }),
   };
+  const chatShare = load('chat-share.ts', { require: name => ({ './i18n': i18n, './share': share })[name] });
+  modules['./chat-share'] = chatShare;
+  modules['./phone-chat'] = load('phone-chat.ts', { document, require: name => ({ './i18n': i18n, './chat': chat, './chat-share': chatShare,
+    './compose': load('compose.ts', { require: () => i18n }) })[name] });
   return load('phone.ts', { document, navigator, window: document.defaultView, TextEncoder, Blob, URL, File, btoa,
     HTMLInputElement: document.defaultView.HTMLInputElement,
     setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0,
@@ -377,7 +393,7 @@ const docs = [
 ];
 const TEXTS = { journal: { title: 'Keeping a field journal', text: 'A field journal is a plain notebook.', url: 'https://example.org/field-journal' } };
 
-function page({ navigator = {}, extra = {}, prefs = {}, module = 'reader', execCopy = false } = {}) {
+function page({ navigator = {}, extra = {}, prefs = {}, module = 'reader', execCopy = false, clipboardItem } = {}) {
   const { document } = parseHTML(INDEX);
   for (const id of ['reader-folder-sheet', 'shot-sheet']) {
     const sheet = document.getElementById(id);
@@ -423,7 +439,7 @@ function page({ navigator = {}, extra = {}, prefs = {}, module = 'reader', execC
     mailAccounts: async () => [],
     ...extra,
   }, { get: (target, key) => (key in target ? target[key] : () => undefined) });
-  const phone = phoneModule(document, navigator).createPhone(deps);
+  const phone = phoneModule(document, navigator, clipboardItem).createPhone(deps);
   phone.connection({ state: 'connected', ms: 10 });
   const click = node => node.dispatchEvent(new document.defaultView.Event('click'));
   const row = title => [...document.querySelectorAll('#docs-list .doc')].find(r => r.querySelector('.doc-title')?.textContent === title);
@@ -536,7 +552,7 @@ test('phone: Save on the PC sends the shared text and shows the saved path with 
   assert.equal(old.button(old.row('Keeping a field journal').querySelector('.share-panel'), 'Save on the PC').hidden, true);
 });
 
-test('phone: the glasses picture warns before sharing mail, chats or sessions; shares the PNG as a file, else to long-press; Save on the PC', async () => {
+test('phone: the glasses picture warns before sharing mail, chats or sessions; shares the PNG as a file where it can; Save on the PC', async () => {
   const shared = [];
   const files = { share: async data => { shared.push(data); }, canShare: data => !!data.files || !!data.text };
   const p = page({ navigator: files, module: 'email' });
@@ -545,7 +561,9 @@ test('phone: the glasses picture warns before sharing mail, chats or sessions; s
   assert.equal(p.$('shot-sheet').open, true);
   assert.equal(p.$('shot-private').hidden, false, 'Email on the glasses: the warning');
   assert.equal(p.$('shot-share').hidden, false);
-  assert.equal(p.$('shot-hold').hidden, true);
+  assert.equal(p.$('shot-hold'), null, 'no long-press hint: the Even WebView has no long-press save');
+  assert.equal(p.$('shot-copy').hidden, true, 'no clipboard for pictures here');
+  assert.equal(p.$('shot-chat').hidden, true, 'no Messaging send from this bridge');
   assert.match(p.$('shot-image').getAttribute('src'), /^blob:/);
   p.click(p.$('shot-share'));
   await settle();
@@ -561,13 +579,22 @@ test('phone: the glasses picture warns before sharing mail, chats or sessions; s
   p.click(p.$('shot-close'));
   assert.equal(p.$('shot-sheet').open, false);
   assert.equal(p.$('shot-image').getAttribute('src'), null);
-  // The Reader on the glasses: no warning. No file sharing: the picture to long-press, no Share button.
+  // The Reader on the glasses: no warning. No file sharing: no Share button; Save on the PC stays.
   const r = page({ navigator: { share: async () => {}, canShare: data => !data.files }, module: 'reader' });
   r.click(r.$('glasses-share'));
   await settle();
   assert.equal(r.$('shot-private').hidden, true);
   assert.equal(r.$('shot-share').hidden, true);
-  assert.equal(r.$('shot-hold').hidden, false);
+  assert.equal(r.$('shot-save').hidden, false);
+  // The share sheet that refuses after saying it could: the button goes, the reason shows.
+  const refusing = page({ navigator: { share: async () => { throw Object.assign(new Error('no'), { name: 'NotAllowedError' }); }, canShare: () => true }, module: 'reader' });
+  refusing.click(refusing.$('glasses-share'));
+  await settle();
+  refusing.click(refusing.$('shot-share'));
+  await settle();
+  assert.equal(refusing.$('shot-share').hidden, true);
+  assert.equal(refusing.$('shot-status').textContent, 'Could not share: failed');
+  assert.match(refusing.$('share-diag').textContent, /Last \(picture\): share sheet: refused\./);
   // The glasses show nothing yet.
   const empty = page({ module: 'reader', extra: { glassesPicture: async () => null } });
   empty.click(empty.$('glasses-share'));
@@ -616,4 +643,195 @@ test('phone Settings: the export folder with Copy and Change; a folder in the Re
   noMail.click(noMail.$('tab-settings'));
   await settle();
   assert.equal(noMail.$('mail-signature-row').hidden, true);
+});
+
+// ---- Copy picture and Send to a chat on the phone (Eugene, 2026-12-02) ----------------------------------------
+test('phone: Copy picture is offered only where the clipboard takes a PNG; a refusal takes the button away', async () => {
+  const written = [];
+  const p = page({ navigator: { clipboard: { write: async items => { written.push(items); } } }, clipboardItem: PngItem, module: 'reader' });
+  p.click(p.$('glasses-share'));
+  await settle();
+  assert.equal(p.$('shot-copy').hidden, false);
+  p.click(p.$('shot-copy'));
+  await settle();
+  assert.equal(written.length, 1);
+  assert.equal(written[0].length, 1);
+  const blob = written[0][0].items['image/png'];
+  assert.equal(blob.type, 'image/png');
+  assert.equal(blob.size, PNG.length);
+  assert.equal(p.$('shot-status').textContent, 'Picture copied. Paste it where you want it.');
+  assert.match(p.$('share-diag').textContent, /picture yes; .* Last \(picture\): picture copied \(Clipboard API\)\./);
+  // The WebView refuses it all the same: the button goes, with the reason.
+  const r = page({ navigator: { clipboard: { write: async () => { throw new Error('NotAllowedError'); } } }, clipboardItem: PngItem, module: 'reader' });
+  r.click(r.$('glasses-share'));
+  await settle();
+  r.click(r.$('shot-copy'));
+  await settle();
+  assert.equal(r.$('shot-copy').hidden, true);
+  assert.equal(r.$('shot-status').textContent, 'The picture cannot be copied here.');
+  assert.match(r.$('share-diag').textContent, /Last \(picture\): picture copy refused\./);
+  // A ClipboardItem that cannot say it takes PNGs: not offered.
+  const old = page({ navigator: { clipboard: { write: async () => {} } }, clipboardItem: function ClipboardItem() {}, module: 'reader' });
+  old.click(old.$('glasses-share'));
+  await settle();
+  assert.equal(old.$('shot-copy').hidden, true);
+});
+
+const CHATS = [
+  { id: 'c1', title: 'Riverly', network: 'WhatsApp', date: Date.now() - 60_000, unread: true, unreadCount: 2 },
+  { id: 'c2', title: 'Harbour Office', network: 'Signal', date: Date.now() - 3_600_000, unread: false },
+  { id: 'c3', title: 'Announcements', network: 'Signal', date: Date.now() - 7_200_000, unread: false, readOnly: true },
+];
+// The phone's Send to a chat deps: recent chats by page, a document's share source, the two sends (recorded;
+// `failures` are thrown in turn by the sends).
+function chatDeps({ pages = [CHATS], source, failures = [] } = {}) {
+  const calls = { pages: [], sources: [], docs: [], pictures: [] };
+  const deps = {
+    chatShareOffered: () => true,
+    recentChats: async n => { calls.pages.push(n); return { items: (pages[n] ?? []).map(chat => ({ ...chat })), hasMore: n + 1 < pages.length, unread: 0 }; },
+    shareSource: async id => { calls.sources.push(id); return source ?? { ok: true, id, title: TEXTS[id].title, url: TEXTS[id].url }; },
+    sendDocToChat: async (chat, readerId, text, sendId) => { calls.docs.push({ chat: chat.id, readerId, text, sendId }); if (failures.length) throw new Error(failures.shift()); },
+    sendPictureToChat: async (chat, png, name, sendId) => { calls.pictures.push({ chat: chat.id, size: png.length, name, sendId }); if (failures.length) throw new Error(failures.shift()); },
+  };
+  return { calls, deps };
+}
+
+test('phone: Send to a chat from the glasses picture: the recent chats with search and More, the review, one send', async () => {
+  const { calls, deps } = chatDeps({ pages: [CHATS.slice(0, 2), CHATS.slice(2)] });
+  const p = page({ module: 'reader', extra: deps });
+  p.click(p.$('glasses-share'));
+  await settle();
+  assert.equal(p.$('shot-chat').hidden, false);
+  p.click(p.$('shot-chat'));
+  await settle();
+  const host = p.$('shot-send');
+  const rows = () => [...host.querySelectorAll('.glist-row')];
+  const names = () => rows().map(row => row.getAttribute('aria-label'));
+  assert.deepEqual(names(), ['Riverly [WhatsApp]', 'Harbour Office [Signal]']);
+  assert.match(rows()[0].textContent, /^\/Riverly\{2\}\[\d\d:\d\d\|WhatsApp\]$/, 'the Chats card\'s row: mark, title, {N}, [time|network]');
+  // More chats: the next page of the bridge's list; none after it.
+  p.click(p.button(host, 'More chats'));
+  await settle();
+  assert.deepEqual(calls.pages, [0, 1]);
+  assert.deepEqual(names(), ['Riverly [WhatsApp]', 'Harbour Office [Signal]', 'Announcements [Signal] · Read-only chat']);
+  assert.equal(p.button(host, 'More chats').hidden, true);
+  // Search: every word, in the title or the network, case and accents ignored.
+  const search = host.querySelector('input[type="search"]');
+  const type = value => { search.value = value; search.dispatchEvent(new p.document.defaultView.Event('input')); };
+  type('HARB');
+  assert.deepEqual(names(), ['Harbour Office [Signal]']);
+  type('signal ann');
+  assert.deepEqual(names(), ['Announcements [Signal] · Read-only chat']);
+  p.click(rows()[0]);
+  await settle();
+  assert.match(host.textContent, /This chat is read-only: pick another\./);
+  assert.equal(host.querySelector('.chat-send-to'), null, 'no review for a read-only chat');
+  type('nothing like it');
+  assert.match(host.textContent, /No chat matches\./);
+  type('rivérly');
+  p.click(rows()[0]);
+  await settle();
+  // The review: who, no message text (the picture goes alone), the file with its size.
+  assert.equal(host.querySelector('.chat-send-to').textContent, 'To: Riverly [WhatsApp]');
+  assert.equal(host.querySelector('.chat-send-message').hidden, true);
+  assert.match(host.textContent, new RegExp(`Attached: HUD Desk glasses 2026-12-01 14-05\\.png \\(${PNG.length} B\\)`));
+  const send = p.button(host, 'Send');
+  p.click(send);
+  p.click(send); // a second tap while it is sent: ignored
+  await settle();
+  assert.equal(calls.pictures.length, 1);
+  assert.deepEqual({ ...calls.pictures[0], sendId: undefined }, { chat: 'c1', size: PNG.length, name: 'HUD Desk glasses 2026-12-01 14-05', sendId: undefined });
+  assert.match(calls.pictures[0].sendId, /^og-/);
+  assert.match(host.textContent, /Sent to Riverly \[WhatsApp\]\./);
+  assert.equal(send.hidden, true);
+  assert.match(p.$('share-diag').textContent, /Last \(picture\): sent to a chat\./);
+  p.click(p.button(host, 'Close'));
+  assert.equal(host.children.length, 0);
+  // A bridge without Messaging sends: no button.
+  const none = page({ module: 'reader' });
+  none.click(none.$('glasses-share'));
+  await settle();
+  assert.equal(none.$('shot-chat').hidden, true);
+});
+
+test('phone: a document goes to a chat as its reviewed message; the bridge attaches the file; a failure keeps the send id; no retry after no answer', async () => {
+  const { calls, deps } = chatDeps({ failures: ['beeper-request'] });
+  const p = page({ navigator: {}, extra: deps });
+  await settle();
+  p.click(p.button(p.row('Keeping a field journal'), 'Share'));
+  await settle();
+  const panel = () => p.row('Keeping a field journal').querySelector('.share-panel');
+  p.click(p.button(panel(), 'Send to a chat'));
+  await settle();
+  p.click(panel().querySelector('.glist-row'));
+  await settle();
+  const message = 'Keeping a field journal\nhttps://example.org/field-journal\n\nConverted on Even G2 with HUD Desk · https://eugene8080.github.io/hud-desk/';
+  assert.equal(panel().querySelector('.chat-send-to').textContent, 'To: Riverly [WhatsApp]');
+  assert.equal(panel().querySelector('.chat-send-message').textContent, message);
+  assert.equal(panel().querySelector('.chat-send-message').hidden, false);
+  assert.deepEqual(calls.sources, ['journal']);
+  // Refused: the reason, and Send tries again under the same send id.
+  p.click(p.button(panel(), 'Send'));
+  await settle();
+  assert.match(panel().textContent, /Not sent: beeper-request/);
+  assert.match(p.$('share-diag').textContent, /Last \(document\): Send to a chat failed\./);
+  p.click(p.button(panel(), 'Send'));
+  await settle();
+  assert.equal(calls.docs.length, 2);
+  assert.deepEqual({ ...calls.docs[0], sendId: undefined }, { chat: 'c1', readerId: 'journal', text: message, sendId: undefined });
+  assert.equal(calls.docs[1].sendId, calls.docs[0].sendId);
+  assert.match(panel().textContent, /Sent to Riverly \[WhatsApp\]\./);
+  // The footer switch off, Other chat: the next review's message has no HUD Desk line.
+  const box = panel().querySelector('input[role="switch"]');
+  box.checked = false;
+  box.dispatchEvent(new p.document.defaultView.Event('change'));
+  p.click(p.button(panel(), 'Send to a chat'));
+  await settle();
+  p.click(panel().querySelectorAll('.glist-row')[1]);
+  await settle();
+  assert.equal(panel().querySelector('.chat-send-message').textContent, 'Keeping a field journal\nhttps://example.org/field-journal');
+  assert.equal(panel().querySelector('.chat-send-to').textContent, 'To: Harbour Office [Signal]');
+
+  // A document with a file: the review names it; no answer from Beeper offers no retry.
+  const file = chatDeps({ source: { ok: true, id: 'journal', title: 'Keeping a field journal', file: { name: 'Keeping a field journal.md', type: 'text/markdown', size: 1234 } },
+    failures: ['delivery uncertain'] });
+  const q = page({ navigator: {}, extra: file.deps });
+  await settle();
+  q.click(q.button(q.row('Keeping a field journal'), 'Share'));
+  await settle();
+  const qpanel = () => q.row('Keeping a field journal').querySelector('.share-panel');
+  q.click(q.button(qpanel(), 'Send to a chat'));
+  await settle();
+  q.click(qpanel().querySelector('.glist-row'));
+  await settle();
+  assert.match(qpanel().textContent, /Attached: Keeping a field journal\.md \(1\.2 kB\)/);
+  q.click(q.button(qpanel(), 'Send'));
+  await settle();
+  assert.match(qpanel().textContent, /No answer from Beeper: it may have been sent\./);
+  assert.equal(q.button(qpanel(), 'Send').hidden, true);
+  // Not offered by a bridge without Messaging sends.
+  const none = page({ navigator: {} });
+  await settle();
+  none.click(none.button(none.row('Keeping a field journal'), 'Share'));
+  await settle();
+  assert.equal(none.button(none.row('Keeping a field journal').querySelector('.share-panel'), 'Send to a chat').hidden, true);
+});
+
+// ---- The message helpers (app/src/chat-share.ts) -------------------------------------------------------------
+const chatShare = load('chat-share.ts', { require: name => ({ './i18n': i18n, './share': share })[name] });
+test('chat-share helpers: the message, the review text, sizes, the search, the error words', () => {
+  assert.equal(chatShare.chatShareText({ title: '  Tidal\n gardens ', url: 'https://example.org/a' }, false), 'Tidal gardens\nhttps://example.org/a');
+  assert.equal(chatShare.chatShareText({ title: 'Packing list' }, true), 'Packing list\n\nConverted on Even G2 with HUD Desk · https://eugene8080.github.io/hud-desk/');
+  assert.equal(chatShare.chatShareReview({ title: 'Riverly', network: 'WhatsApp' }, 'Packing list', { name: 'Packing list.md', size: 834 }),
+    'To: Riverly [WhatsApp]\n\nPacking list\n\nAttached: Packing list.md (834 B)');
+  assert.equal(chatShare.chatShareReview({ title: '', network: '' }, ''), 'To: Chat');
+  assert.deepEqual([0, 999, 1000, 12_345, 1_234_567, 25_000_000, 3e9].map(chatShare.fileSize), ['0 B', '999 B', '1 kB', '12 kB', '1.2 MB', '25 MB', '3 GB']);
+  const items = [{ title: 'Café Rive', network: 'WhatsApp' }, { title: 'Harbour', network: 'Signal' }];
+  assert.deepEqual(chatShare.matchChats(items, ' cafe  WHATS ').map(item => item.title), ['Café Rive']);
+  assert.deepEqual(chatShare.matchChats(items, '').length, 2);
+  assert.equal(chatShare.chatShareError('chat-read-only'), 'This chat is read-only: pick another.');
+  assert.equal(chatShare.chatShareError('delivery uncertain'), 'No answer from Beeper: it may have been sent. Check the chat before you send it again.');
+  assert.equal(chatShare.chatShareError('file not available'), 'The document’s file is no longer on the PC.');
+  assert.equal(chatShare.chatShareError('Delivery uncertain. Reopen the thread before sending again.'), 'Not sent: Delivery uncertain. Reopen the thread before sending again.',
+    'the phone\'s own lost answer is safe to retry: the bridge remembers the send id');
 });

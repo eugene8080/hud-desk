@@ -144,7 +144,9 @@ function menuLabels() {
     t('readerConvertMenu'), t('readerDelete'), ...reader.PDF_SETTINGS.map(setting => reader.pdfSettingMenuLabel(setting)),
     reader.linkActionLabel('refetch'), reader.linkActionLabel('archive'),
     // A Chat or Email page with PDFs (2026-11-30).
-    t('readerOpenPdf'), t('aiAsk'), t('aiOpenItem')];
+    t('readerOpenPdf'), t('aiAsk'), t('aiOpenItem'),
+    // A Reader document's Send to a chat… (2026-12-02).
+    t('shareToChatMenu')];
 }
 
 test('every long-press menu row fits the glasses menu (210 px, 32 bytes) in every language', () => {
@@ -559,7 +561,10 @@ test('pixel-drawn strings in every language draw from the pixel fonts, without t
     'mailUnstarred', 'mailUndone', 'mailNothingToUndo', 'mailActionFailed', 'conversationHistory', 'terminalOnly', 'noOlderOutput',
     'sending', 'inputSent', 'readerDocConverting', 'readerDocFailed', 'readerDocMissing', 'readerDocEmpty', 'readerPlaceNotSaved',
     // A PDF's engine in its status row (2026-11-30).
-    'readerEngineMarker', 'readerEngineTextLocal', 'readerEngineClaude', 'readerEngineCodex'];
+    'readerEngineMarker', 'readerEngineTextLocal', 'readerEngineClaude', 'readerEngineCodex',
+    // Send to a chat (2026-12-02): the picker's row 0 and note, the review page in the menu font.
+    'shareToChatHead', 'shareReadOnlyShort', 'shareTo', 'shareAttached', 'shareReviewHint', 'shareRetryHint', 'shareBackHint',
+    'shareNotSent', 'shareUncertain', 'shareFileGone', 'shareFooter', 'chatUnavailable'];
   const pages = d => [
     // [what, font for this reader font, text]
     ...readerKeys.map(key => [key, f => f, d[key]]),
@@ -582,6 +587,40 @@ test('pixel-drawn strings in every language draw from the pixel fonts, without t
       if (missing.length) problems.push(`${lang} ${what} in ${font}: ${missing.join('')}`);
     }
   }));
+  assert.deepEqual(problems, []);
+});
+
+// Send to a chat (2026-12-02): the picker's row 0 ('[Send to a chat]' left, the range or the read-only note
+// right, main.ts chatSharePicker) and the review page's instruction row, in native text and in every pixel menu
+// font (fine-text.ts fineListBase draws row 0's button from titleX and the range right-aligned).
+test('Send to a chat: row 0 with its range or note, and the review instructions, fit in every language and menu font', () => {
+  const problems = [], expect = (ok, message) => { if (!ok) problems.push(message); };
+  const rightEnd = list.MENU_COUNT.xPosition + list.MENU_COUNT.width - 6;
+  for (const lang of LANGS) inLang(lang, () => {
+    const head = list.moduleButton(t('shareToChatHead'));
+    // A first page while counting, Eugene's 1,040 chats (first and last page), a list of 9,999, page 16 of many.
+    const rights = [list.rangeLabel(0, 8), list.rangeLabel(0, 8, 1040), list.rangeLabel(1032, 8, 1040), list.rangeLabel(9984, 8, 9999),
+      list.rangeLabel(120, 8), t('shareReadOnlyShort')];
+    for (const right of rights) {
+      expect(within('share row 0', lang, `${head} ${right}`, list.MENU_HEAD.xPosition + w(head) + w(' ') + w(right), rightEnd),
+        `${lang}: '${head}' meets '${right}' in native text`);
+      for (const font of fine.FINE_FONTS) {
+        const L = fine.fineListLayout(font), px = text => fine.fineCells(text, font) * fine.unitOf(font);
+        expect(L.titleX + px(head) + 2 * L.space <= L.right - px(right), `${lang} ${font}: '${head}' meets '${right}'`);
+      }
+    }
+    // The long-press row: the official simulator's menu cut 'An einen Chat senden…' (209 px by this measure,
+    // inside the 210 px rule) to 'An einen Chat send…' (2026-12-02); this new row stays at 180 px or less.
+    const row = t('shareToChatMenu');
+    expect(w(row) <= 180, `${lang}: '${row}' is ${w(row)} px (the simulator's menu cuts near 190)`);
+    for (const hint of [t('shareReviewHint'), t('shareRetryHint'), t('shareBackHint'), t('sending')]) {
+      expect(within('one-row hint', lang, hint, w(hint), HINT_ROW), `${lang}: '${hint}' is ${w(hint)} px`);
+      for (const font of fine.FINE_FONTS) {
+        const room = fine.fineLayout(font).columns - fine.fineCells(' ', font);
+        expect(fine.fineCells(hint, font) <= room, `${lang} ${font}: '${hint}' past the status row`);
+      }
+    }
+  });
   assert.deepEqual(problems, []);
 });
 

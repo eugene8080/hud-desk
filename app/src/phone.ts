@@ -12,9 +12,11 @@ import { chatTime } from './chat';
 import { docActionLabel as actionLabel, docAsksFirst as asksFirst, readerKindLabel, readerTitle, choiceLabel, isConvertEngine, pdfEngineLabel, pdfSettingLabel, pdfSettingNote, cloudProxyLine, deleteFileNote, type DocAction, type LinkAction } from './reader-module';
 import { createSendPages } from './reader-send';
 import { createReaderFolder, FOLDER_ISSUES } from './reader-folder';
-import { copyText, openShareSheet, shareDiagLine, shareDocument, shareDocumentText, shareSupport, SHARE_FOOTER_KEY, SITE_URL, type ShareResult } from './share';
+import { copyPicture, copyText, openShareSheet, shareDiagLine, shareDocument, shareDocumentText, shareSupport, SHARE_FOOTER_KEY, SITE_URL, type ShareResult } from './share';
+import { chatShareText } from './chat-share';
+import { sendToChatView } from './phone-chat';
 import { aiEngineName, aiError } from './ai-chat';
-import type { AiCatalog, AiCatalogModel, AiEngine, AiEngineId, AiSettings, AiSummary, MailAccount, ReaderExported, ReaderExportFolder, ReaderExportSettings } from './api';
+import type { AiCatalog, AiCatalogModel, AiEngine, AiEngineId, AiSettings, AiSummary, ChatItem, ChatPage, MailAccount, ReaderExported, ReaderExportFolder, ReaderExportSettings, ReaderShareSource } from './api';
 import { syncPickRows, watchPickRows } from './pick-rows';
 
 export type Connection =
@@ -130,6 +132,14 @@ export type PhoneDeps = {
   // session or AI chat text (the sheet warns before sharing).
   glassesPicture(): Promise<{ png: Uint8Array; name: string } | null>;
   glassesPrivate(): boolean;
+  // Send to a chat (2026-12-02; capabilities.chatShare, Messaging offered): the recent chats for the picker
+  // (newest first, every network), what a document's message carries (its link, else the file the bridge
+  // attaches), and the two sends: a document (the bridge reads its file itself) and the glasses picture.
+  chatShareOffered(): boolean;
+  recentChats(page: number): Promise<ChatPage>;
+  shareSource(id: string): Promise<ReaderShareSource>;
+  sendDocToChat(chat: ChatItem, readerId: string, text: string, sendId: string): Promise<void>;
+  sendPictureToChat(chat: ChatItem, png: Uint8Array, name: string, sendId: string): Promise<void>;
   // The optional mail signature (2026-12-01; off by default), added to mail drafts at review (main.ts).
   mailSignature(): boolean;
   setMailSignature(on: boolean): Promise<void>;
@@ -349,11 +359,18 @@ export function createPhone(deps: PhoneDeps) {
     for (let at = 0; at < png.length; at += 0x8000) binary += String.fromCharCode(...png.subarray(at, at + 0x8000));
     return `data:image/png;base64,${btoa(binary)}`;
   }
+  // The sheet shows only what works here (Eugene, 2026-12-02, beta 1.0.153: "It says long press the picture
+  // to save it ... But it doesn't do anything when I do that"; the Even WebView offers no long-press save,
+  // and the Even Hub SDK has no share, save or open-URL call): Share… where the WebView can share a file,
+  // Copy picture where it can put a PNG on the clipboard, Send to a chat where the bridge has Messaging,
+  // and Save on the PC. A button the WebView refuses all the same is taken away, with the reason.
+  const SHOT_BUTTONS = ['shot-share', 'shot-copy', 'shot-chat', 'shot-save'] as const;
   function closeShot() {
     shotRequest++;
     if (shot?.url.startsWith('blob:') && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(shot.url);
     shot = null;
     shotImage.removeAttribute('src');
+    byId('shot-send').replaceChildren();
     if (shotSheet.open) shotSheet.close();
   }
   async function openShot() {
@@ -362,17 +379,18 @@ export function createPhone(deps: PhoneDeps) {
     const can = support();
     shotStatus.textContent = tr('sharePreparing');
     byId('shot-saved').hidden = true;
+    byId('shot-send').replaceChildren();
     byId('shot-private').hidden = !deps.glassesPrivate();
-    // Share where the WebView can share a file; else the picture alone, to long-press (unverified there).
     byId('shot-share').hidden = !can.files;
-    byId('shot-hold').hidden = can.files;
+    byId('shot-copy').hidden = !can.image;
+    byId('shot-chat').hidden = !usableNow() || !deps.chatShareOffered();
     byId('shot-save').hidden = !usableNow() || !deps.exportOffered();
     shotImage.alt = tr('shotAlt');
     shotSheet.showModal();
     try {
       const picture = await deps.glassesPicture();
       if (request !== shotRequest) return;
-      if (!picture) { shotStatus.textContent = tr('shotEmpty'); byId('shot-share').hidden = byId('shot-save').hidden = byId('shot-hold').hidden = true; return; }
+      if (!picture) { shotStatus.textContent = tr('shotEmpty'); for (const id of SHOT_BUTTONS) byId(id).hidden = true; return; }
       shot = { ...picture, url: pictureUrl(picture.png) };
       shotImage.src = shot.url;
       shotStatus.textContent = '';
@@ -395,11 +413,33 @@ export function createPhone(deps: PhoneDeps) {
       shotStatus.textContent = tr(result === 'sheet' ? 'shareShared' : 'shareCancelled');
       return;
     }
-    // The WebView said it could and then did not: the picture stays to long-press, and Save on the PC.
-    noteShare('picture', 'held');
+    // The WebView said it could and then did not: the button goes, the others stay.
+    noteShare('picture', 'failed');
     byId('shot-share').hidden = true;
-    byId('shot-hold').hidden = false;
     shotStatus.textContent = tr('shareFailed', result);
+  });
+  byId('shot-copy').addEventListener('click', async () => {
+    const picture = shot;
+    if (!picture) return;
+    const result = await copyPicture(navigator, picture.png);
+    if (shot !== picture) return;
+    noteShare('picture', result);
+    if (result === 'image-failed') byId('shot-copy').hidden = true;
+    shotStatus.textContent = tr(result === 'image' ? 'shotCopied' : 'shotCopyFailed');
+  });
+  byId('shot-chat').addEventListener('click', () => {
+    const picture = shot;
+    if (!picture) return;
+    shotStatus.textContent = '';
+    byId('shot-saved').hidden = true;
+    const host = byId('shot-send');
+    host.replaceChildren(sendToChatView({
+      chats: page => deps.recentChats(page),
+      what: async () => ({ message: '', file: { name: `${picture.name}.png`, size: picture.png.length } }),
+      send: (chat, sendId) => deps.sendPictureToChat(chat, picture.png, picture.name, sendId),
+      done: result => noteShare('picture', result),
+      close: () => host.replaceChildren(),
+    }));
   });
   byId('shot-save').addEventListener('click', async () => {
     const picture = shot;
@@ -1551,9 +1591,13 @@ export function createPhone(deps: PhoneDeps) {
     const save = el('button', 'sec', tr('shareSavePc'));
     save.type = 'button';
     save.hidden = !deps.exportOffered();
+    // Send to a chat (2026-12-02): the chat picker and its review in place of the panel's extra part.
+    const toChat = el('button', 'sec', tr('shareToChatHead'));
+    toChat.type = 'button';
+    toChat.hidden = !deps.chatShareOffered();
     const close = el('button', 'sec', tr('shareClose'));
     close.type = 'button';
-    buttons.append(share, save, close);
+    buttons.append(share, toChat, save, close);
     const text = async () => {
       let read: { title: string; text: string; url?: string };
       try { read = await state.doc; }
@@ -1598,6 +1642,24 @@ export function createPhone(deps: PhoneDeps) {
         noteShare('document', 'pc-failed');
         status.textContent = saveFailure(e);
       } finally { state.busy = false; }
+    });
+    toChat.addEventListener('click', () => {
+      if (state.busy) return;
+      status.textContent = '';
+      // The message as reviewed: the footer switch's state when the chat is picked; the bridge attaches the
+      // document's file itself (shareSource says which), so nothing but the text leaves the phone.
+      let message = '';
+      extra.replaceChildren(sendToChatView({
+        chats: page => deps.recentChats(page),
+        what: async () => {
+          const source = await deps.shareSource(id);
+          message = chatShareText({ ...source, title: source.title || readerTitle(item) }, box.checked);
+          return { message, file: source.file };
+        },
+        send: (chat, sendId) => deps.sendDocToChat(chat, id, message, sendId),
+        done: result => noteShare('document', result),
+        close: () => extra.replaceChildren(),
+      }));
     });
     close.addEventListener('click', () => { if (sharing === state) sharing = null; renderDocs(); });
     node.append(label, line, buttons, status, extra);

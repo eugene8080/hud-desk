@@ -8,6 +8,13 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
+- [ ] **Send to a chat (Eugene, 2026-12-02, on beta 1.0.153).** BUILT on branch `eugene8080/share-to-chat` (worker
+  share-to-chat, task task_5474cfc25c78), not merged: a Reader document from the glasses' long-press menu or the
+  phone's share panel, and the glasses picture from the phone, to one Messaging chat through Beeper, reviewed first,
+  sent once per send id; the picture sheet shows only options that work (no long-press hint; Copy picture only where
+  the clipboard takes a PNG). See [Send to a chat](docs/reader.md#send-to-a-chat-2026-12-02). Open: merge, beta, a
+  bridge restart (new routes and Beeper allowlist shapes), Eugene's first real send (no real Beeper send was made).
+
 - [x] **Email after leaving Demo (2026-12-01):** Isolate Demo preferences, recover retired mailbox and
   label filters, and prune retired Messaging and Coding filters. Verified with synthetic bridge and
   controller fixtures. Coordinator owns the beta rollout and bridge restart.

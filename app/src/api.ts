@@ -201,6 +201,9 @@ export type ReaderDocument = { ok?: boolean; id: string; title: string; text: st
 export type ReaderExportFolder = { path: string; source: 'phone' | 'config' | 'default'; exists: boolean };
 export type ReaderExportSettings = { ok?: boolean; folder: ReaderExportFolder };
 export type ReaderExported = { ok: boolean; path: string; name: string; folder: string };
+// Send to a chat (2026-12-02): a document's link (web articles), else the file that goes with its message.
+export type ReaderShareFile = { name: string; type: string; size: number };
+export type ReaderShareSource = { ok?: boolean; id: string; title: string; url?: string; file?: ReaderShareFile };
 // marker: a configured Marker that runs; claude/codex: the CLI the bridge found on the PC.
 export type ReaderEngines = { text: boolean; marker: boolean; claude: boolean; codex: boolean };
 // A file added to the Reader (2026-11-30): its document, new or (existing: true) the one it already was.
@@ -221,7 +224,7 @@ export type ReaderSettings = { ok?: boolean; pdfEngine: ReaderPdfSetting; option
   folder?: ReaderFolder; accepted?: string[] };
 
 export const api = {
-  capabilities: () => call<{ voice: boolean; modules?: string[]; ai?: AiEngineId[]; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }> }>('GET', '/api/capabilities'),
+  capabilities: () => call<{ voice: boolean; modules?: string[]; ai?: AiEngineId[]; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; chatShare?: boolean; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }> }>('GET', '/api/capabilities'),
   ai: {
     engines: () => call<{ engines: AiEngine[] }>('GET', '/api/ai/engines'),
     settings: () => call<AiSettings>('GET', '/api/ai/settings'),
@@ -259,6 +262,9 @@ export const api = {
     delete: (id: string) => call<{ ok: boolean }>('POST', '/api/reader/delete', { id }, 60000),
     // One document's list fields (2026-11-30): the app waits on it while a new PDF converts.
     item: (id: string) => call<{ ok: boolean; item: ReaderItem }>('GET', `/api/reader/item?${new URLSearchParams({ id })}`),
+    // Send to a chat (2026-12-02): what the document's message carries: a web article's link, else the
+    // file the bridge attaches (name, MIME type, bytes). No bytes travel here.
+    share: (id: string) => call<ReaderShareSource>('GET', `/api/reader/share?${new URLSearchParams({ id })}`, undefined, 20000),
     // A file from the phone (2026-11-30): PDF, text or Markdown, up to 50 MB, its bytes as the body.
     upload: (name: string, bytes: Uint8Array) => call<ReaderFileAdded>('POST', `/api/reader/upload?${new URLSearchParams({ name })}`, bytes, 600000),
     // Before Delete (an older bridge): hides the document; never deletes a file in the user's folder.
@@ -291,6 +297,13 @@ export const api = {
     // message's PDFs. The same attachment again answers with the existing document.
     pdf: (chatId: string, messageId: string, file: number) =>
       call<ReaderFileAdded>('POST', '/api/chat/pdf', { chatId, messageId, file }, 180000),
+    // Send to a chat (2026-12-02; capabilities.chatShare): a Reader document's message (text as reviewed;
+    // the bridge attaches the document's file itself, api.reader.share says which), and the glasses
+    // picture (its PNG bytes, no text). One send per sendId: a repeat returns the first answer.
+    share: (chatId: string, readerId: string, text: string, sendId: string) =>
+      call<{ ok: boolean }>('POST', '/api/chat/share', { chatId, readerId, text, sendId }, 180000),
+    shareImage: (chatId: string, png: Uint8Array, sendId: string, name: string) =>
+      call<{ ok: boolean }>('POST', `/api/chat/share-image?${new URLSearchParams({ chatId, sendId, name })}`, png, 120000),
   },
   mail: {
     accounts: () => call<MailAccount[]>('GET', '/api/mail/accounts'),

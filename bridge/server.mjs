@@ -230,6 +230,25 @@ export function createBridge({
       catch (error) { throw error instanceof ReaderError ? new BeeperError(error.code, error.status ?? 500) : error; }
     };
   }
+  // Send a Reader document to a chat (2026-12-02): { chatId, readerId, text, sendId }. The text is the
+  // message the glasses or the phone showed for review; the bridge adds the document's file itself
+  // (reader.shareSource: none for a web article, whose text carries its link; else the PDF or the
+  // Markdown), read from the library when the send runs. The phone never uploads a document.
+  if (reader && chat?.share) {
+    chat.routes['POST /api/chat/share'] = async (_query, body) => {
+      if (!body || typeof body !== 'object' || Array.isArray(body) ||
+          Object.keys(body).sort().join() !== 'chatId,readerId,sendId,text' || typeof body.readerId !== 'string') {
+        throw new BeeperError('bad request', 400);
+      }
+      const asBeeper = error => error instanceof ReaderError ? new BeeperError(error.code, error.status ?? 500) : error;
+      return chat.share({ chatId: body.chatId, sendId: body.sendId, text: body.text, file: async () => {
+        try {
+          const source = await reader.shareSource(body.readerId);
+          return source.file ? { name: source.file.name, mimeType: source.file.mimeType, bytes: await source.file.read() } : null;
+        } catch (error) { throw asBeeper(error); }
+      } });
+    };
+  }
   if (reader && mail?.pdf) {
     mail.routes['POST /api/mail/pdf'] = async (_query, body) => {
       const key = mail.pdfKey(body);
@@ -247,6 +266,9 @@ export function createBridge({
       ...(ai && { ai: aiEngines }),
       orca: await orcaAvailable(), localAgents: agents.capabilities(),
       ...(chat?.features && { chatFeatures: await chat.features() }),
+      // chatShare (2026-12-02): POST /api/chat/share-image, and POST /api/chat/share with the Reader:
+      // a document or the glasses picture sent to a chat (one message, once per sendId).
+      ...(chat?.share && { chatShare: true }),
       // readerArchive (2026-11-30): this bridge has POST /api/reader/refetch and /api/reader/archive.
       // readerPage (2026-11-30): this bridge takes pages from the 'Send to HUD Desk' bookmark.
       // readerDelete (2026-11-30): POST /api/reader/delete (the library and a folder file's Recycle Bin).
@@ -414,6 +436,11 @@ async function handlePrivate(req, res, url, module, route, token, privateHostAll
       if (!/^application\/octet-stream\b/i.test(String(req.headers['content-type'] ?? ''))) throw new ReaderError('bad request', 415);
       if (Number(req.headers['content-length']) > limit) throw new ReaderError(tooBig, 413);
       try { input = await raw(req, limit); } catch { throw new ReaderError(tooBig, 413); }
+    } else if (module === 'chat' && url.pathname === '/api/chat/share-image') {
+      // The glasses picture to a chat (2026-12-02): a PNG, up to 8 MB, as Save on the PC takes it.
+      if (!/^application\/octet-stream\b/i.test(String(req.headers['content-type'] ?? ''))) throw new BeeperError('bad request', 415);
+      if (Number(req.headers['content-length']) > MAX_EXPORT_IMAGE_BYTES) throw new BeeperError('image over 8 MB', 413);
+      try { input = await raw(req, MAX_EXPORT_IMAGE_BYTES); } catch { throw new BeeperError('image over 8 MB', 413); }
     } else if (req.method === 'POST') {
       try {
         // Pasted Reader text may be up to 2 MB (MAX_BODY_BYTES allows for JSON escaping).
