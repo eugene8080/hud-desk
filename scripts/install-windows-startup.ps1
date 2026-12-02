@@ -2,6 +2,8 @@
 param([string]$NodePath)
 
 $ErrorActionPreference = 'Stop'
+# $BridgeTaskName: the one copy of the task name (also read by setup-windows.ps1 and restart-bridge.ps1).
+. (Join-Path $PSScriptRoot 'windows-bridge.ps1')
 $userId = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 $repoRoot = Split-Path $PSScriptRoot -Parent
 $powerShellPath = (Get-Process -Id $PID).Path
@@ -18,11 +20,11 @@ $principal = New-ScheduledTaskPrincipal -UserId $userId -LogonType Interactive -
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
     -StartWhenAvailable -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) `
     -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
-Register-ScheduledTask -TaskName 'HUD Desk Bridge' -Action $action -Trigger $trigger `
+Register-ScheduledTask -TaskName $BridgeTaskName -Action $action -Trigger $trigger `
     -Principal $principal -Settings $settings `
     -Description 'Start the HUD Desk bridge at Windows sign-in and restart it after a failure.' `
     -Force | Out-Null
-$readback = Get-ScheduledTask -TaskName 'HUD Desk Bridge'
+$readback = Get-ScheduledTask -TaskName $BridgeTaskName
 if ($readback.Actions[0].Execute -ine $conhostPath -or $readback.Actions[0].Arguments -cne $arguments) {
     throw 'Task readback differs from registered headless action.'
 }

@@ -18,6 +18,7 @@ import { createImaging, ImageError, readView } from './image.mjs';
 import { relayIdentity, relayOrigin } from './relay-config.mjs';
 import { createLocalAgents, isLocalAgent, localAgentKey } from './local-agents.mjs';
 import { patientConnections } from './network.mjs';
+import { leaveOnStop } from './lifecycle.mjs';
 import { createReader, MAX_BODY_BYTES, ReaderError } from './reader.mjs';
 import { createAi, createItemContext } from './ai-chat.mjs';
 import { AiError } from './ai-engines.mjs';
@@ -516,6 +517,9 @@ async function handlePage(req, res, url, reader, privateHostAllowed) {
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   // Before any outbound call: a slow IPv4 route must not lose to a dead IPv6 one (bridge/network.mjs).
   patientConnections();
+  // Stop requests (the supervisor's IPC message or lost channel, Ctrl+C, kill) leave through process.exit so
+  // whisper-server and the chat speech worker are stopped with the server, not orphaned (bridge/lifecycle.mjs).
+  leaveOnStop();
   createBridge({ relayConfig: config.relay, startReader: true, aiOptions: {} }).listen(PORT, HOST, () => {
     console.log(`evenhub-orca bridge: http://${HOST}:${PORT}/ (pair with npm run pair)`);
     if (voiceAvailable()) warmWhisper().then(() => console.log('Local speech engine ready')).catch(e => console.error(e.message));

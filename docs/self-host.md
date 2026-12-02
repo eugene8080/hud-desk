@@ -1,6 +1,6 @@
 # Self-host HUD Desk
 
-Updated: 2026-11-27
+Updated: 2026-12-02
 
 The Node bridge and your agents run on your PC. The HUD Desk app runs inside
 Even Realities on your phone and displays sessions on your G2. Tailscale Serve
@@ -49,6 +49,72 @@ when you use HUD Desk.
   [Email setup](email-providers.md) covers Google sign-in, app passwords and connecting later.
 - [Messaging setup](chat.md) covers Beeper Desktop and its local API.
 
+## Crashes and restarts
+
+The bridge runs under a small supervisor (`scripts/start.mjs`). When the bridge
+process stops without being asked to, the supervisor:
+
+1. Writes one line to `.local/bridge-crashes.log`: the local time, the exit
+   code in decimal and hex (for example `3221226505 (0xC0000409)`), the run
+   time, the restart number and the last 20 lines the bridge printed (pairing
+   tokens hidden).
+2. Starts the bridge again after 2 s. Further crashes wait 5 s, 15 s, 30 s,
+   then 60 s each time. After 5 minutes of normal running the wait starts
+   again at 2 s.
+3. Stops trying after more than 10 crashes in 15 minutes. The crash log then
+   ends with `supervisor gave up`, and the bridge stays down until you restart
+   it.
+
+If port 8787 is still in use when a restart is due, the supervisor waits and
+checks again. These waits count toward the same limit of 10.
+
+Node writes a diagnostic report to `.local/reports` when the bridge stops on a
+fatal error or an uncaught exception. The newest 10 reports are kept. A native
+crash (exit code `0xC0000409`) can end the process before Node writes a report.
+
+On Windows, `scripts/start-windows.ps1` keeps the previous run's output as
+`.local/custom-output.log.1` and `.local/custom-error.log.1`. If the supervisor
+itself fails within 30 s of its start, the script starts it again, at most
+twice. Task Scheduler's own restart setting does not help here: the task's
+process always reports success.
+
+A stop is never treated as a crash. Ctrl+C, a stop signal, `taskkill`,
+`Stop-ScheduledTask` and the end of the sign-in task stop the bridge without a
+restart, and the bridge stops its whisper-server process with it.
+
+### Restart the bridge by hand (Windows)
+
+In the clone, run:
+
+```powershell
+npm run bridge:restart
+```
+
+The command restarts the **HUD Desk Bridge** task:
+
+- It stops only this clone's bridge: the supervisor named in
+  `.local/custom.pid` and the processes that supervisor started. If another
+  program holds port 8787, the command stops and says so. It does not stop
+  that program.
+- If the bridge is down, the command only starts it.
+- It waits up to 60 s for `http://127.0.0.1:8787/healthz`. Then it prints the
+  old and new process IDs, whether whisper-server runs with `--vad`, and the
+  last line of the crash log. The exit code is 0 only when the health check
+  answers.
+- `npm run bridge:restart -- -DryRun` shows what the command would do and
+  changes nothing.
+
+For a desktop shortcut, make a `.cmd` file that runs the script directly:
+
+```bat
+@echo off
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\path\to\hud-desk\scripts\restart-bridge.ps1"
+pause
+```
+
+On macOS the LaunchAgent restarts the supervisor too (`KeepAlive`). See
+[self-host setup for macOS](self-host-macos.md) for its restart command.
+
 ## Troubleshooting
 
 - **Tailscale is logged out on the PC.** Sign in from the tray icon, connect and
@@ -63,7 +129,9 @@ when you use HUD Desk.
   are occupied, free one of those Serve ports before rerunning. Use
   `tailscale serve status` to see existing mappings.
 - **The local health check fails.** Check the **HUD Desk Bridge** task in Task
-  Scheduler and the logs in `.local/startup.log` and `.local/custom-error.log`.
+  Scheduler and the logs in `.local/startup.log`, `.local/custom-error.log` and
+  `.local/bridge-crashes.log`. Run `npm run bridge:restart` to start the bridge
+  again ([Crashes and restarts](#crashes-and-restarts)).
 
 ## macOS
 
