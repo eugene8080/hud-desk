@@ -8,13 +8,16 @@ type FolderDeps = {
   saved(): void;
 };
 
-const ISSUES: Readonly<Record<string, Key>> = {
+// The bridge's folderIssue keys (bridge/reader-folder-settings.mjs) as messages; 'reader' (2026-12-01): an
+// export folder inside the Reader folder (bridge/reader-export.mjs).
+export const FOLDER_ISSUES: Readonly<Record<string, Key>> = {
   absolute: 'readerFolderAbsolute', hidden: 'readerFolderHidden', root: 'readerFolderRoot',
   profile: 'readerFolderProfile', profileData: 'readerFolderProfileData', repo: 'readerFolderRepo',
   system: 'readerFolderSystem', unreadable: 'readerFolderUnreadable', parent: 'readerFolderParent',
   missing: 'readerFolderMissing', link: 'readerFolderLink', directory: 'readerFolderDirectory',
-  create: 'readerFolderCreateFailed',
+  create: 'readerFolderCreateFailed', reader: 'exportFolderInsideReader',
 };
+const ISSUES = FOLDER_ISSUES;
 
 export function createReaderFolder(deps: FolderDeps, doc: Document = document) {
   const template = doc.querySelector<HTMLTemplateElement>('#reader-folder-panel')!;

@@ -486,6 +486,17 @@ test('voice page hints and status-row notes fit their row in every language', ()
   assert.deepEqual(problems, []);
 });
 
+// The optional mail signature (2026-12-01) is the last line of a reviewed mail on the glasses' compose page:
+// one row of the page's native text (main.ts composeContent wraps at 552 px), so it never breaks in two.
+test('the mail signature fits one row of the glasses\' compose page in every language', () => {
+  const problems = [];
+  for (const lang of LANGS) inLang(lang, () => {
+    const line = t('mailSignature');
+    if (!within('compose row', lang, line, w(line), 552)) problems.push(`${lang}: '${line}' is ${w(line)} px`);
+  });
+  assert.deepEqual(problems, []);
+});
+
 test('Compare fonts keeps Native\'s sentence where the pixel fonts\' sentences start', () => {
   const problems = [], expect = (ok, message) => { if (!ok) problems.push(message); };
   for (const lang of LANGS) inLang(lang, () => {

@@ -29,15 +29,20 @@ import { createPhone, type Connection, type GlassesList, type ListModule } from 
 import { fitHeader, keyButtonClass, type KeyState } from './phone-header';
 import { createTheme, THEME_KEY } from './theme';
 import { DEMO_CODE, enterDemo, isDemoCode, leaveDemo, preferenceStore, readSlot, type PairingStore } from './demo-mode';
-import { emptyMirror, mirrorBridge } from './glasses-mirror';
-import { createGlassesStrip } from './glasses-strip';
+import { emptyMirror, isBlank, mirrorBridge } from './glasses-mirror';
+import { createGlassesStrip, type Scene } from './glasses-strip';
+import { canvasPng, drawGlassesShot, shotName, type ShotCanvas } from './glasses-shot';
+import { PRIVATE_MODULES, SHARE_FOOTER_KEY } from './share';
+import officeScene from './scenes/office.svg';
+import cafeScene from './scenes/cafe.svg';
+import streetScene from './scenes/street.svg';
 import { syncPickRows } from './pick-rows';
 import { FINE_FONTS, FINE_TILES, fineMenuLabel, fineLabel, compareSampleStart, NATIVE_SIZE, fitMarkdownTables, pixelTableFit, nativeTableFit, type TableFit, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, fineListLayout, fineListBase, fineListTiles, type FineList, type UsagePage, inkByte, nativeTextColor, parseInk, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
 import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, moduleLabel, rangeLabel, offeredModules, nextModule, MENU_HEAD, MENU_COUNT, MENU_LEFT, MENU_RIGHT, MENU_CURSOR, MENU_DOTS, sessionAgentLabel, sessionAgentFit, originAgentLabel, menuNativeText, menuCursorText, nativeRight, glassWidth, compactSessionTitle, compactRow, type GlassModule, type ModulePosition, type SessionColumns } from './session-list';
 import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './coding-read';
 import { Mail, mailColumns, imageNumbers, MAIL_ACCOUNTS_KEY, MAIL_LABELS_KEY, type ReaderContent, type ReaderPdf, type ReaderSource } from './mail';
 import { Chat, ChatReader, chatColumns, CHAT_NETWORKS_KEY, CHAT_TRANSLATE_KEY } from './chat';
-import { composeText, CURSOR, CURSOR_MARK, emptyFields, hasRecipient, MAIL_FIELDS, newSendId, sendError, type ComposeField, type ComposeFields, type MailMode } from './compose';
+import { composeText, CURSOR, CURSOR_MARK, emptyFields, hasRecipient, MAIL_FIELDS, MAIL_SIGNATURE_KEY, newSendId, sendError, withSignature, type ComposeField, type ComposeFields, type MailMode } from './compose';
 import { Reader, DocReader, readerColumns, readerTitle, parseReaderInput, pageForPosition, positionOfPage, linkActionLabel, byteRows, uploadProblem, choiceLabel, isCloudEngine, isConvertEngine, pdfEngineLabel, pdfSettingLabel, pdfSettingMenuLabel, pdfSettingNote, convertingText, deleteFileNote, type LinkAction } from './reader-module';
 
 // 画面 576x288。上に見出し(テキスト)、下に本文(リスト or テキスト)の2段構成で統一する。
@@ -225,6 +230,8 @@ const backgroundFor = (s: TextScreen): TurnBackground =>
   turnBackground === 'dimreplies' && (s.reader?.mail || s.reader instanceof DocReader) ? 'none' : turnBackground;
 // Reader ink, panel steps 1..15. 15 is full white. 0 is not offered: it would blank the font and frame. This is not the system brightness.
 let inkLevel = 15;
+// The optional mail signature (2026-12-01; Settings > Email accounts): off unless saved 'on'.
+let mailSignatureOn = false;
 const textBrightness = () => nativeTextColor(inkLevel);
 let usageResetMode: ResetMode = 'computer';
 let viewWorkspaces: Set<string> | null = null;
@@ -361,9 +368,12 @@ let chatTranslate = false;
 let chatFeatures: ChatFeatures = { transcribe: true, translate: true };
 let orcaAvailable = true;
 const translating = () => chatTranslate && chatFeatures.translate;
-function applyCapabilities(capabilities: { ai?: AiEngineId[]; chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean } | null) {
+// Save on the PC (2026-12-01; capabilities.readerExport): the phone offers it with sharing.
+let readerExport = false;
+function applyCapabilities(capabilities: { ai?: AiEngineId[]; chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; imageRead?: boolean; imageLabels?: boolean; orca?: boolean } | null) {
   if (capabilities) applyAiEngines(capabilities.ai);
   if (capabilities) {
+    if ((capabilities.readerExport === true) !== readerExport) { readerExport = capabilities.readerExport === true; phone?.render(); }
     readerDocs.setEngines(capabilities.readerEngines);
     readerDocs.setLinks(capabilities.readerArchive);
     readerDocs.setDeletes(capabilities.readerDelete);
@@ -3072,8 +3082,10 @@ async function openChat(item: ChatItem, returnTo?: () => void) {
 // z undo. Coding and Chat: r types a reply. ? shows the keys. Drafts open on the glasses; the
 // phone page holds the text boxes, so the browser does the editing. A mail draft reviews with
 // Ctrl+Enter (as Gmail sends with it) and a reply with Enter; Enter on the review sends once.
+// signed (2026-12-01): the optional signature was put into this draft's body at review (once: taken out by
+// hand, it is not added again).
 type Draft = {
-  key: string; title: string; fields: ComposeFields; sendId: string; focus: ComposeField;
+  key: string; title: string; fields: ComposeFields; sendId: string; focus: ComposeField; signed?: boolean;
   mail?: { account: string; mode: MailMode; threadId?: string };
   send?: (text: string) => Promise<void>; // a Coding or Chat reply
   loading?: boolean;
@@ -3182,6 +3194,14 @@ function composeReview() {
   readDraftFields(c);
   const missing = c.draft.mail ? !hasRecipient(c.draft.fields) : !c.draft.fields.body.trim();
   if (missing) { c.note = tr(c.draft.mail ? 'composeNoRecipient' : 'composeEmpty'); void renderCompose(); return; }
+  // The optional signature (Eugene, 2026-12-01; off by default): into the body now, so the review screen
+  // shows it before sending and nothing is added after the review. Mail only, not Coding or Chat replies.
+  if (c.draft.mail && mailSignatureOn && !c.draft.signed) {
+    c.draft.signed = true;
+    c.draft.fields.body = withSignature(c.draft.fields.body, tr('mailSignature'));
+    const body = fieldElement(c.draft, 'body');
+    if (body) body.value = c.draft.fields.body;
+  }
   c.note = '';
   c.review = true;
   // Out of the text box, so Enter reaches the window as "send" rather than a new line.
@@ -4428,6 +4448,34 @@ function onEvent(e: EvenHubEvent) {
 
 const $ = (id: string) => document.getElementById(id) as HTMLInputElement;
 
+// Share what my glasses see (2026-12-01; glasses-shot.ts): the strip's scene pictures, loaded once each.
+const SCENE_URLS: Partial<Record<Scene, string>> = { office: officeScene, cafe: cafeScene, street: streetScene };
+const sceneImages = new Map<Scene, Promise<HTMLImageElement | null>>();
+function sceneImage(scene: Scene): Promise<HTMLImageElement | null> {
+  const url = SCENE_URLS[scene];
+  if (!url) return Promise.resolve(null);
+  let image = sceneImages.get(scene);
+  if (!image) {
+    image = new Promise(resolve => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => { sceneImages.delete(scene); resolve(null); };
+      img.src = url;
+    });
+    sceneImages.set(scene, image);
+  }
+  return image;
+}
+async function glassesPicture() {
+  if (isBlank(glassesState)) return null;
+  const canvas = await drawGlassesShot({
+    makeCanvas: (width, height) => Object.assign(document.createElement('canvas'), { width, height }) as unknown as ShotCanvas,
+    scene: sceneImage,
+    font: '"HD Mono", ui-monospace, monospace',
+  }, glassesState, strip?.scene() ?? 'office');
+  return { png: await canvasPng(canvas), name: shotName(new Date()) };
+}
+
 function diag(line: string) {
   $('diag').textContent = line;
 }
@@ -4455,7 +4503,8 @@ const glassesState = emptyMirror();
 let strip: ReturnType<typeof createGlassesStrip> | undefined;
 // Phone-only choices the phone page reads synchronously (loaded once at start).
 // 'phone-closed' (2026-12-01): the collapsible Home cards closed on this phone.
-const PHONE_PREF_KEYS = ['phone-ai-open', 'phone-closed'] as const;
+// 'phone-share-footer' (2026-12-01): the HUD Desk line on shared documents (share.ts; 'off' leaves it off).
+const PHONE_PREF_KEYS = ['phone-ai-open', 'phone-closed', SHARE_FOOTER_KEY] as const;
 const phonePrefs = new Map<string, string>();
 let demoNote: 'demoKept' | 'demoNoSlot' | null = null;
 
@@ -4689,6 +4738,7 @@ async function loadPreferences() {
   turnBackground = parseTurnBackground(await prefs.get('reader-turn-bg'));
   turnHalo = await prefs.get(HALO_KEY) !== 'off'; // no saved choice = on
   inkLevel = parseInk(await prefs.get('reader-ink'));
+  mailSignatureOn = await prefs.get(MAIL_SIGNATURE_KEY) === 'on';
   const resetMode = await prefs.get('usage-reset-mode');
   usageResetMode = RESET_MODES.includes(resetMode as ResetMode) ? resetMode as ResetMode : 'computer';
   viewWorkspaces = viewHermesWorkspaces = null;
@@ -4853,6 +4903,24 @@ async function main() {
       return result.code;
     },
     linkDocument: (item, action) => linkDocument(item, action, true),
+    // Sharing (2026-12-01): the phone shares from these; Save on the PC goes through the bridge.
+    readerDocument: async id => {
+      const doc = await api.reader.doc(id);
+      return { title: doc.title, text: doc.text, ...(typeof doc.url === 'string' && { url: doc.url }) };
+    },
+    exportOffered: () => readerExport,
+    exportFolder: () => api.reader.exports(),
+    setExportFolder: (path, create) => api.reader.setExportFolder(path, create),
+    exportText: (name, text) => api.reader.exportText(name, text),
+    exportImage: (name, png) => api.reader.exportImage(name, png),
+    glassesPicture,
+    glassesPrivate: () => PRIVATE_MODULES.includes(activeModule),
+    mailSignature: () => mailSignatureOn,
+    setMailSignature: async on => {
+      const store = prefs;
+      await store.set(MAIL_SIGNATURE_KEY, on ? 'on' : 'off');
+      if (store === prefs) mailSignatureOn = on;
+    },
   });
   const langSelect = document.getElementById('lang') as HTMLSelectElement;
   langSelect.value = langPref;

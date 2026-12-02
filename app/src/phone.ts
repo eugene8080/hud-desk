@@ -11,9 +11,10 @@ import { moduleLabel, type GlassModule } from './session-list';
 import { chatTime } from './chat';
 import { docActionLabel as actionLabel, docAsksFirst as asksFirst, readerKindLabel, readerTitle, choiceLabel, isConvertEngine, pdfEngineLabel, pdfSettingLabel, pdfSettingNote, cloudProxyLine, deleteFileNote, type DocAction, type LinkAction } from './reader-module';
 import { createSendPages } from './reader-send';
-import { createReaderFolder } from './reader-folder';
+import { createReaderFolder, FOLDER_ISSUES } from './reader-folder';
+import { copyText, openShareSheet, shareDiagLine, shareDocument, shareDocumentText, shareSupport, SHARE_FOOTER_KEY, SITE_URL, type ShareResult } from './share';
 import { aiEngineName, aiError } from './ai-chat';
-import type { AiCatalog, AiCatalogModel, AiEngine, AiEngineId, AiSettings, AiSummary, MailAccount } from './api';
+import type { AiCatalog, AiCatalogModel, AiEngine, AiEngineId, AiSettings, AiSummary, MailAccount, ReaderExported, ReaderExportFolder, ReaderExportSettings } from './api';
 import { syncPickRows, watchPickRows } from './pick-rows';
 
 export type Connection =
@@ -35,7 +36,8 @@ export type GlassesRow = { key?: string; marker: string; title: string; suffix: 
 export type GlassesList = { rows: GlassesRow[]; count: string };
 // Phone-only choices kept in the Even app's storage (loaded by main.ts at start; demo mode has its own):
 // the AI Chat section last opened, and the Home cards closed on this phone (a comma list).
-export type PhonePrefKey = 'phone-ai-open' | 'phone-closed';
+// 'phone-share-footer' (2026-12-01): 'off' leaves the HUD Desk line off shared documents (share.ts).
+export type PhonePrefKey = 'phone-ai-open' | 'phone-closed' | typeof SHARE_FOOTER_KEY;
 
 export type PhoneDeps = {
   phonePref(key: PhonePrefKey): string;
@@ -114,6 +116,23 @@ export type PhoneDeps = {
   // proxy (2026-11-30): the proxy the cloud runs go through; undefined from a bridge that does not say.
   pdfSetting(): { value: ReaderPdfSetting | null; options: readonly ReaderPdfSetting[]; choices: readonly ReaderPdfSetting[]; proxy?: ReaderCloudProxy } | null;
   setPdfSetting(setting: ReaderPdfSetting): Promise<void>;
+  // Sharing (2026-12-01; app/src/share.ts): a Reader document's title, text and web address.
+  readerDocument(id: string): Promise<{ title: string; text: string; url?: string }>;
+  // Save on the PC (capabilities.readerExport): the export folder (never inside the Reader folder), a
+  // document's shared text as .md and the glasses picture as .png.
+  exportOffered(): boolean;
+  exportFolder(): Promise<ReaderExportSettings>;
+  setExportFolder(path: string | null, create: boolean): Promise<ReaderExportSettings>;
+  exportText(name: string, text: string): Promise<ReaderExported>;
+  exportImage(name: string, png: Uint8Array): Promise<ReaderExported>;
+  // The glasses picture (glasses-shot.ts): PNG bytes of the screen over the strip's scene, and its file
+  // name; null when the glasses show nothing. glassesPrivate: the glasses can be showing mail, chats,
+  // session or AI chat text (the sheet warns before sharing).
+  glassesPicture(): Promise<{ png: Uint8Array; name: string } | null>;
+  glassesPrivate(): boolean;
+  // The optional mail signature (2026-12-01; off by default), added to mail drafts at review (main.ts).
+  mailSignature(): boolean;
+  setMailSignature(on: boolean): Promise<void>;
 };
 
 // font: the reader font; menuFont: the menu font. Both choose from `fonts` (Native first).
@@ -152,6 +171,7 @@ const iconSvg = (paths: string) => '<svg viewBox="0 0 24 24" fill="none" stroke=
 // A conversion engine as a short pill: local ones say so; Claude and Codex are cloud by name.
 const engineShort = (engine: ReaderConvertEngine) => engine === 'text' ? tr('docLocalEngine', tr('docTextEngine'))
   : engine === 'marker' ? tr('docLocalEngine', 'Marker') : engine === 'claude' ? 'Claude' : 'Codex';
+const SHARE_SVG = iconSvg('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>');
 const TRASH_SVG = iconSvg('<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>');
 const providerTag = (account: MailAccount) => account.provider === 'imap' ? 'IMAP' : account.provider === 'gmail' ? 'Gmail' : '';
 const WINDOWS = [['session', 'window5h'], ['weekly', 'windowWeekly'], ['monthly', 'windowMonthly']] as const;
@@ -225,6 +245,13 @@ export function createPhone(deps: PhoneDeps) {
   let aiDeleting = false;
   // The closed Home cards (null: read the saved ones again, after a connection that may switch to or from demo).
   let closed: Set<Fold> | null = null;
+  // Sharing (2026-12-01): the document whose share panel is open (its node is kept across list redraws, so
+  // a selection in its text box survives a poll), the last try for the diagnostic line, the export folder.
+  let sharing: { id: string; node: HTMLElement; doc: Promise<{ title: string; text: string; url?: string }>; busy: boolean } | null = null;
+  let lastShare: { what: 'document' | 'picture'; result: ShareResult } | undefined;
+  let exportInfo: ReaderExportFolder | null = null;
+  let exportRequest = 0;
+  let exportIssue = '';
   watchPickRows();
   // 'Send pages from Chrome' in the Reader card (app/src/reader-send.ts).
   const sendPages = createSendPages({ bookmarklet: fresh => deps.readerBookmarklet(fresh) }, id => byId(id));
@@ -252,6 +279,7 @@ export function createPhone(deps: PhoneDeps) {
       }
       if (page === 'page-settings') {
         refreshFolder();
+        loadExportFolder();
         if (deps.aiSupported?.()) void loadAiSettings();
         if (mailAccounts === null && !mailAccountsLoading) void loadMailAccounts();
         if (deps.modules().offered.includes('chat') && !networkCatalog && !networkRequest) loadNetworks();
@@ -281,6 +309,186 @@ export function createPhone(deps: PhoneDeps) {
   byId('reader-ink-up').addEventListener('click', () => inkStep(1));
   byId('mail-label-search').addEventListener('input', renderMail);
   byId('docs-refresh').addEventListener('click', () => { void loadDocs(); });
+  // ---- Sharing (2026-12-01) ----
+  const footerOn = () => deps.phonePref(SHARE_FOOTER_KEY) !== 'off';
+  const support = () => shareSupport(navigator, document);
+  function renderShareDiag() { byId('share-diag').textContent = shareDiagLine(support(), lastShare); }
+  function noteShare(what: 'document' | 'picture', result: ShareResult) { lastShare = { what, result }; renderShareDiag(); }
+  const usableNow = () => lastConnection.state === 'connected' || lastConnection.state === 'demo';
+  // A saved path as a lens chip with Copy (the export folder, a saved file).
+  function pathRow(path: string, status: HTMLElement) {
+    const row = el('div', 'folder-path-row');
+    const chip = el('code', 'chip folder-path', path);
+    chip.dir = 'ltr';
+    const copy = el('button', 'sec', tr('readerFolderCopy'));
+    copy.type = 'button';
+    copy.addEventListener('click', async () => {
+      const result = await copyText(navigator, document, path);
+      status.textContent = tr(result === 'failed' ? 'readerFolderCopyFailed' : 'readerFolderCopied');
+    });
+    row.append(chip, copy);
+    return row;
+  }
+  const saveFailure = (e: unknown) => {
+    const issue = (e as { folderIssue?: string } | undefined)?.folderIssue;
+    return tr('shareSaveFailed', issue && Object.hasOwn(FOLDER_ISSUES, issue) ? tr(FOLDER_ISSUES[issue]) : (e as Error)?.message || tr('readerNotDone'));
+  };
+
+  // The glasses picture's sheet: made when opened, shared from it; the picture's URL is freed on close.
+  const shotSheet = byId<HTMLDialogElement>('shot-sheet');
+  const shotImage = byId<HTMLImageElement>('shot-image');
+  const shotStatus = byId('shot-status');
+  let shot: { png: Uint8Array; name: string; url: string } | null = null;
+  let shotRequest = 0;
+  // A blob: URL for the picture (a data: URL where the WebView has no object URLs).
+  function pictureUrl(png: Uint8Array) {
+    if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' && typeof Blob === 'function') {
+      return URL.createObjectURL(new Blob([png as BlobPart], { type: 'image/png' }));
+    }
+    let binary = '';
+    for (let at = 0; at < png.length; at += 0x8000) binary += String.fromCharCode(...png.subarray(at, at + 0x8000));
+    return `data:image/png;base64,${btoa(binary)}`;
+  }
+  function closeShot() {
+    shotRequest++;
+    if (shot?.url.startsWith('blob:') && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(shot.url);
+    shot = null;
+    shotImage.removeAttribute('src');
+    if (shotSheet.open) shotSheet.close();
+  }
+  async function openShot() {
+    if (shotSheet.open) return;
+    const request = ++shotRequest;
+    const can = support();
+    shotStatus.textContent = tr('sharePreparing');
+    byId('shot-saved').hidden = true;
+    byId('shot-private').hidden = !deps.glassesPrivate();
+    // Share where the WebView can share a file; else the picture alone, to long-press (unverified there).
+    byId('shot-share').hidden = !can.files;
+    byId('shot-hold').hidden = can.files;
+    byId('shot-save').hidden = !usableNow() || !deps.exportOffered();
+    shotImage.alt = tr('shotAlt');
+    shotSheet.showModal();
+    try {
+      const picture = await deps.glassesPicture();
+      if (request !== shotRequest) return;
+      if (!picture) { shotStatus.textContent = tr('shotEmpty'); byId('shot-share').hidden = byId('shot-save').hidden = byId('shot-hold').hidden = true; return; }
+      shot = { ...picture, url: pictureUrl(picture.png) };
+      shotImage.src = shot.url;
+      shotStatus.textContent = '';
+    } catch (e) {
+      if (request === shotRequest) shotStatus.textContent = tr('shareFailed', (e as Error).message);
+    }
+  }
+  byId('glasses-share').addEventListener('click', () => { void openShot(); });
+  byId('shot-close').addEventListener('click', closeShot);
+  shotSheet.addEventListener('close', () => { if (shot) closeShot(); });
+  byId('shot-share').addEventListener('click', async () => {
+    const picture = shot;
+    if (!picture) return;
+    let file: File | null = null;
+    try { file = new File([picture.png as BlobPart], `${picture.name}.png`, { type: 'image/png' }); } catch { /* no File constructor */ }
+    const result = file ? await openShareSheet(navigator, { files: [file], title: 'HUD Desk' }) : 'unsupported';
+    if (shot !== picture) return;
+    if (result === 'sheet' || result === 'cancelled') {
+      noteShare('picture', result);
+      shotStatus.textContent = tr(result === 'sheet' ? 'shareShared' : 'shareCancelled');
+      return;
+    }
+    // The WebView said it could and then did not: the picture stays to long-press, and Save on the PC.
+    noteShare('picture', 'held');
+    byId('shot-share').hidden = true;
+    byId('shot-hold').hidden = false;
+    shotStatus.textContent = tr('shareFailed', result);
+  });
+  byId('shot-save').addEventListener('click', async () => {
+    const picture = shot;
+    if (!picture) return;
+    shotStatus.textContent = tr('shareSaving');
+    try {
+      const saved = await deps.exportImage(picture.name, picture.png);
+      if (shot !== picture) return;
+      noteShare('picture', 'pc');
+      shotStatus.textContent = tr('shareSaved');
+      byId('shot-saved-path').textContent = saved.path;
+      byId('shot-saved').hidden = false;
+    } catch (e) {
+      if (shot !== picture) return;
+      noteShare('picture', 'pc-failed');
+      shotStatus.textContent = saveFailure(e);
+    }
+  });
+  byId('shot-saved-copy').addEventListener('click', async () => {
+    const result = await copyText(navigator, document, byId('shot-saved-path').textContent ?? '');
+    shotStatus.textContent = tr(result === 'failed' ? 'readerFolderCopyFailed' : 'readerFolderCopied');
+  });
+
+  // Settings > Reader: the export folder ('Save on the PC'), its path with Copy, Change folder, Use the default.
+  const exportForm = byId<HTMLFormElement>('export-form');
+  const exportInput = byId<HTMLInputElement>('export-input');
+  function loadExportFolder() {
+    if (!usableNow() || !deps.exportOffered()) return;
+    const request = ++exportRequest;
+    void deps.exportFolder().then(answer => {
+      if (request !== exportRequest || !answer?.folder) return;
+      exportInfo = answer.folder;
+      renderExportFolder();
+      renderPdfSetting();
+    }, () => { /* keep the last answer across a brief loss of connection */ });
+  }
+  function renderExportFolder() {
+    const host = byId('export-folder');
+    host.hidden = !exportInfo || !usableNow() || !deps.exportOffered();
+    if (host.hidden || !exportInfo) return;
+    const path = byId('export-path');
+    if (path.textContent !== exportInfo.path) { path.textContent = exportInfo.path; byId('export-status').textContent = ''; }
+    byId('export-state').textContent = tr(exportInfo.source === 'phone' ? 'exportStatePhone' : exportInfo.source === 'config' ? 'exportStateConfig'
+      : exportInfo.exists ? 'exportStateDefault' : 'exportStateDefaultNew');
+    byId('export-default').hidden = exportInfo.source !== 'phone';
+    byId('export-error').textContent = exportIssue;
+  }
+  async function saveExportFolder(path: string | null, create: boolean) {
+    const request = ++exportRequest;
+    exportIssue = '';
+    byId('export-status').textContent = tr('readerFolderSaving');
+    try {
+      const answer = await deps.setExportFolder(path, create);
+      if (request !== exportRequest) return;
+      exportInfo = answer.folder;
+      exportForm.hidden = true;
+      byId('export-status').textContent = '';
+    } catch (e) {
+      if (request !== exportRequest) return;
+      const issue = (e as { folderIssue?: string } | undefined)?.folderIssue;
+      exportIssue = issue && Object.hasOwn(FOLDER_ISSUES, issue) ? tr(FOLDER_ISSUES[issue]) : tr('readerFolderSaveFailed');
+      byId('export-status').textContent = '';
+    }
+    renderExportFolder();
+  }
+  byId('export-copy').addEventListener('click', async () => {
+    const result = await copyText(navigator, document, exportInfo?.path ?? '');
+    byId('export-status').textContent = tr(result === 'failed' ? 'readerFolderCopyFailed' : 'readerFolderCopied');
+  });
+  byId('export-change').addEventListener('click', () => {
+    exportInput.value = exportInfo?.path ?? '';
+    byId<HTMLInputElement>('export-create').checked = false;
+    exportIssue = '';
+    exportForm.hidden = false;
+    renderExportFolder();
+  });
+  byId('export-cancel').addEventListener('click', () => { exportForm.hidden = true; exportIssue = ''; renderExportFolder(); });
+  byId('export-default').addEventListener('click', () => { void saveExportFolder(null, false); });
+  exportForm.addEventListener('submit', ev => {
+    ev.preventDefault();
+    if (!exportInput.value.trim()) { exportIssue = tr('readerFolderAbsolute'); renderExportFolder(); return; }
+    void saveExportFolder(exportInput.value.trim(), byId<HTMLInputElement>('export-create').checked);
+  });
+
+  // Settings > Email accounts: the optional signature (off by default).
+  byId<HTMLInputElement>('mail-signature').addEventListener('change', ev => {
+    void deps.setMailSignature((ev.target as HTMLInputElement).checked).finally(() => renderSettingsCards(usableNow(), deps.modules().offered));
+  });
+  renderShareDiag();
   // Choose file: the phone's file picker (if the WebView opens one), then the upload.
   const fileInput = byId<HTMLInputElement>('docs-file');
   byId('docs-upload').addEventListener('click', () => { fileInput.value = ''; fileInput.click(); });
@@ -410,11 +618,15 @@ export function createPhone(deps: PhoneDeps) {
     resetNetworks();
     resetDocs();
     folder.reset();
+    exportRequest++;
+    exportInfo = null;
+    exportIssue = '';
+    closeShot();
     if (!usable) sendPages.reset();
     if (c.state === 'unpaired' || c.state === 'offline') setConnOpen(true);
     if (usable) { setConnOpen(false); if (deps.modules().selected === 'coding') void load(); }
     render();
-    if (!byId('page-settings').hidden) refreshFolder();
+    if (!byId('page-settings').hidden) { refreshFolder(); loadExportFolder(); }
     if (!byId('page-settings').hidden && deps.aiSupported?.()) void loadAiSettings();
   }
 
@@ -431,6 +643,8 @@ export function createPhone(deps: PhoneDeps) {
   // handled by applyPage() in main.ts.
   function retranslate() {
     folder.render();
+    renderExportFolder();
+    if (sharing) { const id = sharing.id; sharing = null; openSharePanel(id, false); }
     byId('conn-text').textContent = connectionText(lastConnection);
     byId('conn-meta').textContent = connectionMeta(lastConnection);
     modes.querySelectorAll<HTMLButtonElement>('button').forEach(button => { button.textContent = tr(MODE_LABEL[button.dataset.mode as ResetMode]); });
@@ -480,7 +694,7 @@ export function createPhone(deps: PhoneDeps) {
     byId('pdf-card').hidden = !setting || !usable;
     // Settings > Reader: PDF conversion and Send pages from Chrome (read only while Settings shows).
     const pages = usable && deps.readerPagesOffered();
-    byId('reader-settings-card').hidden = !usable || (!setting && !pages && !folder.offered());
+    byId('reader-settings-card').hidden = !usable || (!setting && !pages && !folder.offered() && !(deps.exportOffered() && exportInfo));
     if (!pages) sendPages.show(false);
     else if (!byId('page-settings').hidden) sendPages.show(true);
     if (!setting || !usable) return;
@@ -901,6 +1115,9 @@ export function createPhone(deps: PhoneDeps) {
     byId('mail-accounts-card').hidden = !usable;
     const emailOffered = offered.includes('email');
     byId('mail-accounts-note').hidden = !emailOffered;
+    byId('mail-signature-row').hidden = byId('mail-signature-note').hidden = !emailOffered;
+    byId<HTMLInputElement>('mail-signature').checked = deps.mailSignature();
+    byId('mail-signature-note').textContent = tr('mailSignatureNote', tr('mailSignature'));
     byId('chat-settings-card').hidden = !usable || !offered.includes('chat');
     if (byId('page-settings').hidden) return;
     if (!byId('mail-accounts-card').hidden) {
@@ -1132,6 +1349,7 @@ export function createPhone(deps: PhoneDeps) {
     docsError = '';
     docsLoading = false;
     confirming = null;
+    sharing = null;
   }
 
   // The newest 32 documents (four bridge pages). While the card is shown it reads them again every
@@ -1214,6 +1432,16 @@ export function createPhone(deps: PhoneDeps) {
       // A failed conversion of a document that still has text keeps its reason here too.
       if (item.status === 'ready' && item.error) row.append(el('div', 'muted', tr('readerFailed', item.error)));
       const wait = confirming?.id === item.id ? confirming.action : null;
+      // Share (2026-12-01): an icon on the title line beside Delete; its panel takes the action row's place.
+      const shareable = !wait && item.length > 0 && item.status !== 'converting';
+      if (shareable) head.append(shareButton(item));
+      if (sharing?.id === item.id && shareable) {
+        const trash = trashButton(item);
+        head.append(trash);
+        row.append(sharing.node);
+        return row;
+      }
+      if (sharing?.id === item.id) sharing = null;
       if (wait) {
         // Claude, Codex, Save to Wayback and Delete ask first, in place (no browser dialog: it would
         // block the Even WebView); the glasses do the same on a page of their own. Save to Wayback says
@@ -1257,17 +1485,123 @@ export function createPhone(deps: PhoneDeps) {
       for (const action of waiting ? [] : deps.readerLinkActions(item)) pill(actionLabel(action), actionLabel(action), ask(action));
       if (engines.length) actions.append(el('span', 'doc-label', tr('docConvertLabel')));
       for (const engine of engines) pill(engineShort(engine), waiting ? choiceLabel(engine) : actionLabel(engine), ask(engine));
-      const trash = el('button', 'icon-btn doc-delete');
-      trash.type = 'button';
-      trash.innerHTML = TRASH_SVG; // static markup
-      trash.setAttribute('aria-label', actionLabel('delete'));
-      trash.title = actionLabel('delete');
-      trash.addEventListener('click', () => { confirming = { id: item.id, action: 'delete' }; renderDocs(); });
-      head.append(trash);
+      head.append(trashButton(item));
       if (!actions.children.length) return row;
       row.append(actions);
       return row;
     }));
+  }
+
+  function trashButton(item: ReaderItem) {
+    const trash = el('button', 'icon-btn doc-delete');
+    trash.type = 'button';
+    trash.innerHTML = TRASH_SVG; // static markup
+    trash.setAttribute('aria-label', actionLabel('delete'));
+    trash.title = actionLabel('delete');
+    trash.addEventListener('click', () => { sharing = null; confirming = { id: item.id, action: 'delete' }; renderDocs(); });
+    return trash;
+  }
+  function shareButton(item: ReaderItem) {
+    const button = el('button', 'icon-btn doc-share');
+    button.type = 'button';
+    button.innerHTML = SHARE_SVG; // static markup
+    button.setAttribute('aria-label', tr('shareDoc'));
+    button.title = tr('shareDoc');
+    button.setAttribute('aria-expanded', String(sharing?.id === item.id));
+    button.addEventListener('click', () => {
+      if (sharing?.id === item.id) { sharing = null; renderDocs(); return; }
+      openSharePanel(item.id);
+    });
+    return button;
+  }
+
+  // A document's share panel (2026-12-01): the footer switch (remembered on the phone) with the line it adds,
+  // Share… (the share sheet, else a copy; 'Copy text' where the WebView has no share sheet), Save on the PC,
+  // Close; then the status, the text to copy by hand when copying fails, and a saved file's path. The text
+  // is read when the panel opens, so the Share tap opens the sheet at once (the WebView lets a page share
+  // only right after a tap).
+  function openSharePanel(id: string, fetch = true) {
+    const item = docs?.find(row => row.id === id);
+    if (!item) return;
+    confirming = null;
+    const node = el('div', 'share-panel');
+    const doc = fetch ? deps.readerDocument(id) : Promise.reject(new Error('reopen'));
+    doc.catch(() => {}); // read again on Share or Save
+    sharing = { id, node, doc, busy: false };
+    const state = sharing;
+    const status = el('p', 'note', '');
+    status.setAttribute('role', 'status');
+    const extra = el('div');
+    const label = el('label', 'check');
+    const box = el('input');
+    box.type = 'checkbox';
+    box.setAttribute('role', 'switch');
+    box.checked = footerOn();
+    label.append(box, el('span', '', tr('shareFooterLabel')));
+    const line = el('p', 'note', tr('shareFooter', SITE_URL));
+    line.hidden = !box.checked;
+    box.addEventListener('change', () => {
+      line.hidden = !box.checked;
+      void deps.setPhonePref(SHARE_FOOTER_KEY, box.checked ? 'on' : 'off');
+    });
+    const can = support();
+    const buttons = el('div', 'btns');
+    const share = el('button', '', tr(can.text || can.files ? 'shareButton' : 'shareCopyButton'));
+    share.type = 'button';
+    const save = el('button', 'sec', tr('shareSavePc'));
+    save.type = 'button';
+    save.hidden = !deps.exportOffered();
+    const close = el('button', 'sec', tr('shareClose'));
+    close.type = 'button';
+    buttons.append(share, save, close);
+    const text = async () => {
+      let read: { title: string; text: string; url?: string };
+      try { read = await state.doc; }
+      catch { state.doc = deps.readerDocument(id); read = await state.doc; }
+      return { title: read.title || readerTitle(item), text: shareDocumentText({ ...read, title: read.title || readerTitle(item) }, box.checked) };
+    };
+    share.addEventListener('click', async () => {
+      if (state.busy) return;
+      state.busy = true;
+      status.textContent = tr('sharePreparing');
+      try {
+        const payload = await text();
+        const result = await shareDocument(navigator, document, payload);
+        noteShare('document', result);
+        extra.replaceChildren();
+        if (result === 'box') {
+          // Copying failed: the text, selectable, to copy by hand.
+          const area = el('textarea', 'share-box');
+          area.readOnly = true;
+          area.rows = 6;
+          area.value = payload.text;
+          area.setAttribute('aria-label', tr('shareCopyByHand'));
+          extra.append(area);
+          area.focus?.();
+          area.select?.();
+        }
+        status.textContent = tr(result === 'sheet' ? 'shareShared' : result === 'cancelled' ? 'shareCancelled' : result === 'box' ? 'shareCopyByHand' : 'shareCopied');
+      } catch (e) { status.textContent = tr('shareFailed', (e as Error).message); }
+      finally { state.busy = false; }
+    });
+    save.addEventListener('click', async () => {
+      if (state.busy) return;
+      state.busy = true;
+      status.textContent = tr('shareSaving');
+      try {
+        const payload = await text();
+        const saved = await deps.exportText(payload.title, payload.text);
+        noteShare('document', 'pc');
+        status.textContent = tr('shareSaved');
+        extra.replaceChildren(pathRow(saved.path, status));
+      } catch (e) {
+        noteShare('document', 'pc-failed');
+        status.textContent = saveFailure(e);
+      } finally { state.busy = false; }
+    });
+    close.addEventListener('click', () => { if (sharing === state) sharing = null; renderDocs(); });
+    node.append(label, line, buttons, status, extra);
+    renderDocs();
   }
 
   // The status line while the bridge works on it, and after it accepted.

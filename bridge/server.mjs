@@ -22,6 +22,7 @@ import { createReader, MAX_BODY_BYTES, ReaderError } from './reader.mjs';
 import { createAi, createItemContext } from './ai-chat.mjs';
 import { AiError } from './ai-engines.mjs';
 import { MAX_FILE_BYTES as MAX_UPLOAD_BYTES } from './reader-folder.mjs';
+import { MAX_EXPORT_IMAGE_BYTES } from './reader-export.mjs';
 import { MAX_PAGE_BODY_BYTES, MAX_PAGE_FORM_BYTES, RESULT_PAGE_CSP, resultPage } from './reader-page.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -254,8 +255,10 @@ export function createBridge({
       // /api/reader/settings and the 'waiting' status exist.
       // readerCloudProxy (2026-11-30): { proxy: 'host:port' | null, from: 'config'|'claude-settings'|'none',
       // invalid? }: the proxy Claude and Codex conversions go through (never its credentials).
+      // readerExport (2026-12-01): 'Save on the PC': GET/POST /api/reader/exports, POST /api/reader/export
+      // and /api/reader/export-image (bridge/reader-export.mjs).
       ...(reader && { readerEngines: reader.engines(), readerArchive: true, readerPage: true, readerDelete: true, readerFiles: true,
-        readerPdfEngines: reader.pdfOptions(), readerCloudProxy: await reader.cloudProxy() }) };
+        readerPdfEngines: reader.pdfOptions(), readerCloudProxy: await reader.cloudProxy(), readerExport: true }) };
   };
   const direct = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader, ai);
   const server = createServer(direct);
@@ -403,11 +406,13 @@ async function handlePrivate(req, res, url, module, route, token, privateHostAll
     }
     if (!route) return send(res, 404, errorShape('not found'));
     let input;
-    if (module === 'reader' && url.pathname === '/api/reader/upload') {
+    if (module === 'reader' && (url.pathname === '/api/reader/upload' || url.pathname === '/api/reader/export-image')) {
       // A file from the phone (2026-11-30): the raw bytes, up to 50 MB; announced larger is refused unread.
+      // The glasses picture to save on the PC (2026-12-01): a PNG, up to 8 MB.
+      const [limit, tooBig] = url.pathname === '/api/reader/upload' ? [MAX_UPLOAD_BYTES, 'file over 50 MB'] : [MAX_EXPORT_IMAGE_BYTES, 'image over 8 MB'];
       if (!/^application\/octet-stream\b/i.test(String(req.headers['content-type'] ?? ''))) throw new ReaderError('bad request', 415);
-      if (Number(req.headers['content-length']) > MAX_UPLOAD_BYTES) throw new ReaderError('file over 50 MB', 413);
-      try { input = await raw(req, MAX_UPLOAD_BYTES); } catch { throw new ReaderError('file over 50 MB', 413); }
+      if (Number(req.headers['content-length']) > limit) throw new ReaderError(tooBig, 413);
+      try { input = await raw(req, limit); } catch { throw new ReaderError(tooBig, 413); }
     } else if (req.method === 'POST') {
       try {
         // Pasted Reader text may be up to 2 MB (MAX_BODY_BYTES allows for JSON escaping).
