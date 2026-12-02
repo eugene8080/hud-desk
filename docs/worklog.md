@@ -16,6 +16,13 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-02 UTC bridge restarted for 1.0.155 with Eugene's approval ('Yes, restart now'), npm run bridge:restart: old
+supervisor 50780, server 48896, whisper 53188 stopped; new supervisor 46420, server 56580, whisper 37552 --vad; loopback
+healthz 200 after 1.6 s, tailnet healthz 200; capabilities chatShare true; mail ok, ok; one whisper-server. GET
+/api/chat/list (40 recent chats, counts only): WhatsApp 37 chats share cap 65,536/65,536 bytes (text/caption),
+Telegram 3 chats 4,096/1,024. Worktree share-article-text retired (.local archived to .local/worktrees, local and
+GitHub branch deleted). NOT done: Eugene's first real article send on 1.0.155.
+
 2026-12-02 UTC beta 1.0.155: worker share-article-text (72a9e47 + de887c4, merged d03d20a; dispatches
 ctx_b11901ad551b and follow-up ctx_e24206f64db2): a web article sent to a chat = title, original link, blank line, its
 text as chat Markdown (new shared app/src/chat-article.mjs used by bridge, app and demo: headings -> **bold** lines,
