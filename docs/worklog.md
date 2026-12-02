@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-02 UTC bridge restarted for 1.0.156 with Eugene's approval: supervisor 50328, server 57904, whisper 15372
+--vad; loopback and tailnet healthz 200; capabilities chatSort [recent, unread], codingSort [recent, activity]; GET
+/api/chat/list?sort=unread first 40 rows: 4 unread, all before the read ones; /api/threads 49 rows, 1 with finishedAt,
+0 needsYouAt; mail ok, ok; one whisper-server. Worktree sort-options retired (branch never pushed).
+New requests from Eugene, dispatched (claude workers, in parallel; both touch AI Chat, split by area):
+- module-badges (ctx_44c69ab2cccd, task_1397d2f6fbe1): "for each of the modules for the unread messages it should be in
+  a {} ie. [Messaging {4}]"; AI Chat rows with Coding's '/', '-' and processing marks; his WhatsApp self-chat shows his
+  phone number where WhatsApp shows his name with '(you)'.
+- ai-calendar (ctx_a5b6b42a703a, task_2e447fa5c822): "for ai chat, can you give that module access to the users logged
+  in calendars?"; his choices: read and add events, a phone section to choose calendars, Google calendars after a
+  one-time consent on the PC. Adds are reviewed and sent once; no edits or deletes.
+NOT done: Eugene's G2 and phone check of 1.0.156.
+
 2026-12-02 UTC beta 1.0.156: worker sort-options (a9b6ba8 + 047cce3, merged 358a995; dispatch ctx_e4bf6d232b7b).
 Messaging 'Unread first': GET /api/chat/list ?sort=recent|unread (anything else 400), sorted before paging (unread
 chats newest first, then read chats newest first; during the first partial scan the page waits for more than `end`
