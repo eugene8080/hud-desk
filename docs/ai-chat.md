@@ -1,6 +1,6 @@
 # AI Chat
 
-Updated: 2026-11-30 UTC
+Updated: 2026-12-02 UTC
 
 ## Glasses and phone
 
@@ -47,6 +47,12 @@ The five cloud engines and hosted Ollama web calls use Reader's proxy resolution
 
 Standalone chats instruct the engine to answer as a general assistant. Item chats use the supplied text as the main source. When web tools are available, both may search the public web and must say when they do, cite sources and keep private details out of queries. Every turn sends the entire available source and all completed turns plus the next question. The bridge reads source content through the existing GET handlers. A Reader chat uses the whole document Markdown. An Email chat uses all messages in the thread with sender, date, subject, body and attachment labels. A Messaging chat uses the conversation batch available from Beeper, including sender names and available voice-note transcripts.
 
+**Calendar (2026-12-02):** a chat whose Calendar switch is on (the glasses' long-press menu; the phone's
+**Settings → Calendars** sets it for new chats) also sends the user's Google Calendar events from 7 days back to 30
+days ahead, as a separate data message. Each such question starts with `[Calendar]` on the glasses. The engine may
+propose one event, which the glasses and the phone show for review; only the user's click or tap adds it. Set-up,
+scopes and what goes where: [Google Calendar in AI Chat](calendar.md).
+
 The bridge rejects over-budget requests and the glasses ask the user to choose a larger context window. Ollama uses the model's `num_ctx` from `/api/show`, or 4096 when absent, reserving up to 4096 tokens for output plus 512 for framing. The bridge conservatively checks UTF-8 bytes against the remaining input budget. The cloud input limits are 160,000 bytes for Claude, 96,000 each for Codex and OpenRouter, and 240,000 for Gemini or the catalog's smaller input limit minus 512. Cursor accepts up to 12,000 UTF-16 code units of serialized prompt because its public print interface takes the prompt in Windows process arguments. All turns include complete input within their budget.
 
 Files are under `.local/ai-chats/` on the bridge PC.
@@ -72,6 +78,9 @@ The routes require the existing bridge bearer token and private-host check. Resp
 | `GET /api/ai/chats/<id>` | Metadata, history, working state and elapsed seconds. An in-progress turn includes its pending question. A failed turn returns an allowlisted `error` plus optional sanitized `quota` details |
 | `POST /api/ai/chats/<id>/messages` | `{text}`. Acknowledges once with `{sent}`. Poll chat detail for the answer or error. Another turn or delete while working returns 409 |
 | `POST /api/ai/chats/<id>/delete` | Empty object. Deletes the chat and returns `{ok: true}` |
+| `POST /api/ai/chats/<id>/calendar` | `{on}`. The chat's Calendar switch; returns its detail. [Calendar](calendar.md#private-api) |
+| `POST /api/ai/chats/<id>/event` | `{event, action: 'add', sendId}` or `{event, action: 'cancel'}`. Adds a reviewed event once |
+| `GET /api/ai/calendar`, `POST /api/ai/calendar` | Settings → Calendars: accounts, calendars and switches, the default calendar, New chats |
 
 A source reference is `{kind: 'reader' | 'chat', id}`, `{kind: 'email', account, id}`, or null. HTTP errors use `{ok: false, error}`. A failed background turn exposes its error in chat detail so the glasses can show it. All six engines are stubbed in automated tests.
 
