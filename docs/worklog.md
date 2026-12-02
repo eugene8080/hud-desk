@@ -16,6 +16,21 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-02 UTC worklog-move merged (18b69f4, branch point bca2395; no main commits after it): the CLAUDE.md "Current
+work" log moved here unchanged (coordinator re-checked: the old log after its heading line equals this file from byte
+909 to the end; CLAUDE.md policy part unchanged except the Updated stamp); CLAUDE.md 309,304 -> 6,494 chars (CRLF) with a
+"Current state" block; AGENTS.md, docs/store-listing-task.md and docs/super-app-task.md re-pointed here; npm test 788
+tests, 786 pass, 2 skipped (worker). Coordinator also fixed CLAUDE.md line 11 (a TAB had replaced 't' in 'the bridge PC'
+since the 2026-11-30 scrub) and updated Current state (Eugene's 1.0.153 share try happened: the picture sheet offered no
+Share, long-press did nothing, Save on the PC worked; handled by share-to-chat). The coordinator's release scripts
+(outside the repo) now write here. NOT done: none of the moved entries edited.
+
+2026-12-02 UTC the pc-settings Claude session asked (Orca dispatch msg_e58864732074, 'on Eugene's instruction') to move
+the CLAUDE.md work log to docs/worklog.md via a fresh session. Coordinator measured CLAUDE.md 309,304 chars (3,655
+lines; policy 4,992, log 304,312; 405 commits) and asked Eugene: 'Yes, via a worker'. Worker worklog-move (claude,
+dispatch ctx_c5bc8b29bad5, task task_e75301bc27e0): byte-for-byte move, 'Current state' block (<= ~1,500 chars),
+re-point logging instructions, CLAUDE.md under 10,000 chars.
+
 2026-12-02 UTC Eugene: 'yes' to restart-on-crash, and 'add a cmd to my desktop so i can manually do it'. Worker
 bridge-resilience (claude, dispatch ctx_44354f5c3d02, task task_6693e09c1850): scripts/start.mjs restarts the server
 after a crash (backoff, cap ~10 in 15 min), .local/bridge-crashes.log with exit code and the last output lines, Node

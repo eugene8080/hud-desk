@@ -8,7 +8,7 @@ Orca, the Even Realities Android app, and G2 glasses.
 
 This repo is public on GitHub (Eugene, 2026-11-30: scrub the current files; history keeps older text). In every
 tracked file write no PC or tailnet names, IP addresses, personal or work mail addresses, local user paths, names
-of people from his mail or chats, keys or pairing codes. Use the placeholders (	he bridge PC, <pc>,
+of people from his mail or chats, keys or pairing codes. Use the placeholders (the bridge PC, <pc>,
 https://<pc>.<tailnet>.ts.net:8443, <exit IP>, %USERPROFILE%, %OneDrive%, <marker venv>); the real values
 are in CLAUDE.local.md (gitignored, loaded by Claude Code; other agents read it when they need a value).
 Tests and fixtures use invented people and example.com/example.org addresses.
@@ -85,9 +85,9 @@ Updated 2026-12-02 UTC from the newest worklog entries:
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown). Nothing
   restarts it after a crash yet.
 - Workers running: bridge-resilience (dispatch ctx_44354f5c3d02: restart-on-crash, crash log, npm run bridge:restart;
-  bridge restart after merge, ask Eugene) and share-to-chat (dispatch ctx_a537283f8f5f).
-- Waiting on Eugene (each NOT done in its entry): his first share try on 1.0.153 (which share path the Even WebView
-  takes); G2 checks of 1.0.152 and of the Coding reflow (Terminus/Scientifica); his first live Gmail sign-in
+  bridge restart after merge, ask Eugene) and share-to-chat (dispatch ctx_a537283f8f5f: Reader article and glasses
+  picture to a Messaging chat; the picture sheet shows only options that work in the Even WebView).
+- Waiting on Eugene (each NOT done in its entry): G2 checks of 1.0.152 and of the Coding reflow (Terminus/Scientifica); his first live Gmail sign-in
   (`npm run mail:connect`); Yahoo (no app password: his 2-step verification is off). Outlook/Microsoft: skipped for
   now (Eugene, 2026-12-01). Older betas' open checks: see their entries.
 - Open work list: TODOS.md, "Open work".
