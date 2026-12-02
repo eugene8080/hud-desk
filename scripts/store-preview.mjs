@@ -372,7 +372,7 @@ export const api={
   health:async()=>({ok:true}),
   capabilities:async()=>({voice:true,images:true,imageRead:true,imageLabels:true,modules:['coding','email','chat','reader','ai'],ai:${JSON.stringify(aiEngines.map(engine => engine.id))},
     chatFeatures:{transcribe:true,translate:true},readerEngines:{text:true,marker:true,claude:true,codex:true},readerArchive:true,readerPage:true,readerDelete:true,readerFiles:true,
-    readerPdfEngines:['local','text','ask','claude','codex'],readerCloudProxy:{proxy:null,from:'none'},readerExport:true}),
+    readerPdfEngines:['local','text','ask','claude','codex'],readerCloudProxy:{proxy:null,from:'none'},readerExport:true,chatShare:true}),
   ai:{
     engines:async()=>({engines:aiSettings.engines}),
     settings:async()=>aiSettings,
@@ -411,6 +411,9 @@ export const api={
     image:async(chatId,messageId,request={})=>chatId==='gen'?pick(fractal,request):chatId==='reading'?infoView(request):view(request),
     read:async()=>({ok:true}),
     send:async()=>{throw new Error('Store preview: sending is disabled.');},
+    // Send to a chat (2026-12-02): the picker and the review page show; sending is disabled.
+    share:async()=>{throw new Error('Store preview: sending is disabled.');},
+    shareImage:async()=>{throw new Error('Store preview: sending is disabled.');},
   },
   reader:{
     list:async(page)=>({ok:true,items:page?[]:${JSON.stringify(readerItems)},hasMore:false,total:${readerItems.length},unread:${readerItems.filter(item => !item.opened).length}}),
@@ -422,6 +425,10 @@ export const api={
     exportText:async(name)=>({ok:true,name:name+'.md',folder:'/Users/sample/Documents/HUD Desk exports',path:'/Users/sample/Documents/HUD Desk exports/'+name+'.md'}),
     exportImage:async(name)=>({ok:true,name:name+'.png',folder:'/Users/sample/Documents/HUD Desk exports',path:'/Users/sample/Documents/HUD Desk exports/'+name+'.png'}),
     item:async(id)=>{const item=${JSON.stringify(readerItems)}.find(row=>row.id===id);if(!item)throw new Error('not found');return {ok:true,item};},
+    // Send to a chat (2026-12-02): a web article's link, else the file the bridge would attach (an invented size).
+    share:async(id)=>{const row=${JSON.stringify(readerItems)}.find(item=>item.id===id);if(!row)throw new Error('not found');const url=${JSON.stringify(readerUrls)}[id];
+      if(url)return {ok:true,id,title:row.title,url};const pdf=row.kind==='pdf';
+      return {ok:true,id,title:row.title,file:{name:row.title+(pdf?'.pdf':'.md'),type:pdf?'application/pdf':'text/markdown',size:pdf?1234567:(${JSON.stringify(readerTexts)}[id]||'').length}};},
     position:async()=>({ok:true}),
     settings:async()=>({ok:true,pdfEngine:'local',options:['local','text','ask','claude','codex'],cloudProxy:{proxy:null,from:'none'}}),
     setSettings:async()=>({ok:true,pdfEngine:'local',options:['local','text','ask','claude','codex'],cloudProxy:{proxy:null,from:'none'}}),

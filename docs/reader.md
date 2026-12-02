@@ -524,8 +524,8 @@ phone, through the phone's own share sheet, a copy, or a file on the PC. Nothing
   falls back in order: the share sheet (`navigator.share`, `canShare` first), then a copy
   (`navigator.clipboard.writeText`, then the copy command), then the text shown in a box to copy by hand.
   Where there is no share sheet the button reads **Copy text**. Settings > Help > Diagnostics shows one line:
-  `Sharing: Web Share text yes, files no; clipboard yes; copy command yes. Last (document): copied
-  (Clipboard API).` Eugene's first try tells which path his phone takes.
+  `Sharing: Web Share text yes, files no; clipboard text yes, picture no; copy command yes. Last (document):
+  copied (Clipboard API).` Eugene's first try tells which path his phone takes.
 - **Save on the PC**: the bridge writes `<title>.md` (or the picture as `.png`) to the export folder with the
   exclusive flag (an existing file is never overwritten: `Title (2).md`), and the phone shows the full path
   with Copy. The folder: the phone's choice (Settings > Reader: *Save on the PC puts files in:*, Copy, Change
@@ -540,9 +540,12 @@ phone, through the phone's own share sheet, a copy, or a file on the PC. Nothing
   in a similar font) at 1152 x 576 (each glasses pixel 2 x 2), as see-through green over the strip's scene
   (Settings > Glasses preview) under its scrim, with a *[>_] HUD Desk* mark in the bottom-right corner. The
   sheet shows the picture, one line *This screen may show private mail, chats or session text.* when the
-  glasses' module is Coding, Email, Messaging or AI Chat, then **Share…** (`navigator.share({ files })`, only
-  where the WebView can share files), else *Long-press the picture to save it.* (unverified in the Even app),
-  and **Save on the PC**.
+  glasses' module is Coding, Email, Messaging or AI Chat, then only what works on this phone (2026-12-02:
+  Eugene found that a long-press on the picture does nothing in the Even WebView, and the Even Hub SDK has no
+  share, save or open-URL call): **Share…** (`navigator.share({ files })`, only where `canShare` says the
+  WebView shares files), **Send to a chat** (where the bridge has Messaging), **Copy picture** (only where
+  `navigator.clipboard.write` and `ClipboardItem.supports('image/png')` exist), and **Save on the PC**. A
+  button the WebView refuses all the same is taken away, with the reason in the status line.
 - **The mail signature** (Settings > Email accounts: *Sign mail written on the glasses*, off by default):
   *Sent from my glasses with HUD Desk* (nine languages) is put into the body when a mail draft goes to
   review (Ctrl+Enter or a tap), so the review screen and the phone's text box show it before sending;
@@ -550,7 +553,40 @@ phone, through the phone's own share sheet, a copy, or a file on the PC. Nothing
   Messaging reply.
 - **Glasses long-press menu: no Share row.** A web page may open the share sheet or write the clipboard only
   right after a tap on that page, so a glasses gesture cannot do either; Save on the PC from the glasses
-  would add a ninth row to a menu near its limit for little use.
+  would add a ninth row to a menu near its limit for little use. The menu has **Send to a chat…** instead
+  (below), which needs neither.
+
+## Send to a chat (2026-12-02)
+
+Eugene, on beta 1.0.153: "I was hoping that from the g2's context menu, I would be able to share the article to
+the messaging module so you can share directly to friends." A Reader document (glasses and phone) and the glasses
+picture (phone) go to one Messaging chat through Beeper. Offered when the bridge says `chatShare` and Messaging is
+a module.
+
+- **What goes** (`bridge/reader.mjs shareSource`, `GET /api/reader/share?id=` answers `{ title, url? , file? }`
+  without the bytes): a web article sends its title and its original link (a page sent from an archive snapshot
+  keeps the original as its link; the snapshot only when the original is not https). Any other document sends its
+  title with its original file attached: the PDF (the folder file, read through the intake's checks, or the stored
+  copy), else the document's Markdown as `<title>.md`. The HUD Desk line follows the share panel's remembered
+  switch (`phone-share-footer`, on by default) and is part of the reviewed text; nothing is added after the review.
+  The phone never uploads a document: the bridge reads the file from the library when the send runs.
+- **Glasses:** a document's long-press menu has **Send to a chat…** (before Delete). It opens the Messaging list
+  as a picker: the same rows, menu font, Filter by Network (the same saved filter; Done comes back to the picker)
+  and paging, under its own row 0 (`[Send to a chat]` and the range), which the cursor skips. A read-only chat
+  shows *Read-only chat* in the range's place. A click on a chat opens the review page: *To: <chat> [network]*, the
+  message as it goes, and *Attached: <file> (<size>)*; native text on the voice reply's page, or the menu font on
+  a pixel page with the instruction in the status row. A click sends once (one send id per review page; clicks
+  and double-clicks while it is sent are ignored); the document comes back with *Sent* in its status row. A
+  refusal shows the reason and a click tries again with the same send id; *delivery uncertain* (Beeper did not
+  answer) offers no retry. A double-click cancels back to the document, from the picker or the review page.
+- **Phone:** the document share panel and the picture sheet have **Send to a chat**: a search box over the recent
+  chats (every network, newest first, 40 at a time with *More chats*; the Chats card's rows), then the same
+  review with **Send**, **Other chat** and **Cancel**. The picture goes as an image with no text.
+- **Bridge:** `POST /api/chat/share` and `POST /api/chat/share-image` (docs/chat.md: routes, the two Beeper
+  allowlist shapes, once per `sendId` for 10 minutes). No title, text, file name or chat name is logged.
+- **Not verified:** a real send through Beeper (the tests use a stub Beeper; Eugene's first send is the real
+  check), how WhatsApp and the other networks show a Markdown file and a caption, and whether the Even WebView
+  takes a picture on its clipboard (Copy picture appears only where it says it can).
 
 ## Configuration
 

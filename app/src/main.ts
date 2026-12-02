@@ -16,7 +16,7 @@ import {
   type EvenAppBridge,
   type EvenHubEvent,
 } from '@evenrealities/even_hub_sdk';
-import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type AiDetail, type AiEngineId, type AiItem, type AiSummary, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type Thread, type Usage, type Workspace } from './api';
+import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type AiDetail, type AiEngineId, type AiItem, type AiSummary, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type ReaderShareSource, type Thread, type Usage, type Workspace } from './api';
 import { parseCode, parseOrigin, resolveBase, type Pairing } from './pairing';
 import { aiColumns, aiContinue, aiEngineRows, aiError, aiStatusModel, aiTitle, aiTranscript, aiTurnFailure } from './ai-chat';
 import { applyPage, getLang, LANG_AUTO, parseLangPref, resolveLang, setLang, t as tr, type LangPref } from './i18n';
@@ -26,6 +26,7 @@ import { statusRight } from './footer-hint';
 import { formatReset, RESET_MODES, resetModeLabel, type ResetMode } from './usage-reset';
 import { orcaAgents, hermesOffered, codingThreads, originLabel, originToggleRow, nextSessionOrigin, parseSessionOrigin, SESSION_ORIGIN_KEY, workspaceSections, toggleWorkspace, workspaceSummary, pruneFilter, availableAgent, availableWorkspaces, type PickerRow, type SessionOrigin } from './filters';
 import { createPhone, type Connection, type GlassesList, type ListModule } from './phone';
+import { PHONE_CHAT_PAGE } from './phone-chat';
 import { fitHeader, keyButtonClass, type KeyState } from './phone-header';
 import { createTheme, THEME_KEY } from './theme';
 import { DEMO_CODE, enterDemo, isDemoCode, leaveDemo, preferenceStore, readSlot, type PairingStore } from './demo-mode';
@@ -33,6 +34,7 @@ import { emptyMirror, isBlank, mirrorBridge } from './glasses-mirror';
 import { createGlassesStrip, type Scene } from './glasses-strip';
 import { canvasPng, drawGlassesShot, shotName, type ShotCanvas } from './glasses-shot';
 import { PRIVATE_MODULES, SHARE_FOOTER_KEY } from './share';
+import { chatShareError, chatShareReview, chatShareText } from './chat-share';
 import officeScene from './scenes/office.svg';
 import cafeScene from './scenes/cafe.svg';
 import streetScene from './scenes/street.svg';
@@ -80,8 +82,8 @@ const TEXT_BYTES = 999;
 const POLL_MS = 1000;
 
 type Screen =
-  | { kind: 'list'; title: string; items: string[]; module?: GlassModule; workspacePicker?: boolean; mailPicker?: { page: number; search: string }; chatPicker?: { page: number; networks: string[] }; agentPicker?: boolean; textPicker?: boolean; headings?: number[]; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; compat?: boolean; columns?: SessionColumns[]; count?: string; unread?: number; firstItem?: number; mailItems?: MailThread[]; rowKeys?: (string | undefined)[]; selected?: number; paintedSelection?: number; menuFrame?: number; paintedCursor?: string; cursorWriting?: boolean; paging?: boolean; fine?: FineFont; tiles?: number[][]; fineBase?: { key: string; pixels: Uint8ClampedArray }; toast?: string; nativeOnly?: boolean; onPreviousPage?: () => unknown; onNextPage?: () => unknown; onPick: (i: number) => void; onBack?: () => void; onHold?: () => void; keepRow?: number }
-  | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; onClick?: () => void; onBack?: () => void; };
+  | { kind: 'list'; title: string; items: string[]; module?: GlassModule; pickHead?: string; workspacePicker?: boolean; mailPicker?: { page: number; search: string }; chatPicker?: { page: number; networks: string[] }; agentPicker?: boolean; textPicker?: boolean; headings?: number[]; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; compat?: boolean; columns?: SessionColumns[]; count?: string; unread?: number; firstItem?: number; mailItems?: MailThread[]; rowKeys?: (string | undefined)[]; selected?: number; paintedSelection?: number; menuFrame?: number; paintedCursor?: string; cursorWriting?: boolean; paging?: boolean; fine?: FineFont; tiles?: number[][]; fineBase?: { key: string; pixels: Uint8ClampedArray }; toast?: string; nativeOnly?: boolean; onPreviousPage?: () => unknown; onNextPage?: () => unknown; onPick: (i: number) => void; onBack?: () => void; onHold?: () => void; keepRow?: number }
+  | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; sharePage?: SharePage; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; onClick?: () => void; onBack?: () => void; };
 
 let bridge: EvenAppBridge;
 let current: Screen | null = null;
@@ -198,7 +200,10 @@ const readerPageSize = (font: ReaderText = listText) => font === 'native' ? 8 : 
 let listFontRevision = 0;
 // Lists drawn in the menu font: the module lists and the filter pickers (agent, workspace, label,
 // network). Not the App Brightness list, the Ctrl+, / Ctrl+P lists or the new-session pickers.
-const pixelListScreen = (s: Screen) => s.kind === 'list' && (!!s.module || !!s.agentPicker || !!s.workspacePicker);
+const pixelListScreen = (s: Screen) => s.kind === 'list' && (!!s.module || !!s.pickHead || !!s.agentPicker || !!s.workspacePicker);
+// A list drawn like a module list (row 0 above aligned rows with right labels): a module's own list, or a
+// picker with its own row 0 (pickHead: Send to a chat's chat list, 2026-12-02), which is not a module.
+const alignedList = (s: Screen) => s.kind === 'list' && (!!s.module || !!s.pickHead);
 let turnBackground: TurnBackground = DEFAULT_TURN_BACKGROUND;
 // Halo (2026-11-27): background pixels near a letter stay dark; a toggle in the Background menu.
 // On by default (Eugene, 2026-11-27, with the 2 px halo of 1.0.84). Saved under a new key, so a
@@ -370,10 +375,12 @@ let orcaAvailable = true;
 const translating = () => chatTranslate && chatFeatures.translate;
 // Save on the PC (2026-12-01; capabilities.readerExport): the phone offers it with sharing.
 let readerExport = false;
-function applyCapabilities(capabilities: { ai?: AiEngineId[]; chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; imageRead?: boolean; imageLabels?: boolean; orca?: boolean } | null) {
+function applyCapabilities(capabilities: { ai?: AiEngineId[]; chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; chatShare?: boolean; imageRead?: boolean; imageLabels?: boolean; orca?: boolean } | null) {
   if (capabilities) applyAiEngines(capabilities.ai);
   if (capabilities) {
     if ((capabilities.readerExport === true) !== readerExport) { readerExport = capabilities.readerExport === true; phone?.render(); }
+    // Send to a chat (2026-12-02): the document menu's row and the phone's buttons.
+    if ((capabilities.chatShare === true) !== chatShareOffered) { chatShareOffered = capabilities.chatShare === true; phone?.render(); }
     readerDocs.setEngines(capabilities.readerEngines);
     readerDocs.setLinks(capabilities.readerArchive);
     readerDocs.setDeletes(capabilities.readerDelete);
@@ -664,7 +671,7 @@ async function show(s: Screen, reloadText = false) {
   // A module list on the glasses is the page the phone's Sessions, Mail or Chats card shows.
   if (s.kind === 'list' && s.module) { lastLists[s.module] = s; phone?.renderLists(); }
   const content = s.kind === 'text' ? (s.voice ? voiceBodyText(s) : bodyText(s)) : '';
-  const fine = s.kind === 'text' && !!s.fine && (!!s.reader || !!s.comparison || !!s.imageView || !!s.keysPage || !!s.usagePage);
+  const fine = s.kind === 'text' && !!s.fine && (!!s.reader || !!s.comparison || !!s.imageView || !!s.keysPage || !!s.usagePage || !!s.sharePage);
   const uploadText = !fine && (reloadText || (s.kind === 'text' && !!s.reader && s.text.length > 900) || new TextEncoder().encode(content).length > 999);
   // A swipe animates the native event container, even when its text fits.
   // Reuse the reader's blank head for input so the text body stays anchored.
@@ -679,17 +686,17 @@ async function show(s: Screen, reloadText = false) {
   let page =
     s.kind === 'list'
       ? {
-          containerTotalNum: s.module ? 6 : 2,
+          containerTotalNum: alignedList(s) ? 6 : 2,
           ...menu,
-          textObject: s.module ? [
-            new TextContainerProperty({ ...HEAD, ...MENU_HEAD, content: rowZeroHeading(s.count), isEventCapture: 0, paddingLength: 0, zOrderIndex: 1 }),
+          textObject: alignedList(s) ? [
+            new TextContainerProperty({ ...HEAD, ...MENU_HEAD, content: s.pickHead ?? rowZeroHeading(s.count), isEventCapture: 0, paddingLength: 0, zOrderIndex: 1 }),
             new TextContainerProperty({ ...MENU_COUNT, content: nativeRight(s.count ?? '', MENU_COUNT.width), isEventCapture: 0, paddingLength: 0, zOrderIndex: 2 }),
             new TextContainerProperty({ containerID: 5, containerName: 'menu-input', xPosition: 0, yPosition: 0, width: 576, height: 288, content: ' ', isEventCapture: 1, paddingLength: 0, zOrderIndex: 0 }),
             new TextContainerProperty({ ...MENU_CURSOR, content: menuCursorText(s.columns!, s.selected || 0), isEventCapture: 0, paddingLength: 0, zOrderIndex: 3 }),
             new TextContainerProperty({ ...MENU_LEFT, content: menuNativeText(s.columns!), isEventCapture: 0, paddingLength: 0, zOrderIndex: 4 }),
             new TextContainerProperty({ containerID: 6, containerName: 'menu-right', ...MENU_RIGHT, yPosition: 28, height: 260, content: s.columns!.map(r => nativeRight(r.right, MENU_RIGHT.width)).join('\n'), isEventCapture: 0, paddingLength: 0, zOrderIndex: 5 }),
           ] : [head],
-          ...(s.module ? {} : { listObject: [
+          ...(alignedList(s) ? {} : { listObject: [
             new ListContainerProperty({
               ...BODY,
               isEventCapture: 1,
@@ -736,7 +743,7 @@ async function show(s: Screen, reloadText = false) {
         throw new Error(`${sessionHeading()}: native startup failed (${result}); bootstrap recovery rejected.`);
       }
     }
-    if (s.kind === 'list' && s.module && compactMenuOnly && !fineList) {
+    if (s.kind === 'list' && alignedList(s) && compactMenuOnly && !fineList) {
       s.compat = true; page = compatibilityMenu(s, menu) as typeof page;
     }
     if (s.kind === 'list' && !fineList && (s.workspacePicker || s.agentPicker || s.textPicker)) { s.compat = true; page = compatibilityMenu(s, {}) as typeof page; }
@@ -752,7 +759,7 @@ async function show(s: Screen, reloadText = false) {
       current = previous;
       return await show(s, reloadText);
     }
-    const aligned = s.kind === 'list' && !!s.module && !s.compat && !fineList;
+    const aligned = s.kind === 'list' && alignedList(s) && !s.compat && !fineList;
     // A rejected aligned menu is tried once more before the compact one.
     if (!accepted && aligned) accepted = await rebuildPage(page);
     if (aligned && accepted) alignedRejections = 0;
@@ -805,6 +812,7 @@ async function paintFine(s: TextScreen, page: number, snapshot = s): Promise<boo
   const t0 = Date.now();
   const tiles = s.keysPage ? renderKeysPage(tr('keysAll').split('\n'), s.fine!, inkLevel)
     : s.usagePage ? renderUsagePage(s.usagePage, s.fine!, inkLevel)
+    : s.sharePage ? shareTiles(s, page)
     : s.imageView ? imageViewTiles(s.imageView)
     : s.comparison === 'fonts' ? renderFontComparison(inkLevel, (s.compareSelected ?? 0) - 1, true, compareSampleX(), compareLabelX(), FINE_NATIVE_ROW.xPosition)
     : s.comparison === 'backgrounds' ? renderBackgroundComparison(s.fine!, inkLevel, turnHalo, s.compareSelected)
@@ -1312,8 +1320,8 @@ const rowZeroHeading = (right = '') => moduleHeading(moduleLabel(activeModule), 
 // ---- Lists in the list font (2026-11-30) ----
 // What a pixel-font list shows: row 0 and the rows of a module list, or a picker's rows.
 function fineListModel(s: SessionMenuScreen): FineList {
-  if (s.module) return {
-    head: { button: rowZeroButton(), title: sessionHeading(), count: s.toast ?? s.count ?? '' },
+  if (s.module || s.pickHead) return {
+    head: { button: s.pickHead ?? rowZeroButton(), title: s.pickHead ? '' : sessionHeading(), count: s.toast ?? s.count ?? '' },
     // columns[i] is screen row i + 1 (row 0 is the head); headings index screen rows.
     rows: (s.columns ?? []).map((row, i) => ({ ...row, heading: !!s.headings?.includes(i + 1) })),
   };
@@ -1395,8 +1403,8 @@ function compatibilityMenu(screen: SessionMenuScreen, menu: object) {
 function compatibilityText(screen: SessionMenuScreen, selected = screen.selected || 0) {
   // Section headings sit flush left without a cursor column.
   return screen.items.map((item, i) => {
-    if (screen.module && i === 0) {
-      const left = `${i === selected ? '>' : ' '} ${rowZeroHeading(screen.count)}`;
+    if ((screen.module || screen.pickHead) && i === 0) {
+      const left = screen.pickHead ? `  ${screen.pickHead}` : `${i === selected ? '>' : ' '} ${rowZeroHeading(screen.count)}`;
       return left + nativeRight(screen.count ?? '', 576 - glassWidth(left));
     }
     return screen.headings?.includes(i) ? clipBytes(item, 48) : `${i === selected ? '>' : ' '} ${clipBytes(item, 48)}`;
@@ -1939,7 +1947,7 @@ async function chatHome(page = positions.chat.page, selected = positions.chat.cu
   const size = chatPageSize();
   const active = () => current === owner && revision === moduleRevision && filterRevision === chatFilterRevision && fontRevision === listFontRevision;
   const filter = { marker: '*', title: tr('mailFilter'), right: '' };
-  const pickFilter = () => { enterPage('chatNetworks'); void chatNetworks(); };
+  const pickFilter = () => { networksReturn = null; enterPage('chatNetworks'); void chatNetworks(); };
   const menuActions = [{ id: 1001, label: tr('refresh'), run: () => chatHome() }];
   try {
     let result = await chat.list(page, size);
@@ -1985,7 +1993,7 @@ async function toggleChatNetwork(name: string | null, networks: string[], fromPh
   phone?.render();
   enqueueChatPref(prefs, value);
   await chatStorageWrites;
-  if (!fromPhone || current !== owner || revision !== chatFilterRevision || activeModule !== 'chat') return;
+  if (!fromPhone || current !== owner || revision !== chatFilterRevision || (activeModule !== 'chat' && !networksReturn)) return;
   if (owner?.kind === 'list' && owner.chatPicker) await chatNetworks(owner.chatPicker.page, owner.selected, networks);
   else if (owner?.kind === 'list' && owner.module === 'chat') await chatHome(0);
   else if (modulePending) await finishModuleSwitch(owner, moduleRevision);
@@ -1996,15 +2004,26 @@ function enqueueChatPref(store: PairingStore, value: string) {
     .catch(e => diag((e as Error).message));
 }
 
+// Filter by Network opened from Send to a chat's chat list (2026-12-02): Done and back return there, not to
+// the Messaging list; null when the Messaging list (or the Ctrl+, menu) opened it.
+let networksReturn: (() => unknown) | null = null;
 async function chatNetworks(page = 0, selected = 0, catalog?: string[]) {
   // Done shows the filtered list; going back returns to the menu that opened the picker, if any.
-  const done = () => { delete pageUp.chatNetworks; return chatHome(positions.chat.page, 1); };
-  const back = () => leavePage('chatNetworks', () => chatHome(positions.chat.page, 1));
+  const returnTo = networksReturn;
+  const done = () => {
+    delete pageUp.chatNetworks;
+    if (returnTo) { networksReturn = null; return returnTo(); }
+    return chatHome(positions.chat.page, 1);
+  };
+  const back = () => {
+    if (returnTo) { networksReturn = null; delete pageUp.chatNetworks; return returnTo(); }
+    return leavePage('chatNetworks', () => chatHome(positions.chat.page, 1));
+  };
   const owner = current;
   const revision = moduleRevision;
   try {
     const networks = catalog ?? await chat.networks();
-    if (current !== owner || revision !== moduleRevision || activeModule !== 'chat') return;
+    if (current !== owner || revision !== moduleRevision || (activeModule !== 'chat' && !returnTo)) return;
     const size = listRows() - 2; // Done and All networks, then the networks (native: eight)
     page = Math.max(0, Math.min(page, Math.ceil(networks.length / size) - 1));
     const visible = networks.slice(page * size, (page + 1) * size);
@@ -2355,8 +2374,187 @@ function documentMenu(screen: TextScreen, doc: DocReader) {
       run: (up?: Up) => runLinkAction(doc.item, action, screen, up) })),
     ...(readerDocs.choices(doc.item).length
       ? [{ id: CONVERT_MENU_ID, label: tr('readerConvertMenu'), run: (up?: Up) => showConvertChoice(doc.item, up ?? (() => show(screen))) }] : []),
+    // Send to a chat (2026-12-02): before Delete, so the destructive row stays last.
+    ...(canSendToChat() ? [{ id: SEND_CHAT_MENU_ID, label: tr('shareToChatMenu'), run: (up?: Up) => startChatShare(doc.item, up ?? (() => show(screen))) }] : []),
     { id: DELETE_MENU_ID, label: tr('readerDelete'), run: (up?: Up) => askDelete(doc.item, up ?? (() => show(screen))) },
   ];
+}
+
+// ---- Send to a chat (Eugene, 2026-12-02: "I was hoping that from the g2's context menu, I would be able to
+// share the article to the messaging module so you can share directly to friends"; app/src/chat-share.ts) ----
+// A document's long-press row 'Send to a chat…' opens the Messaging list as a picker: the same rows, menu
+// font, Filter by Network (the same saved filter) and paging, under a row 0 of its own ('[Send to a chat]'
+// and the range) that the cursor skips. A click on a chat opens the review page: who it goes to, the exact
+// message and the file that goes with it. There a click sends it once: the page keeps one send id, so a
+// second click while it is sent is ignored and a retry after a failure is answered by the bridge with the
+// first result if the first did arrive. A double-click goes back to the document from the picker and the
+// review page alike. Offered when the bridge has the route (capabilities.chatShare) and Messaging is a module.
+const SEND_CHAT_MENU_ID = 1122;
+type ChatShare = { item: ReaderItem; back: () => unknown; source: Promise<ReaderShareSource>; page: number; cursor: number };
+let chatShare: ChatShare | null = null;
+let chatShareOffered = false;
+const canSendToChat = () => chatShareOffered && modules.includes('chat');
+function startChatShare(item: ReaderItem, back: () => unknown) {
+  // What the message carries is read while the chats load; read again at the review if this fails.
+  const source = api.reader.share(item.id);
+  source.catch(() => {});
+  const state: ChatShare = { item, back, source, page: 0, cursor: 2 };
+  chatShare = state;
+  return chatSharePicker(state);
+}
+function leaveChatShare(state: ChatShare) {
+  if (chatShare === state) chatShare = null;
+  void Promise.resolve(state.back()).catch(e => diag((e as Error).message));
+}
+async function chatSharePicker(state: ChatShare, page = state.page, selected = state.cursor) {
+  const owner = current;
+  const size = chatPageSize();
+  const head = moduleButton(tr('shareToChatHead'));
+  let result: Awaited<ReturnType<Chat['list']>>;
+  try {
+    result = await chat.list(page, size);
+    while (page > 0 && !result.items.length && !result.hasMore && result.totalExact !== false) result = await chat.list(--page, size);
+  } catch {
+    if (chatShare !== state || current !== owner) return;
+    await show({ kind: 'text', title: tr('shareToChatHead'), text: tr('chatUnavailable'), onBack: () => leaveChatShare(state), onClick: () => leaveChatShare(state) });
+    return;
+  }
+  if (chatShare !== state || current !== owner) return;
+  // Row 1: Filter, its right column the network filter as the Messaging list shows it; then the chats.
+  const columns: SessionColumns[] = [{ marker: '*', title: tr('mailFilter'), right: result.filterColumn }, ...result.items.map(item => chatColumns(item))];
+  const items = [head, ...columns.map(compactRow)];
+  const cursor = selected < 0 ? items.length - 1 : Math.max(1, Math.min(selected, items.length - 1));
+  state.page = page;
+  state.cursor = cursor;
+  const stride = bridgeStride(result.size, chatFirstRow);
+  const scanning = result.size !== undefined && result.totalExact === false;
+  await show({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: [0], selected: cursor, paintedSelection: cursor,
+    count: rangeLabel(page * stride.size, result.items.length, result.total, result.totalExact ?? true),
+    // Page 0 has nothing before it: a swipe up from the Filter row stays there (row 0 is not a row to pick).
+    onPreviousPage: page > 0 ? () => chatSharePicker(state, page - 1, -1) : async () => {},
+    onNextPage: result.hasMore && (!scanning || result.items.length === stride.size) ? () => chatSharePicker(state, page + 1, 2) : undefined,
+    onBack: () => leaveChatShare(state),
+    onPick: i => {
+      state.cursor = i;
+      if (i === 1) {
+        networksReturn = () => chatSharePicker(state, 0, 1);
+        delete pageUp.chatNetworks;
+        void chatNetworks();
+        return;
+      }
+      const target = result.items[i - 2];
+      if (!target) return;
+      if (target.readOnly) { listToast(tr('shareReadOnlyShort')); return; }
+      void reviewChatShare(state, target);
+    },
+  });
+}
+
+// The review page: native text on the voice reply's page (nine rows, the instruction row under the
+// divider), or in the menu font on a pixel page with the instruction in the status row.
+type SharePage = { hint: string; pages?: ReaderPage[]; pagesFor?: string };
+function sharePages(s: TextScreen): ReaderPage[] {
+  const page = s.sharePage!;
+  const key = `${s.fine}|${s.text}`;
+  if (page.pages && page.pagesFor === key) return page.pages;
+  const { textWidth, rows } = fineLayout(s.fine!);
+  page.pages = readerPages(s.text, fineMeasure(s.fine!), textWidth, rows, Infinity);
+  page.pagesFor = key;
+  return page.pages;
+}
+function shareTiles(s: TextScreen, page: number): number[][] {
+  const pages = sharePages(s);
+  const at = Math.max(0, Math.min(page, pages.length - 1));
+  return renderFineScreen(pages[at], s.fine!, { left: s.sharePage!.hint, right: pages.length > 1 ? tr('pageCounter', at + 1, pages.length) : '' }, inkLevel);
+}
+// A swipe on a review page longer than one page (a long title in a large font).
+function moveSharePage(s: TextScreen, step: number) {
+  const run = readerWrites.then(async () => {
+    if (current !== s) return;
+    const next = Math.max(0, Math.min((s.offset ?? 0) + step, sharePages(s).length - 1));
+    if (next === (s.offset ?? 0)) return;
+    s.offset = next;
+    await paintFine(s, next);
+  });
+  readerWrites = run.catch(e => diag((e as Error).message));
+}
+// The page's text and instruction changed (Sending…, a failure): only what changed is sent.
+function redrawSharePage(s: TextScreen, text: string, hint: string) {
+  const run = readerWrites.then(async () => {
+    if (current !== s) return;
+    if (s.sharePage) {
+      s.text = text;
+      s.sharePage.hint = hint;
+      s.offset = Math.min(s.offset ?? 0, sharePages(s).length - 1);
+      await paintFine(s, s.offset);
+      return;
+    }
+    const before = { text: s.text, hint: s.voiceHint };
+    Object.assign(s, { text, voiceHint: hint });
+    if (before.text !== text && !await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: VOICE_BODY.containerID, containerName: VOICE_BODY.containerName, content: voiceBodyText(s) })))
+      throw new Error(tr('screenRejected'));
+    if (before.hint !== hint && !await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: VOICE_HINT.containerID, containerName: VOICE_HINT.containerName, content: hint || ' ', textColor: textBrightness() })))
+      throw new Error(tr('screenRejected'));
+  });
+  readerWrites = run.catch(e => diag((e as Error).message));
+  return readerWrites;
+}
+
+async function reviewChatShare(state: ChatShare, target: ChatItem) {
+  const owner = current;
+  let source: ReaderShareSource;
+  try { source = await state.source; }
+  catch {
+    state.source = api.reader.share(state.item.id);
+    try { source = await state.source; }
+    catch (e) {
+      state.source.catch(() => {});
+      if (chatShare !== state || current !== owner) return;
+      const back = () => chatSharePicker(state);
+      await show({ kind: 'text', title: tr('shareToChatHead'), text: chatShareError((e as Error).message), onBack: back, onClick: back });
+      return;
+    }
+  }
+  if (chatShare !== state || current !== owner) return;
+  // The HUD Desk line follows the phone's share switch ('phone-share-footer', on by default): it is part of
+  // the text on this page, and nothing is added after it.
+  const message = chatShareText(source, phonePrefs.get(SHARE_FOOTER_KEY) !== 'off');
+  const shown = chatShareReview(target, message, source.file);
+  const review = { sendId: newSendId(), sending: false, note: '', uncertain: false };
+  const hint = () => tr(review.sending ? 'sending' : review.uncertain ? 'shareBackHint' : review.note ? 'shareRetryHint' : 'shareReviewHint');
+  // A failure's reason goes first: the page shows its top, and a long message must not push the reason off it.
+  const body = () => review.note ? `${review.note}\n\n${shown}` : shown;
+  const fine = listText === 'native' ? undefined : listText;
+  const screen: TextScreen = fine
+    ? { kind: 'text', title: ' ', text: body(), fine, sharePage: { hint: hint() } }
+    : { kind: 'text', title: ' ', text: body(), voice: true, voiceHint: hint() };
+  screen.onBack = () => { if (!review.sending) leaveChatShare(state); };
+  screen.onClick = async () => {
+    if (review.sending || review.uncertain || current !== screen) return;
+    review.sending = true;
+    review.note = '';
+    await redrawSharePage(screen, body(), hint());
+    try {
+      await api.chat.share(target.id, state.item.id, message, review.sendId);
+    } catch (e) {
+      review.sending = false;
+      const reason = (e as Error).message;
+      // 'delivery uncertain': the bridge sent it and Beeper did not answer; it never sends it again
+      // under this id, so the page only goes back. Every other failure may be tried again.
+      review.uncertain = reason === 'delivery uncertain';
+      review.note = chatShareError(reason);
+      await redrawSharePage(screen, body(), hint());
+      return;
+    }
+    review.sending = false;
+    if (chatShare !== state) return;
+    chatShare = null;
+    if (current !== screen) return;
+    await Promise.resolve(state.back()).catch(e => diag((e as Error).message));
+    const back = current;
+    if (back?.kind === 'text' && back.reader) void writePanel(statusNote(tr('composeSent')), () => current === back);
+  };
+  await show(screen);
 }
 
 // Fetch again runs at once; Save to Wayback first shows what it publishes (the whole link, a gift
@@ -3329,7 +3527,7 @@ async function startReplyDraft() {
 let listToastTimer: ReturnType<typeof setTimeout> | undefined;
 function listToast(text: string) {
   const list = current;
-  if (list?.kind !== 'list' || !list.module || list.compat) return;
+  if (list?.kind !== 'list' || !alignedList(list) || list.compat) return;
   clearTimeout(listToastTimer);
   if (list.fine) {
     // Drawn in the count's place on row 0 of the tiles.
@@ -3558,7 +3756,7 @@ function commandItems(origin: Screen): FinderItem[] {
   if (activeModule === 'email') items.push(
     { label: tr('commandCompose'), run: after(() => startMailDraft('new')) },
     { label: tr('mailFilter'), run: up => { enterPage('mailLabels', up); return mailLabels(0, 0, true); } });
-  if (activeModule === 'chat') items.push({ label: tr('mailFilter'), run: up => { enterPage('chatNetworks', up); return chatNetworks(); } });
+  if (activeModule === 'chat') items.push({ label: tr('mailFilter'), run: up => { networksReturn = null; enterPage('chatNetworks', up); return chatNetworks(); } });
   if (reader) items.push({ label: tr('commandFind'), run: after(() => startFind()) });
   items.push({ label: tr('keysTitle'), run: up => showKeys(up) });
   return items;
@@ -4384,7 +4582,7 @@ function onEvent(e: EvenHubEvent) {
   // Ignore repeated swipes/clicks during a fetch so one edge gesture changes
   // exactly one page and cannot activate a row from the page being replaced.
   if (s.kind === 'list' && s.paging) return;
-  if (s.kind === 'list' && (s.module || s.workspacePicker || s.agentPicker || s.textPicker) && (type === OsEventTypeList.SCROLL_TOP_EVENT || type === OsEventTypeList.SCROLL_BOTTOM_EVENT)) {
+  if (s.kind === 'list' && (s.module || s.pickHead || s.workspacePicker || s.agentPicker || s.textPicker) && (type === OsEventTypeList.SCROLL_TOP_EVENT || type === OsEventTypeList.SCROLL_BOTTOM_EVENT)) {
     if (s.module && modulePending) return;
     const step = type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1;
     let next = (s.selected || 0) + step;
@@ -4404,6 +4602,7 @@ function onEvent(e: EvenHubEvent) {
   if (s.kind === 'text' && (type === OsEventTypeList.SCROLL_TOP_EVENT || type === OsEventTypeList.SCROLL_BOTTOM_EVENT)) {
     if (s.imageView) moveImage(s, type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1);
     else if (s.comparison) moveComparison(s, type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1);
+    else if (s.sharePage) moveSharePage(s, type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1);
     else if (s.reader) flipReader(s, type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1);
     else s.reading = true;
     return;
@@ -4430,7 +4629,7 @@ function onEvent(e: EvenHubEvent) {
   if (type !== OsEventTypeList.CLICK_EVENT) return;
   if (s.kind === 'list') {
     // 先頭項目(0)も既定値として省かれうる
-    if (s.module || s.workspacePicker || s.agentPicker || s.textPicker) {
+    if (s.module || s.pickHead || s.workspacePicker || s.agentPicker || s.textPicker) {
       const index = e.listEvent?.currentSelectItemIndex ?? s.selected ?? 0;
       if (s.module && index === 0) { cycleModule(s); return; }
       // The opened row is the list position: back returns to it and j/k in the reader move from it.
@@ -4915,6 +5114,21 @@ async function main() {
     exportImage: (name, png) => api.reader.exportImage(name, png),
     glassesPicture,
     glassesPrivate: () => PRIVATE_MODULES.includes(activeModule),
+    // Send to a chat (2026-12-02): the phone's picker lists every network's recent chats (its search finds the
+    // one); a send is one bridge call, once per send id.
+    chatShareOffered: () => canSendToChat(),
+    recentChats: page => api.chat.list([], page, PHONE_CHAT_PAGE),
+    shareSource: id => api.reader.share(id),
+    sendDocToChat: async (target, readerId, text, sendId) => {
+      if (target.readOnly) throw new Error('chat-read-only');
+      const result = await api.chat.share(target.id, readerId, text, sendId);
+      if (!result.ok) throw new Error(tr('readerNotDone'));
+    },
+    sendPictureToChat: async (target, png, name, sendId) => {
+      if (target.readOnly) throw new Error('chat-read-only');
+      const result = await api.chat.shareImage(target.id, png, sendId, name);
+      if (!result.ok) throw new Error(tr('readerNotDone'));
+    },
     mailSignature: () => mailSignatureOn,
     setMailSignature: async on => {
       const store = prefs;

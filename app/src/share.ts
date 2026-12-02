@@ -7,8 +7,11 @@
 //   2. copy the text (navigator.clipboard.writeText, then the older copy command on a hidden text box)
 //   3. a selectable text box on the page (the user selects and copies by hand)
 // and, apart from the chain, 'Save on the PC' (the bridge writes the file to its export folder;
-// bridge/reader-export.mjs). The one-line check in Settings > Diagnostics says which of these the
-// WebView offers and what the last try did, so the first real try tells which path the phone takes.
+// bridge/reader-export.mjs) and 'Send to a chat' (2026-12-02; app/src/chat-share.ts, phone-chat.ts: one
+// Messaging chat through Beeper, reviewed first). The glasses picture offers Share… only where files can be
+// shared and Copy picture only where the clipboard takes a PNG (the Even WebView has no long-press save).
+// The one-line check in Settings > Diagnostics says which of these the WebView offers and what the last try
+// did, so the first real try tells which path the phone takes.
 // Pure helpers only: the page is app/src/phone.ts.
 import { t } from './i18n';
 
@@ -24,14 +27,19 @@ export const SHARE_TEXT_LIMIT = 100_000;
 
 // What the WebView offers. text/files: navigator.share takes text / a File (canShare says so; a WebView
 // with share but no canShare is taken to share text only). clipboard: navigator.clipboard.writeText
-// exists. command: the older document.execCommand('copy') is reported as supported.
-export type ShareSupport = { text: boolean; files: boolean; clipboard: boolean; command: boolean };
+// exists. image (2026-12-02): a PNG can be written to the clipboard: navigator.clipboard.write and
+// ClipboardItem exist and ClipboardItem.supports('image/png') says yes (a WebView without supports() is
+// not trusted with it). command: the older document.execCommand('copy') is reported as supported.
+export type ShareSupport = { text: boolean; files: boolean; clipboard: boolean; image: boolean; command: boolean };
 // The subset of navigator and document these helpers use (tests pass stubs).
 export type ShareNav = {
   share?: (data: ShareData) => Promise<void>;
   canShare?: (data?: ShareData) => boolean;
-  clipboard?: { writeText?: (text: string) => Promise<void> };
+  clipboard?: { writeText?: (text: string) => Promise<void>; write?: (items: ClipboardItem[]) => Promise<void> };
 };
+// The ClipboardItem constructor (the page's, or a test's stub); undefined where the WebView has none.
+export type ClipboardItemMaker = { new (items: Record<string, Blob>): ClipboardItem; supports?: (type: string) => boolean };
+const pageClipboardItem = () => (globalThis as { ClipboardItem?: ClipboardItemMaker }).ClipboardItem;
 export type ShareDoc = Pick<Document, 'createElement' | 'execCommand'> & { body: HTMLElement | null; queryCommandSupported?: (command: string) => boolean };
 type FileMaker = (parts: BlobPart[], name: string, type: string) => File;
 const makeFile: FileMaker = (parts, name, type) => new File(parts, name, { type });
@@ -42,15 +50,22 @@ const canShareWith = (nav: ShareNav, data: ShareData) => {
   try { return nav.canShare(data) === true; } catch { return false; }
 };
 
-export function shareSupport(nav: ShareNav, doc?: Pick<ShareDoc, 'queryCommandSupported'>, file: FileMaker = makeFile): ShareSupport {
+export function shareSupport(nav: ShareNav, doc?: Pick<ShareDoc, 'queryCommandSupported'>, file: FileMaker = makeFile,
+  clipboardItem: ClipboardItemMaker | undefined = pageClipboardItem()): ShareSupport {
   let probe: File | null = null;
   try { probe = file(['HUD Desk'], 'hud-desk.txt', 'text/plain'); } catch { /* no File constructor */ }
   let command = false;
   try { command = typeof doc?.queryCommandSupported === 'function' && doc.queryCommandSupported('copy') === true; } catch { /* older WebView */ }
+  let image = false;
+  try {
+    image = typeof nav.clipboard?.write === 'function' && typeof clipboardItem === 'function' &&
+      typeof clipboardItem.supports === 'function' && clipboardItem.supports('image/png') === true;
+  } catch { /* a WebView that throws on the question */ }
   return {
     text: canShareWith(nav, { text: 'HUD Desk' }),
     files: !!probe && canShareWith(nav, { files: [probe] }),
     clipboard: typeof nav.clipboard?.writeText === 'function',
+    image,
     command,
   };
 }
@@ -59,22 +74,36 @@ export function shareSupport(nav: ShareNav, doc?: Pick<ShareDoc, 'queryCommandSu
 export type ShareResult =
   | 'sheet' // the share sheet opened and the user shared
   | 'cancelled' // the share sheet opened and the user closed it
+  | 'failed' // the WebView offered the share sheet and then refused it
   | 'clipboard' | 'command' // copied with the Clipboard API / the copy command
   | 'box' // nothing worked: the text box is shown to copy by hand
+  | 'image' | 'image-failed' // the picture copied to the clipboard / the WebView refused it
   | 'pc' // saved on the PC
-  | 'pc-failed' | 'held'; // the PC refused or could not be reached / the picture is shown to long-press
+  | 'pc-failed' // the PC refused or could not be reached
+  | 'chat' | 'chat-failed'; // sent to a Messaging chat (2026-12-02) / not sent
 const RESULT_TEXT: Record<ShareResult, string> = {
-  sheet: 'share sheet: shared', cancelled: 'share sheet: cancelled', clipboard: 'copied (Clipboard API)',
-  command: 'copied (copy command)', box: 'copy failed: text box shown', pc: 'saved on the PC', 'pc-failed': 'Save on the PC failed',
-  held: 'picture shown to long-press',
+  sheet: 'share sheet: shared', cancelled: 'share sheet: cancelled', failed: 'share sheet: refused', clipboard: 'copied (Clipboard API)',
+  command: 'copied (copy command)', box: 'copy failed: text box shown', image: 'picture copied (Clipboard API)',
+  'image-failed': 'picture copy refused', pc: 'saved on the PC', 'pc-failed': 'Save on the PC failed',
+  chat: 'sent to a chat', 'chat-failed': 'Send to a chat failed',
 };
 // One line in Settings > Diagnostics (English, as the other diagnostic lines): what the WebView offers and
-// the last try, e.g. 'Sharing: Web Share text yes, files no; clipboard yes; copy command yes. Last: copied
-// (Clipboard API).'
+// the last try, e.g. 'Sharing: Web Share text yes, files no; clipboard text yes, picture no; copy command
+// yes. Last (document): copied (Clipboard API).'
 export function shareDiagLine(support: ShareSupport, last?: { what: 'document' | 'picture'; result: ShareResult }): string {
   const yes = (value: boolean) => value ? 'yes' : 'no';
-  return `Sharing: Web Share text ${yes(support.text)}, files ${yes(support.files)}; clipboard ${yes(support.clipboard)}; ` +
-    `copy command ${yes(support.command)}.` + (last ? ` Last (${last.what}): ${RESULT_TEXT[last.result]}.` : '');
+  return `Sharing: Web Share text ${yes(support.text)}, files ${yes(support.files)}; clipboard text ${yes(support.clipboard)}, ` +
+    `picture ${yes(support.image)}; copy command ${yes(support.command)}.` + (last ? ` Last (${last.what}): ${RESULT_TEXT[last.result]}.` : '');
+}
+
+// The picture to the clipboard (2026-12-02), offered only where shareSupport says image: a PNG as one
+// ClipboardItem. 'failed' when the WebView refuses it all the same (a permission, no user gesture).
+export async function copyPicture(nav: ShareNav, png: Uint8Array, clipboardItem: ClipboardItemMaker | undefined = pageClipboardItem()): Promise<'image' | 'image-failed'> {
+  try {
+    if (typeof nav.clipboard?.write !== 'function' || typeof clipboardItem !== 'function') return 'image-failed';
+    await nav.clipboard.write([new clipboardItem({ 'image/png': new Blob([png as BlobPart], { type: 'image/png' }) })]);
+    return 'image';
+  } catch { return 'image-failed'; }
 }
 
 // The shared text of a Reader document: its title as a heading (unless the text starts with it), the web
@@ -139,7 +168,7 @@ export async function copyText(nav: ShareNav, doc: ShareDoc, text: string): Prom
 // A Reader document through the chain: the share sheet (text; a long document as a .md file where files
 // can be shared), else the clipboard, else 'box' (the caller shows the text to copy by hand).
 export async function shareDocument(nav: ShareNav, doc: ShareDoc, payload: { title: string; text: string }, file: FileMaker = makeFile):
-  Promise<Exclude<ShareResult, 'pc' | 'pc-failed' | 'held'>> {
+  Promise<'sheet' | 'cancelled' | 'clipboard' | 'command' | 'box'> {
   const long = payload.text.length > SHARE_TEXT_LIMIT;
   let sheet: Awaited<ReturnType<typeof openShareSheet>> = 'unsupported';
   if (long) {

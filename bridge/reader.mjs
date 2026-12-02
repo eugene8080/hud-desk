@@ -7,14 +7,14 @@
 // Logs carry ids, kinds, engines, times and short reasons, never a title, a path, a URL or text.
 import { createHash, randomBytes } from 'node:crypto';
 import { watch } from 'node:fs';
-import { mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertPublicUrl, fetchPublic } from './remote-image.mjs';
 import { decodeHtml, decodeText, hostOf, MAX_HTML_BYTES, TINY_ARTICLE, titleFromText } from './reader-markdown.mjs';
 import { runInWorker } from './reader-worker.mjs';
 import { createEngines } from './reader-engines.mjs';
-import { createExports } from './reader-export.mjs';
+import { createExports, exportFileName } from './reader-export.mjs';
 import { ACCEPTED, availableReaderRoot, defaultReaderFolder, inside, kindOf, MAX_FILE_BYTES, moveToTrash, readerFolderSuggestions, readFolderFile, scanFolder, TrashError } from './reader-folder.mjs';
 import { FolderError, validateReaderFolder } from './reader-folder-settings.mjs';
 import { bookmarkletCode, bookmarkletOrigin, createPageKey, MAX_PAGE_HTML_BYTES } from './reader-page.mjs';
@@ -504,6 +504,48 @@ export function createReader(input, options = {}) {
 
   async function pdfLane() {
     return await engines.ready('marker') ? heavy : light;
+  }
+
+  // ---- Send to a chat (2026-12-02; POST /api/chat/share in bridge/server.mjs) ----------------------
+  // What goes with a document's chat message (Eugene, 2026-12-02: 'share the article to the messaging
+  // module so you can share directly to friends'). A web article goes as its link: record.url, the
+  // original article (a page sent from an archive snapshot keeps the snapshot as archiveUrl and the
+  // original as url; only an original that is not https leaves the snapshot as url). Anything else goes
+  // as its original file: the PDF (the folder file or the stored copy), else the document's Markdown as
+  // <title>.md. Nothing is read until the send runs (file.read), and the record is never changed.
+  async function shareSource(id) {
+    await load();
+    const record = visible(id);
+    const title = single(record.title) || 'Untitled';
+    if (record.source === 'link' && typeof record.url === 'string') return { title, url: record.url };
+    if (record.kind === 'pdf') {
+      const path = record.source === 'folder' ? folderFile(record) : pdfPath(record);
+      const size = path ? await stat(path).then(info => info.isFile() ? info.size : 0, () => 0) : 0;
+      if (size > 0) return { title, file: { name: exportFileName(title, 'pdf'), mimeType: 'application/pdf', size, read: () => sharePdf(record) } };
+    }
+    if (record.status === 'converting') throw new ReaderError('converting', 409);
+    const text = await readText(record.id);
+    if (!text.trim()) throw new ReaderError('nothing to share', 409);
+    const bytes = Buffer.from(text, 'utf8');
+    return { title, file: { name: exportFileName(title, 'md'), mimeType: 'text/markdown', size: bytes.length, read: async () => bytes } };
+  }
+  // A PDF's bytes for a chat: a folder file through the intake's checks (inside the folder, not through
+  // a link, unchanged while read) but without recording its size and time (the scan compares those to
+  // see a changed file), else the stored copy. 'file not available' when it is gone.
+  async function sharePdf(record) {
+    let bytes;
+    try {
+      if (record.source === 'folder') {
+        if (!record.folderPath) throw Object.assign(new Error('folder not available'), { code: 'EOUTSIDE' });
+        bytes = (await readFolderFile(record.folderPath, folderFile(record), readFileFn)).bytes;
+      } else bytes = await readFile(pdfPath(record));
+    } catch (error) {
+      log(`share: pdf not readable (${error?.code ?? 'error'})`);
+      throw new ReaderError('file not available', 409);
+    }
+    if (!bytes?.length) throw new ReaderError('file not available', 409);
+    if (bytes.length > MAX_FILE_BYTES) throw new ReaderError('file over 50 MB', 413);
+    return bytes;
   }
 
   // ---- Links ---------------------------------------------------------------------------------------
@@ -1116,6 +1158,14 @@ export function createReader(input, options = {}) {
       if (!Buffer.isBuffer(body)) throw bad('bad request');
       return addFile({ source: 'upload', name: q.get('name'), bytes: body });
     },
+    // Send to a chat (2026-12-02): what a document's message carries, without the file's bytes: the
+    // link of a web article, else the file that goes with it (name, MIME type, size), so the review page
+    // can show it before anything is sent.
+    'GET /api/reader/share': async q => {
+      const source = await shareSource(q.get('id'));
+      return { ok: true, id: q.get('id'), title: source.title, ...(source.url && { url: source.url }),
+        ...(source.file && { file: { name: source.file.name, type: source.file.mimeType, size: source.file.size } }) };
+    },
     'GET /api/reader/doc': async q => {
       await load();
       const record = visible(q.get('id'));
@@ -1288,6 +1338,8 @@ export function createReader(input, options = {}) {
     addPage,
     // PDFs from Chat and Email attachments (bridge/server.mjs wires the two routes).
     addFile,
+    // Send to a chat (2026-12-02): a document's link or file (bridge/server.mjs POST /api/chat/share).
+    shareSource,
     engines: () => engines.available(),
     // The 'PDF conversion' settings this bridge takes now (2026-11-30; capabilities.readerPdfEngines).
     pdfOptions,

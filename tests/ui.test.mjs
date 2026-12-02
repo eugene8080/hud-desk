@@ -59,6 +59,9 @@ const shotExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/glasses-shot.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: shotExports, require: name => ({ './glasses-mirror': mirrorExports, './glasses-strip': stripExports })[name], DataView, Uint8Array });
 const shareExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/share.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: shareExports, require: () => i18nExports });
+// Send to a chat (2026-12-02): the message, review and error helpers, the real module.
+const chatShareExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/chat-share.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: chatShareExports, require: name => ({ './i18n': i18nExports, './share': shareExports })[name] });
 // Demo mode's pairing slot (2026-12-01): the real module.
 const demoModeExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/demo-mode.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: demoModeExports, JSON });
@@ -185,6 +188,9 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './glasses-strip': stripExports,
     './glasses-shot': shotExports,
     './share': shareExports,
+    './chat-share': chatShareExports,
+    // The phone's chat picker is DOM-only (tests/sharing.test.mjs); main.ts reads its page size.
+    './phone-chat': { PHONE_CHAT_PAGE: 40 },
     './scenes/office.svg': { default: 'office.svg' },
     './scenes/cafe.svg': { default: 'cafe.svg' },
     './scenes/street.svg': { default: 'street.svg' },
@@ -7055,4 +7061,192 @@ test('phone AI chat delete: the chat open on the glasses closes to the AI Chat l
   await h.tap();
   assert.deepEqual(fake.calls.filter(([verb]) => verb === 'delete').at(-1), ['delete', 'third']);
   assert.equal(h.phoneCalls.filter(([kind]) => kind === 'refreshAiChats').length, 1);
+});
+
+// ---- Send to a chat on the glasses (Eugene, 2026-12-02: "I was hoping that from the g2's context menu, I would
+// be able to share the article to the messaging module so you can share directly to friends") ----
+// A Reader document's long-press row opens the Messaging list as a picker (same rows, Filter by Network,
+// paging) under its own row 0; a chat opens the review page; a click sends once, a double-click goes back.
+// Synthetic chats and documents; the bridge calls are stubs (nothing is sent anywhere).
+function shareHarness({ capabilities = {}, storage = {}, answer } = {}) {
+  const fixture = chatFixture();
+  const shares = [];
+  fixture.chat.share = async (chatId, readerId, text, sendId) => { shares.push({ chatId, readerId, text, sendId }); return answer ? answer() : { ok: true }; };
+  const docs = readerFixture();
+  const sources = [];
+  docs.reader.share = async id => {
+    sources.push(id);
+    return id === 'doc-journal' ? { ok: true, id, title: 'Field journal', url: 'https://example.org/field-journal?gift=1' }
+      : { ok: true, id, title: 'Trail handbook', file: { name: 'Trail handbook.pdf', type: 'application/pdf', size: 1_234_567 } };
+  };
+  return moduleHarness({ capabilities: { modules: ['coding', 'chat', 'reader'], readerEngines: docs.engines, chatShare: true, ...capabilities },
+    storage: { module: 'reader', ...storage }, chat: fixture.chat, reader: docs.reader })
+    .then(h => ({ h, shares, sources, lists: fixture.lists, docs }));
+}
+const SHARE_FOOTER = 'Converted on Even G2 with HUD Desk · https://eugene8080.github.io/hud-desk/';
+// The '>' row of the list on screen now (its own page's cursor writes only).
+const shareCursor = h => container(h, 'menu-cursor').content.split(/\n/).findIndex(row => row.startsWith('>'));
+
+test('Send to a chat: the document menu row opens the Messaging list under its own row 0; paging and a read-only chat', async () => {
+  const { h, lists, sources } = await shareHarness();
+  await h.pickRow(1); // Field journal
+  assert.ok(readerOpen(h));
+  const rows = menuRowsOf(h);
+  assert.deepEqual(rows.find(([id]) => id === 1122), [1122, 'Send to a chat…']);
+  assert.ok(rows.findIndex(([id]) => id === 1122) < rows.findIndex(([id]) => id === 1114), 'before Delete');
+  await h.menu(1122);
+  await h.flush();
+  assert.deepEqual(sources, ['doc-journal'], 'what the message carries is read while the chats load');
+  assert.equal(container(h, 'head').content, '[Send to a chat]');
+  assert.match(container(h, 'menu-count').content, /1-8 of many$/);
+  const body = container(h, 'body').content.split('\n').map(row => row.trim());
+  assert.equal(body[0], 'Filter');
+  assert.equal(body[1], 'Sample group 1');
+  assert.equal(body.length, 9);
+  assert.equal(shareCursor(h), 2, 'the cursor starts on the first chat');
+  assert.equal(h.storage.get('module'), 'reader', 'still the Reader module');
+  // Down past the last chat: the next page, cursor on its first chat.
+  for (let i = 0; i < 8; i++) await h.scroll('down');
+  await h.flush();
+  assert.equal(lists.at(-1).page, 1);
+  assert.match(container(h, 'menu-count').content, /9-10 of many$/);
+  assert.equal(shareCursor(h), 2);
+  // Sample group 10 is read-only: a note in row 0's count place, no review.
+  await h.pickRow(3);
+  assert.match(container(h, 'menu-count').content, /Read-only chat$/);
+  assert.equal(container(h, 'head').content, '[Send to a chat]');
+  // Up from the Filter row goes back a page (row 0 is never picked); on page 0 it stays on Filter.
+  await h.scroll('up');
+  await h.scroll('up');
+  await h.flush();
+  assert.equal(lists.at(-1).page, 0);
+  assert.equal(shareCursor(h), 9, 'the last chat of the page before');
+  for (let i = 0; i < 9; i++) await h.scroll('up');
+  await h.flush();
+  assert.equal(shareCursor(h), 1, 'on Filter; row 0 is skipped');
+  // Double-click: back to the document.
+  await h.back();
+  assert.ok(readerOpen(h));
+  // Not offered without the bridge route, or without Messaging.
+  for (const capabilities of [{ chatShare: false }, { modules: ['coding', 'reader'] }]) {
+    const { h: other } = await shareHarness({ capabilities });
+    await other.pickRow(1);
+    assert.equal(menuRowsOf(other).some(([id]) => id === 1122), false, JSON.stringify(capabilities));
+  }
+});
+
+test('Send to a chat: Filter by Network from the picker comes back to the picker with the filter saved', async () => {
+  const { h, lists } = await shareHarness();
+  await h.pickRow(1);
+  await h.menu(1122);
+  await h.flush();
+  await h.pickRow(1); // Filter
+  await h.flush();
+  assert.deepEqual(choiceRows(h).slice(0, 3).map(row => row.trim()), ['> Done', '[x] All networks', '[x] Signal']);
+  await h.pickRow(2); // Signal off
+  await h.flush();
+  await h.pickRow(0); // Done
+  await h.flush();
+  assert.equal(container(h, 'head').content, '[Send to a chat]');
+  assert.deepEqual(lists.at(-1).picks, ['Telegram', 'WhatsApp']);
+  assert.equal(h.storage.get('chat-networks'), JSON.stringify(['Telegram', 'WhatsApp']));
+  assert.equal(shareCursor(h), 1);
+  assert.equal(container(h, 'body').content.split('\n')[1].trim(), 'Sample group 2');
+});
+
+test('Send to a chat: the review page shows who and the exact message; a click sends once, the document comes back with Sent', async () => {
+  let release;
+  const { h, shares } = await shareHarness({ answer: () => new Promise(resolve => { release = () => resolve({ ok: true }); }) });
+  await h.pickRow(1);
+  await h.menu(1122);
+  await h.flush();
+  await h.pickRow(2); // Sample group 1, Signal
+  await h.flush();
+  const message = `Field journal\nhttps://example.org/field-journal?gift=1\n\n${SHARE_FOOTER}`;
+  assert.equal(voiceBody(h), `To: Sample group 1 [Signal]\n\n${message}`);
+  assert.equal(voiceHint(h), 'Tap: send · Double tap: cancel');
+  await h.tap();
+  await h.tap(); // while it is sent: ignored
+  await h.back(); // and no going back half-way
+  assert.equal(shares.length, 1);
+  assert.deepEqual({ ...shares[0], sendId: undefined }, { chatId: 'fixture-0', readerId: 'doc-journal', text: message, sendId: undefined });
+  assert.match(shares[0].sendId, /^og-[a-z0-9]+-[a-z0-9]+$/);
+  assert.equal(voiceHint(h), 'Sending…');
+  release();
+  await h.flush();
+  await h.flush();
+  assert.ok(readerOpen(h), 'back on the document');
+  assert.match(container(h, 'voice').content, /Sent$/);
+  assert.equal(shares.length, 1);
+});
+
+test('Send to a chat: the footer follows the phone switch; a PDF names its file; a failure keeps the send id; an unanswered send offers no retry', async () => {
+  // Footer off (the phone's remembered switch) and a PDF document.
+  let fail = null;
+  const { h, shares } = await shareHarness({ storage: { 'phone-share-footer': 'off' }, answer: () => { if (fail) { const error = new Error(fail); fail = null; throw error; } return { ok: true }; } });
+  await h.pickRow(2); // Trail handbook (PDF)
+  await h.menu(1122);
+  await h.flush();
+  await h.pickRow(2);
+  await h.flush();
+  assert.equal(voiceBody(h), 'To: Sample group 1 [Signal]\n\nTrail handbook\n\nAttached: Trail handbook.pdf (1.2 MB)');
+  // Refused: the reason on the page, and a click tries again with the same send id.
+  fail = 'beeper-request';
+  await h.tap();
+  await h.flush();
+  assert.equal(voiceHint(h), 'Tap: try again · Double tap: cancel');
+  assert.match(voiceBody(h), /^Not sent: beeper-request\n\nTo: Sample group 1 \[Signal\]/, 'the reason first');
+  await h.tap();
+  await h.flush();
+  assert.equal(shares.length, 2);
+  assert.equal(shares[1].sendId, shares[0].sendId);
+  assert.ok(readerOpen(h));
+  // No answer from Beeper: no retry; double-click goes back.
+  await h.menu(1122);
+  await h.flush();
+  await h.pickRow(3);
+  await h.flush();
+  fail = 'delivery uncertain';
+  await h.tap();
+  await h.flush();
+  assert.equal(voiceHint(h), 'Double tap: back');
+  assert.match(voiceBody(h), /No answer from Beeper: it may have been sent\./);
+  await h.tap();
+  await h.flush();
+  assert.equal(shares.length, 3, 'not sent again');
+  await h.back();
+  assert.ok(readerOpen(h));
+  // Double-click on a fresh review: nothing sent.
+  await h.menu(1122);
+  await h.flush();
+  await h.pickRow(2);
+  await h.flush();
+  await h.back();
+  assert.ok(readerOpen(h));
+  assert.equal(shares.length, 3);
+});
+
+test('Send to a chat in the menu font: the picker and the review page are tile pages; the review draws the message and the instruction', async () => {
+  const { h, shares } = await shareHarness({ storage: { 'list-text': 'terminus' } });
+  await h.pickRow(1);
+  await h.menu(1122);
+  await h.flush();
+  assert.equal(h.pages.at(-1).imageObject?.length, 4, 'the picker is a tile page');
+  await h.pickRow(2);
+  await h.flush();
+  const page = h.pages.at(-1);
+  assert.ok(page.textObject.some(c => c.containerName === 'fine-input'));
+  assert.equal(page.textObject.some(c => c.containerName === 'voice-body'), false);
+  // The four tiles sent last are the review page: its text and the instruction in the status row.
+  const text = `To: Sample group 1 [Signal]\n\nField journal\nhttps://example.org/field-journal?gift=1\n\n${SHARE_FOOTER}`;
+  const layout = fineExports.fineLayout('terminus');
+  const pages = textExports.readerPages(text, fineExports.fineMeasure('terminus'), layout.textWidth, layout.rows, Infinity);
+  assert.equal(pages.length, 1);
+  const expected = fineExports.renderFineScreen(pages[0], 'terminus', { left: 'Tap: send · Double tap: cancel', right: '' }, 15);
+  const sent = h.images.slice(-4).map(image => Array.from(image.imageData));
+  // Array.from: the expected tiles come from the module's own realm.
+  assert.deepEqual(sent, Array.from(expected, tile => Array.from(tile)));
+  await h.tap();
+  await h.flush();
+  assert.equal(shares.length, 1);
 });

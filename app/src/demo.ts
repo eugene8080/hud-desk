@@ -164,7 +164,7 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
   switch (`${method} ${pathname}`) {
     case 'GET /api/capabilities':
       return { voice: true, modules: ['coding', 'email', 'chat', 'reader'], readerEngines: { text: true, marker: true, claude: true, codex: true }, readerArchive: true, readerPage: true, readerDelete: true,
-        readerExport: true };
+        readerExport: true, chatShare: true };
     case 'GET /api/reader/exports':
       return demoExports();
     case 'POST /api/reader/exports':
@@ -273,6 +273,24 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
         { own: false, from: 'Fixture sender', date: chat.date, text: 'The sample schedule is ready for review.' },
         ...(demoReplies.get(chat.id) ?? []),
       ] };
+    }
+    // Send to a chat (2026-12-02): what a sample document's message carries, and the sends, which the demo
+    // keeps in its sample chat (the document's message, or '[Picture]'); nothing leaves the phone.
+    case 'GET /api/reader/share': {
+      const doc = demoDoc(searchParams.get('id'));
+      if (doc.url) return { ok: true, id: doc.id, title: doc.title, url: doc.url };
+      const pdf = doc.kind === 'pdf';
+      const name = `${doc.title}.${pdf ? 'pdf' : 'md'}`;
+      return { ok: true, id: doc.id, title: doc.title, file: { name, type: pdf ? 'application/pdf' : 'text/markdown', size: pdf ? 412_300 : new TextEncoder().encode(doc.text).length } };
+    }
+    case 'POST /api/chat/share':
+    case 'POST /api/chat/share-image': {
+      const share = pathname === '/api/chat/share';
+      const id = share ? String(b.chatId) : searchParams.get('chatId') ?? '';
+      if (!demoChat().some(row => row.id === id)) throw new Error('Invalid sample chat');
+      const text = share ? `${String(b.text ?? '')}${demoDocs.find(doc => doc.id === b.readerId)?.url ? '' : ' [File]'}`.trim() : '[Picture]';
+      demoReplies.set(id, [...(demoReplies.get(id) ?? []), { own: true, from: '', date: Date.now(), text }]);
+      return { ok: true };
     }
     case 'POST /api/chat/send': {
       const id = String(b.chatId);

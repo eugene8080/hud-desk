@@ -388,6 +388,15 @@
       #export-folder .folder-path-row { margin-top: 4px; }
       #mail-signature-row { margin-top: 8px; border-top: 1px solid var(--line); }
       #export-form .btns { margin-top: 8px; }
+      /* Send to a chat (2026-12-02; phone-chat.ts): the chat picker (search, the Chats card's rows) and its
+         review (who it goes to, the message as it goes in the value font, the file, Send). */
+      .chat-send { margin-top: 8px; }
+      .chat-send label { display: block; font-size: var(--s1); color: var(--muted); }
+      .chat-send-search { margin: 4px 0 8px; }
+      .chat-send-list { max-height: 50vh; overflow-y: auto; }
+      .chat-send-list .glist-row[aria-disabled="true"] { opacity: .55; }
+      .chat-send-to { margin: 0 0 4px; font-weight: 650; overflow-wrap: anywhere; }
+      .chat-send-message { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0; padding: 8px; border-radius: var(--r-ctl); background: var(--surface-2); }
 
       /* ---- Collapsible cards (2026-12-01): the title is a button with the 20 px chevron, turned down while
          open (as the connection row); a lens chip after it carries a value the glasses show (row 0's range). */
@@ -826,19 +835,22 @@
       </form>
     </dialog>
     <!-- Share what my glasses see (2026-12-01; glasses-shot.ts): the picture, a one-line warning when the glasses
-         show mail, chats or session text, then Share (the phone's share sheet), Save on the PC, Close. Where
-         the WebView cannot share files, a long-press on the picture may save it (unverified in the Even app). -->
+         show mail, chats or session text, then only what works here (2026-12-02: the Even WebView has no
+         long-press save): Share… (the phone's share sheet, where it shares files), Send to a chat (Messaging),
+         Copy picture (where the clipboard takes a PNG), Save on the PC, Close. The chat picker opens below. -->
     <dialog id="shot-sheet" class="folder-sheet shot-sheet" aria-labelledby="shot-title">
       <h4 id="shot-title" data-i18n="shotTitle">Share what your glasses see</h4>
       <img id="shot-image" class="shot-image" alt="" width="1152" height="576">
       <p id="shot-private" class="note share-warn" data-i18n="shotPrivate" hidden>This screen may show private mail, chats or session text.</p>
-      <p id="shot-hold" class="note" data-i18n="shotHold" hidden>Long-press the picture to save it.</p>
       <div class="btns">
-        <button type="button" id="shot-share" data-i18n="shareButton">Share…</button>
+        <button type="button" id="shot-share" data-i18n="shareButton" hidden>Share…</button>
+        <button type="button" class="sec" id="shot-chat" data-i18n="shareToChatHead" hidden>Send to a chat</button>
+        <button type="button" class="sec" id="shot-copy" data-i18n="shotCopy" hidden>Copy picture</button>
         <button type="button" class="sec" id="shot-save" data-i18n="shareSavePc" hidden>Save on the PC</button>
         <button type="button" class="sec" id="shot-close" data-i18n="shareClose">Close</button>
       </div>
       <p id="shot-status" class="note" role="status"></p>
+      <div id="shot-send"></div>
       <div class="folder-path-row" id="shot-saved" hidden>
         <code class="chip folder-path" id="shot-saved-path" dir="ltr"></code>
         <button type="button" class="sec" id="shot-saved-copy" data-i18n="readerFolderCopy">Copy</button>

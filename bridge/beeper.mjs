@@ -7,6 +7,7 @@ import { readView } from './image.mjs';
 import { chatHtmlToText } from './chat-text.mjs';
 import { createChatSpeech, MAX_ASSET_BYTES } from './chat-voice.mjs';
 import { DEFAULT_TRANSLATION_MODEL, localModelName, translateEnglish, translationAvailable } from './chat-translate.mjs';
+import { exportFileName, isPng, MAX_EXPORT_IMAGE_BYTES } from './reader-export.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const ORIGIN = 'http://127.0.0.1:23373';
@@ -54,6 +55,36 @@ const assetPath = '/v1/assets/serve';
 const assetURL = value => typeof value === 'string' && value.length <= 4096 &&
   /^(?:local)?mxc:\/\/[^\s?#\\]+$/u.test(value) ? value : '';
 
+// ---- Send to a chat (Eugene, 2026-12-02: 'share the article to the messaging module so you can share
+// directly to friends'; and the glasses picture from the phone) ----
+// Beeper Desktop API (the local spec, GET /v1/spec, version 5.0.0 on Beeper Desktop 4.3.366, and
+// https://developers.beeper.com/desktop-api-reference/resources/assets/methods/upload_base64 and
+// .../resources/messages/methods/send; added in Desktop API v4.2.499, 2026-01-23): a file is uploaded
+// first, POST /v1/assets/upload/base64 { content, fileName, mimeType } -> { uploadID, ..., error? }, then
+// sent with the message, POST /v1/chats/{chatID}/messages { text?, attachment: { uploadID, fileName,
+// mimeType } } -> { chatID, pendingMessageID }. One attachment per message. These two shapes are the
+// whole growth of the allowlist, and the bridge uploads only the three types below.
+const uploadPath = '/v1/assets/upload/base64';
+export const SHARE_TYPES = new Set(['application/pdf', 'text/markdown', 'image/png']);
+// A Reader file is at most 50 MB (reader-folder.mjs MAX_FILE_BYTES); base64 writes 4 characters per 3 bytes.
+export const MAX_SHARE_FILE_BYTES = 50 * 1024 * 1024;
+const MAX_UPLOAD_CHARS = Math.ceil(MAX_SHARE_FILE_BYTES / 3) * 4;
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+// A file name as reader-export.mjs exportFileName makes it: one line, no path, at most 85 characters.
+const shareFileName = value => typeof value === 'string' && value.length > 0 && value.length <= 85 &&
+  !/[\u0000-\u001f\u007f-\u009f<>:"/\\|?*\u2028\u2029]/u.test(value) && value.isWellFormed();
+// Beeper's upload id: an opaque string. Only its shape is checked: it goes in a JSON body, never a path.
+const uploadId = value => typeof value === 'string' && value.length > 0 && value.length <= 512 &&
+  !/[\u0000-\u001f\u007f]/u.test(value) && value.isWellFormed();
+// The longest message text a share sends (a title, its link and the HUD Desk line fit with room to spare).
+export const MAX_SHARE_TEXT = 4000;
+const sameKeys = (value, keys) => !!value && typeof value === 'object' && !Array.isArray(value) &&
+  Reflect.ownKeys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
+// A send id from the app (compose.ts newSendId), as mail's (mail-compose.mjs).
+const SEND_ID = /^[a-zA-Z0-9-]{8,64}$/;
+// A send id is remembered this long: a repeat within it returns the first result (mail.mjs SEND_MEMORY_MS).
+export const SHARE_MEMORY_MS = 10 * 60_000;
+
 // GET accounts, chats and message assets, GET/POST chat messages:
 // https://developers.beeper.com/desktop-api-reference/
 function permitted(method, path, body, query) {
@@ -65,6 +96,12 @@ function permitted(method, path, body, query) {
     const id = decodeSegment(read);
     if (validId(id) && path === readPath(id)) return '{}';
   }
+  // An upload for a share (2026-12-02): the base64 content of one of the three types, with its file name.
+  if (method === 'POST' && path === uploadPath && sameKeys(body, ['content', 'fileName', 'mimeType']) &&
+      typeof body.content === 'string' && body.content.length > 0 && body.content.length <= MAX_UPLOAD_CHARS &&
+      BASE64.test(body.content) && shareFileName(body.fileName) && SHARE_TYPES.has(body.mimeType)) {
+    return JSON.stringify({ content: body.content, fileName: body.fileName, mimeType: body.mimeType });
+  }
   const segment = /^\/v1\/chats\/([^/]+)\/messages$/.exec(path)?.[1];
   if (segment) {
     const id = decodeSegment(segment);
@@ -73,10 +110,23 @@ function permitted(method, path, body, query) {
       if (method === 'POST' && body && Reflect.ownKeys(body).length === 1 && Object.hasOwn(body, 'text') && text(body.text)) {
         return JSON.stringify({ text: body.text });
       }
+      // A message with one uploaded file (2026-12-02); its text is optional.
+      if (method === 'POST' && (sameKeys(body, ['attachment']) ||
+          (sameKeys(body, ['text', 'attachment']) && text(body.text) && body.text.length <= MAX_SHARE_TEXT))) {
+        const { attachment } = body;
+        if (sameKeys(attachment, ['uploadID', 'fileName', 'mimeType']) && uploadId(attachment.uploadID) &&
+            shareFileName(attachment.fileName) && SHARE_TYPES.has(attachment.mimeType)) {
+          const file = { uploadID: attachment.uploadID, fileName: attachment.fileName, mimeType: attachment.mimeType };
+          return JSON.stringify(Object.hasOwn(body, 'text') ? { text: body.text, attachment: file } : { attachment: file });
+        }
+      }
     }
   }
   throw new BeeperError('disallowed', 400);
 }
+
+// An upload of up to 50 MB and a message that carries a file take longer than a list read.
+const timeoutFor = (path, body) => path === assetPath ? 30000 : path === uploadPath ? 120000 : body?.attachment ? 30000 : 2500;
 
 function decodeSegment(segment) {
   try { return decodeURIComponent(segment); } catch { return ''; }
@@ -106,7 +156,7 @@ export function createBeeperClient(tokenFile, {
       try {
         response = await transport(url, {
           method, headers: { authorization: `Bearer ${token}`, ...(payload && { 'content-type': 'application/json' }) },
-          body: payload, redirect: 'error', signal: AbortSignal.timeout(path === assetPath ? 30000 : 2500),
+          body: payload, redirect: 'error', signal: AbortSignal.timeout(timeoutFor(path, body)),
         });
       } catch { throw new BeeperError('beeper-network', 502); }
       if (response.ok) {
@@ -290,6 +340,57 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
     return [...(accounts.ready ? [] : [catalog]), ...(chats.ready ? [] : [list])];
   }
   const badRequest = () => new BeeperError('bad request', 400);
+
+  // Send to a chat (2026-12-02): one message to the chosen chat, its text and at most one file (file:
+  // () -> { name, mimeType, bytes } | null, read only when the send runs). At most once per sendId: a
+  // repeat (a double tap, a retry after a dropped answer) returns the first result and sends nothing,
+  // as mail does. A send that Beeper refused may be tried again with the same id. One whose message
+  // request got no answer (the network or a timeout) may have arrived: it is never sent again under
+  // that id, and its error says so ('delivery uncertain'). No title, text or chat name is logged.
+  const shares = new Map();
+  function share({ chatId, sendId, text: message, file = null }) {
+    if (!validId(chatId) || typeof sendId !== 'string' || !SEND_ID.test(sendId) || typeof message !== 'string' ||
+        message.length > MAX_SHARE_TEXT || (file !== null && typeof file !== 'function')) throw badRequest();
+    const remembered = shares.get(sendId);
+    if (remembered) {
+      if (remembered.chatId !== chatId) throw new BeeperError('send id used for another chat', 409);
+      return remembered.result;
+    }
+    // A chat the list marks read-only (Beeper refuses a send there).
+    let cached;
+    try { cached = chats.read(undefined)?.items.get(chatId); } catch { /* not read yet: Beeper decides */ }
+    if (cached?.readOnly) throw new BeeperError('chat-read-only', 409);
+    let uncertain = false;
+    const result = (async () => {
+      const upload = file ? await file() : null;
+      if (!upload && !text(message)) throw badRequest();
+      let attachment;
+      if (upload) {
+        const { name, mimeType, bytes } = upload;
+        if (!Buffer.isBuffer(bytes) || !bytes.length || !shareFileName(name) || !SHARE_TYPES.has(mimeType)) throw new BeeperError('file not available', 409);
+        if (bytes.length > MAX_SHARE_FILE_BYTES) throw new BeeperError('file over 50 MB', 413);
+        const uploaded = await request('POST', uploadPath, { body: { content: bytes.toString('base64'), fileName: name, mimeType } });
+        if (!uploadId(uploaded?.uploadID) || uploaded.error) throw new BeeperError('upload-failed', 502);
+        attachment = { uploadID: uploaded.uploadID, fileName: name, mimeType };
+      }
+      let sent;
+      try {
+        sent = await request('POST', messagePath(chatId), { body: attachment
+          ? (text(message) ? { text: message, attachment } : { attachment }) : { text: message } });
+      } catch (error) {
+        // No answer: the message may have arrived. Every other failure is Beeper's refusal.
+        if (error?.code === 'beeper-network') { uncertain = true; throw new BeeperError('delivery uncertain', 502); }
+        throw error;
+      }
+      if (!text(sent?.pendingMessageID)) { uncertain = true; throw new BeeperError('delivery uncertain', 502); }
+      return { ok: true };
+    })();
+    shares.set(sendId, { chatId, result, at: Date.now() });
+    result.catch(() => { if (!uncertain) shares.delete(sendId); });
+    for (const [key, entry] of shares) if (Date.now() - entry.at > SHARE_MEMORY_MS) shares.delete(key);
+    return result;
+  }
+
   const routes = {
     'GET /api/chat/networks': async () => {
       await before(Promise.all(refresh(false)), Date.now() + coldWaitMs);
@@ -452,6 +553,19 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
       if (!text(result?.pendingMessageID)) throw new BeeperError('beeper-response', 502);
       return { ok: true };
     },
+    // The glasses picture to a chat (2026-12-02; the phone's 'Share what your glasses see' sheet):
+    // ?chatId=&sendId=&name=, the body the PNG's bytes (application/octet-stream, up to 8 MB, as Save
+    // on the PC takes it; bridge/server.mjs reads it). Sent as an image with no text: the picture
+    // carries the HUD Desk mark.
+    'POST /api/chat/share-image': async (q, body) => {
+      if (!Buffer.isBuffer(body)) throw badRequest();
+      if (body.length > MAX_EXPORT_IMAGE_BYTES) throw new BeeperError('image over 8 MB', 413);
+      if (!isPng(body)) throw new BeeperError('PNG only', 415);
+      const name = q.get('name') ?? '';
+      if (name.length > 1000) throw badRequest();
+      return share({ chatId: q.get('chatId'), sendId: q.get('sendId'), text: '',
+        file: async () => ({ name: exportFileName(name || 'HUD Desk glasses', 'png'), mimeType: 'image/png', bytes: body }) });
+    },
   };
   // Which optional Chat features this PC can serve (Eugene, 2026-11-27: turn off what is unavailable).
   // The Ollama check is cached for a minute so capabilities stay fast.
@@ -483,6 +597,6 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
     catch (error) { throw error instanceof BeeperError ? error : new BeeperError('pdf-unavailable', 502); }
     return { name: row.message.pdfs[file].name, bytes };
   }
-  return { routes, features, pdf, pdfKey, cachedChat: id => chats.read({ items: new Map() }).items.get(id),
+  return { routes, features, pdf, pdfKey, share, cachedChat: id => chats.read({ items: new Map() }).items.get(id),
     close: () => { closed = true; clearInterval(timer); speech.close?.(); } };
 }

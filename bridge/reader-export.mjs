@@ -23,6 +23,10 @@ export const MAX_EXPORT_TEXT_BYTES = 4 * 1024 * 1024;
 // The glasses picture is 1152 x 576 (app/src/glasses-shot.ts): a few hundred kB as PNG.
 export const MAX_EXPORT_IMAGE_BYTES = 8 * 1024 * 1024;
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+// A PNG: the signature and room for the IHDR chunk. Save on the PC and Send to a chat (2026-12-02) take
+// only this; a JPEG or anything else is refused before it is written or uploaded.
+export const isPng = bytes => Buffer.isBuffer(bytes) && bytes.length >= PNG_SIGNATURE.length + 25 &&
+  bytes.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE);
 const MAX_NAME_CHARS = 80;
 const MAX_SUFFIX = 999;
 const FALLBACK_NAME = 'HUD Desk export';
@@ -212,7 +216,7 @@ export function createExports(options) {
     'POST /api/reader/export-image': async (q, body) => {
       if (!Buffer.isBuffer(body)) throw fail('bad request', 400);
       if (body.length > MAX_EXPORT_IMAGE_BYTES) throw fail('image over 8 MB', 413);
-      if (body.length < PNG_SIGNATURE.length + 25 || !body.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)) throw fail('PNG only', 415);
+      if (!isPng(body)) throw fail('PNG only', 415);
       const name = q.get('name') ?? '';
       if (name.length > 1000) throw fail('bad name', 400);
       return write(name, 'png', body);
