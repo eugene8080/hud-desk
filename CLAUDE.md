@@ -89,6 +89,11 @@ what the WebView offers and the last share path. No glasses long-press Share row
 the server wiring, viewed the share panel, glasses picture sheet, mail signature switch (360 px dark/light) and one PNG.
 32 new strings x 9 languages are agent translations. NOT done: bridge restart (export routes, doc url; ask), Eugene's
 first share try (which path the Even WebView takes is unverified).
+Bridge restarted with Eugene's approval (2026-12-02 UTC, 'Yes, restart now'): old supervisor 134500/server 124948/whisper
+92556 (ownership checked; supervisor, server and conhost still running 3 s after Stop-ScheduledTask, killed); new supervisor
+160668, server 38740, whisper 142020 --vad; local and tailnet healthz 200; readerExport true; GET /api/reader/exports 200:
+source default, %OneDrive%\HUD Desk exports (next to the Reader folder, not made until the first save). Nothing written.
+Worktree sharing retired (branch never pushed; local branch deleted).
 
 2026-12-01 UTC Eugene asked whether the Reader document sharing was built: no, only queued in TODOS.md (e1c464b).
 Worker sharing (claude, dispatch ctx_594e67e8937d, task task_ae982589d2d6): Reader export via share sheet / copy / save on
