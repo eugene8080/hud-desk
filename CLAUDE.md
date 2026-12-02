@@ -83,8 +83,8 @@ Updated 2026-12-02 UTC from the newest worklog entries:
 - Releases: public v1.0.145 on Even Hub (approved 2026-12-02) and GitHub release v1.0.145; beta 1.0.153. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
-  Restart-on-crash (bridge-resilience, merged) is live only after the next bridge restart (ask Eugene); restart with
-  npm run bridge:restart or the desktop shortcut.
+  Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
+  npm run bridge:restart or Eugene's desktop shortcut (each restart still needs his approval).
 - Worker running: share-to-chat (dispatch ctx_a537283f8f5f: Reader article and glasses
   picture to a Messaging chat; the picture sheet shows only options that work in the Even WebView).
 - Waiting on Eugene (each NOT done in its entry): G2 checks of 1.0.152 and of the Coding reflow (Terminus/Scientifica); his first live Gmail sign-in

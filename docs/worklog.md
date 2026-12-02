@@ -16,6 +16,11 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-02 UTC bridge restarted with Eugene's approval ('You run it now') through the new npm run bridge:restart
+(first real run): old supervisor 9740/server 38064/whisper 42424 and the startup pwsh 5956 stopped, none left
+running; new supervisor 33848, server 19756 (Node report flags on), whisper 38584 --vad; loopback healthz 200 after
+1.1 s, tailnet healthz 200; one whisper-server process; no crash log yet. Restart-on-crash is now live.
+
 2026-12-02 UTC bridge-resilience merged (e911a33; scripts and bridge only, no app change, no beta): scripts/start.mjs
 restarts bridge/server.mjs after an unrequested exit (2/5/15/30/60 s, reset after a 5 min run, gives up with exit 1
 after more than 10 crashes or port waits in 15 min), one line per exit in .local/bridge-crashes.log (time, code in dec
