@@ -155,6 +155,7 @@ export const es: Record<Key, string> = {
   chatNoNetworks: 'Sin redes',
   chatUnavailable: 'Mensajes no disponibles',
   chatUntitled: 'Chat',
+  chatSelf: '{0} (Tú)',
   chatSender: 'Remitente',
   chatEmpty: 'Sin mensajes de texto',
   chatYesterday: 'Ayer',
@@ -259,6 +260,7 @@ export const es: Record<Key, string> = {
   readerFontLabel: 'Letra del lector',
   // The phone's Menu font select (2026-11-30): the module lists' font.
   menuFontLabel: 'Letra de los menús',
+  menuFontNativeFastest: '{0} (más rápida)',
   readerBackgroundLabel: 'Fondo',
   readerHaloLabel: 'Halo alrededor de las letras',
   readerInkLabel: 'Brillo de la app',

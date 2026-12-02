@@ -87,6 +87,11 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
   const engines = provider ?? createAiEngines(engineOptions);
   const folder = join(dir, 'chats');
   const settingsFile = join(dir, 'settings.json');
+  // When each chat was last opened on the glasses (2026-12-02, read marks below): chat id -> PC-clock time. Its own
+  // file, so a read never rewrites a chat record (a reply being saved or a delete cannot race with it).
+  const readsFile = join(dir, 'reads.json');
+  const readMarks = new Map();
+  let readWrites = Promise.resolve();
   const keyName = id => id === 'local' ? 'ollama' : id;
   const keyFile = id => join(dir, keyName(id) + '-key');
   const records = new Map();
@@ -109,6 +114,12 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
       if (!file.endsWith('.json') || !chatId.test(id)) continue;
       const record = JSON.parse(await readFile(join(folder, file), 'utf8'));
       if (record.id === id) records.set(id, record);
+    }
+    // A damaged reads.json counts every chat read (the safe side: no false unread marks).
+    let reads = {};
+    try { reads = JSON.parse(await optional(readsFile, '{}')); } catch { reads = {}; }
+    for (const [id, at] of Object.entries(reads && typeof reads === 'object' && !Array.isArray(reads) ? reads : {})) {
+      if (records.has(id) && Number.isSafeInteger(at) && at >= 0) readMarks.set(id, at);
     }
   })().catch(error => { setup = undefined; throw error; });
   async function credential(id) {
@@ -173,12 +184,24 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     tail.then(() => { if (queues.get(id) === tail) queues.delete(id); });
     return run;
   }
-  const summary = ({ history, error, quota, ...fields }) => fields;
+  // Read marks on AI Chat rows (Eugene, 2026-12-02: "maybe AI chat should have the unread message indicator as
+  // well as the / and - and processing indicators just like the coding page?"). Two PC-clock stamps: repliedAt
+  // on the record, when the last turn finished (an answer or a failure, both news to the user), and readMarks
+  // (reads.json), when the chat was last opened on the glasses (from the glasses or the phone: POST .../read).
+  // Unread = not working and a turn finished after the last open. A chat from before these stamps has no
+  // repliedAt and counts as read, so an update does not mark every old chat unread.
+  const isUnread = record => !pending.has(record.id) && Number.isFinite(record.repliedAt) &&
+    !(readMarks.get(record.id) >= record.repliedAt);
+  const marks = record => ({ working: pending.has(record.id), unread: isUnread(record) });
+  function summary(record) {
+    const { history, error, quota, ...fields } = record;
+    return { ...fields, ...marks(record) };
+  }
   function detail(record) {
     const run = pending.get(record.id);
     const { error, quota, ...fields } = record;
     const safe = error === 'rate limited' || error === 'quota used up' ? safeQuota(quota) : undefined;
-    return { ...fields, working: !!run, elapsedSeconds: run ? Math.max(0, Math.floor((now() - run.startedAt) / 1000)) : null,
+    return { ...fields, unread: isUnread(record), working: !!run, elapsedSeconds: run ? Math.max(0, Math.floor((now() - run.startedAt) / 1000)) : null,
       ...(run ? { pending: run.text, ...(run.calendar && { pendingCalendar: true }) }
         : error ? { error: safeAiFailure({ code: error }), ...(safe && { quota: safe }) } : {}) };
   }
@@ -247,11 +270,12 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
           reply.notice = answer.notice;
           if (record.engine === 'local' && answer.webFallbackReason === 'out of credits') reply.webFallbackReason = answer.webFallbackReason;
         }
-        // The latest record, not the one this turn started from: the Calendar switch or an event's state may
-        // have changed while the engine worked.
+        // The latest record, not the one this turn started from: the Calendar switch, an event's state or a read
+        // mark may have changed while the engine worked. repliedAt: the turn finished (read marks, 2026-12-02).
+        const finished = now();
         await serial(id, async () => {
           const latest = records.get(id) ?? record;
-          await save({ ...latest, error: undefined, quota: undefined, updatedAt: now(),
+          await save({ ...latest, error: undefined, quota: undefined, updatedAt: finished, repliedAt: finished,
             title: latest.title || (latest.item ? '' : singleLine(text)),
             history: [...latest.history, question, reply] });
         });
@@ -260,8 +284,9 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
         const quota = reason === 'rate limited' || reason === 'quota used up' ? safeQuota(error?.quota) : undefined;
         const note = quotaLog(quota, record.engine);
         console.log(`[ai] ${record.engine} failed: ${reason}${note ? ': ' + note : ''}`);
-        let failed = { ...record, error: reason, quota, updatedAt: now() };
-        try { await serial(id, () => save(failed = { ...(records.get(id) ?? record), error: reason, quota, updatedAt: now() })); }
+        const finished = now();
+        let failed = { ...record, error: reason, quota, updatedAt: finished, repliedAt: finished };
+        try { await serial(id, () => save(failed = { ...(records.get(id) ?? record), error: reason, quota, updatedAt: finished, repliedAt: finished })); }
         catch {
           records.set(id, failed);
           console.log(`[ai] ${record.engine} failed: could not save reason`);
@@ -388,7 +413,9 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
         .sort((a, b) => b.updatedAt - a.updatedAt || b.id.localeCompare(a.id));
       const start = page * size;
       const end = start + size;
-      return { items: rows.slice(start, end).map(summary), total: rows.length, hasMore: end < rows.length, ...(rawSize !== null && { size }) };
+      // unread: the chats of this list (every page) with a finished turn not yet opened: row 0's '[AI Chat {N}]'.
+      return { items: rows.slice(start, end).map(summary), total: rows.length, unread: rows.filter(isUnread).length,
+        hasMore: end < rows.length, ...(rawSize !== null && { size }) };
     },
     'POST /api/ai/chats': (_q, input) => create(input),
     // Settings > Calendars on the phone (2026-12-02): every Google account, its state and calendars, the switches.
@@ -401,13 +428,34 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
   function routeFor(method, path) {
     const fixed = routes[method + ' ' + path];
     if (fixed) return wrap(fixed);
-    const match = /^\/api\/ai\/chats\/([0-9a-f-]{36})(?:\/(messages|delete|calendar|event))?$/.exec(path);
+    const match = /^\/api\/ai\/chats\/([0-9a-f-]{36})(?:\/(messages|delete|read|calendar|event))?$/.exec(path);
     if (!match) return undefined;
     const [, id, action] = match;
     if (method === 'GET' && !action) return wrap(() => detailFor(recordOf(id)));
     if (method === 'POST' && action === 'messages') return wrap((_q, input) => send(id, input));
     if (method === 'POST' && action === 'calendar') return wrap((_q, input) => setChatCalendar(id, input));
     if (method === 'POST' && action === 'event') return wrap((_q, input) => eventAction(id, input));
+    // Opened on the glasses (2026-12-02): { upTo? } = the repliedAt the app was shown, so a turn that finishes
+    // between the app's read of the chat and this call stays unread. Without upTo: read up to now. Never moves
+    // the mark back; answers the chat's marks.
+    if (method === 'POST' && action === 'read') return wrap(async (_q, input) => {
+      const record = recordOf(id);
+      const keys = input && typeof input === 'object' && !Array.isArray(input) ? Object.keys(input) : null;
+      if (!keys || keys.some(key => key !== 'upTo')) throw bad();
+      const upTo = input.upTo;
+      if (upTo !== undefined && (!Number.isSafeInteger(upTo) || upTo < 0)) throw bad();
+      const at = Math.min(upTo ?? now(), now());
+      if (!(readMarks.get(id) >= at)) {
+        readMarks.set(id, at);
+        // One write at a time, each the whole map as it is then, for chats that still exist.
+        const write = readWrites.then(() => atomic(readsFile, JSON.stringify(Object.fromEntries(
+          [...readMarks].filter(([chat]) => records.has(chat))))));
+        readWrites = write.catch(() => {});
+        await write;
+      }
+      // listUnread: the whole list's unread count after this read, for row 0's '[AI Chat {N}]'.
+      return { ok: true, ...marks(record), listUnread: [...records.values()].filter(isUnread).length };
+    });
     if (method === 'POST' && action === 'delete') return wrap(async () => {
       const current = recordOf(id);
       if (pending.has(id)) throw new AiError('already thinking', 409);
@@ -418,6 +466,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
       records.delete(id);
       try { await rm(join(folder, id + '.json')); }
       catch (error) { records.set(id, record); throw error; }
+      readMarks.delete(id);
       return { ok: true };
     });
   }

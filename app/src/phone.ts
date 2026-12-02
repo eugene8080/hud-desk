@@ -16,7 +16,7 @@ import { createReaderFolder, FOLDER_ISSUES } from './reader-folder';
 import { copyPicture, copyText, openShareSheet, shareDiagLine, shareDocument, shareDocumentText, shareSupport, SHARE_FOOTER_KEY, SITE_URL, type ShareResult } from './share';
 import { chatShareMessage } from './chat-share';
 import { sendToChatView } from './phone-chat';
-import { aiEngineName, aiError } from './ai-chat';
+import { aiMarker, aiEngineName, aiError } from './ai-chat';
 import { createPhoneCalendar } from './phone-calendar';
 import type { AiCatalog, AiCatalogModel, AiEngine, AiEngineId, AiEvent, AiSettings, AiSummary, ChatItem, ChatPage, MailAccount, ReaderExported, ReaderExportFolder, ReaderExportSettings, ReaderShareSource } from './api';
 import { syncPickRows, watchPickRows } from './pick-rows';
@@ -269,6 +269,9 @@ export function createPhone(deps: PhoneDeps) {
   let aiChats: AiSummary[] | null = null;
   let aiChatsError = '';
   let aiChatsRequest = 0;
+  // Recent chats while a reply is being made (2026-12-02): read again every 3 s while the card shows, as the glasses'
+  // AI Chat list does, so the dot stops and the '/' shows when the reply is done.
+  let aiChatsPoll: ReturnType<typeof setTimeout> | undefined;
   // Recent chats: the chat whose Delete waits for 'Yes, delete', and a delete in flight.
   let aiConfirm: string | null = null;
   let aiDeleting = false;
@@ -768,11 +771,17 @@ export function createPhone(deps: PhoneDeps) {
 
   // The page redraws often (polls, filters): a list's options are rebuilt only when they change (a
   // language switch), and a list in use (focused: Android's picker may be open) keeps its value.
-  const fill = (id: string, options: { id: string; label: string }[], value: string) => {
+  // rowText: a shorter text for the closed row than the option's label (pick-rows.ts pickText).
+  const fill = (id: string, options: { id: string; label: string; rowText?: string }[], value: string) => {
     const select = byId<HTMLSelectElement>(id);
     const signature = JSON.stringify(options);
     if (select.dataset.options !== signature) {
-      select.replaceChildren(...options.map(o => { const opt = el('option', '', o.label); opt.value = o.id; return opt; }));
+      select.replaceChildren(...options.map(o => {
+        const opt = el('option', '', o.label);
+        opt.value = o.id;
+        if (o.rowText) opt.dataset.rowText = o.rowText;
+        return opt;
+      }));
       select.dataset.options = signature;
     }
     if (document.activeElement !== select) select.value = value;
@@ -802,7 +811,15 @@ export function createPhone(deps: PhoneDeps) {
   }
   function renderReader() {
     const r = deps.reader();
-    fill('menu-font', r.fonts, r.menuFont);
+    // The Menu font's Native option says it is the fastest (Eugene, 2026-12-02: "I want people to
+    // understand that they will slow down the menu if they use non-native fonts"): a list in a pixel
+    // font is sent as image tiles, Native as the glasses' own text. Only this picker (he named the
+    // menu font): the Reader font keeps the plain label, and so do the glasses ('Font: Native ~10x27'
+    // in the long-press menu; a menu row shows ~210 px, fine-text.ts NATIVE_SIZE). The closed row's
+    // green chip shows the plain label too (rowText): what the glasses show, and at 360 px the longer
+    // text was cut in Spanish, French and Italian (simulator WebView, 2026-12-02).
+    const menuFonts = r.fonts.map(f => (f.id === 'native' ? { ...f, label: tr('menuFontNativeFastest', f.label), rowText: f.label } : f));
+    fill('menu-font', menuFonts, r.menuFont);
     fill('reader-font', r.fonts, r.font);
     fill('reader-background', r.backgrounds, r.background);
     byId('reader-ink').textContent = String(r.ink);
@@ -1338,7 +1355,16 @@ export function createPhone(deps: PhoneDeps) {
     } catch (e) {
       if (request === aiChatsRequest) { aiChats = []; aiChatsError = aiError((e as Error).message); }
     } finally {
-      if (request === aiChatsRequest) renderAiChats();
+      if (request === aiChatsRequest) {
+        renderAiChats();
+        clearTimeout(aiChatsPoll);
+        // A hidden card waits (no read) and reads when it shows again; a newer load replaces this one.
+        const poll = () => { aiChatsPoll = setTimeout(() => {
+          if (request !== aiChatsRequest) return;
+          if (byId('ai-recent-card').hidden) poll(); else void loadAiChats();
+        }, 3000); };
+        if (aiChats?.some(chat => chat.working === true)) poll();
+      }
     }
   }
   function renderAiChats() {
@@ -1362,9 +1388,18 @@ export function createPhone(deps: PhoneDeps) {
         item.append(el('p', 'muted', tr('aiDeleteQuestion')), el('p', 'ai-chat-title', title), actions);
         return item;
       }
-      const row = el('button', 'row pick-row');
+      // The glasses' marks (2026-12-02, ai-chat.ts aiMarker): '/' a reply not yet opened, '-' read, a dot while a
+      // reply is being made; none from an older bridge. A screen reader hears the state as a word.
+      const marker = aiMarker(chat);
+      const working = chat.working === true;
+      const row = el('button', `row pick-row${marker === '/' ? ' unread' : ''}`);
       row.type = 'button';
-      row.append(el('span', 'row-l', title), el('span', 'row-v', aiEngineName(chat.engine)), chevron());
+      const mark = el('span', 'glist-m', working ? '' : marker);
+      if (working) mark.append(el('span', 'dot ok'));
+      mark.setAttribute('aria-hidden', 'true');
+      row.setAttribute('aria-label', [title, aiEngineName(chat.engine), working ? tr('aiThinking') : marker === '/' ? tr('listUnread') : '']
+        .filter(Boolean).join(' · '));
+      row.append(...(marker || working ? [mark] : []), el('span', 'row-l', title), el('span', 'row-v', aiEngineName(chat.engine)), chevron());
       row.addEventListener('click', () => { void deps.openAiChat(chat.id); });
       const trash = el('button', 'icon-btn ai-delete');
       trash.type = 'button';

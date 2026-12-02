@@ -14,10 +14,13 @@ type Root = Pick<Document, 'querySelectorAll'>;
 // button for every option, so a non-choice in the list reads as a choice (Eugene, 2026-12-01:
 // "sometimes there are selection bubbles where there is no option"). Code leaves the select with no
 // option selected (value '' with no '' option: selectedIndex -1) and the row shows the placeholder.
+// An option's data-row-text, when set, is what the closed row shows instead of the option's text: the
+// Menu font's 'Native ~10x27 (Fastest)' (2026-12-02) shows 'Native ~10x27', the name the glasses use,
+// because the longer text is cut by the row's ellipsis at 360 px in Spanish, French and Italian.
 export function pickText(select: Pick<HTMLSelectElement, 'selectedIndex' | 'options' | 'value'> & { dataset?: DOMStringMap }): string {
   const options = Array.from(select.options ?? []);
   const option = options.find(item => item.value === select.value) ?? (select.selectedIndex >= 0 ? options[select.selectedIndex] : undefined);
-  return option?.textContent?.trim() || select.dataset?.placeholder || '';
+  return (option?.dataset?.rowText || option?.textContent)?.trim() || select.dataset?.placeholder || '';
 }
 
 export function syncPickRows(root: Root | undefined = typeof document === 'undefined' ? undefined : document): void {

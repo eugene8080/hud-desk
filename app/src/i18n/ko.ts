@@ -155,6 +155,7 @@ export const ko: Record<Key, string> = {
   chatNoNetworks: '네트워크 없음',
   chatUnavailable: '메시지를 사용할 수 없음',
   chatUntitled: '채팅',
+  chatSelf: '{0} (나)',
   chatSender: '보낸 사람',
   chatEmpty: '텍스트 메시지 없음',
   chatYesterday: '어제',
@@ -259,6 +260,7 @@ export const ko: Record<Key, string> = {
   readerFontLabel: '리더 글꼴',
   // The phone's Menu font select (2026-11-30): the module lists' font.
   menuFontLabel: '메뉴 글꼴',
+  menuFontNativeFastest: '{0} (가장 빠름)',
   readerBackgroundLabel: '배경',
   readerHaloLabel: '글자 외곽선',
   readerInkLabel: '앱 밝기',

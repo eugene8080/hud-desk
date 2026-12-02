@@ -55,17 +55,24 @@ export function formatCount(value: number): string {
   return text.replace(/[    ]/g, ' ');
 }
 // The most unread items row 0 counts on its button; more show as '9,999+' (true: at least that
-// many). Keeps '[Coding 9,999+]' inside the space left of the centred version in every language
+// many). Keeps '[Coding {9,999+}]' inside the space left of the centred version in every language
 // (tests/ui-languages.test.mjs).
 export const UNREAD_SHOWN_MAX = 9999;
+// The unread count in braces (Eugene, 2026-12-02: "for each of the modules for the unread messages it
+// should be in a {} ie. [Messaging {4}]"), the same mark as a Messaging row's '{3}' (chat.ts
+// chatUnreadBadge). Only an unread count gets braces; a total or a position ('1-8 of 56') never does.
+export const unreadBraces = (count: string) => `{${count}}`;
 // Row 0 on the glasses: brackets mark the module name as a button ("[Email]"), because a
-// click there switches module. The module's unread count follows the name (Eugene, 2026-11-30:
-// "put the number of unread at the left next to email/chat/sessions/reader. ie [Email 388]"); none
-// when nothing is unread or the count is not known yet.
+// click there switches module. The module's unread count follows the name in braces (Eugene,
+// 2026-11-30: "put the number of unread at the left next to email/chat/sessions/reader"; braces from
+// 2026-12-02: '[Email {388}]'); none when nothing is unread or the count is not known yet. What each
+// module counts: Coding the sessions marked '/' (finished, output not yet read), Email the unread
+// threads of the filter, Messaging the chats with unread messages, Reader the documents never opened,
+// AI Chat the chats with a reply not yet opened.
 export function moduleButton(label: string, unread = 0): string {
   if (!Number.isFinite(unread) || unread < 1) return `[${label}]`;
   const count = unread > UNREAD_SHOWN_MAX ? `${formatCount(UNREAD_SHOWN_MAX)}+` : formatCount(unread);
-  return `[${label} ${count}]`;
+  return `[${label} ${unreadBraces(count)}]`;
 }
 // Row 0's right label: the items on this page and how many there are (Eugene, 2026-11-30: "show at
 // the right top corner the group of sessions/emails currently shown i.e. 1-10 of 56"). first: the

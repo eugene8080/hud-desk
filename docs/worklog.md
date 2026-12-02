@@ -16,6 +16,69 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-02 UTC bridge restarted for 1.0.158 with Eugene's approval: supervisor 43740, server 55500, whisper 60580
+--vad; loopback and tailnet healthz 200; GET /api/ai/chats 8 rows with the unread field (0 unread, 0 working now); the
+chat list (1,040 chats) has 1 row with selfName (the owner's own chat); mail ok, ok; one whisper-server. Worktree
+module-badges retired (branch never pushed).
+
+2026-12-02 UTC beta 1.0.158: worker module-badges (945f329, d92c814, 2e9c953, a523055; merged a45a853, no
+conflicts with font-fastest; ctx_44c69ab2cccd). Row 0 of every module: the unread count in braces ('[Messaging {4}]',
+none at zero; all row 0 numbers were unread counts: Coding '/' sessions, Email unread threads of the filter, Messaging
+chats with unread, Reader never-opened documents, AI Chat new); the range '1-8 of 56' and the phone module tabs
+unchanged; Japanese Coding is now 'コード' so '{99}' fits. AI Chat rows reuse Coding's readMarker (moving dot while a
+reply is made, '/' a turn finished and not opened, '-' read); POST /api/ai/chats/<id>/read, marks in
+.local/ai-chats/reads.json; the phone's Recent chats show them. Owner's own chat: Beeper has no self-chat flag (read-only
+GETs, field names only); the WhatsApp self-chat is 'single' titled with the account's displayText (the number), its
+participants only the owner (isSelf, or the account's phone number); it shows '<fullName> (You)' (chatSelf, nine
+languages) on the glasses list, both Send to a chat pickers, the review and reply targets; 1 of 1,040 real chats
+renamed. Coordinator read the report and renders (German Native modules sheet and AI Chat list). After the merge: tsc
+OK, npm test 866 tests, 864 pass, 2 skipped. NOT done: bridge restart (ask); an AI chat made from the self-chat still
+takes Beeper's raw title (bridge/ai-chat.mjs createItemContext; left to avoid overlap with ai-calendar); npm run
+sim:check fails at load (scripts/simulator-fixture.mjs lacks the isAiHandle export; found by the worker, not fixed);
+chatSelf and 'コード' are agent translations; Eugene's G2 check.
+
+2026-12-02 UTC beta 1.0.157: worker font-fastest (f2c2272, merged c946f84; ctx_1bdc6a1b061a): the phone Menu font
+picker's native option reads 'Native ~10x27 (Fastest)' in nine languages (key menuFontNativeFastest); the closed row's
+chip keeps 'Native ~10x27' (option data-row-text, app/src/pick-rows.ts pickText) because the simulator WebView at 360 px
+cut the longer text in es, fr and it; the glasses 'Font:' row and the phone's Reader font picker (the only other font
+picker) unchanged. Coordinator read the diff and the open-list render (360 px dark). Worker: npm test 857 tests, 854
+pass, 3 skipped. App only, no bridge restart. Same commit: the store description gains Eugene's AI Chat sentence 'It
+can search the web, and check or add events in your Google Calendar.' (1,497 characters); Eugene: "I'm adding the
+version with the calendar and I'm holding off publishing until the AI calendar integration is added". NOT done:
+Eugene's phone check; the calendar build (worker ai-calendar).
+
+2026-12-02 UTC Eugene added one line to the portal description ("added one line only"): 'Streamlined UI with
+animated menus and pixel fonts custom formatted for the G2.' after the Pictures paragraph (full stop added in the
+portal afterwards, Eugene: "added the fullstop"); store/description.txt and the features.md block match it (1,425
+characters).
+
+2026-12-02 UTC Eugene typed a request into the module-badges worker by mistake; it forwarded it (msg_0c7546a9dd59)
+without acting: "for menu font on the phone, say "Native ~10x27 (Fastest)" I want people to understand that they
+will slow down the menu if they use non-native fonts." Worker font-fastest (claude, ctx_1bdc6a1b061a, task
+task_c3ebfec8ac6e): the phone Menu font picker's native option in nine languages; the glasses 'Font:' row unchanged
+(about 210 px per menu row); other phone font pickers reported, not changed.
+
+2026-12-02 UTC Even Hub listing for the next beta submission, set by Eugene in the portal (his screenshot; repo copy
+checked identical by diff): tagline 'Code Email Message Read AI. Heads up, Hands free.'; the teaser description
+(1,344 characters, the coordinator's polish of his edit: Reader says PDFs go through AI, articles are extracted;
+Pictures says AI describes the picture); tags claude, codex, email, chat, message (orca dropped). store/description.txt,
+the features.md block, the Tags line and store/listing.md updated. tests/store-features.test.mjs now checks only the
+module names and the website link (the teaser no longer lists menus and views); npm test 855 tests, 853 pass,
+2 skipped. NOT done: store/gallery.html's profile block (scripts/store-previews.py regenerates it).
+
+2026-12-02 UTC bridge restarted for 1.0.156 with Eugene's approval: supervisor 50328, server 57904, whisper 15372
+--vad; loopback and tailnet healthz 200; capabilities chatSort [recent, unread], codingSort [recent, activity]; GET
+/api/chat/list?sort=unread first 40 rows: 4 unread, all before the read ones; /api/threads 49 rows, 1 with finishedAt,
+0 needsYouAt; mail ok, ok; one whisper-server. Worktree sort-options retired (branch never pushed).
+New requests from Eugene, dispatched (claude workers, in parallel; both touch AI Chat, split by area):
+- module-badges (ctx_44c69ab2cccd, task_1397d2f6fbe1): "for each of the modules for the unread messages it should be in
+  a {} ie. [Messaging {4}]"; AI Chat rows with Coding's '/', '-' and processing marks; his WhatsApp self-chat shows his
+  phone number where WhatsApp shows his name with '(you)'.
+- ai-calendar (ctx_a5b6b42a703a, task_2e447fa5c822): "for ai chat, can you give that module access to the users logged
+  in calendars?"; his choices: read and add events, a phone section to choose calendars, Google calendars after a
+  one-time consent on the PC. Adds are reviewed and sent once; no edits or deletes.
+NOT done: Eugene's G2 and phone check of 1.0.156.
+
 2026-12-02 UTC beta 1.0.156: worker sort-options (a9b6ba8 + 047cce3, merged 358a995; dispatch ctx_e4bf6d232b7b).
 Messaging 'Unread first': GET /api/chat/list ?sort=recent|unread (anything else 400), sorted before paging (unread
 chats newest first, then read chats newest first; during the first partial scan the page waits for more than `end`

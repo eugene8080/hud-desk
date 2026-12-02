@@ -320,6 +320,40 @@ function shareCapabilities(capabilities) {
   return { ...(maxTextLength && { maxTextLength }), ...(maxCaptionLength && { attachments: { 'm.file': { maxCaptionLength } } }) };
 }
 
+// The owner's own chat (Eugene, 2026-12-02: "why does the G2 messaging module show me under my phone number instead
+// of my name? ... in my actual WhatsApp it shows <his name> (you)"). What Beeper Desktop's local API returned for
+// his chats (read-only GETs; field names and booleans only, no values, 2026-12-02): no chat carries a self-chat
+// flag. The WhatsApp 'Message yourself' chat is type 'single' with two participants: one isSelf (id only) and one
+// whose phoneNumber is the account owner's (GET /v1/accounts user.phoneNumber); its title is the owner's
+// displayText, the phone number. Beeper's own 'Note to self' is a single chat whose one participant isSelf.
+// So a self-chat is a single chat whose complete participant list is the owner only: isSelf, or the owner's
+// phone number or user id. It takes the owner's name (selfName; the app adds ' (You)' in its language) when
+// its title names the owner by an identifier or is empty (the phone number, displayText, username, fullName); a
+// self-chat with a name of its own ('Note to self') keeps it. Every network is treated the same way.
+const digits = value => typeof value === 'string' ? value.replace(/\D/g, '') : '';
+// The account owner's identifiers from GET /v1/accounts (user), kept per account.
+export function accountOwner(user) {
+  if (!user || typeof user !== 'object') return null;
+  const owner = { id: text(user.id), fullName: text(user.fullName), displayText: text(user.displayText),
+    username: text(user.username), phone: digits(user.phoneNumber) };
+  return owner.id || owner.fullName || owner.displayText || owner.phone ? owner : null;
+}
+// A chat list item's participants as the rule needs them, only for a single chat whose list is complete.
+export function selfFacts(item) {
+  const people = item?.participants;
+  if (item?.type !== 'single' || !Array.isArray(people?.items) || !people.items.length || people.hasMore === true) return undefined;
+  return people.items.map(p => ({ self: p?.isSelf === true, id: text(p?.id), phone: digits(p?.phoneNumber) }));
+}
+export function selfChatName(row, owner) {
+  if (!owner || !row.people?.some(p => p.self)) return undefined;
+  const isOwner = p => p.self || (!!owner.phone && p.phone === owner.phone) || (!!owner.id && p.id === owner.id);
+  if (!row.people.every(isOwner)) return undefined;
+  const title = row.title;
+  const ownTitle = !title || title === owner.displayText || title === owner.username || title === owner.fullName ||
+    (!!owner.phone && !/\p{L}/u.test(title) && digits(title) === owner.phone);
+  return ownTitle ? owner.fullName || owner.displayText || title || undefined : undefined;
+}
+
 export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech = createChatSpeech(config.speech), ollamaTransport, imaging } = {}) {
   const request = createBeeperClient(config.tokenFile, clientOptions);
   const transcripts = new Map(), transcribing = new Map(), translations = new Map(), translating = new Map();
@@ -334,9 +368,12 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
     return rows;
   }
   const refreshMs = config.refreshSeconds * 1000;
+  // The owner of each account (accountOwner), from the same read as the network names.
+  let owners = new Map();
   const accounts = snapshot(async () => {
     const rows = await request('GET', '/v1/accounts');
     if (!Array.isArray(rows)) throw new BeeperError('beeper-response', 502);
+    owners = new Map(rows.map(row => [row.accountID, accountOwner(row.user)]).filter(([, owner]) => owner));
     return new Map(rows.map(row => [row.accountID, text(row.network) || text(row.bridge?.type) || 'Beeper']));
   }, refreshMs);
   let closed = false;
@@ -354,6 +391,7 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
           unread: Number(item.unreadCount) > 0 || item.isMarkedUnread === true, unreadCount: unreadCount(item.unreadCount),
           readOnly: item.isReadOnly === true, account: item.accountID, network: text(item.network),
           previewPdf: previewHasPdf(item.preview), capabilities: shareCapabilities(item.capabilities),
+          people: selfFacts(item),
         });
       }
       if (!page.hasMore || closed) break;
@@ -498,8 +536,9 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
         // that chat is read again. A list poll never reads a chat's history.
         // shareLimit (2026-12-02): how long a shared text may be in this chat (chatLimits), so the review
         // on the phone or the glasses composes a message the send accepts.
-        items: matches.slice(start, end).map(({ id, title, date, unread, unreadCount, readOnly, account, network, previewPdf, capabilities }) =>
-          ({ id, title, date, unread, unreadCount, readOnly, network: catalog.get(account) ?? network ?? '',
+        // selfName (2026-12-02): the owner's name for the owner's own chat (selfChatName); the app shows it with ' (You)'.
+        items: matches.slice(start, end).map(row => [row, selfChatName(row, owners.get(row.account))]).map(([{ id, title, date, unread, unreadCount, readOnly, account, network, previewPdf, capabilities }, selfName]) =>
+          ({ id, title, date, unread, unreadCount, readOnly, network: catalog.get(account) ?? network ?? '', ...(selfName && { selfName }),
             shareLimit: shareLimits({ network: catalog.get(account) ?? network, capabilities }),
             ...((previewPdf || pdfChats.get(id)) && { hasPdf: true }) })),
         unread: matches.filter(item => item.unread).length, hasMore: end < matches.length || (partial && start < matches.length),

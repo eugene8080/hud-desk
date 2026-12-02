@@ -44,7 +44,7 @@ import { FINE_FONTS, FINE_TILES, fineMenuLabel, fineLabel, compareSampleStart, N
 import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, moduleLabel, rangeLabel, offeredModules, nextModule, MENU_HEAD, MENU_COUNT, MENU_LEFT, MENU_RIGHT, MENU_CURSOR, MENU_DOTS, sessionAgentLabel, sessionAgentFit, originAgentLabel, menuNativeText, menuCursorText, nativeRight, glassWidth, compactSessionTitle, compactRow, type GlassModule, type ModulePosition, type SessionColumns } from './session-list';
 import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './coding-read';
 import { Mail, mailColumns, imageNumbers, MAIL_ACCOUNTS_KEY, MAIL_LABELS_KEY, type ReaderContent, type ReaderPdf, type ReaderSource } from './mail';
-import { Chat, ChatReader, chatColumns, CHAT_NETWORKS_KEY, CHAT_TRANSLATE_KEY } from './chat';
+import { Chat, ChatReader, chatColumns, CHAT_NETWORKS_KEY, CHAT_TRANSLATE_KEY, withSelfTitles } from './chat';
 import { CHAT_SORTS, CHAT_SORT_KEY, CODING_SORTS, CODING_SORT_KEY, chatSortOffered, codingOrder, codingSortOffered, nextSort, parseCodingSort, sortMenuLabel, sortToggleRow, type ChatSort, type CodingSort } from './sort';
 import { composeText, CURSOR, CURSOR_MARK, emptyFields, hasRecipient, MAIL_FIELDS, MAIL_SIGNATURE_KEY, newSendId, sendError, withSignature, type ComposeField, type ComposeFields, type MailMode } from './compose';
 import { Reader, DocReader, readerColumns, readerTitle, parseReaderInput, pageForPosition, positionOfPage, linkActionLabel, byteRows, uploadProblem, choiceLabel, isCloudEngine, isConvertEngine, pdfEngineLabel, pdfSettingLabel, pdfSettingMenuLabel, pdfSettingNote, convertingText, deleteFileNote, type LinkAction } from './reader-module';
@@ -371,7 +371,7 @@ function setReplyTarget(target: ReplyTarget | null) {
 // (app/src/coding-read.ts). Saved in the Even app's storage so marks survive a restart.
 const CODING_SEEN_KEY = 'coding-seen';
 let codingSeen: SeenMap = {};
-// Row 0's '[Coding 4]' (2026-11-30): sessions of the Coding list (codingThreads) whose gutter shows
+// Row 0's '[Coding {4}]' (2026-11-30; braces 2026-12-02): sessions of the Coding list (codingThreads) whose gutter shows
 // '/' (unread).
 const codingUnread = (threads: Thread[]) => threads.filter(t => readMarker(t, codingSeen) === '/').length;
 let codingSeenWrites = Promise.resolve();
@@ -1362,7 +1362,7 @@ async function guard(title: string, f: () => Promise<void>, back: () => void) {
 
 type SessionMenuScreen = Extract<Screen, { kind: 'list' }>;
 // count: row 0's right label, the page's range ('1-8 of 56', session-list.ts rangeLabel); unread:
-// the number on row 0's button ('[Email 388]'). A list without a count (Email's loading screen, an
+// the number on row 0's button ('[Email {388}]'). A list without a count (Email's loading screen, an
 // unavailable module) is never cached.
 type ListStride = { size: number; limit: number; first: number };
 type ModuleListContent = Omit<SessionMenuScreen, 'kind' | 'title' | 'module' | 'selected'> & { stride?: ListStride };
@@ -1834,7 +1834,7 @@ function home(askedPage?: number, askedRow?: number, mounted?: SessionMenuScreen
       return i === 0 ? { marker: '*', title: tr('filterAgent'), right: providerFilterLabel() }
         : i === 1 ? { marker: '*', title: tr('filterWorkspace'), right: `[${workspaceFilter}]` } : { marker: '', title: a.label, right: '' };
     });
-    // Row 0 (2026-11-30): '[Coding 4]', the sessions of this list marked '/' (unread); '1-7 of 23', this
+    // Row 0 (2026-11-30): '[Coding {4}]', the sessions of this list marked '/' (unread); '1-7 of 23', this
     // page's sessions of the list. Both count only the sessions the list shows: the Sessions setting
     // (All, Orca Panes, Unattached), then the agent and workspace filters (codingThreads).
     const content: ModuleListContent = { columns, count: rangeLabel(start, visible.length, threads.length),
@@ -1908,7 +1908,7 @@ function mailListContent(result: MailListResult, page: number, loadingRow: boole
   const columns = [...lead, ...result.items.map(item => mailColumns(item))];
   if (loadingRow) columns.push({ marker: '', title: tr('mailLoadingMore'), right: '', busy: true });
   // firstItem/mailItems: the keyboard acts on the thread under the cursor and j/k in the reader
-  // move along these rows. Row 0 (2026-11-30): '[Email 388]' and '1-8 of 56', the threads of the
+  // move along these rows. Row 0 (2026-11-30): '[Email {388}]' and '1-8 of 56', the threads of the
   // last mail.windowDays days the filter holds (the bridge's total; '56+' while it still loads).
   return { columns, count: rangeLabel(page * result.size, result.items.length, result.total, result.totalExact ?? true),
     stride: { size: result.size, limit: result.sizeLimit, first: 1 + lead.length },
@@ -2049,7 +2049,7 @@ async function chatHome(page = positions.chat.page, selected = positions.chat.cu
     const scanning = result.size !== undefined && result.totalExact === false;
     // Time labels in the phone's zone at this redraw, WhatsApp Desktop style (chat.ts chatTime).
     const columns = [{ ...filter, right: result.filterColumn }, ...result.items.map(item => chatColumns(item))];
-    // Row 0 (2026-11-30): '[Chat 3]' and '1-8 of 56', the chats of the network filter ('56+' while the
+    // Row 0 (2026-11-30): '[Messaging {3}]' and '1-8 of 56', the chats of the network filter ('56+' while the
     // bridge is still reading Beeper's chat list).
     const shown = await showModuleList('chat', page, selected, { columns, stride, count: rangeLabel(page * stride.size, result.items.length, result.total, result.totalExact ?? true),
       unread: result.unread, firstItem: 1, rowKeys: [undefined, ...result.items.map(item => item.id)],
@@ -2200,7 +2200,30 @@ function aiNotice(error: unknown, back: () => void) {
   return show({ kind: 'text', title: moduleLabel('ai'), text: aiError((error as Error).message), onBack: back, onClick: back });
 }
 
+// AI Chat read marks (2026-12-02; ai-chat.ts aiMarker, bridge/ai-chat.mjs): while a row's reply is being made the
+// list is read again in place every 3 s, as the Reader does while a document converts, so its dot moves and the
+// row turns '/' when the reply is done. Nothing is read while no reply is being made.
+const AI_POLL_MS = 3000;
+let aiRetryTimer: ReturnType<typeof setTimeout> | undefined;
+// The marks openAi sends (POST .../read), in order; the list waits for them, so a chat just left never shows '/'.
+let aiReadWrites: Promise<unknown> = Promise.resolve();
+// A chat shown on the glasses has been read up to the turn it shows (snapshot.repliedAt): opening it, or a reply
+// that finishes while it is on screen. sent: the newest repliedAt already sent for this opening (one POST each).
+function markAiRead(snapshot: AiSummary, sent: { upTo: number }) {
+  if (snapshot.unread !== true || snapshot.working === true) return;
+  const upTo = typeof snapshot.repliedAt === 'number' && Number.isSafeInteger(snapshot.repliedAt) ? snapshot.repliedAt : undefined;
+  if (sent.upTo >= (upTo ?? Infinity)) return;
+  sent.upTo = upTo ?? Infinity;
+  aiReadWrites = aiReadWrites.then(() => api.ai.read(snapshot.id, upTo)).then(result => {
+    // Row 0's '[AI Chat {N}]' and the phone's Recent chats follow at once; the list itself reads again when shown.
+    if (typeof result?.listUnread === 'number') moduleUnread.ai = result.listUnread;
+    moduleCache.delete('ai');
+    phone?.refreshAiChats();
+  }).catch(e => diag((e as Error).message));
+}
+
 async function aiHome(page = positions.ai.page, selected = positions.ai.cursor, mounted?: SessionMenuScreen) {
+  clearTimeout(aiRetryTimer);
   selectThread(null);
   const owner = current, revision = moduleRevision;
   const fontRevision = listFontRevision;
@@ -2210,6 +2233,7 @@ async function aiHome(page = positions.ai.page, selected = positions.ai.cursor, 
   const refresh = { id: 1001, label: tr('refresh'), run: back };
   const lead: SessionColumns = { marker: '', title: tr('aiNew'), right: '' };
   try {
+    await aiReadWrites;
     let result = await api.ai.chats(page, undefined, size);
     while (page > 0 && !result.items.length && active()) result = await api.ai.chats(--page, undefined, size);
     if (!active()) return;
@@ -2217,8 +2241,9 @@ async function aiHome(page = positions.ai.page, selected = positions.ai.cursor, 
     const stride = bridgeStride(result.size, aiFirstRow);
     const selectedChat = () => rows[positions.ai.cursor - aiFirstRow];
     const columns = [lead, ...rows.map(aiColumns)];
-    await showModuleList('ai', page, selected, {
-      items: columns.map(compactRow), columns, stride,
+    // Row 0 (2026-12-02): '[AI Chat {1}]', the chats with a reply not yet opened (bridges after 1.0.156).
+    const shown = await showModuleList('ai', page, selected, {
+      items: columns.map(compactRow), columns, stride, unread: result.unread,
       count: rangeLabel(page * stride.size, rows.length, result.total), firstItem: aiFirstRow - 1,
       onPreviousPage: page > 0 ? () => aiHome(page - 1, -1) : undefined,
       onNextPage: result.hasMore ? () => aiHome(page + 1, aiFirstRow) : undefined,
@@ -2237,6 +2262,9 @@ async function aiHome(page = positions.ai.page, selected = positions.ai.cursor, 
         else if (rows[index - 1]) void openAi(rows[index - 1].id, back);
       },
     }, mounted);
+    if (rows.some(row => row.working === true)) aiRetryTimer = setTimeout(() => {
+      if (current === shown && activeModule === 'ai' && fontRevision === listFontRevision && !shown.paging && !modulePending) void aiHome(page, undefined, shown);
+    }, AI_POLL_MS);
   } catch {
     if (!mounted && active()) await showModuleList('ai', page, 0, {
       items: [tr('aiUnavailable')], columns: [{ marker: '', title: tr('aiUnavailable'), right: '' }],
@@ -2319,9 +2347,12 @@ async function openAi(id: string, back: () => void, known?: AiDetail) {
     }
     const t: Thread = { handle: 'ai:' + id, agent: 'ai', title: aiTitle(chat), model: shownModel, state: 'idle' };
     let initial: AiDetail | undefined = chat;
+    const sent = { upTo: -1 };
     const load = async () => {
       const snapshot = initial ?? await api.ai.detail(id);
       initial = undefined;
+      // Shown on the glasses now: the turn it shows is read (2026-12-02), on the glasses and the phone.
+      markAiRead(snapshot, sent);
       noteAiCalendar(id, snapshot);
       const activityState = snapshot.working ? 'working' : 'waiting';
       const transcript = aiTranscript(snapshot);
@@ -2555,7 +2586,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
     // Native text drops the time from '[PDF|Marker|20:04]' (2026-11-30, reader-module.ts readerColumns);
     // the pixel menu fonts show it. A menu-font change draws the list again (showModule).
     const columns = items.length ? items.map(item => readerColumns(item, { native: listText === 'native' })) : [{ marker: '', title: tr('readerEmpty'), right: '' }];
-    // Row 0 (2026-11-30): '[Reader 2]' (documents never opened) and '1-8 of 12'.
+    // Row 0 (2026-11-30): '[Reader {2}]' (documents never opened) and '1-8 of 12'.
     const stride = bridgeStride(result.size, readerFirstRow);
     const shown = await showModuleList('reader', page, selected, { columns, stride, count: rangeLabel(page * stride.size, items.length, result.total),
       unread: result.unread, firstItem: 0,
@@ -5421,7 +5452,8 @@ async function main() {
     // one) in Messaging's saved order (Unread first too, where the bridge sorts); a send is one bridge call,
     // once per send id.
     chatShareOffered: () => canSendToChat(),
-    recentChats: page => api.chat.list([], page, PHONE_CHAT_PAGE, chat?.sort() ?? 'recent'),
+    // The owner's own chat as '<name> (You)' (2026-12-02), as on the glasses.
+    recentChats: async page => withSelfTitles(await api.chat.list([], page, PHONE_CHAT_PAGE, chat?.sort() ?? 'recent')),
     shareSource: id => api.reader.share(id),
     sendDocToChat: async (target, readerId, text, sendId, attach) => {
       if (target.readOnly) throw new Error('chat-read-only');

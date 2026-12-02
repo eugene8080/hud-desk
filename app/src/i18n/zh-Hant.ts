@@ -157,6 +157,7 @@ export const zhHant: Record<Key, string> = {
   chatNoNetworks: '沒有網路',
   chatUnavailable: '無法使用訊息',
   chatUntitled: '聊天',
+  chatSelf: '{0} (你)',
   chatSender: '傳送者',
   chatEmpty: '沒有文字訊息',
   chatYesterday: '昨天',
@@ -261,6 +262,7 @@ export const zhHant: Record<Key, string> = {
   readerFontLabel: '閱讀字型',
   // The phone's Menu font select (2026-11-30): the module lists' font.
   menuFontLabel: '選單字型',
+  menuFontNativeFastest: '{0} (最快)',
   readerBackgroundLabel: '背景',
   readerHaloLabel: '文字光暈',
   readerInkLabel: 'App 亮度',

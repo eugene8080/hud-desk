@@ -160,7 +160,7 @@ function ellipsize(line: string, width: number, measure: (s: string) => number):
 }
 
 // Row 0 of a native module list (2026-12-01; the site-phone worker found the range missing on the strip):
-// 'head' holds the module button and the centred version ('[Email 3]   HUD Desk 1.0.151'), 'menu-count'
+// 'head' holds the module button and the centred version ('[Email {3}]   HUD Desk 1.0.151'), 'menu-count'
 // the range right-aligned ('1-7 of 7', '1-8 of many') or a short notice. The app pads both with spaces
 // measured for the glasses' font (a space is 5 px there, 9 px in the phone's font), so drawn as text the
 // padded range wrapped out of its 28 px row and was clipped. Drawn here from the words, placed as the

@@ -46,7 +46,7 @@ const sort = load('sort.ts', { require: () => i18n });
 const chat = load('chat.ts', { require: name => ({ './i18n': i18n, './mail': mail, './api': { api: {} }, './session-list': list, './sort': sort })[name] });
 const filters = load('filters.ts', { require: () => i18n });
 const reader = load('reader-module.ts', { TextEncoder, require: name => ({ './i18n': i18n, './api': { api: {} }, './chat': chat, './session-list': list })[name] });
-const ai = load('ai-chat.ts', { require: () => i18n });
+const ai = load('ai-chat.ts', { require: name => name === './coding-read' ? load('coding-read.ts') : i18n });
 
 const LANGS = ['en', 'zh-Hans', 'zh-Hant', 'fr', 'de', 'it', 'ja', 'ko', 'es'];
 const w = list.glassWidth;
@@ -273,7 +273,43 @@ test('row 0 numbers are written as the interface language writes them', () => {
     // A plain space, never U+202F (French): the glasses' font draws it.
     assert.doesNotMatch(list.rangeLabel(0, 10, 16454), /[   ]/u, lang);
   });
-  inLang('de', () => assert.equal(list.moduleButton(t('moduleEmail'), 16454), '[E-Mail 9.999+]'));
+  inLang('de', () => assert.equal(list.moduleButton(t('moduleEmail'), 16454), '[E-Mail {9.999+}]'));
+});
+
+// Braces on row 0's unread count (Eugene, 2026-12-02: "for each of the modules for the unread messages it
+// should be in a {} ie. [Messaging {4}]"): only the unread count, never at zero or for an unknown count,
+// never on the range; every module in every language, and German (the widest Latin labels) keeps the
+// version beside an everyday count.
+test('row 0 writes the unread count in braces, none at zero, never on the range, in every language', () => {
+  const problems = [], expect = (ok, message) => { if (!ok) problems.push(message); };
+  const modules = ['coding', 'email', 'chat', 'reader', 'ai'];
+  for (const lang of LANGS) inLang(lang, () => {
+    for (const module of modules) {
+      const label = list.moduleLabel(module);
+      for (const none of [0, -3, NaN, Infinity, undefined]) {
+        expect(list.moduleButton(label, none) === `[${label}]`, `${lang} ${module} ${none}: '${list.moduleButton(label, none)}'`);
+      }
+      expect(list.moduleButton(label, 4) === `[${label} {4}]`, `${lang} ${module}: '${list.moduleButton(label, 4)}'`);
+      const many = `${list.formatCount(list.UNREAD_SHOWN_MAX)}+`;
+      expect(list.moduleButton(label, 16454) === `[${label} {${many}}]`, `${lang} ${module}: '${list.moduleButton(label, 16454)}'`);
+      // One pair of braces, around digits (and the '+' of 9,999+) only.
+      expect(/^\[[^{}]+ \{[\d.,  +]+\}\]$/u.test(list.moduleButton(label, 388)), `${lang} ${module}: '${list.moduleButton(label, 388)}'`);
+    }
+    // The range is a position and a total, not an unread count: no braces.
+    for (const range of [list.rangeLabel(0, 8, 56), list.rangeLabel(0, 8), list.rangeLabel(9990, 9, 9999)]) {
+      expect(!/[{}]/.test(range), `${lang}: range '${range}'`);
+    }
+  });
+  inLang('en', () => assert.equal(list.moduleButton(t('moduleChat'), 4), '[Messaging {4}]'));
+  inLang('de', () => {
+    const version = list.sessionHeading();
+    for (const [module, unread] of [['chat', 999], ['email', 16454], ['coding', 99], ['reader', 999], ['ai', 999]]) {
+      const head = list.moduleHeading(list.moduleLabel(module), version, unread, list.rangeLabel(0, 8, 120));
+      expect(head.startsWith(list.moduleButton(list.moduleLabel(module), unread)) && head.endsWith(version), `de ${module} ${unread}: '${head}'`);
+    }
+    assert.equal(list.moduleButton(t('moduleChat'), 999), '[Nachrichten {999}]');
+  });
+  assert.deepEqual(problems, []);
 });
 
 test('the filter rows show their title whole beside the right label, and list rows fit a row', () => {
@@ -724,6 +760,36 @@ test('the Chat right column fits every weekday of every language without shorten
       assert.ok(within('chat right column', lang, right, w(right), list.MENU_RIGHT.width - 6), `${lang}: ${right} is ${w(right)} px`);
     }
   });
+});
+
+// The owner's own chat (2026-12-02): '<name> (You)' in each language, ASCII parentheses (every pixel font has
+// them), the whole title shown with its unread count beside the widest right column, natively and in every
+// pixel font, for an everyday name; other chats unchanged.
+test("the owner's own chat reads '<name> (You)' in every language and fits a Chat row in every font", () => {
+  const problems = [];
+  const zone = 'UTC';
+  const now = Date.parse('2026-11-30T12:00:00Z');
+  const words = { en: 'You', de: 'Du', fr: 'Vous', it: 'Tu', es: 'Tú', ja: '自分', ko: '나', 'zh-Hans': '你', 'zh-Hant': '你' };
+  assert.deepEqual(Object.keys(words).sort(), [...LANGS].sort());
+  for (const lang of LANGS) inLang(lang, () => {
+    const self = chat.chatSelfTitle({ id: 'c', title: '+1 555 0100', selfName: 'Alexandra Example-Smith', network: 'WhatsApp', unread: true, unreadCount: 12, date: now - 9 * 86_400_000 });
+    if (self.title !== `Alexandra Example-Smith (${words[lang]})`) problems.push(`${lang}: '${self.title}'`);
+    const other = { id: 'd', title: '+1 555 0199', network: 'WhatsApp', unread: false, date: now };
+    if (chat.chatSelfTitle(other) !== other) problems.push(`${lang}: another chat changed`);
+    const blank = { ...other, selfName: '  ' };
+    if (chat.chatSelfTitle(blank) !== blank) problems.push(`${lang}: a blank selfName changed the title`);
+    const row = chat.chatColumns({ ...self, network: 'Messenger' }, { now, zone });
+    const text = list.menuNativeText([row]).slice(1);
+    if (text !== `${self.title}{12}`) problems.push(`${lang}: native '${text}'`);
+    for (const font of fine.FINE_FONTS) {
+      const L = fine.fineListLayout(font);
+      const unit = fine.unitOf(font);
+      const room = L.right - fine.fineCells(row.right, font) * unit - 2 * L.space - L.titleX;
+      const title = fine.fineListTitle(row.title, room, font, row.preserveSuffix, row.titleSuffix);
+      if (title !== `${self.title}{12}`) problems.push(`${lang} ${font}: '${title}'`);
+    }
+  });
+  assert.deepEqual(problems, []);
 });
 
 // ---- The PDF mark on Email and Chat rows (2026-11-30) ----

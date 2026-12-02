@@ -35,7 +35,7 @@ function phoneModule(document, timers, fakeApi = {}, navigator = {}) {
     './reader-send': load('reader-send.ts', { document, navigator: {}, require: () => i18n }),
     './reader-folder': load('reader-folder.ts', { document, navigator, require: () => i18n }),
     './share': load('share.ts', { require: () => i18n }),
-    './ai-chat': load('ai-chat.ts', { require: () => i18n }),
+    './ai-chat': load('ai-chat.ts', { require: name => name === './coding-read' ? load('coding-read.ts', {}) : i18n }),
     './pick-rows': load('pick-rows.ts', { document }),
   };
   // Settings > Calendars and Add to calendar (2026-12-02): app/src/phone-calendar.ts.
@@ -820,6 +820,31 @@ test('Home > AI Chat lists recent chats with their engine; a tap opens one on th
   assert.equal(c.document.getElementById('docs-card').hidden, true);
 });
 
+// Coding's marks on the phone's Recent chats (Eugene, 2026-12-02: "maybe AI chat should have the unread message
+// indicator as well as the / and - and processing indicators just like the coding page?"): the dot while a reply
+// is made, '/' (bold title) a reply not yet opened, '-' read; an older bridge's chat has no mark.
+test('Home > AI Chat rows show the glasses marks: a dot while working, / unread in bold, - read, none from an older bridge', async () => {
+  const c = card({ extra: { ...codingDeps, modules: () => ({ offered: ['coding', 'ai'], selected: 'ai' }),
+    aiChats: async () => [
+      { id: 'w1', title: 'Trail weather', engine: 'claude', model: 'sonnet', item: null, updatedAt: 4, working: true, unread: false },
+      { id: 'u1', title: 'Packing list', engine: 'local', model: 'fixture', item: null, updatedAt: 3, working: false, unread: true, repliedAt: 3 },
+      { id: 'r1', title: 'Route notes', engine: 'codex', model: 'fixture', item: null, updatedAt: 2, working: false, unread: false, repliedAt: 2 },
+      { id: 'o1', title: 'Older bridge chat', engine: 'local', model: 'fixture', item: null, updatedAt: 1 }],
+    openAiChat: async () => {} }, fakeApi: listApi });
+  await settle();
+  const rows = [...c.document.querySelectorAll('#ai-recent-list .pick-row')];
+  assert.deepEqual(rows.map(row => row.querySelector('.row-l').textContent), ['Trail weather', 'Packing list', 'Route notes', 'Older bridge chat']);
+  const mark = row => row.querySelector('.glist-m');
+  assert.ok(mark(rows[0]).querySelector('.dot'), 'a dot while the reply is made');
+  assert.equal(mark(rows[0]).textContent, '');
+  assert.equal(mark(rows[1]).textContent, '/');
+  assert.equal(mark(rows[2]).textContent, '-');
+  assert.equal(mark(rows[3]), null, 'no mark from an older bridge');
+  assert.deepEqual(rows.map(row => row.classList.contains('unread')), [false, true, false, false]);
+  assert.deepEqual(rows.map(row => row.getAttribute('aria-label')),
+    ['Trail weather · Claude · Thinking', 'Packing list · Ollama · unread', 'Route notes · Codex', 'Older bridge chat · Ollama']);
+});
+
 test('Home > Networks: Sort Recent / Unread first while the bridge sorts; a tap saves the phone and glasses choice', async () => {
   const chosen = [];
   let sort = 'recent', offered = true;
@@ -907,7 +932,7 @@ test('Glasses display: values as lens chips in rows, App brightness as minus / l
   c.click(c.document.getElementById('tab-settings'));
   await settle();
   const value = id => c.document.getElementById(id).closest('.pick-row').querySelector('.row-v');
-  assert.equal(value('menu-font').textContent, 'Native ~10x27');
+  assert.equal(value('menu-font').textContent, 'Native ~10x27', 'the closed row: the name the glasses show');
   assert.equal(value('reader-font').textContent, 'Terminus 6x12');
   assert.equal(value('reader-background').textContent, 'Dim replies');
   assert.ok(value('reader-font').classList.contains('mirror'), 'a green chip: the glasses show it');
@@ -922,6 +947,53 @@ test('Glasses display: values as lens chips in rows, App brightness as minus / l
   select.value = 'none';
   select.dispatchEvent(new c.document.defaultView.Event('change', { bubbles: true }));
   assert.equal(value('reader-background').textContent, 'None');
+});
+
+// Eugene, 2026-12-02: "for menu font on the phone, say "Native ~10x27 (Fastest)" I want people to
+// understand that they will slow down the menu if they use non-native fonts." The Menu font picker's
+// Native option in all nine languages; its closed row keeps the plain label (data-row-text: the longer
+// text was cut at 360 px in es/fr/it), also after a change on the phone; the Reader font picker offers
+// the same fonts with the plain label (he named the menu font only).
+test('Menu font picker: Native is the fastest in nine languages; the closed row and the Reader font keep the plain label', async () => {
+  const expected = {
+    en: 'Native ~10x27 (Fastest)', de: 'Nativ ~10x27 (schnellste)', es: 'Nativa ~10x27 (más rápida)',
+    fr: 'Natif ~10x27 (plus rapide)', it: 'Nativo ~10x27 (più veloce)', ja: '標準 ~10x27 (最速)',
+    ko: '기본 ~10x27 (가장 빠름)', 'zh-Hans': '原生 ~10x27 (最快)', 'zh-Hant': '原生 ~10x27 (最快)',
+  };
+  assert.deepEqual([...i18n.LANGS].sort(), Object.keys(expected).sort(), 'one expected label per language');
+  const options = (c, id) => [...c.document.getElementById(id).querySelectorAll('option')].map(o => [o.value, o.textContent]);
+  try {
+    for (const lang of i18n.LANGS) {
+      i18n.setLang(lang);
+      // The label main.ts gives the phone (nativeLabel(): the nativeText word and NATIVE_SIZE).
+      const plain = `${i18n.dictionaryFor(lang).nativeText} ~10x27`;
+      // The menu font the app keeps: a phone choice saves it, then the card is drawn again from it.
+      let menuFont = 'native';
+      const c = card({ extra: { ...codingDeps, reader: () => ({ font: 'native', menuFont,
+        fonts: [{ id: 'native', label: plain }, { id: 'terminus', label: 'Terminus 6x12 mono' }],
+        background: 'none', backgrounds: [{ id: 'none', label: 'None' }], halo: true, ink: 15, inks: [15] }),
+        setMenuFont: async id => { menuFont = id; } }, fakeApi: listApi });
+      c.click(c.document.getElementById('tab-settings'));
+      await settle();
+      assert.deepEqual(options(c, 'menu-font'), [['native', expected[lang]], ['terminus', 'Terminus 6x12 mono']], `${lang}: Menu font`);
+      assert.deepEqual(options(c, 'reader-font'), [['native', plain], ['terminus', 'Terminus 6x12 mono']], `${lang}: Reader font`);
+      const value = id => c.document.getElementById(id).closest('.pick-row').querySelector('.row-v').textContent;
+      assert.equal(value('menu-font'), plain, `${lang}: the closed Menu font row`);
+      assert.equal(value('reader-font'), plain, `${lang}: the closed Reader font row`);
+      // A choice on the phone redraws the row from the chosen option at once (pick-rows.ts
+      // watchPickRows) and again after the save (phone.ts renderReader).
+      const menu = c.document.getElementById('menu-font');
+      for (const [id, shown] of [['terminus', 'Terminus 6x12 mono'], ['native', plain]]) {
+        menu.value = id;
+        menu.dispatchEvent(new c.document.defaultView.Event('change', { bubbles: true }));
+        assert.equal(value('menu-font'), shown, `${lang}: the closed Menu font row on choosing ${id}`);
+        await settle();
+        assert.equal(menuFont, id, `${lang}: saved ${id}`);
+        assert.equal(value('menu-font'), shown, `${lang}: the closed Menu font row after saving ${id}`);
+      }
+      assert.equal(c.document.getElementById('mirror-key-chip').textContent, plain, `${lang}: the legend names the reader font plainly`);
+    }
+  } finally { i18n.setLang('en'); }
 });
 
 // ---- The glasses' list page as a card (Eugene, 2026-12-01: "select the sessions from the phone ... select

@@ -66,7 +66,7 @@ export const ja: Record<Key, string> = {
   // Row 0's right label (2026-11-30): agent translation, native review pending.
   rangeOf: '{0}-{1} / {2}',
   rangeOfMany: '{0}-{1} / 多数',
-  moduleCoding: 'コーディング',
+  moduleCoding: 'コード',
   moduleEmail: 'メール',
   moduleChat: "メッセージ",
   moduleAi: "AIチャット",
@@ -153,6 +153,7 @@ export const ja: Record<Key, string> = {
   chatNoNetworks: 'ネットワークなし',
   chatUnavailable: 'メッセージを取得できません',
   chatUntitled: 'チャット',
+  chatSelf: '{0} (自分)',
   chatSender: '送信者',
   chatEmpty: 'テキストメッセージなし',
   chatYesterday: '昨日',
@@ -255,6 +256,7 @@ export const ja: Record<Key, string> = {
   readerFontLabel: 'リーダーのフォント',
   // The phone's Menu font select (2026-11-30): the module lists' font.
   menuFontLabel: 'メニューのフォント',
+  menuFontNativeFastest: '{0} (最速)',
   readerBackgroundLabel: '背景',
   readerHaloLabel: '文字の縁取り',
   readerInkLabel: 'アプリの明るさ',

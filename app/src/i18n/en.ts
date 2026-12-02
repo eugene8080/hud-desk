@@ -153,6 +153,8 @@ export const en = {
   chatNoNetworks: 'No networks',
   chatUnavailable: 'Messaging unavailable',
   chatUntitled: 'Chat',
+  // The owner's own chat (2026-12-02; Eugene: WhatsApp shows '<his name> (you)'): {0} = the owner's name.
+  chatSelf: '{0} (You)',
   chatSender: 'Sender',
   chatEmpty: 'No text messages',
   // A Chat row's time label for the day before today (chat.ts chatTime).
@@ -262,6 +264,8 @@ export const en = {
   readerFontLabel: 'Reader font',
   // The phone's Menu font select (2026-11-30): the module lists' font.
   menuFontLabel: 'Menu font',
+  // The Menu font picker's Native option (2026-12-02): pixel fonts slow the menu down.
+  menuFontNativeFastest: '{0} (Fastest)',
   readerBackgroundLabel: 'Background',
   readerHaloLabel: 'Halo around letters',
   readerInkLabel: 'App brightness',

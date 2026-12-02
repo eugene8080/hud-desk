@@ -377,7 +377,7 @@ function phoneModule(document, navigator, clipboardItem) {
     './reader-send': load('reader-send.ts', { document, navigator: {}, require: () => i18n }),
     './reader-folder': load('reader-folder.ts', { document, navigator, require: () => i18n }),
     './share': clipboardItem ? load('share.ts', { require: () => i18n, File, Blob, ClipboardItem: clipboardItem }) : share,
-    './ai-chat': load('ai-chat.ts', { require: () => i18n }),
+    './ai-chat': load('ai-chat.ts', { require: name => name === './coding-read' ? load('coding-read.ts') : i18n }),
     './pick-rows': load('pick-rows.ts', { document }),
   };
   // Settings > Calendars and Add to calendar (2026-12-02): app/src/phone-calendar.ts.

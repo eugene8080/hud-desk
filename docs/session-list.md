@@ -1,5 +1,25 @@
 # Session list
 
+## Row 0: the unread count in braces (2026-12-02, unreleased)
+
+Eugene: "for each of the modules for the unread messages it should be in a {} ie. [Messaging {4}]." Worker
+module-badges.
+
+- Row 0's button writes the unread count in braces after the module name: `[Messaging {4}]`, `[Email {12}]`,
+  `[Coding {2}]`, `[Reader {3}]`, `[AI Chat {1}]`; `[Email]` when nothing is unread or the count is not known yet.
+  The same mark as a Messaging row's `{3}` (unread messages of that chat). `app/src/session-list.ts`
+  moduleButton / unreadBraces; the pixel-font row 0 and the phone's 'On your glasses' strip draw the same words.
+- Only unread counts get braces. What each module counts (checked in the code on 2026-12-02): Coding the sessions
+  of the list marked `/` (finished, output not yet read; all pages); Email the unread threads of the label filter
+  (bridge/mail.mjs); Messaging the chats with unread messages in the network filter (bridge/beeper.mjs, chats, not
+  messages); Reader the documents never opened (bridge/reader.mjs); AI Chat (new, docs/ai-chat.md) the chats with
+  a reply finished but not opened. The right label `1-8 of 56` is a position and a total and stays as it was.
+- The phone's module tabs show names only, no count: unchanged.
+- Fit: every everyday row 0 keeps button, version and range in all nine languages (tests/ui-languages.test.mjs).
+  The braces add 16 px; Japanese `[コーディング {99}]` would pass the room left of the version (about 190 of
+  187 px), so the Japanese module name is now `コード` ('Code', as French `Code`; an agent translation).
+  German, the widest Latin labels, keeps the version with `[Nachrichten {999}]` and `[E-Mail {9.999+}]`.
+
 ## Sort: Recent / Agent activity (2026-12-02, unreleased)
 
 Eugene: "in orca I'm able to sort by 'agent activity' practically speaking them means that when a agent by their
