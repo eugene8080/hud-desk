@@ -1,6 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $scripts = Join-Path (Split-Path $PSScriptRoot -Parent) 'scripts'
-foreach ($file in 'setup-windows.ps1', 'install-windows-startup.ps1', 'start-windows.ps1', 'setup-voice.ps1') {
+foreach ($file in 'setup-windows.ps1', 'install-windows-startup.ps1', 'start-windows.ps1', 'setup-voice.ps1',
+    'windows-bridge.ps1', 'restart-bridge.ps1') {
     $tokens = $null
     $errors = $null
     $null = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $scripts $file), [ref]$tokens, [ref]$errors)
@@ -43,4 +44,16 @@ if ($selection.Port -ne 8443 -or $selection.Reuse) { throw 'Expected to skip the
 $foreground = ConvertFrom-Json '{"Foreground":{"abc":{"TCP":{"8443":{"TCPForward":"127.0.0.1:8787"}}}}}'
 $selection = Get-ServeSelection $foreground $name $target @()
 if ($selection.Port -ne 8444 -or $selection.Reuse) { throw 'Expected to skip the foreground TCP mapping.' }
+# windows-bridge.ps1 (dot-sourced by setup-windows.ps1): one task name, and which command lines are the bridge's.
+if ($BridgeTaskName -ne 'HUD Desk Bridge') { throw 'Expected the shared task name.' }
+$repo = 'C:\Work\hud-desk'
+if (-not (Test-SupervisorCommand '"C:\Program Files\nodejs\node.exe" scripts/start.mjs' $repo)) { throw 'Expected the relative supervisor command.' }
+if (-not (Test-SupervisorCommand 'node "C:\Work\hud-desk\scripts\start.mjs"' $repo)) { throw 'Expected this clone''s absolute supervisor path.' }
+if (Test-SupervisorCommand 'node C:\Other\hud-desk\scripts\start.mjs' $repo) { throw 'Expected to refuse another clone''s supervisor.' }
+if (Test-SupervisorCommand 'node scripts/start.mjsx' $repo) { throw 'Expected to refuse a different file name.' }
+if (-not (Test-ServerCommand 'node --report-on-fatalerror --report-directory=C:\Work\hud-desk\.local\reports bridge/server.mjs')) { throw 'Expected the server command with report options.' }
+if (Test-ServerCommand 'node relay/server.mjs') { throw 'Expected to refuse the relay server.' }
+if (-not (Test-TextHasPath 'C:\WINDOWS\system32\conhost.exe --headless "pwsh.exe" -File "C:\work\HUD-Desk\scripts\start-windows.ps1"' 'C:/Work/hud-desk/scripts/start-windows.ps1')) {
+    throw 'Expected a case- and separator-insensitive path match.'
+}
 Write-Output 'PowerShell parser and setup checks passed.'

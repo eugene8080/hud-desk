@@ -1,6 +1,9 @@
 [CmdletBinding()]
 param([switch]$Voice, [switch]$DryRun)
 
+# The task name and the bridge-tree check are shared with install-windows-startup.ps1 and restart-bridge.ps1.
+. (Join-Path $PSScriptRoot 'windows-bridge.ps1')
+
 function Find-Application([string]$Name, [string]$InstalledPath) {
     $command = Get-Command $Name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($command) { return $command.Source }
@@ -86,28 +89,14 @@ function Wait-BridgeHealth([string]$Origin) {
         } catch { }
         if ($attempt -lt 11) { Start-Sleep -Seconds 2 }
     }
-    throw "Bridge check failed at $Origin/healthz. Check the HUD Desk Bridge task, .local/startup.log and Tailscale Serve status."
+    throw "Bridge check failed at $Origin/healthz. Check the $BridgeTaskName task, .local/startup.log and Tailscale Serve status."
 }
 
 function Confirm-BridgeListener([string]$Repo) {
     # The startup launcher records its supervisor PID. Only reuse a listener
-    # spawned by that supervisor, so Serve cannot expose an unrelated service.
-    $pidFile = Join-Path $Repo '.local/custom.pid'
-    $supervisor = 0
-    if (Test-Path -LiteralPath $pidFile) {
-        $null = [int]::TryParse((Get-Content -LiteralPath $pidFile -Raw).Trim(), [ref]$supervisor)
-    }
-    if ($supervisor -gt 0) {
-        $listener = Get-NetTCPConnection -LocalAddress '127.0.0.1' -LocalPort 8787 -State Listen -ErrorAction SilentlyContinue
-        if ($listener) {
-            $owner = Get-CimInstance Win32_Process -Filter "ProcessId = $($listener.OwningProcess)"
-            $parent = Get-CimInstance Win32_Process -Filter "ProcessId = $supervisor"
-            if ($owner.ParentProcessId -eq $supervisor -and $parent.CommandLine -match '\bscripts/start\.mjs\b' -and
-                $owner.CommandLine -match '\bbridge/server\.mjs\b' -and $parent.CreationDate -le $owner.CreationDate) {
-                return
-            }
-        }
-    }
+    # spawned by that supervisor, so Serve cannot expose an unrelated service
+    # (Find-BridgeTree in windows-bridge.ps1).
+    if ((Find-BridgeTree -Repo $Repo -Port 8787).State -eq 'running') { return }
     throw 'Port 8787 is occupied by a process outside this clone''s startup task. Stop that process and rerun setup.'
 }
 
@@ -138,7 +127,7 @@ function Invoke-WindowsSetup([switch]$Voice, [switch]$DryRun) {
         Write-Host 'Email: offer Gmail, Yahoo, iCloud, AOL, Fastmail, other IMAP or skip.'
         if ($Voice) { Write-Host 'Voice: ask before running scripts/setup-voice.ps1 for local Whisper.' }
         else { Write-Host 'Voice: skip local Whisper (use -Voice to install it).' }
-        Write-Host 'Startup: register HUD Desk Bridge for the current user and start it now.'
+        Write-Host "Startup: register $BridgeTaskName for the current user and start it now."
         Write-Host 'Health: check /healthz locally and over Tailscale.'
         Write-Host 'Pairing: run npm run pair to print and copy the code.'
         Write-Host 'Phone: connect Tailscale using the same account, install HUD Desk from Even Hub and paste the code.'
@@ -211,10 +200,10 @@ function Invoke-WindowsSetup([switch]$Voice, [switch]$DryRun) {
             & (Join-Path $PSScriptRoot 'setup-voice.ps1')
         } else { Write-Host 'Voice: skipped (use -Voice to install local Whisper).' }
 
-        Write-Host 'Startup: registering HUD Desk Bridge to start at sign-in.'
+        Write-Host "Startup: registering $BridgeTaskName to start at sign-in."
         & (Join-Path $PSScriptRoot 'install-windows-startup.ps1') -NodePath $node | Out-Null
-        if ((Get-ScheduledTask -TaskName 'HUD Desk Bridge').State -ne 'Running') {
-            Start-ScheduledTask -TaskName 'HUD Desk Bridge'
+        if ((Get-ScheduledTask -TaskName $BridgeTaskName).State -ne 'Running') {
+            Start-ScheduledTask -TaskName $BridgeTaskName
         }
         Write-Host 'Health: checking the local and Tailscale /healthz endpoints.'
         Wait-BridgeHealth $target

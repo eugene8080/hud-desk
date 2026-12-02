@@ -1,6 +1,6 @@
 # Self-host HUD Desk on macOS
 
-Updated: 2026-11-27
+Updated: 2026-12-02
 
 Your Mac runs the HUD Desk bridge. Tailscale Serve gives it a private HTTPS
 address on your tailnet. Your phone uses that address and a pairing code.
@@ -68,6 +68,12 @@ and [Messaging](chat.md) guides cover account setup.
   an ordinary folder such as `~/dev/hud-desk` and rerun setup. Check
   `bash scripts/install-macos-startup.sh status`, `.local/startup.log`,
   `.local/launchd-error.log` and `.local/custom-error.log`.
+- **The bridge stopped.** The supervisor restarts a crashed bridge and
+  writes one line per crash to `.local/bridge-crashes.log`; after more than 10
+  crashes in 15 minutes it gives up and exits. The LaunchAgent has `KeepAlive`,
+  so launchd then starts the supervisor again. To restart the bridge by hand,
+  run `launchctl kickstart -k "gui/$(id -u)/com.quietsignal.orca-glass.bridge"`.
+  [Crashes and restarts](self-host.md#crashes-and-restarts) has the details.
 - **Port busy.** Setup tries HTTPS ports `8443`, `8444` and `10000`, or
   reuses an existing private mapping to this bridge. It skips ports used by
   other services. Inspect `tailscale serve status` and free one of those

@@ -1,5 +1,5 @@
 # Windows + Android setup
-Updated: 2026-11-10
+Updated: 2026-12-02
 
 This fork uses Codex only. Claude testing is prohibited until the user authorizes it.
 
@@ -34,6 +34,14 @@ Orca Glass on the phone. Never commit or share the code or an authenticated QR.
 
 The Windows Orca executable is discovered under LOCALAPPDATA. ORCA_BIN can
 override it; explicit ORCA_CLI_COMMAND and ORCA_DEV_REPO_ROOT are respected.
+
+The **HUD Desk Bridge** sign-in task runs `scripts/start-windows.ps1`, which runs
+the supervisor `scripts/start.mjs`. Since 2026-12-02 the supervisor restarts a
+crashed bridge (2 s, 5 s, 15 s, 30 s, then 60 s; it gives up after more than 10
+crashes in 15 minutes) and writes one line per crash to
+`.local/bridge-crashes.log`. To restart the bridge by hand, run
+`npm run bridge:restart` (add `-- -DryRun` to preview). Details:
+[Crashes and restarts](self-host.md#crashes-and-restarts).
 
 ## Android / G2
 
