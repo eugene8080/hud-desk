@@ -1,6 +1,7 @@
 import type { AiDetail, AiEngine, AiEngineId, AiQuota, AiSummary } from './api';
 import { intlLocale, t, type Key } from './i18n';
 import type { SessionColumns } from './session-list';
+import { calendarMark, eventRefusedLine, eventTranscriptLine } from './ai-calendar';
 
 const names = { local: 'Ollama', claude: 'Claude', codex: 'Codex', cursor: 'Cursor', openrouter: 'OpenRouter', gemini: 'Gemini' };
 export const aiEngineName = (id: AiEngineId) => names[id];
@@ -28,6 +29,10 @@ const errors = new Map<string, Key>([
   ['invalid engine config', 'aiConfigFailed'], ['request rejected', 'aiRequestRejected'],
   ['engine timed out', 'aiTimedOut'], ['engine did not start', 'aiStartFailed'],
   ['answer too long', 'aiAnswerTooLong'], ['engine gave no answer', 'aiNoAnswer'], ['web limit reached', 'aiWebLimit'],
+  // A question with the calendar on whose calendar could not be read (2026-12-02, app/src/ai-calendar.ts).
+  ['calendar not connected', 'aiCalendarNotConnected'], ['calendar sign-in expired', 'aiCalendarSignIn'],
+  ['calendar api off', 'aiCalendarApiOff'], ['calendar unavailable', 'aiCalendarUnavailable'], ['calendar busy', 'aiCalendarBusy'],
+  ['calendar refused', 'aiCalendarRefused'],
 ]);
 export const aiError = (code: string) => t(errors.get(code) ?? 'aiUnavailable');
 const quotaScopes: Record<NonNullable<AiQuota['scope']>, Key> = {
@@ -53,7 +58,7 @@ export function aiTurnFailure(chat: AiDetail) {
 export function aiTranscript(chat: AiDetail) {
   let text = '';
   let openingOffset: number | undefined;
-  for (const { role, content, notice, webFallbackReason } of chat.history) {
+  for (const { role, content, notice, webFallbackReason, calendar, event, eventError } of chat.history) {
     if (text) text += '\n\n';
     // Use the stored role so Markdown quotes inside a question or answer never become reply anchors.
     if (role === 'assistant') openingOffset = text.length;
@@ -63,9 +68,13 @@ export function aiTranscript(chat: AiDetail) {
         ? t(webFallbackReason === 'out of credits' ? 'aiOllamaNoWebCredits' : 'aiOllamaNoWeb')
         : t('aiNoWebQuota', aiEngineName(chat.engine))) + '\n';
     }
-    text += `${role === 'user' ? '/' : '>'} ${note}${content}`;
+    // Calendar (2026-12-02): a question that carried the calendar starts with '[Calendar]'; an answer that proposed
+    // an event ends with the event and what became of it (or why the bridge refused it).
+    const mark = role === 'user' && calendar ? calendarMark() + ' ' : '';
+    const tail = role !== 'assistant' ? '' : event ? eventTranscriptLine(event) : eventError ? eventRefusedLine(eventError) : '';
+    text += `${role === 'user' ? '/' : '>'} ${mark}${note}${[content, tail].filter(Boolean).join('\n')}`;
   }
-  if (chat.pending) text += (text ? '\n\n' : '') + '/ ' + chat.pending;
+  if (chat.pending) text += (text ? '\n\n' : '') + '/ ' + (chat.pendingCalendar ? calendarMark() + ' ' : '') + chat.pending;
   if (chat.error) text += (text ? '\n\n' : '') + aiTurnFailure(chat);
   return { text, openingOffset };
 }

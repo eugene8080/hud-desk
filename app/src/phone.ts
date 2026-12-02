@@ -17,7 +17,8 @@ import { copyPicture, copyText, openShareSheet, shareDiagLine, shareDocument, sh
 import { chatShareMessage } from './chat-share';
 import { sendToChatView } from './phone-chat';
 import { aiEngineName, aiError } from './ai-chat';
-import type { AiCatalog, AiCatalogModel, AiEngine, AiEngineId, AiSettings, AiSummary, ChatItem, ChatPage, MailAccount, ReaderExported, ReaderExportFolder, ReaderExportSettings, ReaderShareSource } from './api';
+import { createPhoneCalendar } from './phone-calendar';
+import type { AiCatalog, AiCatalogModel, AiEngine, AiEngineId, AiEvent, AiSettings, AiSummary, ChatItem, ChatPage, MailAccount, ReaderExported, ReaderExportFolder, ReaderExportSettings, ReaderShareSource } from './api';
 import { syncPickRows, watchPickRows } from './pick-rows';
 
 export type Connection =
@@ -56,6 +57,12 @@ export type PhoneDeps = {
   glassesList(module: ListModule): GlassesList | null;
   openGlassesRow(module: ListModule, key: string): Promise<void>;
   aiSupported(): boolean;
+  // Google Calendar in AI Chat (2026-12-02; app/src/phone-calendar.ts): the bridge has the Calendars routes, and
+  // the event the AI chat open on the glasses proposed (the same review as the glasses page: Add / Cancel).
+  aiCalendarOffered(): boolean;
+  aiEventReview(): { event: AiEvent; sending: boolean; note: string } | null;
+  addAiEvent(): Promise<void>;
+  cancelAiEvent(): Promise<void>;
   updateAiEngines(engines: AiEngineId[]): void;
   modules(): { offered: readonly GlassModule[]; selected: GlassModule };
   setModule(module: GlassModule): Promise<void>;
@@ -275,6 +282,14 @@ export function createPhone(deps: PhoneDeps) {
   let exportRequest = 0;
   let exportIssue = '';
   watchPickRows();
+  // Settings > Calendars and Home > Add to calendar (2026-12-02; app/src/phone-calendar.ts).
+  const calendar = createPhoneCalendar({
+    offered: () => (lastConnection.state === 'connected' || lastConnection.state === 'demo') && !!deps.aiSupported?.() && !!deps.aiCalendarOffered?.(),
+    review: () => deps.aiEventReview?.() ?? null,
+    add: () => deps.addAiEvent(),
+    cancel: () => deps.cancelAiEvent(),
+    settingsShown: () => !byId('page-settings').hidden,
+  });
   // 'Send pages from Chrome' in the Reader card (app/src/reader-send.ts).
   const sendPages = createSendPages({ bookmarklet: fresh => deps.readerBookmarklet(fresh) }, id => byId(id));
   const folder = createReaderFolder({
@@ -303,6 +318,8 @@ export function createPhone(deps: PhoneDeps) {
         refreshFolder();
         loadExportFolder();
         if (deps.aiSupported?.()) void loadAiSettings();
+        // The Calendars card reads the bridge again each time Settings opens (an account may have been connected).
+        void calendar.load();
         if (mailAccounts === null && !mailAccountsLoading) void loadMailAccounts();
         if (deps.modules().offered.includes('chat') && !networkCatalog && !networkRequest) loadNetworks();
         render();
@@ -674,6 +691,7 @@ export function createPhone(deps: PhoneDeps) {
     aiRouterCatalog = undefined;
     aiRequest = false;
     byId('ai-settings-status').textContent = '';
+    calendar.reset();
     lastConnection = c;
     const dot = byId('conn-dot');
     dot.className = `dot ${c.state === 'connected' || c.state === 'demo' ? 'ok' : c.state === 'offline' ? 'bad' : ''}`;
@@ -800,6 +818,7 @@ export function createPhone(deps: PhoneDeps) {
     renderReader();
     renderPdfSetting();
     renderAiSettings();
+    calendar.render();
     const usable = lastConnection.state === 'connected' || lastConnection.state === 'demo';
     const { offered, selected } = deps.modules();
     const switcher = byId('module-switch');

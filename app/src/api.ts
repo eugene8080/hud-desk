@@ -90,15 +90,37 @@ export type AiEngine = { id: AiEngineId; model: string; models: string[]; availa
 export type AiCatalogModel = { id: string; name: string; input?: number; output?: number };
 export type AiCatalog = { recommended: string[]; models: AiCatalogModel[] };
 export type AiItem = { kind: 'reader' | 'chat'; id: string } | { kind: 'email'; account: string; id: string };
-export type AiSummary = { id: string; item: AiItem | null; title: string; engine: AiEngineId; model: string; updatedAt: number };
+// calendar (2026-12-02, docs/calendar.md): the chat's Calendar switch is on (its questions carry the user's calendar).
+export type AiSummary = { id: string; item: AiItem | null; title: string; engine: AiEngineId; model: string; updatedAt: number; calendar?: true };
+// An event the AI proposed (bridge/calendar.mjs): checked by the bridge, added only by POST .../event after the
+// user's click (glasses) or Add (phone). start/end: wall times in timeZone ('2026-12-03T15:00'), or the first and
+// last day ('2026-12-10', inclusive) when allDay; startAt/endAt: the same as instants (ms) for display in the
+// phone's zone (an all-day event's endAt is the start of the day after).
+export type AiEventStatus = 'proposed' | 'added' | 'cancelled';
+export type AiEvent = { id: string; account: string; accountShort: string; calendar: string; calendarName: string; title: string;
+  allDay: boolean; start: string; end: string; timeZone: string; startAt: number; endAt: number; location?: string; notes?: string;
+  status: AiEventStatus; addedAt?: number };
+// GET /api/ai/calendar (Settings > Calendars on the phone): each Google account of the bridge with its state.
+// state 'not connected' / 'sign in again' / 'api off' come with the command to run on the PC.
+export type AiCalendarEntry = { id: string; name: string; timeZone: string | null; role: 'owner' | 'writer' | 'reader' | 'freeBusyReader';
+  primary: boolean; writable: boolean; shown: boolean };
+export type AiCalendarAccount = { id: string; short: string; address: string; state: 'connected' | 'not connected' | 'sign in again' | 'api off' | 'unavailable';
+  canAdd: boolean; calendars: AiCalendarEntry[]; command?: string };
+export type AiCalendarStatus = { accounts: AiCalendarAccount[]; default: { account: string; calendar: string } | null; newChats: boolean;
+  timeZone: string; windowDays: { past: number; ahead: number } };
+export type AiCalendarUpdate = { shown?: Record<string, Record<string, boolean>>; default?: { account: string; calendar: string } | null; newChats?: boolean };
 export type AiQuota = {
   tier?: 'free' | 'paid';
   scope?: 'webSearch' | 'requestsDay' | 'requestsMinute' | 'tokensDay' | 'tokensMinute' | 'spending';
   model?: string; limit?: number; webSearch?: boolean; retryAfter?: number;
 };
+// history[].calendar: that question carried the calendar; event / eventError: the answer proposed an event (or one
+// the bridge refused, with its reason). pendingCalendar: the question being answered carries it.
+// calendarAvailable: a calendar is connected (bridges with capabilities.aiCalendar).
 export type AiDetail = AiSummary & { history: { role: 'user' | 'assistant'; content: string; notice?: 'web quota fallback';
-  webFallbackReason?: 'out of credits' }[];
-  working: boolean; elapsedSeconds: number | null; pending?: string; error?: string; quota?: AiQuota };
+  webFallbackReason?: 'out of credits'; calendar?: true; event?: AiEvent; eventError?: string }[];
+  working: boolean; elapsedSeconds: number | null; pending?: string; pendingCalendar?: true; error?: string; quota?: AiQuota;
+  calendarAvailable?: boolean };
 export type AiSettings = { engines: AiEngine[]; keySources: Record<'openrouter' | 'gemini' | 'local', AiKeySource>;
   ollamaWebNeedsCredits?: boolean };
 export type AiSettingsUpdate = { models?: Partial<Record<AiEngineId, string>>; webSearch?: Partial<Record<AiEngineId, boolean>>;
@@ -233,7 +255,7 @@ export type ReaderSettings = { ok?: boolean; pdfEngine: ReaderPdfSetting; option
   folder?: ReaderFolder; accepted?: string[] };
 
 export const api = {
-  capabilities: () => call<{ voice: boolean; modules?: string[]; ai?: AiEngineId[]; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }> }>('GET', '/api/capabilities'),
+  capabilities: () => call<{ voice: boolean; modules?: string[]; ai?: AiEngineId[]; aiCalendar?: boolean; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }> }>('GET', '/api/capabilities'),
   ai: {
     engines: () => call<{ engines: AiEngine[] }>('GET', '/api/ai/engines'),
     settings: () => call<AiSettings>('GET', '/api/ai/settings'),
@@ -247,6 +269,13 @@ export const api = {
     create: (engine: AiEngineId, item: AiItem | null, title?: string) => call<AiDetail>('POST', '/api/ai/chats', { engine, item, title }),
     detail: (id: string) => call<AiDetail>('GET', aiPath(id)),
     delete: (id: string) => call<{ ok: true }>('POST', aiPath(id) + '/delete', {}),
+    // Google Calendar (2026-12-02; capabilities.aiCalendar): Settings > Calendars, a chat's Calendar switch, and the
+    // event review's Add (once per send ID) and Cancel.
+    calendar: () => call<AiCalendarStatus>('GET', '/api/ai/calendar', undefined, 20_000),
+    setCalendar: (patch: AiCalendarUpdate) => call<AiCalendarStatus>('POST', '/api/ai/calendar', patch, 20_000),
+    chatCalendar: (id: string, on: boolean) => call<AiDetail>('POST', aiPath(id) + '/calendar', { on }),
+    addEvent: (id: string, event: string, sendId: string) => call<{ ok: true; event: AiEvent }>('POST', aiPath(id) + '/event', { event, action: 'add', sendId }, 30_000),
+    cancelEvent: (id: string, event: string) => call<{ ok: true; event: AiEvent }>('POST', aiPath(id) + '/event', { event, action: 'cancel' }),
   },
   reader: {
     list: (page: number, size?: number) => call<ReaderList>('GET', `/api/reader/list?${new URLSearchParams({ page: String(page), ...(size === undefined ? {} : { size: String(size) }) })}`),
@@ -350,8 +379,9 @@ export const api = {
   replies: () => call<string[]>('GET', '/api/replies'),
   reply: (handle: string, index: number) => call<{ sent: string }>('POST', '/api/reply', { handle, index }),
   transcribe: (pcm: Uint8Array) => call<{ text: string }>('POST', '/api/transcribe', pcm),
+  // An AI question carries the phone's time zone (2026-12-02): a calendar answer and an event use the user's zone.
   say: (handle: string, text: string) => isAiHandle(handle)
-    ? call<{ sent: string }>('POST', aiPath(handle.slice(3)) + '/messages', { text })
+    ? call<{ sent: string }>('POST', aiPath(handle.slice(3)) + '/messages', { text, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })
     : call<{ sent: string }>('POST', '/api/say', { handle, text }),
   usage: () => call<Usage>('GET', '/api/usage'),
   providers: () => call<Provider[]>('GET', '/api/providers'),

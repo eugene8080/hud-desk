@@ -309,12 +309,13 @@ test('Home and Settings follow the lab: order of the cards, the legend, the Help
   const order = ids => ids.map(id => home.indexOf(`id="${id}"`));
   // The glasses' list page first in its module (2026-12-01): Sessions, Mail, Chats, then the module's filters.
   const homeIds = ['conn-card', 'glasses-strip', 'module-switch', 'sessions-card', 'filters-card', 'usage-card', 'mail-list-card',
-    'mailbox-card', 'mail-filters-card', 'chat-list-card', 'chat-filters-card', 'docs-add-card', 'docs-card', 'ai-recent-card', 'composer'];
+    'mailbox-card', 'mail-filters-card', 'chat-list-card', 'chat-filters-card', 'docs-add-card', 'docs-card', 'ai-recent-card', 'ai-event-card', 'composer'];
   assert.ok(order(homeIds).every(at => at >= 0), 'every Home card');
   assert.deepEqual(order(homeIds), [...order(homeIds)].sort((a, b) => a - b), 'connection, glasses, modules, then the module cards');
   const settings = html.slice(html.indexOf('<main id="page-settings"'), html.indexOf('</main>', html.indexOf('<main id="page-settings"')));
   const titles = [...settings.matchAll(/<h4[^>]*data-i18n="(\w+)"/g)].map(m => m[1]);
-  assert.deepEqual(titles, ['appearanceTitle', 'readerSettingsTitle', 'glassesPreviewTitle', 'moduleAi', 'mailAccountsTitle',
+  // Calendars (2026-12-02) follows AI Chat: it is AI Chat's calendar access.
+  assert.deepEqual(titles, ['appearanceTitle', 'readerSettingsTitle', 'glassesPreviewTitle', 'moduleAi', 'calTitle', 'mailAccountsTitle',
     'messagingNetworksTitle', 'moduleReader', 'langLabel', 'helpTitle']);
   const en = i18n.dictionaryFor('en');
   assert.deepEqual([en.readerSettingsTitle, en.mailAccountsTitle, en.messagingNetworksTitle, en.helpTitle],

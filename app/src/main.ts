@@ -16,9 +16,10 @@ import {
   type EvenAppBridge,
   type EvenHubEvent,
 } from '@evenrealities/even_hub_sdk';
-import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type AiDetail, type AiEngineId, type AiItem, type AiSummary, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type ReaderShareSource, type Thread, type Usage, type Workspace } from './api';
+import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type AiDetail, type AiEngineId, type AiEvent, type AiItem, type AiSummary, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type ReaderShareSource, type Thread, type Usage, type Workspace } from './api';
 import { parseCode, parseOrigin, resolveBase, type Pairing } from './pairing';
 import { aiColumns, aiContinue, aiEngineRows, aiError, aiStatusModel, aiTitle, aiTranscript, aiTurnFailure } from './ai-chat';
+import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, getLang, LANG_AUTO, parseLangPref, resolveLang, setLang, t as tr, type LangPref } from './i18n';
 import { clipBytes, tailBytes, textSections, readerPages, ROW_BREAK, NO_ROWS, latestResponseStart, choiceNumber, readerContent, glassTextWidth, type ReaderPage } from './text';
 import { readerStatus, statusPixels, SPINNER, workingLabels } from './reader-status';
@@ -129,6 +130,18 @@ let readerDocs = new Reader();
 let openDoc: DocReader | undefined;
 let voiceAvailable = false;
 let aiSupported = false;
+// Google Calendar in AI Chat (2026-12-02): see the AI Chat: Google Calendar section below.
+let aiCalendarOffered = false;
+type AiCalendarView = { chatId: string; on: boolean; available: boolean; event: AiEvent | null };
+let aiCalendarView: AiCalendarView | null = null;
+// Proposals whose review page has opened by itself once: it does not open again; the menu reopens it.
+const aiEventsOpened = new Set<string>();
+// The review of one proposed event, shared by the glasses page and the phone card: one send ID for both, so a
+// tap on each adds it once. onDone: the glasses page leaves when the event was added or cancelled anywhere.
+type EventReview = { chatId: string; event: AiEvent; sendId: string; sending: boolean; note: string;
+  redraw?: () => unknown; onDone?: (note: string) => void };
+let eventReview: EventReview | null = null;
+let phoneEventShown = '';
 let moduleStorageWrites = Promise.resolve();
 let mailStorageWrites = Promise.resolve();
 let mailFilterRevision = 0;
@@ -350,6 +363,8 @@ function setReplyTarget(target: ReplyTarget | null) {
   replyTarget = target;
   document.getElementById('composer')!.hidden = !target || !!target.readOnly;
   document.getElementById('reply-target')!.textContent = target?.label ?? '';
+  // Add to calendar (2026-12-02) shows only with its AI chat open on the glasses.
+  if (aiCalendarOffered) syncPhoneEvent();
 }
 
 // Coding read marks: handle -> PC-clock stamp of the activity last seen on the glasses
@@ -409,8 +424,10 @@ let readerExport = false;
 // The bridge sorts the chat list (2026-12-02; capabilities.chatSort): kept here, as the capabilities
 // arrive before the Chat object is made at start.
 let chatSortBridge = false;
-function applyCapabilities(capabilities: { ai?: AiEngineId[]; chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean } | null) {
+function applyCapabilities(capabilities: { ai?: AiEngineId[]; aiCalendar?: boolean; chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean } | null) {
   if (capabilities) applyAiEngines(capabilities.ai);
+  // Google Calendar in AI Chat (2026-12-02): the phone's Calendars card and the chat's Calendar switch.
+  if (capabilities && (capabilities.aiCalendar === true) !== aiCalendarOffered) { aiCalendarOffered = capabilities.aiCalendar === true; phone?.render(); }
   if (capabilities) {
     // Unread first (2026-12-02): offered while the bridge sorts the chat list (capabilities.chatSort).
     // A change of order starts the Messaging list again from its first page.
@@ -940,7 +957,7 @@ function readerMenu(screen: TextScreen) {
     ...(modules.includes('ai') && aiSource(screen)
       ? [{ id: 1120, label: tr('aiAsk'), run: (up?: Up) => askAi(screen, up) }] : []),
     ...(screen.reader?.coding && isAiHandle(screen.reader.coding.handle)
-      ? [{ id: 1121, label: tr('readerDelete'), run: (up?: Up) => deleteOpenAi(screen, up) }] : []),
+      ? [...aiCalendarMenu(screen), { id: 1121, label: tr('readerDelete'), run: (up?: Up) => deleteOpenAi(screen, up) }] : []),
   ];
 }
 
@@ -2305,6 +2322,7 @@ async function openAi(id: string, back: () => void, known?: AiDetail) {
     const load = async () => {
       const snapshot = initial ?? await api.ai.detail(id);
       initial = undefined;
+      noteAiCalendar(id, snapshot);
       const activityState = snapshot.working ? 'working' : 'waiting';
       const transcript = aiTranscript(snapshot);
       return { ...transcript, conversationText: transcript.text, model: t.model, activityState, reportedSeconds: snapshot.elapsedSeconds,
@@ -2357,6 +2375,147 @@ function confirmAiDelete(chat: AiSummary, back: () => void, deleted: () => void)
       }).catch(error => { if (current === owner) return aiNotice(error, back); }).finally(() => { deleting = false; });
     },
   });
+}
+
+// ---- AI Chat: Google Calendar (2026-12-02; app/src/ai-calendar.ts, docs/calendar.md) ----
+// capabilities.aiCalendar: the bridge has the Calendars routes. The open AI chat's calendar state comes with every
+// read of its detail (openAi's first load, then each poll): the chat's Calendar switch, whether any calendar is
+// connected, and the newest event waiting for review. The long-press menu (built when the page is shown), the
+// review page and the phone's card read it.
+// (Its state is declared near the top, with aiSupported: the phone may read it during start-up.)
+
+function noteAiCalendar(chatId: string, chat: AiDetail) {
+  const event = pendingEvent(chat.history);
+  const next: AiCalendarView = { chatId, on: chat.calendar === true, available: chat.calendarAvailable === true, event };
+  aiCalendarView = next;
+  // A review whose event was added or cancelled elsewhere (the phone) is over.
+  if (eventReview?.chatId === chatId && !eventReview.sending && eventReview.event.id !== event?.id) {
+    const done = eventReview;
+    eventReview = null;
+    done.onDone?.('');
+  }
+  syncPhoneEvent();
+  // The newest answer's proposal opens its review page by itself, once, while the glasses show that chat; an older
+  // one waits in the long-press menu (Review event).
+  if (event && chat.history.at(-1)?.event?.id === event.id && !chat.working && !aiEventsOpened.has(event.id)) {
+    setTimeout(() => {
+      const screen = current;
+      if (aiEventsOpened.has(event.id) || screen?.kind !== 'text' || screen.reader?.coding?.handle !== 'ai:' + chatId) return;
+      aiEventsOpened.add(event.id);
+      void reviewAiEvent(screen, chatId, event);
+    }, 0);
+  }
+}
+// The phone's Add to calendar card follows the open AI chat (the reply target), its event and the review's state;
+// the phone page is drawn again only when one of them changed (phoneEventShown, declared near the top).
+function syncPhoneEvent() {
+  const view = aiCalendarView;
+  const key = JSON.stringify([replyTarget?.key ?? null, view?.chatId ?? null, view?.event?.id ?? null,
+    eventReview?.sending ?? false, eventReview?.note ?? '']);
+  if (key === phoneEventShown) return;
+  phoneEventShown = key;
+  phone?.render();
+}
+
+// The Calendar switch (only while a calendar is connected, or to switch an 'on' chat off) and Review event.
+function aiCalendarMenu(screen: TextScreen) {
+  const chatId = screen.reader!.coding!.handle.slice(3);
+  const view = aiCalendarView?.chatId === chatId ? aiCalendarView : null;
+  if (!aiCalendarOffered || !view || (!view.available && !view.on)) return [];
+  const event = view.event;
+  return [
+    { id: AI_CALENDAR_MENU_ID, label: tr(view.on ? 'aiCalendarOn' : 'aiCalendarOff'), run: () => toggleAiCalendar(screen, chatId, !view.on) },
+    ...(event ? [{ id: AI_EVENT_MENU_ID, label: tr('aiEventReviewMenu'), run: (up?: Up) => reviewAiEvent(screen, chatId, event, up) }] : []),
+  ];
+}
+const AI_CALENDAR_MENU_ID = 1130, AI_EVENT_MENU_ID = 1131;
+
+// The switch applies to the next question; the page is shown again so the menu row says the new state.
+async function toggleAiCalendar(screen: TextScreen, chatId: string, on: boolean) {
+  let note: string;
+  try {
+    noteAiCalendar(chatId, await api.ai.chatCalendar(chatId, on));
+    note = tr(on ? 'aiCalendarOn' : 'aiCalendarOff');
+  } catch (e) { note = calendarError((e as Error).message); }
+  if (current !== screen) return;
+  await show(screen);
+  if (current === screen) void writePanel(statusNote(note), () => current === screen);
+}
+
+function eventReviewFor(chatId: string, event: AiEvent): EventReview {
+  if (eventReview?.chatId === chatId && eventReview.event.id === event.id) return eventReview;
+  return eventReview = { chatId, event, sendId: newSendId(), sending: false, note: '' };
+}
+// The review is over (added, cancelled, or already decided elsewhere): the phone card goes, the glasses page
+// leaves with the note.
+function endEventReview(review: EventReview, note: string) {
+  review.sending = false;
+  if (eventReview === review) eventReview = null;
+  if (aiCalendarView?.event?.id === review.event.id) aiCalendarView = { ...aiCalendarView, event: null };
+  syncPhoneEvent();
+  review.onDone?.(note);
+  return note;
+}
+// Add, once: the bridge adds the event under this review's send ID (bridge/calendar.mjs once). A failure keeps the
+// review and its send ID, says why, and may be tried again; the bridge's event ID keeps a retry from adding twice.
+async function addAiEvent(review: EventReview): Promise<void> {
+  if (review.sending) return;
+  review.sending = true;
+  review.note = '';
+  await review.redraw?.();
+  syncPhoneEvent();
+  try {
+    const { event } = await api.ai.addEvent(review.chatId, review.event.id, review.sendId);
+    review.event = event;
+    endEventReview(review, tr('aiEventAddedNote'));
+  } catch (e) {
+    const code = (e as Error).message;
+    review.sending = false;
+    if (code === 'already added' || code === 'event cancelled') { endEventReview(review, calendarError(code)); return; }
+    review.note = calendarError(code);
+    await review.redraw?.();
+    syncPhoneEvent();
+  }
+}
+async function cancelAiEvent(review: EventReview): Promise<void> {
+  if (review.sending) return;
+  try {
+    await api.ai.cancelEvent(review.chatId, review.event.id);
+    endEventReview(review, tr('aiEventCancelledNote'));
+  } catch (e) {
+    const code = (e as Error).message;
+    if (code === 'already added' || code === 'event cancelled') { endEventReview(review, calendarError(code)); return; }
+    // The proposal stays on the bridge (the menu and the phone still offer it); the page goes back with why.
+    review.onDone?.(calendarError(code));
+  }
+}
+
+// The glasses review page (Eugene's brief, 2026-12-02): calendar, title, date and time in the phone's time zone,
+// location and notes; one click adds it once, a double-click cancels it. Drawn like the Send to a chat review: the
+// menu font's pixel page, or the native voice page with the instruction in its bottom row.
+async function reviewAiEvent(back: TextScreen, chatId: string, event: AiEvent, up?: Up) {
+  const review = eventReviewFor(chatId, event);
+  const hint = () => tr(review.sending ? 'aiEventAdding' : review.note ? 'shareRetryHint' : 'aiEventReviewHint');
+  // A failure's reason goes first: the page shows its top.
+  const body = () => [review.note, eventReviewLines(review.event).join('\n')].filter(Boolean).join('\n\n');
+  const fine = listText === 'native' ? undefined : listText;
+  const screen: TextScreen = fine
+    ? { kind: 'text', title: ' ', text: body(), fine, sharePage: { hint: hint() } }
+    : { kind: 'text', title: ' ', text: body(), voice: true, voiceHint: hint() };
+  review.redraw = () => current === screen ? redrawSharePage(screen, body(), hint()) : undefined;
+  review.onDone = note => {
+    if (current !== screen) return;
+    void (async () => {
+      if (up) await up(); else await show(back);
+      if (current !== back) return;
+      // The transcript's event line says what became of it.
+      void refreshReader(back);
+      if (note) void writePanel(statusNote(note), () => current === back);
+    })().catch(e => diag((e as Error).message));
+  };
+  screen.onClick = () => { if (current === screen) void addAiEvent(review); };
+  screen.onBack = () => { if (current === screen) void cancelAiEvent(review); };
+  await show(screen);
 }
 
 async function deleteOpenAi(screen: TextScreen, up?: Up) {
@@ -4209,6 +4368,7 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
           if (newAnswer || (!screen.reading && text !== screen.text)) {
             await updateText(screen.title, text, openingOffset, newAnswer ? 'response' : 'live');
           }
+          if (current === screen) noteAiCalendar(t.handle.slice(3), chat);
         }
       } catch (e) { diag((e as Error).message); }
       finally { reading = false; }
@@ -5117,6 +5277,23 @@ async function main() {
     glassesList,
     openGlassesRow: (module, key) => openRowFromPhone(module, key),
     aiSupported: () => aiSupported,
+    // Google Calendar (2026-12-02): Settings > Calendars, and the event the open AI chat proposed, reviewed with the
+    // glasses page (one review and one send ID for both screens).
+    aiCalendarOffered: () => aiSupported && aiCalendarOffered,
+    aiEventReview: () => {
+      const view = aiCalendarView;
+      if (!view?.event || replyTarget?.key !== 'ai:' + view.chatId) return null;
+      const review = eventReview?.chatId === view.chatId && eventReview.event.id === view.event.id ? eventReview : null;
+      return { event: view.event, sending: review?.sending ?? false, note: review?.note ?? '' };
+    },
+    addAiEvent: async () => {
+      const view = aiCalendarView;
+      if (view?.event) await addAiEvent(eventReviewFor(view.chatId, view.event));
+    },
+    cancelAiEvent: async () => {
+      const view = aiCalendarView;
+      if (view?.event) await cancelAiEvent(eventReviewFor(view.chatId, view.event));
+    },
     updateAiEngines: applyAiEngines,
     modules: () => ({ offered: modules, selected: activeModule }),
     setModule: choosePhoneModule,
