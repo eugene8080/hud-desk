@@ -20,8 +20,12 @@ when it can match the exact provider session ID to an Orca row.
   first by file modification time. It caches filenames and modification times
   for 10 seconds. Discovery samples up to 256 KiB at each end of a candidate
   transcript and checks at most four times the row limit per provider per refresh. The reader
-  has a 64 MiB initial transcript limit and keeps up to 1 million characters of
+  reads a transcript over 64 MiB from its last 64 MiB, starting at the first whole record there
+  (2026-12-01; it refused such files before), and keeps up to 1 million characters of
   visible history, with room for a single longer message.
+- A row names the repo and, in a child worktree, the worktree (`[repo/worktree/Agent]`; 2026-12-01):
+  from Orca's worktree records, git's pointers, or Orca's records of a retired worktree
+  (`bridge/workspace-label.mjs`; docs/session-list.md).
 - The activity indicator estimates work from recent writes and the latest turn
   records. It can show an open terminal as idle.
 - Create new CLI sessions on the computer. HUD Desk's **New Session** action

@@ -32,8 +32,12 @@ Saved user and assistant response messages are extracted, including messages fro
 before compaction. Tool calls/results, developer/system messages, reasoning and
 compaction summaries are excluded. Complete appended JSONL records are processed
 incrementally; concurrent reads serialize. Reader storage is bounded to one million
-text characters (limited=true if older messages are dropped). A cold transcript
-read larger than 64 MiB falls back with an explanation.
+text characters (limited=true if older messages are dropped). A transcript longer than
+64 MiB (TRANSCRIPT_READ_LIMIT; 2026-12-01: a coordinator session's reached 83 MB, mostly pasted
+pictures, and fell back to the terminal screen) is read from its last 64 MiB, starting at the first
+whole record there: a record cut by that start is skipped, never parsed in half. The session's
+identity still comes from the file's first records; byte offsets stay absolute, so [Image N] rows
+re-read the right record; reads continue from the end. The same applies to Pi sessions.
 
 On this machine the current Orca Glass pane resolved to 163 messages / 62,273
 characters at verification time. The adjacent Orca Glass pane has no verified

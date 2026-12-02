@@ -446,7 +446,10 @@ const timer=setInterval(()=>{
   let p;try{p=typeof args[0]==='string'?JSON.parse(args[0]):args[0];}catch{}
   if(p?.method)console.log('Native call',JSON.stringify(p));
   // The app reads its language from storage, not the URL: seed it once from ?lang=ja|en.
-  if(p?.method==='getLocalStorage'&&['ja','en'].includes(new URLSearchParams(location.search).get('lang'))&&JSON.stringify(p.data).includes('"lang"')&&!window.__langSeeded){
+  // With ?code=demo the app keeps its settings under 'demo:<key>' (demo-mode.ts, 1.0.148): both seeds
+  // below match the key with or without that prefix (2026-12-01: they had stopped reaching the app).
+  const plainKey=typeof p?.data?.key==='string'?p.data.key.replace(/^demo:/,''):undefined;
+  if(p?.method==='getLocalStorage'&&['ja','en'].includes(new URLSearchParams(location.search).get('lang'))&&plainKey==='lang'&&!window.__langSeeded){
    window.__langSeeded=true;
    const q={...p,method:'setLocalStorage',data:{...p.data,value:new URLSearchParams(location.search).get('lang')}};
    await original(name,typeof args[0]==='string'?JSON.stringify(q):q,...args.slice(1));
@@ -457,7 +460,7 @@ const timer=setInterval(()=>{
   // until the page reloads. Only [a-z0-9-] keys and values are accepted.
   const seeds=window.__prefSeeds??=Object.fromEntries((new URLSearchParams(location.search).get('prefs')||'').split(',')
    .map(pair=>pair.split(':')).filter(kv=>kv.length===2&&kv.every(s=>/^[a-z0-9-]{1,40}$/.test(s))));
-  const seedKey=p?.data?.key;
+  const seedKey=plainKey;
   if(p?.method==='getLocalStorage'&&typeof seedKey==='string'&&Object.hasOwn(seeds,seedKey)){
    const value=seeds[seedKey];delete seeds[seedKey];
    const q={...p,method:'setLocalStorage',data:{...p.data,value}};

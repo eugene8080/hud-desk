@@ -135,6 +135,7 @@ export function mergeHermesThreads(threads, sessions, terminals = [], document =
       state: session.state === 'working' ? 'busy' : session.state === 'waiting' ? 'idle' : 'unknown',
       workspaceId: owned?.workspaceId || group.id,
       workspaceName: owned?.workspaceName || bot,
+      ...(owned?.worktreeName ? { worktreeName: owned.worktreeName } : {}),
       workspaceLabel: owned?.workspaceLabel || group.label,
       hermesGroup: owned ? 'session' : group.kind,
       lastOutputAt: Number(session.target.started || 0) * 1000 };

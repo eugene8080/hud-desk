@@ -107,14 +107,17 @@ Rule for every agent: each beta release updates this file in the release commit:
 
 ### Coding (Orca and Hermes agents)
 
-- Sessions: All / Orca / Outside Orca (1.0.121), the first row of Filter by Agent and Filter by
-  Workspace and a three-way control on the phone's Filters card: Orca = Orca terminals and chats;
-  Outside Orca = plain Claude Code / Codex sessions found on the PC and Hermes. The Coding list, its
-  count and the agent/workspace choices follow it. On the glasses the row shows all three with
-  brackets on the current one: 'Sessions: All [Orca] Outside Orca' (1.0.122; zh/ja '非 Orca', ko
-  '비 Orca').
+- Sessions: All / Orca Panes / Unattached (1.0.121; named Orca / Outside Orca until 2026-12-01), the
+  first row of Filter by Agent and Filter by Workspace and a three-way control on the phone's Filters
+  card: Orca Panes = Orca terminals and chats; Unattached = plain Claude Code / Codex sessions found on
+  the PC and Hermes. The Coding list, its count and the agent/workspace choices follow it. On the
+  glasses the row shows all three with brackets on the current one: 'Sessions: All [Orca Panes]
+  Unattached' (zh/ja/ko 'independent': 独立 / 獨立 / 독립). Filter by Agent's first agent row is
+  'All agents' (every agent but Hermes).
 - Sessions from Claude, Codex, Cursor, OpenCode, OpenCode 2, Pi, OpenClaude and Hermes Agent
-  (bots, sessions, scheduled jobs), with workspace and agent labels and the model name.
+  (bots, sessions, scheduled jobs), with repo, worktree and agent labels ('[orca-glass/phone-lists/
+  Claude]' for a session in a child worktree, Orca or not) and the model name. Long saved
+  transcripts (over 64 MiB, e.g. with many pasted pictures) show their latest messages.
 - Filter by Agent and Filter by Workspace (multi-select), on the glasses and the phone page.
 - Read marks as in Email and Chat (1.0.95): '/' unread, '-' read, the moving dot while working.
   Orca sessions use Orca's own unread flag (its bell); other sessions turn '/' on new output since

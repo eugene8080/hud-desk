@@ -93,7 +93,7 @@
 
 .ph .seg { display: inline-flex; padding: 0; gap: 0; border-radius: var(--r-ctl); background: var(--surface-2); border: 1px solid var(--line); }
 .ph .seg.full { display: flex; width: 100%; }
-/* Grow from each label's own width: equal thirds would cut "Outside Orca" at 360 px. */
+/* Grow from each label's own width: equal thirds would cut "Orca Panes" or "Unattached" at 360 px. */
 .ph .seg.full .seg-i { flex: 1 0 auto; }
 /* Each item is a full 44 px target; the selected fill is inset by a 3 px transparent border. */
 .ph .seg-i {

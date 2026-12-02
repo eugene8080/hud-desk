@@ -9,11 +9,15 @@
 
 type Root = Pick<Document, 'querySelectorAll'>;
 
-// The selected option's text (an empty list or no choice shows nothing).
-export function pickText(select: Pick<HTMLSelectElement, 'selectedIndex' | 'options' | 'value'>): string {
+// The selected option's text. No choice yet shows the select's data-placeholder ('Choose a model'), or
+// nothing. A placeholder is never an <option>: Android's picker in the Even WebView draws a radio
+// button for every option, so a non-choice in the list reads as a choice (Eugene, 2026-12-01:
+// "sometimes there are selection bubbles where there is no option"). Code leaves the select with no
+// option selected (value '' with no '' option: selectedIndex -1) and the row shows the placeholder.
+export function pickText(select: Pick<HTMLSelectElement, 'selectedIndex' | 'options' | 'value'> & { dataset?: DOMStringMap }): string {
   const options = Array.from(select.options ?? []);
   const option = options.find(item => item.value === select.value) ?? (select.selectedIndex >= 0 ? options[select.selectedIndex] : undefined);
-  return option?.textContent?.trim() ?? '';
+  return option?.textContent?.trim() || select.dataset?.placeholder || '';
 }
 
 export function syncPickRows(root: Root | undefined = typeof document === 'undefined' ? undefined : document): void {

@@ -131,6 +131,58 @@ test('the phone Email filter displays and searches localized category names and 
   } finally { i18n.setLang('en'); }
 });
 
+// Eugene, 2026-12-01: "sometimes there are selection bubbles where there is no option". Android's picker
+// in the Even WebView draws a radio button for every <option>: the Agent list's '──────────' divider
+// (a disabled option between Hermes Agent and the other agents) and the AI model lists' 'Choose a model'
+// / 'No matching models' placeholders read as choices. No select on the page has one now.
+test('no phone select offers a divider, a disabled option or a placeholder as a choice', async () => {
+  const thread = (handle, agent) => ({ handle, title: `Fixture ${handle}`, agent, state: 'idle', workspaceId: 'w1', workspaceName: 'sample-repo' });
+  const threads = [thread('hermes:1', 'hermes'), thread('local:claude:1', 'claude'), thread('pane-1', 'codex')];
+  const fakeApi = {
+    threads: async () => threads, workspaces: async () => [], usage: async () => ({}),
+    ai: {
+      settings: async () => ({ engines: [{ id: 'local', model: '', models: ['fixture:8b'], available: true },
+        { id: 'openrouter', model: '', models: [], available: true }], keySources: { openrouter: 'phone' } }),
+      openRouterModels: async () => ({ recommended: ['fixture/one'], models: [{ id: 'fixture/one', name: 'Fixture One' }] }),
+    },
+  };
+  const c = card({ fakeApi, extra: {
+    modules: () => ({ offered: ['coding'], selected: 'coding' }),
+    filters: () => ({ origin: 'all', provider: 'all', orca: null, hermes: null }),
+    agentName: id => ({ claude: 'Claude', codex: 'Codex' })[id] ?? id,
+    aiSupported: () => true,
+  } });
+  c.phone.connection({ state: 'connected', ms: 10 });
+  await settle();
+  // The Agent list: Hermes Agent, then All agents and each agent, each a choice with its count.
+  const agents = [...c.document.getElementById('agent-filter').querySelectorAll('option')].map(o => o.textContent);
+  assert.deepEqual(agents, ['Hermes Agent (1)', 'All agents (2)', 'Claude (1)', 'Codex (1)']);
+  // The AI settings: a model list with no model saved, and OpenRouter's search with nothing found.
+  c.click(c.document.getElementById('tab-settings'));
+  await settle();
+  const local = c.document.getElementById('ai-model-local');
+  assert.ok(local, 'the AI settings are drawn');
+  assert.equal(local.closest('.pick-row').querySelector('.row-v').textContent, 'Choose a model');
+  const router = c.document.getElementById('ai-model-openrouter');
+  router.value = ':more';
+  router.dispatchEvent(new c.document.defaultView.Event('change'));
+  const search = router.closest('.ai-model-row').querySelector('input[type=search]');
+  search.value = 'nothing-matches-this';
+  search.dispatchEvent(new c.document.defaultView.Event('input'));
+  const placeholders = new Set([i18n.t('aiPickModel'), i18n.t('aiNoModels')]);
+  const selects = [...c.document.querySelectorAll('select')];
+  assert.ok(selects.length >= 8, `${selects.length} selects`);
+  for (const select of selects) for (const option of select.querySelectorAll('option')) {
+    const where = `#${select.id} option '${option.textContent}'`;
+    assert.ok(!option.disabled && !option.hasAttribute('disabled'), `${where} is disabled`);
+    assert.notEqual(option.value, '', `${where} has no value`);
+    assert.doesNotMatch(option.textContent, /^[\s─━—–\-_=·.•]*$/, `${where} is a divider`);
+    assert.ok(!placeholders.has(option.textContent.trim()), `${where} is a placeholder`);
+  }
+  // The page's own markup: no divider or disabled option either.
+  assert.doesNotMatch(INDEX, /<option[^>]*\bdisabled\b/);
+});
+
 test('AI Chat Settings offers selects, honors saved and custom models, and masks API keys', async () => {
   const calls = [], available = [];
   const engines = [
@@ -202,9 +254,20 @@ test('AI Chat Settings offers selects, honors saved and custom models, and masks
   emit(byEngine('openrouter'), 'change');
   const search = panel.querySelector('input[type=search]');
   const matches = c.document.getElementById('ai-model-openrouter-matches');
+  // No placeholder option (Android draws a radio button for every option): nothing chosen yet shows
+  // 'Choose a model' in the row, and a search that finds nothing shows 'No matching models', no list.
+  const matchRow = matches.closest('.pick-row');
+  search.value = 'nothing-matches-this';
+  emit(search, 'input');
+  assert.equal(matches.querySelectorAll('option').length, 0);
+  assert.equal(matchRow.hidden, true);
+  assert.equal(matchRow.parentElement.querySelector('.note').hidden, false);
+  assert.equal(matchRow.parentElement.querySelector('.note').textContent, 'No matching models');
   search.value = 'mistral';
   emit(search, 'input');
-  assert.deepEqual([...matches.querySelectorAll('option')].map(option => option.value), ['', 'mistral/other']);
+  assert.deepEqual([...matches.querySelectorAll('option')].map(option => option.value), ['mistral/other']);
+  assert.equal(matchRow.hidden, false);
+  assert.equal(matchRow.querySelector('.row-v').textContent, 'Choose a model');
   matches.value = 'mistral/other';
   emit(matches, 'change');
   c.click(c.button(byEngine('openrouter').closest('.ai-model-row'), 'Save'));

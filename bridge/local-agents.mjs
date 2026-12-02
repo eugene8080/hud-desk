@@ -1,5 +1,4 @@
 import { execFile, spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { open, readdir, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -8,6 +7,7 @@ import { promisify } from 'node:util';
 import { readTranscript, readTranscriptImageFile, visibleClaudeMessage, visibleMessage } from './conversation.mjs';
 import { executable } from './platform.mjs';
 import { modelLabel } from './reader-text.mjs';
+import { localWorkspace, readOrcaRecords } from './workspace-label.mjs';
 
 const run = promisify(execFile);
 const PROVIDERS = ['claude', 'codex'];
@@ -196,9 +196,30 @@ async function launch(file, args, { cwd, env }, text) {
   finally { clearTimeout(timer); }
 }
 
-export function createLocalAgents(input, { running = runningLocalAgents, now = Date.now } = {}) {
+// records, io: for tests (Orca's profile records and the file system used to name a session's folder).
+export function createLocalAgents(input, { running = runningLocalAgents, now = Date.now, records = readOrcaRecords, io } = {}) {
   const settings = readLocalAgentsConfig(input);
   const inFlight = new Set();
+  // A session folder's repo and worktree (bridge/workspace-label.mjs localWorkspace), kept a minute per
+  // folder and per set of Orca worktrees: a worktree that Orca adds or retires shows within a minute.
+  // Orca's profile records are read at most once a minute, and only for a folder that needs them.
+  const places = new Map();
+  let orcaRecords = null, recordsAt = -Infinity;
+  const knownRecords = () => {
+    if (orcaRecords && now() - recordsAt < 60_000) return orcaRecords;
+    recordsAt = now();
+    return orcaRecords = Promise.resolve().then(records).catch(() => null);
+  };
+  async function place(cwd, worktrees) {
+    const key = `${cwd}\0${worktrees.map(w => `${w?.worktreeId}\t${w?.path}`).sort().join('\n')}`;
+    const cached = places.get(key);
+    if (cached && now() - cached.at < 60_000) return cached.value;
+    const value = await localWorkspace(cwd, { worktrees, records: knownRecords, io });
+    places.delete(key);
+    places.set(key, { at: now(), value });
+    if (places.size > 512) places.delete(places.keys().next().value);
+    return value;
+  }
   let inventory = [], inventoryAt = -Infinity, scanPending;
   let processState = null, processAt = -Infinity, processPending;
   const loadProcesses = () => Promise.resolve().then(running).catch(() => null);
@@ -257,7 +278,8 @@ export function createLocalAgents(input, { running = runningLocalAgents, now = D
     return { working, readOnly };
   }
 
-  async function list(excluded = new Set()) {
+  // worktrees: Orca's worktree records from the same listing (`orca worktree ps`), empty without Orca.
+  async function list(excluded = new Set(), worktrees = []) {
     if (!settings.limit) return [];
     const [files, active] = await Promise.all([candidates(), processes()]);
     const counts = new Map();
@@ -274,10 +296,11 @@ export function createLocalAgents(input, { running = runningLocalAgents, now = D
       if (!session) continue;
       const { handle, title, agent, cwd, model, info } = session;
       const { working, readOnly } = status(session, active);
-      const workspaceName = cwd.replace(/[/\\]+$/, '').split(/[/\\]/).at(-1) || 'Workspace';
-      const workspaceId = 'local:' + createHash('sha256').update(process.platform === 'win32' ? cwd.toLowerCase().replaceAll('\\', '/') : cwd).digest('hex').slice(0, 20);
-      rows.push({ handle, title, agent, workspaceId, workspaceName, workspaceLabel: workspaceName, model,
-        lastOutputAt: info.mtimeMs, state: working ? 'busy' : 'idle', readOnly });
+      // The repo and the worktree, not the folder's own name (a child worktree's folder is the worktree:
+      // 'phone-lists' for a session of the orca-glass repo). In one of Orca's worktrees the row takes
+      // that worktree's ID, so the picker lists it with the worktree's Orca panes.
+      const where = await place(cwd, Array.isArray(worktrees) ? worktrees : []);
+      rows.push({ handle, title, agent, ...where, model, lastOutputAt: info.mtimeMs, state: working ? 'busy' : 'idle', readOnly });
     }
     return rows;
   }

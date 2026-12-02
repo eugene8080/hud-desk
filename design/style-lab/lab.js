@@ -327,8 +327,8 @@ const HOME = {
     const list = ui.wsOpen ? check('wsall', 'all', 'All workspaces', ui.wsAll) +
       WORKSPACES.map(([name, n]) => check('ws', name, name, !ui.wsAll && ui.ws[name], { n })).join('') : '';
     const filters = card('Filters',
-      `<div class="field"><span class="field-l">Sessions</span>${seg('sessions', [['all', 'All'], ['orca', 'Orca'], ['outside', 'Outside Orca']], ui.sessions, { full: true, label: 'Sessions' })}</div>` +
-      pick('Agent', 'All coding sessions (7)', { mirror: true }) +
+      `<div class="field"><span class="field-l">Sessions</span>${seg('sessions', [['all', 'All'], ['orca', 'Orca Panes'], ['outside', 'Unattached']], ui.sessions, { full: true, label: 'Sessions' })}</div>` +
+      pick('Agent', 'All agents (7)', { mirror: true }) +
       pick('Workspace', summary, { act: 'wsopen', expanded: ui.wsOpen, mirror: true }) + list +
       note('The glasses’ session list uses the same filters.'));
     const meters = USAGE.map(([name, rows]) => `<div class="prov-usage"><p class="sub">${name}</p>${rows.map(([pct, label, r]) =>

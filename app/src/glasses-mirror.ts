@@ -159,6 +159,30 @@ function ellipsize(line: string, width: number, measure: (s: string) => number):
   return chars.join('').trimEnd() + '…';
 }
 
+// Row 0 of a native module list (2026-12-01; the site-phone worker found the range missing on the strip):
+// 'head' holds the module button and the centred version ('[Email 3]   HUD Desk 1.0.151'), 'menu-count'
+// the range right-aligned ('1-7 of 7', '1-8 of many') or a short notice. The app pads both with spaces
+// measured for the glasses' font (a space is 5 px there, 9 px in the phone's font), so drawn as text the
+// padded range wrapped out of its 28 px row and was clipped. Drawn here from the words, placed as the
+// glasses place them: the button at the left, the range ending 6 px inside the right edge (nativeRight's
+// slack), the version centred on the screen, or left out when it would touch either (session-list.ts
+// moduleHeading does the same with the glasses' widths).
+export function rowZeroLayout(head: MirrorText | undefined, count: MirrorText, measure: (s: string) => number) {
+  const range = count.content.trim();
+  const edge = count.x + count.w - count.border - 6;
+  const room = Math.max(0, edge - count.x - count.border - count.padding);
+  const rangeX = range ? edge - Math.min(measure(range), room) : edge;
+  const words = head?.content.trim() ?? '';
+  const parts = /^(\[[^\]]*\])\s*(.*)$/.exec(words);
+  const button = parts ? parts[1] : words;
+  const title = parts ? parts[2].trim() : '';
+  const buttonX = head ? head.x + head.border + head.padding : 0;
+  const gap = measure(' ');
+  const titleX = (SCREEN_W - measure(title)) / 2;
+  const showTitle = !!title && titleX >= buttonX + measure(button) + gap && titleX + measure(title) + gap <= rangeX;
+  return { range, rangeX, room, button, buttonX, buttonRoom: Math.max(0, rangeX - 2 * gap - buttonX), title: showTitle ? title : '', titleX };
+}
+
 // Draws the screen into a 576 x 288 canvas: glasses light as green over transparency (the page puts a
 // scene behind it). fontFamily: the monospace face for native text.
 export function drawMirror(ctx: Ctx, state: MirrorState, fontFamily: string): void {
@@ -183,8 +207,30 @@ export function drawMirror(ctx: Ctx, state: MirrorState, fontFamily: string): vo
   const rightEdge = right ? right.x + right.w - right.padding - right.border - 6 : 0;
   const rightWidth = right ? rightEdge - right.x - right.padding - right.border : 0;
   const green = (level: number, levels: number) => `rgba(0, 255, 0, ${Math.max(0, Math.min(1, level / levels)).toFixed(3)})`;
+  // Row 0 of a module list: its two containers are drawn together (rowZeroLayout), not as wrapped text.
+  const count = state.items.find((item): item is MirrorText => item.kind === 'text' && item.name === 'menu-count');
+  const top = count && state.items.find((item): item is MirrorText =>
+    item.kind === 'text' && item.name === 'head' && item.y === count.y && item.h === count.h);
+  if (count) {
+    const row = rowZeroLayout(top, count, measure);
+    const y = count.y + count.border + count.padding + 5;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, count.y, SCREEN_W, count.h);
+    ctx.clip();
+    if (top && row.button) {
+      ctx.fillStyle = green(top.level, TEXT_LEVELS);
+      ctx.fillText(ellipsize(row.button, row.buttonRoom, measure), row.buttonX, y);
+      if (row.title) ctx.fillText(row.title, row.titleX, y);
+    }
+    if (row.range) {
+      ctx.fillStyle = green(count.level, TEXT_LEVELS);
+      ctx.fillText(row.range, row.rangeX, y, row.room);
+    }
+    ctx.restore();
+  }
   for (const item of state.items) {
-    if (item.kind === 'image') continue;
+    if (item.kind === 'image' || (count && (item === count || item === top))) continue;
     if (item.border > 0) {
       ctx.strokeStyle = green(item.borderColor, BORDER_LEVELS);
       ctx.lineWidth = item.border;

@@ -33,7 +33,7 @@ import { emptyMirror, mirrorBridge } from './glasses-mirror';
 import { createGlassesStrip } from './glasses-strip';
 import { syncPickRows } from './pick-rows';
 import { FINE_FONTS, FINE_TILES, fineMenuLabel, fineLabel, compareSampleStart, NATIVE_SIZE, fitMarkdownTables, pixelTableFit, nativeTableFit, type TableFit, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, fineListLayout, fineListBase, fineListTiles, type FineList, type UsagePage, inkByte, nativeTextColor, parseInk, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
-import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, moduleLabel, rangeLabel, offeredModules, nextModule, MENU_HEAD, MENU_COUNT, MENU_LEFT, MENU_RIGHT, MENU_CURSOR, MENU_DOTS, sessionAgentLabel, originAgentLabel, menuNativeText, menuCursorText, nativeRight, glassWidth, compactSessionTitle, compactRow, type GlassModule, type ModulePosition, type SessionColumns } from './session-list';
+import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, moduleLabel, rangeLabel, offeredModules, nextModule, MENU_HEAD, MENU_COUNT, MENU_LEFT, MENU_RIGHT, MENU_CURSOR, MENU_DOTS, sessionAgentLabel, sessionAgentFit, originAgentLabel, menuNativeText, menuCursorText, nativeRight, glassWidth, compactSessionTitle, compactRow, type GlassModule, type ModulePosition, type SessionColumns } from './session-list';
 import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './coding-read';
 import { Mail, mailColumns, imageNumbers, MAIL_ACCOUNTS_KEY, MAIL_LABELS_KEY, type ReaderContent, type ReaderPdf, type ReaderSource } from './mail';
 import { Chat, ChatReader, chatColumns, CHAT_NETWORKS_KEY, CHAT_TRANSLATE_KEY } from './chat';
@@ -273,16 +273,16 @@ function refreshGlasses() {
   else if (s?.kind === 'list' && s.workspacePicker && !s.mailPicker && !s.chatPicker) void workspaceOptions();
   else if (s?.kind === 'list' && s.agentPicker) void viewOptions();
 }
-// Sessions: All, Orca or Outside Orca (app/src/filters.ts), saved under SESSION_ORIGIN_KEY. Applied before
-// the agent and workspace filters on the Coding list, its count and both pickers.
+// Sessions: All, Orca Panes or Unattached (app/src/filters.ts), saved under SESSION_ORIGIN_KEY. Applied
+// before the agent and workspace filters on the Coding list, its count and both pickers.
 let viewOrigin: SessionOrigin = 'all';
-// Filter by Agent's right label: the agent as before under All ('[All coding sessions]',
-// '[Claude]'); under Orca or Outside Orca the setting first: '[Orca]', '[Orca · Claude]'.
+// Filter by Agent's right label: the agent as before under All ('[All agents]', '[Claude]'); under
+// Orca Panes or Unattached the setting first: '[Orca Panes]', '[Unattached · Claude]'.
 const providerFilterLabel = () => viewOrigin === 'all'
-  ? `[${viewProvider === 'all' ? tr('allOrcaSessions') : agentLabel(viewProvider)}]`
+  ? `[${viewProvider === 'all' ? tr('allAgents') : agentLabel(viewProvider)}]`
   : originAgentLabel(originLabel(viewOrigin), viewProvider === 'all' ? '' : agentLabel(viewProvider));
-// The pickers' first row: all three choices, the current one in brackets ('Sessions: All [Orca]
-// Outside Orca'); a click cycles All -> Orca -> Outside Orca.
+// The pickers' first row: all three choices, the current one in brackets ('Sessions: All [Orca Panes]
+// Unattached'); a click cycles All -> Orca Panes -> Unattached.
 const originToggleLabel = () => originToggleRow(viewOrigin);
 // Save the setting. The Coding list starts again from its first page: its rows change.
 async function setSessionOrigin(origin: SessionOrigin) {
@@ -1709,7 +1709,7 @@ function home(page = positions.coding.page, selected = positions.coding.cursor, 
     reconcileSessionFilters(allThreads, catalog);
     const left = leaving ? allThreads.find(t => t.handle === leaving) : undefined;
     setCodingSeen(withBaseline(allThreads, left ? markSeen(left, codingSeen) : codingSeen));
-    // The Sessions setting first (All, Orca, Outside Orca). Hermes Agent lists only Hermes
+    // The Sessions setting first (All, Orca Panes, Unattached). Hermes Agent lists only Hermes
     // sessions; the Coding filters exclude Hermes. Each side applies its own workspace selection.
     const selection = activeWorkspaces();
     const threads = codingThreads(allThreads, viewOrigin, viewProvider, selection);
@@ -1724,17 +1724,19 @@ function home(page = positions.coding.page, selected = positions.coding.cursor, 
     const actions: { label: string; run: () => unknown }[] = [
       { label: `* ${tr('filterAgent')} ${providerFilterLabel()}`, run: () => { enterPage('agents'); return viewOptions(); } },
       { label: `* ${tr('filterWorkspace')} [${workspaceFilter}]`, run: () => { enterPage('workspaces'); return workspaceOptions(); } },
-      ...visible.map(t => ({ label: sessionRow(t.title, t.handle, t.agent, readMarker(t, codingSeen), t.workspaceName), run: () => thread(t) })),
+      ...visible.map(t => ({ label: sessionRow(t.title, t.handle, t.agent, readMarker(t, codingSeen), t.workspaceName, t.worktreeName), run: () => thread(t) })),
     ];
     const columns = actions.map((a, i): SessionColumns => {
       const t = i >= 2 ? visible[i - 2] : undefined;
-      if (t) return { marker: readMarker(t, codingSeen), title: compactSessionTitle(t.title, t.handle), right: sessionAgentLabel(t.workspaceName || '', t.agent), busy: t.state === 'busy', handle: t.handle };
+      // '[repo/worktree/Agent]' fitted for native text; rightFit lets a pixel font fit it in its own widths.
+      if (t) return { marker: readMarker(t, codingSeen), title: compactSessionTitle(t.title, t.handle), right: sessionAgentLabel(t.workspaceName || '', t.agent, t.worktreeName),
+        rightFit: sessionAgentFit(t.workspaceName || '', t.agent, t.worktreeName), busy: t.state === 'busy', handle: t.handle };
       return i === 0 ? { marker: '*', title: tr('filterAgent'), right: providerFilterLabel() }
         : i === 1 ? { marker: '*', title: tr('filterWorkspace'), right: `[${workspaceFilter}]` } : { marker: '', title: a.label, right: '' };
     });
     // Row 0 (2026-11-30): '[Coding 4]', the sessions of this list marked '/' (unread); '1-7 of 23', this
     // page's sessions of the list. Both count only the sessions the list shows: the Sessions setting
-    // (All, Orca, Outside Orca), then the agent and workspace filters (codingThreads).
+    // (All, Orca Panes, Unattached), then the agent and workspace filters (codingThreads).
     await showModuleList('coding', page, selected, { columns, count: rangeLabel(start, visible.length, threads.length),
       unread: codingUnread(threads), firstItem: 2, rowKeys: [undefined, undefined, ...visible.map(t => t.handle)],
       onPreviousPage: page > 0 ? () => home(page - 1, -1) : undefined,
@@ -2830,15 +2832,13 @@ async function mailLabels(page: number, selected: number, refresh = false, searc
   }
 }
 
-// Filter by Agent: Hermes Agent first, a divider, then All Orca sessions and each
-// Orca agent harness (Claude, Codex, then any others seen). Rendered as native
-// text so the divider is not selectable.
-// Filter by Agent: Hermes Agent, All Orca Sessions, then each Orca agent. No
+// Filter by Agent: Hermes Agent, All agents (2026-12-01, Eugene: "it should say all agents instead of
+// all coding sessions"), then each agent harness (Claude, Codex, then any others seen). No
 // title, divider or back row (double-click returns, 2026-11-10): ten rows. A list
 // longer than one page ends with a non-selectable 'v more below' row, and later
 // pages start with '^ more above'; swiping onto either turns the page.
 // Ten native rows; a pixel font's list holds more (listRows).
-// Row 0 of every page is the Sessions toggle (2026-11-30): a click cycles All, Orca, Outside Orca,
+// Row 0 of every page is the Sessions toggle (2026-11-30): a click cycles All, Orca Panes, Unattached,
 // the cursor stays on it and the rows below are listed again for the new setting (only agents
 // with sessions under it, plus the saved choice). The '^ more above' cue sits under it.
 export const MORE_BELOW = 'v more below';
@@ -2866,7 +2866,7 @@ function viewOptions(page?: number, selected?: number) {
     const label = (id: string, name: string) => `${name}${viewProvider === id ? ' ✓' : ''}`;
     const actions: { label: string; run: () => unknown }[] = [
       ...(hermesOffered(threads, viewProvider, viewOrigin) ? [{ label: label('hermes', 'Hermes Agent'), run: choose('hermes') }] : []),
-      ...orca.map(id => ({ label: label(id, id === 'all' ? tr('allOrcaSessionsRow') : providerName(id)), run: choose(id) })),
+      ...orca.map(id => ({ label: label(id, id === 'all' ? tr('allAgents') : providerName(id)), run: choose(id) })),
     ];
     // Fill pages under the toggle row, keeping a row for each cue the page needs.
     const pages: (typeof actions)[] = [];
@@ -3512,7 +3512,7 @@ async function quickOpenItems(): Promise<FinderItem[]> {
     const pages = await Promise.all([0, 1, 2, 3, 4].map(page => api.ai.chats(page).catch(() => null)));
     return pages.flatMap(page => page?.items ?? []).map(item => ({ label: aiTitle(item), run: () => openAi(item.id, () => { void aiHome(); }) }));
   }
-  return (await api.threads()).map(t => ({ label: `${t.title} [${sessionAgentLabel(t.workspaceName || '', t.agent).replace(/^\[|\]$/g, '')}]`, run: () => thread(t) }));
+  return (await api.threads()).map(t => ({ label: `${t.title} [${sessionAgentLabel(t.workspaceName || '', t.agent, t.worktreeName).replace(/^\[|\]$/g, '')}]`, run: () => thread(t) }));
 }
 
 // Ctrl+Shift+P: every action that makes sense from here.
