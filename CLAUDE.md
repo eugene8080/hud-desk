@@ -76,6 +76,15 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-02 UTC Eugene: 'yes' to restart-on-crash, and 'add a cmd to my desktop so i can manually do it'. Worker
+bridge-resilience (claude, dispatch ctx_44354f5c3d02, task task_6693e09c1850): scripts/start.mjs restarts the server
+after a crash (backoff, cap ~10 in 15 min), .local/bridge-crashes.log with exit code and the last output lines, Node
+diagnostic reports on fatal errors, start-windows.ps1 rotates its logs and retries a fast supervisor exit (the task's
+own restart never fires: conhost reports 0), scripts/restart-bridge.ps1 + npm run bridge:restart (ownership checks,
+healthz wait, -DryRun). Desktop shortcut made by the coordinator (outside the repo): %OneDrive%\Desktop\Restart HUD Desk
+Bridge.cmd runs scripts/restart-bridge.ps1 when it exists; until then it starts the task only when nothing listens on
+8787 (run once with the bridge up: reported 'already running', nothing changed). Bridge restart needed after merge (ask).
+
 2026-12-02 UTC (bridge PC local 03:00) BRIDGE DOWN after Eugene's reboot at 02:52 local: the logon task started the
 supervisor at 02:52:44; the server exited 3221226505 (0xC0000409, a native fast-fail) 7 s later, after printing its
 listen line; supervisor and start-windows.ps1 exited and nothing restarted it (task Ready, last result 0); no Windows
