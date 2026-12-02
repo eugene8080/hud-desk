@@ -76,6 +76,16 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC Eugene on 1.0.151 (phone screenshots): rename the session origin choice to All / Orca Panes / Unattached
+(glasses and phone), 'All Coding Sessions' -> 'All agents', Android's select picker draws a radio for the divider
+option, unattached rows from a child worktree show the worktree folder ('phone-lists') instead of repo + worktree, and
+the coordinator session shows little or nothing on the G2. Cause of the last (read-only check): its Claude transcript
+is 83 MB; bridge/conversation.mjs refuses transcripts over 64 MiB, so the row falls back to terminal-buffer (about
+1,100 characters, whatever the terminal screen holds at that moment, so it comes and goes). Worker session-filters
+(claude, dispatch ctx_4aec90b93e73, task task_846c07ab1f47): all five, incl. tail-reading transcripts over the limit
+with absolute offsets. Bridge restart needed after merge (ask). Transcript retention facts: ~/.claude/projects 809
+files 3.8 GB back to 2026-09, ~/.codex/sessions 388 files 2.0 GB back to 2026-10; cleanupPeriodDays not set.
+
 2026-12-01 UTC beta 1.0.151: worker phone-lists (979da00, merged fec9e7d; app only, no bridge restart): phone Home cards
 Sessions, Mail and Chats show the rows of the glasses' last list page per module (same filter, page, order, marks, right
 column, cursor row marked, range chip; follow page/filter/refresh/cursor) and a tap opens the row through the list's own
