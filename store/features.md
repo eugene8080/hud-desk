@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-02. Current beta: **1.0.157**. Public: **1.0.145**.
+Updated: 2026-12-02. Current beta: **1.0.158**. Public: **1.0.145**.
 
 Open this file when you update a release in Even Hub:
 
@@ -299,6 +299,10 @@ Rule for every agent: each beta release updates this file in the release commit:
   rest; on the long-press menu, Filter by Agent and the phone's Filters card).
   1.0.157: the phone's Menu font list names the native font 'Native ~10x27 (Fastest)': pixel fonts make
   the glasses menus slower.
+  1.0.158: unread counts in braces on every module's top row ('[Messaging {4}]'); AI Chat rows show
+  Coding's marks (moving dot while a reply is made, '/' finished and not opened, '-' read) and an
+  unread count, read when opened; your own chat (WhatsApp 'Message yourself') shows your name with
+  '(You)' instead of your number.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -421,5 +425,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Mensajes (Beeper: WhatsApp, Signa
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.157: The phone's Menu font list marks the native font as the fastest: pixel fonts make the glasses menus slower.
+1.0.158: Unread counts in braces on each module, like [Messaging {4}]. AI Chat shows which chats have new answers and which are still working. Your own chat shows your name. Needs the updated bridge.
 <!-- whatsnew:end -->

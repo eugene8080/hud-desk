@@ -16,6 +16,22 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-02 UTC beta 1.0.158: worker module-badges (945f329, d92c814, 2e9c953, a523055; merged a45a853, no
+conflicts with font-fastest; ctx_44c69ab2cccd). Row 0 of every module: the unread count in braces ('[Messaging {4}]',
+none at zero; all row 0 numbers were unread counts: Coding '/' sessions, Email unread threads of the filter, Messaging
+chats with unread, Reader never-opened documents, AI Chat new); the range '1-8 of 56' and the phone module tabs
+unchanged; Japanese Coding is now 'コード' so '{99}' fits. AI Chat rows reuse Coding's readMarker (moving dot while a
+reply is made, '/' a turn finished and not opened, '-' read); POST /api/ai/chats/<id>/read, marks in
+.local/ai-chats/reads.json; the phone's Recent chats show them. Owner's own chat: Beeper has no self-chat flag (read-only
+GETs, field names only); the WhatsApp self-chat is 'single' titled with the account's displayText (the number), its
+participants only the owner (isSelf, or the account's phone number); it shows '<fullName> (You)' (chatSelf, nine
+languages) on the glasses list, both Send to a chat pickers, the review and reply targets; 1 of 1,040 real chats
+renamed. Coordinator read the report and renders (German Native modules sheet and AI Chat list). After the merge: tsc
+OK, npm test 866 tests, 864 pass, 2 skipped. NOT done: bridge restart (ask); an AI chat made from the self-chat still
+takes Beeper's raw title (bridge/ai-chat.mjs createItemContext; left to avoid overlap with ai-calendar); npm run
+sim:check fails at load (scripts/simulator-fixture.mjs lacks the isAiHandle export; found by the worker, not fixed);
+chatSelf and 'コード' are agent translations; Eugene's G2 check.
+
 2026-12-02 UTC beta 1.0.157: worker font-fastest (f2c2272, merged c946f84; ctx_1bdc6a1b061a): the phone Menu font
 picker's native option reads 'Native ~10x27 (Fastest)' in nine languages (key menuFontNativeFastest); the closed row's
 chip keeps 'Native ~10x27' (option data-row-text, app/src/pick-rows.ts pickText) because the simulator WebView at 360 px
