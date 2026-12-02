@@ -16,6 +16,11 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-02 UTC store description = Eugene's revised portal text (he pasted it; repo copy checked identical by diff):
+'Pictures:' kept, the Info link /hud-desk/, 'Runs on your PC; cloud AI only if you pick it. Try the demo without a PC.'
+removed, a blank line before Info; 1,909 characters; tests/store-features.test.mjs 5/5. NOT done: store/gallery.html's
+profile block still shows the older text (scripts/store-previews.py regenerates it with the next preview run).
+
 2026-12-02 UTC store description synced to the text Eugene put in the Even Hub portal for the next beta
 submission (tagline line dropped from the description; 'with modules for Coding, Email, Messaging, Reader and AI Chat';
 'Keyboard: BT support with Gmail and VS Code-style shortcuts.'; new Info line), with two coordinator changes he still
