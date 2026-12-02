@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
+// The shared web-article text module (2026-12-02): chat-share.ts imports it, as the bridge does.
+import * as chatArticle from '../app/src/chat-article.mjs';
 
 // The real dictionary, shared by every module below (one language state).
 // i18nSandbox: the dictionary's global object; a test sets i18nSandbox.navigator for the phone's language.
@@ -61,7 +63,7 @@ const shareExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/share.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: shareExports, require: () => i18nExports });
 // Send to a chat (2026-12-02): the message, review and error helpers, the real module.
 const chatShareExports = {};
-vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/chat-share.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: chatShareExports, require: name => ({ './i18n': i18nExports, './share': shareExports })[name] });
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/chat-share.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: chatShareExports, require: name => ({ './i18n': i18nExports, './share': shareExports, './chat-article.mjs': chatArticle })[name] });
 // Demo mode's pairing slot (2026-12-01): the real module.
 const demoModeExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/demo-mode.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: demoModeExports, JSON });
@@ -7068,15 +7070,24 @@ test('phone AI chat delete: the chat open on the glasses closes to the AI Chat l
 // A Reader document's long-press row opens the Messaging list as a picker (same rows, Filter by Network,
 // paging) under its own row 0; a chat opens the review page; a click sends once, a double-click goes back.
 // Synthetic chats and documents; the bridge calls are stubs (nothing is sent anywhere).
-function shareHarness({ capabilities = {}, storage = {}, answer } = {}) {
+function shareHarness({ capabilities = {}, storage = {}, answer, article = null } = {}) {
   const fixture = chatFixture();
+  // Each chat's cap (2026-12-02; the bridge's shareLimit): Sample group 1 (Signal) as Signal's, Sample
+  // group 2 (Telegram) as Telegram's; the rest send none (an older bridge: 4,000).
+  fixture.rows[0].shareLimit = { text: 65_536, caption: 65_536 };
+  fixture.rows[1].shareLimit = { text: 4_096, caption: 1_024 };
   const shares = [];
-  fixture.chat.share = async (chatId, readerId, text, sendId) => { shares.push({ chatId, readerId, text, sendId }); return answer ? answer() : { ok: true }; };
+  fixture.chat.share = async (chatId, readerId, text, sendId, attach = false) => {
+    shares.push({ chatId, readerId, text, sendId, ...(attach && { attach }) });
+    return answer ? answer() : { ok: true };
+  };
   const docs = readerFixture();
   const sources = [];
+  // article: the web article's text from a bridge after 1.0.154 (body, textFile); without it the
+  // 1.0.154 answer (title and link only).
   docs.reader.share = async id => {
     sources.push(id);
-    return id === 'doc-journal' ? { ok: true, id, title: 'Field journal', url: 'https://example.org/field-journal?gift=1' }
+    return id === 'doc-journal' ? { ok: true, id, title: 'Field journal', url: 'https://example.org/field-journal?gift=1', ...(article ?? {}) }
       : { ok: true, id, title: 'Trail handbook', file: { name: 'Trail handbook.pdf', type: 'application/pdf', size: 1_234_567 } };
   };
   return moduleHarness({ capabilities: { modules: ['coding', 'chat', 'reader'], readerEngines: docs.engines, chatShare: true, ...capabilities },
@@ -7249,4 +7260,77 @@ test('Send to a chat in the menu font: the picker and the review page are tile p
   await h.tap();
   await h.flush();
   assert.equal(shares.length, 1);
+});
+
+// ---- A web article's TEXT on the glasses review (2026-12-02, task share-article-text) ----
+// The review page cannot show 5,000 characters: it shows who, the title and link, the first lines, a line
+// with how many characters more go, and the HUD Desk line; over the chat's cap the short message and the
+// attached .txt. What is sent is the message the page described, byte for byte.
+const JOURNAL_LINE = 'Write the date, the place and the weather first, then what you saw, in the order you saw it.';
+const JOURNAL_BODY = Array.from({ length: 50 }, (_, i) => `${i % 10 === 0 ? `**Part ${i / 10 + 1}**\n\n` : ''}${JOURNAL_LINE} (${i + 1})`).join('\n\n');
+const JOURNAL = { body: JOURNAL_BODY, textFile: { name: 'Field journal.txt', type: 'text/plain', size: 5_432 } };
+const JOURNAL_HEAD = 'Field journal\nhttps://example.org/field-journal?gift=1';
+
+test('Send to a chat: a web article\'s text on the glasses review: first lines, the count of the rest, the HUD Desk line; the whole text is sent', async () => {
+  const { h, shares } = await shareHarness({ article: JOURNAL });
+  await h.pickRow(1); // Field journal
+  await h.menu(1122);
+  await h.flush();
+  await h.pickRow(2); // Sample group 1, Signal: 65,536 bytes
+  await h.flush();
+  const body = voiceBody(h);
+  const head = `To: Sample group 1 [Signal]\n\n${JOURNAL_HEAD}\n\n`;
+  assert.ok(body.startsWith(head), body);
+  assert.ok(body.endsWith(`\n\n${SHARE_FOOTER}`), 'the HUD Desk line as it goes');
+  const shown = /^([\s\S]*)\n… \+ ([\d,]+) more characters of article text$/.exec(body.slice(head.length, body.length - SHARE_FOOTER.length - 2));
+  assert.ok(shown, body);
+  assert.ok(JOURNAL_BODY.startsWith(shown[1]), 'the first lines exactly as they go');
+  assert.equal(Number(shown[2].replace(/,/g, '')), JOURNAL_BODY.length - shown[1].length);
+  assert.ok(Buffer.byteLength(body) <= 760, 'within the native page');
+  await h.tap();
+  await h.flush();
+  assert.equal(shares.length, 1);
+  assert.deepEqual({ ...shares[0], sendId: undefined }, { chatId: 'fixture-0', readerId: 'doc-journal', text: `${JOURNAL_HEAD}\n\n${JOURNAL_BODY}\n\n${SHARE_FOOTER}`, sendId: undefined });
+  assert.ok(readerOpen(h));
+});
+
+test('Send to a chat: over the chat\'s cap the glasses review shows the short message and the attached .txt; the send carries attach', async () => {
+  const { h, shares } = await shareHarness({ article: JOURNAL, storage: { 'phone-share-footer': 'off' } });
+  await h.pickRow(1);
+  await h.menu(1122);
+  await h.flush();
+  await h.pickRow(3); // Sample group 2, Telegram: 4,096 bytes
+  await h.flush();
+  const short = `${JOURNAL_HEAD}\n\nThe full text is attached as a file.`;
+  assert.equal(voiceBody(h), `To: Sample group 2 [Telegram]\n\n${short}\n\nAttached: Field journal.txt (5.4 kB)`);
+  await h.tap();
+  await h.flush();
+  assert.deepEqual({ ...shares[0], sendId: undefined }, { chatId: 'fixture-1', readerId: 'doc-journal', text: short, sendId: undefined, attach: true });
+  // A chat whose row sends no cap (an older bridge's list): 4,000 bytes, so also the .txt.
+  await h.menu(1122);
+  await h.flush();
+  await h.pickRow(4); // Sample group 3, WhatsApp, no shareLimit
+  await h.flush();
+  assert.match(voiceBody(h), /The full text is attached as a file\.\n\nAttached: Field journal\.txt/);
+});
+
+test('Send to a chat: a web article\'s review in the menu font is the same text on tile pages', async () => {
+  const { h, shares } = await shareHarness({ article: JOURNAL, storage: { 'list-text': 'terminus' } });
+  await h.pickRow(1);
+  await h.menu(1122);
+  await h.flush();
+  await h.pickRow(2);
+  await h.flush();
+  const chat = { title: 'Sample group 1', network: 'Signal', shareLimit: { text: 65_536, caption: 65_536 } };
+  const source = { ok: true, id: 'doc-journal', title: 'Field journal', url: 'https://example.org/field-journal?gift=1', ...JOURNAL };
+  const text = chatShareExports.chatShareGlassesReview(chat, chatShareExports.chatShareMessage(source, chat, true));
+  const layout = fineExports.fineLayout('terminus');
+  const pages = textExports.readerPages(text, fineExports.fineMeasure('terminus'), layout.textWidth, layout.rows, Infinity);
+  const expected = fineExports.renderFineScreen(pages[0], 'terminus',
+    { left: 'Tap: send · Double tap: cancel', right: pages.length > 1 ? `Pg1/${pages.length}` : '' }, 15);
+  assert.ok(pages.length >= 1);
+  assert.deepEqual(h.images.slice(-4).map(image => Array.from(image.imageData)), Array.from(expected, tile => Array.from(tile)));
+  await h.tap();
+  await h.flush();
+  assert.equal(shares[0].text, `${JOURNAL_HEAD}\n\n${JOURNAL_BODY}\n\n${SHARE_FOOTER}`);
 });

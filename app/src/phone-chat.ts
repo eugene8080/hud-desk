@@ -19,13 +19,16 @@ import { newSendId } from './compose';
 // The bridge's largest page (beeper.mjs MAX_PAGE_SIZE).
 export const PHONE_CHAT_PAGE = 40;
 
+// What one review shows and its send carries: the message exactly as it goes (empty for the picture), the
+// file the bridge attaches, and attach (2026-12-02): a web article's text goes as its .txt.
+export type ChatReview = { message: string; file?: { name: string; size: number }; attach?: boolean };
 export type SendToChat = {
   // A page of the recent chats, newest first, every network.
   chats(page: number): Promise<ChatPage>;
-  // What goes with the message: its text (empty for the picture) and the file the bridge attaches.
-  what(): Promise<{ message: string; file?: { name: string; size: number } }>;
-  // One send to the chat under the review's send id.
-  send(chat: ChatItem, sendId: string): Promise<void>;
+  // What goes to this chat (2026-12-02: per chat, as a web article's message depends on the chat's cap).
+  what(chat: ChatItem): Promise<ChatReview>;
+  // One send to the chat under the review's send id, carrying what that review showed.
+  send(chat: ChatItem, sendId: string, reviewed: ChatReview): Promise<void>;
   // How it ended, for the diagnostic line: sent, or a send that failed.
   done(result: 'chat' | 'chat-failed'): void;
   // Cancel (and Close after a send): the host takes the view away.
@@ -122,8 +125,8 @@ export function sendToChatView(options: SendToChat): HTMLElement {
   // ---- Step 2: the review ----
   async function review(chat: ChatItem) {
     status.textContent = t('sharePreparing');
-    let what: Awaited<ReturnType<SendToChat['what']>>;
-    try { what = await options.what(); }
+    let what: ChatReview;
+    try { what = await options.what(chat); }
     catch (e) { status.textContent = chatShareError((e as Error).message); return; }
     const sendId = newSendId();
     let sending = false, sent = false;
@@ -147,7 +150,7 @@ export function sendToChatView(options: SendToChat): HTMLElement {
       send.disabled = other.disabled = true;
       note.textContent = t('sending');
       try {
-        await options.send(chat, sendId);
+        await options.send(chat, sendId, what);
         sent = true;
         note.textContent = t('shareSentTo', chatTarget(chat));
         send.hidden = other.hidden = true;

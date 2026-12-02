@@ -8,6 +8,7 @@ import { chatHtmlToText } from './chat-text.mjs';
 import { createChatSpeech, MAX_ASSET_BYTES } from './chat-voice.mjs';
 import { DEFAULT_TRANSLATION_MODEL, localModelName, translateEnglish, translationAvailable } from './chat-translate.mjs';
 import { exportFileName, isPng, MAX_EXPORT_IMAGE_BYTES } from './reader-export.mjs';
+import { MAX_SHARE_TEXT_BYTES, shareLimits, utf8Length } from '../app/src/chat-article.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const ORIGIN = 'http://127.0.0.1:23373';
@@ -63,9 +64,11 @@ const assetURL = value => typeof value === 'string' && value.length <= 4096 &&
 // first, POST /v1/assets/upload/base64 { content, fileName, mimeType } -> { uploadID, ..., error? }, then
 // sent with the message, POST /v1/chats/{chatID}/messages { text?, attachment: { uploadID, fileName,
 // mimeType } } -> { chatID, pendingMessageID }. One attachment per message. These two shapes are the
-// whole growth of the allowlist, and the bridge uploads only the three types below.
+// whole growth of the allowlist, and the bridge uploads only the types below. text/plain (2026-12-02,
+// task share-article-text): a web article too long for one message goes as a .txt file, which a phone
+// opens with its own text viewer (a .md needs a Markdown app on Android).
 const uploadPath = '/v1/assets/upload/base64';
-export const SHARE_TYPES = new Set(['application/pdf', 'text/markdown', 'image/png']);
+export const SHARE_TYPES = new Set(['application/pdf', 'text/markdown', 'text/plain', 'image/png']);
 // A Reader file is at most 50 MB (reader-folder.mjs MAX_FILE_BYTES); base64 writes 4 characters per 3 bytes.
 export const MAX_SHARE_FILE_BYTES = 50 * 1024 * 1024;
 const MAX_UPLOAD_CHARS = Math.ceil(MAX_SHARE_FILE_BYTES / 3) * 4;
@@ -76,8 +79,20 @@ const shareFileName = value => typeof value === 'string' && value.length > 0 && 
 // Beeper's upload id: an opaque string. Only its shape is checked: it goes in a JSON body, never a path.
 const uploadId = value => typeof value === 'string' && value.length > 0 && value.length <= 512 &&
   !/[\u0000-\u001f\u007f]/u.test(value) && value.isWellFormed();
-// The longest message text a share sends (a title, its link and the HUD Desk line fit with room to spare).
-export const MAX_SHARE_TEXT = 4000;
+// The longest message text a share ever sends, in UTF-8 bytes (app/src/chat-article.mjs: the largest
+// network cap). Each chat's own cap (chatLimits below) is checked when the share runs.
+export { MAX_SHARE_TEXT_BYTES };
+// The largest POST /api/chat/share body the bridge reads (bridge/server.mjs; every other chat route
+// reads 64 KB). The app sends JSON.stringify({ chatId, readerId, text, sendId, attach? }) as UTF-8. For
+// a text share() accepts (well-formed, at most MAX_SHARE_TEXT_BYTES UTF-8 bytes) JSON.stringify writes
+// at most 6 bytes per byte of text: a C0 control other than \b \t \n \f \r becomes \u00XX (1 byte to
+// 6; a Reader text file can hold one); \b \t \n \f \r, '"' and '\' become 2 bytes; everything else is
+// copied (U+2028/U+2029 are not escaped, and a well-formed string has no lone surrogate to escape).
+// So the text's JSON is at most 6 * 65,536 + 2 bytes. The rest gets 16 KB: the keys, a chat id of at
+// most 1,024 UTF-16 units (validId; at most 6 bytes each escaped, 6 KB), a send id of at most 64, a
+// Reader id (16 characters from the app). A body past this cannot hold a text share() would accept,
+// so it answers as one: 'too long for this chat' (413).
+export const MAX_SHARE_BODY_BYTES = 6 * MAX_SHARE_TEXT_BYTES + 16 * 1024;
 const sameKeys = (value, keys) => !!value && typeof value === 'object' && !Array.isArray(value) &&
   Reflect.ownKeys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
 // A send id from the app (compose.ts newSendId), as mail's (mail-compose.mjs).
@@ -112,7 +127,7 @@ function permitted(method, path, body, query) {
       }
       // A message with one uploaded file (2026-12-02); its text is optional.
       if (method === 'POST' && (sameKeys(body, ['attachment']) ||
-          (sameKeys(body, ['text', 'attachment']) && text(body.text) && body.text.length <= MAX_SHARE_TEXT))) {
+          (sameKeys(body, ['text', 'attachment']) && text(body.text) && utf8Length(body.text) <= MAX_SHARE_TEXT_BYTES))) {
         const { attachment } = body;
         if (sameKeys(attachment, ['uploadID', 'fileName', 'mimeType']) && uploadId(attachment.uploadID) &&
             shareFileName(attachment.fileName) && SHARE_TYPES.has(attachment.mimeType)) {
@@ -283,6 +298,18 @@ function snapshot(load, refreshMs) {
   };
 }
 
+// Beeper's own caps for a chat (Chat.capabilities in the local spec 5.0.0: maxTextLength, and
+// attachments['m.file'].maxCaptionLength): only those two numbers are kept, and only when Beeper sends
+// them (on 2026-12-02 its accounts carried no capabilities; app/src/chat-article.mjs shareLimits then
+// falls back to its network table).
+function shareCapabilities(capabilities) {
+  const whole = value => Number.isSafeInteger(value) && value > 0 ? value : undefined;
+  const maxTextLength = whole(capabilities?.maxTextLength);
+  const maxCaptionLength = whole(capabilities?.attachments?.['m.file']?.maxCaptionLength);
+  if (!maxTextLength && !maxCaptionLength) return undefined;
+  return { ...(maxTextLength && { maxTextLength }), ...(maxCaptionLength && { attachments: { 'm.file': { maxCaptionLength } } }) };
+}
+
 export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech = createChatSpeech(config.speech), ollamaTransport, imaging } = {}) {
   const request = createBeeperClient(config.tokenFile, clientOptions);
   const transcripts = new Map(), transcribing = new Map(), translations = new Map(), translating = new Map();
@@ -316,7 +343,7 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
           id: item.id, title: text(item.title), date: date(item.lastActivity) || date(item.preview?.timestamp),
           unread: Number(item.unreadCount) > 0 || item.isMarkedUnread === true, unreadCount: unreadCount(item.unreadCount),
           readOnly: item.isReadOnly === true, account: item.accountID, network: text(item.network),
-          previewPdf: previewHasPdf(item.preview),
+          previewPdf: previewHasPdf(item.preview), capabilities: shareCapabilities(item.capabilities),
         });
       }
       if (!page.hasMore || closed) break;
@@ -341,16 +368,31 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
   }
   const badRequest = () => new BeeperError('bad request', 400);
 
+  // How long a share's text may be in this chat ({ text, caption } in UTF-8 bytes; app/src/chat-article.mjs
+  // shareLimits): Beeper's figure for the chat, else its network's, else the conservative default. The
+  // chat list sends it with each chat (shareLimit) and share() checks it, so the review on the phone or
+  // the glasses and the send use the same figure. A chat not in the list read so far: the default.
+  function chatLimits(chatId) {
+    let cached, catalog;
+    try { cached = chats.read(undefined)?.items.get(chatId); } catch { /* not read yet */ }
+    try { catalog = accounts.read(new Map()); } catch { catalog = new Map(); }
+    return shareLimits({ network: cached ? catalog.get(cached.account) ?? cached.network : '', capabilities: cached?.capabilities });
+  }
+
   // Send to a chat (2026-12-02): one message to the chosen chat, its text and at most one file (file:
   // () -> { name, mimeType, bytes } | null, read only when the send runs). At most once per sendId: a
   // repeat (a double tap, a retry after a dropped answer) returns the first result and sends nothing,
   // as mail does. A send that Beeper refused may be tried again with the same id. One whose message
   // request got no answer (the network or a timeout) may have arrived: it is never sent again under
   // that id, and its error says so ('delivery uncertain'). No title, text or chat name is logged.
+  // The text's length (2026-12-02): at most the chat's cap (chatLimits; its caption cap when a file goes
+  // with it), else 'too long for this chat' (413) and nothing is sent; never more than
+  // MAX_SHARE_TEXT_BYTES on any chat (refused the same way, before the send id is remembered).
   const shares = new Map();
   function share({ chatId, sendId, text: message, file = null }) {
     if (!validId(chatId) || typeof sendId !== 'string' || !SEND_ID.test(sendId) || typeof message !== 'string' ||
-        message.length > MAX_SHARE_TEXT || (file !== null && typeof file !== 'function')) throw badRequest();
+        !message.isWellFormed() || (file !== null && typeof file !== 'function')) throw badRequest();
+    if (utf8Length(message) > MAX_SHARE_TEXT_BYTES) throw new BeeperError('too long for this chat', 413);
     const remembered = shares.get(sendId);
     if (remembered) {
       if (remembered.chatId !== chatId) throw new BeeperError('send id used for another chat', 409);
@@ -364,6 +406,8 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
     const result = (async () => {
       const upload = file ? await file() : null;
       if (!upload && !text(message)) throw badRequest();
+      const limits = chatLimits(chatId);
+      if (utf8Length(message) > (upload ? limits.caption : limits.text)) throw new BeeperError('too long for this chat', 413);
       let attachment;
       if (upload) {
         const { name, mimeType, bytes } = upload;
@@ -429,8 +473,11 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
         // hasPdf (2026-11-30): 'recent' = the chat's last message (Beeper's preview, part of every chat
         // list read) or the message batch the bridge last read for it (when it was opened), kept until
         // that chat is read again. A list poll never reads a chat's history.
-        items: matches.slice(start, end).map(({ id, title, date, unread, unreadCount, readOnly, account, network, previewPdf }) =>
+        // shareLimit (2026-12-02): how long a shared text may be in this chat (chatLimits), so the review
+        // on the phone or the glasses composes a message the send accepts.
+        items: matches.slice(start, end).map(({ id, title, date, unread, unreadCount, readOnly, account, network, previewPdf, capabilities }) =>
           ({ id, title, date, unread, unreadCount, readOnly, network: catalog.get(account) ?? network ?? '',
+            shareLimit: shareLimits({ network: catalog.get(account) ?? network, capabilities }),
             ...((previewPdf || pdfChats.get(id)) && { hasPdf: true }) })),
         unread: matches.filter(item => item.unread).length, hasMore: end < matches.length || (partial && start < matches.length),
         // Row 0's '1-8 of 56' (Eugene, 2026-11-30): the chats matching the network filter. Exact once

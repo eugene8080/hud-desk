@@ -5,6 +5,10 @@
 // /api/chat/share-image behind the token and the private-host gate, one send per sendId, and no title,
 // text or chat name in the log. Beeper is a stub transport: nothing is sent anywhere, and no real Beeper
 // API is called.
+// A web article's TEXT (2026-12-02, task share-article-text): the Reader's Markdown as chat text
+// (app/src/chat-article.mjs), each chat's cap (Beeper's figure, the network table, else 4,000; UTF-8
+// bytes), a text over the cap refused, and the article as a .txt (text/plain) when the app asks for it.
+// Invented example.org articles only.
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { mkdtempSync } from 'node:fs';
@@ -13,7 +17,8 @@ import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createBeeperClient, MAX_SHARE_TEXT } from '../bridge/beeper.mjs';
+import { createBeeperClient, MAX_SHARE_BODY_BYTES, MAX_SHARE_TEXT_BYTES } from '../bridge/beeper.mjs';
+import { articleChatText, articlePlainText, articleTextFile, DEFAULT_TEXT_CAP, shareLimits, utf8Length } from '../app/src/chat-article.mjs';
 import { createBridge } from '../bridge/server.mjs';
 import { articlePdf } from './pdf-fixture.mjs';
 import { ARTICLE_HTML, captureConsole, noEngines, until } from './reader-helpers.mjs';
@@ -32,12 +37,16 @@ function beeperStub() {
     { id: chatOf(0), title: 'Riverly', network: 'WhatsApp', accountID: 'acc-w', lastActivity: new Date().toISOString(), unreadCount: 0 },
     { id: chatOf(1), title: 'Harbour Office', network: 'Signal', accountID: 'acc-s', lastActivity: new Date(Date.now() - 60_000).toISOString(), unreadCount: 2 },
     { id: chatOf(2), title: 'Announcements', network: 'Signal', accountID: 'acc-s', lastActivity: new Date(Date.now() - 120_000).toISOString(), isReadOnly: true },
+    { id: chatOf(3), title: 'Allotment', network: 'Telegram', accountID: 'acc-t', lastActivity: new Date(Date.now() - 180_000).toISOString(),
+      capabilities: { maxTextLength: 700, attachments: { 'm.file': { maxCaptionLength: 260, mimeTypes: { '*/*': 2 } } }, formatting: { bold: 2 } } },
+    { id: chatOf(4), title: 'Lighthouse', accountID: 'acc-p', lastActivity: new Date(Date.now() - 240_000).toISOString() },
   ];
   const transport = async (url, options) => {
     const { pathname } = new URL(url);
     calls.push({ method: options.method, path: pathname });
     if (options.headers.authorization !== 'Bearer beeper-fixture') return Response.json({}, { status: 401 });
-    if (options.method === 'GET' && pathname === '/v1/accounts') return Response.json([{ network: 'WhatsApp', accountID: 'acc-w' }, { network: 'Signal', accountID: 'acc-s' }]);
+    if (options.method === 'GET' && pathname === '/v1/accounts') return Response.json([{ network: 'WhatsApp', accountID: 'acc-w' }, { network: 'Signal', accountID: 'acc-s' },
+      { network: 'Telegram', accountID: 'acc-t' }, { accountID: 'acc-p', bridge: { type: 'pigeongo' } }]);
     if (options.method === 'GET' && pathname === '/v1/chats') return Response.json({ items: rows, hasMore: false });
     if (options.method === 'POST' && pathname === '/v1/assets/upload/base64') {
       const body = JSON.parse(options.body);
@@ -106,7 +115,11 @@ test('Beeper allowlist: an upload of one of three types and a message with one a
   await client('POST', '/v1/assets/upload/base64', { body: upload });
   await client('POST', messages, { body: { text: 'Harbour survey', attachment } });
   await client('POST', messages, { body: { attachment: { ...attachment, mimeType: 'image/png', fileName: 'HUD Desk glasses.png' } } });
-  assert.deepEqual(seen.map(([path]) => path), ['/v1/assets/upload/base64', messages, messages]);
+  // A web article's .txt (2026-12-02): text/plain uploads and goes with a message; at the largest cap.
+  await client('POST', '/v1/assets/upload/base64', { body: { ...upload, fileName: 'Tidal gardens.txt', mimeType: 'text/plain' } });
+  await client('POST', messages, { body: { text: 'x'.repeat(MAX_SHARE_TEXT_BYTES), attachment: { ...attachment, fileName: 'Tidal gardens.txt', mimeType: 'text/plain' } } });
+  assert.deepEqual(seen.map(([path]) => path), ['/v1/assets/upload/base64', messages, messages, '/v1/assets/upload/base64', messages]);
+  seen.splice(3);
   assert.deepEqual(seen[1][1], { text: 'Harbour survey', attachment });
   assert.deepEqual(seen[2][1], { attachment: { ...attachment, mimeType: 'image/png', fileName: 'HUD Desk glasses.png' } });
   for (const [path, body] of [
@@ -125,7 +138,9 @@ test('Beeper allowlist: an upload of one of three types and a message with one a
     [messages, { text: 'x', attachment: { ...attachment, uploadID: 'bad\u0000id' } }],
     [messages, { text: 'x', attachment: { ...attachment, mimeType: 'video/mp4' } }],
     [messages, { text: ' ', attachment }],
-    [messages, { text: 'x'.repeat(MAX_SHARE_TEXT + 1), attachment }],
+    [messages, { text: 'x'.repeat(MAX_SHARE_TEXT_BYTES + 1), attachment }],
+    // Bytes, not characters: 32,769 two-byte letters are 65,538 bytes.
+    [messages, { text: '\u00e9'.repeat(MAX_SHARE_TEXT_BYTES / 2 + 1), attachment }],
     [messages, { text: 'x', attachment, replyToMessageID: 'm1' }],
     [messages, { attachment: [] }],
   ]) await assert.rejects(client('POST', path, { body }), { code: 'disallowed' }, JSON.stringify([path, Object.keys(body)]));
@@ -136,7 +151,14 @@ test('what a document carries: a web article its original link, a PDF its file, 
   const h = await serve(t);
   const docs = await documents(h);
   const article = (await h.call(`/api/reader/share?id=${docs.article}`)).data;
-  assert.deepEqual(article, { ok: true, id: docs.article, title: article.title, url: 'https://example.org/tidal-gardens?gift=SECRET' });
+  // Its text as a chat shows it (2026-12-02) and the .txt that goes instead over a chat's cap.
+  assert.deepEqual({ ...article, body: undefined, textFile: undefined },
+    { ok: true, id: docs.article, title: article.title, url: 'https://example.org/tidal-gardens?gift=SECRET', body: undefined, textFile: undefined });
+  assert.match(article.body, /Along the synthetic north coast/);
+  assert.doesNotMatch(article.body, /^#|\n#|!\[/, 'no Markdown heading marks and no pictures');
+  assert.equal(article.textFile.name, `${article.title}.txt`);
+  assert.equal(article.textFile.type, 'text/plain');
+  assert.ok(article.textFile.size > article.body.length / 2);
   assert.equal(article.file, undefined);
   const text = (await h.call(`/api/reader/share?id=${docs.text}`)).data;
   assert.equal(text.url, undefined);
@@ -188,10 +210,13 @@ test('POST /api/chat/share: a link goes as text; a PDF and a Markdown document a
     { chatId: chatOf(0), readerId: docs.article, text: 'x', sendId: 'og-share-0004', extra: 1 },
     { chatId: chatOf(0), readerId: docs.article, text: 'x' },
     { chatId: chatOf(0), readerId: docs.article, text: 'x', sendId: 'short' },
-    { chatId: chatOf(0), readerId: docs.article, text: 'x'.repeat(MAX_SHARE_TEXT + 1), sendId: 'og-share-0005' },
+    { chatId: chatOf(0), readerId: docs.article, text: 'x', sendId: 'og-share-0009', attach: false },
+    { chatId: chatOf(0), readerId: docs.article, text: 'x', sendId: 'og-share-0010', attach: 'yes' },
     { chatId: chatOf(0), readerId: docs.article, text: '   ', sendId: 'og-share-0006' },
     { chatId: 'a/b', readerId: docs.article, text: 'x', sendId: 'og-share-0007' },
   ]) assert.equal((await h.call('/api/chat/share', { method: 'POST', body })).status, 400, JSON.stringify(Object.keys(body)));
+  assert.deepEqual(await h.call('/api/chat/share', { method: 'POST', body: { chatId: chatOf(0), readerId: docs.article, text: 'x'.repeat(MAX_SHARE_TEXT_BYTES + 1), sendId: 'og-share-0005' } }),
+    { status: 413, data: { error: 'too long for this chat' } });
   assert.deepEqual((await h.call('/api/chat/share', { method: 'POST', body: { chatId: chatOf(0), readerId: '0000000000000000', text: 'x', sendId: 'og-share-0008' } })),
     { status: 404, data: { error: 'not found' } });
   assert.equal(h.stub.calls.filter(call => call.method === 'POST').length, h.stub.calls.slice(0, before).filter(call => call.method === 'POST').length);
@@ -257,4 +282,239 @@ test('the share routes sit behind the token and the private-host gate; capabilit
   const without = await serve(t, { beeper: false });
   assert.equal((await without.call('/api/capabilities')).data.chatShare, undefined);
   assert.equal((await without.call('/api/chat/share', { method: 'POST', body })).status, 404);
+});
+
+// ---- A web article's text (2026-12-02, task share-article-text) ------------------------------------
+
+test('chat text from the Reader Markdown: headings bold, links with their address, no pictures, tables and lists as lines', () => {
+  const markdown = [
+    '# Coastal cartography', '', 'By **Ines Okafor**, *2 December*', '', '![A chart](https://example.org/chart.png)', '',
+    'Charts show **depth** and _bearing_; 5 * 3 * 2 stays. See [the survey](https://example.org/survey), [https://example.org/a](https://example.org/a) or <https://example.org/b>.',
+    '', '## Tools', '', '- Compass, ~~brass~~ steel', '- Lead line', '  1. marked in fathoms', '',
+    '| Tool | Use |', '| --- | --- |', '| Compass | Bearing |', '| Lead line |  |', '', '---', '', '> Measure twice.', '',
+    '```', 'depth = *raw* [x](y)', '```', '', 'Run `plot --all` daily.', '',
+  ].join('\n');
+  const chat = articleChatText(markdown, { title: 'Coastal  cartography' });
+  assert.equal(chat, [
+    'By **Ines Okafor**, *2 December*', '',
+    'Charts show **depth** and _bearing_; 5 * 3 * 2 stays. See the survey (https://example.org/survey), https://example.org/a or https://example.org/b.',
+    '', '**Tools**', '', '- Compass, ~~brass~~ steel', '- Lead line', '  1. marked in fathoms', '',
+    'Tool · Use', 'Compass · Bearing', 'Lead line', '', '> Measure twice.', '', '```', 'depth = *raw* [x](y)', '```', '', 'Run `plot --all` daily.',
+  ].join('\n'), 'the title heading goes (the message starts with the title); a heading that is not the title stays, bold');
+  const plain = articlePlainText(markdown, { title: 'Coastal cartography' });
+  assert.equal(plain, [
+    'By Ines Okafor, 2 December', '',
+    'Charts show depth and bearing; 5 * 3 * 2 stays. See the survey (https://example.org/survey), https://example.org/a or https://example.org/b.',
+    '', 'Tools', '', '- Compass, brass steel', '- Lead line', '  1. marked in fathoms', '',
+    'Tool · Use', 'Compass · Bearing', 'Lead line', '', '> Measure twice.', '', 'depth = *raw* [x](y)', '', 'Run plot --all daily.',
+  ].join('\n'));
+  assert.equal(articleTextFile({ title: 'Coastal cartography', url: 'https://example.org/charts', markdown }),
+    `Coastal cartography\nhttps://example.org/charts\n\n${plain}\n`);
+  // A heading that is not first, or a first heading that is not the title, stays.
+  assert.match(articleChatText('Intro line\n\n# Coastal cartography', { title: 'Coastal cartography' }), /\*\*Coastal cartography\*\*/);
+  assert.equal(articleChatText('## **Bold** heading\nText', { title: 'Other' }), '**Bold heading**\n\nText', 'no nested bold marks');
+  assert.equal(articleChatText('![only a picture](https://example.org/p.png)', { title: 'x' }), '');
+  assert.equal(articleChatText('', { title: 'x' }), '');
+  assert.equal(articleChatText('A [section](#part-2) link', {}), 'A section link', 'a link within the page keeps its words');
+  assert.equal(articleChatText('Para one\r\n\r\n\r\n\r\nPara two', {}), 'Para one\n\nPara two', 'at most one blank line');
+});
+
+test('each chat\'s cap: Beeper\'s own figure first, then the network table, else 4,000; in UTF-8 bytes', () => {
+  assert.deepEqual(shareLimits({ network: 'WhatsApp' }), { text: 65_536, caption: 65_536 });
+  assert.deepEqual(shareLimits({ network: 'Signal' }), { text: 65_536, caption: 65_536 });
+  assert.deepEqual(shareLimits({ network: 'Telegram' }), { text: 4_096, caption: 1_024 });
+  assert.deepEqual(shareLimits({ network: 'Discord' }), { text: 2_000, caption: 2_000 });
+  assert.deepEqual(shareLimits({ network: 'discordgo' }), { text: 2_000, caption: 2_000 }, 'a bridge type names it too');
+  assert.deepEqual(shareLimits({ network: 'Slack' }), { text: 40_000, caption: 40_000 });
+  assert.deepEqual(shareLimits({ network: 'Instagram' }), { text: 20_000, caption: 20_000 });
+  assert.deepEqual(shareLimits({ network: 'Facebook Messenger' }), { text: 20_000, caption: 20_000 });
+  assert.deepEqual(shareLimits({ network: 'Twitter/X' }), { text: 10_000, caption: 10_000 });
+  assert.deepEqual(shareLimits({ network: 'LinkedIn' }), { text: 8_000, caption: 8_000 });
+  assert.deepEqual(shareLimits({ network: 'Beeper' }), { text: 24_000, caption: 24_000 });
+  for (const unknown of ['iMessage', 'Google Messages', 'Pigeon Post', '', undefined]) {
+    assert.deepEqual(shareLimits({ network: unknown }), { text: DEFAULT_TEXT_CAP, caption: DEFAULT_TEXT_CAP }, String(unknown));
+  }
+  assert.equal(DEFAULT_TEXT_CAP, 4000);
+  assert.deepEqual(shareLimits({ network: 'Telegram', capabilities: { maxTextLength: 700, attachments: { 'm.file': { maxCaptionLength: 260 } } } }), { text: 700, caption: 260 });
+  assert.deepEqual(shareLimits({ network: 'Pigeon Post', capabilities: { maxTextLength: 900 } }), { text: 900, caption: 900 });
+  assert.deepEqual(shareLimits({ network: 'WhatsApp', capabilities: { maxTextLength: 10 ** 7 } }), { text: MAX_SHARE_TEXT_BYTES, caption: MAX_SHARE_TEXT_BYTES }, 'never above the allowlist ceiling');
+  assert.deepEqual(shareLimits({ network: 'Telegram', capabilities: { maxTextLength: -1, attachments: { 'm.file': { maxCaptionLength: 'x' } } } }), { text: 4_096, caption: 1_024 }, 'nonsense from Beeper is ignored');
+  assert.equal(utf8Length('aé中🙂'), 1 + 2 + 3 + 4);
+});
+
+test('the chat list sends each chat\'s cap (shareLimit)', async t => {
+  const h = await serve(t);
+  const { items } = (await h.call('/api/chat/list?page=0&size=10')).data;
+  const limit = id => items.find(item => item.id === id)?.shareLimit;
+  assert.deepEqual(limit(chatOf(0)), { text: 65_536, caption: 65_536 }, 'WhatsApp');
+  assert.deepEqual(limit(chatOf(1)), { text: 65_536, caption: 65_536 }, 'Signal');
+  assert.deepEqual(limit(chatOf(3)), { text: 700, caption: 260 }, 'Beeper\'s figure for this Telegram chat');
+  assert.deepEqual(limit(chatOf(4)), { text: 4000, caption: 4000 }, 'a network the table does not know');
+});
+
+// The message the app composes for a web article (app/src/chat-share.ts chatShareMessage): title, link,
+// the text, the HUD Desk line.
+const FOOTER = 'Converted on Even G2 with HUD Desk · https://eugene8080.github.io/hud-desk/';
+const fullMessage = (source, footer = true) => [`${source.title}\n${source.url}`, source.body, footer ? FOOTER : ''].filter(Boolean).join('\n\n');
+
+test('POST /api/chat/share: a web article\'s whole text in one message within the chat\'s cap; over it refused, nothing sent', async t => {
+  const h = await serve(t);
+  const log = captureConsole(t);
+  const docs = await documents(h);
+  await h.call('/api/chat/list?page=0&size=10');
+  const source = (await h.call(`/api/reader/share?id=${docs.article}`)).data;
+  const text = fullMessage(source);
+  assert.ok(utf8Length(text) > 700 && utf8Length(text) < 4000, String(utf8Length(text)));
+  // WhatsApp: the text as reviewed, nothing uploaded.
+  assert.deepEqual(await h.call('/api/chat/share', { method: 'POST', body: { chatId: chatOf(0), readerId: docs.article, text, sendId: 'og-text-0001' } }), { status: 200, data: { ok: true } });
+  assert.deepEqual(h.stub.messages, [{ chatId: chatOf(0), body: { text } }]);
+  assert.deepEqual(h.stub.uploads, []);
+  // The footer off: still exactly what was sent for review.
+  const bare = fullMessage(source, false);
+  await h.call('/api/chat/share', { method: 'POST', body: { chatId: chatOf(1), readerId: docs.article, text: bare, sendId: 'og-text-0002' } });
+  assert.deepEqual(h.stub.messages.at(-1), { chatId: chatOf(1), body: { text: bare } });
+  // The Telegram chat takes 700 bytes: refused before anything reaches Beeper, and the same send id may
+  // be used again (nothing was sent).
+  const posts = () => h.stub.calls.filter(call => call.method === 'POST').length;
+  const before = posts();
+  assert.deepEqual(await h.call('/api/chat/share', { method: 'POST', body: { chatId: chatOf(3), readerId: docs.article, text, sendId: 'og-text-0003' } }),
+    { status: 413, data: { error: 'too long for this chat' } });
+  assert.equal(posts(), before);
+  // A chat the bridge has not read yet, or of an unknown network: 4,000 bytes.
+  const long = `${source.title}\n${source.url}\n\n${'word '.repeat(900)}`;
+  assert.ok(utf8Length(long) > 4000);
+  assert.equal((await h.call('/api/chat/share', { method: 'POST', body: { chatId: chatOf(4), readerId: docs.article, text: long, sendId: 'og-text-0004' } })).status, 413);
+  assert.equal((await h.call('/api/chat/share', { method: 'POST', body: { chatId: '!unknown:example.test', readerId: docs.article, text: long, sendId: 'og-text-0005' } })).status, 413);
+  assert.equal((await h.call('/api/chat/share', { method: 'POST', body: { chatId: chatOf(0), readerId: docs.article, text: long, sendId: 'og-text-0006' } })).status, 200, 'WhatsApp takes it');
+  assert.equal(posts(), before + 1);
+  for (const secret of ['Tidal', 'synthetic', 'SECRET', 'example.org']) assert.equal(log.join('\n').includes(secret), false, secret);
+});
+
+test('POST /api/chat/share attach: the article as a .txt with a short message; the caption cap; once per send id; never for a PDF', async t => {
+  const h = await serve(t);
+  const docs = await documents(h);
+  await h.call('/api/chat/list?page=0&size=10');
+  const source = (await h.call(`/api/reader/share?id=${docs.article}`)).data;
+  const short = `${source.title}\n${source.url}\n\nThe full text is attached as a file.\n\n${FOOTER}`;
+  const body = { chatId: chatOf(3), readerId: docs.article, text: short, sendId: 'og-file-0001', attach: true };
+  assert.deepEqual(await h.call('/api/chat/share', { method: 'POST', body }), { status: 200, data: { ok: true } });
+  assert.equal(h.stub.uploads.length, 1);
+  assert.deepEqual({ ...h.stub.uploads[0], content: undefined }, { content: undefined, fileName: source.textFile.name, mimeType: 'text/plain' });
+  const file = Buffer.from(h.stub.uploads[0].content, 'base64').toString('utf8');
+  const stored = (await h.call(`/api/reader/doc?id=${docs.article}`)).data.text;
+  assert.equal(file, articleTextFile({ title: source.title, url: source.url, markdown: stored }));
+  assert.equal(Buffer.byteLength(file), source.textFile.size, 'the size the review named');
+  assert.ok(file.startsWith(`${source.title}\n${source.url}\n\n`));
+  assert.doesNotMatch(file, /\*\*|^#/m, 'plain text: no marks');
+  assert.deepEqual(h.stub.messages, [{ chatId: chatOf(3), body: { text: short,
+    attachment: { uploadID: 'upload-1', fileName: source.textFile.name, mimeType: 'text/plain' } } }]);
+  // The same send id again: the first answer; nothing uploaded or sent.
+  assert.deepEqual((await h.call('/api/chat/share', { method: 'POST', body })).data, { ok: true });
+  assert.equal(h.stub.uploads.length, 1);
+  assert.equal(h.stub.messages.length, 1);
+  // Text with a file is a caption: this chat takes 260 bytes of it.
+  const wordy = `${source.title}\n${source.url}\n\n${'note '.repeat(60)}`;
+  assert.ok(utf8Length(wordy) > 260 && utf8Length(wordy) < 700);
+  assert.deepEqual(await h.call('/api/chat/share', { method: 'POST', body: { ...body, text: wordy, sendId: 'og-file-0002' } }),
+    { status: 413, data: { error: 'too long for this chat' } });
+  // A PDF has no article text to attach; a pasted text neither (it attaches its Markdown without attach).
+  for (const readerId of [docs.pdf, docs.text]) {
+    assert.deepEqual(await h.call('/api/chat/share', { method: 'POST', body: { ...body, readerId, text: 'Harbour survey', sendId: `og-file-${readerId.slice(0, 4)}` } }),
+      { status: 409, data: { error: 'nothing to share' } });
+  }
+  assert.equal(h.stub.uploads.length, 1, 'only the first .txt was uploaded');
+});
+
+test('non-link documents keep 1.0.154: a PDF and pasted text attach their file with the title as text', async t => {
+  const h = await serve(t);
+  const docs = await documents(h);
+  for (const [readerId, name, type] of [[docs.pdf, 'Harbour survey.pdf', 'application/pdf'], [docs.text, 'Packing list.md', 'text/markdown']]) {
+    const source = (await h.call(`/api/reader/share?id=${readerId}`)).data;
+    assert.equal(source.body, undefined);
+    assert.equal(source.textFile, undefined);
+    assert.equal(source.file.name, name);
+    await h.call('/api/chat/share', { method: 'POST', body: { chatId: chatOf(0), readerId, text: source.title, sendId: `og-keep-${readerId.slice(0, 6)}` } });
+    assert.equal(h.stub.uploads.at(-1).mimeType, type);
+    assert.deepEqual(h.stub.messages.at(-1).body.text, source.title);
+  }
+});
+
+// ---- The share body (2026-12-02, review of 72a9e47) ----------------------------------------------------
+// POST /api/chat/share reads up to MAX_SHARE_BODY_BYTES: a text of 65,536 UTF-8 bytes (WhatsApp, Signal) is
+// longer than that as JSON (a newline or a quote is 2 bytes there), and every other chat route keeps its
+// 64 KB read. Through the real server routing with the stub Beeper.
+
+// A body sent without Content-Length (chunked), so only the bridge's own read limit can stop it.
+function chunked(server, path, data) {
+  return new Promise((resolve, reject) => {
+    const req = httpRequest({ host: '127.0.0.1', port: server.address().port, path, method: 'POST', agent: false, headers: {
+      host: 'device.example.test', authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json', 'transfer-encoding': 'chunked',
+    } }, res => {
+      const chunks = [];
+      res.on('data', chunk => chunks.push(chunk));
+      res.on('end', () => { let json = null; try { json = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch {} resolve({ status: res.statusCode, data: json }); });
+    });
+    // The bridge may answer and close before it has read everything: the answer is what counts.
+    req.on('error', error => (error.code === 'ECONNRESET' || error.code === 'EPIPE' ? resolve({ status: 'reset' }) : reject(error)));
+    for (let at = 0; at < data.length; at += 64 * 1024) req.write(data.subarray(at, at + 64 * 1024));
+    req.end();
+  });
+}
+
+test('POST /api/chat/share: a 65,536-byte WhatsApp text full of newlines and quotes is read and sent once; 65,537 bytes is 413 and reaches no Beeper', async t => {
+  const h = await serve(t);
+  const docs = await documents(h);
+  await h.call('/api/chat/list?page=0&size=10');
+  const posts = () => h.stub.calls.filter(call => call.method === 'POST').length;
+  // Exactly 65,536 UTF-8 bytes: the title and link, then quoted lines, each newline and quote 2 bytes as JSON.
+  const line = '"Plant at low tide," the volunteer said. "Mark each bed with a stone." Café notes.\n';
+  let text = 'Tidal gardens\nhttps://example.org/tidal-gardens\n\n';
+  while (utf8Length(text) + utf8Length(line) <= MAX_SHARE_TEXT_BYTES) text += line;
+  text += '"'.repeat(MAX_SHARE_TEXT_BYTES - utf8Length(text));
+  assert.equal(utf8Length(text), MAX_SHARE_TEXT_BYTES);
+  const body = { chatId: chatOf(0), readerId: docs.article, text, sendId: 'og-wide-0001' };
+  const json = Buffer.byteLength(JSON.stringify(body));
+  assert.ok(json > 64 * 1024 && json < MAX_SHARE_BODY_BYTES, String(json));
+  const before = posts();
+  assert.deepEqual(await h.call('/api/chat/share', { method: 'POST', body }), { status: 200, data: { ok: true } });
+  assert.deepEqual(h.stub.messages.at(-1), { chatId: chatOf(0), body: { text } }, 'the text as reviewed, byte for byte');
+  // Once: the same send id again answers the first result and sends nothing.
+  assert.deepEqual(await h.call('/api/chat/share', { method: 'POST', body }), { status: 200, data: { ok: true } });
+  assert.equal(posts(), before + 1);
+  assert.equal(h.stub.messages.length, 1);
+
+  // One byte more: refused by share() as too long, before Beeper; the send id stays free.
+  const over = { ...body, text: `${text}x`, sendId: 'og-wide-0002' };
+  assert.equal(utf8Length(over.text), MAX_SHARE_TEXT_BYTES + 1);
+  assert.deepEqual(await h.call('/api/chat/share', { method: 'POST', body: over }), { status: 413, data: { error: 'too long for this chat' } });
+  assert.equal(posts(), before + 1, 'nothing reached Beeper');
+
+  // The worst escaping: 65,536 C0 controls (6 bytes each as JSON) still fit the read limit, and share()
+  // decides (here the WhatsApp text is all controls, which Beeper is sent as it is).
+  const controls = { ...body, text: `T\n${'\u0001'.repeat(MAX_SHARE_TEXT_BYTES - 2)}`, sendId: 'og-wide-0003' };
+  assert.ok(Buffer.byteLength(JSON.stringify(controls)) <= MAX_SHARE_BODY_BYTES);
+  assert.equal((await h.call('/api/chat/share', { method: 'POST', body: controls })).status, 200);
+  assert.equal(posts(), before + 2);
+
+  // A body past the read limit: announced (refused unread) or chunked (refused at the limit), both 413.
+  const huge = Buffer.from(JSON.stringify({ ...body, text: 'x'.repeat(MAX_SHARE_BODY_BYTES), sendId: 'og-wide-0004' }));
+  assert.deepEqual(await h.call('/api/chat/share', { method: 'POST', raw: huge, type: 'application/json' }).catch(() => ({ status: 'reset' })),
+    { status: 413, data: { error: 'too long for this chat' } });
+  const streamed = await chunked(h.server, '/api/chat/share', huge);
+  assert.ok(streamed.status === 413 || streamed.status === 'reset', JSON.stringify(streamed));
+  if (streamed.status === 413) assert.deepEqual(streamed.data, { error: 'too long for this chat' });
+  assert.equal(posts(), before + 2, 'nothing reached Beeper');
+});
+
+test('every other chat route keeps its 64 KB body: a 65 KB reply is refused and reaches no Beeper', async t => {
+  const h = await serve(t);
+  await h.call('/api/chat/list?page=0&size=10');
+  const posts = () => h.stub.calls.filter(call => call.method === 'POST').length;
+  const before = posts();
+  const reply = { chatId: chatOf(0), text: 'x'.repeat(65 * 1024) };
+  assert.deepEqual(await h.call('/api/chat/send', { method: 'POST', body: reply }), { status: 400, data: { error: 'bad request' } });
+  assert.deepEqual(await chunked(h.server, '/api/chat/send', Buffer.from(JSON.stringify(reply))), { status: 400, data: { error: 'bad request' } });
+  // A reply within 64 KB still goes.
+  assert.deepEqual(await h.call('/api/chat/send', { method: 'POST', body: { chatId: chatOf(0), text: 'Low tide at six.' } }), { status: 200, data: { ok: true } });
+  assert.equal(posts(), before + 1);
 });

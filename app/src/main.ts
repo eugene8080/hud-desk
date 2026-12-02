@@ -34,7 +34,7 @@ import { emptyMirror, isBlank, mirrorBridge } from './glasses-mirror';
 import { createGlassesStrip, type Scene } from './glasses-strip';
 import { canvasPng, drawGlassesShot, shotName, type ShotCanvas } from './glasses-shot';
 import { PRIVATE_MODULES, SHARE_FOOTER_KEY } from './share';
-import { chatShareError, chatShareReview, chatShareText } from './chat-share';
+import { chatShareError, chatShareGlassesReview, chatShareMessage } from './chat-share';
 import officeScene from './scenes/office.svg';
 import cafeScene from './scenes/cafe.svg';
 import streetScene from './scenes/street.svg';
@@ -2517,9 +2517,12 @@ async function reviewChatShare(state: ChatShare, target: ChatItem) {
   }
   if (chatShare !== state || current !== owner) return;
   // The HUD Desk line follows the phone's share switch ('phone-share-footer', on by default): it is part of
-  // the text on this page, and nothing is added after it.
-  const message = chatShareText(source, phonePrefs.get(SHARE_FOOTER_KEY) !== 'off');
-  const shown = chatShareReview(target, message, source.file);
+  // the text on this page, and nothing is added after it. A web article's text (2026-12-02): the page
+  // shows its first lines and how many characters more go (chatShareGlassesReview); over the chat's cap
+  // the message says the text is attached and the page names the .txt.
+  const composed = chatShareMessage(source, target, phonePrefs.get(SHARE_FOOTER_KEY) !== 'off');
+  const message = composed.text;
+  const shown = chatShareGlassesReview(target, composed);
   const review = { sendId: newSendId(), sending: false, note: '', uncertain: false };
   const hint = () => tr(review.sending ? 'sending' : review.uncertain ? 'shareBackHint' : review.note ? 'shareRetryHint' : 'shareReviewHint');
   // A failure's reason goes first: the page shows its top, and a long message must not push the reason off it.
@@ -2535,7 +2538,7 @@ async function reviewChatShare(state: ChatShare, target: ChatItem) {
     review.note = '';
     await redrawSharePage(screen, body(), hint());
     try {
-      await api.chat.share(target.id, state.item.id, message, review.sendId);
+      await api.chat.share(target.id, state.item.id, message, review.sendId, composed.attach);
     } catch (e) {
       review.sending = false;
       const reason = (e as Error).message;
@@ -5119,9 +5122,9 @@ async function main() {
     chatShareOffered: () => canSendToChat(),
     recentChats: page => api.chat.list([], page, PHONE_CHAT_PAGE),
     shareSource: id => api.reader.share(id),
-    sendDocToChat: async (target, readerId, text, sendId) => {
+    sendDocToChat: async (target, readerId, text, sendId, attach) => {
       if (target.readOnly) throw new Error('chat-read-only');
-      const result = await api.chat.share(target.id, readerId, text, sendId);
+      const result = await api.chat.share(target.id, readerId, text, sendId, attach);
       if (!result.ok) throw new Error(tr('readerNotDone'));
     },
     sendPictureToChat: async (target, png, name, sendId) => {

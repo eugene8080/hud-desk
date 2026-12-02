@@ -1,6 +1,7 @@
 // デモモード: 中継サーバなしで全画面を試せる架空データ(審査・ストア画像用)。実在の名前や会話は入れない
 import type { Lang } from './i18n';
 import type { ChatConversation, MailThread, ReaderSettings } from './api';
+import { articleChatText, articleTextFile, shareLimits, utf8Length } from './chat-article.mjs';
 
 type Thread = { handle: string; title: string; agent: string; state: 'idle' | 'busy' | 'unknown'; unread?: boolean };
 
@@ -16,6 +17,10 @@ const demoChatTitles = ['Trail work', 'Workshop', 'Reading group', 'Garden plann
 const demoChat = () => demoChatTitles.map((title, i) => ({
   id: `demo-chat-${i}`, title, network: demoNetworks[i % demoNetworks.length], date: mailDate(i), unread: i % 3 !== 1,
   unreadCount: i % 3 !== 1 ? i % 4 + 1 : 0, // '{N}' after the title (2026-11-29)
+  // How long a shared text may be (2026-12-02), as the bridge's list sends it for the network. 'Workshop'
+  // has a per-chat cap from Beeper (Chat.capabilities.maxTextLength; an invented 2,000 bytes, below the
+  // sample article), so the demo also shows an article that goes as its .txt.
+  shareLimit: shareLimits({ network: demoNetworks[i % demoNetworks.length], ...(i === 1 && { capabilities: { maxTextLength: 2_000 } }) }),
 }));
 const demoReplies = new Map<string, ChatConversation['messages']>();
 const homeSubjects = ['Garden club picnic', 'Library card renewal', 'Weekend market list'];
@@ -278,7 +283,12 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
     // keeps in its sample chat (the document's message, or '[Picture]'); nothing leaves the phone.
     case 'GET /api/reader/share': {
       const doc = demoDoc(searchParams.get('id'));
-      if (doc.url) return { ok: true, id: doc.id, title: doc.title, url: doc.url };
+      // A web article's text (2026-12-02), converted as the bridge converts it (app/src/chat-article.mjs).
+      if (doc.url) {
+        const body = articleChatText(doc.text, { title: doc.title });
+        const size = utf8Length(articleTextFile({ title: doc.title, url: doc.url, markdown: doc.text }));
+        return { ok: true, id: doc.id, title: doc.title, url: doc.url, body, ...(body && { textFile: { name: `${doc.title}.txt`, type: 'text/plain', size } }) };
+      }
       const pdf = doc.kind === 'pdf';
       const name = `${doc.title}.${pdf ? 'pdf' : 'md'}`;
       return { ok: true, id: doc.id, title: doc.title, file: { name, type: pdf ? 'application/pdf' : 'text/markdown', size: pdf ? 412_300 : new TextEncoder().encode(doc.text).length } };
@@ -288,7 +298,7 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
       const share = pathname === '/api/chat/share';
       const id = share ? String(b.chatId) : searchParams.get('chatId') ?? '';
       if (!demoChat().some(row => row.id === id)) throw new Error('Invalid sample chat');
-      const text = share ? `${String(b.text ?? '')}${demoDocs.find(doc => doc.id === b.readerId)?.url ? '' : ' [File]'}`.trim() : '[Picture]';
+      const text = share ? `${String(b.text ?? '')}${demoDocs.find(doc => doc.id === b.readerId)?.url && b.attach !== true ? '' : ' [File]'}`.trim() : '[Picture]';
       demoReplies.set(id, [...(demoReplies.get(id) ?? []), { own: true, from: '', date: Date.now(), text }]);
       return { ok: true };
     }

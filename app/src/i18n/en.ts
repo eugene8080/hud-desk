@@ -667,6 +667,10 @@ export const en = {
   shareChatLoading: 'Loading chats…',
   shareSend: 'Send',
   shareChange: 'Other chat',
+  // A web article's text in the message (2026-12-02): over the chat's cap it goes as a .txt.
+  shareTextAttached: 'The full text is attached as a file.',
+  shareMoreText: '… + {0} more characters of article text',
+  shareTooLong: 'Too long for this chat now. Go back and pick the chat again.',
   shotCopy: 'Copy picture',
   shotCopied: 'Picture copied. Paste it where you want it.',
   shotCopyFailed: 'The picture cannot be copied here.',
