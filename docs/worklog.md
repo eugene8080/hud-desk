@@ -16,6 +16,25 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-02 UTC bridge-resilience merged (e911a33; scripts and bridge only, no app change, no beta): scripts/start.mjs
+restarts bridge/server.mjs after an unrequested exit (2/5/15/30/60 s, reset after a 5 min run, gives up with exit 1
+after more than 10 crashes or port waits in 15 min), one line per exit in .local/bridge-crashes.log (time, code in dec
+and hex, uptime, restart number, last 20 output lines with token= scrubbed), server stderr kept on stderr, Node
+diagnostic reports on fatal errors to .local/reports (newest 10); no restart after a stop signal or when the startup
+script exits (HUD_DESK_PARENT_PID: Stop-ScheduledTask now stops the bridge); new bridge/lifecycle.mjs makes the server
+leave through process.exit on IPC shutdown, a closed IPC channel or a stop signal, so whisper-server is stopped, not
+orphaned. start-windows.ps1 keeps custom-output/error.log as .1 and retries a supervisor that fails within 30 s (twice
+at most). scripts/restart-bridge.ps1 = npm run bridge:restart (-DryRun): refuses a port 8787 holder that is not this
+checkout's supervisor tree (pid file, command lines, creation times against PID reuse) and a task that starts another
+copy; stops the task and that tree only, starts the task, waits for loopback healthz (no proxy). Task name only in
+scripts/windows-bridge.ps1. macOS LaunchAgent already KeepAlive. Coordinator read restart-bridge.ps1, windows-bridge.ps1,
+lifecycle.mjs and the supervisor; after the merge tsc OK, npm test 808 tests, 806 pass, 2 skipped by design; private
+scan unchanged; read-only dry run on the live tree listed supervisor 9740, server 38064, whisper 42424 --vad and their
+pwsh/conhost parents only. Worker CI run 46865724574 (Windows): new tests passed; reader-delete fails there as on main
+(temp-path alias). NOT live until the bridge restarts (asked Eugene); the first real restart kills the old server after
+5 s (it has no IPC handler). The desktop shortcut %OneDrive%\Desktop\Restart HUD Desk Bridge.cmd now runs
+restart-bridge.ps1. The 0xC0000409 cause is still unknown.
+
 2026-12-02 UTC worklog-move merged (18b69f4, branch point bca2395; no main commits after it): the CLAUDE.md "Current
 work" log moved here unchanged (coordinator re-checked: the old log after its heading line equals this file from byte
 909 to the end; CLAUDE.md policy part unchanged except the Updated stamp); CLAUDE.md 309,304 -> 6,494 chars (CRLF) with a
