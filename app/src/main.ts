@@ -356,7 +356,7 @@ function setReplyTarget(target: ReplyTarget | null) {
 // (app/src/coding-read.ts). Saved in the Even app's storage so marks survive a restart.
 const CODING_SEEN_KEY = 'coding-seen';
 let codingSeen: SeenMap = {};
-// Row 0's '[Coding 4]' (2026-11-30): sessions of the Coding list (codingThreads) whose gutter shows
+// Row 0's '[Coding {4}]' (2026-11-30; braces 2026-12-02): sessions of the Coding list (codingThreads) whose gutter shows
 // '/' (unread).
 const codingUnread = (threads: Thread[]) => threads.filter(t => readMarker(t, codingSeen) === '/').length;
 let codingSeenWrites = Promise.resolve();
@@ -1345,7 +1345,7 @@ async function guard(title: string, f: () => Promise<void>, back: () => void) {
 
 type SessionMenuScreen = Extract<Screen, { kind: 'list' }>;
 // count: row 0's right label, the page's range ('1-8 of 56', session-list.ts rangeLabel); unread:
-// the number on row 0's button ('[Email 388]'). A list without a count (Email's loading screen, an
+// the number on row 0's button ('[Email {388}]'). A list without a count (Email's loading screen, an
 // unavailable module) is never cached.
 type ListStride = { size: number; limit: number; first: number };
 type ModuleListContent = Omit<SessionMenuScreen, 'kind' | 'title' | 'module' | 'selected'> & { stride?: ListStride };
@@ -1817,7 +1817,7 @@ function home(askedPage?: number, askedRow?: number, mounted?: SessionMenuScreen
       return i === 0 ? { marker: '*', title: tr('filterAgent'), right: providerFilterLabel() }
         : i === 1 ? { marker: '*', title: tr('filterWorkspace'), right: `[${workspaceFilter}]` } : { marker: '', title: a.label, right: '' };
     });
-    // Row 0 (2026-11-30): '[Coding 4]', the sessions of this list marked '/' (unread); '1-7 of 23', this
+    // Row 0 (2026-11-30): '[Coding {4}]', the sessions of this list marked '/' (unread); '1-7 of 23', this
     // page's sessions of the list. Both count only the sessions the list shows: the Sessions setting
     // (All, Orca Panes, Unattached), then the agent and workspace filters (codingThreads).
     const content: ModuleListContent = { columns, count: rangeLabel(start, visible.length, threads.length),
@@ -1891,7 +1891,7 @@ function mailListContent(result: MailListResult, page: number, loadingRow: boole
   const columns = [...lead, ...result.items.map(item => mailColumns(item))];
   if (loadingRow) columns.push({ marker: '', title: tr('mailLoadingMore'), right: '', busy: true });
   // firstItem/mailItems: the keyboard acts on the thread under the cursor and j/k in the reader
-  // move along these rows. Row 0 (2026-11-30): '[Email 388]' and '1-8 of 56', the threads of the
+  // move along these rows. Row 0 (2026-11-30): '[Email {388}]' and '1-8 of 56', the threads of the
   // last mail.windowDays days the filter holds (the bridge's total; '56+' while it still loads).
   return { columns, count: rangeLabel(page * result.size, result.items.length, result.total, result.totalExact ?? true),
     stride: { size: result.size, limit: result.sizeLimit, first: 1 + lead.length },
@@ -2032,7 +2032,7 @@ async function chatHome(page = positions.chat.page, selected = positions.chat.cu
     const scanning = result.size !== undefined && result.totalExact === false;
     // Time labels in the phone's zone at this redraw, WhatsApp Desktop style (chat.ts chatTime).
     const columns = [{ ...filter, right: result.filterColumn }, ...result.items.map(item => chatColumns(item))];
-    // Row 0 (2026-11-30): '[Chat 3]' and '1-8 of 56', the chats of the network filter ('56+' while the
+    // Row 0 (2026-11-30): '[Messaging {3}]' and '1-8 of 56', the chats of the network filter ('56+' while the
     // bridge is still reading Beeper's chat list).
     const shown = await showModuleList('chat', page, selected, { columns, stride, count: rangeLabel(page * stride.size, result.items.length, result.total, result.totalExact ?? true),
       unread: result.unread, firstItem: 1, rowKeys: [undefined, ...result.items.map(item => item.id)],
@@ -2396,7 +2396,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
     // Native text drops the time from '[PDF|Marker|20:04]' (2026-11-30, reader-module.ts readerColumns);
     // the pixel menu fonts show it. A menu-font change draws the list again (showModule).
     const columns = items.length ? items.map(item => readerColumns(item, { native: listText === 'native' })) : [{ marker: '', title: tr('readerEmpty'), right: '' }];
-    // Row 0 (2026-11-30): '[Reader 2]' (documents never opened) and '1-8 of 12'.
+    // Row 0 (2026-11-30): '[Reader {2}]' (documents never opened) and '1-8 of 12'.
     const stride = bridgeStride(result.size, readerFirstRow);
     const shown = await showModuleList('reader', page, selected, { columns, stride, count: rangeLabel(page * stride.size, items.length, result.total),
       unread: result.unread, firstItem: 0,

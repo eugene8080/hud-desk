@@ -273,7 +273,43 @@ test('row 0 numbers are written as the interface language writes them', () => {
     // A plain space, never U+202F (French): the glasses' font draws it.
     assert.doesNotMatch(list.rangeLabel(0, 10, 16454), /[   ]/u, lang);
   });
-  inLang('de', () => assert.equal(list.moduleButton(t('moduleEmail'), 16454), '[E-Mail 9.999+]'));
+  inLang('de', () => assert.equal(list.moduleButton(t('moduleEmail'), 16454), '[E-Mail {9.999+}]'));
+});
+
+// Braces on row 0's unread count (Eugene, 2026-12-02: "for each of the modules for the unread messages it
+// should be in a {} ie. [Messaging {4}]"): only the unread count, never at zero or for an unknown count,
+// never on the range; every module in every language, and German (the widest Latin labels) keeps the
+// version beside an everyday count.
+test('row 0 writes the unread count in braces, none at zero, never on the range, in every language', () => {
+  const problems = [], expect = (ok, message) => { if (!ok) problems.push(message); };
+  const modules = ['coding', 'email', 'chat', 'reader', 'ai'];
+  for (const lang of LANGS) inLang(lang, () => {
+    for (const module of modules) {
+      const label = list.moduleLabel(module);
+      for (const none of [0, -3, NaN, Infinity, undefined]) {
+        expect(list.moduleButton(label, none) === `[${label}]`, `${lang} ${module} ${none}: '${list.moduleButton(label, none)}'`);
+      }
+      expect(list.moduleButton(label, 4) === `[${label} {4}]`, `${lang} ${module}: '${list.moduleButton(label, 4)}'`);
+      const many = `${list.formatCount(list.UNREAD_SHOWN_MAX)}+`;
+      expect(list.moduleButton(label, 16454) === `[${label} {${many}}]`, `${lang} ${module}: '${list.moduleButton(label, 16454)}'`);
+      // One pair of braces, around digits (and the '+' of 9,999+) only.
+      expect(/^\[[^{}]+ \{[\d.,  +]+\}\]$/u.test(list.moduleButton(label, 388)), `${lang} ${module}: '${list.moduleButton(label, 388)}'`);
+    }
+    // The range is a position and a total, not an unread count: no braces.
+    for (const range of [list.rangeLabel(0, 8, 56), list.rangeLabel(0, 8), list.rangeLabel(9990, 9, 9999)]) {
+      expect(!/[{}]/.test(range), `${lang}: range '${range}'`);
+    }
+  });
+  inLang('en', () => assert.equal(list.moduleButton(t('moduleChat'), 4), '[Messaging {4}]'));
+  inLang('de', () => {
+    const version = list.sessionHeading();
+    for (const [module, unread] of [['chat', 999], ['email', 16454], ['coding', 99], ['reader', 999], ['ai', 999]]) {
+      const head = list.moduleHeading(list.moduleLabel(module), version, unread, list.rangeLabel(0, 8, 120));
+      expect(head.startsWith(list.moduleButton(list.moduleLabel(module), unread)) && head.endsWith(version), `de ${module} ${unread}: '${head}'`);
+    }
+    assert.equal(list.moduleButton(t('moduleChat'), 999), '[Nachrichten {999}]');
+  });
+  assert.deepEqual(problems, []);
 });
 
 test('the filter rows show their title whole beside the right label, and list rows fit a row', () => {

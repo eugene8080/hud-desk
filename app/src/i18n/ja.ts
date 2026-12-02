@@ -66,7 +66,7 @@ export const ja: Record<Key, string> = {
   // Row 0's right label (2026-11-30): agent translation, native review pending.
   rangeOf: '{0}-{1} / {2}',
   rangeOfMany: '{0}-{1} / 多数',
-  moduleCoding: 'コーディング',
+  moduleCoding: 'コード',
   moduleEmail: 'メール',
   moduleChat: "メッセージ",
   moduleAi: "AIチャット",

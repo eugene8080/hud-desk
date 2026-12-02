@@ -2,7 +2,7 @@ import { api, type ImageRequest, type ChatConversation, type ChatItem, type Chat
 import { intlLocale, t } from './i18n';
 import { pruneFilter } from './filters';
 import { mailDate, mailFilterColumn, pdfTag, type ReaderContent, type ReaderPdf, type ReaderSource } from './mail';
-import { glassWidth, MENU_RIGHT, withPdfMark, type SessionColumns } from './session-list';
+import { glassWidth, MENU_RIGHT, unreadBraces, withPdfMark, type SessionColumns } from './session-list';
 import { CHAT_SORTS, nextSort, parseChatSort, type ChatSort } from './sort';
 
 export const CHAT_NETWORKS_KEY = 'chat-networks';
@@ -119,7 +119,7 @@ export function chatTime(timestamp: number, now = Date.now(), zone = phoneTimeZo
 // indicates 3 unread"). A chat marked unread with no count, and a read chat, get none.
 export function chatUnreadBadge(chat: ChatItem): string {
   const count = chat.unreadCount;
-  return chat.unread && typeof count === 'number' && Number.isSafeInteger(count) && count > 0 ? `{${count}}` : '';
+  return chat.unread && typeof count === 'number' && Number.isSafeInteger(count) && count > 0 ? unreadBraces(String(count)) : '';
 }
 // The right column: [22:17|WhatsApp] (Eugene, 2026-11-29; it was [27Nov/Signal]). The widest
 // labels of the common networks ([30/09/2026|Messenger] 217 px, [30/09/2026|WhatsApp] 211 px,

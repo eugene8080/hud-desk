@@ -548,7 +548,7 @@ test('Row zero cycles Coding, Email, Messaging, then Coding in bridge capability
   assert.deepEqual([...h.phone().modules().offered], ['coding', 'email', 'chat']);
   // Row 0's button carries the module's unread count (2026-11-30): the fixture mail is unread, five
   // of the ten chats are; no Coding session is unread.
-  for (const [name, button] of [['Email', '[Email 1]'], ['Chat', '[Messaging 5]'], ['Coding', '[Coding]']]) {
+  for (const [name, button] of [['Email', '[Email {1}]'], ['Chat', '[Messaging {5}]'], ['Coding', '[Coding]']]) {
     await h.tap(); await h.debounce();
     assert.ok(container(h, 'head').content.startsWith(button), container(h, 'head').content);
     assert.equal(h.storage.get('module'), name.toLowerCase());
@@ -573,7 +573,7 @@ test('the phone strip draws row 0 as the glasses do: button, centred version and
     const row = draws.filter(d => d.y === 5 && d.x > 0); // x 0: the cursor's gutter
     const range = container(h, 'menu-count').content.trim();
     assert.ok(range, `${module}: the glasses show a range`);
-    assert.deepEqual(row.map(d => d.text.replace(/\d+\.\d+\.\d+/, 'x')), [module === 'chat' ? '[Messaging 5]' : '[Coding]', 'HUD Desk x', range], module);
+    assert.deepEqual(row.map(d => d.text.replace(/\d+\.\d+\.\d+/, 'x')), [module === 'chat' ? '[Messaging {5}]' : '[Coding]', 'HUD Desk x', range], module);
     const [button, version, label] = row;
     assert.equal(button.x, 28);
     assert.equal(version.x + version.text.length * 9 / 2, 288, `${module}: version centred`);
@@ -589,7 +589,7 @@ test('Chat list uses eight rows, unread markers and a saved filter shared with t
   const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat' }, chat });
   // Row 0: the unread count on the button, the page's range on the right (this fixture bridge sends
   // no total, as a bridge before 2026-11-30: 'of many').
-  assert.match(container(h, 'head').content, /^\[Messaging 5\]\s+HUD Desk/);
+  assert.match(container(h, 'head').content, /^\[Messaging \{5\}\]\s+HUD Desk/);
   assert.equal(container(h, 'menu-count').content.trim(), '1-8 of many');
   assert.match(container(h, 'body').content, /Sample group 8/);
   assert.doesNotMatch(container(h, 'body').content, /Sample group 9/);
@@ -699,7 +699,7 @@ test('Chat reader opens at the newest message start and refreshes past the last 
   assert.match(h.upgrades.findLast(item => item.containerName === 'body').content, /Sample line 12\.\n\/ Synthetic refresh result\.$/);
   assert.equal(sends.length, 0);
   await h.back();
-  assert.match(container(h, 'head').content, /^\[Messaging 4\]\s+HUD Desk/);
+  assert.match(container(h, 'head').content, /^\[Messaging \{4\}\]\s+HUD Desk/);
   assert.match(container(h, 'menu-cursor').content.split('\n')[2], /-$/);
   // A read chat is not marked again.
   await h.pickRow(2);
@@ -918,7 +918,7 @@ test('phone and glasses use the same module and label selection in both directio
   assert.deepEqual([...phone.modules().offered], ['coding', 'email']);
   await phone.setModule('email'); await h.flush();
   assert.equal(h.timeouts.size, 0);
-  assert.match(container(h, 'head').content, /^\[Email 1\]/);
+  assert.match(container(h, 'head').content, /^\[Email \{1\}\]/);
   assert.equal(h.storage.get('module'), 'email');
   assert.equal(phone.selectedMailLabels().has('work:INBOX'), true);
   await phone.toggleMailLabel('work:Label_1');
@@ -1311,7 +1311,7 @@ test('Row zero cycles Coding, Email, Messaging, Reader when the bridge offers th
   const h = await moduleHarness({ capabilities: { modules: ['reader', 'chat', 'email', 'coding'] }, mail: mailFixture().fixture, chat, reader: docs.reader });
   assert.deepEqual([...h.phone().modules().offered], ['coding', 'email', 'chat', 'reader']);
   // Each button with its module's unread count (2026-11-30); no Coding session is unread.
-  for (const [name, button] of [['Email', '[Email 1]'], ['Chat', '[Messaging 5]'], ['Reader', '[Reader 2]'], ['Coding', '[Coding]']]) {
+  for (const [name, button] of [['Email', '[Email {1}]'], ['Chat', '[Messaging {5}]'], ['Reader', '[Reader {2}]'], ['Coding', '[Coding]']]) {
     await h.tap(); await h.debounce();
     assert.ok(container(h, 'head').content.startsWith(button), name);
     assert.equal(h.storage.get('module'), name.toLowerCase());
@@ -1329,7 +1329,7 @@ test('Reader list: eight documents a page, / never opened and - opened, [kind|wh
   docs.items[0].status = 'converting';
   const h = await readerHarness(docs);
   // Row 0: the documents never opened on the button, this page of the eleven on the right.
-  assert.match(container(h, 'head').content, /^\[Reader 2\]\s+HUD Desk/);
+  assert.match(container(h, 'head').content, /^\[Reader \{2\}\]\s+HUD Desk/);
   assert.equal(container(h, 'menu-count').content.trim(), '1-8 of 11');
   const rows = readerRows(h);
   assert.deepEqual(rows.slice(0, 3), ['Field journal', 'Trail handbook', 'Station logbook']);
@@ -1630,7 +1630,7 @@ test('Reader links: a failed link with no text opens on its reason and the two a
   assert.deepEqual(docs.calls.refetch, ['doc-refused']);
   assert.deepEqual(docs.calls.archive, []);
   // Back on the Reader list: the document converting, 'Fetching again…' in row 0's count.
-  assert.match(container(h, 'head').content, /^\[Reader( \d+)?\]\s+HUD Desk/); // row 0: the button with its unread count
+  assert.match(container(h, 'head').content, /^\[Reader( \{\d+\})?\]\s+HUD Desk/); // row 0: the button with its unread count
   assert.equal(container(h, 'menu-right').content.split('\n')[0].trim(), '[Web|Converting…]');
   assert.match(container(h, 'menu-count').content, /Fetching again…$/);
   // Double-click on the failed-link page goes back to the list without doing anything.
@@ -1638,7 +1638,7 @@ test('Reader links: a failed link with no text opens on its reason and the two a
   await h.debounce();
   await h.pickRow(1);
   await h.back();
-  assert.match(container(h, 'head').content, /^\[Reader( \d+)?\]\s+HUD Desk/); // row 0: the button with its unread count
+  assert.match(container(h, 'head').content, /^\[Reader( \{\d+\})?\]\s+HUD Desk/); // row 0: the button with its unread count
   assert.equal(docs.calls.refetch.length, 1);
 });
 
@@ -1662,7 +1662,7 @@ test('Reader links: Save to Wayback… asks first and says it publishes the link
   await h.flush();
   assert.deepEqual(docs.calls.archive, ['doc-refused']);
   assert.deepEqual(docs.calls.refetch, []);
-  assert.match(container(h, 'head').content, /^\[Reader( \d+)?\]\s+HUD Desk/); // row 0: the button with its unread count
+  assert.match(container(h, 'head').content, /^\[Reader( \{\d+\})?\]\s+HUD Desk/); // row 0: the button with its unread count
   assert.match(container(h, 'menu-count').content, /Saving to Wayback…$/);
   // From the long-press menu of the teaser document: the same page; double-click returns to the
   // document; Fetch again (1115) runs at once.
@@ -2346,7 +2346,7 @@ test('the Gmail category catalog preserves saved labels and reloads category pic
     const reopened = await moduleHarness({ ...settings, storage: { ...storage, 'mail-labels': saved } });
     assert.deepEqual(requests.at(-1).filter, ['work:CATEGORY_SOCIAL']);
     assert.match(container(reopened, 'menu-right').content, /\[Réseaux sociaux\]/);
-    assert.match(container(reopened, 'head').content, /^\[E-mail 1\]/i);
+    assert.match(container(reopened, 'head').content, /^\[E-mail \{1\}\]/i);
     assert.match(container(reopened, 'menu-count').content, /1-1 sur 1/);
   } finally { i18nExports.setLang('en'); }
 });
@@ -2382,7 +2382,7 @@ test('label picker applies voice search on release, replaces and clears queries,
   await h.back();
   assert.match(container(h, 'body').content, /12\. Field Notes/);
   await h.back();
-  assert.match(container(h, 'head').content, /^\[Email 1\]/);
+  assert.match(container(h, 'head').content, /^\[Email \{1\}\]/);
   assert.equal(h.sends.length, 0);
   const noVoice = await moduleHarness({ capabilities: { voice: false, modules: ['coding', 'email'] }, storage: { module: 'email' }, mail: fixture });
   await noVoice.pickRow(1); noVoice.press(); noVoice.release(); await noVoice.flush();
@@ -2466,7 +2466,7 @@ test('Email restores its saved filter, skips account headings, and retries faile
   assert.match(h.upgrades.findLast(update => update.containerName === 'body').content, /^From: First Desk/);
   await h.back();
   // Row 0: the unread count on the button; the range on the right ('of many': no total from this fixture).
-  assert.match(container(h, 'head').content, /^\[Email 1\]\s+HUD Desk/);
+  assert.match(container(h, 'head').content, /^\[Email \{1\}\]\s+HUD Desk/);
   assert.equal(container(h, 'menu-count').content.trim(), '1-8 of many');
   await h.pickRow(2); await h.back();
   assert.equal(attempts, 2);
@@ -6796,11 +6796,11 @@ function totalMail(answer) {
   return { fixture, requests };
 }
 
-test('row 0 Email: [Email 388] left and the range right, exact, "of many" while counting and from an older bridge, a later page', async () => {
+test('row 0 Email: [Email {388}] left and the range right, exact, "of many" while counting and from an older bridge, a later page', async () => {
   let state = { total: 56, totalExact: true };
   const { fixture } = totalMail(() => state);
   const h = await moduleHarness({ capabilities: { modules: ['coding', 'email'] }, storage: { module: 'email' }, mail: fixture });
-  assert.match(headText(h), /^\[Email 388\]\s+HUD Desk 1\.0\.12$/);
+  assert.match(headText(h), /^\[Email \{388\}\]\s+HUD Desk 1\.0\.12$/);
   assert.equal(countLabel(h), '1-8 of 56');
   // While the bridge still counts its id lists: 'of many' (Eugene, 2026-11-30), never the count so far.
   state = { total: 120, totalExact: false };
@@ -6813,7 +6813,7 @@ test('row 0 Email: [Email 388] left and the range right, exact, "of many" while 
   state = { total: 56, old: true };
   await h.menu(1001);
   assert.equal(countLabel(h), '1-8 of many');
-  assert.match(headText(h), /^\[Email 388\]\s+HUD Desk/);
+  assert.match(headText(h), /^\[Email \{388\}\]\s+HUD Desk/);
   // Page 2: the next eight of the 56 (row 0 and Filter, then the threads: the tenth swipe turns the page).
   state = { total: 56, totalExact: true };
   await h.menu(1001);
@@ -6821,20 +6821,20 @@ test('row 0 Email: [Email 388] left and the range right, exact, "of many" while 
   assert.equal(countLabel(h), '9-16 of 56');
 });
 
-test('row 0 numbers in German: [E-Mail 388] and 1-8 von 16.454', async () => {
+test('row 0 numbers in German: [E-Mail {388}] and 1-8 von 16.454', async () => {
   const { fixture } = totalMail(() => ({ total: 16454, totalExact: true }));
   const h = await moduleHarness({ capabilities: { modules: ['coding', 'email'] }, storage: { module: 'email', lang: 'de' }, mail: fixture });
-  assert.match(headText(h), /^\[E-Mail 388\]\s+HUD Desk/);
+  assert.match(headText(h), /^\[E-Mail \{388\}\]\s+HUD Desk/);
   assert.equal(countLabel(h), '1-8 von 16.454');
 });
 
-test('row 0 Chat: [Messaging 5], an exact total, the next page, "of many" while Beeper pages', async () => {
+test('row 0 Chat: [Messaging {5}], an exact total, the next page, "of many" while Beeper pages', async () => {
   const { chat, rows } = chatFixture();
   let exact = true, readSoFar = rows.length;
   const list = chat.list;
   chat.list = async (picks, page) => ({ ...await list(picks, page), total: readSoFar, totalExact: exact });
   const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat' }, chat });
-  assert.match(headText(h), /^\[Messaging 5\]\s+HUD Desk/);
+  assert.match(headText(h), /^\[Messaging \{5\}\]\s+HUD Desk/);
   assert.equal(countLabel(h), '1-8 of 10');
   for (let i = 0; i < 10; i++) await h.scroll('down');
   assert.equal(countLabel(h), '9-10 of 10');
@@ -6853,16 +6853,16 @@ test('row 0 Coding: [Coding N] counts the unread sessions of the whole list, the
   // Orca's bell on three idle sessions with activity after the list was first read, one on page 2.
   for (const i of [0, 3, 10]) Object.assign(h.threads[i], { state: 'idle', unread: true, activityAt: 100 });
   await h.menu(1001);
-  assert.match(headText(h), /^\[Coding 3\]\s+HUD Desk/);
+  assert.match(headText(h), /^\[Coding \{3\}\]\s+HUD Desk/);
   assert.equal(countLabel(h), '1-7 of 25');
   for (let i = 0; i < 9; i++) await h.scroll('down');
   assert.equal(countLabel(h), '8-14 of 25');
-  assert.match(headText(h), /^\[Coding 3\]/);
+  assert.match(headText(h), /^\[Coding \{3\}\]/);
   // A session that finishes unread while the list is open: the 3 s poll counts it on row 0.
   Object.assign(h.threads[20], { state: 'idle', unread: true, activityAt: 100 });
   const poll = [...h.timers].find(([id]) => h.intervalDelays.get(id) === 3000)[1];
   await poll(); await h.flush();
-  assert.match(headText(h), /^\[Coding 4\]\s+HUD Desk/);
+  assert.match(headText(h), /^\[Coding \{4\}\]\s+HUD Desk/);
   // An agent filter with no session: no count and no range.
   const none = await harness(25, false, 'tap', 'claude');
   assert.match(headText(none), /^\[Coding\]\s+HUD Desk/);
@@ -6874,7 +6874,7 @@ test('row 0 in the compact menu: the button with its count, the range at the end
   for (const i of [1, 2]) Object.assign(h.threads[i], { state: 'idle', unread: true, activityAt: 100 });
   await h.menu(1001);
   const first = container(h, 'body').content.split('\n')[0];
-  assert.match(first, /^. \[Coding 2\]\s+HUD Desk 1\.0\.12\s+1-7 of 25$/);
+  assert.match(first, /^. \[Coding \{2\}\]\s+HUD Desk 1\.0\.12\s+1-7 of 25$/);
 });
 
 test('row 0 in a pixel font: the same button, version and range drawn in the tile', async () => {
@@ -6883,7 +6883,7 @@ test('row 0 in a pixel font: the same button, version and range drawn in the til
   assert.equal(h.pages.at(-1).containerTotalNum, 5);
   const L = fineExports.fineListLayout('terminus');
   // Terminus holds 22 rows: row 0 and Filter leave 20 threads a page (the bridge's most).
-  const reference = fineExports.fineListBase({ head: { button: '[Email 388]', title: 'HUD Desk 1.0.12', count: '1-20 of 56' }, rows: [] }, 'terminus');
+  const reference = fineExports.fineListBase({ head: { button: '[Email {388}]', title: 'HUD Desk 1.0.12', count: '1-20 of 56' }, rows: [] }, 'terminus');
   const px = listScreen(h);
   // Row 0 right of the cursor cell: every pixel as the reference draws it.
   const band = image => { const out = []; for (let y = L.top; y < L.top + L.line; y++) for (let x = L.markerX; x < 576; x++) out.push(image[y * 576 + x] ? 1 : 0); return out.join(''); };
@@ -6905,20 +6905,20 @@ test('row 0 Coding counts the sessions shown under the Sessions setting, on page
   const h = await harness(0, false, 'tap', '', 0, false, '', '', '', { storage: { 'view-origin': 'outside' } });
   h.api.threads = async () => sessions.map(t => ({ ...t }));
   await h.menu(1001);
-  assert.match(headText(h), /^\[Coding 4\]\s+HUD Desk/);
+  assert.match(headText(h), /^\[Coding \{4\}\]\s+HUD Desk/);
   assert.equal(countLabel(h), '1-7 of 12');
   // Page 2 (Refresh leaves the cursor on row 1; the ninth swipe turns the page).
   for (let i = 0; i < 9; i++) await h.scroll('down');
   assert.equal(countLabel(h), '8-12 of 12');
-  assert.match(headText(h), /^\[Coding 4\]/, 'unread counts the whole list, not the page');
+  assert.match(headText(h), /^\[Coding \{4\}\]/, 'unread counts the whole list, not the page');
   assert.ok(menuItems(h).some(row => row.includes('Outside 12')) && !menuItems(h).some(row => row.includes('Orca 1')));
   // Orca: the six terminals, two unread.
   await h.phone().setSessionOrigin('orca'); await h.flush();
-  assert.match(headText(h), /^\[Coding 2\]\s+HUD Desk/);
+  assert.match(headText(h), /^\[Coding \{2\}\]\s+HUD Desk/);
   assert.equal(countLabel(h), '1-6 of 6');
   // All: eighteen sessions, six unread; page 2 of three.
   await h.phone().setSessionOrigin('all'); await h.flush();
-  assert.match(headText(h), /^\[Coding 6\]\s+HUD Desk/);
+  assert.match(headText(h), /^\[Coding \{6\}\]\s+HUD Desk/);
   assert.equal(countLabel(h), '1-7 of 18');
   // A phone change draws the list again with the cursor on row 0: the tenth swipe turns the page.
   for (let i = 0; i < 10; i++) await h.scroll('down');
@@ -6926,7 +6926,7 @@ test('row 0 Coding counts the sessions shown under the Sessions setting, on page
   // With an agent as well (Outside Orca · Codex): the six Codex sessions outside Orca, two unread (4 and 10).
   await h.phone().setSessionOrigin('outside'); await h.phone().setProvider('codex'); await h.flush();
   assert.equal(countLabel(h), '1-6 of 6');
-  assert.match(headText(h), /^\[Coding 2\]\s+HUD Desk/);
+  assert.match(headText(h), /^\[Coding \{2\}\]\s+HUD Desk/);
 });
 
 // ---- Markdown tables fitted to the page (Eugene, 2026-11-30: "even when I used scientifica which is
