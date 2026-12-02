@@ -1,5 +1,51 @@
 # Session list
 
+## Sort: Recent / Agent activity (2026-12-02, unreleased)
+
+Eugene: "in orca I'm able to sort by 'agent activity' practically speaking them means that when a agent by their
+needs my attention or is recently finished it goes to the top. can you add that sorting option to the context menu
+on the G2 as well as to the phone app". Worker sort-options.
+
+- Orca's own rule, read read-only from Orca 1.4's installed bundle (`app.asar.unpacked/out/renderer/assets`):
+  Workspace options > Sort by > Agent Activity is `ui.sortBy` `smart` ("Agents that need attention, then most
+  recent activity."; the other values are `name`, `recent`, `repo`, `manual`). Each workspace takes the most
+  urgent class of its agents (`{ cls, attentionTimestamp }`, default `{ cls: 5, attentionTimestamp: 0 }`): 1 an
+  agent blocked or waiting (a permission prompt or a question) or a terminal title showing a permission prompt,
+  timed from when that state began (`stateStartedAt`); 2 a turn finished (`done`, not cancelled or superseded) at
+  most 30 min ago, timed from the finish; 3 working, timed from the turn's start; 4 a stale status on a live
+  terminal ('unverifiable'); 5 the rest. A hook status counts only while updated in the last 30 min (18e5 ms).
+  `compareSmart`: class, then the newer class time, then the newer activity (`lastActivityAt`; a new workspace's
+  `createdAt` for 5 min), then the name. Quoted in `bridge/activity.mjs` and `app/src/sort.ts`.
+- HUD Desk's rule (sessions, not workspaces; `app/src/sort.ts` agentActivityOrder): 1 needs you (`needsYouAt`:
+  Orca's class 1 from the hook status), 2 finished at most 30 min ago and unread on the glasses (`finishedAt` and
+  the `/` mark), 3 working (the moving dot), 4 the rest; within a class the newer class time, then the newer
+  output (`lastOutputAt`, Recent's own time), then the Recent order. With nothing in classes 1-3 it is the Recent
+  order. The bridge (`bridge/activity.mjs` agentAttention) sets `needsYouAt` / `finishedAt` on Orca panes and
+  chats from `orca worktree ps` (`state`, `stateStartedAt`, `updatedAt`, `interrupted`, `mainAgent.outcome`) on
+  the PC's clock at listing time, so the phone's clock never enters.
+- Where it differs from Orca: sessions, not workspaces; a finished session you have read drops to the rest (Orca
+  keeps it up for 30 min; the brief asked for "recently finished ones he has not looked at"); working sessions by
+  their last output, not their turn's start; no class for a stale status; a permission prompt seen only in a
+  terminal title (no hook status) is not known; plain CLI and Hermes sessions have no hook status, so only
+  working and the rest apply to them.
+- Glasses: the Coding list's long-press menu (Eugene's "context menu") has `Sort: Recent` / `Sort: Agent
+  activity` (id 1005, before `Font:`); a click selects the other order. Filter by Agent has `Sort: [Recent] Agent
+  activity` under the Sessions toggle; a click selects the other order, the cursor stays on it. Both only while
+  the bridge sends the times (`codingSort: ['recent', 'activity']` in `GET /api/capabilities`); otherwise the
+  list is Recent and the saved choice is kept.
+- Phone: Filters card, Sort: Recent | Agent activity, with a one-line note under Agent activity.
+- One saved setting, `coding-sort` (`recent` default, `activity`), next to `view-origin`.
+- The order never changes under the cursor: the list is sorted when it is read (opened, refreshed, a return from a
+  session or a picker, a page turn); the 3 s poll redraws marks and dots only. A read with no page or row asked
+  for keeps the selected session selected (the one just left, else the one under the cursor), moving to its
+  page; a change of order from the long-press menu or the phone keeps the session under the cursor. A page turn
+  shows that page from its top, as before.
+- Strings (nine languages, agent translations): `sortToggle`, `sortLabel`, `sortRecent`, `sortActivity`,
+  `sortActivityMenu` (the long-press row's shorter name where `Agent activity` is too wide: de Aktivität, ja 活動,
+  es Actividad), `sortActivityNote`. Widest Filter by Agent row: es 361 px of 544; long-press rows within 210 px
+  and 32 bytes; every pixel font draws the rows whole (`tests/ui-languages.test.mjs`).
+- Not done: G2 and phone check; a bridge restart is needed for the times (the app hides the option until then).
+
 ## Orca Panes / Unattached, All agents, repo and worktree labels (2026-12-01, unreleased)
 
 Worker session-filters. Eugene's requests, 2026-12-01:

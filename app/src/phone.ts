@@ -5,6 +5,7 @@
 import { api, type ReaderCloudProxy, type ReaderConvertEngine, type ReaderEngine, type ReaderFileAdded, type ReaderItem, type ReaderList, type ReaderPdfSetting, type Thread, type Usage, type UsageLimit, type Workspace } from './api';
 import { orcaAgents, hermesOffered, originThreads, originLabel, SESSION_ORIGINS, workspaceSections, toggleWorkspace, workspaceSummary, type SessionOrigin } from './filters';
 import { formatReset, RESET_MODES, type ResetMode } from './usage-reset';
+import { CHAT_SORTS, CODING_SORTS, sortLabel, type ChatSort, type CodingSort } from './sort';
 import { intlLocale, t as tr, type Key } from './i18n';
 import { accountName, mailLabelName, mailLabelUnread, matchesMailLabel, type AccountLabels } from './mail';
 import { moduleLabel, type GlassModule } from './session-list';
@@ -70,12 +71,22 @@ export type PhoneDeps = {
   chatTranslate(): boolean;
   chatTranslateAvailable(): boolean;
   setChatTranslation(enabled: boolean): Promise<void>;
+  // Messaging's order (2026-12-02; app/src/sort.ts): Recent or Unread first, one saved setting with the
+  // glasses' Filter by Network sort row; offered only by a bridge that sorts (capabilities.chatSort).
+  chatSort(): ChatSort;
+  chatSortOffered(): boolean;
+  setChatSort(sort: ChatSort): Promise<void>;
   // The glasses own these values; the phone reads and writes them through main.ts
   // so both screens stay in step (main re-renders the glasses after a phone change).
   // origin: Sessions All / Orca Panes / Unattached (2026-11-30), applied before the agent and workspace.
   filters(): { origin: SessionOrigin; provider: string; orca: Set<string> | null; hermes: Set<string> | null };
   reconcileSessionFilters?(threads: Thread[], catalog?: Workspace[]): void;
   setSessionOrigin(origin: SessionOrigin): Promise<void>;
+  // Coding's order (2026-12-02; app/src/sort.ts): Recent or Agent activity, one saved setting with the glasses'
+  // Filter by Agent row and long-press menu row; offered while the bridge sends Orca's times (capabilities.codingSort).
+  codingSort(): CodingSort;
+  codingSortOffered(): boolean;
+  setCodingSort(sort: CodingSort): Promise<void>;
   setProvider(id: string): Promise<void>;
   setWorkspaces(hermes: boolean, value: Set<string> | null): Promise<void>;
   resetMode(): ResetMode;
@@ -599,6 +610,24 @@ export function createPhone(deps: PhoneDeps) {
     button.addEventListener('click', async () => { await deps.setSessionOrigin(origin); renderFilters(); });
     origins.append(button);
   }
+  // Coding's sort (2026-12-02): Recent, Agent activity, as on the glasses' Filter by Agent sort row.
+  const codingSorts = byId('coding-sort');
+  for (const sort of CODING_SORTS) {
+    const button = el('button', 'seg-item', sortLabel(sort));
+    button.type = 'button';
+    button.dataset.sort = sort;
+    button.addEventListener('click', async () => { await deps.setCodingSort(sort); renderFilters(); });
+    codingSorts.append(button);
+  }
+  // Messaging's sort (2026-12-02): Recent, Unread first, as on the glasses' Filter by Network sort row.
+  const chatSorts = byId('chat-sort');
+  for (const sort of CHAT_SORTS) {
+    const button = el('button', 'seg-item', sortLabel(sort));
+    button.type = 'button';
+    button.dataset.sort = sort;
+    button.addEventListener('click', async () => { await deps.setChatSort(sort); renderNetworks(); });
+    chatSorts.append(button);
+  }
   const modes = byId('reset-mode');
   for (const mode of RESET_MODES) {
     const button = el('button', 'seg-item', tr(MODE_LABEL[mode]));
@@ -690,6 +719,8 @@ export function createPhone(deps: PhoneDeps) {
     byId('conn-meta').textContent = connectionMeta(lastConnection);
     modes.querySelectorAll<HTMLButtonElement>('button').forEach(button => { button.textContent = tr(MODE_LABEL[button.dataset.mode as ResetMode]); });
     origins.querySelectorAll<HTMLButtonElement>('button').forEach(button => { button.textContent = originLabel(button.dataset.origin as SessionOrigin); });
+    chatSorts.querySelectorAll<HTMLButtonElement>('button').forEach(button => { button.textContent = sortLabel(button.dataset.sort as ChatSort); });
+    codingSorts.querySelectorAll<HTMLButtonElement>('button').forEach(button => { button.textContent = sortLabel(button.dataset.sort as CodingSort); });
     render();
   }
 
@@ -1368,7 +1399,15 @@ export function createPhone(deps: PhoneDeps) {
   }
 
   // Home > Networks and Settings > Messaging networks show the same choices (both screens save them).
+  // Home's card also has the sort (2026-12-02), above the networks, while the bridge sorts.
   function renderNetworks() {
+    byId('chat-sort-field').hidden = !deps.chatSortOffered();
+    const sort = deps.chatSort();
+    chatSorts.querySelectorAll<HTMLButtonElement>('button').forEach(button => {
+      const on = button.dataset.sort === sort;
+      button.classList.toggle('on', on);
+      button.setAttribute('aria-pressed', String(on));
+    });
     for (const [listId, translateId] of [['chat-network-list', 'chat-translation'], ['chat-settings-list', 'chat-settings-translation']] as const) {
       // Hidden when the bridge PC has no local translation model.
       byId(translateId).replaceChildren(...(deps.chatTranslateAvailable()
@@ -1773,6 +1812,16 @@ export function createPhone(deps: PhoneDeps) {
     const hermes = f.provider === 'hermes';
     origins.querySelectorAll<HTMLButtonElement>('button').forEach(button => {
       const on = button.dataset.origin === f.origin;
+      button.classList.toggle('on', on);
+      button.setAttribute('aria-pressed', String(on));
+    });
+    // Sort (2026-12-02), while the bridge sends Orca's times; the note says what Agent activity does.
+    const sorting = deps.codingSortOffered();
+    const sort = deps.codingSort();
+    byId('coding-sort-field').hidden = !sorting;
+    byId('coding-sort-note').hidden = !sorting || sort !== 'activity';
+    codingSorts.querySelectorAll<HTMLButtonElement>('button').forEach(button => {
+      const on = button.dataset.sort === sort;
       button.classList.toggle('on', on);
       button.setAttribute('aria-pressed', String(on));
     });

@@ -661,4 +661,11 @@ export const ja: Record<Key, string> = {
   shotCopy: '画像をコピー',
   shotCopied: '画像をコピーしました。貼り付けて使えます。',
   shotCopyFailed: 'ここでは画像をコピーできません。',
+  sortToggle: '並び順: {0}',
+  sortLabel: '並び順',
+  sortRecent: '最近',
+  sortUnread: '未読を先に',
+  sortActivity: 'エージェント活動',
+  sortActivityNote: 'エージェント活動: あなたを待っているセッション、未読の完了したセッション、作業中のセッション、その他の順に並べます。',
+  sortActivityMenu: '活動',
 };

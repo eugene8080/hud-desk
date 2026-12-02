@@ -667,4 +667,11 @@ export const de: Record<Key, string> = {
   shotCopy: 'Bild kopieren',
   shotCopied: 'Bild kopiert. Füge es ein, wo du es brauchst.',
   shotCopyFailed: 'Das Bild lässt sich hier nicht kopieren.',
+  sortToggle: 'Sortierung: {0}',
+  sortLabel: 'Sortierung',
+  sortRecent: 'Neueste',
+  sortUnread: 'Ungelesene zuerst',
+  sortActivity: 'Agentenaktivität',
+  sortActivityNote: 'Agentenaktivität: zuerst Sitzungen, die auf dich warten, dann fertige, die du noch nicht gelesen hast, dann laufende, dann der Rest.',
+  sortActivityMenu: 'Aktivität',
 };

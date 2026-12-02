@@ -57,7 +57,8 @@ export const api={
   health:async()=>({ok:true}),capabilities:()=>privateRequest('/api/capabilities', new URLSearchParams(location.search).has('legacyModules')?{legacyModules:'1'}:undefined),
   chat:{
    networks:()=>privateRequest('/api/chat/networks'),
-   list:(networks,page)=>timed('Chat',()=>privateRequest('/api/chat/list',{networks:networks.join(','),page})),
+   // sort (2026-12-02): ?sort=unread to the bridge's own route, as app/src/api.ts sends it.
+   list:(networks,page,size,sort)=>timed('Chat',()=>privateRequest('/api/chat/list',{networks:networks.join(','),page,...(sort&&sort!=='recent'?{sort}:{})})),
    messages:id=>privateRequest('/api/chat/messages',{id}),
    send:(chatId,text)=>privateRequest('/api/chat/send',null,{chatId,text}),
   },

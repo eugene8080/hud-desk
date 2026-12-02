@@ -14,6 +14,16 @@ const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const ORIGIN = 'http://127.0.0.1:23373';
 const PAGE_SIZE = 8;
 const MAX_PAGE_SIZE = 40;
+// The chat list's orders (Eugene, 2026-12-02: "an option in the filter menu to sort by unread"):
+// 'recent' = newest activity first (the order before the option, and the default when ?sort= is left
+// out); 'unread' = the chats with unread messages first, newest first among them, then the read chats
+// newest first. GET /api/capabilities lists them (chatSort), so an app knows this bridge sorts before
+// paging; an older bridge ignores ?sort= and its capabilities have no chatSort.
+export const CHAT_SORTS = Object.freeze(['recent', 'unread']);
+// Newest first; 'unread' puts every unread chat before every read one. Array.prototype.sort is stable,
+// so two chats with the same time keep Beeper's order (the order of its pages).
+const byRecent = (a, b) => b.date - a.date;
+const byUnread = (a, b) => Number(b.unread) - Number(a.unread) || b.date - a.date;
 const text = value => typeof value === 'string' ? value.trim() : '';
 const date = value => Date.parse(value) || 0;
 // Beeper's count of unread messages, for the row's '{N}' (Eugene, 2026-11-29). Only a whole
@@ -445,6 +455,11 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
       const rawSize = params.get('size');
       const size = Number(rawSize ?? PAGE_SIZE);
       if (!Number.isSafeInteger(page) || page < 0 || !Number.isSafeInteger(size) || size < 1 || size > MAX_PAGE_SIZE) throw badRequest();
+      // ?sort= (2026-12-02): left out = 'recent'. Anything else is refused, so a typo never shows a
+      // list in an order the app does not name.
+      const sort = params.get('sort') ?? 'recent';
+      if (!CHAT_SORTS.includes(sort)) throw badRequest();
+      const unreadFirst = sort === 'unread';
       const networks = new Set((params.get('networks') ?? '').split(',').filter(Boolean));
       const start = page * size, end = start + size;
       const deadline = Date.now() + coldWaitMs;
@@ -456,18 +471,26 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
         const catalog = accounts.read(new Map());
         // Return once this page and its next-page cue are known. The shared scan continues in
         // the background for exact totals and unread counts, even if nobody opens the next page.
+        // Beeper pages its chats newest first, so a chat still to be read is older than every chat
+        // read so far. Newest first: the first end+1 matches read so far are final. Unread first: only
+        // the unread ones are (an older unread chat still to come goes before every read chat), so the
+        // page is known once more than end unread matches are in; until then the cold wait runs out
+        // and the app reads the page again while totalExact is false.
         await chats.waitFor(snapshot => {
           if (!snapshot) return false;
           if (!snapshot.partial) return true;
-          if (!networks.size) return snapshot.items.size > end;
+          if (!networks.size && !unreadFirst) return snapshot.items.size > end;
           let matches = 0;
-          for (const item of snapshot.items.values()) if (matchesNetwork(item, catalog) && ++matches > end) return true;
+          for (const item of snapshot.items.values()) {
+            if (matchesNetwork(item, catalog) && (!unreadFirst || item.unread) && ++matches > end) return true;
+          }
           return false;
         }, deadline);
       }
       const catalog = accounts.read(new Map());
       const { items, partial } = chats.read({ items: new Map(), partial: false });
-      const matches = [...items.values()].filter(item => matchesNetwork(item, catalog)).sort((a, b) => b.date - a.date);
+      // Sorted before paging, so the pages, row 0's count and the network filter agree in either order.
+      const matches = [...items.values()].filter(item => matchesNetwork(item, catalog)).sort(unreadFirst ? byUnread : byRecent);
       return {
         ...(rawSize !== null && { size }),
         // hasPdf (2026-11-30): 'recent' = the chat's last message (Beeper's preview, part of every chat
@@ -644,6 +667,6 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
     catch (error) { throw error instanceof BeeperError ? error : new BeeperError('pdf-unavailable', 502); }
     return { name: row.message.pdfs[file].name, bytes };
   }
-  return { routes, features, pdf, pdfKey, share, cachedChat: id => chats.read({ items: new Map() }).items.get(id),
+  return { routes, features, pdf, pdfKey, share, sorts: CHAT_SORTS, cachedChat: id => chats.read({ items: new Map() }).items.get(id),
     close: () => { closed = true; clearInterval(timer); speech.close?.(); } };
 }

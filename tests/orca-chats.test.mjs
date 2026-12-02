@@ -50,3 +50,15 @@ test('chat text keeps user and assistant messages with role prefixes and drops t
   assert.equal(text, '/ First line\n  Second line\n\n> Reply.\n  More.');
   assert.equal(chatText(null), '');
 });
+
+// Agent activity (2026-12-02): an Orca chat takes needsYouAt / finishedAt from its worktree ps row too.
+test('an Orca chat takes Agent activity times from the same session in worktree ps', () => {
+  const now = Date.UTC(2026, 11, 2, 10);
+  const agents = [{ kind: 'chat', orcaSessionId: id, agent: 'claude', state: 'blocked', worktreeId: 'w1', title: 'Fixture', updatedAt: now - 1000 }];
+  const worktrees = state => [{ worktreeId: 'w1', path: 'D:/dev/fixture-repo', repo: 'fixture-repo', isMainWorktree: true,
+    agents: [{ orcaSessionId: id, state, stateStartedAt: now - 5000, updatedAt: now - 1000 }] }];
+  assert.equal(chatThreads(agents, worktrees('blocked'), now)[0].needsYouAt, now - 5000);
+  assert.equal(chatThreads(agents, worktrees('done'), now)[0].finishedAt, now - 5000);
+  const working = chatThreads(agents, worktrees('working'), now)[0];
+  assert.equal('needsYouAt' in working || 'finishedAt' in working, false);
+});

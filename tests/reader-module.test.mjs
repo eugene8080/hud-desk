@@ -22,7 +22,8 @@ const glyphs = load('fonts/glyphs.ts'), proportional = load('fonts/proportional.
 const fine = load('fine-text.ts', { Uint8ClampedArray,
   require: name => ({ './i18n': i18n, './text': text, './fonts/glyphs': glyphs, './fonts/proportional': proportional })[name] });
 const mail = load('mail.ts', { require: name => ({ './i18n': i18n, './session-list': list, './api': { api: {} } })[name] });
-const chat = load('chat.ts', { require: name => ({ './i18n': i18n, './mail': mail, './api': { api: {} }, './session-list': list })[name] });
+const sort = load('sort.ts', { require: () => i18n });
+const chat = load('chat.ts', { require: name => ({ './i18n': i18n, './mail': mail, './api': { api: {} }, './session-list': list, './sort': sort })[name] });
 // api: the stubbed bridge calls; timers: the debounce's setTimeout, run by the test.
 function readerModule(api = {}, timers = new Map()) {
   let id = 0;

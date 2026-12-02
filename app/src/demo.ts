@@ -3,7 +3,7 @@ import type { Lang } from './i18n';
 import type { ChatConversation, MailThread, ReaderSettings } from './api';
 import { articleChatText, articleTextFile, shareLimits, utf8Length } from './chat-article.mjs';
 
-type Thread = { handle: string; title: string; agent: string; state: 'idle' | 'busy' | 'unknown'; unread?: boolean };
+type Thread = { handle: string; title: string; agent: string; state: 'idle' | 'busy' | 'unknown'; unread?: boolean; needsYouAt?: number };
 
 const demoLabels = ['Inbox', 'Bulletins', 'Events', 'Logistics', 'Planning', 'Projects', 'Reading', 'Reference', 'Travel', 'Updates'];
 const demoSubjects = ['Field notes newsletter', 'Workshop schedule', 'Revised packing list', 'Trail opening', 'Reading list', 'A new meeting room', 'Map corrections', 'April notes', 'Survey draft', 'Volunteer schedule'];
@@ -169,7 +169,7 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
   switch (`${method} ${pathname}`) {
     case 'GET /api/capabilities':
       return { voice: true, modules: ['coding', 'email', 'chat', 'reader'], readerEngines: { text: true, marker: true, claude: true, codex: true }, readerArchive: true, readerPage: true, readerDelete: true,
-        readerExport: true, chatShare: true };
+        readerExport: true, chatShare: true, chatSort: ['recent', 'unread'], codingSort: ['recent', 'activity'] };
     case 'GET /api/reader/exports':
       return demoExports();
     case 'POST /api/reader/exports':
@@ -264,6 +264,8 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
     case 'GET /api/chat/list': {
       const networks = searchParams.get('networks');
       const rows = demoChat().filter(row => !networks || networks.split(',').includes(row.network));
+      // ?sort=unread (2026-12-02), as the bridge sorts before paging: unread first, each part newest first.
+      if (searchParams.get('sort') === 'unread') rows.sort((a, b) => Number(b.unread) - Number(a.unread) || b.date - a.date);
       const size = Number(searchParams.get('size') ?? 8);
       const start = Number(searchParams.get('page')) * size;
       // total/totalExact: row 0's '1-8 of 10' (2026-11-30), as a bridge that has read every chat.
@@ -365,8 +367,10 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
     case 'GET /healthz':
       return { ok: true };
     case 'GET /api/threads':
-      // demo-1 waits for an answer, so it starts unread ('/'); opening it marks it read ('-').
-      return c.threads.map(([handle, title, agent, state]) => ({ handle, title, agent, state, unread: handle === 'demo-1', workspaceId: handle === 'demo-3' ? 'demo-ws-2' : 'demo-ws-1', workspaceName: handle === 'demo-3' ? 'website' : 'my-app', workspaceLabel: handle === 'demo-3' ? 'website' : 'my-app' }) as Thread);
+      // demo-1 waits for an answer, so it starts unread ('/'); opening it marks it read ('-'). It asked two
+      // minutes ago (needsYouAt, 2026-12-02: Agent activity puts it first).
+      return c.threads.map(([handle, title, agent, state]) => ({ handle, title, agent, state, unread: handle === 'demo-1',
+        ...(handle === 'demo-1' && { needsYouAt: Date.now() - 2 * 60_000 }), workspaceId: handle === 'demo-3' ? 'demo-ws-2' : 'demo-ws-1', workspaceName: handle === 'demo-3' ? 'website' : 'my-app', workspaceLabel: handle === 'demo-3' ? 'website' : 'my-app' }) as Thread);
     case 'GET /api/thread':
     case 'GET /api/history':
       return { text: '/ Please review this session.\n> ' + (c.texts[searchParams.get('handle') as keyof typeof c.texts] ?? '').replaceAll('\n', '\n  ') };

@@ -42,7 +42,8 @@ const status = load('reader-status.ts', { require: () => i18n });
 const hints = load('footer-hint.ts', { require: () => i18n });
 const usageReset = load('usage-reset.ts', { require: () => i18n });
 const mail = load('mail.ts', { require: name => ({ './i18n': i18n, './session-list': list, './api': { api: {} } })[name] });
-const chat = load('chat.ts', { require: name => ({ './i18n': i18n, './mail': mail, './api': { api: {} }, './session-list': list })[name] });
+const sort = load('sort.ts', { require: () => i18n });
+const chat = load('chat.ts', { require: name => ({ './i18n': i18n, './mail': mail, './api': { api: {} }, './session-list': list, './sort': sort })[name] });
 const filters = load('filters.ts', { require: () => i18n });
 const reader = load('reader-module.ts', { TextEncoder, require: name => ({ './i18n': i18n, './api': { api: {} }, './chat': chat, './session-list': list })[name] });
 const ai = load('ai-chat.ts', { require: () => i18n });
@@ -146,7 +147,9 @@ function menuLabels() {
     // A Chat or Email page with PDFs (2026-11-30).
     t('readerOpenPdf'), t('aiAsk'), t('aiOpenItem'),
     // A Reader document's Send to a chat… (2026-12-02).
-    t('shareToChatMenu')];
+    t('shareToChatMenu'),
+    // The Coding list's sort row (2026-12-02): 'Sort: Recent', 'Sort: Agent activity'.
+    ...Array.from(sort.CODING_SORTS, order => sort.sortMenuLabel(order))];
 }
 
 test('every long-press menu row fits the glasses menu (210 px, 32 bytes) in every language', () => {
@@ -376,6 +379,39 @@ test('the Sessions toggle row fits every picker with its brackets, in every stat
   assert.deepEqual(rows('ko'), ['세션: [전체] Orca 패널 독립', '세션: 전체 [Orca 패널] 독립', '세션: 전체 Orca 패널 [독립]']);
   assert.equal(inLang('ja', () => list.originAgentLabel(filters.originLabel('outside'), 'Claude')), '[独立 · Claude]');
   assert.equal(inLang('en', () => list.originAgentLabel(filters.originLabel('outside'), 'Claude')), '[Unattached · Claude]');
+});
+
+// The pickers' sort row (2026-12-02): every order with brackets on the current one, as the Sessions row:
+// 'Sort: [Recent] Unread first' on Filter by Network. The same limits as the Sessions row: a native picker
+// row is '> ' and the row within the list width, cut at 48 bytes (compact rows); a pixel-font picker row
+// is cut with '…' at its right edge. Neither cut may happen: it would lose a bracket or an order's name.
+const SORT_ROWS = [['chat', () => sort.CHAT_SORTS], ['coding', () => sort.CODING_SORTS]];
+test('the sort rows fit every picker with their brackets, in every order and language', () => {
+  const problems = [], expect = (ok, message) => { if (!ok) problems.push(message); };
+  for (const lang of LANGS) inLang(lang, () => {
+    for (const [name, options] of SORT_ROWS) {
+      const all = Array.from(options());
+      for (const current of all) {
+        const row = sort.sortToggleRow(all, current);
+        const chosen = `[${sort.sortLabel(current)}]`;
+        expect(row.split('[').length === 2 && row.split(']').length === 2 && row.includes(chosen), `${lang} ${name}: '${row}' brackets ${chosen}`);
+        for (const option of all) expect(row.includes(sort.sortLabel(option)), `${lang} ${name}: '${row}' names ${option}`);
+        expect(within(`${name} sort toggle (native)`, lang, row, w(`> ${row}`), ROW), `${lang}: '> ${row}' is ${w(`> ${row}`)} of ${ROW} px`);
+        expect(bytes(row) <= list.COMPACT_ROW_BYTES, `${lang}: '${row}' is ${bytes(row)} of ${list.COMPACT_ROW_BYTES} bytes`);
+        for (const font of fine.FINE_FONTS) {
+          const L = fine.fineListLayout(font);
+          expect(fine.fineListTitle(row, L.right - L.itemX, font, false) === row, `${lang} ${font}: '${row}' is cut`);
+        }
+      }
+    }
+  });
+  assert.deepEqual(problems, []);
+  const rows = lang => inLang(lang, () => Array.from(sort.CHAT_SORTS, current => sort.sortToggleRow(sort.CHAT_SORTS, current)));
+  assert.deepEqual(rows('en'), ['Sort: [Recent] Unread first', 'Sort: Recent [Unread first]']);
+  assert.deepEqual(rows('de'), ['Sortierung: [Neueste] Ungelesene zuerst', 'Sortierung: Neueste [Ungelesene zuerst]']);
+  const coding = lang => inLang(lang, () => Array.from(sort.CODING_SORTS, current => sort.sortToggleRow(sort.CODING_SORTS, current)));
+  assert.deepEqual(coding('en'), ['Sort: [Recent] Agent activity', 'Sort: Recent [Agent activity]']);
+  assert.deepEqual(inLang('en', () => Array.from(sort.CODING_SORTS, sort.sortMenuLabel)), ['Sort: Recent', 'Sort: Agent activity']);
 });
 
 // Coding rows' right label (Eugene, 2026-12-01: "shouldn't it show the repo name and embedded worktree

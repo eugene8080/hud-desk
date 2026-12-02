@@ -4,7 +4,7 @@ import { promisify } from 'node:util';
 import { orcaExecutable } from './platform.mjs';
 import { parseChoices, validateChoice } from './choices.mjs';
 import { sessionTitles, sessionTitle } from './session-titles.mjs';
-import { activityState, orcaReadState, reportedElapsed } from './activity.mjs';
+import { activityState, agentAttention, orcaReadState, reportedElapsed } from './activity.mjs';
 import { terminalConversation, terminalModel } from './reader-text.mjs';
 import { terminalProvider } from './terminal-provider.mjs';
 import { progressSummary } from './progress.mjs';
@@ -57,7 +57,9 @@ export async function listThreads({ onBindings, onWorktrees, timeoutMs } = {}) {
   onWorktrees?.(Array.isArray(worktrees) ? worktrees : []);
   const hermesDiscovery = hermes.discover();
   const names = sessionTitles(visualLayouts, worktrees);
-  const chats = chatThreads(agents, worktrees);
+  // One clock reading for every row of this listing (bridge/activity.mjs agentAttention).
+  const now = Date.now();
+  const chats = chatThreads(agents, worktrees, now);
   const threads = terminals
     .filter((t) => t.connected && !t.orphaned)
     .flatMap((t) => {
@@ -82,6 +84,8 @@ export async function listThreads({ onBindings, onWorktrees, timeoutMs } = {}) {
       lastOutputAt: t.lastOutputAt,
       // Orca's bell (unread) and the time of its latest activity, for the '/' and '-' marks.
       ...orcaReadState(activity),
+      // Agent activity (2026-12-02): needsYouAt or finishedAt, Orca's classes 1 and 2.
+      ...agentAttention(activity, now),
     }]; })
     .concat(chats)
     .sort((a, b) => (b.lastOutputAt || 0) - (a.lastOutputAt || 0));

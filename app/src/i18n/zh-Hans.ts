@@ -669,4 +669,11 @@ export const zhHans: Record<Key, string> = {
   shotCopy: '复制图片',
   shotCopied: '图片已复制，可以粘贴到需要的地方。',
   shotCopyFailed: '这里无法复制图片。',
+  sortToggle: '排序: {0}',
+  sortLabel: '排序',
+  sortRecent: '最近',
+  sortUnread: '未读优先',
+  sortActivity: '智能体活动',
+  sortActivityNote: '智能体活动：先显示等你回应的会话，再显示你未读的已完成会话，然后是运行中的会话，最后是其余会话。',
+  sortActivityMenu: '智能体活动',
 };

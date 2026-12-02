@@ -3,6 +3,9 @@ Updated: 2026-11-03
 
 ## Current behavior
 
+2026-12-02: the Coding list's long-press menu adds `Sort: Recent` / `Sort: Agent activity` (id 1005, before
+`Font:`) while the bridge sends Orca's times (docs/session-list.md, Sort). A click selects the other order.
+
 Beta1.0.21 adds Refresh sessions, New Session and Usage as native first-level
 contextual actions on the sessions list only. Filter by Agent stays first in the
 list. Reader/other pages omit custom actions. OS owns Display off, Brightness and

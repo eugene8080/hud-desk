@@ -35,6 +35,8 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/fonts/pro
 const fineExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/fine-text.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: fineExports, require: name => ({ './i18n': i18nExports, './text': textExports, './fonts/glyphs': glyphExports, './fonts/proportional': propExports })[name], Uint8ClampedArray });
 const renderFineText = (text, ...args) => fineExports.renderFineScreen({ text, userTurns: [] }, ...args);
+const sortExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/sort.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: sortExports, require: () => i18nExports });
 const filterExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/filters.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: filterExports, require: () => i18nExports });
 
@@ -86,7 +88,7 @@ const chatSource = ts.transpileModule(readFileSync(new URL('../app/src/chat.ts',
 // sandbox: extra globals, e.g. an Intl whose default zone stands in for the phone's.
 function chatModule(api, sandbox = {}) {
   const exports = {};
-  vm.runInNewContext(chatSource, { exports, require: name => ({ './i18n': i18nExports, './mail': mailModule(api), './api': { api }, './session-list': listExports, './filters': filterExports })[name], ...sandbox });
+  vm.runInNewContext(chatSource, { exports, require: name => ({ './i18n': i18nExports, './mail': mailModule(api), './api': { api }, './session-list': listExports, './filters': filterExports, './sort': sortExports })[name], ...sandbox });
   return exports;
 }
 const readerModuleSource = ts.transpileModule(readFileSync(new URL('../app/src/reader-module.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
@@ -182,6 +184,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './chat': chatModule(api, options.chatSandbox),
     './reader-module': readerModule(api, { setTimeout: (fn, delay) => { timeouts.set(++timerId, { fn, delay }); return timerId; }, clearTimeout: id => timeouts.delete(id) }),
     './filters': filterExports,
+    './sort': sortExports,
     './compose': composeExports,
     './phone-header': phoneHeaderExports,
     './theme': themeExports,
@@ -523,9 +526,12 @@ function chatFixture() {
   const sends = [], lists = [], reads = [], marked = [];
   const chat = {
     networks: async () => networks,
-    list: async (picks, page) => {
-      lists.push({ picks: [...picks], page });
+    // sort (2026-12-02): recorded only when not 'recent', as the app sends ?sort= only then; 'unread' sorts
+    // as the bridge does (unread first, each part newest first).
+    list: async (picks, page, _size, sort) => {
+      lists.push({ picks: [...picks], page, ...(sort && sort !== 'recent' && { sort }) });
       const matches = rows.filter(row => !picks.length || picks.includes(row.network));
+      if (sort === 'unread') matches.sort((a, b) => Number(b.unread) - Number(a.unread) || b.date - a.date);
       return { items: matches.slice(page * 8, page * 8 + 8), hasMore: matches.length > (page + 1) * 8,
         unread: matches.filter(row => row.unread).length };
     },
@@ -6460,6 +6466,125 @@ test('Sessions setting is saved, restored at start and shared with the phone bot
   assert.equal(unknown.phone().filters().origin, 'all');
 });
 
+// Agent activity (Eugene, 2026-12-02: "in orca I'm able to sort by 'agent activity' ... can you add that
+// sorting option to the context menu on the G2 as well as to the phone app"): the Coding list's long-press
+// row (id 1005) and Filter by Agent's row under the Sessions toggle, one saved order ('coding-sort') with the
+// phone; offered with a bridge that sends Orca's times (capabilities.codingSort). Invented sessions, in the
+// bridge's Recent order (newest output first). Nothing is sent to any session.
+const CODING_SORTING = { codingSort: ['recent', 'activity'] };
+const ACTIVITY_NOW = Date.now();
+const activitySessions = () => [
+  ['Tidy imports', 'codex', 'idle', {}],
+  ['Bump the linter', 'codex', 'idle', {}],
+  ['Split the router', 'claude', 'idle', {}],
+  ['Cache warmup', 'codex', 'idle', {}],
+  ['Trim fixtures', 'claude', 'idle', {}],
+  ['Run the suite', 'codex', 'busy', {}],
+  ['Rename helpers', 'claude', 'idle', { finishedAt: ACTIVITY_NOW - 60_000 }],
+  ['Write the changelog', 'claude', 'idle', { unread: true, finishedAt: ACTIVITY_NOW - 120_000 }],
+  ['Old notes', 'codex', 'idle', {}],
+  // A permission prompt (Orca's 'blocked': the row's state is 'unknown').
+  ['Approve the migration', 'claude', 'unknown', { needsYouAt: ACTIVITY_NOW - 30_000 }],
+].map(([title, agent, state, extra], i) => ({ handle: `act-${i}`, title, agent, state, unread: false, lastOutputAt: ACTIVITY_NOW - (i + 1) * 1000, ...extra }));
+const ACTIVITY_TITLES = activitySessions().map(t => t.title);
+// The session titles on the list now, in row order; the list index of the cursor (row 0 = the module button).
+const sessionRows = h => container(h, 'body').content.split('\n').map(row => ACTIVITY_TITLES.find(title => row.includes(title))).filter(Boolean);
+const cursorAt = h => container(h, 'menu-cursor').content.split('\n').findIndex(row => row.startsWith('>'));
+const sortRowOf = h => menuRowsOf(h).find(([id]) => id === 1005);
+async function activityHarness(capabilities = CODING_SORTING, storage = {}) {
+  const h = await harness(0, false, 'tap', '', 0, false, '', '', '', { capabilities, storage });
+  const sessions = activitySessions();
+  h.api.threads = async () => sessions;
+  await h.menu(1001);
+  return Object.assign(h, { sessions });
+}
+
+test('Agent activity: the long-press row and Filter by Agent share one saved order with the phone; the list re-sorts', async () => {
+  const h = await activityHarness();
+  // Recent (nothing saved): the bridge's order, seven sessions a page.
+  assert.deepEqual(sessionRows(h), ACTIVITY_TITLES.slice(0, 7));
+  assert.deepEqual(sortRowOf(h), [1005, 'Sort: Recent']);
+  assert.deepEqual([h.phone().codingSortOffered(), h.phone().codingSort()], [true, 'recent']);
+  // Filter by Agent: the sort row under the Sessions toggle; a click selects the other order, the cursor stays.
+  await h.pick(0);
+  assert.deepEqual([...menuItems(h)].slice(0, 4), ['Sessions: [All] Orca Panes Unattached', 'Sort: [Recent] Agent activity', 'Hermes Agent', 'All agents ✓']);
+  await h.pick(1);
+  assert.match(bodyRow(h, 1), /^> Sort: Recent \[Agent activity\]$/);
+  assert.equal(h.storage.get('coding-sort'), 'activity');
+  assert.equal(h.phone().codingSort(), 'activity');
+  await h.back();
+  // Needs you, the unread finished one, the working one, then the rest by last output.
+  assert.deepEqual(sessionRows(h), ['Approve the migration', 'Write the changelog', 'Run the suite', 'Tidy imports', 'Bump the linter', 'Split the router', 'Cache warmup']);
+  assert.equal(countLabel(h), '1-7 of 10');
+  assert.deepEqual(sortRowOf(h), [1005, 'Sort: Agent activity']);
+  // The long-press row: back to Recent.
+  await h.menu(1005);
+  assert.deepEqual(sessionRows(h), ACTIVITY_TITLES.slice(0, 7));
+  assert.equal(h.storage.get('coding-sort'), 'recent');
+  assert.deepEqual(sortRowOf(h), [1005, 'Sort: Recent']);
+  // The phone's choice: the glasses list follows at once.
+  await h.phone().setCodingSort('activity');
+  await h.flush();
+  assert.equal(sessionRows(h)[0], 'Approve the migration');
+  assert.equal(h.storage.get('coding-sort'), 'activity');
+  // A restart reads the saved order.
+  const restored = await harness(0, false, 'tap', '', 0, false, '', '', '', { capabilities: CODING_SORTING, storage: Object.fromEntries(h.storage) });
+  restored.api.threads = async () => activitySessions();
+  await restored.menu(1001);
+  assert.equal(sessionRows(restored)[0], 'Approve the migration');
+  assert.equal(h.sends.length + h.choices.length + restored.sends.length, 0);
+});
+
+test('Agent activity keeps the selected session selected after a re-sort, across pages; the 3 s poll never moves rows', async () => {
+  const h = await activityHarness();
+  // Recent: 'Approve the migration' is the last session, on page 2. Put the cursor on it.
+  for (let i = 0; i < 30 && countLabel(h) !== '8-10 of 10'; i++) await h.scroll('down');
+  for (let i = 0; i < 10 && sessionRows(h)[cursorAt(h) - 3] !== 'Approve the migration'; i++) await h.scroll('down');
+  assert.equal(sessionRows(h)[cursorAt(h) - 3], 'Approve the migration');
+  // The long-press row: Agent activity. The session is first now, on page 1, and still under the cursor.
+  await h.menu(1005);
+  assert.equal(countLabel(h), '1-7 of 10');
+  assert.equal(cursorAt(h), 3);
+  assert.equal(sessionRows(h)[0], 'Approve the migration');
+  // While the list is on screen, the poll redraws marks only: a session that starts working does not move.
+  const rowsBefore = sessionRows(h);
+  h.sessions.find(t => t.title === 'Tidy imports').state = 'busy';
+  for (const fn of [...h.timers.values()]) await fn();
+  await h.flush();
+  assert.deepEqual(sessionRows(h), rowsBefore);
+  assert.equal(cursorAt(h), 3);
+  h.sessions.find(t => t.title === 'Tidy imports').state = 'idle';
+  // Open 'Write the changelog' (finished, unread) and come back: it is read now, so it joins the rest on
+  // page 2, and the cursor goes with it.
+  await h.scroll('down');
+  assert.equal(sessionRows(h)[cursorAt(h) - 3], 'Write the changelog');
+  await h.pickRow(cursorAt(h));
+  assert.equal(h.pages.at(-1).textObject.some(c => c.containerName === 'menu-cursor'), false, 'the session is open');
+  await h.back();
+  assert.equal(countLabel(h), '8-10 of 10');
+  assert.deepEqual(sessionRows(h), ['Rename helpers', 'Write the changelog', 'Old notes']);
+  assert.equal(sessionRows(h)[cursorAt(h) - 3], 'Write the changelog');
+  // A swipe to another page is not a re-sort: page 1 opens at its top row as before.
+  for (let i = 0; i < 10 && countLabel(h) !== '1-7 of 10'; i++) await h.scroll('up');
+  assert.equal(countLabel(h), '1-7 of 10');
+  // Back to Recent from the long-press row with the cursor on the Filter row: page 1, no session kept.
+  for (let i = 0; i < 10 && cursorAt(h) !== 1; i++) await h.scroll('up');
+  await h.menu(1005);
+  assert.deepEqual([countLabel(h), cursorAt(h)], ['1-7 of 10', 1]);
+  assert.deepEqual(sessionRows(h), ACTIVITY_TITLES.slice(0, 7));
+  assert.equal(h.sends.length + h.choices.length, 0);
+});
+
+test('Agent activity on a bridge without Orca\'s times: no rows, no menu row, the Recent order; the saved choice is kept', async () => {
+  const h = await activityHarness({}, { 'coding-sort': 'activity' });
+  assert.deepEqual(sessionRows(h), ACTIVITY_TITLES.slice(0, 7));
+  assert.equal(sortRowOf(h), undefined);
+  assert.deepEqual([h.phone().codingSortOffered(), h.phone().codingSort()], [false, 'activity']);
+  await h.pick(0);
+  assert.deepEqual([...menuItems(h)].slice(0, 3), ['Sessions: [All] Orca Panes Unattached', 'Hermes Agent', 'All agents ✓']);
+  assert.equal(h.storage.get('coding-sort'), 'activity');
+});
+
 test('the Sessions toggle row names all three choices, the current one in square brackets', async () => {
   // Eugene, 2026-11-30: "on the G2 can you show sessions in a row like Sessions : All [Orca] Outside
   // Orca with the square brackets indicating the selection".
@@ -7163,6 +7288,90 @@ test('Send to a chat: Filter by Network from the picker comes back to the picker
   assert.equal(h.storage.get('chat-networks'), JSON.stringify(['Telegram', 'WhatsApp']));
   assert.equal(shareCursor(h), 1);
   assert.equal(container(h, 'body').content.split('\n')[1].trim(), 'Sample group 2');
+});
+
+// Unread first (Eugene, 2026-12-02: "messaging: I want an option in the filter menu to sort by unread both in
+// the g2 and the app"): Filter by Network's sort row while the bridge sorts (capabilities.chatSort); one saved
+// order ('chat-sort', beside 'chat-networks') for the glasses, the phone and both Send to a chat pickers.
+// Invented chats: Sample groups 1, 3, 5, 7 and 9 are unread.
+const SORTING = { modules: ['coding', 'chat'], chatSort: ['recent', 'unread'] };
+const chatTitles = h => [...container(h, 'body').content.matchAll(/Sample group (\d+)/g)].map(m => Number(m[1]));
+
+test('Unread first: the Filter by Network sort row and the phone share one saved order; the bridge sorts the pages', async () => {
+  const { chat, lists } = chatFixture();
+  const h = await moduleHarness({ capabilities: SORTING, storage: { module: 'chat' }, chat });
+  // Nothing saved: Recent, and the list asks with no ?sort= (the request an older bridge has always had).
+  assert.deepEqual(lists.at(-1), { page: 0, picks: [] });
+  assert.deepEqual([h.phone().chatSortOffered(), h.phone().chatSort()], [true, 'recent']);
+  assert.deepEqual(chatTitles(h), [1, 2, 3, 4, 5, 6, 7, 8]);
+  await h.pickRow(1); // Filter by Network opens on Done, the sort row above it
+  assert.deepEqual(choiceRows(h).slice(0, 3).map(row => row.trim()), ['Sort: [Recent] Unread first', '> Done', '[x] All networks']);
+  await h.pickRow(0); // the sort row: the next order, the cursor stays on the row
+  assert.equal(choiceRows(h)[0], '> Sort: Recent [Unread first]');
+  assert.equal(h.storage.get('chat-sort'), 'unread');
+  assert.equal(h.phone().chatSort(), 'unread');
+  await h.pickRow(1); // Done: the list again from its first page, unread first
+  assert.deepEqual(lists.at(-1), { page: 0, picks: [], sort: 'unread' });
+  assert.deepEqual(chatTitles(h), [1, 3, 5, 7, 9, 2, 4, 6]);
+  // A network row on Filter by Network keeps its place under the sort row: Signal off, Filter's summary follows.
+  await h.pickRow(1);
+  await h.pickRow(3); // '[x] Signal'
+  assert.equal(h.storage.get('chat-networks'), '["Telegram","WhatsApp"]');
+  await h.pickRow(1); // Done
+  assert.deepEqual(lists.at(-1), { page: 0, picks: ['Telegram', 'WhatsApp'], sort: 'unread' });
+  // The phone's choice: saved once for both, the glasses' list read again from its first page.
+  await h.phone().setChatSort('recent');
+  await h.flush();
+  assert.equal(h.storage.get('chat-sort'), 'recent');
+  assert.deepEqual(lists.at(-1), { page: 0, picks: ['Telegram', 'WhatsApp'] });
+  await h.phone().setChatSort('unread');
+  await h.flush();
+  assert.deepEqual(lists.at(-1), { page: 0, picks: ['Telegram', 'WhatsApp'], sort: 'unread' });
+  // A restart reads the saved order: the first list asks for it, the phone shows it.
+  const restored = await moduleHarness({ capabilities: SORTING, storage: Object.fromEntries(h.storage), chat });
+  assert.deepEqual(lists.at(-1), { page: 0, picks: ['Telegram', 'WhatsApp'], sort: 'unread' });
+  assert.equal(restored.phone().chatSort(), 'unread');
+  // The phone's Send to a chat picker lists every network, in the saved order.
+  await restored.phone().recentChats(0);
+  assert.deepEqual(lists.at(-1), { page: 0, picks: [], sort: 'unread' });
+});
+
+test('Unread first on a bridge that does not sort: no sort row, no ?sort=, the saved order is kept for later', async () => {
+  const { chat, lists } = chatFixture();
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat', 'chat-sort': 'unread' }, chat });
+  assert.deepEqual(lists.at(-1), { page: 0, picks: [] });
+  assert.deepEqual([h.phone().chatSortOffered(), h.phone().chatSort()], [false, 'recent']);
+  assert.deepEqual(chatTitles(h), [1, 2, 3, 4, 5, 6, 7, 8]);
+  await h.pickRow(1);
+  assert.deepEqual(choiceRows(h).slice(0, 2).map(row => row.trim()), ['> Done', '[x] All networks']);
+  await h.pickRow(2); // '[x] Signal': the network rows are where they were before the option
+  assert.equal(h.storage.get('chat-networks'), '["Telegram","WhatsApp"]');
+  await h.phone().recentChats(0);
+  assert.deepEqual(lists.at(-1), { page: 0, picks: [] });
+  // Nothing overwrote the saved choice: a bridge that sorts uses it again.
+  assert.equal(h.storage.get('chat-sort'), 'unread');
+  const later = await moduleHarness({ capabilities: SORTING, storage: Object.fromEntries(h.storage), chat });
+  assert.equal(later.phone().chatSort(), 'unread');
+  assert.deepEqual(lists.at(-1), { page: 0, picks: ['Telegram', 'WhatsApp'], sort: 'unread' });
+});
+
+test('Send to a chat on the glasses lists the chats in the saved order, and its Filter shows the sort row', async () => {
+  const { h, lists } = await shareHarness({ capabilities: { chatSort: ['recent', 'unread'] }, storage: { 'chat-sort': 'unread' } });
+  await h.pickRow(1);
+  await h.menu(1122);
+  await h.flush();
+  assert.deepEqual(lists.at(-1), { page: 0, picks: [], sort: 'unread' });
+  assert.equal(container(h, 'body').content.split('\n')[2].trim(), 'Sample group 3', 'unread first under the Filter row');
+  await h.pickRow(1); // Filter
+  await h.flush();
+  assert.deepEqual(choiceRows(h).slice(0, 2).map(row => row.trim()), ['Sort: Recent [Unread first]', '> Done']);
+  await h.pickRow(0); // back to Recent
+  await h.flush();
+  await h.pickRow(1); // Done: back in the picker, newest first
+  await h.flush();
+  assert.equal(container(h, 'head').content, '[Send to a chat]');
+  assert.deepEqual(lists.at(-1), { page: 0, picks: [] });
+  assert.equal(h.storage.get('chat-sort'), 'recent');
 });
 
 test('Send to a chat: the review page shows who and the exact message; a click sends once, the document comes back with Sent', async () => {

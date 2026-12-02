@@ -668,4 +668,11 @@ export const ko: Record<Key, string> = {
   shotCopy: '사진 복사',
   shotCopied: '사진을 복사했습니다. 원하는 곳에 붙여 넣으세요.',
   shotCopyFailed: '여기서는 사진을 복사할 수 없습니다.',
+  sortToggle: '정렬: {0}',
+  sortLabel: '정렬',
+  sortRecent: '최근',
+  sortUnread: '읽지 않음 먼저',
+  sortActivity: '에이전트 활동',
+  sortActivityNote: '에이전트 활동: 응답을 기다리는 세션, 읽지 않은 완료 세션, 작업 중인 세션, 나머지 순으로 표시합니다.',
+  sortActivityMenu: '에이전트 활동',
 };

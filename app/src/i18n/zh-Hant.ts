@@ -670,4 +670,11 @@ export const zhHant: Record<Key, string> = {
   shotCopy: '複製圖片',
   shotCopied: '圖片已複製，可以貼到需要的地方。',
   shotCopyFailed: '這裡無法複製圖片。',
+  sortToggle: '排序: {0}',
+  sortLabel: '排序',
+  sortRecent: '最近',
+  sortUnread: '未讀優先',
+  sortActivity: '代理活動',
+  sortActivityNote: '代理活動：先顯示等你回應的工作階段，再顯示你未讀的已完成工作階段，然後是執行中的工作階段，最後是其餘工作階段。',
+  sortActivityMenu: '代理活動',
 };

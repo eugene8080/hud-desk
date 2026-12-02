@@ -25,9 +25,10 @@ function phoneModule(document, timers, fakeApi = {}, navigator = {}) {
   const list = load('session-list.ts', { __APP_VERSION__: '1.0.126', TextEncoder, document: canvas, require: name => (name === './i18n' ? i18n : text) });
   const api = { api: fakeApi };
   const mail = load('mail.ts', { require: name => ({ './i18n': i18n, './session-list': list, './api': api })[name] });
-  const chat = load('chat.ts', { require: name => ({ './i18n': i18n, './mail': mail, './api': api, './session-list': list })[name] });
+  const sort = load('sort.ts', { require: () => i18n });
+  const chat = load('chat.ts', { require: name => ({ './i18n': i18n, './mail': mail, './api': api, './session-list': list, './sort': sort })[name] });
   const modules = {
-    './api': api, './i18n': i18n, './session-list': list, './mail': mail, './chat': chat,
+    './api': api, './i18n': i18n, './session-list': list, './mail': mail, './chat': chat, './sort': sort,
     './filters': load('filters.ts', { require: () => i18n }),
     './usage-reset': load('usage-reset.ts', { require: () => i18n }),
     './reader-module': load('reader-module.ts', { TextEncoder, require: name => ({ './i18n': i18n, './api': api, './chat': chat, './session-list': list })[name] }),
@@ -814,6 +815,68 @@ test('Home > AI Chat lists recent chats with their engine; a tap opens one on th
   await settle();
   assert.deepEqual(opened, ['a1']);
   assert.equal(c.document.getElementById('docs-card').hidden, true);
+});
+
+test('Home > Networks: Sort Recent / Unread first while the bridge sorts; a tap saves the phone and glasses choice', async () => {
+  const chosen = [];
+  let sort = 'recent', offered = true;
+  const c = card({ extra: { ...codingDeps, modules: () => ({ offered: ['coding', 'chat'], selected: 'chat' }), chatNetworks: async () => ['Signal'],
+    chatNetworkSelected: () => true, chatTranslateAvailable: () => false,
+    chatSort: () => sort, chatSortOffered: () => offered, setChatSort: async next => { chosen.push(next); sort = next; } }, fakeApi: listApi });
+  await settle();
+  const field = c.document.getElementById('chat-sort-field');
+  const buttons = () => [...c.document.querySelectorAll('#chat-sort button')];
+  assert.equal(field.hidden, false);
+  assert.equal(field.closest('#networks-fold') !== null, true, 'inside the Networks card');
+  assert.deepEqual(buttons().map(b => [b.textContent, b.getAttribute('aria-pressed')]), [['Recent', 'true'], ['Unread first', 'false']]);
+  c.click(buttons()[1]);
+  await settle();
+  assert.deepEqual(chosen, ['unread']);
+  assert.deepEqual(buttons().map(b => b.getAttribute('aria-pressed')), ['false', 'true']);
+  // A bridge that does not sort: no sort on the card.
+  offered = false;
+  c.phone.render();
+  assert.equal(field.hidden, true);
+  // The labels follow the language.
+  offered = true;
+  i18n.setLang('de');
+  try {
+    c.phone.retranslate?.();
+    c.phone.render();
+    assert.deepEqual(buttons().map(b => b.textContent), ['Neueste', 'Ungelesene zuerst']);
+  } finally { i18n.setLang('en'); }
+});
+
+test('Home > Filters: Sort Recent / Agent activity while the bridge sends Orca\'s times; the note under Agent activity', async () => {
+  const chosen = [];
+  let sort = 'recent', offered = true;
+  const c = card({ extra: { ...codingDeps, modules: () => ({ offered: ['coding', 'chat'], selected: 'coding' }),
+    codingSort: () => sort, codingSortOffered: () => offered, setCodingSort: async next => { chosen.push(next); sort = next; } }, fakeApi: listApi });
+  await settle();
+  const field = c.document.getElementById('coding-sort-field');
+  const note = c.document.getElementById('coding-sort-note');
+  const buttons = () => [...c.document.querySelectorAll('#coding-sort button')];
+  assert.equal(field.closest('#filters-card') !== null, true, 'in the Filters card, with Sessions');
+  assert.equal(field.hidden, false);
+  assert.deepEqual(buttons().map(b => [b.textContent, b.getAttribute('aria-pressed')]), [['Recent', 'true'], ['Agent activity', 'false']]);
+  assert.equal(note.hidden, true, 'no note under Recent');
+  c.click(buttons()[1]);
+  await settle();
+  assert.deepEqual(chosen, ['activity']);
+  assert.deepEqual(buttons().map(b => b.getAttribute('aria-pressed')), ['false', 'true']);
+  assert.equal(note.hidden, false);
+  assert.match(note.textContent, /^Agent activity: sessions waiting for you/);
+  // A bridge without Orca's times: no sort and no note.
+  offered = false;
+  c.phone.render();
+  assert.deepEqual([field.hidden, note.hidden], [true, true]);
+  // The labels follow the language.
+  offered = true;
+  i18n.setLang('de');
+  try {
+    c.phone.retranslate();
+    assert.deepEqual(buttons().map(b => b.textContent), ['Neueste', 'Agentenaktivität']);
+  } finally { i18n.setLang('en'); }
 });
 
 test('Settings > Messaging networks shows the same networks and Translate switch as Home', async () => {
