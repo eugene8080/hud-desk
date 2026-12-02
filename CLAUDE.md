@@ -84,7 +84,10 @@ recursive) on the new %OneDrive%\Documents Personal\HUD Desk Reader folder survi
 OneDrive/Orca state suspected, unproven). Direct internet through the exit node is still down after the reboot (Google
 times out direct; the 127.0.0.1:18889 proxy works), so Email stays unavailable even with the bridge up. Worker
 share-to-chat (dispatch ctx_942752ec4338) was lost in the Orca restart with a clean worktree; restarted as dispatch
-ctx_a537283f8f5f on the same worktree. Asked Eugene before starting the bridge.
+ctx_a537283f8f5f on the same worktree. Bridge started with Eugene's approval ('Yes, start it now', 03:17 local):
+supervisor 9740, server 38064, whisper 42424 --vad, up 60 s+, local and tailnet healthz 200. Clue: the crashed start never
+printed 'Local speech engine ready'. The restarted worker stopped once on 'API Error: Connection lost mid-response'
+(flaky network); told to continue (msg_e249a839f713).
 
 2026-12-02 UTC GitHub release v1.0.145 PUBLISHED (Eugene chose 'Testers + public releases'): tag v1.0.145 at
 6172951 (the 1.0.145 release commit), marked Latest (google-client no longer Latest), asset hud-desk-1.0.145.ehpk = the
