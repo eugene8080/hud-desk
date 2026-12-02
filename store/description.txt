@@ -1,6 +1,4 @@
-Agents, email, chats and documents on G2, with AI to ask.
-
-HUD Desk (formerly Orca Glass) connects G2 to your Windows PC or Mac. The top row switches Coding, Email, Messaging, Reader and AI Chat.
+HUD Desk (formerly Orca Glass) connects G2 to your Windows PC or Mac with modules for Coding, Email, Messaging, Reader and AI Chat.
 
 Coding:
 - Claude Code and Codex sessions, with or without Orca; through Orca also Cursor, OpenCode, Pi, OpenClaude and Hermes.
@@ -21,13 +19,13 @@ Reader:
 
 AI Chat: ask Ollama, Claude, Codex, Cursor, Gemini or OpenRouter, on its own or about a document, email or chat; web search optional.
 
-Pictures: Original Picture, Zoom, AI Readout (a local AI describes it), AI Labels (printed text redrawn sharp).
+Picture viewing in modules: Original Picture, Zoom, AI Readout (a local AI describes it), AI Labels (printed text redrawn sharp).
 
-Keyboard: Gmail and VS Code-style keys; ? lists them.
+Keyboard: BT support with Gmail and VS Code-style shortcuts.
 
 Display: book-style pages in Native text or pixel fonts (Chinese, Japanese, Korean too); backgrounds (lines, dots, left bar, underline); App Brightness. Menus in English, 简体中文, 繁體中文, Français, Deutsch, Italiano, 日本語, 한국어, Español.
 
 Needs G2, the Even Realities app (iPhone untested), Tailscale on your phone, the bridge on your PC. Setup is one command on Windows or macOS. Runs on your PC; cloud AI only if you pick it. Try the demo without a PC.
-
+Info: https://eugene8080.github.io/hud-desk/
 Source: https://github.com/eugene8080/hud-desk
 Fork of: https://github.com/2ero20ne/orca-glass under MIT License

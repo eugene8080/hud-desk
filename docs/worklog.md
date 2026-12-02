@@ -16,6 +16,14 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-02 UTC store description synced to the text Eugene put in the Even Hub portal for the next beta
+submission (tagline line dropped from the description; 'with modules for Coding, Email, Messaging, Reader and AI Chat';
+'Keyboard: BT support with Gmail and VS Code-style shortcuts.'; new Info line), with two coordinator changes he still
+has to make in the portal: the Info link https://eugene8080.github.io/ answers 404, so it reads
+https://eugene8080.github.io/hud-desk/ (200); that adds 9 characters to his text (exactly 2,000, the portal limit),
+so 'Modules feature viewing of pictures:' became 'Picture viewing in modules:' (2,000 again).
+tests/store-features.test.mjs 5/5 pass. NOT done: the portal edit (Eugene's).
+
 2026-12-02 UTC Eugene on 1.0.155: "great it works" (a web article sent to a chat carries its text). New requests:
 "messaging: I want an option in the filter menu to sort by unread both in the g2n on the app"; "coding: in orca I'm
 able to sort by "agent activity" ... when a agent by their needs my attention or is recently finished it goes to the
