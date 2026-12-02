@@ -76,6 +76,18 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC beta 1.0.152: worker session-filters (bdfbb05 + b2bfef3, merged): Sessions filter All / Orca Panes /
+Unattached (saved values unchanged; zh/ja/ko 独立/獨立/독립; ja 'All' = 全て to stay at 47 of 48 bytes), 'All agents';
+no divider/placeholder option in any phone select (Android drew a radio for them); rows '[repo/worktree/Agent]', worktree
+shortened first with '...' (native fits '[orca-glass/phon.../Claude]', Terminus whole); bridge/workspace-label.mjs names
+unattached folders from Orca's worktrees (their worktree id, so the picker groups them with the panes), git commondir,
+Orca's orca-worktree-removals.json or settings.workspaceDir layout, else the folder; transcripts over 64 MiB (Claude,
+Codex, local CLI, Pi) read from their last 64 MiB at the first whole record, identity from the head, absolute [Image N]
+offsets; phone glasses strip draws row 0's range. Worker also fixed the store fixture's ?prefs/?lang seeds (broken since
+1.0.148). Coordinator read the tail-read and label code, viewed phone filters/strip and native/Terminus de renders.
+German 'Orca-Bereiche' shares 'Bereich' with 'Arbeitsbereich' (agent translation). NOT done: bridge restart (labels and
+the long-transcript fix need it; ask), Eugene's G2 check.
+
 2026-12-01 UTC Eugene on 1.0.151 (phone screenshots): rename the session origin choice to All / Orca Panes / Unattached
 (glasses and phone), 'All Coding Sessions' -> 'All agents', Android's select picker draws a radio for the divider
 option, unattached rows from a child worktree show the worktree folder ('phone-lists') instead of repo + worktree, and

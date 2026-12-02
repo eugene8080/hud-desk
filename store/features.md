@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-30. Current beta: **1.0.151**. Public: **1.0.36**.
+Updated: 2026-11-30. Current beta: **1.0.152**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -273,6 +273,10 @@ Rule for every agent: each beta release updates this file in the release commit:
   filter, page, order, marks and cursor row) and a tap opens that row on the glasses; Sessions, Usage,
   Mail, Labels, Chats and Networks cards collapse (remembered, open by default); recent AI chats can be
   deleted from the phone (Yes, delete / No; a chat open on the glasses goes back to the AI Chat list).
+  1.0.152: Sessions filter named All / Orca Panes / Unattached and 'All agents' (glasses and phone, nine
+  languages); session rows from a child worktree show '[repo/worktree/Agent]'; no radio bubble on list
+  dividers in the phone's pickers; transcripts over 64 MiB show their latest messages instead of the
+  terminal screen; the phone's glasses strip draws row 0's range.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -403,5 +407,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Mensajes (Beeper: WhatsApp, Signa
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.151: The phone shows the sessions, emails and chats your glasses show; tap one to open it on the glasses. Cards collapse. Delete AI chats from the phone.
+1.0.152: Session filter reads All, Orca Panes, Unattached; rows show repo and worktree. Very long sessions show their latest messages again. Needs the updated bridge.
 <!-- whatsnew:end -->
