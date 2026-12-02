@@ -88,6 +88,9 @@ ctx_a537283f8f5f on the same worktree. Bridge started with Eugene's approval ('Y
 supervisor 9740, server 38064, whisper 42424 --vad, up 60 s+, local and tailnet healthz 200. Clue: the crashed start never
 printed 'Local speech engine ready'. The restarted worker stopped once on 'API Error: Connection lost mid-response'
 (flaky network); told to continue (msg_e249a839f713).
+Direct internet back at ~03:20 local (Google answers direct; git push works). Email OK: accounts work and
+personal ok; Inbox page 0 8 rows each (work loading for ~6 s first). NOT done: a supervisor restart-on-crash fix (the
+start script and Task Scheduler leave the bridge down after a crash; the task reports result 0); cause of the crash.
 
 2026-12-02 UTC GitHub release v1.0.145 PUBLISHED (Eugene chose 'Testers + public releases'): tag v1.0.145 at
 6172951 (the 1.0.145 release commit), marked Latest (google-client no longer Latest), asset hud-desk-1.0.145.ehpk = the
