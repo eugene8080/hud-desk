@@ -16,6 +16,12 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-02 UTC bridge restarted for 1.0.154 with Eugene's approval ('Yes, restart now') via npm run bridge:restart:
+old supervisor 33848/server 19756/whisper 38584 stopped, none left; new supervisor 50780, server 48896, whisper 53188
+--vad; loopback healthz 200 after 1.6 s, tailnet healthz 200; capabilities chatShare true, readerExport true; mail
+work and personal ok. Worktree share-to-chat retired (junction unlinked, local and GitHub branch deleted). NOT done:
+Eugene's first real Send to a chat.
+
 2026-12-02 UTC beta 1.0.154: worker share-to-chat (b97fd3b, merged; first dispatch ctx_942752ec4338 lost in an Orca
 restart with a clean worktree, rerun ctx_a537283f8f5f): Reader document menu row 'Send to a chat…' (id 1122; <= 180 px
 in all nine languages after the simulator cut the German row) -> Messaging list as a picker (own row 0, Filter by
