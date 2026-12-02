@@ -8,7 +8,8 @@ the text and produces the image files; Eugene pastes the description and uploads
 in the Even Hub portal himself. The agent does NOT open, edit or submit anything in the
 portal or any browser.
 
-Read first: `CLAUDE.md` (constraints, terminal policy, release policy, Current work),
+Read first: `CLAUDE.md` (constraints, terminal policy, release policy, Current state), the top entries of
+`docs/worklog.md` (the work log, moved out of CLAUDE.md "Current work" on 2026-12-02),
 `store/listing.md` (how the last set was made, sizes, rules), `store/description.txt`,
 `README.md`, `docs/i18n-mac-plan.md`, `docs/macos.md`, `git log --oneline -40`.
 

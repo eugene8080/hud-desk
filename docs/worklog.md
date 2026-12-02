@@ -1,0 +1,3594 @@
+# HUD Desk work log
+
+Moved here from the "Current work" section of CLAUDE.md on 2026-12-02 UTC (task task_e75301bc27e0). The entries
+below the rule are the moved text, unchanged and in the same order.
+
+This is the repo's dated work log, newest entry first: what was done, checked, released and left open.
+
+- Add each new entry at the TOP, directly under the rule, as a new paragraph that starts with the UTC date
+  (`2026-12-02 UTC ...`).
+- Write facts: what was checked, against what, the result, what is open and who or what it waits on. Record what you
+  did NOT do and why.
+- In the same commit, update "Current state" in CLAUDE.md.
+- The repo is public: the CLAUDE.md rule "Public repo: no private data in tracked files" applies here (placeholders
+  only; real values stay in CLAUDE.local.md).
+- Older entries are history. Where a newer entry differs from an older one, the newer entry is the fact.
+
+---
+
+2026-12-02 UTC Eugene: 'yes' to restart-on-crash, and 'add a cmd to my desktop so i can manually do it'. Worker
+bridge-resilience (claude, dispatch ctx_44354f5c3d02, task task_6693e09c1850): scripts/start.mjs restarts the server
+after a crash (backoff, cap ~10 in 15 min), .local/bridge-crashes.log with exit code and the last output lines, Node
+diagnostic reports on fatal errors, start-windows.ps1 rotates its logs and retries a fast supervisor exit (the task's
+own restart never fires: conhost reports 0), scripts/restart-bridge.ps1 + npm run bridge:restart (ownership checks,
+healthz wait, -DryRun). Desktop shortcut made by the coordinator (outside the repo): %OneDrive%\Desktop\Restart HUD Desk
+Bridge.cmd runs scripts/restart-bridge.ps1 when it exists; until then it starts the task only when nothing listens on
+8787 (run once with the bridge up: reported 'already running', nothing changed). Bridge restart needed after merge (ask).
+
+2026-12-02 UTC (bridge PC local 03:00) BRIDGE DOWN after Eugene's reboot at 02:52 local: the logon task started the
+supervisor at 02:52:44; the server exited 3221226505 (0xC0000409, a native fast-fail) 7 s later, after printing its
+listen line; supervisor and start-windows.ps1 exited and nothing restarted it (task Ready, last result 0); no Windows
+crash record for node; stderr empty. Not reproduced: an isolated probe of the Reader watcher (realpath + fs.watch
+recursive) on the new %OneDrive%\Documents Personal\HUD Desk Reader folder survived 20 s. Cause unknown (boot-time
+OneDrive/Orca state suspected, unproven). Direct internet through the exit node is still down after the reboot (Google
+times out direct; the 127.0.0.1:18889 proxy works), so Email stays unavailable even with the bridge up. Worker
+share-to-chat (dispatch ctx_942752ec4338) was lost in the Orca restart with a clean worktree; restarted as dispatch
+ctx_a537283f8f5f on the same worktree. Bridge started with Eugene's approval ('Yes, start it now', 03:17 local):
+supervisor 9740, server 38064, whisper 42424 --vad, up 60 s+, local and tailnet healthz 200. Clue: the crashed start never
+printed 'Local speech engine ready'. The restarted worker stopped once on 'API Error: Connection lost mid-response'
+(flaky network); told to continue (msg_e249a839f713).
+Direct internet back at ~03:20 local (Google answers direct; git push works). Email OK: accounts work and
+personal ok; Inbox page 0 8 rows each (work loading for ~6 s first). NOT done: a supervisor restart-on-crash fix (the
+start script and Task Scheduler leave the bridge down after a crash; the task reports result 0); cause of the crash.
+
+2026-12-02 UTC GitHub release v1.0.145 PUBLISHED (Eugene chose 'Testers + public releases'): tag v1.0.145 at
+6172951 (the 1.0.145 release commit), marked Latest (google-client no longer Latest), asset hud-desk-1.0.145.ehpk = the
+exact uploaded package (482,433 B, sha256 7a31af97...a635; the public download re-hashed equal). A rebuild of 6172951 is
+not byte-identical (CRLF checkout 482,276 B, LF 481,702 B; the packer is deterministic, so the Nov 30 working files
+differed, likely line endings); its 5 dist files scanned clean (only match: the bridge-address placeholder). The first
+create hit a proxy drop (127.0.0.1:18889 refused; the ssh proxy was back seconds later) and left a draft; the asset was
+uploaded to it and it was published. README: public 1.0.145, beta 1.0.153, Testing group via quietsignal.apps@gmail.com
+(Even account email), a release per public version (06a59e1). Rule from here: when Even Hub approves a public version,
+publish GitHub release v<version> with the uploaded .ehpk and its notes; betas stay off GitHub.
+Eugene's Reader folder moved (his request): %OneDrive%\Documents Personal\HUD Desk Reader through POST
+/api/reader/settings (created, watching, source phone; no restart); exports default to %OneDrive%\Documents
+Personal\HUD Desk exports next to it (GET /api/reader/exports source default). His one saved export (.md, 10,499 B)
+moved there from the old exports folder; the old Reader and exports folders are empty and left in place.
+
+2026-12-02 UTC PUBLIC: Even Hub approved v1.0.145 (Eugene's portal screenshot: 'Your project is Live', current version
+v1.0.145 Public, uploaded Nov 30; listing views 565, installs all time 56, current 44, weekly active users 7, weekly
+return 14.29 %, median use 1.17 min/user/week, likes 2, 152 versions). Beta is 1.0.153. Eugene asked about GitHub
+releases with the newer builds for people who want the latest and Even Hub's 'Upload a build': that button uploads
+versions of HIS app in his developer portal; the CLI says each account has a namespace, so another account cannot
+upload com.eugene8080.orcaglass (they would rebuild from source under their own id). The way to give others the
+latest beta is the Testing group (evenhub testers add <email>; Even app > Me > Beta tester). GitHub Releases today: only
+google-client (shown as Latest). Asked him before any public release.
+
+2026-12-01 UTC beta 1.0.153: worker sharing (61a2d7e, merged): Reader card share icon -> panel (footer 'Converted on Even
+G2 with HUD Desk · <site>' on by default, remembered; Share -> clipboard -> copy command -> selectable text box; Save on
+the PC); new bridge/reader-export.mjs: GET/POST /api/reader/exports, POST /api/reader/export (.md, 4 MB) and
+/api/reader/export-image (PNG only, 8 MB), behind the token + private-host gate; folder = phone choice, else
+config reader.exportFolder, else 'HUD Desk exports' next to the Reader folder; refused inside the Reader folder before
+creation and rechecked before each write (validateReaderFolder checks too); exclusive create, ' (2)' suffix, no title in
+the log; /api/reader/doc returns url for links. Glasses picture (app/src/glasses-shot.ts, 1152x576 PNG over the strip
+scene, '[>_] HUD Desk' mark, private-content warning on Coding/Email/Messaging/AI Chat). Mail signature (Settings >
+Email accounts, off by default, put into the body at review, once per draft). Settings > Help > Diagnostics line shows
+what the WebView offers and the last share path. No glasses long-press Share row. Coordinator read reader-export.mjs and
+the server wiring, viewed the share panel, glasses picture sheet, mail signature switch (360 px dark/light) and one PNG.
+32 new strings x 9 languages are agent translations. NOT done: bridge restart (export routes, doc url; ask), Eugene's
+first share try (which path the Even WebView takes is unverified).
+Bridge restarted with Eugene's approval (2026-12-02 UTC, 'Yes, restart now'): old supervisor 134500/server 124948/whisper
+92556 (ownership checked; supervisor, server and conhost still running 3 s after Stop-ScheduledTask, killed); new supervisor
+160668, server 38740, whisper 142020 --vad; local and tailnet healthz 200; readerExport true; GET /api/reader/exports 200:
+source default, %OneDrive%\HUD Desk exports (next to the Reader folder, not made until the first save). Nothing written.
+Worktree sharing retired (branch never pushed; local branch deleted).
+
+2026-12-01 UTC Eugene asked whether the Reader document sharing was built: no, only queued in TODOS.md (e1c464b).
+Worker sharing (claude, dispatch ctx_594e67e8937d, task task_ae982589d2d6): Reader export via share sheet / copy / save on
+the PC (export folder outside the watched Reader folder; optional HUD Desk footer, on by default), a PNG of the glasses
+screen, optional mail signature (off by default, in the reviewed body). Web Share and clipboard in the Even WebView are
+unverified: the worker adds a Settings > Log diagnostic. Export route needs a bridge restart after merge (ask).
+
+2026-12-01 UTC beta 1.0.152: worker session-filters (bdfbb05 + b2bfef3, merged): Sessions filter All / Orca Panes /
+Unattached (saved values unchanged; zh/ja/ko 独立/獨立/독립; ja 'All' = 全て to stay at 47 of 48 bytes), 'All agents';
+no divider/placeholder option in any phone select (Android drew a radio for them); rows '[repo/worktree/Agent]', worktree
+shortened first with '...' (native fits '[orca-glass/phon.../Claude]', Terminus whole); bridge/workspace-label.mjs names
+unattached folders from Orca's worktrees (their worktree id, so the picker groups them with the panes), git commondir,
+Orca's orca-worktree-removals.json or settings.workspaceDir layout, else the folder; transcripts over 64 MiB (Claude,
+Codex, local CLI, Pi) read from their last 64 MiB at the first whole record, identity from the head, absolute [Image N]
+offsets; phone glasses strip draws row 0's range. Worker also fixed the store fixture's ?prefs/?lang seeds (broken since
+1.0.148). Coordinator read the tail-read and label code, viewed phone filters/strip and native/Terminus de renders.
+German 'Orca-Bereiche' shares 'Bereich' with 'Arbeitsbereich' (agent translation). NOT done: bridge restart (labels and
+the long-transcript fix need it; ask), Eugene's G2 check.
+Bridge restarted with Eugene's approval ('Yes, restart now'): old supervisor 44980/server 159800/whisper 36332 (ownership
+checked; supervisor, server and conhost still running 3 s after Stop-ScheduledTask, killed); new supervisor 134500, server
+124948, whisper 92556 --vad; local and tailnet healthz 200. Read-only: the coordinator row reads claude-transcript again
+(465 messages, 250,787 chars, limited, 0.6 s; was terminal-buffer 1,125 chars); unattached rows of retired worktrees now
+labelled 'orca-glass / <worktree>'. Worktree session-filters retired (local and GitHub branch deleted).
+
+2026-12-01 UTC Eugene on 1.0.151 (phone screenshots): rename the session origin choice to All / Orca Panes / Unattached
+(glasses and phone), 'All Coding Sessions' -> 'All agents', Android's select picker draws a radio for the divider
+option, unattached rows from a child worktree show the worktree folder ('phone-lists') instead of repo + worktree, and
+the coordinator session shows little or nothing on the G2. Cause of the last (read-only check): its Claude transcript
+is 83 MB; bridge/conversation.mjs refuses transcripts over 64 MiB, so the row falls back to terminal-buffer (about
+1,100 characters, whatever the terminal screen holds at that moment, so it comes and goes). Worker session-filters
+(claude, dispatch ctx_4aec90b93e73, task task_846c07ab1f47): all five, incl. tail-reading transcripts over the limit
+with absolute offsets. Bridge restart needed after merge (ask). Transcript retention facts: ~/.claude/projects 809
+files 3.8 GB back to 2026-09, ~/.codex/sessions 388 files 2.0 GB back to 2026-10; cleanupPeriodDays not set.
+
+2026-12-01 UTC beta 1.0.151: worker phone-lists (979da00, merged fec9e7d; app only, no bridge restart): phone Home cards
+Sessions, Mail and Chats show the rows of the glasses' last list page per module (same filter, page, order, marks, right
+column, cursor row marked, range chip; follow page/filter/refresh/cursor) and a tap opens the row through the list's own
+glasses click handler (keyed: a refreshed list opens the right row or says it has gone); Sessions, Usage, Labels, Mail,
+Networks and Chats collapse (phone pref 'phone-closed', open by default); Recent AI chats trash icon with in-place
+Yes, delete / No (POST /api/ai/chats/<id>/delete; a chat open on the glasses returns to the AI Chat list). Seven new
+strings are agent translations. List cards sit above the filters (worker's choice). Coordinator viewed the 360 px dark
+and light renders (archived to .local/worktrees/phone-lists/). Worktree phone-lists retired (removed through Orca, junction
+unlinked, local and GitHub branch deleted). NOT done: Eugene's phone check.
+
+2026-12-01 UTC coding-reflow follow-up merged (59be3ca, bridge only): Orca's reported pane columns when available, else
+the wrap width estimated per block from continuation pairs (a 109-char outlier no longer sets it); list items and
+deeper paragraphs joined at their text column, markers kept. Bridge restarted with Eugene's approval: new supervisor
+44980, server 159800, whisper 36332 --vad; healthz 200. Live re-measure: terminal-buffer agent 63% -> 47% -> 3% (1 left:
+a 240-char line, a real break), transcript user 8%, transcript agent 0%. Worktree coding-reflow retired. NOT done: G2
+check of a Coding session in Terminus/Scientifica.
+
+2026-12-01 UTC coding-reflow merged (4104feb; bridge only: conversation.mjs, orca.mjs, new unwrap-text.mjs shared with
+mail-text/reader-text; no app change, no beta): terminal-buffer rows rejoined by pane width, user-turn prose rejoined
+conservatively; lists, code, menus, [Image N] rows, latest-response offset and hanging indent kept. Synthetic breaks
+4/5 -> 0 (80 cols), 2/3 -> 0 (120), 3/4 -> 0 (118-col brief). Coordinator viewed before/after (Terminus, Scientifica).
+735 tests, 734 pass, 1 skipped. Bridge restarted with Eugene's approval: new supervisor 159672, server 136076, whisper
+159292 --vad; healthz 200. Live re-measure: transcript user turns 28% -> 8% broken, transcript agent 0%, terminal-buffer
+agent 63% -> 47% (20 of 21 in ONE session: buffer max line 109 while rows wrap at 71-81, so the width inference failed;
+wrapped list items not joined). Follow-up sent to the worker (width per block or Orca columns; list continuations).
+NOT done: G2 check.
+
+2026-12-01 UTC Eugene asked (phone page): delete AI chats from the phone; Coding: pick sessions from the phone (list =
+the glasses' current page only) + collapsible Sessions and Usage; Email: collapsible Labels + pick threads (glasses page
+only); then Messaging: collapsible Networks + pick chats. Worker phone-lists (claude, dispatch ctx_b0cfe66089f0, task
+task_f4393deb4206; Messaging as follow-up). Tap = open on the glasses (as Reader/recent AI chats do); delete uses the
+existing POST /api/ai/chats/<id>/delete with a Yes/No confirmation; collapse state remembered, default open. App-only
+expected (no bridge restart).
+
+2026-12-01 UTC Eugene: 'A lot of the fonts are not using the full width' = the Coding reader, small monospace and
+proportional fonts (asked). The app wraps at full width (fineLayout 574 px); the TEXT arrives broken. Live /api/history,
+56 sessions, counts only (long line >= 40 chars, no closing punctuation, next line lower case, outside code): transcript
+agent turns 0/5,974 broken; terminal-buffer agent turns 34/54 (63%) at the pane width (77, continuation indent 2);
+transcript user turns 582/2,081 (28%; pasted text and briefs wrapped ~70-120). Worker coding-reflow (codex, dispatch
+ctx_c2034fa4f757, task task_7dae7213d15d): rejoin terminal rows by pane width, conservative unwrapPlain-style rejoin of
+user prose, keep markers/images/menus. Bridge restart needed after merge (ask).
+
+2026-12-01 UTC website LIVE with the 1.0.150 phone pictures: pages run 46659081417 first failed (deploy-pages 'No
+artifacts named github-pages' right after a successful upload; the artifact existed, 391,966 B), re-run of the failed
+job succeeded; live phone-companion/-setup/-ai-chat match site/img/phone byte for byte, sizes 1204/552/639. Worktree
+site-phone retired (.local archived to .local/worktrees/site-phone, junction unlinked, branch deleted).
+
+2026-12-01 UTC site-phone merged (f0b0017): six phone pictures recaptured from 1.0.150 (store fixture --phone, localhost
+only, scripts/phone-shots.py, procedure in docs/website.md): store/screenshots/phone-*.png dark+light and the three
+site/img/phone pictures (width/height, alt text). Coordinator viewed the three site pictures (1.0.150, strip aligned,
+sample data, masked key). Pushed to main = Pages deploy. Worker found: the phone 'On your glasses' strip leaves out
+row 0's range '1-7 of 7' that the glasses draw (not fixed).
+
+2026-12-01 UTC Eugene chose ONE website change: new phone pictures (not the email/theme/Reader text). The store phone
+pictures (1cc8efa) show 1.0.146 and the pre-1.0.149 glasses-strip overlap, so worker site-phone (claude, dispatch
+ctx_2d1425d6750f, task task_8d40c8a1910c) recaptures all six from the current build and swaps the three site/img/phone
+pictures (width/height, alt text). Then merge + push to main = Pages deploys (pages.yml on site/** changes).
+
+2026-12-01 UTC worktrees retired (Eugene asked): mail-filter-fix, reader-folder, imap-connect (each merged into main and
+clean; never pushed to GitHub); reader-folder .local archived to .local/worktrees/reader-folder (the others had none);
+git worktrees pruned, local branches deleted; main app/node_modules 21 entries before and after. Their empty folders
+stay locked by Orca (orca worktree rm: 'open in another program'; no terminals there): clear after an Orca restart or
+from the sidebar. Website: last deploy d6f14a2 (pages run 2026-12-01 03:57 UTC, success); site/ unchanged since 296bb04,
+so it lacks the phone redesign pictures (store has new dark and light ones), Light/Dark/System, guided mailbox connect
+(Gmail sign-in, Yahoo/AOL/iCloud/Fastmail) and the Reader folder setting. Asked Eugene before changing it.
+
+2026-12-01 UTC Eugene: 'just skip outlook for now' (TODOS.md queued item 2 updated) and 'I am unable to find any app
+password field anywhere in Yahoo! security'. Yahoo: the app-password generator depends on 2-step verification and
+Yahoo's eligibility (account age, recognized browser); his page shows 2-step verification off. OAuth fallback needs
+Yahoo's commercial mail-access review (form; outward, his call). Waiting on Eugene.
+
+2026-12-01 UTC Microsoft (Graph) app registration BLOCKED on a directory: Eugene made quietsignal.app@outlook.com (no s;
+signed in in Chrome Profile 5, exit IP checked). entra.microsoft.com signs in through the organizations endpoint, so it
+opens his work directory (Global Administrator) and never the Outlook account; a personal account cannot own an app
+without a directory. Eugene chose a new free Quiet Signal directory: Entra Manage tenants > Create shows 'Customers must
+own a paid license to create Microsoft Entra Workforce tenant' and needs an Azure Subscription + Resource group; the
+work directory has no subscription. Wizard closed, nothing created (3 tenants as before; External tenants cannot host a
+personal-account app). Asked Eugene on Telegram: Azure free account on the Outlook account (he enters the card) or wait.
+
+2026-12-01 UTC imap-connect diagnostics merged (9f834da; scripts/mail-connect-imap.mjs + tests only, no app change, no
+beta): a failed check prints the server reply redacted (password, spaced form, base64 LOGIN/PLAIN forms, address; 200
+chars), the character count after removing spaces, a 16-letter hint for Yahoo/AOL, and a normal-password warning. Eugene:
+Yahoo's Security page shows no Create app password (2-step verification off; this browser listed as an unrecognized
+device in Vancouver = the PC's exit); Yahoo's help limits app passwords to browsers signed in for several days.
+
+2026-12-01 UTC Eugene's first live Yahoo run (beta 1.0.150 command): 'IMAP sign-in failed'. Checked: TLS to
+imap.mail.yahoo.com:993 ok; Yahoo offers AUTH=PLAIN/XOAUTH2/OAUTHBEARER; the tool sends user = full address, pass = the
+entered password, so Yahoo refused the credentials (likely the normal password or an incomplete copy; Yahoo's reply text
+is hidden by the tool). Follow-up to worker imap-connect (ctx_7673aa4ab646): print Yahoo's reply redacted (password,
+base64 AUTH forms, address), the character count (Yahoo app passwords are 16 letters), a normal-password warning.
+Eugene to retry with a fresh app password. Microsoft: Eugene chose a new quietsignal.apps@outlook.com account (he creates it).
+
+2026-12-01 UTC beta 1.0.150: worker imap-connect (a30d3f1, merged): npm run mail:connect -- --provider
+yahoo|aol|icloud|fastmail|imap (hidden app-password prompt, IMAP login + SMTP AUTH check without sending, password alone
+in .local/mail/<account>-password.txt with private ACL, config.local.json merge), Windows/macOS setup menu step, phone
+Email accounts 'Add a mailbox' row (nine languages), Yahoo folder names/search compatibility; tests use a loopback TLS
+stub only. NOT done: Eugene's live Yahoo test (run the command, then a bridge restart). Microsoft: Eugene chose Graph and
+signed in to outlook.live.com in Chrome Profile 5; app registration next.
+
+2026-12-01 UTC Yahoo Mail: today only generic IMAP/SMTP (docs/email-providers.md rows for Yahoo and AOL; manual password
+file + config.local.json block + restart; never tried with a real Yahoo account; no categories). Eugene chose a guided
+connect then a test: worker imap-connect (codex, dispatch ctx_7673aa4ab646, task task_0a70396acd37): npm run mail:connect
+-- --provider yahoo|aol|icloud|fastmail|imap (hidden password input, login + SMTP AUTH check, private password file, config
+merge), setup-script step, phone 'Add a mailbox' row, Yahoo folder specifics. Then Eugene's live Yahoo test.
+
+2026-12-01 UTC beta 1.0.149: worker reader-folder (5ec01ae, merged clean on top of 1.0.148; report
+reader-folder/.local/reader-folder-review/report.md): GET/POST /api/reader/settings carry the folder (path, exists,
+watching, count, source, suggestions, accepted types), saved in .local/reader/settings.json over config.local.json;
+bridge/reader-folder-settings.mjs validateReaderFolder refuses relative/malformed paths, drive/volume roots, admin
+shares, system and program folders, the profile root and its ancestors, AppData/Library, dot-folders, the repo and its
+ancestors, links/junctions, unreadable paths, files, missing folders unless create (parent must exist); watcher switch
+keeps library items. Phone Reader card + Settings > Reader: path chip with Copy, types, count, Change folder sheet.
+Native glasses mirror: right column right-aligned on the same row. Coordinator read the validation code.
+714 tests, 713 pass, 1 skipped by design (after the release edits); beta 1.0.149 CLI verified 534,320 B; prototype build
+restored. Bridge restarted with Eugene's approval: new supervisor 12692, server 146596, whisper 140544 --vad; healthz 200;
+GET /api/reader/settings folder exists, watching, 0 files, source config, accepted .pdf .txt .md .markdown. NOT done:
+his phone check.
+
+2026-12-01 UTC beta 1.0.148: worker mail-filter-fix (fd5e314, merged): bridge listThreads skips unknown account/label ids
+(ignored[] in the answer; malformed input still 400; falls back to Inbox), the app prunes stale mail/chat/agent/workspace
+ids when lists arrive and resets to Inbox with a one-line note, Demo mode uses its own preferences namespace (the user's
+prefs are never written by the demo). Regression test reproduces the demo on/off case.
+Tests after the release edits (708: 707 pass, 1 skipped by design); beta 1.0.148 CLI verified 528,645 B; prototype build
+restored. Bridge restarted with Eugene's approval: new supervisor 143532, server 150648, whisper 25808 --vad; healthz 200;
+the stale filter 'home:INBOX,work:INBOX' now answers 200 with ignored ['home:INBOX']. NOT done: his phone check.
+
+2026-12-01 UTC BUG: Eugene sees 'Email unavailable' on 1.0.147. Live check: /api/mail/accounts 200 (work, personal ok, gmail);
+every app GET /api/mail/threads answers 400. Cause (most likely): the demo (app/src/demo.ts mailboxes work + home) wrote
+its mailbox/label picks into the real prefs (mail-labels, mail-accounts); the 1.0.147 demo switch restores only the
+pairing, so the filter names 'home' and bridge/mail.mjs accountOf() refuses the page. Urgent worker mail-filter-fix
+(codex, dispatch ctx_9edb9e7fb4a2, task task_99e341b13b31): bridge skips unknown ids (ignored[]), app prunes stale ids
+and resets to Inbox, demo gets its own prefs namespace / restores all prefs, same pruning for chat/agent/workspace
+filters. Next: release + bridge restart (ask).
+
+2026-12-01 UTC Eugene asked where to drop Reader files and to see/change the folder from the app. Answered: reader.folder =
+%OneDrive%\HUD Desk Reader on the bridge PC (empty now; subfolders read to depth 10; also reachable from the phone's
+OneDrive app), types .pdf .txt .md .markdown. Worker reader-folder (codex, dispatch ctx_b1c7926bef9f, task
+task_9053eb155d03): folder in GET/POST /api/reader/settings (saved in .local/reader/settings.json, strict validation
+refusing system/profile/dot/repo folders and links), phone Reader card + Settings > Reader showing the path (copy), types,
+count and a Change folder sheet; also fix the Home glasses mirror (approximate Native text) drawing the right column over
+the titles and wrapping it. Bridge restart needed after merge.
+
+2026-12-01 UTC old branches deleted on GitHub (Eugene: 'delete the old branches too'): 13 worker branches, each checked to be an
+ancestor of origin/main first (no open PRs): eugene8080/chart-labels, chat-module, chat-voice, ci-fix, local-agents,
+mail-imap, reader-highlight, relay, setup-mac, setup-win, style-lab, super-app-ui, and super-app-bridge. GitHub and the
+local checkout now have only main (plus the google-client release tag). Policy from here: delete a worker branch on
+GitHub when its worktree is retired.
+
+2026-12-01 UTC worktrees retired (Eugene asked): style-lab and website removed through Orca (worktree rm --force --delete-branch;
+.local archived to .local/worktrees/<name>/; servers 8810/8797 stopped with them); tailscale serve --https=8446 off (only
+:8443 bridge remains); ci-fix and gmail-signin: files and git registration gone, local branches deleted (git branch -d),
+but their empty folders stay locked by Orca and Orca still lists them; gmail-categories and native-page-shift empty folders
+removed. Orca's '3 discovered worktrees' (chat-voice, local-agents, ai-chat-module) are not on disk or in git; Orca
+remembers them (their origin branches still exist; kept). Both clear after an Orca restart or from the sidebar. main
+app/node_modules intact (21 entries). The style lab stays on main in design/style-lab.
+
+2026-12-01 UTC beta 1.0.147: phone-page worker (1cc8efa on eugene8080/style-lab, merged; report
+style-lab/.local/phone-parity/report.md, side-by-side pairs in .../phone-parity/pairs/): Demo mode switch with a saved
+pairing slot (byte-for-byte restore + reconnect; Save while in demo leaves demo; older demo without a slot returns to the
+pairing form); parity with the lab: legend, live 'On your glasses' strip (pixel fonts and pictures exact, native text
+approximate; Settings > Glasses preview), module icons, green value chips, collapsible AI Chat providers, Email accounts
+(provider tag needs a bridge restart: /api/mail/accounts now sends provider), Messaging networks, Help, recent AI chats,
+pairing help 'Where is my code? npm run pair' + website setup link, Reader actions in one row (Delete beside the title:
+in the row Text+Claude+Codex needed 337 of 312 px at 360; AI model shown as muted text as in the lab). Coordinator
+checked home-coding-dark pair and the Reader before/after. QR pairing page proposed in the report, not built.
+702 tests, 701 pass, 1 skipped by design (after the release edits); beta 1.0.147 CLI verified 526,788 B; packed dist scanned
+clean; prototype build restored. Bridge restarted with Eugene's approval: old supervisor 120544/server 133480/whisper 134484;
+new supervisor 148496, server 152908, whisper 149280 --vad; local and tailnet healthz 200; /api/mail/accounts: work and
+personal ok, provider gmail. NOT done: his phone check.
+
+2026-12-01 UTC Eugene on 1.0.146: 'Try the demo' cleared his pairing (pairing code re-sent to his Telegram via claude_notify,
+not printed); missing vs the lab: glasses strip, module tab icons (plain text), value chips not shaded/coloured,
+AI Chat providers not collapsible, Email accounts card; and 'where do users find the pairing code without AI'. All sent
+to the phone-page worker (follow-ups of ctx_e63b66853577): demo as a toggle that saves and restores the pairing, live
+glasses strip over a scene, icons, chips, collapsible providers, Email accounts card, a 'Where is my code? npm run
+pair' line; a PC-side pairing page/QR proposed only. Next beta 1.0.147.
+
+2026-12-01 UTC beta 1.0.146: phone page restyle (style-lab worker, f5cdc09, merged with the lab design/style-lab): D Lens
+tokens (Eugene's dark and light sets), HD Mono = IBM Plex Mono variable subset to woff2 (20,672 B; renamed for the OFL
+'Plex' reserved name; OFL in FONT-LICENSES.txt), Settings > Appearance Light/Dark/System first (local storage
+'phone-theme', default System, nine languages; 'Following your phone: Dark/Light' shows what the WebView reports).
+Light text shades for error #b3261e and warning #8a5300 (his #ff5f56/#ffb000 kept for dots). Worker's fixture check:
+216 views (360/412 px, nine languages, both themes) without overflow, target under 44 px or text under 4.5:1. Package
+482,276 -> 507,103 B (worker). Phone store pictures recaptured (dark + -light); site/ untouched (ask Eugene first).
+678 tests, 677 pass, 1 skipped by design (after the release edits); beta 1.0.146 CLI verified 506,901 B; packed dist scanned
+clean; prototype build restored. App-only, no bridge restart. NOT done: his phone check (and whether System follows his
+phone's dark mode in the Even WebView); tailnet share :8446 for the lab still on (turn off when he is done).
+
+2026-12-01 UTC Eugene chose D Lens for the phone page (dark, compact, Lens green #5fd38d, IBM Plex Mono heading 650 + body, base
+14.5 px ratio 1.22: 12/14.5/17.5/21.5, pad 12, gap 8, row/tap 44, radius 14/8; tokens pasted in chat) and wants a
+Light/Dark/System choice in the app. Sent to the style-lab worker (follow-up of ctx_355a86ac8c00): restyle the real phone
+page with D's component rules, light = the lab's D light set, Appearance setting (default System, prefers-color-scheme;
+fallback Dark if the Even WebView does not report it), Plex Mono variable from .local/font-src converted to a subset
+woff2 and renamed (OFL Reserved Font Name 'Plex'), nine languages, no overflow at 360/412, recaptured phone store
+pictures; site/ untouched until Eugene confirms.
+
+2026-12-01 UTC style lab keyboard control (00b2d74 on eugene8080/style-lab, pushed branch): Tab order, radio groups with one
+tab stop and arrow selection, native range sliders (Shift x10, PageUp/Down, Home/End), font comboboxes (arrows apply
+live, type-ahead, Enter opens, Esc cancels), quick keys 1-4/T/C/[ ]/R/? (not while typing). Verified with key presses in
+Orca's browser (PC and 390 px). Rule slip reported by the worker: its type-ahead test landed on two Google fonts (Exo 2,
+Rajdhani), so Orca's browser made two fonts.googleapis.com requests WITHOUT the verified proxy route (global rule:
+agent browsers verify the exit IP first). Eugene told. Not done: his own Bluetooth keyboard check.
+
+2026-12-01 UTC style lab round 3 (eugene8080/style-lab 34dfec6 accents, aa8fec9 fonts; branch pushed, not merged): D's accent
+presets were all near-white in dark (preset table, not the swatch code): now Lens green/Teal/Blue/Violet/Coral/Amber per
+theme + neutral Ink/Graphite, live contrast check (lowest 4.8:1 light, 7.6:1 dark). Three searchable font pickers
+(Heading, Body, Glasses values): system stacks; 17 G2 fonts drawn pixel-true on canvas from the app's glyph tables
+(1x/2x/3x, headings and values only); local OFL outline fonts copied (Plex Mono, Roboto Mono, Chivo Mono, Doto, Chakra
+Petch, Departure); Eugene's Garmin editor FONT_GROUPS (55) and a UI-sans group loaded from Google Fonts on demand in the
+LAB only. Sweep: monospace body fonts at 16 px spill at 360 px; UW ttyp0 8x15 at 2x spills in C. Eugene notified on
+Telegram. Waiting for his pick.
+
+2026-12-01 UTC style lab round 2 (8aaafba on eugene8080/style-lab, pushed branch; follow-ups after Eugene viewed it on his
+phone): text size sliders per direction (base 12-18 px, ratio 1.10-1.40, per-step overrides, presets incl. today's
+app = body 15/title 18/notes 12/labels 13/numbers 20 px measured from store/screenshots/phone-*.png), phone view (one
+frame, Fit/360/412, controls in a bottom sheet), see-through glasses preview (transparent native captures over our
+own SVG scenes Office/Cafe/Street/Plain dark, scrim tuned to 4.5:1), D light softened (green tint selections, light
+green chips). Tap targets stay 44 px at all sizes. Eugene notified on Telegram. Waiting for his pick.
+
+2026-12-01 UTC Eugene away from the PC asked for a phone link to the style lab: tailscale serve --bg --https=8446
+http://127.0.0.1:8810 (tailnet only; :8443 bridge entry unchanged); check 200; link sent to his Telegram via
+claude_notify. Turn off when the design is chosen: tailscale serve --https=8446 off.
+
+2026-12-01 UTC style lab ready (worker style-lab, claude, dispatch ctx_7c1cca170644; d8f14a0 on eugene8080/style-lab, branch
+pushed, not merged; report style-lab/.local/style-lab/report.md): design/style-lab with HUD Desk's Home and Settings
+from invented data at 360 and 412 px in four directions (A Phosphor terminal, B Grouped cards light/dark, C HUD panels
+magenta/green/amber, D Lens = worker's proposal: grouped rows and segmented controls, the glasses' green and pixel font
+only on values the glasses also show), live controls and a CSS/JSON token export; checks: 4 type sizes, tap targets >=
+44 px, 20 px chevrons, WCAG AA. Served at http://127.0.0.1:8810/ (Orca tab 'Style Lab Server 8810'), opened in
+Eugene's Chrome. Font candidates needing his OK to download: Inter, IBM Plex Sans, Space Grotesk, JetBrains Mono (OFL).
+Waiting on his choice; then a worker ports the tokens and component rules into app/ (phone page only).
+
+2026-12-01 UTC gmail-signin merged and pushed (b34b6cf, merge c1d0082; GitHub accepted: no client id/secret in the pushed
+commits). npm run mail:connect: downloads the google-client release file (follows GitHub's redirect) into
+.local/google-oauth-client.json with a shape check, loopback 127.0.0.1 random port + PKCE + state, offline consent for
+gmail.modify, saves the token with its issuing client, profile check, config entry; optional step in both setup
+scripts; Google calls refuse redirects. Eugene's mailboxes keep mail.oauthClientFile (the old client). 668 tests, 667
+pass, 1 skipped by design. Bridge restarted with Eugene's approval: old supervisor 125160/server 120612/whisper 122468 (two
+short-lived orca.exe children had exited); new supervisor 120544, server 133480, whisper 134484 --vad; local and tailnet
+healthz 200. NOT done: his first live mail:connect.
+
+2026-12-01 UTC Google client handling changed (Eugene, after reading another AI's review: the repo is public, so GitHub
+secret scanning may report a committed secret to Google, which may disable it): the client stays OUT of the code.
+Release 'google-client' published (tag on main, not marked latest) with asset hud-desk-google-client.json (the Desktop
+client file; download checked 200, 397 B; values never printed). The gmail-signin worker (follow-up to
+ctx_d432abd52719) rewrites its branch so no commit holds the id/secret, and the bridge/setup download the asset into
+.local/google-oauth-client.json with a shape check; rotation = replace the asset. Eugene does NOT need to use the
+GitHub 'allow secret' links.
+
+2026-12-01 UTC CI green on main again (ci-fix d36b9b9 merged 898bf95; run 46574179050 passed macOS + Windows; cause: temp
+path aliases on the runners). gmail-signin (16eb3e3) merged locally but GitHub PUSH PROTECTION refused it (Google
+OAuth client id + secret in bridge/gmail-client.mjs); local main reset to origin/main (--keep; nothing lost, the
+branch holds it). Eugene chose 'Allow it once on GitHub': he opens the two unblock links from the push error, then
+the coordinator re-merges and pushes. Eugene: ask him before any further website change. Phone page redesign: he chose
+an HTML style lab (worker style-lab, claude, dispatch ctx_7c1cca170644, task task_65699dbccba0: design/style-lab with
+the real phone screens, 3-4 directions incl. phosphor terminal and grouped cards, live font/accent/density controls,
+token export; no app change).
+
+2026-12-01 UTC WEBSITE LIVE: https://eugene8080.github.io/hud-desk/ (Eugene had the website worker turn on GitHub Pages,
+workflow source, HTTPS; coordinator merged d6f14a2 and pushed; pages run 46572228047 succeeded; index and
+privacy.html 200; worker recorded it in docs/website.md e925120). Google sign-in app PUBLISHED: Branding home page
+https://eugene8080.github.io/hud-desk/, privacy .../privacy.html, terms .../privacy.html#terms-of-use, authorized
+domain eugene8080.github.io (saved, reloaded); Audience: In production, External, unverified, 0/100 user cap (Google
+shows 'Your app requires verification'). Workers started: gmail-signin (codex, dispatch ctx_d432abd52719,
+task task_b021a7f56dcc: HUD Desk client as the bridge default, old tokens keep their client, npm run mail:connect,
+setup scripts, docs) and ci-fix (codex, dispatch ctx_6d64820c9df2, task task_fb6cd8966150: the GitHub Actions test
+workflow failed 99 of the last 100 pushes, macOS and Windows: 'bridge discovers ... resume argv with Orca absent'
+and 'Reader engines: Claude and Codex run only on request ...'; may push its own branch for CI). Coordinator note:
+a browser typing slip put the three URLs into the console search box (nothing saved); fixed by clicking fields.
+
+2026-11-30 UTC website round 2 (worker website, follow-ups ctx_c73aff484231 and later; 296bb04 on eugene8080/website, NOT
+merged or published; report website/.local/website/report.md): tube look (3 px scanlines, every third row ~38 %
+darker, device-pixel snapped, glow, vignette, rolling band off for reduced motion, WCAG AA body text); all 26 glasses
+pictures recaptured with Blex 8x19 / Terminus 6x12 / Tube 1/2 / Halo off (10 came out identical: those screens use
+neither); new 27-28 Claude choices, 29 friends chat (Jo), 30 newspaper-style article, 31-34 invented Northwind Shoals
+infographic in Original/Zoom/AI Readout/AI Labels (real local model output; AI Labels shrinks '1.2 GW'); AI Chat 16 =
+Eugene's concerts prompt (he told the worker directly); issue-form links; portal 01-08 updated in the repo only (the
+Even Hub listing is untouched during the review). Coordinator viewed 16, 28-31, 34 and the 1280 top: invented content
+only. Site 510,395 B. Publishing (Pages on, then merge + push) waits for Eugene's review.
+
+2026-11-30 UTC GitHub issue forms (Eugene chose 'Bug report + feature request forms'; Issues were already on since
+2026-11-27): .github/ISSUE_TEMPLATE/bug_report.yml (module, what happened, steps, HUD Desk version, bridge OS, phone,
+optional log lines, a public-repo privacy warning; label bug), feature_request.yml (label enhancement), config.yml
+(blank issues off). Private vulnerability reporting is OFF, so no security contact link (turning it on is Eugene's
+call). Pages and Discussions unchanged.
+
+2026-11-30 UTC Google sign-in app for HUD Desk (Eugene approved each step; created by the coordinator in Chrome Profile 5,
+Google account quietsignal.apps@gmail.com): project 'HUD Desk' (id hud-desk, number 960708728202, no organization, no
+billing); Gmail API enabled; Google Auth Platform: app name HUD Desk, user support and developer contact
+quietsignal.apps@gmail.com, audience External, Google API Services User Data Policy accepted (Eugene: 'Yes, agree and
+create'); Data access: one restricted scope gmail.modify; client 'HUD Desk bridge', type Desktop app (redirect
+http://localhost). Client file in .local/google-oauth-client-hud-desk.json (gitignored; Chrome first saved it to the
+OneDrive Downloads folder for ~1 min, then moved). Publishing status still Testing: 'Publish app' needs the Branding
+page completed (home page, privacy policy link, authorized domain) = the website once live (eugene8080.github.io).
+No logo on purpose (a logo forces verification outside Testing). NOT done: Branding links + Publish app; the bridge
+worker that makes this client the default (bring-your-own kept); his mailboxes stay on the old hermes-agent client.
+Website follow-up sent (ctx_c73aff484231): tube/CRT look like his Garmin terminal face; all app pictures recaptured with
+Menu font Blex 8x19, Reader font Terminus 6x12, Background Tube 1/2, Halo off. The public review screenshots stay as
+submitted until the review ends.
+
+2026-11-30 UTC website built, NOT published (worker website, claude, dispatch ctx_1f1f8ef348b8; d036c69 on eugene8080/website,
+not merged; report website/.local/website/report.md): site/ (index with rotating G2 captures and all sections,
+privacy.html generated from store/privacy-and-terms.md by npm run site:privacy, Departure Mono 1.500 woff2 under OFL
+with licence, 405,436 B, nothing from other origins), .github/workflows/pages.yml (deploys site/ on push to main
+touching site/** or manually), tests/site.test.mjs, docs/website.md. Even Hub link
+https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass (shows the old 1.0.36 listing until approval).
+Previews sent to Eugene. Publishing order: enable GitHub Pages (Source: GitHub Actions) first, then merge and push
+(else the first run fails at configure-pages); both wait for his approval. Google sign-in: recommended a shared
+Quiet Signal OAuth app (External, In production, unverified: free under 100 Gmail users; verification later, CASA
+maybe not needed since Gmail data stays on the user's PC; community-reported Tier 2 CASA ~US-675/yr if required);
+waiting for him to sign in to Google Cloud as Quiet Signal in Chrome Profile 5. Guided onboarding (phone checklist
+with live step status): proposed, waiting for his go.
+
+2026-11-30 UTC Eugene asked: apply for the Even Enterprise SDK alpha? build a website like ocuclaw.com for HUD Desk?
+Enterprise facts (read in Chrome Profile 5 from enterprise.evenrealities.com, its FAQ and the Hub Enterprise tab):
+your own Flutter/Android/iOS phone app drives G2 directly over Bluetooth (text, lists, images, menus, interaction
+and motion events, audio and IMU), no Even app or Even sign-in for end users; licenses per glasses serial + app id
+(no free licenses during the alpha); needs Enterprise firmware, which Even pushes to the account's glasses on
+approval; OTA firmware updates through the app. Coordinator advice: not for the public HUD Desk (every user would
+need enterprise firmware and a license); only for a later native Android HUD Desk, and not on his only pair of
+glasses while it is unknown whether the Even app and Even Hub plugins still work on Enterprise firmware. Website:
+recommended (GitHub Pages, one page, pixel look, screenshots, privacy page); asked him.
+
+2026-11-30 UTC PUBLIC REVIEW SUBMITTED: Eugene confirmed beta 1.0.145 on G2 ('page flip and Gmail categories work').
+In Chrome Profile 5 (still signed in; his own browser had timed out, nothing was lost) v1.0.145 was selected under
+Publish to hub and submitted for review: portal 'Submitted Nov 30, 2026 6:56 PM' (portal time), 'In review /
+Awaiting review'; CLI ls 1.0.145 In Review. No release-notes form appeared (store/features.md 'Paste: review release
+notes' unused this time). Listing as submitted: name HUD Desk, tagline unchanged, category Productivity, description =
+store/description.txt (1,995 chars), 8 screenshots store/screenshots/portal/, privacy PDF regenerated with AI declared.
+Public stays 1.0.36 until Even approves. Waiting on Even Realities.
+
+2026-11-30 UTC Even Hub portal (Chrome Profile 5, exit IP checked = route.json expectedExitIp): privacy wizard regenerated
+with 'AI technology used' ticked (Eugene chose; contact details kept as he chose; permissions microphone + local
+network; third-party list empty); Description = store/description.txt (1,995 chars, now names Gmail categories) and
+Category Productivity; Preview = the 8 portal screenshots in order. Reloaded: all persisted; pending listing changes
+Basic info, Preview, Description, Privacy. NOT done: Select build (1.0.145), review release notes, Submit for review
+(after Eugene's G2 check of 1.0.145's page turns and Gmail categories). Worktrees native-page-shift and
+gmail-categories removed (empty folders left locked by Orca; branches deleted).
+
+2026-11-30 UTC beta 1.0.145. (1) Codex worker native-page-shift (dispatch ctx_73174cfc5c13; 8cd8e17, merged; report
+native-page-shift/.local/native-page-shift/report.md): in the official simulator a swipe animates the native
+event-capture container; the reader body owned input, so the text moved 15 px and back on every page turn (present
+since the first book-style paging commit b718e21; 1.0.31 too); separately nine near-limit rows could make a tenth
+native line (wide tables; 1.0.130/1.0.131) so the first swipe scrolled the body 27 px. Fix: the blank reader head
+captures gestures; native pagination and table fitting share a 540 px budget with measured ASCII advances and a
+minimum width for non-ASCII; U+2028/U+2029 counted as rows; one body textContainerUpgrade per turn, no rebuild
+(checked in Coding, Email, Messaging, Reader prose and table, AI Chat; voice round trip). G2 check pending.
+(2) gmail-categories follow-up (dispatch ctx_99dc5a87f8a2; d2c025b, merged): a category lists Inbox AND the
+category (repeated labelIds) in the usual window, several picks are a union; its unread count = Inbox AND category
+AND UNREAD ids, all dates, up to 10 pages of 500 per category (then the cap with '+'), refreshed with the label
+counts (mail refreshSeconds); up to 50 threads.list GETs + 5 label reads per account per refresh. Same scope and
+allowlist.
+645 tests, 644 pass, 1 skipped by design (after the release edits); beta 1.0.145 CLI verified 482,433 B; packed dist
+scanned clean; prototype build restored. Bridge restarted with Eugene's approval: new supervisor 125160, server 120612,
+whisper 122468 --vad; local and tailnet healthz 200. Live read-only counts (Inbox + categories only): work Primary 681
+(Gmail app showed 680 earlier), Promotions 425, Social 0, Updates 2,406, Forums 1; personal Primary 108, Promotions and
+Updates at the cap (5000+), Social 42, Forums 1; computing took under ~1 min after the restart (unreadPending first).
+NOT done: G2 check of the page turns and the counts. Eugene chose to declare AI in the portal privacy wizard.
+
+2026-11-30 UTC beta 1.0.144: Codex worker gmail-categories (dispatch ctx_b50c7d183762; bb6d5e9, merged). Gmail
+labels list: Inbox, then Primary/Promotions/Social/Updates/Forums (CATEGORY_* system labels the account has; a
+category Gmail reports with threadsTotal 0 is hidden), then user labels sorted; names localized in nine languages
+(native picker max 344/544 px, filter summary 227/242 px); saved picks kept; same gmail.modify scope and GET
+allowlist; IMAP shows no categories. docs/email-providers.md: Yahoo Mail and AOL rows (existing IMAP/SMTP code,
+app passwords; checked against the providers' public help). Outlook (Microsoft OAuth) still queued. Fixtures only.
+642 tests, 641 pass, 1 skipped by design (after the release edits); beta 1.0.144 CLI verified 482,239 B; packed dist
+scanned clean; prototype build restored. Bridge restarted with Eugene's approval: new supervisor 129304, server 86464,
+whisper 104244 --vad; local and tailnet healthz 200. Live read-only labels check (ids, names and counts of Inbox and
+categories only): both accounts list Inbox then the five categories then user labels; but counts are whole-category
+(one account: Primary unread 4,049 vs 680 in the Gmail app, which counts in:inbox category:primary). Follow-up sent to
+the worker: category = Inbox AND category for the list and the unread count (bridge restart again after merge).
+
+2026-11-30 UTC store-refresh merged (worker claude, dispatch ctx_84fe38b35fdd + follow-up ctx_e15613a51138; 968962e,
+20f4ca5, b91dee7, bb38316): fixture with AI Chat (six engines), *PDF* marks, Reader engine column and a fitted table,
+architecture page with a Cloud AI box; 26 glasses captures, 3 phone pages, portal set store/screenshots/portal/
+01-architecture, 02-coding-reader, 03-email, 04-messaging-translate, 05-reader-table, 06-ai-chat, 07-chart-ai-labels,
+08-voice (transparent originals; coordinator viewed all 8 + phone-ai-chat: invented data only, keys masked). README,
+gallery, listing, launch-posts updated. No app/src change. After the merge one full run failed at file level in
+tests/reader-pdf-engine.test.mjs (14/14 alone; the next full run 637 tests, 636 pass, 1 skipped): a fourth
+load-flaky file. Private-data scan of tracked files clean after the merge.
+
+2026-11-30 UTC before the public submission: Eugene reported native-text pages bouncing on a swipe-down page turn
+(regression; 'fix that before submitting'): Codex worker native-page-shift (dispatch ctx_73174cfc5c13, task
+task_8500790b448b; hypothesis to test: 1.0.131 table-fit U+2028/U+2029 joins make a page taller than the body).
+He asked which queued items fit this release: Gmail categories (bridge keeps only INBOX + user labels today) and a
+Yahoo row in docs/email-providers.md went to Codex worker gmail-categories (dispatch ctx_b50c7d183762, task
+task_7a53305b0100; bridge restart after merge, ask); Outlook (Microsoft OAuth) and the per-feature AI choice stay
+queued. store-refresh follow-up (shorter Email subject, recapture 03-email): dispatch ctx_e15613a51138.
+
+2026-11-30 UTC Eugene confirmed beta 1.0.143 (no bridge address in the package) connects on his phone (paired with
+the eho3 code): the empty network whitelist is not enforced against the paired address. Public submission no longer
+blocked by the whitelist risk. Open before submitting: store-refresh screenshots (worker ctx_84fe38b35fdd), the
+portal privacy wizard's AI declaration (asked; no answer yet), category Productivity.
+
+2026-11-30 UTC store texts for the public submission: store/description.txt (+ features.md block) AI Chat line now says
+'on its own or about a document, email or chat; web search optional' (1,977 chars; two phrases trimmed); review
+release notes unchanged (they already cover everything since 1.0.36). store/privacy-and-terms.md rewritten for
+Messaging, Reader (Wayback save publishes a capture; bookmark add-only key), AI Chat (cloud engines get the question,
+history and item text under the user's key; Ollama web search), self-host setup and pairing code; PDF re-rendered
+(3 pages, no private data). The portal keeps its wizard-generated PDF (Eugene: keep the contact phone and address).
+Category to change to Productivity in the portal (Eugene chose).
+
+2026-11-30 UTC public-repo scrub (Eugene chose 'Scrub the current files'; git history keeps older text): 24 tracked
+files changed: the bridge PC and tailnet names, IPs, work domain, personal mail, local user paths, the wiki
+project's name and the Marker/ASR venv paths became placeholders; contact names in docs, tests and examples
+became invented ones (Sam Lee, Riverly, Harbour Office, chats A and B); bridge/usage.mjs accepts a loopback or
+Tailscale (100.64.0.0/10) proxy host instead of one listed address (route.json's 127.0.0.1 proxy unchanged, so no
+bridge restart needed). Real values in CLAUDE.local.md (gitignored); rule 'Public repo: no private data in
+tracked files' added above. Rescan of tracked files: no host, PC name, mail, path, IP, contact name, key or
+pairing code left (remaining mail addresses: the public support address, placeholders, font licence authors).
+tsc and 637 tests (636 pass, 1 skipped by design). Eugene's three queued items are in TODOS.md (Open work, first).
+
+2026-11-30 UTC beta 1.0.143 (coordinator; release-step files only): Eugene asked to update the images and description,
+upload to Even Hub and request a review, and 'make sure there's no private data or API keys uploaded'. Found: every
+package up to 1.0.142 carried https://<his PC>.<his tailnet>.ts.net:8443 in app.json's network whitelist and as the
+built-in default bridge origin. Now: network whitelist [] (the CLI schema allows it: optional, default []), new
+permission text, scripts/build-beta.mjs builds with no default origin unless ORCA_GLASS_BRIDGE_ORIGIN names a
+whitelisted one, tests/pairing.test.mjs requires a manifest with no host (and no ts.net/pscap text),
+scripts/pair-custom.mjs takes the origin from the environment only. The phone pairs with eho3 (address inside).
+Risk: if the Even app enforces the whitelist per host, the phone stops connecting (1.0.93 showed a non-whitelisted
+port connecting): Eugene to confirm 1.0.143 connects before the review submission. Store screenshots: worker
+store-refresh (claude, dispatch ctx_84fe38b35fdd, task task_f7ae0e83e409). Tracked-file scan: no API keys or pairing
+codes in the repo; the public repo does contain his PC/tailnet name, work mail domain, personal mail and local paths
+in CLAUDE.md and docs (pre-existing, not part of the Even Hub upload).
+637 tests, 636 pass, 1 skipped by design (after the release edits); beta 1.0.143 CLI verified 481,602 B (build log:
+'Bridge: none in the package'); the packed dist and app.json scanned: no PC/tailnet name, mail, path, key or pairing
+code; prototype build restored.
+
+2026-11-30 UTC beta 1.0.142: Codex worker follow-up ctx_2ceef6d815e3 (6c790e7, merged). ollama.com web failures map
+to clear reasons (402 'out of credits', 401/403 'authentication failed', 429 'rate limited', else 'web request
+failed'), all retryWithoutWeb: a Local chat answers once without tools with the fallback note (credit case says why);
+the active key is marked out of credits on the phone after a 402; docs/ai-chat.md says Ollama web search needs usage
+credits. Stubbed tests only (no live ollama.com call by the worker).
+637 tests, 636 pass, 1 skipped by design (after the release edits); beta 1.0.142 CLI verified 482,638 B; prototype
+build restored. Bridge restarted with Eugene's approval: old supervisor 112276/server 123476/whisper 115804
+(ownership checked, no other children); new supervisor 125496, server 43028, whisper 94312 --vad; local and tailnet
+healthz 200. NOT done: his first Local chat with Web search on after the fix.
+
+2026-11-30 UTC worktrees cleaned (Eugene: 'can you clean up the completed worktrees'): ai-chat, list-fonts, page-size,
+pdf-engine, phone-header, reader-app, reader-bridge, row0-range, session-source, table-fit removed through Orca
+(worktree rm --force --delete-branch; each merged into main and clean, rechecked first); their .local files archived
+to .local/worktrees/<name>/ (ai-chat had none); app/node_modules junctions unlinked first (main app/node_modules 21
+entries before and after); page-size had its own node_modules, the first removal hit a lock and a retry worked;
+local branches deleted, origin branches kept. Kept: ai-chat-module (Ollama 402 fix running). The lost-worker
+escalation for the old Claude ai-chat task (task_47094d61ec0f, stopped at a usage limit) was answered by marking it
+completed with a note: superseded by ai-chat-module (task_e167db6e4717), released in 1.0.134 (the CLI has no
+cancelled status).
+
+2026-11-30 UTC Eugene: 'ollama: AI chat failed on g2 ... the model seems to refuse to do web searches'. Cause (one live
+'test' search with his key via 127.0.0.1:18889): POST https://ollama.com/api/web_search -> HTTP 402 'Add usage credits
+to use web search, or subscribe ...' (free account, no credits; Ollama's docs page still says only a free account is
+required; the coordinator had told him search was free: corrected). Ollama server log: each failed chat made one
+/api/chat and then the web call failed; providerFailure has no 402 case for ollama.com -> 'engine failed'. Fix sent
+to the AI Chat worker (dispatch ctx_2ceef6d815e3, task task_2fed8c2cd822): web failures retry without web with a note,
+clear reasons, phone line about usage credits, docs. Bridge restart needed after merge (ask). Workaround now: Local's
+Web search switch off.
+
+2026-11-30 UTC beta 1.0.141: Codex worker follow-up ctx_f9abcd12844e (a8f1b4c, merged; report
+ai-chat-module/.local/ai-chat-gemini-pricing-report.md). Gemini prices from https://aistudio.google.com/docs/pricing
+as of 2026-11-30 (Hydrogen $1.50/$7.50, Neon $3/$15, Carbon and Argon $2/$10 until Dec 1 then $4/$20, Flash
+3.8/3.6 $0.75/$3.75 until 2027-01-01 then $1.50/$7.50, Flash-Lite 3.5 $0.30/$2.50, 3.1 Pro Preview $2/$12 (<=200k)
+and $4/$18; Search grounding $14 per 1,000 after 5,000 shared monthly; Hydrogen text free-tier eligible, not
+grounding); the pasted Gemini summary gave future Carbon/Argon rates and said all Gemini 4 need a paid tier (Google
+lists Hydrogen text as free). Aliases unpriced unless the catalog names their exact target. Filter: no Gemini 1.x/2.x,
+retired/rerouted, superseded previews, media/embedding; requires generateContent; saved filtered id under Other….
+Card: one section per provider, 76 px name column, controls at x=109 px (Eugene: 'only the provider name should be on
+the left side ...'). Renders ai-chat-module/.local/ai-chat-card-360.png and -412.png (coordinator checked 412).
+635 tests, 634 pass, 1 skipped by design (after the release edits); beta 1.0.141 CLI verified 482,234 B; prototype
+build restored. Bridge restarted with Eugene's approval: old supervisor 95004/server 122924/whisper 124456; a
+powershell.exe child (129872) was running at the check and had exited by the leftover check (not killed; the
+Reader's Recycle Bin call or the Documents lookup use PowerShell); new supervisor 112276, server 123476, whisper
+115804 --vad; local and tailnet healthz 200.
+
+2026-11-30 UTC Eugene added billing to his AI Studio project for HUD Desk's Gemini key: 'I'm doing this because I'm
+testing it for other users not because I need more web searches'. docs/ai-chat.md now says Free tier keys answer
+plain chats and Search grounding needs a billed project (with the observed 429 text). Gemini web search with the
+billed project not yet tried (his next chat, or one synthetic request if he asks).
+
+2026-11-30 UTC beta 1.0.140: Gemini/OpenRouter web fallback (Codex worker follow-up ctx_3d23d9083316; 7bafcbc,
+merged): saved per-engine Web search switches (default on), one no-web retry for Gemini 429 RESOURCE_EXHAUSTED
+and qualifying OpenRouter web-plugin errors with a note on the answer, reasons 'quota used up (plan or billing)'
+and 'model busy'. Eugene asked whether Gemini needs billing: answered that plain chats pass the free tier (the
+probe without search got 503, not 429), search grounding needs billing; free-tier projects are not charged;
+postpaid billing gives budget alerts only; his Posang Wiki key is 'Tier 1 · Prepay' (behaviour on empty credit
+not verified).
+633 tests, 632 pass, 1 skipped by design (after the release edits); beta 1.0.140 CLI verified 482,046 B; prototype
+build restored. Bridge restarted with Eugene's approval for 1.0.139 + 1.0.140: old supervisor 128736/server 119752/
+whisper 123908 (ownership checked); new supervisor 95004, server 122924, whisper 124456 --vad; local and tailnet
+healthz 200. NOT done: his first Gemini chat after the fallback.
+
+2026-11-30 UTC beta 1.0.139: model dropdowns (Codex worker follow-up ctx_1f231bb9a05a; 3ea5606, merged): six
+localized selects with 'Other…' and saved custom ids, Codex 'auto' + local cache with rejection labels,
+on-demand Cursor loading, OpenRouter searchable catalog with verified recommendations and prices (public list,
+cached 24 h, through the proxy). The Gemini fallback/web-switch task was resent as the next follow-up
+(ctx_3d23d9083316). 628 tests, 627 pass, 1 skipped by design (after the release edits); beta 1.0.139 CLI verified
+481,346 B; prototype build restored. NOT done: bridge restart for the catalogs (ask).
+
+2026-11-30 UTC Gemini 'rate limited' diagnosed (Eugene approved two synthetic requests; key via curl stdin config,
+proxy 127.0.0.1:18889, gemini-4-hydrogen): with google_search -> 429 RESOURCE_EXHAUSTED 'You exceeded your current
+quota, please check your plan and billing details' with only a google.rpc.Help detail (no QuotaFailure/RetryInfo,
+so ai-quota.mjs could show nothing more); without the tool -> 503 UNAVAILABLE high demand (quota passed). So the
+free plan's Search grounding quota is the limit. Queued for the AI Chat worker after the dropdowns: retry
+without web on that 429 with a note, clearer reasons (plan/billing; model busy), a per-engine Web search switch
+on the phone. OpenRouter key swapped by Eugene (file, 73 B, sk-or- prefix; available with deepseek/deepseek-chat).
+
+2026-11-30 UTC beta 1.0.138: quota diagnostics (Codex worker follow-up ctx_a359330d79b9; 6b6eb74, merged):
+Gemini 429 QuotaFailure/RetryInfo details (free tier, metric, model, limit, billing needed, grounding quota,
+retry delay) and OpenRouter 402 (no credits) vs 429 in the shown reason and the bridge log (sanitized, no
+prompt, no key). Eugene asked for model dropdowns for every engine (Claude, Codex, Cursor, OpenRouter
+curated chat models filtered by OpenRouter's public list, 'Other…'): sent as the worker's next task (dispatch
+ctx_1f231bb9a05a). 624 tests, 623 pass, 1 skipped by design (after the release edits); beta 1.0.138 CLI
+verified 479,400 B; prototype build restored. Bridge restarted with Eugene's approval: old supervisor 126424/
+server 52816/whisper 125840 (ownership checked); new supervisor 128736, server 119752, whisper 123908 --vad;
+local and tailnet healthz 200.
+
+2026-11-30 UTC beta 1.0.137: Eugene: 'similar to code, AI chat should also show the top of the latest
+response. right now it's showing me the bottom'. Codex worker follow-up ctx_05c24b671a41 (37be095, merged):
+every AI Chat entry point opens at the first line of the latest answer, moves there once when a new answer
+arrives, last page before the first answer. App-only. Eugene then saw 'Gemini: Rate limited'; follow-up
+ctx_a359330d79b9 running (put Google's 429 QuotaFailure/RetryInfo details and OpenRouter 402/429 reasons
+into the shown reason and log; bridge, needs a restart). 620 tests, 619 pass, 1 skipped by design (after the
+release edits); beta 1.0.137 CLI verified 477,593 B; prototype build restored.
+
+2026-11-30 UTC Cursor fixed (Codex worker follow-up ctx_8b3f093fe30b; c6793f3, merged 231117c; bridge only, no
+beta): the extra approved synthetic test captured 'Error: Sandbox mode is enabled but not available on this
+system. Sandbox requires macOS or Linux.' -> on win32 Cursor runs '-p --output-format text --mode ask
+--sandbox disabled --workspace <temp> --trust --model <m>' with the temp permissions allowlist (web only) and
+the pre-tool deny hook (no --force/--yolo); confirmation exited 0 with OK. On Windows the guard is Cursor's ask
+mode + deny list + hook, not an OS sandbox. Redacted first stderr line now logged as '[ai] cursor failed: ...'.
+tsc, 617 tests (616 pass, 1 skipped by design). Bridge restarted with Eugene's approval: old supervisor
+124560/server 110428/whisper 124960 (ownership checked); new supervisor 126424, server 52816, whisper 125840
+--vad; local and tailnet healthz 200. NOT done: his first real Cursor chat.
+
+2026-11-30 UTC beta 1.0.136: AI Chat follow-up (Codex worker, dispatch ctx_1fc8e86f2ab2; 98228e6; merged
+4d9fab9; report ai-chat-module/.local/ai-followup-report.md). Authorized live diagnostics (one synthetic
+'Reply with OK.' + one confirmation per engine, from the worktree's adapter, through 127.0.0.1:18889):
+Codex: the bridge's Codex CLI is 0.154.0 (PATH has 0.172.0) and gpt-6.2-sol from 0.172's cache gave HTTP
+400 model_not_found for his ChatGPT account -> preset 'auto' omits --model: confirmed OK. Cursor: exit 1,
+its project .cursor/cli.json rejected 'version'/'sandbox' -> schema fixed, still fails with a generic
+reason: cause unknown (live budget used). Gemini: gemini-flash-latest 503 high demand, then 429 rate
+limited -> new chats prefer gemini-flash-lite-latest; overload/rate-limit reasons shown; generation
+unverified. Shipped: web tools (Claude WebSearch/WebFetch; Codex web_search="live" in AI Chat only, PDF
+conversion keeps disabled; Cursor WebFetch + pre-tool hook; Gemini google_search; OpenRouter web plugin;
+Ollama via https://ollama.com/api/web_search|web_fetch with .local/ollama-key.txt or a phone key, max 5
+tool calls), general vs source prompts, persisted safe failure reasons ('[ai] <engine> failed:
+<reason>'), 'AI chat failed', twelve-dot key masks with source/Replace/Remove. OpenRouter key: Eugene
+saved it in .local/openrouter-key.txt (73 B); no model preset yet. He asked about OpenRouter's 'Connect
+a tool' (tracing): advised to skip it. 615 tests, 614 pass, 1 skipped by design (after the release edits);
+beta 1.0.136 CLI verified 477,098 B; prototype build restored. Bridge restarted with Eugene's approval:
+old supervisor 114328/server 112916/whisper 91964 (+ a short-lived orca.exe child; ownership checked); new
+supervisor 124560, server 110428, whisper 124960 --vad; healthz 200; engines: local qwen3.8:27b, claude
+sonnet, codex auto, cursor auto, gemini gemini-flash-lite-latest available; openrouter unavailable (no
+model preset). He approved one more synthetic Cursor test with full error capture (follow-up
+ctx_8b3f093fe30b). NOT done: Cursor fix; a live Gemini answer; Ollama web needs an Ollama API key.
+
+2026-11-30 UTC Eugene: 'why doesn't local ollama have web search'. Ollama 0.40.19 has 'ollama signin'; ~/.ollama
+key pair exists; no OLLAMA_API_KEY. Sent to the AI Chat worker (msg_564033d8b791): web_search/web_fetch tools
+for tool-capable local models, served by Ollama's hosted web search (signed-in route or .local/ollama-key.txt),
+through the cloud proxy; label 'local model, web via ollama.com'. Created empty .local/openrouter-key.txt
+(gitignored) at his request; whether to make an OpenRouter key is his choice (prepaid, pay per use).
+
+2026-11-30 UTC bridge restarted for 1.0.135 with Eugene's approval: old supervisor 118348/server 120296/whisper
+120600; new supervisor 114328, server 112916, whisper 91964 --vad; healthz 200; chat list size=22 -> 22 items
+(total 200, still counting). Eugene on AI Chat: Local and Claude answered but refused ('supplied source text'
+instruction also in standalone chats); Codex, Cursor, Gemini 'AI messaging unavailable' (no reason saved).
+Gemini key valid (model list through the proxy: 9 models). He chose web search in new and item chats, and
+one synthetic live test per engine for Codex, Cursor, Gemini. Sent to the Codex worker (dispatch
+ctx_1fc8e86f2ab2, task task_4fb1d5e8d4ca). Review release notes rewritten for the next submission (since
+1.0.36: Email, Messaging, Reader, AI Chat; nine languages incl. both zh scripts).
+
+2026-11-30 UTC beta 1.0.135: page-size (Codex, dispatch ctx_a8485855d63c, follow-up ctx_0b38f4c3a375;
+5b36b0d, main merge eda8217, d614573; merged 7ce4dd8). Chat/Reader routes take size 1-40, Email cap 40,
+default 8; the app asks for the rows the menu font shows: Coding 7/19/21, Messaging 8/20/22, Reader
+8/21/23, Email 8/20/22 (7/19/21 with a mailbox switch), AI Chat 8/20/22 (Native/Terminus/Scientifica).
+Costs (worker): cold Beeper waits only for the requested previews + next-page lookahead; Gmail up to 40
+cold metadata GETs; IMAP reuses its index. The first coordinator merge (before AI Chat was in the branch)
+broke tsc (BRIDGE_PAGE_SIZE) and 2 AI Chat tests; that local merge was reset to origin/main (not pushed)
+and the worker merged main and fixed it. Release check now includes `npx --prefix app tsc -p app
+--noEmit`. Eugene asked about 'the eight release notes': the store description is one English text;
+the review release notes are per supported_language (Even Hub docs); suggested pasting the English note
+into every field; answer pending; they need rewriting before a submission anyway. 612 tests, 611 pass, 1
+skipped by design (after the release edits); beta 1.0.135 CLI verified 474,302 B; prototype build restored.
+NOT done: bridge restart for the page sizes (ask).
+
+2026-11-30 UTC beta 1.0.134: AI Chat by the Codex worker ai-chat-module (dispatch ctx_e3eca95d167b;
+8ffde7b on top of the Claude worker's plan 1909818; merged 559cc1e; report
+ai-chat-module/.local/ai-chat-report.md, docs/ai-chat.md). Row 0: Coding, Email, Messaging (renamed from
+Chat; ids/routes 'chat' unchanged), Reader, AI Chat. Engines: Ollama (/api/chat, shared GPU queue,
+num_ctx or 4096 default), Claude (`claude -p --safe-mode --tools "" --permission-mode dontAsk
+--strict-mcp-config --no-session-persistence`), Codex (`codex exec --sandbox read-only
+--ignore-user-config --ephemeral`, web search off), Cursor (its node CLI `-p --mode ask --sandbox enabled
+--workspace TEMP --trust`, deny list + pre-tool deny hook; argv limit 12,000 chars), OpenRouter and Gemini
+over HTTPS with the user's key (phone key in .local/ai-chats/<name>-key wins over
+.local/<name>-key.txt). All cloud engines via the Reader cloud proxy (CONNECT for HTTPS) with the 3 s
+check. Chats in .local/ai-chats/chats/<uuid>.json, presets in .local/ai-chats/settings.json. Store test
+now requires 'Messaging' and 'AI Chat' in store/description.txt from 1.0.134: description rewritten
+(intro, top row, Messaging header, AI Chat line, shorter Coding and 'cloud AI' lines). The review
+release notes in store/features.md still name 'Chat' and predate the bookmark/delete/PDF/AI Chat work:
+update before submitting. Description 2,000 chars exactly. 604 tests, 603 pass, 1 skipped by design (after the
+release edits); beta 1.0.134 CLI verified 473,170 B; prototype build restored. (A first try of the
+release script stopped at 2,066 chars; the chained upload then failed for lack of a note; nothing was
+uploaded; the chain now stops when the script fails.) Bridge restarted with Eugene's approval ('Yes, restart
+now'): old supervisor 113244/server 114724/whisper 108732 (ownership checked); new supervisor 118348, server
+120296, whisper 120600 --vad; local and tailnet healthz 200; modules coding+email+chat+reader+ai; engines
+(read-only GET /api/ai/engines, no prompt): local qwen3.8:27b, claude sonnet, codex gpt-6.2-sol, cursor
+auto, gemini gemini-flash-latest available (key from .local/gemini-key.txt), openrouter unavailable (no
+key). NOT done: first real AI chat (Eugene), Gemini model list on the phone, G2 check.
+
+2026-11-30 UTC Eugene: 'the chat menu seems to only show eight chats even if I switch to a font that can hold
+many more rows ... displays the maximum number allowed'. Cause: bridge page sizes fixed (beeper.mjs
+PAGE_SIZE 8, reader list 8; Email size capped 20). Dispatched page-size (Codex, dispatch
+ctx_a8485855d63c, task task_34a73ecaf8d4): size param 1..40 for chat/reader lists, Email cap 40, the app
+asks for the rows the menu font shows. Bridge restart needed after merge. Gemini key: Eugene added it
+(.local/gemini-key.txt: one 53-char line, not the old 39-char AIza form; validity unchecked).
+
+2026-11-30 UTC Eugene made a Gemini API key in Google AI Studio for AI Chat ('is there a env file I can add
+that to'). The bridge reads no .env (the repo .env is gitignored and holds no NAME=value lines); told
+him to put the key alone in .local/gemini-key.txt (gitignored), never in chat. Sent to the AI Chat
+worker (msg_a0c5274a22b8): a sixth engine Gemini (generativelanguage.googleapis.com, cloud proxy, no
+tools, models listed by the key), keys for Gemini and OpenRouter from the phone card or
+.local/gemini-key.txt / .local/openrouter-key.txt (phone wins; source shown, key never).
+
+2026-11-30 UTC the Claude ai-chat worker (ctx_8295f2c3f919) stopped at a Claude usage limit before any
+feature code; its survey and plan are docs/ai-chat.md on eugene8080/ai-chat (1909818, not merged).
+Eugene added: an 'AI Chat' module (continue item chats, start standalone chats) and rename the 'Chat'
+module to 'Messaging' (he wrote 'Messenging'). Redispatched to a Codex worker (ai-chat-module, dispatch
+ctx_e3eca95d167b, task task_e167db6e4717; start not observed by Orca at dispatch time
+(turn_start_unobserved), not resent): merge eugene8080/ai-chat first; internal ids ('chat', /api/chat)
+unchanged; cloud engines through 1.0.133's cloud proxy. Worktree ai-chat (blocked Claude worker) left
+open.
+
+2026-11-30 UTC beta 1.0.133: pdf-engine follow-ups (ctx_ea002d123376; 6cee5c8 column, bd96bf5 proxy +
+versions, head bf45810; merged d9965ff; report pdf-engine/.local/pdf-engine/report-column-proxy-
+versions.md). Column '[PDF|Marker|09:04]' in pixel Menu fonts, '[PDF|Marker]' in Native (all nine
+languages drop the time in Native under Eugene's rule; widest pixel fr 229 of 242 px). Cloud proxy:
+reader.cloudProxy, else Claude Code settings.json env HTTPS/ALL/HTTP_PROXY, else none; set in the child
+env of Claude and Codex with NO_PROXY loopback; 3 s TCP check refuses the run ('proxy not reachable',
+never direct); capability readerCloudProxy; the bridge PC resolves 127.0.0.1:18889 from Claude Code's
+settings. Versions: converting a PDF that has text adds a document (pdfId shared); Delete takes one
+version; the folder file / stored PDF goes only with the last. Fetch again / Save to Wayback still
+replace an article's text. After merging, one full run failed at file level in
+tests/reader-page.test.mjs (14/14 alone twice; two later full runs 590 tests, 589 pass): a third
+load-flaky file today with relay.test.mjs and setup-macos.test.mjs (not fixed). Beta 1.0.133 CLI verified
+468,343 B (tests after the release edits 590/589/1 skipped); prototype build restored. Bridge restarted
+with Eugene's approval ('Yes, restart now'): old supervisor 94168/server 96388/whisper 84368 (ownership
+checked, no conversion running); new supervisor 113244, server 114724, whisper 108732 --vad; local and
+tailnet healthz 200; readerCloudProxy 127.0.0.1:18889 from claude-settings.
+
+2026-11-30 UTC AI chat (Eugene: 'can we add a AI Chat feature to the context menu of the doc
+reader/email? ... let's chat about it first before executing'). Coordinator proposed; his decisions:
+'1. (a) but I want local AI, Claude, codex, cursor, openrouter (so that people can simply enter the API
+key) 2. (a) 3. yes add to chat as well 4. (a)' = pick the engine on the glasses each chat (Local
+Ollama, Claude, Codex, Cursor, OpenRouter; local first), models preset on the phone, OpenRouter key
+entered on the phone and stored only on the bridge PC; chats stored with the item on the PC
+(Continue / New); in Reader documents, Email threads and Chat conversations ('Ask AI…'); a chat opens
+empty. Cloud engines through the cloud proxy (pdf-engine work). Found: Cursor agent CLI at
+%USERPROFILE%/AppData/Local/cursor-agent/cursor-agent.ps1 (2026.11.22: -p, --output-format, --model,
+--plan); local models qwen3.8:27b (+ ctx32k/64k/128k variants), qwopus-pi-128k, Qwopus3.8 Coder Flash.
+Dispatched ai-chat (dispatch ctx_8295f2c3f919, task task_47094d61ec0f, claude, child worktree). No real
+engine runs in tests. Bridge restart needed after merge (ask).
+
+2026-11-30 UTC Eugene converted a contact's pitch-deck PDF with Claude ('how is it being sent to Claude
+servers? ... is it on <pc>?'). Read-only: the document is ready, engine claude, 6,771 chars; no
+claude process running afterwards (the bridge's child `claude -p --safe-mode ...
+--no-session-persistence` in a temp folder, exited). He asked: '1) is that claude process being run
+within my SSH proxy ? I want it through the proxy 2) the new transcription should not overwrite the old
+one ...'. Facts: the bridge's environment has no proxy (no HTTP(S)_PROXY/ALL_PROXY at User or Machine
+scope); his proxy is only in ~/.claude/settings.json env (http://127.0.0.1:18889 = route.json
+proxyUrl); --safe-mode's help says it disables customizations 'and more', so whether that env applied
+is NOT proven (no live test run: project rule). Direct and proxied exit IP both <exit IP> =
+expectedExitIp (whole-PC Tailscale exit), so the traffic left from the Vancouver IP either way, but not
+provably through the SSH proxy. Codex has no proxy in ~/.codex/config.toml. Sent to the pdf-engine
+worker (msg_39ac95b75d87): reader.cloudProxy (default: the Claude settings env proxy) passed explicitly
+to Claude and Codex runs, a reachability check that blocks a run instead of going direct, the proxy shown
+on the phone; and conversions add a new version instead of overwriting (shared source PDF; a folder file
+recycled only when its last version is deleted). Bridge restart needed after merge.
+
+2026-11-30 UTC beta 1.0.132: pdf-engine (dispatch ctx_2876bbc20eea, follow-up ctx_b6a43d5b3af2;
+edb42de + merge dc76877; report pdf-engine/.local/pdf-engine/report.md). Bridge setting 'PDF
+conversion' in .local/reader/settings.json (local default, text, ask, claude, codex), GET/POST
+/api/reader/settings, capability readerPdfEngines, ReaderItem status 'waiting' + convertingWith; cloud
+only for PDFs added after the change; an interrupted or CLI-less cloud run waits instead of being sent.
+Glasses: one 'Convert…' row (id 1110; coordinator chose option A) -> choice page, local first, cursor
+on the first local engine; menu row 'PDFs: <value>' (id 1119); labels 'Marker (local)' etc. in nine
+languages (widest ja/ko 202 of 210 px). Phone: Settings card + waiting buttons. Merge conflict only in
+the reader-module.ts header (resolved by the worker; table-fit position mapping unchanged). 572 tests,
+571 pass, 1 skipped by design (after the release edits); beta 1.0.132 CLI verified 467,220 B; prototype
+build restored. Bridge restarted with his approval ('Yes, restart now'): old supervisor 85920/server 90340/
+whisper 91556 (ownership checked; no conversion child running); new supervisor 94168, server 96388,
+whisper 84368 --vad; local and tailnet healthz 200; readerPdfEngines local/text/ask/claude/codex;
+GET /api/reader/settings pdfEngine local. NOT done: G2/phone check.
+
+2026-11-30 UTC beta 1.0.131: table-fit (dispatch ctx_8de533f0ee1f; a12e142, merged; report
+table-fit/.local/table-fit/report.md). fitMarkdownTables (app/src/fine-text.ts) in every reader layout
+incl. native text, Chat and AI Readout: fits -> unchanged; else cells wrapped in columns (min = longest
+word capped at 12 figures, short columns whole, rest shared); else tight 'a|b' separators; else
+'Header: value' blocks (1 px rule between; native: blank row); native pads with 5 px spaces to
+absolute column positions, rows <= 552 px. A table row stays one text line (screen rows joined by
+U+2028, block header/rule lines U+2029 in text.ts), so Chat voice/PDF line indexes and Reader
+positions keep working. Coordinator looked at terminus-after-p1 (10-column table fits) and
+native-after-p1 (blocks). 544 tests, 543 pass, 1 skipped by design (after the release edits); beta
+1.0.131 CLI verified 460,575 B; prototype build restored. Not done: no repeated header when a table
+crosses pages; G2 check.
+
+2026-11-30 UTC beta 1.0.130: Eugene: 'should say Sam Lee *PDF*'. Reader worker (dispatch
+ctx_8296b16d2073; 6c261b2) set PDF_MARK '*PDF*' (literal asterisks, part of titleSuffix): native 55 px,
+pixel Menu fonts 30-53 px; width tests pass. App-only, no restart. 522 tests, 521 pass, 1 skipped by
+design (after the release edits); beta 1.0.130 CLI verified 458,906 B; prototype build restored.
+
+2026-11-30 UTC bridge restarted at Eugene's request ('restart bridge') for 1.0.129's PDF marks: old
+supervisor 68240/server 82508/whisper 13400 (a powershell.exe child 88568 was listed and had exited by
+the leftover check; ownership checked); new supervisor 85920, server 90340, whisper 91556 --vad; local
+and tailnet healthz 200. Read-only counts: work and personal Inbox page 0, 7 rows each, 0 with hasPdf
+(the Gmail PDF query runs every 120 s; not re-checked); Chat pages 0-3, 32 chats, 1 with hasPdf.
+pdf-engine still running (needs another restart after merge).
+
+2026-11-30 UTC beta 1.0.129: PDF mark (reader-bridge follow-up ctx_e92d516834df; 431251d + merge
+6a1107c, merged fbc33c8; report reader-bridge/.local/list-pdf-report.md). ' PDF' after the title and
+its {N} in titleSuffix (kept whole; native 39 px, pixel Menu fonts 20-38 px). hasPdf: Gmail one
+read-only ids-only threads.list q 'newer_than:30d filename:pdf' per account every 120 s (GET threads,
+already allowlisted); IMAP BODYSTRUCTURE in the listing FETCH; Beeper the chat preview's attachments
+or the batch last read for that chat (no history read per poll). 522 tests, 521 pass, 1 skipped by
+design (after the release edits); beta 1.0.129 CLI verified 459,125 B; prototype build restored.
+Bridge part needs a restart.
+
+2026-11-30 UTC Eugene: 'It's also not clear what is doing the PDF transcription, whether it's the
+local AI, Claude, or codex ... give the user the option to choose instead of just doing it. Some people
+might not want to pay tokens.' Fact: the automatic engine is local (Marker, else the text layer);
+Claude/Codex only per document after a confirmation, on the PC's CLI logins (plan limits). Dispatched
+pdf-engine (dispatch ctx_2876bbc20eea, task task_4182b6360ac7): a bridge-stored 'PDF conversion'
+setting (Local default / Text only / Ask each time / Claude / Codex), an Ask flow on glasses and phone,
+labels 'Marker (local)', 'Claude (cloud)' etc. wherever an engine shows. Bridge restart needed after
+merge (ask).
+
+2026-11-30 UTC Eugene confirmed on the G2/phone: a chat PDF, an email PDF and a phone upload
+all worked in the Reader (1.0.128 after the restart). Asked: Marker tables overflow even in
+Scientifica ('a command to tell that not to make the tables overflow unless you have a better
+suggestion'); coordinator chose a display-side fit (wrap cells within columns, else one
+'Header: value' block per row), dispatched table-fit (ctx_8de533f0ee1f, task task_c5ceef40b1f8). And a
+PDF mark on Email and Chat list rows: follow-up to the reader-bridge worker (ctx_e92d516834df, task
+task_84d1a080f0a1); bridge part may need a restart.
+
+2026-11-30 UTC beta 1.0.128. (1) reader-bridge follow-up (dispatch ctx_179798e88d28; c419e10 + merge
+db502a0, merged 8870c57; report reader-bridge/.local/reader-files-report.md): Chat and Email PDF
+attachments as '[PDF: name.pdf]', long-press 'Open PDF in Reader' (picker for several) -> POST
+/api/chat/pdf or /api/mail/pdf (read-only download: Beeper GET /v1/assets/serve, Gmail attachments.get,
+IMAP part; no allowlist change), Reader sources chat/mail/upload, GET /api/reader/item, phone 'Choose
+file' -> POST /api/reader/upload (50 MB, PDF/txt/md), capability readerFiles; stubbed Beeper/Gmail only;
+the worker also fixed a start-up race (an interrupted stored PDF queued without await). (2) phone-header
+(dispatch ctx_605207b3ad47; 6cf1df9, merged d23d3e4; report phone-header/.local/phone-header/report.md):
+the keyboard button is a header tab left of Home (icon + word where it fits), grey off/armed, green
+working, no orange; hints in a bubble under the header; phone-header.ts fitHeader shrinks in five steps
+at 360 px (zh/ja/ko word; en/es icon; fr/de/it tighter padding/title). After merging: one full npm test
+run failed 'macOS setup config updater preserves unrelated fields and is idempotent'
+(tests/setup-macos.test.mjs, spawns Git Bash); it passed 3/3 alone and the next two full runs (flaky
+under load; not fixed). 516 tests, 515 pass, 1 skipped by design (after the release edits); beta
+1.0.128 CLI verified 459,150 B; prototype build restored. Bridge restarted with his approval ('Yes,
+restart now'): old supervisor 70552/server 66840/whisper 68580 (+ a short-lived orca.exe child; ownership
+checked); new supervisor 68240, server 82508, whisper 13400 --vad; local and tailnet healthz 200;
+readerFiles and readerDelete true. NOT done: his first real WhatsApp PDF, mail PDF and phone picker
+try; phone header check.
+
+2026-11-30 UTC dispatched phone-header (dispatch ctx_605207b3ad47, task task_532f5b8bf59a, claude, child
+worktree). Eugene: 'the enable BT button can go next to the home button. so we can save a row. also just
+make it go from grey to green I don't like the orange color.' #key-focus into the header row between
+the title and Home; grey off/armed, green working; short label in nine languages at 360 px.
+
+2026-11-30 UTC Eugene: 'how do I load pdfs to reader from the phone. for example if I have a pdf from
+WhatsApp'. Answer: HUD Desk (an Even Hub plugin page) cannot be an Android share/Open-with target;
+today: WhatsApp > Share > OneDrive > HUD Desk Reader (personal OneDrive root, synced to the watched
+folder; not tried end to end). He chose (asked) all three builds: PDFs in Chat (Beeper attachment ->
+Reader), PDFs in Email attachments, a phone Reader-card upload button (the Even WebView file picker is
+unverified). Sent to the reader-bridge worker (dispatch ctx_179798e88d28, task task_8235edc96728).
+Bridge restart needed after merge (ask).
+
+2026-11-30 UTC beta 1.0.127: reader-bridge follow-up (dispatch ctx_ad4db226b18d; 0fe0f1a + merge
+13abcf8, merged 1758132; report reader-bridge/.local/reader-delete-report.md). Delete: a hold in a
+document, on a failed link's page or on a list row (the Reader had no hold handler; the firmware menu
+is a separate gesture) plus Delete rows 1114/1117 in the long-press menus -> Yes/No screen (No first);
+phone in-place 'Yes, delete' / 'No'; POST /api/reader/delete (Remove kept), capability readerDelete;
+folder files to the Recycle Bin via powershell.exe with an argument list, -EncodedCommand fixed script,
+the path in an environment variable, Microsoft.VisualBasic DeleteFile SendToRecycleBin, only for a
+real file whose realpath is inside the folder (coordinator read the checks). Tap a title on the phone
+opens it on the glasses. Lists re-read every 20 s (3 s while converting) and on Refresh (id 1001),
+cursor kept. The worker's one real PowerShell run used a missing temp path (nothing moved). 500 tests,
+499 pass, 1 skipped by design (after the release edits).; beta 1.0.127 CLI verified 455,047 B; prototype build
+restored. Bridge restarted (Eugene had said 'restart the bridge' for this work): old supervisor 65104/
+server 67728/whisper 69204 (ownership checked); new supervisor 70552, server 66840, whisper 68580 --vad;
+local and tailnet healthz 200; readerDelete, readerPage, readerArchive true. NOT done: his first real
+delete (a folder file to the Recycle Bin) and G2 check.
+
+2026-11-30 UTC bridge restarted at Eugene's request ('restart bridge', repeated after being told no bridge
+code had changed since the last restart): old supervisor 56316/server 55556/whisper 7392 (ownership: pid
+file, server parent, 8787 owner); new supervisor 65104, server 67728, whisper 69204 --vad; local healthz
+200; tailnet healthz 200 (curl needs --noproxy here; the first plain curl try failed with exit 56).
+Same code as before; the delete/refresh work still needs its own restart after merge.
+
+2026-11-30 UTC Eugene: 'the reader menu needs a refresh button to get new articles I think' -> added to
+the reader-bridge task (msg_696dd119df4c: Refresh row id 1001 in the glasses Reader list menu, a poll
+while the list shows, phone card re-read + Refresh button). He also said 'restart the bridge': no bridge
+code changed since the last restart (5dd9ba2; git log -- bridge/ empty), so a restart now changes
+nothing; his approval is used for the restart that the delete/refresh work needs once merged.
+
+2026-11-30 UTC Eugene: a Bloomberg article (he is signed in; Terminal user) loaded only its head in
+the Reader: the bridge fetches as an anonymous visitor, so the site serves its preview. Answer: send
+the page from the signed-in Chrome with the Send to HUD Desk bookmark (works in desktop Chrome; his
+login never reaches the bridge). Made for him: .local/send-to-hud-desk-pc.html (gitignored; holds the
+add-only key; a draggable 'HUD Desk' bookmark for the PC's bookmarks bar), from GET
+/api/reader/bookmarklet with origin https://<pc>.<tailnet>.ts.net:8443. Not done: reading his
+Chrome cookies or the Terminal API for news (not proposed). He also asked: open a document on the G2
+by tapping it in the Even app; delete from the G2 (Reader list and inside a document) with a Yes/No
+screen, synced to phone and PC; asked, he chose 'Move to Recycle Bin' for folder files. Sent to the
+reader-bridge worker (dispatch ctx_ad4db226b18d, task task_4172700a0a27). Bridge part needs a restart.
+
+2026-11-30 UTC beta 1.0.126: row0-range follow-up (dispatch ctx_2106a669b5fb; 7d7fdea + merge
+b5bcdce, merged 133caae). Eugene: 'are there too many to count if so you can just say 1-7 of many'
+(asked: 'of many' for both an older bridge and totalExact false). rangeOfMany per language: en '1-7 of
+many', de '1-7 von vielen', fr '1-7 sur plusieurs', it '1-7 di molti', es '1-7 de muchos', ja '1-7 /
+多数', ko '다수 중 1-7', zh-Hans '1-7，共多项', zh-Hant '1-7，共多項'; widest fr 175 of 204 px to page 10;
+past item ~1,000 fr/de/es drop the version (tested). App-only, no restart. 485 tests, 484 pass, 1
+skipped by design (after the release edits); beta 1.0.126 CLI verified 454,094 B; prototype build restored.
+
+2026-11-30 UTC bridge restarted again with Eugene's approval ('Yes, restart now') for 1.0.125's Send to HUD
+Desk routes: old supervisor 59224/server 57076/whisper 54012 (ownership: pid file, server parent, 8787
+owner); new supervisor 56316, server 55556, whisper 7392 --vad; local and tailnet healthz 200;
+capabilities readerPage present, readerArchive true. Read-only: OPTIONS /api/reader/page from origin
+https://www.nytimes.com -> 204 with allow-origin echoed, allow-headers authorization, content-type,
+allow-private-network true; POST with the main bridge token -> 401 (add-only key required). Nothing sent.
+
+2026-11-30 UTC bridge restarted with Eugene's approval ('Yes, restart now'; he saw Email/Chat row 0
+show '1-7' with no total: the running bridge predated 1.0.123/1.0.124): old supervisor 45492/server
+20492/whisper 40480/python 58832 (ownership checked: pid file, tree, 8787 owner); new supervisor
+59224, server 57076, whisper 54012 --vad; local and tailnet healthz 200; capabilities
+modules coding+email+chat+reader, readerArchive true. Read-only counts: Chat total 1,040 exact; work
+Inbox total 118 and personal 774, exact (first cold read still loading rows). He chose '1-7 of many'
+when there is no total (older bridge or still counting): follow-up to row0-range (dispatch
+ctx_2106a669b5fb, task task_7aec8e647faa).
+
+2026-11-30 UTC beta 1.0.125: Send to HUD Desk (reader-bridge follow-up ctx_b00ba78c1916; bdb18d4 +
+84f3493 + 9343d87, merged 889f805; report reader-bridge/.local/send-to-hud-desk-report.md): add-only
+key .local/reader/page-key (the bridge token is refused by the page routes; New key replaces it), POST
+/api/reader/page (CORS + Private Network Access preflights), /api/reader/page-form (CSP fallback in a
+new tab), GET/POST /api/reader/bookmarklet, engine 'browser', archive.today/Wayback snapshots stored
+under the original URL with archiveUrl, toolbars stripped; phone Reader card 'Send pages from Chrome'
+in nine languages. Checked by the worker in desktop Chrome on localhost pages only (no CSP: fetch;
+connect-src 'self': form tab; + form-action 'self': paste advice). 485 tests, 484 pass, 1 skipped by
+design (after the release edits); beta 1.0.125 CLI verified 454,081 B; prototype build restored. NOT done: bridge restart for its routes (ask Eugene); his first real
+send from Android Chrome (Private Network Access prompt and popup behaviour unverified).
+
+2026-11-30 UTC beta 1.0.124: worker row0-range (dispatch ctx_c0fc8e709a96, follow-up ctx_0b051cb7c9fa;
+3fe6eda + main merge 27fdc8e, merged into main 1cb7b34; report row0-range/.local/row0-range/report.md).
+Row 0: '[Module unread]' left (none when 0), 'HUD Desk <version>' centred (gives way only when the row
+is too full), 'start-end of total' right, Intl number format per language; Coding counts and ranges
+only the sessions shown (codingThreads with view-origin, provider, selection; checked on pages 1-2).
+Bridge (restart needed): Email total/totalExact = the mail.windowDays (30) window's thread count, exact
+once every id list is loaded (Eugene's 16,454 example was the whole label; coordinator chose the
+reachable count, 'window'); Chat total exact once Beeper's list is fully read. Fonts: Eugene reversed
+the unification, so list-text (Menu font) and the reader font stay separate; phone Settings card has
+'Menu font' beside 'Reader font', linked both ways. Live read-only (counts): work Inbox 118 and
+personal 770 threads in 30 days, Beeper 1,040 chats. 467 tests, 466 pass, 1 skipped by design (after
+the release edits); beta 1.0.124 CLI verified 448,025 B; prototype build restored. NOT done: bridge restart (1.0.123 + 1.0.124 bridge parts; Eugene asked whether to
+restart once after the bookmark lands), G2/phone checks.
+
+2026-11-30 UTC beta 1.0.123: reader-bridge follow-up (dispatch ctx_f56765186bc4; 5264d8a, merged
+d63ea21; report reader-bridge/.local/reader-archive-report.md). POST /api/reader/refetch and
+/api/reader/archive (Save Page Now behind a confirmation, availability polled ~3 min, errors like
+'Wayback could not save it (HTTP 520)'), capability readerArchive; app: 'Fetch again' (link, not
+converting) and 'Save to Wayback…' (failed link) in the document menu and phone card, a failed link
+opens on its reason and the two choices; nine languages (widest es 'Guardar en Wayback…' 201 px).
+Stubbed fetches only; no real Save Page Now sent by the worker. 454 tests, 453 pass, 1 skipped by
+design (after the release edits); beta 1.0.123 CLI verified 447,185 B; prototype build restored. The
+bridge part needs a restart (asked of Eugene). Send to HUD Desk
+bookmark dispatched to the same worker (ctx_b00ba78c1916, task task_9a824ea645cf) with archive.today
+/ Wayback snapshot pages added (Eugene: 'what if it's not a gifted link and just an old archived
+article?').
+
+2026-11-30 UTC Eugene: 'for the CAPTCHA or bot check on archive.today, can I just click manually from
+G2 or the even app to get past that page?' Answer: no: the G2 cannot render reCAPTCHA; a solved
+CAPTCHA clears only the browser that solved it (the bridge fetches separately and got the CAPTCHA
+page for archive.ph/92MeY); the Even WebView reaches only whitelisted origins and cannot read another
+origin's page. He chose (asked) 'Send to HUD Desk': a bookmark in his phone's Chrome sends the page he
+sees (NYT gift link, a page he passed a CAPTCHA on) to the Reader; an add-only Reader key; CORS + Private
+Network Access preflights; form-POST fallback when a site's CSP blocks fetch; phone Reader card shows
+the bookmark code. Brief written (session scratchpad followup-send-page.md); QUEUED for the
+reader-bridge worker after it reports Fetch again / Save to Wayback (same files). Needs a bridge
+restart (ask).
+
+2026-11-30 UTC beta 1.0.122: session-source follow-ups (99fd1d3 bracketed row; ebcbae1 CJK word;
+merged 0bb1bbe). Eugene: 'Sessions : All [Orca] Outside Orca with the square brackets indicating the
+selection'. filters.ts originToggleRow; widest native es 337 / ja 322 px of 544 (ja 42 of 48 bytes);
+every pixel font draws it whole. zh/ja read 'Orca Orca 以外' with the first translation; the worker
+chose '非 Orca' (zh-Hans, zh-Hant, ja) and '비 Orca' (ko) over 'others' because the word also stands
+alone in the Filter by Agent label ('[非 Orca · Claude]'); a test checks no outside word starts with
+the Orca word. 435 tests, 434 pass, 1 skipped by design (after the release edits); beta 1.0.122 CLI
+verified 444,630 B; prototype build restored. NOT done: G2 check.
+
+2026-11-30 UTC Eugene reversed the font unification: 'go back to separating the fonts for the menus
+versus the reader pages ... because I do want the menu pages to be faster. but this time make sure
+that the font selection is also available on the even app settings so that the user can select the
+font separately for menu and the reader'. Sent to row0-range (msg_fe0cb9272e90): keep 1.0.120's
+list-text menu font and the reader font separate, names 'Menu font' / 'Reader font', phone Settings
+'Glasses reader' card gets a Menu font select beside Reader font; row 0 and bridge totals unchanged.
+And: 'on the G2 can you show sessions in a row like Sessions : All [Orca] Outside Orca with the square
+brackets indicating the selection' -> follow-up to session-source (dispatch ctx_f070b34e9aa7, task
+task_2e5fa29cc67e).
+
+2026-11-30 UTC Reader links refused by sites (Eugene: two NYT gift links failed 'site refused the
+fetch, no archive copy'; he archived one on archive.ph by hand: 'is it possible to do the manual steps
+... can it get past the captcha step? ... notify the human or Claude channels/Hermes agent ... a
+refresh option'). Checked: the bridge never uses archive.ph (design: CAPTCHAs); a plain GET of his
+snapshot archive.ph/92MeY and of archive.ph/newest/<url> from this PC returns the reCAPTCHA page, so
+archive.ph is closed to the bridge for saving and reading; no CAPTCHA solving by the bridge or any
+agent. With his OK ('Yes, test it'): one anonymous Wayback Save Page Now GET for the first article ->
+HTTP 520, no capture (availability API empty). With his OK ('Test a PC browser fetch'): headless
+Chrome (temporary profile, route.json proxy, browser exit IP <exit IP> = expectedExitIp, default
+user agent) on the gift link -> NYT's captcha-delivery bot challenge (1,620 B, no article); stopped
+there, profile deleted, no browser fallback built. Paste the text on the phone works today. He chose
+to build Wayback + Fetch again anyway: follow-up to the reader-bridge worker (dispatch
+ctx_f56765186bc4, task task_05137af64b55): POST /api/reader/refetch, POST /api/reader/archive (Save
+Page Now, per document behind a confirmation: it publishes the link publicly; coordinator's rule, not
+automatic), app menu + phone card rows, nine languages. Bridge part needs a restart (ask).
+
+2026-11-30 UTC beta 1.0.121: worker session-source (dispatch ctx_96f9b4341ad9; 912edf1, merged
+0140173; report session-source/.local/session-source/report.md). Setting view-origin: All (default),
+Orca (panes + chat:), Outside Orca (local: + hermes:; Hermes there because Filter by Agent already
+isolates it), row 0 of every Filter by Agent / Filter by Workspace page (click cycles), applied to the
+Coding list, its count (app/src/main.ts count argument only) and the Filter by Agent label ([Orca],
+[Outside Orca · Claude]); phone Filters card three-way. Live read-only counts: 57 rows = Orca panes 14,
+Orca chat 1, plain CLI 30, Hermes 12; Coding list All 45, Orca 15, Outside 30. Ctrl+P finder still
+lists all sessions. 432 tests, 431 pass, 1 skipped by design (after the release edits); beta 1.0.121 CLI verified
+444,733 B; prototype build restored. NOT done: G2
+and phone check.
+
+2026-11-30 UTC dispatched row0-range (dispatch ctx_c0fc8e709a96, task task_6cca885308a8, claude,
+child worktree). Eugene: 'unify the font menu into one single one for the main menu and the
+sessions' and row 0 of Coding/Email/Chat/Reader lists: unread next to the module on the left
+('[Email 388]'), 'HUD Desk <version>' centred, the range shown on the right ('1-10 of 16,454'), no
+'N sessions'/'N unread' on the right. Undoes 1.0.120's separate list font (reader font for both).
+Email/Chat totals need bridge fields total/totalExact (single Gmail label: labels.get threadsTotal;
+IMAP STATUS; else inexact '120+'), so a bridge restart will be needed (ask Eugene). session-source
+told about the row-0 overlap (msg_39f86c406e29).
+
+2026-11-30 UTC dispatched session-source (dispatch ctx_96f9b4341ad9, task task_9e428691c9e4, claude,
+child worktree). Eugene: 'in filter by session or filter by workspace, we need a toggle to show only
+orca sessions or sessions outside orca. because there are a lot of background sessions I cannot see
+that our clogging up the sessions list'. App-only: Sessions All (default) / Orca (Orca terminals +
+chat: rows) / Outside Orca (local: plain CLI + hermes:, worker to confirm Hermes's place) as the first
+row of Filter by Agent and Filter by Workspace, on the phone Filters card too; live counts per origin
+read-only. Open worktrees: reader-bridge, reader-app, list-fonts (merged; closing asked of Eugene),
+session-source (running).
+
+2026-11-30 UTC beta 1.0.120: worker list-fonts (dispatch ctx_0fab08eda3ef, task task_7d7eb76e657f;
+197368a + merge a2a74a1, merged 17739ed; report list-fonts/.local/list-fonts/report.md, archived to
+.local/worktrees when the worktree closes). Eugene: 'the main menu also gets the same option of fonts
+as the sessions themselves ... add the font selection to the main menu's context menu too'. List font
+'list-text', separate from the reader font, Native default; Coding, Email, Chat, Reader lists and the
+agent/workspace/label/network pickers drawn as the reader's four tiles, rows from y 144 (Native 10,
+Terminus 6x12 22, Scientifica 5x11 24 rows); 'Font: <name>' (id 1004) ends every module list menu
+(widest 208 px, fr). Worker asked (pixel move > 2x native); coordinator chose its option B: busy dot
+every 1 s in pixel lists (PIXEL_LIST_DOT_MS; 0 = still mark), pending dot writes dropped on a swipe.
+Simulator median/worst ms per slow swipe: Native 2.8/5.6, Terminus 11.0/20.2, Scientifica 11.3/23.4;
+page turn 8.3 vs 47 ms; G2 estimate ~2.2x native per move (from published host-call timings, not
+measured). 427 tests, 426 pass, 1 skipped by design (after the release edits), build pass; beta
+1.0.120 CLI verified 444,058 B; prototype build restored. NOT done:
+G2 check (decides whether B or a still mark), a phone control for the list font, Chat/Reader page
+size (8, bridge-fixed).
+
+2026-11-30 UTC beta 1.0.119: the Reader. Workers reader-bridge (dispatch ctx_01f3d3073106; 36f15ef,
+merged 04a0148; report .local of its worktree: reader-bridge-report.md) and reader-app
+(ctx_c40bb748ed78; e224266, merged 2692f98; report reader-app/.local/reader-app/report.md). Bridge:
+.local/reader library, /api/reader/list|doc|add|position|convert|remove behind token + private-host
+gate, capability modules+reader and readerEngines; links via fetchPublic (generalised from
+remote-image) + Readability -> Markdown, Wayback fallback, no archive.today; folder watch + 60 s
+scan, links/junctions not followed, never writes there; PDFs Marker when configured else pdf.js text
+layer; Claude (`claude -p --safe-mode --tools Read --permission-mode dontAsk --allowedTools Read(./**)
+--strict-mcp-config --no-session-persistence --output-format text`) and Codex (`codex exec --sandbox
+read-only --ignore-user-config --ephemeral ... --image pages`) only per document; flags checked
+present in Claude Code 2.1.322 and codex-cli 0.172.0 (help text only). New deps @mozilla/readability
+0.6.0 Apache-2.0, linkedom 0.18.15 ISC, pdfjs-dist 6.5.438 Apache-2.0 (optional @napi-rs/canvas
+1.2.1 MIT); npm install in main. Real Marker on a synthetic 2-page PDF: 29.8 s. App: Reader fourth in
+row 0 (count = unread documents), 8-row list, opens at the saved character offset in any font,
+position saved 1.5 s after a page turn, long-press Convert (offered engines; Claude/Codex/Remove ask
+first), phone Reader card, 41 strings in nine languages, demo + store-preview documents; keys page row
+'Modules Ctrl+1 2 3 4'. Eugene chose (asked): folder %OneDrive%\HUD Desk Reader (Windows'
+Documents known folder on the bridge PC is %OneDrive%\Onenote Links, so the default was wrong);
+config.local.json reader { folder, markerPath <marker venv>\Scripts\marker_single.exe }
+(gitignored; backup in the session scratchpad). Bridge restarted with his approval ('Yes, restart
+now'): old supervisor 17084/server 13532/whisper 4884 (ownership checked: pid file, tree, 8787 owner);
+new supervisor 45492, server 20492, whisper 40480 --vad; local and tailnet healthz 200; read-only:
+modules coding+email+chat+reader, readerEngines text/marker/claude/codex all true, library empty, the
+folder exists. Store: description rewritten with a Reader section (Pictures, Keyboard, Display lines
+shortened; 'Runs on your PC; Claude and Codex only when you pick them'), review release notes for
+1.0.119 in eight languages (description 1,998 chars). 417 tests, 416 pass, 1 skipped by design (run
+after the release edits), build pass; beta 1.0.119 CLI verified 441,709 B; prototype build restored.
+NOT done: first real link/PDF/Claude/Codex conversion (Eugene's); G2
+check; Mac run; the phone card cannot show the folder path (needs a contract field).
+
+2026-11-30 UTC dispatched (run run_f2dcd8e55c36, claude workers in child worktrees; briefs carry a
+shared bridge API contract for /api/reader/*):
+(1) reader-bridge (dispatch ctx_01f3d3073106, task task_b2fa56522d3c) and (2) reader-app
+(ctx_c40bb748ed78, task_b0691272016a). Eugene: 'can we just build the reader now so it's done then
+submit to evenhub with the reader included?'; asked and chose: intake = paste a link or text on the
+phone page + a watched PC folder (Documents\HUD Desk Reader); formats = web articles (Readability;
+Wayback fallback; never archive.today), PDF, text, Markdown (no EPUB); PDF engines = Marker when set
+up (his: <marker venv>/Scripts/marker_single.exe, to go in config.local.json reader.markerPath
+after merge), the PDF text layer for everyone, and per document Claude or Codex ('also Codex, Per
+document in addtion to Claude') through the user's own CLI logins, read-only, with a confirmation
+page. Workers may not run the real Claude/Codex CLIs (stubs only). The 1.0.118 public submission waits
+for the Reader (Eugene).
+(3) list-fonts (ctx_0fab08eda3ef, task_7d7eb76e657f). Eugene: 'the main menu also gets the same
+option of fonts as the sessions themselves, not just the Native font ... add the font selection to the
+main menu's context menu too'. Coordinator's default: a list font separate from the reader font
+(Native default); worker to measure cursor-move time (1.0.10's image list was rejected as too slow).
+
+2026-11-30 UTC store texts (Eugene, in the portal's Edit description dialog): it has Category, one
+About field (2,000) and Tags (5), no language choice; Basic info has one tagline. So the translated
+store/description.<tag>.txt files, store/translations.json and the 'Paste: other languages' taglines
+were deleted at his request ('delete them?' after 'Should I delete them?'; still in git at 33f23ba).
+Kept: the per-language review release notes (store/features.md 'Paste: review release notes'; a test
+now checks one note per app.json supported_languages entry) and the app's nine menu languages.
+Description edits the same day (33f23ba): 'Reader:' -> 'Display:' (Eugene: 'we haven't built the
+reader yet right? why is that in the description?'; the line described the reading view, the Reader
+module is not built), licence lines -> 'Source: ...' + 'Fork of: https://github.com/2ero20ne/orca-glass
+under MIT License' (his wording), category Productivity (his suggestion, agreed). Portal: Eugene is
+pasting the description himself; review of v1.0.94 cancel, screenshots and the 1.0.118 submission are
+his clicks (the agent's cancel-review click was refused by the auto-mode check). 377 tests, 376 pass,
+1 skipped by design.
+
+2026-11-30 UTC Eugene: 'go ahead' (to: cancel the v1.0.94 review, update the description, submit
+1.0.118 for review with release notes in the eight supported languages). Prepared: store/features.md
+'Paste: review release notes (public submission of 1.0.118)' (en, zh with Simplified then
+Traditional, fr, de, it, ja, ko, es; 151-265 chars; agent translations). In the portal (Chrome
+Profile 5, exit IP checked) the cancel-review control is the x on the 'Review in progress...' bar in
+Store listing > Publish to hub (the docs also name Builds > build detail > Cancel review); the
+agent's click on it was refused by Claude Code's auto-mode safety check ('Destructive or Unwanted
+Actions'), so NOTHING was changed: v1.0.94 still In review, description and screenshots unchanged,
+nothing submitted. Waiting on Eugene to cancel the review himself (or approve the agent doing it in
+a mode that allows it). Per the 1.0.97 entry the listing's screenshots include Outline (removed in
+1.0.97; not re-checked today): check and replace before submitting (store/screenshots/21-chart-labels.png is the current picture view).
+
+2026-11-30 UTC Eugene: 'close the worker worktrees. i have signed into the portal now'.
+(1) Worktrees: blex-pixels, chart-labels, chat-all-off, chat-times, cjk-glyphs, dim-backgrounds,
+store-languages, ui-languages (all merged into main, clean) removed through Orca (worktree rm
+--force); each app/node_modules junction unlinked first (main's app/node_modules intact, 21
+entries before and after); local branches deleted (git branch -d); origin worker branches kept.
+Their .local files archived first to .local/worktrees/<name>/ (gitignored; so the report and preview
+paths under %USERPROFILE%/orca/workspaces/orca-glass/<name>/.local/ in older entries now live
+there); the Fusion Pixel download to .local/font-src/fusion-pixel-12-bdf-2026.11.10/ (12 files,
+75,009,566 B). The empty chat-voice folder was deleted; Orca still lists it (its removal was
+accepted 2026-11-27 with another branch choice): remove it in Orca's sidebar or it clears after an
+Orca restart.
+(2) Portal (Chrome Profile 5, exit IP <exit IP> = expectedExitIp, read-only): the Store listing
+has one name (HUD Desk), one tagline and one description, no language switch; every Edit control is
+inert while v1.0.94 is In review (submitted 2026-11-27 16:23 portal time, still 'Awaiting review';
+the description in review still names Outline, removed in 1.0.97). Public v1.0.36; beta v1.0.118.
+Even Hub docs (docs/ship/app-submission, updated 2026-10-09): 'When you submit for review you
+provide release notes for each supported_language' (now eight: en, zh, fr, de, it, ja, ko, es);
+no mention of per-language descriptions or taglines. docs/ship/packaging: supported_languages valid
+values en, de, fr, es, it, zh, ja, ko. So per-language description fields remain unverified (the
+editor is locked during the review). Key stats on the listing page: listing views 558, installs
+all time 52, current 41, weekly active users 7, weekly return rate 14.29 %, median use 3.64 min per
+user per week, likes 2. Nothing edited, submitted or withdrawn.
+
+2026-11-30 UTC store-languages follow-up merged (merge 0f0a30f on its branch, merged into main 3b99616;
+report %USERPROFILE%/orca/workspaces/orca-glass/store-languages/.local/store-languages-report-2.md).
+All nine descriptions use the app's 1.0.118 words (a new test pins them per language); the glyph
+claim says Chinese, Japanese and Korean. Characters: en 1,990, ja 1,330, zh-Hans 1,101, zh-Hant
+1,128, ko 1,326, fr 1,986, de 1,988, it 1,979, es 1,981; store/translations.json has the new hash.
+Differences kept on purpose (report): scanlines not Tube, de 'Hintergründe' where the menu says
+'Stil', es 'fuentes' where the menu says 'Letra', others. The worker found main c6a1205 (beta 1.0.118)
+failing npm test: tests/session-list.test.mjs still expected supported_languages ['en'] (the
+coordinator changed app.json in the release step after running the tests); fixed by its test change,
+now 379 tests, 378 pass, 1 skipped by design, build pass. The uploaded 1.0.118 package is not
+affected (the failure was a test expectation). App unchanged, no beta. Per-language listing check
+(read-only, same day): Chrome Profile 5 exit IP <exit IP> = route.json expectedExitIp; the
+Even Hub portal asked to sign in (hub.evenrealities.com/login; the agent does not sign in), so the
+Store listing page was not seen. Even Hub CLI `update --help`: one --name (1..20), --tagline
+(1..50), --description (1..2000; the earlier '1,024' note was wrong), no language option; the
+manifest's supported_languages is the only language field found. Whether the portal takes a
+description per language: still unknown (Eugene can look under Store listing). Nothing pasted;
+native reviews pending.
+
+2026-11-30 UTC beta 1.0.118: worker ui-languages (dispatch ctx_7209ad633357, task task_858b1dc81bab;
+53df6bb + 33e22a7, merged d74e6e8; report
+%USERPROFILE%/orca/workspaces/orca-glass/ui-languages/.local/ui-languages/report.md). Menus in en,
+zh-Hans, zh-Hant, fr, de, it, ja, ko, es, one file each in app/src/i18n/ (agent translations, native
+review pending). Phone Settings > Language: Automatic first (navigator.languages; zh-TW/HK/MO/Hant ->
+zh-Hant, other zh -> zh-Hans; re-read on languagechange), saved en/ja kept; installs with nothing
+saved now follow the phone. SDK 0.0.16 has no Even-app language (getUserInfo: uid, name, avatar,
+country); whether the Even WebView reports the Even app's or Android's language: unverified.
+Chat Yesterday/weekday and Usage times localized; Compare fonts sample per language. Width test
+(tests/ui-languages.test.mjs) measures non-ASCII at 21 px Arial, CJK/Hangul 21 px (firmware CJK
+advance unmeasured); it shortened de/fr/es/it strings and five existing Japanese ones ('フォント:'
+-> '書体:', 'すべてのコーディングセッション' -> 'すべてのセッション', 'アーカイブしました' ->
+'アーカイブ済み', '[クリックで選択]' -> '[クリック:選択]', 'トークン消費中' -> 'トークン燃焼').
+Gesture terms confirmed from Even's pages for de and ja only. app/app.json supported_languages
+en, zh, fr, de, it, ja, ko, es (the CLI's list; one zh). 374 tests pass, 1 skipped (the width-report
+test, skipped by design), build pass; beta 1.0.118 CLI verified 431,225 B, changelog's non-ASCII
+intact (ls --json); prototype build restored. Not translated: bridge messages, Email list dates ('29 Nov');
+voice input for new languages uses the English Whisper path. Pixel-font gaps (old): Cronyx 17
+ASCII only (accents fall back to the WebView font), Sony 8x16/Cronyx lack '…' and '’'.
+NOT done: G2 check; native reviews; store-languages (held) to align its menu terms with app/src/i18n/
+and say Korean in the glyph claim.
+
+2026-11-30 UTC beta 1.0.117: worker cjk-glyphs (dispatch ctx_822e93d2418d, task task_604d55808586;
+9818cfe, merged d3971a5; report %USERPROFILE%/orca/workspaces/orca-glass/cjk-glyphs/.local/cjk-glyphs/report.md).
+Download with Eugene's OK (2026-11-30, by name and size): fusion-pixel-font-12px-monospaced-bdf-
+v2026.11.10.zip, 37,505,562 B, sha256 bbf8efa3...b2c0a5, GitHub TakWolf/fusion-pixel-font; its
+zh_HK BDF = the pinned FUSION_SHA256 (same release); kept as data in the worker's
+.local/font-src/ (not copied to this checkout). CJK_12 6,590 -> 12,248 glyphs: 2,350 KS X 1001
+Hangul + 94 compatibility jamo (ko variant), 3,214 GB2312 Hanzi (zh_hans; 3,513 already present keep
+their HK rows, 636 of them differ from the zh_hans shape), 36 rare level-2 Hanzi in no variant left
+out (GB2312_ABSENT); old glyphs and Latin tables byte-identical; isWide adds U+A960-A97F;
+build-fine-fonts.py pins every variant, --wide-extend. Table gzipped 104,865 -> 172,430 B; app JS
+993,543 -> 1,299,095 B. Licence file unchanged (the zip's four notices were in it); FONT-LICENSES
+heading names zh_HK, ko and zh_hans. 358 tests, build pass; beta 1.0.117 CLI verified 402,056 B
+(was 323,498); prototype build restored. Preview checked:
+.../cjk-glyphs/.local/cjk-glyphs/chat-ko-zh-hans-terminus.png. NOT done: G2 check; NFD Hangul
+(conjoining jamo) still drawn by the WebView font; in 11 px-line fonts (Scientifica, GohuFont) CJK
+rows touch (as Han did before); the store description's glyph claim ('with Chinese and Japanese')
+waits for the store-languages follow-up (that branch holds the description block).
+
+2026-11-30 UTC store-languages reported (d78bd70 on eugene8080/store-languages, NOT merged; report
+%USERPROFILE%/orca/workspaces/orca-glass/store-languages/.local/store-languages-report.md):
+English block 1,989 chars now says 'Menus in English, 简体中文, 繁體中文, Français, Deutsch, Italiano,
+日本語, 한국어 and Español' (so it is held until ui-languages merges, or it would claim menus that do
+not exist); store/description.{ja,zh-Hans,zh-Hant,ko,fr,de,it,es}.txt (1,099-1,989 chars, 29 lines
+each), taglines (<= 50 chars, the Even Hub CLI limit) in store/features.md 'Paste: other languages',
+store/translations.json sha256 test (a changed English fails until re-translated). Its menu terms
+were chosen without the app's new strings: align them with ui-languages' i18n before release.
+Found: app/app.json supported_languages is ["en"]; the Even Hub CLI accepts en, de, fr, es, it, zh,
+ja, ko (one 'zh'); set it in the release that ships the nine languages. The CLI caps --description at
+1,024 chars (the portal paste takes 2,000). Portal per-language fields: not checked.
+
+2026-11-30 UTC beta 1.0.116 (Eugene: 'when I'm in chat filtering networks, when all networks is on,
+clicking on all networks should turn everything off.'). Worker chat-all-off (dispatch
+ctx_e2dfb89dd397, task task_71f422376cd9; 86d034d, merged 361ac79): Chat.toggle(null) from all ->
+none (empty Set, saved '[]'), from none or some -> all; one network from none selects just it; the
+glasses picker keeps its cursor on the All row. With no network the Chat list shows only the Filter
+row ('[None]', '0 unread chats', no bridge call). Phone list unchanged (no All row). 355 tests,
+build pass; beta 1.0.116 CLI verified 323,498 bytes; prototype build restored. App-only. NOT done:
+G2 check.
+
+2026-11-30 UTC dispatched (run run_f2dcd8e55c36, claude workers in child worktrees under
+%USERPROFILE%/orca/workspaces/orca-glass/; briefs self-contained, no beta/bridge/push by workers):
+(1) ui-languages (dispatch ctx_7209ad633357, task task_858b1dc81bab). Eugene: 'I think we should
+mirror the even apps own language support.' App menus in Even's nine: en, zh-Hans, zh-Hant, fr,
+de, it, ja, ko, es; with nothing saved the phone's language (Automatic), saved en/ja kept; Chat
+'Yesterday'/weekday localized; every glasses string measured against its width limit; bridge
+strings listed, not translated. (2) store-languages (ctx_7784f16bbe48, task_d412004f2069).
+Eugene: 'yes, we should translate ... the app description in the different languages for the
+store.' store/description.<tag>.txt for the eight non-English languages (ja refreshed from the
+current English), taglines, store/translations.json hash test so a changed English description
+fails until re-translated. Whether the Even Hub portal takes per-language text: NOT checked.
+(3) chat-all-off (ctx_e2dfb89dd397, task_71f422376cd9). Eugene: 'when all networks is on, clicking
+on all networks should turn everything off.' Chat.toggle(null) from all -> none (saved '[]').
+NOT started: Korean (Hangul) and Simplified Chinese glyphs in the pixel fonts. They need the
+Fusion Pixel 12 px monospaced BDF release (fusion-pixel-font-12px-monospaced-bdf-v2026.11.10.zip,
+37,505,562 B, GitHub TakWolf/fusion-pixel-font, the release the zh_HK table came from); download
+asked of Eugene. All translations are agent translations; native review pending.
+
+2026-11-29 UTC beta 1.0.115 (Eugene: 'use the user phone's time zone instead. this should be
+dynamic as this app is public. would it be better to have a timezone selector on the phone rather
+than a dynamic change?'; coordinator recommended automatic, no selector). Worker chat-times
+follow-up (dispatch ctx_827e3e475a17, task task_96319f648128; fff1818, merged). chat.ts chatTime/
+chatColumns read the WebView's zone at every call (Intl.DateTimeFormat().resolvedOptions().timeZone)
+and cache formatters by that zone name (a formatter made without timeZone keeps its creation zone;
+checked in V8); main.ts no longer passes the bridge zone; bridge timeZone field and bridgeTimeZone
+removed (live at the next bridge restart; the running bridge still sends it and the app ignores it).
+353 tests, build pass; beta 1.0.115 CLI verified 323,479 bytes; prototype build restored. NOT done: whether the Even app's Android WebView reports a zone change
+without an app restart (unverified on a phone; Usage 'Phone' mode has the same open check); G2 check.
+
+2026-11-29 UTC bridge restarted with Eugene's approval ('yes restart the bridge') for 1.0.113's
+bridge parts: old supervisor 18600/server 18932/whisper 22848 (ownership checked: pid file, tree,
+8787 owner); new supervisor 17084, server 13532, whisper 4884 --vad; local and tailnet healthz 200;
+modules coding+email+chat, imageLabels true. Read-only, counts only (GET, tailnet origin: the chat
+routes answer 403 on 127.0.0.1): chat page 0 8 rows, all with unreadCount, 3 unread with a count,
+0 marked-unread without one; timeZone America/Whitehorse (the PC's Windows zone, Yukon Standard Time,
+UTC-7), so Chat time labels follow Yukon days and times. Coding: the plain Claude rows of this repo
+now read 'Orca Glass super app S0 E1 orchestration' (ai-title): three of them (this session's
+current transcript, busy, plus two earlier transcripts with the same ai-title, idle), beside the
+Orca terminal row; Orca still has no pane/session record for this terminal. G2 check pending.
+
+2026-11-29 UTC Eugene (on 1.0.113's Compare backgrounds page): 'the background pixel brightness
+looks the same as the foreground text ... maybe it's a eye trick. can you double check?' Checked
+(read-only): the 1.0.113 page rendered from git 24e3df9 (Terminus, App brightness 15) hands the
+Even app text/labels at 255 (Ink 15, 8,474 px) and every pattern pixel at 17 (Ink 1, 16,961 px with
+Halo on); Dim replies' sample at 136/153 (Ink 8-9), 1px frame Ink 2, Left bar Ink 5, Underline Ink
+4. The SDK passes raw 0-255 greys; the Even app converts them to the glasses' 4-bit greys
+(ImageRawDataUpdateResult imageToGray4Failed). So the app is right; what the G2 shows for low greys
+is unmeasured. Hints the G2's low greys are much brighter than 1/15: G2oom draws on/off dots, not
+greys; Eugene called 1.0.83's 16-grey pictures 'all bad'. Asked Eugene for two G2 checks: (1) is the
+Dim replies sample (Ink 8-9) dimmer than the other samples; (2) reader text at App brightness 1
+(text then at Ink 1) vs 15. If greys barely dim, Dim replies and App brightness do little on the
+pixel fonts and only pixel density dims (1.0.114's approach). Result (Eugene, same day): his App
+brightness was 2, so text was Ink 2 and backgrounds Ink 1 (drawTurnRows keeps one step below the
+text); 'with app brightness at 15, i can see the difference between the foreground and background
+pixels'. G2 greys work. 1.0.114's half-density patterns kept: at low App brightness only density
+can dim a background further.
+
+2026-11-29 UTC beta 1.0.114 (Eugene: 'for the backgrounds with actual backgrounds, can you dim the
+background's pixels? ie dim the lines, ink, dots, tube. also make dim replies the default and place
+it second after none.'). The patterns were already at Ink 1 (inkByte 17), the lowest grey above
+black; Eugene chose 'Fewer pixels' (asked). Worker dim-backgrounds (claude, dispatch
+ctx_65c8c724d3b0, task task_96701c0ba739; a5a38f6, merged; report
+%USERPROFILE%/orca/workspaces/orca-glass/dim-backgrounds/.local/backgrounds-dim/report.md, previews
+in the same folder). Every lit band lights half its 1.0.112 pixels at Ink 1 (measured 0.4996-0.5018):
+Ink 5/16, 1/4, 1/8; Lines 1/6, 1/8 dotted on the same rows (alternate lines offset 1 px); Dots 1/6
+(8x8 Bayer 10/64), 1/8 (its lattice turned 45 degrees, x = 5y mod 8), 1/16; Tube 1/4, 1/8, 1/2
+(scanlines and text-on-scanline dimming unchanged). All 16 options draw distinct pixels. Order None,
+Dim replies, then as before, frame/bar/underline last; DEFAULT_TURN_BACKGROUND dimreplies; ids
+unchanged, so a saved choice stays on its option (now at half); unknown value -> Dim replies. Widest
+menu row 'Background: Dim replies' 207 px (< ~210). 353 tests, build pass; beta 1.0.114 CLI
+verified 323,373 bytes; prototype build restored. NOT done: G2 check;
+Japanese label widths not measured; store screenshot 17-backgrounds still shows the old options.
+Eugene's phone keeps its saved background (he can pick Dim replies).
+
+2026-11-29 UTC beta 1.0.113: worker chat-times (claude, dispatch ctx_244c05da2873, task
+task_cd9fde0859a2; d9c0120 + ff97cbc, merged a4500c2; report
+%USERPROFILE%/orca/workspaces/orca-glass/chat-times/.local/chat-times-report.md). (1) Chat rows in
+WhatsApp Desktop style (Eugene: 'Riverly (in person){3} [22:17|WhatsApp]'): '{N}' after the title
+(SessionColumns.titleSuffix, kept whole when menuTitle/compactRow shorten the title; marked-unread
+with no count and read chats get none), right column [label|network] ('|' replaces '/'); chat.ts
+chatTime by calendar day: today HH:MM, Yesterday, 2-7 days the weekday, 8+ DD/MM/YYYY, a future time
+= today (his examples fit today = Monday 30/11/2026; he wrote 11/29, a Sunday). Days in the bridge
+PC's IANA zone: bridge/beeper.mjs sends timeZone with each /api/chat list answer and unreadCount per
+item; older bridge or unknown zone -> the phone's zone, no '{N}'. Widest common label
+[30/09/2026|Messenger] 217 px of 242; longer network names shortened with '...'. The phone page has no
+chat rows. Leading '/'/'-' read marks kept. (2) Eugene on G2 after his reboot: this coordinator showed
+as 'for the backgrounds with actual...' (Orca: 'Orca Glass super app S0 E1 orchestration'). Cause
+(read-only): live /api/threads had both the Orca terminal row and a plain Claude Code row; Claude
+resumed into a new transcript (b14cc95b...) whose first user message is that request, and Orca's
+profile-state.db has no pane/session record for this terminal since the reboot (bindings []), so the
+plain row is not hidden. Fix: bridge/local-agents.mjs titles plain Claude rows by the newest
+{"type":"ai-title"} record (Claude's own name), first prompt as fallback. The duplicate row itself
+stays until Orca records the binding (why it has not: unverified). 350 tests, build pass; beta 1.0.113 CLI verified 323,222 bytes;
+prototype build restored. NOT done: bridge restart (unreadCount, timeZone, ai-title need it; ask Eugene); G2 check. Until the restart the
+app shows the new labels in the phone's zone without '{N}'.
+
+2026-11-29 UTC beta 1.0.112: Blex missing pixels fixed (Eugene on 1.0.110: 'blex is now missing
+pixels, in particular at the top and the bottom of characters'). Done by Orca worker blex-pixels
+(claude, dispatch ctx_19edd9304f9f, task task_02f879dfcda3), commit 7118224, merged 6a220f7; its
+report: %USERPROFILE%/orca/workspaces/orca-glass/blex-pixels/.local/blex-pixels-report.md. Cause
+(measured against FreeType's anti-aliased drawing, 366 app glyphs): at wght 200 (stems 0.45 px) the
+1-bit drawing cut stroke ends off in 146 glyphs (727 px; tops of b h n p u N, m's bottom row, M's
+right stem), drew 67 glyphs a row high (composites above their own base letter) and shortened bars
+(24 glyphs with an ink box >= 2 px smaller than Regular; T's bar 5 of 8). Fix: wght 250 + new
+pixel-font-to-bdf.py --restore (align_rows puts each glyph on the anti-aliased drawing's rows,
+restore_ends lights dropped stroke-end pixels and never makes a 2 px run; the build stops if a glyph
+is off its rows or has a dropped pixel) and --ranges (BDF limited to the app's code points). After:
+0 dropped, 0 off rows, 0 short boxes; 22 px restored in 19 glyphs, 61 moved down; 2 px parts in 24
+glyphs (joins and solid marks; the bitcoin sign's touching bars). Why 250: 240 lost s's terminal,
+255-275 draw a 2 px diaeresis dot. New test 'Blex keeps the tops and bottoms of its letters' (fails
+on 1.0.110: 'm bottom row 13 !== 14'). Coordinator: merged, BDF copied to .local/fonts-prop, table
+rebuilt here identical (line endings aside), 342 tests, build pass, review page regenerated.
+Preview %USERPROFILE%/orca/workspaces/orca-glass/blex-pixels/.local/font-steps/blex-missing-pixels-wght250.png.
+App-only. NOT done: G2 check.
+
+2026-11-29 UTC beta 1.0.111 (Eugene: 'can you enable selecting the font, background, app brightness
+in the even android app settings page?'). Phone Settings tab, first card 'Glasses reader'
+(app/index.html #reader-card): Font (Native ~10x27 + Compare fonts' labels, 'mono' included),
+Background (the Background menu's names), Halo checkbox, App brightness 15..1. phone.ts renderReader()
+fills them from PhoneDeps.reader(); changes go through main.ts setReaderFont/Background/Halo/Ink, which
+save the same storage keys as the glasses (reader-text + reader-font, reader-turn-bg, reader-halo,
+reader-ink), refuse values not on the lists, and redraw an open reader or comparison page
+(redrawReaderSettings; a comparison's '>' moves). Glasses-side choices call phone.render(). Lists are
+rebuilt only when their options change and a focused list keeps its value (the page redraws on polls;
+Android's picker may be open). New test (stubbed phone page): saves, redraw at ink 7, refusals,
+phone redrawn after a glasses font choice. 341 tests, typecheck, build pass. NOT done: the phone page
+not looked at on the phone or in a browser (no preview run); G2/phone check pending.
+
+2026-11-29 UTC beta 1.0.110 (Eugene: 'The IBM Plex copy has non-single pixel thickness as well.
+Please fix that.'; then 'check all the ones that you drew custom and make sure they are a single pixel
+width'). Blex (Plex Regular from the Garmin repo) had 2 px parts in 31 ASCII glyphs: 2x2 dots
+(. : ; ! ? i j), comma, curve corners (0 Q a g &), diagonal steps (2 z < > k), '"' merged into a 4x4
+block. Only Regular and Bold were on this PC; Eugene approved downloading IBM's variable font (GitHub
+IBM/plex, @ibm/plex-mono-variable@1.0.0, plex-mono-variable.zip 1,231,040 B, sha256 46bbde4a...,
+data only, .local/font-src/plex-mono-variable-1.0.0/IBMPlexMonoVar-Roman.ttf, Version 1.000, wght
+100-700, hinted; licence = the same OFL with RFN 'Plex'). Weights at 14 px (+ --thin): 100 8 thick
+but C and = break, 200 6 (* 4 M N W w), 300 15, 400 30. Blex = ExtraLight + --thin. New in thin_stems:
+a 2 px run whose two columns belong mostly to different outline pieces (outline_topology now returns
+each piece's per-pixel share at the pen position) is two touching marks, not a stem: each goes to the
+column where the hinted anti-aliased drawing has it (ExtraLight '"' was '##' -> one mark after the
+cut; now '#.#'; also left and right double quotes). Joins kept 2 px (Eugene chose 'Keep 2 px at joins').
+Blex app glyphs with 2 px parts: 26 of 366 (ASCII * 4 M N W w; others: accented N W, « ‹ ×, ® ¶ •,
+ď's caron, ₦ ₩ ₫ ₴); 9 new glyphs from the newer font (dashes, overline, 4 blank spaces). Roboto's app
+table unchanged by the split rule. Survey of the self-drawn fonts (scratch thick_survey.py, ASCII):
+Blex 6 (joins), Roboto 8 (joins: M N V W ^ v w y), MS Sans Serif 20 4 (& 4 M N, the font's own
+20 px bitmaps), Departure 0 (its 132 non-ASCII are heavy box lines, blocks, solid shapes). 340 tests,
+build pass. Preview .local/font-steps/blex-thin-1.0.110.png. App-only. NOT done: G2 check.
+
+2026-11-29 UTC beta 1.0.109 (Eugene: 'roboto mono is not adhering to single pixel thickness can you
+fix it'). Survey (scratch thick_survey.py: exactly-2 runs on >= 3 rows/columns and 2x2 blocks): Roboto
+Mono Regular at 14 px had 26 ASCII glyphs with 2 px parts (diagonals 2 px a step: k x y z K N V Z 7
+4; curve corners: a b d g 8 R; 2x2 dots . : ;). Its variable font's wght axis (100-700): 100 Thin 8
+glyphs but breaks '!' apart, 200 ExtraLight 8 (M N V W ^ v w y), 300 11, 400 26. Fix:
+pixel-font-to-bdf.py --weight W (Pillow set_variation_by_axes; outline checks at the same fontTools
+location); Roboto 8x19 = ExtraLight + --thin. thin_stems: a column that alone goes on past both ends
+of a 2 px run is a stem going through and is kept (ExtraLight's M had its left stem jog to the
+diagonal's column); an end both columns pass (bars, J's top) decides nothing. Blex's app table is
+unchanged by it (9 Cyrillic/No. glyphs outside the app's ranges differ). Roboto: 311 app glyphs
+change; 2 px left only where strokes meet, in M N V W ^ v w y (Helvetica 17 and Galmuri14 have the
+same at A M V X / M N X). Roboto Mono's OFL names no Reserved Font Name, so 'Roboto' stays. Build
+reports beta (U+03B2, not in the app) with its counter closed at ExtraLight. 340 tests, build pass.
+Preview .local/font-steps/roboto-thin-1.0.109.png. App-only. NOT done: G2 check.
+
+2026-11-29 UTC beta 1.0.108 (Eugene on Compare fonts: 'narrow [the gap] between native text and the
+first font in the list so that the gap between the two rows is the same as the other gaps'; the
+'swipe to choose click to use double click to go back' text and the page number in Terminus 6x12,
+'scientifica looks too small compared to the rest'; 'make the "swipe" left aligned with the font
+names'). Measured between letters (name + 'Quick brown fox'; box drawing fills each row's line):
+Native's letters y 8..23 in store/screenshots/native/18-compare-fonts.png (NATIVE_LETTER_ROWS); the
+pixel rows 3-10 px apart on page 1 (median 7.5), 4-5 on page 2 (median 5); under Native 14 and 12.
+NATIVE_COMPARE_ROW 30 -> 23 gives 7 and 5 (the first row's line now starts at y 27, inside the
+transparent Native text container y 2-29). Back row: COMPARE_BACK_FONT 'terminus', its text's first
+ink at labelX (x 14, the names'), page number still right-aligned; COMPARE_BOTTOM keeps the back row's
+line 2 px above the frame (without it a 12th font fit on page 1 and Terminus's descenders touched the
+frame); pages stay 11 + 6. New test pins the gap (within the page's gaps, within 1 px of their
+median), the Terminus 'S' at x 14 and the bottom margin; it fails on 1.0.107. 340 tests, build pass.
+Previews .local/font-steps/prop/compare-{1,2}-1.0.108.png (Native row composited from the simulator
+capture, sentence at x 173). App-only. NOT done: G2 check; the store screenshot 18-compare-fonts
+still shows the 1.0.102 layout.
+
+2026-11-29 UTC beta 1.0.107 (Eugene on 1.0.106: 'The IBM Plex Copy [Mono] font is missing some
+pixels. For example, the X and the W, the lines are not continuous. ... double check all of the
+fonts that you drew'). Cause: 1.0.106's pixel-font-to-bdf.py --thin cut one column of every 2 px
+run on 3+ rows, also where two 1 px strokes meet: M W w x (and Ŵ ŵ ₡; Cyrillic М м х ҳ and Ẁ-ẅ
+outside the app's ranges) had strokes cut off (capital X was intact; lowercase x was split).
+Fix (scripts/pixel-font-to-bdf.py): thin_stems cuts only if the lit pixels around every removed
+pixel stay one 8-connected group and the glyph keeps its pieces and counters, else tries the other
+column, else keeps the run 2 px (11 glyphs, e.g. W's middle peak, x's crossing). New for every
+outline font: outline_topology counts the outline's pieces and counters unhinted at 16x16 samples
+per pixel; join_breaks fills a 1-bit gap only when the glyph has more pieces than its outline,
+through pixels the hinted anti-aliased drawing covers >= 35 %; the build fails if a break is left.
+(Two earlier tries that placed the unhinted outline over the 1-bit drawing were wrong: hinting moves
+accents and macrons ~1 px, so they thickened macrons and joined tildes to letters; not shipped.)
+Findings: IBM Plex Mono's '#' (open bars), dotted '0' and fraction slash with a gap (also in ¼ ½ ¾)
+are its design (checked at 28-40 px). Roboto Mono: 3 real FreeType gaps (Ӆ Ӎ Ԓ, tail cut from the
+stem), joined; Cyrillic is not in the app, so the app's Roboto table is unchanged. MS Sans Serif 20
+is the font's 20 px bitmap strike (BDF rebuilt byte-identical). Check of every app table against its
+source file (scratch source_compare.py): Terminus, Misc Fixed 6x13 and 7x14, UW ttyp0 8x15/9x17,
+Helvetica 14/17, Galmuri11/14, Ark Pixel 16, Cronyx 17, Sony 8x16, MS Sans Serif 20 identical pixel
+for pixel; Scientifica loses 2 pixels its font draws outside the 5x11 cell (top of U+00A6, left of
+U+019D); CJK_12: 130 half-width glyphs centred (+3 px, no pixel lost), U+3031/3032 (vertical-text
+marks taller than the cell) clipped. Departure Mono and GohuFont: official releases downloaded
+again with Eugene's OK (2026-11-29, data only, .local/font-src/: DepartureMono-1.500.zip 82,890 B
+sha256 bf3e4805..., GohuFont tag 2.1 gohufont-uni-11.bdf 200,325 B sha256 c6bbb029...). GohuFont: all
+946 glyphs identical to the BDF. Departure: all 1,069 glyphs equal a fresh FreeType drawing, no ink
+outside the 7x14 cell, every outline point on a whole pixel at 11 px, 1-bit = anti-aliased >= 50 %
+everywhere (largest grey sliver 4/255); its (c) and (R) with open sides are the design. New test: every reader font draws A-Z, a-z (not i j) and 1-9 as one
+8-connected piece (fails on 1.0.106 with 'blex14 M: 2 pieces'). 339 tests, build pass. Preview
+.local/font-steps/blex-fix-1.0.107.png; review page regenerated. App-only. NOT done: G2 check.
+
+2026-11-29 UTC beta 1.0.106 (Eugene: 'menu can you add a mono suffix to the names of the fonts that
+are mono? what happened to IBM Plex mono, can you add it?'). Compare fonts (the selector) labels
+every monospace font '<name> <cell> mono' (cell fonts, and Sony/Roboto/Blex on the proportional
+path, isMonospace = one ASCII advance); Roboto Mono 14 shows as 'Roboto 8x19 mono' (Departure
+precedent). The long-press menu row keeps the name without 'mono' (fineMenuLabel): with it,
+'Font: Misc Fixed 7x14 mono' is 238 px, past the ~210 px the glasses show. Labels now end at up to
+x 157, so main.ts compareGap pads Native's row with spaces until its sentence starts right of
+every label (6 spaces, sentence at x 173, was 2 / x 153); all pixel sentences follow. IBM Plex
+Mono (the Garmin grid face's typeface; left out in 1.0.105 because FreeType's 1-bit drawing gives
+I l f T k 2 px stems at 13-14 px): pixel-font-to-bdf.py --thin keeps one column of any stem drawn
+exactly 2 px wide on 3+ rows (the column the anti-aliased drawing covers more); 14 px, 8 px cell,
+capitals 10, line 19; named Blex (the OFL reserves 'Plex'; a converted font is a Modified Version;
+Blex is the name others use for converted Plex). 338 tests, build pass; beta 1.0.106 CLI verified
+321,390 bytes; prototype build restored; review page has Blex (stem/bar 1/1). Previews
+.local/font-steps/prop/compare-*-with-native.png (Native row from the store screenshot, its
+sentence shifted to x 173). App-only. NOT done: G2 check.
+
+2026-11-29 UTC beta 1.0.105 (Eugene on 1.0.104: 'keep galmuri14,helvetica 17, cronyx17. remove the rest
+of the new ones. I only want thin, single pixel thick fonts. are there more options single pixel
+thick?'; then 'are there any fonts from my Garmin watch faces from the Claude widget repos we can
+use? I liked those fonts.'). Kept tables byte-identical to 1.0.104; the other 12 removed (saved
+choices move to Helvetica 17 for capitals 11-12, Galmuri14 for 13-14; UW ttyp0 9x17 now to
+Helvetica 17). Thin survey (scratch: thin_survey.py, thin_survey2.py; every BDF under
+.local/font-ladder/dl, pixel TTF/OTB at their grid, SerenityOS, Plan 9, Wine strikes, and the
+Garmin faces' typefaces drawn by FreeType mono at 11-26 px; thin = median left-stem width of
+HIlnhdiu 1 px and the bars of E F H 1 px; calibrated: Helvetica 17, Cronyx 17, Galmuri14, Lucida
+Bright 17 thin; Helvetica 20, Pixellari 2 px). Thin within native, capitals >= 11, sans: Sony
+8x16 (mono, cap 13, 97 %, line 16), MS Sans Serif 20 (Wine strike, cap 12, 81 %, LGPL 2.1+),
+Roboto Mono 14 (Garmin repo, 8 px cell via new pixel-font-to-bdf.py --cell, cap 11, 98 %), Ark
+Pixel 16 proportional (cap 11, 81 %, line 22, OFL; same designer as the app's CJK font), Galmuri11
+(cap 11, 77 %), Helvetica 14 (cap 11, 72 %): all six added on trial. Not added: Lucida Bright 17
+(thin but removed by Eugene; serif), screen8x16 (= Sony), Pebbleton 14 (line 14 too tight), the
+thin serifs (Times 17, Schoolbook 14, Charter 12, Cronyx Times). Nothing thin with capitals 15-16
+fits native's width. Garmin faces: grid face = IBM Plex Mono Regular (2 px stems at every size
+when drawn in 1-bit), terminal face = Doto (crisp 1 px dots only at a 2 px pitch, where a letter is
+12 px wide, 145 % of native; at 13-14 px it fits but loses the dot look); Chivo Mono thin only at
+cap 9. 338 tests (new: every proportional font draws 1 px stems and bars), build pass; beta
+1.0.105 CLI verified 317,593 bytes; prototype build restored. Previews .local/font-steps/prop/. App-only. NOT done: G2
+check; Eugene's pick among the six; MS Sans Serif is LGPL (licence text bundled; keeping it
+needs the source pointer kept too).
+Then (Eugene: 'did you update the HTML?'; it had only the statuses): scripts/font-ladder.mjs now
+shows the app's 1.0.105 fonts as the ladder (5 monospace steps, then the 3 kept and 6 trial fonts
+by capitals), the 12 removed in section 5, UW ttyp0 9x17 in Alternates, and stem/bar stroke
+columns (all 14 app fonts 1/1; removed ones 2-3 px except Lucida Bright 17). Page checked by
+running its script on a stub DOM (no errors, tables filled); not opened in a browser this time.
+
+2026-11-29 UTC beta 1.0.104 (Eugene: 'on the font selector menu the font names are not left aligned
+make them all left aligned with native. UW type 9 by 17 is to[o wide] ... replace that with something
+else. add the rest of your fonts I will decide on the next turn'). Compare fonts: every label's first
+ink at Native's label x 14 (FINE_NATIVE_ROW x 4 + native '>' 10; store screenshot 18: ink 4-10 and
+from 14), the marked row's '>' from x 4 (x 2 when a font's '>' is wider, Charter), sample sentences
+aligned by ink at x 153 (Pixellari's Q has a 2 px bearing); two pages (10 + 12 fonts) under the
+Native row, page counter on the back row. UW ttyp0 9x17 out of the app (its table stays in
+glyphs.ts for the review page and is tree-shaken from the bundle); a saved ttyp17 opens as
+Pixellari. The review page's 15 proportional fonts within native added on trial:
+app/src/fonts/proportional.ts from scripts/build-prop-fonts.py (X.Org BDFs, Galmuri14.bdf,
+Pixellari drawn at 16 px by scripts/pixel-font-to-bdf.py into .local/fonts-prop/; Latin-1, Latin
+Extended-A, punctuation, arrows; glyphs unchanged, accents above the ascent included); ASCII
+identical to the review page for all 15 (checked). Licences: app/src/fonts/PROPORTIONAL-FONT-
+LICENSES.txt (each package's COPYING plus each BDF's COPYRIGHT/NOTICE), bundled in
+FONT-LICENSES.txt. Labels: family + pixel size where there are two sizes ('Helvetica 17'), else
+the family ('Lucida Bright', 'Charter', 'Utopia', 'Pixellari', 'Galmuri14'), so every label ends by
+x 142. Renderer: a proportional font's layout unit is 1 px (unitOf), a character is its glyph's
+advance, wide 13 px, box drawing/Braille/missing = figure width; text 2 px inside the frame (570
+px); Markdown tables padded to the pixel with spaces + U+200A; Left bar swaps '/' for blank of the
+same width; keys page, Usage and Compare backgrounds use the largest monospace font no taller
+(UW ttyp0 8x15, keys in Misc Fixed 7x14). Bug found: Bitstream Charter's BDF pads 8 px rows to 16
+bits; scripts/font-ladder.mjs kept the padding, so the review page drew 11 Charter ASCII glyphs
+wrong (metrics unaffected); fixed there and in the new builder, page regenerated. 337 tests,
+build pass; beta 1.0.104 CLI verified 331,154 bytes (+41 KB); prototype build restored. Previews
+.local/font-steps/prop/ (Compare pages with the simulator's native row composited). App-only.
+NOT done: simulator or G2 check; Eugene's pick (then drop the others). Before any public release
+of a kept font: Helvetica, Times and New Century Schoolbook are Linotype trademarks (rename);
+Lucida may be named only for unmodified bitmaps (they are); Charter/Bitstream names allowed with
+these images; Utopia's licence gives no explicit right to modify (format converted, glyphs not).
+Pixellari has no curly quotes, dashes or arrows (WebView fallback draws them).
+
+2026-11-29 UTC beta 1.0.103 (Eugene on the font ladder page: 'add steps 4,5,6. 7 to 10 are too
+wide'): Misc Fixed 7x14 (ucs-fonts 7x14.bdf, public domain; the cached ucs 6x13 rebuilds the app's
+FIXED table byte-identically, so it is the same Misc Fixed), UW ttyp0 8x15 and 9x17 (ttyp0 License,
+app/src/fonts/TTYP0-LICENSE.txt, bundled in FONT-LICENSES.txt). scripts/build-fine-fonts.py: ttyp0's
+default build ported (mkshallow line by line, odd size overrides, unicode.mgl IFDEF/COPYTO/PUT;
+VARIANTS.dat must be default; glyphs unchanged, so no rename needed) and --only TABLE,... to rebuild
+tables in place. ASCII identical to the review page's reader; box drawing keeps ttyp0's mid-cell
+row. Ids fixed14/ttyp15/ttyp17, labels 'Misc Fixed 7x14', 'UW ttyp0 8x15', 'UW ttyp0 9x17'; Compare
+fonts largest first; its sample column still starts at Native's x (labels now measured per row:
+'UW ttyp0 9x17' ends at x 148 < 153). Fixed-row screens fall back to the largest font that fits:
+keys page ('?', 37 rows) in Misc Fixed 7x14 for both ttyp0 sizes; Compare backgrounds in 8x15 for
+9x17. Previews .local/font-steps/*.png checked. 335 tests, build pass; beta 1.0.103 CLI verified
+290,133 bytes (+37 KB); prototype build restored. App-only. G2 check pending. Steps 7-10 (Terminus
+10x18 and up) not added: too wide (Eugene).
+Then (same request: 'find some non-mono spaced pixel fonts ... not as wide. I don't want them to over
+shoot the native font'): research worker searched X.Org bitmaps, Google Fonts pixel families, Ark/
+Fusion Pixel, Galmuri, Pixellari, Plan 9, SerenityOS, Wine (downloads in .local/font-ladder/dl/prop/,
+data only, nothing run). scripts/font-ladder.mjs now reads proportional BDFs (per-glyph advance and
+box) and wraps pages by pixel width; scripts/pixel-font-to-bdf.py draws pixel TTF/OTB at their grid
+(FreeType mono) for it. Overshoot rule, measured on the page text (words joined by single spaces):
+capitals <= 16, average advance <= native's on the same text (8.26 px here; 8.85 on plain prose,
+so the % column is the fair figure), line <= 27. Suggested steps 7-9: Helvetica 17px (X11 100dpi
+helvR12, cap 12, 84 %), Lucida Bright 17px (lubR12, serif, cap 13, 95 %; no sans at 13), Galmuri14
+(OFL, cap 14, 97 %). 12 more fit (Helvetica 18/20px 2 px stems, Cronyx Helvetica, Lucida Sans,
+Times, NCS, Charter, Utopia, Pixellari cap 11); Lucida Sans/Bright 18px (102-103 %) and Helvetica
+24px overshoot. Nothing proportional with capitals 15-16 within native's width was found. UW ttyp0
+9x17 is 109 % of native on this text. Licence notes: Helvetica/Times/Lucida/Charter names are
+trademarks (rename if shipped); Utopia has no explicit modify right; Galmuri's Latin-1 provenance
+caveat (its README). Page checked in Chrome Profile 5 over localhost (Orca tab, closed after).
+NOT done: no proportional font in the app (needs Eugene's pick and pixel-width wrapping for pixel
+fonts; Markdown tables would no longer line up by padding).
+
+2026-11-29 UTC Eugene: 'my personal email is not loading'. Live bridge (supervisor 57432): accounts
+work ok, personal ok; Inbox page 0 8 rows each; but the app's /api/mail/threads calls answered 502
+'network'. Read-only probe (counts and status codes only): 47 of 54 personal labels failed through
+the bridge; direct Gmail threads.list (fields=threads(id),nextPageToken, newer_than:30d) answers
+HTTP 204 No Content with no body for 48 of 53 user labels (no thread in the window). bridge/gmail.mjs
+read the empty body as a failure -> MailError 'network' 502, and one such label in the filter fails
+the whole page. Fix: a 204 answer is an empty result ({}). Test in tests/mail-routes.test.mjs fails
+on the old code, passes now; 335 tests pass. Bridge restarted with Eugene's approval: old supervisor
+57432/server 52428/whisper 7452 (ownership checked: pid file, tree, 8787 owner); new supervisor
+16100, server 46496, whisper 36268 --vad; local and tailnet healthz ok; every label lists with 200
+(personal 54/54, work 143/143; counts only). G2 check pending (Eugene).
+
+2026-11-29 UTC font ladder review page (Eugene: pixel fonts stepping pixel by pixel from Scientifica
+to native ~10x27, width going up smoothly too; 'put them in an HTML for me to review'). Generator
+scripts/font-ladder.mjs -> .local/font-ladder/font-ladder.html (self-contained; zoom 1-4x, sample
+box). Sources downloaded into .local/font-ladder/dl/ (Terminus 4.49.1 SourceForge 648,345 B; Spleen
+2.1.0 GitHub 485,631 B; UW ttyp0 2.1 MPI 2,658,507 B; Tamzen 5 BDFs GitHub; Sony 8x16/12x24
+freedesktop) + cached ucs-fonts; parsed as data, no archive code run (ttyp0's odd sizes rebuilt in
+JS as its Makefile does). Suggested ladder, capitals/x-height/advance: Scientifica 5x11 7/5/5,
+Terminus 6x12 8/6/6, Misc Fixed 6x13 9/6/6, Misc Fixed 7x14 10/7/7, UW ttyp0 8x15 10/7/8, UW ttyp0
+9x17 11/8/9 (only cap-11 font found), Terminus 10x18 12/9/10, 10x20 13/9/10, 11x22 14/10/11, 12x24
+15/11/12; native 16/11, 8.85 px per character over ordinary text (~64 a line; Terminus 12x24 fits
+47). No monospace bitmap font with 16 px capitals found (ttyp0 14x30 17, Terminus 14x28 18).
+Alternates listed with Eugene's earlier removals (Terminus 8x14/8x16, Misc Fixed 8x13/10x20
+2026-11-12, 9x15 2026-11-26, Spleen 8x16 2026-11-09). Checked in Chrome Profile 5 over a
+localhost server (Orca tab, closed after). NOT done: no font added to the app (waits for Eugene's
+picks); licences checked for review only (Terminus RFN, ttyp0 rename-if-modified).
+
+2026-11-28 beta 1.0.102 (Eugene: on Compare fonts, line the quick brown fox sentences up on their
+left; measure the native text's dimensions and add them to the menu; 'the 7x14 font looks smaller than
+the 6x13 font. Can you confirm?'). Measured letters from the glyph tables (cap height / x-height / ink
+width): Departure 7x14 8/6/5, Misc Fixed 6x13 9/6/5, Terminus 6x12 8/6/5, GohuFont 6x11 8/5/5,
+Scientifica 5x11 7/5/4: confirmed, Departure's capitals are 1 px shorter than Misc Fixed's (its cell
+adds spacing, not letter size). Native text (official simulator's native renderer, store native
+captures 05 and 18): lines 27 px apart, capitals 16, x-height 11, ascender-descender 21; letters 4-17 px,
+a-z average 9.8 (GLASS_ADVANCE). No font file: the simulator exe embeds no sfnt/woff; its web assets
+are compressed. Label 'Native ~10x27' (NATIVE_SIZE in app/src/fine-text.ts; 'Font: Native ~10x27'
+175 px, 'Font: Native text ~10x27' 213 px > ~210 px menu row; ja '標準 ~10x27', width unverified on
+G2). Compare fonts: pixel rows draw the label, then the sample at one x = where the glasses start
+Native's sentence (FINE_NATIVE_ROW x + measured width of '>Native ~10x27  '; unselected marker is two
+spaces = '>' 10 px). Simulator capture (store fixture, Vite reload): Q at x 151/152 native, 153 (154
+Departure) pixel fonts. Store screenshot 18-compare-fonts replaced with that capture. 334 tests, build
+pass; beta 1.0.102 CLI verified 253,220 bytes; prototype build restored. App-only. G2 check pending.
+
+2026-11-28 bridge restarted with Eugene's approval for 1.0.101 (AI Labels for any picture with
+text): old supervisor 55984/server 53304/whisper 49668 (ownership checked: pid file, tree, 8787
+owner); new supervisor 57432, server 52428, whisper 7452 --vad; healthz ok; modules
+coding+email+chat, imageLabels true; mail work ok, personal ok. Live, GET only, on the newsletter's
+pictures: gradient infographic (photo style) AI Labels answered 'labels', 29 drawn, 0.82 s after 12 s
+of fit/zoom (first reading after the restart, model likely loading: labelCount not yet on the zoom
+answer); rocket photo zoom labelCount 0, AI Labels answered 'fit'. G2 check pending (Eugene).
+
+2026-11-28 beta 1.0.101 (Eugene: in a newsletter in his work mail, of two text-heavy infographics only
+one had AI Labels on the G2; 'I want the AI labels on both'; asked why). Cause: AI Labels was offered
+only for pictureStyle 'graphic' (>70 % of pixels in the 3 fullest of 16 grey bins); his slate-gradient
+infographic scored 65 % (photo), the black-space one 74 % (graphic); the mail's two real photos 44 %.
+Fix: bridge/image.mjs reads every opened picture in the background (not only charts), records
+labelCount (lines the model found) and adds it to every later answer; AI Labels on a photo-style
+picture with 0 lines answers as fit (photo style). App: AI Labels offered for any picture until an
+answer says labelCount 0 (view.noText). Real model on the mail's 4 pictures (private, evaluation only,
+.local/balerion-test/, never commit): photos 0 lines (6.0 s, 1.2 s), black infographic 46 read/36
+drawn (8.0 s), gradient infographic 51/29 (8.1 s); preview of the gradient one checked: readable, a few
+doubled words where the original was not fully cleared. New tests fail on 1.0.100 code, pass now.
+333 tests, build pass; beta 1.0.101 CLI verified 253,120 bytes; prototype build restored. Store text:
+'AI Labels (its printed text redrawn sharp)' (1,993 chars), Japanese line, README, docs/pictures.md.
+NOT done: bridge restart (the bridge part needs it; ask Eugene). Cost: ~5 s GPU per picture opened,
+photos included. Original Picture still draws the gradient infographic in photo style (not changed).
+
+2026-11-28 beta 1.0.100 (Eugene: 'emails are currently opening on the last page, but it should open on
+the first page'; Chat right (top of the latest message), Coding right (top of the latest response)).
+Cause: 1.0.98 gave Email Chat's fill-from-the-newest-row paging; a one-message mail (openingOffset 0)
+took the whole-text fill-back branch and opened on its last page. Fix: readerLayout's fill-back is
+Chat only; Email is back to the pre-1.0.98 rule (earlier messages page forward, newest starts its own
+page, open there; a one-message mail opens on page 1); keepReaderLine's newest-page hold is Chat only.
+Test 'Email opens on the first page of the newest message' fails on 1.0.99's main.ts, passes now.
+331 tests, build pass; beta 1.0.100 CLI verified 253,102 bytes; prototype build restored. features.md,
+docs/chat.md, docs/email.md updated. App-only, no bridge restart. G2 check pending.
+
+2026-11-28 bridge restarted with Eugene's approval for the network fix (24c2db8): old supervisor
+40216/server 27904/whisper 72216 (ownership checked: pid file, tree, 8787 owner); new supervisor
+55984, server 53304, whisper 49668 --vad; local and tailnet healthz ok. Read-only, counts only:
+/api/mail/accounts work ok, personal ok (2.1 s cold); labels work 143, personal 54; Inbox page 0
+8 rows each (loading on the first cold read, complete on the second); modules coding+email+chat,
+imageLabels true. Email works again.
+
+2026-11-28 Eugene (phone, after the 1.0.99 restart): 'why is email unavailable?' Both mailboxes
+answered ok:false error 'network'. Cause: Node fetch to oauth2.googleapis.com (and www.google.com)
+failed with UND_ERR_CONNECT_TIMEOUT at 10.6 s while curl connected in ~1 s. Through the PC's
+Tailscale exit node (<exit node IP>) IPv4 to the token server connects in ~270 ms and IPv6 never
+connects; Node tries one address at a time and drops each after 250 ms, so it abandoned IPv4 and hung
+on IPv6. Measured: per-address limit 1000/2500 ms -> token server, google.com, Gmail answer in
+<0.9 s. Fix (bridge only): bridge/network.mjs patientConnections() (1500 ms per address, ipv4first),
+called once in bridge/server.mjs before listen; tests/network.test.mjs. Repro of the bridge's own
+/profile health check with the fix: work and personal ok, addresses match. 330 tests pass. The old
+bridge process had probably kept connections from before (unverified). NOT done: bridge restart
+(needed for the fix; ask Eugene). No app change, no beta.
+
+2026-11-28 bridge restarted with Eugene's approval for 1.0.99 (shared reading, background reading,
+Outline -> fit mapping) and 1.0.97's RETIRED_VIEWS: old supervisor 53748/server 29976/whisper 64852
+(ownership checked: pid file, tree, 8787 owner); new supervisor 40216, server 27904, whisper 72216
+--vad; local and tailnet healthz ok; capabilities images, imageRead, imageLabels true, modules
+coding+email+chat, orca true; POST /api/image/idle answers 200 {ok:true} (new route live). G2 check
+of the faster AI Labels pending (Eugene).
+
+2026-11-28 beta 1.0.99: worker chart-labels follow-ups merged (77e4361, fast-forward; dispatch
+ctx_2411c2acaf2f). Measured (3 runs per chart, image new, real bridge path; report private at
+.local/chart-test/report-shared-reading.md): labels as the 2nd turn of the readout conversation with
+centre points 2.8-3.9 s vs 4.4-5.8 s, same accuracy, readout unchanged; one-call V5/V6 lost values (not
+used); no-position V2 misplaced values (not used). Built: order Original, Zoom, AI Readout, AI Labels;
+background reading from opening a chart (one model call at a time, stopped on leaving via POST
+/api/image/idle); at 3 s per view both AI views wait ~0 s; GPU ~5 s per chart opened. 329 tests pass
+here, build pass; beta 1.0.99 CLI verified 253,069 bytes; prototype build restored. Store description
+and Japanese line reordered (1,987 chars); store fixture got imageIdle. NOT done: bridge restart (the
+new call and background reading need it; ask Eugene), G2 check. Open: Chat translation shares the GPU
+outside the image queue.
+
+2026-11-28 beta 1.0.98 (Eugene: the chat 'defaults to showing just one message on the last page', sometimes
+the second last too, then a full page; two of his chats, A and B). Cause: readerLayout cut
+Chat/Email at the newest message (openingOffset) and paged the earlier part forward, so the newest message
+sat alone and the leftover landed just before it. Fix: readerPages fromEnd (pages fill from the last row
+back); a newest message that fits one page -> whole text from the end, else earlier part from the end +
+newest forward; keepReaderLine keeps a reader on the newest page when translations reflow. Read-only,
+counts-only check through the bridge (GET; no read marks; no text printed), rows per page old -> new:
+A Terminus 22|1|1 -> 2|22, Scientifica 22|1 -> 23; B Terminus 19|1 -> 20, Scientifica 18|1 -> 19.
+Coding paging unchanged (forward; its pre-response part can show the same leftover pattern, not reported).
+324 tests, build pass; beta 1.0.98 CLI verified 252,947 bytes; prototype build restored. App-only.
+
+2026-11-28 Eugene: AI Readout and AI Labels should share one reading if that is faster; order for charts
+Original, Zoom, AI Readout, AI Labels; 'test if that's faster'. Today they are two separate model calls
+(the worker's one-call test made the readout worse). Follow-up sent to the chart-labels worker
+(dispatch ctx_2411c2acaf2f, task_08531d4e9c87): change the order; measure V0 today, V1 readout fed
+into labels, V2 labels without boxes, V3 one conversation reusing the image prefix, V4 background
+prefetch when a chart opens, and combinations; build the fastest that keeps label accuracy and
+readout quality. Waiting on the worker.
+
+2026-11-28 Eugene on G2: "AI labels work great" (1.0.96 after the restart). Then: "remove the outline image
+option completely. graphs or otherwise". Beta 1.0.97: views Original Picture, AI Labels (charts), Zoom,
+AI Readout. Removed from app (ImageMode, cycle, n-key guard, i18n), bridge (VIEWS, outline()), store
+fixture, tests, docs, README, gallery, listing; screenshots 10-outline deleted. thinEdges stays (the
+photo style uses it). Bridge maps an older app's 'outline' request to 'fit' (RETIRED_VIEWS; test in
+tests/images.test.mjs); live after the next bridge restart (not needed now: the running bridge still
+serves Outline to older apps). Store description: Outline -> 'AI Labels (chart text redrawn sharp)',
+1,996 chars; Japanese line updated. 323 tests, build pass; beta 1.0.97 CLI verified 252,859 bytes;
+prototype build restored. NOT done (portal, asked Eugene): the Even Hub listing still shows the
+10-outline screenshot and the description still says Outline (1.0.94 in review).
+
+2026-11-28 bridge restarted with Eugene's approval for 1.0.95 (Orca bell) and 1.0.96 (AI Labels): old
+supervisor 40464/server 44168/whisper 72344 (ownership checked: pid file, tree, 8787 owner); new
+supervisor 53748, server 29976, whisper 64852 --vad; local and tailnet healthz ok. Read-only check:
+capabilities imageLabels true (images, imageRead true; modules coding+email+chat; orca true);
+/api/threads 53 rows: idle with Orca's bell 3, idle read 6, working 1, unknown 1, no flag 42 (plain
+CLI and Hermes rows, new-output rule). G2 check of both features pending (Eugene).
+
+2026-11-28 beta 1.0.96: AI Labels merged (worker chart-labels, claude, ctx_eaabec0ab8af, 55ca73d,
+fast-forward). Charts only, cycle Original Picture, AI Labels, Zoom, Outline, AI Readout; capability
+imageLabels. bridge/chart-labels.mjs: one cached Ollama JSON call for the words; positions from the
+picture's own ink (model boxes were 1-14 px off median, up to 24); app draws Scientifica 5x11 with a
+1 px halo, priority and tick thinning. Worker evidence (private, .local/chart-test/report.md and
+previews/): 3 synthetic charts all lines on their words, anchors within 1.9 px; Bloomberg 27/27 lines
+matched, 26 drawn ('23' thinned against '21'); 4-5.5 s warm, 10.8 s cold. Coordinator saw on the
+previews: Bloomberg 'IPO price' lands on the dashed line; invented chart drops the '36' tick.
+322 tests pass here (the worker's skipped ffmpeg test runs here), build pass; beta 1.0.96 CLI verified
+252,912 bytes; prototype build restored. Store fixture serves AI Labels for the invented chart (answer
+cached .local/store-assets/markets-chart-labels.json); screenshot 21-chart-labels in README, gallery,
+listing. NOT done: bridge restart (AI Labels and 1.0.95's Orca bell need it; asked Eugene), G2 check.
+Worker worktree chart-labels left open (kept-open worker).
+
+2026-11-27 Eugene: his 'Anthropic takes the win' Bloomberg newsletter chart renders well on G2 and its
+AI Readout is great; add such renders to the GitHub images, and build a view that puts the AI's
+reading back on the chart in Scientifica ('use worker session'). (1) README images: Eugene chose a
+look-alike chart (Bloomberg's is copyrighted, from his work mail). scripts/make-store-chart.py draws
+a fictional 'Nimbus Robotics' line chart -> .local/store-assets/markets-chart.png; store fixture adds
+a Market Desk newsletter with it; real local AI Readout cached in .local/store-assets/
+markets-chart-readout.txt. New shots store/screenshots/19-chart-picture, 20-chart-readout (+ native),
+04-coding-list recaptured with 1.0.95 '/' and '-' marks; README, gallery, listing updated. Portal
+screenshots NOT changed (1.0.94 in review; portal max 8). (2) Worker chart-labels (claude,
+dispatch ctx_eaabec0ab8af, child worktree %USERPROFILE%/orca/workspaces/orca-glass/chart-labels):
+'AI Labels' view. Test chart: Bloomberg original saved once (with the bridge's fetchPublicImage) to
+.local/chart-test/anthropic-chart.jpg, evaluation only, nothing derived from it may be committed.
+Bridge restart for 1.0.95's bell: asked, no answer yet; not restarted.
+
+2026-11-27 beta 1.0.95 (Eugene: Orca shows a bell for unread sessions and a dot for read; use '/'
+unread and '-' read in Coding, like Email/Chat). app/src/coding-read.ts: Orca rows use Orca's
+agent activity.unread + activity.sortAt (bridge/activity.mjs orcaReadState; chats matched by
+orcaSessionId in `orca worktree ps`); other rows unread on new output since last opened on the
+glasses (stamps in storage 'coding-seen', PC clock only; first sight = read). Opening marks read on
+the glasses only (Orca CLI clears unread per worktree, not per session). 311 tests, build pass;
+beta 1.0.95 CLI verified 251,696 bytes; prototype build restored. Live read-only run of the new
+listThreads: 22 rows, idle+bell 2, idle 6, working 1, unknown 1, Hermes (no flag) 12. Orca's bell
+needs an approved bridge restart (not done); until then Orca rows use the new-output rule.
+
+2026-11-27 Eugene approved ('yes'): working branch renamed `main`. GitHub: default set to
+windows-android-codex, old `main` (upstream mirror 6315d7f, = upstream/main, no PRs/protection)
+deleted, windows-android-codex renamed `main` with GitHub's rename (old /tree/windows-android-codex
+links 302 to /tree/main; git clone does NOT follow it), Issues enabled. Local: branch renamed, tracks
+origin/main. **Work on `main` from now on.** Setup one-liners now plain `git clone` (pwsh parse and
+bash -n pass); store source link shortened to https://github.com/eugene8080/hud-desk (description
+1,967 chars); privacy PDF regenerated. The Even Hub description in review still has the old
+/tree link (redirects); update it with the next description edit. Branch names in older entries
+below are historical.
+
+2026-11-27 Eugene: 'how do i get people to use my app?', then 'yes draft'. Drafts in
+store/launch-posts.md (Reddit x3, Discord, Show HN, X, note to Even, 45 s video script; images
+from the store fixture only). Found: GitHub default branch `main` is upstream 6315d7f (visitors see
+the old Orca Glass README; main is an ancestor of windows-android-codex) and Issues are disabled;
+both need Eugene's yes, not changed. README corrected (Orca optional, IMAP, macOS link, beta
+1.0.94). Usage bars need Orca (bridge/orca.mjs rateLimits); the submitted store description lists
+them under Coding without saying so (not edited while in review). Nothing posted.
+
+2026-11-27 Eugene: "close the worker worktrees. go ahead and update evenhub and submit the latest
+version for review". Worktrees relay, local-agents, mail-imap, setup-win, setup-mac removed with
+their local branches (worker terminals closed; local-agents' leftover empty folder pruned by hand;
+origin branches kept; main node_modules intact). Even Hub: the 1.0.93 review had been withdrawn
+(build shows Private); description updated to store/description.txt (1,993 chars: Orca optional,
+Windows PC or Mac, IMAP, Tailscale on the phone, one-command setup); v1.0.94 selected and SUBMITTED
+for review (Nov 27 4:23 PM portal time, "In review / Awaiting review"). Screenshots, name, tagline,
+icon unchanged. The setup is still untested on a second machine and on a real Mac.
+
+2026-11-27 beta 1.0.94: self-host setup merged. setup-mac eebc64d (merge f559ee9: scripts/setup-macos.sh,
+docs/self-host-macos.md, LaunchAgent gets Node's absolute path) and setup-win 0d71631 (merge: eho3
+pairing code = base64url(publicOrigin) + token, address precedence typed > code > build;
+scripts/setup-windows.ps1 with -DryRun/-Voice, docs/self-host.md, README; store description drops
+"not offered yet", says one command on Windows or macOS). 304 tests, build pass; beta 1.0.94 CLI
+verified 251,354 bytes; prototype build restored. Eugene switched the Even Hub review build himself:
+CLI shows 1.0.93 "In Review". Not done: a real setup on a second machine (the laptop suggested: also the
+different-host whitelist proof) and on a real Mac; the store description change waits for that.
+
+2026-11-27 Even Hub status (read-only portal check): public v1.0.36 live; v1.0.91 submitted
+Nov 27 1:29 PM, "In review / Awaiting review". Advice given: leave 1.0.91 in review (listing matches
+it); submit the next public build after the self-host setup ships in a beta, one outside user has
+self-hosted, and the description drops "self-service setup ... not offered yet".
+
+2026-11-27 Eugene chose: destroy the relay droplet (done: hud-relay deleted in DigitalOcean, only
+sg-exit remains; host key removed from ~/.ssh/known_hosts; the SSH key 'hud-desk-relay' stays in his
+DO account and ~/.ssh for a future relay) and start one-command self-host setup for Windows and Mac.
+Run run_79e62279f8cf, Codex workers in child worktrees: setup-win (ctx_f4a43715e810: eho3 pairing
+code carrying publicOrigin, app parse + precedence, scripts/setup-windows.ps1, docs/self-host.md,
+README) and setup-mac (ctx_3ed426c1ad58: scripts/setup-macos.sh, docs/self-host-macos.md). Both
+dry-run only on the bridge PC (live bridge). Eugene cleared the phone's Bridge address; `tailscale serve
+--https=8444 off` done 2026-11-27 (only :8443 remains; healthz ok).
+
+2026-11-27 whitelist test PASSED (Eugene, G2/Android, beta 1.0.93): Bridge address
+https://<pc>.<tailnet>.ts.net:8444 (not whitelisted) connected. Only the port differed; other
+apps cover different hosts. Self-hosters can type their own Tailscale address; the relay is optional.
+Eugene's phone is currently on :8444; keep `tailscale serve` :8444 until he clears the field. Droplet
+hud-relay (US$6/month) still idle; keep/destroy is his decision. docs/growth-options.md updated.
+
+2026-11-27 whitelist test (Eugene asked whether Claude Code G2 / upstream need a relay): upstream
+whitelists only ntfy.sh yet fetched trycloudflare tunnels; Claude Code G2 takes a user-typed URL.
+Beta 1.0.93 (295 tests, CLI verified 251,093 bytes, prototype build restored) adds Settings >
+Bridge address (parseOrigin: https host[:port] only; stored as 'bridge-origin'; eho1 only).
+tailscale serve added https :8444 (tailnet only) -> 127.0.0.1:8787, not in the whitelist. Waiting on
+Eugene: type https://<pc>.<tailnet>.ts.net:8444 in Settings and report connect/blocked. The
+droplet hud-relay (146.190.110.60, SGP1, US$6/month, created with his approval) is up but the relay
+install is PAUSED until this result. docs/growth-options.md has the evidence.
+
+2026-11-27 relay hosting chosen by Eugene: DigitalOcean droplet + Tailscale Funnel address (free
+.ts.net name, no domain). SSH key created with his OK: ~/.ssh/hud-desk-relay (no passphrase; public
+key comment hud-desk-relay@the bridge PC). PAUSED before any purchase: Eugene asked whether he needs the
+VPS himself; answer: no, it is only for other users (his phone stays on the direct tailnet path).
+Nothing created in DigitalOcean. His account has one droplet, sg-exit (SGP1, 1 GB; likely his
+Singapore exit node): do not host the public relay there. When he wants other users: Basic/Regular
+plan (~US$4-6/month), not the US$32 default the create page preselects. Details docs/relay.md.
+
+2026-11-27 bridge restarted with Eugene's approval for 1.0.92's bridge code (old supervisor 72036/
+server 65452/whisper 9024; new supervisor 40464, server 44168, whisper 72344 --vad); local and tailnet
+healthz ok. Counts-only check: modules coding+email+chat, orca true, localAgents claude+codex with
+resume found, 55 Coding rows (about 30 plain CLI sessions, most read-only while a CLI runs). Relay
+still off (no relay block); IMAP not configured.
+
+2026-11-27 beta 1.0.92: the three growth workers (run run_b1377f132b90) reported succeeded and were
+merged by the coordinator: relay cba0b4b (merge d6610f1; docs/relay.md, eho2 pairing, relay off by
+default), local-agents 63eed2a (merge 156bec1; docs/local-agents.md, plain Claude Code/Codex sessions,
+ON by default, replies only via `claude -p --resume` / `codex exec resume` with read-only guards),
+mail-imap fc5b322 (merge 5d1f1b4; docs/email-providers.md, imapflow/nodemailer/mailparser, Outlook.com
+needs Microsoft OAuth, not done). Conflicts resolved in bridge/server.mjs (routes passed to relay
+handlers), app/src/i18n.ts, TODOS.md, package.json/lock. 294 tests, build pass. Beta 1.0.92 uploaded,
+CLI verified 250,725 bytes; prototype build restored. NOT done: bridge restart (new bridge code incl.
+local agents not live; ask Eugene), relay hosting/domain (Eugene), live IMAP/consent checks.
+
+2026-11-27 growth steps dispatched (Eugene: "start step 1", then one worker per step in its own
+worktree; see docs/growth-options.md). Run run_b1377f132b90, Codex workers in child worktrees under
+%USERPROFILE%/orca/workspaces/orca-glass/: relay (step 1: relay at one fixed origin + end-to-end
+encryption + pairing v2, because Even's whitelist takes full origins only, no wildcards;
+dispatch ctx_bd8cc41e35d7), local-agents (step 2: plain Claude Code / Codex sessions without Orca;
+ctx_2ba72376710a), mail-imap (step 3: IMAP/SMTP provider + bring-your-own Google project;
+ctx_2737e645d94a). Workers may not restart the bridge, upload betas, deploy, or send real
+messages/emails/prompts; the coordinator merges. Relay hosting/domain is Eugene's decision (open).
+
+2026-11-27 beta 1.0.91 (Eugene: "do all the not done things", Usage bars as drawing code, swap the
+kettle for the fractal, restart the bridge). Usage page is a drawn tile page (renderUsagePage in
+app/src/fine-text.ts; usagePage() model in app/src/main.ts; click redraws via paintFine, no native
+usage-reset container any more). Bridge restarted with his approval: old supervisor 71096/server
+71952/whisper 65728; scheduled task re-registered from its own XML as 'HUD Desk Bridge' (old task
+removed); new supervisor 72036, server 65452, whisper 9024 --vad; local and tailnet healthz ok; the
+AI Readout JPEG fix is now live. GitHub repo renamed eugene8080/orca-glass -> eugene8080/hud-desk
+(old URL 301-redirects; origin updated; local folder D:/dev/orca-glass unchanged). Privacy policy
+rewritten for HUD Desk with Email/Chat/pictures (store/privacy-and-terms.md ->
+store/HUD-Desk-Privacy-and-Terms.pdf). Japanese description rewritten for 1.0.91 (agent
+translation, native review pending). Store fixture: fractal replaces the kettle everywhere. 282 tests.
+
+2026-11-27 beta 1.0.90, renamed **HUD Desk** (Eugene chose it; plugin ID unchanged) and listing refresh
+(Eugene: new description covering everything, new screenshots). Name changed in app.json, glasses
+title row, phone page, pairing text, native-router reply, README, store files; kept in historical
+docs, the 'Orca Glass Bridge' task, the privacy PDF/markdown. Fixes found while capturing: CJK in
+Scientifica 5x11 overlapped (12 px glyph in 10 px) -> wideCells 3 there (fineCells/fineMeasure/
+alignMarkdownTables take the font); AI Readout: Ollama 400 on a progressive JPEG -> bridge forModel
+converts everything but PNG (live after an approved bridge restart, NOT restarted). 281 tests,
+build pass. Store: 15 screenshots in store/screenshots (fixture scripts/store-preview.mjs; kettle
+photo in gitignored .local/store-assets), store/description.txt 1,959 chars, README rewritten.
+Portal (Even Hub, Chrome Profile 5, browser IP = route.json expectedExitIp) saved and re-read after
+reload: name HUD Desk, tagline 'Agents, inbox, chats. Heads up, hands free.' (Eugene chose), icon
+store/icon/hud-desk-icon.png ([>_], Eugene chose; ink must be #F4F4F4), description with '(renamed from
+Orca Glass)', tags orca claude codex email chat, 8 screenshots (portal maximum) uploaded as the
+TRANSPARENT simulator originals (opaque copies show a black box over the portal's Environment photo).
+Store: 18 screenshots (architecture diagram, live diff, Mandelbrot outline added for a 'techie' look).
+Not done: glasses Usage bars (text page; needs drawing code), Japanese description, privacy PDF name,
+bridge restart for the JPEG fix. No review submitted.
+
+2026-11-27 beta 1.0.89 (Eugene: the translated 'WINDOW MECHANISM REPAIR' list 'lost all its
+formatting'; wants the translation on the next row). Bridge /api/chat/translate: message text is split
+into lines; only lines with non-ASCII characters go to the model, without their bullet/number (one
+batched request); answer textLines (English or null per line), cached per message text. App
+withEnglishLines: each line, then '(English)' on the next row indented under the line's text; voice
+transcripts keep the whole-text '(English)'. 279 tests, build pass. Bridge restarted with Eugene's
+approval (old supervisor 70992/server 44288/whisper 72152; new supervisor 71096, server 71952, whisper
+65728 --vad); healthz ok; his WINDOW MECHANISM REPAIR message: 47 lines, 18 translated in 4.2 s, each
+under its line (layout checked in the scratchpad only).
+
+2026-11-27 beta 1.0.88 (Eugene: '<ul><li> and others' in a WhatsApp group via Beeper). Beeper's
+message text carries the chat app's formatting as HTML. bridge/chat-text.mjs chatHtmlToText: ul/ol/li
+('• ', 'N. ' with start=, nested indent), p/div/h*/tr/pre/br line breaks, blockquote '> ', mx-reply
+fallback dropped, other tags stripped, entities decoded; used for every chat message's text in
+bridge/beeper.mjs. Read-only scan of 60 recent chats (981 messages, 142 with HTML): tags br li ul ol
+strong em a p code span del, entities amp quot gt lt nbsp; none left after conversion (counts only,
+no text kept). 278 tests, build pass. Bridge restarted with Eugene's approval (old supervisor
+13584/server 69656/whisper 53264; new supervisor 70992, server 44288, whisper 72152 --vad); healthz ok;
+live: 24 chats, 445 messages through /api/chat/messages, 0 with tags left, 10 with bullets.
+
+2026-11-27 beta 1.0.87 (Eugene: inline images not showing, e.g. the Bloomberg 'Holiday washout'
+newsletter). Newsletter pictures are <img src=https://...> links, not MIME parts. bridge/mail-text.mjs
+htmlImages + [[img:K]] markers in htmlToText; bridge/mail.mjs messagePictures (cid: -> its part; remote
+https kept unless HTML size <= 48 px or an ad/tracking server, AD_IMAGE) and messageWithPictures (reads
+the HTML part when it has placeable pictures); route GET /api/mail/image?remote=K; bridge/remote-image.mjs
+fetchPublicImage: https on 443 only, no IP literals or credentials, DNS checked inside the socket
+lookup (private, loopback, link-local, CGNAT incl. tailnet refused), re-checked per redirect (3),
+10 MB, 15 s. Fetched only when opened (the sender may see that it was opened). On his Bloomberg mail:
+26 img tags, 10 story pictures kept and placed, 6 sli.bloomberg.com ad slots skipped; banner converts
+crisp. 276 tests, build pass. Bridge restarted with Eugene's approval (old supervisor
+71716/server 70740/whisper 44092; new supervisor 13584, server 69656, whisper 53264 --vad); healthz ok;
+live: his Bloomberg mail lists 10 pictures with 10 in-place markers, the first opens.
+
+2026-11-27 beta 1.0.86 (Eugene: Coding [session/agent] not right-aligned and titles cut off, Email
+titles cut off, Chat dates not right-aligned; wants [27Nov/Signal]). Symptoms = the compact fallback,
+which one rejected aligned rebuild latched for the whole run (compactMenuOnly). Likely trigger: fast
+keyboard navigation overlapping page rebuilds (unverified: the phone log line 'aligned layout
+rejected' was not read). Fix: rebuildPage() serializes rebuildPageContainer; a rejected aligned menu is
+retried once; compact for that screen only, latched after 3 rejected screens in a row; an accepted
+aligned page resets the count. Chat: bridge list items carry network; chatColumns right =
+[27Nov/Signal]. 271 tests, build pass. Bridge restarted with Eugene's approval (old supervisor
+71220/server 71024/whisper 72348; new supervisor 71716, server 70740, whisper 44092 --vad); healthz ok;
+live chat list page 0: 8 rows, network on each (WhatsApp 7, Signal 1).
+
+2026-11-27 beta 1.0.85 (Eugene: views 'Picture, Zoom, AI Readout', then 'or maybe try to improve the
+outline first... lines too thick'; caption blocked the border). Views Original Picture, Zoom, Outline,
+AI Readout (Outline kept pending his G2 look). bridge/image.mjs thinEdges: Sobel + non-maximum
+suppression (4 sectors) + hysteresis (high 0.3, low 0.12 of the 98th percentile) -> 1 px lines, used by
+Outline and the photo style. AI Readout page: renderTextPage (frame only, no divider/status) +
+captionTiles 'AI Readout p/n'; captionTiles now inside the 1 px frame. 270 tests, build pass.
+Bridge restarted with Eugene's approval (old supervisor 31924/server 32568/whisper 72204; new
+supervisor 71220, server 71024, whisper 72348 --vad); healthz ok; live Outline of his kettle photo checked.
+
+2026-11-27 beta 1.0.84. (1) This session: Eugene on G2 1.0.83, 'AI read is good. The actual pictures
+are all bad', with the r/EvenRealities G2oom post (gamma 0.45, Sobel edges, non-edge 60 %, Bayer 4x4).
+Even FAQ/display docs: image containers 4-bit (16 levels), 288x144 max, ~800 ms full-screen refresh.
+bridge/image.mjs: pictureStyle (3 largest of 16 histogram bins > 70 % = graphic) -> flatLevels (stretch,
+4 flat levels, no dither) for charts/screenshots; g2Picture for photos (stretch, gamma 0.45, Sobel > 0.3
+-> 15, else Bayer 4x4 on/off of 60 % fill, black below 30 %); negative decided in the bridge before the
+edges (auto mean > 0.6, or negative=on/off); answers carry style and negative. Checked on 4 of his
+pictures (scratchpad only). (2) Session 6-property-valuations-98 (uncommitted in this tree, Eugene's
+requests 16:40-17:20 UTC, included here at its request): 'Enable BT keyboard' button #key-focus with
+states off/armed/working (replaces the hidden banner); one layer back from Ctrl+, / Ctrl+Shift+P pages
+(Up/enterPage/leavePage); Halo on by default, HALO_RADIUS 2, key reader-halo. 269 tests, build pass.
+Bridge restarted with Eugene's approval (old supervisor 12028/server 56184/whisper 41124; new
+supervisor 31924, server 32568, whisper 72204 --vad); healthz ok; live: his chart = graphic (negative,
+zoom 4 sections), kettle photo = photo; negative=off honoured.
+
+2026-11-27 beta 1.0.83 (Eugene on G2: arrows work; keyboard still needs a tap in the Even app;
+Ctrl+Tab list opens but Tab does not move; Ctrl+F showed 'nd'; Ctrl+, flashed; pictures hard to
+read, 'emboss/outline? AI even?'). Looked at four of his own WhatsApp pictures (with permission;
+kept in the scratchpad only): size is the main loss (1600x675 chart -> 576x288). bridge/image.mjs v2:
+ffmpeg decodes once to PGM <= 2400 px (cached, 6), views fit (stretch 1-99 %, dither), zoom (>= 2x
+fit or cover, sections in reading order), outline (Sobel on the picture alone), read (Ollama
+vision model = visionModel or beeper.translationModel; qwen3.8:27b read the KPI chart correctly in
+20 s); routes take view/region; capabilities.imageRead. App: click cycles views, swipe sections /
+text pages / pictures, n negative, caption box. Keys page: renderKeysPage, two columns, 36 rows,
+every font. Status notes prefixed (statusNote) so a Coding reader does not drop 2 chars. Ctrl+,
+and palette menu actions open their page directly. Recent list: Tab with or without Ctrl, keyup
+fallback, wraps; Ctrl+E. Keyboard focus cannot be taken by the page (Android needs a tap); phone
+banner #key-focus shows while document.hasFocus() is false. 266 tests, build pass. Bridge part
+(views, read) needs an approved restart. Restarted with Eugene's approval (old supervisor 63052/
+server 62336/whisper 65408; new supervisor 12028, server 56184, whisper 41124 --vad); healthz ok;
+imageRead true; his chart: zoom 4 sections 107 ms, outline 29 ms, read 7 s (values correct).
+
+2026-11-27 beta 1.0.82. IDE keys (Eugene chose all eight + Ctrl+,): ideKey() in app/src/main.ts;
+Ctrl+, lists the screen's menuActions (the firmware popup cannot be opened by an app); finder list
+(Ctrl+P per-module items, Ctrl+Shift+P commands); Ctrl+Tab recent (keyup Control opens); Ctrl+F
+find (status row, Enter/F3); Ctrl+1/2/3, Ctrl+Home/End, Ctrl+R, Ctrl+N; Alt+Left/Right history of
+lists and conversations. Font/Background rows open Compare pages directly (lists removed); Native
+row in its own container fine-native (G2 1.0.81: it scrolled inside the swipe container); fonts
+large to small; Halo is row 0 of Compare backgrounds. Keyboard focus taken at start, pageshow,
+visibility and on every glasses gesture (Eugene: keys dead until a module toggle; unverified on
+G2). [Read-only] question answered: Orca 1.4.277 CLI has no send-to-chat (only chat rename;
+terminal send exists), so Orca chats stay read-only; terminal sessions take input any time and the
+agent CLI queues it. 266 tests, build pass. App-only; no bridge restart.
+
+2026-11-27 beta 1.0.81. Images (Eugene chose Chat photos, Email images, Coding screenshots):
+bridge/image.mjs decodes with ffmpeg (stdin only, image demuxers, one frame, 25 MB, 20 s), fits
+576x288, Floyd-Steinberg to 16 levels, packs 2 px/byte; routes POST /api/chat/image (Beeper asset
+of an img attachment), GET /api/mail/image (Gmail part >= 2 KB, inline or attachments.get, newly
+allowlisted GET), GET /api/history/image (Claude image blocks / Codex input_image, re-read from the
+record's byte offset; [Image N] rows in the history); capabilities.images. App: click on a page
+opens its first picture (Chat: before voice transcription), swipe moves, click negative (mean >
+0.6 opens negative), double-click back. Also: Native text row in Compare fonts (FINE_CAPTURE text
+at zOrder 5 above the tiles; G2 check pending), Tube 1/8 removed (saved -> Tube 1/4), Left bar
+cell-2 px, arrow keys by key/old name/code/keyCode with keyup fallback and a diag log line (Eugene:
+Up/Down dead on the home list while j/k worked; cause unverified, Even's Flutter host suspected),
+Up/Down/Left/Right/PageUp/PageDown page the reader, keys page nine rows action | keys.
+262 tests, build pass; real ffmpeg pipeline checked on a generated picture (71 ms).
+Bridge restarted with Eugene's approval (old supervisor 65368/server 64840/whisper 64288; new
+supervisor 63052, server 62336, whisper 65408 --vad); local and tailnet healthz ok; capabilities
+images true; image routes refuse bad input with 400 (no content opened).
+
+2026-11-27 beta 1.0.80 (Eugene: choose directly in the font and background preview pages).
+Comparison screens keep compareSelected; swipe moves the '>' (wraps), click uses it (fonts via
+setReaderText, backgrounds via chooseBackground) and returns to the reader, double-click returns
+unchanged. Only changed tiles re-send. 255 tests, build pass. Next: image support (Chat photos,
+Email images, Coding screenshots), bridge restart approved by Eugene for it.
+
+2026-11-27 beta 1.0.79 (Eugene picked all four terminal-style options after asking what early
+terminals used): Left bar (2px at Ink 5 in the first text column, replacing '/'; Departure fills
+the width, so no margin bar), Underline (1px at Ink 4 under the letters), Dim replies (non-user
+rows at 55 %; mapped to None in Email readers), Halo toggle (pref reader-turn-halo; background
+pixels touching a letter cleared). Background menu: Compare, Halo, 17 options (two pages);
+comparison row gap shrinks per font (backgroundGap). 254 tests, build pass, previews checked.
+Bridge restarted for 1.0.78 with Eugene's approval (old supervisor 64448/server 64364/whisper
+67084; new supervisor 65368, server 64840, whisper 64288 --vad); local and tailnet healthz ok;
+new mail routes answer (refused-input checks only: modify bogus 400, send no recipient 400,
+compose bad mode 400; nothing reached Gmail, no mail sent).
+
+2026-11-27 beta 1.0.78 (Eugene: 'standard Gmail keyboard shortcuts as much as possible. Pc
+shortcuts', delete, compose, archive (e), reply, reply all; Ctrl+Enter like Gmail, then review
+and Enter sends; Gmail keys everywhere). App: gmailKey() in app/src/main.ts (j/k, o, u, Space,
+Tab, ?, c r a f e # Shift+U Shift+I s z; r = reply in Coding/Chat); drafts on the glasses (voice
+page layout) typed in phone boxes compose-to/cc/subject/body or reply-text (app/src/compose.ts);
+Esc keeps the draft; Esc/u on a module list never exits. 1.0.76's Space-hold and letter-starts-reply
+are gone (voice: glasses hold). Bridge: bridge/mail-compose.mjs (addresses, reply fields, quote,
+RFC 5322 raw built by the bridge, header injection refused), gmail.mjs allowlist + one-label
+modify UNREAD/INBOX/STARRED, threads trash/untrash, messages.send; mail.mjs routes POST
+/api/mail/modify, GET /api/mail/compose, POST /api/mail/send (sendId: one send per id, 10 min).
+Same gmail.modify scope, no new consent. 252 tests, build pass, synthetic only (no real mail
+sent or changed). Bridge part needs an approved restart; until then actions/sends answer 404.
+
+2026-11-27 beta 1.0.77 (Eugene: remove Lines 1/8; add Dots 1/4, Dots 1/8, Tube x dim, Tube xx dim).
+14 options: None, Ink 5/8, 1/2, 1/4, Lines 1/3 (default), 1/4, Dots 1/3, 1/4, 1/8, Tube 1/2, 1/4,
+1/8, Tube, 1px frame. Dots 1/4 (id dots14) staggers the quarter (Ink 1/4 is the square 2x2 grid of
+the same density); Dots 1/8 = Bayer 2/16. Tube x/xx dim are Tube dim with a 1/4- and 1/8-lit band;
+the Tube dims are labelled by band fraction (Tube 1/2 = old Tube dim) because 'Background: Tube xx
+dim' measured 218 px, past the ~210 px menu row. Saved lines8 falls back to Lines 1/3. Background
+menu: page 1 Compare..Dots 1/8, page 2 the Tubes and 1px frame. 244 tests, build pass. G2 pending.
+
+2026-11-27 beta 1.0.76 (Eugene: Bluetooth keyboard support; 'tap and hold does not work in coding'
+- it was the orchestration row, a read-only Orca chat). Status row of a read-only chat reads
+[Read-only] instead of the hold hint. Keyboard (window keydown/keyup on the phone page, only while
+it is open in the Even app): in a text box Enter reviews then sends, Shift+Enter newline, Esc blurs;
+otherwise Up/Down swipe, Enter click, Esc/Backspace back, Tab cycles module, Space held = hold
+(keyup releases), a letter in an open Coding/Chat reader starts a reply in #reply-text; in the
+Email label picker letters/Backspace build a search (redraw 0.4 s after the last key). The phone
+reply box now has a target for Chat chats too (api.chat.send), none for read-only Orca chats.
+244 tests, build pass. G2/phone check pending (keyboard events in the Even WebView unverified).
+
+2026-11-27 bridge restarted with Eugene's approval for 1.0.75 (old supervisor 3012/server 57676/whisper
+61824; new supervisor 64448, server 64364, whisper 67084 --vad). Local and tailnet healthz ok.
+/api/threads over the tailnet: 27 rows, 2 Orca chats (this orca-glass Claude chat, busy; a Cursor
+chat in Bots, idle), both readOnly.
+
+2026-11-27 beta 1.0.75. (1) Eugene: G2 did not show this Orca chat or other worktree sessions. Cause:
+this coordinator runs as an Orca CHAT (ORCA_STRUCTURED_SESSION=1, session 73dad998...), and the bridge
+listed only `orca terminal list` panes. bridge/orca-chats.mjs adds chats from `orca agent list`
+(handle chat:<orcaSessionId>, readOnly) and reads them with `orca agent read <id> --limit 100`
+(messages only, tools dropped, source orca-chat). Orca 1.4.277 CLI has no send-to-chat command, so
+sends/choices to a chat are refused and the app has no hold-to-reply for it. Live check (no restart):
+2 chats listed (this one, a Cursor chat), this one read as 30 messages, send refused. (2) Email
+preloads in the background when Email is offered and not on screen (2 s after connect, then every
+3 min; incomplete cold pages re-read every 3 s up to 5 times; empty cold answers not cached); not in
+demo. 239 tests, build pass. Bridge part (chats) live after the next approved restart.
+
+2026-11-27 chat-voice worktree retired (Eugene asked): branch merged (1.0.74), worker terminal and
+three idle shells closed, contents removed, git worktree pruned, local branch deleted (origin branch
+kept). The now-empty folder %USERPROFILE%/orca/workspaces/orca-glass/chat-voice stays locked by
+another process (most likely Orca itself), so Orca still lists it; remove it from Orca's sidebar or
+it clears after an Orca restart. Orca was not restarted by the agent.
+
+2026-11-27 beta 1.0.74: merged the Fusion Pixel 12 zh_HK CJK table (Codex worker ctx_d4dbfd4e5187,
+caceaa3, merge 2035a92): 6,557 Fusion glyphs, 1 alias (㩒 -> 撳), 32 Shinonome fallbacks; table
+355,723 B raw / 104,865 B gzipped; Latin tables byte-identical; OFL licence bundled
+(app/src/fonts/FUSION-PIXEL-LICENSE.txt). The worker's worker_done (msg_b5875b09a243) arrived while
+the coordinator was not woken; the coordinator told Eugene it was still running until he asked.
+235 tests, build pass. Preview: chat-voice worktree .local/fusion-preview/cantonese-reader.png.
+
+2026-11-27 bridge restarted with Eugene's approval for 1.0.73 (old supervisor 6768/server 62660/
+whisper 62444/tunnel watcher 56512/cloudflared 11712; new supervisor 3012, server 57676, whisper
+61824 --vad; no tunnel or cloudflared process). Local and tailnet healthz ok; capabilities over the
+tailnet: modules coding+email+chat, voice true, chatFeatures transcribe true, translate true.
+
+2026-11-27 beta 1.0.73: Tailscale only (Eugene). Removed tunnel/watch.mjs, tunnel/quick.yml and the
+tunnel from scripts/start.mjs; app/src/pairing.ts no longer polls ntfy.sh (hmac.ts deleted);
+app/app.json whitelist is the tailnet origin only; doctor checks Tailscale instead of cloudflared;
+scripts/pair.mjs creates the secrets itself; pair-custom.mjs uses the manifest origin;
+docs/windows-android.md updated (tunnel section marked historical). 234 tests, build, doctor pass.
+The running supervisor still starts the old tunnel watcher + cloudflared until the next approved
+bridge restart (which also makes 1.0.72's chatFeatures live).
+
+2026-11-27 beta 1.0.72 (Eugene: turn off unavailable features automatically). Bridge capabilities
+report chatFeatures {transcribe, translate}: ffmpeg + Python interpreter found; Ollama answers
+/api/show for the configured local model (1-minute cache, never throws). App hides Translate (menu
+1108, phone checkbox with a note) and ignores transcription clicks when false; re-reads on each chat
+open; missing field = both offered. 233 tests, build pass. Bridge part live after the next approved
+restart (on the bridge PC both engines exist, so nothing changes visibly). Answered: the Cloudflare quick
+tunnel (tunnel/watch.mjs + cloudflared) is upstream's phone-to-PC route; the packaged app only
+whitelists the tailnet origin and ntfy.sh, so it is unused here; for other users the question is
+whether Even Hub accepts a wildcard origin (e.g. *.ts.net:8443), unverified.
+
+2026-11-27 beta 1.0.71 (Eugene, second pass on backgrounds): Ink 5/8, Ink 1/2, Ink 1/4 (solid Ink 1,
+7/8, 3/4 removed; Ink 1/2 and 1/4 are pixel-identical to the old Dots 1/2 and 1/4, so a saved
+dots2/dots4 maps to ink12/ink14 and those Dots entries are gone; Dots 1/3 stays); Lines 1/3
+(default), 1/4, 1/8 (1/2 removed); Tube dim and Tube (Tube turns and Tube wide removed); 1px frame
+joins consecutive user messages, across blank rows between them, into one frame. 231 tests, build
+pass. Cleanup: D:/dev/messenger-glass deleted (nothing unpushed; INTERNAL.md not needed per Eugene),
+its scheduled tasks unregistered, its Orca project hidden (the CLI cannot remove a project; remove
+it in Orca's sidebar). Public Tailscale Funnel on 443 (marine-traffic-app, 127.0.0.1:8600) turned
+off at Eugene's request; :8443 tailnet-only Orca Glass entry kept and healthy. Eugene: g2new revoked,
+GazeChat uninstalled from the phone, builtproper/gazechat PR #1 closed.
+
+2026-11-27 beta 1.0.70 (Eugene: three dimmer Ink 1 options, Tube turns with more space and dim,
+Dots 1/3 and 1/4). Fills come from one 4x4 Bayer dither in absolute coordinates: Ink 1 7/8 (14/16),
+3/4 (12/16), 5/8 (10/16), Dots 1/2 (8/16, the checker as before), 1/3 (5/16), 1/4 (4/16). Tube
+wide: scanline pitch 4; Tube dim: pitch 3 with a checker band; text on a scanline row dims to 62 %
+at each variant's pitch. 15 options; Compare backgrounds is the first row of the Background menu;
+the comparison is one row per option (fits Departure 7x14). 230 tests, build pass. Cleanup the same
+day (Eugene asked): merged orca-glass worktrees chat-module, reader-highlight, super-app-bridge,
+super-app-ui removed through Orca with local branches (node_modules junctions in two of them
+unlinked first; main deps verified intact); their merged origin branches kept. D:/dev/gazechat
+deleted (everything on the archived GitHub repo). g2new revoked by Eugene. The retired mail facade,
+Orca Glass Email and Hermes's Google tokens share one OAuth client (project 213943968205): do NOT
+revoke 'the app' in the Google account, that would cut off Orca Glass and Hermes. Deleting
+D:/dev/messenger-glass (its .local holds the facade's refresh token) is the retirement for it.
+
+2026-11-27 bridge restarted with Eugene's approval for 1.0.69 (old supervisor 20716/server 21108/
+whisper 21832/tunnel 21128+cloudflared 21500; new supervisor 6768, server 62660, tunnel watcher
+56512, whisper 62444 --vad); local and tailnet healthz ok. Counts-only check (GET only, nothing
+opened for display, nothing marked read): modules coding+email+chat; chat page 0 8 rows/8 unread;
+first page's chats carry media tags File 4, Photo 20, Sticker 1, Video 3, Voice 6 (no Beeper
+transcripts); no '<br>' left in text; Email both Inboxes 7 rows loading:false on the second read.
+GazeChat retired (Eugene chose): README notes pushed (gazechat 8e68029, messenger-glass 25c40d6),
+both GitHub repos archived; upstream PR builtproper/gazechat#1 left open (not chosen). Left for
+Eugene: revoke Beeper token g2new, revoke the mail facade's Gmail grant, decide on the Even Hub app
+com.eugene8080.gazechat. First real transcription/translation/mark-read: Eugene on G2.
+
+2026-11-27 beta 1.0.69. Merged Codex worker chat-voice (3ee0d14, merge 716ec39): Chat shows voice
+notes/media tags, a click transcribes the page's voice notes (bridge POST /api/chat/transcribe ->
+Beeper GET /v1/assets/serve -> ffmpeg -> FunASR SenseVoice yue + OpenCC s2hk in a warm Python
+worker, bridge/chat-voice.py), Translate: English via local Ollama (POST /api/chat/translate).
+Coordinator added: opening an unread chat marks it read (POST /api/chat/read -> Beeper POST
+/v1/chats/{id}/read, empty body; Eugene asked); <br> in Beeper text shows as a line break (app +
+bridge); Backgrounds menu as its own long-press row (id 1109) with Lines 1/3 default, 1px frame
+back, Compare backgrounds moved inside. config.local.json beeper block now has asrPython
+(<asr venv>), ffmpegPath (winget Gyan.FFmpeg 9.1), asrLanguage yue, asrScript s2hk,
+translationModel qwen3.8:27b. Bridge features need an approved restart. GazeChat retired at
+Eugene's request: scheduled tasks 'Messenger Glass - Mail facade' and '- STT' disabled and their
+processes stopped; tailscale serve :8448 (STT, 8797) and :8449 (mail facade, 8798) removed;
+orca-glass :8443 and the Funnel on 443 (8600) untouched. Not done (outward, confirm first):
+archive GitHub eugene8080/gazechat (and messenger-glass?), close builtproper/gazechat PR #1,
+Even Hub app com.eugene8080.gazechat, revoke Beeper token g2new and the facade's Gmail grant.
+Fusion Pixel 12 zh_HK CJK table (common set, Eugene chose) dispatched to the Codex worker
+(ctx_d4dbfd4e5187).
+
+2026-11-27 beta 1.0.68 (user: chat spacing good; put the Background menu back to try the lined
+options; lines should look like the tube TV of his Garmin terminal watch face,
+claude-usage-widget garmin/faces/terminal: SCAN_PITCH 3, dark rows y % 3 == 2, text on a scanline
+38 % dimmer). Background picker and Compare backgrounds restored: None, Ink 1, Lines 1/2, Lines
+1/3, Dots 1/2 (default), Tube turns (scanlines over user turns, letters included), Tube (whole
+screen scanned: frame, text, status). Ink 2/3, Dots 1/4, 1px frame not restored; a saved one
+falls back to Dots 1/2. 221 tests, build pass; render previews checked. Also 2026-11-27: Eugene
+said his Cantonese transcription is tuned in his wiki project (FunASR SenseVoice-Small yue + OpenCC
+s2hk, _meta/asr-benchmark-2026-09-17.md); sent to the voice worker (msg_cf53edc5118c) with
+<asr venv> and the winget ffmpeg path; worker told not to open his wiki project raw/ or
+wiki/. Chinese pixel-font research (Traditional + HK Cantonese coverage) running.
+
+2026-11-27 beta 1.0.67 (user on G2 after the reboot: chat works, Email loading screen works; wants
+to toggle between the work and personal mailbox instead of filtering both). Email shows one
+mailbox at a time: with two or more, the row under row 0 shows the address and a click switches
+to the next (in place, loading dot); Filter by Label lists only that mailbox; seven threads a page
+(eight with one mailbox); phone page has one radio choice per address. Pref mail-accounts keeps
+off = every other account; a saved two-on filter narrows to the first one on. Chat reader has no
+blank row between messages. 220 tests, build pass. Requested next: show voice messages, click to
+transcribe, and an option to translate (esp. Chinese) to English as 'original (English)'. Facts:
+bridge/beeper.mjs drops messages without text; Beeper Message.type has VOICE/AUDIO and attachments
+(isVoiceNote, duration, id mxc://, optional transcription); GET /v1/assets/serve streams a file.
+Local engines available: whisper.cpp (only ggml-base.en, English-only), Ollama 0.40.18 with
+qwen3.8:27b, RTX 5090, Ryzen 9 9950X3D; no ffmpeg.
+
+2026-11-27 the bridge PC rebooted (boot 01:41:57 local); the sign-in task restarted the bridge with the
+1.0.65/1.0.66 bridge code and the beeper block: supervisor 20716, server 21108, whisper 21832
+--vad, tunnel watcher 21128 / cloudflared 21500; local and tailnet healthz ok. Read-only check
+(counts only, no POST, no chat opened): modules coding+email+chat, chat networks 4, chat page 0
+8 rows / 6 unread / hasMore, chat cf-ray 403. Mail: both Inboxes had 8 rows from the first read
+but loading:true for 20-30 s, because the flag counted the mailbox-wide UNREAD scan (no date
+window, 500 a page), which only feeds the row-0 count. Fixed in the bridge: loading now means
+order, label index, ranking or a visible summary is missing (test added, 219 pass); live after
+the next approved restart. Until then the app may re-read a complete page quietly and show
+'Loading more...' under a short page for up to ~45 s after a bridge start. Cursor: Orca rewrote
+~/.cursor/hooks.json at 01:54 after the reboot and kept the pc-settings title hook (survival
+confirmed).
+
+2026-11-27 beta 1.0.66 (user on G2 after 1.0.65: picked Dots 1/2; first Email open now fills; asked
+for an animated Email loading screen and for frozen text while the glasses show 'connection lost').
+Email: with nothing cached, a list with Filter + 'Loading email…' and the moving gutter dot shows at
+once, then rows fill in place; an incomplete page keeps a 'Loading more…' dot row while it re-reads;
+a failed first load shows Email unavailable. Reader: Dots 1/2 (1px checker at Ink 1) is the only
+user-turn style; Background picker, Compare backgrounds, other options and strings removed. 218
+tests, build pass. Connection lost: drawn by the glasses when Bluetooth to the phone drops; the app
+runs on the phone and can send nothing then. SDK 0.0.16 has onDeviceStatusChanged (phone side) but
+no way to keep the last page on the lenses; not built. Beeper: Eugene put his Orca Glass token in
+.env (gitignored, never committed); copied without printing to .local/beeper-token.txt (the bridge
+accepts token files under .local/ only) and added the beeper block to bridge/config.local.json.
+Live after the next bridge restart (ask); then a read-only check, no sends.
+
+2026-11-27 beta 1.0.65 (user on G2 after 1.0.64: Email / and -- work; asked for '-' instead of '--',
+a fix for the first Email open showing one thread, Ink 1 for now, dimmer and patterned backgrounds).
+Read mark '-' in Email and Chat. First-open cause: bridge listThreads returns what arrived within
+its 3 s cold wait and the app never asked again. Bridge now returns loading:true for an incomplete
+page (not live until a bridge restart); the app re-reads every 1.5 s, at most 10 times, redrawing
+rows in place, and treats a short page with hasMore as incomplete on older bridges. Backgrounds:
+None, Ink 1 (default), Lines 1/2, Lines 1/3, Dots 1/2, Dots 1/4, 1px frame; Ink 2/3 removed (saved
+value falls back to Ink 1). Patterns at Ink 1 in absolute coordinates. Compare backgrounds puts
+labels left of the sample so all seven fit in every font. 217 tests, build pass. G2 pick pending.
+Eugene asked whether GazeChat's Beeper token can be reused; answered (works, separate token advised).
+
+2026-11-26 beta 1.0.64: Chat module (Codex worker d481b54 + base merge 7528dc8, merged 4e7f417).
+Bridge bridge/beeper.mjs: Beeper Desktop API on 127.0.0.1:23373, token file .local/beeper-token.txt,
+allowlist GET /v1/accounts, GET /v1/chats, GET/POST /v1/chats/{id}/messages (POST text only);
+routes /api/chat/* behind the token and private-host gate; offered only with a `beeper` block.
+App: [Chat] on row 0, Filter by Network (glasses + phone), reader, voice reply with review; no
+automatic replay; opening does not mark read. 215 tests, build pass; simulator synthetic only.
+Live: needs Eugene's Orca Glass Beeper token, a `beeper` block in config.local.json and a bridge
+restart (ask). Never send to a real chat in testing; the first real send is Eugene's own.
+
+2026-11-26 Cursor tab names are global now (Eugene: "meant to be a global setting, not for this repo").
+pc-settings dace6b8 (Codex worker ctx_f9d7691874ce, fast-forwarded to origin/main): user-level Cursor
+beforeSubmitPrompt hook ~/.cursor/hooks/pc-settings-orca-title.py, installed and live-verified on
+new scratch Cursor sessions; Orca's own hook entries kept. Guide: pc-settings
+guides/orca-cursor-tab-titles.md. Orca-restart survival not yet observed (worker kept the desktop
+running). The uncommitted orca-glass prototype (cursor-title.mjs, nameCursorTabs, Cursor-ready
+title retention) was removed from this checkout; a copy is in .local/cursor-title-prototype.patch
+(+ the two .mjs files). The running bridge keeps the prototype in memory until its next restart.
+
+2026-11-26 beta 1.0.63: reader worker efc03a6 (merged 33c9166) highlights user turns in pixel-font
+modes (Background: None/Ink 1/2/3/1px frame, default Ink 2, pref reader-turn-bg; Compare
+backgrounds screen); native text unchanged (SDK 0.0.16 has no text background). Removed Misc Fixed
+9x15, GohuFont 8x14, Shinonome 6x12 (SHINONOME_K12 Japanese table kept; saved removed font falls
+back to Terminus). Coordinator fix: blank rows ending a user turn are not highlighted. Email marks
+/ unread, -- read. 205 tests, build pass. App-only; no restart. G2 choice of background pending.
+
+2026-11-26 E2 live: Eugene completed the personal consent (.local/mail/personal.json, scope
+gmail.modify only) and approved a restart. Old tree supervisor 70236/server 80148/whisper 78156/
+tunnel 23316; new supervisor 43672, server 52048, whisper 36876 --vad, tunnel watcher 60488;
+local and tailnet healthz ok. Read-only live check (counts only): both accounts ok with the
+configured address, labels 143 work / 54 personal, Inbox page 0 returns 8 threads each, cf-ray
+403. Unreleased: Email marks unread '/' and read '--' (d6ae554); Japanese store description
+rewritten for 1.0.62 (f5a9f9c, native review pending). Dispatched Codex workers (run
+run_5b2c33f58055): reader user-turn background + Compare backgrounds + remove Misc Fixed 9x15,
+GohuFont 8x14, Shinonome 6x12 (ctx_0cb6366b760e); Chat module with voice replies (ctx_1f9653766d58;
+needs Eugene's Orca Glass Beeper token for the live check); global Cursor tab names in pc-settings
+(ctx_f9d7691874ce; then remove the uncommitted Cursor-title prototype from this checkout).
+
+2026-11-26 beta 1.0.62 (user on G2 after 1.0.61: "G2 voice chat works"; asked for the address
+instead of W, the personal account plus Filter by email address, and [] around Coding/Email).
+Row 0 reads [Coding]/[Email]. Bridge /api/mail/accounts now returns the configured address (behind
+token + private-host gate). App: account checkboxes on the phone (Filter by email address) and as
+the address rows of the glasses label picker; letters [W]/[H] on thread rows when two mailboxes are
+on; a mailbox seen for the first time gets its Inbox (pref mail-accounts {off, known}). Personal
+account added to the gitignored config (id personal, short P, .local/mail/personal.json); consent by
+Eugene pending; needs a bridge restart (ask). 199 tests, typecheck/build pass. Uncommitted
+Cursor-title files (2026-11-11, origin unrecorded) are loaded by the live bridge, which runs from
+this checkout; decision on keep/drop pending with Eugene.
+
+2026-11-26 beta 1.0.61 (user-requested follow-ups): phone module switch linked with row 0;
+Filter by Label on the phone (search box, shared picks); voice search in the glasses label
+picker (hold, release, all-words match); cached rows on module switch (simulator warm switch
+~830 -> ~410 ms; settle 0.6 -> 0.4 s). App worker commit 679f1aa, merged a631660. Bridge reflow/
+history fix 62d1e31 live after a restart Eugene approved (old supervisor 78988/server 17624;
+new 70236/80148, whisper 78156 --vad); live line stats confirm reflow. Phone preview checked
+by screenshot; glasses PNGs solid green (automation-verified). G2 check pending.
+
+2026-11-26 user on G2 1.0.60: live mark-read works; Coding switch ~2 s, Email ~1 s; email rows
+end early. Cause measured on live threads (counts only): plain text hard-wrapped at 74-75
+columns, and Outlook-style quoted history (From:/Sent:, wrote:) repeating earlier messages
+(500-660 lines a message). Fixed in the bridge (62d1e31: unwrapPlain, withoutHistory; 18-24
+lines after); not live until a bridge restart. Requested and sent to the app Codex worker
+(dispatch ctx_d8670365bba1): phone module switch + Filter by Label, voice search in the label
+picker (hold), faster switching from cached rows. New `store/features.md`: feature list and
+Even Hub paste blocks, release-policy rule above; `store/description.txt` regenerated from it
+(1,714 chars); `store/description.ja.txt` is now out of date.
+
+2026-11-26 super app S0 + E1 released as beta 1.0.60 (Claude coordinator, Orca Run
+run_5b2c33f58055; Codex workers built bridge c76b828 and app b269735, merged fe10bb9).
+Row 0 is the module selector (click cycles Coding/Email, title centred, count right);
+Email: label picker, eight threads a page, shared reader, opening marks the thread read.
+Bridge offers Email only with a `mail` block; Gmail allowlist and private-host gate
+(cf-ray / non-tailnet Host -> 403) tested. 181 tests, app build pass. Beta 1.0.60
+uploaded/promoted, CLI verified 206,235 bytes; prototype dist restored. Work-account
+consent done by Eugene (token in .local/mail/, read-only profile check ok). Bridge
+restarted with his approval (old supervisor 23112/server 3744; new 78988/17624, whisper
+84652 --vad); local and tailnet healthz ok; live read: modules coding+email, account ok,
+labels and first Inbox page load, both gate refusals 403. Tunnel metrics 20261/ready 200.
+Simulator screenshots solid green (automation-verified only). G2 check pending; live
+mark-read only on a thread Eugene names. 1.0.59 showed 'In Review' in the CLI list.
+
+2026-11-26 user decisions for Email: `gmail.modify`; read only, opening a thread marks it read in Gmail; no send, no drafts, no archive for now; work account first, personal later; click on row 0 cycles modules; all work in this repo. Brief `docs/super-app-task.md` revised (Decisions table; Gmail endpoint allowlist; E2 is now the personal account). No app or bridge code changed.
+
+2026-11-26 user: put Email (Gmail), Chat (Beeper) and a later Reader into Orca Glass beside Coding, one app; module selector on row 0 left, "Orca-glass [version]" centred; email first. Brief written for the implementing agent: `docs/super-app-task.md` (private details in untracked `INTERNAL.md`). No app or bridge code changed; no beta, no bridge restart. Work list: `TODOS.md` Open work, first item.
+
+2026-11-12 user: App Brightness wraps the same way as the font list. A swipe past 15 lands on 1, and a swipe past 1 lands on 15. The levels in between still page ten at a time. 164 tests. Beta 1.0.59 uploaded/promoted, CLI verified 203,582 bytes; prototype dist restored. App-only. G2 check pending.
+
+2026-11-12 user: the font list wraps. A swipe past the first row lands on the last, and a swipe past the last lands on the first. App Brightness still pages and does not wrap. 164 tests. Beta 1.0.58 uploaded/promoted, CLI verified 203,585 bytes; prototype dist restored. App-only. G2 check pending.
+
+2026-11-12 user: the reader menu reads Font: with the current face, and App Brightness: with the level. 164 tests. Beta 1.0.57 uploaded/promoted, CLI verified 203,582 bytes; prototype dist restored. App-only. G2 check pending.
+
+2026-11-12 user: fonts, including Compare fonts, move to one list opened from the reader menu. Brightness is renamed App brightness, distinct from the system Brightness row. The list is steps 15 down to 1 (0 is not offered), ten rows a page with no blank row between levels; a swipe past the last row shows 5 through 1. 164 tests. Beta 1.0.56 uploaded/promoted, CLI verified 203,570 bytes; prototype dist restored. App-only. G2 check pending.
+
+2026-11-12 user: remove Terminus 8x16, Terminus 8x14, Misc Fixed 8x13 and Departure 7x11. The long-press menu shows Misc Fixed 9x15, GohuFont 8x14, Departure 7x14, Misc Fixed 6x13 and Shinonome 6x12. Smaller fonts lists Terminus 6x12, GohuFont 6x11 and Scientifica 5x11. Brightness stays. 164 tests. Beta 1.0.55 uploaded/promoted, CLI verified 203,352 bytes; prototype dist restored. App-only. G2 check pending.
+
+2026-11-12 user: the reader is sometimes too bright. The panel has 16 ink steps, 0 through 15; the reader menu Brightness opens that list and redraws the font and frame at the chosen step. Native text only has five SDK steps, so its letters move in coarser jumps while the frame uses the full 0–15. Default stays 15. Departure 7x14 moved onto Smaller fonts so the menu still fits ten entries. 164 tests. Beta 1.0.54 uploaded/promoted, CLI verified 231,437 bytes; prototype dist restored. App-only. G2 check pending.
+
+2026-11-12 user: remove Misc Fixed 10x20; add Terminus 8x14, Terminus 8x16 and GohuFont 8x14, the native bitmap cells from the same releases already in the app. The long-press menu shows Misc Fixed 9x15, Terminus 8x16, Terminus 8x14, GohuFont 8x14, Misc Fixed 8x13 and Departure 7x14. Smaller fonts lists Departure 7x11, Misc Fixed 6x13, Shinonome, Terminus 6x12, GohuFont 6x11 and Scientifica. 163 tests. Beta 1.0.53 uploaded/promoted, CLI verified 231,113 bytes; prototype dist restored. App-only. G2 check pending.
+
+2026-11-12 user: add Misc Fixed 8x13, 9x15 and 10x20, the public-domain bitmap faces at those native cells. The glasses menu holds ten entries, so the long-press menu shows those three, both Departure sizes and Misc Fixed 6x13; Smaller fonts lists Shinonome, Terminus, GohuFont and Scientifica. Compare fonts is one line per face so all ten fit. 163 tests. Beta 1.0.52 uploaded/promoted, CLI verified 245,229 bytes; prototype dist restored. App-only. Superseded the same day by 1.0.53, which removes 10x20.
+
+2026-11-11 user: Departure Mono 7px wraps short of the right edge, and the narrower small fonts leave unused width on the G2. The small-text column was the native reader's 560px, which is two 7px cells short of the 574px inside the 1px frame and leaves a gap for 5px and 6px cells. Each font now uses every whole cell that fits, and sentences wrap to that same width (Departure 82 columns, 6px fonts 95, Scientifica 114). 160 tests. Beta 1.0.51 uploaded/promoted, CLI verified 180,884 bytes; prototype dist restored. App-only. User confirmed on G2 that the narrower small fonts (5px and 6px) wrap to the full width. Departure Mono 7px wrap still pending.
+
+2026-11-11 user: chats stop loading when the Android screen turns off; they want to keep working with the screen off. Workout Glass keeps its countdown because it does not stop on pagehide and restores the saved run if Even recreates the page. Orca Glass was clearing every poll on pagehide. Beta 1.0.50 keeps the polls running, reopens the chat that was on screen, and drops a bridge read that stalls for 8 seconds so the next poll can try again. 160 tests. Uploaded/promoted, CLI verified beta channel 180,950 bytes; prototype dist restored. App-only. Confirmed on G2 with the phone closed and locked.
+
+2026-11-10 user: re-enable Japanese and Mac (chose both, Japanese first); language switch in the
+phone app only; code/comments not translated. J1 UI dictionary (6f1061f) + J3 Shinonome fonts.
+152 tests. Beta1.0.48 uploaded/promoted automatically, 180,892 bytes; prototype dist restored.
+Native review of Japanese and G2 check pending. Plan: docs/i18n-mac-plan.md.
+
+2026-11-10 user screenshot: wrapped rows must hang under the text after '/ ' and '> '. Fixed in
+readerPages (also list markers; wrap-point spaces dropped). 148 tests. Beta1.0.47 uploaded/
+promoted automatically per release policy, CLI verified 105,611 bytes; prototype dist
+restored. App-only. G2 check pending.
+
+2026-11-10 user: 'upload beta. please just upload beta automatically from now on'. Beta1.0.46
+uploaded/promoted, CLI verified 105,503 bytes; 146 tests; prototype dist restored. Release
+policy above rewritten: beta uploads are automatic after tests/build; public and bridge
+restarts unchanged. G2 check pending: font list menu.
+
+2026-11-10 user: reader menu should show the current font then all fonts large to small
+(incl. native) instead of Next/Prev. Built (unreleased): Using line + Native + six fonts +
+Compare fonts. Answered: all fonts native; Departure 7x14 vs 7x11 differ only in line
+spacing. 146 tests. App-only: needs beta 1.0.46.
+
+2026-11-10 user: 'upload beta'. Beta1.0.45 uploaded/promoted, CLI verified 105,620 bytes.
+146 tests pass; prototype dist restored. App-only, no bridge restart. G2 check pending:
+six fonts (Departure 7x11), Filter by Agent cues, Compare fonts two-line layout.
+
+2026-11-10 user: remove Spleen/Monogram/Cozette/Pixeloid/JetBrains; add Departure 11px; agent
+picker needs a visible next-page cue, no title/divider/back row. Built (unreleased): five
+fonts + Departure 7x11 (ASCII rows 2..12, 80x24); default Terminus; agent picker ten rows
+with 'v more below'/'^ more above' cues; Compare fonts two lines per font. 146 tests.
+App-only: needs beta 1.0.45 (no bridge change).
+
+2026-11-10 user: restart bridge and upload beta. Bridge restarted after ownership check
+(old 54676/57080/70704; new supervisor76360, server33636, whisper11296 --vad); local and
+stable HTTPS healthz ok. Live HTTP check: Cursor Composer-2.5, OpenCode2 Qwopus3.8-27B-
+Coder-Flash, OpenClaude GPT-5.6 Sol high, Pi Qwopus-Pi-128k, Hermes Auto. Beta1.0.44
+uploaded/promoted, CLI verified 126,838 bytes. 146 tests; prototype dist restored. G2
+check pending: models, Filter by Agent paging, Compare fonts.
+
+2026-11-10 user: models missing for all but Pi; Filter by Agent cut off; replace test
+pattern with a font comparison. Built (unreleased): modelName()/footer models for Cursor,
+OpenCode, OpenClaude, Hermes model from gateway (live check: every agent shows a model);
+agent picker pages at nine rows; 'Compare fonts' screen. 146 tests. Needs bridge restart
++ beta 1.0.44. OpenCode2 missing from Orca Android's + menu is Orca's own (not Orca Glass).
+
+2026-11-10 user relaunched Pi; Orca records its session (key,id,transcriptPath); bridge
+reads pi-transcript live (2 messages, Qwopus-Pi-128k). Bridge restarted after ownership
+check (old 46344/10480/85852; new supervisor54676, server57080, whisper70704 --vad; three
+old child PIDs had already exited); local and stable HTTPS healthz ok. Beta1.0.43
+uploaded/promoted, CLI verified 126,935 bytes. 144 tests; prototype dist restored. G2
+check pending: Cursor, OpenCode 2, Pi readers; OpenClaude screen; Hermes CLI row.
+
+2026-11-09 user chose to load Orca's Pi extension. pc-settings c6d4045: Start-PiVps.ps1
+adds -e orca-agent-status.ts. Bridge Pi reader added (exact session ID; current branch;
+no thinking/tools); app accepts pi-transcript. 144 tests. Pending: user relaunches Pi so
+Orca records the session; then bridge restart + beta 1.0.43.
+
+2026-11-09 user opened Pi/OpenClaude/OpenCode/Hermes/Cursor panes. Read-only live check:
+Cursor and OpenCode 2 transcripts work; OpenClaude screen works (Orca keeps no session
+record, so no transcript link); Hermes CLI reads as gateway row 'hi'; Pi blocked: its
+pc-settings launcher passes --no-extensions so Orca's Pi extension cannot record the
+session. Fixed OpenCode Ollama model label (bridge, not yet restarted). Decision on Pi
+launcher pending with user (other repo).
+
+2026-11-09 user: 'upload beta'. Bridge restarted after ownership check (old 72872/71132/
+71672; new supervisor46344, server10480, whisper85852 --vad); local and stable HTTPS
+healthz ok. Beta1.0.42 uploaded/promoted, CLI verified beta channel 126,930 bytes. 143
+tests pass; prototype dist restored. G2 check pending: Cursor and OpenCode 2 sessions,
+aligned tables. Pi not found on this PC (asked user how it is started); OpenClaude,
+OpenCode and Hermes CLI panes not yet seen live.
+
+2026-11-09 user: tables should line up (app pads Markdown tables in small modes),
+solid test patches blotchy too (panel/waveguide, recorded), Cursor showed 'conversation-
+only text unavailable'; make it work for Cursor, OpenCode, OpenCode 2, Pi, OpenClaude,
+Hermes CLI. Built (unreleased): Cursor store + screen readers, OpenCode 2 reader,
+OpenClaude via Claude paths; Pi not installed, Hermes CLI symptom unknown. 143 tests;
+live read-only checks for Cursor and OpenCode 2. Needs bridge restart + beta 1.0.42.
+
+2026-11-09 user: 'upload beta'. Beta1.0.41 uploaded/promoted, CLI verified beta channel
+126,496 bytes. 137 tests pass; prototype dist restored. App-only. G2 pending: solid
+patches (brightness), new fonts. Global rule added: chat tables as padded monospace.
+
+2026-11-09 user asks to test uneven brightness and add five more mono pixel fonts with
+sizes in the menu. Built (unreleased): Cozette, Terminus, GohuFont, scientifica, Misc
+Fixed from official sources via a generic BDF reader (old tables byte-identical); menu
+becomes native / Small|Using / Next / Prev / test pattern with WxH (labels fit ~210px);
+test pattern gets 100/50/25% solid patches. 137 tests. Terminus RFN flagged.
+
+2026-11-09 user: 'upload beta'. Beta1.0.40 uploaded/promoted, CLI verified beta channel
+88,334 bytes. 137 tests pass; prototype dist restored. App-only, no bridge restart. G2
+checks pending: five fonts, 1px lines, 2/3px checkers, scanner, page-turn time.
+
+2026-11-09 user: remove Spleen 8x16. Removed from menu, fonts, glyph table and builder;
+137 tests pass; simulator menu verified. Unreleased.
+
+2026-11-09 user picks 'Scanner sweep' as the tile-mode thinking indicator (native keeps
+Braille). Built: 8-segment light with grey tail, steps with the 1/s status frame; only the
+bottom-left tile changes per frame. 137 tests; simulator verified. Unreleased.
+
+2026-11-09 user adds Departure Mono, monogram, Pixeloid Mono (mono only) and asks for 1px
+borders/dividers everywhere. Built (unreleased): all six small fonts as bitmap tables at
+native grids, monospace enforced; geometric box drawing; native frame/divider 1px; test
+pattern adds 2px/3px checkers. G2: gratings uniform, 1px checker blotchy. Pixeloid RFN
+flagged. 136 tests; simulator verified all three new fonts and 1px native lines.
+
+2026-11-09 user: 'Upload Beta.' Beta1.0.39 uploaded/promoted, CLI verified beta channel
+75,794 bytes. 136 tests pass; prototype dist restored. App-only, no bridge restart. G2
+checks pending: test pattern (1:1 vs scaled), three fonts, page-turn time.
+
+2026-11-09 user asks model first in the status row so it stops shifting as working words
+rotate. Native and small: 'Opus5.5 /Waiting', 'Opus5.5 [spinner] Thinking...'; native spinner
+image x = 16 + model width (model change rebuilds the page). 136 tests; simulator verified.
+
+2026-11-09 user: add Spleen 8x16, JetBrains Mono looked anti-aliased on G2, check panel
+resolution, draw the whole screen in the tiles, name fonts plainly. Done (unreleased):
+full-screen tiles incl. status row (Braille spinner 1/s, minute timer), all fonts from
+bitmap tables (JBM via FreeType mono 6x14), Display test pattern. Panel 640x350 vs
+canvas 576x288 per published sources; 1:1 vs scaled unknown. 136 tests; simulator verified.
+
+2026-11-09 user: 'upload beta'. Beta1.0.38 (small-text reader) uploaded/promoted, CLI
+verified beta channel 94,654 bytes. 136 tests pass; prototype dist restored. App-only,
+no bridge restart. G2 legibility (6x12) and page-turn time pending.
+
+2026-11-09 small-text reader built (preview, not released): reader long-press menu
+Text native/small pixel/small mono; pages drawn as four 280x122 image tiles (Spleen 6x12
+93x20, JetBrains Mono 11px on/off 84x18). Status row stays native; Braille spinner image
+replaced by native ASCII spinner in small mode (5th image not allowed). User constraint:
+status row may shrink only without tiles and with an animated Braille spinner -- not
+possible within the 4-image limit; reported. Simulator restarted in tab term_34a87732
+(app/node_modules/.bin/evenhub-simulator.cmd); verified paging, menu, diagrams. 136 tests.
+
+2026-11-06 user approves phone page ("looks good. public beta"). Beta1.0.37 uploaded/promoted,
+CLI verified beta channel 54,819 bytes; public now 1.0.36 Published. 135 tests pass;
+prototype dist restored. App-only, no bridge restart. Phone/G2 check pending.
+
+2026-11-06 Claude in Chrome connected (one browser). Only Chrome Profile 5 'AI - Dedicated
+Proxy' has the Claude extension, so the connection is Profile 5. Its proxy is the ZeroOmega
+extension (no Chrome proxy pref); stored profile 'Vancouver - van-brume' = 127.0.0.1:18889 =
+route.json proxyUrl, bypass 127.0.0.1/[::1]/localhost. Active ZeroOmega profile NOT verified
+(extension pages blocked to the agent). Browser ipify = <exit IP> = expectedExitIp, but
+Tailscale whole-PC exit is ON and direct curl also exits <exit IP>, so the IP cannot prove
+proxy use: external browsing NOT cleared, none done beyond the IP check. Localhost phone preview
+verified in Profile 5 (workspace toggle, Absolute resets); restored to defaults, tab LEFT OPEN.
+Headless screenshot script removed at user request.
+
+2026-11-06 user approves phone page rebuild (dark theme) modelled on OcuClaw's layout:
+Home = connection bar, Filter by Agent/Workspace (shared with glasses, two-way redraw),
+Usage with reset modes and bars, reply box; Settings = setup and log. app/src/phone.ts,
+app/src/filters.ts (glasses pickers now use the same helpers). 135 tests/build pass.
+Dev-only phone preview scripts/phone-preview.mjs (stub SDK scripts/phone-preview-sdk.ts)
+runs in Orca tab Phone Preview term_099ceb20 on 8796, LEFT OPEN. Claude in Chrome was not
+connected; screenshots via headless Chrome. No beta upload or bridge change yet.
+
+2026-11-05 user requests fresh1.0.36 screenshots/listing check, then takes over
+manual uploads. Portal in Eugene Chrome confirms public1.0.36 LIVE; newer portal
+"Orca + Hermes" description preserved/synchronized locally. Captured eight real
+native renderer images with fictional data; app tree identical to releasedd352cbf.
+Capture exports store green in RGB and text in alpha; composite onto black for
+viewable uploads. Eight576x288 RGB images visually inspected and pixel-verified
+against source RGBA. New store fixture8792 and simulator9899 in named Orca tabs
+(term_bb340eb4-486a-4bbe-8273-3cbb3af71c85 / term_8a6a2f1a-c915-47b3-bd1a-4d5871088067)
+LEFT OPEN. Gallery/listing updated. User uploads files in store/screenshots, not
+native. No new screenshot set SAVED to portal by agent. Preview removals were
+unsaved; Escape subsequently cancels. Do not claim portal assets updated until
+user confirms or rechecked. No review submission/channel/app/bridge change or
+real provider input. Generated-policy findings remain unresolved.
+
+2026-11-05 user answered AMC questions in Telegram and asks to build answering from the
+glasses. Open single-select Hermes question is now the reader choice menu (bridge only):
+clarify.respond with the exact choice text, only if gateway prompt id still matches;
+open-ended answered by voice; multi-select/approvals stay Telegram/Desktop. Attach
+(session.resume) at most every10s while attention. 134 Node +16 Python synthetic tests
+pass. Bridge restarted (old8108/57176/84952; new72872/71132/71672 --vad); local/stable
+HTTPS healthz ok. No app/beta change, no live answer sent. First real G2 answer pending.
+
+2026-11-05 bridge restarted for Hermes question display (old55704/80588/10560; new
+8108/57176/84952 --vad); local/stableHTTPS healthz ok.
+
+2026-11-05 user reports Hermes AMC clarify question missing in Orca Glass and reply
+failing. Cause: question is a clarify tool call (excluded) and resume reports a pending
+prompt. Read-only fix shows pending questions from SessionDB; send error now says to
+answer in Telegram/Desktop. 133 Node + 10 Python tests pass; live read-only check shows
+both questions. User chose show-first, answer-from-glasses next.
+
+2026-11-05 Eugene reports he submitted the public release. Fresh read-only portal
+inspection in dedicated Eugene Chrome confirmsv1.0.36 In review, Review in progress,
+Submitted and Awaiting review. Public remains1.0.23; not approved/published yet.
+Updated store/listing.md and TODOS.md to wait on Even Hub review. Description
+remains saved1.0.36 text. Privacy attachment not reopened/replaced; prior inspection
+remains the last verified state. No agent submit, app/bridge/beta change or message.
+
+2026-11-05 public-release handoff: reached dedicated Eugene Chrome/window10228026
+through Orca computer-use (browser getTab fails timeoutMs). Saved exact1630-char
+store/description.txt and verified normalized persisted text after reload. Selected
+v1.0.36 in Publish to hub > Select build, confirmed selection only. FINAL Submit
+for review NOT clicked; user explicitly asks confirmation after description and
+privacy inspection. Current attached generated PDF opened in Chrome:3 pages,
+effectiveNov4, AI Used: No, phone/address, developer retention/uninstall/server-
+deletion language, reverse-engineering ban; specific data categories/sharing text
+absent. Corrected repo policy remains unattached. Details in store/listing.md and
+TODOS.md. User decision pending: submit with current attachment or hold/correct.
+Read-only CLI beta1.0.36=51,971bytes, public1.0.23 unchanged. No app/bridge/beta
+change, final review submission or messages. PDF/URL/personal contacts not committed.
+Portal left on selected1.0.36 and Submit for review; PDF tab remains open.
+
+2026-11-05 user approves 1.0.36 (separate Hermes/Orca filters + Hermes Bots/Sessions/
+Scheduled jobs). Beta1.0.36 uploaded/promoted51,971bytes, public1.0.23.132 tests pass.
+Bridge restarted (old5356/81532/70068; new55704/80588/10560 --vad); healthz ok.
+User asks to publish publicly: CLI cannot (portal only); confirmation of blockers pending.
+
+2026-11-05 user confirms 1.0.35 picker layout/heading skip on G2; Hermes-only list did not
+meet the need. Implemented separate Hermes/Orca agent filters, workspace pages and saved
+selections, and the new Filter by Agent text page with a non-selectable divider.
+132 tests pass; simulator verified; preview LEFT OPEN. Release (beta 1.0.36 + bridge
+restart for Hermes grouping) after approval.
+
+2026-11-05 user requests Hermes picker sections Bots/Sessions/Scheduled jobs (7/2/2 in
+Hermes Desktop). Bridge groups each Hermes session (desktop=Session, cron=job, else
+Bot) and lists all bots (profile.yaml ui_meta.title) and jobs (cron/jobs.json). Live
+read-only check matches 7/2/2. 132 tests pass; simulator verified; preview LEFT OPEN.
+Release needs beta AND bridge restart after approval. 1.0.35 was already uploaded.
+
+2026-11-05 user approves picker (Recent first, no title) plus Hermes-only workspace list.
+Beta1.0.35 uploaded/promoted51,570bytes, public1.0.23.129 tests pass. Bridge restarted
+(old supervisor33692/server21376/whisper84936; new5356/81532/70068 --vad); local/
+stableHTTPS healthz ok. G2 check pending.
+
+2026-11-05 user confirms Whisper VAD fix on G2 and marks swipe-down refresh, usage
+reset modes, swipe-only paging and Claude/Cursor usage done (TODOS rows closed). User
+requests workspace picker without title and with Recent workspaces first; implemented,
+128 tests pass, simulator verified, preview LEFT OPEN. Release needs beta upload AND
+bridge restart (lastActivityAt) after approval.
+
+2026-11-05 user approves bridge restart for Whisper VAD. Verified supervisor33076/
+server49736/whisper62748, stopped task and tree, restarted. New supervisor33692,
+server21376, whisper84936 with --vad; local/stableHTTPS healthz ok. G2 check pending.
+
+2026-11-05 user reports a silent hold transcribing as 'you'/'Thank you'. Reproduced with
+synthetic noise; fixed with whisper-server --vad + Silero model (hash-verified download
+to .local/voice, added to setup-voice.ps1). 127 tests pass. Production bridge NOT
+restarted yet; no app/beta change. Codex had already recorded 1.0.34 G2 confirmation
+(738e3a4); no duplicate entry written.
+
+2026-11-05 user reports "yes everything works". Read current shared state first:
+Claude has since released1.0.34 (f95eeca), superseding this thread's1.0.29 page
+layout. Record overall G2 acceptance of current reader/status/full-screen voice
+feature group; close1.0.34 check and superseded book-style reader1.0.29 row in
+TODOS.md. Not individual edge-case proof or unrelated usage/Hermes acceptance.
+Documentation only; no runtime/test/release/bridge change. Details archived in
+docs/todo-history.md.
+
+2026-11-05 user approves nine-row/status-row/full-screen voice. Beta1.0.34
+uploaded/promoted; channel verified51,240bytes, public remains1.0.23.126 tests
+pass; prototype dist restored. Bridge restarted after verifying ownership (old
+supervisor48356/server35092): new supervisor33076, server49736; local/stableHTTPS
+healthz ok. Simulator remains OPEN. G2 check pending.
+
+2026-11-05 user requests nine chat rows + one status row ('/Waiting Opus5.5
+[Tap&Hold for Input] Pg77/78') and a full-screen voice page that returns to the
+bottom chat page. Implemented with bridge model labels (transcript or Codex footer).
+126 tests/build/typecheck pass; simulator verified; fixture restarted in its tab
+(model field added) and simulator restarted. Preview LEFT OPEN. Release needs beta
+upload AND bridge restart after approval. Explicit user choice supersedes the old
+no-rebuild voice overlay rule.
+
+2026-11-04 user approves open-at-latest-response. Beta1.0.33 uploaded/promoted;
+channel verified50,898bytes, public remains1.0.23.123 tests pass; prototype dist
+restored. App-only, no bridge restart. Orca CLI briefly returned runtime_unavailable
+after the previous commit; reconnected by this release. G2 check pending.
+
+2026-11-04 user requests opening a session at the top of the latest LLM response.
+Reader pages break before the last assistant message after the last user line and
+open there once; live/refresh still follow newest page.123 tests/build pass;
+read-only check of this Claude session and simulator Page4of5 verified. Preview
+LEFT OPEN; no beta upload.
+
+2026-11-04 user approves swipe-down refresh. Beta1.0.32 uploaded/promoted; channel
+verified50,727bytes, public remains1.0.23.122 tests pass; prototype dist restored.
+App-only, no bridge restart. Simulator remains OPEN. G2 check pending.
+
+2026-11-04 user confirms typed-list fix on G2 (this Claude session); row closed.
+User requests swipe-down refresh: on the reader's last page it unfreezes, shows
+Refreshing…, polls at once, jumps to newest page.122 tests/build pass; simulator
+verified frozen Page3of3 -> Page5of5. Preview LEFT OPEN; no beta upload.
+
+2026-11-04 user approves bridge restart for choice-parser fix. Verified scheduled
+task supervisor85400/server82304 owned8787, stopped task and tree, restarted task.
+New supervisor48356 (.local/custom.pid), server35092; local/stableHTTPS healthz ok.
+Agent shell HTTPS_PROXY returns403; check tailnet URL with --noproxy. G2 pending.
+
+2026-11-04 user confirms beta1.0.31 (no title, seven rows, page counter, full-width
+text) works on G2; TODOS rows closed. User reports typed '❯ 1) / 2)' message in
+porttracker Campaign Orchestrator shown as Claude choices. bridge/choices.mjs now
+rejects menus with a later reply/prompt row/input footer below.121 tests pass;
+read-only live-screen check keeps real menu, rejects typed list. Production bridge
+NOT restarted (fix inactive). No live choice sent; no app/beta change.
+
+2026-11-04 user approves no-title/seven-row reader. Beta1.0.31 uploaded/promoted;
+channel verified50,650bytes, public remains1.0.23.118 tests pass; prototype dist
+restored. App-only, no bridge restart. Simulator remains OPEN. G2 check pending.
+
+2026-11-04 user requests chat view without session-name row and reports Page20/21
+of21 cut off on G2. Reader head blank (container retained), body starts y4 with
+seven rows; nativeRight slack6px.118 tests/build/doctor pass. Simulator synthetic
+146-line chat shows Page20/21 of21 fully; preview LEFT OPEN on Page20of21.
+No beta upload; approval and G2 pending.
+
+2026-11-04 user approves full-width text preview. Beta1.0.30 uploaded/promoted;
+channel verified50,632bytes, public remains1.0.23.118 tests pass; prototype
+dist restored. App-only release, no bridge restart. Simulator remains OPEN.
+G2 check pending (rows reach right edge without wrapping onto a second line).
+
+2026-11-04 user reports session screens stop8-10 letters short of right edge.
+Cause: Arial21px measurement wider than native font. Measured ASCII advances in
+native simulator; reader wraps at552/560px, list titles fill to own label, labels/
+hint keep3px slack.118 tests/build/doctor pass. Simulator restarted twice in its
+existing tab (Vite reload returned app home; double-click exited); preview LEFT OPEN
+on synthetic reader page1of2 (9900/8791). No beta upload; 1.0.29 unchanged.
+Preview approval and G2 check pending.
+
+2026-11-04 user approves book-reader beta upload. Beta1.0.29 uploaded/promoted;
+channel verified50,436bytes, public remains1.0.23.116 tests pass; beta package
+and restored prototype builds pass. StableHTTPS health ok. App-only release,
+no production bridge restart needed. Native simulator remains OPEN. G2 page flip,
+bottom counter, nested list completeness and voice-position confirmation pending.
+No real provider input or public publication; unrelated screenshot retained.
+
+2026-11-04 user reports Campaign list numbering/missing items and requests Books-style
+reader pages. Read-only saved Claude history matches source nested bullets plus
+1-5 sublist; user corrected initial1-19 claim after supplying actual terminal
+screenshot. Preserve source list structure; no numbering rewrite. Existing reader
+loaded only the final900-byte section and never changed sections on swipe, making
+older sections unreachable. Reader now builds measured native six-row/900-byte
+pages, opens latest, swipes whole pages with clamped ends and Page X of Y in the
+bottom hint's third row. No extra containers or image-rendered text. Browsing
+freezes text/page count; status/choice detection continues. Send or reopening
+resumes live latest pages. Voice hides hint/counter, retains three input rows,
+and restores exact page after cancel. Page/body writes serialize with live writes;
+rapid gestures coalesce; hold waits for pending page writes and checks release.
+116 tests/build/doctor pass. Native synthetic8791/9900 check traverses8 pages both
+directions, retains every character/nested bullet/two-digit item1-19, clamps first
+page, and verifies recording/cancel never rewrites body or rebuilds. Preview LEFT
+OPEN on Page6of8 in existing root fixture/simulator tabs. Screenshot API remains
+solid green, so capture is not visual proof. User visual approval/G2 pending;
+no beta upload/bridge restart/live prompt. Beta1.0.28 unchanged.
+
+2026-11-04 user approves Hermes beta and requests worktree/branch cleanup.
+PR #2 merged as5a48a6f; beta1.0.28 uploaded/promoted, channel verified49,867bytes;
+public remains1.0.23.113 tests/doctor and beta/prototype builds pass. Scheduled
+bridge restarted after verified listener/supervisor ownership; supervisor85400,
+local/stableHTTPS health pass. StableHTTPS lists28 sessions including15 Hermes.
+No real prompts/resumes/replies submitted; physical G2/confirmed Hermes reply
+still pending. Closed all three feature tabs, preserved synthetic preview files
+under main .local/hermes-merged-preview, unlinked dependency junction without
+following it. Orca removal initially left a locked empty directory; after tabs
+stopped, explicitly removed the verified empty directory and Orca completed
+removal. Worktree/local branch/origin branch now absent; main dependencies intact.
+Existing root usage preview and unrelated user screenshot retained. No Hermes
+installation/config/model change or public publication. Even Hub description
+still reflects the prior1.0.27 README refresh; not edited during this release.
+
+
+2026-11-04 user authorizes Hermes PR fixes and conflict resolution. Feature branch
+now integrates current windows-android-codex c5d30c7 (including usage reset modes).
+Both P2 findings fixed: stored reads use installed canonical display projection,
+with hidden/model-only defensive exclusions and stdout restoration; compressed
+picker rows validate root timestamp plus exact compression tip/source. Replaced
+or newly compressed targets still fail closed.113 combined Node tests (including
+seven Python helper cases), build and doctor pass. Installed canonical projection
+synthetic smoke excludes hidden/model-only scaffolds; read-only discovery15,
+unavailableProfiles0, three stored reads succeed without exposing chat in logs.
+Native fixture interaction check passes on8795/9902 with synthetic confirmed send
+only. Preview restarted in its existing named Orca tabs and LEFT OPEN. Screenshot
+API returns solid green; capture is not visual/hardware proof. User visual review,
+PR merge and release remain pending; beta1.0.27/production unchanged. No real
+prompt/resume/reply or Hermes runtime/config changes. See docs/hermes-pr-review.md.
+
+
+2026-11-04 Hermes adapter implemented in child eugene8080/hermes-bridge from
+8caa276, pending coordinator review. Stable hermes/Hermes identity across models;
+installed authenticated gateway transport covers live and stored Desktop/profile
+sessions without another installation or runtime. Exact profile/session/owner
+checks protect reads and confirmed replies; reciprocal Orca pane/profile receipts
+assign workspaces, otherwise explicit Hermes profile groups.107 tests/build/doctor
+pass; read-only discovery found15 Hermes sessions, including both live/stored
+Desktop history. No live prompts, production restart/config change or beta upload.
+Native synthetic preview LEFT OPEN in child workspace: fixture8795
+term_9c62e87a-7074-4277-ba84-08ec0d2facde; simulator9902
+term_9eb00df6-46b1-4ce7-b587-b60b47e26e5b. Seven mixed-model Hermes sessions plus
+Codex/Claude; filter, reader and one exact confirmed synthetic reply verified.
+See docs/hermes-bridge.md for plan, limits and review steps. Main checkout's
+unrelated usage changes/screenshot untouched; G2 and real confirmed reply pending.
+
+2026-11-04 user requests Hermes PR creation during code review. Created
+https://github.com/eugene8080/orca-glass/pull/2 from eugene8080/hermes-bridge at
+d02caff into windows-android-codex; open, merge conflicts in shared notes/TODOs.
+Completed review finds two P2 issues: stored model-replay history renders
+hidden display_kind rows, and compressed picker parent timestamps fail physical
+child-row identity checks. Both synthetically reproduced against the helper;
+second uses installed gateway _picker_row mapping. Existing107 tests pass but
+miss these cases. Findings/reproduction recorded in docs/hermes-pr-review.md and
+PR body. No real prompt/reply/resume, code fix, merge or deployment. Beta1.0.27
+unchanged. Fixes and combined integration tests required before merge.
+
+2026-11-04 user requests Even Hub README refresh and Hermes-bridge status.
+Updated store description in dedicated Eugene Chrome's existing Even Hub tab,
+Store listing > Description > Edit > Confirm. Reload confirms persisted beta1.0.27
+text (1535 source characters), distinguishes public1.0.23, documents workspace
+multi-filter/labels, swipe paging, Claude reader/choices, voice and reset modes.
+Hermes explicitly marked development-only. No build promotion/review submission.
+README.md synchronized; historical1.0.21 screenshots labelled as historical.
+Portal currently confirms public1.0.23 live and beta1.0.27. Earlier listing
+preparation notes claiming no publication are historical, not current status.
+Browser connector failed; documented Orca computer-use operated the same verified
+Eugene Chrome window10228026 instead. Screenshot .local/evenhub-readme-updated.png.
+Hermes branch eugene8080/hermes-bridge atd02caff checked read-only in its worktree:
+107 tests/build/doctor pass, live discovery15 sessions/unavailableProfiles0;
+fixture8795 has9 synthetic rows, native automation9902 returns pong. Merge-tree
+check against current main reports conflicts only in CLAUDE.md/TODOS.md; source
+files auto-merge, but combined integration is not tested or approved. No PR exists.
+Existing worker preview remains open. No prompts/replies, merge, deployment,
+profile/runtime/config changes or model calls. Pending integration review and
+G2/user-confirmed reply testing; current beta has no Hermes support.
+
+2026-11-04 user approves Usage reset toggle beta.1.0.27 uploaded/promoted;
+beta channel verified (49,865 bytes), public remains1.0.23.107 tests/build/doctor
+passed for implementation; beta/prototype builds pass. Production bridge restarted
+after verified listener/supervisor ownership; new supervisor86600 recorded in
+.local/custom.pid. Local/stableHTTPS health pass; stableHTTPS usage supplies exact
+reset timestamps and computer labels for Codex weekly, Claude session/weekly and
+Cursor monthly. Physical phone/G2 timezone and toggle confirmation pending.
+Simulator remains OPEN. No provider prompts or public publication.
+
+2026-11-04 user requests Usage reset selector: computer local reset time,
+phone local reset time, and "absolute" meaning remaining duration (2d5h12m).
+Bridge now retains provider resetsAt epoch milliseconds and computes
+computerResetDescription in its own OS time zone (America/Whitehorse observed).
+Codex proxy fallback also retains reset instant; output remains allowlisted.
+Read-only Orca usage check: Codex1, Claude2, Cursor1 timestamp-bearing windows.
+Usage adds native top Reset selector; Click cycles Computer/Phone/Absolute,
+persists usage-reset-mode, and updates three text containers without rebuilding
+or re-fetching provider usage. Phone mode uses the WebView Intl local time zone;
+Absolute subtracts current time from the exact reset instant, rounded up to a
+minute/clamped0m. It refreshes every minute while the page is not being scrolled;
+scroll pauses refresh to preserve native position. Double-click returns home.
+Missing timestamps show Reset time unavailable in Phone/Absolute rather than
+parsing ambiguous weekday labels. Original labels remain computer fallback.
+107 tests/build/doctor pass. Synthetic native simulator verified all three modes,
+calendar-day difference (Hong Kong computer fixture vs Whitehorse simulator phone),
+remaining duration and unclipped top selector. Physical phone/G2 zone check pending.
+Preview LEFT OPEN on Absolute; fixture8791 in
+term_ef24fead-13e6-4db5-8c38-7e7ed00b332e, simulator9900 in
+term_34a87732-acb9-4933-9f39-8885dd5949e1. Previous preview tabs were closed per
+user request; these two named tabs are for this new feature's review.
+No production bridge restart or beta upload; beta1.0.26 unchanged. Next release
+requires both beta app update and bridge restart after user approval.
+
+2026-11-04 user requests unused-tab cleanup in this workspace. Closed completed
+G2 Menu Swipe Preview (term_ca89245d-e79b-4863-89c1-a65ddb9e8f8e) and isolated
+fixture/Vite tab (term_fb9c320c-6a93-402e-b6bb-748a21072f5e). Orca confirms both
+PTYs killed; two Codex agent sessions retained. No embedded browser tabs existed.
+Production bridge health remains ok. Preview is now CLOSED at user's request;
+recreate named Orca-managed preview processes when needed for the next change.
+
+2026-11-04 user explicitly approves swipe-only paging beta after observing old
+Previous/Next rows on installed1.0.25. Beta1.0.26 uploaded/promoted and channel
+verified (49,179 bytes); public remains1.0.23.101 tests/build/doctor passed for
+implementation; beta and restored prototype builds pass. StableHTTPS health ok.
+App-only update; no bridge restart required. Simulator remains OPEN for review.
+G2 paging confirmation pending; user must install1.0.26 in the Even app.
+
+2026-11-04 user confirms workspace filter beta1.0.25 works on G2, then requests
+removal of Previous/Next rows from main sessions and workspace checkbox picker.
+Both now page on a swipe beyond the last/first row; next page selects first row,
+previous selects last. Outer ends clamp without wrapping. Filter/Done/All rows
+remain available on each page; capacity is seven sessions/checks plus two controls.
+Page changes wait for old native cursor writes, suppress spinner writes and
+repeated gestures/clicks during fetch, and cannot reopen a screen after system exit.
+Checkbox selection/persistence remains unchanged; Agent filter's separate native
+list is outside this change.101 tests/build/doctor pass. Native simulator verified
+sessions00-06 ->07-13 and reverse selecting06; workspace picker07-13 without
+navigation rows. Synthetic fixture has15 sessions/workspaces; no live input.
+Preview LEFT OPEN on root workspace, simulator9900 in
+term_ca89245d-e79b-4863-89c1-a65ddb9e8f8e; fixture8791 reused in
+term_fb9c320c-6a93-402e-b6bb-748a21072f5e. Await preview approval before beta;
+production bridge/beta1.0.25 unchanged. Prior workspace-filter G2 todo closed.
+
+2026-11-04 user approves workspace-filter beta and requests local/origin branch
+cleanup after PR completion. PR https://github.com/eugene8080/orca-glass/pull/1
+merged into windows-android-codex as653b005 (merge preserves feature commits).
+Beta1.0.25 uploaded/promoted and channel verified (49,081 bytes); public remains
+1.0.23.97 tests/build/doctor passed for feature; beta/prototype builds pass.
+Production scheduled bridge restarted after verifying listener/supervisor; new
+supervisor55188 recorded in .local/custom.pid. Local/stableHTTPS health pass;
+14 live sessions all include workspaceId/workspaceName metadata. G2 test pending.
+Verified feature HEAD fully merged and worktree clean. Saved synthetic reviewed
+captures under main .local/workspace-filter-reviewed-preview. Closed two feature
+preview tabs plus verified empty default pwsh. Unlinked dependency junction without
+following it; Orca removed feature worktree and local branch, origin branch deleted.
+Verified feature path/local/origin branch absent and main dependencies intact.
+No live provider input or public-channel change. User screenshot remains untouched.
+
+2026-11-04 workspace-filter feature is isolated in Orca child worktree
+%USERPROFILE%/orca/workspaces/orca-glass/workspace-filter on feature/workspace-filter,
+based on windows-android-codex984ddbd. User requests a second session-list row
+Filter by Workspace, multi-selection [x]/[ ], and right labels [workspace/Agent].
+Implemented native text picker with Done/All workspaces and five workspace rows
+per page. Toggles retain cursor position, persist exact Orca IDs, combine with
+agent filter, and keep unavailable selections visible for clearing. All mode is
+separate from explicit selection; explicit empty selection shows None. Child
+worktrees remain distinct in picker; session labels use compact project names.
+Thread API adds workspaceId/workspaceName/workspaceLabel. Metadata right column
+widened to248px atx328; session titles use measured native width to prevent wraps.
+Session paging reserves both filter rows (six first-page/five later sessions).
+97 tests/build/doctor pass. Read-only live discovery identifies all14 sessions
+across5 workspaces. Synthetic native preview verifies row placement, two checked
+workspaces, unchanged toggle cursor and filtered rows with porttracker/Claude and
+orca-glass/Codex labels. No live provider input, production restart or beta upload.
+Beta1.0.24 remains live; feature branch not merged. Preview approval/G2 test pending.
+Old approved-preview simulator closed; new preview LEFT OPEN in this worktree:
+fixture8793 term_738e43fc-73ef-4113-85d5-2948b8812a54;
+simulator9900 term_2f02b678-1002-4d32-bc22-74f64a7aeb5d.
+app/node_modules is an ignored junction to the main worktree's installed deps.
+
+2026-11-04 user confirms beta1.0.24 works on G2 after upload. Claude saved-chat /
+blank-reader fix, concise progress and numbered-input feature group accepted;
+move those items to Completed in TODOS.md. This is overall release confirmation,
+not separate evidence for every native/voice edge case. Usage confirmation and
+SDK popup/auto-follow requests remain open. Documentation only; no runtime change.
+
+2026-11-04 user approves upload of the Claude reader/progress/numbered-input
+preview. Beta1.0.24 uploaded/promoted; channel verified (48,244 bytes), public
+channel remains1.0.23.91 tests/build/doctor passed for implementation; beta package
+build and restored prototype build pass. Verified production listener/supervisor
+before restarting scheduled bridge; new supervisor52988, .local/custom.pid updated.
+Local/stableHTTPS health pass;13 connected sessions. Read-only Campaign session
+history returns claude-transcript,442 messages/280956 characters. No live Claude
+prompts/choices submitted. Native simulator stays OPEN; G2 verification pending.
+
+2026-11-04 user requests short Claude thinking/progress and numbered prompt
+controls with voice remaining default. Existing Claude session reading plus
+user-initiated G2 selection/voice are authorized; no autonomous Claude prompts,
+launches or live choice submissions for testing. readThread now returns a brief
+public terminal activity summary (tool category or harness status word), never
+tool arguments/results or transcript thinking. Saved chat stays visible; blank
+live frames retain prior reply. Only Claude Working readers append one progress
+line; native swipe still freezes body writes.
+Claude AskUserQuestion parser supports wrapped descriptions, divider before the
+final Chat about this option and native Enter-to-select footer. Full question +
+options fingerprint invalidates stale choices, ignoring cursor movement. Reader
+Click opens choices only while a current prompt exists; pick then Click confirms,
+double cancels. Hold remains voice; reviewed spoken digits/one-nine/option N go
+through captured menu ID and server revalidation, never free-text fallback. To
+write a custom response, select Type something first, then use normal voice.
+91 tests/build/doctor pass. Native simulator verified retained reply + Reading
+files, five choices, full selected description, and native/voice option2 sends
+only to synthetic fixture. Live screenshot's Campaign prompt had cleared at
+read-only check (no live choice sent). User says Even Terminal chat presentation
+is better; structural saved chat remains preferred, SDK auto-follow gap persists.
+Simulator LEFT OPEN for review; production bridge and beta1.0.23 unchanged.
+Preview approval required before next beta; G2 checks pending.
+
+2026-11-03 Claude blank-reader diagnosis: user-directed read-only inspection of
+LGT archive Retrieval in porttracker found terminal buffer occupied by filtered
+tools and current Claude reply marker U+25CF unsupported by the old parser.
+Exact Orca pane/incarnation/provider-session binding identifies saved Claude
+JSONL; adapter now reads main user/assistant text blocks, excludes tools,
+reasoning, sidechains and metadata, validates session/workspace/storage identity.
+Current shell cwd may change after the transcript's initial workspace record.
+App opens/polls verified claude-transcript alongside codex-transcript. Read-only
+check returned654 messages/378501 characters; no private content committed.
+83 synthetic tests/build/doctor pass; native simulator shows synthetic saved
+reply while Working. Simulator LEFT OPEN. No Claude prompts/launches, production
+bridge restart or beta upload; installed1.0.23 unchanged, preview approval pending.
+
+2026-11-03 user approves usage preview and requests beta upload.1.0.23 uploaded/
+promoted; channel verified (47,519 bytes).79 tests/build/doctor passed before
+release. Production bridge restarted after verifying listener/parent process;
+old .local/custom.pid was stale, corrected to newly verified supervisor PID.
+Local and stableHTTPS usage endpoints return ok for Codex, Claude and Cursor;
+observed Codex weekly64%, Claude5h4%/weekly2%, Cursor monthly~2.02%. Only usage
+metadata read; no model prompts, Claude launches or provider browser interaction.
+Ordinary prototype dist restored; simulator/Usage Preview kept OPEN. G2 usage
+rendering remains pending user confirmation. No public publication.
+
+2026-11-03 user supplies regenerated three-page policy PDF. Read/render confirms
+blank optional rows remove specific sharing/categories, but AI unchecked yields
+literal AI Used No (not no AI collection). Fixed retention/server/uninstall claims,
+phone/address and reverse-engineering prohibition persist. Custom approved PDF
+remains recommended; no new portal action or submission. Details store/listing.md.
+
+2026-11-03 user requests Cursor/Claude usage from existing Orca sessions. Orca
+account list reports Claude session3%/weekly2%, Cursor monthly~2.02%, Codex weekly
+~64%. Bridge usage previously returned only Codex. New collectUsage retains all
+three provider windows, strips account/auth metadata and raw errors, preserves
+Claude/Cursor even if Codex proxy fallback fails. UI adds Monthly label and one-
+decimal percentage display, provider display names.79 tests/build pass. Native
+simulator verified all three using a sanitized real Orca usage snapshot injected
+into isolated fixture; no agent prompts, Claude launch or authenticated provider
+browser access. Production bridge NOT restarted; installed beta remains1.0.22.
+Next1.0.23 after user simulator approval. Simulator left OPEN on Usage.
+User also requests close unused pwsh tabs in this workspace: closed unconnected
+Dev Server5173 (term_771aa5b7-f4dd-48de-82d2-a1644eca22ae) and Store Preview8792
+(term_8e847b51-490a-482e-8dc1-02b3a280ac87); neither had active TCP clients.
+Empty shell already exited. Both agent panes retained; simulator
+term_70868121-7d70-44ee-9021-ae43e2bc4468 and Usage Preview8791
+term_fb9c320c-6a93-402e-b6bb-748a21072f5e remain healthy. Keep simulator open.
+
+2026-11-03 user requests store/icon cleanup: retained only selected
+orca-glass-icon.png and matching orca-glass-icon.xcf, hashes unchanged. Removed
+unused studies/previews/README; gallery now enlarges native PNG directly. Earlier
+history below refers to removed studies retained in Git history. Third-party form
+guidance: omit inactive prototype ntfy/Cloudflare; identify Tailscale and user-
+configured LLM accounts as dependencies without claiming developer data sharing.
+No portal regeneration or submission during this cleanup.
+
+2026-11-03 user approves corrected PDF and requests review submission. Refreshed
+portal still opens the exact original generated-PDF URL, not corrected local PDF.
+Current beta1.0.22 manifest/build script still hard-code the private PC origin;
+cannot serve arbitrary users' own bridges. No Submit for review clicked: approved
+document replacement and public connection/setup remain concrete blockers. User
+approval of corrected PDF recorded; no need to request that approval again.
+
+2026-11-03 privacy generator completed and auto-attached PDF (no separate save),
+all checklist items complete. Download/read shows misleading developer collection/
+retention/sharing, reverse-engineering prohibition, and embedded phone/address.
+CDN document retrieved without auth; no raw personal details/URL committed. User
+corrects scope: own PC/Tailscale/LLM accounts, no Quiet Signal app-data collection
+or sharing. Prepared store/Orca-Glass-Privacy-and-Terms.pdf plus Markdown/source
+renderer: two pages visually checked, text/PII exclusions verified, MIT retained.
+Portal replacement pending: inspected Edit offers fixed generator only; custom
+upload not found. Existing generated attachment remains; do not submit it. No
+review/publication/support message. User review PDF available via store/gallery.html.
+
+2026-11-03 physical G2 confirmation: user confirms full-width session text and
+marks remaining native-menu/moving-dot/selected-row slash checks done. Includes
+retained OS controls and the already-confirmed Refresh/New Session/Usage actions.
+TODOS.md moves reader-width and remaining G2 checklist into Completed. No related
+hardware checks remain pending. Documentation only; no code/runtime/beta change.
+
+2026-11-03 user approves full-width simulator preview and requests beta upload.
+Beta1.0.22 uploaded/promoted; channel verified (47,461 bytes).76 tests/build/doctor
+passed for width change; ordinary prototype dist restored after packaging. Existing
+scheduled bridge supervisor identity verified and restarted to load formatter.
+Local/tailnet HTTPS health ok; five live agent sessions; selected terminal-buffer
+history now includes134-character source lines (no fixed50-character wrapping).
+No transcript content printed for verification. Simulator remains OPEN on isolated
+long-text preview; G2 width check pending. No public store submission/publication.
+
+2026-11-03 reader-width preview: removed bridge's fixed50-character wrapping;
+native proportional-font renderer now wraps original paragraphs to container width.
+Explicit paragraph/code/source-terminal line breaks and / > role prefixes retained.
+Reader body widened from544px at x16 to560px at x8, paddingLength0; six-row height,
+frame/divider and three-row voice area unchanged.76 tests/build pass; official
+native simulator long synthetic conversation reaches right edge without clipping.
+No production bridge restart or beta upload: preview approval pending. Live bridge
+retains cached old formatter until an approved restart. Next release1.0.22.
+Simulator LEFT OPEN on long sample reader, automation9899; fixture8791 in Orca
+terminal term_0867f568-c985-4b46-81a8-8aa32900bb98, simulator in
+term_70868121-7d70-44ee-9021-ae43e2bc4468. Fixture sample saved in ignored
+.local/reader-width-fixture.json. Store preview8792 retained separately.
+
+2026-11-03 user enters phone/address themselves and asks to complete privacy
+wizard. Portal now shows Quiet Signal and Personal Information complete. Selected
+microphone/local network only; data collection AI checked, location unchecked;
+entered voice audio/transcripts/agent-session data with local transcription and
+confirmed-reply purposes. Next click blocked by Chrome extension UI. No final
+privacy save/review/publication. Await user closing extension panel to continue;
+do not bypass browser block or copy phone/address into repo. Source checks:
+app manifest, bridge/whisper.mjs, bridge/server.mjs and app/src/pairing.ts.
+
+2026-11-03 phone-publicity check: official Developer Terms3.1 allow display of
+developer contact details but do not specify telephone. OcuClaw web catalogue
+listing shows name, no contact section; mobile visibility not verified. Cannot
+confirm phone stays private. Findings/sources in store/listing.md. No phone
+entered or support message sent; contact wizard still unsaved.
+
+2026-11-03 user chooses Quiet Signal and creates quietsignal.apps@gmail.com
+for public support. Entered both in portal contact wizard, leaving phone/address
+blank. Next returns Contact telephone is required; form NOT saved. Phone public
+visibility and address requiredness remain unknown. No placeholder/personal
+phone entered. Await chosen support number or clarification from Even; no publish.
+
+2026-11-03 listing checklist: description was incomplete because Category was
+unset. Saved AI category through portal; App description now complete. Privacy
+wizard starts with contact information; Developer name required, email explicitly
+public, phone/address fields present but requiredness unverified. No contact data
+saved. User concerned about spam: prefer handle/dedicated support address; await
+chosen public contact, leave personal phone/address blank. Privacy/terms remain
+unfinished; no review/publication.
+
+2026-11-03 user approves earlier store/icon/orca-glass-icon-preview.png,
+explicitly correcting the v2 selection. Matching native24x24 orca-glass-icon.png
+saved through Even Hub CLI update (success); refreshed portal visibly shows
+the selected icon and App icon checklist complete. No build/promotion/review/
+publication. Gallery updated to selected earlier design; v2 retained as study.
+
+2026-11-03 user replaces icon starting point with store/icon/orca-glass-no-glasses.xcf.
+Source26x24 retained unchanged. GIMP produces cleaned26x24 source with hidden
+reference and no-glasses24x24 v2 adaptation; dimensions/colour/alpha/2x2-block
+checks pass. Both revised XCFs opened in existing GIMP Icon Preview terminal.
+store/gallery.html now shows revised versions. Visual approval pending; no
+portal icon upload, beta change or public submission.
+
+2026-11-03 user selects bottom-left orca-with-glasses design and requests GIMP
+editing. GIMP3.2.6 Python-Fu produces layered731x731 cleaned master (hidden
+original crop retained) and simplified24x24 candidate with2x2 blocks. PNG
+dimensions/colour/alpha/block checks pass. Files in store/icon; preview added
+to store/gallery.html. GIMP remains open in repo Orca terminal GIMP Icon Preview.
+Candidate awaits user review; portal icon unchanged. No beta/public upload.
+
+2026-11-03 Even Hub profile/screenshots prepared at user request. Name/tagline/
+description saved; five native576x288 screenshots and stock Office cover saved
+in portal. Session list has fictional Cursor/Pi/Claude/Codex/OpenCode; reader/
+voice samples remain Codex. Sixth contextual-menu screenshot is supplemental/local.
+User explicitly requires preview BEFORE Publish; no submission/publication or
+beta change. Original2ero20ne attribution now in description/README; build emits
+unchanged MIT LICENSE.txt plus ATTRIBUTION.txt, build and byte comparison pass.
+Legal assets need a later version upload. Public blockers: one-PC-pinned origin,
+blank developer/privacy fields, name consistency, existing hardware checks.
+See store/listing.md and store/gallery.html. Isolated preview8792 and simulator9899
+remain open in Orca pwsh terminals; no real agent/microphone interaction.
+
+2026-11-03 user requests TODO follow-ups to monitor both filed SDK requests.
+Added two unchecked entries to TODOS.md with GitHub44/45 and corresponding Discord
+thread links, expected capabilities and awaiting-maintainer-response status.
+This is task tracking only; no scheduled watcher/automation was requested or created.
+Documentation only; no application/beta change.
+
+2026-11-03 user authorizes external SDK request filing. Dedicated Eugene Chrome:
+GitHub everything-evenhub issues44 (native popup) and45 (scroll-to-bottom) created;
+separate even-hub-help Discord forum posts created and linked. User clarifies popup
+PRIMARY use case is hold-to-talk with MORE visible input rows and NO session text
+movement/reset when input window closes. Issue44 body edited accordingly and explicit
+Discord-thread clarification posted; published content verified. All links in
+ docs/sdk-feature-requests.md. This replaces prior no-submission status for these
+requests only; no broader permission to send messages inferred. Await SDK response.
+No application/runtime/beta changes.
+
+2026-11-03 user narrows SDK priorities to native near-field framed popups and
+native scroll-to-bottom/auto-follow of newest LLM text. Read-only Discord browser
+search finds even-hub-help is a forum with existing SDK feature-request posts;
+authentication thread cross-links official GitHub issue25 for tracking. Related
+Oct31 SDK scroll/selection discussion found, no exact popup/auto-follow duplicate
+identified in bounded inspected results. Submission guidance and links recorded in
+ docs/sdk-feature-requests.md. No Discord message or GitHub issue submitted.
+
+2026-11-03 user marks Compact native-text session menu trial done and asks TODO
+cleanup. TODOS.md rewritten as current open work, optional verification/limitations,
+confirmed completions and deferred scope. Full previous log preserved in
+ docs/todo-history.md with explicit historical/superseded warning; compact trial
+row closed there too. Remaining active items: latest1.0.21 G2 checks, identify bold
+bar, final-only response filtering. Reboot and long-idle checks are optional
+verification gaps, not current failures. No code/runtime/beta changes or tests.
+
+2026-11-03 user explicitly confirms "Phone Failed to fetch follow-up" resolved.
+TODOS.md row closed as Resolved; user confirmed. Exact earlier transient cause
+remains unproven. Documentation only; no runtime/code/beta change.
+
+2026-11-03 user explicitly marks "Menu compatibility diagnosis and smaller
+markers" done. Corresponding TODOS.md history row closed. This confirmation is
+scoped to that task; unrelated G2 checks and scrollbar request remain unchanged.
+Documentation only, no beta/code change.
+
+2026-11-03 user explicitly requests beta upload.1.0.21 uploaded/promoted and
+channel verified (46,512 bytes): contextual Refresh/New Session/Usage, denser list,
+selected-marker wrap fix.75 tests/build passed before release; ordinary prototype
+dist restored. Simulator remains OPEN for review; G2 verification pending.
+User asks for prior Even SDK feature requests for Discord; see
+ docs/sdk-feature-requests.md. No message/ticket sent by agent.
+
+2026-11-03 user requests move Refresh sessions/New Session/Usage to contextual
+menu. Implemented session-list-only first-level actions1001/1002/1003; Filter by
+Agent stays first list row. Native reader contextual menu remains OS-only. List
+capacity now7 terminals first page/6 later (navigation rows fit nine native rows).
+Marker-wrap preview fix retained.75 tests/build pass; native simulator verified
+Refresh, New Session workspace picker (no launch), Usage demo and popup labels.
+Leave popup OPEN for user approval in existing simulator terminal
+term_f3709459-44be-4b71-b9a5-9ac192a45f0d. No beta uploaded: current beta1.0.20,
+next release1.0.21 only after approval. Preview still shows1.0.20 manifest define.
+Simulator omits OS Display off/Brightness/Close; hardware must verify those remain.
+
+2026-11-03 user screenshot shows trailing idle slash displaced below row when
+working session selected. Reproduced native marker-column wrap: arrow+separator+
+three dot cells exceed narrow gutter. Unreleased preview fix removes separator,
+uses32px gutter (title starts unchanged), at most four characters/selected busy
+row.74 tests/build pass; simulator selected Fix flaky across all three dot frames:
+changes confined to marker pixels, following idle row crop identical. Left simulator
+OPEN with working row selected for review. Label still1.0.20, beta1.0.20 unchanged;
+this fix is NOT uploaded. Bump next release to1.0.21 only after user preview approval.
+Preview terminal term_f3709459-44be-4b71-b9a5-9ac192a45f0d remains running.
+
+2026-11-03 user approves simulator: "looks good all aligned". Beta1.0.20
+uploaded/promoted and channel verified (46,434 bytes),74 tests/build previously
+passed. Native dot/title alignment G2 check pending. Simulator intentionally left
+open in demo per review policy; ordinary prototype dist restored. Reader/bar
+unchanged, scrollbar location question remains unanswered. No new1.0.21 work.
+
+2026-11-03 unreleased1.0.20 aligns all session-list titles to the idle-session
+start: adds one space to working titles, removes two from action-title padding.
+Marker gutter stays separate; no activity-driven body rewrites remain.74 tests
+and build pass; native simulator title/right-label crop identical across dot
+frames. Version1.0.20 visible in demo; Vite restarted to refresh manifest define.
+Preview left OPEN for user approval in Orca terminal
+term_f3709459-44be-4b71-b9a5-9ac192a45f0d, dev server
+term_771aa5b7-f4dd-48de-82d2-a1644eca22ae. Beta stays1.0.19; no1.0.20 upload.
+Refresh sessions retained per user: activity polls3s, dot500ms, full roster on
+Refresh/home. User asks remove bold vertical bar when opening active session;
+likely native right-edge reader scrollbar, but location confirmation pending.
+Installed SDK0.0.16 TextContainerProperty has no scrollbar visibility control.
+Do not break native scrolling or claim the bar removed. Reader unchanged.
+
+2026-11-03 beta1.0.19 replaces session-list raster markers with native text
+in six containers. Working marker is one middle-height dot in three positions
+('·  ', ' · ', '  ·'),500ms frames. Marker shares cursor gutter and serial/coalesced
+updates; session titles/right labels never change on animation frames. Activity
+poll updates title spacing only on busy transitions; Click waits for pending
+spacing/cursor writes. All session names moved two spaces (~12px) left; working
+session alone omits one additional space. Action titles retain their column.
+Usage uses native smaller lozenge ◊ in marker gutter; ⋄ was missing in simulator
+font and was rejected. Usage title aligns with other actions. Reader/voice unchanged.
+74 tests/build/doctor pass. Native simulator frame diff confined to marker gutter,
+label crop identical during swipe; navigation opens correct reader.1.0.19 beta
+uploaded/promoted and channel verified (46,534 bytes);1.0.18 superseded by final
+spacing/diamond/navigation guard changes. G2 animation/spacing check pending.
+Simulator restored to unpaired localhost5173/?code= preview in Orca pwsh terminal
+term_efcd8848-4201-42ff-9d4c-79257493a567. Ordinary prototype dist restored.
+
+2026-11-03 native expanding middle-dot session-list trial is uncommitted1.0.18
+source only, not beta.73 tests/build/doctor pass but simulator screenshot diff
+shows working-session title movement during text replacement; do not ship this.
+User says animation too wide, asks exact one-pixel outward steps. Public native
+text cannot control intra-glyph pixel positions. Asked tighter approximate native
+text versus exact-pixel drawn dots; answer pending. Preserve1.0.17 beta and all
+hardware-confirmed alignment/gap behavior. Reader animation unchanged. Simulator
+currently temporary demo in Orca terminal term_32039336-fb99-43b8-bbf1-8dd00e790806;
+restore unpaired localhost5173/?code= preview when trial work finishes.
+
+2026-11-03 user confirms no blank row between Orca-glass version title and
+Filter by Agent on G2. Header gap check closed in TODOS.md. Count/filter right
+alignment and shell exclusion also confirmed. Session-list spinner remains
+unresolved: G2 accepts aligned native text/static fallback but rejects image
+profile. No further layout confirmation pending; exact image rejection cause
+still needs investigation. Documentation only; no new beta.
+
+2026-11-03 user confirms selected filter ([All sessions]/agent) is right-aligned
+on the Filter by Agent row on G2. Both count/filter alignment checks closed in
+TODOS.md. Header-to-first-row gap remains unconfirmed; spinner unresolved.
+Documentation only; no new beta. Next one-at-a-time check: title gap removal.
+
+2026-11-03 user confirms connected-terminal count is right-aligned on G2 after
+1.0.17 aligned native text/static fallback. Count alignment hardware check closed.
+Selected-filter alignment and header gap remain unconfirmed; spinner unresolved.
+Documentation only; no new beta. Next one-at-a-time check: selected filter alignment.
+
+2026-11-03 G2 follow-up: user reports Menu layout Aligned native text (Static
+markers) after1.0.17. This proves six-text aligned fallback accepted and full
+marker-image profile rejected; shorter strips alone did not resolve rejection.
+Spinner remains unresolved, and exact image/container constraint is unknown.
+Count/filter visual alignment and header gap remain hardware-unconfirmed. Next
+one-at-a-time check: connected-terminal count right alignment. No code/beta change.
+
+2026-11-03 user confirms phone Menu Layout: Compact compatibility. This profile
+intentionally disables marker images/animation and uses inline count/filter labels,
+explaining reported symptoms without proving why G2 rejects the aligned profile.
+Beta1.0.17 uploaded/promoted; channel verified (46,786 bytes). It tries short session-only84/28px image strips instead of144/116px strips;
+image rejection now tries six aligned native text containers with static markers
+before the proven three-text compact recovery. Persistent phone mode distinguishes
+all three.73 tests/build/doctor pass. Native simulator spinner frames differ only
+inside marker gutter; label crop is identical across swipe. Physical G2 acceptance
+and right alignment remain pending. Header gap removal and shell exclusion included;
+shell exclusion already hardware-confirmed. Reader/voice unchanged. Simulator restored
+to unpaired localhost5173 preview in named Orca pwsh tab
+term_e2a166c1-fe0a-4eb2-911a-59ec15288e82 after synthetic demo checks.
+
+2026-11-03 user confirms1.0.16 runs on G2 again after phone Chrome healthz showed
+ok:true. Earlier Failed to fetch report recovered; exact transient cause unknown.
+Two old simulator instances stopped (standalone scheduled task and old cmd tab).
+New named pwsh Orca terminals in this worktree: Dev Server
+term_12e62966-65a9-47c3-bf80-00b73998961f (Vite5173 HTTP200), G2 Simulator
+term_93ef9e42-e649-4968-85cf-b95d10f323c5 (desktop session1, automation9899 pong).
+One simulator process remains; scheduled simulator task stopped. Preview uses
+localhost5173 and currently needs its local pairing code; no demo substitution.
+User explicitly requests repo terminal policy above. No beta upload; list spinner
+still awaits phone layout-mode diagnosis.1.0.17 gap/shell source remains unreleased.
+
+2026-11-03 user confirms current Filter row/contextual removal, native footer,
+terminal UI chrome removal and voice send/cancel/chat retention. Count/provider
+alignment meaning clarified, not newly verified. List spinner still failing.
+Re-asked exact persistent phone Menu layout label; answer required to distinguish
+disabled fallback from aligned renderer. Do not infer mode from missing transient
+Status text. No spinner code change or new beta yet.
+
+Unreleased1.0.17 source removes title-to-first-row gap (menu begins y28) and
+excludes non-agent shell panes using agentIdentity or exact-pane agentType, no
+provider allowlist. Actual cmd pane has neither field; four agent sessions
+remain (Codex, Codex, Claude, Pi). Bridge restarted; frontend gap verified in
+native simulator.72 tests/build pass. Hold beta upload pending spinner diagnosis.
+
+2026-11-03 session-list Braille still not spinning per user. Asked phone Menu
+layout label and exact marker (blank/slash/asterisk/static Braille); response
+pending. Local exact-pane bridge reports orca-glass beta busy, so upstream state
+is currently correct; rendering/mode not established. No new code/beta yet.
+User asks remaining TODO confirmations: added current hardware-check list above
+historical rows. Only spinner diagnosis, filter placement/alignment, native footer,
+chrome filtering and voice completion need current checks; do not re-test
+superseded/cancelled historical designs.
+
+2026-11-03 user explicitly confirms on G2: host shutdown/load failure and screen
+rejection recovered; input can fill all three transcription rows; session-menu
+text no longer shifts during up/down swipes. These checks are hardware-confirmed.
+Do not infer new confirmation of spinner, filter-row placement, native hint font,
+exact alignment or terminal-chrome removal from this report. Documentation only.
+
+2026-11-03 user confirms1.0.15 on menu and both Android/G2 open; startup recovery
+is hardware-confirmed. No compatibility Status message seen does not prove mode,
+as transient status can be overwritten.1.0.16 adds persistent phone layout label.
+Filter by Agent is now first session-list row, selected filter on its right;
+Refresh second, then New/Usage/sessions. Contextual menu has OS controls only.
+First page can show4 sessions; later pages3 to leave both navigation actions.
+
+Voice review/provisional captions omit headings, giving all three81px rows to
+transcription. Click still sends; double-click cancels. Timer/input hint converted
+from raster to native text with measured right padding; status/draft font now
+matches. Braille/static marker icons remain tiny images only. Menu polls session
+activity every3s so spinners can start/stop after opening; image strips layer
+above title gutter and contain all icons so idle markers aren't erased. Native
+cursor remains independent, stale marker frames coalesced; exit clears timers.
+71 tests/build pass. Native simulator shows all three draft rows, cancel retains
+chat pixels; SDK voice check no rebuild/body writes, exactly one fake send.
+Native timer13m32s and hint verified in demo. G2 retest pending for1.0.16.
+Beta1.0.16 uploaded/promoted and channel verified (46,614 bytes).
+
+2026-11-03 force-stop clears host-load error but phone still shows our rejected
+screen update.1.0.15 starts with minimal two-text native bootstrap, then rebuilds
+the requested layout. Startup result1 can recover by rebuilding bootstrap once.
+If aligned menu rejected, rebuild three-text compact fallback with blank input
+capture and inline count/filter/provider labels; latch that mode for rest of app
+run and skip marker images. Fallback uses one text update per move and supports
+navigation; aligned layout still available where accepted. Widened cursor16→24px
+to remove another firmware-size risk. Phone heading shows actual package version.
+68 tests/build pass; official simulator forced aligned rejection via isolated
+fixture, native fallback/cursor/session-reader verified visually. Normal startup
+also checked. No claim of hardware recovery until G2 retest. See docs/session-list.md.
+Beta1.0.15 uploaded/promoted and channel verified (46,390 bytes).
+
+2026-11-03 follow-up after1.0.14 instructions: phone screenshot says Failed to
+load: Bad state: Host shutdown did not complete; user also reports Glasses
+rejected the screen update. Installed version not reconfirmed. The screenshot
+message is outside Orca Glass's own strings and indicates Even host load/lifecycle
+failure, not evidence that page compatibility is fixed. Asked Android Force stop
+Even Realities, reopen and report host error vs normal open vs G2 page rejection.
+No new app/beta change. Related public host-exit/image issue18 is not proof this
+exact shutdown failure has the same cause. Await recovery result before changes.
+
+2026-11-03 G2 rejects1.0.13 startup with result1. Candidate1.0.14 reduces menu
+from9 to8 containers, merges markers into title column, normalizes IDs1..8 and
+layers0..7. Prior menu had zOrder9 with9 containers; this is a compatibility
+suspect, not a hardware-proven root cause. Blank capture/cursor/native columns
+and tiny Braille strips retained. Startup latch is set before the one-shot call
+so rejected startup recovery uses rebuild rather than repeating create.
+67 tests/build pass, including ID/layer coverage and rejected-start recovery;
+simulator menu/reader open. Reader/voice layout unchanged. G2 retest pending.
+Beta1.0.14 uploaded/promoted and channel verified (46,064 bytes).
+
+2026-11-03 user confirms1.0.12 G2 speed fixed but text shifts on swipes.1.0.13
+separates blank event capture, static native text columns and cursor-only update.
+Header version/count and Refresh filter/provider tags use dedicated right columns
+with measured space padding (native has no alignment flag). Idle / and Refresh *;
+active Braille uses only two20px-wide marker strips, no label/screen rasterization,
+500ms serial guarded animation. Native simulator static title/right columns pixel
+identical after swipe. G2 stability/alignment/spinner/speed check pending.
+
+User authorizes larger reserved input area: six native chat rows (162px at y32),
+three input rows (81px at y202), retaining title. Review shows one instruction
+and two transcription rows. No separate screen. Synthetic native review/cancel/
+send has no rebuild/body write; chat pixels identical after cancel.66 tests/build/
+doctor pass. Existing small border images grow to84px height within reserved area.
+
+User asks to remove terminal UI chrome across harnesses. Shared trailing-region
+filter removes Codex input placeholder/model/path/session/shortcut footer and
+recognized Claude/generic composer hints; real messages quoting them retained.
+Actual Codex screen pattern verified; Claude tests synthetic only. Unknown agent
+conversation parsing remains unsupported; no final-response-only change. See
+docs/session-list.md and docs/session-reader.md.
+Beta1.0.13 uploaded/promoted and channel verified (46,081 bytes).
+Actual Codex readThread tail no longer ends in input chrome; Exited(status)
+background-helper tool notices also excluded. G2 validation pending.
+
+2026-11-02 user authorizes Nick-style native-text menu trial.1.0.12 sessions
+page uses one multiline TextContainerProperty with > selection cursor; four
+terminals/page, up to9 compact lines. Swipe updates one text container, no images
+or animation timer. Rapid swipes coalesce to latest selected row; navigation
+waits for pending cursor writes before reusing BODY. Filter page remains native
+list; reader/voice unchanged. Row titles truncate at48 UTF-8 bytes preserving
+handle/provider suffix.63 tests/build pass; official simulator compact rows,
+cursor movement, selected session and contextual filter verified. G2 speed
+trial pending; this follows published pattern, not verified Books source.
+Beta1.0.12 uploaded/promoted and channel verified (45,260 bytes).
+
+2026-11-02 Books v3.2.1 investigation only: exact Books source not found among
+Nick Ustinov's29 public repos; optional app/source link requested. His public
+even-g2-notes documents native-text custom menus (one text upgrade per cursor
+move) and measured per-host-call overhead. Our1.0.10 navigation called
+paintSessionList without its previous-pixels cache, causing all four image tiles
+to upload serially on each move; no coalescing, so swipes could backlog. Native
+text custom layouts may provide density without that image queue; not proof of
+Books implementation.1.0.11 native list remains unchanged. See
+docs/books-rendering-investigation.md for pinned sources and timing caveats.
+
+2026-11-02 user rejects1.0.10 custom session-list rendering as too slow and
+requests native text.1.0.11 restores native header/ListContainerProperty,
+removes all session-list images and animation timers. Version/count/filter/
+providers inline; / idle, * active, ? unknown snapshots. Native selection/scroll,
+15 terminals/page.62 tests/build pass; native simulator selects reader correctly.
+Reader/voice unchanged; English-only and /images ignore retained. G2 check pending.
+Beta1.0.11 uploaded/promoted and channel verified (44,992 bytes).
+
+2026-11-02 beta1.0.10 session-list redesign: version from app manifest, right
+aligned total connected count/filter/provider labels, * Refresh, / idle and
+raster Braille for active rows. Session list alone uses four image tiles plus
+app-owned highlight/page selection (four terminals/page); animations update
+changed tiles without rebuild or selection reset. Reader retains native scrolling.
+List activity now joins exact worktree/pane state rather than terminal titles.
+62 tests/build/doctor pass; native simulator row selection→reader, contextual
+filter and right-aligned [Codex] verified; screenshot diff confined to spinner.
+User requests /images ignored and English-only fork: root/images ignored,
+manifest/UI/demo/templates/server/STT fixed English, legacy language preference
+migrated, old language controls removed. Japanese README marked historical.
+Live bridge reports busy/idle/unknown and legacy lang=ja prompts return English.
+Unknown activity renders ? rather than falsely claiming idle. G2 check pending.
+Beta1.0.10 uploaded/promoted and channel verified (45,860 bytes).
+
+2026-11-02 user cancels six-row voice overlay; retain existing1.0.9 layout.
+No layout choice remains pending. User asks whether verbose tool/thinking text
+is already filtered to main response. Inspection: visibleMessage excludes tool
+records/internal analysis but explicitly retains assistant commentary alongside
+final_answer, plus unphased assistant messages. Terminal fallback uses heuristic
+role/tool markers and cannot reliably distinguish progress commentary from final
+answers. Thus current reader is not final-response-only. No filter code changed
+for this question; do not claim full main-response filtering already exists.
+
+2026-11-02 user leaves menu unchanged and explicitly declines app-managed Click
+page advance; Click stays no-op. Six-row voice overlay trial failed native checks:
+enlarged foreground image tiles cover chat but clearing leaves black regions;
+background tiles plus separate native text overlap unchanged chat. Brightness-only
+updates did not dim in simulator; sending a one-character partial update replaced
+the body and lost position. All experimental source changes reverted, ordinary
+1.0.9 build restored, simulator restored to localhost8787 demo. No new beta.
+Asked layout preference: retain current chat/small voice area or reserve six voice
+rows upfront (leaving about1–2 native chat rows). Await that answer before changing
+layout. Trial screenshots under .local/large-overlay-*, native-large-*, partial-*.
+
+2026-11-02 voice-border trial1.0.9: user authorizes bordered input overlay
+provided mounted chat never refreshes/resets behind it. Added two precreated
+280x64 image border tiles in reserved footer; capture/review toggles pixels only,
+never rebuilds or updates body. Border tiles behind voice text (tested: images
+above text masked it).59 tests/build pass; isolated native simulator fake audio
+review/cancel/send: no rebuild/body write, one complete fake send, chat text crop
+pixel-identical. Scrollbar alone changes as it fades. Normal polling resumes after
+successful send. Native chat still owns swipes; no optical-depth claim.
+Sequential contextual menus cannot auto-open via public API; replacement needs
+another Menu gesture and always includes system slots. No native scroll/End/
+Page Down command exists; click remains no-op pending a supported alternative.
+One worktree is sufficient because all changes touch shared reader controller.
+Beta1.0.9 uploaded/promoted and channel verified (47,673 bytes); G2 trial pending.
+
+2026-11-02 user confirms Filter by Agent works on G2 and includes Pi and
+Cursor alongside Claude/Codex. Dynamic provider discovery/filter behavior is
+hardware-confirmed. This does not verify near-field submenu depth or reading
+conversation content for those providers. Documentation only.
+
+2026-11-02 user confirms spacing issue fixed on G2: no more restartedor.
+Terminal row-boundary spacing repair is hardware-confirmed. Documentation only.
+
+2026-11-02 user confirms phone listing showed1.0.6 and has now updated to1.0.8.
+Phone update-availability report resolved by user confirmation. This does not
+explain the historical CLI tester-roster Invited status. No new build needed.
+
+2026-11-02 user confirms menu label Filter by Agent on physical G2.
+Label verification complete; this does not verify a near-field filter submenu.
+
+2026-11-02 further beta1.0.8 G2 confirmation: Braille spinner is visible,
+thinking/pondering labels animate, dots cycle . / .. / ..., and response timer
+is present. This verifies rendering/animation and timer visibility; exact
+five-second cadence and numerical timer accuracy were not explicitly checked.
+Documentation only; no new build needed.
+
+2026-11-02 user verifies beta1.0.8 on physical G2: session click does nothing,
+frame and divider are present, slash appears before Waiting input, and
+[Tap & hold to input] is visible. These four checks are hardware-confirmed.
+Spinner/timing, provider duration, filter rename and voice flow are not newly
+verified by this report. Documentation only; no new build needed.
+
+2026-11-02 reader1.0.8 supersedes click controls: session click does nothing,
+including numbered terminal choices; removed Resume/Earlier/Later/Back menu.
+Voice review click-to-send remains. Idle slash is native text rather than an
+image. Frame/divider now borderColor15 (SDK white), width2; previous level1
+was too dim on G2. Menu/page renamed Filter by Agent.58 tests/build pass;
+native simulator shows slash/bright frame/divider and click leaves identical
+pixels. Beta1.0.8 uploaded/promoted and channel verified (47,455 bytes).
+G2 check pending. See docs/session-reader.md.
+
+2026-11-02 reader1.0.7: solid frame/divider, compact / user and > assistant
+turns, tools/reasoning excluded. Bottom status has Gray8 Braille spinner (native
+simulator font omits Braille), five-second word rotation and 500ms dots. Hint is
+rasterized right-aligned; elapsed duration immediately precedes it, sourced only
+from Codex's actual Working status line via activity.elapsedSeconds, never a UI
+clock. Missing/unsupported duration stays hidden; cleared when not working.
+62 tests/build/doctor pass; official native simulator screenshots show spinner,
+word changes and stable13m32s fixture timer with unchanged chat pixels. Live
+selected session activity returned working/1282 seconds. Bottom review/native
+scroll preserved; no agent input or Claude tests. See docs/session-reader.md.
+Beta1.0.7 uploaded/promoted and channel verified (47,887 bytes). Physical G2
+validation remains pending. Filter submenu depth remains unresolved.
+
+2026-11-02 G2 confirms beta1.0.6 Display off/View options/Brightness/Close all
+present; simulator-only missing system rows is not a G2 regression. User asks
+rename Filter Agents and native near-field filter submenu. Rename prepared in
+source/tests;56 tests/build pass. Latest SDK0.0.16 has first-level actions only,
+closes popup on selection, no submenu/open-menu/optical-depth API. Asked choice:
+put agent choices directly in native Menu, or retain renamed normal-distance
+filter page. No new beta uploaded while that design choice is pending.
+
+2026-11-02 beta1.0.6: sessions-list contextual menu adds View options >;
+session reader has system-only menu. Provider filter persists (All Sessions,
+Claude, Codex plus providers in current local sessions); selected label has ✓.
+Native OS owns Display off, Brightness and Close, including order/close wording;
+SDK cannot set exact close toast. App manifest/portal display name now Orca Glass.
+56 tests/build/doctor pass; simulator verified menu action/filter and removal
+inside a reader. Simulator omits OS slots; G2 brightness/off/close/glyph checks
+remain pending. No app-owned scrolling, fake display-off, or provider launch.
+
+2026-11-02 latest user ruling: retain smooth native scrolling; reject app-owned
+line scrolling; remove separate review screen and restore bottom-panel review.
+Beta1.0.5 implements that rollback plus fixed status payload (no layout fields
+in textContainerUpgrade) and initial activity fetch. Simulator visually verified
+Working/Waiting/live reply; reader pixels identical through record/review/cancel/
+send, no rebuild/body writes in native log.50 tests/build/doctor pass; beta1.0.5
+uploaded/promoted. G2 retest pending. Draft swipes are not separately focused;
+do not claim they are. This supersedes candidate/review rulings below.
+
+2026-11-02 user rejected beta1.0.4 review rebuild/chat reset and reported
+Status unavailable on G2. Candidate1.0.5 restores bottom-panel review and removes
+the full-page fallback; initial activity is fetched before reader rendering.
+Do not upload/promote another beta before simulator interaction checks. Automated
+simulator launch was rejected (blocked by policy); user asked to run npm run
+sim:check. scripts/simulator-fixture.mjs uses real SDK/rendering with fake
+sessions/audio. Native chat movement during bottom-panel review remains
+unverified; SDK cannot switch isEventCapture via textContainerUpgrade. See
+docs/simulator-check.md. Prior1.0.4 no-rebuild exception below is revoked.
+
+2026-11-02 beta1.0.4 supersedes prior no-rebuild review constraint: after hold
+release, a dedicated review page owns scrolling through the full transcript,
+click sends once/double cancels. Returning rebuilds the selected chat block;
+native pixel scroll position cannot be restored. Saved-history source loss now
+falls back to live screen, and rejected live uploads retry without marking text
+displayed. 50 tests/build/doctor pass; beta1.0.4 channel verified. G2 retest pending.
+
+2026-11-02 beta1.0.3/1.0.4: reader's reserved bottom voice area shows Working…,
+Waiting for input, Needs attention or Status unavailable using exact-pane Orca
+activity, not the mutable terminal title. Status polls while reader text is
+paused; capture/review owns the panel, then status resumes without chat rebuild.
+Cancel retains paused text. 47 tests/build/doctor pass; live endpoint verified
+working and waiting; beta channel1.0.3 verified. Phone/G2 retest pending.
+
+2026-11-02: user requested removal of the Codex-only existing-session filter.
+List/read/history/reply now accept all connected non-orphaned local terminals,
+including OpenCode child workers. This authorizes user-directed existing-session
+access across providers; it does not authorize agent-run Claude tests or launches.
+New-session creation and the separate native AI router remain Codex-only.
+Saved Codex transcript identity checks remain; other providers use terminal text.
+
+2026-11-01 live replies after Send: successful voice submission now restarts
+reader polling in place, using the original saved-history/terminal source. No
+page rebuild is needed to dismiss the voice area. Cancel leaves reading paused.
+Scrolling pauses updates again. This supersedes the earlier requirement to choose
+Resume latest output after every send. 36 tests/build pass; hardware retest pending.
+
+2026-11-01 hardware confirmed foreground text is transparent and overlaps the
+chat. Replaced overlapping layout with a reserved bottom quarter: voice area
+x0/y216/576x72, reader x0/y40/576x168, 8px gap. Chat remains mounted through
+record/review/dismiss. The bottom quarter stays reserved when empty; this is not
+an opaque popup. 36 mocked tests/build pass; hardware layout retest pending.
+
+2026-11-01 foreground-panel regression: Eugene reported hold did nothing.
+Exact native cause is unconfirmed. Initialize the panel with a dimmed space
+instead of an empty string, show/hide with textColor 4/0, and fall back to the
+standard recording screen if a panel update rejects. Hold/release prioritization
+now checks all event envelopes; phone Status reports hold and recording stages.
+36 mocked tests/build pass. Hardware retest pending; fallback can reset reader
+position. No ticket submitted and no provider inference or Claude tests.
+
+2026-11-01 voice foreground panel: reader pages pre-create a blank 288x144
+text container at zOrderIndex 2 above the persistent chat. Hold/captions/review
+update only that container; Send/Cancel clears its text without rebuilding or
+rewriting the reader. Polling remains paused until Resume latest output. Hardware
+must confirm empty-container transparency, overlapping text appearance, and
+scroll retention. No optical depth control is claimed. No ticket submitted.
+
+2026-11-01 latest voice ruling: release finishes transcription and displays the
+text with Click=send / Double=cancel. No automatic submission. Draft remains
+cancellable on system exit and sends at most once. User explicitly said not to
+submit any SDK ticket. Native Terminal visibly auto-scrolls from top to bottom,
+but installed SDK 0.0.16/public reference exposes no command to reproduce that;
+auto-scroll remains unimplemented. Keep the working native reader intact.
+
+2026-11-01 hardware correction: Eugene received "Glasses could not load the
+selected text" with the 2,000-byte reader. Restored the known-working 900-byte
+budget, keeping intact blocks, end-aligned latest text, and no replacement on
+scroll gestures. Larger update support on this device is unverified. This
+supersedes the size in the entry below. Same URL/QR; hardware retest pending.
+
+2026-11-01 latest reader revision supersedes bottom-first windows and automatic
+section switching below. Eugene rejected five-line chunks. Reader now sends intact
+blocks up to 2,000 UTF-8 bytes via empty-page + textContainerUpgrade when needed.
+Blocks fill from the end so latest is not a short remainder. Scroll events only
+pause polling; firmware owns movement. Earlier/Later controls switch full blocks.
+Native Even Terminal host returns up to ten whole messages but its native mobile
+renderer is not in the installed Windows package. Matching its full history span
+is not achieved. Hardware retest pending; existing QR/runtime unchanged.
+
+2026-11-01 approved UI: hold directly from chat starts voice regardless of old
+recording-mode preference; release sends, double-click cancels. Single click opens
+only Resume latest output / Earlier text / Later text / Back to conversation, or
+actual numbered choices. Upward navigation temporarily shows the bottom six-row
+window of the previous section first, then traverses its remaining windows. No
+native scroll-position API is claimed. Native Even Terminal was also restarted
+at Eugene's request through the existing pc-settings proxy launcher; see
+docs/native-terminal.md for verified runtime facts.
+
+2026-11-01 history update: bridge/conversation.mjs reads Orca's profile-state.db
+read-only and uses the exact recorded pane/incarnation/Codex session association to
+load saved user/assistant messages. No folder/newest-file guessing. This session
+returned 163 saved messages versus a terminal screen. Missing associations fall
+back to the terminal buffer. Text boundary events now load adjacent sections;
+hardware smoothness at section transitions is pending. See docs/voice-input.md.
+
+2026-11-01 current ruling (supersedes older runtime notes below): Eugene rejected
+the separate native Even AI spoken-navigation router. Keep the custom visual UI.
+Warm local Whisper with incremental previews and firmware overflow scrolling are
+implemented; hardware verification remains pending. Hold release sends final text
+once; tap mode retains review. See docs/voice-input.md.
+
+Read TODOS.md and docs/native-terminal.md before continuing setup. The active
+route is official Even Terminal over Tailscale, with Codex as default. Its
+provider default does not prohibit a client from selecting another provider.
+The user chose to develop the custom Orca bridge on 2026-10-31, with sentences as
+primary input and exact choices only for explicit menus. Reuse upstream code.
+Public Even Hub SDK exposes PCM, not native transcription; reuse the upstream
+Whisper flow with Windows support. See docs/voice-input.md for verified scope.
+The experimental fork uses a local Node bridge and an HTTPS Cloudflare Quick Tunnel;
+that runtime was started for hardware testing on 2026-11-01. Local/HTTPS checks
+passed; Eugene confirmed G2 display, tap/hold capture and correct local transcription.
+See docs/windows-android.md and .local/custom.pid. Native Even AI echo was also
+confirmed; its endpoint now runs in Codex-routing mode after explicit voice target
+selection. See docs/native-ai-voice.md. Native Codex send awaits hardware verification.
+Direct Even WebView-to-Orca mobile protocol transport is not implemented.
+Do not claim phone or glasses verification from desktop tests or mock menus.
+
+Use `npm test`, `npm --prefix app run build`, and `npm run doctor` for local checks.
+Pairing tokens, local runtime state, and QR files stay untracked. Stage explicit
+paths only. No public marketplace publication without a user request.
