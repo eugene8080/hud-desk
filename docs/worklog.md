@@ -16,6 +16,25 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-02 UTC beta 1.0.156: worker sort-options (a9b6ba8 + 047cce3, merged 358a995; dispatch ctx_e4bf6d232b7b).
+Messaging 'Unread first': GET /api/chat/list ?sort=recent|unread (anything else 400), sorted before paging (unread
+chats newest first, then read chats newest first; during the first partial scan the page waits for more than `end`
+unread matches or the 3 s cold wait), capabilities.chatSort; glasses Filter by Network row 'Sort: [Recent] Unread
+first' (the page still opens on Done), phone Networks card; saved 'chat-sort' shared by glasses and phone; both Send to
+a chat pickers follow it (the phone picker still lists every network). Coding 'Agent activity': Orca's rule read
+read-only from its renderer bundle (Orca 1.4: ui.sortBy 'smart', "Agents that need attention, then most recent
+activity"; per workspace class 1 blocked/waiting, 2 done not cancelled within 30 min, 3 working, 4 stale, 5 rest;
+hook status fresh within 30 min), quoted in bridge/activity.mjs; the bridge adds needsYouAt / finishedAt from `orca
+worktree ps` (capabilities.codingSort); app/src/sort.ts orders needs you > finished and unread ('/') > working >
+rest, ties by class time then lastOutputAt; differs from Orca: sessions not workspaces, a read finished session drops,
+no stale class, no title-only permission prompts, plain CLI/Hermes have no hook status. Long-press menu row id 1005
+'Sort:' before Font, a Filter by Agent row, phone Filters card; saved 'coding-sort'; the selected session stays
+selected after a re-sort. Under Unread first an opened chat moves into the read block and the cursor keeps its row
+number (it lands on the next chat). Coordinator read the bridge diff, the report and renders (German Native coding
+list in activity order, chat filter, long-press menu; phone 360 px Filters card). Worker: npm test 855 tests, 851
+pass, 3 skipped, supervisor backoff test flaky under load only. NOT done: bridge restart (ask); Eugene's G2 and phone
+check; strings are agent translations.
+
 2026-12-02 UTC store description direction (Eugene): "I feel like it should be more exciting. on the entire store that
 has all five modules and from what I can tell it's probably the best terminal best email reader best chat app" and "we
 have the entire website they can go to the website for our additional features this is just a description to get them

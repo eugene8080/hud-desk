@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-02. Current beta: **1.0.155**. Public: **1.0.145**.
+Updated: 2026-12-02. Current beta: **1.0.156**. Public: **1.0.145**.
 
 Open this file when you update a release in Even Hub:
 
@@ -293,6 +293,10 @@ Rule for every agent: each beta release updates this file in the release commit:
   links as words and address, no pictures), up to each chat app's message length; a longer article
   goes as a .txt file with the title and link; the glasses review shows the first lines and how many
   characters follow, the phone review the whole message.
+  1.0.156: sort choices, one saved setting for the glasses and the phone: Messaging 'Unread first' (on
+  Filter by Network and the phone's Networks card; the bridge sorts before paging) and Coding 'Agent
+  activity' (sessions waiting for you, then finished ones you have not read, then working ones, then the
+  rest; on the long-press menu, Filter by Agent and the phone's Filters card).
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -422,5 +426,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Mensajes (Beeper: WhatsApp, Signa
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.155: Send to a chat now sends a web article's text, not only its link, so friends can read a paywalled article. A very long article goes as a text file. Needs the updated bridge.
+1.0.156: Sort Messaging with unread chats first, and Coding by agent activity: sessions waiting for you, then finished ones you have not read, then working ones. On the glasses and the phone. Needs the updated bridge.
 <!-- whatsnew:end -->

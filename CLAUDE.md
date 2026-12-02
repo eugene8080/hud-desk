@@ -80,13 +80,12 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-02 UTC from the newest worklog entries:
-- Releases: public v1.0.145 on Even Hub (approved 2026-12-02) and GitHub release v1.0.145; beta 1.0.155. When Even Hub
+- Releases: public v1.0.145 on Even Hub (approved 2026-12-02) and GitHub release v1.0.145; beta 1.0.156. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
   npm run bridge:restart or Eugene's desktop shortcut (each restart still needs his approval).
-- Worker running: sort-options (dispatch ctx_e4bf6d232b7b): Messaging 'Unread first' and Coding 'Agent activity'
-  sort on the glasses and the phone. 1.0.155 article text confirmed working by Eugene.
+- No worker running. 1.0.156 (Messaging Unread first, Coding Agent activity) needs a bridge restart (ask Eugene).
 - Waiting on Eugene (each NOT done in its entry): G2 checks of 1.0.152 and of the Coding reflow (Terminus/Scientifica); his first live Gmail sign-in
   (`npm run mail:connect`); Yahoo (no app password: his 2-step verification is off). Outlook/Microsoft: skipped for
   now (Eugene, 2026-12-01). Older betas' open checks: see their entries.
