@@ -76,6 +76,20 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-02 UTC GitHub release v1.0.145 PUBLISHED (Eugene chose 'Testers + public releases'): tag v1.0.145 at
+6172951 (the 1.0.145 release commit), marked Latest (google-client no longer Latest), asset hud-desk-1.0.145.ehpk = the
+exact uploaded package (482,433 B, sha256 7a31af97...a635; the public download re-hashed equal). A rebuild of 6172951 is
+not byte-identical (CRLF checkout 482,276 B, LF 481,702 B; the packer is deterministic, so the Nov 30 working files
+differed, likely line endings); its 5 dist files scanned clean (only match: the bridge-address placeholder). The first
+create hit a proxy drop (127.0.0.1:18889 refused; the ssh proxy was back seconds later) and left a draft; the asset was
+uploaded to it and it was published. README: public 1.0.145, beta 1.0.153, Testing group via quietsignal.apps@gmail.com
+(Even account email), a release per public version (06a59e1). Rule from here: when Even Hub approves a public version,
+publish GitHub release v<version> with the uploaded .ehpk and its notes; betas stay off GitHub.
+Eugene's Reader folder moved (his request): %OneDrive%\Documents Personal\HUD Desk Reader through POST
+/api/reader/settings (created, watching, source phone; no restart); exports default to %OneDrive%\Documents
+Personal\HUD Desk exports next to it (GET /api/reader/exports source default). His one saved export (.md, 10,499 B)
+moved there from the old exports folder; the old Reader and exports folders are empty and left in place.
+
 2026-12-02 UTC PUBLIC: Even Hub approved v1.0.145 (Eugene's portal screenshot: 'Your project is Live', current version
 v1.0.145 Public, uploaded Nov 30; listing views 565, installs all time 56, current 44, weekly active users 7, weekly
 return 14.29 %, median use 1.17 min/user/week, likes 2, 152 versions). Beta is 1.0.153. Eugene asked about GitHub
