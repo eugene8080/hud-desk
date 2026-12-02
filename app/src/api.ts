@@ -195,7 +195,12 @@ export type ReaderItem = { id: string; title: string; kind: ReaderKind; source: 
   versions?: number };
 // Eight items a page, newest added first; unread = documents never opened.
 export type ReaderList = { ok?: boolean; items: ReaderItem[]; hasMore: boolean; size?: number; total: number; unread: number };
-export type ReaderDocument = { ok?: boolean; id: string; title: string; text: string; engine: ReaderEngine | null; position: number; kind: ReaderKind };
+// url (2026-12-01): a web article's address (bridges before then do not send it).
+export type ReaderDocument = { ok?: boolean; id: string; title: string; text: string; engine: ReaderEngine | null; position: number; kind: ReaderKind; url?: string };
+// Save on the PC (2026-12-01; capabilities.readerExport): the export folder and where the choice came from.
+export type ReaderExportFolder = { path: string; source: 'phone' | 'config' | 'default'; exists: boolean };
+export type ReaderExportSettings = { ok?: boolean; folder: ReaderExportFolder };
+export type ReaderExported = { ok: boolean; path: string; name: string; folder: string };
 // marker: a configured Marker that runs; claude/codex: the CLI the bridge found on the PC.
 export type ReaderEngines = { text: boolean; marker: boolean; claude: boolean; codex: boolean };
 // A file added to the Reader (2026-11-30): its document, new or (existing: true) the one it already was.
@@ -216,7 +221,7 @@ export type ReaderSettings = { ok?: boolean; pdfEngine: ReaderPdfSetting; option
   folder?: ReaderFolder; accepted?: string[] };
 
 export const api = {
-  capabilities: () => call<{ voice: boolean; modules?: string[]; ai?: AiEngineId[]; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }> }>('GET', '/api/capabilities'),
+  capabilities: () => call<{ voice: boolean; modules?: string[]; ai?: AiEngineId[]; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }> }>('GET', '/api/capabilities'),
   ai: {
     engines: () => call<{ engines: AiEngine[] }>('GET', '/api/ai/engines'),
     settings: () => call<AiSettings>('GET', '/api/ai/settings'),
@@ -263,6 +268,12 @@ export const api = {
     settings: () => call<ReaderSettings>('GET', '/api/reader/settings'),
     setSettings: (pdfEngine: ReaderPdfSetting) => call<ReaderSettings>('POST', '/api/reader/settings', { pdfEngine }, 15000),
     setFolder: (folder: string, create: boolean) => call<ReaderSettings>('POST', '/api/reader/settings', { folder, create }, 20000),
+    // Save on the PC (2026-12-01; capabilities.readerExport): a Reader document's shared text as <name>.md,
+    // the glasses picture as <name>.png, in the export folder (never inside the Reader folder).
+    exports: () => call<ReaderExportSettings>('GET', '/api/reader/exports'),
+    setExportFolder: (folder: string | null, create = false) => call<ReaderExportSettings>('POST', '/api/reader/exports', { folder, create }, 20000),
+    exportText: (name: string, text: string) => call<ReaderExported>('POST', '/api/reader/export', { name, text }, 30000),
+    exportImage: (name: string, png: Uint8Array) => call<ReaderExported>('POST', `/api/reader/export-image?${new URLSearchParams({ name })}`, png, 30000),
   },
   chat: {
     networks: () => call<string[]>('GET', '/api/chat/networks'),

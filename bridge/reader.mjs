@@ -14,6 +14,7 @@ import { assertPublicUrl, fetchPublic } from './remote-image.mjs';
 import { decodeHtml, decodeText, hostOf, MAX_HTML_BYTES, TINY_ARTICLE, titleFromText } from './reader-markdown.mjs';
 import { runInWorker } from './reader-worker.mjs';
 import { createEngines } from './reader-engines.mjs';
+import { createExports } from './reader-export.mjs';
 import { ACCEPTED, availableReaderRoot, defaultReaderFolder, inside, kindOf, MAX_FILE_BYTES, moveToTrash, readerFolderSuggestions, readFolderFile, scanFolder, TrashError } from './reader-folder.mjs';
 import { FolderError, validateReaderFolder } from './reader-folder-settings.mjs';
 import { bookmarkletCode, bookmarkletOrigin, createPageKey, MAX_PAGE_HTML_BYTES } from './reader-page.mjs';
@@ -85,6 +86,8 @@ function bounded(value, fallback, min, max) {
 //   cloudProxy         the proxy for Claude and Codex runs: an http(s) URL, or false for direct;
 //                      absent: Claude Code's settings.json env proxy (bridge/reader-engines.mjs)
 //   scanSeconds        the folder's backstop scan, 10..3600 (default 60)
+//   exportFolder       absolute folder for 'Save on the PC' (bridge/reader-export.mjs); default
+//                      'HUD Desk exports' next to the Reader folder. Never inside the Reader folder.
 export function readReaderConfig(input) {
   if (input === false || input?.enabled === false) return null;
   const value = input && typeof input === 'object' ? input : {};
@@ -100,6 +103,7 @@ export function readReaderConfig(input) {
     // undefined: not set (the Claude Code settings' proxy); false: direct; anything else is checked as a URL.
     cloudProxy: value.cloudProxy === undefined ? undefined : value.cloudProxy === false ? false : String(value.cloudProxy),
     scanSeconds: bounded(value.scanSeconds, 60, 10, 3600),
+    exportFolder: path(value.exportFolder),
   };
 }
 
@@ -232,6 +236,10 @@ export function createReader(input, options = {}) {
   let folderRoot = null, folderCount = 0, switchingFolder = false;
   let suggestions;
   let watcher = null, scanTimer = null, soonTimer = null, scanning = null, started = false, closed = false;
+  // 'Save on the PC' (2026-12-01; bridge/reader-export.mjs): never inside the folder this Reader watches.
+  const exporter = createExports({ dir, readerFolder: () => folderRoot, configured: options.exportFolder ?? settings.exportFolder,
+    repo: ROOT, folderContext: options.folderContext, log, ...(options.validateExport && { validate: options.validateExport }),
+    fail: (code, status, folderIssue) => Object.assign(new ReaderError(code, status), folderIssue ? { folderIssue } : {}) });
 
   // ---- Index and text files ----------------------------------------------------------------------
 
@@ -1112,8 +1120,9 @@ export function createReader(input, options = {}) {
       await load();
       const record = visible(q.get('id'));
       if (record.status === 'converting') throw new ReaderError('converting', 409);
+      // url (2026-12-01): a web article's address, for the source line of a shared copy.
       return { ok: true, id: record.id, title: record.title, text: await readText(record.id), engine: record.engine ?? null,
-        position: record.position, kind: record.kind };
+        position: record.position, kind: record.kind, ...(record.source === 'link' && typeof record.url === 'string' && { url: record.url }) };
     },
     'POST /api/reader/add': async (_q, body) => {
       await load();
@@ -1268,6 +1277,8 @@ export function createReader(input, options = {}) {
       log(`remove id=${record.id}`);
       return { ok: true };
     },
+    // Save on the PC (2026-12-01): the export folder, a document's text, the glasses picture.
+    ...Object.fromEntries(Object.entries(exporter.routes).map(([key, route]) => [key, async (q, body) => { await load(); return route(q, body); }])),
   };
 
   return {

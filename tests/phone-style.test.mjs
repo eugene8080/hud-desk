@@ -382,6 +382,48 @@ test('Reader document actions: one row, wrapping once at most, at 360 and 412 px
   console.log(JSON.stringify(report));
 });
 
+// Sharing (2026-12-01): the buttons of a document's share panel (in the card), of the glasses picture's sheet
+// (a bottom sheet, 16 px padding) and of the export folder (Settings > Reader), at --s2 with 16 px padding each
+// side and 8 px gaps: two lines at most at 360 px, in every language; the title line of a document keeps at least
+// 120 px beside its Share and Delete icons (44 px each, 8 px gaps). Widths at HD Mono advances.
+test('sharing controls fit at 360 and 412 px in all nine languages', () => {
+  const roboto = JSON.parse(readFileSync(new URL('./fixtures/roboto-advances.json', import.meta.url), 'utf8'));
+  const chars = hdMonoChars();
+  const button = label => Math.max(44, monoWidth(label, 14.5, chars, roboto) + 2 * 16);
+  const lines = (items, inner) => {
+    let count = 1, used = 0;
+    for (const width of items) {
+      if (width > inner) return Infinity;
+      if (used && used + 8 + width > inner) { count++; used = width; } else used += (used ? 8 : 0) + width;
+    }
+    return count;
+  };
+  assert.match(css, /\.doc-head \.doc-share \{ margin: 0; padding: 0;/);
+  assert.match(body, /<button type="button" id="glasses-share" class="icon-btn"/);
+  const rows = [];
+  for (const viewport of [360, 412]) {
+    const card = viewport - 2 * 12 - 2 * 12;
+    const sheet = Math.min(viewport, 520) - 2 * 16;
+    for (const lang of i18n.LANGS) {
+      const d = i18n.dictionaryFor(lang);
+      const cases = [
+        ['share panel', [button(d.shareButton), button(d.shareSavePc), button(d.shareClose)], card],
+        ['copy panel', [button(d.shareCopyButton), button(d.shareSavePc), button(d.shareClose)], card],
+        ['picture sheet', [button(d.shareButton), button(d.shareSavePc), button(d.shareClose)], sheet],
+        ['export folder', [button(d.readerFolderChange), button(d.exportFolderDefault)], card],
+        ['export form', [button(d.cancel), button(d.readerFolderSave)], card],
+      ];
+      for (const [name, items, inner] of cases) {
+        const n = lines(items, inner);
+        rows.push(`${viewport} ${lang.padEnd(8)} ${name.padEnd(14)} ${n}`);
+        assert.ok(n <= 2, `${lang} ${name} at ${viewport} px: ${n} lines`);
+      }
+    }
+    assert.ok(card - 2 * 44 - 2 * 8 >= 120, 'room for a document title beside Share and Delete');
+  }
+  console.log(rows.filter(r => r.startsWith('360')).join('\n'));
+});
+
 // The glasses' list page as a card and the collapsible titles (Eugene, 2026-12-01). Widths at HD Mono advances
 // (titles at --card-title 17.5 px, chips and the right column at --s1 12 px; CJK and Hangul 1 em).
 test('list cards and collapsible titles fit at 360 and 412 px in all nine languages; rows shorten instead of overflowing', () => {

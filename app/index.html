@@ -348,8 +348,10 @@
       /* What the glasses show (glasses-strip.ts): green light over a scene, as in the lab. --scrim darkens the
          scene enough that the green keeps 4.5:1 on its brightest part. */
       .lens { margin: 0 0 var(--gap); padding: 8px; background: var(--surface); border-radius: var(--r); }
-      .lens-bar { display: flex; justify-content: space-between; gap: 8px; margin: 0 4px 8px; font-size: var(--s1); color: var(--muted); }
-      .lens-bar b { color: var(--text); font-weight: 600; }
+      .lens-bar { display: flex; align-items: center; gap: 8px; margin: 0 0 8px 4px; font-size: var(--s1); color: var(--muted); }
+      .lens-bar > span { flex: 1 1 auto; min-width: 0; }
+      .lens-bar b { flex: none; color: var(--text); font-weight: 600; }
+      .lens-bar .icon-btn { flex: none; }
       .lens-view { position: relative; overflow: hidden; aspect-ratio: 2 / 1; border-radius: max(0px, calc(var(--r) - 8px)); background: #15171a center / cover no-repeat; }
       .lens[data-scene="office"] .lens-view { background-image: url("./src/scenes/office.svg"); }
       .lens[data-scene="cafe"] .lens-view { background-image: url("./src/scenes/cafe.svg"); }
@@ -372,6 +374,20 @@
       #ai-recent-list .row-v { flex: none; max-width: none; }
       #ai-recent-list .ai-chat-confirm { display: block; padding: 8px 0; }
       #ai-recent-list .ai-chat-title { overflow-wrap: anywhere; }
+
+      /* ---- Sharing (2026-12-01): a Reader document's share panel in its row, the glasses picture's sheet, the
+         export folder in Settings > Reader. A warning in the warning colour; a saved path as a lens chip. */
+      .doc-head .doc-share { margin: 0; padding: 0; background: var(--surface); }
+      .share-panel { margin-top: 8px; padding: 8px 0 0; border-top: 1px dashed var(--line); }
+      .share-panel .check { padding: 0; }
+      .share-panel .btns, .shot-sheet .btns { margin-top: 8px; }
+      .share-box { margin-top: 8px; font-family: var(--font-value); font-size: var(--s1); }
+      .share-warn { color: var(--warn-text); }
+      .shot-image { display: block; width: 100%; height: auto; margin-top: 8px; border-radius: var(--r-ctl); background: #111316; -webkit-touch-callout: default; user-select: auto; }
+      .shot-sheet { overflow-y: auto; }
+      #export-folder .folder-path-row { margin-top: 4px; }
+      #mail-signature-row { margin-top: 8px; border-top: 1px solid var(--line); }
+      #export-form .btns { margin-top: 8px; }
 
       /* ---- Collapsible cards (2026-12-01): the title is a button with the 20 px chevron, turned down while
          open (as the connection row); a lens chip after it carries a value the glasses show (row 0's range). */
@@ -462,7 +478,7 @@
            since 2026-12-01: glasses-mirror.ts copies every page the glasses accept, glasses-strip.ts draws it).
            Settings > Glasses preview turns it off and picks the scene. -->
       <figure class="lens" id="glasses-strip" data-scene="office">
-        <figcaption class="lens-bar"><span data-i18n="glassesStripTitle">On your glasses</span><b id="glasses-strip-kind"></b></figcaption>
+        <figcaption class="lens-bar"><span data-i18n="glassesStripTitle">On your glasses</span><b id="glasses-strip-kind"></b><button type="button" id="glasses-share" class="icon-btn" aria-label="Share what your glasses see" data-i18n-aria="shotTitle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg></button></figcaption>
         <div class="lens-view"><canvas id="glasses-canvas" width="576" height="288" role="img" aria-label="What the glasses show now"></canvas></div>
       </figure>
       <nav class="mods" id="module-switch" aria-label="Module" data-i18n-aria="moduleSelect" hidden></nav>
@@ -647,6 +663,10 @@
         <h4 id="mail-accounts-title" data-i18n="mailAccountsTitle">Email accounts</h4>
         <div id="mail-accounts-list"></div>
         <p class="note" id="mail-accounts-note" data-i18n="mailAccountsNote">The glasses show the chosen mailbox; switch it here or on the glasses.</p>
+        <!-- Optional signature (Eugene, 2026-12-01): off by default; put into the draft at review, so it shows
+             on the glasses' review screen before sending (main.ts composeReview). -->
+        <label class="check" id="mail-signature-row"><input type="checkbox" role="switch" id="mail-signature"><span data-i18n="mailSignatureLabel">Sign mail written on the glasses</span></label>
+        <p class="note" id="mail-signature-note"></p>
         <details>
           <summary class="row" data-i18n="mailAddTitle">Add a mailbox</summary>
           <label class="row">
@@ -685,6 +705,31 @@
           <p id="pdf-engine-note" class="note"></p>
           <p id="pdf-engine-route" class="note" hidden></p>
           <p id="pdf-engine-status" class="muted" role="status"></p>
+        </div>
+        <!-- Save on the PC (2026-12-01; bridge/reader-export.mjs): where shared documents and glasses pictures go.
+             Never inside the Reader folder (the Reader would import them). -->
+        <div id="export-folder" class="reader-folder" hidden>
+          <p class="note" data-i18n="exportFolderLabel">Save on the PC puts files in:</p>
+          <div class="folder-path-row">
+            <code class="chip folder-path" id="export-path" dir="ltr"></code>
+            <button type="button" class="sec" id="export-copy" data-i18n="readerFolderCopy">Copy</button>
+          </div>
+          <p class="note" id="export-state"></p>
+          <div class="btns">
+            <button type="button" class="sec" id="export-change" data-i18n="readerFolderChange">Change folder</button>
+            <button type="button" class="sec" id="export-default" data-i18n="exportFolderDefault" hidden>Use the default</button>
+          </div>
+          <form id="export-form" hidden>
+            <label for="export-input" data-i18n="readerFolderPath">Full path on your PC</label>
+            <input type="text" id="export-input" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="export-error">
+            <label class="check"><input type="checkbox" id="export-create"> <span data-i18n="readerFolderCreate">Create the folder if it does not exist</span></label>
+            <p id="export-error" class="note folder-error" role="alert"></p>
+            <div class="btns">
+              <button type="button" class="sec" id="export-cancel" data-i18n="cancel">Cancel</button>
+              <button type="submit" id="export-save" data-i18n="readerFolderSave">Save</button>
+            </div>
+          </form>
+          <p class="note" id="export-status" role="status"></p>
         </div>
         <details id="send-pages" hidden>
           <summary data-i18n="readerSendTitle">Send pages from Chrome</summary>
@@ -741,6 +786,7 @@
         <details>
           <summary data-i18n="diagTitle">Diagnostics</summary>
           <p id="menu-layout" aria-live="polite"></p>
+          <p id="share-diag" class="note"></p>
           <label data-i18n="diagLabel"></label>
           <pre id="diag">…</pre>
         </details>
@@ -778,6 +824,25 @@
           <button type="submit" id="reader-folder-save" data-i18n="readerFolderSave">Save</button>
         </div>
       </form>
+    </dialog>
+    <!-- Share what my glasses see (2026-12-01; glasses-shot.ts): the picture, a one-line warning when the glasses
+         show mail, chats or session text, then Share (the phone's share sheet), Save on the PC, Close. Where
+         the WebView cannot share files, a long-press on the picture may save it (unverified in the Even app). -->
+    <dialog id="shot-sheet" class="folder-sheet shot-sheet" aria-labelledby="shot-title">
+      <h4 id="shot-title" data-i18n="shotTitle">Share what your glasses see</h4>
+      <img id="shot-image" class="shot-image" alt="" width="1152" height="576">
+      <p id="shot-private" class="note share-warn" data-i18n="shotPrivate" hidden>This screen may show private mail, chats or session text.</p>
+      <p id="shot-hold" class="note" data-i18n="shotHold" hidden>Long-press the picture to save it.</p>
+      <div class="btns">
+        <button type="button" id="shot-share" data-i18n="shareButton">Share…</button>
+        <button type="button" class="sec" id="shot-save" data-i18n="shareSavePc" hidden>Save on the PC</button>
+        <button type="button" class="sec" id="shot-close" data-i18n="shareClose">Close</button>
+      </div>
+      <p id="shot-status" class="note" role="status"></p>
+      <div class="folder-path-row" id="shot-saved" hidden>
+        <code class="chip folder-path" id="shot-saved-path" dir="ltr"></code>
+        <button type="button" class="sec" id="shot-saved-copy" data-i18n="readerFolderCopy">Copy</button>
+      </div>
     </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>

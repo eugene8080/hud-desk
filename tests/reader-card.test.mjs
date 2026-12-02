@@ -33,6 +33,7 @@ function phoneModule(document, timers, fakeApi = {}, navigator = {}) {
     './reader-module': load('reader-module.ts', { TextEncoder, require: name => ({ './i18n': i18n, './api': api, './chat': chat, './session-list': list })[name] }),
     './reader-send': load('reader-send.ts', { document, navigator: {}, require: () => i18n }),
     './reader-folder': load('reader-folder.ts', { document, navigator, require: () => i18n }),
+    './share': load('share.ts', { require: () => i18n }),
     './ai-chat': load('ai-chat.ts', { require: () => i18n }),
     './pick-rows': load('pick-rows.ts', { document }),
   };

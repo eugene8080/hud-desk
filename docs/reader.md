@@ -509,6 +509,49 @@ host (and its original's host for a snapshot), never the path's query or any tex
 - The list pages 8 documents, newest added first.
 - No pictures in documents; link addresses are dropped.
 
+## Sharing: a document, the glasses picture, the mail signature (2026-12-01)
+
+Eugene chose sharing without a server (TODOS.md 'Sharing, chosen by Eugene'): the user picks what leaves the
+phone, through the phone's own share sheet, a copy, or a file on the PC. Nothing is uploaded by HUD Desk.
+
+- **A Reader document** (phone, Home > Reader > Documents): a share icon on the title line opens a panel in
+  the row: *Add the HUD Desk line at the end* (on by default; the phone remembers it,
+  `phone-share-footer`), **Share…**, **Save on the PC**, **Close**. The shared text is Markdown: `# title`
+  (unless the text starts with it), `Source: <url>` for a web article (`GET /api/reader/doc` answers `url`
+  for link documents), the text, then `---` and *Converted on Even G2 with HUD Desk · https://eugene8080.github.io/hud-desk/*
+  when the line is on. A document over 100,000 characters goes as a `.md` file where the WebView shares files.
+- **What the WebView offers is unverified** (the Even app's Android WebView), so every path is detected and
+  falls back in order: the share sheet (`navigator.share`, `canShare` first), then a copy
+  (`navigator.clipboard.writeText`, then the copy command), then the text shown in a box to copy by hand.
+  Where there is no share sheet the button reads **Copy text**. Settings > Help > Diagnostics shows one line:
+  `Sharing: Web Share text yes, files no; clipboard yes; copy command yes. Last (document): copied
+  (Clipboard API).` Eugene's first try tells which path his phone takes.
+- **Save on the PC**: the bridge writes `<title>.md` (or the picture as `.png`) to the export folder with the
+  exclusive flag (an existing file is never overwritten: `Title (2).md`), and the phone shows the full path
+  with Copy. The folder: the phone's choice (Settings > Reader: *Save on the PC puts files in:*, Copy, Change
+  folder, Use the default; saved as `.local/reader/exports.json`), else `reader.exportFolder`, else
+  *HUD Desk exports* next to the Reader folder (made on the first save). It is **never the Reader folder or
+  a folder inside it** (the Reader imports every .md/.txt/.pdf there, depth 10): refused before anything is
+  made, and checked again before every write (a Reader folder moved over it later is refused, 409). The
+  path passes the Reader folder's checks (`validateReaderFolder`: no system, program, profile, AppData, dot
+  or repo folders, no links or junctions). The log line has the size, never the title.
+- **The glasses picture** (Home, the share icon on *On your glasses*): `app/src/glasses-shot.ts` draws the
+  strip's copy of the screen (`glasses-mirror.ts drawMirror`: pixel fonts and pictures exact, native text
+  in a similar font) at 1152 x 576 (each glasses pixel 2 x 2), as see-through green over the strip's scene
+  (Settings > Glasses preview) under its scrim, with a *[>_] HUD Desk* mark in the bottom-right corner. The
+  sheet shows the picture, one line *This screen may show private mail, chats or session text.* when the
+  glasses' module is Coding, Email, Messaging or AI Chat, then **Share…** (`navigator.share({ files })`, only
+  where the WebView can share files), else *Long-press the picture to save it.* (unverified in the Even app),
+  and **Save on the PC**.
+- **The mail signature** (Settings > Email accounts: *Sign mail written on the glasses*, off by default):
+  *Sent from my glasses with HUD Desk* (nine languages) is put into the body when a mail draft goes to
+  review (Ctrl+Enter or a tap), so the review screen and the phone's text box show it before sending;
+  nothing is added after the review. Once per draft: taken out by hand, it stays out. Never on a Coding or
+  Messaging reply.
+- **Glasses long-press menu: no Share row.** A web page may open the share sheet or write the clipboard only
+  right after a tap on that page, so a glasses gesture cannot do either; Save on the PC from the glasses
+  would add a ninth row to a menu near its limit for little use.
+
 ## Configuration
 
 `bridge/config.local.json` on the bridge PC (all optional; the Reader is on by default):
@@ -524,7 +567,8 @@ host (and its original's host for a snapshot), never the path's query or any tex
     "claudeModel": "sonnet",
     "codexModel": "gpt-5.4",
     "cloudProxy": "http://127.0.0.1:18889",
-    "scanSeconds": 60
+    "scanSeconds": 60,
+    "exportFolder": "D:\\HUD Desk exports"
   }
 }
 ```
@@ -540,6 +584,9 @@ host (and its original's host for a snapshot), never the path's query or any tex
 - `cloudProxy` (2026-11-30): the proxy for Claude and Codex runs, an http(s) URL; `false` = direct.
   Absent: the proxy in Claude Code's `settings.json` `env` block (see *Cloud conversions through the
   proxy*).
+- `exportFolder` (2026-12-01): where 'Save on the PC' writes (see *Sharing*); an absolute path, never the
+  Reader folder or a folder inside it. Absent: 'HUD Desk exports' next to the Reader folder. A folder saved
+  from the phone takes precedence.
 - Folder intake starts with the bridge (`npm start`, the scheduled task). Changing the phone's
   folder setting switches intake while the bridge is running. Changes to the `reader` config block
   take effect on restart.
@@ -641,6 +688,18 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
   running for it writes nothing afterwards.
 - `POST /api/reader/remove` `{ id }` -> `{ ok: true }`: kept unchanged for an older app (hides the
   document; never touches a folder file).
+- Save on the PC (2026-12-01; `capabilities.readerExport: true`; `bridge/reader-export.mjs`):
+  - `GET /api/reader/exports` -> `{ ok: true, folder: { path, source: 'phone'|'config'|'default', exists } }`.
+  - `POST /api/reader/exports` `{ folder: <absolute path> | null, create?: boolean }` -> the same answer;
+    `null` goes back to the configured or default folder. 400 with `folderIssue`: the Reader folder's keys,
+    and `reader` for the Reader folder or a folder inside it (refused before anything is made).
+  - `POST /api/reader/export` `{ name, text }` -> `{ ok: true, path, name, folder }`: `<name>.md` (UTF-8),
+    created exclusively (`name (2).md` when taken). 400 `empty text`, `bad name`; 413 `text over 4 MB`;
+    409 `export folder: <reason>` with `folderIssue` when the folder fails its checks at write time.
+  - `POST /api/reader/export-image?name=<name>`, body: a PNG (`application/octet-stream`, up to 8 MB) ->
+    the same answer with `<name>.png`. 415 for another content type or bytes that are not a PNG; 413
+    `image over 8 MB`.
+- `GET /api/reader/doc` answers `url` too for a link document (2026-12-01; the shared copy's source line).
 
 ## Status (2026-11-30)
 

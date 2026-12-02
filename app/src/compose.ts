@@ -29,6 +29,17 @@ export function composeText(title: string, fields: ComposeFields, mail: boolean,
   return [title, t('composeToLine', mark('to')), t('composeCcLine', mark('cc')), t('composeSubjectLine', mark('subject')), '', body].join('\n');
 }
 
+// The optional mail signature (Eugene, 2026-12-01: 'Sent from my glasses with HUD Desk', off by default;
+// Settings > Email accounts): saved 'on' when chosen. main.ts composeReview puts it into the body when a mail
+// draft goes to review, so the review screen shows it and nothing is added after the review.
+export const MAIL_SIGNATURE_KEY = 'mail-signature';
+// The body with the signature on its own paragraph at the end; a body that already ends with it is kept.
+export function withSignature(body: string, signature: string): string {
+  const text = body.replace(/\s+$/, '');
+  if (text.endsWith(signature)) return text;
+  return text ? `${text}\n\n${signature}` : signature;
+}
+
 // The recipients the app can check before the bridge does: at least one address in To or Cc.
 export function hasRecipient(fields: ComposeFields): boolean {
   return /\S+@\S+/.test(fields.to) || /\S+@\S+/.test(fields.cc);

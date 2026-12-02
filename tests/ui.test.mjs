@@ -53,6 +53,12 @@ const pickRowsExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/pick-rows.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: pickRowsExports });
 const stripExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/glasses-strip.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: stripExports, require: name => ({ './glasses-mirror': mirrorExports })[name], setTimeout, clearTimeout });
+// Sharing (2026-12-01): the glasses picture and the share helpers, the real modules (the picture is drawn only
+// when the phone asks; the scene pictures are URL strings in the app, stubbed here).
+const shotExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/glasses-shot.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: shotExports, require: name => ({ './glasses-mirror': mirrorExports, './glasses-strip': stripExports })[name], DataView, Uint8Array });
+const shareExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/share.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: shareExports, require: () => i18nExports });
 // Demo mode's pairing slot (2026-12-01): the real module.
 const demoModeExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/demo-mode.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: demoModeExports, JSON });
@@ -177,6 +183,11 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './demo-mode': demoModeExports,
     './glasses-mirror': mirrorExports,
     './glasses-strip': stripExports,
+    './glasses-shot': shotExports,
+    './share': shareExports,
+    './scenes/office.svg': { default: 'office.svg' },
+    './scenes/cafe.svg': { default: 'cafe.svg' },
+    './scenes/street.svg': { default: 'street.svg' },
     './pick-rows': pickRowsExports,
     './fine-text': fineExports,
     // The phone page is DOM-only and checked in a browser preview; the glasses tests see a no-op.
@@ -2803,6 +2814,68 @@ test('Gmail c: a new mail is typed on the glasses, Ctrl+Enter reviews, Enter sen
   assert.deepEqual({ ...draft, sendId: typeof draft.sendId }, { account: 'work', mode: 'new', threadId: undefined, to: 'friend@example.test', cc: '', subject: 'Plan', body: 'Line one', sendId: 'string' });
   assert.equal(h.elements.get('mail-compose').hidden, true);
   assert.equal(h.elements.get('compose-body').value, '');
+});
+
+// The optional mail signature (Eugene, 2026-12-01: 'Sent from my glasses with HUD Desk', off by default): put
+// into the body when the draft goes to review, so the review screen shows it and the mail sent is the mail
+// reviewed; once per draft (taken out by hand, it stays out); never on a Coding or Chat reply.
+test('mail signature: off by default; when on it is in the reviewed body before sending, once per draft', async () => {
+  const signature = 'Sent from my glasses with HUD Desk';
+  const compose = async h => {
+    await h.key('c');
+    await typeInto(h, 'compose-to', 'friend@example.test');
+    h.elements.get('compose-body').listeners.focus();
+    await typeInto(h, 'compose-body', 'See you at ten.  ');
+    await h.key('Enter', { ...inField('compose-body'), ctrlKey: true });
+  };
+  // Off (nothing saved): the body is sent as typed.
+  {
+    const { fixture, sent } = mailFixture();
+    const h = await emailHarness(fixture);
+    await compose(h);
+    assert.doesNotMatch(voiceBody(h), /HUD Desk/);
+    await h.key('Enter');
+    assert.equal(sent[0].body, 'See you at ten.  ');
+  }
+  // On: on the review screen, in the phone's text box, and in the mail sent.
+  {
+    const { fixture, sent } = mailFixture();
+    const h = await moduleHarness({ capabilities: { modules: ['coding', 'email'] }, storage: { module: 'email', 'mail-signature': 'on' }, mail: fixture });
+    await compose(h);
+    assert.equal(voiceHint(h), 'Enter send · Esc edit');
+    assert.match(voiceBody(h), /See you at ten\.\n\nSent from my glasses with HUD Desk$/);
+    assert.equal(h.elements.get('compose-body').value, `See you at ten.\n\n${signature}`);
+    await h.key('Enter');
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].body, `See you at ten.\n\n${signature}`);
+  }
+  // On, taken out by hand after the review: reviewed again without it, sent without it.
+  {
+    const { fixture, sent } = mailFixture();
+    const h = await moduleHarness({ capabilities: { modules: ['coding', 'email'] }, storage: { module: 'email', 'mail-signature': 'on' }, mail: fixture });
+    await compose(h);
+    await h.key('Escape');
+    await typeInto(h, 'compose-body', 'See you at ten.');
+    await h.key('Enter', { ...inField('compose-body'), ctrlKey: true });
+    assert.doesNotMatch(voiceBody(h), /HUD Desk/);
+    await h.key('Enter');
+    assert.equal(sent[0].body, 'See you at ten.');
+  }
+  // The phone's switch saves the choice; a Coding reply never gets it.
+  {
+    const h = await harness(3, true, 'hold', '', 0, false, '', '', '', { storage: { 'mail-signature': 'on' } });
+    while (cursorRow(h) < 3) await h.key('ArrowDown');
+    await h.key('o');
+    await h.key('r');
+    await typeInto(h, 'reply-text', 'Run the tests');
+    await h.key('Enter', inField('reply-text'));
+    assert.equal(voiceHint(h), 'Enter send · Esc edit');
+    assert.doesNotMatch(voiceBody(h), /HUD Desk/);
+    assert.equal(h.phone().mailSignature(), true);
+    await h.phone().setMailSignature(false);
+    assert.equal(h.phone().mailSignature(), false);
+    assert.equal(h.storage.get('mail-signature'), 'off');
+  }
 });
 
 test('Gmail r and a in a mail reader prefill the reply; the send carries the thread', async () => {

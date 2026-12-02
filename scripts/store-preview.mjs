@@ -273,6 +273,8 @@ const readerTexts = {
 };
 // The engine column (1.0.133): [PDF|Marker|time], [PDF|Claude|time] (a cloud conversion the user picked),
 // [PDF|Text|Converting…], a Wayback copy of a web page, a page sent from the phone's Chrome.
+// Web addresses of the link documents (2026-12-01: the source line of a shared copy). Invented, example.org.
+const readerUrls = { trail: 'https://example.org/trail-maintenance', bridges: 'https://example.org/valley-footbridges' };
 const readerItems = [
   { id: 'trail', title: 'The quiet craft of trail maintenance', kind: 'article', source: 'link', addedAt: now - 15 * 60000, status: 'ready', engine: 'readability', opened: false, position: 0, length: readerTexts.trail.length },
   { id: 'handbook', title: 'Field station handbook', kind: 'pdf', source: 'folder', addedAt: now - 2 * 3600000, status: 'ready', engine: 'marker', opened: true, position: 0, length: readerTexts.handbook.length },
@@ -370,7 +372,7 @@ export const api={
   health:async()=>({ok:true}),
   capabilities:async()=>({voice:true,images:true,imageRead:true,imageLabels:true,modules:['coding','email','chat','reader','ai'],ai:${JSON.stringify(aiEngines.map(engine => engine.id))},
     chatFeatures:{transcribe:true,translate:true},readerEngines:{text:true,marker:true,claude:true,codex:true},readerArchive:true,readerPage:true,readerDelete:true,readerFiles:true,
-    readerPdfEngines:['local','text','ask','claude','codex'],readerCloudProxy:{proxy:null,from:'none'}}),
+    readerPdfEngines:['local','text','ask','claude','codex'],readerCloudProxy:{proxy:null,from:'none'},readerExport:true}),
   ai:{
     engines:async()=>({engines:aiSettings.engines}),
     settings:async()=>aiSettings,
@@ -413,7 +415,12 @@ export const api={
   reader:{
     list:async(page)=>({ok:true,items:page?[]:${JSON.stringify(readerItems)},hasMore:false,total:${readerItems.length},unread:${readerItems.filter(item => !item.opened).length}}),
     doc:async(id)=>{const row=${JSON.stringify(readerItems)}.find(item=>item.id===id);if(!row)throw new Error('not found');if(row.status==='converting')throw new Error('converting');
-      return {ok:true,id,title:row.title,text:${JSON.stringify(readerTexts)}[id]||'',engine:row.engine,position:row.position,kind:row.kind};},
+      return {ok:true,id,title:row.title,text:${JSON.stringify(readerTexts)}[id]||'',engine:row.engine,position:row.position,kind:row.kind,...(${JSON.stringify(readerUrls)}[id]?{url:${JSON.stringify(readerUrls)}[id]}:{})};},
+    // Save on the PC (2026-12-01): an invented folder; the fixture writes nothing.
+    exports:async()=>({ok:true,folder:{path:'/Users/sample/Documents/HUD Desk exports',source:'default',exists:true}}),
+    setExportFolder:async()=>{throw new Error('Store preview: changing the folder is disabled.');},
+    exportText:async(name)=>({ok:true,name:name+'.md',folder:'/Users/sample/Documents/HUD Desk exports',path:'/Users/sample/Documents/HUD Desk exports/'+name+'.md'}),
+    exportImage:async(name)=>({ok:true,name:name+'.png',folder:'/Users/sample/Documents/HUD Desk exports',path:'/Users/sample/Documents/HUD Desk exports/'+name+'.png'}),
     item:async(id)=>{const item=${JSON.stringify(readerItems)}.find(row=>row.id===id);if(!item)throw new Error('not found');return {ok:true,item};},
     position:async()=>({ok:true}),
     settings:async()=>({ok:true,pdfEngine:'local',options:['local','text','ask','claude','codex'],cloudProxy:{proxy:null,from:'none'}}),

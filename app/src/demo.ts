@@ -51,7 +51,7 @@ function newsletterText(i: number): string {
 // conversion finishes four seconds later with the same text.
 type DemoDoc = { id: string; title: string; kind: 'article' | 'pdf' | 'text' | 'markdown'; source: 'link' | 'text' | 'folder';
   addedAt: number; engine: 'readability' | 'text' | 'marker' | 'claude' | 'codex' | 'plain' | null; opened: boolean; position: number;
-  failed?: string; text: string; convertingUntil?: number; removed?: boolean };
+  failed?: string; text: string; convertingUntil?: number; removed?: boolean; url?: string };
 const journalText = [
   '# Keeping a field journal',
   '',
@@ -99,7 +99,8 @@ const packingText = 'Packing list for the spring survey\n\n- Notebook and two pe
 const agendaText = '# Workshop agenda\n\n1. Welcome and safety (10 minutes)\n2. Reading the trail map (20 minutes)\n3. Practice: one section of the north loop (60 minutes)\n4. Compare notes and questions (20 minutes)\n\nBring the packing list items. Lunch is at the station.';
 const hour = 3_600_000;
 const demoDocs: DemoDoc[] = [
-  { id: 'demo-doc-1', title: 'Keeping a field journal', kind: 'article', source: 'link', addedAt: Date.now() - 25 * 60_000, engine: 'readability', opened: false, position: 0, text: journalText },
+  { id: 'demo-doc-1', title: 'Keeping a field journal', kind: 'article', source: 'link', addedAt: Date.now() - 25 * 60_000, engine: 'readability', opened: false, position: 0, text: journalText,
+    url: 'https://example.org/field-journal' },
   { id: 'demo-doc-2', title: 'Trail maintenance handbook', kind: 'pdf', source: 'folder', addedAt: Date.now() - 3 * hour, engine: 'text', opened: true, position: handbookText.indexOf('## Steps'), text: handbookText },
   { id: 'demo-doc-3', title: 'Packing list for the spring survey', kind: 'text', source: 'text', addedAt: Date.now() - 26 * hour, engine: 'plain', opened: true, position: 0, text: packingText },
   { id: 'demo-doc-4', title: 'Workshop agenda', kind: 'markdown', source: 'folder', addedAt: Date.now() - 50 * hour, engine: 'plain', opened: false, position: 0, text: agendaText },
@@ -119,6 +120,12 @@ const demoDoc = (id: unknown) => {
 const demoFolderSuggestions = ['Documents', 'OneDrive', 'Desktop'].map(place => `C:\\Users\\Sample\\${place}\\HUD Desk Reader`);
 let demoFolderPath = demoFolderSuggestions[0];
 let demoFolderSource: 'default' | 'phone' = 'default';
+// Save on the PC (2026-12-01): the demo has no PC; it answers with an invented path and writes nothing.
+let demoExportFolder = 'C:\\Users\\Sample\\Documents\\HUD Desk exports';
+let demoExportSource: 'default' | 'phone' = 'default';
+const demoExports = () => ({ ok: true, folder: { path: demoExportFolder, source: demoExportSource, exists: true } });
+const demoExportName = (name: unknown, ext: string) =>
+  `${String(name ?? '').replace(/[\u0000-\u001f<>:"/\\|?*]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'HUD Desk export'}.${ext}`;
 const demoReaderSettings = (): ReaderSettings => ({
   ok: true, pdfEngine: 'local', options: ['local', 'ask', 'text'],
   accepted: ['.pdf', '.txt', '.md', '.markdown'],
@@ -156,7 +163,31 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
   const b = (body ?? {}) as Record<string, unknown>;
   switch (`${method} ${pathname}`) {
     case 'GET /api/capabilities':
-      return { voice: true, modules: ['coding', 'email', 'chat', 'reader'], readerEngines: { text: true, marker: true, claude: true, codex: true }, readerArchive: true, readerPage: true, readerDelete: true };
+      return { voice: true, modules: ['coding', 'email', 'chat', 'reader'], readerEngines: { text: true, marker: true, claude: true, codex: true }, readerArchive: true, readerPage: true, readerDelete: true,
+        readerExport: true };
+    case 'GET /api/reader/exports':
+      return demoExports();
+    case 'POST /api/reader/exports':
+      if (b.folder === null) { demoExportFolder = 'C:\\Users\\Sample\\Documents\\HUD Desk exports'; demoExportSource = 'default'; return demoExports(); }
+      if (typeof b.folder !== 'string' || !/^(?:[a-z]:[\\/]|[\\/]{2}|\/)/i.test(b.folder)) {
+        throw Object.assign(new Error('Enter a full absolute path.'), { folderIssue: 'absolute' });
+      }
+      if (b.folder.toLowerCase().startsWith(demoFolderPath.toLowerCase())) {
+        throw Object.assign(new Error('The export folder must be outside the Reader folder.'), { folderIssue: 'reader' });
+      }
+      demoExportFolder = b.folder;
+      demoExportSource = 'phone';
+      return demoExports();
+    case 'POST /api/reader/export': {
+      if (typeof b.text !== 'string' || !b.text.trim()) throw new Error('empty text');
+      const name = demoExportName(b.name, 'md');
+      return { ok: true, name, folder: demoExportFolder, path: `${demoExportFolder}\\${name}` };
+    }
+    case 'POST /api/reader/export-image': {
+      if (!(body instanceof Uint8Array) || body[0] !== 0x89) throw new Error('PNG only');
+      const name = demoExportName(searchParams.get('name'), 'png');
+      return { ok: true, name, folder: demoExportFolder, path: `${demoExportFolder}\\${name}` };
+    }
     case 'GET /api/reader/settings':
       return demoReaderSettings();
     case 'POST /api/reader/settings':
@@ -179,7 +210,7 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
     case 'GET /api/reader/doc': {
       const doc = demoDoc(searchParams.get('id'));
       if (demoDocItem(doc).status === 'converting') throw new Error('converting');
-      return { ok: true, id: doc.id, title: doc.title, text: doc.text, engine: doc.engine, position: doc.position, kind: doc.kind };
+      return { ok: true, id: doc.id, title: doc.title, text: doc.text, engine: doc.engine, position: doc.position, kind: doc.kind, ...(doc.url && { url: doc.url }) };
     }
     case 'POST /api/reader/add': {
       const id = `demo-doc-${demoDocs.length + 1}`;
