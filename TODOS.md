@@ -12,7 +12,8 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   label filters, and prune retired Messaging and Coding filters. Verified with synthetic bridge and
   controller fixtures. Coordinator owns the beta rollout and bridge restart.
 
-- [ ] **Sharing, chosen by Eugene (2026-12-01; after beta 1.0.147; no server, the user chooses what to share).** Context:
+- [ ] **Sharing, chosen by Eugene (2026-12-01; after beta 1.0.147; no server, the user chooses what to share).** IN PROGRESS
+  since 2026-12-01: worker sharing (claude, dispatch ctx_594e67e8937d, task task_ae982589d2d6), all three items. Context:
   he asked whether converted Reader documents (today .local/reader/docs/<id>.md on the PC, never uploaded) could be
   shared with other users or with a 'transcribed by HUD Desk' note to promote the app. A hosted sharing network was
   declined for now (hosting, moderation, privacy policy, copyright of shared third-party documents).

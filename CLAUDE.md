@@ -76,6 +76,12 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC Eugene asked whether the Reader document sharing was built: no, only queued in TODOS.md (e1c464b).
+Worker sharing (claude, dispatch ctx_594e67e8937d, task task_ae982589d2d6): Reader export via share sheet / copy / save on
+the PC (export folder outside the watched Reader folder; optional HUD Desk footer, on by default), a PNG of the glasses
+screen, optional mail signature (off by default, in the reviewed body). Web Share and clipboard in the Even WebView are
+unverified: the worker adds a Settings > Log diagnostic. Export route needs a bridge restart after merge (ask).
+
 2026-12-01 UTC beta 1.0.152: worker session-filters (bdfbb05 + b2bfef3, merged): Sessions filter All / Orca Panes /
 Unattached (saved values unchanged; zh/ja/ko 独立/獨立/독립; ja 'All' = 全て to stay at 47 of 48 bytes), 'All agents';
 no divider/placeholder option in any phone select (Android drew a radio for them); rows '[repo/worktree/Agent]', worktree
