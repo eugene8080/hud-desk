@@ -17,7 +17,7 @@ import { request as httpRequest } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createBeeperClient, MAX_SHARE_TEXT_BYTES } from '../bridge/beeper.mjs';
+import { createBeeperClient, MAX_SHARE_BODY_BYTES, MAX_SHARE_TEXT_BYTES } from '../bridge/beeper.mjs';
 import { articleChatText, articlePlainText, articleTextFile, DEFAULT_TEXT_CAP, shareLimits, utf8Length } from '../app/src/chat-article.mjs';
 import { createBridge } from '../bridge/server.mjs';
 import { articlePdf } from './pdf-fixture.mjs';
@@ -210,12 +210,13 @@ test('POST /api/chat/share: a link goes as text; a PDF and a Markdown document a
     { chatId: chatOf(0), readerId: docs.article, text: 'x', sendId: 'og-share-0004', extra: 1 },
     { chatId: chatOf(0), readerId: docs.article, text: 'x' },
     { chatId: chatOf(0), readerId: docs.article, text: 'x', sendId: 'short' },
-    { chatId: chatOf(0), readerId: docs.article, text: 'x'.repeat(MAX_SHARE_TEXT_BYTES + 1), sendId: 'og-share-0005' },
     { chatId: chatOf(0), readerId: docs.article, text: 'x', sendId: 'og-share-0009', attach: false },
     { chatId: chatOf(0), readerId: docs.article, text: 'x', sendId: 'og-share-0010', attach: 'yes' },
     { chatId: chatOf(0), readerId: docs.article, text: '   ', sendId: 'og-share-0006' },
     { chatId: 'a/b', readerId: docs.article, text: 'x', sendId: 'og-share-0007' },
   ]) assert.equal((await h.call('/api/chat/share', { method: 'POST', body })).status, 400, JSON.stringify(Object.keys(body)));
+  assert.deepEqual(await h.call('/api/chat/share', { method: 'POST', body: { chatId: chatOf(0), readerId: docs.article, text: 'x'.repeat(MAX_SHARE_TEXT_BYTES + 1), sendId: 'og-share-0005' } }),
+    { status: 413, data: { error: 'too long for this chat' } });
   assert.deepEqual((await h.call('/api/chat/share', { method: 'POST', body: { chatId: chatOf(0), readerId: '0000000000000000', text: 'x', sendId: 'og-share-0008' } })),
     { status: 404, data: { error: 'not found' } });
   assert.equal(h.stub.calls.filter(call => call.method === 'POST').length, h.stub.calls.slice(0, before).filter(call => call.method === 'POST').length);
@@ -436,4 +437,84 @@ test('non-link documents keep 1.0.154: a PDF and pasted text attach their file w
     assert.equal(h.stub.uploads.at(-1).mimeType, type);
     assert.deepEqual(h.stub.messages.at(-1).body.text, source.title);
   }
+});
+
+// ---- The share body (2026-12-02, review of 72a9e47) ----------------------------------------------------
+// POST /api/chat/share reads up to MAX_SHARE_BODY_BYTES: a text of 65,536 UTF-8 bytes (WhatsApp, Signal) is
+// longer than that as JSON (a newline or a quote is 2 bytes there), and every other chat route keeps its
+// 64 KB read. Through the real server routing with the stub Beeper.
+
+// A body sent without Content-Length (chunked), so only the bridge's own read limit can stop it.
+function chunked(server, path, data) {
+  return new Promise((resolve, reject) => {
+    const req = httpRequest({ host: '127.0.0.1', port: server.address().port, path, method: 'POST', agent: false, headers: {
+      host: 'device.example.test', authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json', 'transfer-encoding': 'chunked',
+    } }, res => {
+      const chunks = [];
+      res.on('data', chunk => chunks.push(chunk));
+      res.on('end', () => { let json = null; try { json = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch {} resolve({ status: res.statusCode, data: json }); });
+    });
+    // The bridge may answer and close before it has read everything: the answer is what counts.
+    req.on('error', error => (error.code === 'ECONNRESET' || error.code === 'EPIPE' ? resolve({ status: 'reset' }) : reject(error)));
+    for (let at = 0; at < data.length; at += 64 * 1024) req.write(data.subarray(at, at + 64 * 1024));
+    req.end();
+  });
+}
+
+test('POST /api/chat/share: a 65,536-byte WhatsApp text full of newlines and quotes is read and sent once; 65,537 bytes is 413 and reaches no Beeper', async t => {
+  const h = await serve(t);
+  const docs = await documents(h);
+  await h.call('/api/chat/list?page=0&size=10');
+  const posts = () => h.stub.calls.filter(call => call.method === 'POST').length;
+  // Exactly 65,536 UTF-8 bytes: the title and link, then quoted lines, each newline and quote 2 bytes as JSON.
+  const line = '"Plant at low tide," the volunteer said. "Mark each bed with a stone." Café notes.\n';
+  let text = 'Tidal gardens\nhttps://example.org/tidal-gardens\n\n';
+  while (utf8Length(text) + utf8Length(line) <= MAX_SHARE_TEXT_BYTES) text += line;
+  text += '"'.repeat(MAX_SHARE_TEXT_BYTES - utf8Length(text));
+  assert.equal(utf8Length(text), MAX_SHARE_TEXT_BYTES);
+  const body = { chatId: chatOf(0), readerId: docs.article, text, sendId: 'og-wide-0001' };
+  const json = Buffer.byteLength(JSON.stringify(body));
+  assert.ok(json > 64 * 1024 && json < MAX_SHARE_BODY_BYTES, String(json));
+  const before = posts();
+  assert.deepEqual(await h.call('/api/chat/share', { method: 'POST', body }), { status: 200, data: { ok: true } });
+  assert.deepEqual(h.stub.messages.at(-1), { chatId: chatOf(0), body: { text } }, 'the text as reviewed, byte for byte');
+  // Once: the same send id again answers the first result and sends nothing.
+  assert.deepEqual(await h.call('/api/chat/share', { method: 'POST', body }), { status: 200, data: { ok: true } });
+  assert.equal(posts(), before + 1);
+  assert.equal(h.stub.messages.length, 1);
+
+  // One byte more: refused by share() as too long, before Beeper; the send id stays free.
+  const over = { ...body, text: `${text}x`, sendId: 'og-wide-0002' };
+  assert.equal(utf8Length(over.text), MAX_SHARE_TEXT_BYTES + 1);
+  assert.deepEqual(await h.call('/api/chat/share', { method: 'POST', body: over }), { status: 413, data: { error: 'too long for this chat' } });
+  assert.equal(posts(), before + 1, 'nothing reached Beeper');
+
+  // The worst escaping: 65,536 C0 controls (6 bytes each as JSON) still fit the read limit, and share()
+  // decides (here the WhatsApp text is all controls, which Beeper is sent as it is).
+  const controls = { ...body, text: `T\n${'\u0001'.repeat(MAX_SHARE_TEXT_BYTES - 2)}`, sendId: 'og-wide-0003' };
+  assert.ok(Buffer.byteLength(JSON.stringify(controls)) <= MAX_SHARE_BODY_BYTES);
+  assert.equal((await h.call('/api/chat/share', { method: 'POST', body: controls })).status, 200);
+  assert.equal(posts(), before + 2);
+
+  // A body past the read limit: announced (refused unread) or chunked (refused at the limit), both 413.
+  const huge = Buffer.from(JSON.stringify({ ...body, text: 'x'.repeat(MAX_SHARE_BODY_BYTES), sendId: 'og-wide-0004' }));
+  assert.deepEqual(await h.call('/api/chat/share', { method: 'POST', raw: huge, type: 'application/json' }).catch(() => ({ status: 'reset' })),
+    { status: 413, data: { error: 'too long for this chat' } });
+  const streamed = await chunked(h.server, '/api/chat/share', huge);
+  assert.ok(streamed.status === 413 || streamed.status === 'reset', JSON.stringify(streamed));
+  if (streamed.status === 413) assert.deepEqual(streamed.data, { error: 'too long for this chat' });
+  assert.equal(posts(), before + 2, 'nothing reached Beeper');
+});
+
+test('every other chat route keeps its 64 KB body: a 65 KB reply is refused and reaches no Beeper', async t => {
+  const h = await serve(t);
+  await h.call('/api/chat/list?page=0&size=10');
+  const posts = () => h.stub.calls.filter(call => call.method === 'POST').length;
+  const before = posts();
+  const reply = { chatId: chatOf(0), text: 'x'.repeat(65 * 1024) };
+  assert.deepEqual(await h.call('/api/chat/send', { method: 'POST', body: reply }), { status: 400, data: { error: 'bad request' } });
+  assert.deepEqual(await chunked(h.server, '/api/chat/send', Buffer.from(JSON.stringify(reply))), { status: 400, data: { error: 'bad request' } });
+  // A reply within 64 KB still goes.
+  assert.deepEqual(await h.call('/api/chat/send', { method: 'POST', body: { chatId: chatOf(0), text: 'Low tide at six.' } }), { status: 200, data: { ok: true } });
+  assert.equal(posts(), before + 1);
 });

@@ -13,7 +13,7 @@ import * as secrets from './secrets.mjs';
 import { transcribe, voiceAvailable, warmWhisper } from './whisper.mjs';
 import { MailError } from './gmail.mjs';
 import { allowPrivateHost, createMail, readMailConfig } from './mail.mjs';
-import { BeeperError, createBeeper, readBeeperConfig } from './beeper.mjs';
+import { BeeperError, createBeeper, MAX_SHARE_BODY_BYTES, readBeeperConfig } from './beeper.mjs';
 import { createImaging, ImageError, readView } from './image.mjs';
 import { relayIdentity, relayOrigin } from './relay-config.mjs';
 import { createLocalAgents, isLocalAgent, localAgentKey } from './local-agents.mjs';
@@ -447,6 +447,14 @@ async function handlePrivate(req, res, url, module, route, token, privateHostAll
       if (!/^application\/octet-stream\b/i.test(String(req.headers['content-type'] ?? ''))) throw new BeeperError('bad request', 415);
       if (Number(req.headers['content-length']) > MAX_EXPORT_IMAGE_BYTES) throw new BeeperError('image over 8 MB', 413);
       try { input = await raw(req, MAX_EXPORT_IMAGE_BYTES); } catch { throw new BeeperError('image over 8 MB', 413); }
+    } else if (module === 'chat' && url.pathname === '/api/chat/share' && req.method === 'POST') {
+      // Send to a chat (2026-12-02): a web article's text, up to MAX_SHARE_TEXT_BYTES (65,536 UTF-8 bytes)
+      // as JSON, read up to MAX_SHARE_BODY_BYTES (beeper.mjs: the JSON of the longest text share() accepts,
+      // with its worst escaping). Larger, announced or read: refused as a text over the cap, unread.
+      if (Number(req.headers['content-length']) > MAX_SHARE_BODY_BYTES) throw new BeeperError('too long for this chat', 413);
+      let bytes;
+      try { bytes = await raw(req, MAX_SHARE_BODY_BYTES); } catch { throw new BeeperError('too long for this chat', 413); }
+      try { input = JSON.parse(bytes.toString('utf8')); } catch { throw new BeeperError('bad request', 400); }
     } else if (req.method === 'POST') {
       try {
         // Pasted Reader text may be up to 2 MB (MAX_BODY_BYTES allows for JSON escaping).

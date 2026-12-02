@@ -82,6 +82,17 @@ const uploadId = value => typeof value === 'string' && value.length > 0 && value
 // The longest message text a share ever sends, in UTF-8 bytes (app/src/chat-article.mjs: the largest
 // network cap). Each chat's own cap (chatLimits below) is checked when the share runs.
 export { MAX_SHARE_TEXT_BYTES };
+// The largest POST /api/chat/share body the bridge reads (bridge/server.mjs; every other chat route
+// reads 64 KB). The app sends JSON.stringify({ chatId, readerId, text, sendId, attach? }) as UTF-8. For
+// a text share() accepts (well-formed, at most MAX_SHARE_TEXT_BYTES UTF-8 bytes) JSON.stringify writes
+// at most 6 bytes per byte of text: a C0 control other than \b \t \n \f \r becomes \u00XX (1 byte to
+// 6; a Reader text file can hold one); \b \t \n \f \r, '"' and '\' become 2 bytes; everything else is
+// copied (U+2028/U+2029 are not escaped, and a well-formed string has no lone surrogate to escape).
+// So the text's JSON is at most 6 * 65,536 + 2 bytes. The rest gets 16 KB: the keys, a chat id of at
+// most 1,024 UTF-16 units (validId; at most 6 bytes each escaped, 6 KB), a send id of at most 64, a
+// Reader id (16 characters from the app). A body past this cannot hold a text share() would accept,
+// so it answers as one: 'too long for this chat' (413).
+export const MAX_SHARE_BODY_BYTES = 6 * MAX_SHARE_TEXT_BYTES + 16 * 1024;
 const sameKeys = (value, keys) => !!value && typeof value === 'object' && !Array.isArray(value) &&
   Reflect.ownKeys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key));
 // A send id from the app (compose.ts newSendId), as mail's (mail-compose.mjs).
@@ -376,11 +387,12 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
   // that id, and its error says so ('delivery uncertain'). No title, text or chat name is logged.
   // The text's length (2026-12-02): at most the chat's cap (chatLimits; its caption cap when a file goes
   // with it), else 'too long for this chat' (413) and nothing is sent; never more than
-  // MAX_SHARE_TEXT_BYTES on any chat.
+  // MAX_SHARE_TEXT_BYTES on any chat (refused the same way, before the send id is remembered).
   const shares = new Map();
   function share({ chatId, sendId, text: message, file = null }) {
     if (!validId(chatId) || typeof sendId !== 'string' || !SEND_ID.test(sendId) || typeof message !== 'string' ||
-        !message.isWellFormed() || utf8Length(message) > MAX_SHARE_TEXT_BYTES || (file !== null && typeof file !== 'function')) throw badRequest();
+        !message.isWellFormed() || (file !== null && typeof file !== 'function')) throw badRequest();
+    if (utf8Length(message) > MAX_SHARE_TEXT_BYTES) throw new BeeperError('too long for this chat', 413);
     const remembered = shares.get(sendId);
     if (remembered) {
       if (remembered.chatId !== chatId) throw new BeeperError('send id used for another chat', 409);
