@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-02. Current beta: **1.0.158**. Public: **1.0.145**.
+Updated: 2026-12-02. Current beta: **1.0.159**. Public: **1.0.145**.
 
 Open this file when you update a release in Even Hub:
 
@@ -303,6 +303,11 @@ Rule for every agent: each beta release updates this file in the release commit:
   Coding's marks (moving dot while a reply is made, '/' finished and not opened, '-' read) and an
   unread count, read when opened; your own chat (WhatsApp 'Message yourself') shows your name with
   '(You)' instead of your number.
+  1.0.159: AI Chat with Google Calendar: a per-chat Calendar switch (long-press) sends the next 30 days
+  and the last 7 of the chosen calendars with each question ('[Calendar]' marks it); the AI can propose
+  one event, which opens a review page (click adds it once, double-click cancels; the phone has Add /
+  Cancel); only calendars you own take new events. Phone Settings > Calendars chooses the calendars,
+  the default calendar and 'Calendar on in new AI chats'. One-time 'npm run calendar:connect' on the PC.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -425,5 +430,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Mensajes (Beeper: WhatsApp, Signa
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.158: Unread counts in braces on each module, like [Messaging {4}]. AI Chat shows which chats have new answers and which are still working. Your own chat shows your name. Needs the updated bridge.
+1.0.159: AI Chat can read your Google Calendar and add events you review first. Choose calendars in phone Settings > Calendars. Needs the updated bridge and a one-time calendar sign-in on the PC.
 <!-- whatsnew:end -->

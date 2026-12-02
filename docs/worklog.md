@@ -16,6 +16,27 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-02 UTC beta 1.0.159: worker ai-calendar (fb3c688, 0fb28e8, dd20caa, 222cea8, f0105d5 = main a0f61e1 merged
+in by the worker; merged 7320d9c; ctx_a5b6b42a703a). bridge/calendar.mjs: Google Calendar API v3, allowlist of three
+requests (GET users/me/calendarList, GET calendars/<id>/events, POST calendars/<id>/events with a body the bridge
+builds); scopes calendar.calendarlist.readonly + calendar.events.readonly (required) and calendar.events.owned
+(optional, add; chosen over calendar.events, which also writes to others' shared calendars; no add-only scope
+exists); own token file .local/calendar/<id>.json, the mail token is never written; npm run calendar:connect --
+--account <id> (scripts/calendar-auth.mjs) uses the client that issued the mail token. Per-chat Calendar switch
+(long-press 1130, '[Calendar]' on each question that carries it), window 7 days back to 30 ahead in the phone's zone,
+cached 1 min, per event title/time/location/calendar/tentative only; cloud engines only in a chat where the user
+picked them. Add: one hud-event block per answer, validated (dates, order, length <= 14 days, range, owner
+calendars only, one block); a review page opens once (click adds, double-click cancels; 'Review event' 1131 reopens);
+phone Add / Cancel; once per send ID and the Google event ID derived from the proposal ID ('hd' + UUID hex), so a
+repeat answers 409. Phone Settings > Calendars: per-calendar switches, default calendar, 'Calendar on in new AI
+chats' (off by default), connection state with the command. docs/calendar.md. Worker's read-only finding: both Gmail
+tokens come from Eugene's own OAuth client (mail.oauthClientFile, not project hud-desk), so the Google Calendar API
+must be enabled in that project (not checkable without the owner); the shared hud-desk client is production and
+unverified: calendar scopes get the same unverified-app screen as gmail.modify, 100-user lifetime cap. Coordinator
+read the report, the allowlist, insert and the AI rules. Worker: npm test 883 tests, 880 pass, 3 skipped. NOT done:
+bridge restart (ask); Eugene's calendar:connect per account and the Calendar API check; a live consent, a real event,
+the G2 check; strings are agent translations; the phone's Add card has no render (tests only).
+
 2026-12-02 UTC bridge restarted for 1.0.158 with Eugene's approval: supervisor 43740, server 55500, whisper 60580
 --vad; loopback and tailnet healthz 200; GET /api/ai/chats 8 rows with the unread field (0 unread, 0 working now); the
 chat list (1,040 chats) has 1 row with selfName (the owner's own chat); mail ok, ok; one whisper-server. Worktree
