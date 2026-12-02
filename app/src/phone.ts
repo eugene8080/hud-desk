@@ -750,11 +750,17 @@ export function createPhone(deps: PhoneDeps) {
 
   // The page redraws often (polls, filters): a list's options are rebuilt only when they change (a
   // language switch), and a list in use (focused: Android's picker may be open) keeps its value.
-  const fill = (id: string, options: { id: string; label: string }[], value: string) => {
+  // rowText: a shorter text for the closed row than the option's label (pick-rows.ts pickText).
+  const fill = (id: string, options: { id: string; label: string; rowText?: string }[], value: string) => {
     const select = byId<HTMLSelectElement>(id);
     const signature = JSON.stringify(options);
     if (select.dataset.options !== signature) {
-      select.replaceChildren(...options.map(o => { const opt = el('option', '', o.label); opt.value = o.id; return opt; }));
+      select.replaceChildren(...options.map(o => {
+        const opt = el('option', '', o.label);
+        opt.value = o.id;
+        if (o.rowText) opt.dataset.rowText = o.rowText;
+        return opt;
+      }));
       select.dataset.options = signature;
     }
     if (document.activeElement !== select) select.value = value;
@@ -784,7 +790,15 @@ export function createPhone(deps: PhoneDeps) {
   }
   function renderReader() {
     const r = deps.reader();
-    fill('menu-font', r.fonts, r.menuFont);
+    // The Menu font's Native option says it is the fastest (Eugene, 2026-12-02: "I want people to
+    // understand that they will slow down the menu if they use non-native fonts"): a list in a pixel
+    // font is sent as image tiles, Native as the glasses' own text. Only this picker (he named the
+    // menu font): the Reader font keeps the plain label, and so do the glasses ('Font: Native ~10x27'
+    // in the long-press menu; a menu row shows ~210 px, fine-text.ts NATIVE_SIZE). The closed row's
+    // green chip shows the plain label too (rowText): what the glasses show, and at 360 px the longer
+    // text was cut in Spanish, French and Italian (simulator WebView, 2026-12-02).
+    const menuFonts = r.fonts.map(f => (f.id === 'native' ? { ...f, label: tr('menuFontNativeFastest', f.label), rowText: f.label } : f));
+    fill('menu-font', menuFonts, r.menuFont);
     fill('reader-font', r.fonts, r.font);
     fill('reader-background', r.backgrounds, r.background);
     byId('reader-ink').textContent = String(r.ink);

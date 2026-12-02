@@ -259,6 +259,7 @@ export const ko: Record<Key, string> = {
   readerFontLabel: '리더 글꼴',
   // The phone's Menu font select (2026-11-30): the module lists' font.
   menuFontLabel: '메뉴 글꼴',
+  menuFontNativeFastest: '{0} (가장 빠름)',
   readerBackgroundLabel: '배경',
   readerHaloLabel: '글자 외곽선',
   readerInkLabel: '앱 밝기',

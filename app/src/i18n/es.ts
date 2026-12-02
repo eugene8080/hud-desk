@@ -259,6 +259,7 @@ export const es: Record<Key, string> = {
   readerFontLabel: 'Letra del lector',
   // The phone's Menu font select (2026-11-30): the module lists' font.
   menuFontLabel: 'Letra de los menús',
+  menuFontNativeFastest: '{0} (más rápida)',
   readerBackgroundLabel: 'Fondo',
   readerHaloLabel: 'Halo alrededor de las letras',
   readerInkLabel: 'Brillo de la app',

@@ -255,6 +255,7 @@ export const ja: Record<Key, string> = {
   readerFontLabel: 'リーダーのフォント',
   // The phone's Menu font select (2026-11-30): the module lists' font.
   menuFontLabel: 'メニューのフォント',
+  menuFontNativeFastest: '{0} (最速)',
   readerBackgroundLabel: '背景',
   readerHaloLabel: '文字の縁取り',
   readerInkLabel: 'アプリの明るさ',

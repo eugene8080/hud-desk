@@ -260,6 +260,7 @@ export const zhHans: Record<Key, string> = {
   readerFontLabel: '阅读字体',
   // The phone's Menu font select (2026-11-30): the module lists' font.
   menuFontLabel: '菜单字体',
+  menuFontNativeFastest: '{0} (最快)',
   readerBackgroundLabel: '背景',
   readerHaloLabel: '文字光晕',
   readerInkLabel: '应用亮度',

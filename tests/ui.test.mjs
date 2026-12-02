@@ -6085,6 +6085,24 @@ test('phone Menu font: saves the menu font, redraws the glasses list, leaves the
   assert.equal(h.pages.at(-1).containerTotalNum, 6);
 });
 
+// '(Fastest)' is the phone Menu font picker's word only (Eugene, 2026-12-02; phone.ts renderReader adds
+// it): the glasses' long-press row stays 'Font: Native ~10x27' (a menu row shows ~210 px, fine-text.ts
+// NATIVE_SIZE), and the font list main.ts gives the phone keeps the plain label the Reader font shows.
+test('the glasses list menu keeps "Font: Native ~10x27" in nine languages; the phone gets the plain Native label', async () => {
+  try {
+    for (const lang of i18nExports.LANGS) {
+      const h = await harness(25, false, 'tap', '', 0, false, '', '', '', { storage: { lang } });
+      const d = i18nExports.dictionaryFor(lang);
+      const plain = `${d.nativeText} ${fineExports.NATIVE_SIZE}`;
+      const row = menuRows(h).at(-1);
+      assert.deepEqual(row, [1004, d.usingFont.replace('{0}', plain)], `${lang}: the glasses menu row`);
+      const fastest = d.menuFontNativeFastest.replace('{0}', '').trim();
+      assert.ok(fastest && !row[1].includes(fastest), `${lang}: no '${fastest}' on the glasses`);
+      assert.equal(h.phone().reader().fonts[0].label, plain, `${lang}: the phone's font list`);
+    }
+  } finally { i18nExports.setLang('en'); }
+});
+
 test('a glasses-side menu font choice redraws the phone select; the reader menu sets only the reader font', async () => {
   const h = await listHarness('native', 25, { 'reader-text': 'scientifica' });
   const phone = h.phone();
