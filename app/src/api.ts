@@ -90,7 +90,10 @@ export type AiEngine = { id: AiEngineId; model: string; models: string[]; availa
 export type AiCatalogModel = { id: string; name: string; input?: number; output?: number };
 export type AiCatalog = { recommended: string[]; models: AiCatalogModel[] };
 export type AiItem = { kind: 'reader' | 'chat'; id: string } | { kind: 'email'; account: string; id: string };
-export type AiSummary = { id: string; item: AiItem | null; title: string; engine: AiEngineId; model: string; updatedAt: number };
+// working / unread / repliedAt (2026-12-02, bridges after beta 1.0.156): a reply is being made; a turn finished (an answer or a
+// failure) after the chat was last opened on the glasses; when that turn finished (PC clock). Older bridges send none.
+export type AiSummary = { id: string; item: AiItem | null; title: string; engine: AiEngineId; model: string; updatedAt: number;
+  working?: boolean; unread?: boolean; repliedAt?: number };
 export type AiQuota = {
   tier?: 'free' | 'paid';
   scope?: 'webSearch' | 'requestsDay' | 'requestsMinute' | 'tokensDay' | 'tokensMinute' | 'spending';
@@ -155,7 +158,10 @@ export type ChatFeatures = { transcribe: boolean; translate: boolean };
 // shareLimit (2026-12-02, bridges after beta 1.0.154): how long a shared text may be in this chat, in UTF-8
 // bytes: text alone, and caption = the text that goes with a file (app/src/chat-article.mjs shareLimits).
 export type ChatShareLimit = { text: number; caption: number };
-export type ChatItem = { id: string; title: string; date: number; unread: boolean; readOnly?: boolean; network?: string; unreadCount?: number; hasPdf?: boolean; shareLimit?: ChatShareLimit };
+// selfName (2026-12-02, bridges after beta 1.0.156): the owner's own chat (WhatsApp's 'Message yourself'), titled by
+// Beeper with the owner's phone number: the owner's name, shown with ' (You)' (chat.ts chatSelfTitle).
+export type ChatItem = { id: string; title: string; date: number; unread: boolean; readOnly?: boolean; network?: string; unreadCount?: number; hasPdf?: boolean; shareLimit?: ChatShareLimit;
+  selfName?: string };
 // Bridges from beta 1.0.113 until their next restart also send timeZone (the PC's zone); the app
 // ignores it: the time labels use the phone's zone (Eugene, 2026-11-29).
 // total: the chats matching the network filter; totalExact false while the bridge is still reading
@@ -241,12 +247,15 @@ export const api = {
     cursorModels: () => call<AiSettings>('POST', '/api/ai/engines/cursor/models', {}, 40_000),
     geminiModels: () => call<AiSettings>('POST', '/api/ai/engines/gemini/models', {}, 40_000),
     openRouterModels: () => call<AiCatalog>('GET', '/api/ai/engines/openrouter/models', undefined, 10_000),
-    chats: (page = 0, item?: AiItem, size?: number) => call<{ items: AiSummary[]; total: number; hasMore: boolean; size?: number }>('GET',
+    // unread (2026-12-02): the chats of the whole list with a turn not yet opened (row 0's '[AI Chat {N}]').
+    chats: (page = 0, item?: AiItem, size?: number) => call<{ items: AiSummary[]; total: number; hasMore: boolean; size?: number; unread?: number }>('GET',
       '/api/ai/chats?' + new URLSearchParams({ page: String(page), ...(item && { item: JSON.stringify(item) }),
         ...(size === undefined ? {} : { size: String(size) }) })),
     create: (engine: AiEngineId, item: AiItem | null, title?: string) => call<AiDetail>('POST', '/api/ai/chats', { engine, item, title }),
     detail: (id: string) => call<AiDetail>('GET', aiPath(id)),
     delete: (id: string) => call<{ ok: true }>('POST', aiPath(id) + '/delete', {}),
+    // Opened on the glasses (2026-12-02): read up to upTo, the repliedAt the app was shown (none: up to now).
+    read: (id: string, upTo?: number) => call<{ ok: true; working: boolean; unread: boolean; listUnread: number }>('POST', aiPath(id) + '/read', upTo === undefined ? {} : { upTo }),
   },
   reader: {
     list: (page: number, size?: number) => call<ReaderList>('GET', `/api/reader/list?${new URLSearchParams({ page: String(page), ...(size === undefined ? {} : { size: String(size) }) })}`),

@@ -91,7 +91,7 @@ const timer=setInterval(()=>{
    return true;
   }
   const content=p?.method==='rebuildPageContainer'?p.data.textObject?.find(c=>c.containerName==='head')?.content:p?.data?.containerName==='head'?p.data.content:'';
-  // Row 0's button: '[Email]' or, with unread (2026-11-30), '[Email 388]'.
+  // Row 0's button: '[Email]' or, with unread (2026-11-30; braces 2026-12-02), '[Email {388}]'.
   const module=/^\\[(Coding|Email|Chat|Reader)(?: [^\\]]+)?\\] /.exec(content||'')?.[1];
   const timing=phase=>{if(${moduleDelay > 0}&&module)console.log('Module timing '+JSON.stringify({module,phase,at:performance.now()}));};
   timing(p?.method==='rebuildPageContainer'?'render start':'head');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { spawnSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -376,6 +376,79 @@ test('turn acknowledgement, conflict and context error are visible to the reader
   await until(async () => !(await restarted.get(path)).data.working);
   assert.equal((await restarted.get(path)).data.error, 'engine failed');
   assert.ok(!logs.join().includes('Synthetic private provider detail'));
+});
+
+// Read marks (Eugene, 2026-12-02: "maybe AI chat should have the unread message indicator as well as the / and -
+// and processing indicators just like the coding page?"): working while a reply is made, unread once a turn
+// (an answer or a failure) finished after the chat was last opened, read again by POST .../read; the marks in
+// reads.json, never in the chat record. Invented chats only.
+test('AI Chat read marks: working, unread after a reply or a failure, read on open, kept across a restart', async t => {
+  const dir = tempDir(t);
+  let now = date, finish;
+  const options = { readerConfig: false, aiOptions: { dir, keyDir: dir, now: () => now, provider: {
+    engines: async () => [{ id: 'local', model: models.local, available: true }],
+    answer: () => new Promise((resolve, reject) => { finish = { resolve, reject }; }),
+  } } };
+  const h = await serve(t, options);
+  // A chat from before the marks (no repliedAt) counts as read.
+  const legacy = '00000000-0000-4000-8000-000000000001';
+  await mkdir(join(dir, 'chats'), { recursive: true });
+  await writeFile(join(dir, 'chats', legacy + '.json'), JSON.stringify({ id: legacy, item: null, title: 'Older chat', engine: 'local',
+    model: models.local, updatedAt: date - 1000, history: [{ role: 'user', content: 'Q' }, { role: 'assistant', content: 'A' }] }));
+  const chat = (await h.post('/api/ai/chats', { engine: 'local' })).data;
+  const path = idPath(chat.id);
+  const marksOf = async id => {
+    const { items, unread } = (await h.get('/api/ai/chats')).data;
+    const row = items.find(item => item.id === id);
+    return { working: row?.working, unread: row?.unread, total: unread };
+  };
+  assert.deepEqual(await marksOf(chat.id), { working: false, unread: false, total: 0 }, 'a new chat is read');
+  // Working: the dot, never unread.
+  await h.post(path + '/messages', { text });
+  assert.deepEqual(await marksOf(chat.id), { working: true, unread: false, total: 0 });
+  assert.equal((await h.get(path)).data.unread, false);
+  // Opened while the reply is made: the reply that finishes later is still news.
+  assert.deepEqual((await h.post(path + '/read', {})).data, { ok: true, working: true, unread: false, listUnread: 0 });
+  now += 1000;
+  finish.resolve('Fixture answer');
+  await until(async () => !(await h.get(path)).data.working);
+  const answered = (await h.get(path)).data;
+  assert.equal(answered.unread, true);
+  assert.equal(answered.repliedAt, now);
+  assert.deepEqual(await marksOf(chat.id), { working: false, unread: true, total: 1 });
+  const stored = JSON.parse(await readFile(join(dir, 'chats', chat.id + '.json'), 'utf8'));
+  assert.equal(stored.repliedAt, now);
+  assert.equal('readAt' in stored, false, 'the record never holds the read mark');
+  // A read up to an older turn leaves the newer reply unread; a read up to it marks it read.
+  assert.equal((await h.post(path + '/read', { upTo: now - 1 })).data.unread, true);
+  now += 500;
+  assert.deepEqual((await h.post(path + '/read', { upTo: answered.repliedAt })).data, { ok: true, working: false, unread: false, listUnread: 0 });
+  assert.deepEqual(await marksOf(chat.id), { working: false, unread: false, total: 0 });
+  assert.deepEqual(JSON.parse(await readFile(join(dir, 'reads.json'), 'utf8')), { [chat.id]: answered.repliedAt });
+  // A failed turn is news too.
+  await h.post(path + '/messages', { text: 'Another question' });
+  now += 1000;
+  finish.reject(new AiError('context too large', 413));
+  await until(async () => !(await h.get(path)).data.working);
+  assert.deepEqual(await marksOf(chat.id), { working: false, unread: true, total: 1 });
+  // A restart keeps the marks (repliedAt on the record, the read in reads.json).
+  const restarted = await serve(t, options);
+  const after = (await restarted.get('/api/ai/chats')).data;
+  assert.equal(after.unread, 1);
+  assert.equal(after.items.find(item => item.id === chat.id).unread, true);
+  assert.equal(after.items.find(item => item.id === legacy).unread, false, 'an older chat is read');
+  // Read without upTo: up to now. Bad input is refused; an unknown chat is 404.
+  assert.equal((await restarted.post(path + '/read', {})).data.unread, false);
+  assert.equal((await restarted.get('/api/ai/chats')).data.unread, 0);
+  for (const body of [{ upTo: -1 }, { upTo: 1.5 }, { upTo: '1' }, { extra: true }, []]) {
+    assert.equal((await restarted.post(path + '/read', body)).status, 400, JSON.stringify(body));
+  }
+  assert.equal((await restarted.post(idPath('00000000-0000-4000-8000-00000000ffff') + '/read', {})).status, 404);
+  // A deleted chat leaves reads.json at the next write.
+  const other = (await restarted.post('/api/ai/chats', { engine: 'local' })).data;
+  assert.equal((await restarted.post(path + '/delete', {})).status, 200);
+  assert.equal((await restarted.post(idPath(other.id) + '/read', {})).status, 200);
+  assert.deepEqual(Object.keys(JSON.parse(await readFile(join(dir, 'reads.json'), 'utf8'))), [other.id]);
 });
 
 const geminiHost = 'generativelanguage.googleapis.com';

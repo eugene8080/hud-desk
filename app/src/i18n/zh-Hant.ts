@@ -157,6 +157,7 @@ export const zhHant: Record<Key, string> = {
   chatNoNetworks: '沒有網路',
   chatUnavailable: '無法使用訊息',
   chatUntitled: '聊天',
+  chatSelf: '{0} (你)',
   chatSender: '傳送者',
   chatEmpty: '沒有文字訊息',
   chatYesterday: '昨天',

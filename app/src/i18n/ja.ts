@@ -66,7 +66,7 @@ export const ja: Record<Key, string> = {
   // Row 0's right label (2026-11-30): agent translation, native review pending.
   rangeOf: '{0}-{1} / {2}',
   rangeOfMany: '{0}-{1} / 多数',
-  moduleCoding: 'コーディング',
+  moduleCoding: 'コード',
   moduleEmail: 'メール',
   moduleChat: "メッセージ",
   moduleAi: "AIチャット",
@@ -153,6 +153,7 @@ export const ja: Record<Key, string> = {
   chatNoNetworks: 'ネットワークなし',
   chatUnavailable: 'メッセージを取得できません',
   chatUntitled: 'チャット',
+  chatSelf: '{0} (自分)',
   chatSender: '送信者',
   chatEmpty: 'テキストメッセージなし',
   chatYesterday: '昨日',

@@ -155,6 +155,7 @@ export const ko: Record<Key, string> = {
   chatNoNetworks: '네트워크 없음',
   chatUnavailable: '메시지를 사용할 수 없음',
   chatUntitled: '채팅',
+  chatSelf: '{0} (나)',
   chatSender: '보낸 사람',
   chatEmpty: '텍스트 메시지 없음',
   chatYesterday: '어제',

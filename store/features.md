@@ -83,8 +83,8 @@ Rule for every agent: each beta release updates this file in the release commit:
   The 1px frame puts consecutive messages of yours in one frame.
   Native text has no background option in the SDK.
 - Keeps loading with the phone screen off.
-- Row 0 of every module list (1.0.124): the module and its unread count on the left ('[Email 388]',
-  '[Coding 4]'; no number when nothing is unread), 'HUD Desk <version>' centred, and the items on this
+- Row 0 of every module list (1.0.124): the module and its unread count in braces on the left ('[Email {388}]',
+  '[Coding {4}]'; no count when nothing is unread), 'HUD Desk <version>' centred, and the items on this
   page with the total on the right ('1-8 of 593', numbers in the menu language's format). Email's total
   is the threads of the last 30 days (the window the list pages through), Chat's all chats once Beeper's
   list is read; while counting or with an older bridge, '1-8 of many' (1.0.126). Coding counts only the

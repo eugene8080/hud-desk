@@ -1,6 +1,6 @@
 # AI Chat
 
-Updated: 2026-11-30 UTC
+Updated: 2026-12-02 UTC
 
 ## Glasses and phone
 
@@ -10,7 +10,7 @@ AI Chat appears when the bridge reports an available engine. **New chat** opens 
 
 **Ask AI…** in a Reader document, Email thread, or Messaging conversation opens the engine picker immediately if the item has no chats. If it has chats, choose **New chat** or continue one of the existing chats, newest first. Double-click in a chat returns to the source reader or the AI Chat list, depending on where it opened.
 
-AI Chat lists item and standalone chats together, newest activity first. A row has the item's title or the first question and a right column such as `[Claude|14:20]`, using the phone's time zone. **Open item** in the list's long-press menu opens the source. **Delete** asks Yes/No with No selected and deletes the AI chat only.
+AI Chat lists item and standalone chats together, newest activity first. A row has the item's title or the first question and a right column such as `[Claude|14:20]`, using the phone's time zone. The gutter carries Coding's marks (2026-12-02; Eugene: "maybe AI chat should have the unread message indicator as well as the / and - and processing indicators just like the coding page?"): the moving dot while a reply is being made, `/` when a reply (or a failed turn) finished after the chat was last opened, `-` read. Row 0 counts the unread chats of the whole list, `[AI Chat {2}]`. While a reply is being made the list reads again in place every 3 s, so the dot stops and `/` shows when it is done; nothing is polled otherwise. Opening a chat on the glasses (from the list, Ask AI or the phone's Recent chats) marks it read up to the turn it shows, and a reply that finishes while the chat is on screen counts read too; the phone's Recent chats show the same marks (a dot, `/` with a bold title, `-`) and read again every 3 s while a reply is being made. A bridge before these marks sends none: no marks, no count. **Open item** in the list's long-press menu opens the source. **Delete** asks Yes/No with No selected and deletes the AI chat only.
 
 The chat uses the Coding reader layout. Questions start with `/` and answers with `>`. Swipe by page. The status row shows the engine, model and Thinking spinner. Hold to dictate with the bridge's Whisper, release to review and click to send. Bluetooth keyboard **r** opens the reply draft, and the phone reply box sends to the open AI chat.
 
@@ -57,6 +57,8 @@ Files are under `.local/ai-chats/` on the bridge PC.
 
 ## Private API
 
+Read marks (2026-12-02): list rows and `GET /api/ai/chats/<id>` carry `working`, `unread` and `repliedAt` (PC clock, when the last turn finished; a chat from before it has none and counts as read); the list carries `unread`, the count of its unread chats. `POST /api/ai/chats/<id>/read` `{ upTo? }` marks the chat read up to `upTo` (the `repliedAt` the app showed; none: now) and answers `{ ok, working, unread, listUnread }`; anything else in the body is 400. The marks live in `.local/ai-chats/reads.json` (chat id -> time), never in the chat record, so a read cannot race with a reply being saved or a delete.
+
 The routes require the existing bridge bearer token and private-host check. Responses are `no-store`. `GET /api/capabilities` returns `ai: AiEngineId[]` and includes `ai` in `modules` when that array is nonempty. Request and response types are in `app/src/api.ts`.
 
 | Method and path | Request and response |
@@ -67,11 +69,12 @@ The routes require the existing bridge bearer token and private-host check. Resp
 | `POST /api/ai/engines/cursor/models` | Empty object. Refreshes the Cursor catalog and returns the masked settings response |
 | `POST /api/ai/engines/gemini/models` | Empty object. Lists Gemini models with the active key and returns the masked settings response |
 | `GET /api/ai/engines/openrouter/models` | Catalog with `recommended` IDs and `models` entries carrying `id`, `name` and available USD `input` and `output` prices per million tokens |
-| `GET /api/ai/chats?page=0&item=…&size=…` | Eight summaries by default, up to 40 when requested, plus `total` and `hasMore`. Omit `item` for all chats or pass a URL-encoded JSON source reference |
+| `GET /api/ai/chats?page=0&item=…&size=…` | Eight summaries by default, up to 40 when requested, plus `total`, `unread` and `hasMore`. Omit `item` for all chats or pass a URL-encoded JSON source reference |
 | `POST /api/ai/chats` | `{engine, item?, title?}`. Creates an empty chat and returns its detail |
 | `GET /api/ai/chats/<id>` | Metadata, history, working state and elapsed seconds. An in-progress turn includes its pending question. A failed turn returns an allowlisted `error` plus optional sanitized `quota` details |
 | `POST /api/ai/chats/<id>/messages` | `{text}`. Acknowledges once with `{sent}`. Poll chat detail for the answer or error. Another turn or delete while working returns 409 |
 | `POST /api/ai/chats/<id>/delete` | Empty object. Deletes the chat and returns `{ok: true}` |
+| `POST /api/ai/chats/<id>/read` | `{upTo?}` (2026-12-02). Marks the chat read up to `upTo`, else now; returns `{ok, working, unread, listUnread}` |
 
 A source reference is `{kind: 'reader' | 'chat', id}`, `{kind: 'email', account, id}`, or null. HTTP errors use `{ok: false, error}`. A failed background turn exposes its error in chat detail so the glasses can show it. All six engines are stubbed in automated tests.
 

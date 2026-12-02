@@ -1,4 +1,5 @@
 import type { AiDetail, AiEngine, AiEngineId, AiQuota, AiSummary } from './api';
+import { readMarker } from './coding-read';
 import { intlLocale, t, type Key } from './i18n';
 import type { SessionColumns } from './session-list';
 
@@ -6,8 +7,18 @@ const names = { local: 'Ollama', claude: 'Claude', codex: 'Codex', cursor: 'Curs
 export const aiEngineName = (id: AiEngineId) => names[id];
 const aiTime = (stamp: number) => new Intl.DateTimeFormat(intlLocale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(stamp);
 export const aiTitle = (chat: AiSummary) => chat.title.replace(/\s+/g, ' ').trim() || t('aiNew');
+// The gutter mark of an AI Chat row, Coding's marks with Coding's code (Eugene, 2026-12-02: "maybe AI chat should
+// have the unread message indicator as well as the / and - and processing indicators just like the coding
+// page?"): '' while a reply is being made (the list draws the moving dot, busy), '/' a reply (or a failed turn)
+// finished and not yet opened, '-' read. The bridge decides unread (bridge/ai-chat.mjs; the chat's Orca-style
+// flag, so readMarker takes it as is). An older bridge sends neither field: no mark, as before.
+export function aiMarker(chat: Pick<AiSummary, 'id' | 'working' | 'unread'>): string {
+  if (typeof chat.working !== 'boolean' && typeof chat.unread !== 'boolean') return '';
+  return readMarker({ handle: chat.id, state: chat.working ? 'busy' : 'idle', unread: chat.unread === true }, {});
+}
 export const aiColumns = (chat: AiSummary): SessionColumns => ({
-  marker: '', title: aiTitle(chat), right: `[${aiEngineName(chat.engine)}|${aiTime(chat.updatedAt)}]`,
+  marker: aiMarker(chat), ...(chat.working === true && { busy: true }),
+  title: aiTitle(chat), right: `[${aiEngineName(chat.engine)}|${aiTime(chat.updatedAt)}]`,
 });
 export const aiContinue = (chat: AiSummary) => t('aiContinue', aiEngineName(chat.engine), aiTime(chat.updatedAt));
 export const aiStatusModel = (chat: AiSummary) => [aiEngineName(chat.engine), chat.model].filter(Boolean).join(' ');
