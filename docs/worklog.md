@@ -16,6 +16,14 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-02 UTC Even Hub listing for the next beta submission, set by Eugene in the portal (his screenshot; repo copy
+checked identical by diff): tagline 'Code Email Message Read AI. Heads up, Hands free.'; the teaser description
+(1,344 characters, the coordinator's polish of his edit: Reader says PDFs go through AI, articles are extracted;
+Pictures says AI describes the picture); tags claude, codex, email, chat, message (orca dropped). store/description.txt,
+the features.md block, the Tags line and store/listing.md updated. tests/store-features.test.mjs now checks only the
+module names and the website link (the teaser no longer lists menus and views); npm test 855 tests, 853 pass,
+2 skipped. NOT done: store/gallery.html's profile block (scripts/store-previews.py regenerates it).
+
 2026-12-02 UTC bridge restarted for 1.0.156 with Eugene's approval: supervisor 50328, server 57904, whisper 15372
 --vad; loopback and tailnet healthz 200; capabilities chatSort [recent, unread], codingSort [recent, activity]; GET
 /api/chat/list?sort=unread first 40 rows: 4 unread, all before the read ones; /api/threads 49 rows, 1 with finishedAt,

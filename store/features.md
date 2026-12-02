@@ -10,7 +10,7 @@ Open this file when you update a release in Even Hub:
   description". Portal limit 2,000 characters. `store/description.txt` holds the same text; a test
   (`tests/store-features.test.mjs`) fails if the two differ or the block is over the limit.
   Category: Productivity (Eugene, 2026-11-30; was AI). The editor's other fields: Tags (5 at most:
-  orca, claude, codex, email, chat).
+  claude, codex, email, chat, message since 2026-12-02; before: orca, claude, codex, email, chat).
   Purpose (Eugene, 2026-12-02): "this is just a description to get them excited"; the website
   (https://eugene8080.github.io/hud-desk/) carries the full feature list, so the description sells and
   links there instead of listing every feature.
@@ -331,36 +331,27 @@ Rule for every agent: each beta release updates this file in the release commit:
 ## Paste: store description
 
 <!-- description:start -->
-HUD Desk (formerly Orca Glass) connects G2 to your Windows PC or Mac with modules for Coding, Email, Messaging, Reader and AI Chat.
+Your whole desk on your glasses.
 
-Coding:
-- Claude Code and Codex sessions, with or without Orca; through Orca also Cursor, OpenCode, Pi, OpenClaude and Hermes.
-- Filter by Agent and Workspace. Usage bars: Codex, Claude, Cursor.
-- Hold to talk: Whisper on your PC, review, then send. Answer numbered choices.
+HUD Desk (formerly Orca Glass) puts five apps on G2: Coding, Email, Messaging, Reader and AI Chat, powered by your own Windows PC or Mac.
 
-Email (Gmail, or any IMAP/SMTP account):
-- One mailbox at a time, Filter by Label or Gmail category with voice or typed search. Opening a thread marks it read.
-- With a keyboard: compose, reply, forward, archive, delete, star, undo; review drafts on the glasses, then send.
+Coding: watch Claude Code, Codex and the agents in Orca work, live. When one needs you, answer by voice.
 
-Messaging (Beeper: WhatsApp, Signal, Telegram and more):
-- Rows show the day and the app; Filter by Network; formatting kept.
-- Voice notes transcribed (Cantonese tuned). English under each line.
+Email: Gmail or any IMAP account. Search by voice; pair a keyboard to reply and send.
 
-Reader:
-- Paste a link or text on the phone, or drop PDF, text or Markdown files in a PC folder.
-- PDFs convert locally, or with Claude or Codex if you choose. Opens where you stopped.
+Messaging: WhatsApp, Signal, Telegram and more. AI turns voice notes into text, so you can read them silently, and translates other languages into English.
 
-AI Chat: ask Ollama, Claude, Codex, Cursor, Gemini or OpenRouter, on its own or about a document, email or chat; web search optional.
+Reader: articles and PDFs as clean text for G2, with AI converting the PDFs. Send articles from your phone or PC to G2, then share them to a friend's chat inside HUD Desk.
 
-Pictures: Original Picture, Zoom, AI Readout (a local AI describes it), AI Labels (printed text redrawn sharp).
+AI Chat: chat with Claude, Codex, Gemini, Ollama and more, or use Ask AI on the email, chat or document you are reading.
 
-Keyboard: BT support with Gmail and VS Code-style shortcuts.
+Pictures: view images and zoom in; AI describes them, or redraws their small text sharp so it is readable on G2. Menus in nine languages.
 
-Display: book-style pages in Native text or pixel fonts (Chinese, Japanese, Korean too); backgrounds (lines, dots, left bar, underline); App Brightness. Menus in English, 简体中文, 繁體中文, Français, Deutsch, Italiano, 日本語, 한국어, Español.
+Runs on your PC; cloud AI only if you pick it. Try the demo without a PC.
 
-Needs G2, the Even Realities app (iPhone untested), Tailscale on your phone, the bridge on your PC. Setup is one command on Windows or macOS.
+See everything it does: https://eugene8080.github.io/hud-desk/
 
-Info: https://eugene8080.github.io/hud-desk/
+Needs G2, the Even Realities app (iPhone untested), Tailscale on your phone and the bridge on your PC: one command on Windows or macOS.
 Source: https://github.com/eugene8080/hud-desk
 Fork of: https://github.com/2ero20ne/orca-glass under MIT License
 <!-- description:end -->

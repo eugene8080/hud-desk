@@ -31,16 +31,15 @@ test('the store description keeps its source and fork lines', () => {
   assert(lines.includes('Fork of: https://github.com/2ero20ne/orca-glass under MIT License'), 'the Fork of line');
 });
 
-test('the store description names the menus, views and modules with the app words', () => {
+test('the store description names the modules with the app words and links the website', () => {
   const { exports: i18n } = loadI18n();
-  // Words the description uses as the app shows them (app/src/i18n/en.ts). Case is ignored: a
-  // sentence may write a menu name in lower case.
-  const KEYS = ['moduleCoding', 'moduleEmail', 'imageViewFit', 'imageViewZoom', 'imageViewRead',
-    'imageViewLabels', 'mailFilterLabel', 'chatFilterNetwork', 'backgroundBar', 'backgroundUnderline', 'usageTitle'];
+  // Since 2026-12-02 the description is a teaser that links the website for the full feature list (Eugene: "this
+  // is just a description to get them excited"; store/features.md, Description). It no longer lists menus and
+  // views, so only the module names are checked: as the app shows them (app/src/i18n/en.ts), case ignored.
   const words = i18n.dictionaryFor('en');
   const text = read('store/description.txt').toLocaleLowerCase();
   const has = word => text.includes(word.toLocaleLowerCase());
-  for (const key of KEYS) {
+  for (const key of ['moduleCoding', 'moduleEmail', 'moduleReader']) {
     assert(has(words[key]), `store/description.txt uses the app's ${key} "${words[key]}" (re-check it against app/src/i18n/en.ts)`);
   }
   // Up to the 1.0.133 beta, the published module was named Chat. Feature branches leave
@@ -51,9 +50,8 @@ test('the store description names the menus, views and modules with the app word
   for (const label of hasAiChat ? [words.moduleChat, words.moduleAi] : ['Chat']) {
     assert(has(label), `store/description.txt uses the ${version} module label "${label}"`);
   }
-  // App brightness: the menu row ('App Brightness: {0}') or the page title.
-  const brightness = [words.brightness.replace(/:\s*\{0\}$/, ''), words.brightnessTitle];
-  assert(brightness.some(has), `store/description.txt uses the app's App brightness "${brightness.join('" or "')}"`);
+  // The website the teaser sends readers to (app/src/share.ts SITE_URL).
+  assert(has('https://eugene8080.github.io/hud-desk/'), 'store/description.txt links the website');
 });
 
 test('the review release notes cover every language in app.json supported_languages', () => {

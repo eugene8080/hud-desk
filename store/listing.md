@@ -283,8 +283,9 @@ spinner on its L frame, and the GitHub README.
   Publish to hub and SUBMITTED for review (portal: Submitted Nov 30, 2026 6:56 PM portal time, In review / Awaiting
   review; CLI ls: 1.0.145 In Review). The portal asked for no release notes at submission (no form appeared); the
   build's own changelog is its 1.0.145 beta note. Public stays 1.0.36 until approval.
-- 2026-12-02: Eugene set the tagline 'Code Email Message Read AI. Heads up, Hands free.' and his own description
-  (store/description.txt) in the portal for the next beta submission.
+- 2026-12-02: Eugene set the tagline 'Code Email Message Read AI. Heads up, Hands free.', the teaser description
+  (store/description.txt, 1,344 characters, links the website) and tags claude, codex, email, chat, message in the
+  portal for the next beta submission (his screenshot of the portal page, v1.0.156 published to beta).
 - Portal also updated 2026-11-27: name HUD Desk, tagline 'Agents, inbox, chats. Heads up, hands free.',
   icon `store/icon/hud-desk-icon.png` (ink must be exactly #F4F4F4), tags orca claude codex email chat.
 - Portal privacy attachment: left as it is; Eugene ruled 2026-11-27 "no update to privacy statement
