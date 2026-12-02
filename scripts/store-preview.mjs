@@ -302,7 +302,44 @@ const aiEngines = [
 const aiCatalog = { recommended: ['deepseek/deepseek-chat', 'meta-llama/llama-3.3-70b-instruct:free', 'mistralai/mistral-small-3.2-24b-instruct'],
   models: [{ id: 'deepseek/deepseek-chat', name: 'DeepSeek: DeepSeek V3' }, { id: 'meta-llama/llama-3.3-70b-instruct:free', name: 'Meta: Llama 3.3 70B Instruct (free)' },
     { id: 'mistralai/mistral-small-3.2-24b-instruct', name: 'Mistral: Mistral Small 3.2 24B' }] };
+// Google Calendar in AI Chat (2026-12-02, docs/calendar.md): two chats with the Calendar switch on. 'week' answered
+// from the calendar and added an event; 'dentist' proposed one that waits for review (the glasses open its review
+// page by itself; the phone shows Add to calendar). Invented calendars and events, relative to today in the PC's zone.
+const dayAt = (days, hour, minute = 0) => { const d = new Date(now); d.setDate(d.getDate() + days); d.setHours(hour, minute, 0, 0); return d.getTime(); };
+const wall = ms => { const d = new Date(ms); const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+const pcZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const calendarEvent = (id, title, start, end, status, extra = {}) => ({ id, account: 'home', accountShort: 'H', calendar: 'sample.home@example.org',
+  calendarName: 'Home', title, allDay: false, start: wall(start), end: wall(end), timeZone: pcZone, startAt: start, endAt: end, status, ...extra });
+const calendarChats = [
+  { id: 'dentist', item: null, title: 'Dentist appointment', engine: 'local', model: 'qwen3:30b', calendar: true, updatedAt: now - 2 * 60000, history: [
+    { role: 'user', calendar: true, content: 'Book the dentist the day after tomorrow at 15:00 for an hour, at the Harbour Street clinic.' },
+    { role: 'assistant', content: 'You are free then: your last event that day ends at 12:00. Here is the appointment for your Home calendar.',
+      event: calendarEvent('fixture-dentist', 'Dentist check-up', dayAt(2, 15), dayAt(2, 16), 'proposed',
+        { location: 'Harbour Street Dental, 12 Harbour Street', notes: 'Bring the insurance card. Arrive 10 minutes early.' }) },
+  ] },
+  { id: 'week', item: null, title: 'What is on tomorrow', engine: 'claude', model: 'sonnet', calendar: true, updatedAt: now - 20 * 60000, history: [
+    { role: 'user', calendar: true, content: 'What is on my calendar tomorrow, and when am I free for an hour?' },
+    { role: 'assistant', content: 'Tomorrow you have three events:\n- 09:30-10:00 Team stand-up [Work]\n- 12:30-13:30 Lunch with Sam @ Riverside Cafe [Home]\n- 16:00-17:00 Design review [Work]\n\nYou are free for an hour from 10:00 to 12:30 and from 13:30 to 16:00.' },
+    { role: 'user', calendar: true, content: 'Put a focus block from 10:30 to 11:30.' },
+    { role: 'assistant', content: 'Here is a focus block in the gap after the stand-up.',
+      event: calendarEvent('fixture-focus', 'Focus block', dayAt(1, 10, 30), dayAt(1, 11, 30), 'added', { calendar: 'sample.work@example.com', calendarName: 'Work', account: 'work', accountShort: 'W' }) },
+  ] },
+];
+const calendarStatus = { timeZone: pcZone, newChats: false, windowDays: { past: 7, ahead: 30 }, default: { account: 'home', calendar: 'sample.home@example.org' },
+  accounts: [
+    { id: 'work', short: 'W', address: 'sample.work@example.com', state: 'connected', canAdd: true, calendars: [
+      { id: 'sample.work@example.com', name: 'Work', timeZone: pcZone, role: 'owner', primary: true, writable: true, shown: true },
+      { id: 'team@group.calendar.example.com', name: 'Team rota', timeZone: pcZone, role: 'reader', primary: false, writable: false, shown: true },
+      { id: 'holidays@group.calendar.example.com', name: 'Public holidays', timeZone: pcZone, role: 'reader', primary: false, writable: false, shown: false },
+    ] },
+    { id: 'home', short: 'H', address: 'sample.home@example.org', state: 'connected', canAdd: true, calendars: [
+      { id: 'sample.home@example.org', name: 'Home', timeZone: pcZone, role: 'owner', primary: true, writable: true, shown: true },
+      { id: 'family@group.calendar.example.org', name: 'Family', timeZone: pcZone, role: 'owner', primary: false, writable: true, shown: true },
+    ] },
+    { id: 'club', short: 'C', address: 'sample.club@example.net', state: 'not connected', canAdd: false, calendars: [], command: 'npm run calendar:connect -- --account club' },
+  ] };
 const aiChats = [
+  ...calendarChats,
   // The concert search (Eugene, 2026-11-30: "AI chat should include the original prompt from the user ...
   // 'find me concerts in my area coming up in the next two months'"). The app starts the latest answer on a
   // new page, so a short follow-up turn keeps his prompt and the concert answer together on page 1.
@@ -350,6 +387,7 @@ const api = `
 const aiSettings = ${JSON.stringify(aiSettings)};
 const aiSummaries = ${JSON.stringify(aiSummaries)};
 const aiChats = ${JSON.stringify(aiChats)};
+const aiCalendar = ${JSON.stringify(calendarStatus)};
 const byHandle = ${JSON.stringify(byHandle)};
 const defaultThread = ${JSON.stringify(defaultThread)};
 const working = new Set(${JSON.stringify([...working])});
@@ -375,7 +413,7 @@ export const api={
   health:async()=>({ok:true}),
   capabilities:async()=>({voice:true,images:true,imageRead:true,imageLabels:true,modules:['coding','email','chat','reader','ai'],ai:${JSON.stringify(aiEngines.map(engine => engine.id))},
     chatFeatures:{transcribe:true,translate:true},readerEngines:{text:true,marker:true,claude:true,codex:true},readerArchive:true,readerPage:true,readerDelete:true,readerFiles:true,
-    readerPdfEngines:['local','text','ask','claude','codex'],readerCloudProxy:{proxy:null,from:'none'},readerExport:true,chatShare:true,chatSort:['recent','unread'],codingSort:['recent','activity']}),
+    readerPdfEngines:['local','text','ask','claude','codex'],readerCloudProxy:{proxy:null,from:'none'},readerExport:true,chatShare:true,chatSort:['recent','unread'],codingSort:['recent','activity'],aiCalendar:true}),
   ai:{
     engines:async()=>({engines:aiSettings.engines}),
     settings:async()=>aiSettings,
@@ -386,8 +424,14 @@ export const api={
     chats:async(page=0,item,size=8)=>{const rows=aiSummaries.filter(row=>!item||JSON.stringify(row.item)===JSON.stringify(item));
       return {items:rows.slice(page*size,page*size+size),total:rows.length,hasMore:rows.length>(page+1)*size,size};},
     create:async()=>{throw new Error('engine unavailable');},
-    detail:async(id)=>{const chat=aiChats.find(row=>row.id===id);if(!chat)throw new Error('source unavailable');return {...chat,working:false,elapsedSeconds:null};},
+    detail:async(id)=>{const chat=aiChats.find(row=>row.id===id);if(!chat)throw new Error('source unavailable');return {...chat,working:false,elapsedSeconds:null,calendarAvailable:true};},
     delete:async()=>{throw new Error('Store preview: deleting is disabled.');},
+    // Google Calendar (2026-12-02): Settings > Calendars and the review show; nothing is saved or added.
+    calendar:async()=>aiCalendar,
+    setCalendar:async()=>{throw new Error('Store preview: changing calendars is disabled.');},
+    chatCalendar:async()=>{throw new Error('Store preview: changing calendars is disabled.');},
+    addEvent:async()=>{throw new Error('Store preview: adding is disabled.');},
+    cancelEvent:async()=>{throw new Error('Store preview: cancelling is disabled.');},
   },
   historyImage:async(handle,n,request={})=>view(request),
   imageIdle:async()=>({ok:true}), // 1.0.99: the viewer tells the bridge it closed (stops background reading)

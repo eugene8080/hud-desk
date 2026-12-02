@@ -345,6 +345,8 @@
       .cal-account + .cal-account { border-top: 1px solid var(--line); }
       .cal-head { display: flex; align-items: center; gap: 8px; min-height: var(--row); }
       .cal-head .row-l { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+      /* The account's letter keeps its own width (.row > span stretches every span of a row). */
+      .cal-head > .tag, .cal-row > .tag { flex: none; }
       .cal-problem { color: var(--warn-text); }
       #calendar-options { border-top: 1px solid var(--line); margin-top: 4px; }
       #calendar-options:empty { display: none; }
