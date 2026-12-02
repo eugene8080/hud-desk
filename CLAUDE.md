@@ -76,6 +76,16 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-02 UTC (bridge PC local 03:00) BRIDGE DOWN after Eugene's reboot at 02:52 local: the logon task started the
+supervisor at 02:52:44; the server exited 3221226505 (0xC0000409, a native fast-fail) 7 s later, after printing its
+listen line; supervisor and start-windows.ps1 exited and nothing restarted it (task Ready, last result 0); no Windows
+crash record for node; stderr empty. Not reproduced: an isolated probe of the Reader watcher (realpath + fs.watch
+recursive) on the new %OneDrive%\Documents Personal\HUD Desk Reader folder survived 20 s. Cause unknown (boot-time
+OneDrive/Orca state suspected, unproven). Direct internet through the exit node is still down after the reboot (Google
+times out direct; the 127.0.0.1:18889 proxy works), so Email stays unavailable even with the bridge up. Worker
+share-to-chat (dispatch ctx_942752ec4338) was lost in the Orca restart with a clean worktree; restarted as dispatch
+ctx_a537283f8f5f on the same worktree. Asked Eugene before starting the bridge.
+
 2026-12-02 UTC GitHub release v1.0.145 PUBLISHED (Eugene chose 'Testers + public releases'): tag v1.0.145 at
 6172951 (the 1.0.145 release commit), marked Latest (google-client no longer Latest), asset hud-desk-1.0.145.ehpk = the
 exact uploaded package (482,433 B, sha256 7a31af97...a635; the public download re-hashed equal). A rebuild of 6172951 is
