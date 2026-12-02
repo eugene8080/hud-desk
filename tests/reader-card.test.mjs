@@ -35,7 +35,7 @@ function phoneModule(document, timers, fakeApi = {}, navigator = {}) {
     './reader-send': load('reader-send.ts', { document, navigator: {}, require: () => i18n }),
     './reader-folder': load('reader-folder.ts', { document, navigator, require: () => i18n }),
     './share': load('share.ts', { require: () => i18n }),
-    './ai-chat': load('ai-chat.ts', { require: () => i18n }),
+    './ai-chat': load('ai-chat.ts', { require: name => name === './coding-read' ? load('coding-read.ts', {}) : i18n }),
     './pick-rows': load('pick-rows.ts', { document }),
   };
   return load('phone.ts', { document, navigator, window: document.defaultView, TextEncoder,
@@ -815,6 +815,31 @@ test('Home > AI Chat lists recent chats with their engine; a tap opens one on th
   await settle();
   assert.deepEqual(opened, ['a1']);
   assert.equal(c.document.getElementById('docs-card').hidden, true);
+});
+
+// Coding's marks on the phone's Recent chats (Eugene, 2026-12-02: "maybe AI chat should have the unread message
+// indicator as well as the / and - and processing indicators just like the coding page?"): the dot while a reply
+// is made, '/' (bold title) a reply not yet opened, '-' read; an older bridge's chat has no mark.
+test('Home > AI Chat rows show the glasses marks: a dot while working, / unread in bold, - read, none from an older bridge', async () => {
+  const c = card({ extra: { ...codingDeps, modules: () => ({ offered: ['coding', 'ai'], selected: 'ai' }),
+    aiChats: async () => [
+      { id: 'w1', title: 'Trail weather', engine: 'claude', model: 'sonnet', item: null, updatedAt: 4, working: true, unread: false },
+      { id: 'u1', title: 'Packing list', engine: 'local', model: 'fixture', item: null, updatedAt: 3, working: false, unread: true, repliedAt: 3 },
+      { id: 'r1', title: 'Route notes', engine: 'codex', model: 'fixture', item: null, updatedAt: 2, working: false, unread: false, repliedAt: 2 },
+      { id: 'o1', title: 'Older bridge chat', engine: 'local', model: 'fixture', item: null, updatedAt: 1 }],
+    openAiChat: async () => {} }, fakeApi: listApi });
+  await settle();
+  const rows = [...c.document.querySelectorAll('#ai-recent-list .pick-row')];
+  assert.deepEqual(rows.map(row => row.querySelector('.row-l').textContent), ['Trail weather', 'Packing list', 'Route notes', 'Older bridge chat']);
+  const mark = row => row.querySelector('.glist-m');
+  assert.ok(mark(rows[0]).querySelector('.dot'), 'a dot while the reply is made');
+  assert.equal(mark(rows[0]).textContent, '');
+  assert.equal(mark(rows[1]).textContent, '/');
+  assert.equal(mark(rows[2]).textContent, '-');
+  assert.equal(mark(rows[3]), null, 'no mark from an older bridge');
+  assert.deepEqual(rows.map(row => row.classList.contains('unread')), [false, true, false, false]);
+  assert.deepEqual(rows.map(row => row.getAttribute('aria-label')),
+    ['Trail weather · Claude · Thinking', 'Packing list · Ollama · unread', 'Route notes · Codex', 'Older bridge chat · Ollama']);
 });
 
 test('Home > Networks: Sort Recent / Unread first while the bridge sorts; a tap saves the phone and glasses choice', async () => {

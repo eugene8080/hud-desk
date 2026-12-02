@@ -2183,7 +2183,30 @@ function aiNotice(error: unknown, back: () => void) {
   return show({ kind: 'text', title: moduleLabel('ai'), text: aiError((error as Error).message), onBack: back, onClick: back });
 }
 
+// AI Chat read marks (2026-12-02; ai-chat.ts aiMarker, bridge/ai-chat.mjs): while a row's reply is being made the
+// list is read again in place every 3 s, as the Reader does while a document converts, so its dot moves and the
+// row turns '/' when the reply is done. Nothing is read while no reply is being made.
+const AI_POLL_MS = 3000;
+let aiRetryTimer: ReturnType<typeof setTimeout> | undefined;
+// The marks openAi sends (POST .../read), in order; the list waits for them, so a chat just left never shows '/'.
+let aiReadWrites: Promise<unknown> = Promise.resolve();
+// A chat shown on the glasses has been read up to the turn it shows (snapshot.repliedAt): opening it, or a reply
+// that finishes while it is on screen. sent: the newest repliedAt already sent for this opening (one POST each).
+function markAiRead(snapshot: AiSummary, sent: { upTo: number }) {
+  if (snapshot.unread !== true || snapshot.working === true) return;
+  const upTo = typeof snapshot.repliedAt === 'number' && Number.isSafeInteger(snapshot.repliedAt) ? snapshot.repliedAt : undefined;
+  if (sent.upTo >= (upTo ?? Infinity)) return;
+  sent.upTo = upTo ?? Infinity;
+  aiReadWrites = aiReadWrites.then(() => api.ai.read(snapshot.id, upTo)).then(result => {
+    // Row 0's '[AI Chat {N}]' and the phone's Recent chats follow at once; the list itself reads again when shown.
+    if (typeof result?.listUnread === 'number') moduleUnread.ai = result.listUnread;
+    moduleCache.delete('ai');
+    phone?.refreshAiChats();
+  }).catch(e => diag((e as Error).message));
+}
+
 async function aiHome(page = positions.ai.page, selected = positions.ai.cursor, mounted?: SessionMenuScreen) {
+  clearTimeout(aiRetryTimer);
   selectThread(null);
   const owner = current, revision = moduleRevision;
   const fontRevision = listFontRevision;
@@ -2193,6 +2216,7 @@ async function aiHome(page = positions.ai.page, selected = positions.ai.cursor, 
   const refresh = { id: 1001, label: tr('refresh'), run: back };
   const lead: SessionColumns = { marker: '', title: tr('aiNew'), right: '' };
   try {
+    await aiReadWrites;
     let result = await api.ai.chats(page, undefined, size);
     while (page > 0 && !result.items.length && active()) result = await api.ai.chats(--page, undefined, size);
     if (!active()) return;
@@ -2200,8 +2224,9 @@ async function aiHome(page = positions.ai.page, selected = positions.ai.cursor, 
     const stride = bridgeStride(result.size, aiFirstRow);
     const selectedChat = () => rows[positions.ai.cursor - aiFirstRow];
     const columns = [lead, ...rows.map(aiColumns)];
-    await showModuleList('ai', page, selected, {
-      items: columns.map(compactRow), columns, stride,
+    // Row 0 (2026-12-02): '[AI Chat {1}]', the chats with a reply not yet opened (bridges after 1.0.156).
+    const shown = await showModuleList('ai', page, selected, {
+      items: columns.map(compactRow), columns, stride, unread: result.unread,
       count: rangeLabel(page * stride.size, rows.length, result.total), firstItem: aiFirstRow - 1,
       onPreviousPage: page > 0 ? () => aiHome(page - 1, -1) : undefined,
       onNextPage: result.hasMore ? () => aiHome(page + 1, aiFirstRow) : undefined,
@@ -2220,6 +2245,9 @@ async function aiHome(page = positions.ai.page, selected = positions.ai.cursor, 
         else if (rows[index - 1]) void openAi(rows[index - 1].id, back);
       },
     }, mounted);
+    if (rows.some(row => row.working === true)) aiRetryTimer = setTimeout(() => {
+      if (current === shown && activeModule === 'ai' && fontRevision === listFontRevision && !shown.paging && !modulePending) void aiHome(page, undefined, shown);
+    }, AI_POLL_MS);
   } catch {
     if (!mounted && active()) await showModuleList('ai', page, 0, {
       items: [tr('aiUnavailable')], columns: [{ marker: '', title: tr('aiUnavailable'), right: '' }],
@@ -2302,9 +2330,12 @@ async function openAi(id: string, back: () => void, known?: AiDetail) {
     }
     const t: Thread = { handle: 'ai:' + id, agent: 'ai', title: aiTitle(chat), model: shownModel, state: 'idle' };
     let initial: AiDetail | undefined = chat;
+    const sent = { upTo: -1 };
     const load = async () => {
       const snapshot = initial ?? await api.ai.detail(id);
       initial = undefined;
+      // Shown on the glasses now: the turn it shows is read (2026-12-02), on the glasses and the phone.
+      markAiRead(snapshot, sent);
       const activityState = snapshot.working ? 'working' : 'waiting';
       const transcript = aiTranscript(snapshot);
       return { ...transcript, conversationText: transcript.text, model: t.model, activityState, reportedSeconds: snapshot.elapsedSeconds,

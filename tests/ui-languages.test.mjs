@@ -46,7 +46,7 @@ const sort = load('sort.ts', { require: () => i18n });
 const chat = load('chat.ts', { require: name => ({ './i18n': i18n, './mail': mail, './api': { api: {} }, './session-list': list, './sort': sort })[name] });
 const filters = load('filters.ts', { require: () => i18n });
 const reader = load('reader-module.ts', { TextEncoder, require: name => ({ './i18n': i18n, './api': { api: {} }, './chat': chat, './session-list': list })[name] });
-const ai = load('ai-chat.ts', { require: () => i18n });
+const ai = load('ai-chat.ts', { require: name => name === './coding-read' ? load('coding-read.ts') : i18n });
 
 const LANGS = ['en', 'zh-Hans', 'zh-Hant', 'fr', 'de', 'it', 'ja', 'ko', 'es'];
 const w = list.glassWidth;

@@ -16,7 +16,7 @@ import { createReaderFolder, FOLDER_ISSUES } from './reader-folder';
 import { copyPicture, copyText, openShareSheet, shareDiagLine, shareDocument, shareDocumentText, shareSupport, SHARE_FOOTER_KEY, SITE_URL, type ShareResult } from './share';
 import { chatShareMessage } from './chat-share';
 import { sendToChatView } from './phone-chat';
-import { aiEngineName, aiError } from './ai-chat';
+import { aiMarker, aiEngineName, aiError } from './ai-chat';
 import type { AiCatalog, AiCatalogModel, AiEngine, AiEngineId, AiSettings, AiSummary, ChatItem, ChatPage, MailAccount, ReaderExported, ReaderExportFolder, ReaderExportSettings, ReaderShareSource } from './api';
 import { syncPickRows, watchPickRows } from './pick-rows';
 
@@ -262,6 +262,9 @@ export function createPhone(deps: PhoneDeps) {
   let aiChats: AiSummary[] | null = null;
   let aiChatsError = '';
   let aiChatsRequest = 0;
+  // Recent chats while a reply is being made (2026-12-02): read again every 3 s while the card shows, as the glasses'
+  // AI Chat list does, so the dot stops and the '/' shows when the reply is done.
+  let aiChatsPoll: ReturnType<typeof setTimeout> | undefined;
   // Recent chats: the chat whose Delete waits for 'Yes, delete', and a delete in flight.
   let aiConfirm: string | null = null;
   let aiDeleting = false;
@@ -1319,7 +1322,16 @@ export function createPhone(deps: PhoneDeps) {
     } catch (e) {
       if (request === aiChatsRequest) { aiChats = []; aiChatsError = aiError((e as Error).message); }
     } finally {
-      if (request === aiChatsRequest) renderAiChats();
+      if (request === aiChatsRequest) {
+        renderAiChats();
+        clearTimeout(aiChatsPoll);
+        // A hidden card waits (no read) and reads when it shows again; a newer load replaces this one.
+        const poll = () => { aiChatsPoll = setTimeout(() => {
+          if (request !== aiChatsRequest) return;
+          if (byId('ai-recent-card').hidden) poll(); else void loadAiChats();
+        }, 3000); };
+        if (aiChats?.some(chat => chat.working === true)) poll();
+      }
     }
   }
   function renderAiChats() {
@@ -1343,9 +1355,18 @@ export function createPhone(deps: PhoneDeps) {
         item.append(el('p', 'muted', tr('aiDeleteQuestion')), el('p', 'ai-chat-title', title), actions);
         return item;
       }
-      const row = el('button', 'row pick-row');
+      // The glasses' marks (2026-12-02, ai-chat.ts aiMarker): '/' a reply not yet opened, '-' read, a dot while a
+      // reply is being made; none from an older bridge. A screen reader hears the state as a word.
+      const marker = aiMarker(chat);
+      const working = chat.working === true;
+      const row = el('button', `row pick-row${marker === '/' ? ' unread' : ''}`);
       row.type = 'button';
-      row.append(el('span', 'row-l', title), el('span', 'row-v', aiEngineName(chat.engine)), chevron());
+      const mark = el('span', 'glist-m', working ? '' : marker);
+      if (working) mark.append(el('span', 'dot ok'));
+      mark.setAttribute('aria-hidden', 'true');
+      row.setAttribute('aria-label', [title, aiEngineName(chat.engine), working ? tr('aiThinking') : marker === '/' ? tr('listUnread') : '']
+        .filter(Boolean).join(' · '));
+      row.append(...(marker || working ? [mark] : []), el('span', 'row-l', title), el('span', 'row-v', aiEngineName(chat.engine)), chevron());
       row.addEventListener('click', () => { void deps.openAiChat(chat.id); });
       const trash = el('button', 'icon-btn ai-delete');
       trash.type = 'button';

@@ -76,7 +76,7 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/session-l
 const aiExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/ai-chat.ts', import.meta.url), 'utf8'),
   { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
-{ exports: aiExports, require: () => i18nExports });
+{ exports: aiExports, require: name => name === './coding-read' ? codingReadExports : i18nExports });
 const mailSource = ts.transpileModule(readFileSync(new URL('../app/src/mail.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 function mailModule(api) {
   const exports = {};
@@ -1086,6 +1086,78 @@ function chatRecord(extra) {
     history: [], working: false, elapsedSeconds: null, ...extra };
 }
 const aiCaps = { voice: true, modules: ['ai', 'reader', 'chat', 'email', 'coding'], ai: ['local', 'claude'] };
+
+// Coding's marks on AI Chat rows (Eugene, 2026-12-02: "maybe AI chat should have the unread message indicator as
+// well as the / and - and processing indicators just like the coding page?"): the moving dot while a reply is
+// made (the list reads again every 3 s), '/' a reply not yet opened, '-' read; row 0 '[AI Chat {N}]'; opening a
+// chat on the glasses marks it read up to the turn it shows. Invented chats.
+test('AI Chat rows: a dot while working, / unread, - read; row 0 counts unread; opening a chat marks it read', async () => {
+  const now = Date.now();
+  const chats = [
+    chatRecord({ id: 'busy', title: 'Trail weather', item: null, working: true, unread: false, updatedAt: now }),
+    chatRecord({ id: 'fresh', title: 'Packing list', item: null, working: false, unread: true, repliedAt: now - 1000, updatedAt: now - 1000,
+      history: [{ role: 'user', content: 'What to pack?' }, { role: 'assistant', content: 'Fixture packing answer' }] }),
+    chatRecord({ id: 'seen', title: 'Route notes', item: null, working: false, unread: false, repliedAt: now - 5000, updatedAt: now - 5000 }),
+  ];
+  const reads = [], lists = [];
+  const ai = {
+    chats: async (page, _item, size = 8) => {
+      lists.push(page);
+      return { items: structuredClone(chats.slice(page * size, page * size + size)), total: chats.length, hasMore: false, size,
+        unread: chats.filter(chat => chat.unread).length };
+    },
+    detail: async id => structuredClone(chats.find(chat => chat.id === id)),
+    engines: async () => ({ engines: [] }),
+    read: async (id, upTo) => {
+      reads.push([id, upTo]);
+      chats.find(chat => chat.id === id).unread = false;
+      return { ok: true, working: false, unread: false, listUnread: chats.filter(chat => chat.unread).length };
+    },
+  };
+  const h = await moduleHarness({ capabilities: aiCaps, storage: { module: 'ai' }, ai });
+  assert.match(headText(h), /^\[AI Chat \{1\}\]\s+HUD Desk/);
+  // The gutter: row 0, New chat, then the chats.
+  let gutter = container(h, 'menu-cursor').content.split('\n');
+  assert.ok(listExports.MENU_DOTS.includes(gutter[2].slice(1)), `moving dot: '${gutter[2]}'`);
+  assert.equal(gutter[3].slice(1), '/');
+  assert.equal(gutter[4].slice(1), '-');
+  assert.equal(gutter[1].slice(1), ' ', 'New chat has no mark');
+  // While a reply is made the list reads again in 3 s, in place; done, the row is '/' and row 0 counts it.
+  assert.ok([...h.timeouts.values()].some(({ delay }) => delay === 3000), 'a re-read is scheduled');
+  Object.assign(chats[0], { working: false, unread: true, repliedAt: now });
+  const listed = lists.length;
+  await h.debounce();
+  assert.equal(lists.length, listed + 1);
+  gutter = container(h, 'menu-cursor').content.split('\n');
+  assert.equal(gutter[2].slice(1), '/');
+  assert.match(headText(h), /^\[AI Chat \{2\}\]\s+HUD Desk/);
+  assert.ok(![...h.timeouts.values()].some(({ delay }) => delay === 3000), 'no re-read once no reply is being made');
+  // Open the unread 'Packing list': read up to the turn it shows; the phone's Recent chats read again.
+  await h.pickRow(3);
+  for (let i = 0; i < 4; i++) await h.flush();
+  assert.match(container(h, 'body').content, /Fixture packing answer/);
+  assert.deepEqual(reads, [['fresh', now - 1000]]);
+  assert.ok(h.phoneCalls.some(([kind]) => kind === 'refreshAiChats'));
+  // Back: '-' on it, one unread left (Trail weather).
+  await h.back();
+  for (let i = 0; i < 4; i++) await h.flush();
+  assert.match(headText(h), /^\[AI Chat \{1\}\]\s+HUD Desk/);
+  gutter = container(h, 'menu-cursor').content.split('\n');
+  assert.equal(gutter[3].slice(1), '-');
+  assert.equal(gutter[2].slice(1), '/');
+  assert.deepEqual(reads, [['fresh', now - 1000]], 'one read per opening');
+});
+
+test('AI Chat rows from an older bridge (no working or unread) have no marks and row 0 no count', async () => {
+  // The list rows as a bridge before 2026-12-02 sends them: no working, unread or repliedAt.
+  const older = extra => { const { working, elapsedSeconds, ...row } = chatRecord(extra); return row; };
+  const fake = fakeAi([older({ history: [{ role: 'assistant', content: 'Answer' }] }), older({ id: 'second', item: null, title: 'Second' })]);
+  const h = await moduleHarness({ capabilities: aiCaps, storage: { module: 'ai' }, ai: fake.api });
+  assert.match(headText(h), /^\[AI Chat\]\s+HUD Desk/);
+  const gutter = container(h, 'menu-cursor').content.split('\n');
+  assert.deepEqual(gutter.slice(2, 4).map(row => row.slice(1)), [' ', ' ']);
+  assert.ok(![...h.timeouts.values()].some(({ delay }) => delay === 3000));
+});
 
 test('AI Chat opens on the first line of the latest answer in Native, including a short answer', async () => {
   const fake = fakeAi([chatRecord({ history: [
