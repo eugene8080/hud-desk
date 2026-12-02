@@ -87,6 +87,11 @@ offsets; phone glasses strip draws row 0's range. Worker also fixed the store fi
 1.0.148). Coordinator read the tail-read and label code, viewed phone filters/strip and native/Terminus de renders.
 German 'Orca-Bereiche' shares 'Bereich' with 'Arbeitsbereich' (agent translation). NOT done: bridge restart (labels and
 the long-transcript fix need it; ask), Eugene's G2 check.
+Bridge restarted with Eugene's approval ('Yes, restart now'): old supervisor 44980/server 159800/whisper 36332 (ownership
+checked; supervisor, server and conhost still running 3 s after Stop-ScheduledTask, killed); new supervisor 134500, server
+124948, whisper 92556 --vad; local and tailnet healthz 200. Read-only: the coordinator row reads claude-transcript again
+(465 messages, 250,787 chars, limited, 0.6 s; was terminal-buffer 1,125 chars); unattached rows of retired worktrees now
+labelled 'orca-glass / <worktree>'. Worktree session-filters retired (local and GitHub branch deleted).
 
 2026-12-01 UTC Eugene on 1.0.151 (phone screenshots): rename the session origin choice to All / Orca Panes / Unattached
 (glasses and phone), 'All Coding Sessions' -> 'All agents', Android's select picker draws a radio for the divider
