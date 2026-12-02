@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-02. Current beta: **1.0.154**. Public: **1.0.145**.
+Updated: 2026-12-02. Current beta: **1.0.155**. Public: **1.0.145**.
 
 Open this file when you update a release in Even Hub:
 
@@ -286,6 +286,10 @@ Rule for every agent: each beta release updates this file in the release commit:
   glasses-picture sheet, pick a Messaging chat, review the exact message, send once (a web article sends its
   title and link; other documents attach the PDF or Markdown; the picture goes as an image); the picture
   sheet offers only what the phone supports (Share, Copy picture, Save on the PC).
+  1.0.155: a web article sent to a chat carries its text after the title and link (headings bold,
+  links as words and address, no pictures), up to each chat app's message length; a longer article
+  goes as a .txt file with the title and link; the glasses review shows the first lines and how many
+  characters follow, the phone review the whole message.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -416,5 +420,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Mensajes (Beeper: WhatsApp, Signa
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.154: Send a Reader document or a picture of your glasses screen to a friend's chat, from the glasses or the phone. You review the message first. Needs the updated bridge.
+1.0.155: Send to a chat now sends a web article's text, not only its link, so friends can read a paywalled article. A very long article goes as a text file. Needs the updated bridge.
 <!-- whatsnew:end -->

@@ -16,6 +16,29 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-02 UTC beta 1.0.155: worker share-article-text (72a9e47 + de887c4, merged d03d20a; dispatches
+ctx_b11901ad551b and follow-up ctx_e24206f64db2): a web article sent to a chat = title, original link, blank line, its
+text as chat Markdown (new shared app/src/chat-article.mjs used by bridge, app and demo: headings -> **bold** lines,
+links 'words (url)', pictures dropped, tables one line per row; Beeper's messages send docs and local GET /v1/spec 5.0.0:
+'Plain text and Markdown are accepted and converted to Beeper rich text'), HUD Desk line. Per-chat cap in UTF-8 bytes
+(shareLimit on GET /api/chat/list; share() refuses over it with 413 'too long for this chat'): Beeper's
+Chat.capabilities when sent, else mautrix connectors' MaxTextLength (WhatsApp 65,536, Signal 65,536, Slack 40,000,
+Instagram/Messenger 20,000, X 10,000, LinkedIn 8,000, Telegram 4,096 / captions 1,024), Discord 2,000, Beeper/Matrix
+24,000, else 4,000 (iMessage, Google Messages, unknown). The approved read-only GET /v1/accounts showed 5 accounts and no
+capabilities keys, so the table applies today. Over the cap: title, link, 'The full text is attached as a file.', HUD
+Desk line, with <title>.txt (text/plain added to the Beeper allowlist; POST /api/chat/share attach:true). Glasses review:
+To, title, link, first ~200 bytes, '... + N more characters of article text', footer (over cap: the Attached line);
+phone review: the whole message in a scroll box. Coordinator review found POST /api/chat/share read at most 64 KB while
+a text may be 65,536 bytes (a long WhatsApp article would fail as 'bad request'); de887c4 reads that route up to
+6 x 65,536 + 16 KB (JSON worst-case escaping) and answers 413 'too long for this chat' past it; other chat routes keep
+64 KB. Coordinator read chat-article.mjs, the bridge diff and the glasses (German, Native, in and over cap) and phone
+(360 px dark) renders. Worker: tsc OK, build OK, npm test 839 tests, 836 pass, 3 skipped by design. Eugene's first real
+send (1.0.154, two sends: glasses then phone) is the entry below. Coordinator slip: after the upload a
+stray 'npm run beta:update -- --help' (the script has no --help; it takes any text as the changelog) ran self-check,
+build and an upload of 1.0.155 again; evenhub ls afterwards shows one 1.0.155 on beta, 560,657 B, with the right
+changelog, so the repeat did not replace it. NOT done: bridge restart (new routes and caps; ask);
+a real article send on 1.0.155 (stub Beeper only); how WhatsApp shows Beeper's rich text and a .txt.
+
 2026-12-02 UTC Eugene's first real Send to a chat (1.0.154, WhatsApp self-chat): two sends of one paywalled web
 article, the first from the glasses, the second from the phone (bridge log: each preceded by its own GET
 /api/reader/share review fetch; chat list count 8 then 40), both delivered as title + link + HUD Desk line. Eugene:
