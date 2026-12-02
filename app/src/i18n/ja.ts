@@ -596,4 +596,12 @@ export const ja: Record<Key, string> = {
   docConvertLabel: '変換:',
   docLocalEngine: '{0} (ローカル)',
   docTextEngine: 'テキスト',
+  // Phone: the glasses' list page as a card (Sessions, Mail, Chats) and AI chat delete (2026-12-01).
+  mailListTitle: 'メール',
+  chatListTitle: 'チャット',
+  glassesPageNote: 'グラスに表示中のページです。タップするとグラスで開きます。',
+  listRowGone: 'その行はもうグラスのページにありません。',
+  listEmpty: 'このページには何もありません。',
+  listUnread: '未読',
+  aiChatDeleted: 'チャットを削除しました。',
 };

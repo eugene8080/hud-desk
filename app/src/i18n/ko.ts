@@ -603,4 +603,12 @@ export const ko: Record<Key, string> = {
   docConvertLabel: '변환:',
   docLocalEngine: '{0} (로컬)',
   docTextEngine: '텍스트',
+  // Phone: the glasses' list page as a card (Sessions, Mail, Chats) and AI chat delete (2026-12-01).
+  mailListTitle: '메일',
+  chatListTitle: '채팅',
+  glassesPageNote: '안경에 표시된 페이지입니다. 탭하면 안경에서 열립니다.',
+  listRowGone: '그 행은 더 이상 안경 페이지에 없습니다.',
+  listEmpty: '이 페이지에는 아무것도 없습니다.',
+  listUnread: '읽지 않음',
+  aiChatDeleted: '채팅을 삭제했습니다.',
 };

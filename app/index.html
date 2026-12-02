@@ -364,9 +364,48 @@
       #page-settings details + details, #pdf-card + details { border-top: 1px solid var(--line); }
       #page-settings details[open] { padding-bottom: 8px; }
       #page-settings details > p + p, #page-settings details > p + ol, #page-settings details > p + ul { margin-top: 8px; }
-      /* Recent AI chats on Home: a row per chat, its engine on the right. */
-      #ai-recent-list .pick-row + .pick-row { border-top: 1px solid var(--line); }
+      /* Recent AI chats on Home: a row per chat, its engine on the right, a trash icon after it (2026-12-01);
+         Delete asks Yes / No in the row's place. */
+      #ai-recent-list .ai-chat { display: flex; align-items: center; gap: 8px; }
+      #ai-recent-list .ai-chat + .ai-chat { border-top: 1px solid var(--line); }
+      #ai-recent-list .ai-chat > .pick-row { flex: 1 1 auto; min-width: 0; }
       #ai-recent-list .row-v { flex: none; max-width: none; }
+      #ai-recent-list .ai-chat-confirm { display: block; padding: 8px 0; }
+      #ai-recent-list .ai-chat-title { overflow-wrap: anywhere; }
+
+      /* ---- Collapsible cards (2026-12-01): the title is a button with the 20 px chevron, turned down while
+         open (as the connection row); a lens chip after it carries a value the glasses show (row 0's range). */
+      .card-t { margin: 0; }
+      .card-h > .card-t { flex: 1 1 auto; min-width: 0; }
+      .card-toggle {
+        display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--tap); margin: 0; padding: 0;
+        color: var(--text); background: none; border: 0; border-radius: var(--r-ctl); font: inherit; text-align: left;
+      }
+      .card-toggle .card-tt { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .card-toggle .chip { flex: none; font-weight: 400; }
+      .card-toggle .chip:empty { display: none; }
+
+      /* ---- The glasses' list page (Sessions, Mail, Chats; 2026-12-01): a row per entry in the glasses' order.
+         The glasses' cursor '>' and marker ('/' unread, '-' read; a dot while a session works) in the value font,
+         the title (bold while unread, up to two lines) with what the glasses keep after it ('{3}', ' *PDF*'),
+         the right column under it on one line; both shorten with an ellipsis. The cursor row is tinted. */
+      .glist-row {
+        display: flex; align-items: flex-start; gap: 4px; width: 100%; min-height: var(--row); margin: 0; padding: 4px 8px 4px 0;
+        color: var(--text); background: none; border: 0; border-radius: 0; font-weight: 400; line-height: 1.4; text-align: left;
+      }
+      .glist > * + * { border-top: 1px solid var(--line); }
+      .glist-row.cur { background: var(--surface-2); }
+      .glist-c, .glist-m { flex: none; width: 2ch; font-family: var(--font-value); text-align: center; color: var(--muted); }
+      .glist-c { color: var(--accent); font-weight: 600; }
+      .glist-m .dot, .glist-note .dot { display: inline-block; vertical-align: middle; }
+      .glist-b { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+      .glist-t { display: flex; min-width: 0; }
+      /* Up to two lines (a sender and subject is long at 360 px), then an ellipsis. */
+      .glist-tt { flex: 0 1 auto; min-width: 0; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+      .glist-row.unread .glist-tt { font-weight: 650; }
+      .glist-s { flex: none; white-space: pre; color: var(--muted); }
+      .glist-r { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--s1); color: var(--muted); }
+      .glist-note { display: flex; align-items: center; gap: 8px; min-height: var(--row); margin: 0; }
     </style>
     <!-- The theme before the first paint (app/src/theme.ts takes over once the page runs): the cached
          Appearance choice, else what the WebView reports for the phone's light or dark setting (dark
@@ -427,6 +466,18 @@
         <div class="lens-view"><canvas id="glasses-canvas" width="576" height="288" role="img" aria-label="What the glasses show now"></canvas></div>
       </figure>
       <nav class="mods" id="module-switch" aria-label="Module" data-i18n-aria="moduleSelect" hidden></nav>
+      <!-- The glasses' list page as a card (Eugene, 2026-12-01: "I want to be able to select the sessions from the
+           phone ... just show whatever is visible on the G2"): Sessions, Mail and Chats, filled by phone.ts from the
+           glasses' last list page of the module; a tap opens the row on the glasses. Their titles, Usage, Labels
+           and Networks collapse (state saved on the phone, open by default). -->
+      <section class="card" id="sessions-card" aria-labelledby="sessions-title" hidden>
+        <h4 class="card-t"><button type="button" class="card-toggle" id="sessions-toggle" aria-expanded="true" aria-controls="sessions-fold"><span class="card-tt" id="sessions-title" data-i18n="sessionsLabel">Sessions</span><span class="chip" id="sessions-count"></span><span class="chev" aria-hidden="true"></span></button></h4>
+        <div id="sessions-fold">
+          <div class="glist" id="sessions-list"></div>
+          <p class="note" data-i18n="glassesPageNote">The page your glasses show. Tap one to open it there.</p>
+          <p id="sessions-status" class="muted" role="status"></p>
+        </div>
+      </section>
       <section class="card" id="filters-card" hidden>
         <h4 data-i18n="filtersTitle">Filters</h4>
         <div class="field"><span class="field-l" data-i18n="sessionsLabel">Sessions</span><div class="seg" id="origin-filter" role="group" aria-label="Sessions" data-i18n-aria="sessionsLabel"></div></div>
@@ -435,10 +486,21 @@
         <div id="ws-list" hidden></div>
         <p class="note" data-i18n="filtersNote">The glasses’ session list uses the same filters.</p>
       </section>
-      <section class="card" id="usage-card" hidden>
-        <header class="card-h"><h4 data-i18n="usageTitle">Usage</h4><button type="button" id="usage-refresh" class="icon-btn" aria-label="Refresh usage" data-i18n-aria="usageRefresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></header>
-        <div class="field"><span class="field-l" id="reset-label" data-i18n="resetLabel">Show reset times as</span><div class="seg" id="reset-mode" role="group" aria-labelledby="reset-label"></div></div>
-        <div id="usage-body"></div>
+      <section class="card" id="usage-card" aria-labelledby="usage-title" hidden>
+        <header class="card-h"><h4 class="card-t"><button type="button" class="card-toggle" id="usage-toggle" aria-expanded="true" aria-controls="usage-fold"><span class="card-tt" id="usage-title" data-i18n="usageTitle">Usage</span><span class="chev" aria-hidden="true"></span></button></h4><button type="button" id="usage-refresh" class="icon-btn" aria-label="Refresh usage" data-i18n-aria="usageRefresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></header>
+        <div id="usage-fold">
+          <div class="field"><span class="field-l" id="reset-label" data-i18n="resetLabel">Show reset times as</span><div class="seg" id="reset-mode" role="group" aria-labelledby="reset-label"></div></div>
+          <div id="usage-body"></div>
+        </div>
+      </section>
+      <!-- Email: the glasses' list page (mailbox, labels, page and cursor as on the glasses). -->
+      <section class="card" id="mail-list-card" aria-labelledby="mail-list-title" hidden>
+        <h4 class="card-t"><button type="button" class="card-toggle" id="mail-toggle" aria-expanded="true" aria-controls="mail-fold"><span class="card-tt" id="mail-list-title" data-i18n="mailListTitle">Mail</span><span class="chip" id="mail-list-count"></span><span class="chev" aria-hidden="true"></span></button></h4>
+        <div id="mail-fold">
+          <div class="glist" id="mail-list"></div>
+          <p class="note" data-i18n="glassesPageNote">The page your glasses show. Tap one to open it there.</p>
+          <p id="mail-list-status" class="muted" role="status"></p>
+        </div>
       </section>
       <section class="card" id="mailbox-card" aria-labelledby="mail-account-title" hidden>
         <h4 id="mail-account-title" data-i18n="mailboxTitle">Mailbox</h4>
@@ -446,17 +508,30 @@
         <p class="note" data-i18n="mailboxNote">The glasses show one mailbox at a time.</p>
       </section>
       <section class="card" id="mail-filters-card" aria-labelledby="mail-label-title" hidden>
-        <h4 id="mail-label-title" data-i18n="labelsTitle">Labels</h4>
-        <label for="mail-label-search" data-i18n="mailSearchLabel">Search labels</label>
-        <input id="mail-label-search" type="search" autocomplete="off" />
-        <p class="muted" id="mail-filter-reset" role="status" hidden></p>
-        <div id="mail-label-list"></div>
-        <p class="note" data-i18n="labelsNote">The glasses’ email list uses the same labels.</p>
+        <h4 class="card-t"><button type="button" class="card-toggle" id="labels-toggle" aria-expanded="true" aria-controls="labels-fold"><span class="card-tt" id="mail-label-title" data-i18n="labelsTitle">Labels</span><span class="chev" aria-hidden="true"></span></button></h4>
+        <div id="labels-fold">
+          <label for="mail-label-search" data-i18n="mailSearchLabel">Search labels</label>
+          <input id="mail-label-search" type="search" autocomplete="off" />
+          <p class="muted" id="mail-filter-reset" role="status" hidden></p>
+          <div id="mail-label-list"></div>
+          <p class="note" data-i18n="labelsNote">The glasses’ email list uses the same labels.</p>
+        </div>
+      </section>
+      <!-- Messaging: the glasses' list page (network filter, page and cursor as on the glasses). -->
+      <section class="card" id="chat-list-card" aria-labelledby="chat-list-title" hidden>
+        <h4 class="card-t"><button type="button" class="card-toggle" id="chats-toggle" aria-expanded="true" aria-controls="chats-fold"><span class="card-tt" id="chat-list-title" data-i18n="chatListTitle">Chats</span><span class="chip" id="chat-list-count"></span><span class="chev" aria-hidden="true"></span></button></h4>
+        <div id="chats-fold">
+          <div class="glist" id="chat-list"></div>
+          <p class="note" data-i18n="glassesPageNote">The page your glasses show. Tap one to open it there.</p>
+          <p id="chat-list-status" class="muted" role="status"></p>
+        </div>
       </section>
       <section class="card" id="chat-filters-card" aria-labelledby="chat-network-title" hidden>
-        <h4 id="chat-network-title" data-i18n="networksTitle">Networks</h4>
-        <div id="chat-network-list"></div>
-        <div id="chat-translation"></div>
+        <h4 class="card-t"><button type="button" class="card-toggle" id="networks-toggle" aria-expanded="true" aria-controls="networks-fold"><span class="card-tt" id="chat-network-title" data-i18n="networksTitle">Networks</span><span class="chev" aria-hidden="true"></span></button></h4>
+        <div id="networks-fold">
+          <div id="chat-network-list"></div>
+          <div id="chat-translation"></div>
+        </div>
       </section>
       <!-- Reader (2026-11-30): paste a link or text, or choose a file; then the documents with their state, and
            per PDF the conversions the bridge offers (Claude and Codex ask first). phone.ts fills it; every
@@ -483,10 +558,12 @@
         <p class="note" data-i18n="readerOpenNote">Tap a title to read it on the glasses.</p>
         <div id="docs-list"></div>
       </section>
-      <!-- AI Chat (style lab 'Recent chats'): the newest chats; a tap opens one on the glasses. -->
+      <!-- AI Chat (style lab 'Recent chats'): the newest chats; a tap opens one on the glasses, the trash icon deletes
+           one after Yes / No in place (2026-12-01). -->
       <section class="card" id="ai-recent-card" aria-labelledby="ai-recent-title" hidden>
         <h4 id="ai-recent-title" data-i18n="aiRecentTitle">Recent chats</h4>
         <div id="ai-recent-list"></div>
+        <p id="ai-recent-status" class="muted" role="status"></p>
         <p class="note" data-i18n="aiRecentNote">Start a chat on the glasses: Ask AI in a document, an email or a chat, or New chat in AI Chat.</p>
       </section>
       <section class="card" id="composer" hidden>

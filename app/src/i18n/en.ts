@@ -606,6 +606,14 @@ export const en = {
   docConvertLabel: 'Convert:',
   docLocalEngine: '{0} (local)',
   docTextEngine: 'Text',
+  // Phone: the glasses' list page as a card (Sessions, Mail, Chats) and AI chat delete (2026-12-01).
+  mailListTitle: 'Mail',
+  chatListTitle: 'Chats',
+  glassesPageNote: 'The page your glasses show. Tap one to open it there.',
+  listRowGone: 'That row is no longer on the glasses’ page.',
+  listEmpty: 'Nothing on this page.',
+  listUnread: 'unread',
+  aiChatDeleted: 'Chat deleted.',
 };
 
 export type Key = keyof typeof en;
