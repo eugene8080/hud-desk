@@ -85,8 +85,8 @@ Updated 2026-12-02 UTC from the newest worklog entries:
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
   npm run bridge:restart or Eugene's desktop shortcut (each restart still needs his approval).
-- Worker running: ai-calendar (ctx_a5b6b42a703a: Google Calendar read and add in AI Chat). 1.0.158 (braces, AI
-  Chat marks, own-chat name) needs a bridge restart (ask Eugene). Eugene holds the public submission
+- Worker running: ai-calendar (ctx_a5b6b42a703a: Google Calendar read and add in AI Chat). 1.0.158's bridge part
+  is live (restarted 2026-12-02). Eugene holds the public submission
   until the calendar build is out (the store description already names it).
 - Waiting on Eugene (each NOT done in its entry): G2 checks of 1.0.152 and of the Coding reflow (Terminus/Scientifica); his first live Gmail sign-in
   (`npm run mail:connect`); Yahoo (no app password: his 2-step verification is off). Outlook/Microsoft: skipped for

@@ -16,6 +16,11 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-02 UTC bridge restarted for 1.0.158 with Eugene's approval: supervisor 43740, server 55500, whisper 60580
+--vad; loopback and tailnet healthz 200; GET /api/ai/chats 8 rows with the unread field (0 unread, 0 working now); the
+chat list (1,040 chats) has 1 row with selfName (the owner's own chat); mail ok, ok; one whisper-server. Worktree
+module-badges retired (branch never pushed).
+
 2026-12-02 UTC beta 1.0.158: worker module-badges (945f329, d92c814, 2e9c953, a523055; merged a45a853, no
 conflicts with font-fastest; ctx_44c69ab2cccd). Row 0 of every module: the unread count in braces ('[Messaging {4}]',
 none at zero; all row 0 numbers were unread counts: Coding '/' sessions, Email unread threads of the filter, Messaging
