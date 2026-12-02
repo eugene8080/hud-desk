@@ -6,11 +6,14 @@ import { createServer } from '../app/node_modules/vite/dist/node/index.js';
 import { createImaging } from '../bridge/image.mjs';
 
 const version = JSON.parse(readFileSync(new URL('../app/app.json', import.meta.url), 'utf8')).version;
+// Agent activity (2026-12-02): 'Simplify sign-in' asks a question (needsYouAt), 'Nightly sync retries' finished
+// four minutes ago unread (finishedAt), as an Orca bridge marks them; Recent keeps this order.
+const sampleNow = Date.now();
 const samples = [
   { handle: 'store-a12c34', title: 'Polish search UI', agent: 'cursor', state: 'busy', workspaceId: 'site', workspaceName: 'website' },
   { handle: 'store-b56d78', title: 'Review project', agent: 'pi', state: 'idle', workspaceId: 'docs', workspaceName: 'docs' },
-  { handle: 'store-c90e12', title: 'Nightly sync retries', agent: 'claude', state: 'idle', unread: true, workspaceId: 'glass', workspaceName: 'orca-glass' },
-  { handle: 'store-d34f56', title: 'Simplify sign-in', agent: 'codex', state: 'idle', unread: true, workspaceId: 'app', workspaceName: 'sample-app' },
+  { handle: 'store-c90e12', title: 'Nightly sync retries', agent: 'claude', state: 'idle', unread: true, workspaceId: 'glass', workspaceName: 'orca-glass', finishedAt: sampleNow - 4 * 60000 },
+  { handle: 'store-d34f56', title: 'Simplify sign-in', agent: 'codex', state: 'idle', unread: true, workspaceId: 'app', workspaceName: 'sample-app', needsYouAt: sampleNow - 2 * 60000 },
   { handle: 'store-e78a90', title: 'Retry the sync', agent: 'opencode', state: 'busy', workspaceId: 'app', workspaceName: 'sample-app' },
   { handle: 'store-f12g34', title: 'Architecture map', agent: 'openclaude', state: 'idle', workspaceId: 'glass', workspaceName: 'orca-glass' },
   { handle: 'store-g56h78', title: 'API sketch', agent: 'claude', state: 'busy', workspaceId: 'archive', workspaceName: 'archive' },
@@ -372,7 +375,7 @@ export const api={
   health:async()=>({ok:true}),
   capabilities:async()=>({voice:true,images:true,imageRead:true,imageLabels:true,modules:['coding','email','chat','reader','ai'],ai:${JSON.stringify(aiEngines.map(engine => engine.id))},
     chatFeatures:{transcribe:true,translate:true},readerEngines:{text:true,marker:true,claude:true,codex:true},readerArchive:true,readerPage:true,readerDelete:true,readerFiles:true,
-    readerPdfEngines:['local','text','ask','claude','codex'],readerCloudProxy:{proxy:null,from:'none'},readerExport:true,chatShare:true,chatSort:['recent','unread']}),
+    readerPdfEngines:['local','text','ask','claude','codex'],readerCloudProxy:{proxy:null,from:'none'},readerExport:true,chatShare:true,chatSort:['recent','unread'],codingSort:['recent','activity']}),
   ai:{
     engines:async()=>({engines:aiSettings.engines}),
     settings:async()=>aiSettings,

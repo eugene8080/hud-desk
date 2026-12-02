@@ -847,6 +847,38 @@ test('Home > Networks: Sort Recent / Unread first while the bridge sorts; a tap 
   } finally { i18n.setLang('en'); }
 });
 
+test('Home > Filters: Sort Recent / Agent activity while the bridge sends Orca\'s times; the note under Agent activity', async () => {
+  const chosen = [];
+  let sort = 'recent', offered = true;
+  const c = card({ extra: { ...codingDeps, modules: () => ({ offered: ['coding', 'chat'], selected: 'coding' }),
+    codingSort: () => sort, codingSortOffered: () => offered, setCodingSort: async next => { chosen.push(next); sort = next; } }, fakeApi: listApi });
+  await settle();
+  const field = c.document.getElementById('coding-sort-field');
+  const note = c.document.getElementById('coding-sort-note');
+  const buttons = () => [...c.document.querySelectorAll('#coding-sort button')];
+  assert.equal(field.closest('#filters-card') !== null, true, 'in the Filters card, with Sessions');
+  assert.equal(field.hidden, false);
+  assert.deepEqual(buttons().map(b => [b.textContent, b.getAttribute('aria-pressed')]), [['Recent', 'true'], ['Agent activity', 'false']]);
+  assert.equal(note.hidden, true, 'no note under Recent');
+  c.click(buttons()[1]);
+  await settle();
+  assert.deepEqual(chosen, ['activity']);
+  assert.deepEqual(buttons().map(b => b.getAttribute('aria-pressed')), ['false', 'true']);
+  assert.equal(note.hidden, false);
+  assert.match(note.textContent, /^Agent activity: sessions waiting for you/);
+  // A bridge without Orca's times: no sort and no note.
+  offered = false;
+  c.phone.render();
+  assert.deepEqual([field.hidden, note.hidden], [true, true]);
+  // The labels follow the language.
+  offered = true;
+  i18n.setLang('de');
+  try {
+    c.phone.retranslate();
+    assert.deepEqual(buttons().map(b => b.textContent), ['Neueste', 'Agentenaktivität']);
+  } finally { i18n.setLang('en'); }
+});
+
 test('Settings > Messaging networks shows the same networks and Translate switch as Home', async () => {
   const toggled = [];
   const c = card({ extra: { ...codingDeps, modules: () => ({ offered: ['coding', 'chat'], selected: 'coding' }), chatNetworks: async () => ['Signal', 'WhatsApp'],

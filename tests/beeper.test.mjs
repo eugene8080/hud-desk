@@ -433,7 +433,10 @@ const ids = items => items.map(item => Number(item.id.match(/fixture-(\d+)/)[1])
 
 test('Unread first: the bridge sorts before paging; pages, counts and the network filter agree (2026-12-02)', async t => {
   const request = await serve(t, { transport: sortFixture() });
-  assert.deepEqual((await request('/api/capabilities')).data.chatSort, ['recent', 'unread']);
+  const capabilities = (await request('/api/capabilities')).data;
+  assert.deepEqual(capabilities.chatSort, ['recent', 'unread']);
+  // Agent activity (2026-12-02): GET /api/threads rows carry Orca's times (bridge/activity.mjs).
+  assert.deepEqual(capabilities.codingSort, ['recent', 'activity']);
   const recent = (await request('/api/chat/list?size=40')).data;
   assert.deepEqual(ids(recent.items), Array.from({ length: 20 }, (_, i) => i));
   // Unread (2, 5, 8, 11, 14, 17) newest first, then the read chats newest first; one order across pages.

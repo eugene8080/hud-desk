@@ -510,6 +510,10 @@
       <section class="card" id="filters-card" hidden>
         <h4 data-i18n="filtersTitle">Filters</h4>
         <div class="field"><span class="field-l" data-i18n="sessionsLabel">Sessions</span><div class="seg" id="origin-filter" role="group" aria-label="Sessions" data-i18n-aria="sessionsLabel"></div></div>
+        <!-- Sort (2026-12-02): Recent or Agent activity, as the glasses' Filter by Agent sort row; shown while the bridge
+             sends Orca's times (capabilities.codingSort). The note shows under Agent activity. -->
+        <div class="field" id="coding-sort-field" hidden><span class="field-l" data-i18n="sortLabel">Sort</span><div class="seg" id="coding-sort" role="group" aria-label="Sort" data-i18n-aria="sortLabel"></div></div>
+        <p class="note" id="coding-sort-note" data-i18n="sortActivityNote" hidden>Agent activity: sessions waiting for you, then finished ones you have not read, then working ones, then the rest.</p>
         <label class="row pick-row"><span class="row-l" data-i18n="agentLabel">Agent</span><span class="row-v mirror" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span><select id="agent-filter" aria-label="Agent" data-i18n-aria="agentLabel"></select></label>
         <button type="button" id="ws-toggle" class="row pick-row" aria-expanded="false"><span class="row-l" id="ws-label">Workspace</span><span class="row-v mirror" id="ws-summary">All workspaces</span><span class="chev" aria-hidden="true"></span></button>
         <div id="ws-list" hidden></div>

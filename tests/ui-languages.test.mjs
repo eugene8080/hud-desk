@@ -147,7 +147,9 @@ function menuLabels() {
     // A Chat or Email page with PDFs (2026-11-30).
     t('readerOpenPdf'), t('aiAsk'), t('aiOpenItem'),
     // A Reader document's Send to a chat… (2026-12-02).
-    t('shareToChatMenu')];
+    t('shareToChatMenu'),
+    // The Coding list's sort row (2026-12-02): 'Sort: Recent', 'Sort: Agent activity'.
+    ...Array.from(sort.CODING_SORTS, order => sort.sortMenuLabel(order))];
 }
 
 test('every long-press menu row fits the glasses menu (210 px, 32 bytes) in every language', () => {
@@ -383,7 +385,7 @@ test('the Sessions toggle row fits every picker with its brackets, in every stat
 // 'Sort: [Recent] Unread first' on Filter by Network. The same limits as the Sessions row: a native picker
 // row is '> ' and the row within the list width, cut at 48 bytes (compact rows); a pixel-font picker row
 // is cut with '…' at its right edge. Neither cut may happen: it would lose a bracket or an order's name.
-const SORT_ROWS = [['chat', () => sort.CHAT_SORTS]];
+const SORT_ROWS = [['chat', () => sort.CHAT_SORTS], ['coding', () => sort.CODING_SORTS]];
 test('the sort rows fit every picker with their brackets, in every order and language', () => {
   const problems = [], expect = (ok, message) => { if (!ok) problems.push(message); };
   for (const lang of LANGS) inLang(lang, () => {
@@ -407,6 +409,9 @@ test('the sort rows fit every picker with their brackets, in every order and lan
   const rows = lang => inLang(lang, () => Array.from(sort.CHAT_SORTS, current => sort.sortToggleRow(sort.CHAT_SORTS, current)));
   assert.deepEqual(rows('en'), ['Sort: [Recent] Unread first', 'Sort: Recent [Unread first]']);
   assert.deepEqual(rows('de'), ['Sortierung: [Neueste] Ungelesene zuerst', 'Sortierung: Neueste [Ungelesene zuerst]']);
+  const coding = lang => inLang(lang, () => Array.from(sort.CODING_SORTS, current => sort.sortToggleRow(sort.CODING_SORTS, current)));
+  assert.deepEqual(coding('en'), ['Sort: [Recent] Agent activity', 'Sort: Recent [Agent activity]']);
+  assert.deepEqual(inLang('en', () => Array.from(sort.CODING_SORTS, sort.sortMenuLabel)), ['Sort: Recent', 'Sort: Agent activity']);
 });
 
 // Coding rows' right label (Eugene, 2026-12-01: "shouldn't it show the repo name and embedded worktree

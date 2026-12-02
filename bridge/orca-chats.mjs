@@ -4,7 +4,7 @@
 // `orca agent read <orcaSessionId>`. Orca's CLI has no command that sends into a chat, so a chat is
 // read-only on the glasses: the bridge refuses any send to it.
 import { workspaceLabels } from './workspace-label.mjs';
-import { orcaReadState } from './activity.mjs';
+import { agentAttention, orcaReadState } from './activity.mjs';
 
 export const CHAT_PREFIX = 'chat:';
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -27,7 +27,8 @@ export function chatActivity(state) {
 }
 
 // Thread rows for the Coding list, in the same shape as terminal rows plus readOnly.
-export function chatThreads(agents, worktrees) {
+// now: the listing's clock reading for Agent activity's 30-minute windows (bridge/activity.mjs).
+export function chatThreads(agents, worktrees, now = Date.now()) {
   return (Array.isArray(agents) ? agents : [])
     .filter(a => a?.kind === 'chat' && SESSION_ID.test(a.orcaSessionId ?? '') && typeof a.agent === 'string')
     .map(a => {
@@ -48,6 +49,8 @@ export function chatThreads(agents, worktrees) {
         lastOutputAt: Number(a.updatedAt) || 0,
         readOnly: true,
         ...orcaReadState(psAgent),
+        // Agent activity (2026-12-02): the same chat's hook status in `orca worktree ps`.
+        ...agentAttention(psAgent, now),
       };
     });
 }

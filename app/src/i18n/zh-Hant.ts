@@ -674,4 +674,7 @@ export const zhHant: Record<Key, string> = {
   sortLabel: '排序',
   sortRecent: '最近',
   sortUnread: '未讀優先',
+  sortActivity: '代理活動',
+  sortActivityNote: '代理活動：先顯示等你回應的工作階段，再顯示你未讀的已完成工作階段，然後是執行中的工作階段，最後是其餘工作階段。',
+  sortActivityMenu: '代理活動',
 };

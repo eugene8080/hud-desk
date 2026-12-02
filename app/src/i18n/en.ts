@@ -674,11 +674,15 @@ export const en = {
   shotCopy: 'Copy picture',
   shotCopied: 'Picture copied. Paste it where you want it.',
   shotCopyFailed: 'The picture cannot be copied here.',
-  // Sort (2026-12-02): Messaging 'Unread first' (app/src/sort.ts).
+  // Sort (2026-12-02): Messaging 'Unread first' and Coding 'Agent activity' (app/src/sort.ts).
   sortToggle: 'Sort: {0}',
   sortLabel: 'Sort',
   sortRecent: 'Recent',
   sortUnread: 'Unread first',
+  sortActivity: 'Agent activity',
+  sortActivityNote: 'Agent activity: sessions waiting for you, then finished ones you have not read, then working ones, then the rest.',
+  // The Coding list's long-press menu row ('Sort: Agent activity'; 210 px and 32 bytes at most).
+  sortActivityMenu: 'Agent activity',
 };
 
 export type Key = keyof typeof en;

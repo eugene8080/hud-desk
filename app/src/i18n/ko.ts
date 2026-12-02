@@ -672,4 +672,7 @@ export const ko: Record<Key, string> = {
   sortLabel: '정렬',
   sortRecent: '최근',
   sortUnread: '읽지 않음 먼저',
+  sortActivity: '에이전트 활동',
+  sortActivityNote: '에이전트 활동: 응답을 기다리는 세션, 읽지 않은 완료 세션, 작업 중인 세션, 나머지 순으로 표시합니다.',
+  sortActivityMenu: '에이전트 활동',
 };

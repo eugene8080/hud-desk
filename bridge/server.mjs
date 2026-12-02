@@ -271,6 +271,10 @@ export function createBridge({
       modules: ['coding', ...(mail ? ['email'] : []), ...(chat ? ['chat'] : []), ...(reader ? ['reader'] : []), ...(aiEngines.length ? ['ai'] : [])],
       ...(ai && { ai: aiEngines }),
       orca: await orcaAvailable(), localAgents: agents.capabilities(),
+      // codingSort (2026-12-02): the Coding orders this bridge's GET /api/threads rows support; 'activity'
+      // = Orca rows carry needsYouAt / finishedAt (bridge/activity.mjs agentAttention). Bridges before it omit
+      // the field, and the app does not offer Agent activity.
+      codingSort: ['recent', 'activity'],
       ...(chat?.features && { chatFeatures: await chat.features() }),
       // chatShare (2026-12-02): POST /api/chat/share-image, and POST /api/chat/share with the Reader:
       // a document or the glasses picture sent to a chat (one message, once per sendId).

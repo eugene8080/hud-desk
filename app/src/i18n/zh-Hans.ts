@@ -673,4 +673,7 @@ export const zhHans: Record<Key, string> = {
   sortLabel: '排序',
   sortRecent: '最近',
   sortUnread: '未读优先',
+  sortActivity: '智能体活动',
+  sortActivityNote: '智能体活动：先显示等你回应的会话，再显示你未读的已完成会话，然后是运行中的会话，最后是其余会话。',
+  sortActivityMenu: '智能体活动',
 };

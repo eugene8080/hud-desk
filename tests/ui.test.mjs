@@ -6466,6 +6466,125 @@ test('Sessions setting is saved, restored at start and shared with the phone bot
   assert.equal(unknown.phone().filters().origin, 'all');
 });
 
+// Agent activity (Eugene, 2026-12-02: "in orca I'm able to sort by 'agent activity' ... can you add that
+// sorting option to the context menu on the G2 as well as to the phone app"): the Coding list's long-press
+// row (id 1005) and Filter by Agent's row under the Sessions toggle, one saved order ('coding-sort') with the
+// phone; offered with a bridge that sends Orca's times (capabilities.codingSort). Invented sessions, in the
+// bridge's Recent order (newest output first). Nothing is sent to any session.
+const CODING_SORTING = { codingSort: ['recent', 'activity'] };
+const ACTIVITY_NOW = Date.now();
+const activitySessions = () => [
+  ['Tidy imports', 'codex', 'idle', {}],
+  ['Bump the linter', 'codex', 'idle', {}],
+  ['Split the router', 'claude', 'idle', {}],
+  ['Cache warmup', 'codex', 'idle', {}],
+  ['Trim fixtures', 'claude', 'idle', {}],
+  ['Run the suite', 'codex', 'busy', {}],
+  ['Rename helpers', 'claude', 'idle', { finishedAt: ACTIVITY_NOW - 60_000 }],
+  ['Write the changelog', 'claude', 'idle', { unread: true, finishedAt: ACTIVITY_NOW - 120_000 }],
+  ['Old notes', 'codex', 'idle', {}],
+  // A permission prompt (Orca's 'blocked': the row's state is 'unknown').
+  ['Approve the migration', 'claude', 'unknown', { needsYouAt: ACTIVITY_NOW - 30_000 }],
+].map(([title, agent, state, extra], i) => ({ handle: `act-${i}`, title, agent, state, unread: false, lastOutputAt: ACTIVITY_NOW - (i + 1) * 1000, ...extra }));
+const ACTIVITY_TITLES = activitySessions().map(t => t.title);
+// The session titles on the list now, in row order; the list index of the cursor (row 0 = the module button).
+const sessionRows = h => container(h, 'body').content.split('\n').map(row => ACTIVITY_TITLES.find(title => row.includes(title))).filter(Boolean);
+const cursorAt = h => container(h, 'menu-cursor').content.split('\n').findIndex(row => row.startsWith('>'));
+const sortRowOf = h => menuRowsOf(h).find(([id]) => id === 1005);
+async function activityHarness(capabilities = CODING_SORTING, storage = {}) {
+  const h = await harness(0, false, 'tap', '', 0, false, '', '', '', { capabilities, storage });
+  const sessions = activitySessions();
+  h.api.threads = async () => sessions;
+  await h.menu(1001);
+  return Object.assign(h, { sessions });
+}
+
+test('Agent activity: the long-press row and Filter by Agent share one saved order with the phone; the list re-sorts', async () => {
+  const h = await activityHarness();
+  // Recent (nothing saved): the bridge's order, seven sessions a page.
+  assert.deepEqual(sessionRows(h), ACTIVITY_TITLES.slice(0, 7));
+  assert.deepEqual(sortRowOf(h), [1005, 'Sort: Recent']);
+  assert.deepEqual([h.phone().codingSortOffered(), h.phone().codingSort()], [true, 'recent']);
+  // Filter by Agent: the sort row under the Sessions toggle; a click selects the other order, the cursor stays.
+  await h.pick(0);
+  assert.deepEqual([...menuItems(h)].slice(0, 4), ['Sessions: [All] Orca Panes Unattached', 'Sort: [Recent] Agent activity', 'Hermes Agent', 'All agents ✓']);
+  await h.pick(1);
+  assert.match(bodyRow(h, 1), /^> Sort: Recent \[Agent activity\]$/);
+  assert.equal(h.storage.get('coding-sort'), 'activity');
+  assert.equal(h.phone().codingSort(), 'activity');
+  await h.back();
+  // Needs you, the unread finished one, the working one, then the rest by last output.
+  assert.deepEqual(sessionRows(h), ['Approve the migration', 'Write the changelog', 'Run the suite', 'Tidy imports', 'Bump the linter', 'Split the router', 'Cache warmup']);
+  assert.equal(countLabel(h), '1-7 of 10');
+  assert.deepEqual(sortRowOf(h), [1005, 'Sort: Agent activity']);
+  // The long-press row: back to Recent.
+  await h.menu(1005);
+  assert.deepEqual(sessionRows(h), ACTIVITY_TITLES.slice(0, 7));
+  assert.equal(h.storage.get('coding-sort'), 'recent');
+  assert.deepEqual(sortRowOf(h), [1005, 'Sort: Recent']);
+  // The phone's choice: the glasses list follows at once.
+  await h.phone().setCodingSort('activity');
+  await h.flush();
+  assert.equal(sessionRows(h)[0], 'Approve the migration');
+  assert.equal(h.storage.get('coding-sort'), 'activity');
+  // A restart reads the saved order.
+  const restored = await harness(0, false, 'tap', '', 0, false, '', '', '', { capabilities: CODING_SORTING, storage: Object.fromEntries(h.storage) });
+  restored.api.threads = async () => activitySessions();
+  await restored.menu(1001);
+  assert.equal(sessionRows(restored)[0], 'Approve the migration');
+  assert.equal(h.sends.length + h.choices.length + restored.sends.length, 0);
+});
+
+test('Agent activity keeps the selected session selected after a re-sort, across pages; the 3 s poll never moves rows', async () => {
+  const h = await activityHarness();
+  // Recent: 'Approve the migration' is the last session, on page 2. Put the cursor on it.
+  for (let i = 0; i < 30 && countLabel(h) !== '8-10 of 10'; i++) await h.scroll('down');
+  for (let i = 0; i < 10 && sessionRows(h)[cursorAt(h) - 3] !== 'Approve the migration'; i++) await h.scroll('down');
+  assert.equal(sessionRows(h)[cursorAt(h) - 3], 'Approve the migration');
+  // The long-press row: Agent activity. The session is first now, on page 1, and still under the cursor.
+  await h.menu(1005);
+  assert.equal(countLabel(h), '1-7 of 10');
+  assert.equal(cursorAt(h), 3);
+  assert.equal(sessionRows(h)[0], 'Approve the migration');
+  // While the list is on screen, the poll redraws marks only: a session that starts working does not move.
+  const rowsBefore = sessionRows(h);
+  h.sessions.find(t => t.title === 'Tidy imports').state = 'busy';
+  for (const fn of [...h.timers.values()]) await fn();
+  await h.flush();
+  assert.deepEqual(sessionRows(h), rowsBefore);
+  assert.equal(cursorAt(h), 3);
+  h.sessions.find(t => t.title === 'Tidy imports').state = 'idle';
+  // Open 'Write the changelog' (finished, unread) and come back: it is read now, so it joins the rest on
+  // page 2, and the cursor goes with it.
+  await h.scroll('down');
+  assert.equal(sessionRows(h)[cursorAt(h) - 3], 'Write the changelog');
+  await h.pickRow(cursorAt(h));
+  assert.equal(h.pages.at(-1).textObject.some(c => c.containerName === 'menu-cursor'), false, 'the session is open');
+  await h.back();
+  assert.equal(countLabel(h), '8-10 of 10');
+  assert.deepEqual(sessionRows(h), ['Rename helpers', 'Write the changelog', 'Old notes']);
+  assert.equal(sessionRows(h)[cursorAt(h) - 3], 'Write the changelog');
+  // A swipe to another page is not a re-sort: page 1 opens at its top row as before.
+  for (let i = 0; i < 10 && countLabel(h) !== '1-7 of 10'; i++) await h.scroll('up');
+  assert.equal(countLabel(h), '1-7 of 10');
+  // Back to Recent from the long-press row with the cursor on the Filter row: page 1, no session kept.
+  for (let i = 0; i < 10 && cursorAt(h) !== 1; i++) await h.scroll('up');
+  await h.menu(1005);
+  assert.deepEqual([countLabel(h), cursorAt(h)], ['1-7 of 10', 1]);
+  assert.deepEqual(sessionRows(h), ACTIVITY_TITLES.slice(0, 7));
+  assert.equal(h.sends.length + h.choices.length, 0);
+});
+
+test('Agent activity on a bridge without Orca\'s times: no rows, no menu row, the Recent order; the saved choice is kept', async () => {
+  const h = await activityHarness({}, { 'coding-sort': 'activity' });
+  assert.deepEqual(sessionRows(h), ACTIVITY_TITLES.slice(0, 7));
+  assert.equal(sortRowOf(h), undefined);
+  assert.deepEqual([h.phone().codingSortOffered(), h.phone().codingSort()], [false, 'activity']);
+  await h.pick(0);
+  assert.deepEqual([...menuItems(h)].slice(0, 3), ['Sessions: [All] Orca Panes Unattached', 'Hermes Agent', 'All agents ✓']);
+  assert.equal(h.storage.get('coding-sort'), 'activity');
+});
+
 test('the Sessions toggle row names all three choices, the current one in square brackets', async () => {
   // Eugene, 2026-11-30: "on the G2 can you show sessions in a row like Sessions : All [Orca] Outside
   // Orca with the square brackets indicating the selection".

@@ -671,4 +671,7 @@ export const de: Record<Key, string> = {
   sortLabel: 'Sortierung',
   sortRecent: 'Neueste',
   sortUnread: 'Ungelesene zuerst',
+  sortActivity: 'Agentenaktivität',
+  sortActivityNote: 'Agentenaktivität: zuerst Sitzungen, die auf dich warten, dann fertige, die du noch nicht gelesen hast, dann laufende, dann der Rest.',
+  sortActivityMenu: 'Aktivität',
 };

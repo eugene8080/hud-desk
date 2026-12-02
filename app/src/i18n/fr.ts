@@ -672,4 +672,7 @@ export const fr: Record<Key, string> = {
   sortLabel: 'Tri',
   sortRecent: 'Récent',
   sortUnread: 'Non lus d’abord',
+  sortActivity: 'Activité agents',
+  sortActivityNote: 'Activité agents : d’abord les sessions qui vous attendent, puis celles terminées que vous n’avez pas lues, puis celles en cours, puis les autres.',
+  sortActivityMenu: 'Activité agents',
 };

@@ -44,7 +44,7 @@ import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, mo
 import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './coding-read';
 import { Mail, mailColumns, imageNumbers, MAIL_ACCOUNTS_KEY, MAIL_LABELS_KEY, type ReaderContent, type ReaderPdf, type ReaderSource } from './mail';
 import { Chat, ChatReader, chatColumns, CHAT_NETWORKS_KEY, CHAT_TRANSLATE_KEY } from './chat';
-import { CHAT_SORTS, CHAT_SORT_KEY, chatSortOffered, sortToggleRow, type ChatSort } from './sort';
+import { CHAT_SORTS, CHAT_SORT_KEY, CODING_SORTS, CODING_SORT_KEY, chatSortOffered, codingOrder, codingSortOffered, nextSort, parseCodingSort, sortMenuLabel, sortToggleRow, type ChatSort, type CodingSort } from './sort';
 import { composeText, CURSOR, CURSOR_MARK, emptyFields, hasRecipient, MAIL_FIELDS, MAIL_SIGNATURE_KEY, newSendId, sendError, withSignature, type ComposeField, type ComposeFields, type MailMode } from './compose';
 import { Reader, DocReader, readerColumns, readerTitle, parseReaderInput, pageForPosition, positionOfPage, linkActionLabel, byteRows, uploadProblem, choiceLabel, isCloudEngine, isConvertEngine, pdfEngineLabel, pdfSettingLabel, pdfSettingMenuLabel, pdfSettingNote, convertingText, deleteFileNote, type LinkAction } from './reader-module';
 
@@ -297,6 +297,36 @@ const providerFilterLabel = () => viewOrigin === 'all'
 // The pickers' first row: all three choices, the current one in brackets ('Sessions: All [Orca Panes]
 // Unattached'); a click cycles All -> Orca Panes -> Unattached.
 const originToggleLabel = () => originToggleRow(viewOrigin);
+// Coding's order (2026-12-02; app/src/sort.ts): Recent or Agent activity, saved under CODING_SORT_KEY and
+// shared with the phone. Offered while the bridge sends Orca's times (capabilities.codingSort); a bridge
+// without them keeps the saved choice and shows Recent.
+let codingSort: CodingSort = 'recent';
+let codingSortBridge = false;
+const codingSortNow = (): CodingSort => codingSortBridge ? codingSort : 'recent';
+// The session under the Coding list's cursor (none on row 0 or a filter row).
+const codingCursorHandle = () => lastLists.coding?.rowKeys?.[positions.coding.cursor - 1];
+// Save the order (sort undefined: the next one). The list starts again from its first page, unless the
+// caller keeps a session selected (home's keep).
+async function setCodingSort(sort?: CodingSort) {
+  codingSort = sort ?? nextSort(CODING_SORTS, codingSort);
+  moduleCache.delete('coding');
+  positions.coding.page = 0;
+  await prefs.set(CODING_SORT_KEY, codingSort);
+}
+// A change of order from the long-press menu or the phone: the session under the cursor stays selected
+// in the new order; with none there, the list opens on its first page.
+async function changeCodingSort(sort?: CodingSort, fromPhone = false) {
+  const keep = codingCursorHandle();
+  await setCodingSort(sort);
+  phone?.render();
+  const s = current;
+  // Filter by Agent on screen (a change from the phone): its sort row shows the new order.
+  if (s?.kind === 'list' && s.agentPicker) return viewOptions();
+  // The Coding list on screen, or (from its long-press menu) the menu's list over it: the list again.
+  // Anywhere else the list is read in the new order when it is next shown.
+  if (activeModule !== 'coding' || modulePending || s?.kind !== 'list') return;
+  if (s.module === 'coding' || (!fromPhone && s.textPicker)) return keep ? home(undefined, undefined, undefined, keep) : home(0, 1);
+}
 // Save the setting. The Coding list starts again from its first page: its rows change.
 async function setSessionOrigin(origin: SessionOrigin) {
   viewOrigin = origin;
@@ -379,7 +409,7 @@ let readerExport = false;
 // The bridge sorts the chat list (2026-12-02; capabilities.chatSort): kept here, as the capabilities
 // arrive before the Chat object is made at start.
 let chatSortBridge = false;
-function applyCapabilities(capabilities: { ai?: AiEngineId[]; chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; chatShare?: boolean; chatSort?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean } | null) {
+function applyCapabilities(capabilities: { ai?: AiEngineId[]; chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean } | null) {
   if (capabilities) applyAiEngines(capabilities.ai);
   if (capabilities) {
     // Unread first (2026-12-02): offered while the bridge sorts the chat list (capabilities.chatSort).
@@ -388,6 +418,13 @@ function applyCapabilities(capabilities: { ai?: AiEngineId[]; chatFeatures?: Cha
     if (sorting !== chatSortBridge) {
       chatSortBridge = sorting;
       if (chat?.setSortOffered(sorting)) { moduleCache.delete('chat'); positions.chat.page = 0; }
+      phone?.render();
+    }
+    // Agent activity (2026-12-02): offered while the bridge sends Orca's times (capabilities.codingSort).
+    const activity = codingSortOffered(capabilities.codingSort);
+    if (activity !== codingSortBridge) {
+      codingSortBridge = activity;
+      moduleCache.delete('coding');
       phone?.render();
     }
     if ((capabilities.readerExport === true) !== readerExport) { readerExport = capabilities.readerExport === true; phone?.render(); }
@@ -1722,9 +1759,18 @@ function moduleRowText(list: SessionMenuScreen): [number, string, string][] {
   ];
 }
 
-function home(page = positions.coding.page, selected = positions.coding.cursor, mounted?: SessionMenuScreen) {
+// keep (2026-12-02): a session to keep selected after a re-sort (its page and row are found in the new order).
+function home(askedPage?: number, askedRow?: number, mounted?: SessionMenuScreen, keep?: string) {
   // The session being left was on screen until now; its output so far counts as read below.
   const leaving = selectedThread?.handle;
+  // Agent activity re-sorts the list each time it is read (2026-12-02), never while it is on screen (the
+  // 3 s poll only redraws marks). A read that asks for no page or row (back from a session or a picker, a
+  // refresh in place) keeps the selected session selected: the one just left, else the one under the
+  // cursor. A swipe to another page asks for its page and row; a filter change starts at the top.
+  const follow = keep ?? (askedPage === undefined && askedRow === undefined && codingSortNow() === 'activity'
+    ? leaving ?? codingCursorHandle() : undefined);
+  let page = askedPage ?? positions.coding.page;
+  const selected = askedRow ?? positions.coding.cursor;
   selectThread(null);
   return guard('Orca-glass', async () => {
     const owner = current;
@@ -1742,13 +1788,20 @@ function home(page = positions.coding.page, selected = positions.coding.cursor, 
     // The Sessions setting first (All, Orca Panes, Unattached). Hermes Agent lists only Hermes
     // sessions; the Coding filters exclude Hermes. Each side applies its own workspace selection.
     const selection = activeWorkspaces();
-    const threads = codingThreads(allThreads, viewOrigin, viewProvider, selection);
+    // The order (2026-12-02): Recent = the bridge's; Agent activity after the read marks above are set, so
+    // a finished session just read here leaves the 'finished' class.
+    const threads = codingOrder(codingThreads(allThreads, viewOrigin, viewProvider, selection), codingSortNow(),
+      t => readMarker(t, codingSeen) === '/');
     for (const t of allThreads) if (t.workspaceId) workspaceNames.set(t.workspaceId, (t.agent === 'hermes' ? t.workspaceLabel : t.workspaceName) || t.workspaceLabel || t.workspaceName || tr('workspaceFallback'));
     const workspaceFilter = workspaceSummary(selection, workspaceNames);
     // Native: nine rows under row 0, two filters plus seven sessions. A pixel font: as many as it fits.
     const pageSize = codingPageSize();
     const pageCount = Math.max(1, Math.ceil(threads.length / pageSize));
+    // The kept session's page and row (row 0 and the two filter rows come first).
+    const kept = follow ? threads.findIndex(t => t.handle === follow) : -1;
+    if (kept >= 0) page = Math.floor(kept / pageSize);
     page = Math.max(0, Math.min(page, pageCount - 1));
+    const keepRow = kept >= 0 ? kept - page * pageSize + 3 : undefined;
     const start = page * pageSize;
     const visible = threads.slice(start, start + pageSize);
     const actions: { label: string; run: () => unknown }[] = [
@@ -1767,7 +1820,7 @@ function home(page = positions.coding.page, selected = positions.coding.cursor, 
     // Row 0 (2026-11-30): '[Coding 4]', the sessions of this list marked '/' (unread); '1-7 of 23', this
     // page's sessions of the list. Both count only the sessions the list shows: the Sessions setting
     // (All, Orca Panes, Unattached), then the agent and workspace filters (codingThreads).
-    await showModuleList('coding', page, selected, { columns, count: rangeLabel(start, visible.length, threads.length),
+    const content: ModuleListContent = { columns, count: rangeLabel(start, visible.length, threads.length),
       unread: codingUnread(threads), firstItem: 2, rowKeys: [undefined, undefined, ...visible.map(t => t.handle)],
       onPreviousPage: page > 0 ? () => home(page - 1, -1) : undefined,
       onNextPage: page + 1 < pageCount ? () => home(page + 1, 1) : undefined,
@@ -1775,11 +1828,21 @@ function home(page = positions.coding.page, selected = positions.coding.cursor, 
         { id: 1001, label: tr('refreshSessions'), run: () => home(page, 1) },
         ...(orcaAvailable ? [{ id: 1002, label: tr('menuNewSession'), run: (up?: Up) => { enterPage('newSession', up); return newSession(); } }] : []),
         { id: 1003, label: tr('menuUsage'), run: (up?: Up) => { enterPage('usage', up); return usage(); } },
+        // 'Sort: Recent' / 'Sort: Agent activity' (2026-12-02; Eugene: "add that sorting option to the
+        // context menu on the G2"): a click selects the other order.
+        ...(codingSortBridge ? [{ id: CODING_SORT_MENU_ID, label: sortMenuLabel(codingSort), run: () => changeCodingSort() }] : []),
       ],
+      ...(keepRow !== undefined && { keepRow }),
       items: actions.map(a => a.label),
-      onPick: i => { actions[i]?.run(); } }, mounted);
+      onPick: i => { actions[i]?.run(); } };
+    await showModuleList('coding', page, selected, content, mounted);
+    // The kept row places this read's cursor only: a later redraw of the cached page (a module switch back)
+    // uses the cursor as it is then.
+    delete content.keepRow;
   }, home);
 }
+// The Coding list's long-press menu row for its order (2026-12-02).
+const CODING_SORT_MENU_ID = 1005;
 
 // A cold bridge can answer before collecting all rows. Read the same page again in place.
 const LIST_RETRY_MS = 1500, LIST_RETRIES = 10;
@@ -3122,10 +3185,13 @@ function viewOptions(page?: number, selected?: number) {
       ...(hermesOffered(threads, viewProvider, viewOrigin) ? [{ label: label('hermes', 'Hermes Agent'), run: choose('hermes') }] : []),
       ...orca.map(id => ({ label: label(id, id === 'all' ? tr('allAgents') : providerName(id)), run: choose(id) })),
     ];
-    // Fill pages under the toggle row, keeping a row for each cue the page needs.
+    // The sort row (2026-12-02): 'Sort: [Recent] Agent activity' under the Sessions toggle while the bridge
+    // sends Orca's times; a click selects the other order and the cursor stays on it.
+    const lead = codingSortBridge ? 2 : 1;
+    // Fill pages under the toggle rows, keeping a row for each cue the page needs.
     const pages: (typeof actions)[] = [];
     for (let i = 0; i < actions.length;) {
-      let room = listRows() - 1 - (pages.length ? 1 : 0);
+      let room = listRows() - lead - (pages.length ? 1 : 0);
       if (actions.length - i > room) room--;
       pages.push(actions.slice(i, i + room));
       i += room;
@@ -3140,14 +3206,20 @@ function viewOptions(page?: number, selected?: number) {
       phone?.render();
       if (current === owner) await viewOptions(at, 0);
     } };
-    const rows = [toggle, ...(at > 0 ? [{ ...cue, label: moreAbove(), cue: true }] : []), ...pages[at],
+    const sortRow = { label: sortToggleRow(CODING_SORTS, codingSort), run: async () => {
+      const owner = current;
+      await setCodingSort();
+      phone?.render();
+      if (current === owner) await viewOptions(at, 1);
+    } };
+    const rows = [toggle, ...(codingSortBridge ? [sortRow] : []), ...(at > 0 ? [{ ...cue, label: moreAbove(), cue: true }] : []), ...pages[at],
       ...(at + 1 < pages.length ? [{ ...cue, label: moreBelow(), cue: true }] : [])];
     const headings = rows.map((row, i) => 'cue' in row ? i : -1).filter(i => i >= 0);
     let selection = selected === undefined ? Math.max(0, ticked(rows)) : selected < 0 ? rows.length - 1 : Math.min(selected, rows.length - 1);
     while (headings.includes(selection)) selection += selection === 0 ? 1 : -1;
     await show({ kind: 'list', agentPicker: true, title: tr('filterAgent'), items: rows.map(a => a.label), headings, selected: selection,
       onPreviousPage: at > 0 ? () => viewOptions(at - 1, -1) : undefined,
-      onNextPage: at + 1 < pages.length ? () => viewOptions(at + 1, 2) : undefined,
+      onNextPage: at + 1 < pages.length ? () => viewOptions(at + 1, lead + 1) : undefined,
       onPick: i => { if (!headings.includes(i)) void rows[i]?.run(); }, onBack: () => leavePage('agents', home) });
   }, () => { void leavePage('agents', home); });
 }
@@ -4971,6 +5043,7 @@ async function loadPreferences() {
   const pref = await prefs.get('lang');
   viewProvider = (await prefs.get('view-provider')) || 'all';
   viewOrigin = parseSessionOrigin(await prefs.get(SESSION_ORIGIN_KEY));
+  codingSort = parseCodingSort(await prefs.get(CODING_SORT_KEY));
   codingSeen = parseSeen(await prefs.get(CODING_SEEN_KEY));
   const savedText = await prefs.get('reader-text');
   if (FINE_FONTS.includes(savedText as FineFont)) readerText = savedText as FineFont;
@@ -5069,6 +5142,9 @@ async function main() {
     filters: () => ({ origin: viewOrigin, provider: viewProvider, orca: viewWorkspaces, hermes: viewHermesWorkspaces }),
     reconcileSessionFilters,
     setSessionOrigin: async origin => { await setSessionOrigin(parseSessionOrigin(origin)); refreshGlasses(); },
+    codingSort: () => codingSort,
+    codingSortOffered: () => codingSortBridge,
+    setCodingSort: sort => changeCodingSort(sort, true).then(() => {}),
     setProvider: async id => {
       const store = prefs;
       viewProvider = id;
