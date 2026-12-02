@@ -16,6 +16,24 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-02 UTC beta 1.0.154: worker share-to-chat (b97fd3b, merged; first dispatch ctx_942752ec4338 lost in an Orca
+restart with a clean worktree, rerun ctx_a537283f8f5f): Reader document menu row 'Send to a chat…' (id 1122; <= 180 px
+in all nine languages after the simulator cut the German row) -> Messaging list as a picker (own row 0, Filter by
+Network, paging) -> review page ('To: <chat> [network]', exact message, attached file), click sends once per send id,
+double-click cancels; phone document panel and glasses-picture sheet 'Send to a chat' (search recent chats, review,
+Send once); the picture sheet shows only what works (no long-press hint; Share only where canShare takes files; Copy
+picture only where ClipboardItem.supports('image/png'); Save on the PC). Bridge: GET /api/reader/share, POST
+/api/chat/share {chatId, readerId, text, sendId} (the bridge reads the file from the library), POST
+/api/chat/share-image (PNG <= 8 MB); token + private-host gate; once per sendId for 10 min; 'delivery uncertain' sends
+are never repeated under the same id; nothing private logged; capabilities.chatShare. Beeper Desktop API attachments
+(developers.beeper.com upload_base64 and messages send; local GET /v1/spec 5.0.0 on Beeper Desktop 4.3.366): POST
+/v1/assets/upload/base64 then POST /v1/chats/{id}/messages with attachment; the allowlist grew by exactly those two
+shapes (PDF, Markdown, PNG; 50 MB cap). Web article = title + original link (+ HUD Desk line when on); other documents
+attach the PDF, else the Markdown as .md. Coordinator read the Beeper allowlist and share() code, viewed the German
+native review (PDF) and phone document review and picture sheet (360 px dark). NOT done: bridge restart (new routes
+and allowlist; ask); Eugene's first real send (no real Beeper send was made; stub transport only), how WhatsApp shows a
+.md with a caption, which share paths the Even WebView offers.
+
 2026-12-02 UTC bridge restarted with Eugene's approval ('You run it now') through the new npm run bridge:restart
 (first real run): old supervisor 9740/server 38064/whisper 42424 and the startup pwsh 5956 stopped, none left
 running; new supervisor 33848, server 19756 (Node report flags on), whisper 38584 --vad; loopback healthz 200 after

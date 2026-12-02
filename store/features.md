@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-30. Current beta: **1.0.153**. Public: **1.0.36**.
+Updated: 2026-12-02. Current beta: **1.0.154**. Public: **1.0.145**.
 
 Open this file when you update a release in Even Hub:
 
@@ -282,6 +282,10 @@ Rule for every agent: each beta release updates this file in the release commit:
   'Converted on Even G2 with HUD Desk' line (on by default); a picture of the glasses screen with a HUD Desk
   mark (warning on screens with mail, chats or session text); an optional 'Sent from my glasses with HUD
   Desk' mail signature (off by default, shown on the review screen).
+  1.0.154: Send to a chat: from a Reader document's menu on the glasses, or the phone's document panel and
+  glasses-picture sheet, pick a Messaging chat, review the exact message, send once (a web article sends its
+  title and link; other documents attach the PDF or Markdown; the picture goes as an image); the picture
+  sheet offers only what the phone supports (Share, Copy picture, Save on the PC).
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -412,5 +416,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Mensajes (Beeper: WhatsApp, Signa
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.153: Share a Reader document or a picture of your glasses screen from the phone, or save it on your PC. Optional mail signature. Saving on the PC needs the updated bridge.
+1.0.154: Send a Reader document or a picture of your glasses screen to a friend's chat, from the glasses or the phone. You review the message first. Needs the updated bridge.
 <!-- whatsnew:end -->
