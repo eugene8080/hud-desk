@@ -12,8 +12,8 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   label filters, and prune retired Messaging and Coding filters. Verified with synthetic bridge and
   controller fixtures. Coordinator owns the beta rollout and bridge restart.
 
-- [ ] **Sharing, chosen by Eugene (2026-12-01; after beta 1.0.147; no server, the user chooses what to share).** BUILT
-  2026-12-01 on branch eugene8080/sharing (worker sharing, task task_ae982589d2d6), not merged, not released: all three
+- [ ] **Sharing, chosen by Eugene (2026-12-01; after beta 1.0.147; no server, the user chooses what to share).** RELEASED
+  in beta 1.0.153 (2026-12-01; worker sharing, task task_ae982589d2d6, 61a2d7e merged): all three
   items; see [Sharing](docs/reader.md#sharing-a-document-the-glasses-picture-the-mail-signature-2026-12-01). Open: merge,
   beta, a bridge restart (Save on the PC routes), Eugene's first try on the phone (Settings > Help > Diagnostics shows
   which share path the Even WebView took: share sheet, clipboard, text box). Glasses long-press menu: no Share row (the

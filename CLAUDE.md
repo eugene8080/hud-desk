@@ -76,6 +76,20 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 
 ## Current work
 
+2026-12-01 UTC beta 1.0.153: worker sharing (61a2d7e, merged): Reader card share icon -> panel (footer 'Converted on Even
+G2 with HUD Desk · <site>' on by default, remembered; Share -> clipboard -> copy command -> selectable text box; Save on
+the PC); new bridge/reader-export.mjs: GET/POST /api/reader/exports, POST /api/reader/export (.md, 4 MB) and
+/api/reader/export-image (PNG only, 8 MB), behind the token + private-host gate; folder = phone choice, else
+config reader.exportFolder, else 'HUD Desk exports' next to the Reader folder; refused inside the Reader folder before
+creation and rechecked before each write (validateReaderFolder checks too); exclusive create, ' (2)' suffix, no title in
+the log; /api/reader/doc returns url for links. Glasses picture (app/src/glasses-shot.ts, 1152x576 PNG over the strip
+scene, '[>_] HUD Desk' mark, private-content warning on Coding/Email/Messaging/AI Chat). Mail signature (Settings >
+Email accounts, off by default, put into the body at review, once per draft). Settings > Help > Diagnostics line shows
+what the WebView offers and the last share path. No glasses long-press Share row. Coordinator read reader-export.mjs and
+the server wiring, viewed the share panel, glasses picture sheet, mail signature switch (360 px dark/light) and one PNG.
+32 new strings x 9 languages are agent translations. NOT done: bridge restart (export routes, doc url; ask), Eugene's
+first share try (which path the Even WebView takes is unverified).
+
 2026-12-01 UTC Eugene asked whether the Reader document sharing was built: no, only queued in TODOS.md (e1c464b).
 Worker sharing (claude, dispatch ctx_594e67e8937d, task task_ae982589d2d6): Reader export via share sheet / copy / save on
 the PC (export folder outside the watched Reader folder; optional HUD Desk footer, on by default), a PNG of the glasses

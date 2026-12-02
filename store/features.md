@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-11-30. Current beta: **1.0.152**. Public: **1.0.36**.
+Updated: 2026-11-30. Current beta: **1.0.153**. Public: **1.0.36**.
 
 Open this file when you update a release in Even Hub:
 
@@ -277,6 +277,11 @@ Rule for every agent: each beta release updates this file in the release commit:
   languages); session rows from a child worktree show '[repo/worktree/Agent]'; no radio bubble on list
   dividers in the phone's pickers; transcripts over 64 MiB show their latest messages instead of the
   terminal screen; the phone's glasses strip draws row 0's range.
+  1.0.153: sharing without a server: a Reader document as Markdown through the phone's share sheet, copied,
+  or saved on the PC ('HUD Desk exports' next to the Reader folder, never inside it), with an optional
+  'Converted on Even G2 with HUD Desk' line (on by default); a picture of the glasses screen with a HUD Desk
+  mark (warning on screens with mail, chats or session text); an optional 'Sent from my glasses with HUD
+  Desk' mail signature (off by default, shown on the review screen).
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -407,5 +412,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Mensajes (Beeper: WhatsApp, Signa
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.152: Session filter reads All, Orca Panes, Unattached; rows show repo and worktree. Very long sessions show their latest messages again. Needs the updated bridge.
+1.0.153: Share a Reader document or a picture of your glasses screen from the phone, or save it on your PC. Optional mail signature. Saving on the PC needs the updated bridge.
 <!-- whatsnew:end -->
