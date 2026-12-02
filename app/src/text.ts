@@ -16,6 +16,18 @@ export function glassTextWidth(text: string, fallback: (ch: string) => number = 
   return width;
 }
 
+// '[part/part/keep]' that `fits`: when too wide, the last part is shortened first, one character at a
+// time down to one character and `mark`, then the part before it, and so on; `keep` never is. Used for
+// a Coding row's '[repo/worktree/Agent]' (session-list.ts sessionAgentLabel, measured in native text;
+// fine-text.ts fineListBase again in a pixel font's own widths, where more of the name fits).
+export function fitLabel(parts: string[], keep: string, fits: (text: string) => boolean, mark = '...'): string {
+  const chars = parts.map(part => Array.from(part));
+  const kept = chars.map(c => c.length);
+  const label = () => `[${[...chars.map((c, i) => kept[i] >= c.length ? c.join('') : c.slice(0, kept[i]).join('').trimEnd() + mark), keep].join('/')}]`;
+  for (let i = chars.length - 1; i >= 0; i--) while (kept[i] > 1 && !fits(label())) kept[i]--;
+  return label();
+}
+
 // Match a reviewed spoken number only, never infer approval from a sentence
 // that happens to contain one. The server still revalidates the captured menu.
 export function choiceNumber(text: string): string | null {

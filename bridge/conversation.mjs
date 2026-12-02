@@ -2,7 +2,7 @@
 // Never infer identity from a working directory or choose the newest transcript.
 import { DatabaseSync } from 'node:sqlite';
 import { existsSync } from 'node:fs';
-import { open, readdir, readFile, realpath, stat } from 'node:fs/promises';
+import { open, readdir, realpath, stat } from 'node:fs/promises';
 import { basename, join, relative, resolve } from 'node:path';
 import { formatMessages, modelLabel, modelName } from './reader-text.mjs';
 import { unwrapUserText } from './unwrap-text.mjs';
@@ -12,6 +12,68 @@ const profile = orcaProfileDir();
 const cache = new Map();
 const reads = new Map();
 const MAX_TEXT = 1_000_000;
+
+// The most bytes one read takes from a saved transcript. A longer file is read from its last LIMIT
+// bytes, starting at the first whole record there (2026-12-01: a coordinator session's Claude transcript
+// reached 83 MB, mostly pasted pictures, and the reader refused every file over 64 MiB, so the glasses
+// fell back to the ~1,100 characters of the terminal screen). The text the glasses show is capped at
+// MAX_TEXT characters from the end anyway; the identity checks read the file's first records. Byte
+// offsets stay absolute, so an [Image N] row re-reads its record from the right place.
+export const TRANSCRIPT_READ_LIMIT = 64 * 1024 * 1024;
+let readLimit = TRANSCRIPT_READ_LIMIT;
+// For tests: a small limit, so a synthetic file of a few KB stands for one over 64 MiB. Returns the
+// limit that was set before; no argument restores the default.
+export function setTranscriptReadLimit(bytes = TRANSCRIPT_READ_LIMIT) {
+  if (!Number.isSafeInteger(bytes) || bytes < 1) throw new Error('read limit must be a positive whole number of bytes');
+  const before = readLimit;
+  readLimit = bytes;
+  return before;
+}
+
+// Bytes [from, to) of an open file (fewer at the end of the file).
+async function readRange(fd, from, to) {
+  const data = Buffer.alloc(Math.max(0, to - from));
+  let total = 0;
+  while (total < data.length) {
+    const { bytesRead } = await fd.read(data, total, data.length - total, from + total);
+    if (!bytesRead) break;
+    total += bytesRead;
+  }
+  return data.subarray(0, total);
+}
+
+// The first record (one JSON line) within the file's first `limit` bytes that `accept` takes, or null.
+// Read a megabyte at a time; a long line (a picture in the first message) is joined only once whole.
+async function firstRecord(fd, size, limit, accept) {
+  const CHUNK = 1024 * 1024, stop = Math.min(size, limit);
+  let parts = [], at = 0;
+  while (at < stop) {
+    const chunk = await readRange(fd, at, Math.min(stop, at + CHUNK));
+    if (!chunk.length) break;
+    at += chunk.length;
+    let from = 0, nl;
+    while ((nl = chunk.indexOf(10, from)) >= 0) {
+      const line = Buffer.concat([...parts, chunk.subarray(from, nl)]).toString('utf8');
+      parts = [];
+      from = nl + 1;
+      if (!line.trim()) continue;
+      let record;
+      try { record = JSON.parse(line); } catch { continue; }
+      if (record && typeof record === 'object' && accept(record)) return record;
+    }
+    parts.push(chunk.subarray(from));
+  }
+  return null;
+}
+
+// Where a read that starts at `position` (inside a file over the limit) finds its first whole record:
+// at `position` itself when the byte before it ends a record, else after the next newline. cut: the
+// read starts inside a record, whose rest is skipped rather than parsed in half.
+async function recordBoundary(fd, position) {
+  if (position <= 0) return { cut: false };
+  const [before] = await readRange(fd, position - 1, position);
+  return { cut: before !== 10 };
+}
 // OpenClaude is a Claude Code fork: same transcript format, its own storage folder.
 const CLAUDE_LIKE = new Set(['claude', 'openclaude']);
 const normalize = value => String(value || '').replace(/^\\\\\?\\/, '').replaceAll('\\', '/').replace(/\/$/, '').toLowerCase();
@@ -132,7 +194,7 @@ export function piMessages(entries) {
   return { messages, model };
 }
 
-async function readPiSession(binding) {
+export async function readPiSession(binding) {
   const roots = piSessionRoots();
   const suffix = `_${binding.id}.jsonl`;
   let file = binding.path && basename(binding.path).endsWith(suffix) && await stat(binding.path).then(s => s.isFile(), () => false) ? binding.path : null;
@@ -145,17 +207,30 @@ async function readPiSession(binding) {
     file = matches[0];
   }
   const info = await stat(file);
-  if (info.size > 64 * 1024 * 1024) throw new Error('Pi session file is too large to read');
+  // Over the read limit: the session header (the file's first record, which names the session) and the
+  // last TRANSCRIPT_READ_LIMIT bytes from their first whole record. The branch is then followed back
+  // only as far as that window reaches.
+  const limit = readLimit, over = info.size > limit;
+  const fd = await open(file, 'r');
+  let header, data, cut = false;
+  try {
+    header = await firstRecord(fd, info.size, limit, () => true);
+    const from = over ? info.size - limit : 0;
+    data = await readRange(fd, from, info.size);
+    cut = over && (await recordBoundary(fd, from)).cut;
+  } finally { await fd.close(); }
+  if (header?.type !== 'session' || header.id !== binding.id) throw new Error('Pi session identity does not match the selected terminal');
   const entries = [];
-  for (const line of (await readFile(file, 'utf8')).split('\n')) {
+  // A record cut by the window's start is skipped, never parsed in half.
+  const begin = cut ? (data.indexOf(10) + 1 || data.length) : 0;
+  for (const line of data.subarray(begin).toString('utf8').split('\n')) {
     if (!line.trim()) continue;
     try { entries.push(JSON.parse(line)); } catch { /* a partly written last line */ }
   }
-  if (entries[0]?.type !== 'session' || entries[0].id !== binding.id) throw new Error('Pi session identity does not match the selected terminal');
   const { messages, model } = piMessages(entries);
   let kept = messages, size = 0;
   for (let i = messages.length - 1; i >= 0; i--) { size += messages[i].text.length; if (size > MAX_TEXT) { kept = messages.slice(i + 1); break; } }
-  return { text: formatTranscript(kept), model: modelName(model) || undefined, source: 'pi-transcript', limited: kept.length !== messages.length, messageCount: kept.length };
+  return { text: formatTranscript(kept), model: modelName(model) || undefined, source: 'pi-transcript', limited: over || kept.length !== messages.length, messageCount: kept.length };
 }
 
 async function readOpencodeStore(binding) {
@@ -286,36 +361,62 @@ export function readTranscript(file, binding) {
   return task;
 }
 
+// The record that names a transcript's session: Claude's first main-conversation user or assistant
+// record (it carries sessionId and the starting cwd; later records carry the cwd of the moment), Codex's
+// session_meta (its first line).
+const namesSession = claude => record => claude ? ['user', 'assistant'].includes(record.type) && !record.isSidechain
+  : record.type === 'session_meta';
+function sessionMeta(record, claude, binding) {
+  if (!claude) return record.payload ?? null;
+  if (record.sessionId !== binding.id) throw new Error('Transcript identity does not match the selected terminal');
+  return { id: record.sessionId, cwd: record.cwd };
+}
+
 async function parseTranscript(file, binding) {
   const info = await stat(file);
   const key = `${file}:${binding.id}:${binding.provider || 'codex'}`;
+  const claude = CLAUDE_LIKE.has(binding.provider);
   let state = cache.get(key);
   if (!state || info.size < state.offset || (info.size === state.size && info.mtimeMs !== state.mtime)) {
-    state = { offset: 0, size: 0, mtime: 0, messages: [], chars: 0, limited: false, meta: null, ids: new Set(), model: '', images: [] };
+    // skipping: the read offset lies inside a record (after a jump to the tail); its rest is skipped.
+    state = { offset: 0, size: 0, mtime: 0, messages: [], chars: 0, limited: false, meta: null, ids: new Set(), model: '', images: [], skipping: false };
     cache.set(key, state);
     if (cache.size > 32) cache.delete(cache.keys().next().value);
   }
   if (info.size > state.offset) {
-    const size = info.size - state.offset;
-    if (size > 64 * 1024 * 1024) throw new Error('Transcript exceeds the current reader size limit');
+    const limit = readLimit;
     const fd = await open(file, 'r');
-    let data;
+    let data, from = state.offset;
     try {
-      data = Buffer.alloc(size);
-      let total = 0;
-      while (total < size) {
-        const { bytesRead } = await fd.read(data, total, size - total, state.offset + total);
-        if (!bytesRead) break;
-        total += bytesRead;
+      if (info.size - state.offset > limit) {
+        // More than the limit to read (a long transcript opened for the first time, or one that grew by
+        // that much since the last read): the session's identity from the file's first records, then the
+        // last `limit` bytes from their first whole record. Text read before no longer joins up with
+        // that window, so the messages and their [Image N] numbers start again from the window.
+        if (!state.meta) {
+          const first = await firstRecord(fd, info.size, limit, namesSession(claude));
+          if (first) state.meta = sessionMeta(first, claude, binding);
+        }
+        from = info.size - limit;
+        state.skipping = (await recordBoundary(fd, from)).cut;
+        Object.assign(state, { messages: [], chars: 0, ids: new Set(), images: [], limited: true });
       }
-      data = data.subarray(0, total);
+      data = await readRange(fd, from, info.size);
     } finally { await fd.close(); }
+    // A record cut by the window's start (and anything after it up to its newline) is skipped, never
+    // parsed in half; with no newline yet, the whole read belongs to it.
+    let begin = 0;
+    if (state.skipping) {
+      const nl = data.indexOf(10);
+      begin = nl < 0 ? data.length : nl + 1;
+      state.skipping = nl < 0;
+    }
     // Leave an incomplete final record for the next read; do not lose live text.
-    const end = data.lastIndexOf(10) + 1;
+    const end = state.skipping ? data.length : Math.max(begin, data.lastIndexOf(10) + 1);
     // Walk lines by byte offset: an [Image N] row keeps where its record starts in the file.
-    for (let start = 0; start < end;) {
+    for (let start = begin; start < end;) {
       const stop = data.indexOf(10, start);
-      const lineStart = state.offset + start, lineLength = stop - start;
+      const lineStart = from + start, lineLength = stop - start;
       const line = data.subarray(start, stop).toString('utf8');
       start = stop + 1;
       if (!line.trim()) continue;
@@ -345,7 +446,7 @@ async function parseTranscript(file, binding) {
         state.limited = true;
       }
     }
-    state.offset += end;
+    state.offset = from + end;
   }
   state.size = info.size;
   state.mtime = info.mtimeMs;

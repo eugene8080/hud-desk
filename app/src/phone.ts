@@ -68,7 +68,7 @@ export type PhoneDeps = {
   setChatTranslation(enabled: boolean): Promise<void>;
   // The glasses own these values; the phone reads and writes them through main.ts
   // so both screens stay in step (main re-renders the glasses after a phone change).
-  // origin: Sessions All / Orca / Outside Orca (2026-11-30), applied before the agent and workspace.
+  // origin: Sessions All / Orca Panes / Unattached (2026-11-30), applied before the agent and workspace.
   filters(): { origin: SessionOrigin; provider: string; orca: Set<string> | null; hermes: Set<string> | null };
   reconcileSessionFilters?(threads: Thread[], catalog?: Workspace[]): void;
   setSessionOrigin(origin: SessionOrigin): Promise<void>;
@@ -341,7 +341,7 @@ export function createPhone(deps: PhoneDeps) {
       .then(() => { status.textContent = tr('readerPdfSaved'); }, e => { status.textContent = (e as Error).message; })
       .finally(() => { select.blur(); renderPdfSetting(); });
   });
-  // Sessions: All, Orca, Outside Orca, as on the glasses' toggle row (one saved setting).
+  // Sessions: All, Orca Panes, Unattached, as on the glasses' toggle row (one saved setting).
   const origins = byId('origin-filter');
   for (const origin of SESSION_ORIGINS) {
     const button = el('button', 'seg-item', originLabel(origin));
@@ -675,7 +675,9 @@ export function createPhone(deps: PhoneDeps) {
       const ids = catalog ? [...catalog.recommended, ...(routerLabels.has(engine.model) ? [engine.model] : [])]
         : [...(supportsAuto ? ['auto'] : []), ...engine.models];
       const known = new Set(ids.filter(Boolean));
-      if (!engine.model) select.append(option('', tr('aiPickModel')));
+      // No model yet: no option is selected and the row shows 'Choose a model' (pick-rows.ts pickText);
+      // a '' option would be a radio button with no model behind it in Android's picker.
+      select.dataset.placeholder = tr('aiPickModel');
       for (const id of known) {
         const price = pricing?.models[id];
         const text = price ? [id, rates(price), ...(price.paidOnly ? [tr('aiGeminiPaidOnly')] : [])].join(' · ') :
@@ -705,7 +707,13 @@ export function createPhone(deps: PhoneDeps) {
       const matches = el('select');
       matches.id = select.id + '-matches';
       matches.setAttribute('aria-label', name + ' · ' + tr('aiMoreModels'));
-      finder.append(search, matches);
+      matches.dataset.placeholder = tr('aiPickModel');
+      // The search results as a row like the model row: 'Model', the pick (or 'Choose a model'), a
+      // chevron, the list over the whole row; 'No models' as a note when the search finds none.
+      const matchRow = el('label', 'row pick-row');
+      matchRow.append(el('span', 'row-l', tr('aiModel')), Object.assign(el('span', 'row-v'), { ariaHidden: 'true' }), chevron(), matches);
+      const noMatches = el('p', 'note', tr('aiNoModels'));
+      finder.append(search, matchRow, noMatches);
 
       const selected = () => select.value === other ? custom.value.trim() : select.value === more ? matches.value : select.value;
       const save = button('aiSave', () => {
@@ -730,10 +738,13 @@ export function createPhone(deps: PhoneDeps) {
         const query = search.value.toLowerCase().trim();
         const found = (catalog?.models ?? []).filter(model => `${model.name} ${model.id}`.toLowerCase().includes(query));
         const prior = matches.value;
-        matches.replaceChildren(option('', tr(found.length ? 'aiPickModel' : 'aiNoModels')),
-          ...found.map(model => option(model.id, routerLabels.get(model.id) ?? model.id)));
+        matches.replaceChildren(...found.map(model => option(model.id, routerLabels.get(model.id) ?? model.id)));
+        // Keep the earlier pick when it is still found; else no option is selected ('Choose a model').
         matches.value = found.some(model => model.id === prior) ? prior : '';
+        matchRow.hidden = !found.length;
+        noMatches.hidden = !!found.length;
         updateSave();
+        syncPickRows(finder);
       };
       const updateMode = () => {
         custom.hidden = select.value !== other;
@@ -1367,19 +1378,21 @@ export function createPhone(deps: PhoneDeps) {
       button.classList.toggle('on', on);
       button.setAttribute('aria-pressed', String(on));
     });
-    // Agent select: Hermes Agent, a divider, then All Orca sessions and each agent,
-    // with session counts so an empty filter is visible before choosing it. Counts and agents are
-    // those under the Sessions setting; Hermes Agent and its divider only when it is offered there.
+    // Agent select: Hermes Agent, then All agents and each agent, as the glasses' Filter by Agent
+    // lists them, with session counts so an empty filter is visible before choosing it. Counts and
+    // agents are those under the Sessions setting; Hermes Agent only when it is offered there.
+    // Every option is a choice: no divider or disabled placeholder (Eugene, 2026-12-01: "sometimes
+    // there are selection bubbles where there is no option"; Android's picker in the Even WebView
+    // draws a radio button for every <option>, the old '──────────' divider included).
     const select = byId<HTMLSelectElement>('agent-filter');
     const shown = originThreads(threads, f.origin);
     const count = (id: string) => shown.filter(t => id === 'hermes' ? t.agent === 'hermes' : t.agent !== 'hermes' && (id === 'all' || t.agent === id)).length;
     const options: [string, string][] = [
-      ...(hermesOffered(threads, f.provider, f.origin) ? [['hermes', 'Hermes Agent'], ['', '──────────']] as [string, string][] : []),
-      ...orcaAgents(threads, f.provider, f.origin).map((id): [string, string] => [id, id === 'all' ? tr('allOrcaSessionsRow') : deps.agentName(id)])];
+      ...(hermesOffered(threads, f.provider, f.origin) ? [['hermes', 'Hermes Agent']] as [string, string][] : []),
+      ...orcaAgents(threads, f.provider, f.origin).map((id): [string, string] => [id, id === 'all' ? tr('allAgents') : deps.agentName(id)])];
     select.replaceChildren(...options.map(([id, label]) => {
-      const option = el('option', '', id ? `${label} (${count(id)})` : label);
+      const option = el('option', '', `${label} (${count(id)})`);
       option.value = id;
-      option.disabled = !id;
       option.selected = id === f.provider;
       return option;
     }));

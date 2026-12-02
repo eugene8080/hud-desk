@@ -1,4 +1,4 @@
-import { clipBytes, glassTextWidth } from './text';
+import { clipBytes, fitLabel, glassTextWidth } from './text';
 import { intlLocale, t } from './i18n';
 declare const __APP_VERSION__: string;
 export const agentLabel = (id: string) => ({ hermes: 'Hermes', codex: 'Codex', claude: 'Claude', pi: 'Pi', cursor: 'Cursor', opencode: 'OpenCode', gemini: 'Gemini' }[id] || id);
@@ -7,16 +7,19 @@ export const sessionListTitle = (count: number) => `HUD Desk ${__APP_VERSION__} 
 // Preserve the handle/provider suffix inside the native 48-byte compact text-row budget.
 // `marker` is the row's gutter mark (app/src/coding-read.ts readMarker): '/' unread, '-' read,
 // '?' unknown, '' working, shown as '*' because the compact row has no moving dot.
-export function sessionRow(title: string, handle: string, agent: string, marker: string, workspace = ''): string {
+export function sessionRow(title: string, handle: string, agent: string, marker: string, workspace = '', worktree = ''): string {
   const prefix = `${marker || '*'} `;
-  const suffix = ` · ${handle.slice(-6)} ${sessionAgentLabel(workspace, agent)}`;
+  const suffix = ` · ${handle.slice(-6)} ${sessionAgentLabel(workspace, agent, worktree)}`;
   const budget = Math.max(0, 48 - new TextEncoder().encode(prefix + suffix).length);
   return prefix + clipBytes(title, budget) + suffix;
 }
 
 // titleSuffix: text drawn straight after the title and never shortened, e.g. a Chat row's unread
 // count '{3}' (Eugene, 2026-11-29); a long title is shortened before it.
-export type SessionColumns = { marker: string; title: string; right: string; busy?: boolean; handle?: string; preserveSuffix?: boolean; titleSuffix?: string };
+// rightFit: the parts `right` was made from ('[repo/worktree/Agent]'), so a pixel font can fit them
+// in its own widths (fine-text.ts fineListBase); `right` is the native text's fit.
+export type RightFit = { parts: string[]; keep: string };
+export type SessionColumns = { marker: string; title: string; right: string; busy?: boolean; handle?: string; preserveSuffix?: boolean; titleSuffix?: string; rightFit?: RightFit };
 // The PDF mark on an Email or Chat row (Eugene, 2026-11-30: 'it's not obvious that the emails or WhatsApp
 // have pdf attachments? maybe that a pdf indicator to next to a session name'): ' *PDF*' after the title
 // and its unread count ('Sam Lee{3} *PDF*'; Eugene, same day: 'should say Sam Lee *PDF*'; the
@@ -105,15 +108,24 @@ export function glassWidth(text: string): number {
   if (ctx) ctx.font = '21px Arial';
   return glassTextWidth(text, ch => ctx ? ctx.measureText(ch).width : 21);
 }
-export function sessionAgentLabel(workspace: string, agent: string): string {
-  const provider = agentLabel(agent);
-  if (!workspace) return `[${provider}]`;
-  let name = workspace;
-  while (name.length > 1 && glassWidth(`[${name}${name === workspace ? '' : '…'}/${provider}]`) > MENU_RIGHT.width) name = name.slice(0, -1);
-  return `[${name}${name === workspace ? '' : '…'}/${provider}]`;
+// The right label of a Coding row: the repo, the worktree when the session runs in a child worktree,
+// then the agent: '[orca-glass/Claude]' in the main checkout, '[orca-glass/phone-lists/Claude]' in a
+// child worktree (Eugene, 2026-12-01: "shouldn't it show the repo name and embedded worktree name?").
+// The bridge names both (Thread.workspaceName, Thread.worktreeName), the same way for Orca panes and
+// for unattached CLI sessions. Too wide for the right column (nativeRight keeps 6 px slack): the
+// worktree is shortened first, to one character and '...', then the repo; the agent never is. Three
+// full stops, not U+2026: the label is drawn in the pixel fonts too, and Sony 8x16 and Cronyx 17 have
+// no '…' (fine-text.ts ellipsisFor). A pixel font fits the same parts in its own widths (rightFit).
+export const RIGHT_ROOM = MENU_RIGHT.width - 6;
+export function sessionAgentFit(workspace: string, agent: string, worktree = ''): RightFit | undefined {
+  return workspace ? { parts: worktree ? [workspace, worktree] : [workspace], keep: agentLabel(agent) } : undefined;
 }
-// The Filter by Agent row's right label under Sessions Orca or Outside Orca (2026-11-30): the
-// setting, then the agent when one is chosen: '[Orca]', '[Orca · Claude]'. The setting's name is
+export function sessionAgentLabel(workspace: string, agent: string, worktree = ''): string {
+  const fit = sessionAgentFit(workspace, agent, worktree);
+  return fit ? fitLabel(fit.parts, fit.keep, text => glassWidth(text) <= RIGHT_ROOM) : `[${agentLabel(agent)}]`;
+}
+// The Filter by Agent row's right label under Sessions Orca Panes or Unattached (2026-11-30): the
+// setting, then the agent when one is chosen: '[Orca Panes]', '[Unattached · Claude]'. The setting's name is
 // never shortened; a long agent name is, with '…', so the label fits the right column (nativeRight
 // keeps 6 px slack).
 export function originAgentLabel(origin: string, agent: string): string {

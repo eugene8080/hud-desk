@@ -92,7 +92,7 @@ test('discovers recent CLI transcripts, skips Orca bindings and ambiguous IDs, a
   let clock = Date.now();
   let probes = 0;
   const agents = createLocalAgents({ limit: 1, cacheMs: 1000, claude: { root: f.claude }, codex: { root: f.codex } },
-    { now: () => clock, running: async () => { probes++; return new Set(['claude', 'codex']); } });
+    { now: () => clock, running: async () => { probes++; return new Set(['claude', 'codex']); }, records: async () => null });
   assert.deepEqual((await agents.list()).map(row => [row.handle, row.title, row.workspaceName, row.model, row.state, row.readOnly]),
     [[claude, 'Inspect the fixture second line', 'Sample workspace', 'Sonnet4.6', 'idle', true]]);
   assert.deepEqual((await agents.list(new Set([claude]))).map(row => row.handle), [codex]);
@@ -127,7 +127,7 @@ test('plain Claude Code rows use the newest ai-title, else the first user messag
     codex: await f.put('codex', 19),
   };
   const agents = createLocalAgents({ limit: 20, claude: { root: f.claude }, codex: { root: f.codex } },
-    { running: async () => new Set(['claude', 'codex']) });
+    { running: async () => new Set(['claude', 'codex']), records: async () => null });
   const titles = new Map((await agents.list()).map(row => [row.handle, row.title]));
   assert.deepEqual(Object.fromEntries(Object.entries(handles).map(([name, handle]) => [name, titles.get(handle)])), {
     named: 'Orca Glass super app S0 E1 orchestration',
@@ -140,6 +140,27 @@ test('plain Claude Code rows use the newest ai-title, else the first user messag
     long: 'T'.repeat(160),
     codex: 'Check the fixture',
   });
+});
+
+// Eugene, 2026-12-01: under Outside Orca a session from a child worktree showed the worktree's folder
+// name ('phone-lists') instead of the repo. Rows name the repo and the worktree (bridge/workspace-label.mjs).
+test('rows name the repo and the child worktree; in an Orca worktree they take its ID', async t => {
+  const f = await fixture(t);
+  const repo = join(f.dir, 'repos', 'sample-repo');
+  await mkdir(join(repo, '.git', 'worktrees', 'Sample workspace'), { recursive: true });
+  // f.cwd plays a linked worktree of sample-repo (the pointers git writes for `git worktree add`).
+  await writeFile(join(f.cwd, '.git'), `gitdir: ${join(repo, '.git', 'worktrees', 'Sample workspace')}\n`);
+  await writeFile(join(repo, '.git', 'worktrees', 'Sample workspace', 'commondir'), '../..\n');
+  const handle = await f.put('claude', 21);
+  const agents = createLocalAgents({ limit: 5, claude: { root: f.claude }, codex: false },
+    { running: async () => new Set(['claude']), records: async () => null });
+  const row = async (worktrees = []) => (await agents.list(new Set(), worktrees)).find(r => r.handle === handle);
+  const git = await row();
+  assert.deepEqual([git.workspaceName, git.worktreeName, git.workspaceLabel], ['sample-repo', 'Sample workspace', 'sample-repo / Sample workspace']);
+  assert.match(git.workspaceId, /^local:[0-9a-f]{20}$/);
+  // The same folder registered as an Orca worktree: Orca's names and ID.
+  const orca = await row([{ worktreeId: 'repo-9::feature', path: f.cwd, repo: 'sample-repo', displayName: 'Feature', isMainWorktree: false }]);
+  assert.deepEqual([orca.workspaceId, orca.workspaceName, orca.worktreeName], ['repo-9::feature', 'sample-repo', 'Feature']);
 });
 
 test('extracts exact Orca terminal and chat provider IDs without matching workspaces', async t => {
@@ -181,7 +202,7 @@ test('bridge discovers, reads, refuses live replies, and sends exact resume argv
   const server = createBridge({ token: 'fixture-only', mailConfig: false, beeperConfig: false,
     readerConfig: { enabled: false }, privateHosts: [],
     localAgentsConfig: { claude: { root: f.claude, command }, codex: { root: f.codex, command } },
-    localAgentsOptions: { running: async () => {
+    localAgentsOptions: { records: async () => null, running: async () => {
       if (live === null) throw new Error('simulated process query failure');
       return live;
     } },

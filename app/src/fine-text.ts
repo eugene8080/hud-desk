@@ -15,7 +15,7 @@
 // fitted to the cell; anything else via the WebView monospace font, thresholded
 // to on/off pixels. East Asian wide characters take two cells.
 import { getLang, t, type Lang } from './i18n';
-import { readerPages, ROW_BREAK, NO_ROWS, type ReaderPage } from './text';
+import { fitLabel, readerPages, ROW_BREAK, NO_ROWS, type ReaderPage } from './text';
 import { DEPARTURE_MONO, TERMINUS, GOHU, SCIENTIFICA, FIXED, FIXED14, TTYP0_15, CJK_12 } from './fonts/glyphs';
 import { BLEX_MONO_14, HELVETICA_14, GALMURI_11, ARK_PIXEL_16, ROBOTO_MONO_14, CRONYX_17, MS_SANS_SERIF_20, HELVETICA_17,
   SONY_16, GALMURI_14 } from './fonts/proportional';
@@ -808,8 +808,13 @@ export function renderTextPage(page: ReaderPage, font: FineFont, level = INK_MAX
 // the other, on every move; Eugene rejected it as too slow. docs/books-rendering-investigation.md.)
 const LIST_MARGIN = 2; // at least 2 px above the first row and below the last
 // A row of a module list (SessionColumns' fields) or of a picker (`title` only).
+// rightFit: the parts of a '[repo/worktree/Agent]' right label (session-list.ts RightFit); the label is
+// fitted again in this font's widths, within the native right column's room (RIGHT_LABEL_ROOM), so a
+// narrow pixel font shows more of the worktree's name than native text can.
 export type FineListRow = { title: string; marker?: string; right?: string; busy?: boolean; heading?: boolean;
-  preserveSuffix?: boolean; titleSuffix?: string };
+  preserveSuffix?: boolean; titleSuffix?: string; rightFit?: { parts: string[]; keep: string } };
+// session-list.ts RIGHT_ROOM: the native right column (248 px) less nativeRight's 6 px slack.
+export const RIGHT_LABEL_ROOM = 242;
 // head: row 0 of a module list ('[Coding]' left, 'HUD Desk 1.0.x' centred, the count right).
 // items: a picker (Filter by Agent, Workspace, Label, Network): each row is one text after the
 // cursor, with no marker or right column, as the native picker shows it.
@@ -912,8 +917,9 @@ export function fineListBase(list: FineList, font: FineFont, level = INK_MAX): U
     if (row.heading) { s.text(fineListTitle(row.title, L.right - L.cursorX, font, false), L.cursorX, y, cells(L.right - L.cursorX)); return; }
     if (list.items) { s.text(fineListTitle(row.title, L.right - L.itemX, font, false), L.itemX, y, cells(L.right - L.itemX)); return; }
     if (row.marker && !row.busy) s.text(row.marker, L.markerX + ((L.cell - width(row.marker)) >> 1), y, Infinity);
-    const labelX = row.right ? drawRight(s, row.right, L.right, y) : L.right;
-    const room = labelX - (row.right ? 2 * L.space : 0) - L.titleX;
+    const right = row.rightFit ? fitLabel(row.rightFit.parts, row.rightFit.keep, text => width(text) <= RIGHT_LABEL_ROOM) : row.right;
+    const labelX = right ? drawRight(s, right, L.right, y) : L.right;
+    const room = labelX - (right ? 2 * L.space : 0) - L.titleX;
     s.text(fineListTitle(row.title, room, font, row.preserveSuffix, row.titleSuffix), L.titleX, y, cells(room));
   });
   s.applyFallback();

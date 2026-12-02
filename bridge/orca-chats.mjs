@@ -42,6 +42,7 @@ export function chatThreads(agents, worktrees) {
         agent: a.agent,
         workspaceId: a.worktreeId,
         workspaceName: labels.name,
+        ...(labels.worktree ? { worktreeName: labels.worktree } : {}),
         workspaceLabel: labels.label,
         state: activity === 'working' ? 'busy' : activity === 'waiting' ? 'idle' : 'unknown',
         lastOutputAt: Number(a.updatedAt) || 0,

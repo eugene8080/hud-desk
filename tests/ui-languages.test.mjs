@@ -274,8 +274,9 @@ test('row 0 numbers are written as the interface language writes them', () => {
 test('the filter rows show their title whole beside the right label, and list rows fit a row', () => {
   const problems = [], expect = (ok, message) => { if (!ok) problems.push(message); };
   for (const lang of LANGS) inLang(lang, () => {
-    // Filter by Agent under Sessions Orca / Outside Orca (2026-11-30): the setting alone and with each
-    // agent name the app knows ('Outside Orca · OpenCode'), as list.originAgentLabel shortens it.
+    // Filter by Agent under Sessions Orca Panes / Unattached (2026-11-30, renamed 2026-12-01): the setting
+    // alone and with each agent name the app knows ('Unattached · OpenCode'), as list.originAgentLabel
+    // shortens it.
     const origins = ['originOrca', 'originOutside'].map(key => t(key));
     const agents = ['', 'Hermes', 'Claude', 'Codex', 'Cursor', 'OpenCode', 'Gemini', 'OpenClaude', 'opencode2'];
     const originLeads = origins.flatMap(origin => agents.map(agent => ['filterAgent', list.originAgentLabel(origin, agent)]));
@@ -287,7 +288,7 @@ test('the filter rows show their title whole beside the right label, and list ro
       const known = ['Hermes', 'Claude', 'Codex', 'Cursor', 'OpenCode', 'Gemini'].includes(agent);
       expect(!known || label === `[${origin} · ${agent}]`, `${lang}: '${label}' shortens '${agent}'`);
     }
-    const leads = [['filterAgent', `[${t('allOrcaSessions')}]`], ['filterWorkspace', `[${t('allWorkspaces')}]`],
+    const leads = [['filterAgent', `[${t('allAgents')}]`], ['filterWorkspace', `[${t('allWorkspaces')}]`],
       ['filterWorkspace', `[${t('countSelected', 12)}]`], ['filterWorkspace', `[${t('noneSelected')}]`],
       ['mailFilter', `[${t('mailNoLabels')}]`], ['mailFilter', `[${t('chatAllNetworks')}]`], ...originLeads];
     for (const [key, right] of leads) {
@@ -299,7 +300,7 @@ test('the filter rows show their title whole beside the right label, and list ro
       // The row as the glasses get it: not shortened.
       expect(list.menuNativeText([{ marker: '*', title, right }]) === ` ${title}`, `${lang}: ${key} row shortened`);
     }
-    const rows = ['mailLoading', 'mailLoadingMore', 'connectingOrca', 'chatUnavailable', 'mailUnavailable', 'done', 'allOrcaSessionsRow',
+    const rows = ['mailLoading', 'mailLoadingMore', 'connectingOrca', 'chatUnavailable', 'mailUnavailable', 'done', 'allAgents',
       'recentWorkspaces', 'otherWorkspaces', 'hermesBots', 'hermesSessions', 'hermesJobs', 'unavailableSection', 'moreBelow', 'moreAbove',
       'mailFilterAddress', 'mailNoMatches', 'finderNoMatch', 'loadingShort', 'commandQuickOpen', 'commandRecent', 'commandCompose',
       'commandFind', 'keysTitle', 'smallerFonts', 'brightnessTitle', 'compareFonts', 'compareBackgrounds', 'newTitle', 'step1', 'launch',
@@ -339,7 +340,8 @@ test('Gmail categories fit glasses picker rows and filter summaries in all nine 
 });
 
 // The pickers' Sessions row (2026-11-30): all three choices with brackets on the current one,
-// 'Sessions: All [Orca] Outside Orca'. A native picker row is '> ' and the row, cut at 48 bytes
+// 'Sessions: All [Orca Panes] Unattached' (renamed 2026-12-01 from 'Orca' and 'Outside Orca'). A native
+// picker row is '> ' and the row, cut at 48 bytes
 // (main.ts compatibilityText); a pixel-font picker row starts at itemX and is cut with '…' at the
 // right edge (fine-text.ts fineListBase). Either cut would lose a bracket: neither may happen.
 test('the Sessions toggle row fits every picker with its brackets, in every state and language', () => {
@@ -360,14 +362,83 @@ test('the Sessions toggle row fits every picker with its brackets, in every stat
     }
   });
   assert.deepEqual(problems, []);
-  // Chinese, Japanese and Korean say 'not Orca' for the third choice.
+  // Chinese, Japanese and Korean say 'independent' for Unattached (2026-12-01): one word that also reads
+  // alone in the Filter by Agent label ('[独立 · Claude]'). Japanese writes All as 全て here: with すべて
+  // the row is 50 bytes, over the compact row's 48.
   // Array.from: a plain array of this realm (the module runs in a vm context).
   const rows = lang => inLang(lang, () => Array.from(filters.SESSION_ORIGINS, filters.originToggleRow));
-  assert.deepEqual(rows('zh-Hans'), ['会话: [全部] Orca 非 Orca', '会话: 全部 [Orca] 非 Orca', '会话: 全部 Orca [非 Orca]']);
-  assert.deepEqual(rows('zh-Hant'), ['工作階段: [全部] Orca 非 Orca', '工作階段: 全部 [Orca] 非 Orca', '工作階段: 全部 Orca [非 Orca]']);
-  assert.deepEqual(rows('ja'), ['セッション: [すべて] Orca 非 Orca', 'セッション: すべて [Orca] 非 Orca', 'セッション: すべて Orca [非 Orca]']);
-  assert.deepEqual(rows('ko'), ['세션: [전체] Orca 비 Orca', '세션: 전체 [Orca] 비 Orca', '세션: 전체 Orca [비 Orca]']);
-  assert.equal(inLang('ja', () => list.originAgentLabel(filters.originLabel('outside'), 'Claude')), '[非 Orca · Claude]');
+  assert.deepEqual(rows('en'), ['Sessions: [All] Orca Panes Unattached', 'Sessions: All [Orca Panes] Unattached', 'Sessions: All Orca Panes [Unattached]']);
+  assert.deepEqual(rows('zh-Hans'), ['会话: [全部] Orca 窗格 独立', '会话: 全部 [Orca 窗格] 独立', '会话: 全部 Orca 窗格 [独立]']);
+  assert.deepEqual(rows('zh-Hant'), ['工作階段: [全部] Orca 窗格 獨立', '工作階段: 全部 [Orca 窗格] 獨立', '工作階段: 全部 Orca 窗格 [獨立]']);
+  assert.deepEqual(rows('ja'), ['セッション: [全て] Orca ペイン 独立', 'セッション: 全て [Orca ペイン] 独立', 'セッション: 全て Orca ペイン [独立]']);
+  assert.deepEqual(rows('ko'), ['세션: [전체] Orca 패널 독립', '세션: 전체 [Orca 패널] 독립', '세션: 전체 Orca 패널 [독립]']);
+  assert.equal(inLang('ja', () => list.originAgentLabel(filters.originLabel('outside'), 'Claude')), '[独立 · Claude]');
+  assert.equal(inLang('en', () => list.originAgentLabel(filters.originLabel('outside'), 'Claude')), '[Unattached · Claude]');
+});
+
+// Coding rows' right label (Eugene, 2026-12-01: "shouldn't it show the repo name and embedded worktree
+// name?"): '[repo/Agent]' in a main checkout, '[repo/worktree/Agent]' in a child worktree. Too wide for
+// the right column: the worktree first, then the repo, each down to one character and '...' (every
+// font has '.'; Sony 8x16 and Cronyx 17 have no '…'); the agent is never shortened.
+test('Coding rows name repo and worktree; the worktree is shortened first, and a pixel font fits more', () => {
+  const label = list.sessionAgentLabel;
+  assert.equal(label('orca-glass', 'claude'), '[orca-glass/Claude]');
+  assert.equal(label('', 'claude'), '[Claude]');
+  assert.equal(label('repo', 'codex', 'fix'), '[repo/fix/Codex]');
+  const child = label('orca-glass', 'claude', 'phone-lists');
+  assert.match(child, /^\[orca-glass\/ph[a-z-]*\.\.\.\/Claude\]$/);
+  const both = label('a-very-long-repository-name-for-tests', 'opencode', 'feature-branch');
+  assert.match(both, /^\[a-very-l[a-z-]*\.\.\.\/f\.\.\.\/OpenCode\]$/);
+  for (const value of [child, both, label('orca-glass', 'gemini', 'x'.repeat(80)), label('仓库名称很长的仓库', 'claude', '工作树')]) {
+    assert.ok(w(value) <= RIGHT, `'${value}' is ${w(value)} of ${RIGHT} px`);
+    assert.doesNotMatch(value, /…/);
+  }
+  // Native text has no room for 'phone-lists'; Terminus 6x12 has: the pixel list fits the parts again.
+  const fit = list.sessionAgentFit('orca-glass', 'claude', 'phone-lists');
+  assert.equal(text.fitLabel(fit.parts, fit.keep, value => [...value].length * 6 <= fine.RIGHT_LABEL_ROOM), '[orca-glass/phone-lists/Claude]');
+  const fitted = fine.fineListBase({ rows: [{ marker: '-', title: 'Fixture', right: child, rightFit: fit }] }, 'terminus');
+  const whole = fine.fineListBase({ rows: [{ marker: '-', title: 'Fixture', right: '[orca-glass/phone-lists/Claude]' }] }, 'terminus');
+  assert.ok(Buffer.from(fitted).equals(Buffer.from(whole)), 'Terminus draws the whole worktree name');
+});
+
+// The phone's 'On your glasses' strip (glasses-mirror.ts) draws row 0 of a native module list from its
+// words (2026-12-01: it left out the range '1-7 of 7' that the glasses draw). In the phone's font (HD
+// Mono at 15 px: 9 px a letter; CJK and Hangul from the system font, about 15 px) every module, unread
+// count, range and language keeps the range whole and right-aligned, the button clear of it, and the
+// version, when shown, clear of both.
+test('the phone strip draws row 0 with its range in every module and language, the version never overlapping', () => {
+  const mirror = load('glasses-mirror.ts', { Proxy, Reflect, Uint8Array, Uint8ClampedArray, ArrayBuffer });
+  const phoneWidth = value => [...value].reduce((sum, ch) => sum + (isWide(ch.codePointAt(0)) ? 15 : 9), 0);
+  const box = (name, geometry, content) => ({ kind: 'text', name, id: geometry.containerID ?? 1, x: geometry.xPosition, y: 0, w: geometry.width,
+    h: 28, z: 0, content, border: 0, borderColor: 15, padding: 0, level: 4 });
+  const problems = [];
+  let versionShown = 0, rows = 0;
+  for (const lang of LANGS) inLang(lang, () => {
+    for (const module of ['moduleCoding', 'moduleEmail', 'moduleChat', 'moduleReader', 'moduleAi']) {
+      for (const unread of [0, 5, 12345]) {
+        for (const range of [list.rangeLabel(0, 7, 7), list.rangeLabel(0, 8), list.rangeLabel(9990, 9, 9999), '']) {
+          const head = box('head', list.MENU_HEAD, list.moduleHeading(t(module), `HUD Desk ${VERSION}`, unread, range));
+          const count = box('menu-count', list.MENU_COUNT, list.nativeRight(range, list.MENU_COUNT.width));
+          const row = mirror.rowZeroLayout(head, count, phoneWidth);
+          const where = `${lang} ${module} unread ${unread} '${range}'`;
+          rows++;
+          if (row.range !== range) problems.push(`${where}: range '${row.range}'`);
+          if (range && phoneWidth(range) > row.room) problems.push(`${where}: range ${phoneWidth(range)} of ${row.room} px`);
+          if (range && row.rangeX + phoneWidth(range) !== list.MENU_COUNT.xPosition + list.MENU_COUNT.width - 6) problems.push(`${where}: range not right-aligned`);
+          if (!row.button.startsWith('[')) problems.push(`${where}: button '${row.button}'`);
+          if (phoneWidth(row.button) > row.buttonRoom) problems.push(`${where}: button '${row.button}' runs into the range`);
+          if (row.title) {
+            versionShown++;
+            const gap = phoneWidth(' ');
+            if (row.titleX < row.buttonX + phoneWidth(row.button) + gap || row.titleX + phoneWidth(row.title) + gap > row.rangeX) problems.push(`${where}: version overlaps`);
+            if (Math.abs(row.titleX + phoneWidth(row.title) / 2 - 288) > 0.5) problems.push(`${where}: version not centred`);
+          }
+        }
+      }
+    }
+  });
+  assert.deepEqual(problems, []);
+  assert.ok(versionShown > rows / 2, `version shown on ${versionShown} of ${rows} rows`);
 });
 
 // main.ts readerHint and statusLeft: the status row's left part is the model, the spinner's four

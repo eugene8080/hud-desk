@@ -1,5 +1,59 @@
 # Session list
 
+## Orca Panes / Unattached, All agents, repo and worktree labels (2026-12-01, unreleased)
+
+Worker session-filters. Eugene's requests, 2026-12-01:
+
+- "would it be more accurate on the app and g2 to call it All, Orca Panes, Unattached?" The Sessions
+  setting's choices are renamed; the meaning and the saved values (`view-origin`: `all`, `orca`,
+  `outside`) are unchanged. Orca Panes = Orca terminal panes and Orca chats; Unattached = plain CLI
+  sessions (`local:`) and Hermes. Glasses row `Sessions: All [Orca Panes] Unattached`; Filter by
+  Agent's right label `[Orca Panes]`, `[Unattached · Claude]`; phone Filters card All | Orca Panes |
+  Unattached. Nine languages (agent translations): de Orca-Bereiche / Ungebunden, fr Volets Orca /
+  Détachées, it Pannelli Orca / Autonome, es Paneles Orca / Autónomas, ja Orca ペイン / 独立, ko
+  Orca 패널 / 독립, zh-Hans Orca 窗格 / 独立, zh-Hant Orca 窗格 / 獨立. The CJK word for Unattached
+  ('independent') also reads alone in the right label (`[独立 · Claude]`). Japanese writes All as 全て
+  on this row (with すべて the row is 50 bytes, over the compact row's 48). Widest native row: de
+  398 px of 544; most bytes: ja 47 of 48; every pixel font draws every row whole
+  (`tests/ui-languages.test.mjs`). Phone segmented control at 360 px: widest de, about 301 of 310 px.
+- "for the selection for agents it should say all agents instead of all coding sessions." One key
+  `allAgents` (it was `allOrcaSessions` and `allOrcaSessionsRow`): the glasses' Filter by Agent row,
+  its right label `[All agents]`, the phone's Agent list.
+- "sometimes there are selection bubbles where there is no option": Android's picker in the Even
+  WebView draws a radio button for every `<option>`. The Agent list's `──────────` divider (a disabled
+  option between Hermes Agent and the other agents) is gone, as on the glasses; the AI model lists'
+  placeholders ('Choose a model', 'No matching models') are no longer options: with no model chosen
+  the row shows the placeholder (`pick-rows.ts` pickText, `data-placeholder`) and a search that finds
+  nothing shows a note. Test: no option of any phone select is disabled, empty, a divider or a
+  placeholder (`tests/reader-card.test.mjs`).
+- "when I click on outside orca, its showing the work tree name like phone-lists instead of the repo
+  name ... shouldn't it show the repo name and embedded worktree name?" Coding rows' right label is
+  `[repo/Agent]` in a main checkout and `[repo/worktree/Agent]` in a child worktree, for Orca rows and
+  unattached rows alike (`Thread.workspaceName` = repo, new `Thread.worktreeName`). Too wide for the
+  248 px native column (less 6 px slack): the worktree is shortened first, down to one character and
+  `...`, then the repo; the agent never is (`text.ts` fitLabel). Three full stops, not `…`: Sony 8x16
+  and Cronyx 17 have no `…`. Native text fits little: `[orca-glass/phon.../Claude]`; a pixel font
+  fits the same parts in its own widths (`SessionColumns.rightFit`), e.g. Terminus 6x12 draws
+  `[orca-glass/phone-lists/Claude]` whole.
+  The bridge names an unattached session's folder (`bridge/workspace-label.mjs` localWorkspace): one
+  of Orca's worktrees contains it -> Orca's names and Orca's worktree ID (the Workspace picker then
+  lists it under the same entry as that worktree's Orca panes); the folder exists -> git's own
+  pointers, read as files (a linked worktree's `.git` file and its `commondir`); the folder is gone
+  (a retired worktree) -> Orca's removal record (`orca-worktree-removals.json`), else Orca's
+  workspaces folder (`orca-data.json` settings.workspaceDir, nested by repo) or the layout the live
+  child worktrees show, `<folder>/<repo>/<worktree>`; else the folder's name as before. A folder
+  outside Orca's worktrees keeps a `local:` ID (the worktree's or checkout's root; the same hash as
+  before, so a saved selection of a session started at the root still matches). The picker's names
+  are unchanged: `orca-glass` for a main checkout, `orca-glass / phone-lists` for a child worktree.
+  Needs a bridge restart.
+- Coordinator, same day: the phone's 'On your glasses' strip left out row 0's range ('1-7 of 7'). Its
+  native text is padded with spaces measured for the glasses' font (5 px a space; 9 px in the phone's
+  font), so the range wrapped out of its 28 px row. The strip now draws row 0 from its words
+  (`glasses-mirror.ts` rowZeroLayout): the button left, the version centred or left out when it would
+  touch either side, the range ending 6 px inside the right edge; checked for every module, unread
+  count, range and language.
+- Not done: G2 and phone check; a live check of the labels and of large transcripts (bridge restart).
+
 ## Row 0: unread left, range right; Menu font on the phone (2026-11-30, unreleased)
 
 Eugene: "for the code and email, chat, reader, menu I would like it to show at the right top corner
@@ -51,7 +105,7 @@ email/chat/sessions/reader. ie the email menu would read [Email 388]  HUD Desk 1
 - Not done: G2 and phone check; the phone page shows no range; a filter picker (Filter by Agent,
   Workspace, Label, Network) on the glasses takes a phone menu-font change at its next redraw.
 
-## Sessions: All, Orca, Outside Orca (2026-11-30, unreleased)
+## Sessions: All, Orca, Outside Orca (2026-11-30; renamed Orca Panes / Unattached on 2026-12-01, above)
 
 Eugene: "in filter by session or filter by workspace, we need a toggle to show only orca sessions or
 sessions outside orca. because there are a lot of background sessions I cannot see that our clogging

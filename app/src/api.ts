@@ -71,7 +71,10 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, tim
   return data as T;
 }
 
-export type Thread = { handle: string; title: string; agent: string; state: 'idle' | 'busy' | 'unknown'; workspaceId?: string; workspaceName?: string; workspaceLabel?: string; lastOutputAt?: number; unread?: boolean; activityAt?: number; hermesGroup?: 'bot' | 'session' | 'job'; readOnly?: boolean; model?: string };
+// workspaceName: the repo ('orca-glass'); worktreeName: the child worktree the session runs in
+// ('phone-lists'), absent in a repo's main checkout or from an older bridge; workspaceLabel: the
+// workspace picker's name ('orca-glass / phone-lists').
+export type Thread = { handle: string; title: string; agent: string; state: 'idle' | 'busy' | 'unknown'; workspaceId?: string; workspaceName?: string; worktreeName?: string; workspaceLabel?: string; lastOutputAt?: number; unread?: boolean; activityAt?: number; hermesGroup?: 'bot' | 'session' | 'job'; readOnly?: boolean; model?: string };
 // AI Chat, under the same authenticated private routes as Reader, Email and Messaging.
 // A POST to messages accepts one question. Poll detail for the answer or a localized error code.
 export type AiEngineId = 'local' | 'claude' | 'codex' | 'cursor' | 'openrouter' | 'gemini';

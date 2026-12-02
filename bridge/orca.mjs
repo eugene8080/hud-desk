@@ -44,7 +44,9 @@ function stateFromTitle(title) {
   return 'unknown';
 }
 
-export async function listThreads({ onBindings, timeoutMs } = {}) {
+// onWorktrees: receives Orca's worktree records of this listing; the bridge names the plain CLI
+// sessions' folders with them (bridge/workspace-label.mjs localWorkspace).
+export async function listThreads({ onBindings, onWorktrees, timeoutMs } = {}) {
   const options = { timeoutMs };
   const [{ terminals, visualLayouts }, { worktrees }, agents] = await Promise.all([
     orca(['terminal', 'list', '--include-visual-layouts'], options),
@@ -52,6 +54,7 @@ export async function listThreads({ onBindings, timeoutMs } = {}) {
     // Chats (not terminal panes) come only from the agent list; a failure there keeps the terminals.
     orca(['agent', 'list'], options).then(r => r.agents, () => []),
   ]);
+  onWorktrees?.(Array.isArray(worktrees) ? worktrees : []);
   const hermesDiscovery = hermes.discover();
   const names = sessionTitles(visualLayouts, worktrees);
   const chats = chatThreads(agents, worktrees);
@@ -62,13 +65,16 @@ export async function listThreads({ onBindings, timeoutMs } = {}) {
       const activity = workspace?.agents?.find(a => a.paneKey === `${t.tabId}:${t.leafId}`);
       const provider = terminalProvider(t, activity);
       if (!provider) return [];
+      // The repo, and the child worktree when the pane is in one: '[orca-glass/phone-lists/Claude]'.
+      const labels = workspaceLabels(workspace);
       return [{
       handle: t.handle,
       title: sessionTitle(t, names),
       agent: provider,
       workspaceId: t.worktreeId,
-      workspaceName: workspaceLabels(workspace).name,
-      workspaceLabel: workspaceLabels(workspace).label,
+      workspaceName: labels.name,
+      ...(labels.worktree ? { worktreeName: labels.worktree } : {}),
+      workspaceLabel: labels.label,
       state: (() => {
         const state = activityState(activity);
         return state === 'working' ? 'busy' : state === 'waiting' ? 'idle' : 'unknown';

@@ -3,16 +3,18 @@
 import type { Thread, Workspace } from './api';
 import { t as tr, type Key } from './i18n';
 
-// Sessions: All, Orca, Outside Orca (Eugene, 2026-11-30: "we need a toggle to show only orca
+// Sessions: All, Orca Panes, Unattached (Eugene, 2026-11-30: "we need a toggle to show only orca
 // sessions or sessions outside orca. because there are a lot of background sessions I cannot see
-// that are clogging up the sessions list"). Since 1.0.92 the bridge also lists the plain Claude Code
-// and Codex sessions it finds on the PC outside Orca (bridge/local-agents.mjs), many of them
-// background runs. One saved setting ('view-origin'), shared by the glasses and the phone, applied
-// before the agent and workspace filters.
+// that are clogging up the sessions list"; renamed from Orca / Outside Orca on 2026-12-01: "would it
+// be more accurate on the app and g2 to call it All, Orca Panes, Unattached?"). Since 1.0.92 the
+// bridge also lists the plain Claude Code and Codex sessions it finds on the PC outside Orca
+// (bridge/local-agents.mjs), many of them background runs. One saved setting ('view-origin'), shared
+// by the glasses and the phone, applied before the agent and workspace filters. The saved values stay
+// 'orca' and 'outside', so a choice saved before the rename keeps its meaning.
 export type SessionOrigin = 'all' | 'orca' | 'outside';
 export const SESSION_ORIGINS: readonly SessionOrigin[] = ['all', 'orca', 'outside'];
 export const SESSION_ORIGIN_KEY = 'view-origin';
-// The option's name in the active language ('All', 'Orca', 'Outside Orca').
+// The option's name in the active language ('All', 'Orca Panes', 'Unattached').
 export const ORIGIN_LABEL: Readonly<Record<SessionOrigin, Key>> = { all: 'originAll', orca: 'originOrca', outside: 'originOutside' };
 export const originLabel = (origin: SessionOrigin) => tr(ORIGIN_LABEL[origin]);
 // A saved value that is not one of the three (nothing saved, an older app, a corrupt value) is All:
@@ -21,10 +23,10 @@ export const parseSessionOrigin = (value: unknown): SessionOrigin =>
   typeof value === 'string' && (SESSION_ORIGINS as readonly string[]).includes(value) ? value as SessionOrigin : 'all';
 // The pickers' toggle row shows all three choices, the current one in square brackets (Eugene,
 // 2026-11-30: "on the G2 can you show sessions in a row like Sessions : All [Orca] Outside Orca with
-// the square brackets indicating the selection"): 'Sessions: All [Orca] Outside Orca'.
+// the square brackets indicating the selection"): 'Sessions: All [Orca Panes] Unattached'.
 export const originToggleRow = (origin: SessionOrigin) => tr('sessionsToggle',
   SESSION_ORIGINS.map(option => option === origin ? `[${originLabel(option)}]` : originLabel(option)).join(' '));
-// A click on the toggle row: All -> Orca -> Outside Orca -> All.
+// A click on the toggle row: All -> Orca Panes -> Unattached -> All.
 export const nextSessionOrigin = (origin: SessionOrigin): SessionOrigin =>
   SESSION_ORIGINS[(SESSION_ORIGINS.indexOf(origin) + 1) % SESSION_ORIGINS.length];
 
@@ -40,18 +42,19 @@ export function sessionSource(handle: string): SessionSource {
   if (handle.startsWith('chat:')) return 'orca-chat';
   return 'orca-terminal';
 }
-// Orca = its terminal panes and chats. Hermes counts as outside Orca: it is its own app (Hermes
-// Desktop, its bots and scheduled jobs), the bridge reads it from the Hermes gateway, and Filter by
-// Agent already keeps it apart (Hermes Agent lists only Hermes sessions, every other choice none).
+// Orca Panes = Orca's terminal panes and chats. Unattached = everything else: the plain CLI sessions
+// and Hermes. Hermes counts as unattached: it is its own app (Hermes Desktop, its bots and scheduled
+// jobs), the bridge reads it from the Hermes gateway, and Filter by Agent already keeps it apart
+// (Hermes Agent lists only Hermes sessions, every other choice none).
 export const inOrca = (t: Pick<Thread, 'handle'>) => { const source = sessionSource(t.handle); return source === 'orca-terminal' || source === 'orca-chat'; };
 export const inOrigin = (t: Pick<Thread, 'handle'>, origin: SessionOrigin) => origin === 'all' || (origin === 'orca') === inOrca(t);
 export const originThreads = <T extends Pick<Thread, 'handle'>>(threads: T[], origin: SessionOrigin): T[] =>
   origin === 'all' ? threads : threads.filter(t => inOrigin(t, origin));
 
-// Filter by Agent: Orca agent ids after Hermes Agent and the divider. All Orca
-// sessions, Claude and Codex always; then any other agent seen in the session
-// list; a saved choice that has no sessions right now stays selectable.
-// Under Orca or Outside Orca only the agents with sessions there are offered (Claude and Codex
+// Filter by Agent: agent ids after Hermes Agent. All agents ('all', every agent but Hermes), Claude
+// and Codex always; then any other agent seen in the session list; a saved choice that has no
+// sessions right now stays selectable.
+// Under Orca Panes or Unattached only the agents with sessions there are offered (Claude and Codex
 // too); the saved choice still stays, so it can be seen and changed.
 export function orcaAgents(threads: Thread[], viewProvider: string, origin: SessionOrigin = 'all'): string[] {
   const always = origin === 'all' ? ['claude', 'codex'] : [];
@@ -60,7 +63,7 @@ export function orcaAgents(threads: Thread[], viewProvider: string, origin: Sess
   if (viewProvider !== 'hermes' && !ids.includes(viewProvider)) ids.push(viewProvider);
   return ids;
 }
-// The Hermes Agent row: always under All (as before); under Orca or Outside Orca when Hermes has
+// The Hermes Agent row: always under All (as before); under Orca Panes or Unattached when Hermes has
 // sessions there (never under Orca) or it is the saved choice.
 export const hermesOffered = (threads: Thread[], viewProvider: string, origin: SessionOrigin = 'all') =>
   origin === 'all' || viewProvider === 'hermes' || originThreads(threads, origin).some(t => t.agent === 'hermes');
@@ -98,7 +101,7 @@ export type PickerSection = { title?: string; rows: PickerRow[] };
 // (alphabetical). Hermes (not part of Orca): Bots, Sessions, Scheduled jobs, as in
 // Hermes Desktop. Saved selections that no longer exist are listed last as
 // Unavailable so they can be cleared. Empty sections are dropped.
-// Under Orca or Outside Orca only the workspaces with sessions there are listed (a catalog entry
+// Under Orca Panes or Unattached only the workspaces with sessions there are listed (a catalog entry
 // with none is left out); a saved one without is listed as Unavailable, as above.
 export function workspaceSections(threads: Thread[], catalog: Workspace[], hermesOnly: boolean,
   chosen: Set<string> | null, knownNames: Map<string, string> = new Map(), origin: SessionOrigin = 'all'): PickerSection[] {

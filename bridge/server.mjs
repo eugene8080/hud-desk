@@ -107,10 +107,11 @@ function codingRoutes(agents, orca) {
   let listing, listedAt = -Infinity, pending;
   async function loadOrca() {
     const excluded = new Set();
+    let worktrees = [];
     const threads = await orca.listThreads({ timeoutMs: 2_500, onBindings: bindings => {
       for (const { provider, id } of bindings) excluded.add(localAgentKey(provider, id));
-    } }).catch(() => null);
-    listing = { available: !!threads, threads: threads || [], excluded };
+    }, onWorktrees: list => { worktrees = list; } }).catch(() => null);
+    listing = { available: !!threads, threads: threads || [], excluded, worktrees: threads ? worktrees : [] };
     listedAt = Date.now();
     return listing;
   }
@@ -126,8 +127,8 @@ function codingRoutes(agents, orca) {
     : orca.sendToThread(handle, text, enter);
   const routes = {
     'GET /api/threads': async () => {
-      const { threads, excluded } = await orcaSnapshot();
-      return [...threads, ...await agents.list(excluded)].sort((a, b) => (b.lastOutputAt || 0) - (a.lastOutputAt || 0));
+      const { threads, excluded, worktrees } = await orcaSnapshot();
+      return [...threads, ...await agents.list(excluded, worktrees)].sort((a, b) => (b.lastOutputAt || 0) - (a.lastOutputAt || 0));
     },
     'GET /api/activity': (q) => {
       const handle = q.get('handle');

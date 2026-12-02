@@ -192,15 +192,16 @@ export const en = {
   filterAgent: 'Filter by Agent',
   filterWorkspace: 'Filter by Workspace',
   filterWorkspaceHermes: 'Filter by Workspace (Hermes)',
-  allOrcaSessions: 'All coding sessions',
-  allOrcaSessionsRow: 'All Coding Sessions',
-  // Coding: Sessions All / Orca / Outside Orca (2026-11-30). The phone row, the glasses toggle row,
-  // then the three options (also the Filter by Agent row's right label: '[Orca · Claude]').
+  allAgents: 'All agents',
+  // Coding: Sessions All / Orca Panes / Unattached (2026-11-30; renamed 2026-12-01 from Orca / Outside
+  // Orca, Eugene: 'would it be more accurate on the app and g2 to call it All, Orca Panes, Unattached?').
+  // The phone row, the glasses toggle row, then the three options (also the Filter by Agent row's
+  // right label: '[Orca Panes · Claude]'). Unattached = plain CLI sessions on the PC and Hermes.
   sessionsLabel: 'Sessions',
   sessionsToggle: 'Sessions: {0}',
   originAll: 'All',
-  originOrca: 'Orca',
-  originOutside: 'Outside Orca',
+  originOrca: 'Orca Panes',
+  originOutside: 'Unattached',
   refreshSessions: 'Refresh sessions',
   menuNewSession: 'New Session',
   menuUsage: 'Usage',
