@@ -14,6 +14,7 @@
     "pair": "node scripts/pair.mjs",
     "doctor": "node scripts/doctor.mjs",
     "mail:connect": "node scripts/mail-auth.mjs",
+    "calendar:connect": "node scripts/calendar-auth.mjs",
     "sim:check": "pwsh -NoProfile -File scripts/start-simulator.ps1",
     "beta:pack": "node scripts/build-beta.mjs",
     "beta:update": "node scripts/update-beta.mjs",

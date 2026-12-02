@@ -21,6 +21,7 @@ import { patientConnections } from './network.mjs';
 import { leaveOnStop } from './lifecycle.mjs';
 import { createReader, MAX_BODY_BYTES, ReaderError } from './reader.mjs';
 import { createAi, createItemContext } from './ai-chat.mjs';
+import { createCalendar } from './calendar.mjs';
 import { AiError } from './ai-engines.mjs';
 import { MAX_FILE_BYTES as MAX_UPLOAD_BYTES } from './reader-folder.mjs';
 import { MAX_EXPORT_IMAGE_BYTES } from './reader-export.mjs';
@@ -217,8 +218,11 @@ export function createBridge({
   const privateHostAllowed = allowPrivateHost(privateHosts);
   // allowedHost: a 'Send to HUD Desk' bookmark may point only at a host the private-host gate allows.
   const reader = createReader(readerConfig, { localAgents: localAgentsConfig, allowedHost: host => privateHostAllowed({ host }), ...readerOptions });
+  // Google Calendar for AI Chat (2026-12-02, bridge/calendar.mjs): the calendars of the Gmail API accounts after
+  // npm run calendar:connect. Tests pass aiOptions.calendar (a module with stubbed Google, or null for none).
+  const calendar = aiOptions && ('calendar' in aiOptions ? aiOptions.calendar : createCalendar({ accounts: settings?.accounts ?? [] }));
   const ai = aiOptions && createAi({ readerConfig, localAgents: localAgentsConfig,
-    queue: imaging.modelQueue, context: createItemContext({ reader, mail, chat }), ...aiOptions });
+    queue: imaging.modelQueue, context: createItemContext({ reader, mail, chat }), ...aiOptions, calendar });
   // PDF attachments to the Reader (2026-11-30): the Chat or Email module downloads the attachment
   // (read only: nothing in Beeper or the mailbox changes), the Reader stores and converts it. The
   // routes sit with their module (same token and private-host gate); a Reader error answers in that
@@ -270,6 +274,9 @@ export function createBridge({
     return { voice: voiceAvailable(), images: imaging.available(), imageRead: read, imageLabels: read,
       modules: ['coding', ...(mail ? ['email'] : []), ...(chat ? ['chat'] : []), ...(reader ? ['reader'] : []), ...(aiEngines.length ? ['ai'] : [])],
       ...(ai && { ai: aiEngines }),
+      // aiCalendar (2026-12-02): GET/POST /api/ai/calendar, a chat's Calendar switch and the event review routes.
+      // Bridges before it omit the field, and the app offers no Calendars section or Calendar switch.
+      ...(ai?.calendar && { aiCalendar: true }),
       orca: await orcaAvailable(), localAgents: agents.capabilities(),
       // codingSort (2026-12-02): the Coding orders this bridge's GET /api/threads rows support; 'activity'
       // = Orca rows carry needsYouAt / finishedAt (bridge/activity.mjs agentAttention). Bridges before it omit

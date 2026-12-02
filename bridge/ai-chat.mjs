@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AiError, createAiEngines, ENGINE_IDS, safeAiFailure } from './ai-engines.mjs';
 import { quotaLog, safeQuota } from './ai-quota.mjs';
+import { pcZone, validZone } from './calendar.mjs';
 
 const DEFAULT_DIR = fileURLToPath(new URL('../.local/ai-chats/', import.meta.url));
 const validId = id => typeof id === 'string' && id.length > 0 && id.length <= 512 && !/[\x00-\x1f]/.test(id);
@@ -80,7 +81,9 @@ async function atomic(file, text) {
   } finally { await rm(temp, { force: true }); }
 }
 
-export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.now, context, provider, ...engineOptions }) {
+// calendar (2026-12-02, bridge/calendar.mjs): the Google Calendar module, or null. A chat carries the calendar only
+// while its own Calendar switch is on (record.calendar); new chats start with the phone's 'New chats' choice.
+export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.now, context, provider, calendar = null, ...engineOptions }) {
   const engines = provider ?? createAiEngines(engineOptions);
   const folder = join(dir, 'chats');
   const settingsFile = join(dir, 'settings.json');
@@ -160,31 +163,62 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     await atomic(join(folder, record.id + '.json'), JSON.stringify(record));
     records.set(record.id, record);
   };
+  // One change to a chat file at a time (2026-12-02): a finished turn, the Calendar switch and an event's state
+  // each read the latest record and write it back, so none of them can undo another.
+  const queues = new Map();
+  function serial(id, change) {
+    const run = (queues.get(id) ?? Promise.resolve()).then(change);
+    const tail = run.catch(() => {});
+    queues.set(id, tail);
+    tail.then(() => { if (queues.get(id) === tail) queues.delete(id); });
+    return run;
+  }
   const summary = ({ history, error, quota, ...fields }) => fields;
   function detail(record) {
     const run = pending.get(record.id);
     const { error, quota, ...fields } = record;
     const safe = error === 'rate limited' || error === 'quota used up' ? safeQuota(quota) : undefined;
     return { ...fields, working: !!run, elapsedSeconds: run ? Math.max(0, Math.floor((now() - run.startedAt) / 1000)) : null,
-      ...(run ? { pending: run.text } : error ? { error: safeAiFailure({ code: error }), ...(safe && { quota: safe }) } : {}) };
+      ...(run ? { pending: run.text, ...(run.calendar && { pendingCalendar: true }) }
+        : error ? { error: safeAiFailure({ code: error }), ...(safe && { quota: safe }) } : {}) };
   }
+  // Chat detail for the app: calendarAvailable says whether the long-press menu offers the Calendar switch.
+  const detailFor = async record => ({ ...detail(record), ...(calendar && { calendarAvailable: await calendar.available() }) });
   async function create(input) {
     const engine = (await safeModels()).find(row => row.id === input?.engine && row.available);
     if (!engine) throw new AiError('engine unavailable', 503);
+    if (input.calendar !== undefined && typeof input.calendar !== 'boolean') throw bad();
     const item = itemRef(input.item);
     const title = item ? (await context(item, singleLine(input.title))).title : '';
+    const withCalendar = Boolean(calendar && (input.calendar === undefined ? await calendar.startsOn() : input.calendar && await calendar.available()));
     const record = { id: randomUUID(), item, title: singleLine(title), engine: engine.id, model: engine.model,
-      updatedAt: now(), history: [] };
+      updatedAt: now(), history: [], ...(withCalendar && { calendar: true }) };
     await save(record);
-    return detail(record);
+    return detailFor(record);
+  }
+  // What the engine reads of an earlier answer that proposed an event: the answer and one line naming the event
+  // and what became of it, so 'make it 4 pm instead' can propose a corrected one.
+  function engineContent(message) {
+    if (message.role !== 'assistant' || (!message.event && !message.eventError)) return message.content;
+    const event = message.event;
+    const note = event
+      ? `[Event proposed: ${event.title}, ${event.allDay ? (event.start === event.end ? event.start + ' all day' : `${event.start} to ${event.end} all day`)
+        : `${event.start} to ${event.end} (${event.timeZone})`}, calendar ${event.calendarName}; ${
+        event.status === 'added' ? 'the user added it' : event.status === 'cancelled' ? 'the user cancelled it' : 'not added yet'}]`
+      : `[The event block was refused: ${message.eventError}]`;
+    return [message.content, note].filter(Boolean).join('\n\n');
   }
   async function send(id, input) {
     const record = recordOf(id);
     const text = typeof input?.text === 'string' ? input.text.trim() : '';
     if (!text || text.includes('\0')) throw bad();
+    if (input.timeZone !== undefined && !validZone(input.timeZone)) throw bad();
     if (pending.has(id)) throw new AiError('already thinking', 409);
     if (pending.size >= 12) throw new AiError('bridge busy', 503);
-    const run = { text, startedAt: now() };
+    // The user's time zone: the phone's, which the app sends with each question; the PC's for older apps.
+    const zone = validZone(input.timeZone) ?? pcZone();
+    const withCalendar = Boolean(record.calendar && calendar);
+    const run = { text, startedAt: now(), calendar: withCalendar };
     const webEnabled = settings.webSearch?.[record.engine] !== false;
     pending.set(id, run);
     // The send acknowledgement is immediate. Polling works on both private HTTP and the relay,
@@ -195,25 +229,39 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
         if (record.engine !== 'local' && KEY_ENGINES.includes(record.engine) && !keyForTurn) throw new AiError('engine unavailable', 503);
         const credits = record.engine === 'local' ? ollamaCreditState(keyForTurn) : undefined;
         const source = record.item ? (await context(record.item, record.title)).text : null;
-        const history = [...record.history, { role: 'user', content: text }];
+        // Read fresh for every turn (cached a minute in bridge/calendar.mjs): never stored in the chat file.
+        const calendarText = withCalendar ? await calendar.context({ zone, at: now() }) : null;
+        const question = { role: 'user', content: text, ...(withCalendar && { calendar: true }) };
+        const history = [...record.history, question];
         const answer = await engines.answer({ id: record.engine, model: record.model, key: keyForTurn, source, webEnabled,
+          ...(calendarText && { calendar: { text: calendarText.text, rules: calendarText.rules } }),
           ...(credits && { setOllamaWebNeedsCredits: needed => { credits.needed = needed; } }),
-          history: history.map(({ role, content }) => ({ role, content })) });
-        const reply = { role: 'assistant', content: typeof answer === 'string' ? answer : answer.content };
+          history: history.map(message => ({ role: message.role, content: engineContent(message) })) });
+        const raw = typeof answer === 'string' ? answer : answer.content;
+        // A proposed event leaves the answer's text and is kept, checked, beside it (status 'proposed'); the
+        // glasses and the phone review it, and only POST .../event adds it.
+        const checked = calendarText ? calendar.proposal(raw, calendarText) : { content: raw };
+        const reply = { role: 'assistant', content: checked.content,
+          ...(checked.event && { event: checked.event }), ...(checked.eventError && { eventError: checked.eventError }) };
         if (answer?.notice === 'web quota fallback') {
           reply.notice = answer.notice;
           if (record.engine === 'local' && answer.webFallbackReason === 'out of credits') reply.webFallbackReason = answer.webFallbackReason;
         }
-        await save({ ...record, error: undefined, quota: undefined, updatedAt: now(),
-          title: record.title || (record.item ? '' : singleLine(text)),
-          history: [...history, reply] });
+        // The latest record, not the one this turn started from: the Calendar switch or an event's state may
+        // have changed while the engine worked.
+        await serial(id, async () => {
+          const latest = records.get(id) ?? record;
+          await save({ ...latest, error: undefined, quota: undefined, updatedAt: now(),
+            title: latest.title || (latest.item ? '' : singleLine(text)),
+            history: [...latest.history, question, reply] });
+        });
       } catch (error) {
         const reason = safeAiFailure(error);
         const quota = reason === 'rate limited' || reason === 'quota used up' ? safeQuota(error?.quota) : undefined;
         const note = quotaLog(quota, record.engine);
         console.log(`[ai] ${record.engine} failed: ${reason}${note ? ': ' + note : ''}`);
-        const failed = { ...record, error: reason, quota, updatedAt: now() };
-        try { await save(failed); }
+        let failed = { ...record, error: reason, quota, updatedAt: now() };
+        try { await serial(id, () => save(failed = { ...(records.get(id) ?? record), error: reason, quota, updatedAt: now() })); }
         catch {
           records.set(id, failed);
           console.log(`[ai] ${record.engine} failed: could not save reason`);
@@ -221,6 +269,59 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
       } finally { pending.delete(id); }
     })();
     return { sent: text };
+  }
+  // POST /api/ai/chats/<id>/calendar { on }: the chat's Calendar switch (the glasses' long-press menu). It applies
+  // to the next question; earlier questions keep the mark they were sent with.
+  async function setChatCalendar(id, input) {
+    const record = recordOf(id);
+    if (!input || typeof input !== 'object' || typeof input.on !== 'boolean' || Object.keys(input).length !== 1) throw bad();
+    if (!calendar) throw new AiError('calendar not connected', 409);
+    if (input.on && !await calendar.available()) throw new AiError('calendar not connected', 409);
+    const next = await serial(id, async () => {
+      const { calendar: _old, ...rest } = recordOf(id);
+      const changed = input.on ? { ...rest, calendar: true } : rest;
+      await save(changed);
+      return changed;
+    });
+    return detailFor(next);
+  }
+  const eventOf = (id, eventId) => recordOf(id).history.find(message => message.role === 'assistant' && message.event?.id === eventId)?.event;
+  const saveEvent = (id, eventId, patch) => serial(id, async () => {
+    const latest = recordOf(id);
+    let updated;
+    const history = latest.history.map(message => {
+      if (message.role !== 'assistant' || message.event?.id !== eventId) return message;
+      updated = { ...message.event, ...patch };
+      return { ...message, event: updated };
+    });
+    await save({ ...latest, history });
+    return updated;
+  });
+  // POST /api/ai/chats/<id>/event { event, action: 'add', sendId } | { event, action: 'cancel' }: the review's click
+  // (glasses) or Add / Cancel (phone). Add runs once per send ID and once per event: a second add of an added
+  // event answers 'already added'; nothing changes an event after it.
+  async function eventAction(id, input) {
+    recordOf(id);
+    if (!input || typeof input !== 'object' || typeof input.event !== 'string' || !['add', 'cancel'].includes(input.action)) throw bad();
+    if (!calendar) throw new AiError('calendar not connected', 409);
+    const event = eventOf(id, input.event);
+    if (!event) throw new AiError('not found', 404);
+    if (input.action === 'cancel') {
+      if (event.status === 'added') throw new AiError('already added', 409);
+      if (calendar.adding(input.event)) throw new AiError('adding', 409);
+      return { ok: true, event: event.status === 'cancelled' ? event : await saveEvent(id, input.event, { status: 'cancelled' }) };
+    }
+    return calendar.once(input.sendId, input.event, async () => {
+      const latest = eventOf(id, input.event);
+      if (!latest) throw new AiError('not found', 404);
+      if (latest.status === 'added') {
+        if (latest.sendId === input.sendId) return { ok: true, event: latest };
+        throw new AiError('already added', 409);
+      }
+      if (latest.status === 'cancelled') throw new AiError('event cancelled', 409);
+      const { addedAt } = await calendar.insert(latest);
+      return { ok: true, event: await saveEvent(id, input.event, { status: 'added', addedAt, sendId: input.sendId }) };
+    });
   }
   function updateSettings(input) {
     const work = updating.then(async () => {
@@ -290,19 +391,28 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
       return { items: rows.slice(start, end).map(summary), total: rows.length, hasMore: end < rows.length, ...(rawSize !== null && { size }) };
     },
     'POST /api/ai/chats': (_q, input) => create(input),
+    // Settings > Calendars on the phone (2026-12-02): every Google account, its state and calendars, the switches.
+    ...(calendar && {
+      'GET /api/ai/calendar': () => calendar.status(),
+      'POST /api/ai/calendar': (_q, input) => calendar.update(input),
+    }),
   };
   const wrap = route => async (...args) => { await load(); return route(...args); };
   function routeFor(method, path) {
     const fixed = routes[method + ' ' + path];
     if (fixed) return wrap(fixed);
-    const match = /^\/api\/ai\/chats\/([0-9a-f-]{36})(?:\/(messages|delete))?$/.exec(path);
+    const match = /^\/api\/ai\/chats\/([0-9a-f-]{36})(?:\/(messages|delete|calendar|event))?$/.exec(path);
     if (!match) return undefined;
     const [, id, action] = match;
-    if (method === 'GET' && !action) return wrap(() => detail(recordOf(id)));
+    if (method === 'GET' && !action) return wrap(() => detailFor(recordOf(id)));
     if (method === 'POST' && action === 'messages') return wrap((_q, input) => send(id, input));
+    if (method === 'POST' && action === 'calendar') return wrap((_q, input) => setChatCalendar(id, input));
+    if (method === 'POST' && action === 'event') return wrap((_q, input) => eventAction(id, input));
     if (method === 'POST' && action === 'delete') return wrap(async () => {
-      recordOf(id);
+      const current = recordOf(id);
       if (pending.has(id)) throw new AiError('already thinking', 409);
+      // An event being added keeps its chat until Google answers.
+      if (calendar && current.history.some(message => message.event && calendar.adding(message.event.id))) throw new AiError('adding', 409);
       // Reserve the id before rm yields so a new send cannot recreate the file.
       const record = records.get(id);
       records.delete(id);
@@ -311,5 +421,6 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
       return { ok: true };
     });
   }
-  return { routeFor, available: wrap(async () => (await safeModels()).filter(row => row.available).map(({ id }) => id)) };
+  return { routeFor, calendar: Boolean(calendar),
+    available: wrap(async () => (await safeModels()).filter(row => row.available).map(({ id }) => id)) };
 }

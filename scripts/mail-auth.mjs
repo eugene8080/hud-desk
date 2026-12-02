@@ -21,7 +21,7 @@ const SHARED_CLIENT_RELEASE =
   'https://github.com/eugene8080/hud-desk/releases/download/google-client/hud-desk-google-client.json';
 const execute = promisify(execFile);
 
-async function openSystemBrowser(url) {
+export async function openSystemBrowser(url) {
   const [file, ...args] = {
     win32: ['rundll32.exe', 'url.dll,FileProtocolHandler'],
     darwin: ['/usr/bin/open'],
@@ -29,7 +29,9 @@ async function openSystemBrowser(url) {
   await execute(file, [...args, url], { windowsHide: true, timeout: 15_000 });
 }
 
-async function authorizationCode(clientId, openBrowser, timeoutMs) {
+// scope: the space-separated scopes to ask for. Gmail by default; scripts/calendar-auth.mjs asks for the calendar
+// scopes alone (2026-12-02).
+export async function authorizationCode(clientId, openBrowser, timeoutMs, scope = GMAIL_SCOPE) {
   // The verifier stays in this process; state ties the callback to this run.
   const verifier = randomBytes(48).toString('base64url');
   const challenge = createHash('sha256').update(verifier).digest('base64url');
@@ -42,7 +44,7 @@ async function authorizationCode(clientId, openBrowser, timeoutMs) {
   const redirectUri = `http://127.0.0.1:${server.address().port}`;
   const consent = new URL('https://accounts.google.com/o/oauth2/v2/auth');
   consent.search = new URLSearchParams({
-    client_id: clientId, redirect_uri: redirectUri, response_type: 'code', scope: GMAIL_SCOPE,
+    client_id: clientId, redirect_uri: redirectUri, response_type: 'code', scope,
     code_challenge: challenge, code_challenge_method: 'S256', state,
     access_type: 'offline', prompt: 'consent',
   });
@@ -81,7 +83,7 @@ async function authorizationCode(clientId, openBrowser, timeoutMs) {
   }
 }
 
-async function jsonFrom(transport, url, options, error) {
+export async function jsonFrom(transport, url, options, error) {
   try {
     const response = await transport(url, { ...options, redirect: 'error', signal: AbortSignal.timeout(15_000) });
     if (!response.ok) throw new Error();
@@ -91,7 +93,7 @@ async function jsonFrom(transport, url, options, error) {
   }
 }
 
-async function saveJson(path, data, replace) {
+export async function saveJson(path, data, replace) {
   const temporary = `${path}.${randomBytes(8).toString('hex')}.tmp`;
   try {
     await writeFile(temporary, JSON.stringify(data, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
@@ -102,7 +104,7 @@ async function saveJson(path, data, replace) {
   }
 }
 
-async function loadSharedClient(root, transport) {
+export async function loadSharedClient(root, transport) {
   const path = resolve(root, SHARED_GMAIL_CLIENT_FILE);
   let document;
   try {
