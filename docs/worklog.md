@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-02 UTC store description direction (Eugene): "I feel like it should be more exciting. on the entire store that
+has all five modules and from what I can tell it's probably the best terminal best email reader best chat app" and "we
+have the entire website they can go to the website for our additional features this is just a description to get them
+excited". Coordinator drafts: a fuller one (1,998 characters) and a teaser that links the website (1,261 characters,
+sent to Eugene by Telegram at his request); both avoid 'best' and 'only' (unverified claims) and say 'five apps on G2'.
+Recorded the purpose in store/features.md. NOT done: the portal text (Eugene's); once he adopts a teaser,
+tests/store-features.test.mjs's required feature words (picture views, backgrounds, filters, Usage, App Brightness)
+need narrowing to the module names and the site link.
+
 2026-12-02 UTC store description = Eugene's revised portal text (he pasted it; repo copy checked identical by diff):
 'Pictures:' kept, the Info link /hud-desk/, 'Runs on your PC; cloud AI only if you pick it. Try the demo without a PC.'
 removed, a blank line before Info; 1,909 characters; tests/store-features.test.mjs 5/5. NOT done: store/gallery.html's

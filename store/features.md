@@ -11,6 +11,9 @@ Open this file when you update a release in Even Hub:
   (`tests/store-features.test.mjs`) fails if the two differ or the block is over the limit.
   Category: Productivity (Eugene, 2026-11-30; was AI). The editor's other fields: Tags (5 at most:
   orca, claude, codex, email, chat).
+  Purpose (Eugene, 2026-12-02): "this is just a description to get them excited"; the website
+  (https://eugene8080.github.io/hud-desk/) carries the full feature list, so the description sells and
+  links there instead of listing every feature.
 - **Other languages:** the listing has one description and one tagline; the Even Hub description
   editor has no language choice (Eugene in the portal, 2026-11-30). The translated descriptions and
   taglines made that day were deleted at his request (they are in git at 33f23ba). Only the review
