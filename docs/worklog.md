@@ -16,6 +16,12 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-02 UTC Eugene typed a request into the module-badges worker by mistake; it forwarded it (msg_0c7546a9dd59)
+without acting: "for menu font on the phone, say "Native ~10x27 (Fastest)" I want people to understand that they
+will slow down the menu if they use non-native fonts." Worker font-fastest (claude, ctx_1bdc6a1b061a, task
+task_c3ebfec8ac6e): the phone Menu font picker's native option in nine languages; the glasses 'Font:' row unchanged
+(about 210 px per menu row); other phone font pickers reported, not changed.
+
 2026-12-02 UTC Even Hub listing for the next beta submission, set by Eugene in the portal (his screenshot; repo copy
 checked identical by diff): tagline 'Code Email Message Read AI. Heads up, Hands free.'; the teaser description
 (1,344 characters, the coordinator's polish of his edit: Reader says PDFs go through AI, articles are extracted;
