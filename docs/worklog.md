@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-02 UTC Eugene's first real Send to a chat (1.0.154, WhatsApp self-chat): two sends of one paywalled web
+article, the first from the glasses, the second from the phone (bridge log: each preceded by its own GET
+/api/reader/share review fetch; chat list count 8 then 40), both delivered as title + link + HUD Desk line. Eugene:
+"Shared a article but it only send the article link. Where is the text?" (1.0.154 sent a web article as its link by
+design; the link is useless for a paywalled page). README bumped to beta 1.0.154 (60e1745). Worker share-article-text
+(claude, dispatch ctx_b11901ad551b, task task_28e31f2e8d98): a web article sends title, link, the article text as
+chat-friendly plain text and the footer; per-network text cap from Beeper/network docs (unknown network 4,000), over
+the cap the text goes as an attached text file; review equals the sent text; non-link documents unchanged. NOT yet
+seen: which share paths the Even WebView offers on the phone panel; how WhatsApp shows a .md with a caption.
+
 2026-12-02 UTC bridge restarted for 1.0.154 with Eugene's approval ('Yes, restart now') via npm run bridge:restart:
 old supervisor 33848/server 19756/whisper 38584 stopped, none left; new supervisor 50780, server 48896, whisper 53188
 --vad; loopback healthz 200 after 1.6 s, tailnet healthz 200; capabilities chatShare true, readerExport true; mail
