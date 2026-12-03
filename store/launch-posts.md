@@ -1,6 +1,6 @@
 # HUD Desk launch posts (drafts)
 
-Updated: 2026-11-27
+Updated: 2026-12-03
 
 Drafts for Eugene to post from his own accounts. An agent does not post them. Each post needs
 his approval of the final text.
@@ -39,6 +39,48 @@ Post the Mac setup as new and not yet tested on a real Mac until someone runs it
 5. Any time after Day 0: the note to Even Realities (section 7).
 
 ## 1. r/EvenRealities
+
+### Draft 2026-12-03 (Eugene's link post: flair EvenHub/AppDev, link https://eugene8080.github.io/hud-desk/)
+
+Post after Even Hub approves 1.0.171: until then the public build is 1.0.145, without Calendar, Ctrl+F search,
+Antigravity, the phone redesign and Send to a chat. Images, if any: store/screenshots/ only (fictional data).
+
+**Title options:**
+- HUD Desk: your coding agents, email, chats, articles and AI chat on the G2 (free, open source)
+- Code, Message, Email, Reader, AI Chat: a free super app for the G2 that runs on your own PC
+
+**Body:**
+
+> I built HUD Desk for my own G2 and decided to share it on Even Hub. It's free and open source, and it turns the
+> glasses into a heads-up screen for the things I use all day. Five modules, switched from the top row:
+>
+> - **Coding:** watch Claude Code, Codex and the agents in Orca work, live. When one needs an answer, hold to talk:
+>   Whisper transcribes on your PC, you check the text, click to send.
+> - **Email:** Gmail or any IMAP account. Filter by label, read newsletters with pictures, reply with a Bluetooth
+>   keyboard using Gmail's shortcuts.
+> - **Messaging:** WhatsApp, Signal, Telegram and more through Beeper. Voice notes become text, and other languages
+>   get an English line underneath.
+> - **Reader:** send an article or PDF from your phone or PC and read it as clean text on the G2, then share it into
+>   a chat.
+> - **AI Chat:** Claude, Codex, Gemini, local Ollama and more, or "Ask AI" about the email, chat or document you're
+>   reading. It can search the web and read your Google Calendar, and adds an event only after you approve it.
+>
+> Things I'm happy with: pixel fonts made for the G2 display, a live preview of the glasses on the phone you can
+> swipe to turn pages, Ctrl+F search in every module, and full Bluetooth keyboard support.
+>
+> How it works: a small bridge runs on your own Windows PC or Mac (one-command setup), and the phone reaches it over
+> your own Tailscale network. I run no server and there's no account. Nothing goes to the cloud unless you pick a
+> cloud AI.
+>
+> Want to look first? The app has a demo mode with sample data, no PC needed.
+>
+> Tested on Android and Windows. iPhone is untested and the Mac setup is new, so I'd love to hear from anyone who
+> tries either.
+>
+> Source (MIT, a fork of 2ero20ne's Orca Glass): https://github.com/eugene8080/hud-desk
+> Bugs and ideas: https://github.com/eugene8080/hud-desk/issues, or comment here.
+
+### Earlier draft (2026-11-27, three modules; kept for reference)
 
 Images (gallery, in this order): `store/screenshots/01-coding-list.png`, `03-coding-dense.png`,
 `06-voice.png`, `07-email.png`, `11-messaging-translate.png`, `21-picture.png`. Add the demo clip when

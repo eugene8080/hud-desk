@@ -16,6 +16,12 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC Eugene's checks: "I tested anti gravity and tested the calendar fetch it works" (1.0.169 Antigravity
+engine with Calendar); "swipe and dark works" (1.0.170); "there is a yes no screen when I tried to delete articles on
+the G2" (1.0.164 Del). He is writing an r/EvenRealities post (flair EvenHub/AppDev, link to the website); a new draft
+is in store/launch-posts.md section 1 (2026-12-03), with the note that the public build is 1.0.145 until 1.0.171 is
+approved. NOT done: the post (Eugene's, from his account).
+
 2026-12-03 UTC PUBLIC REVIEW SUBMITTED: Eugene: "submitted 171". `evenhub ls`: 1.0.171 In Review. Public stays 1.0.145
 until Even Hub approves; then publish GitHub release v1.0.171 with the uploaded .ehpk and update README and
 store/features.md 'Public:'. The coordinator's portal tab was closed.
