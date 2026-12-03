@@ -555,6 +555,7 @@ export const ko: Record<Key, string> = {
   connMs: '{0}ms',
   mirrorKey: '초록색 칩: 글래스에도 이 값이 보입니다.',
   glassesStripTitle: '글래스 화면',
+  glassesSwipeHint: '밀어서 페이지 넘기기',
   glassesExact: '정확',
   glassesApprox: '근사',
   glassesStripAlt: '지금 글래스에 보이는 화면',

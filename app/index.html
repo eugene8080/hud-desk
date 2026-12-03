@@ -418,7 +418,12 @@
       .lens-view { position: relative; overflow: hidden; aspect-ratio: 2 / 1; border-radius: max(0px, calc(var(--r) - 8px));
         background: #15171a var(--scene-image, radial-gradient(ellipse at 30% 25%, #2b3036, #111316 70%)) center / cover no-repeat; }
       .lens-view::before { content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, var(--scrim, 0)); }
-      .lens-view canvas { position: relative; display: block; width: 100%; height: auto; filter: drop-shadow(0 0 1.5px rgba(0, 255, 0, .45)); }
+      .lens-view canvas { position: relative; display: block; width: 100%; height: auto; touch-action: pan-y pinch-zoom;
+        filter: drop-shadow(0 0 1.5px rgba(0, 255, 0, .45)); }
+      .lens-swipe-hint { margin: 6px 0 0 4px; color: var(--muted); font-size: var(--s1); }
+      .lens-swipe-cue { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); opacity: 0;
+        pointer-events: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%;
+        background: #15171a; color: #fff; font-size: var(--s4); }
       #glasses-scene { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
       .scene-choice { display: grid; align-content: start; gap: 4px; min-width: 0; margin: 0; padding: 3px;
         border: 1px solid var(--ctl-line); border-radius: var(--r-ctl); background: var(--surface-2); color: var(--text);
@@ -567,7 +572,8 @@
            Settings > Glasses preview turns it off and picks the scene. -->
       <figure class="lens" id="glasses-strip" data-scene="office">
         <figcaption class="lens-bar"><span data-i18n="glassesStripTitle">On your glasses</span><b id="glasses-strip-kind"></b><button type="button" id="glasses-share" class="icon-btn" aria-label="Share what your glasses see" data-i18n-aria="shotTitle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg></button></figcaption>
-        <div class="lens-view"><canvas id="glasses-canvas" width="576" height="288" role="img" aria-label="What the glasses show now"></canvas></div>
+        <div class="lens-view"><canvas id="glasses-canvas" width="576" height="288" role="img" aria-label="What the glasses show now" aria-describedby="glasses-swipe-hint"></canvas><span class="lens-swipe-cue" aria-hidden="true"></span></div>
+        <p class="lens-swipe-hint" id="glasses-swipe-hint" data-i18n="glassesSwipeHint">Swipe to turn pages</p>
       </figure>
       <!-- The glasses' list page as a card (Eugene, 2026-12-01: "I want to be able to select the sessions from the
            phone ... just show whatever is visible on the G2"): Sessions, Mail and Chats, filled by phone.ts from the
@@ -802,6 +808,7 @@
         </div>
         <div class="lens-view" id="glasses-settings-lens">
           <canvas id="glasses-settings-canvas" width="576" height="288" role="img" aria-label="What the glasses show now"></canvas>
+          <span class="lens-swipe-cue" aria-hidden="true"></span>
         </div>
         <p class="note" data-i18n="glassesPreviewNote">Pixel fonts and pictures are drawn exactly as the glasses get them; native text is drawn in a similar font (approximate). The long-press menu and the list cursor are not shown.</p>
       </section>

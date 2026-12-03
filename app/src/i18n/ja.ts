@@ -548,6 +548,7 @@ export const ja: Record<Key, string> = {
   connMs: '{0} ms',
   mirrorKey: '緑の枠: グラスにも同じ値が出ます。',
   glassesStripTitle: 'グラスの表示',
+  glassesSwipeHint: 'スワイプでページをめくる',
   glassesExact: '正確',
   glassesApprox: '近似',
   glassesStripAlt: 'グラスにいま表示中の内容',
