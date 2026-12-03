@@ -42,11 +42,11 @@ import officeScene from './scenes/office.svg';
 import cafeScene from './scenes/cafe.svg';
 import streetScene from './scenes/street.svg';
 import { syncPickRows } from './pick-rows';
-import { FINE_FONTS, FINE_TILES, fineMenuLabel, fineLabel, compareSampleStart, NATIVE_SIZE, fitMarkdownTables, pixelTableFit, nativeTableFit, type TableFit, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, fineListLayout, fineListBase, fineListTiles, type FineList, type UsagePage, inkByte, nativeTextColor, parseInk, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
+import { FINE_FONTS, FINE_TILES, fineMenuLabel, fineLabel, compareSampleStart, NATIVE_SIZE, fitMarkdownTables, pixelTableFit, nativeTableFit, type TableFit, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, type FindMark, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, fineListLayout, fineListBase, fineListTiles, type FineList, type UsagePage, inkByte, nativeTextColor, parseInk, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
 import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, moduleLabel, rangeLabel, offeredModules, nextModule, MENU_HEAD, MENU_COUNT, MENU_LEFT, MENU_RIGHT, MENU_CURSOR, MENU_DOTS, sessionAgentLabel, sessionAgentFit, originAgentLabel, menuNativeText, menuCursorText, nativeRight, glassWidth, compactSessionTitle, compactRow, type GlassModule, type ModulePosition, type SessionColumns } from './session-list';
 import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './coding-read';
 import { fitFindLabel, findStep, isHit, rowText, type FindPage, type FindResult, type FindRow } from './list-find';
-import { MAX_QUERY_CHARS, matchesWords, queryWords } from './text-match.mjs';
+import { MAX_QUERY_CHARS, markMatches, matchesWords, matchRanges, queryWords } from './text-match.mjs';
 import { Mail, mailColumns, imageNumbers, MAIL_ACCOUNTS_KEY, MAIL_LABELS_KEY, type ReaderContent, type ReaderPdf, type ReaderSource } from './mail';
 import { Chat, ChatReader, chatColumns, CHAT_NETWORKS_KEY, CHAT_TRANSLATE_KEY, withSelfTitles } from './chat';
 import { CHAT_SORTS, CHAT_SORT_KEY, CODING_SORTS, CODING_SORT_KEY, chatSortOffered, codingOrder, codingSortOffered, nextSort, parseCodingSort, sortMenuLabel, sortToggleRow, type ChatSort, type CodingSort } from './sort';
@@ -93,7 +93,9 @@ type Screen =
       // module's own rows on this page (from firstItem). statusRow: a results list's last row, the snippet of the row
       // under the cursor (paintedStatus: the native body text last written with it).
       find?: string; findQueued?: boolean; itemCount?: number; statusRow?: (selected: number) => string; paintedStatus?: string }
-  | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; sharePage?: SharePage; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; onClick?: () => void; onBack?: () => void; };
+  | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; sharePage?: SharePage; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; onClick?: () => void; onBack?: () => void;
+      // Find marks (2026-12-02): the query's words while Find is on in this reader; pagesMarks: the words the pages were cut with.
+      findMarks?: string[]; pagesMarks?: string; };
 
 let bridge: EvenAppBridge;
 let current: Screen | null = null;
@@ -484,9 +486,18 @@ function applyCapabilities(capabilities: { ai?: AiEngineId[]; aiCalendar?: boole
 }
 let chatTranslateWrites = Promise.resolve();
 
+// Find marks in native text (2026-12-02): the glasses' firmware font cannot style text, so a match stands between
+// two marker characters, '▷match◁'. Chosen in the official simulator's native font (it draws them; it drew nothing
+// for ⟦⟧ ⟨⟩ ❮❯ ⌜⌝ ⁅⁆), not [ ] (common in code and chat), and rare in code and chat. The reader's pages are cut
+// from the text WITH the markers, so wrapping and page numbers stay right. Pixel fonts box the match instead
+// (fine-text.ts drawFindMarks) and keep their layout.
+const FIND_OPEN = '▷', FIND_CLOSE = '◁';
+const marksKey = (s: TextScreen) => s.findMarks?.length && !s.fine ? s.findMarks.join('\u0000') : '';
 function readerLayout(s: TextScreen) {
-  if (s.pageText === s.text && s.pages && s.pagesFine === s.fine) return s.pages;
+  if (s.pageText === s.text && s.pages && s.pagesFine === s.fine && (s.pagesMarks ?? '') === marksKey(s)) return s.pages;
   s.pagesFine = s.fine;
+  s.pagesMarks = marksKey(s);
+  const marked = (text: string) => s.pagesMarks ? markMatches(text, s.findMarks!, FIND_OPEN, FIND_CLOSE) : text;
   const chatScreen = s.reader instanceof ChatReader;
   const aiScreen = !!s.reader?.coding && isAiHandle(s.reader.coding.handle);
   let paginate: (text: string, startLine?: number, fromEnd?: boolean) => ReaderPage[];
@@ -512,7 +523,7 @@ function readerLayout(s: TextScreen) {
   // the page is fitted to it, in every module, font and in native text (fine-text.ts
   // fitMarkdownTables). Chat had no table alignment before; the fitting keeps the text's line count,
   // so Chat's voice-note and PDF line indexes still hold.
-  const transform = (text: string) => fitMarkdownTables(text, tables);
+  const transform = (text: string) => fitMarkdownTables(marked(text), tables);
   if (s.reader instanceof DocReader) {
     // A Reader document (2026-11-30): the whole text, page after page from the top, in the current
     // font (its Markdown tables aligned or fitted, as Email's). It has no turns: a line starting
@@ -902,7 +913,8 @@ async function paintFine(s: TextScreen, page: number, snapshot = s): Promise<boo
     : s.imageView ? imageViewTiles(s.imageView)
     : s.comparison === 'fonts' ? renderFontComparison(inkLevel, (s.compareSelected ?? 0) - 1, true, compareSampleX(), compareLabelX(), FINE_NATIVE_ROW.xPosition)
     : s.comparison === 'backgrounds' ? renderBackgroundComparison(s.fine!, inkLevel, turnHalo, s.compareSelected)
-    : renderFineScreen(readerLayout(snapshot)[page], s.fine!, fineStatus(snapshot, page), inkLevel, backgroundFor(snapshot), turnHalo);
+    : renderFineScreen(readerLayout(snapshot)[page], s.fine!, fineStatus(snapshot, page), inkLevel, backgroundFor(snapshot), turnHalo,
+      pageFindMarks(readerLayout(snapshot)[page]?.text ?? '', snapshot.findMarks));
   let sent = 0;
   for (let i = 0; i < tiles.length; i++) {
     if (current !== s) return false;
@@ -4162,7 +4174,8 @@ function startFind() {
 }
 function findType(ev: KeyboardEvent): boolean {
   const f = finding!;
-  if (ev.key === 'Escape') { finding = null; void writePanel(f.screen.activityLabel ?? ' ', () => current === f.screen); return true; }
+  // Esc ends Find: the marks go with it (the place is kept).
+  if (ev.key === 'Escape') { finding = null; setFindMarks(f.screen, undefined); void writePanel(f.screen.activityLabel ?? ' ', () => current === f.screen); return true; }
   if (ev.key === 'Enter') { findNext(f.screen, f.query, ev.shiftKey ? -1 : 1); return true; }
   if (ev.key === 'Backspace') f.query = f.query.slice(0, -1);
   else if (ev.key.length === 1) f.query += ev.key;
@@ -4176,6 +4189,8 @@ function findNext(s: TextScreen, query: string, step: number) {
   const words = queryWords(query);
   if (!words.length) return;
   lastFind = query.trim();
+  // The marks first: in native text they change the pages (setFindMarks keeps the place).
+  setFindMarks(s, words);
   const pages = readerLayout(s);
   const offset = s.pageTarget ?? s.offset ?? 0;
   for (let k = 1; k <= pages.length; k++) {
@@ -4189,6 +4204,43 @@ function findNext(s: TextScreen, query: string, step: number) {
   void writePanel(statusNote(tr('findNone', query.trim())), () => current === s);
 }
 
+// Find marks on or off (2026-12-02; words undefined: off). Native text is cut into pages again with the markers, so
+// the reader stays on the same text: the page holding the first character (not counting markers) of the page it
+// showed. Then the page is drawn again (a pixel font: the boxes; native: the markers and the page counter).
+const unmarkedChars = (text: string) => text.replace(/[\s▷◁]/gu, '').length;
+function setFindMarks(s: TextScreen, words: string[] | undefined) {
+  const next = words?.length ? words : undefined;
+  if ((s.findMarks?.join('\u0000') ?? '') === (next?.join('\u0000') ?? '')) return;
+  const before = readerLayout(s);
+  const offset = s.pageTarget ?? s.offset ?? 0;
+  const count = before.slice(0, offset).reduce((sum, page) => sum + unmarkedChars(page.text), 0);
+  s.findMarks = next;
+  const after = readerLayout(s);
+  if (after !== before) {
+    let seen = 0, target = after.length - 1;
+    for (let i = 0; i < after.length; i++) { seen += unmarkedChars(after[i].text); if (count < seen) { target = i; break; } }
+    s.offset = target;
+    s.pageTarget = undefined;
+  }
+  repaintReaderPage(s);
+}
+// The page on screen drawn again in place (its text or tiles and the status row).
+function repaintReaderPage(s: TextScreen) {
+  const write = readerWrites.then(async () => {
+    if (current !== s || s.voice) return;
+    if (s.fine) await paintFine(s, s.offset ?? 0);
+    else if (!await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: BODY.containerID, containerName: BODY.containerName, content: bodyText(s) }))) throw new Error(tr('pageRejected'));
+    if (current === s) await inputHint();
+  });
+  readerWrites = write.catch(e => diag((e as Error).message));
+  return readerWrites;
+}
+// The marks on one page in a pixel font: every match in each of its rows.
+function pageFindMarks(text: string, words: string[] | undefined): FindMark[] {
+  if (!words?.length) return [];
+  return text.split('\n').flatMap((line, row) => matchRanges(line, words).map(([start, end]) => ({ row, start, end })));
+}
+
 // A result opened from a content search (2026-12-02): the first page with the query, with Find on it, so F3 and
 // Shift+F3 go on from there without typing it again. missKey: the note when no page holds it (the match is in
 // what the reader does not show, such as a chat's older messages).
@@ -4196,6 +4248,7 @@ function findFirst(s: TextScreen, query: string, missKey: 'findNotLoaded' | 'fin
   const words = queryWords(query);
   if (!words.length) return;
   lastFind = query.trim();
+  setFindMarks(s, words);
   const pages = readerLayout(s);
   const i = pages.findIndex(page => matchesWords(page.text, words));
   if (i < 0) { void writePanel(statusNote(tr(missKey, lastFind)), () => current === s); return; }
@@ -6063,6 +6116,14 @@ async function main() {
     if (finder && current === finder.screen && finderType(finder, ev.key)) { ev.preventDefault(); return; }
     if (finding && (current !== finding.screen)) finding = null;
     if (finding && findType(ev)) { ev.preventDefault(); return; }
+    // Find marks on without the Ctrl+F typing (F3, or a search result opened on its match): Esc clears them first
+    // and keeps the page; the next Esc goes back (2026-12-02).
+    if (!finding && s.kind === 'text' && s.findMarks?.length && keyName(ev) === 'Escape') {
+      ev.preventDefault();
+      setFindMarks(s, undefined);
+      void writePanel(s.activityLabel ?? ' ', () => current === s);
+      return;
+    }
     // Find in a module list (2026-12-02): it ends when its list is no longer on screen.
     if (listFinding && !listFindScreen(listFinding)) { clearTimeout(listFinding.timer); listFinding = null; }
     if (listFinding && listFindType(ev)) { ev.preventDefault(); return; }

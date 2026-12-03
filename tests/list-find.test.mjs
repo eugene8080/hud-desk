@@ -95,3 +95,14 @@ test('the find label is fitted from the start of the query, keeping what was typ
   // The shown text of a row: title, its suffix and the right label.
   assert.equal(listFind.rowText({ title: 'Sam Lee', titleSuffix: '{3}', right: '[12:04|WhatsApp]' }), 'Sam Lee{3} [12:04|WhatsApp]');
 });
+
+test('match ranges: every place of every word, accents and case ignored, joined where they touch; markers keep the lines', () => {
+  const words = match.queryWords('needle Café');
+  const text = 'A needle, a NEEDLE and the café\nno match\nneedlecafe';
+  assert.deepEqual(match.matchRanges(text, words), [[2, 8], [12, 18], [27, 31], [41, 51]]);
+  const marked = match.markMatches(text, words, '▷', '◁');
+  assert.equal(marked, 'A ▷needle◁, a ▷NEEDLE◁ and the ▷café◁\nno match\n▷needlecafe◁');
+  assert.equal(marked.split('\n').length, text.split('\n').length);
+  assert.equal(match.markMatches('nothing here', words, '▷', '◁'), 'nothing here');
+  assert.deepEqual(match.matchRanges(text, []), []);
+});

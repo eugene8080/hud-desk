@@ -353,6 +353,9 @@ Rule for every agent: each beta release updates this file in the release commit:
   row: Email uses Gmail's search of the whole mailbox (IMAP: text search), Messaging Beeper's message
   search, Reader the documents' text, AI Chat the stored chats, Coding the transcripts of the listed
   sessions. A result opens on its first page with the words, and F3 goes on. Esc goes back.
+- Find in a conversation or document marks every match on the page: a lit box with the letters cut
+  out in the pixel fonts (it reads on every turn background), '▷match◁' in the native font. Shift+F3
+  goes to the previous match; Esc removes the marks.
 
 ### Not yet built
 

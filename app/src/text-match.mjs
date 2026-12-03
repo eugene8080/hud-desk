@@ -29,27 +29,75 @@ export function matchesWords(text, words) {
   return words.every(word => folded.includes(word));
 }
 
+// A line folded one code point at a time: at[k] = the index in `line` of the character that folded to
+// mapped[k] (at[mapped.length] = line.length), so a folded position maps back to the original text, whose
+// length NFKD can change.
+function foldMap(line) {
+  let mapped = '';
+  const at = [];
+  let index = 0;
+  for (const ch of line) {
+    const part = foldText(ch);
+    for (let k = 0; k < part.length; k++) at.push(index);
+    mapped += part;
+    index += ch.length;
+  }
+  at.push(index);
+  return { mapped, at };
+}
+
+// Every place a query word appears in `text`, as [start, end) offsets into `text` (UTF-16), in order, with
+// overlapping or touching places joined. Line by line: only a line holding a word is folded character by
+// character. The find marks on a reader page use it (2026-12-02: pixel fonts box these characters, native text
+// puts markers around them).
+export function matchRanges(text, words) {
+  const ranges = [];
+  if (!words.length) return ranges;
+  let base = 0;
+  for (const line of String(text ?? '').split('\n')) {
+    const folded = foldText(line);
+    if (words.some(word => folded.includes(word))) {
+      const { mapped, at } = foldMap(line);
+      const hits = [];
+      for (const word of words) {
+        for (let i = mapped.indexOf(word); i >= 0; i = mapped.indexOf(word, i + 1)) hits.push([at[i], at[i + word.length]]);
+      }
+      hits.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      for (const [start, end] of hits) {
+        const last = ranges.at(-1);
+        if (last && base + start <= last[1]) last[1] = Math.max(last[1], base + end);
+        else if (end > start) ranges.push([base + start, base + end]);
+      }
+    }
+    base += line.length + 1;
+  }
+  return ranges;
+}
+
+// `text` with `open` before and `close` after every match (matchRanges). Line breaks are kept, so line
+// numbers do not move.
+export function markMatches(text, words, open, close) {
+  const source = String(text ?? '');
+  const ranges = matchRanges(source, words);
+  if (!ranges.length) return source;
+  let out = '', from = 0;
+  for (const [start, end] of ranges) {
+    out += source.slice(from, start) + open + source.slice(start, end) + close;
+    from = end;
+  }
+  return out + source.slice(from);
+}
+
 // A single-line excerpt of `text` around the first place any query word appears, for a status row: up to
 // `width` characters, starting `before` characters ahead of the match (moved to the start of a word), with
 // '...' where text was cut (three full stops: two pixel fonts have no '…'). '' when no word appears.
-// The search runs line by line, so only the line that matches is folded character by character (to map
-// the folded position back to the original text, whose length NFKD can change).
+// The search runs line by line, so only the line that matches is folded character by character.
 export function matchSnippet(text, words, { width = 120, before = 30 } = {}) {
   if (!words.length) return '';
   for (const line of String(text ?? '').split(/\r?\n/)) {
     const folded = foldText(line);
     if (!words.some(word => folded.includes(word))) continue;
-    // Fold one code point at a time: at[k] = the index in `line` of the character that folded to folded[k].
-    let mapped = '';
-    const at = [];
-    let index = 0;
-    for (const ch of line) {
-      const part = foldText(ch);
-      for (let k = 0; k < part.length; k++) at.push(index);
-      mapped += part;
-      index += ch.length;
-    }
-    at.push(index);
+    const { mapped, at } = foldMap(line);
     const hits = words.map(word => mapped.indexOf(word)).filter(hit => hit >= 0);
     if (!hits.length) continue; // folding per character differed from the whole line (rare); try the next
     const start = at[Math.min(...hits)];

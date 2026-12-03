@@ -17,7 +17,8 @@ of the content as well." The answer is two levels, so typing is instant and Ente
 | Esc | Ends Find. The cursor stays. |
 | F3 with Find off | Starts Find again with the last query and goes to the next match. |
 
-Ctrl+Shift+P lists `Find (Ctrl+F)` on a module list too. The `?` page has the row `Search content  Ctrl+F, Enter`.
+Ctrl+Shift+P lists `Find (Ctrl+F)` on a module list too. The `?` page has the rows `Previous match  Shift+F3 ·
+Shift+Enter` and `Search content  Ctrl+F, Enter`.
 
 ### The match rule
 
@@ -34,6 +35,29 @@ What Find reads in a list: each row's title, its suffix (a chat's `{3}`, a mail'
 - Find reads at most 10 pages besides the one on screen; past that row 0 says `· not in 10 pages`. Coding's list
   is one read of the session list, so it has no page bound.
 - The query is at most 100 characters.
+
+## Find marks on a reader page
+
+Eugene, 2026-12-02: "The ? Menu does not show shift F3 for previous, does it work? The searched term is not
+highlighted or boxed or shown in anyway. Should we add highlighting or underline or boxing? I'm aware that we already
+use some highlighting for our send and reply messages and I want to make sure the search highlighting works with
+that."
+
+- Shift+F3 (and Shift+Enter while typing the query) goes to the previous page with the query; the `?` page has the
+  row `Previous match  Shift+F3 · Shift+Enter` under `Find, next  Ctrl+F · F3`.
+- When Find lands on a page (Enter, F3, Shift+F3, or a search result opened on its match), every match on the page
+  is marked, in the Coding, Email, Messaging, Reader and AI Chat readers. Find in a list has no marks: the cursor
+  shows the row.
+- Pixel fonts: reverse video on the matched characters, a lit box with the letters cut out dark, at ink level 8 of
+  15 (`FIND_MARK_INK`, never brighter than the text). Underline and frame are turn backgrounds already, so they
+  would be ambiguous; the box is brighter than every band (Ink 1) and than the dimmed replies, and it is drawn last,
+  after the halo and the Tube scanlines, so neither darkens it.
+- Native text (the glasses' own font cannot style text): the match stands between two marker characters,
+  `▷match◁`. The pages are cut from the text with the markers in it, so wrapping and page numbers stay right; when
+  the marks come or go, the reader stays on the same text. In the official simulator's native font these two are
+  drawn; `⟦⟧ ⟨⟩ ❮❯ ⌜⌝ ⁅⁆` were not; `[ ]` are common in code and chat. Not yet checked on the G2.
+- Esc ends Find and removes the marks; the page stays. With the marks on but no query being typed (F3, a search
+  result), the first Esc removes them and the next goes back.
 
 ## Enter: search the content
 
@@ -74,7 +98,9 @@ Find in the list keeps working.
 
 - `app/src/text-match.mjs`: the match rule and the snippet (shared with the bridge).
 - `app/src/list-find.ts`: which row matches and where the next match is (`findStep`), and the label's fit.
-- `app/src/main.ts`: `startListFind`, `listFindType`, `runListFind`, `searchContent`, `searchScreen`, `findFirst`.
+- `app/src/main.ts`: `startListFind`, `listFindType`, `runListFind`, `searchContent`, `searchScreen`, `findFirst`,
+  `setFindMarks` (the marks; native layout with `▷ ◁`); `app/src/fine-text.ts`: `drawFindMarks`, `findMarkBoxes`.
+- Renders: `scripts/check-list-find-simulator.mjs` (the official simulator, demo data, keys over the WebView's DevTools port).
 - `bridge/search.mjs`: query checks, paging, the result cache; each module's route sits with the module
   (`bridge/mail.mjs`, `bridge/mail-imap.mjs`, `bridge/beeper.mjs`, `bridge/reader.mjs`, `bridge/ai-chat.mjs`,
   `bridge/server.mjs` for Coding).

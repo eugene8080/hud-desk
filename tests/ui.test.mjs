@@ -3440,7 +3440,8 @@ test('IDE keys: Ctrl+F finds the next page with a word; Ctrl+Home/End; Ctrl+R; C
   await h.key('f', { ctrlKey: true });
   await type(h, 'needle');
   await h.key('Enter');
-  assert.match(container(h, 'body').content, /Line 4 needle/);
+  // The match between the find markers (native text, 2026-12-02).
+  assert.match(container(h, 'body').content, /Line 4 ▷needle◁/);
   await h.key('Escape');
   await h.key('End', { ctrlKey: true });
   assert.equal(container(h, 'body').content, last);
@@ -3575,12 +3576,17 @@ test('Search: Enter on a list\'s Find query lists the matching chats under Searc
   // A click opens the chat on its first page with the query; F3 goes on to the next page with it.
   await h.tap(); await settle(h);
   assert.ok(readerOpen(h));
-  assert.match(container(h, 'body').content, /Line 3 about the tide needle/);
+  assert.match(container(h, 'body').content, /Line 3 about the tide ▷needle◁/);
   assert.match(container(h, 'voice').content, /Find: needle · page \d+\/\d+/);
   await h.key('F3'); await settle(h);
-  assert.match(container(h, 'body').content, /Line 34 about the tide needle/);
+  assert.match(container(h, 'body').content, /Line 34 about the tide ▷needle◁/);
   assert.deepEqual(fixture.marked, [], 'opened from a search: not marked read in Beeper');
-  // Back: the results, cursor on the result; Esc again: the list where Find started, cursor kept.
+  assert.match(container(h, 'body').content, /▷needle◁/, 'the match marked (native text)');
+  // Esc: the marks go, the chat stays; Esc again: the results, cursor on the result; once more: the list where
+  // Find started, cursor kept.
+  await h.key('Escape'); await settle(h);
+  assert.ok(readerOpen(h));
+  assert.doesNotMatch(container(h, 'body').content, /[▷◁]/);
   await h.key('Escape'); await settle(h);
   assert.ok(container(h, 'head').content.startsWith('[Search: needle]'));
   assert.equal(findCursor(h), 1);
@@ -3656,9 +3662,10 @@ test('Search in Email, Coding and the Reader: each module\'s route, its rows, an
   assert.equal(codingSearches[0].handles[0], 'terminal-14', 'newest output first');
   assert.equal(bodyRows(coding).filter(row => row.includes('Session')).length, 1, 'a handle the list does not show is left out');
   await coding.tap(); await settle(coding);
-  assert.match(container(coding, 'body').content, /Content terminal-3/);
+  assert.match(container(coding, 'body').content, /▷Content◁ terminal-3/);
   assert.match(container(coding, 'voice').content, /Find: content · page 1\/1/);
-  await coding.key('Escape'); await settle(coding);
+  await coding.key('Escape'); await settle(coding); // the marks
+  await coding.key('Escape'); await settle(coding); // back
   assert.ok(container(coding, 'head').content.startsWith('[Search: content]'), 'back to the results');
 
   // Reader: a document whose pages do not hold the query (the match was in its title) says so.
@@ -3699,6 +3706,97 @@ test('List find and Search in the menu font: the label is drawn in row 0, the st
   assert.ok(second !== first, 'the cursor and the status row moved');
   await h.scroll('up'); await settle(h);
   assert.ok(tiles() === first, 'back on the first result: its snippet again');
+});
+
+// ---- Find marks (2026-12-02; Eugene: "The searched term is not highlighted or boxed or shown in anyway. Should we add
+// highlighting or underline or boxing? ... I want to make sure the search highlighting works with that") ----
+// The screen's pixels from its four tiles.
+const screenOf = tiles => {
+  const out = new Uint8ClampedArray(576 * 288);
+  fineExports.FINE_TILES.forEach((tile, i) => {
+    for (let y = 0; y < tile.height; y++) for (let x = 0; x < tile.width; x++) out[(tile.yPosition + y) * 576 + tile.xPosition + x] = tiles[i][y * tile.width + x];
+  });
+  return out;
+};
+
+test('find marks in a pixel font: reverse video on every match of your rows and replies, on every background, halo on and off', () => {
+  const rows = ['/ find the needle in my question', '', '> the reply holds a needle and a needle', 'no match on this row'];
+  const page = { text: rows.join('\n'), userTurns: [1, 0, 0, 0], firstLine: 0, lastLine: 3 };
+  const marks = rows.flatMap((line, row) => textMatch.matchRanges(line, textMatch.queryWords('NEEDLE')).map(([start, end]) => ({ row, start, end })));
+  assert.equal(marks.length, 3, 'every match on the page, not only the first');
+  const status = { left: 'Find: needle', right: 'Pg1/1' };
+  const level = fineExports.inkByte(fineExports.FIND_MARK_INK);
+  for (const font of ['terminus', 'scientifica', 'galmuri14', 'roboto14']) {
+    const boxes = fineExports.findMarkBoxes(page, font, marks);
+    assert.equal(boxes.length, 3);
+    for (const background of fineExports.TURN_BACKGROUNDS) for (const halo of [false, true]) {
+      const where = `${font} ${background} halo ${halo}`;
+      const plain = screenOf(fineExports.renderFineScreen(page, font, status, 15, background, halo));
+      const marked = screenOf(fineExports.renderFineScreen(page, font, status, 15, background, halo, marks));
+      const inside = new Uint8Array(576 * 288);
+      for (const box of boxes) {
+        let lit = 0, cut = 0;
+        for (let y = box.y; y < box.y + box.height; y++) for (let x = box.x; x < box.x + box.width; x++) {
+          const v = marked[y * 576 + x];
+          inside[y * 576 + x] = 1;
+          assert.ok(v === 0 || v === level, `${where}: a box pixel is ${v}`);
+          if (v) lit++; else cut++;
+        }
+        assert.ok(lit > cut, `${where}: '${box.text}' is a lit box (${lit} lit, ${cut} cut out)`);
+        assert.ok(cut > 0, `${where}: '${box.text}' has its letters cut out`);
+        // Brighter than every band and the dimmed replies, never full white.
+        assert.ok(level < fineExports.inkByte(15) && level > fineExports.inkByte(5), where);
+      }
+      let changed = 0;
+      for (let i = 0; i < marked.length; i++) if (!inside[i] && marked[i] !== plain[i]) changed++;
+      assert.equal(changed, 0, `${where}: nothing outside the boxes changes`);
+    }
+  }
+  // A low brightness: the box is never brighter than the text.
+  const dim = screenOf(fineExports.renderFineScreen(page, 'terminus', status, 4, 'dimreplies', false, marks));
+  const [box] = fineExports.findMarkBoxes(page, 'terminus', marks);
+  assert.ok(Math.max(...Array.from({ length: box.width }, (_, x) => dim[box.y * 576 + box.x + x])) <= fineExports.inkByte(4));
+});
+
+test('find marks in the reader: native text puts ▷ ◁ around each match with the pages cut with them; Esc removes them; Shift+F3 goes back', async () => {
+  const h = await harness(2);
+  h.api.thread = async () => ({ text: Array.from({ length: 40 }, (_, i) => `> Line ${i + 1}${i === 3 || i === 30 ? ' has the needle' : ''}`).join('\n') });
+  await h.pick(2);
+  const pages = () => (container(h, 'hint').content.match(/(\d+)\/(\d+)/) ?? []).slice(1).map(Number);
+  await h.key('f', { ctrlKey: true });
+  await type(h, 'needle');
+  await h.key('Enter'); await h.flush();
+  assert.match(container(h, 'body').content, /Line 4 has the ▷needle◁/);
+  assert.match(container(h, 'voice').content, /Find: needle · page/);
+  const first = pages();
+  await h.key('Enter'); await h.flush();
+  assert.match(container(h, 'body').content, /Line 31 has the ▷needle◁/);
+  // Shift+F3 (and Shift+Enter while typing) step back to the previous page with it.
+  await h.key('F3', { shiftKey: true }); await h.flush();
+  assert.match(container(h, 'body').content, /Line 4 has the ▷needle◁/);
+  assert.deepEqual(pages(), first);
+  // Esc ends Find: the markers go, the page stays on the same text.
+  await h.key('Escape'); await h.flush();
+  assert.match(container(h, 'body').content, /Line 4 has the needle$/m);
+  assert.doesNotMatch(container(h, 'body').content, /[▷◁]/);
+  // F3 again: Find with the last query, the markers back.
+  await h.key('F3'); await h.flush();
+  assert.match(container(h, 'body').content, /▷needle◁/);
+});
+
+test('find marks in the reader in a pixel font: the boxes are drawn on the found page and go with Esc', async () => {
+  const h = await moduleHarness({ storage: { 'reader-text': 'terminus' } });
+  h.api.thread = async () => ({ text: Array.from({ length: 60 }, (_, i) => `> Line ${i + 1}${i === 2 ? ' has the needle' : ''}`).join('\n') });
+  await h.pick(2);
+  await h.key('Home', { ctrlKey: true }); await h.flush();
+  const before = JSON.stringify(shownTiles(h));
+  await h.key('f', { ctrlKey: true });
+  await type(h, 'needle');
+  await h.key('Enter'); await settle(h);
+  const marked = JSON.stringify(shownTiles(h));
+  assert.ok(marked !== before, 'the match is boxed');
+  await h.key('Escape'); await settle(h);
+  assert.ok(JSON.stringify(shownTiles(h)) === before, 'Esc: the page as it was');
 });
 
 test('? shows every key on one image page in two columns, in every pixel font; any back returns', async () => {

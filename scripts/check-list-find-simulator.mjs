@@ -1,6 +1,7 @@
 // Find in a list and content search on the official simulator (2026-12-02): renders of the Email list with a Find
-// query in row 0, the 'Search:' results list with the snippet in its status row, and a result opened on the page
-// with the query. Demo data only (app/src/demo.ts): no bridge, no mail, no chat.
+// query in row 0, the 'Search:' results list with the snippet in its status row, a result opened on the page with
+// the query, and the find marks on a reader page (native markers; Terminus under Dim replies, Lines 1/6, Frame and
+// Underline). Demo data only (app/src/demo.ts): no bridge, no mail, no chat.
 //
 // The simulator's automation API has no keyboard input, so the keys go through the WebView's DevTools protocol
 // (CDP Input.dispatchKeyEvent: real keydown events, as a Bluetooth keyboard gives the page). Start, in named Orca
@@ -33,7 +34,7 @@ socket.on('message', raw => {
 const cdp = (method, params = {}) => new Promise(resolve => { const id = ++nextId; pending.set(id, resolve); socket.send(JSON.stringify({ id, method, params })); });
 
 // One key: keydown and keyup with the fields a keyboard sends. ctrl/shift: modifiers 2/8.
-const CODES = { Enter: ['Enter', 13], Escape: ['Escape', 27], ArrowDown: ['ArrowDown', 40], ArrowUp: ['ArrowUp', 38], F3: ['F3', 114], Backspace: ['Backspace', 8] };
+const CODES = { ',': ['Comma', 188], Enter: ['Enter', 13], Escape: ['Escape', 27], ArrowDown: ['ArrowDown', 40], ArrowUp: ['ArrowUp', 38], F3: ['F3', 114], Backspace: ['Backspace', 8] };
 async function key(name, { ctrl = false, shift = false } = {}) {
   const modifiers = (ctrl ? 2 : 0) | (shift ? 8 : 0);
   const [code, vk] = CODES[name] ?? (/^[a-z]$/i.test(name) ? [`Key${name.toUpperCase()}`, name.toUpperCase().charCodeAt(0)]
@@ -118,4 +119,54 @@ await key('Escape');
 await wait(1500);
 await listFont(-TERMINUS);
 await shot('14-native-again.png');
+
+// Find marks on a reader page (2026-12-02): the sample session 'Refactor auth middleware' (its question and its
+// reply both say 'session'), found with Find in the Coding list and opened with Enter. Native text first (the
+// markers), then the reader font Terminus 6x12 under Dim replies (the default), Lines 1/6, Frame and Underline;
+// the reader font and background are put back after. Ctrl+, opens the reader's menu: Font, Background, ...
+await key('1', { ctrl: true });
+await wait(2000);
+await key('f', { ctrl: true });
+await type('refactor');
+await wait(600);
+await key('Escape');
+await key('Enter');
+await wait(2500);
+await key('f', { ctrl: true });
+await type('session');
+await key('Enter');
+await shot('15-marks-native.png');
+await key('Escape');
+const BACKGROUNDS = ['none', 'dimreplies', 'ink58', 'ink12', 'ink14', 'lines3', 'lines4', 'dots3', 'dots14', 'dots18', 'tubedim', 'tubexdim', 'tube',
+  'frame', 'bar', 'underline']; // app/src/fine-text.ts TURN_BACKGROUNDS; Compare backgrounds has the Halo row first
+let background = 'dimreplies';
+async function readerMenu(row, steps) {
+  await key(',', { ctrl: true });
+  await wait(800);
+  for (let i = 0; i < row; i++) await key('ArrowDown');
+  await key('Enter');
+  await wait(1500);
+  for (let i = 0; i < Math.abs(steps); i++) await key(steps > 0 ? 'ArrowDown' : 'ArrowUp');
+  await key('Enter');
+  await wait(2500);
+}
+async function useBackground(next) {
+  await readerMenu(1, (BACKGROUNDS.indexOf(next) - BACKGROUNDS.indexOf(background) + BACKGROUNDS.length + 1) % (BACKGROUNDS.length + 1));
+  background = next;
+  await key('F3'); // Find again with the last query: the marks on this page
+}
+await readerMenu(0, TERMINUS);
+await key('F3');
+await shot('16-marks-terminus-dimreplies.png');
+for (const [next, name] of [['lines3', '17-marks-terminus-lines.png'], ['frame', '18-marks-terminus-frame.png'], ['underline', '19-marks-terminus-underline.png']]) {
+  await useBackground(next);
+  await shot(name);
+}
+await useBackground('dimreplies');
+await readerMenu(0, -TERMINUS);
+await shot('20-native-reader-marks.png');
+// Esc: the marks go and the page stays (F3 turned them on, so Esc ends them before it goes back).
+await key('Escape');
+await shot('21-native-reader-marks-cleared.png');
+await key('Escape');
 socket.close();
