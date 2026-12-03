@@ -111,6 +111,7 @@ export const de: Record<Key, string> = {
   aiAuthenticationFailed: "Anmeldung fehlgeschlagen",
   aiConfigFailed: "Ungültige Engine-Konfiguration",
   aiRequestRejected: "Anfrage abgelehnt",
+  aiLocationUnsupported: "An diesem Ort nicht verfügbar (Proxy aus?)",
   aiTimedOut: "Zeitlimit überschritten",
   aiStartFailed: "Engine konnte nicht starten",
   aiAnswerTooLong: "Antwort zu lang",

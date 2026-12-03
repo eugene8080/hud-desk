@@ -101,7 +101,7 @@ test('OpenRouter model list is private, filtered against the public catalog, and
   let stamp = date, reachable = true;
   const requested = [];
   const options = { dir, keyDir: dir, commands: {}, home: dir, routerCatalogNow: () => stamp,
-    proxyOptions: { claudeSettingsFile, reachable: async () => reachable },
+    proxyOptions: { claudeSettingsFile, routeFile: null, reachable: async () => reachable },
     transport: async () => reply({ models: [] }),
     routerModels: async (...args) => {
       requested.push(args);
@@ -169,7 +169,7 @@ test('Codex lists cache-visible models after auto and has an auto fallback for a
     else process.env.CODEX_HOME = previous;
   });
   const engines = createAiEngines({ commands, transport: async () => reply({ models: [] }),
-    proxyOptions: { claudeSettingsFile: join(dir, 'no-proxy.json') } });
+    proxyOptions: { claudeSettingsFile: join(dir, 'no-proxy.json'), routeFile: null } });
   const codex = async () => (await engines.engines({}, {})).find(row => row.id === 'codex');
   assert.deepEqual((await codex()).models, ['auto']);
   const allowed = { slug: 'fixture-codex', visibility: 'list' };
@@ -195,7 +195,7 @@ test('Gemini settings order and filter the account catalog while retaining a sav
   ];
   const dir = tempDir(t);
   const bridge = await serve(t, { readerConfig: false, aiOptions: { dir, keyDir: dir, commands: {},
-    proxyOptions: { claudeSettingsFile: join(dir, 'no-proxy.json') }, transport: async () => reply({ models: [] }),
+    proxyOptions: { claudeSettingsFile: join(dir, 'no-proxy.json'), routeFile: null }, transport: async () => reply({ models: [] }),
     gemini: async () => ({ models: rows }),
   } });
   const saved = 'gemini-3-flash-preview';
@@ -527,7 +527,7 @@ test('Gemini retries a Help-only exhaustion without grounding, persists the noti
   const dir = tempDir(t), logs = captureConsole(t), calls = [];
   let failPlain = false;
   const options = { readerConfig: false, aiOptions: { dir, keyDir: dir, commands: {},
-    proxyOptions: { claudeSettingsFile: join(dir, 'no-proxy.json') },
+    proxyOptions: { claudeSettingsFile: join(dir, 'no-proxy.json'), routeFile: null },
     transport: async () => reply({ models: [] }),
     gemini: async ({ body }) => {
       calls.push(body);
@@ -682,7 +682,7 @@ test('each cloud engine is stateless, uses the configured or inherited proxy and
   let reachable = true;
   const runs = [], routed = [], google = [], checked = [];
   const engines = createAiEngines({ commands, home: dir, transport: async () => reply({ models: [] }),
-    proxyOptions: { claudeSettingsFile, reachable: async value => { checked.push(value); return reachable; } },
+    proxyOptions: { claudeSettingsFile, routeFile: null, reachable: async value => { checked.push(value); return reachable; } },
     run: async (command, config) => {
       const { args, file } = command;
       if (file === 'codex-stub') await writeFile(args[args.indexOf('--output-last-message') + 1], 'Codex answer');
@@ -776,7 +776,7 @@ test('each cloud engine is stateless, uses the configured or inherited proxy and
     assert.equal(JSON.parse(denied.stdout).permission, 'deny');
   }
   const explicit = createAiEngines({ readerConfig: { cloudProxy: 'http://explicit.test:8888' }, commands,
-    proxyOptions: { claudeSettingsFile, reachable: async value => { assert.equal(value.host, 'explicit.test'); return false; } },
+    proxyOptions: { claudeSettingsFile, routeFile: null, reachable: async value => { assert.equal(value.host, 'explicit.test'); return false; } },
     run: async () => assert.fail('must block without calling provider') });
   await assert.rejects(explicit.answer({ id: 'claude', model: 'opus', source: null, history }), { code: 'proxy unavailable' });
 });
@@ -793,6 +793,58 @@ test('Codex automatic omits the model flag, explicit presets are retained, and p
   assert.equal(providerFailure(503, 'High demand, private fixture').code, 'provider overloaded');
   assert.equal(providerFailure(429, 'Private fixture').code, 'rate limited');
   assert.equal(providerFailure(400, 'The context window is too small').code, 'context too large');
+  const location = providerFailure(400, {
+    status: 'FAILED_PRECONDITION', message: 'User location is not supported for the API use.',
+  }, { hostname: geminiHost });
+  assert.equal(location.code, 'location unsupported');
+  assert.match(location.logDetail, /FAILED_PRECONDITION.*User location is not supported/);
+  assert.equal(providerFailure(400, { status: 'INVALID_ARGUMENT', message: 'Private fixture' },
+    { hostname: geminiHost }).code, 'request rejected');
+  assert.equal(providerFailure(400, { status: 'NOT_FOUND', message: 'models/gemini-gone is not found for API version' },
+    { hostname: geminiHost }).code, 'model unavailable');
+});
+
+test('Gemini location rejection and successful turns work with and without calendar and web', async () => {
+  const locationError = {
+    status: 'FAILED_PRECONDITION', message: 'User location is not supported for the API use. ' + testKey,
+  };
+  const calendar = { text: 'Now: Wed 2026-12-03 14:05 in Asia/Hong_Kong\n- Thu Team sync', rules: 'CALENDAR RULES hud-event' };
+  const history = [{ role: 'user', content: text }];
+  const calls = [];
+  let reject = true;
+  const engine = createAiEngines({
+    commands: {}, readerConfig: { cloudProxy: false }, log() {},
+    gemini: async ({ body }) => {
+      calls.push(body);
+      if (reject) throw providerFailure(400, locationError, { hostname: geminiHost });
+      return geminiReply('OK');
+    },
+  });
+  const ask = (webEnabled, withCalendar) => engine.answer({
+    id: 'gemini', model: 'gemini-flash-lite-latest', key: testKey, source: null, history, webEnabled,
+    ...(withCalendar && { calendar }),
+  });
+  for (const webEnabled of [true, false]) {
+    for (const withCalendar of [true, false]) {
+      await assert.rejects(ask(webEnabled, withCalendar), { code: 'location unsupported' });
+    }
+  }
+  assert.equal(calls.length, 4);
+  // Order: web+cal, web, cal, plain.
+  assert.deepEqual(calls.map(body => [!!body.tools, /CALENDAR RULES/.test(body.systemInstruction.parts[0].text)]),
+    [[true, true], [true, false], [false, true], [false, false]]);
+  for (const body of calls) assert.doesNotMatch(JSON.stringify(body), new RegExp(testKey));
+  assert.doesNotMatch(calls.map(body => body.systemInstruction.parts[0].text).join('\n'), new RegExp(testKey));
+  reject = false;
+  calls.length = 0;
+  for (const webEnabled of [true, false]) {
+    for (const withCalendar of [true, false]) {
+      assert.equal(await ask(webEnabled, withCalendar), 'OK');
+    }
+  }
+  assert.equal(calls.length, 4);
+  assert.deepEqual(calls.map(body => [!!body.tools, /CALENDAR RULES/.test(body.systemInstruction.parts[0].text)]),
+    [[true, true], [true, false], [false, true], [false, false]]);
 });
 
 test('Cursor uses Windows allowlist mode and keeps sandbox mode on macOS and Linux', () => {
@@ -829,7 +881,7 @@ test('Ollama web uses only the two hosted tools, refuses unsafe inputs, and cont
   const calls = [], hosted = [];
   let reachable = true, withTools = true, alwaysAsks = false;
   const engine = createAiEngines({ commands: {}, readerConfig: { cloudProxy: 'http://proxy.fixture.test:8888' },
-    proxyOptions: { claudeSettingsFile: join(dir, 'settings.json'), reachable: async () => reachable },
+    proxyOptions: { claudeSettingsFile: join(dir, 'settings.json'), routeFile: null, reachable: async () => reachable },
     transport: async (url, init) => {
       if (url.endsWith('/api/tags')) return reply({ models: [{ name: models.local }] });
       if (url.endsWith('/api/show')) return reply({ ...localModel, capabilities: withTools ? ['tools'] : ['completion'] });
@@ -892,7 +944,7 @@ test('Ollama retries hosted failures locally and tracks only the active key’s 
   let hosted = 0, status = 402;
   let releaseRequest;
   const options = { readerConfig: false, aiOptions: { dir, keyDir: dir, commands: {},
-    proxyOptions: { claudeSettingsFile: join(dir, 'no-proxy.json') },
+    proxyOptions: { claudeSettingsFile: join(dir, 'no-proxy.json'), routeFile: null },
     transport: async (url, init) => {
       if (url.endsWith('/api/tags')) return reply({ models: [{ name: models.local }] });
       if (url.endsWith('/api/show')) return reply({ ...localModel, capabilities: ['tools'] });

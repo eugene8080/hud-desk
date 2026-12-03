@@ -112,6 +112,7 @@ export const ko: Record<Key, string> = {
   aiAuthenticationFailed: "인증에 실패했습니다",
   aiConfigFailed: "설정이 잘못되었습니다",
   aiRequestRejected: "요청이 거부되었습니다",
+  aiLocationUnsupported: "이 위치에서는 사용 불가 (프록시 꺼짐?)",
   aiTimedOut: "시간이 초과되었습니다",
   aiStartFailed: "엔진이 시작되지 않았습니다",
   aiAnswerTooLong: "답변이 너무 깁니다",

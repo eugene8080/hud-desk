@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC Gemini "Request rejected" diagnosed (worker gemini-rejected, task_994715f2c40c): Google returns
+HTTP 400 FAILED_PRECONDITION "User location is not supported for the API use" for every generateContent and
+models.list tried (9 live calls: 6 direct, 3 through route.json CONNECT / geminiRequest; models
+gemini-3.1-flash-lite and gemini-flash-lite-latest; with/without google_search and responseModalities). Proxy
+path is up (exit <exit IP> = expectedExitIp, Vancouver CA); Google still refuses that exit (known false-reject
+of some Canadian server IPs; Nov 30 the same path got 429/503). Bridge fix: resolveCloudProxy prefers
+PcSettings AiRouting route.json before Claude settings; map that 400 to 'location unsupported' (nine languages:
+"Not available from this location (proxy off?)"); Google status/message only in the bridge log; model-gone 400s
+to 'model unavailable'. Fake-transport tests cover location fail and OK with/without calendar and web. NOT done:
+Gemini answering live (needs a Google-accepted exit or Google unblocking this IP); no beta; no bridge restart; no
+push of main.
+
 2026-12-03 UTC Google project move done (steps 3-4, Eugene ran each command). npm run mail:connect -- --account
 personal and work: the shared HUD Desk client (downloaded to .local/google-oauth-client.json), unverified-app screen,
 no Workspace block on the work account; both tokens now carry oauthClient with oauthClientSource 'hud-desk'. A

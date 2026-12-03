@@ -110,6 +110,7 @@ export const ja: Record<Key, string> = {
   aiAuthenticationFailed: "認証に失敗しました",
   aiConfigFailed: "設定が無効です",
   aiRequestRejected: "リクエストが拒否されました",
+  aiLocationUnsupported: "この場所では利用不可（プロキシオフ？）",
   aiTimedOut: "時間切れです",
   aiStartFailed: "起動できません",
   aiAnswerTooLong: "回答が長すぎます",

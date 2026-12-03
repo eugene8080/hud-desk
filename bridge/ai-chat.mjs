@@ -284,7 +284,8 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
         const reason = safeAiFailure(error);
         const quota = reason === 'rate limited' || reason === 'quota used up' ? safeQuota(error?.quota) : undefined;
         const note = quotaLog(quota, record.engine);
-        console.log(`[ai] ${record.engine} failed: ${reason}${note ? ': ' + note : ''}`);
+        const provider = typeof error?.logDetail === 'string' && error.logDetail ? ` [${error.logDetail}]` : '';
+        console.log(`[ai] ${record.engine} failed: ${reason}${note ? ': ' + note : ''}${provider}`);
         const finished = now();
         let failed = { ...record, error: reason, quota, updatedAt: finished, repliedAt: finished };
         try { await serial(id, () => save(failed = { ...(records.get(id) ?? record), error: reason, quota, updatedAt: finished, repliedAt: finished })); }

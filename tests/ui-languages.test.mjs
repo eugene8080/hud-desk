@@ -246,7 +246,7 @@ test('AI Chat picker rows, confirmation, provider columns and status fit all nin
       check(w('> ' + t(key)) <= 552, `${lang} ${key}`);
     }
     for (const reason of ['model unavailable', 'provider overloaded', 'rate limited', 'quota used up', 'out of credits', 'authentication failed',
-      'invalid engine config', 'request rejected', 'engine timed out', 'engine did not start', 'answer too long',
+      'invalid engine config', 'request rejected', 'location unsupported', 'engine timed out', 'engine did not start', 'answer too long',
       'engine gave no answer', 'engine failed', 'web limit reached']) {
       const label = ai.aiTurnFailure({ engine: 'openrouter', error: reason });
       check(w(label) <= 552, `${lang} ${label}`);

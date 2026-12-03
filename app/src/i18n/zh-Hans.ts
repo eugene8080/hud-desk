@@ -113,6 +113,7 @@ export const zhHans: Record<Key, string> = {
   aiAuthenticationFailed: "身份验证失败",
   aiConfigFailed: "引擎配置无效",
   aiRequestRejected: "请求被拒绝",
+  aiLocationUnsupported: "当前位置不可用（代理关闭？）",
   aiTimedOut: "引擎超时",
   aiStartFailed: "引擎未能启动",
   aiAnswerTooLong: "回答太长",
