@@ -2,15 +2,14 @@
 // over a scene, as in the style lab. The copy comes from glasses-mirror.ts; this module owns the strip,
 // its Settings card (on/off and the scene) and the redraw pace.
 import { drawMirror, isBlank, isExact, type MirrorState } from './glasses-mirror';
+import scenes from './scenes/scrims.json';
 
 export const GLASSES_PREVIEW_KEY = 'phone-glasses-preview'; // 'off' hides the strip; anything else shows it
 export const GLASSES_SCENE_KEY = 'phone-glasses-scene';
-export const SCENES = ['office', 'cafe', 'street', 'plain'] as const;
-export type Scene = typeof SCENES[number];
-// The dark tint over each painting: the least that keeps the green text at 4.5:1 on its brightest 5 %
-// (measured in the style lab: office 0.594, cafe 0.540, street 0.512).
-export const SCENE_SCRIM: Record<Scene, number> = { office: 0.6, cafe: 0.55, street: 0.52, plain: 0 };
-export const parseScene = (value: unknown): Scene => SCENES.includes(value as Scene) ? value as Scene : 'office';
+export { scenes };
+export type Scene = keyof typeof scenes;
+export const parseScene = (value: unknown): Scene =>
+  typeof value === 'string' && Object.hasOwn(scenes, value) ? value as Scene : 'office';
 // The glasses change their page often (a spinner turns once a second): the phone redraws at most this often.
 export const STRIP_REDRAW_MS = 300;
 
@@ -18,6 +17,7 @@ type StripDeps = {
   state: MirrorState;
   load(key: string): Promise<string>;
   save(key: string, value: string): Promise<unknown>;
+  sceneUrl(scene: Scene): string | undefined;
   label(key: 'glassesExact' | 'glassesApprox' | 'glassesStripAlt'): string;
   doc?: Pick<Document, 'getElementById' | 'querySelectorAll'>;
   timers?: { setTimeout(fn: () => void, ms: number): unknown };
@@ -29,28 +29,42 @@ export function createGlassesStrip(deps: StripDeps) {
   let on = true;
   let scene: Scene = 'office';
   let pending = false;
-  let drawn = -1;
+  const drawn = new WeakMap<HTMLCanvasElement, number>();
   const byId = (id: string) => doc?.getElementById?.(id) ?? null;
+
+  function drawCanvas(id: string) {
+    const canvas = byId(id) as HTMLCanvasElement | null;
+    if (!canvas || drawn.get(canvas) === deps.state.version) return;
+    const ctx = canvas.getContext?.('2d');
+    if (!ctx) return;
+    drawMirror(ctx, deps.state, '"HD Mono", ui-monospace, monospace');
+    drawn.set(canvas, deps.state.version);
+  }
 
   function draw() {
     pending = false;
-    const strip = byId('glasses-strip');
-    const canvas = byId('glasses-canvas') as HTMLCanvasElement | null;
+    const blank = isBlank(deps.state);
+    const settings = byId('glasses-settings-lens');
+    settings?.classList.toggle('scene-sample', blank);
+    byId('glasses-settings-canvas')?.setAttribute('aria-hidden', String(blank));
+    drawCanvas('glasses-settings-canvas');
+    if (!on) return;
     const kind = byId('glasses-strip-kind');
-    if (!on || !strip || !canvas || typeof canvas.getContext !== 'function') return;
-    if (kind) kind.textContent = isBlank(deps.state) ? '' : deps.label(isExact(deps.state) ? 'glassesExact' : 'glassesApprox');
-    if (drawn === deps.state.version) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    drawMirror(ctx, deps.state, '"HD Mono", ui-monospace, monospace');
-    drawn = deps.state.version;
+    if (kind) kind.textContent = blank ? '' : deps.label(isExact(deps.state) ? 'glassesExact' : 'glassesApprox');
+    drawCanvas('glasses-canvas');
   }
 
   // Every recorded glasses change: one redraw within STRIP_REDRAW_MS, however many changes came.
   function changed() {
-    if (!on || pending) return;
+    if (pending || (!on && !byId('glasses-settings-canvas'))) return;
     pending = true;
     timers.setTimeout(draw, STRIP_REDRAW_MS);
+  }
+
+  function paintScene(element: HTMLElement, value: Scene) {
+    const url = deps.sceneUrl(value);
+    element.style.setProperty('--scene-image', url ? `url("${url}")` : '');
+    element.style.setProperty('--scrim', String(scenes[value].scrim));
   }
 
   function render() {
@@ -58,18 +72,26 @@ export function createGlassesStrip(deps: StripDeps) {
     if (strip) {
       strip.hidden = !on;
       if (strip.dataset) strip.dataset.scene = scene;
-      strip.style?.setProperty?.('--scrim', String(SCENE_SCRIM[scene]));
+      paintScene(strip, scene);
     }
-    const canvas = byId('glasses-canvas');
-    canvas?.setAttribute?.('aria-label', deps.label('glassesStripAlt'));
+    const settings = byId('glasses-settings-lens');
+    if (settings) {
+      settings.dataset.scene = scene;
+      paintScene(settings, scene);
+    }
+    for (const id of ['glasses-canvas', 'glasses-settings-canvas']) {
+      byId(id)?.setAttribute?.('aria-label', deps.label('glassesStripAlt'));
+    }
     const toggle = byId('glasses-preview-on') as HTMLInputElement | null;
     if (toggle) toggle.checked = on;
     doc?.querySelectorAll?.<HTMLButtonElement>('#glasses-scene [data-scene]')?.forEach(button => {
-      const chosen = button.dataset.scene === scene;
+      const value = parseScene(button.dataset.scene);
+      const chosen = value === scene;
+      paintScene(button, value);
       button.classList.toggle('on', chosen);
       button.setAttribute('aria-pressed', String(chosen));
     });
-    if (on) { drawn = -1; draw(); }
+    if (!pending) draw();
   }
 
   async function setOn(value: boolean) {

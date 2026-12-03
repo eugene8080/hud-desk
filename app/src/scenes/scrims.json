@@ -1,0 +1,18 @@
+{
+  "office": {
+    "file": "office.svg",
+    "scrim": 0.593
+  },
+  "cafe": {
+    "file": "cafe.svg",
+    "scrim": 0.538
+  },
+  "street": {
+    "file": "street.svg",
+    "scrim": 0.506
+  },
+  "plain": {
+    "file": null,
+    "scrim": 0
+  }
+}

@@ -63,7 +63,8 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/glasses-m
 const pickRowsExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/pick-rows.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: pickRowsExports });
 const stripExports = {};
-vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/glasses-strip.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: stripExports, require: name => ({ './glasses-mirror': mirrorExports })[name], setTimeout, clearTimeout });
+const scenes = JSON.parse(readFileSync(new URL('../app/src/scenes/scrims.json', import.meta.url), 'utf8'));
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/glasses-strip.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: stripExports, require: name => ({ './glasses-mirror': mirrorExports, './scenes/scrims.json': { default: scenes } })[name], setTimeout, clearTimeout });
 // Sharing (2026-12-01): the glasses picture and the share helpers, the real modules (the picture is drawn only
 // when the phone asks; the scene pictures are URL strings in the app, stubbed here).
 const shotExports = {};
@@ -236,9 +237,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './chat-share': chatShareExports,
     // The phone's chat picker is DOM-only (tests/sharing.test.mjs); main.ts reads its page size.
     './phone-chat': { PHONE_CHAT_PAGE: 40 },
-    './scenes/office.svg': { default: 'office.svg' },
-    './scenes/cafe.svg': { default: 'cafe.svg' },
-    './scenes/street.svg': { default: 'street.svg' },
+    './scene-assets': { sceneUrl: scene => scenes[scene].file ?? undefined },
     './pick-rows': pickRowsExports,
     './fine-text': fineExports,
     './list-find': listFindExports,

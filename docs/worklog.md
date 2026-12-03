@@ -16,6 +16,22 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC Windows and macOS bridge setup now install root runtime dependencies with `npm ci --omit=dev`.
+Self-host email and relay instructions use the same command. The scene checker prints one install hint if sharp
+is absent. The scene manifest and app tests still run in that configuration. Raster fixtures and shipped SVGs
+are remeasured when sharp is installed. Windows dry run, macOS setup fixtures, TypeScript and app build passed.
+`npm test`: 957 passed and 3 skipped with sharp, 955 passed and 5 skipped with it temporarily hidden.
+The live setup scripts were not run. No beta upload, bridge restart or main push was in scope.
+
+2026-12-03 UTC Settings > Glasses preview shows all four 2:1 scene thumbnails with selected state and a live mirror
+below them. The module strip and shared pictures use the same image and tint. `npm run scenes:check` measures the
+center-cropped scene, warns about image specs and generates app/src/scenes/scrims.json. The shipped SVGs measured
+Office 0.593, Cafe 0.538, Street 0.506. Dark keeps its gradient. docs/scenes.md gives the phone preview's image spec
+(1200 × 600 px preferred). Verified all nine languages at 360 CSS px, scene selection and contrast in the official G2
+simulator WebView. Dark and light renders are in .local/scene-preview/. TypeScript and app build passed.
+`npm test`: 956 passed and 3 skipped. The local package is 594,052 bytes, down 783 bytes. No beta upload, bridge
+restart or main push was in scope. Phone hardware verification remains open.
+
 2026-12-03 UTC Gemini CLI 0.72.0: Eugene's Google sign-in succeeded, then the CLI answered "This client is no longer
 supported for Gemini Code Assist for individuals ... migrate to the Antigravity suite" (Google ended Gemini CLI and
 Code Assist for free, AI Pro and Ultra personal accounts on 2026-06-18; API-key and enterprise use continue; sources:

@@ -288,7 +288,8 @@ test('the diagnostic line says what the WebView offers and what the last try did
 // ---- The glasses picture (app/src/glasses-shot.ts) ---------------------------------------------------------
 
 const mirror = load('glasses-mirror.ts', { Proxy, Reflect, Uint8Array, Uint8ClampedArray, ArrayBuffer });
-const strip = load('glasses-strip.ts', { require: () => mirror, setTimeout, clearTimeout });
+const scenes = JSON.parse(readFileSync(new URL('../app/src/scenes/scrims.json', import.meta.url), 'utf8'));
+const strip = load('glasses-strip.ts', { require: name => ({ './glasses-mirror': mirror, './scenes/scrims.json': { default: scenes } })[name], setTimeout, clearTimeout });
 const shot = load('glasses-shot.ts', { require: name => ({ './glasses-mirror': mirror, './glasses-strip': strip })[name], DataView, Uint8Array, atob });
 
 // A synthetic glasses screen: a frame, a line of native text and a lit image block (exact pixels).
@@ -341,9 +342,9 @@ test('a real rendered picture: PNG size, the green glasses light, the scene unde
   // The lit 20 x 10 block at (100, 200) on the glasses: green at twice the size.
   const [r, g, b] = at(2 * 110, 2 * 205);
   assert.ok(g > 200 && r < 120 && b < 120, `green light: ${[r, g, b]}`);
-  // Elsewhere: the scene, darkened by the office scrim (0.6), never brighter than 40 % of white.
+  // Elsewhere: the scrim darkens every channel by at least its opacity.
   const [sr, sg, sb] = at(700, 60);
-  assert.ok(Math.max(sr, sg, sb) <= 0.4 * 255 + 2, `scene under the scrim: ${[sr, sg, sb]}`);
+  assert.ok(Math.max(sr, sg, sb) <= (1 - scenes.office.scrim) * 255 + 2, `scene under the scrim: ${[sr, sg, sb]}`);
   // The mark: light letters inside its box.
   const box = shot.markBox(text => out.getContext('2d').measureText(text).width);
   let light = 0;

@@ -8,7 +8,7 @@
 // The screen is 576 x 288; the picture doubles it (1152 x 576) with nearest-neighbour scaling, so every
 // glasses pixel is a sharp 2 x 2 block, over the scene drawn at full resolution.
 import { drawMirror, SCREEN_H, SCREEN_W, type MirrorState } from './glasses-mirror';
-import { SCENE_SCRIM, type Scene } from './glasses-strip';
+import { scenes, type Scene } from './glasses-strip';
 
 export const SHOT_SCALE = 2;
 export const SHOT_W = SCREEN_W * SHOT_SCALE;
@@ -74,6 +74,8 @@ function coverScene(ctx: Ctx2d, image: CanvasImageSource) {
   const w = size.naturalWidth || size.width || SHOT_W, h = size.naturalHeight || size.height || SHOT_H;
   const scale = Math.max(SHOT_W / w, SHOT_H / h);
   const dw = w * scale, dh = h * scale;
+  ctx.fillStyle = '#15171a';
+  ctx.fillRect(0, 0, SHOT_W, SHOT_H);
   ctx.drawImage(image, (SHOT_W - dw) / 2, (SHOT_H - dh) / 2, dw, dh);
 }
 
@@ -102,10 +104,10 @@ export async function drawGlassesShot(deps: ShotDeps, state: MirrorState, scene:
   const ctx = out.getContext('2d') as Ctx2d | null;
   if (!glassCtx || !ctx) throw new Error('canvas unavailable');
   drawMirror(glassCtx, state, deps.font);
-  const image = scene === 'plain' ? null : await deps.scene(scene).catch(() => null);
+  const image = scenes[scene].file ? await deps.scene(scene).catch(() => null) : null;
   if (image) coverScene(ctx, image); else darkScene(ctx);
   // The scrim that keeps the green readable over the painting (the strip's --scrim).
-  const scrim = image ? SCENE_SCRIM[scene] : 0;
+  const scrim = image ? scenes[scene].scrim : 0;
   if (scrim > 0) {
     ctx.fillStyle = `rgba(0, 0, 0, ${scrim})`;
     ctx.fillRect(0, 0, SHOT_W, SHOT_H);

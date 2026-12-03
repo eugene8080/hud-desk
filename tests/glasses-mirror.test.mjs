@@ -5,7 +5,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
+import { parseHTML } from 'linkedom';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
+import { loadI18n } from './load-i18n.mjs';
 
 const load = (file, context = {}) => {
   const exports = {};
@@ -15,7 +17,9 @@ const load = (file, context = {}) => {
   return exports;
 };
 const mirror = load('glasses-mirror.ts');
-const strip = load('glasses-strip.ts', { require: name => ({ './glasses-mirror': mirror })[name] });
+const scenes = JSON.parse(readFileSync(new URL('../app/src/scenes/scrims.json', import.meta.url), 'utf8'));
+const strip = load('glasses-strip.ts', { require: name => ({ './glasses-mirror': mirror, './scenes/scrims.json': { default: scenes } })[name] });
+const sceneUrl = scene => scenes[scene].file ?? undefined;
 
 // A pixel-font page: four 288 x 144 image tiles and a blank capture text container (as fine-text.ts).
 const tilesPage = () => ({
@@ -133,12 +137,12 @@ test('the strip redraws at most every 300 ms, hides when switched off, and keeps
   const nodes = { 'glasses-strip': el('glasses-strip'), 'glasses-strip-kind': el('kind'), 'glasses-preview-on': el('toggle'),
     'glasses-canvas': Object.assign(el('canvas'), { getContext: () => null }) };
   const s = strip.createGlassesStrip({ state, load: async key => saved.get(key) ?? '', save: async (key, value) => { saved.set(key, value); },
-    label: key => key, doc: { getElementById: id => nodes[id] ?? null, querySelectorAll: () => [] },
+    sceneUrl, label: key => key, doc: { getElementById: id => nodes[id] ?? null, querySelectorAll: () => [] },
     timers: { setTimeout: (fn, ms) => { timers.push([fn, ms]); } } });
   await s.start();
   assert.equal(s.on(), true, 'on unless switched off');
   assert.equal(s.scene(), 'office');
-  assert.equal(nodes['glasses-strip'].style['--scrim'], '0.6');
+  assert.equal(nodes['glasses-strip'].style['--scrim'], String(scenes.office.scrim));
   for (let i = 0; i < 10; i++) s.changed();
   assert.deepEqual(timers.map(([, ms]) => ms), [300], 'ten changes, one redraw');
   timers[0][0]();
@@ -147,15 +151,72 @@ test('the strip redraws at most every 300 ms, hides when switched off, and keeps
   await s.setScene('street');
   assert.equal(saved.get(strip.GLASSES_SCENE_KEY), 'street');
   assert.equal(nodes['glasses-strip'].dataset.scene, 'street');
-  assert.equal(nodes['glasses-strip'].style['--scrim'], '0.52');
+  assert.equal(nodes['glasses-strip'].style['--scrim'], String(scenes.street.scrim));
   await s.setOn(false);
   assert.equal(nodes['glasses-strip'].hidden, true);
   assert.equal(saved.get(strip.GLASSES_PREVIEW_KEY), 'off');
   s.changed();
   assert.equal(timers.length, 2, 'no redraw while off');
   assert.equal(strip.parseScene('beach'), 'office');
-  // The scene paintings ship with the app; plain is a gradient.
-  for (const scene of ['office', 'cafe', 'street']) assert.ok(readFileSync(new URL(`../app/src/scenes/${scene}.svg`, import.meta.url), 'utf8').startsWith('<svg'));
+});
+
+test('the four translated scene thumbnails select the same live picture in Settings and on the module page', async () => {
+  const { document } = parseHTML(readFileSync(new URL('../app/index.html', import.meta.url), 'utf8'));
+  const { exports: i18n } = loadI18n();
+  const choices = [...document.querySelectorAll('#glasses-scene button')];
+  const state = mirror.emptyMirror();
+  const saved = new Map();
+  const timers = [];
+  const phoneText = [];
+  const settingsText = [];
+  function attachCanvas(id, draws) {
+    const ctx = new Proxy({
+      measureText: text => ({ width: text.length * 10 }),
+      fillText: text => draws.push(text),
+    }, { get: (target, name) => target[name] ?? (() => {}) });
+    document.getElementById(id).getContext = () => ctx;
+  }
+  attachCanvas('glasses-canvas', phoneText);
+  attachCanvas('glasses-settings-canvas', settingsText);
+  const s = strip.createGlassesStrip({ state, sceneUrl, doc: document, label: i18n.t,
+    load: async key => saved.get(key) ?? '', save: async (key, value) => saved.set(key, value),
+    timers: { setTimeout: fn => timers.push(fn) } });
+  await s.start();
+  const tags = ['sceneOffice', 'sceneCafe', 'sceneStreet', 'sceneDark'];
+  assert.deepEqual(choices.map(button => button.dataset.scene), ['office', 'cafe', 'street', 'plain']);
+  assert.deepEqual(choices.map(button => button.querySelector('[data-i18n]').getAttribute('data-i18n')), tags);
+  assert.ok(choices.every(button => button.querySelector('.lens-view[aria-hidden="true"]')));
+  for (const lang of i18n.LANGS) {
+    i18n.setLang(lang);
+    assert.ok(tags.every(tag => i18n.t(tag).trim()), `four usable labels for ${lang}`);
+  }
+  const lens = document.getElementById('glasses-settings-lens');
+  const module = document.getElementById('glasses-strip');
+  for (const button of choices) {
+    button.click();
+    const value = button.dataset.scene;
+    assert.equal(saved.get(strip.GLASSES_SCENE_KEY), value);
+    assert.deepEqual(choices.filter(choice => choice.getAttribute('aria-pressed') === 'true'), [button]);
+    for (const element of [button, lens, module]) {
+      assert.equal(element.dataset.scene, value);
+      assert.equal(element.style.getPropertyValue('--scrim'), String(scenes[value].scrim));
+      assert.equal(element.style.getPropertyValue('--scene-image'), scenes[value].file ? `url("${scenes[value].file}")` : '');
+    }
+  }
+  assert.equal(lens.classList.contains('scene-sample'), true, 'a sample appears before the glasses send a page');
+  mirror.applyPage(state, { textObject: [{ containerID: 1, width: 576, height: 288, content: 'Live screen' }] });
+  s.changed();
+  timers.shift()();
+  assert.deepEqual(settingsText, ['Live screen']);
+  assert.deepEqual(phoneText, settingsText);
+  assert.equal(lens.classList.contains('scene-sample'), false);
+  await s.setOn(false);
+  mirror.applyText(state, { containerID: 1, content: 'New screen' });
+  s.changed();
+  timers.shift()();
+  assert.equal(module.hidden, true);
+  assert.deepEqual(phoneText, ['Live screen']);
+  assert.deepEqual(settingsText, ['Live screen', 'New screen']);
 });
 
 test('native Reader titles and padded labels occupy separate columns on the same rows', () => {

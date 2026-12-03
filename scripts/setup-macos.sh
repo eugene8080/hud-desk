@@ -153,7 +153,7 @@ if node_ready; then
 fi
 
 confirm "Install HUD Desk dependencies and its login LaunchAgent?"
-step "Install bridge dependencies (npm ci)" npm ci
+step "Install bridge dependencies (npm ci --omit=dev)" npm ci --omit=dev
 step "Install app dependencies (npm ci --prefix app)" npm ci --prefix app
 step "Build the app (npm --prefix app run build)" npm --prefix app run build
 

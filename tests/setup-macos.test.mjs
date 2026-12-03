@@ -59,6 +59,7 @@ esac`);
   const dry = run({ TCP: { 8443: { TCPForward: '127.0.0.1:9000' } } });
   assert.equal(dry.status, 0, dry.stderr);
   assert.match(dry.stdout, /--https=8444/);
+  assert.match(dry.stdout, /npm ci --omit=dev/);
   assert.match(dry.stdout, /npm ci --prefix app/);
   assert.match(dry.stdout, /offer Gmail, Yahoo, iCloud, AOL, Fastmail, other IMAP or skip/);
   assert.match(dry.stdout, /npm run pair/);
@@ -100,8 +101,9 @@ esac`);
   assert.deepEqual(JSON.parse(readFileSync(configPath, 'utf8')), {
     publicOrigin: `https://${host}:8444`, localAgents: { enabled: false },
   });
-  assert.match(readFileSync(join(root, mutations), 'utf8'),
-    /npm run mail:connect -- --provider yahoo --account work\r?\nstart bridge\r?\nnpm run pair/);
+  const commands = readFileSync(join(root, mutations), 'utf8');
+  assert.match(commands, /^npm ci --omit=dev\r?\nnpm ci --prefix app/m);
+  assert.match(commands, /npm run mail:connect -- --provider yahoo --account work\r?\nstart bridge\r?\nnpm run pair/);
 });
 
 test('macOS setup config updater preserves unrelated fields and is idempotent', t => {

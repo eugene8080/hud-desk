@@ -35,12 +35,10 @@ import { createTheme, THEME_KEY } from './theme';
 import { DEMO_CODE, enterDemo, isDemoCode, leaveDemo, preferenceStore, readSlot, type PairingStore } from './demo-mode';
 import { emptyMirror, isBlank, mirrorBridge } from './glasses-mirror';
 import { createGlassesStrip, type Scene } from './glasses-strip';
+import { sceneUrl } from './scene-assets';
 import { canvasPng, drawGlassesShot, shotName, type ShotCanvas } from './glasses-shot';
 import { PRIVATE_MODULES, SHARE_FOOTER_KEY } from './share';
 import { chatShareError, chatShareGlassesReview, chatShareMessage } from './chat-share';
-import officeScene from './scenes/office.svg';
-import cafeScene from './scenes/cafe.svg';
-import streetScene from './scenes/street.svg';
 import { syncPickRows } from './pick-rows';
 import { FINE_FONTS, FINE_TILES, fineMenuLabel, fineLabel, compareSampleStart, NATIVE_SIZE, fitMarkdownTables, pixelTableFit, nativeTableFit, type TableFit, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, type FindMark, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, fineListLayout, fineListBase, fineListTiles, type FineList, type UsagePage, inkByte, nativeTextColor, parseInk, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
 import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, moduleLabel, rangeLabel, offeredModules, nextModule, MENU_HEAD, MENU_COUNT, MENU_LEFT, MENU_RIGHT, MENU_CURSOR, MENU_DOTS, sessionAgentLabel, sessionAgentFit, originAgentLabel, menuNativeText, menuCursorText, nativeRight, glassWidth, compactSessionTitle, compactRow, type GlassModule, type ModulePosition, type SessionColumns } from './session-list';
@@ -5705,11 +5703,10 @@ function onEvent(e: EvenHubEvent) {
 
 const $ = (id: string) => document.getElementById(id) as HTMLInputElement;
 
-// Share what my glasses see (2026-12-01; glasses-shot.ts): the strip's scene pictures, loaded once each.
-const SCENE_URLS: Partial<Record<Scene, string>> = { office: officeScene, cafe: cafeScene, street: streetScene };
+// Share what my glasses see (glasses-shot.ts): use the preview's scene pictures, loaded once each.
 const sceneImages = new Map<Scene, Promise<HTMLImageElement | null>>();
 function sceneImage(scene: Scene): Promise<HTMLImageElement | null> {
-  const url = SCENE_URLS[scene];
+  const url = sceneUrl(scene);
   if (!url) return Promise.resolve(null);
   let image = sceneImages.get(scene);
   if (!image) {
@@ -6046,6 +6043,7 @@ async function main() {
   });
   void theme.start().catch(e => diag((e as Error).message));
   strip = createGlassesStrip({
+    sceneUrl,
     state: glassesState,
     load: key => prefs.get(key),
     save: (key, value) => prefs.set(key, value),
