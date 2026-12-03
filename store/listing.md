@@ -285,7 +285,8 @@ spinner on its L frame, and the GitHub README.
   build's own changelog is its 1.0.145 beta note. Public stays 1.0.36 until approval.
 - 2026-12-03: public submission prepared: v1.0.171 (the 1.0.170 app with a 'new since 1.0.145' upload note, the
   portal's public what's new) selected under Publish to hub; listing fields unchanged; the generated privacy PDF
-  kept (2026-11-27 ruling). Submit for review: Eugene's click.
+  kept (2026-11-27 ruling). Eugene submitted it the same day (CLI: 1.0.171 In Review); his last edit: the
+  description's second sentence 'is a super app that puts five apps on G2' (store/description.txt).
 - 2026-12-02: Eugene set the tagline 'Code Email Message Read AI. Heads up, Hands free.', the teaser description
   (store/description.txt, 1,344 characters, links the website) and tags claude, codex, email, chat, message in the
   portal for the next beta submission (his screenshot of the portal page, v1.0.156 published to beta).

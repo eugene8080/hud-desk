@@ -16,6 +16,10 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC PUBLIC REVIEW SUBMITTED: Eugene: "submitted 171". `evenhub ls`: 1.0.171 In Review. Public stays 1.0.145
+until Even Hub approves; then publish GitHub release v1.0.171 with the uploaded .ehpk and update README and
+store/features.md 'Public:'. The coordinator's portal tab was closed.
+
 2026-12-03 UTC Eugene changed the store description's second sentence in the portal to "HUD Desk (formerly Orca
 Glass) is a super app that puts five apps on G2: Coding, Email, Messaging, Reader and AI Chat, powered by your own
 Windows PC or Mac." Synced into store/description.txt and the features.md description block.
