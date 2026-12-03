@@ -34,7 +34,12 @@ Rule for every agent: each beta release updates this file in the release commit:
   brackets mark it as a button). Click cycles; the title "HUD Desk <version>" sits in the centre and the module's count on the right.
   The app reopens in the last module. A module opened before shows its last rows at once and
   refreshes in place.
-- Phone page (in the Even app): the same module switch, linked both ways with row 0.
+- Phone page (in the Even app): a bar pinned to the foot of every page with the modules (Coding, Email,
+  Messaging, Reader, AI Chat; those the bridge offers) and Settings. A module button shows that module's
+  cards and switches the glasses to it, linked both ways with row 0; Settings changes nothing on the
+  glasses. The connection to the PC is the first card in Settings; the app opens there while the phone is
+  not paired, and Settings carries a red dot while the PC is not connected. Coding's Filters, Email's
+  Mailbox and Reader's Add to Reader cards collapse (closed by default, remembered on the phone).
 - Reader shared by every module: nine text rows, whole-page swipes with `Pg X/Y` in the status row,
   hanging indents on wrapped lines, one Font list (Native ~10x27; single-pixel proportional pixel
   fonts that wrap by pixel width like Native text: Galmuri14, Helvetica 17 and Cronyx 17, and on
@@ -178,7 +183,7 @@ Rule for every agent: each beta release updates this file in the release commit:
 
 ### Reader (documents; on unless bridge/config.local.json has reader.enabled false)
 
-- Add documents by pasting a link or text on the phone page (Reader card), or by dropping PDF, .txt
+- Add documents by pasting a link or text on the phone page (Add to Reader, below Documents), or by dropping PDF, .txt
   and .md files in the PC folder the bridge watches (default Documents\HUD Desk Reader; reader.folder
   overrides). The bridge never writes there; Delete moves a folder file to the Recycle Bin (1.0.127).
 - Web pages keep only the article (Mozilla Readability); a paywalled or missing page falls back to a
@@ -347,8 +352,10 @@ Rule for every agent: each beta release updates this file in the release commit:
   "Keep the phone awake for the keyboard", on by default). The keyboard hint and the Settings card say
   how the screen is kept on: wake lock, video, or not available. Locking the phone with its power
   button still stops the keys: Android gives a locked phone's keys to its lock screen, not to an app,
-  and no app can show over the lock screen.
-- Black screen (a floating button while the keyboard is in use, and in Settings > Bluetooth keyboard):
+  and no app can show over the lock screen. After the unlock the phone page says "Tap anywhere to
+  reconnect the keyboard": the first tap anywhere gives the keys back (as the keyboard button does).
+- Black screen (a button in the header beside the keyboard button while the keyboard is in use, and in
+  Settings > Bluetooth keyboard):
   the phone page turns black (an OLED screen is then nearly off) and ignores touches, for the pocket.
   Keys still drive the glasses, Esc included. Hold one finger still for 1 s to leave.
 - Find and search on the Coding, Email, Messaging, Reader and AI Chat lists: Ctrl+F shows the query in

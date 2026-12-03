@@ -47,7 +47,7 @@ export const fr: Record<Key, string> = {
   badCode: 'Code d\'appairage non valide. Saisissez une ligne commençant par eho1. ou eho2.',
   pageIntro: 'Lisez les sessions d\'agents de votre PC et répondez-y depuis les G2. Lancez de nouvelles sessions Codex avec <a href="https://github.com/stablyai/orca">Orca</a>. <b>Configuration requise sur votre PC.</b>',
   setupTitle: 'Premiers pas sur votre PC',
-  setupSteps: '<li>Installez Claude Code, Codex CLI ou Orca sur votre PC</li><li>Demandez à Codex de « configurer HUD Desk » (skill : <a href="https://github.com/eugene8080/hud-desk">github.com/eugene8080/hud-desk</a>)</li><li>Dans Accueil, touchez la barre de connexion, collez le code d\'appairage obtenu et enregistrez</li>',
+  setupSteps: '<li>Installez Claude Code, Codex CLI ou Orca sur votre PC</li><li>Demandez à Codex de « configurer HUD Desk » (skill : <a href="https://github.com/eugene8080/hud-desk">github.com/eugene8080/hud-desk</a>)</li><li>Dans Réglages, touchez la barre de connexion, collez le code d\'appairage obtenu et enregistrez</li>',
   opsTitle: 'Gestes sur les lunettes',
   opsList: '<li>Conversation : maintenez pour parler directement ; relâchez pour vérifier. Appuyez pour envoyer ou appuyez deux fois pour annuler. Aucun menu Répondre n\'est nécessaire. Appuyez deux fois pendant l\'enregistrement pour annuler.</li><li>Un appui simple dans une conversation ne fait rien. Appuyez deux fois pour revenir aux sessions.</li><li>Faites défiler le bloc de texte normalement.</li><li>Le défilement suspend les mises à jour. Revenez à la liste des sessions et rouvrez la session pour reprendre.</li>',
   codeLabel: 'Code d\'appairage (lancez <code>npm run pair</code> sur votre PC)',
@@ -288,7 +288,6 @@ export const fr: Record<Key, string> = {
   resetAbsolute: 'Temps restant',
   resetUnavailable: 'Heure de reset inconnue',
   // Phone page.
-  tabHome: 'Accueil',
   tabSettings: 'Réglages',
   appearanceTitle: 'Apparence',
   themeLight: 'Clair',
@@ -628,7 +627,7 @@ export const fr: Record<Key, string> = {
   inkDimmer: 'Plus sombre',
   inkBrighter: 'Plus clair',
   glassesPreviewTitle: 'Aperçu des lunettes',
-  glassesPreviewShow: 'Afficher les lunettes sur Accueil',
+  glassesPreviewShow: 'Afficher les lunettes sur les pages des modules',
   glassesPreviewScene: 'Décor',
   sceneOffice: 'Bureau',
   sceneCafe: 'Café',
@@ -751,4 +750,5 @@ export const fr: Record<Key, string> = {
   blackScreen: 'Écran noir',
   blackScreenHint: 'Les touches marchent toujours. Maintenez 1 s pour sortir.',
   blackScreenNote: 'Écran noir : le téléphone n’affiche que du noir (un écran OLED est alors presque éteint) et ignore les touchers, pour la poche. Les touches vont toujours aux lunettes. Pour sortir, gardez un doigt immobile 1 s.',
+  keyReconnect: 'Touchez n’importe où pour reconnecter le clavier',
 };

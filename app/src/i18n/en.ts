@@ -43,7 +43,7 @@ export const en = {
   badCode: 'Invalid pairing code. Use one line starting with eho1. or eho2.',
   pageIntro: 'Read and reply to agent sessions on your PC from G2. Start new Codex sessions with <a href="https://github.com/stablyai/orca">Orca</a>. <b>Setup on your PC is required.</b>',
   setupTitle: 'Getting started on your PC',
-  setupSteps: '<li>Install Claude Code, Codex CLI or Orca on your PC</li><li>Ask Codex to "set up HUD Desk" (skill: <a href="https://github.com/eugene8080/hud-desk">github.com/eugene8080/hud-desk</a>)</li><li>On Home, tap the connection bar, paste the pairing code it gives you and save</li>',
+  setupSteps: '<li>Install Claude Code, Codex CLI or Orca on your PC</li><li>Ask Codex to "set up HUD Desk" (skill: <a href="https://github.com/eugene8080/hud-desk">github.com/eugene8080/hud-desk</a>)</li><li>In Settings, tap the connection bar, paste the pairing code it gives you and save</li>',
   opsTitle: 'Gestures on the glasses',
   opsList: '<li>Conversation: hold to talk directly; release to review. Click to send or double-click to cancel. No Reply menu is required. Double-click while recording to cancel.</li><li>Single click in a conversation does nothing. Double-click to return to sessions.</li><li>Scroll naturally within the text block.</li><li>Scrolling pauses updates. Return to the session list and reopen the session to resume.</li>',
   codeLabel: 'Pairing code (run <code>npm run pair</code> on your PC)',
@@ -293,7 +293,6 @@ export const en = {
   resetAbsolute: 'Absolute time',
   resetUnavailable: 'Reset time unavailable',
   // Phone page.
-  tabHome: 'Home',
   tabSettings: 'Settings',
   // Appearance card (Settings, 2026-12-01): Light, Dark or System; System follows the phone.
   appearanceTitle: 'Appearance',
@@ -638,7 +637,7 @@ export const en = {
   inkDimmer: 'Dimmer',
   inkBrighter: 'Brighter',
   glassesPreviewTitle: 'Glasses preview',
-  glassesPreviewShow: 'Show the glasses on Home',
+  glassesPreviewShow: 'Show the glasses on the module pages',
   glassesPreviewScene: 'Scene',
   sceneOffice: 'Office',
   sceneCafe: 'Cafe',
@@ -754,7 +753,7 @@ export const en = {
   // The Coding list's long-press menu row ('Sort: Agent activity'; 210 px and 32 bytes at most).
   sortActivityMenu: 'Agent activity',
   // Keyboard keep-awake and black screen (2026-12-02; app/src/key-awake.ts, app/src/black-cover.ts):
-  // Settings > Bluetooth keyboard, the keyboard hint's second line, the floating Black screen button.
+  // Settings > Bluetooth keyboard, the keyboard hint's second line, the header's Black screen button.
   keyboardTitle: 'Bluetooth keyboard',
   keyAwakeLabel: 'Keep the phone awake for the keyboard',
   keyAwakeOff: 'Off: the screen turns off as usual.',
@@ -766,6 +765,8 @@ export const en = {
   blackScreen: 'Black screen',
   blackScreenHint: 'Keys still work. Hold 1 s to leave.',
   blackScreenNote: 'Black screen: the phone shows only black (an OLED screen is then nearly off) and ignores touches, for the pocket. Keys still go to the glasses. Hold one finger still for 1 s to leave.',
+  // After an unlock (2026-12-03): the first tap anywhere gives the keys back to the page.
+  keyReconnect: 'Tap anywhere to reconnect the keyboard',
 };
 
 export type Key = keyof typeof en;

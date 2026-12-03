@@ -260,6 +260,8 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     // The page hidden (screen off, phone locked, Even app in the background) or shown again.
     visibility: async state => { pageDocument.visibilityState = state; documentListeners.get('visibilitychange')?.(); await flush(); },
     blur: () => { windowListeners.get('blur')?.(); },
+    // A tap on the phone page: the document's click listener (main.ts listens in the capture phase), target a stub.
+    tapPage: async (target = { tagName: 'DIV' }) => { documentListeners.get('click')?.({ type: 'click', target }); await flush(); },
     // Bluetooth keyboard on the phone: target defaults to the page body (no text box focused).
     key: async (key, extra = {}) => { windowListeners.get('keydown')?.({ key, target: { tagName: 'BODY' }, preventDefault() {}, ...extra }); await flush(); },
     keyup: async (key, extra = {}) => { windowListeners.get('keyup')?.({ key, target: { tagName: 'BODY' }, preventDefault() {}, ...extra }); await flush(); },
@@ -3338,19 +3340,19 @@ test('phone keyboard keeps the screen on: a key holds a wake lock, the hint and 
   }
 });
 
-test('phone Black screen: the floating button shows while the keyboard is in use; keys still drive the glasses under the cover; a 1 s hold leaves it', async () => {
+test('phone Black screen: the header button shows while the keyboard is in use; keys still drive the glasses under the cover; a 1 s hold leaves it', async () => {
   const h = await harness(3);
   const fab = h.elements.get('black-screen');
   const cover = h.elements.get('black-cover');
   const coverHint = h.elements.get('black-cover-hint');
-  assert.equal(fab.hidden, true, 'no floating button before the keyboard is used');
+  assert.equal(fab.hidden, true, 'no Black screen button before the keyboard is used');
   await h.key('j');
   assert.equal(fab.hidden, false, 'shown once keys arrive');
   const start = cursorRow(h);
   fab.listeners.click();
   assert.equal(cover.hidden, false, 'the cover opens');
   assert.equal(coverHint.hidden, false, 'its hint shows');
-  assert.equal(fab.hidden, true, 'the floating button is not drawn over its own cover');
+  assert.equal(fab.hidden, true, 'the button is not shown over its own cover');
   // Keys keep driving the glasses, Esc included; none closes the cover.
   await h.key('j');
   assert.equal(cursorRow(h), start + 1, 'j moved the glasses cursor under the cover');
@@ -3375,16 +3377,78 @@ test('phone Black screen: the floating button shows while the keyboard is in use
   h.timeouts.delete(hold[0]);
   hold[1].fn();
   assert.equal(cover.hidden, true, 'held 1 s: the cover closes');
-  assert.equal(fab.hidden, false, 'the floating button is back while keys work');
+  assert.equal(fab.hidden, false, 'the button is back while keys work');
   // Settings has the same button. The page hidden (the phone locked) closes the cover: whoever unlocks the
   // phone sees the page, not a black screen.
   h.elements.get('black-screen-settings').listeners.click();
   assert.equal(cover.hidden, false);
   await h.visibility('hidden');
   assert.equal(cover.hidden, true);
-  assert.equal(fab.hidden, true, 'keys stopped: no floating button');
+  assert.equal(fab.hidden, true, 'keys stopped: no Black screen button');
   await h.visibility('visible');
   assert.equal(cover.hidden, true);
+});
+
+// After an unlock (Eugene, 2026-12-03, on 1.0.160: "HUD desk not get the BT keyboard back, I have to presss the keyboard
+// again"): Android gives the keys back to the WebView only after a touch on it, so the page asks for one tap anywhere and
+// that tap does what the keyboard button does.
+test('phone keyboard after an unlock: "Tap anywhere to reconnect the keyboard", and the first tap anywhere is the keyboard button', async () => {
+  const lock = fakeWakeLock();
+  const h = await moduleHarness({ navigator: lock.navigator });
+  // The stub page makes an element on its first lookup (hidden false), so the banner shows only where main.ts set it.
+  const shown = () => h.elements.get('key-reconnect')?.hidden === false;
+  const button = h.elements.get('key-focus');
+  const black = h.elements.get('black-screen');
+  // Keys never used: locking and unlocking shows nothing.
+  await h.visibility('hidden');
+  await h.visibility('visible');
+  assert.equal(shown(), false, 'no banner when the keyboard was not in use');
+  await h.tapPage();
+  assert.equal(button.className, 'tab key', 'a tap without the banner changes nothing');
+  // Keys in use, then the power button: the window blurs first, then the page is hidden.
+  await h.key('j');
+  assert.equal(button.className, 'tab key on');
+  assert.equal(black.hidden, false, 'Black screen in the header while keys arrive');
+  h.blur();
+  await h.visibility('hidden');
+  assert.equal(button.className, 'tab key');
+  assert.equal(black.hidden, true);
+  assert.equal(shown(), false, 'nothing shows while the page is hidden');
+  await h.visibility('visible');
+  assert.equal(shown(), true, 'shown again: the banner asks for a tap');
+  assert.equal(button.className, 'tab key', 'the keys are not back yet');
+  // The first tap anywhere (here on a card): what the keyboard button does (armed, the hint, the screen held).
+  const requests = lock.requests.length;
+  await h.tapPage({ tagName: 'SECTION', id: 'sessions-card' });
+  assert.equal(shown(), false, 'the banner goes');
+  assert.equal(button.title, 'BT keyboard on: press any key');
+  assert.equal(h.elements.get('key-hint').hidden, false);
+  assert.equal(black.hidden, false, 'armed: Black screen is back in the header');
+  assert.ok(lock.requests.length > requests || lock.sentinels.some(s => !s.released), 'the screen is held again');
+  await h.key('k');
+  assert.equal(button.className, 'tab key on');
+  // A second tap does nothing more: the banner is gone and its job done.
+  await h.tapPage();
+  assert.equal(button.className, 'tab key on');
+  // Hidden without a blur first (the Even app sent to the background): the same.
+  await h.visibility('hidden');
+  await h.visibility('visible');
+  assert.equal(shown(), true);
+  // Keys that come back by themselves (the Even app gave the WebView the focus): the banner goes without a tap.
+  await h.key('j');
+  assert.equal(shown(), false);
+  assert.equal(button.className, 'tab key on');
+  // The keyboard button itself as the first tap: the same result, once.
+  await h.visibility('hidden');
+  await h.visibility('visible');
+  assert.equal(shown(), true);
+  await h.tapPage({ tagName: 'BUTTON', id: 'key-focus' });
+  button.listeners.click();
+  assert.equal(shown(), false);
+  assert.equal(button.title, 'BT keyboard on: press any key');
+  // The banner's words in all nine languages.
+  for (const lang of i18nExports.LANGS) assert.ok(i18nExports.dictionaryFor(lang).keyReconnect, lang);
+  assert.equal(i18nExports.dictionaryFor('en').keyReconnect, 'Tap anywhere to reconnect the keyboard');
 });
 
 test('IDE keys: Ctrl+P quick-opens a session by typed words; Ctrl+Shift+P runs a command', async () => {

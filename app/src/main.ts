@@ -5256,9 +5256,19 @@ let keyHintTimer: ReturnType<typeof setTimeout> | undefined; // set while the wo
 // Keeping the screen on while the keyboard is in use (Eugene, 2026-12-02: the keys stopped the moment the
 // phone's screen went off; app/src/key-awake.ts says why only a screen kept on helps). Every key and the
 // keyboard button's press hold the screen; the hint's second line and Settings > Bluetooth keyboard show how
-// (wake lock, video, or not available). The black cover (app/src/black-cover.ts) is opened by the floating
+// (wake lock, video, or not available). The black cover (app/src/black-cover.ts) is opened by the header's
 // Black screen button, shown while the keyboard is in use, and by the button in Settings.
 let awakeStatus: AwakeStatus = 'idle';
+// After an unlock (Eugene, 2026-12-03, on 1.0.160: "HUD desk not get the BT keyboard back, I have to presss the
+// keyboard again"). Android sends a key to the native view that has the focus. After the lock screen that is no
+// longer the Even app's WebView, and the page's own focus() (ensureKeyFocus) only asks; a touch on the WebView
+// gives it the focus back (Android focuses a touched view that can take focus in touch mode; the keyboard
+// button's press works only because it is such a touch: its handler calls nothing native). So when keys were
+// in use (the button armed or green) as the page lost them (window blur, or the page hidden), the page shows
+// 'Tap anywhere to reconnect the keyboard' when it is visible again, and the first tap anywhere does what the
+// keyboard button does (reconnectTap); a tap on a control still does that control's job too.
+let keysLost = false;
+let reconnecting = false;
 const pageTimers = {
   setTimeout: (fn: () => void, ms: number): unknown => setTimeout(fn, ms),
   clearTimeout: (id: unknown) => clearTimeout(id as ReturnType<typeof setTimeout>),
@@ -5273,9 +5283,41 @@ const awake = createKeyAwake({
   log: line => diag(line),
 });
 let cover: ReturnType<typeof createBlackCover> | undefined;
-// A key arrived: the button turns green and the screen is held (again) for KEY_AWAKE_IDLE_MS.
+// A key arrived: the button turns green and the screen is held (again) for KEY_AWAKE_IDLE_MS. Keys arrive, so
+// no reconnect is needed (the Even app may give the focus back by itself).
 function keyArrived() {
+  keysBack();
   setKeyState('working');
+  awake.keyUsed();
+}
+// The window lost the keys (blur) or the page was hidden: off, and remembered when keys were in use.
+function loseKeys() {
+  if (keyState !== 'off') keysLost = true;
+  setKeyState('off');
+}
+function keysBack() {
+  keysLost = false;
+  showReconnect(false);
+}
+function showReconnect(on: boolean) {
+  reconnecting = on;
+  const banner = document.getElementById('key-reconnect');
+  if (banner) banner.hidden = !on;
+}
+// The first tap anywhere while the banner shows (a capture listener on the document, so it runs before the
+// tapped control's own click): what the keyboard button does. The tap itself gave the WebView the keys back;
+// here the DOM focus leaves a tapped button (Enter and Space then reach the glasses, as after the keyboard
+// button), a tapped text box keeps it (ensureKeyFocus leaves text boxes alone), the button turns armed and the
+// screen is held. The control's own click still follows.
+function reconnectTap(ev: Event) {
+  if (!reconnecting) return;
+  const target = ev.target as { tagName?: string; id?: string } | null;
+  diag(`Keyboard: reconnected by a tap${target?.id ? ` on #${target.id}` : target?.tagName ? ` on ${target.tagName.toLowerCase()}` : ''}`);
+  const active = document.activeElement as HTMLElement | null;
+  if (active?.tagName === 'BUTTON') active.blur?.();
+  ensureKeyFocus();
+  keysBack();
+  setKeyState('armed');
   awake.keyUsed();
 }
 // Settings > Bluetooth keyboard: the switch and the method in use now.
@@ -5308,9 +5350,13 @@ function showKeyFocus() {
   button.setAttribute?.('data-state', keyState);
   button.setAttribute?.('aria-label', text); // the visible label is an icon (and a word where it fits)
   button.title = text;
-  // The floating Black screen button: while the keyboard is in use, and not over its own cover.
-  const fab = document.getElementById('black-screen');
-  if (fab) fab.hidden = keyState === 'off' || !!cover?.isOpen();
+  // The header's Black screen button: while the keyboard is in use, and not over its own cover. The header row
+  // is fitted again when it shows or hides (its word shows where the row has room).
+  const black = document.getElementById('black-screen');
+  if (black) {
+    const hidden = keyState === 'off' || !!cover?.isOpen();
+    if (black.hidden !== hidden) { black.hidden = hidden; layoutHeader(); }
+  }
   const hint = document.getElementById('key-hint');
   if (!hint) return;
   const shown = keyState === 'armed' || (keyState === 'working' && keyHintTimer !== undefined);
@@ -5330,6 +5376,7 @@ function pressKeyButton() {
   (document.activeElement as HTMLElement | null)?.blur?.();
   ensureKeyFocus();
   diag('Keyboard: button pressed');
+  keysBack();
   setKeyState('armed');
   awake.keyUsed();
 }
@@ -5506,9 +5553,10 @@ let demoBusy = false;
 const glassesState = emptyMirror();
 let strip: ReturnType<typeof createGlassesStrip> | undefined;
 // Phone-only choices the phone page reads synchronously (loaded once at start).
-// 'phone-closed' (2026-12-01): the collapsible Home cards closed on this phone.
+// 'phone-closed' (2026-12-01): the collapsible module-page cards closed on this phone.
+// 'phone-open' (2026-12-03): the closed-by-default cards (Filters, Mailbox, Add to Reader) opened on this phone.
 // 'phone-share-footer' (2026-12-01): the HUD Desk line on shared documents (share.ts; 'off' leaves it off).
-const PHONE_PREF_KEYS = ['phone-ai-open', 'phone-closed', SHARE_FOOTER_KEY] as const;
+const PHONE_PREF_KEYS = ['phone-ai-open', 'phone-closed', 'phone-open', SHARE_FOOTER_KEY] as const;
 const phonePrefs = new Map<string, string>();
 let demoNote: 'demoKept' | 'demoNoSlot' | null = null;
 
@@ -6187,15 +6235,19 @@ async function main() {
   window.addEventListener('pageshow', ensureKeyFocus);
   // A focus event alone does not prove that keys arrive (1.0.83 on G2), so it leaves the label as is.
   window.addEventListener('focus', ensureKeyFocus);
-  window.addEventListener('blur', () => setKeyState('off'));
+  window.addEventListener('blur', loseKeys);
+  // Capture: runs before the tapped control's own click (reconnectTap).
+  document.addEventListener?.('click', reconnectTap, true);
   document.addEventListener?.('visibilitychange', () => {
     const visible = document.visibilityState === 'visible';
     // Shown again (the phone unlocked): the page takes the focus (ensureKeyFocus) and asks for the screen
-    // again. Whether keys then arrive without a tap is up to the Even app: Android sends keys to the native
-    // view that has the focus, and a page's focus() only asks the app for it. The green button shows it.
-    if (visible) ensureKeyFocus();
-    else {
-      setKeyState('off'); // the phone locked or the Even app in the background: no keys reach the page
+    // again. Keys come back only if the Even app gives the WebView the focus; when they were in use, the banner
+    // asks for a tap anywhere (a touch gives the focus back). A key that arrives first hides it.
+    if (visible) {
+      ensureKeyFocus();
+      if (keysLost) { showReconnect(true); diag('Keyboard: tap to reconnect (shown again after keys were in use)'); }
+    } else {
+      loseKeys(); // the phone locked or the Even app in the background: no keys reach the page
       cover?.close(); // whoever comes back to the phone sees the page, not a black screen
     }
     awake.visibilityChanged(visible);
