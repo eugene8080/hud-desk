@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-02. Current beta: **1.0.159**. Public: **1.0.145**.
+Updated: 2026-12-02. Current beta: **1.0.160**. Public: **1.0.145**.
 
 Open this file when you update a release in Even Hub:
 
@@ -308,6 +308,10 @@ Rule for every agent: each beta release updates this file in the release commit:
   one event, which opens a review page (click adds it once, double-click cancels; the phone has Add /
   Cancel); only calendars you own take new events. Phone Settings > Calendars chooses the calendars,
   the default calendar and 'Calendar on in new AI chats'. One-time 'npm run calendar:connect' on the PC.
+  1.0.160: the Bluetooth keyboard keeps the phone's screen on while keys arrive (until 10 minutes after
+  the last key; Settings > Bluetooth keyboard switch, on by default; the hint shows wake lock, video or
+  not available), and a Black screen for the pocket (touches ignored, hold 1 s to leave, keys still
+  drive the glasses). A lock with the power button still stops the keys (Android's rule).
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -439,5 +443,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Mensajes (Beeper: WhatsApp, Signa
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.159: AI Chat can read your Google Calendar and add events you review first. Choose calendars in phone Settings > Calendars. Needs the updated bridge and a one-time calendar sign-in on the PC.
+1.0.160: The Bluetooth keyboard keeps working when the phone would turn its screen off: the screen stays on while you type. Black screen hides the phone page in a pocket while keys still drive G2.
 <!-- whatsnew:end -->
