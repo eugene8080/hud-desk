@@ -16,6 +16,23 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC beta 1.0.170: worker strip-swipe (418acb6, Codex GPT-6.2-Sol; merged 159ee84 with conflicts in
+CLAUDE.md, main's side kept, TODOS.md and docs/worklog.md, both kept; ctx_6d971881c2cf). Eugene: "on each of the
+preview images, on coding/email, messaging, reader, ai chat. i want to be able to swipe left right to page up and
+down". The module pages' 'On your glasses' strip takes a horizontal swipe: left = next page, right = previous page,
+through the same paths as the keyboard's page keys, on whatever the glasses show; an arrow cue on the strip; 'Swipe
+to turn pages' under it (nine languages); vertical scrolling and taps unchanged. Coordinator read the render (Reader,
+next page). Same release: Eugene's Dark scene (a Gemini-generated neon street, 2800x1536; copy kept as
+.local/scenes-source/plain-gemini-original.jpg); he asked to "make it even darker": 1200x600 cover, blur 3 px, every
+pixel scaled to 0.12 of its linear light (the checker's minimum would be a 0.342 scrim on the undarkened picture;
+this is darker than that), app/src/scenes/plain.webp 13,380 bytes, scrim 0 (the image itself is dark). sharp now
+installed in the main checkout (Eugene: "install sharp"; npm install, package-lock unchanged); `npm run scenes:check`
+confirms office 0.604, cafe 0.522, street 0.546 (the Python values) and plain 0.000. Also: the antigravity-engine
+retire hung in robocopy (default retries on a locked file; stopped), the worktree was removed with an archive of its
+reports only; the retire script now passes /R:1 /W:1. Worker site-hero started (ctx_2c60ba495000, Cursor): Eugene:
+"the 8 scrolling images at the top section's text is not readable". NOT done: bridge restart for 1.0.169 (ask);
+Eugene's phone check of the swipe and the Dark picture; the site hero (worker).
+
 2026-12-03 UTC worker strip-swipe (Codex GPT-6.2-Sol): the phone's live glasses preview turns one page left/right
 on all five module pages and the live Settings preview. A short arrow confirms the turn, and the module caption
 has a swipe hint in nine languages. A touch starts paging after 40 CSS px or a fast 24 px fling. Vertical touches

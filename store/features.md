@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-03. Current beta: **1.0.169**. Public: **1.0.145**.
+Updated: 2026-12-03. Current beta: **1.0.170**. Public: **1.0.145**.
 
 Open this file when you update a release in Even Hub:
 
@@ -361,6 +361,9 @@ Rule for every agent: each beta release updates this file in the release commit:
   Antigravity CLI (`agy`, signed in once on the PC; personal Google accounts), no API key; each answer runs
   in an empty temporary folder with every tool denied except web search when the chat's web switch is on;
   Calendar works as with the other engines; up to 96,000 characters per turn. Needs the updated bridge.
+  1.0.170: swipe the 'On your glasses' preview on a module page left for the next page and right for the
+  previous one, as the keyboard's page keys do on whatever the glasses show (an arrow cue on the strip;
+  'Swipe to turn pages' under it); the Dark scene is a dim neon street at night (13 KB).
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -521,5 +524,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.169: AI Chat can use Google's Gemini through your own Google sign-in with the Antigravity CLI, no API key. Needs the updated bridge and a one-time `agy` sign-in on the PC.
+1.0.170: Swipe the phone's glasses preview left or right to turn pages on the glasses. A new picture for the Dark preview.
 <!-- whatsnew:end -->
