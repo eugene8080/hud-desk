@@ -16,6 +16,11 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC bridge restarted for 1.0.161 with Eugene's approval (npm run bridge:restart: supervisor 42996 ->
+35724, server 37040 -> 62996; loopback healthz 200 after 1.6 s; tailnet healthz ok). Read-only check (counts only):
+capabilities.search = coding, email, chat, reader, ai; GET /api/ai/search?q=the answered 8 rows, each with a snippet.
+NOT done: Eugene's G2 check of find, search and marks; no search of Gmail, Beeper, Reader or Coding from here.
+
 2026-12-03 UTC beta 1.0.161: worker list-find (797bb75, 314d118, 0b3f00c = main 1.0.160 merged in by the worker,
 a1b3ef9; merged a899428; ctx_e47e9f68d0e4). List find: Ctrl+F on the Coding, Email, Messaging, Reader and AI Chat
 lists puts 'Find: <query>|' in row 0 (in place of the version); typing moves the cursor to the first row whose shown
