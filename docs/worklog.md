@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC website updated for the 1.0.165 public submission (worker website-10165, Cursor; task
+task_1b74e31aad1e). site/index.html: Calendar, Ctrl+F/search, Bluetooth keyboard (draft follow, wake lock,
+Black screen, '/', Del, one reply draft), phone redesign (bottom bar, Light/Dark/System, strip, swipe Undo),
+sorts/unread/(You), send-to-chat, guided IMAP; data table adds Google Calendar. Privacy
+(store/privacy-and-terms.md + site/privacy.html via site:privacy): Calendar scopes, window, review-before-add,
+.local tokens, disconnect. README: beta 1.0.165, public 1.0.145. Phone pictures replaced (360x760 dark from
+the official simulator WebView, store-preview data). Three new glasses shots:
+35-search-results, 36-slash-picker, 37-calendar-review (also under store/screenshots/). Renders:
+.local/site-165/renders/site-360.png, site-desktop.png, site-phone-section.png. Tests: site 17 pass;
+store-features 5 pass. NOT done: push/merge (coordinator); Even Hub public submission (Eugene); light phone
+pictures (site shows dark only).
+
 2026-12-03 UTC Eugene's phone and G2 checks: "yes one tap on the screen does bring it back" (1.0.162 reconnect);
 "typing from settings works now, r, c, a, f works from settings too", "pressing the message box bring up reply menu on
 G2", "slash commands work", "coding refresh buttom moved correctly" (1.0.163); "reader: swipe to delete and undo works"
