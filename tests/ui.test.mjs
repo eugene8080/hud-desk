@@ -141,6 +141,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     return elements.get(id);
   };
   // The phone page shown (phone.ts PhonePage): tests set 'settings' (h.phonePage); showModulePage goes 'home'.
+  const pendingDeletes = new Set();
   const phoneState = { page: options.phonePage ?? 'home' };
   const threads = Array.from({ length: count }, (_, i) => ({ handle: `terminal-${i}`, title: `Session ${i}`, agent: 'codex', state: 'unknown' }));
   const pages = [], sends = [], choices = [], timers = new Map(), mic = [], upgrades = [], transcriptions = [], images = [], imageIdles = [];
@@ -246,7 +247,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './phone': { createPhone: deps => { phoneDeps = deps; return { connection: c => phoneCalls.push(['connection', c.state]), load() {}, render: () => phoneCalls.push(['render']), retranslate: () => phoneCalls.push(['retranslate']), refreshLabels() {}, refreshDocs: () => phoneCalls.push(['refreshDocs']),
       renderLists: () => phoneCalls.push(['renderLists']), refreshAiChats: () => phoneCalls.push(['refreshAiChats']),
       showModulePage: () => { const moved = phoneState.page !== 'home'; phoneState.page = 'home'; if (moved) phoneCalls.push(['showModulePage']); return moved; },
-      page: () => phoneState.page }; } },
+      page: () => phoneState.page, commitSwipeDelete() {}, swipeDeleteHides: (list, id) => pendingDeletes.has(list + ':' + id) }; } },
   };
   const source = ts.transpileModule(readFileSync(new URL('../app/src/main.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   vm.runInNewContext(source, {
@@ -262,7 +263,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   await flush();
   const pickRow = async i => { event({ listEvent: { currentSelectItemIndex: i, eventType: 0 } }); await flush(); };
   return { api, bridge, elements, pages, sends, choices, threads, timers, animations, intervalDelays, mic, upgrades, images, transcriptions, imageIdles, flush, phone: () => phoneDeps, phoneCalls, storage: stored, timeouts, exited: () => exited, pickRow,
-    focused: () => focus.id, phoneState,
+    focused: () => focus.id, phoneState, pendingDeletes,
     debounce: async () => { for (const [id, { fn }] of timeouts) { timeouts.delete(id); fn(); } await flush(); },
     menu: async id => { event({ menuItemClickEvent: { itemID: id } }); await flush(); },
     system: async type => { event({ sysEvent: { eventType: type } }); await flush(); },
@@ -1893,6 +1894,84 @@ test('Reader Delete in a document: a hold asks Yes/No with No first; double-clic
   assert.equal(pickerRows(h2)[1], 'Failed: site refused the fetch, no archive copy', 'No goes back to the reason page');
 });
 
+test('Del on Reader asks about the selected row and the open document, with No first', async () => {
+  const docs = readerFixture({ deletes: true });
+  const h = await readerHarness(docs);
+  await h.key('Delete');
+  assert.match(headText(h), /^\[Reader/, 'row 0 offers no delete');
+  await h.key('ArrowDown');
+  await h.key('Delete');
+  assert.deepEqual(pickerRows(h).slice(0, 2), ['Delete this document?', 'Field journal']);
+  assert.equal(pickerRows(h).at(-1), '> No');
+  await h.key('Enter');
+  assert.deepEqual(docs.calls.delete, []);
+  await h.key('Enter');
+  assert.ok(readerOpen(h));
+  await h.key('Delete');
+  assert.equal(pickerRows(h).at(-1), '> No');
+  await h.key('ArrowUp');
+  await h.key('Enter');
+  assert.deepEqual(docs.calls.delete, ['doc-journal']);
+  assert.match(headText(h), /^\[Reader/);
+});
+
+test('Del on AI Chat uses the existing confirmation from the list and an open chat', async () => {
+  const ai = fakeAi([chatRecord({ id: 'trail', title: 'Trail plan', item: null })]);
+  const h = await moduleHarness({ capabilities: aiCaps, storage: { module: 'ai' }, ai: ai.api });
+  await h.key('ArrowDown');
+  await h.key('ArrowDown');
+  await h.key('Delete');
+  assert.deepEqual(pickerRows(h), ['Delete this AI chat?', 'Trail plan', '', '  Yes, delete', '> No']);
+  await h.key('Enter');
+  assert.ok(ai.chats.length);
+  await h.key('Enter');
+  assert.ok(readerOpen(h));
+  await h.key('Delete');
+  assert.equal(pickerRows(h).at(-1), '> No');
+  await h.key('Enter');
+  assert.ok(readerOpen(h), 'No returns to the open chat');
+  await h.key('Delete');
+  await h.key('ArrowUp');
+  await h.key('Enter');
+  assert.deepEqual(ai.calls.filter(call => call[0] === 'delete'), [['delete', 'trail']]);
+  assert.match(headText(h), /^\[AI Chat/);
+});
+
+test('phone swipe hides the same Reader and AI Chat rows on the glasses and Undo restores them', async () => {
+  const docs = readerFixture({ deletes: true });
+  const ai = fakeAi([chatRecord({ id: 'trail', title: 'Trail plan' }), chatRecord({ id: 'camp', title: 'Camp plan' })]);
+  const reader = await readerHarness(docs);
+  const chat = await moduleHarness({ capabilities: aiCaps, storage: { module: 'ai' }, ai: ai.api });
+  for (const [h, list, id, title] of [[reader, 'reader', 'doc-journal', 'Field journal'], [chat, 'ai', 'trail', 'Trail plan']]) {
+    assert.ok(readerRows(h).includes(title));
+    h.pendingDeletes.add(list + ':' + id);
+    h.phone().swipeDeleteChanged(list, true);
+    await h.flush();
+    assert.ok(!readerRows(h).includes(title));
+    h.pendingDeletes.clear();
+    h.phone().swipeDeleteChanged(list, true);
+    await h.flush();
+    assert.ok(readerRows(h).includes(title));
+  }
+  assert.deepEqual(docs.calls.delete, []);
+  assert.equal(ai.chats.length, 2);
+});
+
+test('Del leaves Messaging and Coding lists and open items alone', async () => {
+  for (const h of [await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat' }, chat: chatFixture().chat }),
+    await harness()]) {
+    const before = h.pages.length;
+    await h.key('Delete');
+    assert.equal(h.pages.length, before);
+    await h.key('ArrowDown');
+    await h.key('Enter');
+    const opened = h.pages.length;
+    assert.ok(opened > before);
+    await h.key('Delete');
+    assert.equal(h.pages.length, opened);
+  }
+});
+
 test('Reader Delete from the list: a hold on a row, or Delete in the long-press menu, asks about the document under the cursor', async () => {
   const docs = readerFixture({ deletes: true });
   const h = await readerHarness(docs);
@@ -3050,7 +3129,7 @@ test('Gmail r and a in a mail reader prefill the reply; the send carries the thr
   assert.ok(h.pages.at(-1).textObject.some(c => c.containerName === 'hint'), 'back in the mail reader');
 });
 
-test('Gmail e, #, Shift+U and z act on the thread under the cursor or in the reader', async () => {
+test('Gmail e, #, Del, Shift+U and z act on the thread under the cursor or in the reader', async () => {
   const { fixture, actions } = mailFixture();
   const read = fixture.read;
   fixture.read = async (account, threadId) => { actions.push({ account, threadId, action: 'read' }); return read(account, threadId); };
@@ -3068,6 +3147,11 @@ test('Gmail e, #, Shift+U and z act on the thread under the cursor or in the rea
   await h.key('#');
   assert.equal(actions.at(-1).action, 'trash');
   assert.ok(h.pages.at(-1).textObject.some(c => c.containerName === 'menu-cursor'), 'back on the list');
+  await h.key('Delete');
+  assert.equal(actions.at(-1).action, 'trash');
+  assert.ok(h.pages.at(-1).textObject.some(c => c.containerName === 'menu-cursor'), 'Del has no confirmation');
+  await h.key('z');
+  assert.equal(actions.at(-1).action, 'untrash');
   // s stars without leaving; Shift+U marks unread.
   await h.key('o');
   await h.key('s');

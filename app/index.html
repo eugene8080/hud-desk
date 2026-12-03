@@ -270,7 +270,8 @@
       .note { color: var(--muted); font-size: var(--s1); line-height: 1.45; margin: 8px 0 0; }
 
       /* ---- Reader documents: one row per document, its actions as small buttons --------------------- */
-      #docs-list .doc { padding: 8px 0; border-top: 1px solid var(--line); }
+      #docs-list .doc { padding: 8px 0; }
+      #docs-list .swipe-delete { border-top: 1px solid var(--line); }
       #docs-list .doc-title { overflow-wrap: anywhere; }
       #docs-list .doc-title.unread { font-weight: 650; }
       /* A title is a button that opens the document on the glasses (2026-11-30). */
@@ -279,11 +280,9 @@
       .doc-actions button { margin: 8px 0 0; padding: 0 16px; }
       .doc-actions button.doc-confirm { color: var(--accent-ink); background: var(--accent); font-weight: 600; }
       /* One action row per document (Eugene, 2026-12-01): 'Convert:' and short engine pills, one line at
-         360 px for up to three engines (tests/phone-style.test.mjs); Delete is a trash icon at the right end
-         of the title line. */
+         360 px for up to three engines (tests/phone-style.test.mjs). */
       .doc-head { display: flex; align-items: flex-start; gap: 8px; }
       .doc-head .doc-title { flex: 1 1 auto; min-width: 0; }
-      .doc-head .doc-delete { margin: 0; padding: 0; background: var(--surface); }
       .doc-row { align-items: center; gap: 4px; margin-top: 4px; }
       .doc-row .doc-label { font-size: var(--s1); color: var(--muted); margin-right: 2px; }
       .doc-row .doc-pill { margin: 0; min-height: var(--tap); min-width: var(--tap); padding: 0 6px; font-size: var(--s1); font-weight: 500;
@@ -430,17 +429,28 @@
       #page-settings details + details, #pdf-card + details { border-top: 1px solid var(--line); }
       #page-settings details[open] { padding-bottom: 8px; }
       #page-settings details > p + p, #page-settings details > p + ol, #page-settings details > p + ul { margin-top: 8px; }
-      /* Recent AI chats on the AI Chat page: a row per chat, its engine on the right, a trash icon after it (2026-12-01);
-         Delete asks Yes / No in the row's place. */
-      #ai-recent-list .ai-chat { display: flex; align-items: center; gap: 8px; }
-      #ai-recent-list .ai-chat + .ai-chat { border-top: 1px solid var(--line); }
-      #ai-recent-list .ai-chat > .pick-row { flex: 1 1 auto; min-width: 0; }
+      /* Swipe rows share a fixed red reveal behind the moving card surface. */
+      .swipe-delete { position: relative; overflow: hidden; touch-action: pan-y pinch-zoom; }
+      .swipe-reveal { position: absolute; inset: 0; display: flex; justify-content: flex-end; align-items: center;
+        padding-inline: 16px; background: #bd272c; color: #fff; pointer-events: none; }
+      .swipe-reveal svg { width: 22px; height: 22px; }
+      .swipe-face { position: relative; background: var(--surface); transition: transform 160ms ease-out; }
+      .dragging .swipe-face { transition: none; user-select: none; }
+      @media (prefers-reduced-motion: reduce) { .swipe-face { transition: none; } }
+      .swipe-undo { position: fixed; inset-inline: var(--side);
+        bottom: calc(var(--bar-h) + env(safe-area-inset-bottom, 0px) + 8px); z-index: 16;
+        display: flex; align-items: center; gap: 10px; padding: 4px 8px 4px 12px;
+        background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-ctl);
+        box-shadow: 0 4px 12px #0005; }
+      .swipe-undo span { flex: 1; min-width: 0; overflow: hidden; overflow-wrap: anywhere;
+        display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+      .swipe-undo button { flex: none; width: auto; margin: 0; padding-inline: 12px; }
+      #ai-recent-list .swipe-delete + .swipe-delete { border-top: 1px solid var(--line); }
+      #ai-recent-list .ai-chat > .pick-row { width: 100%; }
       #ai-recent-list .row-v { flex: none; max-width: none; }
       /* The glasses' marks before the title (2026-12-02): '/', '-' or the dot; the title bold while unread. */
       #ai-recent-list .pick-row > .glist-m { margin-right: 4px; }
       #ai-recent-list .pick-row.unread .row-l { font-weight: 650; }
-      #ai-recent-list .ai-chat-confirm { display: block; padding: 8px 0; }
-      #ai-recent-list .ai-chat-title { overflow-wrap: anywhere; }
 
       /* ---- Sharing (2026-12-01): a Reader document's share panel in its row, the glasses picture's sheet, the
          export folder in Settings > Reader. A warning in the warning colour; a saved path as a lens chip. */
@@ -635,7 +645,8 @@
            value from the PC is textContent. -->
       <section class="card" id="docs-card" aria-labelledby="docs-title" hidden>
         <header class="card-h"><h4 id="docs-title" data-i18n="readerListTitle">Documents</h4><button type="button" id="docs-refresh" class="icon-btn" aria-label="Refresh documents" data-i18n-aria="docsRefresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></header>
-        <p class="note" data-i18n="readerOpenNote">Tap a title to read it on the glasses.</p>
+        <p class="note"><span data-i18n="readerOpenNote">Tap a title to read it on the glasses.</span>
+          <span data-i18n="swipeHint">Swipe left to delete.</span></p>
         <div id="docs-list"></div>
         <!-- One status line for the Reader (open, convert, delete, add, upload): in the Documents card, so a closed
              Add to Reader card hides none of it, right above that card. -->
@@ -660,10 +671,11 @@
           <p class="note" id="docs-upload-box" data-i18n="readerUploadNote" hidden>PDF, text or Markdown, up to 50 MB.</p>
         </div>
       </section>
-      <!-- AI Chat (style lab 'Recent chats'): the newest chats; a tap opens one on the glasses, the trash icon deletes
-           one after Yes / No in place (2026-12-01). -->
+      <!-- AI Chat (style lab 'Recent chats'): the newest chats; a tap opens one on the glasses, a swipe left deletes
+           it with Undo (2026-12-03). -->
       <section class="card" id="ai-recent-card" aria-labelledby="ai-recent-title" hidden>
         <h4 id="ai-recent-title" data-i18n="aiRecentTitle">Recent chats</h4>
+        <p class="note" data-i18n="swipeHint">Swipe left to delete.</p>
         <div id="ai-recent-list"></div>
         <p id="ai-recent-status" class="muted" role="status"></p>
         <p class="note" data-i18n="aiRecentNote">Start a chat on the glasses: Ask AI in a document, an email or a chat, or New chat in AI Chat.</p>
@@ -992,6 +1004,10 @@
     <!-- The bottom bar (2026-12-03): phone.ts renders the module buttons (Coding, Email, Messaging, Reader, AI Chat:
          the ones the bridge offers, while connected) before Settings. A module button shows that module's page and
          switches the glasses to it; Settings shows the Settings page and leaves the glasses as they are. -->
+    <div id="swipe-undo" class="swipe-undo" hidden>
+      <span id="swipe-undo-label" role="status"></span>
+      <button id="swipe-undo-button" type="button"></button>
+    </div>
     <nav class="app-bar" id="module-switch" aria-label="Module" data-i18n-aria="moduleSelect">
       <button type="button" id="tab-settings" class="mod" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span data-i18n="tabSettings">Settings</span><span class="bar-dot" id="settings-dot" aria-hidden="true" hidden></span></button>
     </nav>

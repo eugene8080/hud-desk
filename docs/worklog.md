@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC The swipe-delete worktree adds Del to the Reader and AI Chat list rows and open items with Yes/No
+(No selected), and uses Email's existing Trash and z Undo. Messaging and Coding ignore Del. The keys page names
+Del in all nine languages. Phone Reader and Recent chats rows reveal a red trash area on a left swipe. One
+five-second Undo sits above the module bar and hides the affected row on both lists. A second swipe, page hide
+or page close commits the pending request. The app uses the existing bridge endpoints with fetch keepalive.
+Reader hold-to-delete remains on the glasses. The phone rows previously used trash buttons and had no hold
+handler. TypeScript, app build and npm test passed (952 passed, 3 skipped). The official G2 simulator WebView
+at 360 px dark verified touch scrolling, snapback, tap, swipe, Undo and the Del prompt. Simulator demo API
+checks covered timer expiry, a second swipe and simulated page hide. Renders inspected under
+`.local/swipe-delete-renders/`. NOT done: physical phone/G2 or relay shutdown checks, beta upload, bridge restart
+or push. All deletion checks used fixtures or demo data.
+
 2026-12-03 UTC Google project move done (steps 3-4, Eugene ran each command). npm run mail:connect -- --account
 personal and work: the shared HUD Desk client (downloaded to .local/google-oauth-client.json), unverified-app screen,
 no Workspace block on the work account; both tokens now carry oauthClient with oauthClientSource 'hud-desk'. A

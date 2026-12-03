@@ -42,6 +42,7 @@ function phoneModule(document) {
   };
   modules['./phone-calendar'] = load('phone-calendar.ts', { document, navigator: {}, require: name => ({ './api': api, './i18n': i18n,
     './ai-calendar': load('ai-calendar.ts', { require: () => i18n }), './pick-rows': modules['./pick-rows'] })[name] });
+  modules['./swipe-delete'] = load('swipe-delete.ts', {});
   return load('phone.ts', { document, navigator: {}, window: document.defaultView, TextEncoder,
     HTMLInputElement: document.defaultView.HTMLInputElement,
     setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0,

@@ -206,11 +206,13 @@ Rule for every agent: each beta release updates this file in the release commit:
   Recycle Bin only with the last). Claude and Codex conversions go through the proxy set for the
   bridge (reader.cloudProxy, else the proxy in Claude Code's settings), checked before each run; when
   it does not answer, the PDF waits ('proxy not reachable') and is never sent directly.
-- Delete (1.0.127): hold on a document (or on a row of the Reader list), or Delete in the long-press
-  menu, opens a Yes/No screen (No first); on the phone, Delete turns into 'Yes, delete' / 'No'. The
-  document leaves the library on the PC, so the glasses and phone both drop it; a folder file goes to
-  the Recycle Bin. Tapping a title on the phone opens it on the glasses. The Reader list and the phone
-  card re-read every 20 s (3 s while converting) and on Refresh.
+- On the glasses, press Del on a document or its list row to open the Yes/No screen (No first).
+  Holding on the document or row, or choosing Delete from the long-press menu, opens the same screen.
+  On the phone, swipe a row left to reveal a red trash icon. Swipe far enough or fling left to hide
+  the row on both screens. Undo above the module bar brings it back within five seconds. The bridge
+  deletes when that time runs out, when another row is swiped away, or when the phone app is hidden
+  or closed. A folder file goes to the Recycle Bin with its last version. Tap a title to open it on
+  the glasses. The Reader list and phone card refresh every 20 s (3 s while converting) and on Refresh.
 - PDFs from Chat and Email (1.0.128): a PDF attachment shows as '[PDF: name.pdf]'; 'Open PDF in
   Reader' in the long-press menu (a picker when the page has several) downloads it read-only from
   Beeper or the mailbox, converts it and opens it in the Reader; a repeat opens the same document.
@@ -226,14 +228,16 @@ Rule for every agent: each beta release updates this file in the release commit:
 - PDFs: Marker when the PC has it, else the PDF's own text layer (pdf.js); a scanned PDF without
   Marker says so. Per document, on request and after a confirmation page: Claude or Codex through the
   user's own CLI login on the PC (read-only), which sends that PDF to Anthropic or OpenAI.
-- Eight documents a page, newest first, `/` unread and `-` opened, `[kind|when]` on the right; a
-  document opens where it was left, in any font. Long-press: Convert with another engine, Remove
-  from Reader (the file stays). 1.0.119.
+- Eight documents a page, newest first, `/` unread and `-` opened, `[kind|when]` on the right. A
+  document opens where it was left, in any font. The long-press menu can convert it with another engine.
 
 ### AI Chat (1.0.134)
 
 - 'Ask AI…' in the long-press menu of a Reader document, an Email thread and a Messaging conversation;
   the AI Chat module (fifth on row 0) lists every AI chat (from an item, or standalone via 'New chat').
+- Press Del on a chat row or in an open chat for the Yes/No confirmation. On the phone's Recent
+  chats card, swipe left to delete with the same five-second Undo as Reader. If the chat is open
+  on the glasses when deletion succeeds, the glasses go back to the AI Chat list.
 - Engines picked per chat on the glasses, local first: Local (Ollama), Claude, Codex, Cursor (their CLI
   logins on the PC), Gemini and OpenRouter (the user's API key, entered on the phone or in a key file
   on the PC); models preset on the phone's AI chat card. Since 1.0.136: read-only web search and fetch
@@ -282,8 +286,8 @@ Rule for every agent: each beta release updates this file in the release commit:
   both setup scripts, an 'Add a mailbox' row on the phone's Email accounts card, Yahoo folder names handled.
   1.0.151: the phone page lists the rows of the glasses' current Coding, Email and Messaging page (same
   filter, page, order, marks and cursor row) and a tap opens that row on the glasses; Sessions, Usage,
-  Mail, Labels, Chats and Networks cards collapse (remembered, open by default); recent AI chats can be
-  deleted from the phone (Yes, delete / No; a chat open on the glasses goes back to the AI Chat list).
+  Mail, Labels, Chats and Networks cards collapse (remembered, open by default), and the phone can
+  delete recent AI chats.
   1.0.152: Sessions filter named All / Orca Panes / Unattached and 'All agents' (glasses and phone, nine
   languages); session rows from a child worktree show '[repo/worktree/Agent]'; no radio bubble on list
   dividers in the phone's pickers; transcripts over 64 MiB show their latest messages instead of the
@@ -340,8 +344,10 @@ Rule for every agent: each beta release updates this file in the release commit:
   previous row of its list and Up/Down turn pages), o or Enter opens, u or Esc goes back (never closes
   the app), Space and Shift+Space (or Left/Right, PageUp/PageDown) turn pages, Tab switches module,
   ? shows the keys on the glasses, one row per action with its keys on the right.
-- Email: c compose, r reply, a reply all, f forward, e archive, # delete, Shift+U unread, Shift+I
-  read, s star, z undo. Coding, Messaging and AI Chat: r types a reply.
+- Email: c compose, r reply, a reply all, f forward, e archive, # or Del moves to Trash, Shift+U
+  marks unread, Shift+I marks read, s stars, and z undoes. Coding, Messaging and AI Chat: r types a reply.
+- Reader and AI Chat: Del opens Yes/No for the selected list row or the open item. Del leaves
+  Messaging conversations and Coding sessions alone.
 - '/' in a Coding session (Claude Code or Codex in an Orca pane) opens the reply with '/' typed and
   lists that session's slash commands on the glasses: the agent's own (a list per CLI version) and
   yours (.claude/commands, skills you can type, Codex prompts as /prompts:name), each with its short

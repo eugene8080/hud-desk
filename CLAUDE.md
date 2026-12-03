@@ -85,6 +85,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-03 UTC from the newest worklog entries:
+- Swipe-delete worktree: Del opens Yes/No on Reader and AI Chat and sends Email to Trash. The phone's Reader and
+  AI Chat lists use a left swipe and five-second Undo. Fixture and official simulator demo checks passed.
+  Physical G2 and phone pairing checks remain open. The worktree is ready for coordinator review.
 - Releases: public v1.0.145 on Even Hub (approved 2026-12-02) and GitHub release v1.0.145; beta 1.0.162. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).

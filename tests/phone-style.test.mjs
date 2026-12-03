@@ -375,7 +375,7 @@ test('the module page and Settings follow the lab: order of the cards, the legen
 });
 
 // Reader document actions in one row (Eugene, 2026-12-01: "convert these buttons to one row"): 'Convert:',
-// short engine pills (Delete is a trash icon on the title line). Lines the row takes, by flex wrapping at
+// short engine pills. Lines the row takes, by flex wrapping at
 // HD Mono widths (pills and label at --s1 = 12 px; pill padding 6 px and a 1 px border each side, at least
 // 44 px; 4 px gaps). One line for up to three engines; never more than two.
 test('Reader document actions: one row, wrapping once at most, at 360 and 412 px in all nine languages', () => {
@@ -391,7 +391,7 @@ test('Reader document actions: one row, wrapping once at most, at 360 and 412 px
     return count;
   };
   assert.match(css, /\.doc-row \.doc-pill \{ margin: 0; min-height: var\(--tap\); min-width: var\(--tap\); padding: 0 6px; font-size: var\(--s1\);/);
-  assert.match(css, /\.doc-head \.doc-delete \{ margin: 0; padding: 0;/);
+  assert.match(css, /\.swipe-delete \{ [^}]*touch-action: pan-y pinch-zoom;/);
   const rows = [];
   const report = {};
   for (const viewport of [360, 412]) {
@@ -477,7 +477,7 @@ test('list cards and collapsible titles fit at 360 and 412 px in all nine langua
   assert.match(css, /\.glist-b \{ flex: 1 1 auto; min-width: 0;/);
   assert.match(css, /\.glist-tt \{ flex: 0 1 auto; min-width: 0; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;/);
   assert.match(css, /\.glist-r \{ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var\(--s1\);/);
-  assert.match(css, /#ai-recent-list \.ai-chat > \.pick-row \{ flex: 1 1 auto; min-width: 0; \}/);
+  assert.match(css, /#ai-recent-list \.ai-chat > \.pick-row \{ width: 100%; \}/);
   const rows = [];
   for (const viewport of [360, 412]) {
     const inner = viewport - 2 * 12 - 2 * 12;
@@ -493,8 +493,8 @@ test('list cards and collapsible titles fit at 360 and 412 px in all nine langua
         rows.push(`${viewport} ${lang.padEnd(8)} ${name.padEnd(9)} ${width.toFixed(1).padStart(6)} of ${inner}`);
         assert.ok(width <= inner, `${lang} ${name} title at ${viewport} px: ${width.toFixed(1)} of ${inner}`);
       }
-      // Recent chats: the engine name, the chevron and the trash icon leave room for the title.
-      const fixed = w('OpenRouter', 14.5) + 20 + 8 + 8 + 44;
+      // Recent chats: the engine name and the chevron leave room for the title.
+      const fixed = w('OpenRouter', 14.5) + 20 + 8 + 8;
       assert.ok(inner - fixed >= 120, `${lang} recent chat title at ${viewport} px: ${(inner - fixed).toFixed(1)} px left`);
       // A list row's fixed part: two 2ch columns of the value font at --s2, two 4 px gaps, 8 px right padding.
       assert.ok(inner - (2 * 2 * 0.6 * 14.5 + 2 * 4 + 8) >= 240, 'room for the title');

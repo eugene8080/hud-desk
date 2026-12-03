@@ -387,6 +387,7 @@ function phoneModule(document, navigator, clipboardItem) {
   modules['./chat-share'] = chatShare;
   modules['./phone-chat'] = load('phone-chat.ts', { document, require: name => ({ './i18n': i18n, './chat': chat, './chat-share': chatShare,
     './compose': load('compose.ts', { require: () => i18n }) })[name] });
+  modules['./swipe-delete'] = load('swipe-delete.ts', {});
   return load('phone.ts', { document, navigator, window: document.defaultView, TextEncoder, Blob, URL, File, btoa,
     HTMLInputElement: document.defaultView.HTMLInputElement,
     setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0,

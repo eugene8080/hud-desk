@@ -205,18 +205,18 @@ choice), so OneDrive syncs the deletion and the file can be restored.
   the cursor (a hold on row 0 does nothing). As a second way, **Delete** is a row of the
   long-press menu in a document (id 1114, where Remove was) and on the Reader list (id 1117). The
   firmware registers a menu with its page, so the list's row cannot name the row the cursor
-  moves to: the Yes/No screen names the document.
+  moves to: the Yes/No screen names the document. A Bluetooth keyboard opens the same screen with **Del**.
 - **The Yes/No screen:** 'Delete this document?', the title (up to 2 rows), for a folder file
   'The file goes to the PC's Recycle Bin.', then 'Yes, delete' and 'No' with the cursor on **No**.
   A swipe moves between the two (and stays at either end); click picks; double-click is No. No
   goes back where the screen was opened from. After Yes the Reader list shows without the
   document, the cursor on the row it was on (the next document moved into it), 'Deleted' in row
   0. A failure (the Recycle Bin did not take the file) shows its reason; the document stays.
-- **The phone card:** a Delete button per document turns into 'Yes, delete' / 'No' in place, with
-  the same question (no browser dialog: it would block the Even WebView). A tap on a document's
-  **title** opens it on the glasses at its saved place, switching the glasses to the Reader
-  module if needed (as the phone's module switch does: a recording stops); a failed link opens on
-  its reason page.
+- On the phone, swipe a row left to reveal a red background and white trash icon. Release after
+  swiping about 40% of the row width, or fling left, to hide the row from both lists. **Undo** above
+  the module bar restores the row for five seconds. The phone sends the delete after five seconds,
+  immediately when the page is hidden or closed, or when another row is swiped away. Tap a document's
+  **title** to open it on the glasses at its saved place. A failed link opens on its reason page.
 - **Sync.** The bridge deletes; the glasses list reads the bridge again when shown, every **20 s**
   while on screen (3 s while one converts), at once with Refresh (the long-press menu, id 1001),
   and at once after a delete or a change from the phone. The phone card reads again after its own
