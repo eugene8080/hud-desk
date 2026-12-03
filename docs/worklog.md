@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC beta 1.0.168: Eugene's own Cafe and Street scenes (both Gemini-generated, 3168x1344, 2.357:1, saved in
+his Downloads; copies kept in .local/scenes-source/). Same method as Office (scene_candidate.py in the coordinator's
+scratchpad: a Python copy of scripts/check-scenes.mjs's rule; 1200x600 centred cover crop, which trims the sides;
+soft = Gaussian blur 3 px, his choice for Office): cafe sharp 0.542 / soft 0.522 (WebP q80, 29,984 bytes); street sharp
+0.569 / soft 0.546 (WebP q80, 34,154 bytes). app/src/scenes/cafe.webp and street.webp replace cafe.svg and street.svg;
+scrims.json cafe 0.522, street 0.546 (Python values; scenes:check re-checks them once sharp is installed). The three
+scene pictures add about 82 KB to the app. App only, no bridge restart. NOT done: the official scenes:check run (sharp
+not installed); Eugene's phone check.
+
 2026-12-03 UTC beta 1.0.167: Eugene's own Office scene. He saved an image he generated with Gemini (2752x1536,
 2.7 MB JPEG) into app/src/scenes/; the coordinator moved it to .local/scenes-source/ at once, because
 app/src/scene-assets.ts bundles every image in that folder (import.meta.glob, eager). Evaluated with a Python copy of

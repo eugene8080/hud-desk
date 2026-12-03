@@ -4,12 +4,12 @@
     "scrim": 0.604
   },
   "cafe": {
-    "file": "cafe.svg",
-    "scrim": 0.538
+    "file": "cafe.webp",
+    "scrim": 0.522
   },
   "street": {
-    "file": "street.svg",
-    "scrim": 0.506
+    "file": "street.webp",
+    "scrim": 0.546
   },
   "plain": {
     "file": null,
