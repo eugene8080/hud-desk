@@ -19,6 +19,7 @@ import { articleChatText, articleTextFile } from '../app/src/chat-article.mjs';
 import { ACCEPTED, availableReaderRoot, defaultReaderFolder, inside, kindOf, MAX_FILE_BYTES, moveToTrash, readerFolderSuggestions, readFolderFile, scanFolder, TrashError } from './reader-folder.mjs';
 import { FolderError, validateReaderFolder } from './reader-folder-settings.mjs';
 import { bookmarkletCode, bookmarkletOrigin, createPageKey, MAX_PAGE_HTML_BYTES } from './reader-page.mjs';
+import { MAX_RESULTS, matchesWords, pageOf, readSearch, resultCache, snippetOf } from './search.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 export const DEFAULT_LIBRARY = join(ROOT, '.local', 'reader');
@@ -1126,9 +1127,42 @@ export function createReader(input, options = {}) {
     return settingsAnswer();
   }
 
+  // ---- Search (2026-12-02; bridge/search.mjs) -------------------------------------------------------
+  // Enter on a Ctrl+F query in the Reader list: the documents whose title or stored text holds every word,
+  // in the list's order (newest added first), each with the line around its first match. Reads each stored
+  // .md once per search (kept 60 s for the next pages); a converting or failed document is matched on its
+  // title only. Bounded: at most MAX_RESULTS results and SEARCH_BUDGET_MS of reading, then `partial` says how
+  // many documents were read. Reads only: nothing is opened, moved or marked.
+  const SEARCH_BUDGET_MS = 5_000;
+  const searches = resultCache();
+  async function searchDocuments(words) {
+    const shown = records.filter(record => !record.removed)
+      .sort((a, b) => b.addedAt - a.addedAt || (a.id < b.id ? -1 : 1));
+    const versions = new Map();
+    for (const record of shown) versions.set(sourceKey(record), (versions.get(sourceKey(record)) ?? 0) + 1);
+    const deadline = Date.now() + SEARCH_BUDGET_MS;
+    const hits = [];
+    let searched = 0;
+    for (const record of shown) {
+      if (hits.length >= MAX_RESULTS || Date.now() > deadline) break;
+      searched++;
+      const title = String(record.title ?? '');
+      const text = record.status === 'ready' ? await readText(record.id) : '';
+      if (!matchesWords(`${title}\n${text}`, words)) continue;
+      hits.push({ ...toItem(record, versions.get(sourceKey(record))), snippet: snippetOf([text, title], words) });
+    }
+    return { hits, searched, of: shown.length };
+  }
+
   // ---- Routes --------------------------------------------------------------------------------------
 
   const routes = {
+    'GET /api/reader/search': async q => {
+      await load();
+      const { words, page, size } = readSearch(q, () => bad('bad request'));
+      const { hits, searched, of } = await searches.get(JSON.stringify(words), () => searchDocuments(words), page === 0);
+      return { ok: true, ...pageOf(hits, page, size, { searched, of, ...(searched < of && hits.length < MAX_RESULTS && { partial: true }) }) };
+    },
     // GET: { ok, pdfEngine, options }. A saved 'claude' or 'codex' whose CLI is gone stays the setting
     // (new PDFs then wait, with the reason); options says what can be chosen now.
     'GET /api/reader/settings': async () => {

@@ -473,3 +473,27 @@ test('IMAP list rows mark a thread with a PDF attachment from its body structure
   assert.ok(h.calls.some(call => call[0] === 'fetch' && call[2].bodyStructure === true), 'body structures come with the listing FETCH');
   assert.ok(h.calls.every(call => ['search', 'fetch'].includes(call[0])), 'read only');
 });
+
+// Content search over IMAP (2026-12-02; bridge/search.mjs, bridge/mail-imap.mjs): Enter on a Ctrl+F query in the
+// Email list. Generic IMAP: a TEXT search in every listed folder (not Trash), whole folders (no date window), each
+// folder opened read-only; the results are the catalogue's threads, newest first. Gmail over IMAP: its own grammar
+// (X-GM-RAW) in All Mail. Nothing is written (no flag, label or move).
+test('IMAP search: TEXT in every listed folder read-only, Gmail IMAP X-GM-RAW in All Mail, threads newest first, nothing written', async t => {
+  const h = harness(t, false);
+  const old = message(7, 'old-newsletter', { age: 200, subject: 'Old bulletin', html: true });
+  h.data.set('Archive', [old]);
+  const { status, answer } = await h.request('/api/mail/search?' + new URLSearchParams({ account: 'fixture', q: 'Newsletter' }));
+  assert.equal(status, 200, JSON.stringify(answer));
+  assert.deepEqual(answer.items.map(item => [item.subject, item.account]), [['Planning', 'fixture'], ['Old bulletin', 'fixture']],
+    'the thread of the HTML newsletter and a 200-day-old one: no date window');
+  const searched = h.calls.filter(([verb, , criteria]) => verb === 'search' && criteria?.text === 'Newsletter').map(([, path]) => path).sort();
+  assert.deepEqual(searched, ['Archive', 'INBOX', project, 'Sent'].sort(), 'every listed folder, not Trash');
+  assert.ok(!h.calls.some(([verb]) => ['add', 'delete', 'move'].includes(verb)), 'nothing written');
+  assert.equal((await h.request('/api/mail/search?' + new URLSearchParams({ account: 'fixture', q: '' }))).status, 400);
+
+  const gmail = harness(t, true);
+  const result = await gmail.request('/api/mail/search?' + new URLSearchParams({ account: 'fixture', q: 'Newsletter' }));
+  assert.equal(result.status, 200, JSON.stringify(result.answer));
+  assert.ok(gmail.calls.some(([verb, path, criteria]) => verb === 'search' && path === all && criteria?.gmraw === 'Newsletter'));
+  assert.ok(!gmail.calls.some(([verb]) => ['add', 'delete', 'move'].includes(verb)), 'nothing written');
+});
