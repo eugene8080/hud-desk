@@ -342,6 +342,7 @@ export const ja: Record<Key, string> = {
   commandQuickOpen: 'クイックオープン (Ctrl+P)',
   commandQuickOpenTitle: '開く',
   commandPaletteTitle: 'コマンド',
+  slashHead: 'コマンド',
   commandRecent: '最近 (Ctrl+Tab)',
   commandCompose: 'メールを作成',
   commandFind: '検索 (Ctrl+F)',
@@ -359,7 +360,7 @@ export const ja: Record<Key, string> = {
   searchFailed: '検索できませんでした',
   findNotLoaded: '検索: {0} · このページにはありません',
   findOlderMessages: '検索: {0} · 古いメッセージ内',
-  keysAll: '# 移動\n次・前の行\tj k · ↓ ↑\n次・前のページ\tSpace · Shift+Space\n次・前のページ\t→ ← · PgDn PgUp\n最初・最後のページ\tCtrl+Home · End\n開く・戻る\to Enter · u Esc\n次のモジュール\tTab\nモジュール\tCtrl+1 2 3 4 5\n# メール\n作成\tc\n返信・全員に返信\tr · a\n転送\tf\nアーカイブ・削除\te · #\n未読・既読\tShift+U · Shift+I\nスター・元に戻す\ts · z\n# 下書き\n次の欄\tTab\nメールを確認\tCtrl+Enter\n返信を確認\tEnter\n送信・閉じる\tEnter · Esc\n# コード・メッセージ・AIチャット\n返信\tr\n画像を開く\tEnter\n# 画像\n次の表示\tEnter\n区画・画像\tスワイプ · j k\n反転\tn\n# IDE\nメニュー\tCtrl+,\nクイックオープン\tCtrl+P\nコマンド\tCtrl+Shift+P\n最近\tCtrl+E · Ctrl+Tab\n検索・次\tCtrl+F · F3\n前の一致\tShift+F3 · Shift+Enter\n内容を検索\tCtrl+F, Enter\n更新・新規\tCtrl+R · Ctrl+N\n戻る・進む\tAlt+← · Alt+→\nこのページ\t?',
+  keysAll: '# 移動\n次・前の行\tj k · ↓ ↑\n次・前のページ\tSpace · Shift+Space\n次・前のページ\t→ ← · PgDn PgUp\n最初・最後のページ\tCtrl+Home · End\n開く・戻る\to Enter · u Esc\n次のモジュール\tTab\nモジュール\tCtrl+1 2 3 4 5\n# メール\n作成\tc\n返信・全員に返信\tr · a\n転送\tf\nアーカイブ・削除\te · #\n未読・既読\tShift+U · Shift+I\nスター・元に戻す\ts · z\n# 下書き\n次の欄\tTab\nメールを確認\tCtrl+Enter\n返信を確認\tEnter\n送信・閉じる\tEnter · Esc\n# コード・メッセージ・AIチャット\n返信・コマンド\tr · /\n画像を開く\tEnter\n# 画像\n次の表示\tEnter\n区画・画像\tスワイプ · j k\n反転\tn\n# IDE\nメニュー\tCtrl+,\nクイックオープン\tCtrl+P\nコマンド\tCtrl+Shift+P\n最近\tCtrl+E · Ctrl+Tab\n検索・次\tCtrl+F · F3\n前の一致\tShift+F3 · Shift+Enter\n内容を検索\tCtrl+F, Enter\n更新・新規\tCtrl+R · Ctrl+N\n戻る・進む\tAlt+← · Alt+→\nこのページ\t?',
   imageViewFit: '元の画像',
   imageViewZoom: '拡大',
   imageViewRead: 'AI 読み取り',
@@ -742,6 +743,5 @@ export const ja: Record<Key, string> = {
   keyAwakeNote: 'キーが届いている間は、最後のキーから 10 分後まで画面がオンのままです。電源ボタンを押すとスマートフォンはロックされ、キーは止まります。Android はロック中のキーをロック画面に送るためです。',
   blackScreen: '黒い画面',
   blackScreenHint: 'キーはそのまま使えます。1 秒長押しで戻ります。',
-  blackScreenNote: '黒い画面: スマートフォンは黒だけを表示し (OLED 画面ならほぼ消灯)、タッチを無視します。ポケット用です。キーはそのままグラスに届きます。戻るには指 1 本を 1 秒動かさずに押し続けます。',
   keyReconnect: 'どこかをタップしてキーボードを再接続',
 };

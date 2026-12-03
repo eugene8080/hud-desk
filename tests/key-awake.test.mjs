@@ -298,7 +298,9 @@ test('a video the WebView paused is started again by the next key; each new try 
 
 test('the status lines: one dictionary key per status, in all nine languages', () => {
   assert.deepEqual(Object.keys(awakeModule.AWAKE_TEXT).sort(), ['idle', 'none', 'off', 'video', 'wakeLock']);
-  const keys = [...Object.values(awakeModule.AWAKE_TEXT), 'keyboardTitle', 'keyAwakeLabel', 'keyAwakeNote', 'blackScreen', 'blackScreenHint', 'blackScreenNote'];
+  // blackScreenNote went with the Settings card's Black screen button (2026-12-03).
+  const keys = [...Object.values(awakeModule.AWAKE_TEXT), 'keyboardTitle', 'keyAwakeLabel', 'keyAwakeNote', 'blackScreen', 'blackScreenHint'];
+  for (const lang of i18n.LANGS) assert.equal(i18n.dictionaryFor(lang).blackScreenNote, undefined, `${lang}: no blackScreenNote`);
   const en = i18n.dictionaryFor('en');
   assert.deepEqual([en.keyAwakeWakeLock, en.keyAwakeVideo, en.keyAwakeNone], ['Screen on: wake lock', 'Screen on: video', 'Screen on: not available']);
   assert.equal(en.keyAwakeLabel, 'Keep the phone awake for the keyboard');
@@ -492,12 +494,16 @@ test('cover: the key focus stays with the page when it opens and closes; the cov
   }
 });
 
-test('index.html: the Settings card and the header button, switch on by default, both buttons open the cover', () => {
+test('index.html: the Settings card and the header button, switch on by default, the header button opens the cover', () => {
   const card = html.slice(html.indexOf('<section class="card" id="keyboard-card"'), html.indexOf('</section>', html.indexOf('id="keyboard-card"')));
   assert.match(card, /<h4 id="keyboard-title" data-i18n="keyboardTitle">/);
   assert.match(card, /<label class="check"><input type="checkbox" role="switch" id="key-awake" checked><span data-i18n="keyAwakeLabel">/);
   assert.match(card, /<p id="key-awake-status" class="muted" role="status"><\/p>/);
-  assert.match(card, /id="black-screen-settings" data-i18n="blackScreen"/);
+  // The card's own Black screen button and its note went (Eugene, 2026-12-03: "Will black screen button in the
+  // middle is redundant, it's already at the top of the page. you can remove the explainatin too").
+  assert.doesNotMatch(html, /black-screen-settings/);
+  assert.doesNotMatch(card, /blackScreen/);
+  assert.doesNotMatch(readFileSync(new URL('../app/src/main.ts', import.meta.url), 'utf8'), /black-screen-settings/);
   // Since 2026-12-03 the Black screen button sits in the header, left of the keyboard button (Home / Settings left
   // the header): it never floats over the bottom bar or a row any more.
   const header = html.slice(html.indexOf('<header'), html.indexOf('</header>'));

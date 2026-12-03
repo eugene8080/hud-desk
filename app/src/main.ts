@@ -51,6 +51,8 @@ import { Mail, mailColumns, imageNumbers, MAIL_ACCOUNTS_KEY, MAIL_LABELS_KEY, ty
 import { Chat, ChatReader, chatColumns, CHAT_NETWORKS_KEY, CHAT_TRANSLATE_KEY, withSelfTitles } from './chat';
 import { CHAT_SORTS, CHAT_SORT_KEY, CODING_SORTS, CODING_SORT_KEY, chatSortOffered, codingOrder, codingSortOffered, nextSort, parseCodingSort, sortMenuLabel, sortToggleRow, type ChatSort, type CodingSort } from './sort';
 import { composeText, CURSOR, CURSOR_MARK, emptyFields, hasRecipient, MAIL_FIELDS, MAIL_SIGNATURE_KEY, newSendId, sendError, withSignature, type ComposeField, type ComposeFields, type MailMode } from './compose';
+import { applyDraftEdit, draftEdit } from './draft-keys';
+import { filterCommands, readCommands, slashAgents, slashFill, slashOffered, slashQuery, slashRow, type SlashAgent, type SlashCommand } from './slash';
 import { Reader, DocReader, readerColumns, readerTitle, parseReaderInput, pageForPosition, positionOfPage, linkActionLabel, byteRows, uploadProblem, choiceLabel, isCloudEngine, isConvertEngine, pdfEngineLabel, pdfSettingLabel, pdfSettingMenuLabel, pdfSettingNote, convertingText, deleteFileNote, type LinkAction } from './reader-module';
 
 // 画面 576x288。上に見出し(テキスト)、下に本文(リスト or テキスト)の2段構成で統一する。
@@ -361,8 +363,9 @@ let workspaceNames = new Map<string, string>();
 const providerName = agentLabel;
 
 // The phone's reply box sends to the Coding session or the Chat chat open on the glasses
-// (Chat added 2026-11-27 for Bluetooth-keyboard typing).
-type ReplyTarget = { key: string; label: string; readOnly?: boolean; send: (text: string) => Promise<void> };
+// (Chat added 2026-11-27 for Bluetooth-keyboard typing). thread: the Coding (or AI Chat) session, for the '/'
+// picker (2026-12-03; slashOffered decides).
+type ReplyTarget = { key: string; label: string; readOnly?: boolean; thread?: Thread; send: (text: string) => Promise<void> };
 let replyTarget: ReplyTarget | null = null;
 function setReplyTarget(target: ReplyTarget | null) {
   if (replyTarget?.key !== target?.key) {
@@ -398,7 +401,7 @@ function selectThread(t: Thread | null) {
   // The open chat has to survive the phone recreating this page with the screen off.
   if (selectedThread?.handle !== t?.handle) void prefs.set('open-thread', t?.handle || '');
   selectedThread = t;
-  setReplyTarget(t ? { key: t.handle, label: tr('replyTo', t.title, t.handle.slice(-8)), readOnly: t.readOnly,
+  setReplyTarget(t ? { key: t.handle, label: tr('replyTo', t.title, t.handle.slice(-8)), readOnly: t.readOnly, thread: t,
     send: async text => { await sayToThread(t, text); } } : null);
 }
 
@@ -437,8 +440,12 @@ let chatSortBridge = false;
 // Content search (2026-12-02; capabilities.search): the modules whose content Enter on a list's Ctrl+F query
 // searches. An older bridge sends none: Enter then says to update the bridge, and the list's own find works.
 let searchModules = new Set<GlassModule>();
-function applyCapabilities(capabilities: { ai?: AiEngineId[]; aiCalendar?: boolean; chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; search?: unknown } | null) {
+// The '/' picker (2026-12-03; capabilities.slashCommands): the agents whose slash commands the bridge lists.
+let slashAgentsOffered: SlashAgent[] = [];
+function applyCapabilities(capabilities: { ai?: AiEngineId[]; aiCalendar?: boolean; chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; slashCommands?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; search?: unknown } | null) {
   if (capabilities) applyAiEngines(capabilities.ai);
+  // The '/' picker (2026-12-03): the agents whose commands this bridge lists; none from an older bridge.
+  if (capabilities) slashAgentsOffered = slashAgents(capabilities.slashCommands);
   if (capabilities) searchModules = new Set((Array.isArray(capabilities.search) ? capabilities.search : [])
     .filter((id): id is GlassModule => ['coding', 'email', 'chat', 'reader', 'ai'].includes(id)));
   // Google Calendar in AI Chat (2026-12-02): the phone's Calendars card and the chat's Calendar switch.
@@ -3651,14 +3658,22 @@ async function openChat(item: ChatItem, returnTo?: () => void) {
 // Ctrl+Enter (as Gmail sends with it) and a reply with Enter; Enter on the review sends once.
 // signed (2026-12-01): the optional signature was put into this draft's body at review (once: taken out by
 // hand, it is not added again).
+// slashHandle (2026-12-03): the Coding session whose slash commands the '/' picker lists (app/src/slash.ts
+// slashOffered); none where '/name' would be sent as plain text.
 type Draft = {
   key: string; title: string; fields: ComposeFields; sendId: string; focus: ComposeField; signed?: boolean;
   mail?: { account: string; mode: MailMode; threadId?: string };
   send?: (text: string) => Promise<void>; // a Coding or Chat reply
+  slashHandle?: string;
   loading?: boolean;
 };
+// The '/' picker of a draft (2026-12-03): the session's commands (null until read), a failed read (the draft
+// page then shows, '/name' still sends), Esc pressed (closed until the draft stops being one '/word'), the query
+// it was drawn for, its page and cursor row, and the list screen and rows on the glasses.
+type SlashState = { commands: SlashCommand[] | null; loading: boolean; failed: boolean; dismissed: boolean; query: string | null;
+  page: number; selected: number; screen?: SessionMenuScreen; shown: SlashCommand[] };
 type Composing = { draft: Draft; background: Screen; screen: TextScreen; review: boolean; sending: boolean; note: string;
-  focus: ComposeField; writes: Promise<void>; queued: boolean };
+  focus: ComposeField; writes: Promise<void>; queued: boolean; slash: SlashState };
 // A closed draft is kept (as Gmail keeps one) until it is sent; the same key opens it again.
 const realDrafts = new Map<string, Draft>(), demoDrafts = new Map<string, Draft>();
 let drafts = realDrafts;
@@ -3708,6 +3723,15 @@ function renderCompose() {
   c.writes = c.writes.then(async () => {
     c.queued = false;
     if (composing !== c) return;
+    // The '/' picker in place of the draft page while the draft is one '/word' (2026-12-03).
+    readDraftFields(c);
+    if (slashShown(c)) {
+      const picker = slashScreen(c);
+      c.slash.screen = picker;
+      await show(picker);
+      return;
+    }
+    c.slash.screen = undefined;
     const { text, hint } = composeContent(c);
     const s = c.screen;
     const before = { text: s.text, hint: s.voiceHint };
@@ -3721,11 +3745,143 @@ function renderCompose() {
   return c.writes;
 }
 
+// The keyboard follows the glasses (Eugene, 2026-12-03, option 2): the draft's box is on the phone's module page, so
+// a focus on it first brings that page back when the phone shows Settings (phone.ts showModulePage); the focus then
+// scrolls the box into view. The glasses stay as they are.
 function focusComposeField(c: Composing, field: ComposeField, atEnd: boolean) {
   c.focus = field;
+  phone?.showModulePage?.();
   const el = fieldElement(c.draft, field);
   el?.focus?.();
   if (atEnd && el) { try { el.setSelectionRange?.(el.value.length, el.value.length); } catch { /* not a text box */ } }
+}
+
+// The page's own 'input' event after the app changed a box's text, so every listener runs as for a typed key: the
+// glasses redraw (renderCompose) and the phone's review of the reply is cleared.
+function draftInput(el: HTMLInputElement | HTMLTextAreaElement) {
+  if (typeof el.dispatchEvent === 'function' && typeof Event === 'function') el.dispatchEvent(new Event('input', { bubbles: true }));
+  else void renderCompose();
+}
+
+// A typing key for the open draft while no text box has the focus (the phone shows Settings, or a tap elsewhere took
+// the focus): the module page shows, the draft's box takes the focus, and this key goes into the box here
+// (app/src/draft-keys.ts says why it is not left to the browser). The caller cancels the key's default action, so it
+// is typed once; the next keys reach the focused box the normal way, after it. False: not a typing key.
+function typeIntoDraft(c: Composing, ev: KeyboardEvent): boolean {
+  const edit = draftEdit(ev);
+  if (!edit) return false;
+  focusComposeField(c, c.focus, false);
+  const el = fieldElement(c.draft, c.focus);
+  if (!el) return true;
+  const end = el.value.length;
+  const start = typeof el.selectionStart === 'number' ? el.selectionStart : end;
+  const stop = typeof el.selectionEnd === 'number' ? el.selectionEnd : start;
+  const next = applyDraftEdit(el.value, start, stop, edit, el.maxLength);
+  if (!next) return true;
+  el.value = next.value;
+  try { el.setSelectionRange?.(next.caret, next.caret); } catch { /* not a text box */ }
+  draftInput(el);
+  return true;
+}
+
+// ---- The '/' picker in a Coding session (2026-12-03; app/src/slash.ts, bridge/slash-commands.mjs) ----
+// While a reply draft for a session whose send path runs slash commands is one '/word', the glasses show a list of
+// that session's commands instead of the draft page: row 0 '[Commands] /co|' and the range, then one command a row
+// with its short description; the letters after '/' filter it (typed in the reply box, on the phone or with the
+// keyboard). Up/Down (or a swipe) move, Tab, Enter or a click puts '/command ' in the draft for its arguments, Esc
+// or a double-click closes the list and keeps the text. Sending is the draft's own review, then one send.
+const slashLists = new Map<string, { at: number; list: Promise<SlashCommand[]> }>();
+function slashCommandsFor(handle: string): Promise<SlashCommand[]> {
+  const hit = slashLists.get(handle);
+  if (hit && Date.now() - hit.at < 60_000) return hit.list;
+  const list = Promise.resolve().then(() => api.commands(handle)).then(readCommands);
+  slashLists.set(handle, { at: Date.now(), list });
+  list.catch(() => slashLists.delete(handle));
+  return list;
+}
+const newSlashState = (): SlashState => ({ commands: null, loading: false, failed: false, dismissed: false, query: null, page: 0, selected: 1, shown: [] });
+// Whether the picker shows for the draft's text now; starts reading the commands the first time it is wanted.
+function slashShown(c: Composing): boolean {
+  const s = c.slash;
+  const handle = c.draft.slashHandle;
+  if (!handle || c.draft.mail || c.review || c.sending) return false;
+  const query = slashQuery(c.draft.fields.body);
+  if (query === null) { s.dismissed = false; s.query = null; return false; }
+  if (s.dismissed || s.failed) return false;
+  if (s.screen && current === s.screen) s.selected = s.screen.selected ?? s.selected;
+  if (s.query !== query) { s.query = query; s.page = 0; s.selected = 1; }
+  if (!s.commands && !s.loading) {
+    s.loading = true;
+    slashCommandsFor(handle).then(list => { s.commands = list; }, () => { s.failed = true; })
+      .finally(() => { s.loading = false; if (composing === c) void renderCompose(); });
+  }
+  // No command holds the letters: the draft page, with the text as typed (it is sent as it is).
+  return !s.commands || filterCommands(s.commands, query).length > 0;
+}
+function slashScreen(c: Composing): SessionMenuScreen {
+  const s = c.slash;
+  const query = s.query ?? '';
+  const size = listRows() - 1; // row 0 is the head
+  const hits = s.commands ? filterCommands(s.commands, query) : [];
+  const pages = Math.max(1, Math.ceil(hits.length / size));
+  s.page = Math.max(0, Math.min(s.page, pages - 1));
+  const shown = hits.slice(s.page * size, (s.page + 1) * size);
+  s.shown = shown;
+  const typed = query.length > 24 ? `${query.slice(0, 23)}…` : query;
+  const head = `${moduleButton(tr('slashHead'))} /${typed}${CURSOR}`;
+  const loading = !s.commands;
+  // preserveSuffix false: a description with ' · ' in it is cut at its end, never the command.
+  const columns: SessionColumns[] = loading ? [{ marker: '', title: tr('loadingShort'), right: '', busy: true }]
+    : shown.map(command => ({ marker: '', title: slashRow(command), right: '', preserveSuffix: false }));
+  const items = [head, ...columns.map(compactRow)];
+  const selected = loading ? -1 : Math.max(1, Math.min(s.selected, items.length - 1));
+  s.selected = selected;
+  const turn = (page: number, row: number) => () => { s.page = page; s.selected = row; return renderCompose(); };
+  const stay = async () => {};
+  return {
+    kind: 'list', title: ' ', pickHead: head, items, columns, headings: loading ? [0, 1] : [0], selected, paintedSelection: selected,
+    count: loading ? '' : rangeLabel(s.page * size, shown.length, hits.length),
+    onPreviousPage: !loading && s.page > 0 ? turn(s.page - 1, size) : stay,
+    onNextPage: !loading && (s.page + 1) * size < hits.length ? turn(s.page + 1, 1) : stay,
+    onPick: i => { const command = shown[i - 1]; if (command) fillSlashCommand(c, command); },
+    onBack: () => closeSlash(c),
+  };
+}
+// Tab, Enter or a click on a row: '/command ' in the draft, the cursor after it (the draft page shows again: the text
+// is no longer one '/word').
+function fillSlashCommand(c: Composing, command: SlashCommand) {
+  if (composing !== c) return;
+  const el = fieldElement(c.draft, 'body');
+  c.draft.fields.body = slashFill(command);
+  if (el) el.value = c.draft.fields.body;
+  focusComposeField(c, 'body', true);
+  if (el) draftInput(el);
+  else void renderCompose();
+}
+// Esc or a double-click: the draft page, the text kept.
+function closeSlash(c: Composing) {
+  if (composing !== c) return;
+  c.slash.dismissed = true;
+  void renderCompose();
+}
+// The keyboard on the picker. Up/Down move (j and k type: they filter); Tab and Enter put the command in; Esc
+// closes the list. True: the key was the picker's. Enter with no command under the cursor (still loading) is the
+// draft's (review).
+function slashKey(c: Composing, ev: KeyboardEvent): boolean {
+  const screen = c.slash.screen;
+  if (!screen || current !== screen || ev.ctrlKey || ev.metaKey || ev.altKey) return false;
+  const key = keyName(ev);
+  if (key === 'ArrowUp' || key === 'ArrowDown') {
+    glassEvent(key === 'ArrowUp' ? OsEventTypeList.SCROLL_TOP_EVENT : OsEventTypeList.SCROLL_BOTTOM_EVENT);
+    return true;
+  }
+  if ((key === 'Tab' || key === 'Enter') && !ev.shiftKey) {
+    const command = c.slash.shown[(screen.selected ?? 0) - 1];
+    if (command) { fillSlashCommand(c, command); return true; }
+    return key === 'Tab';
+  }
+  if (key === 'Escape') { closeSlash(c); return true; }
+  return false;
 }
 
 async function openCompose(draft: Draft) {
@@ -3738,7 +3894,8 @@ async function openCompose(draft: Draft) {
   clearInterval(statusAnimation);
   clearTimeout(mailRetryTimer);
   const screen: TextScreen = { kind: 'text', title: ' ', text: ' ', voice: true, voiceHint: ' ' };
-  const c: Composing = { draft, background, screen, review: false, sending: false, note: '', focus: draft.focus, writes: Promise.resolve(), queued: false };
+  const c: Composing = { draft, background, screen, review: false, sending: false, note: '', focus: draft.focus, writes: Promise.resolve(), queued: false,
+    slash: newSlashState() };
   composing = c;
   // Glasses gestures: a tap reviews (then sends), a double tap goes back.
   screen.onClick = () => { if (c.review) void composeSend(); else composeReview(); };
@@ -3791,24 +3948,34 @@ async function composeSend() {
   readDraftFields(c);
   const { draft } = c;
   const savedDrafts = drafts;
+  // A reply is one draft in two views (2026-12-03): while the glasses send it, the phone's own Send is held (the
+  // shared `sending`) and its button hidden, so the two cannot send it twice.
+  const reply = !draft.mail;
+  if (reply && sending) return;
   c.sending = true;
+  if (reply) { sending = true; document.getElementById('send-reply')!.hidden = true; }
   c.note = '';
-  await renderCompose();
-  if (composing !== c) return;
   try {
-    if (draft.mail) {
-      const { account, mode, threadId } = draft.mail;
-      const result = await api.mail.send({ account, mode, threadId, ...draft.fields, sendId: draft.sendId });
-      if (!result.ok) throw new Error('network');
-    } else await draft.send!(draft.fields.body.trim());
-  } catch (e) {
-    if (composing !== c) return;
-    c.sending = false;
-    const message = (e as Error).message;
-    // The same send id is kept, so Enter tries again without any risk of a second mail.
-    c.note = draft.mail ? sendError(message) : tr('composeNotSent', message);
     await renderCompose();
-    return;
+    if (composing !== c) return;
+    try {
+      if (draft.mail) {
+        const { account, mode, threadId } = draft.mail;
+        const result = await api.mail.send({ account, mode, threadId, ...draft.fields, sendId: draft.sendId });
+        if (!result.ok) throw new Error('network');
+      } else await draft.send!(draft.fields.body.trim());
+      if (reply) document.getElementById('reply-status')!.textContent = tr('sentDone');
+    } catch (e) {
+      if (composing !== c) return;
+      c.sending = false;
+      const message = (e as Error).message;
+      // The same send id is kept, so Enter tries again without any risk of a second mail.
+      c.note = draft.mail ? sendError(message) : tr('composeNotSent', message);
+      await renderCompose();
+      return;
+    }
+  } finally {
+    if (reply) sending = false;
   }
   savedDrafts.delete(draft.key);
   if (composing !== c) return;
@@ -3829,7 +3996,8 @@ async function closeCompose(sent = false) {
   fieldElement(c.draft, c.focus)?.blur?.();
   if (c.draft.mail) document.getElementById('mail-compose')!.hidden = true;
   await c.writes;
-  if (current !== c.screen) return;
+  // The draft page, or the '/' picker in its place.
+  if (current !== c.screen && (!c.slash.screen || current !== c.slash.screen)) return;
   const background = c.background;
   if (background.kind === 'text') Object.assign(background, { reading: false, tail: true, offset: undefined, openAtResponse: false, pageTarget: undefined, pageWriting: false });
   try {
@@ -3837,7 +4005,8 @@ async function closeCompose(sent = false) {
     else await show(background);
   } catch (e) { diag((e as Error).message); void showModule(); return; }
   if (!sent) return;
-  if (background.kind === 'text' && current === background) {
+  // A reply opened from the phone's box can lie over a page that is not a reader (the ? page): no reader note there.
+  if (background.kind === 'text' && background.reader && current === background) {
     void writePanel(statusNote(tr('composeSent')), () => current === background);
     void refreshReader(background);
   } else if (background.kind === 'list' && background.module === 'email') listToast(tr('composeSent'));
@@ -3881,14 +4050,21 @@ async function startMailDraft(mode: MailMode, thread?: MailThread) {
   }
 }
 
-// Coding and Chat: r opens the reply on the glasses; the phone's reply box holds the text.
-async function startReplyDraft() {
+// Coding, Messaging and AI Chat: r (or '/' in a Coding session, `typed`) opens the reply on the glasses; the phone's
+// reply box holds the text. One draft, two views (Eugene, 2026-12-03: "i want the user to be able to see the message
+// being typed into the G2 and the phone app at the same time"): the box's text is the draft's (also text typed
+// in it before), else the text of the draft kept when it was last closed; the glasses page and the box show the
+// same text from then on. A tap on the box opens it too (the box's focus listener below).
+async function startReplyDraft(typed = '') {
   const target = replyTarget;
   if (!target || target.readOnly || composing) return;
   const key = `reply:${target.key}`;
-  const draft = drafts.get(key) ?? { key, title: target.label, sendId: newSendId(), focus: 'body' as const,
-    fields: { ...emptyFields(), body: (document.getElementById('reply-text') as HTMLTextAreaElement).value } };
+  const box = document.getElementById('reply-text') as HTMLTextAreaElement;
+  const kept = drafts.get(key);
+  const draft: Draft = kept ?? { key, title: target.label, sendId: newSendId(), focus: 'body', fields: emptyFields() };
+  draft.fields = { ...draft.fields, body: (box.value || kept?.fields.body || '') + typed };
   draft.send = target.send;
+  draft.slashHandle = slashOffered(target.thread, slashAgentsOffered) ? target.thread!.handle : undefined;
   await openCompose(draft);
 }
 
@@ -4742,6 +4918,11 @@ function gmailKey(ev: KeyboardEvent, s: Screen, glassEvent: (type: OsEventTypeLi
   const email = activeModule === 'email' && (!!moduleList || !!reader?.reader?.mail);
   if (!email) {
     if (key === 'r' && reader && replyTarget && !replyTarget.readOnly) { void startReplyDraft(); return true; }
+    // '/' in a Coding session whose replies run slash commands (2026-12-03): the reply with '/' typed, and the picker.
+    if (key === '/' && reader && replyTarget && !replyTarget.readOnly && slashOffered(replyTarget.thread, slashAgentsOffered)) {
+      void startReplyDraft('/');
+      return true;
+    }
     return false;
   }
   if (key === 'c') { void startMailDraft('new'); return true; }
@@ -5257,7 +5438,7 @@ let keyHintTimer: ReturnType<typeof setTimeout> | undefined; // set while the wo
 // phone's screen went off; app/src/key-awake.ts says why only a screen kept on helps). Every key and the
 // keyboard button's press hold the screen; the hint's second line and Settings > Bluetooth keyboard show how
 // (wake lock, video, or not available). The black cover (app/src/black-cover.ts) is opened by the header's
-// Black screen button, shown while the keyboard is in use, and by the button in Settings.
+// Black screen button, shown while the keyboard is in use (Settings had a second one until 2026-12-03).
 let awakeStatus: AwakeStatus = 'idle';
 // After an unlock (Eugene, 2026-12-03, on 1.0.160: "HUD desk not get the BT keyboard back, I have to presss the
 // keyboard again"). Android sends a key to the native view that has the focus. After the lock screen that is no
@@ -5632,6 +5813,7 @@ async function connect() {
     lastMailAction = null;
     selectedThread = null;
     setReplyTarget(null);
+    slashLists.clear();
     workspaceNames = new Map();
     readerDocs = new Reader();
     positions = demoOn ? demoPositions : realPositions;
@@ -6044,29 +6226,47 @@ async function main() {
   let reviewed: { key: string; text: string } | null = null;
   const draftChanged = () => { reviewed = null; send.hidden = true; };
   draft.addEventListener('input', draftChanged);
-  // Review first, send second: the same two steps whether tapped or typed (Enter, Enter).
+  // The reply open on the glasses for the box's item, if any (one draft, two views; 2026-12-03).
+  const glassesReply = (key: string) => {
+    const c = composing;
+    return c && !c.draft.mail && c.draft.key === `reply:${key}` ? c : null;
+  };
+  // Review first, send second: the same two steps whether tapped or typed (Enter, Enter). The glasses show the same
+  // review as the phone (their page then sends with a click or Enter, the phone's with its Send button: one send).
   const reviewDraft = () => {
     if (!replyTarget || replyTarget.readOnly || sending || !draft.value.trim()) return;
     reviewed = { key: replyTarget.key, text: draft.value.trim() };
     status.textContent = tr('readyToSend', replyTarget.label, reviewed.text);
     send.hidden = false;
+    const c = glassesReply(replyTarget.key);
+    if (c && !c.review && !c.sending) composeReview();
   };
   const sendDraft = async () => {
     const target = replyTarget;
     if (sending || !target || target.readOnly || !reviewed || reviewed.key !== target.key || reviewed.text !== draft.value.trim()) return;
+    const c = glassesReply(target.key);
+    if (c?.sending) return;
     const message = reviewed;
     reviewed = null;
     sending = true;
     send.hidden = true;
     status.textContent = tr('sending');
+    if (c) { c.sending = true; c.note = ''; void renderCompose(); }
     try {
       await target.send(message.text);
       if (replyTarget?.key === message.key) {
         draft.value = '';
         status.textContent = tr('sentDone');
       }
+      // Sent from the phone: the glasses' reply page closes as after their own send (the kept draft goes).
+      if (c && composing === c) {
+        drafts.delete(c.draft.key);
+        c.sending = false;
+        await closeCompose(true);
+      }
     } catch (e) {
       if (replyTarget?.key === message.key) status.textContent = (e as Error).message;
+      if (c && composing === c) { c.sending = false; c.note = tr('composeNotSent', (e as Error).message); void renderCompose(); }
     } finally { sending = false; }
   };
   document.getElementById('reply-form')!.addEventListener('submit', ev => { ev.preventDefault(); reviewDraft(); });
@@ -6077,15 +6277,34 @@ async function main() {
   // In the phone's reply box tapped by hand (no draft on the glasses), Enter reviews then sends
   // as before. Space pages like Gmail now; voice stays on the glasses' tap-and-hold.
   // Every box of a draft redraws the glasses as it changes, including cursor moves.
+  // One draft, two views (Eugene, 2026-12-03: "click on the existing message box on the phone opens the reply page on
+  // the G2 ... i want the user to be able to see the message being typed into the G2 and the phone app at the same
+  // time"): the reply box (Coding, Messaging, AI Chat) taking the focus, by a tap or the keyboard's r, opens the reply
+  // page on the glasses for the item the box sends to, with the box's text (startReplyDraft). The page opens over
+  // whatever the glasses show and goes back there when it closes; it names the box's item ('Reply to: ...'), and the
+  // reply goes to that item. Leaving the box with no text closes the glasses' page (Esc closes it too); with text the
+  // draft stays open, so the keyboard keeps typing into it from any phone page (typeIntoDraft), and once closed it is
+  // kept and opens again with the next focus. Typing in the box while the glasses show the review goes back to
+  // editing, as the phone's own review is cleared. Email's compose boxes keep their behaviour.
   for (const id of [...Object.values(COMPOSE_IDS), 'reply-text']) {
-    const el = document.getElementById(id);
-    for (const name of ['input', 'keyup', 'click', 'focus']) {
+    const el = document.getElementById(id) as HTMLInputElement | HTMLTextAreaElement | null;
+    for (const name of ['input', 'keyup', 'click', 'focus', 'blur']) {
       el?.addEventListener(name, () => {
         const c = composing;
-        if (!c) return;
+        if (!c) {
+          if (name === 'focus' && id === 'reply-text') void startReplyDraft();
+          return;
+        }
         const field = composeFieldsOf(c.draft).find(key => fieldId(c.draft, key) === id);
+        if (name === 'blur') {
+          if (!c.draft.mail && field && !c.review && !c.sending && !el!.value.trim()) void closeCompose();
+          return;
+        }
         if (name === 'focus' && field && !c.review) c.focus = field;
-        if (name === 'input') c.note = '';
+        if (name === 'input') {
+          c.note = '';
+          if (c.review && !c.sending) c.review = false;
+        }
         void renderCompose();
       });
     }
@@ -6130,13 +6349,22 @@ async function main() {
         else if (inDraft) ev.preventDefault(); // no edits while the glasses show the review
         return;
       }
+      // The '/' picker (2026-12-03): Up/Down, Tab, Enter and Esc are its keys while it shows; letters filter it.
+      if (slashKey(c, ev)) { ev.preventDefault(); return; }
       if (inDraft) {
+        // The box kept the focus while the phone went to Settings: its page comes back with the key (typed as usual).
+        if (phone?.page?.() === 'settings') phone.showModulePage?.();
         if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey || (!c.draft.mail && !ev.shiftKey))) { ev.preventDefault(); composeReview(); }
         else if (ev.key === 'Escape') { ev.preventDefault(); void closeCompose(); }
         return;
       }
+      // A text box of the phone page that is not the draft's (a Settings field, the bridge address, a search box)
+      // keeps its keys.
       if (editing) return;
-      // A draft is open but no box has the focus (a tap elsewhere on the phone page).
+      // A draft is open but no box has the focus: the phone shows Settings or another page, or a tap elsewhere took
+      // the focus (the keyboard follows the glasses, 2026-12-03). A typing key goes into the draft's box, once and in
+      // order (typeIntoDraft); Enter goes back to the box, Esc closes the draft (kept).
+      if (typeIntoDraft(c, ev)) { ev.preventDefault(); return; }
       if (ev.key === 'Enter') { ev.preventDefault(); composeEdit(); }
       else if (ev.key === 'Escape') { ev.preventDefault(); void closeCompose(); }
       return;
@@ -6231,7 +6459,7 @@ async function main() {
     changed: () => showKeyFocus(),
   });
   cover.start();
-  for (const id of ['black-screen', 'black-screen-settings']) document.getElementById(id)?.addEventListener('click', () => cover?.show());
+  document.getElementById('black-screen')?.addEventListener('click', () => cover?.show());
   window.addEventListener('pageshow', ensureKeyFocus);
   // A focus event alone does not prove that keys arrive (1.0.83 on G2), so it leaves the label as is.
   window.addEventListener('focus', ensureKeyFocus);

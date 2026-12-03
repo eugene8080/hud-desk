@@ -138,7 +138,10 @@ Rule for every agent: each beta release updates this file in the release commit:
   to review, click to send, double-click to cancel.
 - Numbered choices: click opens the current question's choices; answer single-select Hermes
   clarify questions.
-- Usage for Codex, Claude and Cursor with reset times in Computer, Phone or Absolute mode.
+- Usage for Codex, Claude and Cursor with reset times in Computer, Phone or Absolute mode (the phone's
+  Usage card: refresh left of its fold arrow).
+- Slash commands with a Bluetooth keyboard: '/' lists the session's commands on the glasses (see
+  Bluetooth keyboard).
 
 ### Email (Gmail; only when the bridge has a mail set-up)
 
@@ -338,7 +341,23 @@ Rule for every agent: each beta release updates this file in the release commit:
   the app), Space and Shift+Space (or Left/Right, PageUp/PageDown) turn pages, Tab switches module,
   ? shows the keys on the glasses, one row per action with its keys on the right.
 - Email: c compose, r reply, a reply all, f forward, e archive, # delete, Shift+U unread, Shift+I
-  read, s star, z undo. Coding and Chat: r types a reply.
+  read, s star, z undo. Coding, Messaging and AI Chat: r types a reply.
+- '/' in a Coding session (Claude Code or Codex in an Orca pane) opens the reply with '/' typed and
+  lists that session's slash commands on the glasses: the agent's own (a list per CLI version) and
+  yours (.claude/commands, skills you can type, Codex prompts as /prompts:name), each with its short
+  description. The letters after '/' filter the list; Up/Down move; Tab or Enter puts '/command ' in
+  the reply for its arguments; Esc closes the list and keeps the text. Then the usual review and one
+  send. Not offered where the reply would arrive as plain text (a resumed CLI session, Hermes) or
+  with an older bridge. The bridge lists command names and front-matter descriptions only.
+- The keyboard follows the glasses: keys always act on what the glasses show. A draft open on the
+  glasses takes your typing even while the phone shows Settings or another card: the phone shows the
+  module page again with the draft's box, and no letter is lost. r, c, a and f work from Settings too.
+  A text field you tapped on the phone (a Settings field, a search box) keeps its keys. A module
+  switch from the keyboard (Tab, Ctrl+1..5) moves a phone module page along; Settings stays.
+- A reply is one draft in two views: a tap on the phone's reply box (Coding, Messaging, AI Chat)
+  opens the reply page on the glasses with the box's text, and every change shows on both. Leaving
+  the empty box (or Esc) closes the page; with text the draft is kept. The phone's Review and Send
+  are the glasses' review and send: one send.
 - Drafts open on the glasses and are typed in the phone page's boxes (Tab moves between To, Cc,
   Subject and message). Mail: Enter is a new line, Ctrl+Enter reviews; a reply: Enter reviews,
   Shift+Enter is a new line. Enter on the review sends once; Esc edits; Esc while typing closes and
@@ -359,8 +378,7 @@ Rule for every agent: each beta release updates this file in the release commit:
   button still stops the keys: Android gives a locked phone's keys to its lock screen, not to an app,
   and no app can show over the lock screen. After the unlock the phone page says "Tap anywhere to
   reconnect the keyboard": the first tap anywhere gives the keys back (as the keyboard button does).
-- Black screen (a button in the header beside the keyboard button while the keyboard is in use, and in
-  Settings > Bluetooth keyboard):
+- Black screen (a button in the header beside the keyboard button while the keyboard is in use):
   the phone page turns black (an OLED screen is then nearly off) and ignores touches, for the pocket.
   Keys still drive the glasses, Esc included. Hold one finger still for 1 s to leave.
 - Find and search on the Coding, Email, Messaging, Reader and AI Chat lists: Ctrl+F shows the query in

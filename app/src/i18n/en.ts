@@ -355,6 +355,8 @@ export const en = {
   commandQuickOpen: 'Quick open (Ctrl+P)',
   commandQuickOpenTitle: 'Open',
   commandPaletteTitle: 'Command',
+  // The '/' picker in a Coding session (2026-12-03): row 0's button, '[Commands] /co|'.
+  slashHead: 'Commands',
   commandRecent: 'Recent (Ctrl+Tab)',
   commandCompose: 'Compose mail',
   commandFind: 'Find (Ctrl+F)',
@@ -376,7 +378,7 @@ export const en = {
   findNotLoaded: 'Find: {0} · not on these pages',
   findOlderMessages: 'Find: {0} · in older messages',
   // The keys page, drawn in the pixel font: '# Group' headings, 'action<TAB>keys' rows.
-  keysAll: '# Move\nRow down, up\tj k · Down Up\nPage down, up\tSpace · Shift+Space\nPage down, up\tRight Left · PgDn PgUp\nFirst, last page\tCtrl+Home · Ctrl+End\nOpen, back\to Enter · u Esc\nNext module\tTab\nModules\tCtrl+1 2 3 4 5\n# Email\nCompose\tc\nReply, reply all\tr · a\nForward\tf\nArchive, delete\te · #\nUnread, read\tShift+U · Shift+I\nStar, undo\ts · z\n# Drafts\nNext box\tTab\nReview mail\tCtrl+Enter\nReview reply\tEnter\nSend, close\tEnter · Esc\n# Coding, Messaging and AI Chat\nReply\tr\nOpen a picture\tEnter\n# Pictures\nNext view\tEnter\nSection, picture\tswipe · j k\nNegative\tn\n# IDE\nMenu\tCtrl+,\nQuick open\tCtrl+P\nCommands\tCtrl+Shift+P\nRecent\tCtrl+E · Ctrl+Tab\nFind, next\tCtrl+F · F3\nPrevious match\tShift+F3 · Shift+Enter\nSearch content\tCtrl+F, Enter\nRefresh, new\tCtrl+R · Ctrl+N\nBack, forward\tAlt+Left · Alt+Right\nThis page\t?',
+  keysAll: '# Move\nRow down, up\tj k · Down Up\nPage down, up\tSpace · Shift+Space\nPage down, up\tRight Left · PgDn PgUp\nFirst, last page\tCtrl+Home · Ctrl+End\nOpen, back\to Enter · u Esc\nNext module\tTab\nModules\tCtrl+1 2 3 4 5\n# Email\nCompose\tc\nReply, reply all\tr · a\nForward\tf\nArchive, delete\te · #\nUnread, read\tShift+U · Shift+I\nStar, undo\ts · z\n# Drafts\nNext box\tTab\nReview mail\tCtrl+Enter\nReview reply\tEnter\nSend, close\tEnter · Esc\n# Coding, Messaging and AI Chat\nReply, command\tr · /\nOpen a picture\tEnter\n# Pictures\nNext view\tEnter\nSection, picture\tswipe · j k\nNegative\tn\n# IDE\nMenu\tCtrl+,\nQuick open\tCtrl+P\nCommands\tCtrl+Shift+P\nRecent\tCtrl+E · Ctrl+Tab\nFind, next\tCtrl+F · F3\nPrevious match\tShift+F3 · Shift+Enter\nSearch content\tCtrl+F, Enter\nRefresh, new\tCtrl+R · Ctrl+N\nBack, forward\tAlt+Left · Alt+Right\nThis page\t?',
   imageViewFit: 'Original Picture',
   imageViewZoom: 'Zoom',
   imageViewRead: 'AI Readout',
@@ -764,7 +766,6 @@ export const en = {
   keyAwakeNote: 'While keys arrive, the screen stays on until 10 minutes after the last key. The power button still locks the phone and stops the keys: Android gives a locked phone’s keys to its lock screen.',
   blackScreen: 'Black screen',
   blackScreenHint: 'Keys still work. Hold 1 s to leave.',
-  blackScreenNote: 'Black screen: the phone shows only black (an OLED screen is then nearly off) and ignores touches, for the pocket. Keys still go to the glasses. Hold one finger still for 1 s to leave.',
   // After an unlock (2026-12-03): the first tap anywhere gives the keys back to the page.
   keyReconnect: 'Tap anywhere to reconnect the keyboard',
 };

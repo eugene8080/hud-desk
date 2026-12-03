@@ -348,6 +348,7 @@ export const es: Record<Key, string> = {
   commandQuickOpen: 'Apertura rápida (Ctrl+P)',
   commandQuickOpenTitle: 'Abrir',
   commandPaletteTitle: 'Comando',
+  slashHead: 'Comandos',
   commandRecent: 'Recientes (Ctrl+Tab)',
   commandCompose: 'Redactar correo',
   commandFind: 'Buscar (Ctrl+F)',
@@ -366,7 +367,7 @@ export const es: Record<Key, string> = {
   findNotLoaded: 'Buscar: {0} · no en estas páginas',
   findOlderMessages: 'Buscar: {0} · en mensajes anteriores',
   // The keys page, drawn in the pixel font: '# Group' headings, 'action<TAB>keys' rows.
-  keysAll: '# Moverse\nFila abajo, arriba\tj k · ↓ ↑\nPágina abajo, arriba\tSpace · Shift+Space\nPágina abajo, arriba\t→ ← · PgDn PgUp\nInicio, final\tCtrl+Home · Ctrl+End\nAbrir, volver\to Enter · u Esc\nMódulo siguiente\tTab\nMódulos\tCtrl+1 2 3 4 5\n# Correo\nRedactar\tc\nResponder, a todos\tr · a\nReenviar\tf\nArchivar, eliminar\te · #\nNo leído, leído\tShift+U · Shift+I\nDestacar, deshacer\ts · z\n# Borradores\nCampo siguiente\tTab\nRevisar correo\tCtrl+Enter\nRevisar respuesta\tEnter\nEnviar, cerrar\tEnter · Esc\n# Código, Mensajes y Chat IA\nResponder\tr\nAbrir una imagen\tEnter\n# Imágenes\nVista siguiente\tEnter\nSección, imagen\tdeslizar · j k\nNegativo\tn\n# IDE\nMenú\tCtrl+,\nApertura rápida\tCtrl+P\nComandos\tCtrl+Shift+P\nRecientes\tCtrl+E · Ctrl+Tab\nBuscar, siguiente\tCtrl+F · F3\nAnterior\tShift+F3 · Shift+Enter\nBuscar contenido\tCtrl+F, Enter\nActualizar, nuevo\tCtrl+R · Ctrl+N\nAtrás, adelante\tAlt+← · Alt+→\nEsta página\t?',
+  keysAll: '# Moverse\nFila abajo, arriba\tj k · ↓ ↑\nPágina abajo, arriba\tSpace · Shift+Space\nPágina abajo, arriba\t→ ← · PgDn PgUp\nInicio, final\tCtrl+Home · Ctrl+End\nAbrir, volver\to Enter · u Esc\nMódulo siguiente\tTab\nMódulos\tCtrl+1 2 3 4 5\n# Correo\nRedactar\tc\nResponder, a todos\tr · a\nReenviar\tf\nArchivar, eliminar\te · #\nNo leído, leído\tShift+U · Shift+I\nDestacar, deshacer\ts · z\n# Borradores\nCampo siguiente\tTab\nRevisar correo\tCtrl+Enter\nRevisar respuesta\tEnter\nEnviar, cerrar\tEnter · Esc\n# Código, Mensajes y Chat IA\nResponder, comando\tr · /\nAbrir una imagen\tEnter\n# Imágenes\nVista siguiente\tEnter\nSección, imagen\tdeslizar · j k\nNegativo\tn\n# IDE\nMenú\tCtrl+,\nApertura rápida\tCtrl+P\nComandos\tCtrl+Shift+P\nRecientes\tCtrl+E · Ctrl+Tab\nBuscar, siguiente\tCtrl+F · F3\nAnterior\tShift+F3 · Shift+Enter\nBuscar contenido\tCtrl+F, Enter\nActualizar, nuevo\tCtrl+R · Ctrl+N\nAtrás, adelante\tAlt+← · Alt+→\nEsta página\t?',
   imageViewFit: 'Imagen original',
   imageViewZoom: 'Zoom',
   imageViewRead: 'Lectura IA',
@@ -749,6 +750,5 @@ export const es: Record<Key, string> = {
   keyAwakeNote: 'Mientras llegan teclas, la pantalla sigue encendida hasta 10 minutos después de la última. El botón de encendido sigue bloqueando el teléfono y detiene las teclas: Android envía las teclas de un teléfono bloqueado a su pantalla de bloqueo.',
   blackScreen: 'Pantalla negra',
   blackScreenHint: 'Las teclas siguen funcionando. Mantén 1 s para salir.',
-  blackScreenNote: 'Pantalla negra: el teléfono solo muestra negro (una pantalla OLED queda casi apagada) e ignora los toques, para el bolsillo. Las teclas siguen llegando a las gafas. Para salir, mantén un dedo quieto 1 s.',
   keyReconnect: 'Toca en cualquier sitio para reconectar el teclado',
 };

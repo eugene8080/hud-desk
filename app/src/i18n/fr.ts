@@ -348,6 +348,7 @@ export const fr: Record<Key, string> = {
   commandQuickOpen: 'Ouverture rapide (Ctrl+P)',
   commandQuickOpenTitle: 'Ouvrir',
   commandPaletteTitle: 'Commande',
+  slashHead: 'Commandes',
   commandRecent: 'Récents (Ctrl+Tab)',
   commandCompose: 'Rédiger un e-mail',
   commandFind: 'Rechercher (Ctrl+F)',
@@ -366,7 +367,7 @@ export const fr: Record<Key, string> = {
   findNotLoaded: 'Chercher : {0} · pas sur ces pages',
   findOlderMessages: 'Chercher : {0} · messages plus anciens',
   // The keys page, drawn in the pixel font: '# Group' headings, 'action<TAB>keys' rows.
-  keysAll: '# Navigation\nLigne bas, haut\tj k · ↓ ↑\nPage bas, haut\tSpace · Shift+Space\nPage bas, haut\t→ ← · PgDn PgUp\nDébut, fin\tCtrl+Home · Ctrl+End\nOuvrir, retour\to Enter · u Esc\nModule suivant\tTab\nModules\tCtrl+1 2 3 4 5\n# E-mail\nRédiger\tc\nRépondre, à tous\tr · a\nTransférer\tf\nArchiver, supprimer\te · #\nNon lu, lu\tShift+U · Shift+I\nSuivi, annuler\ts · z\n# Brouillons\nChamp suivant\tTab\nVérifier l\'e-mail\tCtrl+Enter\nVérifier réponse\tEnter\nEnvoyer, fermer\tEnter · Esc\n# Code, Messagerie et Chat IA\nRépondre\tr\nOuvrir une image\tEnter\n# Images\nVue suivante\tEnter\nSection, image\tbalayer · j k\nNégatif\tn\n# IDE\nMenu\tCtrl+,\nOuverture rapide\tCtrl+P\nCommandes\tCtrl+Shift+P\nRécents\tCtrl+E · Ctrl+Tab\nChercher, suivant\tCtrl+F · F3\nPrécédent\tShift+F3 · Shift+Enter\nChercher le contenu\tCtrl+F, Enter\nActualiser, nouveau\tCtrl+R · Ctrl+N\nRetour, avancer\tAlt+← · Alt+→\nCette page\t?',
+  keysAll: '# Navigation\nLigne bas, haut\tj k · ↓ ↑\nPage bas, haut\tSpace · Shift+Space\nPage bas, haut\t→ ← · PgDn PgUp\nDébut, fin\tCtrl+Home · Ctrl+End\nOuvrir, retour\to Enter · u Esc\nModule suivant\tTab\nModules\tCtrl+1 2 3 4 5\n# E-mail\nRédiger\tc\nRépondre, à tous\tr · a\nTransférer\tf\nArchiver, supprimer\te · #\nNon lu, lu\tShift+U · Shift+I\nSuivi, annuler\ts · z\n# Brouillons\nChamp suivant\tTab\nVérifier l\'e-mail\tCtrl+Enter\nVérifier réponse\tEnter\nEnvoyer, fermer\tEnter · Esc\n# Code, Messagerie et Chat IA\nRépondre, commande\tr · /\nOuvrir une image\tEnter\n# Images\nVue suivante\tEnter\nSection, image\tbalayer · j k\nNégatif\tn\n# IDE\nMenu\tCtrl+,\nOuverture rapide\tCtrl+P\nCommandes\tCtrl+Shift+P\nRécents\tCtrl+E · Ctrl+Tab\nChercher, suivant\tCtrl+F · F3\nPrécédent\tShift+F3 · Shift+Enter\nChercher le contenu\tCtrl+F, Enter\nActualiser, nouveau\tCtrl+R · Ctrl+N\nRetour, avancer\tAlt+← · Alt+→\nCette page\t?',
   imageViewFit: 'Image d\'origine',
   imageViewZoom: 'Zoom',
   imageViewRead: 'Lecture IA',
@@ -749,6 +750,5 @@ export const fr: Record<Key, string> = {
   keyAwakeNote: 'Tant que des touches arrivent, l’écran reste allumé jusqu’à 10 minutes après la dernière touche. Le bouton marche/arrêt verrouille toujours le téléphone et arrête les touches : Android envoie les touches d’un téléphone verrouillé à son écran de verrouillage.',
   blackScreen: 'Écran noir',
   blackScreenHint: 'Les touches marchent toujours. Maintenez 1 s pour sortir.',
-  blackScreenNote: 'Écran noir : le téléphone n’affiche que du noir (un écran OLED est alors presque éteint) et ignore les touchers, pour la poche. Les touches vont toujours aux lunettes. Pour sortir, gardez un doigt immobile 1 s.',
   keyReconnect: 'Touchez n’importe où pour reconnecter le clavier',
 };

@@ -348,6 +348,7 @@ export const it: Record<Key, string> = {
   commandQuickOpen: 'Apertura rapida (Ctrl+P)',
   commandQuickOpenTitle: 'Apri',
   commandPaletteTitle: 'Comando',
+  slashHead: 'Comandi',
   commandRecent: 'Recenti (Ctrl+Tab)',
   commandCompose: 'Scrivi email',
   commandFind: 'Trova (Ctrl+F)',
@@ -366,7 +367,7 @@ export const it: Record<Key, string> = {
   findNotLoaded: 'Trova: {0} · non in queste pagine',
   findOlderMessages: 'Trova: {0} · in messaggi più vecchi',
   // The keys page, drawn in the pixel font: '# Group' headings, 'action<TAB>keys' rows.
-  keysAll: '# Spostarsi\nRiga giù, su\tj k · ↓ ↑\nPagina giù, su\tSpace · Shift+Space\nPagina giù, su\t→ ← · PgDn PgUp\nInizio, fine\tCtrl+Home · Ctrl+End\nApri, indietro\to Enter · u Esc\nModulo successivo\tTab\nModuli\tCtrl+1 2 3 4 5\n# Email\nScrivi\tc\nRispondi, a tutti\tr · a\nInoltra\tf\nArchivia, elimina\te · #\nNon letta, letta\tShift+U · Shift+I\nSpeciale, annulla\ts · z\n# Bozze\nCampo successivo\tTab\nRivedi email\tCtrl+Enter\nRivedi risposta\tEnter\nInvia, chiudi\tEnter · Esc\n# Codice, Messaggi e Chat IA\nRispondi\tr\nApri un\'immagine\tEnter\n# Immagini\nVista successiva\tEnter\nSezione, immagine\tscorri · j k\nNegativo\tn\n# IDE\nMenu\tCtrl+,\nApertura rapida\tCtrl+P\nComandi\tCtrl+Shift+P\nRecenti\tCtrl+E · Ctrl+Tab\nTrova, successivo\tCtrl+F · F3\nPrecedente\tShift+F3 · Shift+Enter\nCerca nel contenuto\tCtrl+F, Enter\nAggiorna, nuovo\tCtrl+R · Ctrl+N\nIndietro, avanti\tAlt+← · Alt+→\nQuesta pagina\t?',
+  keysAll: '# Spostarsi\nRiga giù, su\tj k · ↓ ↑\nPagina giù, su\tSpace · Shift+Space\nPagina giù, su\t→ ← · PgDn PgUp\nInizio, fine\tCtrl+Home · Ctrl+End\nApri, indietro\to Enter · u Esc\nModulo successivo\tTab\nModuli\tCtrl+1 2 3 4 5\n# Email\nScrivi\tc\nRispondi, a tutti\tr · a\nInoltra\tf\nArchivia, elimina\te · #\nNon letta, letta\tShift+U · Shift+I\nSpeciale, annulla\ts · z\n# Bozze\nCampo successivo\tTab\nRivedi email\tCtrl+Enter\nRivedi risposta\tEnter\nInvia, chiudi\tEnter · Esc\n# Codice, Messaggi e Chat IA\nRispondi, comando\tr · /\nApri un\'immagine\tEnter\n# Immagini\nVista successiva\tEnter\nSezione, immagine\tscorri · j k\nNegativo\tn\n# IDE\nMenu\tCtrl+,\nApertura rapida\tCtrl+P\nComandi\tCtrl+Shift+P\nRecenti\tCtrl+E · Ctrl+Tab\nTrova, successivo\tCtrl+F · F3\nPrecedente\tShift+F3 · Shift+Enter\nCerca nel contenuto\tCtrl+F, Enter\nAggiorna, nuovo\tCtrl+R · Ctrl+N\nIndietro, avanti\tAlt+← · Alt+→\nQuesta pagina\t?',
   imageViewFit: 'Immagine originale',
   imageViewZoom: 'Zoom',
   imageViewRead: 'Lettura IA',
@@ -749,6 +750,5 @@ export const it: Record<Key, string> = {
   keyAwakeNote: 'Finché arrivano tasti, lo schermo resta acceso fino a 10 minuti dopo l’ultimo tasto. Il tasto di accensione blocca comunque il telefono e ferma i tasti: Android manda i tasti di un telefono bloccato alla schermata di blocco.',
   blackScreen: 'Schermo nero',
   blackScreenHint: 'I tasti funzionano ancora. Tieni premuto 1 s per uscire.',
-  blackScreenNote: 'Schermo nero: il telefono mostra solo nero (uno schermo OLED è quasi spento) e ignora i tocchi, per la tasca. I tasti vanno ancora agli occhiali. Per uscire, tieni un dito fermo per 1 s.',
   keyReconnect: 'Tocca un punto qualsiasi per ricollegare la tastiera',
 };

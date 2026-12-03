@@ -44,6 +44,11 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/filters.t
 
 const composeExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/compose.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: composeExports, require: () => i18nExports });
+// The keyboard follows the glasses and the '/' picker (2026-12-03): the real modules.
+const draftKeysExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/draft-keys.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: draftKeysExports });
+const slashExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/slash.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: slashExports });
 // The phone header (2026-11-30): its fit needs a laid-out page, which the stub page lacks (fitHeader
 // skips it); the keyboard button's classes come from it.
 const phoneHeaderExports = {};
@@ -125,10 +130,18 @@ const phoneIntl = zone => Object.create(Intl, { DateTimeFormat: { value: functio
 // microphone access, network, or hardware claims.
 async function harness(count = 2, voice = false, mode = 'tap', savedView = '', startupResult = 0, rejectAlignedMenu = false, savedWorkspaces = '', savedUsage = '', savedOpen = '', options = {}) {
   const elements = new Map();
+  // focused: the id of the stub element with the focus (2026-12-03: focus() and blur() fire the element's own
+  // listener, as the page does; dispatchEvent runs the listener of the event's type).
+  const focus = { id: null };
   const element = id => {
-    if (!elements.has(id)) elements.set(id, { value: '', hidden: false, textContent: '', listeners: {}, addEventListener(name, fn) { this.listeners[name] = fn; } });
+    if (!elements.has(id)) elements.set(id, { id, value: '', hidden: false, textContent: '', listeners: {}, addEventListener(name, fn) { this.listeners[name] = fn; },
+      focus() { if (focus.id === id) return; focus.id = id; this.listeners.focus?.({ type: 'focus' }); },
+      blur() { if (focus.id !== id) return; focus.id = null; this.listeners.blur?.({ type: 'blur' }); },
+      dispatchEvent(ev) { this.listeners[ev.type]?.(ev); return true; } });
     return elements.get(id);
   };
+  // The phone page shown (phone.ts PhonePage): tests set 'settings' (h.phonePage); showModulePage goes 'home'.
+  const phoneState = { page: options.phonePage ?? 'home' };
   const threads = Array.from({ length: count }, (_, i) => ({ handle: `terminal-${i}`, title: `Session ${i}`, agent: 'codex', state: 'unknown' }));
   const pages = [], sends = [], choices = [], timers = new Map(), mic = [], upgrades = [], transcriptions = [], images = [], imageIdles = [];
   const animations = new Map();
@@ -208,6 +221,8 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './filters': filterExports,
     './sort': sortExports,
     './compose': composeExports,
+    './draft-keys': draftKeysExports,
+    './slash': slashExports,
     './phone-header': phoneHeaderExports,
     './theme': themeExports,
     './demo-mode': demoModeExports,
@@ -229,11 +244,13 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './text-match.mjs': textMatch,
     // The phone page is DOM-only and checked in a browser preview; the glasses tests see a no-op.
     './phone': { createPhone: deps => { phoneDeps = deps; return { connection: c => phoneCalls.push(['connection', c.state]), load() {}, render: () => phoneCalls.push(['render']), retranslate: () => phoneCalls.push(['retranslate']), refreshLabels() {}, refreshDocs: () => phoneCalls.push(['refreshDocs']),
-      renderLists: () => phoneCalls.push(['renderLists']), refreshAiChats: () => phoneCalls.push(['refreshAiChats']) }; } },
+      renderLists: () => phoneCalls.push(['renderLists']), refreshAiChats: () => phoneCalls.push(['refreshAiChats']),
+      showModulePage: () => { const moved = phoneState.page !== 'home'; phoneState.page = 'home'; if (moved) phoneCalls.push(['showModulePage']); return moved; },
+      page: () => phoneState.page }; } },
   };
   const source = ts.transpileModule(readFileSync(new URL('../app/src/main.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   vm.runInNewContext(source, {
-    exports: {}, require: name => imports[name], document: pageDocument,
+    exports: {}, require: name => imports[name], document: pageDocument, Event,
     location: { search: '' }, window: { addEventListener(name, fn) { windowListeners.set(name, fn); } }, URLSearchParams, Uint8Array, TextEncoder, atob,
     navigator: options.navigator,
     setInterval: (fn, delay) => { (delay === 200 ? animations : timers).set(++timerId, fn); intervalDelays.set(timerId, delay); return timerId; },
@@ -245,6 +262,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   await flush();
   const pickRow = async i => { event({ listEvent: { currentSelectItemIndex: i, eventType: 0 } }); await flush(); };
   return { api, bridge, elements, pages, sends, choices, threads, timers, animations, intervalDelays, mic, upgrades, images, transcriptions, imageIdles, flush, phone: () => phoneDeps, phoneCalls, storage: stored, timeouts, exited: () => exited, pickRow,
+    focused: () => focus.id, phoneState,
     debounce: async () => { for (const [id, { fn }] of timeouts) { timeouts.delete(id); fn(); } await flush(); },
     menu: async id => { event({ menuItemClickEvent: { itemID: id } }); await flush(); },
     system: async type => { event({ sysEvent: { eventType: type } }); await flush(); },
@@ -3378,9 +3396,9 @@ test('phone Black screen: the header button shows while the keyboard is in use; 
   hold[1].fn();
   assert.equal(cover.hidden, true, 'held 1 s: the cover closes');
   assert.equal(fab.hidden, false, 'the button is back while keys work');
-  // Settings has the same button. The page hidden (the phone locked) closes the cover: whoever unlocks the
-  // phone sees the page, not a black screen.
-  h.elements.get('black-screen-settings').listeners.click();
+  // The page hidden (the phone locked) closes the cover: whoever unlocks the phone sees the page, not a black screen.
+  // (Settings had a second button until 2026-12-03; the header's is the only one.)
+  h.elements.get('black-screen').listeners.click();
   assert.equal(cover.hidden, false);
   await h.visibility('hidden');
   assert.equal(cover.hidden, true);
@@ -8221,4 +8239,333 @@ test('Send to a chat: a web article\'s review in the menu font is the same text 
   await h.tap();
   await h.flush();
   assert.equal(shares[0].text, `${JOURNAL_HEAD}\n\n${JOURNAL_BODY}\n\n${SHARE_FOOTER}`);
+});
+
+// ---- The keyboard follows the glasses; one reply draft in two views; the '/' picker (2026-12-03) ----
+// A key from the Bluetooth keyboard as the page gets it: keydown at the element with the focus (the page body when
+// none). A key the app does not cancel is then typed by the browser into a focused text box (its value, then the
+// box's 'input' event), as Chromium does. Returns whether the app cancelled it.
+const DRAFT_BOXES = ['reply-text', 'compose-body', 'compose-to', 'compose-cc', 'compose-subject'];
+async function press(h, key, extra = {}) {
+  const id = h.focused();
+  const el = id ? h.elements.get(id) : null;
+  const box = !!el && DRAFT_BOXES.includes(id);
+  let prevented = false;
+  const target = box ? { tagName: id === 'compose-body' || id === 'reply-text' ? 'TEXTAREA' : 'INPUT', type: 'text', id, blur: () => el.blur() } : { tagName: 'BODY' };
+  await h.key(key, { target, preventDefault() { prevented = true; }, ...extra });
+  if (prevented || !box || extra.ctrlKey || extra.metaKey) return prevented;
+  if (key === 'Backspace') el.value = el.value.slice(0, -1);
+  else if ([...key].length === 1) el.value += key;
+  else return prevented;
+  el.listeners.input?.({ type: 'input' });
+  await h.flush();
+  return prevented;
+}
+const pressAll = async (h, text) => { for (const ch of text) await press(h, ch); };
+
+test('the keyboard follows the glasses: from Settings a typing key brings the module page back and lands once, in order', async () => {
+  const h = await harness(3, true, 'hold');
+  await h.pick(2);
+  await press(h, 'r');
+  assert.match(voiceBody(h), /^Reply to: Session 0/);
+  assert.equal(h.focused(), 'reply-text');
+  await pressAll(h, 'Hi');
+  // The phone goes to Settings (its bar): the module page hides and the box loses the focus. Its text keeps the
+  // draft open on the glasses.
+  h.phoneState.page = 'settings';
+  h.elements.get('reply-text').blur();
+  await h.flush();
+  assert.match(voiceBody(h), /Hi\|$/, 'the draft stays on the glasses');
+  // The next key reaches the page body: the module page shows, the box takes the focus and the key is typed there
+  // by the app, its own default cancelled (so the browser does not type it again).
+  const calls = h.phoneCalls.length;
+  assert.equal(await press(h, ' '), true, 'the key is typed by the app, not again by the browser');
+  assert.equal(h.phoneState.page, 'home');
+  assert.deepEqual(h.phoneCalls.slice(calls).filter(c => c[0] === 'showModulePage'), [['showModulePage']]);
+  assert.equal(h.focused(), 'reply-text');
+  // The keys after it reach the focused box the normal way, after it: each once, in order.
+  await pressAll(h, 'there');
+  assert.equal(h.elements.get('reply-text').value, 'Hi there');
+  assert.match(voiceBody(h), /Hi there\|$/);
+  // Backspace from Settings erases one character (a whole emoji, not half of one).
+  h.phoneState.page = 'settings';
+  h.elements.get('reply-text').blur();
+  await press(h, '🙂');
+  h.elements.get('reply-text').blur();
+  await press(h, 'Backspace');
+  assert.equal(h.elements.get('reply-text').value, 'Hi there');
+  // Enter reviews, Enter sends once: the text as typed, in order.
+  await press(h, 'Enter');
+  await press(h, 'Enter');
+  assert.deepEqual(h.sends.map(s => s.text), ['Hi there']);
+});
+
+test('the keyboard follows the glasses: r, c from Settings open the draft and show its box; a Settings text field keeps its keys', async () => {
+  const h = await harness(3, true, 'hold', '', 0, false, '', '', '', { phonePage: 'settings' });
+  await h.pick(2);
+  assert.equal(h.phoneState.page, 'settings', 'opening a session on the glasses leaves the phone on Settings');
+  await press(h, 'r');
+  assert.match(voiceBody(h), /^Reply to: Session 0/);
+  assert.equal(h.phoneState.page, 'home', 'the box is on the module page');
+  assert.equal(h.focused(), 'reply-text');
+  // A text field of Settings with the focus (the bridge address) keeps its keys: nothing reaches the draft. (The box
+  // leaves with text: left empty, the reply page would close.)
+  await press(h, 'H');
+  h.phoneState.page = 'settings';
+  h.elements.get('reply-text').blur();
+  await press(h, 'x');
+  h.elements.get('bridge-origin').focus();
+  const field = { tagName: 'INPUT', type: 'text', id: 'bridge-origin' };
+  let prevented = false;
+  await h.key('a', { target: field, preventDefault() { prevented = true; } });
+  assert.equal(prevented, false, 'the field types the key itself');
+  assert.equal(h.elements.get('reply-text').value, 'Hx');
+  assert.equal(h.phoneState.page, 'home');
+  // Email: c from Settings opens a new mail; its To box is shown and takes the next key.
+  const { fixture } = mailFixture();
+  const e = await moduleHarness({ capabilities: { modules: ['coding', 'email'] }, storage: { module: 'email' }, mail: fixture, phonePage: 'settings' });
+  await press(e, 'c');
+  assert.match(voiceBody(e), /^New message\nTo: \|/);
+  assert.equal(e.phoneState.page, 'home');
+  assert.equal(e.focused(), 'compose-to');
+  e.phoneState.page = 'settings';
+  e.elements.get('compose-to').blur();
+  await press(e, 'a');
+  assert.equal(e.elements.get('compose-to').value, 'a');
+  assert.equal(e.focused(), 'compose-to');
+  assert.match(voiceBody(e), /^New message\nTo: a\|/);
+});
+
+test('the keyboard follows the glasses: Tab and Ctrl+number switch the module; the phone stays on Settings until a draft needs a box', async () => {
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'email', 'chat'] }, mail: mailFixture().fixture, chat: chatFixture().chat, phonePage: 'settings' });
+  const renders = () => h.phoneCalls.filter(c => c[0] === 'render').length;
+  let before = renders();
+  await press(h, 'Tab');
+  await h.debounce();
+  assert.ok(renders() > before, 'the phone draws its page again (a module page follows the glasses)');
+  assert.equal(h.phoneState.page, 'settings', 'Settings stays');
+  before = renders();
+  await press(h, '3', { ctrlKey: true });
+  await h.flush();
+  assert.ok(renders() > before);
+  assert.equal(h.phoneState.page, 'settings');
+  assert.equal(h.phone().modules().selected, 'chat', 'the glasses (and a module page) are on Messaging');
+});
+
+test('one reply draft, two views: a tap on the phone reply box opens the reply page on the glasses with its text; typing mirrors', async () => {
+  const h = await harness(3, true, 'hold');
+  await h.pick(2);
+  const box = h.elements.get('reply-text');
+  // Text typed in the box before (with the phone's own keyboard) shows on the glasses at the focus.
+  box.value = 'Earlier words';
+  box.focus();
+  await settle(h);
+  assert.match(voiceBody(h), /^Reply to: Session 0 .*\n\nEarlier words\|$/);
+  assert.equal(voiceHint(h), 'Enter review · Esc close');
+  // Every change in the box redraws the glasses: the phone's keyboard (input events) and cursor moves.
+  box.value = 'Earlier words, and more';
+  box.listeners.input({ type: 'input' });
+  await settle(h);
+  assert.match(voiceBody(h), /Earlier words, and more\|$/);
+  // Leaving the box with text keeps the reply page open (the BT keyboard still types into it).
+  box.blur();
+  await settle(h);
+  assert.match(voiceBody(h), /and more\|$/);
+  // Esc closes it and the glasses go back to the session; the draft is kept and the next focus opens it again.
+  box.focus();
+  await press(h, 'Escape');
+  assert.ok(h.pages.at(-1).textObject.some(c => c.containerName === 'hint'), 'back in the session reader');
+  assert.notEqual(h.focused(), 'reply-text');
+  box.focus();
+  await settle(h);
+  assert.match(voiceBody(h), /Earlier words, and more\|$/);
+  // Leaving the box with no text closes the glasses' page and returns to the session.
+  box.value = '';
+  box.listeners.input({ type: 'input' });
+  box.blur();
+  await settle(h);
+  assert.ok(h.pages.at(-1).textObject.some(c => c.containerName === 'hint'), 'back in the session reader');
+  assert.deepEqual(h.sends, []);
+});
+
+test("one reply draft, two views: the box's item wins over the page the glasses show, and the phone's review and Send are the glasses' too", async () => {
+  const { chat, sends } = chatFixture();
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat' }, chat });
+  await h.pickRow(2);
+  // The glasses leave the chat for a page over it (the ? keys page): the phone's reply card still sends to the chat.
+  await press(h, '?');
+  assert.ok(h.pages.at(-1).imageObject, 'the keys page');
+  const box = h.elements.get('reply-text');
+  box.focus();
+  await settle(h);
+  assert.match(voiceBody(h), /^Reply to: Sample group 1/, 'the reply page of the box’s chat');
+  box.value = 'On my way';
+  box.listeners.input({ type: 'input' });
+  await settle(h);
+  // The phone's Review shows the review on the glasses too; the phone's Send sends once and closes the page.
+  h.elements.get('reply-form').listeners.submit({ preventDefault() {} });
+  await settle(h);
+  assert.equal(voiceHint(h), 'Enter send · Esc edit');
+  assert.equal(h.elements.get('send-reply').hidden, false);
+  h.elements.get('send-reply').listeners.click();
+  await settle(h);
+  assert.deepEqual(sends, [{ id: 'fixture-0', text: 'On my way' }]);
+  assert.equal(box.value, '');
+  assert.ok(h.pages.at(-1).imageObject, 'back on the page the glasses showed (the keys page)');
+  // A second Send (a double tap) and an Enter on the keyboard send nothing more.
+  h.elements.get('send-reply').listeners.click();
+  await press(h, 'Enter');
+  await settle(h);
+  assert.equal(sends.length, 1);
+});
+
+// The '/' picker: an invented command list as the bridge answers it (bridge/slash-commands.mjs).
+const SLASH_FIXTURE = () => ({ commands: [
+  { name: 'tidy-notes', description: 'Tidy the notes folder', source: 'project' },
+  { name: 'compact', description: 'Free up context by summarizing the conversation so far', source: 'builtin' },
+  { name: 'config', description: 'Open settings', source: 'builtin' },
+  { name: 'context', description: 'Visualize current context usage', source: 'builtin' },
+  { name: 'clear', description: 'Start a new session with empty context', source: 'builtin' },
+  { name: 'unicode-scan', description: 'Find odd characters in the changed files', source: 'user' },
+] });
+async function slashHarness(extra = {}) {
+  const h = await harness(3, true, 'hold', '', 0, false, '', '', '', { capabilities: { slashCommands: ['claude', 'codex'] }, ...extra });
+  h.asked = [];
+  h.api.commands = async handle => { h.asked.push(handle); return SLASH_FIXTURE(); };
+  return h;
+}
+const slashRows = h => container(h, 'body').content.split('\n').map(row => row.trim()).filter(Boolean);
+const pickerCursor = h => (h.upgrades.findLast(u => u.containerName === 'menu-cursor') ?? container(h, 'menu-cursor')).content.split('\n').findIndex(row => row.startsWith('>'));
+
+test("'/' in a Coding session: the session's commands on the glasses, letters filter, Up/Down move, Tab fills, then review and one send", async () => {
+  const h = await slashHarness();
+  await h.pick(2);
+  await press(h, '/');
+  await settle(h);
+  assert.deepEqual(h.asked, ['terminal-0'], 'the commands of the open session');
+  assert.equal(h.elements.get('reply-text').value, '/', "the reply draft with '/' typed");
+  assert.equal(h.focused(), 'reply-text');
+  assert.equal(container(h, 'head').content, '[Commands] /|');
+  assert.equal(container(h, 'menu-count').content.trim(), '1-6 of 6');
+  // Each row: the command, then its description, cut with '…' at the row's end.
+  assert.deepEqual(slashRows(h).slice(0, 2), ['/tidy-notes  Tidy the notes folder', '/compact  Free up context by summarizing the conversation…']);
+  // Letters typed after '/' (in the box) filter: names that start with them first, then names that hold them.
+  await pressAll(h, 'co');
+  await settle(h);
+  assert.equal(container(h, 'head').content, '[Commands] /co|');
+  assert.deepEqual(slashRows(h).map(row => row.split('  ')[0]), ['/compact', '/config', '/context', '/unicode-scan']);
+  assert.equal(pickerCursor(h), 1);
+  // Down moves (j and k would type: they filter); Tab puts '/config ' in the draft for its arguments.
+  assert.equal(await press(h, 'ArrowDown'), true);
+  assert.equal(pickerCursor(h), 2);
+  assert.equal(await press(h, 'Tab'), true);
+  await settle(h);
+  assert.equal(h.elements.get('reply-text').value, '/config ');
+  assert.match(voiceBody(h), /^Reply to: Session 0 .*\n\n\/config \|$/);
+  await pressAll(h, 'theme');
+  await press(h, 'Enter');
+  assert.equal(voiceHint(h), 'Enter send · Esc edit');
+  assert.equal(h.sends.length, 0);
+  await press(h, 'Enter');
+  assert.deepEqual(h.sends, [{ handle: 'terminal-0', text: '/config theme' }]);
+  // The list is read again only after a minute (the bridge keeps its own 30 s).
+  await press(h, '/');
+  await settle(h);
+  assert.deepEqual(h.asked, ['terminal-0']);
+});
+
+test("'/' picker: Esc closes it and keeps the text, Enter and a click fill, no match shows the draft as typed", async () => {
+  const h = await slashHarness();
+  await h.pick(2);
+  await press(h, '/');
+  await pressAll(h, 'cl');
+  await settle(h);
+  assert.deepEqual(slashRows(h).map(row => row.split('  ')[0]), ['/clear']);
+  // Esc: the draft page with '/cl'; more letters do not bring the list back; the draft is still open.
+  assert.equal(await press(h, 'Escape'), true);
+  await settle(h);
+  assert.match(voiceBody(h), /\n\/cl\|$/);
+  await press(h, 'e');
+  await settle(h);
+  assert.match(voiceBody(h), /\n\/cle\|$/);
+  // Cleared and typed again: the list is back; Enter fills the command under the cursor.
+  for (let i = 0; i < 4; i++) await press(h, 'Backspace');
+  await press(h, '/');
+  await settle(h);
+  assert.equal(container(h, 'head').content, '[Commands] /|');
+  await pressAll(h, 'tid');
+  await settle(h);
+  await press(h, 'Enter');
+  await settle(h);
+  assert.equal(h.elements.get('reply-text').value, '/tidy-notes ');
+  // A click on a row of the list (the glasses) fills it too.
+  for (let i = 0; i < 12; i++) await press(h, 'Backspace');
+  await press(h, '/');
+  await settle(h);
+  await h.pickRow(2);
+  await settle(h);
+  assert.equal(h.elements.get('reply-text').value, '/compact ');
+  // Letters no command holds: the draft page, the text as typed (it is sent as it is).
+  for (let i = 0; i < 9; i++) await press(h, 'Backspace');
+  await pressAll(h, '/zz');
+  await settle(h);
+  assert.match(voiceBody(h), /\n\/zz\|$/);
+  // A double-click on the list (the glasses' back) closes it as Esc does.
+  for (let i = 0; i < 3; i++) await press(h, 'Backspace');
+  await press(h, '/');
+  await settle(h);
+  await h.back();
+  await settle(h);
+  assert.match(voiceBody(h), /\n\/\|$/);
+  assert.deepEqual(h.sends, []);
+});
+
+test("'/' picker: none where the send path takes '/name' as text, on another agent's pane, or from an older bridge", async () => {
+  // An older bridge (no capabilities.slashCommands): '/' does nothing; '/' typed in the box is the draft as typed.
+  const old = await harness(3, true, 'hold');
+  let asked = 0;
+  old.api.commands = async () => { asked++; return SLASH_FIXTURE(); };
+  await old.pick(2);
+  const pages = old.pages.length;
+  await press(old, '/');
+  assert.equal(old.pages.length, pages, 'no page');
+  assert.equal(old.elements.get('reply-text').value, '');
+  await press(old, 'r');
+  await press(old, '/');
+  await settle(old);
+  assert.match(voiceBody(old), /\n\/\|$/);
+  assert.equal(asked, 0);
+  // A pane of another agent (Cursor) in Orca: no list.
+  const h = await slashHarness();
+  h.threads[0].agent = 'cursor';
+  await h.pick(2);
+  await press(h, '/');
+  await settle(h);
+  assert.equal(h.elements.get('reply-text').value, '');
+  assert.deepEqual(h.asked, []);
+  // The rule itself (app/src/slash.ts): Orca terminals of Claude Code and Codex only.
+  const agents = ['claude', 'codex'];
+  for (const [thread, offered] of [[{ handle: 'term_1', agent: 'claude' }, true], [{ handle: 'term_2', agent: 'codex' }, true],
+    [{ handle: 'local:claude:0f', agent: 'claude' }, false], [{ handle: 'local:codex:0f', agent: 'codex' }, false],
+    [{ handle: 'hermes:ab', agent: 'hermes' }, false], [{ handle: 'chat:0f', agent: 'claude', readOnly: true }, false],
+    [{ handle: 'ai:7', agent: 'claude' }, false], [{ handle: 'term_3', agent: 'claude', readOnly: true }, false]]) {
+    assert.equal(slashExports.slashOffered(thread, agents), offered, thread.handle);
+  }
+  assert.equal(slashExports.slashOffered({ handle: 'term_1', agent: 'claude' }, slashExports.slashAgents(undefined)), false, 'older bridge');
+});
+
+test("'/' picker in a pixel menu font: the list is a tile page with row 0 and the commands", async () => {
+  const h = await harness(25, false, 'tap', '', 0, false, '', '', '', { storage: { 'list-text': 'terminus' }, capabilities: { slashCommands: ['codex'] } });
+  h.api.commands = async () => SLASH_FIXTURE();
+  await h.pick(2);
+  await press(h, '/');
+  await pressAll(h, 'co');
+  await settle(h);
+  const page = h.pages.at(-1);
+  assert.ok(page.imageObject?.length === 4 && page.textObject.some(c => c.containerName === 'fine-input'), 'a tile page');
+  const model = { head: { button: '[Commands] /co|', title: '', count: '1-4 of 4' },
+    rows: slashExports.filterCommands(SLASH_FIXTURE().commands, 'co').map(c => ({ marker: '', title: slashExports.slashRow(c), right: '', preserveSuffix: false, heading: false })) };
+  const expected = fineExports.fineListTiles(model, 'terminus', 15, 1, 0);
+  const got = shownTiles(h).map(tile => Array.from(tile));
+  assert.deepEqual(got, Array.from(expected, tile => Array.from(tile)));
 });
