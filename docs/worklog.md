@@ -16,6 +16,11 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC bridge restarted for 1.0.169 with Eugene's approval (supervisor 5588 -> 43628, server 54820 -> 46752;
+loopback healthz 200 after 1.6 s; tailnet healthz ok). GET /api/ai/engines: local, claude, codex, cursor,
+antigravity, openrouter, gemini; antigravity available, 5 models ('auto' plus the account's), web true. NOT done:
+Eugene's first Antigravity chat on the glasses.
+
 2026-12-03 UTC Eugene: "please clean up all these hub-export test folders" (D:\dev\hud-export-test-*). 57 folders
 (created 2026-12-01 23:46 to 2026-12-03 05:30 local), each holding only library/index.json (269 bytes, the test
 document 'A note to share.'). Cause: tests/sharing.test.mjs sandbox() made its folder beside the checkout (outside
