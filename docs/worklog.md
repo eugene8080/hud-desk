@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC worker antigravity-engine first report (53ef286, Codex GPT-6.2-Sol; ctx_e48a50506a67): engine
+'antigravity' in bridge/ai-engines.mjs: per turn a private temp root with its own home and an empty workspace;
+--settings agentMode plan, toolPermission strict, deny command/read_file/write_file/mcp/read_url/execute_url; a
+PreToolUse hook that denies every tool except search_web when the chat's web switch is on; --sandbox,
+--disable-slash-commands, --output-format json, --print-timeout; models from `agy models` (cached 60 s; 'auto' plus
+the account catalog, 'Other'). Live probes by the worker: reply 6.7 s, a write to the parent folder blocked 16.6 s,
+calendar 40.9 s, web 35.1 s (all SUCCESS). Coordinator's review, sent back as follow-up ctx_dd772eb1e341: (1) it
+copies ~/.gemini/oauth_creds.json into the temp home and fails without it, but on this PC that file is from the
+Gemini CLI sign-in (local 04:25) and the Antigravity sign-in (about 04:50) did not rewrite it: agy likely uses the
+Windows keyring, so a user without Gemini CLI history would get 'authentication failed'; (2) the prompt goes on
+argv, capped at 12,000 characters, which refuses most item chats (Codex takes about 96,000): use stdin stream-json.
+NOT done: the fixes (worker); merge, beta, bridge restart (ask).
+
 2026-12-03 UTC beta 1.0.168: Eugene's own Cafe and Street scenes (both Gemini-generated, 3168x1344, 2.357:1, saved in
 his Downloads; copies kept in .local/scenes-source/). Same method as Office (scene_candidate.py in the coordinator's
 scratchpad: a Python copy of scripts/check-scenes.mjs's rule; 1200x600 centred cover crop, which trims the sides;
