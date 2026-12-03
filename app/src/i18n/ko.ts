@@ -47,7 +47,7 @@ export const ko: Record<Key, string> = {
   badCode: '페어링 코드가 올바르지 않습니다. eho1. 또는 eho2.로 시작하는 한 줄을 입력하세요.',
   pageIntro: 'G2에서 PC의 에이전트 세션을 읽고 답장할 수 있습니다. 새 Codex 세션은 <a href="https://github.com/stablyai/orca">Orca</a>로 시작합니다. <b>PC 설정이 필요합니다.</b>',
   setupTitle: 'PC에서 시작하기',
-  setupSteps: '<li>PC에 Claude Code, Codex CLI 또는 Orca를 설치하세요</li><li>Codex에게 "HUD Desk 설정해 줘"라고 요청하세요 (스킬: <a href="https://github.com/eugene8080/hud-desk">github.com/eugene8080/hud-desk</a>)</li><li>홈에서 연결 표시줄을 탭하고, 받은 페어링 코드를 붙여넣은 뒤 저장하세요</li>',
+  setupSteps: '<li>PC에 Claude Code, Codex CLI 또는 Orca를 설치하세요</li><li>Codex에게 "HUD Desk 설정해 줘"라고 요청하세요 (스킬: <a href="https://github.com/eugene8080/hud-desk">github.com/eugene8080/hud-desk</a>)</li><li>설정에서 연결 표시줄을 탭하고, 받은 페어링 코드를 붙여넣은 뒤 저장하세요</li>',
   opsTitle: '글래스 동작',
   opsList: '<li>대화: 길게 누른 채 바로 말하고, 손을 떼면 확인합니다. 탭하면 보내고 두 번 탭하면 취소합니다. 답장 메뉴는 필요 없습니다. 녹음 중에 두 번 탭해도 취소됩니다.</li><li>대화에서 한 번 탭하면 아무 일도 일어나지 않습니다. 두 번 탭하면 세션 목록으로 돌아갑니다.</li><li>텍스트 블록 안에서 자연스럽게 스크롤하세요.</li><li>스크롤하면 업데이트가 멈춥니다. 세션 목록으로 돌아가 세션을 다시 열면 재개됩니다.</li>',
   codeLabel: '페어링 코드 (PC에서 <code>npm run pair</code> 실행)',
@@ -288,7 +288,6 @@ export const ko: Record<Key, string> = {
   resetAbsolute: '남은 시간',
   resetUnavailable: '초기화 시간 알 수 없음',
   // Phone page.
-  tabHome: '홈',
   tabSettings: '설정',
   appearanceTitle: '화면 모드',
   themeLight: '라이트',
@@ -628,7 +627,7 @@ export const ko: Record<Key, string> = {
   inkDimmer: '어둡게',
   inkBrighter: '밝게',
   glassesPreviewTitle: '글래스 미리 보기',
-  glassesPreviewShow: '홈에 글래스 화면 표시',
+  glassesPreviewShow: '모듈 페이지에 글래스 화면 표시',
   glassesPreviewScene: '배경',
   sceneOffice: '사무실',
   sceneCafe: '카페',
@@ -751,4 +750,5 @@ export const ko: Record<Key, string> = {
   blackScreen: '검은 화면',
   blackScreenHint: '키는 계속 작동합니다. 1초 길게 눌러 나가기.',
   blackScreenNote: '검은 화면: 휴대폰이 검은색만 표시하고 (OLED 화면은 거의 꺼진 상태) 터치를 무시합니다. 주머니에 넣을 때 쓰세요. 키는 계속 안경으로 갑니다. 나가려면 손가락 하나를 1초 동안 움직이지 말고 누르세요.',
+  keyReconnect: '아무 곳이나 탭하여 키보드 다시 연결',
 };

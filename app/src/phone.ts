@@ -39,9 +39,10 @@ export type GlassesRow = { key?: string; marker: string; title: string; suffix: 
 // count: row 0's range on the glasses ('1-7 of 23').
 export type GlassesList = { rows: GlassesRow[]; count: string };
 // Phone-only choices kept in the Even app's storage (loaded by main.ts at start; demo mode has its own):
-// the AI Chat section last opened, and the Home cards closed on this phone (a comma list).
+// the AI Chat section last opened, the module-page cards closed on this phone and the closed-by-default
+// cards opened on it (comma lists).
 // 'phone-share-footer' (2026-12-01): 'off' leaves the HUD Desk line off shared documents (share.ts).
-export type PhonePrefKey = 'phone-ai-open' | 'phone-closed' | typeof SHARE_FOOTER_KEY;
+export type PhonePrefKey = 'phone-ai-open' | 'phone-closed' | 'phone-open' | typeof SHARE_FOOTER_KEY;
 
 export type PhoneDeps = {
   phonePref(key: PhonePrefKey): string;
@@ -52,7 +53,7 @@ export type PhoneDeps = {
   aiChats(): Promise<AiSummary[]>;
   openAiChat(id: string): Promise<void>;
   deleteAiChat(id: string): Promise<void>;
-  // The glasses' list page for the module on Home (null: the glasses have not shown it yet), and a row
+  // The glasses' list page for the module page's module (null: the glasses have not shown it yet), and a row
   // opened on the glasses (the same handler as a click there; it throws when the row is gone).
   glassesList(module: ListModule): GlassesList | null;
   openGlassesRow(module: ListModule, key: string): Promise<void>;
@@ -204,14 +205,24 @@ const SHARE_SVG = iconSvg('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" 
 const TRASH_SVG = iconSvg('<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>');
 const providerTag = (account: MailAccount) => account.provider === 'imap' ? 'IMAP' : account.provider === 'gmail' ? 'Gmail' : '';
 const WINDOWS = [['session', 'window5h'], ['weekly', 'windowWeekly'], ['monthly', 'windowMonthly']] as const;
-// Collapsible Home cards (Eugene, 2026-12-01: "that section should be collapsible and the usage section
-// should also be collapsible ... the labels section should be collapsible ... collapse networks"): each has
-// a title button '<name>-toggle' (aria-expanded, the 20 px chevron) over '<name>-fold'. Open by default;
-// the closed ones are saved on the phone ('phone-closed').
+// Collapsible module-page cards (Eugene, 2026-12-01: "that section should be collapsible and the usage
+// section should also be collapsible ... the labels section should be collapsible ... collapse networks"):
+// each has a title button '<name>-toggle' (aria-expanded, the 20 px chevron) over '<name>-fold'. Open by
+// default; the closed ones are saved on the phone ('phone-closed').
 export const FOLDS = ['sessions', 'usage', 'labels', 'mail', 'networks', 'chats'] as const;
 export type Fold = typeof FOLDS[number];
 export const parseFolds = (value: string | null | undefined) =>
   new Set(String(value ?? '').split(',').filter((name): name is Fold => (FOLDS as readonly string[]).includes(name)));
+// The same pattern, closed by default (Eugene, 2026-12-03: "Filters section should be collapsible ... mailbox
+// section should be collapsible ... Add to reader should be collapsible"): Coding's Filters, Email's Mailbox
+// and Reader's Add to Reader. The ones opened are saved on the phone ('phone-open').
+export const CLOSED_FOLDS = ['filters', 'mailbox', 'docs-add'] as const;
+export type ClosedFold = typeof CLOSED_FOLDS[number];
+export const parseOpenFolds = (value: string | null | undefined) =>
+  new Set(String(value ?? '').split(',').filter((name): name is ClosedFold => (CLOSED_FOLDS as readonly string[]).includes(name)));
+// The phone page's two pages (2026-12-03): 'home' shows the cards of the module the glasses show (the bottom
+// bar's module buttons), 'settings' the Settings page (the bar's Settings button).
+export type PhonePage = 'home' | 'settings';
 // The card of each module's list page: its list, the range chip in its title, its status line.
 const LIST_CARDS: Record<ListModule, { card: string; list: string; count: string; status: string }> = {
   coding: { card: 'sessions-card', list: 'sessions-list', count: 'sessions-count', status: 'sessions-status' },
@@ -275,8 +286,12 @@ export function createPhone(deps: PhoneDeps) {
   // Recent chats: the chat whose Delete waits for 'Yes, delete', and a delete in flight.
   let aiConfirm: string | null = null;
   let aiDeleting = false;
-  // The closed Home cards (null: read the saved ones again, after a connection that may switch to or from demo).
+  // The closed module-page cards and the opened closed-by-default ones (null: read the saved ones again, after a
+  // connection that may switch to or from demo).
   let closed: Set<Fold> | null = null;
+  let opened: Set<ClosedFold> | null = null;
+  // The page shown; the bar's buttons draw from it (2026-12-03).
+  let page: PhonePage = 'home';
   // Sharing (2026-12-01): the document whose share panel is open (its node is kept across list redraws, so
   // a selection in its text box survives a poll), the last try for the diagnostic line, the export folder.
   let sharing: { id: string; node: HTMLElement; doc: Promise<{ title: string; text: string; url?: string }>; busy: boolean } | null = null;
@@ -310,25 +325,40 @@ export function createPhone(deps: PhoneDeps) {
     }
   };
 
-  // Tabs: Home (status, filters, usage, composer) and Settings (setup and log).
-  for (const [tab, page] of [['tab-home', 'page-home'], ['tab-settings', 'page-settings']] as const) {
-    byId(tab).addEventListener('click', () => {
-      for (const [t, p] of [['tab-home', 'page-home'], ['tab-settings', 'page-settings']] as const) {
-        byId(t).classList.toggle('on', t === tab);
-        byId(p).hidden = p !== page;
-      }
-      if (page === 'page-settings') {
-        refreshFolder();
-        loadExportFolder();
-        if (deps.aiSupported?.()) void loadAiSettings();
-        // The Calendars card reads the bridge again each time Settings opens (an account may have been connected).
-        void calendar.load();
-        if (mailAccounts === null && !mailAccountsLoading) void loadMailAccounts();
-        if (deps.modules().offered.includes('chat') && !networkCatalog && !networkRequest) loadNetworks();
-        render();
-      }
-    });
+  // Pages (2026-12-03; the Home / Settings tabs at the top before): the bottom bar's module buttons show the
+  // module page, its Settings button the Settings page. Showing Settings changes nothing on the glasses; a
+  // module button also switches the glasses to that module (bar buttons are built in renderBar).
+  function setPage(next: PhonePage) {
+    const changed = next !== page;
+    page = next;
+    byId('page-home').hidden = next !== 'home';
+    byId('page-settings').hidden = next !== 'settings';
+    if (next === 'settings' && changed) {
+      refreshFolder();
+      loadExportFolder();
+      if (deps.aiSupported?.()) void loadAiSettings();
+      // The Calendars card reads the bridge again each time Settings opens (an account may have been connected).
+      void calendar.load();
+      if (mailAccounts === null && !mailAccountsLoading) void loadMailAccounts();
+      if (deps.modules().offered.includes('chat') && !networkCatalog && !networkRequest) loadNetworks();
+    }
+    return changed;
   }
+  // Another page or module starts at its top: the bar stays where it is, the cards above it change.
+  const toTop = () => { if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') window.scrollTo(0, 0); };
+  function showSettings() {
+    if (setPage('settings')) toTop();
+    render();
+  }
+  function chooseModule(module: GlassModule) {
+    const moved = setPage('home') || module !== deps.modules().selected;
+    // setModule switches the glasses (main.ts choosePhoneModule; nothing when it is already the module) and
+    // draws the page again; the render below covers the same module chosen from Settings.
+    void deps.setModule(module);
+    render();
+    if (moved) toTop();
+  }
+  byId('tab-settings').addEventListener('click', showSettings);
   byId('conn-toggle').addEventListener('click', () => setConnOpen(byId('conn-body').hidden));
   byId('ws-toggle').addEventListener('click', () => { workspacesOpen = !workspacesOpen; renderFilters(); });
   for (const fold of FOLDS) {
@@ -336,6 +366,14 @@ export function createPhone(deps: PhoneDeps) {
       const now = folds();
       if (now.has(fold)) now.delete(fold); else now.add(fold);
       void deps.setPhonePref('phone-closed', FOLDS.filter(name => now.has(name)).join(','));
+      renderFolds();
+    });
+  }
+  for (const fold of CLOSED_FOLDS) {
+    byId(`${fold}-toggle`).addEventListener('click', () => {
+      const now = openFolds();
+      if (now.has(fold)) now.delete(fold); else now.add(fold);
+      void deps.setPhonePref('phone-open', CLOSED_FOLDS.filter(name => now.has(name)).join(','));
       renderFolds();
     });
   }
@@ -664,12 +702,16 @@ export function createPhone(deps: PhoneDeps) {
   }
 
   const folds = () => closed ??= parseFolds(deps.phonePref('phone-closed'));
+  const openFolds = () => opened ??= parseOpenFolds(deps.phonePref('phone-open'));
   function renderFolds() {
-    const now = folds();
-    for (const fold of FOLDS) {
-      byId(`${fold}-toggle`).setAttribute('aria-expanded', String(!now.has(fold)));
-      byId(`${fold}-fold`).hidden = now.has(fold);
-    }
+    const shut = folds();
+    const open = openFolds();
+    const show = (fold: string, expanded: boolean) => {
+      byId(`${fold}-toggle`).setAttribute('aria-expanded', String(expanded));
+      byId(`${fold}-fold`).hidden = !expanded;
+    };
+    for (const fold of FOLDS) show(fold, !shut.has(fold));
+    for (const fold of CLOSED_FOLDS) show(fold, open.has(fold));
   }
 
   function connection(c: Connection) {
@@ -689,6 +731,7 @@ export function createPhone(deps: PhoneDeps) {
     aiChatsRequest++;
     aiConfirm = null;
     closed = null;
+    opened = null;
     for (const { list } of Object.values(LIST_CARDS)) delete byId(list).dataset.rows;
     aiSettings = undefined;
     aiRouterCatalog = undefined;
@@ -716,6 +759,8 @@ export function createPhone(deps: PhoneDeps) {
     if (!usable) sendPages.reset();
     if (c.state === 'unpaired' || c.state === 'offline') setConnOpen(true);
     if (usable) { setConnOpen(false); if (deps.modules().selected === 'coding') void load(); }
+    // Not paired: the app shows Settings, where the pairing form is (coordinator's default, 2026-12-03).
+    if (c.state === 'unpaired' && setPage('settings')) toTop();
     render();
     if (!byId('page-settings').hidden) { refreshFolder(); loadExportFolder(); }
     if (!byId('page-settings').hidden && deps.aiSupported?.()) void loadAiSettings();
@@ -838,17 +883,7 @@ export function createPhone(deps: PhoneDeps) {
     calendar.render();
     const usable = lastConnection.state === 'connected' || lastConnection.state === 'demo';
     const { offered, selected } = deps.modules();
-    const switcher = byId('module-switch');
-    switcher.hidden = !usable;
-    switcher.replaceChildren(...offered.map(module => {
-      const button = el('button', `mod${module === selected ? ' on' : ''}`);
-      button.type = 'button';
-      button.innerHTML = iconSvg(MODULE_ICON[module]); // static markup; the name below as text
-      button.append(el('span', '', moduleLabel(module)));
-      button.setAttribute('aria-pressed', String(module === selected));
-      button.addEventListener('click', () => { void deps.setModule(module); });
-      return button;
-    }));
+    renderBar(usable, offered, selected);
     const email = usable && selected === 'email';
     const chat = usable && selected === 'chat';
     const reading = usable && selected === 'reader';
@@ -884,6 +919,40 @@ export function createPhone(deps: PhoneDeps) {
       renderFilters();
       renderUsage();
     }
+  }
+
+  // The bottom bar (2026-12-03): a button per module the bridge offers (only while connected, as the module
+  // tabs before it), then Settings. The shown page's button is tinted: the glasses' module on the module page,
+  // Settings on Settings. The module buttons are built again only when what they show changes, so a redraw
+  // during a tap (a poll) never takes the button from under the finger.
+  function renderBar(usable: boolean, offered: readonly GlassModule[], selected: GlassModule) {
+    const bar = byId('module-switch');
+    const settings = byId('tab-settings');
+    const onSettings = page === 'settings';
+    const shown = usable ? offered : [];
+    const signature = JSON.stringify([shown, onSettings ? '' : selected, shown.map(module => moduleLabel(module))]);
+    if (bar.dataset.bar !== signature) {
+      bar.dataset.bar = signature;
+      bar.replaceChildren(...shown.map(module => {
+        const on = !onSettings && module === selected;
+        const button = el('button', `mod${on ? ' on' : ''}`);
+        button.type = 'button';
+        button.dataset.module = module;
+        button.innerHTML = iconSvg(MODULE_ICON[module]); // static markup; the name below as text
+        button.append(el('span', '', moduleLabel(module)));
+        button.setAttribute('aria-pressed', String(on));
+        button.addEventListener('click', () => chooseModule(module));
+        return button;
+      }), settings);
+    }
+    settings.classList.toggle('on', onSettings);
+    settings.setAttribute('aria-pressed', String(onSettings));
+    // The red dot while the bridge is not connected (offline, or no pairing yet); 'connecting' shows none, so a
+    // normal start does not flash it. Its state is the button's accessible name then.
+    const down = lastConnection.state === 'offline' || lastConnection.state === 'unpaired';
+    byId('settings-dot').hidden = !down;
+    if (down) settings.setAttribute('aria-label', `${tr('tabSettings')} · ${connectionText(lastConnection)}`);
+    else settings.removeAttribute('aria-label');
   }
 
   async function changeAiSettings(action: () => Promise<AiSettings>) {
@@ -1272,7 +1341,7 @@ export function createPhone(deps: PhoneDeps) {
   }
 
   // ---- Home: the glasses' list page (Sessions, Mail, Chats; Eugene, 2026-12-01) ----
-  // The card of the module on Home shows the rows of the list page the glasses show (main.ts glassesList):
+  // The card of the module page shows the rows of the list page the glasses show (main.ts glassesList):
   // the same filter, page and order, the glasses' cursor row marked, and their marks and right column. main.ts
   // calls renderLists when the glasses change page, filter or cursor; the rows are rebuilt only when
   // something in them changed, and a focused row keeps the focus.

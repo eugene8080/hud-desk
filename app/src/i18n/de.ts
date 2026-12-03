@@ -46,7 +46,7 @@ export const de: Record<Key, string> = {
   badCode: 'Ungültiger Kopplungscode. Gib eine Zeile ein, die mit eho1. oder eho2. beginnt.',
   pageIntro: 'Lies und beantworte Agent-Sitzungen auf deinem PC mit der G2. Starte neue Codex-Sitzungen mit <a href="https://github.com/stablyai/orca">Orca</a>. <b>Einrichtung auf dem PC nötig.</b>',
   setupTitle: 'Erste Schritte auf dem PC',
-  setupSteps: '<li>Installiere Claude Code, Codex CLI oder Orca auf deinem PC</li><li>Bitte Codex: „Richte HUD Desk ein“ (Skill: <a href="https://github.com/eugene8080/hud-desk">github.com/eugene8080/hud-desk</a>)</li><li>Tippe auf Start auf die Verbindungsleiste, füge den angezeigten Kopplungscode ein und speichere</li>',
+  setupSteps: '<li>Installiere Claude Code, Codex CLI oder Orca auf deinem PC</li><li>Bitte Codex: „Richte HUD Desk ein“ (Skill: <a href="https://github.com/eugene8080/hud-desk">github.com/eugene8080/hud-desk</a>)</li><li>Tippe in Optionen auf die Verbindungsleiste, füge den angezeigten Kopplungscode ein und speichere</li>',
   opsTitle: 'Gesten auf der Brille',
   opsList: '<li>Unterhaltung: halten und direkt sprechen; loslassen zum Prüfen. Tippen sendet, Doppeltippen bricht ab. Ein Antwortmenü ist nicht nötig. Doppeltippen während der Aufnahme bricht ab.</li><li>Einfaches Tippen in einer Unterhaltung bewirkt nichts. Doppeltippen führt zurück zu den Sitzungen.</li><li>Im Textblock ganz normal scrollen.</li><li>Scrollen hält die Aktualisierung an. Geh zurück zur Sitzungsliste und öffne die Sitzung erneut, um fortzufahren.</li>',
   codeLabel: 'Kopplungscode (führe <code>npm run pair</code> auf deinem PC aus)',
@@ -287,8 +287,7 @@ export const de: Record<Key, string> = {
   resetAbsolute: 'Restzeit',
   resetUnavailable: 'Reset-Zeit unbekannt',
   // Phone page.
-  tabHome: 'Start',
-  tabSettings: 'Einstellungen',
+  tabSettings: 'Optionen',
   appearanceTitle: 'Darstellung',
   themeLight: 'Hell',
   themeDark: 'Dunkel',
@@ -627,7 +626,7 @@ export const de: Record<Key, string> = {
   inkDimmer: 'Dunkler',
   inkBrighter: 'Heller',
   glassesPreviewTitle: 'Brillenvorschau',
-  glassesPreviewShow: 'Brille auf Start zeigen',
+  glassesPreviewShow: 'Brille auf den Modulseiten zeigen',
   glassesPreviewScene: 'Szene',
   sceneOffice: 'Büro',
   sceneCafe: 'Café',
@@ -750,4 +749,5 @@ export const de: Record<Key, string> = {
   blackScreen: 'Schwarzer Bildschirm',
   blackScreenHint: 'Tasten gehen weiter. 1 s halten zum Verlassen.',
   blackScreenNote: 'Schwarzer Bildschirm: Das Handy zeigt nur Schwarz (ein OLED-Bildschirm ist dann fast aus) und reagiert nicht auf Berührungen, für die Tasche. Die Tasten gehen weiter an die Brille. Zum Verlassen einen Finger 1 s still halten.',
+  keyReconnect: 'Tippe irgendwo, um die Tastatur wieder zu verbinden',
 };

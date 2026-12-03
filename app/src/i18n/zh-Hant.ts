@@ -49,7 +49,7 @@ export const zhHant: Record<Key, string> = {
   badCode: '配對碼無效。請輸入以 eho1. 或 eho2. 開頭的一行。',
   pageIntro: '在 G2 上閱讀並回覆電腦上的代理工作階段。使用 <a href="https://github.com/stablyai/orca">Orca</a> 啟動新的 Codex 工作階段。<b>需要先在電腦上設定。</b>',
   setupTitle: '在電腦上開始',
-  setupSteps: '<li>在電腦上安裝 Claude Code、Codex CLI 或 Orca</li><li>請 Codex「設定 HUD Desk」（技能：<a href="https://github.com/eugene8080/hud-desk">github.com/eugene8080/hud-desk</a>）</li><li>在首頁點一下連線列，貼上它提供的配對碼並儲存</li>',
+  setupSteps: '<li>在電腦上安裝 Claude Code、Codex CLI 或 Orca</li><li>請 Codex「設定 HUD Desk」（技能：<a href="https://github.com/eugene8080/hud-desk">github.com/eugene8080/hud-desk</a>）</li><li>在設定中點一下連線列，貼上它提供的配對碼並儲存</li>',
   opsTitle: '眼鏡上的手勢',
   opsList: '<li>對話：長按後直接說話，放開即可確認。點一下傳送，點兩下取消。不需要回覆選單。錄音時點兩下也可取消。</li><li>在對話中點一下不會有任何動作。點兩下回到工作階段清單。</li><li>在文字區塊中正常捲動即可。</li><li>捲動時會暫停更新。回到工作階段清單並重新開啟工作階段即可繼續。</li>',
   codeLabel: '配對碼（在電腦上執行 <code>npm run pair</code>）',
@@ -290,7 +290,6 @@ export const zhHant: Record<Key, string> = {
   resetAbsolute: '剩餘時間',
   resetUnavailable: '重設時間不明',
   // Phone page.
-  tabHome: '首頁',
   tabSettings: '設定',
   appearanceTitle: '外觀',
   themeLight: '淺色',
@@ -630,7 +629,7 @@ export const zhHant: Record<Key, string> = {
   inkDimmer: '更暗',
   inkBrighter: '更亮',
   glassesPreviewTitle: '眼鏡預覽',
-  glassesPreviewShow: '在首頁顯示眼鏡畫面',
+  glassesPreviewShow: '在模組頁面顯示眼鏡畫面',
   glassesPreviewScene: '背景場景',
   sceneOffice: '辦公室',
   sceneCafe: '咖啡館',
@@ -753,4 +752,5 @@ export const zhHant: Record<Key, string> = {
   blackScreen: '黑色螢幕',
   blackScreenHint: '按鍵仍可使用。長按 1 秒離開。',
   blackScreenNote: '黑色螢幕：手機只顯示黑色（OLED 螢幕此時幾乎關閉）並忽略觸控，適合放進口袋。按鍵仍會送到眼鏡。要離開，請用一根手指按住不動 1 秒。',
+  keyReconnect: '點一下任意位置以重新連接鍵盤',
 };

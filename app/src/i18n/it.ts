@@ -47,7 +47,7 @@ export const it: Record<Key, string> = {
   badCode: 'Codice di abbinamento non valido. Usa una riga che inizi con eho1. o eho2.',
   pageIntro: 'Leggi e rispondi dalle G2 alle sessioni degli agenti sul tuo PC. Avvia nuove sessioni Codex con <a href="https://github.com/stablyai/orca">Orca</a>. <b>Serve la configurazione sul PC.</b>',
   setupTitle: 'Per iniziare sul PC',
-  setupSteps: '<li>Installa Claude Code, Codex CLI o Orca sul tuo PC</li><li>Chiedi a Codex di «configurare HUD Desk» (skill: <a href="https://github.com/eugene8080/hud-desk">github.com/eugene8080/hud-desk</a>)</li><li>In Home, tocca la barra di connessione, incolla il codice di abbinamento ricevuto e salva</li>',
+  setupSteps: '<li>Installa Claude Code, Codex CLI o Orca sul tuo PC</li><li>Chiedi a Codex di «configurare HUD Desk» (skill: <a href="https://github.com/eugene8080/hud-desk">github.com/eugene8080/hud-desk</a>)</li><li>In Opzioni, tocca la barra di connessione, incolla il codice di abbinamento ricevuto e salva</li>',
   opsTitle: 'Gesti sugli occhiali',
   opsList: '<li>Conversazione: tieni premuto e parla; rilascia per rivedere. Tocca per inviare o tocca due volte per annullare. Non serve un menu Rispondi. Tocca due volte durante la registrazione per annullare.</li><li>Un tocco singolo in una conversazione non fa nulla. Tocca due volte per tornare alle sessioni.</li><li>Scorri normalmente il blocco di testo.</li><li>Lo scorrimento sospende gli aggiornamenti. Torna all\'elenco delle sessioni e riapri la sessione per riprendere.</li>',
   codeLabel: 'Codice di abbinamento (esegui <code>npm run pair</code> sul PC)',
@@ -288,8 +288,7 @@ export const it: Record<Key, string> = {
   resetAbsolute: 'Tempo rimasto',
   resetUnavailable: 'Ora del reset sconosciuta',
   // Phone page.
-  tabHome: 'Home',
-  tabSettings: 'Impostazioni',
+  tabSettings: 'Opzioni',
   appearanceTitle: 'Aspetto',
   themeLight: 'Chiaro',
   themeDark: 'Scuro',
@@ -628,7 +627,7 @@ export const it: Record<Key, string> = {
   inkDimmer: 'Più scuro',
   inkBrighter: 'Più chiaro',
   glassesPreviewTitle: 'Anteprima occhiali',
-  glassesPreviewShow: 'Mostra gli occhiali in Home',
+  glassesPreviewShow: 'Mostra gli occhiali nelle pagine dei moduli',
   glassesPreviewScene: 'Scena',
   sceneOffice: 'Ufficio',
   sceneCafe: 'Bar',
@@ -751,4 +750,5 @@ export const it: Record<Key, string> = {
   blackScreen: 'Schermo nero',
   blackScreenHint: 'I tasti funzionano ancora. Tieni premuto 1 s per uscire.',
   blackScreenNote: 'Schermo nero: il telefono mostra solo nero (uno schermo OLED è quasi spento) e ignora i tocchi, per la tasca. I tasti vanno ancora agli occhiali. Per uscire, tieni un dito fermo per 1 s.',
+  keyReconnect: 'Tocca un punto qualsiasi per ricollegare la tastiera',
 };

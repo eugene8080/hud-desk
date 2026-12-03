@@ -48,7 +48,7 @@ export const zhHans: Record<Key, string> = {
   badCode: '配对码无效。请输入以 eho1. 或 eho2. 开头的一行。',
   pageIntro: '在 G2 上阅读并回复电脑上的智能体会话。用 <a href="https://github.com/stablyai/orca">Orca</a> 启动新的 Codex 会话。<b>需要先在电脑上设置。</b>',
   setupTitle: '在电脑上开始',
-  setupSteps: '<li>在电脑上安装 Claude Code、Codex CLI 或 Orca</li><li>让 Codex“设置 HUD Desk”（技能：<a href="https://github.com/eugene8080/hud-desk">github.com/eugene8080/hud-desk</a>）</li><li>在主页点按连接栏，粘贴它给出的配对码并保存</li>',
+  setupSteps: '<li>在电脑上安装 Claude Code、Codex CLI 或 Orca</li><li>让 Codex“设置 HUD Desk”（技能：<a href="https://github.com/eugene8080/hud-desk">github.com/eugene8080/hud-desk</a>）</li><li>在设置中点按连接栏，粘贴它给出的配对码并保存</li>',
   opsTitle: '眼镜上的手势',
   opsList: '<li>对话: 长按直接说话，松开后检查。单击发送，双击取消。不需要回复菜单。录音时双击也可取消。</li><li>在对话中单击没有作用。双击返回会话列表。</li><li>在文本块中正常滚动即可。</li><li>滚动时暂停更新。返回会话列表并重新打开会话即可恢复。</li>',
   codeLabel: '配对码（在电脑上运行 <code>npm run pair</code>）',
@@ -289,7 +289,6 @@ export const zhHans: Record<Key, string> = {
   resetAbsolute: '剩余时间',
   resetUnavailable: '重置时间未知',
   // Phone page.
-  tabHome: '主页',
   tabSettings: '设置',
   appearanceTitle: '外观',
   themeLight: '浅色',
@@ -629,7 +628,7 @@ export const zhHans: Record<Key, string> = {
   inkDimmer: '更暗',
   inkBrighter: '更亮',
   glassesPreviewTitle: '眼镜预览',
-  glassesPreviewShow: '在首页显示眼镜画面',
+  glassesPreviewShow: '在模块页面显示眼镜画面',
   glassesPreviewScene: '背景场景',
   sceneOffice: '办公室',
   sceneCafe: '咖啡馆',
@@ -752,4 +751,5 @@ export const zhHans: Record<Key, string> = {
   blackScreen: '黑屏',
   blackScreenHint: '按键仍然有效。长按 1 秒退出。',
   blackScreenNote: '黑屏：手机只显示黑色（OLED 屏幕此时几乎关闭）并忽略触摸，适合放进口袋。按键仍然发送到眼镜。要退出，用一根手指按住不动 1 秒。',
+  keyReconnect: '点按任意位置以重新连接键盘',
 };

@@ -2,7 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- viewport-fit=cover: a WebView drawn edge to edge then reports the gesture bar's height as
+         env(safe-area-inset-bottom), and the bottom bar stays above it (2026-12-03). Without it the
+         insets read 0 and nothing changes. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>HUD Desk</title>
     <style>
       /* Phone page in the D Lens style (Eugene, 2026-12-01: "lets use D Lens with these settings. but i
@@ -45,6 +48,8 @@
         --card-title: var(--s3); --readout: var(--s3);
         /* Spacing (compact) and shape. */
         --side: 12px; --pad: 12px; --gap: 8px; --row: 44px; --tap: 44px; --r: 14px; --r-ctl: 8px;
+        /* The bottom bar's height without the gesture-bar inset: its 1 px rule, 4 px, a 56 px button, 4 px (2026-12-03). */
+        --bar-h: 65px;
       }
       html[data-theme="light"] {
         color-scheme: light;
@@ -61,8 +66,11 @@
       }
       *, *::before, *::after { box-sizing: border-box; }
       [hidden] { display: none !important; }
+      /* The page ends 24 px above the bottom bar, so the last row can always scroll out from under it; the
+         safe-area insets are 0 unless the WebView draws under the status or gesture bar. */
       body {
-        margin: 0; padding: 12px var(--side) 24px; background: var(--bg); color: var(--text);
+        margin: 0; padding: max(12px, env(safe-area-inset-top)) var(--side) calc(24px + var(--bar-h) + env(safe-area-inset-bottom, 0px));
+        background: var(--bg); color: var(--text);
         font: 400 var(--s2)/1.4 var(--font-body); -webkit-text-size-adjust: 100%;
       }
       :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
@@ -109,27 +117,28 @@
       details ol, details ul { margin: 4px 0 0; padding-left: 20px; }
       details li + li { margin-top: 4px; }
 
-      /* ---- Header: title and version left; keyboard, Home and Settings right ------------------------
-         app/src/phone-header.ts fitHeader sets the three custom properties and data-word per step; the
-         values here are its step 1 (icon only, full padding), drawn before the script runs. */
-      .top { position: relative; display: flex; align-items: center; justify-content: space-between; column-gap: 8px; min-height: var(--tap); margin-bottom: var(--gap);
-             --tab-pad-x: 12px; --nav-gap: 8px; --title-size: 21.5px; }
-      .top h3 { flex: none; white-space: nowrap; display: flex; flex-direction: column; font-family: var(--font-head); font-weight: var(--head-weight); font-size: var(--title-size); line-height: 1.1; }
+      /* ---- Header: title and version left; Black screen and the keyboard button right -----------------
+         Home / Settings left the header on 2026-12-03 (Eugene: "no home/setting button at the top anymore");
+         the pages are the bottom bar's buttons now. app/src/phone-header.ts fitHeader sets data-word and
+         data-black-word per step; the values in the markup are its step 0 (both words), which fits at 360 px
+         in every language while the Black screen button is hidden (keys not in use). */
+      .top { position: relative; display: flex; align-items: center; justify-content: space-between; column-gap: 8px; min-height: var(--tap); margin-bottom: var(--gap); }
+      .top h3 { flex: none; white-space: nowrap; display: flex; flex-direction: column; font-family: var(--font-head); font-weight: var(--head-weight); font-size: var(--s4); line-height: 1.1; }
       .top h3 .ver { font-family: var(--font-body); font-weight: 400; font-size: var(--s1); line-height: 1.3; color: var(--muted); }
-      .tabs { display: flex; flex: none; align-items: center; gap: var(--nav-gap); }
-      .nav-seg { display: inline-flex; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); }
+      .tabs { display: flex; flex: none; align-items: center; gap: 8px; }
       .tab {
-        margin: 0; min-height: var(--tap); padding: 0 var(--tab-pad-x); font-size: var(--s2); font-weight: 500; white-space: nowrap;
+        margin: 0; min-height: var(--tap); padding: 0 12px; font-size: var(--s2); font-weight: 500; white-space: nowrap;
         color: var(--muted); background: transparent; background-clip: padding-box; border: 3px solid transparent; border-radius: 999px;
       }
-      .tab.on { color: var(--sel-ink); background-color: var(--sel-bg); font-weight: 600; }
-      /* Keyboard button: a round icon button (the tab classes 'tab key', plus 'on' while keys arrive):
-         quiet while off or armed, the accent filled while keys arrive. The word shows where it fits. */
-      .tab.key { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: var(--tap); border: 1px solid var(--line); background: var(--surface); color: var(--text); }
-      .tab.key.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+      /* The keyboard and Black screen buttons: round icon buttons with a quiet outline (classes 'tab key' and
+         'tab tool'); the keyboard button is the accent filled while keys arrive ('tab key on'). A word shows
+         beside the icon where it fits. */
+      .tab.key, .tab.tool { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: var(--tap); border: 1px solid var(--line); background: var(--surface); color: var(--text); }
+      .tab.key.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
       #key-focus svg { flex: none; width: 18px; height: 12px; }
-      .top[data-word="off"] .key-word { display: none; }
-      .top[data-word="off"] .tab.key { padding: 0; }
+      #black-screen svg { flex: none; width: 12px; height: 20px; }
+      .top[data-word="off"] .key-word, .top[data-black-word="off"] .black-word { display: none; }
+      .top[data-word="off"] .tab.key, .top[data-black-word="off"] .tab.tool { padding: 0; }
       /* The keyboard state's hint under the header's right end, over the page (nothing below moves). */
       .key-hint {
         position: absolute; top: calc(100% + 4px); right: 0; z-index: 5; max-width: 100%; margin: 0; padding: 8px 12px;
@@ -167,7 +176,7 @@
 
       /* ---- Rows: a label and its control; a control wraps under its label when they do not fit -------- */
       .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; min-height: var(--row); padding: 4px 0; }
-      .row + .row, .card > p + .row, #filters-card > h4 + .row { border-top: 1px solid var(--line); }
+      .row + .row, .card > p + .row { border-top: 1px solid var(--line); }
       .row > span { flex: 1 1 auto; min-width: 0; }
       .row select, .row .pick { flex: 0 1 auto; width: auto; max-width: 100%; min-width: 0; margin: 0; }
       /* A segmented control under its label, the full width. */
@@ -200,18 +209,29 @@
         color: var(--muted); background: transparent; background-clip: padding-box; border: 3px solid transparent; border-radius: 999px;
       }
       .seg-item.on { color: var(--sel-ink); background-color: var(--sel-bg); font-weight: 600; }
-      /* The module tabs (style lab): five tabs, an icon over each name, the chosen one tinted. Equal widths
-         where the names fit, never narrower than a name; they wrap only if a phone font draws wider than
-         HD Mono (tests/phone-style.test.mjs measures all nine languages at 360 px). */
-      .mods { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: var(--gap); }
+      /* The bottom bar (Eugene, 2026-12-03: "pin those to the bottom they are always there ... just a row of
+         Coding/email/messaging/reader/ai chat/settings buttons at the bottom"): one row, fixed to the foot of
+         the viewport on every page, above the gesture bar's inset. The module buttons (the modules the bridge
+         offers, while connected) then Settings; an icon over each name, the shown page's button tinted. Each
+         button is its name's width plus an equal share of the room left (so two long names never touch), at
+         most 120 px, the row centred (a lone Settings button while not paired stays a button, not a band);
+         never narrower than a name (tests/phone-style.test.mjs measures all nine languages at 360 px). */
+      .app-bar {
+        position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; flex-wrap: nowrap; justify-content: center; gap: 0;
+        padding: 4px 4px max(4px, env(safe-area-inset-bottom, 0px)); background: var(--surface); border-top: 1px solid var(--line);
+      }
       .mod {
-        flex: 1 1 0; min-width: max-content; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+        position: relative; flex: 1 1 auto; min-width: max-content; max-width: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
         min-height: 56px; margin: 0; padding: 4px 0; border: 0; border-radius: var(--r-ctl); background: transparent;
         color: var(--muted); font-size: var(--s1); font-weight: 500; line-height: 1.2;
       }
       .mod svg { width: 22px; height: 22px; flex: none; }
-      .mod span { white-space: nowrap; padding: 0 4px; }
+      .mod span { white-space: nowrap; padding: 0 2px; }
       .mod.on { background: var(--sel-bg); color: var(--sel-ink); font-weight: 600; }
+      /* Settings' red dot while the bridge is not connected (offline or not paired), so the state shows from a
+         module page too; the button's aria-label then names the state. */
+      .mod .bar-dot { position: absolute; top: 6px; left: calc(50% + 7px); width: 12px; height: 12px; padding: 0; border-radius: 50%;
+        background: var(--bad); border: 2px solid var(--surface); }
 
       /* ---- AI Chat (style lab): one collapsible section per engine. Header: the name, its model, where it
          runs (local / cloud) and a chevron; open: the model, Web search, the key and the notes. ---------- */
@@ -294,15 +314,15 @@
       /* ---- Bluetooth keyboard: keep the screen on, black screen (2026-12-02; key-awake.ts, black-cover.ts) ---- */
       #key-awake-status { margin-top: 0; }
       #keyboard-card .btns { margin-top: 8px; }
-      /* The floating Black screen button: bottom right while the keyboard is in use (main.ts showKeyFocus).
-         The header has no room for it at 360 px in German and Italian (phone-header.ts), so it floats. */
-      .black-fab {
-        position: fixed; right: var(--side); bottom: 16px; z-index: 20; display: inline-flex; align-items: center; gap: 8px; margin: 0;
-        color: var(--text); background: var(--surface-2); border: 1px solid var(--ctl-line); font-weight: 500;
+      /* After an unlock (2026-12-03): 'Tap anywhere to reconnect the keyboard', just above the bottom bar, in the
+         accent so it is seen at once. The first tap anywhere does what the keyboard button does (main.ts
+         reconnectTap); a tap on the banner itself does only that. It never covers the bar. */
+      .key-reconnect {
+        position: fixed; left: var(--side); right: var(--side); bottom: calc(var(--bar-h) + env(safe-area-inset-bottom, 0px) + 8px); z-index: 15;
+        display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0; padding: 8px 16px; text-align: center;
+        color: var(--accent-ink); background: var(--accent); border-radius: var(--r-ctl);
       }
-      .black-fab svg { flex: none; width: 12px; height: 20px; }
-      /* While it shows, the page ends that much lower, so the last card can scroll out from under it. */
-      body:has(> #black-screen:not([hidden])) { padding-bottom: calc(24px + var(--tap) + 16px); }
+      .key-reconnect svg { flex: none; width: 18px; height: 12px; }
       /* The cover: pure black over everything (an OLED screen is then nearly off). It takes every touch and
          lets none through (black-cover.ts); no text selection, no long-press menu, no scroll or zoom. */
       .black-cover {
@@ -409,7 +429,7 @@
       #page-settings details + details, #pdf-card + details { border-top: 1px solid var(--line); }
       #page-settings details[open] { padding-bottom: 8px; }
       #page-settings details > p + p, #page-settings details > p + ol, #page-settings details > p + ul { margin-top: 8px; }
-      /* Recent AI chats on Home: a row per chat, its engine on the right, a trash icon after it (2026-12-01);
+      /* Recent AI chats on the AI Chat page: a row per chat, its engine on the right, a trash icon after it (2026-12-01);
          Delete asks Yes / No in the row's place. */
       #ai-recent-list .ai-chat { display: flex; align-items: center; gap: 8px; }
       #ai-recent-list .ai-chat + .ai-chat { border-top: 1px solid var(--line); }
@@ -495,44 +515,24 @@
     </script>
   </head>
   <body>
-    <header class="top" id="app-header" data-word="off">
+    <header class="top" id="app-header" data-word="on" data-black-word="on">
       <h3 id="app-heading">HUD Desk</h3>
-      <nav class="tabs">
+      <div class="tabs">
+        <!-- Black screen (2026-12-02; in the header since 2026-12-03, when Home / Settings left it): shown while the
+             keyboard is in use (main.ts showKeyFocus), left of the keyboard button so that one keeps its place. -->
+        <button type="button" id="black-screen" class="tab tool" hidden aria-label="Black screen" data-i18n-aria="blackScreen"><svg viewBox="0 0 12 20" aria-hidden="true" focusable="false"><rect x="0.75" y="0.75" width="10.5" height="18.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="2.5" y="3" width="7" height="12.5" fill="currentColor"/></svg><span class="black-word" data-i18n="blackScreen">Black screen</span></button>
         <!-- Bluetooth keyboard (Eugene, 2026-11-27: one press instead of toggling a module back and
-             forth; 2026-11-30: in the header next to Home, grey to green). Android gives the keys to the
-             Even app's page only after a tap on it; this button is that tap, on every page of the phone
-             app. main.ts sets its classes, aria-label and title per state; the word is data-i18n. -->
+             forth; 2026-11-30: in the header, grey to green). Android gives the keys to the Even app's page
+             only after a tap on it; this button is that tap, on every page of the phone app. main.ts sets
+             its classes, aria-label and title per state; the word is data-i18n. -->
         <button type="button" id="key-focus" class="tab key" data-state="off" aria-label="Enable BT keyboard" title="Enable BT keyboard"><svg viewBox="0 0 18 12" aria-hidden="true" focusable="false"><rect x="0.75" y="0.75" width="16.5" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><g fill="currentColor"><rect x="3" y="3" width="2" height="1.75"/><rect x="6.33" y="3" width="2" height="1.75"/><rect x="9.67" y="3" width="2" height="1.75"/><rect x="13" y="3" width="2" height="1.75"/><rect x="4.5" y="5.6" width="2" height="1.75"/><rect x="8" y="5.6" width="2" height="1.75"/><rect x="11.5" y="5.6" width="2" height="1.75"/><rect x="5" y="8.2" width="8" height="1.4"/></g></svg><span class="key-word" data-i18n="keyFocusShort">Keyboard</span></button>
-        <span class="nav-seg">
-          <button type="button" id="tab-home" class="tab on" data-i18n="tabHome">Home</button>
-          <button type="button" id="tab-settings" class="tab" data-i18n="tabSettings">Settings</button>
-        </span>
-      </nav>
+      </div>
       <p id="key-hint" class="key-hint" role="status" hidden></p>
     </header>
     <!-- D Lens legend (style lab): a green chip is a value the glasses show too. The chip shows the
          reader font now chosen (phone.ts). -->
     <p class="mirror-key"><span class="chip" id="mirror-key-chip" aria-hidden="true">Terminus 6x12</span><span data-i18n="mirrorKey">A green chip: your glasses show this value too.</span></p>
     <main id="page-home">
-      <section class="card" id="conn-card">
-        <button type="button" id="conn-toggle" class="status" aria-expanded="false"><span id="conn-dot" class="dot"></span><span id="conn-text" data-i18n="connConnecting">Connecting…</span><span id="conn-meta" class="meta"></span><span id="conn-chevron" class="chev" aria-hidden="true"></span></button>
-        <div id="conn-body" hidden>
-          <!-- Demo mode is a switch that keeps the pairing (Eugene, 2026-12-01: the old 'Try the demo'
-               button overwrote the pairing code). app/src/demo-mode.ts. -->
-          <label class="check" id="demo-row"><input type="checkbox" role="switch" id="demo-mode"><span data-i18n="demoMode">Demo mode (sample data, no PC needed)</span></label>
-          <p id="demo-note" class="note" role="status" hidden></p>
-          <form id="conn">
-            <label data-i18n="codeLabel"></label>
-            <input id="code" placeholder="Paste the code" autocomplete="off" aria-describedby="pair-code-origin pair-help" />
-            <p id="pair-code-origin" class="muted" role="status" style="overflow-wrap:anywhere" hidden></p>
-            <!-- Where the code comes from, for anyone without help (Eugene, 2026-12-01). -->
-            <p id="pair-help" class="note" data-i18n="pairHelp"></p>
-            <label data-i18n="addressLabel"></label>
-            <input id="bridge-origin" placeholder="https://your-pc.your-tailnet.ts.net:8443" autocomplete="off" inputmode="url" />
-            <button type="submit" data-i18n="save"></button>
-          </form>
-        </div>
-      </section>
       <!-- What the glasses show now, as see-through green over a scene (style lab 'On your glasses'; live
            since 2026-12-01: glasses-mirror.ts copies every page the glasses accept, glasses-strip.ts draws it).
            Settings > Glasses preview turns it off and picks the scene. -->
@@ -540,7 +540,6 @@
         <figcaption class="lens-bar"><span data-i18n="glassesStripTitle">On your glasses</span><b id="glasses-strip-kind"></b><button type="button" id="glasses-share" class="icon-btn" aria-label="Share what your glasses see" data-i18n-aria="shotTitle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg></button></figcaption>
         <div class="lens-view"><canvas id="glasses-canvas" width="576" height="288" role="img" aria-label="What the glasses show now"></canvas></div>
       </figure>
-      <nav class="mods" id="module-switch" aria-label="Module" data-i18n-aria="moduleSelect" hidden></nav>
       <!-- The glasses' list page as a card (Eugene, 2026-12-01: "I want to be able to select the sessions from the
            phone ... just show whatever is visible on the G2"): Sessions, Mail and Chats, filled by phone.ts from the
            glasses' last list page of the module; a tap opens the row on the glasses. Their titles, Usage, Labels
@@ -553,8 +552,12 @@
           <p id="sessions-status" class="muted" role="status"></p>
         </div>
       </section>
-      <section class="card" id="filters-card" hidden>
-        <h4 data-i18n="filtersTitle">Filters</h4>
+      <!-- Filters, Mailbox and Add to Reader collapse (Eugene, 2026-12-03: "Filters section should be collapsible ...
+           mailbox section should be collapsible ... Add to reader should be collapsible"): the Sessions card's title
+           button and chevron; closed by default, the ones opened are saved on the phone ('phone-open', phone.ts). -->
+      <section class="card" id="filters-card" aria-labelledby="filters-title" hidden>
+        <h4 class="card-t"><button type="button" class="card-toggle" id="filters-toggle" aria-expanded="false" aria-controls="filters-fold"><span class="card-tt" id="filters-title" data-i18n="filtersTitle">Filters</span><span class="chev" aria-hidden="true"></span></button></h4>
+        <div id="filters-fold" hidden>
         <div class="field"><span class="field-l" data-i18n="sessionsLabel">Sessions</span><div class="seg" id="origin-filter" role="group" aria-label="Sessions" data-i18n-aria="sessionsLabel"></div></div>
         <!-- Sort (2026-12-02): Recent or Agent activity, as the glasses' Filter by Agent sort row; shown while the bridge
              sends Orca's times (capabilities.codingSort). The note shows under Agent activity. -->
@@ -564,6 +567,7 @@
         <button type="button" id="ws-toggle" class="row pick-row" aria-expanded="false"><span class="row-l" id="ws-label">Workspace</span><span class="row-v mirror" id="ws-summary">All workspaces</span><span class="chev" aria-hidden="true"></span></button>
         <div id="ws-list" hidden></div>
         <p class="note" data-i18n="filtersNote">The glasses’ session list uses the same filters.</p>
+        </div>
       </section>
       <section class="card" id="usage-card" aria-labelledby="usage-title" hidden>
         <header class="card-h"><h4 class="card-t"><button type="button" class="card-toggle" id="usage-toggle" aria-expanded="true" aria-controls="usage-fold"><span class="card-tt" id="usage-title" data-i18n="usageTitle">Usage</span><span class="chev" aria-hidden="true"></span></button></h4><button type="button" id="usage-refresh" class="icon-btn" aria-label="Refresh usage" data-i18n-aria="usageRefresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></header>
@@ -582,9 +586,11 @@
         </div>
       </section>
       <section class="card" id="mailbox-card" aria-labelledby="mail-account-title" hidden>
-        <h4 id="mail-account-title" data-i18n="mailboxTitle">Mailbox</h4>
-        <div id="mail-account-list"></div>
-        <p class="note" data-i18n="mailboxNote">The glasses show one mailbox at a time.</p>
+        <h4 class="card-t"><button type="button" class="card-toggle" id="mailbox-toggle" aria-expanded="false" aria-controls="mailbox-fold"><span class="card-tt" id="mail-account-title" data-i18n="mailboxTitle">Mailbox</span><span class="chev" aria-hidden="true"></span></button></h4>
+        <div id="mailbox-fold" hidden>
+          <div id="mail-account-list"></div>
+          <p class="note" data-i18n="mailboxNote">The glasses show one mailbox at a time.</p>
+        </div>
       </section>
       <section class="card" id="mail-filters-card" aria-labelledby="mail-label-title" hidden>
         <h4 class="card-t"><button type="button" class="card-toggle" id="labels-toggle" aria-expanded="true" aria-controls="labels-fold"><span class="card-tt" id="mail-label-title" data-i18n="labelsTitle">Labels</span><span class="chev" aria-hidden="true"></span></button></h4>
@@ -618,27 +624,32 @@
       <!-- Reader (2026-11-30): paste a link or text, or choose a file; then the documents with their state, and
            per PDF the conversions the bridge offers (Claude and Codex ask first). phone.ts fills it; every
            value from the PC is textContent. -->
-      <section class="card" id="docs-add-card" aria-labelledby="docs-add-title" hidden>
-        <h4 id="docs-add-title" data-i18n="readerAddButton">Add to Reader</h4>
-        <div id="docs-folder" hidden></div>
-        <form id="docs-form">
-          <label for="docs-input" data-i18n="readerAddLabel">Paste a link or text</label>
-          <textarea id="docs-input" rows="3" autocomplete="off" placeholder="https://…"></textarea>
-          <div class="btns">
-            <button type="submit" id="docs-add" data-i18n="readerAddButton">Add to Reader</button>
-            <!-- A file from this phone (2026-11-30): whether the Even app's WebView opens a file picker for
-                 a plugin page is not known; without one the note says what to do instead. -->
-            <button type="button" id="docs-upload" class="sec" data-i18n="readerUploadButton" hidden>Choose file</button>
-          </div>
-        </form>
-        <input type="file" id="docs-file" accept=".pdf,.txt,.md,.markdown,application/pdf,text/plain,text/markdown" hidden>
-        <p class="note" id="docs-upload-box" data-i18n="readerUploadNote" hidden>PDF, text or Markdown, up to 50 MB.</p>
-        <p id="docs-status" class="muted" role="status"></p>
-      </section>
       <section class="card" id="docs-card" aria-labelledby="docs-title" hidden>
         <header class="card-h"><h4 id="docs-title" data-i18n="readerListTitle">Documents</h4><button type="button" id="docs-refresh" class="icon-btn" aria-label="Refresh documents" data-i18n-aria="docsRefresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></header>
         <p class="note" data-i18n="readerOpenNote">Tap a title to read it on the glasses.</p>
         <div id="docs-list"></div>
+        <!-- One status line for the Reader (open, convert, delete, add, upload): in the Documents card, so a closed
+             Add to Reader card hides none of it, right above that card. -->
+        <p id="docs-status" class="muted" role="status"></p>
+      </section>
+      <!-- Add to Reader below Documents (Eugene, 2026-12-03: "the card to be moved to the bottom below documents card"). -->
+      <section class="card" id="docs-add-card" aria-labelledby="docs-add-title" hidden>
+        <h4 class="card-t"><button type="button" class="card-toggle" id="docs-add-toggle" aria-expanded="false" aria-controls="docs-add-fold"><span class="card-tt" id="docs-add-title" data-i18n="readerAddButton">Add to Reader</span><span class="chev" aria-hidden="true"></span></button></h4>
+        <div id="docs-add-fold" hidden>
+          <div id="docs-folder" hidden></div>
+          <form id="docs-form">
+            <label for="docs-input" data-i18n="readerAddLabel">Paste a link or text</label>
+            <textarea id="docs-input" rows="3" autocomplete="off" placeholder="https://…"></textarea>
+            <div class="btns">
+              <button type="submit" id="docs-add" data-i18n="readerAddButton">Add to Reader</button>
+              <!-- A file from this phone (2026-11-30): whether the Even app's WebView opens a file picker for
+                   a plugin page is not known; without one the note says what to do instead. -->
+              <button type="button" id="docs-upload" class="sec" data-i18n="readerUploadButton" hidden>Choose file</button>
+            </div>
+          </form>
+          <input type="file" id="docs-file" accept=".pdf,.txt,.md,.markdown,application/pdf,text/plain,text/markdown" hidden>
+          <p class="note" id="docs-upload-box" data-i18n="readerUploadNote" hidden>PDF, text or Markdown, up to 50 MB.</p>
+        </div>
       </section>
       <!-- AI Chat (style lab 'Recent chats'): the newest chats; a tap opens one on the glasses, the trash icon deletes
            one after Yes / No in place (2026-12-01). -->
@@ -688,6 +699,28 @@
       </section>
     </main>
     <main id="page-settings" hidden>
+      <!-- The connection to the PC, first on Settings (Eugene, 2026-12-03: "The 'connect to PC' card should be moved to
+           the Settings page"). The app opens on Settings while the phone is not paired; while the bridge is not
+           connected the bar's Settings button carries a red dot (phone.ts renderBar). -->
+      <section class="card" id="conn-card">
+        <button type="button" id="conn-toggle" class="status" aria-expanded="false"><span id="conn-dot" class="dot"></span><span id="conn-text" data-i18n="connConnecting">Connecting…</span><span id="conn-meta" class="meta"></span><span id="conn-chevron" class="chev" aria-hidden="true"></span></button>
+        <div id="conn-body" hidden>
+          <!-- Demo mode is a switch that keeps the pairing (Eugene, 2026-12-01: the old 'Try the demo'
+               button overwrote the pairing code). app/src/demo-mode.ts. -->
+          <label class="check" id="demo-row"><input type="checkbox" role="switch" id="demo-mode"><span data-i18n="demoMode">Demo mode (sample data, no PC needed)</span></label>
+          <p id="demo-note" class="note" role="status" hidden></p>
+          <form id="conn">
+            <label data-i18n="codeLabel"></label>
+            <input id="code" placeholder="Paste the code" autocomplete="off" aria-describedby="pair-code-origin pair-help" />
+            <p id="pair-code-origin" class="muted" role="status" style="overflow-wrap:anywhere" hidden></p>
+            <!-- Where the code comes from, for anyone without help (Eugene, 2026-12-01). -->
+            <p id="pair-help" class="note" data-i18n="pairHelp"></p>
+            <label data-i18n="addressLabel"></label>
+            <input id="bridge-origin" placeholder="https://your-pc.your-tailnet.ts.net:8443" autocomplete="off" inputmode="url" />
+            <button type="submit" data-i18n="save"></button>
+          </form>
+        </div>
+      </section>
       <!-- Appearance (Eugene, 2026-12-01: "i want the light/dark/system choice in the app so the user can
            choose"): saved on the phone, System by default; app/src/theme.ts applies it and follows the
            phone's setting while System is chosen. -->
@@ -716,10 +749,10 @@
         </div>
         <p class="note" data-i18n="readerSettingsNote">The same choices as the long-press menus on the glasses. Background and Halo apply to the pixel fonts.</p>
       </section>
-      <!-- The 'On your glasses' strip on Home (glasses-strip.ts): on or off, and the scene behind it. -->
+      <!-- The 'On your glasses' strip on the module page (glasses-strip.ts): on or off, and the scene behind it. -->
       <section class="card" id="glasses-preview-card" aria-labelledby="glasses-preview-title">
         <h4 id="glasses-preview-title" data-i18n="glassesPreviewTitle">Glasses preview</h4>
-        <label class="check"><input type="checkbox" role="switch" id="glasses-preview-on" checked><span data-i18n="glassesPreviewShow">Show the glasses on Home</span></label>
+        <label class="check"><input type="checkbox" role="switch" id="glasses-preview-on" checked><span data-i18n="glassesPreviewShow">Show the glasses on the module pages</span></label>
         <div class="field"><span class="field-l" id="glasses-scene-label" data-i18n="glassesPreviewScene">Scene</span>
           <div class="seg" id="glasses-scene" role="group" aria-labelledby="glasses-scene-label">
             <button type="button" class="seg-item" data-scene="office" data-i18n="sceneOffice">Office</button>
@@ -947,9 +980,17 @@
         <button type="button" class="sec" id="shot-saved-copy" data-i18n="readerFolderCopy">Copy</button>
       </div>
     </dialog>
-    <!-- Black screen (2026-12-02): the floating button while the keyboard is in use, and the cover it opens.
-         The cover has no tabindex and takes no keys: keys keep driving the glasses under it. -->
-    <button type="button" id="black-screen" class="black-fab" hidden><svg viewBox="0 0 12 20" aria-hidden="true" focusable="false"><rect x="0.75" y="0.75" width="10.5" height="18.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="2.5" y="3" width="7" height="12.5" fill="currentColor"/></svg><span data-i18n="blackScreen">Black screen</span></button>
+    <!-- The bottom bar (2026-12-03): phone.ts renders the module buttons (Coding, Email, Messaging, Reader, AI Chat:
+         the ones the bridge offers, while connected) before Settings. A module button shows that module's page and
+         switches the glasses to it; Settings shows the Settings page and leaves the glasses as they are. -->
+    <nav class="app-bar" id="module-switch" aria-label="Module" data-i18n-aria="moduleSelect">
+      <button type="button" id="tab-settings" class="mod" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span data-i18n="tabSettings">Settings</span><span class="bar-dot" id="settings-dot" aria-hidden="true" hidden></span></button>
+    </nav>
+    <!-- After an unlock (2026-12-03; main.ts): shown when the page is visible again and keys were in use before it
+         was hidden. The first tap anywhere on the page does what the keyboard button does, then this goes. -->
+    <button type="button" id="key-reconnect" class="key-reconnect" hidden><svg viewBox="0 0 18 12" aria-hidden="true" focusable="false"><rect x="0.75" y="0.75" width="16.5" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><g fill="currentColor"><rect x="3" y="3" width="2" height="1.75"/><rect x="6.33" y="3" width="2" height="1.75"/><rect x="9.67" y="3" width="2" height="1.75"/><rect x="13" y="3" width="2" height="1.75"/><rect x="4.5" y="5.6" width="2" height="1.75"/><rect x="8" y="5.6" width="2" height="1.75"/><rect x="11.5" y="5.6" width="2" height="1.75"/><rect x="5" y="8.2" width="8" height="1.4"/></g></svg><span data-i18n="keyReconnect">Tap anywhere to reconnect the keyboard</span></button>
+    <!-- Black screen's cover (2026-12-02; the button is in the header). The cover has no tabindex and takes no
+         keys: keys keep driving the glasses under it. -->
     <div id="black-cover" class="black-cover" hidden><p id="black-cover-hint" role="status" data-i18n="blackScreenHint">Keys still work. Hold 1 s to leave.</p></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

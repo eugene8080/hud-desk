@@ -744,19 +744,161 @@ const listApi = { threads: async () => [], workspaces: async () => [], usage: as
 // What the Coding cards read (they render whenever the module is not Email, Messaging or Reader).
 const codingDeps = { filters: () => ({ origin: 'all', provider: 'all', orca: null, hermes: null }), resetMode: () => 'computer', agentName: id => id };
 
-test('module tabs carry the lab icon above each name; the connection row says Connected to your PC, the round trip on the right', async () => {
-  const c = card({ extra: { modules: () => ({ offered: ['coding', 'email', 'chat', 'reader', 'ai'], selected: 'reader' }) } });
+// The bottom bar (Eugene, 2026-12-03: "pin those to the bottom they are always there ... move settings there so there is
+// no home/setting button at the top anymore"): the offered modules, then Settings. A module button shows the module page
+// and switches the glasses (deps.setModule, main.ts choosePhoneModule); Settings shows Settings and leaves the glasses.
+function barCard({ offered = ['coding', 'email', 'chat', 'reader', 'ai'], selected = 'reader', extra = {} } = {}) {
+  const switched = [];
+  let module = selected, c;
+  c = card({ extra: { ...codingDeps, mailLabels: async () => [], selectedMailLabels: () => new Set(), mailAccount: () => undefined,
+    chatNetworks: async () => [], modules: () => ({ offered, selected: module }),
+    // As main.ts: the glasses switch, then the phone page is drawn again.
+    setModule: async next => { switched.push(next); module = next; c.phone.render(); }, ...extra }, fakeApi: listApi });
+  const bar = () => [...c.document.querySelectorAll('#module-switch > button')];
+  const named = label => bar().find(button => button.querySelector('span').textContent === label);
+  const shown = () => ['page-home', 'page-settings'].filter(id => !c.document.getElementById(id).hidden);
+  return { ...c, switched, bar, named, shown };
+}
+
+test('bottom bar: the five modules then Settings, an icon over each name; a module button shows its page and switches the glasses', async () => {
+  const c = barCard();
   await settle();
-  const tabs = [...c.document.querySelectorAll('#module-switch .mod')];
-  assert.deepEqual(tabs.map(tab => tab.querySelector('span').textContent), ['Coding', 'Email', 'Messaging', 'Reader', 'AI Chat']);
-  assert.ok(tabs.every(tab => tab.querySelector('svg[aria-hidden="true"]')), 'an icon in each tab');
-  assert.deepEqual(tabs.map(tab => tab.getAttribute('aria-pressed')), ['false', 'false', 'false', 'true', 'false']);
-  assert.equal(c.document.getElementById('conn-text').textContent, 'Connected to your PC');
-  assert.equal(c.document.getElementById('conn-meta').textContent, '10 ms');
+  const doc = c.document;
+  assert.deepEqual(c.bar().map(button => button.querySelector('span').textContent), ['Coding', 'Email', 'Messaging', 'Reader', 'AI Chat', 'Settings']);
+  assert.ok(c.bar().every(button => button.classList.contains('mod') && button.querySelector('svg[aria-hidden="true"]')), 'an icon in each button');
+  assert.deepEqual(c.bar().map(button => button.getAttribute('aria-pressed')), ['false', 'false', 'false', 'true', 'false', 'false']);
+  assert.deepEqual(c.bar().map(button => button.classList.contains('on')), [false, false, false, true, false, false]);
+  assert.equal(doc.getElementById('module-switch').closest('main'), null, 'the bar is outside both pages: it shows on every page');
+  assert.deepEqual(c.shown(), ['page-home']);
+  // Settings: the Settings page, the glasses untouched, the bar still there with Settings marked.
+  c.click(c.named('Settings'));
+  await settle();
+  assert.deepEqual(c.shown(), ['page-settings']);
+  assert.deepEqual(c.switched, [], 'Settings does not change the glasses\' module');
+  assert.equal(c.bar().length, 6);
+  assert.deepEqual(c.bar().map(button => button.getAttribute('aria-pressed')), ['false', 'false', 'false', 'false', 'false', 'true']);
+  assert.ok(c.named('Settings').classList.contains('on'));
+  // A module button from Settings: the module page, the glasses switched to it, its button marked.
+  c.click(c.named('Email'));
+  await settle();
+  assert.deepEqual(c.shown(), ['page-home']);
+  assert.deepEqual(c.switched, ['email']);
+  assert.deepEqual(c.bar().map(button => button.getAttribute('aria-pressed')), ['false', 'true', 'false', 'false', 'false', 'false']);
+  assert.equal(doc.getElementById('mail-list-card').hidden, false, 'the Email cards show');
+  assert.equal(doc.getElementById('docs-card').hidden, true);
+  // The module already shown, from Settings: back to its page; main.ts ignores the same module (choosePhoneModule).
+  c.click(c.named('Settings'));
+  c.click(c.named('Email'));
+  await settle();
+  assert.deepEqual(c.shown(), ['page-home']);
+  assert.ok(c.named('Email').classList.contains('on'));
+  // A redraw with nothing new keeps the same buttons (a poll during a tap never takes the button away).
+  const first = c.bar()[0];
+  c.phone.render();
+  c.phone.render();
+  assert.equal(c.bar()[0], first);
+  // The connection row says Connected to your PC, the round trip on the right; demo as a lens chip.
+  assert.equal(doc.getElementById('conn-text').textContent, 'Connected to your PC');
+  assert.equal(doc.getElementById('conn-meta').textContent, '10 ms');
   c.phone.connection({ state: 'demo' });
-  assert.equal(c.document.getElementById('conn-text').textContent, 'Demo: sample data');
-  assert.ok(c.document.getElementById('conn-text').classList.contains('chip'), 'demo as a lens chip');
-  assert.equal(c.document.getElementById('conn-meta').textContent, '');
+  assert.equal(doc.getElementById('conn-text').textContent, 'Demo: sample data');
+  assert.ok(doc.getElementById('conn-text').classList.contains('chip'), 'demo as a lens chip');
+  assert.equal(doc.getElementById('conn-meta').textContent, '');
+});
+
+test('bottom bar: modules turned off stay hidden; while not connected only Settings shows, with a red dot that names the state', async () => {
+  const c = barCard({ offered: ['coding', 'reader'], selected: 'coding' });
+  await settle();
+  const doc = c.document;
+  const dot = doc.getElementById('settings-dot');
+  assert.deepEqual(c.bar().map(button => button.querySelector('span').textContent), ['Coding', 'Reader', 'Settings']);
+  assert.equal(dot.hidden, true, 'connected: no dot');
+  assert.equal(c.named('Settings').getAttribute('aria-label'), null);
+  // Starting up: no dot (a normal start does not flash it), no module buttons until connected (as the tabs before).
+  c.phone.connection({ state: 'connecting' });
+  assert.equal(dot.hidden, true);
+  assert.deepEqual(c.bar().map(button => button.querySelector('span').textContent), ['Settings']);
+  // The bridge cannot be reached: the dot, the state in the button's name; the page stays where it is.
+  c.phone.connection({ state: 'offline', error: 'timeout' });
+  assert.equal(dot.hidden, false);
+  assert.equal(dot.getAttribute('aria-hidden'), 'true');
+  assert.equal(c.named('Settings').getAttribute('aria-label'), `Settings · ${doc.getElementById('conn-text').textContent}`);
+  assert.deepEqual(c.shown(), ['page-home'], 'offline does not move the page');
+  // Connected again: the dot goes, the modules come back.
+  c.phone.connection({ state: 'connected', ms: 12 });
+  assert.equal(dot.hidden, true);
+  assert.deepEqual(c.bar().map(button => button.querySelector('span').textContent), ['Coding', 'Reader', 'Settings']);
+  assert.equal(c.named('Settings').getAttribute('aria-label'), null);
+});
+
+test('Connected to your PC is the first card on Settings; the app opens on Settings while the phone is not paired', async () => {
+  const c = barCard({ selected: 'coding' });
+  await settle();
+  const doc = c.document;
+  assert.equal(doc.getElementById('conn-card').closest('main').id, 'page-settings');
+  assert.equal(doc.getElementById('page-settings').querySelector('section').id, 'conn-card', 'the first card there');
+  assert.deepEqual(c.shown(), ['page-home'], 'paired and connected: the module page');
+  // Not paired: Settings with the pairing form open, the dot on the Settings button.
+  c.phone.connection({ state: 'unpaired' });
+  assert.deepEqual(c.shown(), ['page-settings']);
+  assert.equal(doc.getElementById('conn-body').hidden, false, 'the pairing form open');
+  assert.equal(doc.getElementById('settings-dot').hidden, false);
+  assert.ok(c.named('Settings').classList.contains('on'));
+});
+
+test('Filters, Mailbox and Add to Reader collapse with the Sessions chevron: closed by default, the opened ones saved on the phone', async () => {
+  const saved = [];
+  let open = '';
+  const make = (selected, pref) => {
+    open = pref;
+    return barCard({ selected, extra: {
+      phonePref: key => (key === 'phone-open' ? open : ''),
+      setPhonePref: async (key, value) => { saved.push([key, value]); if (key === 'phone-open') open = value; },
+    } });
+  };
+  const c = make('coding', '');
+  await settle();
+  const doc = c.document;
+  const fold = name => [doc.getElementById(`${name}-toggle`), doc.getElementById(`${name}-fold`)];
+  for (const [name, card, title] of [['filters', 'filters-card', 'Filters'], ['mailbox', 'mailbox-card', 'Mailbox'], ['docs-add', 'docs-add-card', 'Add to Reader']]) {
+    const [toggle, body] = fold(name);
+    assert.equal(toggle.tagName, 'BUTTON', name);
+    assert.equal(toggle.className, 'card-toggle', `${name}: the Sessions card's title button`);
+    assert.equal(toggle.parentElement.tagName, 'H4', `${name}: the title is the button`);
+    assert.equal(toggle.getAttribute('aria-controls'), `${name}-fold`);
+    assert.ok(toggle.querySelector('.chev[aria-hidden="true"]'), `${name}: the 20 px chevron`);
+    assert.equal(toggle.querySelector('.card-tt').textContent, title);
+    assert.equal(toggle.closest('section').id, card);
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false', `${name}: closed by default`);
+    assert.equal(body.hidden, true, name);
+  }
+  // Coding's Filters: open, saved; closed again, saved.
+  c.click(fold('filters')[0]);
+  assert.equal(fold('filters')[0].getAttribute('aria-expanded'), 'true');
+  assert.equal(fold('filters')[1].hidden, false);
+  assert.ok(fold('filters')[1].querySelector('#origin-filter'), 'the filters are inside the fold');
+  assert.deepEqual(saved.at(-1), ['phone-open', 'filters']);
+  c.click(fold('mailbox')[0]);
+  c.click(fold('docs-add')[0]);
+  assert.deepEqual(saved.at(-1), ['phone-open', 'filters,mailbox,docs-add']);
+  c.click(fold('filters')[0]);
+  assert.deepEqual(saved.at(-1), ['phone-open', 'mailbox,docs-add']);
+  assert.equal(fold('filters')[1].hidden, true);
+  // A later start reads the saved ones; unknown names are ignored; the old 'phone-closed' list is not touched.
+  const later = make('reader', 'docs-add,bogus');
+  await settle();
+  const ldoc = later.document;
+  assert.equal(ldoc.getElementById('docs-add-fold').hidden, false);
+  assert.equal(ldoc.getElementById('docs-add-toggle').getAttribute('aria-expanded'), 'true');
+  assert.equal(ldoc.getElementById('mailbox-fold').hidden, true);
+  assert.equal(ldoc.getElementById('filters-fold').hidden, true);
+  assert.ok(saved.every(([key]) => key === 'phone-open'));
+  // Reader: Documents first, then Add to Reader; the Reader's one status line is in Documents, so a closed Add card
+  // hides none of it.
+  assert.equal(ldoc.getElementById('docs-card').hidden, false);
+  assert.equal(ldoc.getElementById('docs-add-card').hidden, false);
+  assert.equal(ldoc.getElementById('docs-card').nextElementSibling.id, 'docs-add-card');
+  assert.equal(ldoc.getElementById('docs-status').closest('section').id, 'docs-card');
 });
 
 test('Settings > Email accounts: each mailbox with Gmail or IMAP, its state, the sign-in command; the choice is the glasses mailbox', async () => {

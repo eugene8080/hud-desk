@@ -1,4 +1,4 @@
-// 'On your glasses' strip on Home (Eugene, 2026-12-01): the glasses' screen, live, as see-through green
+// 'On your glasses' strip on the module page (Eugene, 2026-12-01): the glasses' screen, live, as see-through green
 // over a scene, as in the style lab. The copy comes from glasses-mirror.ts; this module owns the strip,
 // its Settings card (on/off and the scene) and the redraw pace.
 import { drawMirror, isBlank, isExact, type MirrorState } from './glasses-mirror';

@@ -47,7 +47,7 @@ export const es: Record<Key, string> = {
   badCode: 'Código de emparejamiento no válido. Usa una línea que empiece por eho1. o eho2.',
   pageIntro: 'Lee y responde desde las G2 a las sesiones de agentes de tu PC. Inicia nuevas sesiones de Codex con <a href="https://github.com/stablyai/orca">Orca</a>. <b>Hay que configurar tu PC.</b>',
   setupTitle: 'Primeros pasos en tu PC',
-  setupSteps: '<li>Instala Claude Code, Codex CLI u Orca en tu PC</li><li>Pide a Codex que «configure HUD Desk» (skill: <a href="https://github.com/eugene8080/hud-desk">github.com/eugene8080/hud-desk</a>)</li><li>En Inicio, toca la barra de conexión, pega el código de emparejamiento que te da y guarda</li>',
+  setupSteps: '<li>Instala Claude Code, Codex CLI u Orca en tu PC</li><li>Pide a Codex que «configure HUD Desk» (skill: <a href="https://github.com/eugene8080/hud-desk">github.com/eugene8080/hud-desk</a>)</li><li>En Ajustes, toca la barra de conexión, pega el código de emparejamiento que te da y guarda</li>',
   opsTitle: 'Gestos en las gafas',
   opsList: '<li>Conversación: mantén pulsado y habla; suelta para revisar. Toca para enviar o toca dos veces para cancelar. No hace falta un menú Responder. Toca dos veces mientras grabas para cancelar.</li><li>Un toque en una conversación no hace nada. Toca dos veces para volver a las sesiones.</li><li>Desplázate con normalidad por el bloque de texto.</li><li>Al desplazarte se pausan las actualizaciones. Vuelve a la lista de sesiones y abre de nuevo la sesión para reanudarlas.</li>',
   codeLabel: 'Código de emparejamiento (ejecuta <code>npm run pair</code> en tu PC)',
@@ -288,7 +288,6 @@ export const es: Record<Key, string> = {
   resetAbsolute: 'Tiempo restante',
   resetUnavailable: 'Hora de reinicio desconocida',
   // Phone page.
-  tabHome: 'Inicio',
   tabSettings: 'Ajustes',
   appearanceTitle: 'Apariencia',
   themeLight: 'Claro',
@@ -628,7 +627,7 @@ export const es: Record<Key, string> = {
   inkDimmer: 'Más oscuro',
   inkBrighter: 'Más claro',
   glassesPreviewTitle: 'Vista previa de las gafas',
-  glassesPreviewShow: 'Mostrar las gafas en Inicio',
+  glassesPreviewShow: 'Mostrar las gafas en las páginas de módulos',
   glassesPreviewScene: 'Escena',
   sceneOffice: 'Oficina',
   sceneCafe: 'Café',
@@ -751,4 +750,5 @@ export const es: Record<Key, string> = {
   blackScreen: 'Pantalla negra',
   blackScreenHint: 'Las teclas siguen funcionando. Mantén 1 s para salir.',
   blackScreenNote: 'Pantalla negra: el teléfono solo muestra negro (una pantalla OLED queda casi apagada) e ignora los toques, para el bolsillo. Las teclas siguen llegando a las gafas. Para salir, mantén un dedo quieto 1 s.',
+  keyReconnect: 'Toca en cualquier sitio para reconectar el teclado',
 };

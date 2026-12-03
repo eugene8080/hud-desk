@@ -59,7 +59,7 @@ test('the two themes carry Eugene\'s exported tokens exactly', () => {
   assert.equal(dark['--head-weight'], '650');
   assert.match(dark['--font-head'], /^"HD Mono", /);
   assert.match(dark['--font-body'], /^"HD Mono", /);
-  assert.match(css, /\.top \{[^}]*--title-size: 21\.5px;/, 'the title starts at --s4');
+  assert.match(css, /\.top h3 \{[^}]*font-size: var\(--s4\);/, 'the title is --s4');
 });
 
 test('text passes WCAG AA in both themes; controls and focus rings 3:1; state colours as text use darker shades on light', () => {
@@ -169,7 +169,12 @@ test('HD Mono: a small WOFF2 subset of IBM Plex Mono, renamed (the OFL reserves 
   assert.match(readFileSync(new URL('../app/vite.config.ts', import.meta.url), 'utf8'), /readFileSync\(new URL\('\.\/src\/fonts\/HD-MONO-OFL\.txt'/);
 });
 
-test('segmented controls and module tabs fit at 360 and 412 px in all nine languages (HD Mono widths)', () => {
+// The bottom bar's width model (app/src/phone-header.ts barWidth), in a VM.
+const headerModel = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/phone-header.ts', import.meta.url), 'utf8'),
+  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: headerModel });
+
+test('segmented controls and the bottom bar fit at 360 and 412 px in all nine languages (HD Mono widths)', () => {
   const roboto = JSON.parse(readFileSync(new URL('./fixtures/roboto-advances.json', import.meta.url), 'utf8'));
   const chars = hdMonoChars();
   const px = 14.5, item = text => Math.max(44, monoWidth(text, px, chars, roboto) + 2 * 8 + 2 * 3);
@@ -190,25 +195,51 @@ test('segmented controls and module tabs fit at 360 and 412 px in all nine langu
         rows.push(`${viewport} ${lang.padEnd(8)} ${name.padEnd(10)} ${width.toFixed(1).padStart(6)} of ${inner}`);
         assert.ok(width <= inner, `${lang} ${name} at ${viewport} px: ${width.toFixed(1)} of ${inner}`);
       }
-      // Module tabs (style lab tab bar): five in one row, the name at --s1 with 4 px each side, at least
-      // 44 px each, 4 px between.
-      const tab = label => Math.max(44, monoWidth(label, 12, chars, roboto) + 2 * 4);
-      const labels = ['moduleCoding', 'moduleEmail', 'moduleChat', 'moduleReader', 'moduleAi'].map(k => d[k]);
-      const row = labels.reduce((sum, label) => sum + tab(label), 0) + 4 * 4;
-      rows.push(`${viewport} ${lang.padEnd(8)} modules    ${row.toFixed(1).padStart(6)} of ${viewport - 24}`);
-      assert.ok(row <= viewport - 24, `${lang} module tabs at ${viewport} px: ${row.toFixed(1)} of ${viewport - 24}`);
+      // The bottom bar (2026-12-03): six buttons in one row across the whole viewport, the five modules and
+      // Settings, each name at --s1 (barWidth). At 360 px it must leave 8 px for the estimate's error.
+      const labels = ['moduleCoding', 'moduleEmail', 'moduleChat', 'moduleReader', 'moduleAi', 'tabSettings'].map(k => d[k]);
+      const bar = headerModel.barWidth(labels.map(label => monoWidth(label, headerModel.BAR_FONT_PX, chars, roboto)));
+      rows.push(`${viewport} ${lang.padEnd(8)} bar        ${bar.toFixed(1).padStart(6)} of ${viewport}`);
+      assert.ok(bar <= viewport - 8, `${lang} bottom bar at ${viewport} px: ${bar.toFixed(1)} of ${viewport} (${labels.join(', ')})`);
     }
   }
-  // The CSS the module-tab sum above models.
-  assert.match(css, /\.mods \{ display: flex; flex-wrap: wrap; gap: 4px;/);
-  assert.match(css, /\.mod \{\s*flex: 1 1 0; min-width: max-content;[\s\S]*?min-height: 56px; margin: 0; padding: 4px 0;[\s\S]*?font-size: var\(--s1\)/);
-  assert.match(css, /\.mod span \{ white-space: nowrap; padding: 0 4px; \}/);
+  // Eugene's languages' full words for Settings do not fit beside five modules: German and Italian use shorter ones.
+  assert.equal(i18n.dictionaryFor('de').tabSettings, 'Optionen');
+  assert.equal(i18n.dictionaryFor('it').tabSettings, 'Opzioni');
+  // The CSS the bar's sum above models.
+  assert.match(css, new RegExp(`\\.app-bar \\{[^}]*flex-wrap: nowrap; justify-content: center; gap: ${headerModel.BAR_GAP_PX};[^}]*padding: 4px ${headerModel.BAR_SIDE_PX}px max\\(4px, env\\(safe-area-inset-bottom, 0px\\)\\);`));
+  assert.match(css, /\.mod \{\s*position: relative; flex: 1 1 auto; min-width: max-content; max-width: 120px;[\s\S]*?min-height: 56px; margin: 0; padding: 4px 0;[\s\S]*?font-size: var\(--s1\)/);
+  assert.match(css, new RegExp(`\\.mod span \\{ white-space: nowrap; padding: 0 ${headerModel.BAR_LABEL_PAD_PX}px; \\}`));
+  assert.match(css, new RegExp(`--s1: ${headerModel.BAR_FONT_PX}px;`));
   console.log(rows.filter(r => r.startsWith('360')).join('\n'));
 });
 
-test('Appearance: the first Settings card, Light / Dark / System as a segmented control, words in all nine languages', () => {
+test('the bottom bar: fixed to the foot on every page, above the gesture bar, the page padded so no row hides under it', () => {
+  const bar = html.slice(html.indexOf('<nav class="app-bar"'), html.indexOf('</nav>', html.indexOf('<nav class="app-bar"')));
+  assert.match(bar, /<nav class="app-bar" id="module-switch" aria-label="Module" data-i18n-aria="moduleSelect">/);
+  // Outside both pages, so it shows on Settings too; Settings is its last button, with the red dot.
+  const before = html.slice(0, html.indexOf('<nav class="app-bar"'));
+  assert.ok(before.includes('</main>') && before.lastIndexOf('<main') < before.lastIndexOf('</main>'), 'after both <main>s');
+  assert.match(bar, /<button type="button" id="tab-settings" class="mod" aria-pressed="false"><svg [^>]*aria-hidden="true"[\s\S]*?<\/svg><span data-i18n="tabSettings">Settings<\/span><span class="bar-dot" id="settings-dot" aria-hidden="true" hidden><\/span><\/button>/);
+  const rule = name => css.slice(css.indexOf(`${name} {`), css.indexOf('}', css.indexOf(`${name} {`)));
+  assert.match(rule('.app-bar'), /position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;/);
+  // The page ends the bar's height (and the gesture bar's inset) plus 24 px lower.
+  assert.equal(dark['--bar-h'], '65px', '1 + 4 + 56 + 4');
+  assert.match(rule('body'), /padding: max\(12px, env\(safe-area-inset-top\)\) var\(--side\) calc\(24px \+ var\(--bar-h\) \+ env\(safe-area-inset-bottom, 0px\)\);/);
+  // The WebView reports the gesture bar as an inset only with viewport-fit=cover.
+  assert.match(html, /<meta name="viewport" content="width=device-width, initial-scale=1\.0, viewport-fit=cover" \/>/);
+  // The red dot is the bad state colour, ringed in the bar's surface.
+  assert.match(rule('.mod .bar-dot'), /background: var\(--bad\); border: 2px solid var\(--surface\);/);
+  // The reconnect banner sits above the bar, never over it.
+  assert.match(rule('.key-reconnect'), /bottom: calc\(var\(--bar-h\) \+ env\(safe-area-inset-bottom, 0px\) \+ 8px\); z-index: 15;/);
+});
+
+test('Appearance: the first Settings card after the connection, Light / Dark / System as a segmented control, words in all nine languages', () => {
   const settings = html.slice(html.indexOf('<main id="page-settings"'));
-  const firstCard = settings.slice(settings.indexOf('<section'), settings.indexOf('</section>') + '</section>'.length);
+  // The connection card comes first (2026-12-03), then Appearance.
+  assert.match(settings.slice(0, settings.indexOf('</section>')), /<section class="card" id="conn-card">/);
+  const rest = settings.slice(settings.indexOf('</section>') + '</section>'.length);
+  const firstCard = rest.slice(rest.indexOf('<section'), rest.indexOf('</section>') + '</section>'.length);
   assert.match(firstCard, /id="appearance-card"/);
   assert.match(firstCard, /<h4 id="appearance-title" data-i18n="appearanceTitle">Appearance<\/h4>/);
   const buttons = [...firstCard.matchAll(/<button type="button" class="seg-item" data-theme-pref="(\w+)" data-i18n="(\w+)">/g)].map(m => [m[1], m[2]]);
@@ -304,15 +335,19 @@ test('the inline script sets the theme before the first paint: the cached choice
 });
 
 // The style lab is the specification (coordinator, 2026-12-01: "Treat the lab ... as the specification").
-test('Home and Settings follow the lab: order of the cards, the legend, the Help disclosures, the pairing help', () => {
+test('the module page and Settings follow the lab: order of the cards, the legend, the Help disclosures, the pairing help', () => {
   const home = html.slice(html.indexOf('<main id="page-home">'), html.indexOf('</main>', html.indexOf('<main id="page-home">')));
   const order = ids => ids.map(id => home.indexOf(`id="${id}"`));
   // The glasses' list page first in its module (2026-12-01): Sessions, Mail, Chats, then the module's filters.
-  const homeIds = ['conn-card', 'glasses-strip', 'module-switch', 'sessions-card', 'filters-card', 'usage-card', 'mail-list-card',
-    'mailbox-card', 'mail-filters-card', 'chat-list-card', 'chat-filters-card', 'docs-add-card', 'docs-card', 'ai-recent-card', 'ai-event-card', 'composer'];
-  assert.ok(order(homeIds).every(at => at >= 0), 'every Home card');
-  assert.deepEqual(order(homeIds), [...order(homeIds)].sort((a, b) => a - b), 'connection, glasses, modules, then the module cards');
+  // 2026-12-03: the connection card moved to Settings and the module tabs to the bottom bar; Add to Reader is
+  // below Documents.
+  const homeIds = ['glasses-strip', 'sessions-card', 'filters-card', 'usage-card', 'mail-list-card',
+    'mailbox-card', 'mail-filters-card', 'chat-list-card', 'chat-filters-card', 'docs-card', 'docs-add-card', 'ai-recent-card', 'ai-event-card', 'composer'];
+  assert.ok(order(homeIds).every(at => at >= 0), 'every module-page card');
+  assert.deepEqual(order(homeIds), [...order(homeIds)].sort((a, b) => a - b), 'glasses, then the module cards');
+  assert.doesNotMatch(home, /id="conn-card"|id="module-switch"/, 'no connection card or module tabs on the module page');
   const settings = html.slice(html.indexOf('<main id="page-settings"'), html.indexOf('</main>', html.indexOf('<main id="page-settings"')));
+  assert.ok(settings.indexOf('id="conn-card"') >= 0 && settings.indexOf('id="conn-card"') < settings.indexOf('id="appearance-card"'), 'the connection card first on Settings');
   const titles = [...settings.matchAll(/<h4[^>]*data-i18n="(\w+)"/g)].map(m => m[1]);
   // Calendars (2026-12-02) follows AI Chat: it is AI Chat's calendar access. Bluetooth keyboard (2026-12-02) is a
   // phone choice, after the two about the glasses' display and before the modules.
@@ -336,7 +371,7 @@ test('Home and Settings follow the lab: order of the cards, the legend, the Help
   }
   // Send pages from Chrome lives in Settings > Reader now; the Demo mode switch in the pairing card.
   assert.match(settings, /<details id="send-pages" hidden>/);
-  assert.match(home, /<label class="check" id="demo-row"><input type="checkbox" role="switch" id="demo-mode">/);
+  assert.match(settings, /<label class="check" id="demo-row"><input type="checkbox" role="switch" id="demo-mode">/);
 });
 
 // Reader document actions in one row (Eugene, 2026-12-01: "convert these buttons to one row"): 'Convert:',

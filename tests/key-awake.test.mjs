@@ -492,19 +492,24 @@ test('cover: the key focus stays with the page when it opens and closes; the cov
   }
 });
 
-test('index.html: the Settings card and the floating button, switch on by default, both buttons open the cover', () => {
+test('index.html: the Settings card and the header button, switch on by default, both buttons open the cover', () => {
   const card = html.slice(html.indexOf('<section class="card" id="keyboard-card"'), html.indexOf('</section>', html.indexOf('id="keyboard-card"')));
   assert.match(card, /<h4 id="keyboard-title" data-i18n="keyboardTitle">/);
   assert.match(card, /<label class="check"><input type="checkbox" role="switch" id="key-awake" checked><span data-i18n="keyAwakeLabel">/);
   assert.match(card, /<p id="key-awake-status" class="muted" role="status"><\/p>/);
   assert.match(card, /id="black-screen-settings" data-i18n="blackScreen"/);
-  assert.match(html, /<button type="button" id="black-screen" class="black-fab" hidden>/);
-  // The floating button sits above the page (outside both <main>s) and under the cover.
-  const fabRule = css.slice(css.indexOf('.black-fab {'), css.indexOf('}', css.indexOf('.black-fab {')));
-  assert.match(fabRule, /position: fixed;/);
+  // Since 2026-12-03 the Black screen button sits in the header, left of the keyboard button (Home / Settings left
+  // the header): it never floats over the bottom bar or a row any more.
+  const header = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
+  assert.match(header, /<button type="button" id="black-screen" class="tab tool" hidden aria-label="Black screen" data-i18n-aria="blackScreen">/);
+  assert.ok(header.indexOf('id="black-screen"') < header.indexOf('id="key-focus"'), 'left of the keyboard button');
+  assert.equal(html.match(/id="black-screen"/g).length, 1, 'one Black screen button on the page');
+  assert.doesNotMatch(css, /black-fab/, 'no floating button rules left');
+  // The cover is over everything, the bottom bar included.
   const z = rule => Number(/z-index: (-?\d+)/.exec(rule)[1]);
   const coverRule = css.slice(css.indexOf('.black-cover {'), css.indexOf('}', css.indexOf('.black-cover {')));
-  assert.ok(z(coverRule) > z(fabRule));
+  const barRule = css.slice(css.indexOf('.app-bar {'), css.indexOf('}', css.indexOf('.app-bar {')));
+  assert.ok(z(coverRule) > z(barRule));
   // The hint keeps its second line (how the screen is held) on its own line.
   const hintRule = css.slice(css.indexOf('.key-hint {'), css.indexOf('}', css.indexOf('.key-hint {')));
   assert.match(hintRule, /white-space: pre-line;/);
