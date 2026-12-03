@@ -135,7 +135,9 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   // listener, as the page does; dispatchEvent runs the listener of the event's type).
   const focus = { id: null };
   const element = id => {
-    if (!elements.has(id)) elements.set(id, { id, value: '', hidden: false, textContent: '', listeners: {}, addEventListener(name, fn) { this.listeners[name] = fn; },
+    if (!elements.has(id)) elements.set(id, { id, value: '', hidden: false, textContent: '', listeners: {},
+      ...(id.startsWith('glasses-') && { style: { setProperty() {} }, dataset: {}, classList: { toggle() {} }, setAttribute() {} }),
+      addEventListener(name, fn) { this.listeners[name] = fn; },
       focus() { if (focus.id === id) return; focus.id = id; this.listeners.focus?.({ type: 'focus' }); },
       blur() { if (focus.id !== id) return; focus.id = null; this.listeners.blur?.({ type: 'blur' }); },
       dispatchEvent(ev) { this.listeners[ev.type]?.(ev); return true; } });
@@ -231,7 +233,9 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './key-awake': keyAwakeExports,
     './black-cover': blackCoverExports,
     './glasses-mirror': mirrorExports,
-    './glasses-strip': stripExports,
+    './glasses-strip': { ...stripExports, createGlassesStrip: deps => stripExports.createGlassesStrip({ ...deps,
+      timers: { setTimeout() {} }, // The gesture fixture has no 2D canvas to redraw.
+    }) },
     './glasses-shot': shotExports,
     './share': shareExports,
     './chat-share': chatShareExports,
@@ -2944,6 +2948,58 @@ test('Gmail keys: Space and Shift+Space page the reader; voice stays on the glas
   assert.equal(container(h, 'body').content, before);
   assert.equal(h.pages.length, pages, 'paging rewrites the page in place');
   assert.deepEqual(h.mic, []);
+});
+
+function previewGestures(h, id = 'glasses-canvas') {
+  const canvas = h.elements.get(id);
+  const cues = [];
+  canvas.nextElementSibling = { animate() { cues.push(this.textContent); return { cancel() {} }; } };
+  return {
+    cues,
+    async drag(points, duration = 200, end = 'pointerup') {
+      const fire = (type, [clientX, clientY], timeStamp) => canvas.listeners[type]({
+        type, clientX, clientY, timeStamp, pointerId: 1, isPrimary: true, button: 0, pointerType: 'touch',
+      });
+      fire('pointerdown', [120, 80], 0);
+      points.forEach(point => fire('pointermove', point, duration / 2));
+      await fire(end, points.at(-1) ?? [120, 80], duration);
+      await h.flush();
+    },
+  };
+}
+
+test('phone preview turns whole list pages once, with a cue only when a page turns', async () => {
+  const h = await harness(10);
+  const phone = previewGestures(h);
+  const first = container(h, 'body').content;
+  const selection = cursorRow(h);
+  const pages = h.pages.length;
+  await phone.drag([]);
+  await phone.drag([[120, 30], [50, 15]]);
+  await phone.drag([[81, 80]]);
+  await phone.drag([[60, 80]], 200, 'pointercancel');
+  await phone.drag([[180, 80]]);
+  assert.equal(h.pages.length, pages);
+  assert.equal(cursorRow(h), selection);
+  assert.deepEqual(phone.cues, []);
+
+  await phone.drag([[96, 80]], 30); // A short fling.
+  assert.equal(h.pages.length, pages + 1);
+  const second = container(h, 'body').content;
+  assert.notEqual(second, first);
+  assert.deepEqual(phone.cues, ['←']);
+  await phone.drag([[60, 80]]);
+  assert.equal(h.pages.length, pages + 1);
+  assert.deepEqual(phone.cues, ['←']);
+
+  await phone.drag([[160, 80]]);
+  assert.equal(container(h, 'body').content, first);
+  assert.deepEqual(phone.cues, ['←', '→']);
+  await h.key('PageDown');
+  assert.equal(container(h, 'body').content, second);
+  await h.key('ArrowLeft');
+  assert.equal(container(h, 'body').content, first);
+  assert.deepEqual(phone.cues, ['←', '→']);
 });
 
 test('a read-only Orca chat shows [Read-only] and takes no typed or held reply', async () => {
@@ -7739,6 +7795,36 @@ function fitReader(doc, position) {
   Object.assign(docs.items.find(item => item.id === 'doc-handbook'), { position, length: doc.length });
   return docs;
 }
+
+test('module and live Settings previews turn reader pages in place and stop at the ends', async () => {
+  const h = await readerHarness(fitReader(fitDoc(), 0));
+  await h.pickRow(2);
+  const phone = previewGestures(h);
+  const settings = previewGestures(h, 'glasses-settings-canvas');
+  const mounted = h.pages.at(-1);
+  const first = container(h, 'body').content;
+  const count = Number(container(h, 'hint').content.match(/\/(\d+)$/)[1]);
+  assert.ok(count > 1);
+  await phone.drag([[165, 80]]);
+  assert.deepEqual(phone.cues, []);
+  for (let page = 2; page <= count; page++) {
+    const writes = h.upgrades.length;
+    await phone.drag([[65, 80]]);
+    assert.match(container(h, 'hint').content, new RegExp(`Pg${page}/${count}$`));
+    assert.equal(h.upgrades.slice(writes).filter(c => c.containerName === 'body').length, 1);
+  }
+  const writes = h.upgrades.length;
+  await phone.drag([[65, 80]]);
+  assert.equal(h.upgrades.length, writes);
+  assert.deepEqual(phone.cues, Array(count - 1).fill('←'));
+  for (let page = count - 1; page >= 1; page--) {
+    await settings.drag([[165, 80]]);
+    assert.match(container(h, 'hint').content, new RegExp(`Pg${page}/${count}$`));
+  }
+  assert.equal(container(h, 'body').content, first);
+  assert.equal(h.pages.at(-1), mounted);
+  assert.deepEqual(settings.cues, Array(count - 1).fill('→'));
+});
 
 test('native turns capture swipes on blank text and replace the fitted body once', async () => {
   const table = ['| Technique | Proposal | Comment |', '|---|---|---|',

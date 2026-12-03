@@ -652,16 +652,20 @@ function readerHint(s: TextScreen, seconds: number | null | undefined) {
   return nativeRight(statusRight(seconds, !!s.choiceMenu, page, text => glassWidth(text) <= room, !!s.reader.coding.readOnly), HINT.width);
 }
 
-function flipReader(s: TextScreen, delta: number) {
+function flipReader(s: TextScreen, delta: number, refreshAtEnd = true): boolean {
   const pages = readerLayout(s);
+  const from = s.pageTarget ?? s.offset ?? 0;
+  const target = Math.max(0, Math.min(pages.length - 1, from + delta));
   // Swiping down past the last page resumes live updates and fetches now.
-  if (delta > 0 && !s.pageWriting && (s.offset ?? 0) >= pages.length - 1) {
-    if (s.reader?.coding || s.reader?.refreshOnEnd) void refreshReader(s);
-    return;
+  if (target === from) {
+    if (refreshAtEnd && delta > 0 && !s.pageWriting && (s.reader?.coding || s.reader?.refreshOnEnd)) void refreshReader(s);
+    // The glasses and keyboard can also pause live output while already on the first page.
+    if (refreshAtEnd && delta < 0) s.reading = true;
+    return false;
   }
   s.reading = true; // Freeze this snapshot and its page count while browsing.
-  s.pageTarget = Math.max(0, Math.min(pages.length - 1, (s.pageTarget ?? s.offset ?? 0) + delta));
-  if (s.pageWriting) return;
+  s.pageTarget = target;
+  if (s.pageWriting) return true;
   s.pageWriting = true;
   const write = readerWrites.then(async () => {
     while (current === s && s.pageTarget !== s.offset) {
@@ -679,6 +683,7 @@ function flipReader(s: TextScreen, delta: number) {
     }
   });
   readerWrites = write.catch(e => diag((e as Error).message)).finally(() => { s.pageWriting = false; s.pageTarget = undefined; });
+  return true;
 }
 
 // Unfreeze a browsed snapshot, show Refreshing… in the counter row, run one poll
@@ -1257,25 +1262,26 @@ async function loadImage(s: TextScreen) {
   await repaintImage(s);
 }
 
-function moveImage(s: TextScreen, step: number) {
+function moveImage(s: TextScreen, step: number): boolean {
   const view = s.imageView!;
   // Zoom: sections first; Read: text pages first; then the next or previous picture.
   if (view.mode === 'zoom' && view.image && view.region + step >= 0 && view.region + step < view.regions) {
     view.region += step;
     view.image = undefined;
     void loadImage(s);
-    return;
+    return true;
   }
   if (view.mode === 'read' && view.text !== undefined) {
     const { textWidth, rows } = fineLayout(smallFont);
     const pages = readerPages(fitMarkdownTables(view.text, pixelTableFit(smallFont)), fineMeasure(smallFont), textWidth, rows, Infinity).length;
-    if (view.textPage + step >= 0 && view.textPage + step < pages) { view.textPage += step; void repaintImage(s); return; }
+    if (view.textPage + step >= 0 && view.textPage + step < pages) { view.textPage += step; void repaintImage(s); return true; }
   }
-  if (view.count < 2) return;
+  if (view.count < 2) return false;
   const at = view.numbers.indexOf(view.n);
   Object.assign(view, { n: view.numbers[(at + step + view.count) % view.count], image: undefined, text: undefined,
     region: 0, regions: 1, textPage: 0, invert: undefined, note: '' });
   void loadImage(s);
+  return true;
 }
 
 // The Halo row of Compare backgrounds: toggles, saves and redraws the page (it stays open).
@@ -2840,13 +2846,18 @@ function shareTiles(s: TextScreen, page: number): number[][] {
 // A swipe on a review page longer than one page (a long title in a large font).
 function moveSharePage(s: TextScreen, step: number) {
   const run = readerWrites.then(async () => {
-    if (current !== s) return;
+    if (current !== s) return false;
     const next = Math.max(0, Math.min((s.offset ?? 0) + step, sharePages(s).length - 1));
-    if (next === (s.offset ?? 0)) return;
+    if (next === (s.offset ?? 0)) return false;
     s.offset = next;
     await paintFine(s, next);
+    return true;
+  }).catch(e => {
+    diag((e as Error).message);
+    return false;
   });
-  readerWrites = run.catch(e => diag((e as Error).message));
+  readerWrites = run.then(() => {});
+  return run;
 }
 // The page's text and instruction changed (Sending…, a failure): only what changed is sent.
 function redrawSharePage(s: TextScreen, text: string, hint: string) {
@@ -4896,6 +4907,36 @@ function keyName(ev: KeyboardEvent): string {
 }
 const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown']);
 
+// Finish the old cursor writes before the next page reuses the native containers.
+async function turnListPage(s: SessionMenuScreen, step: -1 | 1): Promise<boolean> {
+  const change = step < 0 ? s.onPreviousPage : s.onNextPage;
+  if (!change || s.paging || (s.module && modulePending)) return false;
+  s.paging = true;
+  try {
+    await sessionCursorWrites;
+    if (current !== s) return false;
+    await change();
+    return current !== s;
+  } catch (e) {
+    diag((e as Error).message);
+    return false;
+  } finally {
+    s.paging = false;
+  }
+}
+
+function turnGlassPage(s: Screen, step: -1 | 1, refreshAtEnd: boolean): boolean | Promise<boolean> {
+  if (s.kind === 'list') return turnListPage(s, step);
+  if (s.imageView) return moveImage(s, step);
+  if (s.comparison) {
+    moveComparison(s, step);
+    return true;
+  }
+  if (s.sharePage) return moveSharePage(s, step);
+  if (s.reader && !s.voice) return flipReader(s, step, refreshAtEnd);
+  return false;
+}
+
 function gmailKey(ev: KeyboardEvent, s: Screen, glassEvent: (type: OsEventTypeList) => void): boolean {
   const key = keyName(ev);
   if (key === 'n' && s.kind === 'text' && s.imageView?.image) {
@@ -4910,12 +4951,16 @@ function gmailKey(ev: KeyboardEvent, s: Screen, glassEvent: (type: OsEventTypeLi
   const moduleList = list?.module ? list : null;
   const reader = s.kind === 'text' && s.reader && !s.voice && !s.comparison ? s : null;
   switch (key) {
-    // Up/Down move one row on a list and one page in a reader (like Shift+Space / Space);
-    // Left/Right and PageUp/PageDown turn reader pages too.
+    // Up/Down move one row on a list. Left/Right and PageUp/PageDown turn whole pages.
     case 'ArrowUp': glassEvent(OsEventTypeList.SCROLL_TOP_EVENT); return true;
     case 'ArrowDown': glassEvent(OsEventTypeList.SCROLL_BOTTOM_EVENT); return true;
-    case 'ArrowLeft': case 'PageUp': if (reader) flipReader(reader, -1); else glassEvent(OsEventTypeList.SCROLL_TOP_EVENT); return true;
-    case 'ArrowRight': case 'PageDown': if (reader) flipReader(reader, 1); else glassEvent(OsEventTypeList.SCROLL_BOTTOM_EVENT); return true;
+    case 'ArrowLeft': case 'PageUp':
+    case 'ArrowRight': case 'PageDown': {
+      const step = key === 'ArrowLeft' || key === 'PageUp' ? -1 : 1;
+      if (moduleList || reader) void turnGlassPage(s, step, true);
+      else glassEvent(step < 0 ? OsEventTypeList.SCROLL_TOP_EVENT : OsEventTypeList.SCROLL_BOTTOM_EVENT);
+      return true;
+    }
     case 'j': case 'k':
       if (reader) openNeighbor(key === 'j' ? 1 : -1);
       else glassEvent(key === 'j' ? OsEventTypeList.SCROLL_BOTTOM_EVENT : OsEventTypeList.SCROLL_TOP_EVENT);
@@ -5643,11 +5688,8 @@ function onEvent(e: EvenHubEvent) {
     const step = type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1;
     let next = (s.selected || 0) + step;
     while (s.headings?.includes(next)) next += step; // Headings are not selectable.
-    const changePage = next < 0 ? s.onPreviousPage : next >= s.items.length ? s.onNextPage : undefined;
-    if (changePage) {
-      s.paging = true;
-      void sessionCursorWrites.then(() => { if (current === s) return changePage(); })
-        .catch(e => diag((e as Error).message)).finally(() => { s.paging = false; });
+    if ((next < 0 && s.onPreviousPage) || (next >= s.items.length && s.onNextPage)) {
+      void turnListPage(s, step);
       return;
     }
     s.selected = Math.max(0, Math.min(s.items.length - 1, next));
@@ -5656,11 +5698,9 @@ function onEvent(e: EvenHubEvent) {
     return;
   }
   if (s.kind === 'text' && (type === OsEventTypeList.SCROLL_TOP_EVENT || type === OsEventTypeList.SCROLL_BOTTOM_EVENT)) {
-    if (s.imageView) moveImage(s, type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1);
-    else if (s.comparison) moveComparison(s, type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1);
-    else if (s.sharePage) moveSharePage(s, type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1);
-    else if (s.reader) flipReader(s, type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1);
-    else s.reading = true;
+    if (s.imageView || s.comparison || s.sharePage || s.reader) {
+      void turnGlassPage(s, type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1, true);
+    } else s.reading = true;
     return;
   }
   if (type === OsEventTypeList.LONG_PRESS_EVENT) {
@@ -6043,8 +6083,10 @@ async function main() {
   });
   void theme.start().catch(e => diag((e as Error).message));
   strip = createGlassesStrip({
+    doc: document,
     sceneUrl,
     state: glassesState,
+    turnPage: step => current ? turnGlassPage(current, step, false) : false,
     load: key => prefs.get(key),
     save: (key, value) => prefs.set(key, value),
     label: key => tr(key),

@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC worker strip-swipe (Codex GPT-6.2-Sol): the phone's live glasses preview turns one page left/right
+on all five module pages and the live Settings preview. A short arrow confirms the turn, and the module caption
+has a swipe hint in nine languages. A touch starts paging after 40 CSS px or a fast 24 px fling. Vertical touches
+still scroll the phone. The module list PageUp/PageDown and Left/Right keys now use the same whole-page action.
+Controller fixtures cover both directions, taps, axis lock, thresholds, cancel, and the list and reader boundaries.
+TypeScript, `npm test` (959 passed, three skipped), and the app build passed.
+Checked the demo Email list and a Reader document in both directions on the official G2 simulator WebView (360 CSS
+px, dark). Inspected the cue captures in `.local/strip-swipe/email-next.png`, `.local/strip-swipe/email-previous.png`,
+`.local/strip-swipe/reader-next.png` and `.local/strip-swipe/reader-previous.png`. Open: coordinator review,
+beta and physical phone/G2 test. No bridge restart required for these app changes.
+
 2026-12-03 UTC worker antigravity-engine first report (53ef286, Codex GPT-6.2-Sol; ctx_e48a50506a67): engine
 'antigravity' in bridge/ai-engines.mjs: per turn a private temp root with its own home and an empty workspace;
 --settings agentMode plan, toolPermission strict, deny command/read_file/write_file/mcp/read_url/execute_url; a

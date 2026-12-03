@@ -15,6 +15,7 @@ export const STRIP_REDRAW_MS = 300;
 
 type StripDeps = {
   state: MirrorState;
+  turnPage?(step: -1 | 1): boolean | Promise<boolean>;
   load(key: string): Promise<string>;
   save(key: string, value: string): Promise<unknown>;
   sceneUrl(scene: Scene): string | undefined;
@@ -22,6 +23,46 @@ type StripDeps = {
   doc?: Pick<Document, 'getElementById' | 'querySelectorAll'>;
   timers?: { setTimeout(fn: () => void, ms: number): unknown };
 };
+
+function bindSwipe(canvas: HTMLElement, turnPage: (step: -1 | 1) => boolean | Promise<boolean>) {
+  let drag: { id: number; x: number; y: number; at: number; horizontal: boolean } | undefined;
+  let flash: Animation | undefined;
+  canvas.addEventListener('pointerdown', ev => {
+    if (!ev.isPrimary || ev.button !== 0 || ev.pointerType === 'mouse') return;
+    drag = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, at: ev.timeStamp, horizontal: false };
+  });
+  canvas.addEventListener('pointermove', ev => {
+    if (!drag || drag.id !== ev.pointerId || drag.horizontal) return;
+    const dx = Math.abs(ev.clientX - drag.x), dy = Math.abs(ev.clientY - drag.y);
+    if (Math.max(dx, dy) < 8) return;
+    // Lock the first deliberate movement, leaving vertical panning to the WebView.
+    if (dy >= dx) { drag = undefined; return; }
+    drag.horizontal = true;
+    canvas.setPointerCapture?.(ev.pointerId);
+  });
+  const release = (ev: PointerEvent) => {
+    if (drag?.id !== ev.pointerId) return;
+    const ended = drag;
+    drag = undefined;
+    return ended;
+  };
+  canvas.addEventListener('pointercancel', release);
+  canvas.addEventListener('lostpointercapture', release);
+  canvas.addEventListener('pointerup', async ev => {
+    const ended = release(ev);
+    if (!ended?.horizontal) return;
+    const dx = ev.clientX - ended.x;
+    const distance = Math.abs(dx);
+    if (distance < 40 && (distance < 24 || distance / Math.max(1, ev.timeStamp - ended.at) < 0.6)) return;
+    const step = dx < 0 ? 1 : -1;
+    if (!await turnPage(step)) return;
+    const cue = canvas.nextElementSibling;
+    if (!cue) return;
+    flash?.cancel();
+    cue.textContent = step > 0 ? '←' : '→';
+    flash = cue.animate([{ opacity: 1 }, { opacity: 1, offset: 0.65 }, { opacity: 0 }], 420);
+  });
+}
 
 export function createGlassesStrip(deps: StripDeps) {
   const doc = deps.doc ?? (typeof document === 'undefined' ? undefined : document);
@@ -113,6 +154,13 @@ export function createGlassesStrip(deps: StripDeps) {
   }
 
   async function start() {
+    const turnPage = deps.turnPage;
+    if (turnPage) {
+      for (const id of ['glasses-canvas', 'glasses-settings-canvas']) {
+        const canvas = byId(id);
+        if (canvas) bindSwipe(canvas, step => !isBlank(deps.state) && turnPage(step));
+      }
+    }
     byId('glasses-preview-on')?.addEventListener?.('change', event => {
       void setOn((event.target as HTMLInputElement).checked);
     });

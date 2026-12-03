@@ -8,6 +8,10 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
+- [ ] **Swipe the phone's glasses preview (2026-12-03).** Built on `eugene8080/strip-swipe`. The live preview
+  turns the current glasses page left/right. Checked with controller fixtures and the official G2 simulator.
+  Open: coordinator review, beta and physical phone/G2 check.
+
 - [ ] **Send to a chat (Eugene, 2026-12-02, on beta 1.0.153).** BUILT on branch `eugene8080/share-to-chat` (worker
   share-to-chat, task task_5474cfc25c78), not merged: a Reader document from the glasses' long-press menu or the
   phone's share panel, and the glasses picture from the phone, to one Messaging chat through Beeper, reviewed first,
