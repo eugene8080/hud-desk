@@ -16,6 +16,13 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC 1.0.162 release checks: npm test after the release edits failed twice in bridge tests the merge did
+not touch, then passed: run 1 tests/self-host.test.mjs (EPERM on the rename of a temp config.local.json, a Windows file
+lock), run 2 tests/ai-chat.test.mjs 'AI Chat read marks' (condition not met in 15 s); each file passed alone (2/2,
+26/26); run 3 clean (931 tests, 929 pass, 2 skipped). Both look like load flakes (the live bridge and Whisper run on
+this PC); watch for a repeat. Eugene opened the Google Calendar API page in project hud-desk (account the HUD Desk
+Google account) and was told to press Enable (step 1 of the Google project move); steps 2-4 wait on his word.
+
 2026-12-03 UTC beta 1.0.162: worker phone-layout (ba47af9; merged 5c8b5d6; ctx_e6c7bcb64b2a). Phone page: one bar
 fixed at the foot of every page with the offered modules, then Settings (a module button also switches the glasses;
 Settings does not; German and Italian name it 'Optionen' / 'Opzioni' so six buttons fit at 360 px in nine
