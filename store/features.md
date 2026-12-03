@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-03. Current beta: **1.0.164**. Public: **1.0.145**.
+Updated: 2026-12-03. Current beta: **1.0.165**. Public: **1.0.145**.
 
 Open this file when you update a release in Even Hub:
 
@@ -345,6 +345,9 @@ Rule for every agent: each beta release updates this file in the release commit:
   phone, Reader and AI Chat rows lose their trash buttons: swipe a row left to reveal a red trash area and
   delete it, with Undo for 5 seconds above the module bar (the delete is sent when the 5 s end, or at once
   if the page closes).
+  1.0.165: when Google refuses Gemini for the PC's location (HTTP 400 FAILED_PRECONDITION), AI Chat says
+  'Gemini: Google refuses this location' instead of 'Request rejected'; Google's own reason goes to the
+  bridge log only. AI Chat's cloud engines take the proxy from the PC's AI route (PcSettings) first.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -505,5 +508,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Mensajes (Beeper: WhatsApp, Signa
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.164: Swipe a Reader or AI Chat row left on the phone to delete it, with Undo for 5 seconds. Del on the keyboard deletes on the glasses after a Yes/No.
+1.0.165: AI Chat says when Google refuses Gemini for your location, instead of 'Request rejected'. Needs the updated bridge.
 <!-- whatsnew:end -->

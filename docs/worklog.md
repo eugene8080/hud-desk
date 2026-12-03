@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC beta 1.0.165: worker gemini-rejected (c46c77a, e2a9e27, Cursor; the second commit is the follow-up
+ctx_c2c0606763a2 that the coordinator's queued reply started after the first worker_done; merged daa5f37 with
+conflicts in CLAUDE.md, main's side kept, and docs/worklog.md, both entries kept; tests/ai-chat.test.mjs merged
+cleanly and keeps the race fix). Coordinator read the bridge diff (providerFailure: Gemini 400 FAILED_PRECONDITION
+'user location is not supported' -> 'location unsupported'; model-not-found -> 'model unavailable'; Google's
+status/message in the bridge log only, AIza keys masked; createAiEngines passes aiRouteFile() to createCloudRoute;
+resolveCloudProxy: reader.cloudProxy, then route.json (loopback or tailnet proxy, expectedExitIp set), then Claude
+settings). Eugene's Gemini key: .local/gemini-key.txt (bridge keySources gemini = file), made in Google AI Studio on
+2026-11-30; the account and project are not recorded (likely the Even-G2-Chat AI Studio project, unconfirmed). NOT
+done: bridge restart (ask); live Gemini answers (Google refuses the proxy's Canadian exit too; exit choice is
+Eugene's; OpenRouter's Gemini models are the workaround); agent translations.
+
 2026-12-03 UTC Gemini location hardening shipped (worker gemini-rejected, follow-up task_11bfc70a4c36 after
 task_994715f2c40c). Cause: Google HTTP 400 FAILED_PRECONDITION "User location is not supported for the API use"
 (9 live calls total earlier: 6 direct, 3 through route.json; models gemini-3.1-flash-lite /
