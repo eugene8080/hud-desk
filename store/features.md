@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-03. Current beta: **1.0.170**. Public: **1.0.145**.
+Updated: 2026-12-03. Current beta: **1.0.171**. Public: **1.0.145**.
 
 Open this file when you update a release in Even Hub:
 
@@ -364,6 +364,8 @@ Rule for every agent: each beta release updates this file in the release commit:
   1.0.170: swipe the 'On your glasses' preview on a module page left for the next page and right for the
   previous one, as the keyboard's page keys do on whatever the glasses show (an arrow cue on the strip;
   'Swipe to turn pages' under it); the Dark scene is a dim neon street at night (13 KB).
+  1.0.171: the same app as 1.0.170, uploaded with a 'new since 1.0.145' changelog for the public
+  submission (the portal takes the build's own upload note as the public what's new).
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -475,7 +477,7 @@ is also fine if the portal accepts it (Eugene's choice at submission).
 en:
 
 ```
-New since 1.0.145: AI Chat reads your Google Calendar and adds events you approve. Ctrl+F finds and searches mail, chats, documents and sessions. Redesigned phone page with a bottom bar and Light/Dark. Bluetooth keyboard: types into what G2 shows, keeps the phone awake, '/' agent commands, Del to delete. Send articles with their text to a chat; unread counts on every module; swipe to delete with Undo.
+New since 1.0.145: AI Chat reads your Google Calendar and adds events you approve; Gemini through your Google sign-in (Antigravity). Ctrl+F finds and searches mail, chats, documents and sessions. Redesigned phone page: bottom bar, Light/Dark, a live glasses preview you can swipe. The Bluetooth keyboard types into what G2 shows and keeps the phone awake; '/' agent commands; Del deletes. Send articles with their text to a chat; unread counts on every module; swipe to delete with Undo.
 ```
 
 zh:
@@ -524,5 +526,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.170: Swipe the phone's glasses preview left or right to turn pages on the glasses. A new picture for the Dark preview.
+1.0.171: New since 1.0.145: AI Chat reads your Google Calendar and adds events you approve; Gemini through your Google sign-in (Antigravity). Ctrl+F finds and searches mail, chats, documents and sessions. Redesigned phone page: bottom bar, Light/Dark, a live glasses preview you can swipe. The Bluetooth keyboard types into what G2 shows and keeps the phone awake; '/' agent commands; Del deletes. Send articles with their text to a chat; unread counts on every module; swipe to delete with Undo.
 <!-- whatsnew:end -->

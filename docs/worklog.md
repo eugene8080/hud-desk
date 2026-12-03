@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC beta 1.0.171 for the public submission: Eugene: "the browser is open to the store listing. update as
+necessary and i will do the final submit for review click". In the portal (Chrome extension browser; exit IP checked
+first: 50.64.106.129 = route.json expectedExitIp): name, tagline ('Code Email Message Read AI. Heads up, Hands free.'),
+category, description (= store/description.txt) and tags already match the repo; permissions Network and
+G2-microphone unchanged; the privacy attachment is the portal's generated PDF (Eugene's 2026-11-27 ruling: no update;
+Calendar, like Gmail and the AI engines, runs under the user's own accounts and nothing reaches Quiet Signal). A
+misplaced click opened the listing's 'Revert Changes' dialog; 'Keep changes' was chosen, nothing was reverted.
+Because the portal asks for no release notes at submission (2026-11-30: the build's own upload note is the public
+what's new), 1.0.171 is the same code as 1.0.170 uploaded with a 'new since 1.0.145' changelog (496 characters; also
+the English review note in store/features.md). NOT done: selecting 1.0.171 under Publish to hub (after the upload);
+the final Submit for review (Eugene's click).
+
 2026-12-03 UTC website hero readable: worker site-hero (ab2060d, Cursor Composer; merged ace400f, worklog and CLAUDE.md
 conflicts resolved as before; ctx_2c60ba495000). Eugene: "the 8 scrolling images at the top section's text is not
 readable". The rotator now sits under the headline at 2x (1152 CSS px at 1280 wide, full width on phones) with
