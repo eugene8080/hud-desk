@@ -415,13 +415,23 @@
       .lens-bar > span { flex: 1 1 auto; min-width: 0; }
       .lens-bar b { flex: none; color: var(--text); font-weight: 600; }
       .lens-bar .icon-btn { flex: none; }
-      .lens-view { position: relative; overflow: hidden; aspect-ratio: 2 / 1; border-radius: max(0px, calc(var(--r) - 8px)); background: #15171a center / cover no-repeat; }
-      .lens[data-scene="office"] .lens-view { background-image: url("./src/scenes/office.svg"); }
-      .lens[data-scene="cafe"] .lens-view { background-image: url("./src/scenes/cafe.svg"); }
-      .lens[data-scene="street"] .lens-view { background-image: url("./src/scenes/street.svg"); }
-      .lens[data-scene="plain"] .lens-view { background-image: radial-gradient(ellipse at 30% 25%, #2b3036, #111316 70%); }
-      .lens-view::before { content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, var(--scrim, .6)); }
+      .lens-view { position: relative; overflow: hidden; aspect-ratio: 2 / 1; border-radius: max(0px, calc(var(--r) - 8px));
+        background: #15171a var(--scene-image, radial-gradient(ellipse at 30% 25%, #2b3036, #111316 70%)) center / cover no-repeat; }
+      .lens-view::before { content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, var(--scrim, 0)); }
       .lens-view canvas { position: relative; display: block; width: 100%; height: auto; filter: drop-shadow(0 0 1.5px rgba(0, 255, 0, .45)); }
+      #glasses-scene { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+      .scene-choice { display: grid; align-content: start; gap: 4px; min-width: 0; margin: 0; padding: 3px;
+        border: 1px solid var(--ctl-line); border-radius: var(--r-ctl); background: var(--surface-2); color: var(--text);
+        overflow-wrap: anywhere; font-size: var(--s1); font-weight: 400; }
+      .scene-choice.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent);
+        background: var(--sel-bg); color: var(--sel-ink); }
+      .scene-choice .lens-view { display: block; border-radius: max(0px, calc(var(--r-ctl) - 4px)); }
+      .scene-sample::after { content: ""; position: absolute; inset: 0; color: #00ff00; opacity: .86;
+        background: linear-gradient(currentColor, currentColor) 25% 23% / 64% 2% no-repeat,
+          linear-gradient(currentColor, currentColor) 17% 40% / 47% 2% no-repeat,
+          linear-gradient(currentColor, currentColor) 13% 57% / 34% 2% no-repeat; }
+      #glasses-settings-lens { margin-bottom: 8px; }
+      @media (max-width: 320px) { #glasses-scene { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
       /* Settings disclosures (Help, Send pages from Chrome): rows with a line between them. */
       #page-settings details { margin-top: 0; }
       /* Settings disclosures read as the lab's rows: body text, not headings. */
@@ -775,12 +785,23 @@
         <h4 id="glasses-preview-title" data-i18n="glassesPreviewTitle">Glasses preview</h4>
         <label class="check"><input type="checkbox" role="switch" id="glasses-preview-on" checked><span data-i18n="glassesPreviewShow">Show the glasses on the module pages</span></label>
         <div class="field"><span class="field-l" id="glasses-scene-label" data-i18n="glassesPreviewScene">Scene</span>
-          <div class="seg" id="glasses-scene" role="group" aria-labelledby="glasses-scene-label">
-            <button type="button" class="seg-item" data-scene="office" data-i18n="sceneOffice">Office</button>
-            <button type="button" class="seg-item" data-scene="cafe" data-i18n="sceneCafe">Cafe</button>
-            <button type="button" class="seg-item" data-scene="street" data-i18n="sceneStreet">Street</button>
-            <button type="button" class="seg-item" data-scene="plain" data-i18n="sceneDark">Dark</button>
+          <div id="glasses-scene" role="group" aria-labelledby="glasses-scene-label">
+            <button type="button" class="scene-choice" data-scene="office" aria-pressed="false">
+              <span class="lens-view scene-sample" aria-hidden="true"></span><span data-i18n="sceneOffice">Office</span>
+            </button>
+            <button type="button" class="scene-choice" data-scene="cafe" aria-pressed="false">
+              <span class="lens-view scene-sample" aria-hidden="true"></span><span data-i18n="sceneCafe">Cafe</span>
+            </button>
+            <button type="button" class="scene-choice" data-scene="street" aria-pressed="false">
+              <span class="lens-view scene-sample" aria-hidden="true"></span><span data-i18n="sceneStreet">Street</span>
+            </button>
+            <button type="button" class="scene-choice" data-scene="plain" aria-pressed="false">
+              <span class="lens-view scene-sample" aria-hidden="true"></span><span data-i18n="sceneDark">Dark</span>
+            </button>
           </div>
+        </div>
+        <div class="lens-view" id="glasses-settings-lens">
+          <canvas id="glasses-settings-canvas" width="576" height="288" role="img" aria-label="What the glasses show now"></canvas>
         </div>
         <p class="note" data-i18n="glassesPreviewNote">Pixel fonts and pictures are drawn exactly as the glasses get them; native text is drawn in a similar font (approximate). The long-press menu and the list cursor are not shown.</p>
       </section>
