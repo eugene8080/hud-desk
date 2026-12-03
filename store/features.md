@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-03. Current beta: **1.0.166**. Public: **1.0.145**.
+Updated: 2026-12-03. Current beta: **1.0.167**. Public: **1.0.145**.
 
 Open this file when you update a release in Even Hub:
 
@@ -352,6 +352,8 @@ Rule for every agent: each beta release updates this file in the release commit:
   of the glasses under them; the scene pictures can be replaced by WebP, JPEG, PNG or SVG files, and
   `npm run scenes:check` measures each one and sets its dark tint (docs/scenes.md: 2:1, 1200x600); the PC
   setup installs the bridge's runtime packages only.
+  1.0.167: the Office scene behind the phone's glasses preview is a new picture (a bright office by the
+  sea, softened, 1200x600 WebP, 17.6 KB; dark tint 0.604).
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -512,5 +514,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.166: Settings > Glasses preview shows each scene as a picture, with a live preview of your glasses.
+1.0.167: A new Office picture behind the phone's glasses preview.
 <!-- whatsnew:end -->

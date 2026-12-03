@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC beta 1.0.167: Eugene's own Office scene. He saved an image he generated with Gemini (2752x1536,
+2.7 MB JPEG) into app/src/scenes/; the coordinator moved it to .local/scenes-source/ at once, because
+app/src/scene-assets.ts bundles every image in that folder (import.meta.glob, eager). Evaluated with a Python copy of
+scripts/check-scenes.mjs's rule (576x288 cover on #15171a, 95th-percentile luminance, 8-bit scrim steps):
+1200x600 cover crops sharp (scrim 0.604, 52 KB WebP), soft = Gaussian blur 3 px (0.604, 17.6 KB), soft with
+highlights compressed (0.471, 13.5 KB); mock previews in .local/scenes-work/. Eugene: "use b soft slightly blurred".
+app/src/scenes/office.webp (1200x600, WebP q80, 17,572 bytes) replaces office.svg; scrims.json office = office.webp,
+0.604 (the Python value: sharp is not installed, so scenes:check and its manifest test are skipped; they re-check it
+once sharp is installed); tests/sharing.test.mjs loads the office file named in scrims.json (its real-render test with
+@napi-rs/canvas passed on the WebP). App only, no bridge restart. NOT done: the official scenes:check run (sharp
+install needs Eugene's OK); his Cafe and Street pictures; his phone check.
+
 2026-12-03 UTC website for the 1.0.165 public submission: worker website-10165 (f0af0d8, Cursor Composer; merged
 199ac46, worklog conflict kept both, its CLAUDE.md status lines dropped; ctx_b8f116e933b4). site/index.html: Coding
 (Agent activity, unread braces, Ctrl+F, '/'), Email (IMAP connect, keyboard, search, signature), Messaging (Unread

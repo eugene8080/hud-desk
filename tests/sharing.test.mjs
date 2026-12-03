@@ -333,7 +333,8 @@ test('the picture is 1152 x 576 with the HUD Desk mark in the bottom-right corne
 test('a real rendered picture: PNG size, the green glasses light, the scene under the scrim, and the mark', async t => {
   let canvas;
   try { canvas = require('@napi-rs/canvas'); } catch { t.skip('@napi-rs/canvas not installed'); return; }
-  const scene = await canvas.loadImage(readFileSync(new URL('../app/src/scenes/office.svg', import.meta.url)));
+  // The office scene's file comes from scrims.json (office.webp since 1.0.167, Eugene's own picture).
+  const scene = await canvas.loadImage(readFileSync(new URL(`../app/src/scenes/${scenes.office.file}`, import.meta.url)));
   const out = await shot.drawGlassesShot({ makeCanvas: (w, h) => canvas.createCanvas(w, h), scene: async () => scene, font: 'monospace' }, screen(), 'office');
   const png = await shot.canvasPng(out);
   assert.deepEqual({ ...shot.pngSize(png) }, { width: 1152, height: 576 });
