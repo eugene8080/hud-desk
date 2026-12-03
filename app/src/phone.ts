@@ -350,6 +350,16 @@ export function createPhone(deps: PhoneDeps) {
     if (setPage('settings')) toTop();
     render();
   }
+  // The keyboard follows the glasses (Eugene, 2026-12-03, option 2): a draft open on the glasses is typed in its box on
+  // the module page (the reply box, the mail compose fields), so a key for it while the phone shows Settings brings
+  // the module page back (main.ts revealDraftBox; it then focuses the box, which scrolls it into view). Nothing
+  // changes on the glasses, and the page stays where it was scrolled. Otherwise, the phone does not leave Settings
+  // when the keyboard switches the glasses' module (selectModule redraws the page it is on).
+  function showModulePage() {
+    if (!setPage('home')) return false;
+    render();
+    return true;
+  }
   function chooseModule(module: GlassModule) {
     const moved = setPage('home') || module !== deps.modules().selected;
     // setModule switches the glasses (main.ts choosePhoneModule; nothing when it is already the module) and
@@ -2023,6 +2033,6 @@ export function createPhone(deps: PhoneDeps) {
     if (!byId('page-settings').hidden && deps.modules().selected !== 'reader') refreshFolder();
   }, DOCS_POLL_MS);
 
-  return { connection, load, render, retranslate, refreshLabels, refreshDocs, renderLists,
+  return { connection, load, render, retranslate, refreshLabels, refreshDocs, renderLists, showModulePage, page: () => page,
     refreshAiChats: () => { aiChats = null; aiChatsError = ''; render(); } };
 }

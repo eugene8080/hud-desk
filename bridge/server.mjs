@@ -27,6 +27,7 @@ import { MAX_FILE_BYTES as MAX_UPLOAD_BYTES } from './reader-folder.mjs';
 import { MAX_EXPORT_IMAGE_BYTES } from './reader-export.mjs';
 import { MAX_PAGE_BODY_BYTES, MAX_PAGE_FORM_BYTES, RESULT_PAGE_CSP, resultPage } from './reader-page.mjs';
 import { matchesWords, pageOf, readSearch, resultCache, SearchError, snippetOf } from './search.mjs';
+import { SLASH_AGENTS, slashCommandCache, terminalFolder } from './slash-commands.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const DIST = join(here, '../app/dist');
@@ -109,6 +110,7 @@ async function body(req) {
 
 function codingRoutes(agents, orca) {
   let listing, listedAt = -Infinity, pending;
+  const slashCommands = slashCommandCache();
   async function loadOrca() {
     const excluded = new Set();
     let worktrees = [];
@@ -176,6 +178,21 @@ function codingRoutes(agents, orca) {
           handles.some(handle => handle.length > 300 || /[\u0000-\u001f\u007f]/u.test(handle))) throw new SearchError('bad request');
       const { hits, searched, of } = await searches.get(JSON.stringify([words, handles]), () => searchSessions(words, handles), page === 0);
       return pageOf(hits, page, size, { searched, of, ...(searched < of && { partial: true }) });
+    },
+    // The '/' picker (2026-12-03; bridge/slash-commands.mjs): the slash commands of one Coding session, read only
+    // (names and front-matter descriptions; nothing is sent to the session). Only an Orca terminal running Claude
+    // Code or Codex has them: its reply is typed into the agent's own input box (orca.sendToThread), where '/name'
+    // runs the command. Every other handle answers no commands: a resumed CLI session ('local:', `claude -p` /
+    // `codex exec` with the text on stdin), Hermes ('hermes:', the gateway's prompt.submit) and an Orca chat
+    // ('chat:', read-only) would take '/name' as plain text (app/src/slash.ts has the same rule).
+    'GET /api/commands': async (q) => {
+      const handle = q.get('handle') ?? '';
+      if (!handle || handle.length > 300 || /[\u0000-\u001f\u007f]/u.test(handle)) throw new SearchError('bad request');
+      if (/^(?:local|hermes|chat|ai):/.test(handle)) return { commands: [] };
+      const terminal = await orca.requireLiveTerminal(handle);
+      const agent = terminal.agentIdentity;
+      if (!SLASH_AGENTS.includes(agent)) return { commands: [] };
+      return slashCommands(agent, terminalFolder(terminal));
     },
     'GET /api/activity': (q) => {
       const handle = q.get('handle');
@@ -330,6 +347,9 @@ export function createBridge({
       // = Orca rows carry needsYouAt / finishedAt (bridge/activity.mjs agentAttention). Bridges before it omit
       // the field, and the app does not offer Agent activity.
       codingSort: ['recent', 'activity'],
+      // slashCommands (2026-12-03): GET /api/commands lists the slash commands of an Orca terminal running one of
+      // these agents (the glasses' '/' picker). Bridges before it omit the field, and the app offers no picker.
+      slashCommands: [...SLASH_AGENTS],
       ...(chat?.features && { chatFeatures: await chat.features() }),
       // chatShare (2026-12-02): POST /api/chat/share-image, and POST /api/chat/share with the Reader:
       // a document or the glasses picture sent to a chat (one message, once per sendId).

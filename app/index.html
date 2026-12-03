@@ -366,7 +366,8 @@
       .field-l { display: block; margin-bottom: 4px; font-size: var(--s1); color: var(--muted); }
       .field + .row, .row + .field, .field + .check, .check + .row, .row + .check, .row + #ws-list, #ws-list + .note { border-top: 1px solid var(--line); }
       #ws-list .check { padding-left: 0; }
-      /* A card title with an icon button at its right end (Usage, Documents). */
+      /* A card title with an icon button at its right end (Documents; a folding card puts it before its chevron:
+         .has-tool below). */
       .card-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
       .icon-btn {
         display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--tap); height: var(--tap); min-width: var(--tap); margin: 0; padding: 0;
@@ -472,6 +473,14 @@
          open (as the connection row); a lens chip after it carries a value the glasses show (row 0's range). */
       .card-t { margin: 0; }
       .card-h > .card-t { flex: 1 1 auto; min-width: 0; }
+      /* A folding card with a tool button (Usage's refresh; Eugene, 2026-12-03: "refresh button should be to the left of
+         the collapse arrow"): the title button keeps the whole row and the chevron at its right end; an empty slot of
+         the tool's size sits before the chevron, and the tool button lies over that slot (above the title button, so a
+         tap on it is the tool's, and a tap anywhere else on the row folds the card). Not inside the title button: a
+         button in a button is not valid HTML. */
+      .card-h.has-tool { position: relative; }
+      .card-toggle .tool-slot { flex: none; width: var(--tap); height: var(--tap); }
+      .card-h.has-tool > .card-tool { position: absolute; top: 50%; right: calc(20px + 8px); transform: translateY(-50%); z-index: 1; }
       .card-toggle {
         display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--tap); margin: 0; padding: 0;
         color: var(--text); background: none; border: 0; border-radius: var(--r-ctl); font: inherit; text-align: left;
@@ -570,7 +579,7 @@
         </div>
       </section>
       <section class="card" id="usage-card" aria-labelledby="usage-title" hidden>
-        <header class="card-h"><h4 class="card-t"><button type="button" class="card-toggle" id="usage-toggle" aria-expanded="true" aria-controls="usage-fold"><span class="card-tt" id="usage-title" data-i18n="usageTitle">Usage</span><span class="chev" aria-hidden="true"></span></button></h4><button type="button" id="usage-refresh" class="icon-btn" aria-label="Refresh usage" data-i18n-aria="usageRefresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></header>
+        <header class="card-h has-tool"><h4 class="card-t"><button type="button" class="card-toggle" id="usage-toggle" aria-expanded="true" aria-controls="usage-fold"><span class="card-tt" id="usage-title" data-i18n="usageTitle">Usage</span><span class="tool-slot" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span></button></h4><button type="button" id="usage-refresh" class="icon-btn card-tool" aria-label="Refresh usage" data-i18n-aria="usageRefresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></header>
         <div id="usage-fold">
           <div class="field"><span class="field-l" id="reset-label" data-i18n="resetLabel">Show reset times as</span><div class="seg" id="reset-mode" role="group" aria-labelledby="reset-label"></div></div>
           <div id="usage-body"></div>
@@ -764,15 +773,15 @@
         <p class="note" data-i18n="glassesPreviewNote">Pixel fonts and pictures are drawn exactly as the glasses get them; native text is drawn in a similar font (approximate). The long-press menu and the list cursor are not shown.</p>
       </section>
       <!-- Bluetooth keyboard (Eugene, 2026-12-02: the keys stopped when the phone's screen went off): keep the
-           screen on while keys arrive (app/src/key-awake.ts; saved on the phone, on by default), the method in
-           use (wake lock, video, or not available), and the black screen for the pocket (app/src/black-cover.ts). -->
+           screen on while keys arrive (app/src/key-awake.ts; saved on the phone, on by default) and the method in
+           use (wake lock, video, or not available). Black screen (app/src/black-cover.ts) is the header's button only
+           (Eugene, 2026-12-03: "Will black screen button in the middle is redundant, it's already at the top of the
+           page. you can remove the explainatin too"). -->
       <section class="card" id="keyboard-card" aria-labelledby="keyboard-title">
         <h4 id="keyboard-title" data-i18n="keyboardTitle">Bluetooth keyboard</h4>
         <label class="check"><input type="checkbox" role="switch" id="key-awake" checked><span data-i18n="keyAwakeLabel">Keep the phone awake for the keyboard</span></label>
         <p id="key-awake-status" class="muted" role="status"></p>
         <p class="note" data-i18n="keyAwakeNote">While keys arrive, the screen stays on until 10 minutes after the last key.</p>
-        <div class="btns"><button type="button" class="sec" id="black-screen-settings" data-i18n="blackScreen">Black screen</button></div>
-        <p class="note" data-i18n="blackScreenNote">Black screen: the phone shows only black and ignores touches, for the pocket.</p>
       </section>
       <section class="card" id="ai-card" aria-labelledby="ai-title" hidden>
         <h4 id="ai-title" data-i18n="moduleAi">AI Chat</h4>

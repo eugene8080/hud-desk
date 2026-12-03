@@ -159,6 +159,28 @@ const content = {
   },
 } as const;
 
+// The '/' picker's sample commands (2026-12-03): two invented project commands and a skill, then a few of the
+// agent's own commands as the bridge lists them (bridge/slash-commands.mjs BUILTIN). Nothing is run in the demo.
+function demoCommands(agent: string | undefined) {
+  const custom = [
+    { name: 'release-notes-draft', description: 'Draft release notes from the merged changes', source: 'project' },
+    { name: 'check-links', description: 'Check every link in the docs folder', source: 'project' },
+    { name: 'tidy-imports', description: 'Sort and group the imports of the changed files', source: 'skill' },
+  ];
+  if (agent === 'codex') return [{ name: 'prompts:triage', description: 'Triage the newest failing test', source: 'prompt' },
+    ...[['model', 'choose what model and reasoning effort to use'], ['review', 'review my current changes and find issues'],
+      ['compact', 'summarize conversation to prevent hitting the context limit'], ['diff', 'show git diff (including untracked files)'],
+      ['status', 'show current session configuration and token usage'], ['new', 'start a new chat during a conversation']]
+      .map(([name, description]) => ({ name, description, source: 'builtin' }))];
+  return [...custom, ...[['clear', 'Start a new session with empty context'], ['compact', 'Free up context by summarizing the conversation so far'],
+    ['config', 'Open settings'], ['context', 'Visualize current context usage as a colored grid'],
+    ['help', 'Show help and available commands'], ['init', 'Initialize a CLAUDE.md file with codebase documentation'],
+    ['memory', 'Edit CLAUDE.md files and memory settings'], ['model', 'Set the AI model for Claude Code'],
+    ['plan', 'Enable plan mode or view the current session plan'], ['rewind', 'Restore the code and/or conversation to a previous point'],
+    ['status', 'Show version, model, account, connectivity and tool status'],
+    ['usage', 'Show session cost, plan usage, and activity stats']].map(([name, description]) => ({ name, description, source: 'builtin' }))];
+}
+
 // One page of a sample search's results, as the bridge pages them (bridge/search.mjs pageOf).
 function demoSearchPage<T>(params: URLSearchParams, results: T[]) {
   const size = Number(params.get('size') ?? 8);
@@ -179,7 +201,11 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
       return { voice: true, modules: ['coding', 'email', 'chat', 'reader'], readerEngines: { text: true, marker: true, claude: true, codex: true }, readerArchive: true, readerPage: true, readerDelete: true,
         readerExport: true, chatShare: true, chatSort: ['recent', 'unread'], codingSort: ['recent', 'activity'],
         // Content search (2026-12-02): the sample data answers it (the search cases below).
-        search: ['coding', 'email', 'chat', 'reader'] };
+        search: ['coding', 'email', 'chat', 'reader'],
+        // The '/' picker (2026-12-03): the sample sessions answer GET /api/commands (below).
+        slashCommands: ['claude', 'codex'] };
+    case 'GET /api/commands':
+      return { commands: demoCommands(c.threads.find(([id]) => id === searchParams.get('handle'))?.[2]) };
     case 'GET /api/reader/exports':
       return demoExports();
     case 'POST /api/reader/exports':

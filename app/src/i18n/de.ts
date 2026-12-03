@@ -347,6 +347,7 @@ export const de: Record<Key, string> = {
   commandQuickOpen: 'Schnell öffnen (Ctrl+P)',
   commandQuickOpenTitle: 'Öffnen',
   commandPaletteTitle: 'Befehl',
+  slashHead: 'Befehle',
   commandRecent: 'Zuletzt (Ctrl+Tab)',
   commandCompose: 'E-Mail verfassen',
   commandFind: 'Suchen (Ctrl+F)',
@@ -365,7 +366,7 @@ export const de: Record<Key, string> = {
   findNotLoaded: 'Suche: {0} · nicht auf diesen Seiten',
   findOlderMessages: 'Suche: {0} · in älteren Nachrichten',
   // The keys page, drawn in the pixel font: '# Group' headings, 'action<TAB>keys' rows.
-  keysAll: '# Bewegen\nZeile runter, hoch\tj k · ↓ ↑\nSeite vor, zurück\tSpace · Shift+Space\nSeite vor, zurück\t→ ← · PgDn PgUp\nAnfang, Ende\tCtrl+Home · Ctrl+End\nÖffnen, zurück\to Enter · u Esc\nNächstes Modul\tTab\nModule\tCtrl+1 2 3 4 5\n# E-Mail\nVerfassen\tc\nAntworten, allen\tr · a\nWeiterleiten\tf\nArchiv, löschen\te · #\nUngelesen, gelesen\tShift+U · Shift+I\nStern, rückgängig\ts · z\n# Entwürfe\nNächstes Feld\tTab\nMail prüfen\tCtrl+Enter\nAntwort prüfen\tEnter\nSenden, schließen\tEnter · Esc\n# Coding, Nachrichten und KI-Chat\nAntworten\tr\nBild öffnen\tEnter\n# Bilder\nNächste Ansicht\tEnter\nAbschnitt, Bild\tWischen · j k\nNegativ\tn\n# IDE\nMenü\tCtrl+,\nSchnell öffnen\tCtrl+P\nBefehle\tCtrl+Shift+P\nZuletzt\tCtrl+E · Ctrl+Tab\nSuchen, weiter\tCtrl+F · F3\nVoriger Treffer\tShift+F3 · Shift+Enter\nInhalt durchsuchen\tCtrl+F, Enter\nNeu laden, neu\tCtrl+R · Ctrl+N\nZurück, vor\tAlt+← · Alt+→\nDiese Seite\t?',
+  keysAll: '# Bewegen\nZeile runter, hoch\tj k · ↓ ↑\nSeite vor, zurück\tSpace · Shift+Space\nSeite vor, zurück\t→ ← · PgDn PgUp\nAnfang, Ende\tCtrl+Home · Ctrl+End\nÖffnen, zurück\to Enter · u Esc\nNächstes Modul\tTab\nModule\tCtrl+1 2 3 4 5\n# E-Mail\nVerfassen\tc\nAntworten, allen\tr · a\nWeiterleiten\tf\nArchiv, löschen\te · #\nUngelesen, gelesen\tShift+U · Shift+I\nStern, rückgängig\ts · z\n# Entwürfe\nNächstes Feld\tTab\nMail prüfen\tCtrl+Enter\nAntwort prüfen\tEnter\nSenden, schließen\tEnter · Esc\n# Coding, Nachrichten und KI-Chat\nAntworten, Befehl\tr · /\nBild öffnen\tEnter\n# Bilder\nNächste Ansicht\tEnter\nAbschnitt, Bild\tWischen · j k\nNegativ\tn\n# IDE\nMenü\tCtrl+,\nSchnell öffnen\tCtrl+P\nBefehle\tCtrl+Shift+P\nZuletzt\tCtrl+E · Ctrl+Tab\nSuchen, weiter\tCtrl+F · F3\nVoriger Treffer\tShift+F3 · Shift+Enter\nInhalt durchsuchen\tCtrl+F, Enter\nNeu laden, neu\tCtrl+R · Ctrl+N\nZurück, vor\tAlt+← · Alt+→\nDiese Seite\t?',
   imageViewFit: 'Originalbild',
   imageViewZoom: 'Zoom',
   imageViewRead: 'KI-Auslesen',
@@ -748,6 +749,5 @@ export const de: Record<Key, string> = {
   keyAwakeNote: 'Solange Tasten ankommen, bleibt der Bildschirm an, bis 10 Minuten nach der letzten Taste. Die Ein-/Aus-Taste sperrt das Handy trotzdem und stoppt die Tasten: Android gibt die Tasten eines gesperrten Handys an den Sperrbildschirm.',
   blackScreen: 'Schwarzer Bildschirm',
   blackScreenHint: 'Tasten gehen weiter. 1 s halten zum Verlassen.',
-  blackScreenNote: 'Schwarzer Bildschirm: Das Handy zeigt nur Schwarz (ein OLED-Bildschirm ist dann fast aus) und reagiert nicht auf Berührungen, für die Tasche. Die Tasten gehen weiter an die Brille. Zum Verlassen einen Finger 1 s still halten.',
   keyReconnect: 'Tippe irgendwo, um die Tastatur wieder zu verbinden',
 };

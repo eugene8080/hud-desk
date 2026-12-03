@@ -271,7 +271,7 @@ const searchQuery = (q: string, page: number, size: number, extra: Record<string
 
 export const api = {
   // search: the modules this bridge searches (capabilities.search); an older bridge omits it.
-  capabilities: () => call<{ voice: boolean; modules?: string[]; search?: string[]; ai?: AiEngineId[]; aiCalendar?: boolean; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }> }>('GET', '/api/capabilities'),
+  capabilities: () => call<{ voice: boolean; modules?: string[]; search?: string[]; ai?: AiEngineId[]; aiCalendar?: boolean; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; slashCommands?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }> }>('GET', '/api/capabilities'),
   ai: {
     engines: () => call<{ engines: AiEngine[] }>('GET', '/api/ai/engines'),
     settings: () => call<AiSettings>('GET', '/api/ai/settings'),
@@ -400,6 +400,9 @@ export const api = {
   },
   health: () => call<{ ok: boolean }>('GET', '/healthz'),
   threads: () => call<Thread[]>('GET', '/api/threads'),
+  // The '/' picker (2026-12-03; capabilities.slashCommands): a Coding session's slash commands, names and short
+  // descriptions (app/src/slash.ts readCommands checks the answer).
+  commands: (handle: string) => call<unknown>('GET', `/api/commands?${new URLSearchParams({ handle })}`, undefined, 15000),
   activity: (handle: string) => call<{ state: Activity; elapsedSeconds?: number | null; readOnly?: boolean }>('GET', `/api/activity?handle=${encodeURIComponent(handle)}`),
   // The picture viewer closed: the bridge stops reading the chart in the background (bridges before
   // 1.0.98 answer 404; the call is fire and forget).

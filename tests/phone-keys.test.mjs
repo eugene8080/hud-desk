@@ -1,0 +1,142 @@
+// The phone page and the keyboard that follows the glasses (2026-12-03), on the real app/index.html in linkedom with
+// app/src/phone.ts: the page stays on Settings while the glasses' module changes, a module page follows it, and a
+// draft's key brings the module page back (showModulePage). Also Eugene's two layout fixes of the same day: Usage's
+// refresh button left of its fold chevron, and no Black screen button in Settings > Bluetooth keyboard. Stubbed deps,
+// no bridge.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import ts from '../app/node_modules/typescript/lib/typescript.js';
+import { loadI18n } from './load-i18n.mjs';
+
+const { parseHTML } = createRequire(import.meta.url)('linkedom');
+const { exports: i18n } = loadI18n();
+const INDEX = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
+const transpile = name => ts.transpileModule(readFileSync(new URL(`../app/src/${name}`, import.meta.url), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const load = (name, context) => { const exports = {}; vm.runInNewContext(transpile(name), { exports, ...context }); return exports; };
+
+// The phone page's modules, each with its own imports (as tests/reader-card.test.mjs loads them).
+function phoneModule(document) {
+  const canvas = { createElement: () => ({ getContext: () => ({ font: '', measureText: value => ({ width: value.length * 10 }) }) }) };
+  const text = load('text.ts', { TextEncoder });
+  const list = load('session-list.ts', { __APP_VERSION__: '1.0.162', TextEncoder, document: canvas, require: name => (name === './i18n' ? i18n : text) });
+  // The Coding page reads the sessions, workspaces and usage at once: empty answers.
+  const api = { api: { threads: async () => [], workspaces: async () => [], usage: async () => ({}) } };
+  const mail = load('mail.ts', { require: name => ({ './i18n': i18n, './session-list': list, './api': api })[name] });
+  const sort = load('sort.ts', { require: () => i18n });
+  const chat = load('chat.ts', { require: name => ({ './i18n': i18n, './mail': mail, './api': api, './session-list': list, './sort': sort })[name] });
+  const modules = {
+    './api': api, './i18n': i18n, './session-list': list, './mail': mail, './chat': chat, './sort': sort,
+    './filters': load('filters.ts', { require: () => i18n }),
+    './usage-reset': load('usage-reset.ts', { require: () => i18n }),
+    './reader-module': load('reader-module.ts', { TextEncoder, require: name => ({ './i18n': i18n, './api': api, './chat': chat, './session-list': list })[name] }),
+    './reader-send': load('reader-send.ts', { document, navigator: {}, require: () => i18n }),
+    './reader-folder': load('reader-folder.ts', { document, navigator: {}, require: () => i18n }),
+    './share': load('share.ts', { require: () => i18n }),
+    './ai-chat': load('ai-chat.ts', { require: name => name === './coding-read' ? load('coding-read.ts', {}) : i18n }),
+    './pick-rows': load('pick-rows.ts', { document }),
+  };
+  modules['./phone-calendar'] = load('phone-calendar.ts', { document, navigator: {}, require: name => ({ './api': api, './i18n': i18n,
+    './ai-calendar': load('ai-calendar.ts', { require: () => i18n }), './pick-rows': modules['./pick-rows'] })[name] });
+  return load('phone.ts', { document, navigator: {}, window: document.defaultView, TextEncoder,
+    HTMLInputElement: document.defaultView.HTMLInputElement,
+    setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0,
+    require: name => modules[name] });
+}
+
+function page() {
+  const { document } = parseHTML(INDEX);
+  for (const select of document.querySelectorAll('select')) {
+    let value = '';
+    Object.defineProperty(select, 'value', { get: () => value, set: next => { value = String(next); }, configurable: true });
+  }
+  const glasses = { selected: 'coding', switched: [] };
+  const deps = new Proxy({
+    modules: () => ({ offered: ['coding', 'email', 'chat'], selected: glasses.selected }),
+    setModule: async module => { glasses.switched.push(module); glasses.selected = module; },
+    reader: () => ({ font: 'native', menuFont: 'native', fonts: [{ id: 'native', label: 'Native' }], background: 'none',
+      backgrounds: [{ id: 'none', label: 'None' }], halo: true, ink: 15, inks: [15] }),
+    filters: () => ({ origin: 'all', provider: '', orca: null, hermes: null }),
+    mailLabels: async () => [], selectedMailLabels: () => new Set(), chatNetworks: async () => [], chatNetworkSelected: () => true,
+    readerList: async () => ({ ok: true, items: [], hasMore: false, total: 0, unread: 0 }),
+    readerChoices: () => [], readerLinkActions: () => [],
+  }, { get: (target, key) => (key in target ? target[key] : () => undefined) });
+  const phone = phoneModule(document).createPhone(deps);
+  phone.connection({ state: 'demo' });
+  const click = node => node.dispatchEvent(new document.defaultView.Event('click'));
+  const shown = id => !document.getElementById(id).hidden;
+  return { document, phone, glasses, click, shown };
+}
+
+test('the phone stays on Settings while the glasses change module; a module page follows them; a draft brings it back', () => {
+  const p = page();
+  assert.equal(p.phone.page(), 'home');
+  assert.ok(p.shown('sessions-card') && p.shown('usage-card'), 'Coding cards on the module page');
+  // The keyboard switches the glasses to Email (main.ts selectModule redraws the phone): the module page follows.
+  p.glasses.selected = 'email';
+  p.phone.render();
+  assert.ok(p.shown('mail-list-card') && !p.shown('sessions-card'));
+  assert.equal(p.document.querySelector('#module-switch > button.on')?.dataset.module, 'email');
+  // Settings (the bar's button): the glasses stay where they are, and a module switch leaves the phone on Settings.
+  p.click(p.document.getElementById('tab-settings'));
+  assert.equal(p.phone.page(), 'settings');
+  assert.deepEqual(p.glasses.switched, [], 'Settings changes nothing on the glasses');
+  p.glasses.selected = 'chat';
+  p.phone.render();
+  assert.equal(p.phone.page(), 'settings');
+  assert.ok(p.shown('page-settings') && !p.shown('page-home'));
+  assert.ok(p.document.getElementById('tab-settings').classList.contains('on'));
+  // A key for a draft open on the glasses: the module page of the glasses' module (Messaging), where the reply box is.
+  assert.equal(p.phone.showModulePage(), true);
+  assert.equal(p.phone.page(), 'home');
+  assert.ok(p.shown('page-home') && !p.shown('page-settings'));
+  assert.ok(p.shown('chat-list-card'));
+  assert.equal(p.document.querySelector('#module-switch > button.on')?.dataset.module, 'chat');
+  assert.equal(p.phone.showModulePage(), false, 'already there: nothing changes');
+  assert.deepEqual(p.glasses.switched, [], 'the glasses were not switched by the phone');
+  // The draft boxes are on the module page.
+  for (const id of ['composer', 'reply-text', 'mail-compose', 'compose-to', 'compose-body']) {
+    assert.ok(p.document.getElementById('page-home').contains(p.document.getElementById(id)), id);
+  }
+});
+
+test("Coding's Usage card: the refresh button sits left of the fold chevron, over a slot in the title button", () => {
+  const { document } = parseHTML(INDEX);
+  const header = document.getElementById('usage-toggle').closest('header');
+  assert.ok(header.classList.contains('has-tool'));
+  const toggle = document.getElementById('usage-toggle');
+  // The title button: the title, then the slot, then the chevron (its right end).
+  assert.deepEqual([...toggle.children].map(child => child.className), ['card-tt', 'tool-slot', 'chev']);
+  assert.equal(toggle.querySelector('.tool-slot').getAttribute('aria-hidden'), 'true');
+  // The refresh button: a sibling (not inside the title button), placed over the slot.
+  const refresh = document.getElementById('usage-refresh');
+  assert.equal(refresh.parentElement, header);
+  assert.ok(refresh.classList.contains('card-tool'));
+  assert.equal(refresh.closest('button.card-toggle'), null, 'not a button inside a button');
+  const css = INDEX.slice(INDEX.indexOf('<style>'), INDEX.indexOf('</style>'));
+  const rule = selector => { const at = css.indexOf(`${selector} {`); return css.slice(at, css.indexOf('}', at)); };
+  // Its right edge: the chevron (20 px) and the title button's 8 px gap from the row's end; the slot is the tap size.
+  assert.match(rule('.card-h.has-tool > .card-tool'), /position: absolute; top: 50%; right: calc\(20px \+ 8px\); transform: translateY\(-50%\); z-index: 1;/);
+  assert.match(rule('.card-toggle .tool-slot'), /width: var\(--tap\); height: var\(--tap\);/);
+  assert.match(rule('.card-toggle'), /gap: 8px;/);
+  assert.match(rule('.chev'), /width: 20px; height: 20px;/);
+  assert.match(rule('.icon-btn'), /width: var\(--tap\); height: var\(--tap\);/);
+  // The other module cards with a fold chevron have no refresh; Documents has a refresh and no fold.
+  for (const id of ['sessions-toggle', 'mail-toggle', 'chats-toggle', 'labels-toggle', 'networks-toggle', 'filters-toggle', 'mailbox-toggle', 'docs-add-toggle']) {
+    assert.equal(document.getElementById(id).closest('header')?.querySelector('.icon-btn') ?? null, null, id);
+  }
+  assert.equal(document.getElementById('docs-refresh').closest('section').querySelector('.card-toggle'), null);
+});
+
+test('Settings > Bluetooth keyboard: the switch and its notes, no Black screen button (the header has it)', () => {
+  const { document } = parseHTML(INDEX);
+  const card = document.getElementById('keyboard-card');
+  assert.equal(card.querySelector('button'), null);
+  assert.equal(document.getElementById('black-screen-settings'), null);
+  assert.deepEqual([...card.querySelectorAll('[data-i18n]')].map(el => el.getAttribute('data-i18n')), ['keyboardTitle', 'keyAwakeLabel', 'keyAwakeNote']);
+  assert.ok(document.querySelector('header #black-screen'), 'the header button stays');
+});
