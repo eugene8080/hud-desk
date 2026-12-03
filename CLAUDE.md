@@ -85,8 +85,8 @@ Updated 2026-12-02 UTC from the newest worklog entries:
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
   npm run bridge:restart or Eugene's desktop shortcut (each restart still needs his approval).
-- Worker running: keyboard-awake (ctx_d927a75f3d37: the BT keyboard keeps working when the phone screen would
-  turn off). 1.0.159's bridge part is live (restarted 2026-12-02). Waiting on Eugene: the Calendar API in project
+- Workers running: keyboard-awake (ctx_d927a75f3d37: the BT keyboard keeps working when the phone screen would
+  turn off) and list-find (ctx_e47e9f68d0e4: Ctrl+F / F3 on the module lists, Enter searches the content). 1.0.159's bridge part is live (restarted 2026-12-02). Waiting on Eugene: the Calendar API in project
   hud-desk, then the move of his mail sign-in from hermes-agent to hud-desk (worklog 2026-12-02) and npm run
   calendar:connect -- --account personal / work. He holds the public submission until the calendar works.
 - Waiting on Eugene (each NOT done in its entry): G2 checks of 1.0.152 and of the Coding reflow (Terminus/Scientifica); his first live Gmail sign-in

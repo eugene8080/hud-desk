@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-02 UTC worker list-find started (ctx_e47e9f68d0e4, Claude). Eugene: "For BT keyboard shortcuts, I also want
+Ctrl F and F3 allow searching on the main Code/message/email/reader/AI chat menus. Not sure if I should allow the
+search to allow searching just the titles of the content as well. what do you think will work better?"
+Coordinator's recommendation (sent to Eugene, he may steer): two levels. Typing after Ctrl+F finds in the list's
+shown text (title, sender, preview), cursor jumps, F3 / Shift+F3 next / previous across pages; Enter searches the
+content on the PC (Gmail search of the whole mailbox, IMAP TEXT, Beeper message search if the API has one, Reader
+document text, AI chat text, Coding transcripts with a cost bound), results list 'Search: <query>' with the snippet
+in the status row; opening a result lands on the match and F3 continues inside it. Reason: titles alone repeat
+Ctrl+P; content alone is slow per key and moves the cursor to rows with no visible match. NOT done: the build
+(worker); Eugene's G2 check.
+
 2026-12-02 UTC worker keyboard-awake started (ctx_d927a75f3d37, Claude). Eugene: "when I'm using the BT keyboard
 with the even app and g2. The second I lock my phone or turn off the phone's screen, the BT keyboard stops working.
 can you make it keep working?" Coordinator's reading for the brief: with the screen off or locked, Android gives
