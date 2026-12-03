@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-02 UTC added to worker list-find (msg_3a01537285cb). Eugene, trying the reader's Ctrl+F: "The ? Menu does
+not show shift F3 for previous, does it work? The searched term is not highlighted or boxed or shown in anyway.
+Should we add highlighting or underline or boxing? ... I want to make sure the search highlighting works with that"
+(the turn backgrounds). Coordinator read the code: Shift+F3 already steps back (ideKey, app/src/main.ts:4145); the ?
+page's IDE line names only 'Ctrl+F · F3'. Defaults sent: the ? page names Shift+F3; pixel fonts mark every match on
+the found page in reverse video at a mid ink level (underline and frame are already turn backgrounds; reverse video
+is brighter than every band; halo off inside the box); native text puts the match between two marker characters
+with the layout computed with them; no marks in lists. NOT done: the build (worker); Eugene's G2 check.
+
 2026-12-02 UTC worker list-find started (ctx_e47e9f68d0e4, Claude). Eugene: "For BT keyboard shortcuts, I also want
 Ctrl F and F3 allow searching on the main Code/message/email/reader/AI chat menus. Not sure if I should allow the
 search to allow searching just the titles of the content as well. what do you think will work better?"
