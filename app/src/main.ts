@@ -89,7 +89,7 @@ const LIST_MAX = 20;
 const TEXT_BYTES = 999;
 const POLL_MS = 1000;
 
-type Screen =
+type Screen = (
   | { kind: 'list'; title: string; items: string[]; module?: GlassModule; pickHead?: string; workspacePicker?: boolean; mailPicker?: { page: number; search: string }; chatPicker?: { page: number; networks: string[] }; agentPicker?: boolean; textPicker?: boolean; headings?: number[]; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; compat?: boolean; columns?: SessionColumns[]; count?: string; unread?: number; firstItem?: number; mailItems?: MailThread[]; rowKeys?: (string | undefined)[]; selected?: number; paintedSelection?: number; menuFrame?: number; paintedCursor?: string; cursorWriting?: boolean; paging?: boolean; fine?: FineFont; tiles?: number[][]; fineBase?: { key: string; pixels: Uint8ClampedArray }; toast?: string; nativeOnly?: boolean; onPreviousPage?: () => unknown; onNextPage?: () => unknown; onPick: (i: number) => void; onBack?: () => void; onHold?: () => void; keepRow?: number;
       // Find in the list (2026-12-02): find = row 0's right label while Ctrl+F is on (else the range); itemCount = the
       // module's own rows on this page (from firstItem). statusRow: a results list's last row, the snippet of the row
@@ -97,7 +97,7 @@ type Screen =
       find?: string; findQueued?: boolean; itemCount?: number; statusRow?: (selected: number) => string; paintedStatus?: string }
   | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; sharePage?: SharePage; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; onClick?: () => void; onBack?: () => void;
       // Find marks (2026-12-02): the query's words while Find is on in this reader; pagesMarks: the words the pages were cut with.
-      findMarks?: string[]; pagesMarks?: string; };
+      findMarks?: string[]; pagesMarks?: string; }) & { onDelete?: () => unknown; previewSwipeDelete?: (screen: SessionMenuScreen) => unknown };
 
 let bridge: EvenAppBridge;
 let current: Screen | null = null;
@@ -134,6 +134,7 @@ const realPositions = initialPositions(), demoPositions = initialPositions();
 let positions = realPositions;
 let moduleTimer: ReturnType<typeof setTimeout> | undefined;
 let moduleRevision = 0;
+let connectionRevision = 0;
 let modulePending = false;
 let mail: Mail;
 let chat: Chat;
@@ -2289,7 +2290,7 @@ function markAiRead(snapshot: AiSummary, sent: { upTo: number }) {
   }).catch(e => diag((e as Error).message));
 }
 
-async function aiHome(page = positions.ai.page, selected = positions.ai.cursor, mounted?: SessionMenuScreen) {
+async function aiHome(page = positions.ai.page, selected = positions.ai.cursor, mounted?: SessionMenuScreen, snapshot?: Awaited<ReturnType<typeof api.ai.chats>>) {
   clearTimeout(aiRetryTimer);
   selectThread(null);
   const owner = current, revision = moduleRevision;
@@ -2300,13 +2301,17 @@ async function aiHome(page = positions.ai.page, selected = positions.ai.cursor, 
   const refresh = { id: 1001, label: tr('refresh'), run: back };
   const lead: SessionColumns = { marker: '', title: tr('aiNew'), right: '' };
   try {
-    await aiReadWrites;
-    let result = await api.ai.chats(page, undefined, size);
+    if (!snapshot) await aiReadWrites;
+    let result = snapshot ?? await api.ai.chats(page, undefined, size);
     while (page > 0 && !result.items.length && active()) result = await api.ai.chats(--page, undefined, size);
     if (!active()) return;
-    const rows = result.items;
+    const rows = result.items.filter(row => !phone?.swipeDeleteHides('ai', row.id));
     const stride = bridgeStride(result.size, aiFirstRow);
     const selectedChat = () => rows[positions.ai.cursor - aiFirstRow];
+    const deleteSelected = (up?: Up) => {
+      const row = selectedChat();
+      if (row && !phone?.swipeDeleteHides('ai', row.id)) return confirmAiDelete(row, () => { void (up ? up() : back()); }, back);
+    };
     const columns = [lead, ...rows.map(aiColumns)];
     // Row 0 (2026-12-02): '[AI Chat {1}]', the chats with a reply not yet opened (bridges after 1.0.156).
     const shown = await showModuleList('ai', page, selected, {
@@ -2319,14 +2324,13 @@ async function aiHome(page = positions.ai.page, selected = positions.ai.cursor, 
           const row = selectedChat();
           if (row?.item) return openAiItem(row, () => { void Promise.resolve(up ? up() : back()); });
         } },
-        { id: 1123, label: tr('readerDelete'), run: (up?: Up) => {
-          const row = selectedChat();
-          if (row) return confirmAiDelete(row, () => { void Promise.resolve(up ? up() : back()); }, back);
-        } },
+        { id: 1123, label: tr('readerDelete'), run: deleteSelected },
       ],
+      onDelete: deleteSelected,
+      previewSwipeDelete: screen => aiHome(page, undefined, screen, result),
       onPick: index => {
         if (index === 0) void selectAiEngine(null, back);
-        else if (rows[index - 1]) void openAi(rows[index - 1].id, back);
+        else if (rows[index - 1] && !phone?.swipeDeleteHides('ai', rows[index - 1].id)) void openAi(rows[index - 1].id, back);
       },
     }, mounted);
     if (rows.some(row => row.working === true)) aiRetryTimer = setTimeout(() => {
@@ -2427,6 +2431,9 @@ async function openAi(id: string, back: () => void, known?: AiDetail) {
         activityLabel: readerStatus(activityState, 0, 0, true) };
     };
     const source = { title: t.title, coding: t, load,
+      onDelete: (screen: TextScreen) => {
+        if (!phone?.swipeDeleteHides('ai', id)) return confirmAiDelete(chat, () => { void show(screen); }, goBack);
+      },
       hold: voiceAvailable ? () => { void record({ thread: t }, true); } : undefined };
     const screen = await openReader(source, goBack);
     if (screen && current === screen) {
@@ -2463,7 +2470,7 @@ function confirmAiDelete(chat: AiSummary, back: () => void, deleted: () => void)
     headings: lead.map((_, i) => i), selected: no, paintedSelection: no,
     onBack: back, onPick: i => {
       if (i !== yes) { if (i === no) back(); return; }
-      if (deleting) return;
+      if (deleting || phone?.swipeDeleteHides('ai', chat.id)) return;
       deleting = true;
       const owner = current;
       void api.ai.delete(chat.id).then(() => {
@@ -2625,7 +2632,7 @@ async function deleteOpenAi(screen: TextScreen, up?: Up) {
   } catch (error) { if (current === owner) await aiNotice(error, back); }
 }
 
-async function readerHome(page = positions.reader.page, selected = positions.reader.cursor, mounted?: SessionMenuScreen) {
+async function readerHome(page = positions.reader.page, selected = positions.reader.cursor, mounted?: SessionMenuScreen, snapshot?: Awaited<ReturnType<Reader['list']>>) {
   clearTimeout(readerRetryTimer);
   selectThread(null);
   const owner = current;
@@ -2640,12 +2647,12 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
   // The 'PDF conversion' setting for the list's menu row (2026-11-30), read beside the list.
   const setting = !mounted && readerDocs.pdfOptions ? readerDocs.readPdfSetting() : null;
   try {
-    let result = await readerDocs.list(page, size);
+    let result = snapshot ?? await readerDocs.list(page, size);
     if (setting && await setting) phone?.render();
     // A removed document can empty the last page.
     while (page > 0 && !result.items.length && !result.hasMore && active()) result = await readerDocs.list(--page, size);
     if (!active()) return;
-    const items = result.items;
+    const items = result.items.filter(item => !phone?.swipeDeleteHides('reader', item.id));
     // A refresh in place keeps the cursor on the same document when the rows moved (2026-11-30).
     const before = mounted ? readerShownItems[(mounted.selected ?? 0) - 1]?.id : undefined;
     const moved = before ? items.findIndex(item => item.id === before) : -1;
@@ -2670,8 +2677,10 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
         ...(readerDocs.pdfOptions && readerDocs.pdfSetting
           ? [{ id: PDF_SETTING_MENU_ID, label: pdfSettingMenuLabel(readerDocs.pdfSetting), run: (up?: Up) => showPdfSetting(up) }] : [])],
       onHold: () => { void askDeleteAt(items); },
+      onDelete: () => askDeleteAt(items),
+      previewSwipeDelete: screen => readerHome(page, undefined, screen, result),
       ...(moved >= 0 ? { keepRow: moved + 1 } : {}),
-      onPick: i => { if (items[i]) void openDocument(items[i]); },
+      onPick: i => { if (items[i] && !phone?.swipeDeleteHides('reader', items[i].id)) void openDocument(items[i]); },
     }, mounted);
     // Read again in place while this list is on screen: every 3 s while one converts, else every 20 s
     // (2026-11-30: new pages from the bookmark, the folder or the phone, and deletes, show without a
@@ -2952,6 +2961,7 @@ function showFailedLink(item: ReaderItem, selected = 0): Promise<void> {
     onBack: () => { void readerHome(); },
     // A hold deletes, as inside a document (2026-11-30).
     onHold: () => { void askDelete(item, () => show(screen)); },
+    onDelete: () => askDelete(item, () => show(screen)),
   };
   return show(screen);
 }
@@ -3024,6 +3034,7 @@ function showConvertChoice(item: ReaderItem, back: () => unknown): Promise<void>
     },
     onBack: goBack,
     onHold: () => { void askDelete(item, () => show(screen)); },
+    onDelete: () => askDelete(item, () => show(screen)),
   };
   return show(screen);
 }
@@ -3101,6 +3112,7 @@ async function linkDocument(item: ReaderItem, action: LinkAction, fromPhone = fa
 // Bin, a blank row, then 'Yes, delete' and 'No' with the cursor on No. A swipe moves between the two
 // (and stays at either end); click picks; double-click is No. No goes `back`.
 async function askDelete(item: ReaderItem, back: () => unknown = () => readerHome()) {
+  if (phone?.swipeDeleteHides('reader', item.id)) return;
   const lead = [tr('readerDeleteQuestion'), ...byteRows(readerTitle(item), 48, 2),
     // A PC folder file: to the Recycle Bin with the last version made from it, else it stays (2026-11-30).
     ...(deleteFileNote(item) ? byteRows(deleteFileNote(item), 48, 2) : []), ''];
@@ -3113,7 +3125,7 @@ async function askDelete(item: ReaderItem, back: () => unknown = () => readerHom
     onPreviousPage: async () => {}, onNextPage: async () => {},
     onPick: i => {
       if (i !== yes) { if (i === no) goBack(); return; }
-      if (deleting) return;
+      if (deleting || phone?.swipeDeleteHides('reader', item.id)) return;
       deleting = true;
       void deleteDocument(item).catch(e => diag((e as Error).message)).finally(() => { deleting = false; });
     },
@@ -3132,13 +3144,14 @@ function askDeleteAt(items: readonly ReaderItem[], up?: Up) {
 // next document moved into it), 'Deleted' in row 0's count; a failure shows its reason (a folder
 // file the Recycle Bin did not take stays in the Reader).
 async function deleteDocument(item: ReaderItem, fromPhone = false) {
+  const connection = connectionRevision;
   try {
     const result = await (readerDocs.deletes ? api.reader.delete(item.id) : api.reader.remove(item.id));
     if (!result.ok) throw new Error(tr('readerNotDone'));
   } catch (e) {
     if (!fromPhone) await show({ kind: 'text', title: tr('readerDelete'), text: tr('error', (e as Error).message), onBack: () => readerHome(), onClick: () => readerHome() });
     throw e;
-  } finally { readerChanged(fromPhone); }
+  } finally { if (connection === connectionRevision) readerChanged(fromPhone); }
   if (!fromPhone) { await readerHome(positions.reader.page, positions.reader.cursor); listToast(tr('readerDeleted')); }
 }
 
@@ -3291,7 +3304,9 @@ async function openRowFromPhone(module: ListModule, key: string) {
 // is read again in place; the chat open on the glasses (selectedThread 'ai:<id>', also while recording a
 // reply) closes to the AI Chat list.
 async function deleteAiFromPhone(id: string) {
+  const connection = connectionRevision;
   await api.ai.delete(id);
+  if (connection !== connectionRevision) return;
   moduleCache.delete('ai');
   const s = current;
   if (selectedThread?.handle === 'ai:' + id) {
@@ -3569,13 +3584,18 @@ function thread(t: Thread, note = '', back: () => unknown = home) {
   }, () => { void back(); });
 }
 
-async function openReader<T extends ReaderContent>(source: ReaderSource<T> & { coding?: Thread }, onBack: () => void, onClick?: () => void) {
+async function openReader<T extends ReaderContent>(source: ReaderSource<T> & { coding?: Thread; onDelete?: (screen: TextScreen) => unknown }, onBack: () => void, onClick?: () => void) {
   const owner = current;
   const revision = moduleRevision;
   const loaded = await source.load();
   if (current !== owner || revision !== moduleRevision) return;
   const screen: TextScreen = { ...loaded, kind: 'text', title: source.title, tail: true, openAtResponse: true, reader: source, onBack, onClick };
-  if (source instanceof DocReader && source.real) Object.assign(screen, { tail: false, openAtResponse: false, openAtPosition: source.position });
+  const onDelete = source.onDelete;
+  if (onDelete) screen.onDelete = () => onDelete(screen);
+  if (source instanceof DocReader) {
+    screen.onDelete = () => askDelete(source.item, () => show(screen));
+    if (source.real) Object.assign(screen, { tail: false, openAtResponse: false, openAtPosition: source.position });
+  }
   await show(screen);
   if (current !== screen) return;
   if (!source.afterDisplay) return screen;
@@ -4915,6 +4935,10 @@ function gmailKey(ev: KeyboardEvent, s: Screen, glassEvent: (type: OsEventTypeLi
       return true;
     case '?': showKeys(); return true;
   }
+  if (key === 'Delete') {
+    if (ev.repeat || modulePending || s.kind === 'text' && s.voice) return true;
+    if (s.onDelete) { void s.onDelete(); return true; }
+  }
   const email = activeModule === 'email' && (!!moduleList || !!reader?.reader?.mail);
   if (!email) {
     if (key === 'r' && reader && replyTarget && !replyTarget.readOnly) { void startReplyDraft(); return true; }
@@ -4935,8 +4959,9 @@ function gmailKey(ev: KeyboardEvent, s: Screen, glassEvent: (type: OsEventTypeLi
     U: () => mailAction(thread, 'unread'), I: () => mailAction(thread, 'read'),
     s: () => mailAction(thread, thread.starred ? 'unstar' : 'star'),
   };
-  if (!Object.hasOwn(actions, key)) return false;
-  void actions[key]();
+  const actionKey = key === 'Delete' ? '#' : key;
+  if (!Object.hasOwn(actions, actionKey)) return false;
+  void actions[actionKey]();
   return true;
 }
 
@@ -5780,6 +5805,8 @@ async function setDemoMode(on: boolean) {
 }
 
 async function connect() {
+  phone?.commitSwipeDelete();
+  connectionRevision++;
   cancelModuleSwitch();
   moduleCache.clear();
   // The phone's list cards show nothing from the last connection (or the other namespace).
@@ -6032,6 +6059,16 @@ async function main() {
     aiChats: async () => (await api.ai.chats(0)).items,
     openAiChat: id => openAiFromPhone(id),
     deleteAiChat: id => deleteAiFromPhone(id),
+    swipeDeleteChanged: (list, preview) => {
+      moduleCache.delete(list);
+      if (listFinding?.module === list) listFinding.pages.clear();
+      const s = current;
+      if (s?.kind === 'list' && s.module === list && !modulePending) {
+        if (preview && s.previewSwipeDelete) void s.previewSwipeDelete(s);
+        else if (list === 'reader') void readerHome(positions.reader.page, undefined, s);
+        else void aiHome(positions.ai.page, undefined, s);
+      }
+    },
     glassesList,
     openGlassesRow: (module, key) => openRowFromPhone(module, key),
     aiSupported: () => aiSupported,

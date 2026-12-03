@@ -1,5 +1,5 @@
 // The phone page's Reader card (app/src/phone.ts, 2026-11-30), on the real app/index.html in linkedom:
-// Delete asks Yes/No in place (no browser dialog: it would block the Even WebView), a tap on a title
+// Swipe left deletes with a five-second Undo, a tap on a title
 // opens the document on the glasses, Refresh reads at once, and the card reads again every 20 s
 // (3 s while one converts). Synthetic documents; the bridge and the glasses are stubbed deps.
 import test from 'node:test';
@@ -41,6 +41,14 @@ function phoneModule(document, timers, fakeApi = {}, navigator = {}) {
   // Settings > Calendars and Add to calendar (2026-12-02): app/src/phone-calendar.ts.
   modules['./phone-calendar'] = load('phone-calendar.ts', { document, navigator, require: name => ({ './api': api, './i18n': i18n,
     './ai-calendar': load('ai-calendar.ts', { require: () => i18n }), './pick-rows': modules['./pick-rows'] })[name] });
+  modules['./swipe-delete'] = load('swipe-delete.ts', {
+    setTimeout: (fn, delay) => {
+      const timer = { delay, active: true, fn: () => { if (timer.active) { timer.active = false; fn(); } } };
+      timers.push(timer);
+      return timer;
+    },
+    clearTimeout: timer => { if (timer) timer.active = false; },
+  });
   return load('phone.ts', { document, navigator, window: document.defaultView, TextEncoder,
     HTMLInputElement: document.defaultView.HTMLInputElement,
     setTimeout: (fn, delay) => { timers.push({ fn, delay }); return timers.length; }, clearTimeout: () => {}, setInterval: () => 0,
@@ -484,30 +492,100 @@ test('AI Chat sections: closed but the last opened (remembered on the phone), el
   assert.deepEqual(open(later), ['gemini']);
 });
 
-test('Delete on the phone asks Yes/No in place (the Recycle Bin named for a PC file); No keeps it; Yes deletes and reads the list again', async () => {
+function pointer(c, row, type, x, y, timeStamp) {
+  const e = new c.document.defaultView.Event(type, { bubbles: true });
+  Object.assign(e, { isPrimary: true, pointerType: 'touch', pointerId: 1, button: 0, clientX: x, clientY: y, timeStamp });
+  row.dispatchEvent(e);
+}
+function swipe(c, row, { left = 130, down = 0, ms = 500 } = {}) {
+  const surface = row.querySelector('.swipe-face');
+  Object.defineProperty(row, 'clientWidth', { value: 300, configurable: true });
+  pointer(c, row, 'pointerdown', 250, 50, 0);
+  pointer(c, row, 'pointermove', 250 - left, 50 + down, ms / 2);
+  // Real touch input initially captures on the button. Its loss bubbles when the row takes over.
+  pointer(c, surface.querySelector('button'), 'lostpointercapture', 250 - left, 50 + down, ms / 2);
+  const transform = surface.style.transform;
+  pointer(c, row, 'pointerup', 250 - left, 50 + down, ms);
+  return { transform, after: surface.style.transform };
+}
+const undoBar = c => c.document.getElementById('swipe-undo');
+const undoTimer = c => c.timers.findLast(timer => timer.delay === 5000);
+
+test('Reader swipe distinguishes horizontal drags, flings, short drags and vertical scrolling', async () => {
   const c = card();
   await settle();
-  assert.deepEqual(c.rows().map(r => r.querySelector('.doc-title').textContent), ['Trail handbook', 'Field journal']);
-  c.click(c.button(c.row('Trail handbook'), 'Delete'));
-  const asking = c.row('Trail handbook');
-  assert.match(asking.querySelector('p').textContent, /^Delete this document\? The file goes to the PC's Recycle Bin\.$/);
-  assert.ok(c.button(asking, 'Yes, delete') && c.button(asking, 'No'), 'Yes, delete and No');
-  assert.equal(c.button(asking, 'Delete'), undefined);
-  c.click(c.button(asking, 'No'));
-  assert.ok(c.button(c.row('Trail handbook'), 'Delete'), 'No: the row as before');
-  assert.deepEqual(c.calls.delete, []);
-  // A link: the question without the Recycle Bin.
-  c.click(c.button(c.row('Field journal'), 'Delete'));
-  assert.equal(c.row('Field journal').querySelector('p').textContent, 'Delete this document?');
-  c.click(c.button(c.row('Field journal'), 'No'));
-  const reads = c.calls.list;
-  c.click(c.button(c.row('Trail handbook'), 'Delete'));
-  c.click(c.button(c.row('Trail handbook'), 'Yes, delete'));
+  const row = c.row('Trail handbook').parentElement;
+  assert.ok(row.querySelector('.swipe-reveal svg'));
+  assert.equal(row.querySelector('.doc-delete'), null);
+  assert.deepEqual(swipe(c, row, { left: 60 }), { transform: 'translateX(-60px)', after: '' });
+  assert.equal(undoBar(c).hidden, true);
+  assert.ok(c.row('Trail handbook'));
+  assert.equal(swipe(c, row, { left: 30, down: 80 }).transform, '');
+  assert.equal(undoBar(c).hidden, true);
+  c.click(c.row('Trail handbook').querySelector('.doc-open'));
   await settle();
+  assert.deepEqual(c.calls.open, ['doc-handbook']);
+  assert.deepEqual(c.calls.delete, []);
+  swipe(c, row, { left: 60, ms: 80 });
+  assert.equal(c.row('Trail handbook'), undefined, 'a fast fling deletes below the distance threshold');
+  assert.equal(undoBar(c).hidden, false);
+});
+
+test('Reader swipe hides immediately, Undo restores, and the five-second timer commits once', async () => {
+  const c = card();
+  await settle();
+  const remove = () => swipe(c, c.row('Trail handbook').parentElement);
+  remove();
+  assert.equal(c.row('Trail handbook'), undefined);
+  assert.equal(c.phone.swipeDeleteHides('reader', 'doc-handbook'), true);
+  assert.equal(c.phone.swipeDeleteHides('ai', 'doc-handbook'), false);
+  assert.equal(undoBar(c).textContent.trim().replace(/\s+/g, ' '), 'Deleted “Trail handbook”. Undo');
+  assert.deepEqual(c.calls.delete, []);
+  const cancelled = undoTimer(c);
+  c.click(c.document.getElementById('swipe-undo-button'));
+  assert.ok(c.row('Trail handbook'));
+  assert.equal(c.phone.swipeDeleteHides('reader', 'doc-handbook'), false);
+  assert.equal(undoBar(c).hidden, true);
+  assert.equal(cancelled.active, false);
+  cancelled.fn();
+  assert.deepEqual(c.calls.delete, []);
+  const reads = c.calls.list;
+  remove();
+  const timer = undoTimer(c);
+  timer.fn();
   assert.deepEqual(c.calls.delete, ['doc-handbook']);
+  assert.equal(c.phone.swipeDeleteHides('reader', 'doc-handbook'), true, 'also hidden while the bridge responds');
+  await settle();
   assert.equal(c.status(), 'Deleted');
-  assert.ok(c.calls.list > reads, 'read again after its own delete');
-  assert.deepEqual(c.rows().map(r => r.querySelector('.doc-title').textContent), ['Field journal']);
+  assert.ok(c.calls.list > reads);
+  assert.equal(c.row('Trail handbook'), undefined);
+  assert.equal(undoBar(c).hidden, true);
+});
+
+test('a second swipe commits the first, and both hiding and closing the page commit the remaining swipe', async () => {
+  for (const exit of ['visibilitychange', 'pagehide']) {
+    const c = card();
+    await settle();
+    swipe(c, c.row('Trail handbook').parentElement);
+    const first = undoTimer(c);
+    swipe(c, c.row('Field journal').parentElement);
+    assert.deepEqual(c.calls.delete, ['doc-handbook']);
+    assert.equal(first.active, false);
+    assert.equal(c.row('Field journal'), undefined);
+    assert.match(undoBar(c).textContent, /Field journal/);
+    assert.equal(undoTimer(c).active, true);
+    const { document } = c;
+    if (exit === 'visibilitychange') {
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden' });
+      document.dispatchEvent(new document.defaultView.Event(exit));
+    } else document.defaultView.dispatchEvent(new document.defaultView.Event(exit));
+    assert.deepEqual(c.calls.delete, ['doc-handbook', 'doc-journal']);
+    assert.equal(undoTimer(c).active, false);
+    undoTimer(c).fn();
+    await settle();
+    assert.deepEqual(c.calls.delete, ['doc-handbook', 'doc-journal']);
+    assert.equal(undoBar(c).hidden, true);
+  }
 });
 
 test('a tap on a title opens it on the glasses; Refresh reads at once; the card reads again every 20 s, every 3 s while one converts', async () => {
@@ -674,17 +752,17 @@ test('Settings: the PDF conversion card is hidden without the setting; it lists 
   assert.equal(refusing.document.getElementById('pdf-engine-status').textContent, 'engine not available');
 });
 
-test('Delete of one version of a PC folder file says the file stays; the last version says the Recycle Bin', async () => {
-  const items = [doc({ id: 'doc-v2', title: 'Harbour plan', engine: 'claude', versions: 2 }), doc({ id: 'doc-v1', title: 'Harbour plan', engine: 'marker', versions: 2 }),
-    doc({ id: 'doc-only', title: 'Survey', engine: 'text' })];
+test('swiping one version of a Reader document deletes that ID only', async () => {
+  const items = [doc({ id: 'doc-v2', title: 'Harbour plan', engine: 'claude', versions: 2 }),
+    doc({ id: 'doc-v1', title: 'Harbour plan', engine: 'marker', versions: 2 })];
   const c = card({ items });
   await settle();
-  const rows = c.rows();
-  c.click(c.button(rows[0], 'Delete'));
-  assert.equal(c.rows()[0].querySelector('p').textContent, 'Delete this document? The PC file stays for the other versions.');
-  c.click(c.button(c.rows()[0], 'No'));
-  c.click(c.button(c.row('Survey'), 'Delete'));
-  assert.equal(c.row('Survey').querySelector('p').textContent, "Delete this document? The file goes to the PC's Recycle Bin.");
+  swipe(c, c.rows()[0].parentElement);
+  assert.equal(c.rows().length, 1);
+  undoTimer(c).fn();
+  await settle();
+  assert.deepEqual(c.calls.delete, ['doc-v2']);
+  assert.deepEqual(items.map(item => item.id), ['doc-v1']);
 });
 
 test('Settings: the PDF conversion card says how Claude and Codex connect: through the proxy, directly, or not at all', async () => {
@@ -718,15 +796,13 @@ test('a waiting PDF on the phone: Waiting for a choice and one button per engine
   await settle();
   const meta = title => c.row(title).querySelector('div.muted').textContent;
   assert.match(meta('Ferry timetable'), / · Waiting for a choice$/);
-  // One row (2026-12-01): 'Convert:', short pills (the full choice as each one's name); Delete is a trash
-  // icon at the right end of the title line.
+  // One row (2026-12-01): 'Convert:', short pills (the full choice as each one's name).
   const pills = title => [...c.row(title).querySelectorAll('.doc-row button')].map(b => [b.textContent, b.getAttribute('aria-label')]);
   assert.equal(c.row('Ferry timetable').querySelector('.doc-row .doc-label').textContent, 'Convert:');
   assert.deepEqual(pills('Ferry timetable'), [['Marker (local)', 'Marker · local, free'], ['Text (local)', 'Text layer · local, free'],
     ['Claude', 'Claude · cloud: Anthropic']]);
-  const trash = c.row('Ferry timetable').querySelector('.doc-head .doc-delete');
-  assert.ok(trash.querySelector('svg'), 'a trash icon');
-  assert.equal(trash.getAttribute('aria-label'), 'Delete');
+  assert.equal(c.row('Ferry timetable').querySelector('.doc-delete'), null);
+  assert.ok(c.row('Ferry timetable').parentElement.querySelector('.swipe-reveal svg'));
   // Where each document was converted, and which engine converts one now.
   assert.match(meta('Harbour report'), / · Claude \(cloud\)$/);
   assert.match(meta('Pier notes'), / · Converting with Codex \(cloud\)…$/);
@@ -1310,7 +1386,7 @@ test('phone collapsible cards: Sessions, Usage, Labels, Mail, Networks and Chats
   assert.equal(ldoc.getElementById('usage-fold').hidden, false);
 });
 
-test('phone Recent chats: Delete asks Yes / No in place; No keeps the chat, Yes deletes it and the list reads again', async () => {
+test('phone Recent chats share swipe Undo, refresh after success and restore on failure', async () => {
   const chats = [{ id: 'a1', title: 'Weekend plan', engine: 'claude', model: 'sonnet', item: null, updatedAt: 1 },
     { id: 'a2', title: 'Trail questions', engine: 'local', model: 'fixture', item: null, updatedAt: 0 }];
   const deleted = [];
@@ -1321,36 +1397,32 @@ test('phone Recent chats: Delete asks Yes / No in place; No keeps the chat, Yes 
     openAiChat: async () => {} }, fakeApi: listApi });
   await settle();
   const doc = c.document;
-  const trash = () => [...doc.querySelectorAll('#ai-recent-list .ai-delete')];
-  assert.equal(trash().length, 2);
-  assert.equal(trash()[0].getAttribute('aria-label'), 'Delete: Weekend plan');
-  assert.ok(trash()[0].querySelector('svg'), 'a trash icon');
-  c.click(trash()[0]);
-  const confirm = doc.querySelector('#ai-recent-list .ai-chat-confirm');
-  assert.match(confirm.textContent, /^Delete this AI chat\?Weekend plan/);
-  const buttons = [...confirm.querySelectorAll('button')];
-  assert.deepEqual(buttons.map(button => button.textContent), ['Yes, delete', 'No']);
-  c.click(buttons[1]);
-  assert.equal(doc.querySelector('#ai-recent-list .ai-chat-confirm'), null);
+  const rows = () => [...doc.querySelectorAll('#ai-recent-list .swipe-delete')];
+  const titles = () => rows().map(row => row.querySelector('.row-l').textContent);
+  assert.deepEqual(titles(), ['Weekend plan', 'Trail questions']);
+  assert.equal(rows()[0].querySelector('.ai-delete'), null);
+  swipe(c, rows()[0]);
+  assert.deepEqual(titles(), ['Trail questions']);
   assert.deepEqual(deleted, []);
-  c.click(trash()[0]);
-  c.click(doc.querySelector('#ai-recent-list .ai-chat-confirm .doc-confirm'));
+  c.click(doc.getElementById('swipe-undo-button'));
+  assert.deepEqual(titles(), ['Weekend plan', 'Trail questions']);
+  swipe(c, rows()[0]);
+  undoTimer(c).fn();
   await settle();
   assert.deepEqual(deleted, ['a1']);
-  assert.deepEqual([...doc.querySelectorAll('#ai-recent-list .row-l')].map(row => row.textContent), ['Trail questions']);
+  assert.deepEqual(titles(), ['Trail questions']);
   assert.equal(doc.getElementById('ai-recent-status').textContent, 'Chat deleted.');
-  // A failed delete keeps the chat and says why.
   fail = true;
-  c.click(trash()[0]);
-  c.click(doc.querySelector('#ai-recent-list .ai-chat-confirm .doc-confirm'));
+  swipe(c, rows()[0]);
+  undoTimer(c).fn();
   await settle();
-  assert.deepEqual([...doc.querySelectorAll('#ai-recent-list .row-l')].map(row => row.textContent), ['Trail questions']);
+  assert.deepEqual(titles(), ['Trail questions']);
   assert.notEqual(doc.getElementById('ai-recent-status').textContent, '');
 });
 
 test('phone list cards and AI delete: the words in all nine languages', () => {
   const keys = ['sessionsLabel', 'mailListTitle', 'chatListTitle', 'glassesPageNote', 'listRowGone', 'listEmpty', 'listUnread', 'aiChatDeleted',
-    'aiDeleteQuestion', 'readerDeleteYes', 'readerDeleteNo', 'readerDelete'];
+    'aiDeleteQuestion', 'readerDeleteYes', 'readerDeleteNo', 'readerDelete', 'swipeHint', 'swipeDeleted', 'swipeUndo'];
   const en = i18n.dictionaryFor('en');
   for (const lang of i18n.LANGS) {
     const d = i18n.dictionaryFor(lang);

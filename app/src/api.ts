@@ -31,7 +31,7 @@ export function setConnection(c: { base: string } &
 
 export const currentBase = () => base;
 
-async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, timeoutMs = method === 'GET' ? 8000 : 0): Promise<T> {
+async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, timeoutMs = method === 'GET' ? 8000 : 0, keepalive = false): Promise<T> {
   if (demo) return demoCall(lang, method, path, body) as T;
   if (!base) throw new Error('Bridge is not connected');
   const binary = body instanceof Uint8Array;
@@ -40,9 +40,10 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, tim
   const relayRequest = relay;
   const req = () =>
     relayRequest ? relayRequest(method, urlPath,
-      binary ? body : body ? new TextEncoder().encode(JSON.stringify(body)) : undefined, contentType, timeoutMs) :
+      binary ? body : body ? new TextEncoder().encode(JSON.stringify(body)) : undefined, contentType, timeoutMs, keepalive) :
     fetch(`${base}${urlPath}`, {
       method,
+      keepalive,
       headers: {
         authorization: `Bearer ${token}`,
         'content-type': contentType,
@@ -285,7 +286,7 @@ export const api = {
         ...(size === undefined ? {} : { size: String(size) }) })),
     create: (engine: AiEngineId, item: AiItem | null, title?: string) => call<AiDetail>('POST', '/api/ai/chats', { engine, item, title }),
     detail: (id: string) => call<AiDetail>('GET', aiPath(id)),
-    delete: (id: string) => call<{ ok: true }>('POST', aiPath(id) + '/delete', {}),
+    delete: (id: string) => call<{ ok: true }>('POST', aiPath(id) + '/delete', {}, 0, true),
     // Opened on the glasses (2026-12-02): read up to upTo, the repliedAt the app was shown (none: up to now).
     read: (id: string, upTo?: number) => call<{ ok: true; working: boolean; unread: boolean; listUnread: number }>('POST', aiPath(id) + '/read', upTo === undefined ? {} : { upTo }),
     // Google Calendar (2026-12-02; capabilities.aiCalendar): Settings > Calendars, a chat's Calendar switch, and the
@@ -316,7 +317,7 @@ export const api = {
     newBookmarklet: (origin: string) => call<{ ok: boolean; code: string; origin: string }>('POST', '/api/reader/bookmarklet', { origin }, 15000),
     // Delete (2026-11-30; capabilities.readerDelete): the document leaves the library; a folder file goes
     // to the PC's Recycle Bin first (an error, and the document stays, if it cannot).
-    delete: (id: string) => call<{ ok: boolean }>('POST', '/api/reader/delete', { id }, 60000),
+    delete: (id: string) => call<{ ok: boolean }>('POST', '/api/reader/delete', { id }, 60000, true),
     // One document's list fields (2026-11-30): the app waits on it while a new PDF converts.
     item: (id: string) => call<{ ok: boolean; item: ReaderItem }>('GET', `/api/reader/item?${new URLSearchParams({ id })}`),
     // Send to a chat (2026-12-02): what the document's message carries: a web article's link, else the
@@ -325,7 +326,7 @@ export const api = {
     // A file from the phone (2026-11-30): PDF, text or Markdown, up to 50 MB, its bytes as the body.
     upload: (name: string, bytes: Uint8Array) => call<ReaderFileAdded>('POST', `/api/reader/upload?${new URLSearchParams({ name })}`, bytes, 600000),
     // Before Delete (an older bridge): hides the document; never deletes a file in the user's folder.
-    remove: (id: string) => call<{ ok: boolean }>('POST', '/api/reader/remove', { id }, 15000),
+    remove: (id: string) => call<{ ok: boolean }>('POST', '/api/reader/remove', { id }, 15000, true),
     // The 'PDF conversion' setting (2026-11-30; capabilities.readerPdfEngines). It applies to PDFs added
     // after the change: nothing already in the Reader is converted again.
     settings: () => call<ReaderSettings>('GET', '/api/reader/settings'),

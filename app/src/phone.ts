@@ -10,7 +10,7 @@ import { intlLocale, t as tr, type Key } from './i18n';
 import { accountName, mailLabelName, mailLabelUnread, matchesMailLabel, type AccountLabels } from './mail';
 import { moduleLabel, type GlassModule } from './session-list';
 import { chatTime } from './chat';
-import { docActionLabel as actionLabel, docAsksFirst as asksFirst, readerKindLabel, readerTitle, choiceLabel, isConvertEngine, pdfEngineLabel, pdfSettingLabel, pdfSettingNote, cloudProxyLine, deleteFileNote, type DocAction, type LinkAction } from './reader-module';
+import { docActionLabel as actionLabel, docAsksFirst as asksFirst, readerKindLabel, readerTitle, choiceLabel, isConvertEngine, pdfEngineLabel, pdfSettingLabel, pdfSettingNote, cloudProxyLine, type DocAction, type LinkAction } from './reader-module';
 import { createSendPages } from './reader-send';
 import { createReaderFolder, FOLDER_ISSUES } from './reader-folder';
 import { copyPicture, copyText, openShareSheet, shareDiagLine, shareDocument, shareDocumentText, shareSupport, SHARE_FOOTER_KEY, SITE_URL, type ShareResult } from './share';
@@ -20,6 +20,7 @@ import { aiMarker, aiEngineName, aiError } from './ai-chat';
 import { createPhoneCalendar } from './phone-calendar';
 import type { AiCatalog, AiCatalogModel, AiEngine, AiEngineId, AiEvent, AiSettings, AiSummary, ChatItem, ChatPage, MailAccount, ReaderExported, ReaderExportFolder, ReaderExportSettings, ReaderShareSource } from './api';
 import { syncPickRows, watchPickRows } from './pick-rows';
+import { bindSwipeDelete, swipeDeletes, type DeleteList } from './swipe-delete';
 
 export type Connection =
   | { state: 'connected'; ms: number }
@@ -53,6 +54,7 @@ export type PhoneDeps = {
   aiChats(): Promise<AiSummary[]>;
   openAiChat(id: string): Promise<void>;
   deleteAiChat(id: string): Promise<void>;
+  swipeDeleteChanged(list: DeleteList, preview?: boolean): void;
   // The glasses' list page for the module page's module (null: the glasses have not shown it yet), and a row
   // opened on the glasses (the same handler as a click there; it throws when the row is gone).
   glassesList(module: ListModule): GlassesList | null;
@@ -263,7 +265,7 @@ export function createPhone(deps: PhoneDeps) {
   let docsRequest = 0;
   let docsLoading = false;
   let docsTimer: ReturnType<typeof setTimeout> | undefined;
-  let confirming: { id: string; action: DocAction } | null = null;
+  let confirming: { id: string; action: Exclude<DocAction, 'delete'> } | null = null;
   let docsBusy = false;
   let aiSettings: AiSettings | undefined;
   let aiRouterCatalog: AiCatalog | undefined;
@@ -283,9 +285,6 @@ export function createPhone(deps: PhoneDeps) {
   // Recent chats while a reply is being made (2026-12-02): read again every 3 s while the card shows, as the glasses'
   // AI Chat list does, so the dot stops and the '/' shows when the reply is done.
   let aiChatsPoll: ReturnType<typeof setTimeout> | undefined;
-  // Recent chats: the chat whose Delete waits for 'Yes, delete', and a delete in flight.
-  let aiConfirm: string | null = null;
-  let aiDeleting = false;
   // The closed module-page cards and the opened closed-by-default ones (null: read the saved ones again, after a
   // connection that may switch to or from demo).
   let closed: Set<Fold> | null = null;
@@ -299,6 +298,17 @@ export function createPhone(deps: PhoneDeps) {
   let exportInfo: ReaderExportFolder | null = null;
   let exportRequest = 0;
   let exportIssue = '';
+  const deletions = swipeDeletes((list, preview) => {
+    renderUndo();
+    if (!list) return;
+    if (list === 'reader') renderDocs(); else renderAiChats();
+    deps.swipeDeleteChanged(list, preview);
+  });
+  byId('swipe-undo-button').addEventListener('click', deletions.undo);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') deletions.commit();
+  });
+  window.addEventListener('pagehide', deletions.commit);
   watchPickRows();
   // Settings > Calendars and Home > Add to calendar (2026-12-02; app/src/phone-calendar.ts).
   const calendar = createPhoneCalendar({
@@ -725,6 +735,7 @@ export function createPhone(deps: PhoneDeps) {
   }
 
   function connection(c: Connection) {
+    deletions.reset();
     aiConnection++;
     threads = [];
     catalog = [];
@@ -739,7 +750,6 @@ export function createPhone(deps: PhoneDeps) {
     mailAccountsLoading = false;
     aiChats = null;
     aiChatsRequest++;
-    aiConfirm = null;
     closed = null;
     opened = null;
     for (const { list } of Object.values(LIST_CARDS)) delete byId(list).dataset.rows;
@@ -887,6 +897,7 @@ export function createPhone(deps: PhoneDeps) {
   }
 
   function render() {
+    renderUndo();
     renderReader();
     renderPdfSetting();
     renderAiSettings();
@@ -1449,24 +1460,11 @@ export function createPhone(deps: PhoneDeps) {
   function renderAiChats() {
     const list = byId('ai-recent-list');
     if (aiChats === null) { list.replaceChildren(el('p', 'muted', tr('refreshing'))); return; }
-    if (!aiChats.length) { list.replaceChildren(el('p', 'muted', aiChatsError || tr('aiNoChats'))); return; }
-    list.replaceChildren(...aiChats.slice(0, 8).map(chat => {
+    const visible = aiChats.filter(chat => !deletions.hides('ai', chat.id));
+    if (!visible.length) { list.replaceChildren(el('p', 'muted', aiChatsError || tr('aiNoChats'))); return; }
+    list.replaceChildren(...visible.slice(0, 8).map(chat => {
       const title = chat.title || tr('aiChatUntitled');
       const item = el('div', 'ai-chat');
-      // Delete asks in place, as the Reader card does (no browser dialog: it would block the Even WebView).
-      if (aiConfirm === chat.id) {
-        const yes = el('button', 'doc-confirm', tr('readerDeleteYes'));
-        yes.type = 'button';
-        yes.addEventListener('click', () => { void deleteAiChat(chat.id); });
-        const no = el('button', '', tr('readerDeleteNo'));
-        no.type = 'button';
-        no.addEventListener('click', () => { aiConfirm = null; renderAiChats(); });
-        const actions = el('div', 'doc-actions');
-        actions.append(yes, no);
-        item.classList.add('ai-chat-confirm');
-        item.append(el('p', 'muted', tr('aiDeleteQuestion')), el('p', 'ai-chat-title', title), actions);
-        return item;
-      }
       // The glasses' marks (2026-12-02, ai-chat.ts aiMarker): '/' a reply not yet opened, '-' read, a dot while a
       // reply is being made; none from an older bridge. A screen reader hears the state as a word.
       const marker = aiMarker(chat);
@@ -1480,38 +1478,51 @@ export function createPhone(deps: PhoneDeps) {
         .filter(Boolean).join(' · '));
       row.append(...(marker || working ? [mark] : []), el('span', 'row-l', title), el('span', 'row-v', aiEngineName(chat.engine)), chevron());
       row.addEventListener('click', () => { void deps.openAiChat(chat.id); });
-      const trash = el('button', 'icon-btn ai-delete');
-      trash.type = 'button';
-      trash.innerHTML = TRASH_SVG; // static markup
-      trash.setAttribute('aria-label', `${tr('readerDelete')}: ${title}`);
-      trash.title = tr('readerDelete');
-      trash.disabled = aiDeleting;
-      trash.addEventListener('click', () => { aiConfirm = chat.id; renderAiChats(); });
-      item.append(row, trash);
-      return item;
+      item.append(row);
+      return swipeRow(item, 'ai', chat.id, title, () => deps.deleteAiChat(chat.id));
     }));
   }
 
-  // Yes, delete: the bridge deletes the chat (main.ts closes it on the glasses if it is open there), the
-  // list reads again.
-  async function deleteAiChat(id: string) {
-    if (aiDeleting) return;
-    aiDeleting = true;
-    aiConfirm = null;
-    const status = byId('ai-recent-status');
-    status.textContent = '';
-    const connection = aiConnection;
-    try {
-      await deps.deleteAiChat(id);
-      if (connection !== aiConnection) return;
-      if (aiChats) aiChats = aiChats.filter(chat => chat.id !== id);
-      status.textContent = tr('aiChatDeleted');
-    } catch (e) {
-      if (connection === aiConnection) status.textContent = aiError((e as Error).message);
-    } finally {
-      aiDeleting = false;
-      if (connection === aiConnection) { renderAiChats(); void loadAiChats(); }
-    }
+  function renderUndo() {
+    const item = deletions.item();
+    byId('swipe-undo').hidden = !item;
+    byId('swipe-undo-label').textContent = item ? tr('swipeDeleted', item.title) : '';
+    byId('swipe-undo-button').textContent = tr('swipeUndo');
+  }
+
+  function swipeRow(face: HTMLElement, list: DeleteList, id: string, title: string, send: () => Promise<void>) {
+    const row = el('div', 'swipe-delete');
+    const reveal = el('div', 'swipe-reveal');
+    reveal.innerHTML = TRASH_SVG; // static markup
+    reveal.setAttribute('aria-hidden', 'true');
+    face.classList.add('swipe-face');
+    row.append(reveal, face);
+    bindSwipeDelete(row, face, () => {
+      const connection = aiConnection;
+      const status = byId(list === 'reader' ? 'docs-status' : 'ai-recent-status');
+      status.textContent = '';
+      if (list === 'reader') {
+        if (confirming?.id === id) confirming = null;
+        if (sharing?.id === id) sharing = null;
+      }
+      deletions.start({ list, id, title, send: async () => {
+        try {
+          await send();
+          if (connection !== aiConnection) return;
+          if (list === 'reader' && docs) docs = docs.filter(item => item.id !== id);
+          if (list === 'ai' && aiChats) aiChats = aiChats.filter(chat => chat.id !== id);
+          status.textContent = tr(list === 'reader' ? 'readerDeleted' : 'aiChatDeleted');
+        } catch (error) {
+          if (connection === aiConnection) status.textContent = list === 'reader' ? (error as Error).message : aiError((error as Error).message);
+        } finally {
+          if (connection === aiConnection) {
+            if (list === 'reader') void loadDocs();
+            else void loadAiChats();
+          }
+        }
+      } });
+    });
+    return row;
   }
 
   function resetNetworks() {
@@ -1626,16 +1637,15 @@ export function createPhone(deps: PhoneDeps) {
       list.replaceChildren(el('p', 'muted', docsError ? `${tr('readerUnavailable')}: ${docsError}` : tr('refreshing')));
       return;
     }
-    if (!docs.length) { list.replaceChildren(el('p', 'muted', tr('readerEmpty'))); return; }
-    list.replaceChildren(...docs.map(item => {
+    const visible = docs.filter(item => !deletions.hides('reader', item.id));
+    if (!visible.length) { list.replaceChildren(el('p', 'muted', tr('readerEmpty'))); return; }
+    list.replaceChildren(...visible.map(item => {
       const row = el('div', 'doc');
+      const wrap = () => swipeRow(row, 'reader', item.id, readerTitle(item), () => deps.deleteDocument(item));
       // Never opened: bold, as the glasses mark it '/'. A tap opens it on the glasses (2026-11-30).
       const title = el('button', `doc-title doc-open${item.opened ? '' : ' unread'}`, readerTitle(item));
       title.type = 'button';
       title.addEventListener('click', () => { void openOnGlasses(item); });
-      // The title line: the title, and Delete as a trash icon at its right end, apart from the action row
-      // (2026-12-01: with Delete in it the row did not fit one line at 360 px; a destructive button away
-      // from the conversion pills is also harder to tap by mistake). Delete still asks Yes/No.
       const head = el('div', 'doc-head');
       head.append(title);
       row.append(head);
@@ -1645,33 +1655,27 @@ export function createPhone(deps: PhoneDeps) {
       // A failed conversion of a document that still has text keeps its reason here too.
       if (item.status === 'ready' && item.error) row.append(el('div', 'muted', tr('readerFailed', item.error)));
       const wait = confirming?.id === item.id ? confirming.action : null;
-      // Share (2026-12-01): an icon on the title line beside Delete; its panel takes the action row's place.
+      // Share (2026-12-01): an icon on the title line; its panel takes the action row's place.
       const shareable = !wait && item.length > 0 && item.status !== 'converting';
       if (shareable) head.append(shareButton(item));
       if (sharing?.id === item.id && shareable) {
-        const trash = trashButton(item);
-        head.append(trash);
         row.append(sharing.node);
-        return row;
+        return wrap();
       }
       if (sharing?.id === item.id) sharing = null;
       if (wait) {
-        // Claude, Codex, Save to Wayback and Delete ask first, in place (no browser dialog: it would
-        // block the Even WebView); the glasses do the same on a page of their own. Save to Wayback says
-        // what it publishes; Delete asks Yes/No and says when a PC file goes to the Recycle Bin.
-        const note = wait === 'delete' ? [tr('readerDeleteQuestion'), deleteFileNote(item)].filter(Boolean).join(' ')
-          : wait === 'archive' ? tr('readerWaybackNote')
-            : tr(wait === 'claude' ? 'readerSendsClaude' : 'readerSendsCodex');
-        const yes = el('button', 'doc-confirm', wait === 'delete' ? tr('readerDeleteYes') : wait === 'archive' ? tr('readerSaveWaybackConfirm') : actionLabel(wait));
+        // Claude, Codex and Save to Wayback ask first, in place.
+        const note = wait === 'archive' ? tr('readerWaybackNote') : tr(wait === 'claude' ? 'readerSendsClaude' : 'readerSendsCodex');
+        const yes = el('button', 'doc-confirm', wait === 'archive' ? tr('readerSaveWaybackConfirm') : actionLabel(wait));
         yes.type = 'button';
         yes.addEventListener('click', () => { void act(item, wait); });
-        const no = el('button', '', wait === 'delete' ? tr('readerDeleteNo') : tr('cancel'));
+        const no = el('button', '', tr('cancel'));
         no.type = 'button';
         no.addEventListener('click', () => { confirming = null; renderDocs(); });
         const actions = el('div', 'doc-actions');
         actions.append(yes, no);
         row.append(el('p', 'muted', note), actions);
-        return row;
+        return wrap();
       }
       // One action row (Eugene, 2026-12-01: "convert these buttons to one row ... you only need the 'convert w'
       // once ... you don't need to write cloud for Claude and codex"): a link's Fetch again / Save to
@@ -1691,29 +1695,18 @@ export function createPhone(deps: PhoneDeps) {
       };
       // A waiting PDF converts at once on a tap (the choice it waited for); a converted one asks first for
       // Claude and Codex, as before.
-      const ask = (action: DocAction) => () => {
+      const ask = (action: Exclude<DocAction, 'delete'>) => () => {
         if (!waiting && asksFirst(action)) { confirming = { id: item.id, action }; renderDocs(); }
         else void act(item, action);
       };
       for (const action of waiting ? [] : deps.readerLinkActions(item)) pill(actionLabel(action), actionLabel(action), ask(action));
       if (engines.length) actions.append(el('span', 'doc-label', tr('docConvertLabel')));
       for (const engine of engines) pill(engineShort(engine), waiting ? choiceLabel(engine) : actionLabel(engine), ask(engine));
-      head.append(trashButton(item));
-      if (!actions.children.length) return row;
-      row.append(actions);
-      return row;
+      if (actions.children.length) row.append(actions);
+      return wrap();
     }));
   }
 
-  function trashButton(item: ReaderItem) {
-    const trash = el('button', 'icon-btn doc-delete');
-    trash.type = 'button';
-    trash.innerHTML = TRASH_SVG; // static markup
-    trash.setAttribute('aria-label', actionLabel('delete'));
-    trash.title = actionLabel('delete');
-    trash.addEventListener('click', () => { sharing = null; confirming = { id: item.id, action: 'delete' }; renderDocs(); });
-    return trash;
-  }
   function shareButton(item: ReaderItem) {
     const button = el('button', 'icon-btn doc-share');
     button.type = 'button';
@@ -1841,19 +1834,18 @@ export function createPhone(deps: PhoneDeps) {
   }
 
   // The status line while the bridge works on it, and after it accepted.
-  const workingText = (action: DocAction) => action === 'delete' ? '' : action === 'refetch' ? tr('readerFetching')
+  const workingText = (action: Exclude<DocAction, 'delete'>) => action === 'refetch' ? tr('readerFetching')
     : action === 'archive' ? tr('readerSavingWayback') : tr('readerConvertingWith', pdfEngineLabel(action));
-  async function act(item: ReaderItem, action: DocAction) {
+  async function act(item: ReaderItem, action: Exclude<DocAction, 'delete'>) {
     if (docsBusy) return;
     docsBusy = true;
     confirming = null;
     const status = byId('docs-status');
     status.textContent = workingText(action);
     try {
-      if (action === 'delete') await deps.deleteDocument(item);
-      else if (action === 'refetch' || action === 'archive') await deps.linkDocument(item, action);
+      if (action === 'refetch' || action === 'archive') await deps.linkDocument(item, action);
       else await deps.convertDocument(item, action);
-      status.textContent = action === 'delete' ? tr('readerDeleted') : workingText(action);
+      status.textContent = workingText(action);
     } catch (e) { status.textContent = (e as Error).message; }
     finally { docsBusy = false; void loadDocs(); }
   }
@@ -2034,5 +2026,6 @@ export function createPhone(deps: PhoneDeps) {
   }, DOCS_POLL_MS);
 
   return { connection, load, render, retranslate, refreshLabels, refreshDocs, renderLists, showModulePage, page: () => page,
+    swipeDeleteHides: deletions.hides, commitSwipeDelete: deletions.commit,
     refreshAiChats: () => { aiChats = null; aiChatsError = ''; render(); } };
 }

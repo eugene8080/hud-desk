@@ -366,7 +366,7 @@ export const de: Record<Key, string> = {
   findNotLoaded: 'Suche: {0} · nicht auf diesen Seiten',
   findOlderMessages: 'Suche: {0} · in älteren Nachrichten',
   // The keys page, drawn in the pixel font: '# Group' headings, 'action<TAB>keys' rows.
-  keysAll: '# Bewegen\nZeile runter, hoch\tj k · ↓ ↑\nSeite vor, zurück\tSpace · Shift+Space\nSeite vor, zurück\t→ ← · PgDn PgUp\nAnfang, Ende\tCtrl+Home · Ctrl+End\nÖffnen, zurück\to Enter · u Esc\nNächstes Modul\tTab\nModule\tCtrl+1 2 3 4 5\n# E-Mail\nVerfassen\tc\nAntworten, allen\tr · a\nWeiterleiten\tf\nArchiv, löschen\te · #\nUngelesen, gelesen\tShift+U · Shift+I\nStern, rückgängig\ts · z\n# Entwürfe\nNächstes Feld\tTab\nMail prüfen\tCtrl+Enter\nAntwort prüfen\tEnter\nSenden, schließen\tEnter · Esc\n# Coding, Nachrichten und KI-Chat\nAntworten, Befehl\tr · /\nBild öffnen\tEnter\n# Bilder\nNächste Ansicht\tEnter\nAbschnitt, Bild\tWischen · j k\nNegativ\tn\n# IDE\nMenü\tCtrl+,\nSchnell öffnen\tCtrl+P\nBefehle\tCtrl+Shift+P\nZuletzt\tCtrl+E · Ctrl+Tab\nSuchen, weiter\tCtrl+F · F3\nVoriger Treffer\tShift+F3 · Shift+Enter\nInhalt durchsuchen\tCtrl+F, Enter\nNeu laden, neu\tCtrl+R · Ctrl+N\nZurück, vor\tAlt+← · Alt+→\nDiese Seite\t?',
+  keysAll: '# Bewegen\nZeile runter, hoch\tj k · ↓ ↑\nSeite vor, zurück\tSpace · Shift+Space\nSeite vor, zurück\t→ ← · PgDn PgUp\nAnfang, Ende\tCtrl+Home · Ctrl+End\nÖffnen, zurück\to Enter · u Esc\nNächstes Modul\tTab\nModule\tCtrl+1 2 3 4 5\nReader / KI-Chat löschen\tDel\n# E-Mail\nVerfassen\tc\nAntworten, allen\tr · a\nWeiterleiten\tf\nArchiv, löschen\te · # · Del\nUngelesen, gelesen\tShift+U · Shift+I\nStern, rückgängig\ts · z\n# Entwürfe\nNächstes Feld\tTab\nMail prüfen\tCtrl+Enter\nAntwort prüfen\tEnter\nSenden, schließen\tEnter · Esc\n# Coding, Nachrichten und KI-Chat\nAntworten, Befehl\tr · /\nBild öffnen\tEnter\n# Bilder\nNächste Ansicht\tEnter\nAbschnitt, Bild\tWischen · j k\nNegativ\tn\n# IDE\nMenü\tCtrl+,\nSchnell öffnen\tCtrl+P\nBefehle\tCtrl+Shift+P\nZuletzt\tCtrl+E · Ctrl+Tab\nSuchen, weiter\tCtrl+F · F3\nVoriger Treffer\tShift+F3 · Shift+Enter\nInhalt durchsuchen\tCtrl+F, Enter\nNeu laden, neu\tCtrl+R · Ctrl+N\nZurück, vor\tAlt+← · Alt+→\nDiese Seite\t?',
   imageViewFit: 'Originalbild',
   imageViewZoom: 'Zoom',
   imageViewRead: 'KI-Auslesen',
@@ -484,6 +484,9 @@ export const de: Record<Key, string> = {
   readerSendUnavailable: 'Lesezeichen-Code nicht verfügbar',
   readerEngineBrowser: 'dein Browser',
   // Delete (Yes/No, synced with the PC and the phone) and open on the glasses from the phone (2026-11-30).
+  swipeHint: 'Zum Löschen nach links wischen.',
+  swipeDeleted: '„{0}“ gelöscht.',
+  swipeUndo: 'Rückgängig',
   readerDelete: 'Löschen',
   readerDeleteQuestion: 'Dieses Dokument löschen?',
   readerDeleteYes: 'Ja, löschen',

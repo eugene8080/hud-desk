@@ -7,7 +7,7 @@ export function createRelayTransport(origin: string, { routeId, key }: RelayPair
   let cryptoKey: Promise<CryptoKey> | undefined;
   let session: Promise<string> | undefined;
 
-  async function exchange(meta: object, body: Uint8Array | undefined, signal: AbortSignal) {
+  async function exchange(meta: object, body: Uint8Array | undefined, signal: AbortSignal, keepalive = false) {
     if (!globalThis.crypto?.subtle) throw new Error('Relay pairing requires WebCrypto in the Even WebView');
     cryptoKey ??= crypto.subtle.importKey('raw',
       Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)),
@@ -22,7 +22,7 @@ export function createRelayTransport(origin: string, { routeId, key }: RelayPair
     const res = await fetch(endpoint, {
       method: 'POST', headers: { 'content-type': 'application/octet-stream' },
       body: concat(nonce, new Uint8Array(ciphertext)), signal, cache: 'no-store',
-      credentials: 'omit', redirect: 'error',
+      credentials: 'omit', redirect: 'error', keepalive,
     });
     if (!res.ok) {
       if (res.status === 401) throw new Error('Relay request refused. Check the pairing code and device clocks.');
@@ -70,10 +70,10 @@ export function createRelayTransport(origin: string, { routeId, key }: RelayPair
     return session;
   }
 
-  return async (method: 'GET' | 'POST', path: string, body?: Uint8Array, contentType?: string, timeoutMs = 0) => {
+  return async (method: 'GET' | 'POST', path: string, body?: Uint8Array, contentType?: string, timeoutMs = 0, keepalive = false) => {
     const signal = AbortSignal.timeout(timeoutMs || RPC_TIMEOUT_MS + 5000);
     let linked = getSession();
-    const request = async () => exchange({ kind: 'request', epoch: await linked, method, path, contentType }, body, signal);
+    const request = async () => exchange({ kind: 'request', epoch: await linked, method, path, contentType }, body, signal, keepalive);
     let reply = await request();
     if (reply.meta.kind === 'expired') {
       // Authenticated by the bridge and bound to our request. The bridge refused to
