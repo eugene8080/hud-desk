@@ -16,6 +16,20 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC Eugene: "Sort: Recent/Agent activity - this toggle doesn't seem to do anything? maybe it's just the
+state of my coding agents happen to be the same for both toggles?" Read-only check of the live GET /api/threads
+(counts only): capabilities.codingSort recent + activity; 52 sessions, needsYouAt on none, finishedAt on 2 (both within
+30 min), 2 working; in the Recent order the 2 working sessions are rows 0-1 and the 2 finished rows 2-3. Agent
+activity puts finished-and-unread above working, so it differs only while those two are unread on the glasses; once
+read, both orders are the same. Answer: it works; with no agent waiting for him, the agents with news are already the
+newest output. Worker keys-follow-glasses started (ctx_c3351d3827c7, Claude): Coding refresh button left of the
+chevron; Settings' middle Black screen button and its note removed; option 2 of his two ("BT typing continues full
+functionality on the G2s screen ... even if user navigates to settings on the phone app"; coordinator's ruling): a
+typing key for a draft open on the glasses switches the phone to the draft's page and lands in its box, draft keys
+work from Settings, the phone follows the keyboard's module switches; '/' in a Coding session opens a slash-command
+picker (built-in plus custom commands listed read-only by the bridge, only where the send path runs a slash
+command). NOT done: the build (worker).
+
 2026-12-03 UTC 1.0.162 release checks: npm test after the release edits failed twice in bridge tests the merge did
 not touch, then passed: run 1 tests/self-host.test.mjs (EPERM on the rename of a temp config.local.json, a Windows file
 lock), run 2 tests/ai-chat.test.mjs 'AI Chat read marks' (condition not met in 15 s); each file passed alone (2/2,

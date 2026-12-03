@@ -85,7 +85,9 @@ Updated 2026-12-03 UTC from the newest worklog entries:
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
   npm run bridge:restart or Eugene's desktop shortcut (each restart still needs his approval).
-- No worker running. 1.0.162 (bottom bar, folding cards, reconnect banner) waits on Eugene's phone test. 1.0.161's
+- Worker running: keys-follow-glasses (ctx_c3351d3827c7: the keyboard types into the glasses' draft whatever the
+  phone shows, '/' slash-command picker in Coding, refresh button, Settings Black screen button removed).
+  1.0.162 (bottom bar, folding cards, reconnect banner) waits on Eugene's phone test. 1.0.161's
   bridge part (content search) is live (restarted 2026-12-03); waits on Eugene's G2 check. 1.0.160: wake lock works on his
   phone, Black screen works; screen-timeout case not yet tested. 1.0.159's bridge part is live (restarted 2026-12-02). Waiting on Eugene: the Calendar API in project
   hud-desk, then the move of his mail sign-in from hermes-agent to hud-desk (worklog 2026-12-02) and npm run
