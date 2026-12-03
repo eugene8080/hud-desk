@@ -16,6 +16,14 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-02 UTC bridge restarted for 1.0.159 with Eugene's approval: supervisor 42996, server 37040, whisper 37028
+--vad; loopback healthz 200 after 9.2 s (1.6 s before), tailnet 200; capabilities.aiCalendar present; GET
+/api/ai/calendar 200: accounts work and personal, 0 calendars, canAdd false (not connected yet); mail ok, ok; one
+whisper-server; no crash lines. Mail's OAuth client is Eugene's own installed client (its project is named in
+CLAUDE.local.md terms only: his Hermes Google Cloud project). Worktree ai-calendar retired (branch never pushed).
+NOT done (Eugene): enable the Google Calendar API in that project, then npm run calendar:connect -- --account work
+and -- --account personal; a real calendar question and event on the G2.
+
 2026-12-02 UTC beta 1.0.159: worker ai-calendar (fb3c688, 0fb28e8, dd20caa, 222cea8, f0105d5 = main a0f61e1 merged
 in by the worker; merged 7320d9c; ctx_a5b6b42a703a). bridge/calendar.mjs: Google Calendar API v3, allowlist of three
 requests (GET users/me/calendarList, GET calendars/<id>/events, POST calendars/<id>/events with a body the bridge
