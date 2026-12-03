@@ -16,7 +16,7 @@ import {
   type EvenAppBridge,
   type EvenHubEvent,
 } from '@evenrealities/even_hub_sdk';
-import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type AiDetail, type AiEngineId, type AiEvent, type AiItem, type AiSummary, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type ReaderShareSource, type Thread, type Usage, type Workspace } from './api';
+import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type AiDetail, type AiEngineId, type AiEvent, type AiItem, type AiSummary, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type ReaderShareSource, type SearchPage, type Thread, type Usage, type Workspace } from './api';
 import { parseCode, parseOrigin, resolveBase, type Pairing } from './pairing';
 import { aiColumns, aiContinue, aiEngineRows, aiError, aiStatusModel, aiTitle, aiTranscript, aiTurnFailure } from './ai-chat';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
@@ -42,9 +42,11 @@ import officeScene from './scenes/office.svg';
 import cafeScene from './scenes/cafe.svg';
 import streetScene from './scenes/street.svg';
 import { syncPickRows } from './pick-rows';
-import { FINE_FONTS, FINE_TILES, fineMenuLabel, fineLabel, compareSampleStart, NATIVE_SIZE, fitMarkdownTables, pixelTableFit, nativeTableFit, type TableFit, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, fineListLayout, fineListBase, fineListTiles, type FineList, type UsagePage, inkByte, nativeTextColor, parseInk, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
+import { FINE_FONTS, FINE_TILES, fineMenuLabel, fineLabel, compareSampleStart, NATIVE_SIZE, fitMarkdownTables, pixelTableFit, nativeTableFit, type TableFit, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, type FindMark, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, fineListLayout, fineListBase, fineListTiles, type FineList, type UsagePage, inkByte, nativeTextColor, parseInk, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
 import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, moduleLabel, rangeLabel, offeredModules, nextModule, MENU_HEAD, MENU_COUNT, MENU_LEFT, MENU_RIGHT, MENU_CURSOR, MENU_DOTS, sessionAgentLabel, sessionAgentFit, originAgentLabel, menuNativeText, menuCursorText, nativeRight, glassWidth, compactSessionTitle, compactRow, type GlassModule, type ModulePosition, type SessionColumns } from './session-list';
 import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './coding-read';
+import { fitFindLabel, findStep, isHit, rowText, type FindPage, type FindResult, type FindRow } from './list-find';
+import { MAX_QUERY_CHARS, markMatches, matchesWords, matchRanges, queryWords } from './text-match.mjs';
 import { Mail, mailColumns, imageNumbers, MAIL_ACCOUNTS_KEY, MAIL_LABELS_KEY, type ReaderContent, type ReaderPdf, type ReaderSource } from './mail';
 import { Chat, ChatReader, chatColumns, CHAT_NETWORKS_KEY, CHAT_TRANSLATE_KEY, withSelfTitles } from './chat';
 import { CHAT_SORTS, CHAT_SORT_KEY, CODING_SORTS, CODING_SORT_KEY, chatSortOffered, codingOrder, codingSortOffered, nextSort, parseCodingSort, sortMenuLabel, sortToggleRow, type ChatSort, type CodingSort } from './sort';
@@ -86,8 +88,14 @@ const TEXT_BYTES = 999;
 const POLL_MS = 1000;
 
 type Screen =
-  | { kind: 'list'; title: string; items: string[]; module?: GlassModule; pickHead?: string; workspacePicker?: boolean; mailPicker?: { page: number; search: string }; chatPicker?: { page: number; networks: string[] }; agentPicker?: boolean; textPicker?: boolean; headings?: number[]; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; compat?: boolean; columns?: SessionColumns[]; count?: string; unread?: number; firstItem?: number; mailItems?: MailThread[]; rowKeys?: (string | undefined)[]; selected?: number; paintedSelection?: number; menuFrame?: number; paintedCursor?: string; cursorWriting?: boolean; paging?: boolean; fine?: FineFont; tiles?: number[][]; fineBase?: { key: string; pixels: Uint8ClampedArray }; toast?: string; nativeOnly?: boolean; onPreviousPage?: () => unknown; onNextPage?: () => unknown; onPick: (i: number) => void; onBack?: () => void; onHold?: () => void; keepRow?: number }
-  | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; sharePage?: SharePage; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; onClick?: () => void; onBack?: () => void; };
+  | { kind: 'list'; title: string; items: string[]; module?: GlassModule; pickHead?: string; workspacePicker?: boolean; mailPicker?: { page: number; search: string }; chatPicker?: { page: number; networks: string[] }; agentPicker?: boolean; textPicker?: boolean; headings?: number[]; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; compat?: boolean; columns?: SessionColumns[]; count?: string; unread?: number; firstItem?: number; mailItems?: MailThread[]; rowKeys?: (string | undefined)[]; selected?: number; paintedSelection?: number; menuFrame?: number; paintedCursor?: string; cursorWriting?: boolean; paging?: boolean; fine?: FineFont; tiles?: number[][]; fineBase?: { key: string; pixels: Uint8ClampedArray }; toast?: string; nativeOnly?: boolean; onPreviousPage?: () => unknown; onNextPage?: () => unknown; onPick: (i: number) => void; onBack?: () => void; onHold?: () => void; keepRow?: number;
+      // Find in the list (2026-12-02): find = row 0's right label while Ctrl+F is on (else the range); itemCount = the
+      // module's own rows on this page (from firstItem). statusRow: a results list's last row, the snippet of the row
+      // under the cursor (paintedStatus: the native body text last written with it).
+      find?: string; findQueued?: boolean; itemCount?: number; statusRow?: (selected: number) => string; paintedStatus?: string }
+  | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; sharePage?: SharePage; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; onClick?: () => void; onBack?: () => void;
+      // Find marks (2026-12-02): the query's words while Find is on in this reader; pagesMarks: the words the pages were cut with.
+      findMarks?: string[]; pagesMarks?: string; };
 
 let bridge: EvenAppBridge;
 let current: Screen | null = null;
@@ -426,8 +434,13 @@ let readerExport = false;
 // The bridge sorts the chat list (2026-12-02; capabilities.chatSort): kept here, as the capabilities
 // arrive before the Chat object is made at start.
 let chatSortBridge = false;
-function applyCapabilities(capabilities: { ai?: AiEngineId[]; aiCalendar?: boolean; chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean } | null) {
+// Content search (2026-12-02; capabilities.search): the modules whose content Enter on a list's Ctrl+F query
+// searches. An older bridge sends none: Enter then says to update the bridge, and the list's own find works.
+let searchModules = new Set<GlassModule>();
+function applyCapabilities(capabilities: { ai?: AiEngineId[]; aiCalendar?: boolean; chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; search?: unknown } | null) {
   if (capabilities) applyAiEngines(capabilities.ai);
+  if (capabilities) searchModules = new Set((Array.isArray(capabilities.search) ? capabilities.search : [])
+    .filter((id): id is GlassModule => ['coding', 'email', 'chat', 'reader', 'ai'].includes(id)));
   // Google Calendar in AI Chat (2026-12-02): the phone's Calendars card and the chat's Calendar switch.
   if (capabilities && (capabilities.aiCalendar === true) !== aiCalendarOffered) { aiCalendarOffered = capabilities.aiCalendar === true; phone?.render(); }
   if (capabilities) {
@@ -473,9 +486,18 @@ function applyCapabilities(capabilities: { ai?: AiEngineId[]; aiCalendar?: boole
 }
 let chatTranslateWrites = Promise.resolve();
 
+// Find marks in native text (2026-12-02): the glasses' firmware font cannot style text, so a match stands between
+// two marker characters, '▷match◁'. Chosen in the official simulator's native font (it draws them; it drew nothing
+// for ⟦⟧ ⟨⟩ ❮❯ ⌜⌝ ⁅⁆), not [ ] (common in code and chat), and rare in code and chat. The reader's pages are cut
+// from the text WITH the markers, so wrapping and page numbers stay right. Pixel fonts box the match instead
+// (fine-text.ts drawFindMarks) and keep their layout.
+const FIND_OPEN = '▷', FIND_CLOSE = '◁';
+const marksKey = (s: TextScreen) => s.findMarks?.length && !s.fine ? s.findMarks.join('\u0000') : '';
 function readerLayout(s: TextScreen) {
-  if (s.pageText === s.text && s.pages && s.pagesFine === s.fine) return s.pages;
+  if (s.pageText === s.text && s.pages && s.pagesFine === s.fine && (s.pagesMarks ?? '') === marksKey(s)) return s.pages;
   s.pagesFine = s.fine;
+  s.pagesMarks = marksKey(s);
+  const marked = (text: string) => s.pagesMarks ? markMatches(text, s.findMarks!, FIND_OPEN, FIND_CLOSE) : text;
   const chatScreen = s.reader instanceof ChatReader;
   const aiScreen = !!s.reader?.coding && isAiHandle(s.reader.coding.handle);
   let paginate: (text: string, startLine?: number, fromEnd?: boolean) => ReaderPage[];
@@ -501,7 +523,7 @@ function readerLayout(s: TextScreen) {
   // the page is fitted to it, in every module, font and in native text (fine-text.ts
   // fitMarkdownTables). Chat had no table alignment before; the fitting keeps the text's line count,
   // so Chat's voice-note and PDF line indexes still hold.
-  const transform = (text: string) => fitMarkdownTables(text, tables);
+  const transform = (text: string) => fitMarkdownTables(marked(text), tables);
   if (s.reader instanceof DocReader) {
     // A Reader document (2026-11-30): the whole text, page after page from the top, in the current
     // font (its Markdown tables aligned or fitted, as Email's). It has no turns: a line starting
@@ -721,6 +743,13 @@ async function inputHint() {
 }
 
 async function show(s: Screen, reloadText = false) {
+  // Find in a list (2026-12-02) ends when anything but its module's list is shown (an opened item, another
+  // module, a menu); its query stays for F3.
+  if (listFinding && !(s.kind === 'list' && s.module === listFinding.module && !s.pickHead)) {
+    clearTimeout(listFinding.timer);
+    if (listFinding.query.trim()) lastFind = listFinding.query.trim();
+    listFinding = null;
+  }
   clearInterval(poll);
   clearInterval(statusAnimation);
   clearInterval(menuAnimation);
@@ -757,11 +786,11 @@ async function show(s: Screen, reloadText = false) {
           containerTotalNum: alignedList(s) ? 6 : 2,
           ...menu,
           textObject: alignedList(s) ? [
-            new TextContainerProperty({ ...HEAD, ...MENU_HEAD, content: s.pickHead ?? rowZeroHeading(s.count), isEventCapture: 0, paddingLength: 0, zOrderIndex: 1 }),
-            new TextContainerProperty({ ...MENU_COUNT, content: nativeRight(s.count ?? '', MENU_COUNT.width), isEventCapture: 0, paddingLength: 0, zOrderIndex: 2 }),
+            new TextContainerProperty({ ...HEAD, ...MENU_HEAD, content: s.pickHead ?? rowZeroText(s), isEventCapture: 0, paddingLength: 0, zOrderIndex: 1 }),
+            new TextContainerProperty({ ...MENU_COUNT, content: nativeRight(rightLabel(s), MENU_COUNT.width), isEventCapture: 0, paddingLength: 0, zOrderIndex: 2 }),
             new TextContainerProperty({ containerID: 5, containerName: 'menu-input', xPosition: 0, yPosition: 0, width: 576, height: 288, content: ' ', isEventCapture: 1, paddingLength: 0, zOrderIndex: 0 }),
             new TextContainerProperty({ ...MENU_CURSOR, content: menuCursorText(s.columns!, s.selected || 0), isEventCapture: 0, paddingLength: 0, zOrderIndex: 3 }),
-            new TextContainerProperty({ ...MENU_LEFT, content: menuNativeText(s.columns!), isEventCapture: 0, paddingLength: 0, zOrderIndex: 4 }),
+            new TextContainerProperty({ ...MENU_LEFT, content: s.paintedStatus = menuNativeText(shownColumns(s)), isEventCapture: 0, paddingLength: 0, zOrderIndex: 4 }),
             new TextContainerProperty({ containerID: 6, containerName: 'menu-right', ...MENU_RIGHT, yPosition: 28, height: 260, content: s.columns!.map(r => nativeRight(r.right, MENU_RIGHT.width)).join('\n'), isEventCapture: 0, paddingLength: 0, zOrderIndex: 5 }),
           ] : [head],
           ...(alignedList(s) ? {} : { listObject: [
@@ -884,7 +913,8 @@ async function paintFine(s: TextScreen, page: number, snapshot = s): Promise<boo
     : s.imageView ? imageViewTiles(s.imageView)
     : s.comparison === 'fonts' ? renderFontComparison(inkLevel, (s.compareSelected ?? 0) - 1, true, compareSampleX(), compareLabelX(), FINE_NATIVE_ROW.xPosition)
     : s.comparison === 'backgrounds' ? renderBackgroundComparison(s.fine!, inkLevel, turnHalo, s.compareSelected)
-    : renderFineScreen(readerLayout(snapshot)[page], s.fine!, fineStatus(snapshot, page), inkLevel, backgroundFor(snapshot), turnHalo);
+    : renderFineScreen(readerLayout(snapshot)[page], s.fine!, fineStatus(snapshot, page), inkLevel, backgroundFor(snapshot), turnHalo,
+      pageFindMarks(readerLayout(snapshot)[page]?.text ?? '', snapshot.findMarks));
   let sent = 0;
   for (let i = 0; i < tiles.length; i++) {
     if (current !== s) return false;
@@ -1384,14 +1414,25 @@ const moduleUnread: Partial<Record<GlassModule, number>> = {};
 // (button, centred version; the version is left out when the row is too full).
 const rowZeroButton = (module: GlassModule = activeModule) => moduleButton(moduleLabel(module), moduleUnread[module]);
 const rowZeroHeading = (right = '') => moduleHeading(moduleLabel(activeModule), undefined, moduleUnread[activeModule], right);
+// Row 0's right label: the Find query while Ctrl+F is on in the list (2026-12-02), else the page's range.
+const rightLabel = (s: SessionMenuScreen) => s.find ?? s.count ?? '';
+// Row 0's native text left of that label: the button and the centred version; while Find is on the button only, so a
+// long label ('Find: survey| · wrapped') never runs into the version (2026-12-02, simulator render).
+const rowZeroText = (s: SessionMenuScreen) => s.find !== undefined ? rowZeroButton() : rowZeroHeading(rightLabel(s));
+// The rows a list draws: a results list's last row is its status row, the snippet of the row under the cursor.
+function shownColumns(s: SessionMenuScreen): SessionColumns[] {
+  const columns = s.columns ?? [];
+  if (!s.statusRow || !columns.length) return columns;
+  return [...columns.slice(0, -1), { marker: '', title: s.statusRow(s.selected ?? 0), right: '' }];
+}
 
 // ---- Lists in the list font (2026-11-30) ----
 // What a pixel-font list shows: row 0 and the rows of a module list, or a picker's rows.
 function fineListModel(s: SessionMenuScreen): FineList {
   if (s.module || s.pickHead) return {
-    head: { button: s.pickHead ?? rowZeroButton(), title: s.pickHead ? '' : sessionHeading(), count: s.toast ?? s.count ?? '' },
+    head: { button: s.pickHead ?? rowZeroButton(), title: s.pickHead || s.find !== undefined ? '' : sessionHeading(), count: s.toast ?? rightLabel(s) },
     // columns[i] is screen row i + 1 (row 0 is the head); headings index screen rows.
-    rows: (s.columns ?? []).map((row, i) => ({ ...row, heading: !!s.headings?.includes(i + 1) })),
+    rows: shownColumns(s).map((row, i) => ({ ...row, heading: !!s.headings?.includes(i + 1) })),
   };
   return { items: true, rows: s.items.map((title, i) => ({ title, heading: !!s.headings?.includes(i) })) };
 }
@@ -1414,7 +1455,7 @@ function paintFineList(s: SessionMenuScreen): Promise<number> {
     if (current !== s || !s.fine) return 0;
     const t0 = Date.now();
     // What a swipe, a dot step, a toast or a module switch on row 0 changes.
-    const state = () => `${s.selected ?? 0}|${s.menuFrame ?? 0}|${s.toast ?? ''}|${activeModule}`;
+    const state = () => `${s.selected ?? 0}|${s.menuFrame ?? 0}|${s.toast ?? ''}|${s.find ?? ''}|${activeModule}`;
     let drawn = state();
     let tiles = fineListScreenTiles(s);
     // The cursor's tile first: the left tile of the half its row is in (no row crosses y 144).
@@ -1472,9 +1513,11 @@ function compatibilityText(screen: SessionMenuScreen, selected = screen.selected
   // Section headings sit flush left without a cursor column.
   return screen.items.map((item, i) => {
     if ((screen.module || screen.pickHead) && i === 0) {
-      const left = screen.pickHead ? `  ${screen.pickHead}` : `${i === selected ? '>' : ' '} ${rowZeroHeading(screen.count)}`;
-      return left + nativeRight(screen.count ?? '', 576 - glassWidth(left));
+      const left = screen.pickHead ? `  ${screen.pickHead}` : `${i === selected ? '>' : ' '} ${rowZeroText(screen)}`;
+      return left + nativeRight(rightLabel(screen), 576 - glassWidth(left));
     }
+    // A results list's status row: the snippet of the row under the cursor (2026-12-02).
+    if (screen.statusRow && i === screen.items.length - 1) return `  ${clipBytes(screen.statusRow(selected), 46)}`;
     return screen.headings?.includes(i) ? clipBytes(item, 48) : `${i === selected ? '>' : ' '} ${clipBytes(item, 48)}`;
   }).join('\n');
 }
@@ -1541,14 +1584,22 @@ async function updateSessionCursor(screen: SessionMenuScreen) {
     // Coalesce rapid swipes to the newest position instead of queuing redraws.
     while (current === screen) {
       const content = screen.compat ? compatibilityText(screen) : menuCursorText(screen.columns!, screen.selected || 0, screen.menuFrame || 0);
-      if (screen.compat ? screen.paintedSelection === screen.selected : screen.paintedCursor === content) break;
+      // A results list (2026-12-02): its status row (in the body's text) follows the cursor, after the cursor.
+      const status = screen.statusRow && !screen.compat ? menuNativeText(shownColumns(screen)) : undefined;
+      if (screen.compat ? screen.paintedSelection === screen.selected : screen.paintedCursor === content && (status === undefined || screen.paintedStatus === status)) break;
       const selected = screen.selected || 0;
-      const accepted = await bridge.textContainerUpgrade(new TextContainerUpgrade(screen.compat
-        ? { containerID: BODY.containerID, containerName: BODY.containerName, content: compatibilityText(screen, selected) }
-        : { containerID: MENU_CURSOR.containerID, containerName: MENU_CURSOR.containerName, content }));
-      if (!accepted) throw new Error('Session menu text update rejected');
-      screen.paintedSelection = selected;
-      screen.paintedCursor = content;
+      if (screen.compat || screen.paintedCursor !== content) {
+        const accepted = await bridge.textContainerUpgrade(new TextContainerUpgrade(screen.compat
+          ? { containerID: BODY.containerID, containerName: BODY.containerName, content: compatibilityText(screen, selected) }
+          : { containerID: MENU_CURSOR.containerID, containerName: MENU_CURSOR.containerName, content }));
+        if (!accepted) throw new Error('Session menu text update rejected');
+        screen.paintedSelection = selected;
+        screen.paintedCursor = content;
+      }
+      if (status !== undefined && screen.paintedStatus !== status && current === screen) {
+        if (!await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: MENU_LEFT.containerID, containerName: MENU_LEFT.containerName, content: status }))) throw new Error('Session menu text update rejected');
+        screen.paintedStatus = status;
+      }
     }
   } catch (e) { diag((e as Error).message); }
   finally { screen.cursorWriting = false; }
@@ -1586,7 +1637,7 @@ function paintModuleHeading(screen: SessionMenuScreen, revision: number) {
     if (current !== screen || revision !== moduleRevision) return;
     const container = screen.compat ? BODY : HEAD;
     await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: container.containerID, containerName: container.containerName,
-      content: screen.compat ? compatibilityText(screen) : rowZeroHeading(screen.count) }));
+      content: screen.compat ? compatibilityText(screen) : rowZeroText(screen) }));
   }).catch(e => diag((e as Error).message));
 }
 
@@ -1695,6 +1746,8 @@ async function showModuleList(module: GlassModule, page: number, selected: numbe
   const index = screen.keepRow ?? mounted?.selected ?? selected;
   const cursor = index < 0 ? items.length - 1 : Math.min(index, items.length - 1);
   const list: SessionMenuScreen = { ...screen, kind: 'list', title: sessionHeading(), module, items, selected: cursor, paintedSelection: cursor,
+    // Find (2026-12-02): its label stays in row 0's right column on every page Find shows.
+    find: listFinding?.module === module ? listFindLabel(listFinding, listText === 'native' ? undefined : listText) : undefined,
     // Every module list's long-press menu ends with the menu font (2026-11-30).
     menuActions: [...(screen.menuActions ?? []), listFontAction()],
     onPick: (i) => { if (i === 0) cycleModule(list); else if (!modulePending) screen.onPick(i - 1); } };
@@ -1770,10 +1823,10 @@ function refreshModuleRows(mounted: SessionMenuScreen, fresh: SessionMenuScreen,
 function moduleRowText(list: SessionMenuScreen): [number, string, string][] {
   if (list.compat) return [[BODY.containerID, BODY.containerName, compatibilityText(list)]];
   return [
-    [HEAD.containerID, HEAD.containerName, rowZeroHeading(list.count)],
+    [HEAD.containerID, HEAD.containerName, rowZeroText(list)],
     [MENU_LEFT.containerID, MENU_LEFT.containerName, menuNativeText(list.columns!)],
     [6, 'menu-right', list.columns!.map(row => nativeRight(row.right, MENU_RIGHT.width)).join('\n')],
-    [MENU_COUNT.containerID, MENU_COUNT.containerName, nativeRight(list.count ?? '', MENU_COUNT.width)],
+    [MENU_COUNT.containerID, MENU_COUNT.containerName, nativeRight(rightLabel(list), MENU_COUNT.width)],
     [MENU_CURSOR.containerID, MENU_CURSOR.containerName, menuCursorText(list.columns!, list.selected ?? 0, list.menuFrame)],
   ];
 }
@@ -1809,8 +1862,7 @@ function home(askedPage?: number, askedRow?: number, mounted?: SessionMenuScreen
     const selection = activeWorkspaces();
     // The order (2026-12-02): Recent = the bridge's; Agent activity after the read marks above are set, so
     // a finished session just read here leaves the 'finished' class.
-    const threads = codingOrder(codingThreads(allThreads, viewOrigin, viewProvider, selection), codingSortNow(),
-      t => readMarker(t, codingSeen) === '/');
+    const threads = codingListOf(allThreads);
     for (const t of allThreads) if (t.workspaceId) workspaceNames.set(t.workspaceId, (t.agent === 'hermes' ? t.workspaceLabel : t.workspaceName) || t.workspaceLabel || t.workspaceName || tr('workspaceFallback'));
     const workspaceFilter = workspaceSummary(selection, workspaceNames);
     // Native: nine rows under row 0, two filters plus seven sessions. A pixel font: as many as it fits.
@@ -1830,9 +1882,7 @@ function home(askedPage?: number, askedRow?: number, mounted?: SessionMenuScreen
     ];
     const columns = actions.map((a, i): SessionColumns => {
       const t = i >= 2 ? visible[i - 2] : undefined;
-      // '[repo/worktree/Agent]' fitted for native text; rightFit lets a pixel font fit it in its own widths.
-      if (t) return { marker: readMarker(t, codingSeen), title: compactSessionTitle(t.title, t.handle), right: sessionAgentLabel(t.workspaceName || '', t.agent, t.worktreeName),
-        rightFit: sessionAgentFit(t.workspaceName || '', t.agent, t.worktreeName), busy: t.state === 'busy', handle: t.handle };
+      if (t) return codingColumns(t);
       return i === 0 ? { marker: '*', title: tr('filterAgent'), right: providerFilterLabel() }
         : i === 1 ? { marker: '*', title: tr('filterWorkspace'), right: `[${workspaceFilter}]` } : { marker: '', title: a.label, right: '' };
     });
@@ -1840,7 +1890,7 @@ function home(askedPage?: number, askedRow?: number, mounted?: SessionMenuScreen
     // page's sessions of the list. Both count only the sessions the list shows: the Sessions setting
     // (All, Orca Panes, Unattached), then the agent and workspace filters (codingThreads).
     const content: ModuleListContent = { columns, count: rangeLabel(start, visible.length, threads.length),
-      unread: codingUnread(threads), firstItem: 2, rowKeys: [undefined, undefined, ...visible.map(t => t.handle)],
+      unread: codingUnread(threads), firstItem: 2, itemCount: visible.length, rowKeys: [undefined, undefined, ...visible.map(t => t.handle)],
       onPreviousPage: page > 0 ? () => home(page - 1, -1) : undefined,
       onNextPage: page + 1 < pageCount ? () => home(page + 1, 1) : undefined,
       menuActions: [
@@ -1862,6 +1912,14 @@ function home(askedPage?: number, askedRow?: number, mounted?: SessionMenuScreen
 }
 // The Coding list's long-press menu row for its order (2026-12-02).
 const CODING_SORT_MENU_ID = 1005;
+// The sessions the Coding list shows, in its order: the Sessions setting, the agent and workspace filters, then
+// Recent or Agent activity. home() reads it, and so do Find and Search (2026-12-02).
+const codingListOf = (allThreads: Thread[]) => codingOrder(codingThreads(allThreads, viewOrigin, viewProvider, activeWorkspaces()),
+  codingSortNow(), t => readMarker(t, codingSeen) === '/');
+// A session's row: '[repo/worktree/Agent]' fitted for native text; rightFit lets a pixel font fit it in its own widths.
+const codingColumns = (t: Thread): SessionColumns => ({ marker: readMarker(t, codingSeen), title: compactSessionTitle(t.title, t.handle),
+  right: sessionAgentLabel(t.workspaceName || '', t.agent, t.worktreeName), rightFit: sessionAgentFit(t.workspaceName || '', t.agent, t.worktreeName),
+  busy: t.state === 'busy', handle: t.handle });
 
 // A cold bridge can answer before collecting all rows. Read the same page again in place.
 const LIST_RETRY_MS = 1500, LIST_RETRIES = 10;
@@ -1914,7 +1972,7 @@ function mailListContent(result: MailListResult, page: number, loadingRow: boole
   // last mail.windowDays days the filter holds (the bridge's total; '56+' while it still loads).
   return { columns, count: rangeLabel(page * result.size, result.items.length, result.total, result.totalExact ?? true),
     stride: { size: result.size, limit: result.sizeLimit, first: 1 + lead.length },
-    unread: result.unread, firstItem: lead.length, mailItems: result.items,
+    unread: result.unread, firstItem: lead.length, itemCount: result.items.length, mailItems: result.items,
     rowKeys: [...lead.map(() => undefined), ...result.items.map(item => `${item.account}:${item.id}`)],
     items: columns.map(row => `${row.marker || ' '} ${row.title} ${row.right}`),
     onPreviousPage: page > 0 ? () => mailHome(page - 1, -1) : undefined,
@@ -2054,7 +2112,7 @@ async function chatHome(page = positions.chat.page, selected = positions.chat.cu
     // Row 0 (2026-11-30): '[Messaging {3}]' and '1-8 of 56', the chats of the network filter ('56+' while the
     // bridge is still reading Beeper's chat list).
     const shown = await showModuleList('chat', page, selected, { columns, stride, count: rangeLabel(page * stride.size, result.items.length, result.total, result.totalExact ?? true),
-      unread: result.unread, firstItem: 1, rowKeys: [undefined, ...result.items.map(item => item.id)],
+      unread: result.unread, firstItem: 1, itemCount: result.items.length, rowKeys: [undefined, ...result.items.map(item => item.id)],
       // compactRow: the compact menu shortens the title and keeps '{N}' and [time|network].
       items: columns.map(compactRow),
       onPreviousPage: page > 0 ? () => chatHome(page - 1, -1) : undefined,
@@ -2246,7 +2304,7 @@ async function aiHome(page = positions.ai.page, selected = positions.ai.cursor, 
     // Row 0 (2026-12-02): '[AI Chat {1}]', the chats with a reply not yet opened (bridges after 1.0.156).
     const shown = await showModuleList('ai', page, selected, {
       items: columns.map(compactRow), columns, stride, unread: result.unread,
-      count: rangeLabel(page * stride.size, rows.length, result.total), firstItem: aiFirstRow - 1,
+      count: rangeLabel(page * stride.size, rows.length, result.total), firstItem: aiFirstRow - 1, itemCount: rows.length,
       onPreviousPage: page > 0 ? () => aiHome(page - 1, -1) : undefined,
       onNextPage: result.hasMore ? () => aiHome(page + 1, aiFirstRow) : undefined,
       menuActions: [refresh,
@@ -2591,7 +2649,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
     // Row 0 (2026-11-30): '[Reader {2}]' (documents never opened) and '1-8 of 12'.
     const stride = bridgeStride(result.size, readerFirstRow);
     const shown = await showModuleList('reader', page, selected, { columns, stride, count: rangeLabel(page * stride.size, items.length, result.total),
-      unread: result.unread, firstItem: 0,
+      unread: result.unread, firstItem: 0, itemCount: items.length,
       // compactRow: the compact menu shortens the title and keeps [kind|when].
       items: columns.map(compactRow), headings: items.length ? undefined : [1],
       onPreviousPage: page > 0 ? () => readerHome(page - 1, -1) : undefined,
@@ -3476,7 +3534,8 @@ function workspaceOptions(page = 0, selected = WORKSPACE_DONE_ROW) {
   }, () => { void leavePage('workspaces', home); });
 }
 
-function thread(t: Thread, note = '') {
+// back (2026-12-02): where Back goes (the Coding list; a search's results list).
+function thread(t: Thread, note = '', back: () => unknown = home) {
   visit({ key: `coding:${t.handle}`, label: t.title, module: 'coding', open: () => thread(t) }, true);
   const load = async () => {
     const snapshot = await api.thread(t.handle);
@@ -3495,12 +3554,12 @@ function thread(t: Thread, note = '') {
     hold: () => { if (!t.readOnly) void record({ thread: t }, true); },
     image: (n: number, request?: ImageRequest) => api.historyImage(t.handle, n, request) };
   return guard(t.title, async () => {
-    const screen = await openReader(source, home, () => {
+    const screen = await openReader(source, () => { void back(); }, () => {
       if (current?.kind === 'text' && current.choiceMenu) void replies(t);
       else openPageImage(current);
     });
     if (screen && current === screen) { selectThread(t); setCodingSeen(markSeen(t, codingSeen)); }
-  }, home);
+  }, () => { void back(); });
 }
 
 async function openReader<T extends ReaderContent>(source: ReaderSource<T> & { coding?: Thread }, onBack: () => void, onClick?: () => void) {
@@ -3854,7 +3913,7 @@ function listToast(text: string) {
     }).catch(e => diag((e as Error).message));
   };
   write(text);
-  listToastTimer = setTimeout(() => write(list.count ?? ''), 4000);
+  listToastTimer = setTimeout(() => write(rightLabel(list)), 4000);
 }
 
 // Gmail's z: undo the last archive, delete or mark-unread for a minute afterwards.
@@ -4068,6 +4127,8 @@ function commandItems(origin: Screen): FinderItem[] {
     { label: tr('mailFilter'), run: up => { enterPage('mailLabels', up); return mailLabels(0, 0, true); } });
   if (activeModule === 'chat') items.push({ label: tr('mailFilter'), run: up => { networksReturn = null; enterPage('chatNetworks', up); return chatNetworks(); } });
   if (reader) items.push({ label: tr('commandFind'), run: after(() => startFind()) });
+  // A module list (2026-12-02): Find in the list; Enter in it searches the content.
+  else if (origin.kind === 'list' && origin.module) items.push({ label: tr('commandFind'), run: after(() => startListFind()) });
   items.push({ label: tr('keysTitle'), run: up => showKeys(up) });
   return items;
 }
@@ -4113,7 +4174,8 @@ function startFind() {
 }
 function findType(ev: KeyboardEvent): boolean {
   const f = finding!;
-  if (ev.key === 'Escape') { finding = null; void writePanel(f.screen.activityLabel ?? ' ', () => current === f.screen); return true; }
+  // Esc ends Find: the marks go with it (the place is kept).
+  if (ev.key === 'Escape') { finding = null; setFindMarks(f.screen, undefined); void writePanel(f.screen.activityLabel ?? ' ', () => current === f.screen); return true; }
   if (ev.key === 'Enter') { findNext(f.screen, f.query, ev.shiftKey ? -1 : 1); return true; }
   if (ev.key === 'Backspace') f.query = f.query.slice(0, -1);
   else if (ev.key.length === 1) f.query += ev.key;
@@ -4121,21 +4183,403 @@ function findType(ev: KeyboardEvent): boolean {
   void writePanel(statusNote(tr('findPrompt', `${f.query}|`)), () => current === f.screen);
   return true;
 }
+// The match rule is the list's and the bridge's (text-match.mjs, 2026-12-02): every word, case and accents
+// ignored, so a page found by a content search is found here again.
 function findNext(s: TextScreen, query: string, step: number) {
-  const q = query.trim().toLowerCase();
-  if (!q) return;
-  lastFind = q;
+  const words = queryWords(query);
+  if (!words.length) return;
+  lastFind = query.trim();
+  // The marks first: in native text they change the pages (setFindMarks keeps the place).
+  setFindMarks(s, words);
   const pages = readerLayout(s);
   const offset = s.pageTarget ?? s.offset ?? 0;
   for (let k = 1; k <= pages.length; k++) {
     const i = ((offset + step * k) % pages.length + pages.length) % pages.length;
-    if (pages[i].text.toLowerCase().includes(q)) {
+    if (matchesWords(pages[i].text, words)) {
       if (i !== offset) flipReader(s, i - offset);
       void writePanel(statusNote(tr('findFound', query.trim(), i + 1, pages.length)), () => current === s);
       return;
     }
   }
   void writePanel(statusNote(tr('findNone', query.trim())), () => current === s);
+}
+
+// Find marks on or off (2026-12-02; words undefined: off). Native text is cut into pages again with the markers, so
+// the reader stays on the same text: the page holding the first character (not counting markers) of the page it
+// showed. Then the page is drawn again (a pixel font: the boxes; native: the markers and the page counter).
+const unmarkedChars = (text: string) => text.replace(/[\s▷◁]/gu, '').length;
+function setFindMarks(s: TextScreen, words: string[] | undefined) {
+  const next = words?.length ? words : undefined;
+  if ((s.findMarks?.join('\u0000') ?? '') === (next?.join('\u0000') ?? '')) return;
+  const before = readerLayout(s);
+  const offset = s.pageTarget ?? s.offset ?? 0;
+  const count = before.slice(0, offset).reduce((sum, page) => sum + unmarkedChars(page.text), 0);
+  s.findMarks = next;
+  const after = readerLayout(s);
+  if (after !== before) {
+    let seen = 0, target = after.length - 1;
+    for (let i = 0; i < after.length; i++) { seen += unmarkedChars(after[i].text); if (count < seen) { target = i; break; } }
+    s.offset = target;
+    s.pageTarget = undefined;
+  }
+  repaintReaderPage(s);
+}
+// The page on screen drawn again in place (its text or tiles and the status row).
+function repaintReaderPage(s: TextScreen) {
+  const write = readerWrites.then(async () => {
+    if (current !== s || s.voice) return;
+    if (s.fine) await paintFine(s, s.offset ?? 0);
+    else if (!await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: BODY.containerID, containerName: BODY.containerName, content: bodyText(s) }))) throw new Error(tr('pageRejected'));
+    if (current === s) await inputHint();
+  });
+  readerWrites = write.catch(e => diag((e as Error).message));
+  return readerWrites;
+}
+// The marks on one page in a pixel font: every match in each of its rows.
+function pageFindMarks(text: string, words: string[] | undefined): FindMark[] {
+  if (!words?.length) return [];
+  return text.split('\n').flatMap((line, row) => matchRanges(line, words).map(([start, end]) => ({ row, start, end })));
+}
+
+// A result opened from a content search (2026-12-02): the first page with the query, with Find on it, so F3 and
+// Shift+F3 go on from there without typing it again. missKey: the note when no page holds it (the match is in
+// what the reader does not show, such as a chat's older messages).
+function findFirst(s: TextScreen, query: string, missKey: 'findNotLoaded' | 'findOlderMessages') {
+  const words = queryWords(query);
+  if (!words.length) return;
+  lastFind = query.trim();
+  setFindMarks(s, words);
+  const pages = readerLayout(s);
+  const i = pages.findIndex(page => matchesWords(page.text, words));
+  if (i < 0) { void writePanel(statusNote(tr(missKey, lastFind)), () => current === s); return; }
+  const offset = s.pageTarget ?? s.offset ?? 0;
+  if (i !== offset) flipReader(s, i - offset);
+  void writePanel(statusNote(tr('findFound', lastFind, i + 1, pages.length)), () => current === s);
+}
+
+// ---- Find in a module list (2026-12-02; Eugene: "For BT keyboard shortcuts, I also want Ctrl F and F3 allow
+// searching on the main Code/message/email/reader/AI chat menus. Not sure if I should allow the search to allow
+// searching just the titles of the content as well."; app/src/list-find.ts) ----
+// Two levels, so typing is instant and Enter reaches the content (coordinator's design, sent to Eugene):
+// 1. Ctrl+F on a module list: 'Find: <query>|' in row 0's right column (where the range shows; a list has no
+//    status row). Each typed character moves the cursor to the first row, from where Find started, whose shown
+//    text holds every word (this page at once; further pages after a pause in typing). F3 / Shift+F3: the next /
+//    previous match from the cursor, across pages (at most LIST_FIND_PAGES more pages are read; Coding's list is
+//    one read), wrapping with ' · wrapped'. Esc ends Find; the cursor stays.
+// 2. Enter: the bridge searches the module's content (searchContent below).
+const LIST_FIND_PAGES = 10;
+const LIST_FIND_TYPE_MS = 300;
+type ListFindNote = '' | 'none' | 'wrapped' | 'capped' | 'bridge';
+type ListPlace = { page: number; row: number };
+type ListFind = { module: GlassModule; query: string; anchor: ListPlace; placed: ListPlace | null; note: ListFindNote;
+  pages: Map<number, FindPage>; threads?: Promise<Thread[]>; run: number; timer?: ReturnType<typeof setTimeout> };
+let listFinding: ListFind | null = null;
+const listPlace = (module: GlassModule): ListPlace => ({ page: positions[module].page, row: positions[module].cursor });
+// The module list on screen that a Find belongs to (a page change makes a new screen object).
+const listFindScreen = (f: ListFind) => current?.kind === 'list' && current.module === f.module && !current.pickHead ? current : null;
+
+// The label, fitted to row 0's right column in the list's font (the query shortened from its start).
+function listFindLabel(f: ListFind, font?: FineFont): string {
+  const shown = (query: string) => `${query}|`;
+  const template = (query: string) => f.note === 'none' ? tr('findNone', shown(query))
+    : f.note === 'wrapped' ? tr('findWrapped', shown(query))
+    : f.note === 'capped' ? tr('findCapped', shown(query), LIST_FIND_PAGES)
+    : f.note === 'bridge' ? tr('searchOldBridge') : tr('findPrompt', shown(query));
+  const measure = font ? fineMeasure(font) : glassWidth;
+  return fitFindLabel(template, f.query, text => measure(text) <= MENU_COUNT.width - 6);
+}
+// Row 0's right column now: the label, written once for a burst of keys (the write reads the newest state).
+function paintFindLabel(s: SessionMenuScreen) {
+  s.find = listFinding && listFinding.module === s.module ? listFindLabel(listFinding, s.fine) : undefined;
+  if (s.fine) { if (!s.cursorWriting) sessionCursorWrites = updateSessionCursor(s); return; }
+  if (s.findQueued) return;
+  s.findQueued = true;
+  sessionCursorWrites = sessionCursorWrites.then(async () => {
+    s.findQueued = false;
+    if (current !== s) return;
+    if (s.compat) { await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: BODY.containerID, containerName: BODY.containerName, content: compatibilityText(s) })); return; }
+    const label = rightLabel(s);
+    await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: HEAD.containerID, containerName: HEAD.containerName, content: rowZeroText(s) }));
+    if (current === s) await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: MENU_COUNT.containerID, containerName: MENU_COUNT.containerName, content: nativeRight(label, MENU_COUNT.width) }));
+  }).catch(e => diag((e as Error).message));
+}
+
+// query: F3 after Find ended starts it again with the last query.
+function startListFind(query = '') {
+  const s = current;
+  if (s?.kind !== 'list' || !s.module || s.pickHead || composing || modulePending) return null;
+  if (listFinding) clearTimeout(listFinding.timer);
+  const f: ListFind = { module: s.module, query, anchor: listPlace(s.module), placed: null, note: '', pages: new Map(), run: 0 };
+  listFinding = f;
+  paintFindLabel(s);
+  return f;
+}
+function endListFind() {
+  const f = listFinding;
+  if (!f) return;
+  clearTimeout(f.timer);
+  if (f.query.trim()) lastFind = f.query.trim();
+  listFinding = null;
+  const s = listFindScreen(f);
+  if (s) paintFindLabel(s);
+}
+
+// Typing while Find is on (Escape, Enter, Backspace and printable keys). Other keys (arrows, Tab) keep their use.
+function listFindType(ev: KeyboardEvent): boolean {
+  const f = listFinding!;
+  const key = keyName(ev);
+  if (key === 'Escape') { endListFind(); return true; }
+  if (key === 'Enter') { void searchContent(f); return true; }
+  if (key === 'Backspace') f.query = Array.from(f.query).slice(0, -1).join('');
+  else if (ev.key?.length === 1 && f.query.length < MAX_QUERY_CHARS) f.query += ev.key;
+  else return false;
+  typedListFind(f);
+  return true;
+}
+function typedListFind(f: ListFind) {
+  // A cursor moved by hand since Find last placed it: the next search starts there.
+  const at = listPlace(f.module);
+  if (!f.placed || f.placed.page !== at.page || f.placed.row !== at.row) f.anchor = at;
+  f.note = '';
+  const run = ++f.run;
+  clearTimeout(f.timer);
+  const s = listFindScreen(f);
+  const words = queryWords(f.query);
+  if (s && words.length && f.anchor.page === at.page) {
+    // This page at once: no request.
+    const row = screenFindRows(s).find(candidate => candidate.row >= f.anchor.row && matchesWords(candidate.text, words));
+    if (row) { placeFindRow(f, s, row.row); return; }
+  }
+  if (s) paintFindLabel(s);
+  if (words.length) f.timer = setTimeout(() => { if (listFinding === f && f.run === run) void runListFind(f, 1, true); }, LIST_FIND_TYPE_MS);
+}
+
+// F3 / Shift+F3 on a module list.
+function listFindNext(step: 1 | -1) {
+  const s = current;
+  if (s?.kind !== 'list' || !s.module || s.pickHead) return;
+  let f = listFinding && listFinding.module === s.module ? listFinding : null;
+  if (!f?.query.trim()) {
+    if (!lastFind) return;
+    f = startListFind(lastFind);
+    if (!f) return;
+  }
+  void runListFind(f, step, false);
+}
+
+// Search from the anchor (typing: its row counts) or from the cursor (F3), then place the cursor on the match.
+async function runListFind(f: ListFind, step: 1 | -1, inclusive: boolean) {
+  const run = ++f.run;
+  const words = queryWords(f.query);
+  if (!words.length) return;
+  const from = inclusive ? f.anchor : listPlace(f.module);
+  let result: FindResult;
+  try {
+    result = await findStep({ page: from.page, row: from.row, step, inclusive, words, load: page => findPageOf(f, page),
+      maxPages: f.module === 'coding' ? Number.MAX_SAFE_INTEGER : LIST_FIND_PAGES });
+  } catch (e) { diag((e as Error).message); result = { none: true, capped: false }; }
+  if (listFinding !== f || f.run !== run) return;
+  f.note = isHit(result) ? (result.wrapped ? 'wrapped' : '') : result.capped ? 'capped' : 'none';
+  if (!isHit(result)) { const s = listFindScreen(f); if (s) paintFindLabel(s); return; }
+  const s = listFindScreen(f);
+  if (s && result.page === positions[f.module].page) placeFindRow(f, s, result.row);
+  else {
+    f.placed = { page: result.page, row: result.row };
+    await showModulePage(f.module, result.page, result.row);
+  }
+  // Typing more after F3 extends the match where it is.
+  if (!inclusive) f.anchor = { page: result.page, row: result.row };
+}
+function placeFindRow(f: ListFind, s: SessionMenuScreen, row: number) {
+  f.placed = { page: positions[f.module].page, row };
+  s.selected = row;
+  positions[f.module].cursor = row;
+  phone?.renderLists();
+  paintFindLabel(s);
+  if (!s.cursorWriting) sessionCursorWrites = updateSessionCursor(s);
+}
+const showModulePage = (module: GlassModule, page: number, row: number) =>
+  module === 'email' ? mailHome(page, row) : module === 'chat' ? chatHome(page, row) : module === 'reader' ? readerHome(page, row)
+    : module === 'ai' ? aiHome(page, row) : home(page, row);
+
+// The rows Find reads: the module's own rows (not row 0, the Filter rows, a loading row or a 'nothing here' row).
+function screenFindRows(s: SessionMenuScreen): FindRow[] {
+  const first = s.firstItem ?? 0;
+  const count = s.itemCount ?? 0;
+  return (s.columns ?? []).slice(first, first + count).map((column, i) => ({ row: first + i + 1, text: rowText(column) }));
+}
+// Page `page` of the module's list as Find sees it: the screen's rows for the page on screen, else the same
+// request the list makes (kept for this Find), in the list's page size.
+async function findPageOf(f: ListFind, page: number): Promise<FindPage | null> {
+  const s = listFindScreen(f);
+  if (s && page === positions[f.module].page) return { rows: screenFindRows(s), hasMore: !!s.onNextPage };
+  const kept = f.pages.get(page);
+  if (kept) return kept;
+  const loaded = await loadFindPage(f, page);
+  if (loaded) f.pages.set(page, loaded);
+  return loaded;
+}
+async function loadFindPage(f: ListFind, page: number): Promise<FindPage | null> {
+  const rows = (first: number, columns: SessionColumns[]) => columns.map((column, i) => ({ row: first + i, text: rowText(column) }));
+  if (f.module === 'coding') {
+    const threads = await (f.threads ??= api.threads().then(codingListOf));
+    const size = codingPageSize();
+    const visible = threads.slice(page * size, (page + 1) * size);
+    if (!visible.length) return null;
+    return { rows: rows(codingFirstRow, visible.map(codingColumns)), hasMore: (page + 1) * size < threads.length };
+  }
+  if (f.module === 'email') {
+    const result = await mail.list(page, listRows() - 1);
+    return { rows: rows(1 + mailLeadRows(result.mailbox, '').length, result.items.map(item => mailColumns(item))), hasMore: result.hasMore };
+  }
+  if (f.module === 'chat') {
+    const result = await chat.list(page, chatPageSize());
+    return { rows: rows(chatFirstRow, result.items.map(item => chatColumns(item))), hasMore: result.hasMore };
+  }
+  if (f.module === 'reader') {
+    const result = await readerDocs.list(page, readerPageSize());
+    return { rows: rows(readerFirstRow, result.items.map(item => readerColumns(item, { native: listText === 'native' }))), hasMore: result.hasMore };
+  }
+  const result = await api.ai.chats(page, undefined, aiPageSize());
+  return { rows: rows(aiFirstRow, result.items.map(aiColumns)), hasMore: result.hasMore };
+}
+
+// ---- Search the content (2026-12-02; bridge/search.mjs) ----
+// Enter on a list's Find query: the bridge searches the module's content and the glasses show 'Search: <query>',
+// a list of the matching items with their normal rows, under a row 0 of its own ('[Search: invoice]' and the
+// range). Its last row is the status row: the snippet of the row under the cursor (G2 rows are one line, so a
+// snippet does not fit beside a title). A click opens the item on its first page with the query, Find carried
+// over (F3 / Shift+F3 go on); back from it returns here; Esc here returns to the list where Find started,
+// cursor kept. Email: Gmail's search of the whole mailbox on screen (IMAP: TEXT search); Messaging: Beeper's
+// message search (the chats holding a match); Reader: the documents' text; AI Chat: the stored chats; Coding:
+// the transcripts of the sessions the list shows, newest first, at most CODING_SEARCH_SESSIONS (the bridge
+// reads them for up to 8 s and says how many it read).
+const CODING_SEARCH_SESSIONS = 30;
+type SearchRow = { columns: SessionColumns; snippet: string; open: (back: () => unknown) => unknown; miss: 'findNotLoaded' | 'findOlderMessages' };
+type SearchState = { module: GlassModule; query: string; page: number; cursor: number; rows: SearchRow[]; hasMore: boolean;
+  total?: number; exact: boolean; read?: { searched: number; of: number }; failed: boolean; loading: boolean; handles?: string[]; threads?: Map<string, Thread> };
+let searching: SearchState | null = null;
+const searchPageSize = () => listRows() - 2; // row 0 and the status row
+
+async function searchContent(f: ListFind) {
+  const query = f.query.replace(/\s+/g, ' ').trim();
+  if (!queryWords(query).length) return;
+  const s = listFindScreen(f);
+  if (!searchModules.has(f.module)) {
+    // An older bridge: say so where the query shows; Find in the list goes on.
+    f.note = 'bridge';
+    if (s) paintFindLabel(s);
+    return;
+  }
+  clearTimeout(f.timer);
+  listFinding = null;
+  lastFind = query;
+  const state: SearchState = { module: f.module, query, page: 0, cursor: 1, rows: [], hasMore: false, exact: true, failed: false, loading: true };
+  searching = state;
+  if (f.module === 'coding') {
+    // The sessions the list shows, newest output first, at most CODING_SEARCH_SESSIONS.
+    const threads = await (f.threads ?? api.threads().then(codingListOf)).catch(() => [] as Thread[]);
+    const newest = [...threads].sort((a, b) => (b.lastOutputAt ?? 0) - (a.lastOutputAt ?? 0)).slice(0, CODING_SEARCH_SESSIONS);
+    state.handles = newest.map(t => t.handle);
+    state.threads = new Map(newest.map(t => [t.handle, t]));
+  }
+  if (searching !== state) return;
+  await showSearch(state, 0, 1);
+}
+
+// One page of results (state keeps it, so back from an opened item shows it again without a request).
+async function loadSearchPage(state: SearchState, page: number): Promise<void> {
+  const size = searchPageSize();
+  const q = state.query;
+  const take = <T,>(result: SearchPage<T>, row: (item: T & { snippet?: string }) => SearchRow | null) => {
+    state.rows = result.items.map(row).filter((r): r is SearchRow => !!r);
+    state.hasMore = result.hasMore;
+    state.total = result.total;
+    state.exact = result.totalExact !== false;
+    state.read = result.partial && typeof result.searched === 'number' && typeof result.of === 'number' ? { searched: result.searched, of: result.of } : undefined;
+  };
+  if (state.module === 'email') take(await api.search.mail(mail.currentMailbox(), q, page, size), item => ({ columns: mailColumns(item), snippet: item.snippet ?? '',
+    open: back => openMail(item, () => { void back(); }), miss: 'findNotLoaded' }));
+  else if (state.module === 'chat') take(await chat.search(q, page, size), item => ({ columns: chatColumns(item), snippet: item.snippet ?? '',
+    open: back => openChat(item, () => { void back(); }), miss: 'findOlderMessages' }));
+  else if (state.module === 'reader') take(await api.search.reader(q, page, size), item => ({ columns: readerColumns(item, { native: listText === 'native' }), snippet: item.snippet ?? '',
+    open: back => openDocument(item, () => { void back(); }), miss: 'findNotLoaded' }));
+  else if (state.module === 'ai') take(await api.search.ai(q, page, size), item => ({ columns: aiColumns(item), snippet: item.snippet ?? '',
+    open: back => openAi(item.id, () => { void back(); }), miss: 'findNotLoaded' }));
+  else if (!state.handles?.length) take({ items: [], hasMore: false, total: 0 }, () => null);
+  else take(await api.search.coding(state.handles, q, page, size), item => {
+    const t = state.threads?.get(item.handle);
+    return t ? { columns: codingColumns(t), snippet: item.snippet ?? '', open: back => thread(t, '', () => { void back(); }), miss: 'findNotLoaded' } : null;
+  });
+  state.page = page;
+}
+
+// selected: the row for the cursor (-1: the last result, from a swipe up from the next page).
+async function showSearch(state: SearchState, page: number, selected: number) {
+  const owner = current;
+  if (page === 0 && state.loading) await show(searchScreen(state, 1));
+  if (searching !== state) return;
+  try {
+    await loadSearchPage(state, page);
+    state.failed = false;
+  } catch (e) {
+    diag((e as Error).message);
+    state.rows = [];
+    state.hasMore = false;
+    state.failed = true;
+  }
+  state.loading = false;
+  if (searching !== state || (current !== owner && !(current?.kind === 'list' && current.pickHead))) return;
+  state.cursor = selected < 0 ? state.rows.length : Math.max(1, Math.min(selected, state.rows.length));
+  await show(searchScreen(state, state.cursor));
+  // A search the bridge cut short (Coding, Reader: its time budget): how much it read, for four seconds.
+  if (state.read && state.rows.length && current?.kind === 'list' && current.pickHead) listToast(tr('searchRead', state.read.searched, state.read.of));
+}
+function searchScreen(state: SearchState, cursor: number): SessionMenuScreen {
+  const head = moduleButton(tr('searchHead', state.query.length > 24 ? `${state.query.slice(0, 23)}…` : state.query));
+  const rows = state.loading ? [] : state.rows;
+  const empty = state.loading ? tr('searching') : state.failed ? tr('searchFailed')
+    : state.read ? tr('searchNoneRead', state.read.searched, state.read.of) : tr('searchNone');
+  const size = searchPageSize();
+  const shown: SessionColumns[] = rows.length ? rows.map(row => row.columns) : [{ marker: '', title: empty, right: '', busy: state.loading }];
+  // Blank rows down to the status row, which is the list's last row (row 9 in native text), as the reader's is.
+  const blank = Array.from({ length: Math.max(0, size - shown.length) }, (): SessionColumns => ({ marker: '', title: '', right: '' }));
+  const columns: SessionColumns[] = [...shown, ...blank, { marker: '', title: '', right: '' }];
+  const items = [head, ...columns.map(compactRow)];
+  const statusAt = items.length - 1;
+  const stay = async () => {};
+  // Row 0, the blank rows and the status row are not rows to pick (the cursor skips them; past them it pages).
+  const headings = [0, ...(rows.length ? [] : [1]), ...blank.map((_, i) => shown.length + 1 + i), statusAt];
+  const screen: SessionMenuScreen = { kind: 'list', title: ' ', pickHead: head, items, columns,
+    // No results: no cursor at all (-1); a swipe stays, a click picks nothing.
+    headings, selected: rows.length ? cursor : -1, paintedSelection: rows.length ? cursor : -1,
+    count: rows.length ? rangeLabel(state.page * size, rows.length, state.total, state.exact) : '',
+    statusRow: i => rows[i - 1]?.snippet ?? '',
+    onPreviousPage: rows.length && state.page > 0 ? () => showSearch(state, state.page - 1, -1) : stay,
+    onNextPage: rows.length && state.hasMore ? () => showSearch(state, state.page + 1, 1) : stay,
+    onBack: () => leaveSearch(state),
+    onPick: i => { if (rows[i - 1]) openSearchResult(state, i); },
+  };
+  return screen;
+}
+function leaveSearch(state: SearchState) {
+  if (searching === state) searching = null;
+  void Promise.resolve(showModule()).catch(e => diag((e as Error).message));
+}
+// Back from an opened result: this page again, as it was, cursor on the result.
+function reshowSearch(state: SearchState) {
+  searching = state;
+  return show(searchScreen(state, state.cursor));
+}
+function openSearchResult(state: SearchState, i: number) {
+  const row = state.rows[i - 1];
+  if (!row) return;
+  state.cursor = i;
+  const results = current;
+  void Promise.resolve(row.open(() => reshowSearch(state))).then(() => {
+    const s = current;
+    if (s && s !== results && s.kind === 'text' && s.reader && !s.voice) findFirst(s, state.query, row.miss);
+  }).catch(e => diag((e as Error).message));
 }
 
 // Keys with Ctrl or Alt. Returns true when used.
@@ -4146,6 +4590,8 @@ function ideKey(ev: KeyboardEvent): boolean {
   if (!s) return false;
   if (key === 'F3' && !ctrl && !ev.altKey) {
     if (s.kind === 'text' && s.reader && (finding?.query || lastFind)) findNext(s, finding?.query || lastFind, ev.shiftKey ? -1 : 1);
+    // A module list (2026-12-02): the next or previous row with the query, across pages.
+    else if (s.kind === 'list' && s.module) listFindNext(ev.shiftKey ? -1 : 1);
     return true;
   }
   if (ev.altKey && !ctrl) {
@@ -4166,7 +4612,8 @@ function ideKey(ev: KeyboardEvent): boolean {
       return true;
     // Ctrl+E: the same recent list without holding Ctrl (j/k or arrows move, Enter opens).
     case 'e': void showRecent(1); return true;
-    case 'f': startFind(); return true;
+    // Ctrl+F: find in a reader page, or (2026-12-02) in a module list.
+    case 'f': if (s.kind === 'list' && s.module) startListFind(); else startFind(); return true;
     case '1': case '2': case '3': case '4': case '5': {
       const module = (['coding', 'email', 'chat', 'reader', 'ai'] as const)[Number(key) - 1];
       if (modules.includes(module)) void choosePhoneModule(module);
@@ -5669,6 +6116,17 @@ async function main() {
     if (finder && current === finder.screen && finderType(finder, ev.key)) { ev.preventDefault(); return; }
     if (finding && (current !== finding.screen)) finding = null;
     if (finding && findType(ev)) { ev.preventDefault(); return; }
+    // Find marks on without the Ctrl+F typing (F3, or a search result opened on its match): Esc clears them first
+    // and keeps the page; the next Esc goes back (2026-12-02).
+    if (!finding && s.kind === 'text' && s.findMarks?.length && keyName(ev) === 'Escape') {
+      ev.preventDefault();
+      setFindMarks(s, undefined);
+      void writePanel(s.activityLabel ?? ' ', () => current === s);
+      return;
+    }
+    // Find in a module list (2026-12-02): it ends when its list is no longer on screen.
+    if (listFinding && !listFindScreen(listFinding)) { clearTimeout(listFinding.timer); listFinding = null; }
+    if (listFinding && listFindType(ev)) { ev.preventDefault(); return; }
     if (s.kind === 'list' && s.mailPicker && typeLabelSearch(ev.key, s.mailPicker.search)) { ev.preventDefault(); return; }
     if (gmailKey(ev, s, glassEvent)) ev.preventDefault();
   });

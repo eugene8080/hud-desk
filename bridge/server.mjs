@@ -12,7 +12,7 @@ import * as o from './orca.mjs';
 import * as secrets from './secrets.mjs';
 import { transcribe, voiceAvailable, warmWhisper } from './whisper.mjs';
 import { MailError } from './gmail.mjs';
-import { allowPrivateHost, createMail, readMailConfig } from './mail.mjs';
+import { allowPrivateHost, before, createMail, readMailConfig } from './mail.mjs';
 import { BeeperError, createBeeper, MAX_SHARE_BODY_BYTES, readBeeperConfig } from './beeper.mjs';
 import { createImaging, ImageError, readView } from './image.mjs';
 import { relayIdentity, relayOrigin } from './relay-config.mjs';
@@ -26,6 +26,7 @@ import { AiError } from './ai-engines.mjs';
 import { MAX_FILE_BYTES as MAX_UPLOAD_BYTES } from './reader-folder.mjs';
 import { MAX_EXPORT_IMAGE_BYTES } from './reader-export.mjs';
 import { MAX_PAGE_BODY_BYTES, MAX_PAGE_FORM_BYTES, RESULT_PAGE_CSP, resultPage } from './reader-page.mjs';
+import { matchesWords, pageOf, readSearch, resultCache, SearchError, snippetOf } from './search.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const DIST = join(here, '../app/dist');
@@ -128,10 +129,53 @@ function codingRoutes(agents, orca) {
   const sendToThread = (handle, text, enter) => isLocalAgent(handle)
     ? agents.send(handle, text, async () => (await orcaSnapshot(true)).excluded)
     : orca.sendToThread(handle, text, enter);
+  const listThreads = async () => {
+    const { threads, excluded, worktrees } = await orcaSnapshot();
+    return [...threads, ...await agents.list(excluded, worktrees)].sort((a, b) => (b.lastOutputAt || 0) - (a.lastOutputAt || 0));
+  };
+  // Search (2026-12-02; bridge/search.mjs): Enter on a Ctrl+F query in the Coding list. The app sends the
+  // handles of the sessions its list shows (its agent, workspace and Sessions filters applied), newest output
+  // first, at most CODING_SEARCH_SESSIONS; the bridge reads each one's saved conversation the way the reader
+  // does (GET /api/history: the transcript, or Orca's bounded scrollback), three at a time, and stops at
+  // CODING_SEARCH_MS: `searched` and `of` then say how many were read. A handle the bridge does not list now
+  // is skipped. Results keep the app's order. Reads only: no terminal input, no transcript write.
+  const CODING_SEARCH_SESSIONS = 30, CODING_SEARCH_MS = 8_000, CODING_SEARCH_PARALLEL = 3;
+  const searches = resultCache();
+  async function searchSessions(words, handles) {
+    const listed = new Map((await listThreads()).map(t => [t.handle, t]));
+    const wanted = handles.filter(handle => listed.has(handle));
+    const deadline = Date.now() + CODING_SEARCH_MS;
+    const found = new Array(wanted.length);
+    let next = 0, searched = 0;
+    const worker = async () => {
+      while (next < wanted.length && Date.now() < deadline) {
+        const at = next++;
+        const handle = wanted[at];
+        const title = String(listed.get(handle).title ?? '');
+        let text = '';
+        try {
+          const history = await before(isLocalAgent(handle) ? agents.read(handle) : orca.readHistory(handle), deadline);
+          if (!history) continue; // the budget ran out while this one was read: not counted as searched
+          text = String(history.text ?? '');
+        } catch { /* An unreadable session is searched by its title only. */ }
+        searched++;
+        if (matchesWords(`${title}\n${text}`, words)) found[at] = { handle, snippet: snippetOf([text, title], words) };
+      }
+    };
+    await Promise.all(Array.from({ length: CODING_SEARCH_PARALLEL }, worker));
+    return { hits: found.filter(Boolean), searched, of: wanted.length };
+  }
   const routes = {
-    'GET /api/threads': async () => {
-      const { threads, excluded, worktrees } = await orcaSnapshot();
-      return [...threads, ...await agents.list(excluded, worktrees)].sort((a, b) => (b.lastOutputAt || 0) - (a.lastOutputAt || 0));
+    'GET /api/threads': listThreads,
+    'GET /api/threads/search': async q => {
+      const { words, page, size } = readSearch(q, () => new SearchError('bad request'));
+      const raw = q.get('handles') ?? '';
+      if (raw.length > CODING_SEARCH_SESSIONS * 400) throw new SearchError('bad request');
+      const handles = [...new Set(raw.split(',').filter(Boolean))];
+      if (!handles.length || handles.length > CODING_SEARCH_SESSIONS ||
+          handles.some(handle => handle.length > 300 || /[\u0000-\u001f\u007f]/u.test(handle))) throw new SearchError('bad request');
+      const { hits, searched, of } = await searches.get(JSON.stringify([words, handles]), () => searchSessions(words, handles), page === 0);
+      return pageOf(hits, page, size, { searched, of, ...(searched < of && { partial: true }) });
     },
     'GET /api/activity': (q) => {
       const handle = q.get('handle');
@@ -278,6 +322,10 @@ export function createBridge({
       // Bridges before it omit the field, and the app offers no Calendars section or Calendar switch.
       ...(ai?.calendar && { aiCalendar: true }),
       orca: await orcaAvailable(), localAgents: agents.capabilities(),
+      // search (2026-12-02; bridge/search.mjs): the modules whose content Enter on a list's Ctrl+F query can
+      // search (GET /api/<module>/search). Bridges before it omit the field; the app then says to update the
+      // bridge and keeps the list's own find.
+      search: ['coding', ...(mail ? ['email'] : []), ...(chat?.search ? ['chat'] : []), ...(reader ? ['reader'] : []), ...(ai ? ['ai'] : [])],
       // codingSort (2026-12-02): the Coding orders this bridge's GET /api/threads rows support; 'activity'
       // = Orca rows carry needsYouAt / finishedAt (bridge/activity.mjs agentAttention). Bridges before it omit
       // the field, and the app does not offer Agent activity.
@@ -424,7 +472,7 @@ async function handle(req, res, token, routes, capabilities, mail, chat, private
     res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream' });
     res.end(data);
   } catch (e) {
-    if (e instanceof ImageError) return send(res, e.status, { error: e.code });
+    if (e instanceof ImageError || e instanceof SearchError) return send(res, e.status, { error: e.code });
     console.error(e);
     send(res, 500, { error: String(e.message || e) });
   }

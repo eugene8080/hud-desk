@@ -6,6 +6,7 @@ import { bodyHtml, bodyText, header, htmlImages, parseFrom } from './mail-text.m
 import { fetchPublicImage } from './remote-image.mjs';
 import { outgoing, readDraft, replyFields } from './mail-compose.mjs';
 import { readView } from './image.mjs';
+import { MAX_RESULTS, readSearch, resultCache, snippetOf } from './search.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const ID = /^[a-zA-Z0-9_-]+$/;
@@ -256,6 +257,18 @@ function publicError(error) {
   return error instanceof MailError ? error.code : 'internal';
 }
 
+// Gmail's thread snippet is HTML-escaped plain text ('&#39;', '&amp;'): the characters, on one line.
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+export function gmailSnippet(value) {
+  return String(value ?? '').replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|([a-z]+));/gi, (all, dec, hex, name) => {
+    const code = dec ? Number(dec) : hex ? parseInt(hex, 16) : undefined;
+    if (code !== undefined) return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : all;
+    return Object.hasOwn(ENTITIES, name.toLowerCase()) ? ENTITIES[name.toLowerCase()] : all;
+  }).replace(/\s+/g, ' ').trim();
+}
+// How long a search page waits for the metadata of its threads (Gmail: one request each, three at a time).
+const SEARCH_WAIT_MS = 15_000;
+
 export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 3000, imaging, fetchRemote = fetchPublicImage } = {}) {
   const refreshMs = config.refreshSeconds * 1000;
   const search = `newer_than:${config.windowDays}d`;
@@ -335,6 +348,16 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
       if (profile.emailAddress?.toLowerCase() !== account.address.toLowerCase()) throw new MailError('auth', 502);
       return true;
     }, refreshMs);
+
+    // Search (2026-12-02; bridge/search.mjs): Enter on a Ctrl+F query in the Email list. Gmail's own search
+    // of the whole mailbox (its query grammar; Spam and Trash left out, as Gmail's search box does), not only
+    // the list's mail.windowDays window: one request for up to MAX_RESULTS thread ids, newest first, with
+    // Gmail's snippet of each thread. Kept 60 s for the next pages. Read only.
+    const searches = resultCache();
+    const searchThreads = (query, fresh = false) => searches.get(query, async () => {
+      const page = await gmail('GET', '/threads', { query: new URLSearchParams({ q: query, maxResults: String(MAX_RESULTS), fields: 'threads(id,snippet)' }) });
+      return (page.threads ?? []).filter(thread => id(thread.id)).map(thread => ({ id: thread.id, snippet: gmailSnippet(thread.snippet) }));
+    }, fresh);
 
     const selections = new Map();
     function labelIndex(label, query) {
@@ -590,7 +613,7 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
 
     return [account.id, {
       id: account.id, short: account.short, address: account.address, health, labels, labelCatalog, categoryCounts, labelIndex, order, unread, recentlyRead,
-      summary, open, mark, sortDate, selections, act, compose, send, image, pdf, pdfs,
+      summary, open, mark, sortDate, selections, act, compose, send, image, pdf, pdfs, search: searchThreads,
     }];
   }));
 
@@ -767,6 +790,28 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
       });
     },
     'GET /api/mail/threads': listThreads,
+    // Search (2026-12-02; bridge/search.mjs): ?account= the mailbox on screen (the app sends it; left out,
+    // the first configured one), q, page, size. Each result is the list's thread row plus `snippet`: Gmail's
+    // thread snippet when it holds a query word, else the subject or sender around it.
+    'GET /api/mail/search': async query => {
+      const { query: text, words, page, size } = readSearch(query, badRequest);
+      const key = query.get('account');
+      const account = key === null ? accounts.values().next().value : accountOf(key);
+      if (!account?.search) throw new MailError('not found', 404);
+      const hits = await account.search(text, page === 0);
+      const start = page * size;
+      const visible = hits.slice(start, start + size);
+      const results = visible.map(hit => hit.summary ? { value: hit.summary } : account.summary(hit.id));
+      await before(Promise.all(results.map(result => result.pending)), Date.now() + SEARCH_WAIT_MS);
+      const items = [];
+      for (const [i, result] of results.entries()) {
+        if (result.removed || !result.value) continue;
+        const { hasPdf, ...summary } = result.value;
+        items.push({ ...summary, account: account.id, unread: !account.recentlyRead.has(visible[i].id) && !!summary.unread,
+          ...(hasPdf && { hasPdf: true }), snippet: snippetOf([visible[i].snippet, summary.subject, summary.from], words) });
+      }
+      return { items, hasMore: start + size < hits.length, total: hits.length, ...(hits.length >= MAX_RESULTS && { totalExact: false }) };
+    },
     'GET /api/mail/thread': query => accountOf(query.get('account')).open(threadId(query.get('id'))),
     'POST /api/mail/read': (_query, body) => accountOf(body?.account).mark(threadId(body?.threadId)),
     // Keyboard actions, compose prefill and send (2026-11-27). All behind the bearer token and

@@ -45,6 +45,7 @@ Run the one-command setup, then paste the pairing code into HUD Desk on your pho
 
 **Keyboard**
 - Gmail-style keys everywhere; VS Code-style `Ctrl+P`, `Ctrl+Shift+P`, `Ctrl+Tab`, `Ctrl+F`, `Ctrl+,`; `?` shows every key on the glasses.
+- On every module list `Ctrl+F` finds rows as you type (`F3` / `Shift+F3` next and previous), and `Enter` searches the content: Gmail's own search, Beeper's message search, the Reader's documents, the AI chats and the Coding transcripts ([how it works](docs/search.md)).
 
 **Reader: articles, PDFs and notes ([how it works](docs/reader.md))**
 - Paste a link or a text on the phone page, or drop `.pdf`, `.txt` and `.md` files into the `HUD Desk Reader` folder in Documents on your PC. The PC turns each one into Markdown and keeps the library and your reading position. Tap a title on the phone to open it on the glasses; hold on a document (or its row) to delete it after a Yes/No screen, on the glasses and the phone alike (a file from the folder goes to the PC's Recycle Bin). A PDF in a chat or a mail opens in the Reader from the glasses' menu ('Open PDF in Reader'), and the phone's Reader card can upload a file.

@@ -7,6 +7,8 @@ import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
 // The shared web-article text module (2026-12-02): chat-share.ts imports it, as the bridge does.
 import * as chatArticle from '../app/src/chat-article.mjs';
+// Find and Search (2026-12-02): the match rule shared with the bridge, and the list's find logic.
+import * as textMatch from '../app/src/text-match.mjs';
 
 // The real dictionary, shared by every module below (one language state).
 // i18nSandbox: the dictionary's global object; a test sets i18nSandbox.navigator for the phone's language.
@@ -88,6 +90,9 @@ const aiExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/ai-chat.ts', import.meta.url), 'utf8'),
   { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
 { exports: aiExports, require: name => name === './ai-calendar' ? aiCalendarExports : name === './coding-read' ? codingReadExports : i18nExports });
+const listFindExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/list-find.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
+  { exports: listFindExports, require: name => ({ './text-match.mjs': textMatch })[name] });
 const mailSource = ts.transpileModule(readFileSync(new URL('../app/src/mail.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 function mailModule(api) {
   const exports = {};
@@ -158,6 +163,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     chat: options.chat,
     reader: options.reader,
     ai: options.ai,
+    search: options.search,
     transcribe: async pcm => { transcriptions.push(pcm); return { text: 'A voice test.' }; },
     imageIdle: async () => { imageIdles.push(Date.now()); return { ok: true }; },
     say: async (handle, text) => { sends.push({ handle, text }); return { sent: text }; },
@@ -219,6 +225,8 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './scenes/street.svg': { default: 'street.svg' },
     './pick-rows': pickRowsExports,
     './fine-text': fineExports,
+    './list-find': listFindExports,
+    './text-match.mjs': textMatch,
     // The phone page is DOM-only and checked in a browser preview; the glasses tests see a no-op.
     './phone': { createPhone: deps => { phoneDeps = deps; return { connection: c => phoneCalls.push(['connection', c.state]), load() {}, render: () => phoneCalls.push(['render']), retranslate: () => phoneCalls.push(['retranslate']), refreshLabels() {}, refreshDocs: () => phoneCalls.push(['refreshDocs']),
       renderLists: () => phoneCalls.push(['renderLists']), refreshAiChats: () => phoneCalls.push(['refreshAiChats']) }; } },
@@ -3432,7 +3440,8 @@ test('IDE keys: Ctrl+F finds the next page with a word; Ctrl+Home/End; Ctrl+R; C
   await h.key('f', { ctrlKey: true });
   await type(h, 'needle');
   await h.key('Enter');
-  assert.match(container(h, 'body').content, /Line 4 needle/);
+  // The match between the find markers (native text, 2026-12-02).
+  assert.match(container(h, 'body').content, /Line 4 ▷needle◁/);
   await h.key('Escape');
   await h.key('End', { ctrlKey: true });
   assert.equal(container(h, 'body').content, last);
@@ -3445,6 +3454,349 @@ test('IDE keys: Ctrl+F finds the next page with a word; Ctrl+Home/End; Ctrl+R; C
   await h.key('2', { ctrlKey: true });
   await h.flush();
   assert.match(JSON.stringify(h.pages.at(-1)), /Email/);
+});
+
+// ---- Find in a module list and content search (2026-12-02; Eugene: "For BT keyboard shortcuts, I also want Ctrl F
+// and F3 allow searching on the main Code/message/email/reader/AI chat menus") ----
+// Invented chat titles: words that no network name, time or date label holds, so Find's every-word rule sees titles.
+const findChats = () => {
+  const fixture = chatFixture();
+  const titles = ['Harbour crew', 'Garden plot', 'Book club', 'Choir', 'Harbour pilots', 'Ferry times', 'Bake sale', 'Cycle team', 'Quiz night', 'Harbour lights'];
+  fixture.rows.forEach((row, i) => { row.title = titles[i]; });
+  return fixture;
+};
+const settle = async h => { for (let i = 0; i < 8; i++) await h.flush(); };
+const rowZeroRight = h => container(h, 'menu-count').content.trim();
+const findCursor = h => container(h, 'menu-cursor').content.split('\n').findIndex(line => line.startsWith('>'));
+const bodyRows = h => container(h, 'body').content.split('\n');
+
+test('List find: Ctrl+F puts the query in row 0; typing moves the cursor at once; F3 and Shift+F3 cross pages and wrap; no match; Esc', async () => {
+  const fixture = findChats();
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat' }, chat: fixture.chat });
+  assert.equal(rowZeroRight(h), '1-8 of many');
+  await h.key('f', { ctrlKey: true });
+  assert.equal(rowZeroRight(h), 'Find: |');
+  // Typing: the first chat whose shown text holds 'harb' (row 2: row 0, Filter, then the chats), at once.
+  for (const ch of 'harb') await h.key(ch);
+  assert.equal(rowZeroRight(h), 'Find: harb|');
+  assert.equal(findCursor(h), 2);
+  // F3: the next match on this page, then on the next page (the list reads page 1), then round to the first.
+  await h.key('F3'); await settle(h);
+  assert.equal(findCursor(h), 6, 'Harbour pilots');
+  await h.key('F3'); await settle(h);
+  assert.equal(fixture.lists.at(-1).page, 1);
+  assert.match(bodyRows(h)[2], /Harbour lights/);
+  assert.equal(findCursor(h), 3);
+  assert.equal(rowZeroRight(h), 'Find: harb|', 'the label stays on the next page');
+  await h.key('F3'); await settle(h);
+  assert.equal(fixture.lists.at(-1).page, 0);
+  assert.equal(findCursor(h), 2);
+  assert.equal(rowZeroRight(h), 'Find: harb| · wrapped');
+  // Shift+F3 from the first match: round the other way to the last one.
+  await h.key('F3', { shiftKey: true }); await settle(h);
+  assert.equal(fixture.lists.at(-1).page, 1);
+  assert.equal(findCursor(h), 3);
+  // Esc ends Find: the range comes back and the cursor stays.
+  await h.key('Escape');
+  assert.equal(rowZeroRight(h), '9-10 of many');
+  assert.equal(findCursor(h), 3);
+  // j/k move again (no longer typed into a query).
+  await h.key('k');
+  assert.equal(findCursor(h), 2);
+  // No match: typed words found nowhere, after the pause in typing that lets Find read further pages.
+  await h.key('f', { ctrlKey: true });
+  await type(h, 'zebra'); await settle(h);
+  assert.equal(rowZeroRight(h), 'Find: zebra| · not found');
+  assert.equal(findCursor(h), 2, 'the cursor stays');
+  // Accents and case are ignored (the bridge's rule too): 'HARBOUR' finds 'Harbour crew' after wrapping.
+  await h.key('Escape');
+  await h.key('f', { ctrlKey: true });
+  await type(h, 'CRÉW'); await settle(h);
+  assert.equal(fixture.lists.at(-1).page, 0);
+  assert.equal(findCursor(h), 2);
+});
+
+test('List find: F3 with no Find on repeats the last query; Ctrl+Shift+P offers Find on a list; Coding finds across its pages in one read', async () => {
+  const h = await moduleHarness({});
+  const threads = await h.api.threads();
+  threads[11].title = 'Release notes draft';
+  const reads = [];
+  const listThreads = h.api.threads;
+  h.api.threads = async () => { reads.push(1); return listThreads(); };
+  await h.key('p', { ctrlKey: true, shiftKey: true });
+  for (const ch of 'find') await h.key(ch);
+  await h.debounce();
+  assert.ok(container(h, 'body').content.includes('Find (Ctrl+F)'), 'the command palette lists Find on a module list');
+  await h.key('Enter'); await settle(h);
+  assert.equal(rowZeroRight(h), 'Find: |');
+  const before = reads.length;
+  await type(h, 'release'); await settle(h);
+  // Coding: seven sessions a page under the two filters; Session 11 is on page 1, row 3 + 4.
+  assert.equal(findCursor(h), 7);
+  assert.match(bodyRows(h)[6], /Release notes draft/);
+  assert.equal(reads.length - before, 2, 'one read for Find, one for the page it shows');
+  await h.key('Escape');
+  await h.key('k');
+  await h.key('F3'); await settle(h);
+  assert.equal(findCursor(h), 7, 'F3 found it again with the last query');
+  assert.equal(rowZeroRight(h), 'Find: release|');
+  // Once more: round the list to the same row, with the note.
+  await h.key('F3'); await settle(h);
+  assert.equal(findCursor(h), 7);
+  assert.equal(rowZeroRight(h), 'Find: release| · wrapped');
+});
+
+test('Search: Enter on a list\'s Find query lists the matching chats under Search:, the snippet follows the cursor; a result opens on its first page with the query', async () => {
+  const fixture = findChats();
+  fixture.messages[0].text = Array.from({ length: 40 }, (_, i) => `Line ${i + 1}${i === 2 || i === 33 ? ' about the tide needle' : ''}.`).join('\n');
+  const searches = [];
+  const search = { chat: async (networks, q, page, size) => {
+    searches.push({ networks, q, page, size });
+    return { items: [{ ...fixture.rows[3], snippet: 'Fixture sender: about the tide needle' }, { ...fixture.rows[6], snippet: 'Fixture sender: a second needle' }], hasMore: false, total: 2 };
+  } };
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat'], search: ['coding', 'chat'] }, storage: { module: 'chat' }, chat: fixture.chat, search });
+  await h.key('j'); await h.key('j'); await h.key('j');
+  const listCursor = findCursor(h);
+  await h.key('f', { ctrlKey: true });
+  for (const ch of 'needle') await h.key(ch);
+  await h.key('Enter'); await settle(h);
+  assert.deepEqual(JSON.parse(JSON.stringify(searches)), [{ networks: [], q: 'needle', page: 0, size: 8 }], 'eight results and the status row under row 0');
+  assert.ok(container(h, 'head').content.startsWith('[Search: needle]'), container(h, 'head').content);
+  assert.equal(rowZeroRight(h), '1-2 of 2');
+  const rows = bodyRows(h);
+  assert.match(rows[0], /Choir/);
+  assert.match(rows[1], /Bake sale/);
+  assert.match(rows.at(-1), /about the tide needle/, 'the status row: the snippet of the row under the cursor');
+  assert.equal(findCursor(h), 1);
+  await h.scroll('down');
+  assert.match(bodyRows(h).at(-1), /a second needle/);
+  await h.scroll('down');
+  assert.equal(findCursor(h), 2, 'the status row is not a row to pick');
+  await h.scroll('up');
+  // A click opens the chat on its first page with the query; F3 goes on to the next page with it.
+  await h.tap(); await settle(h);
+  assert.ok(readerOpen(h));
+  assert.match(container(h, 'body').content, /Line 3 about the tide ▷needle◁/);
+  assert.match(container(h, 'voice').content, /Find: needle · page \d+\/\d+/);
+  await h.key('F3'); await settle(h);
+  assert.match(container(h, 'body').content, /Line 34 about the tide ▷needle◁/);
+  assert.deepEqual(fixture.marked, [], 'opened from a search: not marked read in Beeper');
+  assert.match(container(h, 'body').content, /▷needle◁/, 'the match marked (native text)');
+  // Esc: the marks go, the chat stays; Esc again: the results, cursor on the result; once more: the list where
+  // Find started, cursor kept.
+  await h.key('Escape'); await settle(h);
+  assert.ok(readerOpen(h));
+  assert.doesNotMatch(container(h, 'body').content, /[▷◁]/);
+  await h.key('Escape'); await settle(h);
+  assert.ok(container(h, 'head').content.startsWith('[Search: needle]'));
+  assert.equal(findCursor(h), 1);
+  await h.key('Escape'); await settle(h);
+  assert.match(container(h, 'head').content, /^\[Messaging/);
+  assert.equal(findCursor(h), listCursor);
+  assert.equal(rowZeroRight(h), '1-8 of many', 'Find ended with the search');
+});
+
+test('Search: no results, a failed search and a bridge without the route', async () => {
+  const fixture = findChats();
+  let answer = { items: [], hasMore: false, total: 0 };
+  const search = { chat: async () => { if (answer instanceof Error) throw answer; return answer; } };
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat'], search: ['coding', 'chat'] }, storage: { module: 'chat' }, chat: fixture.chat, search });
+  await h.key('f', { ctrlKey: true });
+  for (const ch of 'quartz') await h.key(ch);
+  await h.key('Enter'); await settle(h);
+  assert.match(bodyRows(h)[0], /No results/);
+  assert.equal(findCursor(h), -1, 'no cursor on a page with nothing to pick');
+  await h.scroll('down'); await h.tap();
+  assert.match(bodyRows(h)[0], /No results/, 'a swipe and a click do nothing');
+  await h.key('Escape'); await settle(h);
+  answer = new Error('beeper-network');
+  await h.key('f', { ctrlKey: true });
+  for (const ch of 'quartz') await h.key(ch);
+  await h.key('Enter'); await settle(h);
+  assert.match(bodyRows(h)[0], /Search failed/);
+  await h.key('Escape'); await settle(h);
+  // An older bridge (no capabilities.search): Enter says so where the query shows; Find in the list goes on.
+  const old = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat' }, chat: findChats().chat, search });
+  await old.key('f', { ctrlKey: true });
+  for (const ch of 'harb') await old.key(ch);
+  await old.key('Enter'); await settle(old);
+  assert.equal(rowZeroRight(old), 'Search: update the bridge');
+  assert.match(container(old, 'head').content, /^\[Messaging/, 'still the list');
+  await old.key('F3'); await settle(old);
+  assert.equal(findCursor(old), 6, 'F3 still finds in the list');
+});
+
+test('Search in Email, Coding and the Reader: each module\'s route, its rows, and the opened item on the page with the query', async () => {
+  // Email: the mailbox on screen; the thread opens on the first page with the query and is not marked read.
+  const { fixture: mailbox } = mailFixture();
+  let reads = 0;
+  const read = mailbox.read;
+  mailbox.read = async (...args) => { reads++; return read(...args); };
+  const mailSearches = [];
+  const mailSearch = { mail: async (account, q, page, size) => {
+    mailSearches.push({ account, q, page, size });
+    return { items: [{ account: 'work', id: 'found-1', from: 'Survey Office', subject: 'Line counts', date: Date.now(), unread: true, count: 2, snippet: 'Survey line 9.' }], hasMore: false, total: 1 };
+  } };
+  const email = await moduleHarness({ capabilities: { modules: ['coding', 'email'], search: ['email'] }, storage: { module: 'email' }, mail: mailbox, search: mailSearch });
+  await email.key('f', { ctrlKey: true });
+  for (const ch of 'line 9') await email.key(ch);
+  await email.key('Enter'); await settle(email);
+  assert.deepEqual(mailSearches, [{ account: 'work', q: 'line 9', page: 0, size: 8 }]);
+  assert.match(bodyRows(email)[0], /Survey Office - Line counts/);
+  await email.tap(); await settle(email);
+  assert.match(container(email, 'voice').content, /Find: line 9 · page \d\/\d/);
+  assert.equal(reads, 0, 'not marked read in Gmail');
+
+  // Coding: the sessions the list shows, newest output first, at most 30; a result opens its session.
+  const codingSearches = [];
+  const codingSearch = { coding: async (handles, q, page, size) => {
+    codingSearches.push({ handles, q, page, size });
+    return { items: [{ handle: 'terminal-3', snippet: 'Content terminal-3' }, { handle: 'terminal-unknown', snippet: 'x' }], hasMore: false, total: 2, searched: 15, of: 15 };
+  } };
+  const coding = await moduleHarness({ capabilities: { search: ['coding'] }, search: codingSearch });
+  (await coding.api.threads()).forEach((t, i) => { t.lastOutputAt = 1000 + i; });
+  await coding.key('f', { ctrlKey: true });
+  for (const ch of 'content') await coding.key(ch);
+  await coding.key('Enter'); await settle(coding);
+  assert.equal(codingSearches[0].handles.length, 15);
+  assert.equal(codingSearches[0].handles[0], 'terminal-14', 'newest output first');
+  assert.equal(bodyRows(coding).filter(row => row.includes('Session')).length, 1, 'a handle the list does not show is left out');
+  await coding.tap(); await settle(coding);
+  assert.match(container(coding, 'body').content, /▷Content◁ terminal-3/);
+  assert.match(container(coding, 'voice').content, /Find: content · page 1\/1/);
+  await coding.key('Escape'); await settle(coding); // the marks
+  await coding.key('Escape'); await settle(coding); // back
+  assert.ok(container(coding, 'head').content.startsWith('[Search: content]'), 'back to the results');
+
+  // Reader: a document whose pages do not hold the query (the match was in its title) says so.
+  const { reader } = readerFixture();
+  const docs = await reader.list(0);
+  const readerSearch = { reader: async () => ({ items: [{ ...docs.items[0], snippet: docs.items[0].title }], hasMore: false, total: 1 }) };
+  const library = await moduleHarness({ capabilities: { modules: ['coding', 'reader'], search: ['reader'] }, storage: { module: 'reader' }, reader, search: readerSearch });
+  await library.key('f', { ctrlKey: true });
+  for (const ch of 'xylophone') await library.key(ch);
+  await library.key('Enter'); await settle(library);
+  await library.tap(); await settle(library);
+  assert.match(container(library, 'voice').content, /Find: xylophone · not on these pages/);
+});
+
+test('List find and Search in the menu font: the label is drawn in row 0, the status row follows the cursor, Esc restores', async () => {
+  const fixture = findChats();
+  const search = { chat: async () => ({ items: [{ ...fixture.rows[3], snippet: 'Fixture sender: first snippet' },
+    { ...fixture.rows[6], snippet: 'Fixture sender: second snippet' }], hasMore: false, total: 2 }) };
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat'], search: ['coding', 'chat'] },
+    storage: { module: 'chat', 'list-text': 'terminus' }, chat: fixture.chat, search });
+  const tiles = () => JSON.stringify(shownTiles(h));
+  const before = tiles();
+  await h.key('f', { ctrlKey: true }); await settle(h);
+  assert.ok(tiles() !== before, 'the Find label is drawn where the range was');
+  for (const ch of 'choir') await h.key(ch);
+  await settle(h);
+  await h.key('Escape'); await settle(h);
+  for (let i = 0; i < 5; i++) await h.key('k');
+  await settle(h);
+  assert.ok(tiles() === before, 'Esc and the cursor back on row 0: the list as before Find');
+  await h.key('f', { ctrlKey: true });
+  for (const ch of 'snip') await h.key(ch);
+  await h.key('Enter'); await settle(h);
+  assert.ok(h.pages.at(-1).imageObject?.length === 4, 'the results list is a tile page in the menu font');
+  const first = tiles();
+  await h.scroll('down'); await settle(h);
+  const second = tiles();
+  assert.ok(second !== first, 'the cursor and the status row moved');
+  await h.scroll('up'); await settle(h);
+  assert.ok(tiles() === first, 'back on the first result: its snippet again');
+});
+
+// ---- Find marks (2026-12-02; Eugene: "The searched term is not highlighted or boxed or shown in anyway. Should we add
+// highlighting or underline or boxing? ... I want to make sure the search highlighting works with that") ----
+// The screen's pixels from its four tiles.
+const screenOf = tiles => {
+  const out = new Uint8ClampedArray(576 * 288);
+  fineExports.FINE_TILES.forEach((tile, i) => {
+    for (let y = 0; y < tile.height; y++) for (let x = 0; x < tile.width; x++) out[(tile.yPosition + y) * 576 + tile.xPosition + x] = tiles[i][y * tile.width + x];
+  });
+  return out;
+};
+
+test('find marks in a pixel font: reverse video on every match of your rows and replies, on every background, halo on and off', () => {
+  const rows = ['/ find the needle in my question', '', '> the reply holds a needle and a needle', 'no match on this row'];
+  const page = { text: rows.join('\n'), userTurns: [1, 0, 0, 0], firstLine: 0, lastLine: 3 };
+  const marks = rows.flatMap((line, row) => textMatch.matchRanges(line, textMatch.queryWords('NEEDLE')).map(([start, end]) => ({ row, start, end })));
+  assert.equal(marks.length, 3, 'every match on the page, not only the first');
+  const status = { left: 'Find: needle', right: 'Pg1/1' };
+  const level = fineExports.inkByte(fineExports.FIND_MARK_INK);
+  for (const font of ['terminus', 'scientifica', 'galmuri14', 'roboto14']) {
+    const boxes = fineExports.findMarkBoxes(page, font, marks);
+    assert.equal(boxes.length, 3);
+    for (const background of fineExports.TURN_BACKGROUNDS) for (const halo of [false, true]) {
+      const where = `${font} ${background} halo ${halo}`;
+      const plain = screenOf(fineExports.renderFineScreen(page, font, status, 15, background, halo));
+      const marked = screenOf(fineExports.renderFineScreen(page, font, status, 15, background, halo, marks));
+      const inside = new Uint8Array(576 * 288);
+      for (const box of boxes) {
+        let lit = 0, cut = 0;
+        for (let y = box.y; y < box.y + box.height; y++) for (let x = box.x; x < box.x + box.width; x++) {
+          const v = marked[y * 576 + x];
+          inside[y * 576 + x] = 1;
+          assert.ok(v === 0 || v === level, `${where}: a box pixel is ${v}`);
+          if (v) lit++; else cut++;
+        }
+        assert.ok(lit > cut, `${where}: '${box.text}' is a lit box (${lit} lit, ${cut} cut out)`);
+        assert.ok(cut > 0, `${where}: '${box.text}' has its letters cut out`);
+        // Brighter than every band and the dimmed replies, never full white.
+        assert.ok(level < fineExports.inkByte(15) && level > fineExports.inkByte(5), where);
+      }
+      let changed = 0;
+      for (let i = 0; i < marked.length; i++) if (!inside[i] && marked[i] !== plain[i]) changed++;
+      assert.equal(changed, 0, `${where}: nothing outside the boxes changes`);
+    }
+  }
+  // A low brightness: the box is never brighter than the text.
+  const dim = screenOf(fineExports.renderFineScreen(page, 'terminus', status, 4, 'dimreplies', false, marks));
+  const [box] = fineExports.findMarkBoxes(page, 'terminus', marks);
+  assert.ok(Math.max(...Array.from({ length: box.width }, (_, x) => dim[box.y * 576 + box.x + x])) <= fineExports.inkByte(4));
+});
+
+test('find marks in the reader: native text puts ▷ ◁ around each match with the pages cut with them; Esc removes them; Shift+F3 goes back', async () => {
+  const h = await harness(2);
+  h.api.thread = async () => ({ text: Array.from({ length: 40 }, (_, i) => `> Line ${i + 1}${i === 3 || i === 30 ? ' has the needle' : ''}`).join('\n') });
+  await h.pick(2);
+  const pages = () => (container(h, 'hint').content.match(/(\d+)\/(\d+)/) ?? []).slice(1).map(Number);
+  await h.key('f', { ctrlKey: true });
+  await type(h, 'needle');
+  await h.key('Enter'); await h.flush();
+  assert.match(container(h, 'body').content, /Line 4 has the ▷needle◁/);
+  assert.match(container(h, 'voice').content, /Find: needle · page/);
+  const first = pages();
+  await h.key('Enter'); await h.flush();
+  assert.match(container(h, 'body').content, /Line 31 has the ▷needle◁/);
+  // Shift+F3 (and Shift+Enter while typing) step back to the previous page with it.
+  await h.key('F3', { shiftKey: true }); await h.flush();
+  assert.match(container(h, 'body').content, /Line 4 has the ▷needle◁/);
+  assert.deepEqual(pages(), first);
+  // Esc ends Find: the markers go, the page stays on the same text.
+  await h.key('Escape'); await h.flush();
+  assert.match(container(h, 'body').content, /Line 4 has the needle$/m);
+  assert.doesNotMatch(container(h, 'body').content, /[▷◁]/);
+  // F3 again: Find with the last query, the markers back.
+  await h.key('F3'); await h.flush();
+  assert.match(container(h, 'body').content, /▷needle◁/);
+});
+
+test('find marks in the reader in a pixel font: the boxes are drawn on the found page and go with Esc', async () => {
+  const h = await moduleHarness({ storage: { 'reader-text': 'terminus' } });
+  h.api.thread = async () => ({ text: Array.from({ length: 60 }, (_, i) => `> Line ${i + 1}${i === 2 ? ' has the needle' : ''}`).join('\n') });
+  await h.pick(2);
+  await h.key('Home', { ctrlKey: true }); await h.flush();
+  const before = JSON.stringify(shownTiles(h));
+  await h.key('f', { ctrlKey: true });
+  await type(h, 'needle');
+  await h.key('Enter'); await settle(h);
+  const marked = JSON.stringify(shownTiles(h));
+  assert.ok(marked !== before, 'the match is boxed');
+  await h.key('Escape'); await settle(h);
+  assert.ok(JSON.stringify(shownTiles(h)) === before, 'Esc: the page as it was');
 });
 
 test('? shows every key on one image page in two columns, in every pixel font; any back returns', async () => {

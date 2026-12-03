@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { AiError, createAiEngines, ENGINE_IDS, safeAiFailure } from './ai-engines.mjs';
 import { quotaLog, safeQuota } from './ai-quota.mjs';
 import { pcZone, validZone } from './calendar.mjs';
+import { MAX_RESULTS, matchesWords, pageOf, readSearch, snippetOf } from './search.mjs';
 
 const DEFAULT_DIR = fileURLToPath(new URL('../.local/ai-chats/', import.meta.url));
 const validId = id => typeof id === 'string' && id.length > 0 && id.length <= 512 && !/[\x00-\x1f]/.test(id);
@@ -418,6 +419,21 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
         hasMore: end < rows.length, ...(rawSize !== null && { size }) };
     },
     'POST /api/ai/chats': (_q, input) => create(input),
+    // Search (2026-12-02; bridge/search.mjs): Enter on a Ctrl+F query in the AI Chat list. The stored chats
+    // (already in memory) whose title, questions and answers hold every word, in the list's order (newest
+    // first); the snippet is the first message (oldest first, as the chat's pages run) with a query word,
+    // else the title. A question still being answered is not part of the record yet. Reads only.
+    'GET /api/ai/search': q => {
+      const { words, page, size } = readSearch(q, bad);
+      const hits = [];
+      for (const record of [...records.values()].sort((a, b) => b.updatedAt - a.updatedAt || b.id.localeCompare(a.id))) {
+        if (hits.length >= MAX_RESULTS) break;
+        const messages = (record.history ?? []).map(message => String(message.content ?? ''));
+        if (!matchesWords([record.title ?? '', ...messages].join('\n'), words)) continue;
+        hits.push({ ...summary(record), snippet: snippetOf([...messages, record.title ?? ''], words) });
+      }
+      return pageOf(hits, page, size);
+    },
     // Settings > Calendars on the phone (2026-12-02): every Google account, its state and calendars, the switches.
     ...(calendar && {
       'GET /api/ai/calendar': () => calendar.status(),

@@ -4,6 +4,7 @@ import { isAbsolute, relative, sep } from 'node:path';
 import { MailError } from './gmail.mjs';
 import { outgoing, readDraft, replyFields } from './mail-compose.mjs';
 import { bodyHtml, bodyText, htmlImages, parseFrom } from './mail-text.mjs';
+import { MAX_RESULTS, resultCache } from './search.mjs';
 
 const UID = { uid: true };
 const SEARCH_UIDS = { ...UID, strict: true };
@@ -341,6 +342,28 @@ export function createImapAccount(account, shared, {
     index.usedAt = Date.now();
     return index;
   }
+  // Search (2026-12-02; bridge/search.mjs): Enter on a Ctrl+F query in the Email list. Generic IMAP: a TEXT
+  // search in every listed folder (Junk, Trash and Drafts are not listed); Gmail over IMAP: its own query
+  // grammar (X-GM-RAW) in All Mail. Results are the threads the catalog holds (generic IMAP: every message of
+  // the listed folders, so the whole folders; Gmail over IMAP: the mail.windowDays window and unread mail),
+  // newest first, at most MAX_RESULTS, each with its summary. Kept 60 s for the next pages. Read only:
+  // `selected` opens each folder read-only (EXAMINE) and only SEARCH runs.
+  const searches = resultCache();
+  const searchThreads = (query, fresh = false) => searches.get(query, () => run(() => withClient(async (client, gmail) => {
+    const data = catalog.read() ?? await readCatalog(client, await folders(client), gmail, windowDays, yahoo);
+    const hits = new Set();
+    for (const path of gmail ? [data.all] : data.labels.map(label => label.path)) {
+      const result = await selected(client, path, async validity => ({
+        validity, uids: new Set(await searchUids(client, gmail ? { gmraw: query } : { text: query }, yahoo)),
+      }));
+      for (const [thread, rows] of data.groups) {
+        if (rows.some(row => row.path === path && row.validity === result.validity && result.uids.has(row.uid))) hits.add(thread);
+      }
+    }
+    return [...hits].map(thread => data.summaries.get(thread)).filter(Boolean)
+      .sort((a, b) => b.date - a.date || a.id.localeCompare(b.id)).slice(0, MAX_RESULTS)
+      .map(summary => ({ id: summary.id, summary: { ...summary, account: account.id } }));
+  })), fresh);
   const invalidate = () => {
     catalog.invalidate(true);
     for (const index of selections.values()) index.invalidate?.(true);
@@ -624,6 +647,6 @@ export function createImapAccount(account, shared, {
     id: account.id, short: account.short, address: account.address, health, labels: project('labels'),
     order: project('order'), unread: project('unread'), labelIndex, selections, recentlyRead, summary,
     sortDate: thread => summary(thread).value?.date ?? 0, open, mark: thread => act(thread, 'read'),
-    act, compose, send, image, pdf,
+    act, compose, send, image, pdf, search: searchThreads,
   };
 }

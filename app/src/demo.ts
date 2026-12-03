@@ -2,6 +2,7 @@
 import type { Lang } from './i18n';
 import type { ChatConversation, MailThread, ReaderSettings } from './api';
 import { articleChatText, articleTextFile, shareLimits, utf8Length } from './chat-article.mjs';
+import { leadSnippet, matchesWords, matchSnippet, queryWords } from './text-match.mjs';
 
 type Thread = { handle: string; title: string; agent: string; state: 'idle' | 'busy' | 'unknown'; unread?: boolean; needsYouAt?: number };
 
@@ -158,6 +159,13 @@ const content = {
   },
 } as const;
 
+// One page of a sample search's results, as the bridge pages them (bridge/search.mjs pageOf).
+function demoSearchPage<T>(params: URLSearchParams, results: T[]) {
+  const size = Number(params.get('size') ?? 8);
+  const start = Number(params.get('page') ?? 0) * size;
+  return { items: results.slice(start, start + size), hasMore: start + size < results.length, total: results.length };
+}
+
 export function demoCall(lang: Lang, method: string, path: string, body: unknown): unknown {
   // Sample data is English only; another language falls back to it.
   const c = (content as Partial<Record<Lang, typeof content.en>>)[lang] ?? content.en;
@@ -169,7 +177,9 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
   switch (`${method} ${pathname}`) {
     case 'GET /api/capabilities':
       return { voice: true, modules: ['coding', 'email', 'chat', 'reader'], readerEngines: { text: true, marker: true, claude: true, codex: true }, readerArchive: true, readerPage: true, readerDelete: true,
-        readerExport: true, chatShare: true, chatSort: ['recent', 'unread'], codingSort: ['recent', 'activity'] };
+        readerExport: true, chatShare: true, chatSort: ['recent', 'unread'], codingSort: ['recent', 'activity'],
+        // Content search (2026-12-02): the sample data answers it (the search cases below).
+        search: ['coding', 'email', 'chat', 'reader'] };
     case 'GET /api/reader/exports':
       return demoExports();
     case 'POST /api/reader/exports':
@@ -364,6 +374,36 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
     case 'POST /api/mail/send':
       if (typeof b.to !== 'string' || !/@/.test(`${b.to}${b.cc ?? ''}`)) throw new Error('no recipient');
       return { ok: true, id: 'demo-sent' };
+    // Content search (2026-12-02; bridge/search.mjs): the same match rule over the sample data only.
+    case 'GET /api/mail/search': {
+      const words = queryWords(searchParams.get('q'));
+      const account = searchParams.get('account') ?? 'work';
+      const body = (row: MailThread) => row.count > 1 ? newsletterText(0) : 'The updated notes are ready for the next meeting.';
+      return demoSearchPage(searchParams, demoMail().filter(row => row.account === account && matchesWords(`${row.from}\n${row.subject}\n${body(row)}`, words))
+        .map(({ labels, ...row }) => ({ ...row, snippet: matchSnippet(body(row), words) || matchSnippet(row.subject, words) || leadSnippet(body(row)) })));
+    }
+    case 'GET /api/chat/search': {
+      const words = queryWords(searchParams.get('q'));
+      const networks = searchParams.get('networks');
+      const text = (row: { id: string }) => ['Is the sample schedule ready?', 'The sample schedule is ready for review.',
+        ...(demoReplies.get(row.id) ?? []).map(reply => reply.text)];
+      return demoSearchPage(searchParams, demoChat().filter(row => (!networks || networks.split(',').includes(row.network)) && matchesWords(text(row).join('\n'), words))
+        .map(row => ({ ...row, snippet: `Fixture sender: ${matchSnippet(text(row).slice(1).join('\n'), words) || leadSnippet(text(row)[1])}` })));
+    }
+    case 'GET /api/reader/search': {
+      const words = queryWords(searchParams.get('q'));
+      return { ok: true, ...demoSearchPage(searchParams, demoDocs.filter(doc => !doc.removed && matchesWords(`${doc.title}\n${doc.text}`, words))
+        .sort((a, b) => b.addedAt - a.addedAt).map(doc => ({ ...demoDocItem(doc), snippet: matchSnippet(doc.text, words) || matchSnippet(doc.title, words) }))) };
+    }
+    case 'GET /api/threads/search': {
+      const words = queryWords(searchParams.get('q'));
+      const handles = (searchParams.get('handles') ?? '').split(',').filter(Boolean);
+      const text = (handle: string) => c.texts[handle as keyof typeof c.texts] ?? '';
+      const title = (handle: string) => c.threads.find(([id]) => id === handle)?.[1] ?? '';
+      const hits = handles.filter(handle => matchesWords(`${title(handle)}\n${text(handle)}`, words))
+        .map(handle => ({ handle, snippet: matchSnippet(text(handle), words) || matchSnippet(title(handle), words) }));
+      return { ...demoSearchPage(searchParams, hits), searched: handles.length, of: handles.length };
+    }
     case 'GET /healthz':
       return { ok: true };
     case 'GET /api/threads':

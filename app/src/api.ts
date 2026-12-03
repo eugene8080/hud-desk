@@ -260,8 +260,18 @@ export type ReaderFolder = { path: string | null; exists: boolean; watching: boo
 export type ReaderSettings = { ok?: boolean; pdfEngine: ReaderPdfSetting; options: ReaderPdfSetting[]; cloudProxy?: ReaderCloudProxy;
   folder?: ReaderFolder; accepted?: string[] };
 
+// Content search (2026-12-02; bridge/search.mjs): Enter on a list's Ctrl+F query. Each result is the module's
+// normal list item plus `snippet`, one line around the match (the results list's status row shows it).
+// totalExact false: the search stopped at its cap (100 results), so more may match. searched/of (Coding and
+// Reader): how many sessions or documents were read; partial: the time budget ran out before the last one.
+export type SearchHit = { snippet?: string };
+export type SearchPage<T> = { items: (T & SearchHit)[]; hasMore: boolean; total?: number; totalExact?: boolean; searched?: number; of?: number; partial?: boolean };
+const searchQuery = (q: string, page: number, size: number, extra: Record<string, string> = {}) =>
+  new URLSearchParams({ q, page: String(page), size: String(size), ...extra });
+
 export const api = {
-  capabilities: () => call<{ voice: boolean; modules?: string[]; ai?: AiEngineId[]; aiCalendar?: boolean; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }> }>('GET', '/api/capabilities'),
+  // search: the modules this bridge searches (capabilities.search); an older bridge omits it.
+  capabilities: () => call<{ voice: boolean; modules?: string[]; search?: string[]; ai?: AiEngineId[]; aiCalendar?: boolean; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }> }>('GET', '/api/capabilities'),
   ai: {
     engines: () => call<{ engines: AiEngine[] }>('GET', '/api/ai/engines'),
     settings: () => call<AiSettings>('GET', '/api/ai/settings'),
@@ -373,6 +383,20 @@ export const api = {
     // A PDF attachment to the Reader (2026-11-30; capabilities.readerFiles).
     pdf: (account: string, messageId: string, partId: string) =>
       call<ReaderFileAdded>('POST', '/api/mail/pdf', { account, messageId, partId }, 180000),
+  },
+  // Read-only content searches (2026-12-02). The bridge reads at most 100 results a search and keeps them a minute
+  // for the next pages; page 0 searches again. Coding reads transcripts (up to 8 s), so its timeout is longer.
+  search: {
+    mail: (account: string | undefined, q: string, page: number, size: number) =>
+      call<SearchPage<MailThread>>('GET', `/api/mail/search?${searchQuery(q, page, size, account ? { account } : {})}`, undefined, 30000),
+    chat: (networks: string[], q: string, page: number, size: number) =>
+      call<SearchPage<ChatItem>>('GET', `/api/chat/search?${searchQuery(q, page, size, networks.length ? { networks: networks.join(',') } : {})}`, undefined, 20000),
+    reader: (q: string, page: number, size: number) =>
+      call<SearchPage<ReaderItem>>('GET', `/api/reader/search?${searchQuery(q, page, size)}`, undefined, 20000),
+    ai: (q: string, page: number, size: number) =>
+      call<SearchPage<AiSummary>>('GET', `/api/ai/search?${searchQuery(q, page, size)}`, undefined, 20000),
+    coding: (handles: string[], q: string, page: number, size: number) =>
+      call<SearchPage<{ handle: string }>>('GET', `/api/threads/search?${searchQuery(q, page, size, { handles: handles.join(',') })}`, undefined, 30000),
   },
   health: () => call<{ ok: boolean }>('GET', '/healthz'),
   threads: () => call<Thread[]>('GET', '/api/threads'),

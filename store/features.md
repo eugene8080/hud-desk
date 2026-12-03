@@ -346,6 +346,16 @@ Rule for every agent: each beta release updates this file in the release commit:
 - Black screen (a floating button while the keyboard is in use, and in Settings > Bluetooth keyboard):
   the phone page turns black (an OLED screen is then nearly off) and ignores touches, for the pocket.
   Keys still drive the glasses, Esc included. Hold one finger still for 1 s to leave.
+- Find and search on the Coding, Email, Messaging, Reader and AI Chat lists: Ctrl+F shows the query in
+  row 0 and each typed letter moves the cursor to the first row whose title holds it (case and
+  accents ignored); F3 and Shift+F3 go to the next and previous match across pages, round the list.
+  Enter searches the content and lists the matches under 'Search:' with the matched words in the last
+  row: Email uses Gmail's search of the whole mailbox (IMAP: text search), Messaging Beeper's message
+  search, Reader the documents' text, AI Chat the stored chats, Coding the transcripts of the listed
+  sessions. A result opens on its first page with the words, and F3 goes on. Esc goes back.
+- Find in a conversation or document marks every match on the page: a lit box with the letters cut
+  out in the pixel fonts (it reads on every turn background), '▷match◁' in the native font. Shift+F3
+  goes to the previous match; Esc removes the marks.
 
 ### Not yet built
 

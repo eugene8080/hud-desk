@@ -362,8 +362,22 @@ export const en = {
   findPrompt: 'Find: {0}',
   findFound: 'Find: {0} · page {1}/{2}',
   findNone: 'Find: {0} · not found',
+  // Find in a module list (2026-12-02): row 0's right column (a list has no status row); {0} is the query and
+  // its '|'. Enter on it searches the module's content (bridge/search.mjs): the results list's row 0 and notes.
+  findWrapped: 'Find: {0} · wrapped',
+  findCapped: 'Find: {0} · not in {1} pages',
+  searchOldBridge: 'Search: update the bridge',
+  searchHead: 'Search: {0}',
+  searching: 'Searching…',
+  searchNone: 'No results',
+  searchNoneRead: 'No results ({0} of {1} read)',
+  searchRead: '{0} of {1} read',
+  searchFailed: 'Search failed',
+  // A result opened from a search whose pages do not hold the query (a chat's match older than its loaded messages).
+  findNotLoaded: 'Find: {0} · not on these pages',
+  findOlderMessages: 'Find: {0} · in older messages',
   // The keys page, drawn in the pixel font: '# Group' headings, 'action<TAB>keys' rows.
-  keysAll: '# Move\nRow down, up\tj k · Down Up\nPage down, up\tSpace · Shift+Space\nPage down, up\tRight Left · PgDn PgUp\nFirst, last page\tCtrl+Home · Ctrl+End\nOpen, back\to Enter · u Esc\nNext module\tTab\nModules\tCtrl+1 2 3 4 5\n# Email\nCompose\tc\nReply, reply all\tr · a\nForward\tf\nArchive, delete\te · #\nUnread, read\tShift+U · Shift+I\nStar, undo\ts · z\n# Drafts\nNext box\tTab\nReview mail\tCtrl+Enter\nReview reply\tEnter\nSend, close\tEnter · Esc\n# Coding, Messaging and AI Chat\nReply\tr\nOpen a picture\tEnter\n# Pictures\nNext view\tEnter\nSection, picture\tswipe · j k\nNegative\tn\n# IDE\nMenu\tCtrl+,\nQuick open\tCtrl+P\nCommands\tCtrl+Shift+P\nRecent\tCtrl+E · Ctrl+Tab\nFind, next\tCtrl+F · F3\nRefresh, new\tCtrl+R · Ctrl+N\nBack, forward\tAlt+Left · Alt+Right\nThis page\t?',
+  keysAll: '# Move\nRow down, up\tj k · Down Up\nPage down, up\tSpace · Shift+Space\nPage down, up\tRight Left · PgDn PgUp\nFirst, last page\tCtrl+Home · Ctrl+End\nOpen, back\to Enter · u Esc\nNext module\tTab\nModules\tCtrl+1 2 3 4 5\n# Email\nCompose\tc\nReply, reply all\tr · a\nForward\tf\nArchive, delete\te · #\nUnread, read\tShift+U · Shift+I\nStar, undo\ts · z\n# Drafts\nNext box\tTab\nReview mail\tCtrl+Enter\nReview reply\tEnter\nSend, close\tEnter · Esc\n# Coding, Messaging and AI Chat\nReply\tr\nOpen a picture\tEnter\n# Pictures\nNext view\tEnter\nSection, picture\tswipe · j k\nNegative\tn\n# IDE\nMenu\tCtrl+,\nQuick open\tCtrl+P\nCommands\tCtrl+Shift+P\nRecent\tCtrl+E · Ctrl+Tab\nFind, next\tCtrl+F · F3\nPrevious match\tShift+F3 · Shift+Enter\nSearch content\tCtrl+F, Enter\nRefresh, new\tCtrl+R · Ctrl+N\nBack, forward\tAlt+Left · Alt+Right\nThis page\t?',
   imageViewFit: 'Original Picture',
   imageViewZoom: 'Zoom',
   imageViewRead: 'AI Readout',

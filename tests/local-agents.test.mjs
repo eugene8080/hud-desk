@@ -252,3 +252,41 @@ test('bridge discovers, reads, refuses live replies, and sends exact resume argv
   homes = (await readFile(join(f.cwd, 'fake-homes'), 'utf8')).split(/\r?\n/);
   assert.equal(homes[1], dirname(f.codex));
 });
+
+// Content search in Coding (2026-12-02; bridge/search.mjs, bridge/server.mjs): Enter on a Ctrl+F query in the Coding
+// list. The app sends the handles its list shows, newest first; the bridge reads each transcript as the reader does,
+// keeps the app's order, skips a handle it does not list, and writes nothing (the transcript files are unchanged).
+test('Coding search reads the listed sessions\' transcripts, bounded, read only, in the app\'s order', async t => {
+  const f = await fixture(t);
+  const claude = await f.put('claude', 1);
+  const codex = await f.put('codex', 2, { at: older });
+  const savedOrca = process.env.ORCA_BIN;
+  process.env.ORCA_BIN = join(f.dir, 'missing-orca');
+  const { createBridge } = await import('../bridge/server.mjs');
+  if (savedOrca === undefined) delete process.env.ORCA_BIN;
+  else process.env.ORCA_BIN = savedOrca;
+  const server = createBridge({ token: 'fixture-only', mailConfig: false, beeperConfig: false, readerConfig: { enabled: false }, privateHosts: [],
+    localAgentsConfig: { claude: { root: f.claude }, codex: { root: f.codex } }, localAgentsOptions: { records: async () => null, running: async () => new Set() } });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const get = async query => {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/api/threads/search?${new URLSearchParams(query)}`, { headers: { authorization: 'Bearer fixture-only' } });
+    return { status: response.status, data: await response.json() };
+  };
+  const files = async () => Promise.all([f.claude, f.codex].map(async root => (await exec('node', ['-e',
+    `const fs=require('fs'),p=require('path');const walk=d=>fs.readdirSync(d,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(p.join(d,e.name)):[[p.join(d,e.name),fs.statSync(p.join(d,e.name)).mtimeMs,fs.statSync(p.join(d,e.name)).size]]);console.log(JSON.stringify(walk(process.argv[1])))`, root])).stdout));
+  const before = await files();
+  // 'fixture' is in both transcripts; 'inspected' only in Claude's answer; 'checked' only in Codex's.
+  const both = (await get({ q: 'FIXTURE', handles: [codex, claude, 'local:claude:not-listed'].join(',') })).data;
+  assert.deepEqual(both.items.map(item => item.handle), [codex, claude], 'the app\'s order; the unknown handle skipped');
+  assert.deepEqual([both.searched, both.of, both.partial], [2, 2, undefined]);
+  const one = (await get({ q: 'inspected', handles: [claude, codex].join(',') })).data;
+  assert.deepEqual(one.items.map(item => [item.handle, item.snippet]), [[claude, '> Fixture inspected.']]);
+  assert.equal((await get({ q: 'checked', handles: codex, size: '1' })).data.items.length, 1);
+  for (const query of [{ q: '', handles: claude }, { q: 'fixture', handles: '' }, { q: 'fixture', handles: Array.from({ length: 31 }, (_, i) => `h${i}`).join(',') },
+    { q: 'x'.repeat(101), handles: claude }]) {
+    assert.equal((await get(query)).status, 400, JSON.stringify(query).slice(0, 60));
+  }
+  assert.deepEqual(await files(), before, 'no transcript written');
+});

@@ -636,10 +636,54 @@ function drawTurnRows(s: Surface, page: ReaderPage, top: number, background: Tur
   }
 }
 
+// Find marks (2026-12-02; Eugene: "The searched term is not highlighted or boxed or shown in anyway. Should we add
+// highlighting or underline or boxing? ... I want to make sure the search highlighting works with that" (the turn
+// backgrounds)). Every match on the page in reverse video: a lit box over the matched characters' cells, the
+// letters cut out dark. Underline and frame are turn backgrounds already, so they would be ambiguous; a box at a
+// mid level is brighter than every band (Ink 1) and the dimmed replies, yet not full white (Eugene, 2026-11-27:
+// highlights that "aren't too bright and you can still see the text"). Drawn last, after the halo and the Tube
+// scanlines, so neither darkens the box. row: the page's row; start/end: offsets into that row's text.
+export const FIND_MARK_INK = 8;
+export type FindMark = { row: number; start: number; end: number };
+// Each mark's box on the reader screen, with the matched text it covers (cut to the row's columns).
+export function findMarkBoxes(page: ReaderPage, font: FineFont, marks: readonly FindMark[]) {
+  const { line, rows, textX, columns } = fineLayout(font);
+  const cell = unitOf(font);
+  const lines = page.text.split('\n').slice(0, rows);
+  return marks.flatMap(({ row, start, end }) => {
+    const text = lines[row];
+    if (text === undefined || end <= start) return [];
+    const before = fineCells(text.slice(0, start), font);
+    if (before >= columns) return [];
+    const cells = Math.min(fineCells(text.slice(start, end), font), columns - before);
+    return [{ x: textX + before * cell, y: TOP + row * line, width: cells * cell, height: line, text: text.slice(start, end), cells }];
+  });
+}
+function drawFindMarks(s: Surface, page: ReaderPage, marks: readonly FindMark[]) {
+  if (!marks.length) return;
+  // A canvas-drawn glyph is copied into the pixels first, so it cannot light a cut-out letter afterwards.
+  s.applyFallback();
+  const level = Math.min(inkByte(FIND_MARK_INK), s.ink);
+  for (const { x, y, width, height, text, cells } of findMarkBoxes(page, s.font, marks)) {
+    // The matched letters alone, where they stand: their pixels are the ones cut out of the box.
+    const mask = new Surface(s.font, 255);
+    mask.text(text, x, y, cells);
+    mask.applyFallback();
+    for (let py = Math.max(0, y); py < Math.min(SCREEN.height, y + height); py++) {
+      for (let px = Math.max(0, x); px < Math.min(SCREEN.width, x + width); px++) {
+        const i = py * SCREEN.width + px;
+        s.pixels[i] = mask.pixels[i] ? 0 : level;
+      }
+    }
+  }
+}
+
 // background: the reader passes its choice (DEFAULT_TURN_BACKGROUND, Dim replies, when none is
 // saved). Without one the renderer draws none: Dim replies on a page with no turns of yours would
 // dim every row. (Until 1.0.112 the default was Lines 1/3, which draws nothing on such a page either.)
-export function renderFineScreen(page: ReaderPage, font: FineFont, status: FineStatus, level = INK_MAX, background: TurnBackground = 'none', halo = false): number[][] {
+// marks: the find marks on this page (drawFindMarks above); none when Find is off.
+export function renderFineScreen(page: ReaderPage, font: FineFont, status: FineStatus, level = INK_MAX, background: TurnBackground = 'none', halo = false,
+  marks: readonly FindMark[] = []): number[][] {
   const s = new Surface(font, inkByte(level));
   const { line, columns, textX, textWidth, statusY, dividerY } = fineLayout(font);
   s.frame();
@@ -659,6 +703,7 @@ export function renderFineScreen(page: ReaderPage, font: FineFont, status: FineS
     s.text(status.left, x0 + barCells * cw, statusY, Math.max(0, leftCells - modelCells - barCells));
   }
   if (background === 'tube') s.scanlines(0, 0, SCREEN.width, SCREEN.height);
+  drawFindMarks(s, page, marks);
   return s.tiles();
 }
 

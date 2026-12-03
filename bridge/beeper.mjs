@@ -9,6 +9,7 @@ import { createChatSpeech, MAX_ASSET_BYTES } from './chat-voice.mjs';
 import { DEFAULT_TRANSLATION_MODEL, localModelName, translateEnglish, translationAvailable } from './chat-translate.mjs';
 import { exportFileName, isPng, MAX_EXPORT_IMAGE_BYTES } from './reader-export.mjs';
 import { MAX_SHARE_TEXT_BYTES, shareLimits, utf8Length } from '../app/src/chat-article.mjs';
+import { MAX_QUERY_CHARS, MAX_RESULTS, pageOf, readSearch, resultCache, snippetOf } from './search.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const ORIGIN = 'http://127.0.0.1:23373';
@@ -110,10 +111,22 @@ const SEND_ID = /^[a-zA-Z0-9-]{8,64}$/;
 // A send id is remembered this long: a repeat within it returns the first result (mail.mjs SEND_MEMORY_MS).
 export const SHARE_MEMORY_MS = 10 * 60_000;
 
+// Message search (2026-12-02, Enter on a Ctrl+F query in the Messaging list; bridge/search.mjs): Beeper
+// Desktop API GET /v1/messages/search (local spec 5.0.0: query = literal words in any order, limit at most
+// 20, cursor + direction 'before' for older results; answers { items: Message[], chats: { [chatID]: Chat },
+// hasMore, oldestCursor }). Read only. The bridge sends only these three parameters.
+const searchPath = '/v1/messages/search';
+const SEARCH_LIMIT = 20;
+const searchCursor = value => value === undefined || (typeof value === 'string' && value.length > 0 && value.length <= 512 &&
+  !/[\u0000-\u001f\u007f]/u.test(value));
+const searchQuery = value => typeof value === 'string' && value.trim().length > 0 && value.length <= MAX_QUERY_CHARS &&
+  !/[\u0000-\u001f\u007f]/u.test(value);
+
 // GET accounts, chats and message assets, GET/POST chat messages:
 // https://developers.beeper.com/desktop-api-reference/
 function permitted(method, path, body, query) {
   if (method === 'GET' && body === undefined && (path === '/v1/accounts' || path === '/v1/chats')) return undefined;
+  if (method === 'GET' && body === undefined && path === searchPath && searchQuery(query?.query) && searchCursor(query?.cursor)) return undefined;
   if (method === 'GET' && path === assetPath && body === undefined && assetURL(query?.url)) return undefined;
   // Mark read: the whole chat, no message ID, empty body (opened on the glasses, 2026-11-27).
   const read = /^\/v1\/chats\/([^/]+)\/read$/.exec(path)?.[1];
@@ -173,6 +186,14 @@ export function createBeeperClient(tokenFile, {
       }
     }
     if (path === assetPath) url.searchParams.set('url', query.url);
+    if (path === searchPath) {
+      url.searchParams.set('query', query.query);
+      url.searchParams.set('limit', String(SEARCH_LIMIT));
+      if (query.cursor) {
+        url.searchParams.set('cursor', query.cursor);
+        url.searchParams.set('direction', 'before');
+      }
+    }
     let token;
     try { token = text(await readToken()); } catch { /* Keep file errors private. */ }
     if (!token || /\s/u.test(token)) throw new BeeperError('beeper-auth', 502);
@@ -483,7 +504,66 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
     return result;
   }
 
+  // ---- Search (2026-12-02; bridge/search.mjs) ----
+  // Enter on a Ctrl+F query in the Messaging list. Beeper's own message search (searchPath above), newest
+  // match first, 20 messages a request, read until MAX_SEARCH_CHATS chats or SEARCH_REQUESTS requests (100
+  // messages): the results are the chats holding a match, each once, at its newest match, with that message
+  // (sender first) as the snippet. The list's network filter applies (networks=, as GET /api/chat/list):
+  // a network is to Messaging what a mailbox is to Email. Beeper's word search decides what matches; a chat
+  // row comes from the bridge's chat list, else from the chat Beeper sends with the results. Read only.
+  const SEARCH_REQUESTS = 5, MAX_SEARCH_CHATS = 40;
+  const searches = resultCache();
+  async function searchChats(query, words, networks) {
+    await before(Promise.all(refresh(false)), Date.now() + coldWaitMs);
+    const catalog = accounts.read(new Map());
+    let known;
+    try { known = chats.read(undefined)?.items; } catch { /* not read yet: Beeper's chat details below */ }
+    const found = new Map();
+    let cursor = '', requests = 0, more = false;
+    do {
+      const page = await request('GET', searchPath, { query: { query, ...(cursor && { cursor }) } });
+      requests++;
+      if (!Array.isArray(page?.items)) throw new BeeperError('beeper-response', 502);
+      const details = page.chats && typeof page.chats === 'object' && !Array.isArray(page.chats) ? page.chats : {};
+      for (const message of page.items) {
+        if (found.size >= MAX_SEARCH_CHATS) break;
+        if (!visible(message) || !validId(message.chatID) || found.has(message.chatID)) continue;
+        const chat = Object.hasOwn(details, message.chatID) ? details[message.chatID] : undefined;
+        const cached = known?.get(message.chatID);
+        const account = cached?.account ?? (text(chat?.accountID) || text(message.accountID));
+        const row = cached ?? (chat && validId(chat.id) && chat.id === message.chatID ? {
+          id: chat.id, title: text(chat.title), date: date(chat.lastActivity), account, network: text(chat.network),
+          unread: Number(chat.unreadCount) > 0 || chat.isMarkedUnread === true, unreadCount: unreadCount(chat.unreadCount),
+          readOnly: chat.isReadOnly === true, previewPdf: false, capabilities: shareCapabilities(chat.capabilities), people: selfFacts(chat),
+        } : null);
+        if (!row) continue;
+        const network = catalog.get(row.account) ?? row.network ?? '';
+        if (networks.size && !networks.has(network)) continue;
+        const body = text(chatHtmlToText(text(message.text)));
+        const sender = message.isSender === true ? '' : text(message.senderName);
+        const excerpt = snippetOf([body], words);
+        found.set(message.chatID, { row, network, snippet: sender && excerpt ? `${sender}: ${excerpt}` : excerpt });
+      }
+      more = page.hasMore === true;
+      cursor = text(page.oldestCursor);
+    } while (more && cursor && requests < SEARCH_REQUESTS && found.size < MAX_SEARCH_CHATS);
+    return { hits: [...found.values()].map(({ row, network, snippet }) => {
+      const selfName = selfChatName(row, owners.get(row.account));
+      const { id, title, date: when, unread, unreadCount: count, readOnly, capabilities } = row;
+      return { id, title, date: when, unread, unreadCount: count, readOnly, network, ...(selfName && { selfName }),
+        shareLimit: shareLimits({ network, capabilities }), ...((row.previewPdf || pdfChats.get(id)) && { hasPdf: true }), snippet };
+    }), partial: more && found.size < MAX_SEARCH_CHATS };
+  }
+
   const routes = {
+    'GET /api/chat/search': async params => {
+      const { query, words, page, size } = readSearch(params, badRequest);
+      const networks = new Set((params.get('networks') ?? '').split(',').filter(Boolean));
+      if ([...networks].some(name => name.length > 200)) throw badRequest();
+      const key = JSON.stringify([query, [...networks].sort()]);
+      const { hits, partial } = await searches.get(key, () => searchChats(query, words, networks), page === 0);
+      return pageOf(hits, page, size, { ...(partial && hits.length < MAX_RESULTS && { totalExact: false }) });
+    },
     'GET /api/chat/networks': async () => {
       await before(Promise.all(refresh(false)), Date.now() + coldWaitMs);
       return [...new Set(accounts.read(new Map()).values())].sort((a, b) => a.localeCompare(b));
@@ -706,6 +786,6 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
     catch (error) { throw error instanceof BeeperError ? error : new BeeperError('pdf-unavailable', 502); }
     return { name: row.message.pdfs[file].name, bytes };
   }
-  return { routes, features, pdf, pdfKey, share, sorts: CHAT_SORTS, cachedChat: id => chats.read({ items: new Map() }).items.get(id),
+  return { routes, features, pdf, pdfKey, share, sorts: CHAT_SORTS, search: true, cachedChat: id => chats.read({ items: new Map() }).items.get(id),
     close: () => { closed = true; clearInterval(timer); speech.close?.(); } };
 }

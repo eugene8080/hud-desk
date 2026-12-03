@@ -1,4 +1,4 @@
-import { api, type ImageRequest, type ChatConversation, type ChatItem, type ChatPage, type ChatTranslation } from './api';
+import { api, type ImageRequest, type ChatConversation, type ChatItem, type ChatPage, type ChatTranslation, type SearchPage } from './api';
 import { intlLocale, t } from './i18n';
 import { pruneFilter } from './filters';
 import { mailDate, mailFilterColumn, pdfTag, type ReaderContent, type ReaderPdf, type ReaderSource } from './mail';
@@ -21,7 +21,8 @@ export function chatSelfTitle<T extends ChatItem>(chat: T): T {
   const name = typeof chat.selfName === 'string' ? line(chat.selfName) : '';
   return name ? { ...chat, title: t('chatSelf', name) } : chat;
 }
-export const withSelfTitles = <P extends ChatPage>(page: P): P => ({ ...page, items: page.items.map(chatSelfTitle) });
+// P: a chat list page, or a search page whose rows also carry a snippet (2026-12-02).
+export const withSelfTitles = <P extends { items: ChatItem[] }>(page: P): P => ({ ...page, items: page.items.map(chatSelfTitle) });
 const withEnglish = (original: string, english?: string | null) => english ? `${original} (${line(english)})` : original;
 // Each original line, then its English on the next row, in brackets, indented under the line's text
 // (after a bullet or number), so a translated list keeps its shape (Eugene, 2026-11-27).
@@ -336,5 +337,13 @@ export class Chat {
     const extra = Math.max(0, picks.length - 1);
     const summary = picks.length ? `${line(picks[0])}${extra ? ` +${extra}` : ''}` : t(this.selected?.size === 0 ? 'mailNoLabels' : 'chatAllNetworks');
     return { ...withSelfTitles(result), filterColumn: mailFilterColumn(summary, extra) };
+  }
+
+  // Content search (2026-12-02; bridge/search.mjs): the chats whose messages match, in the networks this
+  // list shows (none chosen: nothing to search). Each row is a list row plus its snippet.
+  async search(query: string, page: number, size: number) {
+    const picks = this.selected ? [...this.selected].sort() : [];
+    if (this.selected?.size === 0) return { items: [], hasMore: false, total: 0 } as SearchPage<ChatItem>;
+    return withSelfTitles(await api.search.chat(picks, query, page, size));
   }
 }
