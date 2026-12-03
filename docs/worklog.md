@@ -16,6 +16,22 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC Gemini CLI 0.72.0: Eugene's Google sign-in succeeded, then the CLI answered "This client is no longer
+supported for Gemini Code Assist for individuals ... migrate to the Antigravity suite" (Google ended Gemini CLI and
+Code Assist for free, AI Pro and Ultra personal accounts on 2026-06-18; API-key and enterprise use continue; sources:
+github.com/google-gemini/gemini-cli issue 28229, 9to5google 2026-06-17). The coordinator's headless test never reached
+Google (exit 55: untrusted folder). Gemini CLI uninstalled again (~/.gemini left: Antigravity can import it).
+Eugene: "need to migrate to https://antigravity.google/" and approved installing the Antigravity CLI. Read first: the
+official install.ps1 (7,165 chars) downloads a manifest and agy.exe from Google's Cloud Run updater host, checks
+SHA-512, installs under %LOCALAPPDATA%\agy\bin, no admin. Installed: agy 1.5.23 (agy.exe 239.8 MB), on PATH.
+Antigravity CLI facts (antigravity.google docs, read 2026-12-03): headless `agy -p` with --output-format
+text/json/stream-json, --model, --effort; cached credentials from one interactive `agy` sign-in (personal Google
+account; "Google Workspace plans don't include Antigravity plans"); personal Free, Pro and Ultra plans; headless
+'auto' mode runs workspace edits and safe commands, other approvals soft-denied (exit 0, stderr notice); no flag to
+disable tools (permissions rules in ~/.gemini/antigravity-cli/settings.json; --sandbox). Eugene's news link: Google
+added Hong Kong and Macau as Antigravity regions on 2026-12-03. NOT done: his interactive `agy` sign-in; one 'Reply
+with OK' test; an Antigravity engine in AI Chat (worker, after the test).
+
 2026-12-03 UTC Eugene: "yes install gemini cli and update the website", with a news link that Google's FAQ added Hong
 Kong and Macau as supported regions for Google Antigravity on 2026-12-03 (direct access, no VPN); and on the scene
 images: "the images are just for the even app, not for the G2, not sure why you are quote the G2's pixels?" (right:

@@ -92,7 +92,8 @@ Updated 2026-12-03 UTC from the newest worklog entries:
   npm run bridge:restart or Eugene's desktop shortcut (each restart still needs his approval).
 - Workers running: scene-preview (ctx_4d067659794d, Codex: scene thumbnails in Settings > Glasses preview,
   replaceable scene images) and website-10165 (ctx_b8f116e933b4, Cursor: site to 1.0.165, Calendar in the
-  privacy page). Gemini CLI 0.72.0 installed; waiting on Eugene's sign-in for a test. 1.0.165's bridge part is live (restarted 2026-12-03); Gemini stays refused by Google for the
+  privacy page). Gemini CLI is dead for personal accounts (uninstalled);
+  Antigravity CLI agy 1.5.23 installed: waiting on Eugene's `agy` sign-in for a test. 1.0.165's bridge part is live (restarted 2026-12-03); Gemini stays refused by Google for the
   proxy's Canadian exit (Eugene's call; OpenRouter's Gemini models work). Eugene's checks passed for 1.0.162-1.0.164
   (keyboard reconnect, typing from Settings, reply box, '/', refresh, Reader swipe + Undo). 1.0.163's bridge part
   ('/' picker) is live (restarted 2026-12-03); waits on Eugene's phone test. 1.0.161's
