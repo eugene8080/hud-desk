@@ -16,6 +16,10 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC Eugene changed the store description's second sentence in the portal to "HUD Desk (formerly Orca
+Glass) is a super app that puts five apps on G2: Coding, Email, Messaging, Reader and AI Chat, powered by your own
+Windows PC or Mac." Synced into store/description.txt and the features.md description block.
+
 2026-12-03 UTC portal ready for Eugene's submit: v1.0.171 selected under Publish to hub (Select build > v1.0.171 >
 Confirm) in the coordinator's tab of the extension browser; the portal shows 'Publish to hub: v1.0.171' with 'Submit
 for review' enabled. The selection is page state, not saved: an earlier reload cleared a v1.0.170 selection, so the

@@ -440,7 +440,7 @@ Rule for every agent: each beta release updates this file in the release commit:
 <!-- description:start -->
 Your whole desk on your glasses.
 
-HUD Desk (formerly Orca Glass) puts five apps on G2: Coding, Email, Messaging, Reader and AI Chat, powered by your own Windows PC or Mac.
+HUD Desk (formerly Orca Glass) is a super app that puts five apps on G2: Coding, Email, Messaging, Reader and AI Chat, powered by your own Windows PC or Mac.
 
 Coding: watch Claude Code, Codex and the agents in Orca work, live. When one needs you, answer by voice.
 
