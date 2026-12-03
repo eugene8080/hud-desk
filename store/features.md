@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-03. Current beta: **1.0.161**. Public: **1.0.145**.
+Updated: 2026-12-03. Current beta: **1.0.162**. Public: **1.0.145**.
 
 Open this file when you update a release in Even Hub:
 
@@ -322,6 +322,11 @@ Rule for every agent: each beta release updates this file in the release commit:
   documents, AI chats, Coding transcripts) under 'Search:' with the matched words in the last row; a
   result opens on its first match. Find marks every match on the page (pixel fonts: a lit box; native:
   '▷match◁'); the ? page names Shift+F3. Needs the updated bridge for Enter.
+  1.0.162: the phone page has one bar at the bottom of every page (the modules, then Settings; Home /
+  Settings left the header); 'Connected to your PC' is the first Settings card (the app opens on Settings
+  when not paired; a red dot on Settings when offline); Filters, Mailbox and Add to Reader fold (closed by
+  default, remembered; Add to Reader below Documents); Black screen beside the keyboard button; after an
+  unlock 'Tap anywhere to reconnect the keyboard', and the first tap brings the keys back.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -465,5 +470,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Mensajes (Beeper: WhatsApp, Signa
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.161: Ctrl+F and F3 on every module list: type to find a row, Enter searches inside mail, chats, documents, AI chats and sessions. Matches are marked on the page. Needs the updated bridge.
+1.0.162: The phone page's modules and Settings sit in a bar at the bottom. Filters, Mailbox and Add to Reader fold away. After unlocking the phone, one tap anywhere brings the keyboard back.
 <!-- whatsnew:end -->

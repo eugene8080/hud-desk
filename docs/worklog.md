@@ -16,6 +16,24 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC beta 1.0.162: worker phone-layout (ba47af9; merged 5c8b5d6; ctx_e6c7bcb64b2a). Phone page: one bar
+fixed at the foot of every page with the offered modules, then Settings (a module button also switches the glasses;
+Settings does not; German and Italian name it 'Optionen' / 'Opzioni' so six buttons fit at 360 px in nine
+languages; viewport-fit=cover with the safe-area inset); Home / Settings left the header. 'Connected to your PC' is
+the first Settings card; the app opens on Settings when not paired; a red dot on Settings when offline or not paired.
+Filters (Coding), Mailbox (Email) and Add to Reader fold with the Sessions chevron pattern, closed by default, saved as
+'phone-open'; Add to Reader moved below Documents (the Reader status line moved into Documents). Black screen moved
+into the header left of the keyboard button. Keyboard after an unlock: the worker found that no page code restores
+the keys (pressKeyButton only blurs, focuses the body, arms the state and holds the screen): the touch itself gives
+the WebView Android's key focus back. So after the page is hidden and shown while keys were in use, a banner 'Tap
+anywhere to reconnect the keyboard' shows and the first tap anywhere does the keyboard button's job. Coordinator read
+renders 01b (six buttons, forced AI Chat: the demo offers none), 08 (Add to Reader open below Documents), 09
+(Settings with the connection card first), 12 (German, Black screen in the header), 14 (reconnect banner); 360x760
+CSS px dark, simulator WebView. Worker: npm test 931 tests, 928 pass, 3 skipped. App only, no bridge restart. NOT
+done: Eugene's phone test (the reconnect tap after a real power-button lock: the renders simulated it; whether the
+Even WebView reports a gesture-bar inset); a closed Filters card shows no summary of the active filter; changed
+strings are agent translations.
+
 2026-12-03 UTC Eugene's phone test of 1.0.160 (keyboard keep-awake): "I see screen on: wake lock" (his Even app
 WebView grants the Screen Wake Lock API; the video fallback is not used); "Black screen in pocket works"; the screen
 timeout case "Not yet tested"; after a power-button lock and unlock "HUD desk not get the BT keyboard back, I have to
