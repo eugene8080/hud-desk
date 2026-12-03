@@ -85,17 +85,18 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-03 UTC from the newest worklog entries:
-- Releases: public v1.0.145 on Even Hub (approved 2026-12-02) and GitHub release v1.0.145; beta 1.0.162. When Even Hub
+- Releases: public v1.0.145 on Even Hub (approved 2026-12-02) and GitHub release v1.0.145; beta 1.0.163. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
   npm run bridge:restart or Eugene's desktop shortcut (each restart still needs his approval).
-- Worker running: keys-follow-glasses (ctx_c3351d3827c7: the keyboard types into the glasses' draft whatever the
-  phone shows, '/' slash-command picker in Coding, refresh button, Settings Black screen button removed).
-  1.0.162 (bottom bar, folding cards, reconnect banner) waits on Eugene's phone test. 1.0.161's
+- Workers running: swipe-delete (ctx_82a2f10c7a7a, Codex: Del with Yes/No on the glasses, swipe left + Undo on the
+  phone) and gemini-rejected (ctx_c73fe6a78e2b, Cursor: Gemini answers 'Request rejected'). 1.0.163 (keyboard
+  follows the glasses, one reply draft, '/' picker) needs a bridge restart (ask) and Eugene's phone test. 1.0.161's
   bridge part (content search) is live (restarted 2026-12-03); waits on Eugene's G2 check. 1.0.160: wake lock works on his
   phone, Black screen works; screen-timeout case not yet tested. 1.0.159's bridge part is live (restarted 2026-12-02). His mail and calendars use project hud-desk
-  since 2026-12-03 (both calendars connected). Waiting on Eugene: the live AI Chat calendar test. He holds the public submission until the calendar works.
+  since 2026-12-03 (both calendars connected). Calendar works with Codex, Claude, Cursor, OpenRouter
+  (Eugene, 2026-12-03); Gemini fails (worker); Ollama not tried. He holds the public submission until the calendar works.
 - Waiting on Eugene (each NOT done in its entry): G2 checks of 1.0.152 and of the Coding reflow (Terminus/Scientifica); his first live Gmail sign-in
   (`npm run mail:connect`); Yahoo (no app password: his 2-step verification is off). Outlook/Microsoft: skipped for
   now (Eugene, 2026-12-01). Older betas' open checks: see their entries.

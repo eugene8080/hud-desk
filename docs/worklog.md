@@ -16,6 +16,33 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC beta 1.0.163: worker keys-follow-glasses (2f43bbf; merged a467be7; ctx_c3351d3827c7, Claude, started
+before the Codex/Cursor rule). (1) The Coding page's only refresh button is the Usage card's (Sessions has none); it
+now sits left of the fold chevron. (2) Settings > Bluetooth keyboard: the second Black screen button and its note
+removed (nine languages). (3) Option 2: a typing key with no text box focused shows the draft's module page, focuses
+its box and types that key itself (app/src/draft-keys.ts, preventDefault), later keys reach the box natively, so each
+key lands once and in order (simulator: typed from Settings, every key once); r/c/a/f work from Settings; a focused
+Settings field keeps its keys; Tab and Ctrl+1..5 move the phone's module page with the glasses, Settings stays. One
+reply draft, two views (Eugene's option 2): a tap on the phone's reply box opens the glasses' reply page for the
+box's item with its text; every change shows on both; Esc or an empty box closes it; with text the page stays; the
+phone's Review and Send drive the glasses' review with one shared send guard. When a page lies over the reader (the ?
+page, Ctrl+P, menus) the reply page opens over it, names the box's item and returns to it. (4) '/' picker in a Coding
+session: row 0 '[Commands] /co|', command + description, filtered as typed; Up/Down, Tab/Enter/click fills
+'/command ', Esc closes keeping the text. GET /api/commands (bridge/slash-commands.mjs, capabilities.slashCommands)
+lists built-ins (read from the installed Claude Code 2.1.322 and codex-cli 0.172.0), .claude/commands (project, user),
+user-invocable skills and Codex prompts (/prompts:<name>), names and front-matter descriptions only, 4 KB heads,
+capped. Only Orca terminals running Claude Code or Codex get it: local: sessions resume with claude -p / codex exec
+(no interactive slash commands), Hermes uses prompt.submit, chat: is read-only. Coordinator read
+bridge/slash-commands.mjs, the server route and renders (picker native, Messaging reply on glasses and phone, Usage
+refresh). Worker: npm test 949 tests, 946 pass, 3 skipped. NOT done: bridge restart (ask); no live slash command sent;
+Eugene's phone test; Codex /prompts: form not checked on 0.172.0; agent translations.
+Same day, Eugene: "calendar works, for codex, claude, cursor, openrouter. have not tried ollama because my GPU is
+busy. gemini says request rejected whether i'm asking for calendar or not." Workers started under the Codex/Cursor
+rule: swipe-delete (ctx_82a2f10c7a7a, Codex: Del on the glasses with Yes/No for AI Chat and Reader, '#' for Email,
+nothing for Messaging and Coding; phone swipe left to delete with a red trash background and a 5 s Undo that holds the
+delete request) and gemini-rejected (ctx_c73fe6a78e2b, Cursor: find and fix Gemini's 'request rejected', at most 6
+live 'Reply with OK' requests).
+
 2026-12-03 UTC Google project move done (steps 3-4, Eugene ran each command). npm run mail:connect -- --account
 personal and work: the shared HUD Desk client (downloaded to .local/google-oauth-client.json), unverified-app screen,
 no Workspace block on the work account; both tokens now carry oauthClient with oauthClientSource 'hud-desk'. A

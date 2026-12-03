@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-03. Current beta: **1.0.162**. Public: **1.0.145**.
+Updated: 2026-12-03. Current beta: **1.0.163**. Public: **1.0.145**.
 
 Open this file when you update a release in Even Hub:
 
@@ -330,6 +330,12 @@ Rule for every agent: each beta release updates this file in the release commit:
   when not paired; a red dot on Settings when offline); Filters, Mailbox and Add to Reader fold (closed by
   default, remembered; Add to Reader below Documents); Black screen beside the keyboard button; after an
   unlock 'Tap anywhere to reconnect the keyboard', and the first tap brings the keys back.
+  1.0.163: the Bluetooth keyboard types into the draft the glasses show whatever page the phone shows (the
+  phone switches to the draft's box; r, c, a, f work from Settings); Coding, Messaging and AI Chat have one
+  reply draft in two views (a tap on the phone's reply box opens the glasses' reply page, every letter
+  shows on both); '/' in a Coding session opens a picker of the agent's slash commands (Orca terminals
+  running Claude Code or Codex: built-ins, your commands, skills, Codex prompts); the Usage refresh button
+  sits left of its arrow; Settings lost its second Black screen button. Needs the updated bridge for '/'.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -488,5 +494,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Mensajes (Beeper: WhatsApp, Signa
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.162: The phone page's modules and Settings sit in a bar at the bottom. Filters, Mailbox and Add to Reader fold away. After unlocking the phone, one tap anywhere brings the keyboard back.
+1.0.163: The keyboard types into the message the glasses show, whatever the phone shows. The phone's reply box and the glasses show the same draft. '/' in a Coding session lists the agent's commands.
 <!-- whatsnew:end -->
