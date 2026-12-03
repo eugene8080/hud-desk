@@ -27,10 +27,15 @@ export type PairingStore = {
   set(key: string, value: string): Promise<unknown>;
 };
 
+// Phone choices about the phone itself, the same in the real and the demo namespace: Appearance
+// (theme.ts THEME_KEY) and keeping the screen on for the Bluetooth keyboard (key-awake.ts KEY_AWAKE_KEY,
+// 2026-12-02). tests/key-awake.test.mjs checks the names against those modules.
+export const SHARED_PREF_KEYS: readonly string[] = ['phone-theme', 'phone-key-awake'];
+
 // Bind a store to one mode so delayed writes still land in the namespace that started them.
-// Pairing is managed separately above this store, and phone Appearance is deliberately shared.
+// Pairing is managed separately above this store, and the SHARED_PREF_KEYS are deliberately shared.
 export function preferenceStore(store: PairingStore, demo: boolean): PairingStore {
-  const keyFor = (key: string) => demo && key !== 'phone-theme' ? `demo:${key}` : key;
+  const keyFor = (key: string) => demo && !SHARED_PREF_KEYS.includes(key) ? `demo:${key}` : key;
   return {
     get: key => store.get(keyFor(key)),
     set: (key, value) => store.set(keyFor(key), value),

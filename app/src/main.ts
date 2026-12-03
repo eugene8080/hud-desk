@@ -29,6 +29,8 @@ import { orcaAgents, hermesOffered, codingThreads, originLabel, originToggleRow,
 import { createPhone, type Connection, type GlassesList, type ListModule } from './phone';
 import { PHONE_CHAT_PAGE } from './phone-chat';
 import { fitHeader, keyButtonClass, type KeyState } from './phone-header';
+import { AWAKE_TEXT, createAwakeVideo, createKeyAwake, KEY_AWAKE_KEY, type AwakeStatus, type WakeLockLike } from './key-awake';
+import { createBlackCover } from './black-cover';
 import { createTheme, THEME_KEY } from './theme';
 import { DEMO_CODE, enterDemo, isDemoCode, leaveDemo, preferenceStore, readSlot, type PairingStore } from './demo-mode';
 import { emptyMirror, isBlank, mirrorBridge } from './glasses-mirror';
@@ -4804,6 +4806,46 @@ function confirm(w: Workspace, p: Provider, model: string, prompt: number, label
 let keyState: KeyState = 'off';
 const KEY_HINT_MS = 4000;
 let keyHintTimer: ReturnType<typeof setTimeout> | undefined; // set while the working hint shows
+// Keeping the screen on while the keyboard is in use (Eugene, 2026-12-02: the keys stopped the moment the
+// phone's screen went off; app/src/key-awake.ts says why only a screen kept on helps). Every key and the
+// keyboard button's press hold the screen; the hint's second line and Settings > Bluetooth keyboard show how
+// (wake lock, video, or not available). The black cover (app/src/black-cover.ts) is opened by the floating
+// Black screen button, shown while the keyboard is in use, and by the button in Settings.
+let awakeStatus: AwakeStatus = 'idle';
+const pageTimers = {
+  setTimeout: (fn: () => void, ms: number): unknown => setTimeout(fn, ms),
+  clearTimeout: (id: unknown) => clearTimeout(id as ReturnType<typeof setTimeout>),
+};
+const awake = createKeyAwake({
+  // navigator.wakeLock is undefined outside a secure context (and in the controller tests' host).
+  wakeLock: () => typeof navigator === 'undefined' ? undefined : (navigator as unknown as { wakeLock?: WakeLockLike }).wakeLock,
+  video: () => createAwakeVideo(typeof document === 'undefined' ? undefined : document),
+  visible: () => typeof document === 'undefined' || document.visibilityState !== 'hidden',
+  timers: pageTimers,
+  changed: status => { awakeStatus = status; showKeyFocus(); showKeyAwake(); },
+  log: line => diag(line),
+});
+let cover: ReturnType<typeof createBlackCover> | undefined;
+// A key arrived: the button turns green and the screen is held (again) for KEY_AWAKE_IDLE_MS.
+function keyArrived() {
+  setKeyState('working');
+  awake.keyUsed();
+}
+// Settings > Bluetooth keyboard: the switch and the method in use now.
+function showKeyAwake() {
+  const toggle = document.getElementById('key-awake') as HTMLInputElement | null;
+  if (toggle) toggle.checked = awake.enabled();
+  const status = document.getElementById('key-awake-status');
+  if (status) status.textContent = tr(AWAKE_TEXT[awakeStatus]);
+}
+// The page gets the key focus back after the cover opens or closes; the button that opened it (Black screen)
+// must not keep the DOM focus, or Space and Enter would press it again under the cover. A draft's text box
+// keeps its focus (ensureKeyFocus).
+function coverKeepsFocus() {
+  const active = document.activeElement as HTMLElement | null;
+  if (active?.tagName === 'BUTTON') active.blur?.();
+  ensureKeyFocus();
+}
 function setKeyState(next: KeyState) {
   if (next === keyState) return;
   keyState = next;
@@ -4819,10 +4861,16 @@ function showKeyFocus() {
   button.setAttribute?.('data-state', keyState);
   button.setAttribute?.('aria-label', text); // the visible label is an icon (and a word where it fits)
   button.title = text;
+  // The floating Black screen button: while the keyboard is in use, and not over its own cover.
+  const fab = document.getElementById('black-screen');
+  if (fab) fab.hidden = keyState === 'off' || !!cover?.isOpen();
   const hint = document.getElementById('key-hint');
   if (!hint) return;
   const shown = keyState === 'armed' || (keyState === 'working' && keyHintTimer !== undefined);
-  hint.textContent = shown ? text : '';
+  // Second line: how the screen is held once a key or the press has tried (wake lock, video, not available),
+  // so a phone test shows which one the Even app's WebView allows.
+  const held = awakeStatus === 'wakeLock' || awakeStatus === 'video' || awakeStatus === 'none';
+  hint.textContent = shown ? (held ? `${text}\n${tr(AWAKE_TEXT[awakeStatus])}` : text) : '';
   hint.hidden = !shown;
 }
 // The header row: the language sets the tab names and the button's word, the viewport the room.
@@ -4836,6 +4884,7 @@ function pressKeyButton() {
   ensureKeyFocus();
   diag('Keyboard: button pressed');
   setKeyState('armed');
+  awake.keyUsed();
 }
 
 function ensureKeyFocus() {
@@ -5194,6 +5243,7 @@ function useLang(saved: string | null | undefined) {
   if (auto) auto.textContent = `${tr('langAuto')} (${langList?.querySelector?.(`option[value="${l}"]`)?.textContent ?? l})`;
   syncPickRows();
   showKeyFocus(); // its aria-label, title and hint are not data-i18n texts
+  showKeyAwake(); // Settings > Bluetooth keyboard's status line
   theme?.render(); // the Appearance card's "Following your phone: ..." line
   strip?.render(); // its caption and the canvas's description
   layoutHeader(); // new tab names and keyboard word: fit the header row again
@@ -5550,7 +5600,7 @@ async function main() {
   // acts on its keyup instead; one that had a keydown does not act twice.
   const arrowsDown = new Set<string>();
   window.addEventListener('keyup', (ev: KeyboardEvent) => {
-    setKeyState('working'); // a key reached the page: the phone button turns green
+    keyArrived(); // a key reached the page: the phone button turns green and the screen stays on
     const key = keyName(ev);
     if ((key === 'Control' || key === 'Meta') && switcher && current === switcher) { glassEvent(OsEventTypeList.CLICK_EVENT); return; }
     if (key === 'Tab' && switcher && current === switcher) {
@@ -5568,7 +5618,7 @@ async function main() {
     if (s && !(ev.ctrlKey || ev.metaKey || ev.altKey) && gmailKey(ev, s, glassEvent)) ev.preventDefault();
   });
   window.addEventListener('keydown', (ev: KeyboardEvent) => {
-    setKeyState('working');
+    keyArrived();
     const target = ev.target as HTMLElement | null;
     const arrow = keyName(ev);
     if (ARROWS.has(arrow)) { arrowsDown.add(arrow); diag(`Key: ${arrow} (${ev.key || '-'}/${ev.code || '-'}/${ev.keyCode ?? '-'})`); }
@@ -5662,14 +5712,40 @@ async function main() {
   ensureKeyFocus();
   showKeyFocus();
   document.getElementById('key-focus')?.addEventListener('click', pressKeyButton);
+  document.getElementById('key-awake')?.addEventListener('change', event => {
+    const on = (event.target as HTMLInputElement).checked;
+    awake.setEnabled(on);
+    prefs.set(KEY_AWAKE_KEY, on ? 'on' : 'off').catch(e => diag((e as Error).message));
+  });
+  cover = createBlackCover({
+    cover: document.getElementById('black-cover'),
+    hint: document.getElementById('black-cover-hint'),
+    timers: pageTimers,
+    keepFocus: coverKeepsFocus,
+    changed: () => showKeyFocus(),
+  });
+  cover.start();
+  for (const id of ['black-screen', 'black-screen-settings']) document.getElementById(id)?.addEventListener('click', () => cover?.show());
   window.addEventListener('pageshow', ensureKeyFocus);
   // A focus event alone does not prove that keys arrive (1.0.83 on G2), so it leaves the label as is.
   window.addEventListener('focus', ensureKeyFocus);
   window.addEventListener('blur', () => setKeyState('off'));
   document.addEventListener?.('visibilitychange', () => {
-    if (document.visibilityState === 'visible') ensureKeyFocus();
-    else setKeyState('off'); // screen off or the Even app in the background: keys stop until a tap
+    const visible = document.visibilityState === 'visible';
+    // Shown again (the phone unlocked): the page takes the focus (ensureKeyFocus) and asks for the screen
+    // again. Whether keys then arrive without a tap is up to the Even app: Android sends keys to the native
+    // view that has the focus, and a page's focus() only asks the app for it. The green button shows it.
+    if (visible) ensureKeyFocus();
+    else {
+      setKeyState('off'); // the phone locked or the Even app in the background: no keys reach the page
+      cover?.close(); // whoever comes back to the phone sees the page, not a black screen
+    }
+    awake.visibilityChanged(visible);
   });
+  // Settings > Bluetooth keyboard: keep the screen on (saved on the phone, on unless switched off). Read after
+  // the listeners above, so no key waits for the phone's storage.
+  awake.setEnabled(await prefs.get(KEY_AWAKE_KEY) !== 'off');
+  showKeyAwake();
   // Screen off delivers pagehide while this installed page stays alive, the same
   // way Workout Glass's countdown keeps ticking. Clearing the polls here made
   // chats stop until the phone was opened again. A real exit still stops them.

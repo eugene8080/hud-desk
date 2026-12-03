@@ -333,6 +333,15 @@ Rule for every agent: each beta release updates this file in the release commit:
   two columns in the pixel font. An "Enable BT keyboard" button at the top of the phone page connects
   the keyboard with one press and shows whether keys arrive. Pages opened from Ctrl+, or Ctrl+Shift+P
   go back one layer, to that menu.
+- The phone's screen stays on while keys arrive, until 10 minutes after the last key, so the keyboard
+  keeps working while the phone lies on the desk or sits in a pocket (Settings > Bluetooth keyboard:
+  "Keep the phone awake for the keyboard", on by default). The keyboard hint and the Settings card say
+  how the screen is kept on: wake lock, video, or not available. Locking the phone with its power
+  button still stops the keys: Android gives a locked phone's keys to its lock screen, not to an app,
+  and no app can show over the lock screen.
+- Black screen (a floating button while the keyboard is in use, and in Settings > Bluetooth keyboard):
+  the phone page turns black (an OLED screen is then nearly off) and ignores touches, for the pocket.
+  Keys still drive the glasses, Esc included. Hold one finger still for 1 s to leave.
 
 ### Not yet built
 
