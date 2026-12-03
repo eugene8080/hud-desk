@@ -110,6 +110,7 @@ export const en = {
   aiAuthenticationFailed: "Authentication failed",
   aiConfigFailed: "Invalid engine config",
   aiRequestRejected: "Request rejected",
+  aiLocationUnsupported: "Google refuses this location",
   aiTimedOut: "Engine timed out",
   aiStartFailed: "Engine did not start",
   aiAnswerTooLong: "Answer too long",

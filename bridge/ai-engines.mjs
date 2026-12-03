@@ -63,6 +63,7 @@ process.stdout.write(JSON.stringify({ permission }));
 const AI_FAILURES = new Set(['context too large', 'source unavailable', 'proxy unavailable', 'proxy connection failed',
   'engine unavailable', 'engine failed', 'engine gave no answer', 'answer too long', 'model unavailable',
   'provider overloaded', 'rate limited', 'quota used up', 'authentication failed', 'invalid engine config', 'request rejected',
+  'location unsupported',
   'engine timed out', 'engine did not start', 'web limit reached', 'out of credits', 'web request failed',
   // A turn with the calendar on (2026-12-02, bridge/calendar.mjs) that could not read it.
   'calendar not connected', 'calendar sign-in expired', 'calendar api off', 'calendar unavailable', 'calendar busy',
@@ -76,6 +77,19 @@ export class AiError extends Error {
     if (quota) this.quota = quota;
     if (retryWithoutWeb) this.retryWithoutWeb = true;
   }
+}
+
+// Bridge log only: Google's status/message, never the API key or prompt. Safe for console, not the glasses.
+function providerLogDetail(error) {
+  const status = typeof error?.status === 'string' ? error.status : '';
+  const message = typeof error?.message === 'string' ? error.message.replace(/AIza[\w-]{10,}/g, '<key>').trim() : '';
+  if (!status && !message) return '';
+  return (status && message ? status + ': ' + message : status || message).slice(0, 300);
+}
+function withProviderLog(failure, error) {
+  const detail = providerLogDetail(error);
+  if (detail) failure.logDetail = detail;
+  return failure;
 }
 
 export function safeAiFailure(error) {
@@ -121,6 +135,7 @@ export function providerFailure(status, error, { hostname, headers } = {}) {
     return new AiError(reason, 502, undefined, true);
   }
   const detail = typeof error === 'string' ? error : typeof error?.message === 'string' ? error.message : '';
+  const googleStatus = typeof error?.status === 'string' ? error.status : '';
   if (hostname === OPENROUTER_HOST && (status === 402 || status === 429)) {
     const spending = error?.metadata?.limit_source === 'openrouter_in_flight_budget';
     const plugin = error?.metadata?.plugin;
@@ -132,15 +147,24 @@ export function providerFailure(status, error, { hostname, headers } = {}) {
   }
   if (status === 429) {
     const quota = hostname === GEMINI_HOST ? googleQuota(error, headers) : undefined;
-    const exhausted = hostname === GEMINI_HOST && error?.status === 'RESOURCE_EXHAUSTED';
+    const exhausted = hostname === GEMINI_HOST && googleStatus === 'RESOURCE_EXHAUSTED';
     const reason = exhausted && /\b(?:plan|billing)\b/i.test(detail) ? 'quota used up' : 'rate limited';
     return new AiError(reason, 502, quota, exhausted);
   }
   if (/context length|context window|too many tokens|input token.*exceed/i.test(detail)) return tooLarge();
   if (status === 401 || status === 403) return new AiError('authentication failed', 502);
-  if (status === 404) return new AiError('model unavailable', 502);
+  // Gemini consumer API geo check (IP exit). Keep Google's wording in the bridge log only.
+  if (hostname === GEMINI_HOST && status === 400 && googleStatus === 'FAILED_PRECONDITION' &&
+    /user location is not supported/i.test(detail)) {
+    return withProviderLog(new AiError('location unsupported', 502), error);
+  }
+  if (status === 404 || (hostname === GEMINI_HOST &&
+    /(?:model .*not (?:found|available|supported)|models\/\S+ is not found|unknown model)/i.test(detail))) {
+    return withProviderLog(new AiError('model unavailable', 502), error);
+  }
   if (status === 503 || /high demand|overloaded/i.test(detail)) return new AiError('provider overloaded', 503);
-  return new AiError(status === 400 ? 'request rejected' : 'engine failed', 502);
+  const rejected = new AiError(status === 400 ? 'request rejected' : 'engine failed', 502);
+  return hostname === GEMINI_HOST ? withProviderLog(rejected, error) : rejected;
 }
 
 function cursorCommand() {
@@ -359,6 +383,8 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
   ollamaWeb = ollamaWebRequest, proxyOptions, home = homedir(), log = line => console.log(line),
   routerModels = proxy => cloudJson({ hostname: OPENROUTER_HOST, path: '/api/v1/models', proxy, timeoutMs: 5000 }),
   routerCatalogNow = Date.now } = {}) {
+  // createCloudRoute -> resolveCloudProxy prefers PcSettings AiRouting, then Claude settings.
+  // Tests pass proxyOptions.routeFile: null so a real route.json cannot change fixtures.
   const cloud = createCloudRoute({ cloudProxy: readerConfig?.cloudProxy }, proxyOptions);
   const command = id => {
     if (commands) return commands[id];

@@ -114,6 +114,7 @@ export const zhHant: Record<Key, string> = {
   aiAuthenticationFailed: "驗證失敗",
   aiConfigFailed: "引擎設定無效",
   aiRequestRejected: "請求遭拒",
+  aiLocationUnsupported: "Google 拒絕此位置",
   aiTimedOut: "引擎逾時",
   aiStartFailed: "引擎無法啟動",
   aiAnswerTooLong: "回答太長",

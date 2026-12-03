@@ -214,6 +214,7 @@ export function createReader(input, options = {}) {
     ...settings, claudeCommand: options.localAgents?.claude?.command, codexCommand: options.localAgents?.codex?.command,
   }, { commands: options.commands, agentCli: options.agentCli, log,
     ...(options.claudeSettingsFile && { claudeSettingsFile: options.claudeSettingsFile }),
+    ...(options.routeFile !== undefined && { routeFile: options.routeFile }),
     ...(options.proxyReachable && { reachable: options.proxyReachable }) });
   // The cloud runs' route (proxy host:port or null) for the capability and the settings answer.
   const cloudProxy = async () => (engines.cloudProxy ? engines.cloudProxy() : { proxy: null, from: 'none' });

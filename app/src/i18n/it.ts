@@ -112,6 +112,7 @@ export const it: Record<Key, string> = {
   aiAuthenticationFailed: "Autenticazione non riuscita",
   aiConfigFailed: "Configurazione non valida",
   aiRequestRejected: "Richiesta rifiutata",
+  aiLocationUnsupported: "Google rifiuta questa posizione",
   aiTimedOut: "Tempo scaduto",
   aiStartFailed: "Avvio non riuscito",
   aiAnswerTooLong: "Risposta troppo lunga",

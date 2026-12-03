@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC Gemini location hardening shipped (worker gemini-rejected, follow-up task_11bfc70a4c36 after
+task_994715f2c40c). Cause: Google HTTP 400 FAILED_PRECONDITION "User location is not supported for the API use"
+(9 live calls total earlier: 6 direct, 3 through route.json; models gemini-3.1-flash-lite /
+gemini-flash-lite-latest). Proxy exit country Canada; Google still refuses it. Bridge: resolveCloudProxy prefers
+PcSettings AiRouting route.json before Claude settings; glasses string 'location unsupported' -> "Google refuses
+this location" (nine languages; shown as "Gemini: …"); Google's raw status/message only in the bridge log; other
+400s stay 'request rejected'. Fake-transport tests for fail and OK with/without calendar and web. NOT done: live
+answers (blocked on Google's side / exit choice is Eugene's); no more live requests; no beta; no bridge restart;
+no push of main.
+
 2026-12-03 UTC retire of worktree swipe-delete (after 1.0.164): branch merged and deleted, git worktree pruned, worker
 terminal released (orchestration worker-release ctx_82a2f10c7a7a: closed_exited_terminal), but `orca worktree rm`
 refuses: "...\swipe-delete is open in another program"; no process command line names the folder. The folder stays
