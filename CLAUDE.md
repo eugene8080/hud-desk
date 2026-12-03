@@ -85,13 +85,12 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-03 UTC from the newest worklog entries:
-- Releases: public v1.0.145 on Even Hub (approved 2026-12-02) and GitHub release v1.0.145; beta 1.0.165. When Even Hub
+- Releases: public v1.0.145 on Even Hub (approved 2026-12-02) and GitHub release v1.0.145; beta 1.0.166. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
   npm run bridge:restart or Eugene's desktop shortcut (each restart still needs his approval).
-- Workers running: scene-preview (ctx_4d067659794d, Codex: scene thumbnails in Settings > Glasses preview,
-  replaceable scene images) and website-10165 (ctx_b8f116e933b4, Cursor: site to 1.0.165, Calendar in the
+- Worker running: website-10165 (ctx_b8f116e933b4, Cursor: site to 1.0.165, Calendar in the
   privacy page). Gemini CLI is dead for personal accounts (uninstalled);
   Antigravity CLI agy 1.5.23 installed: waiting on Eugene's `agy` sign-in for a test. 1.0.165's bridge part is live (restarted 2026-12-03); Gemini stays refused by Google for the
   proxy's Canadian exit (Eugene's call; OpenRouter's Gemini models work). Eugene's checks passed for 1.0.162-1.0.164
