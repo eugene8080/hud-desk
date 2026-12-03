@@ -112,7 +112,7 @@ export const fr: Record<Key, string> = {
   aiAuthenticationFailed: "Échec de l’authentification",
   aiConfigFailed: "Configuration invalide",
   aiRequestRejected: "Requête refusée",
-  aiLocationUnsupported: "Indisponible depuis ce lieu (proxy off ?)",
+  aiLocationUnsupported: "Google refuse cet emplacement",
   aiTimedOut: "Délai dépassé",
   aiStartFailed: "Démarrage impossible",
   aiAnswerTooLong: "Réponse trop longue",

@@ -90,9 +90,9 @@ Updated 2026-12-03 UTC from the newest worklog entries:
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
   npm run bridge:restart or Eugene's desktop shortcut (each restart still needs his approval).
-- Gemini AI Chat "Request rejected": Google 400 FAILED_PRECONDITION location (direct and through route.json exit
-  <exit IP>). Bridge maps that to 'location unsupported' and prefers AiRouting for cloud proxy; live answers still
-  need a Google-accepted exit (or Google unblocking). Branch eugene8080/gemini-rejected; no beta/restart yet.
+- Gemini AI Chat "Request rejected": Google 400 FAILED_PRECONDITION location (direct and through route.json; exit
+  country Canada). Hardening on eugene8080/gemini-rejected: AiRouting preferred in resolveCloudProxy; glasses
+  'Google refuses this location'; live answers blocked on Google's side (exit choice is Eugene's). No beta/restart yet.
 - Worker running: keys-follow-glasses (ctx_c3351d3827c7: the keyboard types into the glasses' draft whatever the
   phone shows, '/' slash-command picker in Coding, refresh button, Settings Black screen button removed).
   1.0.162 (bottom bar, folding cards, reconnect banner) waits on Eugene's phone test. 1.0.161's

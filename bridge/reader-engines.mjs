@@ -10,6 +10,7 @@ import { connect, isIP } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { cli } from './local-agents.mjs';
+import { aiRouteFile } from './platform.mjs';
 import { runInWorker } from './reader-worker.mjs';
 
 export const MARKER_TIMEOUT_MS = 10 * 60_000;
@@ -189,9 +190,9 @@ async function withTempFolder(work) {
 // bridge runs from a scheduled task whose environment has no proxy; his proxy is set only in Claude
 // Code's settings.json "env" block, and whether `--safe-mode` applies that block is not documented.
 // So the bridge passes the proxy itself, in the child environment of every Claude and Codex run
-// (and to Gemini/OpenRouter HTTPS CONNECT via createAiEngines):
+// (and to Gemini/OpenRouter HTTPS CONNECT):
 //   1. reader.cloudProxy in bridge/config.local.json: an http(s) URL; false = direct (no proxy);
-//   2. else (AI Chat only) Windows PcSettings AiRouting route.json (aiRouteFile);
+//   2. else Windows PcSettings AiRouting route.json (aiRouteFile) — same source as usage.mjs;
 //   3. else the env block of Claude Code's settings.json (CLAUDE_CONFIG_DIR, else ~/.claude):
 //      HTTPS_PROXY, then ALL_PROXY, then HTTP_PROXY;
 //   4. else none (direct).
@@ -231,14 +232,14 @@ async function proxyFromAiRoute(routeFile) {
 }
 // configured: reader.cloudProxy (undefined when absent).
 // -> { proxy, from: 'config'|'ai-route'|'claude-settings'|'none', invalid? }
-// routeFile: PcSettings AiRouting path when the caller wants it (AI Chat); null/omit skips it.
-export async function resolveCloudProxy({ configured, settingsFile, routeFile = null } = {}) {
+// routeFile: omit to use aiRouteFile(); pass null in tests to skip PcSettings.
+export async function resolveCloudProxy({ configured, settingsFile, routeFile } = {}) {
   if (configured === false) return { proxy: null, from: 'config' };
   if (configured !== undefined) {
     const proxy = proxyFromUrl(configured);
     return proxy ? { proxy, from: 'config' } : { proxy: null, from: 'config', invalid: true };
   }
-  const routed = await proxyFromAiRoute(routeFile);
+  const routed = await proxyFromAiRoute(routeFile === undefined ? aiRouteFile() : routeFile);
   if (routed) return { proxy: routed, from: 'ai-route' };
   let env = null;
   try { env = JSON.parse(await readFile(settingsFile, 'utf8'))?.env; } catch { /* no settings file: none */ }
@@ -297,10 +298,9 @@ export function createCloudRoute(settings, { claudeSettingsFile = defaultClaudeS
 }
 
 export function createEngines(settings, { commands = {}, agentCli = cli, timeouts = {}, claudeSettingsFile = defaultClaudeSettings(),
-  reachable = proxy => proxyReachable(proxy), routeFile = null, log = () => {} } = {}) {
+  reachable = proxy => proxyReachable(proxy), routeFile, log = () => {} } = {}) {
   const limits = { marker: MARKER_TIMEOUT_MS, agent: AGENT_TIMEOUT_MS, ...timeouts };
   // The route is read again at most every 30 s, so a change in Claude Code's settings needs no restart.
-  // Reader PDF cloud runs use config + Claude settings; AI Chat passes AiRouting via createAiEngines.
   const cloud = createCloudRoute(settings, { claudeSettingsFile, reachable, routeFile });
   // The environment for one cloud run, after the checks; throws EngineError when it must not run.
   async function cloudEnv(name) {

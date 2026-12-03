@@ -15,7 +15,6 @@ import { ollamaJson } from './ollama.mjs';
 import { geminiChatCatalog, geminiPricing, geminiTextId } from './gemini-models.mjs';
 import { openRouterCatalog } from './openrouter-models.mjs';
 import { googleQuota, quotaLog, routerQuota } from './ai-quota.mjs';
-import { aiRouteFile } from './platform.mjs';
 import { AGENT_TIMEOUT_MS, codexArgs, createCloudRoute, runProcess } from './reader-engines.mjs';
 
 export const ENGINE_NAMES = { local: 'Ollama', claude: 'Claude', codex: 'Codex', cursor: 'Cursor', openrouter: 'OpenRouter', gemini: 'Gemini' };
@@ -384,12 +383,9 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
   ollamaWeb = ollamaWebRequest, proxyOptions, home = homedir(), log = line => console.log(line),
   routerModels = proxy => cloudJson({ hostname: OPENROUTER_HOST, path: '/api/v1/models', proxy, timeoutMs: 5000 }),
   routerCatalogNow = Date.now } = {}) {
-  // Prefer PcSettings AiRouting (same file as usage.mjs) so Gemini leaves from the selected exit even when
-  // Claude Code settings are missing; tests pass proxyOptions.routeFile: null to isolate fixtures.
-  const cloud = createCloudRoute({ cloudProxy: readerConfig?.cloudProxy }, {
-    ...proxyOptions,
-    routeFile: proxyOptions && 'routeFile' in proxyOptions ? proxyOptions.routeFile : aiRouteFile(),
-  });
+  // createCloudRoute -> resolveCloudProxy prefers PcSettings AiRouting, then Claude settings.
+  // Tests pass proxyOptions.routeFile: null so a real route.json cannot change fixtures.
+  const cloud = createCloudRoute({ cloudProxy: readerConfig?.cloudProxy }, proxyOptions);
   const command = id => {
     if (commands) return commands[id];
     if (id === 'cursor') return cursorCommand();

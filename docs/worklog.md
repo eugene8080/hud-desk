@@ -16,17 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
-2026-12-03 UTC Gemini "Request rejected" diagnosed (worker gemini-rejected, task_994715f2c40c): Google returns
-HTTP 400 FAILED_PRECONDITION "User location is not supported for the API use" for every generateContent and
-models.list tried (9 live calls: 6 direct, 3 through route.json CONNECT / geminiRequest; models
-gemini-3.1-flash-lite and gemini-flash-lite-latest; with/without google_search and responseModalities). Proxy
-path is up (exit <exit IP> = expectedExitIp, Vancouver CA); Google still refuses that exit (known false-reject
-of some Canadian server IPs; Nov 30 the same path got 429/503). Bridge fix: resolveCloudProxy prefers
-PcSettings AiRouting route.json before Claude settings; map that 400 to 'location unsupported' (nine languages:
-"Not available from this location (proxy off?)"); Google status/message only in the bridge log; model-gone 400s
-to 'model unavailable'. Fake-transport tests cover location fail and OK with/without calendar and web. NOT done:
-Gemini answering live (needs a Google-accepted exit or Google unblocking this IP); no beta; no bridge restart; no
-push of main.
+2026-12-03 UTC Gemini location hardening shipped (worker gemini-rejected, follow-up task_11bfc70a4c36 after
+task_994715f2c40c). Cause: Google HTTP 400 FAILED_PRECONDITION "User location is not supported for the API use"
+(9 live calls total earlier: 6 direct, 3 through route.json; models gemini-3.1-flash-lite /
+gemini-flash-lite-latest). Proxy exit country Canada; Google still refuses it. Bridge: resolveCloudProxy prefers
+PcSettings AiRouting route.json before Claude settings; glasses string 'location unsupported' -> "Google refuses
+this location" (nine languages; shown as "Gemini: …"); Google's raw status/message only in the bridge log; other
+400s stay 'request rejected'. Fake-transport tests for fail and OK with/without calendar and web. NOT done: live
+answers (blocked on Google's side / exit choice is Eugene's); no more live requests; no beta; no bridge restart;
+no push of main.
 
 2026-12-03 UTC Google project move done (steps 3-4, Eugene ran each command). npm run mail:connect -- --account
 personal and work: the shared HUD Desk client (downloaded to .local/google-oauth-client.json), unverified-app screen,

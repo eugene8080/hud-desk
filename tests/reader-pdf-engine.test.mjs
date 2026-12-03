@@ -25,7 +25,7 @@ function stubEngines(t, { marker = true, claude = true, codex = true, claudeMode
   const record = join(tempDir(t), 'runs.jsonl');
   const commands = { ...(marker && { marker: stub('marker', record) }), ...(claude && { claude: stub(claudeMode, record) }),
     ...(codex && { codex: stub('codex', record) }) };
-  const engines = createEngines({ markerPath: null, claude, codex }, { commands, agentCli: () => null });
+  const engines = createEngines({ markerPath: null, claude, codex }, { commands, agentCli: () => null, routeFile: null });
   return { engines, runs: () => records(record).filter(run => run.args[0] !== '--help').map(run => run.mode.replace(/-slow$/, '')) };
 }
 
