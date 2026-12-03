@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC Google project move done (steps 3-4, Eugene ran each command). npm run mail:connect -- --account
+personal and work: the shared HUD Desk client (downloaded to .local/google-oauth-client.json), unverified-app screen,
+no Workspace block on the work account; both tokens now carry oauthClient with oauthClientSource 'hud-desk'. A
+second copy of the personal sign-in (started twice) was left waiting; coordinator stopped it after the first one
+saved. Read-only check (one Gmail GET /profile per account, booleans only): both refresh and reach their own
+mailbox. npm run calendar:connect -- --account personal and work: all three calendar scopes granted. The live bridge
+read both without a restart (GET /api/ai/calendar, counts only): work connected, 9 calendars, canAdd; personal
+connected, 7 calendars, canAdd. The running bridge still holds the old client file in memory for mail until its next
+restart (its old refresh tokens stay valid); Hermes' own tokens are separate and unchanged. Backup of the old config
+and tokens: .local/backup/2026-12-03-google-project-move/. NOT done: Eugene's live AI Chat test ("what's on
+tomorrow", then one test event through the review page); his public submission (held until the calendar works).
+
 2026-12-03 UTC Eugene: "please use codex and cursor when you lauch sessions this week until my claude usage resets
 in 5d11h" (08:49 UTC, so until about 2026-12-08 20:00 UTC). CLAUDE.md "Explicit user constraint" records it: new
 workers start with --agent codex (default) or --agent cursor (a second one in parallel). The running Claude worker

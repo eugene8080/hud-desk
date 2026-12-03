@@ -94,9 +94,8 @@ Updated 2026-12-03 UTC from the newest worklog entries:
   phone shows, '/' slash-command picker in Coding, refresh button, Settings Black screen button removed).
   1.0.162 (bottom bar, folding cards, reconnect banner) waits on Eugene's phone test. 1.0.161's
   bridge part (content search) is live (restarted 2026-12-03); waits on Eugene's G2 check. 1.0.160: wake lock works on his
-  phone, Black screen works; screen-timeout case not yet tested. 1.0.159's bridge part is live (restarted 2026-12-02). Waiting on Eugene: npm run mail:connect -- --account
-  personal / work (his mail moves to project hud-desk; mail.oauthClientFile removed 2026-12-03, backup in
-  .local/backup/), then npm run calendar:connect -- --account personal / work. He holds the public submission until the calendar works.
+  phone, Black screen works; screen-timeout case not yet tested. 1.0.159's bridge part is live (restarted 2026-12-02). His mail and calendars use project hud-desk
+  since 2026-12-03 (both calendars connected). Waiting on Eugene: the live AI Chat calendar test. He holds the public submission until the calendar works.
 - Waiting on Eugene (each NOT done in its entry): G2 checks of 1.0.152 and of the Coding reflow (Terminus/Scientifica); his first live Gmail sign-in
   (`npm run mail:connect`); Yahoo (no app password: his 2-step verification is off). Outlook/Microsoft: skipped for
   now (Eugene, 2026-12-01). Older betas' open checks: see their entries.
