@@ -220,7 +220,7 @@ test('row 0 keeps the button with its unread count left of the centred version a
 test('AI Chat picker rows, confirmation, provider columns and status fit all nine languages', () => {
   const problems = [];
   const check = (ok, why) => { if (!ok) problems.push(why); };
-  const engines = ['local', 'claude', 'codex', 'cursor', 'openrouter', 'gemini'];
+  const engines = ['local', 'claude', 'codex', 'cursor', 'antigravity', 'openrouter', 'gemini'];
   for (const lang of LANGS) inLang(lang, () => {
     const entries = engines.map(engine => ({ engine, title: 'Item', updatedAt: 1 }));
     const labels = [...ai.aiEngineRows(engines.map(id => ({ id, available: true }))).map(row => row.label),

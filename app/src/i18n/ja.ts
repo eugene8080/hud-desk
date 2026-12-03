@@ -108,6 +108,8 @@ export const ja: Record<Key, string> = {
   aiQuotaBilling: "このモデルには課金設定が必要",
   aiQuotaRetry: "{0} 秒後に再試行",
   aiAuthenticationFailed: "認証に失敗しました",
+  aiAntigravityAuto: "自動",
+  aiAntigravitySignIn: "ブリッジ PC で agy を実行し、個人の Google アカウントでログインしてください。",
   aiConfigFailed: "設定が無効です",
   aiRequestRejected: "リクエストが拒否されました",
   aiLocationUnsupported: "Googleがこの場所を拒否",

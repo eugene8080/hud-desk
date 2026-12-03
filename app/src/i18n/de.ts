@@ -109,6 +109,8 @@ export const de: Record<Key, string> = {
   aiQuotaBilling: "Abrechnung für dieses Modell erforderlich",
   aiQuotaRetry: "in {0} s erneut versuchen",
   aiAuthenticationFailed: "Anmeldung fehlgeschlagen",
+  aiAntigravityAuto: "Auto",
+  aiAntigravitySignIn: "Starte agy auf dem Bridge-PC und melde dich mit deinem privaten Google-Konto an.",
   aiConfigFailed: "Ungültige Engine-Konfiguration",
   aiRequestRejected: "Anfrage abgelehnt",
   aiLocationUnsupported: "Google lehnt diesen Ort ab",

@@ -1,7 +1,7 @@
 // Stateless chat engines. Provider stdout and error bodies may contain private text.
 import { existsSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
 import { Agent, request as httpsRequest } from 'node:https';
 import { isIP } from 'node:net';
@@ -17,7 +17,8 @@ import { openRouterCatalog } from './openrouter-models.mjs';
 import { googleQuota, quotaLog, routerQuota } from './ai-quota.mjs';
 import { AGENT_TIMEOUT_MS, codexArgs, createCloudRoute, runProcess } from './reader-engines.mjs';
 
-export const ENGINE_NAMES = { local: 'Ollama', claude: 'Claude', codex: 'Codex', cursor: 'Cursor', openrouter: 'OpenRouter', gemini: 'Gemini' };
+export const ENGINE_NAMES = { local: 'Ollama', claude: 'Claude', codex: 'Codex', cursor: 'Cursor', antigravity: 'Antigravity',
+  openrouter: 'OpenRouter', gemini: 'Gemini' };
 export const ENGINE_IDS = Object.keys(ENGINE_NAMES);
 // calendar (2026-12-02, bridge/calendar.mjs): { text, rules } when the chat's Calendar switch is on. Its rules
 // (how to read it, the one-event proposal block, no web searches with calendar details) follow the web rule.
@@ -41,6 +42,9 @@ const OPENROUTER_HOST = 'openrouter.ai';
 const GEMINI_HOST = 'generativelanguage.googleapis.com';
 const OLLAMA_WEB_HOST = 'ollama.com';
 const CURSOR_PROMPT_LIMIT = 12_000;
+// Both print CLIs take argv. Leave room for Windows quoting, which can nearly double this length.
+const ANTIGRAVITY_PROMPT_LIMIT = 12_000;
+const ANTIGRAVITY_CATALOG_TIMEOUT_MS = 7_000;
 const OUTPUT_TOKENS = 4096;
 const WEB_CALL_LIMIT = 5;
 const WEB_TOOLS = [
@@ -181,6 +185,74 @@ function cursorCommand() {
     if (latest) return { file: join(versions, latest, 'node.exe'), args: [join(versions, latest, 'index.js')] };
   } catch { /* Cursor is optional. */ }
   return null;
+}
+
+function antigravityCommand() {
+  const installed = process.platform === 'win32' && process.env.LOCALAPPDATA
+    ? join(process.env.LOCALAPPDATA, 'agy', 'bin', 'agy.exe') : null;
+  const file = executable(process.platform === 'win32' ? 'agy.exe' : 'agy') || (installed && existsSync(installed) ? installed : null);
+  return file ? { file } : null;
+}
+
+const agySettings = JSON.stringify({
+  agentMode: 'plan', toolPermission: 'strict',
+  permissions: { allow: [], ask: [], deny: ['command(*)', 'read_file(*)', 'write_file(*)', 'mcp(*)', 'read_url(*)', 'execute_url(*)'] },
+});
+
+async function antigravityProfile(root, home, env, web) {
+  const profile = join(root, 'home');
+  const gemini = join(profile, '.gemini');
+  const config = join(gemini, 'config');
+  const cwd = join(root, 'workspace');
+  await Promise.all([mkdir(config, { recursive: true }), mkdir(cwd)]);
+  // Bring only the personal login into the temporary home. User hooks, MCP servers, project
+  // settings and CLI transcripts stay separate from AI Chat and its tool permissions.
+  for (const file of ['oauth_creds.json', 'google_accounts.json']) {
+    try { await copyFile(join(home, '.gemini', file), join(gemini, file)); }
+    catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      if (file === 'oauth_creds.json') throw new AiError('authentication failed', 502);
+    }
+  }
+  const hook = join(config, 'tools.cjs');
+  const script = `const { readFileSync } = require('node:fs');
+let decision = 'deny';
+try {
+  const { toolCall } = JSON.parse(readFileSync(0, 'utf8'));
+  if (${web} && toolCall.name === 'search_web') decision = 'auto_approve';
+} catch {}
+process.stdout.write(JSON.stringify({ decision }));
+`;
+  const hooks = { 'hud-ai-chat': { PreToolUse: [{ matcher: '*', hooks: [{ command: `"${process.execPath}" "${hook}"` }] }] } };
+  await Promise.all([writeFile(hook, script), writeFile(join(config, 'hooks.json'), JSON.stringify(hooks))]);
+  const childEnv = { ...env, HOME: profile, USERPROFILE: profile };
+  for (const name of Object.keys(childEnv)) {
+    if (/^(AGY_ADC_AUTH|GEMINI_API_KEY|GOOGLE_GEMINI_BASE_URL)$/i.test(name)) delete childEnv[name];
+  }
+  return { cwd, env: childEnv };
+}
+
+function antigravityModels(stdout) {
+  return [...new Set(stdout.split(/\r?\n/).flatMap(line => {
+    const match = /^([a-z0-9][a-z0-9./:_-]*)\t\S/i.exec(line.trim());
+    return match && match[1] !== 'auto' ? [match[1]] : [];
+  }))];
+}
+
+function antigravityResult(stdout) {
+  try { return JSON.parse(stdout); }
+  catch { return null; }
+}
+
+function antigravityFailure(result, stderr = '') {
+  const detail = typeof result?.error === 'string' ? result.error : result?.error?.message ?? '';
+  const text = [detail, stderr].filter(Boolean).join('\n');
+  const diagnostic = { firstStderr: '', stderr: text, stdout: '' };
+  const reason = /\b(?:timed out|time limit exceeded|deadline exceeded|timeout exceeded)\b/i.test(text) ? 'engine timed out'
+    : /\b(?:quota|usage limit|out of credits|plan limit|resource_exhausted)\b/i.test(text) ? 'quota used up'
+    : /\b(?:unknown model|invalid model|model not found)\b/i.test(text) ? 'model unavailable'
+    : cliFailure(diagnostic);
+  return { reason, text };
 }
 
 const CLAUDE_WEB = 'WebSearch,WebFetch';
@@ -389,6 +461,7 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
   const command = id => {
     if (commands) return commands[id];
     if (id === 'cursor') return cursorCommand();
+    if (id === 'antigravity') return antigravityCommand();
     const file = cli({ agent: id, command: localAgents?.[id]?.command });
     return file ? { file } : null;
   };
@@ -396,6 +469,7 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
   const showModel = model => ollamaJson('/api/show', { model }, transport, 3000);
   const takesTools = info => info?.capabilities?.includes('tools') === true;
   let cursorCatalog = [];
+  let agyCatalog;
   let geminiCatalog = null;
   let routerCatalog;
   let routerCatalogRequest;
@@ -433,6 +507,10 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
     const route = await cloud.route();
     // Check proxy reachability before generation so temporary proxy outages surface as an error.
     const entries = await Promise.all(ENGINE_IDS.map(async id => {
+      if (id === 'antigravity') {
+        const catalog = !route.invalid && command(id) ? await signedInAntigravityModels() : [];
+        return { id, model: settings[id] || 'auto', models: ['auto', ...catalog], available: catalog.length > 0, web: true };
+      }
       const catalog = await models(id, keys[id]);
       const preferred = { local: 'qwen3.8:27b', gemini: 'gemini-flash-lite-latest' }[id];
       const fallback = { codex: 'auto', cursor: 'auto', gemini: 'gemini-flash-lite-latest' }[id] ?? '';
@@ -486,6 +564,60 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
       return output ? readFile(output, 'utf8') : answer;
     });
   };
+
+  async function runAntigravity(model, prompt, env, web = false) {
+    const found = command('antigravity');
+    if (!found) throw new AiError('engine unavailable', 503);
+    const listing = prompt === null;
+    const args = listing ? ['models'] : [
+      '--settings', agySettings, '--sandbox', '--disable-slash-commands', '--output-format', 'json',
+      '--print-timeout', `${AGENT_TIMEOUT_MS / 1000}s`, ...(model === 'auto' ? [] : ['--model', model]), '-p', prompt,
+    ];
+    const fail = (result, stderr) => {
+      const { reason, text } = antigravityFailure(result, stderr);
+      if (text && !listing) {
+        const detail = (prompt ? text.replaceAll(prompt, '[prompt redacted]') : text)
+          .replace(/[\x00-\x1f\x7f-\x9f]/g, ' ').trim().slice(0, 300);
+        if (detail) log(`[ai] antigravity: ${detail}`);
+      }
+      return reason;
+    };
+    return privateFolder(async root => {
+      const profile = await antigravityProfile(root, home, env, web);
+      const stdout = await run({ file: found.file, args: [...(found.args ?? []), ...args] },
+        { ...profile, timeoutMs: listing ? ANTIGRAVITY_CATALOG_TIMEOUT_MS : AGENT_TIMEOUT_MS,
+          keepStdout: true, name: ENGINE_NAMES.antigravity,
+          failureCode: ({ stdout, stderr }) => fail(antigravityResult(stdout), stderr) });
+      if (listing) return antigravityModels(stdout);
+      const result = antigravityResult(stdout);
+      if (result?.status !== 'SUCCESS') throw new AiError(fail(result), 502);
+      return result.response;
+    }).catch(error => {
+      if (!listing && error.code === 'authentication failed') agyCatalog = undefined;
+      throw error;
+    });
+  }
+
+  async function signedInAntigravityModels() {
+    if (!agyCatalog || Date.now() >= agyCatalog.expires) {
+      const entry = { expires: Infinity };
+      entry.pending = cloudAccess().then(({ env }) => runAntigravity('auto', null, env))
+        .catch(() => []).then(catalog => {
+          entry.expires = Date.now() + (catalog.length ? 60_000 : 10_000);
+          return catalog;
+        });
+      agyCatalog = entry;
+    }
+    // The catalog request may outlive the app's GET budget when the proxy or CLI stalls.
+    // Keep the shared request running and answer other engine availability checks in time.
+    let timer;
+    try {
+      return await Promise.race([agyCatalog.pending, new Promise(resolve => {
+        timer = setTimeout(() => resolve([]), ANTIGRAVITY_CATALOG_TIMEOUT_MS);
+        timer.unref();
+      })]);
+    } finally { clearTimeout(timer); }
+  }
 
   async function cloudAccess() {
     try { return await cloud.checked(); }
@@ -577,6 +709,8 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
       const prompt = JSON.stringify(messages);
       if (id === 'cursor') {
         if (prompt.length > CURSOR_PROMPT_LIMIT) throw tooLarge();
+      } else if (id === 'antigravity') {
+        if (prompt.length > ANTIGRAVITY_PROMPT_LIMIT) throw tooLarge();
       } else {
         const inputLimit = id === 'gemini' ? cachedGeminiModels(key)?.get(model)?.inputLimit : null;
         checkSize(prompt, inputLimit ? Math.min(PROMPT_LIMITS[id], inputLimit - 512) : PROMPT_LIMITS[id]);
@@ -589,6 +723,7 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
           !model.endsWith(':online') && { plugins: [{ id: 'web' }] }),
       } });
       if (id === 'gemini') return geminiAnswer(gemini, { key, proxy, model, source, calendar, history, web });
+      if (id === 'antigravity') return runAntigravity(model, prompt, env, web);
       return runInFolder(id, model, prompt, env, web);
     };
     const checkedAnswer = async web => {
@@ -599,6 +734,7 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
       } catch (error) {
         if (error instanceof AiError) throw error;
         const reason = / timed out$/.test(error?.code) ? 'engine timed out'
+          : / answer too long$/.test(error?.code) ? 'answer too long'
           : / did not start$/.test(error?.code) ? 'engine did not start' : safeAiFailure(error);
         throw new AiError(reason, 502);
       }

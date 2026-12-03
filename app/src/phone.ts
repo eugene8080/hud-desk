@@ -1083,7 +1083,7 @@ export function createPhone(deps: PhoneDeps) {
       const priceNote = el('p', 'note ai-gemini-price');
       const catalog = engine.id === 'openrouter' ? aiRouterCatalog : undefined;
       const routerLabels = new Map(catalog?.models.map(model => [model.id, routerModelLabel(model, currency)]));
-      const supportsAuto = engine.id === 'codex' || engine.id === 'cursor';
+      const supportsAuto = engine.id === 'codex' || engine.id === 'cursor' || engine.id === 'antigravity';
       const ids = catalog ? [...catalog.recommended, ...(routerLabels.has(engine.model) ? [engine.model] : [])]
         : [...(supportsAuto ? ['auto'] : []), ...engine.models];
       const known = new Set(ids.filter(Boolean));
@@ -1094,6 +1094,7 @@ export function createPhone(deps: PhoneDeps) {
         const price = pricing?.models[id];
         const text = price ? [id, rates(price), ...(price.paidOnly ? [tr('aiGeminiPaidOnly')] : [])].join(' · ') :
           engine.id === 'codex' && id === 'auto' ? tr('aiCodexAuto') :
+            engine.id === 'antigravity' && id === 'auto' ? tr('aiAntigravityAuto') :
             engine.unavailableModels?.includes(id) ? tr('aiModelRejected', id) : routerLabels.get(id) ?? id;
         select.append(option(id, text));
       }
@@ -1182,7 +1183,7 @@ export function createPhone(deps: PhoneDeps) {
       row.append(pick, custom);
       if (catalog?.models.length) row.append(finder);
       row.append(save);
-      if (engine.id !== 'local' || engine.web) {
+      if (engine.web ?? engine.id !== 'local') {
         const webLabel = el('label', 'check ai-web-switch');
         const toggle = el('input');
         toggle.type = 'checkbox';
@@ -1199,6 +1200,7 @@ export function createPhone(deps: PhoneDeps) {
         controls.append(webLabel);
       }
       if (engine.id === 'codex') controls.append(rejection, el('p', 'note', tr('aiCodexModelNote')));
+      if (engine.id === 'antigravity' && !engine.available) controls.append(el('p', 'note', tr('aiAntigravitySignIn')));
       if (engine.id === 'cursor' && engine.available) {
         controls.append(button('aiCursorModels', () => { void changeAiSettings(api.ai.cursorModels); }));
       }
@@ -1261,6 +1263,7 @@ export function createPhone(deps: PhoneDeps) {
   function engineModelText(engine: AiEngine) {
     if (!engine.model) return tr('aiPickModel');
     if (engine.id === 'codex' && engine.model === 'auto') return tr('aiCodexAuto');
+    if (engine.id === 'antigravity' && engine.model === 'auto') return tr('aiAntigravityAuto');
     if (engine.id === 'openrouter') return aiRouterCatalog?.models.find(model => model.id === engine.model)?.name ?? engine.model;
     return engine.model;
   }

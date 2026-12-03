@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC Antigravity AI Chat engine (worker antigravity-engine). The bridge finds the signed-in CLI,
+loads its model catalog through the AI route and defaults to Auto. Print turns use a fresh workspace, isolated
+CLI home, sandbox, strict permissions and a hook that allows Google Search only when enabled. Calendar remains
+prompt data. JSON uses one prompt argument, capped at 12,000 UTF-16 code units for Windows argument escaping.
+Live agy 1.5.23 through the AI route: catalog available in 3.9 s, reply SUCCESS 6.7 s, parent-write probe SUCCESS
+16.6 s with no file created, fixture calendar SUCCESS 40.9 s, web search SUCCESS 35.1 s. Fake CLI fixtures cover
+JSON success/error, authentication, quota and rate limits, timeout, soft denial, tool permissions and oversized
+input. TypeScript and app build passed. npm test passed (958 passed, 3 skipped). Official simulator renders
+use demo data in .local/antigravity-engine/phone-ai-chat.png and .local/antigravity-engine/glasses-engine-list.png.
+Deployment, beta, bridge restart, main push and hardware checks were outside this worker's scope.
+
 2026-12-03 UTC website updated for the 1.0.165 public submission (worker website-10165, Cursor; task
 task_1b74e31aad1e). site/index.html: Calendar, Ctrl+F/search, Bluetooth keyboard (draft follow, wake lock,
 Black screen, '/', Del, one reply draft), phone redesign (bottom bar, Light/Dark/System, strip, swipe Undo),

@@ -111,6 +111,8 @@ export const zhHans: Record<Key, string> = {
   aiQuotaBilling: "此模型需要启用计费",
   aiQuotaRetry: "{0} 秒后重试",
   aiAuthenticationFailed: "身份验证失败",
+  aiAntigravityAuto: "自动",
+  aiAntigravitySignIn: "在桥接电脑上运行 agy，并使用个人 Google 账号登录。",
   aiConfigFailed: "引擎配置无效",
   aiRequestRejected: "请求被拒绝",
   aiLocationUnsupported: "Google 拒绝此位置",

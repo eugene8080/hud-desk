@@ -110,6 +110,8 @@ export const ko: Record<Key, string> = {
   aiQuotaBilling: "이 모델은 결제 설정 필요",
   aiQuotaRetry: "{0}초 후 다시 시도",
   aiAuthenticationFailed: "인증에 실패했습니다",
+  aiAntigravityAuto: "자동",
+  aiAntigravitySignIn: "브리지 PC에서 agy를 실행하고 개인 Google 계정으로 로그인하세요.",
   aiConfigFailed: "설정이 잘못되었습니다",
   aiRequestRejected: "요청이 거부되었습니다",
   aiLocationUnsupported: "Google이 이 위치를 거부함",

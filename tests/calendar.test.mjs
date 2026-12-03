@@ -425,9 +425,13 @@ test('the review adds an event once per send ID and once per event; cancel; the 
   assert.equal(google.inserted.size, 2);
 });
 
-test('the context per engine: calendar data only in the chat whose switch is on, in every engine\'s prompt', async () => {
+test('the context per engine: calendar data only in the chat whose switch is on, in every engine\'s prompt', async t => {
   const sent = [];
-  const engines = createAiEngines({ commands: Object.fromEntries(['claude', 'codex', 'cursor'].map(id => [id, { file: id + '-stub' }])),
+  const home = tempDir(t);
+  await mkdir(join(home, '.gemini'));
+  await writeFile(join(home, '.gemini', 'oauth_creds.json'), '{}');
+  const engines = createAiEngines({ home,
+    commands: Object.fromEntries(['claude', 'codex', 'cursor', 'antigravity'].map(id => [id, { file: id + '-stub' }])),
     readerConfig: { cloudProxy: false }, log() {},
     transport: async (url, init) => {
       const path = new URL(url).pathname;
@@ -439,15 +443,16 @@ test('the context per engine: calendar data only in the chat whose switch is on,
     run: async (command, config) => {
       const { args, file } = command;
       if (file === 'codex-stub') await writeFile(args[args.indexOf('--output-last-message') + 1], 'Codex answer');
-      sent.push([file.replace('-stub', ''), JSON.parse(file === 'cursor-stub' ? args.at(-1) : config.input)]);
-      return 'Stub answer';
+      sent.push([file.replace('-stub', ''), JSON.parse(config.input || args.at(-1))]);
+      return file === 'antigravity-stub' ? JSON.stringify({ status: 'SUCCESS', response: 'Stub answer' }) : 'Stub answer';
     },
     router: async ({ body }) => { sent.push(['openrouter', body.messages]); return 'Router answer'; },
     gemini: async ({ body }) => { sent.push(['gemini', body]); return { candidates: [{ content: { parts: [{ text: 'Gemini answer' }] } }] }; },
   });
   const calendar = { text: 'Now: Wed 2026-12-02 14:05 in Asia/Hong_Kong\n- Thu 2026-12-03 10:00-11:00 Team sync [Work]', rules: 'CALENDAR RULES hud-event' };
   const history = [{ role: 'user', content: 'What is on?' }];
-  const models = { local: 'fixture-local:32k', claude: 'opus', codex: 'fixture-codex', cursor: 'fixture-cursor', openrouter: 'fixture/model', gemini: 'gemini-fixture' };
+  const models = { local: 'fixture-local:32k', claude: 'opus', codex: 'fixture-codex', cursor: 'fixture-cursor',
+    antigravity: 'auto', openrouter: 'fixture/model', gemini: 'gemini-fixture' };
   for (const id of ENGINE_IDS) {
     await engines.answer({ id, model: models[id], key: 'fixture-key', source: null, history, calendar, webEnabled: false });
     await engines.answer({ id, model: models[id], key: 'fixture-key', source: 'Doc text', history, webEnabled: false });

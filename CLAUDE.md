@@ -90,9 +90,9 @@ Updated 2026-12-03 UTC from the newest worklog entries:
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
   npm run bridge:restart or Eugene's desktop shortcut (each restart still needs his approval).
-- Worker running: website-10165 (ctx_b8f116e933b4, Cursor: site to 1.0.165, Calendar in the
-  privacy page). Gemini CLI is dead for personal accounts (uninstalled);
-  Antigravity CLI agy 1.5.23 installed: waiting on Eugene's `agy` sign-in for a test. 1.0.165's bridge part is live (restarted 2026-12-03); Gemini stays refused by Google for the
+- Website updated to 1.0.165 with Calendar in the privacy page. Antigravity CLI 1.5.23 is signed in and available
+  as a new AI Chat engine on the worker branch. Synthetic chat, sandbox, calendar and web probes passed.
+  Deployment and hardware checks are pending. 1.0.165's bridge part is live (restarted 2026-12-03); Gemini stays refused by Google for the
   proxy's Canadian exit (Eugene's call; OpenRouter's Gemini models work). Eugene's checks passed for 1.0.162-1.0.164
   (keyboard reconnect, typing from Settings, reply box, '/', refresh, Reader swipe + Undo). 1.0.163's bridge part
   ('/' picker) is live (restarted 2026-12-03); waits on Eugene's phone test. 1.0.161's
