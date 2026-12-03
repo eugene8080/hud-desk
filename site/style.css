@@ -32,6 +32,8 @@
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --wrap: 1180px;
   --lens: 606px;            /* 576 px capture + 2 x 14 px padding + 2 x 1 px border */
+  /* Hero shows the same capture at 2x (1152 CSS px) with pixelated scaling; padding 12 px. */
+  --lens-2x: 1178px;        /* 1152 + 2 x 12 px padding + 2 x 1 px border */
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -160,11 +162,22 @@ h2, h3, .tagline, .brand, .btn:not(.btn-primary), .modules a, .slide-cap b, .vie
 
 /* ---- Hero ------------------------------------------------------------------------------ */
 
+/* Stacked on purpose: a side-by-side column is too narrow for a crisp 2x (1152 px) capture, and
+   shrinking a 576x288 below its own size makes the pixel fonts unreadable (Eugene, 2026-12-03). */
 .hero { padding: 64px 0 56px; }
+.hero .wrap { max-width: 1240px; }
 .hero-grid {
-  display: grid; grid-template-columns: minmax(0, 1fr) var(--lens);
-  gap: 48px; align-items: center;
+  display: grid; grid-template-columns: minmax(0, 1fr);
+  gap: 36px; align-items: start;
 }
+.hero-text { max-width: 40em; }
+.hero-rotator { margin: 0; max-width: var(--lens-2x); width: 100%; }
+.hero-rotator .lens {
+  max-width: var(--lens-2x); padding: 12px; width: 100%;
+}
+/* 2x whole-number scale: each source pixel is a 2x2 CSS block; pixelated keeps edges sharp.
+   max-width stays none on desktop so the global img rule cannot fractional-shrink it. */
+.hero-rotator .lens img { width: 1152px; max-width: none; }
 
 /* ---- The lens: a frame around one 576x288 capture -------------------------------------- */
 
@@ -181,10 +194,13 @@ h2, h3, .tagline, .brand, .btn:not(.btn-primary), .modules a, .slide-cap b, .vie
   display: flex; justify-content: space-between;
   font-size: 11px; line-height: 1; color: var(--muted); margin: 0 2px 10px;
 }
-/* The captures are 1-bit pixel art at their native 576x288. pixelated keeps every pixel square
-   when the browser scales the image up (high-density screens, where 576 CSS px is 1152 or more
-   device pixels). */
-.lens img { width: 576px; image-rendering: pixelated; }
+/* The captures are 1-bit pixel art at their native 576x288. Never draw them smaller than that on
+   desktop (max-width: none overrides the global img { max-width: 100% }, which was shrinking them
+   to ~470 px beside the headline). pixelated keeps every pixel square at 1x and 2x. */
+.lens img {
+  width: 576px; max-width: none; height: auto;
+  image-rendering: pixelated;
+}
 .slide-cap { font-size: 15px; color: var(--muted); margin: 10px 2px 0; min-height: 1.6em; }
 .slide-cap b { color: var(--green); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; margin-right: 8px; }
 
@@ -382,7 +398,7 @@ table.where tbody th { color: var(--text); font-weight: 600; }
 }
 .view { margin: 0; }
 .view img {
-  width: 576px; image-rendering: pixelated;
+  width: 576px; max-width: none; height: auto; image-rendering: pixelated;
   border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 0 40px rgba(0, 255, 0, 0.08);
 }
 .view figcaption { color: var(--muted); font-size: 15px; margin-top: 10px; }
@@ -405,11 +421,18 @@ table.where tbody th { color: var(--text); font-weight: 600; }
 
 /* ---- Narrow screens -------------------------------------------------------------------- */
 
+/* 2x needs ~1178 px of content (1152 + pad + border). With 24 px side padding that is a 1226 px
+   viewport; below that keep 1x (never a fractional scale). Feature rows stack once the side
+   column cannot hold a full 576 px capture. */
+@media (max-width: 1225px) {
+  .hero-rotator, .hero-rotator .lens { max-width: var(--lens); }
+  .hero-rotator .lens img { width: 576px; max-width: none; }
+}
 @media (max-width: 1100px) {
-  .hero-grid, .feature-grid, .data-grid,
+  .feature-grid, .data-grid,
   .feature:nth-of-type(odd) .feature-grid { grid-template-columns: minmax(0, 1fr); gap: 32px; }
   .feature:nth-of-type(odd) .feature-text { order: 0; }
-  .lens, .feature-media, .hero-rotator { max-width: var(--lens); }
+  .lens, .feature-media { max-width: var(--lens); }
 }
 
 @media (max-width: 760px) {
@@ -433,9 +456,14 @@ table.where tbody th { color: var(--text); font-weight: 600; }
   .top-row { padding-top: 10px; padding-bottom: 10px; }
 }
 
-/* On a narrow screen with ordinary pixel density the capture must shrink below 576 px. Dropping
-   whole rows of a 1-bit picture (what pixelated does when it shrinks) breaks letters apart, so
-   smooth scaling reads better there. High-density phones scale up, and keep pixelated. */
+/* Phone widths: the capture must use the full content width (never a ~226 px leftover). Prefer
+   sources whose text survives the scale; high-dpr still uses pixelated, low-dpr smooths. */
+@media (max-width: 640px) {
+  .hero-rotator, .hero-rotator .lens, .lens, .feature-media { max-width: 100%; }
+  .lens img, .view img, .hero-rotator .lens img {
+    width: 100%; max-width: 100%; height: auto;
+  }
+}
 @media (max-width: 640px) and (max-resolution: 1.49dppx) {
   .lens img, .view img { image-rendering: auto; }
 }

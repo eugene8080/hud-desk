@@ -37,11 +37,20 @@ green text keep 4.5:1 on black even on a dimmed scanline row.
 
 ## Pictures
 
-The glasses pictures come from the store fixture with Eugene's display settings (Menu font Blex 8x19,
-Reader font Terminus 6x12, Background Tube 1/2, Halo off). `node scripts/store-preview.mjs` prints the
-URL that seeds them (`?prefs=...`); open it in the official simulator and capture with its automation
-API (`store/listing.md`, 'Screenshot recapture, 2026-11-30'). The infographic is drawn by
-`scripts/make-store-infographic.py` (invented data, gitignored output in `.local/store-assets/`).
+The glasses pictures come from the store fixture. For the website hero (and other dense reader
+screens) they are recaptured with larger text so they stay readable at 2x / phone width: Menu font
+Blex 8x19, Reader font Native, Background bar (not Tube 1/2), Halo off. `node scripts/store-preview.mjs`
+prints the store URL; hero-readable prefs and the capture script are in
+`scripts/site-capture-hero-readable.mjs`. Open that URL in the official simulator and capture with its
+automation API. The infographic is drawn by `scripts/make-store-infographic.py` (invented data,
+gitignored output in `.local/store-assets/`).
+
+## Hero rotator size
+
+Eugene, 2026-12-03: the eight top screens were unreadable when drawn below their 576 px width. The
+hero stacks under the headline and shows each capture at 2x (1152 CSS px) with `image-rendering:
+pixelated` when the viewport is at least 1226 px wide; between that and phone width it stays at 1x
+(never a fractional scale on desktop); at 640 px and below the capture uses the full content width.
 
 The site loads nothing from another origin: no web fonts, analytics, trackers or CDNs
 (`tests/site.test.mjs` checks every `src` and `href` the browser fetches by itself).

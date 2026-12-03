@@ -136,6 +136,18 @@ test('the glasses captures are the store\'s 576x288 pictures, unchanged', () => 
   }
 });
 
+test('the hero shows glasses captures at whole-number scale and never shrinks them on desktop', () => {
+  const css = read(join(site, 'style.css'));
+  assert.match(css, /--lens-2x:\s*1178px/);
+  assert.match(css, /\.hero-rotator \.lens img\s*\{[^}]*width:\s*1152px/);
+  assert.match(css, /\.hero-rotator \.lens img\s*\{[^}]*max-width:\s*none/);
+  assert.match(css, /\.lens img\s*\{[^}]*max-width:\s*none/);
+  assert.match(css, /image-rendering:\s*pixelated/);
+  // Below 1226 px: 1x; at phone widths: full content width (see style.css).
+  assert.match(css, /@media \(max-width: 1225px\)/);
+  assert.match(css, /@media \(max-width: 640px\)[\s\S]*?\.lens img, \.view img, \.hero-rotator \.lens img\s*\{[^}]*width:\s*100%/);
+});
+
 test('the privacy page is store/privacy-and-terms.md, regenerated', () => {
   const markdown = read(join(repo, SOURCE));
   const page = read(join(site, 'privacy.html'));

@@ -16,6 +16,20 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC site hero readability (task_9e3cbddf1f2c, worker site-hero, Cursor): Eugene's report that the
+eight top rotator screens were unreadable (Messaging drawn ~470 px wide with Terminus on Tube). Hero layout
+stacked under the headline; 2x (1152 CSS px) with `image-rendering: pixelated` at viewports ≥1226 px, 1x
+below that on desktop (never fractional), full content width at ≤640 px. Feature/data lenses keep 1x with
+`max-width: none` so the global img rule cannot shrink them. Recaptured hero-dense slides from the store
+fixture with Menu Blex 8x19, Reader Native, Background bar (not Tube): 01-coding-list, 07-email,
+29-messaging-friends, 30-reader-article, 16-ai-chat-answer (site/ and store/screenshots/ byte-identical).
+Captions for Messaging/AI Chat no longer say scanline/Tube. Renders: `.local/site-hero-renders/before|after/
+hero-1280.png` and `hero-360.png` (Playwright; after: hero img 1152×576 at 1280, 302×151 at 360).
+`npm test` site suite 18/18. Scripts: `site-capture-hero-readable.mjs`, `site-capture-hero-ai.mjs`,
+`site-hero-renders.mjs`. NOT done: push/merge to main; re-render of every remaining Terminus feature-only
+slide (e.g. 04-live-diff); 28-coding-choices kept as the existing choices list (capture of the option page
+failed this pass).
+
 2026-12-03 UTC bridge restarted for 1.0.169 with Eugene's approval (supervisor 5588 -> 43628, server 54820 -> 46752;
 loopback healthz 200 after 1.6 s; tailnet healthz ok). GET /api/ai/engines: local, claude, codex, cursor,
 antigravity, openrouter, gemini; antigravity available, 5 models ('auto' plus the account's), web true. NOT done:
