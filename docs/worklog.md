@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC bridge restarted for 1.0.163 with Eugene's approval (supervisor 35724 -> 62012, server 62996 -> 51384;
+loopback healthz 200 after 2.1 s; tailnet healthz ok). capabilities.slashCommands = claude, codex; search unchanged.
+After the restart the bridge loaded the new HUD Desk Gmail client: both calendars still connected (work 9, personal
+7, canAdd). Gemini worker (ctx_c73fe6a78e2b) so far: 6 direct requests (no proxy) all HTTP 400 FAILED_PRECONDITION
+'User location is not supported for the API use.' (models.list and generateContent; with and without google_search),
+so the PC's direct route is refused by Gemini's location check. Coordinator allowed 3 more 'Reply with OK' requests
+through the bridge's own route.json proxy, asked whether the bridge passes that proxy to Gemini at all, and a clear
+glasses string for this error. NOT done: the fix (worker); a restart for it (ask).
+
 2026-12-03 UTC beta 1.0.163: worker keys-follow-glasses (2f43bbf; merged a467be7; ctx_c3351d3827c7, Claude, started
 before the Codex/Cursor rule). (1) The Coding page's only refresh button is the Usage card's (Sessions has none); it
 now sits left of the fold chevron. (2) Settings > Bluetooth keyboard: the second Black screen button and its note

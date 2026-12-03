@@ -91,8 +91,8 @@ Updated 2026-12-03 UTC from the newest worklog entries:
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
   npm run bridge:restart or Eugene's desktop shortcut (each restart still needs his approval).
 - Workers running: swipe-delete (ctx_82a2f10c7a7a, Codex: Del with Yes/No on the glasses, swipe left + Undo on the
-  phone) and gemini-rejected (ctx_c73fe6a78e2b, Cursor: Gemini answers 'Request rejected'). 1.0.163 (keyboard
-  follows the glasses, one reply draft, '/' picker) needs a bridge restart (ask) and Eugene's phone test. 1.0.161's
+  phone) and gemini-rejected (ctx_c73fe6a78e2b, Cursor: Gemini answers 'Request rejected'). 1.0.163's bridge part
+  ('/' picker) is live (restarted 2026-12-03); waits on Eugene's phone test. 1.0.161's
   bridge part (content search) is live (restarted 2026-12-03); waits on Eugene's G2 check. 1.0.160: wake lock works on his
   phone, Black screen works; screen-timeout case not yet tested. 1.0.159's bridge part is live (restarted 2026-12-02). His mail and calendars use project hud-desk
   since 2026-12-03 (both calendars connected). Calendar works with Codex, Claude, Cursor, OpenRouter
