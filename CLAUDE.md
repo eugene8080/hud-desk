@@ -90,7 +90,9 @@ Updated 2026-12-03 UTC from the newest worklog entries:
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
   npm run bridge:restart or Eugene's desktop shortcut (each restart still needs his approval).
-- No worker running. 1.0.169 (Antigravity engine in AI Chat) needs a bridge restart (ask). Gemini CLI is dead
+- Site hero readability on branch eugene8080/site-hero (worker; not merged): stacked 2x pixelated rotator;
+  Native/bar recaptures for the dense hero slides. Coordinator merges; push of main publishes the site.
+- No other worker running here. 1.0.169 (Antigravity engine in AI Chat) needs a bridge restart (ask). Gemini CLI is dead
   for personal accounts (uninstalled). Website describes 1.0.165 (published 2026-12-03). 1.0.165's bridge part is live (restarted 2026-12-03); Gemini stays refused by Google for the
   proxy's Canadian exit (Eugene's call; OpenRouter's Gemini models work). Eugene's checks passed for 1.0.162-1.0.164
   (keyboard reconnect, typing from Settings, reply box, '/', refresh, Reader swipe + Undo). 1.0.163's bridge part
