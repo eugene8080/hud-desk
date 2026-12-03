@@ -16,6 +16,12 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC portal ready for Eugene's submit: v1.0.171 selected under Publish to hub (Select build > v1.0.171 >
+Confirm) in the coordinator's tab of the extension browser; the portal shows 'Publish to hub: v1.0.171' with 'Submit
+for review' enabled. The selection is page state, not saved: an earlier reload cleared a v1.0.170 selection, so the
+submit must happen in that tab (or after selecting v1.0.171 again). Listing fields unchanged (they match the repo).
+NOT done: Submit for review (Eugene's click).
+
 2026-12-03 UTC beta 1.0.171 for the public submission: Eugene: "the browser is open to the store listing. update as
 necessary and i will do the final submit for review click". In the portal (Chrome extension browser; exit IP checked
 first: 50.64.106.129 = route.json expectedExitIp): name, tagline ('Code Email Message Read AI. Heads up, Hands free.'),
