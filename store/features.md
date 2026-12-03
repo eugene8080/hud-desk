@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-02. Current beta: **1.0.160**. Public: **1.0.145**.
+Updated: 2026-12-03. Current beta: **1.0.161**. Public: **1.0.145**.
 
 Open this file when you update a release in Even Hub:
 
@@ -312,6 +312,11 @@ Rule for every agent: each beta release updates this file in the release commit:
   the last key; Settings > Bluetooth keyboard switch, on by default; the hint shows wake lock, video or
   not available), and a Black screen for the pocket (touches ignored, hold 1 s to leave, keys still
   drive the glasses). A lock with the power button still stops the keys (Android's rule).
+  1.0.161: Ctrl+F on every module list finds rows as you type, F3 / Shift+F3 next and previous; Enter
+  searches the content (Gmail search of the whole mailbox, IMAP text search, Beeper message search, Reader
+  documents, AI chats, Coding transcripts) under 'Search:' with the matched words in the last row; a
+  result opens on its first match. Find marks every match on the page (pixel fonts: a lit box; native:
+  '▷match◁'); the ? page names Shift+F3. Needs the updated bridge for Enter.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -453,5 +458,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Mensajes (Beeper: WhatsApp, Signa
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.160: The Bluetooth keyboard keeps working when the phone would turn its screen off: the screen stays on while you type. Black screen hides the phone page in a pocket while keys still drive G2.
+1.0.161: Ctrl+F and F3 on every module list: type to find a row, Enter searches inside mail, chats, documents, AI chats and sessions. Matches are marked on the page. Needs the updated bridge.
 <!-- whatsnew:end -->

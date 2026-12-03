@@ -16,6 +16,28 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC beta 1.0.161: worker list-find (797bb75, 314d118, 0b3f00c = main 1.0.160 merged in by the worker,
+a1b3ef9; merged a899428; ctx_e47e9f68d0e4). List find: Ctrl+F on the Coding, Email, Messaging, Reader and AI Chat
+lists puts 'Find: <query>|' in row 0 (in place of the version); typing moves the cursor to the first row whose shown
+text holds the query (case and accents ignored; app/src/text-match.mjs, app/src/list-find.ts); F3 / Shift+F3 next and
+previous across pages (at most 10 extra pages read), wrapping with a note. Enter: content search, read-only routes
+GET /api/mail/search (Gmail threads.list q=<query>, whole mailbox, Spam/Trash out, 100 ids, Gmail's snippet; IMAP
+TEXT search; Gmail over IMAP only the catalogue window), /api/chat/search (Beeper Desktop GET /v1/messages/search,
+allowlisted query/limit 20/cursor; up to 5 requests or 40 chats), /api/reader/search (5 s budget), /api/ai/search,
+/api/threads/search (the app's listed handles, at most 30, 3 at a time, 8 s, 'N of M read' when cut); query 1-100
+characters, 100 results, cached 60 s for paging; capabilities.search lists the modules (an older bridge: 'Search:
+update the bridge'). Results under '[Search: <query>]' with the snippet of the row under the cursor in the last row;
+a result opens on its first matching page with Find carried over (F3 goes on); Esc back to the results, then the list
+(cursor kept). Find marks (Eugene: "The searched term is not highlighted or boxed or shown in anyway"): pixel fonts
+draw a reverse-video box (ink 8, after halo and scanlines) over every match on the page; native font '▷match◁' with
+the pages cut with the markers (the simulator's native font draws ▷◁, not ⟦⟧ ⟨⟩ ❮❯ ⌜⌝); Esc clears; ? page names
+Shift+F3. Coordinator read the bridge diff (server, beeper, mail) and renders 2, 4, 15, 16, 18 (Email find, Search
+results with snippet, native and Terminus marks on Dim replies and Frame). Worker: npm test 926 tests, 923 pass, 3
+skipped (one earlier run had a chat-share 413 test reset under load; passed alone and in 3 other runs). NOT done:
+bridge restart (ask); no search on real Gmail, IMAP, Reader, AI or Coding data (fakes, demo; Beeper only a read-only
+probe, counts only); G2 checks of the ▷◁ glyphs in the firmware font, the label widths and the mark brightness;
+opening a mail or chat from the results does not mark it read; agent translations.
+
 2026-12-02 UTC beta 1.0.160: worker keyboard-awake (ff33cd0, 1a5b07e; merged a9fef6f; ctx_d927a75f3d37).
 app/src/key-awake.ts: every key and the keyboard button's press hold the screen; let go 10 minutes after the last key
 (KEY_AWAKE_IDLE_MS); asked for again when the page is shown. Method 1: navigator.wakeLock.request('screen') (MDN marks
