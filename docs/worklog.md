@@ -16,6 +16,28 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-02 UTC worker keyboard-awake started (ctx_d927a75f3d37, Claude). Eugene: "when I'm using the BT keyboard
+with the even app and g2. The second I lock my phone or turn off the phone's screen, the BT keyboard stops working.
+can you make it keep working?" Coordinator's reading for the brief: with the screen off or locked, Android gives
+keys to the lock screen, so the page can only keep the screen on: a screen wake lock while keys arrive (fallback if
+the Even app's WebView lacks the API; released after 10 minutes without a key; phone Settings switch, on by
+default), a black cover for the pocket (touches ignored, one exit gesture), keys again after an unlock without a
+tap if the page can. A manual lock (power button) will still stop the keys. NOT done: the build (worker); Eugene's
+phone test.
+
+2026-12-02 UTC Google project for Eugene's own mail and calendar (answer to "why are we still using the Hermes
+agent project"): his work and personal Gmail tokens were connected with his own OAuth client in project
+hermes-agent (mail.oauthClientFile in bridge/config.local.json) before the HUD Desk project existed and were left
+there on 2026-11-30; calendar:connect follows the client of the mail token, so it would use that project too. The
+dedicated HUD Desk project (id hud-desk) is owned by the HUD Desk Google account, not his work organisation, so it
+is not in his project list. Recommended: move both accounts to it (not Even-G2-Chat, an AI Studio Gemini-key
+project). Steps: (1) Eugene enables the Google Calendar API in project hud-desk; (2) coordinator backs up
+.local/mail/*.json and bridge/config.local.json and removes mail.oauthClientFile, just before (3) Eugene runs npm
+run mail:connect -- --account personal / work (unverified-app screen: Advanced, continue) and (4) npm run
+calendar:connect -- --account personal / work. Risk: his Workspace may block an unverified outside app for the work
+account (allow it in the Admin console, or keep only work on the old project). NOT done: all four steps (waiting on
+Eugene's step 1).
+
 2026-12-02 UTC bridge restarted for 1.0.159 with Eugene's approval: supervisor 42996, server 37040, whisper 37028
 --vad; loopback healthz 200 after 9.2 s (1.6 s before), tailnet 200; capabilities.aiCalendar present; GET
 /api/ai/calendar 200: accounts work and personal, 0 calendars, canAdd false (not connected yet); mail ok, ok; one
