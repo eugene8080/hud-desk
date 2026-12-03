@@ -16,6 +16,11 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC bridge restarted for 1.0.165 with Eugene's approval (supervisor 62012 -> 5588, server 51384 -> 54820;
+loopback healthz 200 after 4.6 s; tailnet healthz ok); both calendars still connected (work 9, personal 7, canAdd).
+Worktrees: gemini-rejected retired (workers released); the leftover swipe-delete folder removed on a second `orca
+worktree rm` (removed: true). NOT done: Eugene's next Gemini chat should show 'Gemini: Google refuses this location'.
+
 2026-12-03 UTC beta 1.0.165: worker gemini-rejected (c46c77a, e2a9e27, Cursor; the second commit is the follow-up
 ctx_c2c0606763a2 that the coordinator's queued reply started after the first worker_done; merged daa5f37 with
 conflicts in CLAUDE.md, main's side kept, and docs/worklog.md, both entries kept; tests/ai-chat.test.mjs merged
