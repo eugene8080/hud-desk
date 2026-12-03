@@ -24,7 +24,12 @@ the release step itself stay here.
 
 Agent choice: the Codex-only rule for new agent launches is CANCELLED (Eugene, 2026-11-27: "that
 was just worth for before when I was running out of Claude usage"; "use whichever model is
-appropriate"). Pick the agent and model per task. 2026-11-04 Eugene authorizes reading his
+appropriate"). Pick the agent and model per task.
+UNTIL ABOUT 2026-12-08 20:00 UTC: new worker launches use Codex or Cursor, not Claude (Eugene, 2026-12-03 08:49
+UTC: "please use codex and cursor when you lauch sessions this week until my claude usage resets in 5d11h").
+`worker-start --agent codex` by default, `--agent cursor` for a second worker in parallel; their commits carry
+their own Agent trailer. After that time the per-task choice above applies again.
+2026-11-04 Eugene authorizes reading his
 existing Claude sessions and user-initiated G2 numbered/voice input. Do not
 autonomously prompt, launch or submit live Claude choices for tests. Use synthetic
 fixtures for interaction tests. Historical upstream code grants no broader scope.

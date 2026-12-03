@@ -16,6 +16,11 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC Eugene: "please use codex and cursor when you lauch sessions this week until my claude usage resets
+in 5d11h" (08:49 UTC, so until about 2026-12-08 20:00 UTC). CLAUDE.md "Explicit user constraint" records it: new
+workers start with --agent codex (default) or --agent cursor (a second one in parallel). The running Claude worker
+keys-follow-glasses (ctx_c3351d3827c7) is left to finish: restarting it in Codex would repeat its work.
+
 2026-12-03 UTC Google project move, steps 1-2 done. Step 1 (Eugene): Google Calendar API enabled in project hud-desk
 (his screenshot: API/Service Details, Status Enabled). Step 2 (coordinator): read-only check first (booleans only):
 both Gmail tokens (work, personal) carry no oauthClient and no oauthClientSource, so they refresh with the configured
