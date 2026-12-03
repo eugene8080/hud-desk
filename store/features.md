@@ -333,6 +333,13 @@ Rule for every agent: each beta release updates this file in the release commit:
   two columns in the pixel font. An "Enable BT keyboard" button at the top of the phone page connects
   the keyboard with one press and shows whether keys arrive. Pages opened from Ctrl+, or Ctrl+Shift+P
   go back one layer, to that menu.
+- Find and search on the Coding, Email, Messaging, Reader and AI Chat lists: Ctrl+F shows the query in
+  row 0 and each typed letter moves the cursor to the first row whose title holds it (case and
+  accents ignored); F3 and Shift+F3 go to the next and previous match across pages, round the list.
+  Enter searches the content and lists the matches under 'Search:' with the matched words in the last
+  row: Email uses Gmail's search of the whole mailbox (IMAP: text search), Messaging Beeper's message
+  search, Reader the documents' text, AI Chat the stored chats, Coding the transcripts of the listed
+  sessions. A result opens on its first page with the words, and F3 goes on. Esc goes back.
 
 ### Not yet built
 

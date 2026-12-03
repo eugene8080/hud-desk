@@ -1054,3 +1054,18 @@ test('report the widest string per limit and language', { skip: !REPORT }, () =>
     for (const lang of LANGS) if (row.has(lang)) console.log(`  ${lang.padEnd(8)} ${String(Math.round(row.get(lang)[0] * 10) / 10).padStart(6)}  ${row.get(lang)[1]}`);
   }
 });
+
+// Find in a module list (2026-12-02): its label sits in row 0's right column, where the range shows (a list has no
+// status row). main.ts listFindLabel shortens the query from its start, so every label must fit with the shortest
+// query it can show, '…|'. The keys page names Enter's content search in every language.
+test('the Find labels fit row 0\'s right column with the shortest query, and the keys page names the search, in every language', () => {
+  const problems = [];
+  const room = list.MENU_COUNT.width - 6;
+  for (const lang of LANGS) inLang(lang, d => {
+    for (const label of [t('findPrompt', '…|'), t('findNone', '…|'), t('findWrapped', '…|'), t('findCapped', '…|', 10), t('searchOldBridge')]) {
+      if (w(label) > room) problems.push(`${lang}: '${label}' is ${w(label)} px of ${room}`);
+    }
+    if (!d.keysAll.split('\n').some(row => row.endsWith('\tCtrl+F, Enter'))) problems.push(`${lang}: no keys page row for the search`);
+  });
+  assert.deepEqual(problems, []);
+});
