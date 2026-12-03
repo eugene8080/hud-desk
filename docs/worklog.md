@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC website updated for the 1.0.165 public submission (worker website-10165, Cursor; task
+task_1b74e31aad1e). site/index.html: Calendar, Ctrl+F/search, Bluetooth keyboard (draft follow, wake lock,
+Black screen, '/', Del, one reply draft), phone redesign (bottom bar, Light/Dark/System, strip, swipe Undo),
+sorts/unread/(You), send-to-chat, guided IMAP; data table adds Google Calendar. Privacy
+(store/privacy-and-terms.md + site/privacy.html via site:privacy): Calendar scopes, window, review-before-add,
+.local tokens, disconnect. README: beta 1.0.165, public 1.0.145. Phone pictures replaced (360x760 dark from
+the official simulator WebView, store-preview data). Three new glasses shots:
+35-search-results, 36-slash-picker, 37-calendar-review (also under store/screenshots/). Renders:
+.local/site-165/renders/site-360.png, site-desktop.png, site-phone-section.png. Tests: site 17 pass;
+store-features 5 pass. NOT done: push/merge (coordinator); Even Hub public submission (Eugene); light phone
+pictures (site shows dark only).
+
 2026-12-03 UTC beta 1.0.166: worker scene-preview (3962fc6, 8a48944, Codex GPT-6.2-Sol; merged ff96364, worklog
 conflict kept both, the worker's CLAUDE.md status lines dropped; ctx_4d067659794d and follow-up ctx_afacae06621a).
 Settings > Glasses preview: four 2:1 thumbnails (picture, scrim, green sample lines, label) and a live strip below;

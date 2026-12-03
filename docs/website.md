@@ -1,6 +1,6 @@
 # HUD Desk website
 
-Updated: 2026-12-01
+Updated: 2026-12-03
 
 A one-page site for HUD Desk in `site/`, deployed to GitHub Pages by `.github/workflows/pages.yml`.
 Nothing in it is built: plain HTML, CSS, a little JavaScript, images and one font.
@@ -19,9 +19,8 @@ Nothing in it is built: plain HTML, CSS, a little JavaScript, images and one fon
   Name), the woff2 from the official release zip, unmodified, with its licence. Headings only;
   sizes are multiples of 11 px so the pixels stay sharp.
 - `site/img/glasses/`: copies of `store/screenshots/*.png` (opaque 576x288 captures; the test checks
-  that they are byte-identical to the store files). `site/img/phone/`: the three dark phone pictures
-  (`store/screenshots/phone-{companion,setup,ai-chat}.png`) reduced to 256 colours by
-  `scripts/phone-shots.py --site` (same size, about 40 % of the bytes); see 'Phone pictures'. `site/img/source/infographic.png`: the
+  that they are byte-identical to the store files). `site/img/phone/`: three dark 360x760 phone pictures
+  from the official simulator WebView (see 'Phone pictures'). `site/img/source/infographic.png`: the
   invented fact sheet in colour (from `scripts/make-store-infographic.py`), shown before its four G2 views
   (Eugene: "show the original colored picture before being processed"); it sits above the scanline layer.
 
@@ -49,49 +48,24 @@ The site loads nothing from another origin: no web fonts, analytics, trackers or
 
 ## Phone pictures
 
-Recaptured 2026-12-01 from beta 1.0.150 (Eugene approved replacing the website's three phone pictures),
-412 px wide, dark and light, invented data from the store fixture only:
+Recaptured 2026-12-03 from beta 1.0.165 for the public submission (Eugene: "update the website"), from the
+official G2 simulator WebView at 360 CSS px, dark, invented store-preview data. Site copies are 360x760,
+256 colours:
 
 ```
-picture          size      what
----------------  --------  --------------------------------------------------
-phone-companion  412x1204  Home, Coding tab: header to the end of Usage
-phone-setup      412x552   Home, connection row open (Demo mode on)
-phone-ai-chat    412x639   Settings, AI Chat card alone, Ollama open
+picture          size     what
+---------------  -------  --------------------------------------------------
+phone-companion  360x760  Coding: bottom bar, On your glasses strip, Sessions
+phone-setup      360x760  Settings: Demo, Appearance Light/Dark/System, display
+phone-ai-chat    360x760  Settings: AI Chat (Ollama open) and Calendars card
 ```
 
-The AI Chat picture is the card alone, so it has no version line; the other two show `1.0.150`.
-
-1. Run the fixture in an Orca terminal tab: `$env:STORE_PREVIEW_PORT='8799'; node scripts/store-preview.mjs
-   --phone`. A worktree needs `app/node_modules` (a junction to the main checkout's), the invented
-   pictures in `.local/store-assets/` (copied from the main checkout) and ffmpeg on `PATH` (or
-   `bridge/config.local.json`).
-2. In Claude in Chrome (the connected browser; localhost only) open `http://127.0.0.1:8799/?code=demo&lang=en`
-   and replace the page with the app in a 412 px iframe, with room to scroll below it:
-   `document.documentElement.innerHTML = '<head><style>html,body{margin:0}iframe{display:block;border:0;width:412px}</style></head><body style="padding-bottom:2000px"><iframe id="f" src="/?code=demo&lang=en"></iframe></body>'`.
-   Choose Settings > Appearance > Dark or Light (not System). Make the iframe as tall as its page
-   (height 4000 px, then the body's bottom): an iframe shorter than its page draws a scrollbar, which
-   narrows the layout to 397 px.
-3. Capture strips with the extension's `zoom` action: region (0,0)-(412,400), scale 1, save to disk. On a
-   screen with a device pixel ratio above 1 this is a lossless PNG at device resolution (927x900 at 2.25x
-   on the bridge PC); the ordinary screenshot is a 1x JPEG, so do not use it. Move between strips with
-   `window.scrollTo` on the outer page, in steps of whole device pixels (multiples of 4 CSS px at 2.25x),
-   and let consecutive strips overlap.
-4. `python scripts/phone-shots.py NAME [--top T] --height H [--site] SCROLL=strip.png ...` joins the strips,
-   stops if two overlapping strips differ, crops CSS rows T to T+H, scales to 412 px (Lanczos) and writes
-   `store/screenshots/NAME.png`; `--site` also writes the 256-colour copy in `site/img/phone/`.
-
-The calls of 2026-12-01 (strip scroll positions; the strips themselves are not kept):
-`phone-companion --height 1204 --site` and `phone-companion-light --height 1204` with strips at 0, 400,
-800, 828; `phone-setup --height 552 --site` and `-light` at 0, 152; `phone-ai-chat --top 815 --height 639
---site` and `-light` at 812, 1056 (with Ollama open, the AI Chat card spans CSS rows 823-1446 of Settings).
-Checked in the page: all 501 resources came from `http://127.0.0.1:8799`; the only font is the app's
-`src/fonts/hd-mono.woff2`.
-
-Seen while capturing, not changed (app): the 'On your glasses' strip leaves out row 0's range ('1-7 of 7')
-that the glasses draw at the right of `[Coding 2]  HUD Desk 1.0.150` (store/screenshots/01-coding-list.png
-has it). In `site/style.css` the `.phone-frame.tall` rule is now unused: no phone picture is taller than
-its column needs.
+1. Run `node scripts/store-preview.mjs` (port 8792) and the official simulator with
+   `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9338` and `--automation-port 9908`.
+2. `node scripts/site-capture-165.mjs` (and the calendar/slash fix scripts beside it) captures via CDP at
+   360x760, 2x DPR, then resizes to 360 px and quantizes for `site/img/phone/`.
+3. New glasses shots for this release (also under `store/screenshots/`, byte-identical): `35-search-results.png`,
+   `36-slash-picker.png`, `37-calendar-review.png`.
 
 ## Preview
 

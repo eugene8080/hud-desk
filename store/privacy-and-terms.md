@@ -1,6 +1,6 @@
 # HUD Desk
 ## Privacy Policy
-Updated 30 November 2026 | Developer: Quiet Signal
+Updated 3 December 2026 | Developer: Quiet Signal
 
 HUD Desk was called Orca Glass until 27 November 2026.
 
@@ -20,15 +20,17 @@ HUD Desk connects your glasses and phone to a companion bridge on a PC you contr
 
 **AI Chat.** You choose the engine for each chat. The local engine (Ollama) runs on your PC. If you choose Claude, Codex, Cursor, Gemini or OpenRouter, your question, the chat so far and the text of the item you ask about (a document, an email thread or a chat) are sent to that provider under your account or API key. With web search on, the engine may search the web; for the local engine, search queries and fetched pages go through Ollama's web search service with your Ollama key. API keys you enter are stored only on your PC.
 
+**Google Calendar.** If you connect Google Calendar for AI Chat, the bridge on your PC asks Google for three scopes: see the list of calendars you are subscribed to (calendar.calendarlist.readonly), view events on your calendars (calendar.events.readonly), and create events on calendars you own (calendar.events.owned). Tokens stay in the PC's .local folder. The bridge reads only the calendars you choose in Settings → Calendars, and only when Calendar is on for that chat. For each question with Calendar on, it sends the event titles, times, places and calendar names of that window (7 days back, 30 days ahead) to the AI engine you picked for the chat; descriptions, attendees and conference details are not sent. An event is added only after you approve it on the review page on the glasses or phone, and only to a calendar you own. Disconnect by removing HUD Desk under Google Account → Third-party connections, or by deleting the account's calendar token file on the PC (`npm run calendar:connect -- --account <id> --disconnect`).
+
 Microphone access enables voice input. Network access connects to the PC bridge over your Tailscale network. HUD Desk does not request location, push-notification or direct Bluetooth access, and does not track your location. The Even Realities app manages the glasses connection under its own permissions and privacy policy.
 
 ### Your devices, accounts and service providers
-Your Tailscale connection, email accounts, Beeper account, AI providers (for example Anthropic, OpenAI, Cursor, Google, OpenRouter and Ollama) and the Internet Archive are used under your own accounts and choices. A confirmed instruction may be processed by the AI provider used by your selected agent or AI Chat engine; email goes through your mail provider and chat messages through the networks Beeper connects to. This is your use of those services, not Quiet Signal collecting your content and sharing it. Those services and Even Realities have their own policies, retention settings and terms, and some of them charge for use.
+Your Tailscale connection, email accounts, Google Calendar (when you connect it), Beeper account, AI providers (for example Anthropic, OpenAI, Cursor, Google, OpenRouter and Ollama) and the Internet Archive are used under your own accounts and choices. A confirmed instruction may be processed by the AI provider used by your selected agent or AI Chat engine; email goes through your mail provider, calendar data through Google, and chat messages through the networks Beeper connects to. This is your use of those services, not Quiet Signal collecting your content and sharing it. Those services and Even Realities have their own policies, retention settings and terms, and some of them charge for use.
 
 ### Storage and your controls
-Pairing credentials and display preferences are stored through the Even app's local storage. Mail authorisations, the Beeper token, AI keys, Reader documents and AI chats stay on your PC. Audio is buffered for transcription; the bridge does not intentionally save recordings or log transcripts, email, chat, document or AI chat content. Your agents, mail provider, Beeper, AI providers and your PC may retain content and logs according to their own configuration. Quiet Signal has no central copy of this app data to retrieve or erase.
+Pairing credentials and display preferences are stored through the Even app's local storage. Mail authorisations, calendar tokens, the Beeper token, AI keys, Reader documents and AI chats stay on your PC. Audio is buffered for transcription; the bridge does not intentionally save recordings or log transcripts, email, chat, document, calendar or AI chat content. Your agents, mail provider, Google, Beeper, AI providers and your PC may retain content and logs according to their own configuration. Quiet Signal has no central copy of this app data to retrieve or erase.
 
-You can stop processing by closing the app or stopping the bridge, revoke microphone access, revoke mail permissions with your provider, revoke the Beeper token in Beeper Desktop, remove AI keys on the phone page or from your PC, delete Reader documents and AI chats from the app, and manage local histories and provider records through their own controls. Uninstalling HUD Desk does not necessarily delete PC histories or records held by your providers.
+You can stop processing by closing the app or stopping the bridge, revoke microphone access, revoke mail and calendar permissions with Google (or delete the calendar token file on the PC), revoke the Beeper token in Beeper Desktop, remove AI keys on the phone page or from your PC, delete Reader documents and AI chats from the app, and manage local histories and provider records through their own controls. Uninstalling HUD Desk does not necessarily delete PC histories or records held by your providers.
 
 ### Support and privacy enquiries
 If you choose to email quietsignal.apps@gmail.com, Quiet Signal receives your email address and whatever you include, through Gmail. This voluntary support correspondence is separate from app operation. We use it to answer your request and keep necessary support records, not for marketing. Do not send credentials or private conversations. You can request access, correction or deletion of support correspondence at the same address, subject to applicable retention requirements. We publish an updated policy when these practices change.
@@ -36,10 +38,10 @@ If you choose to email quietsignal.apps@gmail.com, Quiet Signal receives your em
 ---
 
 ## Terms of Use
-Updated 30 November 2026 | Developer: Quiet Signal
+Updated 3 December 2026 | Developer: Quiet Signal
 
 ### Scope and requirements
-HUD Desk (formerly Orca Glass) is an independent fork of Orca Glass by 2ero20ne. It is a companion interface for coding agents, email, messaging, documents and AI chats on your PC, not an LLM, email or messaging service. You supply compatible glasses, the Even Realities app, a PC running the HUD Desk bridge (set up with one command on Windows or macOS), Tailscale, network connectivity and any accounts you choose to connect (agents such as Claude Code, Codex or Orca; Gmail or an IMAP account; Beeper; AI providers). You pair your phone with your own bridge using a pairing code.
+HUD Desk (formerly Orca Glass) is an independent fork of Orca Glass by 2ero20ne. It is a companion interface for coding agents, email, messaging, documents and AI chats on your PC, not an LLM, email, calendar or messaging service. You supply compatible glasses, the Even Realities app, a PC running the HUD Desk bridge (set up with one command on Windows or macOS), Tailscale, network connectivity and any accounts you choose to connect (agents such as Claude Code, Codex or Orca; Gmail or an IMAP account; Google Calendar for AI Chat; Beeper; AI providers). You pair your phone with your own bridge using a pairing code.
 
 ### Your control and responsibilities
 Use only devices, workspaces, accounts, mailboxes, chats, documents and content you are authorised to access. Protect your pairing code and API keys, and review the selected session, message and recipients before sending. Instructions sent to an agent may cause actions on your PC or through your accounts; your agent's permissions and approval settings govern them. Cloud AI engines and web search may charge you under your provider's terms. You remain responsible for configuring them and for complying with the terms of services you use.
@@ -59,7 +61,7 @@ https://github.com/2ero20ne/orca-glass
 The software is supplied "as is", under the warranty disclaimer and liability provisions in its MIT License. Nothing in this document excludes rights or liabilities that applicable law does not allow to be excluded.
 
 ### Other services and updates
-Even Realities, Tailscale, your mail provider, Beeper, the Internet Archive and any agents or AI providers you use operate under their own terms. This document does not replace those terms. A revised version will carry a new update date. Updates do not revoke the rights already granted under the MIT License.
+Even Realities, Tailscale, your mail provider, Google Calendar, Beeper, the Internet Archive and any agents or AI providers you use operate under their own terms. This document does not replace those terms. A revised version will carry a new update date. Updates do not revoke the rights already granted under the MIT License.
 
 ### Contact
 Quiet Signal | quietsignal.apps@gmail.com
