@@ -16,6 +16,20 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC Eugene's phone test of 1.0.160 (keyboard keep-awake): "I see screen on: wake lock" (his Even app
+WebView grants the Screen Wake Lock API; the video fallback is not used); "Black screen in pocket works"; the screen
+timeout case "Not yet tested"; after a power-button lock and unlock "HUD desk not get the BT keyboard back, I have to
+presss the keyboard again" (as the worker expected: the page's focus() does not take Android's key focus back).
+Worker phone-layout started (ctx_e6c7bcb64b2a, Claude) for his layout request: "'The connect to PC' card should be
+moved to the Settings page. On the coding page in the phone app, Filters section should be collapsible. On email
+page, mailbox section should be collapsible. On Reader page, Add to reader should be collapsible and the card to be
+moved to the bottom below documents card. For the Coding/email/messaging/reader/ai chat buttons, can you pin those to
+the bottom they are always there? And can you move settings there so there is no home/setting button at the top
+anymore". Brief adds (coordinator's defaults): open on Settings when not paired, a red dot on Settings when the bridge
+is not connected, the three cards collapsed by default and remembered, the Black screen button into the header, and
+after an unlock a "Tap anywhere to reconnect the keyboard" banner where the first tap does the keyboard button's job.
+NOT done: the build (worker); Eugene's screen-timeout test.
+
 2026-12-03 UTC bridge restarted for 1.0.161 with Eugene's approval (npm run bridge:restart: supervisor 42996 ->
 35724, server 37040 -> 62996; loopback healthz 200 after 1.6 s; tailnet healthz ok). Read-only check (counts only):
 capabilities.search = coding, email, chat, reader, ai; GET /api/ai/search?q=the answered 8 rows, each with a snippet.
