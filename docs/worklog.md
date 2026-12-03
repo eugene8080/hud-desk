@@ -16,6 +16,24 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC website hero readable: worker site-hero (ab2060d, Cursor Composer; merged ace400f, worklog and CLAUDE.md
+conflicts resolved as before; ctx_2c60ba495000). Eugene: "the 8 scrolling images at the top section's text is not
+readable". The rotator now sits under the headline at 2x (1152 CSS px at 1280 wide, full width on phones) with
+pixelated scaling; no glasses picture is drawn below its own size on desktop; the dense slides (coding list, email,
+messaging, reader, AI chat) re-rendered in the native font on a bar background (also in store/screenshots/). Coordinator
+read the 1280 px render. After the merge: npm test once failed at load of tests/ai-chat.test.mjs (file-level, 508 ms;
+the file passed alone 27/27 and the next full run 964 tests, 962 pass, 2 skipped): a load-time flake to watch; private
+scan clean; no export folder left. Pushed: publishes the site.
+Orca sidebar (Eugene: "why are there so many worktrees showing delete failed?"): 11 stale entries: ci-fix,
+coding-reflow, gmail-signin, imap-connect, mail-filter-fix, reader-folder (empty folders, unknown to git, branches gone)
+and eugene8080/ai-chat-module, chat-voice, gmail-categories, local-agents, native-page-shift (folders gone). Cause: right
+after a worker's release its terminal still holds the folder for some seconds, so Orca's first `worktree rm` fails and
+it records the delete as failed; a later retry with a different branch choice is refused ("already accepted removal ...
+with a different branch choice"). Cleared all 11 with `orca worktree rm --force` (the empty folders removed first; the
+earlier ones needed --delete-branch to match their first attempt). strip-swipe retired the same way (released, then a
+retry with the same flags). The coordinator's retire script now retries the same rm up to 5 times, 10 s apart, and
+limits robocopy retries (/R:1 /W:1). Orca now lists only main for this repo.
+
 2026-12-03 UTC site hero readability (task_9e3cbddf1f2c, worker site-hero, Cursor): Eugene's report that the
 eight top rotator screens were unreadable (Messaging drawn ~470 px wide with Terminus on Tube). Hero layout
 stacked under the headline; 2x (1152 CSS px) with `image-rendering: pixelated` at viewports ≥1226 px, 1x
