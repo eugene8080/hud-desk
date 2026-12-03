@@ -91,7 +91,8 @@ Updated 2026-12-03 UTC from the newest worklog entries:
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
   npm run bridge:restart or Eugene's desktop shortcut (each restart still needs his approval).
 - Website updated to 1.0.165 with Calendar in the privacy page. Antigravity CLI 1.5.23 is signed in and available
-  as a new AI Chat engine on the worker branch. Synthetic chat, sandbox, calendar and web probes passed.
+  as a new AI Chat engine on the worker branch. The CLI uses the OS keyring with a temporary home. Turns use
+  streamed stdin and a 96,000-byte prompt budget. Synthetic chat, sandbox, calendar and web probes passed.
   Deployment and hardware checks are pending. 1.0.165's bridge part is live (restarted 2026-12-03); Gemini stays refused by Google for the
   proxy's Canadian exit (Eugene's call; OpenRouter's Gemini models work). Eugene's checks passed for 1.0.162-1.0.164
   (keyboard reconnect, typing from Settings, reply box, '/', refresh, Reader swipe + Undo). 1.0.163's bridge part

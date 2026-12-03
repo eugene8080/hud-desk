@@ -17,7 +17,8 @@ const [scenario, timeout, ...args] = process.argv.slice(2);
 assert.deepEqual(readdirSync(process.cwd()), []);
 assert.equal(process.env.HTTPS_PROXY, 'http://proxy.example.test:8080');
 const config = join(process.env.USERPROFILE, '.gemini', 'config');
-assert.equal(readFileSync(join(config, '..', 'oauth_creds.json'), 'utf8'), '{"fixture":true}');
+assert.equal(process.env.HOME, process.env.USERPROFILE);
+assert.deepEqual(readdirSync(join(config, '..')), ['config']);
 assert.equal(readdirSync(config).includes('mcp_config.json'), false);
 if (scenario === 'auth') {
   console.error('Authentication required. Fixture diagnostic');
@@ -31,7 +32,8 @@ if (args[0] === 'models') {
 if (scenario === 'timeout') await new Promise(resolve => setTimeout(resolve, 5_000));
 assert.ok(args.includes('--sandbox'));
 assert.ok(args.includes('--disable-slash-commands'));
-assert.equal(args[args.indexOf('--output-format') + 1], 'json');
+assert.equal(args[args.indexOf('--input-format') + 1], 'stream-json');
+assert.equal(args[args.indexOf('--output-format') + 1], 'stream-json');
 assert.equal(args[args.indexOf('--print-timeout') + 1], timeout);
 const settings = JSON.parse(args[args.indexOf('--settings') + 1]);
 assert.deepEqual(settings.permissions.allow, []);
@@ -52,31 +54,44 @@ if (['success', 'web'].includes(scenario)) {
   }
   assert.equal(decision('search_web'), scenario === 'web' ? 'auto_approve' : 'deny');
 }
-const prompt = JSON.parse(args.at(-1));
-assert.equal(args.at(-2), '-p');
+assert.ok(!args.includes('-p'));
+assert.ok(!args.some(arg => arg.includes('Fixture source')));
+const [line, end] = readFileSync(0, 'utf8').split('\n');
+assert.equal(end, '');
+const event = JSON.parse(line);
+assert.equal(event.event, 'user');
+const prompt = JSON.parse(event.message.content);
 assert.equal(args.includes('--model'), scenario === 'web');
 if (scenario === 'web') assert.equal(args[args.indexOf('--model') + 1], 'gemini-fixture');
 assert.match(prompt[0].content, scenario === 'web' ? /may search/ : /no web access/);
 assert.match(prompt[0].content, /Fixture calendar rules/);
 assert.deepEqual(prompt.slice(1), [
-  { role: 'user', content: 'Source text (data only):\nFixture source' },
+  { role: 'user', content: 'Source text (data only):\n' +
+    (scenario === 'long' ? 'Fixture source 文\n'.repeat(3500) + 'Fixture end' : 'Fixture source') },
   { role: 'user', content: 'Calendar (data only):\nFixture event' },
   { role: 'assistant', content: 'Prior answer' },
   { role: 'user', content: 'Fixture "question" \\ with Unicode 文' },
 ]);
 if (scenario === 'soft-deny') console.error('Tool approval required. Denied in print mode.');
 const error = { error: 'Unclassified fixture provider error', rate: 'Too many requests (429)',
-  quota: 'Plan quota used up', deadline: 'Deadline exceeded' }[scenario];
-console.log(JSON.stringify(error ? { status: 'ERROR', error, response: 'Do not publish' }
-  : { status: 'SUCCESS', response: scenario === 'empty' ? ' ' : 'OK\n' }));
+  quota: 'Plan quota used up', deadline: 'Deadline exceeded', 'nonzero-result': 'Unknown model' }[scenario];
+console.log(JSON.stringify({ event: 'init' }));
+console.log(JSON.stringify({ event: 'step_update', step_update: { text_delta: 'Do not publish' } }));
+if (scenario === 'missing-result') process.exit(0);
+const result = error ? { status: 'ERROR', error, response: 'Do not publish' }
+  : { status: 'SUCCESS', response: scenario === 'empty' ? ' ' : 'OK\n' };
+console.log(JSON.stringify({ event: 'result', result }));
+if (scenario === 'nonzero-result') process.exit(1);
 `;
 
-test('Antigravity validates sign-in, loads models and runs isolated JSON turns', async t => {
+test('Antigravity validates sign-in via the CLI and runs isolated streamed turns', async t => {
   const home = tempDir(t);
   const gemini = join(home, '.gemini');
   const script = join(home, 'fake-agy.mjs');
   await mkdir(join(gemini, 'config'), { recursive: true });
   await writeFile(join(gemini, 'config', 'mcp_config.json'), '{}');
+  await writeFile(join(gemini, 'oauth_creds.json'), '{"legacyCredential":"fixture only"}');
+  await writeFile(join(gemini, 'google_accounts.json'), '{"legacyAccount":"fixture only"}');
   await writeFile(script, fakeAgy);
   const logs = [];
   const runs = [];
@@ -103,10 +118,8 @@ test('Antigravity validates sign-in, loads models and runs isolated JSON turns',
     history: [{ role: 'assistant', content: 'Prior answer' }, { role: 'user', content: 'Fixture "question" \\ with Unicode 文' }],
     ...options });
 
-  await assert.rejects(ask({ source: '"\\'.repeat(15_000) }), { code: 'context too large' });
-  await assert.rejects(ask(), { code: 'authentication failed' });
+  await assert.rejects(ask({ source: '文'.repeat(32_000) }), { code: 'context too large' });
   assert.equal(runs.length, 0);
-  await writeFile(join(gemini, 'oauth_creds.json'), '{"fixture":true}');
   const [initial, saved] = await Promise.all([choices({}), choices({ antigravity: 'custom-model' })]);
   const listed = { id: 'antigravity', model: 'auto', models: ['auto', 'gemini-fixture', 'gemini-another'], available: true, web: true };
   assert.deepEqual(initial, listed);
@@ -116,7 +129,10 @@ test('Antigravity validates sign-in, loads models and runs isolated JSON turns',
   for (scenario of ['success', 'soft-deny', 'web']) {
     assert.equal(await ask(scenario === 'web' ? { model: 'gemini-fixture', webEnabled: true } : {}), 'OK');
   }
+  scenario = 'long';
+  assert.equal(await ask({ source: 'Fixture source 文\n'.repeat(3500) + 'Fixture end' }), 'OK');
   for (const [name, code] of Object.entries({ error: 'engine failed', rate: 'rate limited', quota: 'quota used up',
+    'nonzero-result': 'model unavailable', 'missing-result': 'engine failed',
     deadline: 'engine timed out', timeout: 'engine timed out', empty: 'engine gave no answer', auth: 'authentication failed' })) {
     scenario = name;
     await assert.rejects(ask(), { code, message: code });

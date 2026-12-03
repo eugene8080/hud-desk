@@ -425,12 +425,9 @@ test('the review adds an event once per send ID and once per event; cancel; the 
   assert.equal(google.inserted.size, 2);
 });
 
-test('the context per engine: calendar data only in the chat whose switch is on, in every engine\'s prompt', async t => {
+test('the context per engine: calendar data only in the chat whose switch is on, in every engine\'s prompt', async () => {
   const sent = [];
-  const home = tempDir(t);
-  await mkdir(join(home, '.gemini'));
-  await writeFile(join(home, '.gemini', 'oauth_creds.json'), '{}');
-  const engines = createAiEngines({ home,
+  const engines = createAiEngines({
     commands: Object.fromEntries(['claude', 'codex', 'cursor', 'antigravity'].map(id => [id, { file: id + '-stub' }])),
     readerConfig: { cloudProxy: false }, log() {},
     transport: async (url, init) => {
@@ -443,8 +440,10 @@ test('the context per engine: calendar data only in the chat whose switch is on,
     run: async (command, config) => {
       const { args, file } = command;
       if (file === 'codex-stub') await writeFile(args[args.indexOf('--output-last-message') + 1], 'Codex answer');
-      sent.push([file.replace('-stub', ''), JSON.parse(config.input || args.at(-1))]);
-      return file === 'antigravity-stub' ? JSON.stringify({ status: 'SUCCESS', response: 'Stub answer' }) : 'Stub answer';
+      const antigravity = file === 'antigravity-stub';
+      const input = antigravity ? JSON.parse(config.input).message.content : config.input || args.at(-1);
+      sent.push([file.replace('-stub', ''), JSON.parse(input)]);
+      return antigravity ? JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: 'Stub answer' } }) : 'Stub answer';
     },
     router: async ({ body }) => { sent.push(['openrouter', body.messages]); return 'Router answer'; },
     gemini: async ({ body }) => { sent.push(['gemini', body]); return { candidates: [{ content: { parts: [{ text: 'Gemini answer' }] } }] }; },

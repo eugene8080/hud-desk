@@ -1,7 +1,7 @@
 // Stateless chat engines. Provider stdout and error bodies may contain private text.
 import { existsSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
 import { Agent, request as httpsRequest } from 'node:https';
 import { isIP } from 'node:net';
@@ -42,8 +42,6 @@ const OPENROUTER_HOST = 'openrouter.ai';
 const GEMINI_HOST = 'generativelanguage.googleapis.com';
 const OLLAMA_WEB_HOST = 'ollama.com';
 const CURSOR_PROMPT_LIMIT = 12_000;
-// Both print CLIs take argv. Leave room for Windows quoting, which can nearly double this length.
-const ANTIGRAVITY_PROMPT_LIMIT = 12_000;
 const ANTIGRAVITY_CATALOG_TIMEOUT_MS = 7_000;
 const OUTPUT_TOKENS = 4096;
 const WEB_CALL_LIMIT = 5;
@@ -53,7 +51,7 @@ const WEB_TOOLS = [
 ].map(([name, description, field]) => ({ type: 'function', function: { name, description, parameters: {
   type: 'object', required: [field], properties: { [field]: { type: 'string' } },
 } } }));
-const PROMPT_LIMITS = { claude: 160_000, codex: 96_000, openrouter: 96_000, gemini: 240_000 };
+const PROMPT_LIMITS = { claude: 160_000, codex: 96_000, antigravity: 96_000, openrouter: 96_000, gemini: 240_000 };
 const cursorPermissions = web => ({ allow: web ? ['WebFetch(*)'] : [],
   deny: ['Shell(*)', 'Read(**)', 'Write(**)', 'Mcp(*:*)', ...(!web ? ['WebFetch(*)'] : [])] });
 const cursorHook = web => `const { readFileSync } = require('node:fs');
@@ -199,21 +197,12 @@ const agySettings = JSON.stringify({
   permissions: { allow: [], ask: [], deny: ['command(*)', 'read_file(*)', 'write_file(*)', 'mcp(*)', 'read_url(*)', 'execute_url(*)'] },
 });
 
-async function antigravityProfile(root, home, env, web) {
+async function antigravityProfile(root, env, web) {
   const profile = join(root, 'home');
-  const gemini = join(profile, '.gemini');
-  const config = join(gemini, 'config');
+  const config = join(profile, '.gemini', 'config');
   const cwd = join(root, 'workspace');
   await Promise.all([mkdir(config, { recursive: true }), mkdir(cwd)]);
-  // Bring only the personal login into the temporary home. User hooks, MCP servers, project
-  // settings and CLI transcripts stay separate from AI Chat and its tool permissions.
-  for (const file of ['oauth_creds.json', 'google_accounts.json']) {
-    try { await copyFile(join(home, '.gemini', file), join(gemini, file)); }
-    catch (error) {
-      if (error.code !== 'ENOENT') throw error;
-      if (file === 'oauth_creds.json') throw new AiError('authentication failed', 502);
-    }
-  }
+  // agy authenticates through the OS keyring while its home isolates hooks, settings and transcripts.
   const hook = join(config, 'tools.cjs');
   const script = `const { readFileSync } = require('node:fs');
 let decision = 'deny';
@@ -240,8 +229,14 @@ function antigravityModels(stdout) {
 }
 
 function antigravityResult(stdout) {
-  try { return JSON.parse(stdout); }
-  catch { return null; }
+  // Only the final result is an answer. The diagnostics buffer can start mid-line on failure.
+  for (const line of stdout.trimEnd().split('\n').reverse()) {
+    try {
+      const event = JSON.parse(line);
+      if (event?.event === 'result') return event.result;
+    } catch { /* Skip incomplete or non-protocol lines. */ }
+  }
+  return null;
 }
 
 function antigravityFailure(result, stderr = '') {
@@ -570,9 +565,11 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
     if (!found) throw new AiError('engine unavailable', 503);
     const listing = prompt === null;
     const args = listing ? ['models'] : [
-      '--settings', agySettings, '--sandbox', '--disable-slash-commands', '--output-format', 'json',
-      '--print-timeout', `${AGENT_TIMEOUT_MS / 1000}s`, ...(model === 'auto' ? [] : ['--model', model]), '-p', prompt,
+      '--settings', agySettings, '--sandbox', '--disable-slash-commands',
+      '--input-format', 'stream-json', '--output-format', 'stream-json',
+      '--print-timeout', `${AGENT_TIMEOUT_MS / 1000}s`, ...(model === 'auto' ? [] : ['--model', model]),
     ];
+    const input = listing ? '' : JSON.stringify({ event: 'user', message: { content: prompt } }) + '\n';
     const fail = (result, stderr) => {
       const { reason, text } = antigravityFailure(result, stderr);
       if (text && !listing) {
@@ -583,11 +580,12 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
       return reason;
     };
     return privateFolder(async root => {
-      const profile = await antigravityProfile(root, home, env, web);
+      const profile = await antigravityProfile(root, env, web);
       const stdout = await run({ file: found.file, args: [...(found.args ?? []), ...args] },
-        { ...profile, timeoutMs: listing ? ANTIGRAVITY_CATALOG_TIMEOUT_MS : AGENT_TIMEOUT_MS,
+        { ...profile, input, timeoutMs: listing ? ANTIGRAVITY_CATALOG_TIMEOUT_MS : AGENT_TIMEOUT_MS,
           keepStdout: true, name: ENGINE_NAMES.antigravity,
-          failureCode: ({ stdout, stderr }) => fail(antigravityResult(stdout), stderr) });
+          failureCode: ({ stdout, stderr, firstStderr }) => fail(listing ? null : antigravityResult(stdout),
+            stderr.startsWith(firstStderr) ? stderr : [firstStderr, stderr].join('\n')) });
       if (listing) return antigravityModels(stdout);
       const result = antigravityResult(stdout);
       if (result?.status !== 'SUCCESS') throw new AiError(fail(result), 502);
@@ -709,8 +707,6 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
       const prompt = JSON.stringify(messages);
       if (id === 'cursor') {
         if (prompt.length > CURSOR_PROMPT_LIMIT) throw tooLarge();
-      } else if (id === 'antigravity') {
-        if (prompt.length > ANTIGRAVITY_PROMPT_LIMIT) throw tooLarge();
       } else {
         const inputLimit = id === 'gemini' ? cachedGeminiModels(key)?.get(model)?.inputLimit : null;
         checkSize(prompt, inputLimit ? Math.min(PROMPT_LIMITS[id], inputLimit - 512) : PROMPT_LIMITS[id]);

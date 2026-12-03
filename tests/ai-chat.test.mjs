@@ -684,8 +684,6 @@ test('each cloud engine is stateless, uses the configured or inherited proxy and
   const dir = tempDir(t), claudeSettingsFile = join(dir, 'proxy.json');
   const proxy = 'http://user:pw@fixture.test:8866';
   await writeFile(claudeSettingsFile, JSON.stringify({ env: { HTTPS_PROXY: proxy } }));
-  await mkdir(join(dir, '.gemini'));
-  await writeFile(join(dir, '.gemini', 'oauth_creds.json'), '{}');
   let reachable = true;
   const runs = [], routed = [], google = [], checked = [];
   const engines = createAiEngines({ commands: { ...commands, antigravity: { file: 'antigravity-stub' } },
@@ -702,7 +700,7 @@ test('each cloud engine is stateless, uses the configured or inherited proxy and
         cursorHook = await readFile(join(dir, 'hud-web-hook.cjs'), 'utf8');
       }
       runs.push({ args, file, config, cursorConfig, cursorProject, cursorHook });
-      if (file === 'antigravity-stub') return JSON.stringify({ status: 'SUCCESS', response: 'Antigravity answer' });
+      if (file === 'antigravity-stub') return JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: 'Antigravity answer' } });
       return args.at(-1) === '--list-models' ? 'Available models\n\nauto - Auto\nfoo - Foo\n\nTip: see help' : 'Stub answer';
     },
     router: async request => { routed.push(request); return 'OpenRouter answer'; },
@@ -739,7 +737,8 @@ test('each cloud engine is stateless, uses the configured or inherited proxy and
     assert.equal(JSON.parse(checked.stdout).permission, tool.startsWith('Web') ? 'allow' : 'deny');
   }
   for (const run of [claude, codex, cursor, antigravity]) {
-    const supplied = JSON.parse(run.config.input || run.args.at(-1));
+    const input = run === antigravity ? JSON.parse(run.config.input).message.content : run.config.input || run.args.at(-1);
+    const supplied = JSON.parse(input);
     assert.match(supplied[0].content, /main source.*search the public web.*cite.*Do not run commands/);
     assert.match(supplied[1].content, /Full source/);
     assert.deepEqual(supplied.slice(2), history);
