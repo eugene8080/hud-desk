@@ -16,6 +16,20 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC beta 1.0.169: worker antigravity-engine (53ef286, 5803ff7, Codex GPT-6.2-Sol; merged c337ab3 with
+conflicts in CLAUDE.md, main's side kept, and docs/worklog.md, both kept; ctx_e48a50506a67 and follow-up
+ctx_dd772eb1e341). AI Chat engine 'antigravity' (Antigravity CLI agy): availability and models from `agy models`
+(cached 60 s; 'auto' plus the account catalog); each turn in a private temp root with an empty home (agy signs in
+through the Windows keyring; no credential file is copied) and an empty workspace; --settings agentMode plan,
+toolPermission strict, deny command/read_file/write_file/mcp/read_url/execute_url; a PreToolUse hook denies every
+tool except search_web when the chat's web switch is on; --sandbox, --disable-slash-commands; the prompt as one
+stream-json user event on stdin, the answer from the final 'result' event; prompt budget 96,000 like Codex;
+--print-timeout the AI Chat timeout; failures mapped (timeout, quota, model, auth) with agy's text in the bridge log
+only, the prompt redacted. Worker's live checks (synthetic): empty-home reply 6.8 s, catalog 3.3 s, a 60,788-character
+turn 6.8 s, a write to the parent folder denied 8.9 s, web search 38.3 s, calendar 40.9 s (first round). Coordinator
+read both diffs. After the merge: tsc, npm test and the private scan before the upload (below). NOT done: bridge
+restart (ask); Eugene's first Antigravity chat on the glasses; agent translations.
+
 2026-12-03 UTC Antigravity follow-up. The CLI uses the OS keyring from a fresh temporary home. The bridge
 copies no login files and bases availability on the CLI model catalog. Chat sends one NDJSON user
 message on stdin and takes the final result event, with the same 96,000-byte UTF-8 prompt budget as Codex.

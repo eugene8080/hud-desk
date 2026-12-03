@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-03. Current beta: **1.0.168**. Public: **1.0.145**.
+Updated: 2026-12-03. Current beta: **1.0.169**. Public: **1.0.145**.
 
 Open this file when you update a release in Even Hub:
 
@@ -357,6 +357,10 @@ Rule for every agent: each beta release updates this file in the release commit:
   sea, softened, 1200x600 WebP, 17.6 KB; dark tint 0.604).
   1.0.168: new Cafe (a café by a rainy window, 30 KB, tint 0.522) and Street (a busy city sidewalk, 34 KB,
   tint 0.546) pictures, softened like Office; all three scenes are now photo-style pictures.
+  1.0.169: AI Chat engine Antigravity: Google's Gemini models through your own Google sign-in in the
+  Antigravity CLI (`agy`, signed in once on the PC; personal Google accounts), no API key; each answer runs
+  in an empty temporary folder with every tool denied except web search when the chat's web switch is on;
+  Calendar works as with the other engines; up to 96,000 characters per turn. Needs the updated bridge.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -517,5 +521,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.168: New Cafe and Street pictures behind the phone's glasses preview.
+1.0.169: AI Chat can use Google's Gemini through your own Google sign-in with the Antigravity CLI, no API key. Needs the updated bridge and a one-time `agy` sign-in on the PC.
 <!-- whatsnew:end -->
