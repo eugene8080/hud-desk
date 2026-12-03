@@ -90,9 +90,10 @@ Updated 2026-12-03 UTC from the newest worklog entries:
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
   npm run bridge:restart or Eugene's desktop shortcut (each restart still needs his approval).
-- No worker running. 1.0.165's bridge part is live (restarted 2026-12-03); Gemini stays refused by Google for the
-  proxy's Canadian exit (Eugene's call; OpenRouter's Gemini models work). 1.0.164 (Del, swipe delete + Undo) waits on
-  Eugene's phone test. 1.0.163's bridge part
+- Worker running: scene-preview (ctx_4d067659794d, Codex: scene thumbnails in Settings > Glasses preview,
+  replaceable scene images). 1.0.165's bridge part is live (restarted 2026-12-03); Gemini stays refused by Google for the
+  proxy's Canadian exit (Eugene's call; OpenRouter's Gemini models work). Eugene's checks passed for 1.0.162-1.0.164
+  (keyboard reconnect, typing from Settings, reply box, '/', refresh, Reader swipe + Undo). 1.0.163's bridge part
   ('/' picker) is live (restarted 2026-12-03); waits on Eugene's phone test. 1.0.161's
   bridge part (content search) is live (restarted 2026-12-03); waits on Eugene's G2 check. 1.0.160: wake lock works on his
   phone, Black screen works; screen-timeout case not yet tested. 1.0.159's bridge part is live (restarted 2026-12-02). His mail and calendars use project hud-desk

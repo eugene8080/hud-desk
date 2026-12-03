@@ -16,6 +16,20 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC Eugene's phone and G2 checks: "yes one tap on the screen does bring it back" (1.0.162 reconnect);
+"typing from settings works now, r, c, a, f works from settings too", "pressing the message box bring up reply menu on
+G2", "slash commands work", "coding refresh buttom moved correctly" (1.0.163); "reader: swipe to delete and undo works"
+(1.0.164). Not reported yet: the screen-timeout case (1.0.160), Del on the glasses, AI Chat swipe, the bottom bar
+against the gesture bar. Gemini key: "i'm pretty sure gemini was using a project within pscapital.com.hk" (his work
+organisation; the Even-G2-Chat AI Studio project is the likely one, unconfirmed). He asks about Gemini through the
+Gemini/Antigravity CLI or a Google AI Pro plan (HKD 1,588/year) instead of the AI Studio key; answered (no CLI on
+this PC; suggested a free Gemini CLI sign-in test before buying; waiting on his OK to install). Public submission:
+store/features.md "Paste: review release notes" rewritten for new since 1.0.145 (eight locales, agent
+translations); other items listed for him (website, README, screenshots). Worker scene-preview started
+(ctx_4d067659794d, Codex): scene thumbnails and a live preview in Settings > Glasses preview, raster scene images
+with scrims computed by `npm run scenes:check`, docs/scenes.md with the image spec. NOT done: the build (worker);
+the website update (asks Eugene); the submission (Eugene).
+
 2026-12-03 UTC bridge restarted for 1.0.165 with Eugene's approval (supervisor 62012 -> 5588, server 51384 -> 54820;
 loopback healthz 200 after 4.6 s; tailnet healthz ok); both calendars still connected (work 9, personal 7, canAdd).
 Worktrees: gemini-rejected retired (workers released); the leftover swipe-delete folder removed on a second `orca

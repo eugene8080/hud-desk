@@ -447,62 +447,62 @@ Source: https://github.com/eugene8080/hud-desk
 Fork of: https://github.com/2ero20ne/orca-glass under MIT License
 <!-- description:end -->
 
-## Paste: review release notes (next public submission; rewritten at 1.0.135)
+## Paste: review release notes (next public submission; rewritten at 1.0.165)
 
 Even Hub asks for release notes for each language in app/app.json supported_languages when a build
 is submitted for review (docs/ship/app-submission, 'Release notes': 1-3 lines per locale, what changed
-for the user). The public build is 1.0.36, so these describe what is new since then. Agent
-translations (Claude Opus 5.5, 2026-11-30), not reviewed by native speakers. 'zh' is one field for
-both scripts: Simplified first line, Traditional second. Pasting the English note into every language field is also
-fine if the portal accepts it (Eugene's choice at submission; 2026-11-30).
+for the user). The public build is 1.0.145 (approved 2026-12-02), so these describe what is new since then.
+Agent translations (Claude Opus 5.5, 2026-12-03), not reviewed by native speakers. 'zh' is one field for
+both scripts: Simplified first line, Traditional second. Pasting the English note into every language field
+is also fine if the portal accepts it (Eugene's choice at submission).
 
 en:
 
 ```
-New since 1.0.36: Email (Gmail or IMAP), Messaging (Beeper: WhatsApp, Signal, Telegram and more), Reader (web pages, PDFs and files; send pages from Chrome) and AI Chat (local AI, Claude, Codex, Cursor, Gemini, OpenRouter) beside your coding agents. Pictures with AI Readout and AI Labels. Bluetooth keyboard, pixel fonts, menus in nine languages.
+New since 1.0.145: AI Chat reads your Google Calendar and adds events you approve. Ctrl+F finds and searches mail, chats, documents and sessions. Redesigned phone page with a bottom bar and Light/Dark. Bluetooth keyboard: types into what G2 shows, keeps the phone awake, '/' agent commands, Del to delete. Send articles with their text to a chat; unread counts on every module; swipe to delete with Undo.
 ```
 
 zh:
 
 ```
-1.0.36 以来新增：在编程智能体之外，加入邮件（Gmail 或 IMAP）、消息（Beeper：WhatsApp、Signal、Telegram 等）、阅读（网页、PDF 和文件；可从 Chrome 发送网页）以及 AI 对话（本地 AI、Claude、Codex、Cursor、Gemini、OpenRouter）。图片支持 AI 识读和 AI 标注。蓝牙键盘、像素字体，菜单支持九种语言。
-自 1.0.36 起新增：在程式代理之外，加入郵件（Gmail 或 IMAP）、訊息（Beeper：WhatsApp、Signal、Telegram 等）、閱讀（網頁、PDF 與檔案；可從 Chrome 傳送網頁）以及 AI 對話（本機 AI、Claude、Codex、Cursor、Gemini、OpenRouter）。圖片支援 AI 判讀與 AI 標示。藍牙鍵盤、像素字型，選單支援九種語言。
+1.0.145 以来新增：AI 对话可读取你的 Google 日历，并添加经你确认的日程。Ctrl+F 可查找并搜索邮件、聊天、文档和会话。手机页面全新设计，底部导航栏，支持浅色/深色。蓝牙键盘：输入到 G2 当前显示的内容，保持手机常亮，'/' 智能体命令，Del 删除。可将文章连同正文发送到聊天；各模块显示未读数；左滑删除并可撤销。
+自 1.0.145 起新增：AI 對話可讀取你的 Google 日曆，並新增經你確認的行程。Ctrl+F 可尋找並搜尋郵件、聊天、文件和工作階段。手機頁面全新設計，底部導覽列，支援淺色/深色。藍牙鍵盤：輸入到 G2 目前顯示的內容，保持手機螢幕常亮，'/' 代理指令，Del 刪除。可將文章連同內文傳送到聊天；各模組顯示未讀數；左滑刪除並可復原。
 ```
 
 fr:
 
 ```
-Nouveau depuis 1.0.36 : E-mail (Gmail ou IMAP), Messagerie (Beeper : WhatsApp, Signal, Telegram…), Lecture (pages web, PDF et fichiers ; envoi depuis Chrome) et Chat IA (IA locale, Claude, Codex, Cursor, Gemini, OpenRouter) à côté de vos agents de code. Images avec Lecture IA et Étiquettes IA. Clavier Bluetooth, polices pixel, menus en neuf langues.
+Nouveau depuis 1.0.145 : le Chat IA lit votre agenda Google et ajoute les événements que vous validez. Ctrl+F trouve et recherche dans les e-mails, discussions, documents et sessions. Page téléphone repensée avec une barre en bas et thème clair/sombre. Clavier Bluetooth : tape dans ce que G2 affiche, garde le téléphone allumé, commandes « / » des agents, Suppr pour supprimer. Envoi d'articles avec leur texte dans une discussion ; non-lus sur chaque module ; balayer pour supprimer, avec Annuler.
 ```
 
 de:
 
 ```
-Neu seit 1.0.36: E-Mail (Gmail oder IMAP), Nachrichten (Beeper: WhatsApp, Signal, Telegram u. a.), Lesen (Webseiten, PDFs und Dateien; Seiten aus Chrome senden) und KI-Chat (lokale KI, Claude, Codex, Cursor, Gemini, OpenRouter) neben deinen Coding-Agenten. Bilder mit KI-Auslesen und KI-Beschriftung. Bluetooth-Tastatur, Pixelschriften, Menüs in neun Sprachen.
+Neu seit 1.0.145: KI-Chat liest deinen Google Kalender und trägt Termine ein, die du bestätigst. Strg+F findet und durchsucht Mails, Chats, Dokumente und Sitzungen. Neu gestaltete Handyseite mit Leiste unten und Hell/Dunkel. Bluetooth-Tastatur: tippt in das, was G2 zeigt, hält das Handy wach, „/“-Befehle der Agenten, Entf zum Löschen. Artikel mit Text in einen Chat senden; Ungelesene in jedem Modul; zum Löschen wischen, mit Rückgängig.
 ```
 
 it:
 
 ```
-Novità dalla 1.0.36: Email (Gmail o IMAP), Messaggi (Beeper: WhatsApp, Signal, Telegram e altro), Lettura (pagine web, PDF e file; invio da Chrome) e Chat IA (IA locale, Claude, Codex, Cursor, Gemini, OpenRouter) accanto ai tuoi agenti di codice. Immagini con Lettura IA ed Etichette IA. Tastiera Bluetooth, font pixel, menu in nove lingue.
+Novità dalla 1.0.145: la Chat IA legge il tuo Google Calendar e aggiunge gli eventi che approvi. Ctrl+F trova e cerca in email, chat, documenti e sessioni. Pagina del telefono ridisegnata con barra in basso e tema chiaro/scuro. Tastiera Bluetooth: scrive in ciò che mostra G2, tiene acceso il telefono, comandi «/» degli agenti, Canc per eliminare. Invio di articoli con il testo in una chat; non letti in ogni modulo; scorri per eliminare, con Annulla.
 ```
 
 ja:
 
 ```
-1.0.36 からの新機能: コーディングエージェントに加えて、メール (Gmail または IMAP)、メッセージ (Beeper: WhatsApp、Signal、Telegram など)、リーダー (Web ページ、PDF、ファイル。Chrome からページを送信)、AIチャット (ローカル AI、Claude、Codex、Cursor、Gemini、OpenRouter)。画像は AI 読み取りと AI ラベルに対応。Bluetooth キーボード、ピクセルフォント、9 言語のメニュー。
+1.0.145 からの新機能: AIチャットが Google カレンダーを読み、承認した予定を追加。Ctrl+F でメール、チャット、ドキュメント、セッションを検索。スマホ画面を一新（下部バー、ライト/ダーク）。Bluetooth キーボード: G2 に表示中の画面へ入力、スマホをスリープさせない、エージェントの「/」コマンド、Del で削除。記事を本文ごとチャットへ送信、各モジュールに未読数、スワイプで削除（元に戻す可）。
 ```
 
 ko:
 
 ```
-1.0.36 이후 새 기능: 코딩 에이전트와 함께 이메일(Gmail 또는 IMAP), 메시지(Beeper: WhatsApp, Signal, Telegram 등), 읽기(웹 페이지, PDF, 파일; Chrome에서 페이지 보내기), AI 채팅(로컬 AI, Claude, Codex, Cursor, Gemini, OpenRouter). 이미지 AI 판독과 AI 라벨. 블루투스 키보드, 픽셀 글꼴, 9개 언어 메뉴.
+1.0.145 이후 새 기능: AI 채팅이 Google 캘린더를 읽고 승인한 일정을 추가합니다. Ctrl+F로 메일, 채팅, 문서, 세션을 찾고 검색합니다. 하단 바와 라이트/다크 모드로 휴대폰 화면을 새로 디자인했습니다. 블루투스 키보드: G2에 표시된 화면에 입력, 휴대폰 화면 켜짐 유지, 에이전트 '/' 명령, Del로 삭제. 기사를 본문과 함께 채팅으로 보내기, 모든 모듈에 읽지 않음 수, 스와이프 삭제와 실행 취소.
 ```
 
 es:
 
 ```
-Novedades desde 1.0.36: Correo (Gmail o IMAP), Mensajes (Beeper: WhatsApp, Signal, Telegram y más), Lectura (páginas web, PDF y archivos; envío desde Chrome) y Chat IA (IA local, Claude, Codex, Cursor, Gemini, OpenRouter) junto a tus agentes de código. Imágenes con Lectura IA y Etiquetas IA. Teclado Bluetooth, fuentes de píxeles, menús en nueve idiomas.
+Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos que apruebes. Ctrl+F busca en correos, chats, documentos y sesiones. Página del teléfono rediseñada con barra inferior y modo claro/oscuro. Teclado Bluetooth: escribe en lo que muestra G2, mantiene el teléfono encendido, comandos «/» de los agentes, Supr para borrar. Envía artículos con su texto a un chat; no leídos en cada módulo; desliza para borrar, con Deshacer.
 ```
 
 ## Paste: what's new
