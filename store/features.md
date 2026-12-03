@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-03. Current beta: **1.0.163**. Public: **1.0.145**.
+Updated: 2026-12-03. Current beta: **1.0.164**. Public: **1.0.145**.
 
 Open this file when you update a release in Even Hub:
 
@@ -340,6 +340,11 @@ Rule for every agent: each beta release updates this file in the release commit:
   shows on both); '/' in a Coding session opens a picker of the agent's slash commands (Orca terminals
   running Claude Code or Codex: built-ins, your commands, skills, Codex prompts); the Usage refresh button
   sits left of its arrow; Settings lost its second Black screen button. Needs the updated bridge for '/'.
+  1.0.164: Del on the Bluetooth keyboard deletes after a Yes/No screen (No selected) in AI Chat and Reader,
+  sends an Email thread to Trash as '#' does ('z' undoes), and does nothing in Messaging and Coding. On the
+  phone, Reader and AI Chat rows lose their trash buttons: swipe a row left to reveal a red trash area and
+  delete it, with Undo for 5 seconds above the module bar (the delete is sent when the 5 s end, or at once
+  if the page closes).
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -500,5 +505,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Mensajes (Beeper: WhatsApp, Signa
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.163: The keyboard types into the message the glasses show, whatever the phone shows. The phone's reply box and the glasses show the same draft. '/' in a Coding session lists the agent's commands.
+1.0.164: Swipe a Reader or AI Chat row left on the phone to delete it, with Undo for 5 seconds. Del on the keyboard deletes on the glasses after a Yes/No.
 <!-- whatsnew:end -->

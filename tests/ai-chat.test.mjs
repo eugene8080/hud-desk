@@ -384,10 +384,13 @@ test('turn acknowledgement, conflict and context error are visible to the reader
 // reads.json, never in the chat record. Invented chats only.
 test('AI Chat read marks: working, unread after a reply or a failure, read on open, kept across a restart', async t => {
   const dir = tempDir(t);
-  let now = date, finish;
+  // calls: how many turns reached the provider. POST .../messages answers before the bridge calls the provider,
+  // so the test waits for each call before it settles `finish` (2026-12-03: on a loaded PC the second reject hit
+  // the first, already settled turn and the second turn never ended).
+  let now = date, finish, calls = 0;
   const options = { readerConfig: false, aiOptions: { dir, keyDir: dir, now: () => now, provider: {
     engines: async () => [{ id: 'local', model: models.local, available: true }],
-    answer: () => new Promise((resolve, reject) => { finish = { resolve, reject }; }),
+    answer: () => new Promise((resolve, reject) => { calls++; finish = { resolve, reject }; }),
   } } };
   const h = await serve(t, options);
   // A chat from before the marks (no repliedAt) counts as read.
@@ -409,6 +412,7 @@ test('AI Chat read marks: working, unread after a reply or a failure, read on op
   assert.equal((await h.get(path)).data.unread, false);
   // Opened while the reply is made: the reply that finishes later is still news.
   assert.deepEqual((await h.post(path + '/read', {})).data, { ok: true, working: true, unread: false, listUnread: 0 });
+  await until(async () => calls === 1);
   now += 1000;
   finish.resolve('Fixture answer');
   await until(async () => !(await h.get(path)).data.working);
@@ -427,6 +431,7 @@ test('AI Chat read marks: working, unread after a reply or a failure, read on op
   assert.deepEqual(JSON.parse(await readFile(join(dir, 'reads.json'), 'utf8')), { [chat.id]: answered.repliedAt });
   // A failed turn is news too.
   await h.post(path + '/messages', { text: 'Another question' });
+  await until(async () => calls === 2);
   now += 1000;
   finish.reject(new AiError('context too large', 413));
   await until(async () => !(await h.get(path)).data.working);

@@ -16,6 +16,24 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC beta 1.0.164: worker swipe-delete (3dfd2d6, Codex GPT-6.2-Sol; merged bef15c0 with conflicts in
+CLAUDE.md, main's side kept, and docs/worklog.md, both entries kept; ctx_82a2f10c7a7a). Del: Yes/No (No selected) for
+Reader and AI Chat rows and open items; Email's existing Trash ('#', 'z' undoes); Messaging and Coding ignore it; ?
+page in nine languages. Phone: Reader and AI Chat (Recent chats) rows lose their trash buttons; app/src/swipe-delete.ts
+slides the row over a red trash area; past the threshold it deletes, short of it snaps back; vertical scroll and tap
+kept. One 5 s Undo bar above the module bar; the row is hidden on the phone and the glasses list meanwhile; the delete
+request goes when the 5 s end, at once on a second swipe or page hide/close, sent with fetch keepalive (also through
+the relay transport) so it survives the page closing. The bridge is unchanged (its delete routes). Glasses
+hold-to-delete in Reader kept; the phone rows had no hold handler. Coordinator read the main.ts / api.ts /
+relay-transport.ts diff and renders (Reader mid-swipe, Undo bar, glasses Yes/No). Worker: npm test 952 pass, 3
+skipped. App only, no bridge restart. NOT done: Eugene's phone and G2 test; a delete during a relay shutdown;
+agent translations.
+Same commit: tests/ai-chat.test.mjs 'AI Chat read marks' flaked a second time (15 s timeout at the second
+turn). Cause: a race in the test, not the bridge: POST .../messages answers before the bridge calls the
+provider, so on a loaded PC finish.reject() hit the first, already settled turn and the second never ended. The
+test now counts provider calls and waits for each before settling it. After the fix: the file 26/26, npm test
+955 tests, 953 pass, 2 skipped.
+
 2026-12-03 UTC The swipe-delete worktree adds Del to the Reader and AI Chat list rows and open items with Yes/No
 (No selected), and uses Email's existing Trash and z Undo. Messaging and Coding ignore Del. The keys page names
 Del in all nine languages. Phone Reader and Recent chats rows reveal a red trash area on a left swipe. One
@@ -27,6 +45,7 @@ at 360 px dark verified touch scrolling, snapback, tap, swipe, Undo and the Del 
 checks covered timer expiry, a second swipe and simulated page hide. Renders inspected under
 `.local/swipe-delete-renders/`. NOT done: physical phone/G2 or relay shutdown checks, beta upload, bridge restart
 or push. All deletion checks used fixtures or demo data.
+
 2026-12-03 UTC bridge restarted for 1.0.163 with Eugene's approval (supervisor 35724 -> 62012, server 62996 -> 51384;
 loopback healthz 200 after 2.1 s; tailnet healthz ok). capabilities.slashCommands = claude, codex; search unchanged.
 After the restart the bridge loaded the new HUD Desk Gmail client: both calendars still connected (work 9, personal
