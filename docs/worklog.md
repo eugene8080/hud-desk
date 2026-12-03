@@ -16,6 +16,27 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC website for the 1.0.165 public submission: worker website-10165 (f0af0d8, Cursor Composer; merged
+199ac46, worklog conflict kept both, its CLAUDE.md status lines dropped; ctx_b8f116e933b4). site/index.html: Coding
+(Agent activity, unread braces, Ctrl+F, '/'), Email (IMAP connect, keyboard, search, signature), Messaging (Unread
+first, '(You)', Beeper search, send a document or article), Reader (search, share, swipe delete + Undo), AI Chat
+(Google Calendar, search, swipe delete), Keyboard (types into the glasses' draft, one reply draft, keep-awake, Black
+screen, Del), On the phone (bottom bar, Light/Dark/System, folding cards); three new phone pictures (360x760 dark,
+simulator) and three glasses pictures (35-search-results, 36-slash-picker, 37-calendar-review, also in
+store/screenshots/); the 'What leaves your PC' table has a Google Calendar row. site/privacy.html and
+store/privacy-and-terms.md (Updated 3 December 2026): Google Calendar paragraph (the three scopes; tokens in .local;
+read only for chosen calendars and only with Calendar on; titles, times, places, calendar names for 7 days back and 30
+ahead to the chat's engine; no descriptions, attendees or conference details; add only after approval, own
+calendars only; disconnect in Google Account or `npm run calendar:connect -- --account <id> --disconnect`, which
+exists in scripts/calendar-auth.mjs) and Calendar in the providers, storage, controls and terms. Coordinator read the
+privacy diff and the site renders. After the merge: npm test 960 tests, 956 pass, 4 skipped; private scan clean.
+Pushed: the live site shows the new pictures (curl). Worktrees website-10165 and the leftover scene-preview removed.
+Antigravity CLI test (Eugene signed in: "agy login complete"): `agy -p 'Reply with OK' --output-format json` from a
+new empty folder -> exit 0, status SUCCESS, response 'OK', 6.7 s direct (Hong Kong) and 6.6 s through the AI route
+proxy. Worker antigravity-engine started (ctx_e48a50506a67, Codex): Antigravity as an AI Chat engine (agy -p in an
+empty temp folder per turn, json output, proxy env, models, errors, no writes outside the folder, docs). NOT done: the
+engine (worker); Eugene's public submission.
+
 2026-12-03 UTC website updated for the 1.0.165 public submission (worker website-10165, Cursor; task
 task_1b74e31aad1e). site/index.html: Calendar, Ctrl+F/search, Bluetooth keyboard (draft follow, wake lock,
 Black screen, '/', Del, one reply draft), phone redesign (bottom bar, Light/Dark/System, strip, swipe Undo),
