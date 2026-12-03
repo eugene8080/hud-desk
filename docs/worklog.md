@@ -16,6 +16,12 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC retire of worktree swipe-delete (after 1.0.164): branch merged and deleted, git worktree pruned, worker
+terminal released (orchestration worker-release ctx_82a2f10c7a7a: closed_exited_terminal), but `orca worktree rm`
+refuses: "...\swipe-delete is open in another program"; no process command line names the folder. The folder stays
+under Orca's workspaces folder and Orca still lists it. NOT done: its removal (retry with the next retire, or after
+an Orca restart).
+
 2026-12-03 UTC beta 1.0.164: worker swipe-delete (3dfd2d6, Codex GPT-6.2-Sol; merged bef15c0 with conflicts in
 CLAUDE.md, main's side kept, and docs/worklog.md, both entries kept; ctx_82a2f10c7a7a). Del: Yes/No (No selected) for
 Reader and AI Chat rows and open items; Email's existing Trash ('#', 'z' undoes); Messaging and Coding ignore it; ?
