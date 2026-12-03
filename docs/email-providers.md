@@ -5,7 +5,7 @@ Updated: 2026-12-01
 HUD Desk's bridge can use Gmail API or IMAP with SMTP. Accounts can mix providers.
 The phone and glasses use the same Email module and private bridge routes. Keep
 the bridge behind your private HTTPS hostname and include that hostname in
-`privateHosts` in `bridge/config.local.json`. Run `npm ci` in the bridge
+`privateHosts` in `bridge/config.local.json`. Run `npm ci --omit=dev` in the bridge
 checkout to install the Node dependencies.
 
 ## IMAP and SMTP with an app password

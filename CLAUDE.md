@@ -87,6 +87,8 @@ facts) and update this section in the same commit.
 Updated 2026-12-03 UTC from the newest worklog entries:
 - Glasses scene preview is ready on the scene-preview branch. Settings shows four scene thumbnails and the live
   mirror. Replacement image specs and the scrim checker are in docs/scenes.md. Verified in the G2 simulator WebView.
+  Windows and macOS bridge setup omit root development dependencies. The scene checker requires the optional
+  development install.
 - Releases: public v1.0.145 on Even Hub (approved 2026-12-02) and GitHub release v1.0.145; beta 1.0.165. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).

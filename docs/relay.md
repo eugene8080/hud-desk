@@ -31,7 +31,7 @@ traffic. Both the phone and the bridge connect to a single public origin.
    and framing. Pass the WebSocket upgrade and its Authorization header through. Disable request
    and response body logging, caching, and disk buffering in the proxy. The service requires
    one replica because pending requests and registered sockets are in memory.
-2. On a self-hoster's PC, run `npm ci` at the repository root. In `bridge/config.local.json`,
+2. On a self-hoster's PC, run `npm ci --omit=dev` at the repository root. In `bridge/config.local.json`,
    set `"relay": { "url": "https://<relay>" }`, using the exact origin without a trailing
    slash. Start the bridge using the usual local command. Run `npm run pair` on the same
    checkout, then paste the printed v2 code into HUD Desk on the phone. Keep the printed code

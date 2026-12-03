@@ -120,7 +120,7 @@ function Invoke-WindowsSetup([switch]$Voice, [switch]$DryRun) {
         else { Write-Host 'Git: ask before installing Git with WinGet.' }
         if ($tailscale) { Write-Host 'Tailscale: already installed.' }
         else { Write-Host 'Tailscale: ask before installing Tailscale with WinGet.' }
-        Write-Host 'Dependencies: run npm ci and npm ci --prefix app.'
+        Write-Host 'Dependencies: run npm ci --omit=dev and npm ci --prefix app.'
         Write-Host 'Tailscale: check sign-in and MagicDNS, then reuse or choose a free HTTPS port (8443, 8444, 10000).'
         Write-Host "Tailscale Serve: run tailscale serve --bg --https=<port> $target if the selected mapping is new."
         Write-Host 'Bridge config: create a minimal bridge/config.local.json if missing, otherwise merge publicOrigin only.'
@@ -157,8 +157,8 @@ function Invoke-WindowsSetup([switch]$Voice, [switch]$DryRun) {
     Push-Location -LiteralPath $repo
     try {
         Write-Host 'Dependencies: installing locked bridge and app packages.'
-        & $npm ci
-        if ($LASTEXITCODE -ne 0) { throw 'npm ci failed for the bridge.' }
+        & $npm ci --omit=dev
+        if ($LASTEXITCODE -ne 0) { throw 'npm ci --omit=dev failed for the bridge.' }
         & $npm ci --prefix app
         if ($LASTEXITCODE -ne 0) { throw 'npm ci failed for the app.' }
 

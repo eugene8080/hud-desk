@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { cp, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import sharp from 'sharp';
-import { checkScenes } from '../scripts/check-scenes.mjs';
+import { checkScenes, loadSharp } from '../scripts/check-scenes.mjs';
+
+const sharp = await loadSharp();
+const skipReason = 'sharp dev dependency is absent. Run npm install in the repo root to enable image checks.';
+const source = new URL('../app/src/scenes/', import.meta.url);
 
 async function temporaryScenes(t) {
   const directory = await mkdtemp(join(tmpdir(), 'hud-desk-scenes-'));
@@ -13,6 +16,7 @@ async function temporaryScenes(t) {
 }
 
 test('the checker measures raster scenes after the centered 2:1 cover crop and writes their scrims', async t => {
+  if (!sharp) return t.skip(skipReason);
   const directory = await temporaryScenes(t);
   const make = background => sharp({ create: { width: 1152, height: 576, channels: 3, background } });
   const center = await make('#202020').png().toBuffer();
@@ -37,16 +41,25 @@ test('the checker measures raster scenes after the centered 2:1 cover crop and w
   assert.deepEqual(JSON.parse(await readFile(join(directory, 'scrims.json'), 'utf8')), generated);
 });
 
-test('the shipped manifest matches the scene files and the gradient fallback', async t => {
+test('the shipped manifest references existing assets and configures the gradient fallback', async () => {
+  const names = await readdir(source);
+  const shipped = JSON.parse(await readFile(new URL('scrims.json', source), 'utf8'));
+  assert.deepEqual(Object.keys(shipped), ['office', 'cafe', 'street', 'plain']);
+  for (const [scene, { file, scrim }] of Object.entries(shipped)) {
+    if (scene === 'plain' && file === null) {
+      assert.equal(scrim, 0);
+      continue;
+    }
+    assert.ok(file?.startsWith(scene + '.') && names.includes(file), `asset for ${scene}`);
+    assert.ok(typeof scrim === 'number' && scrim >= 0 && scrim <= 1, `scrim for ${scene}`);
+  }
+});
+
+test('the shipped manifest matches the scrims computed from the scene files', async t => {
+  if (!sharp) return t.skip(skipReason);
   const directory = await temporaryScenes(t);
-  const source = new URL('../app/src/scenes/', import.meta.url);
   await cp(source, directory, { recursive: true });
   const shipped = JSON.parse(await readFile(new URL('scrims.json', source), 'utf8'));
   const measured = await checkScenes(directory, { info() {}, warn() {} });
   assert.deepEqual(measured, shipped);
-  for (const scene of ['office', 'cafe', 'street']) {
-    assert.ok(shipped[scene].file);
-    assert.ok(shipped[scene].scrim >= 0 && shipped[scene].scrim <= 1);
-  }
-  if (!shipped.plain.file) assert.equal(shipped.plain.scrim, 0);
 });

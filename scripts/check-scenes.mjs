@@ -1,7 +1,6 @@
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import sharp from 'sharp';
 
 const SCENE_DIR = fileURLToPath(new URL('../app/src/scenes/', import.meta.url));
 const SCENES = ['office', 'cafe', 'street', 'plain'];
@@ -15,6 +14,18 @@ const linear = Array.from({ length: 256 }, (_, byte) => {
   return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
 });
 const LIGHT_LIMIT = (0.7152 + 0.05) / 4.5 - 0.05; // Maximum background luminance for #00ff00.
+
+export async function loadSharp() {
+  let moduleUrl;
+  try {
+    moduleUrl = import.meta.resolve('sharp');
+  } catch (error) {
+    if (error.code === 'ERR_MODULE_NOT_FOUND') return undefined;
+    throw error;
+  }
+  // A broken installation should still surface its own error.
+  return (await import(moduleUrl)).default;
+}
 
 function scrimFor(rgb) {
   // The lab uses the 95th percentile of relative luminance after the scrim.
@@ -45,6 +56,8 @@ function scrimFor(rgb) {
 }
 
 export async function checkScenes(directory = SCENE_DIR, log = console) {
+  const sharp = await loadSharp();
+  if (!sharp) throw new Error('Run npm install in the repo root first to install sharp, a dev dependency.');
   const names = await readdir(directory);
   const scenes = {};
   for (const scene of SCENES) {
