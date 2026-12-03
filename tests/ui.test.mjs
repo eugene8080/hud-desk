@@ -71,6 +71,12 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/chat-shar
 // Demo mode's pairing slot (2026-12-01): the real module.
 const demoModeExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/demo-mode.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: demoModeExports, JSON });
+// Keyboard keep-awake and the black cover (2026-12-02): the real modules; the stub page has no media element,
+// so the video fallback is absent unless a test passes a navigator with a wake lock (options.navigator).
+const keyAwakeExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/key-awake.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: keyAwakeExports });
+const blackCoverExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/black-cover.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: blackCoverExports });
 const codingReadExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/coding-read.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: codingReadExports });
 const listExports = {};
@@ -131,7 +137,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   // Most controller fixtures start offline in demo and specify their preferences without a prefix.
   // Explicit pairing/demo fixtures use raw SDK keys so they can verify namespace isolation.
   const fixtureDemo = !options.pairing && !options.paired && !Object.hasOwn(options.storage ?? {}, 'code');
-  const fixtureKey = key => fixtureDemo && key !== 'phone-theme' ? `demo:${key}` : key;
+  const fixtureKey = key => fixtureDemo && !demoModeExports.SHARED_PREF_KEYS.includes(key) ? `demo:${key}` : key;
   const storage = new Map(Object.entries(options.storage ?? {}).map(([key, value]) => [fixtureKey(key), value]));
   const stored = fixtureDemo ? {
     get: key => storage.get(fixtureKey(key)),
@@ -140,6 +146,10 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   let exited = 0;
   let timerId = 0, event, phoneDeps;
   const windowListeners = new Map();
+  // The stub page: elements by id, and the document's own listeners (visibilitychange, selectionchange) so a
+  // test can hide and show the page (h.visibility).
+  const documentListeners = new Map();
+  const pageDocument = { getElementById: element, visibilityState: 'visible', addEventListener(name, fn) { documentListeners.set(name, fn); } };
   const phoneCalls = [];
   const api = {
     activity: async () => ({ state: 'unknown' }),
@@ -201,6 +211,8 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './phone-header': phoneHeaderExports,
     './theme': themeExports,
     './demo-mode': demoModeExports,
+    './key-awake': keyAwakeExports,
+    './black-cover': blackCoverExports,
     './glasses-mirror': mirrorExports,
     './glasses-strip': stripExports,
     './glasses-shot': shotExports,
@@ -221,8 +233,9 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   };
   const source = ts.transpileModule(readFileSync(new URL('../app/src/main.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   vm.runInNewContext(source, {
-    exports: {}, require: name => imports[name], document: { getElementById: element },
+    exports: {}, require: name => imports[name], document: pageDocument,
     location: { search: '' }, window: { addEventListener(name, fn) { windowListeners.set(name, fn); } }, URLSearchParams, Uint8Array, TextEncoder, atob,
+    navigator: options.navigator,
     setInterval: (fn, delay) => { (delay === 200 ? animations : timers).set(++timerId, fn); intervalDelays.set(timerId, delay); return timerId; },
     clearInterval: id => { timers.delete(id); animations.delete(id); },
     setTimeout: (fn, delay) => { timeouts.set(++timerId, { fn, delay }); return timerId; },
@@ -244,6 +257,8 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     back: async () => { event({ textEvent: { eventType: 3 } }); await flush(); },
     scroll: async direction => { event({ textEvent: { eventType: direction === 'up' ? 1 : 2 } }); await flush(); },
     pagehide: () => { windowListeners.get('pagehide')?.(); },
+    // The page hidden (screen off, phone locked, Even app in the background) or shown again.
+    visibility: async state => { pageDocument.visibilityState = state; documentListeners.get('visibilitychange')?.(); await flush(); },
     blur: () => { windowListeners.get('blur')?.(); },
     // Bluetooth keyboard on the phone: target defaults to the page body (no text box focused).
     key: async (key, extra = {}) => { windowListeners.get('keydown')?.({ key, target: { tagName: 'BODY' }, preventDefault() {}, ...extra }); await flush(); },
@@ -3214,7 +3229,8 @@ test('phone keyboard button: a grey tab until keys arrive, green while they do, 
   await h.key('j');
   assert.equal(button.className, 'tab key on', 'working: the selected tab green');
   assert.equal(button.title, 'BT keyboard working ✓ (tap again if keys stop)');
-  assert.equal(hint.textContent, 'BT keyboard working ✓ (tap again if keys stop)');
+  // Second line (2026-12-02): how the screen is kept on; this stub page has neither a wake lock nor a video.
+  assert.equal(hint.textContent, 'BT keyboard working ✓ (tap again if keys stop)\nScreen on: not available');
   const [id, hide] = [...h.timeouts].find(([, t]) => t.delay === 4000);
   h.timeouts.delete(id);
   hide.fn();
@@ -3238,6 +3254,137 @@ test('phone keyboard button: a grey tab until keys arrive, green while they do, 
   } finally {
     i18nExports.setLang('en');
   }
+});
+
+// A fake Screen Wake Lock API: each request gives a sentinel that the test (or the 'browser') can release.
+function fakeWakeLock() {
+  const requests = [];
+  const sentinels = [];
+  const wakeLock = {
+    request: async type => {
+      requests.push(type);
+      const sentinel = { released: false, listeners: {}, addEventListener(name, fn) { this.listeners[name] = fn; },
+        async release() { if (this.released) return; this.released = true; this.listeners.release?.(); } };
+      sentinels.push(sentinel);
+      return sentinel;
+    },
+  };
+  return { requests, sentinels, navigator: { wakeLock } };
+}
+
+test('phone keyboard keeps the screen on: a key holds a wake lock, the hint and Settings name it, the idle time and the switch let go', async () => {
+  // Eugene, 2026-12-02: "The second I lock my phone or turn off the phone's screen, the BT keyboard stops
+  // working." Android gives a locked phone's keys to its lock screen, so the page keeps the screen on.
+  const lock = fakeWakeLock();
+  const h = await moduleHarness({ navigator: lock.navigator });
+  const hint = h.elements.get('key-hint');
+  const status = h.elements.get('key-awake-status');
+  const toggle = h.elements.get('key-awake');
+  assert.equal(toggle.checked, true, 'on by default');
+  assert.equal(status.textContent, 'Screen on: from the next key');
+  assert.deepEqual(lock.requests, [], 'nothing held before a key');
+  // The keyboard button's press is a gesture too: the screen is held from the press.
+  h.elements.get('key-focus').listeners.click();
+  await h.flush();
+  assert.deepEqual(lock.requests, ['screen']);
+  assert.equal(hint.textContent, 'BT keyboard on: press any key\nScreen on: wake lock');
+  assert.equal(status.textContent, 'Screen on: wake lock');
+  await h.key('j');
+  await h.key('k');
+  assert.equal(lock.requests.length, 1, 'held: later keys ask for nothing');
+  assert.equal(hint.textContent, 'BT keyboard working ✓ (tap again if keys stop)\nScreen on: wake lock');
+  // The browser drops the lock when the page is hidden (the phone locked by its button); shown again (unlocked),
+  // the page asks at once, without waiting for a key.
+  await h.visibility('hidden');
+  await lock.sentinels[0].release();
+  assert.equal(status.textContent, 'Screen on: from the next key');
+  assert.equal(lock.requests.length, 1, 'nothing is asked while hidden');
+  await h.visibility('visible');
+  assert.equal(lock.requests.length, 2);
+  assert.equal(status.textContent, 'Screen on: wake lock');
+  // Ten minutes without a key: let go, so a phone left alone sleeps; one idle timer however many keys came.
+  const idle = [...h.timeouts].filter(([, t]) => t.delay === keyAwakeExports.KEY_AWAKE_IDLE_MS);
+  assert.equal(idle.length, 1);
+  h.timeouts.delete(idle[0][0]);
+  idle[0][1].fn();
+  await h.flush();
+  assert.equal(lock.sentinels[1].released, true);
+  assert.equal(status.textContent, 'Screen on: from the next key');
+  await h.key('j');
+  assert.equal(lock.requests.length, 3, 'the next key holds it again');
+  // Switched off: let go now, saved on the phone under the key shared with demo mode, and keys ask for nothing.
+  toggle.checked = false;
+  toggle.listeners.change({ target: toggle });
+  await h.flush();
+  assert.equal(lock.sentinels[2].released, true);
+  assert.equal(status.textContent, 'Off: the screen turns off as usual.');
+  assert.equal(h.storage.get('phone-key-awake'), 'off');
+  await h.key('k');
+  assert.equal(lock.requests.length, 3, 'off: no wake lock');
+  assert.equal(h.elements.get('key-hint').textContent.includes('Screen on'), false, 'no second line while off');
+  // Saved off: a new start keeps it off.
+  const again = fakeWakeLock();
+  const h2 = await moduleHarness({ navigator: again.navigator, storage: { 'phone-key-awake': 'off' } });
+  assert.equal(h2.elements.get('key-awake').checked, false);
+  await h2.key('j');
+  assert.deepEqual(again.requests, []);
+  // The status line follows the saved language.
+  try {
+    const h3 = await moduleHarness({ navigator: fakeWakeLock().navigator, storage: { lang: 'de' } });
+    await h3.key('j');
+    assert.equal(h3.elements.get('key-awake-status').textContent, 'Bildschirm an: Wake Lock');
+  } finally {
+    i18nExports.setLang('en');
+  }
+});
+
+test('phone Black screen: the floating button shows while the keyboard is in use; keys still drive the glasses under the cover; a 1 s hold leaves it', async () => {
+  const h = await harness(3);
+  const fab = h.elements.get('black-screen');
+  const cover = h.elements.get('black-cover');
+  const coverHint = h.elements.get('black-cover-hint');
+  assert.equal(fab.hidden, true, 'no floating button before the keyboard is used');
+  await h.key('j');
+  assert.equal(fab.hidden, false, 'shown once keys arrive');
+  const start = cursorRow(h);
+  fab.listeners.click();
+  assert.equal(cover.hidden, false, 'the cover opens');
+  assert.equal(coverHint.hidden, false, 'its hint shows');
+  assert.equal(fab.hidden, true, 'the floating button is not drawn over its own cover');
+  // Keys keep driving the glasses, Esc included; none closes the cover.
+  await h.key('j');
+  assert.equal(cursorRow(h), start + 1, 'j moved the glasses cursor under the cover');
+  await h.key('Escape');
+  assert.equal(cover.hidden, false, 'Esc is the glasses\' key, not the cover\'s');
+  // The hint goes after 2 s.
+  const hintTimer = [...h.timeouts].find(([, t]) => t.delay === blackCoverExports.COVER_HINT_MS);
+  h.timeouts.delete(hintTimer[0]);
+  hintTimer[1].fn();
+  assert.equal(coverHint.hidden, true);
+  // A tap does nothing; a hold of 1 s leaves.
+  let prevented = 0;
+  const touch = (type, extra = {}) => cover.listeners[type]({ type, pointerId: 1, clientX: 100, clientY: 300, preventDefault() { prevented++; }, ...extra });
+  touch('pointerdown');
+  touch('pointerup');
+  touch('click');
+  assert.equal(cover.hidden, false, 'a tap does not leave');
+  assert.equal(prevented, 3, 'every touch event is cancelled');
+  assert.ok(![...h.timeouts.values()].some(t => t.delay === blackCoverExports.COVER_HOLD_MS), 'the released tap left no hold timer');
+  touch('pointerdown');
+  const hold = [...h.timeouts].find(([, t]) => t.delay === blackCoverExports.COVER_HOLD_MS);
+  h.timeouts.delete(hold[0]);
+  hold[1].fn();
+  assert.equal(cover.hidden, true, 'held 1 s: the cover closes');
+  assert.equal(fab.hidden, false, 'the floating button is back while keys work');
+  // Settings has the same button. The page hidden (the phone locked) closes the cover: whoever unlocks the
+  // phone sees the page, not a black screen.
+  h.elements.get('black-screen-settings').listeners.click();
+  assert.equal(cover.hidden, false);
+  await h.visibility('hidden');
+  assert.equal(cover.hidden, true);
+  assert.equal(fab.hidden, true, 'keys stopped: no floating button');
+  await h.visibility('visible');
+  assert.equal(cover.hidden, true);
 });
 
 test('IDE keys: Ctrl+P quick-opens a session by typed words; Ctrl+Shift+P runs a command', async () => {

@@ -753,6 +753,19 @@ export const en = {
   sortActivityNote: 'Agent activity: sessions waiting for you, then finished ones you have not read, then working ones, then the rest.',
   // The Coding list's long-press menu row ('Sort: Agent activity'; 210 px and 32 bytes at most).
   sortActivityMenu: 'Agent activity',
+  // Keyboard keep-awake and black screen (2026-12-02; app/src/key-awake.ts, app/src/black-cover.ts):
+  // Settings > Bluetooth keyboard, the keyboard hint's second line, the floating Black screen button.
+  keyboardTitle: 'Bluetooth keyboard',
+  keyAwakeLabel: 'Keep the phone awake for the keyboard',
+  keyAwakeOff: 'Off: the screen turns off as usual.',
+  keyAwakeIdle: 'Screen on: from the next key',
+  keyAwakeWakeLock: 'Screen on: wake lock',
+  keyAwakeVideo: 'Screen on: video',
+  keyAwakeNone: 'Screen on: not available',
+  keyAwakeNote: 'While keys arrive, the screen stays on until 10 minutes after the last key. The power button still locks the phone and stops the keys: Android gives a locked phone’s keys to its lock screen.',
+  blackScreen: 'Black screen',
+  blackScreenHint: 'Keys still work. Hold 1 s to leave.',
+  blackScreenNote: 'Black screen: the phone shows only black (an OLED screen is then nearly off) and ignores touches, for the pocket. Keys still go to the glasses. Hold one finger still for 1 s to leave.',
 };
 
 export type Key = keyof typeof en;

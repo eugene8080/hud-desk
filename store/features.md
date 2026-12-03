@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-02. Current beta: **1.0.159**. Public: **1.0.145**.
+Updated: 2026-12-02. Current beta: **1.0.160**. Public: **1.0.145**.
 
 Open this file when you update a release in Even Hub:
 
@@ -308,6 +308,10 @@ Rule for every agent: each beta release updates this file in the release commit:
   one event, which opens a review page (click adds it once, double-click cancels; the phone has Add /
   Cancel); only calendars you own take new events. Phone Settings > Calendars chooses the calendars,
   the default calendar and 'Calendar on in new AI chats'. One-time 'npm run calendar:connect' on the PC.
+  1.0.160: the Bluetooth keyboard keeps the phone's screen on while keys arrive (until 10 minutes after
+  the last key; Settings > Bluetooth keyboard switch, on by default; the hint shows wake lock, video or
+  not available), and a Black screen for the pocket (touches ignored, hold 1 s to leave, keys still
+  drive the glasses). A lock with the power button still stops the keys (Android's rule).
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -333,6 +337,15 @@ Rule for every agent: each beta release updates this file in the release commit:
   two columns in the pixel font. An "Enable BT keyboard" button at the top of the phone page connects
   the keyboard with one press and shows whether keys arrive. Pages opened from Ctrl+, or Ctrl+Shift+P
   go back one layer, to that menu.
+- The phone's screen stays on while keys arrive, until 10 minutes after the last key, so the keyboard
+  keeps working while the phone lies on the desk or sits in a pocket (Settings > Bluetooth keyboard:
+  "Keep the phone awake for the keyboard", on by default). The keyboard hint and the Settings card say
+  how the screen is kept on: wake lock, video, or not available. Locking the phone with its power
+  button still stops the keys: Android gives a locked phone's keys to its lock screen, not to an app,
+  and no app can show over the lock screen.
+- Black screen (a floating button while the keyboard is in use, and in Settings > Bluetooth keyboard):
+  the phone page turns black (an OLED screen is then nearly off) and ignores touches, for the pocket.
+  Keys still drive the glasses, Esc included. Hold one finger still for 1 s to leave.
 - Find and search on the Coding, Email, Messaging, Reader and AI Chat lists: Ctrl+F shows the query in
   row 0 and each typed letter moves the cursor to the first row whose title holds it (case and
   accents ignored); F3 and Shift+F3 go to the next and previous match across pages, round the list.
@@ -437,5 +450,5 @@ Novedades desde 1.0.36: Correo (Gmail o IMAP), Mensajes (Beeper: WhatsApp, Signa
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.159: AI Chat can read your Google Calendar and add events you review first. Choose calendars in phone Settings > Calendars. Needs the updated bridge and a one-time calendar sign-in on the PC.
+1.0.160: The Bluetooth keyboard keeps working when the phone would turn its screen off: the screen stays on while you type. Black screen hides the phone page in a pocket while keys still drive G2.
 <!-- whatsnew:end -->

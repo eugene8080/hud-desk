@@ -16,6 +16,45 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-02 UTC beta 1.0.160: worker keyboard-awake (ff33cd0, 1a5b07e; merged a9fef6f; ctx_d927a75f3d37).
+app/src/key-awake.ts: every key and the keyboard button's press hold the screen; let go 10 minutes after the last key
+(KEY_AWAKE_IDLE_MS); asked for again when the page is shown. Method 1: navigator.wakeLock.request('screen') (MDN marks
+Android WebView as Chrome 84+; Chromium's aw_permission_manager.cc grants WAKE_LOCK_SCREEN; needs a secure context,
+unknown how the Even app serves plugins). Method 2: a muted looping 16x16 black VP8 clip (516 B data URL) stretched
+over the viewport, transparent, untouchable (Blink's VideoWakeLock holds the display only for a video over 20 % of
+the viewport, so NoSleep's tiny video would hold nothing). Settings > Bluetooth keyboard: 'Keep the phone awake for
+the keyboard' (on by default, key phone-key-awake), the status (wake lock / video / not available), a Black screen
+button; the keyboard hint's second line shows the status. app/src/black-cover.ts: Black screen (a floating button
+bottom right while the keyboard is in use, because the 360 px header has no room in German or Italian; and in
+Settings): black cover, touches cancelled, one finger held still 1 s leaves, keys still drive the glasses, closes
+when the page is hidden. Limit (confirmed): a power-button lock still stops the keys (Android gives a locked
+phone's keys to the lock screen). Coordinator read key-awake.ts, the main.ts diff and the renders (Settings card,
+working hint, cover hint; 360 px dark, simulator WebView, which granted the wake lock and used the video when the
+iframe blocked it). Worker: npm test 901 tests, 898 pass, 3 skipped. App only, no bridge restart. NOT done: Eugene's
+phone test (which method his WebView allows, screen kept on, keys after an unlock without a tap: the page asks for
+the focus, the Even app decides); the floating button covers part of the lowest row while it shows (the page gets
+bottom padding); 11 strings x 8 languages are agent translations; site text unchanged (public release only).
+
+2026-12-02 UTC added to worker list-find (msg_3a01537285cb). Eugene, trying the reader's Ctrl+F: "The ? Menu does
+not show shift F3 for previous, does it work? The searched term is not highlighted or boxed or shown in anyway.
+Should we add highlighting or underline or boxing? ... I want to make sure the search highlighting works with that"
+(the turn backgrounds). Coordinator read the code: Shift+F3 already steps back (ideKey, app/src/main.ts:4145); the ?
+page's IDE line names only 'Ctrl+F · F3'. Defaults sent: the ? page names Shift+F3; pixel fonts mark every match on
+the found page in reverse video at a mid ink level (underline and frame are already turn backgrounds; reverse video
+is brighter than every band; halo off inside the box); native text puts the match between two marker characters
+with the layout computed with them; no marks in lists. NOT done: the build (worker); Eugene's G2 check.
+
+2026-12-02 UTC worker list-find started (ctx_e47e9f68d0e4, Claude). Eugene: "For BT keyboard shortcuts, I also want
+Ctrl F and F3 allow searching on the main Code/message/email/reader/AI chat menus. Not sure if I should allow the
+search to allow searching just the titles of the content as well. what do you think will work better?"
+Coordinator's recommendation (sent to Eugene, he may steer): two levels. Typing after Ctrl+F finds in the list's
+shown text (title, sender, preview), cursor jumps, F3 / Shift+F3 next / previous across pages; Enter searches the
+content on the PC (Gmail search of the whole mailbox, IMAP TEXT, Beeper message search if the API has one, Reader
+document text, AI chat text, Coding transcripts with a cost bound), results list 'Search: <query>' with the snippet
+in the status row; opening a result lands on the match and F3 continues inside it. Reason: titles alone repeat
+Ctrl+P; content alone is slow per key and moves the cursor to rows with no visible match. NOT done: the build
+(worker); Eugene's G2 check.
+
 2026-12-02 UTC worker keyboard-awake started (ctx_d927a75f3d37, Claude). Eugene: "when I'm using the BT keyboard
 with the even app and g2. The second I lock my phone or turn off the phone's screen, the BT keyboard stops working.
 can you make it keep working?" Coordinator's reading for the brief: with the screen off or locked, Android gives
