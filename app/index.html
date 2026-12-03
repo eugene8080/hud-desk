@@ -134,7 +134,7 @@
       .key-hint {
         position: absolute; top: calc(100% + 4px); right: 0; z-index: 5; max-width: 100%; margin: 0; padding: 8px 12px;
         font-size: var(--s1); line-height: 1.4; color: var(--text); background: var(--surface-2);
-        border: 1px solid var(--ctl-line); border-radius: var(--r-ctl); pointer-events: none;
+        border: 1px solid var(--ctl-line); border-radius: var(--r-ctl); pointer-events: none; white-space: pre-line;
       }
 
       /* ---- Cards ------------------------------------------------------------------------------------ */
@@ -290,6 +290,36 @@
 
       /* ---- Appearance (Settings, first card): Light, Dark, System ----------------------------------- */
       #theme-switch { margin-top: 8px; }
+
+      /* ---- Bluetooth keyboard: keep the screen on, black screen (2026-12-02; key-awake.ts, black-cover.ts) ---- */
+      #key-awake-status { margin-top: 0; }
+      #keyboard-card .btns { margin-top: 8px; }
+      /* The floating Black screen button: bottom right while the keyboard is in use (main.ts showKeyFocus).
+         The header has no room for it at 360 px in German and Italian (phone-header.ts), so it floats. */
+      .black-fab {
+        position: fixed; right: var(--side); bottom: 16px; z-index: 20; display: inline-flex; align-items: center; gap: 8px; margin: 0;
+        color: var(--text); background: var(--surface-2); border: 1px solid var(--ctl-line); font-weight: 500;
+      }
+      .black-fab svg { flex: none; width: 12px; height: 20px; }
+      /* While it shows, the page ends that much lower, so the last card can scroll out from under it. */
+      body:has(> #black-screen:not([hidden])) { padding-bottom: calc(24px + var(--tap) + 16px); }
+      /* The cover: pure black over everything (an OLED screen is then nearly off). It takes every touch and
+         lets none through (black-cover.ts); no text selection, no long-press menu, no scroll or zoom. */
+      .black-cover {
+        position: fixed; inset: 0; z-index: 100; display: flex; align-items: flex-end; justify-content: center;
+        padding: 24px; background: #000000; touch-action: none; user-select: none; -webkit-user-select: none;
+        -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+      }
+      /* Under the cover the page neither scrolls nor shows a scroll bar. */
+      body:has(> #black-cover:not([hidden])) { overflow: hidden; }
+      /* The hint: dim grey, shown 2 s when the cover opens and after a touch; #7a7a7a on black is 4.9:1 (AA). */
+      .black-cover p { margin: 0; font-size: var(--s1); line-height: 1.4; color: #7a7a7a; text-align: center; }
+      /* The fallback that keeps the screen on (key-awake.ts): a playing muted video. Blink holds the screen for
+         a video only when it covers over 20 % of the viewport and is over 75 % on screen; geometry is all it
+         checks, so the video spans the viewport, fully transparent, behind the page and never touchable. */
+      .awake-video {
+        position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; opacity: 0; pointer-events: none; object-fit: cover;
+      }
 
       /* ---- D Lens parity with the style lab (2026-12-01) ------------------------------------------------ */
       /* The legend under the header: a green chip is a value the glasses show too. */
@@ -700,6 +730,17 @@
         </div>
         <p class="note" data-i18n="glassesPreviewNote">Pixel fonts and pictures are drawn exactly as the glasses get them; native text is drawn in a similar font (approximate). The long-press menu and the list cursor are not shown.</p>
       </section>
+      <!-- Bluetooth keyboard (Eugene, 2026-12-02: the keys stopped when the phone's screen went off): keep the
+           screen on while keys arrive (app/src/key-awake.ts; saved on the phone, on by default), the method in
+           use (wake lock, video, or not available), and the black screen for the pocket (app/src/black-cover.ts). -->
+      <section class="card" id="keyboard-card" aria-labelledby="keyboard-title">
+        <h4 id="keyboard-title" data-i18n="keyboardTitle">Bluetooth keyboard</h4>
+        <label class="check"><input type="checkbox" role="switch" id="key-awake" checked><span data-i18n="keyAwakeLabel">Keep the phone awake for the keyboard</span></label>
+        <p id="key-awake-status" class="muted" role="status"></p>
+        <p class="note" data-i18n="keyAwakeNote">While keys arrive, the screen stays on until 10 minutes after the last key.</p>
+        <div class="btns"><button type="button" class="sec" id="black-screen-settings" data-i18n="blackScreen">Black screen</button></div>
+        <p class="note" data-i18n="blackScreenNote">Black screen: the phone shows only black and ignores touches, for the pocket.</p>
+      </section>
       <section class="card" id="ai-card" aria-labelledby="ai-title" hidden>
         <h4 id="ai-title" data-i18n="moduleAi">AI Chat</h4>
         <div id="ai-settings"></div>
@@ -906,6 +947,10 @@
         <button type="button" class="sec" id="shot-saved-copy" data-i18n="readerFolderCopy">Copy</button>
       </div>
     </dialog>
+    <!-- Black screen (2026-12-02): the floating button while the keyboard is in use, and the cover it opens.
+         The cover has no tabindex and takes no keys: keys keep driving the glasses under it. -->
+    <button type="button" id="black-screen" class="black-fab" hidden><svg viewBox="0 0 12 20" aria-hidden="true" focusable="false"><rect x="0.75" y="0.75" width="10.5" height="18.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="2.5" y="3" width="7" height="12.5" fill="currentColor"/></svg><span data-i18n="blackScreen">Black screen</span></button>
+    <div id="black-cover" class="black-cover" hidden><p id="black-cover-hint" role="status" data-i18n="blackScreenHint">Keys still work. Hold 1 s to leave.</p></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -314,9 +314,10 @@ test('Home and Settings follow the lab: order of the cards, the legend, the Help
   assert.deepEqual(order(homeIds), [...order(homeIds)].sort((a, b) => a - b), 'connection, glasses, modules, then the module cards');
   const settings = html.slice(html.indexOf('<main id="page-settings"'), html.indexOf('</main>', html.indexOf('<main id="page-settings"')));
   const titles = [...settings.matchAll(/<h4[^>]*data-i18n="(\w+)"/g)].map(m => m[1]);
-  // Calendars (2026-12-02) follows AI Chat: it is AI Chat's calendar access.
-  assert.deepEqual(titles, ['appearanceTitle', 'readerSettingsTitle', 'glassesPreviewTitle', 'moduleAi', 'calTitle', 'mailAccountsTitle',
-    'messagingNetworksTitle', 'moduleReader', 'langLabel', 'helpTitle']);
+  // Calendars (2026-12-02) follows AI Chat: it is AI Chat's calendar access. Bluetooth keyboard (2026-12-02) is a
+  // phone choice, after the two about the glasses' display and before the modules.
+  assert.deepEqual(titles, ['appearanceTitle', 'readerSettingsTitle', 'glassesPreviewTitle', 'keyboardTitle', 'moduleAi', 'calTitle',
+    'mailAccountsTitle', 'messagingNetworksTitle', 'moduleReader', 'langLabel', 'helpTitle']);
   const en = i18n.dictionaryFor('en');
   assert.deepEqual([en.readerSettingsTitle, en.mailAccountsTitle, en.messagingNetworksTitle, en.helpTitle],
     ['Glasses display', 'Email accounts', 'Messaging networks', 'Help']);
