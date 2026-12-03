@@ -90,8 +90,9 @@ Updated 2026-12-03 UTC from the newest worklog entries:
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
   npm run bridge:restart or Eugene's desktop shortcut (each restart still needs his approval).
-- Worker running: scene-preview (ctx_4d067659794d, Codex: scene thumbnails in Settings > Glasses preview,
-  replaceable scene images). 1.0.165's bridge part is live (restarted 2026-12-03); Gemini stays refused by Google for the
+- Workers running: scene-preview (ctx_4d067659794d, Codex: scene thumbnails in Settings > Glasses preview,
+  replaceable scene images) and website-10165 (ctx_b8f116e933b4, Cursor: site to 1.0.165, Calendar in the
+  privacy page). Gemini CLI 0.72.0 installed; waiting on Eugene's sign-in for a test. 1.0.165's bridge part is live (restarted 2026-12-03); Gemini stays refused by Google for the
   proxy's Canadian exit (Eugene's call; OpenRouter's Gemini models work). Eugene's checks passed for 1.0.162-1.0.164
   (keyboard reconnect, typing from Settings, reply box, '/', refresh, Reader swipe + Undo). 1.0.163's bridge part
   ('/' picker) is live (restarted 2026-12-03); waits on Eugene's phone test. 1.0.161's

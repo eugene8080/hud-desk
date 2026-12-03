@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC Eugene: "yes install gemini cli and update the website", with a news link that Google's FAQ added Hong
+Kong and Macau as supported regions for Google Antigravity on 2026-12-03 (direct access, no VPN); and on the scene
+images: "the images are just for the even app, not for the G2, not sure why you are quote the G2's pixels?" (right:
+they are only the phone page's background; the 2:1 shape comes from the preview box, the size from the phone: the
+box is about 344 CSS px wide, about 1,000-1,200 device px; spec now 1200x600, sent to worker scene-preview as
+msg_7aa450fb5988). Gemini CLI installed globally on the bridge PC (npm @google/gemini-cli, 0.72.0). Worker
+website-10165 started (ctx_b8f116e933b4, Cursor): site/index.html to 1.0.165 (calendar, search, keyboard, phone
+redesign, swipe delete, sorts, send to a chat, IMAP), phone pictures of the new design, and Google Calendar in
+site/privacy.html and store/privacy-and-terms.md (neither mentioned it), README version lines. NOT done: Eugene's
+Gemini CLI sign-in (a real terminal: the first-run sign-in menu is interactive), then one 'Reply with OK' direct
+and one through the proxy; the website build (worker).
+
 2026-12-03 UTC Eugene's phone and G2 checks: "yes one tap on the screen does bring it back" (1.0.162 reconnect);
 "typing from settings works now, r, c, a, f works from settings too", "pressing the message box bring up reply menu on
 G2", "slash commands work", "coding refresh buttom moved correctly" (1.0.163); "reader: swipe to delete and undo works"
