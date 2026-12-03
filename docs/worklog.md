@@ -29,7 +29,11 @@ origin and requires it once in each page's <head>; docs/website.md 'Visit counte
 NOT done: store/HUD-Desk-Privacy-and-Terms.pdf not regenerated (reference only; the new section is about the
 website, not the app). Even Hub: no counts available to us. Checks: tests/site.test.mjs 19/19; npm test 963 pass, 0 fail, 2
 skipped on the second run (the first failed once in tests/restart-bridge.test.mjs: its random port 60830 was held by an
-unrelated node.exe).
+unrelated node.exe). Pushed d369401; Pages run 47149845244 succeeded; live index and privacy.html carry the tag. Live
+check in the extension browser (exit IP 50.64.106.129 = route.json): count.js 200; POST
+quietsignalapp.goatcounter.com/count 200 for /hud-desk/privacy.html and for /hud-desk/?ref=claude-test (q=?ref=claude-test).
+These two test visits (plus one index load before network capture) are in Eugene's dashboard; 'claude-test' is a test
+source, not real traffic.
 
 2026-12-03 UTC Eugene's checks: "I tested anti gravity and tested the calendar fetch it works" (1.0.169 Antigravity
 engine with Calendar); "swipe and dark works" (1.0.170); "there is a yes no screen when I tried to delete articles on
