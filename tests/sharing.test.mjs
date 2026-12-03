@@ -5,7 +5,7 @@
 // export folder lives in a temporary sandbox next to the checkout (the OS temp folder is inside AppData,
 // which the folder checks refuse); the phone page is the real app/index.html in linkedom with stub
 // navigator and deps. Nothing is sent anywhere.
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { existsSync, readFileSync } from 'node:fs';
@@ -30,9 +30,17 @@ const transpile = name => ts.transpileModule(readFileSync(new URL(`../app/src/${
 const load = (name, context = {}) => { const exports = {}; vm.runInNewContext(transpile(name), { exports, ...context }); return exports; };
 
 // A sandbox beside the checkout: outside AppData, the profile root and the repo, as a real folder would be.
+// Removed twice (2026-12-03: 57 'hud-export-test-*' folders had piled up beside the checkout). A test's own
+// t.after hooks run in the order they were added, so the sandbox's removal ran before the Reader's close(),
+// and close() saved library/index.json into the folder again. The file-level after() below runs once every
+// test and its hooks are done and removes whatever came back.
+const sandboxes = new Set();
+const removeSandbox = root => rm(root, { recursive: true, force: true, maxRetries: 5 });
+after(() => Promise.all([...sandboxes].map(removeSandbox)));
 async function sandbox(t) {
   const root = await mkdtemp(join(await realpath(dirname(resolve('.'))), 'hud-export-test-'));
-  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5 }));
+  sandboxes.add(root);
+  t.after(() => removeSandbox(root));
   return root;
 }
 async function readerIn(t, root, options = {}) {

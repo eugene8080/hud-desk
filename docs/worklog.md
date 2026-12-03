@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC Eugene: "please clean up all these hub-export test folders" (D:\dev\hud-export-test-*). 57 folders
+(created 2026-12-01 23:46 to 2026-12-03 05:30 local), each holding only library/index.json (269 bytes, the test
+document 'A note to share.'). Cause: tests/sharing.test.mjs sandbox() made its folder beside the checkout (outside
+AppData, as the export-folder checks require) and registered its removal with t.after before readerIn() registered
+reader.close(); node:test runs a test's after hooks in the order added, so the folder was removed first and close()
+then flushed library/index.json into it again, on every npm test run. Fix: sandboxes are also removed in a file-level
+after() once every test and hook is done (the per-test removal stays). Checked: the sharing tests pass (27) and add no
+folder. The 57 folders went to the Recycle Bin (none held anything else). tests/reader-folder-settings.test.mjs makes
+'hud-reader-folders-' folders the same way; none were left over.
+
 2026-12-03 UTC beta 1.0.170: worker strip-swipe (418acb6, Codex GPT-6.2-Sol; merged 159ee84 with conflicts in
 CLAUDE.md, main's side kept, TODOS.md and docs/worklog.md, both kept; ctx_6d971881c2cf). Eugene: "on each of the
 preview images, on coding/email, messaging, reader, ai chat. i want to be able to swipe left right to page up and
