@@ -40,10 +40,12 @@ Post the Mac setup as new and not yet tested on a real Mac until someone runs it
 
 ## 1. r/EvenRealities
 
-### Draft 2026-12-03 (Eugene's link post: flair EvenHub/AppDev, link https://eugene8080.github.io/hud-desk/)
+### Draft 2026-12-03 (Eugene's link post: flair EvenHub/AppDev, link https://eugene8080.github.io/hud-desk/?ref=reddit)
 
 Post after Even Hub approves 1.0.171: until then the public build is 1.0.145, without Calendar, Ctrl+F search,
 Antigravity, the phone redesign and Send to a chat. Images, if any: store/screenshots/ only (fictional data).
+Link with `?ref=reddit` so the website's GoatCounter shows Reddit as the source (docs/website.md, 'Visit
+counter'); no link shorteners (Reddit's spam filter removes them).
 
 **Title options:**
 - HUD Desk: your coding agents, email, chats, articles and AI chat on the G2 (free, open source)

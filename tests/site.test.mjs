@@ -1,12 +1,13 @@
 // Checks for the static website in site/ (deployed to GitHub Pages by .github/workflows/pages.yml):
-// both pages exist, every local link, image and font resolves, nothing loads from another origin,
-// the privacy page carries store/privacy-and-terms.md, and no private data is in the files.
+// both pages exist, every local link, image and font resolves, nothing loads from another origin except
+// the GoatCounter visit counter, the privacy page carries store/privacy-and-terms.md, and no private data is
+// in the files.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { renderMarkdown, renderPrivacyPage, SOURCE } from '../scripts/build-site-privacy.mjs';
+import { COUNTER, COUNTER_SRC, renderMarkdown, renderPrivacyPage, SOURCE } from '../scripts/build-site-privacy.mjs';
 
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const site = join(repo, 'site');
@@ -96,17 +97,34 @@ test('the stylesheet\'s font and every url() in it resolve', () => {
   assert.match(read(join(site, 'fonts', 'DEPARTURE-MONO-OFL.txt')), /SIL OPEN FONT LICENSE Version 1\.1/);
 });
 
-test('the website loads nothing from another origin', () => {
+test('the website loads nothing from another origin except the visit counter', () => {
   for (const page of pages()) {
     for (const ref of references(read(page))) {
       // Links the visitor clicks may go anywhere; anything the browser fetches by itself must not.
       if (ref.tag === 'a') continue;
+      // The one exception (Eugene, 2026-12-03): GoatCounter's script, exactly the COUNTER tag. Another
+      // script, attribute order or endpoint from that host still fails here.
+      // ref.element is the opening tag, so the comparison covers every attribute.
+      if (ref.tag === 'script' && `${ref.element}</script>` === COUNTER) continue;
       assert(!isExternal(ref.value) && !ref.value.startsWith('//'),
         `${relative(repo, page)}: <${ref.tag} ${ref.attr}="${ref.value}"> is served from site/`);
     }
   }
   const script = read(join(site, 'site.js'));
   assert(!/\bfetch\(|XMLHttpRequest|sendBeacon|https?:\/\//.test(script), 'site.js makes no network calls');
+});
+
+test('both pages count visits with the one counter tag in <head>, and the policy discloses it', () => {
+  assert(COUNTER.includes(`src="${COUNTER_SRC}"`) && COUNTER.includes('data-goatcounter="https://quietsignalapp.goatcounter.com/count"'));
+  for (const page of pages()) {
+    const html = read(page);
+    const where = relative(repo, page);
+    assert.equal(html.split(COUNTER).length - 1, 1, `${where}: the counter tag once`);
+    assert(html.indexOf(COUNTER) < html.indexOf('</head>'), `${where}: the counter is in <head>`);
+  }
+  // The visitor must be told: the policy's own section, and the data section of the index page.
+  assert.match(read(join(repo, SOURCE)), /^### This website\n.*GoatCounter.*no cookies/m);
+  assert.match(read(join(site, 'index.html')), /This website counts visits with GoatCounter, without cookies\./);
 });
 
 test('every image has alt text and its real width and height', () => {

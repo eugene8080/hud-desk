@@ -52,8 +52,26 @@ hero stacks under the headline and shows each capture at 2x (1152 CSS px) with `
 pixelated` when the viewport is at least 1226 px wide; between that and phone width it stays at 1x
 (never a fractional scale on desktop); at 640 px and below the capture uses the full content width.
 
-The site loads nothing from another origin: no web fonts, analytics, trackers or CDNs
-(`tests/site.test.mjs` checks every `src` and `href` the browser fetches by itself).
+The site loads nothing from another origin except the GoatCounter visit counter: no web fonts, trackers
+or CDNs (`tests/site.test.mjs` checks every `src` and `href` the browser fetches by itself, and allows only
+the exact counter tag).
+
+## Visit counter
+
+Eugene, 2026-12-03: "can [I] track traffic from my reddit post". GitHub Pages has no visitor statistics,
+so both pages carry GoatCounter's tag in `<head>` (`COUNTER` in `scripts/build-site-privacy.mjs`; the
+same line in `site/index.html`). Account `quietsignalapp` (Eugene's; dashboard
+`https://quietsignalapp.goatcounter.com`, his sign-in). No cookies, no stored IP address; disclosed in the
+policy's 'This website' section and the 'What leaves your PC' section of the index page.
+
+- Links in posts carry `?ref=<source>` (for example `https://eugene8080.github.io/hud-desk/?ref=reddit`):
+  GoatCounter shows it as the source. The Reddit phone app often sends no referrer, so without it those
+  visits show as unknown.
+- count.js skips localhost, so local previews are not counted. To stop counting your own browser, open the
+  site once with `#toggle-goatcounter` at the end of the address (GoatCounter's own switch, kept in that
+  browser's local storage).
+- The GitHub repo's own traffic (Insights > Traffic, 14 days) is separate:
+  `gh api repos/eugene8080/hud-desk/traffic/views` and `.../traffic/popular/referrers`.
 
 ## Phone pictures
 

@@ -16,6 +16,21 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC website visit counter: Eugene asked "can [I] track traffic from my reddit post to [the website] or to
+my even hub page". Facts checked first: GitHub repo traffic (14 days) had 19 views / 8 visitors, referrers github.com 1
+and reddit.com 1; release downloads v1.0.145 .ehpk 2; GitHub Pages has no visitor statistics; the evenhub CLI
+(`ls --json`) returns only name, status and versions, no install or view counts. Eugene created GoatCounter account
+`quietsignalapp` and sent its tag. Added: the tag in <head> of site/index.html and (through COUNTER in
+scripts/build-site-privacy.mjs) site/privacy.html; the policy section 'This website' in store/privacy-and-terms.md
+(page, referrer, browser/system, screen size, language, country; no cookies, no kept IP; the app sends nothing);
+one sentence in the index page's 'What leaves your PC'; tests/site.test.mjs allows exactly that tag from another
+origin and requires it once in each page's <head>; docs/website.md 'Visit counter' (?ref=<source>,
+#toggle-goatcounter to stop counting one's own browser); the r/EvenRealities draft links with ?ref=reddit.
+NOT done: store/HUD-Desk-Privacy-and-Terms.pdf not regenerated (reference only; the new section is about the
+website, not the app). Even Hub: no counts available to us. Checks: tests/site.test.mjs 19/19; npm test 963 pass, 0 fail, 2
+skipped on the second run (the first failed once in tests/restart-bridge.test.mjs: its random port 60830 was held by an
+unrelated node.exe).
+
 2026-12-03 UTC Eugene's checks: "I tested anti gravity and tested the calendar fetch it works" (1.0.169 Antigravity
 engine with Calendar); "swipe and dark works" (1.0.170); "there is a yes no screen when I tried to delete articles on
 the G2" (1.0.164 Del). He is writing an r/EvenRealities post (flair EvenHub/AppDev, link to the website); a new draft

@@ -14,6 +14,12 @@ export const SOURCE = 'store/privacy-and-terms.md';
 export const TARGET = 'site/privacy.html';
 // The repository's issue forms (bug report, feature request), as linked from the site's footer.
 export const ISSUES = 'https://github.com/eugene8080/hud-desk/issues/new/choose';
+// The website's visit counter (Eugene, 2026-12-03: see which posts bring visitors). GoatCounter sets no
+// cookies and keeps no IP address; its count.js skips localhost, so local previews are not counted.
+// site/index.html carries the same tag; tests/site.test.mjs allows this one script from another origin.
+export const COUNTER_SRC = 'https://gc.zgo.at/count.js';
+export const COUNTER_ENDPOINT = 'https://quietsignalapp.goatcounter.com/count';
+export const COUNTER = `<script data-goatcounter="${COUNTER_ENDPOINT}" async src="${COUNTER_SRC}"></script>`;
 
 const root = new URL('../', import.meta.url);
 
@@ -106,6 +112,7 @@ export function renderPrivacyPage(markdown) {
   <meta name="theme-color" content="#000000">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
+  ${COUNTER}
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
