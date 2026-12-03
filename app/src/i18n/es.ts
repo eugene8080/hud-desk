@@ -110,6 +110,8 @@ export const es: Record<Key, string> = {
   aiQuotaBilling: "este modelo requiere activar la facturación",
   aiQuotaRetry: "reintentar en {0} s",
   aiAuthenticationFailed: "Falló la autenticación",
+  aiAntigravityAuto: "Auto",
+  aiAntigravitySignIn: "Ejecuta agy en el PC del puente e inicia sesión con tu cuenta personal de Google.",
   aiConfigFailed: "Configuración no válida",
   aiRequestRejected: "Solicitud rechazada",
   aiLocationUnsupported: "Google rechaza esta ubicación",

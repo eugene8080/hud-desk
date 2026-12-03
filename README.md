@@ -37,7 +37,7 @@ Run the one-command setup, then paste the pairing code into HUD Desk on your pho
 - Photos open on the glasses.
 
 **[AI Chat](docs/ai-chat.md)**
-- Start a standalone chat or ask about a Reader document, email thread or Messaging conversation. Choose local Ollama, Claude, Codex, Cursor, OpenRouter or Gemini, then use voice or type on the phone. Chat history stays on the bridge PC.
+- Start a standalone chat or ask about a Reader document, email thread or Messaging conversation. Choose local Ollama, Claude, Codex, Cursor, Antigravity (Gemini on your Google account), OpenRouter or Gemini (Google AI Studio key). Ask by voice or type on the phone. Chat history stays on the bridge PC.
 
 **Pictures**
 - AI Labels: the local AI reads every printed line of a chart, infographic or screenshot and HUD Desk draws it back in place in Scientifica 5x11, so titles, ticks and notes become readable. [How it works](docs/pictures.md)

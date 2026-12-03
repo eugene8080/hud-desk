@@ -108,6 +108,8 @@ export const en = {
   aiQuotaBilling: "billing needed for this model",
   aiQuotaRetry: "retry after {0} s",
   aiAuthenticationFailed: "Authentication failed",
+  aiAntigravityAuto: "Auto",
+  aiAntigravitySignIn: "Run agy on the bridge PC and sign in with your personal Google account.",
   aiConfigFailed: "Invalid engine config",
   aiRequestRejected: "Request rejected",
   aiLocationUnsupported: "Google refuses this location",

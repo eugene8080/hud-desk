@@ -18,7 +18,7 @@ const idPath = id => '/api/ai/chats/' + id;
 const listPath = item => '/api/ai/chats?' + new URLSearchParams({ item: JSON.stringify(item) });
 const testKey = 'fixture-key-must-stay-local';
 const models = { local: 'fixture-local:32k', claude: 'opus', codex: 'fixture-codex', cursor: 'fixture-cursor',
-  openrouter: 'fixture/model', gemini: 'gemini-fixture' };
+  antigravity: 'auto', openrouter: 'fixture/model', gemini: 'gemini-fixture' };
 const text = 'Fixture question';
 const commands = Object.fromEntries(['claude', 'codex', 'cursor'].map(id => [id, { file: id + '-stub' }]));
 const date = Date.parse('2026-11-30T14:20:00Z');
@@ -42,7 +42,7 @@ test('AI route gate, key storage and masking, and engine capability order', asyn
   const saved = await post('/api/ai/settings', { models, openRouterKey: testKey, geminiKey: testKey });
   assert.deepEqual(saved.data.keySources, { openrouter: 'phone', gemini: 'phone', local: null });
   assert.deepEqual(saved.data.engines.map(({ id, model, available }) => [id, model, available]),
-    ENGINE_IDS.map(id => [id, models[id], true]));
+    ENGINE_IDS.map(id => [id, models[id], id !== 'antigravity']));
   assert.equal(await readFile(join(dir, 'openrouter-key'), 'utf8'), testKey);
   assert.doesNotMatch(await readFile(join(dir, 'settings.json'), 'utf8'), new RegExp(testKey));
   assert.doesNotMatch(JSON.stringify([saved, await get('/api/ai/settings'), await get('/api/capabilities'), logs]), new RegExp(testKey));
@@ -686,7 +686,8 @@ test('each cloud engine is stateless, uses the configured or inherited proxy and
   await writeFile(claudeSettingsFile, JSON.stringify({ env: { HTTPS_PROXY: proxy } }));
   let reachable = true;
   const runs = [], routed = [], google = [], checked = [];
-  const engines = createAiEngines({ commands, home: dir, transport: async () => reply({ models: [] }),
+  const engines = createAiEngines({ commands: { ...commands, antigravity: { file: 'antigravity-stub' } },
+    home: dir, transport: async () => reply({ models: [] }),
     proxyOptions: { claudeSettingsFile, routeFile: null, reachable: async value => { checked.push(value); return reachable; } },
     run: async (command, config) => {
       const { args, file } = command;
@@ -699,6 +700,7 @@ test('each cloud engine is stateless, uses the configured or inherited proxy and
         cursorHook = await readFile(join(dir, 'hud-web-hook.cjs'), 'utf8');
       }
       runs.push({ args, file, config, cursorConfig, cursorProject, cursorHook });
+      if (file === 'antigravity-stub') return JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: 'Antigravity answer' } });
       return args.at(-1) === '--list-models' ? 'Available models\n\nauto - Auto\nfoo - Foo\n\nTip: see help' : 'Stub answer';
     },
     router: async request => { routed.push(request); return 'OpenRouter answer'; },
@@ -712,13 +714,13 @@ test('each cloud engine is stateless, uses the configured or inherited proxy and
   const cloud = ENGINE_IDS.slice(1);
   for (const id of cloud) assert.match(await ask(id), /answer/i);
   assert.deepEqual(await engines.refreshCursorModels(), ['auto', 'foo']);
-  assert.equal(checked.length, 6);
+  assert.equal(checked.length, 7);
   for (const { config } of runs) {
     assert.equal(config.env.HTTPS_PROXY, proxy);
     assert.equal(config.env.HTTP_PROXY, proxy);
     assert.equal(config.env.ALL_PROXY, proxy);
   }
-  const [claude, codex, cursor] = runs;
+  const [claude, codex, cursor, antigravity] = runs;
   assert.deepEqual(claude.args.slice(0, 11), ['-p', '--safe-mode', '--tools', 'WebSearch,WebFetch',
     '--allowedTools', 'WebSearch,WebFetch', '--permission-mode', 'dontAsk', '--strict-mcp-config',
     '--no-session-persistence', '--output-format']);
@@ -734,8 +736,9 @@ test('each cloud engine is stateless, uses the configured or inherited proxy and
     assert.equal(checked.status, 0);
     assert.equal(JSON.parse(checked.stdout).permission, tool.startsWith('Web') ? 'allow' : 'deny');
   }
-  for (const run of [claude, codex, cursor]) {
-    const supplied = JSON.parse(run.file === 'cursor-stub' ? run.args.at(-1) : run.config.input);
+  for (const run of [claude, codex, cursor, antigravity]) {
+    const input = run === antigravity ? JSON.parse(run.config.input).message.content : run.config.input || run.args.at(-1);
+    const supplied = JSON.parse(input);
     assert.match(supplied[0].content, /main source.*search the public web.*cite.*Do not run commands/);
     assert.match(supplied[1].content, /Full source/);
     assert.deepEqual(supplied.slice(2), history);
@@ -756,7 +759,7 @@ test('each cloud engine is stateless, uses the configured or inherited proxy and
   for (const id of cloud) await assert.rejects(ask(id), { code: 'proxy unavailable' });
   await assert.rejects(engines.refreshCursorModels(), { code: 'proxy unavailable' });
   await assert.rejects(engines.refreshGeminiModels(testKey), { code: 'proxy unavailable' });
-  assert.equal(runs.length, 4);
+  assert.equal(runs.length, 5);
   assert.equal(routed.length, 1);
   assert.equal(google.length, 1);
   reachable = true;

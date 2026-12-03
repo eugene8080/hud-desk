@@ -110,6 +110,8 @@ export const fr: Record<Key, string> = {
   aiQuotaBilling: "facturation requise pour ce modèle",
   aiQuotaRetry: "réessayer dans {0} s",
   aiAuthenticationFailed: "Échec de l’authentification",
+  aiAntigravityAuto: "Auto",
+  aiAntigravitySignIn: "Lancez agy sur le PC du pont et connectez-vous avec votre compte Google personnel.",
   aiConfigFailed: "Configuration invalide",
   aiRequestRejected: "Requête refusée",
   aiLocationUnsupported: "Google refuse cet emplacement",

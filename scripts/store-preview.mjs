@@ -299,6 +299,8 @@ const aiEngines = [
   { id: 'claude', model: 'sonnet', models: ['sonnet', 'opus', 'haiku'], available: true, web: true, webEnabled: true },
   { id: 'codex', model: 'auto', models: [], available: true, web: true, webEnabled: true },
   { id: 'cursor', model: 'auto', models: [], available: true, web: true, webEnabled: true },
+  { id: 'antigravity', model: 'auto', models: ['auto', 'gemini-4-hydrogen-high', 'gemini-4-hydrogen-xhigh', 'gemini-4-hydrogen-medium', 'gemini-4-hydrogen-low'],
+    available: true, web: true, webEnabled: true },
   { id: 'openrouter', model: 'deepseek/deepseek-chat', models: [], available: true, web: true, webEnabled: false },
   { id: 'gemini', model: 'gemini-flash-lite-latest', models: ['gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-pro-latest'], available: true, web: true, webEnabled: true },
 ];

@@ -16,6 +16,27 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC Antigravity follow-up. The CLI uses the OS keyring from a fresh temporary home. The bridge
+copies no login files and bases availability on the CLI model catalog. Chat sends one NDJSON user
+message on stdin and takes the final result event, with the same 96,000-byte UTF-8 prompt budget as Codex.
+Live agy 1.5.23 through the AI route: empty-home reply SUCCESS in 6.8 s, catalog available in 3.3 s,
+60,788-character fixture SUCCESS in 6.8 s, parent-write probe SUCCESS in 8.9 s with no file created,
+and web search SUCCESS in 38.3 s with the search tool observed. Fixture tests cover no copied credentials,
+long stdin, terminal errors, and missing results. TypeScript, app build and npm test (958 passed, 3 skipped)
+passed. Deployment, beta,
+bridge restart, main push and hardware checks remain open.
+
+2026-12-03 UTC Antigravity AI Chat engine (worker antigravity-engine). The bridge finds the signed-in CLI,
+loads its model catalog through the AI route and defaults to Auto. Print turns use a fresh workspace, isolated
+CLI home, sandbox, strict permissions and a hook that allows Google Search only when enabled. Calendar remains
+prompt data. JSON uses one prompt argument, capped at 12,000 UTF-16 code units for Windows argument escaping.
+Live agy 1.5.23 through the AI route: catalog available in 3.9 s, reply SUCCESS 6.7 s, parent-write probe SUCCESS
+16.6 s with no file created, fixture calendar SUCCESS 40.9 s, web search SUCCESS 35.1 s. Fake CLI fixtures cover
+JSON success/error, authentication, quota and rate limits, timeout, soft denial, tool permissions and oversized
+input. TypeScript and app build passed. npm test passed (958 passed, 3 skipped). Official simulator renders
+use demo data in .local/antigravity-engine/phone-ai-chat.png and .local/antigravity-engine/glasses-engine-list.png.
+Deployment, beta, bridge restart, main push and hardware checks were outside this worker's scope.
+
 2026-12-03 UTC worker antigravity-engine first report (53ef286, Codex GPT-6.2-Sol; ctx_e48a50506a67): engine
 'antigravity' in bridge/ai-engines.mjs: per turn a private temp root with its own home and an empty workspace;
 --settings agentMode plan, toolPermission strict, deny command/read_file/write_file/mcp/read_url/execute_url; a

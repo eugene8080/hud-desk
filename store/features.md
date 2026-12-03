@@ -238,10 +238,10 @@ Rule for every agent: each beta release updates this file in the release commit:
 - Press Del on a chat row or in an open chat for the Yes/No confirmation. On the phone's Recent
   chats card, swipe left to delete with the same five-second Undo as Reader. If the chat is open
   on the glasses when deletion succeeds, the glasses go back to the AI Chat list.
-- Engines picked per chat on the glasses, local first: Local (Ollama), Claude, Codex, Cursor (their CLI
-  logins on the PC), Gemini and OpenRouter (the user's API key, entered on the phone or in a key file
+- Engines picked per chat on the glasses, local first: Local (Ollama), Claude, Codex, Cursor and
+  Antigravity (Gemini through a personal Google login), then OpenRouter and Gemini (the user's API key, entered on the phone or in a key file
   on the PC); models preset on the phone's AI chat card. Since 1.0.136: read-only web search and fetch
-  (Claude WebSearch/WebFetch, Codex live web search, Gemini Google Search, Cursor web, OpenRouter web
+  (Claude WebSearch/WebFetch, Codex live web search, Gemini Google Search, Antigravity Google Search, Cursor web, OpenRouter web
   plugin at extra cost, Local via Ollama's hosted web search with an Ollama API key); no shell, files or
   sending. A new chat uses general instructions; a chat about an item uses its text as the main source.
   A failed turn shows the engine and the reason ('AI chat failed'). Codex defaults to 'auto'. Stored
@@ -252,7 +252,8 @@ Rule for every agent: each beta release updates this file in the release commit:
   Every engine's model is a dropdown on the phone with 'Other…' for any id (1.0.139): Claude aliases,
   Codex 'auto' plus its local cache (models the account rejected are marked), Cursor's loaded list,
   OpenRouter's recommended chat models checked against its public catalog with prices and a search
-  (cached a day, through the proxy), Ollama's and Gemini's lists.
+  (cached a day, through the proxy), Ollama's and Gemini's lists. Antigravity starts with Auto and shows
+  the signed-in account's available models.
   A Web search switch per engine on the phone (1.0.140, on by default). When Gemini or OpenRouter
   refuses the web search part for quota or credits, the turn is retried once without it and the
   answer says so ('no web: search quota used up'); 'quota used up (plan or billing)' and 'model busy'

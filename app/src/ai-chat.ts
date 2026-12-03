@@ -4,7 +4,8 @@ import { intlLocale, t, type Key } from './i18n';
 import type { SessionColumns } from './session-list';
 import { calendarMark, eventRefusedLine, eventTranscriptLine } from './ai-calendar';
 
-const names = { local: 'Ollama', claude: 'Claude', codex: 'Codex', cursor: 'Cursor', openrouter: 'OpenRouter', gemini: 'Gemini' };
+const names = { local: 'Ollama', claude: 'Claude', codex: 'Codex', cursor: 'Cursor', antigravity: 'Antigravity',
+  openrouter: 'OpenRouter', gemini: 'Gemini' };
 export const aiEngineName = (id: AiEngineId) => names[id];
 const aiTime = (stamp: number) => new Intl.DateTimeFormat(intlLocale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(stamp);
 export const aiTitle = (chat: AiSummary) => chat.title.replace(/\s+/g, ' ').trim() || t('aiNew');
@@ -53,7 +54,9 @@ const quotaScopes: Record<NonNullable<AiQuota['scope']>, Key> = {
 };
 export function aiTurnFailure(chat: AiDetail) {
   if (!chat.error) return '';
-  const reason = `${aiEngineName(chat.engine)}: ${aiError(chat.error)}`;
+  const message = chat.engine === 'antigravity' && chat.error === 'authentication failed'
+    ? `${aiError(chat.error)}. ${t('aiAntigravitySignIn')}` : aiError(chat.error);
+  const reason = `${aiEngineName(chat.engine)}: ${message}`;
   const quota = chat.quota;
   if (!quota) return reason;
   const scope = quota.scope && t(quotaScopes[quota.scope]);
