@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC Google project move, steps 1-2 done. Step 1 (Eugene): Google Calendar API enabled in project hud-desk
+(his screenshot: API/Service Details, Status Enabled). Step 2 (coordinator): read-only check first (booleans only):
+both Gmail tokens (work, personal) carry no oauthClient and no oauthClientSource, so they refresh with the configured
+client file (mail.oauthClientFile, project hermes-agent); no calendar tokens yet; the shared client file
+.local/google-oauth-client.json is not present (mail:connect downloads it from the google-client release). Backed up
+bridge/config.local.json, .local/mail/work.json and personal.json to .local/backup/2026-12-03-google-project-move/,
+then removed mail.oauthClientFile from bridge/config.local.json (gitignored). With no client in the token and none
+configured, scripts/mail-auth.mjs uses the shared HUD Desk client (useSharedClient). The running bridge keeps the
+client it loaded at start; a restart before both reconnects would stop mail for an account not yet reconnected.
+Rollback: copy the three files back. NOT done: steps 3-4 (Eugene: npm run mail:connect -- --account personal, then
+work; npm run calendar:connect -- --account personal, then work). If Google blocks the work account (Workspace app
+access control), the fallback is a per-account oauthClientFile for work only, pointing at the old client file.
+
 2026-12-03 UTC added to worker keys-follow-glasses (msg_c3e5325f9e87). Eugene: "on the G2, you have to press "r" to
 reply. in the phone app, the reply box is always there. therefore you might be typing in the message box on the phone
 but not see anything on the G2 ... 2) click on the existing message box on the phone opens the reply page on the G2.
