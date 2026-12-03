@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-03 UTC added to worker keys-follow-glasses (msg_c3e5325f9e87). Eugene: "on the G2, you have to press "r" to
+reply. in the phone app, the reply box is always there. therefore you might be typing in the message box on the phone
+but not see anything on the G2 ... 2) click on the existing message box on the phone opens the reply page on the G2.
+Either way, i want the user to be able to see the message being typed into the G2 and the phone app at the same
+time." Coordinator's ruling: his option 2. Coding, Messaging and AI Chat: the phone reply box taking the focus opens
+the glasses' reply page for the box's item with its text; every change redraws the glasses (one draft, two views, as
+Email's compose); Esc or an empty blur closes it, a draft with text is kept; send stays review-then-send; Email keeps
+its own compose path, shared code. NOT done: the build (worker).
+
 2026-12-03 UTC Eugene: "Sort: Recent/Agent activity - this toggle doesn't seem to do anything? maybe it's just the
 state of my coding agents happen to be the same for both toggles?" Read-only check of the live GET /api/threads
 (counts only): capabilities.codingSort recent + activity; 52 sessions, needsYouAt on none, finishedAt on 2 (both within
