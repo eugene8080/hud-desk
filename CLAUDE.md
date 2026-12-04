@@ -87,6 +87,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-04 UTC from the newest worklog entries:
+- Extra dimming grid (worker dimming-grid, 2026-12-04): all 15 choices fit on one page, and every module
+  list offers Extra dimming beside Font. The reader and module lists share the saved level. Coordinator
+  release and G2/phone checks are open.
 - Extra dimming (worker extra-dimming, 2026-12-04): nine languages, Off through 14, larger numbers dim the
   app's text further. Existing `reader-ink` values carry over. Coordinator release and G2/phone checks are open.
 - Notice + Coding list (worker notice-threads, Cursor; finished by the coordinator after Cursor service errors;
