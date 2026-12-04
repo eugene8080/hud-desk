@@ -80,10 +80,12 @@ const row = (handle, fields) => ({ handle, title: `Session ${handle}`, agent: 'c
 
 test('off (the default): the three routes answer 404, no key, no state, no capability', async t => {
   assert.equal(readJson('bridge/config.json').widget.enabled, false, 'the tracked default stays off');
+  assert.equal(readJson('bridge/config.json').widget.notifyWithoutSn, false);
   for (const value of [undefined, null, {}, { enabled: 'true' }, { enabled: 1 }, []]) assert.equal(readWidgetConfig(value), null);
-  assert.deepEqual(readWidgetConfig({ enabled: true }), { queueSize: 50, expiryMinutes: 120, calendarMinutes: 10 });
-  assert.deepEqual(readWidgetConfig({ enabled: true, queueSize: 0, expiryMinutes: 'x', calendarMinutes: 0 }),
-    { queueSize: 50, expiryMinutes: 120, calendarMinutes: 0 });
+  assert.deepEqual(readWidgetConfig({ enabled: true }),
+    { notifyWithoutSn: false, queueSize: 50, expiryMinutes: 120, calendarMinutes: 10 });
+  assert.deepEqual(readWidgetConfig({ enabled: true, notifyWithoutSn: 'true', queueSize: 0, expiryMinutes: 'x', calendarMinutes: 0 }),
+    { notifyWithoutSn: false, queueSize: 50, expiryMinutes: 120, calendarMinutes: 0 });
   const b = await bridge(t, { enabled: false });
   assert.equal((await b.data('A'.repeat(32))).status, 404);
   assert.equal((await b.notify([])).status, 404);
@@ -239,6 +241,43 @@ test('glasses binding: a data request with a valid key binds the SN (hash only, 
   assert.ok(readFileSync(join(blocked.state, 'devices.json'), 'utf8').includes(snHash(SN)), 'bound on the retry');
 });
 
+test('widget diagnostics: sorted EvenHub header names, package version and invalid SN length on both routes', async t => {
+  const b = await bridge(t);
+  const key = await b.key();
+  const invalidSn = 'invalid serial';
+  const headers = {
+    'X-EvenHub-Zeta': 'ignored-zeta-value',
+    'X-EvenHub-Plugin-Version': '1.0.173',
+    'X-EvenHub-Device-SN': invalidSn,
+    'X-EvenHub-Alpha': 'ignored-alpha-value',
+    'X-Other': 'ignored-other-value',
+  };
+  assert.equal((await b.call('GET', `/api/widget?key=${key}&unused=ignored-query-value`, { headers })).status, 200);
+  assert.deepEqual((await b.call('POST', '/api/notify', { headers, body: { receivedIds: [] } })).json,
+    { notification: { available: false } });
+  const suffix = `headers=x-evenhub-alpha,x-evenhub-device-sn,x-evenhub-plugin-version,x-evenhub-zeta version=1.0.173 sn invalid len=${invalidSn.length} 0ms`;
+  assert.deepEqual(b.logs.slice(-2), [
+    `[widget] GET /api/widget 200 ${suffix}`,
+    `[widget] POST /api/notify 200 no sn ${suffix}`,
+  ]);
+  await b.call('POST', '/api/notify', {
+    headers: { 'X-EvenHub-Plugin-Version': 'ignored-malformed-version' },
+    body: { receivedIds: [] },
+  });
+  assert.equal(b.logs.at(-1), '[widget] POST /api/notify 200 no sn headers=x-evenhub-plugin-version 0ms');
+});
+
+test('glasses binding: surrounding whitespace does not change an alphanumeric serial', async t => {
+  const b = await bridge(t);
+  const serial = 'ExampleG200001';
+  const padded = `\xa0${serial}\xa0`; // Node can forward nonbreaking spaces without stripping them.
+  assert.equal((await b.data(await b.key(), { sn: padded })).status, 200);
+  const saved = JSON.parse(readFileSync(join(b.state, 'devices.json'), 'utf8'));
+  assert.deepEqual(saved.devices.map(device => device.sn), [snHash(serial)]);
+  assert.equal((await b.notify([], padded)).status, 200);
+  assert.match(b.logs.at(-1), new RegExp(`sn#${snHash(serial).slice(0, 8)} acked=0`));
+});
+
 test('notify: head without removal, acknowledgement, replays, unknown ids, stale and closed sessions, bad bodies', async t => {
   let rows = [row('term_old', { needsYouAt: T0 - 5_000 })];
   const b = await bridge(t, { sources: { threads: async () => rows } });
@@ -305,24 +344,75 @@ test('notify: head without removal, acknowledgement, replays, unknown ids, stale
   for (const line of b.logs) for (const title of titles) assert.ok(!line.includes(title), 'no title in a log line');
 });
 
-test('notify: events expire, and the queue is bounded (oldest dropped first)', async t => {
-  let rows = [];
-  const b = await bridge(t, { settings: { expiryMinutes: 1, queueSize: 3 }, sources: { threads: async () => rows } });
+test('notify without SN: the opt-in serves and deduplicates a queue while keeping other routes gated', async t => {
+  const meeting = { title: 'Design review', startAt: T0 + 5 * 60_000, endAt: T0 + 65 * 60_000 };
+  const sources = { calendar: { upcoming: async () => [meeting] } };
+  const off = await bridge(t, { sources });
+  const empty = { notification: { available: false } };
+  assert.deepEqual((await off.notify([], null)).json, empty);
+
+  const b = await bridge(t, { settings: { notifyWithoutSn: true }, sources });
+  assert.equal((await b.data('B'.repeat(32))).status, 401);
+  assert.equal((await b.call('POST', '/api/notify', { body: { receivedIds: [] }, host: 'other.example.test' })).status, 403);
+  assert.deepEqual((await b.notify([], OTHER_SN)).json, empty, 'unbound valid SN cannot use the fallback');
+  const head = (await b.notify([], null)).json.notification;
+  assert.equal(head.available, true);
+  assert.equal(head.title, meeting.title);
+  assert.deepEqual((await b.notify([], 'invalid serial')).json.notification, head, 'invalid and missing SN share the head');
+  assert.deepEqual((await b.notify([head.id], null)).json, empty);
+  assert.deepEqual((await b.notify([head.id], null)).json, empty, 'replayed acknowledgement is harmless');
+  assert.equal(existsSync(join(b.state, 'devices.json')), false);
+
+  // Calendar discovery tries the same stable id every poll. A newly bound recipient still cannot see it.
   await b.data(await b.key(), { sn: SN });
+  assert.deepEqual((await b.notify([], SN)).json, empty);
+});
+
+test('notify without SN: its first poll adds it to the all-recipient acknowledgement rule', async t => {
+  let rows = [];
+  const b = await bridge(t, { settings: { notifyWithoutSn: true }, sources: { threads: async () => rows } });
+  const key = await b.key();
+  const empty = { notification: { available: false } };
+  await b.data(key, { sn: SN });
+
+  b.clock.now = T0 + 10_000;
+  rows = [row('term_before', { needsYouAt: T0 + 5_000 })];
+  const before = (await b.notify([])).json.notification;
+  assert.equal(before.available, true);
+  assert.deepEqual((await b.notify([before.id])).json, empty);
+  assert.deepEqual((await b.notify([], null)).json, empty, 'the no-SN poller did not count before its first poll');
+
+  b.clock.now = T0 + 20_000;
+  rows.push(row('term_after', { needsYouAt: T0 + 15_000 }));
+  const after = (await b.notify([])).json.notification;
+  assert.equal(after.available, true);
+  assert.notEqual(after.id, before.id);
+  assert.deepEqual((await b.notify([after.id])).json, empty);
+  assert.deepEqual((await b.notify([], null)).json.notification, after, 'bound SN acknowledgement leaves the no-SN copy');
+  assert.deepEqual((await b.notify([after.id], null)).json, empty);
+  await b.data(key, { sn: OTHER_SN });
+  assert.deepEqual((await b.notify([], OTHER_SN)).json, empty, 'all recipients acknowledged and the event left the queue');
+});
+
+for (const notifyWithoutSn of [false, true]) test(`notify (notifyWithoutSn=${notifyWithoutSn}): events expire, and the queue is bounded`, async t => {
+  let rows = [];
+  const b = await bridge(t, { settings: { notifyWithoutSn, expiryMinutes: 1, queueSize: 3 }, sources: { threads: async () => rows } });
+  const sn = notifyWithoutSn ? null : SN;
+  if (sn) await b.data(await b.key(), { sn });
   b.clock.now = T0 + 10_000;
   rows = [row('term_x', { needsYouAt: T0 + 5_000 })];
-  assert.equal((await b.notify([])).json.notification.available, true);
+  assert.equal((await b.notify([], sn)).json.notification.available, true);
   b.clock.now = T0 + 10_000 + 60_000;
-  assert.deepEqual((await b.notify([])).json, { notification: { available: false } }, 'expired after a minute');
+  assert.deepEqual((await b.notify([], sn)).json, { notification: { available: false } }, 'expired after a minute');
 
   b.clock.now = T0 + 200_000;
   rows = Array.from({ length: 5 }, (_, i) => row(`term_${i}`, { title: `Task ${i}`, needsYouAt: T0 + 190_000 + i }));
-  const head = (await b.notify([])).json.notification;
+  const head = (await b.notify([], sn)).json.notification;
   assert.equal(head.title, 'Task 2', 'five new events, three kept: the two oldest went');
   const seen = [head.title];
   let next = head;
   for (let i = 0; i < 3; i++) {
-    next = (await b.notify([next.id])).json.notification;
+    next = (await b.notify([next.id], sn)).json.notification;
     if (next.available) seen.push(next.title);
   }
   assert.deepEqual(seen, ['Task 2', 'Task 3', 'Task 4']);

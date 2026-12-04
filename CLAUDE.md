@@ -94,7 +94,9 @@ Updated 2026-12-04 UTC from the newest worklog entries:
   (com.eugene8080.huddeskpersonal) with a Widget and notifications served by the bridge (TODOS.md 'Even
   platform'). Created on Even Hub 2026-12-04: build 1.0.173 on its own beta channel (tester: Eugene, invited). widget.enabled
   is true in Eugene's config.local.json; live since the 2026-12-04 restart. The Widget works on his phone;
-  notifications blocked (the Even app sends no SN): worker notify-without-sn (Codex) running. Pack it with
+  notify polls arrived without a valid SN. The worker added header diagnostics and an opt-in
+  `widget.notifyWithoutSn` queue recipient (default false). Live verification needs local opt-in and an
+  approved bridge restart. Pack it with
   `npm run personal:pack` (origin from .local/personal.json); upload with evenhub upload --package-id
   com.eugene8080.huddeskpersonal when the personal build should follow a beta. 1.0.172 (glasses status,
   missed-release reset, page-rejection reasons) waits on Eugene's G2 check. Website hero readable (published 2026-12-03). Website counts visits with GoatCounter

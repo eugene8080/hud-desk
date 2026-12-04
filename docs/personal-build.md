@@ -37,7 +37,7 @@ The template is outside `app/public`, so the store build (`app/dist`) never has 
    ```
 
    Optional keys: `queueSize` (default 50 notifications), `expiryMinutes` (default 120), `calendarMinutes`
-   (default 10; 0 = no calendar notifications).
+   (default 10; 0 = no calendar notifications), and `notifyWithoutSn` (default false, see Notifications).
 2. Restart the bridge (`npm run bridge:restart`). Each restart needs Eugene's approval.
 3. Open the phone page of HUD Desk Personal once. It reads `capabilities.widget`, gets the key from
    `GET /api/widget/key` and stores it. The diagnostics line says "Dashboard widget: key saved on this phone".
@@ -130,14 +130,18 @@ events   Expanded          Fri 09:00 Team call             the next 3 timed even
 
 ## Notifications
 
-The Even app sends `POST /api/notify` every 60 seconds with `{ "receivedIds": [...] }` and the glasses serial in
-`X-EvenHub-Device-SN`.
+The Even app sends `POST /api/notify` every 60 seconds with `{ "receivedIds": [...] }`. Even documents a glasses
+serial in `X-EvenHub-Device-SN`. On 2026-12-04 the installed beta 1.0.173 showed live Widget data, but the bridge
+received no valid serial on notify and recorded no binding from the Widget.
 
-- Only a bound serial gets a notification. A data request with a valid key binds the serial it carries. The bridge
-  keeps a hash of the serial in `.local/widget/devices.json`, never the serial itself, and logs only `sn#` plus 8
-  hex digits of the hash.
-- Acknowledged ids leave the queue (repeated or unknown ids do nothing). The answer is the queue head, not
-  removed: `{ "notification": { "available": true, "id", "title", "description" } }`, or
+- By default, only a bound serial gets a notification. A data request with a valid key binds the serial it
+  carries. The bridge trims surrounding whitespace and keeps only a hash in `.local/widget/devices.json`.
+- Set `widget.notifyWithoutSn` to `true` in `bridge/config.local.json` to let requests with a missing or invalid
+  serial share one no-SN poller. It has its own acknowledgements and counts as a recipient from its first
+  poll until the bridge restarts. A valid serial still needs a binding. The Widget data still requires its key.
+- Each recipient gets its oldest unacknowledged event, or an empty response. An event leaves the queue once
+  all recipients acknowledge it. Repeated and unknown ids do nothing. The response is
+  `{ "notification": { "available": true, "id", "title", "description" } }`, or
   `{ "notification": { "available": false } }`. Always `Cache-Control: no-store`, never a redirect.
 - Events in this version:
   - A session that goes from working to waiting for you: title = the session title, body = "Claude needs your
@@ -151,7 +155,7 @@ The Even app sends `POST /api/notify` every 60 seconds with `{ "receivedIds": [.
   is not queued twice.
 - The queue holds at most 50 events (the oldest goes first); an event not delivered in 2 hours is dropped.
 - The bridge looks at Orca and the calendar only when the Even app asks (a data request or a notify POST from a
-  bound serial). Nothing polls while the phone app is not running.
+  bound serial or the enabled no-SN poller). Nothing polls while the phone app is not running.
 - **Even shows notifications only while no Plugin runs on the glasses.** While HUD Desk or HUD Desk Personal is
   open on the glasses, notices wait in the queue.
 - Titles are cut to 100 characters and bodies to 1000 (Even's limits).
@@ -163,11 +167,12 @@ The Even app sends `POST /api/notify` every 60 seconds with `{ "receivedIds": [.
   Even's servers do not receive the Widget data or the notifications: the Even app on the phone requests them
   from the bridge directly.
 - **The phone's Even app** sends, to the bridge only:
-  - on each data request: the widget key and the phone's time zone in the query, the glasses serial in
-    `X-EvenHub-Device-SN`, and `X-EvenHub-Plugin-Version`;
-  - on each notify POST: the glasses serial and the acknowledged ids.
+  - on each data request, the widget key and the phone's time zone in the query;
+  - on each notify POST, the acknowledged ids. Either request can carry the serial and plugin version headers.
 - **The bridge** answers with counts, session titles, calendar event titles and times. Its log lines carry the
-  status, the path and a short serial hash; never the key, the query, the serial or a title.
+  status, path, short serial hash when available, sorted lowercase `x-evenhub-` header names, package version
+  when supplied in numeric major.minor.patch form, and `sn invalid len=<n>` for a rejected serial header.
+  The key, query, serial and titles stay out of the logs.
 
 ## Keys and access
 
@@ -179,6 +184,9 @@ The Even app sends `POST /api/notify` every 60 seconds with `{ "receivedIds": [.
 - To replace the key: stop the bridge, delete `bridge/.widget-key`, start the bridge, and open the phone page of
   HUD Desk Personal once.
 - A glasses serial is not a secret. The notify route relies on the tailnet: only devices in it reach the bridge.
+- **With `widget.notifyWithoutSn` enabled, any client that can reach the bridge's private host can read and
+  acknowledge notifications, including session titles, calendar event titles and times.** The private-host
+  gate still applies.
 
 ## Checked, and what only the installed build can confirm
 
@@ -186,17 +194,15 @@ Checked on 2026-12-04 without a phone: the routes, the queue and the files (`tes
 of the personal package with an example origin (evenhub-cli 0.3.1: `ok`, no warnings). The simulator does not
 preview Widgets, and QR preview cannot deliver notifications.
 
-Only the installed Private build on Eugene's phone and G2 can confirm:
+The installed beta 1.0.173 reached the bridge over the tailnet and displayed live Widget data on 2026-12-04.
+Checks still open on the phone and G2:
 
-1. Whether the Even app's native requests reach a tailnet host (the phone's Tailscale must route the Even app's
-   own traffic, not only the WebView's). This is the main open question.
-2. That the Widget renders: line breaks in `waiting` and `events`, the line widths, the `·` and `…` characters.
-3. That the key reaches the manifest's `config.key` through `setLocalStorage`, and that an unset optional `tz`
-   does not stop the requests.
-4. That the Even app sends `X-EvenHub-Device-SN` on the data request, so the glasses are bound.
-5. Notification delivery: the permission prompt, a "needs your input" notice on the glasses, the acknowledgement
+1. Widget rendering details such as line breaks in `waiting` and `events`, line widths, and the `·` and `…` characters.
+2. Whether requests with an unset optional `tz` still work.
+3. Whether the serial header is absent or invalid on each route, using the new log notes.
+4. Notification delivery with the fallback enabled: a "needs your input" notice on the glasses, the acknowledgement
    in the next POST, no notice while a Plugin runs.
-6. `min_app_version`: evenhub-cli 0.3.1 stamped 2.2.10 (the SDK floor) on the package with a Widget. Even's docs
+5. `min_app_version`: evenhub-cli 0.3.1 stamped 2.2.10 (the SDK floor) on the package with a Widget. Even's docs
    say Widgets need Even App 2.5.0 or later; Eugene's phone has 2.5.0. Since 2026-12-04 the personal app.json pins
    2.5.0 (scripts/build-personal.mjs PERSONAL_MIN_APP_VERSION; the CLI keeps a stricter value); check that the
    pack's --json shows 2.5.0.
