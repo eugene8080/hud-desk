@@ -229,9 +229,11 @@
       .mod span { white-space: nowrap; padding: 0 2px; }
       .mod.on { background: var(--sel-bg); color: var(--sel-ink); font-weight: 600; }
       /* Settings' red dot while the bridge is not connected (offline or not paired), so the state shows from a
-         module page too; the button's aria-label then names the state. */
+         module page too; the button's aria-label then names the state. Warning colour while a bridge update is
+         available (connected): red wins when the bridge is down. */
       .mod .bar-dot { position: absolute; top: 6px; left: calc(50% + 7px); width: 12px; height: 12px; padding: 0; border-radius: 50%;
         background: var(--bad); border: 2px solid var(--surface); }
+      .mod .bar-dot.warn { background: var(--warn); }
 
       /* ---- AI Chat (style lab): one collapsible section per engine. Header: the name, its model, where it
          runs (local / cloud) and a chevron; open: the model, Web search, the key and the notes. ---------- */
@@ -268,6 +270,7 @@
       .bar { height: 6px; background: var(--surface-2); border-radius: 3px; margin-top: 4px; overflow: hidden; }
       .fill { height: 100%; background: var(--accent); border-radius: 3px; }
       .note { color: var(--muted); font-size: var(--s1); line-height: 1.45; margin: 8px 0 0; }
+      #bridge-update-notice { color: var(--warn-text); }
 
       /* ---- Reader documents: one row per document, its actions as small buttons --------------------- */
       #docs-list .doc { padding: 8px 0; }

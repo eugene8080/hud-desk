@@ -15,6 +15,9 @@ const UUID = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 const FILES = { claude: new RegExp(`^(${UUID})\\.jsonl$`, 'i'), codex: new RegExp(`^rollout-.+-(${UUID})\\.jsonl$`, 'i') };
 const SAMPLE_BYTES = 256 * 1024;
 const QUIET_MS = 30_000;
+// How long a kept process-table answer is considered fresh before a background refresh
+// (GET /api/threads stale-while-revalidate, 2026-12-04). Sessions start/stop rarely; transcript
+// writes already mark a working session. Tests may pass processCacheMs.
 const PROCESS_CACHE_MS = 5_000;
 const WORKING_CODEX = new Set(['task_started', 'turn_started', 'user_message']);
 const IDLE_CODEX = new Set(['task_complete', 'turn_complete', 'turn_aborted']);
@@ -197,8 +200,11 @@ async function launch(file, args, { cwd, env }, text) {
 }
 
 // records, io: for tests (Orca's profile records and the file system used to name a session's folder).
-export function createLocalAgents(input, { running = runningLocalAgents, now = Date.now, records = readOrcaRecords, io } = {}) {
+// processCacheMs: how long a kept process-table answer stays fresh before a background refresh (tests pass less).
+export function createLocalAgents(input, { running = runningLocalAgents, now = Date.now, records = readOrcaRecords, io,
+  processCacheMs = PROCESS_CACHE_MS } = {}) {
   const settings = readLocalAgentsConfig(input);
+  const processFreshMs = bounded(processCacheMs, PROCESS_CACHE_MS, 1, 60_000);
   const inFlight = new Set();
   // A session folder's repo and worktree (bridge/workspace-label.mjs localWorkspace), kept a minute per
   // folder and per set of Orca worktrees: a worktree that Orca adds or retires shows within a minute.
@@ -221,15 +227,32 @@ export function createLocalAgents(input, { running = runningLocalAgents, now = D
     return value;
   }
   let inventory = [], inventoryAt = -Infinity, scanPending;
-  let processState = null, processAt = -Infinity, processPending;
+  let processState = null, processLoaded = false, processAt = -Infinity, processPending;
   const loadProcesses = () => Promise.resolve().then(running).catch(() => null);
-  function processes() {
-    if (now() - processAt < PROCESS_CACHE_MS) return processState;
+  function refreshProcesses() {
     return processPending ??= loadProcesses().then(result => {
       processState = result;
+      processLoaded = true;
       processAt = now();
       return result;
     }).finally(() => { processPending = null; });
+  }
+  // Process table (2026-12-04): stale-while-revalidate. The first call waits; later ones answer the kept
+  // Set at once and, when older than processFreshMs, start one shared background scan. Warmed at bridge
+  // start so GET /api/threads after a pause does not wait ~1 s for PowerShell Get-CimInstance.
+  function processes() {
+    if (processLoaded) {
+      if (now() - processAt >= processFreshMs) void refreshProcesses().catch(() => {});
+      return Promise.resolve(processState);
+    }
+    return refreshProcesses();
+  }
+  // Kick (or await) the process scan without needing Orca's excluded set; listThreads starts this
+  // beside the Orca listing so the two slow halves never run in series.
+  function prepareProcesses() {
+    // Local agents off: list() returns [] without a scan, so no scan here either.
+    if (!settings.limit) return Promise.resolve(null);
+    return processes();
   }
 
   async function scan() {
@@ -349,7 +372,7 @@ export function createLocalAgents(input, { running = runningLocalAgents, now = D
   }
 
   return {
-    list, read, send,
+    list, read, send, prepareProcesses,
     capabilities: () => Object.fromEntries(settings.providers.map(provider => [provider.agent, { resume: !!cli(provider) }])),
     async activity(handle) {
       const session = await selected(handle);

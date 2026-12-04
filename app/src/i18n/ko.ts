@@ -390,6 +390,7 @@ export const ko: Record<Key, string> = {
   connConnecting: '연결하는 중…',
   glassesDeviceStatus: '안경: {0}',
   bridgeUpdateAvailable: '브리지 업데이트가 있습니다. 컴퓨터의 HUD Desk 폴더에서 npm run bridge:update 명령을 실행하세요.',
+  bridgeUpdateShort: '브리지 업데이트가 있습니다',
   glassesConnected: '연결됨',
   glassesConnecting: '연결 중',
   glassesDisconnected: '연결 끊김',

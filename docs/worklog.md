@@ -16,6 +16,27 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC worker notice-threads (Cursor, task_96da20de2782): bridge-update notice made prominent, and GET /api/threads
+after a pause no longer stacks Orca + process scan. App: Settings bar warn-coloured `#settings-dot` (`--warn`) while
+an update is available and connected (red still wins when the bridge is down; never in Demo); `#bridge-update-notice`
+uses `--warn-text`; `bridgeUpdateShort` for the button's accessible name (all langs). Bridge: `listThreads` starts
+`agents.prepareProcesses()` beside the Orca listing; Orca listing and the process table are both stale-while-revalidate
+(kept while a refresh runs; first call still waits; process warmed at listen). Freshness: a kept Coding listing at most
+`orcaSnapshotMs` (a few seconds; the app polls every 3 s) is fine — the next read gets the refresh; not fine is a state
+that stays wrong until another user action, or two sequential slow halves. Excluded always comes from the Orca half
+being served, so an Orca session never also appears as a local-agent row across halves of different ages. Tests:
+tests/phone-keys.test.mjs (dot show/hide/demo/red-wins + warn style); tests/threads-speed.test.mjs (parallel start,
+kept process while refresh, excluded across ages, freshness). Fake timings (Orca 400 ms, process 1.0 s): after a pause
+5 ms (warm 13 ms); before, the same fakes sequential were ~1.4 s (live through the tailnet was 2.3-2.8 s).
+The worker did not finish: its Cursor service failed ('Server error ... failed 4 times') and cut off each npm test
+and build after ~1.5 min, so it never committed or reported; the coordinator stopped it and reviewed the uncommitted
+tree. Coordinator review fixes: prepareProcesses() does nothing while local agents are off (list() never scanned
+then); the process-table warm at listen runs only with warmCaches (the bridge's own start), so test bridges no longer
+each spawn a real PowerShell scan (the likely reason its runs dragged); tests/threads-speed.test.mjs 'after a pause'
+makes one earlier read itself instead of relying on that warm. Checks in the worktree after the fixes: tsc clean,
+npm test 1022 (1019 pass, 3 skipped, 0 fail), app build ok. NOT done: no BRIDGE_VERSION / app.json bump (coordinator at release); no bridge restart;
+no beta:update; no Even Hub; no live /api/threads re-measure after restart.
+
 2026-12-04 UTC bridge RESTARTED for beta 1.0.176 (Eugene: 'restart bridge'). Health 200 after 1.6 s. Through the tailnet origin: capabilities
 reports bridgeVersion 1.0.176 (so his phone's 'Bridge update available' clears), no widget field; capabilities
 34-68 ms at every check (12 s and 40 s pauses; was 1.27-1.46 s after a pause). Email per account: 3.0 s for both

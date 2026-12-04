@@ -87,9 +87,13 @@ function page() {
 test('the Settings connection card shows the update notice only for an older connected bridge', () => {
   const p = page();
   const notice = p.document.querySelector('#conn-card #glasses-device-status + #bridge-update-notice');
+  const settings = p.document.getElementById('tab-settings');
+  const dot = p.document.getElementById('settings-dot');
   assert.ok(notice.hidden, 'hidden at startup in Demo');
   p.phone.setBridgeUpdate(true);
   assert.ok(notice.hidden, 'Demo also masks a stale notice');
+  assert.ok(dot.hidden, 'Demo never shows the warn dot');
+  assert.equal(settings.getAttribute('aria-label'), null);
 
   const connect = (capabilities, state = 'connected') => {
     p.phone.connection({ state: 'connecting' });
@@ -98,18 +102,38 @@ test('the Settings connection card shows the update notice only for an older con
   };
   connect({});
   assert.ok(!notice.hidden, 'missing version');
+  assert.match(INDEX, /#bridge-update-notice\s*\{\s*color:\s*var\(--warn-text\)/, 'notice uses warning text colour');
+  assert.match(INDEX, /\.mod \.bar-dot\.warn\s*\{\s*background:\s*var\(--warn\)/, 'update dot uses --warn');
+  assert.ok(!dot.hidden, 'warn dot while update available');
+  assert.ok(dot.classList.contains('warn'), 'update uses --warn, not red');
+  assert.equal(settings.getAttribute('aria-label'), `${i18n.t('tabSettings')} · ${i18n.t('bridgeUpdateShort')}`);
   connect({ bridgeVersion: '1.0.99' });
   assert.ok(!notice.hidden, 'older version');
+  assert.ok(!dot.hidden && dot.classList.contains('warn'));
   connect({ bridgeVersion: LATEST_BRIDGE_VERSION });
   assert.ok(notice.hidden, 'equal version');
+  assert.ok(dot.hidden, 'no update: no dot');
+  assert.equal(settings.getAttribute('aria-label'), null);
   connect({ bridgeVersion: '2.0.0' });
   assert.ok(notice.hidden, 'newer version');
+  assert.ok(dot.hidden);
   connect(null);
   assert.ok(notice.hidden, 'capabilities unavailable');
   assert.equal(bridgeUpdateAvailable({}, true), false);
   connect({}, 'demo');
   assert.ok(notice.hidden, 'Demo mode');
-  for (const lang of i18n.LANGS) assert.match(i18n.dictionaryFor(lang).bridgeUpdateAvailable, /npm run bridge:update/);
+  assert.ok(dot.hidden, 'Demo: no update dot');
+  // Red wins when the bridge is down (one dot).
+  p.phone.setBridgeUpdate(true);
+  p.phone.connection({ state: 'offline', error: 'timeout' });
+  assert.ok(notice.hidden, 'offline hides the notice line');
+  assert.ok(!dot.hidden);
+  assert.ok(!dot.classList.contains('warn'), 'down uses red, not warn');
+  assert.match(settings.getAttribute('aria-label') || '', /Offline/);
+  for (const lang of i18n.LANGS) {
+    assert.match(i18n.dictionaryFor(lang).bridgeUpdateAvailable, /npm run bridge:update/);
+    assert.ok(i18n.dictionaryFor(lang).bridgeUpdateShort);
+  }
 });
 
 test('the phone stays on Settings while the glasses change module; a module page follows them; a draft brings it back', () => {
