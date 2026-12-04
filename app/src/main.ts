@@ -5903,6 +5903,7 @@ function diag(line: string, retain = false) {
 
 type GlassesStatus = Pick<DeviceStatus, 'connectType' | 'isWearing' | 'batteryLevel' | 'isInCase'>;
 let glassesStatus: GlassesStatus | undefined;
+let hasReportedWorn = false;
 const glassesAway = () => glassesStatus?.isWearing === false || glassesStatus?.isInCase === true
   || glassesStatus?.connectType === DeviceConnectType.Disconnected || glassesStatus?.connectType === DeviceConnectType.ConnectionFailed;
 
@@ -5925,9 +5926,12 @@ function renderGlassesStatus() {
 }
 
 function updateGlassesStatus(status: DeviceStatus) {
+  // Some hosts may always report false without a working wear sensor. Trust the
+  // negative reading only after this session has received a positive reading.
+  if (status.isWearing === true) hasReportedWorn = true;
   const next: GlassesStatus = {
     connectType: status.connectType ?? DeviceConnectType.None,
-    isWearing: status.isWearing,
+    isWearing: hasReportedWorn ? status.isWearing : undefined,
     isInCase: status.isInCase,
     batteryLevel: typeof status.batteryLevel === 'number' && status.batteryLevel >= 0 && status.batteryLevel <= 100 ? status.batteryLevel : undefined,
   };

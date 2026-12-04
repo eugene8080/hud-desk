@@ -17,14 +17,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 ---
 
 2026-12-04 UTC glasses-status-fixes branch: the glasses reader polls every 30 s while the SDK explicitly
-reports not worn, in case or disconnected. It resumes the 1 s poll immediately on return. Older or partial
-status payloads keep their missing fields and phone reply and Calendar updates keep their cadence. Phone
+reports in case, disconnected, connection failed or not worn after a worn reading in the same session.
+The review follow-up treats earlier false wear reports as unknown for pacing and Settings because the host
+may report false continuously without a working sensor. A fake bridge test covers initial false, true, then
+false, and confirms that an initial in-case report still slows polling. The reader resumes the 1 s poll
+immediately on return. Older or partial status payloads keep their missing fields. Phone reply and Calendar
+updates keep their cadence. Phone
 Settings shows connection and battery in all nine languages. Foreground exit and phone hide clear a
 missed release and discard pending voice input. Foreground enter repaints the open page. The diagnostics
 log retains device changes and SDK validation reasons for rejected startup, rebuild and text upgrade calls,
 including startup results that may leave the glasses microphone unavailable. Fake bridge tests exercise
 the status transition, phone reply updates, hold recovery and validation failures. Checks passed:
-`npx --prefix app tsc -p app --noEmit`, `npm test` (969 passed, 0 failed, 3 skipped) and
+`npx --prefix app tsc -p app --noEmit`, `npm test` (970 passed, 0 failed, 3 skipped) and
 `npm --prefix app run build` (67 modules, with a Vite chunk size warning). An earlier suite run had a
 transient Reader folder test failure that passed in isolation and on the final run. NOT done: G2 hardware
 checks (device status events are absent on the simulator), version bump, beta upload, store edits or a bridge

@@ -2852,15 +2852,34 @@ test('unknown and partial glasses status keep the one-second reader cadence', as
   assert.deepEqual(readerTimers(), [1000]);
 });
 
-test('away glasses refresh slowly while phone reply controls keep updating, then refresh immediately on return', async () => {
+test('a wear report can slow refresh only after the SDK has reported worn in this session', async () => {
   const h = await harness(2, false, 'tap', '', 0, false, '', '', '', {
     deviceInfo: parse => ({ model: 'g2', status: parse({ connectType: 'connected', isWearing: false, batteryLevel: 80 }) }),
   });
   await h.pick(2);
   const status = h.elements.get('glasses-device-status');
-  const timer = delay => [...h.timers].find(([id]) => h.intervalDelays.get(id) === delay)?.[1];
+  const readerTimers = () => [...h.timers.keys()].map(id => h.intervalDelays.get(id));
+  assert.equal(status.textContent, 'Glasses: connected · 80%');
+  assert.deepEqual(readerTimers(), [1000]);
+  await h.deviceStatus({ connectType: 'connected', isWearing: false, batteryLevel: 80 });
+  assert.equal(status.textContent, 'Glasses: connected · 80%');
+  assert.deepEqual(readerTimers(), [1000]);
+  await h.deviceStatus({ connectType: 'connected', isWearing: true, batteryLevel: 80 });
+  assert.deepEqual(readerTimers(), [1000]);
+  await h.deviceStatus({ connectType: 'connected', isWearing: false, batteryLevel: 80 });
   assert.equal(status.textContent, 'Glasses: connected · 80% · not worn');
-  assert.ok(timer(30000), 'initial device status controls the first poll');
+  assert.deepEqual(readerTimers(), [30000, 1000]);
+});
+
+test('away glasses refresh slowly while phone reply controls keep updating, then refresh immediately on return', async () => {
+  const h = await harness(2, false, 'tap', '', 0, false, '', '', '', {
+    deviceInfo: parse => ({ model: 'g2', status: parse({ connectType: 'connected', isWearing: false, isInCase: true, batteryLevel: 80 }) }),
+  });
+  await h.pick(2);
+  const status = h.elements.get('glasses-device-status');
+  const timer = delay => [...h.timers].find(([id]) => h.intervalDelays.get(id) === delay)?.[1];
+  assert.equal(status.textContent, 'Glasses: connected · 80% · in case');
+  assert.ok(timer(30000), 'an initial in-case report slows the first poll without a prior worn report');
   let reads = 0;
   h.api.thread = async () => { reads++; return { text: 'New terminal output' }; };
   h.api.activity = async () => ({ state: 'waiting', readOnly: true });

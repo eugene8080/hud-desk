@@ -86,7 +86,8 @@ facts) and update this section in the same commit.
 
 Updated through 2026-12-04 UTC from the newest worklog entries:
 - 2026-12-04 UTC, glasses-status-fixes branch: G2 status pacing, foreground hold recovery and page
-  rejection diagnostics built. Hardware checks and release are pending.
+  rejection diagnostics built. Off-head pacing requires a prior worn reading in the same session.
+  Hardware checks and release are pending.
 - Releases: public v1.0.145 on Even Hub (approved 2026-12-02) and GitHub release v1.0.145; beta 1.0.171, submitted
   for public review 2026-12-03 (In Review). When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.

@@ -26,7 +26,8 @@ Completed/superseded release notes: [history](docs/todo-history.md).
     text (against 'no server'; a privacy-policy change). Personal-build route as above. DECISION: Eugene.
   - [x] Built on the glasses-status-fixes branch: onDeviceStatusChanged/getDeviceInfo show connection and
     battery in phone Settings and slow the glasses reader poll from 1 s to 30 s only when known away.
-    Device status needs a G2 check because the simulator never sends it.
+    An off-head reading requires a prior worn reading in the session. Device status needs a G2 check
+    because the simulator never sends it.
   - [x] Built on the glasses-status-fixes branch: foreground exit and phone hide clear a missed release
     and cancel pending voice input. Foreground enter repaints the open page.
   - [x] Built on the glasses-status-fixes branch: startup, rebuild and text upgrade failures log SDK
