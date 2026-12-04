@@ -11,7 +11,7 @@ import { mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertPublicUrl, fetchPublic } from './remote-image.mjs';
-import { decodeHtml, decodeText, hostOf, MAX_HTML_BYTES, TINY_ARTICLE, titleFromText } from './reader-markdown.mjs';
+import { decodeHtml, decodeText, hostOf, MAX_HTML_BYTES, teaserOf, TINY_ARTICLE, titleFromText } from './reader-markdown.mjs';
 import { runInWorker } from './reader-worker.mjs';
 import { createEngines } from './reader-engines.mjs';
 import { createExports, exportFileName } from './reader-export.mjs';
@@ -67,6 +67,19 @@ const CAPTURE = /^https:\/\/web\.archive\.org\/web\/(\d{14})(?:id_)?\//;
 // The waits before each availability check after the save request: five checks in about three
 // minutes (a capture can take a minute or more to show in the availability API).
 export const ARCHIVE_POLLS_MS = [10_000, 20_000, 30_000, 50_000, 70_000];
+// Paywalled links (2026-12-04; Eugene: "the Android version only saved the first two paragraphs of the article").
+// The reason a link keeps only the start of its article: the site gave a teaser (teaserOf in
+// bridge/reader-markdown.mjs) and no archive copy was longer. The document stays 'failed' with that text kept
+// (`partial` on the record, and on the list item for the phone and the glasses).
+export const PAYWALLED = 'paywalled, no archive copy';
+// An archive copy replaces a teaser only when it holds at least this many times the teaser's text: a capture of
+// the same teaser with one more box around it is not 'longer'.
+export const ARCHIVE_GAIN = 1.2;
+// POST /api/reader/link with { wait: true }: how long the answer waits for that link's own fetch. Under the share
+// page's and the extension's 30-second limit (bridge/share/receive.js, extension/background.js), so the bridge
+// answers 'pending' before either side gives up. Most links take 1-10 s (the site, then at most one Wayback
+// lookup and one snapshot).
+export const LINK_WAIT_MS = 15_000;
 
 export class ReaderError extends Error {
   constructor(code, status) {
@@ -138,12 +151,16 @@ const newestOf = list => list.reduce((best, r) => (!best || r.addedAt > best.add
 // may still fall back to the text layer), so the phone and the glasses can say who is converting it.
 // versions (2026-11-30): how many documents share this one's source, itself included, when more than one
 // (the app's Delete page then says the PC file stays for the others).
+// partial (2026-12-04): a failed link that kept the start of its article (a paywall teaser): the phone and the
+// glasses mark it 'Paywall' instead of 'Failed'. A teaser kept before 2026-12-04 has no flag but has its reason.
+const isPartial = r => r.status === 'failed' && r.length > 0 && (r.partial === true || r.error === PAYWALLED);
 const toItem = (r, versions = 1) => ({
   id: r.id, title: r.title, kind: r.kind, source: r.source, addedAt: r.addedAt, status: r.status,
   engine: r.engine ?? null, opened: !!r.opened, position: r.position, length: r.length,
   ...(r.status === 'converting' && CONVERT_ENGINES.has(r.running) ? { convertingWith: r.running } : {}),
   ...(versions > 1 ? { versions } : {}),
   ...(r.error ? { error: r.error } : {}),
+  ...(isPartial(r) ? { partial: true } : {}),
 });
 
 // settings.json in the library: { version: 1, pdfEngine, pdfEngineSince, folder? }. pdfEngineSince
@@ -431,6 +448,17 @@ export function createReader(input, options = {}) {
     return run;
   }
 
+  // Where a link's fetch ended after redirects (2026-12-04), kept when it differs from the link: a shortened
+  // link (a share sheet's t.co, bit.ly or reddit /s/ address) then still matches the page the bookmark or the
+  // extension sends later from the article's own address (matchPage).
+  function landedAt(record, landed) {
+    if (record.source !== 'link' || typeof landed !== 'string') return;
+    let href;
+    try { href = stripHash(landed); } catch { return; }
+    if (href !== record.url && /^https:/i.test(href) && href.length <= 4096) record.landed = href;
+    else delete record.landed;
+  }
+
   // Runs one conversion and records its result. On failure an earlier text stays (status 'ready'
   // with the reason in `error`); a first conversion becomes 'failed'.
   async function convert(record, before, work, label) {
@@ -458,17 +486,23 @@ export function createReader(input, options = {}) {
       }
       record.status = 'ready';
       delete record.error;
+      delete record.partial;
+      landedAt(record, result.landed);
       log(`${label} id=${record.id} kind=${record.kind} engine=${record.engine} ready ${now() - started}ms`);
     } catch (error) {
       if (record.removed === 'user') return;
       record.error = reasonOf(error);
       if (error?.partial && before !== 'ready') {
-        // A paywall teaser: kept so the reader can still open what the page showed.
+        // A paywall teaser: kept so the reader can still open what the page showed, marked `partial` (2026-12-04)
+        // with the engine that read it (the site's page, or a short archive copy).
         const markdown = normalizeText(error.partial.markdown);
         await writeText(record.id, markdown).catch(() => {});
         record.length = markdown.length;
         record.position = Math.min(record.position, record.length);
         if (error.partial.title) record.title = error.partial.title.slice(0, 200);
+        if (ENGINE_NAMES.has(error.partial.engine)) record.engine = error.partial.engine;
+        record.partial = true;
+        landedAt(record, error.partial.landed);
       }
       record.status = before === 'ready' ? 'ready' : 'failed';
       // A failed document whose text file is gone (a deleted file that came back unreadable) shows
@@ -476,6 +510,7 @@ export function createReader(input, options = {}) {
       if (record.status === 'failed' && !error?.partial && !await readFile(join(docsDir, `${record.id}.md`)).then(() => true, () => false)) {
         record.length = 0;
         record.position = 0;
+        delete record.partial;
       }
       log(`${label} id=${record.id} kind=${record.kind} failed (${record.error}) ${now() - started}ms`);
     } finally {
@@ -595,13 +630,18 @@ export function createReader(input, options = {}) {
     return article(decodeHtml(snapshot.bytes, snapshot.contentType), url);
   }
 
-  // The closest snapshot of a page as an article, or null.
+  // The closest snapshot of a page as an article (possibly a teaser: fullCopy decides), or null.
   async function fromArchive(url) {
     const timestamp = await closestSnapshot(url);
-    if (!timestamp) return null;
-    const found = await readSnapshot(url, timestamp);
-    return found && found.length >= TINY_ARTICLE ? found : null;
+    return timestamp ? readSnapshot(url, timestamp) : null;
   }
+
+  // Is an archive copy the article (2026-12-04)? Not when teaserOf finds it short, under its declared word count,
+  // or missing the paywalled part its own markup names (a capture of the teaser page). A copy carries the site's
+  // own isAccessibleForFree, so a bare 'not free' says nothing about it. When the site gave a teaser, the copy
+  // must also hold at least ARCHIVE_GAIN times the teaser's text ('a longer copy wins').
+  const fullCopy = (copy, teaser) => !!copy?.markdown && !['short', 'word count', 'part missing'].includes(teaserOf(copy)) &&
+    (!teaser || copy.length >= teaser.length * ARCHIVE_GAIN);
 
   // A link to a page, a PDF or a text file. A PDF is stored and converted like a folder PDF.
   async function fetchLink(record) {
@@ -628,18 +668,29 @@ export function createReader(input, options = {}) {
       if (page.bytes.length > MAX_HTML_BYTES) failure = { status: 413 };
       else {
         const found = await article(decodeHtml(page.bytes, page.contentType), page.url);
-        if (found && found.length >= TINY_ARTICLE) return { markdown: found.markdown, engine: 'readability', title: found.title, kind: 'article' };
-        teaser = found;
+        // A teaser (2026-12-04): under 500 characters, or a page whose structured data says the article is not
+        // free or longer than what came (teaserOf). Hosts and reasons only in the log.
+        const why = teaserOf(found);
+        if (found && !why) return { markdown: found.markdown, engine: 'readability', title: found.title, kind: 'article', landed: page.url };
+        if (found) {
+          teaser = { ...found, engine: 'readability' };
+          log(`link id=${record.id} teaser (${why}, ${found.length} chars)`);
+        }
       }
     }
     const archived = await fromArchive(stripHash(record.url)).catch(() => null);
-    if (archived) return { markdown: archived.markdown, engine: 'archive', title: archived.title, kind: 'article' };
+    if (fullCopy(archived, teaser)) return { markdown: archived.markdown, engine: 'archive', title: archived.title, kind: 'article', landed: page?.url };
+    // No full text: the longest start there is, kept as a partial document. The site's teaser, or an archive copy
+    // of at least 500 characters that is itself a teaser (a capture of the paywalled page).
+    const copy = archived?.markdown && archived.length >= TINY_ARTICLE ? { ...archived, engine: 'archive' } : null;
+    const partial = [teaser, copy].filter(found => found?.markdown).reduce((best, found) => (!best || found.length > best.length ? found : best), null);
+    if (archived && !copy && !teaser) log(`link id=${record.id} archive copy too short`);
     const status = failure?.status;
-    const reason = teaser ? 'paywalled, no archive copy'
+    const reason = partial ? PAYWALLED
       : status === 404 || status === 410 ? 'page not found, no archive copy'
         : [401, 402, 403, 429, 451].includes(status) ? 'site refused the fetch, no archive copy'
           : 'fetch failed, no archive copy';
-    throw Object.assign(new ReaderError(reason), teaser?.markdown ? { partial: teaser } : {});
+    throw Object.assign(new ReaderError(reason), partial ? { partial: { ...partial, landed: page?.url } } : {});
   }
 
   // Wayback Save Page Now for a link the site refuses (Eugene, 2026-11-30: NYT gift links failed with
@@ -677,7 +728,9 @@ export function createReader(input, options = {}) {
       if (!timestamp || tried.has(timestamp)) return null;
       tried.add(timestamp);
       const found = await readSnapshot(url, timestamp).catch(() => null);
-      if (found && found.length >= TINY_ARTICLE) return found;
+      // A capture of the paywalled page (2026-12-04: fullCopy) counts as a page with no article text; the
+      // document keeps the start it already has.
+      if (fullCopy(found, null)) return found;
       if (found) short = true;
       return null;
     };
@@ -793,8 +846,10 @@ export function createReader(input, options = {}) {
   function matchPage(url, archiveUrl) {
     const links = records.filter(record => record.source === 'link' && typeof record.url === 'string');
     const path = value => { try { const u = new URL(value); return u.origin + u.pathname; } catch { return null; } };
+    // landed (2026-12-04): where a shared short link's fetch ended (t.co, bit.ly), so the article's own page
+    // fills the paywalled document the short link made.
     return links.find(record => record.url === url)
-      ?? links.find(record => !record.removed && record.status === 'failed' && path(record.url) === path(url))
+      ?? links.find(record => !record.removed && record.status === 'failed' && (path(record.url) === path(url) || (record.landed && path(record.landed) === path(url))))
       ?? (archiveUrl ? links.find(record => record.archiveUrl === archiveUrl) : undefined);
   }
 
@@ -822,6 +877,7 @@ export function createReader(input, options = {}) {
         Object.assign(existing, { addedAt: now(), opened: false, position: 0, length: 0, engine: null, kind: 'article' });
         delete existing.removed;
         delete existing.error;
+        delete existing.partial;
         await dropFiles(existing);
         delete existing.stored;
         delete existing.pdfId;
@@ -838,12 +894,45 @@ export function createReader(input, options = {}) {
     return { ok: true, id: record.id, title: record.title };
   }
 
-  // POST /api/reader/link (2026-12-04; bridge/server.mjs, behind the add-only key): { url, title? }.
+  // What a link document came to, for its sender (2026-12-04): 'ready' (the article, or a PDF stored and waiting
+  // for the user's choice of engine: nothing more for the sender to do), 'partial' (only the start: a paywall
+  // teaser kept), 'failed' (no text), 'pending' (still fetching or converting). reason: the bridge's short reason.
+  function linkState(record) {
+    if (!record || record.removed) return { status: 'failed', reason: 'not found' };
+    if (jobs.has(record.id) || starting.has(record.id) || record.status === 'converting') return { status: 'pending' };
+    if (isPartial(record)) return { status: 'partial', reason: record.error || PAYWALLED };
+    if (record.status === 'failed') return { status: 'failed', reason: record.error || 'conversion failed' };
+    return { status: 'ready' };
+  }
+
+  // Waits until the document's jobs are done (a link to a PDF hands on to the PDF's own job) or `ms` passed.
+  async function settle(id, ms) {
+    let timer;
+    const limit = new Promise(resolve => { timer = setTimeout(resolve, ms, 'late'); timer.unref?.(); });
+    try {
+      for (let job = jobs.get(id); job; job = jobs.get(id)) {
+        if (await Promise.race([job.then(() => 'done', () => 'done'), limit]) === 'late') return;
+      }
+    } finally { clearTimeout(timer); }
+  }
+
+  // POST /api/reader/link (2026-12-04; bridge/server.mjs, behind the add-only key): { url, title?, wait? }.
+  // -> { ok, id, title, existing?, status, reason? }: about this one document only (no text; the add-only key
+  // reads nothing else). wait: true (the share page and the extension, 2026-12-04) holds the answer until the
+  // link's own fetch ends or LINK_WAIT_MS pass, so the sender learns 'partial' (a paywall: send the page you can
+  // see) or 'failed' while the share is still on screen; without it the answer comes at once ('pending').
+  // { check: true } without a url is the extension's key check: it adds nothing and answers { ok, check } (an
+  // empty body still answers 400 'url', as older extension copies expect).
   async function addLink(input) {
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw bad('bad request');
+    if (input.check === true && input.url === undefined) return { ok: true, check: true };
     if (typeof input.url !== 'string') throw bad('url');
     if (input.title !== undefined && input.title !== null && typeof input.title !== 'string') throw bad('bad title');
-    return linkIn(input.url, { title: input.title ?? '', publicOnly: true });
+    if (input.wait !== undefined && typeof input.wait !== 'boolean') throw bad('bad wait');
+    const added = await linkIn(input.url, { title: input.title ?? '', publicOnly: true });
+    if (input.wait === true) await settle(added.id, options.linkWaitMs ?? LINK_WAIT_MS);
+    const record = byId.get(added.id);
+    return { ...added, title: record?.title ?? added.title, ...linkState(record) };
   }
 
   // A page from the bookmark: { url, title?, html } -> { ok, id, title }. The HTML is the page as the

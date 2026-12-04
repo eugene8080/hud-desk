@@ -434,6 +434,9 @@ export const en = {
   readerKindMd: 'MD',
   readerConverting: 'Converting…',
   readerFailedShort: 'Failed',
+  // 2026-12-04 (paywalled links): a failed link that kept the start of its article (a paywall teaser).
+  readerPaywallShort: 'Paywall',
+  readerPartial: 'Only the start (paywall)',
   readerEmpty: 'No documents yet',
   readerUnavailable: 'Reader unavailable',
   readerUntitled: 'Untitled',

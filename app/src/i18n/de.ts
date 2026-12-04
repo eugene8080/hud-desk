@@ -418,6 +418,8 @@ export const de: Record<Key, string> = {
   readerKindMd: 'MD',
   readerConverting: 'Umwandlung…',
   readerFailedShort: 'Fehler',
+  readerPaywallShort: 'Paywall',
+  readerPartial: 'Nur der Anfang (Paywall)',
   readerEmpty: 'Noch keine Dokumente',
   readerUnavailable: 'Lesen nicht verfügbar',
   readerUntitled: 'Ohne Titel',

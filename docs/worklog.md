@@ -16,6 +16,37 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC worker paywall-share (Claude Opus 5.5, task_195abe609857; Eugene on 1.0.181: "the Chrome version desktop work
+well but the Android version only saved the first two paragraphs of the article"). Built on branch
+eugene8080/paywall-share. (1) Teaser detection (bridge/reader-markdown.mjs pageAccess/teaserOf): a fetched page is a
+teaser when under 500 characters (as before), or it declares a wordCount of 150+ and the article holds under half of
+those words (0.5: teasers are 10-30 % of an article, Readability keeps 80-100 % of a full one), or, with no word
+count, it declares isAccessibleForFree false (JSON-LD incl. @graph, hasPart, mainEntity; microdata) unless the part its
+cssSelector names is in the page with 500+ characters. Bloomberg (one read-only fetch of one public article through
+fetchPublic from this PC, no login or CAPTCHA): JSON-LD NewsArticle isAccessibleForFree false (boolean) on the
+article and on hasPart {WebPageElement, cssSelector '.paywall'}, no wordCount, no microdata, no '.paywall' element in
+the HTML; Readability got 577 characters (passed the old rule); new verdict 'part missing'. Fixture
+tests/fixtures/reader/paywall-jsonld.html copies only that JSON-LD structure (invented text). (2) Archive first, then
+partial (bridge/reader.mjs): a Wayback copy wins (engine archive) when it is not itself a teaser and holds 1.2x the
+teaser's text; else the document keeps the longest start, failed with 'paywalled, no archive copy', `partial: true`
+on the record and the list item (also for teasers kept before today). Glasses list '[Web|Paywall]', status row
+'Only the start (paywall)', phone card the same (readerPaywallShort, readerPartial; nine languages). A short link's
+landing address is kept so the page sent later from the browser fills the partial document. (3) POST
+/api/reader/link { wait: true } waits up to 15 s (LINK_WAIT_MS) for that link's own fetch and answers { ok, id, title,
+existing?, status: ready|partial|failed|pending, reason? } (that document only; status now in every answer); the
+share page and the extension's 'Send this link' send wait and say Added / only the start (paywall) + how to send the
+page / could not get it + how / still fetching (six new texts in nine languages; client limits 20 -> 30 s; extension
+1.0.1). (4) The 400: the share page never posts without a link; the logged '/api/reader/link 400 host=-' matches the
+extension options page's key check (an empty body answers 400 'url' by design), run when Eugene pasted the setup
+code. The check now sends { check: true } -> 200 { ok, check } (old 400 still read as 'works'). sharedLink also takes
+android-app:// and intent:// deep links that carry a web address and bare www. addresses, and sends http links as
+https; a share with no web link says so with how to share from Chrome. Checks: tsc clean; app build OK; npm test
+1073 tests, 1070 pass, 0 fail, 3 skipped; new tests/reader-paywall.test.mjs 15; send-core, share-app, extension, reader-link, reader-module and
+ui-languages tests extended. NOT done: no bridge restart (until then the bridge answers without status and the
+clients say what they said before), BRIDGE_VERSION and app/src/bridge-version.ts left for the release, no app.json
+bump, no beta, no Even Hub; config.local.json untouched; not tested on his phone, in his Chrome or with a real
+paywalled share; Readability on other paywalled sites (NYT, FT, WSJ) not checked; site/ and store/ not edited.
+
 2026-12-04 UTC Android share gave a paywall teaser (Eugene: 'the Chrome version desktop work well but the Android version only saved the first two
 paragraphs of the article'). Same Bloomberg article: the desktop extension sent the page DOM (engine browser,
 6,329 characters); the share sheet sent the link and the bridge's own fetch got the teaser (engine readability,

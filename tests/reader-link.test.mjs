@@ -82,8 +82,9 @@ test('a link: added at once with its title, fetched afterwards; the same link ag
   const logs = captureConsole(t);
   const sent = await linkPost(h.call, h.key, { url: `${PAGE}#comments`, title: '  Tidal gardens\nof the North Coast  ' });
   assert.equal(sent.status, 200);
-  assert.deepEqual(Object.keys(sent.data).sort(), ['id', 'ok', 'title']);
-  assert.deepEqual([sent.data.ok, sent.data.title], [true, 'Tidal gardens of the North Coast']);
+  // status (2026-12-04): without wait the answer comes before the fetch: 'pending'.
+  assert.deepEqual(Object.keys(sent.data).sort(), ['id', 'ok', 'status', 'title']);
+  assert.deepEqual([sent.data.ok, sent.data.title, sent.data.status], [true, 'Tidal gardens of the North Coast', 'pending']);
   const [item] = await list(h.call);
   assert.deepEqual([item.id, item.source, item.kind], [sent.data.id, 'link', 'article']);
   await h.reader.idle();
@@ -92,7 +93,7 @@ test('a link: added at once with its title, fetched afterwards; the same link ag
   assert.deepEqual(h.fetched, [PAGE], 'fetched once, without the fragment');
   // Again (from the share sheet or the bookmark's add): the same document, existing: true, no second fetch.
   const again = await linkPost(h.call, h.key, { url: PAGE });
-  assert.deepEqual(again.data, { ok: true, id: sent.data.id, title: 'Tidal Gardens of the North Coast', existing: true });
+  assert.deepEqual(again.data, { ok: true, id: sent.data.id, title: 'Tidal Gardens of the North Coast', existing: true, status: 'ready' });
   assert.equal((await h.post('/api/reader/add', { url: PAGE })).data.id, sent.data.id, 'the phone page\'s add finds it too');
   assert.deepEqual((await h.post('/api/reader/add', { url: 'https://www.example.test/other' })).data.ok, true);
   assert.deepEqual(Object.keys((await h.post('/api/reader/add', { url: 'https://www.example.test/third' })).data).sort(), ['id', 'ok'],

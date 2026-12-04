@@ -419,6 +419,8 @@ export const es: Record<Key, string> = {
   readerKindMd: 'MD',
   readerConverting: 'Convirtiendo…',
   readerFailedShort: 'Error',
+  readerPaywallShort: 'Paywall',
+  readerPartial: 'Solo el principio (muro de pago)',
   readerEmpty: 'Aún no hay documentos',
   readerUnavailable: 'Lectura no disponible',
   readerUntitled: 'Sin título',

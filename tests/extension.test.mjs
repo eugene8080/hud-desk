@@ -165,14 +165,19 @@ test('send the page: not set up, access taken back, not https, a chrome:// page,
   assert.equal(await slow.send.sendPage(undefined), 'no-tab');
 });
 
-test('send a link: { url } to /api/reader/link; already there; not a web link; a refused address', async () => {
+test('send a link: { url, wait } to /api/reader/link; already there; not a web link; a refused address', async () => {
   const fake = fakeChrome({ pages: { 3: { url: 'https://www.example.test/list' } } });
+  // A bridge from before 2026-12-04 answers without a status: 'Link sent, your PC is fetching it'.
   const s = sender(fake, answer(200, { ok: true, id: '0123456789abcdef', title: 'news.example.test' }));
   assert.equal(await s.send.sendLink(PAGE, { id: 3 }), 'sent');
-  assert.deepEqual([s.calls[0].url, s.calls[0].body], [`${ORIGIN}/api/reader/link`, { url: PAGE }]);
+  assert.deepEqual([s.calls[0].url, s.calls[0].body], [`${ORIGIN}/api/reader/link`, { url: PAGE, wait: true }]);
   assert.equal(fake.note(3), `${en.linkSent}\nnews.example.test`);
   assert.equal(await sender(fake, answer(200, { ok: true, id: '0123456789abcdef', title: 'T', existing: true })).send.sendLink(PAGE, { id: 3 }), 'already');
   assert.equal(fake.note(3), `${en.already}\nT`);
+  // http goes as https (the bridge fetches https only).
+  const http = sender(fake, answer(200, { ok: true, id: '0123456789abcdef', title: 'T', status: 'ready' }));
+  assert.equal(await http.send.sendLink('http://news.example.test/plain', { id: 3 }), 'sent');
+  assert.deepEqual(http.calls[0].body, { url: 'https://news.example.test/plain', wait: true });
   const none = sender(fake, answer(200, { ok: true }));
   assert.equal(await none.send.sendLink('mailto:someone@example.org', { id: 3 }), 'refused');
   assert.equal(await none.send.sendLink('javascript:alert(1)', { id: 3 }), 'refused');
@@ -181,6 +186,28 @@ test('send a link: { url } to /api/reader/link; already there; not a web link; a
   assert.equal(fake.note(3), en.refused);
   assert.equal(await sender(fake, answer(500, { ok: false, error: 'internal' })).send.sendLink(PAGE, { id: 3 }), 'failed');
   assert.equal(fake.note(3), `${en.linkFailed} internal`);
+});
+
+test('send a link: the waited answer says ready, only the start (paywall), nothing, or still fetching', async () => {
+  const fake = fakeChrome({ pages: { 3: { url: 'https://www.example.test/list' } } });
+  const reply = body => sender(fake, answer(200, { ok: true, id: '0123456789abcdef', title: 'The harbour reopens', ...body }));
+  const cases = [
+    [{ status: 'ready' }, 'sent', `${en.added}\nThe harbour reopens`, 'OK'],
+    [{ status: 'ready', existing: true }, 'already', `${en.already}\nThe harbour reopens`, 'OK'],
+    [{ status: 'partial', reason: 'paywalled, no archive copy' }, 'partial', `${en.partial}\nThe harbour reopens\n${en.sendPageExt}`, '!'],
+    [{ status: 'failed', reason: 'site refused the fetch, no archive copy' }, 'fetch-failed',
+      `${en.fetchFailed} site refused the fetch, no archive copy\nThe harbour reopens\n${en.sendPageExt}`, '!'],
+    [{ status: 'pending' }, 'pending', `${en.linkSent}\nThe harbour reopens`, 'OK'],
+  ];
+  for (const [body, state, note, badge] of cases) {
+    assert.equal(await reply(body).send.sendLink(PAGE, { id: 3 }), state, JSON.stringify(body));
+    assert.equal(fake.note(3), note, JSON.stringify(body));
+    assert.equal(fake.log.badges.at(-1), badge, JSON.stringify(body));
+  }
+  // In Chrome's language.
+  const ja = fakeChrome({ lang: 'ja', pages: { 3: { url: 'https://www.example.test/list' } } });
+  await sender(ja, answer(200, { ok: true, id: '0123456789abcdef', title: 'T', status: 'partial', reason: 'paywalled, no archive copy' })).send.sendLink(PAGE, { id: 3 });
+  assert.equal(ja.note(3), `${textFor('ja').partial}\nT\n${textFor('ja').sendPageExt}`);
 });
 
 test('wire: the button, both menus and the shortcut reach the sender; the menus are made in Chrome\'s language', async () => {
@@ -236,7 +263,11 @@ test('the options page: paste, Chrome\'s grant asked in the click, kept in local
   assert.equal(o.el('current').textContent, `Set up for ${ORIGIN}.`);
   assert.equal(o.el('current').textContent.includes(KEY), false, 'the key is never shown');
   assert.equal(o.el('status').textContent, en.optWorks);
-  assert.deepEqual([o.calls[0].url, o.calls[0].options.body, o.calls[0].options.headers.authorization], [`${ORIGIN}/api/reader/link`, '{}', `Bearer ${KEY}`]);
+  // The key check (2026-12-04): { check: true } adds nothing; an older bridge's 400 'url' also means the key works.
+  assert.deepEqual([o.calls[0].url, o.calls[0].options.body, o.calls[0].options.headers.authorization], [`${ORIGIN}/api/reader/link`, '{"check":true}', `Bearer ${KEY}`]);
+  const current = await open({ reply: answer(200, { ok: true, check: true }) });
+  await current.submit(`${ORIGIN}/share/#key=${KEY}`);
+  assert.equal(current.el('status').textContent, en.optWorks);
   // Remove: the setup and Chrome's grant go.
   o.el('remove').dispatchEvent(new o.document.defaultView.Event('click'));
   await o.page.saved();
@@ -268,6 +299,8 @@ test('the kept setup is read through the setup rules again; checkBridge maps the
   }
   assert.deepEqual(await readSetup(fakeChrome().chrome), { origin: ORIGIN, key: KEY });
   assert.equal(await checkBridge(async () => ({ status: 400 }), { origin: ORIGIN, key: KEY }), 'works');
+  assert.equal(await checkBridge(async () => ({ status: 200, json: async () => ({ ok: true, check: true }) }), { origin: ORIGIN, key: KEY }), 'works');
+  assert.equal(await checkBridge(async () => ({ status: 200, json: async () => ({ ok: true }) }), { origin: ORIGIN, key: KEY }), 'HTTP 200');
   assert.equal(await checkBridge(async () => ({ status: 404 }), { origin: ORIGIN, key: KEY }), 'HTTP 404');
 });
 
@@ -310,12 +343,17 @@ test('end to end: the extension sends a page and a link to a test bridge; the br
   const send = createSender(fake.chrome, { fetch, setTimeout: () => {} });
   assert.equal(await send.sendPage({ id: 1 }), 'sent');
   assert.equal(fake.note(1), `${en.done}\nTidal Gardens of the North Coast`);
-  assert.equal(await send.sendLink('https://news.example.test/other-story', { id: 2 }), 'sent');
+  // The bridge waits for the link's fetch: the site refuses it and there is no archive copy.
+  assert.equal(await send.sendLink('https://news.example.test/other-story', { id: 2 }), 'fetch-failed');
+  assert.equal(fake.note(2), `${en.fetchFailed} site refused the fetch, no archive copy\nnews.example.test\n${en.sendPageExt}`);
   const items = (await served.call('/api/reader/list?page=0')).data.items;
-  // The page is in the library (read from the DOM: engine browser); the link is in, its fetch on the bridge's queue.
+  // The page is in the library (read from the DOM: engine browser); the link is in, as a failed link.
   assert.deepEqual(items.map(item => item.source), ['link', 'link']);
   assert.deepEqual(items.map(item => item.engine === 'browser').sort(), [false, true]);
-  assert.ok(items.some(item => item.title === 'news.example.test'), 'the link, named by its host until fetched');
+  assert.ok(items.some(item => item.title === 'news.example.test' && item.status === 'failed'), 'the link, named by its host');
+  // The options page's check against this bridge: works, nothing added.
+  assert.equal(await checkBridge(fetch, { origin: ORIGIN, key }), 'works');
+  assert.equal((await served.call('/api/reader/list?page=0')).data.items.length, 2);
   await served.reader.idle();
   const wrong = createSender(fakeChrome({ setup: { origin: ORIGIN, key: TOKEN.padEnd(32, 'x').slice(0, 32) }, pages: { 1: { url: PAGE } } }).chrome, { fetch, setTimeout: () => {} });
   assert.equal(await wrong.sendPage({ id: 1 }), 'key');

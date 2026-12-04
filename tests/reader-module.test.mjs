@@ -188,6 +188,12 @@ test('A PDF\'s status row names its engine (local or cloud); place not saved tak
   const page = new article.DocReader(item({ kind: 'article', engine: 'readability', opened: true }));
   await page.load();
   assert.equal(page.statusText(), ' ');
+  // A paywalled link's kept start (2026-12-04): the status row says only the start came through.
+  const teaser = docsFor({ ok: true, id: 'doc', title: 'T', text: 'The first paragraphs.', engine: 'readability', position: 0, kind: 'article' });
+  const partial = new teaser.DocReader(item({ kind: 'article', source: 'link', engine: 'readability', status: 'failed', error: 'paywalled, no archive copy', partial: true, opened: true }));
+  assert.equal(partial.statusText(), ' ', 'nothing before the text is on screen');
+  await partial.load();
+  assert.equal(partial.statusText(), 'Only the start (paywall)');
   const failing = docsFor({ ok: true, id: 'doc', title: 'T', text: 'Body', engine: 'marker', position: 0, kind: 'pdf' }, async () => { throw new Error('offline'); });
   const doc = new failing.DocReader(item({ engine: 'marker', opened: true }));
   await doc.load();
@@ -216,6 +222,9 @@ test('Reader list column: the method between kind and time; Native text shows it
     [{ engine: null, status: 'converting' }, '[PDF|Converting…]', '[PDF|Converting…]'],
     // A failed document names no method: its reason is the news.
     [{ engine: 'marker', status: 'failed', error: 'Marker exited with an error' }, '[PDF|Failed]', '[PDF|Failed]'],
+    // A paywalled link that kept the start of its article (2026-12-04): 'Paywall', not 'Failed'.
+    [{ kind: 'article', source: 'link', engine: 'readability', status: 'failed', error: 'paywalled, no archive copy', partial: true }, '[Web|Paywall]', '[Web|Paywall]'],
+    [{ kind: 'article', source: 'link', engine: null, status: 'failed', error: 'site refused the fetch, no archive copy', length: 0 }, '[Web|Failed]', '[Web|Failed]'],
     // Web articles: a source only when it is not the page itself.
     [{ kind: 'article', source: 'link', engine: 'readability' }, '[Web|09:05]', '[Web|09:05]'],
     [{ kind: 'article', source: 'link', engine: 'archive' }, '[Web|Wayback|09:05]', '[Web|Wayback]'],

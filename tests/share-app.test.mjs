@@ -257,7 +257,8 @@ test('the share page: the link from the payload to POST /api/reader/link with th
   assert.equal(url, '/api/reader/link', 'same origin');
   assert.deepEqual([options.method, options.credentials, options.referrerPolicy, options.cache], ['POST', 'omit', 'no-referrer', 'no-store']);
   assert.equal(options.headers.authorization, `Bearer ${KEY}`);
-  assert.deepEqual(JSON.parse(options.body), { url: 'https://news.example.test/a.html?smid=share', title: 'The harbour reopens' });
+  // wait: true (2026-12-04): the bridge answers when the link's fetch is done (or 'pending' after its bound).
+  assert.deepEqual(JSON.parse(options.body), { url: 'https://news.example.test/a.html?smid=share', title: 'The harbour reopens', wait: true });
   assert.ok(options.signal, 'a time limit');
   assert.deepEqual([added.text('heading'), added.text('detail'), added.text('note')], [en.added, 'The harbour reopens', en.fetching]);
   assert.equal(added.document.getElementById('setup').hidden, true);
@@ -273,7 +274,24 @@ test('the share page: the link from the payload to POST /api/reader/link with th
   assert.deepEqual([noKey.state, noKey.calls.length, noKey.text('note')], ['no-key', 0, en.noKey]);
   assert.equal(noKey.document.getElementById('setup').hidden, false, 'a link to the setup page');
   const noLink = await share('?text=just%20words', { answer: json(200, { ok: true }) });
-  assert.deepEqual([noLink.state, noLink.calls.length, noLink.text('detail')], ['no-link', 0, en.noLink]);
+  assert.deepEqual([noLink.state, noLink.calls.length, noLink.text('detail'), noLink.text('note')], ['no-link', 0, en.noLink, en.noLinkHint]);
+  // An app's own deep link only: no web link, never a request (the bridge would answer 400).
+  const deep = await share('?' + new URLSearchParams({ title: 'Harbour', text: 'examplenews://story/123' }), { answer: json(200, { ok: true }) });
+  assert.deepEqual([deep.state, deep.calls.length, deep.text('heading')], ['no-link', 0, en.notAdded]);
+  // The waited answers (2026-12-04): ready, only the start (paywall), nothing, still fetching.
+  const id = '0123456789abcdef';
+  const ready = await share(query, { answer: json(200, { ok: true, id, title: 'The harbour reopens', status: 'ready' }) });
+  assert.deepEqual([ready.state, ready.text('heading'), ready.text('detail'), ready.text('note')], ['added', en.added, 'The harbour reopens', '']);
+  const readyAgain = await share(query, { answer: json(200, { ok: true, id, title: 'The harbour reopens', status: 'ready', existing: true }) });
+  assert.deepEqual([readyAgain.state, readyAgain.text('heading')], ['already', en.already]);
+  const partial = await share(query, { answer: json(200, { ok: true, id, title: 'The harbour reopens', status: 'partial', reason: 'paywalled, no archive copy' }) });
+  assert.deepEqual([partial.state, partial.text('heading'), partial.text('note')], ['partial', en.added, `${en.partial} ${en.sendPage}`]);
+  const nothing = await share(query, { answer: json(200, { ok: true, id, title: 'The harbour reopens', status: 'failed', reason: 'site refused the fetch, no archive copy' }) });
+  assert.deepEqual([nothing.state, nothing.text('note')], ['fetch-failed', `${en.fetchFailed} site refused the fetch, no archive copy\n${en.sendPage}`]);
+  const pending = await share(query, { answer: json(200, { ok: true, id, title: 'The harbour reopens', status: 'pending' }) });
+  assert.deepEqual([pending.state, pending.text('heading'), pending.text('note')], ['pending', en.added, en.stillFetching]);
+  const zh = await share(query, { languages: ['zh-TW'], answer: json(200, { ok: true, id, title: 'T', status: 'partial', reason: 'paywalled, no archive copy' }) });
+  assert.equal(zh.text('note'), `${textFor('zh-Hant').partial} ${textFor('zh-Hant').sendPage}`);
   const offline = await share(query, { answer: () => { throw new TypeError('Failed to fetch'); } });
   assert.deepEqual([offline.state, offline.text('heading'), offline.text('note')], ['offline', en.notAdded, en.offline]);
   const replacedKey = await share(query, { answer: json(401, { ok: false, error: 'unauthorized' }) });
@@ -304,10 +322,12 @@ test('one share end to end: the share page\'s request against a test bridge adds
   const { document } = parseHTML(readFileSync(new URL('../bridge/share/receive.html', import.meta.url), 'utf8'));
   const state = await receive.runReceive({ document, location: { search: '?' + new URLSearchParams({ title: 'Tide notes', text: 'https://www.example.test/notes/tides?utm_source=app' }) },
     history: { replaceState: () => {} }, localStorage: memoryStorage({ [common.KEY_STORE]: key }), navigator: fakeNavigator(), fetch, close: () => {}, setTimeout: () => {} });
-  assert.equal(state, 'added');
+  // The test bridge's site refuses every fetch and has no archive copy: the waited answer says so.
+  assert.equal(state, 'fetch-failed');
   assert.equal(document.getElementById('detail').textContent, 'Tide notes');
+  assert.equal(document.getElementById('note').textContent, `${textFor('en').fetchFailed} site refused the fetch, no archive copy\n${textFor('en').sendPage}`);
   const [item] = (await h.call('/api/reader/list?page=0')).data.items;
-  assert.deepEqual([item.source, item.title], ['link', 'Tide notes']);
+  assert.deepEqual([item.source, item.title, item.status], ['link', 'Tide notes', 'failed']);
   await h.reader.idle();
   // With the bridge token instead of the key: refused, nothing more added.
   const { document: second } = parseHTML(readFileSync(new URL('../bridge/share/receive.html', import.meta.url), 'utf8'));

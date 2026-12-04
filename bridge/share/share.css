@@ -6,6 +6,8 @@ h1 { font-size: 22px; margin: 0 0 12px; }
 p, li { overflow-wrap: anywhere; }
 #detail { color: #fff; }
 .note, #state { color: #bbb; }
+/* A failed link's note has two lines: the reason, then how to send the page instead (2026-12-04). */
+.note { white-space: pre-line; }
 ol { padding-left: 1.3em; }
 label { display: block; margin: 16px 0 6px; color: #bbb; }
 input { box-sizing: border-box; width: 100%; font: inherit; padding: 10px 12px; border-radius: 8px; border: 1px solid #555; background: #000; color: #eee; }

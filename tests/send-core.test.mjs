@@ -42,9 +42,9 @@ test('sharedLink: the link and a title from the shapes Android apps share', () =
     [{ text: 'Headline — https://example.org/a' }, { url: 'https://example.org/a', title: 'Headline' }],
     // Full-width punctuation ends a link in Chinese or Japanese text.
     [{ text: '看看这个 https://example.org/a，很好' }, { url: 'https://example.org/a', title: '看看这个 ，很好' }],
-    // The first of two links; an http link is kept (the bridge refuses it with its reason).
+    // The first of two links; an http link goes as https (2026-12-04: the bridge fetches https only).
     [{ text: 'https://example.org/one https://example.org/two' }, { url: 'https://example.org/one', title: '' }],
-    [{ text: 'http://plain.example.org/a' }, { url: 'http://plain.example.org/a', title: '' }],
+    [{ text: 'http://plain.example.org/a' }, { url: 'https://plain.example.org/a', upgraded: true, title: '' }],
     // Control characters and runs of spaces in a title become single spaces; two characters are no title.
     [{ title: 'Line one\nLine\ttwo', text: 'https://example.org/c' }, { url: 'https://example.org/c', title: 'Line one Line two' }],
     [{ text: 'ok https://example.org/d' }, { url: 'https://example.org/d', title: '' }],
@@ -52,6 +52,45 @@ test('sharedLink: the link and a title from the shapes Android apps share', () =
   for (const [payload, expected] of cases) assert.deepEqual(sharedLink(payload), expected, JSON.stringify(payload));
   assert.equal(sharedLink({ title: 'x'.repeat(500), text: 'https://example.org/e' }).title.length, 200);
   for (const nothing of [null, undefined, 'https://example.org', {}, { text: 'just words' }, { text: 'ftp://example.org/x' }, { url: 42, text: ['https://example.org'] }]) {
+    assert.equal(sharedLink(nothing), null, JSON.stringify(nothing));
+  }
+});
+
+// 2026-12-04: the share shapes behind '/api/reader/link 400 host=-' (worker paywall-share). The share page never sends
+// a body without a link (sharedLink null -> 'no web link'); these shapes now give a link where one can be found.
+test('sharedLink: deep links, bare www addresses, short links, http, and shares with no web link', () => {
+  const cases = [
+    // Title only, holding the link; title only, holding words: no link (below).
+    [{ title: 'https://news.example.test/a?id=1', text: '', url: '' }, { url: 'https://news.example.test/a?id=1', title: '' }],
+    // Text with the link after words, or on a new line after them.
+    [{ text: 'The harbour reopens, read more at https://news.example.test/b' }, { url: 'https://news.example.test/b', title: 'The harbour reopens, read more at' }],
+    [{ text: 'The harbour reopens\nhttps://news.example.test/c\n' }, { url: 'https://news.example.test/c', title: 'The harbour reopens' }],
+    // url empty but text holding the link; url holding spaces around it.
+    [{ url: '', text: 'https://news.example.test/d' }, { url: 'https://news.example.test/d', title: '' }],
+    [{ url: '  https://news.example.test/e  ' }, { url: 'https://news.example.test/e', title: '' }],
+    // A shortened link stays as shared: the bridge follows its redirects.
+    [{ text: 'Tide tables https://t.co/AbC123xyz' }, { url: 'https://t.co/AbC123xyz', title: 'Tide tables' }],
+    [{ text: 'https://bit.ly/3xAmPlE' }, { url: 'https://bit.ly/3xAmPlE', title: '' }],
+    // http, upper-case scheme, http with port 80.
+    [{ url: 'HTTP://News.Example.Test/f' }, { url: 'https://news.example.test/f', upgraded: true, title: '' }],
+    [{ text: 'http://news.example.test:80/g' }, { url: 'https://news.example.test/g', upgraded: true, title: '' }],
+    // Android deep links that carry a web address.
+    [{ text: 'Harbour story android-app://com.example.news/https/news.example.test/story/1?ref=app' },
+      { url: 'https://news.example.test/story/1?ref=app', title: 'Harbour story' }],
+    [{ url: 'intent://news.example.test/story/2#Intent;scheme=https;package=com.example.news;end', title: 'Harbour' },
+      { url: 'https://news.example.test/story/2', title: 'Harbour' }],
+    // A real web link wins over a deep link in another field.
+    [{ url: 'android-app://com.example.news/https/news.example.test/story/3', text: 'https://news.example.test/story/4' },
+      { url: 'https://news.example.test/story/4', title: '' }],
+    // A bare www address in words.
+    [{ text: 'Read www.news.example.test/story/5 tonight' }, { url: 'https://www.news.example.test/story/5', title: 'Read tonight' }],
+    [{ title: 'www.news.example.test/story/6', text: 'Tide words' }, { url: 'https://www.news.example.test/story/6', title: 'Tide words' }],
+  ];
+  for (const [payload, expected] of cases) assert.deepEqual(sharedLink(payload), expected, JSON.stringify(payload));
+  // No web link: words only (title only), an app's own deep link, an intent without a web scheme, a file, a phone number.
+  for (const nothing of [{ title: 'Only a headline' }, { text: 'Open in the app: examplenews://story/123' },
+    { url: 'intent://story/7#Intent;scheme=examplenews;end' }, { url: 'content://com.example.files/doc.pdf' }, { text: 'tel:+15550100' },
+    { text: 'android-app://com.example.news' }, { text: 'wwwexample' }]) {
     assert.equal(sharedLink(nothing), null, JSON.stringify(nothing));
   }
 });
