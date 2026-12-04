@@ -17,7 +17,7 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 ---
 
 2026-12-04 UTC Send to HUD Desk set up on Eugene's devices: the desktop extension, loaded unpacked in his Chrome profile 'Work', first saved a garbled origin
-('https://pscap1' followed by 19 lowercase letters and digits, :8443; source of that pasted code unknown; asked him
+(https://<pc> cut short and followed by 19 lowercase letters and digits, :8443; source of that pasted code unknown; asked him
 whether it came from the phone's Copy button) and said the bridge did not answer. `npm run send:code` without
 --origin fails on his PC (config.local.json has no publicOrigin); the coordinator ran it with --origin from
 .local/personal.json, which copied the code to the PC clipboard (key never printed). After his paste: 'Saved. The
