@@ -95,8 +95,9 @@ Updated 2026-12-04 UTC from the newest worklog entries:
   platform'). Created on Even Hub 2026-12-04: build 1.0.173 on its own beta channel (tester: Eugene, invited). widget.enabled
   is true in Eugene's config.local.json; live since the 2026-12-04 restart. The Widget works on his phone;
   notify polls arrive without a device SN (the Even app sends x-evenhub-recipient-id). widget.notifyWithoutSn
-  is on in his config.local.json; notifications work on his G2 (2026-12-04). Widget PARKED 2026-12-04 (Eugene: focus
-  on the main app): no Widget work; config and pop-ups left on. Pack it with
+  is on in his config.local.json; notifications work on his G2 (2026-12-04). TURNED OFF 2026-12-04 (Eugene: focus on
+  the main app; remove the pop-ups): widget.enabled false in his config.local.json (live after the next
+  restart); he uninstalls it on the phone; the private Even Hub app stays. Pack it with
   `npm run personal:pack` (origin from .local/personal.json); upload with evenhub upload --package-id
   com.eugene8080.huddeskpersonal when the personal build should follow a beta. 1.0.172 (glasses status,
   missed-release reset, page-rejection reasons) waits on Eugene's G2 check. Website hero readable (published 2026-12-03). Website counts visits with GoatCounter

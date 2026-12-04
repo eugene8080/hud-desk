@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC HUD Desk Personal TURNED OFF (Eugene: 'remove the popup, can i remove HUD Desk Personal from my even app
+too?'). Done: bridge/config.local.json widget.enabled and widget.notifyWithoutSn set to false (backup in the
+coordinator's scratchpad); /api/widget, /api/widget/key and /api/notify answer 404 and the phone page drops the
+widget capability after the next bridge restart. No restart now: uninstalling HUD Desk Personal on his phone
+(his action) stops the pop-ups and the Dashboard card at once, as nothing then polls the bridge. NOT done: no
+bridge restart; no Even Hub change (HUD Desk Personal stays a private app with beta 1.0.173 and him as tester,
+so it can come back); no code removed (the store build never had the Widget; widget.enabled defaults to false).
+To bring it back: widget.enabled (and notifyWithoutSn) true, an approved restart, reinstall from My plugins >
+Beta, pair through the Bridge address field.
+
 2026-12-04 UTC HUD Desk Personal WIDGET PARKED (Eugene: 'let's get rid of the widget for now. better to focus efforts on the
 main app'), after he said the current card adds nothing useful and asked why a tap does not open the app. Fact
 given (Even's widgets skill): Widgets have no custom tap actions; a tap only expands Card to Expanded, so a Widget
