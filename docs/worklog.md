@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC bridge RESTARTED for beta 1.0.183 without asking: Eugene, 2026-12-04: "you can restart the bridge and you don't need to ask me about
+restarting the bridge in the future" (CLAUDE.md release policy and the auto-beta-upload memory updated). Health 200
+after 1.6 s; capabilities bridgeVersion 1.0.183. Eugene saved bloomberg.com as the only 'Fetch through the PC's
+Chrome' site. Dispatched worker flaky-tests (Claude, task_2e0fcf980655): the load-sensitive tests, the ai-chat
+38 ms failure first (product race or test race). Coordinator review finding on pc-fetch: a copy of the extension
+claims a job before checking its own site grant, so with copies in two profiles the copy without the grant (or
+without the site login) can win and the bridge falls back to the teaser; dispatched worker job-claim (Codex): claim
+only with the grant, a teaser from one copy does not end the job while another may bring the full page, the
+options page shows the grants. Until then: grant bloomberg.com only in the profile logged in to Bloomberg and
+remove the setup in the other profile.
+
 2026-12-04 UTC beta 1.0.183: worker pc-fetch merged (8c261dd; 7710f35, Codex). Review: bridge/reader-browser.mjs keeps an in-memory job
 queue (max 20, one claim per job, 90 s deadline, eligible only when an extension polled within 3 minutes and the host is
 on the list); the extension (1.0.2) polls with chrome.alarms every 30 s, opens each job in an inactive tab whose top-level

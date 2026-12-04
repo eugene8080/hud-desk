@@ -8,6 +8,9 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
+- [ ] **Reliable test suite (2026-12-04).** Worker flaky-tests (Claude, task_2e0fcf980655): load-sensitive tests
+  (ai-chat turn acknowledgement in 38 ms first: product race or not; threads-speed; chat-share 413; supervisor;
+  reader-files; reader-page; Hermes timing; mail-warm bound).
 - [ ] **Send to HUD Desk from Android's share sheet and a desktop Chrome extension (Eugene, 2026-12-04).**
   Worker pc-fetch (Codex, task_2d1967f547cf) built Fetch through the PC's Chrome. After merge, release and
   bridge restart, Reload extension 1.0.2, save the chosen domains on the phone and grant each site in Chrome.
@@ -18,7 +21,9 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   Extension also installed in the dedicated profile (setup code: his paste). Worker pc-fetch (Codex,
   task_2d1967f547cf): listed subscription sites fetched through the PC's logged-in Chrome; merged, beta 1.0.183
   (bridge 1.0.183, extension 1.0.2). Needs: bridge restart, Reload of the extension in both profiles, his
-  site list on the phone and each site's access grant in the extension options, a real Android share.
+  site list on the phone (bloomberg.com saved 2026-12-04) and each site's access grant in the extension options, a
+  real Android share. Bridge restarted 2026-12-04. Worker job-claim (Codex): claim only with the site grant (two
+  profiles), teaser from one copy does not end the job.
   Worker send-share (Claude, task_a4f49cded621), merged 2026-12-04: POST /api/reader/link, the share
   target under /share/, extension/ (loaded unpacked), `npm run send:code`, the phone's Settings > Reader > Send to
   HUD Desk parts (docs/reader.md 'Share from other apps and the desktop extension'). Beta 1.0.181,

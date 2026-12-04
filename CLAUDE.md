@@ -70,8 +70,9 @@ the BETA channel only: public Even Hub publication still needs his explicit requ
 When bridge/ changed, set BRIDGE_VERSION in bridge/version.mjs and LATEST_BRIDGE_VERSION in
 app/src/bridge-version.ts to the release's app version (2026-12-04: self-hosters see 'Bridge update
 available' from it; update-beta.mjs refuses otherwise; `--bridge-unchanged` only for an edit they can skip).
-Bridge restarts are not covered by this note; follow the ownership-check procedure
-and ask when a restart is needed (he has approved each one so far). Simulator or
+Bridge restarts no longer need his approval (Eugene, 2026-12-04: "you don't need to ask me about restarting
+the bridge in the future"): after a release whose bridge part should go live, run `npm run bridge:restart`
+(it checks ownership and health), check `/api/capabilities` bridgeVersion, and report it. Simulator or
 render previews are still useful evidence: share them with the release report.
 
 ## Browser policy
@@ -95,7 +96,7 @@ Updated 2026-12-04 UTC from the newest worklog entries:
   schema.org isAccessibleForFree/wordCount (Bloomberg: isAccessibleForFree false + hasPart '.paywall' missing), archive
   first then a partial '[Web|Paywall]' document, POST /api/reader/link wait:true answers ready/partial/failed/pending
   for the share page and the extension (1.0.1), the extension's key check no longer logs a 400. Needs: merge, release,
-  bridge restart (his approval), his phone check.
+  bridge restart, his phone check.
 - Extra dimming (workers extra-dimming and dimming-grid, Codex, 2026-12-04): 'App brightness' renamed, Off through
   14 (bigger = dimmer; saved `reader-ink` unchanged), all 15 on one page in two columns, in every module list's
   long-press menu; betas 1.0.179 and 1.0.180. 1.0.179 works on his G2; 1.0.180 awaits his check.
@@ -128,7 +129,7 @@ Updated 2026-12-04 UTC from the newest worklog entries:
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
-  npm run bridge:restart or Eugene's desktop shortcut (each restart still needs his approval).
+  npm run bridge:restart or Eugene's desktop shortcut (no approval needed since 2026-12-04).
 - HUD Desk Personal (merged 2026-12-04, beta 1.0.173; docs/personal-build.md): a private second Even Hub app
   (com.eugene8080.huddeskpersonal) with a Widget and notifications served by the bridge (TODOS.md 'Even
   platform'). Created on Even Hub 2026-12-04: build 1.0.173 on its own beta channel (tester: Eugene, invited). widget.enabled
