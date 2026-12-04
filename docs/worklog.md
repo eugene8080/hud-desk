@@ -16,6 +16,14 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC worker send-share dispatched (Eugene: 'do the side load route for chrome desktop', 'do the android share sheet'). Claude,
+task_a4f49cded621, one worker because both need the same new bridge route: POST /api/reader/link opened only by
+the add-only page key (public http(s) addresses only, as the existing add path). Part A: an installable web app
+the bridge serves under /share/ with a share_target, so Android's share sheet offers 'HUD Desk' in any app (link
+only; the bridge fetches it); the key reaches it through the URL fragment or paste. Part B: a Manifest V3 extension
+in extension/, loaded unpacked from the user's clone (toolbar button, context menus, shortcut; host access only to
+the user's bridge origin). No Chrome Web Store, no site/ or store/ edits (his approval).
+
 2026-12-04 UTC Send to HUD Desk bookmark: Eugene asked whether to build a Chrome Web Store or sideloaded extension for sending articles, and
 whether it would work on the phone. Answer given: extensions run only in desktop Chrome (not Chrome on Android; iPhone
 would need an App Store app); the existing bookmark already works in Chrome on desktop and phone; an extension would

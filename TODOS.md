@@ -8,6 +8,9 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
+- [ ] **Send to HUD Desk: Android share sheet + sideloaded desktop extension (Eugene, 2026-12-04).** Worker
+  send-share (Claude, task_a4f49cded621) dispatched: add-only link route, /share/ web app with share_target,
+  extension/ (Load unpacked). Then: review, beta, approved bridge restart, his phone and desktop checks.
 - [ ] **Extra dimming (Eugene, 2026-12-04).** 'App brightness' renamed 'Extra dimming' with the scale flipped
   (Off, 1..14); worker extra-dimming (Codex, task_60e860f0422c) dispatched. Then: review, beta, his check.
 - [ ] **Bridge update notice for self-hosters (Eugene, 2026-12-04: 'yes dispatch it').** Worker bridge-update
