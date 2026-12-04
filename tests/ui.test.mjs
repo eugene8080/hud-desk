@@ -47,6 +47,9 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/filters.t
 
 const composeExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/compose.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: composeExports, require: () => i18nExports });
+// Send to HUD Desk (2026-12-04): main.ts reads the setup address's shape (SETUP_ADDRESS) from the real module.
+const sendExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/reader-send.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: sendExports, require: () => i18nExports });
 // The keyboard follows the glasses and the '/' picker (2026-12-03): the real modules.
 const draftKeysExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/draft-keys.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: draftKeysExports });
@@ -252,6 +255,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './sort': sortExports,
     './compose': composeExports,
     './draft-keys': draftKeysExports,
+    './reader-send': sendExports,
     './slash': slashExports,
     './phone-header': phoneHeaderExports,
     './theme': themeExports,
@@ -1916,12 +1920,14 @@ test('Reader links on the phone: the same actions per status, through the same c
   assert.deepEqual(docs.calls.archive, ['doc-teaser']);
 });
 
-test('Reader on the phone: Send pages from Chrome is offered with readerPage and reads the code for the bridge origin the app uses', async () => {
+test('Reader on the phone: Send to HUD Desk is offered with readerPage and reads the codes for the bridge origin the app uses', async () => {
   const docs = readerFixture({ pages: true });
   const h = await readerHarness(docs);
   assert.equal(h.phone().readerPagesOffered(), true);
-  assert.equal(await h.phone().readerBookmarklet(false), 'javascript:fixture-1');
-  assert.equal(await h.phone().readerBookmarklet(true), 'javascript:fixture-new-2');
+  // A bridge before 2026-12-04 sends no setup address: the bookmark's code only. (Spread: the app's objects come
+  // from its VM realm.)
+  assert.deepEqual({ ...await h.phone().readerBookmarklet(false) }, { code: 'javascript:fixture-1' });
+  assert.deepEqual({ ...await h.phone().readerBookmarklet(true) }, { code: 'javascript:fixture-new-2' });
   // The origin is the one this app reaches the bridge at (the harness's base is '').
   assert.deepEqual(docs.calls.bookmarklet, [['get', ''], ['new', '']]);
   // A bridge before it: not offered. An answer that is not a bookmark is refused.
@@ -1929,6 +1935,14 @@ test('Reader on the phone: Send pages from Chrome is offered with readerPage and
   assert.equal((await readerHarness(old)).phone().readerPagesOffered(), false);
   docs.reader.bookmarklet = async () => ({ ok: true, code: 'https://not.a.bookmark' });
   await assert.rejects(h.phone().readerBookmarklet(false), /not done/);
+  // The share target's and the extension's setup address (2026-12-04): passed on in its exact shape only.
+  const setup = `https://device.example.test:8443/share/#key=${'k'.repeat(32)}`;
+  docs.reader.bookmarklet = async () => ({ ok: true, code: 'javascript:fixture', setup });
+  assert.deepEqual({ ...await h.phone().readerBookmarklet(false) }, { code: 'javascript:fixture', setup });
+  for (const bad of [`${setup}x`, 'https://device.example.test/share/?key=k', 'javascript:alert(1)', 42]) {
+    docs.reader.bookmarklet = async () => ({ ok: true, code: 'javascript:fixture', setup: bad });
+    assert.deepEqual({ ...await h.phone().readerBookmarklet(false) }, { code: 'javascript:fixture' }, String(bad));
+  }
 });
 
 // ---- Reader Delete and open from the phone (Eugene, 2026-11-30) ----

@@ -25,7 +25,8 @@ import { createCalendar } from './calendar.mjs';
 import { AiError } from './ai-engines.mjs';
 import { MAX_FILE_BYTES as MAX_UPLOAD_BYTES } from './reader-folder.mjs';
 import { MAX_EXPORT_IMAGE_BYTES } from './reader-export.mjs';
-import { MAX_PAGE_BODY_BYTES, MAX_PAGE_FORM_BYTES, RESULT_PAGE_CSP, resultPage } from './reader-page.mjs';
+import { MAX_LINK_BODY_BYTES, MAX_PAGE_BODY_BYTES, MAX_PAGE_FORM_BYTES, RESULT_PAGE_CSP, resultPage } from './reader-page.mjs';
+import { serveShare } from './share-app.mjs';
 import { matchesWords, pageOf, readSearch, resultCache, SearchError, snippetOf } from './search.mjs';
 import { SLASH_AGENTS, slashCommandCache, terminalFolder } from './slash-commands.mjs';
 import { createWidget, readWidgetConfig } from './widget.mjs';
@@ -450,6 +451,8 @@ export function createBridge({
       ...(chat?.sorts && { chatSort: [...chat.sorts] }),
       // readerArchive (2026-11-30): this bridge has POST /api/reader/refetch and /api/reader/archive.
       // readerPage (2026-11-30): this bridge takes pages from the 'Send to HUD Desk' bookmark.
+      // readerLink (2026-12-04): POST /api/reader/link, the share target under /share/ and the `setup` field of
+      // GET/POST /api/reader/bookmarklet (the Android share sheet and the desktop extension).
       // readerDelete (2026-11-30): POST /api/reader/delete (the library and a folder file's Recycle Bin).
       // readerFiles (2026-11-30): PDFs from Chat and Email attachments, uploads, GET /api/reader/item.
       // readerPdfEngines (2026-11-30): the 'PDF conversion' settings this bridge takes now (local, text,
@@ -459,7 +462,7 @@ export function createBridge({
       // invalid? }: the proxy Claude and Codex conversions go through (never its credentials).
       // readerExport (2026-12-01): 'Save on the PC': GET/POST /api/reader/exports, POST /api/reader/export
       // and /api/reader/export-image (bridge/reader-export.mjs).
-      ...(reader && { readerEngines: reader.engines(), readerArchive: true, readerPage: true, readerDelete: true, readerFiles: true,
+      ...(reader && { readerEngines: reader.engines(), readerArchive: true, readerPage: true, readerLink: true, readerDelete: true, readerFiles: true,
         readerPdfEngines: reader.pdfOptions(), readerCloudProxy, readerExport: true }) };
   };
   // Warm the Orca snapshot, the local-agents process table and AI engine list at listen (2026-12-04):
@@ -567,8 +570,13 @@ async function handle(req, res, token, routes, capabilities, mail, chat, private
     return handlePrivate(req, res, url, 'ai', ai?.routeFor(req.method, url.pathname), token, privateHostAllowed);
   }
   // 'Send to HUD Desk' (2026-11-30): pages from the phone's Chrome, authorised by the add-only key only.
-  if (reader && (url.pathname === '/api/reader/page' || url.pathname === '/api/reader/page-form')) {
+  // /api/reader/link (2026-12-04): a link from the Android share target or the desktop extension, same key.
+  if (reader && (url.pathname === '/api/reader/page' || url.pathname === '/api/reader/page-form' || url.pathname === '/api/reader/link')) {
     return handlePage(req, res, url, reader, privateHostAllowed);
+  }
+  // The Android share target's pages (2026-12-04, bridge/share-app.mjs): static, behind the private-host gate.
+  if (url.pathname === '/share' || url.pathname.startsWith('/share/')) {
+    return reader ? serveShare(req, res, url, privateHostAllowed) : send(res, 404, { error: 'not found' });
   }
   // The Reader's documents are private like mail and chats: same token and private-host gate.
   if (url.pathname.startsWith('/api/reader/')) {
@@ -696,12 +704,18 @@ async function handlePrivate(req, res, url, module, route, token, privateHostAll
 //   is on the tailnet's 100.x address) gets Access-Control-Allow-Private-Network: true.
 // - POST /api/reader/page-form: the same as a form (key, url, title, html, lang), for a site whose
 //   Content-Security-Policy blocks the fetch; the answer is a small page for the new tab.
+// - POST /api/reader/link (2026-12-04): JSON { url, title? } from the Android share target (same origin) and
+//   the desktop extension's service worker, the same key and CORS; the bridge fetches the link
+//   (reader.addLink: public https addresses only) and answers at once { ok, id, title, existing? }.
 // Only the add-only key works here, and it works nowhere else: the bridge token is refused (401), so
 // a bookmark never holds a credential that reads anything. The private-host gate applies as for every
 // Reader route. Logs: the status, the page's host and the time; never the query, the key or the text.
 async function handlePage(req, res, url, reader, privateHostAllowed) {
   const started = Date.now();
   const form = url.pathname === '/api/reader/page-form';
+  const link = url.pathname === '/api/reader/link';
+  const limit = form ? MAX_PAGE_FORM_BYTES : link ? MAX_LINK_BODY_BYTES : MAX_PAGE_BODY_BYTES;
+  const tooBig = link ? 'request too large' : 'page over 5 MB';
   let host = '-', lang = null;
   const origin = typeof req.headers.origin === 'string' && /^https?:\/\/[^\s/]+$/i.test(req.headers.origin) ? req.headers.origin : '*';
   res.setHeader('access-control-allow-origin', origin);
@@ -726,7 +740,7 @@ async function handlePage(req, res, url, reader, privateHostAllowed) {
     // A body announced as too large is refused unread (Node discards it, and the browser gets the
     // answer instead of a reset connection).
     const announced = Number(req.headers['content-length']);
-    if (Number.isFinite(announced) && announced > (form ? MAX_PAGE_FORM_BYTES : MAX_PAGE_BODY_BYTES)) return answer(413, { ok: false, error: 'page over 5 MB' });
+    if (Number.isFinite(announced) && announced > limit) return answer(413, { ok: false, error: tooBig });
     let key, input;
     if (form) {
       if (!/^application\/x-www-form-urlencoded\b/i.test(String(req.headers['content-type'] ?? ''))) return answer(415, { ok: false, error: 'bad request' });
@@ -742,11 +756,11 @@ async function handlePage(req, res, url, reader, privateHostAllowed) {
       key = String(req.headers.authorization ?? '').replace(/^Bearer /, '');
       if (!await reader.pageKey.check(key)) return answer(401, { ok: false, error: 'unauthorized' });
       let bytes;
-      try { bytes = await raw(req, MAX_PAGE_BODY_BYTES); } catch { return answer(413, { ok: false, error: 'page over 5 MB' }); }
+      try { bytes = await raw(req, limit); } catch { return answer(413, { ok: false, error: tooBig }); }
       try { input = JSON.parse(bytes.toString('utf8')); } catch { return answer(400, { ok: false, error: 'bad request' }); }
     }
     try { host = new URL(input?.url).hostname || '-'; } catch {}
-    return answer(200, await reader.addPage(input));
+    return answer(200, await (link ? reader.addLink(input) : reader.addPage(input)));
   } catch (error) {
     return error instanceof ReaderError && error.status
       ? answer(error.status, { ok: false, error: error.code })

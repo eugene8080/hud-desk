@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<!-- HUD Desk share target, setup page (bridge/share-app.mjs, bridge/share/setup.js). English text below is the
+     fallback; setup.js replaces each data-t text with the browser's language. -->
+<html lang="en" data-page="setup">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#000000">
+<title>HUD Desk</title>
+<link rel="manifest" href="/share/manifest.webmanifest">
+<link rel="icon" href="/share/icon-192.png">
+<link rel="stylesheet" href="/share/share.css">
+<script type="module" src="/share/setup.js"></script>
+</head>
+<body>
+<main>
+<h1 data-t="title">Send to HUD Desk</h1>
+<p id="state" role="status">Not set up yet.</p>
+<ol>
+<li data-t="shareInstall">Open this page in Chrome, not in the Even app. In Chrome's menu, tap Add to home screen, then Install.</li>
+<li data-t="shareUse">Then, in any app (Reddit, a news app, Chrome), tap Share and choose HUD Desk. Your PC fetches the link.</li>
+</ol>
+<form id="paste">
+<label for="code" data-t="sharePaste">Or paste the setup address here:</label>
+<input id="code" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false">
+<button type="submit" data-t="save">Save</button>
+</form>
+<p class="note" data-t="keyNote">The code holds a key that can only add pages to your Reader; it cannot read anything.</p>
+<button type="button" id="forget" class="secondary" data-t="remove" hidden>Remove the key</button>
+</main>
+</body>
+</html>

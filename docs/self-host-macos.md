@@ -41,7 +41,8 @@ awake and connected to Tailscale when you want to use HUD Desk.
 Use `bash scripts/setup-macos.sh --dry-run` to preview the steps. Add
 `--voice` to set up local voice transcription. Choose a provider at
 **Connect a mailbox now?** during setup. The optional [Email](email-providers.md)
-and [Messaging](chat.md) guides cover account setup.
+and [Messaging](chat.md) guides cover account setup. [Send to HUD Desk](reader.md#share-from-other-apps-and-the-desktop-extension-2026-12-04)
+covers Android's share sheet and the desktop Chrome extension in `extension/`.
 
 ## Pair the phone
 

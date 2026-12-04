@@ -16,6 +16,31 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC worker send-share (Claude Opus 5.5, task_a4f49cded621; Eugene: 'do the side load route for chrome desktop',
+'do the android share sheet'). Built on branch eugene8080/send-share: POST /api/reader/link (add-only key only; the
+bridge token gets 401; public https hosts only via assertPublicUrl before anything is added; http refused, not
+upgraded; 64 KB body; CORS/PNA as the page route; answers { ok, id, title, existing? } at once, then the bridge
+fetches); the bookmark route also answers `setup` (`<origin>/share/#key=<key>`, the key in the fragment);
+capabilities.readerLink. Android share target served under /share/ (bridge/share-app.mjs, bridge/share/: fixed file
+list behind the private-host gate, strict CSP, manifest with a GET share_target, 192/512 icons from the app icon,
+a service worker that caches the pages so the share page can say the bridge did not answer). Desktop Chrome
+extension in extension/ (MV3, loaded unpacked; button, page and link menus, Alt+Shift+H; activeTab, scripting,
+contextMenus, storage; host access only for the bridge's host, asked on the options page; setup kept in
+chrome.storage.local). Shared browser code extension/lib/send-core.js (setup code, share-payload parser, page copy
+= the bookmark's cleaning, texts in nine languages), served to the share pages too. `npm run send:code` prints the
+setup code on the PC (read only; never makes a key). Phone: Settings > Reader > 'Send to HUD Desk' (renamed from
+'Send pages from Chrome') with Bookmark, Share from other apps (Android) and Desktop Chrome extension parts, nine
+languages. Checks: tsc clean; app build OK; npm test 1051 tests, 1048 pass, 0 fail, 3 skipped (third run; run 1
+failed tests/setup-macos.test.mjs with EPERM on a temp rename and run 2 tests/mail-warm.test.mjs at 161 ms over a
+150 ms limit, both under load, both pass alone); new tests: reader-link 6, share-app 6, send-core 6, extension 9,
+reader-send 5 (was 3); scripts/check-send-share.mjs in headless
+Chrome 158 (temporary profile, localhost only, other traffic to a dead proxy): 15/15, which found Chrome's warning
+for a share_target without enctype (fixed). NOT done: no bridge restart, BRIDGE_VERSION and
+app/src/bridge-version.ts left for the release, no beta, no Even Hub; site/ and store/ not edited (the website's
+Reader text and store/features.md would name the share sheet and the extension; Eugene's approval); not tested on a
+real phone (share sheet, WebAPK install; the bridge's :8443 port is a possible cause if HUD Desk does not appear in
+the share sheet) or in his own Chrome (permission prompt, a real send, Local Network Access on the tailnet).
+
 2026-12-04 UTC Send to HUD Desk bookmark: Eugene asked whether to build a Chrome Web Store or sideloaded extension for sending articles, and
 whether it would work on the phone. Answer given: extensions run only in desktop Chrome (not Chrome on Android; iPhone
 would need an App Store app); the existing bookmark already works in Chrome on desktop and phone; an extension would

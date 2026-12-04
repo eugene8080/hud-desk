@@ -57,6 +57,7 @@ import { Chat, ChatReader, chatColumns, CHAT_NETWORKS_KEY, CHAT_TRANSLATE_KEY, w
 import { CHAT_SORTS, CHAT_SORT_KEY, CODING_SORTS, CODING_SORT_KEY, chatSortOffered, codingOrder, codingSortOffered, nextSort, parseCodingSort, sortMenuLabel, sortToggleRow, type ChatSort, type CodingSort } from './sort';
 import { composeText, CURSOR, CURSOR_MARK, emptyFields, hasRecipient, MAIL_FIELDS, MAIL_SIGNATURE_KEY, newSendId, sendError, withSignature, type ComposeField, type ComposeFields, type MailMode } from './compose';
 import { applyDraftEdit, draftEdit } from './draft-keys';
+import { SETUP_ADDRESS } from './reader-send';
 import { filterCommands, readCommands, slashAgents, slashFill, slashOffered, slashQuery, slashRow, type SlashAgent, type SlashCommand } from './slash';
 import { Reader, DocReader, readerColumns, readerTitle, parseReaderInput, pageForPosition, positionOfPage, linkActionLabel, byteRows, uploadProblem, choiceLabel, isCloudEngine, isConvertEngine, pdfEngineLabel, pdfSettingLabel, pdfSettingMenuLabel, pdfSettingNote, convertingText, deleteFileNote, type LinkAction } from './reader-module';
 
@@ -6503,7 +6504,10 @@ async function main() {
     readerBookmarklet: async fresh => {
       const result = await (fresh ? api.reader.newBookmarklet(currentBase()) : api.reader.bookmarklet(currentBase()));
       if (!result.ok || typeof result.code !== 'string' || !result.code.startsWith('javascript:')) throw new Error(tr('readerNotDone'));
-      return result.code;
+      // setup (2026-12-04, capabilities.readerLink): the share target's and the extension's setup address, used
+      // only in its exact shape (an older bridge sends none, and the two parts stay hidden).
+      const setup = typeof result.setup === 'string' && SETUP_ADDRESS.test(result.setup) ? result.setup : undefined;
+      return { code: result.code, ...(setup && { setup }) };
     },
     linkDocument: (item, action) => linkDocument(item, action, true),
     // Sharing (2026-12-01): the phone shares from these; Save on the PC goes through the bridge.

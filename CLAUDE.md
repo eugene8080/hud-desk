@@ -87,6 +87,11 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-04 UTC from the newest worklog entries:
+- Send to HUD Desk from Android's share sheet and a desktop Chrome extension (worker send-share, Claude, branch
+  eugene8080/send-share, not merged): POST /api/reader/link (add-only key), the share target under /share/,
+  extension/ (loaded unpacked), `npm run send:code`, phone Settings > Reader > Send to HUD Desk parts; headless
+  Chrome check 15/15. Needs: review, BRIDGE_VERSION at the release, a bridge restart, Eugene's phone and desktop
+  checks (TODOS.md; docs/reader.md 'Share from other apps and the desktop extension').
 - Notice + Coding list (worker notice-threads, Cursor; finished by the coordinator after Cursor service errors;
   merged 2026-12-04, beta 1.0.177, bridge version 1.0.177): Settings warn dot + `--warn-text` notice for bridge
   updates; GET /api/threads with parallel, kept Orca and process halves. Bridge restarted 2026-12-04 (notice

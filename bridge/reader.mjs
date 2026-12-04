@@ -19,6 +19,8 @@ import { articleChatText, articleTextFile } from '../app/src/chat-article.mjs';
 import { ACCEPTED, availableReaderRoot, defaultReaderFolder, inside, kindOf, MAX_FILE_BYTES, moveToTrash, readerFolderSuggestions, readFolderFile, scanFolder, TrashError } from './reader-folder.mjs';
 import { FolderError, validateReaderFolder } from './reader-folder-settings.mjs';
 import { bookmarkletCode, bookmarkletOrigin, createPageKey, MAX_PAGE_HTML_BYTES } from './reader-page.mjs';
+// The setup code of the Android share target and the desktop extension (2026-12-04): one shared browser module.
+import { setupAddress } from '../extension/lib/send-core.js';
 import { MAX_RESULTS, matchesWords, pageOf, readSearch, resultCache, snippetOf } from './search.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -796,6 +798,54 @@ export function createReader(input, options = {}) {
       ?? (archiveUrl ? links.find(record => record.archiveUrl === archiveUrl) : undefined);
   }
 
+  // A link in (2026-11-30 for POST /api/reader/add; shared on 2026-12-04 with POST /api/reader/link, the Android
+  // share target and the desktop extension): https, no user name or password, up to 4096 characters. The same
+  // link again answers with its document (existing: true); a removed or failed one comes back at the top and is
+  // fetched again. `title` (the share sheet's words, optional) names a NEW document until its fetch names it,
+  // and stays when the fetch fails (better than the host alone). `publicOnly`: the address must pass
+  // checkPublic (assertPublicUrl: every address the name resolves to is public) before anything is added, so
+  // the answer carries the refusal at once; the fetch checks it again at connect time (fetchPublic).
+  // -> { ok, id, title, existing? }
+  async function linkIn(value, { title = '', publicOnly = false } = {}) {
+    await load();
+    let url;
+    try { url = new URL(String(value).trim()); } catch { throw bad('not a URL'); }
+    if (url.protocol !== 'https:' || url.username || url.password || String(value).length > 4096) throw bad('https links only');
+    if (publicOnly) {
+      try { await checkPublic(url.href); } catch { throw bad('address refused: public https sites only'); }
+    }
+    const href = stripHash(url.href);
+    const existing = newestOf(records.filter(record => record.source === 'link' && record.url === href));
+    if (existing) {
+      if (!jobs.has(existing.id) && (existing.removed || existing.status === 'failed')) {
+        // Added again: back at the top, fetched again.
+        Object.assign(existing, { addedAt: now(), opened: false, position: 0, length: 0, engine: null, kind: 'article' });
+        delete existing.removed;
+        delete existing.error;
+        await dropFiles(existing);
+        delete existing.stored;
+        delete existing.pdfId;
+        scheduleLink(existing);
+        save();
+      }
+      return { ok: true, id: existing.id, title: existing.title, existing: true };
+    }
+    const named = single(String(title ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ')).slice(0, 200);
+    const record = newRecord({ source: 'link', kind: 'article', url: href, title: named || hostOf(href) || 'Link', status: 'converting' });
+    scheduleLink(record);
+    save();
+    log(`add link id=${record.id}`);
+    return { ok: true, id: record.id, title: record.title };
+  }
+
+  // POST /api/reader/link (2026-12-04; bridge/server.mjs, behind the add-only key): { url, title? }.
+  async function addLink(input) {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw bad('bad request');
+    if (typeof input.url !== 'string') throw bad('url');
+    if (input.title !== undefined && input.title !== null && typeof input.title !== 'string') throw bad('bad title');
+    return linkIn(input.url, { title: input.title ?? '', publicOnly: true });
+  }
+
   // A page from the bookmark: { url, title?, html } -> { ok, id, title }. The HTML is the page as the
   // browser shows it (the bookmark drops scripts first); linkedom parses it and never runs a script.
   // Readability reads it in a worker, as a fetched link. A snapshot (archive.today, Wayback) becomes
@@ -1232,31 +1282,9 @@ export function createReader(input, options = {}) {
       await load();
       if (!body || typeof body !== 'object') throw bad('bad request');
       if (typeof body.url === 'string' && body.text === undefined) {
-        let url;
-        try { url = new URL(body.url.trim()); } catch { throw bad('not a URL'); }
-        if (url.protocol !== 'https:' || url.username || url.password || body.url.length > 4096) throw bad('https links only');
-        const href = stripHash(url.href);
-        const existing = newestOf(records.filter(record => record.source === 'link' && record.url === href));
-        if (existing) {
-          if (jobs.has(existing.id)) return { ok: true, id: existing.id };
-          if (existing.removed || existing.status === 'failed') {
-            // Added again: back at the top, fetched again.
-            Object.assign(existing, { addedAt: now(), opened: false, position: 0, length: 0, engine: null, kind: 'article' });
-            delete existing.removed;
-            delete existing.error;
-            await dropFiles(existing);
-            delete existing.stored;
-            delete existing.pdfId;
-            scheduleLink(existing);
-            save();
-          }
-          return { ok: true, id: existing.id };
-        }
-        const record = newRecord({ source: 'link', kind: 'article', url: href, title: hostOf(href) || 'Link', status: 'converting' });
-        scheduleLink(record);
-        save();
-        log(`add link id=${record.id}`);
-        return { ok: true, id: record.id };
+        // The phone page's answer stays { ok, id } (the app reads nothing else).
+        const { id } = await linkIn(body.url);
+        return { ok: true, id };
       }
       if (typeof body.text === 'string' && body.url === undefined) {
         if (Buffer.byteLength(body.text, 'utf8') > MAX_TEXT_BYTES) throw bad('text over 2 MB');
@@ -1328,14 +1356,16 @@ export function createReader(input, options = {}) {
     'GET /api/reader/bookmarklet': async q => {
       const origin = bookmarkletOrigin(q.get('origin'), allowedHost);
       if (!origin) throw bad('bad origin');
-      return { ok: true, origin, code: bookmarkletCode({ origin, key: await pageKey.get(), lang: q.get('lang') }) };
+      const key = await pageKey.get();
+      // setup (2026-12-04): the Android share target's setup address, also the desktop extension's setup code.
+      return { ok: true, origin, code: bookmarkletCode({ origin, key, lang: q.get('lang') }), setup: setupAddress(origin, key) };
     },
     'POST /api/reader/bookmarklet': async (q, body) => {
       const origin = bookmarkletOrigin(body?.origin, allowedHost);
       if (!origin) throw bad('bad origin');
       const key = await pageKey.replace();
       log('page key replaced');
-      return { ok: true, origin, code: bookmarkletCode({ origin, key, lang: q.get('lang') }) };
+      return { ok: true, origin, code: bookmarkletCode({ origin, key, lang: q.get('lang') }), setup: setupAddress(origin, key) };
     },
     // Delete (Eugene, 2026-11-30: 'deletion should be synced if it's on computer or phone'): the document
     // leaves the library (record, text and stored PDF). A folder document's FILE goes to the Recycle
@@ -1390,6 +1420,8 @@ export function createReader(input, options = {}) {
     // The page routes (bridge/server.mjs): the add-only key's check, and the page itself.
     pageKey: { check: candidate => pageKey.check(candidate) },
     addPage,
+    // POST /api/reader/link (2026-12-04): a link from the Android share target or the desktop extension.
+    addLink,
     // PDFs from Chat and Email attachments (bridge/server.mjs wires the two routes).
     addFile,
     // Send to a chat (2026-12-02): a document's link or file (bridge/server.mjs POST /api/chat/share).

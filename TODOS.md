@@ -8,6 +8,14 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
+- [ ] **Send to HUD Desk from Android's share sheet and a desktop Chrome extension (Eugene, 2026-12-04).**
+  Worker send-share (Claude, task_a4f49cded621), branch eugene8080/send-share: POST /api/reader/link, the share
+  target under /share/, extension/ (loaded unpacked), `npm run send:code`, the phone's Settings > Reader > Send to
+  HUD Desk parts (docs/reader.md 'Share from other apps and the desktop extension'). Then: review and merge;
+  BRIDGE_VERSION at the release (bridge changed); a bridge restart (his approval); his checks: install from Chrome
+  on the phone and share a link from an app (if HUD Desk is missing from the share sheet, suspect the :8443 port:
+  WebAPK), load the extension unpacked, paste the setup code, send a page and a link; site/ and store/ texts (his
+  approval).
 - [ ] **Extra dimming (Eugene, 2026-12-04).** 'App brightness' renamed 'Extra dimming' with the scale flipped
   (Off, 1..14); worker extra-dimming (Codex, task_60e860f0422c) dispatched. Then: review, beta, his check.
 - [ ] **Bridge update notice for self-hosters (Eugene, 2026-12-04: 'yes dispatch it').** Worker bridge-update
