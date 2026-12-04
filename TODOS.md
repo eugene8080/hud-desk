@@ -12,7 +12,8 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   send-share (Claude, task_a4f49cded621) dispatched: add-only link route, /share/ web app with share_target,
   extension/ (Load unpacked). Then: review, beta, approved bridge restart, his phone and desktop checks.
 - [ ] **Extra dimming (2026-12-04).** The app shows Off through 14 in nine languages and keeps the existing
-  saved ink. Merged and released in beta 1.0.179 (2026-12-04). On the phone and G2, check the label, stepper and picker against
+  saved ink. Merged and released in beta 1.0.179 (2026-12-04); works on his G2. Follow-up worker dimming-grid
+  (Codex, task_bc465674388d): two columns on one page; the item in the module lists' long-press menu. On the phone and G2, check the label, stepper and picker against
   a previously saved level. The old label still appears in `site/index.html`, `store/gallery.html`,
   `design/style-lab/lab.js` and the stepper comment in `design/style-lab/phone.css`. Those edits await approval.
 - [ ] **Bridge update notice for self-hosters (Eugene, 2026-12-04: 'yes dispatch it').** Worker bridge-update

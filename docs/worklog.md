@@ -16,6 +16,12 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC Extra dimming works on Eugene's G2 (beta 1.0.179: 'extra dimming works'). His follow-up: 'can you make the numbers in two columns
+instead of on two pages? can you add extra dimming to the main menu is not just the session menus.' Dispatched
+worker dimming-grid (Codex, task_bc465674388d): the picker's 15 choices on one page in two columns (cursor order
+Off..14 across columns, wrap, check mark), and an 'Extra dimming' item in every module list's long-press menu next
+to the menu font item (and in Ctrl+,), returning to the list. App only.
+
 2026-12-04 UTC beta 1.0.179: worker extra-dimming merged (fa255f2; f1a8d94, Codex). Review: display-only mapping (15 - ink, 15 = Off),
 the picker title row only when a title is passed (other pickers unchanged), phone stepper + = more dimming with
 bounds. App only; BRIDGE_VERSION stays 1.0.177. Checks on merged main: tsc clean; the first full npm test had one
