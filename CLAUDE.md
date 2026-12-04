@@ -97,11 +97,12 @@ Updated 2026-12-04 UTC from the newest worklog entries:
   older clones (docs/self-host.md 'Update the bridge'); Public lines in README/store/CLAUDE.md.
 - Bridge updates for self-hosters (worker bridge-update, merged 2026-12-04, beta 1.0.175): BRIDGE_VERSION
   1.0.175 in capabilities, a phone Settings notice for an older bridge, `npm run bridge:update`; includes the
-  AI engine cache race fix. Bridge part needs an approved restart; a live self-host update is unchecked.
+  AI engine cache race fix. Live on his bridge since the 2026-12-04 restarts; a live self-host update is unchecked.
 - Email warm caches (worker mail-warm, merged 2026-12-04): summaries kept while Gmail's historyId is unchanged,
   idle selections answer from kept ids (stale, the app reads again), mail warmed at listen, capabilities from
   kept probes (Orca, image read, Chat features, proxy), a Diagnostics 'Email open' line. Beta 1.0.176 (bridge
-  version 1.0.176), bridge restarted for it 2026-12-04; open: Eugene's G2 check.
+  version 1.0.176), bridge restarted for it 2026-12-04. Confirmed on his G2 2026-12-04 (1.0.178): startup 834 ms
+  (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
   1.0.178. When Even Hub
