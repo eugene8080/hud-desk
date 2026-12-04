@@ -1656,7 +1656,7 @@ test('Reader: page turns save the place once after a pause; leaving saves a pend
 
 // 2026-11-30: one 'Convert…' row (the per-engine rows with '(local)' and '(cloud)' were too wide for the
 // glasses menu: 'Convert with Claude (cloud)' 234 px of 210); it opens the choice page.
-test('Reader menu: Font, Background, App brightness, then Convert… for a PDF with another engine offered, then Delete', async () => {
+test('Reader menu: Font, Background, Extra dimming, then Convert… for a PDF with another engine offered, then Delete', async () => {
   const labels = h => Array.from(h.pages.at(-1).menuObject.menuItems, item => item.itemName);
   const ids = h => Array.from(h.pages.at(-1).menuObject.menuItems, item => item.itemID);
   const docs = readerFixture({ engines: { text: true, marker: true, claude: true, codex: false } });
@@ -2759,7 +2759,7 @@ test('Email restores its saved filter, skips account headings, and retries faile
   await h.pickRow(2);
   assert.equal(attempts, 1);
   assert.equal(h.upgrades.findLast(update => update.containerName === 'voice').content, 'not marked read');
-  assert.deepEqual(Array.from(h.pages.at(-1).menuObject.menuItems, item => item.itemName), ['Font: Native ~10x27', 'Background: Dim replies', 'App Brightness: 15']);
+  assert.deepEqual(Array.from(h.pages.at(-1).menuObject.menuItems, item => item.itemName), ['Font: Native ~10x27', 'Background: Dim replies', 'Extra dimming: Off']);
   h.press(); h.release(); await h.flush();
   assert.equal(h.mic.length, 0);
   await h.scroll('up');
@@ -3494,7 +3494,7 @@ test('Ctrl+, lists the long-press menu actions on the glasses; a pick runs one, 
   assert.deepEqual(menuItems(h), ['Refresh sessions', 'New Session', 'Usage', 'Font: Native ~10x27']);
   await h.key('Escape');
   assert.ok(h.pages.at(-1).textObject.some(c => c.containerName === 'menu-cursor'), 'back on the home list');
-  // In a reader: Font, Background and App Brightness; Font opens Compare fonts.
+  // In a reader: Font, Background and Extra dimming; Font opens Compare fonts.
   await h.pick(2);
   await h.key(',', { ctrlKey: true });
   assert.match(menuItems(h)[0], /^Font: /);
@@ -3534,12 +3534,12 @@ test('one layer at a time: pages opened from Ctrl+, go back to the Ctrl+, list; 
   await h.key('Enter');
   assert.ok(backgrounds(), 'the cursor stayed on Background');
   await h.back();
-  // App Brightness: its list goes back to the Ctrl+, list too.
+  // Extra dimming: its list goes back to the Ctrl+, list too.
   await h.key('ArrowDown');
   await h.key('Enter');
-  assert.equal(menuItems(h)[0], '15 ✓');
+  assert.deepEqual(menuItems(h).slice(0, 2), ['Extra dimming', 'Off ✓']);
   await h.back();
-  assert.ok(inMenu(), 'App Brightness returns to the Ctrl+, list');
+  assert.ok(inMenu(), 'Extra dimming returns to the Ctrl+, list');
   await h.key('Escape');
   assert.ok(inReader(), 'Esc on the Ctrl+, list returns to the reader');
   // A choice still applies and shows the reader.
@@ -5000,7 +5000,7 @@ test('contextual actions refresh roster, open workspace picker and display usage
   await h.back(); await h.pick(2);
   // The reader's own menu only switches text size; session-list actions do nothing there.
   assert.equal(JSON.stringify(h.pages.at(-1).menuObject.menuItems.map(i => [i.itemID, i.itemName])),
-    JSON.stringify([[1101, 'Font: Native ~10x27'], [1109, 'Background: Dim replies'], [1107, 'App Brightness: 15']]));
+    JSON.stringify([[1101, 'Font: Native ~10x27'], [1109, 'Background: Dim replies'], [1107, 'Extra dimming: Off']]));
   const pages = h.pages.length;
   await h.menu(1002);
   assert.equal(h.pages.length, pages);
@@ -5547,7 +5547,7 @@ test('phone filters and glasses share one saved selection and redraw each other'
   assert.equal(phone.filters().provider, 'all');
 });
 
-test('phone Settings choose the glasses reader font, background, Halo and App Brightness (Eugene, 2026-11-29)', async () => {
+test('phone Settings choose the glasses reader font, background, Halo and Extra dimming (Eugene, 2026-11-29)', async () => {
   // "can you enable selecting the font, background, app brightness in the even android app settings
   // page?" The phone saves the same values as the reader's long-press menu and the glasses redraw.
   const h = await harness();
@@ -5570,7 +5570,7 @@ test('phone Settings choose the glasses reader font, background, Halo and App Br
   assert.deepEqual(saved.slice(-2), [['reader-text', 'terminus'], ['reader-font', 'terminus']]);
   assert.equal(phone.reader().font, 'terminus');
   assert.ok(fineTiles().length >= 4, 'the glasses draw the reader in Terminus');
-  // Background, Halo and App Brightness redraw the reader too.
+  // Background, Halo and Extra dimming redraw the reader too.
   let sent = fineTiles().length;
   await phone.setReaderBackground('none'); await h.flush();
   assert.deepEqual(saved.at(-1), ['reader-turn-bg', 'none']);
@@ -5645,7 +5645,7 @@ test('small text draws the whole screen, status row included, as four tiles and 
   assert.equal(JSON.stringify(page.imageObject.map(i => [i.containerID, i.xPosition, i.yPosition, i.width, i.height])),
     JSON.stringify([[2, 0, 0, 288, 144], [3, 288, 0, 288, 144], [4, 0, 144, 288, 144], [5, 288, 144, 288, 144]]));
   assert.equal(JSON.stringify(page.menuObject.menuItems.map(i => i.itemName)),
-    JSON.stringify(['Font: Terminus 6x12', 'Background: Dim replies', 'App Brightness: 15']));
+    JSON.stringify(['Font: Terminus 6x12', 'Background: Dim replies', 'Extra dimming: Off']));
   // Every possible label fits the menu without truncation (about 210px in the firmware font).
   for (const f of fineExports.FINE_FONTS) assert.ok(listExports.glassWidth(`Font: ${fineExports.fineMenuLabel(f)}`) <= 210, fineExports.fineMenuLabel(f));
   const layout = fineExports.fineLayout('terminus');
@@ -5742,25 +5742,25 @@ test('small text draws the whole screen, status row included, as four tiles and 
   await h.back(); await h.flush();
   const restored = new Map(sent().slice(-4).map(i => [i.containerName, i.imageData]));
   for (const [name, data] of restored) assert.equal(JSON.stringify(data), JSON.stringify(want[Number(name.slice(5))]));
-  // App Brightness is steps 15 down to 1, ten rows a page, with no blank row and no 0.
+  // Extra dimming shows Off through 14 in order, with a heading on each page.
   await h.menu(1107);
   const bright = h.pages.at(-1).textObject.find(c => c.containerName === 'body');
   assert.equal(bright.yPosition, 4);
   assert.equal(bright.height, 280);
-  assert.deepEqual(menuItems(h), ['15 ✓', '14', '13', '12', '11', '10', '9', '8', '7', '6']);
+  assert.deepEqual(menuItems(h), ['Extra dimming', 'Off ✓', '1', '2', '3', '4', '5', '6', '7', '8']);
   const brightCursor = () => h.pages.at(-1).textObject.find(c => c.containerName === 'body').content.split('\n').findIndex(row => row.startsWith('>'));
   await h.scroll('up');
-  assert.deepEqual(menuItems(h), ['5', '4', '3', '2', '1']);
-  assert.equal(brightCursor(), 4);
+  assert.deepEqual(menuItems(h), ['Extra dimming', '9', '10', '11', '12', '13', '14']);
+  assert.equal(brightCursor(), 6);
   await h.scroll('down');
-  assert.equal(menuItems(h)[0], '15 ✓');
-  assert.equal(brightCursor(), 0);
-  for (let i = 0; i < 10; i++) await h.scroll('down');
-  assert.deepEqual(menuItems(h), ['5', '4', '3', '2', '1']);
+  assert.equal(menuItems(h)[1], 'Off ✓');
+  assert.equal(brightCursor(), 1);
+  for (let i = 0; i < 9; i++) await h.scroll('down');
+  assert.deepEqual(menuItems(h), ['Extra dimming', '9', '10', '11', '12', '13', '14']);
   await h.scroll('up');
-  assert.equal(menuItems(h).at(-1), '6');
+  assert.equal(menuItems(h).at(-1), '8');
   const dimFrom = sent().length;
-  await h.pick(7);
+  await h.pick(8);
   assert.deepEqual(saved.at(-1), ['reader-ink', '8']);
   const dim = renderFineText(Array.from({ length: 22 }, (_, i) => `Line ${22 + i}`).join(nl), 'terminus', { left: '/Status unknown', right: '[Tap&Hold for Input] Pg2/3' }, 8, fineExports.DEFAULT_TURN_BACKGROUND);
   const dimmed = sent().slice(dimFrom);
@@ -5776,6 +5776,20 @@ test('small text draws the whole screen, status row included, as four tiles and 
   assert.equal(native.textObject.find(c => c.containerName === 'body').textColor, 3);
   assert.equal(native.textObject.find(c => c.containerName === 'frame').borderColor, 8);
   assert.equal(native.textObject.find(c => c.containerName === 'hint').textColor, 3);
+});
+
+test('Extra dimming reuses a saved ink level with the same native text and frame', async () => {
+  const h = await moduleHarness({ storage: { 'reader-ink': '12' } });
+  await h.pick(2);
+  assert.deepEqual(menuItemsOf(h).slice(1, 3), [[1109, 'Background: Dim replies'], [1107, 'Extra dimming: 3']]);
+  assert.equal(container(h, 'body').textColor, fineExports.nativeTextColor(12));
+  assert.equal(container(h, 'frame').borderColor, 12);
+  await h.menu(1107);
+  assert.equal(menuItems(h)[4], '3 ✓');
+  await h.pickRow(0);
+  assert.equal(menuItems(h)[4], '3 ✓', 'the heading cannot change the setting');
+  await h.back();
+  assert.equal(h.storage.get('reader-ink'), '12');
 });
 
 const sentFineTiles = h => h.images.filter(image => image.containerName.startsWith('fine-')).slice(-4).map(image => image.imageData);
@@ -6165,7 +6179,7 @@ test('Backgrounds menu: Compare backgrounds draws each band in its row, Dim repl
   assert.equal(tilePixel(tube, right - 1, 5) + tilePixel(tube, right, 5), 0);
   assert.equal(tilePixel(tube, 0, 5), 153); // the whole screen is scanned: frame at step 9 on y = 5
   assert.equal(tilePixel(tube, 0, 4), 255);
-  // At App Brightness 1 no background is drawn: no step below Ink 1 text.
+  // At Extra dimming 14 no background is drawn: no step below Ink 1 text.
   const dim = await moduleHarness({ storage: { 'reader-text': 'terminus', 'reader-ink': '1', 'reader-turn-bg': 'ink58' } });
   dim.api.thread = async () => ({ text });
   await dim.pick(2);
@@ -6441,7 +6455,7 @@ test('switching the phone language to Japanese redraws glasses labels and keeps 
     const hint = page.textObject.find(c => c.containerName === 'hint').content.trim();
     assert.match(hint, /^\[長押しで入力\] P1\/1$/);
     assert.ok(listExports.glassWidth(hint) <= 280 - 6);
-    assert.equal(JSON.stringify(page.menuObject.menuItems.map(i => i.itemName)), JSON.stringify(['書体: 標準 ~10x27', '背景: 返信を暗く', 'アプリの明るさ: 15']));
+    assert.equal(JSON.stringify(page.menuObject.menuItems.map(i => i.itemName)), JSON.stringify(['書体: 標準 ~10x27', '背景: 返信を暗く', '追加減光: オフ']));
     assert.equal(statusExports.readerStatus('waiting'), '/入力待ち');
     assert.match(statusExports.readerStatus('working', 0, 5000), /思考中\.$/);
     // The hint still shrinks step by step when the row is crowded.
@@ -7310,7 +7324,7 @@ test('pixel-font lists step the busy dot once a second (native text 500 ms); a s
   assert.ok(!at(after, 0) && at(after, 1), 'frame 1');
 });
 
-test('pixel-font lists use App brightness', async () => {
+test('pixel-font lists use Extra dimming', async () => {
   const h = await listHarness('terminus', 3, { 'reader-ink': '7' });
   assert.equal(listScreen(h).reduce((max, v) => Math.max(max, v), 0), 7 * 17);
 });

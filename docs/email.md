@@ -127,7 +127,7 @@ Earlier messages page forward from the top. (Betas 1.0.98-1.0.99 gave Email
 Chat's fill-from-the-newest-row paging, so a one-message mail opened on its
 last page; Eugene, 2026-11-28. 1.0.100 restores forward paging for Email only.)
 Swipe up for earlier pages and down for later pages. The reader menu
-offers Font and App Brightness. Double-click returns to the list.
+offers Font, Background, and Extra dimming. Double-click returns to the list.
 
 Once the opening page displays, the app requests mark-read for an unread
 thread. If that request fails, the reader shows `not marked read` and the next

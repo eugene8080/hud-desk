@@ -6,7 +6,7 @@ import { api, type ReaderCloudProxy, type ReaderConvertEngine, type ReaderEngine
 import { orcaAgents, hermesOffered, originThreads, originLabel, SESSION_ORIGINS, workspaceSections, toggleWorkspace, workspaceSummary, type SessionOrigin } from './filters';
 import { formatReset, RESET_MODES, type ResetMode } from './usage-reset';
 import { CHAT_SORTS, CODING_SORTS, sortLabel, type ChatSort, type CodingSort } from './sort';
-import { intlLocale, t as tr, type Key } from './i18n';
+import { extraDimmingLabel, intlLocale, t as tr, type Key } from './i18n';
 import { accountName, mailLabelName, mailLabelUnread, matchesMailLabel, type AccountLabels } from './mail';
 import { moduleLabel, type GlassModule } from './session-list';
 import { chatTime } from './chat';
@@ -103,7 +103,7 @@ export type PhoneDeps = {
   setResetMode(mode: ResetMode): Promise<void>;
   agentName(id: string): string;
   // The glasses reader's display (Settings tab): the long-press menu's Font, Background with its
-  // Halo switch, and App Brightness. Lists and labels come from main.ts, as the glasses show them.
+  // Halo switch, and Extra dimming. Lists and labels come from main.ts, as the glasses show them.
   // Menu font (2026-11-30): the module lists' own font ('list-text'), set apart from the reader font.
   reader(): ReaderSettings;
   setReaderFont(id: string): Promise<void>;
@@ -399,15 +399,14 @@ export function createPhone(deps: PhoneDeps) {
     });
   }
   byId('usage-refresh').addEventListener('click', () => { void load(); });
-  // App brightness: one step dimmer or brighter, as the glasses' list steps (15 down to 1).
-  const inkStep = (direction: 1 | -1) => {
+  // More dimming means a lower ink level.
+  const dimmingStep = (direction: 1 | -1) => {
     const r = deps.reader();
-    const levels = [...r.inks].sort((a, b) => a - b);
-    const next = direction > 0 ? levels.find(n => n > r.ink) : [...levels].reverse().find(n => n < r.ink);
-    if (next !== undefined) void deps.setReaderInk(next).finally(renderReader);
+    const next = r.ink - direction;
+    if (r.inks.includes(next)) void deps.setReaderInk(next).finally(renderReader);
   };
-  byId('reader-ink-down').addEventListener('click', () => inkStep(-1));
-  byId('reader-ink-up').addEventListener('click', () => inkStep(1));
+  byId('reader-ink-down').addEventListener('click', () => dimmingStep(-1));
+  byId('reader-ink-up').addEventListener('click', () => dimmingStep(1));
   byId('mail-label-search').addEventListener('input', renderMail);
   byId('docs-refresh').addEventListener('click', () => { void loadDocs(); });
   // ---- Sharing (2026-12-01) ----
@@ -904,9 +903,9 @@ export function createPhone(deps: PhoneDeps) {
     fill('menu-font', menuFonts, r.menuFont);
     fill('reader-font', r.fonts, r.font);
     fill('reader-background', r.backgrounds, r.background);
-    byId('reader-ink').textContent = String(r.ink);
-    byId<HTMLButtonElement>('reader-ink-down').disabled = !r.inks.some(n => n < r.ink);
-    byId<HTMLButtonElement>('reader-ink-up').disabled = !r.inks.some(n => n > r.ink);
+    byId('reader-ink').textContent = extraDimmingLabel(r.ink);
+    byId<HTMLButtonElement>('reader-ink-down').disabled = !r.inks.includes(r.ink + 1);
+    byId<HTMLButtonElement>('reader-ink-up').disabled = !r.inks.includes(r.ink - 1);
     byId<HTMLInputElement>('reader-halo').checked = r.halo;
     // The legend's sample chip: the reader font now chosen.
     byId('mirror-key-chip').textContent = r.fonts.find(f => f.id === r.font)?.label ?? '';

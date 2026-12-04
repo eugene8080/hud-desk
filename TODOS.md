@@ -11,8 +11,10 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 - [ ] **Send to HUD Desk: Android share sheet + sideloaded desktop extension (Eugene, 2026-12-04).** Worker
   send-share (Claude, task_a4f49cded621) dispatched: add-only link route, /share/ web app with share_target,
   extension/ (Load unpacked). Then: review, beta, approved bridge restart, his phone and desktop checks.
-- [ ] **Extra dimming (Eugene, 2026-12-04).** 'App brightness' renamed 'Extra dimming' with the scale flipped
-  (Off, 1..14); worker extra-dimming (Codex, task_60e860f0422c) dispatched. Then: review, beta, his check.
+- [ ] **Extra dimming (2026-12-04).** The app shows Off through 14 in nine languages and keeps the existing
+  saved ink. Coordinator to release the beta. On the phone and G2, check the label, stepper and picker against
+  a previously saved level. The old label still appears in `site/index.html`, `store/gallery.html`,
+  `design/style-lab/lab.js` and the stepper comment in `design/style-lab/phone.css`. Those edits await approval.
 - [ ] **Bridge update notice for self-hosters (Eugene, 2026-12-04: 'yes dispatch it').** Worker bridge-update
   (Codex, task_8f0092a0490f; be2f57e + 7a85046, merged 2026-12-04, beta 1.0.175): bridge/version.mjs BRIDGE_VERSION 1.0.175 in
   capabilities, a phone Settings notice for an older bridge, `npm run bridge:update`, docs, the beta release

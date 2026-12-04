@@ -87,6 +87,8 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-04 UTC from the newest worklog entries:
+- Extra dimming (worker extra-dimming, 2026-12-04): nine languages, Off through 14, larger numbers dim the
+  app's text further. Existing `reader-ink` values carry over. Coordinator release and G2/phone checks are open.
 - Notice + Coding list (worker notice-threads, Cursor; finished by the coordinator after Cursor service errors;
   merged 2026-12-04, beta 1.0.177, bridge version 1.0.177): Settings warn dot + `--warn-text` notice for bridge
   updates; GET /api/threads with parallel, kept Orca and process halves. Bridge restarted 2026-12-04 (notice

@@ -25,7 +25,7 @@ import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type 
 import { parseCode, parseOrigin, resolveBase, type Pairing } from './pairing';
 import { aiColumns, aiContinue, aiEngineRows, aiError, aiStatusModel, aiTitle, aiTranscript, aiTurnFailure } from './ai-chat';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
-import { applyPage, getLang, LANG_AUTO, parseLangPref, resolveLang, setLang, t as tr, type LangPref } from './i18n';
+import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, parseLangPref, resolveLang, setLang, t as tr, type LangPref } from './i18n';
 import { clipBytes, tailBytes, textSections, readerPages, ROW_BREAK, NO_ROWS, latestResponseStart, choiceNumber, readerContent, glassTextWidth, type ReaderPage } from './text';
 import { readerStatus, statusPixels, SPINNER, workingLabels } from './reader-status';
 import { statusRight } from './footer-hint';
@@ -272,7 +272,7 @@ const aiPageSize = (font: ReaderText = listText) => listRows(font) - aiFirstRow;
 const readerPageSize = (font: ReaderText = listText) => font === 'native' ? 8 : listRows(font) - readerFirstRow;
 let listFontRevision = 0;
 // Lists drawn in the menu font: the module lists and the filter pickers (agent, workspace, label,
-// network). Not the App Brightness list, the Ctrl+, / Ctrl+P lists or the new-session pickers.
+// network). Not the Extra dimming list, the Ctrl+, / Ctrl+P lists or the new-session pickers.
 const pixelListScreen = (s: Screen) => s.kind === 'list' && (!!s.module || !!s.pickHead || !!s.agentPicker || !!s.workspacePicker);
 // A list drawn like a module list (row 0 above aligned rows with right labels): a module's own list, or a
 // picker with its own row 0 (pickHead: Send to a chat's chat list, 2026-12-02), which is not a module.
@@ -1044,7 +1044,7 @@ function readerMenu(screen: TextScreen) {
     // `up` is set when Ctrl+, or Ctrl+Shift+P opened the page: going back returns to that menu.
     { id: 1101, label: tr('usingFont', name), run: (up?: Up) => openComparison(screen, 'fonts', up) },
     { id: 1109, label: tr('background', turnBackgroundLabel(turnBackground)), run: (up?: Up) => openComparison(screen, 'backgrounds', up) },
-    { id: 1107, label: tr('brightness', inkLevel), run: (up?: Up) => showBrightness(screen, up) },
+    { id: 1107, label: tr('extraDimmingMenu', extraDimmingLabel(inkLevel)), run: (up?: Up) => showExtraDimming(screen, up) },
     ...(screen.reader instanceof ChatReader && chatFeatures.translate
       ? [{ id: 1108, label: tr(chatTranslate ? 'chatTranslateEnglish' : 'chatTranslateOff'), run: () => setChatTranslation(!chatTranslate) }]
       : []),
@@ -1059,40 +1059,42 @@ function readerMenu(screen: TextScreen) {
   ];
 }
 
-// Ten native rows, no title and no blank row between entries. A swipe past the
-// last row opens the next page; a swipe past the first opens the previous one.
-// Both lists wrap: past the first row lands on the last, and the reverse.
+// Ten native rows including the title when supplied. At a page edge, a swipe
+// opens the adjacent page. Wrapping pickers connect the first and last pages.
 const TEXT_PICKER_ROWS = 10;
-function showTextPicker(reader: Screen, labels: string[], selected: number, onPick: (i: number) => unknown, wrap = false, up?: Up) {
-  const pageCount = Math.max(1, Math.ceil(labels.length / TEXT_PICKER_ROWS));
+function showTextPicker(reader: Screen, labels: string[], selected: number, onPick: (i: number) => unknown, wrap = false, up?: Up, title?: string) {
+  const headingRows = title ? 1 : 0;
+  const choicesPerPage = TEXT_PICKER_ROWS - headingRows;
+  const pageCount = Math.max(1, Math.ceil(labels.length / choicesPerPage));
   const open = (page: number, cursor: number): Promise<void> => {
-    const start = page * TEXT_PICKER_ROWS;
-    const items = labels.slice(start, start + TEXT_PICKER_ROWS);
+    const start = page * choicesPerPage;
+    const items = labels.slice(start, start + choicesPerPage);
     const at = cursor < 0 ? items.length - 1 : Math.max(0, Math.min(cursor, items.length - 1));
     return show({
-      kind: 'list', textPicker: true, title: ' ', items, selected: at, paintedSelection: at,
+      kind: 'list', textPicker: true, title: title ?? ' ',
+      items: title ? [title, ...items] : items, headings: title ? [0] : undefined,
+      selected: at + headingRows, paintedSelection: at + headingRows,
       onPreviousPage: page > 0 ? () => open(page - 1, -1) : wrap ? () => open(pageCount - 1, -1) : undefined,
       onNextPage: page + 1 < pageCount ? () => open(page + 1, 0) : wrap ? () => open(0, 0) : undefined,
-      onPick: i => onPick(start + i),
+      onPick: i => { if (i >= headingRows && i < items.length + headingRows) onPick(start + i - headingRows); },
       onBack: () => up ? up() : show(reader),
     });
   };
   const at = Math.max(0, Math.min(selected, labels.length - 1));
-  return open(Math.floor(at / TEXT_PICKER_ROWS), at % TEXT_PICKER_ROWS);
+  return open(Math.floor(at / choicesPerPage), at % choicesPerPage);
 }
 
-// Steps 15 down to 1, ten per page. A swipe past either end wraps to the other.
-// Click one and the reader comes back at that ink.
-function showBrightness(reader: Screen | null = current, up?: Up) {
+// Off and 1–14 are displayed in the order of the existing ink steps, 15–1.
+function showExtraDimming(reader: Screen | null = current, up?: Up) {
   if (reader?.kind !== 'text' || !reader.reader) return;
   const levels = Array.from({ length: 15 }, (_, i) => 15 - i);
   const at = Math.max(0, levels.indexOf(inkLevel));
-  return showTextPicker(reader, levels.map(n => n === inkLevel ? `${n} ✓` : String(n)), at, async i => {
+  return showTextPicker(reader, levels.map(n => extraDimmingLabel(n) + (n === inkLevel ? ' ✓' : '')), at, async i => {
     inkLevel = levels[i];
     await prefs.set('reader-ink', String(inkLevel));
     phone?.render();
     await show(reader);
-  }, true, up);
+  }, true, up, tr('extraDimming'));
 }
 
 // The phone Settings card (Eugene, 2026-11-29): the long-press menu's choices, labelled as the
@@ -1115,7 +1117,7 @@ function phoneReaderSettings() {
 // again (a comparison's '>' moves to the new choice); other screens use it when a reader next opens.
 async function redrawReaderSettings() {
   const s = current;
-  // A list in the menu font takes the new App brightness at once (its tiles carry the ink).
+  // A list in the menu font takes the new Extra dimming at once (its tiles carry the ink).
   if (s?.kind === 'list' && s.fine) { if (!s.cursorWriting) sessionCursorWrites = updateSessionCursor(s); return; }
   if (s?.kind === 'text' && !s.voice && (s.reader || s.comparison)) {
     // The menu font's comparison keeps its '>' on the menu font, the reader's on the reader font.
@@ -1567,8 +1569,8 @@ function sameFineListPage(previous: Screen | null, next: SessionMenuScreen): boo
 }
 
 function compatibilityMenu(screen: SessionMenuScreen, menu: object) {
-  // The workspace picker has no title row: its ten 27px rows start at the top.
-  const picker = !!screen.workspacePicker || !!screen.agentPicker || !!screen.textPicker; // no title row: ten rows
+  // Pickers fit ten 27px rows in the body, including any heading.
+  const picker = !!screen.workspacePicker || !!screen.agentPicker || !!screen.textPicker;
   return { containerTotalNum: 3, ...menu, textObject: [
     new TextContainerProperty({ ...HEAD, height: 28, content: ' ', isEventCapture: 0 }),
     new TextContainerProperty({ ...BODY, yPosition: picker ? 4 : 0, height: picker ? 280 : 288, content: compatibilityText(screen), isEventCapture: 0 }),
@@ -4927,10 +4929,10 @@ function ideKey(ev: KeyboardEvent): boolean {
 }
 
 // Ctrl+, (Eugene, 2026-11-27: "so it's similar to typical IDEs like VS Code"): the actions of the
-// glasses' long-press menu for this screen (reader: Font, Background, App Brightness; home lists:
+// glasses' long-press menu for this screen (reader: Font, Background, Extra dimming; home lists:
 // Refresh, New Session, Usage) as a list on the glasses. The firmware popup itself cannot be opened
 // by an app (SDK 0.0.16), and its system rows (Display off, Brightness, Close) are not listed here.
-// Esc/double-click returns to the screen. A page an action opens (Font, Background, App Brightness,
+// Esc/double-click returns to the screen. A page an action opens (Font, Background, Extra dimming,
 // New Session, Usage) goes back to this list, one layer at a time (Eugene, 2026-11-27), with the
 // cursor on that action.
 function showActionMenu(origin: Screen | null = current, selected = 0) {

@@ -94,6 +94,9 @@ export function t(key: Key, ...args: (string | number)[]): string {
   return dict[lang][key].replace(/\{(\d)\}/g, (_, i) => String(args[Number(i)] ?? ''));
 }
 
+// Stored ink counts up to full brightness. The displayed dimming counts down from it.
+export const extraDimmingLabel = (ink: number): string => ink === 15 ? t('extraDimmingOff') : String(15 - ink);
+
 // data-i18n 属性の付いた要素にその言語の文言を入れる(設定画面用。文言は固定の辞書なので innerHTML で良い)
 export function applyPage() {
   document.documentElement.lang = lang;

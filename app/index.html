@@ -406,7 +406,7 @@
       /* Add to calendar: the title, then date, time, calendar and place, as the glasses review shows them. */
       #ai-event-body p { margin: 4px 0 0; overflow-wrap: anywhere; }
       #ai-event-body .ai-event-title { font-family: var(--font-head); font-weight: var(--head-weight); font-size: var(--s3); }
-      /* App brightness: minus, the level, plus. */
+      /* Extra dimming: minus, the level, plus. */
       .stepper { display: inline-flex; align-items: center; gap: 8px; }
       .stepper button { width: var(--tap); height: var(--tap); min-width: var(--tap); margin: 0; padding: 0; color: var(--text); background: var(--surface); border: 1px solid var(--ctl-line);
         border-radius: var(--r-ctl); font-size: var(--s3); font-weight: 400; line-height: 1; }
@@ -775,8 +775,8 @@
         </div>
         <p class="note" id="theme-note" role="status"></p>
       </section>
-      <!-- The glasses' display (Eugene, 2026-11-29): the same Font, Background (with Halo) and App
-           Brightness as the reader's long-press menu, and the lists' Menu font; a change on either screen shows
+      <!-- The glasses' display (Eugene, 2026-11-29): the same Font, Background (with Halo) and Extra
+           dimming as the reader's long-press menu, and the lists' Menu font; a change on either screen shows
            on both. phone.ts fills the lists from main.ts. Green chips: the glasses show these values. -->
       <section class="card" id="reader-card" aria-labelledby="reader-title">
         <h4 id="reader-title" data-i18n="readerSettingsTitle">Glasses display</h4>
@@ -784,11 +784,12 @@
         <label class="row pick-row"><span class="row-l" data-i18n="readerFontLabel">Reader font</span><span class="row-v mirror" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span><select id="reader-font" aria-label="Reader font" data-i18n-aria="readerFontLabel"></select></label>
         <label class="row pick-row"><span class="row-l" data-i18n="readerBackgroundLabel">Background</span><span class="row-v mirror" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span><select id="reader-background" aria-label="Background" data-i18n-aria="readerBackgroundLabel"></select></label>
         <label class="check"><input type="checkbox" role="switch" id="reader-halo"><span data-i18n="readerHaloLabel">Halo around letters</span></label>
-        <div class="row"><span class="row-l" id="reader-ink-label" data-i18n="readerInkLabel">App brightness</span>
+        <div class="row"><span class="row-l" id="reader-ink-label" data-i18n="extraDimming">Extra dimming</span>
           <div class="stepper" role="group" aria-labelledby="reader-ink-label">
-            <button type="button" id="reader-ink-down" aria-label="Dimmer" data-i18n-aria="inkDimmer">−</button><output id="reader-ink" aria-live="polite">15</output><button type="button" id="reader-ink-up" aria-label="Brighter" data-i18n-aria="inkBrighter">+</button>
+            <button type="button" id="reader-ink-down" aria-label="Less dimming" data-i18n-aria="extraDimmingLess">−</button><output id="reader-ink" aria-live="polite">Off</output><button type="button" id="reader-ink-up" aria-label="More dimming" data-i18n-aria="extraDimmingMore">+</button>
           </div>
         </div>
+        <p class="note" data-i18n="extraDimmingNote">The glasses' brightness is set in the Even app. Extra dimming darkens HUD Desk's text further.</p>
         <p class="note" data-i18n="readerSettingsNote">The same choices as the long-press menus on the glasses. Background and Halo apply to the pixel fonts.</p>
       </section>
       <!-- The 'On your glasses' strip on the module page (glasses-strip.ts): on or off, and the scene behind it. -->
