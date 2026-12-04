@@ -471,10 +471,11 @@ export function createCalendar({
     return { events: out, more };
   }
 
-  // The calendar text for one AI turn, in `zone` (the user's: the phone's zone the app sends, else the PC's).
-  // Throws 'calendar not connected' when no account can be read. `keys` maps C1, C2 ... to the calendars an
-  // event may go to, for the proposal check after the answer.
-  async function context({ zone = zoneOf(), at = now() } = {}) {
+  // The events of the calendars switched on (phone Settings > Calendars) in the window around `at`, in `zone`,
+  // start order. Shared by the AI context and the Dashboard Widget (upcoming below), and cached EVENTS_TTL_MS,
+  // so the Widget's minute-by-minute requests read Google at most once a minute. Throws 'calendar not
+  // connected' (or the most useful other reason) when no account can be read.
+  async function windowEvents(zone, at) {
     const states = await accountsState();
     const connected = states.filter(account => account.state === 'connected');
     if (!connected.length) {
@@ -499,6 +500,24 @@ export function createCalendar({
       // Counts only: no titles, times or calendar names in the log.
       log(`[calendar] events accounts=${connected.length} calendars=${shown.length} events=${read.events.length} ${now() - started}ms`);
     }
+    return { states, connected, shown, today, from, to, read };
+  }
+
+  // The Dashboard Widget (2026-12-04, bridge/widget.mjs): the next `count` timed events that start after `at`,
+  // from the same shown calendars and window as the AI context. All-day events are left out (holidays and
+  // birthdays would push the next meeting off a 4-line card). Title and start only leave this module, plus the
+  // end, so the caller can tell 'now' from 'next'; no location, notes or calendar name.
+  async function upcoming({ zone = zoneOf(), at = now(), count = 3 } = {}) {
+    const { read } = await windowEvents(zone, at);
+    return read.events.filter(event => !event.allDay && event.startAt > at).slice(0, Math.max(0, count))
+      .map(({ title, startAt, endAt, tentative }) => ({ title, startAt, endAt, tentative }));
+  }
+
+  // The calendar text for one AI turn, in `zone` (the user's: the phone's zone the app sends, else the PC's).
+  // Throws 'calendar not connected' when no account can be read. `keys` maps C1, C2 ... to the calendars an
+  // event may go to, for the proposal check after the answer.
+  async function context({ zone = zoneOf(), at = now() } = {}) {
+    const { states, connected, shown, today, from, to, read } = await windowEvents(zone, at);
     const writable = connected.flatMap(account => account.calendars.filter(entry => entry.writable).map(entry => ({ account, entry })));
     const chosen = defaultCalendar(states);
     const targets = writable.map(({ account, entry }, i) => ({ key: `C${i + 1}`, account: account.id, accountShort: account.short,
@@ -650,6 +669,6 @@ export function createCalendar({
     return result;
   }
 
-  return { status, update, context, proposal, insert, once, startsOn, available,
+  return { status, update, context, upcoming, proposal, insert, once, startsOn, available,
     adding: key => adding.has(key), accounts: googleAccounts.map(account => account.id) };
 }

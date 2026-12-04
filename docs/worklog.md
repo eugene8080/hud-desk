@@ -16,6 +16,46 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC HUD Desk Personal BUILT on branch eugene8080/personal-widget (worker task task_a09fbf99ca98, Claude;
+Eugene chose the personal route and approved evenhub-cli 0.3.1 and the private app). Not merged. Docs:
+docs/personal-build.md. Bridge: `widget.enabled` in bridge/config.json, false by default (off: /api/widget,
+/api/notify and /api/widget/key answer 404; no key, device list or queue is made; no capability, so the app makes no
+widget call). On: a read-only widget key in bridge/.widget-key (gitignored; the page-key store moved from
+bridge/reader-page.mjs to bridge/secrets.mjs createKeyFile and is re-exported); GET /api/widget/key (pairing token)
+returns it, and the phone page stores it with setLocalStorage (checked, read back) under hudWidgetKey, with the phone's
+zone under hudWidgetZone, only when capabilities.widget is true and not in Demo mode; GET /api/widget?key= answers
+display strings (agents waiting/running from Orca's rows, Messaging and Email row-0 unread counts, the next timed
+events from AI Chat's calendars through the new calendar.upcoming(); '-' per missing, failed or slow source, 8 s
+budget; each field at most 512 bytes) and binds the X-EvenHub-Device-SN it carries (sha256 only, in
+.local/widget/devices.json; logs show sn# + 8 hex); POST /api/notify follows Even's contract (ack by id, head not
+removed, unbound SN or no SN gets available false, no-store, no redirect; queue 50, expiry 120 min). Events: a
+session with a new needsYouAt ('needs your input') or finishedAt ('finished, waiting for you') after the bridge
+started; a timed calendar event within 10 min (expires at its start). A session working again or closed takes its
+notice out. Orca and the calendar are read only when the Even app asks (no background poll). All three routes use
+the private-host gate. Widget template (placeholder origin https://bridge.example.invalid) in personal/widget/,
+outside app/public. `npm run personal:pack` reads ORCA_GLASS_PERSONAL_ORIGIN or .local/personal.json, builds as
+beta:pack does, writes .local/personal/{dist,app.json} and hud-desk-personal-<version>.ehpk (package id
+com.eugene8080.huddeskpersonal, name HUD Desk Personal, network whitelist [] as the store app). Checks: evenhub-cli
+0.2.0 -> 0.3.1 (app/package.json and lockfile); the store package of 93c3594 packed with 0.2.0 and with 0.3.1 is
+byte-identical (sha256 88a8fa31..., min_app_version 2.2.10, warnings []); this branch's store package packed with
+0.3.1: min_app_version 2.2.10, warnings [], app/dist without widget/; the personal package with the example origin
+https://bridge.example.test:8443: ok, warnings [], min_app_version 2.2.10 (the CLI does not raise it to 2.5.0 for a
+Widget); 0.3.1 pack refuses a notify.interval of 30 and a container outside the view (exit 9), so it does check
+the Widget; `pack --check` for com.eugene8080.huddeskpersonal: exit 0 (free; the store id answers 'already taken',
+exit 4). tests/widget.test.mjs 12 tests (key, switch off, display limits, SN binding, notify contract, expiry,
+queue bound, calendar notice, Widget files against Even's limits, pack manifest, store dist, phone key step) and a
+calendar.upcoming check in tests/calendar.test.mjs; `npx --prefix app tsc -p app --noEmit` clean; `npm test`
+985 tests: 982 passed, 0 failed, 3 skipped; `npm --prefix app run build` 68 modules (chunk size warning as before). Phone strings: widgetKeyStored
+and widgetKeyFailed in the nine languages (agent translations). NOT done: no merge, no beta, no app.json bump,
+no `evenhub create`/upload/promote/testers/login, bridge/config.local.json not edited, no bridge restart, no pack
+with Eugene's real origin (not known to the worker), no CLAUDE.md 'Current state' edit (left to the coordinator to
+avoid a merge conflict). Not built: notification text in the phone's language (the bridge answers in English);
+the question text in 'needs your input' (the session list does not carry it); a 'New key' route (replace the key
+by deleting bridge/.widget-key and restarting). Only the installed build on Eugene's phone and G2 can confirm:
+whether the Even app's native requests reach the tailnet host; the Widget's rendering (line breaks, widths, the ·
+and … characters); the key reaching config.key; the SN header on the data request; notification delivery and the
+permission prompt; no notice while a Plugin runs.
+
 2026-12-04 UTC Widget prerequisite answered: Eugene's screenshots of the Even app show Software version 2.5.0
 (Settings > About) and G2 firmware 2.5.0.14 (Glasses info), so his phone meets the Widget minimum (Even App 2.5.0+).
 The serial number and Bluetooth MAC in the same screenshot are not recorded here. Still waiting on Eugene: OK to

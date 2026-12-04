@@ -1,0 +1,95 @@
+{
+  "card": {
+    "containerTotalNum": 4,
+    "textObject": [
+      {
+        "containerID": 1,
+        "containerName": "head",
+        "xPosition": 16,
+        "yPosition": 8,
+        "width": 320,
+        "height": 28,
+        "content": ""
+      },
+      {
+        "containerID": 2,
+        "containerName": "agents",
+        "xPosition": 16,
+        "yPosition": 44,
+        "width": 320,
+        "height": 56,
+        "content": ""
+      },
+      {
+        "containerID": 3,
+        "containerName": "inbox",
+        "xPosition": 16,
+        "yPosition": 108,
+        "width": 320,
+        "height": 28,
+        "content": ""
+      },
+      {
+        "containerID": 4,
+        "containerName": "next",
+        "xPosition": 16,
+        "yPosition": 144,
+        "width": 320,
+        "height": 112,
+        "content": ""
+      }
+    ],
+    "imageObject": []
+  },
+  "expanded": {
+    "containerTotalNum": 5,
+    "textObject": [
+      {
+        "containerID": 1,
+        "containerName": "head",
+        "xPosition": 24,
+        "yPosition": 8,
+        "width": 528,
+        "height": 28,
+        "content": ""
+      },
+      {
+        "containerID": 2,
+        "containerName": "agents",
+        "xPosition": 24,
+        "yPosition": 40,
+        "width": 528,
+        "height": 28,
+        "content": ""
+      },
+      {
+        "containerID": 3,
+        "containerName": "inbox",
+        "xPosition": 24,
+        "yPosition": 72,
+        "width": 528,
+        "height": 28,
+        "content": ""
+      },
+      {
+        "containerID": 4,
+        "containerName": "waiting",
+        "xPosition": 24,
+        "yPosition": 108,
+        "width": 528,
+        "height": 84,
+        "content": ""
+      },
+      {
+        "containerID": 5,
+        "containerName": "events",
+        "xPosition": 24,
+        "yPosition": 196,
+        "width": 528,
+        "height": 84,
+        "content": ""
+      }
+    ],
+    "imageObject": []
+  }
+}

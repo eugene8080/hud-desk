@@ -45,6 +45,7 @@ import { canvasPng, drawGlassesShot, shotName, type ShotCanvas } from './glasses
 import { PRIVATE_MODULES, SHARE_FOOTER_KEY } from './share';
 import { chatShareError, chatShareGlassesReview, chatShareMessage } from './chat-share';
 import { syncPickRows } from './pick-rows';
+import { syncWidgetKey } from './widget-key';
 import { FINE_FONTS, FINE_TILES, fineMenuLabel, fineLabel, compareSampleStart, NATIVE_SIZE, fitMarkdownTables, pixelTableFit, nativeTableFit, type TableFit, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, type FindMark, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, fineListLayout, fineListBase, fineListTiles, type FineList, type UsagePage, inkByte, nativeTextColor, parseInk, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
 import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, moduleLabel, rangeLabel, offeredModules, nextModule, MENU_HEAD, MENU_COUNT, MENU_LEFT, MENU_RIGHT, MENU_CURSOR, MENU_DOTS, sessionAgentLabel, sessionAgentFit, originAgentLabel, menuNativeText, menuCursorText, nativeRight, glassWidth, compactSessionTitle, compactRow, type GlassModule, type ModulePosition, type SessionColumns } from './session-list';
 import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './coding-read';
@@ -6132,6 +6133,16 @@ async function openSavedOrHome(connection: Connection, known?: Thread[]) {
   voiceAvailable = capabilities?.voice === true;
   modules = offeredModules(capabilities?.modules);
   applyCapabilities(capabilities);
+  // HUD Desk Personal (2026-12-04; app/src/widget-key.ts): the Dashboard Widget's key and the phone's zone, into
+  // the SDK storage the Widget manifest binds. Only when this bridge has the Widget on (never in Demo mode).
+  if (!demoConnection && capabilities?.widget === true) {
+    void syncWidgetKey(true, () => api.widgetKey(), pairingStore, Intl.DateTimeFormat().resolvedOptions().timeZone)
+      // Shown once when stored, kept when it failed (the reason is technical: the call and what it returned).
+      .then(({ result, reason }) => {
+        if (result === 'stored') diag(tr('widgetKeyStored'));
+        else if (result === 'failed') diag(tr('widgetKeyFailed', reason ?? '-'), true);
+      });
+  }
   const store = prefs;
   const stored = await store.get('module') as GlassModule;
   activeModule = modules.includes(stored) ? stored : 'coding';

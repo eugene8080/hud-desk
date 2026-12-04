@@ -22,3 +22,7 @@ even-terminal-*.log
 
 # Reference images supplied during development
 /images/
+
+# HUD Desk Personal widget key (bridge/secrets.mjs WIDGET_KEY_FILE)
+bridge/.widget-key
+bridge/.widget-key.*.tmp

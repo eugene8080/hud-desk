@@ -41,6 +41,8 @@ export const it: Record<Key, string> = {
   noRelay: 'Questa versione di HUD Desk non ha un indirizzo configurato per questo codice di abbinamento.',
   viaCode: 'codice di abbinamento',
   diagOk: 'OK {0}ms\nVia: {1}\nBridge: {2}\nThread: {3}',
+  widgetKeyStored: 'Widget della dashboard: chiave salvata su questo telefono',
+  widgetKeyFailed: 'Widget della dashboard: chiave non salvata ({0})',
   diagNg: 'NG {0}\nVia: {1}\nBridge: {2}',
   offlineTitle: 'Impossibile raggiungere il PC',
   offline: 'Controlla che bridge e tunnel siano attivi sul tuo PC\n\n{0}\n\nTocca per riconnettere',

@@ -175,6 +175,13 @@ test('the event window: 7 days back to 30 ahead in the user\'s zone, every page,
     assert.equal(call.query.timeMax, '2027-01-01T16:00:00.000Z');
   }
   assert.equal(reads.filter(call => call.path.includes('team')).length, 4);
+  // The Dashboard Widget (2026-12-04, bridge/widget.mjs): the next timed events after now, from the same cached read
+  // (no new Google call), title and times only; all-day events left out.
+  const next = await calendar.upcoming({ zone: ZONE, at: NOW, count: 3 });
+  assert.deepEqual(next.map(event => event.title), ['Call home', 'Rota slot 3.0', 'Rota slot 3.1']);
+  assert.deepEqual(Object.keys(next[0]).sort(), ['endAt', 'startAt', 'tentative', 'title']);
+  assert.ok(next.every(event => event.startAt > NOW));
+  assert.equal(google.calls.filter(call => call.method === 'GET' && call.path.endsWith('/events')).length, reads.length);
   assert.match(ctx.text, /^Now: Wed 2026-12-02 14:05 in Asia\/Hong_Kong \(UTC\+08:00\)\. All times below are in Asia\/Hong_Kong\./);
   assert.match(ctx.text, /The PC's time zone is the same \(Asia\/Hong_Kong\)\./);
   assert.match(ctx.text, /Window: Wed 2026-11-25 to Fri 2027-01-01 \(7 days back, 30 days ahead\)/);

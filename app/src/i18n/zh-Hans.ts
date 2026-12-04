@@ -42,6 +42,8 @@ export const zhHans: Record<Key, string> = {
   noRelay: '此 HUD Desk 版本没有为该配对码配置地址。',
   viaCode: '配对码',
   diagOk: 'OK {0}ms\n方式: {1}\nBridge: {2}\n线程: {3}',
+  widgetKeyStored: '仪表板小组件: 已在此手机上保存密钥',
+  widgetKeyFailed: '仪表板小组件: 未能保存密钥 ({0})',
   diagNg: 'NG {0}\n方式: {1}\nBridge: {2}',
   offlineTitle: '无法连接到电脑',
   offline: '请确认电脑上的 Bridge 和隧道正在运行\n\n{0}\n\n单击重新连接',
