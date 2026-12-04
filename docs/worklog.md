@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC Even developer docs reviewed (Eugene: "is there any useful here for us?" with
+hub.evenrealities.com/docs/build/ and /docs/learn/claude-code). Read in the extension browser (exit IP = route.json)
+and from the public repo even-realities/everything-evenhub with gh (15 Markdown skills; widgets and notifications
+added 2026-11-28, handle-input updated 2026-12-04). A helper agent compared 11 skills with app/src and scripts/;
+spot-checked here: 0 uses of onDeviceStatusChanged/getDeviceInfo/foreground events in app/src; the SDK 0.0.16 typings
+export onDeviceStatusChanged, pickImageFromAlbum and validateEvenHubPageContainer*, not setBackgroundState;
+app.json network whitelist is []; evenhub-cli latest 0.3.1 (ours 0.2.0). Findings and the two decisions for Eugene
+(Widget route, notifications) are in TODOS.md 'Even platform'. NOT done: no code change, no plugin install.
+
 2026-12-03 UTC website visit counter: Eugene asked "can [I] track traffic from my reddit post to [the website] or to
 my even hub page". Facts checked first: GitHub repo traffic (14 days) had 19 views / 8 visitors, referrers github.com 1
 and reddit.com 1; release downloads v1.0.145 .ehpk 2; GitHub Pages has no visitor statistics; the evenhub CLI

@@ -8,9 +8,36 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
-- [ ] **Antigravity AI Chat (2026-12-03).** Released in beta 1.0.169 (bridge restart pending). Check the model
-  picker and a turn on the phone and G2.
-- [ ] **Swipe the phone's glasses preview (2026-12-03).** Released in beta 1.0.170. Open: the phone/G2 check.
+- [ ] **Even platform: Widgets, notifications and unused SDK calls (2026-12-04; Eugene asked whether Even's
+  docs hub.evenrealities.com/docs/build/ and /docs/learn/claude-code hold anything useful).** Source: the
+  public MIT repo even-realities/everything-evenhub (its Claude Code plugin is Markdown skills only).
+  - Widgets (skill added 2026-11-28; Even App 2.5.0+, min_sdk 0.0.16, which we have): one Dashboard card
+    (352x288, Expanded 576x288, at most 8 text and 4 image containers) in the same .ehpk, filled by the
+    PHONE APP fetching `data.endpoint` every 60 s or more. The endpoint is one fixed HTTPS URL in the
+    package; settings can fill only query parameters; no Authorization header. So the store build cannot
+    point it at each user's own bridge. Routes: (a) a stateless redirect service run by Quiet Signal (GET
+    follows up to 5 redirects; it would see the bridge host and a widget key, not the counts); (b) a
+    personal build with Eugene's bridge address under a separate package id (a store/beta install of the
+    same id takes precedence over a private build); (c) none. Untested: whether the phone app's native
+    requests reach a tailnet host. The simulator does not preview Widgets. DECISION: Eugene.
+  - Notifications: POST polling of a fixed `notify.endpoint` (no redirects), a queue keyed by the glasses
+    serial; shown only while no plugin runs on the glasses; title 100 / body 1000 characters. Needs a
+    server that answers itself, so for the store build it means a Quiet Signal queue holding notification
+    text (against 'no server'; a privacy-policy change). Personal-build route as above. DECISION: Eugene.
+  - SDK 0.0.16 calls we do not use: onDeviceStatusChanged/getDeviceInfo (wearing, in case, battery: pause
+    the 1 s poll in app/src/main.ts, show glasses battery on the phone); foreground enter/exit events;
+    validateEvenHubPageContainer* (log why a page is rejected; today only `false` is counted);
+    pickImageFromAlbum/captureImageFromCamera (a photo into AI Chat or a chat). Hardware test needed for
+    device status (the simulator never sends it).
+  - Docs vs our code: a lost release leaves `holding` true and the next hold is ignored once (docs: reset
+    on FOREGROUND_EXIT; the visibilitychange handler in app/src/main.ts does not); no timeout on bridge
+    calls (docs: Promise.race each). The docs' background snapshot/restore API is not in SDK 0.0.16.
+  - Testing: simulator `--aid` feeds a PC audio device as the glasses mic (end-to-end voice test); CLI 0.3.1
+    (2026-12-04) adds only Widget checks, so no upgrade without Widgets.
+  NOT done: no code change, no plugin install, no CLI upgrade.
+- [x] **Antigravity AI Chat (2026-12-03).** Beta 1.0.169, bridge part live. Eugene (2026-12-03): "I tested anti
+  gravity and tested the calendar fetch it works".
+- [x] **Swipe the phone's glasses preview (2026-12-03).** Beta 1.0.170. Eugene (2026-12-03): "swipe and dark works".
 
 - [ ] **Send to a chat (Eugene, 2026-12-02, on beta 1.0.153).** BUILT on branch `eugene8080/share-to-chat` (worker
   share-to-chat, task task_5474cfc25c78), not merged: a Reader document from the glasses' long-press menu or the
