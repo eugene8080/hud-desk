@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-04. Current beta: **1.0.177**. Public: **1.0.171** (published 2026-12-04).
+Updated: 2026-12-04. Current beta: **1.0.177**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.177** (submitted 2026-12-04).
 
 Open this file when you update a release in Even Hub:
 

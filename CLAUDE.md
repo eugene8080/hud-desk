@@ -89,8 +89,10 @@ facts) and update this section in the same commit.
 Updated 2026-12-04 UTC from the newest worklog entries:
 - Notice + Coding list (worker notice-threads, Cursor; finished by the coordinator after Cursor service errors;
   merged 2026-12-04, beta 1.0.177, bridge version 1.0.177): Settings warn dot + `--warn-text` notice for bridge
-  updates; GET /api/threads with parallel, kept Orca and process halves. Needs an approved restart and Eugene's
-  phone/G2 checks (TODOS.md 'Bridge update notice', 'Slow cold start').
+  updates; GET /api/threads with parallel, kept Orca and process halves. Bridge restarted 2026-12-04 (notice
+  seen on his phone before it; threads 17-78 ms after a pause). 1.0.177 SUBMITTED for public review by Eugene
+  2026-12-04 15:06 UTC. On approval: GitHub release v1.0.177 with the .ehpk and the first-update steps for
+  older clones (docs/self-host.md 'Update the bridge'); Public lines in README/store/CLAUDE.md.
 - Bridge updates for self-hosters (worker bridge-update, merged 2026-12-04, beta 1.0.175): BRIDGE_VERSION
   1.0.175 in capabilities, a phone Settings notice for an older bridge, `npm run bridge:update`; includes the
   AI engine cache race fix. Bridge part needs an approved restart; a live self-host update is unchecked.

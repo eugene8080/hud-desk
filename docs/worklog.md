@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC bridge RESTARTED for beta 1.0.177 (Eugene: 'i do see the bridge update now. so restart the brige for me please': his phone on
+1.0.177 showed the notice against bridge 1.0.176, as designed). Health 200 after 2.1 s; capabilities reports
+bridgeVersion 1.0.177. Through the tailnet origin: GET /api/threads 17-78 ms after 5 s and 10 s pauses (193 ms on the
+first read after the warm; before: 2.3-2.8 s after any pause), 62 rows as before; capabilities 13-41 ms.
+PUBLIC REVIEW: Eugene submitted 1.0.177 to Even Hub review (his portal screenshot: v1.0.177 'In review', submitted
+2026-12-04 08:06 his local time = 15:06 UTC). Points raised with him: (1) the portal takes a build's own upload note as
+the public what's new (1.0.171 precedent); 1.0.177's note describes only 1.0.177 (warn dot, Coding list), not what
+changed since public 1.0.171 (1.0.172-1.0.176: glasses status line, faster start, Email caches, bridge update notice
+and command); the 1.0.171 route was a same-app build uploaded with a combined changelog. (2) Public users' bridges send
+no version, so every self-hoster will see 'Bridge update available' once 1.0.177 is public, but their clones predate
+`npm run bridge:update`: npm says 'Missing script'; docs/self-host.md 'Update the bridge' has the one-time manual
+steps. NOT done: GitHub release v1.0.177 (only after Even Hub approves; its notes should carry the first-update steps).
+
 2026-12-04 UTC beta 1.0.177: notice-threads merged (9515f5b; b05f9eb = the Cursor worker's uncommitted tree plus coordinator
 review fixes, committed by the coordinator after Cursor's service failed). Bridge changed, so BRIDGE_VERSION and
 LATEST_BRIDGE_VERSION are 1.0.177 with app.json. Checks on merged main: tsc clean, npm test 1022 (1020 pass, 2
