@@ -386,7 +386,7 @@ ways in, with the bookmark's add-only key (`bridge/share-app.mjs`, `bridge/share
      https), and the note says what came of it: *Added to HUD Desk*, *Only the start came through (paywall)* or
      *Your PC could not get the article: <reason>*, each with *Open the link, then click the HUD Desk toolbar
      button (or Alt+Shift+H) to send the page you can see.*, or *Link sent ... fetching it now* (pending).
-     Extension version 1.0.2 (Reload it in chrome://extensions after the update). Chrome 120 or newer.
+     Extension version 1.0.3 (Reload it in chrome://extensions after the update). Chrome 120 or newer.
   - Permissions: `activeTab` (Chrome grants the current tab on the button, a menu click or the
     shortcut), `scripting` (the page copy and the note), `contextMenus`, `storage`, `alarms` (polling) and
     `declarativeNetRequest` (blocks other top-level requests in the job's own tab).
@@ -428,28 +428,31 @@ ways in, with the bookmark's add-only key (`bridge/share-app.mjs`, `bridge/share
    through the PC's Chrome**, save one domain per line, for example `bloomberg.com`. A domain includes its
    subdomains. The list starts empty. Clear it to return all new links to the bridge fetch.
 2. In the logged-in desktop Chrome profile, open the extension's options. Click **Refresh sites** and
-   **Allow site** for each domain, then confirm Chrome's permission prompt. Chrome remembers each grant.
-   You can remove permissions in the extension's details. The extension checks the current bridge list and
-   the Chrome grants before opening a tab.
+   **Allow site** for each domain, then confirm Chrome's permission prompt. Grant each site only in the
+   Chrome profile where you are signed in to it. The options page shows this profile's grants. You can
+   remove permissions in the extension's details.
 3. Share an article link from Android, send a link from the extension menu, or use the phone's **Add link**.
    The extension polls on a 30-second Chrome alarm, so a tab typically starts within 30 seconds, plus time
    for any job already running. Chrome can delay alarms, including when the PC sleeps. The bridge queues a
-   job only when it received a poll in the past three minutes. Each job can be claimed once and expires 90
-   seconds after it was queued. [Chrome alarms](https://developer.chrome.com/docs/extensions/reference/api/alarms)
+   job only when it received a poll in the past three minutes. Each job expires 90 seconds after it was
+   queued, with one active claim at a time and one attempt per profile, up to eight profiles.
+   [Chrome alarms](https://developer.chrome.com/docs/extensions/reference/api/alarms)
 
 One inactive tab at a time loads the HTTPS page using that Chrome profile. The extension restricts the tab's
 top-level requests to HTTPS GETs on allowed domains, including redirects, and checks the current page again
 when it captures. It waits for the load to complete and another 1.2 seconds, uses the toolbar button's DOM
 cleaning, and closes the tab. The extension allows up to 23 seconds for capture and upload, within the job's
-remaining time. A recognized sign-in or challenge page is reported as a failure. The extension does not
-interact with the page. The bridge checks the captured text for teasers. A refused permission, blocked load,
-teaser, reported failure or expired job goes to the usual bridge fetch, including Wayback and the Paywall mark.
+remaining time. The extension checks the job's hostname against its Chrome grants before claiming it.
+A teaser, a recognized sign-in or challenge, or a missing grant discovered after the claim releases the job
+for another profile. A full capture finishes it. At expiry the bridge tries the usual fetch and Wayback.
+If those yield no full article, the longest available teaser is saved with the Paywall mark.
 
 `GET /api/reader/settings` includes `browserSites`. `POST /api/reader/settings` accepts `{ browserSites }` with
 the normal bridge token and saves the list to the Reader's `settings.json`. The add-only key can call
 `POST /api/reader/browser-jobs` on the private bridge with `{ action: 'sites' }` for the domain list,
-`{ action: 'poll' }` for the list and unclaimed job IDs, or `{ action: 'claim', jobId }` for one job's URL,
-claim token, remaining time and domain list. A failed capture is reported with
+`{ action: 'poll-profile', profileId }` for the list and available job IDs with their hostnames, or
+`{ action: 'claim', jobId, profileId }` for one job's URL, claim token, remaining time and domain list.
+The extension generates the profile ID and keeps it in Chrome's local extension storage. A failed capture is reported with
 `{ action: 'fail', jobId, claim, reason }`. A successful capture is posted to `/api/reader/page` with
 `jobId` and `claim` beside `url`, `title` and `html`. The bridge accepts one report for a live claim and
 uses the original link's Reader record for the result. These routes expose no stored Reader documents.

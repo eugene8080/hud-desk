@@ -26,3 +26,4 @@ export function allowedBrowserUrl(value, sites) {
 }
 
 export const sitePattern = site => `https://*.${site}/*`;
+export const isBrowserProfileId = value => typeof value === 'string' && /^[0-9a-f]{32}$/.test(value);
