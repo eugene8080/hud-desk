@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC Bloomberg page headlines (Eugene: 'it's not the same one retitled they are two completely different articles'; the Xi article
+was fine). The coordinator read the link's page again (dedicated profile): the visible <h1> is the article he shared
+('Billions in Data Center Deals Grind to Halt After Chip Curbs'; og:title and twitter:title the same words), while
+document.title and the JSON-LD NewsArticle headline (published 2026-11-25, the same page) carry a different SEO
+headline ('US AI Chip Curbs Stall Billions in Asia Data Center Loans and Deals'), which the share sheet also passed
+as the title. So the Reader named his article with a headline that reads as another story; the earlier entry's
+'retitled' wording is corrected by this. Added to worker capture-ready (resent; its first start showed an empty
+prompt): title by the article's visible headline (h1, else og:title), also on the bridge's own fetch path.
+
 2026-12-04 UTC Chrome fetch on 1.0.185: Eugene: 'one article worked'. Bridge log: one Bloomberg share captured through Chrome (engine browser,
 6,862 characters, 32.7 s); another link failed twice with 'navigation-failed' (then the bridge's teaser, later
 'site refused'). His 'wrong article' was the same article: Bloomberg retitles stories while the URL keeps the first
