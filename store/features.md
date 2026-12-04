@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-04. Current beta: **1.0.179**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
+Updated: 2026-12-04. Current beta: **1.0.180**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
 
 Open this file when you update a release in Even Hub:
 
@@ -400,6 +400,9 @@ Rule for every agent: each beta release updates this file in the release commit:
   1.0.179: App Brightness renamed Extra dimming (glasses long-press menu after Background, with a titled
   picker Off, 1-14; phone Glasses display row with + for more dimming and a note that the glasses' own
   brightness is set in the Even app). Display only: the saved level and rendering are unchanged.
+  1.0.180: the Extra dimming picker shows Off-7 and 8-14 in two columns on one page (a drawn check mark on the
+  saved level); every module list's long-press menu (and Ctrl+,) has Extra dimming beside the font item;
+  native module lists now take the dimming too (pixel-font lists already did).
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -561,5 +564,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.179: App brightness is now Extra dimming, on the glasses and in Settings: Off, then 1 to 14 for darker text (your saved level carries over). The glasses' own brightness stays in the Even app; Extra dimming darkens HUD Desk's text further.
+1.0.180: Extra dimming shows all its levels on one page, in two columns. It is now also in the long-press menu of every list (Coding, Email, Messaging, Reader, AI Chat), and it dims the lists too.
 <!-- whatsnew:end -->

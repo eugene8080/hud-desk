@@ -13,7 +13,7 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   extension/ (Load unpacked). Then: review, beta, approved bridge restart, his phone and desktop checks.
 - [ ] **Extra dimming (2026-12-04).** Beta 1.0.179 introduced the Off–14 scale in nine languages and kept the saved
   ink. The dimming-grid worker put all levels on one page and added the picker to the five module lists' long-press
-  and Ctrl+, menus. After release, check the picker, menu and native and pixel-font list dimming on G2, and check the
+  and Ctrl+, menus (merged 2026-12-04, beta 1.0.180). Check the picker, menu and native and pixel-font list dimming on G2, and check the
   phone Settings row against a previously saved level. The old label still appears in `site/index.html`, `store/gallery.html`,
   `design/style-lab/lab.js` and the stepper comment in `design/style-lab/phone.css`. Those edits await approval.
 - [ ] **Bridge update notice for self-hosters (Eugene, 2026-12-04: 'yes dispatch it').** Worker bridge-update

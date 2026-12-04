@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC beta 1.0.180: worker dimming-grid merged (5aefc97; 9a8587f, Codex). Review: the picker is its own screen (title row, two
+measured columns, the saved check as a small bitmap because the native font can lack the glyph); showTextPicker lost
+its unused wrap/title parameters and its one other caller (the AI engine picker) was updated; module lists get
+'Extra dimming' (id 1006) after the font item; native module lists now pass the ink as text colour (a visible change:
+Extra dimming dims native lists too). Simulator screenshots in the worker's .local (archived to
+.local/worktrees/dimming-grid): the two-column picker and the Coding menu with 'Extra dimming: Off'. Checks on merged
+main: tsc clean, npm test 1027 (1025 pass, 2 skipped, 0 fail), app build ok. App only; BRIDGE_VERSION stays 1.0.177.
+NOT done: his G2 check. Known flaky under load, to fix later: tests/threads-speed.test.mjs cold timing (worker saw it
+once), chat-share oversized body, supervisor backoff, reader-files.
+
 2026-12-04 UTC worker dimming-grid (Codex) put all 15 Extra dimming choices on one native page. Off
 through 7 sit on the left and 8–14 on the right. Swipes follow the levels in order and wrap at the ends.
 A bitmap check stays beside the saved level because the simulator's native font omits the check glyph.
