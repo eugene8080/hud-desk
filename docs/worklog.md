@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC beta 1.0.185: worker ext-cleanup merged (50798bb; b911d41, Codex). Review: navigationRules allocates the two lowest free
+session rule IDs from getSessionRules (no longer tabId * 2 + 1/+ 2) and removes them by ID; capture() returns specific codes
+(no-host-access from permissions.contains or 'Cannot access contents', navigation-blocked, navigation-failed,
+load-timeout, login-or-challenge, page-too-large, script-failed, rule-failed); the bridge accepts and logs those codes
+(and the old reason strings from older copies); the options page cleans host grants to the bridge plus the listed sites
+(never on a failed site read) and shows the last failure. Bridge changed: BRIDGE_VERSION and LATEST_BRIDGE_VERSION 1.0.185.
+Checks on merged main: tsc clean, npm test 1095 (1093 pass, 2 skipped, 0 fail), app build ok. After the release edits
+the release-file tests passed (408/408). Uploaded and promoted (1.0.185 beta); bridge restarted, bridgeVersion 1.0.185.
+NOT done: Reload of the extension in his Work profile and a Bloomberg share.
+
 2026-12-04 UTC worker ext-cleanup (Codex GPT-6, task_b96de8f0e646) built Chrome extension 1.0.4.
 Options remove obsolete grants after Save, on site list load, and on key removal. A failed site read
 preserves the last confirmed site grants. Until the first successful site read after upgrade, options

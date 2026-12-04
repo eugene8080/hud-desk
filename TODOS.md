@@ -29,6 +29,8 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   site list on the phone (bloomberg.com saved 2026-12-04) and each site's access grant in the extension options, a
   real Android share. Bridge restarted 2026-12-04. Worker job-claim (Codex): claim only with the site grant (two
   profiles), teaser from one copy does not end the job: merged, beta 1.0.184 (extension 1.0.3).
+  Extension 1.0.4 (beta 1.0.185, 2026-12-04): rule-ID overflow fixed (every real capture had failed), stale
+  grants removed, failure codes. Needs: Reload in his Work profile and a Bloomberg share.
   Worker send-share (Claude, task_a4f49cded621), merged 2026-12-04: POST /api/reader/link, the share
   target under /share/, extension/ (loaded unpacked), `npm run send:code`, the phone's Settings > Reader > Send to
   HUD Desk parts (docs/reader.md 'Share from other apps and the desktop extension'). Beta 1.0.181,

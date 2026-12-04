@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-04. Current beta: **1.0.184**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
+Updated: 2026-12-04. Current beta: **1.0.185**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
 
 Open this file when you update a release in Even Hub:
 
@@ -423,6 +423,12 @@ Rule for every agent: each beta release updates this file in the release commit:
   sites it holds a grant for, each copy once per job (at most eight); a teaser releases the job for another copy
   until the 90 s deadline, which keeps the longest teaser; the options page shows this copy's site grants.
   Extension 1.0.3. Bridge version 1.0.184.
+  1.0.185: extension 1.0.4: declarativeNetRequest rule IDs are small free numbers instead of tabId * 2 (tab IDs
+  near 2^31 in a long-running Chrome overflowed Chrome's limit, every capture failed); host grants other than the
+  bridge and the listed sites are removed after Save, after the site list loads and on Remove the key; a failed
+  job reports a specific code (no-host-access, navigation-blocked, load-timeout, login-or-challenge, rule-failed,
+  script-failed, page-too-large, post-failed), logged by the bridge and shown on the options page. Bridge
+  version 1.0.185.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -584,5 +590,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.184: Fetch through your PC's Chrome works with the extension in more than one Chrome profile: only a profile with access to the site takes the job, and a teaser from one profile leaves the job for another. The extension's options show which sites this profile can fetch. Update the bridge and the extension.
+1.0.185: Fetch through your PC's Chrome now works in a Chrome that has been open a long time (it failed with 'capture failed' before). The desktop extension also drops site access it no longer needs and says exactly why a fetch failed. Update the bridge and reload the extension.
 <!-- whatsnew:end -->
