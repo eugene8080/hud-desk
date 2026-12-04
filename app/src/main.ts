@@ -2009,14 +2009,18 @@ function mailLoadingContent(mailbox: string): ModuleListContent {
 }
 
 // Glasses: switch to the next mailbox, show its loading row in place at once, then its threads.
+// The open's timing starts at the click, so the Diagnostics line counts the loading row's draw too.
 async function switchMailbox() {
   const next = mail.nextMailbox();
   const list = current;
   if (!next || list?.kind !== 'list' || list.module !== 'email') return;
+  const timing = mailOpenTiming();
   await applyMailFilter(MAIL_ACCOUNTS_KEY, mail.selectMailbox(next), false);
   if (current !== list) return;
+  const drawStarted = Date.now();
   await showModuleList('email', 0, 1, mailLoadingContent(mail.mailboxName()), list);
-  if (current === list) await mailHome(0, undefined, list, 0, true);
+  timing.drawMs += Date.now() - drawStarted;
+  if (current === list) await mailHome(0, undefined, list, 0, true, false, timing);
 }
 
 // Phone: choose a mailbox; the same refresh path as a label toggle.
@@ -2079,13 +2083,23 @@ async function preloadMail(attempt = 0) {
       moduleCache.set('email', { page, content: mailListContent(result, page, false) });
       moduleUnread.email = result.unread;
     }
-    if (incomplete && attempt < MAIL_PRELOAD_RETRIES) { scheduleMailPreload(MAIL_PRELOAD_RETRY_MS, attempt + 1); return; }
+    // A stale page (kept ids while the bridge reloads them) is cached, then read again for the fresh one.
+    if ((incomplete || result.stale) && attempt < MAIL_PRELOAD_RETRIES) { scheduleMailPreload(MAIL_PRELOAD_RETRY_MS, attempt + 1); return; }
   } catch { /* Email unavailable now; opening it shows why, and the next preload tries again. */ }
   if (owner === mail && !demoConnection) scheduleMailPreload();
 }
 
+// Email list open timing on Diagnostics (2026-12-04, Eugene on beta 1.0.174: 'email module takes 8-10 seconds to
+// load per account still'). One open = a mailHome call and its retries until the page is neither loading nor stale
+// (or the retries end). bridgeMs: the time in mail.list over every attempt (the accounts and labels reads it makes
+// when due, then the threads page); reads: those attempts; drawMs: the glasses' draw time over the open's draws.
+// The rest of the total is the 1.5 s retry waits. One retained line, replaced by the next open.
+type MailOpenTiming = { started: number; bridgeMs: number; reads: number; drawMs: number };
+const mailOpenTiming = (): MailOpenTiming => ({ started: Date.now(), bridgeMs: 0, reads: 0, drawMs: 0 });
+
 const refreshMailHome = () => mailHome(undefined, undefined, undefined, 0, false, true);
-async function mailHome(page = positions.email.page, selected = positions.email.cursor, mounted?: SessionMenuScreen, retry = 0, loadingShown = false, refresh = false) {
+async function mailHome(page = positions.email.page, selected = positions.email.cursor, mounted?: SessionMenuScreen, retry = 0, loadingShown = false, refresh = false,
+  timing = mailOpenTiming()) {
   clearTimeout(mailRetryTimer);
   selectThread(null);
   let owner = current;
@@ -2095,31 +2109,44 @@ async function mailHome(page = positions.email.page, selected = positions.email.
   const fontRevision = listFontRevision;
   const rows = listRows() - 1;
   const active = () => current === owner && revision === moduleRevision && filterRevision === mailFilterRevision && fontRevision === listFontRevision;
+  const list = async (at: number, fresh = false) => {
+    const started = Date.now();
+    try { return await mail.list(at, rows, fresh); }
+    finally { timing.bridgeMs += Date.now() - started; timing.reads++; }
+  };
+  const draw = async (...args: Parameters<typeof showModuleList>) => {
+    const started = Date.now();
+    try { return await showModuleList(...args); }
+    finally { timing.drawMs += Date.now() - started; }
+  };
   try {
     // Nothing cached yet (first open after a start): show the Email screen at once with a moving
     // dot, then fill its rows in place. No count, so this placeholder is never cached.
     if (!mounted && !moduleCache.has('email')) {
-      mounted = await showModuleList('email', page, selected, mailLoadingContent(mail.mailboxName()));
+      mounted = await draw('email', page, selected, mailLoadingContent(mail.mailboxName()));
       owner = mounted;
       if (!active()) return;
       placeholder = true;
     }
-    let result = await mail.list(page, rows, refresh);
+    let result = await list(page, refresh);
     // A changed filter or external mailbox activity can remove the last page.
     // Bridges before 1.0.65 send no loading flag: a short page that has a next page is incomplete.
     const loading = () => result.loading ?? (result.items.length < result.size && result.hasMore);
-    while (page > 0 && !result.items.length && !result.hasMore && !loading() && active()) result = await mail.list(--page, rows);
+    while (page > 0 && !result.items.length && !result.hasMore && !loading() && active()) result = await list(--page);
     if (!active()) return;
-    // An incomplete page keeps a moving-dot row below its threads while it fills in.
-    const shown = await showModuleList('email', page, selected,
+    // An incomplete page keeps a moving-dot row below its threads while it fills in. A stale page (2026-12-04:
+    // complete, from ids the bridge kept while it reloads them) draws as it is and is read once more the same way.
+    const shown = await draw('email', page, selected,
       mailListContent(result, page, loading() && retry < LIST_RETRIES && result.items.length < result.size), mounted);
     if (current === shown) showMailFilterReset();
-    if (loading() && retry < LIST_RETRIES) {
+    if ((loading() || result.stale) && retry < LIST_RETRIES) {
       mailRetryTimer = setTimeout(() => {
         // Only while this list is still on screen with the same module and filter.
         if (current === shown && revision === moduleRevision && filterRevision === mailFilterRevision && fontRevision === listFontRevision && !shown.paging)
-          void mailHome(page, undefined, shown, retry + 1);
+          void mailHome(page, undefined, shown, retry + 1, false, false, timing);
       }, LIST_RETRY_MS);
+    } else if (current === shown) {
+      diag(tr('diagMail', Date.now() - timing.started, timing.bridgeMs, timing.reads, timing.drawMs), true, 'mail');
     }
   } catch {
     // A failed refresh keeps the rows on screen; a failed first load replaces the loading row.
@@ -5892,14 +5919,19 @@ async function glassesPicture() {
   return { png: await canvasPng(canvas), name: shotName(new Date()) };
 }
 
-const retainedDiagnostics: string[] = [];
-function diag(line: string, retain = false) {
+const retainedDiagnostics: { line: string; key?: string }[] = [];
+// key (2026-12-04): a retained line that replaces its own previous value (the Email open timing), moved to the end,
+// so repeated opens keep one line and never push the startup line out of the twelve.
+function diag(line: string, retain = false, key?: string) {
   // Keep hardware events visible when a fallback or a routine update replaces the latest message.
   if (retain) {
-    retainedDiagnostics.push(line);
+    const previous = key === undefined ? -1 : retainedDiagnostics.findIndex(entry => entry.key === key);
+    if (previous >= 0) retainedDiagnostics.splice(previous, 1);
+    retainedDiagnostics.push({ line, key });
     if (retainedDiagnostics.length > 12) retainedDiagnostics.shift();
   }
-  $('diag').textContent = (retain ? retainedDiagnostics : [...retainedDiagnostics, line]).join('\n');
+  const lines = retainedDiagnostics.map(entry => entry.line);
+  $('diag').textContent = (retain ? lines : [...lines, line]).join('\n');
 }
 
 type GlassesStatus = Pick<DeviceStatus, 'connectType' | 'isWearing' | 'batteryLevel' | 'isInCase'>;

@@ -86,7 +86,9 @@ facts) and update this section in the same commit.
 Updated 2026-12-04 UTC from the newest worklog entries:
 - Cold start (eugene8080/startup-speed): app overlaps capabilities with health, threads only for Coding
   start, diagOk h/t/c/d; bridge capabilities concurrent + AI engine SWR warmed at listen. Needs bridge
-  restart + G2 check. Email-as-start mail/threads cache is a follow-up (TODOS Open work).
+  restart + G2 check. Email warm caches (eugene8080/mail-warm, not merged yet): summaries kept by historyId,
+  idle selections stale-while-revalidate, mail warmed at listen, capabilities from kept probes, Diagnostics
+  'Email open' line (TODOS.md 'Slow cold start'). Needs merge, beta, approved restart, G2 check.
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
   1.0.174. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.

@@ -38,6 +38,8 @@ export const en = {
   viaCode: 'pairing code',
   // {4}-{7}: startup step ms (health, threads, capabilities, first page); threads 0 when not fetched.
   diagOk: 'OK {0}ms\nVia: {1}\nBridge: {2}\nThreads: {3}\nh{4} t{5} c{6} d{7}',
+  // Email list open (2026-12-04): {0} total ms, {1} bridge ms over {2} reads, {3} glasses draw ms.
+  diagMail: 'Email open {0}ms\nbridge {1}ms ({2}x) · glasses {3}ms',
   // HUD Desk Personal (2026-12-04): the Dashboard Widget's key on the phone (app/src/widget-key.ts); {0} = the reason.
   widgetKeyStored: 'Dashboard widget: key saved on this phone',
   widgetKeyFailed: 'Dashboard widget: key not saved ({0})',

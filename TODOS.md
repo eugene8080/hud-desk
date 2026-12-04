@@ -13,8 +13,15 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   Worker startup-speed (Cursor, task_949704972739), merged 2026-12-04, beta 1.0.174: app overlaps capabilities with health,
   skips threads when the start module is not Coding, diagOk carries h/t/c/d step ms; bridge capabilities
   concurrent + AI engine SWR (10 s) warmed at listen. Needs an approved bridge restart and a G2 timing check.
-  Follow-up: Email-as-start still waits on /api/mail/threads after its loading placeholder (no first-page
-  cache; preload is 2 s later and skipped while Email is open).
+  Email still 8-10 s per account on 1.0.174 (Eugene, 2026-12-04, after the restart). Worker mail-warm
+  (Claude, task_550fc0b9f334, branch eugene8080/mail-warm, NOT merged): summaries kept across order refreshes
+  while Gmail's historyId is unchanged; idle label/search selections answer from kept ids (`stale`, the app
+  reads again; 12 idle kept per account, Inbox always kept and refreshed); mail lists + first 16 Inbox
+  summaries warmed at listen; capabilities serves Orca, image-read, Chat-feature and proxy probes from kept
+  values; Diagnostics keeps an 'Email open' line (total, bridge ms and reads, glasses draw ms); AI engine
+  list race on a settings change fixed. Needs: merge, beta, an approved bridge restart, then Eugene's G2
+  check of the 'Email open' Diagnostics line. Not changed: GET /api/threads still waits for a fresh Orca
+  listing after 3 s (~0.7-1.05 s after a pause).
 - [ ] **Even platform: Widgets, notifications and unused SDK calls (2026-12-04; Eugene asked whether Even's
   docs hub.evenrealities.com/docs/build/ and /docs/learn/claude-code hold anything useful).** Source: the
   public MIT repo even-realities/everything-evenhub (its Claude Code plugin is Markdown skills only).

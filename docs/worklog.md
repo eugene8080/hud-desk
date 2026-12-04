@@ -16,6 +16,47 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC Email warm caches (worker eugene8080/mail-warm, task task_550fc0b9f334, Claude Opus 5.5). Eugene on beta
+1.0.174 after the restart: 'email module takes 8-10 seconds to load per account still'. Causes checked in the code:
+(1) resetMetadata dropped every summary, sort date and unread-label set each time the order snapshot reloaded
+(every refreshSeconds, 120 s in his config), so each open after 2 minutes fetched the page's summaries again;
+(2) a label selection unused for two refresh intervals was deleted, so the next open waited coldWaitMs (3 s) and
+answered loading; (3) nothing loaded before the first request after a start, and the app's mail.list reads accounts
+and every account's labels (labels, then category counts, each up to 3 s cold) before the threads page.
+Done, bridge/mail.mjs: the order list asks threads(id,historyId); a thread's cached summary, sort date and unread
+labels stay while the order shows the historyId they were fetched under (an unknown historyId counts as changed, so
+a list without it behaves as before; a new message or a read/star change changes it, so the next read after the
+refresh that saw it fetches that thread again). Idle selections stop refreshing but keep their ids; used again they
+answer at once with `stale: true` while one background reload runs; at most 12 idle ones per account (most recent
+first); the Inbox selection is never dropped and keeps refreshing. mail.warm() at listen: health, label catalog,
+labels, category counts, order, unread, PDF ids and the Inbox selection of each account, then the first 16 Inbox
+summaries; it runs only with createBridge warmCaches (the bridge's own start), so tests count only their own calls.
+bridge/server.mjs: capabilities takes Orca's flag from the last listing (orcaKnown; a listing older than 3 s
+reloads in the background) and kept values for imaging.readable (60 s), Chat features (60 s) and the reader proxy
+route (30 s), each reloaded in the background and warmed at listen with warmCaches. App: MailPage.stale; mailHome
+reads a stale page again through its loading retry (no moving-dot row, exact total); preload retries a stale page;
+Diagnostics keeps one retained line per Email open, replaced by the next: 'Email open {total}ms / bridge {ms}
+({reads}x) · glasses {ms}' (bridge = time in mail.list over all attempts, glasses = draw time; the rest is the 1.5 s
+retry waits; a mailbox switch counts from the click). Found while testing, from 1ec3472: POST /api/ai/settings during
+the listen-time engine probe shared that probe and cached its old list (npm test under load: capabilities.ai lacked
+'openrouter', 2 of 2 full runs). Fixed in bridge/ai-chat.mjs with an engine generation (a change drops the in-flight
+probe; an older probe does not fill the cache); the new regression test fails without the fix.
+Tests: tests/mail-warm.test.mjs (6: historyId keep and refetch, fallback without historyIds, idle selection stale +
+one reload, the bound and the Inbox, warm at start without delaying listen, capabilities with a 400 ms Orca listing)
+and one in tests/startup-speed.test.mjs. Checks: `npx --prefix app tsc -p app --noEmit` clean; `npm test` 1001 tests,
+998 passed, 0 failed, 3 skipped (two runs); `npm --prefix app run build` ok (existing chunk-size warning).
+Fake timings (scratchpad benchmark: fake Gmail at 150 ms a call, main's bridge/mail.mjs against this branch, the
+app's 1.5 s retry included): first open 2 s after a start 799 -> 1 ms; Inbox after an order refresh 683 -> 1 ms
+(9 -> 0 Gmail calls); a label again after a 3.3 s pause (refreshSeconds 1) 461 -> 1 ms. Capabilities after a pause
+with a 400 ms Orca listing: 4 ms (before: it waited for the listing).
+NOT done: no bridge restart (needs Eugene's approval), no app.json bump, no beta:update, no Even Hub; no G2 check
+of the 'Email open' line. Not changed: GET /api/threads still waits for a fresh Orca listing after 3 s (the Coding
+list must show current agent states; ~0.7-1.05 s after a pause); the all-accounts view's sort dates are not warmed
+(the app shows one mailbox at a time); a failed background reload still makes that list's read throw until the
+next good reload (existing behaviour). Cost: from bridge start each account refreshes health, labels, category
+counts, order, unread, PDF ids and Inbox ids every refreshSeconds (before: from the first Email use, which the app's
+preload makes 2 s after each connect).
+
 2026-12-04 UTC beta 1.0.174: worker startup-speed merged (72d6685; 1ec3472, Cursor). Review: sound. Bridge
 capabilities runs imaging, AI engines, Orca, chat features and reader proxy with Promise.all; the AI engine list
 is stale-while-revalidate (10 s, one refresh in flight, a failing probe keeps the last list, the first result is

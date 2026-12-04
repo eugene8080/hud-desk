@@ -40,6 +40,7 @@ export const de: Record<Key, string> = {
   noRelay: 'Für diesen Kopplungscode ist in diesem Build von HUD Desk keine Adresse hinterlegt.',
   viaCode: 'Kopplungscode',
   diagOk: 'OK {0}ms\nÜber: {1}\nBridge: {2}\nThreads: {3}\nh{4} t{5} c{6} d{7}',
+  diagMail: 'E-Mail geöffnet {0}ms\nBridge {1}ms ({2}x) · Brille {3}ms',
   widgetKeyStored: 'Dashboard-Widget: Schlüssel auf diesem Telefon gespeichert',
   widgetKeyFailed: 'Dashboard-Widget: Schlüssel nicht gespeichert ({0})',
   diagNg: 'NG {0}\nÜber: {1}\nBridge: {2}',

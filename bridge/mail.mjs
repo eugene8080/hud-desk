@@ -155,20 +155,30 @@ export function allowPrivateHost(privateHosts) {
     allowed.has(hostname(headers.host));
 }
 
-function snapshot(load, refreshMs) {
-  let value, error, pending, attemptedAt = -Infinity, generation = 0;
+// A cached Gmail (or IMAP) read: refresh() starts a load at most once per refreshMs and shares one in flight;
+// read() is the last loaded value (or throws the last error); ready = a value exists.
+// stale (2026-12-04, stale-while-revalidate): true while a refresh runs for a value older than staleMs (two refresh
+// intervals by default). A value refreshed on the shared timer never gets that old; an idle label selection that
+// stopped refreshing does, and listThreads then serves its kept value at once and asks the app to read again.
+function snapshot(load, refreshMs, staleMs = refreshMs * 2) {
+  let value, error, pending, attemptedAt = -Infinity, loadedAt = -Infinity, generation = 0, revalidating = false;
   return {
     refresh() {
       if (!pending && Date.now() - attemptedAt >= refreshMs) {
         attemptedAt = Date.now();
+        revalidating = value !== undefined && attemptedAt - loadedAt >= staleMs;
         const started = generation;
         const attempt = Promise.resolve().then(load).then(next => {
           if (started === generation) {
             value = next;
             error = undefined;
+            loadedAt = Date.now();
           }
         }, failure => { if (started === generation) error = failure; }).finally(() => {
-          if (pending === attempt) pending = undefined;
+          if (pending === attempt) {
+            pending = undefined;
+            revalidating = false;
+          }
         });
         pending = attempt;
       }
@@ -179,18 +189,35 @@ function snapshot(load, refreshMs) {
       return value;
     },
     get ready() { return value !== undefined; },
+    get stale() { return revalidating; },
     invalidate(discard = false) {
       generation++;
       attemptedAt = -Infinity;
-      if (discard) value = error = pending = undefined;
+      if (discard) {
+        value = error = pending = undefined;
+        revalidating = false;
+      }
     },
   };
 }
 
-async function* threadPages(gmail, search, labels) {
+// The window's thread ids in Gmail's order (newest first), with each thread's historyId (2026-12-04): Gmail's id
+// of the last change to the thread, a new message or a label change such as read, unread or star. Only the order
+// snapshot asks for it (threads.list returns it at no extra request); a Set otherwise, so every reader of the
+// order (has, delete, iteration) is unchanged.
+class ThreadIds extends Set {
+  history = new Map();
+}
+// Gmail sends historyId as a decimal string (an unsigned 64-bit number).
+const historyIdOf = value => {
+  const text = typeof value === 'number' && Number.isSafeInteger(value) ? String(value) : value;
+  return typeof text === 'string' && /^\d{1,24}$/.test(text) ? text : undefined;
+};
+
+async function* threadPages(gmail, search, labels, fields = 'threads(id),nextPageToken') {
   let pageToken;
   do {
-    const query = new URLSearchParams({ maxResults: String(THREAD_IDS_PER_PAGE), fields: 'threads(id),nextPageToken' });
+    const query = new URLSearchParams({ maxResults: String(THREAD_IDS_PER_PAGE), fields });
     if (search) query.set('q', search);
     for (const label of labels) query.append('labelIds', label);
     if (pageToken) query.set('pageToken', pageToken);
@@ -200,10 +227,16 @@ async function* threadPages(gmail, search, labels) {
   } while (pageToken);
 }
 
-async function listIds(gmail, search, labels = []) {
-  const ids = new Set();
-  for await (const page of threadPages(gmail, search, labels)) {
-    for (const thread of page.threads ?? []) if (id(thread.id)) ids.add(thread.id);
+async function listIds(gmail, search, labels = [], { history = false } = {}) {
+  const ids = history ? new ThreadIds() : new Set();
+  const fields = history ? 'threads(id,historyId),nextPageToken' : undefined;
+  for await (const page of threadPages(gmail, search, labels, fields)) {
+    for (const thread of page.threads ?? []) {
+      if (!id(thread.id)) continue;
+      ids.add(thread.id);
+      const historyId = history ? historyIdOf(thread.historyId) : undefined;
+      if (historyId) ids.history.set(thread.id, historyId);
+    }
   }
   return ids;
 }
@@ -268,9 +301,23 @@ export function gmailSnippet(value) {
 }
 // How long a search page waits for the metadata of its threads (Gmail: one request each, three at a time).
 const SEARCH_WAIT_MS = 15_000;
+// Label selections (a label's or a search's thread ids) kept after they go idle (2026-12-04): at most this many per
+// account, the most recently used first, besides the ones in use and each account's Inbox. An idle one stops
+// refreshing; used again, it answers at once from its kept ids and reloads in the background.
+const KEPT_IDLE_SELECTIONS = 12;
+// The default view: each account's Inbox selection is never dropped and keeps refreshing while idle.
+const DEFAULT_SELECTION = 'INBOX';
+// Inbox threads whose summaries load at bridge start (2026-12-04): the first page of a pixel-font list.
+const WARM_SUMMARIES = 16;
 
-export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 3000, imaging, fetchRemote = fetchPublicImage } = {}) {
-  const refreshMs = config.refreshSeconds * 1000;
+// Options for tests only: refreshMs replaces config.refreshSeconds (a refresh interval under a second);
+// keptSelections replaces KEPT_IDLE_SELECTIONS.
+export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 3000, imaging, fetchRemote = fetchPublicImage,
+  refreshMs: refreshOverride, keptSelections = KEPT_IDLE_SELECTIONS } = {}) {
+  const refreshMs = refreshOverride ?? config.refreshSeconds * 1000;
+  // The snapshots every request or the bridge start has used; the shared timer (start) refreshes them every
+  // refreshMs, and pruneSelections takes idle label selections out of it.
+  const active = new Set();
   const search = `newer_than:${config.windowDays}d`;
   const accounts = new Map(config.accounts.map(account => {
     if (account.provider === 'imap') return [account.id, createImapAccount(account, {
@@ -282,7 +329,9 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
     // Retain successful writes that race a snapshot refresh until that refresh has settled.
     const recentlyRead = new Map();
     let revision = 0;
-    const order = snapshot(() => listIds(gmail, search), refreshMs);
+    // The window's ids with their historyIds (ThreadIds): the summary cache below keeps a thread's metadata
+    // across order refreshes while its historyId is unchanged.
+    const order = snapshot(() => listIds(gmail, search, [], { history: true }), refreshMs);
     const unread = snapshot(async () => {
       const started = revision;
       // An older unread message can belong to a thread with a recent read reply.
@@ -375,26 +424,45 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
     let metadataOrder;
     const reads = new Map();
     const unreadLabels = new Map();
+    // fetchedUnder: threadId -> the historyId the order showed for the thread when its summary or sort date was
+    // requested (undefined when the order had none). Within one order every entry of a thread carries that
+    // order's value, because a new order keeps only the entries whose value it still shows.
+    const fetchedUnder = new Map();
     function rememberUnreadLabels(threadId, messages, started) {
       if ((recentlyRead.get(threadId) ?? 0) > started) return;
       unreadLabels.set(threadId, new Set(messages.filter(m => m.labelIds?.includes('UNREAD'))
         .flatMap(m => m.labelIds)));
     }
+    // A new order snapshot (every refreshSeconds, after a send, an undo) drops the cached metadata of the threads
+    // that changed or left the window, and keeps the rest (2026-12-04; before, every refresh dropped all of it, so
+    // each open after 2 minutes fetched the page's summaries again, one Gmail request a thread). Changed = the
+    // order's historyId differs from the one the entry was fetched under; an unknown historyId on either side
+    // counts as changed, so a list without historyIds behaves as before. A new message or a read/unread change
+    // updates the thread's historyId, so its snippet and unread mark are fetched again on the next read after the
+    // refresh that saw it.
     function resetMetadata() {
-      const generation = order.read();
-      if (generation !== metadataOrder) {
-        metadata.clear();
-        dates.clear();
-        unreadLabels.clear();
-        metadataOrder = generation;
+      const next = order.read();
+      if (next === metadataOrder) return;
+      metadataOrder = next;
+      const history = next?.history;
+      const known = new Set([...metadata.keys(), ...dates.keys(), ...unreadLabels.keys(), ...fetchedUnder.keys()]);
+      for (const threadId of known) {
+        const seen = fetchedUnder.get(threadId);
+        if (seen !== undefined && history?.get(threadId) === seen) continue;
+        metadata.delete(threadId);
+        dates.delete(threadId);
+        unreadLabels.delete(threadId);
+        fetchedUnder.delete(threadId);
       }
     }
+    const noteFetch = threadId => fetchedUnder.set(threadId, metadataOrder?.history?.get(threadId));
 
     function sortDate(threadId) {
       resetMetadata();
       const known = metadata.get(threadId)?.value?.date;
       if (known !== undefined) return known;
       if (!dates.has(threadId)) {
+        noteFetch(threadId);
         const pending = gmail('GET', `/threads/${threadId}`, { query: {
           format: 'metadata', metadataHeaders: 'Date', fields: 'messages(internalDate,payload(headers))',
         } }).then(thread => dateOf(messagesOf(thread).at(-1) ?? {})).catch(error => {
@@ -410,6 +478,7 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
     function summary(threadId) {
       resetMetadata();
       if (!metadata.has(threadId)) {
+        noteFetch(threadId);
         const started = revision;
         const query = new URLSearchParams({
           format: 'metadata',
@@ -617,21 +686,64 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
     }];
   }));
 
+  // Idle selections (2026-12-04, Eugene: 'email module takes 8-10 seconds to load per account'). A label or search
+  // selection unused for two refresh intervals stops refreshing but keeps its ids, so the next open answers at
+  // once (listThreads marks the page stale and the app reads it again when the reload is done). Before, it was
+  // deleted, and the next open after a 4-minute pause waited coldWaitMs (3 s) and answered 'loading'. Bound: the
+  // keptSelections most recently used idle ones per account; older ones are dropped. The Inbox selection is the
+  // default view of each account: never idle, never dropped.
+  function pruneSelections(account) {
+    const idle = [];
+    for (const [key, index] of account.selections) {
+      if (key === DEFAULT_SELECTION || Date.now() - index.usedAt <= refreshMs * 2) continue;
+      active.delete(index);
+      idle.push([key, index]);
+    }
+    idle.sort((a, b) => b[1].usedAt - a[1].usedAt);
+    for (const [key] of idle.slice(keptSelections)) account.selections.delete(key);
+  }
+
   let timer;
-  const active = new Set();
   function start(entries) {
     for (const entry of entries) active.add(entry);
     timer ??= setInterval(() => {
-      for (const account of accounts.values()) {
-        for (const [label, index] of account.selections) {
-          if (Date.now() - index.usedAt > refreshMs * 2) {
-            account.selections.delete(label);
-            active.delete(index);
-          }
-        }
-      }
+      for (const account of accounts.values()) pruneSelections(account);
       for (const entry of active) entry.refresh();
     }, refreshMs).unref();
+  }
+
+  // Warm at bridge start (2026-12-04; createBridge calls it after listen, never before): each account's health,
+  // label list (with Gmail's label catalog and category counts, which GET /api/mail/labels waits for), window
+  // order, unread ids, PDF ids and Inbox selection load in the background and join the shared refresh timer, as if
+  // a request had used them; then the summaries of the Inbox's first WARM_SUMMARIES threads. The first Email open
+  // after a restart then finds them loaded instead of waiting coldWaitMs for each (bridge log after the 2026-12-04
+  // restart: /api/mail/labels and /api/mail/threads 3002-3014 ms, 'loading'). Read only: list and get calls.
+  function warmAll() {
+    for (const account of accounts.values()) {
+      const inbox = account.labelIndex(DEFAULT_SELECTION, '');
+      const entries = [account.health, account.labelCatalog, account.labels, account.categoryCounts,
+        account.order, account.unread, account.pdfs, inbox].filter(Boolean);
+      start(entries);
+      for (const entry of entries) entry.refresh();
+      // refresh() returns the load in flight (or nothing when one finished within refreshMs); the summaries wait
+      // for both id lists. A failed load leaves the summaries to the first request.
+      void Promise.all([account.order.refresh(), inbox.refresh()]).then(() => {
+        const order = account.order.read();
+        const ids = inbox.read();
+        if (!order || !ids) return;
+        const first = [];
+        for (const key of order) {
+          if (!ids.has(key)) continue;
+          first.push(key);
+          if (first.length >= WARM_SUMMARIES) break;
+        }
+        for (const key of first) {
+          // A summary that fails is dropped from the cache and fetched again by the first request.
+          const pending = account.summary(key)?.pending;
+          if (pending && typeof pending.catch === 'function') pending.catch(() => {});
+        }
+      }).catch(() => { /* A failed load: the first request reports it. */ });
+    }
   }
 
   async function warm(entries, deadline) {
@@ -698,6 +810,10 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
     // out: it has no date window, took 20-30 s on a large mailbox after the 2026-11-27 reboot, and
     // only feeds the row-0 count; each row's own mark falls back to its summary's UNREAD label.
     let loading = validating || selected.some(({ account, indexes }) => !account.order.ready || indexes.some(index => !index.ready));
+    // stale (2026-12-04): the page came from a kept id list older than two refresh intervals (an idle label or
+    // search used again) while that list reloads. The page is complete, so it is not 'loading' (no moving-dot row,
+    // an exact total); the app reads it once more through its loading retry and redraws it in place.
+    const stale = selected.some(({ account, indexes }) => account.order.stale || indexes.some(index => index.stale));
     // total: the threads the list can page through, i.e. every thread of the filter within the last
     // mail.windowDays days (Eugene, 2026-11-30: row 0 shows '1-8 of 56'; coordinator: the number after
     // 'of' must be reachable by paging, so it is the window's count, not Gmail's whole-label
@@ -720,7 +836,8 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
     });
     const offset = page * size;
     const total = feeds.reduce((count, feed) => count + feed.ids.length, 0);
-    if (offset >= total) return { ...pageFields, ...filterFields, items: [], hasMore: false, unread, loading, total, totalExact };
+    const staleFields = stale ? { stale: true } : {};
+    if (offset >= total) return { ...pageFields, ...filterFields, items: [], hasMore: false, unread, loading, total, totalExact, ...staleFields };
     let visible;
     if (feeds.length <= 1) {
       const [feed] = feeds;
@@ -753,7 +870,7 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
       }
     }
     items.sort((a, b) => b.date - a.date);
-    return { ...pageFields, ...filterFields, items, hasMore: total > offset + size, unread, loading, total, totalExact };
+    return { ...pageFields, ...filterFields, items, hasMore: total > offset + size, unread, loading, total, totalExact, ...staleFields };
   }
 
   const routes = {
@@ -846,5 +963,5 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
     if (!file.bytes.length) throw new MailError('not found', 404);
     return file;
   }
-  return { routes, pdf, pdfKey, close: () => clearInterval(timer) };
+  return { routes, pdf, pdfKey, warm: warmAll, close: () => clearInterval(timer) };
 }

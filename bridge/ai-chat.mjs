@@ -153,6 +153,11 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
   const ENGINE_CACHE_MS = engineCacheMs, FIRST_ENGINES_MS = firstEnginesMs;
   let engineCache = null; // { at, value }
   let engineRefresh = null;
+  // engineGeneration (2026-12-04, task mail-warm): a settings or model change bumps it. A refresh started before the
+  // change (the warm at listen) must not put its list, probed with the old settings, back into the cache, and the
+  // next read must start a new probe instead of sharing that one (npm test under load: capabilities.ai lacked
+  // 'openrouter' right after POST /api/ai/settings set its model).
+  let engineGeneration = 0;
   async function computeEngineSettings() {
     const entries = await Promise.all(KEY_ENGINES.map(credential));
     const keys = Object.fromEntries(KEY_ENGINES.map((id, i) => [id, entries[i].key]));
@@ -167,11 +172,12 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
   }
   function refreshEngines() {
     if (engineRefresh) return engineRefresh;
+    const started = engineGeneration;
     const run = (async () => {
       await load();
       try {
         const value = await computeEngineSettings();
-        engineCache = { at: Date.now(), value };
+        if (started === engineGeneration) engineCache = { at: Date.now(), value };
         return value;
       } catch (error) {
         // A failing probe keeps the last list; with no list yet the caller sees the error.
@@ -202,7 +208,11 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     return pending;
   }
   const safeModels = async ({ fresh = false } = {}) => (await engineSettings({ fresh })).engines;
-  function invalidateEngines() { engineCache = null; }
+  function invalidateEngines() {
+    engineCache = null;
+    engineGeneration++;
+    engineRefresh = null;
+  }
   async function phoneSettings() {
     // Fresh: key files and ollamaWebNeedsCredits can change without a cache invalidate (a turn sets the
     // credit flag; a PC key file can change on disk). Capabilities still uses the SWR path via available().

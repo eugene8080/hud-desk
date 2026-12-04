@@ -41,6 +41,7 @@ export const it: Record<Key, string> = {
   noRelay: 'Questa versione di HUD Desk non ha un indirizzo configurato per questo codice di abbinamento.',
   viaCode: 'codice di abbinamento',
   diagOk: 'OK {0}ms\nVia: {1}\nBridge: {2}\nThread: {3}\nh{4} t{5} c{6} d{7}',
+  diagMail: 'Email aperta {0}ms\nbridge {1}ms ({2}x) · occhiali {3}ms',
   widgetKeyStored: 'Widget della dashboard: chiave salvata su questo telefono',
   widgetKeyFailed: 'Widget della dashboard: chiave non salvata ({0})',
   diagNg: 'NG {0}\nVia: {1}\nBridge: {2}',
