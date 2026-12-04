@@ -389,6 +389,7 @@ export const zhHans: Record<Key, string> = {
   connOffline: '离线 · {0}',
   connConnecting: '正在连接…',
   glassesDeviceStatus: '眼镜：{0}',
+  bridgeUpdateAvailable: '可更新桥接程序。请在电脑上的 HUD Desk 文件夹中运行 npm run bridge:update。',
   glassesConnected: '已连接',
   glassesConnecting: '正在连接',
   glassesDisconnected: '已断开',

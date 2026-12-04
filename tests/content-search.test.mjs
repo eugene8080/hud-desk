@@ -10,6 +10,7 @@ import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { TOKEN_URL } from '../bridge/gmail.mjs';
+import { BRIDGE_VERSION } from '../bridge/version.mjs';
 import { gmailSnippet } from '../bridge/mail.mjs';
 import { MAX_RESULTS, pageOf, readSearch, resultCache } from '../bridge/search.mjs';
 
@@ -206,13 +207,16 @@ test('AI Chat search: stored chats by title, question and answer, newest first; 
   assert.ok(!logs.some(line => /lighthouse|keeper|bread/i.test(line)), 'no query or chat text in the log');
 });
 
-test('capabilities.search lists the searchable modules: Coding only on a bridge with no mail, chat, Reader or AI Chat', async () => {
+test('capabilities reports the bridge version and the searchable modules', async () => {
   // An older bridge sends no field at all; the app's side of that is in tests/ui.test.mjs.
   const server = createBridge({ token: 'search-fixture', privateHosts: [], localAgentsConfig: false, readerConfig: { enabled: false }, mailConfig: null, beeperConfig: null });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   try {
     const response = await fetch(`http://127.0.0.1:${server.address().port}/api/capabilities`, { headers: { authorization: 'Bearer search-fixture' } });
-    assert.deepEqual((await response.json()).search, ['coding']);
+    assert.equal(response.status, 200);
+    const caps = await response.json();
+    assert.equal(caps.bridgeVersion, BRIDGE_VERSION);
+    assert.deepEqual(caps.search, ['coding']);
   } finally { await new Promise(resolve => server.close(resolve)); }
 });

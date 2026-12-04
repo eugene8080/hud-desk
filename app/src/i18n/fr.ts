@@ -388,6 +388,7 @@ export const fr: Record<Key, string> = {
   connOffline: 'Hors ligne · {0}',
   connConnecting: 'Connexion…',
   glassesDeviceStatus: 'Lunettes : {0}',
+  bridgeUpdateAvailable: 'Mise à jour du bridge disponible. Exécutez npm run bridge:update dans le dossier HUD Desk sur votre ordinateur.',
   glassesConnected: 'connectées',
   glassesConnecting: 'connexion en cours',
   glassesDisconnected: 'déconnectées',

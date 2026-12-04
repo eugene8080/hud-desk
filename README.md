@@ -18,6 +18,8 @@ See [current work](TODOS.md), [beta setup and release history](docs/beta-install
 
 Run the one-command setup, then paste the pairing code into HUD Desk on your phone. The bridge runs on your computer and connects through your private Tailscale network; the phone needs Tailscale too. Use a phone build that supports address-carrying pairing codes (1.0.94 or later). [Windows setup](docs/self-host.md) · [macOS setup](docs/self-host-macos.md) (not yet run on a real Mac)
 
+Run `npm run bridge:update` in the HUD Desk folder when phone Settings shows a bridge update. [Windows update](docs/self-host.md#update-the-bridge) · [macOS update](docs/self-host-macos.md#update-the-bridge)
+
 ## Features
 
 **Coding (Claude Code and Codex, with or without Orca)**

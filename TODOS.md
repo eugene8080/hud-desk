@@ -9,8 +9,11 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 ## Open work
 
 - [ ] **Bridge update notice for self-hosters (Eugene, 2026-12-04: 'yes dispatch it').** Worker bridge-update
-  (Codex, task_8f0092a0490f): bridgeVersion in capabilities, a phone Settings line when the bridge is older,
-  `npm run bridge:update`, docs, release guard. Then: review, beta, CLAUDE.md release policy line.
+  (Codex, task_8f0092a0490f; be2f57e + 7a85046, merged 2026-12-04): bridge/version.mjs BRIDGE_VERSION 1.0.175 in
+  capabilities, a phone Settings notice for an older bridge, `npm run bridge:update`, docs, the beta release
+  guard; 7a85046 also fixes an AI engine cache race from startup-speed (a probe started before a settings
+  change could store the old list). Open: check the notice against an older bridge and that it clears after
+  an update of a self-host clone; live Windows scheduled-task and macOS LaunchAgent update runs.
 - [ ] **Slow cold start (Eugene, 2026-12-04: 'the startup screen is on for very long').** Cold bridge calls on
   the serial startup path: threads ~1 s, capabilities 1.4-5.7 s (AI engine probe), Email home 2.3-2.6 s.
   Worker startup-speed (Cursor, task_949704972739), merged 2026-12-04, beta 1.0.174: app overlaps capabilities with health,

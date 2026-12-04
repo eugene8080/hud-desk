@@ -16,6 +16,27 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC AI engine settings race (worker eugene8080/bridge-update): a slow startup or background
+probe could supply the old engine list after a settings write. Each settings invalidation advances a
+generation. A probe shares work within its generation and can cache its result only while that
+generation is current. Fresh callers follow the new generation if settings change while they wait.
+A controlled startup probe reproduced the wait before the fix. After the fix, the settings write,
+settings read and capabilities read completed while the old probe was blocked, and the capabilities
+result stayed current after the old probe returned. TypeScript and the app build passed. npm test ran
+1011 tests (1008 passed, 3 skipped, 0 failed). NOT done: bridge restart, manifest bump or upload.
+
+2026-12-04 UTC self-host bridge updates (worker eugene8080/bridge-update): capabilities now reports
+bridge version 1.0.175. Phone Settings shows a localized update notice for an older bridge, including
+one that omits the version. `npm run bridge:update` fetches and fast-forwards a clean tracking branch,
+installs changed dependencies, rebuilds an existing browser app when its files changed, restarts the
+platform service and checks loopback health. Dry run prints the plan. The beta uploader checks the
+bridge stamp against the release version when bridge files changed. Windows and macOS self-host
+guides cover first-time updates from clones that predate the command. NOT done: real fetch or restart,
+local config edit, app manifest bump or Even Hub upload (reserved for the coordinator). Live phone
+and platform startup checks remain open. TypeScript and the app build passed. The final npm test run
+reported 1010 tests (1007 passed, 3 skipped, 0 failed). The preceding run failed the existing
+AI key-files capability assertion once; it passed on its own and on the final full run.
+
 2026-12-04 UTC bridge updates for other users (Eugene asked whether other users learn that the bridge updated; answer: no). Facts: self-hosters
 clone the repo and run setup (docs/self-host.md); the Even Hub app updates itself, the bridge never does; no doc
 names an update step; older bridges keep working because capabilities hide what they lack. Eugene: 'yes dispatch

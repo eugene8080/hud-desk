@@ -401,6 +401,7 @@ export const en = {
   connOffline: 'Offline · {0}',
   connConnecting: 'Connecting…',
   glassesDeviceStatus: 'Glasses: {0}',
+  bridgeUpdateAvailable: 'Bridge update available. Run npm run bridge:update in the HUD Desk folder on your computer.',
   glassesConnected: 'connected',
   glassesConnecting: 'connecting',
   glassesDisconnected: 'disconnected',

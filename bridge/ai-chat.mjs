@@ -152,7 +152,8 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
   // drop the AI module for the session (app applyAiEngines), so on that timeout we keep waiting for the probe.
   const ENGINE_CACHE_MS = engineCacheMs, FIRST_ENGINES_MS = firstEnginesMs;
   let engineCache = null; // { at, value }
-  let engineRefresh = null;
+  let engineGeneration = 0;
+  let engineRefresh = null; // { generation, promise }
   async function computeEngineSettings() {
     const entries = await Promise.all(KEY_ENGINES.map(credential));
     const keys = Object.fromEntries(KEY_ENGINES.map((id, i) => [id, entries[i].key]));
@@ -166,28 +167,41 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     };
   }
   function refreshEngines() {
-    if (engineRefresh) return engineRefresh;
-    const run = (async () => {
+    const generation = engineGeneration;
+    if (engineRefresh?.generation === generation) return engineRefresh.promise;
+    const promise = (async () => {
       await load();
       try {
         const value = await computeEngineSettings();
-        engineCache = { at: Date.now(), value };
+        if (generation === engineGeneration) engineCache = { at: Date.now(), value };
         return value;
       } catch (error) {
-        // A failing probe keeps the last list; with no list yet the caller sees the error.
-        if (engineCache) return engineCache.value;
+        // A failing probe can keep the last good list for its own settings only.
+        if (generation === engineGeneration && engineCache) return engineCache.value;
         throw error;
       }
     })();
-    // Assign `run` itself (not run.finally(...)): the finally promise is a different object, so
-    // comparing engineRefresh === run would never clear the in-flight slot.
+    const run = { generation, promise };
     engineRefresh = run;
-    run.finally(() => { if (engineRefresh === run) engineRefresh = null; });
-    return run;
+    // An obsolete probe must leave the current generation's in-flight slot alone.
+    const clear = () => { if (engineRefresh === run) engineRefresh = null; };
+    void promise.then(clear, clear);
+    return promise;
   }
   async function engineSettings({ fresh = false } = {}) {
     await load();
-    if (fresh) return refreshEngines();
+    if (fresh) {
+      for (;;) {
+        const generation = engineGeneration;
+        try {
+          const value = await refreshEngines();
+          if (generation === engineGeneration) return value;
+        } catch (error) {
+          if (generation === engineGeneration) throw error;
+        }
+        // Settings changed while this caller waited. Read the new generation.
+      }
+    }
     if (engineCache && Date.now() - engineCache.at < ENGINE_CACHE_MS) return engineCache.value;
     if (engineCache) {
       void refreshEngines();
@@ -202,7 +216,10 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     return pending;
   }
   const safeModels = async ({ fresh = false } = {}) => (await engineSettings({ fresh })).engines;
-  function invalidateEngines() { engineCache = null; }
+  function invalidateEngines() {
+    engineGeneration++;
+    engineCache = null;
+  }
   async function phoneSettings() {
     // Fresh: key files and ollamaWebNeedsCredits can change without a cache invalidate (a turn sets the
     // credit flag; a PC key file can change on disk). Capabilities still uses the SWR path via available().

@@ -381,6 +381,7 @@ export const ja: Record<Key, string> = {
   connOffline: 'オフライン · {0}',
   connConnecting: '接続中…',
   glassesDeviceStatus: 'グラス：{0}',
+  bridgeUpdateAvailable: 'ブリッジを更新できます。パソコンの HUD Desk フォルダーで npm run bridge:update を実行してください。',
   glassesConnected: '接続済み',
   glassesConnecting: '接続中',
   glassesDisconnected: '未接続',

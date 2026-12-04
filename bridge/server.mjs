@@ -29,6 +29,7 @@ import { MAX_PAGE_BODY_BYTES, MAX_PAGE_FORM_BYTES, RESULT_PAGE_CSP, resultPage }
 import { matchesWords, pageOf, readSearch, resultCache, SearchError, snippetOf } from './search.mjs';
 import { SLASH_AGENTS, slashCommandCache, terminalFolder } from './slash-commands.mjs';
 import { createWidget, readWidgetConfig } from './widget.mjs';
+import { BRIDGE_VERSION } from './version.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const DIST = join(here, '../app/dist');
@@ -358,6 +359,7 @@ export function createBridge({
       reader ? reader.cloudProxy() : Promise.resolve(undefined),
     ]);
     return { voice: voiceAvailable(), images: imaging.available(), imageRead: read, imageLabels: read,
+      bridgeVersion: BRIDGE_VERSION,
       modules: ['coding', ...(mail ? ['email'] : []), ...(chat ? ['chat'] : []), ...(reader ? ['reader'] : []), ...(aiEngines.length ? ['ai'] : [])],
       ...(ai && { ai: aiEngines }),
       // aiCalendar (2026-12-02): GET/POST /api/ai/calendar, a chat's Calendar switch and the event review routes.

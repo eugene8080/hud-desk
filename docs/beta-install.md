@@ -416,7 +416,12 @@ No input sent and no Claude interaction tested. New-session creation and separat
 native AI routing remain Codex-only. Usage is separately unavailable because
 Orca's OpenAI usage request returns HTTP403; no proxy changes made for that issue.
 
-Increase `version` in `app/app.json` for each upload. From the repository root:
+Increase `version` in `app/app.json` for each upload. If `bridge/` changed,
+bump `BRIDGE_VERSION` in `bridge/version.mjs` to the release's app version and
+set `LATEST_BRIDGE_VERSION` in `app/src/bridge-version.ts` to the same value.
+The beta uploader checks for bridge changes since the last version commit.
+For an edit that self-hosters can skip, such as a comment-only change, pass
+`--bridge-unchanged` alongside the changelog. From the repository root:
 
 ```powershell
 npm test

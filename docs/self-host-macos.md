@@ -1,6 +1,6 @@
 # Self-host HUD Desk on macOS
 
-Updated: 2026-12-02
+Updated: 2026-12-04
 
 Your Mac runs the HUD Desk bridge. Tailscale Serve gives it a private HTTPS
 address on your tailnet. Your phone uses that address and a pairing code.
@@ -53,6 +53,39 @@ and [Messaging](chat.md) guides cover account setup.
    phone do not share a clipboard, transfer the code privately. It grants
    access to the bridge. Run `npm run pair` in the checkout to get it again.
 4. Check that HUD Desk shows a connected bridge.
+
+## Update the bridge
+
+On the phone, **Settings** shows an update notice below the glasses status
+when the connected bridge is older than the one the app knows about. An older
+bridge that does not send its version also shows the notice. In Terminal
+on the Mac, run this from the HUD Desk folder:
+
+```bash
+npm run bridge:update
+```
+
+The updater fetches the branch's upstream, fast-forwards the checkout,
+installs dependencies when their package files changed, and rebuilds the
+existing browser app when its source changed. It restarts the LaunchAgent for
+this checkout and checks the local `/healthz` endpoint. If the checkout is
+already up to date, the updater stops before the restart.
+
+Run `npm run bridge:update -- --dry-run` to preview the steps without fetching
+or changing anything. The updater refuses tracked local edits, a detached HEAD,
+a branch with no upstream, or a branch that cannot fast-forward. These checks
+keep Git from merging over your work or choosing a branch for you. Your local
+settings and pairing credentials stay in place.
+
+If npm says `Missing script: "bridge:update"`, your checkout predates the
+command. For this first update, confirm `git status --short --untracked-files=no`
+is empty and that you are on your tracking branch. Run `git fetch`, then
+`git merge --ff-only --no-overwrite-ignore --no-autostash '@{u}'`. Stop if either
+command fails. Run `npm install --omit=dev --no-save`,
+`npm --prefix app install --no-save` and `npm --prefix app run build`. Restart
+with the LaunchAgent command below, then check `http://127.0.0.1:8787/healthz`.
+These same install, build and restart steps can finish an update whose Git
+step succeeded before a later step failed.
 
 ## Troubleshooting
 

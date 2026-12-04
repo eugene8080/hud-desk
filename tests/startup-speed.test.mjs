@@ -106,3 +106,49 @@ test('capabilities runs independent awaits concurrently (slow AI does not stack 
   assert.deepEqual(caps.data.ai, ['claude']);
   assert.ok(caps.data.modules.includes('ai'));
 });
+
+test('settings changes supersede a pending engine probe and keep its late result out of capabilities', async t => {
+  const dir = tempDir(t);
+  let oldStarted, releaseOld, oldFinished;
+  const oldInFlight = new Promise(resolve => { oldStarted = resolve; });
+  const oldGate = new Promise(resolve => { releaseOld = resolve; });
+  const oldReturned = new Promise(resolve => { oldFinished = resolve; });
+  const oldList = [{ id: 'claude', model: 'opus', models: ['opus'], available: true }];
+  const newList = [{ id: 'openrouter', model: 'fixture/model', models: [], available: true }];
+  const { get, post } = await serve(t, {
+    readerConfig: false,
+    aiOptions: {
+      dir, keyDir: dir,
+      provider: {
+        engines: async settings => {
+          if (settings.openrouter === 'fixture/model') return newList;
+          oldStarted();
+          await oldGate;
+          oldFinished();
+          return oldList;
+        },
+      },
+    },
+  });
+
+  try {
+    await oldInFlight;
+    // Keep the startup probe blocked until the settings write and both GETs have used the new generation.
+    const write = await Promise.race([
+      post('/api/ai/settings', { models: { openrouter: 'fixture/model' } }),
+      sleep(5_000, null, { ref: false }),
+    ]);
+    assert.ok(write, 'settings waited for the obsolete startup probe');
+    assert.equal(write.status, 200);
+    assert.deepEqual(write.data.engines, newList);
+    assert.deepEqual((await get('/api/capabilities')).data.ai, ['openrouter']);
+    assert.deepEqual((await get('/api/ai/settings')).data.engines, newList);
+
+    releaseOld();
+    await oldReturned;
+    // The late probe has returned before the following HTTP request reaches the handler.
+    assert.deepEqual((await get('/api/capabilities')).data.ai, ['openrouter']);
+  } finally {
+    releaseOld();
+  }
+});

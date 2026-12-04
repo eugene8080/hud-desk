@@ -250,6 +250,7 @@ export function createPhone(deps: PhoneDeps) {
   let loading: Promise<void> | null = null;
   let workspacesOpen = false;
   let lastConnection: Connection = { state: 'connecting' };
+  let bridgeUpdate = false;
   let mailGroups: AccountLabels[] | null = null;
   let mailError = false;
   let mailRequest = 0;
@@ -759,6 +760,8 @@ export function createPhone(deps: PhoneDeps) {
     byId('ai-settings-status').textContent = '';
     calendar.reset();
     lastConnection = c;
+    if (c.state !== 'connected') bridgeUpdate = false;
+    renderBridgeUpdate();
     const dot = byId('conn-dot');
     dot.className = `dot ${c.state === 'connected' || c.state === 'demo' ? 'ok' : c.state === 'offline' ? 'bad' : ''}`;
     byId('conn-text').textContent = connectionText(c);
@@ -784,6 +787,15 @@ export function createPhone(deps: PhoneDeps) {
     render();
     if (!byId('page-settings').hidden) { refreshFolder(); loadExportFolder(); }
     if (!byId('page-settings').hidden && deps.aiSupported?.()) void loadAiSettings();
+  }
+
+  function renderBridgeUpdate() {
+    byId('bridge-update-notice').hidden = lastConnection.state !== 'connected' || !bridgeUpdate;
+  }
+
+  function setBridgeUpdate(available: boolean) {
+    bridgeUpdate = available;
+    renderBridgeUpdate();
   }
 
   // The lab's row: 'Connected to your PC', the round trip on the right.
@@ -2028,7 +2040,7 @@ export function createPhone(deps: PhoneDeps) {
     if (!byId('page-settings').hidden && deps.modules().selected !== 'reader') refreshFolder();
   }, DOCS_POLL_MS);
 
-  return { connection, load, render, retranslate, refreshLabels, refreshDocs, renderLists, showModulePage, page: () => page,
+  return { connection, setBridgeUpdate, load, render, retranslate, refreshLabels, refreshDocs, renderLists, showModulePage, page: () => page,
     swipeDeleteHides: deletions.hides, commitSwipeDelete: deletions.commit,
     refreshAiChats: () => { aiChats = null; aiChatsError = ''; render(); } };
 }

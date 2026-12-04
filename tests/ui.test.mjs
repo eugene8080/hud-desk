@@ -16,6 +16,8 @@ import * as textMatch from '../app/src/text-match.mjs';
 const { exports: i18nExports, sandbox: i18nSandbox } = loadI18n();
 const textExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/text.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: textExports, TextEncoder });
+const bridgeVersionExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/bridge-version.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: bridgeVersionExports });
 const readerPageText = (...args) => textExports.readerPages(...args).map(page => page.text);
 const nativeWrapWidth = 540; // Fitted rows at this width stay on one line in the native simulator.
 const nativeWidth = row => textExports.glassTextWidth(row, () => 21);
@@ -169,6 +171,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   const documentListeners = new Map();
   const pageDocument = { getElementById: element, visibilityState: 'visible', addEventListener(name, fn) { documentListeners.set(name, fn); } };
   const phoneCalls = [];
+  const bridgeUpdates = [];
   // apiTrace (2026-12-04): startup-order tests push start/end marks while connect runs.
   const apiTrace = options.apiTrace;
   const trace = name => { apiTrace?.push(name); };
@@ -264,6 +267,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './chat-share': chatShareExports,
     // The phone's chat picker is DOM-only (tests/sharing.test.mjs); main.ts reads its page size.
     './phone-chat': { PHONE_CHAT_PAGE: 40 },
+    './bridge-version': bridgeVersionExports,
     './scene-assets': { sceneUrl: scene => scenes[scene].file ?? undefined },
     './pick-rows': pickRowsExports,
     './fine-text': fineExports,
@@ -271,6 +275,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './text-match.mjs': textMatch,
     // The phone page is DOM-only and checked in a browser preview; the glasses tests see a no-op.
     './phone': { createPhone: deps => { phoneDeps = deps; return { connection: c => phoneCalls.push(['connection', c.state]), load() {}, render: () => phoneCalls.push(['render']), retranslate: () => phoneCalls.push(['retranslate']), refreshLabels() {}, refreshDocs: () => phoneCalls.push(['refreshDocs']),
+      setBridgeUpdate: available => bridgeUpdates.push(available),
       renderLists: () => phoneCalls.push(['renderLists']), refreshAiChats: () => phoneCalls.push(['refreshAiChats']),
       showModulePage: () => { const moved = phoneState.page !== 'home'; phoneState.page = 'home'; if (moved) phoneCalls.push(['showModulePage']); return moved; },
       page: () => phoneState.page, commitSwipeDelete() {}, swipeDeleteHides: (list, id) => pendingDeletes.has(list + ':' + id) }; } },
@@ -288,7 +293,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   const flush = () => new Promise(resolve => setImmediate(resolve));
   await flush();
   const pickRow = async i => { event({ listEvent: { currentSelectItemIndex: i, eventType: 0 } }); await flush(); };
-  return { api, bridge, elements, pages, sends, choices, threads, timers, animations, intervalDelays, mic, upgrades, images, transcriptions, imageIdles, flush, phone: () => phoneDeps, phoneCalls, storage: stored, timeouts, exited: () => exited, pickRow,
+  return { api, bridge, elements, pages, sends, choices, threads, timers, animations, intervalDelays, mic, upgrades, images, transcriptions, imageIdles, flush, phone: () => phoneDeps, phoneCalls, bridgeUpdates, storage: stored, timeouts, exited: () => exited, pickRow,
     focused: () => focus.id, phoneState, pendingDeletes, validated,
     statusSubscriptions: () => statusSubscriptions,
     deviceStatus: async raw => { deviceStatus(Status.fromJson(raw)); await flush(); },
@@ -358,6 +363,7 @@ test('startup requests capabilities without waiting for threads; skips threads f
     'capabilities must start before health (overlap)');
   assert.match(diag, /\nh\d+ t0 c\d+ d\d+/);
   assert.equal(h.phoneCalls.filter(([kind]) => kind === 'connection').at(-1)?.[1], 'connected');
+  assert.deepEqual(h.bridgeUpdates, [true], 'a connected bridge with no version shows the phone notice');
 });
 
 test('startup fetches threads when Coding is the start module and reports step times', async () => {
@@ -5514,6 +5520,7 @@ test('phone filters and glasses share one saved selection and redraw each other'
   h.bridge.setLocalStorage = async (storedKey, value) => { const key = storedKey.replace(/^demo:/, ''); if (key !== 'coding-seen') saved.push([key, value]); };
   // Demo start reports the connection to the phone page.
   assert.deepEqual(h.phoneCalls[0], ['connection', 'demo']);
+  assert.deepEqual(h.bridgeUpdates, [false], 'Demo never shows the bridge notice');
   const phone = h.phone();
   const f0 = phone.filters();
   assert.deepEqual([f0.provider, f0.orca, f0.hermes], ['all', null, null]);
