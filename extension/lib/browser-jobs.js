@@ -4,7 +4,7 @@ import { bridgePost, hasAccess, readSetup } from './extension-store.js';
 
 export const BROWSER_ROUTE = '/api/reader/browser-jobs';
 export const BROWSER_ALARM = 'hud-desk-browser-jobs';
-const ruleIds = tabId => [tabId * 2 + 1, tabId * 2 + 2];
+export const BROWSER_FAILURE_STORE = 'hudDeskLastBrowserFailure';
 const CAPTURE_MS = 23_000;
 const PROFILE_STORE = 'hudDeskBrowserProfile';
 const SETTLE_MS = 1200;
@@ -12,9 +12,14 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // Only these two rules exist in this extension. They apply to the fetch tab's top-level network requests.
 // Open about:blank first so the rules are already installed when the article or any redirect loads.
-function navigationRules(tabId, sites) {
+function navigationRules(tabId, sites, rules) {
   const condition = { tabIds: [tabId], resourceTypes: ['main_frame'] };
-  const [block, allow] = ruleIds(tabId);
+  // Tab IDs can be too large to derive rule IDs from them. Allocate two small unused IDs.
+  const used = new Set(rules.map(rule => rule.id));
+  let block = 1;
+  while (used.has(block)) block++;
+  let allow = block + 1;
+  while (used.has(allow)) allow++;
   return [
     { id: block, priority: 1, action: { type: 'block' }, condition },
     { id: allow, priority: 2, action: { type: 'allow' }, condition: { ...condition,
@@ -44,10 +49,17 @@ function untilLoaded(chrome, tabId, signal) {
   });
 }
 
+async function hasSiteAccess(chrome, url, sites) {
+  const grants = await Promise.all(sites.filter(site => allowedBrowserUrl(url, [site]))
+    .map(site => chrome.permissions.contains({ origins: [sitePattern(site)] }).catch(() => false)));
+  return grants.some(Boolean);
+}
+
 async function capture(chrome, url, sites, signal, delay) {
   const dnr = chrome.declarativeNetRequest;
   let opened;
   let tabId;
+  let ruleIds;
   let abort;
   const expired = new Promise((_, reject) => {
     abort = () => reject(signal.reason);
@@ -60,25 +72,51 @@ async function capture(chrome, url, sites, signal, delay) {
     opened = chrome.tabs.create({ url: 'about:blank', active: false });
     tabId = (await within(opened)).id;
     if (!Number.isInteger(tabId)) throw new Error('no tab');
-    const adding = dnr.updateSessionRules({ addRules: navigationRules(tabId, sites) });
-    try { await within(adding); } catch (error) {
-      // If Chrome finishes installing the rules after the timeout, clean those rules up too.
-      void adding.then(() => dnr.updateSessionRules({ removeRuleIds: ruleIds(tabId) })).catch(() => {});
-      throw error;
+    try {
+      const rules = navigationRules(tabId, sites, await within(dnr.getSessionRules()));
+      // Wait for Chrome's local rule update to settle before recycling the IDs on a later job.
+      await dnr.updateSessionRules({ addRules: rules });
+      ruleIds = rules.map(rule => rule.id);
+    } catch {
+      return { error: signal.aborted ? 'load-timeout' : 'rule-failed' };
     }
+    if (signal.aborted) return { error: 'load-timeout' };
     await within(chrome.tabs.update(tabId, { url }));
     await within(untilLoaded(chrome, tabId, signal));
     await within(delay(SETTLE_MS));
     const tab = await within(chrome.tabs.get(tabId));
-    if (tab.status !== 'complete' || !allowedBrowserUrl(tab.url, sites)) return { error: 'refused' };
-    const [shot] = await within(chrome.scripting.executeScript({ target: { tabId }, func: copyPage,
-      args: [MAX_PAGE_HTML_BYTES, PAGE_DROP, sites] }));
-    return shot?.result;
+    if (tab.status !== 'complete') return { error: 'navigation-failed' };
+    if (!tab.url || tab.url.startsWith('chrome-error:')) {
+      // Chrome can withhold the tab URL after a blocked navigation or a grant removal.
+      const hasOriginalGrant = await within(hasSiteAccess(chrome, url, sites));
+      return { error: hasOriginalGrant ? 'navigation-failed' : 'no-host-access' };
+    }
+    if (!allowedBrowserUrl(tab.url, sites)) return { error: 'navigation-blocked' };
+    if (!await within(hasSiteAccess(chrome, tab.url, sites))) return { error: 'no-host-access' };
+    try {
+      const [shot] = await within(chrome.scripting.executeScript({ target: { tabId }, func: copyPage,
+        args: [MAX_PAGE_HTML_BYTES, PAGE_DROP, sites] }));
+      if (typeof shot?.result?.html === 'string') return shot.result;
+      switch (shot?.result?.error) {
+        case 'login or challenge': return { error: 'login-or-challenge' };
+        case 'big': return { error: 'page-too-large' };
+        case 'https':
+        case 'refused': return { error: 'navigation-blocked' };
+        default: return { error: 'script-failed' };
+      }
+    } catch (error) {
+      if (signal.aborted) return { error: 'load-timeout' };
+      const noAccess = /Cannot access (?:contents of|a chrome)/i.test(error?.message ?? '');
+      return { error: noAccess ? 'no-host-access' : 'script-failed' };
+    }
+  } catch (error) {
+    if (signal.aborted) return { error: 'load-timeout' };
+    return { error: /\bERR_BLOCKED_BY_CLIENT\b/.test(error?.message ?? '') ? 'navigation-blocked' : 'navigation-failed' };
   } finally {
     signal.removeEventListener('abort', abort);
     if (Number.isInteger(tabId)) {
       await chrome.tabs.remove(tabId).catch(() => {});
-      await dnr.updateSessionRules({ removeRuleIds: ruleIds(tabId) }).catch(() => {});
+      if (ruleIds) await dnr.updateSessionRules({ removeRuleIds: ruleIds }).catch(() => {});
     } else if (opened) {
       void opened.then(tab => Number.isInteger(tab.id) && chrome.tabs.remove(tab.id)).catch(() => {});
     }
@@ -123,26 +161,32 @@ export function createBrowserPoller(chrome, { fetch = (...args) => globalThis.fe
         const taken = await jobRequest({ action: 'claim', jobId, profileId });
         if (!taken.ok || taken.data.job?.id !== jobId || typeof taken.data.job.claim !== 'string') continue;
         const { job } = taken.data;
-        const fail = reason => jobRequest({ action: 'fail', jobId, claim: job.claim, reason });
+        const fail = async (reason, status) => {
+          const details = status === undefined ? { reason } : { reason, status };
+          await chrome.storage.local.set({ [BROWSER_FAILURE_STORE]: { ...details, at: Date.now() } }).catch(() => {});
+          const report = { action: 'fail', jobId, claim: job.claim, ...details };
+          const result = await jobRequest(report);
+          // An older bridge only accepts its original reason strings.
+          if (result.status === 400) {
+            const legacy = { 'no-host-access': 'no access', 'login-or-challenge': 'login or challenge',
+              'load-timeout': 'timeout', 'navigation-blocked': 'refused' };
+            await jobRequest({ ...report, reason: legacy[reason] ?? 'capture failed', status: undefined });
+          }
+        };
         // A settings edit can remove a site between polling and claiming. Intersect with the new list.
         const stillListed = browserSites(taken.data.sites) ?? [];
         const captureSites = permitted.filter(site => stillListed.includes(site));
-        if (!allowedBrowserUrl(job.url, captureSites)) return await fail('no access');
-        if (!Number.isSafeInteger(job.remainingMs) || job.remainingMs <= 0) return await fail('timeout');
+        if (!allowedBrowserUrl(job.url, stillListed)) return await fail('navigation-blocked');
+        if (!allowedBrowserUrl(job.url, captureSites)) return await fail('no-host-access');
+        if (!Number.isSafeInteger(job.remainingMs) || job.remainingMs <= 0) return await fail('load-timeout');
         const signal = timeout(Math.min(CAPTURE_MS, job.remainingMs));
-        let copied;
-        try {
-          copied = await capture(chrome, job.url, captureSites, signal, delay);
-        } catch {
-          return await fail(signal.aborted ? 'timeout' : 'capture failed');
-        }
-        if (typeof copied?.html !== 'string') {
-          return await fail(['refused', 'login or challenge'].includes(copied?.error) ? copied.error : 'capture failed');
-        }
-        if (!allowedBrowserUrl(copied.url, captureSites)) return await fail('refused');
+        const copied = await capture(chrome, job.url, captureSites, signal, delay);
+        if (copied.error) return await fail(copied.error);
+        if (!allowedBrowserUrl(copied.url, captureSites)) return await fail('navigation-blocked');
         const sent = await bridgePost(fetch, setup, '/api/reader/page',
           { jobId, claim: job.claim, url: copied.url, title: copied.title, html: copied.html }, signal);
-        if (!sent.ok) await fail(signal.aborted ? 'timeout' : 'capture failed');
+        if (sent.status === 413) await fail('page-too-large');
+        else if (!sent.ok) await fail('post-failed', sent.status || undefined);
         return;
       }
     } finally { running = false; }

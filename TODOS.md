@@ -12,6 +12,10 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   (ai-chat turn acknowledgement in 38 ms first: product race or not; threads-speed; chat-share 413; supervisor;
   reader-files; reader-page; Hermes timing; mail-warm bound).
 - [ ] **Send to HUD Desk from Android's share sheet and a desktop Chrome extension (Eugene, 2026-12-04).**
+  Worker ext-cleanup (Codex, task_b96de8f0e646): extension 1.0.4 cleans up obsolete host grants and shows
+  the last Chrome fetch failure code and UTC time. It also fixes session rule ID overflow at high Chrome tab IDs.
+  After merge and bridge update, Reload and open the
+  extension options in the Work profile, check the cleanup count, and share a subscriber article again.
   Worker job-claim (Codex, task_2236872cf607) built multi-profile Chrome fetch in extension 1.0.3. After merge,
   release and bridge restart, Reload the extension in both profiles, save the chosen domains on the phone
   and grant each site only in the Chrome profile signed in to it. Share a subscriber article from Android

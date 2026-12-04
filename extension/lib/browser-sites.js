@@ -27,3 +27,14 @@ export function allowedBrowserUrl(value, sites) {
 
 export const sitePattern = site => `https://*.${site}/*`;
 export const isBrowserProfileId = value => typeof value === 'string' && /^[0-9a-f]{32}$/.test(value);
+
+const FAILURE_CODES = new Set(['no-host-access', 'navigation-blocked', 'navigation-failed', 'load-timeout',
+  'rule-failed', 'script-failed', 'page-too-large', 'post-failed', 'login-or-challenge']);
+
+// Shared wire and display format. Chrome errors and URLs never enter the diagnostic.
+export function browserFailure(reason, status) {
+  if (!FAILURE_CODES.has(reason)) return null;
+  if (status === undefined) return reason;
+  if (reason !== 'post-failed' || !Number.isInteger(status) || status < 100 || status > 599) return null;
+  return `${reason} (HTTP ${status})`;
+}
