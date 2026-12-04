@@ -71,7 +71,7 @@ Build S0 + E1 first, release them, and wait for Eugene's G2 check.
 
 - G2 runs one Even Hub plugin at a time, in the foreground. With separate apps Eugene must leave one app and
   start another from the phone. In one app it is one click.
-- The modules share the reader (nine rows, whole-page swipes, the font list, App Brightness, the status
+- The modules share the reader (nine rows, whole-page swipes, the font list, Extra dimming, the status
   row), the voice flow (hold, release, review, click to send, double-click to cancel; Coding and Chat only),
   pairing, the bridge, Whisper and the tailnet origin.
 - The transport schedule and gym apps stay separate. They are not text readers, and they have their own
@@ -162,13 +162,13 @@ Input (Eugene chose cycling, 2026-11-26; show a simulator preview with the relea
   `v more below` / `^ more above`). One heading per account, then that account's labels with the unread
   count; click toggles a label; several labels can be on at once. Saved with `setLocalStorage`. First-run
   default: Inbox.
-- **Reader.** The existing reader: nine text rows, whole-page swipes, the font list, App Brightness, the
+- **Reader.** The existing reader: nine text rows, whole-page swipes, the font list, Extra dimming, the
   status row (for example `Pg 2/7`). Each message starts with three header lines (From, Date, Subject), a
   blank line, then the body. A thread reads oldest to newest and opens at the top of the newest message (the
   same mechanic as Coding opening at the top of the latest response, `latestResponseStart()` in
   `app/src/text.ts`). Strip quoted history from each message (lines starting `>` and the "On ... wrote:"
   line before them), because the earlier messages are already on screen. Hold does nothing in Email; the
-  long-press menu has the reader's Font and App Brightness only.
+  long-press menu includes the reader's Font, Background, and Extra dimming.
 - **Read state (Gmail sync).** When the first page of a thread is on screen, the app asks the bridge to mark
   the thread read; the bridge clears `UNREAD` on the whole thread in Gmail. The list then shows it read.
   Nothing else changes in Gmail: no archive, no mark-unread, no label change. If the call fails, the thread

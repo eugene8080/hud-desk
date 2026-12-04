@@ -8,6 +8,10 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
+- [ ] **Extra dimming (2026-12-04).** The app shows Off through 14 in nine languages and keeps the existing
+  saved ink. Coordinator to release the beta. On the phone and G2, check the label, stepper and picker against
+  a previously saved level. The old label still appears in `site/index.html`, `store/gallery.html`,
+  `design/style-lab/lab.js` and the stepper comment in `design/style-lab/phone.css`. Those edits await approval.
 - [ ] **Bridge update notice for self-hosters (Eugene, 2026-12-04: 'yes dispatch it').** Worker bridge-update
   (Codex, task_8f0092a0490f; be2f57e + 7a85046, merged 2026-12-04, beta 1.0.175): bridge/version.mjs BRIDGE_VERSION 1.0.175 in
   capabilities, a phone Settings notice for an older bridge, `npm run bridge:update`, docs, the beta release

@@ -11,7 +11,7 @@ import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
 
 const { parseHTML } = createRequire(import.meta.url)('linkedom');
-const { exports: i18n } = loadI18n();
+const { exports: i18n, sandbox: i18nPage } = loadI18n();
 const INDEX = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
 const transpile = name => ts.transpileModule(readFileSync(new URL(`../app/src/${name}`, import.meta.url), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -1142,11 +1142,10 @@ test('Settings > Messaging networks shows the same networks and Translate switch
   assert.deepEqual(toggled, ['WhatsApp']);
 });
 
-test('Glasses display: values as lens chips in rows, App brightness as minus / level / plus; the legend shows the reader font', async () => {
-  const set = [];
+test('Glasses display: values as lens chips in rows and the reader font in the legend', async () => {
   const c = card({ extra: { ...codingDeps, reader: () => ({ font: 'terminus', menuFont: 'native', fonts: [{ id: 'native', label: 'Native ~10x27' }, { id: 'terminus', label: 'Terminus 6x12' }],
     background: 'dim', backgrounds: [{ id: 'none', label: 'None' }, { id: 'dim', label: 'Dim replies' }], halo: true, ink: 14, inks: [15, 14, 13] }),
-    setReaderInk: async level => { set.push(level); }, setReaderBackground: async () => {} }, fakeApi: listApi });
+    setReaderBackground: async () => {} }, fakeApi: listApi });
   c.click(c.document.getElementById('tab-settings'));
   await settle();
   const value = id => c.document.getElementById(id).closest('.pick-row').querySelector('.row-v');
@@ -1155,16 +1154,85 @@ test('Glasses display: values as lens chips in rows, App brightness as minus / l
   assert.equal(value('reader-background').textContent, 'Dim replies');
   assert.ok(value('reader-font').classList.contains('mirror'), 'a green chip: the glasses show it');
   assert.equal(c.document.getElementById('mirror-key-chip').textContent, 'Terminus 6x12');
-  assert.equal(c.document.getElementById('reader-ink').textContent, '14');
-  c.click(c.document.getElementById('reader-ink-down'));
-  c.click(c.document.getElementById('reader-ink-up'));
-  await settle();
-  assert.deepEqual(set, [13, 15]);
   // A change on the phone shows in the chip at once.
   const select = c.document.getElementById('reader-background');
   select.value = 'none';
   select.dispatchEvent(new c.document.defaultView.Event('change', { bubbles: true }));
   assert.equal(value('reader-background').textContent, 'None');
+});
+
+test('Glasses display: Extra dimming increases with + and stops at Off and 14', async () => {
+  let ink = 15;
+  const saved = [];
+  const c = card({ extra: { ...codingDeps,
+    reader: () => ({ font: 'native', menuFont: 'native', fonts: [{ id: 'native', label: 'Native' }],
+      background: 'none', backgrounds: [{ id: 'none', label: 'None' }], halo: true,
+      ink, inks: Array.from({ length: 15 }, (_, i) => 15 - i) }),
+    setReaderInk: async level => { saved.push(level); ink = level; },
+  }, fakeApi: listApi });
+  c.click(c.document.getElementById('tab-settings'));
+  await settle();
+  const output = c.document.getElementById('reader-ink');
+  const less = c.document.getElementById('reader-ink-down');
+  const more = c.document.getElementById('reader-ink-up');
+  assert.equal(output.textContent, 'Off');
+  assert.equal(less.disabled, true);
+  assert.equal(more.disabled, false);
+  c.click(less);
+  assert.deepEqual(saved, []);
+  c.click(more);
+  await settle();
+  assert.equal(output.textContent, '1');
+  assert.deepEqual(saved, [14]);
+  c.click(less);
+  await settle();
+  assert.equal(output.textContent, 'Off');
+  assert.deepEqual(saved, [14, 15]);
+  ink = 2;
+  c.phone.render();
+  c.click(more);
+  await settle();
+  assert.equal(output.textContent, '14');
+  assert.equal(more.disabled, true);
+  assert.equal(less.disabled, false);
+  c.click(more);
+  assert.deepEqual(saved, [14, 15, 1]);
+});
+
+test('Glasses display: Extra dimming and both notes are localized in every language', () => {
+  try {
+    for (const lang of i18n.LANGS) {
+      const { document } = parseHTML(INDEX);
+      const display = document.getElementById('reader-card');
+      // Linkedom's dataset lookup loses the digits in data-i18n; browsers preserve them.
+      for (const el of display.querySelectorAll('[data-i18n], [data-i18n-aria]')) {
+        Object.defineProperty(el, 'dataset', { value: {
+          i18n: el.getAttribute('data-i18n'), i18nAria: el.getAttribute('data-i18n-aria'),
+        } });
+      }
+      i18nPage.document = { documentElement: document.documentElement, querySelectorAll: selector => display.querySelectorAll(selector) };
+      i18n.setLang(lang);
+      i18n.applyPage();
+      const words = i18n.dictionaryFor(lang);
+      const row = document.getElementById('reader-ink-label');
+      const note = document.querySelector('#reader-card [data-i18n="extraDimmingNote"]');
+      assert.equal(row.parentElement, note.previousElementSibling, lang);
+      assert.equal(note.nextElementSibling.getAttribute('data-i18n'), 'readerSettingsNote', lang);
+      assert.equal(note.nextElementSibling.textContent, words.readerSettingsNote, lang);
+      assert.ok(words.extraDimmingNote.includes('Even') && words.extraDimmingNote.includes('HUD Desk'), lang);
+      assert.equal(note.textContent, words.extraDimmingNote, lang);
+      if (lang !== 'en') assert.notEqual(note.textContent, i18n.dictionaryFor('en').extraDimmingNote, lang);
+      assert.equal(row.textContent, words.extraDimming, lang);
+      for (const [id, key] of [['reader-ink-down', 'extraDimmingLess'], ['reader-ink-up', 'extraDimmingMore']]) {
+        assert.ok(words[key]?.trim(), `${lang}: ${key}`);
+        assert.equal(document.getElementById(id).getAttribute('aria-label'), words[key], lang);
+      }
+      assert.equal(i18n.extraDimmingLabel(15), words.extraDimmingOff, lang);
+    }
+  } finally {
+    i18n.setLang('en');
+    delete i18nPage.document;
+  }
 });
 
 // Eugene, 2026-12-02: "for menu font on the phone, say "Native ~10x27 (Fastest)" I want people to

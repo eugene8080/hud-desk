@@ -138,7 +138,7 @@ function menuLabels() {
   return [t('refreshSessions'), t('menuNewSession'), t('menuUsage'), t('refresh'), t('chatTranslateOff'), t('chatTranslateEnglish'),
     t('usingFont', `${t('nativeText')} ${fine.NATIVE_SIZE}`), ...fine.FINE_FONTS.map(f => t('usingFont', fine.fineMenuLabel(f))),
     ...fine.TURN_BACKGROUNDS.map(option => t('background', fine.turnBackgroundLabel(option))),
-    ...Array.from({ length: 15 }, (_, i) => t('brightness', i + 1)),
+    ...Array.from({ length: 15 }, (_, i) => t('extraDimmingMenu', i === 0 ? t('extraDimmingOff') : i)),
     // A Reader document (2026-11-30): Convert… (one row: the per-engine 'Convert with Claude (cloud)'
     // rows were too wide) and Delete; a link's Fetch again and Save to Wayback… (the same day); the
     // Reader list's 'PDFs: Local' setting row in each of its values.
@@ -344,7 +344,7 @@ test('the filter rows show their title whole beside the right label, and list ro
     const rows = ['mailLoading', 'mailLoadingMore', 'connectingOrca', 'chatUnavailable', 'mailUnavailable', 'done', 'allAgents',
       'recentWorkspaces', 'otherWorkspaces', 'hermesBots', 'hermesSessions', 'hermesJobs', 'unavailableSection', 'moreBelow', 'moreAbove',
       'mailFilterAddress', 'mailNoMatches', 'finderNoMatch', 'loadingShort', 'commandQuickOpen', 'commandRecent', 'commandCompose',
-      'commandFind', 'keysTitle', 'smallerFonts', 'brightnessTitle', 'compareFonts', 'compareBackgrounds', 'newTitle', 'step1', 'launch',
+      'commandFind', 'keysTitle', 'smallerFonts', 'extraDimming', 'compareFonts', 'compareBackgrounds', 'newTitle', 'step1', 'launch',
       'cancel', 'chatEmpty', 'readerEmpty', 'readerUnavailable', 'readerUntitled'].map(key => t(key));
     rows.push(t('mailSearchResult', 'Receipts'), t('commandGoTo', t('moduleEmail')), `[x] ${t('allWorkspaces')}`, `[x] ${t('chatAllNetworks')}`,
       t('unavailableSuffix', 'porttracker'), t('step2', 'porttracker'), t('step3', 'Codex'), t('step4'));

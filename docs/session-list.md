@@ -220,7 +220,7 @@ Native font ... add the font selection to the main menu's context menu too". Wor
   menu's label, widest 208 px in French against the 210 px row). It opens Compare fonts with the '>'
   on the list font; a click uses the font and shows the list in it, a double-click goes back.
 - Drawn in the font: the Coding, Email and Messaging lists and the Filter by Agent, Workspace, Label and
-  Network pickers. Not the App Brightness list, the Ctrl+, / Ctrl+P lists or the new-session pickers.
+  Network pickers. Not the Extra dimming list, the Ctrl+, / Ctrl+P lists or the new-session pickers.
 - Layout (`app/src/fine-text.ts` fineListLayout, fineListBase, fineListTiles): the reader's four
   288x144 tiles over one blank text container that takes the swipes. Rows are laid out outwards from
   y 144, so no row crosses from the top tiles into the bottom ones. Rows on screen: native 10,

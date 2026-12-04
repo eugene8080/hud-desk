@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC worker extra-dimming (Codex): renamed App Brightness to Extra dimming in nine languages. The
+glasses menu item (1107) follows Background and opens a titled picker with Off, then 1–14 and a check on the
+saved choice. The phone's Glasses display stepper increases dimming with + and explains where to set the
+glasses' brightness. The display uses 15 minus the stored ink level, and zero is labeled Off. The existing
+`reader-ink` values and native and pixel rendering carry over without migration. Updated README and reader
+docs. TypeScript and the app build passed. Focused tests: 397 passed, 1 skipped. Two default `npm test` runs
+each had 1021 pass, 3 skips, and one failure in `tests/chat-share.test.mjs` (the oversized body connection reset
+before the expected HTTP 413). The chat-share file passed alone (15/15), and the complete suite at four-file
+concurrency passed (1022 passed, 3 skipped, 0 failed). Release and G2/phone checks remain open. This app-only
+change did not touch the bridge, bump app.json, upload a beta, restart the bridge, or touch Even Hub. The
+website, store gallery and style lab still use the old label and await approval (TODOS.md).
+
 2026-12-04 UTC G2 TIMINGS CONFIRMED on Eugene's phone and G2 (his Settings > Diagnostics screenshot, beta 1.0.178, bridge
 1.0.177): startup 'OK 834ms', 'h32 t0 c31 d789' (bridge check 32 ms, Coding list skipped for a non-Coding start,
 capabilities 31 ms, first screen drawn 789 ms); 'Email open 470ms', 'bridge 28ms (1x) · glasses 441ms' (one read,
