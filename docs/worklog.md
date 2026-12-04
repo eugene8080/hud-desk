@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC beta 1.0.182: worker paywall-share merged (6f7a1e8; a558429, Claude). Review: teaserOf in bridge/reader-markdown.mjs (under
+500 characters; a declared wordCount of 150+ with under half of it extracted; isAccessibleForFree false unless the
+part its cssSelector names is in the page); an archive copy replaces a teaser only when it is not a teaser itself and
+holds 1.2x the text; else the document stays failed with the start kept and `partial: true`; POST /api/reader/link
+{ wait: true } waits at most 15 s and reports only that document's status; { check: true } is the extension's key
+check (the logged 400 came from the old empty-body check, not from a share). Bridge changed, so BRIDGE_VERSION and
+LATEST_BRIDGE_VERSION are 1.0.182. Checks on merged main: tsc clean, npm test 1073 (1071 pass, 2 skipped, 0 fail), app
+build ok. After the release edits two full runs each had one load failure (threads-speed parallel-start timing; then
+reader-page.test.mjs as a file), each passing alone; the third full run was 1071 pass, 0 fail. Uploaded and promoted
+(evenhub ls: 1.0.182 beta). The suite is now load-sensitive often enough to fix (TODOS). NOT done: bridge restart (his approval); Reload of the extension in his Work profile; his check with a real
+paywalled share from the phone.
+
 2026-12-04 UTC worker paywall-share (Claude Opus 5.5, task_195abe609857; Eugene on 1.0.181: "the Chrome version desktop work
 well but the Android version only saved the first two paragraphs of the article"). Built on branch
 eugene8080/paywall-share. (1) Teaser detection (bridge/reader-markdown.mjs pageAccess/teaserOf): a fetched page is a

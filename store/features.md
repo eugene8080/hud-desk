@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-04. Current beta: **1.0.181**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
+Updated: 2026-12-04. Current beta: **1.0.182**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
 
 Open this file when you update a release in Even Hub:
 
@@ -408,6 +408,12 @@ Rule for every agent: each beta release updates this file in the release commit:
   (extension/: toolbar button, Send page / Send link, Alt+Shift+H); both use the add-only key through POST
   /api/reader/link (public https addresses only). Phone Settings > Reader > Send to HUD Desk shows both.
   Bridge version 1.0.181.
+  1.0.182: paywall teasers from a fetched link are recognised (schema.org isAccessibleForFree false without the
+  paywalled part in the page, or a declared wordCount far above the text); the bridge tries an archive copy,
+  else keeps the start marked Paywall ([Web|Paywall] on the glasses, a Paywall marker on the phone). The share
+  app and the extension's Send this link wait up to 15 s for the result and say when only the start came
+  through, with how to send the page instead. Extension 1.0.1 (Reload it in chrome://extensions). Bridge
+  version 1.0.182.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -569,5 +575,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.181: Send articles to HUD Desk from any Android app's share sheet: install the small HUD Desk share app once from Chrome (Settings > Reader > Send to HUD Desk shows how). On a desktop, a Chrome extension from your HUD Desk folder adds a toolbar button and right-click Send page / Send link. Update the bridge to use them.
+1.0.182: A shared link that only gives a paywall teaser is now spotted: the bridge looks for an archive copy, else keeps the start marked Paywall, and the share app tells you to send the page from Chrome instead. The desktop extension says the same for links. Update the bridge to get it.
 <!-- whatsnew:end -->
