@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC bridge RESTARTED for beta 1.0.182 (Eugene: 'yes restart the bridge. dispatch it . also help me install the extension to the dedicated
+browser which is open'). Health 200 after 3.2 s; capabilities bridgeVersion 1.0.182. Explained why the share sheet
+cannot do what the bookmark does (the share target receives a link only; Chrome's site isolation keeps another
+site's page and login out of reach; the bookmark runs inside the article page) and that Floccus/bookmark apps also
+hand over an address only. Dispatched worker pc-fetch (Codex, task_2d1967f547cf): links of sites on a user list are
+fetched by the extension in a background tab of the PC's logged-in Chrome (job queue on the bridge, claim and
+deadline, fallback to the bridge fetch; the add-only key widened to list/claim/report those jobs only). Extension
+installed by the coordinator (Orca computer use) into the dedicated Chrome profile: new tab, chrome://extensions,
+Developer mode on, Load unpacked of the repo's extension/ folder, its options page opened, the setup code put on
+the clipboard with `npm run send:code -- --origin <bridge origin>` (key never shown); Enter in the address bar and
+the folder picker's Select Folder came forward briefly. NOT done by the coordinator: pasting the code, Save and
+Chrome's access prompt (his clicks; the code holds the add-only key).
+
 2026-12-04 UTC beta 1.0.182: worker paywall-share merged (6f7a1e8; a558429, Claude). Review: teaserOf in bridge/reader-markdown.mjs (under
 500 characters; a declared wordCount of 150+ with under half of it extracted; isAccessibleForFree false unless the
 part its cssSelector names is in the page); an archive copy replaces a teaser only when it is not a teaser itself and
