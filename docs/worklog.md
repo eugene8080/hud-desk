@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC bridge updates for other users (Eugene asked whether other users learn that the bridge updated; answer: no). Facts: self-hosters
+clone the repo and run setup (docs/self-host.md); the Even Hub app updates itself, the bridge never does; no doc
+names an update step; older bridges keep working because capabilities hide what they lack. Eugene: 'yes dispatch
+it'. Worker bridge-update (Codex, task_8f0092a0490f): bridge/version.mjs BRIDGE_VERSION in capabilities, an app
+constant tested equal to it, a Settings line 'Bridge update available' when the bridge is older or sends no
+version (nothing on the glasses, never in Demo), `npm run bridge:update` (fast-forward only, refuses local
+changes, npm install only on lock changes, restart and health check, --dry-run), docs, and a release guard in
+scripts/update-beta.mjs (bridge/ changed without a BRIDGE_VERSION bump refuses unless --bridge-unchanged). NOT
+in scope by his choice: a phone button that updates the PC; any server call.
+
 2026-12-04 UTC bridge RESTARTED for beta 1.0.174 (Eugene: 'restart bridge'). npm run bridge:restart: new supervisor, server and whisper
 processes; healthz 200 after 1.6 s. Checked through the tailnet origin: /api/widget and /api/widget/key answer 404
 and capabilities has no widget field (widget.enabled false is live: HUD Desk Personal is off on the bridge);
