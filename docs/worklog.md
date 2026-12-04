@@ -16,6 +16,23 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC worker dimming-grid (Codex) put all 15 Extra dimming choices on one native page. Off
+through 7 sit on the left and 8–14 on the right. Swipes follow the levels in order and wrap at the ends.
+A bitmap check stays beside the saved level because the simulator's native font omits the check glyph.
+Coding, Email, Messaging, Reader and AI Chat lists get the action beside Font in the long-press menu
+and Ctrl+, list. The reader action keeps ID 1107, the module action uses 1006, and saved
+`reader-ink` values stay 1–15. The phone Settings row uses the saved value. Pixel-font lists render the
+new ink on return and native lists use the SDK text color.
+
+The official simulator opened the picker from Coding's long-press menu and showed all 15 choices,
+wrap, the saved check in either column, and the return to Coding after save or cancel. The simulator
+fixture needed a local, ignored copy to supply its missing `isAiHandle` export. The SDK payload
+showed native text color 1 at dimming 14. TypeScript and the app build passed. The focused UI suite
+passed 325 tests. The full suite passed 1,024 with 3 skipped on rerun after the first run's sole failure,
+the cold `/api/threads` timing assertion under concurrent test load. The coordinator handles the release.
+G2 brightness and the phone Settings display remain unchecked on hardware. Bridge changes, app version
+bump, beta upload, bridge restart and Even Hub work were outside this worker's scope.
+
 2026-12-04 UTC beta 1.0.179: worker extra-dimming merged (fa255f2; f1a8d94, Codex). Review: display-only mapping (15 - ink, 15 = Off),
 the picker title row only when a title is passed (other pickers unchanged), phone stepper + = more dimming with
 bounds. App only; BRIDGE_VERSION stays 1.0.177. Checks on merged main: tsc clean; the first full npm test had one

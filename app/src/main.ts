@@ -76,6 +76,10 @@ const FRAME = { containerID: 4, containerName: 'frame', xPosition: 0, yPosition:
 const DIVIDER = { containerID: 5, containerName: 'divider', xPosition: 16, yPosition: 250, width: 544, height: 1 };
 const HINT = { containerID: 6, containerName: 'hint', xPosition: 280, yPosition: STATUS_ROW_Y, width: 280, height: 28 };
 const STATUS_ICON = { containerID: 7, containerName: 'status-icon', xPosition: 16, yPosition: STATUS_ROW_Y, width: 20, height: 28 };
+const DIMMING_CHECK = { containerID: 4, containerName: 'dimming-check', width: 20, height: 28 };
+const DIMMING_LEFT_ROWS = 8; // Off through 7.
+const PICKER_TOP = 4;
+const PICKER_ROW_HEIGHT = 27;
 // Full-screen voice page: the same nine rows hold the scrollable transcript and
 // the status row holds the instruction. IDs/layers are contiguous from 1/0.
 const VOICE_BODY = { containerID: 1, containerName: 'voice-body', xPosition: 8, yPosition: READER_TOP, width: 560, height: READER_HEIGHT };
@@ -96,7 +100,7 @@ const POLL_MS = 1000;
 const GLASSES_AWAY_POLL_MS = 30_000;
 
 type Screen = (
-  | { kind: 'list'; title: string; items: string[]; module?: GlassModule; pickHead?: string; workspacePicker?: boolean; mailPicker?: { page: number; search: string }; chatPicker?: { page: number; networks: string[] }; agentPicker?: boolean; textPicker?: boolean; headings?: number[]; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; compat?: boolean; columns?: SessionColumns[]; count?: string; unread?: number; firstItem?: number; mailItems?: MailThread[]; rowKeys?: (string | undefined)[]; selected?: number; paintedSelection?: number; menuFrame?: number; paintedCursor?: string; cursorWriting?: boolean; paging?: boolean; fine?: FineFont; tiles?: number[][]; fineBase?: { key: string; pixels: Uint8ClampedArray }; toast?: string; nativeOnly?: boolean; onPreviousPage?: () => unknown; onNextPage?: () => unknown; onPick: (i: number) => void; onBack?: () => void; onHold?: () => void; keepRow?: number;
+  | { kind: 'list'; title: string; items: string[]; module?: GlassModule; pickHead?: string; workspacePicker?: boolean; mailPicker?: { page: number; search: string }; chatPicker?: { page: number; networks: string[] }; agentPicker?: boolean; textPicker?: boolean; dimmingSaved?: number; headings?: number[]; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; compat?: boolean; columns?: SessionColumns[]; count?: string; unread?: number; firstItem?: number; mailItems?: MailThread[]; rowKeys?: (string | undefined)[]; selected?: number; paintedSelection?: number; menuFrame?: number; paintedCursor?: string; cursorWriting?: boolean; paging?: boolean; fine?: FineFont; tiles?: number[][]; fineBase?: { key: string; pixels: Uint8ClampedArray }; toast?: string; nativeOnly?: boolean; onPreviousPage?: () => unknown; onNextPage?: () => unknown; onPick: (i: number) => void; onBack?: () => void; onHold?: () => void; keepRow?: number;
       // Find in the list (2026-12-02): find = row 0's right label while Ctrl+F is on (else the range); itemCount = the
       // module's own rows on this page (from firstItem). statusRow: a results list's last row, the snippet of the row
       // under the cursor (paintedStatus: the native body text last written with it).
@@ -842,18 +846,19 @@ async function show(s: Screen, reloadText = false, repaint = false) {
   const menu = s.menuActions ? { menuObject: new MenuContainerProperty({
     menuItems: s.menuActions!.map(action => new MenuItemProperty({ itemID: action.id, itemName: action.label })),
   }) } : {};
+  const moduleInk = s.kind === 'list' && s.module ? { textColor: textBrightness() } : {};
   let page =
     s.kind === 'list'
       ? {
           containerTotalNum: alignedList(s) ? 6 : 2,
           ...menu,
           textObject: alignedList(s) ? [
-            new TextContainerProperty({ ...HEAD, ...MENU_HEAD, content: s.pickHead ?? rowZeroText(s), isEventCapture: 0, paddingLength: 0, zOrderIndex: 1 }),
-            new TextContainerProperty({ ...MENU_COUNT, content: nativeRight(rightLabel(s), MENU_COUNT.width), isEventCapture: 0, paddingLength: 0, zOrderIndex: 2 }),
+            new TextContainerProperty({ ...HEAD, ...MENU_HEAD, ...moduleInk, content: s.pickHead ?? rowZeroText(s), isEventCapture: 0, paddingLength: 0, zOrderIndex: 1 }),
+            new TextContainerProperty({ ...MENU_COUNT, ...moduleInk, content: nativeRight(rightLabel(s), MENU_COUNT.width), isEventCapture: 0, paddingLength: 0, zOrderIndex: 2 }),
             new TextContainerProperty({ containerID: 5, containerName: 'menu-input', xPosition: 0, yPosition: 0, width: 576, height: 288, content: ' ', isEventCapture: 1, paddingLength: 0, zOrderIndex: 0 }),
-            new TextContainerProperty({ ...MENU_CURSOR, content: menuCursorText(s.columns!, s.selected || 0), isEventCapture: 0, paddingLength: 0, zOrderIndex: 3 }),
-            new TextContainerProperty({ ...MENU_LEFT, content: s.paintedStatus = menuNativeText(shownColumns(s)), isEventCapture: 0, paddingLength: 0, zOrderIndex: 4 }),
-            new TextContainerProperty({ containerID: 6, containerName: 'menu-right', ...MENU_RIGHT, yPosition: 28, height: 260, content: s.columns!.map(r => nativeRight(r.right, MENU_RIGHT.width)).join('\n'), isEventCapture: 0, paddingLength: 0, zOrderIndex: 5 }),
+            new TextContainerProperty({ ...MENU_CURSOR, ...moduleInk, content: menuCursorText(s.columns!, s.selected || 0), isEventCapture: 0, paddingLength: 0, zOrderIndex: 3 }),
+            new TextContainerProperty({ ...MENU_LEFT, ...moduleInk, content: s.paintedStatus = menuNativeText(shownColumns(s)), isEventCapture: 0, paddingLength: 0, zOrderIndex: 4 }),
+            new TextContainerProperty({ containerID: 6, containerName: 'menu-right', ...MENU_RIGHT, ...moduleInk, yPosition: 28, height: 260, content: s.columns!.map(r => nativeRight(r.right, MENU_RIGHT.width)).join('\n'), isEventCapture: 0, paddingLength: 0, zOrderIndex: 5 }),
           ] : [head],
           ...(alignedList(s) ? {} : { listObject: [
             new ListContainerProperty({
@@ -906,7 +911,7 @@ async function show(s: Screen, reloadText = false, repaint = false) {
         }
       }
     }
-    if (s.kind === 'list' && alignedList(s) && compactMenuOnly && !fineList) {
+    if (s.kind === 'list' && alignedList(s) && (compactMenuOnly || (repaint && s.compat)) && !fineList) {
       s.compat = true; page = compatibilityMenu(s, menu) as typeof page;
     }
     if (s.kind === 'list' && !fineList && (s.workspacePicker || s.agentPicker || s.textPicker)) { s.compat = true; page = compatibilityMenu(s, {}) as typeof page; }
@@ -957,6 +962,10 @@ async function show(s: Screen, reloadText = false, repaint = false) {
     }
     if (s.kind === 'list' && s.module === 'coding' && !s.compat) startMenuSpinner(s);
     else if (s.kind === 'list' && s.module) syncLoadingDots(s);
+    if (s.kind === 'list' && s.dimmingSaved !== undefined && current === s) {
+      await bridge.updateImageRawData(new ImageRawDataUpdate({ ...DIMMING_CHECK, imageData: statusPixels('✓') }))
+        .catch(e => diag((e as Error).message));
+    }
     if (s.kind === 'text') {
       if (fine && !s.voice) await paintFine(s, s.offset ?? 0);
       else if (s.reader?.coding) await bridge.updateImageRawData(new ImageRawDataUpdate({ containerID: STATUS_ICON.containerID, containerName: STATUS_ICON.containerName, imageData: statusPixels(s.activityLabel![0] === '/' ? '' : s.activityLabel![0], inkByte(inkLevel)) })).catch(e => diag((e as Error).message));
@@ -1044,7 +1053,7 @@ function readerMenu(screen: TextScreen) {
     // `up` is set when Ctrl+, or Ctrl+Shift+P opened the page: going back returns to that menu.
     { id: 1101, label: tr('usingFont', name), run: (up?: Up) => openComparison(screen, 'fonts', up) },
     { id: 1109, label: tr('background', turnBackgroundLabel(turnBackground)), run: (up?: Up) => openComparison(screen, 'backgrounds', up) },
-    { id: 1107, label: tr('extraDimmingMenu', extraDimmingLabel(inkLevel)), run: (up?: Up) => showExtraDimming(screen, up) },
+    extraDimmingAction(1107, () => show(screen)),
     ...(screen.reader instanceof ChatReader && chatFeatures.translate
       ? [{ id: 1108, label: tr(chatTranslate ? 'chatTranslateEnglish' : 'chatTranslateOff'), run: () => setChatTranslation(!chatTranslate) }]
       : []),
@@ -1059,42 +1068,55 @@ function readerMenu(screen: TextScreen) {
   ];
 }
 
-// Ten native rows including the title when supplied. At a page edge, a swipe
-// opens the adjacent page. Wrapping pickers connect the first and last pages.
+// Ten native rows. At a page edge, a swipe opens the adjacent page.
 const TEXT_PICKER_ROWS = 10;
-function showTextPicker(reader: Screen, labels: string[], selected: number, onPick: (i: number) => unknown, wrap = false, up?: Up, title?: string) {
-  const headingRows = title ? 1 : 0;
-  const choicesPerPage = TEXT_PICKER_ROWS - headingRows;
-  const pageCount = Math.max(1, Math.ceil(labels.length / choicesPerPage));
+function showTextPicker(reader: Screen, labels: string[], selected: number, onPick: (i: number) => unknown, up?: Up) {
+  const pageCount = Math.max(1, Math.ceil(labels.length / TEXT_PICKER_ROWS));
   const open = (page: number, cursor: number): Promise<void> => {
-    const start = page * choicesPerPage;
-    const items = labels.slice(start, start + choicesPerPage);
+    const start = page * TEXT_PICKER_ROWS;
+    const items = labels.slice(start, start + TEXT_PICKER_ROWS);
     const at = cursor < 0 ? items.length - 1 : Math.max(0, Math.min(cursor, items.length - 1));
     return show({
-      kind: 'list', textPicker: true, title: title ?? ' ',
-      items: title ? [title, ...items] : items, headings: title ? [0] : undefined,
-      selected: at + headingRows, paintedSelection: at + headingRows,
-      onPreviousPage: page > 0 ? () => open(page - 1, -1) : wrap ? () => open(pageCount - 1, -1) : undefined,
-      onNextPage: page + 1 < pageCount ? () => open(page + 1, 0) : wrap ? () => open(0, 0) : undefined,
-      onPick: i => { if (i >= headingRows && i < items.length + headingRows) onPick(start + i - headingRows); },
+      kind: 'list', textPicker: true, title: ' ', items, selected: at, paintedSelection: at,
+      onPreviousPage: page > 0 ? () => open(page - 1, -1) : undefined,
+      onNextPage: page + 1 < pageCount ? () => open(page + 1, 0) : undefined,
+      onPick: i => { if (i >= 0 && i < items.length) onPick(start + i); },
       onBack: () => up ? up() : show(reader),
     });
   };
   const at = Math.max(0, Math.min(selected, labels.length - 1));
-  return open(Math.floor(at / choicesPerPage), at % choicesPerPage);
+  return open(Math.floor(at / TEXT_PICKER_ROWS), at % TEXT_PICKER_ROWS);
 }
 
-// Off and 1–14 are displayed in the order of the existing ink steps, 15–1.
-function showExtraDimming(reader: Screen | null = current, up?: Up) {
-  if (reader?.kind !== 'text' || !reader.reader) return;
+function extraDimmingAction(id: number, back: Up) {
+  return { id, label: tr('extraDimmingMenu', extraDimmingLabel(inkLevel)), run: (up?: Up) => showExtraDimming(up ?? back) };
+}
+
+// Keep the choices in swipe order. The native body arranges them into columns for display.
+function showExtraDimming(back: Up) {
   const levels = Array.from({ length: 15 }, (_, i) => 15 - i);
-  const at = Math.max(0, levels.indexOf(inkLevel));
-  return showTextPicker(reader, levels.map(n => extraDimmingLabel(n) + (n === inkLevel ? ' ✓' : '')), at, async i => {
-    inkLevel = levels[i];
-    await prefs.set('reader-ink', String(inkLevel));
-    phone?.render();
-    await show(reader);
-  }, true, up, tr('extraDimming'));
+  const title = tr('extraDimming');
+  const selected = 1 + levels.indexOf(inkLevel);
+  let choosing = false;
+  const screen: SessionMenuScreen = {
+    kind: 'list', textPicker: true, dimmingSaved: selected, title,
+    items: [title, ...levels.map(extraDimmingLabel)],
+    headings: [0], selected, paintedSelection: selected,
+    onPick: async i => {
+      const level = levels[i - 1];
+      if (level === undefined || choosing) return;
+      choosing = true;
+      try {
+        inkLevel = level;
+        await prefs.set('reader-ink', String(level));
+        phone?.render();
+        if (current === screen) await back();
+      } catch (error) { diag((error as Error).message); }
+      finally { choosing = false; }
+    },
+    onBack: () => { void Promise.resolve(back()).catch(error => diag((error as Error).message)); },
+  };
+  return show(screen);
 }
 
 // The phone Settings card (Eugene, 2026-11-29): the long-press menu's choices, labelled as the
@@ -1571,14 +1593,38 @@ function sameFineListPage(previous: Screen | null, next: SessionMenuScreen): boo
 function compatibilityMenu(screen: SessionMenuScreen, menu: object) {
   // Pickers fit ten 27px rows in the body, including any heading.
   const picker = !!screen.workspacePicker || !!screen.agentPicker || !!screen.textPicker;
-  return { containerTotalNum: 3, ...menu, textObject: [
-    new TextContainerProperty({ ...HEAD, height: 28, content: ' ', isEventCapture: 0 }),
-    new TextContainerProperty({ ...BODY, yPosition: picker ? 4 : 0, height: picker ? 280 : 288, content: compatibilityText(screen), isEventCapture: 0 }),
+  const saved = screen.dimmingSaved;
+  // The native font can omit ✓. Put the bitmap beside the saved label, even as the cursor moves.
+  const imageObject = saved === undefined ? undefined : [new ImageContainerProperty({ ...DIMMING_CHECK,
+    xPosition: (saved > DIMMING_LEFT_ROWS ? BODY.width / 2 : 0) + glassWidth('   ' + screen.items[saved]) + 6,
+    yPosition: PICKER_TOP + (1 + (saved - 1) % DIMMING_LEFT_ROWS) * PICKER_ROW_HEIGHT,
+    zOrderIndex: 3,
+  })];
+  return { containerTotalNum: imageObject ? 4 : 3, ...menu, ...(imageObject ? { imageObject } : {}), textObject: [
+    new TextContainerProperty({ ...HEAD, height: 28, content: ' ', isEventCapture: 0, ...(imageObject ? { zOrderIndex: 1 } : {}) }),
+    new TextContainerProperty({ ...BODY, yPosition: picker ? PICKER_TOP : 0, height: picker ? 280 : 288,
+      ...(screen.module ? { textColor: textBrightness() } : {}), content: compatibilityText(screen), isEventCapture: 0,
+      ...(imageObject ? { zOrderIndex: 2 } : {}) }),
     new TextContainerProperty({ containerID: 3, containerName: 'menu-input', xPosition: 0, yPosition: 0,
-      width: 576, height: 288, content: ' ', isEventCapture: 1 }),
+      width: 576, height: 288, content: ' ', isEventCapture: 1, ...(imageObject ? { zOrderIndex: 0 } : {}) }),
   ] };
 }
 function compatibilityText(screen: SessionMenuScreen, selected = screen.selected || 0) {
+  if (screen.dimmingSaved !== undefined) {
+    const [title, ...choices] = screen.items;
+    // Three spaces have the same advance as the cursor plus a space.
+    const entry = (i: number) => (i + 1 === selected ? '> ' : '   ') + choices[i];
+    const spaceWidth = glassWidth(' ');
+    const rows = choices.slice(0, DIMMING_LEFT_ROWS).map((_, i) => {
+      const left = entry(i);
+      const right = i + DIMMING_LEFT_ROWS;
+      if (right >= choices.length) return left;
+      // Native glyph widths vary. Pad to the midpoint using measured advances.
+      const spaces = Math.max(1, Math.round((BODY.width / 2 - glassWidth(left)) / spaceWidth));
+      return left + ' '.repeat(spaces) + entry(right);
+    });
+    return [title, ...rows].join('\n');
+  }
   // Section headings sit flush left without a cursor column.
   return screen.items.map((item, i) => {
     if ((screen.module || screen.pickHead) && i === 0) {
@@ -1754,6 +1800,7 @@ function cycleModule(screen: SessionMenuScreen) {
 // list's menu it is the menu font, in the reader's menu the reader font; the phone, which shows both,
 // names them 'Menu font' and 'Reader font'.
 const LIST_FONT_ACTION = 1004;
+const LIST_DIMMING_ACTION = 1006;
 function listFontAction() {
   const name = listText === 'native' ? nativeLabel() : fineMenuLabel(listText);
   return { id: LIST_FONT_ACTION, label: tr('usingFont', name), run: (up?: Up) => openListFonts(up) };
@@ -1817,8 +1864,7 @@ async function showModuleList(module: GlassModule, page: number, selected: numbe
   const list: SessionMenuScreen = { ...screen, kind: 'list', title: sessionHeading(), module, items, selected: cursor, paintedSelection: cursor,
     // Find (2026-12-02): its label stays in row 0's right column on every page Find shows.
     find: listFinding?.module === module ? listFindLabel(listFinding, listText === 'native' ? undefined : listText) : undefined,
-    // Every module list's long-press menu ends with the menu font (2026-11-30).
-    menuActions: [...(screen.menuActions ?? []), listFontAction()],
+    menuActions: [...(screen.menuActions ?? []), listFontAction(), extraDimmingAction(LIST_DIMMING_ACTION, showModule)],
     onPick: (i) => { if (i === 0) cycleModule(list); else if (!modulePending) screen.onPick(i - 1); } };
   positions[module] = { page, cursor };
   if (screen.stride) moduleStrides[module] = screen.stride;
@@ -2488,7 +2534,7 @@ async function selectAiEngine(source: AiSource | null, back: () => void, cancel 
         .then(chat => { if (current === picker) return openAi(chat.id, back, chat); })
         .catch(error => { if (current === picker) return aiNotice(error, cancel); })
         .finally(() => { choosing = false; });
-    }, false, cancel);
+    }, cancel);
   } catch (error) { if (current === owner) await aiNotice(error, cancel); }
 }
 
@@ -4940,7 +4986,8 @@ function showActionMenu(origin: Screen | null = current, selected = 0) {
   if (!s || composing || (s.kind === 'list' && s.textPicker) || (s.kind === 'text' && s.voice)) return;
   // A reader's labels name the current font and background: rebuild them, a page may have changed one.
   if (s.kind === 'text' && s.reader) s.menuActions = readerMenu(s);
-  const actions = s.menuActions ?? [];
+  const actions = (s.menuActions ?? []).map(action =>
+    action.id === LIST_DIMMING_ACTION ? extraDimmingAction(LIST_DIMMING_ACTION, showModule) : action);
   if (!actions.length) return;
   const back = () => s.kind === 'list' && s.module ? showModule() : show(s);
   if (s.kind === 'text') s.reading = true;
@@ -5840,6 +5887,11 @@ function onEvent(e: EvenHubEvent) {
       void turnListPage(s, step);
       return;
     }
+    if (s.dimmingSaved !== undefined) {
+      // Skip the title when wrapping, and repaint only the cursor on the same page.
+      if (next < 1) next = s.items.length - 1;
+      else if (next >= s.items.length) next = 1;
+    }
     s.selected = Math.max(0, Math.min(s.items.length - 1, next));
     if (s.module) { positions[s.module].cursor = s.selected; phone?.renderLists(); }
     if (!s.cursorWriting) sessionCursorWrites = updateSessionCursor(s);
@@ -6485,7 +6537,13 @@ async function main() {
       if (!Number.isInteger(level) || level < 1 || level > 15) return;
       inkLevel = level;
       await prefs.set('reader-ink', String(inkLevel));
-      await redrawReaderSettings();
+      const list = current;
+      if (list?.kind === 'list' && list.module) {
+        // Native ink and long-press labels are set on the page, outside text-only upgrades.
+        list.menuActions = list.menuActions?.map(action =>
+          action.id === LIST_DIMMING_ACTION ? extraDimmingAction(LIST_DIMMING_ACTION, showModule) : action);
+        await show(list, false, true);
+      } else await redrawReaderSettings();
     },
     readerList: page => readerDocs.list(page),
     readerChoices: item => readerDocs.choices(item),

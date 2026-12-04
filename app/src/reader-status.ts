@@ -28,6 +28,13 @@ export function statusPixels(symbol: string, on = 255): number[] {
     if (symbol === '*') { line(4, 8, 16, 20); line(4, 20, 16, 8); }
     return pixels;
   }
+  if (symbol === '✓') {
+    for (let y = 0; y < 2; y++) {
+      line(3, 14 + y, 8, 19 + y);
+      line(8, 19 + y, 17, 8 + y);
+    }
+    return pixels;
+  }
   if (symbol === '◇') {
     line(10, 3, 18, 14); line(18, 14, 10, 25); line(10, 25, 2, 14); line(2, 14, 10, 3);
     return pixels;
