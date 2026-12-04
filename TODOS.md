@@ -8,6 +8,17 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
+- [ ] **Reliable test suite (2026-12-04).** Worker flaky-tests (Claude, task_2e0fcf980655, branch
+  eugene8080/flaky-tests): the tests that failed only in loaded full runs now check orders of events with held fakes or
+  an injected clock, not elapsed time; two product races fixed in bridge/ (an early 413 now reaches the client:
+  bridge/server.mjs respond(); a folder scan asked for during a scan gets one more pass: bridge/reader.mjs scan()).
+  Full runs before -> after: 10 of 14 failed -> 0 of 20 (docs/worklog.md 2026-12-04 'worker flaky-tests' has the
+  per-test causes and rates). Then: merge, BRIDGE_VERSION and LATEST_BRIDGE_VERSION at release (bridge/ changed),
+  bridge restart (his approval). Watch: reader-files / reader-page 'as whole files', the Hermes threshold and the
+  setup-macos EPERM were not seen in the 14 runs before; if one comes back, its output goes into this item.
+  Rule for new tests: assert the order of events (hold the slow fake, then check what answered), never a stopwatch
+  bound, unless the test is a stated performance budget.
+
 - [ ] **Send to HUD Desk from Android's share sheet and a desktop Chrome extension (Eugene, 2026-12-04).**
   Worker pc-fetch (Codex, task_2d1967f547cf) built Fetch through the PC's Chrome. After merge, release and
   bridge restart, Reload extension 1.0.2, save the chosen domains on the phone and grant each site in Chrome.
@@ -199,6 +210,8 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 - [ ] **Intermittent test (2026-11-27):** `tests/local-agents.test.mjs` fails about one full
   `npm test` run in three with a file-level 'test failed' (no subtest named); it passes 6/6 when run
   alone. Likely an async leak or timing under parallel load. Not investigated yet.
+  2026-12-04 (task flaky-tests): not seen in 34 full runs (14 before and 20 after that task's fixes, incl. CPU load
+  and --test-concurrency=64); left open, unchanged.
 
 - [ ] **Email row overlap (2026-11-27):** in the store fixture, 'Field Notes Daily - Morning briefing:
   picture of the week' runs into its time '23:05' with no gap (simulator, beta 1.0.95). The title

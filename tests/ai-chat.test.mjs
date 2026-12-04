@@ -338,12 +338,16 @@ test('AI chat store keys by source, reads it for each turn, persists history, an
 });
 
 test('turn acknowledgement, conflict and context error are visible to the reader without writing a partial turn', async t => {
-  let finish;
+  // calls: how many turns reached the provider. POST .../messages answers before the bridge calls the provider
+  // (it reads the key file first, on libuv's thread pool), so the test waits for the call before it settles
+  // `finish` (2026-12-04: under a loaded full run the three requests below beat that read and `finish` was
+  // still undefined: 'TypeError: finish is not a function' in 38 ms; reproduced with the thread pool held busy).
+  let finish, calls = 0;
   const dir = tempDir(t);
   const logs = captureConsole(t);
   const options = { readerConfig: false, aiOptions: { dir, keyDir: dir, provider: {
     engines: async () => [{ id: 'local', model: models.local, available: true }],
-    answer: () => new Promise((_resolve, reject) => { finish = () => reject(new AiError('context too large', 413)); }),
+    answer: () => new Promise((_resolve, reject) => { calls++; finish = () => reject(new AiError('context too large', 413)); }),
   } } };
   const h = await serve(t, options);
   const chat = (await h.post('/api/ai/chats', { engine: 'local' })).data;
@@ -354,6 +358,7 @@ test('turn acknowledgement, conflict and context error are visible to the reader
   assert.equal(running.pending, text);
   assert.equal((await h.post(path + '/messages', { text: 'duplicate' })).status, 409);
   assert.equal((await h.post(path + '/delete', {})).status, 409);
+  await until(() => calls === 1);
   finish();
   await until(async () => !(await h.get(path)).data.working);
   const failed = (await h.get(path)).data;
@@ -376,6 +381,42 @@ test('turn acknowledgement, conflict and context error are visible to the reader
   await until(async () => !(await restarted.get(path)).data.working);
   assert.equal((await restarted.get(path)).data.error, 'engine failed');
   assert.ok(!logs.join().includes('Synthetic private provider detail'));
+});
+
+// The window between the acknowledgement and the engine (2026-12-04, the race above ruled out as a product
+// race): POST .../messages answers before the bridge has read the turn's source or called the engine. In that
+// window the chat is working, a second question and a delete are refused (409), and the engine has not been
+// called; then the turn runs as usual. Deterministic: the turn's source read is held until the test opens it,
+// so no wall-clock order between the requests and the bridge's own file reads is assumed.
+test('a turn acknowledged before its engine is reached holds the chat until it finishes', async t => {
+  const dir = tempDir(t);
+  let open, reads = 0, calls = 0;
+  const held = new Promise(resolve => { open = resolve; });
+  const { get, post } = await serve(t, { readerConfig: false, aiOptions: { dir, keyDir: dir,
+    // Read 1 names the new chat (POST /api/ai/chats); read 2 is the turn's source, held.
+    context: async () => {
+      if (++reads > 1) await held;
+      return { title: 'Fixture source', text: 'Fixture source text' };
+    },
+    provider: {
+      engines: async () => [{ id: 'local', model: models.local, available: true }],
+      answer: async ({ source }) => { calls++; return 'Answer about ' + source; },
+    } } });
+  const chat = (await post('/api/ai/chats', { engine: 'local', item: { kind: 'reader', id: 'fixture-doc' } })).data;
+  const path = idPath(chat.id);
+  assert.equal((await post(path + '/messages', { text })).status, 200);
+  await until(() => reads === 2);
+  const waiting = (await get(path)).data;
+  assert.deepEqual([waiting.working, waiting.pending, calls], [true, text, 0]);
+  assert.equal((await post(path + '/messages', { text: 'duplicate' })).status, 409);
+  assert.equal((await post(path + '/delete', {})).status, 409);
+  assert.equal(calls, 0, 'the engine is not reached while the source read is held');
+  open();
+  await until(async () => !(await get(path)).data.working);
+  const done = (await get(path)).data;
+  assert.equal(calls, 1);
+  assert.deepEqual(done.history.map(message => message.content), [text, 'Answer about Fixture source text']);
+  assert.equal(done.error, undefined);
 });
 
 // Read marks (Eugene, 2026-12-02: "maybe AI chat should have the unread message indicator as well as the / and -

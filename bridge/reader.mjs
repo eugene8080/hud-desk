@@ -262,6 +262,8 @@ export function createReader(input, options = {}) {
   let folderRoot = null, folderCount = 0, switchingFolder = false;
   let suggestions;
   let watcher = null, scanTimer = null, soonTimer = null, scanning = null, started = false, closed = false;
+  // scanAgain: a scan was asked for while one ran; that running scan does one more pass (see scan()).
+  let scanAgain = false;
   // 'Save on the PC' (2026-12-01; bridge/reader-export.mjs): never inside the folder this Reader watches.
   const exporter = createExports({ dir, readerFolder: () => folderRoot, configured: options.exportFolder ?? settings.exportFolder,
     repo: ROOT, folderContext: options.folderContext, log, ...(options.validateExport && { validate: options.validateExport }),
@@ -1167,9 +1169,31 @@ export function createReader(input, options = {}) {
     save();
   }
 
+  // One scan at a time, and a scan asked for is a scan that starts after the asking (2026-12-04, task flaky-tests).
+  // Before, a request made while a scan ran got that running scan, which may have listed the folder before the
+  // change behind the request: a file changed during a scan then waited for the next watcher event or the backstop
+  // scan (scanSeconds, 60 s by default), and tests/reader-folder.test.mjs read the old text under load (its own
+  // scan joined the watcher's debounced one). Now such a request marks one more pass, and the promise every caller
+  // gets settles only after it; requests during one pass share the next pass, so passes never pile up.
   function scan() {
     if (closed || switchingFolder) return;
-    return scanning ??= doScan().catch(error => log(`scan error (${error?.code ?? 'error'})`)).finally(() => { scanning = null; });
+    if (scanning) {
+      scanAgain = true;
+      return scanning;
+    }
+    scanning = (async () => {
+      // Cleared in the same step as the last check of scanAgain (not in a later .finally callback), so a request
+      // can never join a scan that has already decided to stop.
+      try {
+        do {
+          scanAgain = false;
+          await doScan().catch(error => log(`scan error (${error?.code ?? 'error'})`));
+        } while (scanAgain && !closed && !switchingFolder);
+      } finally {
+        scanning = null;
+      }
+    })();
+    return scanning;
   }
 
   async function doScan() {

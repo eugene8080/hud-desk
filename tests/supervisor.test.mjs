@@ -29,7 +29,7 @@ async function waitFor(check, what, timeoutMs = 10000) {
 }
 
 /** A supervisor around the fake server with millisecond timings; output and events collected. */
-function harness(t, plan, options = {}) {
+function harness(t, plan, { onEvent, ...options } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'hud-desk-supervisor-'));
   const events = [];
   const out = [];
@@ -49,9 +49,14 @@ function harness(t, plan, options = {}) {
     stopGraceMs: 3000,
     settleMs: 0,
     portFree: async () => true,
+    // A clock that stands still: every run's uptime is 0 and every failure falls in the cap's window, whatever
+    // the PC's load (a child's start alone took > 600 ms in a loaded full run). A test that needs a long run
+    // passes its own clock and moves it.
+    now: () => 0,
     out: (line) => out.push(line),
     err: (line) => err.push(line),
-    onEvent: (event) => events.push(event),
+    // A test's own onEvent sees each event after it is recorded.
+    onEvent: (event) => { events.push(event); onEvent?.(event); },
     ...options,
   });
   t.after(async () => {
@@ -128,15 +133,25 @@ test('a crashing bridge restarts with 20, 40, 60, 60 ms and the supervisor gives
 });
 
 test('a run longer than the reset time starts the backoff again at the first step', { timeout: 20000 }, async t => {
+  // Uptime on a clock the test moves (superviseBridge's `now`), not the wall clock (2026-12-04, task flaky-tests):
+  // in a loaded full run Node took > 600 ms just to start a "quick" child, so its uptime passed the reset time and
+  // the delays were [20, 20, 20, 40]. The clock stands still except while the third run is up: it moves 900 ms
+  // between that run's start (stamped before the spawn, which emits 'start') and its exit (stamped at 'exit').
+  let clock = 0;
   const plan = [
     { exitAfterMs: 0, code: 3 },
     { exitAfterMs: 0, code: 3 },
-    { exitAfterMs: 900, code: 3 }, // longer than resetAfterMs
+    { exitAfterMs: 0, code: 3 }, // up 900 ms on the test clock: longer than resetAfterMs
     { exitAfterMs: 0, code: 3 },
     {}, // runs until stopped
   ];
-  const h = harness(t, plan, { resetAfterMs: 600 });
+  const h = harness(t, plan, {
+    resetAfterMs: 600,
+    now: () => clock,
+    onEvent: (event) => { if (event.type === 'start' && event.restart === 2) clock += 900; },
+  });
   await waitFor(() => ofType(h.events, 'start').length === 5, 'the fifth start');
+  assert.deepEqual(ofType(h.events, 'crash').map((event) => event.uptimeMs), [0, 0, 900, 0]);
   assert.deepEqual(ofType(h.events, 'crash').map((event) => event.delayMs), [20, 40, 20, 40]);
   assert.equal(await h.supervisor.stop('test'), 0);
   assert.equal(ofType(h.events, 'crash').length, 4, 'a stop is not a crash');

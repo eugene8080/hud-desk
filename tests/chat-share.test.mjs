@@ -14,6 +14,7 @@ import { once } from 'node:events';
 import { mkdtempSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -265,7 +266,10 @@ test('POST /api/chat/share-image: a PNG up to 8 MB, uploaded and sent as an imag
   assert.equal(h.stub.uploads.length, 1);
   assert.equal((await h.call(path('og-shot-0002'), { method: 'POST', raw: Buffer.from('GIF89a, not a PNG at all, padded out to be long enough') })).status, 415);
   assert.equal((await h.call(path('og-shot-0003'), { method: 'POST', raw: PNG, type: 'application/json' })).status, 415);
-  assert.equal((await h.call(path('og-shot-0004'), { method: 'POST', raw: PNG, length: 8 * 1024 * 1024 + 1 }).catch(() => ({ status: 413 }))).status, 413);
+  // Announced over 8 MB: refused unread, and the answer reaches the client (bridge/server.mjs respond(); before
+  // 2026-12-04 a reset here was counted as the 413).
+  assert.deepEqual(await h.call(path('og-shot-0004'), { method: 'POST', raw: PNG, length: 8 * 1024 * 1024 + 1 }),
+    { status: 413, data: { error: 'image over 8 MB' } });
   assert.equal((await h.call(path('x'), { method: 'POST', raw: PNG })).status, 400);
   assert.equal(h.stub.uploads.length, 1);
 });
@@ -496,14 +500,76 @@ test('POST /api/chat/share: a 65,536-byte WhatsApp text full of newlines and quo
   assert.equal((await h.call('/api/chat/share', { method: 'POST', body: controls })).status, 200);
   assert.equal(posts(), before + 2);
 
-  // A body past the read limit: announced (refused unread) or chunked (refused at the limit), both 413.
+  // A body past the read limit: announced (refused unread) or chunked (refused at the limit), both 413, and the
+  // 413 itself reaches the client (2026-12-04, task flaky-tests): the bridge writes the answer, discards the rest of
+  // the body, then closes (bridge/server.mjs respond()). Before, the client sometimes saw a connection reset
+  // instead, under load (announced) or always (chunked: the read loop destroyed the socket), and the test took a
+  // reset as a pass for the chunked case.
   const huge = Buffer.from(JSON.stringify({ ...body, text: 'x'.repeat(MAX_SHARE_BODY_BYTES), sendId: 'og-wide-0004' }));
-  assert.deepEqual(await h.call('/api/chat/share', { method: 'POST', raw: huge, type: 'application/json' }).catch(() => ({ status: 'reset' })),
+  assert.deepEqual(await h.call('/api/chat/share', { method: 'POST', raw: huge, type: 'application/json' }),
     { status: 413, data: { error: 'too long for this chat' } });
-  const streamed = await chunked(h.server, '/api/chat/share', huge);
-  assert.ok(streamed.status === 413 || streamed.status === 'reset', JSON.stringify(streamed));
-  if (streamed.status === 413) assert.deepEqual(streamed.data, { error: 'too long for this chat' });
+  assert.deepEqual(await chunked(h.server, '/api/chat/share', huge), { status: 413, data: { error: 'too long for this chat' } });
   assert.equal(posts(), before + 2, 'nothing reached Beeper');
+});
+
+// The 413 and the connection (2026-12-04, task flaky-tests; RFC 9112 section 9.6). On a raw socket, so the test
+// decides when each part of the body is sent: the whole 413 must arrive while the rest of the body is still unsent,
+// the connection must stay open while the client sends that rest (the bridge reads and discards it), and only then
+// may the bridge close it, cleanly (an 'end', no reset). Before, the bridge closed as soon as the answer was
+// written (announced), or destroyed the socket without an answer (chunked), and the bytes still on the way met a
+// closed socket. Deterministic: every step waits for the event before it, none for a time.
+async function refusedOnSocket(server, { chunked: useChunks }) {
+  const total = MAX_SHARE_BODY_BYTES + 4096;
+  const socket = connect(server.address().port, '127.0.0.1');
+  await once(socket, 'connect');
+  const events = [];
+  let text = '';
+  socket.setEncoding('latin1');
+  socket.on('data', chunk => { text += chunk; });
+  const closed = new Promise((resolve, reject) => {
+    socket.on('end', () => { events.push('bridge closed'); resolve(); });
+    socket.on('error', error => { events.push(`error ${error.code}`); reject(error); });
+  });
+  closed.catch(() => {});
+  const head = `POST /api/chat/share HTTP/1.1\r\nHost: device.example.test\r\nAuthorization: Bearer ${TOKEN}\r\n` +
+    `Content-Type: application/json\r\nConnection: close\r\n` +
+    (useChunks ? 'Transfer-Encoding: chunked\r\n\r\n' : `Content-Length: ${total}\r\n\r\n`);
+  socket.write(head);
+  const piece = size => {
+    const data = Buffer.alloc(size, 0x20);
+    return useChunks ? Buffer.concat([Buffer.from(size.toString(16) + '\r\n'), data, Buffer.from('\r\n')]) : data;
+  };
+  // Announced: a first 4 KB, refused unread. Chunked: just past the read limit, refused at the limit.
+  let sent = useChunks ? MAX_SHARE_BODY_BYTES + 1 : 4096;
+  for (let at = 0; at < sent; at += 64 * 1024) socket.write(piece(Math.min(64 * 1024, sent - at)));
+  const answered = () => {
+    const split = text.indexOf('\r\n\r\n');
+    const length = Number(/\r\ncontent-length: (\d+)/i.exec(text)?.[1]);
+    return split > 0 && Number.isFinite(length) && Buffer.byteLength(text.slice(split + 4), 'latin1') >= length;
+  };
+  await until(() => answered() || events.length > 0);
+  events.push('answer read');
+  // The rest of the body, after the answer.
+  if (useChunks) socket.write(piece(4096));
+  else for (; sent < total; sent += 64 * 1024) socket.write(piece(Math.min(64 * 1024, total - sent)));
+  if (useChunks) socket.write('0\r\n\r\n');
+  events.push('body sent');
+  await closed;
+  const [status, ...lines] = text.slice(0, text.indexOf('\r\n\r\n')).split('\r\n');
+  const rawBody = text.slice(text.indexOf('\r\n\r\n') + 4);
+  let body = rawBody;
+  try { body = JSON.parse(rawBody); } catch { /* kept as text: the comparison below shows what came */ }
+  return { events, status: status?.split(' ')[1], connection: lines.find(line => /^connection:/i.test(line))?.toLowerCase(), body };
+}
+
+test('POST /api/chat/share over the limit: the 413 first, then the rest of the body is read, then a clean close', async t => {
+  const h = await serve(t);
+  for (const useChunks of [false, true]) {
+    const result = await refusedOnSocket(h.server, { chunked: useChunks });
+    assert.deepEqual(result, { events: ['answer read', 'body sent', 'bridge closed'], status: '413',
+      connection: 'connection: close', body: { error: 'too long for this chat' } }, useChunks ? 'chunked' : 'announced');
+  }
+  assert.equal(h.stub.calls.filter(call => call.method === 'POST').length, 0, 'nothing reached Beeper');
 });
 
 test('every other chat route keeps its 64 KB body: a 65 KB reply is refused and reaches no Beeper', async t => {

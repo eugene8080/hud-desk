@@ -491,6 +491,8 @@ choice), so OneDrive syncs the deletion and the file can be restored.
   one `GET /api/reader/list` per page (the phone card reads up to four pages): an in-memory sort
   of the index, no disk read, no outside request. A file deleted on the PC drops out at the next
   folder scan (the watcher after about 1.5 s, the backstop scan every 60 s), then at the next read.
+  A scan asked for while one runs (the watcher's, the backstop's, a settings change) makes that scan do one
+  more pass, so a change made during a scan is never left for the next backstop scan (2026-12-04).
 - **The Recycle Bin call.** Windows: `powershell.exe` (System32's, not from PATH) with an argument
   list, no shell; a fixed script (`-EncodedCommand`) runs .NET's
   `Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(path, OnlyErrorDialogs, SendToRecycleBin)`

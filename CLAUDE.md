@@ -87,6 +87,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-04 UTC from the newest worklog entries:
+- Reliable test suite (worker flaky-tests, Claude, branch eugene8080/flaky-tests, not merged): load-only failures
+  fixed by ordering checks (held fakes, an injected supervisor clock); two bridge fixes (an early 413 reaches the
+  client: bridge/server.mjs respond(); a scan asked for during a scan gets one more pass: bridge/reader.mjs). Full
+  runs before -> after: 10/14 failed -> 0/20. Needs: merge, BRIDGE_VERSION at release, bridge restart (TODOS.md).
 - Fetch through the PC's Chrome (worker pc-fetch, Codex, branch eugene8080/pc-fetch): the phone's Reader domain
   list opts shared and pasted links into a Chrome capture, with bridge fallback after a failure or deadline.
   Extension 1.0.2 needs Reload and a permission grant per domain. Awaiting merge, release, bridge restart
