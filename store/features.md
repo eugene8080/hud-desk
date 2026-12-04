@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-04. Current beta: **1.0.176**. Public: **1.0.171** (published 2026-12-04).
+Updated: 2026-12-04. Current beta: **1.0.177**. Public: **1.0.171** (published 2026-12-04).
 
 Open this file when you update a release in Even Hub:
 
@@ -391,6 +391,10 @@ Rule for every agent: each beta release updates this file in the release commit:
   its kept list and reloads in the background; each account's lists and first Inbox previews load when the
   bridge starts; capabilities answers from kept probe results. Diagnostics keeps an 'Email open' line
   (total, bridge time and reads, glasses draw time). Bridge version 1.0.176.
+  1.0.177: while a bridge update is available, a warning-colour dot on the phone's Settings button (the red
+  bridge-down dot wins) and the Settings notice in the warning text colour; the button's accessible name says
+  so. The bridge's Coding list starts the Orca listing and the running-session scan together and answers
+  from kept results (at most a few seconds old) while one refresh runs. Bridge version 1.0.177.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -552,5 +556,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.176: Email opens faster. The bridge keeps your inboxes and their previews ready instead of reloading them every two minutes, and loads them as soon as it starts. Diagnostics shows how long each Email open took on the bridge and on the glasses. Update the bridge to get it (Settings says when).
+1.0.177: When the bridge on your PC needs an update, a yellow dot shows on the Settings button and the notice in Settings is in the warning colour. The Coding list opens faster after a pause (the bridge checks Orca and the running sessions at the same time and keeps the last answer while it refreshes).
 <!-- whatsnew:end -->

@@ -31,7 +31,7 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   2026-12-04 (capabilities 34-68 ms; Email 7-31 ms once warm). Worker notice-threads (Cursor, task_96da20de2782):
   GET /api/threads starts the Orca listing and the process scan together; both SWR (kept while a refresh runs;
   process warmed at listen); excluded still from the Orca half being served. Fake timings (Orca 400 ms, process
-  1.0 s): after a pause 5 ms (before sequential ~1.4 s; live was 2.3-2.8 s). Needs: merge + beta + bridge restart;
+  1.0 s): after a pause 5 ms (before sequential ~1.4 s; live was 2.3-2.8 s). Merged 2026-12-04, beta 1.0.177. Needs: bridge restart;
   Eugene's G2 check of the 'Email open' and startup lines; live /api/threads after the restart. Not changed: no
   app-side first-page cache for Email as start module (the bridge warm at listen should cover it).
 - [ ] **Even platform: Widgets, notifications and unused SDK calls (2026-12-04; Eugene asked whether Even's

@@ -16,6 +16,12 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC beta 1.0.177: notice-threads merged (9515f5b; b05f9eb = the Cursor worker's uncommitted tree plus coordinator
+review fixes, committed by the coordinator after Cursor's service failed). Bridge changed, so BRIDGE_VERSION and
+LATEST_BRIDGE_VERSION are 1.0.177 with app.json. Checks on merged main: tsc clean, npm test 1022 (1020 pass, 2
+skipped, 0 fail), app build ok. NOT done: bridge restart (needs Eugene's approval; his phone shows the yellow dot
+and 'Bridge update available' until then, his bridge reporting 1.0.176); live /api/threads re-measure; his checks.
+
 2026-12-04 UTC worker notice-threads (Cursor, task_96da20de2782): bridge-update notice made prominent, and GET /api/threads
 after a pause no longer stacks Orca + process scan. App: Settings bar warn-coloured `#settings-dot` (`--warn`) while
 an update is available and connected (red still wins when the bridge is down; never in Demo); `#bridge-update-notice`

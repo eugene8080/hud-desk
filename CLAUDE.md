@@ -87,9 +87,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-04 UTC from the newest worklog entries:
-- Worker notice-threads (Cursor, task_96da20de2782): Settings warn dot + `--warn-text` notice for bridge updates;
-  GET /api/threads parallel Orca + process SWR (fake after-pause 5 ms vs ~1.4 s sequential / live 2.3-2.8 s). Needs
-  merge, beta, bridge restart, and Eugene's phone/G2 checks (TODOS.md 'Bridge update notice', 'Slow cold start').
+- Notice + Coding list (worker notice-threads, Cursor; finished by the coordinator after Cursor service errors;
+  merged 2026-12-04, beta 1.0.177, bridge version 1.0.177): Settings warn dot + `--warn-text` notice for bridge
+  updates; GET /api/threads with parallel, kept Orca and process halves. Needs an approved restart and Eugene's
+  phone/G2 checks (TODOS.md 'Bridge update notice', 'Slow cold start').
 - Bridge updates for self-hosters (worker bridge-update, merged 2026-12-04, beta 1.0.175): BRIDGE_VERSION
   1.0.175 in capabilities, a phone Settings notice for an older bridge, `npm run bridge:update`; includes the
   AI engine cache race fix. Bridge part needs an approved restart; a live self-host update is unchecked.
@@ -99,7 +100,7 @@ Updated 2026-12-04 UTC from the newest worklog entries:
   version 1.0.176), bridge restarted for it 2026-12-04; open: Eugene's G2 check.
 
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
-  1.0.176. When Even Hub
+  1.0.177. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
