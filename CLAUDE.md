@@ -87,11 +87,14 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-04 UTC from the newest worklog entries:
-- Extra dimming grid (worker dimming-grid, 2026-12-04): all 15 choices fit on one page, and every module
-  list offers Extra dimming beside Font. The reader and module lists share the saved level. Coordinator
-  release and G2/phone checks are open.
-- Extra dimming (worker extra-dimming, 2026-12-04): nine languages, Off through 14, larger numbers dim the
-  app's text further. Existing `reader-ink` values carry over. Coordinator release and G2/phone checks are open.
+- Extra dimming (workers extra-dimming and dimming-grid, Codex, 2026-12-04): 'App brightness' renamed, Off through
+  14 (bigger = dimmer; saved `reader-ink` unchanged), all 15 on one page in two columns, in every module list's
+  long-press menu; betas 1.0.179 and 1.0.180. 1.0.179 works on his G2; 1.0.180 awaits his check.
+- Send to HUD Desk from Android's share sheet and a desktop Chrome extension (worker send-share, Claude, merged
+  2026-12-04): POST /api/reader/link (add-only key), the share target under /share/, extension/ (loaded unpacked),
+  `npm run send:code`, phone Settings > Reader > Send to HUD Desk parts; headless Chrome check 15/15. Needs:
+  BRIDGE_VERSION at the release, a bridge restart, Eugene's phone and desktop checks (TODOS.md; docs/reader.md
+  'Share from other apps and the desktop extension').
 - Notice + Coding list (worker notice-threads, Cursor; finished by the coordinator after Cursor service errors;
   merged 2026-12-04, beta 1.0.177, bridge version 1.0.177): Settings warn dot + `--warn-text` notice for bridge
   updates; GET /api/threads with parallel, kept Orca and process halves. Bridge restarted 2026-12-04 (notice

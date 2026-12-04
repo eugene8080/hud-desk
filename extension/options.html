@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<!-- Send to HUD Desk, the extension's options page (options.js). English text below is the fallback;
+     options.js replaces each data-t text with Chrome's language. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Send to HUD Desk</title>
+<link rel="stylesheet" href="options.css">
+<script type="module" src="options.js"></script>
+</head>
+<body>
+<main>
+<h1 data-t="title">Send to HUD Desk</h1>
+<p data-t="optIntro">Paste the setup code from the HUD Desk phone page (Settings &gt; Reader &gt; Send to HUD Desk &gt; Desktop Chrome extension), or run npm run send:code on the PC.</p>
+<p id="current" role="status">Not set up yet.</p>
+<form id="form">
+<label for="code" data-t="codeLabel">Setup code</label>
+<input id="code" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
+<div class="buttons">
+<button type="submit" data-t="save">Save</button>
+<button type="button" id="remove" class="secondary" data-t="remove" hidden>Remove the key</button>
+</div>
+</form>
+<p id="status" role="status"></p>
+<p class="note" data-t="keyNote">The code holds a key that can only add pages to your Reader; it cannot read anything.</p>
+<p class="note" data-t="optUse">Send the page: the toolbar button, Alt+Shift+H, or right-click &gt; Send this page to HUD Desk. Send a link: right-click it &gt; Send this link to HUD Desk.</p>
+</main>
+</body>
+</html>

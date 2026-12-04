@@ -440,13 +440,17 @@
           linear-gradient(currentColor, currentColor) 13% 57% / 34% 2% no-repeat; }
       #glasses-settings-lens { margin-bottom: 8px; }
       @media (max-width: 320px) { #glasses-scene { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-      /* Settings disclosures (Help, Send pages from Chrome): rows with a line between them. */
+      /* Settings disclosures (Help, Send to HUD Desk): rows with a line between them. */
       #page-settings details { margin-top: 0; }
       /* Settings disclosures read as the lab's rows: body text, not headings. */
       #page-settings summary { font-family: var(--font-body); font-weight: 400; }
       #page-settings details + details, #pdf-card + details { border-top: 1px solid var(--line); }
       #page-settings details[open] { padding-bottom: 8px; }
       #page-settings details > p + p, #page-settings details > p + ol, #page-settings details > p + ul { margin-top: 8px; }
+      /* Send to HUD Desk (2026-12-04): its three parts (bookmark, Android share sheet, desktop extension). */
+      .send-part { font-size: var(--s1); font-weight: 600; margin: 16px 0 0; }
+      .send-part + .note { margin-top: 4px; }
+      #send-share textarea, #send-ext textarea { margin-top: 8px; }
       /* Swipe rows share a fixed red reveal behind the moving card surface. */
       .swipe-delete { position: relative; overflow: hidden; touch-action: pan-y pinch-zoom; }
       .swipe-reveal { position: absolute; inset: 0; display: flex; justify-content: flex-end; align-items: center;
@@ -920,7 +924,8 @@
           <p class="note" id="export-status" role="status"></p>
         </div>
         <details id="send-pages" hidden>
-          <summary data-i18n="readerSendTitle">Send pages from Chrome</summary>
+          <summary data-i18n="readerSendTitle">Send to HUD Desk</summary>
+          <h5 class="send-part" data-i18n="readerSendBookmarkTitle">Bookmark in Chrome</h5>
           <p class="note" data-i18n="readerSendIntro">A bookmark in Chrome sends the page you are reading to the Reader.</p>
           <ol class="note" id="send-steps">
             <li data-i18n="readerSendStep1">Bookmark any page in Chrome, then edit the bookmark.</li>
@@ -941,6 +946,37 @@
           </div>
           <p id="send-status" class="muted" role="status"></p>
           <p class="note" data-i18n="readerSendKeyNote">The code holds a key that can only add pages to your Reader.</p>
+          <!-- Share from other apps (2026-12-04, app/src/reader-send.ts): shown when the bridge sends a setup address. -->
+          <div id="send-share" hidden>
+            <h5 class="send-part" data-i18n="readerShareTitle">Share from other apps (Android)</h5>
+            <p class="note" data-i18n="readerShareIntro">Adds HUD Desk to Android's share sheet.</p>
+            <ol class="note" id="send-share-steps">
+              <li data-i18n="readerShareStep1">Copy the setup address and open it in Chrome on this phone.</li>
+              <li data-i18n="readerShareStep2">In Chrome's menu, tap Add to home screen, then Install.</li>
+              <li data-i18n="readerShareStep3">In any app, tap Share and choose HUD Desk.</li>
+            </ol>
+            <textarea id="send-share-code" rows="2" readonly spellcheck="false" aria-label="Setup address" data-i18n-aria="readerShareCodeLabel"></textarea>
+            <div class="doc-actions">
+              <button type="button" id="send-share-copy" data-i18n="readerShareCopy">Copy setup address</button>
+            </div>
+            <p id="send-share-status" class="muted" role="status"></p>
+          </div>
+          <!-- Desktop Chrome extension (2026-12-04, extension/): the same setup code. -->
+          <div id="send-ext" hidden>
+            <h5 class="send-part" data-i18n="readerExtTitle">Desktop Chrome extension</h5>
+            <p class="note" data-i18n="readerExtIntro">A button in Chrome on your computer sends the page or a link.</p>
+            <ol class="note" id="send-ext-steps">
+              <li data-i18n="readerExtStep1">In Chrome on the computer, open chrome://extensions and turn on Developer mode.</li>
+              <li data-i18n="readerExtStep2">Click Load unpacked and choose the extension folder inside your HUD Desk folder.</li>
+              <li data-i18n="readerExtStep3">In the extension's options, paste the setup code and allow access to your bridge.</li>
+            </ol>
+            <textarea id="send-ext-code" rows="2" readonly spellcheck="false" aria-label="Setup code" data-i18n-aria="readerExtCodeLabel"></textarea>
+            <div class="doc-actions">
+              <button type="button" id="send-ext-copy" data-i18n="readerExtCopy">Copy setup code</button>
+            </div>
+            <p id="send-ext-status" class="muted" role="status"></p>
+            <p class="note" data-i18n="readerExtUpdate">After npm run bridge:update, click Reload on the extension in chrome://extensions.</p>
+          </div>
         </details>
       </section>
       <section class="card" aria-labelledby="lang-title">

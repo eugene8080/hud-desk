@@ -8,9 +8,14 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
-- [ ] **Send to HUD Desk: Android share sheet + sideloaded desktop extension (Eugene, 2026-12-04).** Worker
-  send-share (Claude, task_a4f49cded621) dispatched: add-only link route, /share/ web app with share_target,
-  extension/ (Load unpacked). Then: review, beta, approved bridge restart, his phone and desktop checks.
+- [ ] **Send to HUD Desk from Android's share sheet and a desktop Chrome extension (Eugene, 2026-12-04).**
+  Worker send-share (Claude, task_a4f49cded621), merged 2026-12-04: POST /api/reader/link, the share
+  target under /share/, extension/ (loaded unpacked), `npm run send:code`, the phone's Settings > Reader > Send to
+  HUD Desk parts (docs/reader.md 'Share from other apps and the desktop extension'). Then:
+  BRIDGE_VERSION at the release (bridge changed); a bridge restart (his approval); his checks: install from Chrome
+  on the phone and share a link from an app (if HUD Desk is missing from the share sheet, suspect the :8443 port:
+  WebAPK), load the extension unpacked, paste the setup code, send a page and a link; site/ and store/ texts (his
+  approval).
 - [ ] **Extra dimming (2026-12-04).** Beta 1.0.179 introduced the Off–14 scale in nine languages and kept the saved
   ink. The dimming-grid worker put all levels on one page and added the picker to the five module lists' long-press
   and Ctrl+, menus (merged 2026-12-04, beta 1.0.180). Check the picker, menu and native and pixel-font list dimming on G2, and check the

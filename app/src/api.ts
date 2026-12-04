@@ -318,8 +318,9 @@ export const api = {
     archive: (id: string) => call<{ ok: boolean; status: 'converting' }>('POST', '/api/reader/archive', { id }, 15000),
     // 'Send to HUD Desk' (2026-11-30; capabilities.readerPage): the bookmark's code for the bridge origin
     // this app reaches, with the add-only key; newBookmarklet makes a new key (older bookmarks stop).
-    bookmarklet: (origin: string) => call<{ ok: boolean; code: string; origin: string }>('GET', `/api/reader/bookmarklet?${new URLSearchParams({ origin })}`),
-    newBookmarklet: (origin: string) => call<{ ok: boolean; code: string; origin: string }>('POST', '/api/reader/bookmarklet', { origin }, 15000),
+    // setup (2026-12-04; capabilities.readerLink): the Android share target's and the extension's setup address.
+    bookmarklet: (origin: string) => call<{ ok: boolean; code: string; origin: string; setup?: string }>('GET', `/api/reader/bookmarklet?${new URLSearchParams({ origin })}`),
+    newBookmarklet: (origin: string) => call<{ ok: boolean; code: string; origin: string; setup?: string }>('POST', '/api/reader/bookmarklet', { origin }, 15000),
     // Delete (2026-11-30; capabilities.readerDelete): the document leaves the library; a folder file goes
     // to the PC's Recycle Bin first (an error, and the document stays, if it cannot).
     delete: (id: string) => call<{ ok: boolean }>('POST', '/api/reader/delete', { id }, 60000, true),

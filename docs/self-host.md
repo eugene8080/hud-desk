@@ -60,6 +60,11 @@ existing browser app when its source changed. It restarts this checkout's
 scheduled task and checks the local `/healthz` endpoint. If the checkout is
 already up to date, the updater stops before the restart.
 
+If you loaded the Send to HUD Desk Chrome extension from this folder, open
+`chrome://extensions` after the update and click the extension's **Reload**
+button. Chrome applies a changed manifest or service worker of an unpacked
+extension only then.
+
 Run `npm run bridge:update -- --dry-run` to preview the steps without fetching
 or changing anything. The updater refuses tracked local edits, a detached HEAD,
 a branch with no upstream, or a branch that cannot fast-forward. These checks
@@ -81,6 +86,9 @@ Git step succeeded before a later step failed.
 - Choose a provider at **Connect a mailbox now?** during setup.
   [Email setup](email-providers.md) covers Google sign-in, app passwords and connecting later.
 - [Messaging setup](chat.md) covers Beeper Desktop and its local API.
+- [Send to HUD Desk](reader.md#share-from-other-apps-and-the-desktop-extension-2026-12-04) covers the
+  Reader's other ways in: a Chrome bookmark, Android's share sheet, and a desktop Chrome extension loaded
+  from this folder's `extension` directory (`npm run send:code` prints its setup code).
 
 ## Crashes and restarts
 

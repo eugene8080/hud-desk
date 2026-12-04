@@ -1,0 +1,213 @@
+// Local smoke test of Send to HUD Desk's Android share target and desktop extension in a real Chrome
+// (2026-12-04). It runs, on this PC only:
+// - a test bridge on http://localhost:<free port> with a temporary Reader library, private host 'localhost', a
+//   link fetch that refuses everything and an address check that accepts only *.example.test names (no site
+//   and no DNS server is ever contacted);
+// - Chrome, headless, with a NEW temporary profile (deleted at the end), driven over the DevTools protocol. All
+//   of Chrome's non-localhost traffic goes to a dead proxy (127.0.0.1:9), so nothing leaves this PC and nothing
+//   goes out direct; localhost is outside the proxy (Chrome's own loopback rule).
+// Checks: the share pages under the CSP (module scripts, the service worker), the key from the setup address's
+// fragment (kept, taken out of the address bar), Chrome's parse of the manifest and its installability errors,
+// one share (/share/receive?text=...) reaching the bridge; then the extension loaded unpacked (the DevTools
+// protocol's Extensions.loadUnpacked over a pipe: branded Chrome ignores --load-extension since version 137),
+// its service worker started, its APIs and commands, and no host access granted at install. Chrome's own share
+// sheet, a WebAPK install and the extension's permission prompt (it needs a click) need a phone and a person:
+// not covered.
+// Run: node scripts/check-send-share.mjs [path to chrome.exe]   (exit code 1 when a check fails)
+import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createBridge } from '../bridge/server.mjs';
+
+const CHROME = process.argv[2] ?? [
+  join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Google', 'Chrome', 'Application', 'chrome.exe'),
+  join(process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)', 'Google', 'Chrome', 'Application', 'chrome.exe'),
+  join(process.env.LOCALAPPDATA ?? '', 'Google', 'Chrome', 'Application', 'chrome.exe'),
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+].find(path => path && existsSync(path));
+const EXTENSION = fileURLToPath(new URL('../extension', import.meta.url));
+const results = [];
+const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok }); console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}`); };
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+// ---- The test bridge -----------------------------------------------------------------------------------
+const library = mkdtempSync(join(tmpdir(), 'hud-share-check-'));
+const bridge = createBridge({
+  token: randomBytes(18).toString('base64url'), mailConfig: null, beeperConfig: null, privateHosts: ['localhost'],
+  localAgentsConfig: false, readerConfig: { folder: false },
+  readerOptions: { dir: library, log: () => {},
+    checkPublic: async url => { if (!/^https:\/\/[a-z.]+\.example\.test\//.test(url)) throw new Error('remote-refused'); },
+    fetch: async () => { throw Object.assign(new Error('remote-failed'), { status: 403 }); } },
+});
+await new Promise(resolve => bridge.listen(0, '127.0.0.1', resolve));
+const origin = `http://localhost:${bridge.address().port}`;
+const { setup } = await bridge.reader.routes['GET /api/reader/bookmarklet'](new URLSearchParams({ origin, lang: 'en' }));
+const key = /#key=([A-Za-z0-9_-]{32})$/.exec(setup)[1];
+
+// ---- Chrome over the DevTools protocol ---------------------------------------------------------------------
+// A new profile, no background traffic, every non-localhost request to a dead proxy.
+const QUIET = ['--headless', '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-component-update',
+  '--disable-sync', '--disable-default-apps', '--metrics-recording-only', '--proxy-server=http://127.0.0.1:9'];
+async function launch(extraArgs) {
+  const profile = mkdtempSync(join(tmpdir(), 'hud-share-chrome-'));
+  const child = spawn(CHROME, [...QUIET, `--user-data-dir=${profile}`, '--remote-debugging-port=0', ...extraArgs, 'about:blank'], { stdio: 'ignore' });
+  let port;
+  for (let i = 0; i < 100 && !port; i++) {
+    await sleep(100);
+    try { port = Number(readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]); } catch { /* not yet */ }
+  }
+  if (!port) throw new Error('Chrome did not open its DevTools port');
+  const stop = async () => {
+    child.kill();
+    await sleep(500);
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+  };
+  return { port, stop };
+}
+// Chrome over a pipe (fd 3 in, fd 4 out; messages end with a NUL byte): the transport Extensions.loadUnpacked
+// requires, with --enable-unsafe-extension-debugging. send(method, params, sessionId) for an attached target.
+async function launchPipe() {
+  const profile = mkdtempSync(join(tmpdir(), 'hud-share-chrome-'));
+  const child = spawn(CHROME, [...QUIET, `--user-data-dir=${profile}`, '--remote-debugging-pipe', '--enable-unsafe-extension-debugging', 'about:blank'],
+    { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+  const pending = new Map();
+  let buffer = '', next = 0;
+  child.stdio[4].on('data', chunk => {
+    buffer += chunk.toString('utf8');
+    for (let end = buffer.indexOf('\0'); end >= 0; end = buffer.indexOf('\0')) {
+      const message = JSON.parse(buffer.slice(0, end));
+      buffer = buffer.slice(end + 1);
+      const waiting = message.id && pending.get(message.id);
+      if (!waiting) continue;
+      pending.delete(message.id);
+      if (message.error) waiting.reject(new Error(message.error.message)); else waiting.resolve(message.result);
+    }
+  });
+  const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+    const id = ++next;
+    pending.set(id, { resolve, reject });
+    child.stdio[3].write(`${JSON.stringify({ id, method, params, ...(sessionId && { sessionId }) })}\0`);
+  });
+  const stop = async () => {
+    child.kill();
+    await sleep(500);
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+  };
+  await send('Browser.getVersion');
+  return { send, stop };
+}
+
+function connect(url) {
+  const socket = new WebSocket(url);
+  let next = 0;
+  const pending = new Map();
+  socket.onmessage = event => {
+    const message = JSON.parse(event.data);
+    if (message.id && pending.has(message.id)) {
+      const { resolve, reject } = pending.get(message.id);
+      pending.delete(message.id);
+      if (message.error) reject(new Error(message.error.message)); else resolve(message.result);
+    }
+  };
+  const ready = new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
+  const send = async (method, params = {}) => {
+    await ready;
+    const id = ++next;
+    socket.send(JSON.stringify({ id, method, params }));
+    return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
+  };
+  return { send, close: () => socket.close() };
+}
+const evaluate = async (page, expression) => (await page.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })).result?.value;
+async function until(page, expression, timeoutMs = 10_000) {
+  const started = Date.now();
+  for (;;) {
+    const value = await evaluate(page, expression).catch(() => null);
+    if (value) return value;
+    if (Date.now() - started > timeoutMs) return value;
+    await sleep(150);
+  }
+}
+
+let chrome;
+try {
+  if (!CHROME) throw new Error('Chrome not found: pass the path to chrome.exe');
+  chrome = await launch(['--disable-extensions']);
+  const target = await (await fetch(`http://127.0.0.1:${chrome.port}/json/new?about:blank`, { method: 'PUT' })).json();
+  const page = connect(target.webSocketDebuggerUrl);
+  await page.send('Page.enable');
+  await page.send('Runtime.enable');
+
+  // 1. The setup page with the key in the fragment.
+  await page.send('Page.navigate', { url: `${origin}/share/#key=${key}` });
+  const kept = await until(page, "localStorage.getItem('hudDeskShareKey')");
+  const state = await evaluate(page, "document.getElementById('state').textContent");
+  check('setup page ran under its CSP and kept the key', kept === key && state.startsWith('Saved on this phone.'), state);
+  check('the key left the address bar', (await evaluate(page, 'location.href')) === `${origin}/share/`);
+  const worker = await until(page, "navigator.serviceWorker.getRegistration('/share/').then(r => r && r.active ? r.active.state : '')");
+  check('service worker active for /share/', worker === 'activated', worker);
+
+  // 2. Chrome's own reading of the manifest.
+  const manifest = await page.send('Page.getAppManifest');
+  check('Chrome parsed the manifest without errors', manifest.errors.length === 0, JSON.stringify(manifest.errors));
+  const parsed = manifest.data ? JSON.parse(manifest.data) : {};
+  check('manifest has the GET share target', parsed.share_target?.action === '/share/receive');
+  const installability = await page.send('Page.getInstallabilityErrors').catch(error => ({ installabilityErrors: [{ errorId: error.message }] }));
+  check('Chrome reports no installability errors', installability.installabilityErrors.length === 0, JSON.stringify(installability.installabilityErrors));
+
+  // 3. A share, as Android opens the share target.
+  const shared = new URLSearchParams({ title: '', text: 'The harbour reopens https://news.example.test/2026/11/29/harbour.html?smid=share' });
+  await page.send('Page.navigate', { url: `${origin}/share/receive?${shared}` });
+  const heading = await until(page, "document.getElementById('heading').textContent !== 'Sending to HUD Desk…' && document.getElementById('heading').textContent");
+  check('the share page said Added to HUD Desk', heading === 'Added to HUD Desk', heading);
+  check('the shared link left the address bar', (await evaluate(page, 'location.href')) === `${origin}/share/receive`);
+  const items = (await bridge.reader.routes['GET /api/reader/list'](new URLSearchParams({ page: '0' }))).items;
+  check('the bridge has the link with the shared title', items.some(item => item.source === 'link' && item.title === 'The harbour reopens'));
+  page.close();
+  await chrome.stop();
+  chrome = null;
+
+  // 4. The extension, loaded unpacked (as Developer mode > Load unpacked does).
+  const pipe = await launchPipe();
+  chrome = pipe;
+  const loaded = await pipe.send('Extensions.loadUnpacked', { path: EXTENSION }).catch(error => ({ error: error.message }));
+  check('Chrome loaded the extension unpacked', loaded.id, loaded.id ?? loaded.error);
+  if (loaded.id) {
+    let worker = null;
+    for (let i = 0; i < 40 && !worker; i++) {
+      const { targetInfos } = await pipe.send('Target.getTargets');
+      worker = targetInfos.find(entry => entry.type === 'service_worker' && entry.url === `chrome-extension://${loaded.id}/background.js`);
+      if (!worker) await sleep(250);
+    }
+    check('its module service worker started', worker);
+    if (worker) {
+      const { sessionId } = await pipe.send('Target.attachToTarget', { targetId: worker.targetId, flatten: true });
+      const raw = await pipe.send('Runtime.evaluate', { awaitPromise: true, returnByValue: true, expression: `(async () => JSON.stringify({
+        name: chrome.runtime.getManifest().name,
+        apis: ['action', 'contextMenus', 'scripting', 'commands', 'storage', 'permissions'].filter(api => !chrome[api]),
+        granted: (await chrome.permissions.getAll()).origins,
+        commands: (await chrome.commands.getAll()).map(command => command.name),
+        // update() fails for a menu id that does not exist: both entries were made on install.
+        menus: await Promise.all(['hud-desk-page', 'hud-desk-link'].map(id => chrome.contextMenus.update(id, {}).then(() => true, () => false))),
+      }))()` }, sessionId);
+      const info = raw.result?.type === 'string' ? JSON.parse(raw.result.value) : { error: raw.exceptionDetails?.exception?.description };
+      check('it is Send to HUD Desk, with its APIs', info.name === 'Send to HUD Desk' && info.apis?.length === 0, JSON.stringify(info));
+      check('no host access until the options page asks', Array.isArray(info.granted) && info.granted.length === 0, JSON.stringify(info.granted));
+      check('its shortcut command is registered', info.commands?.includes('send-page'), JSON.stringify(info.commands));
+      check('its two context-menu entries exist', info.menus?.every(Boolean), JSON.stringify(info.menus));
+    }
+  }
+} catch (error) {
+  check('smoke test ran', false, error.message);
+} finally {
+  if (chrome) await chrome.stop();
+  await new Promise(resolve => bridge.close(resolve));
+  await bridge.reader?.close();
+  rmSync(library, { recursive: true, force: true, maxRetries: 5 });
+}
+const failed = results.filter(result => !result.ok).length;
+console.log(`${results.length - failed} passed, ${failed} failed`);
+process.exitCode = failed ? 1 : 0;

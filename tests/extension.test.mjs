@@ -1,0 +1,322 @@
+// Send to HUD Desk, the desktop Chrome extension (extension/, 2026-12-04), without Chrome: the manifest's
+// permissions and files, the service worker's sends (background.js) with a fake `chrome` whose injected functions
+// run in linkedom pages, the options page (options.js), the kept setup, npm run send:code, and a page and a link
+// sent end to end to a test bridge. Synthetic data only: no Chrome, no DNS lookup, no site request.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { request as httpRequest } from 'node:http';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import sharp from 'sharp';
+import { COMMAND, LINK_MENU, PAGE_MENU, createSender, wire } from '../extension/background.js';
+import { runOptions } from '../extension/options.js';
+import { STORE, checkBridge, readSetup } from '../extension/lib/extension-store.js';
+import { textFor } from '../extension/lib/send-core.js';
+import { sendCode } from '../scripts/send-code.mjs';
+import { ARTICLE_HTML, PRIVATE_HOST, TOKEN, noEngines, serve, tempDir } from './reader-helpers.mjs';
+
+const { parseHTML } = createRequire(import.meta.url)('linkedom');
+const EXT = new URL('../extension/', import.meta.url);
+const manifest = JSON.parse(readFileSync(new URL('manifest.json', EXT), 'utf8'));
+const ORIGIN = `https://${PRIVATE_HOST}:8443`;
+const KEY = 'AbCdEfGhIjKlMnOpQrStUvWxYz012-_9';
+const PAGE = 'https://news.example.test/2026/11/29/tidal-gardens.html?unlocked_article_code=GIFT123';
+const en = textFor('en');
+
+test('the manifest: Manifest V3, the four permissions, host access only on request, files present, a valid shortcut', async () => {
+  assert.equal(manifest.manifest_version, 3);
+  assert.deepEqual([...manifest.permissions].sort(), ['activeTab', 'contextMenus', 'scripting', 'storage']);
+  assert.equal(manifest.host_permissions, undefined, 'no host access at install');
+  assert.deepEqual(manifest.optional_host_permissions, ['https://*/*', 'http://localhost/*', 'http://127.0.0.1/*']);
+  assert.doesNotMatch(JSON.stringify(manifest), /<all_urls>|"tabs"|"notifications"|content_scripts|externally_connectable|web_accessible_resources/);
+  assert.match(manifest.version, /^\d+(\.\d+){0,3}$/);
+  assert.deepEqual(manifest.background, { service_worker: 'background.js', type: 'module' });
+  assert.equal(manifest.options_ui.page, 'options.html');
+  // Every file it names exists; icons have their sizes.
+  for (const file of ['background.js', 'options.html', 'options.js', 'options.css', 'lib/send-core.js', 'lib/extension-store.js']) assert.ok(existsSync(new URL(file, EXT)), file);
+  for (const [size, file] of [...Object.entries(manifest.icons), ...Object.entries(manifest.action.default_icon)]) {
+    const meta = await sharp(readFileSync(new URL(file, EXT))).metadata();
+    assert.deepEqual([meta.width, meta.height], [Number(size), Number(size)], file);
+  }
+  // The shortcut: at most four suggested keys (Chrome's limit), each with Ctrl or Alt.
+  const keys = Object.values(manifest.commands).flatMap(command => Object.values(command.suggested_key ?? {}));
+  assert.ok(keys.length <= 4);
+  for (const key of keys) assert.match(key, /^(Ctrl|Alt)\+/, key);
+  assert.ok(manifest.commands[COMMAND]);
+  // Manifest V3 extension pages run no inline script and load no remote code.
+  const options = readFileSync(new URL('options.html', EXT), 'utf8');
+  assert.doesNotMatch(options, /<script(?![^>]*\bsrc=)/i);
+  assert.match(options, /<script type="module" src="options\.js"><\/script>/);
+  for (const file of ['background.js', 'options.js', 'options.html', 'lib/extension-store.js']) {
+    assert.doesNotMatch(readFileSync(new URL(file, EXT), 'utf8'), /import\s[^;]*['"]https?:/, file);
+  }
+});
+
+// ---- A fake chrome: storage, permissions, action, menus, commands; executeScript runs the function's source
+// in a linkedom page (as Chrome serialises `func`) and returns a JSON copy of the result. ----
+function fakeChrome({ lang = 'en-US', setup = { origin: ORIGIN, key: KEY }, granted = true, pages = {} } = {}) {
+  const listeners = {};
+  const on = name => ({ addListener: fn => { listeners[name] = fn; } });
+  const kept = new Map(setup ? [[STORE, setup]] : []);
+  const log = { badges: [], titles: [], menus: [], options: 0, requested: [], removed: [], grants: new Set(granted && setup ? [`https://${PRIVATE_HOST}/*`] : []) };
+  const tabs = new Map();
+  const tab = (id, url, html = ARTICLE_HTML) => {
+    const { document } = parseHTML(html);
+    const context = vm.createContext({ window: {}, document, location: { href: url }, Blob, JSON, String, setTimeout: () => 0 });
+    tabs.set(id, { url, document, context });
+    return { id, url };
+  };
+  for (const [id, page] of Object.entries(pages)) tab(Number(id), page.url, page.html);
+  const chrome = {
+    runtime: { id: 'fake', onInstalled: on('installed'), openOptionsPage: async () => { log.options++; } },
+    i18n: { getUILanguage: () => lang },
+    storage: { local: {
+      get: async key => (kept.has(key) ? { [key]: structuredClone(kept.get(key)) } : {}),
+      set: async values => { for (const [key, value] of Object.entries(values)) kept.set(key, structuredClone(value)); },
+      remove: async key => { kept.delete(key); },
+    } },
+    permissions: {
+      contains: async ({ origins }) => origins.every(origin => log.grants.has(origin)),
+      request: ({ origins }) => { log.requested.push(origins); if (granted) origins.forEach(origin => log.grants.add(origin)); return Promise.resolve(granted); },
+      remove: async ({ origins }) => { log.removed.push(origins); origins.forEach(origin => log.grants.delete(origin)); return true; },
+    },
+    action: { onClicked: on('clicked'), setBadgeText: async value => { log.badges.push(value.text); }, setBadgeBackgroundColor: async () => {},
+      setTitle: async value => { log.titles.push(value.title); } },
+    contextMenus: { onClicked: on('menu'), removeAll: async () => { log.menus.length = 0; }, create: item => { log.menus.push(item); } },
+    commands: { onCommand: on('command') },
+    scripting: { executeScript: async ({ target, func, args }) => {
+      const page = tabs.get(target.tabId);
+      if (!page || !/^https?:/.test(page.url)) throw new Error('Cannot access contents of the page');
+      const value = vm.runInContext(`(${func.toString()})(...${JSON.stringify(args)})`, page.context);
+      return [{ result: value === undefined ? null : JSON.parse(JSON.stringify(value)) }];
+    } },
+  };
+  const note = id => tabs.get(id)?.document.getElementById('hud-desk-note')?.textContent ?? null;
+  return { chrome, listeners, log, kept, tab, note };
+}
+const answer = (status, body) => async () => ({ ok: status >= 200 && status < 300, status, json: async () => body });
+function sender(fake, reply, extra = {}) {
+  const calls = [], timers = [];
+  const fetch = async (url, options) => { calls.push({ url, options, body: JSON.parse(options.body) }); return reply(url, options); };
+  return { calls, timers, send: createSender(fake.chrome, { fetch, setTimeout: (fn, ms) => { timers.push({ fn, ms }); }, ...extra }) };
+}
+
+test('send the page: the cleaned DOM to /api/reader/page with the key; the note and the badge say it was sent', async () => {
+  const html = ARTICLE_HTML.replace('</head>', '<script>window.secretState = 1</script><script type="application/ld+json">{"@type":"NewsArticle"}</script></head>');
+  const fake = fakeChrome({ pages: { 7: { url: PAGE, html } } });
+  const s = sender(fake, answer(200, { ok: true, id: '0123456789abcdef', title: 'Tidal Gardens of the North Coast' }));
+  assert.equal(await s.send.sendPage({ id: 7, url: PAGE }), 'sent');
+  assert.equal(s.calls.length, 1);
+  const [{ url, options, body }] = s.calls;
+  assert.equal(url, `${ORIGIN}/api/reader/page`);
+  assert.deepEqual([options.method, options.credentials, options.referrerPolicy], ['POST', 'omit', 'no-referrer']);
+  assert.equal(options.headers.authorization, `Bearer ${KEY}`);
+  assert.equal(body.url, PAGE);
+  assert.match(body.html, /Sea kale/);
+  assert.equal(body.html.includes('secretState'), false, 'page scripts are not sent');
+  assert.match(body.html, /application\/ld\+json/);
+  assert.equal(fake.note(7), `${en.done}\nTidal Gardens of the North Coast`);
+  assert.deepEqual(fake.log.badges, ['…', 'OK']);
+  assert.equal(fake.log.titles.at(-1), `${en.done}\nTidal Gardens of the North Coast`, 'the tooltip carries the message');
+  // The badge goes after a while.
+  assert.equal(s.timers.length, 1);
+  s.timers[0].fn();
+  assert.equal(fake.log.badges.at(-1), '');
+  assert.equal(fake.log.titles.at(-1), en.menuPage);
+});
+
+test('send the page: not set up, access taken back, not https, a chrome:// page, over 5 MB, a replaced key, no answer, a refusal, a double click', async () => {
+  const none = fakeChrome({ setup: null, pages: { 1: { url: PAGE } } });
+  const a = sender(none, answer(200, { ok: true }));
+  assert.equal(await a.send.sendPage({ id: 1 }), 'not-set-up');
+  assert.equal(none.log.options, 1, 'the options page opens');
+  assert.equal(none.note(1), en.notSetUp);
+  assert.equal(a.calls.length, 0);
+  const revoked = fakeChrome({ granted: false, pages: { 1: { url: PAGE } } });
+  assert.equal(await sender(revoked, answer(200, { ok: true })).send.sendPage({ id: 1 }), 'not-set-up');
+
+  const fake = fakeChrome({ pages: { 1: { url: 'http://www.example.test/a' }, 2: { url: 'chrome://settings/' },
+    3: { url: PAGE, html: `<html><body><p>${'b'.repeat(5 * 1024 * 1024 + 10)}</p></body></html>` }, 4: { url: PAGE }, 5: { url: PAGE }, 6: { url: PAGE }, 8: { url: PAGE } } });
+  const quiet = sender(fake, answer(200, { ok: true }));
+  assert.equal(await quiet.send.sendPage({ id: 1 }), 'https');
+  assert.equal(fake.note(1), en.https);
+  assert.equal(await quiet.send.sendPage({ id: 2 }), 'https', 'Chrome lets no extension read a chrome:// page');
+  assert.equal(await quiet.send.sendPage({ id: 3 }), 'big');
+  assert.equal(fake.note(3), en.big);
+  assert.equal(quiet.calls.length, 0, 'nothing sent');
+  assert.equal(await sender(fake, answer(401, { ok: false, error: 'unauthorized' })).send.sendPage({ id: 4 }), 'key');
+  assert.equal(fake.note(4), en.extKey);
+  assert.equal(await sender(fake, () => { throw new TypeError('Failed to fetch'); }).send.sendPage({ id: 5 }), 'offline');
+  assert.equal(fake.note(5), en.offline);
+  assert.equal(await sender(fake, answer(422, { ok: false, error: 'no article text on the page' })).send.sendPage({ id: 6 }), 'failed');
+  assert.equal(fake.note(6), `${en.failed} no article text on the page`);
+  assert.equal(fake.log.badges.at(-1), '!');
+  // One send at a time per tab.
+  let release;
+  const slow = sender(fake, () => new Promise(resolve => { release = resolve; }));
+  const first = slow.send.sendPage({ id: 8 });
+  assert.equal(await slow.send.sendPage({ id: 8 }), 'busy');
+  await new Promise(resolve => setImmediate(resolve));
+  release({ ok: true, status: 200, json: async () => ({ ok: true }) });
+  assert.equal(await first, 'sent');
+  assert.equal(slow.calls.length, 1);
+  assert.equal(await slow.send.sendPage(undefined), 'no-tab');
+});
+
+test('send a link: { url } to /api/reader/link; already there; not a web link; a refused address', async () => {
+  const fake = fakeChrome({ pages: { 3: { url: 'https://www.example.test/list' } } });
+  const s = sender(fake, answer(200, { ok: true, id: '0123456789abcdef', title: 'news.example.test' }));
+  assert.equal(await s.send.sendLink(PAGE, { id: 3 }), 'sent');
+  assert.deepEqual([s.calls[0].url, s.calls[0].body], [`${ORIGIN}/api/reader/link`, { url: PAGE }]);
+  assert.equal(fake.note(3), `${en.linkSent}\nnews.example.test`);
+  assert.equal(await sender(fake, answer(200, { ok: true, id: '0123456789abcdef', title: 'T', existing: true })).send.sendLink(PAGE, { id: 3 }), 'already');
+  assert.equal(fake.note(3), `${en.already}\nT`);
+  const none = sender(fake, answer(200, { ok: true }));
+  assert.equal(await none.send.sendLink('mailto:someone@example.org', { id: 3 }), 'refused');
+  assert.equal(await none.send.sendLink('javascript:alert(1)', { id: 3 }), 'refused');
+  assert.equal(none.calls.length, 0);
+  assert.equal(await sender(fake, answer(400, { ok: false, error: 'address refused: public https sites only' })).send.sendLink('https://intranet.example.test/', { id: 3 }), 'refused');
+  assert.equal(fake.note(3), en.refused);
+  assert.equal(await sender(fake, answer(500, { ok: false, error: 'internal' })).send.sendLink(PAGE, { id: 3 }), 'failed');
+  assert.equal(fake.note(3), `${en.linkFailed} internal`);
+});
+
+test('wire: the button, both menus and the shortcut reach the sender; the menus are made in Chrome\'s language', async () => {
+  const fake = fakeChrome({ lang: 'ja' });
+  const seen = [];
+  const stub = { sendPage: async tab => { seen.push(['page', tab.id]); }, sendLink: async (url, tab) => { seen.push(['link', url, tab.id]); },
+    menus: () => createSender(fake.chrome).menus() };
+  wire(fake.chrome, stub);
+  fake.listeners.clicked({ id: 1 });
+  fake.listeners.menu({ menuItemId: PAGE_MENU }, { id: 2 });
+  fake.listeners.menu({ menuItemId: LINK_MENU, linkUrl: PAGE }, { id: 3 });
+  fake.listeners.menu({ menuItemId: 'other' }, { id: 4 });
+  fake.listeners.command(COMMAND, { id: 5 });
+  fake.listeners.command('other', { id: 6 });
+  assert.deepEqual(seen, [['page', 1], ['page', 2], ['link', PAGE, 3], ['page', 5]]);
+  fake.listeners.installed({ reason: 'install' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(fake.log.menus, [{ id: PAGE_MENU, title: textFor('ja').menuPage, contexts: ['page'] }, { id: LINK_MENU, title: textFor('ja').menuLink, contexts: ['link'] }]);
+  // Again on an update: made once, not twice.
+  fake.listeners.installed({ reason: 'update' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(fake.log.menus.length, 2);
+});
+
+test('the options page: paste, Chrome\'s grant asked in the click, kept in local storage, the bridge checked; Remove', async () => {
+  const html = readFileSync(new URL('options.html', EXT), 'utf8');
+  async function open({ granted = true, reply = answer(400, { ok: false, error: 'url' }), lang } = {}) {
+    const { document } = parseHTML(html);
+    const fake = fakeChrome({ setup: null, granted, lang });
+    const calls = [];
+    const page = await runOptions({ document, chrome: fake.chrome, fetch: async (url, options) => { calls.push({ url, options }); return reply(); } });
+    const el = id => document.getElementById(id);
+    const submit = async value => {
+      el('code').value = value;
+      el('form').dispatchEvent(new document.defaultView.Event('submit', { cancelable: true }));
+      const askedInClick = fake.log.requested.length;
+      await page.saved();
+      return askedInClick;
+    };
+    return { fake, calls, el, submit, document, page };
+  }
+  const o = await open();
+  assert.equal(o.el('current').textContent, en.none);
+  assert.equal(o.el('remove').hidden, true);
+  assert.equal(o.el('code').getAttribute('type'), 'text');
+  await o.submit('not a code');
+  assert.equal(o.el('status').textContent, en.badCode);
+  assert.equal(o.fake.log.requested.length, 0);
+  assert.equal(await o.submit(`${ORIGIN}/share/#key=${KEY}`), 1, 'the grant is asked in the click, before any await');
+  assert.deepEqual(o.fake.log.requested, [[`https://${PRIVATE_HOST}/*`]]);
+  assert.deepEqual(o.fake.kept.get(STORE), { origin: ORIGIN, key: KEY });
+  assert.equal(o.el('code').value, '', 'the key leaves the field');
+  assert.equal(o.el('current').textContent, `Set up for ${ORIGIN}.`);
+  assert.equal(o.el('current').textContent.includes(KEY), false, 'the key is never shown');
+  assert.equal(o.el('status').textContent, en.optWorks);
+  assert.deepEqual([o.calls[0].url, o.calls[0].options.body, o.calls[0].options.headers.authorization], [`${ORIGIN}/api/reader/link`, '{}', `Bearer ${KEY}`]);
+  // Remove: the setup and Chrome's grant go.
+  o.el('remove').dispatchEvent(new o.document.defaultView.Event('click'));
+  await o.page.saved();
+  assert.equal(o.fake.kept.has(STORE), false);
+  assert.deepEqual(o.fake.log.removed, [[`https://${PRIVATE_HOST}/*`]]);
+  assert.equal(o.el('status').textContent, en.removed);
+  assert.equal(o.el('current').textContent, en.none);
+  // Refused grant: nothing kept.
+  const denied = await open({ granted: false });
+  await denied.submit(`${ORIGIN}/share/#key=${KEY}`);
+  assert.equal(denied.el('status').textContent, en.optDenied);
+  assert.equal(denied.fake.kept.has(STORE), false);
+  // The check's other answers; the page in Chrome's language.
+  for (const [reply, expected] of [[answer(401, { ok: false, error: 'unauthorized' }), en.optRefused], [answer(403, { ok: false, error: 'private-route' }), en.optGate],
+    [() => { throw new TypeError('Failed to fetch'); }, en.optNoAnswer], [answer(500, { ok: false, error: 'internal' }), `${en.linkFailed} HTTP 500`]]) {
+    const other = await open({ reply });
+    await other.submit(`${ORIGIN}/share/#key=${KEY}`);
+    assert.equal(other.el('status').textContent, expected);
+  }
+  const de = await open({ lang: 'de' });
+  assert.equal(de.el('current').textContent, textFor('de').none);
+  assert.equal(de.document.querySelector('[data-t="optUse"]').textContent, textFor('de').optUse);
+});
+
+test('the kept setup is read through the setup rules again; checkBridge maps the answers', async () => {
+  for (const tampered of [{ origin: 'http://device.example.test', key: KEY }, { origin: ORIGIN, key: 'short' }, { origin: ORIGIN }, 'x', null]) {
+    const fake = fakeChrome({ setup: tampered });
+    assert.equal(await readSetup(fake.chrome), null, JSON.stringify(tampered));
+  }
+  assert.deepEqual(await readSetup(fakeChrome().chrome), { origin: ORIGIN, key: KEY });
+  assert.equal(await checkBridge(async () => ({ status: 400 }), { origin: ORIGIN, key: KEY }), 'works');
+  assert.equal(await checkBridge(async () => ({ status: 404 }), { origin: ORIGIN, key: KEY }), 'HTTP 404');
+});
+
+test('npm run send:code: the setup code from publicOrigin and the Reader\'s key; it never makes a key', t => {
+  const dir = tempDir(t, 'hud-send-code-');
+  const keyFile = join(dir, 'reader', 'page-key');
+  assert.throws(() => sendCode({ config: { publicOrigin: ORIGIN }, keyFile }), /No add-only key yet/);
+  assert.equal(existsSync(keyFile), false, 'no key made');
+  mkdirSync(join(dir, 'reader'));
+  writeFileSync(keyFile, `${KEY}\n`);
+  assert.equal(sendCode({ config: { publicOrigin: ORIGIN }, keyFile }), `${ORIGIN}/share/#key=${KEY}`);
+  assert.equal(sendCode({ config: null, keyFile, origin: 'https://pc.example.net:8443' }), `https://pc.example.net:8443/share/#key=${KEY}`);
+  assert.throws(() => sendCode({ config: {}, keyFile }), /No bridge address/);
+  assert.throws(() => sendCode({ config: { publicOrigin: 'http://pc.example.net' }, keyFile }), /No bridge address/);
+  writeFileSync(keyFile, 'not-a-key');
+  assert.throws(() => sendCode({ config: { publicOrigin: ORIGIN }, keyFile }), /No add-only key yet/);
+});
+
+test('end to end: the extension sends a page and a link to a test bridge; the bridge token in its place is refused', async t => {
+  const dir = tempDir(t);
+  const served = await serve(t, { readerOptions: { dir, engines: noEngines, log: () => {}, archivePolls: [0], sleep: async () => {},
+    checkPublic: async url => { if (!/^https:\/\/[a-z.]+\.example\.test\//.test(url)) throw new Error('remote-refused'); },
+    fetch: async () => { throw Object.assign(new Error('remote-failed'), { status: 403 }); } } });
+  const { port } = served.server.address();
+  const key = /#key=([A-Za-z0-9_-]{32})$/.exec((await served.call(`/api/reader/bookmarklet?origin=${encodeURIComponent(ORIGIN)}`)).data.setup)[1];
+  // fetch as the service worker's request reaches the bridge through the tailnet name.
+  const fetch = (url, options) => new Promise((resolve, reject) => {
+    const target = new URL(url);
+    const data = Buffer.from(options.body);
+    const req = httpRequest({ host: '127.0.0.1', port, path: target.pathname, method: options.method,
+      headers: { ...options.headers, host: PRIVATE_HOST, origin: 'chrome-extension://abcdefghijklmnopabcdefghijklmnop', 'content-length': data.length } }, res => {
+      const chunks = [];
+      res.on('data', chunk => chunks.push(chunk));
+      res.on('end', () => resolve({ ok: res.statusCode < 300, status: res.statusCode, json: async () => JSON.parse(Buffer.concat(chunks).toString('utf8')) }));
+    });
+    req.on('error', reject);
+    req.end(data);
+  });
+  const fake = fakeChrome({ setup: { origin: ORIGIN, key }, pages: { 1: { url: PAGE }, 2: { url: 'https://www.example.test/list' } } });
+  const send = createSender(fake.chrome, { fetch, setTimeout: () => {} });
+  assert.equal(await send.sendPage({ id: 1 }), 'sent');
+  assert.equal(fake.note(1), `${en.done}\nTidal Gardens of the North Coast`);
+  assert.equal(await send.sendLink('https://news.example.test/other-story', { id: 2 }), 'sent');
+  const items = (await served.call('/api/reader/list?page=0')).data.items;
+  // The page is in the library (read from the DOM: engine browser); the link is in, its fetch on the bridge's queue.
+  assert.deepEqual(items.map(item => item.source), ['link', 'link']);
+  assert.deepEqual(items.map(item => item.engine === 'browser').sort(), [false, true]);
+  assert.ok(items.some(item => item.title === 'news.example.test'), 'the link, named by its host until fetched');
+  await served.reader.idle();
+  const wrong = createSender(fakeChrome({ setup: { origin: ORIGIN, key: TOKEN.padEnd(32, 'x').slice(0, 32) }, pages: { 1: { url: PAGE } } }).chrome, { fetch, setTimeout: () => {} });
+  assert.equal(await wrong.sendPage({ id: 1 }), 'key');
+});

@@ -19,6 +19,9 @@ export const MAX_PAGE_HTML_BYTES = 5 * 1024 * 1024;
 export const MAX_PAGE_BODY_BYTES = 8 * 1024 * 1024;
 // A form body: URL-encoding turns every non-ASCII byte into three bytes (%XX).
 export const MAX_PAGE_FORM_BYTES = 20 * 1024 * 1024;
+// POST /api/reader/link (2026-12-04): { url, title? } as JSON; a 4096-character link and a 200-character title
+// fit many times over, even with every character JSON-escaped (six bytes each).
+export const MAX_LINK_BODY_BYTES = 64 * 1024;
 // The add-only key, in `file`: the generic single-purpose key store of bridge/secrets.mjs (moved there on
 // 2026-12-04 so the Dashboard Widget's read-only key uses the same code). get() makes one if there is none;
 // replace() makes a new one ('New key'); check() compares in constant time and never makes one.

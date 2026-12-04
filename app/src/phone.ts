@@ -11,7 +11,7 @@ import { accountName, mailLabelName, mailLabelUnread, matchesMailLabel, type Acc
 import { moduleLabel, type GlassModule } from './session-list';
 import { chatTime } from './chat';
 import { docActionLabel as actionLabel, docAsksFirst as asksFirst, readerKindLabel, readerTitle, choiceLabel, isConvertEngine, pdfEngineLabel, pdfSettingLabel, pdfSettingNote, cloudProxyLine, type DocAction, type LinkAction } from './reader-module';
-import { createSendPages } from './reader-send';
+import { createSendPages, type SendCodes } from './reader-send';
 import { createReaderFolder, FOLDER_ISSUES } from './reader-folder';
 import { copyPicture, copyText, openShareSheet, shareDiagLine, shareDocument, shareDocumentText, shareSupport, SHARE_FOOTER_KEY, SITE_URL, type ShareResult } from './share';
 import { chatShareMessage } from './chat-share';
@@ -129,10 +129,11 @@ export type PhoneDeps = {
   // link: the card asks first).
   readerLinkActions(item: ReaderItem): LinkAction[];
   linkDocument(item: ReaderItem, action: LinkAction): Promise<void>;
-  // 'Send pages from Chrome' (2026-11-30): offered by the bridge (capabilities.readerPage), and the
-  // bookmark's code (fresh = a new add-only key; older bookmarks stop working).
+  // 'Send to HUD Desk' (2026-11-30): offered by the bridge (capabilities.readerPage), and the bookmark's code
+  // (fresh = a new add-only key; older bookmarks stop working); since 2026-12-04 also the setup address of the
+  // Android share target and the desktop extension (absent from older bridges).
   readerPagesOffered(): boolean;
-  readerBookmarklet(fresh: boolean): Promise<string>;
+  readerBookmarklet(fresh: boolean): Promise<SendCodes>;
   // The 'PDF conversion' setting (2026-11-30; Settings tab), kept on the bridge: null when the bridge has
   // none. value: the saved setting (null until read); options: what the bridge takes now; choices: what
   // the list shows (the options, and a saved Claude or Codex whose CLI is gone, marked unavailable).
@@ -319,7 +320,7 @@ export function createPhone(deps: PhoneDeps) {
     cancel: () => deps.cancelAiEvent(),
     settingsShown: () => !byId('page-settings').hidden,
   });
-  // 'Send pages from Chrome' in the Reader card (app/src/reader-send.ts).
+  // 'Send to HUD Desk' in Settings > Reader (app/src/reader-send.ts).
   const sendPages = createSendPages({ bookmarklet: fresh => deps.readerBookmarklet(fresh) }, id => byId(id));
   const folder = createReaderFolder({
     read: () => api.reader.settings(),

@@ -1,6 +1,6 @@
 # HUD Desk Reader: documents on the glasses (bridge side)
 
-Updated: 2026-12-01
+Updated: 2026-12-04
 
 The Reader puts articles, PDFs, text and Markdown files on the G2 glasses. The bridge on your PC
 fetches and converts every document to Markdown and keeps the library; the phone and the glasses
@@ -44,6 +44,9 @@ part of the app (`app/src`), built against the [Bridge API](#bridge-api) below.
      gets no document; the bridge tries again later, waiting 15 s, 30 s, 60 s ... up to 10 minutes.
    - Hidden files (`.name`) and Office lock files (`~$name`) are skipped. Depth limit 10 folders,
      5,000 files.
+3. **Send to HUD Desk** from a browser or another app, with an add-only key: a bookmark in Chrome sends
+   the page you are on (2026-11-30); Android's share sheet and a desktop Chrome extension send a link or
+   the page (2026-12-04). See the two sections below.
 
 ## Formats and engines
 
@@ -136,8 +139,8 @@ around a CAPTCHA. (`bridge/reader-page.mjs`, `addPage` in `bridge/reader.mjs`, t
 - **The add-only key.** A separate random secret (24 bytes, base64url), not the bridge token, in
   the Reader library (`.local/reader/page-key`, mode 600; gitignored). Made on first use (the phone
   card asks for the code), replaced with **New key** on the phone card (every older bookmark then
-  answers *unauthorized*). It opens the two page routes and nothing else; the page routes take
-  nothing but it (the bridge token gets 401 there). Reason: a Chrome bookmark may sync to the Google
+  answers *unauthorized*). It opens the two page routes (and, since 2026-12-04, the link route) and
+  nothing else; those routes take nothing but it (the bridge token gets 401 there). Reason: a Chrome bookmark may sync to the Google
   account, so the bookmark must not hold anything that can read.
 - **The bookmark** (one line, `javascript:...`, plain ASCII with no `%` or `#`, messages in the app's
   language) copies the page's DOM, drops scripts (except JSON-LD metadata), styles, frames and media,
@@ -188,6 +191,144 @@ around a CAPTCHA. (`bridge/reader-page.mjs`, `addPage` in `bridge/reader.mjs`, t
   `wayback.html`); no archive.today or Wayback request was made.
 - **Logs:** the route, status, the page's host (and the original's host) and the time; never the
   query (gift codes live there), the key or any text.
+
+### Share from other apps and the desktop extension (2026-12-04)
+
+Eugene, 2026-12-04: "do the android share sheet" and "do the side load route for chrome desktop". Two more
+ways in, with the bookmark's add-only key (`bridge/share-app.mjs`, `bridge/share/`, `extension/`,
+`POST /api/reader/link` in `bridge/server.mjs` and `addLink` in `bridge/reader.mjs`, the phone section in
+`app/src/reader-send.ts`).
+
+- **One key, three ways in.** The bookmark, the share target and the extension all use the add-only key of
+  the bookmark (`.local/reader/page-key`). It opens `POST /api/reader/page`, `/api/reader/page-form` and
+  `/api/reader/link`, and nothing else; the bridge token opens none of the three (401). **New key** on the
+  phone stops all three: each needs the new code or setup address.
+- **What each sends.**
+
+  | Way in | Sends | Who fetches the article |
+  |---|---|---|
+  | Bookmark (phone or desktop Chrome) | the page's DOM without scripts, as the browser shows it | nobody: the browser already has it |
+  | Extension: toolbar button, page menu, Alt+Shift+H | the page's DOM, cleaned as the bookmark cleans it | nobody |
+  | Extension: link menu | the link only | the bridge, as for a pasted link |
+  | Android share sheet | the link only (and the share's title) | the bridge, as for a pasted link |
+
+  A link the site refuses fails as a pasted link does (Fetch again, the Wayback fallback, Save to
+  Wayback). To get a page that needs the reader's own login or check, send the page (bookmark or
+  extension), not the link.
+- **The setup code** (one format for both): `<bridge origin>/share/#key=<add-only key>`, for example
+  `https://<pc>.<tailnet>.ts.net:8443/share/#key=...`. The key rides in the URL fragment, which a browser
+  never sends to a server, so no server or proxy log holds it. Copy it on the phone (Settings > Reader >
+  Send to HUD Desk, the share part or the extension part: the same string), or print it on the PC with
+  `npm run send:code` (`scripts/send-code.mjs`: `publicOrigin` from `bridge/config.local.json` and the
+  existing key; it never makes a key, so a running bridge and the file cannot disagree; `--origin` sets
+  another address). The bridge answers it as `setup` beside the bookmark's `code`
+  (`GET`/`POST /api/reader/bookmarklet`); `extension/lib/send-core.js` `setupAddress`/`parseSetup` build
+  and read it: https, or http on this computer; path `/share/`; exactly one 32-character key.
+- **`POST /api/reader/link`** `{ url, title? }`, JSON, body up to 64 KB (413 `request too large`),
+  `Authorization: Bearer <add-only key>`. It answers at once, before the fetch: `{ ok: true, id, title }`
+  for a new document (title: the share's words, single-spaced, at most 200 characters, else the host; the
+  article's own title replaces it when the fetch succeeds and the shared one stays when it fails), or
+  `{ ok: true, id, title, existing: true }` for a link already in the Reader (a failed or removed one is
+  fetched again, at the top). Refusals: 400 `address refused: public https sites only` when the host is
+  an IP literal, a port other than 443, or a name with any private, loopback, link-local, carrier-grade
+  NAT (the tailnet's 100.64/10), unique-local IPv6 or unresolvable address (`assertPublicUrl` in
+  `bridge/remote-image.mjs`; checked before anything is added, and again at connect time by
+  `fetchPublic`); 400 `https links only` (http, other schemes, a user name or password, over 4096
+  characters); 400 `not a URL`, `url`, `bad title`, `bad request`; 401 `unauthorized`; 403
+  `private-route`; 405 for GET. **http links are refused**, not upgraded: the bridge fetches only
+  https on port 443 (the brief asked for http(s); the fetch layer has never fetched http). CORS and the
+  Private Network Access preflight as for the page route. Logs: the route, status, the link's host and
+  the time; never the query, the title or the key.
+- **Android: the share target** (`/share/`, served by the bridge on the origin the phone already uses,
+  behind the private-host gate; another Host or a Cloudflare header gets 403):
+  - Files: a fixed list (`SHARE_FILES`; no request path reaches the disk): the setup page `/share/`, the
+    share page `/share/receive`, their scripts, `share.css`, `manifest.webmanifest`, 192 and 512 px icons
+    (made from `store/icon/hud-desk-icon.png` by `scripts/build-send-icons.mjs`), `sw.js`, and
+    `/share/send-core.js` = `extension/lib/send-core.js` (one copy of the code the extension shares).
+  - Pages: CSP `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src
+    'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none';
+    frame-ancestors 'none'`; no inline script; no third-party request; `Referrer-Policy: no-referrer`.
+  - Manifest: `id`, `start_url` and `scope` `/share/`, `display: standalone`, name HUD Desk, the two
+    icons, and `share_target` `{ action: '/share/receive', method: 'GET', enctype:
+    'application/x-www-form-urlencoded', params: { title, text, url } }` (Chrome 158 warns without
+    `enctype`, even for GET).
+  - What Chrome requires (checked 2026-12-04 against web.dev "What does it take to be installable?",
+    Chrome's "Revisiting installability criteria" and "Receiving shared data with the Web Share Target
+    API"): https (or localhost), `name` or `short_name`, `icons` with 192 and 512 px, `start_url`,
+    `display` standalone (or fullscreen/minimal-ui), no `prefer_related_applications`; a service worker
+    with a fetch handler is no longer required (removed in Chrome 108 on Android); the app must be
+    **installed** before it shows in the share sheet. `sw.js` is there anyway, for one reason: the
+    share page opens from its cache while the PC is off or out of reach and can say so. It caches only
+    `/share/` files (matching without the query), never touches `/api/`, and its cache name carries a
+    hash of every share file (the bridge puts it in when serving `sw.js`), so an update installs a new
+    worker and drops the old cache.
+  - Setup: open the setup address in **Chrome** on the phone (the Even app's WebView cannot install web
+    apps). The page keeps the key in this origin's `localStorage` (Chrome gives the installed app the same
+    storage), removes the fragment with `history.replaceState`, and says how to install (Chrome menu >
+    Add to home screen > Install). A setup address for another origin is refused (links would go
+    elsewhere); the address can also be pasted, or the key alone. **Remove the key** forgets it.
+  - Sharing: Android opens `/share/receive?title=&text=&url=`. The page takes the link (`sharedLink`: the
+    url field when it is an http(s) link, else the first http(s) link in text, else in title; apps put
+    'Headline https://...' in text and leave url empty), removes the query from the address bar, posts
+    `{ url, title }` to `/api/reader/link` (same origin, 20 s limit) and says: *Added to HUD Desk* (your
+    PC is fetching it), *Already in HUD Desk*, or *Not added* with the reason (not set up, key replaced,
+    public https sites only, the bridge did not answer, the bridge's own reason). **Done** closes the
+    window where Chrome allows it, else says it can be closed.
+  - The address bar may keep the setup address in Chrome's history before the script removes it; the key
+    can only add pages (the bookmark has the same exposure).
+  - **WebAPK and the port (not tested).** Chrome on Android installs a site as a WebAPK, which Google's
+    server builds from what Chrome sends; the share target exists only in a WebAPK, not in a plain
+    home-screen shortcut. A 2018 Chromium forum report says an app on a non-default port got a shortcut
+    instead of a WebAPK until it moved to the default port; the bridge's tailnet address uses :8443. If
+    HUD Desk does not appear in the share sheet after Install, that is the first thing to check.
+- **Desktop Chrome: the extension** (`extension/`, Manifest V3, loaded unpacked; no Chrome Web Store):
+  1. chrome://extensions > turn on **Developer mode** > **Load unpacked** > choose `<clone>/extension`.
+  2. The options page opens on the first send (or Details > Extension options): paste the setup code,
+     **Save**. Chrome asks to allow access to the bridge's host (`chrome.permissions.request` in the
+     click; the manifest has `optional_host_permissions` `https://*/*`, `http://localhost/*`,
+     `http://127.0.0.1/*` and no host access at install). The page then checks the bridge with an empty
+     `POST /api/reader/link` (the key is checked before the body: 400 = the key works, nothing added;
+     401 = replaced key; 403 = the address fails the private-host gate) and shows *Set up for
+     <origin>*, never the key. Kept in `chrome.storage.local` (not sync). **Remove the key** deletes it
+     and gives back the host access.
+  3. Send the page: the toolbar button, **Alt+Shift+H** (`commands`; change it at
+     chrome://extensions/shortcuts), or right-click > *Send this page to HUD Desk*. Send a link:
+     right-click it > *Send this link to HUD Desk*.
+  - Permissions: `activeTab` (Chrome grants the current tab on the button, a menu click or the
+    shortcut), `scripting` (the page copy and the note), `contextMenus`, `storage`. No `<all_urls>`, no
+    `tabs`, no content script.
+  - The page copy runs in the page (`copyPage` in `extension/lib/send-core.js`): the bookmark's cleaning,
+    https pages only, 5 MB; `tests/send-core.test.mjs` runs both on the same page and compares the HTML.
+    The request leaves from the extension's service worker, so a site's CSP (the bookmark's problem with
+    `connect-src`) cannot block it. Result: the bookmark's note at the top of the page, and a badge (OK,
+    or !) with the message as the button's tooltip, which also covers pages where no extension may run
+    (chrome:// pages, the Web Store).
+  - Local Network Access: Chrome's LNA pages (2026) do not mention extensions; a Chromium extensions-group
+    answer says an extension with host permission for the address is not affected. Not checked against
+    the real bridge on its tailnet address.
+  - **Updates.** `npm run bridge:update` updates the `extension/` folder with the rest of the clone.
+    Chrome's extension docs ("Hello World extension", *When to reload the extension*): a change to the
+    manifest or the service worker shows only after **Reload** (the circular arrow on the extension's
+    card in chrome://extensions); the options page needs none. So: after each bridge update, click
+    Reload. Chrome's docs say nothing about a browser restart picking up an unpacked extension's changes;
+    do not rely on it. The extension's own version (`extension/manifest.json`, 1.0.0) is raised when the
+    extension changes.
+- **Checked 2026-12-04** (synthetic data, no network): `tests/reader-link.test.mjs` (route, key, address
+  rule with a fake DNS, limits, CORS, gate, logs), `tests/share-app.test.mjs` (served files, gate, CSP,
+  manifest, icons, the service worker in a VM, the setup and share scripts as served, one share end to
+  end), `tests/send-core.test.mjs` (share payloads, setup code, texts, the page copy against the
+  bookmark's), `tests/extension.test.mjs` (manifest, the service worker's sends with a fake `chrome`,
+  the options page, `npm run send:code`, a page and a link end to end), `tests/reader-send.test.mjs`
+  (the phone section). In a real Chrome 158, headless, with a new temporary profile, localhost only and
+  every other request sent to a dead proxy (`scripts/check-send-share.mjs`, 15 of 15): the setup page
+  under its CSP kept the key and cleared the address bar, the service worker activated, Chrome parsed
+  the manifest with no errors and reported no installability errors, a share added the link to a test
+  bridge; the extension loaded unpacked (DevTools `Extensions.loadUnpacked`: branded Chrome ignores
+  `--load-extension` since 137), its module service worker ran with its APIs, its command and its two
+  menu entries, and no host access before the options page asks.
+- **Not checked:** the share sheet and a WebAPK install on a real Android phone; the extension's
+  permission prompt, a real send from desktop Chrome to a real bridge, and Local Network Access prompts
+  on a tailnet address; the texts' native review (agent translations in all nine languages).
 
 ### Delete and open from the phone (2026-11-30)
 
@@ -493,6 +634,8 @@ What leaves the PC, and when:
 | Save to Wayback | web.archive.org: the whole link, gift codes and tokens included; the capture is **public** | only when you confirm it for that document |
 | PDF from Chat or Email, upload | nowhere new: Beeper on this PC and your mailbox to your bridge, or your phone to your bridge | when you open one in the Reader or choose a file |
 | Send to HUD Desk | from your phone's Chrome to your bridge only: the page you are on (its address and its DOM without scripts) | each time you tap the bookmark |
+| Android share sheet | from your phone to your bridge only: the link and the share's title; then the bridge fetches the link as a pasted one | each time you share to HUD Desk |
+| Desktop Chrome extension | from your computer's Chrome to your bridge only: the page's address and its DOM without scripts, or a link | each time you click it, use its menu or its shortcut |
 | Claude conversion | Anthropic, through your Claude Code login and the cloud proxy (above): the PDF copy | only when you pick Claude for that document, or set *PDF conversion* to Claude (then each PDF added after that) |
 | Codex conversion | OpenAI, through your Codex login and the cloud proxy: pictures of the pages (and anything its read-only commands read in the temporary folder) | only when you pick Codex for that document, or set *PDF conversion* to Codex (then each PDF added after that) |
 | Marker, text layer, pasted text, folder files | nowhere: they stay on the PC | always |
@@ -661,6 +804,8 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
   `readerArchive: true` when the bridge has `refetch` and `archive` (2026-11-30; an older bridge
   sends no such field and the app offers neither action); `readerPage: true` when the bridge takes
   pages from the 'Send to HUD Desk' bookmark (2026-11-30; the phone card's section shows then);
+  `readerLink: true` (2026-12-04) when the bridge has `POST /api/reader/link`, the share target under
+  `/share/` and the `setup` field below (the phone shows the share and extension parts then);
   `readerDelete: true` when the bridge has `POST /api/reader/delete` (2026-11-30; an older bridge:
   the app's Delete uses Remove);
   `readerFiles: true` when the bridge takes PDFs from Chat and Email and uploads (2026-11-30);
@@ -716,6 +861,13 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
   http on this PC; its host must pass the private-host gate, else 400 `bad origin`), with the
   add-only key (made on first use) and its messages in the request's `lang`.
   `POST /api/reader/bookmarklet` `{ origin }`: the same with a **new** key; older bookmarks stop.
+  Both answer `setup` too (2026-12-04): `<origin>/share/#key=<key>`, the share target's setup address and
+  the extension's setup code (see "Share from other apps and the desktop extension").
+- `POST /api/reader/link` `{ url, title? }` (2026-12-04), **only** with the add-only key -> `{ ok: true, id,
+  title, existing? }` at once; the bridge fetches the link afterwards. Refusals and limits in "Share from
+  other apps and the desktop extension".
+- `GET /share/...` (2026-12-04): the Android share target's pages, no key or token (they hold none),
+  behind the private-host gate; 404 when the Reader is off.
 - `POST /api/reader/page` `{ url, title?, html }` (2026-11-30), **only** with the add-only key as
   `Authorization: Bearer <key>` (the bridge token gets 401) -> `{ ok: true, id, title }` once the
   page is in the library. CORS from any origin (the request's Origin is allowed), Private Network
@@ -780,6 +932,11 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
   `tests/reader-send.test.mjs`, the phone deps in `tests/ui.test.mjs`) and in Chrome on this PC with
   localhost pages (above). Needs a bridge restart; then, on the phone: the Reader card's 'Send pages
   from Chrome' section, Copy code, a Chrome bookmark with that code as its URL.
+- 2026-12-04 Share from other apps (Android) and the desktop Chrome extension: tested with synthetic data
+  and in a headless Chrome on this PC (see that section). Needs a bridge restart for `/api/reader/link`,
+  `/share/` and the `setup` field (until then the phone shows the bookmark part only); then Eugene's
+  check on his phone (install, share from an app) and in his desktop Chrome (load unpacked, options,
+  send).
 - 2026-11-30 Delete (Yes/No, synced) and open on the glasses from the phone: tested with synthetic
   data (`tests/reader-delete.test.mjs` with the Recycle Bin stubbed, plus one real PowerShell run on a
   path that does not exist, which touches nothing; `tests/reader-card.test.mjs`; `tests/ui.test.mjs`).

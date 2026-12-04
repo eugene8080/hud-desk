@@ -286,10 +286,12 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
       doc.convertingUntil = Date.now() + 4000;
       return { ok: true, status: 'converting' };
     }
-    // 'Send pages from Chrome' (2026-11-30): the demo's bookmark sends nothing (no PC, no key).
+    // 'Send to HUD Desk' (2026-11-30): the demo's bookmark sends nothing (no PC, no key); its setup address
+    // (2026-12-04) points at an address that does not exist, with a placeholder in place of a key.
     case 'GET /api/reader/bookmarklet':
     case 'POST /api/reader/bookmarklet':
-      return { ok: true, origin: 'https://demo.invalid', code: 'javascript:void("HUD Desk demo: pair this phone with your PC for the real bookmark")' };
+      return { ok: true, origin: 'https://demo.invalid', code: 'javascript:void("HUD Desk demo: pair this phone with your PC for the real bookmark")',
+        setup: 'https://demo.invalid/share/#key=demo-key-pair-with-your-pc-first' };
     // Delete (2026-11-30): the demo has no PC folder; the sample leaves the demo list until a reload.
     case 'POST /api/reader/delete':
     case 'POST /api/reader/remove':
