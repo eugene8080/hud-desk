@@ -92,10 +92,10 @@ Updated 2026-12-04 UTC from the newest worklog entries:
   AI engine cache race fix. Bridge part needs an approved restart; a live self-host update is unchecked.
 - Email warm caches (worker mail-warm, merged 2026-12-04): summaries kept while Gmail's historyId is unchanged,
   idle selections answer from kept ids (stale, the app reads again), mail warmed at listen, capabilities from
-  kept probes (Orca, image read, Chat features, proxy), a Diagnostics 'Email open' line. Needs beta, an approved
-  restart and Eugene's G2 check (TODOS.md 'Slow cold start').
+  kept probes (Orca, image read, Chat features, proxy), a Diagnostics 'Email open' line. Beta 1.0.176 (bridge
+  version 1.0.176); needs an approved restart and Eugene's G2 check (TODOS.md 'Slow cold start').
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
-  1.0.175. When Even Hub
+  1.0.176. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

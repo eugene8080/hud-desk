@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC beta 1.0.176: worker mail-warm merged (c4dc562; 7106910, Claude). Review: sound. Summaries, sort dates and
+unread labels survive an order reload while the thread's historyId is unchanged (an unknown historyId counts as
+changed); idle selections keep their ids (12 per account, Inbox never dropped) and answer `stale` while one reload
+runs, the app reading again through its loading retry; mail.warm() runs only from the bridge's own start
+(warmCaches), so tests count their own calls; capabilities takes Orca's flag from the last listing and keeps image
+read, Chat features and the proxy route, each refreshed in the background. Merge: both workers had fixed the same AI
+engine race; main's 7a85046 version kept in bridge/ai-chat.mjs, and mail-warm's regression test, appended to
+tests/startup-speed.test.mjs, passes against it. Bridge changed, so BRIDGE_VERSION and LATEST_BRIDGE_VERSION are
+1.0.176 with app.json. Checks on merged main: tsc clean, npm test 1018 (1016 pass, 2 skipped, 0 fail), app build ok.
+NOT done: bridge restart (needs Eugene's approval); his G2 check of the 'Email open' and startup Diagnostics lines.
+
 2026-12-04 UTC Email warm caches (worker eugene8080/mail-warm, task task_550fc0b9f334, Claude Opus 5.5). Eugene on beta
 1.0.174 after the restart: 'email module takes 8-10 seconds to load per account still'. Causes checked in the code:
 (1) resetMetadata dropped every summary, sort date and unread-label set each time the order snapshot reloaded

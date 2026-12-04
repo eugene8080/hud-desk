@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-04. Current beta: **1.0.175**. Public: **1.0.171** (published 2026-12-04).
+Updated: 2026-12-04. Current beta: **1.0.176**. Public: **1.0.171** (published 2026-12-04).
 
 Open this file when you update a release in Even Hub:
 
@@ -386,6 +386,11 @@ Rule for every agent: each beta release updates this file in the release commit:
   fast-forwards a clean self-host clone, installs changed dependencies and restarts the bridge (Windows,
   macOS). A settings change while the bridge refreshes its AI engine list can no longer be replaced by
   the older list.
+  1.0.176: Email caches stay warm on the bridge: a thread's preview is kept while Gmail's historyId is
+  unchanged (before, every 2-minute reload dropped them all); an idle label or search answers at once from
+  its kept list and reloads in the background; each account's lists and first Inbox previews load when the
+  bridge starts; capabilities answers from kept probe results. Diagnostics keeps an 'Email open' line
+  (total, bridge time and reads, glasses draw time). Bridge version 1.0.176.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -547,5 +552,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.175: When the bridge on your PC is older than this app, Settings says so and how to update it: run npm run bridge:update in the HUD Desk folder on your PC. Also fixes AI Chat engines that could show the old list for a few seconds after you changed AI settings.
+1.0.176: Email opens faster. The bridge keeps your inboxes and their previews ready instead of reloading them every two minutes, and loads them as soon as it starts. Diagnostics shows how long each Email open took on the bridge and on the glasses. Update the bridge to get it (Settings says when).
 <!-- whatsnew:end -->
