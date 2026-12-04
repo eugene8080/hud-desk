@@ -16,6 +16,14 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC Send to HUD Desk set up on Eugene's devices: the desktop extension, loaded unpacked in his Chrome profile 'Work', first saved a garbled origin
+('https://pscap1' followed by 19 lowercase letters and digits, :8443; source of that pasted code unknown; asked him
+whether it came from the phone's Copy button) and said the bridge did not answer. `npm run send:code` without
+--origin fails on his PC (config.local.json has no publicOrigin); the coordinator ran it with --origin from
+.local/personal.json, which copied the code to the PC clipboard (key never printed). After his paste: 'Saved. The
+bridge answered and the key works.' Phone: the /share/ page in Chrome says 'Saved on this phone. This phone is set
+up.' NOT yet seen: the share app installed and a real share; a real page or link sent from the extension.
+
 2026-12-04 UTC bridge RESTARTED for beta 1.0.181 (Eugene: 'restart bridge'). Health 200 after 1.6 s; through the tailnet origin capabilities reports
 bridgeVersion 1.0.181 and readerLink true; /share/ answers 200 and its manifest has the share_target. Eugene asked
 whether the coordinator could install the desktop extension with the computer-use skill; the only open Chrome
