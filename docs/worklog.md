@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC bridge restarted for notifyWithoutSn with Eugene's approval ('restart bridge'): supervisor 86424 -> 94132,
+server 82516 -> 97804 (whisper 100520 --vad); loopback healthz 200 after 1.6 s; tailnet healthz 200. FOUND (the new
+header-name log): the Even app (2.5.0, HUD Desk Personal 1.0.173) sends x-evenhub-plugin-version (1.0.173) and
+x-evenhub-recipient-id on BOTH the Widget data GET and the notify POST, and NO x-evenhub-device-sn. Even's
+notifications skill (everything-evenhub, read 2026-12-04) names X-EvenHub-Device-SN, so it is out of date for this
+app version. With notifyWithoutSn the notify POST is now served: '200 no-SN poller acked=0 queued=0' (empty: only
+agent state changes after the bridge start are queued). Possible follow-up: bind by x-evenhub-recipient-id (hash
+only) the way the SN was meant to, then turn notifyWithoutSn off; its value was not logged, so whether it is per
+account, per phone or per glasses is unknown. NOT done: a notification on the glasses (needs an agent turn on the PC
+with no plugin open on the glasses, and his notification permission).
+
 2026-12-04 UTC notify-without-sn merged (Codex, 7d1b208; clean merge). Review: sound (option off = unchanged; on = one
 pseudo-recipient for polls without a valid SN, counted in 'every recipient acknowledged'; an unbound SN still gets
 nothing; the log adds x-evenhub-* header NAMES and a numeric plugin version, never values). Bridge-only change: no
