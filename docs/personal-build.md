@@ -80,11 +80,16 @@ evenhub create .local/personal/hud-desk-personal-<version>.ehpk --package-id com
   --name "HUD Desk Personal" --tagline "<one line>" --icon store/icon/hud-desk-icon.png
 ```
 
-Use the same icon as HUD Desk (`store/icon/hud-desk-icon.png`, 24x24). The first build is Private: only its
-developer sees it. Eugene installs it in one of two ways:
+Use the same icon as HUD Desk (`store/icon/hud-desk-icon.png`, 24x24). The first build is Private. Checked
+2026-12-04: the developer account does NOT see a new app's beta on the phone by itself. With the build on the
+personal app's beta channel and no testers, Even app > My plugins > Beta listed only HUD Desk and Workout Glass.
+Workout Glass reaches the phone because Eugene's phone account is its one Active tester. So install it as the
+only tester of the personal app's beta:
 
-- through Even Hub, as the developer's Private build; or
-- as the only tester of the personal app's beta (`evenhub testers add`, then `evenhub promote <version> --to beta`).
+1. `evenhub promote <version> --to beta --package-id com.eugene8080.huddeskpersonal`.
+2. `evenhub testers add <phone account email> --package-id com.eugene8080.huddeskpersonal` (the address of the
+   Even account on the phone; Workout Glass's tester list shows it). Status: Invited.
+3. Eugene accepts the invitation email (status Active), then installs from Even app > My plugins > Beta.
 
 Later versions: `evenhub upload` with the personal package. Even's docs say an installed Beta or store version of
 the SAME app takes precedence over a Private build. HUD Desk Personal has its own id, so HUD Desk (store or beta)

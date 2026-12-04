@@ -16,6 +16,14 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC HUD Desk Personal not on the phone yet: Eugene's screenshot of Even app > My plugins > Beta shows only
+HUD Desk 1.0.173 and Workout Glass 0.2.1. `evenhub ls`: three apps (HUD Desk, HUD Desk Personal, Workout Glass);
+`testers`: HUD Desk 0, HUD Desk Personal 0, Workout Glass 1 Active (Eugene's phone account, <personal Gmail>,
+invited 2026-11-03). So the earlier reading 'the developer account sees its own betas' was wrong for a new app (HUD
+Desk shows, likely because it was installed earlier). `evenhub testers add <personal Gmail> --package-id
+com.eugene8080.huddeskpersonal`: invited; status Invited. docs/personal-build.md 'Install' corrected. Waits on
+Eugene: accept the invitation email, then install from My plugins > Beta.
+
 2026-12-04 UTC bridge restarted for HUD Desk Personal with Eugene's approval ('restart the bridge'): npm run
 bridge:restart: supervisor 43628 -> 86424, server 46752 -> 82516 (whisper 87260 --vad); loopback healthz 200 after
 1.6 s; tailnet healthz 200. Widget routes over the tailnet origin (no real key or SN used): GET /api/widget without a

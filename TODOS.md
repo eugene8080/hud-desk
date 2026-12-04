@@ -61,8 +61,10 @@ Completed/superseded release notes: [history](docs/todo-history.md).
     and no widget/. DONE 2026-12-04: beta 1.0.173; `widget.enabled` true in Eugene's bridge/config.local.json
     (not live until a restart); `npm run personal:pack` with his origin (min_app_version 2.5.0, warnings []);
     `evenhub create` (HUD Desk Personal, build 1.0.173 Private) and `promote 1.0.173 --to beta` for that app
-    (0 testers: only the developer account sees it). Bridge restarted 2026-12-04 (his approval; routes answer).
-    Open, in order: install HUD Desk Personal from Even app > Me > Beta tester, open it once (pairing, the key step, the
+    (tester: Eugene's phone account, invited 2026-12-04; a new app's beta is not shown without an Active
+    tester). Bridge restarted 2026-12-04 (his approval; routes answer).
+    Open, in order: Eugene accepts the tester invitation; install HUD Desk Personal from Even app > My plugins >
+    Beta, open it once (pairing, the key step, the
     notification prompt), add its Widget to the Dashboard; his checks (docs/personal-build.md, last section;
     first: whether the Even app's native requests reach the tailnet host).
   - Fixes: RELEASED in beta 1.0.172 (worker glasses-status-fixes, Codex; 1bce751 + 65e012f). Open: Eugene's
