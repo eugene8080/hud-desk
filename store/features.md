@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-04. Current beta: **1.0.183**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
+Updated: 2026-12-04. Current beta: **1.0.184**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
 
 Open this file when you update a release in Even Hub:
 
@@ -419,6 +419,10 @@ Rule for every agent: each beta release updates this file in the release commit:
   tab limited to the listed sites, captures as the toolbar button does and sends to the Reader; no claim within
   90 s, no access or a failed capture falls back to the bridge's own fetch. The add-only key may list, claim and
   report these jobs only. Bridge version 1.0.183.
+  1.0.184: several extension copies (Chrome profiles): polling lists each job's host, a copy claims only jobs for
+  sites it holds a grant for, each copy once per job (at most eight); a teaser releases the job for another copy
+  until the 90 s deadline, which keeps the longest teaser; the options page shows this copy's site grants.
+  Extension 1.0.3. Bridge version 1.0.184.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -580,5 +584,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.183: Fetch through your PC's Chrome: add your subscription sites in Settings > Reader > Send to HUD Desk, and links you share from those sites are opened in a background tab of the Chrome on your PC where you are logged in, so the whole article arrives. Needs the updated desktop extension and bridge.
+1.0.184: Fetch through your PC's Chrome works with the extension in more than one Chrome profile: only a profile with access to the site takes the job, and a teaser from one profile leaves the job for another. The extension's options show which sites this profile can fetch. Update the bridge and the extension.
 <!-- whatsnew:end -->

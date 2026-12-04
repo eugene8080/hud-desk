@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC beta 1.0.184: worker job-claim merged (7f9bd83; 41b0435, Codex). Review: poll lists {id, host} of jobs this copy has not
+tried; a claim records the copy (at most eight per job); a teaser releases the claim and keeps the longest teaser for the
+deadline. Why now: Eugene set the extension up in his Work profile (removed it from the dedicated profile, whose
+ZeroOmega proxy cannot reach the tailnet bridge: healthz direct 200, through 127.0.0.1:18889 no answer) and loaded the
+repo folder, which already held extension 1.0.3, while the bridge ran 1.0.183; his Bloomberg share was answered
+'pending' and fetched by the bridge itself (teaser 'part missing', 612 characters, failed 'paywalled, no archive copy')
+because no extension poll had reached the bridge within 3 minutes. Checks on merged main: tsc clean; npm test 1089 with
+two known timing failures under the flaky-tests worker's load (supervisor backoff, threads-speed parallel start), both
+passing alone (18/18 with 1 skipped). Bridge changed: BRIDGE_VERSION and LATEST_BRIDGE_VERSION 1.0.184. After the release
+edits every test reading app.json, store/ or the version files passed (10 files, 408/408). Uploaded and promoted (1.0.184
+beta); bridge restarted (no approval needed since 2026-12-04), capabilities bridgeVersion 1.0.184. NOT done: his re-share.
+
 2026-12-04 UTC worker job-claim (Codex GPT-6, task_2236872cf607, branch eugene8080/job-claim) built
 multi-profile Chrome fetch in extension 1.0.3. Polling returns job IDs and hostnames so each copy can
 check its own Chrome grant before claiming. The full URL comes with the claim. The bridge accepts one
