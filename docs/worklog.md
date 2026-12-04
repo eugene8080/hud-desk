@@ -16,6 +16,20 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC HUD Desk Personal WIDGET PARKED (Eugene: 'let's get rid of the widget for now. better to focus efforts on the
+main app'), after he said the current card adds nothing useful and asked why a tap does not open the app. Fact
+given (Even's widgets skill): Widgets have no custom tap actions; a tap only expands Card to Expanded, so a Widget
+cannot open the plugin. Proposal given, NOT built (parked): one item with its text, Card = title + 2 lines,
+Expanded = the full text; priority an agent waiting for input, else the latest finished agent's last reply (the
+bridge already reads transcripts, bridge/conversation.mjs), else the newest unread chat, else the next meeting;
+the notify description could carry the same reply text. Left running on purpose: widget.enabled and
+notifyWithoutSn stay true in his config.local.json, so the agent pop-ups keep working; the card stays until he
+removes it from the Dashboard in the Even app (his action). NOT done: no code, config or bridge change, no
+restart; no Even Hub change (HUD Desk Personal stays a private app, beta 1.0.173). To turn off the Widget and the
+pop-ups too: widget.enabled false in bridge/config.local.json, an approved bridge restart, and uninstall HUD Desk
+Personal on the phone. Open observation, not investigated: the Campaign Orchestrator notice stayed acked=0
+queued=1 for several polls after 11:15 UTC.
+
 2026-12-04 UTC HUD Desk Personal NOTIFICATIONS WORK on Eugene's G2 ('I got two notification pop-ups now'). His Even app
 settings (screenshots): Glasses notifications on, Notification pop-ups on, display time 5 s, Sources > Plugins lists
 only HUD Desk Personal (the one installed plugin that declares notify), switched on. Bridge log, 11:14-11:16 UTC:

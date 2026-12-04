@@ -68,9 +68,13 @@ Completed/superseded release notes: [history](docs/todo-history.md).
     `widget.notifyWithoutSn` option: merged, on in his config.local.json, live after the 2026-12-04 restart
     (notify POST now answered as the no-SN poller). The header log shows the Even app sends
     x-evenhub-recipient-id, not x-evenhub-device-sn. NOTIFICATIONS WORK on his G2 (2026-12-04: two pop-ups,
-    agent 'finished' notices). Optional next: bind by recipient id and turn notifyWithoutSn off; Messaging
-    (Beeper) notices with sender and text (his decision); the card's empty line under 'Agents'; why this
-    coordinator session's turn end showed idle without finishedAt.
+    agent 'finished' notices). WIDGET PARKED 2026-12-04 (Eugene: 'let's get rid of the widget for now.
+    better to focus efforts on the main app'): no more Widget work; config and pop-ups left on; he removes
+    the card from the Dashboard. Parked ideas: one item with its text (Card title + 2 lines, Expanded the
+    full text: agent waiting for input, latest finished agent's last reply, newest chat, next meeting; a
+    tap cannot open the app, per Even's docs); bind by recipient id and turn notifyWithoutSn off; Beeper
+    notices; the card's empty line; why this coordinator session's turn end showed idle without
+    finishedAt.
   - Fixes: RELEASED in beta 1.0.172 (worker glasses-status-fixes, Codex; 1bce751 + 65e012f). Open: Eugene's
     G2 check (status line, 30 s pacing in the case / off the head, hold after leaving the app).
   NOT done: no install on Eugene's phone.
