@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-04. Current beta: **1.0.174**. Public: **1.0.171** (published 2026-12-04).
+Updated: 2026-12-04. Current beta: **1.0.175**. Public: **1.0.171** (published 2026-12-04).
 
 Open this file when you update a release in Even Hub:
 
@@ -381,6 +381,11 @@ Rule for every agent: each beta release updates this file in the release commit:
   capabilities from a cached AI engine list (refreshed in the background, warmed at bridge start) and runs
   its other checks together. Diagnostics' startup line adds the ms of each step (health, threads,
   capabilities, first page).
+  1.0.175: the bridge reports its version (bridge/version.mjs); when it is older than the app knows (or
+  sends none), phone Settings shows 'Bridge update available' with the command; `npm run bridge:update`
+  fast-forwards a clean self-host clone, installs changed dependencies and restarts the bridge (Windows,
+  macOS). A settings change while the bridge refreshes its AI engine list can no longer be replaced by
+  the older list.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -542,5 +547,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.174: Faster start. The glasses leave the Connecting screen sooner: the app asks the bridge for its settings and session list at the same time, and skips the Coding list when you start in another module. Diagnostics shows how long each startup step took. Update the bridge for the full speed-up.
+1.0.175: When the bridge on your PC is older than this app, Settings says so and how to update it: run npm run bridge:update in the HUD Desk folder on your PC. Also fixes AI Chat engines that could show the old list for a few seconds after you changed AI settings.
 <!-- whatsnew:end -->

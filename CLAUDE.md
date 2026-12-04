@@ -67,6 +67,9 @@ test run and main c6a1205 failed tests/session-list.test.mjs until 3b99616). In 
 `store/description.txt` when a listed feature changed; `tests/store-features.test.mjs` checks
 them). Eugene pastes from that file into Even Hub (2026-11-26). Do not wait for preview approval. This covers
 the BETA channel only: public Even Hub publication still needs his explicit request.
+When bridge/ changed, set BRIDGE_VERSION in bridge/version.mjs and LATEST_BRIDGE_VERSION in
+app/src/bridge-version.ts to the release's app version (2026-12-04: self-hosters see 'Bridge update
+available' from it; update-beta.mjs refuses otherwise; `--bridge-unchanged` only for an edit they can skip).
 Bridge restarts are not covered by this note; follow the ownership-check procedure
 and ask when a restart is needed (he has approved each one so far). Simulator or
 render previews are still useful evidence: share them with the release report.
@@ -84,15 +87,11 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-04 UTC from the newest worklog entries:
-- Self-host updates (worker bridge-update): bridge stamp 1.0.175, phone Settings notice and
-  `npm run bridge:update` for Windows and macOS. Awaiting merge, beta upload and a live self-host check.
-- Cold start (eugene8080/startup-speed): app overlaps capabilities with health, threads only for Coding
-  start, diagOk h/t/c/d; bridge capabilities concurrent + AI engine SWR warmed at listen. Needs bridge
-  restart + G2 check. Email-as-start mail/threads cache is a follow-up (TODOS Open work).
-  The bridge-update follow-up scopes AI engine probes to the current settings generation so a late
-  startup or background probe cannot replace the updated engine list.
+- Bridge updates for self-hosters (worker bridge-update, merged 2026-12-04, beta 1.0.175): BRIDGE_VERSION
+  1.0.175 in capabilities, a phone Settings notice for an older bridge, `npm run bridge:update`; includes the
+  AI engine cache race fix. Bridge part needs an approved restart; a live self-host update is unchecked.
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
-  1.0.174. When Even Hub
+  1.0.175. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

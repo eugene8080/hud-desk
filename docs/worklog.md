@@ -16,6 +16,22 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC beta 1.0.175: worker bridge-update merged (84b3e14; be2f57e + 7a85046, Codex). Review: sound. The updater
+refuses tracked changes, a detached HEAD, no upstream, a non-fast-forward and upstream changes to protected local
+paths (.local/, config.local.json, tokens, keys); installs root dependencies only on package changes (--omit=dev,
+as setup does) and rebuilds app/dist only when it exists and app files changed; restarts through
+scripts/restart-bridge.ps1 or the LaunchAgent and checks loopback health. The beta guard compares bridge/ changes
+since the last bridge/version.mjs commit with app.json (passes for this release: both 1.0.175). Coordinator
+finding during review: the worker's once-failing AI key-files test was a real race from startup-speed (an engine
+probe started before a settings change could store the old list); the worker fixed it in 7a85046 with settings
+generations and a deterministic test. Checks on merged main: tsc clean, npm test 1011 (1009 pass, 2 skipped, 0
+fail), app build ok. After the release edits one full run failed tests/supervisor.test.mjs 'a run longer than
+the reset time starts the backoff again at the first step' (timing under load; it passed alone 3/3 and the next
+full run was 1009 pass, 0 fail; unrelated to this merge). Uploaded and promoted to beta (evenhub ls: beta
+1.0.175, public 1.0.171). CLAUDE.md release policy now names the BRIDGE_VERSION rule. NOT done: bridge restart (needs
+Eugene's approval; until then his phone shows 'Bridge update available', as his bridge sends no version); a
+live self-host update run; Eugene's check of the notice.
+
 2026-12-04 UTC AI engine settings race (worker eugene8080/bridge-update): a slow startup or background
 probe could supply the old engine list after a settings write. Each settings invalidation advances a
 generation. A probe shares work within its generation and can cache its result only while that

@@ -9,7 +9,7 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 ## Open work
 
 - [ ] **Bridge update notice for self-hosters (Eugene, 2026-12-04: 'yes dispatch it').** Worker bridge-update
-  (Codex, task_8f0092a0490f; be2f57e + 7a85046, merged 2026-12-04): bridge/version.mjs BRIDGE_VERSION 1.0.175 in
+  (Codex, task_8f0092a0490f; be2f57e + 7a85046, merged 2026-12-04, beta 1.0.175): bridge/version.mjs BRIDGE_VERSION 1.0.175 in
   capabilities, a phone Settings notice for an older bridge, `npm run bridge:update`, docs, the beta release
   guard; 7a85046 also fixes an AI engine cache race from startup-speed (a probe started before a settings
   change could store the old list). Open: check the notice against an older bridge and that it clears after
