@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC 1.0.178 SUBMITTED for public review by Eugene ('submitted'). The coordinator, at his request ('browers is ready for you'), checked
+the dedicated browser's exit IP (matched route.json), opened Even Hub > HUD Desk: 1.0.177 back to Private (his
+withdrawal), 1.0.178 Beta with the 'new since 1.0.171' change log in its build details; on Store listing > Publish to
+hub it selected build v1.0.178 and stopped before 'Submit for review' (his click; 'Delist from Even HUB' below it
+was pointed out as the button not to press). After his click the portal shows v1.0.178 'In review', submitted
+2026-12-04 08:17 his local time (15:17 UTC). Store description unchanged. On approval: GitHub release v1.0.178 with
+the uploaded .ehpk and the first-update steps for older clones (docs/self-host.md 'Update the bridge'); Public
+lines in README, store/features.md, store/listing.md and CLAUDE.md.
+
 2026-12-04 UTC beta 1.0.178: the same app as 1.0.177, uploaded with a 'new since 1.0.171' note for the public submission
 (Eugene: 'withdraw and resubmit with the full note'). Note (463 characters): faster start, faster Email and
 Coding list, the glasses status line, the bridge update dot and command (first time: the self-host guide), AI

@@ -92,7 +92,8 @@ Updated 2026-12-04 UTC from the newest worklog entries:
   updates; GET /api/threads with parallel, kept Orca and process halves. Bridge restarted 2026-12-04 (notice
   seen on his phone before it; threads 17-78 ms after a pause). 1.0.177 was submitted for public review
   2026-12-04 15:06 UTC, then withdrawn by Eugene's choice for its short note; 1.0.178 (same app, 'new since
-  1.0.171' note) is for his resubmission. On approval: GitHub release v1.0.178 with the .ehpk and the first-update steps for
+  1.0.171' note) SUBMITTED by him 2026-12-04 15:17 UTC (portal: In review). On approval: GitHub release v1.0.178 with
+  the .ehpk and the first-update steps for
   older clones (docs/self-host.md 'Update the bridge'); Public lines in README/store/CLAUDE.md.
 - Bridge updates for self-hosters (worker bridge-update, merged 2026-12-04, beta 1.0.175): BRIDGE_VERSION
   1.0.175 in capabilities, a phone Settings notice for an older bridge, `npm run bridge:update`; includes the
