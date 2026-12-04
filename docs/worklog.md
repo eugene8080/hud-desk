@@ -16,6 +16,20 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC HUD Desk Personal WIDGET WORKS on Eugene's phone (his Dashboard screenshot, 'works'): the card shows
+'HUD Desk · <time>', 'Agents: 3 waiting, 1 running', 'Chats 0 · Mail 141' and 'Next: Mon 22:00 <event title>' (the
+title wraps to a second line). So the Even app's native requests reach the tailnet host, the key reached config.key,
+and the zone (tz) works. The card has an empty line under 'Agents' (that container is 56 px high for a wrapped line).
+Install path: he accepted the tester invitation, installed it from My plugins > Beta, and paired it with an eho1 code
+plus the Bridge address field (an eho1 code carries no address; the new app has its own phone storage). Bridge log
+([widget] lines in .local/custom-output.log): GET /api/widget/key 200 (4 times), GET /api/widget 200 every minute in
+1.4-3.0 s, with no SN note; POST /api/notify 200 'no sn'. .local/widget/devices.json does not exist: the Even app
+sent no valid X-EvenHub-Device-SN on the data or the notify request, so nothing is bound and every notify answer is
+'available false'. Worker notify-without-sn started (Codex; dispatch ctx_6baca54482fe): log the x-evenhub-* header
+names (no values), re-check the SN pattern, an option widget.notifyWithoutSn (default off) serving SN-less notify
+polls as one pseudo-device. NOT done: notification delivery (blocked by the above); his notification permission
+state not confirmed.
+
 2026-12-04 UTC HUD Desk Personal not on the phone yet: Eugene's screenshot of Even app > My plugins > Beta shows only
 HUD Desk 1.0.173 and Workout Glass 0.2.1. `evenhub ls`: three apps (HUD Desk, HUD Desk Personal, Workout Glass);
 `testers`: HUD Desk 0, HUD Desk Personal 0, Workout Glass 1 Active (Eugene's phone account, <personal Gmail>,
