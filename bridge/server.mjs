@@ -110,7 +110,30 @@ async function body(req) {
   return s ? JSON.parse(s) : {};
 }
 
-function codingRoutes(agents, orca) {
+// keptValue (2026-12-04, capabilities after a pause): stale-while-revalidate for a probe whose last answer is good
+// enough for now. The first get() waits for a load; later ones answer the kept value at once and, when it is older
+// than maxAgeMs, start one background load (shared while in flight). A failed load keeps the last value and is
+// tried again on the next get(); a failed first load rejects that get(). The value is right again within one load.
+function keptValue(load, maxAgeMs) {
+  let value, loaded = false, loadedAt = -Infinity, pending;
+  function refresh() {
+    pending ??= Promise.resolve().then(load).then(next => {
+      value = next;
+      loaded = true;
+      loadedAt = Date.now();
+      return next;
+    }).finally(() => { pending = undefined; });
+    return pending;
+  }
+  return () => {
+    if (!loaded) return refresh();
+    if (Date.now() - loadedAt >= maxAgeMs) void refresh().catch(() => { /* Keep the last value. */ });
+    return Promise.resolve(value);
+  };
+}
+
+// orcaSnapshotMs: how long one Orca listing serves GET /api/threads and the other Coding routes (tests pass less).
+function codingRoutes(agents, orca, orcaSnapshotMs = 3_000) {
   let listing, listedAt = -Infinity, pending;
   const slashCommands = slashCommandCache();
   async function loadOrca() {
@@ -124,8 +147,17 @@ function codingRoutes(agents, orca) {
     return listing;
   }
   function orcaSnapshot(fresh = false) {
-    if (!fresh && Date.now() - listedAt < 3_000) return listing;
+    if (!fresh && Date.now() - listedAt < orcaSnapshotMs) return listing;
     return pending ??= loadOrca().finally(() => { pending = null; });
+  }
+  // Capabilities' Orca flag (2026-12-04): the last listing's answer at once; a listing older than the snapshot
+  // starts one in the background (shared with GET /api/threads), so the flag is right again after that listing.
+  // Before, capabilities after a 12-30 s pause waited for the listing (~1 s; capabilities 1.27-1.46 s). Only the
+  // first call, before any listing, waits. loadOrca never rejects (a failed listing reads as unavailable).
+  function orcaKnown() {
+    if (!listing) return Promise.resolve(orcaSnapshot()).then(snapshot => snapshot.available);
+    void orcaSnapshot();
+    return Promise.resolve(listing.available);
   }
   const readThread = handle => isLocalAgent(handle)
     ? agents.read(handle).then(history => ({ ...history, menu: null, progress: '' }))
@@ -260,7 +292,7 @@ function codingRoutes(agents, orca) {
   // orcaRows (2026-12-04, the Dashboard Widget): Orca's session rows from the same 3 s snapshot, or null when Orca
   // did not answer (the Widget then shows '-' and keeps its notices; an empty list would read as 'all closed').
   const orcaRows = async () => { const snapshot = await orcaSnapshot(); return snapshot.available ? snapshot.threads : null; };
-  return { routes, orcaAvailable: async () => (await orcaSnapshot()).available, orcaRows };
+  return { routes, orcaAvailable: async () => (await orcaSnapshot()).available, orcaKnown, orcaRows };
 }
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
@@ -277,9 +309,15 @@ export function createBridge({
   // HUD Desk Personal (2026-12-04, bridge/widget.mjs, docs/personal-build.md): off unless config.local.json has
   // widget.enabled true. Tests pass widgetConfig and widgetOptions (key file, state folder, fake sources).
   widgetConfig = config.widget, widgetOptions = {},
+  // warmCaches (2026-12-04): at listen, in the background, load each mail account's lists and the capabilities
+  // probes (the bridge's own start below). Off by default so tests count only the Gmail and Ollama calls their
+  // requests make.
+  warmCaches = false,
+  // Tests only: a fake Orca client (bridge/orca.mjs's listThreads and friends) and a shorter Orca snapshot.
+  orcaClient = o, orcaSnapshotMs,
 } = {}) {
   const agents = createLocalAgents(localAgentsConfig, localAgentsOptions);
-  const { routes, orcaAvailable, orcaRows } = codingRoutes(agents, o);
+  const { routes, orcaAvailable, orcaKnown, orcaRows } = codingRoutes(agents, orcaClient, orcaSnapshotMs);
   const settings = readMailConfig(mailConfig);
   const mail = settings && createMail(settings, { imaging, ...mailOptions });
   const beeperSettings = readBeeperConfig(beeperConfig);
@@ -350,13 +388,20 @@ export function createBridge({
   // bridges before it omit the field, and the app does not offer the view.
   // Independent awaits run together (2026-12-04): a cold serial path stacked imaging + AI engines + Orca +
   // chat features + reader proxy into multi-second capabilities; Promise.all keeps wall time near the slowest.
+  // Kept values (2026-12-04, after beta 1.0.174): after a pause, capabilities still waited 1.27-1.46 s for the Orca
+  // listing (3 s snapshot, ~1 s `orca` call), and past a minute for the Ollama checks (imaging.readable and Chat
+  // translation, cached 60 s inside, up to 3 s each) and past 30 s for the proxy route files. Each now answers its
+  // last value and reloads in the background (keptValue, orcaKnown); only the first call after a start waits.
+  const keptImageRead = keptValue(() => imaging.readable(), 60_000);
+  const keptChatFeatures = chat?.features ? keptValue(() => chat.features(), 60_000) : null;
+  const keptCloudProxy = reader ? keptValue(() => reader.cloudProxy(), 30_000) : null;
   const capabilities = async () => {
     const [read, aiEngines, orcaOn, chatFeatures, readerCloudProxy] = await Promise.all([
-      imaging.readable(),
+      keptImageRead(),
       ai ? ai.available().catch(() => []) : Promise.resolve([]),
-      orcaAvailable(),
-      chat?.features ? chat.features() : Promise.resolve(undefined),
-      reader ? reader.cloudProxy() : Promise.resolve(undefined),
+      orcaKnown(),
+      keptChatFeatures ? keptChatFeatures() : Promise.resolve(undefined),
+      keptCloudProxy ? keptCloudProxy() : Promise.resolve(undefined),
     ]);
     return { voice: voiceAvailable(), images: imaging.available(), imageRead: read, imageLabels: read,
       bridgeVersion: BRIDGE_VERSION,
@@ -403,9 +448,16 @@ export function createBridge({
   };
   // Warm the Orca snapshot and AI engine list at listen (2026-12-04): cheap for Orca (one listThreads),
   // and the engine SWR then serves capabilities without a cold probe on the first phone connect.
+  // warmCaches (the bridge's own start; 2026-12-04): the capabilities probes (kept values above), so the first phone
+  // connect does not wait for Ollama, and each mail account's lists (mail.warm).
   const warmStartup = () => {
     void orcaAvailable();
     ai?.warm?.();
+    if (!warmCaches) return;
+    void keptImageRead().catch(() => {});
+    void keptChatFeatures?.().catch(() => {});
+    void keptCloudProxy?.().catch(() => {});
+    mail?.warm();
   };
   const direct = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader, ai, widget);
   const server = createServer(direct);
@@ -690,7 +742,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   // Stop requests (the supervisor's IPC message or lost channel, Ctrl+C, kill) leave through process.exit so
   // whisper-server and the chat speech worker are stopped with the server, not orphaned (bridge/lifecycle.mjs).
   leaveOnStop();
-  createBridge({ relayConfig: config.relay, startReader: true, aiOptions: {} }).listen(PORT, HOST, () => {
+  createBridge({ relayConfig: config.relay, startReader: true, warmCaches: true, aiOptions: {} }).listen(PORT, HOST, () => {
     console.log(`evenhub-orca bridge: http://${HOST}:${PORT}/ (pair with npm run pair)`);
     if (voiceAvailable()) warmWhisper().then(() => console.log('Local speech engine ready')).catch(e => console.error(e.message));
   });

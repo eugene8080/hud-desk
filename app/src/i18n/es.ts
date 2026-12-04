@@ -41,6 +41,7 @@ export const es: Record<Key, string> = {
   noRelay: 'Esta versión de HUD Desk no tiene una dirección configurada para este código de emparejamiento.',
   viaCode: 'código de emparejamiento',
   diagOk: 'OK {0}ms\nVía: {1}\nBridge: {2}\nHilos: {3}\nh{4} t{5} c{6} d{7}',
+  diagMail: 'Correo abierto {0}ms\nbridge {1}ms ({2}x) · gafas {3}ms',
   widgetKeyStored: 'Widget del panel: clave guardada en este teléfono',
   widgetKeyFailed: 'Widget del panel: clave no guardada ({0})',
   diagNg: 'NG {0}\nVía: {1}\nBridge: {2}',

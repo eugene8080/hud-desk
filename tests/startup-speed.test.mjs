@@ -152,3 +152,48 @@ test('settings changes supersede a pending engine probe and keep its late result
     releaseOld();
   }
 });
+
+// 2026-12-04 (task mail-warm): npm test under load showed capabilities.ai without 'openrouter' right after
+// POST /api/ai/settings set its model. The warm probe started at listen with the old settings was still running;
+// the settings change cleared the list but the next read shared that probe, and its old list filled the cache.
+test('a settings change while an engine probe runs starts a new probe, and the older probe does not refill the list', { timeout: 10_000 }, async t => {
+  const dir = tempDir(t);
+  let version = 'old', probes = 0;
+  const held = [];
+  const listOld = [{ id: 'claude', model: 'opus', models: ['opus'], available: true }];
+  const listNew = [...listOld, { id: 'local', model: 'qwen', models: ['qwen'], available: true }];
+  const { get, post } = await serve(t, {
+    readerConfig: false,
+    aiOptions: {
+      dir, keyDir: dir, engineCacheMs: 60_000,
+      provider: {
+        engines: async () => {
+          probes++;
+          if (version === 'old') {
+            await new Promise(resolve => held.push(resolve));
+            return listOld;
+          }
+          return listNew;
+        },
+      },
+    },
+  });
+  // The warm at listen started a probe with the old settings; it is still running.
+  for (let i = 0; i < 80 && !held.length; i++) await sleep(10);
+  assert.equal(held.length, 1, 'the warm probe is in flight');
+  version = 'new';
+  // Before the fix this POST waited for the held old probe (it shared it) and then cached the old list. Bounded,
+  // and the old probe released on failure, so the server can close.
+  const changed = await Promise.race([post('/api/ai/settings', {}), sleep(3_000).then(() => null)]);
+  if (!changed) {
+    while (held.length) held.shift()();
+    assert.fail('the settings change waited for the probe started before it');
+  }
+  assert.equal(changed.status, 200);
+  assert.equal(probes, 2, 'the change started its own probe');
+  // The old probe ends after the change: its list must not replace the new one.
+  held.shift()();
+  await sleep(20);
+  assert.deepEqual((await get('/api/capabilities')).data.ai, ['claude', 'local']);
+  assert.equal(probes, 2, 'capabilities used the new list without another probe');
+});

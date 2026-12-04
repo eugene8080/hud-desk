@@ -42,6 +42,7 @@ export const zhHans: Record<Key, string> = {
   noRelay: '此 HUD Desk 版本没有为该配对码配置地址。',
   viaCode: '配对码',
   diagOk: 'OK {0}ms\n方式: {1}\nBridge: {2}\n线程: {3}\nh{4} t{5} c{6} d{7}',
+  diagMail: '邮件打开 {0}ms\nBridge {1}ms ({2}次) · 眼镜 {3}ms',
   widgetKeyStored: '仪表板小组件: 已在此手机上保存密钥',
   widgetKeyFailed: '仪表板小组件: 未能保存密钥 ({0})',
   diagNg: 'NG {0}\n方式: {1}\nBridge: {2}',

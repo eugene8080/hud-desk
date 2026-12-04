@@ -90,6 +90,10 @@ Updated 2026-12-04 UTC from the newest worklog entries:
 - Bridge updates for self-hosters (worker bridge-update, merged 2026-12-04, beta 1.0.175): BRIDGE_VERSION
   1.0.175 in capabilities, a phone Settings notice for an older bridge, `npm run bridge:update`; includes the
   AI engine cache race fix. Bridge part needs an approved restart; a live self-host update is unchecked.
+- Email warm caches (worker mail-warm, merged 2026-12-04): summaries kept while Gmail's historyId is unchanged,
+  idle selections answer from kept ids (stale, the app reads again), mail warmed at listen, capabilities from
+  kept probes (Orca, image read, Chat features, proxy), a Diagnostics 'Email open' line. Needs beta, an approved
+  restart and Eugene's G2 check (TODOS.md 'Slow cold start').
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
   1.0.175. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.

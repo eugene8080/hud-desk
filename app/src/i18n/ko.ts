@@ -41,6 +41,7 @@ export const ko: Record<Key, string> = {
   noRelay: '이 HUD Desk 빌드에는 이 페어링 코드의 주소가 설정되어 있지 않습니다.',
   viaCode: '페어링 코드',
   diagOk: 'OK {0}ms\n경로: {1}\n브리지: {2}\n스레드: {3}\nh{4} t{5} c{6} d{7}',
+  diagMail: '이메일 열기 {0}ms\n브리지 {1}ms ({2}회) · 안경 {3}ms',
   widgetKeyStored: '대시보드 위젯: 이 휴대폰에 키를 저장했습니다',
   widgetKeyFailed: '대시보드 위젯: 키를 저장하지 못했습니다 ({0})',
   diagNg: 'NG {0}\n경로: {1}\n브리지: {2}',
