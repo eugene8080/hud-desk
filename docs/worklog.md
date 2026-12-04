@@ -16,6 +16,21 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC HUD Desk Personal NOTIFICATIONS WORK on Eugene's G2 ('I got two notification pop-ups now'). His Even app
+settings (screenshots): Glasses notifications on, Notification pop-ups on, display time 5 s, Sources > Plugins lists
+only HUD Desk Personal (the one installed plugin that declares notify), switched on. Bridge log, 11:14-11:16 UTC:
+notify 'acked=1' (a Codex session's 'finished' notice handed over at the poll before) and 'queued=1' after the
+Claude session 'Campaign Orchestrator' got finishedAt; the two pop-ups. Earlier, 10:4x UTC, one notice was handed
+over and acknowledged while he did not see it (Even: an acknowledgement does not prove display). His WhatsApp did not
+appear because HUD Desk Personal sends agent and calendar notices only (by design); Even's own Notifications >
+Mobile apps > Select apps forwards phone notifications such as WhatsApp. Behaviour explained to him: a notice pops
+up only while no plugin runs on the glasses (Dashboard or idle); the notification switch must be on, the plugin
+need not be open; a notice waits in the bridge until collected (expiry 120 min; dropped if the agent works again).
+Finding (scratchpad watch of /api/threads every 5 s): when this coordinator session's turn ended it showed state
+idle with no finishedAt (so no notice), while other Claude sessions get finishedAt; cause unknown (a background
+task was running in it). Most idle rows have no attention time because Orca's 30-minute window has passed. NOT done:
+recipient-id binding (notifyWithoutSn stays on); chat notices (his decision).
+
 2026-12-04 UTC bridge restarted for notifyWithoutSn with Eugene's approval ('restart bridge'): supervisor 86424 -> 94132,
 server 82516 -> 97804 (whisper 100520 --vad); loopback healthz 200 after 1.6 s; tailnet healthz 200. FOUND (the new
 header-name log): the Even app (2.5.0, HUD Desk Personal 1.0.173) sends x-evenhub-plugin-version (1.0.173) and

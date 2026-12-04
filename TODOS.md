@@ -67,8 +67,10 @@ Completed/superseded release notes: [history](docs/todo-history.md).
     Even app polls /api/notify without a valid SN. The worker added header diagnostics and the default-off
     `widget.notifyWithoutSn` option: merged, on in his config.local.json, live after the 2026-12-04 restart
     (notify POST now answered as the no-SN poller). The header log shows the Even app sends
-    x-evenhub-recipient-id, not x-evenhub-device-sn. Open: verify delivery and acknowledgement on the phone and
-    G2 (docs/personal-build.md); then maybe bind by recipient id and turn notifyWithoutSn off.
+    x-evenhub-recipient-id, not x-evenhub-device-sn. NOTIFICATIONS WORK on his G2 (2026-12-04: two pop-ups,
+    agent 'finished' notices). Optional next: bind by recipient id and turn notifyWithoutSn off; Messaging
+    (Beeper) notices with sender and text (his decision); the card's empty line under 'Agents'; why this
+    coordinator session's turn end showed idle without finishedAt.
   - Fixes: RELEASED in beta 1.0.172 (worker glasses-status-fixes, Codex; 1bce751 + 65e012f). Open: Eugene's
     G2 check (status line, 30 s pacing in the case / off the head, hold after leaving the app).
   NOT done: no install on Eugene's phone.
