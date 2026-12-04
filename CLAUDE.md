@@ -89,6 +89,8 @@ Updated 2026-12-04 UTC from the newest worklog entries:
 - Cold start (eugene8080/startup-speed): app overlaps capabilities with health, threads only for Coding
   start, diagOk h/t/c/d; bridge capabilities concurrent + AI engine SWR warmed at listen. Needs bridge
   restart + G2 check. Email-as-start mail/threads cache is a follow-up (TODOS Open work).
+  The bridge-update follow-up scopes AI engine probes to the current settings generation so a late
+  startup or background probe cannot replace the updated engine list.
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
   1.0.174. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
