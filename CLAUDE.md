@@ -88,7 +88,7 @@ Updated 2026-12-04 UTC from the newest worklog entries:
   start, diagOk h/t/c/d; bridge capabilities concurrent + AI engine SWR warmed at listen. Needs bridge
   restart + G2 check. Email-as-start mail/threads cache is a follow-up (TODOS Open work).
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
-  1.0.173. When Even Hub
+  1.0.174. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
@@ -104,7 +104,8 @@ Updated 2026-12-04 UTC from the newest worklog entries:
   `npm run personal:pack` (origin from .local/personal.json); upload with evenhub upload --package-id
   com.eugene8080.huddeskpersonal when the personal build should follow a beta. 1.0.172 (glasses status,
   missed-release reset, page-rejection reasons): status line confirmed on his phone 2026-12-04. Slow cold
-  start: worker startup-speed (Cursor) dispatched 2026-12-04 (TODOS.md 'Slow cold start'). Website hero readable (published 2026-12-03). Website counts visits with GoatCounter
+  start: worker startup-speed merged, beta 1.0.174 (2026-12-04); its bridge part needs an approved restart
+  (TODOS.md 'Slow cold start'). Website hero readable (published 2026-12-03). Website counts visits with GoatCounter
   (account quietsignalapp, Eugene's; docs/website.md 'Visit counter') since 2026-12-03. Orca lists only main for this repo.
   1.0.169's bridge part (Antigravity engine) is live (restarted 2026-12-03). Gemini CLI is dead
   for personal accounts (uninstalled). Website describes 1.0.165 (published 2026-12-03). 1.0.165's bridge part is live (restarted 2026-12-03); Gemini stays refused by Google for the

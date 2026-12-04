@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-04. Current beta: **1.0.173**. Public: **1.0.171** (published 2026-12-04).
+Updated: 2026-12-04. Current beta: **1.0.174**. Public: **1.0.171** (published 2026-12-04).
 
 Open this file when you update a release in Even Hub:
 
@@ -376,6 +376,11 @@ Rule for every agent: each beta release updates this file in the release commit:
   (docs/personal-build.md), the phone page stores the bridge's read-only widget key and the phone's time
   zone in the Even app's storage for HUD Desk Personal's Dashboard Widget; with it off (the default) the
   app makes no widget call. evenhub-cli 0.3.1 packs this package byte-identical to 0.2.0.
+  1.0.174: faster start: the app requests the bridge's capabilities alongside its health check and
+  fetches the Coding session list at startup only when Coding is the start module; the bridge answers
+  capabilities from a cached AI engine list (refreshed in the background, warmed at bridge start) and runs
+  its other checks together. Diagnostics' startup line adds the ms of each step (health, threads,
+  capabilities, first page).
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -537,5 +542,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.173: No visible change. Groundwork for an optional Dashboard Widget and glasses notifications served by your own bridge, for a copy of HUD Desk you build yourself (off unless the bridge turns it on).
+1.0.174: Faster start. The glasses leave the Connecting screen sooner: the app asks the bridge for its settings and session list at the same time, and skips the Coding list when you start in another module. Diagnostics shows how long each startup step took. Update the bridge for the full speed-up.
 <!-- whatsnew:end -->

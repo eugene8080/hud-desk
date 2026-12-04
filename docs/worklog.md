@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC beta 1.0.174: worker startup-speed merged (72d6685; 1ec3472, Cursor). Review: sound. Bridge
+capabilities runs imaging, AI engines, Orca, chat features and reader proxy with Promise.all; the AI engine list
+is stale-while-revalidate (10 s, one refresh in flight, a failing probe keeps the last list, the first result is
+awaited so a cold bridge cannot hide the AI module); generation (create) and GET /api/ai/settings still probe
+fresh; settings changes invalidate the list; the Orca snapshot and engine list are warmed at listen. App: health
+and capabilities start together, threads only when Coding is the start module, the retained diagOk line adds
+h/t/c/d ms. Noted, not changed: a cold Orca snapshot (3 s cache, ~1 s listing) still bounds capabilities and threads
+to about 1 s after a pause. Checks on merged main: tsc clean, npm test 994 (992 pass, 2 skipped, 0 fail; the
+worker's 2 proxy-environment failures did not recur), app build ok. NOT done: bridge restart (needs Eugene's
+approval; until then the app part alone saves the serial threads wait); his G2 timing check (Diagnostics line
+h/t/c/d); the Email-start first-page cache (follow-up in TODOS.md).
+
 2026-12-04 UTC cold start (worker eugene8080/startup-speed, task task_949704972739): glasses stayed on
 'Connecting to Orca...' while health → threads → capabilities ran serially and capabilities awaited imaging,
 AI engines, Orca, chat features and reader proxy one after another (Eugene: startup screen on for very long;
