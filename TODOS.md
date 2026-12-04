@@ -26,7 +26,8 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   listen; capabilities serves Orca, image-read, Chat-feature and proxy probes from kept values; Diagnostics keeps
   an 'Email open' line (total, bridge ms and reads, glasses draw ms). Beta 1.0.176; bridge restarted for it
   2026-12-04 (capabilities 34-68 ms; Email 7-31 ms once warm). New: GET /api/threads 2.3-2.8 s after a pause
-  (Orca listing, then the local agents' ~1 s PowerShell process scan, in series). Needs:
+  (Orca listing, then the local agents' ~1 s PowerShell process scan, in series); worker notice-threads (Cursor,
+  task_96da20de2782) dispatched 2026-12-04 for it. Needs:
   then Eugene's G2 check of the 'Email open' and startup lines. Not changed: GET /api/threads still waits for a
   fresh Orca listing after 3 s (~0.7-1.05 s after a pause); no app-side first-page cache for Email as start
   module (the bridge warm at listen should cover it; check the line first).

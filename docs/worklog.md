@@ -16,6 +16,13 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC worker notice-threads dispatched (Eugene: 'yes dispatch both'; he asked whether the bridge notice is prominent: it is a
+grey note line in the Settings connection card only). Cursor, task_96da20de2782: (1) a warning-colour dot on the
+bottom bar's Settings button and the notice line in the warning text colour while an update is available (the red
+bridge-down dot wins; nothing on the glasses; never in Demo); (2) GET /api/threads after a pause: start the local
+agents' process scan with the Orca listing instead of after it, keep the scan's last result (refreshed in the
+background, warmed at start), a stated freshness rule for Coding rows, excluded handles correct across halves.
+
 2026-12-04 UTC bridge RESTARTED for beta 1.0.176 (Eugene: 'restart bridge'). Health 200 after 1.6 s. Through the tailnet origin: capabilities
 reports bridgeVersion 1.0.176 (so his phone's 'Bridge update available' clears), no widget field; capabilities
 34-68 ms at every check (12 s and 40 s pauses; was 1.27-1.46 s after a pause). Email per account: 3.0 s for both
