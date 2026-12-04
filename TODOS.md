@@ -10,8 +10,11 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 - [ ] **Slow cold start (Eugene, 2026-12-04: 'the startup screen is on for very long').** Cold bridge calls on
   the serial startup path: threads ~1 s, capabilities 1.4-5.7 s (AI engine probe), Email home 2.3-2.6 s.
-  Worker startup-speed (Cursor, task_949704972739) dispatched 2026-12-04: step times in Diagnostics, a
-  cached engine list, concurrent startup calls. Then: review, beta, an approved bridge restart, his G2 check.
+  Worker startup-speed (Cursor, task_949704972739), merged 2026-12-04: app overlaps capabilities with health,
+  skips threads when the start module is not Coding, diagOk carries h/t/c/d step ms; bridge capabilities
+  concurrent + AI engine SWR (10 s) warmed at listen. Needs an approved bridge restart and a G2 timing check.
+  Follow-up: Email-as-start still waits on /api/mail/threads after its loading placeholder (no first-page
+  cache; preload is 2 s later and skipped while Email is open).
 - [ ] **Even platform: Widgets, notifications and unused SDK calls (2026-12-04; Eugene asked whether Even's
   docs hub.evenrealities.com/docs/build/ and /docs/learn/claude-code hold anything useful).** Source: the
   public MIT repo even-realities/everything-evenhub (its Claude Code plugin is Markdown skills only).

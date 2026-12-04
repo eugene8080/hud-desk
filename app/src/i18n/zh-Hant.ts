@@ -42,7 +42,7 @@ export const zhHant: Record<Key, string> = {
   notPaired: '請在手機上開啟 HUD Desk\n並輸入配對碼\n\n（需要先在電腦上設定）',
   noRelay: '這個 HUD Desk 版本沒有為此配對碼設定位址。',
   viaCode: '配對碼',
-  diagOk: 'OK {0}ms\n方式: {1}\nBridge: {2}\n對話串: {3}',
+  diagOk: 'OK {0}ms\n方式: {1}\nBridge: {2}\n對話串: {3}\nh{4} t{5} c{6} d{7}',
   widgetKeyStored: '儀表板小工具: 已在此手機上儲存金鑰',
   widgetKeyFailed: '儀表板小工具: 未能儲存金鑰 ({0})',
   diagNg: 'NG {0}\n方式: {1}\nBridge: {2}',

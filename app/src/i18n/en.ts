@@ -36,7 +36,8 @@ export const en = {
   notPaired: 'Open HUD Desk on your phone\nand enter the pairing code\n\n(Setup on your PC is required)',
   noRelay: 'This HUD Desk build has no origin configured for this pairing code.',
   viaCode: 'pairing code',
-  diagOk: 'OK {0}ms\nVia: {1}\nBridge: {2}\nThreads: {3}',
+  // {4}-{7}: startup step ms (health, threads, capabilities, first page); threads 0 when not fetched.
+  diagOk: 'OK {0}ms\nVia: {1}\nBridge: {2}\nThreads: {3}\nh{4} t{5} c{6} d{7}',
   // HUD Desk Personal (2026-12-04): the Dashboard Widget's key on the phone (app/src/widget-key.ts); {0} = the reason.
   widgetKeyStored: 'Dashboard widget: key saved on this phone',
   widgetKeyFailed: 'Dashboard widget: key not saved ({0})',
