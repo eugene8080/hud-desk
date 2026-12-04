@@ -12,7 +12,7 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   Worker send-share (Claude, task_a4f49cded621), merged 2026-12-04: POST /api/reader/link, the share
   target under /share/, extension/ (loaded unpacked), `npm run send:code`, the phone's Settings > Reader > Send to
   HUD Desk parts (docs/reader.md 'Share from other apps and the desktop extension'). Beta 1.0.181,
-  bridge version 1.0.181. Then: a bridge restart (his approval); his checks: install from Chrome
+  bridge version 1.0.181; bridge restarted 2026-12-04 (share app answers). Then: his checks (he installs the extension himself): install from Chrome
   on the phone and share a link from an app (if HUD Desk is missing from the share sheet, suspect the :8443 port:
   WebAPK), load the extension unpacked, paste the setup code, send a page and a link; site/ and store/ texts (his
   approval).

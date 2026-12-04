@@ -16,6 +16,13 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC bridge RESTARTED for beta 1.0.181 (Eugene: 'restart bridge'). Health 200 after 1.6 s; through the tailnet origin capabilities reports
+bridgeVersion 1.0.181 and readerLink true; /share/ answers 200 and its manifest has the share_target. Eugene asked
+whether the coordinator could install the desktop extension with the computer-use skill; the only open Chrome
+window was the profile 'Eugene (AI — Dedicated Proxy)'; asked which profile (and that he pastes the setup code
+himself, as it holds the add-only key); he answered 'never mind I will do it myself later'. NOT done: nothing
+changed in Chrome; his phone and desktop checks of the share app and the extension.
+
 2026-12-04 UTC beta 1.0.181: worker send-share merged (c63df33; 03d1c2f, Claude). Review: POST /api/reader/link takes only the add-only key
 (the bridge token is refused), public https addresses only (assertPublicUrl before anything is added), a 64 KB body
 limit, the page route's CORS and Private Network Access handling; /share/ serves a fixed file list behind the
