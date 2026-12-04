@@ -392,6 +392,7 @@ export const zhHant: Record<Key, string> = {
   connConnecting: '正在連線…',
   glassesDeviceStatus: '眼鏡：{0}',
   bridgeUpdateAvailable: '可更新橋接程式。請在電腦上的 HUD Desk 資料夾中執行 npm run bridge:update。',
+  bridgeUpdateShort: '可更新橋接程式',
   glassesConnected: '已連線',
   glassesConnecting: '正在連線',
   glassesDisconnected: '已中斷連線',

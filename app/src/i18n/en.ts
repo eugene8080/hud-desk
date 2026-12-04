@@ -404,6 +404,8 @@ export const en = {
   connConnecting: 'Connecting…',
   glassesDeviceStatus: 'Glasses: {0}',
   bridgeUpdateAvailable: 'Bridge update available. Run npm run bridge:update in the HUD Desk folder on your computer.',
+  // Short form for the Settings tab's accessible name while the warn dot is shown.
+  bridgeUpdateShort: 'Bridge update available',
   glassesConnected: 'connected',
   glassesConnecting: 'connecting',
   glassesDisconnected: 'disconnected',

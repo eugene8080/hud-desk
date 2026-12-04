@@ -150,6 +150,18 @@ function codingRoutes(agents, orca, orcaSnapshotMs = 3_000) {
     if (!fresh && Date.now() - listedAt < orcaSnapshotMs) return listing;
     return pending ??= loadOrca().finally(() => { pending = null; });
   }
+  // Coding list freshness (2026-12-04): rows carry agent state (working / waiting / needsYouAt /
+  // finishedAt) that the glasses show and the notices use. Acceptable: answer from a listing at most
+  // orcaSnapshotMs old (a few seconds; the app's Coding list polls every 3 s) while one refresh runs —
+  // the next read gets the new listing. Not acceptable: a state that stays wrong until another user
+  // action, or waiting for two sequential slow halves after a pause. First call after start still waits.
+  function orcaListing() {
+    if (listing && Date.now() - listedAt >= orcaSnapshotMs) {
+      void orcaSnapshot();
+      return Promise.resolve(listing);
+    }
+    return Promise.resolve(orcaSnapshot());
+  }
   // Capabilities' Orca flag (2026-12-04): the last listing's answer at once; a listing older than the snapshot
   // starts one in the background (shared with GET /api/threads), so the flag is right again after that listing.
   // Before, capabilities after a 12-30 s pause waited for the listing (~1 s; capabilities 1.27-1.46 s). Only the
@@ -165,8 +177,12 @@ function codingRoutes(agents, orca, orcaSnapshotMs = 3_000) {
   const sendToThread = (handle, text, enter) => isLocalAgent(handle)
     ? agents.send(handle, text, async () => (await orcaSnapshot(true)).excluded)
     : orca.sendToThread(handle, text, enter);
+  // Start the process scan beside the Orca listing (it does not need excluded). Filter local rows with
+  // this listing's excluded set so an Orca session never also appears as a local-agent row, even when
+  // the process half is older than the Orca half (or the reverse while a refresh runs).
   const listThreads = async () => {
-    const { threads, excluded, worktrees } = await orcaSnapshot();
+    const processReady = agents.prepareProcesses();
+    const [{ threads, excluded, worktrees }] = await Promise.all([orcaListing(), processReady]);
     return [...threads, ...await agents.list(excluded, worktrees)].sort((a, b) => (b.lastOutputAt || 0) - (a.lastOutputAt || 0));
   };
   // Search (2026-12-02; bridge/search.mjs): Enter on a Ctrl+F query in the Coding list. The app sends the
@@ -446,14 +462,18 @@ export function createBridge({
       ...(reader && { readerEngines: reader.engines(), readerArchive: true, readerPage: true, readerDelete: true, readerFiles: true,
         readerPdfEngines: reader.pdfOptions(), readerCloudProxy, readerExport: true }) };
   };
-  // Warm the Orca snapshot and AI engine list at listen (2026-12-04): cheap for Orca (one listThreads),
-  // and the engine SWR then serves capabilities without a cold probe on the first phone connect.
+  // Warm the Orca snapshot, the local-agents process table and AI engine list at listen (2026-12-04):
+  // cheap for Orca (one listThreads); the process SWR then serves GET /api/threads without a cold
+  // PowerShell scan after a pause; the engine SWR serves capabilities without a cold probe.
   // warmCaches (the bridge's own start; 2026-12-04): the capabilities probes (kept values above), so the first phone
   // connect does not wait for Ollama, and each mail account's lists (mail.warm).
   const warmStartup = () => {
     void orcaAvailable();
     ai?.warm?.();
     if (!warmCaches) return;
+    // The process table (a PowerShell scan on Windows): only the bridge's own start, so test bridges do not each
+    // spawn one; GET /api/threads starts it beside the Orca listing anyway.
+    void agents.prepareProcesses();
     void keptImageRead().catch(() => {});
     void keptChatFeatures?.().catch(() => {});
     void keptCloudProxy?.().catch(() => {});

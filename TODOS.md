@@ -12,8 +12,11 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   (Codex, task_8f0092a0490f; be2f57e + 7a85046, merged 2026-12-04, beta 1.0.175): bridge/version.mjs BRIDGE_VERSION 1.0.175 in
   capabilities, a phone Settings notice for an older bridge, `npm run bridge:update`, docs, the beta release
   guard; 7a85046 also fixes an AI engine cache race from startup-speed (a probe started before a settings
-  change could store the old list). Open: check the notice against an older bridge and that it clears after
-  an update of a self-host clone; live Windows scheduled-task and macOS LaunchAgent update runs.
+  change could store the old list). Worker notice-threads (Cursor, task_96da20de2782): Settings bar warn dot
+  (`--warn`) while an update is available, notice line `--warn-text`, red still wins when the bridge is down;
+  phone tests cover show/hide/demo/red-wins. Open: check the notice against an older bridge and that it clears
+  after an update of a self-host clone; live Windows scheduled-task and macOS LaunchAgent update runs; Eugene's
+  phone check of the warn dot.
 - [ ] **Slow cold start (Eugene, 2026-12-04: 'the startup screen is on for very long').** Cold bridge calls on
   the serial startup path: threads ~1 s, capabilities 1.4-5.7 s (AI engine probe), Email home 2.3-2.6 s.
   Worker startup-speed (Cursor, task_949704972739), merged 2026-12-04, beta 1.0.174: app overlaps capabilities with health,
@@ -25,12 +28,12 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   idle kept per account, Inbox always kept and refreshed); mail lists + first 16 Inbox summaries warmed at
   listen; capabilities serves Orca, image-read, Chat-feature and proxy probes from kept values; Diagnostics keeps
   an 'Email open' line (total, bridge ms and reads, glasses draw ms). Beta 1.0.176; bridge restarted for it
-  2026-12-04 (capabilities 34-68 ms; Email 7-31 ms once warm). New: GET /api/threads 2.3-2.8 s after a pause
-  (Orca listing, then the local agents' ~1 s PowerShell process scan, in series); worker notice-threads (Cursor,
-  task_96da20de2782) dispatched 2026-12-04 for it. Needs:
-  then Eugene's G2 check of the 'Email open' and startup lines. Not changed: GET /api/threads still waits for a
-  fresh Orca listing after 3 s (~0.7-1.05 s after a pause); no app-side first-page cache for Email as start
-  module (the bridge warm at listen should cover it; check the line first).
+  2026-12-04 (capabilities 34-68 ms; Email 7-31 ms once warm). Worker notice-threads (Cursor, task_96da20de2782):
+  GET /api/threads starts the Orca listing and the process scan together; both SWR (kept while a refresh runs;
+  process warmed at listen); excluded still from the Orca half being served. Fake timings (Orca 400 ms, process
+  1.0 s): after a pause 5 ms (before sequential ~1.4 s; live was 2.3-2.8 s). Needs: merge + beta + bridge restart;
+  Eugene's G2 check of the 'Email open' and startup lines; live /api/threads after the restart. Not changed: no
+  app-side first-page cache for Email as start module (the bridge warm at listen should cover it).
 - [ ] **Even platform: Widgets, notifications and unused SDK calls (2026-12-04; Eugene asked whether Even's
   docs hub.evenrealities.com/docs/build/ and /docs/learn/claude-code hold anything useful).** Source: the
   public MIT repo even-realities/everything-evenhub (its Claude Code plugin is Markdown skills only).

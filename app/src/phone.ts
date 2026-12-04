@@ -796,6 +796,11 @@ export function createPhone(deps: PhoneDeps) {
   function setBridgeUpdate(available: boolean) {
     bridgeUpdate = available;
     renderBridgeUpdate();
+    // The bottom-bar warn dot follows this flag; connection() already redraws the bar, but
+    // capabilities can arrive after connect (applyCapabilities → setBridgeUpdate).
+    const usable = lastConnection.state === 'connected' || lastConnection.state === 'demo';
+    const { offered, selected } = deps.modules();
+    renderBar(usable, offered, selected);
   }
 
   // The lab's row: 'Connected to your PC', the round trip on the right.
@@ -980,11 +985,16 @@ export function createPhone(deps: PhoneDeps) {
     }
     settings.classList.toggle('on', onSettings);
     settings.setAttribute('aria-pressed', String(onSettings));
-    // The red dot while the bridge is not connected (offline, or no pairing yet); 'connecting' shows none, so a
-    // normal start does not flash it. Its state is the button's accessible name then.
+    // Red dot while the bridge is down (offline / unpaired); 'connecting' shows none so a normal start does not
+    // flash it. Warn-coloured dot while a bridge update is available and connected (never in Demo). One dot:
+    // red wins when down. The button's accessible name then names the state.
     const down = lastConnection.state === 'offline' || lastConnection.state === 'unpaired';
-    byId('settings-dot').hidden = !down;
+    const update = lastConnection.state === 'connected' && bridgeUpdate;
+    const dot = byId('settings-dot');
+    dot.hidden = !(down || update);
+    dot.classList.toggle('warn', update && !down);
     if (down) settings.setAttribute('aria-label', `${tr('tabSettings')} · ${connectionText(lastConnection)}`);
+    else if (update) settings.setAttribute('aria-label', `${tr('tabSettings')} · ${tr('bridgeUpdateShort')}`);
     else settings.removeAttribute('aria-label');
   }
 
