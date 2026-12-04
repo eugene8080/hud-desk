@@ -9,9 +9,10 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 ## Open work
 
 - [ ] **Send to HUD Desk from Android's share sheet and a desktop Chrome extension (Eugene, 2026-12-04).**
-  Worker pc-fetch (Codex, task_2d1967f547cf) built Fetch through the PC's Chrome. After merge, release and
-  bridge restart, Reload extension 1.0.2, save the chosen domains on the phone and grant each site in Chrome.
-  Check a subscriber article from the Android share sheet, then check the fallback with site permission removed.
+  Worker job-claim (Codex, task_2236872cf607) built multi-profile Chrome fetch in extension 1.0.3. After merge,
+  release and bridge restart, Reload the extension in both profiles, save the chosen domains on the phone
+  and grant each site only in the Chrome profile signed in to it. Share a subscriber article from Android
+  with both profiles running, then remove the site grant and check the bridge fallback.
   2026-12-04: desktop extension works on his PC (Bloomberg page sent in full); the Android share sheet gave only the
   teaser (link fetched without his login). Worker paywall-share (Claude, task_195abe609857) merged, beta 1.0.182;
   bridge restarted 2026-12-04; needs Reload of the extension (1.0.1) in his Work profile and his paywalled share check.

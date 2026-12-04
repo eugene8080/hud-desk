@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC worker job-claim (Codex GPT-6, task_2236872cf607, branch eugene8080/job-claim) built
+multi-profile Chrome fetch in extension 1.0.3. Polling returns job IDs and hostnames so each copy can
+check its own Chrome grant before claiming. The full URL comes with the claim. The bridge accepts one
+active claim and up to eight distinct profiles per job. A teaser releases the claim for another profile
+and only the longest captured teaser stays in memory. A full capture finishes the job. The original
+90-second deadline still applies. On expiry the bridge tries its usual fetch and archive, then keeps the
+longest teaser as a Paywall partial if no full copy is available. The options page shows this profile's
+grants and asks users to grant each site only in the profile signed in to it, in nine languages.
+Targeted tests passed 32/32, including two fake Chrome profiles on one test bridge. Full npm test
+ran 1089 tests (1086 passed, 3 skipped, 0 failed). TypeScript and app build passed. NOT done: bridge and
+app version bumps, beta update, bridge restart or Even Hub changes. The tests used synthetic profiles,
+libraries and keys. Live Reload and Android share checks are pending after the coordinator's release.
+
 2026-12-04 UTC beta 1.0.183: worker pc-fetch merged (8c261dd; 7710f35, Codex). Review: bridge/reader-browser.mjs keeps an in-memory job
 queue (max 20, one claim per job, 90 s deadline, eligible only when an extension polled within 3 minutes and the host is
 on the list); the extension (1.0.2) polls with chrome.alarms every 30 s, opens each job in an inactive tab whose top-level

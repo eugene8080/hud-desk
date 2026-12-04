@@ -1,4 +1,4 @@
-import { allowedBrowserUrl, browserSites, sitePattern } from './browser-sites.js';
+import { allowedBrowserUrl, browserSites, isBrowserProfileId, sitePattern } from './browser-sites.js';
 import { copyPage, MAX_PAGE_HTML_BYTES, PAGE_DROP } from './send-core.js';
 import { bridgePost, hasAccess, readSetup } from './extension-store.js';
 
@@ -6,6 +6,7 @@ export const BROWSER_ROUTE = '/api/reader/browser-jobs';
 export const BROWSER_ALARM = 'hud-desk-browser-jobs';
 const ruleIds = tabId => [tabId * 2 + 1, tabId * 2 + 2];
 const CAPTURE_MS = 23_000;
+const PROFILE_STORE = 'hudDeskBrowserProfile';
 const SETTLE_MS = 1200;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -103,32 +104,42 @@ export function createBrowserPoller(chrome, { fetch = (...args) => globalThis.fe
       await recover();
       const setup = await readSetup(chrome);
       if (!setup || !await hasAccess(chrome, setup.origin)) return;
+      // Local storage keeps this copy's anonymous ID stable across alarm wakeups and separate from other profiles.
+      let profileId = (await chrome.storage.local.get(PROFILE_STORE))?.[PROFILE_STORE];
+      if (!isBrowserProfileId(profileId)) {
+        profileId = crypto.randomUUID().replaceAll('-', '');
+        await chrome.storage.local.set({ [PROFILE_STORE]: profileId });
+      }
       const jobRequest = body => bridgePost(fetch, setup, BROWSER_ROUTE, body);
-      const answer = await jobRequest({ action: 'poll' });
-      if (!answer.ok || !Array.isArray(answer.data.pending)) return;
-      for (const jobId of answer.data.pending) {
-        if (typeof jobId !== 'string') continue;
-        const taken = await jobRequest({ action: 'claim', jobId });
+      const answer = await jobRequest({ action: 'poll-profile', profileId });
+      if (!answer.ok || !Array.isArray(answer.data.pending) || !answer.data.pending.length) return;
+      const sites = browserSites(answer.data.sites) ?? [];
+      const grants = await Promise.all(sites.map(site =>
+        chrome.permissions.contains({ origins: [sitePattern(site)] }).catch(() => false)));
+      const permitted = sites.filter((_, i) => grants[i]);
+      for (const pending of answer.data.pending) {
+        const { id: jobId, host } = pending ?? {};
+        if (typeof jobId !== 'string' || typeof host !== 'string' || !allowedBrowserUrl(`https://${host}/`, permitted)) continue;
+        const taken = await jobRequest({ action: 'claim', jobId, profileId });
         if (!taken.ok || taken.data.job?.id !== jobId || typeof taken.data.job.claim !== 'string') continue;
         const { job } = taken.data;
         const fail = reason => jobRequest({ action: 'fail', jobId, claim: job.claim, reason });
-        const sites = browserSites(taken.data.sites) ?? [];
-        if (!allowedBrowserUrl(job.url, sites)) return await fail('refused');
+        // A settings edit can remove a site between polling and claiming. Intersect with the new list.
+        const stillListed = browserSites(taken.data.sites) ?? [];
+        const captureSites = permitted.filter(site => stillListed.includes(site));
+        if (!allowedBrowserUrl(job.url, captureSites)) return await fail('no access');
         if (!Number.isSafeInteger(job.remainingMs) || job.remainingMs <= 0) return await fail('timeout');
         const signal = timeout(Math.min(CAPTURE_MS, job.remainingMs));
         let copied;
         try {
-          const grants = await Promise.all(sites.map(site => chrome.permissions.contains({ origins: [sitePattern(site)] })));
-          const permitted = sites.filter((_, i) => grants[i]);
-          if (!allowedBrowserUrl(job.url, permitted)) return await fail('no access');
-          copied = await capture(chrome, job.url, permitted, signal, delay);
+          copied = await capture(chrome, job.url, captureSites, signal, delay);
         } catch {
           return await fail(signal.aborted ? 'timeout' : 'capture failed');
         }
         if (typeof copied?.html !== 'string') {
           return await fail(['refused', 'login or challenge'].includes(copied?.error) ? copied.error : 'capture failed');
         }
-        if (!allowedBrowserUrl(copied.url, sites)) return await fail('refused');
+        if (!allowedBrowserUrl(copied.url, captureSites)) return await fail('refused');
         const sent = await bridgePost(fetch, setup, '/api/reader/page',
           { jobId, claim: job.claim, url: copied.url, title: copied.title, html: copied.html }, signal);
         if (!sent.ok) await fail(signal.aborted ? 'timeout' : 'capture failed');

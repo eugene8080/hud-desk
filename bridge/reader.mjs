@@ -21,7 +21,7 @@ import { FolderError, validateReaderFolder } from './reader-folder-settings.mjs'
 import { bookmarkletCode, bookmarkletOrigin, createPageKey, MAX_PAGE_HTML_BYTES } from './reader-page.mjs';
 // The setup code of the Android share target and the desktop extension (2026-12-04): one shared browser module.
 import { BROWSER_PENDING, setupAddress } from '../extension/lib/send-core.js';
-import { allowedBrowserUrl, browserSites } from '../extension/lib/browser-sites.js';
+import { allowedBrowserUrl, browserSites, isBrowserProfileId } from '../extension/lib/browser-sites.js';
 import { createBrowserJobs } from './reader-browser.mjs';
 import { MAX_RESULTS, matchesWords, pageOf, readSearch, resultCache, snippetOf } from './search.mjs';
 
@@ -648,7 +648,7 @@ export function createReader(input, options = {}) {
     (!teaser || copy.length >= teaser.length * ARCHIVE_GAIN);
 
   // A link to a page, a PDF or a text file. A PDF is stored and converted like a folder PDF.
-  async function fetchLink(record) {
+  async function fetchLink(record, browserTeaser = null) {
     let page = null, failure = null;
     try {
       page = await fetchFn(record.url, {
@@ -677,7 +677,7 @@ export function createReader(input, options = {}) {
         const why = teaserOf(found);
         if (found && !why) return { markdown: found.markdown, engine: 'readability', title: found.title, kind: 'article', landed: page.url };
         if (found) {
-          teaser = { ...found, engine: 'readability' };
+          teaser = { ...found, engine: 'readability', landed: page.url };
           log(`link id=${record.id} teaser (${why}, ${found.length} chars)`);
         }
       }
@@ -686,15 +686,16 @@ export function createReader(input, options = {}) {
     if (fullCopy(archived, teaser)) return { markdown: archived.markdown, engine: 'archive', title: archived.title, kind: 'article', landed: page?.url };
     // No full text: the longest start there is, kept as a partial document. The site's teaser, or an archive copy
     // of at least 500 characters that is itself a teaser (a capture of the paywalled page).
-    const copy = archived?.markdown && archived.length >= TINY_ARTICLE ? { ...archived, engine: 'archive' } : null;
-    const partial = [teaser, copy].filter(found => found?.markdown).reduce((best, found) => (!best || found.length > best.length ? found : best), null);
+    const copy = archived?.markdown && archived.length >= TINY_ARTICLE ? { ...archived, engine: 'archive', landed: page?.url } : null;
+    const partial = [teaser, copy, browserTeaser].filter(found => found?.markdown)
+      .reduce((best, found) => (!best || found.length > best.length ? found : best), null);
     if (archived && !copy && !teaser) log(`link id=${record.id} archive copy too short`);
     const status = failure?.status;
     const reason = partial ? PAYWALLED
       : status === 404 || status === 410 ? 'page not found, no archive copy'
         : [401, 402, 403, 429, 451].includes(status) ? 'site refused the fetch, no archive copy'
           : 'fetch failed, no archive copy';
-    throw Object.assign(new ReaderError(reason), partial ? { partial: { ...partial, landed: page?.url } } : {});
+    throw Object.assign(new ReaderError(reason), partial ? { partial } : {});
   }
 
   // Wayback Save Page Now for a link the site refuses (Eugene, 2026-11-30: NYT gift links failed with
@@ -785,7 +786,8 @@ export function createReader(input, options = {}) {
     // Only the eventual bridge fetch takes the light lane. A tab waiting on Chrome mustn't hold up other links.
     return scheduleLink(record, { lane: job => job(), work: async () => {
       const page = await result;
-      return page ?? light(() => closed ? { deferred: true } : fetchLink(record));
+      if (page && !page.teaser) return page;
+      return light(() => closed ? { deferred: true } : fetchLink(record, page));
     } });
   }
 
@@ -989,16 +991,23 @@ export function createReader(input, options = {}) {
     await load();
     switch (input?.action) {
       case 'sites': return { ok: true, sites: prefs.browserSites };
-      case 'poll': return { ok: true, sites: prefs.browserSites, pending: browser.poll() };
+      // Pre-1.0.3 copies claim before checking grants. Leave their toolbar and options working.
+      case 'poll': return { ok: true, sites: prefs.browserSites, pending: [] };
+      case 'poll-profile': {
+        if (!isBrowserProfileId(input.profileId)) throw bad('bad browser profile');
+        return { ok: true, sites: prefs.browserSites, pending: browser.poll(input.profileId) };
+      }
       case 'claim': {
-        const job = typeof input.jobId === 'string' ? browser.claim(input.jobId) : null;
+        const job = typeof input.jobId === 'string' && isBrowserProfileId(input.profileId)
+          ? browser.claim(input.jobId, input.profileId) : null;
         if (!job) throw new ReaderError('browser job unavailable', 409);
         return { ok: true, job, sites: prefs.browserSites };
       }
       case 'fail': {
         const job = claimedBrowserJob(input);
         if (!['no access', 'refused', 'timeout', 'capture failed', 'login or challenge'].includes(input.reason)) throw bad('bad browser failure');
-        browser.finish(job);
+        if (job.teaser || ['no access', 'login or challenge'].includes(input.reason)) browser.retry(job);
+        else browser.finish(job);
         log(`browser job id=${job.recordId} (${input.reason})`);
         return { ok: true };
       }
@@ -1011,12 +1020,22 @@ export function createReader(input, options = {}) {
     try {
       if (!allowedBrowserUrl(input.url, prefs.browserSites)) throw bad('browser page not allowed');
       const { pageUrl, found } = await readPage(input);
-      if (teaserOf(found)) throw new ReaderError('browser page is a teaser', 422);
       claimedBrowserJob(input); // Parsing ran in a worker. Expiry or a settings edit may have won the race.
       if (!allowedBrowserUrl(pageUrl, prefs.browserSites)) throw bad('browser page not allowed');
-      browser.finish(job, { markdown: found.markdown, engine: 'browser', title: found.title, kind: 'article', landed: pageUrl });
+      const page = { markdown: found.markdown, engine: 'browser', title: found.title, kind: 'article', landed: pageUrl };
+      const teaser = teaserOf(found);
+      if (teaser) {
+        browser.retry(job, { ...page, teaser, length: found.length });
+        log(`browser job id=${job.recordId} teaser (${teaser}, ${found.length} chars)`);
+        return { ok: true, teaser: true };
+      }
+      browser.finish(job, page);
     } catch (error) {
-      browser.finish(job);
+      // A duplicate report can finish parsing after another profile has taken the released job.
+      if (browser.claimed(input.jobId, input.claim)) {
+        if (job.teaser) browser.retry(job);
+        else browser.finish(job);
+      }
       throw error;
     }
     return { ok: true };

@@ -87,10 +87,11 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-04 UTC from the newest worklog entries:
-- Fetch through the PC's Chrome (worker pc-fetch, Codex, branch eugene8080/pc-fetch): the phone's Reader domain
-  list opts shared and pasted links into a Chrome capture, with bridge fallback after a failure or deadline.
-  Extension 1.0.2 needs Reload and a permission grant per domain. Awaiting merge, release, bridge restart
-  and an Android share checked in the logged-in desktop profile (TODOS.md).
+- Fetch through the PC's Chrome (worker job-claim, Codex, branch eugene8080/job-claim): extension 1.0.3
+  checks this profile's site grant before claiming. A teaser releases the claim for another profile for
+  the rest of the original 90-second deadline. The bridge tries its usual fetch on expiry and keeps the
+  longest teaser if no full article is available. Awaiting merge, release, bridge restart, Reload in
+  both profiles, and a live Android share check (TODOS.md).
 - Paywalled links (worker paywall-share, Claude, branch eugene8080/paywall-share, not merged): teaser detection from
   schema.org isAccessibleForFree/wordCount (Bloomberg: isAccessibleForFree false + hasPart '.paywall' missing), archive
   first then a partial '[Web|Paywall]' document, POST /api/reader/link wait:true answers ready/partial/failed/pending

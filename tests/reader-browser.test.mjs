@@ -9,6 +9,9 @@ import { ARTICLE_HTML, noEngines, PRIVATE_HOST, serve, tempDir, until } from './
 const ROUTE = '/api/reader/browser-jobs';
 const LINK = 'https://news.example.test/article?gift=example';
 const SETTINGS = '/api/reader/settings';
+const PROFILE = '1'.repeat(32);
+const OTHER_PROFILE = '2'.repeat(32);
+const TEASER = new URL('./fixtures/reader/paywall-jsonld.html', import.meta.url);
 
 async function fixture(t, options = {}) {
   const dir = tempDir(t);
@@ -24,16 +27,17 @@ async function fixture(t, options = {}) {
   const token = new URLSearchParams(new URL(setup).hash.slice(1)).get('key');
   const send = (path, body) => h.call(path, { method: 'POST', body, token });
   const browser = (action, fields) => send(ROUTE, { action, ...fields });
+  const poll = (profileId = PROFILE) => browser('poll-profile', { profileId });
   const enable = async () => {
     await h.post(SETTINGS, { browserSites: ['example.test'] });
-    await browser('poll');
+    await poll();
   };
   const item = async id => (await h.get('/api/reader/list')).data.items.find(item => item.id === id);
-  const claim = async () => {
-    const [jobId] = (await browser('poll')).data.pending;
-    return (await browser('claim', { jobId })).data.job;
+  const claim = async (profileId = PROFILE) => {
+    const [{ id: jobId }] = (await poll(profileId)).data.pending;
+    return (await browser('claim', { jobId, profileId })).data.job;
   };
-  return { ...h, dir, token, fetched, send, browser, enable, item, claim };
+  return { ...h, dir, token, fetched, send, browser, poll, enable, item, claim };
 }
 
 test('domain settings are validated, normalized, private and persisted', async t => {
@@ -56,7 +60,7 @@ test('domain settings are validated, normalized, private and persisted', async t
 
 test('fresh polls route matching shares and phone links, with a single claim and no library access', async t => {
   const h = await fixture(t);
-  assert.equal((await h.post(ROUTE, { action: 'poll' })).status, 401);
+  assert.equal((await h.post(ROUTE, { action: 'poll-profile', profileId: PROFILE })).status, 401);
   assert.equal((await h.post('/api/reader/page', { jobId: 'any' })).status, 401);
   assert.equal((await h.call('/api/reader/list', { token: h.token })).status, 401);
   assert.equal((await h.call('/api/reader/search?q=article', { token: h.token })).status, 401);
@@ -64,12 +68,15 @@ test('fresh polls route matching shares and phone links, with a single claim and
   const first = (await h.send('/api/reader/link', { url: LINK, wait: true })).data;
   assert.deepEqual([first.status, first.reason], ['pending', BROWSER_PENDING]);
   assert.deepEqual(h.fetched, []);
-  const [jobId] = (await h.browser('poll')).data.pending;
-  const competing = await Promise.all([h.browser('claim', { jobId }), h.browser('claim', { jobId })]);
+  const [{ id: jobId, ...pending }] = (await h.poll()).data.pending;
+  assert.deepEqual(pending, { host: 'news.example.test' });
+  assert.deepEqual((await h.browser('poll')).data.pending, [], 'pre-grant-check extensions get no jobs');
+  assert.equal((await h.browser('claim', { jobId })).status, 409);
+  const competing = await Promise.all([PROFILE, OTHER_PROFILE].map(profileId => h.browser('claim', { jobId, profileId })));
   assert.deepEqual(competing.map(reply => reply.status).sort(), [200, 409]);
   const { job } = competing.find(reply => reply.status === 200).data;
   assert.equal(job.url, LINK);
-  assert.deepEqual((await h.browser('poll')).data.pending, []);
+  assert.deepEqual((await h.poll()).data.pending, []);
   const capture = { jobId, claim: job.claim, url: 'https://www.example.test/landing', html: ARTICLE_HTML };
   assert.equal((await h.send('/api/reader/page', { ...capture, claim: 'other' })).status, 409);
   assert.equal((await h.send('/api/reader/page', capture)).status, 200);
@@ -80,7 +87,7 @@ test('fresh polls route matching shares and phone links, with a single claim and
   const phone = (await h.post('/api/reader/add', { url: 'https://example.test/phone' })).data;
   const next = await h.claim();
   assert.match(next.url, /\/phone$/);
-  const failure = { jobId: next.id, claim: next.claim, reason: 'no access' };
+  const failure = { jobId: next.id, claim: next.claim, reason: 'capture failed' };
   assert.equal((await h.post(ROUTE, { action: 'fail', ...failure })).status, 401);
   assert.equal((await h.browser('fail', failure)).status, 200);
   await h.reader.idle();
@@ -94,13 +101,13 @@ test('unlisted and offline links fetch directly while another link waits for Chr
   await h.browser('sites');
   await h.send('/api/reader/link', { url: `${LINK}&case=offline` });
   await h.reader.idle();
-  await h.browser('poll');
+  await h.poll();
   const pending = (await h.send('/api/reader/link', { url: LINK })).data;
   assert.equal(pending.reason, BROWSER_PENDING);
   now = 501;
   const stale = (await h.send('/api/reader/link', { url: `${LINK}&case=stale`, wait: true })).data;
   assert.equal(stale.status, 'ready');
-  await h.browser('poll');
+  await h.poll();
   const other = (await h.send('/api/reader/link', { url: 'https://example.test.other.test/off-list', wait: true })).data;
   assert.equal(other.status, 'ready');
   assert.equal(h.fetched.includes(LINK), false, 'waiting tab did not hold the bridge fetch queue');
@@ -110,7 +117,7 @@ test('unlisted and offline links fetch directly while another link waits for Chr
 });
 
 test('unclaimed and claimed jobs time out, and the fallback still marks a teaser Paywall', async t => {
-  const html = await readFile(new URL('./fixtures/reader/paywall-jsonld.html', import.meta.url), 'utf8');
+  const html = await readFile(TEASER, 'utf8');
   const h = await fixture(t, { browserDeadlineMs: 1500, html });
   await h.enable();
   const first = (await h.send('/api/reader/link', { url: LINK })).data;
@@ -119,23 +126,64 @@ test('unclaimed and claimed jobs time out, and the fallback still marks a teaser
   assert.equal(second.reason, BROWSER_PENDING);
   await until(async () => h.fetched.includes(LINK) && h.fetched.includes(`${LINK}&case=unclaimed`));
   assert.equal((await h.send('/api/reader/page', { jobId: claim.id, claim: claim.claim, url: LINK, html: ARTICLE_HTML })).status, 409);
-  assert.deepEqual((await h.browser('poll')).data.pending, []);
+  assert.deepEqual((await h.poll()).data.pending, []);
   await h.reader.idle();
   for (const id of [first.id, second.id]) assert.equal((await h.item(id)).partial, true);
 });
 
-test('a browser teaser or an unlisted landing page falls back without saving the reported page', async t => {
-  const html = await readFile(new URL('./fixtures/reader/paywall-jsonld.html', import.meta.url), 'utf8');
+test('an unlisted landing page falls back without saving the reported page', async t => {
   const h = await fixture(t);
   await h.enable();
-  for (const [url, markup, status] of [[LINK, html, 422], ['https://other.test/landing', ARTICLE_HTML, 400]]) {
-    const input = `${LINK}&case=${status}`;
-    const result = await h.send('/api/reader/link', { url: input });
-    const job = await h.claim();
-    assert.equal((await h.send('/api/reader/page', { jobId: job.id, claim: job.claim, url, html: markup })).status, status);
-    await h.reader.idle();
-    assert.equal((await h.item(result.data.id)).engine, 'readability');
-  }
+  const result = await h.send('/api/reader/link', { url: LINK });
+  const job = await h.claim();
+  assert.equal((await h.send('/api/reader/page', {
+    jobId: job.id, claim: job.claim, url: 'https://other.test/landing', html: ARTICLE_HTML,
+  })).status, 400);
+  await h.reader.idle();
+  assert.equal((await h.item(result.data.id)).engine, 'readability');
+});
+
+test('at the original deadline the longest browser teaser competes with the bridge fetch', async t => {
+  let now = 0;
+  const html = await readFile(TEASER, 'utf8');
+  const h = await fixture(t, { now: () => now, html });
+  await h.enable();
+  const { id } = (await h.send('/api/reader/link', { url: LINK })).data;
+  const submit = (job, markup) => h.send('/api/reader/page', { jobId: job.id, claim: job.claim, url: LINK, html: markup });
+  const extra = '<p>Passengers said the new timetable is easier to use when the port is busiest.</p>'.repeat(7);
+  const longer = html.replace('</article>', extra + '</article>');
+  const first = await h.claim();
+  assert.deepEqual((await submit(first, longer)).data, { ok: true, teaser: true });
+  assert.deepEqual((await h.poll()).data.pending, []);
+  assert.equal((await h.browser('claim', { jobId: first.id, profileId: PROFILE })).status, 409);
+  now = 30_000;
+  const second = await h.claim(OTHER_PROFILE);
+  assert.equal(second.remainingMs, 60_000);
+  assert.equal((await submit(first, ARTICLE_HTML)).status, 409, 'the released claim cannot overwrite the next attempt');
+  assert.deepEqual((await submit(second, html)).data, { ok: true, teaser: true });
+  assert.deepEqual(h.fetched, []);
+  now = 90_000;
+  await h.poll();
+  await h.reader.idle();
+  const saved = await h.item(id);
+  assert.equal(saved.partial, true);
+  assert.equal(saved.engine, 'browser');
+  assert.ok(h.fetched.includes(LINK));
+});
+
+test('a full bridge fetch wins over a retained browser teaser at expiry', async t => {
+  let now = 0;
+  const h = await fixture(t, { now: () => now });
+  await h.enable();
+  const { id } = (await h.send('/api/reader/link', { url: LINK })).data;
+  const job = await h.claim();
+  const html = await readFile(TEASER, 'utf8');
+  assert.equal((await h.send('/api/reader/page', { jobId: job.id, claim: job.claim, url: LINK, html })).data.teaser, true);
+  now = 90_000;
+  await h.poll();
+  await h.reader.idle();
+  assert.equal((await h.item(id)).engine, 'readability');
+  assert.equal((await h.item(id)).status, 'ready');
 });
 
 test('rotating the setup key invalidates its claim and falls back to the bridge', async t => {
@@ -145,7 +193,7 @@ test('rotating the setup key invalidates its claim and falls back to the bridge'
   const job = await h.claim();
   const rotated = (await h.post('/api/reader/bookmarklet', { origin: `https://${PRIVATE_HOST}:8443` })).data;
   const token = new URLSearchParams(new URL(rotated.setup).hash.slice(1)).get('key');
-  assert.equal((await h.browser('poll')).status, 401);
+  assert.equal((await h.poll()).status, 401);
   assert.equal((await h.call(ROUTE, { method: 'POST', token,
     body: { action: 'fail', jobId: job.id, claim: job.claim, reason: 'timeout' } })).status, 409);
   await h.reader.idle();

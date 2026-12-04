@@ -6,6 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -60,6 +61,7 @@ test('the manifest: Manifest V3, host access only on request, files present, a v
 test('options lists configured domains and asks for each grant only on a click', async () => {
   const { document } = parseHTML(readFileSync(new URL('options.html', EXT), 'utf8'));
   const fake = fakeChrome();
+  fake.log.grants.add('https://*.example.org/*');
   await runOptions({ document, chrome: fake.chrome, fetch: async (_url, init) => {
     assert.deepEqual(JSON.parse(init.body), { action: 'sites' });
     return answer(200, { ok: true, sites: ['example.test', 'example.org'] })();
@@ -67,17 +69,21 @@ test('options lists configured domains and asks for each grant only on a click',
   await new Promise(resolve => setImmediate(resolve));
   const buttons = [...document.querySelectorAll('#browser-domains button')];
   assert.equal(buttons.length, 2);
+  assert.equal(document.querySelector('[data-t="browserProfileHint"]').textContent, en.browserProfileHint);
+  assert.equal(buttons[0].textContent, en.browserAllow);
+  assert.equal(buttons[1].textContent, en.browserAllowed);
+  assert.equal(buttons[1].disabled, true);
   assert.deepEqual(fake.log.requested, []);
   buttons[0].dispatchEvent(new document.defaultView.Event('click'));
   assert.deepEqual(fake.log.requested, [['https://*.example.test/*']]);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(buttons[0].textContent, en.browserAllowed);
   assert.equal(buttons[0].disabled, true);
-  assert.equal(buttons[1].disabled, false);
 });
 
-function browserFake({ url = PAGE, tabUrl = url, grant = true, stuck = false, challenge = false, fails = false } = {}) {
-  const fake = fakeChrome();
+function browserFake({ url = PAGE, tabUrl = url, grant = true, stuck = false, challenge = false, fails = false,
+  setup, request, html = ARTICLE_HTML } = {}) {
+  const fake = fakeChrome({ setup });
   const calls = [];
   const tabs = [];
   const rules = new Map();
@@ -102,8 +108,8 @@ function browserFake({ url = PAGE, tabUrl = url, grant = true, stuck = false, ch
   };
   fake.chrome.scripting.executeScript = async ({ func, args }) => {
     if (fails) throw new Error('capture failed');
-    const html = challenge ? ARTICLE_HTML.replace(/<title>.*?<\/title>/i, '<title>Just a moment...</title>') : ARTICLE_HTML;
-    const { document } = parseHTML(html);
+    const markup = challenge ? html.replace(/<title>.*?<\/title>/i, '<title>Just a moment...</title>') : html;
+    const { document } = parseHTML(markup);
     return [{ result: vm.runInNewContext(`(${func})(${JSON.stringify(args[0])}, ${JSON.stringify(args[1])}, ${JSON.stringify(args[2])})`,
       { document, location: { href: tabUrl }, Blob, URL }) }];
   };
@@ -113,11 +119,14 @@ function browserFake({ url = PAGE, tabUrl = url, grant = true, stuck = false, ch
     if (stuck) timer = setTimeout(() => controller.abort(new Error('expired')), 25);
     return controller.signal;
   }, fetch: async (address, init) => {
-    assert.equal(init.headers.authorization, `Bearer ${KEY}`);
+    assert.equal(init.headers.authorization, `Bearer ${setup?.key ?? KEY}`);
     const path = new URL(address).pathname;
     const data = JSON.parse(init.body);
     calls.push([path, data]);
-    if (data.action === 'poll') return answer(200, { ok: true, pending: ['job'], sites: ['example.test'] })();
+    if (request) return request(path, data);
+    if (data.action === 'poll-profile') return answer(200, {
+      ok: true, pending: [{ id: 'job', host: 'news.example.test' }], sites: ['example.test'],
+    })();
     if (data.action === 'claim') return answer(200, { ok: true, job: { id: 'job', claim: 'claim', url, remainingMs: 90_000 }, sites: ['example.test'] })();
     return answer(200, { ok: true })();
   } });
@@ -128,7 +137,7 @@ test('poller opens one inactive tab, captures, closes and sends with its claim',
   const fake = browserFake();
   await fake.run();
   assert.deepEqual(fake.tabs, [['create', { active: false, url: 'about:blank' }], ['update', 27, { url: PAGE }], ['close', 27]]);
-  assert.deepEqual(fake.calls.map(([path, data]) => [path, data.action]), [[BROWSER_ROUTE, 'poll'], [BROWSER_ROUTE, 'claim'], ['/api/reader/page', undefined]]);
+  assert.deepEqual(fake.calls.map(([path, data]) => [path, data.action]), [[BROWSER_ROUTE, 'poll-profile'], [BROWSER_ROUTE, 'claim'], ['/api/reader/page', undefined]]);
   const sent = fake.calls.at(-1)[1];
   assert.deepEqual([sent.jobId, sent.claim, sent.url], ['job', 'claim', PAGE]);
   assert.match(sent.html, /Tidal Gardens/);
@@ -147,15 +156,68 @@ test('poller reports capture failure, challenge, redirect and timeout, closing e
   }
 });
 
-test('poller refuses unlisted, non-HTTPS and ungranted jobs before opening a tab', async () => {
-  for (const [opts, reason] of [[{ url: 'https://example.test.other.test/' }, 'refused'],
-    [{ url: 'http://example.test/' }, 'refused'], [{ grant: false }, 'no access']]) {
+test('poller refuses changed claim URLs that are unlisted or non-HTTPS before opening a tab', async () => {
+  for (const opts of [{ url: 'https://example.test.other.test/' }, { url: 'http://example.test/' }]) {
     const fake = browserFake(opts);
     await fake.run();
     assert.deepEqual(fake.tabs, []);
-    assert.equal(fake.calls.at(-1)[1].reason, reason);
+    assert.equal(fake.calls.at(-1)[1].reason, 'no access');
   }
 });
+
+test('only the granted Chrome profile claims a job on a shared bridge', async t => {
+  const { copy, share, reader, items } = await browserProfiles(t);
+  const allowed = copy();
+  const ungranted = copy({ grant: false });
+  await allowed.run();
+  await share();
+  await ungranted.run();
+  assert.deepEqual(ungranted.calls.map(([, data]) => data.action), ['poll-profile']);
+  assert.deepEqual(ungranted.tabs, []);
+  await allowed.run();
+  await reader.idle();
+  assert.equal(allowed.calls.filter(([, data]) => data.action === 'claim').length, 1);
+  assert.equal((await items())[0].engine, 'browser');
+});
+
+test('a teaser releases the job and a full capture from another Chrome profile wins', async t => {
+  const { copy, share, reader, items } = await browserProfiles(t);
+  const teaser = copy({ html: await readFile(new URL('./fixtures/reader/paywall-jsonld.html', import.meta.url), 'utf8') });
+  const full = copy();
+  await teaser.run();
+  await share();
+  await teaser.run();
+  assert.equal(teaser.calls.at(-1)[0], '/api/reader/page');
+  assert.equal((await items())[0].status, 'converting');
+  await teaser.run();
+  assert.equal(teaser.calls.filter(([, data]) => data.action === 'claim').length, 1);
+  assert.equal(new Set(teaser.calls.map(([, data]) => data.profileId).filter(Boolean)).size, 1);
+  await full.run();
+  await reader.idle();
+  assert.notEqual(full.calls[0][1].profileId, teaser.calls[0][1].profileId);
+  const [saved] = await items();
+  assert.equal(saved.status, 'ready');
+  assert.equal(saved.engine, 'browser');
+  assert.match(saved.title, /Tidal Gardens/);
+});
+
+async function browserProfiles(t) {
+  const fetched = [];
+  const h = await serve(t, { readerOptions: { dir: tempDir(t), engines: noEngines,
+    checkPublic: async () => {}, fetch: async url => { fetched.push(url); throw new Error('unexpected fallback'); },
+  } });
+  t.after(() => assert.deepEqual(fetched, []));
+  await h.post('/api/reader/settings', { browserSites: ['example.test'] });
+  const { setup: code } = (await h.get(`/api/reader/bookmarklet?origin=${ORIGIN}`)).data;
+  const key = new URLSearchParams(new URL(code).hash.slice(1)).get('key');
+  const send = (path, body) => h.call(path, { method: 'POST', body, token: key });
+  const request = async (path, body) => {
+    const { status, data } = await send(path, body);
+    return answer(status, data)();
+  };
+  return { reader: h.reader, copy: opts => browserFake({ setup: { origin: ORIGIN, key }, request, ...opts }),
+    share: () => send('/api/reader/link', { url: PAGE }), items: async () => (await h.get('/api/reader/list')).data.items };
+}
 
 test('poller registers a 30-second Chrome alarm and ignores other alarms', async () => {
   let alarmListener;
