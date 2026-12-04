@@ -16,6 +16,13 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC notify-without-sn merged (Codex, 7d1b208; clean merge). Review: sound (option off = unchanged; on = one
+pseudo-recipient for polls without a valid SN, counted in 'every recipient acknowledged'; an unbound SN still gets
+nothing; the log adds x-evenhub-* header NAMES and a numeric plugin version, never values). Bridge-only change: no
+beta. `npm test` on main: 990 tests, 988 passed, 0 failed, 2 skipped. "notifyWithoutSn": true added to the widget
+block of Eugene's bridge/config.local.json (gitignored; other keys unchanged). Not live until a bridge restart
+(asked Eugene). NOT done: the restart; a notification on his glasses.
+
 2026-12-04 UTC HUD Desk Personal worker `eugene8080/notify-without-sn` (task task_c999a9f9ab7a, Codex):
 `/api/widget` and `/api/notify` log sorted lowercase EvenHub header names, the numeric plugin version when
 present, and the length of a rejected serial header. Serial parsing trims surrounding whitespace and keeps
