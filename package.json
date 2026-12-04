@@ -11,6 +11,7 @@
   "scripts": {
     "start": "node scripts/start.mjs",
     "bridge:restart": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/restart-bridge.ps1",
+    "bridge:update": "node scripts/update-bridge.mjs",
     "pair": "node scripts/pair.mjs",
     "doctor": "node scripts/doctor.mjs",
     "mail:connect": "node scripts/mail-auth.mjs",

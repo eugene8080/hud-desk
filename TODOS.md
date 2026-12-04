@@ -8,6 +8,11 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
+- [ ] **Self-host bridge updates (2026-12-04 UTC).** Worker bridge-update added the 1.0.175
+  bridge stamp, a phone Settings notice, the updater and the beta release guard. After merge and beta upload,
+  check the notice against an older bridge, then confirm it clears after updating a self-host clone.
+  The Windows scheduled-task and macOS LaunchAgent update flows have fake-runner coverage and await live checks.
+
 - [ ] **Slow cold start (Eugene, 2026-12-04: 'the startup screen is on for very long').** Cold bridge calls on
   the serial startup path: threads ~1 s, capabilities 1.4-5.7 s (AI engine probe), Email home 2.3-2.6 s.
   Worker startup-speed (Cursor, task_949704972739), merged 2026-12-04, beta 1.0.174: app overlaps capabilities with health,

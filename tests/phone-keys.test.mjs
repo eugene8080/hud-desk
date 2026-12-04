@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
+import { BRIDGE_VERSION } from '../bridge/version.mjs';
 
 const { parseHTML } = createRequire(import.meta.url)('linkedom');
 const { exports: i18n } = loadI18n();
@@ -18,6 +19,16 @@ const transpile = name => ts.transpileModule(readFileSync(new URL(`../app/src/${
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 const load = (name, context) => { const exports = {}; vm.runInNewContext(transpile(name), { exports, ...context }); return exports; };
+
+const { LATEST_BRIDGE_VERSION, compareBridgeVersions, bridgeUpdateAvailable } = load('bridge-version.ts', {});
+
+test('the phone and bridge use the same version and compare each component numerically', () => {
+  assert.equal(LATEST_BRIDGE_VERSION, BRIDGE_VERSION);
+  assert.ok(compareBridgeVersions('1.0.99', '1.0.100') < 0);
+  assert.ok(compareBridgeVersions('1.10.0', '1.2.999') > 0);
+  assert.ok(compareBridgeVersions('2.0.0', '1.99.99') > 0);
+  assert.equal(compareBridgeVersions('1.0.100', '1.0.100'), 0);
+});
 
 // The phone page's modules, each with its own imports (as tests/reader-card.test.mjs loads them).
 function phoneModule(document) {
@@ -72,6 +83,34 @@ function page() {
   const shown = id => !document.getElementById(id).hidden;
   return { document, phone, glasses, click, shown };
 }
+
+test('the Settings connection card shows the update notice only for an older connected bridge', () => {
+  const p = page();
+  const notice = p.document.querySelector('#conn-card #glasses-device-status + #bridge-update-notice');
+  assert.ok(notice.hidden, 'hidden at startup in Demo');
+  p.phone.setBridgeUpdate(true);
+  assert.ok(notice.hidden, 'Demo also masks a stale notice');
+
+  const connect = (capabilities, state = 'connected') => {
+    p.phone.connection({ state: 'connecting' });
+    p.phone.setBridgeUpdate(bridgeUpdateAvailable(capabilities, state === 'demo'));
+    p.phone.connection({ state, ms: 1 });
+  };
+  connect({});
+  assert.ok(!notice.hidden, 'missing version');
+  connect({ bridgeVersion: '1.0.99' });
+  assert.ok(!notice.hidden, 'older version');
+  connect({ bridgeVersion: LATEST_BRIDGE_VERSION });
+  assert.ok(notice.hidden, 'equal version');
+  connect({ bridgeVersion: '2.0.0' });
+  assert.ok(notice.hidden, 'newer version');
+  connect(null);
+  assert.ok(notice.hidden, 'capabilities unavailable');
+  assert.equal(bridgeUpdateAvailable({}, true), false);
+  connect({}, 'demo');
+  assert.ok(notice.hidden, 'Demo mode');
+  for (const lang of i18n.LANGS) assert.match(i18n.dictionaryFor(lang).bridgeUpdateAvailable, /npm run bridge:update/);
+});
 
 test('the phone stays on Settings while the glasses change module; a module page follows them; a draft brings it back', () => {
   const p = page();

@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC self-host bridge updates (worker eugene8080/bridge-update): capabilities now reports
+bridge version 1.0.175. Phone Settings shows a localized update notice for an older bridge, including
+one that omits the version. `npm run bridge:update` fetches and fast-forwards a clean tracking branch,
+installs changed dependencies, rebuilds an existing browser app when its files changed, restarts the
+platform service and checks loopback health. Dry run prints the plan. The beta uploader checks the
+bridge stamp against the release version when bridge files changed. Windows and macOS self-host
+guides cover first-time updates from clones that predate the command. NOT done: real fetch or restart,
+local config edit, app manifest bump or Even Hub upload (reserved for the coordinator). Live phone
+and platform startup checks remain open. TypeScript and the app build passed. The final npm test run
+reported 1010 tests (1007 passed, 3 skipped, 0 failed). The preceding run failed the existing
+AI key-files capability assertion once; it passed on its own and on the final full run.
+
 2026-12-04 UTC bridge RESTARTED for beta 1.0.174 (Eugene: 'restart bridge'). npm run bridge:restart: new supervisor, server and whisper
 processes; healthz 200 after 1.6 s. Checked through the tailnet origin: /api/widget and /api/widget/key answer 404
 and capabilities has no widget field (widget.enabled false is live: HUD Desk Personal is off on the bridge);

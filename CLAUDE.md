@@ -84,6 +84,8 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-04 UTC from the newest worklog entries:
+- Self-host updates (worker bridge-update): bridge stamp 1.0.175, phone Settings notice and
+  `npm run bridge:update` for Windows and macOS. Awaiting merge, beta upload and a live self-host check.
 - Cold start (eugene8080/startup-speed): app overlaps capabilities with health, threads only for Coding
   start, diagOk h/t/c/d; bridge capabilities concurrent + AI engine SWR warmed at listen. Needs bridge
   restart + G2 check. Email-as-start mail/threads cache is a follow-up (TODOS Open work).

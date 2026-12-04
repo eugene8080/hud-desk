@@ -1,6 +1,6 @@
 # Self-host HUD Desk
 
-Updated: 2026-12-02
+Updated: 2026-12-04
 
 The Node bridge and your agents run on your PC. The HUD Desk app runs inside
 Even Realities on your phone and displays sessions on your G2. Tailscale Serve
@@ -42,6 +42,39 @@ when you sign in to Windows.
 The pairing code grants access to your bridge. Keep it private. To show it
 again, run `npm run pair` in the clone. Your PC must be awake and signed in
 when you use HUD Desk.
+
+## Update the bridge
+
+On the phone, **Settings** shows an update notice below the glasses status
+when the connected bridge is older than the one the app knows about. An older
+bridge that does not send its version also shows the notice. Open PowerShell
+in the HUD Desk folder on the PC and run:
+
+```powershell
+npm run bridge:update
+```
+
+The updater fetches the branch's upstream, fast-forwards the checkout,
+installs dependencies when their package files changed, and rebuilds any
+existing browser app when its source changed. It restarts this checkout's
+scheduled task and checks the local `/healthz` endpoint. If the checkout is
+already up to date, the updater stops before the restart.
+
+Run `npm run bridge:update -- --dry-run` to preview the steps without fetching
+or changing anything. The updater refuses tracked local edits, a detached HEAD,
+a branch with no upstream, or a branch that cannot fast-forward. These checks
+keep Git from merging over your work or choosing a branch for you. Your local
+settings and pairing credentials stay in place.
+
+If npm says `Missing script: "bridge:update"`, your checkout predates the
+command. For this first update, confirm `git status --short --untracked-files=no`
+is empty and that you are on your tracking branch. Run `git fetch`, then
+`git merge --ff-only --no-overwrite-ignore --no-autostash '@{u}'`. Stop if either
+command fails. Run `npm install --omit=dev --no-save`. If you already use the
+browser app from `app/dist`, also run `npm --prefix app install --no-save` and
+`npm --prefix app run build`. Finish with `npm run bridge:restart`, which checks
+health. These same install, build and restart steps can finish an update whose
+Git step succeeded before a later step failed.
 
 ## Optional modules
 
