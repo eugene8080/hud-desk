@@ -101,10 +101,10 @@ Updated 2026-12-04 UTC from the newest worklog entries:
   the rest of the original 90-second deadline. The bridge tries its usual fetch on expiry and keeps the
   longest teaser if no full article is available. Awaiting merge, release, bridge restart, Reload in
   both profiles, and a live Android share check (TODOS.md).
-- Reliable test suite (worker flaky-tests, Claude, branch eugene8080/flaky-tests, not merged): load-only failures
+- Reliable test suite (worker flaky-tests, Claude, merged 2026-12-04, beta 1.0.187): load-only failures
   fixed by ordering checks (held fakes, an injected supervisor clock); two bridge fixes (an early 413 reaches the
   client: bridge/server.mjs respond(); a scan asked for during a scan gets one more pass: bridge/reader.mjs). Full
-  runs before -> after: 10/14 failed -> 0/20. Needs: merge, BRIDGE_VERSION at release, bridge restart (TODOS.md).
+  runs before -> after: 10/14 failed -> 0/20. Bridge 1.0.187 restarted 2026-12-04 (TODOS.md).
 - Paywalled links (worker paywall-share, Claude, branch eugene8080/paywall-share, not merged): teaser detection from
   schema.org isAccessibleForFree/wordCount (Bloomberg: isAccessibleForFree false + hasPart '.paywall' missing), archive
   first then a partial '[Web|Paywall]' document, POST /api/reader/link wait:true answers ready/partial/failed/pending
@@ -141,7 +141,7 @@ Updated 2026-12-04 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
-  1.0.186. When Even Hub
+  1.0.187. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

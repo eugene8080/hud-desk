@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC beta 1.0.187: worker flaky-tests merged (e118b45; aa85dab, Claude). Review: the ai-chat 38 ms failure was a test race (the
+test settled its fake provider before the bridge called it), not a product race; two product races fixed: raw() no
+longer destroys the socket past its limit and respond() writes an early answer (413, 401) in full with Connection:
+close, then discards the rest of the body (64 MB / 10 s caps) before closing; scan() runs one more pass for a request
+made during a scan. Tests use held fakes, an injected supervisor clock and event order instead of stopwatch bounds.
+Merge housekeeping: a duplicate TODOS item and a stale pc-fetch bullet in CLAUDE.md from the branch's base removed.
+Bridge changed: BRIDGE_VERSION and LATEST_BRIDGE_VERSION 1.0.187. Checks on merged main: tsc clean, npm test 1101 (1099
+pass, 2 skipped, 0 fail) on the first full run, app build ok; after the release edits again 1099 pass, 0 fail.
+Uploaded and promoted (1.0.187 beta); bridge restarted, bridgeVersion 1.0.187.
+
 2026-12-04 UTC worker flaky-tests (Claude Opus 5.5, task_2e0fcf980655, branch eugene8080/flaky-tests): the test suite made
 reliable under load; two product races fixed in bridge/ (BRIDGE_VERSION bump at release, left to the coordinator).
 Method: soak.mjs (scratch, not committed) ran the whole suite from snapshots of HEAD 00381a3 (before) and of the fixed

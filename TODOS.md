@@ -8,13 +8,12 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
-- [ ] **Reliable test suite (2026-12-04).** Worker flaky-tests (Claude, task_2e0fcf980655, branch
+- [x] **Reliable test suite (2026-12-04).** Worker flaky-tests (Claude, task_2e0fcf980655, branch
   eugene8080/flaky-tests): the tests that failed only in loaded full runs now check orders of events with held fakes or
   an injected clock, not elapsed time; two product races fixed in bridge/ (an early 413 now reaches the client:
   bridge/server.mjs respond(); a folder scan asked for during a scan gets one more pass: bridge/reader.mjs scan()).
   Full runs before -> after: 10 of 14 failed -> 0 of 20 (docs/worklog.md 2026-12-04 'worker flaky-tests' has the
-  per-test causes and rates). Then: merge, BRIDGE_VERSION and LATEST_BRIDGE_VERSION at release (bridge/ changed),
-  bridge restart (his approval). Watch: reader-files / reader-page 'as whole files', the Hermes threshold and the
+  per-test causes and rates). Merged 2026-12-04, beta 1.0.187 (bridge 1.0.187, restarted). Watch: reader-files / reader-page 'as whole files', the Hermes threshold and the
   setup-macos EPERM were not seen in the 14 runs before; if one comes back, its output goes into this item.
   Rule for new tests: assert the order of events (hold the slow fake, then check what answered), never a stopwatch
   bound, unless the test is a stated performance budget.
