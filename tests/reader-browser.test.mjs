@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { BROWSER_PENDING } from '../extension/lib/send-core.js';
 import { allowedBrowserUrl, browserSites } from '../extension/lib/browser-sites.js';
-import { ARTICLE_HTML, noEngines, PRIVATE_HOST, serve, tempDir, until } from './reader-helpers.mjs';
+import { ARTICLE_HTML, ARTICLE_INTRO, ARTICLE_VARIANTS_HTML, noEngines, PRIVATE_HOST, serve, tempDir, until } from './reader-helpers.mjs';
 
 const ROUTE = '/api/reader/browser-jobs';
 const LINK = 'https://news.example.test/article?gift=example';
@@ -65,7 +65,7 @@ test('fresh polls route matching shares and phone links, with a single claim and
   assert.equal((await h.call('/api/reader/list', { token: h.token })).status, 401);
   assert.equal((await h.call('/api/reader/search?q=article', { token: h.token })).status, 401);
   await h.enable();
-  const first = (await h.send('/api/reader/link', { url: LINK, wait: true })).data;
+  const first = (await h.send('/api/reader/link', { url: LINK, title: 'Shared coastal story', wait: true })).data;
   assert.deepEqual([first.status, first.reason], ['pending', BROWSER_PENDING]);
   assert.deepEqual(h.fetched, []);
   const [{ id: jobId, ...pending }] = (await h.poll()).data.pending;
@@ -77,12 +77,15 @@ test('fresh polls route matching shares and phone links, with a single claim and
   const { job } = competing.find(reply => reply.status === 200).data;
   assert.equal(job.url, LINK);
   assert.deepEqual((await h.poll()).data.pending, []);
-  const capture = { jobId, claim: job.claim, url: 'https://www.example.test/landing', html: ARTICLE_HTML };
+  const capture = { jobId, claim: job.claim, url: 'https://www.example.test/landing', title: 'Search headline', html: ARTICLE_VARIANTS_HTML };
   assert.equal((await h.send('/api/reader/page', { ...capture, claim: 'other' })).status, 409);
   assert.equal((await h.send('/api/reader/page', capture)).status, 200);
   assert.equal((await h.send('/api/reader/page', capture)).status, 409, 'a second report cannot write another document');
   await h.reader.idle();
-  assert.equal((await h.item(first.id)).engine, 'browser');
+  const item = await h.item(first.id);
+  assert.deepEqual([item.engine, item.title], ['browser', 'Tidal Gardens of the North Coast']);
+  const { text } = (await h.call(`/api/reader/doc?id=${item.id}`)).data;
+  assert.equal(text.split(ARTICLE_INTRO).length - 1, 2, 'one intro and the distant repetition');
   assert.deepEqual(h.fetched, []);
   const phone = (await h.post('/api/reader/add', { url: 'https://example.test/phone' })).data;
   const next = await h.claim();
@@ -151,12 +154,15 @@ test('Chrome diagnostic reports accept only known codes and numeric post statuse
   const h = await fixture(t, { log: line => logs.push(line) });
   await h.enable();
   const codes = ['no-host-access', 'login-or-challenge', 'navigation-blocked', 'navigation-failed',
-    'load-timeout', 'rule-failed', 'script-failed', 'page-too-large', 'post-failed'];
+    'navigation-failed:error-page', 'navigation-failed:open-tab', 'navigation-failed:start-navigation',
+    'navigation-failed:read-tab', 'navigation-failed:url-unavailable', 'load-timeout',
+    'load-timeout:status-loading', 'load-timeout:status-complete', 'rule-failed', 'script-failed', 'page-too-large', 'post-failed'];
   for (const [i, reason] of codes.entries()) {
     const result = await h.send('/api/reader/link', { url: `https://example.test/diagnostics/${i}` });
     const job = await h.claim();
     const failure = { jobId: job.id, claim: job.claim };
     assert.equal((await h.browser('fail', { ...failure, reason: LINK })).status, 400);
+    assert.equal((await h.browser('fail', { ...failure, reason: `navigation-failed:${LINK}` })).status, 400);
     assert.equal((await h.browser('fail', { ...failure, reason, status: '503' })).status, 400);
     assert.equal((await h.browser('fail', { ...failure, reason, status: 999 })).status, 400);
     const status = reason === 'post-failed' ? 503 : undefined;

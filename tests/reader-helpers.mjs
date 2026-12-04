@@ -14,6 +14,12 @@ export const TOKEN = 'reader-fixture-token';
 export const PRIVATE_HOST = 'device.example.test';
 export const STUB = fileURLToPath(new URL('./fixtures/reader/stub-engine.mjs', import.meta.url));
 export const ARTICLE_HTML = readFileSync(new URL('./fixtures/reader/article.html', import.meta.url), 'utf8');
+export const ARTICLE_INTRO = 'Volunteers are opening the gates for a winter garden tour.';
+export const ARTICLE_VARIANTS_HTML = ARTICLE_HTML.replace(/<title>.*?<\/title>/, '<title>Search headline</title>')
+  .replace('content="Tidal Gardens of the North Coast"', 'content="Social headline"')
+  .replace('</head>', '<script type="application/ld+json">{"@context":"https://schema.org","@type":"NewsArticle","headline":"Search headline"}</script></head>')
+  .replace('</h1>', `</h1>${`<p>${ARTICLE_INTRO}</p>`.repeat(3)}<p>The walk starts at the harbour.</p><p>${ARTICLE_INTRO}</p>`)
+  .replace('</article>', `<p>${ARTICLE_INTRO}</p></article>`);
 
 // Wait for each test's Reader and server to close before removing their files.
 const fixtureRoot = mkdtempSync(join(tmpdir(), 'hud-reader-suite-'));

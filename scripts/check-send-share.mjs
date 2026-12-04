@@ -22,6 +22,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createBridge } from '../bridge/server.mjs';
+import { copyPage, MAX_PAGE_HTML_BYTES, PAGE_DROP } from '../extension/lib/send-core.js';
 
 const CHROME = process.argv[2] ?? [
   join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Google', 'Chrome', 'Application', 'chrome.exe'),
@@ -102,13 +103,14 @@ function connect(url) {
   const socket = new WebSocket(url);
   let next = 0;
   const pending = new Map();
+  const events = new Map();
   socket.onmessage = event => {
     const message = JSON.parse(event.data);
     if (message.id && pending.has(message.id)) {
       const { resolve, reject } = pending.get(message.id);
       pending.delete(message.id);
       if (message.error) reject(new Error(message.error.message)); else resolve(message.result);
-    }
+    } else events.get(message.method)?.(message.params);
   };
   const ready = new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
   const send = async (method, params = {}) => {
@@ -117,7 +119,7 @@ function connect(url) {
     socket.send(JSON.stringify({ id, method, params }));
     return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
   };
-  return { send, close: () => socket.close() };
+  return { send, on: (method, listener) => events.set(method, listener), close: () => socket.close() };
 }
 const evaluate = async (page, expression) => (await page.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })).result?.value;
 async function until(page, expression, timeoutMs = 10_000) {
@@ -164,6 +166,32 @@ try {
   check('the shared link left the address bar', (await evaluate(page, 'location.href')) === `${origin}/share/receive`);
   const items = (await bridge.reader.routes['GET /api/reader/list'](new URLSearchParams({ page: '0' }))).items;
   check('the bridge has the link with the shared title', items.some(item => item.source === 'link' && item.title === 'The harbour reopens'));
+
+  // DevTools serves both HTTPS documents locally before they reach the network.
+  const fixture = 'https://news.example.test/capture-smoke/';
+  const end = fixture + 'article';
+  page.on('Fetch.requestPaused', ({ requestId, request }) => {
+    if (request.url === fixture + 'slow-image') return; // Withhold the image until Chrome closes.
+    const html = request.url === end
+      ? `<article><h1>Harbour opens</h1><p>${'The first ferry departed at dawn. '.repeat(20)}</p></article><img src="slow-image">`
+      : '<main>Preparing the article</main>';
+    void page.send('Fetch.fulfillRequest', { requestId, responseCode: 200,
+      responseHeaders: [{ name: 'Content-Type', value: 'text/html; charset=utf-8' }],
+      body: Buffer.from(`<!doctype html><title>Smoke fixture</title>${html}`).toString('base64'),
+    }).catch(() => {});
+  });
+  await page.send('Fetch.enable', { patterns: [{ urlPattern: fixture + '*' }] });
+  await page.send('Page.navigate', { url: fixture });
+  const start = await until(page, `location.href === ${JSON.stringify(fixture)} && document.readyState === 'complete'`);
+  check('the first fixture document completed', start);
+  if (start) {
+    await evaluate(page, `setTimeout(() => location.replace(${JSON.stringify(end)}), 50)`);
+    const interactive = await until(page, `location.href === ${JSON.stringify(end)} && document.readyState === 'interactive'`);
+    const captured = interactive && await evaluate(page,
+      `(${copyPage})(...${JSON.stringify([MAX_PAGE_HTML_BYTES, PAGE_DROP, ['example.test']])})`);
+    check('the second document is copied while its image is still loading',
+      captured?.url === end && captured.html.includes('The first ferry departed at dawn.'));
+  }
   page.close();
   await chrome.stop();
   chrome = null;

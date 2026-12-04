@@ -8,6 +8,7 @@ export const BROWSER_FAILURE_STORE = 'hudDeskLastBrowserFailure';
 const CAPTURE_MS = 23_000;
 const PROFILE_STORE = 'hudDeskBrowserProfile';
 const SETTLE_MS = 1200;
+const RETRY_MS = 250;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // Only these two rules exist in this extension. They apply to the fetch tab's top-level network requests.
@@ -27,28 +28,6 @@ function navigationRules(tabId, sites, rules) {
   ];
 }
 
-function untilLoaded(chrome, tabId, signal) {
-  return new Promise((resolve, reject) => {
-    function finish(error) {
-      chrome.tabs.onUpdated.removeListener(updated);
-      chrome.tabs.onRemoved.removeListener(removed);
-      signal.removeEventListener('abort', aborted);
-      if (error) reject(error); else resolve();
-    }
-    function updated(id, changes) { if (id === tabId && changes.status === 'complete') finish(); }
-    function removed(id) { if (id === tabId) finish(new Error('tab closed')); }
-    function aborted() { finish(signal.reason); }
-    chrome.tabs.onUpdated.addListener(updated);
-    chrome.tabs.onRemoved.addListener(removed);
-    signal.addEventListener('abort', aborted, { once: true });
-    if (signal.aborted) aborted();
-    // Completion may have been delivered before chrome.tabs.update resolved.
-    else chrome.tabs.get(tabId).then(tab => {
-      if (tab.status === 'complete' && tab.url !== 'about:blank' && !tab.pendingUrl) finish();
-    }, finish);
-  });
-}
-
 async function hasSiteAccess(chrome, url, sites) {
   const grants = await Promise.all(sites.filter(site => allowedBrowserUrl(url, [site]))
     .map(site => chrome.permissions.contains({ origins: [sitePattern(site)] }).catch(() => false)));
@@ -61,6 +40,8 @@ async function capture(chrome, url, sites, signal, delay) {
   let tabId;
   let ruleIds;
   let abort;
+  let step = 'open-tab';
+  let timeoutCode = 'load-timeout';
   const expired = new Promise((_, reject) => {
     abort = () => reject(signal.reason);
     signal.addEventListener('abort', abort, { once: true });
@@ -81,37 +62,38 @@ async function capture(chrome, url, sites, signal, delay) {
       return { error: signal.aborted ? 'load-timeout' : 'rule-failed' };
     }
     if (signal.aborted) return { error: 'load-timeout' };
+    step = 'start-navigation';
     await within(chrome.tabs.update(tabId, { url }));
-    await within(untilLoaded(chrome, tabId, signal));
+    // Give the initial document time to populate and short redirects time to start.
+    // The DOM itself decides when to copy, even if Chrome is still loading resources.
+    step = 'read-tab';
+    let tab = await within(chrome.tabs.get(tabId));
+    const noteStatus = () => {
+      timeoutCode = tab.status === 'loading' ? 'load-timeout:status-loading'
+        : tab.status === 'complete' ? 'load-timeout:status-complete' : 'load-timeout';
+    };
+    noteStatus();
+    if (tab.url?.startsWith('chrome-error:')) return { error: 'navigation-failed:error-page' };
     await within(delay(SETTLE_MS));
-    const tab = await within(chrome.tabs.get(tabId));
-    if (tab.status !== 'complete') return { error: 'navigation-failed' };
-    if (!tab.url || tab.url.startsWith('chrome-error:')) {
-      // Chrome can withhold the tab URL after a blocked navigation or a grant removal.
-      const hasOriginalGrant = await within(hasSiteAccess(chrome, url, sites));
-      return { error: hasOriginalGrant ? 'navigation-failed' : 'no-host-access' };
-    }
-    if (!allowedBrowserUrl(tab.url, sites)) return { error: 'navigation-blocked' };
-    if (!await within(hasSiteAccess(chrome, tab.url, sites))) return { error: 'no-host-access' };
-    try {
-      const [shot] = await within(chrome.scripting.executeScript({ target: { tabId }, func: copyPage,
-        args: [MAX_PAGE_HTML_BYTES, PAGE_DROP, sites] }));
-      if (typeof shot?.result?.html === 'string') return shot.result;
-      switch (shot?.result?.error) {
-        case 'login or challenge': return { error: 'login-or-challenge' };
-        case 'big': return { error: 'page-too-large' };
-        case 'https':
-        case 'refused': return { error: 'navigation-blocked' };
-        default: return { error: 'script-failed' };
+    for (;;) {
+      tab = await within(chrome.tabs.get(tabId));
+      noteStatus();
+      if (tab.url?.startsWith('chrome-error:')) return { error: 'navigation-failed:error-page' };
+      if (!tab.pendingUrl && tab.url && tab.url !== 'about:blank') {
+        if (!allowedBrowserUrl(tab.url, sites)) return { error: 'navigation-blocked' };
+        if (!await within(hasSiteAccess(chrome, tab.url, sites))) return { error: 'no-host-access' };
+        const copied = await within(copyReadyPage(chrome, tabId, sites));
+        if (copied) return copied;
+      } else if (!tab.url && !tab.pendingUrl && tab.status === 'complete') {
+        // Chrome can withhold the tab URL after a blocked navigation or a grant removal.
+        const hasOriginalGrant = await within(hasSiteAccess(chrome, url, sites));
+        return { error: hasOriginalGrant ? 'navigation-failed:url-unavailable' : 'no-host-access' };
       }
-    } catch (error) {
-      if (signal.aborted) return { error: 'load-timeout' };
-      const noAccess = /Cannot access (?:contents of|a chrome)/i.test(error?.message ?? '');
-      return { error: noAccess ? 'no-host-access' : 'script-failed' };
+      await within(delay(RETRY_MS));
     }
   } catch (error) {
-    if (signal.aborted) return { error: 'load-timeout' };
-    return { error: /\bERR_BLOCKED_BY_CLIENT\b/.test(error?.message ?? '') ? 'navigation-blocked' : 'navigation-failed' };
+    if (signal.aborted) return { error: timeoutCode };
+    return { error: /\bERR_BLOCKED_BY_CLIENT\b/.test(error?.message ?? '') ? 'navigation-blocked' : `navigation-failed:${step}` };
   } finally {
     signal.removeEventListener('abort', abort);
     if (Number.isInteger(tabId)) {
@@ -120,6 +102,30 @@ async function capture(chrome, url, sites, signal, delay) {
     } else if (opened) {
       void opened.then(tab => Number.isInteger(tab.id) && chrome.tabs.remove(tab.id)).catch(() => {});
     }
+  }
+}
+
+// A navigation can replace the main frame between the tab lookup and the injection.
+async function copyReadyPage(chrome, tabId, sites) {
+  try {
+    const [shot] = await chrome.scripting.executeScript({ target: { tabId }, func: copyPage,
+      args: [MAX_PAGE_HTML_BYTES, PAGE_DROP, sites] });
+    if (typeof shot?.result?.html === 'string') return shot.result;
+    switch (shot?.result?.error) {
+      case 'not ready': return null;
+      case 'error page': return { error: 'navigation-failed:error-page' };
+      case 'login or challenge': return { error: 'login-or-challenge' };
+      case 'big': return { error: 'page-too-large' };
+      case 'https':
+      case 'refused': return { error: 'navigation-blocked' };
+      default: return { error: 'script-failed' };
+    }
+  } catch (error) {
+    const message = error?.message ?? '';
+    if (/chrome-error:|showing error page/i.test(message)) return { error: 'navigation-failed:error-page' };
+    if (/frame (?:was removed|with ID \d+ (?:was removed|does not exist))/i.test(message)) return null;
+    const noAccess = /Cannot access (?:contents of|a chrome)/i.test(message);
+    return { error: noAccess ? 'no-host-access' : 'script-failed' };
   }
 }
 
@@ -170,7 +176,8 @@ export function createBrowserPoller(chrome, { fetch = (...args) => globalThis.fe
           if (result.status === 400) {
             const legacy = { 'no-host-access': 'no access', 'login-or-challenge': 'login or challenge',
               'load-timeout': 'timeout', 'navigation-blocked': 'refused' };
-            await jobRequest({ ...report, reason: legacy[reason] ?? 'capture failed', status: undefined });
+            const base = reason.split(':', 1)[0];
+            await jobRequest({ ...report, reason: legacy[base] ?? 'capture failed', status: undefined });
           }
         };
         // A settings edit can remove a site between polling and claiming. Intersect with the new list.

@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { request as httpRequest } from 'node:http';
 import { assertPublicUrl } from '../bridge/remote-image.mjs';
-import { ARTICLE_HTML, PRIVATE_HOST, TOKEN, captureConsole, noEngines, serve, tempDir, until } from './reader-helpers.mjs';
+import { ARTICLE_HTML, ARTICLE_INTRO, ARTICLE_VARIANTS_HTML, PRIVATE_HOST, TOKEN, captureConsole, noEngines, serve, tempDir, until } from './reader-helpers.mjs';
 
 const ORIGIN = `https://${PRIVATE_HOST}:8443`;
 const SITE = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop';
@@ -78,18 +78,20 @@ test('the bookmark route answers the setup address with the same add-only key; N
 });
 
 test('a link: added at once with its title, fetched afterwards; the same link again is the same document', async t => {
-  const h = await bridge(t, { pages: { [PAGE]: ARTICLE_HTML } });
+  const h = await bridge(t, { pages: { [PAGE]: ARTICLE_VARIANTS_HTML } });
   const logs = captureConsole(t);
-  const sent = await linkPost(h.call, h.key, { url: `${PAGE}#comments`, title: '  Tidal gardens\nof the North Coast  ' });
+  const sent = await linkPost(h.call, h.key, { url: `${PAGE}#comments`, title: '  Shared coastal\nstory  ' });
   assert.equal(sent.status, 200);
   // status (2026-12-04): without wait the answer comes before the fetch: 'pending'.
   assert.deepEqual(Object.keys(sent.data).sort(), ['id', 'ok', 'status', 'title']);
-  assert.deepEqual([sent.data.ok, sent.data.title, sent.data.status], [true, 'Tidal gardens of the North Coast', 'pending']);
+  assert.deepEqual([sent.data.ok, sent.data.title, sent.data.status], [true, 'Shared coastal story', 'pending']);
   const [item] = await list(h.call);
   assert.deepEqual([item.id, item.source, item.kind], [sent.data.id, 'link', 'article']);
   await h.reader.idle();
   const ready = (await list(h.call))[0];
   assert.deepEqual([ready.status, ready.engine, ready.title], ['ready', 'readability', 'Tidal Gardens of the North Coast'], 'the fetch names it');
+  const { text } = (await h.call(`/api/reader/doc?id=${ready.id}`)).data;
+  assert.equal(text.split(ARTICLE_INTRO).length - 1, 2, 'one intro and the distant repetition');
   assert.deepEqual(h.fetched, [PAGE], 'fetched once, without the fragment');
   // Again (from the share sheet or the bookmark's add): the same document, existing: true, no second fetch.
   const again = await linkPost(h.call, h.key, { url: PAGE });
