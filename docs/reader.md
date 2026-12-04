@@ -379,14 +379,16 @@ ways in, with the bookmark's add-only key (`bridge/share-app.mjs`, `bridge/share
      before the body: 200 `{ ok, check }`, or 400 from an older bridge = the key works, nothing added;
      401 = replaced key; 403 = the address fails the private-host gate) and shows *Set up for
      <origin>*, never the key. Kept in `chrome.storage.local` (not sync). **Remove the key** deletes it
-     and gives back the host access.
+     and gives back the bridge's host access. Options also removes obsolete host grants on Save, on site
+     list refresh, and on key removal, and shows how many it removed. If the site list is unavailable,
+     the last known site grants stay in place.
   3. Send the page: the toolbar button, **Alt+Shift+H** (`commands`; change it at
      chrome://extensions/shortcuts), or right-click > *Send this page to HUD Desk*. Send a link:
      right-click it > *Send this link to HUD Desk*. A link goes with `wait: true` (2026-12-04; an http link as
      https), and the note says what came of it: *Added to HUD Desk*, *Only the start came through (paywall)* or
      *Your PC could not get the article: <reason>*, each with *Open the link, then click the HUD Desk toolbar
      button (or Alt+Shift+H) to send the page you can see.*, or *Link sent ... fetching it now* (pending).
-     Extension version 1.0.3 (Reload it in chrome://extensions after the update). Chrome 120 or newer.
+     Extension version 1.0.4 (Reload it in chrome://extensions after the update). Chrome 120 or newer.
   - Permissions: `activeTab` (Chrome grants the current tab on the button, a menu click or the
     shortcut), `scripting` (the page copy and the note), `contextMenus`, `storage`, `alarms` (polling) and
     `declarativeNetRequest` (blocks other top-level requests in the job's own tab).
@@ -446,6 +448,9 @@ remaining time. The extension checks the job's hostname against its Chrome grant
 A teaser, a recognized sign-in or challenge, or a missing grant discovered after the claim releases the job
 for another profile. A full capture finishes it. At expiry the bridge tries the usual fetch and Wayback.
 If those yield no full article, the longest available teaser is saved with the Paywall mark.
+The extension options show the last Chrome fetch failure code and UTC time. The bridge logs validated
+codes and a numeric HTTP status when available. Chrome can hide an off-list redirect under the existing
+permissions, so some blocked redirects appear as `navigation-failed`. [Chrome Tabs API](https://developer.chrome.com/docs/extensions/reference/api/tabs/)
 
 `GET /api/reader/settings` includes `browserSites`. `POST /api/reader/settings` accepts `{ browserSites }` with
 the normal bridge token and saves the list to the Reader's `settings.json`. The add-only key can call

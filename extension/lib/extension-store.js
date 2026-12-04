@@ -2,8 +2,10 @@
 // computer), and the bridge check of the options page. Shared by background.js and options.js; every
 // function takes the `chrome` object (and fetch), so tests/extension.test.mjs runs them with fakes.
 import { hostPattern, parseSetup, pickLang, setupAddress, textFor } from './send-core.js';
+import { browserSites, sitePattern } from './browser-sites.js';
 
 export const STORE = 'hudDeskSetup';
+const SITE_STORE = 'hudDeskLastBrowserSites';
 
 // The texts in Chrome's own language (chrome.i18n.getUILanguage()).
 export const uiText = chrome => textFor(pickLang([chrome.i18n?.getUILanguage?.() ?? 'en']));
@@ -20,10 +22,32 @@ export async function saveSetup(chrome, { origin, key }) {
   await chrome.storage.local.set({ [STORE]: parsed });
   return parsed;
 }
-export async function clearSetup(chrome) {
-  const kept = await readSetup(chrome);
-  await chrome.storage.local.remove(STORE);
-  if (kept) await chrome.permissions.remove({ origins: [hostPattern(kept.origin)] }).catch(() => false);
+export const clearSetup = chrome => chrome.storage.local.remove(STORE);
+
+export async function cleanHostAccess(chrome, setup, sites, isCurrent) {
+  try {
+    const { origins = [] } = await chrome.permissions.getAll();
+    const cached = browserSites((await chrome.storage.local.get(SITE_STORE))?.[SITE_STORE]);
+    const saved = await readSetup(chrome);
+    if (!isCurrent() || saved?.origin !== setup?.origin || saved?.key !== setup?.key) return 0;
+
+    // A failed read is not an empty list. Keep the last confirmed site grants. Before the
+    // first successful read after upgrade, preserve anything shaped like a valid site grant.
+    const known = sites ?? cached;
+    const keep = new Set(known?.map(sitePattern));
+    if (setup) keep.add(hostPattern(setup.origin));
+    const stale = origins.filter(origin => {
+      if (keep.has(origin)) return false;
+      if (known !== null) return true;
+      const site = /^https:\/\/\*\.([^/]+)\/\*$/.exec(origin)?.[1];
+      return !site || !browserSites([site]);
+    });
+    if (sites !== null) await chrome.storage.local.set({ [SITE_STORE]: sites });
+    if (stale.length && isCurrent() && await chrome.permissions.remove({ origins: stale })) return stale.length;
+  } catch {
+    // A permissions or storage read failure leaves the grants in place.
+  }
+  return 0;
 }
 // Chrome's grant for the bridge's host (asked on the options page; the user can take it back in the
 // extension's details).

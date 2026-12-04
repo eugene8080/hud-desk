@@ -88,6 +88,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-04 UTC from the newest worklog entries:
+- Desktop Chrome extension 1.0.4 (worker ext-cleanup, Codex): options remove stale host grants, preserve
+  confirmed site grants when the site list is unavailable, and display the last Chrome fetch failure
+  code and UTC time. Session rule IDs are independent of Chrome tab IDs, avoiding overflow.
+  The bridge accepts and logs the fixed codes. Awaiting merge, bridge update, and live verification.
 - Fetch through the PC's Chrome (worker job-claim, Codex, branch eugene8080/job-claim): extension 1.0.3
   checks this profile's site grant before claiming. A teaser releases the claim for another profile for
   the rest of the original 90-second deadline. The bridge tries its usual fetch on expiry and keeps the

@@ -16,6 +16,24 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC worker ext-cleanup (Codex GPT-6, task_b96de8f0e646) built Chrome extension 1.0.4.
+Options remove obsolete grants after Save, on site list load, and on key removal. A failed site read
+preserves the last confirmed site grants. Until the first successful site read after upgrade, options
+preserve grants shaped like supported site patterns. Options show the removal count in nine languages.
+Chrome fetch failures store a fixed code and UTC time in the profile. The bridge accepts the new and
+legacy codes and logs a validated HTTP status when available. Blocked navigation reports omit the
+redirect destination, which can be hidden by Chrome under the current permissions.
+Session rule IDs are now allocated independently of Chrome's tab IDs, which can be near the signed
+32-bit limit. Synthetic high-ID captures passed, including sequential reuse and recovery of a tab
+and rules left by a terminated worker.
+TypeScript and the app build passed. Extension tests passed 22/22, and the combined extension,
+Reader browser, send-core and share-app checks passed 44/44. The final full suite reported 1094 tests,
+1089 passing, 3 skipped, and 2 failures. Reader folder settings passed 4/4 alone, and supervisor backoff
+passed in isolation (14 passed, 1 Windows skip). An earlier full run's threads timing failure also
+passed alone (4/4).
+NOT done: release, bridge restart or real-profile verification. Validation used fake Chrome APIs and
+test bridges. The live profiles, bridge data, configuration, Reader library and setup key were untouched.
+
 2026-12-04 UTC beta 1.0.184: worker job-claim merged (7f9bd83; 41b0435, Codex). Review: poll lists {id, host} of jobs this copy has not
 tried; a claim records the copy (at most eight per job); a teaser releases the claim and keeps the longest teaser for the
 deadline. Why now: Eugene set the extension up in his Work profile (removed it from the dedicated profile, whose

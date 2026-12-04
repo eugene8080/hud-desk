@@ -21,7 +21,7 @@ import { FolderError, validateReaderFolder } from './reader-folder-settings.mjs'
 import { bookmarkletCode, bookmarkletOrigin, createPageKey, MAX_PAGE_HTML_BYTES } from './reader-page.mjs';
 // The setup code of the Android share target and the desktop extension (2026-12-04): one shared browser module.
 import { BROWSER_PENDING, setupAddress } from '../extension/lib/send-core.js';
-import { allowedBrowserUrl, browserSites, isBrowserProfileId } from '../extension/lib/browser-sites.js';
+import { allowedBrowserUrl, browserFailure, browserSites, isBrowserProfileId } from '../extension/lib/browser-sites.js';
 import { createBrowserJobs } from './reader-browser.mjs';
 import { MAX_RESULTS, matchesWords, pageOf, readSearch, resultCache, snippetOf } from './search.mjs';
 
@@ -1005,10 +1005,12 @@ export function createReader(input, options = {}) {
       }
       case 'fail': {
         const job = claimedBrowserJob(input);
-        if (!['no access', 'refused', 'timeout', 'capture failed', 'login or challenge'].includes(input.reason)) throw bad('bad browser failure');
-        if (job.teaser || ['no access', 'login or challenge'].includes(input.reason)) browser.retry(job);
+        const legacy = input.status === undefined && ['no access', 'refused', 'timeout', 'capture failed', 'login or challenge'].includes(input.reason);
+        const failure = legacy ? input.reason : browserFailure(input.reason, input.status);
+        if (!failure) throw bad('bad browser failure');
+        if (job.teaser || ['no access', 'login or challenge', 'no-host-access', 'login-or-challenge'].includes(input.reason)) browser.retry(job);
         else browser.finish(job);
-        log(`browser job id=${job.recordId} (${input.reason})`);
+        log(`browser job id=${job.recordId} (${failure})`);
         return { ok: true };
       }
       default: throw bad('bad browser action');
@@ -1035,6 +1037,10 @@ export function createReader(input, options = {}) {
       if (browser.claimed(input.jobId, input.claim)) {
         if (job.teaser) browser.retry(job);
         else browser.finish(job);
+        // A refused page can consume the claim before Chrome has a chance to report the HTTP failure.
+        const status = error instanceof ReaderError ? error.status ?? 500 : 500;
+        const failure = status === 413 ? 'page-too-large' : browserFailure('post-failed', status);
+        log(`browser job id=${job.recordId} (${failure ?? 'post-failed'})`);
       }
       throw error;
     }

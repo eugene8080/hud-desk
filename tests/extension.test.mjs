@@ -14,8 +14,8 @@ import sharp from 'sharp';
 import { COMMAND, LINK_MENU, PAGE_MENU, createSender, wire } from '../extension/background.js';
 import { runOptions } from '../extension/options.js';
 import { STORE, checkBridge, readSetup } from '../extension/lib/extension-store.js';
-import { BROWSER_ALARM, BROWSER_ROUTE, createBrowserPoller, wireBrowserPoller } from '../extension/lib/browser-jobs.js';
-import { textFor } from '../extension/lib/send-core.js';
+import { BROWSER_ALARM, BROWSER_FAILURE_STORE, BROWSER_ROUTE, createBrowserPoller, wireBrowserPoller } from '../extension/lib/browser-jobs.js';
+import { LANGS, textFor } from '../extension/lib/send-core.js';
 import { sendCode } from '../scripts/send-code.mjs';
 import { ARTICLE_HTML, PRIVATE_HOST, TOKEN, noEngines, serve, tempDir } from './reader-helpers.mjs';
 
@@ -81,12 +81,15 @@ test('options lists configured domains and asks for each grant only on a click',
   assert.equal(buttons[0].disabled, true);
 });
 
-function browserFake({ url = PAGE, tabUrl = url, grant = true, stuck = false, challenge = false, fails = false,
+function browserFake({ url = PAGE, tabUrl = url, grant = true, stuck = false, challenge = false, scriptError,
+  navigationError, revoke = false, postStatus, legacy = false, ruleError, priorRules = [], tabIds = [27],
   setup, request, html = ARTICLE_HTML } = {}) {
   const fake = fakeChrome({ setup });
   const calls = [];
   const tabs = [];
-  const rules = new Map();
+  const rules = new Map(priorRules.map(rule => [rule.id, rule]));
+  const ruleUpdates = [];
+  let created = 0;
   const handlers = () => {
     const listeners = new Set();
     return { addListener: listener => listeners.add(listener), removeListener: listener => listeners.delete(listener), listeners };
@@ -94,20 +97,31 @@ function browserFake({ url = PAGE, tabUrl = url, grant = true, stuck = false, ch
   if (grant) fake.log.grants.add('https://*.example.test/*');
   fake.chrome.tabs = {
     onUpdated: handlers(), onRemoved: handlers(),
-    create: async opts => { tabs.push(['create', opts]); return { id: 27 }; },
-    update: async (id, opts) => { assert.equal(rules.size, 2, 'navigation guard installed first'); tabs.push(['update', id, opts]); },
+    create: async opts => { tabs.push(['create', opts]); return { id: tabIds[created++] }; },
+    update: async (id, opts) => {
+      assert.equal(rules.size, 2, 'navigation guard installed first');
+      tabs.push(['update', id, opts]);
+      if (revoke) fake.log.grants.delete('https://*.example.test/*');
+      if (navigationError) throw new Error(navigationError);
+    },
     get: async () => ({ url: tabUrl, status: stuck ? 'loading' : 'complete' }),
     remove: async id => { tabs.push(['close', id]); },
   };
   fake.chrome.declarativeNetRequest = {
     getSessionRules: async () => [...rules.values()],
     updateSessionRules: async ({ addRules = [], removeRuleIds = [] }) => {
+      for (const { id } of addRules) {
+        assert.ok(Number.isInteger(id) && id >= 1 && id <= 2 ** 31 - 1);
+        assert.equal(rules.has(id), false, 'a capture cannot overwrite another session rule');
+      }
+      ruleUpdates.push({ addRules, removeRuleIds });
+      if (addRules.length && ruleError) throw new Error(ruleError);
       for (const id of removeRuleIds) rules.delete(id);
       for (const rule of addRules) rules.set(rule.id, rule);
     },
   };
   fake.chrome.scripting.executeScript = async ({ func, args }) => {
-    if (fails) throw new Error('capture failed');
+    if (scriptError) throw new Error(scriptError);
     const markup = challenge ? html.replace(/<title>.*?<\/title>/i, '<title>Just a moment...</title>') : html;
     const { document } = parseHTML(markup);
     return [{ result: vm.runInNewContext(`(${func})(${JSON.stringify(args[0])}, ${JSON.stringify(args[1])}, ${JSON.stringify(args[2])})`,
@@ -128,9 +142,12 @@ function browserFake({ url = PAGE, tabUrl = url, grant = true, stuck = false, ch
       ok: true, pending: [{ id: 'job', host: 'news.example.test' }], sites: ['example.test'],
     })();
     if (data.action === 'claim') return answer(200, { ok: true, job: { id: 'job', claim: 'claim', url, remainingMs: 90_000 }, sites: ['example.test'] })();
+    if (path === '/api/reader/page' && postStatus === 0) throw new TypeError('Failed to fetch');
+    if (path === '/api/reader/page' && postStatus) return answer(postStatus, { ok: false })();
+    if (legacy && data.reason === 'script-failed') return answer(400, { ok: false })();
     return answer(200, { ok: true })();
   } });
-  return { ...fake, tabs, calls, rules, async run() { await Promise.all([poller.poll(), poller.poll()]); clearTimeout(timer); } };
+  return { ...fake, tabs, calls, rules, ruleUpdates, async run() { await Promise.all([poller.poll(), poller.poll()]); clearTimeout(timer); } };
 }
 
 test('poller opens one inactive tab, captures, closes and sends with its claim', async () => {
@@ -144,16 +161,58 @@ test('poller opens one inactive tab, captures, closes and sends with its claim',
   assert.equal(fake.rules.size, 0);
 });
 
-test('poller reports capture failure, challenge, redirect and timeout, closing each opened tab', async () => {
-  for (const [opts, reason] of [[{ fails: true }, 'capture failed'], [{ challenge: true }, 'login or challenge'],
-    [{ tabUrl: 'https://other.example.org/article' }, 'refused'], [{ stuck: true }, 'timeout']]) {
+test('Chrome rules use small reusable IDs and recover a terminated worker’s tab', async () => {
+  const priorTabId = 2 ** 31 - 3;
+  const tabIds = [2 ** 30 + 1, 2 ** 31 - 1];
+  const priorRules = [1, 2].map(id => ({ id, condition: { tabIds: [priorTabId] } }));
+  const fake = browserFake({ priorRules, tabIds });
+  await fake.run();
+  await fake.run();
+  assert.deepEqual(fake.tabs.filter(([action]) => action === 'close'),
+    [['close', priorTabId], ...tabIds.map(id => ['close', id])]);
+  assert.deepEqual(fake.ruleUpdates.map(({ addRules, removeRuleIds }) =>
+    [addRules.map(rule => [rule.id, ...rule.condition.tabIds]), removeRuleIds]),
+  [[[], [1, 2]], [[[1, tabIds[0]], [2, tabIds[0]]], []], [[], [1, 2]],
+    [[[1, tabIds[1]], [2, tabIds[1]]], []], [[], [1, 2]]]);
+  assert.equal(fake.rules.size, 0);
+  assert.equal(fake.calls.filter(([path]) => path === '/api/reader/page').length, 2);
+});
+
+test('poller reports fixed capture codes and optional HTTP status, closing each opened tab', async () => {
+  for (const [opts, reason, status] of [
+    [{ scriptError: `Script raised on ${PAGE}` }, 'script-failed'],
+    [{ scriptError: `Cannot access contents of url "${PAGE}"` }, 'no-host-access'],
+    [{ revoke: true }, 'no-host-access'],
+    [{ revoke: true, tabUrl: '' }, 'no-host-access'],
+    [{ challenge: true }, 'login-or-challenge'],
+    [{ tabUrl: 'https://other.example.org/article' }, 'navigation-blocked'],
+    [{ navigationError: `net::ERR_BLOCKED_BY_CLIENT ${PAGE}` }, 'navigation-blocked'],
+    [{ navigationError: 'tab closed' }, 'navigation-failed'],
+    [{ ruleError: 'Chrome did not install the session rules' }, 'rule-failed'],
+    [{ stuck: true }, 'load-timeout'],
+    [{ html: `<html><body>${'x'.repeat(5 * 1024 * 1024)}</body></html>` }, 'page-too-large'],
+    [{ postStatus: 413 }, 'page-too-large'],
+    [{ postStatus: 503 }, 'post-failed', 503],
+    [{ postStatus: 0 }, 'post-failed'],
+  ]) {
     const fake = browserFake(opts);
     await fake.run();
     assert.deepEqual(fake.tabs.at(-1), ['close', 27]);
-    assert.deepEqual(fake.calls.at(-1), [BROWSER_ROUTE, { action: 'fail', jobId: 'job', claim: 'claim', reason }]);
+    const details = status === undefined ? { reason } : { reason, status };
+    assert.deepEqual(fake.calls.at(-1), [BROWSER_ROUTE, { action: 'fail', jobId: 'job', claim: 'claim', ...details }]);
+    const { at, ...stored } = fake.kept.get(BROWSER_FAILURE_STORE);
+    assert.ok(Number.isSafeInteger(at) && at <= Date.now());
+    assert.deepEqual(stored, details);
     assert.equal(fake.rules.size, 0);
     assert.equal(fake.chrome.tabs.onUpdated.listeners.size, 0);
   }
+});
+
+test('poller retries a diagnostic report with the original reason when an older bridge refuses it', async () => {
+  const fake = browserFake({ scriptError: 'execution failed', legacy: true });
+  await fake.run();
+  assert.deepEqual(fake.calls.slice(-2).map(([, data]) => data.reason), ['script-failed', 'capture failed']);
+  assert.equal(fake.kept.get(BROWSER_FAILURE_STORE).reason, 'script-failed');
 });
 
 test('poller refuses changed claim URLs that are unlisted or non-HTTPS before opening a tab', async () => {
@@ -161,7 +220,7 @@ test('poller refuses changed claim URLs that are unlisted or non-HTTPS before op
     const fake = browserFake(opts);
     await fake.run();
     assert.deepEqual(fake.tabs, []);
-    assert.equal(fake.calls.at(-1)[1].reason, 'no access');
+    assert.equal(fake.calls.at(-1)[1].reason, 'navigation-blocked');
   }
 });
 
@@ -258,9 +317,15 @@ function fakeChrome({ lang = 'en-US', setup = { origin: ORIGIN, key: KEY }, gran
       remove: async key => { kept.delete(key); },
     } },
     permissions: {
+      getAll: async () => ({ origins: [...log.grants], permissions: [...manifest.permissions] }),
       contains: async ({ origins }) => origins.every(origin => log.grants.has(origin)),
       request: ({ origins }) => { log.requested.push(origins); if (granted) origins.forEach(origin => log.grants.add(origin)); return Promise.resolve(granted); },
-      remove: async ({ origins }) => { log.removed.push(origins); origins.forEach(origin => log.grants.delete(origin)); return true; },
+      remove: async request => {
+        assert.deepEqual(Object.keys(request), ['origins'], 'API permissions must never be part of a removal');
+        log.removed.push(request.origins);
+        request.origins.forEach(origin => log.grants.delete(origin));
+        return true;
+      },
     },
     action: { onClicked: on('clicked'), setBadgeText: async value => { log.badges.push(value.text); }, setBadgeBackgroundColor: async () => {},
       setTitle: async value => { log.titles.push(value.title); } },
@@ -470,6 +535,81 @@ test('the options page: paste, Chrome\'s grant asked in the click, kept in local
   const de = await open({ lang: 'de' });
   assert.equal(de.el('current').textContent, textFor('de').none);
   assert.equal(de.document.querySelector('[data-t="optUse"]').textContent, textFor('de').optUse);
+});
+
+test('options Save, site refresh and Remove the key reconcile only host grants', async () => {
+  const { document } = parseHTML(readFileSync(new URL('options.html', EXT), 'utf8'));
+  const fake = fakeChrome({ setup: null });
+  const bridge = `https://${PRIVATE_HOST}/*`;
+  const site = 'https://*.example.org/*';
+  const stale = ['https://garbled-one/*', 'https://garbled-two/*'];
+  for (const pattern of [site, ...stale]) fake.log.grants.add(pattern);
+  const page = await runOptions({ document, chrome: fake.chrome, fetch: async (url) =>
+    url.endsWith(BROWSER_ROUTE) ? answer(200, { ok: true, sites: ['example.org'] })()
+      : answer(200, { ok: true, check: true })() });
+  const el = id => document.getElementById(id);
+  el('code').value = `${ORIGIN}/share/#key=${KEY}`;
+  el('form').dispatchEvent(new document.defaultView.Event('submit', { cancelable: true }));
+  await page.saved();
+  assert.deepEqual(fake.log.removed, [stale]);
+  assert.deepEqual([...fake.log.grants], [site, bridge]);
+  assert.equal(el('access-status').textContent, 'Removed access to 2 old addresses.');
+  for (const lang of LANGS) {
+    assert.ok(textFor(lang).accessRemovedOne);
+    assert.match(textFor(lang).accessRemoved, /\{0\}/);
+  }
+
+  const obsoleteSite = 'https://*.example.net/*';
+  fake.log.grants.add(obsoleteSite);
+  el('browser-refresh').dispatchEvent(new document.defaultView.Event('click'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(fake.log.removed.at(-1), [obsoleteSite]);
+  assert.equal(el('access-status').textContent, en.accessRemovedOne);
+  el('remove').dispatchEvent(new document.defaultView.Event('click'));
+  await page.saved();
+  assert.equal(fake.kept.has(STORE), false);
+  assert.deepEqual(fake.log.removed.at(-1), [bridge]);
+  assert.deepEqual(await fake.chrome.permissions.getAll(), { origins: [site], permissions: manifest.permissions });
+});
+
+test('opening options with a failed site read retains existing site grants and the bridge', async () => {
+  const fake = fakeChrome();
+  const html = readFileSync(new URL('options.html', EXT), 'utf8');
+  const open = async fetch => {
+    const { document } = parseHTML(html);
+    await runOptions({ document, chrome: fake.chrome, fetch });
+    await new Promise(resolve => setImmediate(resolve));
+    return document;
+  };
+  const bridge = `https://${PRIVATE_HOST}/*`;
+  const site = 'https://*.example.org/*';
+  const stale = 'https://garbled/*';
+  fake.log.grants.add(site).add(stale);
+  await open(async () => { throw new TypeError('Failed to fetch'); });
+  assert.deepEqual(fake.log.removed, [[stale]], 'an upgrade may have site grants and no cache');
+  await open(answer(200, { ok: true, sites: ['example.org'] }));
+  const unlisted = 'https://*.example.net/*';
+  fake.log.grants.add(stale).add(unlisted);
+  const document = await open(answer(200, { ok: true, sites: ['invalid'] }));
+  assert.deepEqual(fake.log.removed, [[stale], [stale, unlisted]]);
+  assert.deepEqual([...fake.log.grants], [bridge, site]);
+  assert.equal(document.getElementById('browser-status').textContent, en.browserSitesUnavailable);
+  await open(answer(200, { ok: true, sites: [] }));
+  assert.deepEqual(fake.log.removed.at(-1), [site], 'a confirmed empty list revokes obsolete site access');
+});
+
+test('options shows only the last Chrome failure code, status and UTC time', async () => {
+  const { document } = parseHTML(readFileSync(new URL('options.html', EXT), 'utf8'));
+  const fake = fakeChrome();
+  let changed;
+  fake.chrome.storage.onChanged = { addListener: listener => { changed = listener; } };
+  const at = Date.parse('2026-12-04T14:00:30Z');
+  fake.kept.set(BROWSER_FAILURE_STORE, { reason: 'post-failed', status: 503, at, extra: PAGE });
+  await runOptions({ document, chrome: fake.chrome, fetch: answer(200, { ok: true, sites: [] }) });
+  const failure = document.getElementById('browser-failure');
+  assert.equal(failure.textContent, 'Last Chrome fetch failure at 2026-12-04 14:00:30 UTC — post-failed (HTTP 503)');
+  changed({ [BROWSER_FAILURE_STORE]: { newValue: { reason: PAGE, at } } }, 'local');
+  assert.equal(failure.textContent, '');
 });
 
 test('the kept setup is read through the setup rules again; checkBridge maps the answers', async () => {

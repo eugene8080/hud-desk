@@ -132,7 +132,8 @@ test('unclaimed and claimed jobs time out, and the fallback still marks a teaser
 });
 
 test('an unlisted landing page falls back without saving the reported page', async t => {
-  const h = await fixture(t);
+  const logs = [];
+  const h = await fixture(t, { log: line => logs.push(line) });
   await h.enable();
   const result = await h.send('/api/reader/link', { url: LINK });
   const job = await h.claim();
@@ -141,6 +142,35 @@ test('an unlisted landing page falls back without saving the reported page', asy
   })).status, 400);
   await h.reader.idle();
   assert.equal((await h.item(result.data.id)).engine, 'readability');
+  assert.ok(logs.includes(`browser job id=${result.data.id} (post-failed (HTTP 400))`));
+  assert.ok(logs.every(line => !line.includes('https://other.test/landing')));
+});
+
+test('Chrome diagnostic reports accept only known codes and numeric post statuses', async t => {
+  const logs = [];
+  const h = await fixture(t, { log: line => logs.push(line) });
+  await h.enable();
+  const codes = ['no-host-access', 'login-or-challenge', 'navigation-blocked', 'navigation-failed',
+    'load-timeout', 'rule-failed', 'script-failed', 'page-too-large', 'post-failed'];
+  for (const [i, reason] of codes.entries()) {
+    const result = await h.send('/api/reader/link', { url: `https://example.test/diagnostics/${i}` });
+    const job = await h.claim();
+    const failure = { jobId: job.id, claim: job.claim };
+    assert.equal((await h.browser('fail', { ...failure, reason: LINK })).status, 400);
+    assert.equal((await h.browser('fail', { ...failure, reason, status: '503' })).status, 400);
+    assert.equal((await h.browser('fail', { ...failure, reason, status: 999 })).status, 400);
+    const status = reason === 'post-failed' ? 503 : undefined;
+    assert.equal((await h.browser('fail', { ...failure, reason, status })).status, 200);
+    const label = status ? `${reason} (HTTP ${status})` : reason;
+    assert.ok(logs.includes(`browser job id=${result.data.id} (${label})`));
+    if (reason === 'no-host-access' || reason === 'login-or-challenge') {
+      const retry = await h.claim(OTHER_PROFILE);
+      assert.equal(retry.id, job.id);
+      assert.equal((await h.browser('fail', { jobId: retry.id, claim: retry.claim, reason: 'script-failed' })).status, 200);
+    }
+  }
+  await h.reader.idle();
+  assert.ok(logs.every(line => !line.includes(LINK)));
 });
 
 test('at the original deadline the longest browser teaser competes with the bridge fetch', async t => {
