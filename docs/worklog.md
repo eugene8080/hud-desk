@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC first real Chrome fetch job (bridge 1.0.184, extension 1.0.3 in his Work profile): his Bloomberg share became a browser job; the
+extension claimed it and reported 'capture failed'; the bridge's own fetch was then refused by the site ('site refused
+the fetch, no archive copy', 25.3 s, no text at all). His chrome://extensions screenshot listed the bloomberg.com
+pattern, the bridge and two garbled hosts from the first broken setup code under site access, with switches that may
+be off; cause of the capture failure not known (most likely no host access to the site). Asked him to check the
+options page's grant and, if granted, the service worker console. Dispatched worker ext-cleanup (Codex,
+task_b96de8f0e646): the extension removes host grants it no longer needs (his 'yes have the extension clean this
+up itself'), plus specific capture-failure reason codes logged by the bridge (no full URL or message text).
+
 2026-12-04 UTC beta 1.0.184: worker job-claim merged (7f9bd83; 41b0435, Codex). Review: poll lists {id, host} of jobs this copy has not
 tried; a claim records the copy (at most eight per job); a teaser releases the claim and keeps the longest teaser for the
 deadline. Why now: Eugene set the extension up in his Work profile (removed it from the dedicated profile, whose
