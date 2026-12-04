@@ -16,6 +16,21 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC glasses-status-fixes branch: the glasses reader polls every 30 s while the SDK explicitly
+reports not worn, in case or disconnected. It resumes the 1 s poll immediately on return. Older or partial
+status payloads keep their missing fields and phone reply and Calendar updates keep their cadence. Phone
+Settings shows connection and battery in all nine languages. Foreground exit and phone hide clear a
+missed release and discard pending voice input. Foreground enter repaints the open page. The diagnostics
+log retains device changes and SDK validation reasons for rejected startup, rebuild and text upgrade calls,
+including startup results that may leave the glasses microphone unavailable. Fake bridge tests exercise
+the status transition, phone reply updates, hold recovery and validation failures. Checks passed:
+`npx --prefix app tsc -p app --noEmit`, `npm test` (969 passed, 0 failed, 3 skipped) and
+`npm --prefix app run build` (67 modules, with a Vite chunk size warning). An earlier suite run had a
+transient Reader folder test failure that passed in isolation and on the final run. NOT done: G2 hardware
+checks (device status events are absent on the simulator), version bump, beta upload, store edits or a bridge
+restart. Live wearing, case, connection and battery events, the foreground gesture and glasses microphone
+recovery wait on the G2.
+
 2026-12-04 UTC Even developer docs reviewed (Eugene: "is there any useful here for us?" with
 hub.evenrealities.com/docs/build/ and /docs/learn/claude-code). Read in the extension browser (exit IP = route.json)
 and from the public repo even-realities/everything-evenhub with gh (15 Markdown skills; widgets and notifications
