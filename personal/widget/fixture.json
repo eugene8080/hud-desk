@@ -1,0 +1,14 @@
+{
+  "config": {
+    "key": "EXAMPLEexampleEXAMPLEexample0000",
+    "tz": "UTC"
+  },
+  "response": {
+    "head": "HUD Desk · 14:05",
+    "agents": "Agents: 2 waiting, 1 running",
+    "inbox": "Chats 3 · Mail 12",
+    "next": "Next: 15:00 Design review",
+    "waiting": "Input: Fix the login page\nDone: Write the release notes",
+    "events": "15:00 Design review\nFri 09:00 Team call\n12 Dec 10:30 Dentist"
+  }
+}

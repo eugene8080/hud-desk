@@ -1,0 +1,84 @@
+{
+  "layout": "layout.json",
+  "config": {
+    "key": {
+      "type": "string",
+      "source": {
+        "localStorage": "hudWidgetKey"
+      },
+      "required": true
+    },
+    "tz": {
+      "type": "string",
+      "source": {
+        "localStorage": "hudWidgetZone"
+      },
+      "required": false
+    }
+  },
+  "interval": {
+    "seconds": 60
+  },
+  "data": {
+    "interval": 60,
+    "endpoint": "https://bridge.example.invalid/api/widget",
+    "request": {
+      "method": "GET",
+      "url": "https://bridge.example.invalid/api/widget",
+      "query": {
+        "key": {
+          "from": "config.key"
+        },
+        "tz": {
+          "from": "config.tz"
+        }
+      }
+    },
+    "responseMap": {
+      "head": "$.head",
+      "agents": "$.agents",
+      "inbox": "$.inbox",
+      "next": "$.next",
+      "waiting": "$.waiting",
+      "events": "$.events"
+    }
+  },
+  "notify": {
+    "interval": 60,
+    "endpoint": "https://bridge.example.invalid/api/notify"
+  },
+  "defaultData": {
+    "config": {
+      "key": "EXAMPLEexampleEXAMPLEexample0000",
+      "tz": "UTC"
+    },
+    "response": {
+      "head": "HUD Desk",
+      "agents": "Agents: -",
+      "inbox": "Chats - · Mail -",
+      "next": "Next: -",
+      "waiting": "Agents: -",
+      "events": "Calendar: -"
+    }
+  },
+  "bindings": {
+    "head": {
+      "from": "data.head"
+    },
+    "agents": {
+      "from": "data.agents"
+    },
+    "inbox": {
+      "from": "data.inbox"
+    },
+    "next": {
+      "from": "data.next"
+    },
+    "waiting": {
+      "from": "data.waiting"
+    },
+    "events": {
+      "from": "data.events"
+    }
+  }
+}

@@ -18,6 +18,7 @@
     "sim:check": "pwsh -NoProfile -File scripts/start-simulator.ps1",
     "beta:pack": "node scripts/build-beta.mjs",
     "beta:update": "node scripts/update-beta.mjs",
+    "personal:pack": "node scripts/build-personal.mjs",
     "test": "node --test tests/*.test.mjs",
     "scenes:check": "node scripts/check-scenes.mjs",
     "pair:native": "node scripts/pair-native.mjs",

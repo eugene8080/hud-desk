@@ -43,6 +43,8 @@ export const zhHant: Record<Key, string> = {
   noRelay: '這個 HUD Desk 版本沒有為此配對碼設定位址。',
   viaCode: '配對碼',
   diagOk: 'OK {0}ms\n方式: {1}\nBridge: {2}\n對話串: {3}',
+  widgetKeyStored: '儀表板小工具: 已在此手機上儲存金鑰',
+  widgetKeyFailed: '儀表板小工具: 未能儲存金鑰 ({0})',
   diagNg: 'NG {0}\n方式: {1}\nBridge: {2}',
   offlineTitle: '無法連線到電腦',
   offline: '請確認電腦上的 Bridge 和通道正在執行\n\n{0}\n\n點一下重新連線',

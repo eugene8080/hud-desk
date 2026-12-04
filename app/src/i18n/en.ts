@@ -37,6 +37,9 @@ export const en = {
   noRelay: 'This HUD Desk build has no origin configured for this pairing code.',
   viaCode: 'pairing code',
   diagOk: 'OK {0}ms\nVia: {1}\nBridge: {2}\nThreads: {3}',
+  // HUD Desk Personal (2026-12-04): the Dashboard Widget's key on the phone (app/src/widget-key.ts); {0} = the reason.
+  widgetKeyStored: 'Dashboard widget: key saved on this phone',
+  widgetKeyFailed: 'Dashboard widget: key not saved ({0})',
   diagNg: 'NG {0}\nVia: {1}\nBridge: {2}',
   offlineTitle: 'Cannot reach your PC',
   offline: 'Check that the bridge and tunnel are running on your PC\n\n{0}\n\nClick to reconnect',

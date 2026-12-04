@@ -13,58 +13,16 @@
 // site whose Content-Security-Policy connect-src blocks that gets a form POST in a new tab instead
 // (POST /api/reader/page-form, the result page below). A site whose CSP also sets form-action blocks
 // both: the bookmark then says so and asks for the text to be pasted on the phone page.
-import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
-
 // The rendered page's HTML, after the bookmark drops scripts, styles and media.
 export const MAX_PAGE_HTML_BYTES = 5 * 1024 * 1024;
 // A JSON body: the HTML plus JSON escaping (quotes, line breaks, control characters).
 export const MAX_PAGE_BODY_BYTES = 8 * 1024 * 1024;
 // A form body: URL-encoding turns every non-ASCII byte into three bytes (%XX).
 export const MAX_PAGE_FORM_BYTES = 20 * 1024 * 1024;
-const KEY = /^[A-Za-z0-9_-]{32}$/;
-
-// The add-only key, in `file`. get() makes one if there is none; replace() makes a new one; check()
-// compares in constant time and never makes one. Calls are serialised, so two quick 'New key' taps
-// cannot leave the file and the memory copy apart.
-export function createPageKey(file) {
-  let cached; // undefined: not read yet; null: no key; a string: the key
-  let queue = Promise.resolve();
-  const serial = job => { const run = queue.then(job, job); queue = run.catch(() => {}); return run; };
-  async function read() {
-    try {
-      const value = (await readFile(file, 'utf8')).trim();
-      return KEY.test(value) ? value : null;
-    } catch (error) {
-      if (error?.code === 'ENOENT') return null;
-      throw error;
-    }
-  }
-  async function write() {
-    const key = randomBytes(24).toString('base64url');
-    await mkdir(dirname(file), { recursive: true });
-    const temporary = `${file}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
-    try {
-      await writeFile(temporary, key, { mode: 0o600 });
-      // rename replaces an existing key file (on Windows too): there is never a moment without one.
-      await rename(temporary, file);
-    } finally {
-      await rm(temporary, { force: true }).catch(() => {});
-    }
-    return key;
-  }
-  const current = async () => (cached === undefined ? (cached = await read()) : cached);
-  return {
-    get: () => serial(async () => (await current()) ?? (cached = await write())),
-    replace: () => serial(async () => (cached = await write())),
-    async check(candidate) {
-      if (typeof candidate !== 'string' || !KEY.test(candidate)) return false;
-      const key = await serial(current);
-      return !!key && timingSafeEqual(Buffer.from(candidate), Buffer.from(key));
-    },
-  };
-}
+// The add-only key, in `file`: the generic single-purpose key store of bridge/secrets.mjs (moved there on
+// 2026-12-04 so the Dashboard Widget's read-only key uses the same code). get() makes one if there is none;
+// replace() makes a new one ('New key'); check() compares in constant time and never makes one.
+export { createKeyFile as createPageKey } from './secrets.mjs';
 
 // The bookmark's messages and the form's result page, in the app's nine languages (agent
 // translations, native review pending). `reader` is the app's own name for the Reader card.

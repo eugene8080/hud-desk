@@ -40,6 +40,8 @@ export const ja: Record<Key, string> = {
   noRelay: 'この接続コードに対応する接続先が HUD Desk に設定されていません。',
   viaCode: '接続コード', // upstream
   diagOk: 'OK {0}ms\n方式: {1}\n接続先: {2}\nスレッド {3}件', // upstream
+  widgetKeyStored: 'ダッシュボードウィジェット: キーをこの電話に保存しました',
+  widgetKeyFailed: 'ダッシュボードウィジェット: キーを保存できませんでした ({0})',
   diagNg: 'NG {0}\n方式: {1}\n接続先: {2}', // upstream
   offlineTitle: 'PC につながりません', // upstream (Mac -> PC)
   offline: 'PC の中継サーバとトンネルが動いているか確認してください\n\n{0}\n\nクリックで再接続', // upstream (Mac -> PC)

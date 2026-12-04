@@ -35,7 +35,7 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   - Still open: pickImageFromAlbum/captureImageFromCamera (a photo into AI Chat or a chat) and timeouts
     on bridge calls. The docs' background snapshot/restore API is absent from SDK 0.0.16.
   - Testing: simulator `--aid` feeds a PC audio device as the glasses mic (end-to-end voice test); CLI 0.3.1
-    (2026-12-04) adds only Widget checks, so no upgrade without Widgets.
+    (2026-12-04) adds only Widget checks; app/package.json uses it since the personal-widget branch.
   - Personal vs everyone (2026-12-04, Eugene asked for the comparison). Shared by both: a bridge route
     with counts as display strings, a widget-only read key (never the pairing token in a URL), the
     widget layout/manifest, evenhub-cli 0.3.x (its pack validates Widgets; its README: 'Private HTTPS
@@ -49,14 +49,24 @@ Completed/superseded release notes: [history](docs/todo-history.md).
     data request; the policy's 'no developer collection' line changes. Open facts: whether the Even
     app's native requests reach a tailnet host; whether a Widget in the main package raises its
     min_app_version to 2.5.0. Answered 2026-12-04 (Eugene's screenshots): his Even app is 2.5.0 and his G2
-    firmware 2.5.0.14, so his phone meets the Widget minimum. Eugene approved both the private second app
-    and the evenhub-cli 0.3.1 update (2026-12-04: '1 yes', '2. Yes'). BUILDING: worker personal-widget
-    (Claude; spec: bridge /api/widget and /api/notify behind widget.enabled, a widget-only key, the
-    personal pack under package id com.eugene8080.huddeskpersonal). After review the coordinator runs
-    `evenhub create` with the first personal build; the bridge part needs Eugene's restart approval.
+    firmware 2.5.0.14, so his phone meets the Widget minimum. Eugene (2026-12-04) chose the PERSONAL route and
+    approved both steps (evenhub-cli 0.3.1; the private app, created by the coordinator after review).
+  - [ ] **HUD Desk Personal: MERGED to main 2026-12-04 (branch `eugene8080/personal-widget`, worker task
+    task_a09fbf99ca98, Claude).** See [docs/personal-build.md](docs/personal-build.md). Bridge: `widget.enabled` (off by default),
+    a read-only widget key (bridge/.widget-key), GET /api/widget (display strings), POST /api/notify (queue per
+    bound glasses SN: agent 'needs your input' / 'finished', calendar 'starts in 10 min'). Widget template in
+    personal/widget/; `npm run personal:pack` writes .local/personal/hud-desk-personal-<version>.ehpk (package id
+    com.eugene8080.huddeskpersonal, free per `pack --check` on 2026-12-04). evenhub-cli is 0.3.1: the store package
+    of 93c3594 packs byte-identical with 0.2.0 and 0.3.1; this branch's store package keeps min_app_version 2.2.10
+    and no widget/. Open, in order: the usual beta release (app code changed; the key step does nothing in the store
+    app while its bridge has the Widget off); `widget.enabled` true in Eugene's
+    config.local.json and a bridge restart (his approval); `npm run personal:pack` with his origin; `evenhub create`
+    (coordinator); install, Dashboard and
+    notification permission on Eugene's phone; his checks (docs/personal-build.md, last section; first: whether
+    the Even app's native requests reach the tailnet host).
   - Fixes: RELEASED in beta 1.0.172 (worker glasses-status-fixes, Codex; 1bce751 + 65e012f). Open: Eugene's
     G2 check (status line, 30 s pacing in the case / off the head, hold after leaving the app).
-  NOT done: no plugin install, no CLI upgrade, no second app created.
+  NOT done: no plugin install, no second app created (`evenhub create` waits on the review of the personal build).
 - [x] **Antigravity AI Chat (2026-12-03).** Beta 1.0.169, bridge part live. Eugene (2026-12-03): "I tested anti
   gravity and tested the calendar fetch it works".
 - [x] **Swipe the phone's glasses preview (2026-12-03).** Beta 1.0.170. Eugene (2026-12-03): "swipe and dark works".

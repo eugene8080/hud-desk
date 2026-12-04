@@ -40,6 +40,8 @@ export const de: Record<Key, string> = {
   noRelay: 'Für diesen Kopplungscode ist in diesem Build von HUD Desk keine Adresse hinterlegt.',
   viaCode: 'Kopplungscode',
   diagOk: 'OK {0}ms\nÜber: {1}\nBridge: {2}\nThreads: {3}',
+  widgetKeyStored: 'Dashboard-Widget: Schlüssel auf diesem Telefon gespeichert',
+  widgetKeyFailed: 'Dashboard-Widget: Schlüssel nicht gespeichert ({0})',
   diagNg: 'NG {0}\nÜber: {1}\nBridge: {2}',
   offlineTitle: 'PC nicht erreichbar',
   offline: 'Prüfe, ob Bridge und Tunnel auf deinem PC laufen\n\n{0}\n\nTippen zum erneuten Verbinden',

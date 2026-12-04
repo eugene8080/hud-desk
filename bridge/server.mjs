@@ -28,6 +28,7 @@ import { MAX_EXPORT_IMAGE_BYTES } from './reader-export.mjs';
 import { MAX_PAGE_BODY_BYTES, MAX_PAGE_FORM_BYTES, RESULT_PAGE_CSP, resultPage } from './reader-page.mjs';
 import { matchesWords, pageOf, readSearch, resultCache, SearchError, snippetOf } from './search.mjs';
 import { SLASH_AGENTS, slashCommandCache, terminalFolder } from './slash-commands.mjs';
+import { createWidget, readWidgetConfig } from './widget.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const DIST = join(here, '../app/dist');
@@ -255,7 +256,10 @@ function codingRoutes(agents, orca) {
       return r.reason ? { ...r, reason: msg(lang, r.reason) } : r;
     },
   };
-  return { routes, orcaAvailable: async () => (await orcaSnapshot()).available };
+  // orcaRows (2026-12-04, the Dashboard Widget): Orca's session rows from the same 3 s snapshot, or null when Orca
+  // did not answer (the Widget then shows '-' and keeps its notices; an empty list would read as 'all closed').
+  const orcaRows = async () => { const snapshot = await orcaSnapshot(); return snapshot.available ? snapshot.threads : null; };
+  return { routes, orcaAvailable: async () => (await orcaSnapshot()).available, orcaRows };
 }
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
@@ -269,9 +273,12 @@ export function createBridge({
   // The Reader (2026-11-30) is on unless config.local.json has reader.enabled false. Folder intake
   // starts only with startReader (the bridge's own start below), so tests never watch a real folder.
   readerConfig = local.reader, readerOptions, startReader = false, aiOptions,
+  // HUD Desk Personal (2026-12-04, bridge/widget.mjs, docs/personal-build.md): off unless config.local.json has
+  // widget.enabled true. Tests pass widgetConfig and widgetOptions (key file, state folder, fake sources).
+  widgetConfig = config.widget, widgetOptions = {},
 } = {}) {
   const agents = createLocalAgents(localAgentsConfig, localAgentsOptions);
-  const { routes, orcaAvailable } = codingRoutes(agents, o);
+  const { routes, orcaAvailable, orcaRows } = codingRoutes(agents, o);
   const settings = readMailConfig(mailConfig);
   const mail = settings && createMail(settings, { imaging, ...mailOptions });
   const beeperSettings = readBeeperConfig(beeperConfig);
@@ -284,6 +291,17 @@ export function createBridge({
   const calendar = aiOptions && ('calendar' in aiOptions ? aiOptions.calendar : createCalendar({ accounts: settings?.accounts ?? [] }));
   const ai = aiOptions && createAi({ readerConfig, localAgents: localAgentsConfig,
     queue: imaging.modelQueue, context: createItemContext({ reader, mail, chat }), ...aiOptions, calendar });
+  // The Dashboard Widget and glasses notifications (2026-12-04). Its counts are the phone lists' own row-0 counts,
+  // read in-process through the module routes (read only: nothing is marked read); the calendar is AI Chat's
+  // (the calendars switched on in phone Settings > Calendars). Off: null, and nothing is created.
+  const widgetSettings = readWidgetConfig(widgetConfig);
+  const widget = widgetSettings && createWidget(widgetSettings, { ...widgetOptions, sources: {
+    threads: orcaRows,
+    chatUnread: chat ? async () => (await chat.routes['GET /api/chat/list'](new URLSearchParams({ page: '0', size: '1' }))).unread : undefined,
+    mailUnread: mail ? async () => (await mail.routes['GET /api/mail/threads'](new URLSearchParams({ page: '0', size: '1' }))).unread : undefined,
+    calendar: calendar ?? undefined,
+    ...widgetOptions.sources,
+  } });
   // PDF attachments to the Reader (2026-11-30): the Chat or Email module downloads the attachment
   // (read only: nothing in Beeper or the mailbox changes), the Reader stores and converts it. The
   // routes sit with their module (same token and private-host gate); a Reader error answers in that
@@ -350,6 +368,9 @@ export function createBridge({
       // slashCommands (2026-12-03): GET /api/commands lists the slash commands of an Orca terminal running one of
       // these agents (the glasses' '/' picker). Bridges before it omit the field, and the app offers no picker.
       slashCommands: [...SLASH_AGENTS],
+      // widget (2026-12-04): GET /api/widget/key exists; the phone page stores the key for the Dashboard Widget of
+      // HUD Desk Personal. Absent while widget.enabled is off (the default), and the app then makes no widget call.
+      ...(widget && { widget: true }),
       ...(chat?.features && { chatFeatures: await chat.features() }),
       // chatShare (2026-12-02): POST /api/chat/share-image, and POST /api/chat/share with the Reader:
       // a document or the glasses picture sent to a chat (one message, once per sendId).
@@ -371,14 +392,14 @@ export function createBridge({
       ...(reader && { readerEngines: reader.engines(), readerArchive: true, readerPage: true, readerDelete: true, readerFiles: true,
         readerPdfEngines: reader.pdfOptions(), readerCloudProxy: await reader.cloudProxy(), readerExport: true }) };
   };
-  const direct = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader, ai);
+  const direct = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader, ai, widget);
   const server = createServer(direct);
   const origin = relayOrigin(relayConfig);
   if (origin) {
     const pairing = identity ?? relayIdentity();
     // Only traffic authenticated and replay-checked by connectRelay enters this
     // adapter. Internet callers cannot claim a trusted host with an HTTP header.
-    const trusted = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, () => true, reader, ai);
+    const trusted = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, () => true, reader, ai, widget);
     let stopRelay;
     server.once('listening', async () => {
       try {
@@ -433,11 +454,21 @@ async function relayRequest(handler, token, { method, path, contentType }, bytes
   return result;
 }
 
-async function handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader, ai) {
+async function handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader, ai, widget) {
   const url = new URL(req.url, 'http://x');
   // アプリを別オリジン(固定の置き場所)から開いても呼べるようにする。認証は Bearer なので Cookie は使わない
   res.setHeader('access-control-allow-origin', '*');
   const key = `${req.method} ${url.pathname}`;
+  // HUD Desk Personal (2026-12-04, bridge/widget.mjs). The Even app's native requests carry no Authorization:
+  // GET /api/widget is opened by the widget key in its query, POST /api/notify by a bound glasses SN. The key
+  // route takes the pairing token; its browser preflight (OPTIONS) goes to the shared answer below. Off: 404.
+  if (url.pathname === '/api/widget' || url.pathname === '/api/notify') {
+    return widget ? widget.handle(req, res, url, privateHostAllowed) : send(res, 404, { error: 'not found' });
+  }
+  if (url.pathname === '/api/widget/key' && req.method !== 'OPTIONS') {
+    if (!authorized(req, token)) return send(res, 401, { error: 'unauthorized' });
+    return widget ? widget.handle(req, res, url, privateHostAllowed) : send(res, 404, { error: 'not found' });
+  }
   if (mail && url.pathname.startsWith('/api/mail/')) {
     return handlePrivate(req, res, url, 'mail', mail.routes[key], token, privateHostAllowed);
   }
