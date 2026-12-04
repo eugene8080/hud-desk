@@ -16,6 +16,34 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC beta 1.0.172: worker glasses-status-fixes (Codex; 1bce751, then 65e012f after review; merged with
+conflicts in TODOS.md, main's side kept, and docs/worklog.md, both kept; CLAUDE.md kept main's side). Review: the
+code was sound; one change requested: the wear sensor's reliability is undocumented, so `isWearing: false` counts
+only after a `true` in the same session (otherwise a host that always reports false would slow live updates to 30 s
+for good). Also noted: the SDK's DeviceStatus.fromJson fills missing fields with false/0; the worker wraps it so a
+missing field stays unknown. Behaviour to know: hiding the phone page (lock, app switch) during a voice recording
+discards it (nothing sent). App-only release: no bridge restart needed. NOT done: Eugene's G2 check (the simulator
+sends no device status).
+
+2026-12-04 UTC glasses-status-fixes branch: the glasses reader polls every 30 s while the SDK explicitly
+reports in case, disconnected, connection failed or not worn after a worn reading in the same session.
+The review follow-up treats earlier false wear reports as unknown for pacing and Settings because the host
+may report false continuously without a working sensor. A fake bridge test covers initial false, true, then
+false, and confirms that an initial in-case report still slows polling. The reader resumes the 1 s poll
+immediately on return. Older or partial status payloads keep their missing fields. Phone reply and Calendar
+updates keep their cadence. Phone
+Settings shows connection and battery in all nine languages. Foreground exit and phone hide clear a
+missed release and discard pending voice input. Foreground enter repaints the open page. The diagnostics
+log retains device changes and SDK validation reasons for rejected startup, rebuild and text upgrade calls,
+including startup results that may leave the glasses microphone unavailable. Fake bridge tests exercise
+the status transition, phone reply updates, hold recovery and validation failures. Checks passed:
+`npx --prefix app tsc -p app --noEmit`, `npm test` (970 passed, 0 failed, 3 skipped) and
+`npm --prefix app run build` (67 modules, with a Vite chunk size warning). An earlier suite run had a
+transient Reader folder test failure that passed in isolation and on the final run. NOT done: G2 hardware
+checks (device status events are absent on the simulator), version bump, beta upload, store edits or a bridge
+restart. Live wearing, case, connection and battery events, the foreground gesture and glasses microphone
+recovery wait on the G2.
+
 2026-12-04 UTC Eugene: "1 and 2 compare what it would take for personal vs everyone. 3. start fixes / you can use
 codex, cursor, claude in balance now, i'm at 3 days reset and 44% claude usage". Done: CLAUDE.md agent rule now
 'balance Codex, Cursor and Claude' (replaces the Codex/Cursor-only week); worker glasses-status-fixes started
@@ -46,7 +74,7 @@ NOT done: store/HUD-Desk-Privacy-and-Terms.pdf not regenerated (reference only; 
 website, not the app). Even Hub: no counts available to us. Checks: tests/site.test.mjs 19/19; npm test 963 pass, 0 fail, 2
 skipped on the second run (the first failed once in tests/restart-bridge.test.mjs: its random port 60830 was held by an
 unrelated node.exe). Pushed d369401; Pages run 47149845244 succeeded; live index and privacy.html carry the tag. Live
-check in the extension browser (exit IP 50.64.106.129 = route.json): count.js 200; POST
+check in the extension browser (exit IP <exit IP> = route.json): count.js 200; POST
 quietsignalapp.goatcounter.com/count 200 for /hud-desk/privacy.html and for /hud-desk/?ref=claude-test (q=?ref=claude-test).
 These two test visits (plus one index load before network capture) are in Eugene's dashboard; 'claude-test' is a test
 source, not real traffic.
@@ -73,7 +101,7 @@ NOT done: Submit for review (Eugene's click).
 
 2026-12-03 UTC beta 1.0.171 for the public submission: Eugene: "the browser is open to the store listing. update as
 necessary and i will do the final submit for review click". In the portal (Chrome extension browser; exit IP checked
-first: 50.64.106.129 = route.json expectedExitIp): name, tagline ('Code Email Message Read AI. Heads up, Hands free.'),
+first: <exit IP> = route.json expectedExitIp): name, tagline ('Code Email Message Read AI. Heads up, Hands free.'),
 category, description (= store/description.txt) and tags already match the repo; permissions Network and
 G2-microphone unchanged; the privacy attachment is the portal's generated PDF (Eugene's 2026-11-27 ruling: no update;
 Calendar, like Gmail and the AI engines, runs under the user's own accounts and nothing reaches Quiet Signal). A

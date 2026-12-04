@@ -1,6 +1,9 @@
 import {
   AudioInputSource,
   CreateStartUpPageContainer,
+  DeviceConnectType,
+  DeviceModel,
+  DeviceStatus,
   ListContainerProperty,
   ListItemContainerProperty,
   MenuContainerProperty,
@@ -12,6 +15,8 @@ import {
   RebuildPageContainer,
   TextContainerProperty,
   TextContainerUpgrade,
+  formatEvenHubPageContainerValidationError,
+  validateEvenHubPageContainer,
   waitForEvenAppBridge,
   type EvenAppBridge,
   type EvenHubEvent,
@@ -86,6 +91,7 @@ const LIST_ITEM_BYTES = 63;
 const LIST_MAX = 20;
 const TEXT_BYTES = 999;
 const POLL_MS = 1000;
+const GLASSES_AWAY_POLL_MS = 30_000;
 
 type Screen = (
   | { kind: 'list'; title: string; items: string[]; module?: GlassModule; pickHead?: string; workspacePicker?: boolean; mailPicker?: { page: number; search: string }; chatPicker?: { page: number; networks: string[] }; agentPicker?: boolean; textPicker?: boolean; headings?: number[]; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; compat?: boolean; columns?: SessionColumns[]; count?: string; unread?: number; firstItem?: number; mailItems?: MailThread[]; rowKeys?: (string | undefined)[]; selected?: number; paintedSelection?: number; menuFrame?: number; paintedCursor?: string; cursorWriting?: boolean; paging?: boolean; fine?: FineFont; tiles?: number[][]; fineBase?: { key: string; pixels: Uint8ClampedArray }; toast?: string; nativeOnly?: boolean; onPreviousPage?: () => unknown; onNextPage?: () => unknown; onPick: (i: number) => void; onBack?: () => void; onHold?: () => void; keepRow?: number;
@@ -110,12 +116,51 @@ const COMPACT_AFTER = 3;
 // Page rebuilds one at a time: fast keys could start a rebuild while the previous one was in
 // flight, and the glasses rejected one of them.
 let pageBuilds: Promise<unknown> = Promise.resolve();
-function rebuildPage(page: object): Promise<boolean> {
-  const run = pageBuilds.then(() => bridge.rebuildPageContainer(new RebuildPageContainer(page as never)));
+function pageKind(s: Screen | null) {
+  if (s?.kind === 'list') return s.module ? `${s.module} list` : 'list';
+  return s?.voice ? 'voice' : s?.kind ?? 'unknown';
+}
+function logPageRejection(kind: string, payload: Parameters<typeof validateEvenHubPageContainer>[0]) {
+  // The aggregate SDK validator checks menu, brightness and z-order.
+  const result = validateEvenHubPageContainer(payload);
+  const reason = result.valid ? 'the glasses rejected a page the validator accepts'
+    : formatEvenHubPageContainerValidationError(result);
+  diag(`Glasses ${kind}: ${reason}`, true);
+}
+function rebuildPage(page: object, kind = pageKind(current)): Promise<boolean> {
+  const run = pageBuilds.then(async () => {
+    const payload = new RebuildPageContainer(page as never);
+    const accepted = await bridge.rebuildPageContainer(payload);
+    if (accepted === false) logPageRejection(`rebuild (${kind})`, payload.toJson());
+    return accepted;
+  });
   pageBuilds = run.catch(() => false);
   return run;
 }
+async function upgradeText(payload: TextContainerUpgrade): Promise<boolean> {
+  const kind = pageKind(current);
+  const accepted = await bridge.textContainerUpgrade(payload);
+  // An upgrade carries one text container. Its only SDK page rule is brightness.
+  if (accepted === false) logPageRejection(`text upgrade (${kind}, ${payload.containerName})`, { textObject: [payload.toJson()] });
+  return accepted;
+}
 let poll: ReturnType<typeof setInterval> | undefined;
+let readerPoll: { refresh: () => Promise<void>; refreshPhone: () => Promise<void> } | undefined;
+let readerPhonePoll: ReturnType<typeof setInterval> | undefined;
+function stopPoll() {
+  clearInterval(poll);
+  clearInterval(readerPhonePoll);
+  readerPoll = undefined;
+}
+function scheduleReaderPoll() {
+  if (!readerPoll) return;
+  clearInterval(poll);
+  clearInterval(readerPhonePoll);
+  const away = glassesAway();
+  poll = setInterval(readerPoll.refresh, away ? GLASSES_AWAY_POLL_MS : POLL_MS);
+  // The same data feeds the phone's reply controls and Calendar review card.
+  if (away) readerPhonePoll = setInterval(readerPoll.refreshPhone, POLL_MS);
+}
 let menuPoll: ReturnType<typeof setInterval> | undefined;
 let menuAnimation: ReturnType<typeof setInterval> | undefined;
 let statusAnimation: ReturnType<typeof setInterval> | undefined;
@@ -161,6 +206,7 @@ let chatStorageWrites = Promise.resolve();
 let selectedThread: Thread | null = null;
 let sending = false;
 let holding = false;
+let holdRevision = 0;
 let releaseCapture: (() => void) | null = null;
 let viewProvider = 'all';
 // Reader text: the firmware's native font, or small text drawn as image tiles.
@@ -674,7 +720,7 @@ function flipReader(s: TextScreen, delta: number, refreshAtEnd = true): boolean 
       const next = { ...s, offset: target };
       const content = bodyText(next);
       if (s.fine) { if (!await paintFine(s, target)) return; }
-      else if (!await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: BODY.containerID, containerName: BODY.containerName, content }))) throw new Error(tr('pageRejected'));
+      else if (!await upgradeText(new TextContainerUpgrade({ containerID: BODY.containerID, containerName: BODY.containerName, content }))) throw new Error(tr('pageRejected'));
       if (current !== s) return;
       s.offset = target;
       savePlace(s);
@@ -734,7 +780,7 @@ function writePanel(label: string, active: () => boolean = () => true) {
       }
     }
     if (!active()) return false;
-    return bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: VOICE.containerID, containerName: VOICE.containerName, content: visible || ' ', textColor: textBrightness() }));
+    return upgradeText(new TextContainerUpgrade({ containerID: VOICE.containerID, containerName: VOICE.containerName, content: visible || ' ', textColor: textBrightness() }));
   });
   panelWrites = write.then(() => {}, () => {});
   return write;
@@ -746,14 +792,14 @@ async function inputHint() {
   if (owner.fine) { requestFineStatus(owner); return; }
   const write = panelWrites.then(async () => {
     if (current !== owner) return;
-    await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: HINT.containerID, containerName: HINT.containerName,
+    await upgradeText(new TextContainerUpgrade({ containerID: HINT.containerID, containerName: HINT.containerName,
       content: readerHint(owner, owner.reportedSeconds), textColor: textBrightness() }));
   });
   panelWrites = write.then(() => {}, () => {});
   await write;
 }
 
-async function show(s: Screen, reloadText = false) {
+async function show(s: Screen, reloadText = false, repaint = false) {
   // Find in a list (2026-12-02) ends when anything but its module's list is shown (an opened item, another
   // module, a menu); its query stays for F3.
   if (listFinding && !(s.kind === 'list' && s.module === listFinding.module && !s.pickHead)) {
@@ -761,7 +807,8 @@ async function show(s: Screen, reloadText = false) {
     if (listFinding.query.trim()) lastFind = listFinding.query.trim();
     listFinding = null;
   }
-  clearInterval(poll);
+  // A repaint keeps the Usage page's existing clock callback, which is bound to this screen.
+  if (!(repaint && current === s && s.kind === 'text' && s.usagePage)) stopPoll();
   clearInterval(statusAnimation);
   clearInterval(menuAnimation);
   clearInterval(menuPoll);
@@ -776,6 +823,7 @@ async function show(s: Screen, reloadText = false) {
   if (s.kind === 'list') s.fine = listText !== 'native' && !s.nativeOnly && pixelListScreen(s) ? listText : undefined;
   const previous = current;
   current = s;
+  if (repaint && s.kind === 'text') s.tiles = undefined;
   // A module list on the glasses is the page the phone's Sessions, Mail or Chats card shows.
   if (s.kind === 'list' && s.module) { lastLists[s.module] = s; phone?.renderLists(); }
   const content = s.kind === 'text' ? (s.voice ? voiceBodyText(s) : bodyText(s)) : '';
@@ -846,9 +894,13 @@ async function show(s: Screen, reloadText = false) {
         new TextContainerProperty({ ...HEAD, content: sessionHeading(), isEventCapture: 0 }),
         new TextContainerProperty({ ...BODY, content: tr('connectingOrca'), isEventCapture: 1 }),
       ] };
-      const result = await bridge.createStartUpPageContainer(new CreateStartUpPageContainer(bootstrap));
-      if (result !== 0 && !await bridge.rebuildPageContainer(new RebuildPageContainer(bootstrap))) {
-        throw new Error(`${sessionHeading()}: native startup failed (${result}); bootstrap recovery rejected.`);
+      const payload = new CreateStartUpPageContainer(bootstrap);
+      const result = await bridge.createStartUpPageContainer(payload);
+      if (result !== 0) {
+        logPageRejection(`startup (bootstrap, result ${result}, needed for the glasses microphone)`, payload.toJson());
+        if (!await rebuildPage(bootstrap, 'bootstrap')) {
+          throw new Error(`${sessionHeading()}: native startup failed (${result}); bootstrap recovery rejected.`);
+        }
       }
     }
     if (s.kind === 'list' && alignedList(s) && compactMenuOnly && !fineList) {
@@ -857,7 +909,7 @@ async function show(s: Screen, reloadText = false) {
     if (s.kind === 'list' && !fineList && (s.workspacePicker || s.agentPicker || s.textPicker)) { s.compat = true; page = compatibilityMenu(s, {}) as typeof page; }
     // The next page of a pixel-font list (or a picker redrawn after a toggle) keeps the mounted tile page
     // when nothing but the tiles differs: no rebuild, and only the tiles whose pixels changed are sent.
-    const inPlace = s.kind === 'list' && fineList && sameFineListPage(previous, s);
+    const inPlace = !repaint && s.kind === 'list' && fineList && sameFineListPage(previous, s);
     let accepted = inPlace || await rebuildPage(page);
     // A rejected tile page is tried once more, then the list is drawn in native text for this screen.
     if (!accepted && fineList) accepted = await rebuildPage(page);
@@ -897,7 +949,7 @@ async function show(s: Screen, reloadText = false) {
       }
     }
     if (uploadText && s.kind === 'text') {
-      const accepted = await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: BODY.containerID, containerName: BODY.containerName, content }));
+      const accepted = await upgradeText(new TextContainerUpgrade({ containerID: BODY.containerID, containerName: BODY.containerName, content }));
       if (!accepted) throw new Error(tr('textLoadFailed'));
     }
     if (s.kind === 'list' && s.module === 'coding' && !s.compat) startMenuSpinner(s);
@@ -1103,7 +1155,7 @@ function moveComparison(s: TextScreen, step: number) {
   readerWrites = readerWrites.then(async () => {
     if (current !== s) return;
     if (s.comparison === 'fonts' && (before === 0) !== (s.compareSelected === 0)) {
-      await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: FINE_NATIVE_ROW.containerID, containerName: FINE_NATIVE_ROW.containerName, content: nativeCompareRow(s) }));
+      await upgradeText(new TextContainerUpgrade({ containerID: FINE_NATIVE_ROW.containerID, containerName: FINE_NATIVE_ROW.containerName, content: nativeCompareRow(s) }));
     }
     await paintFine(s, 0);
   }).catch(e => diag((e as Error).message));
@@ -1374,11 +1426,11 @@ async function updateText(title: string, text: string, openingOffset?: number, p
     if (position === 'line') keepReaderLine(screen, next);
     const content = bodyText(next);
     if (screenTitle(next) !== screenTitle(screen)) {
-      if (!await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: HEAD.containerID, containerName: HEAD.containerName, content: clipBytes(screenTitle(next), TEXT_BYTES) }))) throw new Error('Glasses rejected the title update.');
+      if (!await upgradeText(new TextContainerUpgrade({ containerID: HEAD.containerID, containerName: HEAD.containerName, content: clipBytes(screenTitle(next), TEXT_BYTES) }))) throw new Error('Glasses rejected the title update.');
     }
     if (!active()) return;
     if (screen.fine) { if (!await paintFine(screen, next.offset ?? 0, next)) return; }
-    else if (!await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: BODY.containerID, containerName: BODY.containerName, content }))) throw new Error('Glasses rejected the live text update. Retrying.');
+    else if (!await upgradeText(new TextContainerUpgrade({ containerID: BODY.containerID, containerName: BODY.containerName, content }))) throw new Error('Glasses rejected the live text update. Retrying.');
     if (active()) {
       Object.assign(screen, { title, text: next.text, openingOffset: next.openingOffset, offset: next.offset,
         pages: next.pages, pageText: next.pageText, responsePage: next.responsePage,
@@ -1601,7 +1653,7 @@ async function updateSessionCursor(screen: SessionMenuScreen) {
       if (screen.compat ? screen.paintedSelection === screen.selected : screen.paintedCursor === content && (status === undefined || screen.paintedStatus === status)) break;
       const selected = screen.selected || 0;
       if (screen.compat || screen.paintedCursor !== content) {
-        const accepted = await bridge.textContainerUpgrade(new TextContainerUpgrade(screen.compat
+        const accepted = await upgradeText(new TextContainerUpgrade(screen.compat
           ? { containerID: BODY.containerID, containerName: BODY.containerName, content: compatibilityText(screen, selected) }
           : { containerID: MENU_CURSOR.containerID, containerName: MENU_CURSOR.containerName, content }));
         if (!accepted) throw new Error('Session menu text update rejected');
@@ -1609,7 +1661,7 @@ async function updateSessionCursor(screen: SessionMenuScreen) {
         screen.paintedCursor = content;
       }
       if (status !== undefined && screen.paintedStatus !== status && current === screen) {
-        if (!await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: MENU_LEFT.containerID, containerName: MENU_LEFT.containerName, content: status }))) throw new Error('Session menu text update rejected');
+        if (!await upgradeText(new TextContainerUpgrade({ containerID: MENU_LEFT.containerID, containerName: MENU_LEFT.containerName, content: status }))) throw new Error('Session menu text update rejected');
         screen.paintedStatus = status;
       }
     }
@@ -1648,7 +1700,7 @@ function paintModuleHeading(screen: SessionMenuScreen, revision: number) {
   sessionCursorWrites = sessionCursorWrites.then(async () => {
     if (current !== screen || revision !== moduleRevision) return;
     const container = screen.compat ? BODY : HEAD;
-    await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: container.containerID, containerName: container.containerName,
+    await upgradeText(new TextContainerUpgrade({ containerID: container.containerID, containerName: container.containerName,
       content: screen.compat ? compatibilityText(screen) : rowZeroText(screen) }));
   }).catch(e => diag((e as Error).message));
 }
@@ -1808,7 +1860,7 @@ function refreshModuleRows(mounted: SessionMenuScreen, fresh: SessionMenuScreen,
       for (const [containerID, containerName, content] of after) {
         if (current !== mounted || revision !== moduleRevision) return;
         if (before.find(row => row[0] === containerID)?.[2] === content) continue;
-        if (!await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID, containerName, content }))) throw new Error(tr('screenRejected'));
+        if (!await upgradeText(new TextContainerUpgrade({ containerID, containerName, content }))) throw new Error(tr('screenRejected'));
       }
       if (current !== mounted || revision !== moduleRevision) return;
       Object.assign(mounted, { ...fresh, selected: cursor, paintedSelection: cursor, compat: mounted.compat, menuFrame: mounted.menuFrame,
@@ -2493,7 +2545,7 @@ function confirmAiDelete(chat: AiSummary, back: () => void, deleted: () => void)
 // review page and the phone's card read it.
 // (Its state is declared near the top, with aiSupported: the phone may read it during start-up.)
 
-function noteAiCalendar(chatId: string, chat: AiDetail) {
+function noteAiCalendar(chatId: string, chat: AiDetail, showOnGlasses = true) {
   const event = pendingEvent(chat.history);
   const next: AiCalendarView = { chatId, on: chat.calendar === true, available: chat.calendarAvailable === true, event };
   aiCalendarView = next;
@@ -2506,7 +2558,7 @@ function noteAiCalendar(chatId: string, chat: AiDetail) {
   syncPhoneEvent();
   // The newest answer's proposal opens its review page by itself, once, while the glasses show that chat; an older
   // one waits in the long-press menu (Review event).
-  if (event && chat.history.at(-1)?.event?.id === event.id && !chat.working && !aiEventsOpened.has(event.id)) {
+  if (showOnGlasses && event && chat.history.at(-1)?.event?.id === event.id && !chat.working && !aiEventsOpened.has(event.id)) {
     setTimeout(() => {
       const screen = current;
       if (aiEventsOpened.has(event.id) || screen?.kind !== 'text' || screen.reader?.coding?.handle !== 'ai:' + chatId) return;
@@ -2872,9 +2924,9 @@ function redrawSharePage(s: TextScreen, text: string, hint: string) {
     }
     const before = { text: s.text, hint: s.voiceHint };
     Object.assign(s, { text, voiceHint: hint });
-    if (before.text !== text && !await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: VOICE_BODY.containerID, containerName: VOICE_BODY.containerName, content: voiceBodyText(s) })))
+    if (before.text !== text && !await upgradeText(new TextContainerUpgrade({ containerID: VOICE_BODY.containerID, containerName: VOICE_BODY.containerName, content: voiceBodyText(s) })))
       throw new Error(tr('screenRejected'));
-    if (before.hint !== hint && !await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: VOICE_HINT.containerID, containerName: VOICE_HINT.containerName, content: hint || ' ', textColor: textBrightness() })))
+    if (before.hint !== hint && !await upgradeText(new TextContainerUpgrade({ containerID: VOICE_HINT.containerID, containerName: VOICE_HINT.containerName, content: hint || ' ', textColor: textBrightness() })))
       throw new Error(tr('screenRejected'));
   });
   readerWrites = run.catch(e => diag((e as Error).message));
@@ -3766,9 +3818,9 @@ function renderCompose() {
     const before = { text: s.text, hint: s.voiceHint };
     Object.assign(s, { text, voiceHint: hint });
     if (current !== s) { await show(s); return; }
-    if (before.text !== text && !await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: VOICE_BODY.containerID, containerName: VOICE_BODY.containerName, content: voiceBodyText(s) })))
+    if (before.text !== text && !await upgradeText(new TextContainerUpgrade({ containerID: VOICE_BODY.containerID, containerName: VOICE_BODY.containerName, content: voiceBodyText(s) })))
       throw new Error(tr('screenRejected'));
-    if (before.hint !== hint && !await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: VOICE_HINT.containerID, containerName: VOICE_HINT.containerName, content: hint || ' ', textColor: textBrightness() })))
+    if (before.hint !== hint && !await upgradeText(new TextContainerUpgrade({ containerID: VOICE_HINT.containerID, containerName: VOICE_HINT.containerName, content: hint || ' ', textColor: textBrightness() })))
       throw new Error(tr('screenRejected'));
   }).catch(e => diag((e as Error).message));
   return c.writes;
@@ -3919,7 +3971,7 @@ async function openCompose(draft: Draft) {
   await (background.kind === 'text' ? readerWrites : sessionCursorWrites);
   if (current !== background || composing) return;
   if (background.kind === 'text') background.reading = true;
-  clearInterval(poll);
+  stopPoll();
   clearInterval(statusAnimation);
   clearTimeout(mailRetryTimer);
   const screen: TextScreen = { kind: 'text', title: ' ', text: ' ', voice: true, voiceHint: ' ' };
@@ -4113,7 +4165,7 @@ function listToast(text: string) {
   const write = (content: string) => {
     sessionCursorWrites = sessionCursorWrites.then(async () => {
       if (current !== list) return;
-      await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: MENU_COUNT.containerID, containerName: MENU_COUNT.containerName,
+      await upgradeText(new TextContainerUpgrade({ containerID: MENU_COUNT.containerID, containerName: MENU_COUNT.containerName,
         content: nativeRight(content, MENU_COUNT.width) }));
     }).catch(e => diag((e as Error).message));
   };
@@ -4434,7 +4486,7 @@ function repaintReaderPage(s: TextScreen) {
   const write = readerWrites.then(async () => {
     if (current !== s || s.voice) return;
     if (s.fine) await paintFine(s, s.offset ?? 0);
-    else if (!await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: BODY.containerID, containerName: BODY.containerName, content: bodyText(s) }))) throw new Error(tr('pageRejected'));
+    else if (!await upgradeText(new TextContainerUpgrade({ containerID: BODY.containerID, containerName: BODY.containerName, content: bodyText(s) }))) throw new Error(tr('pageRejected'));
     if (current === s) await inputHint();
   });
   readerWrites = write.catch(e => diag((e as Error).message));
@@ -4502,10 +4554,10 @@ function paintFindLabel(s: SessionMenuScreen) {
   sessionCursorWrites = sessionCursorWrites.then(async () => {
     s.findQueued = false;
     if (current !== s) return;
-    if (s.compat) { await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: BODY.containerID, containerName: BODY.containerName, content: compatibilityText(s) })); return; }
+    if (s.compat) { await upgradeText(new TextContainerUpgrade({ containerID: BODY.containerID, containerName: BODY.containerName, content: compatibilityText(s) })); return; }
     const label = rightLabel(s);
-    await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: HEAD.containerID, containerName: HEAD.containerName, content: rowZeroText(s) }));
-    if (current === s) await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: MENU_COUNT.containerID, containerName: MENU_COUNT.containerName, content: nativeRight(label, MENU_COUNT.width) }));
+    await upgradeText(new TextContainerUpgrade({ containerID: HEAD.containerID, containerName: HEAD.containerName, content: rowZeroText(s) }));
+    if (current === s) await upgradeText(new TextContainerUpgrade({ containerID: MENU_COUNT.containerID, containerName: MENU_COUNT.containerName, content: nativeRight(label, MENU_COUNT.width) }));
   }).catch(e => diag((e as Error).message));
 }
 
@@ -5039,7 +5091,7 @@ async function setChatTranslation(enabled: boolean) {
 
 // Restart live updates without rebuilding the mounted chat after a successful send.
 function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | undefined {
-  clearInterval(poll);
+  stopPoll();
   clearInterval(statusAnimation);
   if (screen?.kind !== 'text' || !screen.reader?.coding) return;
   const t = screen.reader.coding;
@@ -5047,7 +5099,7 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
   screen.statusStartedAt ??= Date.now();
   let animating = false;
   statusAnimation = setInterval(async () => {
-    if (animating || current !== screen || screen.activityState !== 'working') return;
+    if (animating || current !== screen || screen.activityState !== 'working' || glassesAway()) return;
     animating = true;
     const label = readerStatus('working', screen.statusFrame = (screen.statusFrame || 0) + 1, Date.now() - screen.statusStartedAt!, ai);
     try {
@@ -5056,25 +5108,44 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
     } catch (e) { diag((e as Error).message); }
     finally { animating = false; }
   }, screen.fine ? 1000 : 200);
-  let reading = false;
-  const tick = async () => {
-    if (reading || current !== screen) return;
-    reading = true;
+  let reading = false, checkingPhone = false;
+  let lastReadOnly = t.readOnly;
+  const readActivity = async () => {
     const chat = ai ? await api.ai.detail(t.handle.slice(3)).catch(() => null) : null;
     const activity = ai ? { state: chat?.working ? 'working' : chat ? 'waiting' : 'unknown', elapsedSeconds: chat?.elapsedSeconds }
       : await api.activity(t.handle).catch(e => {
       diag(`Activity request failed: ${(e as Error).message}`);
       return { state: 'unknown', elapsedSeconds: null };
     });
+    if (current === screen) {
+      if ('readOnly' in activity && typeof activity.readOnly === 'boolean' && t.readOnly !== activity.readOnly) {
+        t.readOnly = activity.readOnly;
+        selectThread(t);
+      }
+      if (chat) showAiReplyFailure(chat);
+    }
+    return { chat, activity };
+  };
+  let activityRead: ReturnType<typeof readActivity> | undefined;
+  const fetchActivity = () => activityRead ??= readActivity().finally(() => { activityRead = undefined; });
+  const refreshPhone = async () => {
+    if (reading || checkingPhone || current !== screen) return;
+    checkingPhone = true;
+    try {
+      const { chat } = await fetchActivity();
+      if (chat && current === screen) noteAiCalendar(t.handle.slice(3), chat, false);
+    } finally { checkingPhone = false; }
+  };
+  const tick = async () => {
+    if (reading || current !== screen) return;
+    reading = true;
+    const { chat, activity } = await fetchActivity();
     if (current !== screen) { reading = false; return; }
     if (screen.activityState !== activity.state) { screen.statusFrame = 0; screen.statusStartedAt = Date.now(); }
     screen.activityState = activity.state;
     const seconds = activity.state === 'working' ? activity.elapsedSeconds ?? null : null;
-    const readOnlyChanged = 'readOnly' in activity && typeof activity.readOnly === 'boolean' && t.readOnly !== activity.readOnly;
-    if (readOnlyChanged) {
-      t.readOnly = activity.readOnly;
-      selectThread(t);
-    }
+    const readOnlyChanged = lastReadOnly !== t.readOnly;
+    lastReadOnly = t.readOnly;
     if (screen.reportedSeconds !== seconds || readOnlyChanged) {
       screen.reportedSeconds = seconds;
       try { await inputHint(); } catch (e) { diag((e as Error).message); }
@@ -5090,7 +5161,6 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
     if (current !== screen) { reading = false; return; }
     if (ai) {
       try {
-        if (chat) showAiReplyFailure(chat);
         if (chat) {
           const { text, openingOffset } = aiTranscript(chat);
           const newAnswer = openingOffset !== undefined && openingOffset !== screen.openingOffset;
@@ -5139,7 +5209,8 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
     }
     reading = false;
   };
-  poll = setInterval(tick, POLL_MS);
+  readerPoll = { refresh: tick, refreshPhone };
+  scheduleReaderPoll();
   return tick;
 }
 
@@ -5190,8 +5261,17 @@ function replies(t: Thread) {
 // Reuse upstream PCM and local Whisper. Snapshots are serialized and provisional;
 // only the final text can be sent, once, to the captured terminal handle.
 let recording: Uint8Array[] | null = null;
-let cancelCapture: (() => void) | null = null;
+let cancelCapture: ((restorePage?: boolean) => void | Promise<void>) | null = null;
+let voiceClosing: Promise<void> | undefined;
 const MAX_REC_SEC = 60;
+
+function resetGlassHold() {
+  holding = false;
+  holdRevision++;
+  releaseCapture = null;
+  const closing = cancelCapture?.(true);
+  if (closing) voiceClosing = closing.finally(() => { voiceClosing = undefined; });
+}
 
 // Voice hints on the full-screen voice page's instruction row.
 const voiceReview = () => tr('voiceReview');
@@ -5200,7 +5280,8 @@ const voiceReturn = () => tr('voiceReturn');
 type VoiceTarget = { thread: Thread } | { search: (text: string) => Promise<void> } |
   { reply: (text: string) => Promise<boolean>; onResult: (sent: boolean) => void };
 async function record(target: VoiceTarget, hold = false) {
-  if ((hold && !holding) || recording !== null || cancelCapture) return;
+  if ((hold && !holding) || recording !== null || cancelCapture || voiceClosing) return;
+  const revision = holdRevision;
   diag('Hold received. Opening voice screen…');
   const background = current;
   const search = 'search' in target ? target.search : undefined;
@@ -5208,12 +5289,13 @@ async function record(target: VoiceTarget, hold = false) {
   if (search ? background?.kind !== 'list' || !background.mailPicker : background?.kind !== 'text' || !background.reader) return;
   if (!background) return;
   await (background.kind === 'text' ? readerWrites : sessionCursorWrites);
-  if (current !== background || (hold && !holding)) return;
+  if (current !== background || revision !== holdRevision || (hold && !holding)) return;
   const choiceMenu = background.kind === 'text' ? background.choiceMenu : undefined;
+  const priorReading = background.kind === 'text' ? background.reading : undefined;
   // Hold opens a full-screen voice page that is already listening. Send or
   // cancel rebuilds the chat at its newest (bottom) page.
   if (background.kind === 'text') background.reading = true;
-  clearInterval(poll);
+  stopPoll();
   clearInterval(statusAnimation);
   let overlayActive = true;
   let voiceWrites: Promise<void> = Promise.resolve();
@@ -5227,10 +5309,10 @@ async function record(target: VoiceTarget, hold = false) {
       Object.assign(voiceScreen, { text: text || ' ', voiceHint: hint, voiceTail: tail, onClick: handlers.onClick, onBack: handlers.onBack });
       if (current !== voiceScreen) { await show(voiceScreen); return; }
       if (before.text !== voiceScreen.text || before.tail !== voiceScreen.voiceTail) {
-        if (!await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: VOICE_BODY.containerID, containerName: VOICE_BODY.containerName, content: voiceBodyText(voiceScreen) })))
+        if (!await upgradeText(new TextContainerUpgrade({ containerID: VOICE_BODY.containerID, containerName: VOICE_BODY.containerName, content: voiceBodyText(voiceScreen) })))
           throw new Error('Glasses rejected the voice text update.');
       }
-      if (before.hint !== hint && !await bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: VOICE_HINT.containerID, containerName: VOICE_HINT.containerName, content: hint || ' ', textColor: textBrightness() })))
+      if (before.hint !== hint && !await upgradeText(new TextContainerUpgrade({ containerID: VOICE_HINT.containerID, containerName: VOICE_HINT.containerName, content: hint || ' ', textColor: textBrightness() })))
         throw new Error('Glasses rejected the voice instruction update.');
     });
     voiceWrites = write.catch(() => {});
@@ -5241,15 +5323,22 @@ async function record(target: VoiceTarget, hold = false) {
     if (!overlayActive) return;
     overlayActive = false;
     await voiceWrites;
-    if (current !== voiceScreen) return;
-    if (background.kind === 'text') Object.assign(background, { reading: false, tail: true, offset: undefined, openAtResponse: false, pageTarget: undefined, pageWriting: false });
-    try { await show(background); }
+    if (current === background && background.kind === 'text') {
+      // The app can go into the background before the first voice page is mounted.
+      background.reading = priorReading;
+    }
+    if (current !== voiceScreen && current !== background) return;
+    if (current === voiceScreen && background.kind === 'text') {
+      Object.assign(background, { reading: false, tail: true, offset: undefined, openAtResponse: false, pageTarget: undefined, pageWriting: false });
+    }
+    try { await show(background, false, true); }
     catch (e) { diag((e as Error).message); void showModule(); }
   };
   recording = [];
   const chunks = recording;
   const t0 = Date.now();
   let stopped = false, cancelled = false, submitted = false;
+  let micStart: Promise<boolean> | undefined;
   let tick: ReturnType<typeof setInterval> | undefined;
   let pending: Promise<void> | null = null;
   let lastBytes = 0, caption = '';
@@ -5264,12 +5353,13 @@ async function record(target: VoiceTarget, hold = false) {
     recording = null;
     releaseCapture = null;
   };
-  const cancel = () => {
+  const cancel = (restorePage = false) => {
     cancelled = true;
     stopped = true;
     cleanup();
     cancelCapture = null;
-    void bridge.audioControl(false).catch(() => {});
+    const micOff = bridge.audioControl(false).catch(() => {});
+    if (restorePage) return Promise.all([closeVoice(), micOff, micStart]).then(() => {});
   };
   cancelCapture = cancel;
   const back = () => { cancel(); void closeVoice(); };
@@ -5329,6 +5419,7 @@ async function record(target: VoiceTarget, hold = false) {
   try {
     await voiceShow(hold ? ' ' : tr('recordingHint'), voiceListening(), { onClick: hold ? undefined : () => { void stop(true); }, onBack: () => { void stop(false); } }, true);
   } catch (e) {
+    if (cancelled) return;
     // The voice page was rejected: the chat is still mounted, so resume it.
     cancel();
     overlayActive = false;
@@ -5338,8 +5429,13 @@ async function record(target: VoiceTarget, hold = false) {
     return;
   }
   if (stopped) return;
-  const ok = await bridge.audioControl(true, AudioInputSource.Glasses).catch(() => false);
-  if (stopped) { await bridge.audioControl(false); return; }
+  micStart = (async () => {
+    const ok = await bridge.audioControl(true, AudioInputSource.Glasses).catch(() => false);
+    if (stopped) await bridge.audioControl(false).catch(() => {});
+    return ok;
+  })();
+  const ok = await micStart;
+  if (stopped) return;
   if (!ok) {
     cancel();
     await voiceShow(tr('micFailed'), voiceReturn(), { onClick: () => { void closeVoice(); }, onBack: () => { void closeVoice(); } });
@@ -5642,7 +5738,23 @@ function ensureKeyFocus() {
 }
 
 function onEvent(e: EvenHubEvent) {
+  const systemType = e.sysEvent?.eventType;
+  if (systemType === OsEventTypeList.FOREGROUND_EXIT_EVENT) {
+    resetGlassHold();
+    return;
+  }
   if (!e.audioEvent) ensureKeyFocus();
+  if (systemType === OsEventTypeList.FOREGROUND_ENTER_EVENT) {
+    // A cancelled recording is already returning to and repainting its underlying page.
+    if (voiceClosing) return;
+    const screen = current;
+    if (!screen) return;
+    const writes = screen.kind === 'text' ? readerWrites : sessionCursorWrites;
+    void writes.then(() => {
+      if (current === screen) return show(screen, false, true);
+    }).catch(e => diag((e as Error).message));
+    return;
+  }
   if (e.menuItemClickEvent) {
     const screen = current;
     if (screen?.kind === 'list' && screen.module && !modulePending) {
@@ -5654,11 +5766,10 @@ function onEvent(e: EvenHubEvent) {
     }
     return;
   }
-  const systemType = e.sysEvent?.eventType;
   if (systemType === OsEventTypeList.SYSTEM_EXIT_EVENT || systemType === OsEventTypeList.ABNORMAL_EXIT_EVENT) {
     if (current?.kind === 'text' && current.reader instanceof DocReader) void current.reader.flush();
     cancelModuleSwitch();
-    clearInterval(poll);
+    stopPoll();
     clearInterval(statusAnimation);
     clearInterval(menuAnimation);
     clearInterval(menuPoll);
@@ -5670,8 +5781,6 @@ function onEvent(e: EvenHubEvent) {
     recording?.push(e.audioEvent.audioPcm);
     return;
   }
-  const s = current;
-  if (!s) return;
   // Press/release are system events even when another envelope accompanies them.
   const ev = [e.sysEvent, e.textEvent, e.listEvent].find(event =>
     event && [OsEventTypeList.LONG_PRESS_EVENT, OsEventTypeList.LONG_PRESS_RELEASE_EVENT].includes(event.eventType as OsEventTypeList))
@@ -5679,6 +5788,13 @@ function onEvent(e: EvenHubEvent) {
   if (!ev) return;
   // CLICK_EVENT(0) は既定値のため JSON から省かれて届くことがある
   const type = ev.eventType ?? OsEventTypeList.CLICK_EVENT;
+  if (type === OsEventTypeList.LONG_PRESS_RELEASE_EVENT) {
+    holding = false;
+    releaseCapture?.();
+    return;
+  }
+  const s = current;
+  if (!s) return;
   // Finish old-page cursor writes before reusing the same native containers.
   // Ignore repeated swipes/clicks during a fetch so one edge gesture changes
   // exactly one page and cannot activate a row from the page being replaced.
@@ -5707,14 +5823,19 @@ function onEvent(e: EvenHubEvent) {
     diag(holding ? 'Hold received; waiting for button release.' : 'Hold event received.');
     if (!holding) {
       holding = true;
-      if (s.kind === 'text') { if (s.reader instanceof DocReader) s.reader.onHold?.(); else s.reader?.hold?.(); }
-      else s.onHold?.();
+      const revision = ++holdRevision;
+      const startHold = () => {
+        if (!holding || holdRevision !== revision) return;
+        const screen = current;
+        if (screen?.kind === 'text') {
+          if (screen.reader instanceof DocReader) screen.reader.onHold?.();
+          else screen.reader?.hold?.();
+        } else screen?.onHold?.();
+      };
+      // A new hold can arrive before the previous microphone start has finished shutting down.
+      if (voiceClosing) void voiceClosing.then(startHold);
+      else startHold();
     }
-    return;
-  }
-  if (type === OsEventTypeList.LONG_PRESS_RELEASE_EVENT) {
-    holding = false;
-    releaseCapture?.();
     return;
   }
   if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) {
@@ -5770,8 +5891,82 @@ async function glassesPicture() {
   return { png: await canvasPng(canvas), name: shotName(new Date()) };
 }
 
-function diag(line: string) {
-  $('diag').textContent = line;
+const retainedDiagnostics: string[] = [];
+function diag(line: string, retain = false) {
+  // Keep hardware events visible when a fallback or a routine update replaces the latest message.
+  if (retain) {
+    retainedDiagnostics.push(line);
+    if (retainedDiagnostics.length > 12) retainedDiagnostics.shift();
+  }
+  $('diag').textContent = (retain ? retainedDiagnostics : [...retainedDiagnostics, line]).join('\n');
+}
+
+type GlassesStatus = Pick<DeviceStatus, 'connectType' | 'isWearing' | 'batteryLevel' | 'isInCase'>;
+let glassesStatus: GlassesStatus | undefined;
+let hasReportedWorn = false;
+const glassesAway = () => glassesStatus?.isWearing === false || glassesStatus?.isInCase === true
+  || glassesStatus?.connectType === DeviceConnectType.Disconnected || glassesStatus?.connectType === DeviceConnectType.ConnectionFailed;
+
+function renderGlassesStatus() {
+  const line = $('glasses-device-status');
+  if (!line) return;
+  const status = glassesStatus;
+  const parts: string[] = [];
+  switch (status?.connectType) {
+    case DeviceConnectType.Connected: parts.push(tr('glassesConnected')); break;
+    case DeviceConnectType.Connecting: parts.push(tr('glassesConnecting')); break;
+    case DeviceConnectType.Disconnected: parts.push(tr('glassesDisconnected')); break;
+    case DeviceConnectType.ConnectionFailed: parts.push(tr('glassesConnectionFailed')); break;
+  }
+  if (status?.batteryLevel !== undefined) parts.push(new Intl.NumberFormat(getLang(), { style: 'percent' }).format(status.batteryLevel / 100));
+  if (status?.isWearing === false) parts.push(tr('glassesNotWorn'));
+  if (status?.isInCase) parts.push(tr('glassesInCase'));
+  line.hidden = parts.length === 0;
+  line.textContent = parts.length ? tr('glassesDeviceStatus', parts.join(' · ')) : '';
+}
+
+function updateGlassesStatus(status: DeviceStatus) {
+  // Some hosts may always report false without a working wear sensor. Trust the
+  // negative reading only after this session has received a positive reading.
+  if (status.isWearing === true) hasReportedWorn = true;
+  const next: GlassesStatus = {
+    connectType: status.connectType ?? DeviceConnectType.None,
+    isWearing: hasReportedWorn ? status.isWearing : undefined,
+    isInCase: status.isInCase,
+    batteryLevel: typeof status.batteryLevel === 'number' && status.batteryLevel >= 0 && status.batteryLevel <= 100 ? status.batteryLevel : undefined,
+  };
+  const previous = glassesStatus;
+  if (previous?.connectType === next.connectType && previous.isWearing === next.isWearing
+    && previous.isInCase === next.isInCase && previous.batteryLevel === next.batteryLevel) return;
+  const wasAway = glassesAway();
+  glassesStatus = next;
+  renderGlassesStatus();
+  diag(`Glasses status: ${next.connectType}, battery=${next.batteryLevel ?? '?'}, worn=${next.isWearing ?? '?'}, in case=${next.isInCase ?? '?'}`, true);
+  const away = glassesAway();
+  if (wasAway === away) return;
+  scheduleReaderPoll();
+  if (!away) void readerPoll?.refresh().catch(e => diag((e as Error).message));
+}
+
+async function watchGlassesStatus() {
+  // SDK 0.0.16 fills omitted fields with false/zero in both getDeviceInfo and the event.
+  // Preserve absence at the shared parser, while it still has the original host fields.
+  const fromJson = DeviceStatus.fromJson;
+  DeviceStatus.fromJson = (raw: Partial<GlassesStatus> | null | undefined) => {
+    const status = fromJson(raw);
+    if (typeof raw?.isWearing !== 'boolean') status.isWearing = undefined;
+    if (typeof raw?.isInCase !== 'boolean') status.isInCase = undefined;
+    if (typeof raw?.batteryLevel !== 'number') status.batteryLevel = undefined;
+    return status;
+  };
+  let eventReceived = false;
+  bridge.onDeviceStatusChanged?.(status => {
+    eventReceived = true;
+    updateGlassesStatus(status);
+  });
+  const info = await bridge.getDeviceInfo?.();
+  // A delayed initial read cannot overwrite a newer event. The phone can also have a ring.
+  if (!eventReceived && info?.status && info.model !== DeviceModel.Ring1) updateGlassesStatus(info.status);
 }
 
 function showCodeOrigin(pairing: Pairing | null) {
@@ -5863,7 +6058,7 @@ async function connect() {
     clearTimeout(mailRetryTimer);
     clearTimeout(chatRetryTimer);
     clearTimeout(typedLabelTimer);
-    clearInterval(poll);
+    stopPoll();
     clearInterval(menuPoll);
     clearInterval(menuAnimation);
     clearInterval(statusAnimation);
@@ -5975,6 +6170,7 @@ function useLang(saved: string | null | undefined) {
   setLang(l);
   setApiLang(l);
   applyPage();
+  renderGlassesStatus();
   showCodeOrigin(parseCode($('code').value));
   $('code').placeholder = tr('pairPlaceholder');
   showDemoNote();
@@ -6063,6 +6259,7 @@ async function main() {
   // Every page, text and image the glasses accept is copied for the phone's 'On your glasses' strip
   // (glasses-mirror.ts, 2026-12-01).
   bridge = mirrorBridge(await waitForEvenAppBridge(), glassesState, () => strip?.changed());
+  void watchGlassesStatus().catch(() => { /* Older Even hosts may lack the status API. */ });
   // 開発用URLからも接続コードと言語だけを読み込む
   const q = new URLSearchParams(location.search);
   for (const k of ['code']) {
@@ -6552,6 +6749,7 @@ async function main() {
       ensureKeyFocus();
       if (keysLost) { showReconnect(true); diag('Keyboard: tap to reconnect (shown again after keys were in use)'); }
     } else {
+      resetGlassHold();
       loseKeys(); // the phone locked or the Even app in the background: no keys reach the page
       cover?.close(); // whoever comes back to the phone sees the page, not a black screen
     }

@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-03. Current beta: **1.0.171**. Public: **1.0.145**.
+Updated: 2026-12-04. Current beta: **1.0.172**. Public: **1.0.145**.
 
 Open this file when you update a release in Even Hub:
 
@@ -366,6 +366,12 @@ Rule for every agent: each beta release updates this file in the release commit:
   'Swipe to turn pages' under it); the Dark scene is a dim neon street at night (13 KB).
   1.0.171: the same app as 1.0.170, uploaded with a 'new since 1.0.145' changelog for the public
   submission (the portal takes the build's own upload note as the public what's new).
+  1.0.172: Settings shows the glasses' connection and battery (and 'in case' / 'not worn' when the
+  glasses report it); live chat updates on the glasses slow to every 30 s while they are in the case,
+  disconnected, or off the head after a worn reading in the same session (the phone's reply and Calendar
+  controls keep their 1 s updates); leaving the glasses app or hiding the phone page clears a hold whose
+  release was lost (a recording in progress is discarded, nothing is sent); Diagnostics keeps the SDK's
+  reason when the glasses reject a page.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -526,5 +532,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.171: New since 1.0.145: AI Chat reads your Google Calendar and adds events you approve; Gemini through your Google sign-in (Antigravity). Ctrl+F finds and searches mail, chats, documents and sessions. Redesigned phone page: bottom bar, Light/Dark, a live glasses preview you can swipe. The Bluetooth keyboard types into what G2 shows and keeps the phone awake; '/' agent commands; Del deletes. Send articles with their text to a chat; unread counts on every module; swipe to delete with Undo.
+1.0.172: Settings shows your glasses' connection and battery. While the glasses are in the case, disconnected or off your head, live updates on them slow down to save power. A hold interrupted by leaving the app no longer blocks the next one. Diagnostics explains why the glasses rejected a page.
 <!-- whatsnew:end -->

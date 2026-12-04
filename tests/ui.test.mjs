@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
+import { DeviceConnectType, DeviceModel, DeviceStatus, formatEvenHubPageContainerValidationError, validateEvenHubPageContainer } from '../app/node_modules/@evenrealities/even_hub_sdk/dist/index.js';
 import { loadI18n } from './load-i18n.mjs';
 // The shared web-article text module (2026-12-02): chat-share.ts imports it, as the bridge does.
 import * as chatArticle from '../app/src/chat-article.mjs';
@@ -161,7 +162,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     *[Symbol.iterator]() { for (const [key, value] of storage) yield [key.replace(/^demo:/, ''), value]; },
   } : storage;
   let exited = 0;
-  let timerId = 0, event, phoneDeps;
+  let timerId = 0, event, phoneDeps, deviceStatus, statusSubscriptions = 0;
   const windowListeners = new Map();
   // The stub page: elements by id, and the document's own listeners (visibilitychange, selectionchange) so a
   // test can hide and show the page (h.visibility).
@@ -198,10 +199,24 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     rebuildPageContainer: async p => { pages.push(p); pageMarks.set(p, upgrades.length); return !(rejectAlignedMenu && p.textObject.some(c => c.containerName === 'menu-right') && (rejectAlignedMenu !== 'images' || !!p.imageObject)); },
     textContainerUpgrade: async value => { upgrades.push(value); return true; },
     onEvenHubEvent: fn => { event = fn; },
+    onDeviceStatusChanged: fn => { deviceStatus = fn; statusSubscriptions++; },
+    getDeviceInfo: async () => options.deviceInfo?.(raw => Status.fromJson(raw)) ?? null,
     audioControl: async on => { mic.push(on); return true; },
   };
-  class Property { constructor(value) { Object.assign(this, value); } }
-  const sdk = new Proxy({ ImageRawDataUpdateResult: { success: 'success' }, waitForEvenAppBridge: async () => bridge, AudioInputSource: { Glasses: 0 }, OsEventTypeList: { CLICK_EVENT: 0, SCROLL_TOP_EVENT: 1, SCROLL_BOTTOM_EVENT: 2, DOUBLE_CLICK_EVENT: 3, SYSTEM_EXIT_EVENT: 7, ABNORMAL_EXIT_EVENT: 6, LONG_PRESS_EVENT: 9, LONG_PRESS_RELEASE_EVENT: 10 } }, { get: (target, key) => target[key] ?? Property });
+  class Property {
+    constructor(value) { Object.assign(this, value); }
+    toJson() { return { ...this }; }
+  }
+  // Scope the app's parser adjustment to each fake app instance.
+  class Status extends DeviceStatus {}
+  const validated = [];
+  const sdk = new Proxy({
+    DeviceConnectType, DeviceModel, DeviceStatus: Status, formatEvenHubPageContainerValidationError,
+    validateEvenHubPageContainer: payload => { validated.push(payload); return validateEvenHubPageContainer(payload); },
+    ImageRawDataUpdateResult: { success: 'success' }, waitForEvenAppBridge: async () => bridge, AudioInputSource: { Glasses: 0 },
+    OsEventTypeList: { CLICK_EVENT: 0, SCROLL_TOP_EVENT: 1, SCROLL_BOTTOM_EVENT: 2, DOUBLE_CLICK_EVENT: 3,
+      FOREGROUND_ENTER_EVENT: 4, FOREGROUND_EXIT_EVENT: 5, SYSTEM_EXIT_EVENT: 7, ABNORMAL_EXIT_EVENT: 6, LONG_PRESS_EVENT: 9, LONG_PRESS_RELEASE_EVENT: 10 },
+  }, { get: (target, key) => target[key] ?? Property });
   const imports = {
     '@evenrealities/even_hub_sdk': sdk,
     './api': { api, isAiHandle: handle => handle.startsWith('ai:'), setDemo: options.setDemo ?? (() => {}), setApiLang() {}, setConnection() {}, currentBase: () => '' },
@@ -266,7 +281,9 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   await flush();
   const pickRow = async i => { event({ listEvent: { currentSelectItemIndex: i, eventType: 0 } }); await flush(); };
   return { api, bridge, elements, pages, sends, choices, threads, timers, animations, intervalDelays, mic, upgrades, images, transcriptions, imageIdles, flush, phone: () => phoneDeps, phoneCalls, storage: stored, timeouts, exited: () => exited, pickRow,
-    focused: () => focus.id, phoneState, pendingDeletes,
+    focused: () => focus.id, phoneState, pendingDeletes, validated,
+    statusSubscriptions: () => statusSubscriptions,
+    deviceStatus: async raw => { deviceStatus(Status.fromJson(raw)); await flush(); },
     debounce: async () => { for (const [id, { fn }] of timeouts) { timeouts.delete(id); fn(); } await flush(); },
     menu: async id => { event({ menuItemClickEvent: { itemID: id } }); await flush(); },
     system: async type => { event({ sysEvent: { eventType: type } }); await flush(); },
@@ -2717,7 +2734,7 @@ test('Filter by Agent stays in the list and contextual menu gets the three moved
   // 2026-11-30: the list font ends every module list's menu.
   assert.deepEqual([...h.pages.at(-1).menuObject.menuItems].map(i => i.itemName), ['Refresh sessions', 'New Session', 'Usage', 'Font: Native ~10x27']);
   const count = h.pages.length;
-  await h.menu(9999); await h.system(4); await h.system(5);
+  await h.menu(9999); await h.system(5);
   assert.equal(h.pages.length, count);
   assert.match(menuItems(h)[0], /Filter by Agent/);
   await h.pick(0);
@@ -2817,6 +2834,164 @@ test('cancelling upstream microphone flow stops capture without restarting or se
   await h.back();
   assert.deepEqual(h.mic, [true, false]);
   assert.equal(h.sends.length, 0);
+});
+
+test('unknown and partial glasses status keep the one-second reader cadence', async () => {
+  const h = await harness();
+  await h.pick(2);
+  const status = h.elements.get('glasses-device-status');
+  const readerTimers = () => [...h.timers.keys()].map(id => h.intervalDelays.get(id));
+  assert.equal(h.statusSubscriptions(), 1);
+  assert.equal(status.hidden, true);
+  assert.deepEqual(readerTimers(), [1000]);
+  await h.deviceStatus({ connectType: 'connected' });
+  assert.equal(status.textContent, 'Glasses: connected');
+  assert.deepEqual(readerTimers(), [1000], 'SDK defaults do not turn missing wearing into false');
+  await h.deviceStatus({ connectType: 'none' });
+  assert.equal(status.hidden, true);
+  assert.deepEqual(readerTimers(), [1000]);
+});
+
+test('a wear report can slow refresh only after the SDK has reported worn in this session', async () => {
+  const h = await harness(2, false, 'tap', '', 0, false, '', '', '', {
+    deviceInfo: parse => ({ model: 'g2', status: parse({ connectType: 'connected', isWearing: false, batteryLevel: 80 }) }),
+  });
+  await h.pick(2);
+  const status = h.elements.get('glasses-device-status');
+  const readerTimers = () => [...h.timers.keys()].map(id => h.intervalDelays.get(id));
+  assert.equal(status.textContent, 'Glasses: connected · 80%');
+  assert.deepEqual(readerTimers(), [1000]);
+  await h.deviceStatus({ connectType: 'connected', isWearing: false, batteryLevel: 80 });
+  assert.equal(status.textContent, 'Glasses: connected · 80%');
+  assert.deepEqual(readerTimers(), [1000]);
+  await h.deviceStatus({ connectType: 'connected', isWearing: true, batteryLevel: 80 });
+  assert.deepEqual(readerTimers(), [1000]);
+  await h.deviceStatus({ connectType: 'connected', isWearing: false, batteryLevel: 80 });
+  assert.equal(status.textContent, 'Glasses: connected · 80% · not worn');
+  assert.deepEqual(readerTimers(), [30000, 1000]);
+});
+
+test('away glasses refresh slowly while phone reply controls keep updating, then refresh immediately on return', async () => {
+  const h = await harness(2, false, 'tap', '', 0, false, '', '', '', {
+    deviceInfo: parse => ({ model: 'g2', status: parse({ connectType: 'connected', isWearing: false, isInCase: true, batteryLevel: 80 }) }),
+  });
+  await h.pick(2);
+  const status = h.elements.get('glasses-device-status');
+  const timer = delay => [...h.timers].find(([id]) => h.intervalDelays.get(id) === delay)?.[1];
+  assert.equal(status.textContent, 'Glasses: connected · 80% · in case');
+  assert.ok(timer(30000), 'an initial in-case report slows the first poll without a prior worn report');
+  let reads = 0;
+  h.api.thread = async () => { reads++; return { text: 'New terminal output' }; };
+  h.api.activity = async () => ({ state: 'waiting', readOnly: true });
+  await timer(1000)();
+  assert.equal(h.elements.get('composer').hidden, true, 'phone reply controls still learn when the session becomes read-only');
+  assert.equal(reads, 0, 'the phone tick does not refresh the glasses transcript');
+  await h.deviceStatus({ connectType: 'connected', isWearing: true, isInCase: true, batteryLevel: 82 });
+  assert.match(status.textContent, /in case/);
+  assert.ok(timer(30000));
+  await h.deviceStatus({ connectType: 'disconnected' });
+  assert.equal(status.textContent, 'Glasses: disconnected');
+  assert.ok(timer(30000));
+  await h.deviceStatus({ connectType: 'connected', isWearing: true, isInCase: false, batteryLevel: 82 });
+  assert.equal(timer(30000), undefined);
+  assert.ok(timer(1000));
+  assert.equal(reads, 1);
+  assert.match(h.upgrades.findLast(u => u.containerName === 'body').content, /New terminal output/);
+  const diagnostic = h.elements.get('diag').textContent;
+  assert.match(diagnostic, /disconnected/);
+  assert.match(diagnostic, /battery=82, worn=true, in case=false/);
+  await h.deviceStatus({ connectType: 'connected', isWearing: true, isInCase: false, batteryLevel: 82 });
+  assert.equal(h.elements.get('diag').textContent, diagnostic, 'duplicate status emits no diagnostic');
+});
+
+test('a device event wins over a delayed initial SDK response', async () => {
+  let finish;
+  const h = await harness(2, false, 'tap', '', 0, false, '', '', '', {
+    deviceInfo: parse => new Promise(resolve => {
+      finish = () => resolve({ model: 'g2', status: parse({ connectType: 'disconnected' }) });
+    }),
+  });
+  await h.deviceStatus({ connectType: 'connected', batteryLevel: 60 });
+  finish();
+  await h.flush();
+  assert.equal(h.elements.get('glasses-device-status').textContent, 'Glasses: connected · 60%');
+});
+
+test('foreground exit and phone hiding cancel a missed release and the next hold records', async () => {
+  for (const leave of [h => h.system(5), h => h.visibility('hidden')]) {
+    const h = await harness(2, true);
+    await h.pick(2);
+    h.press();
+    await h.flush();
+    h.audio();
+    await leave(h);
+    h.release(); // A stale release cannot finalize or submit the cancelled recording.
+    await h.flush();
+    assert.equal(h.pages.at(-1).textObject[1].content, 'Content terminal-0');
+    assert.deepEqual(h.mic, [true, false]);
+    assert.deepEqual(h.transcriptions, []);
+    assert.deepEqual(h.sends, []);
+    assert.deepEqual(h.choices, []);
+    await h.visibility('visible');
+    h.press();
+    await h.flush();
+    assert.deepEqual(h.mic, [true, false, true]);
+    await h.back();
+  }
+});
+
+test('foreground enter rebuilds the current reader page', async () => {
+  const h = await harness();
+  await h.pick(2);
+  const page = h.pages.at(-1);
+  const before = h.pages.length;
+  await h.system(4);
+  assert.equal(h.pages.length, before + 1);
+  assert.deepEqual(h.pages.at(-1).textObject, page.textObject);
+});
+
+test('a new hold waits for the cancelled microphone start to shut down', async () => {
+  const h = await harness(2, true);
+  await h.pick(2);
+  let acknowledge;
+  const original = h.bridge.audioControl;
+  h.bridge.audioControl = async on => {
+    await original(on);
+    if (on && !acknowledge) await new Promise(resolve => { acknowledge = resolve; });
+    return true;
+  };
+  h.press();
+  await h.flush();
+  await h.system(5);
+  h.press();
+  await h.flush();
+  assert.deepEqual(h.mic, [true, false]);
+  acknowledge();
+  await h.flush();
+  assert.deepEqual(h.mic, [true, false, false, true]);
+  assert.deepEqual(h.sends, []);
+  await h.back();
+});
+
+test('page failures log validator details and startup fallback retains its reason', async () => {
+  const h = await harness(2, true, 'tap', '', 1);
+  assert.equal(h.validated.length, 1, 'successful fallback and page rebuilds incur no extra validation');
+  assert.match(h.elements.get('diag').textContent, /startup \(bootstrap, result 1, needed for the glasses microphone\): the glasses rejected a page the validator accepts/);
+  const rebuild = h.bridge.rebuildPageContainer;
+  h.bridge.rebuildPageContainer = async payload => {
+    if (!payload.textObject.some(c => c.containerName === 'voice-body')) return rebuild(payload);
+    payload.textObject[0].textColor = 5;
+    return false;
+  };
+  await h.pick(2);
+  h.press();
+  await h.flush();
+  assert.equal(h.validated.length, 2);
+  const result = validateEvenHubPageContainer(h.validated.at(-1));
+  assert.equal(result.code, 'INVALID_TEXT_BRIGHTNESS');
+  assert.ok(h.elements.get('diag').textContent.includes(formatEvenHubPageContainerValidationError(result)));
+  assert.match(h.elements.get('diag').textContent, /rebuild \(voice\)/);
+  assert.match(h.elements.get('diag').textContent, /startup \(bootstrap, result 1/);
 });
 
 test('slow polls do not overlap or overwrite a different session screen', async () => {
@@ -4354,8 +4529,10 @@ test('a rejected live text update is retried instead of marking unseen text as d
   };
   await [...h.timers.values()][0]();
   assert.match(h.elements.get('diag').textContent, /Retrying/);
+  assert.match(h.elements.get('diag').textContent, /text upgrade \(text, body\): the glasses rejected a page the validator accepts/);
   await [...h.timers.values()][0]();
   assert.equal(attempts, 2);
+  assert.equal(h.validated.length, 1);
   assert.equal(h.upgrades.findLast(u => u.containerName === 'body').content, 'Fresh reply');
 });
 

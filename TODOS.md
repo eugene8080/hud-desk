@@ -24,14 +24,16 @@ Completed/superseded release notes: [history](docs/todo-history.md).
     serial; shown only while no plugin runs on the glasses; title 100 / body 1000 characters. Needs a
     server that answers itself, so for the store build it means a Quiet Signal queue holding notification
     text (against 'no server'; a privacy-policy change). Personal-build route as above. DECISION: Eugene.
-  - SDK 0.0.16 calls we do not use: onDeviceStatusChanged/getDeviceInfo (wearing, in case, battery: pause
-    the 1 s poll in app/src/main.ts, show glasses battery on the phone); foreground enter/exit events;
-    validateEvenHubPageContainer* (log why a page is rejected; today only `false` is counted);
-    pickImageFromAlbum/captureImageFromCamera (a photo into AI Chat or a chat). Hardware test needed for
-    device status (the simulator never sends it).
-  - Docs vs our code: a lost release leaves `holding` true and the next hold is ignored once (docs: reset
-    on FOREGROUND_EXIT; the visibilitychange handler in app/src/main.ts does not); no timeout on bridge
-    calls (docs: Promise.race each). The docs' background snapshot/restore API is not in SDK 0.0.16.
+  - [x] Built on the glasses-status-fixes branch: onDeviceStatusChanged/getDeviceInfo show connection and
+    battery in phone Settings and slow the glasses reader poll from 1 s to 30 s only when known away.
+    An off-head reading requires a prior worn reading in the session. Device status needs a G2 check
+    because the simulator never sends it.
+  - [x] Built on the glasses-status-fixes branch: foreground exit and phone hide clear a missed release
+    and cancel pending voice input. Foreground enter repaints the open page.
+  - [x] Built on the glasses-status-fixes branch: startup, rebuild and text upgrade failures log SDK
+    validation reasons or record that the validator accepted the rejected payload.
+  - Still open: pickImageFromAlbum/captureImageFromCamera (a photo into AI Chat or a chat) and timeouts
+    on bridge calls. The docs' background snapshot/restore API is absent from SDK 0.0.16.
   - Testing: simulator `--aid` feeds a PC audio device as the glasses mic (end-to-end voice test); CLI 0.3.1
     (2026-12-04) adds only Widget checks, so no upgrade without Widgets.
   - Personal vs everyone (2026-12-04, Eugene asked for the comparison). Shared by both: a bridge route
@@ -47,9 +49,8 @@ Completed/superseded release notes: [history](docs/todo-history.md).
     data request; the policy's 'no developer collection' line changes. Open facts: whether the Even
     app's native requests reach a tailnet host; whether a Widget in the main package raises its
     min_app_version to 2.5.0; Eugene's Even app version (Widgets need 2.5.0+).
-  - Fixes: worker glasses-status-fixes (Codex, task task_f5aeb9ddcc87, started 2026-12-04): device status
-    (slow the glasses refresh only when known not worn / in case / disconnected; battery line on the phone),
-    reset `holding` on foreground exit, validator reasons for rejected pages.
+  - Fixes: RELEASED in beta 1.0.172 (worker glasses-status-fixes, Codex; 1bce751 + 65e012f). Open: Eugene's
+    G2 check (status line, 30 s pacing in the case / off the head, hold after leaving the app).
   NOT done: no plugin install, no CLI upgrade, no second app created.
 - [x] **Antigravity AI Chat (2026-12-03).** Beta 1.0.169, bridge part live. Eugene (2026-12-03): "I tested anti
   gravity and tested the calendar fetch it works".
