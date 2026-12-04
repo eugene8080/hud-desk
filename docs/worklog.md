@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC beta 1.0.179: worker extra-dimming merged (fa255f2; f1a8d94, Codex). Review: display-only mapping (15 - ink, 15 = Off),
+the picker title row only when a title is passed (other pickers unchanged), phone stepper + = more dimming with
+bounds. App only; BRIDGE_VERSION stays 1.0.177. Checks on merged main: tsc clean; the first full npm test had one
+failure, tests/chat-share.test.mjs 'a 65,536-byte WhatsApp text ... 65,537 bytes is 413' (the server ends the
+oversized upload and the client sometimes sees a connection reset instead of the 413 under load; the worker saw it
+twice too; 15/15 alone; the rerun 1023 pass, 0 fail); app build ok. NOT done: his phone/G2 check; site/,
+store/gallery.html and design/style-lab still say App brightness (his approval). Known flaky tests to fix later:
+chat-share oversized body, supervisor backoff timing, reader-files under load.
+
 2026-12-04 UTC worker extra-dimming (Codex): renamed App Brightness to Extra dimming in nine languages. The
 glasses menu item (1107) follows Background and opens a titled picker with Off, then 1–14 and a check on the
 saved choice. The phone's Glasses display stepper increases dimming with + and explains where to set the
