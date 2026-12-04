@@ -9,6 +9,8 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 ## Open work
 
 - [ ] **Send to HUD Desk from Android's share sheet and a desktop Chrome extension (Eugene, 2026-12-04).**
+  2026-12-04: desktop extension works on his PC (Bloomberg page sent in full); the Android share sheet gave only the
+  teaser (link fetched without his login). Worker paywall-share (Claude, task_195abe609857) dispatched.
   Worker send-share (Claude, task_a4f49cded621), merged 2026-12-04: POST /api/reader/link, the share
   target under /share/, extension/ (loaded unpacked), `npm run send:code`, the phone's Settings > Reader > Send to
   HUD Desk parts (docs/reader.md 'Share from other apps and the desktop extension'). Beta 1.0.181,

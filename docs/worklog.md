@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC Android share gave a paywall teaser (Eugene: 'the Chrome version desktop work well but the Android version only saved the first two
+paragraphs of the article'). Same Bloomberg article: the desktop extension sent the page DOM (engine browser,
+6,329 characters); the share sheet sent the link and the bridge's own fetch got the teaser (engine readability,
+897 characters), accepted as a full article because the teaser rule is only TINY_ARTICLE (500), so no archive
+fallback ran. Also in the log: one /api/reader/link 400 with no host (a share without a usable URL). Explained: a
+shared link never carries his login; for subscriber articles on the phone the Chrome bookmark sends what Chrome
+shows. Eugene: 'yes' to a fix. Dispatched worker paywall-share (Claude, task_195abe609857): teaser detection from
+schema.org isAccessibleForFree=false or a declared wordCount far above the text, archive copy first, else the
+document marked partial; the link route can wait for its own result so the share app and the extension say
+'only the start came through' with the bookmark advice; the 400 payload shapes.
+
 2026-12-04 UTC Send to HUD Desk set up on Eugene's devices: the desktop extension, loaded unpacked in his Chrome profile 'Work', first saved a garbled origin
 (https://<pc> cut short and followed by 19 lowercase letters and digits, :8443; source of that pasted code unknown; asked him
 whether it came from the phone's Copy button) and said the bridge did not answer. `npm run send:code` without
