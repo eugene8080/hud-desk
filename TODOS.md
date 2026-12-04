@@ -34,7 +34,23 @@ Completed/superseded release notes: [history](docs/todo-history.md).
     calls (docs: Promise.race each). The docs' background snapshot/restore API is not in SDK 0.0.16.
   - Testing: simulator `--aid` feeds a PC audio device as the glasses mic (end-to-end voice test); CLI 0.3.1
     (2026-12-04) adds only Widget checks, so no upgrade without Widgets.
-  NOT done: no code change, no plugin install, no CLI upgrade.
+  - Personal vs everyone (2026-12-04, Eugene asked for the comparison). Shared by both: a bridge route
+    with counts as display strings, a widget-only read key (never the pairing token in a URL), the
+    widget layout/manifest, evenhub-cli 0.3.x (its pack validates Widgets; its README: 'Private HTTPS
+    hosts are valid'). Personal: a second package id (no hyphens), manifest generated at pack time from
+    .local values (the tailnet host never in tracked files), `evenhub create` in Eugene's account, the
+    build stays Private ('only its own developer sees it'); notifications served by the bridge itself
+    (queue keyed by the glasses serial). Everyone, Widget: the store package plus a stateless forwarder
+    Quiet Signal hosts (redirects only to https://*.ts.net:8443/api/widget, no logs), a privacy-policy,
+    website and listing change, a new public review. Everyone, notifications: a stateful queue service
+    holding notification text (or content-free text) keyed by glasses serial, bound through the Widget's
+    data request; the policy's 'no developer collection' line changes. Open facts: whether the Even
+    app's native requests reach a tailnet host; whether a Widget in the main package raises its
+    min_app_version to 2.5.0; Eugene's Even app version (Widgets need 2.5.0+).
+  - Fixes: worker glasses-status-fixes (Codex, task task_f5aeb9ddcc87, started 2026-12-04): device status
+    (slow the glasses refresh only when known not worn / in case / disconnected; battery line on the phone),
+    reset `holding` on foreground exit, validator reasons for rejected pages.
+  NOT done: no plugin install, no CLI upgrade, no second app created.
 - [x] **Antigravity AI Chat (2026-12-03).** Beta 1.0.169, bridge part live. Eugene (2026-12-03): "I tested anti
   gravity and tested the calendar fetch it works".
 - [x] **Swipe the phone's glasses preview (2026-12-03).** Beta 1.0.170. Eugene (2026-12-03): "swipe and dark works".

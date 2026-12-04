@@ -16,6 +16,13 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC Eugene: "1 and 2 compare what it would take for personal vs everyone. 3. start fixes / you can use
+codex, cursor, claude in balance now, i'm at 3 days reset and 44% claude usage". Done: CLAUDE.md agent rule now
+'balance Codex, Cursor and Claude' (replaces the Codex/Cursor-only week); worker glasses-status-fixes started
+(Codex, dispatch ctx_ce6cce00682a, task task_f5aeb9ddcc87; brief: device status, foreground-exit reset of `holding`,
+validator reasons); the Widget/notification comparison is in TODOS.md 'Even platform'. NOT done: any Widget or
+notification build (waits on Eugene's choice).
+
 2026-12-04 UTC Even developer docs reviewed (Eugene: "is there any useful here for us?" with
 hub.evenrealities.com/docs/build/ and /docs/learn/claude-code). Read in the extension browser (exit IP = route.json)
 and from the public repo even-realities/everything-evenhub with gh (15 Markdown skills; widgets and notifications

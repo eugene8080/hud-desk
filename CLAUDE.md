@@ -25,10 +25,9 @@ the release step itself stay here.
 Agent choice: the Codex-only rule for new agent launches is CANCELLED (Eugene, 2026-11-27: "that
 was just worth for before when I was running out of Claude usage"; "use whichever model is
 appropriate"). Pick the agent and model per task.
-UNTIL ABOUT 2026-12-08 20:00 UTC: new worker launches use Codex or Cursor, not Claude (Eugene, 2026-12-03 08:49
-UTC: "please use codex and cursor when you lauch sessions this week until my claude usage resets in 5d11h").
-`worker-start --agent codex` by default, `--agent cursor` for a second worker in parallel; their commits carry
-their own Agent trailer. After that time the per-task choice above applies again.
+Balance Codex, Cursor and Claude across worker launches (Eugene, 2026-12-04: "you can use codex, cursor, claude
+in balance now, i'm at 3 days reset and 44% claude usage"; this replaces the 2026-12-03 Codex/Cursor-only week).
+Spread the launches rather than defaulting to one agent; their commits carry their own Agent trailer.
 2026-11-04 Eugene authorizes reading his
 existing Claude sessions and user-initiated G2 numbered/voice input. Do not
 autonomously prompt, launch or submit live Claude choices for tests. Use synthetic
@@ -91,7 +90,8 @@ Updated 2026-12-03 UTC from the newest worklog entries:
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
   npm run bridge:restart or Eugene's desktop shortcut (each restart still needs his approval).
-- No worker running. Website hero readable (published 2026-12-03). Website counts visits with GoatCounter
+- Worker running: glasses-status-fixes (Codex, task task_f5aeb9ddcc87, 2026-12-04). Website hero readable
+  (published 2026-12-03). Website counts visits with GoatCounter
   (account quietsignalapp, Eugene's; docs/website.md 'Visit counter') since 2026-12-03. Orca lists only main for this repo.
   1.0.169's bridge part (Antigravity engine) is live (restarted 2026-12-03). Gemini CLI is dead
   for personal accounts (uninstalled). Website describes 1.0.165 (published 2026-12-03). 1.0.165's bridge part is live (restarted 2026-12-03); Gemini stays refused by Google for the
