@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC beta 1.0.178: the same app as 1.0.177, uploaded with a 'new since 1.0.171' note for the public submission
+(Eugene: 'withdraw and resubmit with the full note'). Note (463 characters): faster start, faster Email and
+Coding list, the glasses status line, the bridge update dot and command (first time: the self-host guide), AI
+engines after a settings change, Diagnostics timings. BRIDGE_VERSION stays 1.0.177 (no bridge change since; the
+upload guard passes), so bridges already on 1.0.177 show no notice. Checks: the first full npm test run failed
+tests/reader-files.test.mjs as a file under load (passed alone 2/2; the rerun was 1020 pass, 0 fail); uploaded and
+promoted (evenhub ls: 1.0.178 beta). Eugene withdrew 1.0.177 from review himself. NOT done by the coordinator:
+the 1.0.178 submission click (his).
+
 2026-12-04 UTC bridge RESTARTED for beta 1.0.177 (Eugene: 'i do see the bridge update now. so restart the brige for me please': his phone on
 1.0.177 showed the notice against bridge 1.0.176, as designed). Health 200 after 2.1 s; capabilities reports
 bridgeVersion 1.0.177. Through the tailnet origin: GET /api/threads 17-78 ms after 5 s and 10 s pauses (193 ms on the

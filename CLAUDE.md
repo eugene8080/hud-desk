@@ -90,8 +90,9 @@ Updated 2026-12-04 UTC from the newest worklog entries:
 - Notice + Coding list (worker notice-threads, Cursor; finished by the coordinator after Cursor service errors;
   merged 2026-12-04, beta 1.0.177, bridge version 1.0.177): Settings warn dot + `--warn-text` notice for bridge
   updates; GET /api/threads with parallel, kept Orca and process halves. Bridge restarted 2026-12-04 (notice
-  seen on his phone before it; threads 17-78 ms after a pause). 1.0.177 SUBMITTED for public review by Eugene
-  2026-12-04 15:06 UTC. On approval: GitHub release v1.0.177 with the .ehpk and the first-update steps for
+  seen on his phone before it; threads 17-78 ms after a pause). 1.0.177 was submitted for public review
+  2026-12-04 15:06 UTC, then withdrawn by Eugene's choice for its short note; 1.0.178 (same app, 'new since
+  1.0.171' note) is for his resubmission. On approval: GitHub release v1.0.178 with the .ehpk and the first-update steps for
   older clones (docs/self-host.md 'Update the bridge'); Public lines in README/store/CLAUDE.md.
 - Bridge updates for self-hosters (worker bridge-update, merged 2026-12-04, beta 1.0.175): BRIDGE_VERSION
   1.0.175 in capabilities, a phone Settings notice for an older bridge, `npm run bridge:update`; includes the
@@ -102,7 +103,7 @@ Updated 2026-12-04 UTC from the newest worklog entries:
   version 1.0.176), bridge restarted for it 2026-12-04; open: Eugene's G2 check.
 
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
-  1.0.177. When Even Hub
+  1.0.178. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
