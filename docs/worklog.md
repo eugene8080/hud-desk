@@ -16,6 +16,25 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC 1.0.171 PUBLIC + GitHub release v1.0.171; personal Widget worker started.
+Eugene published 1.0.171 in the portal ('I have published to even hub'); `evenhub ls --json`: 1.0.171 Published,
+channels [public]; 1.0.172 Private, [beta]. GitHub release v1.0.171 created (tag at ff7effb, the 1.0.171 release
+commit; marked Latest; v1.0.145 no longer Latest), asset hud-desk-1.0.171.ehpk = `evenhub download 1.0.171`
+(687,261 B, sha256 97b47d5e11d5c6bf6d8ccf4589859a5e14cb757e4ff4e8a94e0276aba161d579); the asset downloaded back from GitHub hashes equal. The local
+.local/orca-glass-1.0.171.ehpk is 687,237 B with another hash (not the served file; not used). Private check: the
+.ehpk payload is encoded (magic EHPK, no plain text), so the raw scan proves nothing; instead the 1.0.171 network
+whitelist is [] and scripts/build-beta.mjs refuses a bridge or relay origin not on it, so no address was injected,
+and `git grep` of app/ at ff7effb for the CLAUDE.local.md values and tailnet IPs found nothing. README (public
+1.0.171, beta 1.0.172), store/features.md status line and review-notes premise, store/launch-posts.md (the Reddit
+draft is ready to post), store/listing.md log.
+Widget: Eugene approved the private second app 'HUD Desk Personal' and the evenhub-cli 0.3.1 update ('1 yes', '2.
+Yes'). `evenhub create` needs a first .ehpk, so the app is created with the first personal build after review.
+Worker personal-widget started (Claude; dispatch ctx_5e5c72755959; spec: bridge GET /api/widget and POST /api/notify
+behind widget.enabled (default off), a widget-only key stored by the Plugin page with setLocalStorage, SN binding,
+a bounded notify queue (agent waiting for input; optional calendar reminder), `npm run personal:pack` from .local
+values, the store package unchanged). Even's widget/notification docs saved for it from
+even-realities/everything-evenhub. NOT done: no app created, no upload, no bridge change on the PC.
+
 2026-12-04 UTC Widget prerequisite answered: Eugene's screenshots of the Even app show Software version 2.5.0
 (Settings > About) and G2 firmware 2.5.0.14 (Glasses info), so his phone meets the Widget minimum (Even App 2.5.0+).
 The serial number and Bluetooth MAC in the same screenshot are not recorded here. Still waiting on Eugene: OK to

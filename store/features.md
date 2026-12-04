@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-04. Current beta: **1.0.172**. Public: **1.0.145**.
+Updated: 2026-12-04. Current beta: **1.0.172**. Public: **1.0.171** (published 2026-12-04).
 
 Open this file when you update a release in Even Hub:
 
@@ -475,7 +475,8 @@ Fork of: https://github.com/2ero20ne/orca-glass under MIT License
 
 Even Hub asks for release notes for each language in app/app.json supported_languages when a build
 is submitted for review (docs/ship/app-submission, 'Release notes': 1-3 lines per locale, what changed
-for the user). The public build is 1.0.145 (approved 2026-12-02), so these describe what is new since then.
+for the user). Written while the public build was 1.0.145, so these describe what is new since then; they went
+public with 1.0.171 on 2026-12-04. Rewrite them for the next submission.
 Agent translations (Claude Opus 5.5, 2026-12-03), not reviewed by native speakers. 'zh' is one field for
 both scripts: Simplified first line, Traditional second. Pasting the English note into every language field
 is also fine if the portal accepts it (Eugene's choice at submission).

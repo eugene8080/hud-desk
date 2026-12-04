@@ -283,6 +283,8 @@ spinner on its L frame, and the GitHub README.
   Publish to hub and SUBMITTED for review (portal: Submitted Nov 30, 2026 6:56 PM portal time, In review / Awaiting
   review; CLI ls: 1.0.145 In Review). The portal asked for no release notes at submission (no form appeared); the
   build's own changelog is its 1.0.145 beta note. Public stays 1.0.36 until approval.
+- 2026-12-04: 1.0.171 APPROVED by Even Hub and published by Eugene in the portal (CLI ls: 1.0.171 Published,
+  channel public). GitHub release v1.0.171 (tag at ff7effb) carries the package Even Hub serves.
 - 2026-12-03: public submission prepared: v1.0.171 (the 1.0.170 app with a 'new since 1.0.145' upload note, the
   portal's public what's new) selected under Publish to hub; listing fields unchanged; the generated privacy PDF
   kept (2026-11-27 ruling). Eugene submitted it the same day (CLI: 1.0.171 In Review); his last edit: the

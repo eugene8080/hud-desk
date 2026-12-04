@@ -83,15 +83,16 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 Work log: docs/worklog.md. Before you start, read its top entries. Record new work there (newest first, dated UTC,
 facts) and update this section in the same commit.
 
-Updated 2026-12-03 UTC from the newest worklog entries:
-- Releases: public v1.0.145 on Even Hub (approved 2026-12-02) and GitHub release v1.0.145; beta 1.0.172. 1.0.171 APPROVED
-  2026-12-04, not yet published (Eugene's portal step); then GitHub release v1.0.171. When Even Hub
+Updated 2026-12-04 UTC from the newest worklog entries:
+- Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
+  1.0.172. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
   npm run bridge:restart or Eugene's desktop shortcut (each restart still needs his approval).
-- No worker running. 1.0.172 (glasses status, missed-release reset, page-rejection reasons) waits on
-  Eugene's G2 check. Website hero readable (published 2026-12-03). Website counts visits with GoatCounter
+- Worker personal-widget (Claude, 2026-12-04): 'HUD Desk Personal', a private second Even Hub app with a
+  Widget and notifications served by the bridge (TODOS.md 'Even platform'). 1.0.172 (glasses status,
+  missed-release reset, page-rejection reasons) waits on Eugene's G2 check. Website hero readable (published 2026-12-03). Website counts visits with GoatCounter
   (account quietsignalapp, Eugene's; docs/website.md 'Visit counter') since 2026-12-03. Orca lists only main for this repo.
   1.0.169's bridge part (Antigravity engine) is live (restarted 2026-12-03). Gemini CLI is dead
   for personal accounts (uninstalled). Website describes 1.0.165 (published 2026-12-03). 1.0.165's bridge part is live (restarted 2026-12-03); Gemini stays refused by Google for the

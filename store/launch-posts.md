@@ -42,8 +42,8 @@ Post the Mac setup as new and not yet tested on a real Mac until someone runs it
 
 ### Draft 2026-12-03 (Eugene's link post: flair EvenHub/AppDev, link https://eugene8080.github.io/hud-desk/?ref=reddit)
 
-Post after Even Hub approves 1.0.171: until then the public build is 1.0.145, without Calendar, Ctrl+F search,
-Antigravity, the phone redesign and Send to a chat. Images, if any: store/screenshots/ only (fictional data).
+Ready to post: 1.0.171 is public since 2026-12-04 (with Calendar, Ctrl+F search, Antigravity, the phone
+redesign and Send to a chat). Images, if any: store/screenshots/ only (fictional data).
 Link with `?ref=reddit` so the website's GoatCounter shows Reddit as the source (docs/website.md, 'Visit
 counter'); no link shorteners (Reddit's spam filter removes them).
 

@@ -49,8 +49,11 @@ Completed/superseded release notes: [history](docs/todo-history.md).
     data request; the policy's 'no developer collection' line changes. Open facts: whether the Even
     app's native requests reach a tailnet host; whether a Widget in the main package raises its
     min_app_version to 2.5.0. Answered 2026-12-04 (Eugene's screenshots): his Even app is 2.5.0 and his G2
-    firmware 2.5.0.14, so his phone meets the Widget minimum. Still waiting on Eugene: OK to create the
-    private second app, OK to update evenhub-cli to 0.3.1 (a download).
+    firmware 2.5.0.14, so his phone meets the Widget minimum. Eugene approved both the private second app
+    and the evenhub-cli 0.3.1 update (2026-12-04: '1 yes', '2. Yes'). BUILDING: worker personal-widget
+    (Claude; spec: bridge /api/widget and /api/notify behind widget.enabled, a widget-only key, the
+    personal pack under package id com.eugene8080.huddeskpersonal). After review the coordinator runs
+    `evenhub create` with the first personal build; the bridge part needs Eugene's restart approval.
   - Fixes: RELEASED in beta 1.0.172 (worker glasses-status-fixes, Codex; 1bce751 + 65e012f). Open: Eugene's
     G2 check (status line, 30 s pacing in the case / off the head, hold after leaving the app).
   NOT done: no plugin install, no CLI upgrade, no second app created.
