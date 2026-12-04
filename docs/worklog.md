@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC beta 1.0.186: worker capture-ready merged (dfbefa7; 233cbe6, Codex). Review: the title is the article's visible h1 (inside
+main/article first; hidden, aside and nav headings skipped), else og:title, else another h1, else the host; Readability's
+title (the SEO one on Bloomberg) is no longer used; duplicate blocks are dropped only when adjacent or repeated within
+the first 600 characters (blocks up to 280 characters); extension 1.0.5 decides readiness from the page within the
+job's deadline. Bridge changed (bridge/reader-markdown.mjs): BRIDGE_VERSION and LATEST_BRIDGE_VERSION 1.0.186. Checks
+on merged main: tsc clean; npm test 1098 with one known load failure (chat-share oversized body, 15/15 alone); app
+build ok. Release-file tests 408/408 after the edits; uploaded and promoted (1.0.186 beta); bridge restarted, bridgeVersion 1.0.186.
+NOT done: Reload of the extension in his Work profile and the data-center share.
+
 2026-12-04 UTC worker capture-ready (Codex GPT-6, task_9584050b1560) built extension 1.0.5.
 Background jobs check the DOM within the existing 23-second capture cap, so a second main-frame load
 can finish and an interactive article can be copied while media is still loading. Final URL and host
