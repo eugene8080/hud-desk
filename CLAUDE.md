@@ -84,6 +84,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-04 UTC from the newest worklog entries:
+- Cold start (eugene8080/startup-speed): app overlaps capabilities with health, threads only for Coding
+  start, diagOk h/t/c/d; bridge capabilities concurrent + AI engine SWR warmed at listen. Needs bridge
+  restart + G2 check. Email-as-start mail/threads cache is a follow-up (TODOS Open work).
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
   1.0.173. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
@@ -92,16 +95,14 @@ Updated 2026-12-04 UTC from the newest worklog entries:
   npm run bridge:restart or Eugene's desktop shortcut (each restart still needs his approval).
 - HUD Desk Personal (merged 2026-12-04, beta 1.0.173; docs/personal-build.md): a private second Even Hub app
   (com.eugene8080.huddeskpersonal) with a Widget and notifications served by the bridge (TODOS.md 'Even
-  platform'). Created on Even Hub 2026-12-04: build 1.0.173 on its own beta channel (tester: Eugene, invited). widget.enabled
-  is true in Eugene's config.local.json; live since the 2026-12-04 restart. The Widget works on his phone;
-  notify polls arrive without a device SN (the Even app sends x-evenhub-recipient-id). widget.notifyWithoutSn
-  is on in his config.local.json; notifications work on his G2 (2026-12-04). TURNED OFF 2026-12-04 (Eugene: focus on
-  the main app; remove the pop-ups): widget.enabled false in his config.local.json (live after the next
-  restart); he uninstalls it on the phone; the private Even Hub app stays. Pack it with
-  `npm run personal:pack` (origin from .local/personal.json); upload with evenhub upload --package-id
-  com.eugene8080.huddeskpersonal when the personal build should follow a beta. 1.0.172 (glasses status,
-  missed-release reset, page-rejection reasons) waits on Eugene's G2 check. Website hero readable (published 2026-12-03). Website counts visits with GoatCounter
-  (account quietsignalapp, Eugene's; docs/website.md 'Visit counter') since 2026-12-03. Orca lists only main for this repo.
+  platform'). Created on Even Hub 2026-12-04: build 1.0.173 on its own beta channel (tester: Eugene, invited).
+  TURNED OFF 2026-12-04 (Eugene: focus on the main app; remove the pop-ups): widget.enabled false in his
+  config.local.json (live after the next restart); he uninstalls it on the phone; the private Even Hub app
+  stays. Pack it with `npm run personal:pack` (origin from .local/personal.json); upload with evenhub upload
+  --package-id com.eugene8080.huddeskpersonal when the personal build should follow a beta. 1.0.172 (glasses
+  status, missed-release reset, page-rejection reasons) waits on Eugene's G2 check. Website hero readable
+  (published 2026-12-03). Website counts visits with GoatCounter (account quietsignalapp, Eugene's;
+  docs/website.md 'Visit counter') since 2026-12-03. Orca lists only main for this repo.
   1.0.169's bridge part (Antigravity engine) is live (restarted 2026-12-03). Gemini CLI is dead
   for personal accounts (uninstalled). Website describes 1.0.165 (published 2026-12-03). 1.0.165's bridge part is live (restarted 2026-12-03); Gemini stays refused by Google for the
   proxy's Canadian exit (Eugene's call; OpenRouter's Gemini models work). Eugene's checks passed for 1.0.162-1.0.164

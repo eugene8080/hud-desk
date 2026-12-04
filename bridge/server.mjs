@@ -347,16 +347,23 @@ export function createBridge({
   }
   // imageLabels: the AI Labels view (charts) exists on this bridge and the vision model answers;
   // bridges before it omit the field, and the app does not offer the view.
+  // Independent awaits run together (2026-12-04): a cold serial path stacked imaging + AI engines + Orca +
+  // chat features + reader proxy into multi-second capabilities; Promise.all keeps wall time near the slowest.
   const capabilities = async () => {
-    const read = await imaging.readable();
-    const aiEngines = ai ? await ai.available().catch(() => []) : [];
+    const [read, aiEngines, orcaOn, chatFeatures, readerCloudProxy] = await Promise.all([
+      imaging.readable(),
+      ai ? ai.available().catch(() => []) : Promise.resolve([]),
+      orcaAvailable(),
+      chat?.features ? chat.features() : Promise.resolve(undefined),
+      reader ? reader.cloudProxy() : Promise.resolve(undefined),
+    ]);
     return { voice: voiceAvailable(), images: imaging.available(), imageRead: read, imageLabels: read,
       modules: ['coding', ...(mail ? ['email'] : []), ...(chat ? ['chat'] : []), ...(reader ? ['reader'] : []), ...(aiEngines.length ? ['ai'] : [])],
       ...(ai && { ai: aiEngines }),
       // aiCalendar (2026-12-02): GET/POST /api/ai/calendar, a chat's Calendar switch and the event review routes.
       // Bridges before it omit the field, and the app offers no Calendars section or Calendar switch.
       ...(ai?.calendar && { aiCalendar: true }),
-      orca: await orcaAvailable(), localAgents: agents.capabilities(),
+      orca: orcaOn, localAgents: agents.capabilities(),
       // search (2026-12-02; bridge/search.mjs): the modules whose content Enter on a list's Ctrl+F query can
       // search (GET /api/<module>/search). Bridges before it omit the field; the app then says to update the
       // bridge and keeps the list's own find.
@@ -371,7 +378,7 @@ export function createBridge({
       // widget (2026-12-04): GET /api/widget/key exists; the phone page stores the key for the Dashboard Widget of
       // HUD Desk Personal. Absent while widget.enabled is off (the default), and the app then makes no widget call.
       ...(widget && { widget: true }),
-      ...(chat?.features && { chatFeatures: await chat.features() }),
+      ...(chatFeatures && { chatFeatures }),
       // chatShare (2026-12-02): POST /api/chat/share-image, and POST /api/chat/share with the Reader:
       // a document or the glasses picture sent to a chat (one message, once per sendId).
       ...(chat?.share && { chatShare: true }),
@@ -390,7 +397,13 @@ export function createBridge({
       // readerExport (2026-12-01): 'Save on the PC': GET/POST /api/reader/exports, POST /api/reader/export
       // and /api/reader/export-image (bridge/reader-export.mjs).
       ...(reader && { readerEngines: reader.engines(), readerArchive: true, readerPage: true, readerDelete: true, readerFiles: true,
-        readerPdfEngines: reader.pdfOptions(), readerCloudProxy: await reader.cloudProxy(), readerExport: true }) };
+        readerPdfEngines: reader.pdfOptions(), readerCloudProxy, readerExport: true }) };
+  };
+  // Warm the Orca snapshot and AI engine list at listen (2026-12-04): cheap for Orca (one listThreads),
+  // and the engine SWR then serves capabilities without a cold probe on the first phone connect.
+  const warmStartup = () => {
+    void orcaAvailable();
+    ai?.warm?.();
   };
   const direct = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader, ai, widget);
   const server = createServer(direct);
@@ -420,6 +433,7 @@ export function createBridge({
     server.once('close', () => reader.close());
     if (startReader) server.once('listening', () => reader.start().catch(() => console.error('[reader] folder intake did not start')));
   }
+  server.once('listening', warmStartup);
   server.reader = reader;
   return server;
 }

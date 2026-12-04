@@ -6094,7 +6094,8 @@ async function connect() {
   setDemo(demoOn);
   demoConnection = demoOn;
   if (demoOn) {
-    diag(tr('diagOk', 0, tr('viaDemo'), '-', 3));
+    // Retained: later ephemeral diags (compact-menu fallback, etc.) must not erase the startup line.
+    diag(tr('diagOk', 0, tr('viaDemo'), '-', 3, 0, 0, 0, 0), true);
     return openSavedOrHome({ state: 'demo' });
   }
   if (!pairing) {
@@ -6109,11 +6110,34 @@ async function connect() {
     setConnection('routeId' in pairing
       ? { base, relay: pairing }
       : { base, token: pairing.token, resolve: () => resolveBase(pairing, typedOrigin) });
+    // Capabilities starts with health (2026-12-04): no wait for threads first. Threads stay on the
+    // critical path only when the saved start module is Coding (or unset → Coding); other modules draw
+    // without the Orca list, and openSavedOrHome fetches later if it falls back to Coding.
+    const capsStarted = Date.now();
+    let capsMs = 0;
+    const capsPromise = api.capabilities().catch(() => null).then(caps => {
+      capsMs = Date.now() - capsStarted;
+      return caps;
+    });
+    const healthStarted = Date.now();
     await api.health();
-    const threads = await api.threads();
-    const ms = Date.now() - t0;
-    diag(tr('diagOk', ms, tr('viaCode'), currentBase(), threads.length));
-    return openSavedOrHome({ state: 'connected', ms }, threads);
+    const healthMs = Date.now() - healthStarted;
+    const startModule = await prefs.get('module') as GlassModule | '';
+    const needThreads = !startModule || startModule === 'coding';
+    let threads: Thread[] | undefined;
+    let threadsMs = 0;
+    if (needThreads) {
+      const threadsStarted = Date.now();
+      threads = await api.threads();
+      threadsMs = Date.now() - threadsStarted;
+    }
+    const capabilities = await capsPromise;
+    const drawStarted = Date.now();
+    await openSavedOrHome({ state: 'connected', ms: Date.now() - t0 }, threads, capabilities);
+    const drawMs = Date.now() - drawStarted;
+    // Retained so a later ephemeral diag (page rejection, widget key) keeps the step times on Diagnostics.
+    diag(tr('diagOk', Date.now() - t0, tr('viaCode'), currentBase(), threads?.length ?? 0,
+      healthMs, threadsMs, capsMs, drawMs), true);
   } catch (e) {
     diag(tr('diagNg', (e as Error).message, tr('viaCode'), currentBase()));
     phone?.connection({ state: 'offline', error: (e as Error).message });
@@ -6128,8 +6152,8 @@ async function connect() {
 
 // Workout Glass keeps its countdown across screen-off by restoring the saved run
 // when Even recreates the page. Do the same for the chat that was open.
-async function openSavedOrHome(connection: Connection, known?: Thread[]) {
-  const capabilities = await api.capabilities().catch(() => null);
+async function openSavedOrHome(connection: Connection, known?: Thread[], knownCapabilities?: Awaited<ReturnType<typeof api.capabilities>> | null) {
+  const capabilities = knownCapabilities !== undefined ? knownCapabilities : await api.capabilities().catch(() => null);
   voiceAvailable = capabilities?.voice === true;
   modules = offeredModules(capabilities?.modules);
   applyCapabilities(capabilities);

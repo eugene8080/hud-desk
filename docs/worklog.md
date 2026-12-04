@@ -16,6 +16,23 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC cold start (worker eugene8080/startup-speed, task task_949704972739): glasses stayed on
+'Connecting to Orca...' while health → threads → capabilities ran serially and capabilities awaited imaging,
+AI engines, Orca, chat features and reader proxy one after another (Eugene: startup screen on for very long;
+PC-side cold GET /api/capabilities 1.4-5.7 s, /api/ai/engines 3.5 s, /api/threads 0.9-1.0 s). Done: app
+connect starts capabilities with health, fetches threads only when the saved start module is Coding (or
+unset), and the retained diagOk line adds step ms h/t/c/d (health, threads, capabilities, first-page draw).
+Bridge capabilities uses Promise.all for those independent awaits; AI engine list is stale-while-revalidate
+(10 s age, one refresh in flight; first result waited up to 8 s then kept waiting so an empty list cannot
+drop the AI module); warm of the Orca snapshot and engine list at listen; create() still probes fresh;
+phone settings GET stays fresh. Email as start module: no change — mailHome already draws a loading
+placeholder before /api/mail/threads (2.3-2.6 s); moduleCache is only filled by preload 2 s later and
+skipped while Email is on screen (follow-up if a cached first paint is wanted). Checks: tsc clean;
+`npm --prefix app run build` ok; `npm test` 994 tests, 989 passed, 2 failed (remote pictures / Reader links
+expect remote-refused but get remote-failed through the PC HTTPS proxy — environment, not this change).
+NOT done: no bridge restart, no app.json bump, no beta:update, no Even Hub; live G2 timing after a bridge
+restart still needed.
+
 2026-12-04 UTC HUD Desk Personal TURNED OFF (Eugene: 'remove the popup, can i remove HUD Desk Personal from my even app
 too?'). Done: bridge/config.local.json widget.enabled and widget.notifyWithoutSn set to false (backup in the
 coordinator's scratchpad); /api/widget, /api/widget/key and /api/notify answer 404 and the phone page drops the

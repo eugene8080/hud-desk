@@ -169,14 +169,22 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   const documentListeners = new Map();
   const pageDocument = { getElementById: element, visibilityState: 'visible', addEventListener(name, fn) { documentListeners.set(name, fn); } };
   const phoneCalls = [];
+  // apiTrace (2026-12-04): startup-order tests push start/end marks while connect runs.
+  const apiTrace = options.apiTrace;
+  const trace = name => { apiTrace?.push(name); };
   const api = {
     activity: async () => ({ state: 'unknown' }),
-    threads: async () => threads,
+    threads: async () => { trace('threads'); return threads; },
     workspaces: async () => options.workspaces ?? [],
     thread: async h => ({ text: `Content ${h}` }),
     history: async () => ({ text: 'Older terminal output' }),
-    capabilities: async () => ({ voice, ...(options.capabilities ?? {}) }),
-    health: async () => ({ ok: true }),
+    capabilities: async () => {
+      trace('capabilities:start');
+      if (options.capabilitiesDelay) await new Promise(resolve => setTimeout(resolve, options.capabilitiesDelay));
+      trace('capabilities:end');
+      return { voice, ...(options.capabilities ?? {}) };
+    },
+    health: async () => { trace('health'); return { ok: true }; },
     mail: options.mail,
     chat: options.chat,
     reader: options.reader,
@@ -320,6 +328,52 @@ const voiceHint = h => {
 };
 
 const moduleHarness = options => harness(15, false, 'tap', '', 0, false, '', '', '', options);
+
+// Startup order (2026-12-04): capabilities overlaps health; threads only when Coding is the start module;
+// the diag line carries h/t/c/d step times.
+async function waitDiag(h, pattern, { timeout = 1000 } = {}) {
+  const started = Date.now();
+  for (;;) {
+    const text = h.elements.get('diag')?.textContent ?? '';
+    if (pattern.test(text)) return text;
+    if (Date.now() - started > timeout) throw new Error(`diag did not match ${pattern}: ${text || '(empty)'}`);
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+}
+
+test('startup requests capabilities without waiting for threads; skips threads for Email', async () => {
+  const apiTrace = [];
+  const h = await moduleHarness({
+    paired: true,
+    apiTrace,
+    capabilitiesDelay: 40,
+    capabilities: { modules: ['coding', 'email'] },
+    storage: { code: 'eho1.fixture.code', lang: 'en', module: 'email' },
+  });
+  const diag = await waitDiag(h, /\nh\d+ t0 c\d+ d\d+/);
+  assert.ok(apiTrace.includes('capabilities:start'));
+  assert.ok(apiTrace.includes('health'));
+  assert.equal(apiTrace.includes('threads'), false, 'Email start must not fetch Coding threads');
+  assert.ok(apiTrace.indexOf('capabilities:start') < apiTrace.indexOf('health'),
+    'capabilities must start before health (overlap)');
+  assert.match(diag, /\nh\d+ t0 c\d+ d\d+/);
+  assert.equal(h.phoneCalls.filter(([kind]) => kind === 'connection').at(-1)?.[1], 'connected');
+});
+
+test('startup fetches threads when Coding is the start module and reports step times', async () => {
+  const apiTrace = [];
+  const h = await moduleHarness({
+    paired: true,
+    apiTrace,
+    capabilitiesDelay: 40,
+    capabilities: { modules: ['coding', 'email'] },
+    storage: { code: 'eho1.fixture.code', lang: 'en', module: 'coding' },
+  });
+  const diag = await waitDiag(h, /\nThreads: 15\nh\d+ t\d+ c\d+ d\d+/);
+  assert.ok(apiTrace.includes('threads'));
+  assert.ok(apiTrace.indexOf('capabilities:start') < apiTrace.indexOf('threads'));
+  assert.match(diag, /\nThreads: 15\nh\d+ t\d+ c\d+ d\d+/);
+});
 
 test('pasting an address-carrying code shows a read-only hint and keeps the manual override', async () => {
   const origin = 'https://pc.fixture.test:8444';

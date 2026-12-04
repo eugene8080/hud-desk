@@ -8,6 +8,11 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
+- [ ] **Cold start / Connecting to Orca (2026-12-04 worker on eugene8080/startup-speed):** app overlaps
+  capabilities with health, skips threads when start module is not Coding, diagOk carries h/t/c/d; bridge
+  capabilities concurrent + AI engine SWR (10 s) warmed at listen. Needs an approved bridge restart and a G2
+  timing check. Follow-up: Email-as-start still waits on /api/mail/threads after its loading placeholder
+  (no first-page cache; preload is 2 s later and skipped while Email is open).
 - [ ] **Even platform: Widgets, notifications and unused SDK calls (2026-12-04; Eugene asked whether Even's
   docs hub.evenrealities.com/docs/build/ and /docs/learn/claude-code hold anything useful).** Source: the
   public MIT repo even-realities/everything-evenhub (its Claude Code plugin is Markdown skills only).

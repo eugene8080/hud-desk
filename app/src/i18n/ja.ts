@@ -39,7 +39,7 @@ export const ja: Record<Key, string> = {
   notPaired: 'スマホの HUD Desk を開いて\n接続コードを設定してください\n\n(PC 側の準備が必要です)', // upstream (Mac -> PC)
   noRelay: 'この接続コードに対応する接続先が HUD Desk に設定されていません。',
   viaCode: '接続コード', // upstream
-  diagOk: 'OK {0}ms\n方式: {1}\n接続先: {2}\nスレッド {3}件', // upstream
+  diagOk: 'OK {0}ms\n方式: {1}\n接続先: {2}\nスレッド {3}件\nh{4} t{5} c{6} d{7}', // upstream
   widgetKeyStored: 'ダッシュボードウィジェット: キーをこの電話に保存しました',
   widgetKeyFailed: 'ダッシュボードウィジェット: キーを保存できませんでした ({0})',
   diagNg: 'NG {0}\n方式: {1}\n接続先: {2}', // upstream

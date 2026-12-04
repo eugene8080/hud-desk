@@ -84,7 +84,9 @@ async function atomic(file, text) {
 
 // calendar (2026-12-02, bridge/calendar.mjs): the Google Calendar module, or null. A chat carries the calendar only
 // while its own Calendar switch is on (record.calendar); new chats start with the phone's 'New chats' choice.
-export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.now, context, provider, calendar = null, ...engineOptions }) {
+export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.now, context, provider, calendar = null,
+  // Tests pass a short engineCacheMs so SWR age can be exercised without a 10 s sleep.
+  engineCacheMs = 10_000, firstEnginesMs = 8_000, ...engineOptions }) {
   const engines = provider ?? createAiEngines(engineOptions);
   const folder = join(dir, 'chats');
   const settingsFile = join(dir, 'settings.json');
@@ -141,7 +143,17 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     if (ollamaWebCredits?.fingerprint !== fingerprint) ollamaWebCredits = { fingerprint, needed: false };
     return ollamaWebCredits;
   }
-  async function engineSettings() {
+  // Engine list for capabilities / phone settings (2026-12-04): stale-while-revalidate. Cold probes take
+  // several seconds (CLI lookups, Ollama tags, Antigravity models); a short age still lets the next start
+  // after a pause answer at once with the last list while one refresh runs. Generation uses a fresh probe
+  // (safeModels({ fresh: true })), so a stale "available" in capabilities can only cost an error message.
+  // Default age 10 s (same order as the Ollama catalog cache). First-wait bound 8 s: longer than the
+  // measured cold probe (~3.5 s) with headroom; used only when no list exists yet. An empty first answer would
+  // drop the AI module for the session (app applyAiEngines), so on that timeout we keep waiting for the probe.
+  const ENGINE_CACHE_MS = engineCacheMs, FIRST_ENGINES_MS = firstEnginesMs;
+  let engineCache = null; // { at, value }
+  let engineRefresh = null;
+  async function computeEngineSettings() {
     const entries = await Promise.all(KEY_ENGINES.map(credential));
     const keys = Object.fromEntries(KEY_ENGINES.map((id, i) => [id, entries[i].key]));
     const keySources = Object.fromEntries(KEY_ENGINES.map((id, i) => [id, entries[i].source]));
@@ -153,9 +165,48 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
       ...(credits === ollamaWebCredits && credits.needed && { ollamaWebNeedsCredits: true }),
     };
   }
-  const safeModels = async () => (await engineSettings()).engines;
+  function refreshEngines() {
+    if (engineRefresh) return engineRefresh;
+    const run = (async () => {
+      await load();
+      try {
+        const value = await computeEngineSettings();
+        engineCache = { at: Date.now(), value };
+        return value;
+      } catch (error) {
+        // A failing probe keeps the last list; with no list yet the caller sees the error.
+        if (engineCache) return engineCache.value;
+        throw error;
+      }
+    })();
+    // Assign `run` itself (not run.finally(...)): the finally promise is a different object, so
+    // comparing engineRefresh === run would never clear the in-flight slot.
+    engineRefresh = run;
+    run.finally(() => { if (engineRefresh === run) engineRefresh = null; });
+    return run;
+  }
+  async function engineSettings({ fresh = false } = {}) {
+    await load();
+    if (fresh) return refreshEngines();
+    if (engineCache && Date.now() - engineCache.at < ENGINE_CACHE_MS) return engineCache.value;
+    if (engineCache) {
+      void refreshEngines();
+      return engineCache.value;
+    }
+    // First result: wait, but race a bound so a stuck probe does not hang forever without feedback.
+    // If the bound fires with still no cache, keep awaiting the same refresh (empty would hide AI).
+    const pending = refreshEngines();
+    const first = await Promise.race([pending, new Promise(resolve => setTimeout(resolve, FIRST_ENGINES_MS, null))]);
+    if (first) return first;
+    if (engineCache) return engineCache.value;
+    return pending;
+  }
+  const safeModels = async ({ fresh = false } = {}) => (await engineSettings({ fresh })).engines;
+  function invalidateEngines() { engineCache = null; }
   async function phoneSettings() {
-    const result = await engineSettings();
+    // Fresh: key files and ollamaWebNeedsCredits can change without a cache invalidate (a turn sets the
+    // credit flag; a PC key file can change on disk). Capabilities still uses the SWR path via available().
+    const result = await engineSettings({ fresh: true });
     const codex = result.engines.find(engine => engine.id === 'codex');
     if (!codex) return result;
     const latest = new Map();
@@ -209,7 +260,8 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
   // Chat detail for the app: calendarAvailable says whether the long-press menu offers the Calendar switch.
   const detailFor = async record => ({ ...detail(record), ...(calendar && { calendarAvailable: await calendar.available() }) });
   async function create(input) {
-    const engine = (await safeModels()).find(row => row.id === input?.engine && row.available);
+    // Fresh probe: capabilities may serve a stale "available"; generation must not pick a wrong engine.
+    const engine = (await safeModels({ fresh: true })).find(row => row.id === input?.engine && row.available);
     if (!engine) throw new AiError('engine unavailable', 503);
     if (input.calendar !== undefined && typeof input.calendar !== 'boolean') throw bad();
     const item = itemRef(input.item);
@@ -378,6 +430,8 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
         if (nextKey === null) { await rm(keyFile(id), { force: true }); phoneKeys[id] = ''; }
         else if (nextKey !== undefined) { await atomic(keyFile(id), nextKey); phoneKeys[id] = nextKey; }
       }
+      // Keys or models changed: drop the SWR list so the next read probes again.
+      invalidateEngines();
       return phoneSettings();
     });
     updating = work.catch(() => {});
@@ -394,12 +448,14 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     'POST /api/ai/engines/cursor/models': async () => {
       if (!engines.refreshCursorModels) throw new AiError('engine unavailable', 503);
       await engines.refreshCursorModels();
+      invalidateEngines();
       return phoneSettings();
     },
     'POST /api/ai/engines/gemini/models': async () => {
       if (!engines.refreshGeminiModels) throw new AiError('engine unavailable', 503);
       const { key } = await credential('gemini');
       await engines.refreshGeminiModels(key);
+      invalidateEngines();
       return phoneSettings();
     },
     'GET /api/ai/chats': q => {
@@ -488,5 +544,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     });
   }
   return { routeFor, calendar: Boolean(calendar),
+    // Warm the SWR list at bridge start (and after settings) so the first capabilities call is not cold.
+    warm: () => { void refreshEngines(); },
     available: wrap(async () => (await safeModels()).filter(row => row.available).map(({ id }) => id)) };
 }
