@@ -157,8 +157,9 @@ around a CAPTCHA. (`bridge/reader-page.mjs`, `addPage` in `bridge/reader.mjs`, t
   the bookmark's code run on a button click): no CSP -> fetch, *Sent to HUD Desk*; `connect-src
   'self'` -> console "connect-src blocked .../api/reader/page", the form tab answered *Added to HUD
   Desk*, the test library had the page (engine `browser`); `connect-src 'self'; form-action 'self'`
-  -> both blocked, the note gave the paste advice, no tab left. Not checked: Chrome on Android, a
-  real public site (Private Network Access or Local Network Access prompts), the New York Times.
+  -> both blocked, the note gave the paste advice, no tab left. Eugene, 2026-12-04, asked about the
+  untested Android note: "I have already tested this and it works" (the bookmark in his Chrome). Not
+  checked by the coordinator: Private Network Access or Local Network Access prompts per site, the New York Times.
 - **CORS and Private Network Access.** The page route answers with `Access-Control-Allow-Origin` =
   the request's Origin (or `*`) and `Vary: Origin`; its preflight allows `POST` with `authorization`
   and `content-type`, and adds `Access-Control-Allow-Private-Network: true` when Chrome asks

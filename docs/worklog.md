@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC Send to HUD Desk bookmark: Eugene asked whether to build a Chrome Web Store or sideloaded extension for sending articles, and
+whether it would work on the phone. Answer given: extensions run only in desktop Chrome (not Chrome on Android; iPhone
+would need an App Store app); the existing bookmark already works in Chrome on desktop and phone; an extension would
+add only sites whose CSP blocks the bookmark, plus a toolbar button; Web Store = $5 once, review, auto-updates;
+sideloaded = free, Developer mode, manual updates; for the phone, an Android share target (a small installable web app
+the bridge serves) would add 'Share -> HUD Desk' from any app (link only; the bridge fetches it). Eugene: the bookmark
+is tested and works ('I have already tested this and it works'); docs/reader.md updated. NOT started: extension or
+share target (his decision).
+
 2026-12-04 UTC worker extra-dimming dispatched (Eugene: 'dispatch as described'). Codex, task_60e860f0422c: 'App brightness' becomes 'Extra
 dimming' on the glasses and the phone; display scale flipped (Off = today's 15, then 1..14, 14 = today's 1; the
 stored reader-ink value unchanged); phone row last in Glasses display with the note that the glasses' own
