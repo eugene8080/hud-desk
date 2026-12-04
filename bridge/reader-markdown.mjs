@@ -14,6 +14,14 @@ export const MAX_HTML_BYTES = 10 * 1024 * 1024;
 // Below this many characters of article text a page is treated as a stub: a paywall teaser,
 // a cookie wall or an error page. The caller then asks the Wayback Machine for a copy.
 export const TINY_ARTICLE = 500;
+// A declared wordCount (schema.org) is used only from this many words: a very short declared count says too little,
+// and a 60-word brief that Readability trims to 25 words must not become a 'paywall'.
+export const MIN_DECLARED_WORDS = 150;
+// A page whose article holds fewer words than this share of its declared wordCount is a teaser. Why one half:
+// a teaser is the first one to three paragraphs, typically 10-30 % of the article (Bloomberg, 2026-12-04: 897 of
+// about 6,300 characters, 14 %), while Readability on a full page keeps 80-100 % of the body and a site's own
+// count may include captions, the byline or a box Readability drops. 0.5 leaves that margin on both sides.
+export const WORD_SHARE = 0.5;
 
 const SKIP = new Set(['script', 'style', 'noscript', 'template', 'iframe', 'svg', 'canvas', 'button', 'input', 'select',
   'textarea', 'form', 'nav', 'img', 'picture', 'video', 'audio', 'source', 'object', 'embed', 'head', 'link', 'meta']);
@@ -309,8 +317,157 @@ export function pageArticle(html, pageUrl) {
   return { ...article, original: snapshot ? original : null, archive: snapshot ? pageUrl : null };
 }
 
+// ---- Paywall signals (2026-12-04) ----------------------------------------------------------------
+// Eugene, 2026-12-04 (beta 1.0.181): "the Android version only saved the first two paragraphs of the article". The
+// bridge's own fetch (no login) of a Bloomberg article got the 897-character teaser, which passed the 500-character
+// rule. Publishers mark paywalled articles for search engines with schema.org structured data (Google Search's
+// "Subscription and paywalled content" markup): isAccessibleForFree false on the article, and a hasPart
+// WebPageElement, also isAccessibleForFree false, whose cssSelector names the paywalled part of the page.
+// Bloomberg, checked 2026-12-04 on one article fetched through fetchPublic: JSON-LD NewsArticle with
+// isAccessibleForFree false (a boolean) on the article and on hasPart { WebPageElement, cssSelector '.paywall' };
+// no wordCount; no microdata; and no element of the HTML the bridge gets matches '.paywall'.
+//
+// pageAccess(document) reads, BEFORE Readability runs (Readability removes scripts and changes the document):
+//   notFree    the article (or the page, or a part of either) says isAccessibleForFree false
+//   wordCount  the smallest declared wordCount of the article or page (null when none): the conservative choice,
+//              as a larger count would call more pages teasers
+//   partChars  when the paywalled parts name CSS selectors: how many characters of text the page's elements
+//              matching them hold (null when no selector, or none the DOM can read)
+// Only nodes that describe this page count: top-level JSON-LD items (and @graph members) of an article or page
+// type, their mainEntity, and their hasPart. A list of related articles (an ItemList whose items are paywalled
+// NewsArticles) on a free article's page is not a signal about this page.
+const CONTENT_TYPE = /(?:Article|Posting|Page|Report|Reference)$|^(?:CreativeWork|Blog|Book|Chapter|Review|Recipe|Episode)$/;
+const typesOf = value => (Array.isArray(value) ? value : [value]).filter(v => typeof v === 'string')
+  .map(v => v.trim().replace(/^(?:https?:\/\/schema\.org\/|schema:)/i, ''));
+const isContent = node => typesOf(node?.['@type']).some(type => CONTENT_TYPE.test(type));
+// false, "False", "false", schema.org's Boolean enumeration (https://schema.org/False), in a list or alone.
+const isFalse = value => Array.isArray(value) ? value.some(isFalse) : value === false ||
+  (typeof value === 'string' && /^(?:false|(?:https?:\/\/)?schema\.org\/false|schema:false)$/i.test(value.trim()));
+// A declared word count: a whole number from 1 to 1,000,000 (a number, or a string such as "1,240").
+function declaredWords(value) {
+  const number = typeof value === 'number' ? value : typeof value === 'string' && /^\s*\d[\d,. ]*\s*$/.test(value) ? Number(value.replace(/[,. ]/g, '')) : NaN;
+  return Number.isInteger(number) && number >= 1 && number <= 1_000_000 ? number : null;
+}
+const asList = value => Array.isArray(value) ? value : value && typeof value === 'object' ? [value] : [];
+// A JSON-LD block as data, or null. Some sites wrap it in an HTML comment or CDATA, or put raw line breaks
+// inside strings (invalid JSON): control characters become spaces, which is harmless between tokens.
+function ldData(text) {
+  const clean = String(text).replace(/^\s*(?:<!--|\/\/\s*<!\[CDATA\[)/, '').replace(/(?:-->|\/\/\s*\]\]>)\s*$/, '')
+    .replace(/[\u0000-\u001f]+/g, ' ');
+  try { return JSON.parse(clean); } catch { return null; }
+}
+
+export function pageAccess(document) {
+  let notFree = false;
+  const counts = [];
+  const selectors = [];
+  // A hasPart that is not free (Google's markup: a WebPageElement with the paywalled part's cssSelector).
+  const part = piece => {
+    if (!piece || typeof piece !== 'object' || !isFalse(piece.isAccessibleForFree)) return;
+    notFree = true;
+    for (const selector of [piece.cssSelector].flat()) if (typeof selector === 'string') selectors.push(selector);
+  };
+  const visit = (node, depth) => {
+    if (!node || typeof node !== 'object' || depth > 2 || !isContent(node)) return;
+    if (isFalse(node.isAccessibleForFree)) notFree = true;
+    const words = declaredWords(node.wordCount);
+    if (words !== null) counts.push(words);
+    for (const piece of asList(node.hasPart)) part(piece);
+    for (const entity of asList(node.mainEntity)) visit(entity, depth + 1);
+  };
+  // JSON-LD: at most 20 blocks of at most 1 MB each (a page has one to five).
+  let blocks = 0;
+  for (const script of document.querySelectorAll('script')) {
+    if (!/^\s*application\/ld\+json\b/i.test(script.getAttribute('type') ?? '')) continue;
+    if (++blocks > 20) break;
+    const text = script.textContent ?? '';
+    if (text.length > 1024 * 1024) continue;
+    for (const root of asList(ldData(text))) {
+      visit(root, 0);
+      for (const member of asList(root?.['@graph'])) visit(member, 0);
+    }
+  }
+  // Microdata: the property's item is the nearest itemscope element around it; an item that is itself a page's
+  // hasPart counts when its own item is an article or page. A property outside every item is about the page.
+  const itemType = item => item?.getAttribute('itemtype')?.split(/\s+/).map(type => type.replace(/^.*\//, '')) ?? [];
+  const contentItem = item => itemType(item).some(type => CONTENT_TYPE.test(type));
+  // The item a property belongs to: the nearest itemscope element around it (an element that is itself an item
+  // and a property belongs to the item around it).
+  const ownerOf = element => (element.hasAttribute('itemscope') ? element.parentElement?.closest('[itemscope]') : element.closest('[itemscope]')) ?? null;
+  const aboutPage = owner => !owner || contentItem(owner) ||
+    (/(?:^|\s)hasPart(?:\s|$)/.test(owner.getAttribute('itemprop') ?? '') && contentItem(ownerOf(owner)));
+  const value = element => element.getAttribute('content') ?? element.textContent ?? '';
+  for (const element of document.querySelectorAll('[itemprop~="isAccessibleForFree"]')) {
+    const owner = ownerOf(element);
+    if (!isFalse(value(element)) || !aboutPage(owner)) continue;
+    notFree = true;
+    if (owner) for (const selector of owner.querySelectorAll('[itemprop~="cssSelector"]')) selectors.push(value(selector));
+  }
+  for (const element of document.querySelectorAll('[itemprop~="wordCount"]')) {
+    const words = declaredWords(value(element));
+    if (words !== null && aboutPage(ownerOf(element))) counts.push(words);
+  }
+  return { notFree, wordCount: counts.length ? Math.min(...counts) : null, partChars: notFree ? partText(document, selectors) : null };
+}
+
+// The characters of text in the elements that the paywalled parts' selectors match (an element inside another
+// match counted once). Null when there is no selector, or none that the DOM can read (an invalid selector).
+function partText(document, selectors) {
+  const usable = [...new Set(selectors.map(s => String(s).trim()).filter(s => s && s.length <= 300))].slice(0, 5);
+  let read = false;
+  const matched = new Set();
+  for (const selector of usable) {
+    try {
+      for (const element of document.querySelectorAll(selector)) matched.add(element);
+      read = true;
+    } catch { /* a selector this DOM cannot parse: no measure from it */ }
+  }
+  if (!read) return null;
+  let chars = 0;
+  for (const element of matched) {
+    let inner = false;
+    for (let up = element.parentElement; up && !inner; up = up.parentElement) inner = matched.has(up);
+    if (!inner) chars += single(element.textContent).length;
+  }
+  return chars;
+}
+
+// Words in an article's text. Chinese, Japanese and Korean characters count one each: those languages do not
+// separate words with spaces, and a count per character is never below the site's own count, so a CJK article is
+// never called a teaser for its spacing.
+const CJK = /[぀-ヿ㐀-䶿一-鿿豈-﫿가-힯]/g;
+export function countWords(text) {
+  const value = String(text ?? '');
+  const cjk = value.match(CJK)?.length ?? 0;
+  return cjk + value.replace(CJK, ' ').split(/\s+/).filter(word => /[\p{L}\p{N}]/u.test(word)).length;
+}
+
+// Is a page the bridge fetched only a teaser? -> null (an article), or the reason:
+//   'short'         under 500 characters of article text (the rule since 2026-11-30)
+//   'word count'    it declares a wordCount of 150 or more and the article holds under half of it
+//   'part missing'  it declares isAccessibleForFree false for a part named by a cssSelector, and the page's
+//                   elements matching it hold under 500 characters: the paywalled text is not in this HTML, so
+//                   Readability cannot have it (Bloomberg, 2026-12-04)
+//   'not free'      it declares isAccessibleForFree false and gives no measure at all
+// The declared word count is a measure and decides alone when there is one (a soft paywall that sends the whole
+// article and declares it not free passes). Without one, a not-free page passes only when the paywalled part its
+// cssSelector names is in the page with at least 500 characters (the text is there; a script hides it in a
+// browser). A short article with none of these signals is never a teaser beyond the 500-character rule.
+export function teaserOf(found) {
+  if (!found) return null;
+  if (!(found.length >= TINY_ARTICLE)) return 'short';
+  const access = found.access ?? {};
+  if (access.wordCount >= MIN_DECLARED_WORDS && Number.isFinite(found.words)) return found.words < access.wordCount * WORD_SHARE ? 'word count' : null;
+  if (!access.notFree) return null;
+  if (Number.isFinite(access.partChars)) return access.partChars >= TINY_ARTICLE ? null : 'part missing';
+  return 'not free';
+}
+
 function articleFromDocument(document, url) {
   const pageTitle = single(document.querySelector('title')?.textContent);
+  // Before Readability: it removes the scripts that carry the JSON-LD.
+  let access = null;
+  try { access = pageAccess(document); } catch { access = null; }
   let article = null;
   try {
     // maxElemsToParse bounds the work on pathological pages; charThreshold lowers the 500-character
@@ -324,8 +481,9 @@ function articleFromDocument(document, url) {
   const title = single(article.title) || pageTitle || hostOf(url) || 'Untitled';
   const byline = single(article.byline);
   const head = `# ${title}\n\n${byline ? `*${byline}*\n\n` : ''}`;
-  const length = single(article.textContent).length;
-  return { title, markdown: tidy(head + body), length };
+  const text = single(article.textContent);
+  // words and access (2026-12-04): for teaserOf; a page sent from a browser ignores them.
+  return { title, markdown: tidy(head + body), length: text.length, words: countWords(text), ...(access && { access }) };
 }
 
 export function hostOf(url) {

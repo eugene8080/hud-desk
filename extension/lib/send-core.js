@@ -70,16 +70,26 @@ export function hostPattern(origin) {
 // the url field when it holds an http(s) link, else the first http(s) link in text, else in title, and
 // a title: the title field when it is not itself the link, else the text around the link. Null when
 // there is no link. The link is kept as shared (a gift code or a token in the query stays).
+// 2026-12-04 (worker paywall-share; the bridge logged '/api/reader/link 400 host=-'): more shapes give a link
+// instead of nothing. Each field is searched for a web link first (url, text, title), then for an Android deep
+// link that carries one (android-app://<package>/https/<host>/<path>; intent://<host>/<path>#Intent;scheme=https;
+// ...;end), then for a bare 'www.' address. An http link becomes https (`upgraded: true`): the bridge fetches
+// https only, and almost every site answers both. A short link (t.co, bit.ly, a reddit /s/ link) stays as it is:
+// the bridge follows its redirects. A share with none of these (only words, or an app's own deep link such as
+// app-name://story/123) gives null, and the share page says no web link was found and how to share from Chrome.
 const LINK = /https?:\/\/[^\s<>"'`　-〿＀-￯]+/i;
-const LINKS = new RegExp(LINK.source, 'gi');
 // Punctuation that ends a sentence after a link ('Read this: https://example.org/a.').
 const TRAILING = /[.,;:!?'"‘’“”»]+$/;
 
 function firstLink(value) {
   if (typeof value !== 'string') return null;
   const match = LINK.exec(value);
-  if (!match) return null;
-  let candidate = match[0].replace(TRAILING, '');
+  return match ? webLink(match[0]) : null;
+}
+
+// A matched address -> { url } (an http(s) link, punctuation after it removed), or null.
+function webLink(found) {
+  let candidate = found.replace(TRAILING, '');
   // A closing bracket ends the link only when the link has no opening one ('(see https://x.org/a)' vs
   // 'https://en.wikipedia.org/wiki/Tide_(disambiguation)').
   while (/[)\]]$/.test(candidate)) {
@@ -90,28 +100,65 @@ function firstLink(value) {
   try {
     const url = new URL(candidate);
     if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
-    return { url: url.href, raw: match[0] };
+    return { url: url.href };
   } catch {
     return null;
   }
 }
 
+// An Android deep link that carries a web address -> { url }, or null.
+// android-app://com.example.news/https/www.example.org/story/1 -> https://www.example.org/story/1
+// intent://www.example.org/story/1#Intent;scheme=https;package=com.example.news;end -> https://www.example.org/story/1
+const ANDROID_APP = /android-app:\/\/[^/\s]+\/(https?)\/([^\s<>"'`]+)/i;
+const INTENT = /intent:\/\/([^\s#<>"'`]+)#Intent;([^\s<>"'`]*)/i;
+function deepLink(value) {
+  if (typeof value !== 'string') return null;
+  const app = ANDROID_APP.exec(value);
+  if (app) return webLink(`${app[1]}://${app[2]}`);
+  const intent = INTENT.exec(value);
+  const scheme = intent && /(?:^|;)scheme=(https?)(?:;|$)/i.exec(intent[2])?.[1];
+  return scheme ? webLink(`${scheme}://${intent[1]}`) : null;
+}
+
+// A bare 'www.' address in words ('Read www.example.org/story') -> { url } on https, or null.
+const BARE = /(?:^|[\s(\[<"'“‘])(www\.[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:[/?#][^\s<>"'`]*)?)/i;
+function bareLink(value) {
+  const match = typeof value === 'string' ? BARE.exec(value) : null;
+  return match ? webLink(`https://${match[1]}`) : null;
+}
+
+// Every kind of address sharedLink reads, for taking them out of the words around them.
+const ANY_LINK = new RegExp(LINK.source.replace('https?:\\/\\/', '(?:https?:\\/\\/|android-app:\\/\\/|intent:\\/\\/|www\\.)'), 'i');
+const ANY_LINKS = new RegExp(ANY_LINK.source, 'gi');
+
 const oneLine = value => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+
+// An http link as https (the bridge fetches https only). -> { url, upgraded? }
+export function httpsLink(href) {
+  const url = new URL(href);
+  if (url.protocol !== 'http:') return { url: url.href };
+  url.protocol = 'https:';
+  return { url: url.href, upgraded: true };
+}
 
 export function sharedLink(payload) {
   const fields = payload && typeof payload === 'object' ? payload : {};
   const pick = name => (typeof fields[name] === 'string' ? fields[name] : '');
-  const found = firstLink(pick('url')) ?? firstLink(pick('text')) ?? firstLink(pick('title'));
+  const order = ['url', 'text', 'title'];
+  const found = order.map(name => firstLink(pick(name))).find(Boolean)
+    ?? order.map(name => deepLink(pick(name))).find(Boolean)
+    ?? order.map(name => bareLink(pick(name))).find(Boolean);
   if (!found) return null;
   const title = oneLine(pick('title'));
-  let name = title && !firstLink(title) ? title : '';
+  const titleIsLink = ANY_LINK.test(title);
+  let name = title && !titleIsLink ? title : '';
   if (!name) {
     // The words around the link in text (or title), without any link and without separators left at either end.
-    const around = oneLine(`${pick('text')} ${firstLink(title) ? '' : title}`.replace(LINKS, ' '))
+    const around = oneLine(`${pick('text')} ${titleIsLink ? '' : title}`.replace(ANY_LINKS, ' '))
       .replace(/^[\s\-–—:|·]+|[\s\-–—:|·]+$/g, '');
     name = around.length >= 3 ? around : '';
   }
-  return { url: found.url, title: name.slice(0, 200) };
+  return { ...httpsLink(found.url), title: name.slice(0, 200) };
 }
 
 // ---- Run inside the page (chrome.scripting.executeScript func) ----------------------------------------
@@ -148,6 +195,8 @@ export function showNote(text, wait) {
 
 // ---- Texts ---------------------------------------------------------------------------------------------
 // sending, done, https, big, failed, added, notAdded: the bookmark's own wording (bridge/reader-page.mjs).
+// partial, sendPage, sendPageExt, fetchFailed, stillFetching, noLinkHint (2026-12-04): a link's waited answer
+// (POST /api/reader/link with wait) and a share with no web link.
 // {0}: filled by format().
 const TEXT = {
   en: {
@@ -159,6 +208,9 @@ const TEXT = {
     offline: 'HUD Desk did not answer. Is the PC on and connected to Tailscale?',
     refused: 'HUD Desk fetches public https sites only.',
     noLink: 'There is no web link in what was shared.',
+    partial: 'Only the start came through (paywall).', sendPage: 'Open it in Chrome and use the Send to HUD Desk bookmark, or on the PC the extension\'s toolbar button, to send the page you can see.',
+    sendPageExt: 'Open the link, then click the HUD Desk toolbar button (or Alt+Shift+H) to send the page you can see.', fetchFailed: 'Your PC could not get the article:',
+    stillFetching: 'Your PC is still fetching it. It will be in the Reader when it is done.', noLinkHint: 'Some apps share only their own app link. Open the article in Chrome and share it from there.',
     extKey: 'The key was replaced. Paste the new setup code in this extension\'s options.',
     shareKey: 'The key was replaced. Open the new setup address from the HUD Desk phone page.',
     notSetUp: 'Set up first: paste the setup code in this extension\'s options.',
@@ -192,6 +244,9 @@ const TEXT = {
     offline: 'HUD Desk 没有响应。PC 是否已开机并连接到 Tailscale？',
     refused: 'HUD Desk 只获取公开的 https 网站。',
     noLink: '分享的内容中没有网页链接。',
+    partial: '只获取到开头部分（付费墙）。', sendPage: '请在 Chrome 中打开它，使用“发送到 HUD Desk”书签；或在 PC 上点按扩展程序的工具栏按钮，发送你看到的页面。',
+    sendPageExt: '请打开该链接，然后点按 HUD Desk 工具栏按钮（或 Alt+Shift+H），发送你看到的页面。', fetchFailed: '你的 PC 无法获取这篇文章:',
+    stillFetching: '你的 PC 仍在获取它，完成后会出现在“阅读”中。', noLinkHint: '有些应用只分享它们自己的应用链接。请在 Chrome 中打开文章，再从那里分享。',
     extKey: '密钥已更换。请在此扩展程序的选项中粘贴新的设置代码。',
     shareKey: '密钥已更换。请从 HUD Desk 手机页面打开新的设置地址。',
     notSetUp: '请先设置：在此扩展程序的选项中粘贴设置代码。',
@@ -225,6 +280,9 @@ const TEXT = {
     offline: 'HUD Desk 沒有回應。PC 是否已開機並連上 Tailscale？',
     refused: 'HUD Desk 只擷取公開的 https 網站。',
     noLink: '分享的內容中沒有網頁連結。',
+    partial: '只取得開頭部分（付費牆）。', sendPage: '請在 Chrome 中開啟它，使用「傳送到 HUD Desk」書籤；或在 PC 上按擴充功能的工具列按鈕，傳送你看到的頁面。',
+    sendPageExt: '請開啟該連結，然後按 HUD Desk 工具列按鈕（或 Alt+Shift+H），傳送你看到的頁面。', fetchFailed: '你的 PC 無法擷取這篇文章:',
+    stillFetching: '你的 PC 仍在擷取，完成後會出現在「閱讀」中。', noLinkHint: '有些 App 只分享自己的 App 連結。請在 Chrome 中開啟文章，再從那裡分享。',
     extKey: '金鑰已更換。請在此擴充功能的選項中貼上新的設定代碼。',
     shareKey: '金鑰已更換。請從 HUD Desk 手機頁面開啟新的設定網址。',
     notSetUp: '請先設定：在此擴充功能的選項中貼上設定代碼。',
@@ -258,6 +316,9 @@ const TEXT = {
     offline: 'HUD Desk n\'a pas répondu. Le PC est-il allumé et connecté à Tailscale ?',
     refused: 'HUD Desk ne récupère que des sites https publics.',
     noLink: 'Le contenu partagé ne contient aucun lien web.',
+    partial: 'Seul le début est arrivé (paywall).', sendPage: 'Ouvrez-le dans Chrome et utilisez le favori Envoyer à HUD Desk, ou sur le PC le bouton de l\'extension dans la barre d\'outils, pour envoyer la page que vous voyez.',
+    sendPageExt: 'Ouvrez le lien, puis cliquez sur le bouton HUD Desk de la barre d\'outils (ou Alt+Maj+H) pour envoyer la page que vous voyez.', fetchFailed: 'Votre PC n\'a pas pu récupérer l\'article :',
+    stillFetching: 'Votre PC le récupère encore. Il sera dans Lecture une fois terminé.', noLinkHint: 'Certaines apps ne partagent que leur propre lien d\'app. Ouvrez l\'article dans Chrome et partagez-le depuis Chrome.',
     extKey: 'La clé a été remplacée. Collez le nouveau code de configuration dans les options de cette extension.',
     shareKey: 'La clé a été remplacée. Ouvrez la nouvelle adresse de configuration depuis la page téléphone de HUD Desk.',
     notSetUp: 'Configurez d\'abord : collez le code de configuration dans les options de cette extension.',
@@ -291,6 +352,9 @@ const TEXT = {
     offline: 'HUD Desk hat nicht geantwortet. Ist der PC an und mit Tailscale verbunden?',
     refused: 'HUD Desk lädt nur öffentliche https-Websites.',
     noLink: 'Im Geteilten ist kein Weblink.',
+    partial: 'Nur der Anfang ist angekommen (Paywall).', sendPage: 'Öffne ihn in Chrome und nutze das Lesezeichen „An HUD Desk senden“ oder am PC die Symbolleisten-Schaltfläche der Erweiterung, um die Seite zu senden, die du siehst.',
+    sendPageExt: 'Öffne den Link und klicke dann auf die HUD-Desk-Schaltfläche in der Symbolleiste (oder Alt+Umschalt+H), um die Seite zu senden, die du siehst.', fetchFailed: 'Dein PC konnte den Artikel nicht laden:',
+    stillFetching: 'Dein PC lädt ihn noch. Er erscheint in „Lesen“, sobald er fertig ist.', noLinkHint: 'Manche Apps teilen nur ihren eigenen App-Link. Öffne den Artikel in Chrome und teile ihn von dort.',
     extKey: 'Der Schlüssel wurde ersetzt. Füge den neuen Einrichtungscode in den Optionen dieser Erweiterung ein.',
     shareKey: 'Der Schlüssel wurde ersetzt. Öffne die neue Einrichtungsadresse von der HUD Desk-Telefonseite.',
     notSetUp: 'Erst einrichten: Füge den Einrichtungscode in den Optionen dieser Erweiterung ein.',
@@ -324,6 +388,9 @@ const TEXT = {
     offline: 'HUD Desk non ha risposto. Il PC è acceso e connesso a Tailscale?',
     refused: 'HUD Desk scarica solo siti https pubblici.',
     noLink: 'Nel contenuto condiviso non c\'è un link web.',
+    partial: 'È arrivato solo l\'inizio (paywall).', sendPage: 'Aprilo in Chrome e usa il segnalibro Invia a HUD Desk, oppure sul PC il pulsante dell\'estensione nella barra degli strumenti, per inviare la pagina che vedi.',
+    sendPageExt: 'Apri il link, poi fai clic sul pulsante HUD Desk nella barra degli strumenti (o Alt+Maiusc+H) per inviare la pagina che vedi.', fetchFailed: 'Il tuo PC non è riuscito a scaricare l\'articolo:',
+    stillFetching: 'Il tuo PC lo sta ancora scaricando. Sarà in Lettura quando avrà finito.', noLinkHint: 'Alcune app condividono solo il proprio link interno. Apri l\'articolo in Chrome e condividilo da lì.',
     extKey: 'La chiave è stata sostituita. Incolla il nuovo codice di configurazione nelle opzioni di questa estensione.',
     shareKey: 'La chiave è stata sostituita. Apri il nuovo indirizzo di configurazione dalla pagina telefono di HUD Desk.',
     notSetUp: 'Prima configura: incolla il codice di configurazione nelle opzioni di questa estensione.',
@@ -357,6 +424,9 @@ const TEXT = {
     offline: 'HUD Desk から応答がありません。PC の電源が入っていて Tailscale に接続されていますか？',
     refused: 'HUD Desk が取得するのは公開されている https のサイトだけです。',
     noLink: '共有された内容にウェブのリンクがありません。',
+    partial: '冒頭だけが届きました（有料記事）。', sendPage: 'Chrome で開いて「HUD Desk に送る」ブックマークを使うか、PC では拡張機能のツールバーボタンで、表示しているページを送ってください。',
+    sendPageExt: 'リンクを開いてから、HUD Desk のツールバーボタン（または Alt+Shift+H）で、表示しているページを送ってください。', fetchFailed: 'PC が記事を取得できませんでした:',
+    stillFetching: 'PC がまだ取得しています。終わると「リーダー」に入ります。', noLinkHint: 'アプリによっては自分のアプリ用リンクしか共有しません。記事を Chrome で開いて、そこから共有してください。',
     extKey: 'キーが置き換えられました。この拡張機能のオプションに新しい設定コードを貼り付けてください。',
     shareKey: 'キーが置き換えられました。HUD Desk のスマホ画面から新しい設定アドレスを開いてください。',
     notSetUp: '先に設定してください: この拡張機能のオプションに設定コードを貼り付けます。',
@@ -390,6 +460,9 @@ const TEXT = {
     offline: 'HUD Desk가 응답하지 않았습니다. PC가 켜져 있고 Tailscale에 연결되어 있나요?',
     refused: 'HUD Desk는 공개 https 사이트만 가져옵니다.',
     noLink: '공유한 내용에 웹 링크가 없습니다.',
+    partial: '앞부분만 받았습니다(유료 기사).', sendPage: 'Chrome에서 열고 \'HUD Desk로 보내기\' 북마크를 쓰거나, PC에서는 확장 프로그램의 도구 모음 버튼으로 지금 보이는 페이지를 보내세요.',
+    sendPageExt: '링크를 연 다음 HUD Desk 도구 모음 버튼(또는 Alt+Shift+H)을 눌러 지금 보이는 페이지를 보내세요.', fetchFailed: 'PC가 기사를 가져오지 못했습니다:',
+    stillFetching: 'PC가 아직 가져오고 있습니다. 끝나면 "읽기"에 들어갑니다.', noLinkHint: '일부 앱은 자체 앱 링크만 공유합니다. Chrome에서 기사를 열고 거기서 공유하세요.',
     extKey: '키가 바뀌었습니다. 이 확장 프로그램의 옵션에 새 설정 코드를 붙여 넣으세요.',
     shareKey: '키가 바뀌었습니다. HUD Desk 휴대폰 화면에서 새 설정 주소를 여세요.',
     notSetUp: '먼저 설정하세요: 이 확장 프로그램의 옵션에 설정 코드를 붙여 넣습니다.',
@@ -423,6 +496,9 @@ const TEXT = {
     offline: 'HUD Desk no respondió. ¿Está el PC encendido y conectado a Tailscale?',
     refused: 'HUD Desk solo descarga sitios https públicos.',
     noLink: 'Lo que se compartió no tiene ningún enlace web.',
+    partial: 'Solo llegó el principio (muro de pago).', sendPage: 'Ábrelo en Chrome y usa el marcador Enviar a HUD Desk, o en el PC el botón de la extensión en la barra de herramientas, para enviar la página que ves.',
+    sendPageExt: 'Abre el enlace y luego haz clic en el botón de HUD Desk de la barra de herramientas (o Alt+Mayús+H) para enviar la página que ves.', fetchFailed: 'Tu PC no pudo obtener el artículo:',
+    stillFetching: 'Tu PC todavía lo está descargando. Estará en Lectura cuando termine.', noLinkHint: 'Algunas apps solo comparten su propio enlace de app. Abre el artículo en Chrome y compártelo desde allí.',
     extKey: 'La clave se sustituyó. Pega el código de configuración nuevo en las opciones de esta extensión.',
     shareKey: 'La clave se sustituyó. Abre la dirección de configuración nueva desde la página del teléfono de HUD Desk.',
     notSetUp: 'Configura primero: pega el código de configuración en las opciones de esta extensión.',

@@ -76,19 +76,77 @@ EPUB is not supported yet.
   when every cell is a plain single cell (other tables: one row per line, cells joined with ` · `).
   Links keep their words and lose their address; pictures, scripts, forms and navigation are dropped.
   No Markdown escaping is added (a backslash would show on the glasses).
-- If the fetch fails or the article has under 500 characters (a paywall teaser, a cookie wall, an
-  error page), the bridge asks the Wayback Machine availability API
-  (`https://archive.org/wayback/available?url=...`) for the closest snapshot and reads it raw
-  (`https://web.archive.org/web/<timestamp>id_/<url>`). archive.today is **not** used: it answers
-  automated requests with CAPTCHAs, and the bridge never solves CAPTCHAs.
-- Without a snapshot the document fails with one of: *paywalled, no archive copy* (the teaser text is
-  kept and can still be opened), *page not found, no archive copy*, *site refused the fetch, no
-  archive copy*, *fetch failed, no archive copy*.
+- If the fetch fails or the page is a **teaser** (see "Paywalled links" below: under 500 characters,
+  or structured data that says the article is not free or longer than what came), the bridge asks the
+  Wayback Machine availability API (`https://archive.org/wayback/available?url=...`) for the closest
+  snapshot and reads it raw (`https://web.archive.org/web/<timestamp>id_/<url>`). archive.today is
+  **not** used: it answers automated requests with CAPTCHAs, and the bridge never solves CAPTCHAs.
+- Without a full snapshot the document fails with one of: *paywalled, no archive copy* (the teaser text
+  is kept, can still be opened, and is marked *Paywall*), *page not found, no archive copy*, *site
+  refused the fetch, no archive copy*, *fetch failed, no archive copy*.
 - Pages built by JavaScript in the browser give Readability little or nothing; they behave like a
   paywall here.
 - A link to a PDF (by its type, or bytes starting `%PDF-`) is stored as
   `.local/reader/files/<id>.pdf` and converted like a folder PDF. Its title is the PDF's own title,
   else the file name in the URL.
+
+### Paywalled links: teaser detection, archive first, then partial (2026-12-04)
+
+Eugene, 2026-12-04 (beta 1.0.181): "the Chrome version desktop work well but the Android version only saved the
+first two paragraphs of the article". The same Bloomberg article: the desktop extension sent the page's DOM (engine
+`browser`, 6,329 characters); the Android share sent the link, and the bridge's own fetch (no login) got
+Bloomberg's teaser, 897 characters, which passed the old rule (`>= 500` characters), so the archive was never
+tried. (`teaserOf` and `pageAccess` in `bridge/reader-markdown.mjs`; `fetchLink`, `fullCopy` in
+`bridge/reader.mjs`.)
+
+- **What Bloomberg's page carries** (worker paywall-share, 2026-12-04: one read-only fetch of one public Bloomberg
+  article through `fetchPublic`, from this PC; no login, no CAPTCHA): two JSON-LD blocks, a
+  `NewsMediaOrganization` and a `NewsArticle` with `isAccessibleForFree: false` (a JSON boolean) on the article
+  and on its `hasPart`, a `WebPageElement` with `cssSelector: ".paywall"` and `isAccessibleForFree: false`. No
+  `wordCount`, no microdata. No element of the HTML the bridge gets matches `.paywall` (the paywalled part is not
+  sent). Readability got 577 characters from it: over 500, so the old rule took it as the article.
+  `tests/fixtures/reader/paywall-jsonld.html` copies that JSON-LD structure with invented text.
+- **The signals** (read from the fetched HTML before Readability, which removes scripts), from schema.org data
+  that publishers add for search engines (Google Search's "Subscription and paywalled content" markup):
+  - `isAccessibleForFree` false: the boolean, or the strings `False`/`false`, or `https://schema.org/False`; on
+    the article (any `...Article`, `...Posting`, `...Page`, `CreativeWork`, ... type), on its `hasPart`, or on a
+    page's `mainEntity`; in JSON-LD (a top-level item, an array, or `@graph` members) or in microdata (the
+    article's item, its `hasPart` item, or a property outside any item). An `ItemList` of other, paywalled
+    articles, or an `Organization` or `Product`, is not about this page and does not count.
+  - `wordCount` (the smallest declared one of the article or page; 1 to 1,000,000).
+  - The `cssSelector` of a not-free `hasPart`: how many characters the page's matching elements hold.
+- **The rule** (`teaserOf`): a page is a teaser when
+  1. its article has under 500 characters (as before); or
+  2. it declares a `wordCount` of at least 150 and the article holds fewer than **half** of those words. Why one
+     half: a teaser is the first one to three paragraphs, typically 10-30 % of the article (Bloomberg: 897 of
+     about 6,300 characters, 14 %), while Readability on a full page keeps 80-100 % of the body, and a site's own
+     count may include captions or a box Readability drops. The count decides alone when there is one: a soft
+     paywall that sends the whole article and declares it not free passes. Words: split on spaces; each Chinese,
+     Japanese or Korean character counts as one (never below the site's own count, so no CJK article is a teaser
+     for its spacing). Under 150 declared words says nothing; or
+  3. with no word count, it declares `isAccessibleForFree` false, unless the part its `cssSelector` names is in
+     the page with at least 500 characters (the text is there; a script hides it in a browser). Reasons in the
+     log: `part missing` (a selector whose part is not in the page: Bloomberg) and `not free` (no measure at all).
+  A short article with none of these signals is never a teaser beyond the 500-character rule. Cost of a wrong
+  call: a page that declares itself not free, sends its whole text and gives no word count or selector is
+  kept with its whole text but marked *Paywall* (unless the archive has a longer copy).
+- **Archive first, then partial** (`fetchLink`): for a teaser (and for a fetch that failed), the closest Wayback
+  snapshot is read. It replaces the page (engine `archive`, ready) when it is not itself a teaser by rule 1, 2 or
+  `part missing` (a capture of the paywalled page; a bare `not free` says nothing about a copy, which carries the
+  site's own markup) and, after a teaser, holds at least **1.2 times** its text (`ARCHIVE_GAIN`: a capture of the
+  same teaser with one more box is not 'longer'). Otherwise the document keeps the longest start there is (the
+  site's teaser, or an archive copy of at least 500 characters that is itself a teaser), is `failed` with
+  *paywalled, no archive copy*, and is marked `partial` (its engine says who read the start: `readability` or
+  `archive`). Save to Wayback uses the same test for its capture: a capture of the teaser counts as *Wayback saved a
+  page with no article text*, and the document keeps the start it has.
+- **What the reader sees.** The list item has `partial: true` (also for a teaser kept before 2026-12-04: a failed
+  link with text and that reason). The glasses' list shows `[Web|Paywall]` where a failed document shows
+  `[Web|Failed]`; opening it shows the start, with *Only the start (paywall)* in the status row; the phone card
+  says *Only the start (paywall)* instead of *Failed: paywalled, no archive copy*. Nine languages
+  (`readerPaywallShort`, `readerPartial`). Fetch again and Save to Wayback stay offered (it is a failed link).
+- **Filling it.** The page sent from the browser (the bookmark or the extension's button) fills the partial
+  document: the same address, or a failed link with the same site and path, or (new) the address a short link's
+  fetch landed on after its redirects (`landed`, kept on the record when it differs from the link).
 
 ### Fetch again and Save to Wayback (2026-11-30)
 
@@ -224,12 +282,23 @@ ways in, with the bookmark's add-only key (`bridge/share-app.mjs`, `bridge/share
   another address). The bridge answers it as `setup` beside the bookmark's `code`
   (`GET`/`POST /api/reader/bookmarklet`); `extension/lib/send-core.js` `setupAddress`/`parseSetup` build
   and read it: https, or http on this computer; path `/share/`; exactly one 32-character key.
-- **`POST /api/reader/link`** `{ url, title? }`, JSON, body up to 64 KB (413 `request too large`),
-  `Authorization: Bearer <add-only key>`. It answers at once, before the fetch: `{ ok: true, id, title }`
-  for a new document (title: the share's words, single-spaced, at most 200 characters, else the host; the
-  article's own title replaces it when the fetch succeeds and the shared one stays when it fails), or
-  `{ ok: true, id, title, existing: true }` for a link already in the Reader (a failed or removed one is
-  fetched again, at the top). Refusals: 400 `address refused: public https sites only` when the host is
+- **`POST /api/reader/link`** `{ url, title?, wait? }`, JSON, body up to 64 KB (413 `request too large`),
+  `Authorization: Bearer <add-only key>`. The answer is about that one document only, never its text or
+  anything else from the library: `{ ok: true, id, title, existing?, status, reason? }`. Title: the share's
+  words, single-spaced, at most 200 characters, else the host; the article's own title replaces it when the
+  fetch succeeds and the shared one stays when it fails. `existing: true` for a link already in the Reader (a
+  failed or removed one is fetched again, at the top).
+  - Without `wait` it answers at once, before the fetch: `status: 'pending'` for a new link (an existing one
+    says its state).
+  - **`wait: true`** (2026-12-04; the share page and the extension send it): the answer waits for that link's
+    own fetch, at most 15 s (`LINK_WAIT_MS`, under the clients' 30 s limit), following a link to a PDF into its
+    conversion: `status` `ready` (the article; or a PDF stored and waiting for the user's choice of engine),
+    `partial` (only the start: a paywall teaser kept, `reason` *paywalled, no archive copy*), `failed` (no text,
+    `reason` the bridge's), or still `pending`. 400 `bad wait` when it is not a boolean.
+  - **`{ check: true }`** without a url (2026-12-04): the extension's key check. 200 `{ ok: true, check: true }`,
+    nothing added. Before, the check sent `{}` and got 400 `url`, which the bridge logged as
+    `/api/reader/link 400 host=-`: that is the 400 Eugene saw on 2026-12-04 right after pasting the setup code
+    in the extension (the share page never sends a body without a link; see "Share payloads" below). Refusals: 400 `address refused: public https sites only` when the host is
   an IP literal, a port other than 443, or a name with any private, loopback, link-local, carrier-grade
   NAT (the tailnet's 100.64/10), unique-local IPv6 or unresolvable address (`assertPublicUrl` in
   `bridge/remote-image.mjs`; checked before anything is added, and again at connect time by
@@ -238,7 +307,8 @@ ways in, with the bookmark's add-only key (`bridge/share-app.mjs`, `bridge/share
   `private-route`; 405 for GET. **http links are refused**, not upgraded: the bridge fetches only
   https on port 443 (the brief asked for http(s); the fetch layer has never fetched http). CORS and the
   Private Network Access preflight as for the page route. Logs: the route, status, the link's host and
-  the time; never the query, the title or the key.
+  the time, and (2026-12-04) the outcome (`ready`, `partial`, `failed`, `pending`, `check`); never the query, the
+  title or the key.
 - **Android: the share target** (`/share/`, served by the bridge on the origin the phone already uses,
   behind the private-host gate; another Host or a Cloudflare header gets 403):
   - Files: a fixed list (`SHARE_FILES`; no request path reaches the disk): the setup page `/share/`, the
@@ -267,13 +337,28 @@ ways in, with the bookmark's add-only key (`bridge/share-app.mjs`, `bridge/share
     storage), removes the fragment with `history.replaceState`, and says how to install (Chrome menu >
     Add to home screen > Install). A setup address for another origin is refused (links would go
     elsewhere); the address can also be pasted, or the key alone. **Remove the key** forgets it.
-  - Sharing: Android opens `/share/receive?title=&text=&url=`. The page takes the link (`sharedLink`: the
-    url field when it is an http(s) link, else the first http(s) link in text, else in title; apps put
-    'Headline https://...' in text and leave url empty), removes the query from the address bar, posts
-    `{ url, title }` to `/api/reader/link` (same origin, 20 s limit) and says: *Added to HUD Desk* (your
-    PC is fetching it), *Already in HUD Desk*, or *Not added* with the reason (not set up, key replaced,
-    public https sites only, the bridge did not answer, the bridge's own reason). **Done** closes the
-    window where Chrome allows it, else says it can be closed.
+  - Sharing: Android opens `/share/receive?title=&text=&url=`. The page takes the link (`sharedLink`, see
+    "Share payloads" below), removes the query from the address bar, posts `{ url, title, wait: true }` to
+    `/api/reader/link` (same origin, 30 s limit) and says what the bridge's fetch got (2026-12-04): *Added to
+    HUD Desk* (ready), *Already in HUD Desk*, *Added* with *Only the start came through (paywall). Open it in
+    Chrome and use the Send to HUD Desk bookmark, or on the PC the extension's toolbar button, to send the page
+    you can see.*, *Added* with *Your PC could not get the article: <reason>* and the same advice, *Added* with
+    *Your PC is still fetching it* (pending), or *Not added* with the reason (no web link, not set up, key
+    replaced, public https sites only, the bridge did not answer, the bridge's own reason). An older bridge
+    (no `status`) gets the old *your PC is fetching it*. **Done** closes the window where Chrome allows it,
+    else says it can be closed.
+  - **Share payloads** (2026-12-04, `sharedLink` in `extension/lib/send-core.js`). Each field is searched in the
+    order url, text, title: first for a web link (http or https; sentence punctuation after it and an unmatched
+    closing bracket dropped), then for an Android deep link that carries one (`android-app://<package>/https/
+    <host>/<path>`; `intent://<host>/<path>#Intent;scheme=https;...;end`), then for a bare `www.` address. Shapes
+    covered by `tests/send-core.test.mjs`: the link only in title; words then the link, on one line or the next;
+    url empty with the link in text; url with spaces around it; short links (`t.co`, `bit.ly`, a reddit `/s/`
+    link: kept as shared, the bridge follows up to 3 redirects and keeps where it landed); `http` links, which
+    now go as **https** (`upgraded: true`; the bridge fetches https only, and almost every site answers both);
+    upper-case schemes; the two deep-link forms. A share with none of these (only words, an app's own deep link
+    such as `app-name://story/123`, an intent without a web scheme, `content://`, `tel:`) gets *There is no web
+    link in what was shared. Some apps share only their own app link. Open the article in Chrome and share it
+    from there.*, and nothing is sent.
   - The address bar may keep the setup address in Chrome's history before the script removes it; the key
     can only add pages (the bookmark has the same exposure).
   - **WebAPK and the port (not tested).** Chrome on Android installs a site as a WebAPK, which Google's
@@ -286,14 +371,19 @@ ways in, with the bookmark's add-only key (`bridge/share-app.mjs`, `bridge/share
   2. The options page opens on the first send (or Details > Extension options): paste the setup code,
      **Save**. Chrome asks to allow access to the bridge's host (`chrome.permissions.request` in the
      click; the manifest has `optional_host_permissions` `https://*/*`, `http://localhost/*`,
-     `http://127.0.0.1/*` and no host access at install). The page then checks the bridge with an empty
-     `POST /api/reader/link` (the key is checked before the body: 400 = the key works, nothing added;
+     `http://127.0.0.1/*` and no host access at install). The page then checks the bridge with
+     `POST /api/reader/link` `{ check: true }` (since 2026-12-04; before, an empty body; the key is checked
+     before the body: 200 `{ ok, check }`, or 400 from an older bridge = the key works, nothing added;
      401 = replaced key; 403 = the address fails the private-host gate) and shows *Set up for
      <origin>*, never the key. Kept in `chrome.storage.local` (not sync). **Remove the key** deletes it
      and gives back the host access.
   3. Send the page: the toolbar button, **Alt+Shift+H** (`commands`; change it at
      chrome://extensions/shortcuts), or right-click > *Send this page to HUD Desk*. Send a link:
-     right-click it > *Send this link to HUD Desk*.
+     right-click it > *Send this link to HUD Desk*. A link goes with `wait: true` (2026-12-04; an http link as
+     https), and the note says what came of it: *Added to HUD Desk*, *Only the start came through (paywall)* or
+     *Your PC could not get the article: <reason>*, each with *Open the link, then click the HUD Desk toolbar
+     button (or Alt+Shift+H) to send the page you can see.*, or *Link sent ... fetching it now* (pending).
+     Extension version 1.0.1 (Reload it in chrome://extensions after the update).
   - Permissions: `activeTab` (Chrome grants the current tab on the button, a menu click or the
     shortcut), `scripting` (the page copy and the note), `contextMenus`, `storage`. No `<all_urls>`, no
     `tabs`, no content script.
@@ -819,12 +909,13 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
   8 items a page, newest added first.
   `ReaderItem = { id, title, kind: 'article'|'pdf'|'text'|'markdown', source: 'link'|'text'|'folder'|'chat'|'mail'|'upload',
   addedAt (ms), status: 'ready'|'converting'|'failed'|'waiting', engine: 'readability'|'archive'|'browser'|'text'|'marker'|'claude'|'codex'|'plain'|null,
-  opened, position, length, error?, convertingWith?, versions? }`. `position` and `length` count characters of the Markdown text
+  opened, position, length, error?, convertingWith?, versions?, partial? }`. `position` and `length` count characters of the Markdown text
   (JavaScript string length). `waiting` (2026-11-30): a PDF not converted until the user picks an
   engine (the setting `ask`, or a cloud setting without its CLI, or an interrupted cloud run); `error`
   may say why. `convertingWith` (2026-11-30): while a PDF converts, the engine running it (`marker` also
   while Marker may still fall back to the text layer). `versions` (2026-11-30): how many documents
-  share this one's source, itself included, when more than one.
+  share this one's source, itself included, when more than one. `partial: true` (2026-12-04): a failed link
+  that kept the start of its article (a paywall teaser; "Paywalled links").
 - `GET /api/reader/doc?id=ID` -> `{ ok: true, id, title, text, engine, position, kind }`; 404 for an
   unknown id; 409 `{ ok: false, error: 'converting' }` while converting. A failed document answers
   with whatever text it has (a paywall teaser, or `''`); a waiting one with `''` (an older app shows an
@@ -863,9 +954,10 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
   `POST /api/reader/bookmarklet` `{ origin }`: the same with a **new** key; older bookmarks stop.
   Both answer `setup` too (2026-12-04): `<origin>/share/#key=<key>`, the share target's setup address and
   the extension's setup code (see "Share from other apps and the desktop extension").
-- `POST /api/reader/link` `{ url, title? }` (2026-12-04), **only** with the add-only key -> `{ ok: true, id,
-  title, existing? }` at once; the bridge fetches the link afterwards. Refusals and limits in "Share from
-  other apps and the desktop extension".
+- `POST /api/reader/link` `{ url, title?, wait? }` (2026-12-04), **only** with the add-only key -> `{ ok: true,
+  id, title, existing?, status: 'ready'|'partial'|'failed'|'pending', reason? }`: at once (`pending`), or with
+  `wait: true` when that link's fetch ends (at most 15 s). `{ check: true }` -> `{ ok: true, check: true }`
+  (the extension's key check). Refusals and limits in "Share from other apps and the desktop extension".
 - `GET /share/...` (2026-12-04): the Android share target's pages, no key or token (they hold none),
   behind the private-host gate; 404 when the Reader is off.
 - `POST /api/reader/page` `{ url, title?, html }` (2026-11-30), **only** with the add-only key as
@@ -937,6 +1029,13 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
   `/share/` and the `setup` field (until then the phone shows the bookmark part only); then Eugene's
   check on his phone (install, share from an app) and in his desktop Chrome (load unpacked, options,
   send).
+- 2026-12-04 Paywalled links (worker paywall-share): tested with synthetic data (`tests/reader-paywall.test.mjs`:
+  the signals, the rule, archive first then partial, short links, the waited link answer and the key check;
+  `tests/send-core.test.mjs` share payload shapes; `tests/share-app.test.mjs` and `tests/extension.test.mjs` the
+  messages; `tests/reader-module.test.mjs` and `tests/ui-languages.test.mjs` the marker and its widths). One real
+  Bloomberg page was fetched to read its markup (above). Needs a bridge restart for the bridge part (until then
+  the bridge answers without `status` and the share page and the extension say what they said before), and the
+  extension's Reload. Not checked on his phone or with a real paywalled share.
 - 2026-11-30 Delete (Yes/No, synced) and open on the glasses from the phone: tested with synthetic
   data (`tests/reader-delete.test.mjs` with the Recycle Bin stubbed, plus one real PowerShell run on a
   path that does not exist, which touches nothing; `tests/reader-card.test.mjs`; `tests/ui.test.mjs`).

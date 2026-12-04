@@ -16,6 +16,13 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   on the phone and share a link from an app (if HUD Desk is missing from the share sheet, suspect the :8443 port:
   WebAPK), load the extension unpacked, paste the setup code, send a page and a link; site/ and store/ texts (his
   approval).
+  Paywalled links (Eugene, 2026-12-04: the Android share kept only two paragraphs of a Bloomberg article): worker
+  paywall-share (Claude, task_195abe609857) on branch eugene8080/paywall-share: teaser detection from schema.org
+  isAccessibleForFree / wordCount, archive first then a 'Paywall' partial document, the link route's waited answer
+  for the share page and the extension, more share payload shapes, the extension's key check without a 400
+  (docs/reader.md 'Paywalled links'). Then: merge, BRIDGE_VERSION, beta, bridge restart (his approval), Reload the
+  extension (1.0.1); his check: share the same kind of paywalled article from the phone (expect 'Only the start came
+  through' and '[Web|Paywall]'), then send the page with the bookmark and see it fill the same document.
 - [ ] **Extra dimming (2026-12-04).** Beta 1.0.179 introduced the Off–14 scale in nine languages and kept the saved
   ink. The dimming-grid worker put all levels on one page and added the picker to the five module lists' long-press
   and Ctrl+, menus (merged 2026-12-04, beta 1.0.180). Check the picker, menu and native and pixel-font list dimming on G2, and check the

@@ -421,6 +421,8 @@ export const zhHant: Record<Key, string> = {
   readerKindMd: 'MD',
   readerConverting: '轉換中…',
   readerFailedShort: '失敗',
+  readerPaywallShort: '付費牆',
+  readerPartial: '僅開頭部分（付費牆）',
   readerEmpty: '還沒有文件',
   readerUnavailable: '閱讀無法使用',
   readerUntitled: '無標題',

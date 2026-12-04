@@ -87,6 +87,11 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-04 UTC from the newest worklog entries:
+- Paywalled links (worker paywall-share, Claude, branch eugene8080/paywall-share, not merged): teaser detection from
+  schema.org isAccessibleForFree/wordCount (Bloomberg: isAccessibleForFree false + hasPart '.paywall' missing), archive
+  first then a partial '[Web|Paywall]' document, POST /api/reader/link wait:true answers ready/partial/failed/pending
+  for the share page and the extension (1.0.1), the extension's key check no longer logs a 400. Needs: merge, release,
+  bridge restart (his approval), his phone check.
 - Extra dimming (workers extra-dimming and dimming-grid, Codex, 2026-12-04): 'App brightness' renamed, Off through
   14 (bigger = dimmer; saved `reader-ink` unchanged), all 15 on one page in two columns, in every module list's
   long-press menu; betas 1.0.179 and 1.0.180. 1.0.179 works on his G2; 1.0.180 awaits his check.

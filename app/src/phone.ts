@@ -1651,6 +1651,8 @@ export function createPhone(deps: PhoneDeps) {
   // The row's state: converting (with the engine running it), failed (the reason), waiting for a choice.
   function docState(item: ReaderItem) {
     if (item.status === 'converting') return item.convertingWith ? tr('readerConvertingWith', pdfEngineLabel(item.convertingWith)) : tr('readerConverting');
+    // A paywalled link that kept the start of its article (2026-12-04): readable, so not 'Failed'.
+    if (item.status === 'failed' && item.partial) return tr('readerPartial');
     if (item.status === 'failed') return tr('readerFailed', item.error || tr('readerNotDone'));
     if (item.status === 'waiting') return item.error ? `${tr('readerWaitingChoice')}: ${item.error}` : tr('readerWaitingChoice');
     return '';

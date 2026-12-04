@@ -36,6 +36,9 @@ export const readerKindLabel = (kind: ReaderKind) => t(KIND_LABEL[kind] ?? 'read
 // '[Web|Chrome|...]' for a page sent from the browser bookmark), else '[Web|20:04]'; text and Markdown
 // as before. A failed document names no method (its reason is the news). An article being fetched
 // again shows no source: the old one may not be the one that comes back.
+// A paywalled link that kept the start of its article (2026-12-04, item.partial) shows 'Paywall' where a
+// failed one shows 'Failed' ('[Web|Paywall]'): it opens on that start, and its status row says only the
+// start came through.
 export function readerMethod(item: Pick<ReaderItem, 'kind' | 'status' | 'engine' | 'convertingWith'>): string {
   if (item.status === 'failed') return '';
   if (item.kind === 'pdf') {
@@ -56,7 +59,8 @@ export function readerMethod(item: Pick<ReaderItem, 'kind' | 'status' | 'engine'
 // always show the full '[PDF|Marker|20:04]' (all of them fit the 242 px of the native column).
 export function readerColumns(item: ReaderItem, { now = Date.now(), zone = phoneTimeZone(), native = false }: { now?: number; zone?: string; native?: boolean } = {}): SessionColumns {
   const method = readerMethod(item);
-  const when = item.status === 'converting' ? t(method ? 'readerConvertingShort' : 'readerConverting') : item.status === 'failed' ? t('readerFailedShort')
+  const when = item.status === 'converting' ? t(method ? 'readerConvertingShort' : 'readerConverting')
+    : item.status === 'failed' ? t(item.partial ? 'readerPaywallShort' : 'readerFailedShort')
     : item.status === 'waiting' && !method ? t('readerWaitingShort') : chatTime(item.addedAt, now, zone);
   const parts = native && method ? [readerKindLabel(item.kind), method] : [readerKindLabel(item.kind), method, when];
   return { marker: item.opened ? '-' : '/', title: readerTitle(item), right: `[${parts.filter(Boolean).join('|')}]`,
@@ -457,9 +461,11 @@ export class DocReader implements ReaderSource {
   }
 
   // The status row (2026-11-30): a PDF's engine and where it ran ('Marker (local)', 'Claude (cloud)');
-  // 'place not saved' takes its place when a save failed. Other documents show nothing there.
+  // 'place not saved' takes its place when a save failed. A paywalled link's kept start (2026-12-04) says
+  // 'Only the start (paywall)'. Other documents show nothing there.
   statusText = () => this.saveFailed ? t('readerPlaceNotSaved')
-    : this.real && this.item.kind === 'pdf' && isConvertEngine(this.item.engine) ? pdfEngineLabel(this.item.engine) : ' ';
+    : this.real && this.item.status === 'failed' && this.item.partial ? t('readerPartial')
+      : this.real && this.item.kind === 'pdf' && isConvertEngine(this.item.engine) ? pdfEngineLabel(this.item.engine) : ' ';
 
   // After the document is on screen: a document never opened is marked opened (with its place).
   afterDisplay = async () => {

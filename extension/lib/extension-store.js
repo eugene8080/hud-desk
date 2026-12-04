@@ -29,18 +29,24 @@ export async function clearSetup(chrome) {
 // extension's details).
 export const hasAccess = (chrome, origin) => chrome.permissions.contains({ origins: [hostPattern(origin)] }).catch(() => false);
 
-// The options page's check: POST /api/reader/link with an empty body. The bridge checks the key before it
-// reads the body, so 400 means the key works (and nothing is added); 401 a replaced key; 403 the bridge's
-// private-host gate refused this address. -> 'works' | 'refused' | 'gate' | 'no-answer' | 'HTTP <status>'
+// The options page's check: POST /api/reader/link with { check: true }. The bridge checks the key before it
+// reads the body: 200 { ok, check } means the key works and nothing is added (2026-12-04; a bridge from before
+// answers 400 'url', which also means the key works: the bridge's log showed it as '/api/reader/link 400 host=-');
+// 401 a replaced key; 403 the bridge's private-host gate refused this address.
+// -> 'works' | 'refused' | 'gate' | 'no-answer' | 'HTTP <status>'
 export async function checkBridge(fetch, { origin, key }, timeoutMs = 10_000) {
   let response;
   try {
     response = await fetch(`${origin}/api/reader/link`, { method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store',
-      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(timeoutMs) });
+      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: '{"check":true}', signal: AbortSignal.timeout(timeoutMs) });
   } catch {
     return 'no-answer';
   }
   if (response.status === 400) return 'works';
+  if (response.status === 200) {
+    const data = await response.json().catch(() => null);
+    if (data?.ok === true && data.check === true) return 'works';
+  }
   if (response.status === 401) return 'refused';
   if (response.status === 403) return 'gate';
   return `HTTP ${response.status}`;

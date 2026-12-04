@@ -419,6 +419,8 @@ export const ko: Record<Key, string> = {
   readerKindMd: 'MD',
   readerConverting: '변환 중…',
   readerFailedShort: '실패',
+  readerPaywallShort: '유료',
+  readerPartial: '앞부분만(유료 기사)',
   readerEmpty: '아직 문서가 없습니다',
   readerUnavailable: '읽기를 사용할 수 없습니다',
   readerUntitled: '제목 없음',

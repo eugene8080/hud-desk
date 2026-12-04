@@ -848,6 +848,8 @@ function readerColumnCases(now) {
       for (const age of ages) items.push({ kind, engine, status: 'ready', ...age });
       items.push({ kind, engine, status: 'converting', addedAt: now, ...(kind === 'pdf' && engine ? { convertingWith: engine } : {}) });
       items.push({ kind, engine, status: 'failed', addedAt: now, error: 'conversion failed' });
+      // A paywalled link that kept the start of its article (2026-12-04): '[Web|Paywall]'.
+      if (kind === 'article') items.push({ kind, engine, status: 'failed', addedAt: now, error: 'paywalled, no archive copy', partial: true });
     }
     if (kind === 'pdf') for (const age of ages) items.push({ kind, engine: null, status: 'waiting', length: 0, ...age });
   }
@@ -1029,6 +1031,13 @@ test('a PDF\'s engine label fits the status row beside the page counter, native 
       const label = reader.pdfEngineLabel(engine);
       if (!within('status engine label', lang, label, w(label), room)) problems.push(`${lang}: '${label}' is ${w(label)} of ${room} px`);
       if (w(t('readerPlaceNotSaved')) > room) problems.push(`${lang}: place not saved`);
+      // A paywalled link's kept start (2026-12-04), in the same place.
+      if (!within('status partial label', lang, t('readerPartial'), w(t('readerPartial')), room)) problems.push(`${lang}: '${t('readerPartial')}' is ${w(t('readerPartial'))} of ${room} px`);
+      for (const font of fine.FINE_FONTS) {
+        const { columns } = fine.fineLayout(font);
+        const cells = fine.fineCells(t('readerPartial'), font) + fine.fineCells(' ', font) + fine.fineCells(page, font);
+        if (cells > columns) problems.push(`${lang} ${font}: '${t('readerPartial')} ${page}' needs ${cells} of ${columns} cells`);
+      }
       for (const font of fine.FINE_FONTS) {
         const { columns } = fine.fineLayout(font);
         const cells = fine.fineCells(label, font) + fine.fineCells(' ', font) + fine.fineCells(page, font);

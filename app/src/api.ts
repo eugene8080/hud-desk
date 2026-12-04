@@ -230,7 +230,10 @@ export type ReaderItem = { id: string; title: string; kind: ReaderKind; source: 
   // versions (2026-11-30): documents sharing this one's source, itself included, when more than one (a
   // conversion of a PDF that has text adds a version; Delete takes one; a folder file goes to the Recycle
   // Bin only with the last).
-  versions?: number };
+  versions?: number;
+  // partial (2026-12-04): a failed link that kept the start of its article (a paywall teaser, error 'paywalled,
+  // no archive copy'); the list says 'Paywall' instead of 'Failed'. Bridges before then do not send it.
+  partial?: boolean };
 // Eight items a page, newest added first; unread = documents never opened.
 export type ReaderList = { ok?: boolean; items: ReaderItem[]; hasMore: boolean; size?: number; total: number; unread: number };
 // url (2026-12-01): a web article's address (bridges before then do not send it).

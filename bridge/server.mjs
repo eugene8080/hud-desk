@@ -704,9 +704,11 @@ async function handlePrivate(req, res, url, module, route, token, privateHostAll
 //   is on the tailnet's 100.x address) gets Access-Control-Allow-Private-Network: true.
 // - POST /api/reader/page-form: the same as a form (key, url, title, html, lang), for a site whose
 //   Content-Security-Policy blocks the fetch; the answer is a small page for the new tab.
-// - POST /api/reader/link (2026-12-04): JSON { url, title? } from the Android share target (same origin) and
-//   the desktop extension's service worker, the same key and CORS; the bridge fetches the link
-//   (reader.addLink: public https addresses only) and answers at once { ok, id, title, existing? }.
+// - POST /api/reader/link (2026-12-04): JSON { url, title?, wait? } from the Android share target (same origin)
+//   and the desktop extension's service worker, the same key and CORS; the bridge fetches the link
+//   (reader.addLink: public https addresses only) and answers { ok, id, title, existing?, status, reason? }: at
+//   once ('pending'), or with wait: true when that link's fetch ends, at most LINK_WAIT_MS later ('ready',
+//   'partial' = a paywall teaser kept, 'failed', or still 'pending'). { check: true } is the extension's key check.
 // Only the add-only key works here, and it works nowhere else: the bridge token is refused (401), so
 // a bookmark never holds a credential that reads anything. The private-host gate applies as for every
 // Reader route. Logs: the status, the page's host and the time; never the query, the key or the text.
@@ -716,7 +718,7 @@ async function handlePage(req, res, url, reader, privateHostAllowed) {
   const link = url.pathname === '/api/reader/link';
   const limit = form ? MAX_PAGE_FORM_BYTES : link ? MAX_LINK_BODY_BYTES : MAX_PAGE_BODY_BYTES;
   const tooBig = link ? 'request too large' : 'page over 5 MB';
-  let host = '-', lang = null;
+  let host = '-', lang = null, outcome = '';
   const origin = typeof req.headers.origin === 'string' && /^https?:\/\/[^\s/]+$/i.test(req.headers.origin) ? req.headers.origin : '*';
   res.setHeader('access-control-allow-origin', origin);
   res.setHeader('vary', 'Origin');
@@ -760,13 +762,16 @@ async function handlePage(req, res, url, reader, privateHostAllowed) {
       try { input = JSON.parse(bytes.toString('utf8')); } catch { return answer(400, { ok: false, error: 'bad request' }); }
     }
     try { host = new URL(input?.url).hostname || '-'; } catch {}
-    return answer(200, await (link ? reader.addLink(input) : reader.addPage(input)));
+    const result = await (link ? reader.addLink(input) : reader.addPage(input));
+    // The link's outcome (2026-12-04): ready, partial, failed, pending, or the extension's key check.
+    if (link) outcome = result.check ? ' check' : typeof result.status === 'string' ? ` ${result.status}` : '';
+    return answer(200, result);
   } catch (error) {
     return error instanceof ReaderError && error.status
       ? answer(error.status, { ok: false, error: error.code })
       : answer(500, { ok: false, error: 'internal' });
   } finally {
-    console.log(`[reader] ${url.pathname} ${res.statusCode} host=${host} ${Date.now() - started}ms`);
+    console.log(`[reader] ${url.pathname} ${res.statusCode} host=${host}${outcome} ${Date.now() - started}ms`);
   }
 }
 
