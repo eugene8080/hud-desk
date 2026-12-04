@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC bridge RESTARTED for beta 1.0.176 (Eugene: 'restart bridge'). Health 200 after 1.6 s. Through the tailnet origin: capabilities
+reports bridgeVersion 1.0.176 (so his phone's 'Bridge update available' clears), no widget field; capabilities
+34-68 ms at every check (12 s and 40 s pauses; was 1.27-1.46 s after a pause). Email per account: 3.0 s for both
+Inbox pages 20 s after the restart and for one 12 s later (the warm at listen still loading through Gmail), then
+7-31 ms; labels 7-34 ms. NEW FINDING: GET /api/threads takes 2.3-2.8 s after any pause over 3 s (9-36 ms right
+after). Cause measured from Node with the bridge's own modules: the Orca listing (three orca CLI calls in parallel,
+0.3-1.5 s) and then the local agents list, whose Windows process scan (PowerShell Get-CimInstance, ~1.0 s, cached
+5 s) runs only after the Orca listing because it waits for Orca's excluded handles; the two add up. It matters for
+a Coding start and every Coding list refresh. NOT done: no fix yet (a candidate: run the process scan in parallel
+with the Orca listing and keep both as values refreshed in the background); his G2 Diagnostics lines.
+
 2026-12-04 UTC beta 1.0.176: worker mail-warm merged (c4dc562; 7106910, Claude). Review: sound. Summaries, sort dates and
 unread labels survive an order reload while the thread's historyId is unchanged (an unknown historyId counts as
 changed); idle selections keep their ids (12 per account, Inbox never dropped) and answer `stale` while one reload
