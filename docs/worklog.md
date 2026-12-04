@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC Chrome fetch on 1.0.185: Eugene: 'one article worked'. Bridge log: one Bloomberg share captured through Chrome (engine browser,
+6,862 characters, 32.7 s); another link failed twice with 'navigation-failed' (then the bridge's teaser, later
+'site refused'). His 'wrong article' was the same article: Bloomberg retitles stories while the URL keeps the first
+headline (the coordinator opened the link in the dedicated profile, exit IP checked: HTTP 200, no redirect, one
+article, canonical = the link, og:title the URL's headline, document.title the new one, readyState still
+'interactive'). Cause suspected: capture() requires tab status 'complete' after the 1.2 s settle; a page that goes
+back to 'loading' fails. Dispatched worker capture-ready (Codex): readiness from the page (or wait for the next
+'complete'), detailed navigation-failed codes, tests with fake status flips.
+
 2026-12-04 UTC beta 1.0.185: worker ext-cleanup merged (50798bb; b911d41, Codex). Review: navigationRules allocates the two lowest free
 session rule IDs from getSessionRules (no longer tabId * 2 + 1/+ 2) and removes them by ID; capture() returns specific codes
 (no-host-access from permissions.contains or 'Cannot access contents', navigation-blocked, navigation-failed,
