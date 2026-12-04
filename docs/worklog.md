@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC Chrome fetch job: cause found (second Bloomberg share; bridge 'browser job ... (capture failed)', then the bridge's own fetch refused
+by the site, 10.0 s). Eugene's service-worker Network tab: browser-jobs poll, claim (0.4 kB), fail (0 kB), poll; no
+page post. extension/lib/browser-jobs.js numbers its two declarativeNetRequest rules tabId * 2 + 1 and + 2; tab IDs
+in his long-running Chrome are about 2.1e9 (the coordinator's own tabs in the same Chrome process today: 2104405739),
+so the rule IDs pass Chrome's 32-bit limit (2147483647), updateSessionRules rejects them and capture() fails. The
+worker's headless smoke test used a fresh Chrome with small tab IDs. Sent to worker ext-cleanup as its third item:
+allocate rule IDs independent of the tab ID, tests with tab IDs near 2^31. Also seen: Bloomberg now refuses the
+bridge's own fetch (not only a teaser).
+
 2026-12-04 UTC first real Chrome fetch job (bridge 1.0.184, extension 1.0.3 in his Work profile): his Bloomberg share became a browser job; the
 extension claimed it and reported 'capture failed'; the bridge's own fetch was then refused by the site ('site refused
 the fetch, no archive copy', 25.3 s, no text at all). His chrome://extensions screenshot listed the bloomberg.com
