@@ -92,7 +92,10 @@ Updated 2026-12-04 UTC from the newest worklog entries:
   npm run bridge:restart or Eugene's desktop shortcut (each restart still needs his approval).
 - HUD Desk Personal (merged 2026-12-04, beta 1.0.173; docs/personal-build.md): a private second Even Hub app
   (com.eugene8080.huddeskpersonal) with a Widget and notifications served by the bridge (TODOS.md 'Even
-  platform'). Bridge part off until widget.enabled and a restart (Eugene's approval). 1.0.172 (glasses status,
+  platform'). Created on Even Hub 2026-12-04: build 1.0.173 on its own beta channel (no testers). widget.enabled
+  is true in Eugene's config.local.json; live after the next bridge restart (his approval). Pack it with
+  `npm run personal:pack` (origin from .local/personal.json); upload with evenhub upload --package-id
+  com.eugene8080.huddeskpersonal when the personal build should follow a beta. 1.0.172 (glasses status,
   missed-release reset, page-rejection reasons) waits on Eugene's G2 check. Website hero readable (published 2026-12-03). Website counts visits with GoatCounter
   (account quietsignalapp, Eugene's; docs/website.md 'Visit counter') since 2026-12-03. Orca lists only main for this repo.
   1.0.169's bridge part (Antigravity engine) is live (restarted 2026-12-03). Gemini CLI is dead

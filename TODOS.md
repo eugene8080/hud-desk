@@ -58,15 +58,16 @@ Completed/superseded release notes: [history](docs/todo-history.md).
     personal/widget/; `npm run personal:pack` writes .local/personal/hud-desk-personal-<version>.ehpk (package id
     com.eugene8080.huddeskpersonal, free per `pack --check` on 2026-12-04). evenhub-cli is 0.3.1: the store package
     of 93c3594 packs byte-identical with 0.2.0 and 0.3.1; this branch's store package keeps min_app_version 2.2.10
-    and no widget/. Open, in order: the usual beta release (app code changed; the key step does nothing in the store
-    app while its bridge has the Widget off); `widget.enabled` true in Eugene's
-    config.local.json and a bridge restart (his approval); `npm run personal:pack` with his origin; `evenhub create`
-    (coordinator); install, Dashboard and
-    notification permission on Eugene's phone; his checks (docs/personal-build.md, last section; first: whether
-    the Even app's native requests reach the tailnet host).
+    and no widget/. DONE 2026-12-04: beta 1.0.173; `widget.enabled` true in Eugene's bridge/config.local.json
+    (not live until a restart); `npm run personal:pack` with his origin (min_app_version 2.5.0, warnings []);
+    `evenhub create` (HUD Desk Personal, build 1.0.173 Private) and `promote 1.0.173 --to beta` for that app
+    (0 testers: only the developer account sees it). Open, in order: a bridge restart (Eugene's approval);
+    install HUD Desk Personal from Even app > Me > Beta tester, open it once (pairing, the key step, the
+    notification prompt), add its Widget to the Dashboard; his checks (docs/personal-build.md, last section;
+    first: whether the Even app's native requests reach the tailnet host).
   - Fixes: RELEASED in beta 1.0.172 (worker glasses-status-fixes, Codex; 1bce751 + 65e012f). Open: Eugene's
     G2 check (status line, 30 s pacing in the case / off the head, hold after leaving the app).
-  NOT done: no plugin install, no second app created (`evenhub create` waits on the review of the personal build).
+  NOT done: no install on Eugene's phone, no bridge restart.
 - [x] **Antigravity AI Chat (2026-12-03).** Beta 1.0.169, bridge part live. Eugene (2026-12-03): "I tested anti
   gravity and tested the calendar fetch it works".
 - [x] **Swipe the phone's glasses preview (2026-12-03).** Beta 1.0.170. Eugene (2026-12-03): "swipe and dark works".

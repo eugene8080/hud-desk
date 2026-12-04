@@ -16,6 +16,20 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC HUD Desk Personal CREATED on Even Hub (Eugene approved the private app, '1 yes').
+`npm run personal:pack -- --check` with the origin from CLAUDE.local.md written to .local/personal.json (gitignored;
+`git check-ignore` confirmed): hud-desk-personal-1.0.173.ehpk 691,643 B, package_id com.eugene8080.huddeskpersonal,
+min_app_version 2.5.0 ('Keeping min_app_version 2.5.0 from app.json'), warnings []; the id was free. app/dist rebuilt
+afterwards (the prototype build). `evenhub create` (name HUD Desk Personal, tagline 'Private: Dashboard Widget from
+your own bridge' (the CLI caps taglines at 50 characters; the first try with 79 sent nothing), icon
+store/icon/hud-desk-icon.png 24x24, uploaded): build 1.0.173 Private. `evenhub promote 1.0.173 --to beta --package-id
+com.eugene8080.huddeskpersonal`: ok; `ls`: 1.0.173 Private [beta]; `testers`: 0 (the store app also lists 0 testers
+and Eugene installs its betas from Me > Beta tester, so the developer account sees its own betas). Bridge:
+"widget": {"enabled": true} added to bridge/config.local.json (gitignored; other keys unchanged, backup in the
+coordinator's scratchpad); config.local.json overrides config.json (Object.assign in bridge/server.mjs), and
+readWidgetConfig gives queue 50, expiry 120 min, calendar 10 min. NOT done: the bridge restart (asked Eugene); the
+install on his phone and every device check.
+
 2026-12-04 UTC beta 1.0.173: worker personal-widget merged (3d538c3; 10c5c5c, Claude). Review: sound (constant-time
 key, SN kept only as a hash, bounded queue with expiry, no key/SN/title in logs, private-host gate, store build
 without widget/; the Reader page-key store moved to bridge/secrets.mjs createKeyFile unchanged). One coordinator
