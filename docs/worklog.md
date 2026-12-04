@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC bridge restarted for HUD Desk Personal with Eugene's approval ('restart the bridge'): npm run
+bridge:restart: supervisor 43628 -> 86424, server 46752 -> 82516 (whisper 87260 --vad); loopback healthz 200 after
+1.6 s; tailnet healthz 200. Widget routes over the tailnet origin (no real key or SN used): GET /api/widget without a
+key and with a wrong 32-character key -> 401 unauthorized (the feature is on; off would be 404); POST /api/notify
+{"receivedIds":[]} without an SN and with an invented, unbound SN -> 200 {"notification":{"available":false}} (a
+first try answered 400 because PowerShell mangled the inline JSON; sent from a file it parsed). bridge/.widget-key
+not created yet (made on the phone page's first GET /api/widget/key). NOT done: Eugene's install of HUD Desk Personal
+(Me > Beta tester), pairing, the notification prompt, the Dashboard Widget and every device check.
+
 2026-12-04 UTC HUD Desk Personal CREATED on Even Hub (Eugene approved the private app, '1 yes').
 `npm run personal:pack -- --check` with the origin from CLAUDE.local.md written to .local/personal.json (gitignored;
 `git check-ignore` confirmed): hud-desk-personal-1.0.173.ehpk 691,643 B, package_id com.eugene8080.huddeskpersonal,

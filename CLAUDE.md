@@ -93,7 +93,7 @@ Updated 2026-12-04 UTC from the newest worklog entries:
 - HUD Desk Personal (merged 2026-12-04, beta 1.0.173; docs/personal-build.md): a private second Even Hub app
   (com.eugene8080.huddeskpersonal) with a Widget and notifications served by the bridge (TODOS.md 'Even
   platform'). Created on Even Hub 2026-12-04: build 1.0.173 on its own beta channel (no testers). widget.enabled
-  is true in Eugene's config.local.json; live after the next bridge restart (his approval). Pack it with
+  is true in Eugene's config.local.json; live since the 2026-12-04 restart; waits on his phone install and checks. Pack it with
   `npm run personal:pack` (origin from .local/personal.json); upload with evenhub upload --package-id
   com.eugene8080.huddeskpersonal when the personal build should follow a beta. 1.0.172 (glasses status,
   missed-release reset, page-rejection reasons) waits on Eugene's G2 check. Website hero readable (published 2026-12-03). Website counts visits with GoatCounter
