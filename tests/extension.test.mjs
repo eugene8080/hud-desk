@@ -81,7 +81,7 @@ test('options lists configured domains and asks for each grant only on a click',
   assert.equal(buttons[0].disabled, true);
 });
 
-function browserFake({ url = PAGE, tabUrl = url, grant = true, stuck = false, challenge = false, scriptError,
+function browserFake({ url = PAGE, tabUrl = url, grant = true, stuck = false, states, challenge = false, scriptError,
   navigationError, revoke = false, postStatus, legacy = false, ruleError, priorRules = [], tabIds = [27],
   setup, request, html = ARTICLE_HTML } = {}) {
   const fake = fakeChrome({ setup });
@@ -90,13 +90,10 @@ function browserFake({ url = PAGE, tabUrl = url, grant = true, stuck = false, ch
   const rules = new Map(priorRules.map(rule => [rule.id, rule]));
   const ruleUpdates = [];
   let created = 0;
-  const handlers = () => {
-    const listeners = new Set();
-    return { addListener: listener => listeners.add(listener), removeListener: listener => listeners.delete(listener), listeners };
-  };
+  const reads = [];
+  let state;
   if (grant) fake.log.grants.add('https://*.example.test/*');
   fake.chrome.tabs = {
-    onUpdated: handlers(), onRemoved: handlers(),
     create: async opts => { tabs.push(['create', opts]); return { id: tabIds[created++] }; },
     update: async (id, opts) => {
       assert.equal(rules.size, 2, 'navigation guard installed first');
@@ -104,7 +101,12 @@ function browserFake({ url = PAGE, tabUrl = url, grant = true, stuck = false, ch
       if (revoke) fake.log.grants.delete('https://*.example.test/*');
       if (navigationError) throw new Error(navigationError);
     },
-    get: async () => ({ url: tabUrl, status: stuck ? 'loading' : 'complete' }),
+    get: async () => {
+      state = states?.[Math.min(reads.length, states.length - 1)] ??
+        { status: stuck ? 'loading' : 'complete', readyState: stuck ? 'loading' : 'complete' };
+      reads.push(state.status);
+      return { url: tabUrl, status: state.status };
+    },
     remove: async id => { tabs.push(['close', id]); },
   };
   fake.chrome.declarativeNetRequest = {
@@ -124,11 +126,12 @@ function browserFake({ url = PAGE, tabUrl = url, grant = true, stuck = false, ch
     if (scriptError) throw new Error(scriptError);
     const markup = challenge ? html.replace(/<title>.*?<\/title>/i, '<title>Just a moment...</title>') : html;
     const { document } = parseHTML(markup);
+    document.readyState = state.readyState;
     return [{ result: vm.runInNewContext(`(${func})(${JSON.stringify(args[0])}, ${JSON.stringify(args[1])}, ${JSON.stringify(args[2])})`,
       { document, location: { href: tabUrl }, Blob, URL }) }];
   };
   let timer;
-  const poller = createBrowserPoller(fake.chrome, { delay: async () => {}, timeout: () => {
+  const poller = createBrowserPoller(fake.chrome, { delay: () => new Promise(resolve => setImmediate(resolve)), timeout: () => {
     const controller = new AbortController();
     if (stuck) timer = setTimeout(() => controller.abort(new Error('expired')), 25);
     return controller.signal;
@@ -147,7 +150,7 @@ function browserFake({ url = PAGE, tabUrl = url, grant = true, stuck = false, ch
     if (legacy && data.reason === 'script-failed') return answer(400, { ok: false })();
     return answer(200, { ok: true })();
   } });
-  return { ...fake, tabs, calls, rules, ruleUpdates, async run() { await Promise.all([poller.poll(), poller.poll()]); clearTimeout(timer); } };
+  return { ...fake, tabs, calls, reads, rules, ruleUpdates, async run() { await Promise.all([poller.poll(), poller.poll()]); clearTimeout(timer); } };
 }
 
 test('poller opens one inactive tab, captures, closes and sends with its claim', async () => {
@@ -159,6 +162,26 @@ test('poller opens one inactive tab, captures, closes and sends with its claim',
   assert.deepEqual([sent.jobId, sent.claim, sent.url], ['job', 'claim', PAGE]);
   assert.match(sent.html, /Tidal Gardens/);
   assert.equal(fake.rules.size, 0);
+});
+
+test('poller waits through a second main-frame load and captures the new document', async () => {
+  const fake = browserFake({ states: [
+    { status: 'complete', readyState: 'complete' },
+    { status: 'loading', readyState: 'loading' },
+    { status: 'complete', readyState: 'complete' },
+  ] });
+  await fake.run();
+  assert.deepEqual(fake.reads, ['complete', 'loading', 'complete']);
+  assert.equal(fake.calls.at(-1)[0], '/api/reader/page');
+  assert.match(fake.calls.at(-1)[1].html, /Sea kale/);
+});
+
+test('poller captures an interactive article while Chrome is still loading', async () => {
+  const fake = browserFake({ states: [{ status: 'loading', readyState: 'interactive' }] });
+  await fake.run();
+  assert.deepEqual(fake.reads, ['loading', 'loading']);
+  assert.equal(fake.calls.at(-1)[0], '/api/reader/page');
+  assert.match(fake.calls.at(-1)[1].html, /Sea kale/);
 });
 
 test('Chrome rules use small reusable IDs and recover a terminated worker’s tab', async () => {
@@ -187,9 +210,12 @@ test('poller reports fixed capture codes and optional HTTP status, closing each 
     [{ challenge: true }, 'login-or-challenge'],
     [{ tabUrl: 'https://other.example.org/article' }, 'navigation-blocked'],
     [{ navigationError: `net::ERR_BLOCKED_BY_CLIENT ${PAGE}` }, 'navigation-blocked'],
-    [{ navigationError: 'tab closed' }, 'navigation-failed'],
+    [{ navigationError: 'tab closed' }, 'navigation-failed:start-navigation'],
+    [{ tabUrl: 'chrome-error://chromewebdata/' }, 'navigation-failed:error-page'],
+    [{ scriptError: 'Frame with ID 0 is showing error page' }, 'navigation-failed:error-page'],
     [{ ruleError: 'Chrome did not install the session rules' }, 'rule-failed'],
-    [{ stuck: true }, 'load-timeout'],
+    [{ stuck: true }, 'load-timeout:status-loading'],
+    [{ stuck: true, states: [{ status: 'complete', readyState: 'complete' }], html: '<html><body></body></html>' }, 'load-timeout:status-complete'],
     [{ html: `<html><body>${'x'.repeat(5 * 1024 * 1024)}</body></html>` }, 'page-too-large'],
     [{ postStatus: 413 }, 'page-too-large'],
     [{ postStatus: 503 }, 'post-failed', 503],
@@ -204,7 +230,6 @@ test('poller reports fixed capture codes and optional HTTP status, closing each 
     assert.ok(Number.isSafeInteger(at) && at <= Date.now());
     assert.deepEqual(stored, details);
     assert.equal(fake.rules.size, 0);
-    assert.equal(fake.chrome.tabs.onUpdated.listeners.size, 0);
   }
 });
 

@@ -12,6 +12,10 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   (ai-chat turn acknowledgement in 38 ms first: product race or not; threads-speed; chat-share 413; supervisor;
   reader-files; reader-page; Hermes timing; mail-warm bound).
 - [ ] **Send to HUD Desk from Android's share sheet and a desktop Chrome extension (Eugene, 2026-12-04).**
+  Worker capture-ready (Codex, task_9584050b1560): extension 1.0.5 captures interactive articles while Chrome
+  is still loading and reports a fixed detail for navigation errors and timeouts. The bridge uses the article
+  headline or Open Graph title and removes repeated intro blocks. After merge and bridge update, Reload the
+  extension and verify that an Android subscriber share and a bookmark send show the article heading and text.
   Worker ext-cleanup (Codex, task_b96de8f0e646): extension 1.0.4 cleans up obsolete host grants and shows
   the last Chrome fetch failure code and UTC time. It also fixes session rule ID overflow at high Chrome tab IDs.
   After merge and bridge update, Reload and open the

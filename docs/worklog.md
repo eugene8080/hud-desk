@@ -16,6 +16,21 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC worker capture-ready (Codex GPT-6, task_9584050b1560) built extension 1.0.5.
+Background jobs check the DOM within the existing 23-second capture cap, so a second main-frame load
+can finish and an interactive article can be copied while media is still loading. Final URL and host
+grant checks apply. New fixed diagnostics identify Chrome error pages, tab steps and the last known
+tab status at timeout. The bridge accepts the new codes through the shared extension helper.
+The bridge's shared article parser now prefers the visible article H1 and then the Open Graph title.
+Chrome captures, bookmark submissions and direct fetches use that title in the library and Markdown.
+The parser removes exact adjacent blocks and short repeats within the first 600 characters of an article,
+keeping distant repetitions. Fixtures exercise conflicting titles, three consecutive copies and a distant repeat.
+TypeScript and the app build passed. The extension passed 24/24, the focused suite 93/93 and headless
+Chrome smoke 18/18 with a synthetic HTTPS second navigation and a withheld image.
+The full suite ran 1,098 tests (1,095 passed, 3 skipped, 0 failed).
+NOT done: release, bridge restart, extension Reload or live share. No real Chrome profile, bridge data,
+settings, library or pairing key was used, and article checks used local fixtures.
+
 2026-12-04 UTC beta 1.0.185: worker ext-cleanup merged (50798bb; b911d41, Codex). Review: navigationRules allocates the two lowest free
 session rule IDs from getSessionRules (no longer tabId * 2 + 1/+ 2) and removes them by ID; capture() returns specific codes
 (no-host-access from permissions.contains or 'Cannot access contents', navigation-blocked, navigation-failed,

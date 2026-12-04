@@ -88,6 +88,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-04 UTC from the newest worklog entries:
+- Desktop Chrome extension 1.0.5 (worker capture-ready, Codex): background jobs can copy interactive
+  articles while Chrome is still loading, or wait through another navigation within the same deadline.
+  The bridge logs the new failure details and uses the article headline for fetched and submitted pages,
+  collapsing repeated blocks in the article text. Awaiting merge, bridge update, extension Reload and a live share.
 - Desktop Chrome extension 1.0.4 (worker ext-cleanup, Codex): options remove stale host grants, preserve
   confirmed site grants when the site list is unavailable, and display the last Chrome fetch failure
   code and UTC time. Session rule IDs are independent of Chrome tab IDs, avoiding overflow.

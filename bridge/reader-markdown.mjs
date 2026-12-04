@@ -204,9 +204,29 @@ function blocks(node, depth = 0) {
   return out;
 }
 
-export function htmlToMarkdown(html) {
+function markdownBlocks(html) {
   const { document } = parseHTML(`<!doctype html><html><body>${html}</body></html>`);
-  return tidy(blocks(document.body).join('\n\n'));
+  return blocks(document.body);
+}
+
+export function htmlToMarkdown(html) {
+  return tidy(markdownBlocks(html).join('\n\n'));
+}
+
+function distinctArticleBlocks(articleBlocks) {
+  const intro = new Set();
+  let chars = 0;
+  let previous;
+  return articleBlocks.filter(block => {
+    // Responsive variants can repeat adjacent blocks or interleave the same short intro blocks.
+    const adjacent = block === previous;
+    previous = block;
+    const inIntro = chars + block.length <= 600 && block.length <= 280;
+    if (adjacent || (inIntro && intro.has(block))) return false;
+    if (inIntro) intro.add(block);
+    chars += block.length + 2;
+    return true;
+  });
 }
 
 // At most one blank line in a row; no trailing spaces; one final newline.
@@ -464,7 +484,13 @@ export function teaserOf(found) {
 }
 
 function articleFromDocument(document, url) {
-  const pageTitle = single(document.querySelector('title')?.textContent);
+  // The article's heading and its sharing metadata can differ from the SEO headline Readability picks.
+  const headline = selector => Array.from(document.querySelectorAll(selector))
+    .filter(node => !node.closest('aside, nav, [hidden], [aria-hidden="true"]'))
+    .map(node => single(node.textContent)).find(Boolean);
+  const title = headline('main article h1, main [role="article"] h1') || headline('article h1, [role="article"] h1') ||
+    single(document.querySelector('meta[property="og:title"]')?.getAttribute('content')) ||
+    headline('main h1, [role="main"] h1') || headline('h1') || hostOf(url) || 'Untitled';
   // Before Readability: it removes the scripts that carry the JSON-LD.
   let access = null;
   try { access = pageAccess(document); } catch { access = null; }
@@ -477,13 +503,16 @@ function articleFromDocument(document, url) {
     article = null;
   }
   if (!article?.content) return null;
-  const body = htmlToMarkdown(article.content);
-  const title = single(article.title) || pageTitle || hostOf(url) || 'Untitled';
+  const articleBlocks = markdownBlocks(article.content);
+  if (articleBlocks[0] === `# ${title}`) articleBlocks.shift();
+  const body = distinctArticleBlocks(articleBlocks).join('\n\n');
+  const heading = `# ${title}\n`;
   const byline = single(article.byline);
-  const head = `# ${title}\n\n${byline ? `*${byline}*\n\n` : ''}`;
+  const head = `${heading}\n${byline ? `*${byline}*\n\n` : ''}`;
   const text = single(article.textContent);
   // words and access (2026-12-04): for teaserOf; a page sent from a browser ignores them.
-  return { title, markdown: tidy(head + body), length: text.length, words: countWords(text), ...(access && { access }) };
+  return { title, markdown: tidy(head + body),
+    length: text.length, words: countWords(text), ...(access && { access }) };
 }
 
 export function hostOf(url) {

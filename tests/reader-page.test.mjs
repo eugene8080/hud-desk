@@ -12,7 +12,7 @@ import { request as httpRequest } from 'node:http';
 import { join } from 'node:path';
 import { createPageKey, bookmarkletCode, bookmarkletOrigin, asciiLiteral, resultPage, pageText, PAGE_LANGS } from '../bridge/reader-page.mjs';
 import { pageArticle, snapshotOf } from '../bridge/reader-markdown.mjs';
-import { ARTICLE_HTML, PRIVATE_HOST, TOKEN, captureConsole, noEngines, serve, tempDir } from './reader-helpers.mjs';
+import { ARTICLE_HTML, ARTICLE_INTRO, ARTICLE_VARIANTS_HTML, PRIVATE_HOST, TOKEN, captureConsole, noEngines, serve, tempDir } from './reader-helpers.mjs';
 
 const { parseHTML } = createRequire(import.meta.url)('linkedom');
 const ARCHIVE_TODAY = readFileSync(new URL('./fixtures/reader/archive-today.html', import.meta.url), 'utf8');
@@ -317,6 +317,29 @@ const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(resol
 const run = (code, p) => vm.runInContext(code.slice('javascript:'.length), p.context);
 const CODE = bookmarkletCode({ origin: ORIGIN, key: 'k'.repeat(32), lang: 'en' });
 const M = pageText('en');
+
+test('the bookmark stores the article headline (or Open Graph) and removes repeated intro blocks', async t => {
+  const h = await bridge(t);
+  for (const [slug, html, title] of [
+    ['heading', ARTICLE_VARIANTS_HTML, 'Tidal Gardens of the North Coast'],
+    ['social', ARTICLE_VARIANTS_HTML.replace('<h1>', '<h1 hidden>'), 'Social headline'],
+  ]) {
+    let posted;
+    const p = page(t, { href: `https://news.example.test/${slug}`, html, fetch: async (url, options) => {
+      const body = JSON.parse(options.body);
+      posted = h.call(new URL(url).pathname, { method: options.method, body, token: options.headers.authorization.slice(7) });
+      const { status, data } = await posted;
+      return { ok: status === 200, status, json: async () => data };
+    } });
+    run(h.code, p);
+    assert.equal(JSON.parse(p.calls[0].options.body).title, 'Search headline');
+    const { data } = await posted;
+    assert.equal(data.title, title);
+    const { text } = (await h.call(`/api/reader/doc?id=${data.id}`)).data;
+    assert.equal(text.split('\n')[0], `# ${title}`);
+    assert.equal(text.split(ARTICLE_INTRO).length - 1, 2, 'one intro and the distant repetition');
+  }
+});
 
 test('the bookmark: fetch with the key, scripts dropped but JSON-LD kept, a note that it was sent', async t => {
   const html = ARTICLE_HTML.replace('</head>', '<script>window.secretState = {"user":"fixture"}</script><script type="application/ld+json">{"@type":"NewsArticle","headline":"Tidal Gardens"}</script><style>p{color:red}</style></head>');

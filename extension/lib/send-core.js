@@ -167,6 +167,7 @@ export function sharedLink(payload) {
 // { error: 'https' } for a page that is not https, { error: 'big' } for more than `max` bytes.
 export function copyPage(max, drop, browserSites) {
   var url = String(location.href);
+  if (browserSites && url.startsWith('chrome-error:')) return { error: 'error page' };
   if (!/^https:/i.test(url)) return { error: 'https' };
   if (browserSites) {
     // This function is injected by value. Check again in the document itself in case a navigation raced the tab check.
@@ -177,6 +178,14 @@ export function copyPage(max, drop, browserSites) {
     var password = Array.from(document.querySelectorAll('input[type="password"]')).some(field => field.checkVisibility?.());
     if (challenge || password || /^(?:just a moment|attention required|access denied|verify (?:that )?you(?: are|'re) (?:a )?human|sign in|log in|login)(?:\b|$)/i.test(document.title.trim())) {
       return { error: 'login or challenge' };
+    }
+    // A committed document can be readable well before its media finishes loading.
+    if (document.readyState === 'loading') return { error: 'not ready' };
+    var textNodes = document.querySelectorAll('article p, [role="article"] p, [itemprop~="articleBody"]');
+    var articleChars = Array.from(textNodes).reduce((chars, node) => chars + (node.innerText ?? node.textContent).trim().length, 0);
+    var hasArticleText = articleChars >= 100;
+    if (!hasArticleText && (document.readyState !== 'complete' || !(document.body?.innerText ?? document.body?.textContent)?.trim())) {
+      return { error: 'not ready' };
     }
   }
   var copy = document.documentElement.cloneNode(true);

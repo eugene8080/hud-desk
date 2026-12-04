@@ -388,7 +388,7 @@ ways in, with the bookmark's add-only key (`bridge/share-app.mjs`, `bridge/share
      https), and the note says what came of it: *Added to HUD Desk*, *Only the start came through (paywall)* or
      *Your PC could not get the article: <reason>*, each with *Open the link, then click the HUD Desk toolbar
      button (or Alt+Shift+H) to send the page you can see.*, or *Link sent ... fetching it now* (pending).
-     Extension version 1.0.4 (Reload it in chrome://extensions after the update). Chrome 120 or newer.
+     Extension version 1.0.5 (Reload it in chrome://extensions after the update). Chrome 120 or newer.
   - Permissions: `activeTab` (Chrome grants the current tab on the button, a menu click or the
     shortcut), `scripting` (the page copy and the note), `contextMenus`, `storage`, `alarms` (polling) and
     `declarativeNetRequest` (blocks other top-level requests in the job's own tab).
@@ -414,12 +414,13 @@ ways in, with the bookmark's add-only key (`bridge/share-app.mjs`, `bridge/share
   bookmark's), `tests/extension.test.mjs` (manifest, the service worker's sends with a fake `chrome`,
   the options page, `npm run send:code`, a page and a link end to end), `tests/reader-send.test.mjs`
   (the phone section). In a real Chrome 158, headless, with a new temporary profile, localhost only and
-  every other request sent to a dead proxy (`scripts/check-send-share.mjs`, 15 of 15): the setup page
+  every other request sent to a dead proxy (`scripts/check-send-share.mjs`, 18 of 18): the setup page
   under its CSP kept the key and cleared the address bar, the service worker activated, Chrome parsed
   the manifest with no errors and reported no installability errors, a share added the link to a test
   bridge; the extension loaded unpacked (DevTools `Extensions.loadUnpacked`: branded Chrome ignores
   `--load-extension` since 137), its module service worker ran with its APIs, its command and its two
-  menu entries, and no host access before the options page asks.
+  menu entries, and no host access before the options page asks. DevTools served a synthetic HTTPS fixture
+  that navigated again, and Chrome copied the new article while its image was still loading.
 - **Not checked:** the share sheet and a WebAPK install on a real Android phone; the extension's
   permission prompt, a real send from desktop Chrome to a real bridge, and Local Network Access prompts
   on a tailnet address; the texts' native review (agent translations in all nine languages).
