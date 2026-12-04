@@ -77,11 +77,19 @@ test('synthetic HTTP transport reads exact target and sends once; stale read/rep
   } finally { await new Promise(resolve => server.close(resolve)); }
 });
 
-test('slow unavailable Hermes does not stall existing Orca discovery', async () => {
-  const adapter = createHermesAdapter(() => new Promise(resolve => setTimeout(() => resolve({ sessions: [] }), 150)), { listWaitMs: 10, document: () => ({}) });
-  const start = Date.now();
-  const rows = await adapter.merge([{ handle: 'codex', agent: 'codex' }], []);
-  assert.equal(rows.length, 1); assert.ok(Date.now() - start < 100);
+// Order, not elapsed time (2026-12-04, task flaky-tests): the Hermes listing is held until merge has answered, so
+// merge must answer without it (after its 10 ms listWaitMs). The old check (a 150 ms listing, merge under 100 ms)
+// failed in a loaded full run, where the 10 ms timer itself fired late. A merge that waited for the listing would
+// never answer: the test's timeout fails it.
+test('slow unavailable Hermes does not stall existing Orca discovery', { timeout: 10_000 }, async () => {
+  let release, listed = false;
+  const held = new Promise(resolve => { release = resolve; });
+  const adapter = createHermesAdapter(() => held.then(() => { listed = true; return { sessions: [] }; }), { listWaitMs: 10, document: () => ({}) });
+  try {
+    const rows = await adapter.merge([{ handle: 'codex', agent: 'codex' }], []);
+    assert.equal(rows.length, 1);
+    assert.equal(listed, false, 'merge answered while the Hermes listing was still held');
+  } finally { release(); }
 });
 
 test('Python transport guards and visible-message whitelist use synthetic clients only', () => {

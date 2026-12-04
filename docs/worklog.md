@@ -16,6 +16,70 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC worker flaky-tests (Claude Opus 5.5, task_2e0fcf980655, branch eugene8080/flaky-tests): the test suite made
+reliable under load; two product races fixed in bridge/ (BRIDGE_VERSION bump at release, left to the coordinator).
+Method: soak.mjs (scratch, not committed) ran the whole suite from snapshots of HEAD 00381a3 (before) and of the fixed
+tree (after), one step at a time on the same 32-thread PC: '+CPU' = 16 busy threads beside node --test's default 31
+files; 'c64' = --test-concurrency=64; 'plain' = no extra load. Before: 14 runs (+CPU 6, c64 4, plain 4), 10 failed.
+After: 20 runs (+CPU 6, c64 4, `npm test` 10), 0 failed (`npm test` 10/10: 1088 tests, 1085 pass, 3 skipped, 0 fail).
+Per test, cause -> fix, failures before -> after:
+(1) tests/ai-chat.test.mjs 'turn acknowledgement...': a TEST race, not a product race. POST .../messages answers
+before the bridge calls the provider (it first reads the key file, on libuv's thread pool); the test settled the
+provider's promise right after three more requests, so under load `finish` was still undefined ('TypeError: finish
+is not a function', the 38 ms failure). Reproduced with the thread pool held busy (UV_THREADPOOL_SIZE=1 and a
+looping pbkdf2): 4/5 failed -> 0/5 after the fix (wait for the provider call, as the read-marks test has done since
+2026-12-03). Ruled out in bridge/ai-chat.mjs: `pending` is set before the acknowledgement (409s and `working` are
+synchronous); a turn never reads the engine list (create() takes a fresh probe; send() uses the record's engine);
+every engine-cache write checks its settings generation, so a probe started before a settings change cannot fill
+the cache after it. New deterministic test: the turn's source read held, the chat stays working, 409 for a second
+question and a delete, the engine not called; then the turn completes. Soaks: 0/14 before (the thread-pool case
+needs the busy pool), 0/20 after.
+(2) tests/threads-speed.test.mjs (cold parallel start; after a pause; freshness): wall-clock bounds (skew < 200 ms,
+cold < 1.2 s with a 1 s fake, < 0.5 s after a pause) failed at 1.2-2.7 s. Now orders of events with held fakes:
+both halves start while both are held; a read after a pause answers while both refreshes are held. Breaking
+bridge/server.mjs (sequential halves; no Orca SWR) or bridge/local-agents.mjs (no process SWR) fails the new tests.
+Cold parallel start 6/14 -> 0/20. The file now runs in about 1 s alone (no fixed sleeps).
+(3) tests/chat-share.test.mjs 65,537-byte 413: a PRODUCT behaviour. Node closes a `Connection: close` socket as soon
+as the answer is written; the rest of the upload then meets a closed socket and the reset can erase the unread 413.
+A chunked body past the limit always ended in a reset (the `for await` read destroyed the socket). bridge/server.mjs:
+raw() stops at the limit without destroying the socket; respond() (all of send() and the page-form answer) writes an
+early answer in full with Connection: close, then reads and discards the rest of the body (at most 64 MB or 10 s),
+then closes (RFC 9112 section 9.6). The tests now take only 413 (a reset was accepted for the chunked case and for
+share-image's announced 8 MB+1); a new raw-socket test checks the order 413 read, body sent, clean close, for an
+announced and a chunked body (fails on the old server). 3/14 -> 0/20. Changed for clients: an early answer to a
+request whose body is still arriving (413, 401 before the read, 415) closes the connection after the discard, also
+for keep-alive clients (before: Node discarded without a bound on keep-alive, closed at once on Connection: close).
+(4) tests/supervisor.test.mjs 'a run longer than the reset time...': a 'quick' crash's uptime included Node starting
+the child, > 600 ms under load, so the backoff reset (delays [20, 20, 20, 40]). scripts/start.mjs superviseBridge
+takes `now` (durations only; report files still by wall clock); the test harness uses a clock that stands still and
+the reset test moves it 900 ms while the third run is up (asserts uptimes [0, 0, 900, 0]). Without the reset line the
+test fails. 7/14 -> 0/20; '20, 40, 60, 60' 1/14 -> 0/20.
+(5) tests/reader-folder.test.mjs 'changed files converted again': a PRODUCT race. scan() gave a caller the scan in
+flight, which may have listed the folder before the change behind the request: the test's own scan joined the
+watcher's 1.5 s debounced scan; on the bridge, a change made during a scan waited for the next watcher event or the
+60 s backstop. bridge/reader.mjs: a scan asked for during a scan makes it do one more pass; every caller's promise
+settles after that pass (cleared synchronously, so no caller joins a scan that has decided to stop). New
+deterministic test (the running scan held in a file read, the change and the request made meanwhile, no watcher):
+fails on the old reader.mjs. 1/14 -> 0/20.
+(6) tests/mail-warm.test.mjs: 'kept selections ... keeps refreshing' counted refreshes in 200 ms; 'kept' < 300 ms,
+'stale' < 1,000 ms, capabilities < 150 ms (the 161 ms failure). Now: refreshes waited for by count; a 60 s cold
+budget with every Gmail call (or the Orca listing) held, so an answer can come only from kept values and a page that
+waited for the budget fails within() after 10 s; dropped selections checked by order (an Inbox read sent after them
+answers, they do not, until Gmail is let go). The until() timeout 5 -> 15 s (an event wait, not a speed bound).
+Breaking bridge/mail.mjs (wait for a ready list) or the capabilities Orca flag fails them. Capabilities 1/14 -> 0/20.
+(7) tests/startup-speed.test.mjs engine SWR (< 250 ms; 258 and 655 ms seen): the refresh is already held, so the
+answer itself proves it; the bound and the 0.4-0.8 s polling loops became event waits. 2/14 -> 0/20.
+(8) tests/hermes.test.mjs (merge < 100 ms with a 10 ms wait): the listing is held until merge has answered; a merge
+that waited fails by the test's 10 s timeout. (9) scripts/setup-macos-config.mjs: a rename that fails with EPERM,
+EACCES or EBUSY is tried again for up to 2 s on Windows only (as npm's graceful-fs; the test runs this macOS script
+under Git Bash). (8) and (9) and reader-files / reader-page 'as whole files' were not seen in the 14 runs before; no
+other change for the last two. Other checks: tsc clean; app build ok. NOT done: BRIDGE_VERSION, app.json and
+LATEST_BRIDGE_VERSION (coordinator); bridge restart, beta, Even Hub; no deterministic test of the Windows rename
+retry (no way to hold a file open exclusively from the test); the budget tests stay on the wall clock by design and
+did not fail (reader-module 300-page paging < 3 s and a mapping < 50 ms, reader-convert < 10 s, widget < 3 s,
+reader-paywall 140 ms-5 s); tests/local-agents.test.mjs (TODOS 'Intermittent test', 2026-11-27) did not fail in these
+34 runs and was not changed.
+
 2026-12-04 UTC beta 1.0.186: worker capture-ready merged (dfbefa7; 233cbe6, Codex). Review: the title is the article's visible h1 (inside
 main/article first; hidden, aside and nav headings skipped), else og:title, else another h1, else the host; Readability's
 title (the SEO one on Bloomberg) is no longer used; duplicate blocks are dropped only when adjacent or repeated within

@@ -128,7 +128,10 @@ async function serve(t, box, mailOptions = {}, bridgeOptions = {}) {
   return { get, server };
 }
 
-async function until(check, label, timeout = 5_000) {
+// Waits for an event. The timeout only ends a wait for something that never happens; it is not a speed bound
+// (2026-12-04, task flaky-tests: 15 s, up from 5 s, because a loaded full run delays the 50-60 ms refresh timers
+// these waits count, and a correct bridge must not fail for that).
+async function until(check, label, timeout = 15_000) {
   const started = Date.now();
   for (;;) {
     const value = await check();
@@ -142,6 +145,21 @@ const complete = (get, path) => until(async () => {
   return !page.loading && !page.stale && page;
 }, `complete page ${path}`);
 const ids = page => page.items.map(item => item.id);
+
+// "Answers at once" without a stopwatch (2026-12-04, task flaky-tests): the tests below give the bridge a cold-wait
+// budget of COLD_WAIT_MS and hold every Gmail call that could answer the page, so a page that comes back at all came
+// from what the bridge kept. A page that waited for the budget instead would take a minute; `within` fails it after
+// ANSWER_WAIT_MS. The old checks (stale < 1,000 ms, kept < 300 ms, capabilities < 150 ms) compared elapsed time with
+// budgets of 0.3-2 s and failed in loaded full runs (161 ms against 150) although the bridge did not wait.
+const COLD_WAIT_MS = 60_000;
+const ANSWER_WAIT_MS = 10_000;
+function within(promise, what) {
+  let timer;
+  const late = new Promise((_resolve, reject) => {
+    timer = setTimeout(() => reject(new assert.AssertionError({ message: `not answered within ${ANSWER_WAIT_MS} ms: ${what}` })), ANSWER_WAIT_MS);
+  });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
 
 test('summaries survive order refreshes while historyIds are unchanged and are fetched again when one changes', async t => {
   const box = mailbox();
@@ -200,7 +218,7 @@ test('without historyIds every order refresh still drops the summaries (the rule
 
 test('an idle label selection answers at once from its kept ids, reloads once in the background, then reads fresh', async t => {
   const box = mailbox();
-  const { get } = await serve(t, box, { refreshMs: 50, coldWaitMs: 2_000 });
+  const { get } = await serve(t, box, { refreshMs: 50, coldWaitMs: COLD_WAIT_MS });
   const path = '/api/mail/threads?filter=work:Label_A&size=8';
   assert.deepEqual(ids(await complete(get, path)), ['t2', 't3']);
   const labelLists = () => box.count(isList('Label_A'));
@@ -214,8 +232,7 @@ test('an idle label selection answers at once from its kept ids, reloads once in
   // t4 joins the label; its reload is held. The page answers at once from the kept ids, marked stale, not loading.
   box.label('t4', 'Label_A');
   box.hold('Label_A');
-  const stale = await get(path);
-  assert.ok(stale.ms < 1_000, `stale page took ${stale.ms} ms (cold wait would be 2000 ms)`);
+  const stale = await within(get(path), 'the idle selection while its reload is held (a cold wait would take a minute)');
   assert.equal(stale.data.loading, false);
   assert.equal(stale.data.stale, true);
   assert.equal(stale.data.totalExact, true);
@@ -234,7 +251,7 @@ test('an idle label selection answers at once from its kept ids, reloads once in
 
 test('kept idle selections are bounded, most recent first; the Inbox selection is never dropped and keeps refreshing', async t => {
   const box = mailbox();
-  const { get } = await serve(t, box, { refreshMs: 50, coldWaitMs: 300, keptSelections: 2 });
+  const { get } = await serve(t, box, { refreshMs: 50, coldWaitMs: COLD_WAIT_MS, keptSelections: 2 });
   await complete(get, '/api/mail/threads?filter=work:INBOX&size=8');
   // Four searches in the Inbox, oldest first.
   const search = word => `/api/mail/threads?filter=work:INBOX&size=8&q=${word}`;
@@ -246,27 +263,41 @@ test('kept idle selections are bounded, most recent first; the Inbox selection i
   await sleep(300);
   const inbox = () => box.count(isList('INBOX'));
   const inboxBefore = inbox();
-  await sleep(200);
-  assert.ok(inbox() >= inboxBefore + 2, 'the idle Inbox selection keeps refreshing');
+  // Two more refreshes of the idle Inbox selection (counted, not timed: a loaded run delays the 50 ms timer).
+  await until(() => inbox() >= inboxBefore + 2, 'the idle Inbox selection keeps refreshing');
 
   box.hold('*');
-  // Kept: answers at once from its kept ids, every Gmail list held.
-  const kept = await get(search('delta'));
+  // Kept: answers from its kept ids with every Gmail list held (so not from Gmail), and not after the cold budget
+  // (within(): a minute's wait would fail it).
+  const kept = await within(get(search('delta')), 'a kept selection while every Gmail list is held');
   assert.equal(kept.data.loading, false);
   assert.equal(kept.data.stale, true);
   assert.deepEqual(ids(kept.data), ['t4']);
-  assert.ok(kept.ms < 300, `kept selection took ${kept.ms} ms`);
-  assert.deepEqual(ids((await get(search('gamma'))).data), ['t3']);
+  assert.deepEqual(ids((await within(get(search('gamma')), 'the other kept selection')).data), ['t3']);
   // The Inbox answers from its ids too.
-  const home = (await get('/api/mail/threads?filter=work:INBOX&size=8')).data;
+  const home = (await within(get('/api/mail/threads?filter=work:INBOX&size=8'), 'the Inbox selection')).data;
   assert.equal(home.loading, false);
   assert.deepEqual(ids(home), ['t1', 't2', 't3', 't4']);
   // Dropped (checked last: this cold read makes 'alpha' the newest idle selection, which would push 'gamma' out):
-  // no kept ids, so the page waits its cold budget and answers loading.
-  for (const word of ['alpha', 'beta']) {
-    const dropped = (await get(search(word))).data;
-    assert.equal(dropped.loading, true, word);
-    assert.deepEqual(dropped.items, [], word);
+  // no kept ids, so the page cannot answer from the bridge; it waits for a new Gmail search (up to its cold budget).
+  // Seen as an order: a read of the Inbox sent after it (the Inbox selection is never dropped) answers while Gmail
+  // is held, and the dropped one has still not answered; once Gmail answers, so does it, after a new search. (Not
+  // "a held search call is seen": Gmail calls queue three at a time per account, and the held reloads of the kept
+  // selections can fill the queue, so the dropped search may reach Gmail only after the release.)
+  const searchesFor = word => box.count(call => call.route === '/threads' && call.q?.includes(`(${word})`));
+  for (const [word, found] of [['alpha', ['t1']], ['beta', ['t2']]]) {
+    box.hold('*');
+    const before = searchesFor(word);
+    let answered = false;
+    const dropped = get(search(word)).then(answer => { answered = true; return answer; });
+    const probe = await within(get('/api/mail/threads?filter=work:INBOX&size=8'), `the Inbox after the dropped '${word}'`);
+    assert.equal(probe.data.loading, false);
+    assert.equal(answered, false, `${word}: no kept ids to answer from while Gmail is held`);
+    // Gmail answers: so does the page, with that search's threads, from a new search.
+    box.release();
+    const page = await within(dropped, `the dropped '${word}' after Gmail answered`);
+    assert.deepEqual(ids(page.data), found, word);
+    assert.ok(searchesFor(word) > before, `${word}: a new Gmail search`);
   }
 });
 
@@ -294,17 +325,31 @@ test('warm at start loads each account in the background without delaying listen
   assert.deepEqual(ids(page.data), ['t1', 't2', 't3', 't4']);
   assert.equal(box.calls.length, callsBefore, 'the first open needs no Gmail call');
   t.diagnostic(`first Email page after warm start: ${page.ms} ms, 0 Gmail calls`);
+  // The labels too come from the warm load: no Gmail call (counted, not timed; 2026-12-04, task flaky-tests).
+  const labelCalls = box.count(call => call.route === '/labels');
   const labels = await get('/api/mail/labels?account=work');
-  assert.ok(labels.ms < 1_000 && labels.data.length === 2, `labels after warm: ${labels.ms} ms`);
+  assert.equal(labels.data.length, 2);
+  assert.equal(box.count(call => call.route === '/labels'), labelCalls, 'labels after warm: no Gmail call');
+  t.diagnostic(`labels after warm start: ${labels.ms} ms, 0 Gmail calls`);
 });
 
 test('capabilities answers from the last Orca listing after a pause, and the flag follows the next listing', async t => {
   let available = true, listings = 0;
-  // A slow Orca listing (the real `orca` call took about 1 s on Eugene's PC).
+  // A slow Orca listing (the real `orca` call took about 1 s on Eugene's PC): 400 ms, or held by the test until it
+  // lets it go (`hold`), so "answers from the last listing" is checked as an order, not a time (2026-12-04, task
+  // flaky-tests; the old check, under 150 ms against a 400 ms listing, failed at 161 ms in a loaded full run).
+  let gate = null;
+  const hold = () => {
+    let open;
+    const opened = new Promise(resolve => { open = resolve; });
+    gate = opened;
+    return () => { gate = null; open(); };
+  };
   const orcaClient = { listThreads: async () => {
     listings++;
     const up = available;
-    await sleep(400);
+    if (gate) await gate;
+    else await sleep(400);
     if (!up) throw new Error('synthetic: Orca not running');
     return [];
   } };
@@ -329,18 +374,26 @@ test('capabilities answers from the last Orca listing after a pause, and the fla
   assert.equal(listings, 1);
 
   // A pause longer than the snapshot; Orca stops. The next call answers at once from the last listing and starts one
-  // listing in the background; parallel calls share it.
+  // listing in the background; parallel calls share it. The background listing is held: an answer can only come
+  // from the last listing, and a call that waited for the listing would not answer at all (within() fails it).
   await sleep(150);
   available = false;
-  const paused = await caps();
-  assert.equal(paused.data.orca, true, 'the last listing, until the next one answers');
-  assert.ok(paused.ms < 150, `capabilities after a pause took ${paused.ms} ms (listing 400 ms)`);
-  t.diagnostic(`capabilities after a pause: ${paused.ms} ms with a 400 ms Orca listing`);
-  await Promise.all([caps(), caps()]);
-  assert.equal(listings, 2, 'one background listing');
+  let release = hold();
+  try {
+    const paused = await within(caps(), 'capabilities after a pause while the Orca listing is held');
+    assert.equal(paused.data.orca, true, 'the last listing, until the next one answers');
+    t.diagnostic(`capabilities after a pause: ${paused.ms} ms with the Orca listing held`);
+    await within(Promise.all([caps(), caps()]), 'parallel capabilities while the Orca listing is held');
+    assert.equal(listings, 2, 'one background listing');
+  } finally { release(); }
 
   // Within one listing the flag is right.
-  await until(async () => (await caps()).data.orca === false, 'orca false after the listing', 2_000);
-  const after = await caps();
-  assert.ok(after.ms < 150, `capabilities took ${after.ms} ms`);
+  await until(async () => (await caps()).data.orca === false, 'orca false after the listing');
+  // And later calls still answer from the kept listing while the next one is held.
+  await sleep(150);
+  release = hold();
+  try {
+    const after = await within(caps(), 'capabilities while the next Orca listing is held');
+    assert.equal(after.data.orca, false);
+  } finally { release(); }
 });

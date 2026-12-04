@@ -93,6 +93,45 @@ test('Reader folder: text and Markdown files are added, changed files converted 
   await reader.close();
 });
 
+// A scan asked for while another runs (2026-12-04, task flaky-tests): a change made before the request must be in
+// the answer. The test above failed under load when its own scan joined the watcher's debounced scan, which had
+// listed the folder before the change. Deterministic here: the running scan is held inside its intake (the read of
+// one new file), the change and the request happen while it is held, and no watcher runs (a no-op watch), so no
+// other scan can pick the change up. Before the fix the request got the held scan and the old text stayed.
+test('Reader folder: a scan asked for during a running scan sees a change made before the request', async t => {
+  let readStarted, hold = null;
+  const reading = new Promise(resolve => { readStarted = resolve; });
+  const { folder, reader, list, doc, settle } = setup(t, {
+    watch: () => ({ close() {}, on() {} }),
+    readFile: async path => {
+      if (hold && path.endsWith('slow.txt')) {
+        readStarted();
+        await hold;
+      }
+      return readFile(path);
+    },
+  });
+  await reader.start();
+  writeFileSync(join(folder, 'alpha.txt'), 'Alpha first version.');
+  await settle();
+  const alpha = (await list()).find(item => item.title === 'alpha');
+  assert.equal((await doc(alpha.id)).text, 'Alpha first version.');
+  let release;
+  hold = new Promise(resolve => { release = resolve; });
+  writeFileSync(join(folder, 'slow.txt'), 'A file whose read is held.');
+  const running = reader.scan();
+  // The running scan has listed the folder (alpha unchanged) and waits inside its intake.
+  await reading;
+  writeFileSync(join(folder, 'alpha.txt'), 'Alpha second version, written during the scan.');
+  utimesSync(join(folder, 'alpha.txt'), new Date(), new Date(Date.now() + 5000));
+  const asked = reader.scan();
+  release();
+  await Promise.all([running, asked]);
+  await reader.idle();
+  assert.equal((await doc(alpha.id)).text, 'Alpha second version, written during the scan.');
+  assert.ok((await list()).some(item => item.title === 'slow'), 'the held file was added too');
+});
+
 test('Reader folder: links and junctions out of the folder are not followed', async t => {
   const { folder, reader, list, settle } = setup(t);
   await reader.start();

@@ -94,15 +94,41 @@ async function providers(q, orca) {
 
 const MAX_AUDIO = 16000 * 2 * 90; // 90秒分
 
-async function raw(req, max) {
-  const chunks = [];
-  let n = 0;
-  for await (const c of req) {
-    n += c.length;
-    if (n > max) throw new Error('too large');
-    chunks.push(c);
-  }
-  return Buffer.concat(chunks);
+// Reads a request body of at most `max` bytes. Past the limit it stops reading, pauses the request and rejects,
+// but leaves the connection open (2026-12-04, task flaky-tests): the caller's answer (413) then still reaches the
+// client, and respond() below throws the rest of the body away before the connection closes. The earlier
+// `for await` loop destroyed the socket on the way out of the loop, so a body past the limit always ended in a
+// reset instead of the answer.
+function raw(req, max) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let n = 0;
+    const settle = (error, value) => {
+      req.off('data', onData);
+      req.off('end', onEnd);
+      req.off('error', onError);
+      req.off('close', onClose);
+      if (error) reject(error);
+      else resolve(value);
+    };
+    function onData(chunk) {
+      n += chunk.length;
+      if (n > max) {
+        req.pause();
+        settle(new Error('too large'));
+        return;
+      }
+      chunks.push(chunk);
+    }
+    function onEnd() { settle(null, Buffer.concat(chunks)); }
+    function onError(error) { settle(error); }
+    // 'close' before 'end': the client went away mid-body (after a normal 'end', settle has already run).
+    function onClose() { settle(new Error('aborted')); }
+    req.on('data', onData);
+    req.on('end', onEnd);
+    req.on('error', onError);
+    req.on('close', onClose);
+  });
 }
 
 async function body(req) {
@@ -727,9 +753,10 @@ async function handlePage(req, res, url, reader, privateHostAllowed) {
   res.setHeader('cache-control', 'no-store');
   const answer = (status, result) => {
     if (!form) return send(res, status, result);
-    res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': RESULT_PAGE_CSP,
-      'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' });
-    return res.end(resultPage({ ok: !!result.ok, title: result.title, reason: result.error, lang }));
+    // respond(): a form refused before its body is read still reaches the browser (see respond below).
+    return respond(res, status, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': RESULT_PAGE_CSP,
+      'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' },
+    resultPage({ ok: !!result.ok, title: result.title, reason: result.error, lang }));
   };
   try {
     if (!privateHostAllowed(req.headers)) return answer(403, { ok: false, error: 'private-route' });
@@ -741,8 +768,8 @@ async function handlePage(req, res, url, reader, privateHostAllowed) {
       return res.end();
     }
     if (req.method !== 'POST') return answer(405, { ok: false, error: 'POST only' });
-    // A body announced as too large is refused unread (Node discards it, and the browser gets the
-    // answer instead of a reset connection).
+    // A body announced as too large is refused unread: respond() sends the answer first, then discards the body
+    // (bounded) before the connection closes, so the browser gets the answer instead of a reset connection.
     const announced = Number(req.headers['content-length']);
     if (Number.isFinite(announced) && announced > limit) return answer(413, { ok: false, error: tooBig });
     let key, input;
@@ -791,6 +818,56 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
 }
 
 function send(res, status, data) {
-  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
-  res.end(JSON.stringify(data));
+  respond(res, status, { 'content-type': 'application/json; charset=utf-8' }, JSON.stringify(data));
+}
+
+// Answering while the client is still sending a body (2026-12-04, task flaky-tests). A request answered before its
+// body is in (413 for a body announced over the limit or cut at a read limit, 401 before an upload is read)
+// leaves bytes on the way. Node closes a `Connection: close` request's socket as soon as the answer is written;
+// the bytes that still arrive then meet a closed socket, the PC answers them with a TCP reset, and the reset can
+// erase the answer before the client has read it: the client sees "connection reset" instead of the 413
+// (tests/chat-share.test.mjs in loaded full runs). RFC 9112 section 9.6 asks for a close in stages. So: the whole
+// answer is written first (with Connection: close), then the rest of the body is read and thrown away, and only
+// then does the connection close. The discard is bounded: past DISCARD_BYTES or DISCARD_MS the connection is cut
+// (the answer has gone out first). The client closing its side ends the wait at once.
+// res.req: the request this answer belongs to (Node's ServerResponse; the relay's stand-in has none and its
+// body is always complete). req.complete: the parser has seen the end of the body.
+const DISCARD_BYTES = 64 * 1024 * 1024;
+const DISCARD_MS = 10_000;
+function respond(res, status, headers, body) {
+  const req = res.req;
+  if (!req || req.complete) {
+    res.writeHead(status, headers);
+    res.end(body);
+    return;
+  }
+  const bytes = Buffer.from(body);
+  res.writeHead(status, { ...headers, 'content-length': bytes.length, connection: 'close' });
+  res.write(bytes);
+  let discarded = 0;
+  // Ending the answer lets Node close the connection (Connection: close). After a normal end of the body nothing
+  // more is on the way, so the close is clean; after a cap, reading stops and whatever still arrives is cut.
+  const finish = () => {
+    clearTimeout(timer);
+    req.off('data', onData);
+    req.off('end', finish);
+    req.off('error', finish);
+    req.off('close', finish);
+    if (!res.writableEnded) res.end();
+  };
+  function onData(chunk) {
+    discarded += chunk.length;
+    if (discarded > DISCARD_BYTES) {
+      req.pause();
+      finish();
+    }
+  }
+  const timer = setTimeout(() => { req.pause(); finish(); }, DISCARD_MS);
+  timer.unref?.();
+  req.on('data', onData);
+  req.on('end', finish);
+  req.on('error', finish);
+  req.on('close', finish);
+  // A body that raw() paused at its limit, or one never read: flowing again, into onData.
+  req.resume();
 }

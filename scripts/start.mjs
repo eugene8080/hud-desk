@@ -170,6 +170,10 @@ function lineSplitter(onLine) {
 /**
  * Run the server and restart it after crashes. Every option has a production default; tests shorten the
  * timings, point `script` at a fake server and replace the port check.
+ * `now` (2026-12-04, task flaky-tests): the clock for durations only (a run's uptime, which decides the backoff
+ * reset, and the failure cap's window). Tests pass a clock they advance themselves: with the wall clock a test
+ * "quick" crash lasted longer than the test's reset time in a loaded full run (Node starting the child took
+ * > 600 ms), so the backoff reset when it must not. Report files are matched by the wall clock (their mtimes).
  * @returns {{ done: Promise<number>, stop: (reason?: string) => Promise<number>, readonly child: import('node:child_process').ChildProcess | undefined }}
  *   done resolves with the supervisor's exit code: 0 after a stop request, 1 when it gave up.
  */
@@ -191,6 +195,7 @@ export function superviseBridge(options = {}) {
     parentPid = Number(env.HUD_DESK_PARENT_PID) || 0,
     parentPollMs = PARENT_POLL_MS,
     portFree = isPortFree,
+    now = Date.now,
     out = (line) => console.log(line),
     err = (line) => console.error(line),
     onEvent = () => {},
@@ -227,9 +232,9 @@ export function superviseBridge(options = {}) {
   };
 
   // Counts one failure; true when the cap is passed and the supervisor must give up.
-  const overCap = (now) => {
-    failures.push(now);
-    while (failures.length && failures[0] <= now - cap.windowMs) failures.shift();
+  const overCap = (at) => {
+    failures.push(at);
+    while (failures.length && failures[0] <= at - cap.windowMs) failures.shift();
     return failures.length > cap.failures;
   };
 
@@ -250,8 +255,7 @@ export function superviseBridge(options = {}) {
       if (stopping || finished) return;
       if (!(await portFree(host, port))) {
         if (stopping || finished) return;
-        const now = Date.now();
-        if (overCap(now)) {
+        if (overCap(now())) {
           giveUp(`port ${host}:${port} stayed in use and the bridge failed ${failures.length} times within ` +
             `${formatDuration(cap.windowMs)}`);
           return;
@@ -272,7 +276,9 @@ export function superviseBridge(options = {}) {
   };
 
   const start = () => {
-    const startedAt = Date.now();
+    const startedAt = now();
+    // Reports are files: their mtimes are wall-clock times, whatever clock measures the uptime.
+    const startedWall = Date.now();
     const tail = [];
     const keep = (line) => {
       tail.push(line.length > MAX_KEPT_LINE ? `${line.slice(0, MAX_KEPT_LINE)}...` : line);
@@ -293,7 +299,7 @@ export function superviseBridge(options = {}) {
       // No pid: the process never started, and 'exit' may not follow. Treat it as a crash at once.
       // With a pid (a failed IPC send, for example) the process runs on and 'exit' reports its end.
       if (proc.pid === undefined && !exitInfo) {
-        exitInfo = { code: null, signal: null, at: Date.now() };
+        exitInfo = { code: null, signal: null, at: now() };
         handleExit();
       }
     });
@@ -314,10 +320,10 @@ export function superviseBridge(options = {}) {
       if (child === proc) child = undefined;
       // Give our own signal handler a moment: Ctrl+C reaches the server and this supervisor together, and
       // the server's exit can be seen first.
-      setTimeout(() => decide(exitInfo, startedAt, tail), settleMs);
+      setTimeout(() => decide(exitInfo, startedAt, startedWall, tail), settleMs);
     }
     proc.on('exit', (code, signal) => {
-      exitInfo = { code, signal, at: Date.now() };
+      exitInfo = { code, signal, at: now() };
       out(`[bridge] exited (${code ?? signal})`);
       // Wait for the pipes to close (all output read), but not for ever: a grandchild may hold them.
       setTimeout(handleExit, CLOSE_WAIT_MS);
@@ -325,14 +331,14 @@ export function superviseBridge(options = {}) {
     proc.on('close', () => { if (exitInfo) handleExit(); });
   };
 
-  const decide = (info, startedAt, tail) => {
+  const decide = (info, startedAt, startedWall, tail) => {
     if (stopping || finished) return;
-    const now = Date.now();
-    const uptime = (info?.at ?? now) - startedAt;
+    const at = now();
+    const uptime = (info?.at ?? at) - startedAt;
     if (uptime >= resetAfterMs) step = 0;
-    const reports = reportsSince(reportDir, startedAt);
+    const reports = reportsSince(reportDir, startedWall);
     pruneReports(reportDir);
-    const capped = overCap(now);
+    const capped = overCap(at);
     const waitMs = capped ? 0 : nextDelay();
     const next = capped ? `give up (more than ${cap.failures} failures within ${formatDuration(cap.windowMs)})`
       : `restart in ${formatDuration(waitMs)}`;

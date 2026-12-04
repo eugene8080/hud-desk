@@ -101,6 +101,10 @@ Updated 2026-12-04 UTC from the newest worklog entries:
   the rest of the original 90-second deadline. The bridge tries its usual fetch on expiry and keeps the
   longest teaser if no full article is available. Awaiting merge, release, bridge restart, Reload in
   both profiles, and a live Android share check (TODOS.md).
+- Reliable test suite (worker flaky-tests, Claude, branch eugene8080/flaky-tests, not merged): load-only failures
+  fixed by ordering checks (held fakes, an injected supervisor clock); two bridge fixes (an early 413 reaches the
+  client: bridge/server.mjs respond(); a scan asked for during a scan gets one more pass: bridge/reader.mjs). Full
+  runs before -> after: 10/14 failed -> 0/20. Needs: merge, BRIDGE_VERSION at release, bridge restart (TODOS.md).
 - Paywalled links (worker paywall-share, Claude, branch eugene8080/paywall-share, not merged): teaser detection from
   schema.org isAccessibleForFree/wordCount (Bloomberg: isAccessibleForFree false + hasPart '.paywall' missing), archive
   first then a partial '[Web|Paywall]' document, POST /api/reader/link wait:true answers ready/partial/failed/pending
