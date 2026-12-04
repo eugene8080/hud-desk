@@ -48,7 +48,9 @@ Completed/superseded release notes: [history](docs/todo-history.md).
     holding notification text (or content-free text) keyed by glasses serial, bound through the Widget's
     data request; the policy's 'no developer collection' line changes. Open facts: whether the Even
     app's native requests reach a tailnet host; whether a Widget in the main package raises its
-    min_app_version to 2.5.0; Eugene's Even app version (Widgets need 2.5.0+).
+    min_app_version to 2.5.0. Answered 2026-12-04 (Eugene's screenshots): his Even app is 2.5.0 and his G2
+    firmware 2.5.0.14, so his phone meets the Widget minimum. Still waiting on Eugene: OK to create the
+    private second app, OK to update evenhub-cli to 0.3.1 (a download).
   - Fixes: RELEASED in beta 1.0.172 (worker glasses-status-fixes, Codex; 1bce751 + 65e012f). Open: Eugene's
     G2 check (status line, 30 s pacing in the case / off the head, hold after leaving the app).
   NOT done: no plugin install, no CLI upgrade, no second app created.

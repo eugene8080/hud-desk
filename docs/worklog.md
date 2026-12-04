@@ -16,6 +16,12 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC Widget prerequisite answered: Eugene's screenshots of the Even app show Software version 2.5.0
+(Settings > About) and G2 firmware 2.5.0.14 (Glasses info), so his phone meets the Widget minimum (Even App 2.5.0+).
+The serial number and Bluetooth MAC in the same screenshot are not recorded here. Still waiting on Eugene: OK to
+create the private second app ('HUD Desk Personal'), OK to update evenhub-cli 0.2.0 to 0.3.1 (a download). NOT
+done: no app created, no CLI update, no Widget work started.
+
 2026-12-04 UTC 1.0.171 APPROVED by Even Hub, not yet published: `evenhub ls --json` shows 1.0.171 status Approved,
 channels [] (1.0.145: status Published, channels [public]); the CLI cannot publish ('public publishing stays in the
 portal'). Waits on Eugene: publish 1.0.171 in the portal if it does not go live by itself. After that: GitHub release
