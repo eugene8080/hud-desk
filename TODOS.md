@@ -8,6 +8,10 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
+- [ ] **Slow cold start (Eugene, 2026-12-04: 'the startup screen is on for very long').** Cold bridge calls on
+  the serial startup path: threads ~1 s, capabilities 1.4-5.7 s (AI engine probe), Email home 2.3-2.6 s.
+  Worker startup-speed (Cursor, task_949704972739) dispatched 2026-12-04: step times in Diagnostics, a
+  cached engine list, concurrent startup calls. Then: review, beta, an approved bridge restart, his G2 check.
 - [ ] **Even platform: Widgets, notifications and unused SDK calls (2026-12-04; Eugene asked whether Even's
   docs hub.evenrealities.com/docs/build/ and /docs/learn/claude-code hold anything useful).** Source: the
   public MIT repo even-realities/everything-evenhub (its Claude Code plugin is Markdown skills only).
@@ -76,8 +80,9 @@ Completed/superseded release notes: [history](docs/todo-history.md).
     tap cannot open the app, per Even's docs); bind by recipient id and turn notifyWithoutSn off; Beeper
     notices; the card's empty line; why this coordinator session's turn end showed idle without
     finishedAt.
-  - Fixes: RELEASED in beta 1.0.172 (worker glasses-status-fixes, Codex; 1bce751 + 65e012f). Open: Eugene's
-    G2 check (status line, 30 s pacing in the case / off the head, hold after leaving the app).
+  - Fixes: RELEASED in beta 1.0.172 (worker glasses-status-fixes, Codex; 1bce751 + 65e012f). Status line
+    CONFIRMED on his phone 2026-12-04 ('Glasses: connected · 59%'); 'in case' / 'not worn' not tested; the
+    30 s pacing and the hold reset have nothing visible to check (he reports lag or a stuck hold if seen).
   NOT done: no install on Eugene's phone.
 - [x] **Antigravity AI Chat (2026-12-03).** Beta 1.0.169, bridge part live. Eugene (2026-12-03): "I tested anti
   gravity and tested the calendar fetch it works".

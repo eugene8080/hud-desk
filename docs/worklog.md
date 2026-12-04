@@ -16,6 +16,21 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC 1.0.172 status line CONFIRMED on Eugene's phone (beta 1.0.173, which contains 1.0.172): Settings shows 'Glasses:
+connected · 59%' under the connection status. NOT tested: 'in case' (he has no case with him) and 'not worn'; the
+30 s pacing and the hold reset have nothing visible to check, he reports lag after putting the glasses back on or
+a stuck voice hold if he sees one.
+Slow cold start (Eugene: 'the startup screen is on for very long'). Measured from the PC through the tailnet origin
+(scratchpad scripts, token never printed): cold GET /api/threads 0.9-1.0 s, /api/capabilities 1.4-5.7 s,
+/api/ai/engines 3.5 s, /api/mail/threads 2.3-2.6 s (bridge log); warm 12-60 ms. Short caches (Orca snapshot 3 s,
+Ollama catalog 10 s, the engine list recomputed per call) make each start after a pause cold. The app waits
+serially: health, threads, capabilities, then the start module's home; capabilities awaits its probes one after
+another (imaging, AI engines incl. credentials, proxy route, Antigravity models, Ollama; Orca; chat features;
+reader proxy). Dispatched worker startup-speed (Cursor, task_949704972739): step times in the startup diag line,
+capabilities concurrent with a cached engine list (stale-while-revalidate, warmed at bridge start), app requests
+capabilities alongside threads and skips threads when the start module is not Coding, tests. NOT done: no code
+change here; the bridge part will need an approved restart.
+
 2026-12-04 UTC HUD Desk Personal TURNED OFF (Eugene: 'remove the popup, can i remove HUD Desk Personal from my even app
 too?'). Done: bridge/config.local.json widget.enabled and widget.notifyWithoutSn set to false (backup in the
 coordinator's scratchpad); /api/widget, /api/widget/key and /api/notify answer 404 and the phone page drops the
