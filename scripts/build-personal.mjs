@@ -55,10 +55,15 @@ export function personalManifest(template, origin) {
 }
 
 // app.json of the personal package: the store app's, with its own id and name, same version and SDK floor.
+// min_app_version is pinned to 2.5.0 (coordinator, 2026-12-04): Even's widgets skill says Widgets need Even App
+// 2.5.0+, and the CLI stamps only the SDK's floor (2.2.10) even with a Widget. A stricter app.json value is kept
+// at pack time ('a stricter value in app.json is kept'), so an older Even app is refused at install, not left
+// with a Dashboard card that never loads.
 // The network whitelist stays as the store app's ([]): evenhub-cli 0.3.1 packs a Widget without it (checked
 // 2026-12-04), and the phone page gets its bridge address from the pairing code as the store app does.
+export const PERSONAL_MIN_APP_VERSION = '2.5.0';
 export function personalAppJson(app) {
-  return { ...structuredClone(app), package_id: PERSONAL_PACKAGE_ID, name: PERSONAL_NAME };
+  return { ...structuredClone(app), package_id: PERSONAL_PACKAGE_ID, name: PERSONAL_NAME, min_app_version: PERSONAL_MIN_APP_VERSION };
 }
 
 function run(args, { cwd, capture = false, env = process.env } = {}) {

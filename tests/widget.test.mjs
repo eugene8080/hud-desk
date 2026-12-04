@@ -14,7 +14,7 @@ import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { createBridge } from '../bridge/server.mjs';
 import { DISPLAY_FIELDS, WIDGET_LIMITS, WIDGET_STORAGE_KEY, WIDGET_ZONE_KEY, displayStrings, eventWhen, fitBytes, fitUnits,
   readWidgetConfig, snHash } from '../bridge/widget.mjs';
-import { PERSONAL_NAME, PERSONAL_PACKAGE_ID, personalAppJson, personalManifest, personalOrigin } from '../scripts/build-personal.mjs';
+import { PERSONAL_MIN_APP_VERSION, PERSONAL_NAME, PERSONAL_PACKAGE_ID, personalAppJson, personalManifest, personalOrigin } from '../scripts/build-personal.mjs';
 
 const HOST = 'bridge.example.test';
 const ORIGIN = 'https://bridge.example.test:8443';
@@ -421,9 +421,13 @@ test('personal pack: both endpoint pairs equal, notify present, only the given o
   assert.match(PERSONAL_PACKAGE_ID, /^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)+$/, 'lowercase, no hyphens');
   assert.notEqual(PERSONAL_PACKAGE_ID, app.package_id);
   assert.equal(personal.name, PERSONAL_NAME);
-  for (const field of ['version', 'min_app_version', 'min_sdk_version', 'entrypoint', 'permissions', 'supported_languages', 'edition']) {
+  for (const field of ['version', 'min_sdk_version', 'entrypoint', 'permissions', 'supported_languages', 'edition']) {
     assert.deepEqual(personal[field], app[field], field);
   }
+  // Widgets need Even App 2.5.0+: the personal package pins it; the store package keeps its own floor.
+  assert.equal(personal.min_app_version, PERSONAL_MIN_APP_VERSION);
+  assert.equal(PERSONAL_MIN_APP_VERSION, '2.5.0');
+  assert.notEqual(app.min_app_version, PERSONAL_MIN_APP_VERSION, 'the store package is not raised');
   assert.equal(app.package_id, 'com.eugene8080.orcaglass', 'the store package keeps its id');
 
   // The origin: the environment first, then .local/personal.json; https with no path; a clear message otherwise.

@@ -85,13 +85,14 @@ facts) and update this section in the same commit.
 
 Updated 2026-12-04 UTC from the newest worklog entries:
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
-  1.0.172. When Even Hub
+  1.0.173. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
   npm run bridge:restart or Eugene's desktop shortcut (each restart still needs his approval).
-- Worker personal-widget (Claude, 2026-12-04): 'HUD Desk Personal', a private second Even Hub app with a
-  Widget and notifications served by the bridge (TODOS.md 'Even platform'). 1.0.172 (glasses status,
+- HUD Desk Personal (merged 2026-12-04, beta 1.0.173; docs/personal-build.md): a private second Even Hub app
+  (com.eugene8080.huddeskpersonal) with a Widget and notifications served by the bridge (TODOS.md 'Even
+  platform'). Bridge part off until widget.enabled and a restart (Eugene's approval). 1.0.172 (glasses status,
   missed-release reset, page-rejection reasons) waits on Eugene's G2 check. Website hero readable (published 2026-12-03). Website counts visits with GoatCounter
   (account quietsignalapp, Eugene's; docs/website.md 'Visit counter') since 2026-12-03. Orca lists only main for this repo.
   1.0.169's bridge part (Antigravity engine) is live (restarted 2026-12-03). Gemini CLI is dead

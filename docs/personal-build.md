@@ -192,4 +192,6 @@ Only the installed Private build on Eugene's phone and G2 can confirm:
 5. Notification delivery: the permission prompt, a "needs your input" notice on the glasses, the acknowledgement
    in the next POST, no notice while a Plugin runs.
 6. `min_app_version`: evenhub-cli 0.3.1 stamped 2.2.10 (the SDK floor) on the package with a Widget. Even's docs
-   say Widgets need Even App 2.5.0 or later; Eugene's phone has 2.5.0.
+   say Widgets need Even App 2.5.0 or later; Eugene's phone has 2.5.0. Since 2026-12-04 the personal app.json pins
+   2.5.0 (scripts/build-personal.mjs PERSONAL_MIN_APP_VERSION; the CLI keeps a stricter value); check that the
+   pack's --json shows 2.5.0.

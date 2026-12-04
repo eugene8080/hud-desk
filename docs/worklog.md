@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC beta 1.0.173: worker personal-widget merged (3d538c3; 10c5c5c, Claude). Review: sound (constant-time
+key, SN kept only as a hash, bounded queue with expiry, no key/SN/title in logs, private-host gate, store build
+without widget/; the Reader page-key store moved to bridge/secrets.mjs createKeyFile unchanged). One coordinator
+change: the personal app.json pins min_app_version 2.5.0 (scripts/build-personal.mjs PERSONAL_MIN_APP_VERSION;
+Widgets need Even App 2.5.0+, the CLI stamps only 2.2.10); test and docs/personal-build.md follow. evenhub-cli 0.3.1
+installed on main (npm --prefix app install; Eugene approved the download). App change for store users: none
+visible (the key step runs only when the bridge reports capabilities.widget). Bridge part not live: needs
+widget.enabled in Eugene's config.local.json and a restart (his approval).
+
 2026-12-04 UTC HUD Desk Personal BUILT on branch eugene8080/personal-widget (worker task task_a09fbf99ca98, Claude;
 Eugene chose the personal route and approved evenhub-cli 0.3.1 and the private app). Not merged. Docs:
 docs/personal-build.md. Bridge: `widget.enabled` in bridge/config.json, false by default (off: /api/widget,

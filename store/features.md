@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-04. Current beta: **1.0.172**. Public: **1.0.171** (published 2026-12-04).
+Updated: 2026-12-04. Current beta: **1.0.173**. Public: **1.0.171** (published 2026-12-04).
 
 Open this file when you update a release in Even Hub:
 
@@ -372,6 +372,10 @@ Rule for every agent: each beta release updates this file in the release commit:
   controls keep their 1 s updates); leaving the glasses app or hiding the phone page clears a hold whose
   release was lost (a recording in progress is discarded, nothing is sent); Diagnostics keeps the SDK's
   reason when the glasses reject a page.
+  1.0.173: no visible change in this package. When the paired bridge has `widget.enabled` on
+  (docs/personal-build.md), the phone page stores the bridge's read-only widget key and the phone's time
+  zone in the Even app's storage for HUD Desk Personal's Dashboard Widget; with it off (the default) the
+  app makes no widget call. evenhub-cli 0.3.1 packs this package byte-identical to 0.2.0.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -533,5 +537,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.172: Settings shows your glasses' connection and battery. While the glasses are in the case, disconnected or off your head, live updates on them slow down to save power. A hold interrupted by leaving the app no longer blocks the next one. Diagnostics explains why the glasses rejected a page.
+1.0.173: No visible change. Groundwork for an optional Dashboard Widget and glasses notifications served by your own bridge, for a copy of HUD Desk you build yourself (off unless the bridge turns it on).
 <!-- whatsnew:end -->
