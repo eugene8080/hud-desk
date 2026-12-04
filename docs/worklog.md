@@ -16,6 +16,13 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC two Bloomberg pages via the bookmark (Eugene sent both with the Android Chrome bookmark to show they differ): the Evening Briefing Americas
+newsletter page (7,072 characters) and the data-center story at the address he had shared (6,512 characters,
+filling the failed document); different articles, and the shared address did hold the data-center story, named in
+the Reader by its SEO title, which reads close to the newsletter's headline. The newsletter text repeats its intro
+sentences three times (hidden duplicate blocks kept by the capture). Added to worker capture-ready: drop duplicated
+blocks; the visible-headline title also on the bookmark path.
+
 2026-12-04 UTC Bloomberg page headlines (Eugene: 'it's not the same one retitled they are two completely different articles'; the Xi article
 was fine). The coordinator read the link's page again (dedicated profile): the visible <h1> is the article he shared
 ('Billions in Data Center Deals Grind to Halt After Chip Curbs'; og:title and twitter:title the same words), while
