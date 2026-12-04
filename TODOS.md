@@ -8,6 +8,8 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
+- [ ] **Extra dimming (Eugene, 2026-12-04).** 'App brightness' renamed 'Extra dimming' with the scale flipped
+  (Off, 1..14); worker extra-dimming (Codex, task_60e860f0422c) dispatched. Then: review, beta, his check.
 - [ ] **Bridge update notice for self-hosters (Eugene, 2026-12-04: 'yes dispatch it').** Worker bridge-update
   (Codex, task_8f0092a0490f; be2f57e + 7a85046, merged 2026-12-04, beta 1.0.175): bridge/version.mjs BRIDGE_VERSION 1.0.175 in
   capabilities, a phone Settings notice for an older bridge, `npm run bridge:update`, docs, the beta release

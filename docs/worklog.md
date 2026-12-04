@@ -16,6 +16,12 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC worker extra-dimming dispatched (Eugene: 'dispatch as described'). Codex, task_60e860f0422c: 'App brightness' becomes 'Extra
+dimming' on the glasses and the phone; display scale flipped (Off = today's 15, then 1..14, 14 = today's 1; the
+stored reader-ink value unchanged); phone row last in Glasses display with the note that the glasses' own
+brightness is set in the Even app; glasses item stays after Background. Told Eugene HUD Desk cannot add to the
+Even app's own brightness menu. Website, gallery and design lab left alone (his approval needed).
+
 2026-12-04 UTC G2 TIMINGS CONFIRMED on Eugene's phone and G2 (his Settings > Diagnostics screenshot, beta 1.0.178, bridge
 1.0.177): startup 'OK 834ms', 'h32 t0 c31 d789' (bridge check 32 ms, Coding list skipped for a non-Coding start,
 capabilities 31 ms, first screen drawn 789 ms); 'Email open 470ms', 'bridge 28ms (1x) · glasses 441ms' (one read,
