@@ -1,0 +1,153 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { BROWSER_PENDING } from '../extension/lib/send-core.js';
+import { allowedBrowserUrl, browserSites } from '../extension/lib/browser-sites.js';
+import { ARTICLE_HTML, noEngines, PRIVATE_HOST, serve, tempDir, until } from './reader-helpers.mjs';
+
+const ROUTE = '/api/reader/browser-jobs';
+const LINK = 'https://news.example.test/article?gift=example';
+const SETTINGS = '/api/reader/settings';
+
+async function fixture(t, options = {}) {
+  const dir = tempDir(t);
+  const fetched = [];
+  const h = await serve(t, { readerOptions: { dir, engines: noEngines, log: () => {},
+    checkPublic: async () => {}, archivePolls: [0], sleep: async () => {},
+    fetch: async url => {
+      fetched.push(url);
+      if (url.startsWith('https://archive.org/')) throw Object.assign(new Error('remote-failed'), { status: 404 });
+      return { bytes: Buffer.from(options.html ?? ARTICLE_HTML), contentType: 'text/html', url, status: 200 };
+    }, ...options } });
+  const setup = (await h.get(`/api/reader/bookmarklet?origin=https://${PRIVATE_HOST}:8443`)).data.setup;
+  const token = new URLSearchParams(new URL(setup).hash.slice(1)).get('key');
+  const send = (path, body) => h.call(path, { method: 'POST', body, token });
+  const browser = (action, fields) => send(ROUTE, { action, ...fields });
+  const enable = async () => {
+    await h.post(SETTINGS, { browserSites: ['example.test'] });
+    await browser('poll');
+  };
+  const item = async id => (await h.get('/api/reader/list')).data.items.find(item => item.id === id);
+  const claim = async () => {
+    const [jobId] = (await browser('poll')).data.pending;
+    return (await browser('claim', { jobId })).data.job;
+  };
+  return { ...h, dir, token, fetched, send, browser, enable, item, claim };
+}
+
+test('domain settings are validated, normalized, private and persisted', async t => {
+  const h = await fixture(t);
+  assert.deepEqual((await h.get(SETTINGS)).data.browserSites, []);
+  assert.equal((await h.send(SETTINGS, { browserSites: ['example.test'] })).status, 401);
+  for (const entry of ['https://example.test', '*.example.test', 'user@example.test', '127.0.0.1', 'localhost', 'box.local']) {
+    assert.equal((await h.post(SETTINGS, { browserSites: [entry] })).status, 400, entry);
+  }
+  const saved = await h.post(SETTINGS, { browserSites: [' Example.TEST. ', 'example.test', 'bücher.example'] });
+  assert.deepEqual(saved.data.browserSites, ['example.test', 'xn--bcher-kva.example']);
+  assert.deepEqual(JSON.parse(await readFile(join(h.dir, 'settings.json'), 'utf8')).browserSites, saved.data.browserSites);
+  assert.deepEqual((await h.browser('sites')).data.sites, saved.data.browserSites);
+  assert.deepEqual(browserSites([]), []);
+  for (const url of ['http://example.test', 'https://example.test:444', 'https://a.example.test.evil.test', 'https://evil-example.test']) {
+    assert.equal(allowedBrowserUrl(url, saved.data.browserSites), false, url);
+  }
+  assert.deepEqual((await h.post(SETTINGS, { browserSites: [] })).data.browserSites, []);
+});
+
+test('fresh polls route matching shares and phone links, with a single claim and no library access', async t => {
+  const h = await fixture(t);
+  assert.equal((await h.post(ROUTE, { action: 'poll' })).status, 401);
+  assert.equal((await h.post('/api/reader/page', { jobId: 'any' })).status, 401);
+  assert.equal((await h.call('/api/reader/list', { token: h.token })).status, 401);
+  assert.equal((await h.call('/api/reader/search?q=article', { token: h.token })).status, 401);
+  await h.enable();
+  const first = (await h.send('/api/reader/link', { url: LINK, wait: true })).data;
+  assert.deepEqual([first.status, first.reason], ['pending', BROWSER_PENDING]);
+  assert.deepEqual(h.fetched, []);
+  const [jobId] = (await h.browser('poll')).data.pending;
+  const competing = await Promise.all([h.browser('claim', { jobId }), h.browser('claim', { jobId })]);
+  assert.deepEqual(competing.map(reply => reply.status).sort(), [200, 409]);
+  const { job } = competing.find(reply => reply.status === 200).data;
+  assert.equal(job.url, LINK);
+  assert.deepEqual((await h.browser('poll')).data.pending, []);
+  const capture = { jobId, claim: job.claim, url: 'https://www.example.test/landing', html: ARTICLE_HTML };
+  assert.equal((await h.send('/api/reader/page', { ...capture, claim: 'other' })).status, 409);
+  assert.equal((await h.send('/api/reader/page', capture)).status, 200);
+  assert.equal((await h.send('/api/reader/page', capture)).status, 409, 'a second report cannot write another document');
+  await h.reader.idle();
+  assert.equal((await h.item(first.id)).engine, 'browser');
+  assert.deepEqual(h.fetched, []);
+  const phone = (await h.post('/api/reader/add', { url: 'https://example.test/phone' })).data;
+  const next = await h.claim();
+  assert.match(next.url, /\/phone$/);
+  const failure = { jobId: next.id, claim: next.claim, reason: 'no access' };
+  assert.equal((await h.post(ROUTE, { action: 'fail', ...failure })).status, 401);
+  assert.equal((await h.browser('fail', failure)).status, 200);
+  await h.reader.idle();
+  assert.equal((await h.item(phone.id)).engine, 'readability');
+});
+
+test('unlisted and offline links fetch directly while another link waits for Chrome', async t => {
+  let now = 0;
+  const h = await fixture(t, { now: () => now, browserFreshnessMs: 500 });
+  await h.post(SETTINGS, { browserSites: ['example.test'] });
+  await h.browser('sites');
+  await h.send('/api/reader/link', { url: `${LINK}&case=offline` });
+  await h.reader.idle();
+  await h.browser('poll');
+  const pending = (await h.send('/api/reader/link', { url: LINK })).data;
+  assert.equal(pending.reason, BROWSER_PENDING);
+  now = 501;
+  const stale = (await h.send('/api/reader/link', { url: `${LINK}&case=stale`, wait: true })).data;
+  assert.equal(stale.status, 'ready');
+  await h.browser('poll');
+  const other = (await h.send('/api/reader/link', { url: 'https://example.test.other.test/off-list', wait: true })).data;
+  assert.equal(other.status, 'ready');
+  assert.equal(h.fetched.includes(LINK), false, 'waiting tab did not hold the bridge fetch queue');
+  await h.post(SETTINGS, { browserSites: [] });
+  await h.reader.idle();
+  assert.equal((await h.item(pending.id)).engine, 'readability', 'removing a site cancels its jobs');
+});
+
+test('unclaimed and claimed jobs time out, and the fallback still marks a teaser Paywall', async t => {
+  const html = await readFile(new URL('./fixtures/reader/paywall-jsonld.html', import.meta.url), 'utf8');
+  const h = await fixture(t, { browserDeadlineMs: 1500, html });
+  await h.enable();
+  const first = (await h.send('/api/reader/link', { url: LINK })).data;
+  const claim = await h.claim();
+  const second = (await h.send('/api/reader/link', { url: `${LINK}&case=unclaimed` })).data;
+  assert.equal(second.reason, BROWSER_PENDING);
+  await until(async () => h.fetched.includes(LINK) && h.fetched.includes(`${LINK}&case=unclaimed`));
+  assert.equal((await h.send('/api/reader/page', { jobId: claim.id, claim: claim.claim, url: LINK, html: ARTICLE_HTML })).status, 409);
+  assert.deepEqual((await h.browser('poll')).data.pending, []);
+  await h.reader.idle();
+  for (const id of [first.id, second.id]) assert.equal((await h.item(id)).partial, true);
+});
+
+test('a browser teaser or an unlisted landing page falls back without saving the reported page', async t => {
+  const html = await readFile(new URL('./fixtures/reader/paywall-jsonld.html', import.meta.url), 'utf8');
+  const h = await fixture(t);
+  await h.enable();
+  for (const [url, markup, status] of [[LINK, html, 422], ['https://other.test/landing', ARTICLE_HTML, 400]]) {
+    const input = `${LINK}&case=${status}`;
+    const result = await h.send('/api/reader/link', { url: input });
+    const job = await h.claim();
+    assert.equal((await h.send('/api/reader/page', { jobId: job.id, claim: job.claim, url, html: markup })).status, status);
+    await h.reader.idle();
+    assert.equal((await h.item(result.data.id)).engine, 'readability');
+  }
+});
+
+test('rotating the setup key invalidates its claim and falls back to the bridge', async t => {
+  const h = await fixture(t);
+  await h.enable();
+  const { id } = (await h.send('/api/reader/link', { url: LINK })).data;
+  const job = await h.claim();
+  const rotated = (await h.post('/api/reader/bookmarklet', { origin: `https://${PRIVATE_HOST}:8443` })).data;
+  const token = new URLSearchParams(new URL(rotated.setup).hash.slice(1)).get('key');
+  assert.equal((await h.browser('poll')).status, 401);
+  assert.equal((await h.call(ROUTE, { method: 'POST', token,
+    body: { action: 'fail', jobId: job.id, claim: job.claim, reason: 'timeout' } })).status, 409);
+  await h.reader.idle();
+  assert.equal((await h.item(id)).engine, 'readability');
+});

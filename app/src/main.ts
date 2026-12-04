@@ -6569,6 +6569,12 @@ async function main() {
       const setup = typeof result.setup === 'string' && SETUP_ADDRESS.test(result.setup) ? result.setup : undefined;
       return { code: result.code, ...(setup && { setup }) };
     },
+    readerBrowserSites: async sites => {
+      const result = await (sites === undefined ? api.reader.settings() : api.reader.setBrowserSites(sites));
+      if (Array.isArray(result.browserSites) && result.browserSites.every(site => typeof site === 'string')) return result.browserSites;
+      if (sites !== undefined) throw new Error(tr('readerNotDone'));
+      return undefined;
+    },
     linkDocument: (item, action) => linkDocument(item, action, true),
     // Sharing (2026-12-01): the phone shares from these; Save on the PC goes through the bridge.
     readerDocument: async id => {

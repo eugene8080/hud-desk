@@ -134,6 +134,7 @@ export type PhoneDeps = {
   // Android share target and the desktop extension (absent from older bridges).
   readerPagesOffered(): boolean;
   readerBookmarklet(fresh: boolean): Promise<SendCodes>;
+  readerBrowserSites(sites?: string[]): Promise<string[] | undefined>;
   // The 'PDF conversion' setting (2026-11-30; Settings tab), kept on the bridge: null when the bridge has
   // none. value: the saved setting (null until read); options: what the bridge takes now; choices: what
   // the list shows (the options, and a saved Claude or Codex whose CLI is gone, marked unavailable).
@@ -321,7 +322,7 @@ export function createPhone(deps: PhoneDeps) {
     settingsShown: () => !byId('page-settings').hidden,
   });
   // 'Send to HUD Desk' in Settings > Reader (app/src/reader-send.ts).
-  const sendPages = createSendPages({ bookmarklet: fresh => deps.readerBookmarklet(fresh) }, id => byId(id));
+  const sendPages = createSendPages({ bookmarklet: fresh => deps.readerBookmarklet(fresh), browserSites: sites => deps.readerBrowserSites(sites) }, id => byId(id));
   const folder = createReaderFolder({
     read: () => api.reader.settings(),
     save: (path, create) => api.reader.setFolder(path, create),

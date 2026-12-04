@@ -16,6 +16,21 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC worker pc-fetch (Codex GPT-6, task_2d1967f547cf, branch eugene8080/pc-fetch) built
+Fetch through the PC's Chrome. The phone's Reader domain list is empty by default and available in nine
+languages. A matching share or Add link can queue a capture if the extension polled within three minutes.
+Extension 1.0.2 uses a 30-second alarm and an inactive tab, with a separate Chrome grant per domain and
+top-level HTTPS navigation limited to approved hosts. Each job takes one claim and has a 90-second deadline.
+The bridge uses its usual fetch and Paywall handling after expiry, missing access, a teaser, or another
+capture failure. The add-only key can list, claim and report these jobs and cannot read the library.
+Checks: tsc and app build passed. Targeted tests 131 (130 pass, 1 skip). Full npm test 1085 (1082 pass,
+3 skips, 0 failures). A concurrent run missed the Hermes timing threshold. Hermes passed 9/9 alone, and
+the full standalone rerun passed. Temporary-profile Chrome smoke passed 16/16, including the job alarm.
+Windows locked one profile from the failed smoke attempt, and the tool blocked its manual removal.
+NOT done: bridge and app version bumps, beta release and bridge restart are for the coordinator. No real
+Chrome profile, Reader library, key or config.local.json was used or changed. The live Android share and
+subscriber-site permission prompt still need checking.
+
 2026-12-04 UTC bridge RESTARTED for beta 1.0.182 (Eugene: 'yes restart the bridge. dispatch it . also help me install the extension to the dedicated
 browser which is open'). Health 200 after 3.2 s; capabilities bridgeVersion 1.0.182. Explained why the share sheet
 cannot do what the bookmark does (the share target receives a link only; Chrome's site isolation keeps another

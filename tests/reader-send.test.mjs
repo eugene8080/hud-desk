@@ -13,7 +13,8 @@ import { loadI18n } from './load-i18n.mjs';
 const { parseHTML } = createRequire(import.meta.url)('linkedom');
 const { exports: i18n } = loadI18n();
 const SEND_IDS = ['send-pages', 'send-code', 'send-copy', 'send-new', 'send-confirm', 'send-confirm-yes', 'send-confirm-no', 'send-status',
-  'send-share', 'send-share-code', 'send-share-copy', 'send-share-status', 'send-ext', 'send-ext-code', 'send-ext-copy', 'send-ext-status'];
+  'send-share', 'send-share-code', 'send-share-copy', 'send-share-status', 'send-ext', 'send-ext-code', 'send-ext-copy', 'send-ext-status',
+  'send-browser', 'send-browser-sites', 'send-browser-save', 'send-browser-status'];
 const INDEX = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
 const source = ts.transpileModule(readFileSync(new URL('../app/src/reader-send.ts', import.meta.url), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -22,13 +23,13 @@ const source = ts.transpileModule(readFileSync(new URL('../app/src/reader-send.t
 const SETUP = 'https://device.example.test:8443/share/#key=' + 'k'.repeat(32);
 const NEW_SETUP = 'https://device.example.test:8443/share/#key=' + 'n'.repeat(32);
 
-function section({ clipboard = true, fail = false, setup = true } = {}) {
+function section({ clipboard = true, fail = false, setup = true, browserSites = async () => undefined } = {}) {
   const { document } = parseHTML(INDEX);
   const copied = [], calls = [];
   const navigator = clipboard ? { clipboard: { writeText: async value => { copied.push(value); } } } : {};
   const exports = {};
   vm.runInNewContext(source, { exports, navigator, document, require: name => (name === './i18n' ? i18n : null) });
-  const deps = { bookmarklet: async fresh => {
+  const deps = { browserSites, bookmarklet: async fresh => {
     calls.push(fresh);
     if (fail) throw new Error('bad origin');
     const code = fresh ? 'javascript:(function(){})("new")' : 'javascript:(function(){})("first")';
@@ -41,6 +42,42 @@ function section({ clipboard = true, fail = false, setup = true } = {}) {
   return { send, document, el, click, copied, calls };
 }
 const settle = async () => { for (let i = 0; i < 4; i++) await new Promise(resolve => setImmediate(resolve)); };
+
+test('phone edits the bridge domain list, keeps a rejected draft and can clear the list', async () => {
+  let sites = ['example.test'];
+  const writes = [];
+  const s = section({ browserSites: async next => {
+    if (next) {
+      writes.push([...next]);
+      if (next.includes('https://example.test')) throw new Error('invalid browser domains');
+      sites = Array.from(next, site => site.toLowerCase());
+    }
+    return sites;
+  } });
+  s.send.show(true);
+  await settle();
+  const field = s.el('send-browser-sites');
+  assert.equal(s.el('send-browser').hidden, false);
+  assert.equal(field.value, 'example.test');
+  field.value = '  Example.ORG\n\n news.example.test ';
+  s.click('send-browser-save');
+  assert.equal(s.el('send-browser-save').disabled, true);
+  await settle();
+  assert.deepEqual(writes[0], ['Example.ORG', 'news.example.test']);
+  assert.equal(field.value, 'example.org\nnews.example.test');
+  assert.equal(s.el('send-browser-status').textContent, i18n.t('readerBrowserSaved'));
+  field.value = 'https://example.test';
+  s.click('send-browser-save');
+  await settle();
+  assert.equal(field.value, 'https://example.test');
+  assert.equal(s.el('send-browser-status').textContent, i18n.t('readerBrowserInvalid'));
+  field.value = '';
+  s.click('send-browser-save');
+  await settle();
+  assert.deepEqual(writes.at(-1), []);
+  s.send.reset();
+  assert.equal(s.el('send-browser').hidden, true);
+});
 
 test('the Reader card has the section, its three steps and every string in the dictionary', () => {
   const { document, el } = section();

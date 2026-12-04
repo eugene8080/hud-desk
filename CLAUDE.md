@@ -87,6 +87,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-04 UTC from the newest worklog entries:
+- Fetch through the PC's Chrome (worker pc-fetch, Codex, branch eugene8080/pc-fetch): the phone's Reader domain
+  list opts shared and pasted links into a Chrome capture, with bridge fallback after a failure or deadline.
+  Extension 1.0.2 needs Reload and a permission grant per domain. Awaiting merge, release, bridge restart
+  and an Android share checked in the logged-in desktop profile (TODOS.md).
 - Paywalled links (worker paywall-share, Claude, branch eugene8080/paywall-share, not merged): teaser detection from
   schema.org isAccessibleForFree/wordCount (Bloomberg: isAccessibleForFree false + hasPart '.paywall' missing), archive
   first then a partial '[Web|Paywall]' document, POST /api/reader/link wait:true answers ready/partial/failed/pending

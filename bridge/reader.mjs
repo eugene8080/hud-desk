@@ -20,7 +20,9 @@ import { ACCEPTED, availableReaderRoot, defaultReaderFolder, inside, kindOf, MAX
 import { FolderError, validateReaderFolder } from './reader-folder-settings.mjs';
 import { bookmarkletCode, bookmarkletOrigin, createPageKey, MAX_PAGE_HTML_BYTES } from './reader-page.mjs';
 // The setup code of the Android share target and the desktop extension (2026-12-04): one shared browser module.
-import { setupAddress } from '../extension/lib/send-core.js';
+import { BROWSER_PENDING, setupAddress } from '../extension/lib/send-core.js';
+import { allowedBrowserUrl, browserSites } from '../extension/lib/browser-sites.js';
+import { createBrowserJobs } from './reader-browser.mjs';
 import { MAX_RESULTS, matchesWords, pageOf, readSearch, resultCache, snippetOf } from './search.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -53,7 +55,7 @@ const CONVERT_ENGINES = new Set(['text', 'marker', 'claude', 'codex']);
 //   codex   Codex through the PC's login (pictures of the pages go to OpenAI; counts against that plan)
 export const PDF_SETTINGS = Object.freeze(['local', 'text', 'ask', 'claude', 'codex']);
 const CLOUD = new Set(['claude', 'codex']);
-const DEFAULT_PREFS = Object.freeze({ pdfEngine: 'local', pdfEngineSince: 0 });
+const DEFAULT_PREFS = Object.freeze({ pdfEngine: 'local', pdfEngineSince: 0, browserSites: Object.freeze([]) });
 // The reason a 'claude' or 'codex' setting leaves a new PDF waiting: that CLI is not on the PC now.
 const UNAVAILABLE = { claude: 'Claude Code is not available', codex: 'Codex is not available' };
 // What a link may answer with: a page, a PDF, plain text or Markdown (octet-stream for PDFs
@@ -163,13 +165,13 @@ const toItem = (r, versions = 1) => ({
   ...(isPartial(r) ? { partial: true } : {}),
 });
 
-// settings.json in the library: { version: 1, pdfEngine, pdfEngineSince, folder? }. pdfEngineSince
+// settings.json in the library: { version: 1, pdfEngine, pdfEngineSince, folder?, browserSites? }. pdfEngineSince
 // is when the setting last changed (ms): a 'claude' or 'codex' setting applies only to documents added
 // from then on. Anything unreadable or of another shape gives the default.
 function readPrefs(value) {
   const pdfEngine = PDF_SETTINGS.includes(value?.pdfEngine) ? value.pdfEngine : DEFAULT_PREFS.pdfEngine;
   const since = Number.isSafeInteger(value?.pdfEngineSince) && value.pdfEngineSince >= 0 ? value.pdfEngineSince : 0;
-  return { pdfEngine, pdfEngineSince: pdfEngine === value?.pdfEngine ? since : 0,
+  return { pdfEngine, pdfEngineSince: pdfEngine === value?.pdfEngine ? since : 0, browserSites: browserSites(value?.browserSites) ?? [],
     ...(typeof value?.folder === 'string' && isAbsolute(value.folder) && { folder: value.folder }) };
 }
 
@@ -251,6 +253,8 @@ export function createReader(input, options = {}) {
   let loaded = null;
   // The 'PDF conversion' setting, read from settings.json by load() (survives a bridge restart).
   let prefs = { ...DEFAULT_PREFS };
+  const browser = createBrowserJobs({ sites: () => prefs.browserSites, now,
+    freshnessMs: options.browserFreshnessMs, deadlineMs: options.browserDeadlineMs });
   const updateSettings = serial();
   const validateFolder = (path, create) => validateReaderFolder(path, { repo: ROOT, create });
   const configuredSource = options.folder !== undefined || settings.folder !== null ? 'config' : 'default';
@@ -775,6 +779,16 @@ export function createReader(input, options = {}) {
     });
   }
 
+  function scheduleIncomingLink(record) {
+    if (!browser.eligible(record.url)) return scheduleLink(record);
+    const result = browser.enqueue(record);
+    // Only the eventual bridge fetch takes the light lane. A tab waiting on Chrome mustn't hold up other links.
+    return scheduleLink(record, { lane: job => job(), work: async () => {
+      const page = await result;
+      return page ?? light(() => closed ? { deferred: true } : fetchLink(record));
+    } });
+  }
+
   // engine null = the default order; bytes given = already read; before as for scheduleLink. Resolves
   // once the job is queued (not when it ends), so a job may call it for a follow-up job on its lane.
   // record.running (2026-11-30): the engine of the queued or running job (the list's convertingWith;
@@ -870,25 +884,32 @@ export function createReader(input, options = {}) {
       try { await checkPublic(url.href); } catch { throw bad('address refused: public https sites only'); }
     }
     const href = stripHash(url.href);
+    let browserAllowed = publicOnly;
+    if (!publicOnly && browser.eligible(href)) {
+      try { await checkPublic(href); browserAllowed = true; } catch { /* use the usual bridge fetch */ }
+    }
     const existing = newestOf(records.filter(record => record.source === 'link' && record.url === href));
     if (existing) {
-      if (!jobs.has(existing.id) && (existing.removed || existing.status === 'failed')) {
+      if (!jobs.has(existing.id) && !starting.has(existing.id) && (existing.removed || existing.status === 'failed')) {
         // Added again: back at the top, fetched again.
         Object.assign(existing, { addedAt: now(), opened: false, position: 0, length: 0, engine: null, kind: 'article' });
         delete existing.removed;
         delete existing.error;
         delete existing.partial;
-        await dropFiles(existing);
-        delete existing.stored;
-        delete existing.pdfId;
-        scheduleLink(existing);
-        save();
+        starting.add(existing.id);
+        try {
+          await dropFiles(existing);
+          delete existing.stored;
+          delete existing.pdfId;
+          if (browserAllowed) scheduleIncomingLink(existing); else scheduleLink(existing);
+          save();
+        } finally { starting.delete(existing.id); }
       }
       return { ok: true, id: existing.id, title: existing.title, existing: true };
     }
     const named = single(String(title ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ')).slice(0, 200);
     const record = newRecord({ source: 'link', kind: 'article', url: href, title: named || hostOf(href) || 'Link', status: 'converting' });
-    scheduleLink(record);
+    if (browserAllowed) scheduleIncomingLink(record); else scheduleLink(record);
     save();
     log(`add link id=${record.id}`);
     return { ok: true, id: record.id, title: record.title };
@@ -899,6 +920,7 @@ export function createReader(input, options = {}) {
   // teaser kept), 'failed' (no text), 'pending' (still fetching or converting). reason: the bridge's short reason.
   function linkState(record) {
     if (!record || record.removed) return { status: 'failed', reason: 'not found' };
+    if (browser.pending(record.id)) return { status: 'pending', reason: BROWSER_PENDING };
     if (jobs.has(record.id) || starting.has(record.id) || record.status === 'converting') return { status: 'pending' };
     if (isPartial(record)) return { status: 'partial', reason: record.error || PAYWALLED };
     if (record.status === 'failed') return { status: 'failed', reason: record.error || 'conversion failed' };
@@ -918,9 +940,9 @@ export function createReader(input, options = {}) {
 
   // POST /api/reader/link (2026-12-04; bridge/server.mjs, behind the add-only key): { url, title?, wait? }.
   // -> { ok, id, title, existing?, status, reason? }: about this one document only (no text; the add-only key
-  // reads nothing else). wait: true (the share page and the extension, 2026-12-04) holds the answer until the
-  // link's own fetch ends or LINK_WAIT_MS pass, so the sender learns 'partial' (a paywall: send the page you can
-  // see) or 'failed' while the share is still on screen; without it the answer comes at once ('pending').
+  // cannot read the library). A browser job reports pending immediately. For other links, wait: true holds
+  // the answer until the fetch ends or LINK_WAIT_MS passes, so the sender sees a failure or teaser while the
+  // share is still on screen.
   // { check: true } without a url is the extension's key check: it adds nothing and answers { ok, check } (an
   // empty body still answers 400 'url', as older extension copies expect).
   async function addLink(input) {
@@ -930,7 +952,7 @@ export function createReader(input, options = {}) {
     if (input.title !== undefined && input.title !== null && typeof input.title !== 'string') throw bad('bad title');
     if (input.wait !== undefined && typeof input.wait !== 'boolean') throw bad('bad wait');
     const added = await linkIn(input.url, { title: input.title ?? '', publicOnly: true });
-    if (input.wait === true) await settle(added.id, options.linkWaitMs ?? LINK_WAIT_MS);
+    if (input.wait === true && !browser.pending(added.id)) await settle(added.id, options.linkWaitMs ?? LINK_WAIT_MS);
     const record = byId.get(added.id);
     return { ...added, title: record?.title ?? added.title, ...linkState(record) };
   }
@@ -941,8 +963,7 @@ export function createReader(input, options = {}) {
   // a link to the ORIGINAL article (refetch then tries the site and the Wayback), the snapshot's
   // address kept as archiveUrl; an original that is not https keeps the snapshot as the link. The
   // text replaces a matching document's (a failed gift link gets its article), else a new document.
-  async function addPage(input) {
-    await load();
+  async function readPage(input) {
     if (!input || typeof input !== 'object') throw bad('bad request');
     let page;
     try { page = new URL(String(input.url ?? '').trim()); } catch { throw bad('not a URL'); }
@@ -955,6 +976,56 @@ export function createReader(input, options = {}) {
     const found = await runInWorker('page', { html: input.html, url: pageUrl }, { timeoutMs: 60_000 }).catch(() => null);
     // A page sent on purpose may be short, but not a menu or a cookie notice alone.
     if (!found?.markdown || !(found.length >= MIN_PAGE_TEXT)) throw new ReaderError('no article text on the page', 422);
+    return { pageUrl, found, started };
+  }
+
+  function claimedBrowserJob(input) {
+    const job = browser.claimed(input?.jobId, input?.claim);
+    if (!job) throw new ReaderError('browser job unavailable', 409);
+    return job;
+  }
+
+  async function browserRequest(input) {
+    await load();
+    switch (input?.action) {
+      case 'sites': return { ok: true, sites: prefs.browserSites };
+      case 'poll': return { ok: true, sites: prefs.browserSites, pending: browser.poll() };
+      case 'claim': {
+        const job = typeof input.jobId === 'string' ? browser.claim(input.jobId) : null;
+        if (!job) throw new ReaderError('browser job unavailable', 409);
+        return { ok: true, job, sites: prefs.browserSites };
+      }
+      case 'fail': {
+        const job = claimedBrowserJob(input);
+        if (!['no access', 'refused', 'timeout', 'capture failed', 'login or challenge'].includes(input.reason)) throw bad('bad browser failure');
+        browser.finish(job);
+        log(`browser job id=${job.recordId} (${input.reason})`);
+        return { ok: true };
+      }
+      default: throw bad('bad browser action');
+    }
+  }
+
+  async function addBrowserPage(input) {
+    const job = claimedBrowserJob(input);
+    try {
+      if (!allowedBrowserUrl(input.url, prefs.browserSites)) throw bad('browser page not allowed');
+      const { pageUrl, found } = await readPage(input);
+      if (teaserOf(found)) throw new ReaderError('browser page is a teaser', 422);
+      claimedBrowserJob(input); // Parsing ran in a worker. Expiry or a settings edit may have won the race.
+      if (!allowedBrowserUrl(pageUrl, prefs.browserSites)) throw bad('browser page not allowed');
+      browser.finish(job, { markdown: found.markdown, engine: 'browser', title: found.title, kind: 'article', landed: pageUrl });
+    } catch (error) {
+      browser.finish(job);
+      throw error;
+    }
+    return { ok: true };
+  }
+
+  async function addPage(input) {
+    await load();
+    if (Object.hasOwn(input ?? {}, 'jobId')) return addBrowserPage(input);
+    const { pageUrl, found, started } = await readPage(input);
     const original = found.original && /^https:/i.test(found.original) ? stripHash(found.original) : null;
     const url = original ?? pageUrl;
     const archiveUrl = found.archive ? pageUrl : null;
@@ -1214,7 +1285,7 @@ export function createReader(input, options = {}) {
       cloudProxy(), availableReaderRoot(path), suggestions ??= readerFolderSuggestions(options.folderContext),
     ]);
     if (path !== folderRoot || source !== (prefs.folder ? 'phone' : configuredSource)) return settingsAnswer();
-    return { ok: true, pdfEngine: prefs.pdfEngine, options: pdfOptions(), cloudProxy: proxy, accepted: ACCEPTED,
+    return { ok: true, pdfEngine: prefs.pdfEngine, options: pdfOptions(), cloudProxy: proxy, accepted: ACCEPTED, browserSites: prefs.browserSites,
       folder: { path, exists, watching: exists && !!watcher, fileCount: exists ? folderCount : 0, source, suggestions: paths } };
   }
 
@@ -1222,8 +1293,13 @@ export function createReader(input, options = {}) {
     await load();
     const changingFolder = Object.hasOwn(body ?? {}, 'folder');
     const changingPdf = Object.hasOwn(body ?? {}, 'pdfEngine');
-    if (!changingFolder && !changingPdf) throw bad('unknown setting');
+    const changingBrowser = Object.hasOwn(body ?? {}, 'browserSites');
+    if (!changingFolder && !changingPdf && !changingBrowser) throw bad('unknown setting');
     const next = { ...prefs };
+    if (changingBrowser) {
+      next.browserSites = browserSites(body.browserSites);
+      if (!next.browserSites) throw bad('invalid browser domains');
+    }
     if (changingPdf) {
       const choice = body.pdfEngine;
       if (!PDF_SETTINGS.includes(choice)) throw bad('unknown setting');
@@ -1238,7 +1314,8 @@ export function createReader(input, options = {}) {
         throw error;
       }
     }
-    if (next.folder === prefs.folder && next.pdfEngine === prefs.pdfEngine) return settingsAnswer();
+    if (next.folder === prefs.folder && next.pdfEngine === prefs.pdfEngine &&
+        JSON.stringify(next.browserSites) === JSON.stringify(prefs.browserSites)) return settingsAnswer();
     const switchFolder = changingFolder && next.folder !== folderRoot;
     // Save legacy source bindings before persisting the first phone override.
     try {
@@ -1259,6 +1336,7 @@ export function createReader(input, options = {}) {
     }
     if (next.pdfEngine !== prefs.pdfEngine) log(`setting pdfEngine=${next.pdfEngine}`);
     prefs = next;
+    if (changingBrowser) browser.prune();
     if (changingFolder) log('setting folder changed from phone');
     if (switchFolder || (changingFolder && !scanTimer)) {
       await startFolder();
@@ -1453,6 +1531,7 @@ export function createReader(input, options = {}) {
       const origin = bookmarkletOrigin(body?.origin, allowedHost);
       if (!origin) throw bad('bad origin');
       const key = await pageKey.replace();
+      browser.reset();
       log('page key replaced');
       return { ok: true, origin, code: bookmarkletCode({ origin, key, lang: q.get('lang') }), setup: setupAddress(origin, key) };
     },
@@ -1511,6 +1590,7 @@ export function createReader(input, options = {}) {
     addPage,
     // POST /api/reader/link (2026-12-04): a link from the Android share target or the desktop extension.
     addLink,
+    browserRequest,
     // PDFs from Chat and Email attachments (bridge/server.mjs wires the two routes).
     addFile,
     // Send to a chat (2026-12-02): a document's link or file (bridge/server.mjs POST /api/chat/share).
@@ -1550,6 +1630,7 @@ export function createReader(input, options = {}) {
     folder: () => folderRoot,
     async close() {
       closed = true;
+      browser.reset();
       stopFolder();
       await scanning;
       await flush();

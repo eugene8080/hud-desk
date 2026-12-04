@@ -290,6 +290,9 @@ test('the share page: the link from the payload to POST /api/reader/link with th
   assert.deepEqual([nothing.state, nothing.text('note')], ['fetch-failed', `${en.fetchFailed} site refused the fetch, no archive copy\n${en.sendPage}`]);
   const pending = await share(query, { answer: json(200, { ok: true, id, title: 'The harbour reopens', status: 'pending' }) });
   assert.deepEqual([pending.state, pending.text('heading'), pending.text('note')], ['pending', en.added, en.stillFetching]);
+  const browser = await share(query, { answer: json(200, { ok: true, id, title: 'The harbour reopens', status: 'pending',
+    reason: "fetching through your PC's Chrome" }) });
+  assert.deepEqual([browser.state, browser.text('heading'), browser.text('note')], ['pending', en.added, en.browserPending]);
   const zh = await share(query, { languages: ['zh-TW'], answer: json(200, { ok: true, id, title: 'T', status: 'partial', reason: 'paywalled, no archive copy' }) });
   assert.equal(zh.text('note'), `${textFor('zh-Hant').partial} ${textFor('zh-Hant').sendPage}`);
   const offline = await share(query, { answer: () => { throw new TypeError('Failed to fetch'); } });

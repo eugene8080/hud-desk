@@ -571,7 +571,8 @@ async function handle(req, res, token, routes, capabilities, mail, chat, private
   }
   // 'Send to HUD Desk' (2026-11-30): pages from the phone's Chrome, authorised by the add-only key only.
   // /api/reader/link (2026-12-04): a link from the Android share target or the desktop extension, same key.
-  if (reader && (url.pathname === '/api/reader/page' || url.pathname === '/api/reader/page-form' || url.pathname === '/api/reader/link')) {
+  if (reader && (url.pathname === '/api/reader/page' || url.pathname === '/api/reader/page-form' ||
+      url.pathname === '/api/reader/link' || url.pathname === '/api/reader/browser-jobs')) {
     return handlePage(req, res, url, reader, privateHostAllowed);
   }
   // The Android share target's pages (2026-12-04, bridge/share-app.mjs): static, behind the private-host gate.
@@ -716,9 +717,10 @@ async function handlePage(req, res, url, reader, privateHostAllowed) {
   const started = Date.now();
   const form = url.pathname === '/api/reader/page-form';
   const link = url.pathname === '/api/reader/link';
-  const limit = form ? MAX_PAGE_FORM_BYTES : link ? MAX_LINK_BODY_BYTES : MAX_PAGE_BODY_BYTES;
-  const tooBig = link ? 'request too large' : 'page over 5 MB';
-  let host = '-', lang = null, outcome = '';
+  const browserJobs = url.pathname === '/api/reader/browser-jobs';
+  const limit = form ? MAX_PAGE_FORM_BYTES : link || browserJobs ? MAX_LINK_BODY_BYTES : MAX_PAGE_BODY_BYTES;
+  const tooBig = link || browserJobs ? 'request too large' : 'page over 5 MB';
+  let host = '-', lang = null, outcome = '', backgroundPoll = false;
   const origin = typeof req.headers.origin === 'string' && /^https?:\/\/[^\s/]+$/i.test(req.headers.origin) ? req.headers.origin : '*';
   res.setHeader('access-control-allow-origin', origin);
   res.setHeader('vary', 'Origin');
@@ -762,7 +764,8 @@ async function handlePage(req, res, url, reader, privateHostAllowed) {
       try { input = JSON.parse(bytes.toString('utf8')); } catch { return answer(400, { ok: false, error: 'bad request' }); }
     }
     try { host = new URL(input?.url).hostname || '-'; } catch {}
-    const result = await (link ? reader.addLink(input) : reader.addPage(input));
+    const result = await (browserJobs ? reader.browserRequest(input) : link ? reader.addLink(input) : reader.addPage(input));
+    backgroundPoll = browserJobs && input.action === 'poll';
     // The link's outcome (2026-12-04): ready, partial, failed, pending, or the extension's key check.
     if (link) outcome = result.check ? ' check' : typeof result.status === 'string' ? ` ${result.status}` : '';
     return answer(200, result);
@@ -771,7 +774,7 @@ async function handlePage(req, res, url, reader, privateHostAllowed) {
       ? answer(error.status, { ok: false, error: error.code })
       : answer(500, { ok: false, error: 'internal' });
   } finally {
-    console.log(`[reader] ${url.pathname} ${res.statusCode} host=${host}${outcome} ${Date.now() - started}ms`);
+    if (!backgroundPoll) console.log(`[reader] ${url.pathname} ${res.statusCode} host=${host}${outcome} ${Date.now() - started}ms`);
   }
 }
 

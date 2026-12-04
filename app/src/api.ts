@@ -265,7 +265,7 @@ export type ReaderCloudProxy = { proxy: string | null; from: 'config' | 'claude-
 export type ReaderFolder = { path: string | null; exists: boolean; watching: boolean; fileCount: number;
   source: 'config' | 'phone' | 'default'; suggestions: string[] };
 export type ReaderSettings = { ok?: boolean; pdfEngine: ReaderPdfSetting; options: ReaderPdfSetting[]; cloudProxy?: ReaderCloudProxy;
-  folder?: ReaderFolder; accepted?: string[] };
+  folder?: ReaderFolder; accepted?: string[]; browserSites?: string[] };
 
 // Content search (2026-12-02; bridge/search.mjs): Enter on a list's Ctrl+F query. Each result is the module's
 // normal list item plus `snippet`, one line around the match (the results list's status row shows it).
@@ -341,6 +341,7 @@ export const api = {
     settings: () => call<ReaderSettings>('GET', '/api/reader/settings'),
     setSettings: (pdfEngine: ReaderPdfSetting) => call<ReaderSettings>('POST', '/api/reader/settings', { pdfEngine }, 15000),
     setFolder: (folder: string, create: boolean) => call<ReaderSettings>('POST', '/api/reader/settings', { folder, create }, 20000),
+    setBrowserSites: (browserSites: string[]) => call<ReaderSettings>('POST', '/api/reader/settings', { browserSites }, 15000),
     // Save on the PC (2026-12-01; capabilities.readerExport): a Reader document's shared text as <name>.md,
     // the glasses picture as <name>.png, in the export folder (never inside the Reader folder).
     exports: () => call<ReaderExportSettings>('GET', '/api/reader/exports'),
