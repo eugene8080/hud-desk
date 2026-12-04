@@ -16,7 +16,9 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   teaser (link fetched without his login). Worker paywall-share (Claude, task_195abe609857) merged, beta 1.0.182;
   bridge restarted 2026-12-04; needs Reload of the extension (1.0.1) in his Work profile and his paywalled share check.
   Extension also installed in the dedicated profile (setup code: his paste). Worker pc-fetch (Codex,
-  task_2d1967f547cf): listed subscription sites fetched through the PC's logged-in Chrome.
+  task_2d1967f547cf): listed subscription sites fetched through the PC's logged-in Chrome; merged, beta 1.0.183
+  (bridge 1.0.183, extension 1.0.2). Needs: bridge restart, Reload of the extension in both profiles, his
+  site list on the phone and each site's access grant in the extension options, a real Android share.
   Worker send-share (Claude, task_a4f49cded621), merged 2026-12-04: POST /api/reader/link, the share
   target under /share/, extension/ (loaded unpacked), `npm run send:code`, the phone's Settings > Reader > Send to
   HUD Desk parts (docs/reader.md 'Share from other apps and the desktop extension'). Beta 1.0.181,

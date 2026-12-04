@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-04. Current beta: **1.0.182**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
+Updated: 2026-12-04. Current beta: **1.0.183**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
 
 Open this file when you update a release in Even Hub:
 
@@ -414,6 +414,11 @@ Rule for every agent: each beta release updates this file in the release commit:
   app and the extension's Send this link wait up to 15 s for the result and say when only the start came
   through, with how to send the page instead. Extension 1.0.1 (Reload it in chrome://extensions). Bridge
   version 1.0.182.
+  1.0.183: Fetch through the PC's Chrome: a domain list on the phone (empty by default); a shared or added link
+  on a listed site becomes a job the desktop extension (1.0.2) claims within about 30 s, opens in an inactive
+  tab limited to the listed sites, captures as the toolbar button does and sends to the Reader; no claim within
+  90 s, no access or a failed capture falls back to the bridge's own fetch. The add-only key may list, claim and
+  report these jobs only. Bridge version 1.0.183.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -575,5 +580,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.182: A shared link that only gives a paywall teaser is now spotted: the bridge looks for an archive copy, else keeps the start marked Paywall, and the share app tells you to send the page from Chrome instead. The desktop extension says the same for links. Update the bridge to get it.
+1.0.183: Fetch through your PC's Chrome: add your subscription sites in Settings > Reader > Send to HUD Desk, and links you share from those sites are opened in a background tab of the Chrome on your PC where you are logged in, so the whole article arrives. Needs the updated desktop extension and bridge.
 <!-- whatsnew:end -->

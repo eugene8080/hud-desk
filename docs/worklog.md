@@ -16,6 +16,21 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC beta 1.0.183: worker pc-fetch merged (8c261dd; 7710f35, Codex). Review: bridge/reader-browser.mjs keeps an in-memory job
+queue (max 20, one claim per job, 90 s deadline, eligible only when an extension polled within 3 minutes and the host is
+on the list); the extension (1.0.2) polls with chrome.alarms every 30 s, opens each job in an inactive tab whose top-level
+navigation declarativeNetRequest session rules limit to https GET on the listed sites, captures with the toolbar's
+cleaning, sends it with the job's claim, and closes the tab; leftover tabs and rules are removed after a service-worker
+restart; failures and expiry fall back to the bridge fetch with Paywall handling. New permissions in the extension:
+alarms, declarativeNetRequest; host access per listed site asked on the options page. Bridge changed: BRIDGE_VERSION and
+LATEST_BRIDGE_VERSION 1.0.183. Checks on merged main: tsc clean; npm test 1085, the first run with one threads-speed
+timing failure under load, the rerun 1083 pass, 2 skipped, 0 fail; app build ok. NOT done: bridge restart (his
+approval); Reload of the extension in his Work and dedicated profiles; his site list and access grants; a real share.
+After the release edits one full run failed tests/chat-share.test.mjs (oversized body, known) and tests/ai-chat.test.mjs
+'turn acknowledgement, conflict and context error are visible to the reader without writing a partial turn' in 38 ms
+(an assertion, not a timeout; 27/27 alone three times; the rerun 1083 pass, 0 fail). Uploaded and promoted (1.0.183
+beta). The ai-chat failure is in today's engine-cache area: to be checked as a possible product race, not only a flake.
+
 2026-12-04 UTC worker pc-fetch (Codex GPT-6, task_2d1967f547cf, branch eugene8080/pc-fetch) built
 Fetch through the PC's Chrome. The phone's Reader domain list is empty by default and available in nine
 languages. A matching share or Add link can queue a capture if the extension polled within three minutes.
