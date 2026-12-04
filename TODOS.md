@@ -17,7 +17,9 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   phone tests cover show/hide/demo/red-wins. Open: check the notice against an older bridge and that it clears
   after an update of a self-host clone; live Windows scheduled-task and macOS LaunchAgent update runs; Eugene's
   phone check of the warn dot.
-- [ ] **Slow cold start (Eugene, 2026-12-04: 'the startup screen is on for very long').** Cold bridge calls on
+- [x] **Slow cold start (Eugene, 2026-12-04: 'the startup screen is on for very long').** CONFIRMED on his G2
+  2026-12-04 (1.0.178): startup 834 ms (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, 1 read; glasses
+  441 ms). The rest is the glasses draw; no further work planned. Cold bridge calls on
   the serial startup path: threads ~1 s, capabilities 1.4-5.7 s (AI engine probe), Email home 2.3-2.6 s.
   Worker startup-speed (Cursor, task_949704972739), merged 2026-12-04, beta 1.0.174: app overlaps capabilities with health,
   skips threads when the start module is not Coding, diagOk carries h/t/c/d step ms; bridge capabilities

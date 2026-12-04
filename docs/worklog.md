@@ -16,6 +16,14 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC G2 TIMINGS CONFIRMED on Eugene's phone and G2 (his Settings > Diagnostics screenshot, beta 1.0.178, bridge
+1.0.177): startup 'OK 834ms', 'h32 t0 c31 d789' (bridge check 32 ms, Coding list skipped for a non-Coding start,
+capabilities 31 ms, first screen drawn 789 ms); 'Email open 470ms', 'bridge 28ms (1x) · glasses 441ms' (one read,
+no retries). Before the speed work: Email 8-10 s per account (bridge cold waits of 3 s with retries), capabilities
+1.4-5.7 s cold. What remains is the glasses draw (the Even app's page send), not the bridge; no further work planned
+on it. Also seen: 'Glasses status: connected, battery=46, worn=true, in case=?' (no in-case report while out of the
+case). 'Slow cold start' closed in TODOS.md.
+
 2026-12-04 UTC 1.0.178 SUBMITTED for public review by Eugene ('submitted'). The coordinator, at his request ('browers is ready for you'), checked
 the dedicated browser's exit IP (matched route.json), opened Even Hub > HUD Desk: 1.0.177 back to Private (his
 withdrawal), 1.0.178 Beta with the 'new since 1.0.171' change log in its build details; on Store listing > Publish to
