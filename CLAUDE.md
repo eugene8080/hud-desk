@@ -104,8 +104,9 @@ Updated 2026-12-04 UTC from the newest worklog entries:
   `npm run personal:pack` (origin from .local/personal.json); upload with evenhub upload --package-id
   com.eugene8080.huddeskpersonal when the personal build should follow a beta. 1.0.172 (glasses status,
   missed-release reset, page-rejection reasons): status line confirmed on his phone 2026-12-04. Slow cold
-  start: worker startup-speed merged, beta 1.0.174 (2026-12-04); its bridge part needs an approved restart
-  (TODOS.md 'Slow cold start'). Website hero readable (published 2026-12-03). Website counts visits with GoatCounter
+  start: worker startup-speed merged, beta 1.0.174 (2026-12-04); bridge restarted for it 2026-12-04 (also
+  makes widget.enabled false live). Email 8-10 s: worker mail-warm (Claude) dispatched (TODOS.md 'Slow cold
+  start'). Website hero readable (published 2026-12-03). Website counts visits with GoatCounter
   (account quietsignalapp, Eugene's; docs/website.md 'Visit counter') since 2026-12-03. Orca lists only main for this repo.
   1.0.169's bridge part (Antigravity engine) is live (restarted 2026-12-03). Gemini CLI is dead
   for personal accounts (uninstalled). Website describes 1.0.165 (published 2026-12-03). 1.0.165's bridge part is live (restarted 2026-12-03); Gemini stays refused by Google for the

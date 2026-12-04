@@ -16,6 +16,22 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC bridge RESTARTED for beta 1.0.174 (Eugene: 'restart bridge'). npm run bridge:restart: new supervisor, server and whisper
+processes; healthz 200 after 1.6 s. Checked through the tailnet origin: /api/widget and /api/widget/key answer 404
+and capabilities has no widget field (widget.enabled false is live: HUD Desk Personal is off on the bridge);
+capabilities lists all seven AI engines. Timing after the restart: capabilities 28 ms right after a call but
+1.27-1.46 s after 12-30 s idle, threads 0.7-1.05 s: the AI engine cache works, another await (Orca snapshot
+first suspect) still costs about 1.3 s after a pause.
+Email (Eugene: 'email module takes 8-10 seconds to load per account still'). Bridge log right after the restart:
+/api/mail/labels and /api/mail/threads each stopped at coldWaitMs 3000 with loading (count=0 several times), so
+the app retried every 1.5 s. Warm minutes later: per account INBOX 822 ms then 33 ms; all accounts 2413 ms then
+30 ms. Code causes: resetMetadata() drops every summary and date whenever the order snapshot reloads (every
+refreshSeconds, 120 s); a label selection is deleted after 4 min idle and starts cold; nothing warms at bridge
+start. Dispatched worker mail-warm (Claude, task_550fc0b9f334): keep summaries across order refreshes (Gmail
+historyId), stale-while-revalidate for idle selections, warm at start, capabilities' remaining slow await, an Email
+timing line in Diagnostics (bridge vs glasses draw). NOT done: no code change here; his G2 timing line from
+1.0.174 not yet read.
+
 2026-12-04 UTC beta 1.0.174: worker startup-speed merged (72d6685; 1ec3472, Cursor). Review: sound. Bridge
 capabilities runs imaging, AI engines, Orca, chat features and reader proxy with Promise.all; the AI engine list
 is stale-while-revalidate (10 s, one refresh in flight, a failing probe keeps the last list, the first result is

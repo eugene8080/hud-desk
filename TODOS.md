@@ -12,7 +12,10 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   the serial startup path: threads ~1 s, capabilities 1.4-5.7 s (AI engine probe), Email home 2.3-2.6 s.
   Worker startup-speed (Cursor, task_949704972739), merged 2026-12-04, beta 1.0.174: app overlaps capabilities with health,
   skips threads when the start module is not Coding, diagOk carries h/t/c/d step ms; bridge capabilities
-  concurrent + AI engine SWR (10 s) warmed at listen. Needs an approved bridge restart and a G2 timing check.
+  concurrent + AI engine SWR (10 s) warmed at listen. Bridge restarted 2026-12-04 (his approval): capabilities
+  still 1.3-1.5 s after a pause (another await). Email 8-10 s per account (Eugene): worker mail-warm (Claude,
+  task_550fc0b9f334) dispatched 2026-12-04 for summaries kept across order refreshes, SWR selections, warm at
+  start, capabilities' remaining await, an Email timing line. Open: his G2 timing check.
   Follow-up: Email-as-start still waits on /api/mail/threads after its loading placeholder (no first-page
   cache; preload is 2 s later and skipped while Email is open).
 - [ ] **Even platform: Widgets, notifications and unused SDK calls (2026-12-04; Eugene asked whether Even's
