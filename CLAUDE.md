@@ -92,8 +92,8 @@ Updated 2026-12-04 UTC from the newest worklog entries:
   long-press menu; betas 1.0.179 and 1.0.180. 1.0.179 works on his G2; 1.0.180 awaits his check.
 - Send to HUD Desk from Android's share sheet and a desktop Chrome extension (worker send-share, Claude, merged
   2026-12-04): POST /api/reader/link (add-only key), the share target under /share/, extension/ (loaded unpacked),
-  `npm run send:code`, phone Settings > Reader > Send to HUD Desk parts; headless Chrome check 15/15. Needs:
-  BRIDGE_VERSION at the release, a bridge restart, Eugene's phone and desktop checks (TODOS.md; docs/reader.md
+  `npm run send:code`, phone Settings > Reader > Send to HUD Desk parts; headless Chrome check 15/15. Beta
+  1.0.181, bridge version 1.0.181. Needs: a bridge restart, Eugene's phone and desktop checks (TODOS.md; docs/reader.md
   'Share from other apps and the desktop extension').
 - Notice + Coding list (worker notice-threads, Cursor; finished by the coordinator after Cursor service errors;
   merged 2026-12-04, beta 1.0.177, bridge version 1.0.177): Settings warn dot + `--warn-text` notice for bridge
@@ -113,7 +113,7 @@ Updated 2026-12-04 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
-  1.0.180. When Even Hub
+  1.0.181. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-04. Current beta: **1.0.180**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
+Updated: 2026-12-04. Current beta: **1.0.181**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
 
 Open this file when you update a release in Even Hub:
 
@@ -403,6 +403,11 @@ Rule for every agent: each beta release updates this file in the release commit:
   1.0.180: the Extra dimming picker shows Off-7 and 8-14 in two columns on one page (a drawn check mark on the
   saved level); every module list's long-press menu (and Ctrl+,) has Extra dimming beside the font item;
   native module lists now take the dimming too (pixel-font lists already did).
+  1.0.181: Send to HUD Desk from Android's share sheet (an installable share app the bridge serves under
+  /share/; it sends the link, the bridge fetches it) and from a sideloaded desktop Chrome extension
+  (extension/: toolbar button, Send page / Send link, Alt+Shift+H); both use the add-only key through POST
+  /api/reader/link (public https addresses only). Phone Settings > Reader > Send to HUD Desk shows both.
+  Bridge version 1.0.181.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -564,5 +569,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.180: Extra dimming shows all its levels on one page, in two columns. It is now also in the long-press menu of every list (Coding, Email, Messaging, Reader, AI Chat), and it dims the lists too.
+1.0.181: Send articles to HUD Desk from any Android app's share sheet: install the small HUD Desk share app once from Chrome (Settings > Reader > Send to HUD Desk shows how). On a desktop, a Chrome extension from your HUD Desk folder adds a toolbar button and right-click Send page / Send link. Update the bridge to use them.
 <!-- whatsnew:end -->

@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC beta 1.0.181: worker send-share merged (c63df33; 03d1c2f, Claude). Review: POST /api/reader/link takes only the add-only key
+(the bridge token is refused), public https addresses only (assertPublicUrl before anything is added), a 64 KB body
+limit, the page route's CORS and Private Network Access handling; /share/ serves a fixed file list behind the
+private-host gate with a strict CSP and no third-party requests; the setup address carries the key in the URL
+fragment; the extension asks host access for the bridge origin only (optional_host_permissions) and keeps its
+settings in chrome.storage.local; GET/POST /api/reader/bookmarklet add a `setup` field. Bridge changed, so
+BRIDGE_VERSION and LATEST_BRIDGE_VERSION are 1.0.181. Checks on merged main: tsc clean, npm test 1056 (1054 pass, 2
+skipped, 0 fail), app build ok. NOT done: bridge restart (his approval; until then his phone shows 'Bridge update
+available'); his checks (install the share app from Chrome on the phone and share from another app; load the
+extension unpacked, paste the setup code, send a page and a link); site/ and store/ texts (his approval).
+
 2026-12-04 UTC worker send-share (Claude Opus 5.5, task_a4f49cded621; Eugene: 'do the side load route for chrome desktop',
 'do the android share sheet'). Built on branch eugene8080/send-share: POST /api/reader/link (add-only key only; the
 bridge token gets 401; public https hosts only via assertPublicUrl before anything is added; http refused, not
