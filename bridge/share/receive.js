@@ -4,7 +4,7 @@
 // 2026-12-04 (Eugene: "the Android version only saved the first two paragraphs of the article"): the request asks
 // the bridge to wait for the link's own fetch (wait: true), so the page can say 'only the start came through
 // (paywall)' while the share is still on screen, with the way to send the page as Chrome shows it.
-import { sharedLink } from './send-core.js';
+import { BROWSER_PENDING, sharedLink } from './send-core.js';
 import { applyText, registerWorker, storedKey, textOf } from './common.js';
 
 // The bridge waits up to 15 s for the link's fetch (LINK_WAIT_MS in bridge/reader.mjs), then answers 'pending';
@@ -67,7 +67,7 @@ export async function runReceive({ document, location, history, localStorage, na
       case 'partial': say(t.added, title, `${t.partial} ${t.sendPage}`); return 'partial';
       // In the Reader as a failed link (Fetch again, Save to Wayback) without text: sending the page is the way.
       case 'failed': say(t.added, title, `${t.fetchFailed} ${typeof answer.reason === 'string' ? answer.reason : '-'}\n${t.sendPage}`); return 'fetch-failed';
-      case 'pending': say(t.added, title, t.stillFetching); return 'pending';
+      case 'pending': say(t.added, title, answer.reason === BROWSER_PENDING ? t.browserPending : t.stillFetching); return 'pending';
       case 'ready':
         if (answer.existing) { say(t.already, title); return 'already'; }
         say(t.added, title);

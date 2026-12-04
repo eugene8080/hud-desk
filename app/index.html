@@ -976,6 +976,13 @@
             </div>
             <p id="send-ext-status" class="muted" role="status"></p>
             <p class="note" data-i18n="readerExtUpdate">After npm run bridge:update, click Reload on the extension in chrome://extensions.</p>
+            <div id="send-browser" hidden>
+              <label for="send-browser-sites" data-i18n="readerBrowserTitle">Fetch through the PC's Chrome</label>
+              <p class="note" id="send-browser-help" data-i18n="readerBrowserHelp">List one domain per line. A parent domain includes its subdomains. Allow each site in the desktop extension's options. An empty list uses the bridge for all links.</p>
+              <textarea id="send-browser-sites" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="send-browser-help"></textarea>
+              <div class="buttons"><button type="button" id="send-browser-save" data-i18n="readerBrowserSave">Save sites</button></div>
+              <p id="send-browser-status" class="muted" role="status"></p>
+            </div>
           </div>
         </details>
       </section>

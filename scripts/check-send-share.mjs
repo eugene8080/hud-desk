@@ -10,12 +10,13 @@
 // fragment (kept, taken out of the address bar), Chrome's parse of the manifest and its installability errors,
 // one share (/share/receive?text=...) reaching the bridge; then the extension loaded unpacked (the DevTools
 // protocol's Extensions.loadUnpacked over a pipe: branded Chrome ignores --load-extension since version 137),
-// its service worker started, its APIs and commands, and no host access granted at install. Chrome's own share
+// its service worker started, its APIs, commands and job alarm, and no host access granted at install. Chrome's own share
 // sheet, a WebAPK install and the extension's permission prompt (it needs a click) need a phone and a person:
 // not covered.
 // Run: node scripts/check-send-share.mjs [path to chrome.exe]   (exit code 1 when a check fails)
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -51,6 +52,11 @@ const key = /#key=([A-Za-z0-9_-]{32})$/.exec(setup)[1];
 // A new profile, no background traffic, every non-localhost request to a dead proxy.
 const QUIET = ['--headless', '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-component-update',
   '--disable-sync', '--disable-default-apps', '--metrics-recording-only', '--proxy-server=http://127.0.0.1:9'];
+async function stopChrome(child, profile) {
+  child.kill();
+  // Chrome's subprocesses can briefly keep profile files open after the parent exits on Windows.
+  await rm(profile, { recursive: true, force: true, maxRetries: 12, retryDelay: 150 });
+}
 async function launch(extraArgs) {
   const profile = mkdtempSync(join(tmpdir(), 'hud-share-chrome-'));
   const child = spawn(CHROME, [...QUIET, `--user-data-dir=${profile}`, '--remote-debugging-port=0', ...extraArgs, 'about:blank'], { stdio: 'ignore' });
@@ -60,11 +66,7 @@ async function launch(extraArgs) {
     try { port = Number(readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]); } catch { /* not yet */ }
   }
   if (!port) throw new Error('Chrome did not open its DevTools port');
-  const stop = async () => {
-    child.kill();
-    await sleep(500);
-    rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
-  };
+  const stop = () => stopChrome(child, profile);
   return { port, stop };
 }
 // Chrome over a pipe (fd 3 in, fd 4 out; messages end with a NUL byte): the transport Extensions.loadUnpacked
@@ -91,11 +93,7 @@ async function launchPipe() {
     pending.set(id, { resolve, reject });
     child.stdio[3].write(`${JSON.stringify({ id, method, params, ...(sessionId && { sessionId }) })}\0`);
   });
-  const stop = async () => {
-    child.kill();
-    await sleep(500);
-    rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
-  };
+  const stop = () => stopChrome(child, profile);
   await send('Browser.getVersion');
   return { send, stop };
 }
@@ -187,8 +185,9 @@ try {
       const { sessionId } = await pipe.send('Target.attachToTarget', { targetId: worker.targetId, flatten: true });
       const raw = await pipe.send('Runtime.evaluate', { awaitPromise: true, returnByValue: true, expression: `(async () => JSON.stringify({
         name: chrome.runtime.getManifest().name,
-        apis: ['action', 'contextMenus', 'scripting', 'commands', 'storage', 'permissions'].filter(api => !chrome[api]),
+        apis: ['action', 'contextMenus', 'scripting', 'commands', 'storage', 'permissions', 'alarms', 'declarativeNetRequest'].filter(api => !chrome[api]),
         granted: (await chrome.permissions.getAll()).origins,
+        pollMinutes: (await chrome.alarms.get('hud-desk-browser-jobs'))?.periodInMinutes,
         commands: (await chrome.commands.getAll()).map(command => command.name),
         // update() fails for a menu id that does not exist: both entries were made on install.
         menus: await Promise.all(['hud-desk-page', 'hud-desk-link'].map(id => chrome.contextMenus.update(id, {}).then(() => true, () => false))),
@@ -198,6 +197,7 @@ try {
       check('no host access until the options page asks', Array.isArray(info.granted) && info.granted.length === 0, JSON.stringify(info.granted));
       check('its shortcut command is registered', info.commands?.includes('send-page'), JSON.stringify(info.commands));
       check('its two context-menu entries exist', info.menus?.every(Boolean), JSON.stringify(info.menus));
+      check('the Chrome job alarm repeats every 30 seconds', info.pollMinutes === 0.5, JSON.stringify(info.pollMinutes));
     }
   }
 } catch (error) {

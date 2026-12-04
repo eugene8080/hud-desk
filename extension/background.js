@@ -4,18 +4,18 @@
 //
 // - The toolbar button, the page's context menu and Alt+Shift+H send the page: its DOM, cleaned as the bookmark
 //   cleans it (lib/send-core.js copyPage), to the bridge's POST /api/reader/page. The link context menu sends a
-//   link to POST /api/reader/link (the bridge fetches it). Both with the add-only key, never the bridge token.
+//   link to POST /api/reader/link. Both use the add-only key. Configured domains can go to the Chrome job poller.
 // - 2026-12-04 (worker paywall-share): the link is sent with wait: true, so the note says what the bridge's fetch
 //   got: the article, only the start (a paywall: open the link and send the page with the button), nothing, or
 //   still fetching. An http link goes as https (the bridge fetches https only).
 // - The requests leave from this service worker, not from the page, so a site's Content-Security-Policy cannot
-//   block them (the bookmark's problem). Host access: only the bridge's host, granted on the options page
-//   (optional_host_permissions); the page itself is reached through activeTab, which Chrome grants for the tab
-//   on a toolbar click, a context-menu click or the shortcut.
+//   block them (the bookmark's problem). Manual sends use activeTab. The bridge and each background-fetch
+//   domain have their own host access granted in options (optional_host_permissions).
 // - The result: the bookmark's note at the top of the page (scripting), and a badge with the message as the
 //   button's tooltip (also where no note can be shown: chrome:// pages, the Web Store).
-import { copyPage, httpsLink, MAX_PAGE_HTML_BYTES, PAGE_DROP, showNote } from './lib/send-core.js';
-import { hasAccess, readSetup, uiText } from './lib/extension-store.js';
+import { BROWSER_PENDING, copyPage, httpsLink, MAX_PAGE_HTML_BYTES, PAGE_DROP, showNote } from './lib/send-core.js';
+import { bridgePost, hasAccess, readSetup, uiText } from './lib/extension-store.js';
+import { createBrowserPoller, wireBrowserPoller } from './lib/browser-jobs.js';
 
 export const PAGE_MENU = 'hud-desk-page';
 export const LINK_MENU = 'hud-desk-link';
@@ -59,16 +59,7 @@ export function createSender(chrome, { fetch = (...args) => globalThis.fetch(...
     }
   }
 
-  async function post({ origin, key }, path, body, ms) {
-    try {
-      const response = await fetch(`${origin}${path}`, { method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store',
-        headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify(body), signal: timeout(ms) });
-      const data = await response.json().catch(() => ({}));
-      return { status: response.status, ok: response.ok && data?.ok === true, data: data && typeof data === 'object' ? data : {} };
-    } catch {
-      return { status: 0, ok: false, data: {} };
-    }
-  }
+  const post = (setup, path, body, ms) => bridgePost(fetch, setup, path, body, timeout(ms));
 
   // -> 'sent' | 'already' | 'partial' | 'pending' | 'fetch-failed' | 'offline' | 'key' | 'refused' | 'failed' (for the tests).
   async function report(tab, answer, kind) {
@@ -82,7 +73,7 @@ export function createSender(chrome, { fetch = (...args) => globalThis.fetch(...
         switch (answer.data.status) {
           case 'partial': await tell(tab, lines(t.partial, title, t.sendPageExt), false, 0); return 'partial';
           case 'failed': await tell(tab, lines(`${t.fetchFailed} ${reason}`, title, t.sendPageExt), false, 0); return 'fetch-failed';
-          case 'pending': await tell(tab, lines(t.linkSent, title), true, 6000); return 'pending';
+          case 'pending': await tell(tab, lines(reason === BROWSER_PENDING ? t.browserPending : t.linkSent, title), true, 6000); return 'pending';
           case 'ready': await tell(tab, lines(answer.data.existing ? t.already : t.added, title), true, 6000); return answer.data.existing ? 'already' : 'sent';
           default: break;
         }
@@ -168,4 +159,7 @@ export function wire(chrome, sender) {
 }
 
 // In the extension only (tests import this file without a `chrome` global and wire a fake themselves).
-if (globalThis.chrome?.runtime?.id && globalThis.chrome?.action) wire(globalThis.chrome, createSender(globalThis.chrome));
+if (globalThis.chrome?.runtime?.id && globalThis.chrome?.action) {
+  wire(globalThis.chrome, createSender(globalThis.chrome));
+  wireBrowserPoller(globalThis.chrome, createBrowserPoller(globalThis.chrome));
+}

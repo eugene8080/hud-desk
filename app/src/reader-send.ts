@@ -27,11 +27,13 @@ export const SETUP_ADDRESS = /^https?:\/\/[^/\s?#]+\/share\/#key=[A-Za-z0-9_-]{3
 export type SendPagesDeps = {
   // The codes for this phone's bridge origin; fresh = make a new key first.
   bookmarklet(fresh: boolean): Promise<SendCodes>;
+  browserSites(sites?: string[]): Promise<string[] | undefined>;
 };
 
 // The section's elements (app/index.html, inside Settings > Reader).
 export const SEND_IDS = ['send-pages', 'send-code', 'send-copy', 'send-new', 'send-confirm', 'send-confirm-yes', 'send-confirm-no', 'send-status',
-  'send-share', 'send-share-code', 'send-share-copy', 'send-share-status', 'send-ext', 'send-ext-code', 'send-ext-copy', 'send-ext-status'] as const;
+  'send-share', 'send-share-code', 'send-share-copy', 'send-share-status', 'send-ext', 'send-ext-code', 'send-ext-copy', 'send-ext-status',
+  'send-browser', 'send-browser-sites', 'send-browser-save', 'send-browser-status'] as const;
 type SendId = typeof SEND_IDS[number];
 
 export function createSendPages(deps: SendPagesDeps, byId: (id: SendId) => HTMLElement, doc: Document = document) {
@@ -45,6 +47,31 @@ export function createSendPages(deps: SendPagesDeps, byId: (id: SendId) => HTMLE
   const confirm = byId('send-confirm');
   const shareBox = byId('send-share-code') as HTMLTextAreaElement;
   const extBox = byId('send-ext-code') as HTMLTextAreaElement;
+  const browserSection = byId('send-browser');
+  const browserBox = byId('send-browser-sites') as HTMLTextAreaElement;
+  const browserButton = byId('send-browser-save') as HTMLButtonElement;
+  const browserStatus = byId('send-browser-status');
+  let browserRequest = 0;
+
+  async function browserList(sites?: string[]) {
+    const mine = ++browserRequest;
+    const saving = sites !== undefined;
+    browserButton.disabled = true;
+    browserBox.disabled = true;
+    browserStatus.textContent = t('refreshing');
+    try {
+      const next = await deps.browserSites(sites);
+      if (mine !== browserRequest) return;
+      browserSection.hidden = next === undefined;
+      if (next !== undefined) browserBox.value = next.join('\n');
+      browserStatus.textContent = saving ? t('readerBrowserSaved') : '';
+    } catch (error) {
+      if (mine !== browserRequest) return;
+      browserStatus.textContent = t((error as Error).message === 'invalid browser domains' ? 'readerBrowserInvalid' : 'readerBrowserError');
+    } finally {
+      if (mine === browserRequest) browserBox.disabled = browserButton.disabled = false;
+    }
+  }
 
   // The share and extension parts show only with a setup address (a bridge from 2026-12-04 on).
   function showSetup(value: string | null) {
@@ -67,6 +94,7 @@ export function createSendPages(deps: SendPagesDeps, byId: (id: SendId) => HTMLE
       code = next.code;
       box.value = next.code;
       showSetup(typeof next.setup === 'string' && next.setup ? next.setup : null);
+      if (setup && !fresh) void browserList();
       status.textContent = fresh ? t('readerSendNewKeyDone') : '';
     } catch (e) {
       if (mine === request) status.textContent = `${t('readerSendUnavailable')}: ${(e as Error).message}`;
@@ -96,6 +124,12 @@ export function createSendPages(deps: SendPagesDeps, byId: (id: SendId) => HTMLE
   byId('send-copy').addEventListener('click', () => { void copy(code, box, status, 'readerSendCopied'); });
   byId('send-share-copy').addEventListener('click', () => { void copy(setup, shareBox, byId('send-share-status'), 'readerShareCopied'); });
   byId('send-ext-copy').addEventListener('click', () => { void copy(setup, extBox, byId('send-ext-status'), 'readerExtCopied'); });
+  browserButton.addEventListener('click', () => {
+    if (!browserButton.disabled) void browserList(browserBox.value.split('\n').map(site => site.trim()).filter(Boolean));
+  });
+  section.addEventListener('toggle', () => {
+    if ((section as HTMLDetailsElement).open && setup && browserSection.hidden && !browserButton.disabled) void browserList();
+  });
   byId('send-new').addEventListener('click', () => { if (!busy) confirm.hidden = false; });
   byId('send-confirm-no').addEventListener('click', () => { confirm.hidden = true; });
   byId('send-confirm-yes').addEventListener('click', () => {
@@ -119,6 +153,11 @@ export function createSendPages(deps: SendPagesDeps, byId: (id: SendId) => HTMLE
       status.textContent = '';
       confirm.hidden = true;
       showSetup(null);
+      browserRequest++;
+      browserSection.hidden = true;
+      browserBox.value = '';
+      browserStatus.textContent = '';
+      browserBox.disabled = browserButton.disabled = false;
     },
     code: () => code,
     setup: () => setup,

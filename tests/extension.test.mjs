@@ -13,6 +13,7 @@ import sharp from 'sharp';
 import { COMMAND, LINK_MENU, PAGE_MENU, createSender, wire } from '../extension/background.js';
 import { runOptions } from '../extension/options.js';
 import { STORE, checkBridge, readSetup } from '../extension/lib/extension-store.js';
+import { BROWSER_ALARM, BROWSER_ROUTE, createBrowserPoller, wireBrowserPoller } from '../extension/lib/browser-jobs.js';
 import { textFor } from '../extension/lib/send-core.js';
 import { sendCode } from '../scripts/send-code.mjs';
 import { ARTICLE_HTML, PRIVATE_HOST, TOKEN, noEngines, serve, tempDir } from './reader-helpers.mjs';
@@ -25,9 +26,10 @@ const KEY = 'AbCdEfGhIjKlMnOpQrStUvWxYz012-_9';
 const PAGE = 'https://news.example.test/2026/11/29/tidal-gardens.html?unlocked_article_code=GIFT123';
 const en = textFor('en');
 
-test('the manifest: Manifest V3, the four permissions, host access only on request, files present, a valid shortcut', async () => {
+test('the manifest: Manifest V3, host access only on request, files present, a valid shortcut', async () => {
   assert.equal(manifest.manifest_version, 3);
-  assert.deepEqual([...manifest.permissions].sort(), ['activeTab', 'contextMenus', 'scripting', 'storage']);
+  assert.deepEqual([...manifest.permissions].sort(), ['activeTab', 'alarms', 'contextMenus', 'declarativeNetRequest', 'scripting', 'storage']);
+  assert.equal(manifest.minimum_chrome_version, '120');
   assert.equal(manifest.host_permissions, undefined, 'no host access at install');
   assert.deepEqual(manifest.optional_host_permissions, ['https://*/*', 'http://localhost/*', 'http://127.0.0.1/*']);
   assert.doesNotMatch(JSON.stringify(manifest), /<all_urls>|"tabs"|"notifications"|content_scripts|externally_connectable|web_accessible_resources/);
@@ -35,7 +37,8 @@ test('the manifest: Manifest V3, the four permissions, host access only on reque
   assert.deepEqual(manifest.background, { service_worker: 'background.js', type: 'module' });
   assert.equal(manifest.options_ui.page, 'options.html');
   // Every file it names exists; icons have their sizes.
-  for (const file of ['background.js', 'options.html', 'options.js', 'options.css', 'lib/send-core.js', 'lib/extension-store.js']) assert.ok(existsSync(new URL(file, EXT)), file);
+  for (const file of ['background.js', 'options.html', 'options.js', 'options.css', 'lib/send-core.js', 'lib/extension-store.js',
+    'lib/browser-jobs.js', 'lib/browser-sites.js']) assert.ok(existsSync(new URL(file, EXT)), file);
   for (const [size, file] of [...Object.entries(manifest.icons), ...Object.entries(manifest.action.default_icon)]) {
     const meta = await sharp(readFileSync(new URL(file, EXT))).metadata();
     assert.deepEqual([meta.width, meta.height], [Number(size), Number(size)], file);
@@ -52,6 +55,121 @@ test('the manifest: Manifest V3, the four permissions, host access only on reque
   for (const file of ['background.js', 'options.js', 'options.html', 'lib/extension-store.js']) {
     assert.doesNotMatch(readFileSync(new URL(file, EXT), 'utf8'), /import\s[^;]*['"]https?:/, file);
   }
+});
+
+test('options lists configured domains and asks for each grant only on a click', async () => {
+  const { document } = parseHTML(readFileSync(new URL('options.html', EXT), 'utf8'));
+  const fake = fakeChrome();
+  await runOptions({ document, chrome: fake.chrome, fetch: async (_url, init) => {
+    assert.deepEqual(JSON.parse(init.body), { action: 'sites' });
+    return answer(200, { ok: true, sites: ['example.test', 'example.org'] })();
+  } });
+  await new Promise(resolve => setImmediate(resolve));
+  const buttons = [...document.querySelectorAll('#browser-domains button')];
+  assert.equal(buttons.length, 2);
+  assert.deepEqual(fake.log.requested, []);
+  buttons[0].dispatchEvent(new document.defaultView.Event('click'));
+  assert.deepEqual(fake.log.requested, [['https://*.example.test/*']]);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(buttons[0].textContent, en.browserAllowed);
+  assert.equal(buttons[0].disabled, true);
+  assert.equal(buttons[1].disabled, false);
+});
+
+function browserFake({ url = PAGE, tabUrl = url, grant = true, stuck = false, challenge = false, fails = false } = {}) {
+  const fake = fakeChrome();
+  const calls = [];
+  const tabs = [];
+  const rules = new Map();
+  const handlers = () => {
+    const listeners = new Set();
+    return { addListener: listener => listeners.add(listener), removeListener: listener => listeners.delete(listener), listeners };
+  };
+  if (grant) fake.log.grants.add('https://*.example.test/*');
+  fake.chrome.tabs = {
+    onUpdated: handlers(), onRemoved: handlers(),
+    create: async opts => { tabs.push(['create', opts]); return { id: 27 }; },
+    update: async (id, opts) => { assert.equal(rules.size, 2, 'navigation guard installed first'); tabs.push(['update', id, opts]); },
+    get: async () => ({ url: tabUrl, status: stuck ? 'loading' : 'complete' }),
+    remove: async id => { tabs.push(['close', id]); },
+  };
+  fake.chrome.declarativeNetRequest = {
+    getSessionRules: async () => [...rules.values()],
+    updateSessionRules: async ({ addRules = [], removeRuleIds = [] }) => {
+      for (const id of removeRuleIds) rules.delete(id);
+      for (const rule of addRules) rules.set(rule.id, rule);
+    },
+  };
+  fake.chrome.scripting.executeScript = async ({ func, args }) => {
+    if (fails) throw new Error('capture failed');
+    const html = challenge ? ARTICLE_HTML.replace(/<title>.*?<\/title>/i, '<title>Just a moment...</title>') : ARTICLE_HTML;
+    const { document } = parseHTML(html);
+    return [{ result: vm.runInNewContext(`(${func})(${JSON.stringify(args[0])}, ${JSON.stringify(args[1])}, ${JSON.stringify(args[2])})`,
+      { document, location: { href: tabUrl }, Blob, URL }) }];
+  };
+  let timer;
+  const poller = createBrowserPoller(fake.chrome, { delay: async () => {}, timeout: () => {
+    const controller = new AbortController();
+    if (stuck) timer = setTimeout(() => controller.abort(new Error('expired')), 25);
+    return controller.signal;
+  }, fetch: async (address, init) => {
+    assert.equal(init.headers.authorization, `Bearer ${KEY}`);
+    const path = new URL(address).pathname;
+    const data = JSON.parse(init.body);
+    calls.push([path, data]);
+    if (data.action === 'poll') return answer(200, { ok: true, pending: ['job'], sites: ['example.test'] })();
+    if (data.action === 'claim') return answer(200, { ok: true, job: { id: 'job', claim: 'claim', url, remainingMs: 90_000 }, sites: ['example.test'] })();
+    return answer(200, { ok: true })();
+  } });
+  return { ...fake, tabs, calls, rules, async run() { await Promise.all([poller.poll(), poller.poll()]); clearTimeout(timer); } };
+}
+
+test('poller opens one inactive tab, captures, closes and sends with its claim', async () => {
+  const fake = browserFake();
+  await fake.run();
+  assert.deepEqual(fake.tabs, [['create', { active: false, url: 'about:blank' }], ['update', 27, { url: PAGE }], ['close', 27]]);
+  assert.deepEqual(fake.calls.map(([path, data]) => [path, data.action]), [[BROWSER_ROUTE, 'poll'], [BROWSER_ROUTE, 'claim'], ['/api/reader/page', undefined]]);
+  const sent = fake.calls.at(-1)[1];
+  assert.deepEqual([sent.jobId, sent.claim, sent.url], ['job', 'claim', PAGE]);
+  assert.match(sent.html, /Tidal Gardens/);
+  assert.equal(fake.rules.size, 0);
+});
+
+test('poller reports capture failure, challenge, redirect and timeout, closing each opened tab', async () => {
+  for (const [opts, reason] of [[{ fails: true }, 'capture failed'], [{ challenge: true }, 'login or challenge'],
+    [{ tabUrl: 'https://other.example.org/article' }, 'refused'], [{ stuck: true }, 'timeout']]) {
+    const fake = browserFake(opts);
+    await fake.run();
+    assert.deepEqual(fake.tabs.at(-1), ['close', 27]);
+    assert.deepEqual(fake.calls.at(-1), [BROWSER_ROUTE, { action: 'fail', jobId: 'job', claim: 'claim', reason }]);
+    assert.equal(fake.rules.size, 0);
+    assert.equal(fake.chrome.tabs.onUpdated.listeners.size, 0);
+  }
+});
+
+test('poller refuses unlisted, non-HTTPS and ungranted jobs before opening a tab', async () => {
+  for (const [opts, reason] of [[{ url: 'https://example.test.other.test/' }, 'refused'],
+    [{ url: 'http://example.test/' }, 'refused'], [{ grant: false }, 'no access']]) {
+    const fake = browserFake(opts);
+    await fake.run();
+    assert.deepEqual(fake.tabs, []);
+    assert.equal(fake.calls.at(-1)[1].reason, reason);
+  }
+});
+
+test('poller registers a 30-second Chrome alarm and ignores other alarms', async () => {
+  let alarmListener;
+  let calls = 0;
+  const created = [];
+  const noop = { addListener() {} };
+  wireBrowserPoller({ alarms: { get: async () => undefined, create: async (...args) => { created.push(args); },
+    onAlarm: { addListener: listener => { alarmListener = listener; } } }, runtime: { onStartup: noop, onInstalled: noop } },
+  { poll: async () => { calls++; } });
+  await Promise.resolve();
+  assert.deepEqual(created, [[BROWSER_ALARM, { periodInMinutes: 0.5 }]]);
+  alarmListener({ name: 'other' });
+  alarmListener({ name: BROWSER_ALARM });
+  assert.equal(calls, 1);
 });
 
 // ---- A fake chrome: storage, permissions, action, menus, commands; executeScript runs the function's source

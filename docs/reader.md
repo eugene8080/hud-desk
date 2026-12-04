@@ -197,9 +197,9 @@ around a CAPTCHA. (`bridge/reader-page.mjs`, `addPage` in `bridge/reader.mjs`, t
 - **The add-only key.** A separate random secret (24 bytes, base64url), not the bridge token, in
   the Reader library (`.local/reader/page-key`, mode 600; gitignored). Made on first use (the phone
   card asks for the code), replaced with **New key** on the phone card (every older bookmark then
-  answers *unauthorized*). It opens the two page routes (and, since 2026-12-04, the link route) and
-  nothing else; those routes take nothing but it (the bridge token gets 401 there). Reason: a Chrome bookmark may sync to the Google
-  account, so the bookmark must not hold anything that can read.
+  answers *unauthorized*). It opens the two page routes, the link route and the pending Chrome jobs
+  route. Those routes require this key. The bridge token gets 401. The key cannot read the Reader library.
+  Chrome may sync the bookmark and its key to the Google account.
 - **The bookmark** (one line, `javascript:...`, plain ASCII with no `%` or `#`, messages in the app's
   language) copies the page's DOM, drops scripts (except JSON-LD metadata), styles, frames and media,
   refuses http pages and more than 5 MB, and sends `{ url, title, html }` with
@@ -259,20 +259,21 @@ ways in, with the bookmark's add-only key (`bridge/share-app.mjs`, `bridge/share
 
 - **One key, three ways in.** The bookmark, the share target and the extension all use the add-only key of
   the bookmark (`.local/reader/page-key`). It opens `POST /api/reader/page`, `/api/reader/page-form` and
-  `/api/reader/link`, and nothing else; the bridge token opens none of the three (401). **New key** on the
-  phone stops all three: each needs the new code or setup address.
+  `/api/reader/link`, plus `/api/reader/browser-jobs` for the configured Chrome domains and pending job
+  operations. A claim returns the shared URL, which can contain a gift code. The key has no access to the
+  Reader library or settings writes. These routes refuse the bridge token. **New key** on the phone sends
+  pending Chrome work to the normal bridge fetch. Each sender needs the new code or setup address.
 - **What each sends.**
 
   | Way in | Sends | Who fetches the article |
   |---|---|---|
   | Bookmark (phone or desktop Chrome) | the page's DOM without scripts, as the browser shows it | nobody: the browser already has it |
   | Extension: toolbar button, page menu, Alt+Shift+H | the page's DOM, cleaned as the bookmark cleans it | nobody |
-  | Extension: link menu | the link only | the bridge, as for a pasted link |
-  | Android share sheet | the link only (and the share's title) | the bridge, as for a pasted link |
+  | Extension: link menu | the link only | the PC's Chrome for eligible domains, otherwise the bridge |
+  | Android share sheet | the link only (and the share's title) | the PC's Chrome for eligible domains, otherwise the bridge |
 
   A link the site refuses fails as a pasted link does (Fetch again, the Wayback fallback, Save to
-  Wayback). To get a page that needs the reader's own login or check, send the page (bookmark or
-  extension), not the link.
+  Wayback). You can also open the page and send it from the bookmark or extension.
 - **The setup code** (one format for both): `<bridge origin>/share/#key=<add-only key>`, for example
   `https://<pc>.<tailnet>.ts.net:8443/share/#key=...`. The key rides in the URL fragment, which a browser
   never sends to a server, so no server or proxy log holds it. Copy it on the phone (Settings > Reader >
@@ -294,7 +295,8 @@ ways in, with the bookmark's add-only key (`bridge/share-app.mjs`, `bridge/share
     own fetch, at most 15 s (`LINK_WAIT_MS`, under the clients' 30 s limit), following a link to a PDF into its
     conversion: `status` `ready` (the article; or a PDF stored and waiting for the user's choice of engine),
     `partial` (only the start: a paywall teaser kept, `reason` *paywalled, no archive copy*), `failed` (no text,
-    `reason` the bridge's), or still `pending`. 400 `bad wait` when it is not a boolean.
+    `reason` the bridge's), or still `pending`. A Chrome job answers immediately with `pending` and
+    `reason: "fetching through your PC's Chrome"`. 400 `bad wait` when it is not a boolean.
   - **`{ check: true }`** without a url (2026-12-04): the extension's key check. 200 `{ ok: true, check: true }`,
     nothing added. Before, the check sent `{}` and got 400 `url`, which the bridge logged as
     `/api/reader/link 400 host=-`: that is the 400 Eugene saw on 2026-12-04 right after pasting the setup code
@@ -343,7 +345,8 @@ ways in, with the bookmark's add-only key (`bridge/share-app.mjs`, `bridge/share
     HUD Desk* (ready), *Already in HUD Desk*, *Added* with *Only the start came through (paywall). Open it in
     Chrome and use the Send to HUD Desk bookmark, or on the PC the extension's toolbar button, to send the page
     you can see.*, *Added* with *Your PC could not get the article: <reason>* and the same advice, *Added* with
-    *Your PC is still fetching it* (pending), or *Not added* with the reason (no web link, not set up, key
+    *Your PC is still fetching it* (pending), *Your PC's Chrome will open this link in a background tab*
+    (Chrome job), or *Not added* with the reason (no web link, not set up, key
     replaced, public https sites only, the bridge did not answer, the bridge's own reason). An older bridge
     (no `status`) gets the old *your PC is fetching it*. **Done** closes the window where Chrome allows it,
     else says it can be closed.
@@ -359,8 +362,8 @@ ways in, with the bookmark's add-only key (`bridge/share-app.mjs`, `bridge/share
     such as `app-name://story/123`, an intent without a web scheme, `content://`, `tel:`) gets *There is no web
     link in what was shared. Some apps share only their own app link. Open the article in Chrome and share it
     from there.*, and nothing is sent.
-  - The address bar may keep the setup address in Chrome's history before the script removes it; the key
-    can only add pages (the bookmark has the same exposure).
+  - The address bar may keep the setup address in Chrome's history before the script removes it. The
+    bookmark carries the same key.
   - **WebAPK and the port (not tested).** Chrome on Android installs a site as a WebAPK, which Google's
     server builds from what Chrome sends; the share target exists only in a WebAPK, not in a plain
     home-screen shortcut. A 2018 Chromium forum report says an app on a non-default port got a shortcut
@@ -383,10 +386,10 @@ ways in, with the bookmark's add-only key (`bridge/share-app.mjs`, `bridge/share
      https), and the note says what came of it: *Added to HUD Desk*, *Only the start came through (paywall)* or
      *Your PC could not get the article: <reason>*, each with *Open the link, then click the HUD Desk toolbar
      button (or Alt+Shift+H) to send the page you can see.*, or *Link sent ... fetching it now* (pending).
-     Extension version 1.0.1 (Reload it in chrome://extensions after the update).
+     Extension version 1.0.2 (Reload it in chrome://extensions after the update). Chrome 120 or newer.
   - Permissions: `activeTab` (Chrome grants the current tab on the button, a menu click or the
-    shortcut), `scripting` (the page copy and the note), `contextMenus`, `storage`. No `<all_urls>`, no
-    `tabs`, no content script.
+    shortcut), `scripting` (the page copy and the note), `contextMenus`, `storage`, `alarms` (polling) and
+    `declarativeNetRequest` (blocks other top-level requests in the job's own tab).
   - The page copy runs in the page (`copyPage` in `extension/lib/send-core.js`): the bookmark's cleaning,
     https pages only, 5 MB; `tests/send-core.test.mjs` runs both on the same page and compares the HTML.
     The request leaves from the extension's service worker, so a site's CSP (the bookmark's problem with
@@ -401,8 +404,7 @@ ways in, with the bookmark's add-only key (`bridge/share-app.mjs`, `bridge/share
     manifest or the service worker shows only after **Reload** (the circular arrow on the extension's
     card in chrome://extensions); the options page needs none. So: after each bridge update, click
     Reload. Chrome's docs say nothing about a browser restart picking up an unpacked extension's changes;
-    do not rely on it. The extension's own version (`extension/manifest.json`, 1.0.0) is raised when the
-    extension changes.
+    do not rely on it. The extension's own version in `extension/manifest.json` is raised when it changes.
 - **Checked 2026-12-04** (synthetic data, no network): `tests/reader-link.test.mjs` (route, key, address
   rule with a fake DNS, limits, CORS, gate, logs), `tests/share-app.test.mjs` (served files, gate, CSP,
   manifest, icons, the service worker in a VM, the setup and share scripts as served, one share end to
@@ -419,6 +421,38 @@ ways in, with the bookmark's add-only key (`bridge/share-app.mjs`, `bridge/share
 - **Not checked:** the share sheet and a WebAPK install on a real Android phone; the extension's
   permission prompt, a real send from desktop Chrome to a real bridge, and Local Network Access prompts
   on a tailnet address; the texts' native review (agent translations in all nine languages).
+
+#### Fetch through the PC's Chrome (2026-12-04)
+
+1. On the phone, open **Settings > Reader > Send to HUD Desk > Desktop Chrome extension**. Under **Fetch
+   through the PC's Chrome**, save one domain per line, for example `bloomberg.com`. A domain includes its
+   subdomains. The list starts empty. Clear it to return all new links to the bridge fetch.
+2. In the logged-in desktop Chrome profile, open the extension's options. Click **Refresh sites** and
+   **Allow site** for each domain, then confirm Chrome's permission prompt. Chrome remembers each grant.
+   You can remove permissions in the extension's details. The extension checks the current bridge list and
+   the Chrome grants before opening a tab.
+3. Share an article link from Android, send a link from the extension menu, or use the phone's **Add link**.
+   The extension polls on a 30-second Chrome alarm, so a tab typically starts within 30 seconds, plus time
+   for any job already running. Chrome can delay alarms, including when the PC sleeps. The bridge queues a
+   job only when it received a poll in the past three minutes. Each job can be claimed once and expires 90
+   seconds after it was queued. [Chrome alarms](https://developer.chrome.com/docs/extensions/reference/api/alarms)
+
+One inactive tab at a time loads the HTTPS page using that Chrome profile. The extension restricts the tab's
+top-level requests to HTTPS GETs on allowed domains, including redirects, and checks the current page again
+when it captures. It waits for the load to complete and another 1.2 seconds, uses the toolbar button's DOM
+cleaning, and closes the tab. The extension allows up to 23 seconds for capture and upload, within the job's
+remaining time. A recognized sign-in or challenge page is reported as a failure. The extension does not
+interact with the page. The bridge checks the captured text for teasers. A refused permission, blocked load,
+teaser, reported failure or expired job goes to the usual bridge fetch, including Wayback and the Paywall mark.
+
+`GET /api/reader/settings` includes `browserSites`. `POST /api/reader/settings` accepts `{ browserSites }` with
+the normal bridge token and saves the list to the Reader's `settings.json`. The add-only key can call
+`POST /api/reader/browser-jobs` on the private bridge with `{ action: 'sites' }` for the domain list,
+`{ action: 'poll' }` for the list and unclaimed job IDs, or `{ action: 'claim', jobId }` for one job's URL,
+claim token, remaining time and domain list. A failed capture is reported with
+`{ action: 'fail', jobId, claim, reason }`. A successful capture is posted to `/api/reader/page` with
+`jobId` and `claim` beside `url`, `title` and `html`. The bridge accepts one report for a live claim and
+uses the original link's Reader record for the result. These routes expose no stored Reader documents.
 
 ### Delete and open from the phone (2026-11-30)
 
@@ -724,6 +758,7 @@ What leaves the PC, and when:
 | Save to Wayback | web.archive.org: the whole link, gift codes and tokens included; the capture is **public** | only when you confirm it for that document |
 | PDF from Chat or Email, upload | nowhere new: Beeper on this PC and your mailbox to your bridge, or your phone to your bridge | when you open one in the Reader or choose a file |
 | Send to HUD Desk | from your phone's Chrome to your bridge only: the page you are on (its address and its DOM without scripts) | each time you tap the bookmark |
+| Fetch through the PC's Chrome | the listed site opens in your desktop Chrome profile. The extension sends the visible page's address and cleaned DOM to your bridge | for each eligible shared or pasted link |
 | Android share sheet | from your phone to your bridge only: the link and the share's title; then the bridge fetches the link as a pasted one | each time you share to HUD Desk |
 | Desktop Chrome extension | from your computer's Chrome to your bridge only: the page's address and its DOM without scripts, or a link | each time you click it, use its menu or its shortcut |
 | Claude conversion | Anthropic, through your Claude Code login and the cloud proxy (above): the PDF copy | only when you pick Claude for that document, or set *PDF conversion* to Claude (then each PDF added after that) |

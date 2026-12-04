@@ -28,6 +28,7 @@ export const PAGE_DROP = 'script:not([type="application/ld+json"]),style,noscrip
 // The add-only key: 24 random bytes as base64url (bridge/secrets.mjs createKeyFile).
 const KEY = /^[A-Za-z0-9_-]{32}$/;
 export const SETUP_PATH = '/share/';
+export const BROWSER_PENDING = "fetching through your PC's Chrome";
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 // The setup code for a bridge origin (as the phone reaches it) and its add-only key.
@@ -164,9 +165,20 @@ export function sharedLink(payload) {
 // ---- Run inside the page (chrome.scripting.executeScript func) ----------------------------------------
 // A copy of the page's DOM without `drop`, the same as the bookmark: -> { url, title, html }, or
 // { error: 'https' } for a page that is not https, { error: 'big' } for more than `max` bytes.
-export function copyPage(max, drop) {
+export function copyPage(max, drop, browserSites) {
   var url = String(location.href);
   if (!/^https:/i.test(url)) return { error: 'https' };
+  if (browserSites) {
+    // This function is injected by value. Check again in the document itself in case a navigation raced the tab check.
+    var page = new URL(url);
+    if (page.port || page.username || page.password ||
+        !browserSites.some(site => page.hostname === site || page.hostname.endsWith('.' + site))) return { error: 'refused' };
+    var challenge = document.querySelector('#challenge-form, [id^="cf-chl-"]');
+    var password = Array.from(document.querySelectorAll('input[type="password"]')).some(field => field.checkVisibility?.());
+    if (challenge || password || /^(?:just a moment|attention required|access denied|verify (?:that )?you(?: are|'re) (?:a )?human|sign in|log in|login)(?:\b|$)/i.test(document.title.trim())) {
+      return { error: 'login or challenge' };
+    }
+  }
   var copy = document.documentElement.cloneNode(true);
   var found = copy.querySelectorAll(drop);
   for (var i = 0; i < found.length; i++) found[i].remove();
@@ -200,6 +212,14 @@ export function showNote(text, wait) {
 // {0}: filled by format().
 const TEXT = {
   en: {
+    browserTitle: "Fetch through the PC's Chrome",
+    browserPending: "Your PC's Chrome will open this link in a background tab.",
+    browserOptions: "Set the domains on your phone under Settings > Reader > Send to HUD Desk. Allow each site below to open shared links in this Chrome profile in background tabs.",
+    browserRefresh: "Refresh sites",
+    browserEmpty: "No sites configured.",
+    browserSitesUnavailable: "Could not get the sites from the bridge.",
+    browserAllow: "Allow site",
+    browserAllowed: "Allowed",
     sending: 'Sending to HUD Desk…', done: 'Sent to HUD Desk.', https: 'Only https pages can be sent.',
     big: 'This page is over 5 MB. Copy the article text and paste it in the Reader card instead.',
     failed: 'HUD Desk did not take the page:', added: 'Added to HUD Desk', notAdded: 'Not added to HUD Desk',
@@ -219,7 +239,7 @@ const TEXT = {
     title: 'Send to HUD Desk', doneButton: 'Done', closeNote: 'You can close this window.',
     setupLink: 'Set up', save: 'Save', remove: 'Remove the key', removed: 'Removed. Nothing is sent until you paste a code again.',
     codeLabel: 'Setup code', badCode: 'This is not a setup code. Copy it again from the HUD Desk phone page.',
-    keyNote: 'The code holds a key that can only add pages to your Reader; it cannot read anything.',
+    keyNote: "The setup key can add pages and links, and list, claim and report pending Chrome jobs. It can’t read your Reader library.",
     current: 'Set up for {0}.', none: 'Not set up yet.',
     optIntro: 'Paste the setup code from the HUD Desk phone page (Settings > Reader > Send to HUD Desk > Desktop Chrome extension), or run npm run send:code on the PC.',
     optUse: 'Send the page: the toolbar button, Alt+Shift+H, or right-click > Send this page to HUD Desk. Send a link: right-click it > Send this link to HUD Desk.',
@@ -236,6 +256,14 @@ const TEXT = {
     sharePaste: 'Or paste the setup address here:',
   },
   'zh-Hans': {
+    browserTitle: "通过电脑上的 Chrome 获取",
+    browserPending: "电脑上的 Chrome 将在后台标签页中打开此链接。",
+    browserOptions: "在手机的设置 > 阅读 > 发送到 HUD Desk 中设置域名。在下方允许各网站，即可在此 Chrome 个人资料的后台标签页中打开分享的链接。",
+    browserRefresh: "刷新网站",
+    browserEmpty: "尚未设置任何网站。",
+    browserSitesUnavailable: "无法从桥接服务获取网站列表。",
+    browserAllow: "允许网站",
+    browserAllowed: "已允许",
     sending: '正在发送到 HUD Desk…', done: '已发送到 HUD Desk。', https: '只能发送 https 页面。',
     big: '此页面超过 5 MB。请改为复制文章正文，粘贴到“阅读”卡片中。',
     failed: 'HUD Desk 未接收此页面:', added: '已添加到 HUD Desk', notAdded: '未添加到 HUD Desk',
@@ -255,7 +283,7 @@ const TEXT = {
     title: '发送到 HUD Desk', doneButton: '完成', closeNote: '可以关闭此窗口。',
     setupLink: '设置', save: '保存', remove: '删除密钥', removed: '已删除。重新粘贴代码之前不会发送任何内容。',
     codeLabel: '设置代码', badCode: '这不是设置代码。请从 HUD Desk 手机页面重新复制。',
-    keyNote: '此代码包含的密钥只能向你的“阅读”添加页面，无法读取任何内容。',
+    keyNote: "设置密钥可以添加页面和链接，也可以列出、领取并报告待处理的 Chrome 任务。它无法读取你的阅读资料库。",
     current: '已为 {0} 设置。', none: '尚未设置。',
     optIntro: '粘贴 HUD Desk 手机页面上的设置代码（设置 > 阅读 > 发送到 HUD Desk > 桌面版 Chrome 扩展程序），或在 PC 上运行 npm run send:code。',
     optUse: '发送页面：工具栏按钮、Alt+Shift+H，或右键 > 将此页面发送到 HUD Desk。发送链接：右键点击链接 > 将此链接发送到 HUD Desk。',
@@ -272,6 +300,14 @@ const TEXT = {
     sharePaste: '或在此粘贴设置地址：',
   },
   'zh-Hant': {
+    browserTitle: "透過電腦上的 Chrome 擷取",
+    browserPending: "電腦上的 Chrome 將在背景分頁開啟此連結。",
+    browserOptions: "在手機的設定 > 閱讀 > 傳送到 HUD Desk 中設定網域。在下方允許各網站，即可在此 Chrome 設定檔的背景分頁開啟分享的連結。",
+    browserRefresh: "重新整理網站",
+    browserEmpty: "尚未設定任何網站。",
+    browserSitesUnavailable: "無法從橋接服務取得網站清單。",
+    browserAllow: "允許網站",
+    browserAllowed: "已允許",
     sending: '正在傳送到 HUD Desk…', done: '已傳送到 HUD Desk。', https: '只能傳送 https 頁面。',
     big: '此頁面超過 5 MB。請改為複製文章內文，貼到「閱讀」卡片中。',
     failed: 'HUD Desk 未接收此頁面:', added: '已新增到 HUD Desk', notAdded: '未新增到 HUD Desk',
@@ -291,7 +327,7 @@ const TEXT = {
     title: '傳送到 HUD Desk', doneButton: '完成', closeNote: '可以關閉此視窗。',
     setupLink: '設定', save: '儲存', remove: '移除金鑰', removed: '已移除。再次貼上代碼之前不會傳送任何內容。',
     codeLabel: '設定代碼', badCode: '這不是設定代碼。請從 HUD Desk 手機頁面重新複製。',
-    keyNote: '此代碼包含的金鑰只能將頁面新增到你的「閱讀」，無法讀取任何內容。',
+    keyNote: "設定金鑰可以新增頁面和連結，也可以列出、領取待處理的 Chrome 工作並回報結果。它無法讀取你的閱讀資料庫。",
     current: '已為 {0} 設定。', none: '尚未設定。',
     optIntro: '貼上 HUD Desk 手機頁面上的設定代碼（設定 > 閱讀 > 傳送到 HUD Desk > 桌面版 Chrome 擴充功能），或在 PC 上執行 npm run send:code。',
     optUse: '傳送頁面：工具列按鈕、Alt+Shift+H，或按右鍵 > 將此頁面傳送到 HUD Desk。傳送連結：在連結上按右鍵 > 將此連結傳送到 HUD Desk。',
@@ -308,6 +344,14 @@ const TEXT = {
     sharePaste: '或在此貼上設定網址：',
   },
   fr: {
+    browserTitle: "Récupérer avec Chrome sur le PC",
+    browserPending: "Chrome sur votre PC ouvrira ce lien dans un onglet en arrière-plan.",
+    browserOptions: "Définissez les domaines sur le téléphone dans Réglages > Lecture > Envoyer à HUD Desk. Autorisez chaque site ci-dessous pour ouvrir les liens partagés dans des onglets en arrière-plan dans ce profil Chrome.",
+    browserRefresh: "Actualiser les sites",
+    browserEmpty: "Aucun site configuré.",
+    browserSitesUnavailable: "Impossible de récupérer les sites depuis le pont.",
+    browserAllow: "Autoriser le site",
+    browserAllowed: "Autorisé",
     sending: 'Envoi à HUD Desk…', done: 'Envoyé à HUD Desk.', https: 'Seules les pages https peuvent être envoyées.',
     big: 'Cette page dépasse 5 Mo. Copiez plutôt le texte de l\'article et collez-le dans la carte Lecture.',
     failed: 'HUD Desk n\'a pas pris la page :', added: 'Ajouté à HUD Desk', notAdded: 'Non ajouté à HUD Desk',
@@ -327,7 +371,7 @@ const TEXT = {
     title: 'Envoyer à HUD Desk', doneButton: 'Terminé', closeNote: 'Vous pouvez fermer cette fenêtre.',
     setupLink: 'Configurer', save: 'Enregistrer', remove: 'Supprimer la clé', removed: 'Supprimée. Rien n\'est envoyé tant que vous ne collez pas de nouveau code.',
     codeLabel: 'Code de configuration', badCode: 'Ce n\'est pas un code de configuration. Copiez-le à nouveau depuis la page téléphone de HUD Desk.',
-    keyNote: 'Le code contient une clé qui peut seulement ajouter des pages à votre Lecture ; elle ne peut rien lire.',
+    keyNote: "La clé de configuration permet d’ajouter des pages et des liens, de lister et de prendre en charge les tâches Chrome en attente, puis d’en signaler le résultat. Elle ne permet pas de lire votre bibliothèque.",
     current: 'Configuré pour {0}.', none: 'Pas encore configuré.',
     optIntro: 'Collez le code de configuration de la page téléphone de HUD Desk (Réglages > Lecture > Envoyer à HUD Desk > Extension Chrome pour ordinateur), ou lancez npm run send:code sur le PC.',
     optUse: 'Envoyer la page : le bouton de la barre d\'outils, Alt+Maj+H, ou clic droit > Envoyer cette page à HUD Desk. Envoyer un lien : clic droit dessus > Envoyer ce lien à HUD Desk.',
@@ -344,6 +388,14 @@ const TEXT = {
     sharePaste: 'Ou collez l\'adresse de configuration ici :',
   },
   de: {
+    browserTitle: "Abruf über Chrome auf dem PC",
+    browserPending: "Chrome auf deinem PC öffnet diesen Link in einem Hintergrundtab.",
+    browserOptions: "Lege die Domains auf dem Telefon unter Einstellungen > Lesen > An HUD Desk senden fest. Erlaube die Websites hier, damit geteilte Links in diesem Chrome-Profil in Hintergrundtabs geöffnet werden.",
+    browserRefresh: "Websites aktualisieren",
+    browserEmpty: "Keine Websites eingerichtet.",
+    browserSitesUnavailable: "Die Websites konnten nicht von der Bridge geladen werden.",
+    browserAllow: "Website erlauben",
+    browserAllowed: "Erlaubt",
     sending: 'Wird an HUD Desk gesendet…', done: 'An HUD Desk gesendet.', https: 'Nur https-Seiten können gesendet werden.',
     big: 'Diese Seite ist größer als 5 MB. Kopiere stattdessen den Artikeltext und füge ihn in der Karte „Lesen“ ein.',
     failed: 'HUD Desk hat die Seite nicht angenommen:', added: 'Zu HUD Desk hinzugefügt', notAdded: 'Nicht zu HUD Desk hinzugefügt',
@@ -363,7 +415,7 @@ const TEXT = {
     title: 'An HUD Desk senden', doneButton: 'Fertig', closeNote: 'Du kannst dieses Fenster schließen.',
     setupLink: 'Einrichten', save: 'Speichern', remove: 'Schlüssel entfernen', removed: 'Entfernt. Nichts wird gesendet, bis du wieder einen Code einfügst.',
     codeLabel: 'Einrichtungscode', badCode: 'Das ist kein Einrichtungscode. Kopiere ihn noch einmal von der HUD Desk-Telefonseite.',
-    keyNote: 'Der Code enthält einen Schlüssel, der nur Seiten zu deinem „Lesen“ hinzufügen kann; er kann nichts lesen.',
+    keyNote: "Der Einrichtungsschlüssel kann Seiten und Links hinzufügen und ausstehende Chrome-Aufträge auflisten, übernehmen und melden. Er kann deine Lesebibliothek nicht lesen.",
     current: 'Eingerichtet für {0}.', none: 'Noch nicht eingerichtet.',
     optIntro: 'Füge den Einrichtungscode von der HUD Desk-Telefonseite ein (Optionen > Lesen > An HUD Desk senden > Chrome-Erweiterung für den Computer) oder führe npm run send:code auf dem PC aus.',
     optUse: 'Seite senden: die Schaltfläche in der Symbolleiste, Alt+Umschalt+H oder Rechtsklick > Diese Seite an HUD Desk senden. Link senden: Rechtsklick darauf > Diesen Link an HUD Desk senden.',
@@ -380,6 +432,14 @@ const TEXT = {
     sharePaste: 'Oder füge die Einrichtungsadresse hier ein:',
   },
   it: {
+    browserTitle: "Recupera con Chrome sul PC",
+    browserPending: "Chrome sul tuo PC aprirà questo link in una scheda in background.",
+    browserOptions: "Imposta i domini sul telefono in Impostazioni > Lettura > Invia a HUD Desk. Consenti ogni sito qui sotto per aprire i link condivisi in schede in background in questo profilo Chrome.",
+    browserRefresh: "Aggiorna siti",
+    browserEmpty: "Nessun sito configurato.",
+    browserSitesUnavailable: "Impossibile ottenere i siti dal bridge.",
+    browserAllow: "Consenti sito",
+    browserAllowed: "Consentito",
     sending: 'Invio a HUD Desk…', done: 'Inviato a HUD Desk.', https: 'Si possono inviare solo pagine https.',
     big: 'Questa pagina supera 5 MB. Copia invece il testo dell\'articolo e incollalo nella scheda Lettura.',
     failed: 'HUD Desk non ha accettato la pagina:', added: 'Aggiunto a HUD Desk', notAdded: 'Non aggiunto a HUD Desk',
@@ -399,7 +459,7 @@ const TEXT = {
     title: 'Invia a HUD Desk', doneButton: 'Fine', closeNote: 'Puoi chiudere questa finestra.',
     setupLink: 'Configura', save: 'Salva', remove: 'Rimuovi la chiave', removed: 'Rimossa. Non viene inviato nulla finché non incolli di nuovo un codice.',
     codeLabel: 'Codice di configurazione', badCode: 'Questo non è un codice di configurazione. Copialo di nuovo dalla pagina telefono di HUD Desk.',
-    keyNote: 'Il codice contiene una chiave che può solo aggiungere pagine alla tua Lettura; non può leggere nulla.',
+    keyNote: "La chiave di configurazione permette di aggiungere pagine e link, elencare e prendere in carico le attività Chrome in attesa e segnalarne l’esito. Non può leggere la tua libreria.",
     current: 'Configurato per {0}.', none: 'Non ancora configurato.',
     optIntro: 'Incolla il codice di configurazione dalla pagina telefono di HUD Desk (Opzioni > Lettura > Invia a HUD Desk > Estensione Chrome per computer), oppure esegui npm run send:code sul PC.',
     optUse: 'Inviare la pagina: il pulsante nella barra degli strumenti, Alt+Maiusc+H, oppure clic destro > Invia questa pagina a HUD Desk. Inviare un link: clic destro sul link > Invia questo link a HUD Desk.',
@@ -416,6 +476,14 @@ const TEXT = {
     sharePaste: 'Oppure incolla qui l\'indirizzo di configurazione:',
   },
   ja: {
+    browserTitle: "PC の Chrome で取得",
+    browserPending: "PC の Chrome がこのリンクをバックグラウンドのタブで開きます。",
+    browserOptions: "スマートフォンの「設定 > リーダー > HUD Desk に送る」でドメインを設定してください。この Chrome プロファイルのバックグラウンドタブで共有リンクを開くには、以下のサイトを許可してください。",
+    browserRefresh: "サイトを更新",
+    browserEmpty: "サイトが設定されていません。",
+    browserSitesUnavailable: "ブリッジからサイト一覧を取得できませんでした。",
+    browserAllow: "サイトを許可",
+    browserAllowed: "許可済み",
     sending: 'HUD Desk に送信中…', done: 'HUD Desk に送りました。', https: '送れるのは https のページだけです。',
     big: 'このページは 5 MB を超えています。代わりに記事の本文をコピーして「リーダー」カードに貼り付けてください。',
     failed: 'HUD Desk はページを受け取りませんでした:', added: 'HUD Desk に追加しました', notAdded: 'HUD Desk に追加できませんでした',
@@ -435,7 +503,7 @@ const TEXT = {
     title: 'HUD Desk に送る', doneButton: '完了', closeNote: 'このウィンドウは閉じてかまいません。',
     setupLink: '設定', save: '保存', remove: 'キーを削除', removed: '削除しました。コードを貼り付け直すまで何も送りません。',
     codeLabel: '設定コード', badCode: '設定コードではありません。HUD Desk のスマホ画面からもう一度コピーしてください。',
-    keyNote: 'コードに含まれるキーは「リーダー」にページを追加することしかできず、何も読み取れません。',
+    keyNote: "設定キーはページやリンクの追加、Chrome の保留中の処理の一覧表示・引き受け・結果報告に使えます。リーダーのライブラリは読み取れません。",
     current: '{0} 用に設定済みです。', none: 'まだ設定されていません。',
     optIntro: 'HUD Desk のスマホ画面の設定コードを貼り付けてください（設定 > リーダー > HUD Desk に送る > パソコンの Chrome 拡張機能）。PC で npm run send:code を実行しても表示されます。',
     optUse: 'ページを送る: ツールバーのボタン、Alt+Shift+H、または右クリック > このページを HUD Desk に送る。リンクを送る: リンクを右クリック > このリンクを HUD Desk に送る。',
@@ -452,6 +520,14 @@ const TEXT = {
     sharePaste: 'または、ここに設定アドレスを貼り付けます:',
   },
   ko: {
+    browserTitle: "PC의 Chrome으로 가져오기",
+    browserPending: "PC의 Chrome이 이 링크를 백그라운드 탭에서 엽니다.",
+    browserOptions: "휴대폰의 설정 > 읽기 > HUD Desk로 보내기에서 도메인을 설정하세요. 이 Chrome 프로필의 백그라운드 탭에서 공유 링크를 열려면 아래에서 각 사이트를 허용하세요.",
+    browserRefresh: "사이트 새로고침",
+    browserEmpty: "설정된 사이트가 없습니다.",
+    browserSitesUnavailable: "브리지에서 사이트를 가져올 수 없습니다.",
+    browserAllow: "사이트 허용",
+    browserAllowed: "허용됨",
     sending: 'HUD Desk로 보내는 중…', done: 'HUD Desk로 보냈습니다.', https: 'https 페이지만 보낼 수 있습니다.',
     big: '이 페이지는 5MB를 넘습니다. 대신 기사 본문을 복사해 "읽기" 카드에 붙여 넣으세요.',
     failed: 'HUD Desk가 페이지를 받지 않았습니다:', added: 'HUD Desk에 추가했습니다', notAdded: 'HUD Desk에 추가하지 못했습니다',
@@ -471,7 +547,7 @@ const TEXT = {
     title: 'HUD Desk로 보내기', doneButton: '완료', closeNote: '이 창은 닫아도 됩니다.',
     setupLink: '설정', save: '저장', remove: '키 삭제', removed: '삭제했습니다. 코드를 다시 붙여 넣을 때까지 아무것도 보내지 않습니다.',
     codeLabel: '설정 코드', badCode: '설정 코드가 아닙니다. HUD Desk 휴대폰 화면에서 다시 복사하세요.',
-    keyNote: '코드에 든 키는 "읽기"에 페이지를 추가하는 것만 할 수 있고 아무것도 읽을 수 없습니다.',
+    keyNote: "설정 키는 페이지와 링크를 추가하고, 대기 중인 Chrome 작업을 나열하고 맡아 결과를 보고할 수 있습니다. 읽기 라이브러리를 읽을 수는 없습니다.",
     current: '{0}용으로 설정되었습니다.', none: '아직 설정되지 않았습니다.',
     optIntro: 'HUD Desk 휴대폰 화면의 설정 코드를 붙여 넣으세요(설정 > 읽기 > HUD Desk로 보내기 > 데스크톱 Chrome 확장 프로그램). PC에서 npm run send:code를 실행해도 됩니다.',
     optUse: '페이지 보내기: 도구 모음 버튼, Alt+Shift+H, 또는 오른쪽 클릭 > 이 페이지를 HUD Desk로 보내기. 링크 보내기: 링크를 오른쪽 클릭 > 이 링크를 HUD Desk로 보내기.',
@@ -488,6 +564,14 @@ const TEXT = {
     sharePaste: '또는 여기에 설정 주소를 붙여 넣으세요:',
   },
   es: {
+    browserTitle: "Obtener con Chrome en el PC",
+    browserPending: "Chrome en tu PC abrirá este enlace en una pestaña en segundo plano.",
+    browserOptions: "Configura los dominios en el teléfono en Ajustes > Lectura > Enviar a HUD Desk. Autoriza abajo cada sitio para abrir enlaces compartidos en pestañas en segundo plano en este perfil de Chrome.",
+    browserRefresh: "Actualizar sitios",
+    browserEmpty: "No hay sitios configurados.",
+    browserSitesUnavailable: "No se pudieron obtener los sitios del puente.",
+    browserAllow: "Autorizar sitio",
+    browserAllowed: "Autorizado",
     sending: 'Enviando a HUD Desk…', done: 'Enviado a HUD Desk.', https: 'Solo se pueden enviar páginas https.',
     big: 'Esta página supera los 5 MB. Copia el texto del artículo y pégalo en la tarjeta Lectura.',
     failed: 'HUD Desk no aceptó la página:', added: 'Añadido a HUD Desk', notAdded: 'No se añadió a HUD Desk',
@@ -507,7 +591,7 @@ const TEXT = {
     title: 'Enviar a HUD Desk', doneButton: 'Listo', closeNote: 'Puedes cerrar esta ventana.',
     setupLink: 'Configurar', save: 'Guardar', remove: 'Quitar la clave', removed: 'Quitada. No se envía nada hasta que pegues un código de nuevo.',
     codeLabel: 'Código de configuración', badCode: 'No es un código de configuración. Cópialo de nuevo desde la página del teléfono de HUD Desk.',
-    keyNote: 'El código lleva una clave que solo puede añadir páginas a tu Lectura; no puede leer nada.',
+    keyNote: "La clave de configuración permite añadir páginas y enlaces, y listar, reclamar y notificar tareas pendientes de Chrome. No permite leer tu biblioteca de Lectura.",
     current: 'Configurado para {0}.', none: 'Aún no está configurado.',
     optIntro: 'Pega el código de configuración de la página del teléfono de HUD Desk (Ajustes > Lectura > Enviar a HUD Desk > Extensión de Chrome para ordenador), o ejecuta npm run send:code en el PC.',
     optUse: 'Enviar la página: el botón de la barra de herramientas, Alt+Mayús+H, o clic derecho > Enviar esta página a HUD Desk. Enviar un enlace: clic derecho sobre él > Enviar este enlace a HUD Desk.',

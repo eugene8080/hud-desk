@@ -29,6 +29,18 @@ export async function clearSetup(chrome) {
 // extension's details).
 export const hasAccess = (chrome, origin) => chrome.permissions.contains({ origins: [hostPattern(origin)] }).catch(() => false);
 
+export async function bridgePost(fetch, { origin, key }, path, body, signal = AbortSignal.timeout(10_000)) {
+  try {
+    const response = await fetch(`${origin}${path}`, { method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer',
+      cache: 'no-store', redirect: 'error', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+      body: JSON.stringify(body), signal });
+    const data = await response.json().catch(() => ({}));
+    return { status: response.status, ok: response.ok && data?.ok === true, data: data && typeof data === 'object' ? data : {} };
+  } catch {
+    return { status: 0, ok: false, data: {} };
+  }
+}
+
 // The options page's check: POST /api/reader/link with { check: true }. The bridge checks the key before it
 // reads the body: 200 { ok, check } means the key works and nothing is added (2026-12-04; a bridge from before
 // answers 400 'url', which also means the key works: the bridge's log showed it as '/api/reader/link 400 host=-');
