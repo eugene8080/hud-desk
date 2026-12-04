@@ -84,8 +84,8 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-03 UTC from the newest worklog entries:
-- Releases: public v1.0.145 on Even Hub (approved 2026-12-02) and GitHub release v1.0.145; beta 1.0.172 (1.0.171 was
-  submitted for public review 2026-12-03, In Review). When Even Hub
+- Releases: public v1.0.145 on Even Hub (approved 2026-12-02) and GitHub release v1.0.145; beta 1.0.172. 1.0.171 APPROVED
+  2026-12-04, not yet published (Eugene's portal step); then GitHub release v1.0.171. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

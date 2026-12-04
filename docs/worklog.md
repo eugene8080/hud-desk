@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC 1.0.171 APPROVED by Even Hub, not yet published: `evenhub ls --json` shows 1.0.171 status Approved,
+channels [] (1.0.145: status Published, channels [public]); the CLI cannot publish ('public publishing stays in the
+portal'). Waits on Eugene: publish 1.0.171 in the portal if it does not go live by itself. After that: GitHub release
+v1.0.171 with the uploaded .ehpk (evenhub download 1.0.171; hash-check), README and store/features.md 'Public:' line.
+Correction to the 2026-12-03 visit-counter entry ('Even Hub: no counts available to us'): the CLI has no counts, but
+Even's developer portal shows listing views, installs (all time, current), weekly active users, return rate and median
+use (Eugene's screenshot recorded 2026-12-02), so Reddit traffic can be compared there too. Also: the 1.0.172 release
+private scan showed docs/worklog.md with one more IP hit than before; two copies of the browser's exit IP (the
+2026-12-03 GoatCounter live check and the 1.0.171 portal entry, both written by the coordinator) were replaced with
+<exit IP> in 300ca44; git history keeps them. Worker glasses-status-fixes released and its worktree retired.
+
 2026-12-04 UTC beta 1.0.172: worker glasses-status-fixes (Codex; 1bce751, then 65e012f after review; merged with
 conflicts in TODOS.md, main's side kept, and docs/worklog.md, both kept; CLAUDE.md kept main's side). Review: the
 code was sound; one change requested: the wear sensor's reliability is undocumented, so `isWearing: false` counts

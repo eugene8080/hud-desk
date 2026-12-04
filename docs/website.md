@@ -70,6 +70,8 @@ policy's 'This website' section and the 'What leaves your PC' section of the ind
 - count.js skips localhost, so local previews are not counted. To stop counting your own browser, open the
   site once with `#toggle-goatcounter` at the end of the address (GoatCounter's own switch, kept in that
   browser's local storage).
+- Even's developer portal shows the listing's views, installs, weekly active users, return rate and median
+  use (Eugene's screenshot, 2026-12-02); the evenhub CLI shows none of these.
 - The GitHub repo's own traffic (Insights > Traffic, 14 days) is separate:
   `gh api repos/eugene8080/hud-desk/traffic/views` and `.../traffic/popular/referrers`.
 
