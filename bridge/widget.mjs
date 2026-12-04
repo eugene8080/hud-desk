@@ -12,8 +12,8 @@
 //   GET  /api/widget?key=  the Even app (native, no Authorization header) every data.interval seconds. The
 //                          read-only key, compared in constant time, opens it; it answers display strings only.
 //                          With a valid key, the X-EvenHub-Device-SN header binds those glasses to this bridge.
-//   POST /api/notify       the Even app every notify.interval seconds: { receivedIds: [...] }. Only a bound SN
-//                          gets anything: acknowledged ids leave its queue, the head is returned, not removed.
+//   POST /api/notify       the Even app every notify.interval seconds: { receivedIds: [...] }. A bound SN or
+//                          the opt-in no-SN poller gets its queue head. Acknowledged ids leave its queue.
 // All three answer Cache-Control: no-store and never redirect (the Even app follows no redirect on POST). The
 // private-host gate of the mail and chat routes applies (only the tailnet host the phone page uses).
 //
@@ -47,11 +47,16 @@ const DEFAULT_DIR = fileURLToPath(new URL('../.local/widget/', import.meta.url))
 const MAX_NOTIFY_BODY = 64 * 1024;
 // Glasses bound at most; the oldest binding goes first (a replaced pair of glasses).
 const MAX_DEVICES = 8;
+const NO_SN_POLLER = Symbol('no-SN poller');
+const DEVICE_SN_HEADER = 'x-evenhub-device-sn';
+const PLUGIN_VERSION_HEADER = 'x-evenhub-plugin-version';
+// Even gives no exact serial grammar. Keep the broad range for existing bindings.
 const SN = /^[\x21-\x7e]{1,128}$/;
 const HASH = /^[0-9a-f]{64}$/;
 
 // The `widget` block of bridge/config.json, overridden by config.local.json. Null = off.
 //   enabled          true turns the feature on (default false in bridge/config.json)
+//   notifyWithoutSn  true lets a poll with no valid SN read the queue (default false)
 //   queueSize        notifications kept at most (default 50; the oldest goes first)
 //   expiryMinutes    a notification not delivered by then is dropped (default 120)
 //   calendarMinutes  'starts soon' notifications this many minutes ahead; 0 = none (default 10)
@@ -59,6 +64,7 @@ export function readWidgetConfig(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw) || raw.enabled !== true) return null;
   const whole = (value, min, max, fallback) => Number.isSafeInteger(value) && value >= min && value <= max ? value : fallback;
   return {
+    notifyWithoutSn: raw.notifyWithoutSn === true,
     queueSize: whole(raw.queueSize, 1, 500, 50),
     expiryMinutes: whole(raw.expiryMinutes, 1, 24 * 60, 120),
     calendarMinutes: whole(raw.calendarMinutes, 0, 120, 10),
@@ -105,9 +111,22 @@ const hash = text => createHash('sha256').update(text).digest('hex');
 // The SN is kept and compared only as this hash; logs show its first 8 hex digits.
 export const snHash = sn => hash(`hud-desk-widget-sn\n${sn}`);
 const deviceSn = headers => {
-  const value = headers['x-evenhub-device-sn'];
-  return typeof value === 'string' && SN.test(value) ? value : null;
+  const raw = headers[DEVICE_SN_HEADER];
+  const value = typeof raw === 'string' ? raw.trim() : '';
+  return SN.test(value) ? value : null;
 };
+
+function requestNote(headers, sn) {
+  // Node normalizes incoming header keys to lowercase.
+  const names = Object.keys(headers).filter(name => name.startsWith('x-evenhub-')).sort();
+  const parts = [`headers=${names.join(',') || '-'}`];
+  const version = headers[PLUGIN_VERSION_HEADER];
+  // Only echo a version in the package's numeric major.minor.patch format.
+  if (typeof version === 'string' && /^\d{1,9}\.\d{1,9}\.\d{1,9}$/.test(version)) parts.push(`version=${version}`);
+  const rawSn = headers[DEVICE_SN_HEADER];
+  if (rawSn !== undefined && !sn) parts.push(`sn invalid len=${Array.isArray(rawSn) ? rawSn.join(', ').length : rawSn.length}`);
+  return parts.join(' ');
+}
 
 // ---- Time ----
 const pad = n => String(n).padStart(2, '0');
@@ -219,11 +238,11 @@ export function createWidget(settings, {
     return `sn#${id.slice(0, 8)} new`;
   }
 
-  // -- The notification queue. One event list (oldest first) with each bound SN's acknowledgements, so each
-  // pair of glasses sees its own queue head. `known` remembers every id until it expires, so an event seen again
+  // -- The notification queue. One event list (oldest first), with acknowledgements per recipient.
+  // `known` remembers every id until it expires, so an event seen again
   // (the same session state, the same meeting) is never queued twice, even after it was acknowledged.
   const events = []; // { id, key, title, description, at, expiresAt }
-  const acked = new Map(); // SN hash -> Set of acknowledged ids
+  const acked = new Map(); // SN hash or NO_SN_POLLER -> Set of acknowledged ids
   const known = new Map(); // id -> expiresAt
   const expiry = settings.expiryMinutes * 60_000;
   function remove(predicate) {
@@ -337,6 +356,7 @@ export function createWidget(settings, {
 
   async function handle(req, res, url, privateHostAllowed) {
     const started = now();
+    const sn = deviceSn(req.headers);
     let note = '';
     try {
       res.setHeader('cache-control', 'no-store');
@@ -349,7 +369,6 @@ export function createWidget(settings, {
       if (url.pathname === '/api/widget') {
         if (req.method !== 'GET') return json(res, 405, { error: 'GET only' });
         if (!await keys.check(url.searchParams.get('key'))) return json(res, 401, { error: 'unauthorized' });
-        const sn = deviceSn(req.headers);
         // A failed write of the device list costs the binding (retried on the next request), not the card's data.
         if (sn) note = await bind(sn).catch(error => `sn#${snHash(sn).slice(0, 8)} not bound (${error?.code ?? 'write failed'})`);
         const zone = validZone(url.searchParams.get('tz') ?? '') ?? zoneOf();
@@ -367,21 +386,23 @@ export function createWidget(settings, {
           (input.receivedIds !== undefined && !Array.isArray(input.receivedIds))) return json(res, 400, { error: 'bad request' });
       // Unknown, malformed or surplus ids are harmless: only ids of queued events count, at most 256 are read.
       const ids = (input.receivedIds ?? []).slice(0, 256).filter(id => typeof id === 'string' && id.length <= WIDGET_LIMITS.idUnits);
-      const sn = deviceSn(req.headers);
-      if (!sn) { note = 'no sn'; return json(res, 200, NONE); }
-      const id = snHash(sn);
-      note = `sn#${id.slice(0, 8)}`;
-      if (!(await loadDevices()).has(id)) { note += ' unbound'; return json(res, 200, NONE); }
+      if (!sn && !settings.notifyWithoutSn) { note = 'no sn'; return json(res, 200, NONE); }
+      const id = sn ? snHash(sn) : NO_SN_POLLER;
+      note = sn ? `sn#${id.slice(0, 8)}` : 'no-SN poller';
+      const bound = await loadDevices();
+      if (sn && !bound.has(id)) { note += ' unbound'; return json(res, 200, NONE); }
+      // Count the pseudo-device as soon as its first eligible poll joins the queue.
+      if (!acked.has(id)) acked.set(id, new Set());
       // A fresh look first (bounded), so a session that is working again is not announced.
       await look(lastZone ?? zoneOf(), now() + notifyBudgetMs, { counts: false });
       prune();
-      const seen = acked.get(id) ?? new Set();
+      const seen = acked.get(id);
       let removed = 0;
       for (const received of ids) if (events.some(event => event.id === received) && !seen.has(received)) { seen.add(received); removed++; }
-      acked.set(id, seen);
-      // An event every bound pair of glasses acknowledged leaves the list (its id stays in `known`).
-      const bound = await loadDevices();
-      remove(event => [...bound.keys()].every(device => acked.get(device)?.has(event.id)));
+      // An event leaves the list once all recipients acknowledge it. Its id stays in `known`.
+      const recipients = [...bound.keys()];
+      if (acked.has(NO_SN_POLLER)) recipients.push(NO_SN_POLLER);
+      remove(event => recipients.every(device => acked.get(device)?.has(event.id)));
       const next = events.find(event => !seen.has(event.id));
       note += ` acked=${removed} queued=${events.filter(event => !seen.has(event.id)).length}`;
       return json(res, 200, next ? { notification: { available: true, id: next.id, title: next.title, description: next.description } } : NONE);
@@ -389,7 +410,8 @@ export function createWidget(settings, {
       log(`[widget] ${url.pathname} failed: ${error?.message ?? error}`);
       return res.headersSent ? res.end() : json(res, 500, { error: 'internal' });
     } finally {
-      // Status, path and a short SN hash only: never the key, the query, the SN or any title.
+      // Log request metadata and the existing delivery note, never the key, query, SN or any title.
+      if (url.pathname !== '/api/widget/key') note = [note, requestNote(req.headers, sn)].filter(Boolean).join(' ');
       log(`[widget] ${req.method} ${url.pathname} ${res.statusCode}${note ? ` ${note}` : ''} ${now() - started}ms`);
     }
   }

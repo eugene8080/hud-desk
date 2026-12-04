@@ -64,11 +64,9 @@ Completed/superseded release notes: [history](docs/todo-history.md).
     (tester: Eugene's phone account, invited 2026-12-04; a new app's beta is not shown without an Active
     tester). Bridge restarted 2026-12-04 (his approval; routes answer).
     WIDGET WORKS on his phone (2026-12-04: live counts and the next event over the tailnet). Notifications: the
-    Even app polls /api/notify without a valid SN, so nothing is delivered; worker notify-without-sn (Codex)
-    adds header diagnostics and a widget.notifyWithoutSn option. Done before that: tester invitation, install
-    from Even app > My plugins > Beta, open it once (pairing, the key step, the
-    notification prompt), add its Widget to the Dashboard; his checks (docs/personal-build.md, last section;
-    first: whether the Even app's native requests reach the tailnet host).
+    Even app polls /api/notify without a valid SN. The worker added header diagnostics and the default-off
+    `widget.notifyWithoutSn` option. Open: opt in locally, restart with approval, and verify delivery and
+    acknowledgement on the phone and G2 (docs/personal-build.md).
   - Fixes: RELEASED in beta 1.0.172 (worker glasses-status-fixes, Codex; 1bce751 + 65e012f). Open: Eugene's
     G2 check (status line, 30 s pacing in the case / off the head, hold after leaving the app).
   NOT done: no install on Eugene's phone.

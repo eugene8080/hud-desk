@@ -1,7 +1,8 @@
 {
   "relay": null,
   "widget": {
-    "enabled": false
+    "enabled": false,
+    "notifyWithoutSn": false
   },
   "workspaces": [],
   "localAgents": {

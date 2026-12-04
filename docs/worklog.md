@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC HUD Desk Personal worker `eugene8080/notify-without-sn` (task task_c999a9f9ab7a, Codex):
+`/api/widget` and `/api/notify` log sorted lowercase EvenHub header names, the numeric plugin version when
+present, and the length of a rejected serial header. Serial parsing trims surrounding whitespace and keeps
+the existing printable-ASCII range and hash format. `widget.notifyWithoutSn` defaults to false. With it on,
+missing or rejected serials share one poller. Its acknowledgements count from its first eligible poll.
+A valid unbound serial gets an empty response. The private-host gate applies, and Widget data still needs
+its key. Documented that opting in lets any client that reaches the private host read and acknowledge
+notifications. Checks: widget tests 17 passed, TypeScript clean, `npm test` 990 tests (987 passed, 0 failed,
+3 skipped), app build 68 modules with the existing chunk-size warning. NOT done: local config edit, bridge
+restart, app version bump, beta update, Even Hub changes or on-device verification. Live delivery and
+acknowledgements await a local opt-in and an approved restart.
+
 2026-12-04 UTC HUD Desk Personal WIDGET WORKS on Eugene's phone (his Dashboard screenshot, 'works'): the card shows
 'HUD Desk · <time>', 'Agents: 3 waiting, 1 running', 'Chats 0 · Mail 141' and 'Next: Mon 22:00 <event title>' (the
 title wraps to a second line). So the Even app's native requests reach the tailnet host, the key reached config.key,
