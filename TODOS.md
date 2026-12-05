@@ -13,9 +13,13 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   services already set up), what leaves the PC on a cloud choice, a 'Prefer local / Prefer cloud' switch and a GPU
   status line. Facts 2026-12-05: voice to text is whisper-server ggml-base.en on the CPU (`-ng`); PDF conversion
   'local' is Marker on the GPU, else the text layer; picture reading is a local Ollama vision model only. Worker
-  ai-local-cloud (Cursor, dispatch ctx_808901090f3e) is fixing the coordinator's review findings (the CLI engines'
-  environment replaced the bridge's; hard-coded model IDs) and merging main. Then: review, merge, beta with the
-  bridge version, restart, Eugene's phone check. Replaces item 3 of 'Queued by Eugene (2026-11-30)'.
+  ai-local-cloud (Cursor) built it and fixed the coordinator's review findings (CLI environment; AI Chat's model
+  per engine, no hard-coded IDs; 'auto' passes no --model). Merged 2026-12-05, beta 1.0.200, bridge 1.0.200.
+  Waits on Eugene: open phone Settings > Local or cloud AI, check the rows and the GPU line, try one cloud
+  picture reading and one cloud voice input. Not checked live: any cloud call; the GPU Whisper row (its larger
+  model, about 547 MB, is placed by hand: no in-app download, because a bridge download's route around the
+  Vancouver tunnel is not ruled on). Replaces item 3 of 'Queued by Eugene (2026-11-30)'.
+  [Local or cloud AI](docs/local-cloud-ai.md)
 
 - [ ] **Node 24.15.0 crashes on Windows: update Node on both PCs (2026-12-05).** Cause of the file-level 'test
   failed' with no subtest named (tests/local-agents.test.mjs 2026-11-27, tests/chat-share.test.mjs 2026-12-05, and

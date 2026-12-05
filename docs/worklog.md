@@ -16,6 +16,39 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC beta 1.0.200: worker ai-local-cloud merged (8832cb8, review fixes 5b14f7f, 2d4a0f1 and 0d09565, merge of main 065805f; Cursor).
+Coordinator review of 5b14f7f found one defect: AI Chat's Codex model defaults to 'auto', which AI Chat never passes to
+the CLI, but picture reading passed it as '--model auto'; 2d4a0f1 omits --model for 'auto' (Claude and Codex) with a
+test. Second finding: the phone showed 'Download larger Whisper model' but the bridge wires no downloader, so the
+button always failed; 0d09565 shows it only when a downloader exists and otherwise names the file and folder for
+placing it by hand (no real download added: a 547 MB bridge download's route around the Vancouver tunnel is not
+ruled on). The worker's merge of main had dropped its own first worklog entry; restored below. Checks on merged main: tsc
+clean; npm test 1216 (1214 pass, 2 skipped, 0 fail) with the shell's HTTPS_PROXY set; app build ok. Bridge changed:
+BRIDGE_VERSION and LATEST_BRIDGE_VERSION 1.0.200. NOT done: any live cloud call, an in-app GPU model download; Eugene's
+phone check (TODOS.md).
+
+2026-12-05 UTC worker ai-local-cloud review (Cursor, task task_7a3cbbd91272): coordinator review of 8832cb8.
+Fixed Claude/Codex image env to use createCloudRoute.checked()/proxyEnv (full process.env + proxy, not proxy-only).
+Cloud voice/picture models come from AI Chat engine settings (modelForModality); OpenRouter rows require catalog
+input modalities; no hard-coded model IDs. Claude picture.png uses Reader PDF Read-tool args (claudeArgs:
+--tools Read, --allowedTools Read(./**), dontAsk + safe-mode) and names the file in the prompt. Decision: no
+second model picker — grey out with why when the AI Chat model lacks audio/image. Merged origin/main (betas
+through 1.0.199). Checks and commit in the same worker turn.
+
+2026-12-05 UTC worker ai-local-cloud (Cursor, task task_2a87e9fda64f): Eugene asked for phone Settings to switch
+local vs cloud for voice, PDF and picture reading (facts: Whisper is CPU with `-ng`; Marker uses the GPU when
+local; AI Labels is Ollama-only today; AI Chat already has per-chat engines). Built **Settings → Local or cloud
+AI**: Prefer local / Prefer cloud / Mixed; GPU status from `nvidia-smi` (read-only thresholds); rows for voice
+(local CPU, local GPU + user-started larger model download, Gemini, OpenRouter), Cantonese voice notes (local
+FunASR only), PDF (same Reader setting), picture reading (Ollama / Gemini / OpenRouter / Claude / Codex), and an
+AI Chat pointer. Bridge persists `.local/ai-local-cloud/settings.json`, exposes `/api/local-cloud-ai` and
+`capabilities.localCloudAi`; pipelines read the row and surface cloud failures without silent fallback (no
+'Cloud, else local'). Docs: docs/local-cloud-ai.md; reader privacy table updated. Nine languages. Tests with
+fakes. Checks: tsc clean, app build ok, focused local-cloud-ai 7/7, full `npm test` with HTTPS_PROXY unset
+1180 (1177 pass, 3 skipped, 0 fail). With HTTPS_PROXY set, two remote-address refusal tests fail alone
+(proxy path) and pass with proxy unset. Bridge/ changed (version bump at release). NOT done: live download,
+release, bridge restart, Eugene's phone/G2 check (TODOS.md).
+
 2026-12-05 UTC Node 24.23.0 on the bridge PC (Eugene chose 'You do it now' after worker flaky-tests-2's finding). Coordinator repro first,
 with a 15-line script (local HTTP server, 10 POSTs on new connections, close) spawned 1,920 times 32 at a time by a
 Node driver that reads exact exit codes: 24.15.0 12 of 1,920 exited 0xC0000409 (Git Bash's sh shows them as 127).

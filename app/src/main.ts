@@ -199,6 +199,7 @@ let voiceAvailable = false;
 let aiSupported = false;
 // Google Calendar in AI Chat (2026-12-02): see the AI Chat: Google Calendar section below.
 let aiCalendarOffered = false;
+let localCloudAiOffered = false;
 let aiChatEngineOffered = false;
 type AiCalendarView = { chatId: string; on: boolean; available: boolean; event: AiEvent | null };
 let aiCalendarView: AiCalendarView | null = null;
@@ -503,7 +504,8 @@ let chatSortBridge = false;
 let searchModules = new Set<GlassModule>();
 // The '/' picker (2026-12-03; capabilities.slashCommands): the agents whose slash commands the bridge lists.
 let slashAgentsOffered: SlashAgent[] = [];
-function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; readerLibrary?: boolean; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; slashCommands?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; search?: unknown } | null) {
+function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; readerLibrary?: boolean; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; slashCommands?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; search?: unknown; localCloudAi?: boolean } | null) {
+
   phone?.setBridgeUpdate(bridgeUpdateAvailable(capabilities, demoConnection));
   if (capabilities) applyAiEngines(capabilities.ai);
   // The '/' picker (2026-12-03): the agents whose commands this bridge lists; none from an older bridge.
@@ -512,6 +514,10 @@ function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngin
     .filter((id): id is GlassModule => ['coding', 'email', 'chat', 'reader', 'ai'].includes(id)));
   // Google Calendar in AI Chat (2026-12-02): the phone's Calendars card and the chat's Calendar switch.
   if (capabilities && (capabilities.aiCalendar === true) !== aiCalendarOffered) { aiCalendarOffered = capabilities.aiCalendar === true; phone?.render(); }
+  if (capabilities && (capabilities.localCloudAi === true) !== localCloudAiOffered) {
+    localCloudAiOffered = capabilities.localCloudAi === true;
+    phone?.render();
+  }
   if (capabilities && (capabilities.aiChatEngine === true) !== aiChatEngineOffered) {
     aiChatEngineOffered = capabilities.aiChatEngine === true;
     phone?.render();
@@ -7016,6 +7022,7 @@ async function main() {
     // Google Calendar (2026-12-02): Settings > Calendars, and the event the open AI chat proposed, reviewed with the
     // glasses page (one review and one send ID for both screens).
     aiCalendarOffered: () => aiSupported && aiCalendarOffered,
+    localCloudAiOffered: () => localCloudAiOffered,
     aiEventReview: () => {
       const view = aiCalendarView;
       if (!view?.event || replyTarget?.key !== 'ai:' + view.chatId) return null;

@@ -45,6 +45,8 @@ function phoneModule(document, timers, fakeApi = {}, navigator = {}) {
   // Settings > Calendars and Add to calendar (2026-12-02): app/src/phone-calendar.ts.
   modules['./phone-calendar'] = load('phone-calendar.ts', { document, navigator, require: name => ({ './api': api, './i18n': i18n,
     './ai-calendar': load('ai-calendar.ts', { require: () => i18n }), './pick-rows': modules['./pick-rows'] })[name] });
+  modules['./phone-local-cloud-ai'] = load('phone-local-cloud-ai.ts', { document, require: name => ({ './api': api, './i18n': i18n,
+    './pick-rows': modules['./pick-rows'] })[name] });
   modules['./swipe-delete'] = load('swipe-delete.ts', {
     setTimeout: (fn, delay) => {
       const timer = { delay, active: true, fn: () => { if (timer.active) { timer.active = false; fn(); } } };

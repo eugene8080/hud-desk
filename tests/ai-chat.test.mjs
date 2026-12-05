@@ -200,7 +200,8 @@ test('OpenRouter model list is private, filtered against the public catalog, and
   assert.deepEqual(first, concurrent);
   assert.deepEqual(first.data.recommended, ['deepseek/deepseek-v3.2', freeLlama, qwen]);
   assert.deepEqual(first.data.models.find(model => model.id === 'deepseek/deepseek-v3.2'),
-    { id: 'deepseek/deepseek-v3.2', name: 'DeepSeek', input: 0.25, output: 1, efforts: ['low', 'high'] });
+    { id: 'deepseek/deepseek-v3.2', name: 'DeepSeek', input: 0.25, output: 1, inputs: ['text', 'image'],
+      efforts: ['low', 'high'] });
   assert.equal(first.data.models.length, 4);
   assert.equal(first.data.models.find(model => model.id === qwen).output, undefined);
   assert.ok(!JSON.stringify(first.data).includes(testKey));

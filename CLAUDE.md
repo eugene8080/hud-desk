@@ -88,9 +88,11 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-05 UTC from the newest worklog entries:
-- Running 2026-12-05 UTC: worker ai-local-cloud (Cursor): phone Settings 'Local or cloud AI' (voice to text,
-  PDF conversion, picture reading, GPU status), back with the coordinator's review findings (CLI environment,
-  hard-coded model IDs). TODOS.md.
+- 2026-12-05 UTC worker ai-local-cloud (Cursor, merged, beta 1.0.200): phone Settings > Local or cloud AI (voice
+  to text CPU/GPU/Gemini/OpenRouter, picture reading Ollama/Gemini/OpenRouter/Claude/Codex, PDF conversion = the
+  Reader setting, Cantonese local only; Prefer local/cloud/Mixed; GPU line). Cloud rows use AI Chat's model for
+  that engine ('auto' = no --model) through the cloud proxy, the CLIs with the full environment; no silent
+  fallback. Bridge 1.0.200 (worklog). Awaits Eugene's phone check (TODOS.md).
 - 2026-12-05 UTC worker flaky-tests-2 (Claude, merged; tests and scripts only, no beta): reader-chrome-retry made
   deterministic (60 s job deadline, jobs ended by the injected clock with expire()). chat-share's file-level failure
   is a Node 24.15.0 crash (exit 0xC0000409) of short-lived HTTP-client processes, about 1 in 250-500; Node 24.16.0 and
@@ -205,7 +207,7 @@ Updated 2026-12-05 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
-  1.0.199. When Even Hub
+  1.0.200. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

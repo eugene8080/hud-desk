@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-05. Current beta: **1.0.199**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
+Updated: 2026-12-05. Current beta: **1.0.200**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
 
 Open this file when you update a release in Even Hub:
 
@@ -111,6 +111,13 @@ Rule for every agent: each beta release updates this file in the release commit:
   Japanese and Korean draw in every pixel font from one shared 12x12 table (Fusion Pixel 12: Hong Kong
   Traditional forms, GB2312 Simplified and the 2,350 common Hangul syllables; Korean and
   Simplified since 1.0.117).
+- Phone Settings > Local or cloud AI (1.0.200): where voice to text, picture reading (AI Labels and picture
+  questions) and PDF conversion run. Voice: Whisper on the PC's CPU (default) or GPU (a larger model, placed on
+  the PC by hand; no in-app download yet), Gemini or OpenRouter; picture reading: Ollama vision (default), Gemini,
+  OpenRouter, Claude or Codex; PDF conversion: the Reader setting; Cantonese voice notes stay local (FunASR).
+  Cloud rows use the engine's model from AI Chat (OpenRouter only when its catalog lists audio or image input)
+  and go through the cloud proxy. Prefer local / Prefer cloud / Mixed, a GPU status line. No silent fallback:
+  a failed cloud call shows an error. Bridge version 1.0.200.
 - Bridge on Windows; macOS bridge scripts exist but are not verified on a real Mac.
 
 ### Coding (Orca and Hermes agents)
@@ -662,5 +669,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.199: Printed Contents fixes: front and back matter (introduction, epilogue, indexes) sit at the top level beside the book's parts, also when the contents run over two pages, and a section whose title has a damaged letter in the PDF is still found on its page. Open the book again to refresh its Contents.
+1.0.200: Settings > Local or cloud AI on the phone. Choose where voice input, picture reading and PDF conversion run: on your PC, or on a cloud engine you already set up in AI Chat (Gemini, OpenRouter, Claude, Codex), with one Prefer local / Prefer cloud switch and a GPU status line. A cloud choice that fails shows an error; it never switches by itself.
 <!-- whatsnew:end -->

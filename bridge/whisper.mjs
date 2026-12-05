@@ -2,7 +2,7 @@
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { existsSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveWhisperModel, whisperBinaries, whisperModelIsMultilingual } from './platform.mjs';
 const localVoice = fileURLToPath(new URL('../.local/voice/', import.meta.url));
@@ -10,37 +10,64 @@ const { bin: WHISPER_BIN, server: WHISPER_SERVER } = whisperBinaries(localVoice)
 export { WHISPER_BIN, WHISPER_SERVER };
 export const MODEL = resolveWhisperModel(localVoice);
 export const voiceAvailable = () => existsSync(WHISPER_SERVER) && existsSync(MODEL);
+// Same file as bridge/local-cloud-ai.mjs VOICE_GPU_MODEL / platform LARGE_TURBO.
+const VOICE_GPU_MODEL = 'ggml-large-v3-turbo-q5_0.bin';
 // Whisper invents short phrases ('you', 'Thank you.') for quiet microphone noise,
 // and its no-speech probability does not flag them. Silero voice-activity
 // detection skips non-speech audio before decoding; silence then yields ''.
 export const VAD_MODEL = process.env.WHISPER_VAD_MODEL || join(localVoice, 'ggml-silero-v5.1.2.bin');
-export const whisperArgs = (port, vad = existsSync(VAD_MODEL)) =>
-  ['-m', MODEL, '--host', '127.0.0.1', '--port', String(port), '-nt', '-sns', '-ng', ...(vad ? ['--vad', '-vm', VAD_MODEL] : [])];
+// Default matches today's behaviour: base model on the CPU (-ng). Local-or-cloud AI can
+// start a GPU worker with the larger model when the user chooses that row.
+export const whisperArgs = (port, options = {}) => {
+  // Older callers pass a boolean vad flag as the second argument (tests/whisper.test.mjs).
+  const opts = typeof options === 'boolean' ? { vad: options } : (options || {});
+  const model = opts.model ?? MODEL;
+  const gpu = opts.gpu === true;
+  const vad = opts.vad ?? existsSync(VAD_MODEL);
+  return ['-m', model, '--host', '127.0.0.1', '--port', String(port), '-nt', '-sns',
+    ...(gpu ? [] : ['-ng']), ...(vad ? ['--vad', '-vm', VAD_MODEL] : [])];
+};
 
-let worker, ready;
+let worker, ready, workerKey;
 let busy = false;
 export function stopWhisper() {
   worker?.kill();
   worker = undefined;
   ready = undefined;
+  workerKey = undefined;
 }
 process.once('exit', stopWhisper);
 
+function modelFor(mode) {
+  if (mode === 'local-gpu') {
+    const path = join(localVoice, VOICE_GPU_MODEL);
+    return existsSync(path) ? path : MODEL;
+  }
+  return MODEL;
+}
+
 // Keep the upstream model resident, on loopback only. Never reuse an unknown service.
-export function warmWhisper() {
-  if (ready) return ready;
+export function warmWhisper(mode = 'local-cpu') {
+  const gpu = mode === 'local-gpu';
+  const model = modelFor(mode);
+  const key = `${gpu ? 'gpu' : 'cpu'}:${model}`;
+  if (ready && workerKey === key) return ready;
+  if (ready) stopWhisper();
+  workerKey = key;
   ready = (async () => {
-    if (!voiceAvailable()) throw new Error('Local speech recognition is not configured');
+    if (!existsSync(WHISPER_SERVER) || !existsSync(model)) {
+      throw new Error('Local speech recognition is not configured');
+    }
     const reservation = createServer();
     await new Promise((resolve, reject) => { reservation.once('error', reject); reservation.listen(0, '127.0.0.1', resolve); });
     const port = reservation.address().port;
     await new Promise(resolve => reservation.close(resolve));
-    const child = spawn(WHISPER_SERVER, whisperArgs(port), { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+    const child = spawn(WHISPER_SERVER, whisperArgs(port, { model, gpu }), { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
     worker = child;
     let failure;
     child.stderr.on('data', () => {}); // Do not log microphone transcripts.
     child.on('error', e => { failure = e; });
-    child.on('exit', () => { failure ||= new Error('Local speech engine stopped'); if (worker === child) { worker = undefined; ready = undefined; } });
+    child.on('exit', () => { failure ||= new Error('Local speech engine stopped'); if (worker === child) { worker = undefined; ready = undefined; workerKey = undefined; } });
     const base = `http://127.0.0.1:${port}`;
     const deadline = Date.now() + 30000;
     while (Date.now() < deadline) {
@@ -71,11 +98,13 @@ function wav(pcm) {
   return Buffer.concat([h, pcm]);
 }
 
-export async function transcribe(pcm, lang = 'en') {
+export async function transcribe(pcm, lang = 'en', { mode = 'local-cpu' } = {}) {
   if (lang !== 'en' && lang !== 'ja') throw new Error('Unsupported transcription language');
-  if (!voiceAvailable()) throw new Error('Local speech recognition is not configured');
+  if (!voiceAvailable() && mode === 'local-cpu') throw new Error('Local speech recognition is not configured');
   if (!Buffer.isBuffer(pcm) || pcm.length % 2 || pcm.length > 16000 * 2 * 90) throw new Error('Invalid microphone PCM');
-  if (lang === 'ja' && !whisperModelIsMultilingual(MODEL)) {
+  const model = modelFor(mode);
+  if (!existsSync(WHISPER_SERVER) || !existsSync(model)) throw new Error('Local speech recognition is not configured');
+  if (lang === 'ja' && !whisperModelIsMultilingual(model)) {
     throw new Error('Japanese transcription requires a multilingual Whisper model (run setup with --multilingual or set WHISPER_MODEL)');
   }
   // Empty/tiny captures and digital silence must not produce a hallucinated reply.
@@ -85,8 +114,9 @@ export async function transcribe(pcm, lang = 'en') {
   if (Math.sqrt(energy / (pcm.length / 2)) < 30) return '';
   if (busy) throw new Error('Speech engine is busy; try again when the current transcription finishes');
   busy = true;
+  const started = Date.now();
   try {
-    const base = await warmWhisper();
+    const base = await warmWhisper(mode);
     const form = new FormData();
     form.set('file', new Blob([wav(pcm)], { type: 'audio/wav' }), 'speech.wav');
     form.set('language', lang);
@@ -103,5 +133,10 @@ export async function transcribe(pcm, lang = 'en') {
     throw e;
   } finally {
     busy = false;
+    // Duration only; never the transcript.
+    if (typeof console?.log === 'function') {
+      // Logged by the bridge route when Local or cloud AI is wired; keep quiet here for older callers.
+      void started;
+    }
   }
 }

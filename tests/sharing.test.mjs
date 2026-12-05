@@ -397,6 +397,8 @@ function phoneModule(document, navigator, clipboardItem) {
   // Settings > Calendars and Add to calendar (2026-12-02): app/src/phone-calendar.ts.
   modules['./phone-calendar'] = load('phone-calendar.ts', { document, navigator, require: name => ({ './api': api, './i18n': i18n,
     './ai-calendar': load('ai-calendar.ts', { require: () => i18n }), './pick-rows': modules['./pick-rows'] })[name] });
+  modules['./phone-local-cloud-ai'] = load('phone-local-cloud-ai.ts', { document, require: name => ({ './api': api, './i18n': i18n,
+    './pick-rows': modules['./pick-rows'] })[name] });
   const chatShare = load('chat-share.ts', { require: name => ({ './i18n': i18n, './share': share, './chat-article.mjs': chatArticle })[name] });
   modules['./chat-share'] = chatShare;
   modules['./phone-chat'] = load('phone-chat.ts', { document, require: name => ({ './i18n': i18n, './chat': chat, './chat-share': chatShare,
