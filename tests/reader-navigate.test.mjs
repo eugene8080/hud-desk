@@ -201,6 +201,52 @@ test('Printed Roman parts keep alphabetic sections at one level and jump past ru
   assert.equal(entry('D. Further Readings').offset, structure.pages[6]);
 });
 
+test('Printed back matter is top-level and section jumps tolerate fragmented titles and missing labels', async () => {
+  const backMatter = ['CLOSING REFLECTIONS', 'NOTES AND CREDITS', 'INDEX OF ESTUARIES', 'INDEX OF VESSELS', 'FIELD GLOSSARY'];
+  const contents = [
+    'OPENING REMARKS...1',
+    'I.AIRFLOW STUDIES...2 B. Comparing Offshore Sensor Recounts with Buoy Logs...2',
+    'H. Coastal Winds...3 I.Lofting of the Coastline Thermal Layer...4',
+    ...backMatter.map((title, i) => title + '...' + (i + 5)),
+  ].map((text, i) => ({ text, y: 685 - i * 14 }));
+  contents[3] = { ...contents[3], text: 'BOXED OBSERVATIONS...4 ' + contents[3].text, x: 92 };
+  const pdf = makePdf([
+    page(),
+    [titleLine('Contents', 730), ...contents],
+    page(),
+    page(titleLine('OPENING REMARKS')),
+    [
+      { text: '2 AIRFLOW REVIEW [Vol. 7]', y: 750 },
+      titleLine('I. AIRFLOW STUDIES', 720),
+      ...Array.from({ length: 7 }, (_, i) => ({ text: paragraph, y: 690 - i * 14 })),
+      titleLine('B. Comparing Offshore', 560),
+      titleLine('Sensor Re-', 530),
+      titleLine('counts with', 500),
+      titleLine('Buoy Logs.', 470),
+    ],
+    page(titleLine('H. Coastal Winds')),
+    [
+      { text: '2032] COASTAL WEATHER FIELD REPORT 4', y: 750 },
+      titleLine('Lofting of the Coastline Thermal Layer', 690),
+      { text: paragraph, y: 630 },
+    ],
+    ...backMatter.map(title => page(titleLine(title))),
+  ]);
+  const { markdown, structure } = await pdfToMarkdown(pdf);
+  assert.equal(structure.contentsSource, 'printed');
+  const byTitle = new Map(structure.contents.map(row => [row.title, row]));
+  assert.deepEqual(backMatter.map(title => byTitle.get(title).level), [1, 1, 1, 1, 1]);
+  assert.equal(byTitle.get('BOXED OBSERVATIONS').level, 2);
+  const split = byTitle.get('B. Comparing Offshore Sensor Recounts with Buoy Logs');
+  assert.equal(split.level, 2);
+  assert.equal(split.offset, markdown.lastIndexOf('## B. Comparing Offshore'));
+  assert.ok(split.offset - structure.pages[4] > 400);
+  const letter = byTitle.get('I.Lofting of the Coastline Thermal Layer');
+  assert.equal(letter.level, 2);
+  assert.equal(letter.offset, markdown.lastIndexOf('## Lofting of the Coastline Thermal Layer'));
+  assert.ok(letter.offset > structure.pages[6]);
+});
+
 test('Unverified printed numbering falls back to filtered text headings and logs a fixed reason', async t => {
   const dir = tempDir(t), logs = [];
   const reader = createReader({ folder: false, pdfEngine: 'text' }, { dir, engines: noEngines, log: line => logs.push(line) });
@@ -250,10 +296,12 @@ test('Opening an old PDF sidecar rebuilds printed contents without changing stor
   const metadata = JSON.parse(await readFile(path, 'utf8'));
   assert.equal(metadata.version, STRUCTURE_VERSION);
   assert.equal(metadata.contentsSource, 'printed');
-  const stalePrinted = { ...metadata, version: 2, contents: metadata.contents.map(row => ({ ...row, level: 1, offset: 0 })) };
-  await writeFile(path, JSON.stringify(stalePrinted));
-  assert.deepEqual(await open(), original);
-  assert.equal(JSON.parse(await readFile(path, 'utf8')).version, STRUCTURE_VERSION);
+  for (const version of [2, 3]) {
+    const stalePrinted = { ...metadata, version, contents: metadata.contents.map(row => ({ ...row, level: 1, offset: 0 })) };
+    await writeFile(path, JSON.stringify(stalePrinted));
+    assert.deepEqual(await open(), original);
+    assert.equal(JSON.parse(await readFile(path, 'utf8')).version, STRUCTURE_VERSION);
+  }
   const converted = await route('POST /api/reader/convert', {}, { id, engine: 'marker' });
   await reader.idle();
   const doc = await route('GET /api/reader/doc', { id: converted.id });

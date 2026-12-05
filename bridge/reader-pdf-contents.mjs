@@ -3,11 +3,11 @@ import { MAX_CONTENTS } from './reader-structure.mjs';
 export const CONTENTS_PAGES = 15;
 const MAX_FRONT_MATTER = 30;
 const CONTENTS_HEADING = /^(?:table of contents|contents|sommaire|table des matières|inhaltsverzeichnis|inhalt|[íi]ndice(?: general)?|tabla de contenidos?|contenido|sommario|目录|目錄|目次|목차|차례)\s*[:：]?$/iu;
-const ROMAN_PART = /^[IVXLCDM]+\s*[.)]\s+/u;
+const ROMAN_PART = /^([IVXLCDM]+)\s*[.)](?=\s|\p{L})/u;
 const PREVIOUS_ROMAN = { V: 'IV', X: 'IX', L: 'XLIX', C: 'XCIX', D: 'CDXCIX', M: 'CMXCIX' };
 const NAMED_PART = /^(?:part(?:ie|e)?|teil)\s+(?:[IVXLCDM]+|\d+|\p{L}+)(?=[\s:.-]|$)/iu;
 const CHAPTER = /^(?:(?:chapter|chapitre|kapitel|cap[ií]tulo|capitolo)\s+|\d{1,3}[.)]\s+)/iu;
-const SUBSECTION = /^(\p{L})[.)]\s+/u;
+const SUBSECTION = /^(\p{L})\s*[.)](?:\s+|(?=\p{L}))/u;
 const INLINE_CHILD = /\s+(?=(?:chapter|chapitre|kapitel|cap[ií]tulo|capitolo)\s+(?:\d|[IVXLCDM]+\b)|\d{1,3}[.)]\s+|\p{L}[.)]\s+)/iu;
 const hasLetter = value => /\p{L}/u.test(value);
 const normalize = value => value.normalize('NFKD').toLowerCase().replace(/\p{M}/gu, '');
@@ -19,25 +19,25 @@ const RUNNING_HEADER = /^[ \t]*(?:#{1,6}[ \t]+)?[*_]*(?:\d{1,5}[ \t]+[^\n]+?\[\s
 function printedRows(pages, count) {
   const rows = [];
   let headingPage = -1, numbered = false;
-  let romanPart = '', nextLetter = 'A';
+  let romanPart = '', nextLetter = '';
   const kindOf = title => {
     const label = SUBSECTION.exec(title)?.[1];
     // In an alphabetic section sequence C., D. and I. are also Roman numerals.
-    if (ROMAN_PART.test(title) &&
-        (!romanPart || !label || (PREVIOUS_ROMAN[label] === romanPart && label !== nextLetter))) return 'roman';
+    if (ROMAN_PART.test(title) && (!label || label !== nextLetter) &&
+        (!romanPart || !label || PREVIOUS_ROMAN[label] === romanPart)) return 'roman';
     if (NAMED_PART.test(title)) return 'part';
     if (label) return 'letter';
     return CHAPTER.test(title) ? 'chapter' : 'plain';
   };
-  const emit = (title, number, x, page, kind) => {
+  const emit = (title, number, x, page, kind, inline) => {
     if (kind === 'part' || kind === 'roman') {
-      romanPart = kind === 'roman' ? /^[IVXLCDM]+/.exec(title)[0] : '';
-      nextLetter = 'A';
-    } else if (romanPart && kind === 'letter') {
+      romanPart = kind === 'roman' ? ROMAN_PART.exec(title)[1] : '';
+      nextLetter = '';
+    } else if (kind === 'letter') {
       const label = SUBSECTION.exec(title)[1].toUpperCase();
       nextLetter = String.fromCharCode(label.charCodeAt(0) + 1);
     }
-    rows.push({ title, number, x, page, kind });
+    rows.push({ title, number, x, page, kind, inline });
   };
   for (const [page, lines] of pages.entries()) {
     for (const { text, x } of lines) {
@@ -59,13 +59,13 @@ function printedRows(pages, count) {
         if (kind === 'roman' || kind === 'part') {
           const child = INLINE_CHILD.exec(title);
           if (digits && child) {
-            emit(title.slice(0, child.index), undefined, x, page, kind);
+            emit(title.slice(0, child.index), undefined, x, page, kind, from > 0);
             title = title.slice(child.index).trimStart();
             kind = kindOf(title);
           }
         }
         numbered ||= Boolean(digits);
-        emit(title, digits ? number : undefined, x, page, kind);
+        emit(title, digits ? number : undefined, x, page, kind, from > 0);
       };
       for (const match of leaders) {
         pageNumber.lastIndex = match.index + match[0].length;
@@ -104,23 +104,46 @@ function searchablePage(text) {
   };
 }
 
-function titleOffset({ text, headerEnd, tokens }, title) {
-  const words = titleKey(title).split(' ');
-  for (let i = 0; i + words.length <= tokens.length; i++) {
-    const token = tokens[i];
+function matchOffset({ text, headerEnd, tokens }, maxSpan, matchesAt) {
+  for (const [i, token] of tokens.entries()) {
     if (token.at < headerEnd) continue;
-    const matches = words.every((word, j) => {
-      const key = tokens[i + j].key;
-      return key === word || (j === words.length - 1 && key.replace(FOOTNOTE, '') === word);
-    });
-    if (!matches) continue;
-    const last = tokens[i + words.length - 1];
-    if (text.slice(token.at, last.end).split(/\r?\n[ \t]*(?:\r?\n[ \t]*)*/).length > 2) continue;
+    const last = matchesAt(tokens, i);
+    if (!last || last.end - token.at > maxSpan) continue;
     // Keep Markdown heading offsets at the line start. The text-layer converter
     // can join a section title onto the previous paragraph at the same font size.
     const lineStart = token.at ? text.lastIndexOf('\n', token.at - 1) + 1 : 0;
     return lineStart >= headerEnd && /^[\s#*_>]*$/.test(text.slice(lineStart, token.at)) ? lineStart : token.at;
   }
+}
+
+function titleOffset(page, title) {
+  const words = titleKey(title).split(' ');
+  // Markdown can put several blank lines and heading markers into a single title.
+  const maxSpan = 3 * title.length + 16;
+  const exact = matchOffset(page, maxSpan, (tokens, i) => {
+    if (i + words.length > tokens.length) return;
+    if (words.every((word, j) => {
+      const key = tokens[i + j].key;
+      return key === word || (j === words.length - 1 && key.replace(FOOTNOTE, '') === word);
+    })) return tokens[i + words.length - 1];
+  });
+  if (exact !== undefined) return exact;
+  // A PDF can split a word across lines or move the label onto a separate
+  // block. Match whole tokens after folding those breaks, including for OCR
+  // where a letter such as I may be transcribed as the digit 1.
+  const compact = key => matchOffset(page, maxSpan, (tokens, i) => {
+    let joined = '';
+    for (let j = i; j < tokens.length && j < i + key.length; j++) {
+      const token = tokens[j];
+      if (!token.key) continue;
+      if (joined + token.key === key || joined + token.key.replace(FOOTNOTE, '') === key) return token;
+      joined += token.key;
+      if (!key.startsWith(joined)) return;
+    }
+  });
+  const glued = compact(words.join(''));
+  if (glued !== undefined) return glued;
+  if (SUBSECTION.test(title)) return compact(words.slice(1).join('')) ?? 0;
   return 0;
 }
 
@@ -148,6 +171,7 @@ export async function printedContents(front, count, sourceLines, markdown, start
   const contents = [];
   const renderedPages = new Map();
   const left = Math.min(...rows.map(row => row.x));
+  const partLeft = Math.min(Infinity, ...rows.filter(row => row.kind === 'part' || row.kind === 'roman').map(row => row.x));
   let inPart = false, romanPart = false, parentLevel = 1;
   const targetFor = (title, index) => {
     if (!renderedPages.has(index)) renderedPages.set(index, searchablePage(markdown.slice(starts[index], starts[index + 1])));
@@ -167,7 +191,12 @@ export async function printedContents(front, count, sourceLines, markdown, start
       level = 1;
     } else if (row.kind === 'chapter') level = inPart ? 2 : level;
     else if (row.kind === 'letter') level = romanPart ? 2 : parentLevel + 1;
-    else if (inPart) level = 2;
+    else if (inPart) {
+      // A joined row has no indentation of its own. Use its lack of a section
+      // label and its capitals when the PDF supplies only the previous row's x.
+      const aligned = row.inline || row.x <= partLeft + 8;
+      level = aligned && /\p{Lu}/u.test(row.title) && row.title === row.title.toUpperCase() ? 1 : 2;
+    }
     if (row.kind !== 'letter') parentLevel = level;
     contents.push({ title: row.title, level, offset: targetFor(row.title, index) });
   }

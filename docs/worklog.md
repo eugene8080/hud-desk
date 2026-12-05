@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC worker reader-toc follow-up (Codex GPT-6, based on main 576b759): unlabelled,
+all-caps printed contents rows aligned with the parts or joined without their own indentation are
+top-level, and an I following H continues
+the lettered sequence. On the mapped page, title matching now folds words split across lines and
+can match the title text when the transcription drops its section label. Version 4 refreshes older
+printed sidecars on reopen. Invented PDF fixtures cover aligned and joined back matter, an indented heading,
+a long fragmented title more than 400 characters down the page, and a lettered entry after a running
+header. TypeScript and the app build passed, as did all 63 focused Reader tests. With HTTPS_PROXY unset,
+the final full run had 1203 tests (1200 passed, 3 skipped, 0 failed). A previous full run during overlapping
+reruns failed in the Windows restart test's fixture cleanup with EPERM. That test file passed 5/5 alone.
+Bridge code changed. No live library access, release or bridge restart in this worker.
+The existing PDF still needs the G2 check after release.
+
 2026-12-05 UTC beta 1.0.198: reader-toc follow-up merged (89560a1, Codex). Read-only run on Eugene's 219-page PDF with the branch code:
 47 printed entries; every lettered section at level 2 under its part; 33 targets on the section title in the page, 12
 at a page start where the title is at the top of its page, 2 at a page start although the title is further down (a

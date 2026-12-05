@@ -88,6 +88,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-05 UTC from the newest worklog entries:
+- 2026-12-05 UTC worker reader-toc follow-up (Codex): Printed PDF back matter aligned with parts is top-level.
+  Section jumps recover titles split across extra lines or missing their letter label in the transcription.
+  Version 4 refreshes printed sidecars on open. Bridge code changed. Release and G2 verification are pending (TODOS.md).
 - 2026-12-05 UTC worker reader-toc follow-up (Codex): Printed PDF contents keep lettered sections below their
   Roman-numbered part and target the section title past the running header. Version 3 refreshes printed sidecars
   from beta 1.0.197 on open. Bridge code changed. Release and live G2 verification are pending (TODOS.md).
