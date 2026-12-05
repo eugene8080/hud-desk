@@ -414,6 +414,7 @@ export function createReader(input, options = {}) {
   }
   async function rebuildStructure(record, text, previous) {
     if (record.kind !== 'pdf') return structureFor(text, previous);
+    if (previous?.contentsSource === 'outline' || previous?.contentsSource === 'headings') return previous;
     try {
       const bytes = await pdfBytes(record, { unchanged: true });
       if (previous?.pages.length) {
@@ -428,6 +429,7 @@ export function createReader(input, options = {}) {
     } catch {
       // If the original is unavailable, the saved text and its verified page map still work.
     }
+    if (previous?.contentsSource === 'printed') return previous;
     if (previous?.contents.length && JSON.stringify(previous.contents) !== JSON.stringify(structureFor(text).contents)) {
       // Version 1 used either a resolved PDF outline or the unfiltered Markdown headings.
       return { ...previous, contentsSource: 'outline' };
@@ -441,8 +443,8 @@ export function createReader(input, options = {}) {
     if (metadata?.digest === digest &&
         Array.isArray(metadata.pages) && Array.isArray(metadata.contents) && Array.isArray(metadata.links)) {
       const { pages, contents, links, contentsSource } = metadata;
-      previous = { pages, contents, links };
-      if (metadata.version === STRUCTURE_VERSION) return { ...previous, ...(contentsSource && { contentsSource }) };
+      previous = { pages, contents, links, ...(contentsSource && { contentsSource }) };
+      if (metadata.version === STRUCTURE_VERSION) return previous;
     }
     const key = id + ':' + digest;
     if (!rebuilding.has(key)) {

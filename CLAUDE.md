@@ -88,6 +88,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-05 UTC from the newest worklog entries:
+- 2026-12-05 UTC worker reader-toc follow-up (Codex): Printed PDF contents keep lettered sections below their
+  Roman-numbered part and target the section title past the running header. Version 3 refreshes printed sidecars
+  from beta 1.0.197 on open. Bridge code changed. Release and live G2 verification are pending (TODOS.md).
 - 2026-12-05 UTC worker reader-toc (Codex, merged, beta 1.0.197): Reader PDF Contents now prefers the built-in outline, then the
   printed contents, then headings. The bridge verifies the printed page offset against chapter titles and
   rebuilds older sidecars on open. The glasses list shows the source. Bridge 1.0.197 live (worklog). On his
