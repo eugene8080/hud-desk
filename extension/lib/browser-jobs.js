@@ -33,12 +33,18 @@ const QUIET_MS = 4000;
 // copyBy clock as the paywall wait run both checks in parallel (they do not stack), until:
 // - the placeholder is gone: copy at once ('filled');
 // - the tab is 'complete' and the placeholder has stayed for PLACEHOLDER_QUIET_MS: copy what is there ('quiet');
+// - PLACEHOLDER_MAX_MS from the first reading that saw it, whatever the tab status: copy what is there ('cap');
 // - COPY_RESERVE_MS before the capture budget ends: copy what is there ('budget').
 // Why PLACEHOLDER_QUIET_MS is 2.5 seconds: the known fill lands about 1.5 s after the body is ready; a background
 // tab's timers tick at most once a second, so 2.5 s covers two ticks with a little margin. Shorter than the
-// paywall's 4 s because this is one late line, not a subscription check. A page with no such element is copied
-// with no added wait (toolbar / bookmark paths never wait).
+// paywall's 4 s because this is one late line, not a subscription check.
+// Why PLACEHOLDER_MAX_MS is 5 seconds: quiet only starts once Chrome says 'complete', and news tabs often stay
+// 'loading' or return to it (resources, analytics, ads). Without a status-independent cap, a placeholder that
+// never fills would hold until the capture budget (~20 s) on every such article. 5 s from the first sighting
+// still covers the known ~1.5 s fill with room for a few background-timer ticks, and leaves most of the budget
+// for upload. A page with no such element is copied with no added wait (toolbar / bookmark paths never wait).
 const PLACEHOLDER_QUIET_MS = 2500;
+const PLACEHOLDER_MAX_MS = 5000;
 // Why COPY_RESERVE_MS is 3 seconds: the copy, the upload and the bridge's reading of the page share the capture
 // budget's abort signal; a page of a few MB takes a second or two for the three on this PC.
 const COPY_RESERVE_MS = 3000;
@@ -180,6 +186,7 @@ function paywallStep(access, hold) {
 // { placeholder, placeholderWaitMs }, placeholder one of
 //   'filled'  was present and then gone (the site's script replaced it)
 //   'quiet'   still present; copied after PLACEHOLDER_QUIET_MS of a complete tab
+//   'cap'     still present; copied after PLACEHOLDER_MAX_MS from the first sighting (any tab status)
 //   'budget'  still present; copied when the capture budget was nearly spent
 function placeholderStep(access, hold) {
   if (!access || typeof access !== 'object') return {};
@@ -196,6 +203,7 @@ function placeholderStep(access, hold) {
   if (hold.placeholderQuietSince !== null && at - hold.placeholderQuietSince >= PLACEHOLDER_QUIET_MS) {
     return { placeholder: 'quiet', placeholderWaitMs: waited() };
   }
+  if (at - hold.placeholderSince >= PLACEHOLDER_MAX_MS) return { placeholder: 'cap', placeholderWaitMs: waited() };
   if (at >= hold.copyBy) return { placeholder: 'budget', placeholderWaitMs: waited() };
   return null;
 }

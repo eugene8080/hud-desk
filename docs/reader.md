@@ -485,24 +485,29 @@ the loading-placeholder wait from 1.0.8):
    usually lands within about a second of the load. Chrome runs a background tab's timers at most once a second,
    so each timer step in the site's script can take a second longer.
 5. When a loading placeholder is present in the article region, the extension holds on the *same* hold state and
-   budget clock as the paywall wait (the two waits run in parallel; they do not stack). The hold ends at the
-   first of:
+   budget clock as the paywall wait (the two waits run in parallel; they do not stack). Only rendered elements
+   count (`checkVisibility` false or no client rects are ignored), so a hidden `Loading...` left in the DOM does
+   not hold the copy. The hold ends at the first of:
    - the placeholder is gone: the extension copies at once (`filled`);
    - the tab is *complete* and the placeholder has stayed for 2.5 seconds: the extension copies what is there
      (`quiet`);
+   - 5 seconds from the first reading that saw the placeholder, whatever the tab status: the extension copies
+     what is there (`cap`);
    - 3 seconds before the capture budget ends: the extension copies what is there (`budget`).
-   Why 2.5 seconds: a known late credit line fills about 1.5 seconds after the body is ready; a background
-   tab's timers tick at most once a second, so 2.5 seconds covers two ticks with a little margin. Shorter than
-   the paywall's 4 seconds because this is one late line, not a subscription check. Seen with the push wake
-   (extension 1.0.7): a Chrome-fetched article's last markdown block was exactly `Loading...` because the copy
-   landed before the site's script replaced that element (2026-12-05).
+   Why 2.5 seconds (quiet): a known late credit line fills about 1.5 seconds after the body is ready; a
+   background tab's timers tick at most once a second, so 2.5 seconds covers two ticks with a little margin.
+   Why 5 seconds (cap): quiet only starts once Chrome says *complete*, and news tabs often stay *loading* or
+   return to it; without this cap a never-filling placeholder would hold until the ~20 s budget. 5 seconds still
+   covers the known ~1.5 s fill. Seen with the push wake (extension 1.0.7): a Chrome-fetched article's last
+   markdown block was exactly `Loading...` because the copy landed before the site's script replaced that
+   element (2026-12-05).
 6. The page result carries `paywall` (`present`, `appeared`, `quiet` or `budget`) and `paywallWaitMs` when the
-   page declared a paywall, and `placeholder` (`filled`, `quiet` or `budget`) and `placeholderWaitMs` when a
-   loading placeholder was seen. The bridge adds them to its `browser job ... teaser` and `engine=browser ready`
-   log lines as `paywall=<outcome> wait=<ms>ms` and `placeholder=<outcome> wait=<ms>ms`. Every `browser job`
-   line and a Chrome job's `ready` line also show `profile=<6 hex>`: the first 6 characters of the random
-   profile ID that the extension generated. The log thus shows which profile produced which result. It shows
-   no URL. An older extension sends none of these fields, and the bridge accepts its pages.
+   page declared a paywall, and `placeholder` (`filled`, `quiet`, `cap` or `budget`) and `placeholderWaitMs` when
+   a loading placeholder was seen. The bridge adds them to its `browser job ... teaser` and
+   `engine=browser ready` log lines as `paywall=<outcome> wait=<ms>ms` and `placeholder=<outcome> wait=<ms>ms`.
+   Every `browser job` line and a Chrome job's `ready` line also show `profile=<6 hex>`: the first 6 characters
+   of the random profile ID that the extension generated. The log thus shows which profile produced which
+   result. It shows no URL. An older extension sends none of these fields, and the bridge accepts its pages.
 7. On every path (Chrome job, toolbar / bookmark page, the bridge's own fetch), the bridge drops an article
    markdown block whose whole text is a loading placeholder (the same rule, including a light Markdown emphasis
    wrapper). A block that only mentions the word "loading" among other words is kept.

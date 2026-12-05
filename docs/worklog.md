@@ -16,6 +16,14 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC worker loading-placeholder review fixes (Cursor, task_f6c59672003b): after review of 893fd8b,
+three changes before merge. (1) PLACEHOLDER_MAX_MS = 5 s from the first sighting, outcome `cap`, independent of
+tab status — quiet only starts on 'complete', and news tabs often stay 'loading', so without the cap a never-
+filling placeholder held until the ~20 s budget. (2) pageAccess skips non-rendered elements
+(`checkVisibility?.() === false` or no client rects). (3) Cheap `textContent` length <= 16 before reading
+innerText. Tests: loading-tab never-fill -> `cap` at 5 s; hidden placeholder -> no wait. Prior worklog entry
+below still describes the feature. Checks and commit follow on this branch.
+
 2026-12-05 UTC worker loading-placeholder (Cursor, task_ff6a7a76d5da, branch eugene8080/loading-placeholder): with
 bridge 1.0.189 and extension 1.0.7, a Chrome-fetched article (`wake=push`, claimed_to_page ~2 s, `paywall=present`)
 ended with a markdown block that was exactly `Loading...`. The same page on the phone shows an italic contributor
@@ -31,10 +39,10 @@ Toolbar / bookmark copy unchanged. Docs: docs/reader.md 'Fetch through the PC's 
 his live check. Bridge code changed (coordinator sets BRIDGE_VERSION at release). No release, no bridge restart,
 no Chrome profile or live-site requests. Checks on this branch: tsc clean; app build ok; focused tests
 (extension, reader-convert, reader-browser, reader-paywall) 77/78 (the one fail is
-`Reader links: private, local and tailnet addresses…`, remote-failed vs remote-refused under the session HTTPS
-proxy; same alone); full `npm test` 1120 tests, 1115 pass, 3 skipped, 2 fail (that convert test plus
-`remote pictures: private…` in images.test.mjs — same proxy cause, fails alone); headless smoke
-`scripts/check-send-share.mjs` 25/25 including the delayed-credit Loading... fixture.
+`Reader links: private, local and tailnet addresses…` in tests/reader-convert.test.mjs, remote-failed vs
+remote-refused under HTTPS_PROXY; same alone); full `npm test` 1120 tests, 1115 pass, 3 skipped, 2 fail (that
+convert test plus `remote pictures: private…` in tests/images.test.mjs — same HTTPS_PROXY cause, fails alone);
+headless smoke `scripts/check-send-share.mjs` 25/25 including the delayed-credit Loading... fixture.
 
 2026-12-05 UTC Chrome push wake confirmed live (bridge 1.0.189, extension 1.0.7 in both Chrome profiles): Eugene shared one Bloomberg link from
 Android, then three. Bridge log: all four `browser timing ... wake=push`, queued_to_claimed_ms 6-7, claimed_to_page_ms

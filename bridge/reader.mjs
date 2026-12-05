@@ -991,7 +991,7 @@ export function createReader(input, options = {}) {
   // What the log says about a Chrome job's attempt (2026-12-05, extension 1.0.6 / 1.0.8), no URL and no text:
   // 'profile=<6 hex>' (which Chrome profile claimed it, reader-browser.mjs claim); when the extension held the
   // copy for a declared paywall (browser-jobs.js paywallStep), 'paywall=<how the wait ended>' and 'wait=<ms>ms';
-  // when it held for a loading placeholder (placeholderStep), 'placeholder=<filled|quiet|budget>' and its wait.
+  // when it held for a loading placeholder (placeholderStep), 'placeholder=<filled|quiet|cap|budget>' and its wait.
   // A field outside these forms (or an older extension that sends none) adds nothing; the page is accepted either way.
   function browserNote(job, input = {}) {
     const parts = [`profile=${/^[0-9a-f]{6}$/.test(job.profile ?? '') ? job.profile : '-'}`];

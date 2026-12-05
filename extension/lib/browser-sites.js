@@ -39,7 +39,7 @@ const FAILURE_CODES = new Set(['no-host-access', 'navigation-blocked', 'navigati
 export const PAYWALL_OUTCOMES = Object.freeze(['present', 'appeared', 'quiet', 'budget']);
 
 // How the wait for a loading placeholder in the article region ended (1.0.8, browser-jobs.js placeholderStep).
-export const PLACEHOLDER_OUTCOMES = Object.freeze(['filled', 'quiet', 'budget']);
+export const PLACEHOLDER_OUTCOMES = Object.freeze(['filled', 'quiet', 'cap', 'budget']);
 
 // Shared wire and display format. Chrome errors and URLs never enter the diagnostic.
 export function browserFailure(reason, status) {

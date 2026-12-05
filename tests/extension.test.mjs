@@ -139,6 +139,7 @@ function browserFake({ url = PAGE, tabUrl = url, grant = true, stuck = false, st
     const markup = challenge ? source.replace(/<title>.*?<\/title>/i, '<title>Just a moment...</title>') : source;
     const { document } = parseHTML(markup);
     document.readyState = state.readyState;
+    stubVisibility(document);
     // As Chrome does: the function's source, run in the page with JSON copies of its arguments.
     return [{ result: vm.runInNewContext(`(${func})(${JSON.stringify(args[0])}, ${JSON.stringify(args[1])}, ${JSON.stringify(args[2])})`,
       { document, location: { href: tabUrl }, Blob, URL }) }];
@@ -259,9 +260,25 @@ function declaredPage({ head = '', article = '' }, part = '') {
 }
 // pageAccess as Chrome runs it: its source alone, in a context that has only the page's document. A reference to any
 // name of its module (or of this test) would throw here.
+// linkedom has no layout: stub the visibility APIs pageAccess uses so display:none matches Chrome.
+function stubVisibility(document) {
+  const hidden = element => {
+    for (let node = element; node && node.nodeType === 1; node = node.parentElement) {
+      const style = String(node.getAttribute?.('style') ?? '').toLowerCase().replace(/\s+/g, '');
+      if (style.includes('display:none')) return true;
+    }
+    return false;
+  };
+  for (const el of [document.documentElement, ...document.querySelectorAll('*')]) {
+    el.checkVisibility = function checkVisibility() { return !hidden(this); };
+    el.getClientRects = function getClientRects() { return this.checkVisibility() ? [{ width: 1, height: 1 }] : []; };
+  }
+}
+
 function inPage(html, readyState = 'complete') {
   const { document } = parseHTML(html);
   document.readyState = readyState;
+  stubVisibility(document);
   return vm.runInNewContext(`(${pageAccess})(null, ${JSON.stringify(PAGE_DROP)})`, { document });
 }
 
@@ -396,11 +413,27 @@ test('a loading placeholder that never fills: copied after 2.5 s of a complete t
   assert.match(kept, /Still loading the page/);
 });
 
-test('a loading placeholder while Chrome keeps loading: copied 3 s before the capture budget ends', async () => {
+test('a loading placeholder that never fills while the tab stays loading: copied at the 5 s cap', async () => {
   const loading = browserFake({ html: PLACEHOLDER_HTML, states: [{ status: 'loading', readyState: 'interactive' }] });
   await loading.run();
-  assert.deepEqual([loading.pagePost[1].placeholder, loading.pagePost[1].placeholderWaitMs], ['budget', 20_200 - 1200]);
-  assert.ok(loading.clock < 23_000);
+  assert.deepEqual([loading.pagePost[1].placeholder, loading.pagePost[1].placeholderWaitMs], ['cap', 5000]);
+  assert.deepEqual(loading.injected.at(-1), ['copyPage', 1200 + 5000]);
+  assert.ok(loading.clock < 10_000, 'must not wait for the capture budget');
+  // A short remaining job can still hit budget before the cap.
+  const late = browserFake({ html: PLACEHOLDER_HTML, remainingMs: 5000,
+    states: [{ status: 'loading', readyState: 'interactive' }] });
+  await late.run();
+  assert.deepEqual([late.pagePost[1].placeholder, late.pagePost[1].placeholderWaitMs], ['budget', 1000]);
+});
+
+test('a hidden Loading... element does not hold the copy', async () => {
+  const hidden = withCredit('Loading...', text => `<p style="display:none" class="credit">${text}</p>`);
+  assert.equal(inPage(hidden).placeholder, false, 'display:none is not a visible placeholder');
+  const fake = browserFake({ html: hidden });
+  await fake.run();
+  const sent = fake.pagePost[1];
+  assert.equal(Object.hasOwn(sent, 'placeholder') || Object.hasOwn(sent, 'placeholderWaitMs'), false);
+  assert.deepEqual(fake.injected, [['pageAccess', 1200], ['copyPage', 1200]]);
 });
 
 test('toolbar copyPage path does not wait on a loading placeholder', () => {

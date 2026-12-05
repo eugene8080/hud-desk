@@ -161,16 +161,27 @@ export function pageAccess(doc, drop) {
   if (!doc) {
     result.loading = page.readyState === 'loading';
     // Same region the readiness check reads (send-core.js copyPage): article / [role=article] /
-    // [itemprop~=articleBody], else main. True when any element's whole visible text is a loading placeholder.
+    // [itemprop~=articleBody], else main. True when a rendered element's whole visible text is a loading
+    // placeholder. Hidden leftovers (display:none, zero-size) must not hold the copy; the bridge's markdown
+    // drop still removes them if they reach the HTML.
     const region = page.querySelector('article, [role="article"], [itemprop~="articleBody"]') || page.querySelector('main');
     let placeholder = false;
     if (region) {
-      const match = text => {
-        const value = single(text);
-        return /^loading(?:\.\.\.|…)?$/i.test(value);
+      const match = text => /^loading(?:\.\.\.|…)?$/i.test(single(text));
+      const rendered = element => {
+        if (element.checkVisibility?.() === false) return false;
+        try {
+          if (typeof element.getClientRects === 'function' && element.getClientRects().length === 0) return false;
+        } catch { /* linkedom / odd hosts: treat as rendered */ }
+        return true;
       };
       for (const element of region.querySelectorAll('*')) {
-        if (match(element.innerText ?? element.textContent)) { placeholder = true; break; }
+        // Cheap gate: a placeholder is at most "Loading..." (11 chars). Skip before reading innerText, which
+        // walks descendants and is expensive when pageAccess runs every 250 ms.
+        const raw = String(element.textContent ?? '').replace(/\s+/g, ' ').trim();
+        if (raw.length === 0 || raw.length > 16) continue;
+        if (!rendered(element)) continue;
+        if (match(element.innerText ?? raw)) { placeholder = true; break; }
       }
     }
     result.placeholder = placeholder;

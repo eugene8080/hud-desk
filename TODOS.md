@@ -15,11 +15,12 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   that element after the body, and the push wake copied before it ran. Worker loading-placeholder (this
   branch): extension 1.0.8 holds the background-job copy while the article region has an element whose whole
   visible text is a loading placeholder (`loading` / `loading...` / `loading…`), until it fills, or 2.5 s of
-  a complete tab, or 3 s before the budget (same hold clock as the paywall wait). The bridge drops any leftover
-  placeholder block from article markdown on every path, and logs `placeholder=<filled|quiet|budget> wait=<ms>ms`.
-  Toolbar / bookmark copy unchanged. Open until Eugene's live check: load extension 1.0.8, share an article
-  that used to end with `Loading...`, and expect the credit line (or no `Loading...` block) with
-  `placeholder=filled` or the bridge drop.
+  a complete tab (`quiet`), or 5 s from first sighting regardless of tab status (`cap`), or 3 s before the
+  budget (same hold clock as the paywall wait). Hidden placeholders do not hold. The bridge drops any leftover
+  placeholder block from article markdown on every path, and logs
+  `placeholder=<filled|quiet|cap|budget> wait=<ms>ms`. Toolbar / bookmark copy unchanged. Open until Eugene's
+  live check: load extension 1.0.8, share an article that used to end with `Loading...`, and expect the credit
+  line (or no `Loading...` block) with `placeholder=filled` or the bridge drop.
 
 - [x] **Chrome fetch starts on a push (2026-12-05 UTC).** Extension 1.0.7 and the bridge now use a
   private WebSocket notice to start Chrome jobs, with the 30-second alarm as fallback. After release and
