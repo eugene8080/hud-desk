@@ -2,6 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   decideSessionFallback,
@@ -12,6 +15,9 @@ import {
 } from '../scripts/bridge-restart-fallback.mjs';
 
 const helper = fileURLToPath(new URL('../scripts/bridge-restart-fallback.mjs', import.meta.url));
+const restartScript = fileURLToPath(new URL('../scripts/restart-bridge.ps1', import.meta.url));
+const windows = process.platform === 'win32';
+const powershell51 = windows && spawnSync('powershell.exe', ['-NoProfile', '-Command', 'exit 0'], { windowsHide: true }).status === 0;
 
 const quserTwo = `
  USERNAME              SESSIONNAME        ID  STATE   IDLE TIME  LOGON TIME
@@ -90,4 +96,83 @@ test('CLI --decide prints the same plan as decideSessionFallback', () => {
   });
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout.trim()), decideSessionFallback(input));
+});
+
+test('CLI --decide-env and --decide-stdin accept JSON with quotes (no argv)', () => {
+  const input = {
+    healthy: false,
+    bridgeDown: true,
+    sessions: [
+      { id: 1, state: 'Down' },
+      { id: 3, state: 'Active' },
+    ],
+  };
+  const json = JSON.stringify(input);
+  const expected = decideSessionFallback(input);
+
+  const viaEnv = spawnSync(process.execPath, [helper, '--decide-env'], {
+    encoding: 'utf8',
+    windowsHide: true,
+    env: { ...process.env, HUD_DESK_BRIDGE_FALLBACK_JSON: json },
+  });
+  assert.equal(viaEnv.status, 0, viaEnv.stderr);
+  assert.deepEqual(JSON.parse(viaEnv.stdout.trim()), expected);
+
+  const viaStdin = spawnSync(process.execPath, [helper, '--decide-stdin'], {
+    encoding: 'utf8',
+    windowsHide: true,
+    input: json,
+  });
+  assert.equal(viaStdin.status, 0, viaStdin.stderr);
+  assert.deepEqual(JSON.parse(viaStdin.stdout.trim()), expected);
+});
+
+function runResolveUnder51(body) {
+  const script = [
+    "$ErrorActionPreference = 'Stop'",
+    `. '${restartScript.replace(/'/g, "''")}'`,
+    body,
+  ].join('; ');
+  return spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], {
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 60000,
+  });
+}
+
+test('Resolve-BridgeSessionFallback under powershell.exe 5.1: quoted JSON via env yields a this-session plan', {
+  skip: !powershell51,
+}, () => {
+  const result = runResolveUnder51([
+    "$sessions = @([pscustomobject]@{ id = 1; state = 'Down' }, [pscustomobject]@{ id = 3; state = 'Active' })",
+    '$plan = Resolve-BridgeSessionFallback $false $true $sessions',
+    "if (-not $plan.fallback) { throw 'expected fallback' }",
+    "if ($plan.note) { throw \"unexpected note: $($plan.note)\" }",
+    "if ($plan.path -notlike 'this session (the task did not start it:*') { throw \"bad path: $($plan.path)\" }",
+    "if ($plan.reason -notlike '*more than one logon session*') { throw \"bad reason: $($plan.reason)\" }",
+    "'ok ' + $plan.path",
+  ].join('; '));
+  assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+  assert.match(result.stdout, /ok this session \(the task did not start it:/);
+});
+
+test('Resolve-BridgeSessionFallback under powershell.exe 5.1: helper exit non-zero still falls back', {
+  skip: !powershell51,
+}, t => {
+  const dir = mkdtempSync(join(tmpdir(), 'hud-desk-fallback-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
+  const badHelper = join(dir, 'fail.mjs');
+  writeFileSync(badHelper, "console.error('helper boom'); process.exit(3);\n");
+  const result = runResolveUnder51([
+    `$bad = '${badHelper.replace(/'/g, "''")}'`,
+    "$sessions = @([pscustomobject]@{ id = 1; state = 'Down' }, [pscustomobject]@{ id = 3; state = 'Active' })",
+    '$plan = Resolve-BridgeSessionFallback $false $true $sessions $bad',
+    "if (-not $plan.fallback) { throw 'expected fallback when helper fails' }",
+    "if (-not $plan.note) { throw 'expected note naming the helper failure' }",
+    "if ($plan.note -notlike '*failed*' -and $plan.note -notlike '*boom*') { throw \"bad note: $($plan.note)\" }",
+    "if ($plan.path -notlike 'this session (the task did not start it:*') { throw \"bad path: $($plan.path)\" }",
+    "'ok-fallback-with-note'",
+  ].join('; '));
+  assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+  assert.match(result.stdout, /ok-fallback-with-note/);
 });
