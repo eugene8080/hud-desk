@@ -8,7 +8,7 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
-- [ ] **Chrome fetch waits for loading placeholders (2026-12-05).** Problem: with bridge 1.0.189 and
+- [x] **Chrome fetch waits for loading placeholders (2026-12-05).** Problem: with bridge 1.0.189 and
   extension 1.0.7, a news article shared from Android arrived through the PC's Chrome (`wake=push`,
   claimed_to_page ~2 s, `paywall=present`) whose markdown's last block was exactly `Loading...`. The same
   page fully loaded on the phone shows an italic contributor credit in that place; the site's script fills
@@ -21,6 +21,10 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   `placeholder=<filled|quiet|cap|budget> wait=<ms>ms`. Toolbar / bookmark copy unchanged. Open until Eugene's
   live check: load extension 1.0.8, share an article that used to end with `Loading...`, and expect the credit
   line (or no `Loading...` block) with `placeholder=filled` or the bridge drop.
+  DONE 2026-12-05 ~07:20 UTC (bridge 1.0.190, extension 1.0.8): the same article shared again came in with no
+  `Loading...` block (`placeholder=filled wait=3944ms`, ready 8.8 s), but the credit line itself is not in the
+  markdown: the placeholder went away and the extraction (Readability or the page cleaning) drops the credit
+  element. Cause not examined; Eugene, 2026-12-05: not a huge problem if that line is missing.
 
 - [x] **Chrome fetch starts on a push (2026-12-05 UTC).** Extension 1.0.7 and the bridge now use a
   private WebSocket notice to start Chrome jobs, with the 30-second alarm as fallback. After release and

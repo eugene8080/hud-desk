@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC live check of extension 1.0.8 (bridge 1.0.190): the article that had ended with `Loading...` was shared again: `placeholder=filled wait=3944ms`, ready 8.8 s, no `Loading...` block, but no credit line either (the extraction drops that element; cause not examined; Eugene: not a huge problem). Also seen: a shared link to the news site's image host (no file extension) became a Reader 'pdf' record (title v0.pdf) and was still 'converting' minutes later; not examined.
+
 2026-12-05 UTC beta 1.0.190: worker loading-placeholder merged (7e24543; 893fd8b + review fixes 4b26cf5, Cursor). Review: one
 rule (extension/lib/page-access.js isLoadingPlaceholder) for the fetch tab's wait and the bridge's markdown drop; the drop
 removes only a block whose whole text is 'loading' with or without dots; review asked for a 5 s cap from first sighting
