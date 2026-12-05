@@ -7,8 +7,16 @@
 # - When the bridge is down it only starts it.
 # - It starts the bridge through the sign-in task (its name comes from windows-bridge.ps1), so the bridge
 #   runs as after a sign-in: hidden, logs in .local, the supervisor restarting it after a crash.
-# - Exit code 0 only when http://127.0.0.1:<port>/healthz answers 200 at the end. Nothing goes over the
-#   tailnet. No administrator rights are needed: the processes and the task belong to the signed-in user.
+# - Exit code 0 only when http://127.0.0.1:<port>/healthz answers 200 at the end. A failed health wait
+#   never claims a restart; the last lines name the failure and the process exits non-zero.
+# - When the task starts but health never answers, and nothing is listening or supervising, the script
+#   starts the task's exact command line in the CURRENT session (a common case when the user has more
+#   than one logon session and Interactive launch went to a Down session). It never logs off or
+#   touches another session. The port check and Local\OrcaGlassStartup mutex still prevent a duplicate
+#   if the task later starts. The success line says 'Started via: task' or 'Started via: this session
+#   (the task did not start it: <reason>)'.
+# - Nothing goes over the tailnet. No administrator rights are needed: the processes and the task
+#   belong to the signed-in user.
 # -DryRun says what it would do and changes nothing.
 [CmdletBinding()]
 param(
@@ -76,6 +84,56 @@ function Write-LastCrash([string]$Repo) {
     $cut = $last.IndexOf(' tail=')
     if ($cut -gt 0) { $last = $last.Substring(0, $cut) }
     Write-Host "Last crash line ($log): $last"
+}
+
+# quser rows for the signed-in account only. Never logs off or disconnects a session.
+function Get-CurrentUserLogonSessions {
+    $raw = ''
+    try { $raw = & quser.exe 2>&1 | Out-String } catch { $raw = '' }
+    if (-not $raw) { return @() }
+    $want = $env:USERNAME
+    $sessions = @()
+    foreach ($line in ($raw -split "`r?`n")) {
+        $trimmed = ($line -replace '^\s*>', ' ').Trim()
+        if (-not $trimmed -or $trimmed -match '^USERNAME\b') { continue }
+        if ($trimmed -notmatch '^(\S+).*?\s+(\d+)\s+(Active|Disc|Down|Connected|Listen|Idle)\b') { continue }
+        $user = $Matches[1]
+        $bare = ($user -replace '^.*\\', '')
+        if ($want -and $bare -ine $want) { continue }
+        $sessions += [pscustomobject]@{ user = $user; id = [int]$Matches[2]; state = $Matches[3] }
+    }
+    return $sessions
+}
+
+# Ask scripts/bridge-restart-fallback.mjs whether to start in this session, and why.
+function Resolve-BridgeSessionFallback([bool]$Healthy, [bool]$BridgeDown, $Sessions) {
+    $payload = @{
+        healthy    = [bool]$Healthy
+        bridgeDown = [bool]$BridgeDown
+        sessions   = @($Sessions | ForEach-Object { @{ id = $_.id; state = $_.state } })
+    } | ConvertTo-Json -Compress -Depth 5
+    $helper = Join-Path $PSScriptRoot 'bridge-restart-fallback.mjs'
+    $out = & node.exe $helper --decide $payload 2>&1
+    if ($LASTEXITCODE -ne 0 -or -not $out) {
+        throw "bridge-restart-fallback.mjs failed: $out"
+    }
+    return ($out | Select-Object -Last 1) | ConvertFrom-Json
+}
+
+# Start the task's exact action in the CURRENT session (Execute + Arguments + WorkingDirectory).
+function Start-BridgeFromTaskAction($Task, [string]$RepoRoot) {
+    $action = @($Task.Actions)[0]
+    if (-not $action -or -not $action.Execute) { return $false }
+    $work = $action.WorkingDirectory
+    if (-not $work) { $work = $RepoRoot }
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $action.Execute
+    $psi.Arguments = [string]$action.Arguments
+    $psi.WorkingDirectory = $work
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $proc = [System.Diagnostics.Process]::Start($psi)
+    return [bool]$proc
 }
 
 # Stop what is left of this checkout's tree after the task was stopped. The startup script first (its
@@ -169,10 +227,42 @@ function Invoke-BridgeRestart {
     $started = Get-Date
     $healthy = Wait-Until { Test-Healthz $Port } $TimeoutSeconds 1000
     $seconds = [Math]::Round(((Get-Date) - $started).TotalSeconds, 1)
+    $startPath = 'task'
     if (-not $healthy) {
-        Write-Host "Health: http://127.0.0.1:$Port/healthz did not answer within $TimeoutSeconds s. See .local/startup.log, .local/custom-error.log and .local/bridge-crashes.log."
-        Write-LastCrash $RepoRoot
-        return 1
+        Write-Host "Health: http://127.0.0.1:$Port/healthz did not answer within $TimeoutSeconds s after the task start."
+        $afterTask = Find-BridgeTree -Repo $RepoRoot -Port $Port
+        $listeners = @(Get-PortListenerIds $Port)
+        $bridgeDown = ($afterTask.State -eq 'down' -and -not $listeners.Count)
+        $sessions = @(Get-CurrentUserLogonSessions)
+        try {
+            $plan = Resolve-BridgeSessionFallback $false $bridgeDown $sessions
+        } catch {
+            Write-Host $_.Exception.Message
+            Write-Host "See .local/startup.log, .local/custom-error.log and .local/bridge-crashes.log."
+            Write-LastCrash $RepoRoot
+            return 1
+        }
+        if (-not $plan.fallback) {
+            Write-Host "Bridge: still $($afterTask.State) after the wait (listeners: $($listeners.Count)). Not starting another copy in this session."
+            Write-Host "See .local/startup.log, .local/custom-error.log and .local/bridge-crashes.log."
+            Write-LastCrash $RepoRoot
+            return 1
+        }
+        Write-Host "Starting in $($plan.path)."
+        if (-not (Start-BridgeFromTaskAction $task $RepoRoot)) {
+            Write-Host "Could not start the task's command line in this session."
+            Write-LastCrash $RepoRoot
+            return 1
+        }
+        $startPath = [string]$plan.path
+        $fallbackStarted = Get-Date
+        $healthy = Wait-Until { Test-Healthz $Port } $TimeoutSeconds 1000
+        $seconds = [Math]::Round(((Get-Date) - $fallbackStarted).TotalSeconds, 1)
+        if (-not $healthy) {
+            Write-Host "Health: http://127.0.0.1:$Port/healthz did not answer within $TimeoutSeconds s after the this-session start. See .local/startup.log, .local/custom-error.log and .local/bridge-crashes.log."
+            Write-LastCrash $RepoRoot
+            return 1
+        }
     }
     $new = Find-BridgeTree -Repo $RepoRoot -Port $Port
     if ($new.State -ne 'running') {
@@ -188,6 +278,7 @@ function Invoke-BridgeRestart {
     Write-Host "Old: $(Format-Tree $old)."
     Write-Host "New: $(Format-Tree $new)."
     if ($voice -and -not $new.Whisper.Count) { Write-Host 'Voice: whisper-server is not running yet (it may still be loading its model).' }
+    Write-Host "Started via: $startPath."
     Write-Host "Health: http://127.0.0.1:$Port/healthz answered 200 after $seconds s."
     Write-LastCrash $RepoRoot
     return 0

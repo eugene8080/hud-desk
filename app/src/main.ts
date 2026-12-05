@@ -26,6 +26,7 @@ import { parseCode, parseOrigin, resolveBase, type Pairing } from './pairing';
 import { aiColumns, aiContinue, aiEngineRows, aiError, aiStatusModel, aiTitle, aiTranscript, aiTurnFailure } from './ai-chat';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, parseLangPref, resolveLang, setLang, t as tr, type LangPref } from './i18n';
+import { guardErrorScreen } from './guard-error';
 import { clipBytes, tailBytes, textSections, readerPages, ROW_BREAK, NO_ROWS, latestResponseStart, choiceNumber, readerContent, glassTextWidth, type ReaderPage } from './text';
 import { readerStatus, statusPixels, SPINNER, workingLabels } from './reader-status';
 import { statusRight } from './footer-hint';
@@ -1477,7 +1478,8 @@ async function guard(title: string, f: () => Promise<void>, back: () => void) {
   try {
     await f();
   } catch (e) {
-    await show({ kind: 'text', title, text: tr('error', (e as Error).message), onBack: back, onClick: back });
+    const screen = guardErrorScreen(title, e);
+    await show({ kind: 'text', title: screen.title, text: screen.text, onBack: back, onClick: back });
   }
 }
 
@@ -1960,7 +1962,7 @@ function home(askedPage?: number, askedRow?: number, mounted?: SessionMenuScreen
   let page = askedPage ?? positions.coding.page;
   const selected = askedRow ?? positions.coding.cursor;
   selectThread(null);
-  return guard('Orca-glass', async () => {
+  return guard(moduleLabel('coding'), async () => {
     const owner = current;
     const revision = moduleRevision;
     const fontRevision = listFontRevision;

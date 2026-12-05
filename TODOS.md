@@ -8,6 +8,18 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
+- [ ] **Bridge restart with two logon sessions (2026-12-05).** Problem: `npm run bridge:restart` for
+  bridge 1.0.191 stopped the bridge and started the **HUD Desk Bridge** task (LastTaskResult 0), but with
+  two logon sessions (one `Down`, one Active remote) the Interactive launch went to the Down session;
+  no process appeared in the Active session and `/healthz` never answered until the coordinator started
+  `scripts/start-windows.ps1` with the task's command in that session. Worker restart-session (Cursor):
+  when the task-start health wait fails and nothing is listening/supervising, restart starts the task's
+  exact command in the current session and reports `Started via: this session (...)`; glasses Coding
+  errors use the module label and offline wording for network failures. Open until the coordinator's
+  next live `npm run bridge:restart` with the two sessions still present (expect health after the
+  this-session path, or `Started via: task` if the task lands in the Active session). Do not log off
+  session 1 unless Eugene chooses to.
+
 - [ ] **Previews completed when Chrome returns (2026-12-05).** Problem (Eugene, 2026-12-05): with Chrome closed on
   the PC, a subscriber article shared from the phone is saved as a preview and stays one; Fetch again never used
   Chrome. Worker chrome-retry (Claude, task_c75b091968b6, branch eugene8080/chrome-retry): Fetch again goes through
