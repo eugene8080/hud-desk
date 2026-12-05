@@ -118,7 +118,7 @@ test('Antigravity validates sign-in via the CLI and runs isolated streamed turns
     history: [{ role: 'assistant', content: 'Prior answer' }, { role: 'user', content: 'Fixture "question" \\ with Unicode 文' }],
     ...options });
 
-  await assert.rejects(ask({ source: '文'.repeat(32_000) }), { code: 'context too large' });
+  await assert.rejects(ask({ source: '文'.repeat(128_000) }), { code: 'context too large' });
   assert.equal(runs.length, 0);
   const [initial, saved] = await Promise.all([choices({}), choices({ antigravity: 'custom-model' })]);
   const listed = { id: 'antigravity', model: 'auto', models: ['auto', 'gemini-fixture', 'gemini-another'], available: true, web: true };

@@ -1663,6 +1663,15 @@ export function createReader(input, options = {}) {
 
   return {
     routes,
+    // AI Chat can reuse a long-document snapshot without reopening its Markdown.
+    // Visibility and conversion still apply, just as they do when reading /doc.
+    async documentRevision(id) {
+      await load();
+      const record = visible(id);
+      if (record.status === 'converting') throw new ReaderError('converting', 409);
+      const file = await stat(join(docsDir, `${id}.md`), { bigint: true }).catch(() => null);
+      return file ? `${file.mtimeNs}:${file.size}` : '';
+    },
     // The page routes (bridge/server.mjs): the add-only key's check, and the page itself.
     pageKey: { check: candidate => pageKey.check(candidate) },
     attachBrowserWake: browserWake.attach,

@@ -1,6 +1,6 @@
 # AI Chat
 
-Updated: 2026-12-03 UTC
+Updated: 2026-12-05 UTC
 
 ## Glasses and phone
 
@@ -54,7 +54,7 @@ The six cloud engines and hosted Ollama web calls use Reader's proxy resolution.
 
 ## Context and storage
 
-Standalone chats instruct the engine to answer as a general assistant. Item chats use the supplied text as the main source. When web tools are available, both may search the public web and must say when they do, cite sources and keep private details out of queries. Every turn sends the entire available source and all completed turns plus the next question. The bridge reads source content through the existing GET handlers. A Reader chat uses the whole document Markdown. An Email chat uses all messages in the thread with sender, date, subject, body and attachment labels. A Messaging chat uses the conversation batch available from Beeper, including sender names and available voice-note transcripts.
+Standalone chats instruct the engine to answer as a general assistant. Item chats use the supplied text as the main source. When web tools are available, both may search the public web and must say when they do, cite sources and keep private details out of queries. A turn sends all completed turns, the next question and the entire available source when it fits. The bridge reads source content through the existing GET handlers. A Reader source is the document Markdown. An Email source uses all messages in the thread with sender, date, subject, body and attachment labels. A Messaging source uses the conversation batch available from Beeper, including sender names and available voice-note transcripts.
 
 **Calendar (2026-12-02):** a chat whose Calendar switch is on (the glasses' long-press menu; the phone's
 **Settings → Calendars** sets it for new chats) also sends the user's Google Calendar events from 7 days back to 30
@@ -62,7 +62,49 @@ days ahead, as a separate data message. Each such question starts with `[Calenda
 propose one event, which the glasses and the phone show for review; only the user's click or tap adds it. Set-up,
 scopes and what goes where: [Google Calendar in AI Chat](calendar.md).
 
-The bridge rejects over-budget requests and the glasses ask the user to choose a larger context window. Ollama uses the model's `num_ctx` from `/api/show`, or 4096 when absent, reserving up to 4096 tokens for output plus 512 for framing. The bridge conservatively checks UTF-8 bytes against the remaining input budget. The cloud input limits are 160,000 bytes for Claude, 96,000 each for Codex, Antigravity and OpenRouter, and 240,000 for Gemini or the catalog's smaller input limit minus 512. Cursor accepts up to 12,000 UTF-16 code units of serialized prompt to leave room for Windows argument escaping. All turns include complete input within their budget.
+The bridge estimates tokens in the serialized request. It budgets one token per three Latin letters or spaces,
+one per CJK character and ASCII digit or punctuation mark, and one per UTF-8 byte for other characters and long
+unbroken runs. Google and OpenAI estimate roughly four characters per English prose token. Actual token counts
+can vary by model and language. The bridge measures the system prompt, conversation and calendar before deciding
+how much room remains for the source, and rechecks the outgoing prompt. [Google token guidance](https://ai.google.dev/gemini-api/docs/tokens) · [OpenAI token guidance](https://help.openai.com/en/articles/4936856-understanding-and-counting-tokens)
+
+- **Gemini** uses the model's catalog `inputTokenLimit`, reserving 512 tokens for framing or 2,048 with search.
+  If a larger turn needs a catalog and the account's list isn't cached, the bridge loads it automatically.
+  The fallback input window is 32,768 tokens. [Gemini model API](https://aistudio.google.com/api-reference/models)
+- **OpenRouter** uses the smaller of the model's `context_length` and the top provider's `context_length`
+  when supplied. It reserves 4,096 tokens for output, applies any separate prompt cap, and keeps 1,024 tokens
+  for framing plus 1,024 with search. The fallback context window is 8,192 tokens when capacity is unavailable.
+  [OpenRouter model catalog](https://openrouter.ai/docs/api/api-reference/models/get-models)
+- **Claude, Codex and Antigravity** reserve 4,096 tokens for output and 8,192 for their own instructions and
+  tools. Claude budgets a 200,000-token context window to cover the smaller Claude models. Codex uses an
+  explicit model's local catalog context window and effective percentage when present, or a conservative
+  200,000-token default below the published 400,000-token GPT-5.3-Codex model window. Antigravity uses a
+  128,000-token default below its documented 512,000-token Neon window because the CLI can choose other models.
+  [Claude context windows](https://platform.claude.com/docs/en/build-with-claude/context-windows) · [GPT-5.3-Codex](https://developers.openai.com/api/docs/models/gpt-5.3-codex) · [Antigravity models](https://antigravity.google/docs/models/)
+- **Ollama** uses `num_ctx` from `/api/show`, or 4,096 when absent. It reserves up to 4,096 tokens for output
+  plus 512 for framing and checks again when tool results are added.
+- **Cursor** keeps its 12,000 UTF-16-code-unit ceiling for the serialized Windows command-line argument.
+
+### Long Reader documents
+
+When a Reader source exceeds the room available for the current turn, AI Chat switches to long-document mode.
+The first line of the answer identifies the mode in the interface language.
+
+- **Specific questions** use excerpts labelled by page, heading or paragraph. AI Chat ranks them using
+  Reader's case- and accent-insensitive text matching, gives rare query terms more weight, then sends the best
+  matching excerpts in document order. It asks the engine to cite the excerpt labels.
+- **Whole-document requests** such as “summarize”, “analyze”, “overview” or “key points” use a keyword heuristic
+  covering the nine app languages. The engine makes reusable notes per chunk, then answers the question using
+  those notes. Both stages use the document without web tools. The bridge plans up to 11 chunk calls plus one
+  combining call and refuses requests above that cap before generation begins. The pending question shows
+  progress as notes accumulate.
+- **Follow-ups** reuse the snapshot, section index and up to 11 short chunk summaries. The bridge checks the
+  Reader revision to pick up changes or deletions. The cache uses at most 4 MiB per chat. Above that size the
+  bridge rereads the source and keeps the offsets and summaries that fit. The cache stays on the bridge.
+- **Refusals** show the source's size and the space remaining on the selected engine. The app suggests a larger
+  model when the loaded Gemini or OpenRouter catalogs identify one that fits, or explains how to use excerpts
+  with a specific question. Older apps still receive `context too large`. Size logs contain only the engine,
+  estimated source tokens, remaining limit and mode.
 
 Files are under `.local/ai-chats/` on the bridge PC.
 
@@ -86,7 +128,7 @@ The routes require the existing bridge bearer token and private-host check. Resp
 | `GET /api/ai/engines/openrouter/models` | Catalog with `recommended` IDs and `models` entries carrying `id`, `name` and available USD `input` and `output` prices per million tokens |
 | `GET /api/ai/chats?page=0&item=…&size=…` | Eight summaries by default, up to 40 when requested, plus `total`, `unread` and `hasMore`. Omit `item` for all chats or pass a URL-encoded JSON source reference |
 | `POST /api/ai/chats` | `{engine, item?, title?}`. Creates an empty chat and returns its detail |
-| `GET /api/ai/chats/<id>` | Metadata, history, working state and elapsed seconds. An in-progress turn includes its pending question. A failed turn returns an allowlisted `error` plus optional sanitized `quota` details |
+| `GET /api/ai/chats/<id>` | Metadata, history, working state and elapsed seconds. An in-progress turn includes its pending question and optional `progress: {done, total}`. Long-document replies carry `documentMode`. Failures may include sanitized `quota` or context `size` details beside the existing `error` code |
 | `POST /api/ai/chats/<id>/messages` | `{text}`. Acknowledges once with `{sent}`. Poll chat detail for the answer or error. Another turn or delete while working returns 409 |
 | `POST /api/ai/chats/<id>/delete` | Empty object. Deletes the chat and returns `{ok: true}` |
 | `POST /api/ai/chats/<id>/read` | `{upTo?}` (2026-12-02). Marks the chat read up to `upTo`, else now; returns `{ok, working, unread, listUnread}` |

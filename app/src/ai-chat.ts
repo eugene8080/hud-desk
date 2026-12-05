@@ -54,6 +54,16 @@ const quotaScopes: Record<NonNullable<AiQuota['scope']>, Key> = {
 };
 export function aiTurnFailure(chat: AiDetail) {
   if (!chat.error) return '';
+  if (chat.error === 'context too large' && chat.size) {
+    const { sourceTokens, sourceCharacters, unit, limit, maxCalls, alternative } = chat.size;
+    const number = new Intl.NumberFormat(intlLocale());
+    const amount = unit === 'characters' ? sourceCharacters ?? 0 : sourceTokens;
+    const sizes = t(unit === 'characters' ? 'aiSizeChars' : 'aiSizeTokens', number.format(amount), number.format(limit));
+    const next = alternative ? t('aiSizeTryModel', [aiEngineName(alternative.engine), alternative.model].join(' '))
+      : chat.item?.kind === 'reader' ? t('aiSizeAskSpecific') : t('aiTooLarge');
+    return [aiEngineName(chat.engine) + ': ' + sizes, maxCalls && t('aiSizeCallCap', number.format(maxCalls)), next]
+      .filter(Boolean).join(' ');
+  }
   const message = chat.engine === 'antigravity' && chat.error === 'authentication failed'
     ? `${aiError(chat.error)}. ${t('aiAntigravitySignIn')}` : aiError(chat.error);
   const reason = `${aiEngineName(chat.engine)}: ${message}`;
@@ -70,10 +80,15 @@ export function aiTurnFailure(chat: AiDetail) {
   ].filter(Boolean);
   return details.length ? `${reason}: ${details.join(', ')}` : reason;
 }
+function aiDocumentProgress(chat: AiDetail) {
+  if (!chat.progress) return '';
+  const { done, total } = chat.progress;
+  return done === total ? t('aiDocumentCombining') : t('aiDocumentProgress', String(done), String(total));
+}
 export function aiTranscript(chat: AiDetail) {
   let text = '';
   let openingOffset: number | undefined;
-  for (const { role, content, notice, webFallbackReason, calendar, event, eventError } of chat.history) {
+  for (const { role, content, notice, webFallbackReason, calendar, event, eventError, documentMode } of chat.history) {
     if (text) text += '\n\n';
     // Use the stored role so Markdown quotes inside a question or answer never become reply anchors.
     if (role === 'assistant') openingOffset = text.length;
@@ -83,13 +98,20 @@ export function aiTranscript(chat: AiDetail) {
         ? t(webFallbackReason === 'out of credits' ? 'aiOllamaNoWebCredits' : 'aiOllamaNoWeb')
         : t('aiNoWebQuota', aiEngineName(chat.engine))) + '\n';
     }
+    if (role === 'assistant' && documentMode) {
+      note = t(documentMode === 'relevant' ? 'aiDocumentRelevant' : 'aiDocumentWhole') + '\n' + note;
+    }
     // Calendar (2026-12-02): a question that carried the calendar starts with '[Calendar]'; an answer that proposed
     // an event ends with the event and what became of it (or why the bridge refused it).
     const mark = role === 'user' && calendar ? calendarMark() + ' ' : '';
     const tail = role !== 'assistant' ? '' : event ? eventTranscriptLine(event) : eventError ? eventRefusedLine(eventError) : '';
     text += `${role === 'user' ? '/' : '>'} ${mark}${note}${[content, tail].filter(Boolean).join('\n')}`;
   }
-  if (chat.pending) text += (text ? '\n\n' : '') + '/ ' + (chat.pendingCalendar ? calendarMark() + ' ' : '') + chat.pending;
+  if (chat.pending) {
+    const progress = aiDocumentProgress(chat);
+    text += (text ? '\n\n' : '') + '/ ' + (chat.pendingCalendar ? calendarMark() + ' ' : '') +
+      chat.pending + (progress ? '\n' + progress : '');
+  }
   if (chat.error) text += (text ? '\n\n' : '') + aiTurnFailure(chat);
   return { text, openingOffset };
 }

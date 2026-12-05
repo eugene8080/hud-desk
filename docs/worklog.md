@@ -16,6 +16,33 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC worker ai-large-source (Codex, task task_444b68017148): bridge 1.0.190 rejected a
+27 MB PDF's Reader conversion (659,339 characters, 661,039 UTF-8 bytes, about 85,000 words) in Gemini
+before generation. The old byte limits were 160 KB for Claude, 96 KB each for Codex, Antigravity and
+OpenRouter, and 240 KB for Gemini, or the smaller catalog limit. Cursor's 12,000-character argument cap
+remains. A Gemini catalog model reports about one million input tokens.
+
+The bridge estimates one token per three Latin letters or spaces and one per CJK character or ASCII
+punctuation/digit, with UTF-8 counts for long unbroken runs and other scripts. It uses Gemini's input
+limit (32,768 fallback) and OpenRouter's model and top-provider limits (8,192 context fallback). CLI
+defaults are 200,000 for Claude and Codex, and 128,000 for Antigravity. An explicit Codex model can use its
+CLI catalog's effective window. Ollama keeps `num_ctx`. The bridge reserves framing, tools and output
+where applicable, measures the full history and calendar, and logs only size, limit, engine and mode
+for budgeting. Sources for these estimates and windows are linked in
+[AI Chat context and storage](ai-chat.md#context-and-storage).
+
+An oversized Reader source uses labelled excerpts, or up to 11 chunk calls plus one combining call for
+a whole-document request. A 4 MiB per-chat cache reuses the Reader snapshot, section offsets and short
+notes, subject to the library revision. The app localizes the mode, progress and size details in all
+nine languages. The bridge still sends `context too large` on refusal. No live generation, provider API
+verification, changes to user state, release, version bump or bridge restart. The PDF's live check
+remains open in TODOS.md. Bridge changed, so the release needs a bridge version bump.
+
+Checks: TypeScript and app build passed. Focused Node tests: 80 total, 79 passed and one skipped.
+The first full run found the Antigravity fixture's obsolete 32,000-character CJK threshold. With the
+fixture aligned to the 128,000-token window, its file passed alone and the final full `npm test`
+passed with 1,128 total, 1,125 passed, three skipped and zero failures.
+
 2026-12-05 UTC live check of extension 1.0.8 (bridge 1.0.190): the article that had ended with `Loading...` was shared again: `placeholder=filled wait=3944ms`, ready 8.8 s, no `Loading...` block, but no credit line either (the extraction drops that element; cause not examined; Eugene: not a huge problem). Also seen: a shared link to the news site's image host (no file extension) became a Reader 'pdf' record (title v0.pdf) and was still 'converting' minutes later; not examined.
 
 2026-12-05 UTC beta 1.0.190: worker loading-placeholder merged (7e24543; 893fd8b + review fixes 4b26cf5, Cursor). Review: one

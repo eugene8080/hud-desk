@@ -8,6 +8,12 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
+- [ ] **AI Chat on large documents (2026-12-05).** On bridge 1.0.190, Gemini refused a Reader PDF
+  converted to 659,339 characters and 661,039 UTF-8 bytes before sending it. The worker adds per-model
+  token budgets, excerpt-based answers and a bounded whole-document mode. Open until a live check on
+  that 27 MB PDF confirms that a large-window Gemini model takes the full text and that a smaller
+  window gives a labelled answer from excerpts. [AI Chat context and storage](docs/ai-chat.md#context-and-storage)
+
 - [x] **Chrome fetch waits for loading placeholders (2026-12-05).** Problem: with bridge 1.0.189 and
   extension 1.0.7, a news article shared from Android arrived through the PC's Chrome (`wake=push`,
   claimed_to_page ~2 s, `paywall=present`) whose markdown's last block was exactly `Loading...`. The same

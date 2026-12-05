@@ -88,6 +88,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-05 UTC from the newest worklog entries:
+- 2026-12-05 UTC worker ai-large-source (Codex): AI Chat budgets estimated tokens against each model's
+  known window and uses labelled excerpts or bounded chunk summaries for oversized Reader sources.
+  Bridge and app changed. Live check, version bump and release are pending (TODOS.md).
 - 2026-12-05 UTC worker loading-placeholder (Cursor, merged, beta 1.0.190): Chrome push wake can copy before a late
   credit line's script replaces a `Loading...` element; extension 1.0.8 holds the background-job copy for
   that placeholder (same hold clock as the paywall wait), and the bridge drops any leftover placeholder
