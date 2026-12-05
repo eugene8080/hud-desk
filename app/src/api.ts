@@ -294,11 +294,40 @@ export type SearchPage<T> = { items: (T & SearchHit)[]; hasMore: boolean; total?
 const searchQuery = (q: string, page: number, size: number, extra: Record<string, string> = {}) =>
   new URLSearchParams({ q, page: String(page), size: String(size), ...extra });
 
+// Local or cloud AI (2026-12-05; capabilities.localCloudAi, bridge/local-cloud-ai.mjs).
+export type LocalCloudPrefer = 'local' | 'cloud' | 'mixed';
+export type LocalCloudTask = 'voice' | 'cantonese' | 'pdf' | 'image' | 'ai-chat';
+export type LocalCloudChoice = {
+  id: string; available: boolean; local?: boolean; cloud?: boolean; why?: string | null;
+  leaves?: string; latency?: string | null;
+  model?: { name: string; bytes: number; installed: boolean };
+};
+export type LocalCloudRow = {
+  task: LocalCloudTask; value?: string | null; local?: boolean; cloud?: boolean;
+  choices?: LocalCloudChoice[]; pointer?: string; note?: string;
+};
+export type LocalCloudGpu = {
+  found: boolean; message?: string; name?: string;
+  memoryTotalMiB?: number; memoryUsedMiB?: number; memoryFreeMiB?: number;
+  tasks?: string[]; warning?: string | null;
+  thresholds?: { voiceGpu: number; marker: number; ollamaVision: number };
+};
+export type LocalCloudAiSettings = {
+  ok: boolean; prefer: LocalCloudPrefer; voice: string; cantonese: string; image: string;
+  pdf: string; pdfOptions?: string[]; rows: LocalCloudRow[]; gpu: LocalCloudGpu; fallback?: string;
+};
+
 export const api = {
   // search: the modules this bridge searches (capabilities.search); an older bridge omits it.
-  capabilities: () => call<{ voice: boolean; bridgeVersion?: string; modules?: string[]; search?: string[]; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; slashCommands?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }>; widget?: boolean }>('GET', '/api/capabilities'),
+  capabilities: () => call<{ voice: boolean; bridgeVersion?: string; modules?: string[]; search?: string[]; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; slashCommands?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }>; widget?: boolean; localCloudAi?: boolean }>('GET', '/api/capabilities'),
   // HUD Desk Personal (2026-12-04; capabilities.widget, app/src/widget-key.ts): the Dashboard Widget's read-only key.
   widgetKey: () => call<WidgetKeyAnswer>('GET', '/api/widget/key'),
+  // Local or cloud AI (2026-12-05): phone Settings section; choices persist on the bridge.
+  localCloudAi: {
+    get: () => call<LocalCloudAiSettings>('GET', '/api/local-cloud-ai', undefined, 15_000),
+    set: (body: { prefer?: LocalCloudPrefer; task?: LocalCloudTask; value?: string; download?: string }) =>
+      call<LocalCloudAiSettings>('POST', '/api/local-cloud-ai', body, 60_000),
+  },
   ai: {
     engines: () => call<{ engines: AiEngine[] }>('GET', '/api/ai/engines'),
     settings: () => call<AiSettings>('GET', '/api/ai/settings'),

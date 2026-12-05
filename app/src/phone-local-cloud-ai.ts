@@ -1,0 +1,215 @@
+// Settings > Local or cloud AI (2026-12-05). One section with a Prefer switch, GPU status, and a
+// row per task. PDF writes the Reader's existing setting; AI Chat is a pointer only.
+import { api, type LocalCloudAiSettings, type LocalCloudChoice, type LocalCloudPrefer, type LocalCloudTask } from './api';
+import { t as tr, type Key } from './i18n';
+import { syncPickRows } from './pick-rows';
+
+export type PhoneLocalCloudDeps = {
+  offered(): boolean;
+  settingsShown(): boolean;
+  // After a PDF row change, refresh the Reader card's PDF select.
+  onPdfChange?: () => void;
+};
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+const TASK_TITLE: Record<Exclude<LocalCloudTask, never>, Key> = {
+  voice: 'localCloudVoice',
+  cantonese: 'localCloudCantonese',
+  pdf: 'localCloudPdf',
+  image: 'localCloudImage',
+  'ai-chat': 'localCloudAiChat',
+};
+
+const PREFER_LABEL: Record<LocalCloudPrefer, Key> = {
+  local: 'localCloudPreferLocal',
+  cloud: 'localCloudPreferCloud',
+  mixed: 'localCloudPreferMixed',
+};
+
+function choiceLabel(task: string, id: string): string {
+  if (task === 'voice') {
+    if (id === 'local-cpu') return tr('localCloudVoiceCpu');
+    if (id === 'local-gpu') return tr('localCloudVoiceGpu');
+    if (id === 'gemini') return tr('localCloudVoiceGemini');
+    if (id === 'openrouter') return tr('localCloudVoiceOpenRouter');
+  }
+  if (task === 'cantonese' && id === 'local') return tr('localCloudCantoneseLocal');
+  if (task === 'pdf') {
+    const key = ({ local: 'readerPdfLocal', text: 'readerPdfText', ask: 'readerPdfAsk',
+      claude: 'readerEngineClaude', codex: 'readerEngineCodex' } as Record<string, Key>)[id];
+    return key ? tr(key) : id;
+  }
+  if (task === 'image') {
+    if (id === 'local') return tr('localCloudImageLocal');
+    if (id === 'gemini') return tr('localCloudImageGemini');
+    if (id === 'openrouter') return tr('localCloudImageOpenRouter');
+    if (id === 'claude') return tr('localCloudImageClaude');
+    if (id === 'codex') return tr('localCloudImageCodex');
+  }
+  return id;
+}
+
+export function createPhoneLocalCloudAi(deps: PhoneLocalCloudDeps) {
+  let settings: LocalCloudAiSettings | null = null;
+  let error = '';
+  let note = '';
+  let request = 0;
+  let loading = false;
+  let saving = false;
+
+  function reset() {
+    request++;
+    settings = null;
+    error = note = '';
+    loading = saving = false;
+  }
+
+  async function load() {
+    if (loading || !deps.offered()) return;
+    const mine = ++request;
+    loading = true;
+    try {
+      const next = await api.localCloudAi.get();
+      if (mine === request) { settings = next; error = ''; }
+    } catch (e) {
+      if (mine === request) error = (e as Error).message || tr('unavailable', 'Local or cloud AI');
+    } finally {
+      if (mine === request) { loading = false; render(); }
+    }
+  }
+
+  async function save(body: { prefer?: LocalCloudPrefer; task?: LocalCloudTask; value?: string; download?: string }) {
+    if (saving) return;
+    const mine = request;
+    saving = true;
+    note = tr('refreshing');
+    render();
+    try {
+      const next = await api.localCloudAi.set(body);
+      if (mine === request) {
+        settings = next;
+        note = tr('localCloudSaved');
+        error = '';
+        if (body.task === 'pdf') deps.onPdfChange?.();
+      }
+    } catch (e) {
+      if (mine === request) { note = ''; error = (e as Error).message; }
+    } finally {
+      if (mine === request) { saving = false; render(); }
+    }
+  }
+
+  function renderGpu(gpu: LocalCloudAiSettings['gpu']) {
+    const line = byId('local-cloud-gpu');
+    const warn = byId('local-cloud-gpu-warn');
+    if (!gpu?.found) {
+      line.textContent = tr('localCloudGpuNone');
+      warn.hidden = true;
+      warn.textContent = '';
+      return;
+    }
+    line.textContent = tr('localCloudGpuLine', gpu.name || '',
+      String(gpu.memoryUsedMiB ?? 0), String(gpu.memoryTotalMiB ?? 0),
+      (gpu.tasks || []).join('; '));
+    if (gpu.warning) {
+      warn.hidden = false;
+      warn.textContent = gpu.warning;
+    } else {
+      warn.hidden = true;
+      warn.textContent = '';
+    }
+  }
+
+  function renderRow(row: LocalCloudAiSettings['rows'][number]) {
+    if (row.task === 'ai-chat') {
+      const box = el('div', 'local-cloud-row');
+      box.append(el('p', 'row-l', tr(TASK_TITLE['ai-chat'])),
+        el('p', 'note', row.note || tr('localCloudAiChatNote')));
+      return box;
+    }
+    const box = el('div', 'local-cloud-row');
+    const label = el('label', 'row pick-row');
+    label.append(el('span', 'row-l', tr(TASK_TITLE[row.task])));
+    label.append(el('span', 'row-v mirror', ''));
+    label.append(el('span', 'chev', ''));
+    const select = el('select');
+    select.setAttribute('aria-label', tr(TASK_TITLE[row.task]));
+    for (const choice of row.choices || []) {
+      const opt = el('option', '', choiceLabel(row.task, choice.id));
+      opt.value = choice.id;
+      opt.disabled = !choice.available;
+      if (!choice.available && choice.why) opt.title = choice.why;
+      select.append(opt);
+    }
+    select.value = row.value || '';
+    select.addEventListener('change', () => {
+      void save({ task: row.task, value: select.value });
+    });
+    label.append(select);
+    box.append(label);
+    const chosen = (row.choices || []).find(c => c.id === row.value);
+    const notes: string[] = [];
+    if (chosen?.leaves) notes.push(chosen.leaves);
+    if (chosen?.latency) notes.push(chosen.latency);
+    if (chosen && !chosen.available && chosen.why) notes.push(chosen.why);
+    if (row.task === 'voice') {
+      const gpu = (row.choices || []).find(c => c.id === 'local-gpu') as LocalCloudChoice | undefined;
+      if (gpu?.model && !gpu.model.installed) {
+        notes.push(tr('localCloudVoiceModelNeed', String(Math.round((gpu.model.bytes || 0) / 1_048_576))));
+        const btn = el('button', 'sec', tr('localCloudVoiceModelDownload'));
+        btn.type = 'button';
+        btn.addEventListener('click', () => { void save({ download: 'voice-gpu-model' }); });
+        box.append(btn);
+      }
+    }
+    if (notes.length) box.append(el('p', 'note', notes.join(' ')));
+    return box;
+  }
+
+  function render() {
+    const card = byId('local-cloud-ai-card');
+    if (!deps.offered()) { card.hidden = true; return; }
+    card.hidden = false;
+    byId('local-cloud-status').textContent = error || note;
+    if (!settings) {
+      byId('local-cloud-rows').replaceChildren(el('p', 'muted', loading ? tr('refreshing') : error || tr('refreshing')));
+      return;
+    }
+    const prefer = byId<HTMLSelectElement>('local-cloud-prefer');
+    const preferOptions: LocalCloudPrefer[] = ['local', 'cloud', 'mixed'];
+    const signature = preferOptions.join();
+    if (prefer.dataset.options !== signature) {
+      prefer.replaceChildren(...preferOptions.map(id => {
+        const opt = el('option', '', tr(PREFER_LABEL[id]));
+        opt.value = id;
+        if (id === 'mixed') opt.disabled = true;
+        return opt;
+      }));
+      prefer.dataset.options = signature;
+    }
+    if (document.activeElement !== prefer) prefer.value = settings.prefer;
+    renderGpu(settings.gpu);
+    byId('local-cloud-rows').replaceChildren(...settings.rows.map(renderRow));
+    syncPickRows();
+  }
+
+  byId<HTMLSelectElement>('local-cloud-prefer').addEventListener('change', ev => {
+    const value = (ev.target as HTMLSelectElement).value as LocalCloudPrefer;
+    if (value === 'mixed') return;
+    void save({ prefer: value });
+  });
+
+  return {
+    reset,
+    load,
+    render,
+    settings: () => settings,
+  };
+}

@@ -325,7 +325,10 @@ export function modelQueue() {
 // forModel(bytes, sharp) -> PNG bytes }. `prefetch` (default on): opening a chart in Original Picture
 // starts its AI Readout and then its AI Labels reading in the background. `labelsCall` replaces
 // LABELS_CALL (tests and measurements).
-export function createImaging({ ffmpeg, model, transport = fetch, codec, prefetch = true, labelsCall = LABELS_CALL } = {}) {
+export function createImaging({ ffmpeg, model, transport = fetch, codec, prefetch = true, labelsCall = LABELS_CALL,
+  // Local or cloud AI (2026-12-05): imageChoice() -> 'local' | cloud engine id; cloudRead(engine, png)
+  // returns plain text. A cloud failure must surface; there is no silent local fallback.
+  imageChoice = () => 'local', cloudRead = null } = {}) {
   const LABELS = labelsCall;
   const path = () => codec ? 'codec' : executable('ffmpeg') || (ffmpeg && existsSync(ffmpeg) ? ffmpeg : undefined);
   const decodeWith = (tool, bytes) => codec ? Promise.resolve(codec.decode(bytes)) : decode(tool, bytes);
@@ -359,6 +362,8 @@ export function createImaging({ ffmpeg, model, transport = fetch, codec, prefetc
     return value;
   }
   async function readable() {
+    const choice = await Promise.resolve(imageChoice()).catch(() => 'local');
+    if (choice && choice !== 'local') return Boolean(cloudRead);
     if (!model) return false;
     if (vision && Date.now() - vision.at < 60000) return vision.ok;
     let ok = false;
@@ -376,6 +381,21 @@ export function createImaging({ ffmpeg, model, transport = fetch, codec, prefetc
       ...(format && { format }), options: { temperature: 0 }, messages }, transport,
     AbortSignal.any([signal, AbortSignal.timeout(180_000)]));
     return res.ok ? String((await res.json()).message?.content ?? '').trim() : '';
+  }
+  async function cloudText(picture) {
+    const choice = await Promise.resolve(imageChoice());
+    if (!choice || choice === 'local') return null;
+    if (!cloudRead) throw new ImageError('read-unavailable', 503);
+    const png = Buffer.from(await readingOf(picture).image, 'base64');
+    try {
+      const text = String(await cloudRead(choice, png) || '').trim();
+      if (!text) throw new ImageError('read-failed', 502);
+      return text.slice(0, 4000);
+    } catch (error) {
+      if (error instanceof ImageError) throw error;
+      throw new ImageError(error?.code === 'engine unavailable' || error?.message === 'engine unavailable'
+        ? 'read-unavailable' : 'read-failed', error?.status === 503 ? 503 : 502);
+    }
   }
   // Whether Original Picture draws it in flat tones (a chart, a screenshot); once per picture.
   const isChart = picture => {
@@ -413,6 +433,8 @@ export function createImaging({ ffmpeg, model, transport = fetch, codec, prefetc
   function readout(picture, background = false) {
     const entry = readingOf(picture);
     return joined(entry, 'readout', async signal => {
+      const cloud = await cloudText(picture);
+      if (cloud !== null) return cloud;
       const image = await entry.image;
       const text = await chat([{ role: 'user', content: READ_PROMPT, images: [image] }], signal);
       if (!text) throw new ImageError('read-failed', 502);
@@ -422,10 +444,17 @@ export function createImaging({ ffmpeg, model, transport = fetch, codec, prefetc
   // AI Labels: the chart's printed lines as the model reads them, in source pixels. LABELS_CALL
   // decides how; `readoutText` is the conversation's first answer when it is a conversation. When
   // more than a third of an answer's positions are unusable, the plain wording is asked once more.
-  // Nothing usable: an empty list (the app keeps Original Picture).
+  // Nothing usable: an empty list (the app keeps Original Picture). Cloud choices use the engine for
+  // the readout; positioned labels stay on local Ollama (cloud returns no coordinates here).
   function chartTexts(picture, background, readoutText) {
     const entry = readingOf(picture);
     return joined(entry, 'texts', async signal => {
+      const choice = await Promise.resolve(imageChoice()).catch(() => 'local');
+      if (choice && choice !== 'local') {
+        await cloudText(picture);
+        entry.labelCount = 0;
+        return [];
+      }
       const image = await entry.image;
       const ask = async prompt => {
         const messages = LABELS.conversation

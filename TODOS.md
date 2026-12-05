@@ -8,6 +8,11 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
+- [ ] **Local or cloud AI settings (2026-12-05).** Phone Settings → Local or cloud AI: Prefer local/cloud,
+  GPU status, rows for voice, Cantonese (local only), PDF, picture reading, and an AI Chat pointer. Open
+  until Eugene's phone and G2 check (voice/PDF/picture with a local and a cloud choice; Prefer; GPU line).
+  Bridge changed (coordinator sets BRIDGE_VERSION at release). No release or bridge restart in the worker.
+  [Local or cloud AI](docs/local-cloud-ai.md)
 - [ ] **Reader: contents, pages, bookmarks, find, EPUB (2026-12-05).** Check on the G2 with a PDF and an
   EPUB. Open Contents, follow a chapter and a link, jump by page or percentage, use Back to where I was,
   save and delete a bookmark, run Find and return to the saved location after reopening. Include native and

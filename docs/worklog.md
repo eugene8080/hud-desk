@@ -16,6 +16,20 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC worker ai-local-cloud (Cursor, task task_2a87e9fda64f): Eugene asked for phone Settings to switch
+local vs cloud for voice, PDF and picture reading (facts: Whisper is CPU with `-ng`; Marker uses the GPU when
+local; AI Labels is Ollama-only today; AI Chat already has per-chat engines). Built **Settings → Local or cloud
+AI**: Prefer local / Prefer cloud / Mixed; GPU status from `nvidia-smi` (read-only thresholds); rows for voice
+(local CPU, local GPU + user-started larger model download, Gemini, OpenRouter), Cantonese voice notes (local
+FunASR only), PDF (same Reader setting), picture reading (Ollama / Gemini / OpenRouter / Claude / Codex), and an
+AI Chat pointer. Bridge persists `.local/ai-local-cloud/settings.json`, exposes `/api/local-cloud-ai` and
+`capabilities.localCloudAi`; pipelines read the row and surface cloud failures without silent fallback (no
+'Cloud, else local'). Docs: docs/local-cloud-ai.md; reader privacy table updated. Nine languages. Tests with
+fakes. Checks: tsc clean, app build ok, focused local-cloud-ai 7/7, full `npm test` with HTTPS_PROXY unset
+1180 (1177 pass, 3 skipped, 0 fail). With HTTPS_PROXY set, two remote-address refusal tests fail alone
+(proxy path) and pass with proxy unset. Bridge/ changed (version bump at release). NOT done: live download,
+release, bridge restart, Eugene's phone/G2 check (TODOS.md).
+
 2026-12-05 UTC beta 1.0.195: worker reader-navigate merged (5608195; c8da390, Codex). Review: bridge/reader-epub.mjs reads the ZIP in
 memory from its central directory (10,000 entries, 16 MB per entry, 100 MB inflated, inflateRaw with maxOutputLength,
 local/central header cross-checks, path validation against traversal), refuses DRM (rights.xml, encryption.xml with

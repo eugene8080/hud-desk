@@ -687,5 +687,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
   return { routeFor, calendar: Boolean(calendar),
     // Warm the SWR list at bridge start (and after settings) so the first capabilities call is not cold.
     warm: () => { void refreshEngines(); },
-    available: wrap(async () => (await safeModels()).filter(row => row.available).map(({ id }) => id)) };
+    available: wrap(async () => (await safeModels()).filter(row => row.available).map(({ id }) => id)),
+    // Local or cloud AI (2026-12-05): whether Gemini / OpenRouter keys exist for cloud rows.
+    credential: wrap(id => credential(id)) };
 }

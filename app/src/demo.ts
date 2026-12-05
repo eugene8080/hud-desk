@@ -203,7 +203,39 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
         // Content search (2026-12-02): the sample data answers it (the search cases below).
         search: ['coding', 'email', 'chat', 'reader'],
         // The '/' picker (2026-12-03): the sample sessions answer GET /api/commands (below).
-        slashCommands: ['claude', 'codex'] };
+        slashCommands: ['claude', 'codex'],
+        // Local or cloud AI (2026-12-05): sample Settings card.
+        localCloudAi: true };
+    case 'GET /api/local-cloud-ai':
+    case 'POST /api/local-cloud-ai':
+      return {
+        ok: true, prefer: 'local', voice: 'local-cpu', cantonese: 'local', image: 'local', pdf: 'local',
+        pdfOptions: ['local', 'text', 'ask', 'claude', 'codex'], fallback: 'none',
+        gpu: { found: false, message: 'no NVIDIA GPU found', tasks: [] },
+        rows: [
+          { task: 'voice', value: 'local-cpu', local: true, cloud: false, choices: [
+            { id: 'local-cpu', available: true, local: true, cloud: false, leaves: 'Nothing leaves the PC.' },
+            { id: 'local-gpu', available: false, local: true, cloud: false, why: 'Demo has no GPU Whisper model.' },
+            { id: 'gemini', available: false, local: false, cloud: true, why: 'Demo has no Gemini key.' },
+            { id: 'openrouter', available: false, local: false, cloud: true, why: 'Demo has no OpenRouter key.' },
+          ] },
+          { task: 'cantonese', value: 'local', local: true, cloud: false, choices: [
+            { id: 'local', available: true, local: true, cloud: false, leaves: 'Nothing leaves the PC.' },
+          ] },
+          { task: 'pdf', value: 'local', local: true, cloud: false, choices: [
+            { id: 'local', available: true, local: true, cloud: false, leaves: 'Nothing leaves the PC.' },
+            { id: 'text', available: true, local: true, cloud: false, leaves: 'Nothing leaves the PC.' },
+            { id: 'ask', available: true, local: true, cloud: false, leaves: 'Nothing leaves the PC.' },
+            { id: 'claude', available: true, local: false, cloud: true, leaves: 'The PDF leaves the PC to Anthropic.' },
+            { id: 'codex', available: true, local: false, cloud: true, leaves: 'Page pictures leave the PC to OpenAI.' },
+          ] },
+          { task: 'image', value: 'local', local: true, cloud: false, choices: [
+            { id: 'local', available: true, local: true, cloud: false, leaves: 'Nothing leaves the PC.' },
+          ] },
+          { task: 'ai-chat', value: null, pointer: 'settings-ai-chat',
+            note: 'AI Chat already picks a local or cloud engine per chat. Open Settings → AI Chat.' },
+        ],
+      };
     case 'GET /api/commands':
       return { commands: demoCommands(c.threads.find(([id]) => id === searchParams.get('handle'))?.[2]) };
     case 'GET /api/reader/exports':

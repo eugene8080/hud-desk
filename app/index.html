@@ -835,6 +835,16 @@
         <p id="key-awake-status" class="muted" role="status"></p>
         <p class="note" data-i18n="keyAwakeNote">While keys arrive, the screen stays on until 10 minutes after the last key.</p>
       </section>
+      <!-- Local or cloud AI (2026-12-05): where voice, PDF, picture reading and Messaging Cantonese run. -->
+      <section class="card" id="local-cloud-ai-card" aria-labelledby="local-cloud-title" hidden>
+        <h4 id="local-cloud-title" data-i18n="localCloudTitle">Local or cloud AI</h4>
+        <p class="note" data-i18n="localCloudIntro">Choose whether each task runs on this PC or through a cloud engine you already set up. A cloud choice that fails shows an error; it does not switch by itself.</p>
+        <label class="row pick-row"><span class="row-l" data-i18n="localCloudPrefer">Prefer</span><span class="row-v mirror" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span><select id="local-cloud-prefer" aria-label="Prefer" data-i18n-aria="localCloudPrefer"></select></label>
+        <p id="local-cloud-gpu" class="note" role="status"></p>
+        <p id="local-cloud-gpu-warn" class="note" hidden></p>
+        <div id="local-cloud-rows"></div>
+        <p id="local-cloud-status" class="muted" role="status"></p>
+      </section>
       <section class="card" id="ai-card" aria-labelledby="ai-title" hidden>
         <h4 id="ai-title" data-i18n="moduleAi">AI Chat</h4>
         <div id="ai-settings"></div>

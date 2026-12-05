@@ -88,6 +88,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-05 UTC from the newest worklog entries:
+- 2026-12-05 UTC worker ai-local-cloud (Cursor, branch eugene8080/ai-local-cloud): phone Settings → Local or cloud AI
+  (Prefer, GPU status, voice/Cantonese/PDF/picture rows, AI Chat pointer). Bridge persists choices and dispatches
+  pipelines; no silent local/cloud fallback. Bridge/ changed (version at release). Awaits phone and G2 check
+  (TODOS.md). No release or bridge restart in the worker.
 - 2026-12-05 UTC worker reader-navigate (Codex, merged, beta 1.0.195): Reader contents, physical PDF pages, percentage jumps,
   bookmarks, document Find, internal links and local EPUB conversion. Bridge changed. The phone still
   opens documents on the glasses. Bridge 1.0.195 live (worklog). Awaits Eugene's G2 check (TODOS.md).

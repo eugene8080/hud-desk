@@ -18,6 +18,7 @@ import { chatShareMessage } from './chat-share';
 import { sendToChatView } from './phone-chat';
 import { aiMarker, aiEffortName, aiEfforts, aiEngineName, aiEngineRows, aiError, aiModelId, aiModelName, aiModels, aiEngineModelLabel } from './ai-chat';
 import { createPhoneCalendar } from './phone-calendar';
+import { createPhoneLocalCloudAi } from './phone-local-cloud-ai';
 import type { AiCatalog, AiCatalogModel, AiEngine, AiEngineChoice, AiEngineId, AiEvent, AiSettings, AiSummary, ChatItem, ChatPage, MailAccount, ReaderExported, ReaderExportFolder, ReaderExportSettings, ReaderShareSource } from './api';
 import { syncPickRows, watchPickRows } from './pick-rows';
 import { bindSwipeDelete, swipeDeletes, type DeleteList } from './swipe-delete';
@@ -65,6 +66,8 @@ export type PhoneDeps = {
   // Google Calendar in AI Chat (2026-12-02; app/src/phone-calendar.ts): the bridge has the Calendars routes, and
   // the event the AI chat open on the glasses proposed (the same review as the glasses page: Add / Cancel).
   aiCalendarOffered(): boolean;
+  // Local or cloud AI (2026-12-05; app/src/phone-local-cloud-ai.ts): capabilities.localCloudAi.
+  localCloudAiOffered(): boolean;
   aiEventReview(): { event: AiEvent; sending: boolean; note: string } | null;
   addAiEvent(): Promise<void>;
   cancelAiEvent(): Promise<void>;
@@ -323,6 +326,12 @@ export function createPhone(deps: PhoneDeps) {
     cancel: () => deps.cancelAiEvent(),
     settingsShown: () => !byId('page-settings').hidden,
   });
+  // Settings > Local or cloud AI (2026-12-05; app/src/phone-local-cloud-ai.ts).
+  const localCloudAi = createPhoneLocalCloudAi({
+    offered: () => (lastConnection.state === 'connected' || lastConnection.state === 'demo') && !!deps.localCloudAiOffered?.(),
+    settingsShown: () => !byId('page-settings').hidden,
+    onPdfChange: () => renderPdfSetting(),
+  });
   // 'Send to HUD Desk' in Settings > Reader (app/src/reader-send.ts).
   const sendPages = createSendPages({ bookmarklet: fresh => deps.readerBookmarklet(fresh), browserSites: sites => deps.readerBrowserSites(sites) }, id => byId(id));
   const folder = createReaderFolder({
@@ -354,6 +363,7 @@ export function createPhone(deps: PhoneDeps) {
       if (deps.aiSupported?.()) void loadAiSettings();
       // The Calendars card reads the bridge again each time Settings opens (an account may have been connected).
       void calendar.load();
+      void localCloudAi.load();
       if (mailAccounts === null && !mailAccountsLoading) void loadMailAccounts();
       if (deps.modules().offered.includes('chat') && !networkCatalog && !networkRequest) loadNetworks();
     }
@@ -762,6 +772,7 @@ export function createPhone(deps: PhoneDeps) {
     aiRequest = false;
     byId('ai-settings-status').textContent = '';
     calendar.reset();
+    localCloudAi.reset();
     lastConnection = c;
     if (c.state !== 'connected') bridgeUpdate = false;
     renderBridgeUpdate();
@@ -922,6 +933,7 @@ export function createPhone(deps: PhoneDeps) {
     renderPdfSetting();
     renderAiSettings();
     calendar.render();
+    localCloudAi.render();
     const usable = lastConnection.state === 'connected' || lastConnection.state === 'demo';
     const { offered, selected } = deps.modules();
     renderBar(usable, offered, selected);

@@ -16,7 +16,7 @@ import { allowPrivateHost, before, createMail, readMailConfig } from './mail.mjs
 import { BeeperError, createBeeper, MAX_SHARE_BODY_BYTES, readBeeperConfig } from './beeper.mjs';
 import { createImaging, ImageError, readView } from './image.mjs';
 import { relayIdentity, relayOrigin } from './relay-config.mjs';
-import { createLocalAgents, isLocalAgent, localAgentKey } from './local-agents.mjs';
+import { cli, createLocalAgents, isLocalAgent, localAgentKey } from './local-agents.mjs';
 import { patientConnections } from './network.mjs';
 import { leaveOnStop } from './lifecycle.mjs';
 import { createReader, MAX_BODY_BYTES, ReaderError } from './reader.mjs';
@@ -30,6 +30,8 @@ import { serveShare } from './share-app.mjs';
 import { matchesWords, pageOf, readSearch, resultCache, SearchError, snippetOf } from './search.mjs';
 import { SLASH_AGENTS, slashCommandCache, terminalFolder } from './slash-commands.mjs';
 import { createWidget, readWidgetConfig } from './widget.mjs';
+import { createLocalCloudAi, LocalCloudError } from './local-cloud-ai.mjs';
+import { createLocalCloudDispatch } from './local-cloud-dispatch.mjs';
 import { BRIDGE_VERSION } from './version.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -40,10 +42,15 @@ const HOST = process.env.HOST || '127.0.0.1';
 const config = JSON.parse(readFileSync(join(here, 'config.json'), 'utf8'));
 const localFile = join(here, 'config.local.json');
 const local = existsSync(localFile) ? JSON.parse(readFileSync(localFile, 'utf8')) : {};
+// Local or cloud AI (2026-12-05): filled in createBridge; imaging reads the image row through this.
+const localCloudGate = { choice: async () => 'local', read: null };
 // Images on the glasses (2026-11-27): ffmpeg from PATH, `ffmpegPath`, or the Chat voice set-up's path.
 // The Read view uses the local Ollama vision model: `visionModel`, else the Chat translation model.
 const imaging = createImaging({ ffmpeg: local.ffmpegPath ?? local.beeper?.ffmpegPath,
-  model: local.visionModel ?? local.beeper?.translationModel });
+  model: local.visionModel ?? local.beeper?.translationModel,
+  imageChoice: () => localCloudGate.choice(),
+  cloudRead: (engine, png) => localCloudGate.read ? localCloudGate.read(engine, png)
+    : Promise.reject(Object.assign(new Error('engine unavailable'), { code: 'engine unavailable', status: 503 })) });
 Object.assign(config, local);
 
 function authorized(req, token) {
@@ -307,6 +314,7 @@ function codingRoutes(agents, orca, orcaSnapshotMs = 3_000) {
       return { sent: pick(r.label, lang) };
     },
     // 音声入力: 文字起こしと、確認後の自由文送信
+    // Local or cloud AI fills the real handler in createBridge (defaults stay local CPU Whisper).
     'POST /api/transcribe': async (q, pcm) => ({ text: pcm.length ? await transcribe(pcm, langOf(q)) : '' }),
     'POST /api/say': async (_q, b) => {
       if (!isLocalAgent(b.handle) && (await readThread(b.handle)).menu) throw new Error('Use the current question choices, not a text reply');
@@ -358,6 +366,8 @@ export function createBridge({
   warmCaches = false,
   // Tests only: a fake Orca client (bridge/orca.mjs's listThreads and friends) and a shorter Orca snapshot.
   orcaClient = o, orcaSnapshotMs,
+  // Local or cloud AI (2026-12-05): settings file, GPU probes and cloud dispatch. Tests pass localCloudOptions.
+  localCloudOptions = {},
 } = {}) {
   const agents = createLocalAgents(localAgentsConfig, localAgentsOptions);
   const { routes, orcaAvailable, orcaKnown, orcaRows } = codingRoutes(agents, orcaClient, orcaSnapshotMs);
@@ -373,6 +383,87 @@ export function createBridge({
   const calendar = aiOptions && ('calendar' in aiOptions ? aiOptions.calendar : createCalendar({ accounts: settings?.accounts ?? [] }));
   const ai = aiOptions && createAi({ readerConfig, localAgents: localAgentsConfig,
     queue: imaging.modelQueue, context: createItemContext({ reader, mail, chat }), ...aiOptions, calendar });
+  const localCloudDispatch = createLocalCloudDispatch({
+    cloudProxy: readerConfig?.cloudProxy,
+    credentials: async () => {
+      if (!ai?.credential) return {};
+      const gemini = await ai.credential('gemini');
+      const openrouter = await ai.credential('openrouter');
+      return { gemini: gemini.key || '', openrouter: openrouter.key || '' };
+    },
+    agents: () => {
+      const claude = cli({ agent: 'claude', command: localAgentsConfig?.claude?.command });
+      const codex = cli({ agent: 'codex', command: localAgentsConfig?.codex?.command });
+      return { claude: !!claude, codex: !!codex, claudeCommand: claude, codexCommand: codex };
+    },
+    proxyOptions: { routeFile: localCloudOptions.routeFile },
+    log: line => console.log(line),
+    ...localCloudOptions.dispatch,
+  });
+  const localCloud = createLocalCloudAi({
+    pdf: reader && {
+      get: () => reader.routes['GET /api/reader/settings'](new URLSearchParams()),
+      set: pdfEngine => reader.routes['POST /api/reader/settings'](new URLSearchParams(), { pdfEngine }),
+    },
+    credentials: async () => {
+      if (!ai?.credential) return {};
+      const gemini = await ai.credential('gemini');
+      const openrouter = await ai.credential('openrouter');
+      return { gemini: gemini.key || '', openrouter: openrouter.key || '' };
+    },
+    agents: () => {
+      const claude = cli({ agent: 'claude', command: localAgentsConfig?.claude?.command });
+      const codex = cli({ agent: 'codex', command: localAgentsConfig?.codex?.command });
+      return { claude: !!claude, codex: !!codex };
+    },
+    ollamaVision: async () => {
+      // Direct Ollama probe: imaging.readable() also follows the cloud image row.
+      const model = local.visionModel ?? local.beeper?.translationModel;
+      if (!model) return false;
+      try {
+        const res = await fetch('http://127.0.0.1:11434/api/show', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ model }), signal: AbortSignal.timeout(3000),
+        });
+        if (!res.ok) return false;
+        const info = await res.json();
+        return info.capabilities?.includes('vision') === true;
+      } catch { return false; }
+    },
+    markerBusy: () => false,
+    ollamaLoaded: async () => {
+      try {
+        const res = await fetch('http://127.0.0.1:11434/api/ps', { signal: AbortSignal.timeout(1500) });
+        if (!res.ok) return [];
+        const body = await res.json();
+        return (body.models ?? []).map(row => row.name).filter(Boolean);
+      } catch { return []; }
+    },
+    log: line => console.log(line),
+    ...localCloudOptions,
+  });
+  localCloudGate.choice = () => localCloud.choice('image');
+  localCloudGate.read = (engine, png) => localCloudDispatch.readImageCloud(engine, png);
+  Object.assign(routes, localCloud.routes);
+  routes['POST /api/transcribe'] = async (q, pcm) => {
+    if (!pcm.length) return { text: '' };
+    const lang = langOf(q);
+    const choice = await localCloud.choice('voice');
+    const started = Date.now();
+    try {
+      if (choice === 'gemini' || choice === 'openrouter') {
+        const text = await localCloudDispatch.transcribeCloud(choice, pcm, lang);
+        console.log(`local-cloud task=voice choice=${choice} duration=${Date.now() - started}ms`);
+        return { text };
+      }
+      const text = await transcribe(pcm, lang, { mode: choice === 'local-gpu' ? 'local-gpu' : 'local-cpu' });
+      console.log(`local-cloud task=voice choice=${choice} duration=${Date.now() - started}ms`);
+      return { text };
+    } catch (error) {
+      console.log(`local-cloud task=voice choice=${choice} failed duration=${Date.now() - started}ms`);
+      throw error;
+    }
+  };
   // The Dashboard Widget and glasses notifications (2026-12-04). Its counts are the phone lists' own row-0 counts,
   // read in-process through the module routes (read only: nothing is marked read); the calendar is AI Chat's
   // (the calendars switched on in phone Settings > Calendars). Off: null, and nothing is created.
@@ -447,6 +538,8 @@ export function createBridge({
       keptCloudProxy ? keptCloudProxy() : Promise.resolve(undefined),
     ]);
     return { voice: voiceAvailable(), images: imaging.available(), imageRead: read, imageLabels: read,
+      // localCloudAi (2026-12-05): GET/POST /api/local-cloud-ai (Local or cloud AI in phone Settings).
+      localCloudAi: true,
       bridgeVersion: BRIDGE_VERSION,
       modules: ['coding', ...(mail ? ['email'] : []), ...(chat ? ['chat'] : []), ...(reader ? ['reader'] : []), ...(aiEngines.length ? ['ai'] : [])],
       ...(ai && { ai: aiEngines, aiChatEngine: true }),
@@ -647,7 +740,9 @@ async function handle(req, res, token, routes, capabilities, mail, chat, private
     res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream' });
     res.end(data);
   } catch (e) {
-    if (e instanceof ImageError || e instanceof SearchError) return send(res, e.status, { error: e.code });
+    if (e instanceof ImageError || e instanceof SearchError || e instanceof LocalCloudError) {
+      return send(res, e.status, { error: e.code });
+    }
     console.error(e);
     send(res, 500, { error: String(e.message || e) });
   }
