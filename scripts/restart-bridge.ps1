@@ -1,4 +1,4 @@
-# Restart the HUD Desk bridge by hand: npm run bridge:restart, or a desktop shortcut that runs this file
+﻿# Restart the HUD Desk bridge by hand: npm run bridge:restart, or a desktop shortcut that runs this file
 # (2026-12-02). Safe to run at any time:
 # - It stops only this checkout's own bridge: the supervisor named in .local/custom.pid, running this
 #   checkout's scripts/start.mjs, whose child runs bridge/server.mjs and listens on the port
@@ -105,19 +105,81 @@ function Get-CurrentUserLogonSessions {
     return $sessions
 }
 
-# Ask scripts/bridge-restart-fallback.mjs whether to start in this session, and why.
-function Resolve-BridgeSessionFallback([bool]$Healthy, [bool]$BridgeDown, $Sessions) {
+# Local plan when the node helper is missing or fails. Never blocks a this-session start
+# just because a diagnostic step failed: health failed + bridgeDown -> fallback.
+function New-LocalFallbackPlan([bool]$Healthy, [bool]$BridgeDown, $Sessions) {
+    $fallback = (-not $Healthy) -and $BridgeDown
+    if (-not $fallback) {
+        return [pscustomobject]@{ fallback = $false; reason = $null; path = 'task'; note = $null }
+    }
+    $list = @($Sessions)
+    $reason = $null
+    if ($list.Count -gt 1) {
+        $parts = @($list | ForEach-Object { "session $($_.id) $($_.state)" })
+        $reason = "more than one logon session ($($parts -join ', ')); an Interactive task often starts in another session"
+    }
+    if (-not $reason) {
+        $reason = 'the scheduled task reported start but nothing answered health in this session'
+    }
+    return [pscustomobject]@{
+        fallback = $true
+        reason   = $reason
+        path     = "this session (the task did not start it: $reason)"
+        note     = $null
+    }
+}
+
+# Prefer the node helper for the reason text; on any helper failure return the local plan
+# (with note). Payload goes through HUD_DESK_BRIDGE_FALLBACK_JSON — not argv — because
+# Windows PowerShell 5.1 strips embedded double quotes on native command lines.
+# $HelperPath is for tests (a script that exits non-zero).
+function Resolve-BridgeSessionFallback([bool]$Healthy, [bool]$BridgeDown, $Sessions, [string]$HelperPath) {
+    $local = New-LocalFallbackPlan $Healthy $BridgeDown $Sessions
+    if (-not $HelperPath) { $HelperPath = Join-Path $PSScriptRoot 'bridge-restart-fallback.mjs' }
     $payload = @{
         healthy    = [bool]$Healthy
         bridgeDown = [bool]$BridgeDown
         sessions   = @($Sessions | ForEach-Object { @{ id = $_.id; state = $_.state } })
     } | ConvertTo-Json -Compress -Depth 5
-    $helper = Join-Path $PSScriptRoot 'bridge-restart-fallback.mjs'
-    $out = & node.exe $helper --decide $payload 2>&1
-    if ($LASTEXITCODE -ne 0 -or -not $out) {
-        throw "bridge-restart-fallback.mjs failed: $out"
+    $prev = $env:HUD_DESK_BRIDGE_FALLBACK_JSON
+    $env:HUD_DESK_BRIDGE_FALLBACK_JSON = $payload
+    try {
+        $out = & node.exe $HelperPath '--decide-env' 2>&1
+        $code = $LASTEXITCODE
+        $lines = @($out | ForEach-Object { "$_" })
+        $text = ($lines -join "`n").Trim()
+        if ($code -ne 0 -or -not $text) {
+            $local.note = "bridge-restart-fallback.mjs failed (exit $code): $text"
+            return $local
+        }
+        $line = @($lines | Where-Object { $_ -match '^\s*\{' } | Select-Object -Last 1)
+        if (-not $line.Count) {
+            $local.note = "bridge-restart-fallback.mjs returned no JSON: $text"
+            return $local
+        }
+        try {
+            $plan = $line[0] | ConvertFrom-Json
+        } catch {
+            $local.note = "bridge-restart-fallback.mjs JSON parse failed: $($_.Exception.Message)"
+            return $local
+        }
+        if ($null -eq $plan.fallback) {
+            $local.note = "bridge-restart-fallback.mjs JSON missing fallback: $($line[0])"
+            return $local
+        }
+        return [pscustomobject]@{
+            fallback = [bool]$plan.fallback
+            reason   = $plan.reason
+            path     = [string]$plan.path
+            note     = $null
+        }
+    } catch {
+        $local.note = "bridge-restart-fallback.mjs error: $($_.Exception.Message)"
+        return $local
+    } finally {
+        if ($null -eq $prev) { Remove-Item Env:\HUD_DESK_BRIDGE_FALLBACK_JSON -ErrorAction SilentlyContinue }
+        else { $env:HUD_DESK_BRIDGE_FALLBACK_JSON = $prev }
     }
-    return ($out | Select-Object -Last 1) | ConvertFrom-Json
 }
 
 # Start the task's exact action in the CURRENT session (Execute + Arguments + WorkingDirectory).
@@ -234,14 +296,8 @@ function Invoke-BridgeRestart {
         $listeners = @(Get-PortListenerIds $Port)
         $bridgeDown = ($afterTask.State -eq 'down' -and -not $listeners.Count)
         $sessions = @(Get-CurrentUserLogonSessions)
-        try {
-            $plan = Resolve-BridgeSessionFallback $false $bridgeDown $sessions
-        } catch {
-            Write-Host $_.Exception.Message
-            Write-Host "See .local/startup.log, .local/custom-error.log and .local/bridge-crashes.log."
-            Write-LastCrash $RepoRoot
-            return 1
-        }
+        $plan = Resolve-BridgeSessionFallback $false $bridgeDown $sessions
+        if ($plan.note) { Write-Host "Note: $($plan.note)" }
         if (-not $plan.fallback) {
             Write-Host "Bridge: still $($afterTask.State) after the wait (listeners: $($listeners.Count)). Not starting another copy in this session."
             Write-Host "See .local/startup.log, .local/custom-error.log and .local/bridge-crashes.log."

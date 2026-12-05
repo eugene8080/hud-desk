@@ -3,8 +3,13 @@
 // session and an Interactive task launches into a Down session). Pure functions:
 // PowerShell and tests call these; nothing here starts or stops processes.
 //
-// CLI: node scripts/bridge-restart-fallback.mjs --decide '<json>'
-//   input:  { healthy, bridgeDown, sessions: [{ id, state }] }
+// CLI (pick one input; do not put JSON on a native argv under Windows PowerShell 5.1):
+//   node scripts/bridge-restart-fallback.mjs --decide-env
+//     reads HUD_DESK_BRIDGE_FALLBACK_JSON (used by restart-bridge.ps1)
+//   node scripts/bridge-restart-fallback.mjs --decide-stdin
+//     reads one JSON object from stdin
+//   node scripts/bridge-restart-fallback.mjs --decide '<json>'
+//     argv JSON for node tests only (powershell.exe 5.1 strips the quotes)
 //   output: { fallback, reason, path } as one JSON line
 
 import { fileURLToPath } from 'node:url';
@@ -70,15 +75,33 @@ export function decideSessionFallback({ healthy, bridgeDown, sessions }) {
   return { fallback: true, reason, path: startPathLabel({ usedFallback: true, reason }) };
 }
 
-function main(argv) {
-  const flag = argv.indexOf('--decide');
-  if (flag < 0 || !argv[flag + 1]) {
-    console.error('usage: node bridge-restart-fallback.mjs --decide \'<json>\'');
-    process.exit(2);
+async function readStdin() {
+  const chunks = [];
+  for await (const chunk of process.stdin) chunks.push(chunk);
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+async function main(argv) {
+  let raw;
+  if (argv.includes('--decide-env')) {
+    raw = process.env.HUD_DESK_BRIDGE_FALLBACK_JSON;
+    if (!raw) {
+      console.error('HUD_DESK_BRIDGE_FALLBACK_JSON is empty');
+      process.exit(2);
+    }
+  } else if (argv.includes('--decide-stdin')) {
+    raw = await readStdin();
+  } else {
+    const flag = argv.indexOf('--decide');
+    if (flag < 0 || !argv[flag + 1]) {
+      console.error('usage: node bridge-restart-fallback.mjs --decide-env | --decide-stdin | --decide \'<json>\'');
+      process.exit(2);
+    }
+    raw = argv[flag + 1];
   }
   let input;
   try {
-    input = JSON.parse(argv[flag + 1]);
+    input = JSON.parse(raw);
   } catch (error) {
     console.error(`invalid JSON: ${error.message}`);
     process.exit(2);
@@ -87,5 +110,8 @@ function main(argv) {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url).toLowerCase() === String(process.argv[1]).toLowerCase()) {
-  main(process.argv.slice(2));
+  main(process.argv.slice(2)).catch(error => {
+    console.error(error.message || error);
+    process.exit(2);
+  });
 }
