@@ -17,14 +17,27 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   environment replaced the bridge's; hard-coded model IDs) and merging main. Then: review, merge, beta with the
   bridge version, restart, Eugene's phone check. Replaces item 3 of 'Queued by Eugene (2026-11-30)'.
 
-- [ ] **Load-only test failures (2026-12-05).** Two tests failed once each in a full `npm test` and pass alone:
-  tests/reader-chrome-retry.test.mjs:236 (`'readability'` instead of `'browser'`: the bridge's own fetch answered
-  before the Chrome path) and tests/chat-share.test.mjs at file level (the file's process ended early: 1182 of 1196
-  tests counted). Worker flaky-tests-2 (Claude, dispatch ctx_16ec1c99d160) makes both deterministic, with 10 full
-  runs as evidence; running. Fixed by the coordinator 2026-12-05: tests/bridge-restart-fallback.test.mjs cleanup EPERM
-  (rmSync retries, then leaves the folder in tmp). Watched, not seen since 2026-12-04: reader-files / reader-page 'as
-  whole files', the Hermes threshold, the setup-macos EPERM, tests/local-agents.test.mjs at file level (2026-11-27;
-  not seen in 34 full runs on 2026-12-04). Rule for new tests: assert the order of events (hold the slow fake, then
+- [ ] **Node 24.15.0 crashes on Windows: update Node on both PCs (2026-12-05).** Cause of the file-level 'test
+  failed' with no subtest named (tests/local-agents.test.mjs 2026-11-27, tests/chat-share.test.mjs 2026-12-05, and
+  in worker flaky-tests-2's runs reader-chrome-retry, reader-archive, hermes, list-pdf, reader-routes): the test
+  file's process ends with exit code 0xC0000409 (fail-fast), no output and no event-log entry. A 15-line script with no project code (a local HTTP
+  server, 10 POSTs each on a new connection, close) does the same in 16 of 3,840 runs on Node 24.15.0 (2 of 600 when
+  run one at a time); the client side crashes, a long-running server did not (about 38,000 requests). Node 24.16.0,
+  24.23.0 and 22.23.5: 0 of 3,840 each. 24.16.0 moved libuv 1.51.0 -> 1.52.1. Not a test race; nothing in the tests
+  can prevent it. The bridge's 2026-12-02 crash at boot (0xC0000409, cause unknown) is probably the same defect.
+  Waits on Eugene/the coordinator: install the current 24.x (24.23.0 on 2026-12-05) with nvm-windows on the bridge PC
+  and the laptop, then `npm run bridge:restart` so the bridge runs on it. Details: docs/worklog.md 2026-12-05 'worker
+  flaky-tests-2'.
+
+- [ ] **Load-only test failures (2026-12-05).** Worker flaky-tests-2 (Claude, merged 2026-12-05): the
+  tests/reader-chrome-retry.test.mjs:236 race fixed (jobs end by the injected clock; assertion failures 4 of 14
+  full runs before, 0 of 33 after); tests/chat-share.test.mjs's file-level failure is the Node crash above; a
+  Windows setup rename race fixed in scripts/self-host-config.mjs. Fixed by the coordinator 2026-12-05:
+  tests/bridge-restart-fallback.test.mjs cleanup EPERM. Seen by that worker, NOT fixed: tests/reader-library.test.mjs
+  'an online-only file ... then opens' races its 200 ms attemptMs under extra load; the wake-socket tests' 10 s
+  guards cancel under artificial load only; once, parallel `python tests/hermes_client_test.py` children hung
+  (execFileSync there has no timeout, so a hang would hang `npm test`). Watched, not seen since 2026-12-04:
+  reader-files / reader-page 'as whole files', the Hermes threshold, the setup-macos EPERM. Rule for new tests: assert the order of events (hold the slow fake, then
   check what answered), never a stopwatch bound, unless the test is a stated performance budget.
 
 - [ ] **Reader library folders: browse and open on demand (2026-12-05).** Eugene: "can the even app have an option to

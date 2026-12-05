@@ -16,6 +16,58 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC worker flaky-tests-2 (Claude Opus 5.5, task_c431bcd6a63e, branch eugene8080/flaky-tests-2): the two
+load-only failures of the 1.0.196 release runs. Method as worker flaky-tests: snapshots of the tree (before 181db59;
+after = this branch on 576b759) run whole by `node --test tests/*.test.mjs`, one run at a time; 'load' = 24 parallel
+copies of one file x 2 rounds beside 16 busy threads. Installed Node 24.15.0 unless named; HTTPS_PROXY set (the PC's
+local proxy) in every run.
+(1) tests/reader-chrome-retry.test.mjs: a TEST race. A Chrome job ends at its deadline by the injected clock
+(bridge/reader-browser.mjs live()) and also by the bridge's own setTimeout, in real time. The file used 1-2 s
+deadlines, so a claim, the page post and the page's parse in a worker raced that timer; under load the job ended first
+('browser job unavailable', or the bridge's fetch decided: 'readability' instead of 'browser', the reported failure).
+The product deadline is 90 s: no product race. Fix: the fixture's deadline is 60 s (the timer never fires within a
+test; under the 180 s freshness) and expire() ends a job by the clock (clock += deadline, then a poll finds the job
+expired and live() finishes it with the longest teaser). The reported test and 'a retry that gives a preview again'
+use it; every page post now checks its answer. The two tests where no profile ever claims keep short real deadlines
+(the timer firing is the event they wait for; nothing races it). Breaking `unclaimed = !claimed` in bridge/reader.mjs
+fails the rewritten test. Load: 38/48 and 45/48 copies failed before (9 different tests) -> 7/48 after, all one test's
+own 10 s timeout guard ('an authenticated wake socket counts as Chrome returning'; that file took 141 s instead of
+about 14 s). Full runs: assertion failures in this file 4 of 14 before -> 0 of 33 after.
+(2) tests/chat-share.test.mjs file-level 'test failed' (no subtest named, fewer tests counted): NOT a test fault. The
+file's process crashed: Node 24.15.0 on Windows ends a process with exit code 0xC0000409 (fail-fast), no output and no
+event-log entry. In the soaks the same death hit reader-chrome-retry (1.6 s in, no test reported), reader-archive and
+hermes (exit code 3221226505 from the TAP reporter; an exit probe preloaded through NODE_OPTIONS saw no 'exit' event
+and no process.exit call). Reproduced with no project code: a 15-line script (a local http server, 10 POSTs each on a
+new connection, close) crashed in 8 of 1,920 runs 32 at a time and 2 of 600 one at a time, during its 4th or 6th
+request. With server and client in separate processes only clients crashed (5 of 3,840); four long-running servers
+answered about 38,400 requests without a crash. Per Node build, 3,840 runs each: 24.15.0 16 crashes; 24.16.0 (libuv
+1.51.0 -> 1.52.1), 24.23.0 and 22.23.5 none (official zips, SHA256 checked, run from a scratch folder; nothing
+installed). No third-party DLL is loaded in node.exe. The 2026-11-27 TODOS item (tests/local-agents.test.mjs failing at
+file level about one run in three) has the same signature, and the bridge's 2026-12-02 crash at boot (0xC0000409) is
+probably the same defect. Fix: update Node to the current 24.x on both PCs (TODOS.md item rewritten). No test change
+can prevent it, and none was made for it.
+(3) tests/self-host.test.mjs 'Windows setup creates a minimal local config...' failed once in the after-runs: a
+PRODUCT race in scripts/self-host-config.mjs (the Windows setup's config writer). Renaming the pending file over
+bridge/config.local.json got EPERM while another process still held the file. It now retries EPERM, EACCES and EBUSY
+for up to 2 s, on Windows only, as scripts/setup-macos-config.mjs has done since 2026-12-04 (a copy, since that
+script's test runs it alone). A new test drives the retry with a stand-in rename and clock; it fails without the
+retry. scripts/ only: no BRIDGE_VERSION change.
+Full runs: before (181db59, plain) 3 of 6 failed (the reported chrome-retry assertion; chrome-retry and reader-archive
+processes crashed); before + 8 busy threads + exit probe 4 of 8 (3 chrome-retry assertions; hermes crashed
+0xC0000409, the same run also had the reader-library failure below). After: 181db59 + the chrome-retry fix 0 of 6;
+576b759 + it: Node 24.15.0 1 of 10 (the self-host EPERM, fixed after), Node 24.23.0 0 of 10; all fixes, Node 24.15.0:
+`npm test` 1203 (1200 pass, 3 skipped, 0 fail), then 6 more runs: 2 of the 7 failed, both the Node crash (list-pdf and
+reader-routes processes, exit 0xC0000409), no other failure. The two files alone, 3 times each: 11/11 and 16/16. tsc
+clean (no app change).
+Seen, NOT fixed (outside the two tests): tests/reader-library.test.mjs 'an online-only file ... then opens' failed
+once with 8 busy threads ('3 !== 2' attempts): its second, real read races the test's 200 ms attemptMs and counts as
+slow; an attemptMs far above a disk read (10 s) would remove the race. The wake-socket tests' 10 s timeout guards
+cancel only under the artificial load (reader-chrome-retry 7/48; reader-browser, unchanged, 5/48 before and 9/48
+after). Once, with 32 copies of tests/hermes.test.mjs at a time, 11 `python tests/hermes_client_test.py` children hung
+idle for 12 minutes (stopped by hand); execFileSync there has no timeout, so such a hang would also hang `npm test`.
+Cause not looked into. NOT done: Node not updated on any PC (Eugene's decision; the running bridge then needs
+`npm run bridge:restart`); no release, no bridge restart; the Node crash script stays in scratch (described above).
+
 2026-12-05 UTC TODOS.md cleanup (coordinator; Eugene asked what is left or stale while worker flaky-tests-2 runs). Each open
 item was checked against this log, git and GitHub: Send to a chat merged (6f6abc7, beta 1.0.154) and used 2026-12-02;
 Gmail sign-in done 2026-12-03 (both accounts, shared client); Sharing tried 2026-12-02; the Quick Tunnel removed in

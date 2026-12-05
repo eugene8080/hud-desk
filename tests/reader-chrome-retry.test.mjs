@@ -23,7 +23,17 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 60));
 // A bridge whose site answers `pages[url] ?? 'teaser'`: 'teaser' (the Bloomberg-shaped fixture), 'full', 'refused'
 // (403) or 'gone' (404). The Wayback answers 404, so a teaser ends as a partial document. clock.now moves only when a
 // test moves it.
-async function fixture(t, { dir = tempDir(t), deadlineMs = 2000, clock = { now: 1_000_000 } } = {}) {
+// The Chrome job deadline (2026-12-05, task flaky-tests-2): a job ends at queuedAt + deadlineMs on the injected clock
+// (bridge/reader-browser.mjs live()) or when the bridge's own timer for it fires, in real time after the same number
+// of milliseconds. Short deadlines (1-2 s) made a claim and its page race that timer: under a loaded full run the
+// claim, the post and the page's parse in a worker took longer, the job ended first, and the page was refused ('browser
+// job unavailable') or the bridge's fetch decided the outcome ('readability' instead of 'browser'). So the default is
+// 60 s: the timer never fires within a test, and a test ends a job by the clock with expire(). The deadline stays
+// under the 180 s freshness, so expire()'s poll is not a return of Chrome. Two tests where no profile ever claims
+// ('a retry nobody claims', 'at most 10 per pass') keep short real deadlines: the timer firing is the event they wait
+// for, and nothing races it.
+const DEADLINE_MS = 60_000;
+async function fixture(t, { dir = tempDir(t), deadlineMs = DEADLINE_MS, clock = { now: 1_000_000 } } = {}) {
   const fetched = [];
   const logs = [];
   const pages = {};
@@ -52,7 +62,15 @@ async function fixture(t, { dir = tempDir(t), deadlineMs = 2000, clock = { now: 
   const share = async url => (await send('/api/reader/link', { url, wait: true })).data;
   const listSites = sites => h.post(SETTINGS, { browserSites: sites });
   const logged = pattern => logs.filter(line => pattern.test(line));
-  return { ...h, dir, clock, token, fetched, logs, pages, send, browser, poll, list, item, claimNext, submit, share, listSites, logged };
+  // A job's deadline passes with no page: the clock moves to the deadline of a job queued at the current time, and a
+  // poll (a profile that checks in without claiming, as one without the site's grant does) finds the job expired and
+  // ends it, as the bridge's timer would (bridge/reader-browser.mjs live(), then finish with the longest teaser).
+  // The poll answers after the job has ended, so the offered list it returns no longer holds that job.
+  const expire = async (profileId = PROFILE) => {
+    clock.now += deadlineMs;
+    return poll(profileId);
+  };
+  return { ...h, dir, clock, token, fetched, logs, pages, send, browser, poll, list, item, claimNext, submit, share, listSites, logged, expire };
 }
 
 const away = h => { h.clock.now += FRESH_MS + 1; };
@@ -105,7 +123,7 @@ test('sharing a preview again fetches it again through Chrome; a plain failure k
   assert.deepEqual([again.id, again.existing, again.status, again.reason], [id, true, 'pending', BROWSER_PENDING]);
   assert.equal((await h.item(id)).length, preview.length, 'the preview stays while Chrome fetches');
   const job = await h.claimNext();
-  await h.submit(job);
+  assert.deepEqual((await h.submit(job)).data, { ok: true });
   await h.reader.idle();
   assert.deepEqual(await h.item(id).then(item => [item.status, item.engine, item.partial]), ['ready', 'browser', undefined]);
   assert.ok(h.logged(/engine=browser ready .* retry=shared-again$/).length === 1, h.logs.join('\n'));
@@ -147,7 +165,7 @@ test('a preview saved while Chrome was away is asked of Chrome once when a profi
   assert.equal((await h.item(id)).status, 'failed', 'the preview stays readable while Chrome works');
   assert.equal((await h.call(`/api/reader/doc?id=${id}`)).status, 200);
   assert.equal((await h.share(LINK)).status, 'pending', 'sharing it during the retry adds no second fetch');
-  await h.submit(job);
+  assert.deepEqual((await h.submit(job)).data, { ok: true });
   await h.reader.idle();
   const done = await h.item(id);
   assert.deepEqual([done.status, done.engine, done.partial, done.chromeRetry, done.opened, done.position],
@@ -167,13 +185,15 @@ test('a preview saved while Chrome was away is asked of Chrome once when a profi
 });
 
 test('a retry that gives a preview again leaves the document as it was and is not asked again', async t => {
-  const h = await fixture(t, { deadlineMs: 1500 });
+  const h = await fixture(t);
   await h.listSites(['example.test']);
   const { id } = await h.share(LINK);
   const before = await h.item(id);
   const text = (await h.call(`/api/reader/doc?id=${id}`)).data.text;
   const job = await h.claimNext();
   assert.deepEqual((await h.submit(job, TEASER_HTML)).data, { ok: true, teaser: true });
+  // The teaser released the job for another profile; none comes before the deadline, which ends it with that teaser.
+  assert.deepEqual(await h.expire(), [], 'the ended job is offered no more');
   await h.reader.idle();
   const after = await h.item(id);
   const { chromeRetry: _mark, ...unmarked } = before;
@@ -211,27 +231,33 @@ test('a retry nobody claims keeps the mark: once per Chrome return, again at the
 });
 
 test('a Chrome job nobody claimed counts as Chrome away: the fallback preview is marked and asked at the return', async t => {
-  const h = await fixture(t, { deadlineMs: 1000 });
+  const h = await fixture(t);
   await h.listSites(['example.test']);
   await h.poll();
-  // Chrome closed within three minutes of its last poll: the job expires unclaimed, the bridge saves a preview.
-  const { id } = await h.share(LINK);
+  // No profile claims the job before its deadline (Chrome closed after its last poll, or no profile has the site's
+  // grant): the job ends unclaimed, the bridge saves a preview.
+  const shared = await h.share(LINK);
+  assert.deepEqual([shared.status, shared.reason], ['pending', BROWSER_PENDING]);
+  const { id } = shared;
+  assert.deepEqual(await h.expire(), [], 'the ended job is offered no more');
   await h.reader.idle();
   assert.deepEqual([(await h.item(id)).partial, (await h.item(id)).chromeRetry], [true, true]);
   assert.deepEqual(h.logged(/^chrome retry/), [`chrome retry id=${id} marked (${PAYWALLED})`]);
   assert.deepEqual(await h.poll(), [], 'no return yet: nothing queued');
   // A job a profile claimed, then gave back with a teaser: Chrome was there, no mark.
   const seen = `${LINK}&case=seen`;
-  const shared = h.share(seen);
+  const second = await h.share(seen);
   const job = await h.claimNext();
-  await h.submit(job, TEASER_HTML);
-  const second = await shared;
+  assert.equal(job.url, seen);
+  assert.deepEqual((await h.submit(job, TEASER_HTML)).data, { ok: true, teaser: true });
+  assert.deepEqual(await h.expire(), [], 'released, then ended at the deadline with the teaser');
   await h.reader.idle();
   assert.deepEqual([(await h.item(second.id)).partial, (await h.item(second.id)).chromeRetry], [true, undefined]);
+  // Chrome returns: the marked preview is asked of it, and its full page replaces the preview.
   away(h);
   const retry = await h.claimNext();
   assert.equal(retry.url, LINK);
-  await h.submit(retry);
+  assert.deepEqual((await h.submit(retry)).data, { ok: true });
   await h.reader.idle();
   assert.equal((await h.item(id)).engine, 'browser');
 });
@@ -249,7 +275,7 @@ test('the 24 h window: an older mark is dropped at the return, a younger one is 
   const job = await h.claimNext();
   assert.equal(job.url, `${LINK}&case=young`);
   assert.deepEqual(h.logged(/^chrome returned/), ['chrome returned (poll): 1 retries queued, 0 left, 1 expired']);
-  await h.submit(job);
+  assert.deepEqual((await h.submit(job)).data, { ok: true });
   await h.reader.idle();
   assert.deepEqual(await h.item(old).then(item => [item.status, item.partial]), ['failed', true], 'the expired one keeps its preview');
   const index = JSON.parse(await readFile(join(h.dir, 'index.json'), 'utf8'));
@@ -294,7 +320,7 @@ test('the mark survives a bridge restart: the new process asks Chrome when a pro
   assert.equal((await second.item(id)).chromeRetry, true);
   const job = await second.claimNext();
   assert.equal(job.url, LINK);
-  await second.submit(job);
+  assert.deepEqual((await second.submit(job)).data, { ok: true });
   await second.reader.idle();
   assert.deepEqual(await second.item(id).then(item => [item.status, item.engine]), ['ready', 'browser']);
   assert.equal(JSON.parse(await readFile(join(dir, 'index.json'), 'utf8')).items.find(record => record.id === id).chromeRetry, undefined);
@@ -313,7 +339,7 @@ test('an authenticated wake socket counts as Chrome returning', { timeout: 10_00
   assert.equal((await notice)[0].toString(), JOB_AVAILABLE);
   assert.deepEqual(h.logged(/^chrome returned/), ['chrome returned (wake): 1 retries queued, 0 left, 0 expired']);
   const job = await h.claimNext();
-  await h.submit(job);
+  assert.deepEqual((await h.submit(job)).data, { ok: true });
   await h.reader.idle();
   assert.equal(h.logged(/^chrome returned/).length, 1, 'the poll after the socket is not a second return');
 });
