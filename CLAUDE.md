@@ -88,6 +88,11 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-05 UTC from the newest worklog entries:
+- 2026-12-05 UTC worker flaky-tests-2 (Claude, branch eugene8080/flaky-tests-2, not merged): reader-chrome-retry made
+  deterministic (60 s job deadline, jobs ended by the injected clock with expire()). chat-share's file-level failure
+  is a Node 24.15.0 crash (exit 0xC0000409) of short-lived HTTP-client processes, about 1 in 250-500; Node 24.16.0 and
+  later do not crash. Update Node on both PCs (TODOS.md; waits on Eugene). scripts/self-host-config.mjs retries a
+  transient Windows rename (EPERM). No bridge/ change.
 - 2026-12-05 UTC worker reader-toc follow-up (Codex): Printed PDF contents keep lettered sections below their
   Roman-numbered part and target the section title past the running header. Version 3 refreshes printed sidecars
   from beta 1.0.197 on open. Bridge code changed. Release and live G2 verification are pending (TODOS.md).

@@ -335,11 +335,17 @@ Completed/superseded release notes: [history](docs/todo-history.md).
      Codex), AI Chat (engine per chat), voice input (Whisper, local) and Cantonese voice notes (FunASR, local):
      ask Eugene whether those should join the same setting.
 
-- [ ] **Intermittent test (2026-11-27):** `tests/local-agents.test.mjs` fails about one full
-  `npm test` run in three with a file-level 'test failed' (no subtest named); it passes 6/6 when run
-  alone. Likely an async leak or timing under parallel load. Not investigated yet.
-  2026-12-04 (task flaky-tests): not seen in 34 full runs (14 before and 20 after that task's fixes, incl. CPU load
-  and --test-concurrency=64); left open, unchanged.
+- [ ] **Node 24.15.0 crashes on Windows: update Node on both PCs (2026-12-05).** Cause of the file-level 'test
+  failed' with no subtest named (tests/local-agents.test.mjs 2026-11-27, tests/chat-share.test.mjs 2026-12-05, and
+  in worker flaky-tests-2's runs reader-chrome-retry, reader-archive, hermes, list-pdf, reader-routes): the test
+  file's process ends with exit code 0xC0000409 (fail-fast), no output and no event-log entry. A 15-line script with no project code (a local HTTP
+  server, 10 POSTs each on a new connection, close) does the same in 16 of 3,840 runs on Node 24.15.0 (2 of 600 when
+  run one at a time); the client side crashes, a long-running server did not (about 38,000 requests). Node 24.16.0,
+  24.23.0 and 22.23.5: 0 of 3,840 each. 24.16.0 moved libuv 1.51.0 -> 1.52.1. Not a test race; nothing in the tests
+  can prevent it. The bridge's 2026-12-02 crash at boot (0xC0000409, cause unknown) is probably the same defect.
+  Waits on Eugene/the coordinator: install the current 24.x (24.23.0 on 2026-12-05) with nvm-windows on the bridge PC
+  and the laptop, then `npm run bridge:restart` so the bridge runs on it. Details: docs/worklog.md 2026-12-05 'worker
+  flaky-tests-2'.
 
 - [ ] **Email row overlap (2026-11-27):** in the store fixture, 'Field Notes Daily - Morning briefing:
   picture of the week' runs into its time '23:05' with no gap (simulator, beta 1.0.95). The title
