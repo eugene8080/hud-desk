@@ -684,10 +684,49 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
       return { ok: true };
     }));
   }
+  // Local or cloud AI (2026-12-05): the same model the new-chat picker would use for that engine.
+  // OpenRouter modalities come from the catalog's architecture.input_modalities. Gemini chat models
+  // accept audio/image via generateContent (ListModels has no input_modalities field). Claude/Codex
+  // picture rows use the CLI paths already proven for Reader PDF pages. No model ID is guessed.
+  async function modelForModality(engineId, modality) {
+    const choices = await safeModels();
+    const row = choices.find(engine => engine.id === engineId);
+    if (!row?.model) {
+      return { model: null, supports: false, why: `Choose a ${engineId} model in Settings → AI Chat.` };
+    }
+    const model = row.model;
+    if (engineId === 'openrouter') {
+      let catalog = null;
+      try { catalog = await engines.listOpenRouterModels(true); }
+      catch { /* Catalog may be unreachable; refuse rather than guess. */ }
+      const entry = catalog?.models?.find(candidate => candidate.id === model);
+      const need = modality === 'audio' || modality === 'image' ? modality : null;
+      if (!need) {
+        return { model, supports: false, why: `AI Chat's OpenRouter model does not accept ${modality}.` };
+      }
+      if (!entry?.inputs?.length) {
+        return { model, supports: false,
+          why: `OpenRouter catalog has no input modalities for ${model}.` };
+      }
+      if (!entry.inputs.includes(need)) {
+        return { model, supports: false,
+          why: `AI Chat's OpenRouter model (${model}) does not accept ${need}.` };
+      }
+      return { model, supports: true, why: null };
+    }
+    if (engineId === 'gemini' && (modality === 'audio' || modality === 'image')) {
+      return { model, supports: true, why: null };
+    }
+    if ((engineId === 'claude' || engineId === 'codex') && modality === 'image') {
+      return { model, supports: true, why: null };
+    }
+    return { model, supports: false, why: `AI Chat's ${engineId} model does not accept ${modality}.` };
+  }
   return { routeFor, calendar: Boolean(calendar),
     // Warm the SWR list at bridge start (and after settings) so the first capabilities call is not cold.
     warm: () => { void refreshEngines(); },
     available: wrap(async () => (await safeModels()).filter(row => row.available).map(({ id }) => id)),
     // Local or cloud AI (2026-12-05): whether Gemini / OpenRouter keys exist for cloud rows.
-    credential: wrap(id => credential(id)) };
+    credential: wrap(id => credential(id)),
+    modelForModality: wrap((engineId, modality) => modelForModality(engineId, modality)) };
 }

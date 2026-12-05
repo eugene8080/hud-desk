@@ -30,7 +30,9 @@ export function openRouterCatalog(rows) {
     const levels = reasoning?.supported_efforts === null ? ['none', 'minimal', 'low', 'medium', 'high', 'xhigh']
       : orderedEfforts(reasoning?.supported_efforts);
     const efforts = levels.filter(level => level !== 'none' || !reasoning?.mandatory);
+    const modalities = Array.isArray(inputs) ? [...new Set(inputs.filter(value => typeof value === 'string'))] : [];
     models.set(id, { id, name, input: perMillion(row.pricing?.prompt), output: perMillion(row.pricing?.completion),
+      inputs: modalities,
       ...(efforts.length && { efforts }) });
   }
   return {

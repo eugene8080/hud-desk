@@ -129,6 +129,9 @@ export function createLocalCloudAi({
   markerBusy = () => false,
   ollamaLoaded = async () => [],
   downloadModel = null, // injectable; real download is user-started only
+  // Same source as AI Chat's new-chat picker: resolves the engine's saved/default model
+  // and whether the catalog marks it for audio or images. No guessed model IDs.
+  cloudModel = async () => null, // (engine, modality) => { model, supports, why }
 } = {}) {
   const file = join(dir, 'settings.json');
   let prefs = { ...DEFAULTS };
@@ -181,6 +184,27 @@ export function createLocalCloudAi({
     };
   }
 
+  async function cloudChoice(engine, modality, keyOk, keyWhy, leaves) {
+    if (!keyOk) {
+      return { id: engine, available: false, local: false, cloud: true, why: keyWhy, leaves,
+        latency: modality === 'audio' ? 'Cloud adds a round trip.' : undefined };
+    }
+    const resolved = await cloudModel(engine, modality);
+    const model = resolved?.model || null;
+    const supports = resolved?.supports === true;
+    const why = supports ? null : (resolved?.why || `AI Chat's ${engine} model does not accept ${modality}.`);
+    return {
+      id: engine,
+      available: supports,
+      local: false,
+      cloud: true,
+      why,
+      leaves,
+      ...(modality === 'audio' ? { latency: 'Cloud adds a round trip.' } : {}),
+      ...(model ? { modelId: model } : {}),
+    };
+  }
+
   async function voiceOptions() {
     const key = await keys();
     const gpu = await gpuSupported();
@@ -194,15 +218,31 @@ export function createLocalCloudAi({
             : null,
         leaves: 'Nothing leaves the PC.', latency: null,
         model: { name: VOICE_GPU_MODEL, bytes: VOICE_GPU_MODEL_BYTES, installed: modelReady } },
-      { id: 'gemini', available: key.gemini, local: false, cloud: true,
-        why: key.gemini ? null : 'Add a Gemini API key in Settings → AI Chat.',
-        leaves: 'The recording leaves the PC to Google (Gemini API) through the cloud proxy.',
-        latency: 'Cloud adds a round trip.' },
-      { id: 'openrouter', available: key.openrouter, local: false, cloud: true,
-        why: key.openrouter ? null : 'Add an OpenRouter API key in Settings → AI Chat.',
-        leaves: 'The recording leaves the PC to the OpenRouter speech model through the cloud proxy.',
-        latency: 'Cloud adds a round trip.' },
+      await cloudChoice('gemini', 'audio', key.gemini,
+        'Add a Gemini API key in Settings → AI Chat.',
+        'The recording leaves the PC to Google (Gemini API) through the cloud proxy.'),
+      await cloudChoice('openrouter', 'audio', key.openrouter,
+        'Add an OpenRouter API key in Settings → AI Chat.',
+        'The recording leaves the PC to the OpenRouter speech model through the cloud proxy.'),
     ];
+  }
+
+  async function agentImageChoice(engine, agentOk, missingWhy, leaves) {
+    if (!agentOk) {
+      return { id: engine, available: false, local: false, cloud: true, why: missingWhy, leaves };
+    }
+    const resolved = await cloudModel(engine, 'image');
+    const model = resolved?.model || null;
+    const supports = resolved?.supports === true;
+    return {
+      id: engine,
+      available: supports,
+      local: false,
+      cloud: true,
+      why: supports ? null : (resolved?.why || `AI Chat's ${engine} model does not accept images.`),
+      leaves,
+      ...(model ? { modelId: model } : {}),
+    };
   }
 
   async function imageOptions() {
@@ -213,18 +253,16 @@ export function createLocalCloudAi({
       { id: 'local', available: vision, local: true, cloud: false,
         why: vision ? null : 'Needs a vision model in Ollama on the bridge PC.',
         leaves: 'Nothing leaves the PC.' },
-      { id: 'gemini', available: key.gemini, local: false, cloud: true,
-        why: key.gemini ? null : 'Add a Gemini API key in Settings → AI Chat.',
-        leaves: 'The picture leaves the PC to Google (Gemini API) through the cloud proxy.' },
-      { id: 'openrouter', available: key.openrouter, local: false, cloud: true,
-        why: key.openrouter ? null : 'Add an OpenRouter API key in Settings → AI Chat.',
-        leaves: 'The picture leaves the PC to an OpenRouter vision model through the cloud proxy.' },
-      { id: 'claude', available: claude, local: false, cloud: true,
-        why: claude ? null : 'Claude Code is not available on this PC.',
-        leaves: 'The picture leaves the PC to Anthropic through your Claude Code login and the cloud proxy.' },
-      { id: 'codex', available: codex, local: false, cloud: true,
-        why: codex ? null : 'Codex is not available on this PC.',
-        leaves: 'The picture leaves the PC to OpenAI through your Codex login and the cloud proxy.' },
+      await cloudChoice('gemini', 'image', key.gemini,
+        'Add a Gemini API key in Settings → AI Chat.',
+        'The picture leaves the PC to Google (Gemini API) through the cloud proxy.'),
+      await cloudChoice('openrouter', 'image', key.openrouter,
+        'Add an OpenRouter API key in Settings → AI Chat.',
+        'The picture leaves the PC to an OpenRouter vision model through the cloud proxy.'),
+      await agentImageChoice('claude', claude, 'Claude Code is not available on this PC.',
+        'The picture leaves the PC to Anthropic through your Claude Code login and the cloud proxy.'),
+      await agentImageChoice('codex', codex, 'Codex is not available on this PC.',
+        'The picture leaves the PC to OpenAI through your Codex login and the cloud proxy.'),
     ];
   }
 

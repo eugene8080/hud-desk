@@ -383,6 +383,12 @@ export function createBridge({
   const calendar = aiOptions && ('calendar' in aiOptions ? aiOptions.calendar : createCalendar({ accounts: settings?.accounts ?? [] }));
   const ai = aiOptions && createAi({ readerConfig, localAgents: localAgentsConfig,
     queue: imaging.modelQueue, context: createItemContext({ reader, mail, chat }), ...aiOptions, calendar });
+  const aiCloudModel = async (engine, modality) => {
+    if (!ai?.modelForModality) {
+      return { model: null, supports: false, why: 'AI Chat is not available.' };
+    }
+    return ai.modelForModality(engine, modality);
+  };
   const localCloudDispatch = createLocalCloudDispatch({
     cloudProxy: readerConfig?.cloudProxy,
     credentials: async () => {
@@ -391,6 +397,7 @@ export function createBridge({
       const openrouter = await ai.credential('openrouter');
       return { gemini: gemini.key || '', openrouter: openrouter.key || '' };
     },
+    cloudModel: aiCloudModel,
     agents: () => {
       const claude = cli({ agent: 'claude', command: localAgentsConfig?.claude?.command });
       const codex = cli({ agent: 'codex', command: localAgentsConfig?.codex?.command });
@@ -411,6 +418,7 @@ export function createBridge({
       const openrouter = await ai.credential('openrouter');
       return { gemini: gemini.key || '', openrouter: openrouter.key || '' };
     },
+    cloudModel: aiCloudModel,
     agents: () => {
       const claude = cli({ agent: 'claude', command: localAgentsConfig?.claude?.command });
       const codex = cli({ agent: 'codex', command: localAgentsConfig?.codex?.command });

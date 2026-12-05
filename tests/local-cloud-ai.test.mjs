@@ -9,10 +9,27 @@ import {
   createLocalCloudAi, parseNvidiaSmi, whisperGpuFromHelp, GPU_THRESHOLDS,
   VOICE_GPU_MODEL_BYTES,
 } from '../bridge/local-cloud-ai.mjs';
-import { createLocalCloudDispatch } from '../bridge/local-cloud-dispatch.mjs';
+import { claudeImagePrompt, createLocalCloudDispatch } from '../bridge/local-cloud-dispatch.mjs';
 import { AiError } from '../bridge/ai-engines.mjs';
+import { claudeArgs } from '../bridge/reader-engines.mjs';
 
 const temp = () => mkdtempSync(join(tmpdir(), 'hud-local-cloud-'));
+
+// Same source shape as AI Chat's modelForModality: no hard-coded production model IDs in dispatch.
+const chatModel = {
+  gemini: 'gemini-flash-lite-latest',
+  openrouter: 'vendor/fixture-multimodal',
+  claude: 'sonnet',
+  codex: 'auto',
+};
+const allowCloud = async (engine, modality) => {
+  const model = chatModel[engine];
+  if (!model) return { model: null, supports: false, why: `no ${engine} model` };
+  if ((engine === 'claude' || engine === 'codex') && modality !== 'image') {
+    return { model, supports: false, why: `AI Chat's ${engine} model does not accept ${modality}.` };
+  }
+  return { model, supports: true, why: null };
+};
 
 test('nvidia-smi fixtures parse; empty or missing means no GPU', () => {
   assert.deepEqual(parseNvidiaSmi('NVIDIA GeForce RTX 5090, 32607, 31931, 257'), {
@@ -40,6 +57,7 @@ test('defaults match today; choices persist; unavailable refused; prefer sets al
     credentials: async () => ({ gemini: 'fake-gemini', openrouter: '' }),
     agents: () => ({ claude: true, codex: false }),
     ollamaVision: async () => true,
+    cloudModel: allowCloud,
     pdf: {
       get: async () => ({ pdfEngine, options: pdfOptions }),
       set: async value => { pdfEngine = value; return { pdfEngine, options: pdfOptions }; },
@@ -63,6 +81,8 @@ test('defaults match today; choices persist; unavailable refused; prefer sets al
   const gemini = await ai.setChoice('voice', 'gemini');
   assert.equal(gemini.voice, 'gemini');
   assert.equal(gemini.prefer, 'mixed');
+  const geminiRow = gemini.rows.find(row => row.task === 'voice').choices.find(row => row.id === 'gemini');
+  assert.equal(geminiRow.modelId, chatModel.gemini);
 
   const preferCloud = await ai.setPrefer('cloud');
   assert.equal(preferCloud.prefer, 'cloud');
@@ -91,6 +111,7 @@ test('defaults match today; choices persist; unavailable refused; prefer sets al
     whisperHelp: async () => '',
     credentials: async () => ({}),
     agents: () => ({ claude: true, codex: true }),
+    cloudModel: allowCloud,
     ollamaVision: async () => true,
     pdf: { get: async () => ({ pdfEngine, options: pdfOptions }), set: async v => { pdfEngine = v; } },
   });
@@ -117,6 +138,7 @@ test('cloud voice failure surfaces; no silent local fallback', async () => {
   const dispatch = createLocalCloudDispatch({
     cloudProxy: false,
     credentials: async () => ({ gemini: 'k' }),
+    cloudModel: allowCloud,
     gemini: async () => { throw new AiError('quota used up', 429); },
     router: async () => { throw new Error('should not call'); },
     proxyOptions: { routeFile: null },
@@ -126,18 +148,79 @@ test('cloud voice failure surfaces; no silent local fallback', async () => {
   assert.ok(calls.some(line => /task=voice choice=gemini failed/.test(line)));
 });
 
-test('cloud image dispatch reaches the chosen engine', async () => {
+test('cloud image dispatch uses AI Chat model, not a hard-coded ID', async () => {
   const seen = [];
   const dispatch = createLocalCloudDispatch({
     cloudProxy: false,
     credentials: async () => ({ openrouter: 'k' }),
+    cloudModel: allowCloud,
     gemini: async () => { throw new Error('no'); },
     router: async ({ body }) => { seen.push(body.model); return 'chart title\nseries A 12'; },
     proxyOptions: { routeFile: null },
   });
   const text = await dispatch.readImageCloud('openrouter', Buffer.from('fake-png'));
   assert.equal(text, 'chart title\nseries A 12');
-  assert.deepEqual(seen, ['google/gemini-2.0-flash-001']);
+  assert.deepEqual(seen, [chatModel.openrouter]);
+});
+
+test('OpenRouter cloud row unavailable when AI Chat model lacks the modality', async () => {
+  const ai = createLocalCloudAi({
+    dir: temp(),
+    nvidiaSmi: async () => null,
+    whisperHelp: async () => '',
+    credentials: async () => ({ openrouter: 'k' }),
+    ollamaVision: async () => true,
+    cloudModel: async (engine, modality) => {
+      if (engine !== 'openrouter') return allowCloud(engine, modality);
+      return {
+        model: 'vendor/text-only',
+        supports: false,
+        why: "AI Chat's OpenRouter model (vendor/text-only) does not accept audio.",
+      };
+    },
+    pdf: { get: async () => ({ pdfEngine: 'local', options: ['local'] }), set: async () => {} },
+  });
+  const voice = (await ai.snapshot()).rows.find(row => row.task === 'voice')
+    .choices.find(row => row.id === 'openrouter');
+  assert.equal(voice.available, false);
+  assert.match(voice.why, /does not accept audio/);
+  assert.equal(voice.modelId, 'vendor/text-only');
+  await assert.rejects(ai.setChoice('voice', 'openrouter'), /engine not available|does not accept/);
+});
+
+test('Claude/Codex image env keeps process.env entries and adds the proxy', async () => {
+  const dispatch = createLocalCloudDispatch({
+    cloudProxy: 'http://127.0.0.1:9',
+    credentials: async () => ({}),
+    cloudModel: allowCloud,
+    proxyOptions: { routeFile: null, reachable: async () => true },
+  });
+  const { env, proxy } = await dispatch.cloudEnv('claude');
+  assert.equal(proxy.address, '127.0.0.1:9');
+  // Windows process.env is case-insensitive on get; the spread keeps the real key (Path vs PATH).
+  assert.equal(env.PATH ?? env.Path, process.env.PATH);
+  assert.ok(Object.keys(env).length > Object.keys(process.env).length - 5);
+  if (process.env.USERPROFILE) {
+    assert.equal(env.USERPROFILE ?? env.UserProfile, process.env.USERPROFILE);
+  }
+  if (process.env.APPDATA) {
+    assert.equal(env.APPDATA ?? env.AppData, process.env.APPDATA);
+  }
+  assert.equal(env.HTTPS_PROXY, 'http://127.0.0.1:9');
+  assert.equal(env.https_proxy, 'http://127.0.0.1:9');
+  assert.equal(env.HTTP_PROXY, 'http://127.0.0.1:9');
+  assert.equal(env.http_proxy, 'http://127.0.0.1:9');
+});
+
+test('Claude picture prompt names picture.png; Read is allowed under dontAsk + safe-mode', () => {
+  assert.match(claudeImagePrompt(), /picture\.png/);
+  assert.match(claudeImagePrompt(), /Read tool/);
+  const args = claudeArgs({ model: chatModel.claude });
+  assert.ok(args.includes('--safe-mode'));
+  assert.ok(args.includes('--tools') && args[args.indexOf('--tools') + 1] === 'Read');
+  assert.ok(args.includes('--permission-mode') && args[args.indexOf('--permission-mode') + 1] === 'dontAsk');
+  assert.ok(args.includes('--allowedTools') && args[args.indexOf('--allowedTools') + 1] === 'Read(./**)');
+  assert.ok(args.includes('--model') && args[args.indexOf('--model') + 1] === chatModel.claude);
 });
 
 test('POST routes validate prefer and task; download reports size without fetching when installed stubbed', async () => {
@@ -152,6 +235,7 @@ test('POST routes validate prefer and task; download reports size without fetchi
     credentials: async () => ({ gemini: 'k', openrouter: 'k' }),
     ollamaVision: async () => true,
     agents: () => ({ claude: true, codex: true }),
+    cloudModel: allowCloud,
     pdf: {
       get: async () => ({ pdfEngine: 'ask', options: ['local', 'text', 'ask', 'claude', 'codex'] }),
       set: async value => ({ pdfEngine: value, options: ['local', 'text', 'ask', 'claude', 'codex'] }),

@@ -21,8 +21,8 @@ fallback between local and cloud: a failed cloud call shows an error on the glas
 |---|---|---|---|
 | Local on the CPU (default) | whisper-server with `ggml-base.en` and `-ng` | Nothing | Free on this PC |
 | Local on the GPU | whisper-server without `-ng`, larger `ggml-large-v3-turbo-q5_0` model | Nothing | Free; needs a GPU-capable whisper-server build (`-ng` / `--no-gpu` in `--help`) and a user-started model download (~547 MB) |
-| Cloud · Gemini API | Google AI Studio key already in AI Chat | The recording, through the cloud proxy | Gemini plan / paid token rates ([audio understanding](https://ai.google.dev/gemini-api/docs/audio)) |
-| Cloud · OpenRouter | OpenRouter key already in AI Chat | The recording, through the cloud proxy | OpenRouter per-model rates ([audio input](https://openrouter.ai/docs/guides/overview/multimodal/audio)) |
+| Cloud · Gemini API | Google AI Studio key already in AI Chat; uses that engine's AI Chat model | The recording, through the cloud proxy | Gemini plan / paid token rates ([audio understanding](https://ai.google.dev/gemini-api/docs/audio)) |
+| Cloud · OpenRouter | OpenRouter key already in AI Chat; uses that engine's AI Chat model when the catalog lists `audio` input | The recording, through the cloud proxy | OpenRouter per-model rates ([audio input](https://openrouter.ai/docs/guides/overview/multimodal/audio)) |
 
 Cloud always adds a network round trip. Logs: `task=voice choice=… duration=…ms` (never the audio or transcript).
 
@@ -42,10 +42,14 @@ write the same bridge setting (`local`, `text`, `ask`, `claude`, `codex`). See
 | Choice | Where it runs | What leaves the PC | Cost |
 |---|---|---|---|
 | Local · Ollama vision (default) | Loopback Ollama vision model | Nothing | Free on this PC (GPU VRAM) |
-| Cloud · Gemini API | Gemini with image input | The picture, through the cloud proxy | Gemini plan / tokens |
-| Cloud · OpenRouter | An OpenRouter vision model | The picture, through the cloud proxy | OpenRouter rates |
-| Cloud · Claude | Claude Code CLI | The picture, through your Claude login and the cloud proxy | Claude plan / tokens |
-| Cloud · Codex | Codex CLI | The picture, through your Codex login and the cloud proxy | Codex plan / tokens |
+| Cloud · Gemini API | AI Chat's Gemini model (multimodal generateContent) | The picture, through the cloud proxy | Gemini plan / tokens |
+| Cloud · OpenRouter | AI Chat's OpenRouter model when the catalog lists `image` input | The picture, through the cloud proxy | OpenRouter rates |
+| Cloud · Claude | AI Chat's Claude model via Claude Code (Read tool, same as Reader PDF) | The picture, through your Claude login and the cloud proxy | Claude plan / tokens |
+| Cloud · Codex | AI Chat's Codex model via Codex CLI (`--image`, same as Reader PDF) | The picture, through your Codex login and the cloud proxy | Codex plan / tokens |
+
+Cloud rows reuse the engine's model from **Settings → AI Chat** (the new-chat picker source). There is no
+second model picker here: if that model cannot take audio or images per the catalog, the row shows as
+unavailable with why.
 
 Positioned **AI Labels** overlays still need local Ollama. With a cloud choice, picture **Read**
 uses the cloud engine; Labels falls back to the original picture when there are no local

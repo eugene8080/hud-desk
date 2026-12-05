@@ -1,11 +1,10 @@
 // Dispatch helpers for Local or cloud AI (2026-12-05). Cloud calls use the same proxy route as
 // AI Chat / Reader engines. Failures throw; callers must not fall back to the other side.
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AiError, geminiRequest, openRouter, safeAiFailure } from './ai-engines.mjs';
-import { createCloudRoute, runProcess } from './reader-engines.mjs';
-import { cli } from './local-agents.mjs';
+import { claudeArgs, codexArgs, createCloudRoute, runProcess } from './reader-engines.mjs';
 import { LocalCloudError } from './local-cloud-ai.mjs';
 
 const TRANSCRIBE_PROMPT = 'Transcribe the speech. Return only the plain transcript, with no labels or quotes.';
@@ -16,6 +15,16 @@ const IMAGE_PROMPT = [
   'If it is a screenshot of an app or document: transcribe the visible text in reading order.',
   'If it is a photo: say what it shows in 2-3 lines, then any readable text.',
 ].join(' ');
+
+// Same Read-tool pattern as Reader PDF conversion (bridge/reader-engines.mjs claudePrompt): name the
+// file and allow Read(./**) under dontAsk + safe-mode. Without --tools Read / --allowedTools, Claude
+// cannot open picture.png in that mode.
+export function claudeImagePrompt() {
+  return `${IMAGE_PROMPT}
+
+The picture is picture.png in the current folder. Read it with the Read tool, then answer.
+Output only the description: nothing before or after it.`;
+}
 
 function wavHeader(pcm) {
   const h = Buffer.alloc(44);
@@ -43,6 +52,9 @@ function textFromGemini(value) {
 export function createLocalCloudDispatch({
   cloudProxy,
   credentials,
+  // AI Chat's engine default for that engine + modality: { model, supports, why }.
+  // No model ID is guessed here.
+  cloudModel = async () => null,
   agents = () => ({ claude: false, codex: false, claudeCommand: null, codexCommand: null }),
   gemini = geminiRequest,
   router = openRouter,
@@ -52,10 +64,20 @@ export function createLocalCloudDispatch({
 } = {}) {
   const cloud = createCloudRoute({ cloudProxy }, proxyOptions);
 
-  async function checkedProxy() {
-    const value = await cloud.route();
-    if (value.invalid) throw new LocalCloudError('proxy unavailable', 503);
-    return value.proxy ?? null;
+  // Same builder as Reader Claude/Codex PDF conversion: process.env plus proxy vars, or process.env alone.
+  async function cloudEnv(name) {
+    try {
+      const { proxy, env } = await cloud.checked(blocked => {
+        log(`${name} not run: proxy ${blocked.address} not reachable`);
+      });
+      log(proxy ? `${name} run via proxy ${proxy.address}` : `${name} run direct (no proxy)`);
+      return { proxy, env };
+    } catch (error) {
+      if (/proxy|cloudProxy/i.test(String(error?.message || error))) {
+        throw new LocalCloudError('proxy unavailable', 503);
+      }
+      throw error;
+    }
   }
 
   async function key(id) {
@@ -63,6 +85,14 @@ export function createLocalCloudDispatch({
     const value = keys?.[id];
     if (!value) throw new LocalCloudError('engine unavailable', 503);
     return value;
+  }
+
+  async function modelFor(engine, modality) {
+    const info = await cloudModel(engine, modality);
+    if (!info?.model || info.supports === false) {
+      throw new LocalCloudError('engine unavailable', 503);
+    }
+    return info.model;
   }
 
   function failCloud(error) {
@@ -73,14 +103,14 @@ export function createLocalCloudDispatch({
 
   async function transcribeCloud(choice, pcm, lang = 'en') {
     const started = Date.now();
-    const proxy = await checkedProxy();
+    const { proxy } = await cloudEnv('voice');
     const wav = wavHeader(pcm);
     const b64 = wav.toString('base64');
     try {
       let text = '';
       if (choice === 'gemini') {
         const apiKey = await key('gemini');
-        const model = 'gemini-2.0-flash';
+        const model = await modelFor('gemini', 'audio');
         const value = await gemini({
           key: apiKey, proxy,
           path: `/v1beta/models/${encodeURIComponent(model)}:generateContent`,
@@ -94,11 +124,12 @@ export function createLocalCloudDispatch({
         text = textFromGemini(value);
       } else if (choice === 'openrouter') {
         const apiKey = await key('openrouter');
+        const model = await modelFor('openrouter', 'audio');
         // OpenRouter audio input: https://openrouter.ai/docs/guides/overview/multimodal/audio
         const value = await router({
           key: apiKey, proxy,
           body: {
-            model: 'openai/gpt-4o-audio-preview',
+            model,
             messages: [{ role: 'user', content: [
               { type: 'text', text: TRANSCRIBE_PROMPT },
               { type: 'input_audio', input_audio: { data: b64, format: 'wav' } },
@@ -119,15 +150,16 @@ export function createLocalCloudDispatch({
 
   async function readImageCloud(choice, pngBytes) {
     const started = Date.now();
-    const proxy = await checkedProxy();
-    const b64 = Buffer.from(pngBytes).toString('base64');
     try {
       let text = '';
       if (choice === 'gemini') {
+        const { proxy } = await cloudEnv('image');
         const apiKey = await key('gemini');
+        const model = await modelFor('gemini', 'image');
+        const b64 = Buffer.from(pngBytes).toString('base64');
         const value = await gemini({
           key: apiKey, proxy,
-          path: '/v1beta/models/gemini-2.0-flash:generateContent',
+          path: `/v1beta/models/${encodeURIComponent(model)}:generateContent`,
           body: {
             contents: [{ role: 'user', parts: [
               { text: IMAGE_PROMPT },
@@ -137,11 +169,14 @@ export function createLocalCloudDispatch({
         });
         text = textFromGemini(value);
       } else if (choice === 'openrouter') {
+        const { proxy } = await cloudEnv('image');
         const apiKey = await key('openrouter');
+        const model = await modelFor('openrouter', 'image');
+        const b64 = Buffer.from(pngBytes).toString('base64');
         const value = await router({
           key: apiKey, proxy,
           body: {
-            model: 'google/gemini-2.0-flash-001',
+            model,
             messages: [{ role: 'user', content: [
               { type: 'text', text: IMAGE_PROMPT },
               { type: 'image_url', image_url: { url: `data:image/png;base64,${b64}` } },
@@ -153,29 +188,27 @@ export function createLocalCloudDispatch({
         const cmds = agents();
         const command = choice === 'claude' ? cmds.claudeCommand : cmds.codexCommand;
         if (!command) throw new LocalCloudError('engine unavailable', 503);
+        const model = await modelFor(choice, 'image');
+        const { env } = await cloudEnv(choice);
         const folder = await mkdtemp(join(tmpdir(), 'hud-desk-image-'));
         try {
           const picture = join(folder, 'picture.png');
           await writeFile(picture, pngBytes);
-          const env = proxy?.address
-            ? { HTTPS_PROXY: proxy.address, https_proxy: proxy.address, HTTP_PROXY: proxy.address, http_proxy: proxy.address }
-            : undefined;
           if (choice === 'claude') {
-            const answer = await run({ file: command.file, args: [...(command.prefix || []),
-              '-p', '--safe-mode', '--permission-mode', 'dontAsk', '--strict-mcp-config',
-              '--no-session-persistence', '--output-format', 'text', '--', IMAGE_PROMPT] },
-            { cwd: folder, timeoutMs: 180_000, keepStdout: true, name: 'Claude', env });
+            // Same args as Reader PDF conversion: Read tool allowed under safe-mode + dontAsk.
+            const answer = await run({
+              file: command.file,
+              args: [...(command.prefix || []), ...claudeArgs({ model })],
+            }, { cwd: folder, input: claudeImagePrompt(), timeoutMs: 180_000, keepStdout: true, name: 'Claude', env });
             text = String(answer || '').trim();
           } else {
             const out = join(folder, 'answer.txt');
-            await run({ file: command.file, args: [...(command.prefix || []),
-              'exec', '--sandbox', 'read-only', '--ignore-user-config', '--ephemeral',
-              '--skip-git-repo-check', '--color', 'never',
-              '-c', 'approval_policy="never"', '-c', 'web_search=false',
-              '--cd', folder, '--output-last-message', out,
-              '--image', picture, '--', IMAGE_PROMPT] },
-            { cwd: folder, timeoutMs: 180_000, name: 'Codex', env });
-            const { readFile } = await import('node:fs/promises');
+            await run({
+              file: command.file,
+              args: [...(command.prefix || []), ...codexArgs({
+                workDir: folder, outputFile: out, images: [picture], model,
+              })],
+            }, { cwd: folder, input: IMAGE_PROMPT + '\n\nDescribe the attached picture.', timeoutMs: 180_000, name: 'Codex', env });
             text = String(await readFile(out, 'utf8')).trim();
           }
         } finally {
@@ -193,8 +226,5 @@ export function createLocalCloudDispatch({
     }
   }
 
-  return { transcribeCloud, readImageCloud };
+  return { transcribeCloud, readImageCloud, cloudEnv };
 }
-
-// Re-export for tests that stub CLI discovery.
-export { cli };
