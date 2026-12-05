@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC first live library open (bridge 1.0.196): Eugene opened a 219-page PDF from a library folder; it was an online-only OneDrive file: `library open ... online-only`, then `engine=text ready 2895ms`, then the Marker upgrade started. Reading works (Eugene). Contents did not: pdf.js finds no outline and no page labels in that PDF, so the sidecar's 11 entries came from the text layer's heading guesses (the title split in two, five '* * * * *' separators, a lower-case fragment, a title with a footnote number glued on). The book has a printed table of contents on PDF page 3 (dot leaders, printed page numbers, part titles with run-together sub-entries). Worker reader-toc (Codex) dispatched: printed contents with a page-offset match, filtered heading fallback, source order outline > printed > Marker headings > filtered headings, sidecar rebuilt on next open.
+
 2026-12-05 UTC beta 1.0.196: worker reader-browse merged (c4fb894; 28e3a45 + main merge 65fffba, Claude). Review: browse and open walk
 root + relative path one step at a time with lstat, refuse links and junctions at every step, then require the real path
 to equal the walked path inside the root's real path; listing reads names and lstat only. In its main merge the worker
