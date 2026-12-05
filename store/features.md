@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-05. Current beta: **1.0.197**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
+Updated: 2026-12-05. Current beta: **1.0.198**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
 
 Open this file when you update a release in Even Hub:
 
@@ -493,6 +493,10 @@ Rule for every agent: each beta release updates this file in the release commit:
   page offset verified against chapter titles on the pages; else filtered headings (separators, lower-case
   fragments and glued footnote numbers dropped; under 3 -> 'No contents'); the source (outline, printed,
   headings) shown on the glasses; older sidecars rebuilt on open. Bridge version 1.0.197.
+  1.0.198: printed contents keep lettered sections one level under their roman-numbered part (by label, not by
+  the text layer's line split); a target is the section title found on its page after the running header
+  (case, spacing, punctuation, wraps and glued footnote markers normalized), else the page start; sidecar
+  version 3 refreshes printed contents on open. Bridge version 1.0.198.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -654,5 +658,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.197: Contents for PDF books without a built-in outline: the Reader now reads the book's own printed table of contents and matches its page numbers to the PDF's pages, instead of guessing headings. Books already in the Reader get the new Contents the next time you open them.
+1.0.198: Contents from a book's printed table of contents now keeps sections under their part, and a jump lands on the section's title instead of the top of its page. Open the book again to get the new Contents.
 <!-- whatsnew:end -->

@@ -16,6 +16,14 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC beta 1.0.198: reader-toc follow-up merged (89560a1, Codex). Read-only run on Eugene's 219-page PDF with the branch code:
+47 printed entries; every lettered section at level 2 under its part; 33 targets on the section title in the page, 12
+at a page start where the title is at the top of its page, 2 at a page start although the title is further down (a
+long title, a section 'I.' read as a roman part); back matter after the last part (Epilogue, Afterword, indexes,
+glossary) at level 2 instead of 1. Checks on merged main: tsc clean, npm test 1202 (1200 pass, 2 skipped, 0 fail).
+Bridge changed: BRIDGE_VERSION and LATEST_BRIDGE_VERSION 1.0.198. Beta on the channel; bridge restarted, tailnet
+bridgeVersion 1.0.198.
+
 2026-12-05 UTC worker reader-toc follow-up (Codex GPT-6, based on main c7284de): lettered sections sit
 one level below their Roman-numbered part even when the labels are also Roman numerals or the PDF text
 layer joins several entries. Printed contents jumps find the first matching title after a running header,
