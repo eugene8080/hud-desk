@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-05. Current beta: **1.0.193**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
+Updated: 2026-12-05. Current beta: **1.0.194**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
 
 Open this file when you update a release in Even Hub:
 
@@ -470,6 +470,12 @@ Rule for every agent: each beta release updates this file in the release commit:
   starts but /healthz never answers and nothing listens or supervises (an Interactive task launched into
   another logon session), it starts the task's exact command in the current session, without handle
   inheritance, and reports why. Bridge unchanged (1.0.192).
+  1.0.194: POST /api/ai/chats/<id>/engine { engine, model, effort } switches a chat between turns (refused while
+  it thinks; only engines, models and efforts the bridge offers); the glasses' long-press Engine row and the
+  phone's Recent chats use it; a 'Now:' line marks the switch; each answer stores and shows its engine, model
+  and effort ('auto' when the CLI does not say); model and effort are separate pickers in Settings and both chat
+  pickers (Antigravity's listed variants grouped, the exact listed ID sent); Reader, Email and Messaging Ask AI
+  chats start with Calendar off. Bridge version 1.0.194.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -631,5 +637,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.193: When the glasses cannot reach your PC, they now say so in your language ('Cannot reach your PC') instead of 'Error: Failed to fetch', and the Coding screen carries its own name. For self-hosters, npm run bridge:restart now starts the bridge in your current Windows session when the sign-in task starts it in another one.
+1.0.194: Change an AI chat's engine, model and effort from its long-press menu and keep the conversation; each answer shows which model wrote it. Model and effort are picked separately (Antigravity's Gemini 4 Hydrogen is one model with Low to XHigh). Ask AI on a document, mail or message no longer sends your calendar.
 <!-- whatsnew:end -->

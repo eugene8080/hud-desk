@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC beta 1.0.194: worker ai-switch-engine merged (34f30de; 41f7b98, 4434cb9, Codex). Review: the switch route validates
+engine, model and effort against what the bridge offers and refuses while a turn runs (409); older answers are labelled
+with the chat's engine on read; Antigravity's listed IDs are grouped by name with efforts as variants and the exact ID is
+sent; a source chat (`item`) never starts with the calendar. Also in Eugene's live use before this: a 270k-token PDF ran
+the long-document mode on both Claude/opus (3 calls, good) and Antigravity/auto (4 calls, weak; model unknown), which
+led to the attribution part. Checks on merged main: tsc clean, npm test 1163 (1161 pass, 2 skipped, 0 fail), app build
+ok. Bridge changed: BRIDGE_VERSION and LATEST_BRIDGE_VERSION 1.0.194 (1.0.193 had no bridge change). Beta on the channel;
+`npm run bridge:restart` exit 0 via the this-session fallback (session 1 still 'Down'), health 2.5 s; tailnet
+capabilities bridgeVersion 1.0.194.
+
 2026-12-05 UTC worker ai-switch-engine effort follow-up (Codex, task_aebe2e3de9b1): separated Model and
 Effort in phone Settings, the new-chat picker and the open chat's Engine switch on glasses and phone.
 Antigravity's four listed Gemini 4 Hydrogen variants form one model, with Low, Medium, High and Extra high.
