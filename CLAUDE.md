@@ -88,10 +88,13 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-05 UTC from the newest worklog entries:
+- 2026-12-05 UTC worker restart-session pipe fix (Cursor): this-session start uses ShellExecute
+  (no stdout/stderr inheritance) so `bridge:restart | ...` reaches EOF; live fallback on ab935c9
+  already worked (health 200, exit 0). Bridge/ unchanged.
 - 2026-12-05 UTC worker restart-session fix (Cursor): live restart after the first fallback left the
   bridge down — powershell.exe 5.1 stripped JSON quotes on `--decide` argv; payload now via env
-  (`--decide-env`), and a PowerShell-local plan still falls back if the helper fails. Awaits
-  coordinator live `bridge:restart` (TODOS.md). Bridge/ unchanged.
+  (`--decide-env`), and a PowerShell-local plan still falls back if the helper fails. Live-checked
+  (TODOS.md still open for the two-session item until the pipe fix is confirmed if needed). Bridge/ unchanged.
 - 2026-12-05 UTC worker restart-session (Cursor, branch eugene8080/restart-session): when
   `bridge:restart`'s task start leaves /healthz unanswered and the bridge is down, start the task's
   exact command in the current session (multi-session reason from `quser`); glasses Coding guard uses

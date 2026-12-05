@@ -183,6 +183,9 @@ function Resolve-BridgeSessionFallback([bool]$Healthy, [bool]$BridgeDown, $Sessi
 }
 
 # Start the task's exact action in the CURRENT session (Execute + Arguments + WorkingDirectory).
+# UseShellExecute=$true so CreateProcess does not inherit this script's stdout/stderr: a long-lived
+# bridge tree would otherwise keep `npm run bridge:restart | ...` (or any pipe reader) from EOF
+# until that tree exits.
 function Start-BridgeFromTaskAction($Task, [string]$RepoRoot) {
     $action = @($Task.Actions)[0]
     if (-not $action -or -not $action.Execute) { return $false }
@@ -192,8 +195,8 @@ function Start-BridgeFromTaskAction($Task, [string]$RepoRoot) {
     $psi.FileName = $action.Execute
     $psi.Arguments = [string]$action.Arguments
     $psi.WorkingDirectory = $work
-    $psi.UseShellExecute = $false
-    $psi.CreateNoWindow = $true
+    $psi.UseShellExecute = $true
+    $psi.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
     $proc = [System.Diagnostics.Process]::Start($psi)
     return [bool]$proc
 }

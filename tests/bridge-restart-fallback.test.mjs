@@ -1,8 +1,8 @@
 // Decision logic for scripts/restart-bridge.ps1's this-session fallback (no Task Scheduler).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync, rmSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -175,4 +175,79 @@ test('Resolve-BridgeSessionFallback under powershell.exe 5.1: helper exit non-ze
   ].join('; '));
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
   assert.match(result.stdout, /ok-fallback-with-note/);
+});
+
+// UseShellExecute=$false inherits the caller's pipes; a 20 s child would then delay EOF until it exits.
+test('Start-BridgeFromTaskAction under powershell.exe 5.1: caller pipe reaches EOF while the child still runs', {
+  skip: !powershell51,
+  timeout: 30000,
+}, async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'hud-desk-start-pipe-'));
+  const pidFile = join(dir, 'child.pid');
+  const sleepJs = join(dir, 'sleep.mjs');
+  writeFileSync(sleepJs, [
+    "import { writeFileSync } from 'node:fs';",
+    `writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));`,
+    'await new Promise(resolve => setTimeout(resolve, 20000));',
+    '',
+  ].join('\n'));
+  t.after(() => {
+    try {
+      if (existsSync(pidFile)) {
+        const pid = Number(readFileSync(pidFile, 'utf8').trim());
+        if (pid) spawnSync('taskkill.exe', ['/PID', String(pid), '/F'], { stdio: 'ignore', windowsHide: true });
+      }
+    } catch { /* already gone */ }
+    rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  });
+
+  const nodePath = process.execPath.replace(/'/g, "''");
+  const sleepPath = sleepJs.replace(/'/g, "''");
+  const workPath = dir.replace(/'/g, "''");
+  const script = [
+    "$ErrorActionPreference = 'Stop'",
+    `. '${restartScript.replace(/'/g, "''")}'`,
+    `$action = [pscustomobject]@{ Execute = '${nodePath}'; Arguments = '"${sleepPath}"'; WorkingDirectory = '${workPath}' }`,
+    '$task = [pscustomobject]@{ Actions = @($action) }',
+    "if (-not (Start-BridgeFromTaskAction $task '${workPath}')) { throw 'Start-BridgeFromTaskAction returned false' }",
+    "Write-Output 'DONE'",
+  ].join('; ');
+
+  const child = spawn('powershell.exe', [
+    '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script,
+  ], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+
+  let stdout = '';
+  let stderr = '';
+  child.stdout.setEncoding('utf8');
+  child.stderr.setEncoding('utf8');
+  child.stdout.on('data', chunk => { stdout += chunk; });
+  child.stderr.on('data', chunk => { stderr += chunk; });
+
+  const started = Date.now();
+  const { code, elapsedMs } = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(new Error(`pipe still open after 8 s (stdout=${JSON.stringify(stdout)} stderr=${JSON.stringify(stderr)}); child likely inherited handles`));
+    }, 8000);
+    child.on('error', error => { clearTimeout(timer); reject(error); });
+    child.on('close', code => {
+      clearTimeout(timer);
+      resolve({ code, elapsedMs: Date.now() - started });
+    });
+  });
+
+  assert.equal(code, 0, `powershell exit ${code}: ${stdout}\n${stderr}`);
+  assert.match(stdout, /DONE/);
+  assert.ok(elapsedMs < 8000, `EOF took ${elapsedMs} ms; expected well under the 20 s child lifetime`);
+  // The long-lived child must still be running: otherwise a quick-exit child would also unblock the pipe.
+  const deadline = Date.now() + 3000;
+  while (!existsSync(pidFile) && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  assert.ok(existsSync(pidFile), 'sleep child did not write its pid');
+  const pid = Number(readFileSync(pidFile, 'utf8').trim());
+  assert.ok(pid > 0, `bad pid file: ${pid}`);
+  const still = spawnSync('tasklist.exe', ['/FI', `PID eq ${pid}`, '/NH'], { encoding: 'utf8', windowsHide: true });
+  assert.match(still.stdout, new RegExp(String(pid)), `sleep child ${pid} exited before the pipe closed`);
 });
