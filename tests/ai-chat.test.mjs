@@ -26,6 +26,81 @@ const date = Date.parse('2026-11-30T14:20:00Z');
 const localModel = { model_info: { 'general.architecture': 'fixture' }, parameters: 'num_ctx 32768' };
 const reply = content => new Response(JSON.stringify(content));
 
+test('AI Chat switches engine and model with history, persisted notes and answer attribution', async t => {
+  const dir = tempDir(t), calls = [], logs = captureConsole(t);
+  const { resolve: release, promise: hold } = Promise.withResolvers();
+  const item = { kind: 'reader', id: 'fixture-source' };
+  const source = 'Fixture background and long document appendix. '.repeat(1000);
+  const oldId = '23c5eea1-be34-4e2f-82e3-9aedf3456444';
+  await mkdir(join(dir, 'chats'));
+  const legacy = [{ role: 'user', content: 'Original question' }, { role: 'assistant', content: 'Original answer' }];
+  await writeFile(join(dir, 'chats', oldId + '.json'), JSON.stringify({
+    id: oldId, engine: 'claude', model: 'opus', item, title: 'Fixture source', history: legacy, updatedAt: date,
+  }));
+  const options = { readerConfig: false, aiOptions: { dir, keyDir: dir, context: async () => ({ text: source, title: 'Fixture source' }),
+    provider: {
+      engines: async () => [
+        { id: 'claude', model: 'sonnet', models: ['sonnet', 'opus'], available: true },
+        { id: 'cursor', model: 'auto', models: ['auto', 'fixture-cursor'], available: true },
+        { id: 'local', model: 'fixture-local', models: ['fixture-local'], available: false },
+      ],
+      inputBudget: async turn => ({ unit: 'characters', limit: turn.id === 'cursor' ? 800 : source.length + 200 }),
+      answer: async turn => {
+        calls.push(turn);
+        if (turn.id === 'claude') { await hold; return 'First fixture answer'; }
+        return { content: 'Second fixture answer', model: 'Resolved Model' };
+      },
+    } } };
+  const bridge = await serve(t, options);
+  assert.equal((await bridge.get('/api/capabilities')).data.aiChatEngine, true);
+  assert.equal((await bridge.post('/api/ai/chats', { engine: 'claude', model: 'opus' })).data.model, 'opus');
+  const path = idPath(oldId), switchPath = path + '/engine';
+  assert.deepEqual((await bridge.get(path)).data.history[1], { ...legacy[1], engine: 'claude', model: 'opus' });
+  const choice = { engine: 'cursor', model: 'auto' };
+  const change = { after: 4, ...choice };
+  for (const engine of ['unknown', 'local']) {
+    const result = await bridge.post(switchPath, { engine, model: 'fixture-local' });
+    assert.deepEqual([result.status, result.data.error], [503, 'engine unavailable']);
+  }
+  const unknown = await bridge.post(switchPath, { engine: 'cursor', model: 'unknown' });
+  assert.deepEqual([unknown.status, unknown.data.error], [400, 'model unavailable']);
+  assert.equal((await bridge.call(switchPath, { method: 'POST', token: '' })).status, 401);
+  await bridge.post(path + '/messages', { text });
+  try {
+    await until(() => calls.length === 1);
+    const busy = await bridge.post(switchPath, choice);
+    assert.deepEqual([busy.status, busy.data.error], [409, 'already thinking']);
+  } finally { release(); }
+  const finished = await until(async () => {
+    const { data } = await bridge.get(path);
+    return !data.working && data;
+  });
+  assert.equal(finished.history.at(-1).model, 'opus');
+  const { status, data } = await bridge.post(switchPath, choice);
+  assert.equal(status, 200);
+  assert.deepEqual(data.engineChanges, [change]);
+  assert.deepEqual([data.engine, data.model, data.item], [choice.engine, choice.model, item]);
+  assert.deepEqual(data.history[1], { ...legacy[1], engine: 'claude', model: 'opus' });
+  assert.deepEqual((await bridge.post(switchPath, choice)).data.engineChanges, [change], 'retry leaves one note');
+  const listed = (await bridge.get('/api/ai/chats')).data.items.find(row => row.id === oldId);
+  assert.deepEqual([listed.engine, listed.model, listed.engineChanges], [choice.engine, choice.model, undefined]);
+  const restarted = await serve(t, options);
+  assert.deepEqual((await restarted.get(path)).data.engineChanges, [change]);
+  await restarted.post(path + '/messages', { text: 'Find the appendix' });
+  const done = await until(async () => {
+    const { data } = await restarted.get(path);
+    return !data.working && data;
+  });
+  assert.deepEqual(done.history.at(-1), { role: 'assistant', content: 'Second fixture answer', engine: 'cursor',
+    model: 'Resolved Model', documentMode: 'relevant', autoModel: true });
+  assert.deepEqual([calls.at(-1).id, calls.at(-1).model], ['cursor', 'auto']);
+  assert.deepEqual(calls.at(-1).history.slice(0, -1),
+    finished.history.map(({ role, content }) => ({ role, content })));
+  assert.ok(calls.at(-1).source.length <= 800);
+  const switchLog = logs.find(line => line.includes(' -> '));
+  assert.equal(switchLog, `[ai] chat=${oldId} engine=["claude","opus"] -> ["cursor","auto"]`);
+});
+
 test('AI route gate, key storage and masking, and engine capability order', async t => {
   const dir = tempDir(t), logs = captureConsole(t);
   const { call, get, post } = await serve(t, { readerOptions: { dir: tempDir(t), engines: noEngines },
@@ -107,7 +182,8 @@ test('OpenRouter model list is private, filtered against the public catalog, and
     routerModels: async (...args) => {
       requested.push(args);
       return { data: [
-        row('deepseek/deepseek-v3.2', 'DeepSeek', { prompt: '0.00000025', completion: '0.000001' }),
+        { ...row('deepseek/deepseek-v3.2', 'DeepSeek', { prompt: '0.00000025', completion: '0.000001' }),
+          reasoning: { supported_efforts: ['high', 'low'] } },
         row(freeLlama, 'Free Llama'), row(qwen, 'Qwen', { completion: '-1' }),
         row('other/model', 'Another chat model'),
         { ...row('mistralai/mistral-small-3.2-24b-instruct', 'Images'), architecture: { ...architecture, output_modalities: ['image'] } },
@@ -124,7 +200,7 @@ test('OpenRouter model list is private, filtered against the public catalog, and
   assert.deepEqual(first, concurrent);
   assert.deepEqual(first.data.recommended, ['deepseek/deepseek-v3.2', freeLlama, qwen]);
   assert.deepEqual(first.data.models.find(model => model.id === 'deepseek/deepseek-v3.2'),
-    { id: 'deepseek/deepseek-v3.2', name: 'DeepSeek', input: 0.25, output: 1 });
+    { id: 'deepseek/deepseek-v3.2', name: 'DeepSeek', input: 0.25, output: 1, efforts: ['low', 'high'] });
   assert.equal(first.data.models.length, 4);
   assert.equal(first.data.models.find(model => model.id === qwen).output, undefined);
   assert.ok(!JSON.stringify(first.data).includes(testKey));
@@ -173,11 +249,12 @@ test('Codex lists cache-visible models after auto and has an auto fallback for a
     proxyOptions: { claudeSettingsFile: join(dir, 'no-proxy.json'), routeFile: null } });
   const codex = async () => (await engines.engines({}, {})).find(row => row.id === 'codex');
   assert.deepEqual((await codex()).models, ['auto']);
-  const allowed = { slug: 'fixture-codex', visibility: 'list' };
+  const allowed = { slug: 'fixture-codex', visibility: 'list', supported_reasoning_levels: [{ effort: 'high' }, { effort: 'low' }] };
   await writeFile(join(dir, 'models_cache.json'), JSON.stringify({ models: [allowed, allowed,
     { slug: 'hidden-fixture', visibility: 'hidden' }, { slug: 'other-fixture', visibility: 'list' }] }));
   assert.equal((await codex()).model, 'auto');
   assert.deepEqual((await codex()).models, ['auto', 'fixture-codex', 'other-fixture']);
+  assert.deepEqual((await codex()).efforts, { 'fixture-codex': ['low', 'high'] });
 });
 
 test('Gemini settings order and filter the account catalog while retaining a saved legacy ID', async t => {
@@ -594,7 +671,8 @@ test('Gemini retries a Help-only exhaustion without grounding, persists the noti
     });
   };
   assert.deepEqual((await ask(bridge, text)).history, [
-    { role: 'user', content: text }, { role: 'assistant', content: 'OK', notice: 'web quota fallback' },
+    { role: 'user', content: text }, { role: 'assistant', content: 'OK', engine: 'gemini', model: 'gemini-4-hydrogen', effort: null,
+      notice: 'web quota fallback' },
   ]);
   assert.equal(calls.length, 2);
   assert.deepEqual(calls[0].tools, [{ google_search: {} }]);
@@ -1028,6 +1106,82 @@ test('Codex automatic omits the model flag, explicit presets are retained, and p
     { hostname: geminiHost }).code, 'model unavailable');
 });
 
+test('auto CLI answers keep reported model metadata and fall back when the CLI only reports auto', async t => {
+  const dir = tempDir(t);
+  let metadata = true;
+  const engines = createAiEngines({ commands: { ...commands, antigravity: { file: 'agy-stub' } },
+    proxyOptions: { claudeSettingsFile: join(dir, 'no-proxy.json'), routeFile: null },
+    run: async ({ file, args }, options) => {
+      if (file === 'codex-stub') {
+        assert.ok(!args.includes('--model'));
+        if (metadata) {
+          options.onStderr(Buffer.from('A warning\nOpenAI Codex v0.0\n--------\nworkdir: fixture\nmo'));
+          options.onStderr(Buffer.from('del: fixture-codex\nprovider: openai\n--------\nuser\nfixture'));
+        }
+        await writeFile(args[args.indexOf('--output-last-message') + 1], 'Codex answer\n');
+        return '';
+      }
+      if (file === 'cursor-stub') {
+        assert.equal(args[args.indexOf('--output-format') + 1], 'stream-json');
+        return [
+          { type: 'system', subtype: 'init', model: metadata ? 'Fixture Model' : 'Auto Balance' },
+          { type: 'assistant', message: { content: [{ type: 'text', text: 'Ignore intermediate text' }] } },
+          { type: 'result', subtype: 'success', is_error: false, result: 'Cursor answer' },
+        ].map(value => JSON.stringify(value)).join('\n');
+      }
+      return JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: 'Antigravity answer',
+        ...(metadata && { model: 'fixture-agy' }) } });
+    },
+  });
+  const ask = id => engines.answer({ id, model: 'auto', source: null, history: [{ role: 'user', content: text }], webEnabled: false });
+  assert.deepEqual(await ask('codex'), { content: 'Codex answer', model: 'fixture-codex' });
+  assert.deepEqual(await ask('cursor'), { content: 'Cursor answer', model: 'Fixture Model' });
+  assert.deepEqual(await ask('antigravity'), { content: 'Antigravity answer', model: 'fixture-agy' });
+  metadata = false;
+  assert.equal(await ask('codex'), 'Codex answer');
+  assert.equal(await ask('cursor'), 'Cursor answer');
+  assert.equal(await ask('antigravity'), 'Antigravity answer');
+});
+
+test('reasoning-capable engine requests use their own documented effort parameters', async t => {
+  const dir = tempDir(t);
+  const requests = {};
+  const configured = createAiEngines({ home: dir, commands,
+    proxyOptions: { claudeSettingsFile: join(dir, 'no-proxy.json'), routeFile: null },
+    transport: async (url, options) => {
+      if (url.endsWith('/api/show')) return reply({ ...localModel, thinking: { values: ['low', 'medium', 'high'] } });
+      if (url.endsWith('/api/tags')) return reply({ models: [{ name: models.local }] });
+      requests.local = JSON.parse(options.body);
+      return reply({ message: { content: 'Local reply' } });
+    },
+    run: async ({ file, args }) => {
+      if (args.at(-1) === '--list-models') return 'Available models\nfixture-low - Cursor Fixture (Low)\nfixture-high - Cursor Fixture (High)';
+      requests[file] = args;
+      if (file === 'codex-stub') await writeFile(args[args.indexOf('--output-last-message') + 1], 'Fixture answer');
+      return 'Fixture answer';
+    },
+    router: async ({ body }) => { requests.router = body; return 'Fixture answer'; },
+    gemini: async ({ body }) => { requests.gemini = body; return geminiReply('Fixture answer'); },
+  });
+  const ask = (id, model, effort) => configured.answer({ id, model, key: testKey, source: null,
+    history: [{ role: 'user', content: text }], webEnabled: false, effort });
+  await configured.refreshCursorModels();
+  const catalog = await configured.engines({}, {});
+  assert.deepEqual(catalog.find(row => row.id === 'cursor').groups,
+    [{ id: 'fixture-low', label: 'Cursor Fixture', variants: { low: 'fixture-low', high: 'fixture-high' } }]);
+  assert.equal((await configured.engines({}, {})).find(row => row.id === 'local').efforts[models.local][1], 'medium');
+  await ask('claude', 'opus', 'low');
+  await ask('codex', models.codex, 'xhigh');
+  await ask('gemini', 'gemini-4-hydrogen', 'high');
+  await ask('openrouter', models.openrouter, 'medium');
+  await ask('local', models.local, 'medium');
+  assert.equal(requests['claude-stub'][requests['claude-stub'].indexOf('--effort') + 1], 'low');
+  assert.ok(requests['codex-stub'].includes('model_reasoning_effort="xhigh"'));
+  assert.deepEqual(requests.gemini.generationConfig.thinkingConfig, { thinkingLevel: 'HIGH' });
+  assert.deepEqual(requests.router.reasoning, { effort: 'medium', exclude: true });
+  assert.equal(requests.local.think, 'medium');
+});
+
 test('Gemini location rejection and successful turns work with and without calendar and web', async () => {
   const locationError = {
     status: 'FAILED_PRECONDITION', message: 'User location is not supported for the API use. ' + testKey,
@@ -1204,7 +1358,7 @@ test('Ollama retries hosted failures locally and tracks only the active key’s 
   const paid = await ask();
   assert.deepEqual(paid.history, [
     { role: 'user', content: text },
-    { role: 'assistant', content: 'Plain answer', notice: 'web quota fallback', webFallbackReason: 'out of credits' },
+    { role: 'assistant', content: 'Plain answer', engine: 'local', model: models.local, notice: 'web quota fallback', webFallbackReason: 'out of credits' },
   ]);
   assert.equal(calls.length, 2);
   assert.deepEqual(calls[0].messages.slice(1), calls[1].messages.slice(1));
@@ -1217,14 +1371,14 @@ test('Ollama retries hosted failures locally and tracks only the active key’s 
     [503, 'web request failed'], ['network', 'web request failed']]) {
     status = failure;
     const reply = (await ask()).history.at(-1);
-    assert.deepEqual(reply, { role: 'assistant', content: 'Plain answer', notice: 'web quota fallback' });
+    assert.deepEqual(reply, { role: 'assistant', content: 'Plain answer', engine: 'local', model: models.local, notice: 'web quota fallback' });
     assert.ok(logs.includes('[ai] local with web failed: ' + reason + '. Retrying without web'));
   }
   status = 402;
   await ask();
   assert.equal((await h.get(settings)).data.ollamaWebNeedsCredits, true);
   status = 200;
-  assert.deepEqual((await ask()).history.at(-1), { role: 'assistant', content: 'Answer with web' });
+  assert.deepEqual((await ask()).history.at(-1), { role: 'assistant', content: 'Answer with web', engine: 'local', model: models.local });
   assert.equal((await h.get(settings)).data.ollamaWebNeedsCredits, undefined);
   assert.equal(hosted, 8);
   status = 'pending 402';

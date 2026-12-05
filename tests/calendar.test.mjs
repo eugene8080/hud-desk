@@ -321,6 +321,30 @@ async function bridgeWith(t, root, google, answers) {
 }
 const waitAnswer = (get, id) => until(async () => { const { data } = await get('/api/ai/chats/' + id); return !data.working && data; });
 
+test('Ask AI starts without Calendar for every source while New chats is on', async t => {
+  const root = tempDir(t);
+  await calendarToken(root, 'work', 'robin@example.com', ALL);
+  const { get, post, asked } = await bridgeWith(t, root, fakeGoogle(), []);
+  assert.equal((await post('/api/ai/calendar', { newChats: true })).data.newChats, true);
+  const plain = (await post('/api/ai/chats', { engine: 'claude' })).data;
+  assert.equal(plain.calendar, true);
+  for (const item of [{ kind: 'reader', id: 'fixture-pdf' }, { kind: 'email', account: 'work', id: 'fixture-mail' },
+    { kind: 'chat', id: 'fixture-message' }]) {
+    const chat = (await post('/api/ai/chats', { engine: 'claude', item,
+      ...(item.kind === 'chat' && { calendar: true }) })).data;
+    assert.deepEqual([chat.calendar, chat.calendarAvailable], [undefined, true]);
+    if (item.kind !== 'reader') continue;
+    const path = '/api/ai/chats/' + chat.id;
+    await post(path + '/messages', { text: 'About the document' });
+    assert.equal((await waitAnswer(get, chat.id)).history[0].calendar, undefined);
+    assert.equal(asked[0].calendar, undefined);
+    assert.equal((await post(path + '/calendar', { on: true })).data.calendar, true);
+    await post(path + '/messages', { text: 'About my calendar' });
+    assert.equal((await waitAnswer(get, chat.id)).history[2].calendar, true);
+    assert.ok(asked[1].calendar);
+  }
+});
+
 test('a chat carries the calendar only with its switch on; each question is marked; routes behind the token and host', async t => {
   const root = tempDir(t);
   const google = fakeGoogle({ events: { 'robin@example.com': [[

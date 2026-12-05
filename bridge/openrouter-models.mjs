@@ -1,3 +1,5 @@
+import { orderedEfforts } from './ai-effort.mjs';
+
 // Each group contributes its first available chat model, in recommendation order.
 const recommended = [
   ['deepseek/deepseek-chat', 'deepseek/deepseek-v3.2'],
@@ -23,7 +25,13 @@ export function openRouterCatalog(rows) {
     const { input_modalities: inputs, output_modalities: outputs } = row.architecture ?? {};
     if (!Array.isArray(inputs) || !inputs.includes('text') || !Array.isArray(outputs) || !outputs.includes('text')) continue;
     const name = typeof row.name === 'string' ? row.name.replace(/\s+/g, ' ').trim().slice(0, 120) || id : id;
-    models.set(id, { id, name, input: perMillion(row.pricing?.prompt), output: perMillion(row.pricing?.completion) });
+    // https://openrouter.ai/docs/guides/best-practices/reasoning-tokens
+    const reasoning = row.reasoning;
+    const levels = reasoning?.supported_efforts === null ? ['none', 'minimal', 'low', 'medium', 'high', 'xhigh']
+      : orderedEfforts(reasoning?.supported_efforts);
+    const efforts = levels.filter(level => level !== 'none' || !reasoning?.mandatory);
+    models.set(id, { id, name, input: perMillion(row.pricing?.prompt), output: perMillion(row.pricing?.completion),
+      ...(efforts.length && { efforts }) });
   }
   return {
     recommended: recommended.flatMap(group => group.find(id => models.has(id)) ?? []),

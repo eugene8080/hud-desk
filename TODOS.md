@@ -8,6 +8,12 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
+- [ ] **Change a chat's engine; Ask AI without the calendar** (2026-12-05). On G2, open an AI chat, long-press
+  **Engine**, select a different model and send a follow-up. Check the **Now** line, both answers' engine/model
+  labels, and the new model in the list. Check Antigravity's grouped model and separate Effort picker in phone
+  Settings and on G2. With **New chats** on, confirm a fresh Reader **Ask AI…** chat starts
+  with Calendar off, and a fresh standalone chat starts with it on. Open until Eugene's G2 check.
+
 - [x] **Bridge restart with two logon sessions (2026-12-05).** Problem: `npm run bridge:restart` for
   bridge 1.0.191 stopped the bridge and started the **HUD Desk Bridge** task (LastTaskResult 0), but with
   two logon sessions (one `Down`, one Active remote) the Interactive launch went to the Down session;

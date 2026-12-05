@@ -101,7 +101,8 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/ai-calend
 const aiExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/ai-chat.ts', import.meta.url), 'utf8'),
   { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
-{ exports: aiExports, require: name => name === './ai-calendar' ? aiCalendarExports : name === './coding-read' ? codingReadExports : i18nExports });
+{ exports: aiExports, require: name => ({ './ai-calendar': aiCalendarExports, './coding-read': codingReadExports,
+  './session-list': listExports, './i18n': i18nExports })[name] });
 const listFindExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/list-find.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
   { exports: listFindExports, require: name => ({ './text-match.mjs': textMatch })[name] });
@@ -1206,8 +1207,8 @@ function fakeAi(chats = []) {
   const calls = [];
   const engines = [
     { id: 'cursor', model: 'auto', available: false },
-    { id: 'claude', model: 'sonnet', available: true },
-    { id: 'local', model: 'fixture:32k', available: true },
+    { id: 'claude', model: 'sonnet', models: ['sonnet', 'opus'], available: true },
+    { id: 'local', model: 'fixture:32k', models: ['fixture:32k'], available: true },
   ];
   const snapshot = id => {
     const record = chats.find(chat => chat.id === id);
@@ -1221,11 +1222,17 @@ function fakeAi(chats = []) {
       return { items: rows.slice(page * 8, page * 8 + 8), total: rows.length, hasMore: rows.length > (page + 1) * 8 };
     },
     engines: async () => ({ engines }),
-    create: async (engine, item, title) => {
+    create: async (engine, item, title, model) => {
       calls.push(['create', engine, item?.kind ?? null]);
-      const chat = chatRecord({ id: 'new', engine, item, title: title ?? '', model: engines.find(row => row.id === engine).model });
+      const chat = chatRecord({ id: 'new', engine, item, title: title ?? '', model: model ?? engines.find(row => row.id === engine).model });
       chats.unshift(chat);
       return snapshot(chat.id);
+    },
+    chatEngine: async (id, choice) => {
+      calls.push(['engine', id, choice.engine, choice.model, ...(choice.effort ? [choice.effort] : [])]);
+      const chat = chats.find(row => row.id === id);
+      Object.assign(chat, choice, { engineChanges: [{ after: chat.history.length, ...choice }] });
+      return snapshot(id);
     },
     detail: async id => snapshot(id),
     delete: async id => { calls.push(['delete', id]); chats.splice(chats.findIndex(chat => chat.id === id), 1); return { ok: true }; },
@@ -1238,6 +1245,33 @@ function chatRecord(extra) {
     item: { kind: 'email', account: 'work', id: 'page0-0' }, updatedAt: new Date(2026, 10, 30, 14, 20).valueOf(),
     history: [], working: false, elapsedSeconds: null, ...extra };
 }
+
+test('AI Chat Engine menu marks the current choice and opens the switch note after selection', async () => {
+  const fake = fakeAi([chatRecord({ history: [
+    { role: 'user', content: 'Earlier question' },
+    { role: 'assistant', content: 'Earlier answer', engine: 'claude', model: 'sonnet' },
+  ] })]);
+  fake.engines[1].efforts = { opus: ['high'] };
+  const h = await moduleHarness({ capabilities: { ...aiCaps, aiChatEngine: true }, storage: { module: 'ai' }, ai: fake.api });
+  await h.pickRow(2);
+  assert.match(container(h, 'body').content, /Earlier answer\nClaude · sonnet/);
+  assert.ok(h.pages.at(-1).menuObject.menuItems.some(action => action.itemName === 'Engine: Claude sonnet'));
+  await h.menu(1132);
+  assert.match(container(h, 'body').content, /> \* Claude/);
+  await h.tap();
+  assert.match(container(h, 'body').content, /> \* sonnet/);
+  await h.scroll('down'); await h.tap();
+  assert.match(container(h, 'body').content, /> Default\n.*High/);
+  await h.scroll('down'); await h.tap();
+  assert.deepEqual(fake.calls.find(([verb]) => verb === 'engine'), ['engine', 'old', 'claude', 'opus', 'high']);
+  assert.match(container(h, 'body').content, /Now: Claude opus · High/);
+  await h.scroll('up');
+  assert.match(container(h, 'body').content, /Earlier answer\nClaude · sonnet/);
+  await h.back();
+  assert.match(container(h, 'menu-right').content, /\[Claude · opus · High\]/);
+  await h.pickRow(1); await h.tap(); await h.tap();
+  assert.equal(fake.chats[0].model, 'fixture:32k');
+});
 const aiCaps = { voice: true, modules: ['ai', 'reader', 'chat', 'email', 'coding'], ai: ['local', 'claude'] };
 
 // Coding's marks on AI Chat rows (Eugene, 2026-12-02: "maybe AI chat should have the unread message indicator as
