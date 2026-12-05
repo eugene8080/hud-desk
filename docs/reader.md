@@ -388,7 +388,7 @@ ways in, with the bookmark's add-only key (`bridge/share-app.mjs`, `bridge/share
      https), and the note says what came of it: *Added to HUD Desk*, *Only the start came through (paywall)* or
      *Your PC could not get the article: <reason>*, each with *Open the link, then click the HUD Desk toolbar
      button (or Alt+Shift+H) to send the page you can see.*, or *Link sent ... fetching it now* (pending).
-     Extension version 1.0.5 (Reload it in chrome://extensions after the update). Chrome 120 or newer.
+     Extension version 1.0.6 (Reload it in chrome://extensions after the update). Chrome 120 or newer.
   - Permissions: `activeTab` (Chrome grants the current tab on the button, a menu click or the
     shortcut), `scripting` (the page copy and the note), `contextMenus`, `storage`, `alarms` (polling) and
     `declarativeNetRequest` (blocks other top-level requests in the job's own tab).
@@ -447,9 +447,41 @@ ways in, with the bookmark's add-only key (`bridge/share-app.mjs`, `bridge/share
 
 One inactive tab at a time loads the HTTPS page using that Chrome profile. The extension restricts the tab's
 top-level requests to HTTPS GETs on allowed domains, including redirects, and checks the current page again
-when it captures. It waits for the load to complete and another 1.2 seconds, uses the toolbar button's DOM
-cleaning, and closes the tab. The extension allows up to 23 seconds for capture and upload, within the job's
-remaining time. The extension checks the job's hostname against its Chrome grants before claiming it.
+when it captures. It uses the toolbar button's DOM cleaning and closes the tab. The extension allows up to
+23 seconds for capture and upload, within the job's remaining time. The extension checks the job's hostname
+against its Chrome grants before claiming it.
+
+When the extension copies the page (the readiness rule; extension 1.0.5, with the paywall wait from 1.0.6):
+
+1. 1.2 seconds after the navigation starts, the extension reads the page every 0.25 seconds. Chrome can still be
+   loading images and other resources at that time.
+2. Each reading first runs `pageAccess` (`extension/lib/page-access.js`) in the page. This is the same
+   function that the bridge's `teaserOf` uses for its 'part missing' rule. It reads the page's schema.org
+   markup: JSON-LD with one item, an array of items or an `@graph`, and microdata. A *declared paywall* has
+   `isAccessibleForFree` false and a `hasPart` with a `cssSelector`. When the elements that the selector names
+   hold fewer than 500 characters of text, the paywalled part is *missing*. While the document is still being
+   parsed, the extension does not copy.
+3. A page without a declared paywall, or whose declared part already holds its text, is copied when the
+   document is parsed and the article's paragraphs hold at least 100 characters. There is no added wait.
+4. When the declared part is missing, the extension holds the copy and reads again every 0.25 seconds. On a
+   subscriber's page, the site's script fills that part after its subscription check. Extension 1.0.5 sometimes
+   copied before the fill (2026-12-05, verified: the same articles sent by hand from that profile came in full).
+   The hold ends at the first of:
+   - the part holds its text: the extension copies at once (`appeared`);
+   - Chrome reports the tab *complete* and the part has not changed for 4 seconds: the extension copies what is
+     there (`quiet`). A profile that is not signed in then gives the job back after about 4 seconds of a loaded
+     page, and the bridge offers the job to another profile;
+   - 3 seconds before the 23-second budget (or the job's remaining time) ends: the extension copies what is there
+     (`budget`).
+   Why 4 seconds: extension 1.0.4 copied 1.2 seconds after *complete* and got the full text, so the fill
+   usually lands within about a second of the load. Chrome runs a background tab's timers at most once a second,
+   so each timer step in the site's script can take a second longer.
+5. The page result carries `paywall` (`present`, `appeared`, `quiet` or `budget`) and `paywallWaitMs` when the
+   page declared a paywall. The bridge adds them to its `browser job ... teaser` and `engine=browser ready` log
+   lines as `paywall=<outcome> wait=<ms>ms`. Every `browser job` line and a Chrome job's `ready` line also show
+   `profile=<6 hex>`: the first 6 characters of the random profile ID that the extension generated. The log thus
+   shows which profile produced which result. It shows no URL. An older extension sends neither field, and the
+   bridge accepts its pages.
 A teaser, a recognized sign-in or challenge, or a missing grant discovered after the claim releases the job
 for another profile. A full capture finishes it. At expiry the bridge tries the usual fetch and Wayback.
 If those yield no full article, the longest available teaser is saved with the Paywall mark.

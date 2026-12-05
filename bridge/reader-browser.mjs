@@ -57,6 +57,9 @@ export function createBrowserJobs({ sites, now, freshnessMs = 180_000, deadlineM
       if (!canClaim(job, profileId)) return null;
       job.attempted.add(profileId);
       job.claim = nonce();
+      // The claiming profile's anonymous tag for the log (2026-12-05): the first 6 of the 32 random hex characters the
+      // extension generated for that Chrome profile. Enough to tell a few profiles apart; it names no person or site.
+      job.profile = profileId.slice(0, 6);
       return { id, claim: job.claim, url: job.url, remainingMs: job.deadline - now() };
     },
     retry(job, teaser) {

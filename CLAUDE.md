@@ -87,7 +87,13 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 Work log: docs/worklog.md. Before you start, read its top entries. Record new work there (newest first, dated UTC,
 facts) and update this section in the same commit.
 
-Updated 2026-12-04 UTC from the newest worklog entries:
+Updated 2026-12-05 UTC from the newest worklog entries:
+- Chrome fetch waits for paywalled text (worker paywall-wait, Claude, branch eugene8080/paywall-wait, not yet
+  merged). Extension 1.0.6 runs the bridge's schema.org reading (extension/lib/page-access.js) in the fetch tab. It
+  holds the copy while a declared paywalled part is missing: until the part fills, or 4 s of a complete tab, or 3 s
+  before the budget ends. The bridge logs `profile=` and `paywall=`. Cause verified 2026-12-05: 1.0.5 copied a
+  subscriber's page before the site filled the part. bridge/ changed (BRIDGE_VERSION at release). Waits on merge,
+  beta and Eugene's live share (TODOS.md).
 - Desktop Chrome extension 1.0.5 (worker capture-ready, Codex): background jobs can copy interactive
   articles while Chrome is still loading, or wait through another navigation within the same deadline.
   The bridge logs the new failure details and uses the article headline for fetched and submitted pages,
