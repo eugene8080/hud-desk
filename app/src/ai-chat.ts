@@ -1,7 +1,7 @@
-import type { AiDetail, AiEngine, AiEngineId, AiQuota, AiSummary } from './api';
+import type { AiDetail, AiEngine, AiEngineChoice, AiEngineId, AiQuota, AiSummary } from './api';
 import { readMarker } from './coding-read';
 import { intlLocale, t, type Key } from './i18n';
-import type { SessionColumns } from './session-list';
+import { originAgentLabel, type SessionColumns } from './session-list';
 import { calendarMark, eventRefusedLine, eventTranscriptLine } from './ai-calendar';
 
 const names = { local: 'Ollama', claude: 'Claude', codex: 'Codex', cursor: 'Cursor', antigravity: 'Antigravity',
@@ -18,12 +18,15 @@ export function aiMarker(chat: Pick<AiSummary, 'id' | 'working' | 'unread'>): st
   if (typeof chat.working !== 'boolean' && typeof chat.unread !== 'boolean') return '';
   return readMarker({ handle: chat.id, state: chat.working ? 'busy' : 'idle', unread: chat.unread === true }, {});
 }
-export const aiColumns = (chat: AiSummary): SessionColumns => ({
+export const aiColumns = (chat: AiSummary, showModel = false): SessionColumns => ({
   marker: aiMarker(chat), ...(chat.working === true && { busy: true }),
-  title: aiTitle(chat), right: `[${aiEngineName(chat.engine)}|${aiTime(chat.updatedAt)}]`,
+  title: aiTitle(chat), right: showModel && chat.model ? originAgentLabel(aiEngineName(chat.engine), chat.model)
+    : `[${aiEngineName(chat.engine)}|${aiTime(chat.updatedAt)}]`,
 });
 export const aiContinue = (chat: AiSummary) => t('aiContinue', aiEngineName(chat.engine), aiTime(chat.updatedAt));
-export const aiStatusModel = (chat: AiSummary) => [aiEngineName(chat.engine), chat.model].filter(Boolean).join(' ');
+export const aiStatusModel = (chat: AiEngineChoice) => [aiEngineName(chat.engine), chat.model].filter(Boolean).join(' ');
+export const aiEngineModelLabel = (chat: AiEngineChoice) => [aiEngineName(chat.engine), chat.model].filter(Boolean).join(' · ');
+export const aiModels = (engine: AiEngine) => [...new Set([engine.model, ...engine.models].filter(Boolean))];
 export function aiEngineRows(engines: AiEngine[]) {
   const available = engines.filter(engine => engine.available);
   const order = Object.keys(names);
@@ -88,25 +91,39 @@ function aiDocumentProgress(chat: AiDetail) {
 export function aiTranscript(chat: AiDetail) {
   let text = '';
   let openingOffset: number | undefined;
-  for (const { role, content, notice, webFallbackReason, calendar, event, eventError, documentMode } of chat.history) {
+  const changes = chat.engineChanges ?? [];
+  let changeIndex = 0;
+  const addChanges = (after: number) => {
+    while (changes[changeIndex]?.after === after) {
+      if (text) text += '\n\n';
+      openingOffset = text.length;
+      text += t('aiEngineNow', aiStatusModel(changes[changeIndex++]));
+    }
+  };
+  for (const [index, { role, content, engine, model, notice, webFallbackReason, calendar, event, eventError, documentMode, autoModel }] of chat.history.entries()) {
+    addChanges(index);
     if (text) text += '\n\n';
     // Use the stored role so Markdown quotes inside a question or answer never become reply anchors.
     if (role === 'assistant') openingOffset = text.length;
     let note = '';
+    const answerEngine = engine ?? chat.engine;
     if (role === 'assistant' && notice === 'web quota fallback') {
-      note = (chat.engine === 'local'
+      note += (answerEngine === 'local'
         ? t(webFallbackReason === 'out of credits' ? 'aiOllamaNoWebCredits' : 'aiOllamaNoWeb')
-        : t('aiNoWebQuota', aiEngineName(chat.engine))) + '\n';
+        : t('aiNoWebQuota', aiEngineName(answerEngine))) + '\n';
     }
     if (role === 'assistant' && documentMode) {
-      note = t(documentMode === 'relevant' ? 'aiDocumentRelevant' : 'aiDocumentWhole') + '\n' + note;
+      const mode = t(documentMode === 'relevant' ? 'aiDocumentRelevant' : 'aiDocumentWhole');
+      note = (autoModel ? t('aiDocumentAuto', mode, aiEngineName(answerEngine)) : mode) + '\n' + note;
     }
     // Calendar (2026-12-02): a question that carried the calendar starts with '[Calendar]'; an answer that proposed
     // an event ends with the event and what became of it (or why the bridge refused it).
     const mark = role === 'user' && calendar ? calendarMark() + ' ' : '';
     const tail = role !== 'assistant' ? '' : event ? eventTranscriptLine(event) : eventError ? eventRefusedLine(eventError) : '';
-    text += `${role === 'user' ? '/' : '>'} ${mark}${note}${[content, tail].filter(Boolean).join('\n')}`;
+    const byline = role === 'assistant' && engine ? aiEngineModelLabel({ engine, model: model ?? '' }) : '';
+    text += `${role === 'user' ? '/' : '>'} ${mark}${note}${[content, tail, byline].filter(Boolean).join('\n')}`;
   }
+  addChanges(chat.history.length);
   if (chat.pending) {
     const progress = aiDocumentProgress(chat);
     text += (text ? '\n\n' : '') + '/ ' + (chat.pendingCalendar ? calendarMark() + ' ' : '') +

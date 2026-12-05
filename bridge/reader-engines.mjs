@@ -107,7 +107,7 @@ function killTree(child) {
 
 // Runs one command to its end. Resolves with stdout (kept only when wanted); rejects with
 // EngineError: 'timed out', 'did not start' or 'exited with an error'.
-export function runProcess({ file, args }, { cwd, input = '', timeoutMs, keepStdout = false, env = process.env, name, failureCode }) {
+export function runProcess({ file, args }, { cwd, input = '', timeoutMs, keepStdout = false, env = process.env, name, failureCode, onStderr }) {
   return new Promise((resolve, reject) => {
     let child;
     try {
@@ -154,7 +154,10 @@ export function runProcess({ file, args }, { cwd, input = '', timeoutMs, keepStd
       chunks.push(chunk);
     });
     // AI Chat classifies failures in memory. Provider output, which can quote the source, never leaves the runner as an error.
-    child.stderr.on('data', chunk => retain('stderr', chunk));
+    child.stderr.on('data', chunk => {
+      retain('stderr', chunk);
+      onStderr?.(chunk);
+    });
     child.stdin.on('error', () => {});
     child.once('error', () => finish(new EngineError(`${name} did not start`)));
     child.once('close', code => timedOut ? finish(new EngineError(`${name} timed out`))

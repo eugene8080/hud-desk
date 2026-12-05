@@ -258,6 +258,34 @@ function antigravityFailure(result, stderr = '') {
   return { reason, text };
 }
 
+function reportedModel(value) {
+  // Only accept a short model name or ID from CLI metadata. Auto is a routing preset.
+  return typeof value === 'string' && /^[a-z0-9][a-z0-9 ./:_+(),-]{0,99}$/i.test(value) &&
+    !/^auto\b/i.test(value) ? value.trim() : undefined;
+}
+
+function codexReportedModel(stderr) {
+  // codex-rs/exec/src/event_processor_with_human_output.rs prints SessionConfigured's model
+  // alongside the workdir and provider, before writing the user's prompt.
+  const preamble = stderr.split(/^user\r?$/m, 1)[0];
+  const header = /^OpenAI Codex[^\r\n]*\r?\n[ \t-]+\r?\nworkdir: [^\r\n]*\r?\nmodel: ([^\r\n]+)\r?\nprovider:/m.exec(preamble);
+  return reportedModel(header?.[1]);
+}
+
+function cursorStreamAnswer(stdout) {
+  let model, result;
+  // Cursor Agent's stream-json system/init event carries model: displayName, as emitted by its CLI bundle.
+  // The terminal result carries the reply. A model label like "Auto Balance" leaves the choice as auto.
+  for (const line of stdout.split(/\r?\n/)) {
+    let event;
+    try { event = JSON.parse(line); } catch { continue; }
+    if (event?.type === 'system' && event.subtype === 'init') model = reportedModel(event.model);
+    if (event?.type === 'result') result = event;
+  }
+  if (result?.is_error || result?.subtype?.startsWith('error')) throw new AiError(cliFailure({ stderr: result.result }), 502);
+  return { content: result?.result, model: reportedModel(result?.model) ?? model };
+}
+
 const CLAUDE_WEB = 'WebSearch,WebFetch';
 export const claudeChatArgs = (model, web = true) => ['-p', '--safe-mode', '--tools', web ? CLAUDE_WEB : '',
   ...(web ? ['--allowedTools', CLAUDE_WEB] : []), '--permission-mode', 'dontAsk', '--strict-mcp-config',
@@ -273,7 +301,7 @@ export function codexChatArgs(root, outputFile, model, web = true) {
   return args;
 }
 export const cursorChatArgs = (root, model, prompt, platform = process.platform) => [
-  '-p', '--output-format', 'text', '--mode', 'ask',
+  '-p', '--output-format', model === 'auto' ? 'stream-json' : 'text', '--mode', 'ask',
   // Windows Cursor refuses sandbox startup. Ask mode still uses the private web-only allowlist.
   '--sandbox', platform === 'win32' ? 'disabled' : 'enabled', '--workspace', root, '--trust', '--model', model, '--', prompt,
 ];
@@ -545,6 +573,9 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
     }
     if (id === 'cursor') return ['auto', ...cursorCatalog.filter(model => model !== 'auto')];
     if (id === 'gemini') return [...(cachedGeminiModels(key)?.keys() ?? [])];
+    if (id === 'openrouter' && routerCatalog && routerCatalogNow() < routerCatalog.expires) {
+      return routerCatalog.value.models.map(model => model.id);
+    }
     return [];
   }
   async function engines(settings, keys) {
@@ -598,14 +629,24 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
         env = { ...env, CURSOR_CONFIG_DIR: config, CURSOR_DATA_DIR: config, NODE_USE_ENV_PROXY: '1' };
         args = prompt === null ? ['--list-models'] : cursorChatArgs(root, model, prompt);
       }
+      let stderr = '';
       const answer = await run({ file: found.file, args: [...(found.args ?? []), ...args] },
         { cwd: root, input: id === 'cursor' ? '' : prompt, timeoutMs: prompt === null ? 30_000 : AGENT_TIMEOUT_MS,
+          ...(id === 'codex' && model === 'auto' && { onStderr: chunk => {
+            if (stderr.length < 8192) stderr = (stderr + chunk.toString('utf8')).slice(0, 8192);
+          } }),
           keepStdout: !output, name: ENGINE_NAMES[id], env, failureCode: id === 'cursor' ? diagnostics => {
             const line = cursorStderrDiagnostic(diagnostics.firstStderr);
             if (line) log(`[ai] cursor failed: ${line}`);
             return cliFailure(diagnostics);
           } : cliFailure });
-      return output ? readFile(output, 'utf8') : answer;
+      if (output) {
+        const content = await readFile(output, 'utf8');
+        const actual = model === 'auto' && codexReportedModel(stderr);
+        return actual ? { content, model: actual } : content;
+      }
+      if (id === 'cursor' && model === 'auto' && prompt !== null) return cursorStreamAnswer(answer);
+      return answer;
     });
   };
 
@@ -638,7 +679,10 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
       if (listing) return antigravityModels(stdout);
       const result = antigravityResult(stdout);
       if (result?.status !== 'SUCCESS') throw new AiError(fail(result), 502);
-      return result.response;
+      // Antigravity's headless docs show a result envelope with no model field. Use model metadata
+      // if a CLI version emits it in that envelope, and keep auto when the field is missing.
+      const actual = model === 'auto' && reportedModel(result.model);
+      return actual ? { content: result.response, model: actual } : result.response;
     }).catch(error => {
       if (!listing && error.code === 'authentication failed') agyCatalog = undefined;
       throw error;
@@ -851,8 +895,9 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
     const checkedAnswer = async web => {
       try {
         const result = await turn(web);
-        if (typeof result !== 'string' || !result.trim()) throw new AiError('engine gave no answer', 502);
-        return result.trim();
+        const content = typeof result === 'string' ? result : result?.content;
+        if (typeof content !== 'string' || !content.trim()) throw new AiError('engine gave no answer', 502);
+        return result?.model ? { content: content.trim(), model: result.model } : content.trim();
       } catch (error) {
         if (error instanceof AiError) throw error;
         const reason = / timed out$/.test(error?.code) ? 'engine timed out'
@@ -868,9 +913,9 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
         const quota = quotaLog(error.quota, id);
         log(`[ai] ${id} with web failed: ${safeAiFailure(error)}${quota ? ': ' + quota : ''}. Retrying without web`);
         try {
-          const content = await checkedAnswer(false);
+          const answer = await checkedAnswer(false);
           log(`[ai] ${id} without web succeeded`);
-          return { content, notice: 'web quota fallback',
+          return { ...(typeof answer === 'string' ? { content: answer } : answer), notice: 'web quota fallback',
             ...(id === 'local' && error.code === 'out of credits' && { webFallbackReason: 'out of credits' }) };
         } catch (retryError) {
           log(`[ai] ${id} without web failed: ${safeAiFailure(retryError)}`);

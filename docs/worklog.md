@@ -16,6 +16,22 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC worker ai-switch-engine (Codex, task_aebe2e3de9b1): added **Engine** to the G2 AI chat
+long-press menu, shared the engine/model picker with **New chat**, and made the engine/model label in the
+phone's **Recent chats** open its picker. The bridge checks the current catalog, rejects changes during a turn
+and saves the switch with a **Now** line at its place in the history. The next turn uses the new model's budget
+with the existing conversation and source. Each answer carries an engine/model byline. Auto uses model metadata
+from Codex's startup header, Cursor's stream, or Antigravity's result when supplied. Antigravity's documented
+result can omit the selected model, in which case the byline says `auto`. Auto long-document answers identify
+the engine's model choice in the opening line. Fresh **Ask AI…** chats from Reader, Email and Messaging start
+with Calendar off. Standalone chats use the phone setting. Added localized labels for all nine languages.
+Checks with `HTTPS_PROXY` unset: TypeScript and app build passed. Targeted tests passed (473 total, 472 pass,
+1 skip). A full run passed (1,160 total, 1,157 pass, 3 skips). The final run had 1,156 pass, 3 skips and
+one failure, an `EPERM` removing the temporary directory in the PowerShell 5.1 pipe test in
+`tests/bridge-restart-fallback.test.mjs`. That test passes alone. Tests use synthetic records, provider
+responses and SDK events. No live AI or Calendar requests, personal state changes, release or bridge
+restart. Bridge/ changed. Open until Eugene's G2 check (TODOS.md).
+
 2026-12-05 UTC beta 1.0.193: worker restart-session merged (e0d2c7a, ab935c9, ddcdff1; fad72e8, 02811d7, 570afd9, Cursor). Live:
 a piped `npm run bridge:restart` with sessions 1 'Down' and 3 'Active' returned exit 0 after 82 s, 'Started via: this
 session (...)', /healthz 200 after 1.5 s; tailnet bridgeVersion 1.0.192. The app part (glasses 'Cannot reach your PC' for

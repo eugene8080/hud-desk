@@ -16,9 +16,9 @@ import { createReaderFolder, FOLDER_ISSUES } from './reader-folder';
 import { copyPicture, copyText, openShareSheet, shareDiagLine, shareDocument, shareDocumentText, shareSupport, SHARE_FOOTER_KEY, SITE_URL, type ShareResult } from './share';
 import { chatShareMessage } from './chat-share';
 import { sendToChatView } from './phone-chat';
-import { aiMarker, aiEngineName, aiError } from './ai-chat';
+import { aiMarker, aiEngineName, aiEngineRows, aiError, aiModels, aiEngineModelLabel } from './ai-chat';
 import { createPhoneCalendar } from './phone-calendar';
-import type { AiCatalog, AiCatalogModel, AiEngine, AiEngineId, AiEvent, AiSettings, AiSummary, ChatItem, ChatPage, MailAccount, ReaderExported, ReaderExportFolder, ReaderExportSettings, ReaderShareSource } from './api';
+import type { AiCatalog, AiCatalogModel, AiEngine, AiEngineChoice, AiEngineId, AiEvent, AiSettings, AiSummary, ChatItem, ChatPage, MailAccount, ReaderExported, ReaderExportFolder, ReaderExportSettings, ReaderShareSource } from './api';
 import { syncPickRows, watchPickRows } from './pick-rows';
 import { bindSwipeDelete, swipeDeletes, type DeleteList } from './swipe-delete';
 
@@ -52,6 +52,8 @@ export type PhoneDeps = {
   mailAccounts(): Promise<MailAccount[]>;
   // Home > AI Chat > Recent chats: the newest chats, one opened on the glasses, one deleted (2026-12-01).
   aiChats(): Promise<AiSummary[]>;
+  aiChatEngineOffered(): boolean;
+  changeAiChatEngine(id: string, choice: AiEngineChoice): Promise<AiSummary>;
   openAiChat(id: string): Promise<void>;
   deleteAiChat(id: string): Promise<void>;
   swipeDeleteChanged(list: DeleteList, preview?: boolean): void;
@@ -1500,13 +1502,91 @@ export function createPhone(deps: PhoneDeps) {
       const mark = el('span', 'glist-m', working ? '' : marker);
       if (working) mark.append(el('span', 'dot ok'));
       mark.setAttribute('aria-hidden', 'true');
-      row.setAttribute('aria-label', [title, aiEngineName(chat.engine), working ? tr('aiThinking') : marker === '/' ? tr('listUnread') : '']
+      const switchable = deps.aiChatEngineOffered?.();
+      const engine = switchable ? aiEngineModelLabel(chat) : aiEngineName(chat.engine);
+      row.setAttribute('aria-label', [title, engine, working ? tr('aiThinking') : marker === '/' ? tr('listUnread') : '']
         .filter(Boolean).join(' · '));
-      row.append(...(marker || working ? [mark] : []), el('span', 'row-l', title), el('span', 'row-v', aiEngineName(chat.engine)), chevron());
+      row.append(...(marker || working ? [mark] : []), el('span', 'row-l', title));
+      if (!switchable) row.append(el('span', 'row-v', engine));
+      row.append(chevron());
       row.addEventListener('click', () => { void deps.openAiChat(chat.id); });
       item.append(row);
+      if (switchable) {
+        item.classList.add('ai-chat-switchable');
+        const change = el('button', 'sec ai-chat-engine', engine);
+        change.type = 'button';
+        change.setAttribute('aria-label', tr('aiEngineMenu', engine));
+        change.disabled = working;
+        change.addEventListener('click', () => { void pickChatEngine(chat); });
+        item.append(change);
+      }
       return swipeRow(item, 'ai', chat.id, title, () => deps.deleteAiChat(chat.id));
     }));
+  }
+
+  async function pickChatEngine(chat: AiSummary) {
+    const connection = aiConnection;
+    const sheet = el('dialog', 'folder-sheet');
+    const title = el('h4', '', tr('aiEngineMenu', aiEngineModelLabel(chat)));
+    sheet.setAttribute('aria-label', title.textContent!);
+    const status = el('p', 'note', tr('refreshing'));
+    status.setAttribute('role', 'status');
+    const buttons = el('div', 'btns');
+    const save = el('button', '', tr('done'));
+    const cancel = el('button', 'sec', tr('cancel'));
+    save.hidden = true;
+    cancel.addEventListener('click', () => sheet.close());
+    buttons.append(save, cancel);
+    sheet.append(title, status, buttons);
+    sheet.addEventListener('close', () => sheet.remove());
+    document.body.append(sheet);
+    sheet.showModal();
+    try {
+      const [{ engines }, current] = await Promise.all([api.ai.engines(), api.ai.detail(chat.id)]);
+      if (!sheet.open) return;
+      if (connection !== aiConnection) { sheet.close(); return; }
+      title.textContent = tr('aiEngineMenu', aiEngineModelLabel(current));
+      sheet.setAttribute('aria-label', title.textContent);
+      if (current.working) throw new Error('already thinking');
+      const rows = aiEngineRows(engines).filter(engine => aiModels(engine).length);
+      if (!rows.length) { status.textContent = tr('aiNoEngines'); return; }
+      const select = (label: Key) => {
+        const control = el('select');
+        control.setAttribute('aria-label', tr(label));
+        return control;
+      };
+      const option = (id: string, text: string) => {
+        const item = el('option', '', text);
+        item.value = id;
+        return item;
+      };
+      const engine = select('aiEngine');
+      const model = select('aiModel');
+      engine.replaceChildren(...rows.map(row => option(row.id, aiEngineName(row.id))));
+      engine.value = rows.some(row => row.id === current.engine) ? current.engine : rows[0].id;
+      const fillModels = () => {
+        const row = rows.find(row => row.id === engine.value)!;
+        const models = aiModels(row);
+        model.replaceChildren(...models.map(id => option(id, id)));
+        model.value = row.id === current.engine && models.includes(current.model) ? current.model : models[0];
+      };
+      fillModels();
+      engine.addEventListener('change', fillModels);
+      sheet.insertBefore(engine, status);
+      sheet.insertBefore(model, status);
+      status.textContent = '';
+      save.hidden = false;
+      save.addEventListener('click', async () => {
+        if (connection !== aiConnection) { sheet.close(); return; }
+        if (save.disabled) return;
+        save.disabled = engine.disabled = model.disabled = true;
+        try {
+          await deps.changeAiChatEngine(chat.id, { engine: engine.value as AiEngineId, model: model.value });
+          if (sheet.open) sheet.close();
+        } catch (error) { status.textContent = aiError((error as Error).message); }
+        finally { save.disabled = engine.disabled = model.disabled = false; }
+      });
+    } catch (error) { status.textContent = aiError((error as Error).message); }
   }
 
   function renderUndo() {

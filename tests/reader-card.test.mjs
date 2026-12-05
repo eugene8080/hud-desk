@@ -76,6 +76,10 @@ function card({ items = [doc({ id: 'doc-handbook', title: 'Trail handbook' }), d
   document.createElement = (tag, options) => {
     const element = make(tag, options);
     if (tag === 'select') mockValue(element);
+    if (tag === 'dialog') {
+      element.showModal = () => { element.open = true; };
+      element.close = () => { element.open = false; element.dispatchEvent(new document.defaultView.Event('close')); };
+    }
     return element;
   };
   const timers = [];
@@ -1036,6 +1040,44 @@ test('Home > AI Chat lists recent chats with their engine; a tap opens one on th
   await settle();
   assert.deepEqual(opened, ['a1']);
   assert.equal(c.document.getElementById('docs-card').hidden, true);
+});
+
+test('the engine button in Recent chats lets the phone change the selected chat model', async () => {
+  const chat = { id: 'a1', title: 'Weekend plan', engine: 'claude', model: 'sonnet', item: null, updatedAt: 1 };
+  const calls = [];
+  const fakeApi = { ...listApi, ai: {
+    ...listApi.ai,
+    detail: async () => ({ ...chat, working: false }),
+    engines: async () => ({ engines: [
+      { id: 'claude', model: 'opus', models: ['sonnet', 'opus'], available: true },
+      { id: 'codex', model: 'auto', models: ['auto', 'fixture-codex'], available: true },
+    ] }),
+  } };
+  const c = card({ extra: { ...codingDeps, modules: () => ({ offered: ['coding', 'ai'], selected: 'ai' }),
+    aiChats: async () => [{ ...chat }], aiChatEngineOffered: () => true,
+    changeAiChatEngine: async (id, choice) => {
+      calls.push([id, choice.engine, choice.model]);
+      Object.assign(chat, choice);
+      c.phone.refreshAiChats();
+      return { ...chat };
+    } }, fakeApi });
+  await settle();
+  const button = () => c.document.querySelector('.ai-chat-engine');
+  assert.equal(button().textContent, 'Claude · sonnet');
+  c.click(button());
+  await settle();
+  const dialog = c.document.querySelector('dialog[aria-label="Engine: Claude · sonnet"]');
+  const [engine, model] = dialog.querySelectorAll('select');
+  assert.deepEqual([engine.value, model.value], ['claude', 'sonnet']);
+  engine.value = 'codex';
+  engine.dispatchEvent(new c.document.defaultView.Event('change'));
+  assert.deepEqual([model.value, ...[...model.options].map(option => option.value)], ['auto', 'auto', 'fixture-codex']);
+  model.value = 'fixture-codex';
+  c.click(c.button(dialog, 'Done'));
+  await settle();
+  assert.deepEqual(calls, [['a1', 'codex', 'fixture-codex']]);
+  assert.equal(dialog.isConnected, false);
+  assert.equal(button().textContent, 'Codex · fixture-codex');
 });
 
 // Coding's marks on the phone's Recent chats (Eugene, 2026-12-02: "maybe AI chat should have the unread message

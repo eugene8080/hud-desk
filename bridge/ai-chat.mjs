@@ -91,7 +91,7 @@ async function atomic(file, text) {
 }
 
 // calendar (2026-12-02, bridge/calendar.mjs): the Google Calendar module, or null. A chat carries the calendar only
-// while its own Calendar switch is on (record.calendar); new chats start with the phone's 'New chats' choice.
+// while its own Calendar switch is on (record.calendar); only standalone chats use the 'New chats' default.
 export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.now, context, provider, calendar = null,
   // Tests pass a short engineCacheMs so SWR age can be exercised without a 10 s sleep.
   engineCacheMs = 10_000, firstEnginesMs = 8_000, ...engineOptions }) {
@@ -124,7 +124,17 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
       const id = file.slice(0, -5);
       if (!file.endsWith('.json') || !chatId.test(id)) continue;
       const record = JSON.parse(await readFile(join(folder, file), 'utf8'));
-      if (record.id === id) records.set(id, record);
+      if (record.id !== id) continue;
+      // Older chats had one engine and model for all their answers. Label them on read and
+      // persist the metadata on the next normal chat write. An old auto choice stays auto.
+      if (!record.engineChanges && Array.isArray(record.history)) {
+        for (const message of record.history) {
+          if (message.role !== 'assistant' || message.engine) continue;
+          Object.assign(message, { engine: record.engine, model: record.model,
+            ...(record.model === 'auto' && message.documentMode && { autoModel: true }) });
+        }
+      }
+      records.set(id, record);
     }
     // A damaged reads.json counts every chat read (the safe side: no false unread marks).
     let reads = {};
@@ -271,7 +281,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     !(readMarks.get(record.id) >= record.repliedAt);
   const marks = record => ({ working: pending.has(record.id), unread: isUnread(record) });
   function summary(record) {
-    const { history, error, quota, size, longDocument, ...fields } = record;
+    const { history, engineChanges, error, quota, size, longDocument, ...fields } = record;
     return { ...fields, ...marks(record) };
   }
   function detail(record) {
@@ -285,15 +295,23 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
   }
   // Chat detail for the app: calendarAvailable says whether the long-press menu offers the Calendar switch.
   const detailFor = async record => ({ ...detail(record), ...(calendar && { calendarAvailable: await calendar.available() }) });
-  async function create(input) {
+  async function chatEngine(input) {
     // Fresh probe: capabilities may serve a stale "available"; generation must not pick a wrong engine.
     const engine = (await safeModels({ fresh: true })).find(row => row.id === input?.engine && row.available);
     if (!engine) throw new AiError('engine unavailable', 503);
+    if (input.model !== undefined && (!input.model || (input.model !== engine.model && !engine.models?.includes(input.model)))) {
+      throw new AiError('model unavailable', 400);
+    }
+    return { engine: engine.id, model: input.model ?? engine.model };
+  }
+  async function create(input) {
+    const choice = await chatEngine(input);
     if (input.calendar !== undefined && typeof input.calendar !== 'boolean') throw bad();
     const item = itemRef(input.item);
     const title = item ? (await context(item, singleLine(input.title))).title : '';
-    const withCalendar = Boolean(calendar && (input.calendar === undefined ? await calendar.startsOn() : input.calendar && await calendar.available()));
-    const record = { id: randomUUID(), item, title: singleLine(title), engine: engine.id, model: engine.model,
+    const withCalendar = Boolean(calendar && !item &&
+      (input.calendar === undefined ? await calendar.startsOn() : input.calendar && await calendar.available()));
+    const record = { id: randomUUID(), item, title: singleLine(title), ...choice,
       updatedAt: now(), history: [], ...(withCalendar && { calendar: true }) };
     await save(record);
     return detailFor(record);
@@ -367,7 +385,8 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
         // A proposed event leaves the answer's text and is kept, checked, beside it (status 'proposed'); the
         // glasses and the phone review it, and only POST .../event adds it.
         const checked = calendarText ? calendar.proposal(raw, calendarText) : { content: raw };
-        const reply = { role: 'assistant', content: checked.content, ...(documentMode && { documentMode }),
+        const reply = { role: 'assistant', content: checked.content, engine: record.engine, model: answer?.model ?? record.model,
+          ...(documentMode && { documentMode, ...(record.model === 'auto' && { autoModel: true }) }),
           ...(checked.event && { event: checked.event }), ...(checked.eventError && { eventError: checked.eventError }) };
         if (answer?.notice === 'web quota fallback') {
           reply.notice = answer.notice;
@@ -410,6 +429,27 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
       } finally { pending.delete(id); }
     })();
     return { sent: text };
+  }
+  async function setChatEngine(id, input) {
+    recordOf(id);
+    if (pending.has(id)) throw new AiError('already thinking', 409);
+    if (typeof input?.engine !== 'string' || typeof input?.model !== 'string' ||
+        Object.keys(input).length !== 2) throw bad();
+    const choice = await chatEngine(input);
+    const next = await serial(id, async () => {
+      const record = recordOf(id);
+      if (pending.has(id)) throw new AiError('already thinking', 409);
+      if (record.engine === choice.engine && record.model === choice.model) return record;
+      const change = { after: record.history.length, ...choice };
+      const changed = { ...record, ...choice, engineChanges: [...(record.engineChanges ?? []), change],
+        updatedAt: now(), error: undefined, quota: undefined, size: undefined,
+        // Keep the indexed source, but make future summaries with the newly selected model.
+        longDocument: record.longDocument && { ...record.longDocument, summaries: [] } };
+      await save(changed);
+      console.log(`[ai] chat=${id} engine=${JSON.stringify([record.engine, record.model])} -> ${JSON.stringify([choice.engine, choice.model])}`);
+      return changed;
+    });
+    return detailFor(next);
   }
   // POST /api/ai/chats/<id>/calendar { on }: the chat's Calendar switch (the glasses' long-press menu). It applies
   // to the next question; earlier questions keep the mark they were sent with.
@@ -563,11 +603,13 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
   function routeFor(method, path) {
     const fixed = routes[method + ' ' + path];
     if (fixed) return wrap(fixed);
-    const match = /^\/api\/ai\/chats\/([0-9a-f-]{36})(?:\/(messages|delete|read|calendar|event))?$/.exec(path);
+    const match = /^\/api\/ai\/chats\/([0-9a-f-]{36})(?:\/(messages|delete|read|calendar|engine|event))?$/.exec(path);
     if (!match) return undefined;
     const [, id, action] = match;
     if (method === 'GET' && !action) return wrap(() => detailFor(recordOf(id)));
-    if (method === 'POST' && action === 'messages') return wrap((_q, input) => send(id, input));
+    // Admit a turn after any in-flight chat write so it sees the committed engine choice.
+    if (method === 'POST' && action === 'messages') return wrap((_q, input) => serial(id, () => send(id, input)));
+    if (method === 'POST' && action === 'engine') return wrap((_q, input) => setChatEngine(id, input));
     if (method === 'POST' && action === 'calendar') return wrap((_q, input) => setChatCalendar(id, input));
     if (method === 'POST' && action === 'event') return wrap((_q, input) => eventAction(id, input));
     // Opened on the glasses (2026-12-02): { upTo? } = the repliedAt the app was shown, so a turn that finishes
@@ -591,7 +633,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
       // listUnread: the whole list's unread count after this read, for row 0's '[AI Chat {N}]'.
       return { ok: true, ...marks(record), listUnread: [...records.values()].filter(isUnread).length };
     });
-    if (method === 'POST' && action === 'delete') return wrap(async () => {
+    if (method === 'POST' && action === 'delete') return wrap(() => serial(id, async () => {
       const current = recordOf(id);
       if (pending.has(id)) throw new AiError('already thinking', 409);
       // An event being added keeps its chat until Google answers.
@@ -603,7 +645,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
       catch (error) { records.set(id, record); throw error; }
       readMarks.delete(id);
       return { ok: true };
-    });
+    }));
   }
   return { routeFor, calendar: Boolean(calendar),
     // Warm the SWR list at bridge start (and after settings) so the first capabilities call is not cold.

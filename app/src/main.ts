@@ -23,7 +23,8 @@ import {
 } from '@evenrealities/even_hub_sdk';
 import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type AiDetail, type AiEngineId, type AiEvent, type AiItem, type AiSummary, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type ReaderShareSource, type SearchPage, type Thread, type Usage, type Workspace } from './api';
 import { parseCode, parseOrigin, resolveBase, type Pairing } from './pairing';
-import { aiColumns, aiContinue, aiEngineRows, aiError, aiStatusModel, aiTitle, aiTranscript, aiTurnFailure } from './ai-chat';
+import { aiColumns, aiContinue, aiEngineRows, aiError, aiModels, aiStatusModel, aiTitle, aiTranscript, aiTurnFailure } from './ai-chat';
+import type { AiEngineChoice } from './api';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, parseLangPref, resolveLang, setLang, t as tr, type LangPref } from './i18n';
 import { guardErrorScreen } from './guard-error';
@@ -196,6 +197,7 @@ let voiceAvailable = false;
 let aiSupported = false;
 // Google Calendar in AI Chat (2026-12-02): see the AI Chat: Google Calendar section below.
 let aiCalendarOffered = false;
+let aiChatEngineOffered = false;
 type AiCalendarView = { chatId: string; on: boolean; available: boolean; event: AiEvent | null };
 let aiCalendarView: AiCalendarView | null = null;
 // Proposals whose review page has opened by itself once: it does not open again; the menu reopens it.
@@ -495,7 +497,7 @@ let chatSortBridge = false;
 let searchModules = new Set<GlassModule>();
 // The '/' picker (2026-12-03; capabilities.slashCommands): the agents whose slash commands the bridge lists.
 let slashAgentsOffered: SlashAgent[] = [];
-function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngineId[]; aiCalendar?: boolean; chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; slashCommands?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; search?: unknown } | null) {
+function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; slashCommands?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; search?: unknown } | null) {
   phone?.setBridgeUpdate(bridgeUpdateAvailable(capabilities, demoConnection));
   if (capabilities) applyAiEngines(capabilities.ai);
   // The '/' picker (2026-12-03): the agents whose commands this bridge lists; none from an older bridge.
@@ -504,6 +506,10 @@ function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngin
     .filter((id): id is GlassModule => ['coding', 'email', 'chat', 'reader', 'ai'].includes(id)));
   // Google Calendar in AI Chat (2026-12-02): the phone's Calendars card and the chat's Calendar switch.
   if (capabilities && (capabilities.aiCalendar === true) !== aiCalendarOffered) { aiCalendarOffered = capabilities.aiCalendar === true; phone?.render(); }
+  if (capabilities && (capabilities.aiChatEngine === true) !== aiChatEngineOffered) {
+    aiChatEngineOffered = capabilities.aiChatEngine === true;
+    phone?.render();
+  }
   if (capabilities) {
     // Unread first (2026-12-02): offered while the bridge sorts the chat list (capabilities.chatSort).
     // A change of order starts the Messaging list again from its first page.
@@ -1066,7 +1072,7 @@ function readerMenu(screen: TextScreen) {
     ...(modules.includes('ai') && aiSource(screen)
       ? [{ id: 1120, label: tr('aiAsk'), run: (up?: Up) => askAi(screen, up) }] : []),
     ...(screen.reader?.coding && isAiHandle(screen.reader.coding.handle)
-      ? [...aiCalendarMenu(screen), { id: 1121, label: tr('readerDelete'), run: (up?: Up) => deleteOpenAi(screen, up) }] : []),
+      ? [...aiEngineMenu(screen), ...aiCalendarMenu(screen), { id: 1121, label: tr('readerDelete'), run: (up?: Up) => deleteOpenAi(screen, up) }] : []),
   ];
 }
 
@@ -2449,7 +2455,7 @@ async function aiHome(page = positions.ai.page, selected = positions.ai.cursor, 
       const row = selectedChat();
       if (row && !phone?.swipeDeleteHides('ai', row.id)) return confirmAiDelete(row, () => { void (up ? up() : back()); }, back);
     };
-    const columns = [lead, ...rows.map(aiColumns)];
+    const columns = [lead, ...rows.map(row => aiColumns(row, aiChatEngineOffered))];
     // Row 0 (2026-12-02): '[AI Chat {1}]', the chats with a reply not yet opened (bridges after 1.0.156).
     const shown = await showModuleList('ai', page, selected, {
       items: columns.map(compactRow), columns, stride, unread: result.unread,
@@ -2516,7 +2522,12 @@ async function askAi(screen: TextScreen, up?: Up) {
   } catch (error) { if (current === owner) await aiNotice(error, cancel); }
 }
 
-async function selectAiEngine(source: AiSource | null, back: () => void, cancel = back) {
+function selectAiEngine(source: AiSource | null, back: () => void, cancel = back) {
+  return pickAiEngine(null, cancel, choice => api.ai.create(choice.engine, source?.item ?? null, source?.title, choice.model || undefined), back);
+}
+
+async function pickAiEngine(selected: AiEngineChoice | null, cancel: Up,
+  saveChoice: (choice: AiEngineChoice) => Promise<AiDetail>, back: () => void) {
   const owner = current;
   if (!owner) return;
   try {
@@ -2524,21 +2535,74 @@ async function selectAiEngine(source: AiSource | null, back: () => void, cancel 
     if (current !== owner) return;
     const rows = aiEngineRows(engines);
     if (!rows.length) return show({ kind: 'text', title: moduleLabel('ai'), text: tr('aiNoEngines'), onBack: cancel, onClick: cancel });
-    const needsCancel = rows[0].id !== 'local';
+    const needsCancel = !!selected || rows[0].id !== 'local';
     let choosing = false;
-    const labels = [...(needsCancel ? [tr('cancel')] : []), ...rows.map(row => row.label)];
-    await showTextPicker(owner, labels, 0, i => {
-      if (needsCancel && i === 0) { cancel(); return; }
-      const engine = rows[i - Number(needsCancel)];
-      if (!engine || choosing) return;
+    const save = (choice: AiEngineChoice) => {
+      if (choosing) return;
       choosing = true;
       const picker = current;
-      void api.ai.create(engine.id, source?.item ?? null, source?.title)
+      void saveChoice(choice)
         .then(chat => { if (current === picker) return openAi(chat.id, back, chat); })
         .catch(error => { if (current === picker) return aiNotice(error, cancel); })
         .finally(() => { choosing = false; });
+    };
+    const labels = [...(needsCancel ? [tr('cancel')] : []),
+      ...rows.map(row => row.id === selected?.engine ? tr('aiEngineCurrent', row.label) : row.label)];
+    const active = rows.findIndex(row => row.id === selected?.engine);
+    const showEngines = () => showTextPicker(owner, labels, active < 0 ? 0 : active + Number(needsCancel), i => {
+      if (choosing) return;
+      if (needsCancel && i === 0) { void cancel(); return; }
+      const engine = rows[i - Number(needsCancel)];
+      if (!selected && !aiChatEngineOffered) { save({ engine: engine.id, model: engine.model }); return; }
+      const models = aiModels(engine);
+      if (!models.length) { void aiNotice(new Error('model unavailable'), showEngines); return; }
+      const activeModel = selected?.engine === engine.id ? selected.model : undefined;
+      const modelLabels = models.map(model => model === activeModel ? tr('aiEngineCurrent', model) : model);
+      void showTextPicker(owner, modelLabels, Math.max(0, models.indexOf(activeModel ?? '')),
+        index => save({ engine: engine.id, model: models[index] }), showEngines);
     }, cancel);
+    await showEngines();
   } catch (error) { if (current === owner) await aiNotice(error, cancel); }
+}
+
+async function saveAiEngine(id: string, choice: AiEngineChoice) {
+  const chat = await api.ai.chatEngine(id, choice);
+  moduleCache.delete('ai');
+  if (listFinding?.module === 'ai') listFinding.pages.clear();
+  phone?.refreshAiChats();
+  const screen = current;
+  if (screen?.kind === 'list' && screen.module === 'ai' && !modulePending) {
+    void aiHome(positions.ai.page, undefined, screen);
+  }
+  return chat;
+}
+
+function aiEngineMenu(screen: TextScreen) {
+  if (!aiChatEngineOffered) return [];
+  const id = screen.reader!.coding!.handle.slice(3);
+  const back = () => { void Promise.resolve(screen.onBack?.()); };
+  return [{
+    id: 1132, label: tr('aiEngineMenu', screen.model ?? ''),
+    run: async (up?: Up) => {
+      const owner = current;
+      const cancel = up ?? (() => show(screen));
+      try {
+        const chat = await api.ai.detail(id);
+        if (current !== owner) return;
+        if (chat.working) throw new Error('already thinking');
+        await pickAiEngine(chat, cancel, choice => saveAiEngine(id, choice), back);
+      } catch (error) { if (current === owner) await aiNotice(error, cancel); }
+    },
+  }];
+}
+
+function aiPanelModel(model: string) {
+  let label = '';
+  for (const ch of model) {
+    if (glassWidth(label + ch + '…') > 235) return label + '…';
+    label += ch;
+  }
+  return label;
 }
 
 async function openAi(id: string, back: () => void, known?: AiDetail) {
@@ -2547,13 +2611,7 @@ async function openAi(id: string, back: () => void, known?: AiDetail) {
   try {
     const chat = known ?? await api.ai.detail(id);
     if (current !== owner) return;
-    const statusModel = aiStatusModel(chat);
-    let shownModel = '';
-    for (const ch of statusModel) {
-      if (glassWidth(shownModel + ch + '…') > 235) { shownModel += '…'; break; }
-      shownModel += ch;
-    }
-    const t: Thread = { handle: 'ai:' + id, agent: 'ai', title: aiTitle(chat), model: shownModel, state: 'idle' };
+    const t: Thread = { handle: 'ai:' + id, agent: 'ai', title: aiTitle(chat), model: aiPanelModel(aiStatusModel(chat)), state: 'idle' };
     let initial: AiDetail | undefined = chat;
     const sent = { upTo: -1 };
     const load = async () => {
@@ -2562,6 +2620,7 @@ async function openAi(id: string, back: () => void, known?: AiDetail) {
       // Shown on the glasses now: the turn it shows is read (2026-12-02), on the glasses and the phone.
       markAiRead(snapshot, sent);
       noteAiCalendar(id, snapshot);
+      if (snapshot !== chat) t.model = aiPanelModel(aiStatusModel(snapshot));
       const activityState = snapshot.working ? 'working' : 'waiting';
       const transcript = aiTranscript(snapshot);
       return { ...transcript, conversationText: transcript.text, model: t.model, activityState, reportedSeconds: snapshot.elapsedSeconds,
@@ -4779,7 +4838,7 @@ async function loadFindPage(f: ListFind, page: number): Promise<FindPage | null>
     return { rows: rows(readerFirstRow, result.items.map(item => readerColumns(item, { native: listText === 'native' }))), hasMore: result.hasMore };
   }
   const result = await api.ai.chats(page, undefined, aiPageSize());
-  return { rows: rows(aiFirstRow, result.items.map(aiColumns)), hasMore: result.hasMore };
+  return { rows: rows(aiFirstRow, result.items.map(row => aiColumns(row, aiChatEngineOffered))), hasMore: result.hasMore };
 }
 
 // ---- Search the content (2026-12-02; bridge/search.mjs) ----
@@ -4842,7 +4901,7 @@ async function loadSearchPage(state: SearchState, page: number): Promise<void> {
     open: back => openChat(item, () => { void back(); }), miss: 'findOlderMessages' }));
   else if (state.module === 'reader') take(await api.search.reader(q, page, size), item => ({ columns: readerColumns(item, { native: listText === 'native' }), snippet: item.snippet ?? '',
     open: back => openDocument(item, () => { void back(); }), miss: 'findNotLoaded' }));
-  else if (state.module === 'ai') take(await api.search.ai(q, page, size), item => ({ columns: aiColumns(item), snippet: item.snippet ?? '',
+  else if (state.module === 'ai') take(await api.search.ai(q, page, size), item => ({ columns: aiColumns(item, aiChatEngineOffered), snippet: item.snippet ?? '',
     open: back => openAi(item.id, () => { void back(); }), miss: 'findNotLoaded' }));
   else if (!state.handles?.length) take({ items: [], hasMore: false, total: 0 }, () => null);
   else take(await api.search.coding(state.handles, q, page, size), item => {
@@ -5191,6 +5250,7 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
     finally { animating = false; }
   }, screen.fine ? 1000 : 200);
   let reading = false, checkingPhone = false;
+  let lastAiModel: string | undefined;
   let lastReadOnly = t.readOnly;
   const readActivity = async () => {
     const chat = ai ? await api.ai.detail(t.handle.slice(3)).catch(() => null) : null;
@@ -5244,6 +5304,16 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
     if (ai) {
       try {
         if (chat) {
+          const model = aiStatusModel(chat);
+          if (model !== lastAiModel) {
+            lastAiModel = model;
+            const label = aiPanelModel(model);
+            if (screen.model !== label) {
+              screen.model = t.model = label;
+              await inputHint();
+              if (current !== screen) return;
+            }
+          }
           const { text, openingOffset } = aiTranscript(chat);
           const newAnswer = openingOffset !== undefined && openingOffset !== screen.openingOffset;
           if (newAnswer || (!screen.reading && text !== screen.text)) {
@@ -6420,6 +6490,8 @@ async function main() {
     setPhonePref: async (key, value) => { phonePrefs.set(key, value); await prefs.set(key, value); },
     mailAccounts: () => mail?.accounts() ?? Promise.resolve([]),
     aiChats: async () => (await api.ai.chats(0)).items,
+    aiChatEngineOffered: () => aiChatEngineOffered,
+    changeAiChatEngine: saveAiEngine,
     openAiChat: id => openAiFromPhone(id),
     deleteAiChat: id => deleteAiFromPhone(id),
     swipeDeleteChanged: (list, preview) => {
