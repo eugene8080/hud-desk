@@ -38,6 +38,10 @@ function phoneModule(document, timers, fakeApi = {}, navigator = {}) {
     './ai-chat': load('ai-chat.ts', { require: name => name === './coding-read' ? load('coding-read.ts', {}) : i18n }),
     './pick-rows': load('pick-rows.ts', { document }),
   };
+  // Library folders (2026-12-05): app/src/phone-library.ts and its rows (app/src/reader-browse.ts).
+  modules['./reader-browse'] = load('reader-browse.ts', { Intl, require: name => ({ './i18n': i18n, './reader-module': modules['./reader-module'] })[name] });
+  modules['./phone-library'] = load('phone-library.ts', { document, require: name => ({ './api': api, './i18n': i18n, './reader-folder': modules['./reader-folder'],
+    './reader-browse': modules['./reader-browse'], './reader-module': modules['./reader-module'] })[name] });
   // Settings > Calendars and Add to calendar (2026-12-02): app/src/phone-calendar.ts.
   modules['./phone-calendar'] = load('phone-calendar.ts', { document, navigator, require: name => ({ './api': api, './i18n': i18n,
     './ai-calendar': load('ai-calendar.ts', { require: () => i18n }), './pick-rows': modules['./pick-rows'] })[name] });

@@ -34,7 +34,8 @@ export function registryValue(output, name) {
   return null;
 }
 
-function regQuery(key, name, env) {
+// Exported (2026-12-05) for the library folders' OneDrive detection (bridge/reader-library.mjs).
+export function regQuery(key, name, env) {
   const reg = join(env.SystemRoot || 'C:\\Windows', 'System32', 'reg.exe');
   return new Promise(resolve => execFile(reg, ['query', key, '/v', name], { windowsHide: true, timeout: 5000 },
     (error, stdout) => resolve(error ? null : registryValue(stdout, name))));
@@ -56,6 +57,8 @@ async function knownFolder(name, fallback, { platform = process.platform, env = 
 }
 
 export const documentsFolder = context => knownFolder('Personal', 'Documents', context);
+// The Desktop known folder (2026-12-05: a library folder suggestion, bridge/reader-library.mjs).
+export const desktopFolder = context => knownFolder('Desktop', 'Desktop', context);
 
 export async function defaultReaderFolder(context) {
   return join(await documentsFolder(context), FOLDER_NAME);
@@ -65,7 +68,7 @@ export async function readerFolderSuggestions(context = {}) {
   const { platform = process.platform, env = process.env, query = regQuery } = context;
   const configured = [env.OneDriveConsumer, env.OneDriveCommercial, env.OneDrive].find(path => path && isAbsolute(path));
   const [documents, desktop, oneDrive] = await Promise.all([
-    documentsFolder(context), knownFolder('Desktop', 'Desktop', context),
+    documentsFolder(context), desktopFolder(context),
     configured ?? (platform === 'win32' ? query('HKCU\\Software\\Microsoft\\OneDrive', 'UserFolder', env) : null),
   ]);
   return [...new Set([documents, oneDrive, desktop].filter(path => path && isAbsolute(path)).map(path => resolve(path, FOLDER_NAME)))];

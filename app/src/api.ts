@@ -228,7 +228,8 @@ export type ReaderConvertEngine = 'text' | 'marker' | 'claude' | 'codex';
 // source chat, mail, upload (2026-11-30): a PDF from a Chat or Email attachment, a file from the phone.
 // status waiting (2026-11-30, the 'Ask each time' setting): a PDF not converted until the user picks an
 // engine (POST /api/reader/convert). convertingWith: while a PDF converts, the engine running it.
-export type ReaderItem = { id: string; title: string; kind: ReaderKind; source: 'link' | 'text' | 'folder' | 'chat' | 'mail' | 'upload'; addedAt: number;
+// source library (2026-12-05): a file in a library folder, opened from Browse (bridge/reader-library.mjs).
+export type ReaderItem = { id: string; title: string; kind: ReaderKind; source: 'link' | 'text' | 'folder' | 'chat' | 'mail' | 'upload' | 'library'; addedAt: number;
   status: 'ready' | 'converting' | 'failed' | 'waiting'; engine: ReaderEngine | null; opened: boolean; position: number; length: number; error?: string;
   convertingWith?: ReaderConvertEngine;
   // versions (2026-11-30): documents sharing this one's source, itself included, when more than one (a
@@ -240,7 +241,11 @@ export type ReaderItem = { id: string; title: string; kind: ReaderKind; source: 
   partial?: boolean;
   // chromeRetry (2026-12-05): a link from a site on the 'Fetch through the PC's Chrome' list, saved as a preview or a
   // failure while no Chrome profile was there; the bridge asks that Chrome again when it next checks in (within 24 h).
-  chromeRetry?: boolean };
+  chromeRetry?: boolean;
+  // Library documents (2026-12-05): openedAt, when it was last opened or read (the Recent view's order); upgrading, the
+  // better engine converting it in the background while its text layer can be read; downloading, while it converts,
+  // the sync client an online-only file is downloading from ('' when not known).
+  openedAt?: number; upgrading?: ReaderConvertEngine; downloading?: string };
 // Eight items a page, newest added first; unread = documents never opened.
 export type ReaderList = { ok?: boolean; items: ReaderItem[]; hasMore: boolean; size?: number; total: number; unread: number };
 // url (2026-12-01): a web article's address (bridges before then do not send it).
@@ -273,6 +278,25 @@ export type ReaderFolder = { path: string | null; exists: boolean; watching: boo
   source: 'config' | 'phone' | 'default'; suggestions: string[] };
 export type ReaderSettings = { ok?: boolean; pdfEngine: ReaderPdfSetting; options: ReaderPdfSetting[]; cloudProxy?: ReaderCloudProxy;
   folder?: ReaderFolder; accepted?: string[]; browserSites?: string[] };
+// Library folders (2026-12-05; capabilities.readerLibrary; bridge/reader-library.mjs, docs/reader.md 'Library folders').
+// A root: its id, the name the glasses show, its full path on the PC, whether it is there now, and the sync client it
+// belongs to ('OneDrive', 'Dropbox', 'Google Drive'). A suggestion: Documents, Desktop or a sync client's folder.
+export type LibraryRoot = { id: string; label: string; path: string; available: boolean; client?: string };
+export type LibrarySuggestion = { kind: 'documents' | 'desktop' | 'cloud'; path: string; name: string; client?: string; added: boolean };
+export type LibraryRoots = { ok?: boolean; roots: LibraryRoot[]; suggestions: LibrarySuggestion[]; max: number };
+export type LibraryChange = { add: { path: string; label?: string } } | { remove: string } | { rename: { id: string; label: string } };
+// One entry of a folder: a folder, or a supported file (its kind, size, modified time, online: a sync client's online-only
+// file, doc: the document it already is).
+export type LibraryDoc = { id: string; status: ReaderItem['status']; engine: ReaderEngine | null; opened: boolean; position: number; length: number; openedAt?: number };
+export type LibraryEntry = { name: string; type: 'folder' | 'file'; modifiedAt: number; kind?: ReaderKind; size?: number; online?: boolean; doc?: LibraryDoc };
+export type LibrarySort = 'name' | 'modified';
+// path: '' at the root, else names joined with '/'; parent: null at the root. truncated: the folder has more entries
+// than the bridge lists in one request (2,000).
+export type LibraryPage = { ok?: boolean; root: { id: string; label: string }; path: string; name: string; parent: string | null; sort: LibrarySort;
+  page: number; size: number; items: LibraryEntry[]; total: number; folders: number; files: number; hasMore: boolean; truncated?: boolean };
+export type LibraryOpened = { ok: boolean; id: string; status: ReaderItem['status']; title: string; kind: ReaderKind; existing?: boolean;
+  downloading?: string; upgrading?: ReaderConvertEngine };
+export type LibraryRecent = { ok?: boolean; items: ReaderItem[]; hasMore: boolean; total: number; size?: number };
 
 // Content search (2026-12-02; bridge/search.mjs): Enter on a list's Ctrl+F query. Each result is the module's
 // normal list item plus `snippet`, one line around the match (the results list's status row shows it).
@@ -285,7 +309,7 @@ const searchQuery = (q: string, page: number, size: number, extra: Record<string
 
 export const api = {
   // search: the modules this bridge searches (capabilities.search); an older bridge omits it.
-  capabilities: () => call<{ voice: boolean; bridgeVersion?: string; modules?: string[]; search?: string[]; ai?: AiEngineId[]; aiCalendar?: boolean; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; slashCommands?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }>; widget?: boolean }>('GET', '/api/capabilities'),
+  capabilities: () => call<{ voice: boolean; bridgeVersion?: string; modules?: string[]; search?: string[]; ai?: AiEngineId[]; aiCalendar?: boolean; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; readerLibrary?: boolean; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; slashCommands?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }>; widget?: boolean }>('GET', '/api/capabilities'),
   // HUD Desk Personal (2026-12-04; capabilities.widget, app/src/widget-key.ts): the Dashboard Widget's read-only key.
   widgetKey: () => call<WidgetKeyAnswer>('GET', '/api/widget/key'),
   ai: {
@@ -317,8 +341,18 @@ export const api = {
     // 409 { error: 'converting' } while the document converts; 404 for an unknown id.
     doc: (id: string) => call<ReaderDocument>('GET', `/api/reader/doc?${new URLSearchParams({ id })}`, undefined, 20000),
     add: (input: ReaderAdd) => call<{ ok: boolean; id: string }>('POST', '/api/reader/add', input, 30000),
-    // Also marks the document opened.
-    position: (id: string, position: number) => call<{ ok: boolean }>('POST', '/api/reader/position', { id, position }, 15000),
+    // Also marks the document opened. length (2026-12-05): the length of the text the position was read in; a bridge
+    // with readerLibrary moves it in proportion when the document's text was replaced meanwhile (older ones ignore it).
+    position: (id: string, position: number, length?: number) =>
+      call<{ ok: boolean }>('POST', '/api/reader/position', { id, position, ...(length !== undefined && { length }) }, 15000),
+    // Library folders (2026-12-05; capabilities.readerLibrary). suggestions false: the roots only (the glasses).
+    library: (suggestions = true) => call<LibraryRoots>('GET', `/api/reader/library${suggestions ? '' : '?suggestions=0'}`, undefined, 20000),
+    changeLibrary: (change: LibraryChange) => call<LibraryRoots>('POST', '/api/reader/library', change, 20000),
+    browse: (root: string, path: string, page: number, sort: LibrarySort, size?: number) => call<LibraryPage>('GET',
+      `/api/reader/browse?${new URLSearchParams({ root, path, page: String(page), sort, ...(size === undefined ? {} : { size: String(size) }) })}`, undefined, 30000),
+    // Opens a library file as a document: it answers within a few seconds, 'ready' or still 'converting' (downloading).
+    open: (root: string, path: string) => call<LibraryOpened>('POST', '/api/reader/open', { root, path }, 30000),
+    recent: (page: number, size?: number) => call<LibraryRecent>('GET', `/api/reader/recent?${new URLSearchParams({ page: String(page), ...(size === undefined ? {} : { size: String(size) }) })}`),
     // id (2026-11-30): the document converting: a NEW version when the PDF had text (the old one keeps
     // it), the same id when it had none (waiting, failed). Older bridges answer without it.
     convert: (id: string, engine: ReaderConvertEngine) => call<{ ok: boolean; status: 'converting'; id?: string }>('POST', '/api/reader/convert', { id, engine }, 30000),

@@ -21,7 +21,7 @@ import {
   type EvenAppBridge,
   type EvenHubEvent,
 } from '@evenrealities/even_hub_sdk';
-import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type AiDetail, type AiEngineId, type AiEvent, type AiItem, type AiSummary, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type ReaderShareSource, type SearchPage, type Thread, type Usage, type Workspace } from './api';
+import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type AiDetail, type AiEngineId, type AiEvent, type AiItem, type AiSummary, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type ReaderShareSource, type LibraryPage, type LibraryRecent, type LibraryRoot, type LibrarySort, type SearchPage, type Thread, type Usage, type Workspace } from './api';
 import { parseCode, parseOrigin, resolveBase, type Pairing } from './pairing';
 import { aiColumns, aiContinue, aiEngineRows, aiError, aiStatusModel, aiTitle, aiTranscript, aiTurnFailure } from './ai-chat';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
@@ -59,6 +59,7 @@ import { CHAT_SORTS, CHAT_SORT_KEY, CODING_SORTS, CODING_SORT_KEY, chatSortOffer
 import { composeText, CURSOR, CURSOR_MARK, emptyFields, hasRecipient, MAIL_FIELDS, MAIL_SIGNATURE_KEY, newSendId, sendError, withSignature, type ComposeField, type ComposeFields, type MailMode } from './compose';
 import { applyDraftEdit, draftEdit } from './draft-keys';
 import { SETUP_ADDRESS } from './reader-send';
+import { BROWSE_LAST_KEY, BROWSE_SORT_KEY, childPath, entryColumns, folderTitle, nextSort as nextBrowseSort, parentPath, parseLastFolders, parseSort, recentColumns, rootColumns, shortenLeft, sortRowLabel } from './reader-browse';
 import { filterCommands, readCommands, slashAgents, slashFill, slashOffered, slashQuery, slashRow, type SlashAgent, type SlashCommand } from './slash';
 import { Reader, DocReader, readerColumns, readerTitle, parseReaderInput, pageForPosition, positionOfPage, linkActionLabel, byteRows, uploadProblem, choiceLabel, isCloudEngine, isConvertEngine, pdfEngineLabel, pdfSettingLabel, pdfSettingMenuLabel, pdfSettingNote, convertingText, deleteFileNote, type LinkAction } from './reader-module';
 
@@ -274,8 +275,8 @@ const codingFirstRow = 3, chatFirstRow = 2, readerFirstRow = 1, aiFirstRow = 2;
 const codingPageSize = (font: ReaderText = listText) => listRows(font) - codingFirstRow;
 const chatPageSize = (font: ReaderText = listText) => listRows(font) - chatFirstRow;
 const aiPageSize = (font: ReaderText = listText) => listRows(font) - aiFirstRow;
-// Keep the existing eight-document Native layout.
-const readerPageSize = (font: ReaderText = listText) => font === 'native' ? 8 : listRows(font) - readerFirstRow;
+// Keep the existing eight-document Native layout (with 'Browse PC folders' too: Native has nine rows under row 0).
+const readerPageSize = (font: ReaderText = listText) => font === 'native' ? 8 : listRows(font) - readerFirstRow - readerLead();
 let listFontRevision = 0;
 // Lists drawn in the menu font: the module lists and the filter pickers (agent, workspace, label,
 // network). Not the Extra dimming list, the Ctrl+, / Ctrl+P lists or the new-session pickers.
@@ -487,6 +488,10 @@ let orcaAvailable = true;
 const translating = () => chatTranslate && chatFeatures.translate;
 // Save on the PC (2026-12-01; capabilities.readerExport): the phone offers it with sharing.
 let readerExport = false;
+// Library folders (2026-12-05; capabilities.readerLibrary; app/src/reader-browse.ts): the Reader list's first row
+// 'Browse PC folders' and the phone's Library card and Settings > Reader > Library folders.
+let readerLibrary = false;
+const readerLead = () => (readerLibrary ? 1 : 0);
 // The bridge sorts the chat list (2026-12-02; capabilities.chatSort): kept here, as the capabilities
 // arrive before the Chat object is made at start.
 let chatSortBridge = false;
@@ -495,7 +500,7 @@ let chatSortBridge = false;
 let searchModules = new Set<GlassModule>();
 // The '/' picker (2026-12-03; capabilities.slashCommands): the agents whose slash commands the bridge lists.
 let slashAgentsOffered: SlashAgent[] = [];
-function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngineId[]; aiCalendar?: boolean; chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; slashCommands?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; search?: unknown } | null) {
+function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngineId[]; aiCalendar?: boolean; chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; readerLibrary?: boolean; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; slashCommands?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; search?: unknown } | null) {
   phone?.setBridgeUpdate(bridgeUpdateAvailable(capabilities, demoConnection));
   if (capabilities) applyAiEngines(capabilities.ai);
   // The '/' picker (2026-12-03): the agents whose commands this bridge lists; none from an older bridge.
@@ -521,6 +526,12 @@ function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngin
       phone?.render();
     }
     if ((capabilities.readerExport === true) !== readerExport) { readerExport = capabilities.readerExport === true; phone?.render(); }
+    // The Reader list's rows move by one with 'Browse PC folders': its cached page is drawn again.
+    if ((capabilities.readerLibrary === true) !== readerLibrary) {
+      readerLibrary = capabilities.readerLibrary === true;
+      moduleCache.delete('reader');
+      phone?.render();
+    }
     // Send to a chat (2026-12-02): the document menu's row and the phone's buttons.
     if ((capabilities.chatShare === true) !== chatShareOffered) { chatShareOffered = capabilities.chatShare === true; phone?.render(); }
     readerDocs.setEngines(capabilities.readerEngines);
@@ -2790,21 +2801,25 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
     while (page > 0 && !result.items.length && !result.hasMore && active()) result = await readerDocs.list(--page, size);
     if (!active()) return;
     const items = result.items.filter(item => !phone?.swipeDeleteHides('reader', item.id));
+    // Library folders (2026-12-05): 'Browse PC folders' is row 1 on every page (as AI Chat's 'New chat'); the documents
+    // follow it. Native keeps eight documents a page (its ninth row was free); a pixel font shows one fewer.
+    const lead = readerLead();
+    const leadRows: SessionColumns[] = lead ? [{ marker: '', title: tr('readerBrowse'), right: '' }] : [];
     // A refresh in place keeps the cursor on the same document when the rows moved (2026-11-30).
-    const before = mounted ? readerShownItems[(mounted.selected ?? 0) - 1]?.id : undefined;
+    const before = mounted ? readerShownItems[(mounted.selected ?? 0) - 1 - lead]?.id : undefined;
     const moved = before ? items.findIndex(item => item.id === before) : -1;
     readerShownItems = items;
     // Native text drops the time from '[PDF|Marker|20:04]' (2026-11-30, reader-module.ts readerColumns);
     // the pixel menu fonts show it. A menu-font change draws the list again (showModule).
-    const columns = items.length ? items.map(item => readerColumns(item, { native: listText === 'native' })) : [{ marker: '', title: tr('readerEmpty'), right: '' }];
+    const columns = [...leadRows, ...(items.length ? items.map(item => readerColumns(item, { native: listText === 'native' })) : [{ marker: '', title: tr('readerEmpty'), right: '' }])];
     // Row 0 (2026-11-30): '[Reader {2}]' (documents never opened) and '1-8 of 12'.
-    const stride = bridgeStride(result.size, readerFirstRow);
+    const stride = bridgeStride(result.size, readerFirstRow + lead);
     const shown = await showModuleList('reader', page, selected, { columns, stride, count: rangeLabel(page * stride.size, items.length, result.total),
-      unread: result.unread, firstItem: 0, itemCount: items.length,
+      unread: result.unread, firstItem: lead, itemCount: items.length,
       // compactRow: the compact menu shortens the title and keeps [kind|when].
-      items: columns.map(compactRow), headings: items.length ? undefined : [1],
+      items: columns.map(compactRow), headings: items.length ? undefined : [1 + lead],
       onPreviousPage: page > 0 ? () => readerHome(page - 1, -1) : undefined,
-      onNextPage: result.hasMore ? () => readerHome(page + 1, 1) : undefined,
+      onNextPage: result.hasMore ? () => readerHome(page + 1, readerFirstRow + lead) : undefined,
       // Delete (Eugene, 2026-11-30: 'delete the articles from g2 using tap and hold ... from the reader
       // menu'): a hold on a document's row, or the Delete row of the long-press menu, opens the Yes/No
       // screen for the document under the cursor. The firmware menu is registered with the page, so its
@@ -2816,8 +2831,12 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
       onHold: () => { void askDeleteAt(items); },
       onDelete: () => askDeleteAt(items),
       previewSwipeDelete: screen => readerHome(page, undefined, screen, result),
-      ...(moved >= 0 ? { keepRow: moved + 1 } : {}),
-      onPick: i => { if (items[i] && !phone?.swipeDeleteHides('reader', items[i].id)) void openDocument(items[i]); },
+      ...(moved >= 0 ? { keepRow: moved + 1 + lead } : {}),
+      onPick: i => {
+        if (lead && i === 0) { void openBrowse(() => readerHome()); return; }
+        const item = items[i - lead];
+        if (item && !phone?.swipeDeleteHides('reader', item.id)) void openDocument(item);
+      },
     }, mounted);
     // Read again in place while this list is on screen: every 3 s while one converts, else every 20 s
     // (2026-11-30: new pages from the bookmark, the folder or the phone, and deletes, show without a
@@ -3274,9 +3293,9 @@ async function askDelete(item: ReaderItem, back: () => unknown = () => readerHom
     onBack: goBack,
   });
 }
-// The Reader list: the document under the cursor (row 0 is the module row, no document).
+// The Reader list: the document under the cursor (row 0 is the module row, then 'Browse PC folders' when offered).
 function askDeleteAt(items: readonly ReaderItem[], up?: Up) {
-  const item = items[(positions.reader.cursor ?? 0) - 1];
+  const item = items[(positions.reader.cursor ?? 0) - 1 - readerLead()];
   return item ? askDelete(item, up ?? (() => readerHome())) : undefined;
 }
 
@@ -3356,6 +3375,274 @@ async function openWhenReady(id: string) {
     await new Promise(resolve => setTimeout(resolve, READER_WAIT_MS));
     if (current !== waiting) return;
   }
+}
+
+// ---- Library folders (2026-12-05; app/src/reader-browse.ts, bridge/reader-library.mjs) ----
+// Eugene: "instead of loading all these documents you can just navigate around this directory before selecting the PDF
+// or document you want to read." From the Reader list's first row 'Browse PC folders' (a row rather than a long-press
+// menu row: browsing is how a library is reached, and the menu is hidden and near its row limit):
+// - the library page: row 1 'Recently opened', then each library folder (its sync client on the right);
+// - a folder page: row 1 the sort ('Sort: Name' / 'Sort: Modified'; a click switches it), then its folders and its
+//   PDF, text and Markdown files, in list pages as the modules'; row 0's title is the folder's place, shortened from
+//   the left ('[…/Fiction/Sea stories]');
+// - the Recent page: the library documents, last opened first.
+// A click on a folder opens it; on a file, opens it as a document (POST /api/reader/open): at once when its text is
+// there within a few seconds, else a waiting page ('Downloading from OneDrive…', 'Converting…') that opens it when it
+// is. A double-click goes up a folder (to the row it came from), from a library folder's top to the library page,
+// from there back to the Reader list; from a document, back to its folder page. The last folder of each library folder
+// and the sort are kept on the phone (BROWSE_LAST_KEY, BROWSE_SORT_KEY): a library folder opens where it was left.
+type BrowseState = { back: () => unknown; rootPage: number; rootCursor: number; root?: { id: string; label: string }; path: string;
+  page: number; cursor: number; places: Map<string, { page: number; cursor: number }>; sort: LibrarySort;
+  recentPage: number; recentCursor: number; opening?: boolean };
+let browsing: BrowseState | null = null;
+let browseLast: Record<string, string> = {};
+// Rows under row 0 and the first row: the library and folder pages keep row 1 for Recent or the sort.
+const browsePageSize = () => listRows() - 2;
+const recentPageSize = () => listRows() - 1;
+
+async function openBrowse(back: () => unknown) {
+  const [last, sort] = await Promise.all([prefs.get(BROWSE_LAST_KEY), prefs.get(BROWSE_SORT_KEY)].map(value => Promise.resolve(value).catch(() => null)));
+  browseLast = parseLastFolders(last);
+  const state: BrowseState = { back, rootPage: 0, rootCursor: 1, path: '', page: 0, cursor: 2, places: new Map(), sort: parseSort(sort),
+    recentPage: 0, recentCursor: 1 };
+  browsing = state;
+  return showLibraryRoots(state);
+}
+function leaveBrowse(state: BrowseState) {
+  if (browsing === state) browsing = null;
+  void Promise.resolve(state.back()).catch(e => diag((e as Error).message));
+}
+// A short page with the reason; click or double-click goes back.
+function browseNotice(text: string, back: () => unknown) {
+  const goBack = () => { void Promise.resolve(back()).catch(e => diag((e as Error).message)); };
+  return show({ kind: 'text', title: tr('readerBrowseHead'), text, onBack: goBack, onClick: goBack });
+}
+// Row 0 of a folder page: '[Library/Books/Fiction]' shortened from the left until it leaves room for the page range.
+function browseHead(place: string, count: string) {
+  const font = listText === 'native' ? null : listText;
+  const fits = font ? (text: string) => fineCells(`[${text}]`, font) + fineCells(count, font) + 4 <= fineLayout(font).columns
+    : (text: string) => glassWidth(`[${text}]`) + glassWidth(count) + 24 <= 576 - MENU_HEAD.xPosition;
+  return `[${shortenLeft(place, fits)}]`;
+}
+function rememberFolder(rootId: string, path: string) {
+  if ((browseLast[rootId] ?? '') === path) return;
+  browseLast = { ...browseLast, [rootId]: path };
+  const store = prefs;
+  void Promise.resolve(store.set(BROWSE_LAST_KEY, JSON.stringify(browseLast))).catch(e => diag((e as Error).message));
+}
+
+async function showLibraryRoots(state: BrowseState, page = state.rootPage, selected = state.rootCursor) {
+  const owner = current;
+  let roots: LibraryRoot[];
+  try { roots = (await api.reader.library(false)).roots; }
+  catch (e) {
+    if (browsing === state && current === owner) await browseNotice(tr('error', (e as Error).message), () => leaveBrowse(state));
+    return;
+  }
+  if (browsing !== state || current !== owner) return;
+  const size = browsePageSize();
+  page = Math.max(0, Math.min(page, Math.ceil(roots.length / size) - 1));
+  const shownRoots = roots.slice(page * size, (page + 1) * size);
+  const head = moduleButton(tr('readerBrowseHead'));
+  const columns: SessionColumns[] = [{ marker: '*', title: tr('readerRecent'), right: '' },
+    ...(shownRoots.length ? shownRoots.map(rootColumns) : [{ marker: '', title: tr('readerBrowseNoRoots'), right: '' }])];
+  const items = [head, ...columns.map(compactRow)];
+  const cursor = selected < 0 ? items.length - 1 : Math.max(1, Math.min(selected, items.length - 1));
+  state.rootPage = page;
+  state.rootCursor = cursor;
+  await show({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: shownRoots.length ? [0] : [0, 2],
+    selected: cursor, paintedSelection: cursor, count: rangeLabel(page * size, shownRoots.length, roots.length),
+    onPreviousPage: page > 0 ? () => showLibraryRoots(state, page - 1, -1) : async () => {},
+    onNextPage: (page + 1) * size < roots.length ? () => showLibraryRoots(state, page + 1, 2) : undefined,
+    onBack: () => leaveBrowse(state),
+    onPick: i => {
+      state.rootCursor = i;
+      if (i === 1) {
+        state.recentPage = 0;
+        state.recentCursor = 1;
+        void showLibraryRecent(state);
+        return;
+      }
+      const root = shownRoots[i - 2];
+      if (!root) return;
+      if (!root.available) { listToast(tr('readerBrowseMissing')); return; }
+      state.root = { id: root.id, label: root.label };
+      state.places = new Map();
+      state.path = browseLast[root.id] ?? '';
+      state.page = 0;
+      state.cursor = 2;
+      void showFolder(state, true);
+    },
+  });
+}
+
+async function showFolder(state: BrowseState, fromLast = false): Promise<void> {
+  const owner = current;
+  const root = state.root;
+  if (!root) return showLibraryRoots(state);
+  const size = browsePageSize();
+  let result: LibraryPage;
+  try { result = await api.reader.browse(root.id, state.path, state.page, state.sort, size); }
+  catch (e) {
+    if (browsing !== state || current !== owner) return;
+    // The remembered folder is gone (moved, renamed, deleted): the library folder's top instead.
+    if (fromLast && state.path) {
+      state.path = '';
+      state.page = 0;
+      return showFolder(state);
+    }
+    const message = (e as Error).message;
+    await browseNotice(/not available/.test(message) ? tr('readerBrowseUnavailable') : tr('error', message), () => showLibraryRoots(state));
+    return;
+  }
+  if (browsing !== state || current !== owner) return;
+  // A page emptied since (files moved away): the page before it.
+  if (state.page > 0 && !result.items.length) {
+    state.page--;
+    state.cursor = -1;
+    return showFolder(state);
+  }
+  rememberFolder(root.id, state.path);
+  const columns: SessionColumns[] = [{ marker: '*', title: sortRowLabel(state.sort), right: '' },
+    ...(result.items.length ? result.items.map(entryColumns) : [{ marker: '', title: tr('readerBrowseEmpty'), right: '' }])];
+  // More entries than the bridge lists in one request: '1-7 of many'.
+  const count = rangeLabel(state.page * size, result.items.length, result.total, !result.truncated);
+  const head = browseHead(folderTitle(root.label, state.path), count);
+  const items = [head, ...columns.map(compactRow)];
+  const cursor = state.cursor < 0 ? items.length - 1 : Math.max(1, Math.min(state.cursor, items.length - 1));
+  state.cursor = cursor;
+  await show({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: result.items.length ? [0] : [0, 2],
+    selected: cursor, paintedSelection: cursor, count,
+    onPreviousPage: state.page > 0 ? () => { state.page--; state.cursor = -1; return showFolder(state); } : async () => {},
+    onNextPage: result.hasMore ? () => { state.page++; state.cursor = 2; return showFolder(state); } : undefined,
+    onBack: () => {
+      if (!state.path) { void showLibraryRoots(state); return; }
+      // Up a folder, to the row the folder was opened from.
+      const parent = parentPath(state.path);
+      const place = state.places.get(parent);
+      state.path = parent;
+      state.page = place?.page ?? 0;
+      state.cursor = place?.cursor ?? 2;
+      void showFolder(state);
+    },
+    onPick: i => {
+      state.cursor = i;
+      if (i === 1) {
+        state.sort = nextBrowseSort(state.sort);
+        const store = prefs;
+        void Promise.resolve(store.set(BROWSE_SORT_KEY, state.sort)).catch(e => diag((e as Error).message));
+        state.page = 0;
+        void showFolder(state);
+        return;
+      }
+      const entry = result.items[i - 2];
+      if (!entry) return;
+      if (entry.type === 'folder') {
+        state.places.set(state.path, { page: state.page, cursor: i });
+        state.path = childPath(state.path, entry.name);
+        state.page = 0;
+        state.cursor = 2;
+        void showFolder(state);
+        return;
+      }
+      void openLibraryFile(state, childPath(state.path, entry.name));
+    },
+  });
+}
+
+async function showLibraryRecent(state: BrowseState): Promise<void> {
+  const owner = current;
+  const size = recentPageSize();
+  let result: LibraryRecent;
+  try { result = await api.reader.recent(state.recentPage, size); }
+  catch (e) {
+    if (browsing === state && current === owner) await browseNotice(tr('error', (e as Error).message), () => showLibraryRoots(state));
+    return;
+  }
+  if (browsing !== state || current !== owner) return;
+  if (state.recentPage > 0 && !result.items.length) {
+    state.recentPage--;
+    state.recentCursor = -1;
+    return showLibraryRecent(state);
+  }
+  const head = moduleButton(tr('readerRecent'));
+  const columns: SessionColumns[] = result.items.length ? result.items.map(recentColumns) : [{ marker: '', title: tr('readerRecentEmpty'), right: '' }];
+  const items = [head, ...columns.map(compactRow)];
+  const cursor = !result.items.length ? -1 : state.recentCursor < 0 ? items.length - 1 : Math.max(1, Math.min(state.recentCursor, items.length - 1));
+  state.recentCursor = cursor;
+  const stay = async () => {};
+  await show({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: result.items.length ? [0] : [0, 1],
+    selected: cursor, paintedSelection: cursor, count: rangeLabel(state.recentPage * size, result.items.length, result.total),
+    onPreviousPage: state.recentPage > 0 ? () => { state.recentPage--; state.recentCursor = -1; return showLibraryRecent(state); } : stay,
+    onNextPage: result.hasMore ? () => { state.recentPage++; state.recentCursor = 1; return showLibraryRecent(state); } : result.items.length ? undefined : stay,
+    onBack: () => { void showLibraryRoots(state); },
+    onPick: i => {
+      const item = result.items[i - 1];
+      if (!item) return;
+      state.recentCursor = i;
+      void openDocument(item, () => { browsing = state; void showLibraryRecent(state); });
+    },
+  });
+}
+
+// A file of a folder page as a document; back from it comes to the same folder page.
+async function openLibraryFile(state: BrowseState, path: string) {
+  const root = state.root;
+  if (!root || state.opening) return;
+  const owner = current;
+  state.opening = true;
+  let id: string;
+  try { id = (await api.reader.open(root.id, path)).id; }
+  catch (e) {
+    if (browsing === state && current === owner) await browseNotice(tr('error', (e as Error).message), () => showFolder(state));
+    return;
+  } finally { state.opening = false; }
+  if (browsing !== state || current !== owner) return;
+  readerChanged(false);
+  await openWhenOpened(id, () => { browsing = state; void showFolder(state); });
+}
+
+// The document once it has text: at once when it has, else a waiting page read again every 2 s ('Downloading from
+// OneDrive…' while an online-only file comes down, then 'Converting…'), which opens it when ready. A double-click on
+// the waiting page goes back (the bridge goes on).
+async function openWhenOpened(id: string, back: () => void) {
+  let waiting: Screen | null = null;
+  for (;;) {
+    let item: ReaderItem;
+    try { ({ item } = await api.reader.item(id)); }
+    catch (e) {
+      if (!waiting || current === waiting) await browseNotice(tr('error', (e as Error).message), back);
+      return;
+    }
+    if (waiting && current !== waiting) return;
+    if (item.status !== 'converting') { await openDocument(item, back); return; }
+    const text = item.downloading !== undefined ? (item.downloading ? tr('readerDownloading', item.downloading) : tr('readerDownloadingAny'))
+      : convertingText(item.convertingWith);
+    if (!waiting || (waiting.kind === 'text' && waiting.text !== text)) {
+      waiting = { kind: 'text', title: readerTitle(item), text, onBack: back, onClick: () => {} };
+      await show(waiting);
+    }
+    await new Promise(resolve => setTimeout(resolve, READER_WAIT_MS));
+    if (current !== waiting) return;
+  }
+}
+
+// A file tapped in the phone's Library card: opened as a document on the glasses, in the Reader module, as a tapped
+// document title opens there. Back from it goes to the Reader list. Rejects with the bridge's reason (the phone's
+// status line shows it).
+async function openLibraryFromPhone(root: string, path: string) {
+  if (!modules.includes('reader')) throw new Error(tr('readerUnavailable'));
+  const opened = await api.reader.open(root, path);
+  cancelCapture?.();
+  holding = false;
+  if (current?.kind === 'text' && current.reader instanceof DocReader) await current.reader.flush();
+  if (activeModule !== 'reader' || modulePending) {
+    selectModule('reader');
+    modulePending = false;
+  }
+  readerChanged(true);
+  phone?.refreshDocs();
+  await openWhenOpened(opened.id, () => { void readerHome(); });
 }
 
 // A file from the phone's Reader card (2026-11-30): PDF, text or Markdown up to 50 MB.
@@ -4776,7 +5063,7 @@ async function loadFindPage(f: ListFind, page: number): Promise<FindPage | null>
   }
   if (f.module === 'reader') {
     const result = await readerDocs.list(page, readerPageSize());
-    return { rows: rows(readerFirstRow, result.items.map(item => readerColumns(item, { native: listText === 'native' }))), hasMore: result.hasMore };
+    return { rows: rows(readerFirstRow + readerLead(), result.items.map(item => readerColumns(item, { native: listText === 'native' }))), hasMore: result.hasMore };
   }
   const result = await api.ai.chats(page, undefined, aiPageSize());
   return { rows: rows(aiFirstRow, result.items.map(aiColumns)), hasMore: result.hasMore };
@@ -6558,6 +6845,8 @@ async function main() {
     convertDocument: (item, engine) => convertDocument(item, engine, true),
     deleteDocument: item => deleteDocument(item, true),
     openOnGlasses: item => openFromPhone(item),
+    libraryOffered: () => readerLibrary && modules.includes('reader'),
+    openLibraryFile: (root, path) => openLibraryFromPhone(root, path),
     readerFilesOffered: () => readerDocs.files && modules.includes('reader'),
     uploadToReader: file => uploadFile(file),
     readerLinkActions: item => readerDocs.linkActions(item),

@@ -8,6 +8,19 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
+- [ ] **Reader library folders: browse and open on demand (2026-12-05).** Eugene: "can the even app have an option to
+  add a folder on the PC or in a cloud location such as onedrive Dropbox, Google drive, where users store all of their
+  reading material. and instead of loading all these documents you can just navigate around this directory before
+  selecting the PDF or document you want to read." Worker reader-browse (Claude, branch eugene8080/reader-browse):
+  library folders in the Reader's settings.json (phone: Settings > Reader > Library folders; suggestions Documents,
+  Desktop, OneDrive, Dropbox, Google Drive), GET /api/reader/browse (one folder, lstat only, no links), POST
+  /api/reader/open (a document on demand; PDF on the text layer first, then Marker/Claude/Codex per the setting in the
+  background; online-only files show 'Downloading from <client>'), GET /api/reader/recent; glasses: the Reader list's
+  first row 'Browse PC folders'; phone: Home > Reader 'Library' card. Bridge changed (BRIDGE_VERSION at release).
+  Open until Eugene's G2 check: add a OneDrive or Google Drive folder, browse it, open an online-only PDF (the
+  download message, then the text), read on, and see Marker's text the next time it opens.
+  [Library folders](docs/reader.md#library-folders-2026-12-05)
+
 - [x] **Bridge restart with two logon sessions (2026-12-05).** Problem: `npm run bridge:restart` for
   bridge 1.0.191 stopped the bridge and started the **HUD Desk Bridge** task (LastTaskResult 0), but with
   two logon sessions (one `Down`, one Active remote) the Interactive launch went to the Down session;

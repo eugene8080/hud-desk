@@ -291,6 +291,17 @@
       .doc-row .doc-pill { margin: 0; min-height: var(--tap); min-width: var(--tap); padding: 0 6px; font-size: var(--s1); font-weight: 500;
         color: var(--text); background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; }
       #docs-status { overflow-wrap: anywhere; }
+      /* Library folders (2026-12-05): the browser's rows as the Documents card's, the place line, the settings' folders. */
+      #library-list .doc { padding: 8px 0; border-top: 1px solid var(--line); }
+      #library-list .doc-title { overflow-wrap: anywhere; }
+      #library-list .doc-title.unread { font-weight: 650; }
+      #library-list .doc-open { display: block; width: 100%; min-height: var(--tap); margin: 0; padding: 0; color: inherit; background: none; font: inherit; font-weight: 400; text-align: left; cursor: pointer; border-radius: var(--r-ctl); }
+      #library-nav button, #library-folders .btns button { margin: 8px 0 0; }
+      .library-place, #library-status { overflow-wrap: anywhere; }
+      .library-root { padding-block: 8px; border-top: 1px solid var(--line); }
+      .library-root .folder-path { display: block; margin-top: 4px; }
+      .library-rename { width: 100%; }
+      #library-suggestions button { display: block; width: 100%; margin: 4px 0; text-align: left; overflow-wrap: anywhere; }
       .reader-folder { margin: var(--gap) 0; padding-block: var(--gap); border-bottom: 1px solid var(--line); }
       #docs-folder .reader-folder { margin-top: 0; margin-bottom: 4px; }
       .folder-path-row { display: flex; align-items: center; gap: var(--gap); margin-top: 4px; }
@@ -663,6 +674,18 @@
           <div id="chat-translation"></div>
         </div>
       </section>
+      <!-- Library folders (2026-12-05; app/src/phone-library.ts): the PC's library folders and Recently opened; a tap on a
+           folder opens it, on a file reads it on the glasses. Shown when the bridge has them (capabilities.readerLibrary); above Documents, so Add to Reader stays
+           the last card, right below Documents (Eugene, 2026-12-03). -->
+      <section class="card" id="library-card" aria-labelledby="library-title" hidden>
+        <header class="card-h"><h4 id="library-title" data-i18n="libraryTitle">Library</h4><button type="button" id="library-refresh" class="icon-btn" aria-label="Refresh" data-i18n-aria="refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></header>
+        <p class="note" data-i18n="libraryOpenNote">Tap a folder to open it, a file to read it on the glasses.</p>
+        <div id="library-nav" class="btns" hidden></div>
+        <p id="library-place" class="note library-place" dir="auto" hidden></p>
+        <div id="library-list"></div>
+        <div class="btns"><button type="button" class="sec" id="library-more" data-i18n="libraryMore" hidden>More</button></div>
+        <p id="library-status" class="muted" role="status"></p>
+      </section>
       <!-- Reader (2026-11-30): paste a link or text, or choose a file; then the documents with their state, and
            per PDF the conversions the bridge offers (Claude and Codex ask first). phone.ts fills it; every
            value from the PC is textContent. -->
@@ -892,6 +915,27 @@
       <section class="card" id="reader-settings-card" aria-labelledby="pdf-title" hidden>
         <h4 id="pdf-title" data-i18n="moduleReader">Reader</h4>
         <div id="settings-folder" hidden></div>
+        <!-- Library folders (2026-12-05; app/src/phone-library.ts): browsed from the glasses, never imported or changed. -->
+        <div id="library-folders" class="reader-folder" hidden>
+          <h5 class="send-part" data-i18n="libraryFoldersTitle">Library folders</h5>
+          <p class="note" data-i18n="libraryFoldersNote">Folders on this PC, or in OneDrive, Dropbox or Google Drive, to browse from the glasses.</p>
+          <div id="library-roots"></div>
+          <div class="btns"><button type="button" class="sec" id="library-add" data-i18n="libraryAdd" hidden>Add folder</button></div>
+          <form id="library-form" hidden>
+            <p class="note" data-i18n="libraryFound">Found on this PC:</p>
+            <div id="library-suggestions" class="folder-suggestions"></div>
+            <label for="library-path" data-i18n="readerFolderPath">Full path on your PC</label>
+            <input type="text" id="library-path" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="library-error">
+            <label for="library-label" data-i18n="libraryLabel">Name on the glasses</label>
+            <input type="text" id="library-label" autocomplete="off" maxlength="60">
+            <p id="library-error" class="note folder-error" role="alert"></p>
+            <div class="btns">
+              <button type="button" class="sec" id="library-cancel" data-i18n="cancel">Cancel</button>
+              <button type="submit" id="library-save" data-i18n="libraryAddButton">Add</button>
+            </div>
+          </form>
+          <p class="note" id="library-settings-status" role="status"></p>
+        </div>
         <div id="pdf-card" hidden>
           <label class="row pick-row"><span class="row-l" data-i18n="readerPdfSetting">PDF conversion</span><span class="row-v mirror" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span><select id="pdf-engine" aria-label="PDF conversion" data-i18n-aria="readerPdfSetting"></select></label>
           <p id="pdf-engine-note" class="note"></p>
