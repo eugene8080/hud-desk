@@ -8,6 +8,20 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
+- [ ] **Reader library folders: browse and open on demand (2026-12-05).** Eugene: "can the even app have an option to
+  add a folder on the PC or in a cloud location such as onedrive Dropbox, Google drive, where users store all of their
+  reading material. and instead of loading all these documents you can just navigate around this directory before
+  selecting the PDF or document you want to read." Worker reader-browse (Claude, branch eugene8080/reader-browse):
+  library folders in the Reader's settings.json (phone: Settings > Reader > Library folders; suggestions Documents,
+  Desktop, OneDrive, Dropbox, Google Drive), GET /api/reader/browse (one folder, lstat only, no links), POST
+  /api/reader/open (a document on demand; PDF on the text layer first, then Marker/Claude/Codex per the setting in the
+  background; online-only files show 'Downloading from <client>'), GET /api/reader/recent; glasses: the Reader list's
+  first row 'Browse PC folders'; phone: Home > Reader 'Library' card. Bridge changed (BRIDGE_VERSION at release).
+  Main (beta 1.0.195) merged into the branch 2026-12-05: an EPUB in a library folder opens through reader-navigate's
+  EPUB conversion (Contents work), and Settings > Reader's types line says EPUB.
+  Open until Eugene's G2 check: add a OneDrive or Google Drive folder, browse it, open an online-only PDF (the
+  download message, then the text), read on, see Marker's text the next time it opens, and open an EPUB from it.
+  [Library folders](docs/reader.md#library-folders-2026-12-05)
 - [ ] **Reader: contents, pages, bookmarks, find, EPUB (2026-12-05).** Check on the G2 with a PDF and an
   EPUB. Open Contents, follow a chapter and a link, jump by page or percentage, use Back to where I was,
   save and delete a bookmark, run Find and return to the saved location after reopening. Include native and

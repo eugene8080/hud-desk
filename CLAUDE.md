@@ -88,6 +88,14 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-05 UTC from the newest worklog entries:
+- 2026-12-05 UTC worker reader-browse (Claude, branch eugene8080/reader-browse): Reader library folders (Eugene: add a
+  PC, OneDrive, Dropbox or Google Drive folder and navigate it instead of importing everything). Bridge:
+  bridge/reader-library.mjs (roots in settings.json, browse one folder by lstat, open on demand, Recent, text layer
+  first then the setting's engine in the background, 'Downloading from <client>' for online-only files). Glasses: the
+  Reader list's first row 'Browse PC folders'; phone: Home > Reader 'Library', Settings > Reader 'Library folders'.
+  Main (beta 1.0.195: reader-navigate, ai-switch-engine) merged into the branch 2026-12-05: a library EPUB opens through
+  reader-navigate's EPUB conversion, library PDFs keep page structure; the folder types label says EPUB (nine
+  languages). Bridge changed (BRIDGE_VERSION at release). Not merged to main or released; awaits his G2 check (TODOS.md).
 - 2026-12-05 UTC worker reader-navigate (Codex, merged, beta 1.0.195): Reader contents, physical PDF pages, percentage jumps,
   bookmarks, document Find, internal links and local EPUB conversion. Bridge changed. The phone still
   opens documents on the glasses. Bridge 1.0.195 live (worklog). Awaits Eugene's G2 check (TODOS.md).

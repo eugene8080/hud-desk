@@ -16,6 +16,57 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC worker reader-browse merge of main (Claude Opus 5.5, task task_e94e590f8907): the coordinator approved
+28e3a45's design and asked for main (beta 1.0.195: reader-navigate; 1.0.194: ai-switch-engine) merged into the branch
+with both features kept. Conflicts resolved in app/src/api.ts and app/src/main.ts (the capabilities types: main's
+aiChatEngine plus readerLibrary), app/src/reader-module.ts (DocReader keeps both textLength and structure), docs/reader.md
+(the library's settings.json note with main's docs/<id>.json sidecar; main's EPUB limits with the library limits),
+CLAUDE.md, TODOS.md and this log (reader-browse newest first, then main's entries unchanged). Joined to reader-navigate:
+.epub is in the browse filter (kindOf already listed it), a library EPUB opens through the Reader's EPUB conversion
+(chapters, the book's title, Contents), a library PDF's text layer keeps its page structure, and the background
+Marker/Claude/Codex run goes through transcribedPdf (page markers become Go to page; before this the library called the
+engine directly, which would have left Marker's new --paginate_output markers in the text). The coordinator's note: the
+Reader folder's types label (readerFolderTypes) now says EPUB in all nine languages, and Settings > Reader > Library folders
+shows the same line. Checks (worker's shell, HTTPS_PROXY set): tsc clean; node --test on the touched files
+(reader-library 15, reader-browse 5, reader-navigate, reader-module, reader-card, phone-keys, sharing, ui-languages, ui)
+483 (482 pass, 1 skipped, 0 fail); full npm test 1196 (1193 pass, 3 skipped, 0 fail); app build ok. NOT done: no merge to main, release or bridge
+restart; nothing live (as in the entry below).
+
+2026-12-05 UTC worker reader-browse (Claude Opus 5.5, task task_7cb36d58e63d, branch eugene8080/reader-browse): Reader
+library folders. Request (Eugene, 2026-12-05): "can the even app have an option to add a folder on the PC or in a cloud
+location such as onedrive Dropbox, Google drive, where users store all of their reading material. and instead of loading
+all these documents you can just navigate around this directory before selecting the PDF or document you want to read."
+Built: (1) bridge/reader-library.mjs: library folders in the Reader's settings.json (`library`, at most 20, the Reader
+folder's rules via validateReaderFolder with a macOS-only exception for ~/Library/CloudStorage/<provider>, stored as the
+real path, duplicates and a 21st refused), suggestions (Documents, Desktop, OneDrive from its variables and registry
+values, Dropbox from info.json, Google Drive for desktop from fixed drives whose volume label mentions Google or has the
+'<account> - Google…' form, cut at 32 characters as seen on the bridge PC, and a 'My Drive' root folder); GET
+/api/reader/browse (one folder: readdir + lstat only, folders first, name or modified order, pages, first 2,000 names and
+32 steps per request, links and junctions never shown or followed, each step checked and the real path inside the root);
+POST /api/reader/open (source 'library'; reused while size and modified time are unchanged, a changed file converted
+again in place with the place in proportion; a PDF on the text layer first, then Marker / Claude / Codex as the PDF
+conversion setting says, in the background with the document readable (`upgrading`); an online-only file (1 KB or more
+with no allocation: AllocationSize 0 / dataless) or a read slower than 1.5 s shows `downloading` with the client's name,
+attempts of 60 s with 15/30/60/120 s pauses, 'file not downloaded' after 10 minutes; at most two library reads at once);
+GET /api/reader/recent; `length` in POST /api/reader/position moves a place read in an older text in proportion; a
+library conversion cut off by a stop converts again on the next open. Read-only: Delete removes the library copy only.
+Capability `readerLibrary`. (2) Glasses: the Reader list's first row 'Browse PC folders' (a row, not a menu row; Native
+keeps 8 documents a page), the library page (Recently opened, the folders with their sync client), folder pages (row 1
+the sort, [Folder], [PDF|2.4 MB], [PDF|Online|80 MB], [PDF|35%]; row 0 the place shortened from the left), Back up a
+folder to the row it came from, the last folder per library folder and the sort kept on the phone, a waiting page
+('Downloading from OneDrive…', 'Converting…') that opens the document when ready, the status row 'Converting with
+Marker (local)…' while the background engine runs, the Delete page's 'The file on the PC stays.' (3) Phone: Home > Reader
+'Library' card (above Documents, so Add to Reader stays last) and Settings > Reader 'Library folders' (suggestions, path
+and name, Rename, Remove). Nine languages. Files: app/src/reader-browse.ts, app/src/phone-library.ts, main.ts, phone.ts,
+reader-module.ts (DocReader sends the text length; library Delete note), api.ts, index.html, i18n; docs/reader.md
+'Library folders' and the API, Privacy, Limits and Status parts. Bridge changed: the coordinator sets BRIDGE_VERSION at
+release. Checks (worker's shell, HTTPS_PROXY set): tsc clean; node --test tests/reader-library.test.mjs 14/14,
+tests/reader-browse.test.mjs 5/5, ui.test.mjs 'Library' 3/3; full npm test 1177 (1174 pass, 3 skipped, 0 fail), twice; app build ok. NOT done: no
+bridge restart, no release, no live run against a real OneDrive, Dropbox or Google Drive download, the Google Drive
+online-only flag not checked, macOS not run, the phone card not seen in the Even WebView, the glasses screens not seen
+in the simulator or on a G2 (tests only); Eugene's real folders, library and config untouched. Open: TODOS.md 'Reader
+library folders: browse and open on demand' until his G2 check.
+
 2026-12-05 UTC beta 1.0.195: worker reader-navigate merged (5608195; c8da390, Codex). Review: bridge/reader-epub.mjs reads the ZIP in
 memory from its central directory (10,000 entries, 16 MB per entry, 100 MB inflated, inflateRaw with maxOutputLength,
 local/central header cross-checks, path validation against traversal), refuses DRM (rights.xml, encryption.xml with

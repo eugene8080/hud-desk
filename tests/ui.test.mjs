@@ -130,6 +130,10 @@ function readerModule(api, sandbox = {}) {
   vm.runInNewContext(readerModuleSource, { exports, TextEncoder, require: name => ({ './i18n': i18nExports, './api': { api }, './chat': chatModule(api), './session-list': listExports })[name], ...sandbox });
   return exports;
 }
+// Library folders (2026-12-05): the browser's rows, the real module (its kind labels from a Reader module of its own).
+const readerBrowseExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/reader-browse.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
+  { exports: readerBrowseExports, Intl, require: name => ({ './i18n': i18nExports, './reader-module': readerModule({}) })[name] });
 // Intl with `zone` as its default time zone: the phone's clock in a test, whatever this PC's zone is.
 // `zone` is a name, or a function read each time a formatter is made (a phone that changes zone).
 const phoneIntl = zone => Object.create(Intl, { DateTimeFormat: { value: function DateTimeFormat(locale, options = {}) {
@@ -260,6 +264,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './compose': composeExports,
     './draft-keys': draftKeysExports,
     './reader-send': sendExports,
+    './reader-browse': readerBrowseExports,
     './slash': slashExports,
     './phone-header': phoneHeaderExports,
     './theme': themeExports,
@@ -9225,4 +9230,137 @@ test("'/' picker in a pixel menu font: the list is a tile page with row 0 and th
   const expected = fineExports.fineListTiles(model, 'terminus', 15, 1, 0);
   const got = shownTiles(h).map(tile => Array.from(tile));
   assert.deepEqual(got, Array.from(expected, tile => Array.from(tile)));
+});
+
+// ---- Library folders (2026-12-05; app/src/reader-browse.ts, main.ts openBrowse) ----
+// Eugene: "navigate around this directory before selecting the PDF or document you want to read". A Reader fixture
+// with the library routes stubbed: one library folder in OneDrive with a subfolder, an opened PDF, an online-only PDF
+// and a text file, and a library folder that is gone.
+const LIBRARY_ROOT = '0123456789abcdef';
+function withLibrary(docs) {
+  const calls = { library: [], browse: [], open: [], recent: [] };
+  const roots = [{ id: LIBRARY_ROOT, label: 'Books', path: 'D:\\Books', available: true, client: 'OneDrive' },
+    { id: 'fedcba9876543210', label: 'Old drive', path: 'E:\\Old', available: false }];
+  const folders = {
+    '': [{ name: 'Fiction', type: 'folder', modifiedAt: 1 },
+      { name: 'Handbook.pdf', type: 'file', kind: 'pdf', size: 2_400_000, modifiedAt: 3,
+        doc: { id: 'doc-handbook', status: 'ready', engine: 'text', opened: true, position: 35, length: 100 } },
+      { name: 'Atlas.pdf', type: 'file', kind: 'pdf', size: 80 * 1024 * 1024, modifiedAt: 2, online: true },
+      { name: 'Notes.txt', type: 'file', kind: 'text', size: 900, modifiedAt: 4 }],
+    Fiction: [{ name: 'Sea stories.md', type: 'file', kind: 'markdown', size: 4096, modifiedAt: 5 }],
+  };
+  Object.assign(docs.reader, {
+    library: async suggestions => { calls.library.push(suggestions); return { ok: true, roots, suggestions: [], max: 20 }; },
+    browse: async (root, path, page, sort, size) => {
+      calls.browse.push([root, path, page, sort, size]);
+      if (!folders[path]) throw new Error('not found');
+      const items = sort === 'modified' ? [...folders[path]].sort((a, b) => (a.type === b.type ? b.modifiedAt - a.modifiedAt : a.type === 'folder' ? -1 : 1)) : folders[path];
+      return { ok: true, root: { id: root, label: 'Books' }, path, name: path || 'Books', parent: path ? '' : null, sort, page, size,
+        items, total: items.length, folders: 1, files: items.length - 1, hasMore: false };
+    },
+    open: async (root, path) => {
+      calls.open.push([root, path]);
+      if (path === 'Handbook.pdf') return { ok: true, id: 'doc-handbook', status: 'ready', title: 'Trail handbook', kind: 'pdf', existing: true };
+      docs.items.unshift({ id: 'doc-atlas', title: 'Atlas', kind: 'pdf', source: 'library', addedAt: Date.now(), status: 'converting', engine: null,
+        opened: false, position: 0, length: 0, downloading: 'OneDrive', convertingWith: 'text' });
+      docs.texts['doc-atlas'] = 'Atlas of the coast.\n\nSea charts and harbours.';
+      return { ok: true, id: 'doc-atlas', status: 'converting', title: 'Atlas', kind: 'pdf', downloading: 'OneDrive' };
+    },
+    recent: async page => { calls.recent.push(page); return { ok: true, items: [{ ...docs.items.find(item => item.id === 'doc-handbook'), source: 'library' }], hasMore: false, total: 1 }; },
+  });
+  return calls;
+}
+const libraryHarness = (docs, storage = {}) => moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerLibrary: true },
+  storage: { module: 'reader', ...storage }, reader: docs.reader });
+const rightColumn = h => container(h, 'menu-right').content.split('\n').map(row => row.trim());
+
+test('Library: Browse PC folders is the Reader list\'s first row; the library page; a folder page with its rows; Back goes up; the sort; Recent', async () => {
+  const docs = readerFixture();
+  const calls = withLibrary(docs);
+  const h = await libraryHarness(docs);
+  // The first row, and still eight documents a page in Native.
+  assert.equal(readerRows(h)[0], 'Browse PC folders');
+  assert.deepEqual(readerRows(h).slice(1, 3), ['Field journal', 'Trail handbook']);
+  assert.equal(container(h, 'menu-count').content.trim(), '1-8 of 11');
+  await h.pickRow(1);
+  assert.deepEqual(calls.library, [false], 'the glasses read the folders without suggestions');
+  assert.match(container(h, 'head').content, /^\[Library\]/);
+  assert.deepEqual(readerRows(h), ['Recently opened', 'Books', 'Old drive']);
+  assert.deepEqual(rightColumn(h), ['', '[OneDrive]', '[Not available]']);
+  // A folder that is gone: a note in row 0, nothing read.
+  await h.pickRow(3);
+  assert.equal(calls.browse.length, 0);
+  await h.pickRow(2);
+  assert.deepEqual(calls.browse.at(-1), [LIBRARY_ROOT, '', 0, 'name', 8]);
+  assert.match(container(h, 'head').content, /^\[Books\]/);
+  assert.equal(container(h, 'menu-count').content.trim(), '1-4 of 4');
+  assert.deepEqual(readerRows(h), ['Sort: Name', 'Fiction', 'Handbook', 'Atlas', 'Notes']);
+  assert.deepEqual(rightColumn(h), ['', '[Folder]', '[PDF|35%]', '[PDF|Online|80 MB]', '[Text|900 B]']);
+  const gutter = container(h, 'menu-cursor').content.split('\n');
+  assert.equal(gutter[3].slice(1), '-', 'an opened file shows - as in the Reader list');
+  // Into Fiction: its place in row 0; the folder is remembered on the phone.
+  await h.pickRow(2);
+  assert.deepEqual(calls.browse.at(-1).slice(1, 2), ['Fiction']);
+  assert.match(container(h, 'head').content, /^\[Books\/Fiction\]/);
+  assert.equal(JSON.parse(h.storage.get('reader-browse-last'))[LIBRARY_ROOT], 'Fiction');
+  // Back: up a folder, the cursor on the folder it came from.
+  await h.back();
+  assert.deepEqual(calls.browse.at(-1).slice(1, 2), ['']);
+  assert.equal(container(h, 'menu-cursor').content.split('\n')[2].slice(0, 1), '>');
+  // The sort row: a click switches it and keeps it.
+  await h.pickRow(1);
+  assert.deepEqual(calls.browse.at(-1).slice(3, 4), ['modified']);
+  assert.equal(readerRows(h)[0], 'Sort: Modified');
+  assert.deepEqual(readerRows(h).slice(2), ['Notes', 'Handbook', 'Atlas']);
+  assert.equal(h.storage.get('reader-browse-sort'), 'modified');
+  // Back to the library page, Recently opened, then back to the Reader list.
+  await h.back();
+  assert.match(container(h, 'head').content, /^\[Library\]/);
+  await h.pickRow(1);
+  assert.deepEqual(calls.recent, [0]);
+  assert.match(container(h, 'head').content, /^\[Recently opened\]/);
+  assert.deepEqual(readerRows(h), ['Trail handbook']);
+  assert.match(rightColumn(h)[0], /^\[PDF\|\d+%\]$/);
+  await h.back();
+  await h.back();
+  assert.match(container(h, 'head').content, /^\[Reader/);
+  assert.equal(readerRows(h)[0], 'Browse PC folders');
+});
+
+test('Library: a file opens as a document and Back returns to its folder; an online-only file shows Downloading from OneDrive until it is ready', async () => {
+  const docs = readerFixture();
+  const calls = withLibrary(docs);
+  const h = await libraryHarness(docs, { 'reader-browse-last': JSON.stringify({ [LIBRARY_ROOT]: 'Gone folder' }) });
+  await h.pickRow(1);
+  await h.pickRow(2);
+  // The remembered folder is gone: the library folder's top instead.
+  assert.deepEqual(calls.browse.map(call => call[1]), ['Gone folder', '']);
+  await h.pickRow(3); // Handbook
+  assert.deepEqual(calls.open, [[LIBRARY_ROOT, 'Handbook.pdf']]);
+  assert.ok(readerOpen(h), 'the document is open');
+  assert.match(container(h, 'body').content, /Paragraph/);
+  await h.back();
+  assert.match(container(h, 'head').content, /^\[Books\]/, 'back to the folder page');
+  await h.pickRow(4); // Atlas, online-only
+  assert.deepEqual(calls.open.at(-1), [LIBRARY_ROOT, 'Atlas.pdf']);
+  assert.equal(container(h, 'head').content, 'Atlas');
+  assert.match(container(h, 'body').content, /^Downloading from OneDrive… This document opens when it is ready\./);
+  // Downloaded: still converting on the text layer, then ready.
+  Object.assign(docs.items[0], { downloading: undefined });
+  await h.debounce();
+  await h.flush();
+  assert.match(container(h, 'body').content, /^Converting with Text layer \(local\)…/);
+  Object.assign(docs.items[0], { status: 'ready', engine: 'text', length: docs.texts['doc-atlas'].length, convertingWith: undefined });
+  await h.debounce();
+  await h.flush();
+  assert.ok(readerOpen(h));
+  assert.match(container(h, 'body').content, /^Atlas of the coast\./);
+  await h.back();
+  assert.match(container(h, 'head').content, /^\[Books\]/);
+});
+
+test('Library: without the bridge\'s readerLibrary the Reader list has no Browse row', async () => {
+  const docs = readerFixture();
+  const h = await readerHarness(docs);
+  assert.equal(readerRows(h)[0], 'Field journal');
 });

@@ -150,8 +150,9 @@ export const cloudProxyLine = (value: ReaderCloudProxy) => value.invalid ? t('re
   : value.proxy ? t('readerPdfProxy', value.proxy) : t('readerPdfDirect');
 // The Delete page's line about a PC folder file (2026-11-30): to the Recycle Bin with the last version
 // made from it; else it stays for the others.
-export const deleteFileNote = (item: Pick<ReaderItem, 'source' | 'versions'>) => item.source !== 'folder' ? ''
-  : (item.versions ?? 1) > 1 ? t('readerDeleteKeepsFile') : t('readerDeleteFolderNote');
+// A library document (2026-12-05): the file stays (the bridge never changes a library folder).
+export const deleteFileNote = (item: Pick<ReaderItem, 'source' | 'versions'>) => item.source === 'library' ? t('readerDeleteLibraryNote')
+  : item.source !== 'folder' ? '' : (item.versions ?? 1) > 1 ? t('readerDeleteKeepsFile') : t('readerDeleteFolderNote');
 // A GET or POST /api/reader/settings answer's setting; null when it is not one.
 export function parsePdfSetting(value: unknown): ReaderPdfSetting | null {
   const pdfEngine = (value as { pdfEngine?: unknown } | null)?.pdfEngine;
@@ -430,6 +431,9 @@ export class DocReader implements ReaderSource {
   matchIndex = -1;
   position: number;
   saveFailed = false;
+  // The length of the text on screen (2026-12-05): sent with each saved place, so a bridge that replaced the text
+  // meanwhile (a library PDF's text layer, then Marker) moves the place in proportion.
+  textLength: number | undefined;
   // A hold on the document (2026-11-30): main.ts sets it to the Delete Yes/No screen. Not hold, which
   // means voice input (Coding, Chat) and shows the hold hint in the status row.
   onHold?: () => void;
@@ -460,6 +464,7 @@ export class DocReader implements ReaderSource {
       return { text: this.item.status === 'failed' && this.item.error ? t('readerDocFailed', this.item.error) : t('readerDocEmpty') };
     }
     this.real = true;
+    this.textLength = doc.text.length;
     this.structure = doc.structure;
     if (Number.isFinite(doc.position) && doc.position >= 0) this.position = doc.position;
     if (doc.engine !== undefined) this.item.engine = doc.engine;
@@ -469,8 +474,11 @@ export class DocReader implements ReaderSource {
   // The status row (2026-11-30): a PDF's engine and where it ran ('Marker (local)', 'Claude (cloud)');
   // 'place not saved' takes its place when a save failed. A paywalled link's kept start (2026-12-04) says
   // 'Only the start (paywall)'. Other documents show nothing there.
+  // A library PDF whose better engine still runs (2026-12-05, item.upgrading): 'Converting with Marker (local)…'; its text
+  // replaces this one when the document is opened next.
   statusText = () => this.saveFailed ? t('readerPlaceNotSaved')
     : this.real && this.item.status === 'failed' && this.item.partial ? t('readerPartial')
+      : this.real && this.item.upgrading && isConvertEngine(this.item.upgrading) ? t('readerConvertingWith', pdfEngineLabel(this.item.upgrading))
       : this.real && this.item.kind === 'pdf' && isConvertEngine(this.item.engine) ? pdfEngineLabel(this.item.engine) : ' ';
 
   // After the document is on screen: a document never opened is marked opened (with its place).
@@ -496,7 +504,7 @@ export class DocReader implements ReaderSource {
     if (position === null || position === this.saved) return this.saving;
     this.saving = this.saving.then(async () => {
       try {
-        const result = await api.reader.position(this.item.id, position);
+        const result = await api.reader.position(this.item.id, position, this.textLength);
         if (!result.ok) throw new Error('not saved');
         this.saved = position;
         this.item.position = position;

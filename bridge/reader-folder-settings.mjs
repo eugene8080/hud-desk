@@ -10,8 +10,12 @@ const fail = (key, reason) => { throw new FolderError(key, reason); };
 
 // Check every component before realpath can hide a link or junction. Apply the same policy to
 // the canonical path so aliases such as Windows short names cannot bypass the protected folders.
+// library (2026-12-05, bridge/reader-library.mjs): the path is a read-only library folder. On macOS the sync clients
+// (OneDrive, Dropbox, Google Drive) keep their folders in ~/Library/CloudStorage/<provider>, so a folder below that one
+// is allowed although it sits in ~/Library; nothing else in ~/Library is. The Reader folder (which imports) and the
+// export folder (which is written) never pass this flag.
 export async function validateReaderFolder(input, { create = false, repo, platform = process.platform,
-  env = process.env, home = homedir(), io = fs } = {}) {
+  env = process.env, home = homedir(), io = fs, library = false } = {}) {
   const windows = platform === 'win32';
   const paths = windows ? win32 : posix;
   const separators = windows ? /[\\/]+/ : /\/+/;
@@ -35,6 +39,9 @@ export async function validateReaderFolder(input, { create = false, repo, platfo
     const rel = paths.relative(platform === 'darwin' ? a.toLowerCase() : a, platform === 'darwin' ? b.toLowerCase() : b);
     return !rel || (!paths.isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + paths.sep));
   };
+  const cloudRoot = library && platform === 'darwin' ? paths.join(home, 'Library', 'CloudStorage') : null;
+  // Strictly below ~/Library/CloudStorage (a provider's folder or deeper), compared as contains() compares on macOS.
+  const inCloudStorage = path => !!cloudRoot && contains(cloudRoot, path) && paths.relative(cloudRoot.toLowerCase(), path.toLowerCase()) !== '';
   const check = path => {
     const parts = partsOf(path);
     const names = parts.map(part => part.toLowerCase());
@@ -44,7 +51,7 @@ export async function validateReaderFolder(input, { create = false, repo, platfo
       fail('absolute', 'Enter a valid absolute folder path.');
     }
     if (contains(path, home)) fail('profile', 'The user profile or a folder containing it is not allowed.');
-    if (names.includes(windows ? 'appdata' : 'library')) fail('profileData', 'AppData and Library folders are not allowed.');
+    if (names.includes(windows ? 'appdata' : 'library') && !inCloudStorage(path)) fail('profileData', 'AppData and Library folders are not allowed.');
     if (repo && (contains(repo, path) || contains(path, repo))) fail('repo', 'The HUD Desk repo and folders containing it are not allowed.');
     const top = windows && names[0];
     if (blocked.some(root => contains(root, path) || contains(path, root)) ||
