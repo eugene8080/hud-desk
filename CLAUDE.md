@@ -88,9 +88,11 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-05 UTC from the newest worklog entries:
-- 2026-12-05 UTC worker restart-session pipe fix (Cursor): this-session start uses ShellExecute
-  (no stdout/stderr inheritance) so `bridge:restart | ...` reaches EOF; live fallback on ab935c9
-  already worked (health 200, exit 0). Bridge/ unchanged.
+- 2026-12-05 UTC worker restart-session (Cursor, merged, beta 1.0.193): `npm run bridge:restart` falls back to
+  the current session when the task starts in another logon session (Windows PowerShell 5.1 safe; no handle
+  inheritance); live 2026-12-05: piped restart exit 0 after 82 s, 'Started via: this session', health 1.5 s.
+  Glasses: 'Cannot reach your PC' for network failures; the Coding error title is the module name. Bridge/
+  unchanged. Session 1 is still 'Down' after `logoff 1` (Eugene); `reset session 1` optional.
 - 2026-12-05 UTC worker restart-session fix (Cursor): live restart after the first fallback left the
   bridge down — powershell.exe 5.1 stripped JSON quotes on `--decide` argv; payload now via env
   (`--decide-env`), and a PowerShell-local plan still falls back if the helper fails. Live-checked
@@ -180,7 +182,7 @@ Updated 2026-12-05 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
-  1.0.192. When Even Hub
+  1.0.193. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

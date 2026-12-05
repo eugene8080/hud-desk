@@ -8,7 +8,7 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
-- [ ] **Bridge restart with two logon sessions (2026-12-05).** Problem: `npm run bridge:restart` for
+- [x] **Bridge restart with two logon sessions (2026-12-05).** Problem: `npm run bridge:restart` for
   bridge 1.0.191 stopped the bridge and started the **HUD Desk Bridge** task (LastTaskResult 0), but with
   two logon sessions (one `Down`, one Active remote) the Interactive launch went to the Down session;
   no process appeared in the Active session and `/healthz` never answered until the coordinator started
@@ -19,6 +19,10 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   next live `npm run bridge:restart` with the two sessions still present (expect health after the
   this-session path, or `Started via: task` if the task lands in the Active session). Do not log off
   session 1 unless Eugene chooses to.
+  DONE 2026-12-05 (main ddcdff1, beta 1.0.193): with both sessions, a piped `npm run bridge:restart` returned exit
+  0 after 82 s ('Started via: this session (... session 1 Down, session 3 Active ...)', health 200 after 1.5 s);
+  two earlier live tries found the 5.1 quoting bug and the inherited pipe, both fixed by the worker. Eugene ran
+  `logoff 1`; session 1 stayed 'Down'.
 
 - [ ] **AI Chat on large documents (2026-12-05).** On bridge 1.0.190, Gemini refused a Reader PDF
   converted to 659,339 characters and 661,039 UTF-8 bytes before sending it. The worker adds per-model

@@ -16,6 +16,14 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC beta 1.0.193: worker restart-session merged (e0d2c7a, ab935c9, ddcdff1; fad72e8, 02811d7, 570afd9, Cursor). Live:
+a piped `npm run bridge:restart` with sessions 1 'Down' and 3 'Active' returned exit 0 after 82 s, 'Started via: this
+session (...)', /healthz 200 after 1.5 s; tailnet bridgeVersion 1.0.192. The app part (glasses 'Cannot reach your PC' for
+network failures via app/src/guard-error.ts; the Coding error title from moduleLabel) is in this beta. bridge/ unchanged:
+BRIDGE_VERSION stays 1.0.192. Checks on merged main: tsc clean; npm test run 1 had one failure (not captured; the test
+command's pipe hid it and the merge commit ddcdff1 was made before it was seen), run 2 1155 (1153 pass, 2 skipped, 0
+fail); app build ok.
+
 2026-12-05 UTC worker restart-session pipe fix (Cursor, task_492b33251f7c): live restart of 02811d7/ab935c9 worked (`Started via: this session ...`, health 200 in 1.5 s, exit 0), but the caller's pipe hung for minutes because `Start-BridgeFromTaskAction` used `UseShellExecute=$false` and the long-lived bridge tree inherited stdout/stderr. Fix: `UseShellExecute=$true` with `WindowStyle Hidden` (ShellExecute does not inherit handles). Test: start a 20 s sleep via the function under powershell.exe 5.1 and assert the caller's pipe reaches EOF within 8 s while the child is still running. Did not run `npm run bridge:restart`. Bridge/ unchanged.
 
 2026-12-05 UTC worker restart-session fix (Cursor, task_71a5fea6a4cc): live `npm run bridge:restart` after fad72e8/e0d2c7a stopped the bridge, the task start missed (two sessions), then the fallback failed with `invalid JSON: Expected property name or '}' in JSON at position 1` and left the bridge down (coordinator started it by hand). Cause: package.json uses powershell.exe 5.1, which strips embedded double quotes when `--decide $payload` is a native argv, so node saw `{healthy:false,...}`. Fix: pass the payload via `HUD_DESK_BRIDGE_FALLBACK_JSON` (`--decide-env`); keep `--decide` / `--decide-stdin` for tests; `Resolve-BridgeSessionFallback` always has a PowerShell-local plan and still falls back when the helper fails (prints a Note). Tests: Resolve under powershell.exe 5.1 with quoted state strings, and helper exit non-zero still fallback. Checks: tsc clean; node --test bridge-restart-fallback + restart-bridge 15/15; full npm test 1147 (1142 pass, 3 skipped, 2 fail under HTTPS_PROXY: images + reader-convert remote-failed vs remote-refused). Did not run `npm run bridge:restart` (coordinator will). Bridge/ unchanged.

@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-05. Current beta: **1.0.192**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
+Updated: 2026-12-05. Current beta: **1.0.193**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
 
 Open this file when you update a release in Even Hub:
 
@@ -464,6 +464,12 @@ Rule for every agent: each beta release updates this file in the release commit:
   source that still does not fit answers from labelled excerpts ranked against the question, or, for a
   whole-document request, from chunk notes combined in a final call (at most 12 calls), cached per chat; a
   refusal carries the sizes. Bridge version 1.0.192.
+  1.0.193: the glasses' error screens show the translated 'Cannot reach your PC' text for a network failure
+  (fetch TypeError, timeout, bridge not connected) instead of 'Error: Failed to fetch'; the Coding module's
+  error title is its own name (was the old project name). scripts/restart-bridge.ps1: when the sign-in task
+  starts but /healthz never answers and nothing listens or supervises (an Interactive task launched into
+  another logon session), it starts the task's exact command in the current session, without handle
+  inheritance, and reports why. Bridge unchanged (1.0.192).
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -625,5 +631,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.192: AI Chat works on long documents. A large Reader document goes whole to an engine whose window holds it; otherwise the answer comes from the most relevant parts (named in the answer), and a summary request reads the document part by part. A document that still does not fit says how big it is and what to do.
+1.0.193: When the glasses cannot reach your PC, they now say so in your language ('Cannot reach your PC') instead of 'Error: Failed to fetch', and the Coding screen carries its own name. For self-hosters, npm run bridge:restart now starts the bridge in your current Windows session when the sign-in task starts it in another one.
 <!-- whatsnew:end -->
