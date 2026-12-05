@@ -258,7 +258,7 @@ test('an unlisted landing page falls back without saving the reported page', asy
   })).status, 400);
   await h.reader.idle();
   assert.equal((await h.item(result.data.id)).engine, 'readability');
-  assert.ok(logs.includes(`browser job id=${result.data.id} (post-failed (HTTP 400))`));
+  assert.ok(logs.includes(`browser job id=${result.data.id} (post-failed (HTTP 400)) profile=111111`));
   assert.ok(logs.every(line => !line.includes('https://other.test/landing')));
 });
 
@@ -281,7 +281,7 @@ test('Chrome diagnostic reports accept only known codes and numeric post statuse
     const status = reason === 'post-failed' ? 503 : undefined;
     assert.equal((await h.browser('fail', { ...failure, reason, status })).status, 200);
     const label = status ? `${reason} (HTTP ${status})` : reason;
-    assert.ok(logs.includes(`browser job id=${result.data.id} (${label})`));
+    assert.ok(logs.includes(`browser job id=${result.data.id} (${label}) profile=111111`));
     if (reason === 'no-host-access' || reason === 'login-or-challenge') {
       const retry = await h.claim(OTHER_PROFILE);
       assert.equal(retry.id, job.id);
@@ -347,4 +347,48 @@ test('rotating the setup key invalidates its claim and falls back to the bridge'
     body: { action: 'fail', jobId: job.id, claim: job.claim, reason: 'timeout' } })).status, 409);
   await h.reader.idle();
   assert.equal((await h.item(id)).engine, 'readability');
+});
+
+// Extension 1.0.6 (2026-12-05, worker paywall-wait): the page result may say how the wait for a declared paywalled part
+// ended. The bridge logs it with the claiming profile's 6-character tag, accepts a 1.0.5 page that sends neither, and
+// logs nothing of a malformed value (the page is still taken).
+test('the log names the claiming profile and the paywall wait; pages without the fields, or with bad ones, are accepted', async t => {
+  let now = 0;
+  const logs = [];
+  const html = await readFile(TEASER, 'utf8');
+  const h = await fixture(t, { now: () => now, log: line => logs.push(line), html });
+  await h.enable();
+  const capture = async (url, fields, markup = ARTICLE_HTML) => {
+    const { id } = (await h.send('/api/reader/link', { url })).data;
+    const job = await h.claim();
+    const reply = await h.send('/api/reader/page', { jobId: job.id, claim: job.claim, url, html: markup, ...fields });
+    return { id, reply };
+  };
+  const ready = id => new RegExp(String.raw`^link id=${id} kind=article engine=browser ready \d+ms (.*)$`);
+  const tail = id => logs.map(line => ready(id).exec(line)?.[1]).find(Boolean);
+
+  const waited = await capture(`${LINK}&case=appeared`, { paywall: 'appeared', paywallWaitMs: 2100 });
+  const older = await capture(`${LINK}&case=older`, {});
+  const malformed = await capture(`${LINK}&case=malformed`, { paywall: LINK, paywallWaitMs: 2100 });
+  const badWait = await capture(`${LINK}&case=bad-wait`, { paywall: 'quiet', paywallWaitMs: '4000' });
+  for (const { reply } of [waited, older, malformed, badWait]) assert.deepEqual(reply.data, { ok: true });
+  await h.reader.idle();
+  assert.equal(tail(waited.id), 'profile=111111 paywall=appeared wait=2100ms', logs.join('\n'));
+  assert.equal(tail(older.id), 'profile=111111', 'a 1.0.5 page: the profile only');
+  assert.equal(tail(malformed.id), 'profile=111111', 'an unknown outcome is not logged');
+  assert.equal(tail(badWait.id), 'profile=111111 paywall=quiet', 'a wait that is not a whole number of ms is not logged');
+
+  // A teaser after the quiet period: the teaser line carries the same fields; another profile's failure names that one.
+  const teaser = await capture(LINK, { paywall: 'quiet', paywallWaitMs: 4000 }, html);
+  assert.deepEqual(teaser.reply.data, { ok: true, teaser: true });
+  assert.ok(logs.some(line => new RegExp(String.raw`^browser job id=${teaser.id} teaser \(part missing, \d+ chars\) profile=111111 paywall=quiet wait=4000ms$`).test(line)),
+    logs.join('\n'));
+  const second = await h.claim(OTHER_PROFILE);
+  assert.equal((await h.browser('fail', { jobId: second.id, claim: second.claim, reason: 'load-timeout:status-complete' })).status, 200);
+  assert.ok(logs.includes(`browser job id=${teaser.id} (load-timeout:status-complete) profile=222222`));
+  now = 90_000;
+  await h.poll();
+  await h.reader.idle();
+  assert.equal((await h.item(teaser.id)).partial, true);
+  assert.ok(logs.every(line => !line.includes(LINK) && !line.includes('example.test/article')));
 });

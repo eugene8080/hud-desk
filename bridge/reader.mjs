@@ -21,7 +21,7 @@ import { FolderError, validateReaderFolder } from './reader-folder-settings.mjs'
 import { bookmarkletCode, bookmarkletOrigin, createPageKey, MAX_PAGE_HTML_BYTES } from './reader-page.mjs';
 // The setup code of the Android share target and the desktop extension (2026-12-04): one shared browser module.
 import { BROWSER_PENDING, setupAddress } from '../extension/lib/send-core.js';
-import { allowedBrowserUrl, browserFailure, browserSites, isBrowserProfileId } from '../extension/lib/browser-sites.js';
+import { allowedBrowserUrl, browserFailure, browserSites, isBrowserProfileId, PAYWALL_OUTCOMES } from '../extension/lib/browser-sites.js';
 import { createBrowserJobs } from './reader-browser.mjs';
 import { createBrowserWake } from './reader-browser-wake.mjs';
 import { MAX_RESULTS, matchesWords, pageOf, readSearch, resultCache, snippetOf } from './search.mjs';
@@ -43,6 +43,7 @@ const FILE_SOURCES = new Set(['chat', 'mail', 'upload']);
 const STATUSES = new Set(['ready', 'converting', 'failed', 'waiting']);
 // browser (2026-11-30): a page sent from the phone's Chrome ('Send to HUD Desk'), read with Readability.
 const ENGINE_NAMES = new Set(['readability', 'archive', 'browser', 'text', 'marker', 'claude', 'codex', 'plain']);
+const BROWSER_PAYWALL = new Set(PAYWALL_OUTCOMES);
 const CONVERT_ENGINES = new Set(['text', 'marker', 'claude', 'codex']);
 // The 'PDF conversion' setting (Eugene, 2026-11-30: "It's also not clear what is doing the PDF
 // transcription, whether it's the local AI, cloud, or codecs. I think you need to give the user the
@@ -496,7 +497,8 @@ export function createReader(input, options = {}) {
       delete record.error;
       delete record.partial;
       landedAt(record, result.landed);
-      log(`${label} id=${record.id} kind=${record.kind} engine=${record.engine} ready ${now() - started}ms`);
+      // result.note: the Chrome job's profile tag and paywall wait (browserNote), for a page from the extension.
+      log(`${label} id=${record.id} kind=${record.kind} engine=${record.engine} ready ${now() - started}ms${typeof result.note === 'string' && result.note ? ` ${result.note}` : ''}`);
     } catch (error) {
       if (record.removed === 'user') return;
       record.error = reasonOf(error);
@@ -985,6 +987,21 @@ export function createReader(input, options = {}) {
     return { pageUrl, found, started };
   }
 
+  // What the log says about a Chrome job's attempt (2026-12-05, extension 1.0.6), no URL and no text:
+  // 'profile=<6 hex>' (which Chrome profile claimed it, reader-browser.mjs claim) and, when the extension held the
+  // copy for a declared paywall (extension/lib/browser-jobs.js paywallStep), 'paywall=<how the wait ended>' and
+  // 'wait=<ms>ms'. A field outside these forms (or an extension before 1.0.6, which sends none) adds nothing; the page
+  // itself is accepted either way.
+  function browserNote(job, input = {}) {
+    const parts = [`profile=${/^[0-9a-f]{6}$/.test(job.profile ?? '') ? job.profile : '-'}`];
+    if (BROWSER_PAYWALL.has(input.paywall)) {
+      parts.push(`paywall=${input.paywall}`);
+      const ms = input.paywallWaitMs;
+      if (Number.isSafeInteger(ms) && ms >= 0 && ms <= 600_000) parts.push(`wait=${ms}ms`);
+    }
+    return parts.join(' ');
+  }
+
   function claimedBrowserJob(input) {
     const job = browser.claimed(input?.jobId, input?.claim);
     if (!job) throw new ReaderError('browser job unavailable', 409);
@@ -1014,7 +1031,7 @@ export function createReader(input, options = {}) {
         if (!failure) throw bad('bad browser failure');
         if (job.teaser || ['no access', 'login or challenge', 'no-host-access', 'login-or-challenge'].includes(input.reason)) browser.retry(job);
         else browser.finish(job);
-        log(`browser job id=${job.recordId} (${failure})`);
+        log(`browser job id=${job.recordId} (${failure}) ${browserNote(job)}`);
         return { ok: true };
       }
       default: throw bad('bad browser action');
@@ -1029,11 +1046,13 @@ export function createReader(input, options = {}) {
       const { pageUrl, found } = await readPage(input);
       claimedBrowserJob(input); // Parsing ran in a worker. Expiry or a settings edit may have won the race.
       if (!allowedBrowserUrl(pageUrl, prefs.browserSites)) throw bad('browser page not allowed');
-      const page = { markdown: found.markdown, engine: 'browser', title: found.title, kind: 'article', landed: pageUrl };
+      // note: appended to the 'engine=browser ready' line by convert().
+      const note = browserNote(job, input);
+      const page = { markdown: found.markdown, engine: 'browser', title: found.title, kind: 'article', landed: pageUrl, note };
       const teaser = teaserOf(found);
       if (teaser) {
         browser.retry(job, { ...page, teaser, length: found.length });
-        log(`browser job id=${job.recordId} teaser (${teaser}, ${found.length} chars)`);
+        log(`browser job id=${job.recordId} teaser (${teaser}, ${found.length} chars) ${note}`);
         return { ok: true, teaser: true };
       }
       browser.finish(job, page);
@@ -1045,7 +1064,7 @@ export function createReader(input, options = {}) {
         // A refused page can consume the claim before Chrome has a chance to report the HTTP failure.
         const status = error instanceof ReaderError ? error.status ?? 500 : 500;
         const failure = status === 413 ? 'page-too-large' : browserFailure('post-failed', status);
-        log(`browser job id=${job.recordId} (${failure ?? 'post-failed'})`);
+        log(`browser job id=${job.recordId} (${failure ?? 'post-failed'}) ${browserNote(job)}`);
       }
       throw error;
     }

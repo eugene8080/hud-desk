@@ -2,6 +2,7 @@ import { allowedBrowserUrl, browserSites, isBrowserProfileId, sitePattern } from
 import { copyPage, MAX_PAGE_HTML_BYTES, PAGE_DROP } from './send-core.js';
 import { bridgePost, hasAccess, readSetup } from './extension-store.js';
 import { BROWSER_ROUTE, wireBrowserWake } from './browser-wake.js';
+import { pageAccess, partMissing } from './page-access.js';
 
 export { BROWSER_ROUTE };
 export const BROWSER_ALARM = 'hud-desk-browser-jobs';
@@ -11,6 +12,24 @@ const PROFILE_STORE = 'hudDeskBrowserProfile';
 const SETTLE_MS = 1200;
 const RETRY_MS = 250;
 const MAX_JOBS_PER_DRAIN = 20;
+// A declared paywall (2026-12-05, extension 1.0.6): the page's schema.org markup names a paywalled part that is not
+// there yet (page-access.js partMissing, the bridge's 'part missing' rule). A subscriber's page fills that part by
+// script after its subscription check; 1.0.5 sometimes copied before that and sent the teaser. The copy is held, and
+// RETRY_MS readings go on, until one of these:
+// - the part holds its text: copy at once ('appeared');
+// - Chrome reports the tab 'complete' and the part has not changed for QUIET_MS: copy what is there ('quiet'), so a
+//   profile that is not signed in hands the job on soon;
+// - COPY_RESERVE_MS before the capture budget ends: copy what is there ('budget').
+// Why QUIET_MS is 4 seconds: extension 1.0.4 copied 1.2 s after 'complete' and got this site's full text, so the
+// fill usually lands within about a second of the load event. The fetch tab is a background tab, where Chrome runs
+// a page's timers at most once a second, so each timer step in the site's own script can take a second longer.
+// 4 s leaves room for about three such steps. It is also small against the 23 s capture budget and the job's 90 s,
+// so a profile without the subscription still leaves the other profiles their time.
+// A page without a declared paywall is copied as early as in 1.0.5 (no added wait).
+const QUIET_MS = 4000;
+// Why COPY_RESERVE_MS is 3 seconds: the copy, the upload and the bridge's reading of the page share the capture
+// budget's abort signal; a page of a few MB takes a second or two for the three on this PC.
+const COPY_RESERVE_MS = 3000;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // These session rules apply only to the fetch tab.
@@ -40,8 +59,12 @@ async function hasSiteAccess(chrome, url, sites) {
   return grants.some(Boolean);
 }
 
-async function capture(chrome, url, sites, signal, delay) {
+// budgetMs: the time this capture may take (the abort signal fires then); now: the clock of the paywall wait.
+async function capture(chrome, url, sites, signal, delay, { now, budgetMs }) {
   const dnr = chrome.declarativeNetRequest;
+  // The paywall wait's state across readings (see QUIET_MS): when the part was first seen missing, its last measure,
+  // and since when Chrome has said 'complete' with that measure unchanged.
+  const hold = { now, copyBy: now() + budgetMs - COPY_RESERVE_MS, since: null, partChars: null, quietSince: null, complete: false };
   let opened;
   let tabId;
   let ruleIds;
@@ -88,7 +111,8 @@ async function capture(chrome, url, sites, signal, delay) {
       if (!tab.pendingUrl && tab.url && tab.url !== 'about:blank') {
         if (!allowedBrowserUrl(tab.url, sites)) return { error: 'navigation-blocked' };
         if (!await within(hasSiteAccess(chrome, tab.url, sites))) return { error: 'no-host-access' };
-        const copied = await within(copyReadyPage(chrome, tabId, sites));
+        hold.complete = tab.status === 'complete';
+        const copied = await within(copyReadyPage(chrome, tabId, sites, hold));
         if (copied) return copied;
       } else if (!tab.url && !tab.pendingUrl && tab.status === 'complete') {
         // Chrome can withhold the tab URL after a blocked navigation or a grant removal.
@@ -111,12 +135,44 @@ async function capture(chrome, url, sites, signal, delay) {
   }
 }
 
+// One reading of the page's declared paywall -> null (hold the copy for now), {} (copy; nothing declared), or the
+// fields for the bridge's log: { paywall, paywallWaitMs }, paywall one of
+//   'present'   the page declares a paywalled part and it already held its text at the first reading
+//   'appeared'  the part was missing and filled during the wait (or the page stopped declaring it missing)
+//   'quiet'     still missing; copied after QUIET_MS of a complete tab and an unchanged part
+//   'budget'    still missing; copied when the capture budget was nearly spent
+// No URL, text or selector leaves this function: a word and a number.
+function paywallStep(access, hold) {
+  // The in-page reading failed (Chrome gives no result for a script that threw): copy as 1.0.5 did.
+  if (!access || typeof access !== 'object') return {};
+  // The document is still being parsed: its JSON-LD may not be there yet.
+  if (access.loading === true) return null;
+  const at = hold.now();
+  const waited = () => Math.max(0, Math.round(at - hold.since));
+  if (!partMissing(access)) {
+    if (hold.since !== null) return { paywall: 'appeared', paywallWaitMs: waited() };
+    return access.notFree && Number.isFinite(access.partChars) ? { paywall: 'present', paywallWaitMs: 0 } : {};
+  }
+  hold.since ??= at;
+  // The quiet period restarts when the part changes and stops while Chrome is loading again.
+  if (!hold.complete) hold.quietSince = null;
+  else if (access.partChars !== hold.partChars || hold.quietSince === null) hold.quietSince = at;
+  hold.partChars = access.partChars;
+  if (hold.quietSince !== null && at - hold.quietSince >= QUIET_MS) return { paywall: 'quiet', paywallWaitMs: waited() };
+  if (at >= hold.copyBy) return { paywall: 'budget', paywallWaitMs: waited() };
+  return null;
+}
+
 // A navigation can replace the main frame between the tab lookup and the injection.
-async function copyReadyPage(chrome, tabId, sites) {
+async function copyReadyPage(chrome, tabId, sites, hold) {
   try {
+    // First the declared paywall (pageAccess, the bridge's own reading, run in the page), then the copy.
+    const [probe] = await chrome.scripting.executeScript({ target: { tabId }, func: pageAccess, args: [null, PAGE_DROP] });
+    const paywall = paywallStep(probe?.result, hold);
+    if (paywall === null) return null;
     const [shot] = await chrome.scripting.executeScript({ target: { tabId }, func: copyPage,
       args: [MAX_PAGE_HTML_BYTES, PAGE_DROP, sites] });
-    if (typeof shot?.result?.html === 'string') return shot.result;
+    if (typeof shot?.result?.html === 'string') return { ...shot.result, ...paywall };
     switch (shot?.result?.error) {
       case 'not ready': return null;
       case 'error page': return { error: 'navigation-failed:error-page' };
@@ -136,7 +192,7 @@ async function copyReadyPage(chrome, tabId, sites) {
 }
 
 export function createBrowserPoller(chrome, { fetch = (...args) => globalThis.fetch(...args),
-  timeout = AbortSignal.timeout, delay = sleep } = {}) {
+  timeout = AbortSignal.timeout, delay = sleep, now = Date.now } = {}) {
   let running = false;
   let pushPending = false;
   // If Chrome terminated the worker in the middle of a capture, close that tab before accepting more work.
@@ -221,12 +277,14 @@ export function createBrowserPoller(chrome, { fetch = (...args) => globalThis.fe
     if (!allowedBrowserUrl(job.url, stillListed)) return await fail('navigation-blocked');
     if (!allowedBrowserUrl(job.url, captureSites)) return await fail('no-host-access');
     if (!Number.isSafeInteger(job.remainingMs) || job.remainingMs <= 0) return await fail('load-timeout');
-    const signal = timeout(Math.min(CAPTURE_MS, job.remainingMs));
-    const copied = await capture(chrome, job.url, captureSites, signal, delay);
+    const budgetMs = Math.min(CAPTURE_MS, job.remainingMs);
+    const signal = timeout(budgetMs);
+    const copied = await capture(chrome, job.url, captureSites, signal, delay, { now, budgetMs });
     if (copied.error) return await fail(copied.error);
     if (!allowedBrowserUrl(copied.url, captureSites)) return await fail('navigation-blocked');
+    const waited = copied.paywall ? { paywall: copied.paywall, paywallWaitMs: copied.paywallWaitMs } : {};
     const sent = await bridgePost(fetch, setup, '/api/reader/page',
-      { jobId, claim: job.claim, url: copied.url, title: copied.title, html: copied.html }, signal);
+      { jobId, claim: job.claim, url: copied.url, title: copied.title, html: copied.html, ...waited }, signal);
     if (sent.status === 413) await fail('page-too-large');
     else if (!sent.ok) await fail('post-failed', sent.status || undefined);
   }

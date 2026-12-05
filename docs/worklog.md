@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC worker fast-start merged main `dd52bd5` (beta 1.0.188) into its branch before integration.
+Extension 1.0.7 combines push and queue drain with the declared-paywall wait. The browser job logs retain
+the profile tag and paywall result, and the timing line still records the wake source and both durations.
+An integration test drove the real poller with a fake WebSocket notice. Its fixture filled the declared part
+1.5 seconds after the first read, and the bridge saved the full article on the first claim.
+TypeScript and the app build passed. Focused tests passed 52/52, and local headless Chrome smoke passed 22/22.
+The full suite ran 1,114 tests with 1,111 passes, 3 skips and no failures. The live Android and tailnet checks
+remain open.
+
 2026-12-05 UTC worker fast-start (Codex, awaiting merge). With bridge 1.0.187 and extension 1.0.5,
 Android shares took 9.1, 10.9, 29.9 and 52.9 seconds to reach Ready. The last three were shared together.
 Chrome took one job per 30-second alarm. Bridge copy/post/convert took about 0.13 seconds, and the phone
@@ -35,6 +44,69 @@ The final full run included the bridge shutdown test and passed 1,104 of 1,107 w
 Bridge code changed. The release coordinator sets the bridge version. No release, restart, changes to the live
 bridge or Chrome profiles, or requests to news sites. The live HTTPS path and Android share timing await the
 owner's check after release (TODOS.md 'Chrome fetch starts on a push').
+
+2026-12-05 UTC beta 1.0.188: worker paywall-wait merged (4ed0a90; db3a5e0, Claude). Review: one schema.org paywall rule
+(extension/lib/page-access.js pageAccess/partMissing, self-contained for injection) now used by the bridge's teaserOf
+and by the extension's fetch tab; extension 1.0.6 holds the copy while a declared part is missing (fills -> copy;
+4 s of a complete, unchanged tab -> copy what is there; 3 s before the 23 s budget -> copy); pages without a declared
+paywall copy as in 1.0.5. The bridge logs `profile=<6 hex>` and `paywall=<outcome> wait=<ms>ms` on the browser job
+lines. Seen in review, not changed: a tab that never reports 'complete' waits until the budget (about 20 s) before a
+not-signed-in profile hands on. Bridge changed: BRIDGE_VERSION and LATEST_BRIDGE_VERSION 1.0.188. Checks on merged
+main: tsc clean; npm test run 1 had one file-level failure (tests/local-agents.test.mjs, passes alone 6/6, two
+workers running at the time), run 2 1108 tests (1106 pass, 2 skipped, 0 fail); app build ok. Worker fast-start
+(Codex) runs in parallel: push wake instead of the 30 s alarm, queue drain, lighter fetch tab.
+
+2026-12-05 UTC worker paywall-wait (Claude Opus 5.5, task_0d4eccdbbfcb, branch eugene8080/paywall-wait): the Chrome fetch
+waits for a declared paywalled part before it copies; extension 1.0.6; bridge/ changed (BRIDGE_VERSION and
+LATEST_BRIDGE_VERSION at release, left to the coordinator).
+Reason (2026-12-05 UTC, bridge 1.0.187, extension 1.0.5 in two Chrome profiles; profile A signed in to the news site as
+a paying subscriber, profile B not signed in, both with the site grant): 05:40 UTC one shared /news/features/ article
+came through profile A in full (10,121 characters, 9.1 s from share to ready); earlier the same day, with 1.0.5 in
+profile A only, three more came in full (10.9 s, 29.9 s, 52.9 s). 05:49 UTC two more shares (one /news/features/, one
+/news/articles/): each job was tried once by each profile (profile B's history shows one visit per article); the
+bridge logged all four attempts as `browser job id=... teaser (part missing, 624|670 chars)`, and both links ended
+`failed (paywalled, no archive copy)` at 92 s, so profile A sent teasers. Extension 1.0.4 copied 1.2 s after Chrome's
+'complete' and got this site's full text; 1.0.5 copies once readyState is not 'loading' and article paragraphs hold
+100 characters, 1.2 s after the navigation starts. Cause VERIFIED by Eugene's manual check (about 06:00 UTC, relayed by
+the coordinator): he opened both failed articles in profile A, waited until the full text showed and clicked the
+toolbar button; both arrived in full with the declared part present (38,390 characters, where the background copy had
+624; 3,150, where it had 670). Profile A's session was fine: the background copy ran before the site's script filled
+the paywalled part.
+Built: (1) extension/lib/page-access.js holds ONE self-contained `pageAccess(doc, drop)` (the schema.org reading moved
+out of bridge/reader-markdown.mjs unchanged: JSON-LD item, array and @graph, mainEntity, hasPart cssSelector, wordCount,
+microdata) and `partMissing` (the 500-character part rule). The bridge imports both (teaserOf uses partMissing); the
+extension injects the same function into the fetch tab (with `drop`, so the part is measured without the scripts and
+styles the copy drops, which equals the bridge's count on the copy). (2) extension/lib/browser-jobs.js: each 250 ms
+reading runs pageAccess first; no copy while the document is still being parsed. When a declared part is missing, the
+copy is held until the part holds its text ('appeared', copy at once), or the tab is 'complete' and the part is
+unchanged for 4 s ('quiet'), or 3 s before the capture budget ends ('budget'). A page without a declared paywall is
+copied as early as in 1.0.5. Why 4 s: 1.0.4's 1.2 s after 'complete' was enough for this site, and Chrome runs a
+background tab's timers at most once a second, so 4 s covers about three slowed timer steps, while a profile that is
+not signed in still hands the job on about 4 s after its page loads. (3) The page result carries `paywall` and
+`paywallWaitMs` only when the page declared a paywall. The bridge logs them as `paywall=<outcome> wait=<ms>ms` on the
+`browser job ... teaser` and `engine=browser ready` lines. Every `browser job` line and a job's ready line show
+`profile=<first 6 hex of the extension's random profile ID>` (kept on the job at claim). It accepts 1.0.5 pages
+(neither field) and logs nothing of malformed values. (4) PAYWALL_OUTCOMES in extension/lib/browser-sites.js;
+manifest 1.0.6; docs/reader.md 'Fetch through the PC's Chrome' has the readiness rule.
+Tests: tests/extension.test.mjs (fake clock in the fake Chrome): part filled 2 s later -> copied at that reading,
+'appeared' 2000 ms; never filled -> 'quiet' after 4 s, and a part that keeps changing restarts the quiet period;
+Chrome still loading -> 'budget' at 20.2 s of 23 s, and 1 s for a job with 5 s left; no declared paywall -> copied at
+the first reading with no extra fields; part already there -> 'present'; the same function in a bare context with only
+`document` (proves no module-level reference) agrees with the bridge for an item, an array, an @graph and microdata,
+and teaserOf agrees; a script-only part is counted as the copy will be; end to end through a test bridge, a page that
+fills its part is saved in full on the first attempt. tests/reader-browser.test.mjs: the log fields, a 1.0.5 page,
+malformed values, another profile's tag on its failure; two old exact log assertions now end in `profile=111111`.
+scripts/check-send-share.mjs: a local page that fills its declared part 1.5 s after load, read by pageAccess in
+headless Chrome (missing at 0 characters, then 616) and copied in full.
+Checks: `npx --prefix app tsc -p app --noEmit` clean; extension 30/30, reader-browser 10/10, reader-paywall 15/15;
+`npm test` 1108 tests, 1105 pass, 3 skipped, 0 fail (the first run in this new worktree had 24 files fail with
+ERR_MODULE_NOT_FOUND for app/node_modules/typescript: no app/node_modules yet; after an app/node_modules junction to the
+main checkout's, as other worktrees had, 0 fail); `npm --prefix app run build` ok; headless smoke 21/21 (3 new).
+NOT done: no release, no bridge restart, no store/features.md text (release step); not checked live (Eugene: load
+extension 1.0.6 in both profiles, share a paywalled article; profile A's line should read `paywall=appeared` or
+`present`); the in-page wait uses only the part rule, not the declared-wordCount rule (that one needs Readability,
+which the page does not run); two profiles polling at once not checked live; the 30 s alarm unchanged. This
+worktree has an app/node_modules junction (unlink it before the worktree is removed).
 
 2026-12-04 UTC Send to HUD Desk confirmed live (bridge 1.0.187, extension 1.0.5): Eugene removed and re-added the extension in his Work profile (he
 reported that a Reload alone did not make it work; the bridge log shows no failed Chrome job between the 1.0.187

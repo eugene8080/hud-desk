@@ -8,10 +8,10 @@
 //   goes out direct; localhost is outside the proxy (Chrome's own loopback rule).
 // Checks: the share pages under the CSP (module scripts, the service worker), the key from the setup address's
 // fragment (kept, taken out of the address bar), Chrome's parse of the manifest and its installability errors,
-// one share (/share/receive?text=...) reaching the bridge; then the extension loaded unpacked (the DevTools
-// protocol's Extensions.loadUnpacked over a pipe: branded Chrome ignores --load-extension since version 137),
-// its service worker started, its APIs, commands and job alarm, and no host access granted at install. A second
-// unpacked copy has fixture-only grants to verify that Chrome claims a job via the local bridge's WebSocket
+// one share (/share/receive?text=...) reaching the bridge; a local page whose script fills its declared
+// paywalled part after 1.5 s, read by the extension's own pageAccess; and the extension loaded unpacked
+// through DevTools, with its service worker, APIs, commands, alarm and optional host access. A second
+// copy has fixture-only grants to verify that Chrome claims a job via the local bridge's WebSocket
 // after the worker's 30-second idle window, with the alarm off. Chrome's own share
 // sheet, a WebAPK install and the extension's permission prompt (it needs a click) need a phone and a person:
 // not covered.
@@ -28,6 +28,7 @@ import { createBridge } from '../bridge/server.mjs';
 import { copyPage, MAX_PAGE_HTML_BYTES, PAGE_DROP } from '../extension/lib/send-core.js';
 import { BROWSER_ALARM } from '../extension/lib/browser-jobs.js';
 import { STORE } from '../extension/lib/extension-store.js';
+import { pageAccess, partMissing } from '../extension/lib/page-access.js';
 
 const CHROME = process.argv[2] ?? [
   join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Google', 'Chrome', 'Application', 'chrome.exe'),
@@ -229,11 +230,20 @@ try {
   // DevTools serves both HTTPS documents locally before they reach the network.
   const fixture = 'https://news.example.test/capture-smoke/';
   const end = fixture + 'article';
+  // A subscriber's page as the site sends it: the free start in the HTML, the declared paywalled part filled by the
+  // page's own script after a delay (the site's subscription check). Invented text.
+  const paywalled = fixture + 'paywalled';
+  const declared = JSON.stringify({ '@context': 'https://schema.org', '@type': 'NewsArticle', isAccessibleForFree: false,
+    hasPart: { '@type': 'WebPageElement', isAccessibleForFree: false, cssSelector: '.paywall' } });
+  const locked = '<p>The board also plans a night crossing for the busiest weekends, with the same crew rota.</p>'.repeat(7);
+  const paywalledHtml = `<script type="application/ld+json">${declared}</script><article><h1>Harbour opens</h1>` +
+    `<p>${'The first ferry departed at dawn. '.repeat(20)}</p></article>` +
+    `<script>setTimeout(() => document.querySelector('article').insertAdjacentHTML('beforeend', ${JSON.stringify(`<div class="paywall">${locked}</div>`)}), 1500)</script>`;
   page.on('Fetch.requestPaused', ({ requestId, request }) => {
     if (request.url === fixture + 'slow-image') return; // Withhold the image until Chrome closes.
     const html = request.url === end
       ? `<article><h1>Harbour opens</h1><p>${'The first ferry departed at dawn. '.repeat(20)}</p></article><img src="slow-image">`
-      : '<main>Preparing the article</main>';
+      : request.url === paywalled ? paywalledHtml : '<main>Preparing the article</main>';
     void page.send('Fetch.fulfillRequest', { requestId, responseCode: 200,
       responseHeaders: [{ name: 'Content-Type', value: 'text/html; charset=utf-8' }],
       body: Buffer.from(`<!doctype html><title>Smoke fixture</title>${html}`).toString('base64'),
@@ -251,6 +261,17 @@ try {
     check('the second document is copied while its image is still loading',
       captured?.url === end && captured.html.includes('The first ferry departed at dawn.'));
   }
+  // The paywall wait's reading in a real Chrome: the extension's own pageAccess source, as executeScript runs it.
+  const readAccess = `(${pageAccess})(null, ${JSON.stringify(PAGE_DROP)})`;
+  await page.send('Page.navigate', { url: paywalled });
+  const paywallLoaded = await until(page, `location.href === ${JSON.stringify(paywalled)} && document.readyState === 'complete'`);
+  const before = paywallLoaded && await evaluate(page, readAccess);
+  check('a declared paywalled part not yet filled reads as missing', before && before.loading === false && partMissing(before),
+    JSON.stringify(before));
+  const filled = before && await until(page, `(() => { const a = ${readAccess}; return a.partChars >= 500 && a; })()`);
+  check('the same part reads as there once the page filled it', filled && !partMissing(filled), JSON.stringify(filled));
+  const fullCopy = filled && await evaluate(page, `(${copyPage})(...${JSON.stringify([MAX_PAGE_HTML_BYTES, PAGE_DROP, ['example.test']])})`);
+  check('the copy after the fill holds the paywalled text', fullCopy?.html?.includes('night crossing for the busiest weekends'));
   page.close();
   await chrome.stop();
   chrome = null;

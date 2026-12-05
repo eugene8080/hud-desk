@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-04. Current beta: **1.0.187**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
+Updated: 2026-12-05. Current beta: **1.0.188**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
 
 Open this file when you update a release in Even Hub:
 
@@ -437,6 +437,11 @@ Rule for every agent: each beta release updates this file in the release commit:
   discarded (bounded) before the connection closes, so clients see the answer instead of a reset; a folder scan
   asked for while one runs gets one more pass. Test suite: load-only failures replaced by order checks (0 of 20
   full runs failed, was 10 of 14). Bridge version 1.0.187.
+  1.0.188: extension 1.0.6 reads the page's schema.org paywall markup in the fetch tab (the bridge's own rule,
+  extension/lib/page-access.js) and holds the copy while a declared paywalled part is missing: until it fills,
+  or 4 s of a complete, unchanged tab, or 3 s before the capture budget ends; pages without a declared paywall
+  are copied as early as before. The bridge logs the claiming profile's anonymous tag and how the wait ended.
+  Bridge version 1.0.188.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -598,5 +603,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.187: Reliability fixes on the bridge: an upload that is too large now gets a clear answer instead of a dropped connection, and a file you change in the Reader folder while the bridge is reading the folder is picked up at once instead of a minute later.
+1.0.188: Links fetched through your PC's Chrome now wait for a subscriber article's full text. A news site that fills in the paid part after the page loads no longer arrives as just its first paragraphs. Update the bridge and reload the desktop extension (1.0.6).
 <!-- whatsnew:end -->
