@@ -212,6 +212,38 @@ test('Claude/Codex image env keeps process.env entries and adds the proxy', asyn
   assert.equal(env.http_proxy, 'http://127.0.0.1:9');
 });
 
+test('Codex image: AI Chat model auto omits --model; a set model is passed', async () => {
+  const seen = [];
+  async function runCodex(cloudModel) {
+    seen.length = 0;
+    const dispatch = createLocalCloudDispatch({
+      cloudProxy: false,
+      credentials: async () => ({}),
+      cloudModel: async () => cloudModel,
+      agents: () => ({
+        claude: false, codex: true,
+        claudeCommand: null,
+        codexCommand: { file: 'codex', prefix: [] },
+      }),
+      run: async cmd => {
+        seen.push(cmd.args);
+        const out = cmd.args[cmd.args.indexOf('--output-last-message') + 1];
+        writeFileSync(out, 'codex picture text');
+        return '';
+      },
+      proxyOptions: { routeFile: null },
+    });
+    const text = await dispatch.readImageCloud('codex', Buffer.from('fake-png'));
+    assert.equal(text, 'codex picture text');
+    return seen[0];
+  }
+  const autoArgs = await runCodex({ model: 'auto', supports: true, why: null });
+  assert.ok(!autoArgs.includes('--model'), autoArgs.join(' '));
+  const setArgs = await runCodex({ model: 'gpt-5.4', supports: true, why: null });
+  assert.ok(setArgs.includes('--model'));
+  assert.equal(setArgs[setArgs.indexOf('--model') + 1], 'gpt-5.4');
+});
+
 test('Claude picture prompt names picture.png; Read is allowed under dontAsk + safe-mode', () => {
   assert.match(claudeImagePrompt(), /picture\.png/);
   assert.match(claudeImagePrompt(), /Read tool/);

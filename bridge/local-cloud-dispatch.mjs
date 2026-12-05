@@ -189,6 +189,8 @@ export function createLocalCloudDispatch({
         const command = choice === 'claude' ? cmds.claudeCommand : cmds.codexCommand;
         if (!command) throw new LocalCloudError('engine unavailable', 503);
         const model = await modelFor(choice, 'image');
+        // Same as AI Chat (bridge/ai-engines.mjs): 'auto' means omit --model so the CLI picks.
+        const cliModel = model === 'auto' ? undefined : model;
         const { env } = await cloudEnv(choice);
         const folder = await mkdtemp(join(tmpdir(), 'hud-desk-image-'));
         try {
@@ -198,7 +200,7 @@ export function createLocalCloudDispatch({
             // Same args as Reader PDF conversion: Read tool allowed under safe-mode + dontAsk.
             const answer = await run({
               file: command.file,
-              args: [...(command.prefix || []), ...claudeArgs({ model })],
+              args: [...(command.prefix || []), ...claudeArgs({ model: cliModel })],
             }, { cwd: folder, input: claudeImagePrompt(), timeoutMs: 180_000, keepStdout: true, name: 'Claude', env });
             text = String(answer || '').trim();
           } else {
@@ -206,7 +208,7 @@ export function createLocalCloudDispatch({
             await run({
               file: command.file,
               args: [...(command.prefix || []), ...codexArgs({
-                workDir: folder, outputFile: out, images: [picture], model,
+                workDir: folder, outputFile: out, images: [picture], model: cliModel,
               })],
             }, { cwd: folder, input: IMAGE_PROMPT + '\n\nDescribe the attached picture.', timeoutMs: 180_000, name: 'Codex', env });
             text = String(await readFile(out, 'utf8')).trim();
