@@ -14,7 +14,7 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   `browser timing` lines show `wake=push`, the first claim starts within seconds, and later claims follow
   the preceding capture without a 30-second gap. Keep this open through the owner's live timing check.
 
-- [ ] **Chrome fetch waits for paywalled text (2026-12-05).** Problem: on 2026-12-05 the subscriber's Chrome profile
+- [x] **Chrome fetch waits for paywalled text (2026-12-05).** Problem: on 2026-12-05 the subscriber's Chrome profile
   sent teasers (624 and 670 characters) for two shared articles. The same articles sent with the toolbar button
   after the text showed came in full: extension 1.0.5 copied before the site's script filled the declared paywalled
   part (verified). Worker paywall-wait (Claude, task_0d4eccdbbfcb, branch eugene8080/paywall-wait), extension 1.0.6:
@@ -26,6 +26,10 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   live check: load extension 1.0.6 in both profiles (remove and re-add if a Reload does not take), share a paywalled
   article from Android, and expect it in full with the subscriber profile's line reading `paywall=appeared` or
   `paywall=present`.
+  DONE 2026-12-05 06:26 UTC (bridge 1.0.188, extension 1.0.6): two new Android shares came in full (3,253 and
+  9,633 characters), log `paywall=appeared wait=2220ms` (1.0.5 would have copied the teaser) and
+  `paywall=present wait=0ms`. Both were taken by the second profile: the subscriber profile had lost its site grant
+  when the extension was removed and re-added (granted again by him afterwards).
 
 - [x] **Reliable test suite (2026-12-04).** Worker flaky-tests (Claude, task_2e0fcf980655, branch
   eugene8080/flaky-tests): the tests that failed only in loaded full runs now check orders of events with held fakes or

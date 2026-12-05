@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC beta 1.0.189: worker fast-start merged (993efbe; 1abd7fe + main merge 29ac92a, Codex). Review: bridge
+reader-browser-wake.mjs accepts a WebSocket upgrade only on the exact wake path behind the private-host gate, rate-limits
+upgrades (32 per 10 s, 16 connections, 4 per key), authenticates with the add-only key as the first message (5 s), drops
+idle sockets after 45 s (the extension's keepalive is 20 s, inside Chrome's 30 s service-worker idle window per Chrome's
+WebSocket page), sends only 'job available'; key replacement terminates all sockets. Extension 1.0.7: wake on notice,
+30 s alarm fallback that also reopens the socket, up to 20 jobs per pass, images/media/fonts blocked in the fetch tab only
+(frames kept). Bridge logs `browser timing id=... queued_to_claimed_ms= claimed_to_page_ms= wake=`. Not verified: the
+WebSocket through the tailnet HTTPS front end (tested against a local bridge only). Live result of 1.0.188 before this
+release (06:26 UTC): two Android shares in full, `paywall=appeared wait=2220ms` and `paywall=present wait=0ms`, both by the
+second profile (the subscriber profile had lost its site grant after a remove/re-add; he granted it again). Bridge changed:
+BRIDGE_VERSION and LATEST_BRIDGE_VERSION 1.0.189. Checks on merged main: tsc clean; npm test 1114 (1112 pass, 2 skipped,
+0 fail); app build ok.
+
 2026-12-05 UTC worker fast-start merged main `dd52bd5` (beta 1.0.188) into its branch before integration.
 Extension 1.0.7 combines push and queue drain with the declared-paywall wait. The browser job logs retain
 the profile tag and paywall result, and the timing line still records the wake source and both durations.

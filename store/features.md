@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-05. Current beta: **1.0.188**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
+Updated: 2026-12-05. Current beta: **1.0.189**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
 
 Open this file when you update a release in Even Hub:
 
@@ -442,6 +442,11 @@ Rule for every agent: each beta release updates this file in the release commit:
   or 4 s of a complete, unchanged tab, or 3 s before the capture budget ends; pages without a declared paywall
   are copied as early as before. The bridge logs the claiming profile's anonymous tag and how the wait ended.
   Bridge version 1.0.188.
+  1.0.189: extension 1.0.7 keeps a WebSocket to the bridge (key in the first message, never in the URL; per-key
+  and total connection caps; 'job available' notices only, no URLs) and claims a job on the notice, with the
+  30-second alarm as fallback; it takes queued jobs back to back (up to 20 per pass) and blocks images, media
+  and fonts in the fetch tab only. The bridge logs queued-to-claimed and claimed-to-page times and the wake
+  source per job. Bridge version 1.0.189.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -603,5 +608,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.188: Links fetched through your PC's Chrome now wait for a subscriber article's full text. A news site that fills in the paid part after the page loads no longer arrives as just its first paragraphs. Update the bridge and reload the desktop extension (1.0.6).
+1.0.189: Links fetched through your PC's Chrome start within seconds instead of waiting up to 30 seconds: the bridge tells the desktop extension as soon as a link arrives, and several links shared together are fetched one after another without a pause. Update the bridge and reload the extension (1.0.7).
 <!-- whatsnew:end -->

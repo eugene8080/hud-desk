@@ -88,16 +88,17 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-05 UTC from the newest worklog entries:
-- 2026-12-05 UTC worker fast-start (Codex, awaiting merge): extension 1.0.7 wakes on a private bridge
+- 2026-12-05 UTC worker fast-start (Codex, merged, beta 1.0.189): extension 1.0.7 wakes on a private bridge
   WebSocket notice, drains up to 20 jobs per pass, and blocks images, media and fonts in its capture tab.
   The alarm fallback stays in place. The bridge logs queue-to-claim and claim-to-page times and the
-  wake source. Bridge version at release and live Android timing remain open (TODOS.md).
+  wake source. Bridge 1.0.189 restarted 2026-12-05; live Android timing (wake=push through the tailnet) open
+  (TODOS.md).
 - Chrome fetch waits for paywalled text (worker paywall-wait, Claude, merged 2026-12-05, beta
   1.0.188). Extension 1.0.6 runs the bridge's schema.org reading (extension/lib/page-access.js) in the fetch tab. It
   holds the copy while a declared paywalled part is missing: until the part fills, or 4 s of a complete tab, or 3 s
   before the budget ends. The bridge logs `profile=` and `paywall=`. Cause verified 2026-12-05: 1.0.5 copied a
-  subscriber's page before the site filled the part. Bridge 1.0.188 restarted 2026-12-05. Waits on
-  Eugene's live share with 1.0.6 in both profiles (TODOS.md).
+  subscriber's page before the site filled the part. Bridge 1.0.188 restarted 2026-12-05. Confirmed live
+  2026-12-05 06:26 UTC: two Android shares in full, `paywall=appeared wait=2220ms` and `paywall=present` (TODOS.md).
 - Desktop Chrome extension 1.0.5 (worker capture-ready, Codex): background jobs can copy interactive
   articles while Chrome is still loading, or wait through another navigation within the same deadline.
   The bridge logs the new failure details and uses the article headline for fetched and submitted pages,
@@ -155,7 +156,7 @@ Updated 2026-12-05 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
-  1.0.188. When Even Hub
+  1.0.189. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
