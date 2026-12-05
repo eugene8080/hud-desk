@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC bridge restart for 1.0.191 failed (outage about 08:00-08:06 UTC; the phone showed 'Error: Failed to fetch'): `npm run bridge:restart` stopped the 1.0.190 bridge, started the task 'HUD Desk Bridge' (LastTaskResult 0), but no process started in the active session and /healthz did not answer within 60 s (twice). Cause: the user has two logon sessions on the bridge PC: session 1 'Down' since 2026-12-02 and session 3 (remote desktop, active since 07:24 UTC); the task's 'Interactive only' launch went to session 1, where nothing started (no PowerShell or node process appeared in session 3). The 07:24 logon trigger had started it in session 3. Recovery 08:06 UTC: the coordinator started scripts/start-windows.ps1 in session 3 with the task's exact command (conhost --headless pwsh -File ...); /healthz 200 after 2 s; tailnet /api/capabilities bridgeVersion 1.0.191; the supervisor (restart-on-crash) runs under it. Correction: release commit d7f3ad2 says 'bridge restarted (bridgeVersion 1.0.191)'; that was written before the failed check and is true only from 08:06 UTC. Not done: session 1 not logged off (his decision); `npm run bridge:restart` has no fallback for this case yet.
+
 2026-12-05 UTC beta 1.0.191: worker chrome-retry merged (e93663c; c605326, Claude). Review: CHROME_CAN_FIX limits automatic retries to
 a paywall preview and 'site refused' / 'fetch failed' with no archive copy, on listed sites, saved while no profile had
 checked in (or a Chrome job nobody claimed); a return is a check-in after more than the 180 s freshness (poll or wake

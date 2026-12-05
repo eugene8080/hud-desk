@@ -169,7 +169,9 @@ Updated 2026-12-05 UTC from the newest worklog entries:
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
-  npm run bridge:restart or Eugene's desktop shortcut (no approval needed since 2026-12-04).
+  npm run bridge:restart or Eugene's desktop shortcut (no approval needed since 2026-12-04). 2026-12-05: with two
+  logon sessions (a 'Down' session 1 and the active remote session) the task starts nothing; then start
+  scripts/start-windows.ps1 in the active session with the task's command and check /healthz (worklog).
 - HUD Desk Personal (merged 2026-12-04, beta 1.0.173; docs/personal-build.md): a private second Even Hub app
   (com.eugene8080.huddeskpersonal) with a Widget and notifications served by the bridge (TODOS.md 'Even
   platform'). Created on Even Hub 2026-12-04: build 1.0.173 on its own beta channel (tester: Eugene, invited). widget.enabled
