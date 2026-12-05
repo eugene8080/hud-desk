@@ -23,6 +23,7 @@ import { bookmarkletCode, bookmarkletOrigin, createPageKey, MAX_PAGE_HTML_BYTES 
 import { BROWSER_PENDING, setupAddress } from '../extension/lib/send-core.js';
 import { allowedBrowserUrl, browserFailure, browserSites, isBrowserProfileId, PAYWALL_OUTCOMES } from '../extension/lib/browser-sites.js';
 import { createBrowserJobs } from './reader-browser.mjs';
+import { createBrowserWake } from './reader-browser-wake.mjs';
 import { MAX_RESULTS, matchesWords, pageOf, readSearch, resultCache, snippetOf } from './search.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -254,7 +255,8 @@ export function createReader(input, options = {}) {
   let loaded = null;
   // The 'PDF conversion' setting, read from settings.json by load() (survives a bridge restart).
   let prefs = { ...DEFAULT_PREFS };
-  const browser = createBrowserJobs({ sites: () => prefs.browserSites, now,
+  const browserWake = createBrowserWake({ checkKey: pageKey.check, hasAvailable: () => browser.hasAvailable() });
+  const browser = createBrowserJobs({ sites: () => prefs.browserSites, now, log, available: browserWake.available,
     freshnessMs: options.browserFreshnessMs, deadlineMs: options.browserDeadlineMs });
   const updateSettings = serial();
   const validateFolder = (path, create) => validateReaderFolder(path, { repo: ROOT, create });
@@ -1018,7 +1020,7 @@ export function createReader(input, options = {}) {
       }
       case 'claim': {
         const job = typeof input.jobId === 'string' && isBrowserProfileId(input.profileId)
-          ? browser.claim(input.jobId, input.profileId) : null;
+          ? browser.claim(input.jobId, input.profileId, input.wake) : null;
         if (!job) throw new ReaderError('browser job unavailable', 409);
         return { ok: true, job, sites: prefs.browserSites };
       }
@@ -1038,6 +1040,7 @@ export function createReader(input, options = {}) {
 
   async function addBrowserPage(input) {
     const job = claimedBrowserJob(input);
+    job.pageAt ??= now();
     try {
       if (!allowedBrowserUrl(input.url, prefs.browserSites)) throw bad('browser page not allowed');
       const { pageUrl, found } = await readPage(input);
@@ -1599,6 +1602,7 @@ export function createReader(input, options = {}) {
       const origin = bookmarkletOrigin(body?.origin, allowedHost);
       if (!origin) throw bad('bad origin');
       const key = await pageKey.replace();
+      browserWake.revoke();
       browser.reset();
       log('page key replaced');
       return { ok: true, origin, code: bookmarkletCode({ origin, key, lang: q.get('lang') }), setup: setupAddress(origin, key) };
@@ -1655,6 +1659,7 @@ export function createReader(input, options = {}) {
     routes,
     // The page routes (bridge/server.mjs): the add-only key's check, and the page itself.
     pageKey: { check: candidate => pageKey.check(candidate) },
+    attachBrowserWake: browserWake.attach,
     addPage,
     // POST /api/reader/link (2026-12-04): a link from the Android share target or the desktop extension.
     addLink,

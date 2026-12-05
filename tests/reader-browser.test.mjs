@@ -2,8 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { once } from 'node:events';
+import WebSocket from 'ws';
 import { BROWSER_PENDING } from '../extension/lib/send-core.js';
 import { allowedBrowserUrl, browserSites } from '../extension/lib/browser-sites.js';
+import { BROWSER_WAKE_ROUTE, JOB_AVAILABLE } from '../extension/lib/browser-wake.js';
 import { ARTICLE_HTML, ARTICLE_INTRO, ARTICLE_VARIANTS_HTML, noEngines, PRIVATE_HOST, serve, tempDir, until } from './reader-helpers.mjs';
 
 const ROUTE = '/api/reader/browser-jobs';
@@ -39,6 +42,116 @@ async function fixture(t, options = {}) {
   };
   return { ...h, dir, token, fetched, send, browser, poll, enable, item, claim };
 }
+
+function wakeSocket(t, h, path = BROWSER_WAKE_ROUTE, host = PRIVATE_HOST) {
+  const socket = new WebSocket(`ws://127.0.0.1:${h.server.address().port}${path}`, { headers: { host } });
+  socket.on('error', () => {});
+  t.after(() => socket.terminate());
+  return socket;
+}
+
+async function upgradeStatus(t, h, path, host) {
+  const socket = wakeSocket(t, h, path, host);
+  return (await once(socket, 'unexpected-response'))[1].statusCode;
+}
+
+test('browser wake rejects URL credentials, private-host gate failures and unauthenticated subscriptions', { timeout: 10_000 }, async t => {
+  const h = await fixture(t);
+  assert.equal(await upgradeStatus(t, h, `${BROWSER_WAKE_ROUTE}?key=${h.token}`), 404);
+  assert.equal(await upgradeStatus(t, h, BROWSER_WAKE_ROUTE, 'other.example.test'), 403);
+  const messages = [];
+  const missing = wakeSocket(t, h);
+  missing.on('message', data => messages.push(data.toString()));
+  await once(missing, 'open');
+  const timedOut = once(missing, 'close');
+  await h.enable();
+  const result = (await h.send('/api/reader/link', { url: LINK })).data;
+  assert.equal(result.status, 'pending');
+  const wrong = wakeSocket(t, h);
+  wrong.on('message', data => messages.push(data.toString()));
+  await once(wrong, 'open');
+  const closed = once(wrong, 'close');
+  wrong.send('x'.repeat(32));
+  assert.equal((await closed)[0], 1008);
+  await timedOut;
+  assert.deepEqual(messages, []);
+});
+
+test('browser wake sends only a notice to the active key and caps connections per key', { timeout: 10_000 }, async t => {
+  const h = await fixture(t);
+  await h.enable();
+  await h.send('/api/reader/link', { url: LINK });
+  const open = [];
+  for (let i = 0; i < 4; i++) {
+    const socket = wakeSocket(t, h);
+    await once(socket, 'open');
+    const notice = once(socket, 'message');
+    socket.send(h.token);
+    assert.equal((await notice)[0].toString(), JOB_AVAILABLE);
+    open.push(socket);
+  }
+  const extra = wakeSocket(t, h);
+  await once(extra, 'open');
+  const denied = once(extra, 'close');
+  extra.send(h.token);
+  assert.equal((await denied)[0], 1008);
+  const notices = open.map(socket => once(socket, 'message'));
+  await h.send('/api/reader/link', { url: 'https://news.example.test/second' });
+  for (const notice of notices) assert.equal((await notice)[0].toString(), JOB_AVAILABLE);
+
+  const disconnected = open.map(socket => once(socket, 'close'));
+  const rotated = await h.post('/api/reader/bookmarklet', { origin: `https://${PRIVATE_HOST}:8443` });
+  assert.equal(rotated.status, 200);
+  await Promise.all(disconnected);
+  const retired = wakeSocket(t, h);
+  await once(retired, 'open');
+  const refused = once(retired, 'close');
+  retired.send(h.token);
+  assert.equal((await refused)[0], 1008);
+});
+
+test('browser wake rate-limits repeated upgrades', { timeout: 10_000 }, async t => {
+  const h = await fixture(t);
+  for (let i = 0; i < 32; i++) {
+    const socket = wakeSocket(t, h);
+    await once(socket, 'open');
+    const closed = once(socket, 'close');
+    socket.close();
+    await closed;
+  }
+  assert.equal(await upgradeStatus(t, h, BROWSER_WAKE_ROUTE), 429);
+});
+
+test('bridge shutdown disconnects active wake sockets', { timeout: 10_000 }, async t => {
+  const h = await fixture(t);
+  const socket = wakeSocket(t, h);
+  await once(socket, 'open');
+  const closed = once(socket, 'close');
+  await new Promise(resolve => h.server.close(resolve));
+  await closed;
+});
+
+test('browser timing emits one URL-free line per job and accepts legacy claims', async t => {
+  let now = 10_000;
+  const logs = [];
+  const h = await fixture(t, { now: () => now, log: line => logs.push(line) });
+  await h.enable();
+  const first = (await h.send('/api/reader/link', { url: LINK })).data;
+  now += 123;
+  const [{ id: jobId }] = (await h.poll()).data.pending;
+  const { job } = (await h.browser('claim', { jobId, profileId: PROFILE, wake: 'push' })).data;
+  now += 456;
+  const capture = { jobId, claim: job.claim, url: LINK, html: ARTICLE_HTML };
+  assert.equal((await h.send('/api/reader/page', capture)).status, 200);
+  const second = (await h.send('/api/reader/link', { url: 'https://news.example.test/second' })).data;
+  now += 50;
+  const legacy = await h.claim();
+  assert.equal((await h.browser('fail', { jobId: legacy.id, claim: legacy.claim, reason: 'capture failed' })).status, 200);
+  assert.deepEqual(logs.filter(line => line.startsWith('browser timing')), [
+    `browser timing id=${first.id} queued_to_claimed_ms=123 claimed_to_page_ms=456 wake=push`,
+    `browser timing id=${second.id} queued_to_claimed_ms=50 claimed_to_page_ms=- wake=unknown`,
+  ]);
+});
 
 test('domain settings are validated, normalized, private and persisted', async t => {
   const h = await fixture(t);

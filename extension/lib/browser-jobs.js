@@ -1,15 +1,17 @@
 import { allowedBrowserUrl, browserSites, isBrowserProfileId, sitePattern } from './browser-sites.js';
 import { copyPage, MAX_PAGE_HTML_BYTES, PAGE_DROP } from './send-core.js';
 import { bridgePost, hasAccess, readSetup } from './extension-store.js';
+import { BROWSER_ROUTE, wireBrowserWake } from './browser-wake.js';
 import { pageAccess, partMissing } from './page-access.js';
 
-export const BROWSER_ROUTE = '/api/reader/browser-jobs';
+export { BROWSER_ROUTE };
 export const BROWSER_ALARM = 'hud-desk-browser-jobs';
 export const BROWSER_FAILURE_STORE = 'hudDeskLastBrowserFailure';
 const CAPTURE_MS = 23_000;
 const PROFILE_STORE = 'hudDeskBrowserProfile';
 const SETTLE_MS = 1200;
 const RETRY_MS = 250;
+const MAX_JOBS_PER_DRAIN = 20;
 // A declared paywall (2026-12-05, extension 1.0.6): the page's schema.org markup names a paywalled part that is not
 // there yet (page-access.js partMissing, the bridge's 'part missing' rule). A subscriber's page fills that part by
 // script after its subscription check; 1.0.5 sometimes copied before that and sent the teaser. The copy is held, and
@@ -30,20 +32,24 @@ const QUIET_MS = 4000;
 const COPY_RESERVE_MS = 3000;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-// Only these two rules exist in this extension. They apply to the fetch tab's top-level network requests.
+// These session rules apply only to the fetch tab.
 // Open about:blank first so the rules are already installed when the article or any redirect loads.
 function navigationRules(tabId, sites, rules) {
   const condition = { tabIds: [tabId], resourceTypes: ['main_frame'] };
-  // Tab IDs can be too large to derive rule IDs from them. Allocate two small unused IDs.
+  // Tab IDs can be too large to derive rule IDs from them. Allocate three small unused IDs.
   const used = new Set(rules.map(rule => rule.id));
   let block = 1;
   while (used.has(block)) block++;
   let allow = block + 1;
   while (used.has(allow)) allow++;
+  let assets = allow + 1;
+  while (used.has(assets)) assets++;
   return [
     { id: block, priority: 1, action: { type: 'block' }, condition },
     { id: allow, priority: 2, action: { type: 'allow' }, condition: { ...condition,
       requestDomains: sites, requestMethods: ['get'], regexFilter: '^https://[^/:@]+/' } },
+    // Preserve frames as some subscription checks and article embeds depend on them.
+    { id: assets, priority: 1, action: { type: 'block' }, condition: { tabIds: [tabId], resourceTypes: ['image', 'media', 'font'] } },
   ];
 }
 
@@ -188,6 +194,7 @@ async function copyReadyPage(chrome, tabId, sites, hold) {
 export function createBrowserPoller(chrome, { fetch = (...args) => globalThis.fetch(...args),
   timeout = AbortSignal.timeout, delay = sleep, now = Date.now } = {}) {
   let running = false;
+  let pushPending = false;
   // If Chrome terminated the worker in the middle of a capture, close that tab before accepting more work.
   async function recover() {
     const dnr = chrome.declarativeNetRequest;
@@ -197,8 +204,11 @@ export function createBrowserPoller(chrome, { fetch = (...args) => globalThis.fe
     if (rules.length) await dnr.updateSessionRules({ removeRuleIds: rules.map(rule => rule.id) });
   }
 
-  async function poll() {
-    if (running) return;
+  async function poll(wake) {
+    if (running) {
+      if (wake === 'push') pushPending = true;
+      return;
+    }
     running = true;
     try {
       await recover();
@@ -211,63 +221,86 @@ export function createBrowserPoller(chrome, { fetch = (...args) => globalThis.fe
         await chrome.storage.local.set({ [PROFILE_STORE]: profileId });
       }
       const jobRequest = body => bridgePost(fetch, setup, BROWSER_ROUTE, body);
-      const answer = await jobRequest({ action: 'poll-profile', profileId });
-      if (!answer.ok || !Array.isArray(answer.data.pending) || !answer.data.pending.length) return;
-      const sites = browserSites(answer.data.sites) ?? [];
-      const grants = await Promise.all(sites.map(site =>
-        chrome.permissions.contains({ origins: [sitePattern(site)] }).catch(() => false)));
-      const permitted = sites.filter((_, i) => grants[i]);
-      for (const pending of answer.data.pending) {
-        const { id: jobId, host } = pending ?? {};
-        if (typeof jobId !== 'string' || typeof host !== 'string' || !allowedBrowserUrl(`https://${host}/`, permitted)) continue;
-        const taken = await jobRequest({ action: 'claim', jobId, profileId });
-        if (!taken.ok || taken.data.job?.id !== jobId || typeof taken.data.job.claim !== 'string') continue;
-        const { job } = taken.data;
-        const fail = async (reason, status) => {
-          const details = status === undefined ? { reason } : { reason, status };
-          await chrome.storage.local.set({ [BROWSER_FAILURE_STORE]: { ...details, at: Date.now() } }).catch(() => {});
-          const report = { action: 'fail', jobId, claim: job.claim, ...details };
-          const result = await jobRequest(report);
-          // An older bridge only accepts its original reason strings.
-          if (result.status === 400) {
-            const legacy = { 'no-host-access': 'no access', 'login-or-challenge': 'login or challenge',
-              'load-timeout': 'timeout', 'navigation-blocked': 'refused' };
-            const base = reason.split(':', 1)[0];
-            await jobRequest({ ...report, reason: legacy[base] ?? 'capture failed', status: undefined });
-          }
-        };
-        // A settings edit can remove a site between polling and claiming. Intersect with the new list.
-        const stillListed = browserSites(taken.data.sites) ?? [];
-        const captureSites = permitted.filter(site => stillListed.includes(site));
-        if (!allowedBrowserUrl(job.url, stillListed)) return await fail('navigation-blocked');
-        if (!allowedBrowserUrl(job.url, captureSites)) return await fail('no-host-access');
-        if (!Number.isSafeInteger(job.remainingMs) || job.remainingMs <= 0) return await fail('load-timeout');
-        const budgetMs = Math.min(CAPTURE_MS, job.remainingMs);
-        const signal = timeout(budgetMs);
-        const copied = await capture(chrome, job.url, captureSites, signal, delay, { now, budgetMs });
-        if (copied.error) return await fail(copied.error);
-        if (!allowedBrowserUrl(copied.url, captureSites)) return await fail('navigation-blocked');
-        // paywall / paywallWaitMs (1.0.6): only for a page that declares a paywalled part; an older bridge ignores them.
-        const waited = copied.paywall ? { paywall: copied.paywall, paywallWaitMs: copied.paywallWaitMs } : {};
-        const sent = await bridgePost(fetch, setup, '/api/reader/page',
-          { jobId, claim: job.claim, url: copied.url, title: copied.title, html: copied.html, ...waited }, signal);
-        if (sent.status === 413) await fail('page-too-large');
-        else if (!sent.ok) await fail('post-failed', sent.status || undefined);
-        return;
+      const attempted = new Set();
+      for (let count = 0; count < MAX_JOBS_PER_DRAIN; count++) {
+        if (pushPending) wake = 'push';
+        pushPending = false;
+        if (!await takeOne(setup, jobRequest, profileId, wake, attempted)) break;
       }
-    } finally { running = false; }
+    } finally {
+      running = false;
+      // A notice may arrive after the last poll's snapshot but before its response reaches Chrome.
+      if (pushPending) {
+        pushPending = false;
+        void poll('push').catch(() => {});
+      }
+    }
+  }
+
+  async function takeOne(setup, jobRequest, profileId, wake, attempted) {
+    const answer = await jobRequest({ action: 'poll-profile', profileId });
+    if (!answer.ok || !Array.isArray(answer.data.pending) || !answer.data.pending.length) return;
+    const sites = browserSites(answer.data.sites) ?? [];
+    const grants = await Promise.all(sites.map(site =>
+      chrome.permissions.contains({ origins: [sitePattern(site)] }).catch(() => false)));
+    const permitted = sites.filter((_, i) => grants[i]);
+    for (const pending of answer.data.pending) {
+      const { id: jobId, host } = pending ?? {};
+      if (typeof jobId !== 'string' || attempted.has(jobId) ||
+        typeof host !== 'string' || !allowedBrowserUrl(`https://${host}/`, permitted)) continue;
+      const taken = await jobRequest({ action: 'claim', jobId, profileId, wake });
+      if (!taken.ok || taken.data.job?.id !== jobId || typeof taken.data.job.claim !== 'string') continue;
+      attempted.add(jobId);
+      await captureClaim(setup, jobRequest, taken.data, permitted);
+      return true;
+    }
+  }
+
+  async function captureClaim(setup, jobRequest, { job, sites }, permitted) {
+    const jobId = job.id;
+    const fail = async (reason, status) => {
+      const details = status === undefined ? { reason } : { reason, status };
+      await chrome.storage.local.set({ [BROWSER_FAILURE_STORE]: { ...details, at: Date.now() } }).catch(() => {});
+      const report = { action: 'fail', jobId, claim: job.claim, ...details };
+      const result = await jobRequest(report);
+      // An older bridge only accepts its original reason strings.
+      if (result.status === 400) {
+        const legacy = { 'no-host-access': 'no access', 'login-or-challenge': 'login or challenge',
+          'load-timeout': 'timeout', 'navigation-blocked': 'refused' };
+        const base = reason.split(':', 1)[0];
+        await jobRequest({ ...report, reason: legacy[base] ?? 'capture failed', status: undefined });
+      }
+    };
+    // A settings edit can remove a site between polling and claiming. Intersect with the new list.
+    const stillListed = browserSites(sites) ?? [];
+    const captureSites = permitted.filter(site => stillListed.includes(site));
+    if (!allowedBrowserUrl(job.url, stillListed)) return await fail('navigation-blocked');
+    if (!allowedBrowserUrl(job.url, captureSites)) return await fail('no-host-access');
+    if (!Number.isSafeInteger(job.remainingMs) || job.remainingMs <= 0) return await fail('load-timeout');
+    const budgetMs = Math.min(CAPTURE_MS, job.remainingMs);
+    const signal = timeout(budgetMs);
+    const copied = await capture(chrome, job.url, captureSites, signal, delay, { now, budgetMs });
+    if (copied.error) return await fail(copied.error);
+    if (!allowedBrowserUrl(copied.url, captureSites)) return await fail('navigation-blocked');
+    const waited = copied.paywall ? { paywall: copied.paywall, paywallWaitMs: copied.paywallWaitMs } : {};
+    const sent = await bridgePost(fetch, setup, '/api/reader/page',
+      { jobId, claim: job.claim, url: copied.url, title: copied.title, html: copied.html, ...waited }, signal);
+    if (sent.status === 413) await fail('page-too-large');
+    else if (!sent.ok) await fail('post-failed', sent.status || undefined);
   }
 
   return { poll };
 }
 
-export function wireBrowserPoller(chrome, poller) {
-  const poll = () => { void poller.poll().catch(() => {}); };
+export function wireBrowserPoller(chrome, poller, wakeOptions) {
+  const poll = wake => { void poller.poll(wake).catch(() => {}); };
+  const refresh = wireBrowserWake(chrome, poll, wakeOptions);
   const ensureAlarm = async () => {
     if (!await chrome.alarms.get(BROWSER_ALARM)) await chrome.alarms.create(BROWSER_ALARM, { periodInMinutes: 0.5 });
   };
-  chrome.alarms.onAlarm.addListener(alarm => { if (alarm.name === BROWSER_ALARM) poll(); });
-  chrome.runtime.onStartup.addListener(poll);
-  chrome.runtime.onInstalled.addListener(poll);
+  const alarmWake = () => { void refresh(true); poll('alarm'); };
+  chrome.alarms.onAlarm.addListener(alarm => { if (alarm.name === BROWSER_ALARM) alarmWake(); });
+  chrome.runtime.onStartup.addListener(() => poll());
+  chrome.runtime.onInstalled.addListener(() => poll());
   void ensureAlarm().catch(() => {});
 }

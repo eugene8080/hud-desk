@@ -15,6 +15,7 @@ import { COMMAND, LINK_MENU, PAGE_MENU, createSender, wire } from '../extension/
 import { runOptions } from '../extension/options.js';
 import { STORE, checkBridge, readSetup } from '../extension/lib/extension-store.js';
 import { BROWSER_ALARM, BROWSER_FAILURE_STORE, BROWSER_ROUTE, createBrowserPoller, wireBrowserPoller } from '../extension/lib/browser-jobs.js';
+import { BROWSER_WAKE_ROUTE, JOB_AVAILABLE, KEEPALIVE } from '../extension/lib/browser-wake.js';
 import { copyPage, LANGS, MAX_PAGE_HTML_BYTES, PAGE_DROP, textFor } from '../extension/lib/send-core.js';
 import { pageAccess, PART_MIN_CHARS, partMissing } from '../extension/lib/page-access.js';
 import { PAYWALL_OUTCOMES } from '../extension/lib/browser-sites.js';
@@ -42,8 +43,8 @@ test('the manifest: Manifest V3, host access only on request, files present, a v
   assert.equal(manifest.options_ui.page, 'options.html');
   // Every file it names exists; icons have their sizes.
   for (const file of ['background.js', 'options.html', 'options.js', 'options.css', 'lib/send-core.js', 'lib/extension-store.js',
-    'lib/browser-jobs.js', 'lib/browser-sites.js', 'lib/page-access.js']) assert.ok(existsSync(new URL(file, EXT)), file);
-  assert.equal(manifest.version, '1.0.6');
+    'lib/browser-jobs.js', 'lib/browser-sites.js', 'lib/browser-wake.js', 'lib/page-access.js']) assert.ok(existsSync(new URL(file, EXT)), file);
+  assert.equal(manifest.version, '1.0.7');
   for (const [size, file] of [...Object.entries(manifest.icons), ...Object.entries(manifest.action.default_icon)]) {
     const meta = await sharp(readFileSync(new URL(file, EXT))).metadata();
     assert.deepEqual([meta.width, meta.height], [Number(size), Number(size)], file);
@@ -105,7 +106,7 @@ function browserFake({ url = PAGE, tabUrl = url, grant = true, stuck = false, st
   fake.chrome.tabs = {
     create: async opts => { tabs.push(['create', opts]); return { id: tabIds[created++] }; },
     update: async (id, opts) => {
-      assert.equal(rules.size, 2, 'navigation guard installed first');
+      assert.equal(rules.size, 3, 'session rules installed before navigation');
       tabs.push(['update', id, opts]);
       if (revoke) fake.log.grants.delete('https://*.example.test/*');
       if (navigationError) throw new Error(navigationError);
@@ -166,18 +167,45 @@ function browserFake({ url = PAGE, tabUrl = url, grant = true, stuck = false, st
     return answer(200, { ok: true })();
   } });
   return { ...fake, tabs, calls, reads, rules, ruleUpdates, injected, get clock() { return clock; },
-    async run() { await Promise.all([poller.poll(), poller.poll()]); clearTimeout(timer); } };
+    get pagePost() { return calls.find(([path]) => path === '/api/reader/page'); },
+    async run(wake) { await Promise.all([poller.poll(wake), poller.poll()]); clearTimeout(timer); } };
 }
 
 test('poller opens one inactive tab, captures, closes and sends with its claim', async () => {
   const fake = browserFake();
   await fake.run();
   assert.deepEqual(fake.tabs, [['create', { active: false, url: 'about:blank' }], ['update', 27, { url: PAGE }], ['close', 27]]);
-  assert.deepEqual(fake.calls.map(([path, data]) => [path, data.action]), [[BROWSER_ROUTE, 'poll-profile'], [BROWSER_ROUTE, 'claim'], ['/api/reader/page', undefined]]);
-  const sent = fake.calls.at(-1)[1];
+  assert.deepEqual(fake.calls.map(([path, data]) => [path, data.action]),
+    [[BROWSER_ROUTE, 'poll-profile'], [BROWSER_ROUTE, 'claim'], ['/api/reader/page', undefined], [BROWSER_ROUTE, 'poll-profile']]);
+  const sent = fake.calls.at(-2)[1];
   assert.deepEqual([sent.jobId, sent.claim, sent.url], ['job', 'claim', PAGE]);
   assert.match(sent.html, /Tidal Gardens/);
   assert.equal(fake.rules.size, 0);
+});
+
+test('one push drains three jobs, polling again after success and failure', async () => {
+  const ids = ['one', 'two', 'three'];
+  const sites = ['example.test'];
+  const finished = [];
+  const fake = browserFake({ tabIds: [27, 28, 29], request: (path, data) => {
+    if (data.action === 'poll-profile') {
+      return answer(200, { ok: true, sites, pending: ids.filter(id => !finished.includes(id))
+        .map(id => ({ id, host: 'news.example.test' })) })();
+    }
+    if (data.action === 'claim') {
+      return answer(200, { ok: true, sites, job: {
+        id: data.jobId, claim: 'claim', url: PAGE, remainingMs: data.jobId === 'two' ? 0 : 90_000,
+      } })();
+    }
+    if (data.action === 'fail' || path === '/api/reader/page') finished.push(data.jobId);
+    return answer(200, { ok: true })();
+  } });
+  await fake.run('push');
+  assert.deepEqual(finished, ids);
+  assert.deepEqual(fake.calls.map(([, data]) => data.action ?? 'page'),
+    ['poll-profile', 'claim', 'page', 'poll-profile', 'claim', 'fail', 'poll-profile', 'claim', 'page', 'poll-profile']);
+  assert.deepEqual(fake.calls.filter(([, data]) => data.action === 'claim').map(([, data]) => data.wake),
+    ['push', 'push', 'push']);
 });
 
 test('poller waits through a second main-frame load and captures the new document', async () => {
@@ -188,16 +216,16 @@ test('poller waits through a second main-frame load and captures the new documen
   ] });
   await fake.run();
   assert.deepEqual(fake.reads, ['complete', 'loading', 'complete']);
-  assert.equal(fake.calls.at(-1)[0], '/api/reader/page');
-  assert.match(fake.calls.at(-1)[1].html, /Sea kale/);
+  assert.equal(fake.calls.at(-2)[0], '/api/reader/page');
+  assert.match(fake.calls.at(-2)[1].html, /Sea kale/);
 });
 
 test('poller captures an interactive article while Chrome is still loading', async () => {
   const fake = browserFake({ states: [{ status: 'loading', readyState: 'interactive' }] });
   await fake.run();
   assert.deepEqual(fake.reads, ['loading', 'loading']);
-  assert.equal(fake.calls.at(-1)[0], '/api/reader/page');
-  assert.match(fake.calls.at(-1)[1].html, /Sea kale/);
+  assert.equal(fake.calls.at(-2)[0], '/api/reader/page');
+  assert.match(fake.calls.at(-2)[1].html, /Sea kale/);
 });
 
 // ---- A declared paywall (extension 1.0.6, 2026-12-05) ------------------------------------------------------------
@@ -270,7 +298,7 @@ test('the bridge and the fetch tab read a declared paywall with the same functio
 test('a declared paywalled part that fills 2 s after the first reading is copied as soon as it is there', async () => {
   const fake = browserFake({ html: clock => (clock >= 3200 ? withPart(TEASER_HTML) : TEASER_HTML) });
   await fake.run();
-  const [path, sent] = fake.calls.at(-1);
+  const [path, sent] = fake.pagePost;
   assert.equal(path, '/api/reader/page');
   assert.match(sent.html, /night crossing/);
   assert.deepEqual([sent.paywall, sent.paywallWaitMs], ['appeared', 2000]);
@@ -282,53 +310,68 @@ test('a declared paywalled part that fills 2 s after the first reading is copied
 test('a declared part that never fills: the teaser goes after 4 s of a complete tab, so another profile can try', async () => {
   const fake = browserFake({ html: TEASER_HTML });
   await fake.run();
-  const sent = fake.calls.at(-1)[1];
+  const sent = fake.pagePost[1];
   assert.doesNotMatch(sent.html, /night crossing/);
   assert.deepEqual([sent.paywall, sent.paywallWaitMs], ['quiet', 4000]);
   assert.deepEqual(fake.injected.at(-1), ['copyPage', 1200 + 4000]);
   // A part that keeps changing restarts the quiet period: 120 characters at 2.2 s, 240 at 3.2 s, then no change.
   const growing = browserFake({ html: clock => (clock < 2200 ? TEASER_HTML : withPart(TEASER_HTML, 'x'.repeat(clock < 3200 ? 120 : 240))) });
   await growing.run();
-  assert.deepEqual([growing.calls.at(-1)[1].paywall, growing.calls.at(-1)[1].paywallWaitMs], ['quiet', 3200 + 4000 - 1200]);
+  assert.deepEqual([growing.pagePost[1].paywall, growing.pagePost[1].paywallWaitMs], ['quiet', 3200 + 4000 - 1200]);
 });
 
 test('a declared part that never fills while Chrome keeps loading: copied 3 s before the capture budget ends', async () => {
   const loading = browserFake({ html: TEASER_HTML, states: [{ status: 'loading', readyState: 'interactive' }] });
   await loading.run();
-  const sent = loading.calls.at(-1)[1];
-  assert.equal(loading.calls.at(-1)[0], '/api/reader/page');
+  const [path, sent] = loading.pagePost;
+  assert.equal(path, '/api/reader/page');
   // The budget is 23 s; readings every 250 ms after the first at 1.2 s; the first at or after 20 s copies.
   assert.deepEqual([sent.paywall, sent.paywallWaitMs], ['budget', 20_200 - 1200]);
   assert.ok(loading.clock < 23_000);
   // The budget follows the job's remaining time: 5 s left -> copied at the first reading after 2 s.
   const late = browserFake({ html: TEASER_HTML, remainingMs: 5000 });
   await late.run();
-  assert.deepEqual([late.calls.at(-1)[1].paywall, late.calls.at(-1)[1].paywallWaitMs], ['budget', 1000]);
+  assert.deepEqual([late.pagePost[1].paywall, late.pagePost[1].paywallWaitMs], ['budget', 1000]);
 });
 
 test('no added wait: an article without a declared paywall, and a declared part that is already there', async () => {
   const plain = browserFake();
   await plain.run();
-  const sent = plain.calls.at(-1)[1];
+  const sent = plain.pagePost[1];
   assert.equal(Object.hasOwn(sent, 'paywall') || Object.hasOwn(sent, 'paywallWaitMs'), false, 'nothing extra for the bridge');
   assert.deepEqual(plain.injected, [['pageAccess', 1200], ['copyPage', 1200]]);
   const present = browserFake({ html: withPart(TEASER_HTML) });
   await present.run();
-  assert.deepEqual([present.calls.at(-1)[1].paywall, present.calls.at(-1)[1].paywallWaitMs], ['present', 0]);
+  assert.deepEqual([present.pagePost[1].paywall, present.pagePost[1].paywallWaitMs], ['present', 0]);
   assert.deepEqual(present.injected.at(-1), ['copyPage', 1200]);
 });
 
-test('end to end: a subscriber page that fills its paywalled part is saved in full on its first attempt', async t => {
+test('end to end: a pushed subscriber job waits for its paywalled part and saves in full on its first attempt', async t => {
   const { copy, share, reader, items } = await browserProfiles(t);
   const subscriber = copy({ html: clock => (clock >= 2700 ? withPart(TEASER_HTML) : TEASER_HTML) });
-  await subscriber.run();
+  let socket;
+  let running;
+  class Socket {
+    constructor() { socket = this; }
+    send() {}
+    close() {}
+  }
+  subscriber.chrome.alarms.create = async () => {};
+  wireBrowserPoller(subscriber.chrome, { poll: wake => (running = subscriber.run(wake)) },
+    { WebSocket: Socket, setTimeout: () => 0, clearTimeout: () => {} });
+  await new Promise(resolve => setImmediate(resolve));
+  socket.onopen();
+  await running;
   await share();
-  await subscriber.run();
+  socket.onmessage({ data: JOB_AVAILABLE });
+  await running;
   await reader.idle();
   const [saved] = await items();
   assert.deepEqual([saved.status, saved.engine, saved.partial ?? false], ['ready', 'browser', false]);
-  assert.equal(subscriber.calls.filter(([, data]) => data.action === 'claim').length, 1);
-  assert.deepEqual([subscriber.calls.at(-1)[1].paywall, subscriber.calls.at(-1)[1].paywallWaitMs], ['appeared', 1500]);
+  assert.deepEqual(subscriber.calls.filter(([, data]) => data.action === 'claim').map(([, data]) => data.wake), ['push']);
+  const [, sent] = subscriber.pagePost;
+  assert.deepEqual([sent.paywall, sent.paywallWaitMs], ['appeared', 1500]);
+  assert.match(sent.html, /night crossing/);
 });
 
 test('Chrome rules use small reusable IDs and recover a terminated worker’s tab', async () => {
@@ -342,8 +385,12 @@ test('Chrome rules use small reusable IDs and recover a terminated worker’s ta
     [['close', priorTabId], ...tabIds.map(id => ['close', id])]);
   assert.deepEqual(fake.ruleUpdates.map(({ addRules, removeRuleIds }) =>
     [addRules.map(rule => [rule.id, ...rule.condition.tabIds]), removeRuleIds]),
-  [[[], [1, 2]], [[[1, tabIds[0]], [2, tabIds[0]]], []], [[], [1, 2]],
-    [[[1, tabIds[1]], [2, tabIds[1]]], []], [[], [1, 2]]]);
+  [[[], [1, 2]], [[[1, tabIds[0]], [2, tabIds[0]], [3, tabIds[0]]], []], [[], [1, 2, 3]],
+    [[[1, tabIds[1]], [2, tabIds[1]], [3, tabIds[1]]], []], [[], [1, 2, 3]]]);
+  for (const { addRules } of fake.ruleUpdates.filter(update => update.addRules.length)) {
+    assert.deepEqual(addRules[2], { id: 3, priority: 1, action: { type: 'block' },
+      condition: { tabIds: addRules[0].condition.tabIds, resourceTypes: ['image', 'media', 'font'] } });
+  }
   assert.equal(fake.rules.size, 0);
   assert.equal(fake.calls.filter(([path]) => path === '/api/reader/page').length, 2);
 });
@@ -372,7 +419,7 @@ test('poller reports fixed capture codes and optional HTTP status, closing each 
     await fake.run();
     assert.deepEqual(fake.tabs.at(-1), ['close', 27]);
     const details = status === undefined ? { reason } : { reason, status };
-    assert.deepEqual(fake.calls.at(-1), [BROWSER_ROUTE, { action: 'fail', jobId: 'job', claim: 'claim', ...details }]);
+    assert.deepEqual(fake.calls.at(-2), [BROWSER_ROUTE, { action: 'fail', jobId: 'job', claim: 'claim', ...details }]);
     const { at, ...stored } = fake.kept.get(BROWSER_FAILURE_STORE);
     assert.ok(Number.isSafeInteger(at) && at <= Date.now());
     assert.deepEqual(stored, details);
@@ -383,7 +430,7 @@ test('poller reports fixed capture codes and optional HTTP status, closing each 
 test('poller retries a diagnostic report with the original reason when an older bridge refuses it', async () => {
   const fake = browserFake({ scriptError: 'execution failed', legacy: true });
   await fake.run();
-  assert.deepEqual(fake.calls.slice(-2).map(([, data]) => data.reason), ['script-failed', 'capture failed']);
+  assert.deepEqual(fake.calls.slice(-3, -1).map(([, data]) => data.reason), ['script-failed', 'capture failed']);
   assert.equal(fake.kept.get(BROWSER_FAILURE_STORE).reason, 'script-failed');
 });
 
@@ -392,7 +439,7 @@ test('poller refuses changed claim URLs that are unlisted or non-HTTPS before op
     const fake = browserFake(opts);
     await fake.run();
     assert.deepEqual(fake.tabs, []);
-    assert.equal(fake.calls.at(-1)[1].reason, 'navigation-blocked');
+    assert.equal(fake.calls.at(-2)[1].reason, 'navigation-blocked');
   }
 });
 
@@ -418,7 +465,7 @@ test('a teaser releases the job and a full capture from another Chrome profile w
   await teaser.run();
   await share();
   await teaser.run();
-  assert.equal(teaser.calls.at(-1)[0], '/api/reader/page');
+  assert.equal(teaser.calls.at(-2)[0], '/api/reader/page');
   assert.equal((await items())[0].status, 'converting');
   await teaser.run();
   assert.equal(teaser.calls.filter(([, data]) => data.action === 'claim').length, 1);
@@ -450,19 +497,53 @@ async function browserProfiles(t) {
     share: () => send('/api/reader/link', { url: PAGE }), items: async () => (await h.get('/api/reader/list')).data.items };
 }
 
-test('poller registers a 30-second Chrome alarm and ignores other alarms', async () => {
-  let alarmListener;
-  let calls = 0;
+test('socket notices wake in the same turn, with keepalive, reconnect and a polling alarm fallback', async () => {
+  const { chrome, listeners, log } = fakeChrome();
   const created = [];
-  const noop = { addListener() {} };
-  wireBrowserPoller({ alarms: { get: async () => undefined, create: async (...args) => { created.push(args); },
-    onAlarm: { addListener: listener => { alarmListener = listener; } } }, runtime: { onStartup: noop, onInstalled: noop } },
-  { poll: async () => { calls++; } });
-  await Promise.resolve();
+  const sockets = [];
+  const timers = new Map();
+  const calls = [];
+  class Socket {
+    sent = [];
+    constructor(url) { this.url = url; sockets.push(this); }
+    send(message) { this.sent.push(message); }
+    close() { this.closed = true; }
+  }
+  chrome.alarms.create = async (...args) => { created.push(args); };
+  wireBrowserPoller(chrome, { poll: async wake => { calls.push(wake); } }, {
+    WebSocket: Socket,
+    setTimeout(fn, delay) { timers.set(fn, delay); return fn; },
+    clearTimeout(fn) { timers.delete(fn); },
+  });
+  const turns = () => new Promise(resolve => setImmediate(resolve));
+  const fire = delay => {
+    const [fn] = [...timers].find(([, ms]) => ms === delay);
+    timers.delete(fn);
+    fn();
+  };
+  await turns();
   assert.deepEqual(created, [[BROWSER_ALARM, { periodInMinutes: 0.5 }]]);
-  alarmListener({ name: 'other' });
-  alarmListener({ name: BROWSER_ALARM });
-  assert.equal(calls, 1);
+  assert.equal(sockets[0].url, `wss://${new URL(ORIGIN).host}${BROWSER_WAKE_ROUTE}`);
+  sockets[0].onopen();
+  sockets[0].onmessage({ data: 'unrecognized' });
+  sockets[0].onmessage({ data: JOB_AVAILABLE });
+  assert.deepEqual(calls, [undefined, 'push']);
+  fire(20_000);
+  assert.deepEqual(sockets[0].sent, [KEY, KEEPALIVE]);
+  sockets[0].onclose();
+  fire(1000);
+  await turns();
+  assert.equal(sockets.length, 2);
+  sockets[1].onerror();
+  listeners.alarm({ name: 'other' });
+  listeners.alarm({ name: BROWSER_ALARM });
+  assert.deepEqual(calls, [undefined, 'push', 'alarm']);
+  await turns();
+  assert.equal(sockets.length, 3, 'the alarm reopens a dropped socket during backoff');
+  log.grants.clear();
+  listeners.permissionRemoved();
+  await turns();
+  assert.equal(sockets[2].closed, true, 'revoking the bridge grant closes the socket');
 });
 
 // ---- A fake chrome: storage, permissions, action, menus, commands; executeScript runs the function's source
@@ -481,14 +562,16 @@ function fakeChrome({ lang = 'en-US', setup = { origin: ORIGIN, key: KEY }, gran
   };
   for (const [id, page] of Object.entries(pages)) tab(Number(id), page.url, page.html);
   const chrome = {
-    runtime: { id: 'fake', onInstalled: on('installed'), openOptionsPage: async () => { log.options++; } },
+    runtime: { id: 'fake', onInstalled: on('installed'), onStartup: on('startup'), openOptionsPage: async () => { log.options++; } },
+    alarms: { get: async () => undefined, onAlarm: on('alarm') },
     i18n: { getUILanguage: () => lang },
-    storage: { local: {
+    storage: { onChanged: on('storageChanged'), local: {
       get: async key => (kept.has(key) ? { [key]: structuredClone(kept.get(key)) } : {}),
       set: async values => { for (const [key, value] of Object.entries(values)) kept.set(key, structuredClone(value)); },
       remove: async key => { kept.delete(key); },
     } },
     permissions: {
+      onAdded: on('permissionAdded'), onRemoved: on('permissionRemoved'),
       getAll: async () => ({ origins: [...log.grants], permissions: [...manifest.permissions] }),
       contains: async ({ origins }) => origins.every(origin => log.grants.has(origin)),
       request: ({ origins }) => { log.requested.push(origins); if (granted) origins.forEach(origin => log.grants.add(origin)); return Promise.resolve(granted); },

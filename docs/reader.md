@@ -439,22 +439,25 @@ ways in, with the bookmark's add-only key (`bridge/share-app.mjs`, `bridge/share
    Chrome profile where you are signed in to it. The options page shows this profile's grants. You can
    remove permissions in the extension's details.
 3. Share an article link from Android, send a link from the extension menu, or use the phone's **Add link**.
-   The extension polls on a 30-second Chrome alarm, so a tab typically starts within 30 seconds, plus time
-   for any job already running. Chrome can delay alarms, including when the PC sleeps. The bridge queues a
-   job only when it received a poll in the past three minutes. Each job expires 90 seconds after it was
-   queued, with one active claim at a time and one attempt per profile, up to eight profiles.
+   The bridge sends a WebSocket notice as soon as it queues a job. Chrome polls for work immediately and
+   polls again after each capture, including failures, for up to 20 jobs per pass. The 30-second Chrome
+   alarm still polls and reopens the socket if the connection drops. Chrome can delay alarms, including
+   when the PC sleeps. The bridge queues a job only if it received a profile poll in the past three minutes.
+   Each job expires after 90 seconds, with one active claim and one attempt per profile, up to eight profiles.
    [Chrome alarms](https://developer.chrome.com/docs/extensions/reference/api/alarms)
 
 One inactive tab at a time loads the HTTPS page using that Chrome profile. The extension restricts the tab's
 top-level requests to HTTPS GETs on allowed domains, including redirects, and checks the current page again
-when it captures. It uses the toolbar button's DOM cleaning and closes the tab. The extension allows up to
-23 seconds for capture and upload, within the job's remaining time. The extension checks the job's hostname
-against its Chrome grants before claiming it.
+when it captures. Only that tab blocks images, media and fonts. Scripts, XHR/fetch, stylesheets and subframes
+can still load because sites may use them to check subscriptions and render article text.
+Chrome uses the toolbar button's DOM cleaning and closes the tab after capture. The extension allows up to
+23 seconds for capture and upload within the job's remaining time. It checks the job's hostname against its
+Chrome grants before claiming it.
 
 When the extension copies the page (the readiness rule; extension 1.0.5, with the paywall wait from 1.0.6):
 
 1. 1.2 seconds after the navigation starts, the extension reads the page every 0.25 seconds. Chrome can still be
-   loading images and other resources at that time.
+   loading other resources at that time.
 2. Each reading first runs `pageAccess` (`extension/lib/page-access.js`) in the page. This is the same
    function that the bridge's `teaserOf` uses for its 'part missing' rule. It reads the page's schema.org
    markup: JSON-LD with one item, an array of items or an `@graph`, and microdata. A *declared paywall* has
@@ -489,6 +492,11 @@ The extension options show the last Chrome fetch failure code and UTC time. The 
 codes and a numeric HTTP status when available. Chrome can hide an off-list redirect under the existing
 permissions, so some blocked redirects appear as `navigation-failed`. [Chrome Tabs API](https://developer.chrome.com/docs/extensions/reference/api/tabs/)
 
+The private bridge's `/api/reader/browser-jobs/wake` WebSocket takes the add-only key in its first message.
+It sends only a `job available` notice. Chrome sends a keepalive every 20 seconds, within the 30-second
+service-worker activity window supported since Chrome 116. The extension requires Chrome 120 and retries
+dropped connections with backoff. [Chrome WebSocket keepalive](https://developer.chrome.com/docs/extensions/how-to/web-platform/websockets)
+
 `GET /api/reader/settings` includes `browserSites`. `POST /api/reader/settings` accepts `{ browserSites }` with
 the normal bridge token and saves the list to the Reader's `settings.json`. The add-only key can call
 `POST /api/reader/browser-jobs` on the private bridge with `{ action: 'sites' }` for the domain list,
@@ -498,6 +506,9 @@ The extension generates the profile ID and keeps it in Chrome's local extension 
 `{ action: 'fail', jobId, claim, reason }`. A successful capture is posted to `/api/reader/page` with
 `jobId` and `claim` beside `url`, `title` and `html`. The bridge accepts one report for a live claim and
 uses the original link's Reader record for the result. These routes expose no stored Reader documents.
+Each completed or expired job writes a URL-free `browser timing` line with milliseconds from queue to claim
+and from claim to page submission for the latest attempt. A missing stage is `-`. The optional claim field
+`wake` records `push` or `alarm`. Claims that omit it log `unknown`.
 
 ### Delete and open from the phone (2026-11-30)
 

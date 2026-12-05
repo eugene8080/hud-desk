@@ -8,6 +8,12 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
+- [ ] **Chrome fetch starts on a push (2026-12-05 UTC).** Extension 1.0.7 and the bridge now use a
+  private WebSocket notice to start Chrome jobs, with the 30-second alarm as fallback. After release and
+  extension reload, share one allowed link and then three together from Android. Check that the
+  `browser timing` lines show `wake=push`, the first claim starts within seconds, and later claims follow
+  the preceding capture without a 30-second gap. Keep this open through the owner's live timing check.
+
 - [ ] **Chrome fetch waits for paywalled text (2026-12-05).** Problem: on 2026-12-05 the subscriber's Chrome profile
   sent teasers (624 and 670 characters) for two shared articles. The same articles sent with the toolbar button
   after the text showed came in full: extension 1.0.5 copied before the site's script filled the declared paywalled

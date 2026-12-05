@@ -533,6 +533,7 @@ export function createBridge({
   if (mail) server.once('close', mail.close);
   if (chat) server.once('close', chat.close);
   if (reader) {
+    reader.attachBrowserWake(server, privateHostAllowed);
     server.once('close', () => reader.close());
     if (startReader) server.once('listening', () => reader.start().catch(() => console.error('[reader] folder intake did not start')));
   }
