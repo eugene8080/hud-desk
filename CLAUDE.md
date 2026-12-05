@@ -101,8 +101,8 @@ Updated 2026-12-05 UTC from the newest worklog entries:
   printed contents, then headings. The bridge verifies the printed page offset against chapter titles and
   rebuilds older sidecars on open. The glasses list shows the source. Bridge 1.0.197 live (worklog). On his
   219-page book (read-only runs): 47 printed entries on the right pages; beta 1.0.198 nests every lettered section
-  under its part and lands 33 jumps on the title (12 titles are at their page's top anyway). Open: 2 titles not
-  found on their page; back matter (Epilogue, indexes) at level 2. G2 check pending (TODOS.md).
+  under its part; beta 1.0.199 (read-only check on the same book): all 47 targets on their titles, levels right
+  (12 top-level: front matter, parts I-V, back matter; 35 sections). G2 check pending (TODOS.md).
 - 2026-12-05 UTC worker reader-browse (Claude, merged, beta 1.0.196): Reader library folders (Eugene: add a
   PC, OneDrive, Dropbox or Google Drive folder and navigate it instead of importing everything). Bridge:
   bridge/reader-library.mjs (roots in settings.json, browse one folder by lstat, open on demand, Recent, text layer
@@ -214,7 +214,7 @@ Updated 2026-12-05 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
-  1.0.198. When Even Hub
+  1.0.199. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

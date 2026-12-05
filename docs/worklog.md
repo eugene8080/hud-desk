@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC beta 1.0.199: reader-toc final fixes merged (528a784; 9afaf98, ea7f89e, Codex). The worker's 9afaf98 passed its fixtures
+but not Eugene's book (back matter still level 2; one title missed): the coordinator measured the real shape (contents
+over two PDF pages, x of parts 66-75 on page 3 and back matter 84 on page 4; the body title's last word damaged in the
+text layer plus footnote digits) and sent it back; ea7f89e fixes both. Read-only run on the book: 47 entries, all targets
+on their titles (12 at a page top), levels: 12 at level 1, 35 at level 2. Checks on merged main: tsc clean; npm test run 1
+failed the known load-only reader-chrome-retry assertion (worker flaky-tests-2 on it), run 2 1204 (1202 pass, 0 fail).
+Process note: the merge commit was made by a command chain whose test step's failure was masked by a following grep;
+the second run was taken before any push. Bridge changed: BRIDGE_VERSION and LATEST_BRIDGE_VERSION 1.0.199. The first
+beta upload exited 1 without the build on the channel; the retry listed 1.0.199 on beta. Bridge restarted, tailnet
+bridgeVersion 1.0.199.
+
 2026-12-05 UTC worker reader-toc follow-up (Codex GPT-6, based on main 576b759): the printed contents
 assigns top-level parts and unlabelled all-caps rows and level-two lettered sections before comparing
 indentation within each contents page. The title fallback requires the letter and preceding words to

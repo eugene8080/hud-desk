@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-05. Current beta: **1.0.198**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
+Updated: 2026-12-05. Current beta: **1.0.199**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
 
 Open this file when you update a release in Even Hub:
 
@@ -497,6 +497,10 @@ Rule for every agent: each beta release updates this file in the release commit:
   the text layer's line split); a target is the section title found on its page after the running header
   (case, spacing, punctuation, wraps and glued footnote markers normalized), else the page start; sidecar
   version 3 refreshes printed contents on open. Bridge version 1.0.198.
+  1.0.199: printed contents levels from labels first (roman part 1, letter 2, unlabelled all-caps 1), indentation
+  compared only within one contents page (a two-page contents with shifted x); 'I.' after 'H.' is a section; a
+  title whose last word has one damaged character (plus glued footnote digits) still matches; sidecar version
+  refreshes on open. Bridge version 1.0.199.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -658,5 +662,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.198: Contents from a book's printed table of contents now keeps sections under their part, and a jump lands on the section's title instead of the top of its page. Open the book again to get the new Contents.
+1.0.199: Printed Contents fixes: front and back matter (introduction, epilogue, indexes) sit at the top level beside the book's parts, also when the contents run over two pages, and a section whose title has a damaged letter in the PDF is still found on its page. Open the book again to refresh its Contents.
 <!-- whatsnew:end -->
