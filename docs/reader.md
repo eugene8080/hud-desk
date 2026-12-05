@@ -407,6 +407,10 @@ ways in, with the bookmark's add-only key (`bridge/share-app.mjs`, `bridge/share
     card in chrome://extensions); the options page needs none. So: after each bridge update, click
     Reload. Chrome's docs say nothing about a browser restart picking up an unpacked extension's changes;
     do not rely on it. The extension's own version in `extension/manifest.json` is raised when it changes.
+    If the options page still shows the old version, or Chrome fetches still fail after a Reload, click
+    **Remove** on the extension's card, then **Load unpacked** again, paste the setup code and allow the
+    sites again (2026-12-04: on the maintainer's PC a Reload to 1.0.5 did not make the Chrome fetch work;
+    removing and loading it again did; the cause is not known).
 - **Checked 2026-12-04** (synthetic data, no network): `tests/reader-link.test.mjs` (route, key, address
   rule with a fake DNS, limits, CORS, gate, logs), `tests/share-app.test.mjs` (served files, gate, CSP,
   manifest, icons, the service worker in a VM, the setup and share scripts as served, one share end to

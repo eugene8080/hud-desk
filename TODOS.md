@@ -18,7 +18,7 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   Rule for new tests: assert the order of events (hold the slow fake, then check what answered), never a stopwatch
   bound, unless the test is a stated performance budget.
 
-- [ ] **Send to HUD Desk from Android's share sheet and a desktop Chrome extension (Eugene, 2026-12-04).**
+- [x] **Send to HUD Desk from Android's share sheet and a desktop Chrome extension (Eugene, 2026-12-04).**
   Worker capture-ready (Codex, task_9584050b1560): extension 1.0.5 captures interactive articles while Chrome
   is still loading and reports a fixed detail for navigation errors and timeouts. The bridge uses the article
   headline or Open Graph title and removes repeated intro blocks. After merge and bridge update, Reload the
@@ -42,7 +42,11 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   profiles), teaser from one copy does not end the job: merged, beta 1.0.184 (extension 1.0.3).
   Extension 1.0.4 (beta 1.0.185, 2026-12-04): rule-ID overflow fixed (every real capture had failed), stale
   grants removed, failure codes. Extension 1.0.5 (beta 1.0.186): DOM readiness instead of tab status,
-  visible-headline titles, duplicate blocks dropped. Needs: Reload in his Work profile and a Bloomberg share.
+  visible-headline titles, duplicate blocks dropped. DONE 2026-12-04 (bridge 1.0.187): after he removed and
+  re-added the extension in his Work profile (a Reload alone did not work for him; cause not known), three
+  Bloomberg shares from Android came back through his Chrome in full (11-53 s), titled by the visible headline,
+  no repeated blocks. Not checked: two Chrome profiles at once, the bridge fallback after a grant is removed,
+  the options page's removed-grants count.
   Worker send-share (Claude, task_a4f49cded621), merged 2026-12-04: POST /api/reader/link, the share
   target under /share/, extension/ (loaded unpacked), `npm run send:code`, the phone's Settings > Reader > Send to
   HUD Desk parts (docs/reader.md 'Share from other apps and the desktop extension'). Beta 1.0.181,

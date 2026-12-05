@@ -91,25 +91,28 @@ Updated 2026-12-04 UTC from the newest worklog entries:
 - Desktop Chrome extension 1.0.5 (worker capture-ready, Codex): background jobs can copy interactive
   articles while Chrome is still loading, or wait through another navigation within the same deadline.
   The bridge logs the new failure details and uses the article headline for fetched and submitted pages,
-  collapsing repeated blocks in the article text. Awaiting merge, bridge update, extension Reload and a live share.
+  collapsing repeated blocks in the article text. Merged, beta 1.0.186. Confirmed live 2026-12-04 (bridge
+  1.0.187): three Bloomberg shares from Android captured through his Work profile's Chrome in 11-53 s, full
+  text, visible headlines, no repeated blocks. He removed and re-added the extension first (a Reload alone
+  did not work for him; cause not known).
 - Desktop Chrome extension 1.0.4 (worker ext-cleanup, Codex): options remove stale host grants, preserve
   confirmed site grants when the site list is unavailable, and display the last Chrome fetch failure
   code and UTC time. Session rule IDs are independent of Chrome tab IDs, avoiding overflow.
-  The bridge accepts and logs the fixed codes. Awaiting merge, bridge update, and live verification.
-- Fetch through the PC's Chrome (worker job-claim, Codex, branch eugene8080/job-claim): extension 1.0.3
+  The bridge accepts and logs the fixed codes. Merged, beta 1.0.185.
+- Fetch through the PC's Chrome (worker job-claim, Codex, merged, beta 1.0.184): extension 1.0.3
   checks this profile's site grant before claiming. A teaser releases the claim for another profile for
   the rest of the original 90-second deadline. The bridge tries its usual fetch on expiry and keeps the
-  longest teaser if no full article is available. Awaiting merge, release, bridge restart, Reload in
-  both profiles, and a live Android share check (TODOS.md).
+  longest teaser if no full article is available. Live with one profile (Work) since 2026-12-04; two
+  profiles at once not checked live (he removed it from the dedicated profile).
 - Reliable test suite (worker flaky-tests, Claude, merged 2026-12-04, beta 1.0.187): load-only failures
   fixed by ordering checks (held fakes, an injected supervisor clock); two bridge fixes (an early 413 reaches the
   client: bridge/server.mjs respond(); a scan asked for during a scan gets one more pass: bridge/reader.mjs). Full
   runs before -> after: 10/14 failed -> 0/20. Bridge 1.0.187 restarted 2026-12-04 (TODOS.md).
-- Paywalled links (worker paywall-share, Claude, branch eugene8080/paywall-share, not merged): teaser detection from
+- Paywalled links (worker paywall-share, Claude, merged, beta 1.0.182): teaser detection from
   schema.org isAccessibleForFree/wordCount (Bloomberg: isAccessibleForFree false + hasPart '.paywall' missing), archive
   first then a partial '[Web|Paywall]' document, POST /api/reader/link wait:true answers ready/partial/failed/pending
-  for the share page and the extension (1.0.1), the extension's key check no longer logs a 400. Needs: merge, release,
-  bridge restart, his phone check.
+  for the share page and the extension (1.0.1), the extension's key check no longer logs a 400. Live; a teaser
+  now sends a listed site's link to the PC's Chrome (confirmed 2026-12-04).
 - Extra dimming (workers extra-dimming and dimming-grid, Codex, 2026-12-04): 'App brightness' renamed, Off through
   14 (bigger = dimmer; saved `reader-ink` unchanged), all 15 on one page in two columns, in every module list's
   long-press menu; betas 1.0.179 and 1.0.180. 1.0.179 works on his G2; 1.0.180 awaits his check.
@@ -121,7 +124,8 @@ Updated 2026-12-04 UTC from the newest worklog entries:
   done 2026-12-04); worker pc-fetch merged, beta 1.0.183 (bridge 1.0.183, extension 1.0.2); worker job-claim merged, beta 1.0.184 (bridge 1.0.184,
   extension 1.0.3); worker ext-cleanup merged, beta 1.0.185 (bridge 1.0.185, extension 1.0.4: rule-ID
   overflow fix, grant cleanup, failure codes); worker capture-ready merged, beta 1.0.186 (bridge 1.0.186,
-  extension 1.0.5: DOM readiness, visible-headline titles, duplicate blocks). Needs: Eugene's phone and desktop checks (TODOS.md; docs/reader.md
+  extension 1.0.5: DOM readiness, visible-headline titles, duplicate blocks). Confirmed 2026-12-04: Android
+  shares of Bloomberg articles arrive in full through his Work profile's Chrome (TODOS.md; docs/reader.md
   'Share from other apps and the desktop extension').
 - Notice + Coding list (worker notice-threads, Cursor; finished by the coordinator after Cursor service errors;
   merged 2026-12-04, beta 1.0.177, bridge version 1.0.177): Settings warn dot + `--warn-text` notice for bridge

@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-04 UTC Send to HUD Desk confirmed live (bridge 1.0.187, extension 1.0.5): Eugene removed and re-added the extension in his Work profile (he
+reported that a Reload alone did not make it work; the bridge log shows no failed Chrome job between the 1.0.187
+restart and the re-add, so the cause is not known), then shared three Bloomberg links from Android. All three came
+back through his Chrome (`engine=browser ready` after 10.9 s, 29.9 s and 52.9 s; 5,867 to 6,717 characters): the
+data-center article that had failed before (now titled by its visible headline, not the SEO title), the same day's
+evening newsletter on the chip curbs (a separate article with its own headline: 0 of its 23 long blocks appear in the
+first) and a new article. No repeated blocks in any of them. Records: CLAUDE.md lines of four merged workers no longer
+say 'awaiting merge'; TODOS.md item closed; docs/reader.md 'Updates' says to remove and load the extension again when
+a Reload does not take. Not checked: two Chrome profiles at once (he uses only the Work profile now), the bridge
+fallback after a grant is removed, the options page's removed-grants count.
+
 2026-12-04 UTC beta 1.0.187: worker flaky-tests merged (e118b45; aa85dab, Claude). Review: the ai-chat 38 ms failure was a test race (the
 test settled its fake provider before the bridge called it), not a product race; two product races fixed: raw() no
 longer destroys the socket past its limit and respond() writes an early answer (413, 401) in full with Connection:
