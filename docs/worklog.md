@@ -31,7 +31,9 @@ tab status — quiet only starts on 'complete', and news tabs often stay 'loadin
 filling placeholder held until the ~20 s budget. (2) pageAccess skips non-rendered elements
 (`checkVisibility?.() === false` or no client rects). (3) Cheap `textContent` length <= 16 before reading
 innerText. Tests: loading-tab never-fill -> `cap` at 5 s; hidden placeholder -> no wait. Prior worklog entry
-below still describes the feature. Checks and commit follow on this branch.
+below still describes the feature. Checks (worker's shell, HTTPS_PROXY set): tsc clean; app build ok; full npm
+test 1121 tests, 1116 pass, 3 skipped, 2 fail (`tests/images.test.mjs` and `tests/reader-convert.test.mjs`,
+remote-failed vs remote-refused under the proxy; both pass on main); smoke 25/25.
 
 2026-12-05 UTC worker loading-placeholder (Cursor, task_ff6a7a76d5da, branch eugene8080/loading-placeholder): with
 bridge 1.0.189 and extension 1.0.7, a Chrome-fetched article (`wake=push`, claimed_to_page ~2 s, `paywall=present`)
