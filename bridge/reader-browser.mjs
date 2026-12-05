@@ -6,7 +6,9 @@ const MAX_PROFILES_PER_JOB = 8;
 const nonce = () => randomBytes(16).toString('hex');
 
 // Transient by design. After a bridge restart Reader's usual interrupted-link recovery fetches the link.
-export function createBrowserJobs({ sites, now, log = () => {}, available = () => {},
+// returned(how) (2026-12-05): a profile checked in after an absence (see checkIn); the Reader then retries the
+// previews it saved while Chrome was away (bridge/reader.mjs chromeReturned).
+export function createBrowserJobs({ sites, now, log = () => {}, available = () => {}, returned = () => {},
   freshnessMs = 180_000, deadlineMs = 90_000 }) {
   const jobs = new Map();
   let lastPoll = -Infinity;
@@ -18,8 +20,10 @@ export function createBrowserJobs({ sites, now, log = () => {}, available = () =
     const { queuedAt, claimedAt, pageAt, wake = 'unknown' } = job;
     const queuedToClaimed = claimedAt === undefined ? '-' : claimedAt - queuedAt;
     const claimedToPage = pageAt === undefined ? '-' : pageAt - claimedAt;
-    log(`browser timing id=${job.recordId} queued_to_claimed_ms=${queuedToClaimed} claimed_to_page_ms=${claimedToPage} wake=${wake}`);
-    job.resolve(page);
+    log(`browser timing id=${job.recordId} queued_to_claimed_ms=${queuedToClaimed} claimed_to_page_ms=${claimedToPage} wake=${wake}${job.tag ? ` retry=${job.tag}` : ''}`);
+    // claimed: whether any profile took the job. None did: Chrome closed after its last check-in, or no profile has
+    // the site's grant. The Reader then counts the fetch as made while Chrome was away (2026-12-05).
+    job.resolve({ page, claimed: job.attempted.size > 0 });
     return true;
   }
 
@@ -40,12 +44,30 @@ export function createBrowserJobs({ sites, now, log = () => {}, available = () =
     return live(job) && !job.claim && job.attempted.size < MAX_PROFILES_PER_JOB && !job.attempted.has(profileId);
   }
 
+  const fresh = () => now() - lastPoll < freshnessMs;
+
+  // A profile checked in: a poll, or (2026-12-05) its wake socket authenticated (bridge/reader-browser-wake.mjs). The
+  // extension (1.0.7 and later) polls right after it authenticates, so both mean a running Chrome. A check-in with
+  // none in the freshnessMs before it ends an absence: Chrome was closed (it exits with its last window), the PC
+  // slept, or the bridge restarted (lastPoll starts at -Infinity). Polls come every 30 s (the extension's alarm) while
+  // Chrome runs, well inside the 180 s freshness, so an open Chrome never 'returns' twice.
+  function checkIn(how) {
+    const back = !fresh();
+    lastPoll = now();
+    if (back) returned(how);
+  }
+
   return {
-    eligible: url => now() - lastPoll < freshnessMs && jobs.size < MAX_PENDING && allowedBrowserUrl(url, sites()),
-    enqueue(record) {
+    eligible: url => fresh() && jobs.size < MAX_PENDING && allowedBrowserUrl(url, sites()),
+    fresh,
+    checkIn,
+    // tag (2026-12-05): why the Reader asked Chrome again ('returned', 'refetch', 'shared-again'), added to the job's
+    // log lines as retry=<tag>. Resolves { page, claimed } (see finish).
+    enqueue(record, { tag } = {}) {
       const id = nonce();
       const queuedAt = now();
-      const job = { id, recordId: record.id, url: record.url, queuedAt, deadline: queuedAt + deadlineMs, attempted: new Set() };
+      const job = { id, recordId: record.id, url: record.url, queuedAt, deadline: queuedAt + deadlineMs, attempted: new Set(),
+        ...(tag && { tag }) };
       const result = new Promise(resolve => { job.resolve = resolve; });
       job.timer = setTimeout(() => finish(job, job.teaser), deadlineMs);
       job.timer.unref?.();
@@ -57,7 +79,7 @@ export function createBrowserJobs({ sites, now, log = () => {}, available = () =
       job.attempted.size < MAX_PROFILES_PER_JOB && allowedBrowserUrl(job.url, sites())),
     pending: recordId => [...jobs.values()].some(job => job.recordId === recordId),
     poll(profileId) {
-      lastPoll = now();
+      checkIn('poll');
       return [...jobs.values()].filter(job => canClaim(job, profileId))
         .map(({ id, url }) => ({ id, host: new URL(url).hostname }));
     },

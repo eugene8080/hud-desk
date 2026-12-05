@@ -421,6 +421,7 @@ export const ko: Record<Key, string> = {
   readerFailedShort: '실패',
   readerPaywallShort: '유료',
   readerPartial: '앞부분만(유료 기사)',
+  readerChromeLater: 'PC에서 Chrome을 열면 다시 가져옵니다',
   readerEmpty: '아직 문서가 없습니다',
   readerUnavailable: '읽기를 사용할 수 없습니다',
   readerUntitled: '제목 없음',

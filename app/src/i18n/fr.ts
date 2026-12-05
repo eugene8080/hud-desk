@@ -421,6 +421,7 @@ export const fr: Record<Key, string> = {
   readerFailedShort: 'Échec',
   readerPaywallShort: 'Paywall',
   readerPartial: 'Seulement le début (paywall)',
+  readerChromeLater: 'rechargé quand Chrome sera ouvert sur le PC',
   readerEmpty: 'Aucun document',
   readerUnavailable: 'Lecture indisponible',
   readerUntitled: 'Sans titre',

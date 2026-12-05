@@ -233,7 +233,10 @@ export type ReaderItem = { id: string; title: string; kind: ReaderKind; source: 
   versions?: number;
   // partial (2026-12-04): a failed link that kept the start of its article (a paywall teaser, error 'paywalled,
   // no archive copy'); the list says 'Paywall' instead of 'Failed'. Bridges before then do not send it.
-  partial?: boolean };
+  partial?: boolean;
+  // chromeRetry (2026-12-05): a link from a site on the 'Fetch through the PC's Chrome' list, saved as a preview or a
+  // failure while no Chrome profile was there; the bridge asks that Chrome again when it next checks in (within 24 h).
+  chromeRetry?: boolean };
 // Eight items a page, newest added first; unread = documents never opened.
 export type ReaderList = { ok?: boolean; items: ReaderItem[]; hasMore: boolean; size?: number; total: number; unread: number };
 // url (2026-12-01): a web article's address (bridges before then do not send it).

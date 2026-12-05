@@ -437,6 +437,8 @@ export const en = {
   // 2026-12-04 (paywalled links): a failed link that kept the start of its article (a paywall teaser).
   readerPaywallShort: 'Paywall',
   readerPartial: 'Only the start (paywall)',
+  // 2026-12-05: a link marked for the PC's Chrome (item.chromeRetry); follows readerPartial or readerFailed.
+  readerChromeLater: 'fetched again when the PC\'s Chrome is open',
   readerEmpty: 'No documents yet',
   readerUnavailable: 'Reader unavailable',
   readerUntitled: 'Untitled',

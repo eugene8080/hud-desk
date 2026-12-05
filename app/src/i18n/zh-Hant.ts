@@ -423,6 +423,7 @@ export const zhHant: Record<Key, string> = {
   readerFailedShort: '失敗',
   readerPaywallShort: '付費牆',
   readerPartial: '僅開頭部分（付費牆）',
+  readerChromeLater: '電腦上的 Chrome 開啟後將重新擷取',
   readerEmpty: '還沒有文件',
   readerUnavailable: '閱讀無法使用',
   readerUntitled: '無標題',

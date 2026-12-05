@@ -8,7 +8,9 @@ const UPGRADE_WINDOW_MS = 10_000;
 const AUTH_MS = 5000;
 const IDLE_MS = 45_000;
 
-export function createBrowserWake({ checkKey, hasAvailable }) {
+// checkedIn (2026-12-05): called when a socket authenticates, so a Chrome that comes back counts from its first
+// sign of life (bridge/reader-browser.mjs checkIn).
+export function createBrowserWake({ checkKey, hasAvailable, checkedIn = () => {} }) {
   const server = new WebSocketServer({ noServer: true, maxPayload: 64 });
   // Each Reader has exactly one active add-only key. Rotation disconnects the old subscribers.
   const subscribers = new Set();
@@ -68,6 +70,8 @@ export function createBrowserWake({ checkKey, hasAvailable }) {
       subscribers.add(socket);
       clearTimeout(timer);
       timer = setTimeout(() => socket.terminate(), IDLE_MS).unref();
+      // A retry this starts is queued later (it checks the address first); its notice reaches this socket then.
+      checkedIn();
       // Pick up work queued before this profile connected or while it was reconnecting.
       if (hasAvailable()) notify(socket);
     });

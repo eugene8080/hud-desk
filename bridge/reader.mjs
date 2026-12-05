@@ -77,6 +77,21 @@ export const ARCHIVE_POLLS_MS = [10_000, 20_000, 30_000, 50_000, 70_000];
 // bridge/reader-markdown.mjs) and no archive copy was longer. The document stays 'failed' with that text kept
 // (`partial` on the record, and on the list item for the phone and the glasses).
 export const PAYWALLED = 'paywalled, no archive copy';
+// Previews completed when Chrome returns (2026-12-05; Eugene: share from the phone while the PC's Chrome is closed and
+// get the full text once he opens it). A link from a site on the 'Fetch through the PC's Chrome' list whose bridge
+// fetch ended with one of these reasons while no Chrome profile took it is marked: record.chromeRetry, the time it was
+// saved, kept in index.json. When a profile next checks in after an absence, the Reader asks Chrome for it once more
+// (chromeReturned). The reasons are the ones a signed-in Chrome can do better than: a paywall preview, and a site that
+// refused or failed the bridge's own request with no archive copy. A 404, a refused address or an empty file is not.
+const CHROME_CAN_FIX = new Set([PAYWALLED, 'site refused the fetch, no archive copy', 'fetch failed, no archive copy']);
+// How long a mark lasts: 24 h. It covers a share in the evening or on the way home and the PC's Chrome opened the next
+// working day. Longer, and Chrome would open articles the user has probably read elsewhere or dropped, each one a page
+// load in his signed-in profile that he did not ask for at that moment; 'Fetch again' still works by hand after it.
+export const CHROME_RETRY_WINDOW_MS = 24 * 60 * 60_000;
+// At most this many marked links per pass. Retries run one at a time (each waits for its Chrome job, at most the 90 s
+// job deadline), so a new share never waits behind more than one retry in Chrome's queue (MAX_PENDING is 20). Ten is
+// more than a day of phone shares from listed sites; the rest wait for the next return.
+export const CHROME_RETRY_BATCH = 10;
 // An archive copy replaces a teaser only when it holds at least this many times the teaser's text: a capture of
 // the same teaser with one more box around it is not 'longer'.
 export const ARCHIVE_GAIN = 1.2;
@@ -159,13 +174,17 @@ const newestOf = list => list.reduce((best, r) => (!best || r.addedAt > best.add
 // partial (2026-12-04): a failed link that kept the start of its article (a paywall teaser): the phone and the
 // glasses mark it 'Paywall' instead of 'Failed'. A teaser kept before 2026-12-04 has no flag but has its reason.
 const isPartial = r => r.status === 'failed' && r.length > 0 && (r.partial === true || r.error === PAYWALLED);
-const toItem = (r, versions = 1) => ({
+const chromeCanFix = r => r.status === 'failed' && (isPartial(r) || CHROME_CAN_FIX.has(r.error));
+// chromeRetry (2026-12-05): marked for the PC's Chrome (see CHROME_CAN_FIX); the phone's list says it is fetched again
+// when that Chrome is open. A flag only: the time stays on the bridge.
+const toItem = (r, versions = 1, chromeLater = false) => ({
   id: r.id, title: r.title, kind: r.kind, source: r.source, addedAt: r.addedAt, status: r.status,
   engine: r.engine ?? null, opened: !!r.opened, position: r.position, length: r.length,
   ...(r.status === 'converting' && CONVERT_ENGINES.has(r.running) ? { convertingWith: r.running } : {}),
   ...(versions > 1 ? { versions } : {}),
   ...(r.error ? { error: r.error } : {}),
   ...(isPartial(r) ? { partial: true } : {}),
+  ...(chromeLater ? { chromeRetry: true } : {}),
 });
 
 // settings.json in the library: { version: 1, pdfEngine, pdfEngineSince, folder?, browserSites? }. pdfEngineSince
@@ -256,9 +275,15 @@ export function createReader(input, options = {}) {
   let loaded = null;
   // The 'PDF conversion' setting, read from settings.json by load() (survives a bridge restart).
   let prefs = { ...DEFAULT_PREFS };
-  const browserWake = createBrowserWake({ checkKey: pageKey.check, hasAvailable: () => browser.hasAvailable() });
+  const browserWake = createBrowserWake({ checkKey: pageKey.check, hasAvailable: () => browser.hasAvailable(),
+    checkedIn: () => browser.checkIn('wake') });
   const browser = createBrowserJobs({ sites: () => prefs.browserSites, now, log, available: browserWake.available,
-    freshnessMs: options.browserFreshnessMs, deadlineMs: options.browserDeadlineMs });
+    returned: how => chromeReturned(how), freshnessMs: options.browserFreshnessMs, deadlineMs: options.browserDeadlineMs });
+  // Chrome's returns (2026-12-05): chromeVisit counts them; triedOnVisit holds, per record id, the return its last
+  // automatic retry belonged to, so each record is asked of Chrome at most once per return. In memory: a bridge
+  // restart is itself a return (no profile has checked in with the new process).
+  let chromeVisit = 0, chromePass = null, chromePassAgain = null;
+  const triedOnVisit = new Map();
   const updateSettings = serial();
   const validateFolder = (path, create) => validateReaderFolder(path, { repo: ROOT, create });
   const configuredSource = options.folder !== undefined || settings.folder !== null ? 'config' : 'default';
@@ -380,6 +405,7 @@ export function createReader(input, options = {}) {
       folderRoot = prefs.folder ?? original;
       for (const record of stored) {
         if (!validRecord(record) || byId.has(record.id)) continue;
+        if (record.chromeRetry !== undefined && !(Number.isSafeInteger(record.chromeRetry) && record.chromeRetry >= 0)) delete record.chromeRetry;
         if (record.source === 'folder' && record.folderPath === undefined) {
           record.folderPath = original;
           save();
@@ -411,7 +437,8 @@ export function createReader(input, options = {}) {
           // The same local engine again: the text layer for a text-layer run, else the default order.
           starts.push(schedulePdf(record, running === 'text' ? 'text' : null).catch(() => {}));
         } else if (record.source === 'link') {
-          scheduleLink(record);
+          // No profile has checked in with this process yet: a listed site's preview is marked for Chrome's return.
+          scheduleLink(record, { away: awayNow() });
         } else if (record.source === 'folder') {
           delete record.fileSize;
           delete record.fileMtimeMs;
@@ -480,10 +507,16 @@ export function createReader(input, options = {}) {
       deferred = !!result?.deferred;
       if (record.removed === 'user' || deferred) return;
       const markdown = normalizeText(result.markdown);
+      // A paywall preview is the start of the same article (2026-12-05): the reader's place stays on the same
+      // character, not moved in proportion to the new length (a place 400 characters into a 900-character preview
+      // would otherwise land 2,700 characters into a 6,000-character article, past text never read). The `partial` flag
+      // stays on while a preview is fetched again (status 'converting'); isPartial covers one kept before the flag.
+      const fromStart = (record.partial === true && record.length > 0) || isPartial(record);
       await writeText(record.id, markdown);
       const previous = record.length;
       record.length = markdown.length;
-      record.position = previous > 0 ? Math.min(record.length, Math.round(record.position * record.length / previous)) : 0;
+      record.position = fromStart ? Math.min(record.position, record.length)
+        : previous > 0 ? Math.min(record.length, Math.round(record.position * record.length / previous)) : 0;
       record.engine = result.engine;
       if (result.title) record.title = result.title.slice(0, 200);
       // A link fetched again can come back as another kind (a page that is now a text file); a link
@@ -497,6 +530,7 @@ export function createReader(input, options = {}) {
       record.status = 'ready';
       delete record.error;
       delete record.partial;
+      delete record.chromeRetry;
       landedAt(record, result.landed);
       // result.note: the Chrome job's profile tag and paywall wait (browserNote), for a page from the extension.
       log(`${label} id=${record.id} kind=${record.kind} engine=${record.engine} ready ${now() - started}ms${typeof result.note === 'string' && result.note ? ` ${result.note}` : ''}`);
@@ -762,9 +796,12 @@ export function createReader(input, options = {}) {
   // A link job: the site (fetchLink) or the Wayback save, on its lane. A link that answers with a PDF
   // is stored and converted like a folder PDF. before: the status a failure goes back to ('ready'
   // keeps the old text, 'failed' keeps a failed document failed, 'converting' = a new document).
-  function scheduleLink(record, { before = 'converting', label = 'link', lane = light, work = () => fetchLink(record) } = {}) {
+  // away (2026-12-05), for a fetch (not the Wayback save): () => whether it ran while no Chrome profile took the link
+  // (awayNow, or a Chrome job nobody claimed); the outcome then sets or clears the mark (markForChrome).
+  function scheduleLink(record, { before = 'converting', label = 'link', lane = light, work = () => fetchLink(record), away } = {}) {
     record.status = 'converting';
     if (before !== 'converting') record.prior = before;
+    const visit = chromeVisit;
     return schedule(record, lane, async () => {
       let pdf = null;
       await convert(record, before, async () => {
@@ -773,6 +810,7 @@ export function createReader(input, options = {}) {
         pdf = result.pdf;
         return { deferred: true };
       }, label);
+      if (!pdf && away && !record.removed) markForChrome(record, away(), visit);
       if (!pdf || record.removed === 'user') return;
       // A link to a PDF: the file is kept for a later conversion, then converted like a folder PDF.
       record.kind = 'pdf';
@@ -787,15 +825,133 @@ export function createReader(input, options = {}) {
     });
   }
 
-  function scheduleIncomingLink(record) {
-    if (!browser.eligible(record.url)) return scheduleLink(record);
-    const result = browser.enqueue(record);
+  // A link through the PC's Chrome when a profile is eligible, else the bridge's own fetch (both then as scheduleLink).
+  // before and label as for scheduleLink: a new link, a link shared again, or Fetch again (2026-12-05), whose failure
+  // keeps the old text as scheduleLink says. tag: the retry=<tag> of the Chrome job's log lines.
+  function scheduleIncomingLink(record, { before = 'converting', label = 'link', tag } = {}) {
+    if (!browser.eligible(record.url)) return scheduleLink(record, { before, label, away: awayNow() });
+    const result = browser.enqueue(record, { tag });
+    let unclaimed = false;
     // Only the eventual bridge fetch takes the light lane. A tab waiting on Chrome mustn't hold up other links.
-    return scheduleLink(record, { lane: job => job(), work: async () => {
-      const page = await result;
+    return scheduleLink(record, { before, label, lane: job => job(), away: () => unclaimed, work: async () => {
+      const { page, claimed } = await result;
       if (page && !page.teaser) return page;
+      // No profile took it: Chrome closed after its last check-in (within the 180 s freshness), so the bridge's
+      // fetch below counts as made while Chrome was away.
+      unclaimed = !claimed;
       return light(() => closed ? { deferred: true } : fetchLink(record, page));
     } });
+  }
+
+  // ---- Previews completed when Chrome returns (2026-12-05) -----------------------------------------------------------
+
+  // For a bridge fetch scheduled now: was Chrome away (no profile check-in within the freshness)? Fixed at scheduling.
+  function awayNow() {
+    const away = !browser.fresh();
+    return () => away;
+  }
+
+  // After a bridge fetch of a link: marks it for Chrome's return when the fetch ran while Chrome was away, the site is
+  // listed and the outcome is one Chrome can do better (chromeCanFix); otherwise clears an older mark (the saved copy
+  // is now one made with Chrome there, or a full one). visit: Chrome's return count when the fetch was scheduled. A
+  // return during the fetch has run its pass already, so a link marked after it gets a pass of its own ('late').
+  function markForChrome(record, away, visit) {
+    if (away && record.source === 'link' && chromeCanFix(record) && allowedBrowserUrl(record.url, prefs.browserSites)) {
+      record.chromeRetry = now();
+      log(`chrome retry id=${record.id} marked (${record.error})`);
+      if (visit !== chromeVisit) chromeReturned('late', false);
+    } else delete record.chromeRetry;
+    save();
+  }
+
+  // The phone's 'fetched again when the PC's Chrome is open' note: a mark still inside its window, on a listed site.
+  const chromeLater = record => Number.isSafeInteger(record.chromeRetry) && now() - record.chromeRetry < CHROME_RETRY_WINDOW_MS &&
+    record.source === 'link' && chromeCanFix(record) && allowedBrowserUrl(record.url, prefs.browserSites);
+
+  // A profile checked in after an absence (reader-browser.mjs checkIn: how = 'poll' or 'wake'), or a link was marked
+  // after this return's pass began (how = 'late', newVisit false). One pass at a time; a call during a pass runs one
+  // more pass after it, which skips the records the first one already asked for in this return.
+  function chromeReturned(how, newVisit = true) {
+    if (closed) return;
+    if (newVisit) chromeVisit++;
+    if (chromePass) { chromePassAgain = how; return; }
+    chromePass = chromeRetryPass(how)
+      .catch(error => log(`chrome retry pass error (${reasonOf(error)})`))
+      .finally(() => {
+        chromePass = null;
+        const again = chromePassAgain;
+        chromePassAgain = null;
+        if (again) chromeReturned(again, false);
+      });
+  }
+
+  // One pass: the marked links that still hold a preview or a fixable failure, newest mark first (the share the user is
+  // most likely to open next) after any not yet tried in an earlier return, at most CHROME_RETRY_BATCH, each asked of
+  // Chrome once, one after another. A mark older than CHROME_RETRY_WINDOW_MS is dropped. The pass stops when Chrome is
+  // away again or its queue is full; the rest wait for the next return.
+  async function chromeRetryPass(how) {
+    await load();
+    const visit = chromeVisit;
+    const due = [];
+    let expired = 0;
+    for (const record of records) {
+      if (record.chromeRetry === undefined) continue;
+      if (record.removed || record.source !== 'link' || (!chromeCanFix(record) && record.status !== 'converting')) {
+        // Ready, removed, or failed in a way Chrome cannot help: the mark has nothing left to do.
+        delete record.chromeRetry;
+        triedOnVisit.delete(record.id);
+        save();
+      } else if (now() - record.chromeRetry >= CHROME_RETRY_WINDOW_MS) {
+        delete record.chromeRetry;
+        triedOnVisit.delete(record.id);
+        expired++;
+        save();
+      } else if (triedOnVisit.get(record.id) !== visit && allowedBrowserUrl(record.url, prefs.browserSites)) due.push(record);
+    }
+    const order = record => (triedOnVisit.has(record.id) ? 1 : 0);
+    due.sort((a, b) => order(a) - order(b) || b.chromeRetry - a.chromeRetry);
+    const batch = due.slice(0, CHROME_RETRY_BATCH);
+    if (batch.length || expired) {
+      log(`chrome returned (${how}): ${batch.length} retries queued, ${due.length - batch.length} left, ${expired} expired`);
+    }
+    for (const record of batch) {
+      if (closed) break;
+      // Busy now (shared again, Fetch again, a page sent by hand): that fetch decides the mark.
+      if (record.removed || jobs.has(record.id) || starting.has(record.id) || record.status === 'converting' || !chromeCanFix(record)) continue;
+      if (!browser.eligible(record.url)) {
+        if (!allowedBrowserUrl(record.url, prefs.browserSites)) continue;
+        log(`chrome retry pass stopped (Chrome away or busy), ${batch.length - batch.indexOf(record)} not asked`);
+        break;
+      }
+      triedOnVisit.set(record.id, visit);
+      // The PC's Chrome is sent only to a public address, as for any link it fetches (linkIn's browserAllowed).
+      try { await checkPublic(record.url); } catch {
+        log(`chrome retry id=${record.id} skipped (address check failed)`);
+        continue;
+      }
+      await retryThroughChrome(record);
+    }
+  }
+
+  // One automatic retry: a Chrome job only, no bridge fetch (the bridge's own fetch already gave this preview; an archive
+  // copy that has appeared since is what Fetch again finds). The document stays as it is, readable, until a full page
+  // comes: then it is replaced like any Chrome page, keeping the reader's place (convert's fromStart) and opened state.
+  // A teaser from Chrome itself leaves it as it was and drops the mark (Chrome sees the preview too: no loop); no
+  // claim, or a failed attempt, leaves it as it was and keeps the mark for the next return within the window.
+  function retryThroughChrome(record) {
+    const result = browser.enqueue(record, { tag: 'returned' });
+    return schedule(record, job => job(), async () => {
+      const { page, claimed } = await result;
+      if (record.removed) return;
+      if (page && !page.teaser) {
+        await convert(record, record.status, async () => page, 'link');
+        if (record.status !== 'ready') log(`chrome retry id=${record.id} not saved (${record.error}) retry=returned`);
+        return;
+      }
+      if (page) delete record.chromeRetry;
+      log(`chrome retry id=${record.id} unchanged (${page ? 'teaser' : claimed ? 'no page' : 'not claimed'}) retry=returned`);
+      save();
+    });
   }
 
   // engine null = the default order; bytes given = already read; before as for scheduleLink. Resolves
@@ -900,17 +1056,27 @@ export function createReader(input, options = {}) {
     const existing = newestOf(records.filter(record => record.source === 'link' && record.url === href));
     if (existing) {
       if (!jobs.has(existing.id) && !starting.has(existing.id) && (existing.removed || existing.status === 'failed')) {
-        // Added again: back at the top, fetched again.
-        Object.assign(existing, { addedAt: now(), opened: false, position: 0, length: 0, engine: null, kind: 'article' });
+        // Added again: back at the top, fetched again (through the PC's Chrome when a profile is eligible). A paywall
+        // preview (2026-12-05) keeps its text until the new fetch gives something: a full article replaces it, a new
+        // preview replaces it, a plain failure leaves it (before 'failed', as Fetch again). Anything else starts empty.
+        const preview = !existing.removed && isPartial(existing);
+        Object.assign(existing, { addedAt: now(), opened: false, position: 0 });
+        if (!preview) {
+          Object.assign(existing, { length: 0, engine: null, kind: 'article' });
+          delete existing.error;
+          delete existing.partial;
+        }
         delete existing.removed;
-        delete existing.error;
-        delete existing.partial;
         starting.add(existing.id);
         try {
-          await dropFiles(existing);
-          delete existing.stored;
-          delete existing.pdfId;
-          if (browserAllowed) scheduleIncomingLink(existing); else scheduleLink(existing);
+          if (!preview) {
+            await dropFiles(existing);
+            delete existing.stored;
+            delete existing.pdfId;
+          }
+          const before = preview ? 'failed' : 'converting';
+          if (browserAllowed) scheduleIncomingLink(existing, { before, tag: 'shared-again' });
+          else scheduleLink(existing, { before, away: awayNow() });
           save();
         } finally { starting.delete(existing.id); }
       }
@@ -918,7 +1084,7 @@ export function createReader(input, options = {}) {
     }
     const named = single(String(title ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ')).slice(0, 200);
     const record = newRecord({ source: 'link', kind: 'article', url: href, title: named || hostOf(href) || 'Link', status: 'converting' });
-    if (browserAllowed) scheduleIncomingLink(record); else scheduleLink(record);
+    if (browserAllowed) scheduleIncomingLink(record); else scheduleLink(record, { away: awayNow() });
     save();
     log(`add link id=${record.id}`);
     return { ok: true, id: record.id, title: record.title };
@@ -1005,6 +1171,8 @@ export function createReader(input, options = {}) {
       const ms = input.placeholderWaitMs;
       if (Number.isSafeInteger(ms) && ms >= 0 && ms <= 600_000) parts.push(`wait=${ms}ms`);
     }
+    // 2026-12-05: why the Reader asked Chrome again (browser.enqueue's tag): returned, refetch or shared-again.
+    if (job.tag) parts.push(`retry=${job.tag}`);
     return parts.join(' ');
   }
 
@@ -1444,7 +1612,7 @@ export function createReader(input, options = {}) {
       const title = String(record.title ?? '');
       const text = record.status === 'ready' ? await readText(record.id) : '';
       if (!matchesWords(`${title}\n${text}`, words)) continue;
-      hits.push({ ...toItem(record, versions.get(sourceKey(record))), snippet: snippetOf([text, title], words) });
+      hits.push({ ...toItem(record, versions.get(sourceKey(record)), chromeLater(record)), snippet: snippetOf([text, title], words) });
     }
     return { hits, searched, of: shown.length };
   }
@@ -1483,7 +1651,7 @@ export function createReader(input, options = {}) {
       for (const record of shown) versions.set(sourceKey(record), (versions.get(sourceKey(record)) ?? 0) + 1);
       return {
         ok: true, ...(rawSize !== null && { size }),
-        items: shown.slice(page * size, (page + 1) * size).map(record => toItem(record, versions.get(sourceKey(record)))),
+        items: shown.slice(page * size, (page + 1) * size).map(record => toItem(record, versions.get(sourceKey(record)), chromeLater(record))),
         hasMore: (page + 1) * size < shown.length, total: shown.length,
         unread: shown.filter(record => !record.opened).length,
       };
@@ -1493,7 +1661,7 @@ export function createReader(input, options = {}) {
     'GET /api/reader/item': async q => {
       await load();
       const record = visible(q.get('id'));
-      return { ok: true, item: toItem(record, versionsOf(record).length) };
+      return { ok: true, item: toItem(record, versionsOf(record).length, chromeLater(record)) };
     },
     // A file from the phone's Reader card (2026-11-30): the bytes as the body (application/octet-stream,
     // up to 50 MB; bridge/server.mjs reads it), the file's name in ?name=. PDF, text or Markdown.
@@ -1576,12 +1744,21 @@ export function createReader(input, options = {}) {
     },
     // Fetch again (2026-11-30): the site, then an existing Wayback snapshot, as on add. A failure keeps
     // the old text (a ready document stays ready, with the new reason in `error`).
+    // Through the PC's Chrome first (2026-12-05, Eugene) when the link's site is on the Chrome list, a profile is
+    // eligible and the address is public: a Chrome job, then the bridge's own fetch at the job's deadline, as a new
+    // shared link. Otherwise the bridge's fetch as before; a listed site's preview is then marked for Chrome's return.
     'POST /api/reader/refetch': async (_q, body) => {
       await load();
       const record = linkRecord(body?.id);
       log(`refetch id=${record.id}`);
-      scheduleLink(record, { before: record.status, label: 'refetch' });
-      save();
+      // Held while the address is checked, so a second tap answers 'converting' (linkRecord).
+      starting.add(record.id);
+      try {
+        const chrome = browser.eligible(record.url) && await checkPublic(record.url).then(() => true, () => false);
+        if (chrome) scheduleIncomingLink(record, { before: record.status, label: 'refetch', tag: 'refetch' });
+        else scheduleLink(record, { before: record.status, label: 'refetch', away: awayNow() });
+        save();
+      } finally { starting.delete(record.id); }
       return { ok: true, status: 'converting' };
     },
     // Save to Wayback (2026-11-30): publishes the link on the Wayback Machine, then reads the capture.
