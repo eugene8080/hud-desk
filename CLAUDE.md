@@ -94,7 +94,8 @@ Updated 2026-12-05 UTC from the newest worklog entries:
 - 2026-12-05 UTC worker flaky-tests-2 (Claude, merged; tests and scripts only, no beta): reader-chrome-retry made
   deterministic (60 s job deadline, jobs ended by the injected clock with expire()). chat-share's file-level failure
   is a Node 24.15.0 crash (exit 0xC0000409) of short-lived HTTP-client processes, about 1 in 250-500; Node 24.16.0 and
-  later do not crash. Update Node on both PCs (TODOS.md; waits on Eugene). scripts/self-host-config.mjs retries a
+  later do not crash. The bridge PC runs Node 24.23.0 since 2026-12-05 (bridge restarted on it); the laptop is
+  not checked (TODOS.md). scripts/self-host-config.mjs retries a
   transient Windows rename (EPERM). No bridge/ change.
 - 2026-12-05 UTC worker reader-toc (Codex, merged, betas 1.0.197-1.0.199): Reader PDF Contents now prefers the built-in outline, then the
   printed contents, then headings. The bridge verifies the printed page offset against chapter titles and

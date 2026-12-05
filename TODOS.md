@@ -25,9 +25,11 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   run one at a time); the client side crashes, a long-running server did not (about 38,000 requests). Node 24.16.0,
   24.23.0 and 22.23.5: 0 of 3,840 each. 24.16.0 moved libuv 1.51.0 -> 1.52.1. Not a test race; nothing in the tests
   can prevent it. The bridge's 2026-12-02 crash at boot (0xC0000409, cause unknown) is probably the same defect.
-  Waits on Eugene/the coordinator: install the current 24.x (24.23.0 on 2026-12-05) with nvm-windows on the bridge PC
-  and the laptop, then `npm run bridge:restart` so the bridge runs on it. Details: docs/worklog.md 2026-12-05 'worker
-  flaky-tests-2'.
+  DONE on the bridge PC 2026-12-05 (Eugene's choice): Node 24.23.0 through nvm-windows, the global tools reinstalled
+  at the same versions, the bridge restarted on it; the coordinator's repro: 12 of 1,920 crashes on 24.15.0, 0 of
+  3,840 on 24.23.0. Open: the laptop (check `node -v`; if below 24.16.0, `nvm install 24.23.0`, `nvm use
+  24.23.0`, then reinstall the global tools listed by `npm ls -g --depth=0` under the old version). Details:
+  docs/worklog.md 2026-12-05 'worker flaky-tests-2' and 'Node 24.23.0 on the bridge PC'.
 
 - [ ] **Load-only test failures (2026-12-05).** Worker flaky-tests-2 (Claude, merged 2026-12-05): the
   tests/reader-chrome-retry.test.mjs:236 race fixed (jobs end by the injected clock; assertion failures 4 of 14
@@ -113,8 +115,10 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 - [ ] **Email: Yahoo live check (2026-11-30, from 'Queued by Eugene').** Guided Yahoo, AOL, iCloud, Fastmail and
   custom IMAP setup is built and covered by synthetic fixtures. Eugene's first Yahoo run (2026-12-01) was refused
-  (AUTHENTICATIONFAILED): his Yahoo Security page offers no 'Create app password' (2-step verification off). Waits
-  on Eugene: turn on 2-step verification, then retry. Fallback 'Sign in with Yahoo' (IMAP XOAUTH2) needs Yahoo's
+  (AUTHENTICATIONFAILED): his Yahoo Security page offers no 'Create app password' (2-step verification off).
+  2026-12-05 retry: the wizard received 10 and 11 characters (his account password, not a 16-letter app password);
+  Yahoo answered 'Invalid credentials'. Waits on Eugene: turn on 2-step verification, generate an app password, then
+  run `npm run mail:connect -- --provider yahoo --account yahoo` from the HUD Desk folder. Fallback 'Sign in with Yahoo' (IMAP XOAUTH2) needs Yahoo's
   commercial mail-access review: his call, not started. Outlook / Microsoft 365: skipped (Eugene, 2026-12-01).
   [Email setup](docs/email-providers.md)
 

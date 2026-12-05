@@ -16,6 +16,21 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC Node 24.23.0 on the bridge PC (Eugene chose 'You do it now' after worker flaky-tests-2's finding). Coordinator repro first,
+with a 15-line script (local HTTP server, 10 POSTs on new connections, close) spawned 1,920 times 32 at a time by a
+Node driver that reads exact exit codes: 24.15.0 12 of 1,920 exited 0xC0000409 (Git Bash's sh shows them as 127).
+`nvm install 24.23.0` (nodejs.org, current 24.x LTS, released 2026-11-30). `nvm use 24.23.0` removed nvm's nodejs
+link and printed 'Now using' but created no new link (its elevation did not complete), so `node` was off the PATH for
+new processes for about two minutes; the coordinator created the link as a directory junction to the v24.23.0 folder
+(no admin needed; nvm list shows 24.23.0 in use). The global tools are per Node version under nvm, so they were
+reinstalled at the same versions (claude-code 2.1.322, codex 0.173.0, even-terminal 0.10.5, opencode 2.0.27,
+openclaude 0.33.0, yarn 1.22.22); npm 11.21.3 skipped their install scripts, and each still starts (versions printed;
+even-terminal's node-pty spawned a console). 24.15.0 stays installed (`nvm use 24.15.0` undoes it). `npm run
+bridge:restart` exit 0 (this-session fallback; health 4.1 s); supervisor and server node.exe both 24.23.0; tailnet
+bridgeVersion 1.0.199. After: the repro 0 of 3,840 on 24.23.0; npm test 1205 (1203 pass, 2 skipped, 0 fail). NOT done:
+the laptop (not checked). Also 2026-12-05: Eugene's Yahoo retry sent his account password (10-11 characters); Yahoo
+needs a 16-letter app password (TODOS.md).
+
 2026-12-05 UTC worker flaky-tests-2 (Claude Opus 5.5, task_c431bcd6a63e, branch eugene8080/flaky-tests-2): the two
 load-only failures of the 1.0.196 release runs. Method as worker flaky-tests: snapshots of the tree (before 181db59;
 after = this branch on 576b759) run whole by `node --test tests/*.test.mjs`, one run at a time; 'load' = 24 parallel
