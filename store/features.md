@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-05. Current beta: **1.0.194**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
+Updated: 2026-12-05. Current beta: **1.0.195**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
 
 Open this file when you update a release in Even Hub:
 
@@ -476,6 +476,11 @@ Rule for every agent: each beta release updates this file in the release commit:
   and effort ('auto' when the CLI does not say); model and effort are separate pickers in Settings and both chat
   pickers (Antigravity's listed variants grouped, the exact listed ID sent); Reader, Email and Messaging Ask AI
   chats start with Calendar off. Bridge version 1.0.194.
+  1.0.195: a structure sidecar per Reader document (PDF pages and outline, EPUB nav, else Markdown headings; kept in
+  step when a conversion replaces the text); on the glasses' long-press menu: Contents (jump to an entry), Go to
+  page or percentage, Bookmarks (add, list, jump, delete; stored on the bridge), Find in the document (results
+  with snippets), Back to where I was; internal links followed; EPUB import (in-memory ZIP reading with entry,
+  size and path limits; DRM-protected books refused). Bridge version 1.0.195.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -558,7 +563,7 @@ Email: Gmail or any IMAP account. Search by voice; pair a keyboard to reply and 
 
 Messaging: WhatsApp, Signal, Telegram and more. AI turns voice notes into text, so you can read them silently, and translates other languages into English.
 
-Reader: articles and PDFs as clean text for G2, with AI converting the PDFs. Send articles from your phone or PC to G2, then share them to a friend's chat inside HUD Desk.
+Reader: articles, PDFs and EPUB books as clean text for G2, with contents, page jumps, bookmarks and find; AI converts the PDFs. Send articles from your phone or PC to G2, then share them to a friend's chat inside HUD Desk.
 
 AI Chat: chat with Claude, Codex, Gemini, Ollama and more, or use Ask AI on the email, chat or document you are reading. It can search the web, and check or add events in your Google Calendar.
 
@@ -637,5 +642,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.194: Change an AI chat's engine, model and effort from its long-press menu and keep the conversation; each answer shows which model wrote it. Model and effort are picked separately (Antigravity's Gemini 4 Hydrogen is one model with Low to XHigh). Ask AI on a document, mail or message no longer sends your calendar.
+1.0.195: Long documents in the Reader: open the Contents and jump to a chapter, go to a page (or a percentage), add bookmarks, find words in the document, and go back to where you were after a jump. EPUB books (without DRM) now open in the Reader too.
 <!-- whatsnew:end -->

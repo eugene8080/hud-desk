@@ -11,7 +11,8 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 - [ ] **Reader: contents, pages, bookmarks, find, EPUB (2026-12-05).** Check on the G2 with a PDF and an
   EPUB. Open Contents, follow a chapter and a link, jump by page or percentage, use Back to where I was,
   save and delete a bookmark, run Find and return to the saved location after reopening. Include native and
-  a small font, and voice input if enabled. [Reader navigation](docs/reader.md#navigate-on-the-glasses)
+  a small font, and voice input if enabled. Merged 2026-12-05, beta 1.0.195 (bridge 1.0.195).
+  [Reader navigation](docs/reader.md#navigate-on-the-glasses)
 - [ ] **Change a chat's engine; Ask AI without the calendar** (2026-12-05). On G2, open an AI chat, long-press
   **Engine**, select a different model and send a follow-up. Check the **Now** line, both answers' engine/model
   labels, and the new model in the list. Check Antigravity's grouped model and separate Effort picker in phone

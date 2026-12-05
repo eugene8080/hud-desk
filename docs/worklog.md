@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC beta 1.0.195: worker reader-navigate merged (5608195; c8da390, Codex). Review: bridge/reader-epub.mjs reads the ZIP in
+memory from its central directory (10,000 entries, 16 MB per entry, 100 MB inflated, inflateRaw with maxOutputLength,
+local/central header cross-checks, path validation against traversal), refuses DRM (rights.xml, encryption.xml with
+encrypted keys or data other than font obfuscation, ZIP encryption flag); bridge/reader-structure.mjs holds pages,
+contents and links per document. In the merge: tests/bridge-restart-fallback.test.mjs's pipe test failed once in the full
+run with EPERM on its temp-folder cleanup (passed alone 3/3); fixed in the test (the child's cwd is the system temp
+folder; a leftover temp folder no longer fails it). Checks on merged main: tsc clean, npm test 1173 (1171 pass, 2
+skipped, 0 fail), app build ok. Store description's Reader line names EPUB and navigation. Bridge changed:
+BRIDGE_VERSION and LATEST_BRIDGE_VERSION 1.0.195. Beta on the channel; bridge restarted (this-session fallback),
+tailnet bridgeVersion 1.0.195. Worker reader-browse (Claude) still running.
+
 2026-12-05 UTC worker reader-navigate (Codex, task task_4d5963d214d1): Eugene requested page and contents
 jumps, bookmarks, Find and remembered locations for longer PDFs and EPUBs. The bridge now saves
 digest-checked navigation sidecars, uses pdf.js outlines with physical page starts, accepts EPUB spine
