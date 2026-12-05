@@ -256,6 +256,7 @@ export type ReaderList = { ok?: boolean; items: ReaderItem[]; hasMore: boolean; 
 export type ReaderStructure = {
   pages: number[];
   contents: { title: string; level: number; offset: number }[];
+  contentsSource?: 'outline' | 'printed' | 'headings';
   links: { title?: string; offset: number; target: number }[];
 };
 export type ReaderBookmark = { id: string; offset: number; label: string };

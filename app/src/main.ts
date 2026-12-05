@@ -1106,22 +1106,26 @@ function readerMenu(screen: TextScreen) {
 
 // Ten native rows. At a page edge, a swipe opens the adjacent page.
 const TEXT_PICKER_ROWS = 10;
-function showTextPicker(reader: Screen, labels: string[], selected: number, onPick: (i: number) => unknown, up?: Up) {
-  const pageCount = Math.max(1, Math.ceil(labels.length / TEXT_PICKER_ROWS));
+function showTextPicker(reader: Screen, labels: string[], selected: number, onPick: (i: number) => unknown, up?: Up, heading?: string) {
+  const headerRows = heading ? 1 : 0;
+  const rows = TEXT_PICKER_ROWS - headerRows;
+  const pageCount = Math.max(1, Math.ceil(labels.length / rows));
   const open = (page: number, cursor: number): Promise<void> => {
-    const start = page * TEXT_PICKER_ROWS;
-    const items = labels.slice(start, start + TEXT_PICKER_ROWS);
-    const at = cursor < 0 ? items.length - 1 : Math.max(0, Math.min(cursor, items.length - 1));
+    const start = page * rows;
+    const items = labels.slice(start, start + rows);
+    if (heading) items.unshift(heading);
+    const at = cursor < 0 ? items.length - 1 : Math.max(headerRows, Math.min(cursor + headerRows, items.length - 1));
     return show({
       kind: 'list', textPicker: true, title: ' ', items, selected: at, paintedSelection: at,
+      ...(heading && { headings: [0] }),
       onPreviousPage: page > 0 ? () => open(page - 1, -1) : undefined,
       onNextPage: page + 1 < pageCount ? () => open(page + 1, 0) : undefined,
-      onPick: i => { if (i >= 0 && i < items.length) onPick(start + i); },
+      onPick: i => { if (i >= headerRows && i < items.length) onPick(start + i - headerRows); },
       onBack: () => up ? up() : show(reader),
     });
   };
   const at = Math.max(0, Math.min(selected, labels.length - 1));
-  return open(Math.floor(at / TEXT_PICKER_ROWS), at % TEXT_PICKER_ROWS);
+  return open(Math.floor(at / rows), at % rows);
 }
 
 function extraDimmingAction(id: number, back: Up) {
@@ -3023,12 +3027,15 @@ function documentContents(screen: TextScreen, doc: DocReader, up?: Up): Promise<
   const follow = () => showTextPicker(screen, links.map(link => link.title ||
     (starts.length ? tr('readerSourcePage', sourcePage(starts, link.target)) : `${Math.floor(link.target * 100 / screen.text.length)}%`)),
   0, i => jumpDocument(screen, doc, links[i].target), () => documentContents(screen, doc, up));
-  if (!entries.length) return follow();
+  if (!entries.length) return showTextPicker(screen, [tr('readerLinksHere')], 0, follow, up, tr('readerNoContents'));
+  const source = doc.structure?.contentsSource;
+  const title = tr('readerContents') + (source ? ' · ' +
+    tr(source === 'outline' ? 'readerContentsOutline' : source === 'printed' ? 'readerContentsPrinted' : 'readerContentsHeadings') : '');
   if (links.length) labels.unshift(tr('readerLinksHere'));
   return showTextPicker(screen, labels, selected + Number(links.length > 0), i => {
     if (links.length && i === 0) return follow();
     return jumpDocument(screen, doc, entries[i - Number(links.length > 0)].offset);
-  }, up);
+  }, up, title);
 }
 
 function documentGo(screen: TextScreen, doc: DocReader, up?: Up) {

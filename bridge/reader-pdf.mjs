@@ -8,7 +8,8 @@
 // blocks the bridge's answers to the glasses.
 import { createRequire } from 'node:module';
 import { dirname } from 'node:path';
-import { MAX_CONTENTS, MAX_LINKS } from './reader-structure.mjs';
+import { MAX_CONTENTS, MAX_LINKS, pdfHeadingStructure } from './reader-structure.mjs';
+import { CONTENTS_PAGES, printedContents, printedContentsFromMarkdown } from './reader-pdf-contents.mjs';
 
 const require = createRequire(import.meta.url);
 // pdf.js reads its CMaps (needed for Chinese, Japanese and Korean text in CID fonts) and the 14
@@ -216,13 +217,25 @@ export async function pdfToMarkdown(bytes) {
     const markdown = linesToMarkdown(pages, starts);
     const heading = /^#{1,2} (.+)$/m.exec(markdown)?.[1];
     return { markdown, title: usableTitle(meta?.info?.Title) || usableTitle(heading) || '', pages: doc.numPages,
-      structure: await pdfNavigation(doc, starts, annotations) };
+      ...await pdfContents(doc, starts, annotations, markdown, 'text', index => pages[index]) };
   } finally {
     await task.destroy().catch(() => {});
   }
 }
 
-export async function pdfStructure(bytes, starts) {
+async function pdfContents(doc, starts, annotations, markdown, engine, sourceLines) {
+  const raw = await pdfNavigation(doc, starts, annotations);
+  if (raw.contents.length) return { structure: { ...raw, contentsSource: 'outline' } };
+  const front = [];
+  for (let i = 0; i < Math.min(CONTENTS_PAGES, doc.numPages); i++) front.push(await sourceLines(i));
+  const printed = await printedContents(front, doc.numPages, sourceLines, markdown, starts);
+  const ocr = engine === 'marker' && !printed.contents.length ? await printedContentsFromMarkdown(markdown, starts) : null;
+  const contents = ocr?.contents ?? printed.contents;
+  if (contents.length) return { structure: { ...raw, contents, contentsSource: 'printed' } };
+  return { structure: pdfHeadingStructure(markdown, engine, raw), printedOffsetUnresolved: printed.unresolved || !!ocr?.unresolved };
+}
+
+export async function pdfStructure(bytes, starts, markdown, engine) {
   const { task, doc } = await openPdf(bytes);
   try {
     if (starts.length !== doc.numPages) return null;
@@ -232,7 +245,12 @@ export async function pdfStructure(bytes, starts) {
       await pageLinks(page, number, annotations);
       page.cleanup();
     }
-    return await pdfNavigation(doc, starts, annotations);
+    const sourceLines = async index => {
+      const page = await doc.getPage(index + 1);
+      try { return pageLines((await page.getTextContent()).items); }
+      finally { page.cleanup(); }
+    };
+    return await pdfContents(doc, starts, annotations, markdown, engine, sourceLines);
   } finally { await task.destroy().catch(() => {}); }
 }
 

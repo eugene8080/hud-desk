@@ -1711,7 +1711,7 @@ test('Reader navigation opens contents, goes to a physical page, returns, bookma
   const structure = { pages: [0, second, third], contents: [
     { title: 'Trail handbook', level: 1, offset: 0 }, { title: 'Lower trail', level: 2, offset: second },
     { title: 'Upper trail', level: 2, offset: third },
-  ], links: [{ offset: second, title: 'Upper trail link', target: third }] };
+  ], contentsSource: 'printed', links: [{ offset: second, title: 'Upper trail link', target: third }] };
   let bookmarks = [];
   const read = docs.reader.doc;
   docs.reader.doc = async key => ({ ...await read(key), ...(key === id && { structure }) });
@@ -1731,8 +1731,9 @@ test('Reader navigation opens contents, goes to a physical page, returns, bookma
   await h.pickRow(2);
   const original = container(h, 'body').content;
   await h.menu(1180);
+  assert.match(container(h, 'body').content, /Contents · Printed/);
   assert.match(container(h, 'body').content, /✓ Lower trail/);
-  await h.pickRow(0);
+  await h.pickRow(1);
   assert.match(container(h, 'body').content, /Upper trail link/);
   await h.pickRow(0);
   assert.match(container(h, 'hint').content, /3\/3.*%/);
@@ -1759,6 +1760,22 @@ test('Reader navigation opens contents, goes to a physical page, returns, bookma
   assert.ok(menu.length <= 10 && menu.every(item => Buffer.byteLength(item.itemName) <= 32));
   await h.debounce();
   assert.deepEqual(docs.calls.position.at(-1), [id, third]);
+});
+
+test('Reader shows the empty contents notice and still offers physical page jumps', async () => {
+  const docs = readerFixture();
+  const second = docs.texts['doc-handbook'].indexOf('## Section 45\n');
+  const read = docs.reader.doc;
+  docs.reader.doc = async id => ({ ...await read(id), structure: { pages: [0, second], contents: [], links: [], contentsSource: 'headings' } });
+  const h = await readerHarness(docs);
+  await h.pickRow(2);
+  await h.menu(1180);
+  assert.match(container(h, 'body').content, /No contents in this document/);
+  await h.tap();
+  await h.menu(1181);
+  await h.pickRow(3); // Enter page 2.
+  await h.pickRow(0);
+  assert.match(container(h, 'hint').content, /2\/2/);
 });
 
 test('Reader voice input keeps its tap-to-finish control when a caption arrives', async () => {

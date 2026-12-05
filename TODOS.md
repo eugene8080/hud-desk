@@ -27,6 +27,9 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   EPUB. Open Contents, follow a chapter and a link, jump by page or percentage, use Back to where I was,
   save and delete a bookmark, run Find and return to the saved location after reopening. Include native and
   a small font, and voice input if enabled. Merged 2026-12-05, beta 1.0.195 (bridge 1.0.195).
+  Reader-toc worker 2026-12-05 UTC: reopen the existing no-outline PDF on G2 after the next release, confirm
+  Contents says Printed with part and chapter rows and that the jumps land on the intended physical pages.
+  Check the same Contents after the Marker conversion. The worker verified invented PDFs and app behavior locally.
   [Reader navigation](docs/reader.md#navigate-on-the-glasses)
 - [ ] **Change a chat's engine; Ask AI without the calendar** (2026-12-05). On G2, open an AI chat, long-press
   **Engine**, select a different model and send a follow-up. Check the **Now** line, both answers' engine/model

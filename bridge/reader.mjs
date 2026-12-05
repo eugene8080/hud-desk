@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { assertPublicUrl, fetchPublic } from './remote-image.mjs';
 import { decodeHtml, decodeText, hostOf, MAX_HTML_BYTES, teaserOf, TINY_ARTICLE, titleFromText } from './reader-markdown.mjs';
 import { runInWorker } from './reader-worker.mjs';
-import { bookmarkLabel, findInDocument, markerPages, moveBookmarks, structureFor, textDigest } from './reader-structure.mjs';
+import { bookmarkLabel, findInDocument, markerPages, moveBookmarks, pdfHeadingStructure, STRUCTURE_VERSION, structureFor, textDigest } from './reader-structure.mjs';
 import { createEngines } from './reader-engines.mjs';
 import { createExports, exportFileName } from './reader-export.mjs';
 import { articleChatText, articleTextFile } from '../app/src/chat-article.mjs';
@@ -332,7 +332,7 @@ export function createReader(input, options = {}) {
     toItem: record => toItem(record, versionsOf(record).length, chromeLater(record)),
     // The converters (2026-12-05, merged with reader-navigate): a PDF's text layer with its page structure, Marker /
     // Claude / Codex with their page markers turned into structure, an EPUB book (bridge/reader-epub.mjs).
-    textLayer: bytes => runInWorker('pdfText', { bytes }, { timeoutMs: 5 * 60_000 }),
+    textLayer: textLayerPdf,
     transcribe: (bytes, engine) => transcribedPdf(bytes, engine),
     convertEpub: bytes => convertEpub(bytes),
     fail: (code, status, extra) => Object.assign(new ReaderError(code, status), extra ?? {}),
@@ -377,13 +377,14 @@ export function createReader(input, options = {}) {
   }
 
   const sidecarPath = id => join(docsDir, `${id}.json`);
+  const sidecarData = (digest, structure) => JSON.stringify({ version: STRUCTURE_VERSION, digest, ...structure });
   async function writeText(id, text, structure) {
     await mkdir(docsDir, { recursive: true });
     const file = join(docsDir, `${id}.md`);
     const sidecar = sidecarPath(id);
     try {
       await writeFile(`${file}.tmp`, text, 'utf8');
-      await writeFile(`${sidecar}.tmp`, JSON.stringify({ version: 1, digest: textDigest(text), ...structureFor(text, structure) }));
+      await writeFile(`${sidecar}.tmp`, sidecarData(textDigest(text), structureFor(text, structure)));
       // Publish the sidecar first. Readers check the digest, so an interrupted two-file write
       // falls back to headings instead of applying offsets from a different transcription.
       await rename(`${sidecar}.tmp`, sidecar);
@@ -406,14 +407,62 @@ export function createReader(input, options = {}) {
     }
   }
   const readText = id => readFile(join(docsDir, `${id}.md`), 'utf8').catch(() => '');
-  async function readStructure(id, text, digest = textDigest(text)) {
-    const metadata = await readFile(sidecarPath(id), 'utf8').then(JSON.parse).catch(() => null);
-    if (metadata?.version === 1 && metadata.digest === digest &&
-        Array.isArray(metadata.pages) && Array.isArray(metadata.contents) && Array.isArray(metadata.links)) {
-      const { pages, contents, links } = metadata;
-      return { pages, contents, links };
+  const rebuilding = new Map();
+  function reportPdfContents(result) {
+    if (result?.printedOffsetUnresolved) log('PDF printed contents: no consistent page offset, using headings');
+    return result;
+  }
+  async function rebuildStructure(record, text, previous) {
+    if (record.kind !== 'pdf') return structureFor(text, previous);
+    try {
+      const bytes = await pdfBytes(record, { unchanged: true });
+      if (previous?.pages.length) {
+        const result = reportPdfContents(await runInWorker('pdfStructure', {
+          bytes, starts: previous.pages, markdown: text, engine: record.engine,
+        }));
+        if (result) return result.structure;
+      } else if (record.engine === 'text') {
+        const result = reportPdfContents(await runInWorker('pdfText', { bytes }, { timeoutMs: 5 * 60_000 }));
+        if (result.markdown === text) return result.structure;
+      }
+    } catch {
+      // If the original is unavailable, the saved text and its verified page map still work.
     }
-    return structureFor(text);
+    if (previous?.contents.length && JSON.stringify(previous.contents) !== JSON.stringify(structureFor(text).contents)) {
+      // Version 1 used either a resolved PDF outline or the unfiltered Markdown headings.
+      return { ...previous, contentsSource: 'outline' };
+    }
+    return pdfHeadingStructure(text, record.engine, previous);
+  }
+  async function readStructure(record, text, digest = textDigest(text)) {
+    const { id } = record;
+    const metadata = await readFile(sidecarPath(id), 'utf8').then(JSON.parse).catch(() => null);
+    let previous;
+    if (metadata?.digest === digest &&
+        Array.isArray(metadata.pages) && Array.isArray(metadata.contents) && Array.isArray(metadata.links)) {
+      const { pages, contents, links, contentsSource } = metadata;
+      previous = { pages, contents, links };
+      if (metadata.version === STRUCTURE_VERSION) return { ...previous, ...(contentsSource && { contentsSource }) };
+    }
+    const key = id + ':' + digest;
+    if (!rebuilding.has(key)) {
+      rebuilding.set(key, (async () => {
+        const structure = await rebuildStructure(record, text, previous);
+        const temporary = sidecarPath(id) + '.' + randomBytes(6).toString('hex') + '.tmp';
+        try {
+          await writeFile(temporary, sidecarData(digest, structure));
+          if (await readText(id) === text && record.status === 'ready' && !record.removed) {
+            await rename(temporary, sidecarPath(id));
+          }
+        } catch {
+          // A read-only cache or an overlapping conversion can still serve this request.
+        } finally {
+          await rm(temporary, { force: true }).catch(() => {});
+        }
+        return structure;
+      })().finally(() => rebuilding.delete(key)));
+    }
+    return rebuilding.get(key);
   }
   const findCache = resultCache({ max: 8 });
   const pdfPath = record => join(filesDir, `${pdfIdOf(record)}.pdf`);
@@ -651,24 +700,35 @@ export function createReader(input, options = {}) {
       try { return await transcribedPdf(bytes, 'marker'); }
       catch (error) { log(`marker failed (${reasonOf(error)}), using the text layer`); }
     }
-    const result = await runInWorker('pdfText', { bytes }, { timeoutMs: 5 * 60_000 });
+    const result = await textLayerPdf(bytes);
     return { ...result, engine: 'text', pdfTitle: result.title };
   }
 
   async function transcribedPdf(bytes, engine) {
     const output = await engines[engine](bytes);
     const { markdown, pages } = markerPages(output);
-    const structure = pages.length ? await runInWorker('pdfStructure', { bytes, starts: pages }).catch(() => null) : null;
+    const result = pages.length ? reportPdfContents(await runInWorker('pdfStructure', {
+      bytes, starts: pages, markdown, engine,
+    }).catch(() => null)) : null;
+    const structure = result?.structure ?? pdfHeadingStructure(markdown, engine);
     return { markdown, engine, structure };
   }
 
   const convertEpub = bytes => runInWorker('epub', { bytes }, { memoryMb: 512 });
 
-  async function pdfBytes(record) {
-    if (record.source === 'library') return library.readBytes(record);
+  async function textLayerPdf(bytes) {
+    return reportPdfContents(await runInWorker('pdfText', { bytes }, { timeoutMs: 5 * 60_000 }));
+  }
+
+  async function pdfBytes(record, { unchanged = false } = {}) {
+    if (record.source === 'library') return library.readBytes(record, { unchanged });
     if (record.source === 'folder') {
       if (!record.folderPath) throw new ReaderError('folder not available', 409);
       const read = await readFolderFile(record.folderPath, folderFile(record), readFileFn);
+      if (unchanged) {
+        if (record.fileSize !== read.size || record.fileMtimeMs !== read.mtimeMs) throw new ReaderError('file changed', 409);
+        return read.bytes;
+      }
       // The version converted: the scan converts the file again only when it differs from this.
       record.fileSize = read.size;
       record.fileMtimeMs = read.mtimeMs;
@@ -1068,7 +1128,7 @@ export function createReader(input, options = {}) {
             const title = record.source === 'link' ? result.pdfTitle || urlTitle(record.url) : null;
             return { ...result, title };
           }
-          if (engine === 'text') return { ...await runInWorker('pdfText', { bytes: data }, { timeoutMs: 5 * 60_000 }), engine };
+          if (engine === 'text') return { ...await textLayerPdf(data), engine };
           return transcribedPdf(data, engine);
         }, engine ? `convert-${engine}` : 'pdf');
       } finally {
@@ -1791,7 +1851,7 @@ export function createReader(input, options = {}) {
       if (record.status === 'converting') throw new ReaderError('converting', 409);
       // url (2026-12-01): a web article's address, for the source line of a shared copy.
       const text = await readText(record.id);
-      return { ok: true, id: record.id, title: record.title, text, ...(text && { structure: await readStructure(record.id, text) }), engine: record.engine ?? null,
+      return { ok: true, id: record.id, title: record.title, text, ...(text && { structure: await readStructure(record, text) }), engine: record.engine ?? null,
         position: record.position, kind: record.kind, ...(record.source === 'link' && typeof record.url === 'string' && { url: record.url }) };
     },
     'GET /api/reader/find': async q => {
@@ -1802,7 +1862,7 @@ export function createReader(input, options = {}) {
       const text = await readText(record.id);
       const digest = textDigest(text);
       const matches = await findCache.get(JSON.stringify([record.id, digest, query]), async () => {
-        const structure = await readStructure(record.id, text, digest);
+        const structure = await readStructure(record, text, digest);
         return text.length < 64_000 ? findInDocument(text, structure, words)
           : runInWorker('findInDocument', { text, structure, words }, { timeoutMs: 15_000, memoryMb: 512 });
       });

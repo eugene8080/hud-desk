@@ -16,6 +16,20 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC worker reader-toc (Codex GPT-6): PDFs with no built-in outline now use the book's printed
+contents when the first 15 physical pages contain it and at least two different printed pages agree on the
+same best offset. This handles dot leaders, rows joined in the text layer, part and subsection levels, and
+title or page-start targets. Marker output retains the printed contents with offsets in the new text, and
+Marker OCR can supply printed contents on scanned pages. The bridge logs a fixed reason for unresolved page
+numbering. The heading fallback drops text-layer separators, lowercase fragments and overlong lines and
+removes glued footnote numbers. Contents names its source on G2, and an empty list keeps Go to page. Version 2
+sidecars rebuild on document open without rewriting the saved text. Invented PDF and UI fixtures cover
+the source order, page mapping, filtered and empty headings, and the upgrade path. Checks with HTTPS_PROXY
+unset: tsc clean, focused tests 432 (431 passed, 1 skipped, 0 failed), full npm test 1201 (1198 passed,
+3 skipped, 0 failed), app build passed with Vite's chunk size warning. Bridge code changed. No release,
+version bump, live bridge restart or access to the user's
+library in this worker. The reopened PDF and the post-Marker contents still need a live G2 check after release.
+
 2026-12-05 UTC beta 1.0.196: worker reader-browse merged (c4fb894; 28e3a45 + main merge 65fffba, Claude). Review: browse and open walk
 root + relative path one step at a time with lstat, refuse links and junctions at every step, then require the real path
 to equal the walked path inside the root's real path; listing reads names and lstat only. In its main merge the worker
