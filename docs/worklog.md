@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC worker reader-toc follow-up (Codex GPT-6, based on main c7284de): lettered sections sit
+one level below their Roman-numbered part even when the labels are also Roman numerals or the PDF text
+layer joins several entries. Printed contents jumps find the first matching title after a running header,
+including titles joined to preceding prose, wrapped titles, and titles with punctuation or glued footnote
+numbers. Unmatched titles keep the page start. Version 3 refreshes the printed entries saved by beta
+1.0.197 on reopen when the original PDF is available. Invented fixtures verified nested levels and target
+offsets, as well as a version 2 sidecar upgrade. Checks with HTTPS_PROXY unset: tsc and app build passed,
+focused tests 62/62, full npm test 1202 (1199 passed, 3 skipped, 0 failed). Bridge code changed.
+No live library access, release or
+bridge restart in this worker. The existing PDF still needs the G2 check after release.
+
 2026-12-05 UTC beta 1.0.197: worker reader-toc merged (ecb2041; a3db4c1, Codex). Checked read-only on Eugene's 219-page PDF with the
 branch code before merging: contentsSource 'printed', 47 entries, parts and sections on the right PDF pages (offset 0 in
 that book). Open, sent back to the worker: lettered sections alternate between level 2 and level 1 (C and D under a part

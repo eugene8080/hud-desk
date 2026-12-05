@@ -1007,7 +1007,9 @@ count agrees with the PDF. When page boundaries are unavailable, the Reader offe
   pages and reads numbered rows, including several entries joined by dot leaders. A printed-to-physical
   page offset must have the most matching titles on at least two different printed pages, with ties
   rejected. The search allows up to 30 pages of front matter. A printed entry jumps to its title on
-  the mapped page when present, or to the start of the page.
+  the mapped page when present, or to the start of the page. Lettered sections sit one level below
+  their Roman-numbered part. Title matching skips the running header and handles wrapped lines,
+  punctuation and attached footnote numbers.
 - If printed numbering cannot be verified, the bridge logs a fixed reason and uses headings from the
   current conversion. With Marker output it uses Marker's headings. With the text layer it removes
   separators, lowercase fragments and headings over 120 characters, and strips footnote numbers
@@ -1042,7 +1044,8 @@ on the glasses.
   the library folders: `library: [{ id, label, path, addedAt, client? }]`). Ids
   are 16 random hex
   characters; no path is built from user input. The index is written atomically (temporary file,
-  then rename). Version 2 records the source of PDF contents. Older sidecars rebuild on the next
+  then rename). The sidecar records the source of PDF contents. Version 3 refreshes printed entries
+  saved before the title-matching and section-level improvements. Older sidecars rebuild on the next
   document open using the saved text and page offsets and the original PDF when available. Rebuilding
   preserves the saved reading position and bookmarks. Bookmarks are part
   of the index and the bridge acknowledges edits after saving them.

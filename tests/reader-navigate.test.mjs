@@ -141,8 +141,8 @@ test('Printed PDF contents resolve run-together entries, nesting, title offsets 
     { title: 'Introduction', level: 1, offset: markdown.lastIndexOf('## Introduction') },
     { title: 'I. TIDAL ROUTES', level: 1, offset: markdown.lastIndexOf('## I. TIDAL ROUTES') },
     { title: 'Chapter 1 Low Water', level: 2, offset: markdown.lastIndexOf('## Chapter 1 Low Water') },
-    { title: 'a. The Jetty', level: 3, offset: markdown.lastIndexOf('## a. The Jetty') },
-    { title: 'c. The Channel', level: 3, offset: markdown.lastIndexOf('## c. The Channel') },
+    { title: 'a. The Jetty', level: 2, offset: markdown.lastIndexOf('## a. The Jetty') },
+    { title: 'c. The Channel', level: 2, offset: markdown.lastIndexOf('## c. The Channel') },
     { title: 'Charts', level: 2, offset: pages[7] },
   ]);
   assert.deepEqual(contents.map(({ offset }) => pages.findLastIndex(start => start <= offset) + 1), [4, 5, 5, 6, 7, 8]);
@@ -150,6 +150,55 @@ test('Printed PDF contents resolve run-together entries, nesting, title offsets 
   const withOutline = await pdfToMarkdown(makePdf(printedPages, { outline: true }));
   assert.equal(withOutline.structure.contentsSource, 'outline');
   assert.deepEqual(withOutline.structure.contents.map(row => row.title), ['Introduction from outline', 'Appendix from outline']);
+});
+
+test('Printed Roman parts keep alphabetic sections at one level and jump past running headers to titles', async () => {
+  const contents = [
+    'I. WIND NOTES A. Foam Lab...1 B. Look-Through Survey...1',
+    'C. Survey Principles....2',
+    'D. Lantern Activity?...2 E. Gravel...2 F. Rain...2 G. Perches...2 H. Sand...2 I. Drift...2',
+    'II. TIDE NOTES...3 A. Soundings...3 B. Shores...3',
+    'C. The Watch...4 D. Further Readings...4',
+    'III. MOORINGS...4 IV. ROUTES...4 V. MAPS...4',
+  ].map((text, i) => ({ text, y: 685 - i * 14 }));
+  const pdf = makePdf([
+    page(),
+    [titleLine('Contents', 722), ...contents],
+    page(),
+    [
+      { text: '1 A. FOAM LAB [Vol. 8]', y: 750 },
+      titleLine('I. WIND NOTES', 700),
+      { text: 'The introduction comes before the first section.', y: 670 },
+      { text: 'A. Foam Lab', y: 656 },
+      { text: paragraph, y: 642 },
+      titleLine('B. LOOK- Through', 590),
+      titleLine('Survey.', 560),
+      { text: paragraph, y: 520 },
+    ],
+    [
+      { text: '2026] C. SURVEY PRINCIPLES 2', y: 750 },
+      { text: paragraph, y: 690 },
+      { text: 'C. Survey Principles1', y: 676 },
+      { text: paragraph, y: 662 },
+      { text: 'D. Lantern Activity?>3', y: 648 },
+      { text: paragraph, y: 634 },
+      titleLine('I. Drift'),
+    ],
+    page(titleLine('II. TIDE NOTES', 646), titleLine('A. Soundings', 614), titleLine('B. Shores', 580)),
+    page(titleLine('C. The Watch', 690), titleLine('V. MAPS', 580)),
+  ]);
+  const { markdown, structure } = await pdfToMarkdown(pdf);
+  assert.equal(structure.contentsSource, 'printed');
+  const rows = structure.contents;
+  assert.deepEqual(rows.map(row => row.level), [1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 2, 2, 2, 2, 1, 1, 1]);
+  const entry = title => rows.find(row => row.title === title);
+  assert.equal(entry('I. WIND NOTES').offset, markdown.lastIndexOf('## I. WIND NOTES'));
+  assert.equal(entry('A. Foam Lab').offset, markdown.lastIndexOf('A. Foam Lab'));
+  assert.equal(entry('B. Look-Through Survey').offset, markdown.lastIndexOf('## B. LOOK- Through'));
+  assert.equal(entry('C. Survey Principles').offset, markdown.lastIndexOf('C. Survey Principles1'));
+  assert.equal(entry('D. Lantern Activity?').offset, markdown.lastIndexOf('D. Lantern Activity?>3'));
+  assert.equal(entry('I. Drift').offset, markdown.lastIndexOf('## I. Drift'));
+  assert.equal(entry('D. Further Readings').offset, structure.pages[6]);
 });
 
 test('Unverified printed numbering falls back to filtered text headings and logs a fixed reason', async t => {
@@ -201,6 +250,10 @@ test('Opening an old PDF sidecar rebuilds printed contents without changing stor
   const metadata = JSON.parse(await readFile(path, 'utf8'));
   assert.equal(metadata.version, STRUCTURE_VERSION);
   assert.equal(metadata.contentsSource, 'printed');
+  const stalePrinted = { ...metadata, version: 2, contents: metadata.contents.map(row => ({ ...row, level: 1, offset: 0 })) };
+  await writeFile(path, JSON.stringify(stalePrinted));
+  assert.deepEqual(await open(), original);
+  assert.equal(JSON.parse(await readFile(path, 'utf8')).version, STRUCTURE_VERSION);
   const converted = await route('POST /api/reader/convert', {}, { id, engine: 'marker' });
   await reader.idle();
   const doc = await route('GET /api/reader/doc', { id: converted.id });
