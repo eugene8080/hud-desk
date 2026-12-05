@@ -873,6 +873,7 @@ export const de: Record<Key, string> = {
   localCloudVoiceGemini: 'Cloud · Gemini API',
   localCloudVoiceGpu: 'Lokal auf der GPU (größeres Whisper)',
   localCloudVoiceModelDownload: 'Größeres Whisper-Modell laden',
+  localCloudVoiceModelPlace: 'Größeres Whisper-Modell fehlt auf diesem PC. Legen Sie {0} in {1} unter dem Bridge-Ordner ab (~{2} MB).',
   localCloudVoiceModelNeed: 'Größeres Whisper-Modell fehlt auf diesem PC ({0} MB). Download nur nach Tippen auf die Schaltfläche.',
   localCloudVoiceOpenRouter: 'Cloud · OpenRouter',
   // Library folders (2026-12-05; app/src/reader-browse.ts, app/src/phone-library.ts): the glasses' Browse and the phone.

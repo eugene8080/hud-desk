@@ -19,10 +19,12 @@ export const CANTONESE_CHOICES = Object.freeze(['local']);
 export const IMAGE_CHOICES = Object.freeze(['local', 'gemini', 'openrouter', 'claude', 'codex']);
 export const TASKS = Object.freeze(['voice', 'cantonese', 'pdf', 'image']);
 
-// Whisper large-v3-turbo Q5_0 (Hugging Face ggerganov/whisper.cpp). Shown on the GPU row; never
-// downloaded unless the user starts it from Settings.
+// Whisper large-v3-turbo Q5_0 (Hugging Face ggerganov/whisper.cpp). Shown on the GPU row.
+// Production does not wire downloadModel yet (large fetch routing undecided); place the file by hand
+// under VOICE_GPU_MODEL_DIR relative to the bridge folder. downloadModel is injectable for tests.
 export const VOICE_GPU_MODEL = 'ggml-large-v3-turbo-q5_0.bin';
 export const VOICE_GPU_MODEL_BYTES = 574_013_696;
+export const VOICE_GPU_MODEL_DIR = '.local/voice';
 export const VOICE_GPU_MODEL_URL =
   'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin';
 
@@ -214,10 +216,16 @@ export function createLocalCloudAi({
         leaves: 'Nothing leaves the PC.', latency: null },
       { id: 'local-gpu', available: gpu && modelReady, local: true, cloud: false,
         why: !gpu ? 'This whisper-server build has no GPU option.'
-          : !modelReady ? `Larger model not downloaded (${Math.round(VOICE_GPU_MODEL_BYTES / 1_048_576)} MB).`
+          : !modelReady ? `Larger model not on this PC (${VOICE_GPU_MODEL} in ${VOICE_GPU_MODEL_DIR}).`
             : null,
         leaves: 'Nothing leaves the PC.', latency: null,
-        model: { name: VOICE_GPU_MODEL, bytes: VOICE_GPU_MODEL_BYTES, installed: modelReady } },
+        model: {
+          name: VOICE_GPU_MODEL,
+          bytes: VOICE_GPU_MODEL_BYTES,
+          installed: modelReady,
+          downloadable: Boolean(downloadModel),
+          folder: VOICE_GPU_MODEL_DIR,
+        } },
       await cloudChoice('gemini', 'audio', key.gemini,
         'Add a Gemini API key in Settings → AI Chat.',
         'The recording leaves the PC to Google (Gemini API) through the cloud proxy.'),

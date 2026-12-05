@@ -874,6 +874,7 @@ export const ko: Record<Key, string> = {
   localCloudVoiceGemini: '클라우드 · Gemini API',
   localCloudVoiceGpu: '로컬 GPU (더 큰 Whisper)',
   localCloudVoiceModelDownload: '더 큰 Whisper 모델 받기',
+  localCloudVoiceModelPlace: '더 큰 Whisper 모델이 이 PC에 없습니다. 브리지 폴더의 {1}에 {0}을(를) 두세요(약 {2} MB).',
   localCloudVoiceModelNeed: '더 큰 Whisper 모델이 이 PC에 없습니다({0} MB). 버튼을 눌렀을 때만 다운로드합니다.',
   localCloudVoiceOpenRouter: '클라우드 · OpenRouter',
   // Library folders (2026-12-05; app/src/reader-browse.ts, app/src/phone-library.ts): the glasses' Browse and the phone.

@@ -867,6 +867,7 @@ export const ja: Record<Key, string> = {
   localCloudVoiceGemini: 'クラウド · Gemini API',
   localCloudVoiceGpu: 'ローカル GPU（大きめ Whisper）',
   localCloudVoiceModelDownload: '大きめ Whisper をダウンロード',
+  localCloudVoiceModelPlace: '大きめの Whisper モデルがこの PC にありません。ブリッジフォルダの {1} に {0} を置いてください（約 {2} MB）。',
   localCloudVoiceModelNeed: '大きめの Whisper モデルがこの PC にありません（{0} MB）。ボタンを押したときだけダウンロードします。',
   localCloudVoiceOpenRouter: 'クラウド · OpenRouter',
   // Library folders (2026-12-05; app/src/reader-browse.ts, app/src/phone-library.ts): the glasses' Browse and the phone.

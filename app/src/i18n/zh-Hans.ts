@@ -875,6 +875,7 @@ export const zhHans: Record<Key, string> = {
   localCloudVoiceGemini: '云端 · Gemini API',
   localCloudVoiceGpu: '本地 GPU（更大 Whisper）',
   localCloudVoiceModelDownload: '下载更大 Whisper 模型',
+  localCloudVoiceModelPlace: '本机没有更大的 Whisper 模型。请将 {0} 放到 bridge 目录下的 {1}（约 {2} MB）。',
   localCloudVoiceModelNeed: '本机没有更大的 Whisper 模型（{0} MB）。只有点按钮才会开始下载。',
   localCloudVoiceOpenRouter: '云端 · OpenRouter',
   // Library folders (2026-12-05; app/src/reader-browse.ts, app/src/phone-library.ts): the glasses' Browse and the phone.

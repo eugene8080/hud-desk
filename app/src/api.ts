@@ -325,7 +325,7 @@ export type LocalCloudTask = 'voice' | 'cantonese' | 'pdf' | 'image' | 'ai-chat'
 export type LocalCloudChoice = {
   id: string; available: boolean; local?: boolean; cloud?: boolean; why?: string | null;
   leaves?: string; latency?: string | null;
-  model?: { name: string; bytes: number; installed: boolean };
+  model?: { name: string; bytes: number; installed: boolean; downloadable?: boolean; folder?: string };
 };
 export type LocalCloudRow = {
   task: LocalCloudTask; value?: string | null; local?: boolean; cloud?: boolean;

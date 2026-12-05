@@ -889,6 +889,7 @@ export const en = {
   localCloudVoiceOpenRouter: 'Cloud · OpenRouter',
   localCloudVoiceModelNeed: 'Larger Whisper model not on this PC ({0} MB). Download starts only when you tap the button.',
   localCloudVoiceModelDownload: 'Download larger Whisper model',
+  localCloudVoiceModelPlace: 'Larger Whisper model not on this PC. Put {0} in {1} under the bridge folder (~{2} MB).',
   localCloudCantonese: 'Cantonese voice notes',
   localCloudCantoneseLocal: 'Local only (FunASR)',
   localCloudPdf: 'PDF conversion',

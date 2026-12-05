@@ -20,11 +20,18 @@ fallback between local and cloud: a failed cloud call shows an error on the glas
 | Choice | Where it runs | What leaves the PC | Cost |
 |---|---|---|---|
 | Local on the CPU (default) | whisper-server with `ggml-base.en` and `-ng` | Nothing | Free on this PC |
-| Local on the GPU | whisper-server without `-ng`, larger `ggml-large-v3-turbo-q5_0` model | Nothing | Free; needs a GPU-capable whisper-server build (`-ng` / `--no-gpu` in `--help`) and a user-started model download (~547 MB) |
+| Local on the GPU | whisper-server without `-ng`, larger `ggml-large-v3-turbo-q5_0` model | Nothing | Free; needs a GPU-capable whisper-server build (`-ng` / `--no-gpu` in `--help`) and the larger model file on the PC |
 | Cloud · Gemini API | Google AI Studio key already in AI Chat; uses that engine's AI Chat model | The recording, through the cloud proxy | Gemini plan / paid token rates ([audio understanding](https://ai.google.dev/gemini-api/docs/audio)) |
 | Cloud · OpenRouter | OpenRouter key already in AI Chat; uses that engine's AI Chat model when the catalog lists `audio` input | The recording, through the cloud proxy | OpenRouter per-model rates ([audio input](https://openrouter.ai/docs/guides/overview/multimodal/audio)) |
 
 Cloud always adds a network round trip. Logs: `task=voice choice=… duration=…ms` (never the audio or transcript).
+
+**GPU Whisper model (manual placement):** there is no in-app download yet (a ~547 MB fetch from
+the bridge still needs a routing decision). Put `ggml-large-v3-turbo-q5_0.bin` in `.local/voice/`
+under the bridge folder (same place as the CPU Whisper files). Hugging Face:
+[ggerganov/whisper.cpp](https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin).
+The phone Settings button appears only when the bridge has a download helper wired (tests); production
+shows the file name and folder instead.
 
 ### Cantonese voice notes (Messaging)
 

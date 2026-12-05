@@ -162,11 +162,17 @@ export function createPhoneLocalCloudAi(deps: PhoneLocalCloudDeps) {
     if (row.task === 'voice') {
       const gpu = (row.choices || []).find(c => c.id === 'local-gpu') as LocalCloudChoice | undefined;
       if (gpu?.model && !gpu.model.installed) {
-        notes.push(tr('localCloudVoiceModelNeed', String(Math.round((gpu.model.bytes || 0) / 1_048_576))));
-        const btn = el('button', 'sec', tr('localCloudVoiceModelDownload'));
-        btn.type = 'button';
-        btn.addEventListener('click', () => { void save({ download: 'voice-gpu-model' }); });
-        box.append(btn);
+        const mb = String(Math.round((gpu.model.bytes || 0) / 1_048_576));
+        if (gpu.model.downloadable) {
+          notes.push(tr('localCloudVoiceModelNeed', mb));
+          const btn = el('button', 'sec', tr('localCloudVoiceModelDownload'));
+          btn.type = 'button';
+          btn.addEventListener('click', () => { void save({ download: 'voice-gpu-model' }); });
+          box.append(btn);
+        } else {
+          notes.push(tr('localCloudVoiceModelPlace', gpu.model.name || 'ggml-large-v3-turbo-q5_0.bin',
+            gpu.model.folder || '.local/voice', mb));
+        }
       }
     }
     if (notes.length) box.append(el('p', 'note', notes.join(' ')));

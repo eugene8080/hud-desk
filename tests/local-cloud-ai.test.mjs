@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { mkdtempSync } from 'node:fs';
 import {
   createLocalCloudAi, parseNvidiaSmi, whisperGpuFromHelp, GPU_THRESHOLDS,
-  VOICE_GPU_MODEL_BYTES,
+  VOICE_GPU_MODEL, VOICE_GPU_MODEL_BYTES, VOICE_GPU_MODEL_DIR,
 } from '../bridge/local-cloud-ai.mjs';
 import { claudeImagePrompt, createLocalCloudDispatch } from '../bridge/local-cloud-dispatch.mjs';
 import { AiError } from '../bridge/ai-engines.mjs';
@@ -255,6 +255,47 @@ test('Claude picture prompt names picture.png; Read is allowed under dontAsk + s
   assert.ok(args.includes('--model') && args[args.indexOf('--model') + 1] === chatModel.claude);
 });
 
+test('without downloadModel the GPU voice row is not downloadable; a fake downloadModel keeps the path', async () => {
+  const dir = temp();
+  const voiceDir = temp();
+  const plain = createLocalCloudAi({
+    dir, voiceDir,
+    nvidiaSmi: async () => null,
+    whisperHelp: async () => ' -ng\n',
+    credentials: async () => ({}),
+    ollamaVision: async () => true,
+    pdf: { get: async () => ({ pdfEngine: 'local', options: ['local'] }), set: async () => {} },
+  });
+  const gpu = (await plain.snapshot()).rows.find(row => row.task === 'voice')
+    .choices.find(row => row.id === 'local-gpu');
+  assert.equal(gpu.model.installed, false);
+  assert.equal(gpu.model.downloadable, false);
+  assert.equal(gpu.model.name, VOICE_GPU_MODEL);
+  assert.equal(gpu.model.folder, VOICE_GPU_MODEL_DIR);
+  await assert.rejects(plain.routes['POST /api/local-cloud-ai'](null, { download: 'voice-gpu-model' }),
+    /download not available/);
+
+  const downloaded = [];
+  const withHelper = createLocalCloudAi({
+    dir: temp(), voiceDir: temp(),
+    nvidiaSmi: async () => null,
+    whisperHelp: async () => ' -ng\n',
+    credentials: async () => ({}),
+    ollamaVision: async () => true,
+    downloadModel: async opts => { downloaded.push(opts); writeFileSync(opts.dest, 'x'); },
+    pdf: { get: async () => ({ pdfEngine: 'local', options: ['local'] }), set: async () => {} },
+  });
+  const ready = (await withHelper.snapshot()).rows.find(row => row.task === 'voice')
+    .choices.find(row => row.id === 'local-gpu');
+  assert.equal(ready.model.downloadable, true);
+  assert.equal(ready.model.installed, false);
+  const result = await withHelper.routes['POST /api/local-cloud-ai'](null, { download: 'voice-gpu-model' });
+  assert.equal(result.installed, true);
+  assert.equal(result.bytes, VOICE_GPU_MODEL_BYTES);
+  assert.equal(downloaded.length, 1);
+  assert.match(downloaded[0].dest, new RegExp(VOICE_GPU_MODEL.replace(/\./g, '\\.') + '$'));
+});
+
 test('POST routes validate prefer and task; download reports size without fetching when installed stubbed', async () => {
   const dir = temp();
   mkdirSync(dir, { recursive: true });
@@ -268,6 +309,7 @@ test('POST routes validate prefer and task; download reports size without fetchi
     ollamaVision: async () => true,
     agents: () => ({ claude: true, codex: true }),
     cloudModel: allowCloud,
+    downloadModel: async () => { throw new Error('should not fetch when already installed'); },
     pdf: {
       get: async () => ({ pdfEngine: 'ask', options: ['local', 'text', 'ask', 'claude', 'codex'] }),
       set: async value => ({ pdfEngine: value, options: ['local', 'text', 'ask', 'claude', 'codex'] }),
@@ -275,6 +317,9 @@ test('POST routes validate prefer and task; download reports size without fetchi
   });
   const get = await ai.routes['GET /api/local-cloud-ai']();
   assert.equal(get.pdf, 'ask');
+  const gpu = get.rows.find(row => row.task === 'voice').choices.find(row => row.id === 'local-gpu');
+  assert.equal(gpu.model.installed, true);
+  assert.equal(gpu.model.downloadable, true);
   await assert.rejects(ai.routes['POST /api/local-cloud-ai'](null, { prefer: 'mixed' }), /unknown setting/);
   const prefer = await ai.routes['POST /api/local-cloud-ai'](null, { prefer: 'cloud' });
   assert.equal(prefer.prefer, 'cloud');
