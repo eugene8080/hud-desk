@@ -2,7 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AiError, createAiEngines, ENGINE_IDS, safeAiFailure } from './ai-engines.mjs';
+import { AiError, createAiEngines, ENGINE_IDS, estimateTokens, safeAiFailure, sourceCost, tooLarge } from './ai-engines.mjs';
+import { answerFromDocument, cacheableDocument, documentSize, indexDocument, wholeDocumentRequest } from './ai-long-document.mjs';
 import { quotaLog, safeQuota } from './ai-quota.mjs';
 import { pcZone, validZone } from './calendar.mjs';
 import { MAX_RESULTS, matchesWords, pageOf, readSearch, snippetOf } from './search.mjs';
@@ -60,7 +61,7 @@ export function createItemContext({ reader, mail, chat }) {
     try { return await route(query(input)); }
     catch { throw new AiError('source unavailable', 404); }
   }
-  return async ({ kind, id, account }, fallbackTitle) => {
+  const read = async ({ kind, id, account }, fallbackTitle) => {
     if (kind === 'reader') {
       const doc = await get(reader, 'reader/doc', { id });
       return { title: doc.title, text: doc.text };
@@ -72,6 +73,13 @@ export function createItemContext({ reader, mail, chat }) {
     const conversation = await get(chat, 'chat/messages', { id });
     return { title: chat.cachedChat?.(id)?.title || fallbackTitle, text: messagingContext(conversation) };
   };
+  if (reader?.documentRevision) {
+    read.readerRevision = async id => {
+      try { return await reader.documentRevision(id); }
+      catch { throw new AiError('source unavailable', 404); }
+    };
+  }
+  return read;
 }
 
 async function atomic(file, text) {
@@ -263,16 +271,17 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     !(readMarks.get(record.id) >= record.repliedAt);
   const marks = record => ({ working: pending.has(record.id), unread: isUnread(record) });
   function summary(record) {
-    const { history, error, quota, ...fields } = record;
+    const { history, error, quota, size, longDocument, ...fields } = record;
     return { ...fields, ...marks(record) };
   }
   function detail(record) {
     const run = pending.get(record.id);
-    const { error, quota, ...fields } = record;
+    const { error, quota, size, longDocument, ...fields } = record;
     const safe = error === 'rate limited' || error === 'quota used up' ? safeQuota(quota) : undefined;
     return { ...fields, unread: isUnread(record), working: !!run, elapsedSeconds: run ? Math.max(0, Math.floor((now() - run.startedAt) / 1000)) : null,
-      ...(run ? { pending: run.text, ...(run.calendar && { pendingCalendar: true }) }
-        : error ? { error: safeAiFailure({ code: error }), ...(safe && { quota: safe }) } : {}) };
+      ...(run ? { pending: run.text, ...(run.calendar && { pendingCalendar: true }), ...(run.progress && { progress: run.progress }) }
+        : error ? { error: safeAiFailure({ code: error }), ...(safe && { quota: safe }),
+          ...(error === 'context too large' && size && { size }) } : {}) };
   }
   // Chat detail for the app: calendarAvailable says whether the long-press menu offers the Calendar switch.
   const detailFor = async record => ({ ...detail(record), ...(calendar && { calendarAvailable: await calendar.available() }) });
@@ -317,24 +326,48 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     // The send acknowledgement is immediate. Polling works on both private HTTP and the relay,
     // even when an engine or the local GPU queue takes longer than the request timeout.
     void (async () => {
+      let size, turn;
+      // Summary work is isolated until the turn saves against the latest record.
+      let document = record.longDocument && { ...record.longDocument };
       try {
         const { key: keyForTurn } = await credential(record.engine);
         if (record.engine !== 'local' && KEY_ENGINES.includes(record.engine) && !keyForTurn) throw new AiError('engine unavailable', 503);
         const credits = record.engine === 'local' ? ollamaCreditState(keyForTurn) : undefined;
-        const source = record.item ? (await context(record.item, record.title)).text : null;
+        const revision = record.item?.kind === 'reader' ? await context.readerRevision?.(record.item.id) : undefined;
+        if (document && document.revision !== revision) document = undefined;
+        const source = record.item ? document?.text ?? (await context(record.item, record.title)).text : null;
         // Read fresh for every turn (cached a minute in bridge/calendar.mjs): never stored in the chat file.
         const calendarText = withCalendar ? await calendar.context({ zone, at: now() }) : null;
         const question = { role: 'user', content: text, ...(withCalendar && { calendar: true }) };
         const history = [...record.history, question];
-        const answer = await engines.answer({ id: record.engine, model: record.model, key: keyForTurn, source, webEnabled,
+        turn = { id: record.engine, model: record.model, key: keyForTurn, source, webEnabled,
+          ...(record.item?.kind === 'reader' && { quietDiagnostics: true }),
           ...(calendarText && { calendar: { text: calendarText.text, rules: calendarText.rules } }),
           ...(credits && { setOllamaWebNeedsCredits: needed => { credits.needed = needed; } }),
-          history: history.map(message => ({ role: message.role, content: engineContent(message) })) });
+          history: history.map(message => ({ role: message.role, content: engineContent(message) })) };
+        let answer, documentMode;
+        if (engines.inputBudget) {
+          const budget = await engines.inputBudget(turn);
+          size = documentSize(source, budget);
+          const report = mode => console.log(`[ai] ${record.engine} sourceTokens=${size.sourceTokens} limit=${size.limit} ${size.unit} mode=${mode}`);
+          if (sourceCost(source ?? '', budget.unit) <= budget.limit) {
+            report('fits');
+          } else if (record.item?.kind === 'reader' && source && budget.limit > 0) {
+            if (!document?.text) document = { ...indexDocument(source, document), revision };
+            documentMode = wholeDocumentRequest(text) ? 'map-reduce' : 'relevant';
+            answer = await answerFromDocument({ engines, turn, document, mode: documentMode, size,
+              report, progress: progress => { run.progress = progress; } });
+          } else {
+            report('refused');
+            throw tooLarge(size);
+          }
+        }
+        answer ??= await engines.answer(turn);
         const raw = typeof answer === 'string' ? answer : answer.content;
         // A proposed event leaves the answer's text and is kept, checked, beside it (status 'proposed'); the
         // glasses and the phone review it, and only POST .../event adds it.
         const checked = calendarText ? calendar.proposal(raw, calendarText) : { content: raw };
-        const reply = { role: 'assistant', content: checked.content,
+        const reply = { role: 'assistant', content: checked.content, ...(documentMode && { documentMode }),
           ...(checked.event && { event: checked.event }), ...(checked.eventError && { eventError: checked.eventError }) };
         if (answer?.notice === 'web quota fallback') {
           reply.notice = answer.notice;
@@ -345,7 +378,8 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
         const finished = now();
         await serial(id, async () => {
           const latest = records.get(id) ?? record;
-          await save({ ...latest, error: undefined, quota: undefined, updatedAt: finished, repliedAt: finished,
+          await save({ ...latest, error: undefined, quota: undefined, size: undefined, longDocument: cacheableDocument(document),
+            updatedAt: finished, repliedAt: finished,
             title: latest.title || (latest.item ? '' : singleLine(text)),
             history: [...latest.history, question, reply] });
         });
@@ -353,11 +387,22 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
         const reason = safeAiFailure(error);
         const quota = reason === 'rate limited' || reason === 'quota used up' ? safeQuota(error?.quota) : undefined;
         const note = quotaLog(quota, record.engine);
-        const provider = typeof error?.logDetail === 'string' && error.logDetail ? ` [${error.logDetail}]` : '';
+        const provider = record.item?.kind !== 'reader' && typeof error?.logDetail === 'string' && error.logDetail
+          ? ` [${error.logDetail}]` : '';
         console.log(`[ai] ${record.engine} failed: ${reason}${note ? ': ' + note : ''}${provider}`);
+        const failureSize = reason === 'context too large' ? error?.size ?? size : undefined;
+        if (failureSize && engines.fittingModel) {
+          const [gemini, openrouter] = await Promise.all([credential('gemini'), credential('openrouter')]);
+          const alternative = engines.fittingModel({ id: record.engine, model: record.model,
+            keys: { gemini: gemini.key, openrouter: openrouter.key }, sourceTokens: failureSize.sourceTokens,
+            historyTokens: estimateTokens(JSON.stringify([turn?.history, turn?.calendar])) });
+          if (alternative) failureSize.alternative = alternative;
+        }
         const finished = now();
-        let failed = { ...record, error: reason, quota, updatedAt: finished, repliedAt: finished };
-        try { await serial(id, () => save(failed = { ...(records.get(id) ?? record), error: reason, quota, updatedAt: finished, repliedAt: finished })); }
+        const failure = { error: reason, quota, size: failureSize, longDocument: cacheableDocument(document),
+          updatedAt: finished, repliedAt: finished };
+        let failed = { ...record, ...failure };
+        try { await serial(id, () => save(failed = { ...(records.get(id) ?? record), ...failure })); }
         catch {
           records.set(id, failed);
           console.log(`[ai] ${record.engine} failed: could not save reason`);

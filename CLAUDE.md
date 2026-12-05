@@ -88,6 +88,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-05 UTC from the newest worklog entries:
+- 2026-12-05 UTC worker ai-large-source (Codex): AI Chat budgets estimated tokens against each model's
+  known window and uses labelled excerpts or bounded chunk summaries for oversized Reader sources.
+  Bridge and app changed. Live check, version bump and release are pending (TODOS.md).
 - 2026-12-05 UTC worker chrome-retry (Claude, merged, beta 1.0.191): a listed
   site's preview saved while the PC's Chrome was away is asked of Chrome when a profile next checks in (24 h, 10 per
   pass, once per return); Fetch again goes through Chrome when a profile is eligible; a re-shared preview keeps its

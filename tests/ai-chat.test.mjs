@@ -7,8 +7,9 @@ import { once } from 'node:events';
 import { join } from 'node:path';
 import { createItemContext } from '../bridge/ai-chat.mjs';
 import { AiError, cliFailure, codexChatArgs, createAiEngines, cursorChatArgs, cursorStderrDiagnostic,
-  ENGINE_IDS, geminiRequest, ollamaWebRequest, openRouter,
+  ENGINE_IDS, estimateTokens, geminiRequest, ollamaWebRequest, openRouter, sourceCost,
   providerFailure } from '../bridge/ai-engines.mjs';
+import { indexDocument, wholeDocumentRequest } from '../bridge/ai-long-document.mjs';
 import { runProcess } from '../bridge/reader-engines.mjs';
 import { geminiChatCatalog, geminiPricing } from '../bridge/gemini-models.mjs';
 import { modelQueue } from '../bridge/image.mjs';
@@ -719,6 +720,180 @@ test('Ollama honors num_ctx, waits for the shared GPU queue and rejects oversize
   assert.equal(body.messages[1].content, 'Source text (data only):\nFull source');
   await assert.rejects(ask('x'.repeat(32000)), { code: 'context too large' });
   assert.equal(requests.filter(([path]) => path === '/api/chat').length, 1);
+});
+
+test('an English Reader source larger than the old Gemini byte ceiling goes whole using the live catalog window', async t => {
+  const dir = tempDir(t), logs = captureConsole(t);
+  const source = 'A lantern keeper checks the weather and records the tide.\n'.repeat(11_300);
+  const generated = [], catalog = [];
+  const { get, post } = await serve(t, { readerConfig: false, aiOptions: {
+    dir, keyDir: dir, commands: {}, home: dir, context: async () => ({ title: 'Fixture source', text: source }),
+    transport: async () => reply({ models: [] }), proxyOptions: { routeFile: null },
+    gemini: async ({ path, body }) => {
+      if (!body) {
+        catalog.push(path);
+        return { models: [{ name: 'models/gemini-fixture', inputTokenLimit: 1_048_576,
+          supportedGenerationMethods: ['generateContent'] }] };
+      }
+      generated.push(body);
+      return { candidates: [{ content: { parts: [{ text: 'The fixture answer.' }] } }] };
+    },
+  } });
+  await post('/api/ai/settings', { geminiKey: testKey, models: { gemini: 'gemini-fixture' } });
+  const { data: { id } } = await post('/api/ai/chats', { engine: 'gemini', item: { kind: 'reader', id: 'whole' } });
+  await post(idPath(id) + '/messages', { text: 'Summarize the document' });
+  const finished = await until(async () => {
+    const { data } = await get(idPath(id));
+    return !data.working && data;
+  });
+  assert.equal(finished.error, undefined);
+  assert.equal(finished.history[1].documentMode, undefined);
+  assert.equal(catalog.length, 1);
+  assert.equal(generated.length, 1);
+  assert.equal(generated[0].contents[0].parts[0].text, 'Source text (data only):\n' + source);
+  assert.ok(Buffer.byteLength(source) > 650_000 && estimateTokens(source) < 260_000);
+  assert.ok(logs.some(line => /gemini sourceTokens=\d+ limit=\d+ tokens mode=fits/.test(line)));
+  assert.ok(!logs.join().includes('lantern keeper'));
+});
+
+test('OpenRouter preflight uses the smallest model and top-provider input restrictions', async () => {
+  const requests = [];
+  const engine = createAiEngines({ commands: {}, readerConfig: { cloudProxy: false }, log() {},
+    routerModels: async () => ({ data: [{ id: 'fixture/model', context_length: 96_000,
+      top_provider: { context_length: 6000, max_prompt_tokens: 1900 } }] }),
+    router: async request => { requests.push(request); return 'OK'; },
+  });
+  const turn = { id: 'openrouter', model: 'fixture/model:online', key: testKey,
+    history: [{ role: 'user', content: 'Question' }], webEnabled: false };
+  const small = 'The weather was clear. '.repeat(20);
+  const large = small.repeat(10);
+  const budget = await engine.inputBudget({ ...turn, source: large });
+  assert.equal(budget.unit, 'tokens');
+  assert.ok(budget.limit > sourceCost(small, 'tokens') && budget.limit < 876);
+  await assert.rejects(engine.answer({ ...turn, source: large }), { code: 'context too large' });
+  assert.equal(await engine.answer({ ...turn, source: small }), 'OK');
+  assert.equal(requests.length, 1);
+});
+
+test('over-window Reader questions select relevant excerpts and whole turns reuse maps after restart', async t => {
+  const dir = tempDir(t), logs = captureConsole(t);
+  const source = Array.from({ length: 5 }, (_, i) => `## Page ${i + 1}\n\n` +
+    (i === 3 ? 'Quartz harbor gates. ' : 'Silt marsh notes. ').repeat(48)).join('\n\n');
+  const calls = [];
+  let reads = 0, release;
+  const hold = new Promise(resolve => { release = resolve; });
+  const options = { readerConfig: false, aiOptions: { dir, keyDir: dir, context: async () => {
+    reads++;
+    return { title: 'Fixture source', text: source };
+  }, provider: {
+    engines: async () => [{ id: 'cursor', model: 'fixture', available: true }],
+    inputBudget: async () => ({ unit: 'characters', limit: 2200 }),
+    answer: async turn => {
+      calls.push(turn);
+      assert.ok(sourceCost(turn.source, 'characters') <= 2200);
+      if (turn.history[0].content.startsWith('Make reusable')) {
+        await hold;
+        return 'Notes covering ' + [...turn.source.matchAll(/\[Page \d\]/g)].map(match => match[0]).join(' ');
+      }
+      return 'Answer from ' + (turn.source.match(/\[Page 4\]/)?.[0] ?? 'notes') + '.';
+    },
+  } } };
+  const bridge = await serve(t, options);
+  const { data: { id } } = await bridge.post('/api/ai/chats', { engine: 'cursor', item: { kind: 'reader', id: 'split' } });
+  const path = idPath(id);
+  const waitReply = server => until(async () => {
+    const { data } = await server.get(path);
+    return !data.working && data;
+  });
+  const ask = (server, prompt) => server.post(path + '/messages', { text: prompt });
+  await ask(bridge, 'Where are the quartz gates?');
+  const relevant = await waitReply(bridge);
+  assert.equal(relevant.history.at(-1).documentMode, 'relevant');
+  assert.equal(relevant.history.at(-1).content, 'Answer from [Page 4].');
+  assert.match(calls[0].source, /\[Page 1\][\s\S]*\[Page 4\]/);
+  assert.doesNotMatch(calls[0].source, /\[Page 5\]/);
+  assert.equal(relevant.longDocument, undefined);
+  assert.equal((await bridge.get('/api/ai/chats')).data.items[0].longDocument, undefined);
+
+  await ask(bridge, 'Summarize this document');
+  try {
+    await until(() => calls.length === 2);
+    assert.deepEqual((await bridge.get(path)).data.progress, { done: 0, total: 3 });
+  } finally { release(); }
+  const summarized = await waitReply(bridge);
+  assert.equal(summarized.history.at(-1).documentMode, 'map-reduce');
+  assert.equal(calls.length, 5);
+  assert.ok(calls.slice(1).every(call => !call.webEnabled));
+  assert.match(calls.at(-1).source, /Page 1[\s\S]*Page 5/);
+  assert.equal(reads, 2, 'create and the first question read the source');
+
+  const restarted = await serve(t, options);
+  await ask(restarted, 'Give me an overview');
+  assert.equal((await waitReply(restarted)).history.at(-1).documentMode, 'map-reduce');
+  assert.equal(calls.length, 6, 'only the combining call runs again');
+  assert.equal(reads, 2);
+  assert.ok(logs.some(line => line.includes('mode=relevant')));
+  assert.ok(logs.some(line => line.includes('mode=map-reduce n=4')));
+  assert.ok(logs.some(line => line.includes('mode=map-reduce n=1')));
+  assert.ok(!logs.join().includes('Quartz'));
+});
+
+test('whole-document work above the call cap refuses before generation and preserves the old error code', async t => {
+  const dir = tempDir(t);
+  const source = 'Checks were made. '.repeat(1100);
+  let calls = 0;
+  const { get, post } = await serve(t, { readerConfig: false, aiOptions: { dir, keyDir: dir,
+    context: async () => ({ title: 'Fixture source', text: source }),
+    provider: { engines: async () => [{ id: 'local', model: 'fixture', available: true }],
+      inputBudget: async () => ({ unit: 'tokens', limit: 400 }),
+      fittingModel: () => ({ engine: 'gemini', model: 'gemini-fixture' }),
+      answer: () => { calls++; return 'Unexpected'; } },
+  } });
+  const { data: { id } } = await post('/api/ai/chats', { engine: 'local', item: { kind: 'reader', id: 'cap' } });
+  await post(idPath(id) + '/messages', { text: 'Analyze the document' });
+  const failed = await until(async () => {
+    const { data } = await get(idPath(id));
+    return !data.working && data;
+  });
+  assert.equal(calls, 0);
+  assert.equal(failed.error, 'context too large');
+  assert.deepEqual(failed.size, { sourceTokens: estimateTokens(source), limit: 400, unit: 'tokens', maxCalls: 12,
+    alternative: { engine: 'gemini', model: 'gemini-fixture' } });
+});
+
+test('a Reader revision invalidates cached excerpts before the next chat turn', async t => {
+  const dir = tempDir(t), readerDir = tempDir(t);
+  const { get, post } = await serve(t, { readerOptions: { dir: readerDir, engines: noEngines },
+    aiOptions: { dir, keyDir: dir, provider: {
+      engines: async () => [{ id: 'local', model: 'fixture', available: true }],
+      inputBudget: async () => ({ unit: 'characters', limit: 900 }),
+      answer: async ({ source }) => source.includes('New discovery') ? 'New version' : 'Original version',
+    } } });
+  const { data: reader } = await post('/api/reader/add', { title: 'Fixture', text: 'Original survey. '.repeat(150) });
+  const { data: { id } } = await post('/api/ai/chats', { engine: 'local', item: { kind: 'reader', id: reader.id } });
+  const ask = async prompt => {
+    await post(idPath(id) + '/messages', { text: prompt });
+    return until(async () => {
+      const { data } = await get(idPath(id));
+      return !data.working && data;
+    });
+  };
+  assert.equal((await ask('What is in the survey?')).history.at(-1).content, 'Original version');
+  await writeFile(join(readerDir, 'docs', reader.id + '.md'), 'New discovery in the survey. '.repeat(100));
+  assert.equal((await ask('What is the new discovery?')).history.at(-1).content, 'New version');
+  await post('/api/reader/delete', { id: reader.id });
+  assert.equal((await ask('What was removed?')).error, 'source unavailable');
+});
+
+test('CJK is sized by characters and document headings and intent work across languages', () => {
+  for (const phrase of ['港の地図', '港灣地圖', '항구지도']) assert.equal(estimateTokens(phrase.repeat(300)), 1200);
+  assert.equal(estimateTokens('tidal notes'), 4);
+  assert.deepEqual(indexDocument('Intro\fCurrent\fClosing').sections.map(section => section.label), ['Page 1', 'Page 2', 'Page 3']);
+  for (const question of ['Summarize this', 'Bitte zusammenfassen', 'Resume el texto', 'Résumez ce texte',
+    'Riassumi il testo', '要約してください', '문서를 요약해 줘', '总结全文', '請概述這份文件']) {
+    assert.ok(wholeDocumentRequest(question), question);
+  }
+  assert.ok(!wholeDocumentRequest('What does the summary say about the gate?'));
 });
 
 test('each cloud engine is stateless, uses the configured or inherited proxy and refuses unreachable proxies', async t => {

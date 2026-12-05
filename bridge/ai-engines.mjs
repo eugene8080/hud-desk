@@ -51,7 +51,15 @@ const WEB_TOOLS = [
 ].map(([name, description, field]) => ({ type: 'function', function: { name, description, parameters: {
   type: 'object', required: [field], properties: { [field]: { type: 'string' } },
 } } }));
-const PROMPT_LIMITS = { claude: 160_000, codex: 96_000, antigravity: 96_000, openrouter: 96_000, gemini: 240_000 };
+// Claude aliases can resolve to 200k models. Codex uses its CLI cache when possible
+// and leaves headroom below the published 400k model window for Auto and older clients.
+// Antigravity documents up to 512k for one model but has no common CLI guarantee.
+// https://platform.claude.com/docs/en/build-with-claude/context-windows
+// https://developers.openai.com/api/docs/models/gpt-5.3-codex
+// https://antigravity.google/docs/models/
+const CLI_WINDOWS = { claude: 200_000, codex: 200_000, antigravity: 128_000 };
+const GEMINI_FALLBACK_INPUT = 32_768;
+const ROUTER_FALLBACK_WINDOW = 8192;
 const cursorPermissions = web => ({ allow: web ? ['WebFetch(*)'] : [],
   deny: ['Shell(*)', 'Read(**)', 'Write(**)', 'Mcp(*:*)', ...(!web ? ['WebFetch(*)'] : [])] });
 const cursorHook = web => `const { readFileSync } = require('node:fs');
@@ -416,7 +424,12 @@ async function listGeminiModels(request, key, proxy) {
     if (pageToken && (visited.has(pageToken) || visited.size >= 5)) throw new AiError('engine failed', 502);
     if (pageToken) visited.add(pageToken);
   } while (pageToken);
-  return geminiChatCatalog(models);
+  const limits = new Map(models.flatMap(row => {
+    const id = typeof row?.name === 'string' ? row.name.replace(/^models\//, '') : '';
+    return geminiTextId(id) && row.supportedGenerationMethods?.includes('generateContent') &&
+      positiveLimit(row.inputTokenLimit) ? [[id, row.inputTokenLimit]] : [];
+  }));
+  return { models: geminiChatCatalog(models), limits };
 }
 
 async function geminiAnswer(request, { key, proxy, model, source, calendar, history, web }) {
@@ -434,11 +447,41 @@ async function geminiAnswer(request, { key, proxy, model, source, calendar, hist
   return candidate?.content?.parts?.filter(part => !part.thought && typeof part.text === 'string').map(part => part.text).join('');
 }
 
-const tooLarge = () => new AiError('context too large', 413);
-// UTF-8 bytes are a conservative token ceiling for byte-fallback tokenizers. Leave room for
-// provider framing and output. No context or history is truncated to meet a budget.
-function checkSize(prompt, budget) {
-  if (Buffer.byteLength(prompt) > budget) throw tooLarge();
+export const tooLarge = size => Object.assign(new AiError('context too large', 413), size && { size });
+const positiveLimit = value => Number.isSafeInteger(value) && value > 0;
+// Google and OpenAI estimate about four characters per English token. Budget three
+// Latin letters/spaces per token, one per CJK character and ASCII punctuation/digit,
+// and UTF-8 bytes elsewhere. This is an estimate, with separate framing/tool headroom.
+// https://ai.google.dev/gemini-api/docs/tokens
+// https://help.openai.com/en/articles/4936856-understanding-and-counting-tokens
+export function estimateTokens(text) {
+  let prose = 0;
+  const rest = text.replace(/[\p{Script=Latin}]+| +/gu, part => {
+    // Long unbroken runs often contain IDs, generated data or encoded bytes.
+    if (part.length > 24 && part[0] !== ' ') return part;
+    prose += part.length;
+    return '';
+  }).replace(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu, 'a');
+  return Math.ceil(prose / 3 + Buffer.byteLength(rest));
+}
+const measure = (text, unit) => unit === 'characters' ? text.length : estimateTokens(text);
+export const sourceCost = (text, unit) => measure(JSON.stringify(text).slice(1, -1), unit);
+const turnMessages = (source, web, calendar, history) => [
+  { role: 'system', content: instructions(source, web, calendar) }, ...dataMessages(source, calendar), ...history,
+];
+function checkSize(prompt, budget, unit = 'tokens') {
+  if (measure(prompt, unit) > budget) throw tooLarge();
+}
+
+// OpenRouter exposes both a model window and the top provider's window/prompt cap.
+// https://openrouter.ai/docs/api/api-reference/models/get-models
+function routerInputLimit(row) {
+  const windows = [row.context_length, row.top_provider?.context_length].filter(positiveLimit);
+  const caps = windows.map(window => window - OUTPUT_TOKENS);
+  for (const cap of [row.max_prompt_tokens, row.top_provider?.max_prompt_tokens]) {
+    if (positiveLimit(cap)) caps.push(cap);
+  }
+  return caps.length ? Math.max(0, Math.min(...caps) - 1024) : undefined;
 }
 export function contextSize(info) {
   const configured = Number(/^num_ctx\s+(\d+)\s*$/m.exec(info.parameters ?? '')?.[1]);
@@ -448,8 +491,9 @@ export function contextSize(info) {
 export function createAiEngines({ readerConfig, localAgents, queue, commands,
   transport = fetch, run = runProcess, router = openRouter, gemini = geminiRequest,
   ollamaWeb = ollamaWebRequest, proxyOptions, home = homedir(), log = line => console.log(line),
-  routerModels = proxy => cloudJson({ hostname: OPENROUTER_HOST, path: '/api/v1/models', proxy, timeoutMs: 5000 }),
-  routerCatalogNow = Date.now } = {}) {
+  routerModels, routerCatalogNow = Date.now } = {}) {
+  const fetchRouterModels = routerModels ?? (proxy =>
+    cloudJson({ hostname: OPENROUTER_HOST, path: '/api/v1/models', proxy, timeoutMs: 5000 }));
   // createCloudRoute -> resolveCloudProxy prefers PcSettings AiRouting, then Claude settings.
   // Tests pass proxyOptions.routeFile: null so a real route.json cannot change fixtures.
   const cloud = createCloudRoute({ cloudProxy: readerConfig?.cloudProxy }, proxyOptions);
@@ -466,10 +510,18 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
   let cursorCatalog = [];
   let agyCatalog;
   let geminiCatalog = null;
+  let geminiCatalogRequest;
   let routerCatalog;
   let routerCatalogRequest;
-  const cachedGeminiModels = key => key && geminiCatalog?.fingerprint === keyFingerprint(key)
-    ? geminiCatalog.models : null;
+  let routerRetryAt = 0;
+  const cachedGemini = key => key && geminiCatalog?.fingerprint === keyFingerprint(key) ? geminiCatalog : null;
+  const cachedGeminiModels = key => cachedGemini(key)?.models;
+  const codexModels = async () => {
+    try {
+      const { models } = JSON.parse(await readFile(join(process.env.CODEX_HOME || join(home, '.codex'), 'models_cache.json'), 'utf8'));
+      return Array.isArray(models) ? models.filter(Boolean) : [];
+    } catch { return []; }
+  };
   let localCatalog;
   let localToolModels = new Set();
   const localModels = () => {
@@ -488,11 +540,8 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
     if (id === 'local') return localModels();
     if (id === 'claude') return ['sonnet', 'opus', 'haiku'];
     if (id === 'codex') {
-      try {
-        const { models } = JSON.parse(await readFile(join(process.env.CODEX_HOME || join(home, '.codex'), 'models_cache.json'), 'utf8'));
-        return ['auto', ...new Set(models.filter(row => row?.visibility === 'list' &&
-          typeof row.slug === 'string' && row.slug !== 'auto').map(row => row.slug))];
-      } catch { return ['auto']; }
+      return ['auto', ...new Set((await codexModels()).filter(row => row.visibility === 'list' &&
+        typeof row.slug === 'string' && row.slug !== 'auto').map(row => row.slug))];
     }
     if (id === 'cursor') return ['auto', ...cursorCatalog.filter(model => model !== 'auto')];
     if (id === 'gemini') return [...(cachedGeminiModels(key)?.keys() ?? [])];
@@ -560,7 +609,7 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
     });
   };
 
-  async function runAntigravity(model, prompt, env, web = false) {
+  async function runAntigravity(model, prompt, env, web = false, quietDiagnostics = false) {
     const found = command('antigravity');
     if (!found) throw new AiError('engine unavailable', 503);
     const listing = prompt === null;
@@ -572,7 +621,7 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
     const input = listing ? '' : JSON.stringify({ event: 'user', message: { content: prompt } }) + '\n';
     const fail = (result, stderr) => {
       const { reason, text } = antigravityFailure(result, stderr);
-      if (text && !listing) {
+      if (text && !listing && !quietDiagnostics) {
         const detail = (prompt ? text.replaceAll(prompt, '[prompt redacted]') : text)
           .replace(/[\x00-\x1f\x7f-\x9f]/g, ' ').trim().slice(0, 300);
         if (detail) log(`[ai] antigravity: ${detail}`);
@@ -635,35 +684,116 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
 
   async function refreshGeminiModels(key) {
     if (!key) throw new AiError('engine unavailable', 503);
-    const { proxy } = await cloudAccess();
-    try { geminiCatalog = { fingerprint: keyFingerprint(key), models: await listGeminiModels(gemini, key, proxy) }; }
-    catch (error) {
-      if (error instanceof AiError) throw error;
-      throw new AiError('engine failed', 502);
-    }
+    const fingerprint = keyFingerprint(key);
+    if (geminiCatalogRequest?.fingerprint === fingerprint) return geminiCatalogRequest.promise;
+    const request = { fingerprint, promise: (async () => {
+      try {
+        const { proxy } = await cloudAccess();
+        const value = await listGeminiModels(gemini, key, proxy);
+        if (geminiCatalogRequest === request) geminiCatalog = { fingerprint, ...value };
+        return value;
+      } catch (error) {
+        if (error instanceof AiError) throw error;
+        throw new AiError('engine failed', 502);
+      } finally {
+        if (geminiCatalogRequest === request) geminiCatalogRequest = undefined;
+      }
+    })() };
+    geminiCatalogRequest = request;
+    return request.promise;
   }
 
-  async function listOpenRouterModels() {
+  async function listOpenRouterModels(allowDirect = false) {
     if (routerCatalog && routerCatalogNow() < routerCatalog.expires) return routerCatalog.value;
     return routerCatalogRequest ??= (async () => {
       const { proxy } = await cloudAccess();
-      if (!proxy) throw new AiError('proxy unavailable', 503);
-      const result = await routerModels(proxy);
+      if (!proxy && !allowDirect) throw new AiError('proxy unavailable', 503);
+      const result = await fetchRouterModels(proxy);
       if (!Array.isArray(result?.data)) throw new AiError('engine failed', 502);
       const value = openRouterCatalog(result.data);
-      routerCatalog = { value, expires: routerCatalogNow() + 86_400_000 };
+      const limits = new Map(result.data.filter(row => typeof row?.id === 'string')
+        .map(row => [row.id, routerInputLimit(row)]));
+      routerCatalog = { value, limits, expires: routerCatalogNow() + 86_400_000 };
       return value;
     })().finally(() => { routerCatalogRequest = undefined; });
   }
 
-  async function answerLocal({ model, key, source, calendar, history, webEnabled, setOllamaWebNeedsCredits }) {
+  async function localInfo(model) {
     if (!localModelName(model)) throw new AiError('engine unavailable', 503);
     const info = await showModel(model).catch(() => null);
     if (!installedModel(info)) throw new AiError('engine unavailable', 503);
+    return info;
+  }
+  const localOutput = window => Math.min(OUTPUT_TOKENS, Math.floor(window / 4));
+  async function cloudLimit(id, model, key, prompt, web) {
+    if (id === 'cursor') return CURSOR_PROMPT_LIMIT;
+    if (id === 'gemini') {
+      // Small requests can proceed with the fallback without a catalog request.
+      let catalog = cachedGemini(key);
+      if (!catalog && key && estimateTokens(prompt) > GEMINI_FALLBACK_INPUT - 2048) {
+        catalog = await refreshGeminiModels(key).catch(() => null);
+      }
+      return Math.max(0, (catalog?.limits.get(model) ?? GEMINI_FALLBACK_INPUT) - (web ? 2048 : 512));
+    }
+    if (id === 'openrouter') {
+      const base = model.replace(/:online$/i, '');
+      // A turn can populate the same catalog as the model picker. An injected
+      // generation transport only does this if it also supplies a catalog.
+      if (key && (routerModels || router === openRouter) &&
+          (!routerCatalog || routerCatalogNow() >= routerCatalog.expires) &&
+          routerCatalogNow() >= routerRetryAt) {
+        await listOpenRouterModels(true).catch(() => { routerRetryAt = routerCatalogNow() + 60_000; });
+      }
+      const limit = routerCatalog?.limits.get(model) ?? routerCatalog?.limits.get(base);
+      return Math.max(0, (limit ?? ROUTER_FALLBACK_WINDOW - OUTPUT_TOKENS - 1024) - (web ? 1024 : 0));
+    }
+    let window = CLI_WINDOWS[id];
+    if (id === 'codex' && model !== 'auto') {
+      const row = (await codexModels()).find(row => row.slug === model);
+      if (positiveLimit(row?.context_window)) {
+        const percent = positiveLimit(row.effective_context_window_percent) ? Math.min(row.effective_context_window_percent, 100) : 95;
+        window = Math.floor(row.context_window * percent / 100);
+      }
+    }
+    if (!window) throw new AiError('engine unavailable', 503);
+    return Math.max(0, window - OUTPUT_TOKENS - 8192);
+  }
+
+  // Space available for the source field after system instructions, calendar, and every
+  // history message. Generation rechecks each actual prompt, including Ollama tool results.
+  async function inputBudget({ id, model, key, source, calendar, history, webEnabled }) {
+    const prompt = JSON.stringify(turnMessages(source, webEnabled, calendar, history));
+    const unit = id === 'cursor' ? 'characters' : 'tokens';
+    let limit;
+    let overhead = JSON.stringify(turnMessages(source === null ? null : '', webEnabled, calendar, history));
+    if (id === 'local') {
+      const info = await localInfo(model);
+      const window = contextSize(info);
+      limit = window - localOutput(window) - 512;
+      if (key && webEnabled && takesTools(info)) overhead += JSON.stringify(WEB_TOOLS);
+    } else {
+      limit = await cloudLimit(id, model, key, prompt, webEnabled);
+    }
+    return { unit, limit: limit - measure(overhead, unit) - 32 };
+  }
+
+  function fittingModel({ id, model, keys, sourceTokens, historyTokens }) {
+    const needed = sourceTokens + historyTokens + 1024;
+    const catalog = cachedGemini(keys.gemini);
+    const gemini = [...(catalog?.models ?? [])]
+      .find(([candidate]) => (id !== 'gemini' || candidate !== model) && catalog.limits.get(candidate) - 2048 >= needed);
+    if (gemini) return { engine: 'gemini', model: gemini[0] };
+    const router = keys.openrouter && routerCatalog?.value.models.find(({ id: candidate }) =>
+      (id !== 'openrouter' || candidate !== model) && routerCatalog.limits.get(candidate) - 1024 >= needed);
+    if (router) return { engine: 'openrouter', model: router.id };
+  }
+
+  async function answerLocal({ model, key, source, calendar, history, webEnabled, setOllamaWebNeedsCredits }) {
+    const info = await localInfo(model);
     const web = webEnabled && Boolean(key) && takesTools(info) && !(await cloud.route()).invalid;
-    const messages = [{ role: 'system', content: instructions(source, web, calendar) }, ...dataMessages(source, calendar), ...history];
+    const messages = turnMessages(source, web, calendar, history);
     const num_ctx = contextSize(info);
-    const num_predict = Math.min(OUTPUT_TOKENS, Math.floor(num_ctx / 4));
+    const num_predict = localOutput(num_ctx);
     const budget = num_ctx - num_predict - 512;
     let remaining = WEB_CALL_LIMIT;
     for (;;) {
@@ -700,17 +830,13 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
     }
   }
 
-  async function answer({ id, model, key, source, calendar = null, history, webEnabled = true, setOllamaWebNeedsCredits }) {
+  async function answer({ id, model, key, source, calendar = null, history, webEnabled = true, setOllamaWebNeedsCredits,
+    quietDiagnostics = false }) {
     const turn = async web => {
       if (id === 'local') return answerLocal({ model, key, source, calendar, history, webEnabled: web, setOllamaWebNeedsCredits });
-      const messages = [{ role: 'system', content: instructions(source, web, calendar) }, ...dataMessages(source, calendar), ...history];
+      const messages = turnMessages(source, web, calendar, history);
       const prompt = JSON.stringify(messages);
-      if (id === 'cursor') {
-        if (prompt.length > CURSOR_PROMPT_LIMIT) throw tooLarge();
-      } else {
-        const inputLimit = id === 'gemini' ? cachedGeminiModels(key)?.get(model)?.inputLimit : null;
-        checkSize(prompt, inputLimit ? Math.min(PROMPT_LIMITS[id], inputLimit - 512) : PROMPT_LIMITS[id]);
-      }
+      checkSize(prompt, await cloudLimit(id, model, key, prompt, web), id === 'cursor' ? 'characters' : 'tokens');
       const { proxy, env } = await cloudAccess();
       if ((id === 'gemini' || id === 'openrouter') && !key) throw new AiError('engine unavailable', 503);
       if (id === 'openrouter') return router({ key, proxy, body: {
@@ -719,7 +845,7 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
           !model.endsWith(':online') && { plugins: [{ id: 'web' }] }),
       } });
       if (id === 'gemini') return geminiAnswer(gemini, { key, proxy, model, source, calendar, history, web });
-      if (id === 'antigravity') return runAntigravity(model, prompt, env, web);
+      if (id === 'antigravity') return runAntigravity(model, prompt, env, web, quietDiagnostics);
       return runInFolder(id, model, prompt, env, web);
     };
     const checkedAnswer = async web => {
@@ -754,5 +880,5 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
       throw error;
     }
   }
-  return { engines, answer, refreshCursorModels, refreshGeminiModels, listOpenRouterModels };
+  return { engines, answer, inputBudget, fittingModel, refreshCursorModels, refreshGeminiModels, listOpenRouterModels };
 }

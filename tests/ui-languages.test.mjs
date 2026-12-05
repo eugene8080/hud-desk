@@ -255,6 +255,24 @@ test('AI Chat picker rows, confirmation, provider columns and status fit all nin
   assert.deepEqual(problems, []);
 });
 
+test('large Reader turns localize the first answer line, progress and structured refusal, with a legacy fallback', () => {
+  for (const lang of LANGS) inLang(lang, () => {
+    const chat = { engine: 'gemini', item: { kind: 'reader', id: 'fixture' } };
+    assert.equal(ai.aiTranscript({ ...chat, history: [{ role: 'assistant', content: 'Answer [Page 2].',
+      documentMode: 'relevant' }] }).text, '> ' + t('aiDocumentRelevant') + '\nAnswer [Page 2].', lang);
+    const pending = { ...chat, history: [], pending: 'Question' };
+    assert.equal(ai.aiTranscript({ ...pending, progress: { done: 2, total: 3 } }).text,
+      '/ Question\n' + t('aiDocumentProgress', 2, 3), lang);
+    assert.equal(ai.aiTranscript({ ...pending, progress: { done: 3, total: 3 } }).text,
+      '/ Question\n' + t('aiDocumentCombining'), lang);
+    const failure = { ...chat, error: 'context too large' };
+    assert.equal(ai.aiTurnFailure(failure), 'Gemini: ' + t('aiTooLarge'), lang);
+    assert.equal(ai.aiTurnFailure({ ...failure, size: { sourceTokens: 850, limit: 450, unit: 'tokens', maxCalls: 12,
+      alternative: { engine: 'openrouter', model: 'fixture/model' } } }),
+    ['Gemini: ' + t('aiSizeTokens', 850, 450), t('aiSizeCallCap', 12), t('aiSizeTryModel', 'OpenRouter fixture/model')].join(' '), lang);
+  });
+});
+
 test('row 0 numbers are written as the interface language writes them', () => {
   // The last column: 'of many' (Eugene, 2026-11-30) when the bridge cannot give the total, still
   // counting (exact false) or an older bridge (no total), in each language's own words.
