@@ -5,7 +5,7 @@ import { MAX_RESULTS, matchesWords, snippetOf } from './search.mjs';
 export const textDigest = text => createHash('sha256').update(text).digest('hex');
 export const MAX_CONTENTS = 4000;
 export const MAX_LINKS = 8000;
-export const STRUCTURE_VERSION = 3;
+export const STRUCTURE_VERSION = 4;
 
 export function markdownStructure(text) {
   const contents = [], links = [], anchors = new Map();
