@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC beta 1.0.196: worker reader-browse merged (c4fb894; 28e3a45 + main merge 65fffba, Claude). Review: browse and open walk
+root + relative path one step at a time with lstat, refuse links and junctions at every step, then require the real path
+to equal the walked path inside the root's real path; listing reads names and lstat only. In its main merge the worker
+routed the library's background conversion through transcribedPdf (so Marker's page markers from reader-navigate are
+handled) and opens a library EPUB through the EPUB conversion. Checks on merged main: tsc clean, npm test 1196 (1194
+pass, 2 skipped, 0 fail), app build ok. Bridge changed: BRIDGE_VERSION and LATEST_BRIDGE_VERSION 1.0.196. Not checked
+live: a real OneDrive/Dropbox/Google Drive online-only download (TODOS.md). Full suite after the release edits: run 1
+failed tests/chat-share.test.mjs at file level (no detail; 16/16 alone x3), run 2 failed one timing assertion in
+tests/reader-chrome-retry.test.mjs (Chrome job deadline under load: 'readability' instead of 'browser'; 11/11 alone x3),
+run 3 1196 (1194 pass, 0 fail): both load-only, not in the merged code; sent to a worker to harden. Beta on the
+channel; bridge restarted (this-session fallback), tailnet bridgeVersion 1.0.196. Worker ai-local-cloud (Cursor) still
+running.
+
 2026-12-05 UTC worker reader-browse merge of main (Claude Opus 5.5, task task_e94e590f8907): the coordinator approved
 28e3a45's design and asked for main (beta 1.0.195: reader-navigate; 1.0.194: ai-switch-engine) merged into the branch
 with both features kept. Conflicts resolved in app/src/api.ts and app/src/main.ts (the capabilities types: main's

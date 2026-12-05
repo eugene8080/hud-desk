@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-05. Current beta: **1.0.195**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
+Updated: 2026-12-05. Current beta: **1.0.196**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
 
 Open this file when you update a release in Even Hub:
 
@@ -481,6 +481,13 @@ Rule for every agent: each beta release updates this file in the release commit:
   page or percentage, Bookmarks (add, list, jump, delete; stored on the bridge), Find in the document (results
   with snippets), Back to where I was; internal links followed; EPUB import (in-memory ZIP reading with entry,
   size and path limits; DRM-protected books refused). Bridge version 1.0.195.
+  1.0.196: Reader library folders (bridge/reader-library.mjs): folders the user adds (suggestions: Documents,
+  Desktop, OneDrive, Dropbox, Google Drive for desktop), the Reader folder's safety rules, read-only; GET
+  /api/reader/browse lists one folder by lstat (no links or junctions followed, no contents read); POST
+  /api/reader/open converts on demand (a PDF on the text layer first, then the PDF setting's engine in the
+  background, the place kept; online-only files show 'Downloading from <client>'); GET /api/reader/recent;
+  glasses 'Browse PC folders' and Recent; phone Library card and Settings > Reader > Library folders; the
+  folder types line says EPUB. Bridge version 1.0.196.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -642,5 +649,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.195: Long documents in the Reader: open the Contents and jump to a chapter, go to a page (or a percentage), add bookmarks, find words in the document, and go back to where you were after a jump. EPUB books (without DRM) now open in the Reader too.
+1.0.196: Library folders: add folders on your PC, including OneDrive, Dropbox or Google Drive, and browse them from the glasses (Reader > Browse PC folders) or the phone. Only the book you open is converted; a PDF opens in seconds and improves in the background. Recent shows what you read last.
 <!-- whatsnew:end -->

@@ -18,7 +18,8 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   background; online-only files show 'Downloading from <client>'), GET /api/reader/recent; glasses: the Reader list's
   first row 'Browse PC folders'; phone: Home > Reader 'Library' card. Bridge changed (BRIDGE_VERSION at release).
   Main (beta 1.0.195) merged into the branch 2026-12-05: an EPUB in a library folder opens through reader-navigate's
-  EPUB conversion (Contents work), and Settings > Reader's types line says EPUB.
+  EPUB conversion (Contents work), and Settings > Reader's types line says EPUB. Merged 2026-12-05, beta 1.0.196
+  (bridge 1.0.196).
   Open until Eugene's G2 check: add a OneDrive or Google Drive folder, browse it, open an online-only PDF (the
   download message, then the text), read on, see Marker's text the next time it opens, and open an EPUB from it.
   [Library folders](docs/reader.md#library-folders-2026-12-05)
