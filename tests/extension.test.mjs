@@ -15,7 +15,10 @@ import { COMMAND, LINK_MENU, PAGE_MENU, createSender, wire } from '../extension/
 import { runOptions } from '../extension/options.js';
 import { STORE, checkBridge, readSetup } from '../extension/lib/extension-store.js';
 import { BROWSER_ALARM, BROWSER_FAILURE_STORE, BROWSER_ROUTE, createBrowserPoller, wireBrowserPoller } from '../extension/lib/browser-jobs.js';
-import { LANGS, textFor } from '../extension/lib/send-core.js';
+import { copyPage, LANGS, MAX_PAGE_HTML_BYTES, PAGE_DROP, textFor } from '../extension/lib/send-core.js';
+import { pageAccess, PART_MIN_CHARS, partMissing } from '../extension/lib/page-access.js';
+import { PAYWALL_OUTCOMES } from '../extension/lib/browser-sites.js';
+import { articleFromHtml, teaserOf, TINY_ARTICLE } from '../bridge/reader-markdown.mjs';
 import { sendCode } from '../scripts/send-code.mjs';
 import { ARTICLE_HTML, PRIVATE_HOST, TOKEN, noEngines, serve, tempDir } from './reader-helpers.mjs';
 
@@ -39,7 +42,8 @@ test('the manifest: Manifest V3, host access only on request, files present, a v
   assert.equal(manifest.options_ui.page, 'options.html');
   // Every file it names exists; icons have their sizes.
   for (const file of ['background.js', 'options.html', 'options.js', 'options.css', 'lib/send-core.js', 'lib/extension-store.js',
-    'lib/browser-jobs.js', 'lib/browser-sites.js']) assert.ok(existsSync(new URL(file, EXT)), file);
+    'lib/browser-jobs.js', 'lib/browser-sites.js', 'lib/page-access.js']) assert.ok(existsSync(new URL(file, EXT)), file);
+  assert.equal(manifest.version, '1.0.6');
   for (const [size, file] of [...Object.entries(manifest.icons), ...Object.entries(manifest.action.default_icon)]) {
     const meta = await sharp(readFileSync(new URL(file, EXT))).metadata();
     assert.deepEqual([meta.width, meta.height], [Number(size), Number(size)], file);
@@ -81,9 +85,11 @@ test('options lists configured domains and asks for each grant only on a click',
   assert.equal(buttons[0].disabled, true);
 });
 
+// html: the page's markup, or a function of the fake clock (ms since the poll began) for a page that changes while the
+// tab is open. The poller's delay() advances that clock by the time it asked for, so waits are exact and instant.
 function browserFake({ url = PAGE, tabUrl = url, grant = true, stuck = false, states, challenge = false, scriptError,
   navigationError, revoke = false, postStatus, legacy = false, ruleError, priorRules = [], tabIds = [27],
-  setup, request, html = ARTICLE_HTML } = {}) {
+  setup, request, html = ARTICLE_HTML, remainingMs = 90_000 } = {}) {
   const fake = fakeChrome({ setup });
   const calls = [];
   const tabs = [];
@@ -91,6 +97,9 @@ function browserFake({ url = PAGE, tabUrl = url, grant = true, stuck = false, st
   const ruleUpdates = [];
   let created = 0;
   const reads = [];
+  // The functions injected into the page, with the clock at each injection.
+  const injected = [];
+  let clock = 0;
   let state;
   if (grant) fake.log.grants.add('https://*.example.test/*');
   fake.chrome.tabs = {
@@ -124,14 +133,20 @@ function browserFake({ url = PAGE, tabUrl = url, grant = true, stuck = false, st
   };
   fake.chrome.scripting.executeScript = async ({ func, args }) => {
     if (scriptError) throw new Error(scriptError);
-    const markup = challenge ? html.replace(/<title>.*?<\/title>/i, '<title>Just a moment...</title>') : html;
+    injected.push([func.name, clock]);
+    const source = typeof html === 'function' ? html(clock) : html;
+    const markup = challenge ? source.replace(/<title>.*?<\/title>/i, '<title>Just a moment...</title>') : source;
     const { document } = parseHTML(markup);
     document.readyState = state.readyState;
+    // As Chrome does: the function's source, run in the page with JSON copies of its arguments.
     return [{ result: vm.runInNewContext(`(${func})(${JSON.stringify(args[0])}, ${JSON.stringify(args[1])}, ${JSON.stringify(args[2])})`,
       { document, location: { href: tabUrl }, Blob, URL }) }];
   };
   let timer;
-  const poller = createBrowserPoller(fake.chrome, { delay: () => new Promise(resolve => setImmediate(resolve)), timeout: () => {
+  const poller = createBrowserPoller(fake.chrome, { now: () => clock, delay: ms => {
+    clock += ms;
+    return new Promise(resolve => setImmediate(resolve));
+  }, timeout: () => {
     const controller = new AbortController();
     if (stuck) timer = setTimeout(() => controller.abort(new Error('expired')), 25);
     return controller.signal;
@@ -144,13 +159,14 @@ function browserFake({ url = PAGE, tabUrl = url, grant = true, stuck = false, st
     if (data.action === 'poll-profile') return answer(200, {
       ok: true, pending: [{ id: 'job', host: 'news.example.test' }], sites: ['example.test'],
     })();
-    if (data.action === 'claim') return answer(200, { ok: true, job: { id: 'job', claim: 'claim', url, remainingMs: 90_000 }, sites: ['example.test'] })();
+    if (data.action === 'claim') return answer(200, { ok: true, job: { id: 'job', claim: 'claim', url, remainingMs }, sites: ['example.test'] })();
     if (path === '/api/reader/page' && postStatus === 0) throw new TypeError('Failed to fetch');
     if (path === '/api/reader/page' && postStatus) return answer(postStatus, { ok: false })();
     if (legacy && data.reason === 'script-failed') return answer(400, { ok: false })();
     return answer(200, { ok: true })();
   } });
-  return { ...fake, tabs, calls, reads, rules, ruleUpdates, async run() { await Promise.all([poller.poll(), poller.poll()]); clearTimeout(timer); } };
+  return { ...fake, tabs, calls, reads, rules, ruleUpdates, injected, get clock() { return clock; },
+    async run() { await Promise.all([poller.poll(), poller.poll()]); clearTimeout(timer); } };
 }
 
 test('poller opens one inactive tab, captures, closes and sends with its claim', async () => {
@@ -182,6 +198,137 @@ test('poller captures an interactive article while Chrome is still loading', asy
   assert.deepEqual(fake.reads, ['loading', 'loading']);
   assert.equal(fake.calls.at(-1)[0], '/api/reader/page');
   assert.match(fake.calls.at(-1)[1].html, /Sea kale/);
+});
+
+// ---- A declared paywall (extension 1.0.6, 2026-12-05) ------------------------------------------------------------
+// 2026-12-05 05:49 UTC: a subscriber's Chrome profile sent teasers (624 and 670 characters) for two articles; the
+// same articles sent by hand from that profile, after the text showed, came in full. 1.0.5 copied before the site's
+// script filled the paywalled part. Invented pages: the article's free start, then the part its markup names.
+const TEASER_HTML = readFileSync(new URL('./fixtures/reader/paywall-jsonld.html', import.meta.url), 'utf8');
+const LOCKED = '<p>The board also plans a night crossing for the busiest weekends, with the same crew rota and fares.</p>'.repeat(6);
+const withPart = (html, part = LOCKED) => html.replace('</article>', `<div class="paywall">${part}</div></article>`);
+const FREE_START = ['The harbour board of the invented port town added four winter ferry runs on Thursday, after a season of crowded crossings.',
+  'The new runs start next month and keep the same fares, the board said in a statement that also promised a second ticket window.',
+  'Ferry traffic grew by about a fifth this year, the board said, as more commuters chose the boats over the coast road.',
+  'The road opens again in March, and the board expects the winter runs to stay on the timetable until then at least.',
+  'Passengers at the north pier said the second ticket window would help most on the first crossing of the morning.']
+  .map(text => `<p>${text}</p>`).join('');
+// The same declaration in the shapes sites use: one JSON-LD item, an array of items, an @graph (with "False" strings and
+// a list of selectors), and microdata.
+const ld = data => `<script type="application/ld+json">${JSON.stringify(data)}</script>`;
+const PART = { '@type': 'WebPageElement', isAccessibleForFree: false, cssSelector: '.paywall' };
+const DECLARED = {
+  item: { head: ld({ '@context': 'https://schema.org', '@type': 'NewsArticle', isAccessibleForFree: false, hasPart: PART }) },
+  array: { head: ld([{ '@type': 'NewsMediaOrganization', name: 'Example Wire' }, { '@type': 'NewsArticle', isAccessibleForFree: false, hasPart: PART }]) },
+  graph: { head: ld({ '@context': 'https://schema.org', '@graph': [{ '@type': 'WebSite', name: 'Example Wire' },
+    { '@type': ['NewsArticle'], isAccessibleForFree: 'False', hasPart: [{ '@type': 'WebPageElement', isAccessibleForFree: 'False', cssSelector: ['.locked', '.paywall'] }] }] }) },
+  microdata: { head: '', article: '<meta itemprop="isAccessibleForFree" content="false"><div itemprop="hasPart" itemscope itemtype="https://schema.org/WebPageElement"><meta itemprop="isAccessibleForFree" content="false"><meta itemprop="cssSelector" content=".paywall"></div>' },
+};
+function declaredPage({ head = '', article = '' }, part = '') {
+  const scope = article ? ' itemscope itemtype="https://schema.org/NewsArticle"' : '';
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Harbour Board Adds Winter Ferry Runs</title>${head}</head>` +
+    `<body><main><article${scope}>${article}<h1>Harbour Board Adds Winter Ferry Runs</h1>${FREE_START}${part}</article></main></body></html>`;
+}
+// pageAccess as Chrome runs it: its source alone, in a context that has only the page's document. A reference to any
+// name of its module (or of this test) would throw here.
+function inPage(html, readyState = 'complete') {
+  const { document } = parseHTML(html);
+  document.readyState = readyState;
+  return vm.runInNewContext(`(${pageAccess})(null, ${JSON.stringify(PAGE_DROP)})`, { document });
+}
+
+test('the bridge and the fetch tab read a declared paywall with the same function, in every markup shape', () => {
+  assert.equal(PART_MIN_CHARS, TINY_ARTICLE, 'the part counts from the bridge\'s 500-character rule');
+  for (const [shape, declared] of Object.entries(DECLARED)) {
+    for (const [state, part, missing] of [['teaser', '', true], ['filled', `<div class="paywall">${LOCKED}</div>`, false]]) {
+      const html = declaredPage(declared, part);
+      const bridge = pageAccess(parseHTML(html).document);
+      const { loading, ...page } = inPage(html);
+      assert.equal(loading, false, `${shape} ${state}`);
+      assert.deepEqual(page, bridge, `${shape} ${state}: the same reading in the page and in the bridge`);
+      assert.equal(bridge.notFree, true, `${shape} ${state}`);
+      assert.equal(partMissing(bridge), missing, `${shape} ${state}`);
+      assert.equal(teaserOf(articleFromHtml(html, PAGE)), missing ? 'part missing' : null, `${shape} ${state}: teaserOf agrees`);
+    }
+  }
+  // While the document is still being parsed the page says so (its <head> JSON-LD may be incomplete).
+  assert.equal(inPage(TEASER_HTML, 'loading').loading, true);
+  // No declaration: nothing to wait for.
+  assert.deepEqual(pageAccess(parseHTML(ARTICLE_HTML).document), { notFree: false, wordCount: null, partChars: null });
+  // A part whose only bulk is a script: in the page it is measured without what the copy drops, so the page's
+  // count equals the count the bridge then makes on the copy (and the copy is still a teaser).
+  const scripted = withPart(TEASER_HTML, `<p>Read on.</p><script>${'window.state = 1;'.repeat(60)}</script>`);
+  const { document } = parseHTML(scripted);
+  const copy = vm.runInNewContext(`(${copyPage})(${MAX_PAGE_HTML_BYTES}, ${JSON.stringify(PAGE_DROP)})`, { document, location: { href: PAGE }, Blob, URL });
+  const inTab = inPage(scripted);
+  assert.equal(inTab.partChars, 'Read on.'.length);
+  assert.equal(pageAccess(parseHTML(copy.html).document).partChars, inTab.partChars);
+  assert.equal(partMissing(inTab), true);
+  assert.ok(pageAccess(document).partChars > PART_MIN_CHARS, 'the bridge alone, on the raw page, counts the script');
+});
+
+test('a declared paywalled part that fills 2 s after the first reading is copied as soon as it is there', async () => {
+  const fake = browserFake({ html: clock => (clock >= 3200 ? withPart(TEASER_HTML) : TEASER_HTML) });
+  await fake.run();
+  const [path, sent] = fake.calls.at(-1);
+  assert.equal(path, '/api/reader/page');
+  assert.match(sent.html, /night crossing/);
+  assert.deepEqual([sent.paywall, sent.paywallWaitMs], ['appeared', 2000]);
+  assert.deepEqual(fake.injected.at(-1), ['copyPage', 3200], 'copied at the first reading that found the part');
+  assert.equal(fake.injected.filter(([name]) => name === 'copyPage').length, 1, 'no copy while the part was missing');
+  assert.ok(PAYWALL_OUTCOMES.includes(sent.paywall));
+});
+
+test('a declared part that never fills: the teaser goes after 4 s of a complete tab, so another profile can try', async () => {
+  const fake = browserFake({ html: TEASER_HTML });
+  await fake.run();
+  const sent = fake.calls.at(-1)[1];
+  assert.doesNotMatch(sent.html, /night crossing/);
+  assert.deepEqual([sent.paywall, sent.paywallWaitMs], ['quiet', 4000]);
+  assert.deepEqual(fake.injected.at(-1), ['copyPage', 1200 + 4000]);
+  // A part that keeps changing restarts the quiet period: 120 characters at 2.2 s, 240 at 3.2 s, then no change.
+  const growing = browserFake({ html: clock => (clock < 2200 ? TEASER_HTML : withPart(TEASER_HTML, 'x'.repeat(clock < 3200 ? 120 : 240))) });
+  await growing.run();
+  assert.deepEqual([growing.calls.at(-1)[1].paywall, growing.calls.at(-1)[1].paywallWaitMs], ['quiet', 3200 + 4000 - 1200]);
+});
+
+test('a declared part that never fills while Chrome keeps loading: copied 3 s before the capture budget ends', async () => {
+  const loading = browserFake({ html: TEASER_HTML, states: [{ status: 'loading', readyState: 'interactive' }] });
+  await loading.run();
+  const sent = loading.calls.at(-1)[1];
+  assert.equal(loading.calls.at(-1)[0], '/api/reader/page');
+  // The budget is 23 s; readings every 250 ms after the first at 1.2 s; the first at or after 20 s copies.
+  assert.deepEqual([sent.paywall, sent.paywallWaitMs], ['budget', 20_200 - 1200]);
+  assert.ok(loading.clock < 23_000);
+  // The budget follows the job's remaining time: 5 s left -> copied at the first reading after 2 s.
+  const late = browserFake({ html: TEASER_HTML, remainingMs: 5000 });
+  await late.run();
+  assert.deepEqual([late.calls.at(-1)[1].paywall, late.calls.at(-1)[1].paywallWaitMs], ['budget', 1000]);
+});
+
+test('no added wait: an article without a declared paywall, and a declared part that is already there', async () => {
+  const plain = browserFake();
+  await plain.run();
+  const sent = plain.calls.at(-1)[1];
+  assert.equal(Object.hasOwn(sent, 'paywall') || Object.hasOwn(sent, 'paywallWaitMs'), false, 'nothing extra for the bridge');
+  assert.deepEqual(plain.injected, [['pageAccess', 1200], ['copyPage', 1200]]);
+  const present = browserFake({ html: withPart(TEASER_HTML) });
+  await present.run();
+  assert.deepEqual([present.calls.at(-1)[1].paywall, present.calls.at(-1)[1].paywallWaitMs], ['present', 0]);
+  assert.deepEqual(present.injected.at(-1), ['copyPage', 1200]);
+});
+
+test('end to end: a subscriber page that fills its paywalled part is saved in full on its first attempt', async t => {
+  const { copy, share, reader, items } = await browserProfiles(t);
+  const subscriber = copy({ html: clock => (clock >= 2700 ? withPart(TEASER_HTML) : TEASER_HTML) });
+  await subscriber.run();
+  await share();
+  await subscriber.run();
+  await reader.idle();
+  const [saved] = await items();
+  assert.deepEqual([saved.status, saved.engine, saved.partial ?? false], ['ready', 'browser', false]);
+  assert.equal(subscriber.calls.filter(([, data]) => data.action === 'claim').length, 1);
+  assert.deepEqual([subscriber.calls.at(-1)[1].paywall, subscriber.calls.at(-1)[1].paywallWaitMs], ['appeared', 1500]);
 });
 
 test('Chrome rules use small reusable IDs and recover a terminated worker’s tab', async () => {

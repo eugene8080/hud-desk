@@ -8,6 +8,19 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
+- [ ] **Chrome fetch waits for paywalled text (2026-12-05).** Problem: on 2026-12-05 the subscriber's Chrome profile
+  sent teasers (624 and 670 characters) for two shared articles. The same articles sent with the toolbar button
+  after the text showed came in full: extension 1.0.5 copied before the site's script filled the declared paywalled
+  part (verified). Worker paywall-wait (Claude, task_0d4eccdbbfcb, branch eugene8080/paywall-wait), extension 1.0.6:
+  the fetch tab runs the bridge's own schema.org reading (extension/lib/page-access.js). When a declared part is
+  missing, the extension holds the copy until the part fills, or 4 s of a complete, unchanged tab, or 3 s before
+  the 23 s budget ends. Pages without a declared paywall are copied as before. The bridge logs `profile=<6 hex>`
+  and `paywall=<outcome> wait=<ms>ms` (docs/reader.md 'Fetch through the PC's Chrome'; docs/worklog.md
+  2026-12-05). bridge/ changed: BRIDGE_VERSION at release. Then: merge, beta, bridge restart. Open until Eugene's
+  live check: load extension 1.0.6 in both profiles (remove and re-add if a Reload does not take), share a paywalled
+  article from Android, and expect it in full with the subscriber profile's line reading `paywall=appeared` or
+  `paywall=present`.
+
 - [x] **Reliable test suite (2026-12-04).** Worker flaky-tests (Claude, task_2e0fcf980655, branch
   eugene8080/flaky-tests): the tests that failed only in loaded full runs now check orders of events with held fakes or
   an injected clock, not elapsed time; two product races fixed in bridge/ (an early 413 now reaches the client:

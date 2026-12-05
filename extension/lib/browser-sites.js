@@ -34,6 +34,10 @@ const FAILURE_CODES = new Set(['no-host-access', 'navigation-blocked', 'navigati
   'load-timeout:status-loading', 'load-timeout:status-complete',
   'rule-failed', 'script-failed', 'page-too-large', 'post-failed', 'login-or-challenge']);
 
+// How the extension's wait for a declared paywalled part ended (1.0.6, browser-jobs.js paywallStep), sent beside a
+// captured page as `paywall` and logged by the bridge. Part of the same wire format as the failure codes.
+export const PAYWALL_OUTCOMES = Object.freeze(['present', 'appeared', 'quiet', 'budget']);
+
 // Shared wire and display format. Chrome errors and URLs never enter the diagnostic.
 export function browserFailure(reason, status) {
   if (!FAILURE_CODES.has(reason)) return null;
