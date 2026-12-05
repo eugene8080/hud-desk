@@ -88,6 +88,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-05 UTC from the newest worklog entries:
+- 2026-12-05 UTC worker loading-placeholder (Cursor, on branch): Chrome push wake can copy before a late
+  credit line's script replaces a `Loading...` element; extension 1.0.8 holds the background-job copy for
+  that placeholder (same hold clock as the paywall wait), and the bridge drops any leftover placeholder
+  block from article markdown. Awaiting merge, release and his live check (TODOS.md).
 - 2026-12-05 UTC worker fast-start (Codex, merged, beta 1.0.189): extension 1.0.7 wakes on a private bridge
   WebSocket notice, drains up to 20 jobs per pass, and blocks images, media and fonts in its capture tab.
   The alarm fallback stays in place. The bridge logs queue-to-claim and claim-to-page times and the

@@ -22,6 +22,8 @@
 //              matching them hold (null when no selector, or none the DOM can read)
 //   loading    only in a page (doc null): the document's readyState is still 'loading'. The JSON-LD in <head> may
 //              not be parsed yet, so the extension does not copy on this reading.
+//   placeholder only in a page (doc null): the article region holds an element whose whole visible text is a
+//              loading placeholder (isLoadingPlaceholder). The extension holds the copy until it clears.
 // Only nodes that describe this page count: top-level JSON-LD items (and @graph members) of an article or page type,
 // their mainEntity, and their hasPart; a JSON-LD block may hold one item or an array of them. A list of related
 // articles (an ItemList whose items are paywalled NewsArticles) on a free article's page is not a signal about this
@@ -34,6 +36,16 @@
 // The paywalled part counts as there from this many characters of text (the bridge's 500-character rule, TINY_ARTICLE
 // in bridge/reader-markdown.mjs): under it, the part is missing or (nearly) empty.
 export const PART_MIN_CHARS = 500;
+
+// A loading placeholder (2026-12-05, extension 1.0.8): the whole text is "loading", optionally with "..." or "…",
+// case-insensitive, after whitespace is collapsed. Used by the fetch-tab wait and by the bridge when it drops a
+// leftover block from article markdown. Light Markdown wrappers from the HTML converter (*…*, _…_, **…**, ~~…~~)
+// are stripped so an italic placeholder still matches.
+export function isLoadingPlaceholder(text) {
+  let value = String(text ?? '').replace(/\s+/g, ' ').trim();
+  value = value.replace(/^(?:\*{1,2}|_|~~)([\s\S]+?)(?:\*{1,2}|_|~~)$/, '$1').trim();
+  return /^loading(?:\.\.\.|…)?$/i.test(value);
+}
 
 // Does the page declare a paywalled part that is not in it? (teaserOf's 'part missing', and the extension's wait.)
 export function partMissing(access) {
@@ -146,6 +158,22 @@ export function pageAccess(doc, drop) {
   };
 
   const result = { notFree, wordCount: counts.length ? Math.min(...counts) : null, partChars: notFree ? partText() : null };
-  if (!doc) result.loading = page.readyState === 'loading';
+  if (!doc) {
+    result.loading = page.readyState === 'loading';
+    // Same region the readiness check reads (send-core.js copyPage): article / [role=article] /
+    // [itemprop~=articleBody], else main. True when any element's whole visible text is a loading placeholder.
+    const region = page.querySelector('article, [role="article"], [itemprop~="articleBody"]') || page.querySelector('main');
+    let placeholder = false;
+    if (region) {
+      const match = text => {
+        const value = single(text);
+        return /^loading(?:\.\.\.|…)?$/i.test(value);
+      };
+      for (const element of region.querySelectorAll('*')) {
+        if (match(element.innerText ?? element.textContent)) { placeholder = true; break; }
+      }
+    }
+    result.placeholder = placeholder;
+  }
   return result;
 }

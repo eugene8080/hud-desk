@@ -16,6 +16,26 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC worker loading-placeholder (Cursor, task_ff6a7a76d5da, branch eugene8080/loading-placeholder): with
+bridge 1.0.189 and extension 1.0.7, a Chrome-fetched article (`wake=push`, claimed_to_page ~2 s, `paywall=present`)
+ended with a markdown block that was exactly `Loading...`. The same page on the phone shows an italic contributor
+credit in that place; the site's script fills it after the body, and the push wake copied before that ran (one
+known case). Extension 1.0.8: background jobs only hold the copy while the article region has an element whose
+whole visible text is a loading placeholder (`loading` / `loading...` / `loading…`), until it fills (`filled`),
+or 2.5 s of a complete unchanged tab (`quiet`), or 3 s before the capture budget (`budget`). Same hold state and
+`copyBy` clock as the paywall wait (the two run in parallel; they do not stack). Page body carries
+`placeholder` / `placeholderWaitMs`; the bridge logs them on the `engine=browser ready` line and accepts older
+extensions. Bridge: every path drops a markdown block that is only a loading placeholder (shared
+`isLoadingPlaceholder` in extension/lib/page-access.js); a paragraph that merely contains "loading" is kept.
+Toolbar / bookmark copy unchanged. Docs: docs/reader.md 'Fetch through the PC's Chrome'; TODOS.md item open for
+his live check. Bridge code changed (coordinator sets BRIDGE_VERSION at release). No release, no bridge restart,
+no Chrome profile or live-site requests. Checks on this branch: tsc clean; app build ok; focused tests
+(extension, reader-convert, reader-browser, reader-paywall) 77/78 (the one fail is
+`Reader links: private, local and tailnet addresses…`, remote-failed vs remote-refused under the session HTTPS
+proxy; same alone); full `npm test` 1120 tests, 1115 pass, 3 skipped, 2 fail (that convert test plus
+`remote pictures: private…` in images.test.mjs — same proxy cause, fails alone); headless smoke
+`scripts/check-send-share.mjs` 25/25 including the delayed-credit Loading... fixture.
+
 2026-12-05 UTC Chrome push wake confirmed live (bridge 1.0.189, extension 1.0.7 in both Chrome profiles): Eugene shared one Bloomberg link from
 Android, then three. Bridge log: all four `browser timing ... wake=push`, queued_to_claimed_ms 6-7, claimed_to_page_ms
 1303-3255; `engine=browser ready` 1439-3387 ms after the share; two profile tags (the three shared together were split

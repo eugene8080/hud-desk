@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { existsSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { createReader } from '../bridge/reader.mjs';
-import { articleFromHtml, decodeHtml, decodeText, htmlToMarkdown } from '../bridge/reader-markdown.mjs';
+import { articleFromHtml, decodeHtml, decodeText, htmlToMarkdown, isLoadingPlaceholder } from '../bridge/reader-markdown.mjs';
 import { linesToMarkdown, pdfToMarkdown } from '../bridge/reader-pdf.mjs';
 import { createEngines, claudeArgs, codexArgs, markerArgs } from '../bridge/reader-engines.mjs';
 import { fetchPublic } from '../bridge/remote-image.mjs';
@@ -44,6 +44,17 @@ test('Reader articles: Readability text as Markdown with headings, lists, quotes
   }
   // A table with merged cells is written one row per line instead.
   assert.equal(htmlToMarkdown('<table><tr><td colspan="2">Merged</td></tr><tr><td>a</td><td>b</td></tr></table>'), 'Merged\na · b\n');
+});
+
+test('Reader articles: a loading-placeholder block is dropped; a paragraph that only mentions loading is kept', () => {
+  assert.equal(isLoadingPlaceholder('Loading...'), true);
+  const withPlaceholder = ARTICLE_HTML.replace('</article>',
+    '<p><em>Loading...</em></p><p>Still loading the page after the storm.</p></article>');
+  const md = articleFromHtml(withPlaceholder, 'https://news.example.test/gardens').markdown;
+  assert.doesNotMatch(md, /^Loading\.\.\.$/m);
+  assert.doesNotMatch(md, /^\*Loading\.\.\.\*$/m);
+  assert.match(md, /Still loading the page after the storm/);
+  assert.match(md, /Along the synthetic north coast/);
 });
 
 test('Reader text decoding: charset from the header or a meta tag, byte-order marks, Windows-1252 fallback', () => {
