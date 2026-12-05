@@ -621,7 +621,7 @@ test('Choose file: shown when the bridge takes files; a picked file is uploaded 
   const input = c.document.getElementById('docs-file');
   assert.equal(input.getAttribute('type'), 'file');
   assert.match(input.getAttribute('accept'), /\.pdf.*\.txt.*\.md/);
-  assert.match(c.document.querySelector('[data-i18n="readerUploadNote"]').textContent, /PDF, text or Markdown/);
+  assert.match(c.document.querySelector('[data-i18n="readerUploadNote"]').textContent, /PDF, text, Markdown or EPUB/);
   let opened = 0;
   input.click = () => { opened++; };
   c.click(c.document.getElementById('docs-upload'));

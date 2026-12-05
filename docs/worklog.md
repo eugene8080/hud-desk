@@ -16,6 +16,23 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC worker reader-navigate (Codex, task task_4d5963d214d1): Eugene requested page and contents
+jumps, bookmarks, Find and remembered locations for longer PDFs and EPUBs. The bridge now saves
+digest-checked navigation sidecars, uses pdf.js outlines with physical page starts, accepts EPUB spine
+text with EPUB 3 nav or EPUB 2 NCX, and keeps bookmarks across restarts and copies them into new PDF
+versions. Marker uses explicit delimiters. Claude/Codex use physical page numbers when their delimiters
+match the source page count. The G2 menu offers Contents, links on the current page, numeric jumps,
+Bookmarks, Find and a one-step return. The status row shows source page or section and percentage as
+space permits. Added nine-language labels and synthetic bridge and controller coverage. The phone's
+Reader card opens documents on the glasses; there is no phone reading view. Folder browsing is separate.
+Checks: TypeScript and the app build passed. The focused run passed 452 with 1 skipped; the final
+voice and menu-width checks passed separately. Final `npm test` with no `HTTPS_PROXY` set ran 1,165
+tests (1,161 passed, 3 skipped, 1 failed). The Chrome preview re-share assertion passed in isolation
+with its file (11/11). The Windows restart pipe test failed in an earlier run and also passed in
+isolation with its file (11/11).
+Bridge changed. No live provider calls, user-library changes, release or bridge restart. The physical
+G2 check remains open in TODOS.md. See [Reader navigation](reader.md#navigate-on-the-glasses).
+
 2026-12-05 UTC beta 1.0.193: worker restart-session merged (e0d2c7a, ab935c9, ddcdff1; fad72e8, 02811d7, 570afd9, Cursor). Live:
 a piped `npm run bridge:restart` with sessions 1 'Down' and 3 'Active' returned exit 0 after 82 s, 'Started via: this
 session (...)', /healthz 200 after 1.5 s; tailnet bridgeVersion 1.0.192. The app part (glasses 'Cannot reach your PC' for

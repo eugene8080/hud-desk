@@ -88,6 +88,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-05 UTC from the newest worklog entries:
+- 2026-12-05 UTC worker reader-navigate (Codex): Reader contents, physical PDF pages, percentage jumps,
+  bookmarks, document Find, internal links and local EPUB conversion. Bridge changed. The phone still
+  opens documents on the glasses. Awaits Eugene's G2 check (TODOS.md); worker did not release or restart.
 - 2026-12-05 UTC worker restart-session (Cursor, merged, beta 1.0.193): `npm run bridge:restart` falls back to
   the current session when the task starts in another logon session (Windows PowerShell 5.1 safe; no handle
   inheritance); live 2026-12-05: piped restart exit 0 after 82 s, 'Started via: this session', health 1.5 s.

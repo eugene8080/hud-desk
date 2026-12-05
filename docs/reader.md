@@ -1,10 +1,10 @@
 # HUD Desk Reader: documents on the glasses (bridge side)
 
-Updated: 2026-12-04
+Updated: 2026-12-05
 
-The Reader puts articles, PDFs, text and Markdown files on the G2 glasses. The bridge on your PC
-fetches and converts every document to Markdown and keeps the library; the phone and the glasses
-only display it and save the reading position. Eugene asked for it on 2026-11-30 ("can we just build
+The Reader puts articles, PDFs, EPUBs, text and Markdown files on the G2 glasses. The bridge on your PC
+fetches and converts documents to Markdown and keeps the library and reading positions. The phone's
+Reader card opens documents on the glasses. Eugene asked for it on 2026-11-30 ("can we just build
 the reader now so it's done then submit to evenhub with the reader included?") and chose the intake
 routes, the formats and the PDF engines described here. The glasses and phone screens are a separate
 part of the app (`app/src`), built against the [Bridge API](#bridge-api) below.
@@ -14,7 +14,7 @@ part of the app (`app/src`), built against the [Bridge API](#bridge-api) below.
 1. **Phone page.** Paste a link or a text on HUD Desk's phone page. The app sends it to
    `POST /api/reader/add`. A link answers at once; the document shows as *converting* until the
    bridge has fetched it.
-2. **A folder on the PC.** Put `.pdf`, `.txt`, `.md` or `.markdown` files into the Reader folder, at
+2. **A folder on the PC.** Put `.pdf`, `.epub`, `.txt`, `.md` or `.markdown` files into the Reader folder, at
    the top or in subfolders. The bridge picks them up within seconds.
    - Default folder: your **Documents** folder + `HUD Desk Reader`, created if it is missing.
      On Windows this is the Documents *known folder* from the registry
@@ -56,10 +56,24 @@ part of the app (`app/src`), built against the [Bridge API](#bridge-api) below.
 | Web page, paywalled or gone | `article` | `archive` | Wayback Machine snapshot of the page |
 | PDF (folder, link, Chat, Email, upload) | `pdf` | as the *PDF conversion* setting says | default: Marker when set up and working, else the PDF's text layer |
 | PDF, on request | `pdf` | `claude`, `codex`, `marker`, `text` | `POST /api/reader/convert`, per document (also a PDF waiting for a choice) |
+| EPUB (folder, link, upload) | `epub` | `plain` | EPUB spine XHTML converted locally, in book order |
 | `.txt` / `.md` / `.markdown`, a text link | `text` / `markdown` | `plain` | stored as is (line ends made `\n`) |
 | Pasted text | `text` | `plain` | stored as is |
 
-EPUB is not supported yet.
+### EPUB
+
+The bridge reads `META-INF/container.xml`, opens the package (OPF), and converts its spine
+documents in order using the same HTML-to-Markdown cleaner as articles. It keeps chapter headings
+and resolves contents from the EPUB 3 navigation document or EPUB 2 NCX. When neither provides
+usable entries, Markdown headings or spine titles supply the contents. The bridge resolves links
+within the book, including fragment targets. EPUBs protected by DRM are refused. Obfuscated embedded
+fonts are allowed because the Reader uses its own fonts.
+
+EPUB needs only stored and deflated ZIP members. The bridge reads the ZIP central directory with
+Node buffers and uses Node's built-in zlib to inflate the needed entries with per-entry output
+bounds. It uses the existing linkedom dependency for XML and XHTML. No archive paths are written to
+disk and no external XHTML resources are loaded. The bridge refuses traversal, absolute and duplicate
+member paths, multi-disk archives and ZIP64 archives.
 
 ### Web pages
 
@@ -836,7 +850,9 @@ Codex has no proxy in `~/.codex/config.toml`. So the bridge now sets the proxy i
 - **Scanned PDF:** fewer than 10 characters in all, or under 8 characters a page on average, fails
   with *scanned PDF: no text layer* (unless Marker is set up, because Marker reads scans).
 - **Marker** (local, `marker_single <pdf> --output_dir <dir> --output_format markdown
-  --disable_image_extraction --disable_tqdm`, no `--use_llm`): 10-minute limit. Measured 2026-11-30
+  --disable_image_extraction --disable_tqdm --paginate_output`, no `--use_llm`): 10-minute limit.
+  Marker emits zero-based delimiter lines, which the bridge removes while recording physical page starts.
+  [Marker pagination](https://github.com/datalab-to/marker#common-options). Measured 2026-11-30
   on the bridge PC with Eugene's Marker 1.10.2 (`<marker venv>`) on a synthetic 2-page PDF:
   `--help` check 8.4 s; conversion 29.8 s, again 26.7 s (most of it is loading the models, once
   per document).
@@ -874,21 +890,54 @@ Codex has no proxy in `~/.codex/config.toml`. So the bridge now sets the proxy i
 - A conversion that fails leaves the earlier text in place: the document stays *ready* and `error`
   gives the reason. A first conversion that fails marks the document *failed*.
 
+The PDF outline and internal annotations resolve to physical pages through pdf.js. PDF text-layer
+conversion knows exactly where each page starts. Marker, Claude and Codex provide page delimiters
+in the transcription. The bridge uses those starts when the delimiters are consecutive and their
+count agrees with the PDF. When page boundaries are unavailable, including older transcriptions
+without a sidecar, the Reader uses Markdown headings and offers percentage jumps.
+
+## Navigate on the glasses
+
+- Open the Reader's long-press menu, or press Ctrl+, on a Bluetooth keyboard. **Contents** shows
+  indented entries and marks the current section. Select a row to jump. **Links on this page** in
+  Contents lists links within the document, with a page or percentage when the source has no label.
+  Links are selected from the list. PDF link annotations are grouped by physical page.
+- **Go to page** uses one-based physical PDF pages. **Go to %** accepts 0–100 in other documents.
+  Tap digits in the numbered list, then select the Go row to submit. **Speak number** uses the local
+  voice input when it is available. The reading status row shows source page or section and progress
+  as space permits.
+- **Bookmarks** adds the current place with a short label from the text, opens saved bookmarks, and
+  offers deletion. Bookmarks and each document's last position survive bridge restarts. A new PDF
+  version inherits bookmarks from its source version. The bridge tries the saved text at each bookmark
+  in the new transcription, and uses proportional offsets when the text changed. Each version can
+  then edit its own bookmarks. An in-place re-conversion uses the same remapping.
+- **Find** uses the existing local voice input or Ctrl+F and a Bluetooth keyboard. Search is case and
+  accent insensitive. The result list shows snippets with a page or section when available. Select a
+  result to jump. Use **Next result** or **Previous result** in the menu, or F3 and Shift+F3. The bridge
+  caps the list at 100 results. Multiword queries match nearby words in a bounded span of text.
+- **Back to where I was** returns one jump. Reading positions use offsets in the stored text, which
+  lets the glasses reopen at the same place after a font change.
+
+The phone's Reader card lists, uploads and opens documents on the glasses. Navigation controls are
+on the glasses.
+
 ## Library
 
 - `.local/reader/` in the bridge folder (git-ignored): `index.json` (one record per document:
   the list fields plus the link, or the folder file's original root, relative path, size and time),
-  `docs/<id>.md` (the text), `files/<id>.pdf` (stored PDFs: from a link, Chat, Email or an upload;
+  `docs/<id>.md` (the text), `docs/<id>.json` (the versioned structure with a digest of that text),
+  `files/<id>.pdf` (stored PDFs: from a link, Chat, Email or an upload;
   versions share one through `pdfId`), `settings.json` (PDF conversion and the folder override). Ids
   are 16 random hex
   characters; no path is built from user input. The index is written atomically (temporary file,
-  then rename).
+  then rename). A missing or mismatched sidecar falls back to Markdown headings. Bookmarks are part
+  of the index and the bridge acknowledges edits after saving them.
 - It survives bridge restarts with every reading position. A conversion cut off by a restart: a
   document with earlier text stays *ready* with *conversion interrupted*; a link is fetched again;
   a folder file is read again by the next scan.
 - An unreadable `index.json` is kept as `index.json.bad-<time>` and the Reader starts empty.
 - **Delete** (2026-11-30, replaces Remove in the app) takes the document out of the library: its
-  record, its text and its stored PDF. A folder document's file goes to the Recycle Bin first (see
+  record, its text and sidecar, and its stored PDF. A folder document's file goes to the Recycle Bin first (see
   *Delete and open from the phone*). Adding a deleted link again makes a new document.
 - **Remove** (before Delete; kept for an older app) hides the document and deletes the library's
   copy of its text; it never touches a file in the folder.
@@ -912,17 +961,20 @@ What leaves the PC, and when:
 | Marker, text layer, pasted text, folder files | nowhere: they stay on the PC | always |
 
 Bridge logs carry document ids, kinds, engines, times, HTTP status codes and short reasons; never a
-title, text, link or file path. One exception (2026-11-30): a page sent from the browser logs its
+title, text, bookmark label, Find query, link or file path. One exception (2026-11-30): a page sent from the browser logs its
 host (and its original's host for a snapshot), never the path's query or any text. Library warnings from pdf.js and the CLIs' own output are not logged.
 
 ## Limits
 
 - Files 50 MB (a larger folder file shows as failed, *file over 50 MB*); pasted text 2 MB; web pages
   10 MB of HTML.
+- EPUB archives may contain up to 10,000 entries and declare up to 100 MiB inflated in total,
+  with 16 MiB per entry and 16 Mi UTF-16 units of converted chapter text. Navigation metadata keeps
+  up to 4,000 contents entries and 8,000 internal links. A document can have 100 bookmarks.
 - Timeouts: link fetch 120 s, article extraction 60 s, text layer 5 min, Marker 10 min, Claude and
   Codex 15 min.
 - The list pages 8 documents, newest added first.
-- No pictures in documents; link addresses are dropped.
+- Pictures and external links are omitted from the reading layout.
 
 ## Sharing: a document, the glasses picture, the mail signature (2026-12-01)
 
@@ -1088,7 +1140,7 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
   Codex runs go through (never credentials).
 - `GET /api/reader/list?page=N` (N from 0) -> `{ ok: true, items: ReaderItem[], hasMore, total, unread }`,
   8 items a page, newest added first.
-  `ReaderItem = { id, title, kind: 'article'|'pdf'|'text'|'markdown', source: 'link'|'text'|'folder'|'chat'|'mail'|'upload',
+  `ReaderItem = { id, title, kind: 'article'|'pdf'|'text'|'markdown'|'epub', source: 'link'|'text'|'folder'|'chat'|'mail'|'upload',
   addedAt (ms), status: 'ready'|'converting'|'failed'|'waiting', engine: 'readability'|'archive'|'browser'|'text'|'marker'|'claude'|'codex'|'plain'|null,
   opened, position, length, error?, convertingWith?, versions?, partial? }`. `position` and `length` count characters of the Markdown text
   (JavaScript string length). `waiting` (2026-11-30): a PDF not converted until the user picks an
@@ -1097,10 +1149,23 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
   while Marker may still fall back to the text layer). `versions` (2026-11-30): how many documents
   share this one's source, itself included, when more than one. `partial: true` (2026-12-04): a failed link
   that kept the start of its article (a paywall teaser; "Paywalled links").
-- `GET /api/reader/doc?id=ID` -> `{ ok: true, id, title, text, engine, position, kind }`; 404 for an
+- `GET /api/reader/doc?id=ID` -> `{ ok: true, id, title, text, engine, position, kind, structure? }`; 404 for an
   unknown id; 409 `{ ok: false, error: 'converting' }` while converting. A failed document answers
   with whatever text it has (a paywall teaser, or `''`); a waiting one with `''` (an older app shows an
-  empty document).
+  empty document). If it has text, `structure` includes `pages: number[]` (zero-based UTF-16 start
+  offsets for each physical page in order, or `[]`), `contents: { title, level, offset }[]` (level starts
+  at one) and `links: { title?, offset, target }[]` (source and destination offsets). An older bridge
+  does not include `structure`.
+- `GET /api/reader/find?id=ID&q=WORDS&page=0&size=8` -> `{ ok: true, items: [{ offset, snippet, page?, section? }], hasMore, total, totalExact? }`.
+  Search takes 1–100 UTF-16 units, returns up to 40 results per response and caps the retained matches
+  at 100. `page` on a result is its one-based physical PDF page. A document uses `section` when no
+  physical starts exist and a nearby heading is available. 400 for invalid input, 404 for an unknown
+  document and 409 while it is converting.
+- `GET /api/reader/bookmarks?id=ID` -> `{ ok: true, items: [{ id, offset, label }] }`.
+  `POST /api/reader/bookmarks` takes `{ id, action: 'add', offset }` or `{ id, action: 'delete', bookmark }`.
+  Both return the updated list. An add at a saved offset or a delete of an absent bookmark is
+  idempotent. 400 for an invalid action, offset or more than 100 bookmarks, 404 for an unknown
+  document, 409 when the document has no readable text or is converting, 500 if the save fails.
 - `POST /api/reader/add` `{ url }` or `{ text, title? }` -> `{ ok: true, id }` at once; 400 for a
   non-https URL, an empty text or text over 2 MB. The same link again returns the same id.
 - `POST /api/reader/position` `{ id, position }` -> `{ ok: true }`; sets `opened`; clamped to the length.
@@ -1112,7 +1177,7 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
 - `GET /api/reader/settings` returns `{ ok: true, pdfEngine, options, cloudProxy, folder, accepted }`.
   `folder` contains `path` (null when disabled), `exists`, `watching`, `fileCount`, `source`
   (`config`, `phone` or `default`) and `suggestions` (absolute paths). `accepted` contains
-  `.pdf`, `.txt`, `.md` and `.markdown`.
+  `.pdf`, `.txt`, `.md`, `.markdown` and `.epub`.
 - `POST /api/reader/settings` with `{ folder, create? }` validates the path, saves it in
   `.local/reader/settings.json` and switches the watcher. If validation fails, HTTP 400 carries
   `error` and `folderIssue` for the inline phone message. The file count updates as the scan runs.
@@ -1153,7 +1218,7 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
 - `GET /api/reader/item?id=ID` -> `{ ok: true, item: ReaderItem }`; 404 for an unknown id (2026-11-30).
 - `POST /api/reader/upload?name=<file name>`, body: the file's bytes (`application/octet-stream`, up to
   50 MB) -> `{ ok: true, id, status, title, existing? }` (2026-11-30). PDF (by its bytes), `.txt`,
-  `.md`, `.markdown`; 400 `PDF, text or Markdown files only`, `not a PDF`, `empty file`; 413
+  `.md`, `.markdown`, `.epub`; 400 for unsupported formats, a bad or DRM-protected EPUB, `not a PDF`, `empty file`; 413
   `file over 50 MB`; 415 for another content type. The same bytes again: the existing document
   (`existing: true`).
 - `POST /api/chat/pdf` `{ chatId, messageId, file }` and `POST /api/mail/pdf`

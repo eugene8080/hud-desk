@@ -8,6 +8,11 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
+- [ ] **Reader: contents, pages, bookmarks, find, EPUB (2026-12-05).** Check on the G2 with a PDF and an
+  EPUB. Open Contents, follow a chapter and a link, jump by page or percentage, use Back to where I was,
+  save and delete a bookmark, run Find and return to the saved location after reopening. Include native and
+  a small font, and voice input if enabled. [Reader navigation](docs/reader.md#navigate-on-the-glasses)
+
 - [x] **Bridge restart with two logon sessions (2026-12-05).** Problem: `npm run bridge:restart` for
   bridge 1.0.191 stopped the bridge and started the **HUD Desk Bridge** task (LastTaskResult 0), but with
   two logon sessions (one `Down`, one Active remote) the Interactive launch went to the Down session;

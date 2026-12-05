@@ -8,6 +8,7 @@
 // blocks the bridge's answers to the glasses.
 import { createRequire } from 'node:module';
 import { dirname } from 'node:path';
+import { MAX_CONTENTS, MAX_LINKS } from './reader-structure.mjs';
 
 const require = createRequire(import.meta.url);
 // pdf.js reads its CMaps (needed for Chinese, Japanese and Korean text in CID fonts) and the 14
@@ -88,7 +89,7 @@ function joinLines(previous, next) {
 
 // Lines of every page to Markdown blocks: paragraphs from the vertical gaps, headings from a font
 // clearly larger than the body text, list items from bullet or number markers.
-export function linesToMarkdown(pages) {
+export function linesToMarkdown(pages, pageStarts = []) {
   const all = pages.flat();
   // Body size: the font size that carries the most characters.
   const weight = new Map();
@@ -106,8 +107,10 @@ export function linesToMarkdown(pages) {
   }
   // The usual line spacing: a low percentile, so that paragraph gaps do not pull it up.
   const leading = percentile(gaps, 0.3) || body * 1.2;
-  const blocks = [];
+  const pageBlocks = [];
   for (const lines of pages) {
+    const blocks = [];
+    pageBlocks.push(blocks);
     let block = null;
     lines.forEach((line, index) => {
       // Page numbers and 'Page 3 of 9' at the top or bottom of a page are dropped.
@@ -132,11 +135,15 @@ export function linesToMarkdown(pages) {
     });
   }
   let markdown = '';
-  blocks.forEach((block, index) => {
-    const text = block.heading ? `${'#'.repeat(block.heading)} ${block.text}` : block.text;
-    const separator = index === 0 ? '' : block.item && blocks[index - 1].item ? '\n' : '\n\n';
-    markdown += separator + text;
-  });
+  for (const blocks of pageBlocks) {
+    if (markdown && blocks.length) markdown += '\n\n';
+    pageStarts.push(markdown.length);
+    blocks.forEach((block, index) => {
+      const text = block.heading ? `${'#'.repeat(block.heading)} ${block.text}` : block.text;
+      const separator = index === 0 ? '' : block.item && blocks[index - 1].item ? '\n' : '\n\n';
+      markdown += separator + text;
+    });
+  }
   return markdown ? `${markdown}\n` : '';
 }
 
@@ -146,6 +153,44 @@ function usableTitle(value) {
   return title;
 }
 
+async function pdfNavigation(doc, starts, annotations) {
+  const contents = [], links = [], resolved = new Map();
+  const resolve = async dest => {
+    if (typeof dest === 'string') {
+      if (!resolved.has(dest)) resolved.set(dest, doc.getDestination(dest).then(resolve, () => undefined));
+      return resolved.get(dest);
+    }
+    if (!Array.isArray(dest)) return undefined;
+    const ref = dest[0];
+    const index = Number.isInteger(ref) ? ref : ref && await doc.getPageIndex(ref).catch(() => undefined);
+    return starts[index];
+  };
+  const roots = await doc.getOutline().catch(() => null);
+  const stack = (roots ?? []).slice(0, MAX_CONTENTS).reverse().map(node => ({ node, level: 1 }));
+  for (let seen = 0; stack.length && seen < MAX_CONTENTS; seen++) {
+    const { node, level } = stack.pop();
+    const offset = await resolve(node.dest);
+    const title = String(node.title ?? '').replace(/\s+/gu, ' ').trim().slice(0, 200);
+    if (offset !== undefined && title) contents.push({ title, level, offset });
+    for (const item of (node.items ?? []).slice(0, MAX_CONTENTS - stack.length).reverse()) stack.push({ node: item, level: level + 1 });
+  }
+  for (const { number, dest, title } of annotations) {
+    const target = await resolve(dest);
+    if (target !== undefined) links.push({ offset: starts[number - 1], target, ...(title && { title }) });
+  }
+  return { pages: starts, contents, links };
+}
+
+async function pageLinks(page, number, annotations) {
+  if (annotations.length >= MAX_LINKS) return;
+  const links = await page.getAnnotations().catch(() => []);
+  for (const link of links) {
+    if (link.subtype !== 'Link' || !link.dest) continue;
+    annotations.push({ number, dest: link.dest, title: String(link.contentsObj?.str ?? '').trim().slice(0, 200) });
+    if (annotations.length >= MAX_LINKS) break;
+  }
+}
+
 // The text layer as Markdown. Throws PdfError('scanned PDF: no text layer') when the pages carry
 // (almost) no text: a scan, or a PDF of pictures.
 export async function pdfToMarkdown(bytes) {
@@ -153,6 +198,7 @@ export async function pdfToMarkdown(bytes) {
   try {
     const meta = await doc.getMetadata().catch(() => null);
     const pages = [];
+    const annotations = [];
     let characters = 0;
     for (let number = 1; number <= doc.numPages; number++) {
       const page = await doc.getPage(number);
@@ -160,17 +206,34 @@ export async function pdfToMarkdown(bytes) {
       const lines = pageLines(content.items);
       for (const line of lines) characters += line.text.replace(/\s/g, '').length;
       pages.push(lines);
+      await pageLinks(page, number, annotations);
       page.cleanup();
     }
     // A scan has no text, or only a stamp or page numbers on some pages: under 8 characters a page
     // on average. A sparse real PDF (a title slide) still has more than that on most pages.
     if (characters < 10 || characters / doc.numPages < 8) throw new PdfError('scanned PDF: no text layer');
-    const markdown = linesToMarkdown(pages);
+    const starts = [];
+    const markdown = linesToMarkdown(pages, starts);
     const heading = /^#{1,2} (.+)$/m.exec(markdown)?.[1];
-    return { markdown, title: usableTitle(meta?.info?.Title) || usableTitle(heading) || '', pages: doc.numPages };
+    return { markdown, title: usableTitle(meta?.info?.Title) || usableTitle(heading) || '', pages: doc.numPages,
+      structure: await pdfNavigation(doc, starts, annotations) };
   } finally {
     await task.destroy().catch(() => {});
   }
+}
+
+export async function pdfStructure(bytes, starts) {
+  const { task, doc } = await openPdf(bytes);
+  try {
+    if (starts.length !== doc.numPages) return null;
+    const annotations = [];
+    for (let number = 1; number <= doc.numPages && annotations.length < MAX_LINKS; number++) {
+      const page = await doc.getPage(number);
+      await pageLinks(page, number, annotations);
+      page.cleanup();
+    }
+    return await pdfNavigation(doc, starts, annotations);
+  } finally { await task.destroy().catch(() => {}); }
 }
 
 export async function pdfPageCount(bytes) {

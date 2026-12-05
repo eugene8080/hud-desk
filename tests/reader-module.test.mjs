@@ -15,6 +15,7 @@ const load = (name, context = {}) => { const exports = {}; vm.runInNewContext(tr
 
 const { exports: i18n } = loadI18n();
 const text = load('text.ts', { TextEncoder });
+const navigate = load('reader-navigate.ts', { require: () => text });
 const canvasDocument = { createElement: () => ({ getContext: () => ({ font: '', measureText: value => ({ width: value.length * 10 }) }) }) };
 const list = load('session-list.ts', { __APP_VERSION__: '1.0.119', TextEncoder, document: canvasDocument,
   require: name => name === './i18n' ? i18n : text });
@@ -32,6 +33,32 @@ function readerModule(api = {}, timers = new Map()) {
     require: name => ({ './i18n': i18n, './api': { api: { reader: api } }, './chat': chat, './session-list': list })[name] });
 }
 const reader = readerModule();
+
+test('Reader navigation converts physical pages and percentages to bounded offsets', () => {
+  const starts = [0, 127, 413];
+  assert.equal(navigate.goToOffset('１２', 700, starts), null);
+  assert.equal(navigate.goToOffset('Page 2.', 700, starts), 127);
+  assert.equal(navigate.goToOffset('three', 700, starts), 413);
+  assert.equal(navigate.goToOffset('0', 700, starts), null);
+  assert.equal(navigate.goToOffset('4', 700, starts), null);
+  assert.equal(navigate.goToOffset('1.5', 700, starts), null);
+  assert.equal(navigate.goToOffset('100%', 700, []), 700);
+  assert.equal(navigate.goToOffset('35 percent', 700, []), 245);
+  assert.equal(navigate.goToOffset('101', 700, []), null);
+  assert.equal(navigate.sourcePage(starts, 412), 2);
+  assert.equal(navigate.sourcePage(starts, 413), 3);
+});
+
+test('Reader navigation stores a single raw return offset, including zero', () => {
+  const nav = new navigate.ReaderNavigation();
+  assert.equal(nav.jump(0, 45), 45);
+  assert.equal(nav.returnTo(), 0);
+  assert.equal(nav.returnTo(), undefined);
+  nav.jump(10, 35);
+  nav.jump(35, 90);
+  nav.jump(90, 90);
+  assert.equal(nav.returnTo(), 35);
+});
 
 const item = (extra = {}) => ({ id: 'doc', title: 'Field journal', kind: 'pdf', source: 'folder', addedAt: Date.parse('2026-11-30T01:05:00Z'),
   status: 'ready', engine: 'text', opened: false, position: 0, length: 100, ...extra });

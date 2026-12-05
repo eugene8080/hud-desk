@@ -102,7 +102,7 @@ test('authenticated folder change persists, closes the old watcher and keeps leg
   const options = { dir, engines: noEngines, folderContext, watch, trash, log: line => logs.push(line) };
   const { get, post, call, reader } = await serve(t, { readerConfig: config, readerOptions: options, start: true });
   const before = await get(settingsUrl);
-  assert.deepEqual(before.data.accepted, ['.pdf', '.txt', '.md', '.markdown']);
+  assert.deepEqual(before.data.accepted, ['.pdf', '.txt', '.md', '.markdown', '.epub']);
   assert.equal(before.data.folder.path, a);
   assert.equal(before.data.folder.source, 'config');
   assert.equal(before.data.folder.fileCount, 1);

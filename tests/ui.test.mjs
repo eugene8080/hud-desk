@@ -16,6 +16,8 @@ import * as textMatch from '../app/src/text-match.mjs';
 const { exports: i18nExports, sandbox: i18nSandbox } = loadI18n();
 const textExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/text.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: textExports, TextEncoder });
+const readerNavigateExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/reader-navigate.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: readerNavigateExports, require: () => textExports });
 const bridgeVersionExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/bridge-version.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: bridgeVersionExports });
 const readerPageText = (...args) => textExports.readerPages(...args).map(page => page.text);
@@ -251,6 +253,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './mail': mailModule(api),
     './chat': chatModule(api, options.chatSandbox),
     './reader-module': readerModule(api, { setTimeout: (fn, delay) => { timeouts.set(++timerId, { fn, delay }); return timerId; }, clearTimeout: id => timeouts.delete(id) }),
+    './reader-navigate': readerNavigateExports,
     './filters': filterExports,
     './sort': sortExports,
     './compose': composeExports,
@@ -1660,6 +1663,94 @@ test('Reader: page turns save the place once after a pause; leaving saves a pend
 
 // 2026-11-30: one 'Convert…' row (the per-engine rows with '(local)' and '(cloud)' were too wide for the
 // glasses menu: 'Convert with Claude (cloud)' 234 px of 210); it opens the choice page.
+test('Reader navigation opens contents, goes to a physical page, returns, bookmarks and runs Find', async () => {
+  const docs = readerFixture();
+  const id = 'doc-handbook';
+  const text = docs.texts[id];
+  const second = text.indexOf('## Section 22\n');
+  const third = text.indexOf('## Section 45\n');
+  const structure = { pages: [0, second, third], contents: [
+    { title: 'Trail handbook', level: 1, offset: 0 }, { title: 'Lower trail', level: 2, offset: second },
+    { title: 'Upper trail', level: 2, offset: third },
+  ], links: [{ offset: second, title: 'Upper trail link', target: third }] };
+  let bookmarks = [];
+  const read = docs.reader.doc;
+  docs.reader.doc = async key => ({ ...await read(key), ...(key === id && { structure }) });
+  docs.reader.bookmarks = async () => ({ items: bookmarks });
+  docs.reader.changeBookmark = async (book, change) => {
+    assert.equal(book, id);
+    assert.equal(change.action, 'add');
+    bookmarks = [{ id: 'bookmark-1', label: 'Section 45', offset: change.offset }];
+    return { items: bookmarks };
+  };
+  docs.reader.find = async (book, query) => {
+    assert.equal(book, id);
+    assert.equal(query, 'trail');
+    return { items: [{ offset: second, page: 2, snippet: 'Lower trail' }, { offset: third, page: 3, snippet: 'Upper trail' }], hasMore: false };
+  };
+  const h = await readerHarness(docs);
+  await h.pickRow(2);
+  const original = container(h, 'body').content;
+  await h.menu(1180);
+  assert.match(container(h, 'body').content, /✓ Lower trail/);
+  await h.pickRow(0);
+  assert.match(container(h, 'body').content, /Upper trail link/);
+  await h.pickRow(0);
+  assert.match(container(h, 'hint').content, /3\/3.*%/);
+  await h.menu(1184);
+  assert.equal(container(h, 'body').content, original);
+  await h.menu(1181);
+  await h.pickRow(4); // Select the digit 3, then submit it.
+  await h.pickRow(0);
+  assert.match(container(h, 'hint').content, /3\/3.*%/);
+  await h.menu(1182);
+  await h.pickRow(0);
+  assert.equal(bookmarks[0].offset, third);
+  assert.match(container(h, 'body').content, /Section 45/);
+  await h.pickRow(1);
+  await h.key('f', { ctrlKey: true });
+  await type(h, 'trail');
+  await h.key('Enter');
+  assert.match(container(h, 'body').content, /Page 2 · Lower trail/);
+  await h.pickRow(0);
+  assert.match(container(h, 'hint').content, /2\/3.*%/);
+  await h.key('F3');
+  assert.match(container(h, 'hint').content, /3\/3.*%/);
+  const menu = h.pages.at(-1).menuObject.menuItems;
+  assert.ok(menu.length <= 10 && menu.every(item => Buffer.byteLength(item.itemName) <= 32));
+  await h.debounce();
+  assert.deepEqual(docs.calls.position.at(-1), [id, third]);
+});
+
+test('Reader voice input keeps its tap-to-finish control when a caption arrives', async () => {
+  const docs = readerFixture();
+  const text = docs.texts['doc-handbook'], second = text.indexOf('## Section 45\n');
+  const read = docs.reader.doc;
+  docs.reader.doc = async id => ({ ...await read(id), structure: { pages: [0, second], contents: [], links: [] } });
+  docs.reader.find = async (id, query) => {
+    assert.equal(id, 'doc-handbook');
+    assert.equal(query, 'upper trail');
+    return { items: [{ offset: second, page: 2, snippet: 'Upper trail' }], hasMore: false };
+  };
+  const h = await readerHarness(docs, { options: { capabilities: { voice: true, modules: ['coding', 'reader'] } } });
+  await h.pickRow(2);
+  await h.menu(1181);
+  await h.pickRow(1);
+  h.api.transcribe = async () => ({ text: 'two' });
+  h.audio();
+  const timer = [...h.intervalDelays].find(([, delay]) => delay === 1500)?.[0];
+  assert.ok(timer);
+  h.timers.get(timer)(); await h.flush();
+  assert.equal(voiceBody(h), 'two');
+  await h.tap();
+  assert.match(container(h, 'hint').content, /2\/2/);
+  await h.menu(1183);
+  await h.pickRow(0);
+  h.api.transcribe = async () => ({ text: 'upper trail' });
+  h.audio(); await h.tap();
+  assert.match(container(h, 'body').content, /Page 2 · Upper trail/);
+});
+
 test('Reader menu: Font, Background, Extra dimming, then Convert… for a PDF with another engine offered, then Delete', async () => {
   const labels = h => Array.from(h.pages.at(-1).menuObject.menuItems, item => item.itemName);
   const ids = h => Array.from(h.pages.at(-1).menuObject.menuItems, item => item.itemID);
@@ -2442,7 +2533,7 @@ test('Phone upload: a file goes to the bridge as bytes with its name; wrong type
   const result = await h.phone().uploadToReader(file('Ferry timetable.pdf', 9, '%PDF-1.4 '));
   assert.equal(result.id, 'doc-upload');
   assert.deepEqual(docs.calls.upload, [['Ferry timetable.pdf', 9]]);
-  await assert.rejects(h.phone().uploadToReader(file('photo.jpg', 10)), /Only PDF, text and Markdown files can be added\./);
+  await assert.rejects(h.phone().uploadToReader(file('photo.jpg', 10)), /Only PDF, text, Markdown and EPUB files can be added\./);
   await assert.rejects(h.phone().uploadToReader(file('huge.pdf', 50 * 1024 * 1024 + 1)), /Files over 50 MB cannot be added\./);
   assert.equal(docs.calls.upload.length, 1, 'nothing sent for a refused file');
   assert.equal((await readerHarness(readerFixture())).phone().readerFilesOffered(), false, 'an older bridge: no upload');
