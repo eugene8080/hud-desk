@@ -14,7 +14,7 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   Chrome when a profile is eligible (`retry=refetch`); a listed site's preview saved while Chrome was away is marked
   and asked of Chrome when a profile next checks in (24 h window, 10 per pass, once per return, `retry=returned`);
   sharing a preview again keeps its text until the new fetch ends (docs/reader.md 'When the PC's Chrome is closed,
-  and Fetch again'). Bridge changed: BRIDGE_VERSION at release, then a bridge restart. Open until Eugene's live
+  and Fetch again'). Merged 2026-12-05, beta 1.0.191 (bridge 1.0.191, restarted). Open until Eugene's live
   check: close Chrome on the PC for more than 3 minutes, share a subscriber article of a listed site from the phone
   (expect '[Web|Paywall]', the phone row '... · fetched again when the PC's Chrome is open', and the log line
   `chrome retry id=<id> marked`); open Chrome and expect `chrome returned (wake): 1 retries queued` and

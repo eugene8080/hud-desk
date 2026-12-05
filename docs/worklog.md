@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC beta 1.0.191: worker chrome-retry merged (e93663c; c605326, Claude). Review: CHROME_CAN_FIX limits automatic retries to
+a paywall preview and 'site refused' / 'fetch failed' with no archive copy, on listed sites, saved while no profile had
+checked in (or a Chrome job nobody claimed); a return is a check-in after more than the 180 s freshness (poll or wake
+socket); passes run one at a time, 10 records, each once per return, newest mark first, 24 h window, Chrome job only
+(no bridge refetch), a Chrome teaser drops the mark (no loop); a full page keeps the reading place by character; the
+mark persists in index.json; Fetch again and a re-shared preview go through Chrome when eligible. The phone row shows a
+note in nine languages. Not done (worker): short links are matched to the Chrome list by their own host; the glasses list
+shows no note. Bridge changed: BRIDGE_VERSION and LATEST_BRIDGE_VERSION 1.0.191. Checks on merged main: tsc clean, npm
+test 1132 (1130 pass, 2 skipped, 0 fail), app build ok. Worker ai-large-source (Codex) runs in parallel.
+
 2026-12-05 UTC worker chrome-retry (Claude Opus 5.5, task_c75b091968b6, branch eugene8080/chrome-retry): previews
 completed when the PC's Chrome returns, and Fetch again through Chrome. Facts (bridge 1.0.190, extension 1.0.8): a
 shared link goes to Chrome only when a profile checked in within 180 s, fewer than 20 jobs wait and its site is listed;
