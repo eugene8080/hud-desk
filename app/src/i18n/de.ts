@@ -420,6 +420,7 @@ export const de: Record<Key, string> = {
   readerFailedShort: 'Fehler',
   readerPaywallShort: 'Paywall',
   readerPartial: 'Nur der Anfang (Paywall)',
+  readerChromeLater: 'wird neu geladen, sobald Chrome auf dem PC offen ist',
   readerEmpty: 'Noch keine Dokumente',
   readerUnavailable: 'Lesen nicht verfügbar',
   readerUntitled: 'Ohne Titel',

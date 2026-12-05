@@ -154,7 +154,8 @@ Eugene's two New York Times gift links failed with *site refused the fetch, no a
 actions per link document, from the document's long-press menu on the glasses and its row on the
 phone page (the app part):
 
-- **Fetch again** (`POST /api/reader/refetch`): the same steps as adding the link (the site, then
+- **Fetch again** (`POST /api/reader/refetch`): the same steps as adding the link (since 2026-12-05,
+  through the PC's Chrome first for a site on its list: 'When the PC's Chrome is closed' below; the site, then
   an existing Wayback snapshot). A ready document keeps its text if this fails (it stays ready; the
   new reason is in `error`); a new text replaces the old one and the reading place moves in
   proportion to the new length.
@@ -442,7 +443,8 @@ ways in, with the bookmark's add-only key (`bridge/share-app.mjs`, `bridge/share
    The bridge sends a WebSocket notice as soon as it queues a job. Chrome polls for work immediately and
    polls again after each capture, including failures, for up to 20 jobs per pass. The 30-second Chrome
    alarm still polls and reopens the socket if the connection drops. Chrome can delay alarms, including
-   when the PC sleeps. The bridge queues a job only if it received a profile poll in the past three minutes.
+   when the PC sleeps. The bridge queues a job only if a profile checked in during the past three minutes: a poll,
+   or (since 2026-12-05) an authenticated wake socket, after which the extension polls at once.
    Each job expires after 90 seconds, with one active claim and one attempt per profile, up to eight profiles.
    [Chrome alarms](https://developer.chrome.com/docs/extensions/reference/api/alarms)
 
@@ -535,6 +537,66 @@ uses the original link's Reader record for the result. These routes expose no st
 Each completed or expired job writes a URL-free `browser timing` line with milliseconds from queue to claim
 and from claim to page submission for the latest attempt. A missing stage is `-`. The optional claim field
 `wake` records `push` or `alarm`. Claims that omit it log `unknown`.
+
+##### When the PC's Chrome is closed, and Fetch again (2026-12-05)
+
+Eugene, 2026-12-05: share from the phone while the PC's Chrome is closed, and get the full text once he opens it; and
+Fetch again through his Chrome when it runs. (`markForChrome`, `chromeReturned`, `chromeRetryPass`,
+`retryThroughChrome` and the refetch route in `bridge/reader.mjs`; `checkIn` in `bridge/reader-browser.mjs`; tests in
+`tests/reader-chrome-retry.test.mjs`.)
+
+- **Chrome closed.** Chrome exits with its last window, so no profile polls. Three minutes after the last check-in the
+  bridge fetches a shared link itself: for a paywalled site the teaser, then an archive copy, else a partial
+  *[Web|Paywall]* document. The same happens when Chrome closed less than three minutes before the share: the job
+  expires after 90 seconds with no claim, and the bridge fetches the link.
+- **The mark.** When such a bridge fetch of a link on the Chrome list ends as a paywall preview, or fails with *site
+  refused the fetch, no archive copy* or *fetch failed, no archive copy*, the record gets `chromeRetry`: the time, kept
+  in `index.json`, so it survives a bridge restart. A 404, a refused address and a site off the list get no mark. A
+  fetch made while a profile was there clears an older mark. The phone's Reader list adds *fetched again when the PC's
+  Chrome is open* to the row (`readerChromeLater`, nine languages; the list item's `chromeRetry: true`). Log:
+  `chrome retry id=<id> marked (<reason>)`.
+- **Chrome returns.** A *return* is a profile check-in (a poll, or an authenticated wake socket) with no check-in in
+  the three minutes before it: Chrome started, the PC woke, or the bridge restarted. An open Chrome polls every 30
+  seconds, so it never returns twice. At each return the bridge runs one pass:
+  1. A mark older than 24 hours is dropped. The document keeps its preview.
+  2. Up to 10 marked links are taken: those not asked in an earlier return first, then the newest mark first. Log:
+     `chrome returned (poll|wake): <n> retries queued, <m> left, <k> expired` (none when there is nothing to do).
+  3. One at a time, each link becomes a Chrome job. Its `browser job`, `browser timing` and `ready` log lines end with
+     `retry=returned`. Only Chrome is asked: no bridge fetch and no archive lookup, because the bridge's own fetch gave
+     the preview already. Fetch again still does both.
+  4. The pass stops when Chrome is away again or has 20 jobs queued (log: `chrome retry pass stopped`). The rest wait
+     for the next return.
+  A link marked after the pass began (its fetch was still running when Chrome returned) gets a pass of its own.
+- **Outcomes of a retry.**
+  - A full page replaces the preview (`engine=browser`, ready, the mark gone). The reading place stays on the same
+    character: a preview is the start of the same article, so the place the user reached is the same text in the full
+    copy. (Before, a new text moved the place in proportion to the new length: 400 characters into a 900-character
+    preview became 2,700 characters into a 6,000-character article.) This applies to every fill of a preview: Fetch
+    again, the extension's button, the bookmark. A document the user opened stays opened, so it does not show as
+    unread again; its progress shows how much is left.
+  - A teaser from Chrome: the document stays as it was and the mark is dropped. Chrome sees the preview too, so a
+    later return would give the same. Log: `chrome retry id=<id> unchanged (teaser) retry=returned`.
+  - No profile claimed the job (`unchanged (not claimed)`), or the claim ended without a page (`unchanged (no page)`):
+    the document stays as it was and the mark stays for the next return within the 24 hours.
+  - While the retry waits for Chrome, the preview stays readable, Fetch again answers *converting*, and sharing the
+    link again adds nothing (the share answers *pending*).
+  Each link is asked at most once per return and at most 10 per pass, so nothing repeats in a loop.
+- **Why 24 hours.** It covers a share in the evening or on the way home and the PC's Chrome opened the next working
+  day. A longer window would make Chrome open articles the user has probably read elsewhere or dropped, each one a page
+  load in his signed-in profile at a moment he did not choose. Fetch again still works by hand after it.
+- **Why 10 per pass, one at a time.** Each retry waits for its Chrome job (at most the 90-second deadline), so a new
+  share never waits behind more than one retry in Chrome's queue. Ten is more than a day of phone shares from listed
+  sites.
+- **Fetch again** (`POST /api/reader/refetch`) on a link on the Chrome list, while a profile is eligible and the
+  address is public: a Chrome job first (`retry=refetch`), then the bridge's own fetch and the archive at the job's
+  deadline, as for a new share. A failure keeps the old text as before. With no eligible profile, the bridge's fetch
+  runs as before, and a preview from it is marked for Chrome's return.
+- **Sharing a link again** whose copy is a preview or a failure fetches it again (this was already so: a preview is a
+  failed document), through Chrome when a profile is eligible (`retry=shared-again`). Since 2026-12-05 a preview keeps
+  its text until the new fetch ends: a full article or a new preview replaces it, and a plain failure leaves it. A
+  full copy stays *already there*.
+- **Not done.** A short link (t.co, bit.ly) is matched to the Chrome list by its own host, not by the page it lands
+  on, so its preview is not marked and is not sent to Chrome (as for a new share).
 
 ### Delete and open from the phone (2026-11-30)
 

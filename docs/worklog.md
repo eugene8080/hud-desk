@@ -16,6 +16,34 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC worker chrome-retry (Claude Opus 5.5, task_c75b091968b6, branch eugene8080/chrome-retry): previews
+completed when the PC's Chrome returns, and Fetch again through Chrome. Facts (bridge 1.0.190, extension 1.0.8): a
+shared link goes to Chrome only when a profile checked in within 180 s, fewer than 20 jobs wait and its site is listed;
+with Chrome closed the bridge's own fetch saves a subscriber article as a preview, and Fetch again called scheduleLink
+directly (never Chrome). Correction to the brief: sharing a preview again already fetched it again (a preview is a
+failed document, so linkIn's 'Added again' branch took it), but dropped its text first. Built (bridge/reader.mjs,
+bridge/reader-browser.mjs, bridge/reader-browser-wake.mjs): (1) Fetch again of a listed link goes through Chrome when a
+profile is eligible and the address is public (Chrome job, then the bridge fetch at the job deadline; a failure keeps
+the old text), else as before. (2) Sharing a preview again keeps its text until the new fetch ends, through Chrome when
+eligible. (3) A bridge fetch of a listed link made while Chrome was away (no check-in within 180 s, or a Chrome job
+nobody claimed) that ends as a preview, 'site refused the fetch, no archive copy' or 'fetch failed, no archive copy'
+is marked (record.chromeRetry, kept in index.json). At Chrome's return (a poll or an authenticated wake socket after
+180 s without a check-in; a bridge restart counts) one pass asks Chrome for up to 10 marked links, one at a time,
+Chrome only (no bridge fetch); marks older than 24 h are dropped; each link at most once per return; a teaser from
+Chrome leaves the document and drops the mark; an unclaimed retry leaves the document and keeps the mark for the next
+return. A full page keeps the reader's place by character (a preview is the article's start; before, every new text
+moved the place in proportion) and the opened state. (4) URL-free logs: 'chrome retry id=<id> marked (<reason>)',
+'chrome returned (poll|wake): <n> retries queued, <m> left, <k> expired', 'chrome retry id=<id> unchanged
+(teaser|not claimed|no page)', and retry=returned|refetch|shared-again on the browser job, browser timing and ready
+lines. (5) docs/reader.md 'When the PC's Chrome is closed, and Fetch again'; the phone's Reader row adds 'fetched again
+when the PC's Chrome is open' (readerChromeLater, nine languages, agent translations; list item chromeRetry: true).
+(6) tests/reader-chrome-retry.test.mjs, 11 tests with a fake clock and fake polls; with the return hook and refetch's
+Chrome path disabled, 9 of them fail. Checks: tsc clean; node --test on tests/reader-chrome-retry, reader-browser,
+reader-link and reader-paywall 47/47; full npm test 1132 tests, 1129 pass, 3 skipped (no ffmpeg, no SIGTERM on Windows, a report-only test), 0 fail; app build ok. Bridge changed (the
+coordinator sets BRIDGE_VERSION at release); extension unchanged, so no headless smoke. NOT done: no live check (no
+real Chrome, site, bridge or restart touched); a short link (t.co) is still matched to the Chrome list by its own
+host, so its preview is neither sent to Chrome nor marked; the glasses' list shows no note (the phone row only).
+
 2026-12-05 UTC live check of extension 1.0.8 (bridge 1.0.190): the article that had ended with `Loading...` was shared again: `placeholder=filled wait=3944ms`, ready 8.8 s, no `Loading...` block, but no credit line either (the extraction drops that element; cause not examined; Eugene: not a huge problem). Also seen: a shared link to the news site's image host (no file extension) became a Reader 'pdf' record (title v0.pdf) and was still 'converting' minutes later; not examined.
 
 2026-12-05 UTC beta 1.0.190: worker loading-placeholder merged (7e24543; 893fd8b + review fixes 4b26cf5, Cursor). Review: one

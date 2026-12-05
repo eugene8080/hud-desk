@@ -414,6 +414,7 @@ export const ja: Record<Key, string> = {
   readerFailedShort: '失敗',
   readerPaywallShort: '有料',
   readerPartial: '冒頭のみ（有料記事）',
+  readerChromeLater: 'PC の Chrome を開くと再取得します',
   readerEmpty: 'ドキュメントはまだありません',
   readerUnavailable: 'リーダーを利用できません',
   readerUntitled: '無題',

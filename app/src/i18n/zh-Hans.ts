@@ -422,6 +422,7 @@ export const zhHans: Record<Key, string> = {
   readerFailedShort: '失败',
   readerPaywallShort: '付费墙',
   readerPartial: '仅开头部分（付费墙）',
+  readerChromeLater: '电脑上的 Chrome 打开后将重新获取',
   readerEmpty: '还没有文档',
   readerUnavailable: '阅读不可用',
   readerUntitled: '无标题',

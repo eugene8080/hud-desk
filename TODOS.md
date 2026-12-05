@@ -8,6 +8,19 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
+- [ ] **Previews completed when Chrome returns (2026-12-05).** Problem (Eugene, 2026-12-05): with Chrome closed on
+  the PC, a subscriber article shared from the phone is saved as a preview and stays one; Fetch again never used
+  Chrome. Worker chrome-retry (Claude, task_c75b091968b6, branch eugene8080/chrome-retry): Fetch again goes through
+  Chrome when a profile is eligible (`retry=refetch`); a listed site's preview saved while Chrome was away is marked
+  and asked of Chrome when a profile next checks in (24 h window, 10 per pass, once per return, `retry=returned`);
+  sharing a preview again keeps its text until the new fetch ends (docs/reader.md 'When the PC's Chrome is closed,
+  and Fetch again'). Bridge changed: BRIDGE_VERSION at release, then a bridge restart. Open until Eugene's live
+  check: close Chrome on the PC for more than 3 minutes, share a subscriber article of a listed site from the phone
+  (expect '[Web|Paywall]', the phone row '... · fetched again when the PC's Chrome is open', and the log line
+  `chrome retry id=<id> marked`); open Chrome and expect `chrome returned (wake): 1 retries queued` and
+  `engine=browser ready ... retry=returned` within about a minute, the article in full; also tap Fetch again on a
+  preview with Chrome open and expect `retry=refetch`.
+
 - [x] **Chrome fetch waits for loading placeholders (2026-12-05).** Problem: with bridge 1.0.189 and
   extension 1.0.7, a news article shared from Android arrived through the PC's Chrome (`wake=push`,
   claimed_to_page ~2 s, `paywall=present`) whose markdown's last block was exactly `Loading...`. The same
