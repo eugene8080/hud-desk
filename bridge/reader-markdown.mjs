@@ -4,8 +4,11 @@
 // display without a pointer: link targets (the link's words stay), pictures, forms and scripts.
 // No escaping is added: a backslash before a '#' or '*' would show on the glasses as a backslash.
 import { createRequire } from 'node:module';
-// The schema.org paywall reading, shared with the extension (it runs the same function inside the fetch tab).
-import { pageAccess, partMissing } from '../extension/lib/page-access.js';
+// The schema.org paywall reading and the loading-placeholder text rule, shared with the extension
+// (it runs pageAccess inside the fetch tab; isLoadingPlaceholder also drops leftover markdown blocks here).
+import { isLoadingPlaceholder, pageAccess, partMissing } from '../extension/lib/page-access.js';
+
+export { isLoadingPlaceholder };
 
 const require = createRequire(import.meta.url);
 // @mozilla/readability is CommonJS; linkedom is a small DOM for Node that Readability can walk.
@@ -407,7 +410,9 @@ function articleFromDocument(document, url) {
   if (!article?.content) return null;
   const articleBlocks = markdownBlocks(article.content);
   if (articleBlocks[0] === `# ${title}`) articleBlocks.shift();
-  const body = distinctArticleBlocks(articleBlocks).join('\n\n');
+  // Drop a block that is only a loading placeholder (2026-12-05): a late credit line the site had not
+  // filled yet, or any leftover after the extension's wait. Never drop a block that has other words.
+  const body = distinctArticleBlocks(articleBlocks).filter(block => !isLoadingPlaceholder(block)).join('\n\n');
   const heading = `# ${title}\n`;
   const byline = single(article.byline);
   const head = `${heading}\n${byline ? `*${byline}*\n\n` : ''}`;

@@ -16,6 +16,33 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC worker loading-placeholder review fixes (Cursor, task_f6c59672003b): after review of 893fd8b,
+three changes before merge. (1) PLACEHOLDER_MAX_MS = 5 s from the first sighting, outcome `cap`, independent of
+tab status — quiet only starts on 'complete', and news tabs often stay 'loading', so without the cap a never-
+filling placeholder held until the ~20 s budget. (2) pageAccess skips non-rendered elements
+(`checkVisibility?.() === false` or no client rects). (3) Cheap `textContent` length <= 16 before reading
+innerText. Tests: loading-tab never-fill -> `cap` at 5 s; hidden placeholder -> no wait. Prior worklog entry
+below still describes the feature. Checks and commit follow on this branch.
+
+2026-12-05 UTC worker loading-placeholder (Cursor, task_ff6a7a76d5da, branch eugene8080/loading-placeholder): with
+bridge 1.0.189 and extension 1.0.7, a Chrome-fetched article (`wake=push`, claimed_to_page ~2 s, `paywall=present`)
+ended with a markdown block that was exactly `Loading...`. The same page on the phone shows an italic contributor
+credit in that place; the site's script fills it after the body, and the push wake copied before that ran (one
+known case). Extension 1.0.8: background jobs only hold the copy while the article region has an element whose
+whole visible text is a loading placeholder (`loading` / `loading...` / `loading…`), until it fills (`filled`),
+or 2.5 s of a complete unchanged tab (`quiet`), or 3 s before the capture budget (`budget`). Same hold state and
+`copyBy` clock as the paywall wait (the two run in parallel; they do not stack). Page body carries
+`placeholder` / `placeholderWaitMs`; the bridge logs them on the `engine=browser ready` line and accepts older
+extensions. Bridge: every path drops a markdown block that is only a loading placeholder (shared
+`isLoadingPlaceholder` in extension/lib/page-access.js); a paragraph that merely contains "loading" is kept.
+Toolbar / bookmark copy unchanged. Docs: docs/reader.md 'Fetch through the PC's Chrome'; TODOS.md item open for
+his live check. Bridge code changed (coordinator sets BRIDGE_VERSION at release). No release, no bridge restart,
+no Chrome profile or live-site requests. Checks on this branch: tsc clean; app build ok; focused tests
+(extension, reader-convert, reader-browser, reader-paywall) 77/78 (the one fail is
+`Reader links: private, local and tailnet addresses…` in tests/reader-convert.test.mjs, remote-failed vs
+remote-refused under HTTPS_PROXY; same alone); full `npm test` 1120 tests, 1115 pass, 3 skipped, 2 fail (that
+convert test plus `remote pictures: private…` in tests/images.test.mjs — same HTTPS_PROXY cause, fails alone);
+headless smoke `scripts/check-send-share.mjs` 25/25 including the delayed-credit Loading... fixture.
 2026-12-05 UTC CI 'test' workflow: GitHub Actions had failed on every push to main since 2026-12-01 (last green run 46619717235; Eugene gets a failure mail per push). Latest runs (macOS and Windows) failed on one test only: tests/reader-delete.test.mjs 'a folder document ... Recycle Bin' compared the stub's root with the temp path as created, while the bridge passes fs.promises.realpath of it (macOS /var -> /private/var; the Windows runner's temp path carries the 8.3 short name RUNNER~1). Fixed in the test (realpathSync.native); passes locally 8/8. Runs on 2026-12-04 also failed on an IMAP preset test on Windows (not failing in the latest runs; not examined further).
 
 2026-12-05 UTC Chrome push wake confirmed live (bridge 1.0.189, extension 1.0.7 in both Chrome profiles): Eugene shared one Bloomberg link from

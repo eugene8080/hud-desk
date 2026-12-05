@@ -17,8 +17,8 @@ import { STORE, checkBridge, readSetup } from '../extension/lib/extension-store.
 import { BROWSER_ALARM, BROWSER_FAILURE_STORE, BROWSER_ROUTE, createBrowserPoller, wireBrowserPoller } from '../extension/lib/browser-jobs.js';
 import { BROWSER_WAKE_ROUTE, JOB_AVAILABLE, KEEPALIVE } from '../extension/lib/browser-wake.js';
 import { copyPage, LANGS, MAX_PAGE_HTML_BYTES, PAGE_DROP, textFor } from '../extension/lib/send-core.js';
-import { pageAccess, PART_MIN_CHARS, partMissing } from '../extension/lib/page-access.js';
-import { PAYWALL_OUTCOMES } from '../extension/lib/browser-sites.js';
+import { isLoadingPlaceholder, pageAccess, PART_MIN_CHARS, partMissing } from '../extension/lib/page-access.js';
+import { PAYWALL_OUTCOMES, PLACEHOLDER_OUTCOMES } from '../extension/lib/browser-sites.js';
 import { articleFromHtml, teaserOf, TINY_ARTICLE } from '../bridge/reader-markdown.mjs';
 import { sendCode } from '../scripts/send-code.mjs';
 import { ARTICLE_HTML, PRIVATE_HOST, TOKEN, noEngines, serve, tempDir } from './reader-helpers.mjs';
@@ -44,7 +44,7 @@ test('the manifest: Manifest V3, host access only on request, files present, a v
   // Every file it names exists; icons have their sizes.
   for (const file of ['background.js', 'options.html', 'options.js', 'options.css', 'lib/send-core.js', 'lib/extension-store.js',
     'lib/browser-jobs.js', 'lib/browser-sites.js', 'lib/browser-wake.js', 'lib/page-access.js']) assert.ok(existsSync(new URL(file, EXT)), file);
-  assert.equal(manifest.version, '1.0.7');
+  assert.equal(manifest.version, '1.0.8');
   for (const [size, file] of [...Object.entries(manifest.icons), ...Object.entries(manifest.action.default_icon)]) {
     const meta = await sharp(readFileSync(new URL(file, EXT))).metadata();
     assert.deepEqual([meta.width, meta.height], [Number(size), Number(size)], file);
@@ -139,6 +139,7 @@ function browserFake({ url = PAGE, tabUrl = url, grant = true, stuck = false, st
     const markup = challenge ? source.replace(/<title>.*?<\/title>/i, '<title>Just a moment...</title>') : source;
     const { document } = parseHTML(markup);
     document.readyState = state.readyState;
+    stubVisibility(document);
     // As Chrome does: the function's source, run in the page with JSON copies of its arguments.
     return [{ result: vm.runInNewContext(`(${func})(${JSON.stringify(args[0])}, ${JSON.stringify(args[1])}, ${JSON.stringify(args[2])})`,
       { document, location: { href: tabUrl }, Blob, URL }) }];
@@ -259,9 +260,25 @@ function declaredPage({ head = '', article = '' }, part = '') {
 }
 // pageAccess as Chrome runs it: its source alone, in a context that has only the page's document. A reference to any
 // name of its module (or of this test) would throw here.
+// linkedom has no layout: stub the visibility APIs pageAccess uses so display:none matches Chrome.
+function stubVisibility(document) {
+  const hidden = element => {
+    for (let node = element; node && node.nodeType === 1; node = node.parentElement) {
+      const style = String(node.getAttribute?.('style') ?? '').toLowerCase().replace(/\s+/g, '');
+      if (style.includes('display:none')) return true;
+    }
+    return false;
+  };
+  for (const el of [document.documentElement, ...document.querySelectorAll('*')]) {
+    el.checkVisibility = function checkVisibility() { return !hidden(this); };
+    el.getClientRects = function getClientRects() { return this.checkVisibility() ? [{ width: 1, height: 1 }] : []; };
+  }
+}
+
 function inPage(html, readyState = 'complete') {
   const { document } = parseHTML(html);
   document.readyState = readyState;
+  stubVisibility(document);
   return vm.runInNewContext(`(${pageAccess})(null, ${JSON.stringify(PAGE_DROP)})`, { document });
 }
 
@@ -271,8 +288,9 @@ test('the bridge and the fetch tab read a declared paywall with the same functio
     for (const [state, part, missing] of [['teaser', '', true], ['filled', `<div class="paywall">${LOCKED}</div>`, false]]) {
       const html = declaredPage(declared, part);
       const bridge = pageAccess(parseHTML(html).document);
-      const { loading, ...page } = inPage(html);
+      const { loading, placeholder, ...page } = inPage(html);
       assert.equal(loading, false, `${shape} ${state}`);
+      assert.equal(placeholder, false, `${shape} ${state}: no loading placeholder in the fixture`);
       assert.deepEqual(page, bridge, `${shape} ${state}: the same reading in the page and in the bridge`);
       assert.equal(bridge.notFree, true, `${shape} ${state}`);
       assert.equal(partMissing(bridge), missing, `${shape} ${state}`);
@@ -339,11 +357,92 @@ test('no added wait: an article without a declared paywall, and a declared part 
   await plain.run();
   const sent = plain.pagePost[1];
   assert.equal(Object.hasOwn(sent, 'paywall') || Object.hasOwn(sent, 'paywallWaitMs'), false, 'nothing extra for the bridge');
+  assert.equal(Object.hasOwn(sent, 'placeholder') || Object.hasOwn(sent, 'placeholderWaitMs'), false, 'no placeholder fields');
   assert.deepEqual(plain.injected, [['pageAccess', 1200], ['copyPage', 1200]]);
   const present = browserFake({ html: withPart(TEASER_HTML) });
   await present.run();
   assert.deepEqual([present.pagePost[1].paywall, present.pagePost[1].paywallWaitMs], ['present', 0]);
   assert.deepEqual(present.injected.at(-1), ['copyPage', 1200]);
+});
+
+// ---- A loading placeholder in the article region (extension 1.0.8, 2026-12-05) ------------------------------------
+// Push wake can copy within about 2 s of navigation, before a late credit line's script replaces "Loading...".
+// Invented credit text only. The toolbar / bookmark path (copyPage alone) does not wait.
+const CREDIT = '— With assistance from Alex Example.';
+const withCredit = (line, wrap = text => `<p><em class="credit">${text}</em></p>`) =>
+  ARTICLE_HTML.replace('</article>', `${wrap(line)}</article>`);
+const PLACEHOLDER_HTML = withCredit('Loading...');
+const CREDIT_HTML = withCredit(CREDIT);
+
+test('isLoadingPlaceholder: only a whole loading line, including light Markdown wrappers', () => {
+  for (const text of ['Loading...', 'loading', 'LOADING…', '  Loading...  ', '*Loading...*', '_Loading..._']) {
+    assert.equal(isLoadingPlaceholder(text), true, text);
+  }
+  for (const text of ['Still loading the page', 'loading more', 'Loading the ferry', 'About loading docks', '']) {
+    assert.equal(isLoadingPlaceholder(text), false, text);
+  }
+});
+
+test('a credit line that is Loading... for 1.5 s after the first reading is held until it fills', async () => {
+  const fake = browserFake({ html: clock => (clock >= 2700 ? CREDIT_HTML : PLACEHOLDER_HTML) });
+  await fake.run();
+  const [, sent] = fake.pagePost;
+  assert.match(sent.html, /With assistance from Alex Example/);
+  assert.doesNotMatch(sent.html, />Loading\.\.\.</);
+  assert.deepEqual([sent.placeholder, sent.placeholderWaitMs], ['filled', 1500]);
+  assert.ok(PLACEHOLDER_OUTCOMES.includes(sent.placeholder));
+  assert.equal(Object.hasOwn(sent, 'paywall'), false);
+  assert.deepEqual(fake.injected.at(-1), ['copyPage', 2700]);
+  assert.equal(fake.injected.filter(([name]) => name === 'copyPage').length, 1);
+  assert.equal(inPage(PLACEHOLDER_HTML).placeholder, true);
+  assert.equal(inPage(CREDIT_HTML).placeholder, false);
+});
+
+test('a loading placeholder that never fills: copied after 2.5 s of a complete tab; markdown drops it', async () => {
+  const fake = browserFake({ html: PLACEHOLDER_HTML });
+  await fake.run();
+  const sent = fake.pagePost[1];
+  assert.deepEqual([sent.placeholder, sent.placeholderWaitMs], ['quiet', 2500]);
+  assert.deepEqual(fake.injected.at(-1), ['copyPage', 1200 + 2500]);
+  assert.match(sent.html, /Loading\.\.\./);
+  const md = articleFromHtml(sent.html, PAGE).markdown;
+  assert.doesNotMatch(md, /^Loading\.\.\.$/m);
+  assert.doesNotMatch(md, /^\*Loading\.\.\.\*$/m);
+  // A paragraph that only mentions loading is kept.
+  const kept = articleFromHtml(withCredit('Still loading the page.'), PAGE).markdown;
+  assert.match(kept, /Still loading the page/);
+});
+
+test('a loading placeholder that never fills while the tab stays loading: copied at the 5 s cap', async () => {
+  const loading = browserFake({ html: PLACEHOLDER_HTML, states: [{ status: 'loading', readyState: 'interactive' }] });
+  await loading.run();
+  assert.deepEqual([loading.pagePost[1].placeholder, loading.pagePost[1].placeholderWaitMs], ['cap', 5000]);
+  assert.deepEqual(loading.injected.at(-1), ['copyPage', 1200 + 5000]);
+  assert.ok(loading.clock < 10_000, 'must not wait for the capture budget');
+  // A short remaining job can still hit budget before the cap.
+  const late = browserFake({ html: PLACEHOLDER_HTML, remainingMs: 5000,
+    states: [{ status: 'loading', readyState: 'interactive' }] });
+  await late.run();
+  assert.deepEqual([late.pagePost[1].placeholder, late.pagePost[1].placeholderWaitMs], ['budget', 1000]);
+});
+
+test('a hidden Loading... element does not hold the copy', async () => {
+  const hidden = withCredit('Loading...', text => `<p style="display:none" class="credit">${text}</p>`);
+  assert.equal(inPage(hidden).placeholder, false, 'display:none is not a visible placeholder');
+  const fake = browserFake({ html: hidden });
+  await fake.run();
+  const sent = fake.pagePost[1];
+  assert.equal(Object.hasOwn(sent, 'placeholder') || Object.hasOwn(sent, 'placeholderWaitMs'), false);
+  assert.deepEqual(fake.injected, [['pageAccess', 1200], ['copyPage', 1200]]);
+});
+
+test('toolbar copyPage path does not wait on a loading placeholder', () => {
+  const { document } = parseHTML(PLACEHOLDER_HTML);
+  document.readyState = 'complete';
+  const copy = vm.runInNewContext(`(${copyPage})(${MAX_PAGE_HTML_BYTES}, ${JSON.stringify(PAGE_DROP)})`,
+    { document, location: { href: PAGE }, Blob, URL });
+  assert.match(copy.html, /Loading\.\.\./);
+  assert.equal(Object.hasOwn(copy, 'placeholder'), false);
 });
 
 test('end to end: a pushed subscriber job waits for its paywalled part and saves in full on its first attempt', async t => {

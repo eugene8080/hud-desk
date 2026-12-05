@@ -368,12 +368,16 @@ test('the log names the claiming profile and the paywall wait; pages without the
   const tail = id => logs.map(line => ready(id).exec(line)?.[1]).find(Boolean);
 
   const waited = await capture(`${LINK}&case=appeared`, { paywall: 'appeared', paywallWaitMs: 2100 });
+  const placeholder = await capture(`${LINK}&case=placeholder`, { placeholder: 'filled', placeholderWaitMs: 1500 });
+  const both = await capture(`${LINK}&case=both`, { paywall: 'present', paywallWaitMs: 0, placeholder: 'quiet', placeholderWaitMs: 2500 });
   const older = await capture(`${LINK}&case=older`, {});
   const malformed = await capture(`${LINK}&case=malformed`, { paywall: LINK, paywallWaitMs: 2100 });
   const badWait = await capture(`${LINK}&case=bad-wait`, { paywall: 'quiet', paywallWaitMs: '4000' });
-  for (const { reply } of [waited, older, malformed, badWait]) assert.deepEqual(reply.data, { ok: true });
+  for (const { reply } of [waited, placeholder, both, older, malformed, badWait]) assert.deepEqual(reply.data, { ok: true });
   await h.reader.idle();
   assert.equal(tail(waited.id), 'profile=111111 paywall=appeared wait=2100ms', logs.join('\n'));
+  assert.equal(tail(placeholder.id), 'profile=111111 placeholder=filled wait=1500ms', logs.join('\n'));
+  assert.equal(tail(both.id), 'profile=111111 paywall=present wait=0ms placeholder=quiet wait=2500ms', logs.join('\n'));
   assert.equal(tail(older.id), 'profile=111111', 'a 1.0.5 page: the profile only');
   assert.equal(tail(malformed.id), 'profile=111111', 'an unknown outcome is not logged');
   assert.equal(tail(badWait.id), 'profile=111111 paywall=quiet', 'a wait that is not a whole number of ms is not logged');

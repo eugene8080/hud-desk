@@ -9,7 +9,8 @@
 // Checks: the share pages under the CSP (module scripts, the service worker), the key from the setup address's
 // fragment (kept, taken out of the address bar), Chrome's parse of the manifest and its installability errors,
 // one share (/share/receive?text=...) reaching the bridge; a local page whose script fills its declared
-// paywalled part after 1.5 s, read by the extension's own pageAccess; and the extension loaded unpacked
+// paywalled part after 1.5 s, read by the extension's own pageAccess; a delayed credit line that starts as
+// Loading... and fills after 1.5 s (the loading-placeholder wait); and the extension loaded unpacked
 // through DevTools, with its service worker, APIs, commands, alarm and optional host access. A second
 // copy has fixture-only grants to verify that Chrome claims a job via the local bridge's WebSocket
 // after the worker's 30-second idle window, with the alarm off. Chrome's own share
@@ -239,11 +240,18 @@ try {
   const paywalledHtml = `<script type="application/ld+json">${declared}</script><article><h1>Harbour opens</h1>` +
     `<p>${'The first ferry departed at dawn. '.repeat(20)}</p></article>` +
     `<script>setTimeout(() => document.querySelector('article').insertAdjacentHTML('beforeend', ${JSON.stringify(`<div class="paywall">${locked}</div>`)}), 1500)</script>`;
+  // A late credit line: starts as Loading..., replaced by the page's script after 1.5 s (invented text).
+  const delayed = fixture + 'delayed-credit';
+  const credit = '— With assistance from Alex Example.';
+  const delayedHtml = `<article><h1>Harbour opens</h1><p>${'The first ferry departed at dawn. '.repeat(20)}</p>` +
+    `<p><em class="credit">Loading...</em></p></article>` +
+    `<script>setTimeout(() => { const n = document.querySelector('.credit'); if (n) n.textContent = ${JSON.stringify(credit)}; }, 1500)</script>`;
   page.on('Fetch.requestPaused', ({ requestId, request }) => {
     if (request.url === fixture + 'slow-image') return; // Withhold the image until Chrome closes.
     const html = request.url === end
       ? `<article><h1>Harbour opens</h1><p>${'The first ferry departed at dawn. '.repeat(20)}</p></article><img src="slow-image">`
-      : request.url === paywalled ? paywalledHtml : '<main>Preparing the article</main>';
+      : request.url === paywalled ? paywalledHtml
+        : request.url === delayed ? delayedHtml : '<main>Preparing the article</main>';
     void page.send('Fetch.fulfillRequest', { requestId, responseCode: 200,
       responseHeaders: [{ name: 'Content-Type', value: 'text/html; charset=utf-8' }],
       body: Buffer.from(`<!doctype html><title>Smoke fixture</title>${html}`).toString('base64'),
@@ -272,6 +280,17 @@ try {
   check('the same part reads as there once the page filled it', filled && !partMissing(filled), JSON.stringify(filled));
   const fullCopy = filled && await evaluate(page, `(${copyPage})(...${JSON.stringify([MAX_PAGE_HTML_BYTES, PAGE_DROP, ['example.test']])})`);
   check('the copy after the fill holds the paywalled text', fullCopy?.html?.includes('night crossing for the busiest weekends'));
+  // Loading placeholder: the same pageAccess reading sees it before the credit fills, then not after.
+  await page.send('Page.navigate', { url: delayed });
+  const creditLoaded = await until(page, `location.href === ${JSON.stringify(delayed)} && document.readyState === 'complete'`);
+  const beforeCredit = creditLoaded && await evaluate(page, readAccess);
+  check('a Loading... credit line reads as a placeholder', beforeCredit && beforeCredit.placeholder === true,
+    JSON.stringify(beforeCredit));
+  const creditFilled = beforeCredit && await until(page,
+    `(() => { const a = ${readAccess}; return a.placeholder === false && document.querySelector('.credit')?.textContent; })()`);
+  check('the credit fills and the placeholder reading clears', creditFilled === credit, creditFilled);
+  const creditCopy = creditFilled && await evaluate(page, `(${copyPage})(...${JSON.stringify([MAX_PAGE_HTML_BYTES, PAGE_DROP, ['example.test']])})`);
+  check('the copy after the credit fill holds the assistance line', creditCopy?.html?.includes('With assistance from Alex Example'));
   page.close();
   await chrome.stop();
   chrome = null;

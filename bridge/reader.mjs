@@ -21,7 +21,7 @@ import { FolderError, validateReaderFolder } from './reader-folder-settings.mjs'
 import { bookmarkletCode, bookmarkletOrigin, createPageKey, MAX_PAGE_HTML_BYTES } from './reader-page.mjs';
 // The setup code of the Android share target and the desktop extension (2026-12-04): one shared browser module.
 import { BROWSER_PENDING, setupAddress } from '../extension/lib/send-core.js';
-import { allowedBrowserUrl, browserFailure, browserSites, isBrowserProfileId, PAYWALL_OUTCOMES } from '../extension/lib/browser-sites.js';
+import { allowedBrowserUrl, browserFailure, browserSites, isBrowserProfileId, PAYWALL_OUTCOMES, PLACEHOLDER_OUTCOMES } from '../extension/lib/browser-sites.js';
 import { createBrowserJobs } from './reader-browser.mjs';
 import { createBrowserWake } from './reader-browser-wake.mjs';
 import { MAX_RESULTS, matchesWords, pageOf, readSearch, resultCache, snippetOf } from './search.mjs';
@@ -44,6 +44,7 @@ const STATUSES = new Set(['ready', 'converting', 'failed', 'waiting']);
 // browser (2026-11-30): a page sent from the phone's Chrome ('Send to HUD Desk'), read with Readability.
 const ENGINE_NAMES = new Set(['readability', 'archive', 'browser', 'text', 'marker', 'claude', 'codex', 'plain']);
 const BROWSER_PAYWALL = new Set(PAYWALL_OUTCOMES);
+const BROWSER_PLACEHOLDER = new Set(PLACEHOLDER_OUTCOMES);
 const CONVERT_ENGINES = new Set(['text', 'marker', 'claude', 'codex']);
 // The 'PDF conversion' setting (Eugene, 2026-11-30: "It's also not clear what is doing the PDF
 // transcription, whether it's the local AI, cloud, or codecs. I think you need to give the user the
@@ -987,16 +988,21 @@ export function createReader(input, options = {}) {
     return { pageUrl, found, started };
   }
 
-  // What the log says about a Chrome job's attempt (2026-12-05, extension 1.0.6), no URL and no text:
-  // 'profile=<6 hex>' (which Chrome profile claimed it, reader-browser.mjs claim) and, when the extension held the
-  // copy for a declared paywall (extension/lib/browser-jobs.js paywallStep), 'paywall=<how the wait ended>' and
-  // 'wait=<ms>ms'. A field outside these forms (or an extension before 1.0.6, which sends none) adds nothing; the page
-  // itself is accepted either way.
+  // What the log says about a Chrome job's attempt (2026-12-05, extension 1.0.6 / 1.0.8), no URL and no text:
+  // 'profile=<6 hex>' (which Chrome profile claimed it, reader-browser.mjs claim); when the extension held the
+  // copy for a declared paywall (browser-jobs.js paywallStep), 'paywall=<how the wait ended>' and 'wait=<ms>ms';
+  // when it held for a loading placeholder (placeholderStep), 'placeholder=<filled|quiet|cap|budget>' and its wait.
+  // A field outside these forms (or an older extension that sends none) adds nothing; the page is accepted either way.
   function browserNote(job, input = {}) {
     const parts = [`profile=${/^[0-9a-f]{6}$/.test(job.profile ?? '') ? job.profile : '-'}`];
     if (BROWSER_PAYWALL.has(input.paywall)) {
       parts.push(`paywall=${input.paywall}`);
       const ms = input.paywallWaitMs;
+      if (Number.isSafeInteger(ms) && ms >= 0 && ms <= 600_000) parts.push(`wait=${ms}ms`);
+    }
+    if (BROWSER_PLACEHOLDER.has(input.placeholder)) {
+      parts.push(`placeholder=${input.placeholder}`);
+      const ms = input.placeholderWaitMs;
       if (Number.isSafeInteger(ms) && ms >= 0 && ms <= 600_000) parts.push(`wait=${ms}ms`);
     }
     return parts.join(' ');

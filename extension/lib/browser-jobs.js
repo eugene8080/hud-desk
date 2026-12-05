@@ -27,6 +27,24 @@ const MAX_JOBS_PER_DRAIN = 20;
 // so a profile without the subscription still leaves the other profiles their time.
 // A page without a declared paywall is copied as early as in 1.0.5 (no added wait).
 const QUIET_MS = 4000;
+// A loading placeholder in the article region (2026-12-05, extension 1.0.8): an element's whole visible text is
+// "loading" / "loading..." / "loading…" (page-access.js). Sites fill a late credit line after the body; with the
+// push wake the copy can land within about 2 s of navigation, before that script runs. The same hold state and
+// copyBy clock as the paywall wait run both checks in parallel (they do not stack), until:
+// - the placeholder is gone: copy at once ('filled');
+// - the tab is 'complete' and the placeholder has stayed for PLACEHOLDER_QUIET_MS: copy what is there ('quiet');
+// - PLACEHOLDER_MAX_MS from the first reading that saw it, whatever the tab status: copy what is there ('cap');
+// - COPY_RESERVE_MS before the capture budget ends: copy what is there ('budget').
+// Why PLACEHOLDER_QUIET_MS is 2.5 seconds: the known fill lands about 1.5 s after the body is ready; a background
+// tab's timers tick at most once a second, so 2.5 s covers two ticks with a little margin. Shorter than the
+// paywall's 4 s because this is one late line, not a subscription check.
+// Why PLACEHOLDER_MAX_MS is 5 seconds: quiet only starts once Chrome says 'complete', and news tabs often stay
+// 'loading' or return to it (resources, analytics, ads). Without a status-independent cap, a placeholder that
+// never fills would hold until the capture budget (~20 s) on every such article. 5 s from the first sighting
+// still covers the known ~1.5 s fill with room for a few background-timer ticks, and leaves most of the budget
+// for upload. A page with no such element is copied with no added wait (toolbar / bookmark paths never wait).
+const PLACEHOLDER_QUIET_MS = 2500;
+const PLACEHOLDER_MAX_MS = 5000;
 // Why COPY_RESERVE_MS is 3 seconds: the copy, the upload and the bridge's reading of the page share the capture
 // budget's abort signal; a page of a few MB takes a second or two for the three on this PC.
 const COPY_RESERVE_MS = 3000;
@@ -62,9 +80,10 @@ async function hasSiteAccess(chrome, url, sites) {
 // budgetMs: the time this capture may take (the abort signal fires then); now: the clock of the paywall wait.
 async function capture(chrome, url, sites, signal, delay, { now, budgetMs }) {
   const dnr = chrome.declarativeNetRequest;
-  // The paywall wait's state across readings (see QUIET_MS): when the part was first seen missing, its last measure,
-  // and since when Chrome has said 'complete' with that measure unchanged.
-  const hold = { now, copyBy: now() + budgetMs - COPY_RESERVE_MS, since: null, partChars: null, quietSince: null, complete: false };
+  // One hold for both waits (paywall + loading placeholder): shared copyBy so they run in parallel on one clock.
+  // Paywall: since / partChars / quietSince. Placeholder: placeholderSince / placeholderQuietSince.
+  const hold = { now, copyBy: now() + budgetMs - COPY_RESERVE_MS, since: null, partChars: null, quietSince: null,
+    placeholderSince: null, placeholderQuietSince: null, complete: false };
   let opened;
   let tabId;
   let ruleIds;
@@ -163,16 +182,44 @@ function paywallStep(access, hold) {
   return null;
 }
 
+// One reading of a loading placeholder in the article region -> null (hold), {} (none seen; no fields), or
+// { placeholder, placeholderWaitMs }, placeholder one of
+//   'filled'  was present and then gone (the site's script replaced it)
+//   'quiet'   still present; copied after PLACEHOLDER_QUIET_MS of a complete tab
+//   'cap'     still present; copied after PLACEHOLDER_MAX_MS from the first sighting (any tab status)
+//   'budget'  still present; copied when the capture budget was nearly spent
+function placeholderStep(access, hold) {
+  if (!access || typeof access !== 'object') return {};
+  if (access.loading === true) return null;
+  const at = hold.now();
+  const waited = () => Math.max(0, Math.round(at - hold.placeholderSince));
+  if (!access.placeholder) {
+    if (hold.placeholderSince !== null) return { placeholder: 'filled', placeholderWaitMs: waited() };
+    return {};
+  }
+  hold.placeholderSince ??= at;
+  if (!hold.complete) hold.placeholderQuietSince = null;
+  else if (hold.placeholderQuietSince === null) hold.placeholderQuietSince = at;
+  if (hold.placeholderQuietSince !== null && at - hold.placeholderQuietSince >= PLACEHOLDER_QUIET_MS) {
+    return { placeholder: 'quiet', placeholderWaitMs: waited() };
+  }
+  if (at - hold.placeholderSince >= PLACEHOLDER_MAX_MS) return { placeholder: 'cap', placeholderWaitMs: waited() };
+  if (at >= hold.copyBy) return { placeholder: 'budget', placeholderWaitMs: waited() };
+  return null;
+}
+
 // A navigation can replace the main frame between the tab lookup and the injection.
 async function copyReadyPage(chrome, tabId, sites, hold) {
   try {
-    // First the declared paywall (pageAccess, the bridge's own reading, run in the page), then the copy.
+    // First the declared paywall and any loading placeholder (pageAccess, run in the page), then the copy.
+    // Both waits share hold.copyBy and update on every reading so they run in parallel (they do not stack).
     const [probe] = await chrome.scripting.executeScript({ target: { tabId }, func: pageAccess, args: [null, PAGE_DROP] });
     const paywall = paywallStep(probe?.result, hold);
-    if (paywall === null) return null;
+    const placeholder = placeholderStep(probe?.result, hold);
+    if (paywall === null || placeholder === null) return null;
     const [shot] = await chrome.scripting.executeScript({ target: { tabId }, func: copyPage,
       args: [MAX_PAGE_HTML_BYTES, PAGE_DROP, sites] });
-    if (typeof shot?.result?.html === 'string') return { ...shot.result, ...paywall };
+    if (typeof shot?.result?.html === 'string') return { ...shot.result, ...paywall, ...placeholder };
     switch (shot?.result?.error) {
       case 'not ready': return null;
       case 'error page': return { error: 'navigation-failed:error-page' };
@@ -282,7 +329,10 @@ export function createBrowserPoller(chrome, { fetch = (...args) => globalThis.fe
     const copied = await capture(chrome, job.url, captureSites, signal, delay, { now, budgetMs });
     if (copied.error) return await fail(copied.error);
     if (!allowedBrowserUrl(copied.url, captureSites)) return await fail('navigation-blocked');
-    const waited = copied.paywall ? { paywall: copied.paywall, paywallWaitMs: copied.paywallWaitMs } : {};
+    const waited = {
+      ...(copied.paywall ? { paywall: copied.paywall, paywallWaitMs: copied.paywallWaitMs } : {}),
+      ...(copied.placeholder ? { placeholder: copied.placeholder, placeholderWaitMs: copied.placeholderWaitMs } : {}),
+    };
     const sent = await bridgePost(fetch, setup, '/api/reader/page',
       { jobId, claim: job.claim, url: copied.url, title: copied.title, html: copied.html, ...waited }, signal);
     if (sent.status === 413) await fail('page-too-large');

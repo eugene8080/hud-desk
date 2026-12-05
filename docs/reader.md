@@ -454,7 +454,8 @@ Chrome uses the toolbar button's DOM cleaning and closes the tab after capture. 
 23 seconds for capture and upload within the job's remaining time. It checks the job's hostname against its
 Chrome grants before claiming it.
 
-When the extension copies the page (the readiness rule; extension 1.0.5, with the paywall wait from 1.0.6):
+When the extension copies the page (the readiness rule; extension 1.0.5, with the paywall wait from 1.0.6 and
+the loading-placeholder wait from 1.0.8):
 
 1. 1.2 seconds after the navigation starts, the extension reads the page every 0.25 seconds. Chrome can still be
    loading other resources at that time.
@@ -463,9 +464,13 @@ When the extension copies the page (the readiness rule; extension 1.0.5, with th
    markup: JSON-LD with one item, an array of items or an `@graph`, and microdata. A *declared paywall* has
    `isAccessibleForFree` false and a `hasPart` with a `cssSelector`. When the elements that the selector names
    hold fewer than 500 characters of text, the paywalled part is *missing*. While the document is still being
-   parsed, the extension does not copy.
-3. A page without a declared paywall, or whose declared part already holds its text, is copied when the
-   document is parsed and the article's paragraphs hold at least 100 characters. There is no added wait.
+   parsed, the extension does not copy. The same reading also looks in the article region (`article`,
+   `[role=article]`, `[itemprop~=articleBody]`, else `main`) for an element whose whole visible text is a
+   *loading placeholder*: case-insensitive `loading`, optionally followed by `...` or `…`.
+3. A page without a declared paywall and without a loading placeholder, or whose declared part already holds
+   its text and whose placeholder is gone, is copied when the document is parsed and the article's paragraphs
+   hold at least 100 characters. There is no added wait. The toolbar button and the phone bookmark still copy
+   what the user sees with no wait.
 4. When the declared part is missing, the extension holds the copy and reads again every 0.25 seconds. On a
    subscriber's page, the site's script fills that part after its subscription check. Extension 1.0.5 sometimes
    copied before the fill (2026-12-05, verified: the same articles sent by hand from that profile came in full).
@@ -479,12 +484,33 @@ When the extension copies the page (the readiness rule; extension 1.0.5, with th
    Why 4 seconds: extension 1.0.4 copied 1.2 seconds after *complete* and got the full text, so the fill
    usually lands within about a second of the load. Chrome runs a background tab's timers at most once a second,
    so each timer step in the site's script can take a second longer.
-5. The page result carries `paywall` (`present`, `appeared`, `quiet` or `budget`) and `paywallWaitMs` when the
-   page declared a paywall. The bridge adds them to its `browser job ... teaser` and `engine=browser ready` log
-   lines as `paywall=<outcome> wait=<ms>ms`. Every `browser job` line and a Chrome job's `ready` line also show
-   `profile=<6 hex>`: the first 6 characters of the random profile ID that the extension generated. The log thus
-   shows which profile produced which result. It shows no URL. An older extension sends neither field, and the
-   bridge accepts its pages.
+5. When a loading placeholder is present in the article region, the extension holds on the *same* hold state and
+   budget clock as the paywall wait (the two waits run in parallel; they do not stack). Only rendered elements
+   count (`checkVisibility` false or no client rects are ignored), so a hidden `Loading...` left in the DOM does
+   not hold the copy. The hold ends at the first of:
+   - the placeholder is gone: the extension copies at once (`filled`);
+   - the tab is *complete* and the placeholder has stayed for 2.5 seconds: the extension copies what is there
+     (`quiet`);
+   - 5 seconds from the first reading that saw the placeholder, whatever the tab status: the extension copies
+     what is there (`cap`);
+   - 3 seconds before the capture budget ends: the extension copies what is there (`budget`).
+   Why 2.5 seconds (quiet): a known late credit line fills about 1.5 seconds after the body is ready; a
+   background tab's timers tick at most once a second, so 2.5 seconds covers two ticks with a little margin.
+   Why 5 seconds (cap): quiet only starts once Chrome says *complete*, and news tabs often stay *loading* or
+   return to it; without this cap a never-filling placeholder would hold until the ~20 s budget. 5 seconds still
+   covers the known ~1.5 s fill. Seen with the push wake (extension 1.0.7): a Chrome-fetched article's last
+   markdown block was exactly `Loading...` because the copy landed before the site's script replaced that
+   element (2026-12-05).
+6. The page result carries `paywall` (`present`, `appeared`, `quiet` or `budget`) and `paywallWaitMs` when the
+   page declared a paywall, and `placeholder` (`filled`, `quiet`, `cap` or `budget`) and `placeholderWaitMs` when
+   a loading placeholder was seen. The bridge adds them to its `browser job ... teaser` and
+   `engine=browser ready` log lines as `paywall=<outcome> wait=<ms>ms` and `placeholder=<outcome> wait=<ms>ms`.
+   Every `browser job` line and a Chrome job's `ready` line also show `profile=<6 hex>`: the first 6 characters
+   of the random profile ID that the extension generated. The log thus shows which profile produced which
+   result. It shows no URL. An older extension sends none of these fields, and the bridge accepts its pages.
+7. On every path (Chrome job, toolbar / bookmark page, the bridge's own fetch), the bridge drops an article
+   markdown block whose whole text is a loading placeholder (the same rule, including a light Markdown emphasis
+   wrapper). A block that only mentions the word "loading" among other words is kept.
 A teaser, a recognized sign-in or challenge, or a missing grant discovered after the claim releases the job
 for another profile. A full capture finishes it. At expiry the bridge tries the usual fetch and Wayback.
 If those yield no full article, the longest available teaser is saved with the Paywall mark.
