@@ -8,6 +8,18 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
+- [ ] **Bridge restart with two logon sessions (2026-12-05).** Problem: `npm run bridge:restart` for
+  bridge 1.0.191 stopped the bridge and started the **HUD Desk Bridge** task (LastTaskResult 0), but with
+  two logon sessions (one `Down`, one Active remote) the Interactive launch went to the Down session;
+  no process appeared in the Active session and `/healthz` never answered until the coordinator started
+  `scripts/start-windows.ps1` with the task's command in that session. Worker restart-session (Cursor):
+  when the task-start health wait fails and nothing is listening/supervising, restart starts the task's
+  exact command in the current session and reports `Started via: this session (...)`; glasses Coding
+  errors use the module label and offline wording for network failures. Open until the coordinator's
+  next live `npm run bridge:restart` with the two sessions still present (expect health after the
+  this-session path, or `Started via: task` if the task lands in the Active session). Do not log off
+  session 1 unless Eugene chooses to.
+
 - [ ] **AI Chat on large documents (2026-12-05).** On bridge 1.0.190, Gemini refused a Reader PDF
   converted to 659,339 characters and 661,039 UTF-8 bytes before sending it. The worker adds per-model
   token budgets, excerpt-based answers and a bounded whole-document mode. Open until a live check on

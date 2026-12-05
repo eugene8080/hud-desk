@@ -88,6 +88,11 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-05 UTC from the newest worklog entries:
+- 2026-12-05 UTC worker restart-session (Cursor, branch eugene8080/restart-session): when
+  `bridge:restart`'s task start leaves /healthz unanswered and the bridge is down, start the task's
+  exact command in the current session (multi-session reason from `quser`); glasses Coding guard uses
+  moduleLabel + offline wording for network failures. Bridge/ unchanged; no live restart in the worker
+  (TODOS.md 'Bridge restart with two logon sessions').
 - 2026-12-05 UTC worker ai-large-source (Codex, merged, beta 1.0.192): AI Chat budgets estimated tokens against each model's
   known window and uses labelled excerpts or bounded chunk summaries for oversized Reader sources.
   Bridge 1.0.192 live (see the worklog for the restart). Awaits his live check on the large PDF (TODOS.md).
@@ -173,8 +178,9 @@ Updated 2026-12-05 UTC from the newest worklog entries:
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
   npm run bridge:restart or Eugene's desktop shortcut (no approval needed since 2026-12-04). 2026-12-05: with two
-  logon sessions (a 'Down' session 1 and the active remote session) the task starts nothing; then start
-  scripts/start-windows.ps1 in the active session with the task's command and check /healthz (worklog).
+  logon sessions (a 'Down' session 1 and the active remote session) the task started nothing in the Active
+  session; recovered by starting scripts/start-windows.ps1 there with the task's command. Worker
+  restart-session adds that fallback to bridge:restart (not live-checked yet; TODOS.md).
 - HUD Desk Personal (merged 2026-12-04, beta 1.0.173; docs/personal-build.md): a private second Even Hub app
   (com.eugene8080.huddeskpersonal) with a Widget and notifications served by the bridge (TODOS.md 'Even
   platform'). Created on Even Hub 2026-12-04: build 1.0.173 on its own beta channel (tester: Eugene, invited). widget.enabled

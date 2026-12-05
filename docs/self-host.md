@@ -139,9 +139,22 @@ The command restarts the **HUD Desk Bridge** task:
   that program.
 - If the bridge is down, the command only starts it.
 - It waits up to 60 s for `http://127.0.0.1:8787/healthz`. Then it prints the
-  old and new process IDs, whether whisper-server runs with `--vad`, and the
-  last line of the crash log. The exit code is 0 only when the health check
-  answers.
+  old and new process IDs, whether whisper-server runs with `--vad`, which
+  path started the bridge (`Started via: task` or a this-session fallback),
+  and the last line of the crash log. The exit code is 0 only when the health
+  check answers; a failed wait never claims a restart.
+- **More than one logon session.** The task runs as Interactive for the signed-
+  in user. If that user has two sessions (for example one `Down` and one Active
+  remote desktop), Task Scheduler can report a successful start while the
+  process appears in the other session, so `/healthz` never answers in the
+  session where you ran the command. When the wait fails and nothing is
+  listening or supervising on this PC, `bridge:restart` starts the task's exact
+  command line in the *current* session, waits for health again, and prints
+  `Started via: this session (the task did not start it: <reason>)`. The reason
+  names the sessions when `quser` lists more than one. The script never logs
+  off, disconnects, or otherwise touches another session. The startup mutex
+  (`Local\OrcaGlassStartup`) and the port check in `scripts/start-windows.ps1`
+  still refuse a second start if the task later comes up.
 - `npm run bridge:restart -- -DryRun` shows what the command would do and
   changes nothing.
 
@@ -172,7 +185,10 @@ On macOS the LaunchAgent restarts the supervisor too (`KeepAlive`). See
 - **The local health check fails.** Check the **HUD Desk Bridge** task in Task
   Scheduler and the logs in `.local/startup.log`, `.local/custom-error.log` and
   `.local/bridge-crashes.log`. Run `npm run bridge:restart` to start the bridge
-  again ([Crashes and restarts](#crashes-and-restarts)).
+  again ([Crashes and restarts](#crashes-and-restarts)). If `quser` shows more
+  than one session for your account, prefer that restart command (it can start
+  the bridge in the current session when the task did not); do not log off the
+  other session unless you mean to.
 
 ## macOS
 
