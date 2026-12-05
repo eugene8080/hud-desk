@@ -194,7 +194,9 @@ Updated 2026-12-05 UTC from the newest worklog entries:
   updates; GET /api/threads with parallel, kept Orca and process halves. Bridge restarted 2026-12-04 (notice
   seen on his phone before it; threads 17-78 ms after a pause). 1.0.177 was submitted for public review
   2026-12-04 15:06 UTC, then withdrawn by Eugene's choice for its short note; 1.0.178 (same app, 'new since
-  1.0.171' note) SUBMITTED by him 2026-12-04 15:17 UTC (portal: In review). On approval: GitHub release v1.0.178 with
+  1.0.171' note) SUBMITTED by him 2026-12-04 15:17 UTC (portal: In review). `evenhub ls` 2026-12-05 18:4x UTC:
+  1.0.178 Approved (on no channel; public channel still 1.0.171), 1.0.199 In Review (not submitted by the
+  coordinator); which goes public waits on Eugene. On publication: GitHub release v<that version> with
   the .ehpk and the first-update steps for
   older clones (docs/self-host.md 'Update the bridge'); Public lines in README/store/CLAUDE.md.
 - Bridge updates for self-hosters (worker bridge-update, merged 2026-12-04, beta 1.0.175): BRIDGE_VERSION
