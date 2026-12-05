@@ -88,10 +88,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-05 UTC from the newest worklog entries:
-- 2026-12-05 UTC worker loading-placeholder (Cursor, on branch): Chrome push wake can copy before a late
+- 2026-12-05 UTC worker loading-placeholder (Cursor, merged, beta 1.0.190): Chrome push wake can copy before a late
   credit line's script replaces a `Loading...` element; extension 1.0.8 holds the background-job copy for
   that placeholder (same hold clock as the paywall wait), and the bridge drops any leftover placeholder
-  block from article markdown. Awaiting merge, release and his live check (TODOS.md).
+  block from article markdown. Bridge 1.0.190 restarted 2026-12-05; awaits his live check (TODOS.md).
 - 2026-12-05 UTC worker fast-start (Codex, merged, beta 1.0.189): extension 1.0.7 wakes on a private bridge
   WebSocket notice, drains up to 20 jobs per pass, and blocks images, media and fonts in its capture tab.
   The alarm fallback stays in place. The bridge logs queue-to-claim and claim-to-page times and the
@@ -160,7 +160,7 @@ Updated 2026-12-05 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
-  1.0.189. When Even Hub
+  1.0.190. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

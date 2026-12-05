@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC beta 1.0.190: worker loading-placeholder merged (7e24543; 893fd8b + review fixes 4b26cf5, Cursor). Review: one
+rule (extension/lib/page-access.js isLoadingPlaceholder) for the fetch tab's wait and the bridge's markdown drop; the drop
+removes only a block whose whole text is 'loading' with or without dots; review asked for a 5 s cap from first sighting
+whatever the tab status (news tabs often never report 'complete', so 'quiet' alone would hold about 20 s), visible
+elements only, and a cheap text-length gate before innerText (the probe runs every 250 ms); all three applied. The
+worker's two full-suite failures (tests/images.test.mjs, tests/reader-convert.test.mjs) came from HTTPS_PROXY in its
+shell; on main: tsc clean, npm test 1121 (1119 pass, 2 skipped, 0 fail), app build ok. Bridge changed: BRIDGE_VERSION and
+LATEST_BRIDGE_VERSION 1.0.190.
+
 2026-12-05 UTC worker loading-placeholder review fixes (Cursor, task_f6c59672003b): after review of 893fd8b,
 three changes before merge. (1) PLACEHOLDER_MAX_MS = 5 s from the first sighting, outcome `cap`, independent of
 tab status — quiet only starts on 'complete', and news tabs often stay 'loading', so without the cap a never-
@@ -43,7 +52,7 @@ no Chrome profile or live-site requests. Checks on this branch: tsc clean; app b
 remote-refused under HTTPS_PROXY; same alone); full `npm test` 1120 tests, 1115 pass, 3 skipped, 2 fail (that
 convert test plus `remote pictures: private…` in tests/images.test.mjs — same HTTPS_PROXY cause, fails alone);
 headless smoke `scripts/check-send-share.mjs` 25/25 including the delayed-credit Loading... fixture.
-2026-12-05 UTC CI 'test' workflow: GitHub Actions had failed on every push to main since 2026-12-01 (last green run 46619717235; Eugene gets a failure mail per push). Latest runs (macOS and Windows) failed on one test only: tests/reader-delete.test.mjs 'a folder document ... Recycle Bin' compared the stub's root with the temp path as created, while the bridge passes fs.promises.realpath of it (macOS /var -> /private/var; the Windows runner's temp path carries the 8.3 short name RUNNER~1). Fixed in the test (realpathSync.native); passes locally 8/8. Runs on 2026-12-04 also failed on an IMAP preset test on Windows (not failing in the latest runs; not examined further).
+2026-12-05 UTC CI 'test' workflow: GitHub Actions had failed on every push to main since 2026-12-01 (last green run 46619717235; Eugene gets a failure mail per push). Latest runs (macOS and Windows) failed on one test only: tests/reader-delete.test.mjs 'a folder document ... Recycle Bin' compared the stub's root with the temp path as created, while the bridge passes fs.promises.realpath of it (macOS /var -> /private/var; the Windows runner's temp path carries the 8.3 short name RUNNER~1). Fixed in the test (realpathSync.native); passes locally 8/8; GitHub run 47492319210 green on macOS and Windows. Runs on 2026-12-04 also failed on an IMAP preset test on Windows (not failing in the latest runs; not examined further).
 
 2026-12-05 UTC Chrome push wake confirmed live (bridge 1.0.189, extension 1.0.7 in both Chrome profiles): Eugene shared one Bloomberg link from
 Android, then three. Bridge log: all four `browser timing ... wake=push`, queued_to_claimed_ms 6-7, claimed_to_page_ms

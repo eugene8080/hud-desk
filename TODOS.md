@@ -12,8 +12,8 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   extension 1.0.7, a news article shared from Android arrived through the PC's Chrome (`wake=push`,
   claimed_to_page ~2 s, `paywall=present`) whose markdown's last block was exactly `Loading...`. The same
   page fully loaded on the phone shows an italic contributor credit in that place; the site's script fills
-  that element after the body, and the push wake copied before it ran. Worker loading-placeholder (this
-  branch): extension 1.0.8 holds the background-job copy while the article region has an element whose whole
+  that element after the body, and the push wake copied before it ran. Worker loading-placeholder (merged,
+  beta 1.0.190, bridge 1.0.190 restarted): extension 1.0.8 holds the background-job copy while the article region has an element whose whole
   visible text is a loading placeholder (`loading` / `loading...` / `loading…`), until it fills, or 2.5 s of
   a complete tab (`quiet`), or 5 s from first sighting regardless of tab status (`cap`), or 3 s before the
   budget (same hold clock as the paywall wait). Hidden placeholders do not hold. The bridge drops any leftover
