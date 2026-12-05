@@ -93,7 +93,17 @@ Updated 2026-12-05 UTC from the newest worklog entries:
   bridge/reader-library.mjs (roots in settings.json, browse one folder by lstat, open on demand, Recent, text layer
   first then the setting's engine in the background, 'Downloading from <client>' for online-only files). Glasses: the
   Reader list's first row 'Browse PC folders'; phone: Home > Reader 'Library', Settings > Reader 'Library folders'.
-  Bridge changed (BRIDGE_VERSION at release). Not merged or released; awaits his G2 check (TODOS.md).
+  Main (beta 1.0.195: reader-navigate, ai-switch-engine) merged into the branch 2026-12-05: a library EPUB opens through
+  reader-navigate's EPUB conversion, library PDFs keep page structure; the folder types label says EPUB (nine
+  languages). Bridge changed (BRIDGE_VERSION at release). Not merged to main or released; awaits his G2 check (TODOS.md).
+- 2026-12-05 UTC worker reader-navigate (Codex, merged, beta 1.0.195): Reader contents, physical PDF pages, percentage jumps,
+  bookmarks, document Find, internal links and local EPUB conversion. Bridge changed. The phone still
+  opens documents on the glasses. Bridge 1.0.195 live (worklog). Awaits Eugene's G2 check (TODOS.md).
+- 2026-12-05 UTC worker ai-switch-engine (Codex, merged, beta 1.0.194): AI Chat's Engine menu and the phone's Recent chats can
+  switch the engine, model and effort between turns. Settings and both chat pickers show effort separately
+  when the selected model supports it. Antigravity groups effort variants and sends the exact listed ID.
+  Reader, Email and Messaging Ask AI chats start with Calendar off. Bridge 1.0.194 live (worklog). The G2 check
+  is pending (TODOS.md).
 - 2026-12-05 UTC worker restart-session (Cursor, merged, beta 1.0.193): `npm run bridge:restart` falls back to
   the current session when the task starts in another logon session (Windows PowerShell 5.1 safe; no handle
   inheritance); live 2026-12-05: piped restart exit 0 after 82 s, 'Started via: this session', health 1.5 s.
@@ -189,7 +199,7 @@ Updated 2026-12-05 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
-  1.0.193. When Even Hub
+  1.0.195. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

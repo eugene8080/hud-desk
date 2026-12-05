@@ -56,11 +56,11 @@ export async function serve(t, { readerConfig = { folder: false }, readerOptions
   });
   if (start) await server.reader.start();
   const { port } = server.address();
-  const call = (path, { method = 'GET', body, token = TOKEN, host = PRIVATE_HOST, raw } = {}) => new Promise((resolve, reject) => {
+  const call = (path, { method = 'GET', body, token = TOKEN, host = PRIVATE_HOST, raw, contentType = 'application/json' } = {}) => new Promise((resolve, reject) => {
     const data = raw ?? (body === undefined ? null : Buffer.from(JSON.stringify(body)));
     const req = request({ host: '127.0.0.1', port, path, method, headers: {
       host, ...(token ? { authorization: `Bearer ${token}` } : {}),
-      ...(data ? { 'content-type': 'application/json', 'content-length': data.length } : {}),
+      ...(data ? { 'content-type': contentType, 'content-length': data.length } : {}),
     } }, res => {
       const chunks = [];
       res.on('data', chunk => chunks.push(chunk));

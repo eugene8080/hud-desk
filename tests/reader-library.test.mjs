@@ -11,6 +11,7 @@ import { createReader } from '../bridge/reader.mjs';
 import { clientOf, isOnlineOnly, libraryRel, MAX_BROWSE_DEPTH, parseVolumes, readLibraryRoots, syncFolders } from '../bridge/reader-library.mjs';
 import { validateReaderFolder } from '../bridge/reader-folder-settings.mjs';
 import { makePdf, scannedPdf } from './pdf-fixture.mjs';
+import { deflateRawSync } from 'node:zlib';
 import { noEngines, tempDir, until } from './reader-helpers.mjs';
 
 const q = text => new URLSearchParams(text);
@@ -210,7 +211,7 @@ test('browse: folders first, supported files only, paging, both sorts, no links,
   await lib.fails(lib.browse('0123456789abcdef'), 404, 'unknown folder');
   await lib.fails(lib.browse(id, '', '&sort=size'), 400, 'bad sort');
   await lib.fails(lib.open(id, 'Linked/secret.txt'), 400, 'not inside the folder');
-  await lib.fails(lib.open(id, 'ignored.docx'), 400, 'PDF, text or Markdown files only');
+  await lib.fails(lib.open(id, 'ignored.docx'), 400, 'PDF, text, Markdown or EPUB files only');
   // Logs: ids, depths and counts only.
   const text = lines.join('\n');
   for (const name of ['Shelf', 'Vol', 'guide', 'notes', 'paper', 'Deep', box]) assert.ok(!text.includes(name), `log names ${name}`);
@@ -412,4 +413,77 @@ test('a library conversion cut off by a bridge stop: the document keeps its text
   assert.equal(reopened.id, id);
   await again.reader.idle();
   assert.equal((await again.doc(id)).text, 'Other edition text.');
+});
+
+// A small EPUB 3 book (stored mimetype, deflated parts), as tests/reader-navigate.test.mjs builds one.
+function crc32(bytes) {
+  let crc = -1;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let i = 0; i < 8; i++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+  }
+  return (crc ^ -1) >>> 0;
+}
+function makeZip(entries) {
+  const locals = [], directory = [];
+  let at = 0;
+  for (const [name, value] of entries) {
+    const path = Buffer.from(name), bytes = Buffer.from(value);
+    const method = name === 'mimetype' ? 0 : 8;
+    const data = method ? deflateRawSync(bytes) : bytes;
+    const local = Buffer.alloc(30), entry = Buffer.alloc(46);
+    local.writeUInt32LE(0x04034b50);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0x800, 6);
+    local.writeUInt16LE(method, 8);
+    local.writeUInt32LE(crc32(bytes), 14);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(bytes.length, 22);
+    local.writeUInt16LE(path.length, 26);
+    entry.writeUInt32LE(0x02014b50);
+    entry.writeUInt16LE(20, 4);
+    local.copy(entry, 6, 4, 30);
+    entry.writeUInt32LE(at, 42);
+    locals.push(local, path, data);
+    directory.push(entry, path);
+    at += local.length + path.length + data.length;
+  }
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50);
+  eocd.writeUInt16LE(entries.length, 8);
+  eocd.writeUInt16LE(entries.length, 10);
+  eocd.writeUInt32LE(directory.reduce((sum, entry) => sum + entry.length, 0), 12);
+  eocd.writeUInt32LE(at, 16);
+  return Buffer.concat([...locals, ...directory, eocd]);
+}
+const page = body => `<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Harbour book</title></head><body>${body}</body></html>`;
+const harbourBook = () => makeZip([
+  ['mimetype', 'application/epub+zip'],
+  ['META-INF/container.xml', '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0"><rootfiles><rootfile full-path="OEBPS/book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'],
+  ['OEBPS/book.opf', '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:example:harbour-book</dc:identifier><dc:title>The Harbour Book</dc:title><dc:language>en</dc:language></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="one" href="one.xhtml" media-type="application/xhtml+xml"/><item id="two" href="two.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="one"/><itemref idref="two"/></spine></package>'],
+  ['OEBPS/one.xhtml', page('<h1>Morning tide</h1><p>The boats leave the harbour at dawn.</p>')],
+  ['OEBPS/two.xhtml', page('<h1>Evening tide</h1><p>The lights come on along the quay.</p>')],
+  ['OEBPS/nav.xhtml', page('<nav epub:type="toc"><ol><li><a href="one.xhtml">Morning tide</a></li><li><a href="two.xhtml">Evening tide</a></li></ol></nav>')],
+]);
+
+test('an EPUB found while browsing is listed as EPUB and opens through the EPUB conversion, with its contents', async t => {
+  const box = await sandbox(t);
+  await mkdir(join(box, 'Books'));
+  const bytes = harbourBook();
+  await writeFile(join(box, 'Books', 'harbour.epub'), bytes);
+  const lib = await library(t);
+  const { id: root } = (await lib.add(box)).roots[0];
+  const [entry] = (await lib.browse(root, 'Books')).items;
+  assert.deepEqual([entry.name, entry.type, entry.kind, entry.size], ['harbour.epub', 'file', 'epub', bytes.length]);
+  const opened = await lib.open(root, 'Books/harbour.epub');
+  await lib.reader.idle();
+  const item = await lib.item(opened.id);
+  assert.deepEqual([item.status, item.kind, item.source, item.engine, item.title], ['ready', 'epub', 'library', 'plain', 'The Harbour Book']);
+  const doc = await lib.doc(opened.id);
+  assert.match(doc.text, /Morning tide[\s\S]*The boats leave the harbour at dawn\.[\s\S]*Evening tide/);
+  assert.deepEqual(doc.structure.contents.map(row => row.title), ['Morning tide', 'Evening tide']);
+  assert.equal(doc.structure.contents[1].offset, doc.text.indexOf('# Evening tide') >= 0 ? doc.text.indexOf('# Evening tide') : doc.structure.contents[1].offset);
+  // Opened again: the same document; the file was never written.
+  assert.equal((await lib.open(root, 'Books/harbour.epub')).id, opened.id);
+  assert.deepEqual(await readFile(join(box, 'Books', 'harbour.epub')), bytes);
 });

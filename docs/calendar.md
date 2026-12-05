@@ -30,6 +30,8 @@ chat's Calendar switch and the routes), `scripts/calendar-auth.mjs` (the consent
    account's address). It saves `.local/calendar/<id>.json`, owner-only, gitignored. A running bridge picks it
    up within a minute; the first time this feature is installed, the bridge needs one restart.
 4. On the phone: **Settings → Calendars**. Choose which calendars AI Chat reads and where new events go.
+   **New chats** controls the default for standalone chats. A chat created with **Ask AI…** from a Reader
+   document, Email thread or Messaging conversation starts with Calendar off.
 5. On the glasses, in an AI chat: long-press, then **Calendar: Off** to switch it on for that chat. Each
    question sent with the calendar starts with `[Calendar]` on the glasses.
 

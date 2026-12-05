@@ -7,6 +7,7 @@
 //   a library folder  '  Books            [OneDrive]'   (its sync client; [Not available] when it is gone)
 //   a folder          '  Fiction          [Folder]'
 //   a file            '  Handbook         [PDF|2.4 MB]' (never opened), '- Handbook  [PDF|35%]' (opened, read to 35%),
+//                     '  Sea book         [EPUB|1.2 MB]' (an EPUB book, 2026-12-05 with reader-navigate),
 //                     '  Atlas            [PDF|Online|80 MB]' (a sync client's online-only file: opening it downloads it)
 //   a recent document '- Handbook         [PDF|35%]'
 // The marks follow the Reader list's: '/' never opened, '-' opened; a file that is not a document yet has none.
@@ -37,7 +38,7 @@ export function parseLastFolders(value: string | null | undefined): Record<strin
 export const childPath = (path: string, name: string) => (path ? `${path}/${name}` : name);
 export const parentPath = (path: string) => path.split('/').slice(0, -1).join('/');
 // A file's title without its extension (the kind is in the right column).
-export const fileTitle = (name: string) => name.replace(/\.(pdf|txt|md|markdown)$/i, '') || name;
+export const fileTitle = (name: string) => name.replace(/\.(pdf|txt|md|markdown|epub)$/i, '') || name;
 
 // A file size in the interface language's number format: '820 B', '12 KB', '2.4 MB', '35 MB'.
 export function formatSize(bytes: number): string {

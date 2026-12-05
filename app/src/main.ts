@@ -23,7 +23,8 @@ import {
 } from '@evenrealities/even_hub_sdk';
 import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type AiDetail, type AiEngineId, type AiEvent, type AiItem, type AiSummary, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type ReaderShareSource, type LibraryPage, type LibraryRecent, type LibraryRoot, type LibrarySort, type SearchPage, type Thread, type Usage, type Workspace } from './api';
 import { parseCode, parseOrigin, resolveBase, type Pairing } from './pairing';
-import { aiColumns, aiContinue, aiEngineRows, aiError, aiStatusModel, aiTitle, aiTranscript, aiTurnFailure } from './ai-chat';
+import { aiColumns, aiContinue, aiEffortName, aiEfforts, aiEngineRows, aiError, aiModelId, aiModelName, aiModels, aiStatusModel, aiTitle, aiTranscript, aiTurnFailure } from './ai-chat';
+import type { AiEngineChoice } from './api';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, parseLangPref, resolveLang, setLang, t as tr, type LangPref } from './i18n';
 import { guardErrorScreen } from './guard-error';
@@ -62,6 +63,7 @@ import { SETUP_ADDRESS } from './reader-send';
 import { BROWSE_LAST_KEY, BROWSE_SORT_KEY, childPath, entryColumns, folderTitle, nextSort as nextBrowseSort, parentPath, parseLastFolders, parseSort, recentColumns, rootColumns, shortenLeft, sortRowLabel } from './reader-browse';
 import { filterCommands, readCommands, slashAgents, slashFill, slashOffered, slashQuery, slashRow, type SlashAgent, type SlashCommand } from './slash';
 import { Reader, DocReader, readerColumns, readerTitle, parseReaderInput, pageForPosition, positionOfPage, linkActionLabel, byteRows, uploadProblem, choiceLabel, isCloudEngine, isConvertEngine, pdfEngineLabel, pdfSettingLabel, pdfSettingMenuLabel, pdfSettingNote, convertingText, deleteFileNote, type LinkAction } from './reader-module';
+import { currentSection, goToOffset, ReaderNavigation, sourcePage } from './reader-navigate';
 
 // 画面 576x288。上に見出し(テキスト)、下に本文(リスト or テキスト)の2段構成で統一する。
 const HEAD = { containerID: 1, containerName: 'head', xPosition: 0, yPosition: 0, width: 576, height: 36 };
@@ -108,7 +110,7 @@ type Screen = (
       // module's own rows on this page (from firstItem). statusRow: a results list's last row, the snippet of the row
       // under the cursor (paintedStatus: the native body text last written with it).
       find?: string; findQueued?: boolean; itemCount?: number; statusRow?: (selected: number) => string; paintedStatus?: string }
-  | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; sharePage?: SharePage; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; onClick?: () => void; onBack?: () => void;
+  | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; aiModelLabel?: string; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; sharePage?: SharePage; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; onClick?: () => void; onBack?: () => void;
       // Find marks (2026-12-02): the query's words while Find is on in this reader; pagesMarks: the words the pages were cut with.
       findMarks?: string[]; pagesMarks?: string; }) & { onDelete?: () => unknown; previewSwipeDelete?: (screen: SessionMenuScreen) => unknown };
 
@@ -197,6 +199,7 @@ let voiceAvailable = false;
 let aiSupported = false;
 // Google Calendar in AI Chat (2026-12-02): see the AI Chat: Google Calendar section below.
 let aiCalendarOffered = false;
+let aiChatEngineOffered = false;
 type AiCalendarView = { chatId: string; on: boolean; available: boolean; event: AiEvent | null };
 let aiCalendarView: AiCalendarView | null = null;
 // Proposals whose review page has opened by itself once: it does not open again; the menu reopens it.
@@ -500,7 +503,7 @@ let chatSortBridge = false;
 let searchModules = new Set<GlassModule>();
 // The '/' picker (2026-12-03; capabilities.slashCommands): the agents whose slash commands the bridge lists.
 let slashAgentsOffered: SlashAgent[] = [];
-function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngineId[]; aiCalendar?: boolean; chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; readerLibrary?: boolean; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; slashCommands?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; search?: unknown } | null) {
+function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; readerLibrary?: boolean; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; slashCommands?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; search?: unknown } | null) {
   phone?.setBridgeUpdate(bridgeUpdateAvailable(capabilities, demoConnection));
   if (capabilities) applyAiEngines(capabilities.ai);
   // The '/' picker (2026-12-03): the agents whose commands this bridge lists; none from an older bridge.
@@ -509,6 +512,10 @@ function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngin
     .filter((id): id is GlassModule => ['coding', 'email', 'chat', 'reader', 'ai'].includes(id)));
   // Google Calendar in AI Chat (2026-12-02): the phone's Calendars card and the chat's Calendar switch.
   if (capabilities && (capabilities.aiCalendar === true) !== aiCalendarOffered) { aiCalendarOffered = capabilities.aiCalendar === true; phone?.render(); }
+  if (capabilities && (capabilities.aiChatEngine === true) !== aiChatEngineOffered) {
+    aiChatEngineOffered = capabilities.aiChatEngine === true;
+    phone?.render();
+  }
   if (capabilities) {
     // Unread first (2026-12-02): offered while the bridge sorts the chat list (capabilities.chatSort).
     // A change of order starts the Messaging list again from its first page.
@@ -707,6 +714,8 @@ const statusIconX = (model?: string) => VOICE.xPosition + (model ? glassWidth(`$
 // and shrink the hint so the two parts never collide.
 function readerHint(s: TextScreen, seconds: number | null | undefined) {
   bodyText(s);
+  const document = documentLocation(s, s.offset!, text => glassWidth(text) <= HINT.width - 6);
+  if (document) return nativeRight(document, HINT.width);
   const page = s.refreshing ? tr('refreshing') : tr('pageCounter', s.offset! + 1, s.pages!.length);
   if (!s.reader?.coding) return nativeRight(s.reader?.hold
     ? statusRight(null, false, page, text => glassWidth(text) <= HINT.width - 6) : page, HINT.width);
@@ -1026,7 +1035,8 @@ function fineStatus(s: TextScreen, page: number): FineStatus {
   if (!s.reader?.coding) {
     const where = s.refreshing ? tr('refreshing') : tr('pageCounter', page + 1, readerLayout(s).length);
     const room = fineLayout(s.fine!).columns - fineCells(label, s.fine) - fineCells(' ', s.fine);
-    return { left: label, right: s.reader?.hold ? statusRight(null, false, where, text => fineCells(text, s.fine) <= room) : where };
+    const fits = (text: string) => fineCells(text, s.fine) <= room;
+    return { left: label, right: documentLocation(s, page, fits) ?? (s.reader?.hold ? statusRight(null, false, where, fits) : where) };
   }
   // Working labels start with a Braille spinner frame; tile modes draw the
   // scanner sweep in its place, stepping with the same frame counter.
@@ -1061,7 +1071,7 @@ function requestFineStatus(s: TextScreen) {
 // a chat reader adds Translate.
 function readerMenu(screen: TextScreen) {
   const name = readerText === 'native' ? nativeLabel() : fineMenuLabel(readerText);
-  return [
+  const actions = [
     // Straight into the comparison pages, where the choice is made (Eugene, 2026-11-27).
     // `up` is set when Ctrl+, or Ctrl+Shift+P opened the page: going back returns to that menu.
     { id: 1101, label: tr('usingFont', name), run: (up?: Up) => openComparison(screen, 'fonts', up) },
@@ -1077,8 +1087,21 @@ function readerMenu(screen: TextScreen) {
     ...(modules.includes('ai') && aiSource(screen)
       ? [{ id: 1120, label: tr('aiAsk'), run: (up?: Up) => askAi(screen, up) }] : []),
     ...(screen.reader?.coding && isAiHandle(screen.reader.coding.handle)
-      ? [...aiCalendarMenu(screen), { id: 1121, label: tr('readerDelete'), run: (up?: Up) => deleteOpenAi(screen, up) }] : []),
+      ? [...aiEngineMenu(screen), ...aiCalendarMenu(screen), { id: 1121, label: tr('readerDelete'), run: (up?: Up) => deleteOpenAi(screen, up) }] : []),
   ];
+  if (!(screen.reader instanceof DocReader) || !screen.reader.structure) return actions;
+  // The firmware accepts at most ten items and 32 UTF-8 bytes per name. The app picker
+  // can page through anything that does not fit in the firmware menu.
+  const clipped = actions.map(action => ({ ...action, label: clipBytes(action.label, 32) }));
+  if (clipped.length <= 10) return clipped;
+  const more = actions.slice(9);
+  return [...clipped.slice(0, 9), { id: 1187, label: tr('readerMoreActions'), run: (up?: Up) => {
+    const open = () => showTextPicker(screen, more.map(action => action.label), 0, i => {
+      const owner = current;
+      void Promise.resolve(more[i].run(open)).then(() => { if (current === owner) return show(screen); });
+    }, up);
+    return open();
+  } }];
 }
 
 // Ten native rows. At a page edge, a swipe opens the adjacent page.
@@ -2460,7 +2483,7 @@ async function aiHome(page = positions.ai.page, selected = positions.ai.cursor, 
       const row = selectedChat();
       if (row && !phone?.swipeDeleteHides('ai', row.id)) return confirmAiDelete(row, () => { void (up ? up() : back()); }, back);
     };
-    const columns = [lead, ...rows.map(aiColumns)];
+    const columns = [lead, ...rows.map(row => aiColumns(row, aiChatEngineOffered))];
     // Row 0 (2026-12-02): '[AI Chat {1}]', the chats with a reply not yet opened (bridges after 1.0.156).
     const shown = await showModuleList('ai', page, selected, {
       items: columns.map(compactRow), columns, stride, unread: result.unread,
@@ -2527,7 +2550,13 @@ async function askAi(screen: TextScreen, up?: Up) {
   } catch (error) { if (current === owner) await aiNotice(error, cancel); }
 }
 
-async function selectAiEngine(source: AiSource | null, back: () => void, cancel = back) {
+function selectAiEngine(source: AiSource | null, back: () => void, cancel = back) {
+  return pickAiEngine(null, cancel,
+    choice => api.ai.create(choice.engine, source?.item ?? null, source?.title, choice.model || undefined, choice.effort), back);
+}
+
+async function pickAiEngine(selected: AiEngineChoice | null, cancel: Up,
+  saveChoice: (choice: AiEngineChoice) => Promise<AiDetail>, back: () => void) {
   const owner = current;
   if (!owner) return;
   try {
@@ -2535,21 +2564,94 @@ async function selectAiEngine(source: AiSource | null, back: () => void, cancel 
     if (current !== owner) return;
     const rows = aiEngineRows(engines);
     if (!rows.length) return show({ kind: 'text', title: moduleLabel('ai'), text: tr('aiNoEngines'), onBack: cancel, onClick: cancel });
-    const needsCancel = rows[0].id !== 'local';
+    const needsCancel = !!selected || rows[0].id !== 'local';
     let choosing = false;
-    const labels = [...(needsCancel ? [tr('cancel')] : []), ...rows.map(row => row.label)];
-    await showTextPicker(owner, labels, 0, i => {
-      if (needsCancel && i === 0) { cancel(); return; }
-      const engine = rows[i - Number(needsCancel)];
-      if (!engine || choosing) return;
+    const save = (choice: AiEngineChoice) => {
+      if (choosing) return;
       choosing = true;
       const picker = current;
-      void api.ai.create(engine.id, source?.item ?? null, source?.title)
+      void saveChoice(choice)
         .then(chat => { if (current === picker) return openAi(chat.id, back, chat); })
         .catch(error => { if (current === picker) return aiNotice(error, cancel); })
         .finally(() => { choosing = false; });
+    };
+    const labels = [...(needsCancel ? [tr('cancel')] : []),
+      ...rows.map(row => row.id === selected?.engine ? tr('aiEngineCurrent', row.label) : row.label)];
+    const active = rows.findIndex(row => row.id === selected?.engine);
+    const showEngines = () => showTextPicker(owner, labels, active < 0 ? 0 : active + Number(needsCancel), i => {
+      if (choosing) return;
+      if (needsCancel && i === 0) { void cancel(); return; }
+      const engine = rows[i - Number(needsCancel)];
+      if (!selected && !aiChatEngineOffered) { save({ engine: engine.id, model: engine.model }); return; }
+      const models = aiModels(engine);
+      if (!models.length) { void aiNotice(new Error('model unavailable'), showEngines); return; }
+      const activeModel = selected?.engine === engine.id ? aiModelId(engine, selected.model) : undefined;
+      const presetModel = aiModelId(engine, engine.model);
+      const modelLabels = models.map(id => {
+        const label = aiModelName(engine, id);
+        return id === activeModel ? tr('aiEngineCurrent', label) : label;
+      });
+      const pickModel = () => showTextPicker(owner, modelLabels, Math.max(0, models.indexOf(activeModel ?? presetModel)), index => {
+        if (choosing) return;
+        const model = models[index];
+        const efforts = aiEfforts(engine, model);
+        const currentChoice = model === activeModel ? selected : undefined;
+        // A legacy grouped chat uses an exact variant even with default effort. Keep it when picked again.
+        const defaultModel = currentChoice && !currentChoice.effort ? currentChoice.model
+          : model === presetModel ? engine.model : model;
+        if (!efforts.length) { save({ engine: engine.id, model: defaultModel }); return; }
+        const options = [null, ...efforts];
+        const activeEffort = currentChoice ? currentChoice.effort ?? null : model === presetModel ? engine.effort ?? null : null;
+        void showTextPicker(owner, options.map(effort => {
+          const label = aiEffortName(effort);
+          return currentChoice && effort === activeEffort ? tr('aiEngineCurrent', label) : label;
+        }), Math.max(0, options.indexOf(activeEffort)),
+        index => save({ engine: engine.id, model: options[index] ? model : defaultModel, effort: options[index] }), pickModel);
+      }, showEngines);
+      void pickModel();
     }, cancel);
+    await showEngines();
   } catch (error) { if (current === owner) await aiNotice(error, cancel); }
+}
+
+async function saveAiEngine(id: string, choice: AiEngineChoice) {
+  const chat = await api.ai.chatEngine(id, choice);
+  moduleCache.delete('ai');
+  if (listFinding?.module === 'ai') listFinding.pages.clear();
+  phone?.refreshAiChats();
+  const screen = current;
+  if (screen?.kind === 'list' && screen.module === 'ai' && !modulePending) {
+    void aiHome(positions.ai.page, undefined, screen);
+  }
+  return chat;
+}
+
+function aiEngineMenu(screen: TextScreen) {
+  if (!aiChatEngineOffered) return [];
+  const id = screen.reader!.coding!.handle.slice(3);
+  const back = () => { void Promise.resolve(screen.onBack?.()); };
+  return [{
+    id: 1132, label: tr('aiEngineMenu', screen.aiModelLabel ?? screen.model ?? ''),
+    run: async (up?: Up) => {
+      const owner = current;
+      const cancel = up ?? (() => show(screen));
+      try {
+        const chat = await api.ai.detail(id);
+        if (current !== owner) return;
+        if (chat.working) throw new Error('already thinking');
+        await pickAiEngine(chat, cancel, choice => saveAiEngine(id, choice), back);
+      } catch (error) { if (current === owner) await aiNotice(error, cancel); }
+    },
+  }];
+}
+
+function aiPanelModel(model: string) {
+  let label = '';
+  for (const ch of model) {
+    if (glassWidth(label + ch + '…') > 235) return label + '…';
+    label += ch;
+  }
+  return label;
 }
 
 async function openAi(id: string, back: () => void, known?: AiDetail) {
@@ -2558,13 +2660,7 @@ async function openAi(id: string, back: () => void, known?: AiDetail) {
   try {
     const chat = known ?? await api.ai.detail(id);
     if (current !== owner) return;
-    const statusModel = aiStatusModel(chat);
-    let shownModel = '';
-    for (const ch of statusModel) {
-      if (glassWidth(shownModel + ch + '…') > 235) { shownModel += '…'; break; }
-      shownModel += ch;
-    }
-    const t: Thread = { handle: 'ai:' + id, agent: 'ai', title: aiTitle(chat), model: shownModel, state: 'idle' };
+    const t: Thread = { handle: 'ai:' + id, agent: 'ai', title: aiTitle(chat), model: aiPanelModel(aiStatusModel(chat)), state: 'idle' };
     let initial: AiDetail | undefined = chat;
     const sent = { upTo: -1 };
     const load = async () => {
@@ -2573,9 +2669,10 @@ async function openAi(id: string, back: () => void, known?: AiDetail) {
       // Shown on the glasses now: the turn it shows is read (2026-12-02), on the glasses and the phone.
       markAiRead(snapshot, sent);
       noteAiCalendar(id, snapshot);
+      if (snapshot !== chat) t.model = aiPanelModel(aiStatusModel(snapshot));
       const activityState = snapshot.working ? 'working' : 'waiting';
       const transcript = aiTranscript(snapshot);
-      return { ...transcript, conversationText: transcript.text, model: t.model, activityState, reportedSeconds: snapshot.elapsedSeconds,
+      return { ...transcript, conversationText: transcript.text, model: t.model, aiModelLabel: aiStatusModel(snapshot), activityState, reportedSeconds: snapshot.elapsedSeconds,
         activityLabel: readerStatus(activityState, 0, 0, true) };
     };
     const source = { title: t.title, coding: t, load,
@@ -2885,6 +2982,166 @@ function savePlace(s: TextScreen) {
   s.reader.turned(positionOfPage(s.text, s.shownText ?? s.text, readerLayout(s), s.offset ?? 0));
 }
 
+function documentLocation(screen: TextScreen, page: number, fits: (text: string) => boolean) {
+  const doc = screen.reader;
+  if (!(doc instanceof DocReader) || !doc.real || !doc.structure) return;
+  const { pages, contents } = doc.structure;
+  const position = page === screen.offset ? doc.position : positionOfPage(screen.text, screen.shownText ?? screen.text, readerLayout(screen), page);
+  const percent = `${Math.min(100, Math.floor(position * 100 / Math.max(1, screen.text.length)))}%`;
+  const section = contents[currentSection(contents, position)]?.title;
+  const label = pages.length ? tr('pageCounter', sourcePage(pages, position), pages.length) : section;
+  return label && fits(`${label} · ${percent}`) ? `${label} · ${percent}` : label && fits(label) ? label : percent;
+}
+
+async function jumpDocument(screen: TextScreen, doc: DocReader, target: number, remember = true) {
+  const offset = remember ? (doc.navigation ??= new ReaderNavigation()).jump(doc.position, target) : target;
+  screen.openAtPosition = offset;
+  doc.turned(offset);
+  await show(screen);
+}
+
+function navigationNotice(screen: TextScreen, title: string, text: string, up?: Up) {
+  const back = up ?? (() => show(screen));
+  return show({ kind: 'text', title, text, onClick: back, onBack: back });
+}
+
+function documentContents(screen: TextScreen, doc: DocReader, up?: Up): Promise<void> {
+  const entries = doc.structure?.contents ?? [];
+  const selected = currentSection(entries, doc.position);
+  const glassesPages = readerLayout(screen);
+  const at = screen.offset ?? 0;
+  const rawAt = (page: number) => positionOfPage(screen.text, screen.shownText ?? screen.text, glassesPages, page);
+  const starts = doc.structure?.pages ?? [];
+  const physicalPage = sourcePage(starts, doc.position);
+  const from = starts.length ? starts[physicalPage - 1] : rawAt(at);
+  const to = at + 1 < glassesPages.length && !starts.length ? rawAt(at + 1) : Infinity;
+  const links = (doc.structure?.links ?? []).filter(link => starts.length
+    ? link.offset === from : link.offset >= from && link.offset < to);
+  if (!entries.length && !links.length) return navigationNotice(screen, tr('readerContents'), tr('readerNoContents'), up);
+  const labels = entries.map((entry, i) =>
+    `${'  '.repeat(Math.min(4, Math.max(0, entry.level - 1)))}${i === selected ? '✓ ' : ''}${entry.title}`);
+  const follow = () => showTextPicker(screen, links.map(link => link.title ||
+    (starts.length ? tr('readerSourcePage', sourcePage(starts, link.target)) : `${Math.floor(link.target * 100 / screen.text.length)}%`)),
+  0, i => jumpDocument(screen, doc, links[i].target), () => documentContents(screen, doc, up));
+  if (!entries.length) return follow();
+  if (links.length) labels.unshift(tr('readerLinksHere'));
+  return showTextPicker(screen, labels, selected + Number(links.length > 0), i => {
+    if (links.length && i === 0) return follow();
+    return jumpDocument(screen, doc, entries[i - Number(links.length > 0)].offset);
+  }, up);
+}
+
+function documentGo(screen: TextScreen, doc: DocReader, up?: Up) {
+  const pages = doc.structure?.pages ?? [];
+  const title = tr(pages.length ? 'readerGoPage' : 'readerGoPercent');
+  const limits = pages.length ? `1–${pages.length}` : '0–100';
+  const submit = (value: string) => {
+    const target = goToOffset(value, screen.text.length, pages);
+    return target === null ? navigationNotice(screen, title, tr('readerGoRange', limits), () => enter(value))
+      : jumpDocument(screen, doc, target);
+  };
+  const digits = Array.from({ length: 10 }, (_, i) => String(i));
+  const enter = (value = '', cursor = 0) => {
+    const number = /^\d+$/.test(value) ? value : '';
+    const rows = [`${title} ${number || `(${limits})`}`];
+    const actions: (() => unknown)[] = [() => number ? submit(number) : undefined];
+    if (voiceAvailable) {
+      rows.push(tr('readerSpeakNumber'));
+      actions.push(() => record({ search: submit, readerInput: true }));
+    }
+    if (number) { rows.push(tr('readerClearNumber')); actions.push(() => enter()); }
+    const prefix = rows.length;
+    for (const [i, digit] of digits.entries()) {
+      rows.push(digit);
+      actions.push(() => number.length < limits.split('–')[1].length && enter(number + digit, prefix + (number ? 0 : 1) + i));
+    }
+    return showTextPicker(screen, rows, cursor, i => actions[i](), up);
+  };
+  return enter();
+}
+
+async function documentBookmarks(screen: TextScreen, doc: DocReader, up?: Up) {
+  const title = tr('readerBookmarks');
+  const owner = current;
+  try {
+    const result = await api.reader.bookmarks(doc.item.id);
+    if (current !== owner) return;
+    const items = result.items;
+    const label = (entry: typeof items[number]) => entry.label || tr('readerBookmarkEnd');
+    const picker = () => documentBookmarks(screen, doc, up);
+    const edit = async (change: Parameters<typeof api.reader.changeBookmark>[1]) => {
+      const origin = current;
+      try {
+        await api.reader.changeBookmark(doc.item.id, change);
+        if (current === origin) await picker();
+      } catch { if (current === origin) await navigationNotice(screen, title, tr('readerNotDone'), picker); }
+    };
+    const labels = [tr('readerBookmarkAdd'), ...items.map(label), ...(items.length ? [tr('readerBookmarkDelete')] : [])];
+    await showTextPicker(screen, labels, 0, i => {
+      if (i === 0) return edit({ action: 'add', offset: doc.position });
+      const item = items[i - 1];
+      if (item) return jumpDocument(screen, doc, item.offset);
+      return showTextPicker(screen, items.map(label), 0, j => edit({ action: 'delete', bookmark: items[j].id }), picker);
+    }, up);
+  } catch { if (current === owner) await navigationNotice(screen, title, tr('readerNotDone'), up); }
+}
+
+async function documentFind(screen: TextScreen, doc: DocReader, query: string, up?: Up) {
+  const owner = current;
+  const title = tr('readerFind');
+  query = query.trim().slice(0, MAX_QUERY_CHARS);
+  if (!queryWords(query).length) return navigationNotice(screen, title, tr('readerFindInput'), up);
+  try {
+    const matches: DocReader['matches'] = [];
+    for (let page = 0; page < 3; page++) {
+      const result = await api.reader.find(doc.item.id, query, page);
+      if (current !== owner) return;
+      matches.push(...result.items);
+      if (!result.hasMore) break;
+    }
+    doc.matches = matches;
+    doc.matchIndex = -1;
+    if (!matches.length) return navigationNotice(screen, title, tr('readerFindEmpty'), up);
+    await showTextPicker(screen, matches.map(hit => {
+      const where = hit.page ? tr('readerSourcePage', hit.page) : hit.section;
+      return where ? `${clipBytes(where, 22)} · ${hit.snippet}` : hit.snippet;
+    }), 0, i => { doc.matchIndex = i; return jumpDocument(screen, doc, matches[i].offset); }, up);
+  } catch { if (current === owner) await navigationNotice(screen, title, tr('readerNotDone'), up); }
+}
+
+function startDocumentFind(screen: TextScreen, doc: DocReader, up?: Up) {
+  const submit = (text: string) => documentFind(screen, doc, text, up);
+  const keyboard = async () => { await show(screen); if (current === screen) startFind(submit); };
+  if (!voiceAvailable) return keyboard();
+  return showTextPicker(screen, [tr('readerSpeakFind'), tr('readerTypeFind')], 0, i => i === 0
+    ? record({ search: submit, readerInput: true }) : keyboard(), up);
+}
+
+function stepDocumentMatch(screen: TextScreen, doc: DocReader, delta: number) {
+  if (!doc.matches.length) return;
+  doc.matchIndex = (doc.matchIndex + delta + doc.matches.length) % doc.matches.length;
+  return jumpDocument(screen, doc, doc.matches[doc.matchIndex].offset);
+}
+
+function documentNavigationMenu(screen: TextScreen, doc: DocReader) {
+  if (!doc.real || !doc.structure) return [];
+  const { pages } = doc.structure;
+  return [
+    { id: 1180, label: tr('readerContents'), run: (up?: Up) => documentContents(screen, doc, up) },
+    { id: 1181, label: tr(pages.length ? 'readerGoPage' : 'readerGoPercent'), run: (up?: Up) => documentGo(screen, doc, up) },
+    { id: 1182, label: tr('readerBookmarks'), run: (up?: Up) => documentBookmarks(screen, doc, up) },
+    { id: 1183, label: tr('readerFind'), run: (up?: Up) => startDocumentFind(screen, doc, up) },
+    ...(doc.navigation?.back !== undefined ? [{ id: 1184, label: tr('readerBackToPlace'), run: () => {
+      const target = doc.navigation?.returnTo();
+      if (target !== undefined) return jumpDocument(screen, doc, target, false);
+    } }] : []),
+    ...(doc.matchIndex >= 0 && doc.matches.length > 1 ? [
+      { id: 1185, label: tr('readerFindNext'), run: () => stepDocumentMatch(screen, doc, 1) },
+      { id: 1186, label: tr('readerFindPrevious'), run: () => stepDocumentMatch(screen, doc, -1) },
+    ] : []),
+  ];
+}
+
 // Long-press menu rows of a document: a link's Fetch again (and Save to Wayback…), for a PDF one
 // 'Convert…' row (2026-11-30) that opens the choice page, then Delete (it asks Yes/No first). The
 // per-engine rows of before ('Convert with Claude') became one row: with the local/cloud label each
@@ -2898,6 +3155,7 @@ const DELETE_LIST_MENU_ID = 1117;
 const LINK_MENU_ID: Record<LinkAction, number> = { refetch: 1115, archive: 1116 };
 function documentMenu(screen: TextScreen, doc: DocReader) {
   return [
+    ...documentNavigationMenu(screen, doc),
     ...readerDocs.linkActions(doc.item).map(action => ({ id: LINK_MENU_ID[action], label: linkActionLabel(action),
       run: (up?: Up) => runLinkAction(doc.item, action, screen, up) })),
     ...(readerDocs.choices(doc.item).length
@@ -4789,21 +5047,26 @@ function showRecent(start: number, up?: Up, from: Screen | null = current): Prom
 }
 
 // Ctrl+F: the query shows in the status row while you type; Enter finds the next page with it.
-let finding: { screen: TextScreen; query: string } | null = null;
+let finding: { screen: TextScreen; query: string; submit?: (query: string) => unknown } | null = null;
 let lastFind = '';
-function startFind() {
+function startFind(submit?: (query: string) => unknown) {
   const s = current;
   if (s?.kind !== 'text' || !s.reader || s.voice || composing) return;
-  finding = { screen: s, query: '' };
+  finding = { screen: s, query: '', submit };
   void writePanel(statusNote(tr('findPrompt', '|')), () => current === s);
 }
 function findType(ev: KeyboardEvent): boolean {
   const f = finding!;
   // Esc ends Find: the marks go with it (the place is kept).
   if (ev.key === 'Escape') { finding = null; setFindMarks(f.screen, undefined); void writePanel(f.screen.activityLabel ?? ' ', () => current === f.screen); return true; }
-  if (ev.key === 'Enter') { findNext(f.screen, f.query, ev.shiftKey ? -1 : 1); return true; }
+  if (ev.key === 'Enter') {
+    if (f.submit) {
+      if (f.query.trim()) { finding = null; void f.submit(f.query); }
+    } else findNext(f.screen, f.query, ev.shiftKey ? -1 : 1);
+    return true;
+  }
   if (ev.key === 'Backspace') f.query = f.query.slice(0, -1);
-  else if (ev.key.length === 1) f.query += ev.key;
+  else if (ev.key.length === 1 && (!f.submit || f.query.length < MAX_QUERY_CHARS)) f.query += ev.key;
   else return false;
   void writePanel(statusNote(tr('findPrompt', `${f.query}|`)), () => current === f.screen);
   return true;
@@ -5066,7 +5329,7 @@ async function loadFindPage(f: ListFind, page: number): Promise<FindPage | null>
     return { rows: rows(readerFirstRow + readerLead(), result.items.map(item => readerColumns(item, { native: listText === 'native' }))), hasMore: result.hasMore };
   }
   const result = await api.ai.chats(page, undefined, aiPageSize());
-  return { rows: rows(aiFirstRow, result.items.map(aiColumns)), hasMore: result.hasMore };
+  return { rows: rows(aiFirstRow, result.items.map(row => aiColumns(row, aiChatEngineOffered))), hasMore: result.hasMore };
 }
 
 // ---- Search the content (2026-12-02; bridge/search.mjs) ----
@@ -5129,7 +5392,7 @@ async function loadSearchPage(state: SearchState, page: number): Promise<void> {
     open: back => openChat(item, () => { void back(); }), miss: 'findOlderMessages' }));
   else if (state.module === 'reader') take(await api.search.reader(q, page, size), item => ({ columns: readerColumns(item, { native: listText === 'native' }), snippet: item.snippet ?? '',
     open: back => openDocument(item, () => { void back(); }), miss: 'findNotLoaded' }));
-  else if (state.module === 'ai') take(await api.search.ai(q, page, size), item => ({ columns: aiColumns(item), snippet: item.snippet ?? '',
+  else if (state.module === 'ai') take(await api.search.ai(q, page, size), item => ({ columns: aiColumns(item, aiChatEngineOffered), snippet: item.snippet ?? '',
     open: back => openAi(item.id, () => { void back(); }), miss: 'findNotLoaded' }));
   else if (!state.handles?.length) take({ items: [], hasMore: false, total: 0 }, () => null);
   else take(await api.search.coding(state.handles, q, page, size), item => {
@@ -5214,7 +5477,8 @@ function ideKey(ev: KeyboardEvent): boolean {
   const s = current;
   if (!s) return false;
   if (key === 'F3' && !ctrl && !ev.altKey) {
-    if (s.kind === 'text' && s.reader && (finding?.query || lastFind)) findNext(s, finding?.query || lastFind, ev.shiftKey ? -1 : 1);
+    if (s.kind === 'text' && s.reader instanceof DocReader && s.reader.matches.length && !finding) void stepDocumentMatch(s, s.reader, ev.shiftKey ? -1 : 1);
+    else if (s.kind === 'text' && s.reader && (finding?.query || lastFind)) findNext(s, finding?.query || lastFind, ev.shiftKey ? -1 : 1);
     // A module list (2026-12-02): the next or previous row with the query, across pages.
     else if (s.kind === 'list' && s.module) listFindNext(ev.shiftKey ? -1 : 1);
     return true;
@@ -5238,7 +5502,13 @@ function ideKey(ev: KeyboardEvent): boolean {
     // Ctrl+E: the same recent list without holding Ctrl (j/k or arrows move, Enter opens).
     case 'e': void showRecent(1); return true;
     // Ctrl+F: find in a reader page, or (2026-12-02) in a module list.
-    case 'f': if (s.kind === 'list' && s.module) startListFind(); else startFind(); return true;
+    case 'f':
+      if (s.kind === 'list' && s.module) startListFind();
+      else if (s.kind === 'text' && s.reader instanceof DocReader && s.reader.structure) {
+        const doc = s.reader;
+        startFind(query => documentFind(s, doc, query));
+      } else startFind();
+      return true;
     case '1': case '2': case '3': case '4': case '5': {
       const module = (['coding', 'email', 'chat', 'reader', 'ai'] as const)[Number(key) - 1];
       if (modules.includes(module)) void choosePhoneModule(module);
@@ -5531,6 +5801,16 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
     if (ai) {
       try {
         if (chat) {
+          const model = aiStatusModel(chat);
+          if (model !== screen.aiModelLabel) {
+            screen.aiModelLabel = model;
+            const label = aiPanelModel(model);
+            if (screen.model !== label) {
+              screen.model = t.model = label;
+              await inputHint();
+              if (current !== screen) return;
+            }
+          }
           const { text, openingOffset } = aiTranscript(chat);
           const newAnswer = openingOffset !== undefined && openingOffset !== screen.openingOffset;
           if (newAnswer || (!screen.reading && text !== screen.text)) {
@@ -5646,7 +5926,7 @@ function resetGlassHold() {
 const voiceReview = () => tr('voiceReview');
 const voiceReturn = () => tr('voiceReturn');
 
-type VoiceTarget = { thread: Thread } | { search: (text: string) => Promise<void> } |
+type VoiceTarget = { thread: Thread } | { search: (text: string) => Promise<void>; readerInput?: boolean } |
   { reply: (text: string) => Promise<boolean>; onResult: (sent: boolean) => void };
 async function record(target: VoiceTarget, hold = false) {
   if ((hold && !holding) || recording !== null || cancelCapture || voiceClosing) return;
@@ -5654,8 +5934,9 @@ async function record(target: VoiceTarget, hold = false) {
   diag('Hold received. Opening voice screen…');
   const background = current;
   const search = 'search' in target ? target.search : undefined;
-  const voiceListening = () => tr(search ? 'voiceSearchListening' : 'voiceListening');
-  if (search ? background?.kind !== 'list' || !background.mailPicker : background?.kind !== 'text' || !background.reader) return;
+  const voiceListening = () => hold ? tr(search ? 'voiceSearchListening' : 'voiceListening') : tr('recordingHint').split('\n')[0];
+  if (search ? background?.kind !== 'list' || !(background.mailPicker || ('readerInput' in target && target.readerInput && background.textPicker))
+    : background?.kind !== 'text' || !background.reader) return;
   if (!background) return;
   await (background.kind === 'text' ? readerWrites : sessionCursorWrites);
   if (current !== background || revision !== holdRevision || (hold && !holding)) return;
@@ -5785,8 +6066,9 @@ async function record(target: VoiceTarget, hold = false) {
     }
   };
   if (hold) releaseCapture = () => { void stop(true); };
+  const listeningHandlers = { onClick: hold ? undefined : () => { void stop(true); }, onBack: () => { void stop(false); } };
   try {
-    await voiceShow(hold ? ' ' : tr('recordingHint'), voiceListening(), { onClick: hold ? undefined : () => { void stop(true); }, onBack: () => { void stop(false); } }, true);
+    await voiceShow(hold ? ' ' : tr('recordingHint').split('\n').slice(1).join('\n'), voiceListening(), listeningHandlers, true);
   } catch (e) {
     if (cancelled) return;
     // The voice page was rejected: the chat is still mounted, so resume it.
@@ -5824,7 +6106,7 @@ async function record(target: VoiceTarget, hold = false) {
         if (cancelled) return;
         lastBytes = pcm.length;
         caption = result.text.trim();
-        if (!stopped && caption) await voiceShow(caption, voiceListening(), { onBack: () => { void stop(false); } }, true);
+        if (!stopped && caption) await voiceShow(caption, voiceListening(), listeningHandlers, true);
       } catch { /* Final transcription reports errors; transient preview failure is not a send. */ }
       finally { pending = null; }
     })();
@@ -6707,6 +6989,8 @@ async function main() {
     setPhonePref: async (key, value) => { phonePrefs.set(key, value); await prefs.set(key, value); },
     mailAccounts: () => mail?.accounts() ?? Promise.resolve([]),
     aiChats: async () => (await api.ai.chats(0)).items,
+    aiChatEngineOffered: () => aiChatEngineOffered,
+    changeAiChatEngine: saveAiEngine,
     openAiChat: id => openAiFromPhone(id),
     deleteAiChat: id => deleteAiFromPhone(id),
     swipeDeleteChanged: (list, preview) => {

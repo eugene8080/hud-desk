@@ -17,9 +17,22 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   /api/reader/open (a document on demand; PDF on the text layer first, then Marker/Claude/Codex per the setting in the
   background; online-only files show 'Downloading from <client>'), GET /api/reader/recent; glasses: the Reader list's
   first row 'Browse PC folders'; phone: Home > Reader 'Library' card. Bridge changed (BRIDGE_VERSION at release).
+  Main (beta 1.0.195) merged into the branch 2026-12-05: an EPUB in a library folder opens through reader-navigate's
+  EPUB conversion (Contents work), and Settings > Reader's types line says EPUB.
   Open until Eugene's G2 check: add a OneDrive or Google Drive folder, browse it, open an online-only PDF (the
-  download message, then the text), read on, and see Marker's text the next time it opens.
+  download message, then the text), read on, see Marker's text the next time it opens, and open an EPUB from it.
   [Library folders](docs/reader.md#library-folders-2026-12-05)
+- [ ] **Reader: contents, pages, bookmarks, find, EPUB (2026-12-05).** Check on the G2 with a PDF and an
+  EPUB. Open Contents, follow a chapter and a link, jump by page or percentage, use Back to where I was,
+  save and delete a bookmark, run Find and return to the saved location after reopening. Include native and
+  a small font, and voice input if enabled. Merged 2026-12-05, beta 1.0.195 (bridge 1.0.195).
+  [Reader navigation](docs/reader.md#navigate-on-the-glasses)
+- [ ] **Change a chat's engine; Ask AI without the calendar** (2026-12-05). On G2, open an AI chat, long-press
+  **Engine**, select a different model and send a follow-up. Check the **Now** line, both answers' engine/model
+  labels, and the new model in the list. Check Antigravity's grouped model and separate Effort picker in phone
+  Settings and on G2. With **New chats** on, confirm a fresh Reader **Ask AI…** chat starts
+  with Calendar off, and a fresh standalone chat starts with it on. Merged 2026-12-05, beta 1.0.194 (bridge
+  1.0.194). Open until Eugene's G2 check.
 
 - [x] **Bridge restart with two logon sessions (2026-12-05).** Problem: `npm run bridge:restart` for
   bridge 1.0.191 stopped the bridge and started the **HUD Desk Bridge** task (LastTaskResult 0), but with

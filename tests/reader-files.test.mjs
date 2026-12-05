@@ -183,7 +183,7 @@ test('Upload: PDF, text or Markdown up to 50 MB, behind the token; the same byte
   assert.match((await h.call(`/api/reader/doc?id=${notes.data.id}`)).data.text, /Bring the map/);
   const twice = await upload('copy of timetable.pdf', articlePdf());
   assert.deepEqual([twice.data.id, twice.data.existing], [pdf.data.id, true]);
-  assert.deepEqual((await upload('virus.exe', 'MZ')).data, { ok: false, error: 'PDF, text or Markdown files only' });
+  assert.deepEqual((await upload('virus.exe', 'MZ')).data, { ok: false, error: 'PDF, text, Markdown or EPUB files only' });
   assert.deepEqual((await upload('fake.pdf', 'not a pdf')).data, { ok: false, error: 'not a PDF' });
   assert.deepEqual((await upload('empty.txt', '')).status, 400);
   assert.equal((await upload('notes.md', 'x', { auth: false })).status, 401);

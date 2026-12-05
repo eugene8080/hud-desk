@@ -88,14 +88,16 @@ export type AiGeminiPrice = { input: number; output: number; paidOnly?: boolean;
 export type AiGeminiPricing = { source: string; asOf: string; models: Record<string, AiGeminiPrice>;
   grounding: { perThousand: number; monthlyAllowance: number } };
 export type AiEngine = { id: AiEngineId; model: string; models: string[]; available: boolean; web?: boolean; webEnabled?: boolean;
+  effort?: string; efforts?: Record<string, string[]>; groups?: { id: string; label: string; variants: Record<string, string> }[];
   unavailableModels?: string[]; pricing?: AiGeminiPricing };
-export type AiCatalogModel = { id: string; name: string; input?: number; output?: number };
+export type AiCatalogModel = { id: string; name: string; input?: number; output?: number; efforts?: string[] };
 export type AiCatalog = { recommended: string[]; models: AiCatalogModel[] };
 export type AiItem = { kind: 'reader' | 'chat'; id: string } | { kind: 'email'; account: string; id: string };
 // working / unread / repliedAt (2026-12-02, bridges after beta 1.0.156): a reply is being made; a turn finished (an answer or a
 // failure) after the chat was last opened on the glasses; when that turn finished (PC clock). Older bridges send none.
 // calendar (2026-12-02, docs/calendar.md): the chat's Calendar switch is on (its questions carry the user's calendar).
-export type AiSummary = { id: string; item: AiItem | null; title: string; engine: AiEngineId; model: string; updatedAt: number;
+export type AiEngineChoice = { engine: AiEngineId; model: string; effort?: string | null; modelLabel?: string };
+export type AiSummary = AiEngineChoice & { id: string; item: AiItem | null; title: string; updatedAt: number;
   working?: boolean; unread?: boolean; repliedAt?: number; calendar?: true };
 // An event the AI proposed (bridge/calendar.mjs): checked by the bridge, added only by POST .../event after the
 // user's click (glasses) or Add (phone). start/end: wall times in timeZone ('2026-12-03T15:00'), or the first and
@@ -122,9 +124,10 @@ export type AiQuota = {
 // history[].calendar: that question carried the calendar; event / eventError: the answer proposed an event (or one
 // the bridge refused, with its reason). pendingCalendar: the question being answered carries it.
 // calendarAvailable: a calendar is connected (bridges with capabilities.aiCalendar).
-export type AiDetail = AiSummary & { history: { role: 'user' | 'assistant'; content: string; notice?: 'web quota fallback';
+export type AiDetail = AiSummary & { history: (Partial<AiEngineChoice> & { role: 'user' | 'assistant'; content: string; notice?: 'web quota fallback';
   webFallbackReason?: 'out of credits'; calendar?: true; event?: AiEvent; eventError?: string;
-  documentMode?: 'relevant' | 'map-reduce' }[];
+  documentMode?: 'relevant' | 'map-reduce'; autoModel?: true })[];
+  engineChanges?: (AiEngineChoice & { after: number })[];
   working: boolean; elapsedSeconds: number | null; pending?: string; pendingCalendar?: true; error?: string; quota?: AiQuota;
   size?: { sourceTokens: number; sourceCharacters?: number; unit: 'tokens' | 'characters'; limit: number;
     maxCalls?: number; alternative?: { engine: AiEngineId; model: string } };
@@ -132,7 +135,8 @@ export type AiDetail = AiSummary & { history: { role: 'user' | 'assistant'; cont
   calendarAvailable?: boolean };
 export type AiSettings = { engines: AiEngine[]; keySources: Record<'openrouter' | 'gemini' | 'local', AiKeySource>;
   ollamaWebNeedsCredits?: boolean };
-export type AiSettingsUpdate = { models?: Partial<Record<AiEngineId, string>>; webSearch?: Partial<Record<AiEngineId, boolean>>;
+export type AiSettingsUpdate = { models?: Partial<Record<AiEngineId, string>>; efforts?: Partial<Record<AiEngineId, string | null>>;
+  webSearch?: Partial<Record<AiEngineId, boolean>>;
   openRouterKey?: string | null; geminiKey?: string | null; ollamaKey?: string | null };
 export const isAiHandle = (handle: string) => handle.startsWith('ai:');
 const aiPath = (id: string) => '/api/ai/chats/' + encodeURIComponent(id);
@@ -216,7 +220,7 @@ export type ChatTranslation = { id: string; text?: string | null; textLines?: (s
 // ---- Reader (2026-11-30): documents on the PC, the bridge contract shared with the reader-bridge
 // worker (do not change it without the coordinator). Articles from a pasted link, pasted text, and
 // files dropped in the PC's Reader folder (PDF, text, Markdown).
-export type ReaderKind = 'article' | 'pdf' | 'text' | 'markdown';
+export type ReaderKind = 'article' | 'pdf' | 'text' | 'markdown' | 'epub';
 // How the text was made: readability/archive for web articles, text = a PDF's text layer, marker,
 // claude, codex = a PDF converted by that engine, plain = a text or Markdown file as it is; browser
 // (2026-11-30) = a page sent from the phone's Chrome with the 'Send to HUD Desk' bookmark.
@@ -249,7 +253,14 @@ export type ReaderItem = { id: string; title: string; kind: ReaderKind; source: 
 // Eight items a page, newest added first; unread = documents never opened.
 export type ReaderList = { ok?: boolean; items: ReaderItem[]; hasMore: boolean; size?: number; total: number; unread: number };
 // url (2026-12-01): a web article's address (bridges before then do not send it).
-export type ReaderDocument = { ok?: boolean; id: string; title: string; text: string; engine: ReaderEngine | null; position: number; kind: ReaderKind; url?: string };
+export type ReaderStructure = {
+  pages: number[];
+  contents: { title: string; level: number; offset: number }[];
+  links: { title?: string; offset: number; target: number }[];
+};
+export type ReaderBookmark = { id: string; offset: number; label: string };
+export type ReaderMatch = { offset: number; snippet: string; page?: number; section?: string };
+export type ReaderDocument = { ok?: boolean; id: string; title: string; text: string; engine: ReaderEngine | null; position: number; kind: ReaderKind; url?: string; structure?: ReaderStructure };
 // Save on the PC (2026-12-01; capabilities.readerExport): the export folder and where the choice came from.
 export type ReaderExportFolder = { path: string; source: 'phone' | 'config' | 'default'; exists: boolean };
 export type ReaderExportSettings = { ok?: boolean; folder: ReaderExportFolder };
@@ -309,7 +320,7 @@ const searchQuery = (q: string, page: number, size: number, extra: Record<string
 
 export const api = {
   // search: the modules this bridge searches (capabilities.search); an older bridge omits it.
-  capabilities: () => call<{ voice: boolean; bridgeVersion?: string; modules?: string[]; search?: string[]; ai?: AiEngineId[]; aiCalendar?: boolean; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; readerLibrary?: boolean; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; slashCommands?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }>; widget?: boolean }>('GET', '/api/capabilities'),
+  capabilities: () => call<{ voice: boolean; bridgeVersion?: string; modules?: string[]; search?: string[]; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; readerLibrary?: boolean; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; slashCommands?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }>; widget?: boolean }>('GET', '/api/capabilities'),
   // HUD Desk Personal (2026-12-04; capabilities.widget, app/src/widget-key.ts): the Dashboard Widget's read-only key.
   widgetKey: () => call<WidgetKeyAnswer>('GET', '/api/widget/key'),
   ai: {
@@ -323,7 +334,9 @@ export const api = {
     chats: (page = 0, item?: AiItem, size?: number) => call<{ items: AiSummary[]; total: number; hasMore: boolean; size?: number; unread?: number }>('GET',
       '/api/ai/chats?' + new URLSearchParams({ page: String(page), ...(item && { item: JSON.stringify(item) }),
         ...(size === undefined ? {} : { size: String(size) }) })),
-    create: (engine: AiEngineId, item: AiItem | null, title?: string) => call<AiDetail>('POST', '/api/ai/chats', { engine, item, title }),
+    create: (engine: AiEngineId, item: AiItem | null, title?: string, model?: string, effort?: string | null) =>
+      call<AiDetail>('POST', '/api/ai/chats', { engine, item, title, model, effort, ...(item && { calendar: false }) }),
+    chatEngine: (id: string, { engine, model, effort }: AiEngineChoice) => call<AiDetail>('POST', aiPath(id) + '/engine', { engine, model, effort }),
     detail: (id: string) => call<AiDetail>('GET', aiPath(id)),
     delete: (id: string) => call<{ ok: true }>('POST', aiPath(id) + '/delete', {}, 0, true),
     // Opened on the glasses (2026-12-02): read up to upTo, the repliedAt the app was shown (none: up to now).
@@ -340,6 +353,11 @@ export const api = {
     list: (page: number, size?: number) => call<ReaderList>('GET', `/api/reader/list?${new URLSearchParams({ page: String(page), ...(size === undefined ? {} : { size: String(size) }) })}`),
     // 409 { error: 'converting' } while the document converts; 404 for an unknown id.
     doc: (id: string) => call<ReaderDocument>('GET', `/api/reader/doc?${new URLSearchParams({ id })}`, undefined, 20000),
+    find: (id: string, query: string, page: number, size = 40) =>
+      call<{ ok: boolean; items: ReaderMatch[]; hasMore: boolean }>('GET', `/api/reader/find?${new URLSearchParams({ id, q: query, page: String(page), size: String(size) })}`, undefined, 20000),
+    bookmarks: (id: string) => call<{ ok: boolean; items: ReaderBookmark[] }>('GET', `/api/reader/bookmarks?${new URLSearchParams({ id })}`),
+    changeBookmark: (id: string, change: { action: 'add'; offset: number } | { action: 'delete'; bookmark: string }) =>
+      call<{ ok: boolean; items: ReaderBookmark[] }>('POST', '/api/reader/bookmarks', { id, ...change }),
     add: (input: ReaderAdd) => call<{ ok: boolean; id: string }>('POST', '/api/reader/add', input, 30000),
     // Also marks the document opened. length (2026-12-05): the length of the text the position was read in; a bridge
     // with readerLibrary moves it in proportion when the document's text was replaced meanwhile (older ones ignore it).

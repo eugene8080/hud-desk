@@ -9,7 +9,8 @@
 // back to "the offset of its first character". Wrapping only drops or adds white space, and the
 // Markdown table layout (fine-text.ts fitMarkdownTables: aligned, wrapped or in blocks) changes
 // table rows but keeps one line per line; so the mapping counts non-space characters, line by line.
-import { api, type ReaderCloudProxy, type ReaderConvertEngine, type ReaderDocument, type ReaderEngine, type ReaderEngines, type ReaderItem, type ReaderKind, type ReaderPdfSetting } from './api';
+import { api, type ReaderCloudProxy, type ReaderConvertEngine, type ReaderDocument, type ReaderEngine, type ReaderEngines, type ReaderItem, type ReaderKind, type ReaderPdfSetting, type ReaderStructure, type ReaderMatch } from './api';
+import type { ReaderNavigation } from './reader-navigate';
 import { t, type Key } from './i18n';
 import { chatTime, phoneTimeZone } from './chat';
 import type { ReaderContent, ReaderSource } from './mail';
@@ -18,8 +19,8 @@ import type { SessionColumns } from './session-list';
 const line = (value: string) => value.replace(/\s+/g, ' ').trim();
 export const readerTitle = (item: { title: string }) => line(item.title) || t('readerUntitled');
 
-const KIND_LABEL: Record<ReaderKind, Key> = { pdf: 'readerKindPdf', article: 'readerKindWeb', text: 'readerKindText', markdown: 'readerKindMd' };
-export const readerKindLabel = (kind: ReaderKind) => t(KIND_LABEL[kind] ?? 'readerKindText');
+const KIND_LABEL: Record<Exclude<ReaderKind, 'epub'>, Key> = { pdf: 'readerKindPdf', article: 'readerKindWeb', text: 'readerKindText', markdown: 'readerKindMd' };
+export const readerKindLabel = (kind: ReaderKind) => kind === 'epub' ? 'EPUB' : t(KIND_LABEL[kind] ?? 'readerKindText');
 
 // A list row (Eugene's brief): '/' never opened, '-' opened, as Email and Chat mark unread and read;
 // the title; [kind|when] on the right, 'when' in Chat's labels (HH:MM, Yesterday, the weekday,
@@ -220,7 +221,7 @@ export function byteRows(text: string, maxBytes = 48, maxRows = 4): string[] {
 // to 50 MB. The key of the reason it is refused, or null.
 export const UPLOAD_LIMIT = 50 * 1024 * 1024;
 export function uploadProblem(name: string, size: number): 'readerUploadType' | 'readerUploadTooLarge' | 'readerAddEmpty' | null {
-  if (!/\.(pdf|txt|md|markdown)$/i.test(String(name ?? '').trim())) return 'readerUploadType';
+  if (!/\.(pdf|txt|md|markdown|epub)$/i.test(String(name ?? '').trim())) return 'readerUploadType';
   if (!(size > 0)) return 'readerAddEmpty';
   return size > UPLOAD_LIMIT ? 'readerUploadTooLarge' : null;
 }
@@ -424,6 +425,10 @@ export class DocReader implements ReaderSource {
   readonly document = true;
   // The text on screen is the document's own (not a note): positions apply.
   real = false;
+  structure?: ReaderStructure;
+  navigation?: ReaderNavigation;
+  matches: ReaderMatch[] = [];
+  matchIndex = -1;
   position: number;
   saveFailed = false;
   // The length of the text on screen (2026-12-05): sent with each saved place, so a bridge that replaced the text
@@ -460,6 +465,7 @@ export class DocReader implements ReaderSource {
     }
     this.real = true;
     this.textLength = doc.text.length;
+    this.structure = doc.structure;
     if (Number.isFinite(doc.position) && doc.position >= 0) this.position = doc.position;
     if (doc.engine !== undefined) this.item.engine = doc.engine;
     return { text: doc.text };

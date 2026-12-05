@@ -176,7 +176,7 @@ test('Reader engines: the read-only argument lists for Claude and Codex, and Mar
   for (const unsafe of ['--dangerously-bypass-approvals-and-sandbox', 'danger-full-access', 'workspace-write', '--approve-for-me', '--add-dir']) {
     assert.equal(codex.includes(unsafe), false, unsafe);
   }
-  assert.deepEqual(markerArgs('in.pdf', 'out'), ['in.pdf', '--output_dir', 'out', '--output_format', 'markdown', '--disable_image_extraction', '--disable_tqdm']);
+  assert.deepEqual(markerArgs('in.pdf', 'out'), ['in.pdf', '--output_dir', 'out', '--output_format', 'markdown', '--disable_image_extraction', '--disable_tqdm', '--paginate_output']);
   assert.equal(markerArgs('in.pdf', 'out').includes('--use_llm'), false);
 });
 
@@ -199,7 +199,7 @@ test('Reader engines: a configured Marker converts folder PDFs by default; a fai
   assert.deepEqual(runs.map(run => run.args[0] === '--help' ? 'probe' : 'convert'), ['probe', 'convert']);
   const run = runs[1];
   assert.equal(run.inputHead, '%PDF-');
-  assert.deepEqual(run.args.slice(1), ['--output_dir', run.args[2], '--output_format', 'markdown', '--disable_image_extraction', '--disable_tqdm']);
+  assert.deepEqual(run.args.slice(1), ['--output_dir', run.args[2], '--output_format', 'markdown', '--disable_image_extraction', '--disable_tqdm', '--paginate_output']);
   assert.ok(run.args[0].endsWith('document.pdf'));
   assert.equal(existsSync(run.args[0]), false, 'the temporary copy is deleted');
 

@@ -480,6 +480,8 @@
       .swipe-undo button { flex: none; width: auto; margin: 0; padding-inline: 12px; }
       #ai-recent-list .swipe-delete + .swipe-delete { border-top: 1px solid var(--line); }
       #ai-recent-list .ai-chat > .pick-row { width: 100%; }
+      #ai-recent-list .ai-chat-switchable { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); align-items: center; }
+      #ai-recent-list .ai-chat-engine { max-width: 42vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; }
       #ai-recent-list .row-v { flex: none; max-width: none; }
       /* The glasses' marks before the title (2026-12-02): '/', '-' or the dot; the title bold while unread. */
       #ai-recent-list .pick-row > .glist-m { margin-right: 4px; }
@@ -713,8 +715,8 @@
               <button type="button" id="docs-upload" class="sec" data-i18n="readerUploadButton" hidden>Choose file</button>
             </div>
           </form>
-          <input type="file" id="docs-file" accept=".pdf,.txt,.md,.markdown,application/pdf,text/plain,text/markdown" hidden>
-          <p class="note" id="docs-upload-box" data-i18n="readerUploadNote" hidden>PDF, text or Markdown, up to 50 MB.</p>
+          <input type="file" id="docs-file" accept=".pdf,.txt,.md,.markdown,.epub,application/pdf,application/epub+zip,text/plain,text/markdown" hidden>
+          <p class="note" id="docs-upload-box" data-i18n="readerUploadNote" hidden>PDF, text, Markdown or EPUB, up to 50 MB.</p>
         </div>
       </section>
       <!-- AI Chat (style lab 'Recent chats'): the newest chats; a tap opens one on the glasses, a swipe left deletes
@@ -919,6 +921,8 @@
         <div id="library-folders" class="reader-folder" hidden>
           <h5 class="send-part" data-i18n="libraryFoldersTitle">Library folders</h5>
           <p class="note" data-i18n="libraryFoldersNote">Folders on this PC, or in OneDrive, Dropbox or Google Drive, to browse from the glasses.</p>
+          <!-- The file types a library folder lists, as the Reader folder's line says them (EPUB since 1.0.195). -->
+          <p class="note" data-i18n="readerFolderTypes">PDF, TXT, Markdown, EPUB</p>
           <div id="library-roots"></div>
           <div class="btns"><button type="button" class="sec" id="library-add" data-i18n="libraryAdd" hidden>Add folder</button></div>
           <form id="library-form" hidden>
@@ -1075,7 +1079,7 @@
           <button type="button" class="sec folder-copy" data-i18n="readerFolderCopy">Copy</button>
         </div>
         <div class="folder-meta note">
-          <span data-i18n="readerFolderTypes">PDF, TXT, Markdown</span>
+          <span data-i18n="readerFolderTypes">PDF, TXT, Markdown, EPUB</span>
           <span class="folder-count"></span>
           <span class="folder-watching"><span class="dot" aria-hidden="true"></span><span class="folder-state"></span></span>
         </div>

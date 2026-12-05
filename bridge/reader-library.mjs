@@ -29,7 +29,6 @@ import { basename, isAbsolute, join, relative, sep } from 'node:path';
 import { decodeText } from './reader-markdown.mjs';
 import { availableReaderRoot, desktopFolder, documentsFolder, inside, kindOf, MAX_FILE_BYTES, readFolderFile, regQuery } from './reader-folder.mjs';
 import { FolderError } from './reader-folder-settings.mjs';
-import { runInWorker } from './reader-worker.mjs';
 
 // At most this many library folders (the phone's list and the glasses' first browse page stay short).
 export const MAX_LIBRARY_ROOTS = 20;
@@ -230,6 +229,8 @@ export function clientOf(path, folders = []) {
 //   load(), records (the live array), newRecord(fields), save(), log(line), now(), schedule(record, lane, job),
 //   convert(record, before, work, label), light, heavy (lanes), jobs (Map), starting (Set), engines, prefs(),
 //   saveRoots(roots) (persists settings.json `library`, serialized with the other settings), toItem(record),
+//   textLayer(bytes) -> { markdown, structure, ... } (a PDF's text layer), transcribe(bytes, engine) -> { markdown,
+//   engine, structure } (Marker, Claude, Codex), convertEpub(bytes) -> { markdown, title, structure },
 //   fail(code, status, extra?) -> a ReaderError, validate(path) -> real path (throws FolderError), readFile(path).
 // options: platform, folderContext, io (fs/promises), syncFolders (() => folders; tests), onlineOnly (info -> bool),
 //   openWaitMs, noticeMs, attemptMs, retryMs, limitMs, sleep.
@@ -556,7 +557,7 @@ export function createLibrary(core, options = {}) {
     log(`library id=${record.id} upgrade engine=${engine}`);
     core.schedule(record, core.heavy, async () => {
       try {
-        await core.convert(record, 'ready', async () => ({ markdown: await core.engines[engine](await readBytes(record)), engine }), `library-${engine}`);
+        await core.convert(record, 'ready', async () => core.transcribe(await readBytes(record), engine), `library-${engine}`);
       } finally {
         delete record.upgrading;
         core.save();
@@ -571,7 +572,7 @@ export function createLibrary(core, options = {}) {
     core.save();
     core.schedule(record, core.heavy, async () => {
       try {
-        await core.convert(record, 'converting', async () => ({ markdown: await core.engines[engine](await readBytes(record)), engine }), `library-${engine}`);
+        await core.convert(record, 'converting', async () => core.transcribe(await readBytes(record), engine), `library-${engine}`);
       } finally { delete record.running; }
     });
   }
@@ -595,7 +596,10 @@ export function createLibrary(core, options = {}) {
       record.fileSize = read.size;
       record.fileMtimeMs = read.mtimeMs;
       if (record.kind !== 'pdf') {
+        // An EPUB book through reader-navigate's conversion (its chapters as Markdown, its contents as structure, its
+        // own title, as the Reader folder takes one); text and Markdown as they are.
         core.schedule(record, core.light, () => core.convert(record, before, async () => {
+          if (record.kind === 'epub') return { ...await core.convertEpub(read.bytes), engine: 'plain' };
           const text = decodeText(read.bytes);
           if (!text.trim()) throw fail('empty file', 400);
           return { markdown: text, engine: 'plain' };
@@ -606,8 +610,12 @@ export function createLibrary(core, options = {}) {
       record.running = 'text';
       core.schedule(record, core.light, async () => {
         try {
-          await core.convert(record, before, async () =>
-            ({ markdown: (await runInWorker('pdfText', { bytes: read.bytes }, { timeoutMs: 5 * 60_000 })).markdown, engine: 'text' }), 'library');
+          // The text layer's page starts and outline come along (Go to page, Contents); its title does not: a library
+          // document keeps its file's name.
+          await core.convert(record, before, async () => {
+            const { markdown, structure } = await core.textLayer(read.bytes);
+            return { markdown, structure, engine: 'text' };
+          }, 'library');
         } finally { delete record.running; }
         read = null;
         if (!upgrade || record.removed) return;
@@ -637,7 +645,7 @@ export function createLibrary(core, options = {}) {
     const rel = relOf(body.path);
     if (!rel) throw fail('not a file', 400);
     const kind = kindOf(rel);
-    if (!kind) throw fail('PDF, text or Markdown files only', 400);
+    if (!kind) throw fail('PDF, text, Markdown or EPUB files only', 400);
     const { info } = await resolve(root, rel, 'file');
     if (info.size > MAX_FILE_BYTES) throw fail('file over 50 MB', 413);
     // The client found when the folder was added (no detection here: on Windows it can start PowerShell).
@@ -665,7 +673,7 @@ export function createLibrary(core, options = {}) {
     const before = record && record.length > 0 && record.status !== 'failed' ? 'ready' : 'converting';
     if (!record) {
       record = core.newRecord({ source: 'library', libraryRoot: root.id, file: rel, kind,
-        title: rel.split('/').at(-1).replace(/\.(pdf|txt|md|markdown)$/i, '') || 'Untitled', status: 'converting' });
+        title: rel.split('/').at(-1).replace(/\.(pdf|txt|md|markdown|epub)$/i, '') || 'Untitled', status: 'converting' });
     }
     record.kind = kind;
     record.openedAt = now();

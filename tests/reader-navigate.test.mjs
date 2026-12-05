@@ -1,0 +1,205 @@
+import assert from 'node:assert/strict';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import test from 'node:test';
+import { deflateRawSync } from 'node:zlib';
+import { epubToMarkdown, epubZip } from '../bridge/reader-epub.mjs';
+import { createReader } from '../bridge/reader.mjs';
+import { markerPages, markdownStructure, textDigest } from '../bridge/reader-structure.mjs';
+import { makePdf } from './pdf-fixture.mjs';
+import { noEngines, serve, tempDir, until } from './reader-helpers.mjs';
+
+function crc32(bytes) {
+  let crc = -1;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let i = 0; i < 8; i++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+  }
+  return (crc ^ -1) >>> 0;
+}
+
+function makeZip(entries) {
+  const locals = [], directory = [];
+  let at = 0;
+  for (const [name, value] of entries) {
+    const path = Buffer.from(name), bytes = Buffer.from(value);
+    const method = name === 'mimetype' ? 0 : 8;
+    const data = method ? deflateRawSync(bytes) : bytes;
+    const crc = crc32(bytes);
+    const local = Buffer.alloc(30), entry = Buffer.alloc(46);
+    local.writeUInt32LE(0x04034b50);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0x800, 6);
+    local.writeUInt16LE(method, 8);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(bytes.length, 22);
+    local.writeUInt16LE(path.length, 26);
+    entry.writeUInt32LE(0x02014b50);
+    entry.writeUInt16LE(20, 4);
+    local.copy(entry, 6, 4, 30);
+    entry.writeUInt32LE(at, 42);
+    locals.push(local, path, data);
+    directory.push(entry, path);
+    at += local.length + path.length + data.length;
+  }
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50);
+  eocd.writeUInt16LE(entries.length, 8);
+  eocd.writeUInt16LE(entries.length, 10);
+  eocd.writeUInt32LE(directory.reduce((sum, entry) => sum + entry.length, 0), 12);
+  eocd.writeUInt32LE(at, 16);
+  return Buffer.concat([...locals, ...directory, eocd]);
+}
+
+const html = content => `<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Field guide</title></head><body>${content}</body></html>`;
+function epub({ ncx = false, encryption, extra = [] } = {}) {
+  const nav = ncx ? '<item id="nav" href="toc.ncx" media-type="application/x-dtbncx+xml"/>'
+    : '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>';
+  return makeZip([
+    ['mimetype', 'application/epub+zip'],
+    ['META-INF/container.xml', '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0"><rootfiles><rootfile full-path="Book/book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'],
+    ['Book/book.opf', `<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:example:field-guide</dc:identifier><dc:title>Coastal Field Guide</dc:title><dc:language>en</dc:language><meta property="dcterms:modified">2026-12-05T00:00:00Z</meta></metadata><manifest>${nav}<item id="one" href="one.xhtml" media-type="application/xhtml+xml"/><item id="two" href="chapters/two.xhtml" media-type="application/xhtml+xml"/></manifest><spine toc="nav"><itemref idref="one"/><itemref idref="two"/></spine></package>`],
+    ['Book/one.xhtml', html('<h1>First shore</h1><p>Across the beach, <a href="chapters/two.xhtml#high%2Dtide">read the tide notes</a>.</p><script>omit this script</script>')],
+    ['Book/chapters/two.xhtml', html('<h1>Second shore</h1><p>Older notes.</p><h2 id="high-tide">High tide</h2><p>Café lights across the harbour.</p>')],
+    ncx ? ['Book/toc.ncx', '<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/"><navMap><navPoint id="one"><navLabel><text>NCX shores</text></navLabel><content src="one.xhtml"/><navPoint id="two"><navLabel><text>NCX tides</text></navLabel><content src="chapters/two.xhtml#high-tide"/></navPoint></navPoint></navMap></ncx>']
+      : ['Book/nav.xhtml', html('<nav epub:type="toc"><ol><li><a href="one.xhtml">Discover the shore</a><ol><li><a href="chapters/two.xhtml#high-tide">Discover high tide</a></li></ol></li></ol></nav>')],
+    ...(encryption ? [['META-INF/encryption.xml', encryption]] : []),
+    ...extra,
+  ]);
+}
+
+const PDF = makePdf([[{ text: 'Our invented introduction to the shore.', y: 680 }],
+  [{ text: 'Closing words on the harbour page.', y: 680 }]], { outline: true });
+const mark = n => `{${n}}${'-'.repeat(48)}\n\n`;
+const q = fields => new URLSearchParams(fields);
+
+test('PDF sidecar from destinations and annotations, and a separate sidecar rebuilt on re-conversion', async t => {
+  const dir = tempDir(t);
+  const engines = { ...noEngines, ready: async () => true,
+    marker: async () => `${mark(0)}First page has new and much longer text.\n\n${mark(1)}Closing words on the harbour page.` };
+  const reader = createReader({ folder: false, pdfEngine: 'text' }, { dir, engines });
+  t.after(() => reader.close());
+  const route = (method, fields = {}, body) => reader.routes[method](q(fields), body);
+  await route('POST /api/reader/settings', {}, { pdfEngine: 'text' });
+  const { id } = await route('POST /api/reader/upload', { name: 'Outline.pdf' }, PDF);
+  await reader.idle();
+  const original = await route('GET /api/reader/doc', { id });
+  const second = original.text.indexOf('Closing words');
+  assert.deepEqual(original.structure, { pages: [0, second], contents: [
+    { title: 'Introduction from outline', level: 1, offset: 0 },
+    { title: 'Appendix from outline', level: 2, offset: second },
+  ], links: [{ offset: 0, target: second }] });
+  const sidecar = async id => JSON.parse(await readFile(join(dir, 'docs', `${id}.json`), 'utf8'));
+  assert.equal((await sidecar(id)).digest, textDigest(original.text));
+  const bookmarks = await route('POST /api/reader/bookmarks', {}, { id, action: 'add', offset: second });
+  const converted = await route('POST /api/reader/convert', {}, { id, engine: 'marker' });
+  assert.notEqual(converted.id, id);
+  await reader.idle();
+  const doc = await route('GET /api/reader/doc', { id: converted.id });
+  const next = doc.text.indexOf('Closing words');
+  assert.notEqual(next, second);
+  assert.deepEqual(doc.structure.pages, [0, next]);
+  assert.equal(doc.structure.contents[1].offset, next);
+  assert.equal(doc.structure.links[0].target, next);
+  assert.equal((await sidecar(converted.id)).digest, textDigest(doc.text));
+  assert.equal((await sidecar(id)).pages[1], second);
+  const inherited = (await route('GET /api/reader/bookmarks', { id: converted.id })).items;
+  assert.deepEqual(inherited, [{ ...bookmarks.items[0], offset: next }]);
+  const found = await route('GET /api/reader/find', { id: converted.id, q: 'harbour' });
+  assert.deepEqual(found.items, [{ offset: doc.text.indexOf('harbour'), snippet: 'Closing words on the harbour page.', page: 2 }]);
+  assert.deepEqual(markerPages(`${mark(0)}Text only.\n\n${mark(2)}Unknown page.`).pages, []);
+});
+
+test('Markdown headings and links, with fallback for missing or stale sidecars', async t => {
+  const dir = tempDir(t);
+  const { get, post } = await serve(t, { readerOptions: { dir, engines: noEngines } });
+  const text = '# Shore\n\n[Jump](#water)\n\n```md\n## Ignore this\n```\n\nWater\n-----\n\nTide below the dock.';
+  const { id } = (await post('/api/reader/add', { text })).data;
+  const target = text.indexOf('Water');
+  const wanted = { pages: [], contents: [{ title: 'Shore', level: 1, offset: 0 }, { title: 'Water', level: 2, offset: target }],
+    links: [{ title: 'Jump', offset: text.indexOf('[Jump]'), target }] };
+  const sidecar = join(dir, 'docs', `${id}.json`);
+  assert.deepEqual(markdownStructure(text), wanted);
+  assert.deepEqual((await get(`/api/reader/doc?id=${id}`)).data.structure, wanted);
+  assert.equal(JSON.parse(await readFile(sidecar, 'utf8')).digest, textDigest(text));
+  await rm(sidecar);
+  assert.deepEqual((await get(`/api/reader/doc?id=${id}`)).data.structure, wanted);
+  await writeFile(sidecar, JSON.stringify({ version: 1, digest: textDigest('old'), pages: [99], contents: [], links: [] }));
+  assert.deepEqual((await get(`/api/reader/doc?id=${id}`)).data.structure, wanted);
+});
+
+test('EPUB uploads convert spine text, nav fragments and internal links without leaking content', async t => {
+  const dir = tempDir(t), lines = [];
+  const { get, call } = await serve(t, { readerOptions: { dir, engines: noEngines, log: line => lines.push(line) } });
+  const result = await call('/api/reader/upload?name=Guide.epub', { method: 'POST', raw: epub(), contentType: 'application/octet-stream' });
+  assert.equal(result.status, 200, JSON.stringify(result.data));
+  const { id } = result.data;
+  const { title, text, kind, structure } = (await get(`/api/reader/doc?id=${id}`)).data;
+  assert.equal(title, 'Coastal Field Guide');
+  assert.equal(kind, 'epub');
+  assert.match(text, /^# First shore/);
+  assert.match(text, /# Second shore\n\nOlder notes\.\n\n## High tide/);
+  assert.doesNotMatch(text, /omit this script|EPUBMARK/);
+  const target = text.indexOf('## High tide');
+  assert.deepEqual(structure, { pages: [], contents: [
+    { title: 'Discover the shore', level: 1, offset: 0 }, { title: 'Discover high tide', level: 2, offset: target },
+  ], links: [{ title: 'read the tide notes', offset: text.indexOf('read the tide notes'), target }] });
+  assert.deepEqual((await get(`/api/reader/find?${q({ id, q: 'cafe lights' })}`)).data.items,
+    [{ offset: text.indexOf('Café lights'), snippet: 'Café lights across the harbour.', section: 'Discover high tide' }]);
+  assert.doesNotMatch(lines.join('\n'), /Coastal Field Guide|cafe lights|across the harbour/i);
+  const ncx = epubToMarkdown(epub({ ncx: true }));
+  assert.deepEqual(ncx.structure.contents.map(row => [row.title, row.level, ncx.markdown.slice(row.offset, row.offset + 4)]),
+    [['NCX shores', 1, '# Fi'], ['NCX tides', 2, '## H']]);
+});
+
+test('EPUB folder accepts valid books and reports a fixed DRM reason for protected books', async t => {
+  const dir = tempDir(t), folder = join(tempDir(t), 'in');
+  await mkdir(folder);
+  await writeFile(join(folder, 'Guide.epub'), epub());
+  await writeFile(join(folder, 'Locked.epub'), epub({ encryption: '<encryption><EncryptedData><KeyInfo><EncryptedKey/></KeyInfo></EncryptedData></encryption>' }));
+  const { get } = await serve(t, { start: true, readerOptions: { dir, folder, engines: noEngines } });
+  const items = await until(async () => {
+    const { items } = (await get('/api/reader/list')).data;
+    return items.length === 2 && items.every(item => item.status !== 'converting') && items;
+  });
+  assert.equal(items.find(item => item.status === 'ready').title, 'Coastal Field Guide');
+  assert.equal(items.find(item => item.status === 'failed').error, 'DRM-protected EPUB');
+});
+
+test('EPUB ZIP rejects traversal, encryption and inflated sizes while permitting font obfuscation', () => {
+  for (const path of ['../walkout', '/rooted', 'C:/rooted', 'Book\\..\\escape']) {
+    assert.throws(() => epubToMarkdown(epub({ extra: [[path, 'ignored']] })), { code: 'unsafe EPUB ZIP path' });
+  }
+  assert.throws(() => epubZip(epub(), { maxEntries: 2 }), { code: 'EPUB exceeds ZIP entry limit' });
+  assert.throws(() => epubZip(epub(), { maxInflated: 200 }), { code: 'EPUB exceeds inflated size limit' });
+  assert.throws(() => epubZip(epub(), { maxEntry: 200 }), { code: 'EPUB exceeds inflated size limit' });
+  const encrypted = algorithm => `<encryption><EncryptedData><EncryptionMethod Algorithm="${algorithm}"/></EncryptedData></encryption>`;
+  assert.throws(() => epubToMarkdown(epub({ encryption: encrypted('urn:example:content-key') })), { code: 'DRM-protected EPUB' });
+  assert.match(epubToMarkdown(epub({ encryption: encrypted('http://www.idpf.org/2008/embedding') })).markdown, /High tide/);
+  const zip = makeZip([['mimetype', 'application/epub+zip'], ['chapter', 'x'.repeat(1000)]]);
+  const second = zip.indexOf(Buffer.from('504b0102', 'hex'), zip.indexOf(Buffer.from('504b0102', 'hex')) + 4);
+  zip.writeUInt32LE(40, second + 24);
+  assert.throws(() => epubZip(zip)('chapter'), { code: 'not a readable EPUB' });
+});
+
+test('Bookmark routes add, list, delete and persist across bridge instances', async t => {
+  const dir = tempDir(t);
+  const { get, post, reader } = await serve(t, { readerOptions: { dir, engines: noEngines } });
+  const text = '# Shore\n\nA lantern on the shore near the pier.';
+  const id = (await post('/api/reader/add', { text })).data.id;
+  const offset = text.indexOf('A lantern');
+  const path = `/api/reader/bookmarks?id=${id}`;
+  const added = await post('/api/reader/bookmarks', { id, action: 'add', offset });
+  assert.equal(added.status, 200);
+  const [item] = added.data.items;
+  assert.deepEqual(item, { id: item.id, offset, label: 'A lantern on the shore near the pier.' });
+  assert.equal((await post('/api/reader/bookmarks', { id, action: 'add', offset })).data.items.length, 1);
+  assert.equal((await post('/api/reader/bookmarks', { id, action: 'add', offset: text.length + 1 })).status, 400);
+  assert.deepEqual((await get(path)).data.items, [item]);
+  await reader.close();
+  const restarted = await serve(t, { readerOptions: { dir, engines: noEngines } });
+  assert.deepEqual((await restarted.get(path)).data.items, [item]);
+  assert.deepEqual((await restarted.post('/api/reader/bookmarks', { id, action: 'delete', bookmark: item.id })).data.items, []);
+  assert.deepEqual((await restarted.get(path)).data.items, []);
+});

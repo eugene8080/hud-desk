@@ -449,7 +449,7 @@ export function createBridge({
     return { voice: voiceAvailable(), images: imaging.available(), imageRead: read, imageLabels: read,
       bridgeVersion: BRIDGE_VERSION,
       modules: ['coding', ...(mail ? ['email'] : []), ...(chat ? ['chat'] : []), ...(reader ? ['reader'] : []), ...(aiEngines.length ? ['ai'] : [])],
-      ...(ai && { ai: aiEngines }),
+      ...(ai && { ai: aiEngines, aiChatEngine: true }),
       // aiCalendar (2026-12-02): GET/POST /api/ai/calendar, a chat's Calendar switch and the event review routes.
       // Bridges before it omit the field, and the app offers no Calendars section or Calendar switch.
       ...(ai?.calendar && { aiCalendar: true }),

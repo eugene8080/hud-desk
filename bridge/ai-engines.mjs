@@ -16,6 +16,7 @@ import { geminiChatCatalog, geminiPricing, geminiTextId } from './gemini-models.
 import { openRouterCatalog } from './openrouter-models.mjs';
 import { googleQuota, quotaLog, routerQuota } from './ai-quota.mjs';
 import { AGENT_TIMEOUT_MS, codexArgs, createCloudRoute, runProcess } from './reader-engines.mjs';
+import { claudeEfforts, geminiEfforts, geminiThinking, localEfforts, modelGroups, orderedEfforts } from './ai-effort.mjs';
 
 export const ENGINE_NAMES = { local: 'Ollama', claude: 'Claude', codex: 'Codex', cursor: 'Cursor', antigravity: 'Antigravity',
   openrouter: 'OpenRouter', gemini: 'Gemini' };
@@ -230,10 +231,10 @@ process.stdout.write(JSON.stringify({ decision }));
 }
 
 function antigravityModels(stdout) {
-  return [...new Set(stdout.split(/\r?\n/).flatMap(line => {
-    const match = /^([a-z0-9][a-z0-9./:_-]*)\t\S/i.exec(line.trim());
-    return match && match[1] !== 'auto' ? [match[1]] : [];
-  }))];
+  return stdout.split(/\r?\n/).flatMap(line => {
+    const match = /^([a-z0-9][a-z0-9./:_-]*)\t(\S.*)/i.exec(line.trim());
+    return match && match[1] !== 'auto' ? [{ id: match[1], name: match[2].split('\t')[0] }] : [];
+  });
 }
 
 function antigravityResult(stdout) {
@@ -258,34 +259,68 @@ function antigravityFailure(result, stderr = '') {
   return { reason, text };
 }
 
+function reportedModel(value) {
+  // Only accept a short model name or ID from CLI metadata. Auto is a routing preset.
+  return typeof value === 'string' && /^[a-z0-9][a-z0-9 ./:_+(),-]{0,99}$/i.test(value) &&
+    !/^auto\b/i.test(value) ? value.trim() : undefined;
+}
+
+function codexReportedModel(stderr) {
+  // codex-rs/exec/src/event_processor_with_human_output.rs prints SessionConfigured's model
+  // alongside the workdir and provider, before writing the user's prompt.
+  const preamble = stderr.split(/^user\r?$/m, 1)[0];
+  const header = /^OpenAI Codex[^\r\n]*\r?\n[ \t-]+\r?\nworkdir: [^\r\n]*\r?\nmodel: ([^\r\n]+)\r?\nprovider:/m.exec(preamble);
+  return reportedModel(header?.[1]);
+}
+
+function cursorStreamAnswer(stdout) {
+  let model, result;
+  // Cursor Agent's stream-json system/init event carries model: displayName, as emitted by its CLI bundle.
+  // The terminal result carries the reply. A model label like "Auto Balance" leaves the choice as auto.
+  for (const line of stdout.split(/\r?\n/)) {
+    let event;
+    try { event = JSON.parse(line); } catch { continue; }
+    if (event?.type === 'system' && event.subtype === 'init') model = reportedModel(event.model);
+    if (event?.type === 'result') result = event;
+  }
+  if (result?.is_error || result?.subtype?.startsWith('error')) throw new AiError(cliFailure({ stderr: result.result }), 502);
+  return { content: result?.result, model: reportedModel(result?.model) ?? model };
+}
+
 const CLAUDE_WEB = 'WebSearch,WebFetch';
-export const claudeChatArgs = (model, web = true) => ['-p', '--safe-mode', '--tools', web ? CLAUDE_WEB : '',
+export const claudeChatArgs = (model, web = true, effort) => ['-p', '--safe-mode', '--tools', web ? CLAUDE_WEB : '',
   ...(web ? ['--allowedTools', CLAUDE_WEB] : []), '--permission-mode', 'dontAsk', '--strict-mcp-config',
-  '--no-session-persistence', '--output-format', 'text', '--model', model];
-export function codexChatArgs(root, outputFile, model, web = true) {
+  '--no-session-persistence', '--output-format', 'text', '--model', model, ...(effort ? ['--effort', effort] : [])];
+export function codexChatArgs(root, outputFile, model, web = true, effort) {
   const args = codexArgs({ workDir: root, outputFile, model: model === 'auto' ? undefined : model, webSearch: web ? 'live' : 'disabled' });
   args.splice(args.length - 2, 0,
     '-c', 'features.shell_tool=false', '-c', 'features.shell_snapshot=false',
     '-c', 'features.view_image=false', '-c', 'features.multi_agent=false',
     '-c', 'features.apps=false', '-c', 'features.plugins=false', '-c', 'features.hooks=false',
     '-c', 'features.skip_host_skill_discovery=true',
-    '-c', 'mcp_servers={}', '-c', 'project_doc_max_bytes=0');
+    '-c', 'mcp_servers={}', '-c', 'project_doc_max_bytes=0',
+    // https://developers.openai.com/codex/config-reference/ (model_reasoning_effort).
+    ...(effort ? ['-c', `model_reasoning_effort="${effort}"`] : []));
   return args;
 }
 export const cursorChatArgs = (root, model, prompt, platform = process.platform) => [
-  '-p', '--output-format', 'text', '--mode', 'ask',
+  '-p', '--output-format', model === 'auto' ? 'stream-json' : 'text', '--mode', 'ask',
   // Windows Cursor refuses sandbox startup. Ask mode still uses the private web-only allowlist.
   '--sandbox', platform === 'win32' ? 'disabled' : 'enabled', '--workspace', root, '--trust', '--model', model, '--', prompt,
 ];
 
 export function cursorModels(text) {
+  return [...new Set(cursorModelRows(text).map(row => row.id))];
+}
+
+function cursorModelRows(text) {
   const lines = text.replace(/\x1b\[[0-9;]*m/g, '').split(/\r?\n/);
   const start = lines.findIndex(line => line.trim() === 'Available models');
   if (start < 0) return [];
-  return [...new Set(lines.slice(start + 1).flatMap(line => {
-    const match = /^([a-z0-9][a-z0-9./:_-]*)(?:\s+[-(].*)?$/i.exec(line.trim());
-    return match ? [match[1]] : [];
-  }))];
+  return lines.slice(start + 1).flatMap(line => {
+    const match = /^([a-z0-9][a-z0-9./:_-]*)(?:\s+([-\(].*))?$/i.exec(line.trim());
+    return match ? [{ id: match[1], name: match[2]?.replace(/^-\s*/, '') ?? '' }] : [];
+  });
 }
 
 async function privateFolder(work) {
@@ -429,10 +464,12 @@ async function listGeminiModels(request, key, proxy) {
     return geminiTextId(id) && row.supportedGenerationMethods?.includes('generateContent') &&
       positiveLimit(row.inputTokenLimit) ? [[id, row.inputTokenLimit]] : [];
   }));
-  return { models: geminiChatCatalog(models), limits };
+  const aliases = new Map(models.flatMap(row => typeof row?.baseModelId === 'string' && typeof row.name === 'string'
+    ? [[row.name.replace(/^models\//, ''), row.baseModelId.replace(/^models\//, '')]] : []));
+  return { models: geminiChatCatalog(models), limits, aliases };
 }
 
-async function geminiAnswer(request, { key, proxy, model, source, calendar, history, web }) {
+async function geminiAnswer(request, { key, proxy, model, source, calendar, history, web, thinking }) {
   if (!geminiTextId(model)) throw new AiError('engine unavailable', 503);
   const data = dataMessages(source, calendar).map(({ content }) => ({ text: content }));
   const contents = history.map(({ role, content }, index) => ({
@@ -441,7 +478,8 @@ async function geminiAnswer(request, { key, proxy, model, source, calendar, hist
   }));
   const value = await request({ key, proxy, path: '/v1beta/models/' + encodeURIComponent(model) + ':generateContent',
     body: { systemInstruction: { parts: [{ text: instructions(source, web, calendar) }] }, contents, ...(web && { tools: [{ google_search: {} }] }),
-      generationConfig: { maxOutputTokens: OUTPUT_TOKENS, responseModalities: ['TEXT'] } } });
+      generationConfig: { maxOutputTokens: OUTPUT_TOKENS + (thinking?.thinkingBudget ?? 0),
+        responseModalities: ['TEXT'], ...(thinking && { thinkingConfig: thinking }) } } });
   const candidate = value.candidates?.[0];
   if (candidate?.finishReason === 'MAX_TOKENS') throw new AiError('answer too long', 502);
   return candidate?.content?.parts?.filter(part => !part.thought && typeof part.text === 'string').map(part => part.text).join('');
@@ -508,6 +546,7 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
   const showModel = model => ollamaJson('/api/show', { model }, transport, 3000);
   const takesTools = info => info?.capabilities?.includes('tools') === true;
   let cursorCatalog = [];
+  let cursorGroups = [];
   let agyCatalog;
   let geminiCatalog = null;
   let geminiCatalogRequest;
@@ -524,27 +563,32 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
   };
   let localCatalog;
   let localToolModels = new Set();
+  let localThinking = new Map();
   const localModels = () => {
     if (!localCatalog || Date.now() - localCatalog.at > 10_000) {
       const models = ollamaJson('/api/tags', undefined, transport, 3000).then(async result => {
         const names = [...new Set((result.models ?? []).map(row => row.name).filter(localModelName))];
         const installed = await Promise.all(names.map(name => showModel(name).catch(() => null)));
         localToolModels = new Set(names.filter((_name, index) => installedModel(installed[index]) && takesTools(installed[index])));
+        localThinking = new Map(names.map((name, index) => [name, localEfforts(name, installed[index])]));
         return names.filter((_name, index) => installedModel(installed[index]));
-      }).catch(() => { localToolModels = new Set(); return []; });
+      }).catch(() => { localToolModels = new Set(); localThinking = new Map(); return []; });
       localCatalog = { at: Date.now(), models };
     }
     return localCatalog.models;
   };
-  async function models(id, key) {
+  async function models(id, key, codex) {
     if (id === 'local') return localModels();
     if (id === 'claude') return ['sonnet', 'opus', 'haiku'];
     if (id === 'codex') {
-      return ['auto', ...new Set((await codexModels()).filter(row => row.visibility === 'list' &&
+      return ['auto', ...new Set(codex.filter(row => row.visibility === 'list' &&
         typeof row.slug === 'string' && row.slug !== 'auto').map(row => row.slug))];
     }
     if (id === 'cursor') return ['auto', ...cursorCatalog.filter(model => model !== 'auto')];
     if (id === 'gemini') return [...(cachedGeminiModels(key)?.keys() ?? [])];
+    if (id === 'openrouter' && routerCatalog && routerCatalogNow() < routerCatalog.expires) {
+      return routerCatalog.value.models.map(model => model.id);
+    }
     return [];
   }
   async function engines(settings, keys) {
@@ -553,9 +597,12 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
     const entries = await Promise.all(ENGINE_IDS.map(async id => {
       if (id === 'antigravity') {
         const catalog = !route.invalid && command(id) ? await signedInAntigravityModels() : [];
-        return { id, model: settings[id] || 'auto', models: ['auto', ...catalog], available: catalog.length > 0, web: true };
+        const groups = modelGroups(catalog);
+        return { id, model: settings[id] || 'auto', models: ['auto', ...new Set(catalog.map(row => row.id))],
+          available: catalog.length > 0, web: true, ...(groups.length && { groups }) };
       }
-      const catalog = await models(id, keys[id]);
+      const codex = id === 'codex' ? await codexModels() : [];
+      const catalog = await models(id, keys[id], codex);
       const preferred = { local: 'qwen3.8:27b', gemini: 'gemini-flash-lite-latest' }[id];
       const fallback = { codex: 'auto', cursor: 'auto', gemini: 'gemini-flash-lite-latest' }[id] ?? '';
       const defaultModel = id === 'codex' || id === 'cursor' ? fallback : catalog.includes(preferred) ? preferred : catalog[0] || fallback;
@@ -568,22 +615,33 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
         else ready = !!command(id);
       }
       const web = id === 'local' && ready && !!keys.local && !route.invalid && localToolModels.has(model);
+      const efforts = Object.fromEntries([...new Set([model, ...catalog])].flatMap(modelId => {
+        if (!modelId) return [];
+        const reasoning = codex.find(row => row.slug === modelId)?.supported_reasoning_levels;
+        const options = id === 'claude' ? claudeEfforts(modelId)
+          : id === 'codex' ? orderedEfforts(Array.isArray(reasoning) ? reasoning.map(row => row?.effort) : [])
+          : id === 'gemini' ? geminiEfforts(cachedGemini(keys[id])?.aliases.get(modelId) ?? modelId)
+          : id === 'openrouter' ? routerCatalog?.efforts.get(modelId)
+          : id === 'local' ? localThinking.get(modelId) : null;
+        return options?.length ? [[modelId, options]] : [];
+      }));
       return { id, model, models: catalog, available: ready, ...(web && { web: true }),
+        ...(Object.keys(efforts).length && { efforts }), ...(id === 'cursor' && cursorGroups.length && { groups: cursorGroups }),
         ...(id === 'gemini' && { pricing: geminiPricing(cachedGeminiModels(keys[id])) }) };
     }));
     return entries;
   }
 
-  const runInFolder = async (id, model, prompt, env, web = true) => {
+  const runInFolder = async (id, model, prompt, env, web = true, effort) => {
     const found = command(id);
     if (!found) throw new AiError('engine unavailable', 503);
     return privateFolder(async root => {
       let args;
       let output;
-      if (id === 'claude') args = claudeChatArgs(model, web);
+      if (id === 'claude') args = claudeChatArgs(model, web, effort);
       if (id === 'codex') {
         output = join(root, 'answer.txt');
-        args = codexChatArgs(root, output, model, web);
+        args = codexChatArgs(root, output, model, web, effort);
       }
       if (id === 'cursor') {
         const config = join(root, '.cursor');
@@ -598,14 +656,24 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
         env = { ...env, CURSOR_CONFIG_DIR: config, CURSOR_DATA_DIR: config, NODE_USE_ENV_PROXY: '1' };
         args = prompt === null ? ['--list-models'] : cursorChatArgs(root, model, prompt);
       }
+      let stderr = '';
       const answer = await run({ file: found.file, args: [...(found.args ?? []), ...args] },
         { cwd: root, input: id === 'cursor' ? '' : prompt, timeoutMs: prompt === null ? 30_000 : AGENT_TIMEOUT_MS,
+          ...(id === 'codex' && model === 'auto' && { onStderr: chunk => {
+            if (stderr.length < 8192) stderr = (stderr + chunk.toString('utf8')).slice(0, 8192);
+          } }),
           keepStdout: !output, name: ENGINE_NAMES[id], env, failureCode: id === 'cursor' ? diagnostics => {
             const line = cursorStderrDiagnostic(diagnostics.firstStderr);
             if (line) log(`[ai] cursor failed: ${line}`);
             return cliFailure(diagnostics);
           } : cliFailure });
-      return output ? readFile(output, 'utf8') : answer;
+      if (output) {
+        const content = await readFile(output, 'utf8');
+        const actual = model === 'auto' && codexReportedModel(stderr);
+        return actual ? { content, model: actual } : content;
+      }
+      if (id === 'cursor' && model === 'auto' && prompt !== null) return cursorStreamAnswer(answer);
+      return answer;
     });
   };
 
@@ -638,7 +706,10 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
       if (listing) return antigravityModels(stdout);
       const result = antigravityResult(stdout);
       if (result?.status !== 'SUCCESS') throw new AiError(fail(result), 502);
-      return result.response;
+      // Antigravity's headless docs show a result envelope with no model field. Use model metadata
+      // if a CLI version emits it in that envelope, and keep auto when the field is missing.
+      const actual = model === 'auto' && reportedModel(result.model);
+      return actual ? { content: result.response, model: actual } : result.response;
     }).catch(error => {
       if (!listing && error.code === 'authentication failed') agyCatalog = undefined;
       throw error;
@@ -674,7 +745,9 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
   async function refreshCursorModels() {
     const { env } = await cloudAccess();
     try {
-      cursorCatalog = cursorModels(await runInFolder('cursor', '', null, env));
+      const rows = cursorModelRows(await runInFolder('cursor', '', null, env));
+      cursorCatalog = [...new Set(rows.map(row => row.id))];
+      cursorGroups = modelGroups(rows);
       return cursorCatalog;
     } catch (error) {
       if (error instanceof AiError) throw error;
@@ -713,7 +786,8 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
       const value = openRouterCatalog(result.data);
       const limits = new Map(result.data.filter(row => typeof row?.id === 'string')
         .map(row => [row.id, routerInputLimit(row)]));
-      routerCatalog = { value, limits, expires: routerCatalogNow() + 86_400_000 };
+      const efforts = new Map(value.models.map(model => [model.id, model.efforts]));
+      routerCatalog = { value, limits, efforts, expires: routerCatalogNow() + 86_400_000 };
       return value;
     })().finally(() => { routerCatalogRequest = undefined; });
   }
@@ -788,7 +862,7 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
     if (router) return { engine: 'openrouter', model: router.id };
   }
 
-  async function answerLocal({ model, key, source, calendar, history, webEnabled, setOllamaWebNeedsCredits }) {
+  async function answerLocal({ model, key, source, calendar, history, webEnabled, setOllamaWebNeedsCredits, effort }) {
     const info = await localInfo(model);
     const web = webEnabled && Boolean(key) && takesTools(info) && !(await cloud.route()).invalid;
     const messages = turnMessages(source, web, calendar, history);
@@ -801,7 +875,9 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
       checkSize(JSON.stringify(tools ? { messages, tools } : messages), budget);
       // Queue individual model calls so a slow fetch never holds the GPU.
       const job = () => ollamaJson('/api/chat', {
-        model, messages, stream: false, think: false, options: { num_ctx, num_predict }, ...(tools && { tools }),
+        model, messages, stream: false, ...(effort ? { think: effort === 'on' ? true : effort === 'off' ? false : effort }
+          : !localEfforts(model, info).length && { think: false }),
+        options: { num_ctx, num_predict }, ...(tools && { tools }),
       }, transport, 180_000);
       const result = await (queue ? queue.add(job).promise : job());
       if (result.done_reason === 'length') throw new AiError('answer too long', 502);
@@ -831,9 +907,9 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
   }
 
   async function answer({ id, model, key, source, calendar = null, history, webEnabled = true, setOllamaWebNeedsCredits,
-    quietDiagnostics = false }) {
+    quietDiagnostics = false, effort }) {
     const turn = async web => {
-      if (id === 'local') return answerLocal({ model, key, source, calendar, history, webEnabled: web, setOllamaWebNeedsCredits });
+      if (id === 'local') return answerLocal({ model, key, source, calendar, history, webEnabled: web, setOllamaWebNeedsCredits, effort });
       const messages = turnMessages(source, web, calendar, history);
       const prompt = JSON.stringify(messages);
       checkSize(prompt, await cloudLimit(id, model, key, prompt, web), id === 'cursor' ? 'characters' : 'tokens');
@@ -841,18 +917,21 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
       if ((id === 'gemini' || id === 'openrouter') && !key) throw new AiError('engine unavailable', 503);
       if (id === 'openrouter') return router({ key, proxy, body: {
         model: web ? model : model.replace(/:online$/i, ''), messages, max_tokens: OUTPUT_TOKENS, transforms: [],
+        ...(effort && { reasoning: { effort, exclude: true } }),
         ...(!web ? { plugins: [{ id: 'web', enabled: false }] } :
           !model.endsWith(':online') && { plugins: [{ id: 'web' }] }),
       } });
-      if (id === 'gemini') return geminiAnswer(gemini, { key, proxy, model, source, calendar, history, web });
+      if (id === 'gemini') return geminiAnswer(gemini, { key, proxy, model, source, calendar, history, web,
+        thinking: effort ? geminiThinking(cachedGemini(key)?.aliases.get(model) ?? model, effort) : undefined });
       if (id === 'antigravity') return runAntigravity(model, prompt, env, web, quietDiagnostics);
-      return runInFolder(id, model, prompt, env, web);
+      return runInFolder(id, model, prompt, env, web, effort);
     };
     const checkedAnswer = async web => {
       try {
         const result = await turn(web);
-        if (typeof result !== 'string' || !result.trim()) throw new AiError('engine gave no answer', 502);
-        return result.trim();
+        const content = typeof result === 'string' ? result : result?.content;
+        if (typeof content !== 'string' || !content.trim()) throw new AiError('engine gave no answer', 502);
+        return result?.model ? { content: content.trim(), model: result.model } : content.trim();
       } catch (error) {
         if (error instanceof AiError) throw error;
         const reason = / timed out$/.test(error?.code) ? 'engine timed out'
@@ -868,9 +947,9 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
         const quota = quotaLog(error.quota, id);
         log(`[ai] ${id} with web failed: ${safeAiFailure(error)}${quota ? ': ' + quota : ''}. Retrying without web`);
         try {
-          const content = await checkedAnswer(false);
+          const answer = await checkedAnswer(false);
           log(`[ai] ${id} without web succeeded`);
-          return { content, notice: 'web quota fallback',
+          return { ...(typeof answer === 'string' ? { content: answer } : answer), notice: 'web quota fallback',
             ...(id === 'local' && error.code === 'out of credits' && { webFallbackReason: 'out of credits' }) };
         } catch (retryError) {
           log(`[ai] ${id} without web failed: ${safeAiFailure(retryError)}`);

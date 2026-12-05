@@ -104,6 +104,10 @@ test('the transcript marks each question that carried the calendar, and shows th
       '> [Event] Dentist · Thu, 3 Dec 2026 15:00–16:00 · Work: cancelled', '/ [Calendar] Anything else?']);
     assert.equal(ai.aiError('calendar not connected'), 'Calendar not connected: run npm run calendar:connect on the PC');
     assert.equal(ai.aiTurnFailure({ engine: 'gemini', error: 'calendar api off' }), 'Gemini: The Google Calendar API is off in the Google project of this sign-in');
+    const auto = ai.aiTranscript({ engine: 'antigravity', history: [{ role: 'assistant', engine: 'antigravity',
+      model: 'auto', content: 'Fixture answer', documentMode: 'relevant', autoModel: true }] }).text.split('\n');
+    assert.match(auto[0], /^> Long document: .* \(model chosen by Antigravity\)$/);
+    assert.equal(auto.at(-1), 'Antigravity · auto');
   });
   inLang('de', () => assert.match(ai.aiTranscript({ engine: 'local', history: [{ role: 'user', content: 'Was steht an?', calendar: true }] }).text,
     /^\/ \[Kalender\] Was steht an\?$/));

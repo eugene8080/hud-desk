@@ -16,6 +16,22 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC worker reader-browse merge of main (Claude Opus 5.5, task task_e94e590f8907): the coordinator approved
+28e3a45's design and asked for main (beta 1.0.195: reader-navigate; 1.0.194: ai-switch-engine) merged into the branch
+with both features kept. Conflicts resolved in app/src/api.ts and app/src/main.ts (the capabilities types: main's
+aiChatEngine plus readerLibrary), app/src/reader-module.ts (DocReader keeps both textLength and structure), docs/reader.md
+(the library's settings.json note with main's docs/<id>.json sidecar; main's EPUB limits with the library limits),
+CLAUDE.md, TODOS.md and this log (reader-browse newest first, then main's entries unchanged). Joined to reader-navigate:
+.epub is in the browse filter (kindOf already listed it), a library EPUB opens through the Reader's EPUB conversion
+(chapters, the book's title, Contents), a library PDF's text layer keeps its page structure, and the background
+Marker/Claude/Codex run goes through transcribedPdf (page markers become Go to page; before this the library called the
+engine directly, which would have left Marker's new --paginate_output markers in the text). The coordinator's note: the
+Reader folder's types label (readerFolderTypes) now says EPUB in all nine languages, and Settings > Reader > Library folders
+shows the same line. Checks (worker's shell, HTTPS_PROXY set): tsc clean; node --test on the touched files
+(reader-library 15, reader-browse 5, reader-navigate, reader-module, reader-card, phone-keys, sharing, ui-languages, ui)
+483 (482 pass, 1 skipped, 0 fail); full npm test 1196 (1193 pass, 3 skipped, 0 fail); app build ok. NOT done: no merge to main, release or bridge
+restart; nothing live (as in the entry below).
+
 2026-12-05 UTC worker reader-browse (Claude Opus 5.5, task task_7cb36d58e63d, branch eugene8080/reader-browse): Reader
 library folders. Request (Eugene, 2026-12-05): "can the even app have an option to add a folder on the PC or in a cloud
 location such as onedrive Dropbox, Google drive, where users store all of their reading material. and instead of loading
@@ -50,6 +66,74 @@ bridge restart, no release, no live run against a real OneDrive, Dropbox or Goog
 online-only flag not checked, macOS not run, the phone card not seen in the Even WebView, the glasses screens not seen
 in the simulator or on a G2 (tests only); Eugene's real folders, library and config untouched. Open: TODOS.md 'Reader
 library folders: browse and open on demand' until his G2 check.
+
+2026-12-05 UTC beta 1.0.195: worker reader-navigate merged (5608195; c8da390, Codex). Review: bridge/reader-epub.mjs reads the ZIP in
+memory from its central directory (10,000 entries, 16 MB per entry, 100 MB inflated, inflateRaw with maxOutputLength,
+local/central header cross-checks, path validation against traversal), refuses DRM (rights.xml, encryption.xml with
+encrypted keys or data other than font obfuscation, ZIP encryption flag); bridge/reader-structure.mjs holds pages,
+contents and links per document. In the merge: tests/bridge-restart-fallback.test.mjs's pipe test failed once in the full
+run with EPERM on its temp-folder cleanup (passed alone 3/3); fixed in the test (the child's cwd is the system temp
+folder; a leftover temp folder no longer fails it). Checks on merged main: tsc clean, npm test 1173 (1171 pass, 2
+skipped, 0 fail), app build ok. Store description's Reader line names EPUB and navigation. Bridge changed:
+BRIDGE_VERSION and LATEST_BRIDGE_VERSION 1.0.195. Beta on the channel; bridge restarted (this-session fallback),
+tailnet bridgeVersion 1.0.195. Worker reader-browse (Claude) still running.
+
+2026-12-05 UTC worker reader-navigate (Codex, task task_4d5963d214d1): Eugene requested page and contents
+jumps, bookmarks, Find and remembered locations for longer PDFs and EPUBs. The bridge now saves
+digest-checked navigation sidecars, uses pdf.js outlines with physical page starts, accepts EPUB spine
+text with EPUB 3 nav or EPUB 2 NCX, and keeps bookmarks across restarts and copies them into new PDF
+versions. Marker uses explicit delimiters. Claude/Codex use physical page numbers when their delimiters
+match the source page count. The G2 menu offers Contents, links on the current page, numeric jumps,
+Bookmarks, Find and a one-step return. The status row shows source page or section and percentage as
+space permits. Added nine-language labels and synthetic bridge and controller coverage. The phone's
+Reader card opens documents on the glasses; there is no phone reading view. Folder browsing is separate.
+Checks: TypeScript and the app build passed. The focused run passed 452 with 1 skipped; the final
+voice and menu-width checks passed separately. Final `npm test` with no `HTTPS_PROXY` set ran 1,165
+tests (1,161 passed, 3 skipped, 1 failed). The Chrome preview re-share assertion passed in isolation
+with its file (11/11). The Windows restart pipe test failed in an earlier run and also passed in
+isolation with its file (11/11).
+Bridge changed. No live provider calls, user-library changes, release or bridge restart. The physical
+G2 check remains open in TODOS.md. See [Reader navigation](reader.md#navigate-on-the-glasses).
+2026-12-05 UTC beta 1.0.194: worker ai-switch-engine merged (34f30de; 41f7b98, 4434cb9, Codex). Review: the switch route validates
+engine, model and effort against what the bridge offers and refuses while a turn runs (409); older answers are labelled
+with the chat's engine on read; Antigravity's listed IDs are grouped by name with efforts as variants and the exact ID is
+sent; a source chat (`item`) never starts with the calendar. Also in Eugene's live use before this: a 270k-token PDF ran
+the long-document mode on both Claude/opus (3 calls, good) and Antigravity/auto (4 calls, weak; model unknown), which
+led to the attribution part. Checks on merged main: tsc clean, npm test 1163 (1161 pass, 2 skipped, 0 fail), app build
+ok. Bridge changed: BRIDGE_VERSION and LATEST_BRIDGE_VERSION 1.0.194 (1.0.193 had no bridge change). Beta on the channel;
+`npm run bridge:restart` exit 0 via the this-session fallback (session 1 still 'Down'), health 2.5 s; tailnet
+capabilities bridgeVersion 1.0.194.
+
+2026-12-05 UTC worker ai-switch-engine effort follow-up (Codex, task_aebe2e3de9b1): separated Model and
+Effort in phone Settings, the new-chat picker and the open chat's Engine switch on glasses and phone.
+Antigravity's four listed Gemini 4 Hydrogen variants form one model, with Low, Medium, High and Extra high.
+The bridge sends the matching catalog ID and defaults to the saved variant or the first listed variant.
+Claude sends `--effort`, Codex sets `model_reasoning_effort` from its catalog, Cursor groups named CLI variants
+when offered, Gemini sends thinking configuration, OpenRouter uses `reasoning.effort` on models that list it,
+and Ollama uses the model's advertised thinking settings. Effort is stored per chat and per engine preset.
+Phone Settings explains in nine languages that more Gemini models are available through Gemini or
+OpenRouter. Fake CLI runs and HTTP responses verify the exact IDs and request arguments. Bridge/ changed.
+TypeScript, app build and 36 targeted tests passed with `HTTPS_PROXY` unset. Full suite: 1,163 total,
+1,159 pass, 3 skipped and 1 failure. The PowerShell 5.1 pipe test in `tests/bridge-restart-fallback.test.mjs`
+again hit a temporary-directory cleanup `EPERM` and passed alone. The earlier Gemini quota assertion passed
+after updating it for the new Default effort field. No live AI calls, user state edits, release or bridge
+restart. The G2 check is pending (TODOS.md).
+
+2026-12-05 UTC worker ai-switch-engine (Codex, task_aebe2e3de9b1): added **Engine** to the G2 AI chat
+long-press menu, shared the engine/model picker with **New chat**, and made the engine/model label in the
+phone's **Recent chats** open its picker. The bridge checks the current catalog, rejects changes during a turn
+and saves the switch with a **Now** line at its place in the history. The next turn uses the new model's budget
+with the existing conversation and source. Each answer carries an engine/model byline. Auto uses model metadata
+from Codex's startup header, Cursor's stream, or Antigravity's result when supplied. Antigravity's documented
+result can omit the selected model, in which case the byline says `auto`. Auto long-document answers identify
+the engine's model choice in the opening line. Fresh **Ask AI…** chats from Reader, Email and Messaging start
+with Calendar off. Standalone chats use the phone setting. Added localized labels for all nine languages.
+Checks with `HTTPS_PROXY` unset: TypeScript and app build passed. Targeted tests passed (473 total, 472 pass,
+1 skip). A full run passed (1,160 total, 1,157 pass, 3 skips). The final run had 1,156 pass, 3 skips and
+one failure, an `EPERM` removing the temporary directory in the PowerShell 5.1 pipe test in
+`tests/bridge-restart-fallback.test.mjs`. That test passes alone. Tests use synthetic records, provider
+responses and SDK events. No live AI or Calendar requests, personal state changes, release or bridge
+restart. Bridge/ changed. Open until Eugene's G2 check (TODOS.md).
 
 2026-12-05 UTC beta 1.0.193: worker restart-session merged (e0d2c7a, ab935c9, ddcdff1; fad72e8, 02811d7, 570afd9, Cursor). Live:
 a piped `npm run bridge:restart` with sessions 1 'Down' and 3 'Active' returned exit 0 after 82 s, 'Started via: this

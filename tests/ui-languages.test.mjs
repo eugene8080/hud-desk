@@ -144,6 +144,8 @@ function menuLabels() {
     // Reader list's 'PDFs: Local' setting row in each of its values.
     t('readerConvertMenu'), t('readerDelete'), ...reader.PDF_SETTINGS.map(setting => reader.pdfSettingMenuLabel(setting)),
     reader.linkActionLabel('refetch'), reader.linkActionLabel('archive'),
+    ...['readerContents', 'readerGoPage', 'readerGoPercent', 'readerBookmarks', 'readerFind', 'readerBackToPlace',
+      'readerFindNext', 'readerFindPrevious', 'readerMoreActions'].map(key => t(key)),
     // A Chat or Email page with PDFs (2026-11-30).
     t('readerOpenPdf'), t('aiAsk'), t('aiOpenItem'),
     // A Reader document's Send to a chat… (2026-12-02).

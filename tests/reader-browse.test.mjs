@@ -100,6 +100,8 @@ test('every language: the right labels fit the native right column (242 px), the
     }
     // Row 0's head on the library and recent pages, as a button.
     for (const key of ['readerBrowseHead', 'readerRecent']) assert.ok(list.glassWidth(`[${i18n.t(key)}]`) <= 260, `${lang}.${key}`);
+    // The accepted types (2026-12-05: EPUB since 1.0.195), shown for the Reader folder and the library folders.
+    assert.match(i18n.t('readerFolderTypes'), /PDF.+TXT.+Markdown.+EPUB$/, `${lang}.readerFolderTypes`);
   });
 });
 
@@ -209,6 +211,7 @@ test('phone Settings > Reader > Library folders: suggestions not added yet, add 
   await settle();
   assert.equal(p.$('library-folders').hidden, false);
   assert.deepEqual(p.calls.library, [true], 'the settings read the suggestions');
+  assert.equal(p.document.querySelector('#library-folders [data-i18n="readerFolderTypes"]').textContent, 'PDF, TXT, Markdown, EPUB');
   const roots = () => [...p.document.querySelectorAll('#library-roots .library-root')].map(root => [root.querySelector('.doc-title')?.textContent,
     root.querySelector('.folder-path').textContent]);
   assert.deepEqual(roots(), [['Books', 'D:\\Books']]);
