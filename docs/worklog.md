@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC CI 'test' workflow: GitHub Actions had failed on every push to main since 2026-12-01 (last green run 46619717235; Eugene gets a failure mail per push). Latest runs (macOS and Windows) failed on one test only: tests/reader-delete.test.mjs 'a folder document ... Recycle Bin' compared the stub's root with the temp path as created, while the bridge passes fs.promises.realpath of it (macOS /var -> /private/var; the Windows runner's temp path carries the 8.3 short name RUNNER~1). Fixed in the test (realpathSync.native); passes locally 8/8. Runs on 2026-12-04 also failed on an IMAP preset test on Windows (not failing in the latest runs; not examined further).
+
 2026-12-05 UTC Chrome push wake confirmed live (bridge 1.0.189, extension 1.0.7 in both Chrome profiles): Eugene shared one Bloomberg link from
 Android, then three. Bridge log: all four `browser timing ... wake=push`, queued_to_claimed_ms 6-7, claimed_to_page_ms
 1303-3255; `engine=browser ready` 1439-3387 ms after the share; two profile tags (the three shared together were split

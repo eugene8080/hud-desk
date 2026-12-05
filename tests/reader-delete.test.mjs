@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createReader } from '../bridge/reader.mjs';
 import { moveToTrash, recycleWindows, TrashError } from '../bridge/reader-folder.mjs';
@@ -81,7 +81,10 @@ test('a folder document: its file goes to the Recycle Bin (the path inside the f
   const harbour = (await lib.items()).find(item => item.title === 'harbour');
   assert.ok(harbour, 'scanned');
   await lib.del(harbour.id);
-  assert.deepEqual(calls, [[folder, 'notes/harbour.txt']]);
+  // The bridge hands the Recycle Bin the folder's real path (fs.promises.realpath, the native call): on macOS the
+  // temp folder /var/... is /private/var/..., and on a Windows runner os.tmpdir() can carry an 8.3 short name
+  // (RUNNER~1) that the real path spells out. Compare with the same native resolution (CI, 2026-12-05).
+  assert.deepEqual(calls, [[realpathSync.native(folder), 'notes/harbour.txt']]);
   assert.equal(existsSync(join(folder, 'notes', 'harbour.txt')), false);
   assert.equal(existsSync(join(bin, 'harbour.txt')), true, 'in the (stub) Recycle Bin, restorable');
   await lib.reader.scan();
