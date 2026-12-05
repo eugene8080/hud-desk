@@ -11,7 +11,7 @@ const TASKS = {
   page: async ({ html, url }) => (await import('./reader-markdown.mjs')).pageArticle(html, url),
   // { bytes } -> { markdown, title, pages }
   pdfText: async ({ bytes }) => (await import('./reader-pdf.mjs')).pdfToMarkdown(bytes),
-  pdfStructure: async ({ bytes, starts }) => (await import('./reader-pdf.mjs')).pdfStructure(bytes, starts),
+  pdfStructure: async ({ bytes, starts, markdown, engine }) => (await import('./reader-pdf.mjs')).pdfStructure(bytes, starts, markdown, engine),
   epub: async ({ bytes }) => (await import('./reader-epub.mjs')).epubToMarkdown(bytes),
   findInDocument: async ({ text, structure, words }) => (await import('./reader-structure.mjs')).findInDocument(text, structure, words),
   // { bytes, from, to } -> { pictures: [{ page, png }], pages }

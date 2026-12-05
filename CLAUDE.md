@@ -88,10 +88,30 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-05 UTC from the newest worklog entries:
-- 2026-12-05 UTC worker ai-local-cloud (Cursor, branch eugene8080/ai-local-cloud): phone Settings → Local or cloud AI
-  (Prefer, GPU status, voice/Cantonese/PDF/picture rows, AI Chat pointer). Bridge persists choices and dispatches
-  pipelines; no silent local/cloud fallback. Bridge/ changed (version at release). Awaits phone and G2 check
-  (TODOS.md). No release or bridge restart in the worker.
+- Running 2026-12-05 UTC: worker ai-local-cloud (Cursor): phone Settings 'Local or cloud AI' review fixes (CLI
+  env via createCloudRoute.checked / proxyEnv; AI Chat engine models, no hard-coded IDs; modality gating).
+  Main merged (betas through 1.0.199). TODOS.md.
+- 2026-12-05 UTC worker flaky-tests-2 (Claude, merged; tests and scripts only, no beta): reader-chrome-retry made
+  deterministic (60 s job deadline, jobs ended by the injected clock with expire()). chat-share's file-level failure
+  is a Node 24.15.0 crash (exit 0xC0000409) of short-lived HTTP-client processes, about 1 in 250-500; Node 24.16.0 and
+  later do not crash. The bridge PC runs Node 24.23.0 since 2026-12-05 (bridge restarted on it); the laptop is
+  not checked (TODOS.md). scripts/self-host-config.mjs retries a
+  transient Windows rename (EPERM). No bridge/ change.
+- 2026-12-05 UTC worker reader-toc (Codex, merged, betas 1.0.197-1.0.199): Reader PDF Contents now prefers the built-in outline, then the
+  printed contents, then headings. The bridge verifies the printed page offset against chapter titles and
+  rebuilds older sidecars on open. The glasses list shows the source. Bridge 1.0.197 live (worklog). On his
+  219-page book (read-only runs): 47 printed entries on the right pages; beta 1.0.198 nests every lettered section
+  under its part; beta 1.0.199 (read-only check on the same book): all 47 targets on their titles, levels right
+  (12 top-level: front matter, parts I-V, back matter; 35 sections). G2 check pending (TODOS.md).
+- 2026-12-05 UTC worker reader-browse (Claude, merged, beta 1.0.196): Reader library folders (Eugene: add a
+  PC, OneDrive, Dropbox or Google Drive folder and navigate it instead of importing everything). Bridge:
+  bridge/reader-library.mjs (roots in settings.json, browse one folder by lstat, open on demand, Recent, text layer
+  first then the setting's engine in the background, 'Downloading from <client>' for online-only files). Glasses: the
+  Reader list's first row 'Browse PC folders'; phone: Home > Reader 'Library', Settings > Reader 'Library folders'.
+  Main (beta 1.0.195: reader-navigate, ai-switch-engine) merged into the branch 2026-12-05: a library EPUB opens through
+  reader-navigate's EPUB conversion, library PDFs keep page structure; the folder types label says EPUB (nine
+  languages). Bridge 1.0.196 live (worklog). Awaits his G2 check (TODOS.md).
+
 - 2026-12-05 UTC worker reader-navigate (Codex, merged, beta 1.0.195): Reader contents, physical PDF pages, percentage jumps,
   bookmarks, document Find, internal links and local EPUB conversion. Bridge changed. The phone still
   opens documents on the glasses. Bridge 1.0.195 live (worklog). Awaits Eugene's G2 check (TODOS.md).
@@ -106,15 +126,6 @@ Updated 2026-12-05 UTC from the newest worklog entries:
   Glasses: 'Cannot reach your PC' for network failures; the Coding error title is the module name. Bridge/
   unchanged. Session 1 is still 'Down' after `logoff 1`, `rwinsta 1` and `reset session 1` from an admin
   terminal (2026-12-05); only a PC restart clears it. Until then each restart waits 60 s on the task first.
-- 2026-12-05 UTC worker restart-session fix (Cursor): live restart after the first fallback left the
-  bridge down — powershell.exe 5.1 stripped JSON quotes on `--decide` argv; payload now via env
-  (`--decide-env`), and a PowerShell-local plan still falls back if the helper fails. Live-checked
-  (TODOS.md still open for the two-session item until the pipe fix is confirmed if needed). Bridge/ unchanged.
-- 2026-12-05 UTC worker restart-session (Cursor, branch eugene8080/restart-session): when
-  `bridge:restart`'s task start leaves /healthz unanswered and the bridge is down, start the task's
-  exact command in the current session (multi-session reason from `quser`); glasses Coding guard uses
-  moduleLabel + offline wording for network failures. Bridge/ unchanged; no live restart in the worker
-  (TODOS.md 'Bridge restart with two logon sessions').
 - 2026-12-05 UTC worker ai-large-source (Codex, merged, beta 1.0.192): AI Chat budgets estimated tokens against each model's
   known window and uses labelled excerpts or bounded chunk summaries for oversized Reader sources.
   Bridge 1.0.192 live (see the worklog for the restart). Awaits his live check on the large PDF (TODOS.md).
@@ -195,14 +206,14 @@ Updated 2026-12-05 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
-  1.0.195. When Even Hub
+  1.0.199. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
   npm run bridge:restart or Eugene's desktop shortcut (no approval needed since 2026-12-04). 2026-12-05: with two
   logon sessions (a 'Down' session 1 and the active remote session) the task started nothing in the Active
-  session; recovered by starting scripts/start-windows.ps1 there with the task's command. Worker
-  restart-session adds that fallback to bridge:restart (not live-checked yet; TODOS.md).
+  session; recovered by starting scripts/start-windows.ps1 there with the task's command. Since beta
+  1.0.193 bridge:restart does that itself (live-checked 2026-12-05, exit 0 after 82 s).
 - HUD Desk Personal (merged 2026-12-04, beta 1.0.173; docs/personal-build.md): a private second Even Hub app
   (com.eugene8080.huddeskpersonal) with a Widget and notifications served by the bridge (TODOS.md 'Even
   platform'). Created on Even Hub 2026-12-04: build 1.0.173 on its own beta channel (tester: Eugene, invited). widget.enabled
@@ -215,8 +226,8 @@ Updated 2026-12-05 UTC from the newest worklog entries:
   com.eugene8080.huddeskpersonal when the personal build should follow a beta. 1.0.172 (glasses status,
   missed-release reset, page-rejection reasons): status line confirmed on his phone 2026-12-04. Slow cold
   start: worker startup-speed merged, beta 1.0.174 (2026-12-04); bridge restarted for it 2026-12-04 (also
-  makes widget.enabled false live). Email 8-10 s: worker mail-warm (Claude) dispatched (TODOS.md 'Slow cold
-  start'). Website hero readable (published 2026-12-03). Website counts visits with GoatCounter
+  makes widget.enabled false live). Email 8-10 s: fixed by worker mail-warm (beta 1.0.176; Email open
+  470 ms on his G2). Website hero readable (published 2026-12-03). Website counts visits with GoatCounter
   (account quietsignalapp, Eugene's; docs/website.md 'Visit counter') since 2026-12-03. Orca lists only main for this repo.
   1.0.169's bridge part (Antigravity engine) is live (restarted 2026-12-03). Gemini CLI is dead
   for personal accounts (uninstalled). Website describes 1.0.165 (published 2026-12-03). 1.0.165's bridge part is live (restarted 2026-12-03); Gemini stays refused by Google for the
@@ -227,8 +238,8 @@ Updated 2026-12-05 UTC from the newest worklog entries:
   phone, Black screen works; screen-timeout case not yet tested. 1.0.159's bridge part is live (restarted 2026-12-02). His mail and calendars use project hud-desk
   since 2026-12-03 (both calendars connected). Calendar works with Codex, Claude, Cursor, OpenRouter
   (Eugene, 2026-12-03); Gemini fails (worker); Ollama not tried. He holds the public submission until the calendar works.
-- Waiting on Eugene (each NOT done in its entry): G2 checks of 1.0.152 and of the Coding reflow (Terminus/Scientifica); his first live Gmail sign-in
-  (`npm run mail:connect`); Yahoo (no app password: his 2-step verification is off). Outlook/Microsoft: skipped for
+- Waiting on Eugene (each NOT done in its entry): G2 checks of 1.0.152 and of the Coding reflow (Terminus/Scientifica); the G2 checks in TODOS.md
+  'Open work'; Yahoo (no app password: his 2-step verification is off). Outlook/Microsoft: skipped for
   now (Eugene, 2026-12-01). Older betas' open checks: see their entries.
 - Open work list: TODOS.md, "Open work".
 

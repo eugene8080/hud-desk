@@ -47,6 +47,107 @@ part of the app (`app/src`), built against the [Bridge API](#bridge-api) below.
 3. **Send to HUD Desk** from a browser or another app, with an add-only key: a bookmark in Chrome sends
    the page you are on (2026-11-30); Android's share sheet and a desktop Chrome extension send a link or
    the page (2026-12-04). See the two sections below.
+4. **Library folders** (2026-12-05): folders on the PC or in OneDrive, Dropbox or Google Drive that the glasses
+   browse; a file becomes a document only when you open it. See [Library folders](#library-folders-2026-12-05).
+
+## Library folders (2026-12-05)
+
+Eugene: "can the even app have an option to add a folder on the PC or in a cloud location such as onedrive Dropbox,
+Google drive, where users store all of their reading material. and instead of loading all these documents you can just
+navigate around this directory before selecting the PDF or document you want to read."
+
+**Browse, not import.** The Reader folder above imports every supported file under it and converts each one up front:
+right for a small inbox, wrong for a library of hundreds of books. A library folder is only listed. The bridge reads
+one folder's names and their sizes and times when you open that folder, and converts a file only when you open it. Code:
+`bridge/reader-library.mjs` (bridge), `app/src/reader-browse.ts` (rows), `app/src/main.ts` (glasses screens),
+`app/src/phone-library.ts` (phone).
+
+- **Adding a folder** (phone: Settings > Reader > *Library folders*, *Add folder*): pick a suggestion or type a full
+  path, and the name the glasses show (default: the folder's own name). Rename and Remove per folder. At most 20.
+  Removing a folder keeps the documents already opened from it (their text stays; Delete removes them).
+- **Same safety rules as the Reader folder** (`validateReaderFolder`): no drive or volume root, no system, program,
+  profile (or a folder holding the profile), AppData, dot or HUD Desk repo folder, no path through a symbolic link or a
+  junction; the folder must exist (a library folder is never created) and is stored as its real path. One difference:
+  on macOS a folder below `~/Library/CloudStorage/<provider>` is allowed for a library folder only, because the sync
+  clients keep their folders there (the rest of `~/Library` stays refused). The same folder twice is refused
+  (`folderIssue: 'duplicate'`), a 21st folder too (`'limit'`).
+- **Read-only.** The bridge never writes, renames or deletes anything in a library folder. *Delete* on a library
+  document removes only the library's copy of its text (the Yes/No page says 'The file on the PC stays.').
+- **Suggestions** (only folders that exist; found again at most every 5 minutes):
+  - *Documents* and *Desktop*: the Windows known folders from the registry (as the Reader folder's default), else
+    `~/Documents` and `~/Desktop`.
+  - *OneDrive*: the client's own environment variables (`OneDriveConsumer`, `OneDriveCommercial`, `OneDrive`), and on
+    Windows its registry values (`HKCU\Software\Microsoft\OneDrive` `UserFolder`, and `Accounts\Personal`,
+    `Accounts\Business1..3` `UserFolder`). macOS: `~/Library/CloudStorage/OneDrive-*`.
+  - *Dropbox*: its `info.json` (Windows `%APPDATA%\Dropbox` and `%LOCALAPPDATA%\Dropbox`; elsewhere `~/.dropbox`),
+    which names the folder of each account (`personal`, `business`). macOS also `~/Library/CloudStorage/Dropbox*`.
+  - *Google Drive for desktop*: on Windows a fixed drive whose volume label mentions Google or has the
+    `<account> - Google Drive` form (the label is cut at 32 characters, checked 2026-12-05 on the bridge PC) and whose
+    root holds `My Drive`; the suggestions are `<drive>:\My Drive` and `<drive>:\Shared drives` (a drive root is
+    refused). The labels come from Windows PowerShell (System32's) running a fixed `[IO.DriveInfo]` script with no
+    input, 8 s at most; network drives are not asked. macOS: `~/Library/CloudStorage/GoogleDrive-*/My Drive`, or the
+    older `/Volumes/GoogleDrive/My Drive`.
+  - A folder's sync client (shown next to it: *OneDrive*, *Dropbox*, *Google Drive*) is the detected folder it sits in,
+    else a step of its path named `OneDrive…`, `Dropbox…`, `My Drive` or `GoogleDrive-…`; kept with the folder when it
+    is added.
+- **Browse** (`GET /api/reader/browse`): one folder per request: its folders first, then its `.pdf`, `.epub`, `.txt`,
+  `.md` and `.markdown` files (other files, hidden `.names`, Office `~$` lock files, `$RECYCLE.BIN` and `System Volume
+  Information` are left out), sorted by name (numbers in names in number order) or by modified time (newest first),
+  paged. Only `readdir` and `lstat`: no file is opened, so no online-only file is downloaded by browsing. A link or a
+  junction is never shown or followed; the path asked for is checked step by step (each step a plain name, not a link)
+  and its real path must be the path itself, inside the folder's real path. Limits per request, not for the tree: the
+  first 2,000 names of a folder (more: `truncated`, the glasses' range reads '1-7 of many'), 32 folder steps.
+- **Online-only files.** A file of 1 KB or more with no space allocated on disk is shown *Online* (Windows: the
+  placeholders of OneDrive and Dropbox report AllocationSize 0, which Node gives as `blocks`; macOS: a dataless file).
+  Smaller files can live inside the NTFS file record with no allocation of their own, so they are never flagged.
+  Whether Google Drive for desktop's virtual drive reports this is **not checked**; there the read simply waits.
+- **Open on demand** (`POST /api/reader/open`): the file becomes a document with source `library` (the folder's id and
+  the file's path below it). Opening it again reuses that document while the file's size and modified time are the
+  same; a changed file is converted again **in place** (same document, the reading place moved in proportion). Two
+  library reads at most run at once (an online-only read holds one of Node's file threads until the sync client
+  delivers it). The answer waits up to 2.5 s for the text, so a text file or a short PDF opens at once.
+  - **Downloads.** An online-only file (or any read still running after 1.5 s) shows *Downloading from OneDrive…*
+    (the client's name, or *Downloading…*). Reading the file is what makes the sync client download it. A read is
+    waited for up to 60 s, then tried again after 15 s, 30 s, 60 s, 120 s ... (a second try joins the first read
+    rather than starting another), up to 10 minutes in all; then the document fails with *file not downloaded*.
+  - **PDFs: the text layer first**, then the better engine in the background, as *PDF conversion* says: `local` ->
+    Marker when it runs; `claude` / `codex` -> that engine for a document first opened after the choice, while its CLI
+    is on the PC; `text` and `ask` -> nothing more (Ask's user picks with *Convert…*). The document stays readable on
+    the text layer meanwhile (status `ready`, `upgrading: 'marker'`; the glasses' status row says 'Converting with
+    Marker (local)…'), and when the engine is done its text replaces the text layer's, the reading place moved in
+    proportion. The glasses show the new text the next time the document is opened; a place saved from the older text
+    is moved in proportion too (`length` in `POST /api/reader/position`). A scan (no text layer) gets the better engine
+    as its first conversion. A document converted before (a changed file, or an unchanged one still on its text layer,
+    e.g. a Marker run cut off by a bridge stop) gets Marker at most: a cloud engine never runs by itself on a document
+    that already had text. *Convert…* still adds versions as for any PDF.
+  - **EPUB books** (merged with worker reader-navigate, 2026-12-05) open through the Reader's EPUB conversion
+    (`bridge/reader-epub.mjs`, see *EPUB* above): chapters in book order, the book's contents for *Contents*, the
+    book's own title, as a Reader folder EPUB. A PDF's text layer keeps its page starts and outline, and Marker, Claude
+    and Codex go through the same transcription as a Convert… (their page markers become *Go to page*); a library
+    PDF's title stays its file's name.
+  - Same size limit as the rest of the Reader: 50 MB (413 `file over 50 MB`, no document made).
+- **Glasses.** The Reader list's first row is **Browse PC folders** (a row, not a long-press menu row: browsing is how
+  a library is reached, and the menu is hidden and near its row limit; Native keeps eight documents a page because its
+  ninth row was free, a pixel font shows one document fewer). It opens the library page: row 0 `[Library]`, row 1
+  *Recently opened*, then each library folder with its sync client (`[OneDrive]`; `[Not available]` when the folder is
+  gone). A folder page: row 0 is the folder's place shortened from the left (`[…/Fiction/Sea stories]`) and the range;
+  row 1 the sort (*Sort: Name* / *Sort: Modified*, a click switches it); then folders (`[Folder]`) and files:
+  `[PDF|2.4 MB]`, `[PDF|Online|80 MB]` for an online-only file, `- Title [PDF|35%]` once opened (`/` opened but not
+  read yet), `[PDF|Converting…]` with the moving dot. A click on a folder opens it, on a file opens the document (a
+  waiting page while it downloads or converts, which opens it when ready). A double-click goes up a folder, to the row
+  it came from; from a library folder's top to the library page; from there to the Reader list; from a document back
+  to its folder page. Each library folder reopens at the folder last shown (kept on the phone, `reader-browse-last`;
+  the sort in `reader-browse-sort`). *Recently opened*: the library documents, last opened or read first, `[PDF|35%]`;
+  a click opens it at its place. Library documents are also in the Reader list (newest first opened on top), where
+  Delete, Convert…, Send to a chat and AI Chat work as for any document.
+- **Phone.** Home > Reader, card **Library**: the same browser (Recently opened, the library folders, a folder's
+  folders and files with *Up*, *All folders*, the sort and *More*); a tap on a folder opens it, on a file reads it on
+  the glasses, on a recent document opens it there. Settings > Reader, **Library folders**: the list (name, full path,
+  sync client) with Rename and Remove, and Add folder.
+- **Logs** carry the folder's id, document ids, kinds, depths, counts, times and the sync client's name; never a path, a
+  folder or file name or a label. The server's access line carries the route without its query.
+- **Not checked live:** a real OneDrive, Dropbox or Google Drive download, the Google Drive online-only flag, macOS,
+  the phone card in the Even app's WebView, and the glasses screens on a G2 (tests use temporary folders and stubs).
 
 ## Formats and engines
 
@@ -56,7 +157,7 @@ part of the app (`app/src`), built against the [Bridge API](#bridge-api) below.
 | Web page, paywalled or gone | `article` | `archive` | Wayback Machine snapshot of the page |
 | PDF (folder, link, Chat, Email, upload) | `pdf` | as the *PDF conversion* setting says | default: Marker when set up and working, else the PDF's text layer |
 | PDF, on request | `pdf` | `claude`, `codex`, `marker`, `text` | `POST /api/reader/convert`, per document (also a PDF waiting for a choice) |
-| EPUB (folder, link, upload) | `epub` | `plain` | EPUB spine XHTML converted locally, in book order |
+| EPUB (folder, link, upload, library folder) | `epub` | `plain` | EPUB spine XHTML converted locally, in book order |
 | `.txt` / `.md` / `.markdown`, a text link | `text` / `markdown` | `plain` | stored as is (line ends made `\n`) |
 | Pasted text | `text` | `plain` | stored as is |
 
@@ -893,8 +994,7 @@ Codex has no proxy in `~/.codex/config.toml`. So the bridge now sets the proxy i
 The PDF outline and internal annotations resolve to physical pages through pdf.js. PDF text-layer
 conversion knows exactly where each page starts. Marker, Claude and Codex provide page delimiters
 in the transcription. The bridge uses those starts when the delimiters are consecutive and their
-count agrees with the PDF. When page boundaries are unavailable, including older transcriptions
-without a sidecar, the Reader uses Markdown headings and offers percentage jumps.
+count agrees with the PDF. When page boundaries are unavailable, the Reader offers percentage jumps.
 
 ## Navigate on the glasses
 
@@ -902,6 +1002,22 @@ without a sidecar, the Reader uses Markdown headings and offers percentage jumps
   indented entries and marks the current section. Select a row to jump. **Links on this page** in
   Contents lists links within the document, with a page or percentage when the source has no label.
   Links are selected from the list. PDF link annotations are grouped by physical page.
+- For a PDF, the Contents title shows **Outline**, **Printed**, or **Headings**. The bridge uses the
+  PDF's built-in outline first. It then looks for a printed contents heading in the first 15 physical
+  pages and reads numbered rows, including several entries joined by dot leaders. A printed-to-physical
+  page offset must have the most matching titles on at least two different printed pages, with ties
+  rejected. The search allows up to 30 pages of front matter. A printed entry jumps to its title on
+  the mapped page when present, or to the start of the page. Lettered sections sit one level below
+  their Roman-numbered part. Unlabelled, all-caps entries appear at the top level. Indentation for
+  other entries is measured against the rows on the same contents page.
+  Title matching skips the running header and handles words split across lines, missing section labels,
+  punctuation and attached footnote numbers. For lettered sections with a matching title prefix,
+  the final word may differ by one character.
+- If printed numbering cannot be verified, the bridge logs a fixed reason and uses headings from the
+  current conversion. With Marker output it uses Marker's headings. With the text layer it removes
+  separators, lowercase fragments and headings over 120 characters, and strips footnote numbers
+  attached to the final word. Fewer than three usable text-layer headings show **No contents in this
+  document**. **Go to page** remains available when the conversion has a physical page map.
 - **Go to page** uses one-based physical PDF pages. **Go to %** accepts 0–100 in other documents.
   Tap digits in the numbered list, then select the Go row to submit. **Speak number** uses the local
   voice input when it is available. The reading status row shows source page or section and progress
@@ -927,10 +1043,14 @@ on the glasses.
   the list fields plus the link, or the folder file's original root, relative path, size and time),
   `docs/<id>.md` (the text), `docs/<id>.json` (the versioned structure with a digest of that text),
   `files/<id>.pdf` (stored PDFs: from a link, Chat, Email or an upload;
-  versions share one through `pdfId`), `settings.json` (PDF conversion and the folder override). Ids
+  versions share one through `pdfId`), `settings.json` (PDF conversion, the folder override and, since 2026-12-05,
+  the library folders: `library: [{ id, label, path, addedAt, client? }]`). Ids
   are 16 random hex
   characters; no path is built from user input. The index is written atomically (temporary file,
-  then rename). A missing or mismatched sidecar falls back to Markdown headings. Bookmarks are part
+  then rename). The sidecar records the source of PDF contents. Version 4 refreshes printed entries
+  saved before the back-matter and title-matching improvements. Older sidecars rebuild on the next
+  document open using the saved text and page offsets and the original PDF when available. Rebuilding
+  preserves the saved reading position and bookmarks. Bookmarks are part
   of the index and the bridge acknowledges edits after saving them.
 - It survives bridge restarts with every reading position. A conversion cut off by a restart: a
   document with earlier text stays *ready* with *conversion interrupted*; a link is fetched again;
@@ -964,6 +1084,8 @@ What leaves the PC, and when:
 | Picture Read (local Ollama) | nowhere: stays on the PC | default |
 | Picture Read (Gemini / OpenRouter / Claude / Codex) | that provider, through the cloud proxy: the picture | only when **Settings → Local or cloud AI → Picture reading** is a cloud choice |
 | Cantonese Messaging voice notes | nowhere: FunASR on the PC | always (local only in this release) |
+| Library folders (2026-12-05) | nowhere from HUD Desk: folders are listed and files read on the PC; an online-only file is downloaded by its own sync client (OneDrive, Dropbox, Google Drive) from your account when it is opened | when you open such a file |
+
 
 Bridge logs carry document ids, kinds, engines, times, HTTP status codes and short reasons; never a
 title, text, bookmark label, Find query, link or file path. One exception (2026-11-30): a page sent from the browser logs its
@@ -972,11 +1094,13 @@ Local or cloud AI logs `task=`, `choice=`, `duration=` only (no audio, text or p
 
 ## Limits
 
-- Files 50 MB (a larger folder file shows as failed, *file over 50 MB*); pasted text 2 MB; web pages
-  10 MB of HTML.
+- Files 50 MB (a larger folder file shows as failed, *file over 50 MB*; a larger library file is refused when opened);
+  pasted text 2 MB; web pages 10 MB of HTML.
 - EPUB archives may contain up to 10,000 entries and declare up to 100 MiB inflated in total,
   with 16 MiB per entry and 16 Mi UTF-16 units of converted chapter text. Navigation metadata keeps
   up to 4,000 contents entries and 8,000 internal links. A document can have 100 bookmarks.
+- Library folders (2026-12-05): 20 folders; per browse request the first 2,000 names of one folder and 32 folder steps;
+  an online-only file is waited for up to 10 minutes.
 - Timeouts: link fetch 120 s, article extraction 60 s, text layer 5 min, Marker 10 min, Claude and
   Codex 15 min.
 - The list pages 8 documents, newest added first.
@@ -1160,7 +1284,8 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
   with whatever text it has (a paywall teaser, or `''`); a waiting one with `''` (an older app shows an
   empty document). If it has text, `structure` includes `pages: number[]` (zero-based UTF-16 start
   offsets for each physical page in order, or `[]`), `contents: { title, level, offset }[]` (level starts
-  at one) and `links: { title?, offset, target }[]` (source and destination offsets). An older bridge
+  at one) and `links: { title?, offset, target }[]` (source and destination offsets). PDF structure has
+  `contentsSource` of `outline`, `printed` or `headings`. An older bridge
   does not include `structure`.
 - `GET /api/reader/find?id=ID&q=WORDS&page=0&size=8` -> `{ ok: true, items: [{ offset, snippet, page?, section? }], hasMore, total, totalExact? }`.
   Search takes 1–100 UTF-16 units, returns up to 40 results per response and caps the retained matches
@@ -1254,6 +1379,30 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
     the same answer with `<name>.png`. 415 for another content type or bytes that are not a PNG; 413
     `image over 8 MB`.
 - `GET /api/reader/doc` answers `url` too for a link document (2026-12-01; the shared copy's source line).
+- Library folders (2026-12-05; `capabilities.readerLibrary: true`; `bridge/reader-library.mjs`):
+  - `GET /api/reader/library[?suggestions=0]` -> `{ ok: true, roots: [{ id, label, path, available, client? }],
+    suggestions: [{ kind: 'documents'|'desktop'|'cloud', path, name, client?, added }], max: 20 }`. `client`: 'OneDrive',
+    'Dropbox' or 'Google Drive'. `suggestions=0` (the glasses): no suggestions (nothing is detected).
+  - `POST /api/reader/library` `{ add: { path, label? } }` | `{ remove: id }` | `{ rename: { id, label } }` -> the same
+    answer. 400 with `folderIssue` (the Reader folder's keys) for a refused path; 409 `already added` (`folderIssue:
+    'duplicate'`), `at most 20 folders` (`'limit'`); 404 `unknown folder`; 400 `bad label`; 500 `setting not saved`.
+  - `GET /api/reader/browse?root=<id>&path=<relative>&page=<n>&sort=name|modified[&size=1..40]` -> `{ ok: true,
+    root: { id, label }, path, name, parent: '<relative>'|null, sort, page, size, items, total, folders, files, hasMore,
+    truncated? }`; `items`: `{ name, type: 'folder', modifiedAt }` or `{ name, type: 'file', kind, size, modifiedAt,
+    online?, doc?: { id, status, engine, opened, position, length, openedAt? } }`. `path`: '' or names joined with '/'
+    (no '.', '..', hidden or `~$` step, no '\', at most 32 steps); files: `.pdf`, `.epub`, `.txt`, `.md`, `.markdown`. 400 `bad path`, `bad sort`, `bad page`, `bad size`,
+    `not a folder`, `not inside the folder` (a link or junction on the way); 404 `unknown folder`, `not found`; 409
+    `folder not available`, `not readable`. Page 0 lists the folder again; later pages reuse that listing for 15 s.
+  - `POST /api/reader/open` `{ root, path }` -> `{ ok: true, id, status, title, kind, existing?, downloading?,
+    upgrading? }` within about 2.5 s. 400 `not a file`, `PDF, text, Markdown or EPUB files only`, `not inside the folder`;
+    413 `file over 50 MB`; the browse route's 404/409.
+  - `GET /api/reader/recent?page=<n>[&size=1..40]` -> `{ ok: true, items: ReaderItem[], hasMore, total, size }`: the
+    library documents, last opened or read first.
+  - `ReaderItem` gains `source: 'library'`, `openedAt` (library documents), `upgrading` (the engine replacing a library
+    PDF's text layer in the background) and `downloading` (while converting: the sync client's name, or '').
+  - `POST /api/reader/position` takes `length` (optional): the length of the text the position was read in; when the
+    document's text has another length now, the position is moved in proportion. A library document's `openedAt` is
+    set by each save.
 
 ## Status (2026-11-30)
 
@@ -1306,6 +1455,13 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
   (resolution from config / Claude Code settings / none, the child environment of both engines, the
   reachability check with local listeners, refusal, capability), app flows in `tests/ui.test.mjs` and
   `tests/reader-card.test.mjs`. No real Claude or Codex run, no real proxy used. Needs a bridge restart.
+- 2026-12-05 Library folders (worker reader-browse): tested with temporary folders next to the checkout and stub
+  engines (`tests/reader-library.test.mjs`: roots and the refusal rules, browse paging, sorting, depth, links not
+  followed, a path outside the root refused, open once and reuse, a changed file converted again with the place kept,
+  the text layer then Marker with the place kept, an online-only file's download notice and retry, the wait's end,
+  Delete leaving the file, a cut-off conversion), the rows and the phone card (`tests/reader-browse.test.mjs`) and the
+  glasses screens (`tests/ui.test.mjs` 'Library: ...'). Not run against a real sync client, on macOS, in the Even
+  WebView or on a G2. Needs a bridge restart (until then the app shows no Browse row: it waits for `readerLibrary`).
 - 2026-11-30 PDFs from Chat and Email, files from the phone: tested with stubbed Beeper and Gmail
   (`tests/reader-files.test.mjs`), the glasses flows in `tests/ui.test.mjs`, the phone button in
   `tests/reader-card.test.mjs`; no real chat, mail or attachment was read. Needs a bridge restart

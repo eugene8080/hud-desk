@@ -55,6 +55,11 @@ function phoneModule(document) {
     './ai-calendar': load('ai-calendar.ts', { require: () => i18n }), './pick-rows': modules['./pick-rows'] })[name] });
   modules['./phone-local-cloud-ai'] = load('phone-local-cloud-ai.ts', { document, require: name => ({ './api': api, './i18n': i18n,
     './pick-rows': modules['./pick-rows'] })[name] });
+  // Library folders (2026-12-05): app/src/phone-library.ts and its rows (app/src/reader-browse.ts).
+  modules['./reader-browse'] = load('reader-browse.ts', { Intl, require: name => ({ './i18n': i18n, './reader-module': modules['./reader-module'] })[name] });
+  modules['./phone-library'] = load('phone-library.ts', { document, require: name => ({ './api': api, './i18n': i18n, './reader-folder': modules['./reader-folder'],
+    './reader-browse': modules['./reader-browse'], './reader-module': modules['./reader-module'] })[name] });
+
   modules['./swipe-delete'] = load('swipe-delete.ts', {});
   return load('phone.ts', { document, navigator: {}, window: document.defaultView, TextEncoder,
     HTMLInputElement: document.defaultView.HTMLInputElement,

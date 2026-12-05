@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-05. Current beta: **1.0.195**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
+Updated: 2026-12-05. Current beta: **1.0.199**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
 
 Open this file when you update a release in Even Hub:
 
@@ -481,6 +481,26 @@ Rule for every agent: each beta release updates this file in the release commit:
   page or percentage, Bookmarks (add, list, jump, delete; stored on the bridge), Find in the document (results
   with snippets), Back to where I was; internal links followed; EPUB import (in-memory ZIP reading with entry,
   size and path limits; DRM-protected books refused). Bridge version 1.0.195.
+  1.0.196: Reader library folders (bridge/reader-library.mjs): folders the user adds (suggestions: Documents,
+  Desktop, OneDrive, Dropbox, Google Drive for desktop), the Reader folder's safety rules, read-only; GET
+  /api/reader/browse lists one folder by lstat (no links or junctions followed, no contents read); POST
+  /api/reader/open converts on demand (a PDF on the text layer first, then the PDF setting's engine in the
+  background, the place kept; online-only files show 'Downloading from <client>'); GET /api/reader/recent;
+  glasses 'Browse PC folders' and Recent; phone Library card and Settings > Reader > Library folders; the
+  folder types line says EPUB. Bridge version 1.0.196.
+  1.0.197: a PDF without an outline gets Contents from its printed table of contents (first 15 pages: a contents
+  heading, entries ending in page numbers with or without dot leaders, run-together lines split), the printed
+  page offset verified against chapter titles on the pages; else filtered headings (separators, lower-case
+  fragments and glued footnote numbers dropped; under 3 -> 'No contents'); the source (outline, printed,
+  headings) shown on the glasses; older sidecars rebuilt on open. Bridge version 1.0.197.
+  1.0.198: printed contents keep lettered sections one level under their roman-numbered part (by label, not by
+  the text layer's line split); a target is the section title found on its page after the running header
+  (case, spacing, punctuation, wraps and glued footnote markers normalized), else the page start; sidecar
+  version 3 refreshes printed contents on open. Bridge version 1.0.198.
+  1.0.199: printed contents levels from labels first (roman part 1, letter 2, unlabelled all-caps 1), indentation
+  compared only within one contents page (a two-page contents with shifted x); 'I.' after 'H.' is a section; a
+  title whose last word has one damaged character (plus glued footnote digits) still matches; sidecar version
+  refreshes on open. Bridge version 1.0.199.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -642,5 +662,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.195: Long documents in the Reader: open the Contents and jump to a chapter, go to a page (or a percentage), add bookmarks, find words in the document, and go back to where you were after a jump. EPUB books (without DRM) now open in the Reader too.
+1.0.199: Printed Contents fixes: front and back matter (introduction, epilogue, indexes) sit at the top level beside the book's parts, also when the contents run over two pages, and a section whose title has a damaged letter in the PDF is still found on its page. Open the book again to refresh its Contents.
 <!-- whatsnew:end -->

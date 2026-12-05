@@ -581,8 +581,10 @@ export function createBridge({
       // invalid? }: the proxy Claude and Codex conversions go through (never its credentials).
       // readerExport (2026-12-01): 'Save on the PC': GET/POST /api/reader/exports, POST /api/reader/export
       // and /api/reader/export-image (bridge/reader-export.mjs).
+      // readerLibrary (2026-12-05): library folders: GET/POST /api/reader/library, GET /api/reader/browse,
+      // POST /api/reader/open, GET /api/reader/recent, and `length` in POST /api/reader/position (bridge/reader-library.mjs).
       ...(reader && { readerEngines: reader.engines(), readerArchive: true, readerPage: true, readerLink: true, readerDelete: true, readerFiles: true,
-        readerPdfEngines: reader.pdfOptions(), readerCloudProxy, readerExport: true }) };
+        readerPdfEngines: reader.pdfOptions(), readerCloudProxy, readerExport: true, readerLibrary: true }) };
   };
   // Warm the Orca snapshot, the local-agents process table and AI engine list at listen (2026-12-04):
   // cheap for Orca (one listThreads); the process SWR then serves GET /api/threads without a cold
