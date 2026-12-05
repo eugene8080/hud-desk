@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-05. Current beta: **1.0.191**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
+Updated: 2026-12-05. Current beta: **1.0.192**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
 
 Open this file when you update a release in Even Hub:
 
@@ -458,6 +458,12 @@ Rule for every agent: each beta release updates this file in the release commit:
   place kept by character; Fetch again and sharing a preview again go through Chrome when a profile is
   eligible; the phone's Reader row says such a preview is fetched again when the PC's Chrome is open.
   Bridge version 1.0.191.
+  1.0.192: AI Chat sizes a source in estimated tokens (about three Latin characters per token, one per CJK
+  character) against each model's known input window (Gemini's model limit, OpenRouter's catalog per model, a
+  documented window for the Claude, Codex and Antigravity CLIs) instead of counting UTF-8 bytes as tokens; a
+  source that still does not fit answers from labelled excerpts ranked against the question, or, for a
+  whole-document request, from chunk notes combined in a final call (at most 12 calls), cached per chat; a
+  refusal carries the sizes. Bridge version 1.0.192.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -619,5 +625,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.191: Share a subscriber article from your phone while your PC's Chrome is closed, and the preview it saves is completed automatically once you open Chrome (within 24 hours). Fetch again also goes through your PC's Chrome when it is open.
+1.0.192: AI Chat works on long documents. A large Reader document goes whole to an engine whose window holds it; otherwise the answer comes from the most relevant parts (named in the answer), and a summary request reads the document part by part. A document that still does not fit says how big it is and what to do.
 <!-- whatsnew:end -->

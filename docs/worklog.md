@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC beta 1.0.192: worker ai-large-source merged (1a0d53d; b974d56, Codex). Review: estimateTokens (Latin letters and
+spaces / 3, one per CJK character and per other byte; long unbroken runs counted as bytes), per-engine input budgets
+(Gemini catalog inputTokenLimit, else 32k; OpenRouter catalog context_length / top_provider / max_prompt_tokens minus
+output, else 8k; Claude 200k, Codex 200k or its models_cache window, Antigravity 128k; Cursor unchanged at 12,000
+characters), bridge/ai-long-document.mjs (sections of about 1,600 characters, ranked excerpts with labels, map-reduce at
+most 12 calls with 1,200-character notes, a per-chat cache up to 4 MB keyed by document digest and revision). The
+OpenRouter catalog may now be read without the proxy during a turn when no proxy is configured (turns already go
+direct then); with Eugene's proxy configured nothing changes. Checks on merged main: tsc clean, npm test 1139 (1137
+pass, 2 skipped, 0 fail), app build ok. Bridge changed: BRIDGE_VERSION and LATEST_BRIDGE_VERSION 1.0.192. The first beta upload ended without the build on
+the channel; the second listed 1.0.192 on beta. Restart: the task still launches into the 'Down' session, so the
+coordinator stopped the session-3 start script (its supervisor stops the bridge) and started it again in session 3;
+/healthz 200 after 2 s; tailnet capabilities bridgeVersion 1.0.192.
+
 2026-12-05 UTC worker ai-large-source (Codex, task task_444b68017148): bridge 1.0.190 rejected a
 27 MB PDF's Reader conversion (659,339 characters, 661,039 UTF-8 bytes, about 85,000 words) in Gemini
 before generation. The old byte limits were 160 KB for Claude, 96 KB each for Codex, Antigravity and

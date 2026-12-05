@@ -88,9 +88,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-05 UTC from the newest worklog entries:
-- 2026-12-05 UTC worker ai-large-source (Codex): AI Chat budgets estimated tokens against each model's
+- 2026-12-05 UTC worker ai-large-source (Codex, merged, beta 1.0.192): AI Chat budgets estimated tokens against each model's
   known window and uses labelled excerpts or bounded chunk summaries for oversized Reader sources.
-  Bridge and app changed. Live check, version bump and release are pending (TODOS.md).
+  Bridge 1.0.192 live (see the worklog for the restart). Awaits his live check on the large PDF (TODOS.md).
 - 2026-12-05 UTC worker chrome-retry (Claude, merged, beta 1.0.191): a listed
   site's preview saved while the PC's Chrome was away is asked of Chrome when a profile next checks in (24 h, 10 per
   pass, once per return); Fetch again goes through Chrome when a profile is eligible; a re-shared preview keeps its
@@ -168,7 +168,7 @@ Updated 2026-12-05 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
-  1.0.191. When Even Hub
+  1.0.192. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

@@ -12,7 +12,8 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   converted to 659,339 characters and 661,039 UTF-8 bytes before sending it. The worker adds per-model
   token budgets, excerpt-based answers and a bounded whole-document mode. Open until a live check on
   that 27 MB PDF confirms that a large-window Gemini model takes the full text and that a smaller
-  window gives a labelled answer from excerpts. [AI Chat context and storage](docs/ai-chat.md#context-and-storage)
+  window gives a labelled answer from excerpts. Merged 2026-12-05, beta 1.0.192 (bridge 1.0.192).
+  [AI Chat context and storage](docs/ai-chat.md#context-and-storage)
 - [ ] **Previews completed when Chrome returns (2026-12-05).** Problem (Eugene, 2026-12-05): with Chrome closed on
   the PC, a subscriber article shared from the phone is saved as a preview and stays one; Fetch again never used
   Chrome. Worker chrome-retry (Claude, task_c75b091968b6, branch eugene8080/chrome-retry): Fetch again goes through
