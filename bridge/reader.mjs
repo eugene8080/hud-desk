@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { assertPublicUrl, fetchPublic } from './remote-image.mjs';
 import { decodeHtml, decodeText, hostOf, MAX_HTML_BYTES, teaserOf, TINY_ARTICLE, titleFromText } from './reader-markdown.mjs';
 import { runInWorker } from './reader-worker.mjs';
+import { bookmarkLabel, findInDocument, markerPages, moveBookmarks, structureFor, textDigest } from './reader-structure.mjs';
 import { createEngines } from './reader-engines.mjs';
 import { createExports, exportFileName } from './reader-export.mjs';
 import { articleChatText, articleTextFile } from '../app/src/chat-article.mjs';
@@ -35,7 +36,7 @@ export const MIN_PAGE_TEXT = 100;
 // A POST body: 2 MB of text can grow when JSON escapes it (\n, \", \uXXXX).
 export const MAX_BODY_BYTES = 12 * 1024 * 1024;
 const ID = /^[0-9a-f]{16}$/;
-const KINDS = new Set(['article', 'pdf', 'text', 'markdown']);
+const KINDS = new Set(['article', 'pdf', 'text', 'markdown', 'epub']);
 // chat, mail, upload (2026-11-30): a PDF from a Chat or Email attachment, a file uploaded from the phone.
 const SOURCES = new Set(['link', 'text', 'folder', 'chat', 'mail', 'upload']);
 const FILE_SOURCES = new Set(['chat', 'mail', 'upload']);
@@ -63,7 +64,7 @@ const DEFAULT_PREFS = Object.freeze({ pdfEngine: 'local', pdfEngineSince: 0, bro
 const UNAVAILABLE = { claude: 'Claude Code is not available', codex: 'Codex is not available' };
 // What a link may answer with: a page, a PDF, plain text or Markdown (octet-stream for PDFs
 // served without a proper type; the bytes decide).
-const LINK_TYPES = /^(?:text\/html|application\/xhtml\+xml|application\/pdf|application\/x-pdf|text\/plain|text\/markdown|text\/x-markdown|application\/octet-stream)\b/i;
+const LINK_TYPES = /^(?:text\/html|application\/xhtml\+xml|application\/pdf|application\/x-pdf|application\/epub\+zip|text\/plain|text\/markdown|text\/x-markdown|application\/octet-stream)\b/i;
 const WAYBACK = 'https://archive.org/wayback/available?url=';
 // Save Page Now (2026-11-30, 'Save to Wayback'): an anonymous GET of this prefix + the page's URL asks
 // the Wayback Machine to capture the page. The capture is public: the app asks first, per document.
@@ -166,6 +167,7 @@ const fileKey = path => process.platform === 'win32' ? path.toLowerCase() : path
 const sourceKey = r => r.source === 'folder' && r.folderPath ? `folder:${fileKey(folderFile(r))}`
   : r.stored ? `pdf:${pdfIdOf(r)}` : `id:${r.id}`;
 const newestOf = list => list.reduce((best, r) => (!best || r.addedAt > best.addedAt ? r : best), null);
+const bookmarksOf = record => (record.bookmarks ?? []).map(({ id, offset, label }) => ({ id, offset, label }));
 
 // convertingWith (2026-11-30): while a PDF converts, the engine running it ('marker' also when Marker
 // may still fall back to the text layer), so the phone and the glasses can say who is converting it.
@@ -334,11 +336,21 @@ export function createReader(input, options = {}) {
     }
   }
 
-  async function writeText(id, text) {
+  const sidecarPath = id => join(docsDir, `${id}.json`);
+  async function writeText(id, text, structure) {
     await mkdir(docsDir, { recursive: true });
     const file = join(docsDir, `${id}.md`);
-    await writeFile(`${file}.tmp`, text, 'utf8');
-    await rename(`${file}.tmp`, file);
+    const sidecar = sidecarPath(id);
+    try {
+      await writeFile(`${file}.tmp`, text, 'utf8');
+      await writeFile(`${sidecar}.tmp`, JSON.stringify({ version: 1, digest: textDigest(text), ...structureFor(text, structure) }));
+      // Publish the sidecar first. Readers check the digest, so an interrupted two-file write
+      // falls back to headings instead of applying offsets from a different transcription.
+      await rename(`${sidecar}.tmp`, sidecar);
+      await rename(`${file}.tmp`, file);
+    } finally {
+      await Promise.all([file, sidecar].map(path => rm(`${path}.tmp`, { force: true }).catch(() => {})));
+    }
   }
   // Settings writes run in updateSettings, which also serializes the state change and watcher swap.
   async function savePrefs(next) {
@@ -354,6 +366,16 @@ export function createReader(input, options = {}) {
     }
   }
   const readText = id => readFile(join(docsDir, `${id}.md`), 'utf8').catch(() => '');
+  async function readStructure(id, text, digest = textDigest(text)) {
+    const metadata = await readFile(sidecarPath(id), 'utf8').then(JSON.parse).catch(() => null);
+    if (metadata?.version === 1 && metadata.digest === digest &&
+        Array.isArray(metadata.pages) && Array.isArray(metadata.contents) && Array.isArray(metadata.links)) {
+      const { pages, contents, links } = metadata;
+      return { pages, contents, links };
+    }
+    return structureFor(text);
+  }
+  const findCache = resultCache({ max: 8 });
   const pdfPath = record => join(filesDir, `${pdfIdOf(record)}.pdf`);
   // The record's stored PDF, unless another record (a version) still uses it.
   async function dropPdf(record) {
@@ -361,13 +383,15 @@ export function createReader(input, options = {}) {
     await rm(pdfPath(record), { force: true }).catch(() => {});
   }
   // The record's text, and its stored PDF unless a version shares it.
-  const dropFiles = record => Promise.all([rm(join(docsDir, `${record.id}.md`), { force: true }).catch(() => {}), dropPdf(record)]);
+  const dropFiles = record => Promise.all([join(docsDir, `${record.id}.md`), sidecarPath(record.id)]
+    .map(file => rm(file, { force: true }).catch(() => {})).concat(dropPdf(record)));
   // The documents that share a record's source (itself included), not hidden.
   const versionsOf = record => records.filter(other => !other.removed && sourceKey(other) === sourceKey(record));
   // A new version of `from`: the same title and source (folder file, link, attachment key, stored PDF),
   // added now, no text yet. Converted by its own job; `from` is not touched.
   function newVersion(from) {
-    return newRecord({ source: from.source, kind: 'pdf', title: from.title, status: 'converting',
+    return newRecord({ source: from.source, kind: from.kind, title: from.title, status: 'converting',
+      ...(Array.isArray(from.bookmarks) && from.bookmarks.length && { bookmarks: from.bookmarks, bookmarkLength: from.length }),
       ...(from.source === 'folder' ? { file: from.file, folderPath: from.folderPath } : {}),
       ...(typeof from.url === 'string' ? { url: from.url } : {}), ...(from.archiveUrl ? { archiveUrl: from.archiveUrl } : {}),
       ...(from.attachment ? { attachment: from.attachment } : {}),
@@ -512,8 +536,11 @@ export function createReader(input, options = {}) {
       // would otherwise land 2,700 characters into a 6,000-character article, past text never read). The `partial` flag
       // stays on while a preview is fetched again (status 'converting'); isPartial covers one kept before the flag.
       const fromStart = (record.partial === true && record.length > 0) || isPartial(record);
-      await writeText(record.id, markdown);
+      await writeText(record.id, markdown, result.structure);
+      if (record.removed === 'user') { await dropFiles(record); return; }
       const previous = record.length;
+      if (Array.isArray(record.bookmarks)) record.bookmarks = moveBookmarks(record.bookmarks, markdown, record.bookmarkLength ?? previous);
+      delete record.bookmarkLength;
       record.length = markdown.length;
       record.position = fromStart ? Math.min(record.position, record.length)
         : previous > 0 ? Math.min(record.length, Math.round(record.position * record.length / previous)) : 0;
@@ -568,12 +595,21 @@ export function createReader(input, options = {}) {
   // The default for a PDF: Marker when it is set up and runs, else the PDF's own text layer.
   async function defaultPdf(bytes) {
     if (await engines.ready('marker')) {
-      try { return { markdown: await engines.marker(bytes), engine: 'marker' }; }
+      try { return await transcribedPdf(bytes, 'marker'); }
       catch (error) { log(`marker failed (${reasonOf(error)}), using the text layer`); }
     }
     const result = await runInWorker('pdfText', { bytes }, { timeoutMs: 5 * 60_000 });
-    return { markdown: result.markdown, engine: 'text', pdfTitle: result.title };
+    return { ...result, engine: 'text', pdfTitle: result.title };
   }
+
+  async function transcribedPdf(bytes, engine) {
+    const output = await engines[engine](bytes);
+    const { markdown, pages } = markerPages(output);
+    const structure = pages.length ? await runInWorker('pdfStructure', { bytes, starts: pages }).catch(() => null) : null;
+    return { markdown, engine, structure };
+  }
+
+  const convertEpub = bytes => runInWorker('epub', { bytes }, { memoryMb: 512 });
 
   async function pdfBytes(record) {
     if (record.source === 'folder') {
@@ -694,7 +730,7 @@ export function createReader(input, options = {}) {
     try {
       page = await fetchFn(record.url, {
         accept: type => !type || LINK_TYPES.test(type), maxBytes: MAX_FILE_BYTES, timeout: 20_000, deadline: 120_000,
-        headers: { accept: 'text/html,application/xhtml+xml,application/pdf;q=0.9,text/plain;q=0.8,*/*;q=0.5' },
+        headers: { accept: 'text/html,application/xhtml+xml,application/pdf;q=0.9,application/epub+zip;q=0.9,text/plain;q=0.8,*/*;q=0.5' },
       });
     } catch (error) {
       // Not public https: never handed to the archive either (that would publish a private address).
@@ -705,6 +741,11 @@ export function createReader(input, options = {}) {
     if (page) {
       const type = page.contentType.toLowerCase();
       if (isPdf(type, page.bytes)) return { pdf: page.bytes };
+      if (type.startsWith('application/epub+zip') ||
+          (new URL(page.url || record.url).pathname.toLowerCase().endsWith('.epub') && page.bytes.length >= 4 &&
+           page.bytes[0] === 80 && page.bytes[1] === 75 && page.bytes[2] === 3 && page.bytes[3] === 4)) {
+        return { ...await convertEpub(page.bytes), engine: 'plain', kind: 'epub', landed: page.url };
+      }
       if (/^text\/(?:plain|markdown|x-markdown)/.test(type)) {
         const text = decodeText(page.bytes);
         if (!text.trim()) throw new ReaderError('empty text');
@@ -970,10 +1011,10 @@ export function createReader(input, options = {}) {
           if (engine === null) {
             const result = await defaultPdf(data);
             const title = record.source === 'link' ? result.pdfTitle || urlTitle(record.url) : null;
-            return { markdown: result.markdown, engine: result.engine, title };
+            return { ...result, title };
           }
-          if (engine === 'text') return { markdown: (await runInWorker('pdfText', { bytes: data }, { timeoutMs: 5 * 60_000 })).markdown, engine };
-          return { markdown: await engines[engine](data), engine };
+          if (engine === 'text') return { ...await runInWorker('pdfText', { bytes: data }, { timeoutMs: 5 * 60_000 }), engine };
+          return transcribedPdf(data, engine);
         }, engine ? `convert-${engine}` : 'pdf');
       } finally {
         delete record.running;
@@ -1302,12 +1343,12 @@ export function createReader(input, options = {}) {
     const clean = fileName(name);
     const pdf = isPdf('', bytes);
     const kind = pdf ? 'pdf' : kindOf(clean);
-    if (!kind) throw bad('PDF, text or Markdown files only');
+    if (!kind) throw bad('PDF, text, Markdown or EPUB files only');
     if (kind === 'pdf' && !pdf) throw bad('not a PDF');
     const attachment = keyed ?? createHash('sha256').update(bytes).digest('hex').slice(0, 32);
     const existing = newestOf(records.filter(record => record.attachment === attachment && !record.removed));
     if (existing) return { ok: true, id: existing.id, status: existing.status, title: existing.title, existing: true };
-    const title = clean.replace(/\.(pdf|txt|md|markdown)$/i, '').trim() || (kind === 'pdf' ? 'PDF' : 'Untitled');
+    const title = clean.replace(/\.(pdf|txt|md|markdown|epub)$/i, '').trim() || (kind === 'pdf' ? 'PDF' : 'Untitled');
     const ext = (/\.([a-z0-9]{1,8})$/i.exec(clean)?.[1] ?? kind).toLowerCase();
     if (kind === 'pdf') {
       const record = newRecord({ source, kind, title, status: 'converting', attachment });
@@ -1318,10 +1359,16 @@ export function createReader(input, options = {}) {
       log(`add ${source} file id=${record.id} ext=${ext}`);
       return { ok: true, id: record.id, status: record.status, title: record.title };
     }
-    const text = normalizeText(decodeText(bytes));
+    let epub;
+    if (kind === 'epub') {
+      try { epub = await convertEpub(bytes); } catch (error) { throw bad(reasonOf(error)); }
+      const duplicate = newestOf(records.filter(record => record.attachment === attachment && !record.removed));
+      if (duplicate) return { ok: true, id: duplicate.id, status: duplicate.status, title: duplicate.title, existing: true };
+    }
+    const text = epub?.markdown ?? normalizeText(decodeText(bytes));
     if (!text.trim()) throw bad('empty file');
-    const record = newRecord({ source, kind, title, status: 'ready', engine: 'plain', length: text.length, attachment });
-    await writeText(record.id, text);
+    const record = newRecord({ source, kind, title: epub?.title || title, status: 'ready', engine: 'plain', length: text.length, attachment });
+    await writeText(record.id, text, epub?.structure);
     save();
     log(`add ${source} file id=${record.id} ext=${ext}`);
     return { ok: true, id: record.id, status: record.status, title: record.title };
@@ -1329,7 +1376,7 @@ export function createReader(input, options = {}) {
 
   // ---- Folder --------------------------------------------------------------------------------------
 
-  const fileTitle = rel => rel.split('/').at(-1).replace(/\.(pdf|txt|md|markdown)$/i, '') || 'Untitled';
+  const fileTitle = rel => rel.split('/').at(-1).replace(/\.(pdf|txt|md|markdown|epub)$/i, '') || 'Untitled';
 
   // versionOf (2026-11-30): the file of this converted document changed; its new content becomes a new
   // version and the document keeps its text (never overwrite a transcription).
@@ -1370,9 +1417,10 @@ export function createReader(input, options = {}) {
     }
     record.status = 'converting';
     save();
-    const text = decodeText(read.bytes);
     schedule(record, light, () => convert(record, before, async () => {
       stamp();
+      if (entry.kind === 'epub') return { ...await convertEpub(read.bytes), engine: 'plain' };
+      const text = decodeText(read.bytes);
       if (!text.trim()) throw new ReaderError('empty file');
       return { markdown: text, engine: 'plain' };
     }, 'folder'));
@@ -1687,8 +1735,47 @@ export function createReader(input, options = {}) {
       const record = visible(q.get('id'));
       if (record.status === 'converting') throw new ReaderError('converting', 409);
       // url (2026-12-01): a web article's address, for the source line of a shared copy.
-      return { ok: true, id: record.id, title: record.title, text: await readText(record.id), engine: record.engine ?? null,
+      const text = await readText(record.id);
+      return { ok: true, id: record.id, title: record.title, text, ...(text && { structure: await readStructure(record.id, text) }), engine: record.engine ?? null,
         position: record.position, kind: record.kind, ...(record.source === 'link' && typeof record.url === 'string' && { url: record.url }) };
+    },
+    'GET /api/reader/find': async q => {
+      await load();
+      const record = visible(q.get('id'));
+      if (record.status === 'converting') throw new ReaderError('converting', 409);
+      const { query, words, page, size } = readSearch(q, () => bad('bad search'));
+      const text = await readText(record.id);
+      const digest = textDigest(text);
+      const matches = await findCache.get(JSON.stringify([record.id, digest, query]), async () => {
+        const structure = await readStructure(record.id, text, digest);
+        return text.length < 64_000 ? findInDocument(text, structure, words)
+          : runInWorker('findInDocument', { text, structure, words }, { timeoutMs: 15_000, memoryMb: 512 });
+      });
+      return { ok: true, ...pageOf(matches, page, size) };
+    },
+    'GET /api/reader/bookmarks': async q => {
+      await load();
+      return { ok: true, items: bookmarksOf(visible(q.get('id'))) };
+    },
+    'POST /api/reader/bookmarks': async (_q, body) => {
+      await load();
+      const record = visible(body?.id);
+      if (record.status === 'converting' || !record.length) throw new ReaderError('document not ready', 409);
+      if (body.action === 'delete' && typeof body.bookmark === 'string' && ID.test(body.bookmark)) {
+        record.bookmarks = (record.bookmarks ?? []).filter(item => item.id !== body.bookmark);
+      } else if (body.action === 'add' && Number.isSafeInteger(body.offset) && body.offset >= 0 && body.offset <= record.length) {
+        const text = await readText(record.id);
+        if (record.removed || record.status === 'converting' || text.length !== record.length) throw new ReaderError('document not ready', 409);
+        const bookmarks = record.bookmarks ?? [];
+        if (!bookmarks.some(item => item.offset === body.offset)) {
+          if (bookmarks.length >= 100) throw bad('bookmark limit reached');
+          record.bookmarks = [...bookmarks, { id: randomBytes(8).toString('hex'), offset: body.offset,
+            label: bookmarkLabel(text, body.offset), anchor: text.slice(body.offset, body.offset + 72) }];
+        }
+      } else throw bad('bad bookmark');
+      save();
+      if (!await flush()) throw new ReaderError('bookmark not saved', 500);
+      return { ok: true, items: bookmarksOf(record) };
     },
     'POST /api/reader/add': async (_q, body) => {
       await load();

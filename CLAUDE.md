@@ -88,6 +88,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-05 UTC from the newest worklog entries:
+- 2026-12-05 UTC worker reader-navigate (Codex): Reader contents, physical PDF pages, percentage jumps,
+  bookmarks, document Find, internal links and local EPUB conversion. Bridge changed. The phone still
+  opens documents on the glasses. Awaits Eugene's G2 check (TODOS.md); worker did not release or restart.
 - 2026-12-05 UTC worker ai-switch-engine (Codex, merged, beta 1.0.194): AI Chat's Engine menu and the phone's Recent chats can
   switch the engine, model and effort between turns. Settings and both chat pickers show effort separately
   when the selected model supports it. Antigravity groups effort variants and sends the exact listed ID.

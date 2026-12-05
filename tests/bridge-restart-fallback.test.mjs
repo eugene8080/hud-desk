@@ -198,12 +198,15 @@ test('Start-BridgeFromTaskAction under powershell.exe 5.1: caller pipe reaches E
         if (pid) spawnSync('taskkill.exe', ['/PID', String(pid), '/F'], { stdio: 'ignore', windowsHide: true });
       }
     } catch { /* already gone */ }
-    rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+    // Cleanup only: under a loaded full run the killed child can still hold a file for a moment (Windows EPERM).
+    // A leftover folder in the temp directory is not a test failure (2026-12-05: failed the suite once).
+    try { rmSync(dir, { recursive: true, force: true, maxRetries: 50, retryDelay: 100 }); } catch { /* left in tmp */ }
   });
 
   const nodePath = process.execPath.replace(/'/g, "''");
   const sleepPath = sleepJs.replace(/'/g, "''");
-  const workPath = dir.replace(/'/g, "''");
+  // The child's working directory is the system temp folder, not `dir`, so `dir` is not held open by its cwd.
+  const workPath = tmpdir().replace(/'/g, "''");
   const script = [
     "$ErrorActionPreference = 'Stop'",
     `. '${restartScript.replace(/'/g, "''")}'`,

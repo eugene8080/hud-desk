@@ -11,6 +11,9 @@ const TASKS = {
   page: async ({ html, url }) => (await import('./reader-markdown.mjs')).pageArticle(html, url),
   // { bytes } -> { markdown, title, pages }
   pdfText: async ({ bytes }) => (await import('./reader-pdf.mjs')).pdfToMarkdown(bytes),
+  pdfStructure: async ({ bytes, starts }) => (await import('./reader-pdf.mjs')).pdfStructure(bytes, starts),
+  epub: async ({ bytes }) => (await import('./reader-epub.mjs')).epubToMarkdown(bytes),
+  findInDocument: async ({ text, structure, words }) => (await import('./reader-structure.mjs')).findInDocument(text, structure, words),
   // { bytes, from, to } -> { pictures: [{ page, png }], pages }
   pdfPages: async ({ bytes, from, to }) => (await import('./reader-pdf.mjs')).renderPdfPages(bytes, { from, to }),
   pdfPageCount: async ({ bytes }) => (await import('./reader-pdf.mjs')).pdfPageCount(bytes),
@@ -66,8 +69,8 @@ if (!isMainThread && workerData?.hudDeskReaderTask) {
       const transfer = (result?.pictures ?? []).map(picture => picture.png.buffer);
       parentPort.postMessage({ result }, transfer);
     } catch (error) {
-      // Only the fixed reasons of PdfError travel back; any other message could quote the document.
-      parentPort.postMessage({ error: error?.name === 'PdfError' || error?.constructor?.name === 'PdfError' ? error.code : 'conversion failed' });
+      // Only fixed conversion reasons travel back. Other errors could quote the document.
+      parentPort.postMessage({ error: ['PdfError', 'EpubError'].includes(error?.constructor?.name) ? error.code : 'conversion failed' });
     }
   });
 }

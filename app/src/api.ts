@@ -220,7 +220,7 @@ export type ChatTranslation = { id: string; text?: string | null; textLines?: (s
 // ---- Reader (2026-11-30): documents on the PC, the bridge contract shared with the reader-bridge
 // worker (do not change it without the coordinator). Articles from a pasted link, pasted text, and
 // files dropped in the PC's Reader folder (PDF, text, Markdown).
-export type ReaderKind = 'article' | 'pdf' | 'text' | 'markdown';
+export type ReaderKind = 'article' | 'pdf' | 'text' | 'markdown' | 'epub';
 // How the text was made: readability/archive for web articles, text = a PDF's text layer, marker,
 // claude, codex = a PDF converted by that engine, plain = a text or Markdown file as it is; browser
 // (2026-11-30) = a page sent from the phone's Chrome with the 'Send to HUD Desk' bookmark.
@@ -248,7 +248,14 @@ export type ReaderItem = { id: string; title: string; kind: ReaderKind; source: 
 // Eight items a page, newest added first; unread = documents never opened.
 export type ReaderList = { ok?: boolean; items: ReaderItem[]; hasMore: boolean; size?: number; total: number; unread: number };
 // url (2026-12-01): a web article's address (bridges before then do not send it).
-export type ReaderDocument = { ok?: boolean; id: string; title: string; text: string; engine: ReaderEngine | null; position: number; kind: ReaderKind; url?: string };
+export type ReaderStructure = {
+  pages: number[];
+  contents: { title: string; level: number; offset: number }[];
+  links: { title?: string; offset: number; target: number }[];
+};
+export type ReaderBookmark = { id: string; offset: number; label: string };
+export type ReaderMatch = { offset: number; snippet: string; page?: number; section?: string };
+export type ReaderDocument = { ok?: boolean; id: string; title: string; text: string; engine: ReaderEngine | null; position: number; kind: ReaderKind; url?: string; structure?: ReaderStructure };
 // Save on the PC (2026-12-01; capabilities.readerExport): the export folder and where the choice came from.
 export type ReaderExportFolder = { path: string; source: 'phone' | 'config' | 'default'; exists: boolean };
 export type ReaderExportSettings = { ok?: boolean; folder: ReaderExportFolder };
@@ -322,6 +329,11 @@ export const api = {
     list: (page: number, size?: number) => call<ReaderList>('GET', `/api/reader/list?${new URLSearchParams({ page: String(page), ...(size === undefined ? {} : { size: String(size) }) })}`),
     // 409 { error: 'converting' } while the document converts; 404 for an unknown id.
     doc: (id: string) => call<ReaderDocument>('GET', `/api/reader/doc?${new URLSearchParams({ id })}`, undefined, 20000),
+    find: (id: string, query: string, page: number, size = 40) =>
+      call<{ ok: boolean; items: ReaderMatch[]; hasMore: boolean }>('GET', `/api/reader/find?${new URLSearchParams({ id, q: query, page: String(page), size: String(size) })}`, undefined, 20000),
+    bookmarks: (id: string) => call<{ ok: boolean; items: ReaderBookmark[] }>('GET', `/api/reader/bookmarks?${new URLSearchParams({ id })}`),
+    changeBookmark: (id: string, change: { action: 'add'; offset: number } | { action: 'delete'; bookmark: string }) =>
+      call<{ ok: boolean; items: ReaderBookmark[] }>('POST', '/api/reader/bookmarks', { id, ...change }),
     add: (input: ReaderAdd) => call<{ ok: boolean; id: string }>('POST', '/api/reader/add', input, 30000),
     // Also marks the document opened.
     position: (id: string, position: number) => call<{ ok: boolean }>('POST', '/api/reader/position', { id, position }, 15000),

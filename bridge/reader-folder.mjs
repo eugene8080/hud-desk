@@ -12,7 +12,7 @@ import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'nod
 
 export const FOLDER_NAME = 'HUD Desk Reader';
 export const MAX_FILE_BYTES = 50 * 1024 * 1024;
-const KINDS = { '.pdf': 'pdf', '.txt': 'text', '.md': 'markdown', '.markdown': 'markdown' };
+const KINDS = { '.pdf': 'pdf', '.txt': 'text', '.md': 'markdown', '.markdown': 'markdown', '.epub': 'epub' };
 export const ACCEPTED = Object.freeze(Object.keys(KINDS));
 const MAX_DEPTH = 10;
 const MAX_FILES = 5000;

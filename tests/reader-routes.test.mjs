@@ -47,7 +47,8 @@ test('Reader: pasted text is stored as is; list, doc, position and remove follow
     addedAt: 0, status: 'ready', engine: 'plain', opened: false, position: 0, length: 53 });
   const doc = (await get(`/api/reader/doc?id=${added.data.id}`)).data;
   assert.deepEqual(doc, { ok: true, id: added.data.id, title: 'Notes from the shed', kind: 'text', engine: 'plain', position: 0,
-    text: '# Notes from the shed\n\nLine one *as typed*.\nLine two.' });
+    text: '# Notes from the shed\n\nLine one *as typed*.\nLine two.',
+    structure: { pages: [], contents: [{ title: 'Notes from the shed', level: 1, offset: 0 }], links: [] } });
 
   // Position: saved, clamped to the length, and marks the document opened.
   assert.deepEqual((await post('/api/reader/position', { id: added.data.id, position: 20 })).data, { ok: true });

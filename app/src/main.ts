@@ -62,6 +62,7 @@ import { applyDraftEdit, draftEdit } from './draft-keys';
 import { SETUP_ADDRESS } from './reader-send';
 import { filterCommands, readCommands, slashAgents, slashFill, slashOffered, slashQuery, slashRow, type SlashAgent, type SlashCommand } from './slash';
 import { Reader, DocReader, readerColumns, readerTitle, parseReaderInput, pageForPosition, positionOfPage, linkActionLabel, byteRows, uploadProblem, choiceLabel, isCloudEngine, isConvertEngine, pdfEngineLabel, pdfSettingLabel, pdfSettingMenuLabel, pdfSettingNote, convertingText, deleteFileNote, type LinkAction } from './reader-module';
+import { currentSection, goToOffset, ReaderNavigation, sourcePage } from './reader-navigate';
 
 // 画面 576x288。上に見出し(テキスト)、下に本文(リスト or テキスト)の2段構成で統一する。
 const HEAD = { containerID: 1, containerName: 'head', xPosition: 0, yPosition: 0, width: 576, height: 36 };
@@ -702,6 +703,8 @@ const statusIconX = (model?: string) => VOICE.xPosition + (model ? glassWidth(`$
 // and shrink the hint so the two parts never collide.
 function readerHint(s: TextScreen, seconds: number | null | undefined) {
   bodyText(s);
+  const document = documentLocation(s, s.offset!, text => glassWidth(text) <= HINT.width - 6);
+  if (document) return nativeRight(document, HINT.width);
   const page = s.refreshing ? tr('refreshing') : tr('pageCounter', s.offset! + 1, s.pages!.length);
   if (!s.reader?.coding) return nativeRight(s.reader?.hold
     ? statusRight(null, false, page, text => glassWidth(text) <= HINT.width - 6) : page, HINT.width);
@@ -1021,7 +1024,8 @@ function fineStatus(s: TextScreen, page: number): FineStatus {
   if (!s.reader?.coding) {
     const where = s.refreshing ? tr('refreshing') : tr('pageCounter', page + 1, readerLayout(s).length);
     const room = fineLayout(s.fine!).columns - fineCells(label, s.fine) - fineCells(' ', s.fine);
-    return { left: label, right: s.reader?.hold ? statusRight(null, false, where, text => fineCells(text, s.fine) <= room) : where };
+    const fits = (text: string) => fineCells(text, s.fine) <= room;
+    return { left: label, right: documentLocation(s, page, fits) ?? (s.reader?.hold ? statusRight(null, false, where, fits) : where) };
   }
   // Working labels start with a Braille spinner frame; tile modes draw the
   // scanner sweep in its place, stepping with the same frame counter.
@@ -1056,7 +1060,7 @@ function requestFineStatus(s: TextScreen) {
 // a chat reader adds Translate.
 function readerMenu(screen: TextScreen) {
   const name = readerText === 'native' ? nativeLabel() : fineMenuLabel(readerText);
-  return [
+  const actions = [
     // Straight into the comparison pages, where the choice is made (Eugene, 2026-11-27).
     // `up` is set when Ctrl+, or Ctrl+Shift+P opened the page: going back returns to that menu.
     { id: 1101, label: tr('usingFont', name), run: (up?: Up) => openComparison(screen, 'fonts', up) },
@@ -1074,6 +1078,19 @@ function readerMenu(screen: TextScreen) {
     ...(screen.reader?.coding && isAiHandle(screen.reader.coding.handle)
       ? [...aiEngineMenu(screen), ...aiCalendarMenu(screen), { id: 1121, label: tr('readerDelete'), run: (up?: Up) => deleteOpenAi(screen, up) }] : []),
   ];
+  if (!(screen.reader instanceof DocReader) || !screen.reader.structure) return actions;
+  // The firmware accepts at most ten items and 32 UTF-8 bytes per name. The app picker
+  // can page through anything that does not fit in the firmware menu.
+  const clipped = actions.map(action => ({ ...action, label: clipBytes(action.label, 32) }));
+  if (clipped.length <= 10) return clipped;
+  const more = actions.slice(9);
+  return [...clipped.slice(0, 9), { id: 1187, label: tr('readerMoreActions'), run: (up?: Up) => {
+    const open = () => showTextPicker(screen, more.map(action => action.label), 0, i => {
+      const owner = current;
+      void Promise.resolve(more[i].run(open)).then(() => { if (current === owner) return show(screen); });
+    }, up);
+    return open();
+  } }];
 }
 
 // Ten native rows. At a page edge, a swipe opens the adjacent page.
@@ -2946,6 +2963,166 @@ function savePlace(s: TextScreen) {
   s.reader.turned(positionOfPage(s.text, s.shownText ?? s.text, readerLayout(s), s.offset ?? 0));
 }
 
+function documentLocation(screen: TextScreen, page: number, fits: (text: string) => boolean) {
+  const doc = screen.reader;
+  if (!(doc instanceof DocReader) || !doc.real || !doc.structure) return;
+  const { pages, contents } = doc.structure;
+  const position = page === screen.offset ? doc.position : positionOfPage(screen.text, screen.shownText ?? screen.text, readerLayout(screen), page);
+  const percent = `${Math.min(100, Math.floor(position * 100 / Math.max(1, screen.text.length)))}%`;
+  const section = contents[currentSection(contents, position)]?.title;
+  const label = pages.length ? tr('pageCounter', sourcePage(pages, position), pages.length) : section;
+  return label && fits(`${label} · ${percent}`) ? `${label} · ${percent}` : label && fits(label) ? label : percent;
+}
+
+async function jumpDocument(screen: TextScreen, doc: DocReader, target: number, remember = true) {
+  const offset = remember ? (doc.navigation ??= new ReaderNavigation()).jump(doc.position, target) : target;
+  screen.openAtPosition = offset;
+  doc.turned(offset);
+  await show(screen);
+}
+
+function navigationNotice(screen: TextScreen, title: string, text: string, up?: Up) {
+  const back = up ?? (() => show(screen));
+  return show({ kind: 'text', title, text, onClick: back, onBack: back });
+}
+
+function documentContents(screen: TextScreen, doc: DocReader, up?: Up): Promise<void> {
+  const entries = doc.structure?.contents ?? [];
+  const selected = currentSection(entries, doc.position);
+  const glassesPages = readerLayout(screen);
+  const at = screen.offset ?? 0;
+  const rawAt = (page: number) => positionOfPage(screen.text, screen.shownText ?? screen.text, glassesPages, page);
+  const starts = doc.structure?.pages ?? [];
+  const physicalPage = sourcePage(starts, doc.position);
+  const from = starts.length ? starts[physicalPage - 1] : rawAt(at);
+  const to = at + 1 < glassesPages.length && !starts.length ? rawAt(at + 1) : Infinity;
+  const links = (doc.structure?.links ?? []).filter(link => starts.length
+    ? link.offset === from : link.offset >= from && link.offset < to);
+  if (!entries.length && !links.length) return navigationNotice(screen, tr('readerContents'), tr('readerNoContents'), up);
+  const labels = entries.map((entry, i) =>
+    `${'  '.repeat(Math.min(4, Math.max(0, entry.level - 1)))}${i === selected ? '✓ ' : ''}${entry.title}`);
+  const follow = () => showTextPicker(screen, links.map(link => link.title ||
+    (starts.length ? tr('readerSourcePage', sourcePage(starts, link.target)) : `${Math.floor(link.target * 100 / screen.text.length)}%`)),
+  0, i => jumpDocument(screen, doc, links[i].target), () => documentContents(screen, doc, up));
+  if (!entries.length) return follow();
+  if (links.length) labels.unshift(tr('readerLinksHere'));
+  return showTextPicker(screen, labels, selected + Number(links.length > 0), i => {
+    if (links.length && i === 0) return follow();
+    return jumpDocument(screen, doc, entries[i - Number(links.length > 0)].offset);
+  }, up);
+}
+
+function documentGo(screen: TextScreen, doc: DocReader, up?: Up) {
+  const pages = doc.structure?.pages ?? [];
+  const title = tr(pages.length ? 'readerGoPage' : 'readerGoPercent');
+  const limits = pages.length ? `1–${pages.length}` : '0–100';
+  const submit = (value: string) => {
+    const target = goToOffset(value, screen.text.length, pages);
+    return target === null ? navigationNotice(screen, title, tr('readerGoRange', limits), () => enter(value))
+      : jumpDocument(screen, doc, target);
+  };
+  const digits = Array.from({ length: 10 }, (_, i) => String(i));
+  const enter = (value = '', cursor = 0) => {
+    const number = /^\d+$/.test(value) ? value : '';
+    const rows = [`${title} ${number || `(${limits})`}`];
+    const actions: (() => unknown)[] = [() => number ? submit(number) : undefined];
+    if (voiceAvailable) {
+      rows.push(tr('readerSpeakNumber'));
+      actions.push(() => record({ search: submit, readerInput: true }));
+    }
+    if (number) { rows.push(tr('readerClearNumber')); actions.push(() => enter()); }
+    const prefix = rows.length;
+    for (const [i, digit] of digits.entries()) {
+      rows.push(digit);
+      actions.push(() => number.length < limits.split('–')[1].length && enter(number + digit, prefix + (number ? 0 : 1) + i));
+    }
+    return showTextPicker(screen, rows, cursor, i => actions[i](), up);
+  };
+  return enter();
+}
+
+async function documentBookmarks(screen: TextScreen, doc: DocReader, up?: Up) {
+  const title = tr('readerBookmarks');
+  const owner = current;
+  try {
+    const result = await api.reader.bookmarks(doc.item.id);
+    if (current !== owner) return;
+    const items = result.items;
+    const label = (entry: typeof items[number]) => entry.label || tr('readerBookmarkEnd');
+    const picker = () => documentBookmarks(screen, doc, up);
+    const edit = async (change: Parameters<typeof api.reader.changeBookmark>[1]) => {
+      const origin = current;
+      try {
+        await api.reader.changeBookmark(doc.item.id, change);
+        if (current === origin) await picker();
+      } catch { if (current === origin) await navigationNotice(screen, title, tr('readerNotDone'), picker); }
+    };
+    const labels = [tr('readerBookmarkAdd'), ...items.map(label), ...(items.length ? [tr('readerBookmarkDelete')] : [])];
+    await showTextPicker(screen, labels, 0, i => {
+      if (i === 0) return edit({ action: 'add', offset: doc.position });
+      const item = items[i - 1];
+      if (item) return jumpDocument(screen, doc, item.offset);
+      return showTextPicker(screen, items.map(label), 0, j => edit({ action: 'delete', bookmark: items[j].id }), picker);
+    }, up);
+  } catch { if (current === owner) await navigationNotice(screen, title, tr('readerNotDone'), up); }
+}
+
+async function documentFind(screen: TextScreen, doc: DocReader, query: string, up?: Up) {
+  const owner = current;
+  const title = tr('readerFind');
+  query = query.trim().slice(0, MAX_QUERY_CHARS);
+  if (!queryWords(query).length) return navigationNotice(screen, title, tr('readerFindInput'), up);
+  try {
+    const matches: DocReader['matches'] = [];
+    for (let page = 0; page < 3; page++) {
+      const result = await api.reader.find(doc.item.id, query, page);
+      if (current !== owner) return;
+      matches.push(...result.items);
+      if (!result.hasMore) break;
+    }
+    doc.matches = matches;
+    doc.matchIndex = -1;
+    if (!matches.length) return navigationNotice(screen, title, tr('readerFindEmpty'), up);
+    await showTextPicker(screen, matches.map(hit => {
+      const where = hit.page ? tr('readerSourcePage', hit.page) : hit.section;
+      return where ? `${clipBytes(where, 22)} · ${hit.snippet}` : hit.snippet;
+    }), 0, i => { doc.matchIndex = i; return jumpDocument(screen, doc, matches[i].offset); }, up);
+  } catch { if (current === owner) await navigationNotice(screen, title, tr('readerNotDone'), up); }
+}
+
+function startDocumentFind(screen: TextScreen, doc: DocReader, up?: Up) {
+  const submit = (text: string) => documentFind(screen, doc, text, up);
+  const keyboard = async () => { await show(screen); if (current === screen) startFind(submit); };
+  if (!voiceAvailable) return keyboard();
+  return showTextPicker(screen, [tr('readerSpeakFind'), tr('readerTypeFind')], 0, i => i === 0
+    ? record({ search: submit, readerInput: true }) : keyboard(), up);
+}
+
+function stepDocumentMatch(screen: TextScreen, doc: DocReader, delta: number) {
+  if (!doc.matches.length) return;
+  doc.matchIndex = (doc.matchIndex + delta + doc.matches.length) % doc.matches.length;
+  return jumpDocument(screen, doc, doc.matches[doc.matchIndex].offset);
+}
+
+function documentNavigationMenu(screen: TextScreen, doc: DocReader) {
+  if (!doc.real || !doc.structure) return [];
+  const { pages } = doc.structure;
+  return [
+    { id: 1180, label: tr('readerContents'), run: (up?: Up) => documentContents(screen, doc, up) },
+    { id: 1181, label: tr(pages.length ? 'readerGoPage' : 'readerGoPercent'), run: (up?: Up) => documentGo(screen, doc, up) },
+    { id: 1182, label: tr('readerBookmarks'), run: (up?: Up) => documentBookmarks(screen, doc, up) },
+    { id: 1183, label: tr('readerFind'), run: (up?: Up) => startDocumentFind(screen, doc, up) },
+    ...(doc.navigation?.back !== undefined ? [{ id: 1184, label: tr('readerBackToPlace'), run: () => {
+      const target = doc.navigation?.returnTo();
+      if (target !== undefined) return jumpDocument(screen, doc, target, false);
+    } }] : []),
+    ...(doc.matchIndex >= 0 && doc.matches.length > 1 ? [
+      { id: 1185, label: tr('readerFindNext'), run: () => stepDocumentMatch(screen, doc, 1) },
+      { id: 1186, label: tr('readerFindPrevious'), run: () => stepDocumentMatch(screen, doc, -1) },
+    ] : []),
+  ];
+}
+
 // Long-press menu rows of a document: a link's Fetch again (and Save to Wayback…), for a PDF one
 // 'Convert…' row (2026-11-30) that opens the choice page, then Delete (it asks Yes/No first). The
 // per-engine rows of before ('Convert with Claude') became one row: with the local/cloud label each
@@ -2959,6 +3136,7 @@ const DELETE_LIST_MENU_ID = 1117;
 const LINK_MENU_ID: Record<LinkAction, number> = { refetch: 1115, archive: 1116 };
 function documentMenu(screen: TextScreen, doc: DocReader) {
   return [
+    ...documentNavigationMenu(screen, doc),
     ...readerDocs.linkActions(doc.item).map(action => ({ id: LINK_MENU_ID[action], label: linkActionLabel(action),
       run: (up?: Up) => runLinkAction(doc.item, action, screen, up) })),
     ...(readerDocs.choices(doc.item).length
@@ -4582,21 +4760,26 @@ function showRecent(start: number, up?: Up, from: Screen | null = current): Prom
 }
 
 // Ctrl+F: the query shows in the status row while you type; Enter finds the next page with it.
-let finding: { screen: TextScreen; query: string } | null = null;
+let finding: { screen: TextScreen; query: string; submit?: (query: string) => unknown } | null = null;
 let lastFind = '';
-function startFind() {
+function startFind(submit?: (query: string) => unknown) {
   const s = current;
   if (s?.kind !== 'text' || !s.reader || s.voice || composing) return;
-  finding = { screen: s, query: '' };
+  finding = { screen: s, query: '', submit };
   void writePanel(statusNote(tr('findPrompt', '|')), () => current === s);
 }
 function findType(ev: KeyboardEvent): boolean {
   const f = finding!;
   // Esc ends Find: the marks go with it (the place is kept).
   if (ev.key === 'Escape') { finding = null; setFindMarks(f.screen, undefined); void writePanel(f.screen.activityLabel ?? ' ', () => current === f.screen); return true; }
-  if (ev.key === 'Enter') { findNext(f.screen, f.query, ev.shiftKey ? -1 : 1); return true; }
+  if (ev.key === 'Enter') {
+    if (f.submit) {
+      if (f.query.trim()) { finding = null; void f.submit(f.query); }
+    } else findNext(f.screen, f.query, ev.shiftKey ? -1 : 1);
+    return true;
+  }
   if (ev.key === 'Backspace') f.query = f.query.slice(0, -1);
-  else if (ev.key.length === 1) f.query += ev.key;
+  else if (ev.key.length === 1 && (!f.submit || f.query.length < MAX_QUERY_CHARS)) f.query += ev.key;
   else return false;
   void writePanel(statusNote(tr('findPrompt', `${f.query}|`)), () => current === f.screen);
   return true;
@@ -5007,7 +5190,8 @@ function ideKey(ev: KeyboardEvent): boolean {
   const s = current;
   if (!s) return false;
   if (key === 'F3' && !ctrl && !ev.altKey) {
-    if (s.kind === 'text' && s.reader && (finding?.query || lastFind)) findNext(s, finding?.query || lastFind, ev.shiftKey ? -1 : 1);
+    if (s.kind === 'text' && s.reader instanceof DocReader && s.reader.matches.length && !finding) void stepDocumentMatch(s, s.reader, ev.shiftKey ? -1 : 1);
+    else if (s.kind === 'text' && s.reader && (finding?.query || lastFind)) findNext(s, finding?.query || lastFind, ev.shiftKey ? -1 : 1);
     // A module list (2026-12-02): the next or previous row with the query, across pages.
     else if (s.kind === 'list' && s.module) listFindNext(ev.shiftKey ? -1 : 1);
     return true;
@@ -5031,7 +5215,13 @@ function ideKey(ev: KeyboardEvent): boolean {
     // Ctrl+E: the same recent list without holding Ctrl (j/k or arrows move, Enter opens).
     case 'e': void showRecent(1); return true;
     // Ctrl+F: find in a reader page, or (2026-12-02) in a module list.
-    case 'f': if (s.kind === 'list' && s.module) startListFind(); else startFind(); return true;
+    case 'f':
+      if (s.kind === 'list' && s.module) startListFind();
+      else if (s.kind === 'text' && s.reader instanceof DocReader && s.reader.structure) {
+        const doc = s.reader;
+        startFind(query => documentFind(s, doc, query));
+      } else startFind();
+      return true;
     case '1': case '2': case '3': case '4': case '5': {
       const module = (['coding', 'email', 'chat', 'reader', 'ai'] as const)[Number(key) - 1];
       if (modules.includes(module)) void choosePhoneModule(module);
@@ -5449,7 +5639,7 @@ function resetGlassHold() {
 const voiceReview = () => tr('voiceReview');
 const voiceReturn = () => tr('voiceReturn');
 
-type VoiceTarget = { thread: Thread } | { search: (text: string) => Promise<void> } |
+type VoiceTarget = { thread: Thread } | { search: (text: string) => Promise<void>; readerInput?: boolean } |
   { reply: (text: string) => Promise<boolean>; onResult: (sent: boolean) => void };
 async function record(target: VoiceTarget, hold = false) {
   if ((hold && !holding) || recording !== null || cancelCapture || voiceClosing) return;
@@ -5457,8 +5647,9 @@ async function record(target: VoiceTarget, hold = false) {
   diag('Hold received. Opening voice screen…');
   const background = current;
   const search = 'search' in target ? target.search : undefined;
-  const voiceListening = () => tr(search ? 'voiceSearchListening' : 'voiceListening');
-  if (search ? background?.kind !== 'list' || !background.mailPicker : background?.kind !== 'text' || !background.reader) return;
+  const voiceListening = () => hold ? tr(search ? 'voiceSearchListening' : 'voiceListening') : tr('recordingHint').split('\n')[0];
+  if (search ? background?.kind !== 'list' || !(background.mailPicker || ('readerInput' in target && target.readerInput && background.textPicker))
+    : background?.kind !== 'text' || !background.reader) return;
   if (!background) return;
   await (background.kind === 'text' ? readerWrites : sessionCursorWrites);
   if (current !== background || revision !== holdRevision || (hold && !holding)) return;
@@ -5588,8 +5779,9 @@ async function record(target: VoiceTarget, hold = false) {
     }
   };
   if (hold) releaseCapture = () => { void stop(true); };
+  const listeningHandlers = { onClick: hold ? undefined : () => { void stop(true); }, onBack: () => { void stop(false); } };
   try {
-    await voiceShow(hold ? ' ' : tr('recordingHint'), voiceListening(), { onClick: hold ? undefined : () => { void stop(true); }, onBack: () => { void stop(false); } }, true);
+    await voiceShow(hold ? ' ' : tr('recordingHint').split('\n').slice(1).join('\n'), voiceListening(), listeningHandlers, true);
   } catch (e) {
     if (cancelled) return;
     // The voice page was rejected: the chat is still mounted, so resume it.
@@ -5627,7 +5819,7 @@ async function record(target: VoiceTarget, hold = false) {
         if (cancelled) return;
         lastBytes = pcm.length;
         caption = result.text.trim();
-        if (!stopped && caption) await voiceShow(caption, voiceListening(), { onBack: () => { void stop(false); } }, true);
+        if (!stopped && caption) await voiceShow(caption, voiceListening(), listeningHandlers, true);
       } catch { /* Final transcription reports errors; transient preview failure is not a send. */ }
       finally { pending = null; }
     })();
