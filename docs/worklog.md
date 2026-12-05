@@ -16,6 +16,14 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC Chrome push wake confirmed live (bridge 1.0.189, extension 1.0.7 in both Chrome profiles): Eugene shared one Bloomberg link from
+Android, then three. Bridge log: all four `browser timing ... wake=push`, queued_to_claimed_ms 6-7, claimed_to_page_ms
+1303-3255; `engine=browser ready` 1439-3387 ms after the share; two profile tags (the three shared together were split
+across both profiles); all `paywall=present wait=0ms`; full text, 1,211 to 4,730 characters. Before the push wake, the
+same day: 9.1-52.9 s (alarm wait plus one job per alarm). A WebSocket handshake through the tailnet HTTPS front end was
+checked before the share (101, wrong key refused with 1008). Not checked: a long idle period (hours) before a share,
+a PC sleep/wake, or a bridge restart while Chrome stays open (the alarm reopens the socket; untested live).
+
 2026-12-05 UTC beta 1.0.189: worker fast-start merged (993efbe; 1abd7fe + main merge 29ac92a, Codex). Review: bridge
 reader-browser-wake.mjs accepts a WebSocket upgrade only on the exact wake path behind the private-host gate, rate-limits
 upgrades (32 per 10 s, 16 connections, 4 per key), authenticates with the add-only key as the first message (5 s), drops

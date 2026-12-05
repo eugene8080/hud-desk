@@ -91,8 +91,8 @@ Updated 2026-12-05 UTC from the newest worklog entries:
 - 2026-12-05 UTC worker fast-start (Codex, merged, beta 1.0.189): extension 1.0.7 wakes on a private bridge
   WebSocket notice, drains up to 20 jobs per pass, and blocks images, media and fonts in its capture tab.
   The alarm fallback stays in place. The bridge logs queue-to-claim and claim-to-page times and the
-  wake source. Bridge 1.0.189 restarted 2026-12-05; live Android timing (wake=push through the tailnet) open
-  (TODOS.md).
+  wake source. Bridge 1.0.189 restarted 2026-12-05. Confirmed live 2026-12-05: four Android shares
+  `wake=push`, claimed in 6-7 ms, ready 1.4-3.4 s after the share (was 9-53 s), both profiles used (TODOS.md).
 - Chrome fetch waits for paywalled text (worker paywall-wait, Claude, merged 2026-12-05, beta
   1.0.188). Extension 1.0.6 runs the bridge's schema.org reading (extension/lib/page-access.js) in the fetch tab. It
   holds the copy while a declared paywalled part is missing: until the part fills, or 4 s of a complete tab, or 3 s

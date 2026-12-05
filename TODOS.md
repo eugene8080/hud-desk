@@ -8,11 +8,15 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
-- [ ] **Chrome fetch starts on a push (2026-12-05 UTC).** Extension 1.0.7 and the bridge now use a
+- [x] **Chrome fetch starts on a push (2026-12-05 UTC).** Extension 1.0.7 and the bridge now use a
   private WebSocket notice to start Chrome jobs, with the 30-second alarm as fallback. After release and
   extension reload, share one allowed link and then three together from Android. Check that the
   `browser timing` lines show `wake=push`, the first claim starts within seconds, and later claims follow
   the preceding capture without a 30-second gap. Keep this open through the owner's live timing check.
+  DONE 2026-12-05 ~06:45 UTC (bridge 1.0.189, extension 1.0.7 in both profiles): one Android share, then three;
+  all four `wake=push`, queued_to_claimed 6-7 ms, claimed_to_page 1.3-3.3 s, ready 1.4-3.4 s after the share
+  (1.0.6 with the 30 s alarm: 21.5 s and 43.1 s); both profiles took jobs (two tags); all `paywall=present`, full
+  text (1,211 to 4,730 characters). Was 9-53 s on the same day before the push wake.
 
 - [x] **Chrome fetch waits for paywalled text (2026-12-05).** Problem: on 2026-12-05 the subscriber's Chrome profile
   sent teasers (624 and 670 characters) for two shared articles. The same articles sent with the toolbar button
