@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-05. Current beta: **1.0.196**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
+Updated: 2026-12-05. Current beta: **1.0.197**. Public: **1.0.171** (published 2026-12-04). In public review: **1.0.178** (submitted 2026-12-04; 1.0.177 withdrawn for its short note).
 
 Open this file when you update a release in Even Hub:
 
@@ -488,6 +488,11 @@ Rule for every agent: each beta release updates this file in the release commit:
   background, the place kept; online-only files show 'Downloading from <client>'); GET /api/reader/recent;
   glasses 'Browse PC folders' and Recent; phone Library card and Settings > Reader > Library folders; the
   folder types line says EPUB. Bridge version 1.0.196.
+  1.0.197: a PDF without an outline gets Contents from its printed table of contents (first 15 pages: a contents
+  heading, entries ending in page numbers with or without dot leaders, run-together lines split), the printed
+  page offset verified against chapter titles on the pages; else filtered headings (separators, lower-case
+  fragments and glued footnote numbers dropped; under 3 -> 'No contents'); the source (outline, printed,
+  headings) shown on the glasses; older sidecars rebuilt on open. Bridge version 1.0.197.
   Cloud engines go through the bridge's cloud proxy, checked before each turn. A text too long for the
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
@@ -649,5 +654,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.196: Library folders: add folders on your PC, including OneDrive, Dropbox or Google Drive, and browse them from the glasses (Reader > Browse PC folders) or the phone. Only the book you open is converted; a PDF opens in seconds and improves in the background. Recent shows what you read last.
+1.0.197: Contents for PDF books without a built-in outline: the Reader now reads the book's own printed table of contents and matches its page numbers to the PDF's pages, instead of guessing headings. Books already in the Reader get the new Contents the next time you open them.
 <!-- whatsnew:end -->

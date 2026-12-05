@@ -16,6 +16,14 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC beta 1.0.197: worker reader-toc merged (ecb2041; a3db4c1, Codex). Checked read-only on Eugene's 219-page PDF with the
+branch code before merging: contentsSource 'printed', 47 entries, parts and sections on the right PDF pages (offset 0 in
+that book). Open, sent back to the worker: lettered sections alternate between level 2 and level 1 (C and D under a part
+come out as level 1), and several targets are the page start (the running header) instead of the section title further
+down the page. Checks on merged main: tsc clean, npm test 1201 (1199 pass, 2 skipped, 0 fail), app build ok. Bridge
+changed: BRIDGE_VERSION and LATEST_BRIDGE_VERSION 1.0.197. Beta on the channel; bridge restarted (this-session
+fallback), tailnet bridgeVersion 1.0.197.
+
 2026-12-05 UTC worker reader-toc (Codex GPT-6): PDFs with no built-in outline now use the book's printed
 contents when the first 15 physical pages contain it and at least two different printed pages agree on the
 same best offset. This handles dot leaders, rows joined in the text layer, part and subsection levels, and
