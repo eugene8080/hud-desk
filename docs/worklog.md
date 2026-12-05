@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC TODOS.md cleanup (coordinator; Eugene asked what is left or stale while worker flaky-tests-2 runs). Each open
+item was checked against this log, git and GitHub: Send to a chat merged (6f6abc7, beta 1.0.154) and used 2026-12-02;
+Gmail sign-in done 2026-12-03 (both accounts, shared client); Sharing tried 2026-12-02; the Quick Tunnel removed in
+beta 1.0.73; Even closed SDK request #44 on 2026-12-04 (outside their scope) and acknowledged #45. 29 items moved
+to docs/todo-history.md with the reason each closed; new open items for the two running workers (ai-local-cloud,
+flaky-tests-2), the Yahoo check and 'Email when the bridge PC is off'; the reboot and Hermes checks rewritten under
+Optional verification. CLAUDE.md Current state: the reader-toc and restart-session interim lines folded in, the
+Gmail sign-in wait removed. NOT done: nothing reopened or checked on the G2; the 2026-11 G2 checks of the old font
+tiles and phone page closed as superseded, not as confirmed.
+
 2026-12-05 UTC beta 1.0.199: reader-toc final fixes merged (528a784; 9afaf98, ea7f89e, Codex). The worker's 9afaf98 passed its fixtures
 but not Eugene's book (back matter still level 2; one title missed): the coordinator measured the real shape (contents
 over two PDF pages, x of parts 66-75 on page 3 and back matter 84 on page 4; the body title's last word damaged in the
