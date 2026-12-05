@@ -1008,10 +1008,11 @@ count agrees with the PDF. When page boundaries are unavailable, the Reader offe
   page offset must have the most matching titles on at least two different printed pages, with ties
   rejected. The search allows up to 30 pages of front matter. A printed entry jumps to its title on
   the mapped page when present, or to the start of the page. Lettered sections sit one level below
-  their Roman-numbered part. Unlabelled, all-caps entries appear at the top level when aligned with the
-  parts or when a joined row has no indentation of its own.
+  their Roman-numbered part. Unlabelled, all-caps entries appear at the top level. Indentation for
+  other entries is measured against the rows on the same contents page.
   Title matching skips the running header and handles words split across lines, missing section labels,
-  punctuation and attached footnote numbers.
+  punctuation and attached footnote numbers. For lettered sections with a matching title prefix,
+  the final word may differ by one character.
 - If printed numbering cannot be verified, the bridge logs a fixed reason and uses headings from the
   current conversion. With Marker output it uses Marker's headings. With the text layer it removes
   separators, lowercase fragments and headings over 120 characters, and strips footnote numbers

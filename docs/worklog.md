@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC worker reader-toc follow-up (Codex GPT-6, based on main 576b759): the printed contents
+assigns top-level parts and unlabelled all-caps rows and level-two lettered sections before comparing
+indentation within each contents page. The title fallback requires the letter and preceding words to
+match before allowing a one-character difference in the final word, after removing glued footnote
+digits. An invented two-page PDF reproduced the shifted back-matter indentation and verified the jump
+to a damaged title below a similar title. TypeScript, the app build and all 64 focused tests passed.
+With HTTPS_PROXY unset, full npm test ran 1204 tests (1201 passed, 3 skipped, 0 failed). Bridge code
+changed. Version 4 remains the pending sidecar version. The coordinator will check the original PDF
+read-only before release.
+
 2026-12-05 UTC worker reader-toc follow-up (Codex GPT-6, based on main 576b759): unlabelled,
 all-caps printed contents rows aligned with the parts or joined without their own indentation are
 top-level, and an I following H continues

@@ -10,6 +10,7 @@ const CHAPTER = /^(?:(?:chapter|chapitre|kapitel|cap[ií]tulo|capitolo)\s+|\d{1,
 const SUBSECTION = /^(\p{L})\s*[.)](?:\s+|(?=\p{L}))/u;
 const INLINE_CHILD = /\s+(?=(?:chapter|chapitre|kapitel|cap[ií]tulo|capitolo)\s+(?:\d|[IVXLCDM]+\b)|\d{1,3}[.)]\s+|\p{L}[.)]\s+)/iu;
 const hasLetter = value => /\p{L}/u.test(value);
+const isAllCaps = title => /\p{Lu}/u.test(title) && title === title.toUpperCase();
 const normalize = value => value.normalize('NFKD').toLowerCase().replace(/\p{M}/gu, '');
 const FOOTNOTE = /(?<=[\p{L}.!?>)\]])[\d⁰¹²³⁴⁵⁶⁷⁸⁹]{1,4}$/u;
 const titleKey = value => normalize(value.replace(FOOTNOTE, ''))
@@ -37,7 +38,9 @@ function printedRows(pages, count) {
       const label = SUBSECTION.exec(title)[1].toUpperCase();
       nextLetter = String.fromCharCode(label.charCodeAt(0) + 1);
     }
-    rows.push({ title, number, x, page, kind, inline });
+    const level = kind === 'part' || kind === 'roman' || (kind === 'plain' && isAllCaps(title)) ? 1
+      : kind === 'letter' ? 2 : undefined;
+    rows.push({ title, number, x, page, kind, inline, level });
   };
   for (const [page, lines] of pages.entries()) {
     for (const { text, x } of lines) {
@@ -116,6 +119,15 @@ function matchOffset({ text, headerEnd, tokens }, maxSpan, matchesAt) {
   }
 }
 
+function withinOneEdit(expected, actual) {
+  if (expected.length > actual.length) [expected, actual] = [actual, expected];
+  const extra = actual.length - expected.length;
+  if (extra > 1) return false;
+  let same = 0;
+  while (same < expected.length && expected[same] === actual[same]) same++;
+  return expected.slice(same + 1 - extra) === actual.slice(same + 1);
+}
+
 function titleOffset(page, title) {
   const words = titleKey(title).split(' ');
   // Markdown can put several blank lines and heading markers into a single title.
@@ -143,8 +155,19 @@ function titleOffset(page, title) {
   });
   const glued = compact(words.join(''));
   if (glued !== undefined) return glued;
-  if (SUBSECTION.test(title)) return compact(words.slice(1).join('')) ?? 0;
-  return 0;
+  if (!SUBSECTION.test(title)) return 0;
+  const unlabelled = compact(words.slice(1).join(''));
+  if (unlabelled !== undefined) return unlabelled;
+  const prefix = words.slice(0, -1);
+  const finalWord = words.at(-1);
+  // Require the label and at least two more exact words. Only the final word
+  // may differ by one character after removing an attached footnote number.
+  if (prefix.length < 3 || finalWord.length < 5) return 0;
+  return matchOffset(page, maxSpan, (tokens, i) => {
+    const end = tokens[i + prefix.length];
+    if (end && prefix.every((word, j) => word === tokens[i + j].key) &&
+        withinOneEdit(finalWord, end.key.replace(FOOTNOTE, ''))) return end;
+  }) ?? 0;
 }
 
 export async function printedContents(front, count, sourceLines, markdown, starts) {
@@ -170,9 +193,15 @@ export async function printedContents(front, count, sourceLines, markdown, start
 
   const contents = [];
   const renderedPages = new Map();
-  const left = Math.min(...rows.map(row => row.x));
-  const partLeft = Math.min(Infinity, ...rows.filter(row => row.kind === 'part' || row.kind === 'roman').map(row => row.x));
-  let inPart = false, romanPart = false, parentLevel = 1;
+  const indents = new Map();
+  for (const row of rows) {
+    if (row.inline) continue;
+    const indent = indents.get(row.page) ?? { left: Infinity, top: Infinity };
+    indent.left = Math.min(indent.left, row.x);
+    if (row.level === 1) indent.top = Math.min(indent.top, row.x);
+    indents.set(row.page, indent);
+  }
+  let inPart = false;
   const targetFor = (title, index) => {
     if (!renderedPages.has(index)) renderedPages.set(index, searchablePage(markdown.slice(starts[index], starts[index + 1])));
     return starts[index] + titleOffset(renderedPages.get(index), title);
@@ -183,21 +212,11 @@ export async function printedContents(front, count, sourceLines, markdown, start
   for (const [i, row] of rows.entries()) {
     const index = destinations[i] - 1 + offset;
     if (!Number.isInteger(index) || index < firstBodyPage || index >= count) continue;
-    let level = row.x > left + 8 ? 2 : 1;
-    const part = row.kind === 'roman' || row.kind === 'part';
-    if (part) {
-      inPart = true;
-      romanPart = row.kind === 'roman';
-      level = 1;
-    } else if (row.kind === 'chapter') level = inPart ? 2 : level;
-    else if (row.kind === 'letter') level = romanPart ? 2 : parentLevel + 1;
-    else if (inPart) {
-      // A joined row has no indentation of its own. Use its lack of a section
-      // label and its capitals when the PDF supplies only the previous row's x.
-      const aligned = row.inline || row.x <= partLeft + 8;
-      level = aligned && /\p{Lu}/u.test(row.title) && row.title === row.title.toUpperCase() ? 1 : 2;
-    }
-    if (row.kind !== 'letter') parentLevel = level;
+    const indent = indents.get(row.page);
+    const baseline = Number.isFinite(indent?.top) ? indent.top : indent?.left ?? row.x;
+    const nested = row.inline ? inPart : (row.kind === 'chapter' && inPart) || row.x > baseline + 8;
+    const level = row.level ?? (nested ? 2 : 1);
+    if (row.kind === 'roman' || row.kind === 'part') inPart = true;
     contents.push({ title: row.title, level, offset: targetFor(row.title, index) });
   }
   return { contents, unresolved: false };

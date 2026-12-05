@@ -209,7 +209,7 @@ test('Printed back matter is top-level and section jumps tolerate fragmented tit
     'H. Coastal Winds...3 I.Lofting of the Coastline Thermal Layer...4',
     ...backMatter.map((title, i) => title + '...' + (i + 5)),
   ].map((text, i) => ({ text, y: 685 - i * 14 }));
-  contents[3] = { ...contents[3], text: 'BOXED OBSERVATIONS...4 ' + contents[3].text, x: 92 };
+  contents[3] = { ...contents[3], text: 'Boxed Observations...4 ' + contents[3].text, x: 92 };
   const pdf = makePdf([
     page(),
     [titleLine('Contents', 730), ...contents],
@@ -236,7 +236,7 @@ test('Printed back matter is top-level and section jumps tolerate fragmented tit
   assert.equal(structure.contentsSource, 'printed');
   const byTitle = new Map(structure.contents.map(row => [row.title, row]));
   assert.deepEqual(backMatter.map(title => byTitle.get(title).level), [1, 1, 1, 1, 1]);
-  assert.equal(byTitle.get('BOXED OBSERVATIONS').level, 2);
+  assert.equal(byTitle.get('Boxed Observations').level, 2);
   const split = byTitle.get('B. Comparing Offshore Sensor Recounts with Buoy Logs');
   assert.equal(split.level, 2);
   assert.equal(split.offset, markdown.lastIndexOf('## B. Comparing Offshore'));
@@ -245,6 +245,53 @@ test('Printed back matter is top-level and section jumps tolerate fragmented tit
   assert.equal(letter.level, 2);
   assert.equal(letter.offset, markdown.lastIndexOf('## Lofting of the Coastline Thermal Layer'));
   assert.ok(letter.offset > structure.pages[6]);
+});
+
+test('Printed contents use the second page’s own indentation and match a damaged final title letter', async () => {
+  const correct = 'B. Comparing Distant Pressure Records Against Baywindows';
+  const damaged = 'B. Comparing Distant Pressure Records Against Baywindowp9';
+  const similar = 'B. Comparing Distant Pressure Totals Against Baywindowp9';
+  const pdf = makePdf([
+    page(), page(),
+    [
+      { ...titleLine('Contents', 730), x: 170 },
+      { text: 'OPENING NOTE 1', x: 56, y: 690 },
+      { text: 'I. PRESSURE SURVEYS 2', x: 68, y: 675 },
+      { text: 'A. Inland Calibration 2', x: 91, y: 660 },
+      { text: correct + ' 2', x: 92, y: 645 },
+    ],
+    [
+      { text: 'H. Crosswind Logs 3', x: 119, y: 730 },
+      { text: 'I. Upland Readings 4', x: 119, y: 715 },
+      { text: 'J. Coastline Readings 4', x: 119, y: 700 },
+      { text: 'FINAL OBSERVATIONS 5', x: 84, y: 680 },
+      { text: 'NOTES AND CREDITS 6', x: 84, y: 665 },
+      { text: 'INDEX OF HARBORS 7', x: 84, y: 650 },
+      { text: 'FIELD GLOSSARY 8', x: 84, y: 635 },
+      { text: 'Source Notes 8', x: 85, y: 620 },
+      { text: 'Reading List 8', x: 119, y: 605 },
+    ],
+    page(titleLine('OPENING NOTE')),
+    [
+      { text: '2 COASTAL WEATHER REVIEW [Vol. 5]', y: 750 },
+      titleLine('I. PRESSURE SURVEYS', 708),
+      titleLine(similar, 674),
+      ...Array.from({ length: 7 }, (_, i) => ({ text: paragraph, y: 640 - i * 14 })),
+      titleLine(damaged, 520),
+    ],
+    page(titleLine('H. Crosswind Logs')),
+    page(titleLine('I. Upland Readings', 625), titleLine('J. Coastline Readings')),
+    page(titleLine('FINAL OBSERVATIONS')),
+    page(titleLine('NOTES AND CREDITS')),
+    page(titleLine('INDEX OF HARBORS')),
+    page(titleLine('FIELD GLOSSARY')),
+  ]);
+  const { markdown, structure } = await pdfToMarkdown(pdf);
+  assert.equal(structure.contentsSource, 'printed');
+  assert.deepEqual(structure.contents.map(row => row.level), [1, 1, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 2]);
+  const row = structure.contents.find(row => row.title === correct);
+  assert.equal(row.offset, markdown.lastIndexOf('## ' + damaged));
+  assert.ok(row.offset - structure.pages[5] > 400);
 });
 
 test('Unverified printed numbering falls back to filtered text headings and logs a fixed reason', async t => {
