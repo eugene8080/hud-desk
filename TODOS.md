@@ -8,6 +8,12 @@ Completed/superseded release notes: [history](docs/todo-history.md).
 
 ## Open work
 
+- [ ] **Chrome fetch starts on a push (2026-12-05 UTC).** Extension 1.0.7 and the bridge now use a
+  private WebSocket notice to start Chrome jobs, with the 30-second alarm as fallback. After release and
+  extension reload, share one allowed link and then three together from Android. Check that the
+  `browser timing` lines show `wake=push`, the first claim starts within seconds, and later claims follow
+  the preceding capture without a 30-second gap. Keep this open through the owner's live timing check.
+
 - [x] **Reliable test suite (2026-12-04).** Worker flaky-tests (Claude, task_2e0fcf980655, branch
   eugene8080/flaky-tests): the tests that failed only in loaded full runs now check orders of events with held fakes or
   an injected clock, not elapsed time; two product races fixed in bridge/ (an early 413 now reaches the client:

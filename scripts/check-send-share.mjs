@@ -10,19 +10,24 @@
 // fragment (kept, taken out of the address bar), Chrome's parse of the manifest and its installability errors,
 // one share (/share/receive?text=...) reaching the bridge; then the extension loaded unpacked (the DevTools
 // protocol's Extensions.loadUnpacked over a pipe: branded Chrome ignores --load-extension since version 137),
-// its service worker started, its APIs, commands and job alarm, and no host access granted at install. Chrome's own share
+// its service worker started, its APIs, commands and job alarm, and no host access granted at install. A second
+// unpacked copy has fixture-only grants to verify that Chrome claims a job via the local bridge's WebSocket
+// after the worker's 30-second idle window, with the alarm off. Chrome's own share
 // sheet, a WebAPK install and the extension's permission prompt (it needs a click) need a phone and a person:
 // not covered.
 // Run: node scripts/check-send-share.mjs [path to chrome.exe]   (exit code 1 when a check fails)
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { randomBytes } from 'node:crypto';
+import { EventEmitter, once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createBridge } from '../bridge/server.mjs';
 import { copyPage, MAX_PAGE_HTML_BYTES, PAGE_DROP } from '../extension/lib/send-core.js';
+import { BROWSER_ALARM } from '../extension/lib/browser-jobs.js';
+import { STORE } from '../extension/lib/extension-store.js';
 
 const CHROME = process.argv[2] ?? [
   join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Google', 'Chrome', 'Application', 'chrome.exe'),
@@ -97,6 +102,60 @@ async function launchPipe() {
   const stop = () => stopChrome(child, profile);
   await send('Browser.getVersion');
   return { send, stop };
+}
+
+async function extensionWorker(pipe, id) {
+  for (let i = 0; i < 40; i++) {
+    const { targetInfos } = await pipe.send('Target.getTargets');
+    const worker = targetInfos.find(entry => entry.type === 'service_worker' && entry.url === `chrome-extension://${id}/background.js`);
+    if (worker) return worker;
+    await sleep(250);
+  }
+}
+
+async function checkBrowserWake(pipe) {
+  const fixtureDir = join(library, 'extension-fixture');
+  cpSync(EXTENSION, fixtureDir, { recursive: true });
+  const manifestPath = join(fixtureDir, 'manifest.json');
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  // The shipped manifest's optional grants were already checked. This test requires no permission dialog.
+  manifest.host_permissions = ['http://localhost/*', 'https://*.example.test/*'];
+  writeFileSync(manifestPath, JSON.stringify(manifest));
+  const { id } = await pipe.send('Extensions.loadUnpacked', { path: fixtureDir });
+  const worker = await extensionWorker(pipe, id);
+  if (!worker) throw new Error('WebSocket fixture worker did not start');
+
+  const seen = new EventEmitter();
+  const request = bridge.reader.browserRequest;
+  bridge.reader.browserRequest = async input => {
+    const answer = await request(input);
+    if (input.action === 'poll-profile') seen.emit('poll', true);
+    if (input.action === 'claim' && input.wake === 'push') seen.emit('push', answer.job.id);
+    return answer;
+  };
+  const waitFor = event => once(seen, event, { signal: AbortSignal.timeout(5000) }).catch(() => []);
+  await bridge.reader.routes['POST /api/reader/settings'](null, { browserSites: ['example.test'] });
+  const { sessionId } = await pipe.send('Target.attachToTarget', { targetId: worker.targetId, flatten: true });
+  const polling = waitFor('poll');
+  const configured = await pipe.send('Runtime.evaluate', { awaitPromise: true, expression: `(async () => {
+    await chrome.alarms.clear(${JSON.stringify(BROWSER_ALARM)});
+    await chrome.storage.local.set(${JSON.stringify({ [STORE]: { origin, key } })});
+  })()` }, sessionId);
+  if (configured.exceptionDetails) throw new Error('WebSocket fixture setup failed');
+  await pipe.send('Target.detachFromTarget', { sessionId });
+  const [firstPoll] = await polling;
+  if (!firstPoll) throw new Error('WebSocket fixture did not poll after setup');
+
+  // Chrome would stop an idle worker after 30 seconds. With no alarm or debugger attached, only the socket
+  // can bring the share to the worker. The disposable Chrome profile's dead proxy blocks the article load.
+  await sleep(32_000);
+  const pushed = waitFor('push');
+  const { status } = await fetch(`${origin}/api/reader/link`, {
+    method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ url: 'https://news.example.test/socket-smoke' }),
+  }).then(response => response.json());
+  const [claim] = await pushed;
+  check('Chrome claims a queued share via the local WebSocket after 32 seconds idle', status === 'pending' && !!claim);
 }
 
 function connect(url) {
@@ -202,12 +261,7 @@ try {
   const loaded = await pipe.send('Extensions.loadUnpacked', { path: EXTENSION }).catch(error => ({ error: error.message }));
   check('Chrome loaded the extension unpacked', loaded.id, loaded.id ?? loaded.error);
   if (loaded.id) {
-    let worker = null;
-    for (let i = 0; i < 40 && !worker; i++) {
-      const { targetInfos } = await pipe.send('Target.getTargets');
-      worker = targetInfos.find(entry => entry.type === 'service_worker' && entry.url === `chrome-extension://${loaded.id}/background.js`);
-      if (!worker) await sleep(250);
-    }
+    const worker = await extensionWorker(pipe, loaded.id);
     check('its module service worker started', worker);
     if (worker) {
       const { sessionId } = await pipe.send('Target.attachToTarget', { targetId: worker.targetId, flatten: true });
@@ -227,6 +281,7 @@ try {
       check('its two context-menu entries exist', info.menus?.every(Boolean), JSON.stringify(info.menus));
       check('the Chrome job alarm repeats every 30 seconds', info.pollMinutes === 0.5, JSON.stringify(info.pollMinutes));
     }
+    await checkBrowserWake(pipe);
   }
 } catch (error) {
   check('smoke test ran', false, error.message);

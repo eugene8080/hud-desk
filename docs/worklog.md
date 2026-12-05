@@ -16,6 +16,26 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC worker fast-start (Codex, awaiting merge). With bridge 1.0.187 and extension 1.0.5,
+Android shares took 9.1, 10.9, 29.9 and 52.9 seconds to reach Ready. The last three were shared together.
+Chrome took one job per 30-second alarm. Bridge copy/post/convert took about 0.13 seconds, and the phone
+bookmark took about 0.2 seconds with the page already loaded.
+
+Extension 1.0.7 now polls when the bridge sends a private WebSocket notice, with a first-message add-only key,
+a 20-second keepalive, reconnect backoff and the existing 30-second fallback alarm. Each pass takes up to
+20 jobs, polling again after each capture. Chrome blocks images, media and fonts only in the capture tab.
+Subframes can still load for subscriptions and embedded article content. The bridge caps and rate-limits
+upgrades, drops subscribers on key rotation and emits a URL-free timing line for each job.
+
+Checks on the worker branch: TypeScript and app build passed, focused tests 39/39, local headless smoke 19/19.
+Headless Chrome claimed a queued job on a push after 32 seconds idle with its alarm cleared and the debugger
+detached. The first full run had 1,097 passes, 3 skips and one file-level failure in
+`tests/reader-link.test.mjs`. That file passed 6/6 alone. The full rerun passed 1,103 with 3 skips.
+The final full run included the bridge shutdown test and passed 1,104 of 1,107 with 3 skips and no failures.
+Bridge code changed. The release coordinator sets the bridge version. No release, restart, changes to the live
+bridge or Chrome profiles, or requests to news sites. The live HTTPS path and Android share timing await the
+owner's check after release (TODOS.md 'Chrome fetch starts on a push').
+
 2026-12-04 UTC Send to HUD Desk confirmed live (bridge 1.0.187, extension 1.0.5): Eugene removed and re-added the extension in his Work profile (he
 reported that a Reload alone did not make it work; the bridge log shows no failed Chrome job between the 1.0.187
 restart and the re-add, so the cause is not known), then shared three Bloomberg links from Android. All three came

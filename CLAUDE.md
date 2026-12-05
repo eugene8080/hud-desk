@@ -87,7 +87,11 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 Work log: docs/worklog.md. Before you start, read its top entries. Record new work there (newest first, dated UTC,
 facts) and update this section in the same commit.
 
-Updated 2026-12-04 UTC from the newest worklog entries:
+Updated 2026-12-05 UTC from the newest worklog entries:
+- 2026-12-05 UTC worker fast-start (Codex, awaiting merge): extension 1.0.7 wakes on a private bridge
+  WebSocket notice, drains up to 20 jobs per pass, and blocks images, media and fonts in its capture tab.
+  The alarm fallback stays in place. The bridge logs queue-to-claim and claim-to-page times and the
+  wake source. Bridge version at release and live Android timing remain open (TODOS.md).
 - Desktop Chrome extension 1.0.5 (worker capture-ready, Codex): background jobs can copy interactive
   articles while Chrome is still loading, or wait through another navigation within the same deadline.
   The bridge logs the new failure details and uses the article headline for fetched and submitted pages,
