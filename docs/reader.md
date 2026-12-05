@@ -994,8 +994,7 @@ Codex has no proxy in `~/.codex/config.toml`. So the bridge now sets the proxy i
 The PDF outline and internal annotations resolve to physical pages through pdf.js. PDF text-layer
 conversion knows exactly where each page starts. Marker, Claude and Codex provide page delimiters
 in the transcription. The bridge uses those starts when the delimiters are consecutive and their
-count agrees with the PDF. When page boundaries are unavailable, including older transcriptions
-without a sidecar, the Reader uses Markdown headings and offers percentage jumps.
+count agrees with the PDF. When page boundaries are unavailable, the Reader offers percentage jumps.
 
 ## Navigate on the glasses
 
@@ -1003,6 +1002,17 @@ without a sidecar, the Reader uses Markdown headings and offers percentage jumps
   indented entries and marks the current section. Select a row to jump. **Links on this page** in
   Contents lists links within the document, with a page or percentage when the source has no label.
   Links are selected from the list. PDF link annotations are grouped by physical page.
+- For a PDF, the Contents title shows **Outline**, **Printed**, or **Headings**. The bridge uses the
+  PDF's built-in outline first. It then looks for a printed contents heading in the first 15 physical
+  pages and reads numbered rows, including several entries joined by dot leaders. A printed-to-physical
+  page offset must have the most matching titles on at least two different printed pages, with ties
+  rejected. The search allows up to 30 pages of front matter. A printed entry jumps to its title on
+  the mapped page when present, or to the start of the page.
+- If printed numbering cannot be verified, the bridge logs a fixed reason and uses headings from the
+  current conversion. With Marker output it uses Marker's headings. With the text layer it removes
+  separators, lowercase fragments and headings over 120 characters, and strips footnote numbers
+  attached to the final word. Fewer than three usable text-layer headings show **No contents in this
+  document**. **Go to page** remains available when the conversion has a physical page map.
 - **Go to page** uses one-based physical PDF pages. **Go to %** accepts 0–100 in other documents.
   Tap digits in the numbered list, then select the Go row to submit. **Speak number** uses the local
   voice input when it is available. The reading status row shows source page or section and progress
@@ -1032,7 +1042,9 @@ on the glasses.
   the library folders: `library: [{ id, label, path, addedAt, client? }]`). Ids
   are 16 random hex
   characters; no path is built from user input. The index is written atomically (temporary file,
-  then rename). A missing or mismatched sidecar falls back to Markdown headings. Bookmarks are part
+  then rename). Version 2 records the source of PDF contents. Older sidecars rebuild on the next
+  document open using the saved text and page offsets and the original PDF when available. Rebuilding
+  preserves the saved reading position and bookmarks. Bookmarks are part
   of the index and the bridge acknowledges edits after saving them.
 - It survives bridge restarts with every reading position. A conversion cut off by a restart: a
   document with earlier text stays *ready* with *conversion interrupted*; a link is fetched again;
@@ -1259,7 +1271,8 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
   with whatever text it has (a paywall teaser, or `''`); a waiting one with `''` (an older app shows an
   empty document). If it has text, `structure` includes `pages: number[]` (zero-based UTF-16 start
   offsets for each physical page in order, or `[]`), `contents: { title, level, offset }[]` (level starts
-  at one) and `links: { title?, offset, target }[]` (source and destination offsets). An older bridge
+  at one) and `links: { title?, offset, target }[]` (source and destination offsets). PDF structure has
+  `contentsSource` of `outline`, `printed` or `headings`. An older bridge
   does not include `structure`.
 - `GET /api/reader/find?id=ID&q=WORDS&page=0&size=8` -> `{ ok: true, items: [{ offset, snippet, page?, section? }], hasMore, total, totalExact? }`.
   Search takes 1–100 UTF-16 units, returns up to 40 results per response and caps the retained matches

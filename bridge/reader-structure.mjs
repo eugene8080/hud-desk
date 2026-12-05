@@ -5,6 +5,7 @@ import { MAX_RESULTS, matchesWords, snippetOf } from './search.mjs';
 export const textDigest = text => createHash('sha256').update(text).digest('hex');
 export const MAX_CONTENTS = 4000;
 export const MAX_LINKS = 8000;
+export const STRUCTURE_VERSION = 2;
 
 export function markdownStructure(text) {
   const contents = [], links = [], anchors = new Map();
@@ -48,7 +49,25 @@ export function structureFor(text, raw) {
   const fallback = markdownStructure(text);
   return {
     pages: raw?.pages ?? fallback.pages,
-    contents: raw?.contents?.length ? raw.contents : fallback.contents,
+    contents: raw?.contentsSource || raw?.contents?.length ? raw.contents : fallback.contents,
+    ...(raw?.contentsSource && { contentsSource: raw.contentsSource }),
+    links: raw?.links?.length ? raw.links : fallback.links,
+  };
+}
+
+export function pdfHeadingStructure(text, engine, raw) {
+  const fallback = markdownStructure(text);
+  // Marker already supplies a heading hierarchy. In the text layer, type size
+  // can also pick out separators, footnotes and snippets of ordinary prose.
+  const contents = engine === 'marker' ? fallback.contents : fallback.contents.flatMap(entry => {
+    const title = entry.title.replace(/(?<=\p{L})\d{1,4}$/u, '');
+    if (title.length > 120 || !/\p{L}/u.test(title) || /^[^\p{L}\p{N}]*\p{Ll}/u.test(title)) return [];
+    return [{ ...entry, title }];
+  });
+  return {
+    pages: raw?.pages ?? fallback.pages,
+    contents: engine === 'marker' || contents.length >= 3 ? contents : [],
+    contentsSource: 'headings',
     links: raw?.links?.length ? raw.links : fallback.links,
   };
 }

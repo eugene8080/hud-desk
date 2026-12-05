@@ -520,12 +520,14 @@ export function createLibrary(core, options = {}) {
 
   // A library document's file for a later conversion (Convert…, a background upgrade) or a chat share: the same
   // checks, no download notice. Throws 'folder not available' when its root is gone.
-  async function readBytes(record) {
+  async function readBytes(record, { unchanged = false } = {}) {
     const root = rootById(record.libraryRoot);
     if (!root) throw fail('folder not available', 409);
     const rel = libraryRel(record.file, platform);
     if (!rel) throw fail('bad path', 400);
-    return (await readOnce(root, rel)).bytes;
+    const read = await readOnce(root, rel);
+    if (unchanged && (record.fileSize !== read.size || record.fileMtimeMs !== read.mtimeMs)) throw fail('file changed', 409);
+    return read.bytes;
   }
   // The file's path (for its size in a chat share), or null when its root is gone.
   function filePath(record) {

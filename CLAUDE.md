@@ -88,6 +88,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-05 UTC from the newest worklog entries:
+- 2026-12-05 UTC worker reader-toc (Codex): Reader PDF Contents now prefers the built-in outline, then the
+  printed contents, then headings. The bridge verifies the printed page offset against chapter titles and
+  rebuilds older sidecars on open. The glasses list shows the source. Bridge code changed, pending release
+  and a G2 check with the existing PDF (TODOS.md).
 - 2026-12-05 UTC worker reader-browse (Claude, merged, beta 1.0.196): Reader library folders (Eugene: add a
   PC, OneDrive, Dropbox or Google Drive folder and navigate it instead of importing everything). Bridge:
   bridge/reader-library.mjs (roots in settings.json, browse one folder by lstat, open on demand, Recent, text layer

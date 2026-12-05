@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC worker reader-toc (Codex GPT-6): PDFs with no built-in outline now use the book's printed
+contents when the first 15 physical pages contain it and at least two different printed pages agree on the
+same best offset. This handles dot leaders, rows joined in the text layer, part and subsection levels, and
+title or page-start targets. Marker output retains the printed contents with offsets in the new text, and
+Marker OCR can supply printed contents on scanned pages. The bridge logs a fixed reason for unresolved page
+numbering. The heading fallback drops text-layer separators, lowercase fragments and overlong lines and
+removes glued footnote numbers. Contents names its source on G2, and an empty list keeps Go to page. Version 2
+sidecars rebuild on document open without rewriting the saved text. Invented PDF and UI fixtures cover
+the source order, page mapping, filtered and empty headings, and the upgrade path. Checks with HTTPS_PROXY
+unset: tsc clean, focused tests 432 (431 passed, 1 skipped, 0 failed), full npm test 1201 (1198 passed,
+3 skipped, 0 failed), app build passed with Vite's chunk size warning. Bridge code changed. No release,
+version bump, live bridge restart or access to the user's
+library in this worker. The reopened PDF and the post-Marker contents still need a live G2 check after release.
 2026-12-05 UTC first live library open (bridge 1.0.196): Eugene opened a 219-page PDF from a library folder; it was an online-only OneDrive file: `library open ... online-only`, then `engine=text ready 2895ms`, then the Marker upgrade started. Reading works (Eugene). Contents did not: pdf.js finds no outline and no page labels in that PDF, so the sidecar's 11 entries came from the text layer's heading guesses (the title split in two, five '* * * * *' separators, a lower-case fragment, a title with a footnote number glued on). The book has a printed table of contents on PDF page 3 (dot leaders, printed page numbers, part titles with run-together sub-entries). Worker reader-toc (Codex) dispatched: printed contents with a page-offset match, filtered heading fallback, source order outline > printed > Marker headings > filtered headings, sidecar rebuilt on next open.
 
 2026-12-05 UTC beta 1.0.196: worker reader-browse merged (c4fb894; 28e3a45 + main merge 65fffba, Claude). Review: browse and open walk

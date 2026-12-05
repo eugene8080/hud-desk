@@ -4,8 +4,9 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { deflateRawSync } from 'node:zlib';
 import { epubToMarkdown, epubZip } from '../bridge/reader-epub.mjs';
+import { pdfToMarkdown } from '../bridge/reader-pdf.mjs';
 import { createReader } from '../bridge/reader.mjs';
-import { markerPages, markdownStructure, textDigest } from '../bridge/reader-structure.mjs';
+import { markerPages, markdownStructure, STRUCTURE_VERSION, textDigest } from '../bridge/reader-structure.mjs';
 import { makePdf } from './pdf-fixture.mjs';
 import { noEngines, serve, tempDir, until } from './reader-helpers.mjs';
 
@@ -89,7 +90,7 @@ test('PDF sidecar from destinations and annotations, and a separate sidecar rebu
   assert.deepEqual(original.structure, { pages: [0, second], contents: [
     { title: 'Introduction from outline', level: 1, offset: 0 },
     { title: 'Appendix from outline', level: 2, offset: second },
-  ], links: [{ offset: 0, target: second }] });
+  ], contentsSource: 'outline', links: [{ offset: 0, target: second }] });
   const sidecar = async id => JSON.parse(await readFile(join(dir, 'docs', `${id}.json`), 'utf8'));
   assert.equal((await sidecar(id)).digest, textDigest(original.text));
   const bookmarks = await route('POST /api/reader/bookmarks', {}, { id, action: 'add', offset: second });
@@ -101,6 +102,7 @@ test('PDF sidecar from destinations and annotations, and a separate sidecar rebu
   assert.notEqual(next, second);
   assert.deepEqual(doc.structure.pages, [0, next]);
   assert.equal(doc.structure.contents[1].offset, next);
+  assert.equal(doc.structure.contentsSource, 'outline');
   assert.equal(doc.structure.links[0].target, next);
   assert.equal((await sidecar(converted.id)).digest, textDigest(doc.text));
   assert.equal((await sidecar(id)).pages[1], second);
@@ -109,6 +111,124 @@ test('PDF sidecar from destinations and annotations, and a separate sidecar rebu
   const found = await route('GET /api/reader/find', { id: converted.id, q: 'harbour' });
   assert.deepEqual(found.items, [{ offset: doc.text.indexOf('harbour'), snippet: 'Closing words on the harbour page.', page: 2 }]);
   assert.deepEqual(markerPages(`${mark(0)}Text only.\n\n${mark(2)}Unknown page.`).pages, []);
+});
+
+const paragraph = 'On the coast, the survey crew wrote down what they saw.';
+const titleLine = (text, y = 590) => ({ text, size: 18, y });
+const page = (...lines) => [{ text: paragraph, y: 720 }, ...lines, { text: paragraph, y: 500 }];
+const printedPages = [
+  page(),
+  [
+    titleLine('TABLE OF CONTENTS', 720),
+    { text: 'Introduction. . . . . 1', y: 675 },
+    { text: 'I. TIDAL ROUTES Chapter 1 Low Water...2 a. The Jetty. . . 3', y: 660 },
+    { text: 'c. The Channel 4', x: 90, y: 645 },
+    { text: 'Charts 5', x: 90, y: 630 },
+  ],
+  page(),
+  page(titleLine('Introduction')),
+  page(titleLine('I. TIDAL ROUTES', 630), titleLine('Chapter 1 Low Water')),
+  page(titleLine('a. The Jetty')),
+  page(titleLine('c. The Channel')),
+  page(), // The printed reference still maps here when the title is absent.
+];
+
+test('Printed PDF contents resolve run-together entries, nesting, title offsets and missing titles', async () => {
+  const { markdown, structure } = await pdfToMarkdown(makePdf(printedPages));
+  const { pages, contents, contentsSource } = structure;
+  assert.equal(contentsSource, 'printed');
+  assert.deepEqual(contents, [
+    { title: 'Introduction', level: 1, offset: markdown.lastIndexOf('## Introduction') },
+    { title: 'I. TIDAL ROUTES', level: 1, offset: markdown.lastIndexOf('## I. TIDAL ROUTES') },
+    { title: 'Chapter 1 Low Water', level: 2, offset: markdown.lastIndexOf('## Chapter 1 Low Water') },
+    { title: 'a. The Jetty', level: 3, offset: markdown.lastIndexOf('## a. The Jetty') },
+    { title: 'c. The Channel', level: 3, offset: markdown.lastIndexOf('## c. The Channel') },
+    { title: 'Charts', level: 2, offset: pages[7] },
+  ]);
+  assert.deepEqual(contents.map(({ offset }) => pages.findLastIndex(start => start <= offset) + 1), [4, 5, 5, 6, 7, 8]);
+  assert.ok(contents.every(({ offset }) => offset >= pages[3]));
+  const withOutline = await pdfToMarkdown(makePdf(printedPages, { outline: true }));
+  assert.equal(withOutline.structure.contentsSource, 'outline');
+  assert.deepEqual(withOutline.structure.contents.map(row => row.title), ['Introduction from outline', 'Appendix from outline']);
+});
+
+test('Unverified printed numbering falls back to filtered text headings and logs a fixed reason', async t => {
+  const dir = tempDir(t), logs = [];
+  const reader = createReader({ folder: false, pdfEngine: 'text' }, { dir, engines: noEngines, log: line => logs.push(line) });
+  t.after(() => reader.close());
+  const route = (method, fields = {}, body) => reader.routes[method](q(fields), body);
+  const bytes = makePdf([
+    page(titleLine('***'), titleLine('---', 650), titleLine('###', 548)),
+    [{ text: 'Contents', y: 700 }, { text: 'Shallows...1', y: 680 }, { text: 'Headland...2', y: 665 }],
+    page(titleLine('Shallows'), titleLine('A' + 'i'.repeat(123), 550)),
+    page(titleLine('a sentence fragment'), titleLine('Goodwill47', 550)),
+    page(titleLine('Headland')),
+  ]);
+  const { id } = await route('POST /api/reader/upload', { name: 'Unverified.pdf' }, bytes);
+  await reader.idle();
+  const { structure } = await route('GET /api/reader/doc', { id });
+  assert.equal(structure.contentsSource, 'headings');
+  assert.deepEqual(structure.contents.map(row => row.title), ['Shallows', 'Goodwill', 'Headland']);
+  assert.equal(structure.pages.length, 5);
+  assert.match(logs.join('\n'), /no consistent page offset/);
+  assert.doesNotMatch(logs.join('\n'), /Shallows|Headland|Goodwill|Unverified/i);
+  const sparse = await pdfToMarkdown(makePdf([page(titleLine('Shallows')), page(titleLine('Headland'))]));
+  assert.deepEqual(sparse.structure.contents, []);
+  assert.equal(sparse.structure.pages.length, 2);
+});
+
+test('Opening an old PDF sidecar rebuilds printed contents without changing stored text or reading position', async t => {
+  const dir = tempDir(t);
+  const engines = { ...noEngines, ready: async () => true,
+    marker: async () => printedPages.map((_, i) => mark(i) + [
+      'A new title page.', '# Contents', 'A longer foreword.', 'Before the title.\n\n# Introduction',
+      '# I. TIDAL ROUTES\n\n## Chapter 1 Low Water', 'The transcription missed the title.', '### c. The Channel', 'Charts appear here.',
+    ][i]).join('\n\n') };
+  const reader = createReader({ folder: false, pdfEngine: 'text' }, { dir, engines });
+  t.after(() => reader.close());
+  const route = (method, fields = {}, body) => reader.routes[method](q(fields), body);
+  await route('POST /api/reader/settings', {}, { pdfEngine: 'text' });
+  const { id } = await route('POST /api/reader/upload', { name: 'Tides.pdf' }, makePdf(printedPages));
+  await reader.idle();
+  const original = await route('GET /api/reader/doc', { id });
+  const path = join(dir, 'docs', id + '.json');
+  const old = { ...markdownStructure(original.text), version: 1, digest: textDigest(original.text), pages: original.structure.pages };
+  await writeFile(path, JSON.stringify(old));
+  const open = () => route('GET /api/reader/doc', { id });
+  const [rebuilt, simultaneous] = await Promise.all([open(), open()]);
+  assert.deepEqual(rebuilt, original);
+  assert.deepEqual(simultaneous, original);
+  const metadata = JSON.parse(await readFile(path, 'utf8'));
+  assert.equal(metadata.version, STRUCTURE_VERSION);
+  assert.equal(metadata.contentsSource, 'printed');
+  const converted = await route('POST /api/reader/convert', {}, { id, engine: 'marker' });
+  await reader.idle();
+  const doc = await route('GET /api/reader/doc', { id: converted.id });
+  assert.equal(doc.structure.contentsSource, 'printed');
+  assert.equal(doc.structure.contents[0].offset, doc.text.indexOf('# Introduction'));
+  assert.equal(doc.structure.contents[3].offset, doc.structure.pages[5]);
+});
+
+test('Scanned PDF can use printed contents from Marker or fall back to its headings', async t => {
+  const dir = tempDir(t);
+  const engines = { ...noEngines, ready: async () => true, marker: async () => [
+    '# Sommaire\n\nEaux calmes ... 1\nCourants ... 2', 'Préface',
+    '# Eaux calmes\n\nUne courte note.', '# Courants\n\nUne autre note.',
+  ].map((text, i) => mark(i) + text).join('\n\n') };
+  const reader = createReader({ folder: false, pdfEngine: 'local' }, { dir, engines });
+  t.after(() => reader.close());
+  const route = (method, fields = {}, body) => reader.routes[method](q(fields), body);
+  const { id } = await route('POST /api/reader/upload', { name: 'Waters.pdf' }, makePdf([[], [], [], []]));
+  await reader.idle();
+  const scanned = await route('GET /api/reader/doc', { id });
+  assert.equal(scanned.structure.contentsSource, 'printed');
+  assert.deepEqual(scanned.structure.contents.map(row => row.offset), scanned.structure.pages.slice(2));
+  engines.marker = async () => mark(0) + '# Tiny Marker Heading';
+  const single = await route('POST /api/reader/upload', { name: 'Short.pdf' }, makePdf([[]]));
+  await reader.idle();
+  const heading = await route('GET /api/reader/doc', { id: single.id });
+  assert.equal(heading.structure.contentsSource, 'headings');
+  assert.deepEqual(heading.structure.contents.map(row => row.title), ['Tiny Marker Heading']);
 });
 
 test('Markdown headings and links, with fallback for missing or stale sidecars', async t => {
