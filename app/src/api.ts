@@ -88,14 +88,15 @@ export type AiGeminiPrice = { input: number; output: number; paidOnly?: boolean;
 export type AiGeminiPricing = { source: string; asOf: string; models: Record<string, AiGeminiPrice>;
   grounding: { perThousand: number; monthlyAllowance: number } };
 export type AiEngine = { id: AiEngineId; model: string; models: string[]; available: boolean; web?: boolean; webEnabled?: boolean;
+  effort?: string; efforts?: Record<string, string[]>; groups?: { id: string; label: string; variants: Record<string, string> }[];
   unavailableModels?: string[]; pricing?: AiGeminiPricing };
-export type AiCatalogModel = { id: string; name: string; input?: number; output?: number };
+export type AiCatalogModel = { id: string; name: string; input?: number; output?: number; efforts?: string[] };
 export type AiCatalog = { recommended: string[]; models: AiCatalogModel[] };
 export type AiItem = { kind: 'reader' | 'chat'; id: string } | { kind: 'email'; account: string; id: string };
 // working / unread / repliedAt (2026-12-02, bridges after beta 1.0.156): a reply is being made; a turn finished (an answer or a
 // failure) after the chat was last opened on the glasses; when that turn finished (PC clock). Older bridges send none.
 // calendar (2026-12-02, docs/calendar.md): the chat's Calendar switch is on (its questions carry the user's calendar).
-export type AiEngineChoice = { engine: AiEngineId; model: string };
+export type AiEngineChoice = { engine: AiEngineId; model: string; effort?: string | null; modelLabel?: string };
 export type AiSummary = AiEngineChoice & { id: string; item: AiItem | null; title: string; updatedAt: number;
   working?: boolean; unread?: boolean; repliedAt?: number; calendar?: true };
 // An event the AI proposed (bridge/calendar.mjs): checked by the bridge, added only by POST .../event after the
@@ -134,7 +135,8 @@ export type AiDetail = AiSummary & { history: (Partial<AiEngineChoice> & { role:
   calendarAvailable?: boolean };
 export type AiSettings = { engines: AiEngine[]; keySources: Record<'openrouter' | 'gemini' | 'local', AiKeySource>;
   ollamaWebNeedsCredits?: boolean };
-export type AiSettingsUpdate = { models?: Partial<Record<AiEngineId, string>>; webSearch?: Partial<Record<AiEngineId, boolean>>;
+export type AiSettingsUpdate = { models?: Partial<Record<AiEngineId, string>>; efforts?: Partial<Record<AiEngineId, string | null>>;
+  webSearch?: Partial<Record<AiEngineId, boolean>>;
   openRouterKey?: string | null; geminiKey?: string | null; ollamaKey?: string | null };
 export const isAiHandle = (handle: string) => handle.startsWith('ai:');
 const aiPath = (id: string) => '/api/ai/chats/' + encodeURIComponent(id);
@@ -301,9 +303,9 @@ export const api = {
     chats: (page = 0, item?: AiItem, size?: number) => call<{ items: AiSummary[]; total: number; hasMore: boolean; size?: number; unread?: number }>('GET',
       '/api/ai/chats?' + new URLSearchParams({ page: String(page), ...(item && { item: JSON.stringify(item) }),
         ...(size === undefined ? {} : { size: String(size) }) })),
-    create: (engine: AiEngineId, item: AiItem | null, title?: string, model?: string) =>
-      call<AiDetail>('POST', '/api/ai/chats', { engine, item, title, model, ...(item && { calendar: false }) }),
-    chatEngine: (id: string, choice: AiEngineChoice) => call<AiDetail>('POST', aiPath(id) + '/engine', choice),
+    create: (engine: AiEngineId, item: AiItem | null, title?: string, model?: string, effort?: string | null) =>
+      call<AiDetail>('POST', '/api/ai/chats', { engine, item, title, model, effort, ...(item && { calendar: false }) }),
+    chatEngine: (id: string, { engine, model, effort }: AiEngineChoice) => call<AiDetail>('POST', aiPath(id) + '/engine', { engine, model, effort }),
     detail: (id: string) => call<AiDetail>('GET', aiPath(id)),
     delete: (id: string) => call<{ ok: true }>('POST', aiPath(id) + '/delete', {}, 0, true),
     // Opened on the glasses (2026-12-02): read up to upTo, the repliedAt the app was shown (none: up to now).

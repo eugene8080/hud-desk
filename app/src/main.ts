@@ -23,7 +23,7 @@ import {
 } from '@evenrealities/even_hub_sdk';
 import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type AiDetail, type AiEngineId, type AiEvent, type AiItem, type AiSummary, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type ReaderShareSource, type SearchPage, type Thread, type Usage, type Workspace } from './api';
 import { parseCode, parseOrigin, resolveBase, type Pairing } from './pairing';
-import { aiColumns, aiContinue, aiEngineRows, aiError, aiModels, aiStatusModel, aiTitle, aiTranscript, aiTurnFailure } from './ai-chat';
+import { aiColumns, aiContinue, aiEffortName, aiEfforts, aiEngineRows, aiError, aiModelId, aiModelName, aiModels, aiStatusModel, aiTitle, aiTranscript, aiTurnFailure } from './ai-chat';
 import type { AiEngineChoice } from './api';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, parseLangPref, resolveLang, setLang, t as tr, type LangPref } from './i18n';
@@ -108,7 +108,7 @@ type Screen = (
       // module's own rows on this page (from firstItem). statusRow: a results list's last row, the snippet of the row
       // under the cursor (paintedStatus: the native body text last written with it).
       find?: string; findQueued?: boolean; itemCount?: number; statusRow?: (selected: number) => string; paintedStatus?: string }
-  | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; sharePage?: SharePage; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; onClick?: () => void; onBack?: () => void;
+  | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; aiModelLabel?: string; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; sharePage?: SharePage; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; onClick?: () => void; onBack?: () => void;
       // Find marks (2026-12-02): the query's words while Find is on in this reader; pagesMarks: the words the pages were cut with.
       findMarks?: string[]; pagesMarks?: string; }) & { onDelete?: () => unknown; previewSwipeDelete?: (screen: SessionMenuScreen) => unknown };
 
@@ -2523,7 +2523,8 @@ async function askAi(screen: TextScreen, up?: Up) {
 }
 
 function selectAiEngine(source: AiSource | null, back: () => void, cancel = back) {
-  return pickAiEngine(null, cancel, choice => api.ai.create(choice.engine, source?.item ?? null, source?.title, choice.model || undefined), back);
+  return pickAiEngine(null, cancel,
+    choice => api.ai.create(choice.engine, source?.item ?? null, source?.title, choice.model || undefined, choice.effort), back);
 }
 
 async function pickAiEngine(selected: AiEngineChoice | null, cancel: Up,
@@ -2556,10 +2557,30 @@ async function pickAiEngine(selected: AiEngineChoice | null, cancel: Up,
       if (!selected && !aiChatEngineOffered) { save({ engine: engine.id, model: engine.model }); return; }
       const models = aiModels(engine);
       if (!models.length) { void aiNotice(new Error('model unavailable'), showEngines); return; }
-      const activeModel = selected?.engine === engine.id ? selected.model : undefined;
-      const modelLabels = models.map(model => model === activeModel ? tr('aiEngineCurrent', model) : model);
-      void showTextPicker(owner, modelLabels, Math.max(0, models.indexOf(activeModel ?? '')),
-        index => save({ engine: engine.id, model: models[index] }), showEngines);
+      const activeModel = selected?.engine === engine.id ? aiModelId(engine, selected.model) : undefined;
+      const presetModel = aiModelId(engine, engine.model);
+      const modelLabels = models.map(id => {
+        const label = aiModelName(engine, id);
+        return id === activeModel ? tr('aiEngineCurrent', label) : label;
+      });
+      const pickModel = () => showTextPicker(owner, modelLabels, Math.max(0, models.indexOf(activeModel ?? presetModel)), index => {
+        if (choosing) return;
+        const model = models[index];
+        const efforts = aiEfforts(engine, model);
+        const currentChoice = model === activeModel ? selected : undefined;
+        // A legacy grouped chat uses an exact variant even with default effort. Keep it when picked again.
+        const defaultModel = currentChoice && !currentChoice.effort ? currentChoice.model
+          : model === presetModel ? engine.model : model;
+        if (!efforts.length) { save({ engine: engine.id, model: defaultModel }); return; }
+        const options = [null, ...efforts];
+        const activeEffort = currentChoice ? currentChoice.effort ?? null : model === presetModel ? engine.effort ?? null : null;
+        void showTextPicker(owner, options.map(effort => {
+          const label = aiEffortName(effort);
+          return currentChoice && effort === activeEffort ? tr('aiEngineCurrent', label) : label;
+        }), Math.max(0, options.indexOf(activeEffort)),
+        index => save({ engine: engine.id, model: options[index] ? model : defaultModel, effort: options[index] }), pickModel);
+      }, showEngines);
+      void pickModel();
     }, cancel);
     await showEngines();
   } catch (error) { if (current === owner) await aiNotice(error, cancel); }
@@ -2582,7 +2603,7 @@ function aiEngineMenu(screen: TextScreen) {
   const id = screen.reader!.coding!.handle.slice(3);
   const back = () => { void Promise.resolve(screen.onBack?.()); };
   return [{
-    id: 1132, label: tr('aiEngineMenu', screen.model ?? ''),
+    id: 1132, label: tr('aiEngineMenu', screen.aiModelLabel ?? screen.model ?? ''),
     run: async (up?: Up) => {
       const owner = current;
       const cancel = up ?? (() => show(screen));
@@ -2623,7 +2644,7 @@ async function openAi(id: string, back: () => void, known?: AiDetail) {
       if (snapshot !== chat) t.model = aiPanelModel(aiStatusModel(snapshot));
       const activityState = snapshot.working ? 'working' : 'waiting';
       const transcript = aiTranscript(snapshot);
-      return { ...transcript, conversationText: transcript.text, model: t.model, activityState, reportedSeconds: snapshot.elapsedSeconds,
+      return { ...transcript, conversationText: transcript.text, model: t.model, aiModelLabel: aiStatusModel(snapshot), activityState, reportedSeconds: snapshot.elapsedSeconds,
         activityLabel: readerStatus(activityState, 0, 0, true) };
     };
     const source = { title: t.title, coding: t, load,
@@ -5250,7 +5271,6 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
     finally { animating = false; }
   }, screen.fine ? 1000 : 200);
   let reading = false, checkingPhone = false;
-  let lastAiModel: string | undefined;
   let lastReadOnly = t.readOnly;
   const readActivity = async () => {
     const chat = ai ? await api.ai.detail(t.handle.slice(3)).catch(() => null) : null;
@@ -5305,8 +5325,8 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
       try {
         if (chat) {
           const model = aiStatusModel(chat);
-          if (model !== lastAiModel) {
-            lastAiModel = model;
+          if (model !== screen.aiModelLabel) {
+            screen.aiModelLabel = model;
             const label = aiPanelModel(model);
             if (screen.model !== label) {
               screen.model = t.model = label;

@@ -20,13 +20,31 @@ export function aiMarker(chat: Pick<AiSummary, 'id' | 'working' | 'unread'>): st
 }
 export const aiColumns = (chat: AiSummary, showModel = false): SessionColumns => ({
   marker: aiMarker(chat), ...(chat.working === true && { busy: true }),
-  title: aiTitle(chat), right: showModel && chat.model ? originAgentLabel(aiEngineName(chat.engine), chat.model)
+  title: aiTitle(chat), right: showModel && chat.model ? originAgentLabel(aiEngineName(chat.engine), modelAndEffort(chat).join(' · '))
     : `[${aiEngineName(chat.engine)}|${aiTime(chat.updatedAt)}]`,
 });
 export const aiContinue = (chat: AiSummary) => t('aiContinue', aiEngineName(chat.engine), aiTime(chat.updatedAt));
-export const aiStatusModel = (chat: AiEngineChoice) => [aiEngineName(chat.engine), chat.model].filter(Boolean).join(' ');
-export const aiEngineModelLabel = (chat: AiEngineChoice) => [aiEngineName(chat.engine), chat.model].filter(Boolean).join(' · ');
-export const aiModels = (engine: AiEngine) => [...new Set([engine.model, ...engine.models].filter(Boolean))];
+const effortNames: Record<string, Key> = {
+  none: 'aiEffortOff', off: 'aiEffortOff', on: 'aiEffortOn', minimal: 'aiEffortMinimal',
+  low: 'aiEffortLow', medium: 'aiEffortMedium', high: 'aiEffortHigh', xhigh: 'aiEffortXHigh', max: 'aiEffortMax',
+};
+export const aiEffortName = (effort?: string | null) => effort ? (Object.hasOwn(effortNames, effort) ? t(effortNames[effort]) : effort) : t('aiEffortDefault');
+const modelAndEffort = (choice: AiEngineChoice) =>
+  [choice.modelLabel || choice.model, choice.effort !== undefined && aiEffortName(choice.effort)].filter(Boolean);
+export const aiStatusModel = (chat: AiEngineChoice) => [aiEngineName(chat.engine), modelAndEffort(chat).join(' · ')].filter(Boolean).join(' ');
+export const aiEngineModelLabel = (chat: AiEngineChoice) => [aiEngineName(chat.engine), ...modelAndEffort(chat)].join(' · ');
+const aiModelGroup = (engine: AiEngine, model: string) =>
+  engine.groups?.find(group => group.id === model || Object.values(group.variants).includes(model));
+export const aiModelId = (engine: AiEngine, model: string) => aiModelGroup(engine, model)?.id ?? model;
+export const aiModelName = (engine: AiEngine, model: string) => aiModelGroup(engine, model)?.label ?? model;
+export const aiEfforts = (engine: AiEngine, model: string) => {
+  const group = aiModelGroup(engine, model);
+  const levels = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+  return group ? levels.filter(level => Object.hasOwn(group.variants, level))
+    : Object.hasOwn(engine.efforts ?? {}, model) ? engine.efforts![model] : [];
+};
+export const aiModels = (engine: AiEngine, models = [engine.model, ...engine.models]) =>
+  [...new Set(models.filter(Boolean).map(model => aiModelId(engine, model)))];
 export function aiEngineRows(engines: AiEngine[]) {
   const available = engines.filter(engine => engine.available);
   const order = Object.keys(names);
@@ -40,6 +58,7 @@ const errors = new Map<string, Key>([
   ['proxy unavailable', 'aiProxyUnavailable'], ['proxy connection failed', 'aiProxyUnavailable'],
   ['already thinking', 'aiThinking'], ['engine unavailable', 'aiEngineUnavailable'],
   ['model unavailable', 'aiModelUnavailable'], ['provider overloaded', 'aiProviderOverloaded'],
+  ['effort unavailable', 'aiEffortUnavailable'],
   ['rate limited', 'aiRateLimited'], ['quota used up', 'aiQuotaUsedUp'], ['out of credits', 'aiOutOfCredits'], ['authentication failed', 'aiAuthenticationFailed'],
   ['invalid engine config', 'aiConfigFailed'], ['request rejected', 'aiRequestRejected'],
   ['location unsupported', 'aiLocationUnsupported'],
@@ -100,7 +119,7 @@ export function aiTranscript(chat: AiDetail) {
       text += t('aiEngineNow', aiStatusModel(changes[changeIndex++]));
     }
   };
-  for (const [index, { role, content, engine, model, notice, webFallbackReason, calendar, event, eventError, documentMode, autoModel }] of chat.history.entries()) {
+  for (const [index, { role, content, engine, model, effort, modelLabel, notice, webFallbackReason, calendar, event, eventError, documentMode, autoModel }] of chat.history.entries()) {
     addChanges(index);
     if (text) text += '\n\n';
     // Use the stored role so Markdown quotes inside a question or answer never become reply anchors.
@@ -120,7 +139,7 @@ export function aiTranscript(chat: AiDetail) {
     // an event ends with the event and what became of it (or why the bridge refused it).
     const mark = role === 'user' && calendar ? calendarMark() + ' ' : '';
     const tail = role !== 'assistant' ? '' : event ? eventTranscriptLine(event) : eventError ? eventRefusedLine(eventError) : '';
-    const byline = role === 'assistant' && engine ? aiEngineModelLabel({ engine, model: model ?? '' }) : '';
+    const byline = role === 'assistant' && engine ? aiEngineModelLabel({ engine, model: model ?? '', effort, modelLabel }) : '';
     text += `${role === 'user' ? '/' : '>'} ${mark}${note}${[content, tail, byline].filter(Boolean).join('\n')}`;
   }
   addChanges(chat.history.length);

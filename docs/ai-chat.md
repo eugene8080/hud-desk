@@ -20,6 +20,10 @@ To switch an open chat on the glasses, long-press and choose **Engine**, then pi
 
 Set the default model per engine in the phone's **Settings → AI Chat** card. Each provider has a section with its model, web switch, and applicable catalog and key controls. Every dropdown has an **Other…** option for a custom model ID. An existing preset outside the catalog appears in the picker with the catalog models available on the bridge. Changing the default in Settings affects the picker's starting choice.
 
+When a model offers reasoning settings, select **Effort** after **Model** in the chat pickers or in phone Settings. The available levels depend on the model. **Default** uses the engine's usual behavior. For a model offered only as separate variants, **Default** keeps the saved variant when there is one, or uses the first variant in the catalog. The chat saves its own effort, and the answer byline and Engine menu show it. Older chats and settings use Default.
+
+Antigravity groups the variants listed for the signed-in account. For example, **Gemini 4 Hydrogen** can have Low, Medium, High and Extra high variants. The bridge sends the exact catalog ID for the selected effort. Other Gemini models are available through the Gemini or OpenRouter engines. Cursor likewise groups variants when its CLI catalog names their efforts. Claude uses its CLI effort flag, Codex uses levels from its local model cache, OpenRouter uses its catalog's accepted `reasoning.effort` values, Gemini uses the documented thinking settings, and Ollama uses the installed model's thinking capabilities.
+
 Ollama lists installed models. Claude offers the Sonnet, Opus and Haiku aliases. Codex starts with **Auto (Codex chooses)** followed by models from the local Codex cache. Account access may vary. The card marks models whose latest saved outcome is a model rejection. Cursor starts with **auto** and adds the signed-in CLI catalog after **Load Cursor models**. The bridge keeps that list until restart. The CLI listing can take up to 30 seconds, so the card loads it on request. **Load Gemini models** lists the text chat models visible to the Google AI Studio key.
 
 ### Gemini through Antigravity
@@ -111,7 +115,7 @@ The first line of the answer identifies the mode in the interface language.
 
 Files are under `.local/ai-chats/` on the bridge PC.
 
-- `settings.json` holds model presets.
+- `settings.json` holds model and effort presets.
 - `openrouter-key`, `gemini-key` and `ollama-key` store phone-entered keys separately with owner-only mode on POSIX and inherited ACLs on Windows. The optional user-managed files live directly in `.local/`.
 - `chats/<uuid>.json` holds the source reference, title, engine, model, timestamp, committed history and the most recent failure reason. Assistant messages carry their engine and model. Engine changes are stored at message boundaries and rendered in the chat. The source reference is keyed by Reader ID, Email account and thread ID, Messaging conversation ID, or null for standalone. Writes publish by atomic replacement. A failed turn records only a short allowlisted reason, such as `rate limited`, and optional safe quota fields. The phone and glasses prefix the reason with the engine name. A successful turn or a model change clears the reason.
 
@@ -125,18 +129,18 @@ The routes require the existing bridge bearer token and private-host check. Resp
 |---|---|
 | `GET /api/ai/engines` | Engine IDs, models, suggestions and availability |
 | `GET /api/ai/settings` | Engine entries and `keySources` for `openrouter`, `gemini` and `local` (Ollama web). Each source is `phone`, `file` or null. `ollamaWebNeedsCredits: true` may be present for the active Ollama key |
-| `POST /api/ai/settings` | Patch `{models?, webSearch?, openRouterKey?, geminiKey?, ollamaKey?}`. Each `webSearch` entry is a boolean keyed by engine ID. A string saves a phone key and null removes it. Returns the masked settings response. Engine entries may include `webEnabled: false` |
+| `POST /api/ai/settings` | Patch `{models?, efforts?, webSearch?, openRouterKey?, geminiKey?, ollamaKey?}`. Efforts are keyed by engine ID and null resets the effort to Default. Each `webSearch` entry is a boolean keyed by engine ID. A string saves a phone key and null removes it. Returns the masked settings response. Engine entries may include `webEnabled: false` |
 | `POST /api/ai/engines/cursor/models` | Empty object. Refreshes the Cursor catalog and returns the masked settings response |
 | `POST /api/ai/engines/gemini/models` | Empty object. Lists Gemini models with the active key and returns the masked settings response |
 | `GET /api/ai/engines/openrouter/models` | Catalog with `recommended` IDs and `models` entries carrying `id`, `name` and available USD `input` and `output` prices per million tokens |
 | `GET /api/ai/chats?page=0&item=…&size=…` | Eight summaries by default, up to 40 when requested, plus `total`, `unread` and `hasMore`. Omit `item` for all chats or pass a URL-encoded JSON source reference |
-| `POST /api/ai/chats` | `{engine, model?, item?, title?, calendar?}`. Creates an empty chat and returns its detail. An omitted model uses the engine preset. Source chats start with Calendar off |
+| `POST /api/ai/chats` | `{engine, model?, effort?, item?, title?, calendar?}`. Creates an empty chat and returns its detail. An omitted model uses the engine preset. An omitted effort on the preset model uses the preset effort. Null selects Default. Source chats start with Calendar off |
 | `GET /api/ai/chats/<id>` | Metadata, history, working state and elapsed seconds. An in-progress turn includes its pending question and optional `progress: {done, total}`. Long-document replies carry `documentMode`. Failures may include sanitized `quota` or context `size` details beside the existing `error` code |
 | `POST /api/ai/chats/<id>/messages` | `{text}`. Acknowledges once with `{sent}`. Poll chat detail for the answer or error. Another turn or delete while working returns 409 |
 | `POST /api/ai/chats/<id>/delete` | Empty object. Deletes the chat and returns `{ok: true}` |
 | `POST /api/ai/chats/<id>/read` | `{upTo?}` (2026-12-02). Marks the chat read up to `upTo`, else now; returns `{ok, working, unread, listUnread}` |
 | `POST /api/ai/chats/<id>/calendar` | `{on}`. The chat's Calendar switch; returns its detail. [Calendar](calendar.md#private-api) |
-| `POST /api/ai/chats/<id>/engine` | `{engine, model}`. Switches an idle chat to an available engine and an offered model. Returns updated detail with the switch recorded in `engineChanges` |
+| `POST /api/ai/chats/<id>/engine` | `{engine, model, effort?}`. Switches an idle chat to an available engine, offered model and supported effort. Null or omitted selects Default. Returns updated detail with the switch recorded in `engineChanges` |
 | `POST /api/ai/chats/<id>/event` | `{event, action: 'add', sendId}` or `{event, action: 'cancel'}`. Adds a reviewed event once |
 | `GET /api/ai/calendar`, `POST /api/ai/calendar` | Settings → Calendars: accounts, calendars and switches, the default calendar, New chats |
 

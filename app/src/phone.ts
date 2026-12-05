@@ -16,7 +16,7 @@ import { createReaderFolder, FOLDER_ISSUES } from './reader-folder';
 import { copyPicture, copyText, openShareSheet, shareDiagLine, shareDocument, shareDocumentText, shareSupport, SHARE_FOOTER_KEY, SITE_URL, type ShareResult } from './share';
 import { chatShareMessage } from './chat-share';
 import { sendToChatView } from './phone-chat';
-import { aiMarker, aiEngineName, aiEngineRows, aiError, aiModels, aiEngineModelLabel } from './ai-chat';
+import { aiMarker, aiEffortName, aiEfforts, aiEngineName, aiEngineRows, aiError, aiModelId, aiModelName, aiModels, aiEngineModelLabel } from './ai-chat';
 import { createPhoneCalendar } from './phone-calendar';
 import type { AiCatalog, AiCatalogModel, AiEngine, AiEngineChoice, AiEngineId, AiEvent, AiSettings, AiSummary, ChatItem, ChatPage, MailAccount, ReaderExported, ReaderExportFolder, ReaderExportSettings, ReaderShareSource } from './api';
 import { syncPickRows, watchPickRows } from './pick-rows';
@@ -1076,7 +1076,11 @@ export function createPhone(deps: PhoneDeps) {
       const first = settings.engines.find(engine => engineProblem(engine, settings));
       aiOpen = new Set(settings.engines.some(engine => engine.id === saved) ? [saved] : first ? [first.id] : []);
     }
-    const rows = settings.engines.map(engine => {
+    const rows = settings.engines.map(saved => {
+      // The catalog and settings requests run in parallel. A cold catalog can arrive
+      // just after the settings response, so use its model metadata as soon as it lands.
+      const engine = saved.id === 'openrouter' ? { ...saved, efforts: { ...saved.efforts,
+        ...Object.fromEntries(aiRouterCatalog?.models.flatMap(model => model.efforts?.length ? [[model.id, model.efforts]] : []) ?? []) } } : saved;
       const section = el('section', 'ai-provider');
       section.dataset.engine = engine.id;
       const name = aiEngineName(engine.id);
@@ -1111,7 +1115,8 @@ export function createPhone(deps: PhoneDeps) {
       const supportsAuto = engine.id === 'codex' || engine.id === 'cursor' || engine.id === 'antigravity';
       const ids = catalog ? [...catalog.recommended, ...(routerLabels.has(engine.model) ? [engine.model] : [])]
         : [...(supportsAuto ? ['auto'] : []), ...engine.models];
-      const known = new Set(ids.filter(Boolean));
+      const known = new Set(aiModels(engine, ids));
+      const presetModel = aiModelId(engine, engine.model);
       // No model yet: no option is selected and the row shows 'Choose a model' (pick-rows.ts pickText);
       // a '' option would be a radio button with no model behind it in Android's picker.
       select.dataset.placeholder = tr('aiPickModel');
@@ -1120,12 +1125,12 @@ export function createPhone(deps: PhoneDeps) {
         const text = price ? [id, rates(price), ...(price.paidOnly ? [tr('aiGeminiPaidOnly')] : [])].join(' · ') :
           engine.id === 'codex' && id === 'auto' ? tr('aiCodexAuto') :
             engine.id === 'antigravity' && id === 'auto' ? tr('aiAntigravityAuto') :
-            engine.unavailableModels?.includes(id) ? tr('aiModelRejected', id) : routerLabels.get(id) ?? id;
+            engine.unavailableModels?.includes(id) ? tr('aiModelRejected', id) : routerLabels.get(id) ?? aiModelName(engine, id);
         select.append(option(id, text));
       }
       if (catalog?.models.length) select.append(option(more, tr('aiMoreModels')));
       select.append(option(other, tr('aiOtherModel')));
-      select.value = !engine.model || known.has(engine.model) ? engine.model : other;
+      select.value = !presetModel || known.has(presetModel) ? presetModel : other;
 
       const custom = el('input', 'ai-model-detail');
       custom.id = select.id + '-custom';
@@ -1154,12 +1159,29 @@ export function createPhone(deps: PhoneDeps) {
       finder.append(search, matchRow, noMatches);
 
       const selected = () => select.value === other ? custom.value.trim() : select.value === more ? matches.value : select.value;
+      const effort = el('select');
+      effort.setAttribute('aria-label', name + ' ' + tr('aiEffort'));
+      const effortRow = el('label', 'row pick-row');
+      effortRow.append(el('span', 'row-l', tr('aiEffort')), Object.assign(el('span', 'row-v'), { ariaHidden: 'true' }), chevron(), effort);
+      let effortModel: string | undefined;
+      const updateEffort = (model: string) => {
+        if (model === effortModel) return;
+        effortModel = model;
+        const levels = aiEfforts(engine, model);
+        effortRow.hidden = !levels.length;
+        effort.replaceChildren(...(levels.length ? [option('', aiEffortName()), ...levels.map(level => option(level, aiEffortName(level)))] : []));
+        effort.value = model === presetModel ? engine.effort ?? '' : '';
+      };
+      const saveModel = (model: string, level: string | null) =>
+        changeAiSettings(() => api.ai.setSettings({ models: { [engine.id]: model },
+          ...(aiEfforts(engine, model).length && { efforts: { [engine.id]: level } }) }));
       const save = button('aiSave', () => {
         const value = selected();
-        if (value) void changeAiSettings(() => api.ai.setSettings({ models: { [engine.id]: value } }));
+        if (value) void saveModel(value, effort.value || null);
       });
       const updateSave = () => {
         const value = selected();
+        updateEffort(value);
         save.disabled = !value;
         const rejected = select.value === other && engine.unavailableModels?.includes(value);
         rejection.hidden = !rejected;
@@ -1196,7 +1218,10 @@ export function createPhone(deps: PhoneDeps) {
       select.addEventListener('change', () => {
         updateMode();
         const value = selected();
-        if (save.hidden && value && value !== engine.model) void changeAiSettings(() => api.ai.setSettings({ models: { [engine.id]: value } }));
+        if (save.hidden && value && value !== presetModel) void saveModel(value, effort.value || null);
+      });
+      effort.addEventListener('change', () => {
+        if (save.hidden && selected()) void saveModel(effort.value ? selected() : engine.model, effort.value || null);
       });
       custom.addEventListener('input', updateSave);
       search.addEventListener('input', searchCatalog);
@@ -1207,7 +1232,8 @@ export function createPhone(deps: PhoneDeps) {
       pick.append(el('span', 'row-l', tr('aiModel')), Object.assign(el('span', 'row-v'), { ariaHidden: 'true' }), chevron(), select);
       row.append(pick, custom);
       if (catalog?.models.length) row.append(finder);
-      row.append(save);
+      row.append(effortRow, save);
+      if (engine.id === 'antigravity') controls.append(el('p', 'note', tr('aiAntigravityCatalog')));
       if (engine.web ?? engine.id !== 'local') {
         const webLabel = el('label', 'check ai-web-switch');
         const toggle = el('input');
@@ -1289,8 +1315,9 @@ export function createPhone(deps: PhoneDeps) {
     if (!engine.model) return tr('aiPickModel');
     if (engine.id === 'codex' && engine.model === 'auto') return tr('aiCodexAuto');
     if (engine.id === 'antigravity' && engine.model === 'auto') return tr('aiAntigravityAuto');
-    if (engine.id === 'openrouter') return aiRouterCatalog?.models.find(model => model.id === engine.model)?.name ?? engine.model;
-    return engine.model;
+    const model = (engine.id === 'openrouter' && aiRouterCatalog?.models.find(model => model.id === engine.model)?.name) ||
+      aiModelName(engine, engine.model);
+    return [model, engine.effort && aiEffortName(engine.effort)].filter(Boolean).join(' · ');
   }
   function chevron() {
     const mark = el('span', 'chev');
@@ -1562,29 +1589,46 @@ export function createPhone(deps: PhoneDeps) {
       };
       const engine = select('aiEngine');
       const model = select('aiModel');
+      const effort = select('aiEffort');
       engine.replaceChildren(...rows.map(row => option(row.id, aiEngineName(row.id))));
       engine.value = rows.some(row => row.id === current.engine) ? current.engine : rows[0].id;
       const fillModels = () => {
         const row = rows.find(row => row.id === engine.value)!;
         const models = aiModels(row);
-        model.replaceChildren(...models.map(id => option(id, id)));
-        model.value = row.id === current.engine && models.includes(current.model) ? current.model : models[0];
+        const currentModel = aiModelId(row, current.model);
+        model.replaceChildren(...models.map(id => option(id, aiModelName(row, id))));
+        model.value = row.id === current.engine && models.includes(currentModel) ? currentModel : models[0];
+        fillEfforts();
+      };
+      const fillEfforts = () => {
+        const row = rows.find(row => row.id === engine.value)!;
+        const levels = aiEfforts(row, model.value);
+        effort.hidden = !levels.length;
+        effort.replaceChildren(...(levels.length ? [option('', aiEffortName()), ...levels.map(level => option(level, aiEffortName(level)))] : []));
+        effort.value = row.id === current.engine && aiModelId(row, current.model) === model.value ? current.effort ?? ''
+          : aiModelId(row, row.model) === model.value ? row.effort ?? '' : '';
       };
       fillModels();
       engine.addEventListener('change', fillModels);
+      model.addEventListener('change', fillEfforts);
       sheet.insertBefore(engine, status);
       sheet.insertBefore(model, status);
+      sheet.insertBefore(effort, status);
       status.textContent = '';
       save.hidden = false;
       save.addEventListener('click', async () => {
         if (connection !== aiConnection) { sheet.close(); return; }
         if (save.disabled) return;
-        save.disabled = engine.disabled = model.disabled = true;
+        save.disabled = engine.disabled = model.disabled = effort.disabled = true;
         try {
-          await deps.changeAiChatEngine(chat.id, { engine: engine.value as AiEngineId, model: model.value });
+          const row = rows.find(row => row.id === engine.value)!;
+          const isCurrent = row.id === current.engine && aiModelId(row, current.model) === model.value;
+          const modelId = effort.value ? model.value : isCurrent && !current.effort ? current.model
+            : aiModelId(row, row.model) === model.value ? row.model : model.value;
+          await deps.changeAiChatEngine(chat.id, { engine: row.id, model: modelId, effort: effort.value || null });
           if (sheet.open) sheet.close();
         } catch (error) { status.textContent = aiError((error as Error).message); }
-        finally { save.disabled = engine.disabled = model.disabled = false; }
+        finally { save.disabled = engine.disabled = model.disabled = effort.disabled = false; }
       });
     } catch (error) { status.textContent = aiError((error as Error).message); }
   }

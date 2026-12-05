@@ -16,6 +16,21 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC worker ai-switch-engine effort follow-up (Codex, task_aebe2e3de9b1): separated Model and
+Effort in phone Settings, the new-chat picker and the open chat's Engine switch on glasses and phone.
+Antigravity's four listed Gemini 4 Hydrogen variants form one model, with Low, Medium, High and Extra high.
+The bridge sends the matching catalog ID and defaults to the saved variant or the first listed variant.
+Claude sends `--effort`, Codex sets `model_reasoning_effort` from its catalog, Cursor groups named CLI variants
+when offered, Gemini sends thinking configuration, OpenRouter uses `reasoning.effort` on models that list it,
+and Ollama uses the model's advertised thinking settings. Effort is stored per chat and per engine preset.
+Phone Settings explains in nine languages that more Gemini models are available through Gemini or
+OpenRouter. Fake CLI runs and HTTP responses verify the exact IDs and request arguments. Bridge/ changed.
+TypeScript, app build and 36 targeted tests passed with `HTTPS_PROXY` unset. Full suite: 1,163 total,
+1,159 pass, 3 skipped and 1 failure. The PowerShell 5.1 pipe test in `tests/bridge-restart-fallback.test.mjs`
+again hit a temporary-directory cleanup `EPERM` and passed alone. The earlier Gemini quota assertion passed
+after updating it for the new Default effort field. No live AI calls, user state edits, release or bridge
+restart. The G2 check is pending (TODOS.md).
+
 2026-12-05 UTC worker ai-switch-engine (Codex, task_aebe2e3de9b1): added **Engine** to the G2 AI chat
 long-press menu, shared the engine/model picker with **New chat**, and made the engine/model label in the
 phone's **Recent chats** open its picker. The bridge checks the current catalog, rejects changes during a turn

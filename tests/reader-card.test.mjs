@@ -355,6 +355,39 @@ test('AI Chat Settings offers selects, honors saved and custom models, and masks
   assert.ok(!available.at(-1).includes('openrouter'));
 });
 
+test('AI Chat settings show Antigravity account models separately from their efforts', async () => {
+  const group = { id: 'gemini-4-hydrogen-high', label: 'Gemini 4 Hydrogen', variants: {
+    high: 'gemini-4-hydrogen-high', xhigh: 'gemini-4-hydrogen-xhigh', medium: 'gemini-4-hydrogen-medium', low: 'gemini-4-hydrogen-low',
+  } };
+  const calls = [];
+  const engine = { id: 'antigravity', model: group.id, effort: 'medium', models: ['auto', ...Object.values(group.variants)],
+    groups: [group], available: true };
+  const settings = () => ({ engines: [engine], keySources: {} });
+  const fakeApi = { ai: {
+    settings: async () => settings(),
+    setSettings: async patch => {
+      calls.push(JSON.parse(JSON.stringify(patch)));
+      Object.assign(engine, { model: patch.models.antigravity, effort: patch.efforts.antigravity });
+      return settings();
+    },
+  } };
+  const c = card({ extra: { aiSupported: () => true, updateAiEngines() {} }, fakeApi });
+  c.click(c.document.getElementById('tab-settings'));
+  await settle();
+  const panel = c.document.querySelector('[data-engine=antigravity]');
+  const model = c.document.getElementById('ai-model-antigravity');
+  const effort = panel.querySelector('select[aria-label="Antigravity Effort"]');
+  assert.deepEqual([...model.options].map(option => option.textContent), ['Auto', 'Gemini 4 Hydrogen', 'Other…']);
+  assert.deepEqual([...effort.options].map(option => option.textContent), ['Default', 'Low', 'Medium', 'High', 'Extra high']);
+  assert.equal(effort.value, 'medium');
+  assert.match(panel.textContent, /For more Gemini models, choose Gemini or OpenRouter/);
+  effort.value = 'xhigh';
+  effort.dispatchEvent(new c.document.defaultView.Event('change'));
+  await settle();
+  assert.deepEqual(calls, [{ models: { antigravity: group.id }, efforts: { antigravity: 'xhigh' } }]);
+  assert.match(c.document.querySelector('[data-engine=antigravity] .prov-m').textContent, /Gemini 4 Hydrogen · Extra high/);
+});
+
 test('AI Chat shows one saved web switch per cloud engine and one for tool-capable Ollama', async () => {
   const calls = [];
   const engines = ['local', 'claude', 'codex', 'cursor', 'openrouter', 'gemini']
@@ -1050,13 +1083,14 @@ test('the engine button in Recent chats lets the phone change the selected chat 
     detail: async () => ({ ...chat, working: false }),
     engines: async () => ({ engines: [
       { id: 'claude', model: 'opus', models: ['sonnet', 'opus'], available: true },
-      { id: 'codex', model: 'auto', models: ['auto', 'fixture-codex'], available: true },
+      { id: 'codex', model: 'auto', models: ['auto', 'fixture-codex'], available: true,
+        efforts: { 'fixture-codex': ['low', 'high'] } },
     ] }),
   } };
   const c = card({ extra: { ...codingDeps, modules: () => ({ offered: ['coding', 'ai'], selected: 'ai' }),
     aiChats: async () => [{ ...chat }], aiChatEngineOffered: () => true,
     changeAiChatEngine: async (id, choice) => {
-      calls.push([id, choice.engine, choice.model]);
+      calls.push([id, choice.engine, choice.model, choice.effort]);
       Object.assign(chat, choice);
       c.phone.refreshAiChats();
       return { ...chat };
@@ -1067,17 +1101,22 @@ test('the engine button in Recent chats lets the phone change the selected chat 
   c.click(button());
   await settle();
   const dialog = c.document.querySelector('dialog[aria-label="Engine: Claude · sonnet"]');
-  const [engine, model] = dialog.querySelectorAll('select');
+  const [engine, model, effort] = dialog.querySelectorAll('select');
   assert.deepEqual([engine.value, model.value], ['claude', 'sonnet']);
   engine.value = 'codex';
   engine.dispatchEvent(new c.document.defaultView.Event('change'));
   assert.deepEqual([model.value, ...[...model.options].map(option => option.value)], ['auto', 'auto', 'fixture-codex']);
+  assert.equal(effort.hidden, true);
   model.value = 'fixture-codex';
+  model.dispatchEvent(new c.document.defaultView.Event('change'));
+  assert.equal(effort.hidden, false);
+  assert.deepEqual([...effort.options].map(option => option.textContent), ['Default', 'Low', 'High']);
+  effort.value = 'high';
   c.click(c.button(dialog, 'Done'));
   await settle();
-  assert.deepEqual(calls, [['a1', 'codex', 'fixture-codex']]);
+  assert.deepEqual(calls, [['a1', 'codex', 'fixture-codex', 'high']]);
   assert.equal(dialog.isConnected, false);
-  assert.equal(button().textContent, 'Codex · fixture-codex');
+  assert.equal(button().textContent, 'Codex · fixture-codex · High');
 });
 
 // Coding's marks on the phone's Recent chats (Eugene, 2026-12-02: "maybe AI chat should have the unread message

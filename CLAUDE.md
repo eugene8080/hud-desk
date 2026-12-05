@@ -89,8 +89,10 @@ facts) and update this section in the same commit.
 
 Updated 2026-12-05 UTC from the newest worklog entries:
 - 2026-12-05 UTC worker ai-switch-engine (Codex): AI Chat's Engine menu and the phone's Recent chats can
-  switch the engine and model between turns. Answers show their engine and model. Reader, Email and Messaging
-  Ask AI chats start with Calendar off. Bridge/ changed. Release and the G2 check are pending (TODOS.md).
+  switch the engine, model and effort between turns. Settings and both chat pickers show effort separately
+  when the selected model supports it. Antigravity groups effort variants and sends the exact listed ID.
+  Reader, Email and Messaging Ask AI chats start with Calendar off. Bridge/ changed. Release and the G2 check
+  are pending (TODOS.md).
 - 2026-12-05 UTC worker restart-session (Cursor, merged, beta 1.0.193): `npm run bridge:restart` falls back to
   the current session when the task starts in another logon session (Windows PowerShell 5.1 safe; no handle
   inheritance); live 2026-12-05: piped restart exit 0 after 82 s, 'Started via: this session', health 1.5 s.

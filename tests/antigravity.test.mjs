@@ -5,7 +5,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { createAiEngines } from '../bridge/ai-engines.mjs';
 import { AGENT_TIMEOUT_MS, runProcess } from '../bridge/reader-engines.mjs';
-import { tempDir } from './reader-helpers.mjs';
+import { serve, tempDir, until } from './reader-helpers.mjs';
 
 const fakeAgy = String.raw`
 import assert from 'node:assert/strict';
@@ -83,6 +83,56 @@ const result = error ? { status: 'ERROR', error, response: 'Do not publish' }
 console.log(JSON.stringify({ event: 'result', result }));
 if (scenario === 'nonzero-result') process.exit(1);
 `;
+
+test('Antigravity exposes one model with listed efforts and runs the exact selected variant', async t => {
+  const dir = tempDir(t);
+  const requests = [];
+  const variants = ['high', 'xhigh', 'medium', 'low'];
+  const labels = ['High', 'XHigh', 'Medium', 'Low'];
+  const catalog = variants.map((effort, i) => `gemini-4-hydrogen-${effort}\tGemini 4 Hydrogen (${labels[i]})`).join('\n');
+  const options = { readerConfig: false, aiOptions: {
+    dir, keyDir: dir, home: dir, commands: { antigravity: { file: 'agy-stub' } },
+    readerConfig: { cloudProxy: 'http://proxy.example.test:8080' },
+    proxyOptions: { routeFile: null, reachable: async () => true },
+    transport: async () => new Response('{}'),
+    run: async ({ args }) => {
+      if (args[0] === 'models') return catalog;
+      assert.ok(!args.includes('--effort'));
+      requests.push(args[args.indexOf('--model') + 1]);
+      return JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: 'Fixture answer' } });
+    },
+  } };
+  const bridge = await serve(t, options);
+  const find = data => data.engines.find(row => row.id === 'antigravity');
+  const group = { id: 'gemini-4-hydrogen-high', label: 'Gemini 4 Hydrogen',
+    variants: Object.fromEntries(variants.map(effort => [effort, 'gemini-4-hydrogen-' + effort])) };
+  assert.deepEqual(find((await bridge.get('/api/ai/engines')).data).groups, [group]);
+  const preset = await bridge.post('/api/ai/settings', { models: { antigravity: group.id }, efforts: { antigravity: 'medium' } });
+  assert.equal(find(preset.data).effort, 'medium');
+  const reloaded = await serve(t, options);
+  assert.equal(find((await reloaded.get('/api/ai/settings')).data).effort, 'medium');
+  const chat = (await reloaded.post('/api/ai/chats', { engine: 'antigravity' })).data;
+  assert.deepEqual([chat.model, chat.modelLabel, chat.effort], ['gemini-4-hydrogen-medium', group.label, 'medium']);
+  const path = '/api/ai/chats/' + chat.id;
+  const ask = async () => {
+    assert.equal((await reloaded.post(path + '/messages', { text: 'Fixture question' })).status, 200);
+    const detail = await until(async () => {
+      const next = (await reloaded.get(path)).data;
+      return !next.working && next;
+    });
+    return detail.history.at(-1);
+  };
+  assert.equal((await ask()).effort, 'medium');
+  const refused = await reloaded.post(path + '/engine', { engine: 'antigravity', model: group.id, effort: 'max' });
+  assert.deepEqual([refused.status, refused.data.error], [400, 'effort unavailable']);
+  const changed = (await reloaded.post(path + '/engine', { engine: 'antigravity', model: group.id, effort: 'xhigh' })).data;
+  assert.equal(changed.engineChanges[0].effort, 'xhigh');
+  assert.equal((await ask()).model, 'gemini-4-hydrogen-xhigh');
+  const defaultChoice = (await reloaded.post(path + '/engine', { engine: 'antigravity', model: group.id, effort: null })).data;
+  assert.equal(defaultChoice.effort, null);
+  assert.equal((await ask()).model, 'gemini-4-hydrogen-high');
+  assert.deepEqual(requests, ['gemini-4-hydrogen-medium', 'gemini-4-hydrogen-xhigh', 'gemini-4-hydrogen-high']);
+});
 
 test('Antigravity validates sign-in via the CLI and runs isolated streamed turns', async t => {
   const home = tempDir(t);

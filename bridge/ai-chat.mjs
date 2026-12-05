@@ -17,6 +17,10 @@ const validKey = value => typeof value === 'string' && /^[\x21-\x7e]{1,512}$/.te
 const singleLine = value => String(value ?? '').replace(/\s+/g, ' ').trim();
 const query = input => new URLSearchParams(input);
 const bad = () => new AiError('bad request');
+const effortGroup = (engine, model) => engine.groups?.find(group => group.id === model || Object.values(group.variants).includes(model));
+const supportsEffort = (engine, model, effort) =>
+  typeof effort === 'string' && ((Object.hasOwn(engine.efforts ?? {}, model) && engine.efforts[model].includes(effort)) ||
+    Object.hasOwn(effortGroup(engine, model)?.variants ?? {}, effort));
 
 function itemRef(item) {
   if (item === null || item === undefined) return null;
@@ -179,7 +183,11 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     const credits = ollamaCreditState(keys.local);
     const choices = await engines.engines(settings, keys);
     return {
-      engines: choices.map(engine => settings.webSearch?.[engine.id] === false ? { ...engine, webEnabled: false } : engine),
+      engines: choices.map(engine => {
+        const effort = settings.efforts?.[engine.id];
+        return { ...engine, ...(supportsEffort(engine, engine.model, effort) && { effort }),
+          ...(settings.webSearch?.[engine.id] === false && { webEnabled: false }) };
+      }),
       keySources,
       ...(credits === ollamaWebCredits && credits.needed && { ollamaWebNeedsCredits: true }),
     };
@@ -295,17 +303,23 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
   }
   // Chat detail for the app: calendarAvailable says whether the long-press menu offers the Calendar switch.
   const detailFor = async record => ({ ...detail(record), ...(calendar && { calendarAvailable: await calendar.available() }) });
-  async function chatEngine(input) {
+  async function chatEngine(input, usePreset = false) {
     // Fresh probe: capabilities may serve a stale "available"; generation must not pick a wrong engine.
     const engine = (await safeModels({ fresh: true })).find(row => row.id === input?.engine && row.available);
     if (!engine) throw new AiError('engine unavailable', 503);
     if (input.model !== undefined && (!input.model || (input.model !== engine.model && !engine.models?.includes(input.model)))) {
       throw new AiError('model unavailable', 400);
     }
-    return { engine: engine.id, model: input.model ?? engine.model };
+    const model = input.model ?? engine.model;
+    const group = effortGroup(engine, model);
+    const effort = input.effort === undefined && usePreset && model === engine.model ? engine.effort : input.effort;
+    if (effort != null && !supportsEffort(engine, model, effort)) throw new AiError('effort unavailable', 400);
+    const hasEfforts = !!group || (Object.hasOwn(engine.efforts ?? {}, model) && engine.efforts[model].length > 0);
+    return { engine: engine.id, model: (effort && group?.variants[effort]) || model,
+      ...(group && { modelLabel: group.label }), ...(hasEfforts && { effort: effort ?? null }) };
   }
   async function create(input) {
-    const choice = await chatEngine(input);
+    const choice = await chatEngine(input, true);
     if (input.calendar !== undefined && typeof input.calendar !== 'boolean') throw bad();
     const item = itemRef(input.item);
     const title = item ? (await context(item, singleLine(input.title))).title : '';
@@ -359,6 +373,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
         const question = { role: 'user', content: text, ...(withCalendar && { calendar: true }) };
         const history = [...record.history, question];
         turn = { id: record.engine, model: record.model, key: keyForTurn, source, webEnabled,
+          ...(record.effort && { effort: record.effort }),
           ...(record.item?.kind === 'reader' && { quietDiagnostics: true }),
           ...(calendarText && { calendar: { text: calendarText.text, rules: calendarText.rules } }),
           ...(credits && { setOllamaWebNeedsCredits: needed => { credits.needed = needed; } }),
@@ -386,6 +401,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
         // glasses and the phone review it, and only POST .../event adds it.
         const checked = calendarText ? calendar.proposal(raw, calendarText) : { content: raw };
         const reply = { role: 'assistant', content: checked.content, engine: record.engine, model: answer?.model ?? record.model,
+          ...(record.modelLabel && { modelLabel: record.modelLabel }), ...(record.effort !== undefined && { effort: record.effort }),
           ...(documentMode && { documentMode, ...(record.model === 'auto' && { autoModel: true }) }),
           ...(checked.event && { event: checked.event }), ...(checked.eventError && { eventError: checked.eventError }) };
         if (answer?.notice === 'web quota fallback') {
@@ -434,19 +450,21 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     recordOf(id);
     if (pending.has(id)) throw new AiError('already thinking', 409);
     if (typeof input?.engine !== 'string' || typeof input?.model !== 'string' ||
-        Object.keys(input).length !== 2) throw bad();
+        Object.keys(input).some(key => !['engine', 'model', 'effort'].includes(key))) throw bad();
     const choice = await chatEngine(input);
     const next = await serial(id, async () => {
       const record = recordOf(id);
       if (pending.has(id)) throw new AiError('already thinking', 409);
-      if (record.engine === choice.engine && record.model === choice.model) return record;
+      if (record.engine === choice.engine && record.model === choice.model &&
+          (record.effort ?? null) === (choice.effort ?? null)) return record;
       const change = { after: record.history.length, ...choice };
-      const changed = { ...record, ...choice, engineChanges: [...(record.engineChanges ?? []), change],
+      const changed = { ...record, modelLabel: undefined, effort: undefined, ...choice, engineChanges: [...(record.engineChanges ?? []), change],
         updatedAt: now(), error: undefined, quota: undefined, size: undefined,
         // Keep the indexed source, but make future summaries with the newly selected model.
         longDocument: record.longDocument && { ...record.longDocument, summaries: [] } };
       await save(changed);
-      console.log(`[ai] chat=${id} engine=${JSON.stringify([record.engine, record.model])} -> ${JSON.stringify([choice.engine, choice.model])}`);
+      const selection = ({ engine, model, effort }) => JSON.stringify([engine, model, ...(effort ? [effort] : [])]);
+      console.log(`[ai] chat=${id} engine=${selection(record)} -> ${selection(choice)}`);
       return changed;
     });
     return detailFor(next);
@@ -508,11 +526,23 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     const work = updating.then(async () => {
       if (!input || typeof input !== 'object' || Array.isArray(input)) throw bad();
       const models = input.models;
+      const efforts = input.efforts;
       const webSearch = input.webSearch;
       if (models !== undefined && (!models || typeof models !== 'object' || Array.isArray(models))) throw bad();
       for (const [id, model] of Object.entries(models ?? {})) {
         if (!ENGINE_IDS.includes(id) || typeof model !== 'string' || model.length > 200 ||
           (model !== '' && !/^[a-z0-9][a-z0-9./:_\-\[\],=]*$/i.test(model))) throw bad();
+      }
+      if (efforts !== undefined && (!efforts || typeof efforts !== 'object' || Array.isArray(efforts))) throw bad();
+      const selections = Object.entries(efforts ?? {});
+      if (selections.some(([id, effort]) => !ENGINE_IDS.includes(id) || (effort !== null && typeof effort !== 'string'))) throw bad();
+      if (selections.some(([, effort]) => effort !== null)) {
+        const choices = await safeModels({ fresh: true });
+        for (const [id, effort] of selections) {
+          if (effort === null) continue;
+          const engine = choices.find(row => row.id === id);
+          if (!engine || !supportsEffort(engine, models?.[id] ?? engine.model, effort)) throw new AiError('effort unavailable', 400);
+        }
       }
       if (webSearch !== undefined && (!webSearch || typeof webSearch !== 'object' || Array.isArray(webSearch))) throw bad();
       for (const [id, enabled] of Object.entries(webSearch ?? {})) {
@@ -522,8 +552,15 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
         const nextKey = input[KEY_FIELDS[id]];
         if (nextKey !== undefined && nextKey !== null && !validKey(nextKey)) throw bad();
       }
-      if (models || webSearch) {
+      if (models || webSearch || efforts) {
         const next = { ...settings, ...models, ...(webSearch && { webSearch: { ...settings.webSearch, ...webSearch } }) };
+        if (efforts || settings.efforts) {
+          next.efforts = { ...settings.efforts, ...efforts };
+          for (const id of Object.keys(models ?? {})) {
+            if (efforts?.[id] === undefined && models[id] !== settings[id]) delete next.efforts[id];
+          }
+          for (const [id, effort] of selections) if (effort === null) delete next.efforts[id];
+        }
         await atomic(settingsFile, JSON.stringify(next));
         settings = next;
       }

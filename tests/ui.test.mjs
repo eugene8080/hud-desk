@@ -1229,7 +1229,7 @@ function fakeAi(chats = []) {
       return snapshot(chat.id);
     },
     chatEngine: async (id, choice) => {
-      calls.push(['engine', id, choice.engine, choice.model]);
+      calls.push(['engine', id, choice.engine, choice.model, ...(choice.effort ? [choice.effort] : [])]);
       const chat = chats.find(row => row.id === id);
       Object.assign(chat, choice, { engineChanges: [{ after: chat.history.length, ...choice }] });
       return snapshot(id);
@@ -1251,6 +1251,7 @@ test('AI Chat Engine menu marks the current choice and opens the switch note aft
     { role: 'user', content: 'Earlier question' },
     { role: 'assistant', content: 'Earlier answer', engine: 'claude', model: 'sonnet' },
   ] })]);
+  fake.engines[1].efforts = { opus: ['high'] };
   const h = await moduleHarness({ capabilities: { ...aiCaps, aiChatEngine: true }, storage: { module: 'ai' }, ai: fake.api });
   await h.pickRow(2);
   assert.match(container(h, 'body').content, /Earlier answer\nClaude · sonnet/);
@@ -1260,12 +1261,14 @@ test('AI Chat Engine menu marks the current choice and opens the switch note aft
   await h.tap();
   assert.match(container(h, 'body').content, /> \* sonnet/);
   await h.scroll('down'); await h.tap();
-  assert.deepEqual(fake.calls.find(([verb]) => verb === 'engine'), ['engine', 'old', 'claude', 'opus']);
-  assert.match(container(h, 'body').content, /Now: Claude opus/);
+  assert.match(container(h, 'body').content, /> Default\n.*High/);
+  await h.scroll('down'); await h.tap();
+  assert.deepEqual(fake.calls.find(([verb]) => verb === 'engine'), ['engine', 'old', 'claude', 'opus', 'high']);
+  assert.match(container(h, 'body').content, /Now: Claude opus · High/);
   await h.scroll('up');
   assert.match(container(h, 'body').content, /Earlier answer\nClaude · sonnet/);
   await h.back();
-  assert.match(container(h, 'menu-right').content, /\[Claude · opus\]/);
+  assert.match(container(h, 'menu-right').content, /\[Claude · opus · High\]/);
   await h.pickRow(1); await h.tap(); await h.tap();
   assert.equal(fake.chats[0].model, 'fixture:32k');
 });

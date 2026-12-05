@@ -182,7 +182,8 @@ test('OpenRouter model list is private, filtered against the public catalog, and
     routerModels: async (...args) => {
       requested.push(args);
       return { data: [
-        row('deepseek/deepseek-v3.2', 'DeepSeek', { prompt: '0.00000025', completion: '0.000001' }),
+        { ...row('deepseek/deepseek-v3.2', 'DeepSeek', { prompt: '0.00000025', completion: '0.000001' }),
+          reasoning: { supported_efforts: ['high', 'low'] } },
         row(freeLlama, 'Free Llama'), row(qwen, 'Qwen', { completion: '-1' }),
         row('other/model', 'Another chat model'),
         { ...row('mistralai/mistral-small-3.2-24b-instruct', 'Images'), architecture: { ...architecture, output_modalities: ['image'] } },
@@ -199,7 +200,7 @@ test('OpenRouter model list is private, filtered against the public catalog, and
   assert.deepEqual(first, concurrent);
   assert.deepEqual(first.data.recommended, ['deepseek/deepseek-v3.2', freeLlama, qwen]);
   assert.deepEqual(first.data.models.find(model => model.id === 'deepseek/deepseek-v3.2'),
-    { id: 'deepseek/deepseek-v3.2', name: 'DeepSeek', input: 0.25, output: 1 });
+    { id: 'deepseek/deepseek-v3.2', name: 'DeepSeek', input: 0.25, output: 1, efforts: ['low', 'high'] });
   assert.equal(first.data.models.length, 4);
   assert.equal(first.data.models.find(model => model.id === qwen).output, undefined);
   assert.ok(!JSON.stringify(first.data).includes(testKey));
@@ -248,11 +249,12 @@ test('Codex lists cache-visible models after auto and has an auto fallback for a
     proxyOptions: { claudeSettingsFile: join(dir, 'no-proxy.json'), routeFile: null } });
   const codex = async () => (await engines.engines({}, {})).find(row => row.id === 'codex');
   assert.deepEqual((await codex()).models, ['auto']);
-  const allowed = { slug: 'fixture-codex', visibility: 'list' };
+  const allowed = { slug: 'fixture-codex', visibility: 'list', supported_reasoning_levels: [{ effort: 'high' }, { effort: 'low' }] };
   await writeFile(join(dir, 'models_cache.json'), JSON.stringify({ models: [allowed, allowed,
     { slug: 'hidden-fixture', visibility: 'hidden' }, { slug: 'other-fixture', visibility: 'list' }] }));
   assert.equal((await codex()).model, 'auto');
   assert.deepEqual((await codex()).models, ['auto', 'fixture-codex', 'other-fixture']);
+  assert.deepEqual((await codex()).efforts, { 'fixture-codex': ['low', 'high'] });
 });
 
 test('Gemini settings order and filter the account catalog while retaining a saved legacy ID', async t => {
@@ -669,7 +671,8 @@ test('Gemini retries a Help-only exhaustion without grounding, persists the noti
     });
   };
   assert.deepEqual((await ask(bridge, text)).history, [
-    { role: 'user', content: text }, { role: 'assistant', content: 'OK', engine: 'gemini', model: 'gemini-4-hydrogen', notice: 'web quota fallback' },
+    { role: 'user', content: text }, { role: 'assistant', content: 'OK', engine: 'gemini', model: 'gemini-4-hydrogen', effort: null,
+      notice: 'web quota fallback' },
   ]);
   assert.equal(calls.length, 2);
   assert.deepEqual(calls[0].tools, [{ google_search: {} }]);
@@ -1138,6 +1141,45 @@ test('auto CLI answers keep reported model metadata and fall back when the CLI o
   assert.equal(await ask('codex'), 'Codex answer');
   assert.equal(await ask('cursor'), 'Cursor answer');
   assert.equal(await ask('antigravity'), 'Antigravity answer');
+});
+
+test('reasoning-capable engine requests use their own documented effort parameters', async t => {
+  const dir = tempDir(t);
+  const requests = {};
+  const configured = createAiEngines({ home: dir, commands,
+    proxyOptions: { claudeSettingsFile: join(dir, 'no-proxy.json'), routeFile: null },
+    transport: async (url, options) => {
+      if (url.endsWith('/api/show')) return reply({ ...localModel, thinking: { values: ['low', 'medium', 'high'] } });
+      if (url.endsWith('/api/tags')) return reply({ models: [{ name: models.local }] });
+      requests.local = JSON.parse(options.body);
+      return reply({ message: { content: 'Local reply' } });
+    },
+    run: async ({ file, args }) => {
+      if (args.at(-1) === '--list-models') return 'Available models\nfixture-low - Cursor Fixture (Low)\nfixture-high - Cursor Fixture (High)';
+      requests[file] = args;
+      if (file === 'codex-stub') await writeFile(args[args.indexOf('--output-last-message') + 1], 'Fixture answer');
+      return 'Fixture answer';
+    },
+    router: async ({ body }) => { requests.router = body; return 'Fixture answer'; },
+    gemini: async ({ body }) => { requests.gemini = body; return geminiReply('Fixture answer'); },
+  });
+  const ask = (id, model, effort) => configured.answer({ id, model, key: testKey, source: null,
+    history: [{ role: 'user', content: text }], webEnabled: false, effort });
+  await configured.refreshCursorModels();
+  const catalog = await configured.engines({}, {});
+  assert.deepEqual(catalog.find(row => row.id === 'cursor').groups,
+    [{ id: 'fixture-low', label: 'Cursor Fixture', variants: { low: 'fixture-low', high: 'fixture-high' } }]);
+  assert.equal((await configured.engines({}, {})).find(row => row.id === 'local').efforts[models.local][1], 'medium');
+  await ask('claude', 'opus', 'low');
+  await ask('codex', models.codex, 'xhigh');
+  await ask('gemini', 'gemini-4-hydrogen', 'high');
+  await ask('openrouter', models.openrouter, 'medium');
+  await ask('local', models.local, 'medium');
+  assert.equal(requests['claude-stub'][requests['claude-stub'].indexOf('--effort') + 1], 'low');
+  assert.ok(requests['codex-stub'].includes('model_reasoning_effort="xhigh"'));
+  assert.deepEqual(requests.gemini.generationConfig.thinkingConfig, { thinkingLevel: 'HIGH' });
+  assert.deepEqual(requests.router.reasoning, { effort: 'medium', exclude: true });
+  assert.equal(requests.local.think, 'medium');
 });
 
 test('Gemini location rejection and successful turns work with and without calendar and web', async () => {
