@@ -16,7 +16,7 @@ Completed/superseded release notes: [history](docs/todo-history.md).
   missing, the extension holds the copy until the part fills, or 4 s of a complete, unchanged tab, or 3 s before
   the 23 s budget ends. Pages without a declared paywall are copied as before. The bridge logs `profile=<6 hex>`
   and `paywall=<outcome> wait=<ms>ms` (docs/reader.md 'Fetch through the PC's Chrome'; docs/worklog.md
-  2026-12-05). bridge/ changed: BRIDGE_VERSION at release. Then: merge, beta, bridge restart. Open until Eugene's
+  2026-12-05). Merged 2026-12-05, beta 1.0.188 (bridge 1.0.188, restarted). Open until Eugene's
   live check: load extension 1.0.6 in both profiles (remove and re-add if a Reload does not take), share a paywalled
   article from Android, and expect it in full with the subscriber profile's line reading `paywall=appeared` or
   `paywall=present`.

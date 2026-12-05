@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-05 UTC beta 1.0.188: worker paywall-wait merged (4ed0a90; db3a5e0, Claude). Review: one schema.org paywall rule
+(extension/lib/page-access.js pageAccess/partMissing, self-contained for injection) now used by the bridge's teaserOf
+and by the extension's fetch tab; extension 1.0.6 holds the copy while a declared part is missing (fills -> copy;
+4 s of a complete, unchanged tab -> copy what is there; 3 s before the 23 s budget -> copy); pages without a declared
+paywall copy as in 1.0.5. The bridge logs `profile=<6 hex>` and `paywall=<outcome> wait=<ms>ms` on the browser job
+lines. Seen in review, not changed: a tab that never reports 'complete' waits until the budget (about 20 s) before a
+not-signed-in profile hands on. Bridge changed: BRIDGE_VERSION and LATEST_BRIDGE_VERSION 1.0.188. Checks on merged
+main: tsc clean; npm test run 1 had one file-level failure (tests/local-agents.test.mjs, passes alone 6/6, two
+workers running at the time), run 2 1108 tests (1106 pass, 2 skipped, 0 fail); app build ok. Worker fast-start
+(Codex) runs in parallel: push wake instead of the 30 s alarm, queue drain, lighter fetch tab.
+
 2026-12-05 UTC worker paywall-wait (Claude Opus 5.5, task_0d4eccdbbfcb, branch eugene8080/paywall-wait): the Chrome fetch
 waits for a declared paywalled part before it copies; extension 1.0.6; bridge/ changed (BRIDGE_VERSION and
 LATEST_BRIDGE_VERSION at release, left to the coordinator).
