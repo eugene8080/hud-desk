@@ -92,7 +92,8 @@ Updated 2026-12-05 UTC from the newest worklog entries:
   the current session when the task starts in another logon session (Windows PowerShell 5.1 safe; no handle
   inheritance); live 2026-12-05: piped restart exit 0 after 82 s, 'Started via: this session', health 1.5 s.
   Glasses: 'Cannot reach your PC' for network failures; the Coding error title is the module name. Bridge/
-  unchanged. Session 1 is still 'Down' after `logoff 1` (Eugene); `reset session 1` optional.
+  unchanged. Session 1 is still 'Down' after `logoff 1`, `rwinsta 1` and `reset session 1` from an admin
+  terminal (2026-12-05); only a PC restart clears it. Until then each restart waits 60 s on the task first.
 - 2026-12-05 UTC worker restart-session fix (Cursor): live restart after the first fallback left the
   bridge down — powershell.exe 5.1 stripped JSON quotes on `--decide` argv; payload now via env
   (`--decide-env`), and a PowerShell-local plan still falls back if the helper fails. Live-checked
