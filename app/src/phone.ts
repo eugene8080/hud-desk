@@ -10,7 +10,7 @@ import { extraDimmingLabel, intlLocale, t as tr, type Key } from './i18n';
 import { accountName, mailLabelName, mailLabelUnread, matchesMailLabel, type AccountLabels } from './mail';
 import { moduleLabel, type GlassModule } from './session-list';
 import { chatTime } from './chat';
-import { docActionLabel as actionLabel, docAsksFirst as asksFirst, readerKindLabel, readerTitle, choiceLabel, isConvertEngine, pdfEngineLabel, pdfSettingLabel, pdfSettingNote, cloudProxyLine, type DocAction, type LinkAction } from './reader-module';
+import { docActionLabel as actionLabel, docAsksFirst as asksFirst, readerKindLabel, readerTitle, choiceLabel, isConvertEngine, pdfEngineLabel, pdfProgressText, pdfSettingLabel, pdfSettingNote, cloudProxyLine, type DocAction, type LinkAction } from './reader-module';
 import { createSendPages, type SendCodes } from './reader-send';
 import { createReaderFolder, FOLDER_ISSUES } from './reader-folder';
 import { createPhoneLibrary } from './phone-library';
@@ -131,7 +131,7 @@ export type PhoneDeps = {
   // Library folders (2026-12-05; capabilities.readerLibrary; app/src/phone-library.ts): offered, and a file read on the
   // glasses (main.ts openLibraryFromPhone).
   libraryOffered?(): boolean;
-  openLibraryFile?(root: string, path: string): Promise<void>;
+  openLibraryFile?(root: string, path: string, progress?: (note: string) => void): Promise<void>;
   // A file from this phone (2026-11-30; capabilities.readerFiles): PDF, text or Markdown, up to 50 MB.
   readerFilesOffered(): boolean;
   uploadToReader(file: { name: string; size: number; arrayBuffer(): Promise<ArrayBuffer> }): Promise<ReaderFileAdded>;
@@ -351,7 +351,7 @@ export function createPhone(deps: PhoneDeps) {
   // Library folders (2026-12-05): Home > Reader's Library card and Settings > Reader > Library folders.
   const library = createPhoneLibrary({
     offered: () => (lastConnection.state === 'connected' || lastConnection.state === 'demo') && !!deps.libraryOffered?.(),
-    openFile: async (root, path) => { await deps.openLibraryFile?.(root, path); },
+    openFile: async (root, path, progress) => { await deps.openLibraryFile?.(root, path, progress); },
     openDoc: item => deps.openOnGlasses(item),
   });
   const refreshFolder = () => {
@@ -1774,7 +1774,7 @@ export function createPhone(deps: PhoneDeps) {
       if (request === docsRequest) docsError = (e as Error).message || tr('readerUnavailable');
     } finally {
       if (request === docsRequest && deps.modules().selected === 'reader') {
-        docsTimer = setTimeout(() => { void loadDocs(); }, docs?.some(item => item.status === 'converting') ? DOCS_CONVERTING_MS : DOCS_POLL_MS);
+        docsTimer = setTimeout(() => { void loadDocs(); }, docs?.some(item => item.status === 'converting' || item.upgrading) ? DOCS_CONVERTING_MS : DOCS_POLL_MS);
       }
       if (request === docsRequest) { docsLoading = false; renderDocs(); }
     }
@@ -1800,7 +1800,7 @@ export function createPhone(deps: PhoneDeps) {
   const engineName = (engine: ReaderEngine) => isConvertEngine(engine) ? pdfEngineLabel(engine) : ENGINE_NAME[engine]?.() ?? '';
   // The row's state: converting (with the engine running it), failed (the reason), waiting for a choice.
   function docState(item: ReaderItem) {
-    if (item.status === 'converting') return item.convertingWith ? tr('readerConvertingWith', pdfEngineLabel(item.convertingWith)) : tr('readerConverting');
+    if (item.status === 'converting' || item.upgrading) return pdfProgressText(item.convertingWith ?? item.upgrading, item.processing);
     // 2026-12-05: a link the bridge will ask the PC's Chrome for again when that Chrome next checks in.
     const later = item.status === 'failed' && item.chromeRetry ? ` · ${tr('readerChromeLater')}` : '';
     // A paywalled link that kept the start of its article (2026-12-04): readable, so not 'Failed'.
@@ -2014,7 +2014,7 @@ export function createPhone(deps: PhoneDeps) {
 
   // The status line while the bridge works on it, and after it accepted.
   const workingText = (action: Exclude<DocAction, 'delete'>) => action === 'refetch' ? tr('readerFetching')
-    : action === 'archive' ? tr('readerSavingWayback') : tr('readerConvertingWith', pdfEngineLabel(action));
+    : action === 'archive' ? tr('readerSavingWayback') : tr('readerConverting');
   async function act(item: ReaderItem, action: Exclude<DocAction, 'delete'>) {
     if (docsBusy) return;
     docsBusy = true;
@@ -2024,7 +2024,7 @@ export function createPhone(deps: PhoneDeps) {
     try {
       if (action === 'refetch' || action === 'archive') await deps.linkDocument(item, action);
       else await deps.convertDocument(item, action);
-      status.textContent = workingText(action);
+      status.textContent = action === 'refetch' || action === 'archive' ? workingText(action) : '';
     } catch (e) { status.textContent = (e as Error).message; }
     finally { docsBusy = false; void loadDocs(); }
   }

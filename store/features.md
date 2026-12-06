@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-06. Current beta: **1.0.201**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
+Updated: 2026-12-06. Current beta: **1.0.202**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
 
 Open this file when you update a release in Even Hub:
 
@@ -72,9 +72,9 @@ Rule for every agent: each beta release updates this file in the release commit:
   into a Claude or Codex session. A click on the page opens its first picture. A click cycles the
   views: Original Picture (whole; a chart or screenshot in four flat tones, a photo as thin bright outlines over a
   dot pattern, as G2oom draws its scenes; a mostly white picture in negative), Zoom (at least twice
-  the size, in sections; a tall screenshot fills the width), AI Readout (the PC's local vision model reads it as text: chart values, screen text, or
+  the size, in sections; a tall screenshot fills the width), AI Readout (the selected picture-reading engine describes it as text: chart values, screen text, or
   what a photo shows; its pages have no divider and "AI Readout 1/2" in the caption box) and AI
-  Labels (when the PC has a vision model: the local AI reads every printed line of a chart,
+  Labels (when Ollama vision is selected: the local AI reads every printed line of a chart,
   infographic or screenshot (title, legend, ticks, notes, source) and HUD Desk draws it back where it
   was printed, in Scientifica 5x11 with a 1 px dark halo, over the picture with its own tiny text
   cleared; positions come from the picture's own pixels, lines the AI misread or that match no
@@ -111,8 +111,8 @@ Rule for every agent: each beta release updates this file in the release commit:
   Japanese and Korean draw in every pixel font from one shared 12x12 table (Fusion Pixel 12: Hong Kong
   Traditional forms, GB2312 Simplified and the 2,350 common Hangul syllables; Korean and
   Simplified since 1.0.117).
-- Phone Settings > Local or cloud AI (1.0.200): where voice to text, picture reading (AI Labels and picture
-  questions) and PDF conversion run. Voice: Whisper on the PC's CPU (default) or GPU (a larger model, placed on
+- Phone Settings > Local or cloud AI (1.0.200) chooses where voice to text, picture reading (AI Readout)
+  and PDF conversion run. Voice uses Whisper on the PC's CPU (default) or GPU (a larger model, placed on
   the PC by hand; no in-app download yet), OpenRouter or Gemini; picture reading: Ollama vision (default),
   OpenRouter, Claude, Codex or Gemini (Gemini last in each row since 2026-12-06); PDF conversion: the Reader setting; Cantonese voice notes stay local (FunASR).
   Cloud rows use the engine's model from AI Chat (OpenRouter only when its catalog lists audio or image input)
@@ -141,8 +141,8 @@ Rule for every agent: each beta release updates this file in the release commit:
 - Reader opens at the start of the latest reply; swipe down on the last page to refresh. Status row
   shows working or waiting, the model, a spinner and the response timer. Markdown tables line up in
   small fonts.
-- Voice: hold for a full-screen voice page, local Whisper on the PC with silence detection; release
-  to review, click to send, double-click to cancel.
+- Hold for a full-screen voice page with your selected transcription engine. Release to review, click to
+  send, double-click to cancel. Local Whisper has silence detection.
 - Numbered choices: click opens the current question's choices; answer single-select Hermes
   clarify questions.
 - Usage for Codex, Claude and Cursor with reset times in Computer, Phone or Absolute mode (the phone's
@@ -670,5 +670,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.201: Picture reading with Claude or Codex in Settings > Local or cloud AI works: in 1.0.200 it failed on every picture. AI Chat's engine lists now show Google's two engines together at the bottom: Ollama, Claude, Codex, Cursor, OpenRouter, then Antigravity and Gemini.
+1.0.202: While a picture is read or a PDF is converted, the glasses and the phone show the exact model and where it runs, for example 'Opus 5.5 · cloud' or a local Ollama model. Prefer cloud now picks Claude for pictures and PDFs, and OpenRouter before Gemini for voice.
 <!-- whatsnew:end -->

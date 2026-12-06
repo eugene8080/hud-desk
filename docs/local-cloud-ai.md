@@ -9,11 +9,11 @@ fallback between local and cloud: a failed cloud call shows an error on the glas
 
 ## Prefer
 
-- **Prefer local** sets every row to its local choice (or the first available local option).
-- **Prefer cloud** sets every row to the first available cloud choice in a fixed order: voice Gemini, then
-  OpenRouter; pictures Gemini, then OpenRouter, Claude, Codex. This order is `PREFER_PICK_ORDER` in
-  `bridge/local-cloud-ai.mjs`, and it is not the display order: since 2026-12-06 the phone lists Gemini last in
-  each row (Google's engines at the bottom), and the pick stayed as in beta 1.0.200.
+- **Prefer local** picks the first available local option in each row. If Ollama vision is unavailable,
+  it tries Claude, Codex, OpenRouter, then Gemini for pictures.
+- **Prefer cloud** tries those same cloud engines in order for pictures. For voice it tries OpenRouter,
+  then Gemini. For PDFs it tries Claude, then Codex. If a row has no available cloud engine,
+  it picks the first available local option.
 - Changing any row afterwards turns Prefer into **Mixed**.
 
 ## Rows
@@ -49,7 +49,11 @@ Same choices as **Settings → Reader → PDF conversion** and the glasses Reade
 write the same bridge setting (`local`, `text`, `ask`, `claude`, `codex`). See
 [Reader PDF conversion](reader.md#pdf-conversion-setting).
 
-### Picture reading (AI Labels and picture questions)
+While conversion runs, the glasses and phone show Marker or the text layer as local, or the
+configured Reader model as cloud. Marker gets a GPU label when the bridge can confirm the
+device selected by its runtime.
+
+### Picture reading (AI Readout)
 
 | Choice | Where it runs | What leaves the PC | Cost |
 |---|---|---|---|
@@ -68,9 +72,10 @@ Cloud rows reuse the engine's model from **Settings → AI Chat** (the new-chat 
 second model picker here: if that model cannot take audio or images per the catalog, the row shows as
 unavailable with why.
 
-Positioned **AI Labels** overlays still need local Ollama. With a cloud choice, picture **Read**
-uses the cloud engine; Labels falls back to the original picture when there are no local
-coordinates.
+**AI Readout** names the Ollama vision model or the cloud model used for that read, along with
+where it runs. Its cached readouts are specific to the engine and model. When Claude or Codex
+selects its own model, the label says **default model**. The separate **AI Labels** view draws
+positioned overlays and is available with Ollama vision.
 
 ### AI Chat
 

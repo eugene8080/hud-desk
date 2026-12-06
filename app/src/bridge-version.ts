@@ -1,5 +1,5 @@
 // Keep in sync with bridge/version.mjs, even in app-only releases.
-export const LATEST_BRIDGE_VERSION = '1.0.201';
+export const LATEST_BRIDGE_VERSION = '1.0.202';
 
 export function compareBridgeVersions(left: string, right: string): number {
   const a = left.split('.').map(Number);

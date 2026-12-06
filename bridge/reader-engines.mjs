@@ -8,7 +8,7 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { connect, isIP } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 import { cli } from './local-agents.mjs';
 import { aiRouteFile } from './platform.mjs';
 import { runInWorker } from './reader-worker.mjs';
@@ -304,6 +304,10 @@ export function createCloudRoute(settings, { claudeSettingsFile = defaultClaudeS
 export function createEngines(settings, { commands = {}, agentCli = cli, timeouts = {}, claudeSettingsFile = defaultClaudeSettings(),
   reachable = proxy => proxyReachable(proxy), routeFile, log = () => {} } = {}) {
   const limits = { marker: MARKER_TIMEOUT_MS, agent: AGENT_TIMEOUT_MS, ...timeouts };
+  const modelFor = engine => {
+    const model = engine === 'claude' ? settings.claudeModel : settings.codexModel;
+    return model && model !== 'auto' ? model : null;
+  };
   // The route is read again at most every 30 s, so a change in Claude Code's settings needs no restart.
   const cloud = createCloudRoute(settings, { claudeSettingsFile, reachable, routeFile });
   // The environment for one cloud run, after the checks; throws EngineError when it must not run.
@@ -341,9 +345,24 @@ export function createEngines(settings, { commands = {}, agentCli = cli, timeout
       .then(() => true, () => false).then(ok => { markerState = ok; return ok; });
   }
 
-  async function marker(bytes) {
+  let markerGpu;
+  function probeMarkerGpu(file) {
+    // In a standard venv the adjacent interpreter loads the same Surya settings as marker_single.
+    // A hardware inventory alone cannot tell which device Surya will select.
+    const bin = dirname(file);
+    const python = join(bin, process.platform === 'win32' ? 'python.exe' : 'python');
+    if (commands.marker || !/^marker_single(?:\.exe)?$/i.test(basename(file)) ||
+        !existsSync(join(dirname(bin), 'pyvenv.cfg')) || !existsSync(python)) return Promise.resolve(false);
+    const code = 'from surya.settings import settings; print(settings.TORCH_DEVICE_MODEL)';
+    return markerGpu ??= runProcess({ file: python, args: ['-I', '-c', code] },
+      { cwd: tmpdir(), timeoutMs: 20_000, name: 'Marker device', keepStdout: true })
+      .then(value => /^(?:cuda(?::\d+)?|mps)$/m.test(value.trim()), () => false);
+  }
+
+  async function marker(bytes, { onGpu } = {}) {
     const run = markerCommand();
     if (!run || !await probeMarker()) throw new EngineError('Marker is not available');
+    if (onGpu) void probeMarkerGpu(run.file).then(gpu => { if (gpu) onGpu(); });
     return withTempFolder(async root => {
       const input = join(root, 'document.pdf');
       const output = join(root, 'out');
@@ -360,7 +379,7 @@ export function createEngines(settings, { commands = {}, agentCli = cli, timeout
     });
   }
 
-  async function claude(bytes) {
+  async function claude(bytes, { model = modelFor('claude') } = {}) {
     const run = agentCommands().claude;
     if (!run) throw new EngineError('Claude Code is not available');
     const env = await cloudEnv('claude');
@@ -368,7 +387,7 @@ export function createEngines(settings, { commands = {}, agentCli = cli, timeout
       const work = join(root, 'work');
       await mkdir(work);
       await writeFile(join(work, 'document.pdf'), bytes);
-      const answer = await runProcess({ file: run.file, args: [...run.prefix, ...claudeArgs({ model: settings.claudeModel })] },
+      const answer = await runProcess({ file: run.file, args: [...run.prefix, ...claudeArgs({ model })] },
         { cwd: work, input: claudePrompt(), timeoutMs: limits.agent, keepStdout: true, name: 'Claude', env });
       const text = cleanAnswer(answer);
       if (!text) throw new EngineError('Claude gave no text');
@@ -379,7 +398,7 @@ export function createEngines(settings, { commands = {}, agentCli = cli, timeout
   // Codex reads pictures, not PDFs: each run gets up to CODEX_PAGES_PER_RUN pages drawn by pdf.js.
   // Without a page renderer it gets the PDF alone and its read-only shell (useful only when the PDF
   // has a text layer and the PC has a PDF tool Codex can run).
-  async function codex(bytes) {
+  async function codex(bytes, { model = modelFor('codex') } = {}) {
     const run = agentCommands().codex;
     if (!run) throw new EngineError('Codex is not available');
     const env = await cloudEnv('codex');
@@ -417,7 +436,7 @@ export function createEngines(settings, { commands = {}, agentCli = cli, timeout
         const left = deadline - Date.now();
         if (left <= 0) throw new EngineError('Codex timed out');
         const outputFile = join(out, `part-${from}.md`);
-        await runProcess({ file: run.file, args: [...run.prefix, ...codexArgs({ workDir: work, outputFile, images, model: settings.codexModel })] },
+        await runProcess({ file: run.file, args: [...run.prefix, ...codexArgs({ workDir: work, outputFile, images, model })] },
           { cwd: work, input: codexPrompt({ from, to, pages, pictures }), timeoutMs: left, name: 'Codex', env });
         const info = await stat(outputFile).catch(() => null);
         if (!info?.isFile()) throw new EngineError('Codex gave no text');
@@ -449,6 +468,6 @@ export function createEngines(settings, { commands = {}, agentCli = cli, timeout
       if (engine === 'marker') return probeMarker();
       return !!agentCommands()[engine];
     },
-    marker, claude, codex,
+    modelFor, marker, claude, codex,
   };
 }

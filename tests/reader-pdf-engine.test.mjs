@@ -21,12 +21,12 @@ const pdfSettings = ({ ok, pdfEngine, options, cloudProxy }) => ({ ok, pdfEngine
 const pdfWith = words => makePdf([[{ text: words, y: 700 }]]);
 
 // Stub engines; runs() lists the conversions that ran (the Marker probe, '--help', left out), by mode.
-function stubEngines(t, { marker = true, claude = true, codex = true, claudeMode = 'claude' } = {}) {
+function stubEngines(t, { marker = true, claude = true, codex = true, claudeMode = 'claude', claudeModel } = {}) {
   const record = join(tempDir(t), 'runs.jsonl');
   const commands = { ...(marker && { marker: stub('marker', record) }), ...(claude && { claude: stub(claudeMode, record) }),
     ...(codex && { codex: stub('codex', record) }) };
-  const engines = createEngines({ markerPath: null, claude, codex }, { commands, agentCli: () => null, routeFile: null });
-  return { engines, runs: () => records(record).filter(run => run.args[0] !== '--help').map(run => run.mode.replace(/-slow$/, '')) };
+  const engines = createEngines({ markerPath: null, claude, codex, claudeModel }, { commands, agentCli: () => null, routeFile: null });
+  return { engines, commandsRun: () => records(record), runs: () => records(record).filter(run => run.args[0] !== '--help').map(run => run.mode.replace(/-slow$/, '')) };
 }
 
 // A Reader on a temporary library (or `dir`), with a folder when `folder` is given (started).
@@ -227,17 +227,26 @@ test('a bridge stop during a Claude or Codex run: the PDF waits after the restar
   assert.ok(saved.every(record => !('running' in record)), 'no running engine left in the index');
 });
 
-test('while a PDF converts, the list says which engine runs it (convertingWith); not after', async t => {
-  const { engines } = stubEngines(t, { claudeMode: 'claude-slow' });
+test('PDF progress reports the configured model passed to the CLI and clears after conversion', async t => {
+  const { engines, commandsRun } = stubEngines(t, { claudeMode: 'claude-slow', claudeModel: 'claude-opus-5-5' });
   const lib = await library(t, engines);
   const added = await lib.upload('Report.pdf', pdfWith('Report words.'));
   assert.equal((await lib.item(added.id)).convertingWith, 'marker', 'the default order with Marker set up');
   await lib.reader.idle();
   const version = await lib.convert({ id: added.id, engine: 'claude' });
   assert.deepEqual(await lib.item(version.id).then(item => [item.status, item.convertingWith]), ['converting', 'claude']);
+  // The job reads the existing PDF asynchronously. Wait for the bridge to publish the running model.
+  let processing;
+  for (let attempt = 0; attempt < 50 && !processing; attempt++) {
+    processing = (await lib.item(version.id)).processing;
+    if (!processing) await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  assert.deepEqual(processing, { engine: 'claude', model: 'claude-opus-5-5', modelLabel: 'Opus 5.5' });
   await lib.reader.idle();
+  const args = commandsRun().find(run => run.mode === 'claude-slow').args;
+  assert.equal(args[args.indexOf('--model') + 1], processing.model);
   const done = await lib.item(version.id);
-  assert.deepEqual([done.status, done.engine, 'convertingWith' in done], ['ready', 'claude', false]);
+  assert.deepEqual([done.status, done.engine, done.processing, 'convertingWith' in done], ['ready', 'claude', undefined, false]);
 });
 
 test('over HTTP: capabilities list readerPdfEngines; GET and POST /api/reader/settings behind the token; errors as { ok: false, error }', async t => {

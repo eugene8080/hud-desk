@@ -437,8 +437,10 @@ export function createLibrary(core, options = {}) {
     const items = sorted.slice(page * size, (page + 1) * size).map(entry => {
       if (entry.type !== 'file') return entry;
       const doc = documentOf(root.id, rel ? `${rel}/${entry.name}` : entry.name);
-      return doc ? { ...entry, doc: { id: doc.id, status: doc.status, engine: doc.engine ?? null, opened: !!doc.opened,
-        position: doc.position, length: doc.length, ...(Number.isFinite(doc.openedAt) && { openedAt: doc.openedAt }) } } : entry;
+      if (!doc) return entry;
+      const { id, status, engine, opened, position, length, openedAt, processing, convertingWith, upgrading } = core.toItem(doc);
+      return { ...entry, doc: { id, status, engine, opened, position, length, ...(openedAt !== undefined && { openedAt }),
+        ...(processing && { processing }), ...(convertingWith && { convertingWith }), ...(upgrading && { upgrading }) } };
     });
     const parts = rel ? rel.split('/') : [];
     const folders = sorted.filter(entry => entry.type === 'folder').length;
@@ -559,7 +561,7 @@ export function createLibrary(core, options = {}) {
     log(`library id=${record.id} upgrade engine=${engine}`);
     core.schedule(record, core.heavy, async () => {
       try {
-        await core.convert(record, 'ready', async () => core.transcribe(await readBytes(record), engine), `library-${engine}`);
+        await core.convert(record, 'ready', async () => core.transcribe(await readBytes(record), engine, record), `library-${engine}`);
       } finally {
         delete record.upgrading;
         core.save();
@@ -574,7 +576,7 @@ export function createLibrary(core, options = {}) {
     core.save();
     core.schedule(record, core.heavy, async () => {
       try {
-        await core.convert(record, 'converting', async () => core.transcribe(await readBytes(record), engine), `library-${engine}`);
+        await core.convert(record, 'converting', async () => core.transcribe(await readBytes(record), engine, record), `library-${engine}`);
       } finally { delete record.running; }
     });
   }
@@ -615,7 +617,7 @@ export function createLibrary(core, options = {}) {
           // The text layer's page starts and outline come along (Go to page, Contents); its title does not: a library
           // document keeps its file's name.
           await core.convert(record, before, async () => {
-            const { markdown, structure } = await core.textLayer(read.bytes);
+            const { markdown, structure } = await core.textLayer(read.bytes, record);
             return { markdown, structure, engine: 'text' };
           }, 'library');
         } finally { delete record.running; }

@@ -34,7 +34,12 @@ function engines({ marker = false } = {}) {
     available: () => ({ text: true, marker, claude: false, codex: false }),
     ready: async engine => engine === 'text' || (marker && engine === 'marker'),
     probeMarker: async () => marker,
-    marker: async bytes => { runs.push(['marker', bytes.subarray(0, 5).toString('latin1')]); await gate; return '# Marker Heading\n\nMarker body text that is a little longer than the text layer.\n'; },
+    marker: async (bytes, { onGpu } = {}) => {
+      runs.push(['marker', bytes.subarray(0, 5).toString('latin1')]);
+      onGpu?.();
+      await gate;
+      return '# Marker Heading\n\nMarker body text that is a little longer than the text layer.\n';
+    },
   };
 }
 
@@ -260,9 +265,11 @@ test('a PDF opens on its text layer, then Marker replaces the text in the backgr
   const { id: root } = (await lib.add(box)).roots[0];
   const opened = await lib.open(root, 'Handbook.pdf');
   const id = opened.id;
-  await until(async () => (await lib.item(id)).upgrading === 'marker');
+  await until(async () => (await lib.item(id)).processing?.gpu === true);
   const item = await lib.item(id);
   assert.deepEqual([item.status, item.engine], ['ready', 'text'], 'readable on the text layer while Marker runs');
+  assert.equal(item.processing.engine, 'marker');
+  assert.equal((await lib.browse(root)).items[0].doc.processing.gpu, true);
   const layer = await lib.doc(id);
   assert.match(layer.text, /First page words/);
   // The reader is halfway through the text layer's text when Marker finishes.
@@ -274,6 +281,7 @@ test('a PDF opens on its text layer, then Marker replaces the text in the backgr
   assert.match(done.text, /^# Marker Heading/);
   assert.equal(done.position, Math.round(half * done.text.length / layer.text.length));
   assert.equal((await lib.item(id)).upgrading, undefined);
+  assert.equal((await lib.item(id)).processing, undefined);
   // A place saved against the text layer's text after the replacement is moved in proportion too.
   await lib.position({ id, position: layer.text.length, length: layer.text.length });
   assert.equal((await lib.doc(id)).position, done.text.length);

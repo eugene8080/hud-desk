@@ -16,6 +16,46 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-06 UTC beta 1.0.202: worker cloud-label-prefer merged (248c349 and follow-up b576a83, Codex). Coordinator read the
+bridge diff: the picture response carries engine, model and modelLabel resolved before the read; a stale
+expectedEngine/expectedModel from the app returns the new target before any work (comparison only, it selects
+nothing); readouts are cached per engine and model; AI Labels run only on local Ollama (cloud labels returned none
+before); 'auto' passes no --model and shows as the engine's default; Marker GPU is reported only when its venv's
+Surya settings say cuda/mps (one cached probe). Prefer cloud: pictures Claude, Codex, OpenRouter, Gemini; voice
+OpenRouter, Gemini; PDFs Claude first (Eugene's ruling). HELD: the branch's site/index.html, site/privacy.html and
+store/privacy-and-terms.md corrections (voice and pictures can go to a cloud engine since 1.0.200), because a push of
+site/ deploys the public website and needs his approval; kept on local branch hold/site-cloud-privacy (the site test
+needs site/privacy.html and store/privacy-and-terms.md to change together). The app.json microphone permission text
+(cloud transcription possible) is in this beta. Merge conflicts in CLAUDE.md, TODOS.md, docs/worklog.md resolved
+(all entries kept). Checks on merged main: tsc clean; npm test 1229 (1227 pass, 2 skipped, 0 fail); app build ok. Bridge 1.0.202. Also
+recorded: his Bluetooth keypad question and the keypad spec (TODOS.md 'Garmin watch remote'). NOT done: a live
+check of the model labels (his); the hold key (offered, not dispatched); the website publication (his approval).
+
+2026-12-06 UTC worker cloud-label-prefer follow-up (Codex, task task_ae675c5ec4d2).
+Picture status in the glasses viewer and phone preview uses the bridge's model ID, display label and
+local/cloud location. The bridge compares the viewer's last known target before dispatch and keys the
+readout cache by engine and model. Reader list and item state report the active PDF processor and model,
+including a switch from Marker to the text layer and background library upgrades. Reader and picture
+cloud CLIs show the engine's default model when no model is passed. Marker reports GPU if its standard
+virtual environment confirms a CUDA or MPS device, otherwise the status says local. Labels are localized
+in all nine languages. TypeScript and the app build passed. `npm test` ran 1,229 tests (1,226 passed,
+0 failed, 3 skipped: ffmpeg absent from PATH, Windows SIGTERM, optional string-width report).
+Checks used fakes. Live G2 and phone verification wait for release. No version bump, beta upload,
+bridge restart or push in this worktree.
+
+2026-12-06 UTC worker cloud-label-prefer (Codex, task task_c59c62de6b3b).
+The glasses and phone preview name the engine during a slow AI Readout in all nine languages. The usual
+picture responses carry the bridge's current choice. A read with a stale expected engine gets the new
+choice before dispatch, then the app retries. Readouts are cached per picture and engine. AI Labels
+overlays use Ollama vision. With a cloud choice the app skips Labels and the bridge avoids a second cloud
+read. Updated microphone permission copy and user-facing picture, voice and PDF descriptions to reflect
+local and cloud routing. Prefer cloud tries Claude, Codex, OpenRouter, Gemini for pictures and OpenRouter,
+Gemini for voice. Prefer local without Ollama vision uses the same cloud picture order. PDFs still try
+Claude then Codex for Prefer cloud. TypeScript and the app build passed. `npm test` ran 1,229 tests
+(1,226 pass, 0 fail, 3 skipped: ffmpeg absent from PATH, Windows SIGTERM, optional string-width report).
+Checks used fake AI providers. Live glasses and phone preview checks wait for release. No bridge restart,
+version bump, beta upload or push in this worktree.
+
 2026-12-06 UTC after beta 1.0.201: Claude picture reading works live. Bridge log after the 1.0.201 restart: five mail
 pictures `local-cloud task=image choice=claude duration=8910-19665ms`, none failed. Eugene saw 'Reading the picture
 with the local AI…' while Claude read: app/src/main.ts shows the fixed key imageReading for every engine (text

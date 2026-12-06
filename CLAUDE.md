@@ -88,9 +88,16 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-06 UTC from the newest worklog entries:
-- Running 2026-12-06 UTC: worker cloud-label-prefer (Codex): the picture-reading text names the engine (it always
-  said 'local AI'); Prefer cloud picks Claude for pictures (Eugene's ruling). Claude picture reading confirmed live
-  on 1.0.201 (worklog). TODOS.md also has his Garmin watch remote idea.
+- 2026-12-06 UTC worker cloud-label-prefer (Codex, merged, beta 1.0.202) follow-up: picture and PDF progress
+  shows the bridge's exact
+  model and local/cloud location in nine languages. An unnamed CLI model displays as the engine's
+  default. Marker shows GPU when its runtime confirms it (worklog). Bridge 1.0.202. Awaits his G2/phone check.
+  HELD for Eugene's approval (publishing): the branch's site/ and store/privacy-and-terms.md corrections for
+  cloud voice/pictures, kept on local branch hold/site-cloud-privacy (a push of site/ deploys the website).
+- 2026-12-06 UTC worker cloud-label-prefer: AI Readout names the bridge's selected engine in all nine languages.
+  The picture response supplies the engine and the bridge caches readouts per engine. AI Labels is available with
+  Ollama vision. Prefer cloud takes Claude for pictures and PDFs and OpenRouter for voice when available
+  (worklog). Merged with the follow-up, beta 1.0.202.
 - 2026-12-06 UTC worker cloud-pictures-fix (Claude, merged, beta 1.0.201): Local or cloud AI picture reading with
   Claude or Codex never started in 1.0.200 (cli()'s path string reached the dispatch, which spawns { file, prefix });
   fixed with one builder, localCloudAgents in bridge/local-cloud-dispatch.mjs, and tests over the real cli(); failed
@@ -219,7 +226,7 @@ Updated 2026-12-06 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
-  1.0.201. When Even Hub
+  1.0.202. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

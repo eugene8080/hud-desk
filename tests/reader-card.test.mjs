@@ -831,10 +831,15 @@ test('Settings: the PDF conversion card says how Claude and Codex connect: throu
 test('a waiting PDF on the phone: Waiting for a choice and one button per engine saying local or cloud; a tap converts at once', async () => {
   const items = [doc({ id: 'doc-wait', title: 'Ferry timetable', status: 'waiting', engine: null, length: 0, source: 'chat' }),
     doc({ id: 'doc-claude', title: 'Harbour report', engine: 'claude' }),
-    doc({ id: 'doc-going', title: 'Pier notes', status: 'converting', engine: null, convertingWith: 'codex' })];
+    doc({ id: 'doc-going', title: 'Pier notes', status: 'converting', engine: null, convertingWith: 'codex',
+      processing: { engine: 'codex', model: null } })];
   const c = card({ items, extra: {
     readerChoices: item => item.status === 'waiting' ? ['marker', 'text', 'claude'] : item.status === 'converting' ? [] : ['marker', 'text'],
-    convertDocument: async (item, engine) => { c.calls.convert.push([item.id, engine]); },
+    convertDocument: async (item, engine) => {
+      c.calls.convert.push([item.id, engine]);
+      Object.assign(items[0], { status: 'converting', convertingWith: engine,
+        processing: { engine, model: 'claude-opus-5-5', modelLabel: 'Opus 5.5' } });
+    },
   } });
   await settle();
   const meta = title => c.row(title).querySelector('div.muted').textContent;
@@ -848,14 +853,14 @@ test('a waiting PDF on the phone: Waiting for a choice and one button per engine
   assert.ok(c.row('Ferry timetable').parentElement.querySelector('.swipe-reveal svg'));
   // Where each document was converted, and which engine converts one now.
   assert.match(meta('Harbour report'), / · Claude \(cloud\)$/);
-  assert.match(meta('Pier notes'), / · Converting with Codex \(cloud\)…$/);
+  assert.match(meta('Pier notes'), / · Converting with Codex default model · cloud…$/);
   // A converted PDF: the same row; each pill's name is the full action.
   assert.deepEqual(pills('Harbour report'), [['Marker (local)', 'Convert with Marker (local)'], ['Text (local)', 'Convert with text layer (local)']]);
   // The cloud choice of a waiting PDF converts at once: the button says where it goes.
   c.click(c.button(c.row('Ferry timetable'), 'Claude · cloud: Anthropic'));
   await settle();
   assert.deepEqual(c.calls.convert, [['doc-wait', 'claude']]);
-  assert.equal(c.status(), 'Converting with Claude (cloud)…');
+  assert.match(meta('Ferry timetable'), / · Converting with Opus 5\.5 · cloud…$/);
 });
 
 // ---- D Lens parity with the style lab (2026-12-01): the phone page's other cards ----

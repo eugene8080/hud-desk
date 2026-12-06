@@ -1,7 +1,7 @@
 # Orca Glass TODOs
 Updated: 2026-12-06
 
-Current beta: **1.0.201**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
+Current beta: **1.0.202**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
 Approved (on no channel), 1.0.199 In Review; which one goes public waits on Eugene.
 Betas upload automatically after the tests and the build (release policy in CLAUDE.md, since 2026-11-10).
 Closed and superseded items, with the reason each closed: [history](docs/todo-history.md).
@@ -23,9 +23,10 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   2026-12-06: Picture reading = Claude failed on every mail picture in about 10 ms (bridge log); cause: the CLI
   path reached the dispatch as a bare string, so nothing was started (Codex the same). Worker cloud-pictures-fix
   fixed it with tests (worklog 2026-12-06): merged, beta 1.0.201, bridge 1.0.201. Claude confirmed live
-  2026-12-06 (five mail pictures, 9-20 s each). Worker cloud-label-prefer (Codex): the 'Reading the picture
-  with the local AI…' text names the engine; Prefer cloud picks Claude (his ruling). Then: release, his
-  check of the text and of one Codex picture.
+  2026-12-06 (five mail pictures, 9-20 s each). Waits on Eugene: one Codex picture reading.
+  Worker cloud-label-prefer (merged, beta 1.0.202, bridge 1.0.202): tap Prefer cloud and check that the picture
+  row picks Claude when available. Open a picture's AI Readout and check that both the glasses and phone
+  preview name the model and local/cloud location while it reads. Check the same on a converting PDF.
   [Local or cloud AI](docs/local-cloud-ai.md)
 
 - [ ] **Garmin watch remote (idea, Eugene 2026-12-06).** "controlling the G2 with the glasses and the ring is not
@@ -34,6 +35,16 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   phone -> glasses apps) lists his watch as not compatible; the HUD Desk app has no push channel from the
   bridge today (it polls); Even's own G2 features take input only from the glasses and the ring. Waits on
   Eugene: scope (HUD Desk only, or more) and the repo; then a feasibility spike.
+  Bluetooth keypad instead (his question, 2026-12-06; he chooses a device later). HUD Desk already takes any
+  Bluetooth keyboard: Up/Down rows, Left/Right and PgUp/PgDn pages, Enter open, Esc/Backspace back, Space next
+  Reader page, Tab next module (app/src/main.ts key map). The ring and temples send five gestures (SDK
+  OsEventTypeList): swipe up, swipe down, tap, double tap, hold (with release). Hold (talk, long-press menus)
+  has no key yet: a key held down = hold, key up = release is the one HUD Desk change a pad needs (not
+  dispatched; offered). A pad microphone does not help: HUD Desk records the G2 microphone through the Even app.
+  Keypad spec given to him: Bluetooth keyboard mode (not touch emulation, not volume/media keys, which Android
+  keeps), keys remappable and stored on the device, normal key-up events; 5 keys (Up, Down, Enter, Esc, Hold)
+  cover the ring, 7 add Left/Right; a dial (turn = Up/Down, press = Enter) + 3 keys or a 5-way D-pad + Esc +
+  Hold fit best. Limit: keys reach HUD Desk only while the Even app is in front and the phone is awake.
 
 - [ ] **Node 24.15.0 crashes on Windows: update Node on both PCs (2026-12-05).** Cause of the file-level 'test
   failed' with no subtest named (tests/local-agents.test.mjs 2026-11-27, tests/chat-share.test.mjs 2026-12-05, and

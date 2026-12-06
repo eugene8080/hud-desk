@@ -9,17 +9,17 @@
 //   Rename and Remove, and Add folder: the bridge's suggestions (Documents, Desktop, OneDrive, Dropbox, Google Drive)
 //   or a full path, and the name to show. A refusal shows the bridge's reason (the Reader folder's messages).
 // Every value from the PC is textContent.
-import { api, type LibraryEntry, type LibraryRoot, type LibraryRoots, type LibrarySort, type ReaderItem } from './api';
+import { api, type LibraryDoc, type LibraryEntry, type LibraryRoot, type LibraryRoots, type LibrarySort, type ReaderItem } from './api';
 import { t as tr, type Key } from './i18n';
 import { FOLDER_ISSUES } from './reader-folder';
 import { childPath, fileTitle, folderTitle, formatSize, nextSort, parentPath, progressOf, sortRowLabel, suggestionLabel } from './reader-browse';
-import { readerKindLabel, readerTitle } from './reader-module';
+import { pdfProgressText, readerKindLabel, readerTitle } from './reader-module';
 
 export type LibraryDeps = {
   // The bridge has library folders, the Reader is a module and the phone is connected.
   offered(): boolean;
   // A file read on the glasses (rejects with the reason).
-  openFile(root: string, path: string): Promise<void>;
+  openFile(root: string, path: string, progress?: (note: string) => void): Promise<void>;
   // A recent document opened on the glasses.
   openDoc(item: ReaderItem): Promise<void>;
 };
@@ -122,12 +122,16 @@ export function createPhoneLibrary(deps: LibraryDeps, doc: Document = document) 
     void loadPage();
   }
 
-  async function open(run: () => Promise<void>) {
+  let openRequest = 0;
+  async function open(run: (progress: (note: string) => void) => Promise<void>) {
+    const mine = ++openRequest;
+    const where = view;
+    const progress = (note: string) => { if (mine === openRequest && where === view) status.textContent = note; };
     status.textContent = tr('readerOpening');
     try {
-      await run();
-      if (status.textContent === tr('readerOpening')) status.textContent = '';
-    } catch (e) { status.textContent = (e as Error).message || tr('readerNotDone'); }
+      await run(progress);
+      progress('');
+    } catch (e) { progress((e as Error).message || tr('readerNotDone')); }
   }
 
   function row(title: string, meta: string, onTap: () => void, unread = false) {
@@ -145,8 +149,12 @@ export function createPhoneLibrary(deps: LibraryDeps, doc: Document = document) 
     const parts = [readerKindLabel(entry.kind ?? 'text'), formatSize(entry.size ?? NaN)];
     if (entry.online) parts.push(tr('readerBrowseOnline'));
     if (entry.doc?.opened && entry.doc.length > 0) parts.push(`${progressOf(entry.doc)}%`);
+    const state = conversion(entry.doc);
+    if (state) parts.push(state);
     return parts.filter(Boolean).join(' · ');
   };
+  const conversion = (item?: LibraryDoc) => item && (item.status === 'converting' || item.upgrading)
+    ? pdfProgressText(item.convertingWith ?? item.upgrading, item.processing) : '';
 
   function drawBrowser() {
     nav.replaceChildren();
@@ -184,7 +192,7 @@ export function createPhoneLibrary(deps: LibraryDeps, doc: Document = document) 
       if (roots && !roots.roots.length) rows.push(el(doc, 'p', 'note', tr('libraryNone')));
     } else if (view.kind === 'recent') {
       for (const item of recent) {
-        const meta = [readerKindLabel(item.kind), item.length > 0 && `${progressOf(item)}%`].filter(Boolean).join(' · ');
+        const meta = [readerKindLabel(item.kind), item.length > 0 && `${progressOf(item)}%`, conversion(item)].filter(Boolean).join(' · ');
         rows.push(row(readerTitle(item), meta, () => { void open(() => deps.openDoc(item)); }, !item.opened));
       }
       if (!loading && !listError && !recent.length) rows.push(el(doc, 'p', 'note', tr('readerRecentEmpty')));
@@ -194,7 +202,7 @@ export function createPhoneLibrary(deps: LibraryDeps, doc: Document = document) 
         const path = childPath(folder.path, entry.name);
         rows.push(entry.type === 'folder'
           ? row(entry.name, tr('readerBrowseFolder'), () => go({ kind: 'folder', root: folder.root, path }))
-          : row(fileTitle(entry.name), fileMeta(entry), () => { void open(() => deps.openFile(folder.root.id, path)); }, !!entry.doc && !entry.doc.opened));
+          : row(fileTitle(entry.name), fileMeta(entry), () => { void open(progress => deps.openFile(folder.root.id, path, progress)); }, !!entry.doc && !entry.doc.opened));
       }
       if (!loading && !listError && !entries.length) rows.push(el(doc, 'p', 'note', tr('readerBrowseEmpty')));
     }

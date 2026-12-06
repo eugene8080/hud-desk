@@ -8,7 +8,7 @@ This is Eugene's Windows/Android fork of [2ero20ne's Orca Glass](https://github.
 
 ## Availability
 
-As of 2026-12-04 the Even Hub **public build is 1.0.171** (published 2026-12-04; install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.201**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
+As of 2026-12-04 the Even Hub **public build is 1.0.171** (published 2026-12-04; install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.202**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
 
 **Newer builds:** betas come out often and go to Even Hub's Testing group. To join, email quietsignal.apps@gmail.com with the email address of your Even Realities account; the beta then appears in the Even app under Me > Beta tester. Even Hub's "Upload a build" adds versions to an app in your own developer account, so to run your own copy, build it from source under your own package ID.
 
@@ -26,7 +26,7 @@ Run `npm run bridge:update` in the HUD Desk folder when phone Settings shows a b
 - [Plain Claude Code and Codex CLI sessions](docs/local-agents.md) without Orca; through Orca also Cursor, OpenCode, Pi, OpenClaude and Hermes Agent, with model and status. Orca chat sessions are listed read-only (the Orca CLI cannot send to a chat).
 - Filter by Agent and by one or more Orca workspaces; rows show `[workspace/Agent]`. Usage for Codex, Claude and Cursor drawn as bars, with reset times.
 - Book-style reader: whole-page swipes, `/` your turns, `>` replies, one status row with model, activity animation, timer and page.
-- Hold to talk: local Whisper on the PC, review, then click to send. Numbered prompts open as choices.
+- Hold to talk, review the transcript, then click to send. Voice uses local Whisper by default, with cloud options in Settings. Numbered prompts open as choices.
 
 **Email (Gmail, or any IMAP/SMTP account: [setup](docs/email-providers.md))**
 - One mailbox at a time (work or personal), Filter by Label with voice or typed search. Opening a thread marks it read.
@@ -43,7 +43,7 @@ Run `npm run bridge:update` in the HUD Desk folder when phone Settings shows a b
 
 **Pictures**
 - AI Labels: the local AI reads every printed line of a chart, infographic or screenshot and HUD Desk draws it back in place in Scientifica 5x11, so titles, ticks and notes become readable. [How it works](docs/pictures.md)
-- Original Picture tuned for the G2's 16 green levels (flat tones for charts and screenshots, thin edges and dithering for photos), Zoom in sections, and AI Readout: a local Ollama vision model describes the picture as text.
+- Original Picture tuned for the G2's 16 green levels (flat tones for charts and screenshots, thin edges and dithering for photos), Zoom in sections, and AI Readout with the picture-reading engine selected in Settings.
 
 **Keyboard**
 - Gmail-style keys everywhere; VS Code-style `Ctrl+P`, `Ctrl+Shift+P`, `Ctrl+Tab`, `Ctrl+F`, `Ctrl+,`; `?` shows every key on the glasses.
@@ -97,7 +97,7 @@ The simulator omits OS contextual entries. See [store listing notes](store/listi
 
 ## Development
 
-Requirements: Node.js 22+. The development build's Coding module supports Orca or [plain Claude Code and Codex CLI sessions](docs/local-agents.md). Voice needs local Whisper. Email needs a Gmail OAuth client ([docs/email.md](docs/email.md)); Messaging needs Beeper Desktop with its API on ([docs/chat.md](docs/chat.md)); pictures and voice notes need ffmpeg; Translate and AI Readout need Ollama with a vision-capable model. Windows is the primary verified environment; macOS setup is documented separately. The installed beta and earlier Quick Tunnel prototype use different network routes.
+Requirements: Node.js 22+. The development build's Coding module supports Orca or [plain Claude Code and Codex CLI sessions](docs/local-agents.md). Local voice input uses Whisper. Email needs a Gmail OAuth client ([docs/email.md](docs/email.md)). Messaging needs Beeper Desktop with its API on ([docs/chat.md](docs/chat.md)). Pictures and voice notes need ffmpeg. Translation uses Ollama, and local AI Readout and AI Labels need an Ollama vision model. See [Local or cloud AI](docs/local-cloud-ai.md) for voice, picture and PDF engine choices. Windows is the primary verified environment. macOS setup is documented separately. The installed beta and earlier Quick Tunnel prototype use different network routes.
 
 **Windows**
 

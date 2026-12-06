@@ -126,5 +126,6 @@ test('Outline is gone; an older app asking for it gets Original Picture, not an 
   const query = values => key => values[key];
   assert.deepEqual(readView(query({ view: 'outline' })), { view: 'fit', region: 0, negative: undefined });
   assert.deepEqual(readView(query({ view: 'outline', region: '2', negative: 'on' })), { view: 'fit', region: 2, negative: true });
+  assert.equal(readView(query({ view: 'read', expectedEngine: 'claude' })).expectedEngine, 'claude');
   assert.throws(() => readView(query({ view: 'edges' })), /bad request/);
 });

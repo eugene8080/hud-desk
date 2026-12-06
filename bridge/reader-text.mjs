@@ -32,6 +32,13 @@ export function modelName(raw) {
   return modelLabel(name) || '';
 }
 
+// Keep exact IDs and tags for processing status, with a readable name for known Claude versions.
+export function processingModelLabel(model) {
+  if (typeof model !== 'string') return undefined;
+  const version = /^(?:anthropic\/)?(claude-(?:opus|sonnet|haiku)-\d+(?:-\d{1,2})?)(?:-\d{8})?$/i.exec(model);
+  return version ? modelLabel(version[1]).replace(/^([A-Za-z]+)(\d)/, '$1 $2') : model;
+}
+
 // Codex prints 'GPT-6-Astra medium · <cwd> · <title>' in its footer. Read the
 // model from the bottom rows only when no saved transcript supplies it.
 export function terminalModel(lines) {

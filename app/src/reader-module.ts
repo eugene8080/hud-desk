@@ -12,6 +12,7 @@
 import { api, type ReaderCloudProxy, type ReaderConvertEngine, type ReaderDocument, type ReaderEngine, type ReaderEngines, type ReaderItem, type ReaderKind, type ReaderPdfSetting, type ReaderStructure, type ReaderMatch } from './api';
 import type { ReaderNavigation } from './reader-navigate';
 import { t, type Key } from './i18n';
+import type { PdfProcessing, ProcessingModel } from './api';
 import { chatTime, phoneTimeZone } from './chat';
 import type { ReaderContent, ReaderSource } from './mail';
 import type { SessionColumns } from './session-list';
@@ -79,6 +80,22 @@ export const isCloudEngine = (engine: ReaderConvertEngine) => engine === 'claude
 // row on the glasses and on the converting page.
 const ENGINE_LABEL: Record<ReaderConvertEngine, Key> = { marker: 'readerEngineMarker', text: 'readerEngineTextLocal', claude: 'readerEngineClaude', codex: 'readerEngineCodex' };
 export const pdfEngineLabel = (engine: ReaderConvertEngine) => t(ENGINE_LABEL[engine]);
+export function processingModelText(engine: string, target: ProcessingModel, cloud: boolean): string {
+  const model = target.model === null && cloud ? t('processingDefaultModel', engine) : target.modelLabel || target.model || engine;
+  return t(cloud ? 'processingCloud' : 'processingLocal', model);
+}
+
+export function pdfProgressLabel(engine?: ReaderConvertEngine | null, processing?: PdfProcessing): string | undefined {
+  if (!processing) return isConvertEngine(engine) ? pdfEngineLabel(engine) : undefined;
+  if (processing.engine === 'text') return t('processingLocal', t('readerPdfShortText'));
+  if (processing.engine === 'marker') return t(processing.gpu ? 'processingLocalGpu' : 'processingLocal', 'Marker');
+  return processingModelText(processing.engine === 'claude' ? 'Claude' : 'Codex', processing, true);
+}
+
+export function pdfProgressText(engine?: ReaderConvertEngine | null, processing?: PdfProcessing): string {
+  const label = pdfProgressLabel(engine, processing);
+  return label ? t('readerConvertingWith', label) : t('readerConverting');
+}
 // The short names in the Reader list's right column (2026-11-30): product names as they are; the text
 // layer as 'Text' in the interface language.
 export const pdfEngineShort = (engine: ReaderConvertEngine) =>
@@ -411,8 +428,10 @@ export class Reader {
 }
 
 // The page shown while a document converts; with the engine when the bridge says which (2026-11-30).
-export const convertingText = (engine?: ReaderConvertEngine | null) =>
-  engine && isConvertEngine(engine) ? t('readerDocConvertingWith', pdfEngineLabel(engine)) : t('readerDocConverting');
+export const convertingText = (engine?: ReaderConvertEngine | null, processing?: PdfProcessing) => {
+  const label = pdfProgressLabel(engine, processing);
+  return label ? t('readerDocConvertingWith', label) : t('readerDocConverting');
+};
 
 // The 'when' of a debounced save: a page turn waits this long for the next one.
 export const POSITION_SAVE_MS = 1500;
@@ -455,7 +474,7 @@ export class DocReader implements ReaderSource {
     } catch (e) {
       const message = (e as Error).message;
       this.real = false;
-      if (/converting/i.test(message)) return { text: convertingText(this.item.convertingWith) };
+      if (/converting/i.test(message)) return { text: convertingText(this.item.convertingWith, this.item.processing) };
       if (/not found|unknown/i.test(message)) return { text: t('readerDocMissing') };
       throw e;
     }
@@ -478,7 +497,8 @@ export class DocReader implements ReaderSource {
   // replaces this one when the document is opened next.
   statusText = () => this.saveFailed ? t('readerPlaceNotSaved')
     : this.real && this.item.status === 'failed' && this.item.partial ? t('readerPartial')
-      : this.real && this.item.upgrading && isConvertEngine(this.item.upgrading) ? t('readerConvertingWith', pdfEngineLabel(this.item.upgrading))
+      : this.real && this.item.upgrading ? (this.item.processing ? pdfProgressLabel(this.item.upgrading, this.item.processing)!
+        : pdfProgressText(this.item.upgrading))
       : this.real && this.item.kind === 'pdf' && isConvertEngine(this.item.engine) ? pdfEngineLabel(this.item.engine) : ' ';
 
   // After the document is on screen: a document never opened is marked opened (with its place).

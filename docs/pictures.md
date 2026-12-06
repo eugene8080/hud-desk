@@ -1,6 +1,6 @@
 # Pictures on the glasses
 
-Updated: 2026-11-28 (1.0.101)
+Updated: 2026-12-06 UTC
 
 Chat photos, mail pictures and pictures pasted into a Claude or Codex session open full screen on
 the G2. The bridge decodes a picture once with ffmpeg (`bridge/image.mjs`) and draws each view as
@@ -8,8 +8,8 @@ the G2. The bridge decodes a picture once with ffmpeg (`bridge/image.mjs`) and d
 four image tiles with a caption box in the bottom-right corner.
 
 A click cycles the views: Original Picture, Zoom, AI Readout, then AI Labels (Eugene,
-2026-11-28: "it should be original, zoom, ai readout, ai labels"). AI Labels is offered for any
-picture until the AI has read it and found no printed text (charts only before 1.0.101). Outline (1 px edges only) was
+2026-11-28: "it should be original, zoom, ai readout, ai labels"). With Ollama vision selected, AI Labels is
+offered for any picture until the AI has read it and found no printed text (charts only before 1.0.101). Outline (1 px edges only) was
 removed on 2026-11-28 (Eugene: "remove the outline image option completely"); the bridge answers an
 older app's Outline request with Original Picture. Swipe moves through Zoom sections or AI Readout
 pages, then to the next picture; `n` toggles negative; double-click goes back.
@@ -18,13 +18,13 @@ pages, then to the next picture; `n` toggles negative; double-click goes back.
 | --- | --- |
 | Original Picture | The whole picture. Charts and screenshots in four flat tones; photos as thin bright edges over a dot pattern. |
 | Zoom | At least twice the size, in sections. |
-| AI Readout | The local Ollama vision model describes the picture as text (`READ_PROMPT`). |
+| AI Readout | The engine selected under **Settings → Local or cloud AI → Picture reading** describes the picture as text. The loading message names the model and says where it runs. |
 | AI Labels | Any picture with printed text: charts, infographics, screenshots (see below). |
 
-AI Labels and AI Readout need a vision-capable model in Ollama on the bridge PC (`visionModel` in
-`bridge/config.local.json`, else the Chat translation model). The bridge reports `imageRead` and
-`imageLabels` in `/api/capabilities`; the app offers AI Labels only when `imageLabels` is true
-(bridges before AI Labels omit it).
+AI Labels and local AI Readout use a vision-capable model in Ollama on the bridge PC (`visionModel` in
+`bridge/config.local.json`, else the Chat translation model). The bridge reports view support in
+`/api/capabilities` and the selected engine and model in its picture responses. An unset CLI
+model appears as the engine's default model.
 
 ## AI Labels (2026-11-27)
 

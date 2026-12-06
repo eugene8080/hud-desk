@@ -214,6 +214,53 @@ test('imaging: AI Labels is the second turn of the AI Readout conversation, with
   assert.equal(calls.length, 2);
 });
 
+test('imaging: readout reports and caches the selected engine, and cloud picture reading has no AI Labels', async () => {
+  const { calls, transport } = fakeModel([]);
+  const cloudCalls = [];
+  let engine = 'claude';
+  let claudeModel = 'claude-opus-5-5';
+  const models = { codex: null, openrouter: 'fixture/vision', gemini: 'gemini-fixture' };
+  const imaging = createImaging({ model: 'fixture-vision', transport, codec, imageChoice: async () => engine,
+    imageModel: async choice => choice === 'claude' ? claudeModel : models[choice],
+    cloudRead: async (choice, _png, model) => { cloudCalls.push([choice, model]); return `Text from ${choice}`; } });
+  const load = async () => chartBytes('line-reference');
+  const render = (view, expectedEngine, expectedModel) => imaging.render('mail:1', load, { view, expectedEngine, expectedModel });
+
+  assert.equal((await render('fit')).engine, 'claude');
+  await settle(imaging);
+  const opus = await render('read', 'claude', claudeModel);
+  assert.deepEqual([opus.text, opus.model, opus.modelLabel], ['Text from claude', 'claude-opus-5-5', 'Opus 5.5']);
+  assert.equal((await render('labels')).view, 'fit');
+  await settle(imaging);
+  assert.deepEqual(cloudCalls, [['claude', 'claude-opus-5-5']]);
+  assert.equal(calls.length, 0);
+
+  claudeModel = 'claude-sonnet-5';
+  const updated = await render('read', 'claude', 'claude-opus-5-5');
+  assert.deepEqual(updated, { view: 'read', engine: 'claude', model: 'claude-sonnet-5', modelLabel: 'Sonnet 5', engineChanged: true });
+  assert.equal(cloudCalls.length, 1);
+  assert.equal((await render('read', 'claude', claudeModel)).model, claudeModel);
+
+  for (const choice of ['codex', 'openrouter', 'gemini']) {
+    const previous = engine;
+    engine = choice;
+    const before = cloudCalls.length;
+    const change = await render('read', previous);
+    assert.deepEqual([change.view, change.engine, change.model, change.engineChanged], ['read', choice, models[choice], true]);
+    assert.equal(cloudCalls.length, before);
+    const read = await render('read', choice);
+    assert.equal(read.engine, choice);
+    assert.equal(read.text, `Text from ${choice}`);
+  }
+  engine = 'local';
+  const read = await render('read', 'local');
+  assert.equal(read.engine, 'local');
+  assert.equal(read.model, 'fixture-vision');
+  assert.equal(read.text, 'Title: Monthly Widget Orders, 2031');
+  assert.deepEqual(cloudCalls, [['claude', 'claude-opus-5-5'], ['claude', 'claude-sonnet-5'], ...Object.entries(models)]);
+  await settle(imaging);
+});
+
 test('imaging: opening a chart reads it in the background (readout, then labels); AI Readout and AI Labels then need no call', async () => {
   const { calls, transport } = fakeModel([recorded('bar-groups', 'model-point.json')]);
   const imaging = createImaging({ model: 'fixture-vision', transport, codec });
