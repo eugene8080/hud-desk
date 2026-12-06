@@ -4,8 +4,11 @@ import { intlLocale, t, type Key } from './i18n';
 import { originAgentLabel, type SessionColumns } from './session-list';
 import { calendarMark, eventRefusedLine, eventTranscriptLine } from './ai-calendar';
 
-const names = { local: 'Ollama', claude: 'Claude', codex: 'Codex', cursor: 'Cursor', antigravity: 'Antigravity',
-  openrouter: 'OpenRouter', gemini: 'Gemini' };
+// Key order is the order of the engine rows in the glasses picker and the phone's chat engine sheet
+// (aiEngineRows). Same order as bridge/ai-engines.mjs ENGINE_NAMES: Google's two engines last, together
+// (Eugene, 2026-12-06). tests/ai-engine-order.test.mjs keeps the two in step.
+const names = { local: 'Ollama', claude: 'Claude', codex: 'Codex', cursor: 'Cursor', openrouter: 'OpenRouter',
+  antigravity: 'Antigravity', gemini: 'Gemini' };
 export const aiEngineName = (id: AiEngineId) => names[id];
 const aiTime = (stamp: number) => new Intl.DateTimeFormat(intlLocale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(stamp);
 export const aiTitle = (chat: AiSummary) => chat.title.replace(/\s+/g, ' ').trim() || t('aiNew');

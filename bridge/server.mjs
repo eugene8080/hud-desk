@@ -16,7 +16,7 @@ import { allowPrivateHost, before, createMail, readMailConfig } from './mail.mjs
 import { BeeperError, createBeeper, MAX_SHARE_BODY_BYTES, readBeeperConfig } from './beeper.mjs';
 import { createImaging, ImageError, readView } from './image.mjs';
 import { relayIdentity, relayOrigin } from './relay-config.mjs';
-import { cli, createLocalAgents, isLocalAgent, localAgentKey } from './local-agents.mjs';
+import { createLocalAgents, isLocalAgent, localAgentKey } from './local-agents.mjs';
 import { patientConnections } from './network.mjs';
 import { leaveOnStop } from './lifecycle.mjs';
 import { createReader, MAX_BODY_BYTES, ReaderError } from './reader.mjs';
@@ -31,7 +31,7 @@ import { matchesWords, pageOf, readSearch, resultCache, SearchError, snippetOf }
 import { SLASH_AGENTS, slashCommandCache, terminalFolder } from './slash-commands.mjs';
 import { createWidget, readWidgetConfig } from './widget.mjs';
 import { createLocalCloudAi, LocalCloudError } from './local-cloud-ai.mjs';
-import { createLocalCloudDispatch } from './local-cloud-dispatch.mjs';
+import { createLocalCloudDispatch, localCloudAgents } from './local-cloud-dispatch.mjs';
 import { BRIDGE_VERSION } from './version.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -389,6 +389,10 @@ export function createBridge({
     }
     return ai.modelForModality(engine, modality);
   };
+  // One builder for both consumers (2026-12-06): { claude, codex } booleans for the phone rows and
+  // { claudeCommand, codexCommand } as { file, prefix } for spawning. 1.0.200 handed cli()'s bare path string to
+  // the dispatch, so Claude/Codex picture reading never started (bridge/local-cloud-dispatch.mjs localCloudAgents).
+  const cloudAgents = () => localCloudAgents(localAgentsConfig);
   const localCloudDispatch = createLocalCloudDispatch({
     cloudProxy: readerConfig?.cloudProxy,
     credentials: async () => {
@@ -398,11 +402,7 @@ export function createBridge({
       return { gemini: gemini.key || '', openrouter: openrouter.key || '' };
     },
     cloudModel: aiCloudModel,
-    agents: () => {
-      const claude = cli({ agent: 'claude', command: localAgentsConfig?.claude?.command });
-      const codex = cli({ agent: 'codex', command: localAgentsConfig?.codex?.command });
-      return { claude: !!claude, codex: !!codex, claudeCommand: claude, codexCommand: codex };
-    },
+    agents: cloudAgents,
     proxyOptions: { routeFile: localCloudOptions.routeFile },
     log: line => console.log(line),
     ...localCloudOptions.dispatch,
@@ -419,11 +419,7 @@ export function createBridge({
       return { gemini: gemini.key || '', openrouter: openrouter.key || '' };
     },
     cloudModel: aiCloudModel,
-    agents: () => {
-      const claude = cli({ agent: 'claude', command: localAgentsConfig?.claude?.command });
-      const codex = cli({ agent: 'codex', command: localAgentsConfig?.codex?.command });
-      return { claude: !!claude, codex: !!codex };
-    },
+    agents: cloudAgents,
     ollamaVision: async () => {
       // Direct Ollama probe: imaging.readable() also follows the cloud image row.
       const model = local.visionModel ?? local.beeper?.translationModel;

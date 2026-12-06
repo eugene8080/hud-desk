@@ -87,7 +87,14 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 Work log: docs/worklog.md. Before you start, read its top entries. Record new work there (newest first, dated UTC,
 facts) and update this section in the same commit.
 
-Updated 2026-12-05 UTC from the newest worklog entries:
+Updated 2026-12-06 UTC from the newest worklog entries:
+- 2026-12-06 UTC worker cloud-pictures-fix (Claude, NOT merged or released): Local or cloud AI picture reading with
+  Claude or Codex never started in 1.0.200 (cli()'s path string reached the dispatch, which spawns { file, prefix });
+  fixed with one builder, localCloudAgents in bridge/local-cloud-dispatch.mjs, and tests over the real cli(); failed
+  lines log `reason=`. Engine lists put Google's two last: AI Chat local, claude, codex, cursor, openrouter,
+  antigravity, gemini (bridge ENGINE_IDS and app/src/ai-chat.ts); Local or cloud AI rows list Gemini last; Prefer cloud
+  keeps its 1.0.200 pick (PREFER_PICK_ORDER). Bridge changed: the release sets the versions. Eugene's recheck of a
+  Claude and a Codex picture waits on that release (TODOS.md).
 - 2026-12-05 UTC worker ai-local-cloud (Cursor, merged, beta 1.0.200): phone Settings > Local or cloud AI (voice
   to text CPU/GPU/Gemini/OpenRouter, picture reading Ollama/Gemini/OpenRouter/Claude/Codex, PDF conversion = the
   Reader setting, Cantonese local only; Prefer local/cloud/Mixed; GPU line). Cloud rows use AI Chat's model for

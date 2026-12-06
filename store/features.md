@@ -113,8 +113,8 @@ Rule for every agent: each beta release updates this file in the release commit:
   Simplified since 1.0.117).
 - Phone Settings > Local or cloud AI (1.0.200): where voice to text, picture reading (AI Labels and picture
   questions) and PDF conversion run. Voice: Whisper on the PC's CPU (default) or GPU (a larger model, placed on
-  the PC by hand; no in-app download yet), Gemini or OpenRouter; picture reading: Ollama vision (default), Gemini,
-  OpenRouter, Claude or Codex; PDF conversion: the Reader setting; Cantonese voice notes stay local (FunASR).
+  the PC by hand; no in-app download yet), OpenRouter or Gemini; picture reading: Ollama vision (default),
+  OpenRouter, Claude, Codex or Gemini (Gemini last in each row since 2026-12-06); PDF conversion: the Reader setting; Cantonese voice notes stay local (FunASR).
   Cloud rows use the engine's model from AI Chat (OpenRouter only when its catalog lists audio or image input)
   and go through the cloud proxy. Prefer local / Prefer cloud / Mixed, a GPU status line. No silent fallback:
   a failed cloud call shows an error. Bridge version 1.0.200.
@@ -245,9 +245,10 @@ Rule for every agent: each beta release updates this file in the release commit:
 - Press Del on a chat row or in an open chat for the Yes/No confirmation. On the phone's Recent
   chats card, swipe left to delete with the same five-second Undo as Reader. If the chat is open
   on the glasses when deletion succeeds, the glasses go back to the AI Chat list.
-- Engines picked per chat on the glasses, local first: Local (Ollama), Claude, Codex, Cursor and
-  Antigravity (Gemini through a personal Google login), then OpenRouter and Gemini (the user's API key, entered on the phone or in a key file
-  on the PC); models preset on the phone's AI chat card. Since 1.0.136: read-only web search and fetch
+- Engines picked per chat on the glasses, local first: Local (Ollama), Claude, Codex, Cursor, OpenRouter (the
+  user's API key), then Google's two at the bottom: Antigravity (Gemini through a personal Google login) and Gemini
+  (the user's API key); keys entered on the phone or in a key file
+  on the PC; models preset on the phone's AI chat card. Since 1.0.136: read-only web search and fetch
   (Claude WebSearch/WebFetch, Codex live web search, Gemini Google Search, Antigravity Google Search, Cursor web, OpenRouter web
   plugin at extra cost, Local via Ollama's hosted web search with an Ollama API key); no shell, files or
   sending. A new chat uses general instructions; a chat about an item uses its text as the main source.

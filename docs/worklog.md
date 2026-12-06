@@ -16,6 +16,57 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-06 UTC worker cloud-pictures-fix (Claude Opus 5.5, task task_ecb3e844fb72; not merged, no release).
+Task A, bug live since beta 1.0.200: Settings > Local or cloud AI > Picture reading = Claude failed on every mail
+picture; bridge log `claude run via proxy ...` then `local-cloud task=image choice=claude failed duration=10ms`.
+Cause verified in the code: bridge/server.mjs built the dispatch's `claudeCommand`/`codexCommand` from
+bridge/local-agents.mjs cli(), which returns the executable's path STRING or null; bridge/local-cloud-dispatch.mjs
+readImageCloud spawns `command.file` with `command.prefix` (the { file, prefix } shape of bridge/reader-engines.mjs
+command()). command.file was undefined, so runProcess's spawn threw, it rejected 'Claude did not start', and failCloud
+turned that into 'engine failed'. Codex picture reading had the same defect. The 1.0.200 tests passed because their
+fakes already used { file, prefix }. Fix: new exported `localCloudAgents(config, { findCli })` in
+bridge/local-cloud-dispatch.mjs turns cli()'s string into { file, prefix: [] }; server.mjs passes that one builder to
+both createLocalCloudDispatch and createLocalCloudAi (which reads only the booleans). readImageCloud now refuses a
+command without a string `file` ('engine unavailable', log line `command is not { file, prefix }`) instead of
+spawning undefined, and every failed voice/picture log line adds `reason=` with a fixed code only (LocalCloudError,
+AiError via safeAiFailure, or runProcess's EngineError such as 'Claude did not start'; anything else 'error').
+Other readers checked: createLocalCloudAi availability uses only `claude`/`codex` booleans (correct before and
+after); the PDF row reads the Reader settings, whose commands come from reader-engines command() (correct shape).
+Tests (tests/local-cloud-ai.test.mjs, fakes only, nothing spawned): the REAL cli() with an explicit absolute
+command to an empty `claude.exe`/`codex.exe` returns a string and localCloudAgents makes { file, prefix: [] }; the
+dispatch over that builder spawns exactly that file with claudeArgs / codexArgs (picture written first, --image
+picture.png, no --model for 'auto'); the 1.0.200 bare-string shape is refused with nothing spawned; a CLI that does
+not start logs `reason=Claude did not start`.
+Task B (Eugene: "group anti-gravity and Gemini together at the bottom"): bridge/ai-engines.mjs ENGINE_NAMES order is
+now local, claude, codex, cursor, openrouter, antigravity, gemini (ENGINE_IDS = its keys). Dependencies checked:
+engines() probes all ids in parallel (order = phone Settings > AI Chat sections); ai-chat.mjs validates ids with
+includes(); capabilities.ai is used by the app only for whether AI Chat is offered; tests use ENGINE_IDS itself
+(ai-chat test's `ENGINE_IDS.slice(1)` still means 'all but local', its CLI runs stay claude, codex, cursor,
+antigravity). App: app/src/ai-chat.ts `names` (orders aiEngineRows: glasses picker and the phone's chat engine sheet)
+and the AiEngineId union reordered the same way. Positional choices left as they are, on purpose, because they mean
+'top of the list shown': the glasses picker's start row (Local stays first), the phone chat sheet's fallback engine
+when the chat's own is unavailable (rows[0]; differs only when Local, Claude, Codex and Cursor are all unavailable:
+OpenRouter instead of Antigravity), and phone Settings > AI Chat's first-view open section (first engine needing set-up).
+Local or cloud AI: voice choices now local-cpu, local-gpu, openrouter, gemini; picture reading local, openrouter,
+claude, codex, gemini (VOICE_CHOICES/IMAGE_CHOICES and the rows; the demo's voice row too). Stored values unchanged.
+setPrefer picked the first available choice BY POSITION, so the reorder would have changed it; it now searches
+PREFER_PICK_ORDER (1.0.200's order): Prefer cloud still takes Gemini when available, Prefer local without an Ollama
+vision model still falls back to Gemini first. Tests: tests/local-cloud-ai.test.mjs (row order; picks with all
+available, no Gemini key, Gemini only, no keys, Prefer local without vision) and new tests/ai-engine-order.test.mjs
+(ENGINE_IDS, aiEngineRows from two scrambled inputs, the AiEngineId union). Docs: docs/local-cloud-ai.md (table order,
+Prefer cloud's fixed order, reason=, the Claude/Codex CLI source and the 1.0.200 defect), docs/ai-chat.md (picker
+order), docs/reader.md (privacy table order, reason= in logs), README.md and the store/features.md feature list
+(engine order; Local or cloud AI choice order). Not touched in store/: the paste blocks (description, review notes,
+what's new) and store/description.txt: the release writes those.
+Checks: `npx --prefix app tsc -p app --noEmit` clean; `npm test` 1226 tests, 1223 pass, 0 fail, 3 skipped (shell
+HTTPS_PROXY set); `npm --prefix app run build` ok. app/node_modules was missing in this worktree: installed with
+`npm --prefix app ci --offline` (local npm cache only, no network). NOT done: no version bump, BRIDGE_VERSION or
+LATEST_BRIDGE_VERSION change (bridge/ changed: the release sets them), no beta upload, no bridge restart, no push, no
+live Claude/Codex/Gemini/OpenRouter call; Eugene's recheck of Claude and Codex picture reading waits on that release
+(TODOS.md). Open for Eugene, if he wants it: Prefer cloud now picks Gemini although Gemini is shown last (kept as
+1.0.200 by the brief's rule; Gemini is refused for the proxy's Canadian exit per the 2026-12-03 entries); changing the
+pick is one list, PREFER_PICK_ORDER in bridge/local-cloud-ai.mjs.
+
 2026-12-05 UTC beta 1.0.200: worker ai-local-cloud merged (8832cb8, review fixes 5b14f7f, 2d4a0f1 and 0d09565, merge of main 065805f; Cursor).
 Coordinator review of 5b14f7f found one defect: AI Chat's Codex model defaults to 'auto', which AI Chat never passes to
 the CLI, but picture reading passed it as '--model auto'; 2d4a0f1 omits --model for 'auto' (Claude and Codex) with a

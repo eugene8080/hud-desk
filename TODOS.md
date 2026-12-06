@@ -1,5 +1,5 @@
 # Orca Glass TODOs
-Updated: 2026-12-05
+Updated: 2026-12-06
 
 Current beta: **1.0.200**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
 Approved (on no channel), 1.0.199 In Review; which one goes public waits on Eugene.
@@ -20,6 +20,9 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   picture reading and one cloud voice input. Not checked live: any cloud call; the GPU Whisper row (its larger
   model, about 547 MB, is placed by hand: no in-app download, because a bridge download's route around the
   Vancouver tunnel is not ruled on). Replaces item 3 of 'Queued by Eugene (2026-11-30)'.
+  2026-12-06: Picture reading = Claude failed on every mail picture in about 10 ms (bridge log); cause: the CLI
+  path reached the dispatch as a bare string, so nothing was started (Codex the same). Worker cloud-pictures-fix
+  fixed it with tests (worklog 2026-12-06); after that release, his recheck is one Claude and one Codex picture.
   [Local or cloud AI](docs/local-cloud-ai.md)
 
 - [ ] **Node 24.15.0 crashes on Windows: update Node on both PCs (2026-12-05).** Cause of the file-level 'test

@@ -39,7 +39,7 @@ Run `npm run bridge:update` in the HUD Desk folder when phone Settings shows a b
 - Photos open on the glasses.
 
 **[AI Chat](docs/ai-chat.md)**
-- Start a standalone chat or ask about a Reader document, email thread or Messaging conversation. Choose local Ollama, Claude, Codex, Cursor, Antigravity (Gemini on your Google account), OpenRouter or Gemini (Google AI Studio key). Ask by voice or type on the phone. Chat history stays on the bridge PC.
+- Start a standalone chat or ask about a Reader document, email thread or Messaging conversation. Choose local Ollama, Claude, Codex, Cursor, OpenRouter, Antigravity (Gemini on your Google account) or Gemini (Google AI Studio key). Ask by voice or type on the phone. Chat history stays on the bridge PC.
 
 **Pictures**
 - AI Labels: the local AI reads every printed line of a chart, infographic or screenshot and HUD Desk draws it back in place in Scientifica 5x11, so titles, ticks and notes become readable. [How it works](docs/pictures.md)
