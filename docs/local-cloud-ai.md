@@ -49,6 +49,10 @@ Same choices as **Settings → Reader → PDF conversion** and the glasses Reade
 write the same bridge setting (`local`, `text`, `ask`, `claude`, `codex`). See
 [Reader PDF conversion](reader.md#pdf-conversion-setting).
 
+While conversion runs, the glasses and phone show Marker or the text layer as local, or the
+configured Reader model as cloud. Marker gets a GPU label when the bridge can confirm the
+device selected by its runtime.
+
 ### Picture reading (AI Readout)
 
 | Choice | Where it runs | What leaves the PC | Cost |
@@ -68,9 +72,10 @@ Cloud rows reuse the engine's model from **Settings → AI Chat** (the new-chat 
 second model picker here: if that model cannot take audio or images per the catalog, the row shows as
 unavailable with why.
 
-**AI Readout** shows the selected engine while it reads a picture. Its cached readouts are specific
-to each engine. The separate **AI Labels** view draws positioned overlays and is available with
-Ollama vision.
+**AI Readout** names the Ollama vision model or the cloud model used for that read, along with
+where it runs. Its cached readouts are specific to the engine and model. When Claude or Codex
+selects its own model, the label says **default model**. The separate **AI Labels** view draws
+positioned overlays and is available with Ollama vision.
 
 ### AI Chat
 

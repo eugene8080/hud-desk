@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-06 UTC worker cloud-label-prefer follow-up (Codex, task task_ae675c5ec4d2).
+Picture status in the glasses viewer and phone preview uses the bridge's model ID, display label and
+local/cloud location. The bridge compares the viewer's last known target before dispatch and keys the
+readout cache by engine and model. Reader list and item state report the active PDF processor and model,
+including a switch from Marker to the text layer and background library upgrades. Reader and picture
+cloud CLIs show the engine's default model when no model is passed. Marker reports GPU if its standard
+virtual environment confirms a CUDA or MPS device, otherwise the status says local. Labels are localized
+in all nine languages. TypeScript and the app build passed. `npm test` ran 1,229 tests (1,226 passed,
+0 failed, 3 skipped: ffmpeg absent from PATH, Windows SIGTERM, optional string-width report).
+Checks used fakes. Live G2 and phone verification wait for release. No version bump, beta upload,
+bridge restart or push in this worktree.
+
 2026-12-06 UTC worker cloud-label-prefer (Codex, task task_c59c62de6b3b).
 The glasses and phone preview name the engine during a slow AI Readout in all nine languages. The usual
 picture responses carry the bridge's current choice. A read with a stale expected engine gets the new

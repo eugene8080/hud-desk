@@ -178,14 +178,19 @@ export type GlassImage = { width: number; height: number; data: string; mean: nu
 // The viewer asks for a view (fit, labels, zoom, read) and, in zoom, a section; read answers with text.
 // negative: 'on'/'off', or left out for automatic (the bridge decides; 1.0.84).
 export type PictureEngine = Extract<AiEngineId, 'local' | 'claude' | 'codex' | 'gemini' | 'openrouter'>;
+// null means the CLI picks its default. An omitted model is unknown or does not apply.
+export type ProcessingModel = { model?: string | null; modelLabel?: string };
+export type PdfProcessing = ProcessingModel & { engine: ReaderConvertEngine; gpu?: boolean };
+// expectedModel compares the last known ID, with '' for the default or '*' to request the target first.
 export type ImageRequest = { view?: 'fit' | 'labels' | 'zoom' | 'read'; region?: number; negative?: 'on' | 'off';
-  expectedEngine?: PictureEngine };
+  expectedEngine?: PictureEngine; expectedModel?: string };
 // labelCount: printed lines the AI found in the picture, once its AI Labels reading is done (bridges
 // from 2026-11-28; absent before the reading or on older bridges).
 // engineChanged carries the current bridge choice and asks the viewer to retry before any read runs.
-export type ImageAnswer = GlassImage & { text?: string; labelCount?: number; engine?: PictureEngine; engineChanged?: true };
+export type ImageAnswer = GlassImage & ProcessingModel & { text?: string; labelCount?: number; engine?: PictureEngine; engineChanged?: true };
 const viewQuery = (request: ImageRequest) => ({ ...(request.view && { view: request.view }), ...(request.region !== undefined && { region: String(request.region) }),
-  ...(request.negative && { negative: request.negative }), ...(request.expectedEngine && { expectedEngine: request.expectedEngine }) });
+  ...(request.negative && { negative: request.negative }), ...(request.expectedEngine && { expectedEngine: request.expectedEngine }),
+  ...(request.expectedModel !== undefined && { expectedModel: request.expectedModel }) });
 // Optional Chat features the bridge PC can serve; a bridge before 1.0.72 omits this (both offered).
 export type ChatFeatures = { transcribe: boolean; translate: boolean };
 // network: the chat app (WhatsApp, Signal, ...); bridges before 1.0.86 do not send it.
@@ -238,7 +243,7 @@ export type ReaderConvertEngine = 'text' | 'marker' | 'claude' | 'codex';
 // source library (2026-12-05): a file in a library folder, opened from Browse (bridge/reader-library.mjs).
 export type ReaderItem = { id: string; title: string; kind: ReaderKind; source: 'link' | 'text' | 'folder' | 'chat' | 'mail' | 'upload' | 'library'; addedAt: number;
   status: 'ready' | 'converting' | 'failed' | 'waiting'; engine: ReaderEngine | null; opened: boolean; position: number; length: number; error?: string;
-  convertingWith?: ReaderConvertEngine;
+  convertingWith?: ReaderConvertEngine; processing?: PdfProcessing;
   // versions (2026-11-30): documents sharing this one's source, itself included, when more than one (a
   // conversion of a PDF that has text adds a version; Delete takes one; a folder file goes to the Recycle
   // Bin only with the last).
@@ -302,7 +307,7 @@ export type LibraryRoots = { ok?: boolean; roots: LibraryRoot[]; suggestions: Li
 export type LibraryChange = { add: { path: string; label?: string } } | { remove: string } | { rename: { id: string; label: string } };
 // One entry of a folder: a folder, or a supported file (its kind, size, modified time, online: a sync client's online-only
 // file, doc: the document it already is).
-export type LibraryDoc = { id: string; status: ReaderItem['status']; engine: ReaderEngine | null; opened: boolean; position: number; length: number; openedAt?: number };
+export type LibraryDoc = Pick<ReaderItem, 'id' | 'status' | 'engine' | 'opened' | 'position' | 'length' | 'openedAt' | 'processing' | 'convertingWith' | 'upgrading'>;
 export type LibraryEntry = { name: string; type: 'folder' | 'file'; modifiedAt: number; kind?: ReaderKind; size?: number; online?: boolean; doc?: LibraryDoc };
 export type LibrarySort = 'name' | 'modified';
 // path: '' at the root, else names joined with '/'; parent: null at the root. truncated: the folder has more entries

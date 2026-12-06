@@ -180,14 +180,19 @@ export function createLocalCloudDispatch({
     }
   }
 
-  async function readImageCloud(choice, pngBytes) {
+  async function imageModel(choice) {
+    const model = await modelFor(choice, 'image');
+    return (choice === 'claude' || choice === 'codex') && model === 'auto' ? null : model;
+  }
+
+  async function readImageCloud(choice, pngBytes, selectedModel) {
     const started = Date.now();
     try {
       let text = '';
       if (choice === 'gemini') {
         const { proxy } = await cloudEnv('image');
         const apiKey = await key('gemini');
-        const model = await modelFor('gemini', 'image');
+        const model = selectedModel === undefined ? await imageModel(choice) : selectedModel;
         const b64 = Buffer.from(pngBytes).toString('base64');
         const value = await gemini({
           key: apiKey, proxy,
@@ -203,7 +208,7 @@ export function createLocalCloudDispatch({
       } else if (choice === 'openrouter') {
         const { proxy } = await cloudEnv('image');
         const apiKey = await key('openrouter');
-        const model = await modelFor('openrouter', 'image');
+        const model = selectedModel === undefined ? await imageModel(choice) : selectedModel;
         const b64 = Buffer.from(pngBytes).toString('base64');
         const value = await router({
           key: apiKey, proxy,
@@ -225,9 +230,8 @@ export function createLocalCloudDispatch({
           log(`local-cloud task=image choice=${choice} command is not { file, prefix }`);
           throw new LocalCloudError('engine unavailable', 503);
         }
-        const model = await modelFor(choice, 'image');
-        // Same as AI Chat (bridge/ai-engines.mjs): 'auto' means omit --model so the CLI picks.
-        const cliModel = model === 'auto' ? undefined : model;
+        // null is the planned default, so omit --model even if settings changed since planning.
+        const cliModel = selectedModel === undefined ? await imageModel(choice) : selectedModel;
         const { env } = await cloudEnv(choice);
         const folder = await mkdtemp(join(tmpdir(), 'hud-desk-image-'));
         try {
@@ -265,5 +269,5 @@ export function createLocalCloudDispatch({
     }
   }
 
-  return { transcribeCloud, readImageCloud, cloudEnv };
+  return { transcribeCloud, readImageCloud, imageModel, cloudEnv };
 }

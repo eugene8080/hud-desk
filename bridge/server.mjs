@@ -43,13 +43,14 @@ const config = JSON.parse(readFileSync(join(here, 'config.json'), 'utf8'));
 const localFile = join(here, 'config.local.json');
 const local = existsSync(localFile) ? JSON.parse(readFileSync(localFile, 'utf8')) : {};
 // Local or cloud AI (2026-12-05): filled in createBridge; imaging reads the image row through this.
-const localCloudGate = { choice: async () => 'local', read: null };
+const localCloudGate = { choice: async () => 'local', read: null, model: null };
 // Images on the glasses (2026-11-27): ffmpeg from PATH, `ffmpegPath`, or the Chat voice set-up's path.
 // The Read view uses the local Ollama vision model: `visionModel`, else the Chat translation model.
 const imaging = createImaging({ ffmpeg: local.ffmpegPath ?? local.beeper?.ffmpegPath,
   model: local.visionModel ?? local.beeper?.translationModel,
   imageChoice: () => localCloudGate.choice(),
-  cloudRead: (engine, png) => localCloudGate.read ? localCloudGate.read(engine, png)
+  imageModel: engine => localCloudGate.model?.(engine),
+  cloudRead: (engine, png, model) => localCloudGate.read ? localCloudGate.read(engine, png, model)
     : Promise.reject(Object.assign(new Error('engine unavailable'), { code: 'engine unavailable', status: 503 })) });
 Object.assign(config, local);
 
@@ -447,7 +448,8 @@ export function createBridge({
     ...localCloudOptions,
   });
   localCloudGate.choice = () => localCloud.choice('image');
-  localCloudGate.read = (engine, png) => localCloudDispatch.readImageCloud(engine, png);
+  localCloudGate.read = localCloudDispatch.readImageCloud;
+  localCloudGate.model = localCloudDispatch.imageModel;
   Object.assign(routes, localCloud.routes);
   routes['POST /api/transcribe'] = async (q, pcm) => {
     if (!pcm.length) return { text: '' };

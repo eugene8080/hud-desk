@@ -152,15 +152,18 @@ test('cloud voice failure surfaces; no silent local fallback', async () => {
 
 test('cloud image dispatch uses AI Chat model, not a hard-coded ID', async () => {
   const seen = [];
+  let configured = chatModel.openrouter;
   const dispatch = createLocalCloudDispatch({
     cloudProxy: false,
     credentials: async () => ({ openrouter: 'k' }),
-    cloudModel: allowCloud,
+    cloudModel: async () => ({ model: configured, supports: true }),
     gemini: async () => { throw new Error('no'); },
     router: async ({ body }) => { seen.push(body.model); return 'chart title\nseries A 12'; },
     proxyOptions: { routeFile: null },
   });
-  const text = await dispatch.readImageCloud('openrouter', Buffer.from('fake-png'));
+  const selected = await dispatch.imageModel('openrouter');
+  configured = 'fixture/next-model';
+  const text = await dispatch.readImageCloud('openrouter', Buffer.from('fake-png'), selected);
   assert.equal(text, 'chart title\nseries A 12');
   assert.deepEqual(seen, [chatModel.openrouter]);
 });

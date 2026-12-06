@@ -19,6 +19,7 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { executable } from './platform.mjs';
 import { LABELS_CALL, labelsView, modelTexts } from './chart-labels.mjs';
+import { processingModelLabel } from './reader-text.mjs';
 import { ollamaJson, ollamaRequest } from './ollama.mjs';
 
 export const IMAGE_WIDTH = 576, IMAGE_HEIGHT = 288;
@@ -326,9 +327,8 @@ export function modelQueue() {
 // starts its AI Readout and then its AI Labels reading in the background. `labelsCall` replaces
 // LABELS_CALL (tests and measurements).
 export function createImaging({ ffmpeg, model, transport = fetch, codec, prefetch = true, labelsCall = LABELS_CALL,
-  // Local or cloud AI (2026-12-05): imageChoice() -> 'local' | cloud engine id; cloudRead(engine, png)
-  // returns plain text. A cloud failure must surface; there is no silent local fallback.
-  imageChoice = () => 'local', cloudRead = null } = {}) {
+  // Resolve a cloud model before reading and pass that exact ID (null for the CLI default) to dispatch.
+  imageChoice = () => 'local', imageModel, cloudRead = null } = {}) {
   const LABELS = labelsCall;
   const path = () => codec ? 'codec' : executable('ffmpeg') || (ffmpeg && existsSync(ffmpeg) ? ffmpeg : undefined);
   const decodeWith = (tool, bytes) => codec ? Promise.resolve(codec.decode(bytes)) : decode(tool, bytes);
@@ -362,6 +362,16 @@ export function createImaging({ ffmpeg, model, transport = fetch, codec, prefetc
     return value;
   }
   const selectedEngine = async () => (await imageChoice()) || 'local';
+  const localTarget = { engine: 'local', model, modelLabel: processingModelLabel(model) };
+  const cloudTargets = new Map();
+  async function resolveTarget(engine) {
+    if (engine === 'local') return localTarget;
+    if (!imageModel) return { engine };
+    const model = await imageModel(engine);
+    const target = { engine, model, modelLabel: processingModelLabel(model) };
+    cloudTargets.set(engine, target);
+    return target;
+  }
   async function readable(engine) {
     const choice = engine ?? await selectedEngine().catch(() => 'local');
     if (choice !== 'local') return Boolean(cloudRead);
@@ -383,11 +393,11 @@ export function createImaging({ ffmpeg, model, transport = fetch, codec, prefetc
     AbortSignal.any([signal, AbortSignal.timeout(180_000)]));
     return res.ok ? String((await res.json()).message?.content ?? '').trim() : '';
   }
-  async function cloudText(choice, entry) {
+  async function cloudText({ engine, model }, entry) {
     if (!cloudRead) throw new ImageError('read-unavailable', 503);
     const png = Buffer.from(await entry.image, 'base64');
     try {
-      const text = String(await cloudRead(choice, png) || '').trim();
+      const text = String(await cloudRead(engine, png, model) || '').trim();
       if (!text) throw new ImageError('read-failed', 502);
       return text.slice(0, 4000);
     } catch (error) {
@@ -429,12 +439,12 @@ export function createImaging({ ffmpeg, model, transport = fetch, codec, prefetc
     return job.promise;
   }
   // AI Readout: the picture's text for the glasses.
-  function readout(picture, engine, background = false) {
+  function readout(picture, target, background = false) {
     const entry = readingOf(picture);
     // Cache and promote work for the selected engine only. A setting change must not reuse another
     // engine's pending or completed answer for the same picture.
-    return joined(entry, `readout:${engine}`, async signal => {
-      if (engine !== 'local') return cloudText(engine, entry);
+    return joined(entry, JSON.stringify([target.engine, target.model]), async signal => {
+      if (target.engine !== 'local') return cloudText(target, entry);
       const image = await entry.image;
       const text = await chat([{ role: 'user', content: READ_PROMPT, images: [image] }], signal);
       if (!text) throw new ImageError('read-failed', 502);
@@ -472,16 +482,16 @@ export function createImaging({ ffmpeg, model, transport = fetch, codec, prefetc
   }
   // In a conversation, the labels call needs the readout first (a quick call).
   async function labelTexts(picture, background = false) {
-    return chartTexts(picture, background, LABELS.conversation ? await readout(picture, 'local', background) : undefined);
+    return chartTexts(picture, background, LABELS.conversation ? await readout(picture, localTarget, background) : undefined);
   }
   // Prefetch for a picture just opened: its readout, then its labels, in the background. Errors and
   // stops are quiet: the foreground request asks again.
   let prefetching = 0; // prefetches under way, from the model check to the last answer
-  async function prefetchFor(picture, engine) {
+  async function prefetchFor(picture, engine, target) {
     prefetching++;
     try {
       if (!await readable(engine)) return;
-      await readout(picture, engine, true);
+      await readout(picture, target ?? await resolveTarget(engine), true);
       if (engine === 'local' && await selectedEngine() === 'local') await labelTexts(picture, true);
     } catch { /* Stopped (picture left) or failed: asked again when the view is opened. */ }
     finally { prefetching--; }
@@ -495,13 +505,21 @@ export function createImaging({ ffmpeg, model, transport = fetch, codec, prefetc
     // Whether a model call is running or waiting (measurements, tests).
     busy: () => prefetching > 0 || !queue.idle,
     // key: a stable id for the source (chat message, mail part) or null (not cached).
-    async render(key, load, { view: asked = 'fit', region = 0, negative, expectedEngine } = {}) {
+    async render(key, load, { view: asked = 'fit', region = 0, negative, expectedEngine, expectedModel } = {}) {
       const view = RETIRED_VIEWS[asked] ?? asked;
       if (!VIEWS.has(view) || !Number.isSafeInteger(region) || region < 0 || region > 99) throw new ImageError('bad request', 400);
       const engine = await selectedEngine();
-      // The app names the engine from the preceding picture response. If the setting changed, hand
-      // back its new value before starting a read. The bridge alone chooses which engine can run.
-      if (view === 'read' && expectedEngine !== undefined && expectedEngine !== engine) return { view, engine, engineChanged: true };
+      let target = engine === 'local' ? localTarget : cloudTargets.get(engine) ?? { engine };
+      if (view === 'read') {
+        if (!await readable(engine)) throw new ImageError('read-unavailable', 503);
+        // Decoding and inference start only after the app has the target for this read. The request's
+        // expected values are comparisons only. Neither one can select an engine or a model.
+        target = await resolveTarget(engine).catch(() => { throw new ImageError('read-unavailable', 503); });
+        if ((expectedEngine !== undefined && expectedEngine !== engine) ||
+            (expectedModel !== undefined && expectedModel !== (target.model ?? ''))) {
+          return { view, ...target, engineChanged: true };
+        }
+      }
       const picture = await source(key, load);
       // Any request for this picture means the others were left.
       queue.cancel(picture.hash);
@@ -510,16 +528,15 @@ export function createImaging({ ffmpeg, model, transport = fetch, codec, prefetc
       // charts were (pictureStyle 'graphic'), and only charts had AI Labels: an infographic on a smooth
       // grey gradient (a newsletter in Eugene's mail: 65 % of pixels in the three main greys, the cut is
       // 70 %) counted as a photo and got none. Whether a picture has text is now the model's reading.
-      const ahead = () => { if (prefetch && model) void prefetchFor(picture, engine); };
+      const ahead = () => { if (prefetch && model) void prefetchFor(picture, engine, view === 'read' ? target : undefined); };
       // Lines found, once the labels reading is done (undefined before): the app drops AI Labels at 0.
       const counted = answer => {
         const count = engine === 'local' ? readings.get(picture.hash)?.labelCount : undefined;
-        return { ...answer, engine, ...(count === undefined ? {} : { labelCount: count }) };
+        return { ...answer, ...target, ...(count === undefined ? {} : { labelCount: count }) };
       };
       const failed = error => { throw error instanceof ImageError ? error : new ImageError('read-failed', 502); };
       if (view === 'read') {
-        if (!await readable(engine)) throw new ImageError('read-unavailable', 503);
-        const text = await readout(picture, engine).catch(failed);
+        const text = await readout(picture, target).catch(failed);
         ahead();
         return counted({ text, view: 'read' });
       }
@@ -546,9 +563,11 @@ export function readView(get) {
   const region = Number(get('region') ?? 0);
   const negative = get('negative');
   const expectedEngine = get('expectedEngine') ?? undefined;
+  const expectedModel = get('expectedModel') ?? undefined;
   if (!VIEWS.has(view) || !Number.isSafeInteger(region) || region < 0 || region > 99 ||
       (expectedEngine !== undefined && (typeof expectedEngine !== 'string' || expectedEngine.length > 32)) ||
+      (expectedModel !== undefined && (typeof expectedModel !== 'string' || expectedModel.length > 512)) ||
       ![undefined, null, 'auto', 'on', 'off', true, false].includes(negative)) throw new ImageError('bad request', 400);
   return { view, region, negative: negative === 'on' || negative === true ? true : negative === 'off' || negative === false ? false : undefined,
-    ...(expectedEngine !== undefined && { expectedEngine }) };
+    ...(expectedEngine !== undefined && { expectedEngine }), ...(expectedModel !== undefined && { expectedModel }) };
 }

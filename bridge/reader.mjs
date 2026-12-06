@@ -15,6 +15,7 @@ import { decodeHtml, decodeText, hostOf, MAX_HTML_BYTES, teaserOf, TINY_ARTICLE,
 import { runInWorker } from './reader-worker.mjs';
 import { bookmarkLabel, findInDocument, markerPages, moveBookmarks, pdfHeadingStructure, STRUCTURE_VERSION, structureFor, textDigest } from './reader-structure.mjs';
 import { createEngines } from './reader-engines.mjs';
+import { processingModelLabel } from './reader-text.mjs';
 import { createExports, exportFileName } from './reader-export.mjs';
 import { articleChatText, articleTextFile } from '../app/src/chat-article.mjs';
 import { ACCEPTED, availableReaderRoot, defaultReaderFolder, inside, kindOf, MAX_FILE_BYTES, moveToTrash, readerFolderSuggestions, readFolderFile, scanFolder, TrashError } from './reader-folder.mjs';
@@ -189,6 +190,7 @@ const toItem = (r, versions = 1, chromeLater = false) => ({
   id: r.id, title: r.title, kind: r.kind, source: r.source, addedAt: r.addedAt, status: r.status,
   engine: r.engine ?? null, opened: !!r.opened, position: r.position, length: r.length,
   ...(r.status === 'converting' && CONVERT_ENGINES.has(r.running) ? { convertingWith: r.running } : {}),
+  ...((r.status === 'converting' || r.upgrading) && r.processing && { processing: r.processing }),
   ...(versions > 1 ? { versions } : {}),
   ...(r.error ? { error: r.error } : {}),
   ...(isPartial(r) ? { partial: true } : {}),
@@ -333,7 +335,7 @@ export function createReader(input, options = {}) {
     // The converters (2026-12-05, merged with reader-navigate): a PDF's text layer with its page structure, Marker /
     // Claude / Codex with their page markers turned into structure, an EPUB book (bridge/reader-epub.mjs).
     textLayer: textLayerPdf,
-    transcribe: (bytes, engine) => transcribedPdf(bytes, engine),
+    transcribe: transcribedPdf,
     convertEpub: bytes => convertEpub(bytes),
     fail: (code, status, extra) => Object.assign(new ReaderError(code, status), extra ?? {}),
     validate: options.library?.validate ?? (path => validateReaderFolder(path, { repo: ROOT, library: true })),
@@ -539,6 +541,7 @@ export function createReader(input, options = {}) {
       for (const record of records) {
         const running = record.running;
         delete record.running;
+        delete record.processing;
         // A library document's background engine and download notice belong to the stopped process.
         if (record.upgrading !== undefined || record.downloading !== undefined) {
           delete record.upgrading;
@@ -690,24 +693,29 @@ export function createReader(input, options = {}) {
       }
       log(`${label} id=${record.id} kind=${record.kind} failed (${record.error}) ${now() - started}ms`);
     } finally {
-      if (!deferred) delete record.prior;
+      if (!deferred) {
+        delete record.prior;
+        delete record.processing;
+      }
       record.updatedAt = now();
       save();
     }
   }
 
   // The default for a PDF: Marker when it is set up and runs, else the PDF's own text layer.
-  async function defaultPdf(bytes) {
+  async function defaultPdf(bytes, record) {
     if (await engines.ready('marker')) {
-      try { return await transcribedPdf(bytes, 'marker'); }
+      try { return await transcribedPdf(bytes, 'marker', record); }
       catch (error) { log(`marker failed (${reasonOf(error)}), using the text layer`); }
     }
-    const result = await textLayerPdf(bytes);
+    const result = await textLayerPdf(bytes, record);
     return { ...result, engine: 'text', pdfTitle: result.title };
   }
 
-  async function transcribedPdf(bytes, engine) {
-    const output = await engines[engine](bytes);
+  async function transcribedPdf(bytes, engine, record) {
+    const model = CLOUD.has(engine) ? engines.modelFor?.(engine) ?? null : undefined;
+    const processing = record.processing = { engine, model, modelLabel: processingModelLabel(model) };
+    const output = await engines[engine](bytes, { model, onGpu: () => { processing.gpu = true; } });
     const { markdown, pages } = markerPages(output);
     const result = pages.length ? reportPdfContents(await runInWorker('pdfStructure', {
       bytes, starts: pages, markdown, engine,
@@ -718,7 +726,8 @@ export function createReader(input, options = {}) {
 
   const convertEpub = bytes => runInWorker('epub', { bytes }, { memoryMb: 512 });
 
-  async function textLayerPdf(bytes) {
+  async function textLayerPdf(bytes, record) {
+    record.processing = { engine: 'text' };
     return reportPdfContents(await runInWorker('pdfText', { bytes }, { timeoutMs: 5 * 60_000 }));
   }
 
@@ -1126,12 +1135,12 @@ export function createReader(input, options = {}) {
         await convert(record, before, async () => {
           const data = bytes ?? await pdfBytes(record);
           if (engine === null) {
-            const result = await defaultPdf(data);
+            const result = await defaultPdf(data, record);
             const title = record.source === 'link' ? result.pdfTitle || urlTitle(record.url) : null;
             return { ...result, title };
           }
-          if (engine === 'text') return { ...await textLayerPdf(data), engine };
-          return transcribedPdf(data, engine);
+          if (engine === 'text') return { ...await textLayerPdf(data, record), engine };
+          return transcribedPdf(data, engine, record);
         }, engine ? `convert-${engine}` : 'pdf');
       } finally {
         delete record.running;

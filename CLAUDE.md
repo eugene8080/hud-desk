@@ -88,6 +88,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-06 UTC from the newest worklog entries:
+- 2026-12-06 UTC worker cloud-label-prefer follow-up: picture and PDF progress shows the bridge's exact
+  model and local/cloud location in nine languages. An unnamed CLI model displays as the engine's
+  default. Marker shows GPU when its runtime confirms it (worklog). Awaiting release and device checks.
 - 2026-12-06 UTC worker cloud-label-prefer: AI Readout names the bridge's selected engine in all nine languages.
   The picture response supplies the engine and the bridge caches readouts per engine. AI Labels is available with
   Ollama vision. Prefer cloud takes Claude for pictures and PDFs and OpenRouter for voice when available

@@ -662,6 +662,8 @@ test('pixel-drawn strings in every language draw from the pixel fonts, without t
     ...readerKeys.map(key => [key, f => f, d[key]]),
     ...['Claude', 'Codex', 'Gemini', 'OpenRouter'].map(engine =>
       ['imageReadingEngine', f => f, i18n.t('imageReadingEngine', engine)]),
+    ...[{ model: 'qwen3.8-vision:8b' }, { model: 'claude-opus-5-5', modelLabel: 'Opus 5.5' }, { model: null }].map((target, i) =>
+      ['imageReadingModel', f => f, i18n.t('imageReadingModel', reader.processingModelText(i === 0 ? 'Ollama' : 'Claude', target, i !== 0))]),
     ['pageCounter', f => f, i18n.t('pageCounter', 12, 34)],
     ['font sample', f => f, fine.fontSample()],
     ['keysAll', f => fine.keysPageFont(d.keysAll.split('\n').length, f), d.keysAll.replace(/^# /gm, '')],
@@ -1049,8 +1051,11 @@ test('a PDF\'s engine label fits the status row beside the page counter, native 
   for (const lang of LANGS) inLang(lang, () => {
     const page = t('pageCounter', 123, 456);
     const room = 280 + 280 - 6 - w(page) - w(' ') - 16;
-    for (const engine of reader.CONVERT_ENGINES) {
-      const label = reader.pdfEngineLabel(engine);
+    const labels = reader.CONVERT_ENGINES.map(engine => reader.pdfEngineLabel(engine));
+    labels.push(...[{ engine: 'marker', gpu: true }, { engine: 'text' },
+      { engine: 'claude', model: 'claude-opus-5-5', modelLabel: 'Opus 5.5' }, { engine: 'codex', model: null }]
+      .map(target => reader.pdfProgressLabel(target.engine, target)));
+    for (const label of labels) {
       if (!within('status engine label', lang, label, w(label), room)) problems.push(`${lang}: '${label}' is ${w(label)} of ${room} px`);
       if (w(t('readerPlaceNotSaved')) > room) problems.push(`${lang}: place not saved`);
       // A paywalled link's kept start (2026-12-04), in the same place.

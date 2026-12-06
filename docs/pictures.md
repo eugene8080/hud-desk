@@ -18,12 +18,13 @@ pages, then to the next picture; `n` toggles negative; double-click goes back.
 | --- | --- |
 | Original Picture | The whole picture. Charts and screenshots in four flat tones; photos as thin bright edges over a dot pattern. |
 | Zoom | At least twice the size, in sections. |
-| AI Readout | The engine selected under **Settings → Local or cloud AI → Picture reading** describes the picture as text. The loading message names that engine. |
+| AI Readout | The engine selected under **Settings → Local or cloud AI → Picture reading** describes the picture as text. The loading message names the model and says where it runs. |
 | AI Labels | Any picture with printed text: charts, infographics, screenshots (see below). |
 
 AI Labels and local AI Readout use a vision-capable model in Ollama on the bridge PC (`visionModel` in
 `bridge/config.local.json`, else the Chat translation model). The bridge reports view support in
-`/api/capabilities` and the selected engine in its picture responses.
+`/api/capabilities` and the selected engine and model in its picture responses. An unset CLI
+model appears as the engine's default model.
 
 ## AI Labels (2026-11-27)
 

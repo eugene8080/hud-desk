@@ -2374,6 +2374,9 @@ test('Reader Ask each time: a waiting PDF reads Waiting; opening it shows every 
   await h.flush();
   assert.deepEqual(docs.calls.convert, [['doc-wait', 'claude']]);
   assert.match(container(h, 'body').content, /^Converting with Claude \(cloud\)…/);
+  docs.items[0].processing = { engine: 'claude', model: 'claude-opus-5-5', modelLabel: 'Opus 5.5' };
+  await h.debounce();
+  assert.match(container(h, 'body').content, /^Converting with Opus 5\.5 · cloud…/);
   Object.assign(docs.items[0], { status: 'ready', engine: 'claude', length: 60, convertingWith: undefined });
   await h.debounce();
   await h.flush();
@@ -6998,14 +7001,18 @@ test('images: a ready answer paints once; a slow read names the engine selected 
   messages[1].images = [{ part: '2', name: 'chart.png' }];
   let slow = null;
   let engine = 'local';
+  let model = 'qwen3.8-vision:8b';
+  let modelLabel = model;
   const readRequests = [];
   fixture.image = async (account, message, ref, request = {}) => {
     if (request.view === 'read') {
-      readRequests.push(request.expectedEngine);
-      if (request.expectedEngine !== engine) return { view: 'read', engine, engineChanged: true };
-      return slow ?? { text: 'Widget orders', engine };
+      readRequests.push([request.expectedEngine, request.expectedModel]);
+      if (request.expectedEngine !== engine || request.expectedModel !== (model ?? '')) {
+        return { view: 'read', engine, model, modelLabel, engineChanged: true };
+      }
+      return slow ?? { text: 'Widget orders', engine, model, modelLabel };
     }
-    return { ...glassImage(5, 0.1), view: request.view, style: 'graphic', negative: false, regions: 1, region: 0, engine };
+    return { ...glassImage(5, 0.1), view: request.view, style: 'graphic', negative: false, regions: 1, region: 0, engine, model, modelLabel };
   };
   const h = await emailHarness(fixture);
   await h.pickRow(2);
@@ -7030,22 +7037,24 @@ test('images: a ready answer paints once; a slow read names the engine selected 
   await h.tap();
   assert.equal(fineWrites(), before, 'nothing painted before 0.3 s');
   await h.debounce();
-  const note = fineExports.captionTiles(fineExports.renderTextPage(page('Reading the picture with the local AI…'), 'terminus', 15), 'AI Readout', 'terminus', 15);
+  const note = fineExports.captionTiles(fineExports.renderTextPage(page('Reading the picture: qwen3.8-vision:8b · local…'), 'terminus', 15), 'AI Readout', 'terminus', 15);
   assert.equal(JSON.stringify(shownTiles(h)), JSON.stringify(note));
-  answer({ text: 'Widget orders', engine });
+  answer({ text: 'Widget orders', engine, model, modelLabel });
   await h.flush();
   await h.flush();
   assert.equal(JSON.stringify(shownTiles(h)), JSON.stringify(readout));
   await h.tap();
   await h.tap();
   engine = 'claude'; // Settings changed on the bridge after the Zoom response.
+  model = 'claude-opus-5-5';
+  modelLabel = 'Opus 5.5';
   slow = new Promise(resolve => { answer = resolve; });
   await h.tap();
   await h.debounce();
-  const cloudNote = fineExports.captionTiles(fineExports.renderTextPage(page('Reading the picture with Claude…'), 'terminus', 15), 'AI Readout', 'terminus', 15);
-  assert.deepEqual(readRequests, ['local', 'local', 'local', 'claude']);
+  const cloudNote = fineExports.captionTiles(fineExports.renderTextPage(page('Reading the picture: Opus 5.5 · cloud…'), 'terminus', 15), 'AI Readout', 'terminus', 15);
+  assert.deepEqual(readRequests, [['local', 'qwen3.8-vision:8b'], ['local', 'qwen3.8-vision:8b'], ['local', 'qwen3.8-vision:8b'], ['claude', model]]);
   assert.equal(JSON.stringify(shownTiles(h)), JSON.stringify(cloudNote));
-  answer({ text: 'Widget orders', engine });
+  answer({ text: 'Widget orders', engine, model, modelLabel });
   await h.flush();
 });
 
