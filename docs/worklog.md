@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-06 UTC after beta 1.0.201: Claude picture reading works live. Bridge log after the 1.0.201 restart: five mail
+pictures `local-cloud task=image choice=claude duration=8910-19665ms`, none failed. Eugene saw 'Reading the picture
+with the local AI…' while Claude read: app/src/main.ts shows the fixed key imageReading for every engine (text
+only). He then pressed Prefer cloud: settings.json prefer cloud, voice gemini, image gemini (1.0.200 pick order;
+Gemini is refused for this PC). His rulings: "make Claude the default when I click prefer cloud". Worker
+cloud-label-prefer started (Codex, ctx_168ec5bd1587): the label names the engine that reads; Prefer cloud picks
+Claude for pictures (voice: OpenRouter before Gemini, the display order). His idea: a Garmin tactix 8 watch app as a
+remote for HUD Desk and the G2 (TODOS.md 'Garmin watch remote'). NOT done: a Codex picture reading; the watch remote
+(his decision on scope and repo).
+
 2026-12-06 UTC beta 1.0.201: worker cloud-pictures-fix merged (a0bc701, Claude). Coordinator read the bridge and app diff:
 localCloudAgents gives { file, prefix: [] } from the real cli(); readImageCloud refuses any other shape; the new
 `reason=` log field carries fixed codes only (LocalCloudError, safeAiFailure, EngineError codes without

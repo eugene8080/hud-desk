@@ -88,6 +88,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-06 UTC from the newest worklog entries:
+- Running 2026-12-06 UTC: worker cloud-label-prefer (Codex): the picture-reading text names the engine (it always
+  said 'local AI'); Prefer cloud picks Claude for pictures (Eugene's ruling). Claude picture reading confirmed live
+  on 1.0.201 (worklog). TODOS.md also has his Garmin watch remote idea.
 - 2026-12-06 UTC worker cloud-pictures-fix (Claude, merged, beta 1.0.201): Local or cloud AI picture reading with
   Claude or Codex never started in 1.0.200 (cli()'s path string reached the dispatch, which spawns { file, prefix });
   fixed with one builder, localCloudAgents in bridge/local-cloud-dispatch.mjs, and tests over the real cli(); failed

@@ -22,9 +22,18 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   Vancouver tunnel is not ruled on). Replaces item 3 of 'Queued by Eugene (2026-11-30)'.
   2026-12-06: Picture reading = Claude failed on every mail picture in about 10 ms (bridge log); cause: the CLI
   path reached the dispatch as a bare string, so nothing was started (Codex the same). Worker cloud-pictures-fix
-  fixed it with tests (worklog 2026-12-06): merged, beta 1.0.201, bridge 1.0.201. Waits on Eugene: one Claude
-  and one Codex picture reading.
+  fixed it with tests (worklog 2026-12-06): merged, beta 1.0.201, bridge 1.0.201. Claude confirmed live
+  2026-12-06 (five mail pictures, 9-20 s each). Worker cloud-label-prefer (Codex): the 'Reading the picture
+  with the local AI…' text names the engine; Prefer cloud picks Claude (his ruling). Then: release, his
+  check of the text and of one Codex picture.
   [Local or cloud AI](docs/local-cloud-ai.md)
+
+- [ ] **Garmin watch remote (idea, Eugene 2026-12-06).** "controlling the G2 with the glasses and the ring is not
+  very good and the garmin is always on my arm"; his watch: tactix 8 (51 mm, AMOLED). He asks whether it is a
+  separate repo that serves the G2 in general. Facts: the Connect IQ store app 'Controller' (watch buttons ->
+  phone -> glasses apps) lists his watch as not compatible; the HUD Desk app has no push channel from the
+  bridge today (it polls); Even's own G2 features take input only from the glasses and the ring. Waits on
+  Eugene: scope (HUD Desk only, or more) and the repo; then a feasibility spike.
 
 - [ ] **Node 24.15.0 crashes on Windows: update Node on both PCs (2026-12-05).** Cause of the file-level 'test
   failed' with no subtest named (tests/local-agents.test.mjs 2026-11-27, tests/chat-share.test.mjs 2026-12-05, and
