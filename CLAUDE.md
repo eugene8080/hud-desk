@@ -87,7 +87,11 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 Work log: docs/worklog.md. Before you start, read its top entries. Record new work there (newest first, dated UTC,
 facts) and update this section in the same commit.
 
-Updated 2026-12-05 UTC from the newest worklog entries:
+Updated 2026-12-06 UTC from the newest worklog entries:
+- Running 2026-12-06 UTC: worker cloud-pictures-fix (Claude): Claude/Codex picture reading never started in
+  1.0.200 (bridge/server.mjs passes cli()'s path string; the dispatch reads command.file), and Antigravity +
+  Gemini grouped at the bottom of the engine lists (Eugene's request). Google accounts and plans: worklog
+  2026-12-06. TODOS.md.
 - 2026-12-05 UTC worker ai-local-cloud (Cursor, merged, beta 1.0.200): phone Settings > Local or cloud AI (voice
   to text CPU/GPU/Gemini/OpenRouter, picture reading Ollama/Gemini/OpenRouter/Claude/Codex, PDF conversion = the
   Reader setting, Cantonese local only; Prefer local/cloud/Mixed; GPU line). Cloud rows use AI Chat's model for

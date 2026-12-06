@@ -16,6 +16,23 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-06 UTC Eugene's phone check of beta 1.0.200: picture reading 'Cloud: Claude' fails on every mail picture (glasses: 'Image 3 of 3
+is unavailable (read-failed)'). Bridge log: 'claude run via proxy ...' then 'local-cloud task=image choice=claude
+failed duration=7-26ms', so the CLI never starts. Cause (coordinator's reading): bridge/server.mjs gives the
+dispatch `cli()`'s path string as claudeCommand/codexCommand, but bridge/local-cloud-dispatch.mjs reads
+command.file and command.prefix; spawn(undefined) throws. Codex picture reading has the same defect; the 1.0.200
+tests used `{ file, prefix }` fakes. Google engines, facts for his questions: AI Chat 'Gemini' is the Gemini API
+with the AI Studio key in .local/gemini-key.txt (made 2026-11-30, billing added; project likely in his work
+organisation, unconfirmed); Google refuses it with 'User location is not supported for the API use' both direct
+and through the proxy's exit (2026-12-03). 'Antigravity' is the agy CLI signed in with his personal Google account
+(agy cli.log); its free plan lists only Gemini 4 Hydrogen. Antigravity's pages (models, pricing, plans; read
+2026-12-06): Free and Google AI Plus get Hydrogen only; paid Google AI Pro adds Gemini 4 Neon, Gemini 4 Carbon,
+Orchestrator and Claude Sonnet/Opus 5.5 (Claude not on Pro trials), with quotas refreshed every five hours; Workspace
+accounts get only a starter quota (Pro and Ultra need a personal account); the CLI uses the account's plan. Worker
+cloud-pictures-fix started (Claude, ctx_c90a5ec859f7): fix the command shape with a test on the real `cli()`
+value, and his request to group Antigravity and Gemini at the bottom of the engine lists. NOT done: the fix
+(worker); a live cloud picture reading (his next try after the release); any plan change (his decision).
+
 2026-12-05 UTC beta 1.0.200: worker ai-local-cloud merged (8832cb8, review fixes 5b14f7f, 2d4a0f1 and 0d09565, merge of main 065805f; Cursor).
 Coordinator review of 5b14f7f found one defect: AI Chat's Codex model defaults to 'auto', which AI Chat never passes to
 the CLI, but picture reading passed it as '--model auto'; 2d4a0f1 omits --model for 'auto' (Claude and Codex) with a

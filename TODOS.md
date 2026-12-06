@@ -20,6 +20,10 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   picture reading and one cloud voice input. Not checked live: any cloud call; the GPU Whisper row (its larger
   model, about 547 MB, is placed by hand: no in-app download, because a bridge download's route around the
   Vancouver tunnel is not ruled on). Replaces item 3 of 'Queued by Eugene (2026-11-30)'.
+  2026-12-06: his first try, picture reading with Claude, failed in about 10 ms on every picture (the
+  CLI command reaches the dispatch as a bare path; Codex likewise). Worker cloud-pictures-fix (Claude)
+  fixes it and groups Antigravity and Gemini at the bottom of the engine lists (his request). Then:
+  release, restart, his retry.
   [Local or cloud AI](docs/local-cloud-ai.md)
 
 - [ ] **Node 24.15.0 crashes on Windows: update Node on both PCs (2026-12-05).** Cause of the file-level 'test
