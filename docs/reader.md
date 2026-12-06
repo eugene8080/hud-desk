@@ -1080,9 +1080,9 @@ What leaves the PC, and when:
 | Codex conversion | OpenAI, through your Codex login and the cloud proxy: pictures of the pages (and anything its read-only commands read in the temporary folder) | only when you pick Codex for that document, or set *PDF conversion* to Codex (then each PDF added after that) |
 | Marker, text layer, pasted text, folder files | nowhere: they stay on the PC | always |
 | Glasses voice (local Whisper) | nowhere: stays on the PC | default; see [Local or cloud AI](local-cloud-ai.md) |
-| Glasses voice (Gemini / OpenRouter) | Google or the OpenRouter model, through the cloud proxy: the recording | only when **Settings → Local or cloud AI → Voice to text** is a cloud choice |
+| Glasses voice (OpenRouter / Gemini) | the OpenRouter model or Google, through the cloud proxy: the recording | only when **Settings → Local or cloud AI → Voice to text** is a cloud choice |
 | Picture Read (local Ollama) | nowhere: stays on the PC | default |
-| Picture Read (Gemini / OpenRouter / Claude / Codex) | that provider, through the cloud proxy: the picture | only when **Settings → Local or cloud AI → Picture reading** is a cloud choice |
+| Picture Read (OpenRouter / Claude / Codex / Gemini) | that provider, through the cloud proxy: the picture | only when **Settings → Local or cloud AI → Picture reading** is a cloud choice |
 | Cantonese Messaging voice notes | nowhere: FunASR on the PC | always (local only in this release) |
 | Library folders (2026-12-05) | nowhere from HUD Desk: folders are listed and files read on the PC; an online-only file is downloaded by its own sync client (OneDrive, Dropbox, Google Drive) from your account when it is opened | when you open such a file |
 
@@ -1090,7 +1090,8 @@ What leaves the PC, and when:
 Bridge logs carry document ids, kinds, engines, times, HTTP status codes and short reasons; never a
 title, text, bookmark label, Find query, link or file path. One exception (2026-11-30): a page sent from the browser logs its
 host (and its original's host for a snapshot), never the path's query or any text. Library warnings from pdf.js and the CLIs' own output are not logged.
-Local or cloud AI logs `task=`, `choice=`, `duration=` only (no audio, text or pictures).
+Local or cloud AI logs `task=`, `choice=`, `duration=` and, for a failure, `reason=` with a fixed code only (no audio, text,
+pictures or provider text).
 
 ## Limits
 

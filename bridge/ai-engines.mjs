@@ -18,8 +18,14 @@ import { googleQuota, quotaLog, routerQuota } from './ai-quota.mjs';
 import { AGENT_TIMEOUT_MS, codexArgs, createCloudRoute, runProcess } from './reader-engines.mjs';
 import { claudeEfforts, geminiEfforts, geminiThinking, localEfforts, modelGroups, orderedEfforts } from './ai-effort.mjs';
 
-export const ENGINE_NAMES = { local: 'Ollama', claude: 'Claude', codex: 'Codex', cursor: 'Cursor', antigravity: 'Antigravity',
-  openrouter: 'OpenRouter', gemini: 'Gemini' };
+// Key order is the DISPLAY order of the engine lists (phone Settings > AI Chat follows engines()'s order, which
+// follows ENGINE_IDS). Since 2026-12-06 the two Google engines sit together at the bottom (Eugene: "group
+// anti-gravity and Gemini together at the bottom"). Nothing chooses an engine by its position in this list: the
+// bridge validates ids with includes(), engines() probes all of them in parallel, and capabilities.ai is used
+// only for whether AI Chat is offered. app/src/ai-chat.ts `names` repeats this order for the glasses and phone
+// pickers; keep the two in step (tests/ai-engine-order.test.mjs).
+export const ENGINE_NAMES = { local: 'Ollama', claude: 'Claude', codex: 'Codex', cursor: 'Cursor', openrouter: 'OpenRouter',
+  antigravity: 'Antigravity', gemini: 'Gemini' };
 export const ENGINE_IDS = Object.keys(ENGINE_NAMES);
 // calendar (2026-12-02, bridge/calendar.mjs): { text, rules } when the chat's Calendar switch is on. Its rules
 // (how to read it, the one-event proposal block, no web searches with calendar details) follow the web rule.

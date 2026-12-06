@@ -88,10 +88,13 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-06 UTC from the newest worklog entries:
-- Running 2026-12-06 UTC: worker cloud-pictures-fix (Claude): Claude/Codex picture reading never started in
-  1.0.200 (bridge/server.mjs passes cli()'s path string; the dispatch reads command.file), and Antigravity +
-  Gemini grouped at the bottom of the engine lists (Eugene's request). Google accounts and plans: worklog
-  2026-12-06. TODOS.md.
+- 2026-12-06 UTC worker cloud-pictures-fix (Claude, merged, beta 1.0.201): Local or cloud AI picture reading with
+  Claude or Codex never started in 1.0.200 (cli()'s path string reached the dispatch, which spawns { file, prefix });
+  fixed with one builder, localCloudAgents in bridge/local-cloud-dispatch.mjs, and tests over the real cli(); failed
+  lines log `reason=`. Engine lists put Google's two last: AI Chat local, claude, codex, cursor, openrouter,
+  antigravity, gemini (bridge ENGINE_IDS and app/src/ai-chat.ts); Local or cloud AI rows list Gemini last; Prefer cloud
+  keeps its 1.0.200 pick (PREFER_PICK_ORDER). Bridge 1.0.201 (worklog). Eugene's recheck of a Claude and a Codex
+  picture is open (TODOS.md). Google accounts and plans for his questions: worklog 2026-12-06.
 - 2026-12-05 UTC worker ai-local-cloud (Cursor, merged, beta 1.0.200): phone Settings > Local or cloud AI (voice
   to text CPU/GPU/Gemini/OpenRouter, picture reading Ollama/Gemini/OpenRouter/Claude/Codex, PDF conversion = the
   Reader setting, Cantonese local only; Prefer local/cloud/Mixed; GPU line). Cloud rows use AI Chat's model for
@@ -213,7 +216,7 @@ Updated 2026-12-06 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
-  1.0.200. When Even Hub
+  1.0.201. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

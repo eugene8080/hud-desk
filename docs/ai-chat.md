@@ -6,7 +6,7 @@ Updated: 2026-12-05 UTC
 
 Row 0 cycles **Coding → Email → Messaging → Reader → AI Chat**, skipping modules the bridge does not offer. The **Messaging** rename preserves the `chat` module ID, `/api/chat/*` routes, saved network filters, and translation settings.
 
-AI Chat appears when the bridge reports an available engine. **New chat** opens the engine picker, then the selected engine's model list. Local is first and selected when available. Otherwise the picker starts on **Cancel**. Each engine row identifies local use, the cloud plan, or the user's API key. A chat opens empty.
+AI Chat appears when the bridge reports an available engine. **New chat** opens the engine picker, then the selected engine's model list. Local is first and selected when available. Otherwise the picker starts on **Cancel**. The order is Local (Ollama), Claude, Codex, Cursor, OpenRouter, then Google's two together at the bottom, Antigravity and Gemini (2026-12-06); phone Settings → AI Chat and the phone's chat engine sheet use the same order. Each engine row identifies local use, the cloud plan, or the user's API key. A chat opens empty.
 
 **Ask AI…** in a Reader document, Email thread, or Messaging conversation opens the engine picker immediately if the item has no chats. If it has chats, choose **New chat** or continue one of the existing chats, newest first. Chats created from a source start with Calendar off. Use **Calendar** in the glasses long-press menu to turn it on for that chat. The phone's **New chats** calendar setting applies to standalone chats. Double-click in a chat returns to the source reader or the AI Chat list, depending on where it opened.
 

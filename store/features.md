@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-05. Current beta: **1.0.200**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
+Updated: 2026-12-06. Current beta: **1.0.201**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
 
 Open this file when you update a release in Even Hub:
 
@@ -113,8 +113,8 @@ Rule for every agent: each beta release updates this file in the release commit:
   Simplified since 1.0.117).
 - Phone Settings > Local or cloud AI (1.0.200): where voice to text, picture reading (AI Labels and picture
   questions) and PDF conversion run. Voice: Whisper on the PC's CPU (default) or GPU (a larger model, placed on
-  the PC by hand; no in-app download yet), Gemini or OpenRouter; picture reading: Ollama vision (default), Gemini,
-  OpenRouter, Claude or Codex; PDF conversion: the Reader setting; Cantonese voice notes stay local (FunASR).
+  the PC by hand; no in-app download yet), OpenRouter or Gemini; picture reading: Ollama vision (default),
+  OpenRouter, Claude, Codex or Gemini (Gemini last in each row since 2026-12-06); PDF conversion: the Reader setting; Cantonese voice notes stay local (FunASR).
   Cloud rows use the engine's model from AI Chat (OpenRouter only when its catalog lists audio or image input)
   and go through the cloud proxy. Prefer local / Prefer cloud / Mixed, a GPU status line. No silent fallback:
   a failed cloud call shows an error. Bridge version 1.0.200.
@@ -245,9 +245,10 @@ Rule for every agent: each beta release updates this file in the release commit:
 - Press Del on a chat row or in an open chat for the Yes/No confirmation. On the phone's Recent
   chats card, swipe left to delete with the same five-second Undo as Reader. If the chat is open
   on the glasses when deletion succeeds, the glasses go back to the AI Chat list.
-- Engines picked per chat on the glasses, local first: Local (Ollama), Claude, Codex, Cursor and
-  Antigravity (Gemini through a personal Google login), then OpenRouter and Gemini (the user's API key, entered on the phone or in a key file
-  on the PC); models preset on the phone's AI chat card. Since 1.0.136: read-only web search and fetch
+- Engines picked per chat on the glasses, local first: Local (Ollama), Claude, Codex, Cursor, OpenRouter (the
+  user's API key), then Google's two at the bottom: Antigravity (Gemini through a personal Google login) and Gemini
+  (the user's API key); keys entered on the phone or in a key file
+  on the PC; models preset on the phone's AI chat card. Since 1.0.136: read-only web search and fetch
   (Claude WebSearch/WebFetch, Codex live web search, Gemini Google Search, Antigravity Google Search, Cursor web, OpenRouter web
   plugin at extra cost, Local via Ollama's hosted web search with an Ollama API key); no shell, files or
   sending. A new chat uses general instructions; a chat about an item uses its text as the main source.
@@ -669,5 +670,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.200: Settings > Local or cloud AI on the phone. Choose where voice input, picture reading and PDF conversion run: on your PC, or on a cloud engine you already set up in AI Chat (Gemini, OpenRouter, Claude, Codex), with one Prefer local / Prefer cloud switch and a GPU status line. A cloud choice that fails shows an error; it never switches by itself.
+1.0.201: Picture reading with Claude or Codex in Settings > Local or cloud AI works: in 1.0.200 it failed on every picture. AI Chat's engine lists now show Google's two engines together at the bottom: Ollama, Claude, Codex, Cursor, OpenRouter, then Antigravity and Gemini.
 <!-- whatsnew:end -->

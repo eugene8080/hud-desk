@@ -14,10 +14,21 @@ const DEFAULT_DIR = fileURLToPath(new URL('../.local/ai-local-cloud/', import.me
 const localVoice = fileURLToPath(new URL('../.local/voice/', import.meta.url));
 
 export const PREFER = Object.freeze(['local', 'cloud', 'mixed']);
-export const VOICE_CHOICES = Object.freeze(['local-cpu', 'local-gpu', 'gemini', 'openrouter']);
+// Display order of each row's choices (voiceOptions/imageOptions build them in this order; the phone shows them as
+// sent). Since 2026-12-06 Gemini is the last cloud choice (Eugene: Google's engines grouped at the bottom). The
+// stored values are these ids and did not change.
+export const VOICE_CHOICES = Object.freeze(['local-cpu', 'local-gpu', 'openrouter', 'gemini']);
 export const CANTONESE_CHOICES = Object.freeze(['local']);
-export const IMAGE_CHOICES = Object.freeze(['local', 'gemini', 'openrouter', 'claude', 'codex']);
+export const IMAGE_CHOICES = Object.freeze(['local', 'openrouter', 'claude', 'codex', 'gemini']);
 export const TASKS = Object.freeze(['voice', 'cantonese', 'pdf', 'image']);
+// The order in which 'Prefer local' and 'Prefer cloud' (setPrefer) search a row for its first available choice.
+// It is beta 1.0.200's display order, kept explicit so that moving Gemini down the display (2026-12-06) did not
+// change which choice the switch picks: Prefer cloud still takes Gemini when it is available, and Prefer local,
+// with no local choice available, falls back in the same order as before.
+export const PREFER_PICK_ORDER = Object.freeze({
+  voice: Object.freeze(['local-cpu', 'local-gpu', 'gemini', 'openrouter']),
+  image: Object.freeze(['local', 'gemini', 'openrouter', 'claude', 'codex']),
+});
 
 // Whisper large-v3-turbo Q5_0 (Hugging Face ggerganov/whisper.cpp). Shown on the GPU row.
 // Production does not wire downloadModel yet (large fetch routing undecided); place the file by hand
@@ -226,12 +237,13 @@ export function createLocalCloudAi({
           downloadable: Boolean(downloadModel),
           folder: VOICE_GPU_MODEL_DIR,
         } },
-      await cloudChoice('gemini', 'audio', key.gemini,
-        'Add a Gemini API key in Settings → AI Chat.',
-        'The recording leaves the PC to Google (Gemini API) through the cloud proxy.'),
+      // Order = VOICE_CHOICES (Gemini last since 2026-12-06).
       await cloudChoice('openrouter', 'audio', key.openrouter,
         'Add an OpenRouter API key in Settings → AI Chat.',
         'The recording leaves the PC to the OpenRouter speech model through the cloud proxy.'),
+      await cloudChoice('gemini', 'audio', key.gemini,
+        'Add a Gemini API key in Settings → AI Chat.',
+        'The recording leaves the PC to Google (Gemini API) through the cloud proxy.'),
     ];
   }
 
@@ -261,9 +273,7 @@ export function createLocalCloudAi({
       { id: 'local', available: vision, local: true, cloud: false,
         why: vision ? null : 'Needs a vision model in Ollama on the bridge PC.',
         leaves: 'Nothing leaves the PC.' },
-      await cloudChoice('gemini', 'image', key.gemini,
-        'Add a Gemini API key in Settings → AI Chat.',
-        'The picture leaves the PC to Google (Gemini API) through the cloud proxy.'),
+      // Order = IMAGE_CHOICES (Gemini last since 2026-12-06).
       await cloudChoice('openrouter', 'image', key.openrouter,
         'Add an OpenRouter API key in Settings → AI Chat.',
         'The picture leaves the PC to an OpenRouter vision model through the cloud proxy.'),
@@ -271,6 +281,9 @@ export function createLocalCloudAi({
         'The picture leaves the PC to Anthropic through your Claude Code login and the cloud proxy.'),
       await agentImageChoice('codex', codex, 'Codex is not available on this PC.',
         'The picture leaves the PC to OpenAI through your Codex login and the cloud proxy.'),
+      await cloudChoice('gemini', 'image', key.gemini,
+        'Add a Gemini API key in Settings → AI Chat.',
+        'The picture leaves the PC to Google (Gemini API) through the cloud proxy.'),
     ];
   }
 
@@ -425,12 +438,16 @@ export function createLocalCloudAi({
     const voice = await voiceOptions();
     const image = await imageOptions();
     const pdfRow = await pdfSnapshot();
-    const pick = (choices, wantCloud) => {
-      const match = choices.find(row => row.available && (wantCloud ? row.cloud : row.local));
-      return match?.id ?? choices.find(row => row.available)?.id ?? choices[0]?.id;
+    // order: PREFER_PICK_ORDER for the row, or undefined to search in display order (the PDF row: PDF_SETTINGS).
+    // The sort is stable, so an id the order does not name keeps its display position after the named ones.
+    const pick = (choices, wantCloud, order) => {
+      const rank = id => (order.includes(id) ? order.indexOf(id) : order.length);
+      const ranked = order ? [...choices].sort((a, b) => rank(a.id) - rank(b.id)) : choices;
+      const match = ranked.find(row => row.available && (wantCloud ? row.cloud : row.local));
+      return match?.id ?? ranked.find(row => row.available)?.id ?? ranked[0]?.id;
     };
-    const nextVoice = pick(voice, mode === 'cloud') || prefs.voice;
-    const nextImage = pick(image, mode === 'cloud') || prefs.image;
+    const nextVoice = pick(voice, mode === 'cloud', PREFER_PICK_ORDER.voice) || prefs.voice;
+    const nextImage = pick(image, mode === 'cloud', PREFER_PICK_ORDER.image) || prefs.image;
     let nextPdf = pdfRow.value;
     if (pdf) {
       const want = pick(pdfRow.choices, mode === 'cloud');

@@ -4,8 +4,40 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AiError, geminiRequest, openRouter, safeAiFailure } from './ai-engines.mjs';
-import { claudeArgs, codexArgs, createCloudRoute, runProcess } from './reader-engines.mjs';
+import { claudeArgs, codexArgs, createCloudRoute, EngineError, runProcess } from './reader-engines.mjs';
 import { LocalCloudError } from './local-cloud-ai.mjs';
+import { cli } from './local-agents.mjs';
+
+// The Claude Code and Codex CLIs for Local or cloud AI picture reading (2026-12-06, fix of beta 1.0.200).
+// bridge/local-agents.mjs cli() returns the executable's PATH STRING or null. readImageCloud spawns a
+// { file, prefix } command, the shape bridge/reader-engines.mjs command() builds for Reader PDF conversion.
+// 1.0.200 passed cli()'s bare string from bridge/server.mjs, so command.file was undefined, spawn threw, and
+// every Claude/Codex picture failed in about 10 ms as 'engine failed'. This function is the one place that
+// turns cli()'s answer into the command shape; server.mjs gives it to both createLocalCloudDispatch (commands)
+// and createLocalCloudAi (availability booleans). findCli is injectable for tests.
+export function localCloudAgents(config, { findCli = cli } = {}) {
+  const command = agent => {
+    const file = findCli({ agent, command: config?.[agent]?.command });
+    return typeof file === 'string' && file ? { file, prefix: [] } : null;
+  };
+  const claudeCommand = command('claude');
+  const codexCommand = command('codex');
+  return { claude: !!claudeCommand, codex: !!codexCommand, claudeCommand, codexCommand };
+}
+
+// A command readImageCloud can spawn: a non-empty file path plus an argument prefix array.
+const runnable = command => !!command && typeof command.file === 'string' && command.file.length > 0 &&
+  (command.prefix === undefined || Array.isArray(command.prefix));
+
+// The bridge log's reason for a failed cloud task. Only fixed codes: AiError and LocalCloudError carry codes
+// (safeAiFailure), EngineError carries '<Name> did not start' / 'timed out' / 'exited with an error' (runProcess).
+// Anything else logs 'error' so no path, key or provider text reaches the log line.
+function failureReason(error) {
+  if (error instanceof LocalCloudError) return error.code;
+  if (error instanceof AiError) return safeAiFailure(error);
+  if (error instanceof EngineError) return error.code;
+  return 'error';
+}
 
 const TRANSCRIBE_PROMPT = 'Transcribe the speech. Return only the plain transcript, with no labels or quotes.';
 const IMAGE_PROMPT = [
@@ -143,7 +175,7 @@ export function createLocalCloudDispatch({
       log(`local-cloud task=voice choice=${choice} duration=${Date.now() - started}ms`);
       return text;
     } catch (error) {
-      log(`local-cloud task=voice choice=${choice} failed duration=${Date.now() - started}ms`);
+      log(`local-cloud task=voice choice=${choice} failed duration=${Date.now() - started}ms reason=${failureReason(error)}`);
       failCloud(error);
     }
   }
@@ -188,6 +220,11 @@ export function createLocalCloudDispatch({
         const cmds = agents();
         const command = choice === 'claude' ? cmds.claudeCommand : cmds.codexCommand;
         if (!command) throw new LocalCloudError('engine unavailable', 503);
+        // A wrong shape (1.0.200: a bare path string) must not reach spawn as file undefined: say so in the log.
+        if (!runnable(command)) {
+          log(`local-cloud task=image choice=${choice} command is not { file, prefix }`);
+          throw new LocalCloudError('engine unavailable', 503);
+        }
         const model = await modelFor(choice, 'image');
         // Same as AI Chat (bridge/ai-engines.mjs): 'auto' means omit --model so the CLI picks.
         const cliModel = model === 'auto' ? undefined : model;
@@ -223,7 +260,7 @@ export function createLocalCloudDispatch({
       log(`local-cloud task=image choice=${choice} duration=${Date.now() - started}ms`);
       return text;
     } catch (error) {
-      log(`local-cloud task=image choice=${choice} failed duration=${Date.now() - started}ms`);
+      log(`local-cloud task=image choice=${choice} failed duration=${Date.now() - started}ms reason=${failureReason(error)}`);
       failCloud(error);
     }
   }

@@ -1,6 +1,6 @@
 # Local or cloud AI
 
-Updated: 2026-12-05 UTC
+Updated: 2026-12-06 UTC
 
 Phone **Settings → Local or cloud AI** chooses where each AI task runs on the bridge PC.
 Defaults keep today's behaviour. Cloud rows only offer engines already set up (Gemini or
@@ -10,7 +10,10 @@ fallback between local and cloud: a failed cloud call shows an error on the glas
 ## Prefer
 
 - **Prefer local** sets every row to its local choice (or the first available local option).
-- **Prefer cloud** sets every row to the best available cloud choice for that task.
+- **Prefer cloud** sets every row to the first available cloud choice in a fixed order: voice Gemini, then
+  OpenRouter; pictures Gemini, then OpenRouter, Claude, Codex. This order is `PREFER_PICK_ORDER` in
+  `bridge/local-cloud-ai.mjs`, and it is not the display order: since 2026-12-06 the phone lists Gemini last in
+  each row (Google's engines at the bottom), and the pick stayed as in beta 1.0.200.
 - Changing any row afterwards turns Prefer into **Mixed**.
 
 ## Rows
@@ -21,10 +24,12 @@ fallback between local and cloud: a failed cloud call shows an error on the glas
 |---|---|---|---|
 | Local on the CPU (default) | whisper-server with `ggml-base.en` and `-ng` | Nothing | Free on this PC |
 | Local on the GPU | whisper-server without `-ng`, larger `ggml-large-v3-turbo-q5_0` model | Nothing | Free; needs a GPU-capable whisper-server build (`-ng` / `--no-gpu` in `--help`) and the larger model file on the PC |
-| Cloud · Gemini API | Google AI Studio key already in AI Chat; uses that engine's AI Chat model | The recording, through the cloud proxy | Gemini plan / paid token rates ([audio understanding](https://ai.google.dev/gemini-api/docs/audio)) |
 | Cloud · OpenRouter | OpenRouter key already in AI Chat; uses that engine's AI Chat model when the catalog lists `audio` input | The recording, through the cloud proxy | OpenRouter per-model rates ([audio input](https://openrouter.ai/docs/guides/overview/multimodal/audio)) |
+| Cloud · Gemini API | Google AI Studio key already in AI Chat; uses that engine's AI Chat model | The recording, through the cloud proxy | Gemini plan / paid token rates ([audio understanding](https://ai.google.dev/gemini-api/docs/audio)) |
 
-Cloud always adds a network round trip. Logs: `task=voice choice=… duration=…ms` (never the audio or transcript).
+Cloud always adds a network round trip. Logs: `task=voice choice=… duration=…ms` (never the audio or transcript);
+a failure adds `failed` and `reason=` with a fixed code (for example `quota used up`, `Claude did not start`), never
+provider text.
 
 **GPU Whisper model (manual placement):** there is no in-app download yet (a ~547 MB fetch from
 the bridge still needs a routing decision). Put `ggml-large-v3-turbo-q5_0.bin` in `.local/voice/`
@@ -49,10 +54,15 @@ write the same bridge setting (`local`, `text`, `ask`, `claude`, `codex`). See
 | Choice | Where it runs | What leaves the PC | Cost |
 |---|---|---|---|
 | Local · Ollama vision (default) | Loopback Ollama vision model | Nothing | Free on this PC (GPU VRAM) |
-| Cloud · Gemini API | AI Chat's Gemini model (multimodal generateContent) | The picture, through the cloud proxy | Gemini plan / tokens |
 | Cloud · OpenRouter | AI Chat's OpenRouter model when the catalog lists `image` input | The picture, through the cloud proxy | OpenRouter rates |
 | Cloud · Claude | AI Chat's Claude model via Claude Code (Read tool, same as Reader PDF) | The picture, through your Claude login and the cloud proxy | Claude plan / tokens |
 | Cloud · Codex | AI Chat's Codex model via Codex CLI (`--image`, same as Reader PDF) | The picture, through your Codex login and the cloud proxy | Codex plan / tokens |
+| Cloud · Gemini API | AI Chat's Gemini model (multimodal generateContent) | The picture, through the cloud proxy | Gemini plan / tokens |
+
+Claude and Codex run the CLI that the bridge finds for Coding (`localAgents.claude.command` /
+`localAgents.codex.command` in `bridge/config.local.json`, else the PATH), with the same arguments as Reader PDF
+conversion. Beta 1.0.200 passed that CLI's path in the wrong shape, so these two rows failed at once on every
+picture (`failed duration=10ms`); fixed 2026-12-06 (`localCloudAgents` in `bridge/local-cloud-dispatch.mjs`).
 
 Cloud rows reuse the engine's model from **Settings → AI Chat** (the new-chat picker source). There is no
 second model picker here: if that model cannot take audio or images per the catalog, the row shows as

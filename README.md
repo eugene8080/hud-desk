@@ -8,7 +8,7 @@ This is Eugene's Windows/Android fork of [2ero20ne's Orca Glass](https://github.
 
 ## Availability
 
-As of 2026-12-04 the Even Hub **public build is 1.0.171** (published 2026-12-04; install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.200**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
+As of 2026-12-04 the Even Hub **public build is 1.0.171** (published 2026-12-04; install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.201**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
 
 **Newer builds:** betas come out often and go to Even Hub's Testing group. To join, email quietsignal.apps@gmail.com with the email address of your Even Realities account; the beta then appears in the Even app under Me > Beta tester. Even Hub's "Upload a build" adds versions to an app in your own developer account, so to run your own copy, build it from source under your own package ID.
 
@@ -39,7 +39,7 @@ Run `npm run bridge:update` in the HUD Desk folder when phone Settings shows a b
 - Photos open on the glasses.
 
 **[AI Chat](docs/ai-chat.md)**
-- Start a standalone chat or ask about a Reader document, email thread or Messaging conversation. Choose local Ollama, Claude, Codex, Cursor, Antigravity (Gemini on your Google account), OpenRouter or Gemini (Google AI Studio key). Ask by voice or type on the phone. Chat history stays on the bridge PC.
+- Start a standalone chat or ask about a Reader document, email thread or Messaging conversation. Choose local Ollama, Claude, Codex, Cursor, OpenRouter, Antigravity (Gemini on your Google account) or Gemini (Google AI Studio key). Ask by voice or type on the phone. Chat history stays on the bridge PC.
 
 **Pictures**
 - AI Labels: the local AI reads every printed line of a chart, infographic or screenshot and HUD Desk draws it back in place in Scientifica 5x11, so titles, ticks and notes become readable. [How it works](docs/pictures.md)

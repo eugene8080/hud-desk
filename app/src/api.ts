@@ -82,7 +82,7 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, tim
 export type Thread = { handle: string; title: string; agent: string; state: 'idle' | 'busy' | 'unknown'; workspaceId?: string; workspaceName?: string; worktreeName?: string; workspaceLabel?: string; lastOutputAt?: number; unread?: boolean; activityAt?: number; hermesGroup?: 'bot' | 'session' | 'job'; readOnly?: boolean; model?: string; needsYouAt?: number; finishedAt?: number };
 // AI Chat, under the same authenticated private routes as Reader, Email and Messaging.
 // A POST to messages accepts one question. Poll detail for the answer or a localized error code.
-export type AiEngineId = 'local' | 'claude' | 'codex' | 'cursor' | 'antigravity' | 'openrouter' | 'gemini';
+export type AiEngineId = 'local' | 'claude' | 'codex' | 'cursor' | 'openrouter' | 'antigravity' | 'gemini';
 export type AiKeySource = 'phone' | 'file' | null;
 export type AiGeminiPrice = { input: number; output: number; paidOnly?: boolean; long?: { above: number; input: number; output: number } };
 export type AiGeminiPricing = { source: string; asOf: string; models: Record<string, AiGeminiPrice>;

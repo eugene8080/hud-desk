@@ -216,8 +216,8 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
           { task: 'voice', value: 'local-cpu', local: true, cloud: false, choices: [
             { id: 'local-cpu', available: true, local: true, cloud: false, leaves: 'Nothing leaves the PC.' },
             { id: 'local-gpu', available: false, local: true, cloud: false, why: 'Demo has no GPU Whisper model.' },
-            { id: 'gemini', available: false, local: false, cloud: true, why: 'Demo has no Gemini key.' },
             { id: 'openrouter', available: false, local: false, cloud: true, why: 'Demo has no OpenRouter key.' },
+            { id: 'gemini', available: false, local: false, cloud: true, why: 'Demo has no Gemini key.' },
           ] },
           { task: 'cantonese', value: 'local', local: true, cloud: false, choices: [
             { id: 'local', available: true, local: true, cloud: false, leaves: 'Nothing leaves the PC.' },

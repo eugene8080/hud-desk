@@ -8,10 +8,12 @@ import { mkdtempSync } from 'node:fs';
 import {
   createLocalCloudAi, parseNvidiaSmi, whisperGpuFromHelp, GPU_THRESHOLDS,
   VOICE_GPU_MODEL, VOICE_GPU_MODEL_BYTES, VOICE_GPU_MODEL_DIR,
+  IMAGE_CHOICES, PREFER_PICK_ORDER, VOICE_CHOICES,
 } from '../bridge/local-cloud-ai.mjs';
-import { claudeImagePrompt, createLocalCloudDispatch } from '../bridge/local-cloud-dispatch.mjs';
+import { claudeImagePrompt, createLocalCloudDispatch, localCloudAgents } from '../bridge/local-cloud-dispatch.mjs';
 import { AiError } from '../bridge/ai-engines.mjs';
-import { claudeArgs } from '../bridge/reader-engines.mjs';
+import { claudeArgs, EngineError } from '../bridge/reader-engines.mjs';
+import { cli } from '../bridge/local-agents.mjs';
 
 const temp = () => mkdtempSync(join(tmpdir(), 'hud-local-cloud-'));
 
@@ -242,6 +244,176 @@ test('Codex image: AI Chat model auto omits --model; a set model is passed', asy
   const setArgs = await runCodex({ model: 'gpt-5.4', supports: true, why: null });
   assert.ok(setArgs.includes('--model'));
   assert.equal(setArgs[setArgs.indexOf('--model') + 1], 'gpt-5.4');
+});
+
+// Beta 1.0.200 bug (fixed 2026-12-06): bridge/server.mjs passed cli()'s PATH STRING as claudeCommand/codexCommand,
+// readImageCloud spawned command.file (undefined), and every Claude/Codex picture failed in about 10 ms. The fakes
+// above already used { file, prefix }, so nothing caught it. These tests start from the REAL cli() with an explicit
+// absolute command (an empty .exe-named file: cli() checks the path, not the content; nothing is spawned).
+function fakeAgentFiles() {
+  const folder = temp();
+  const claude = join(folder, 'claude.exe');
+  const codex = join(folder, 'codex.exe');
+  writeFileSync(claude, '');
+  writeFileSync(codex, '');
+  return { folder, claude, codex, config: { claude: { command: claude }, codex: { command: codex } } };
+}
+
+test('localCloudAgents turns cli()\'s path string into { file, prefix: [] } for Claude and Codex', () => {
+  const files = fakeAgentFiles();
+  // The shape that broke 1.0.200: cli() answers a bare string, not a command object.
+  assert.equal(cli({ agent: 'claude', command: files.claude }), files.claude);
+  assert.deepEqual(localCloudAgents(files.config), {
+    claude: true, codex: true,
+    claudeCommand: { file: files.claude, prefix: [] },
+    codexCommand: { file: files.codex, prefix: [] },
+  });
+  // A configured CLI that is not on disk: cli() answers null, the row is unavailable and nothing can spawn.
+  const missing = join(files.folder, 'absent', 'claude.exe');
+  assert.deepEqual(localCloudAgents({ claude: { command: missing }, codex: { command: missing } }), {
+    claude: false, codex: false, claudeCommand: null, codexCommand: null,
+  });
+  // findCli is called once per agent with the configured command (undefined = search PATH, as cli() does).
+  const asked = [];
+  const found = localCloudAgents({ codex: { command: files.codex } }, {
+    findCli: provider => { asked.push(provider); return provider.agent === 'codex' ? provider.command : null; },
+  });
+  assert.deepEqual(asked, [{ agent: 'claude', command: undefined }, { agent: 'codex', command: files.codex }]);
+  assert.deepEqual(found, { claude: false, codex: true, claudeCommand: null, codexCommand: { file: files.codex, prefix: [] } });
+});
+
+test('Claude and Codex pictures spawn the file cli() found, with the Reader engines\' args', async () => {
+  const files = fakeAgentFiles();
+  const spawned = [];
+  const logs = [];
+  const dispatch = createLocalCloudDispatch({
+    cloudProxy: false,
+    credentials: async () => ({}),
+    cloudModel: allowCloud,
+    // The same builder bridge/server.mjs uses, over the real cli().
+    agents: () => localCloudAgents(files.config),
+    run: async (command, options) => {
+      // The picture is written before the run and the folder is the run's working folder.
+      assert.equal(readFileSync(join(options.cwd, 'picture.png'), 'utf8'), 'fake-png');
+      spawned.push({ file: command.file, args: command.args, name: options.name, input: options.input });
+      if (options.name === 'Codex') {
+        writeFileSync(command.args[command.args.indexOf('--output-last-message') + 1], 'codex picture text');
+        return '';
+      }
+      return 'claude picture text\n';
+    },
+    proxyOptions: { routeFile: null },
+    log: line => logs.push(line),
+  });
+  assert.equal(await dispatch.readImageCloud('claude', Buffer.from('fake-png')), 'claude picture text');
+  assert.equal(await dispatch.readImageCloud('codex', Buffer.from('fake-png')), 'codex picture text');
+  const [claude, codex] = spawned;
+  assert.equal(claude.file, files.claude);
+  assert.equal(claude.name, 'Claude');
+  assert.deepEqual(claude.args, claudeArgs({ model: chatModel.claude }));
+  assert.equal(claude.input, claudeImagePrompt());
+  assert.equal(codex.file, files.codex);
+  assert.equal(codex.name, 'Codex');
+  assert.equal(codex.args[0], 'exec');
+  // AI Chat's Codex model is 'auto' in these fixtures: no --model, the CLI picks.
+  assert.ok(!codex.args.includes('--model'), codex.args.join(' '));
+  assert.match(codex.args[codex.args.indexOf('--image') + 1], /picture\.png$/);
+  assert.deepEqual(codex.args.slice(-2), ['--', '-']);
+  assert.ok(logs.some(line => /task=image choice=claude duration=/.test(line)), logs.join('\n'));
+  assert.ok(logs.some(line => /task=image choice=codex duration=/.test(line)), logs.join('\n'));
+});
+
+test('a picture command in the wrong shape fails as unavailable and says why; nothing spawns', async () => {
+  const files = fakeAgentFiles();
+  const logs = [];
+  let runs = 0;
+  const dispatch = createLocalCloudDispatch({
+    cloudProxy: false,
+    credentials: async () => ({}),
+    cloudModel: allowCloud,
+    // The 1.0.200 shape: cli()'s bare string passed through as the command.
+    agents: () => ({ claude: true, codex: true, claudeCommand: files.claude, codexCommand: files.codex }),
+    run: async () => { runs++; return 'unexpected'; },
+    proxyOptions: { routeFile: null },
+    log: line => logs.push(line),
+  });
+  for (const choice of ['claude', 'codex']) {
+    await assert.rejects(dispatch.readImageCloud(choice, Buffer.from('fake-png')), /engine unavailable/);
+    assert.ok(logs.some(line => line.includes(`task=image choice=${choice} command is not { file, prefix }`)), logs.join('\n'));
+    assert.ok(logs.some(line => new RegExp(`task=image choice=${choice} failed duration=\\d+ms reason=engine unavailable`).test(line)),
+      logs.join('\n'));
+  }
+  assert.equal(runs, 0);
+});
+
+test('a CLI that does not start logs its fixed reason, not just a duration', async () => {
+  const files = fakeAgentFiles();
+  const logs = [];
+  const dispatch = createLocalCloudDispatch({
+    cloudProxy: false,
+    credentials: async () => ({}),
+    cloudModel: allowCloud,
+    agents: () => localCloudAgents(files.config),
+    // runProcess's own rejection when spawn throws (bridge/reader-engines.mjs).
+    run: async (_command, { name }) => { throw new EngineError(`${name} did not start`); },
+    proxyOptions: { routeFile: null },
+    log: line => logs.push(line),
+  });
+  await assert.rejects(dispatch.readImageCloud('claude', Buffer.from('fake-png')), /engine failed/);
+  assert.ok(logs.some(line => /task=image choice=claude failed duration=\d+ms reason=Claude did not start$/.test(line)), logs.join('\n'));
+});
+
+// Display order (2026-12-06, Eugene: Google's engines grouped at the bottom): Gemini is each row's last cloud choice.
+// 'Prefer local'/'Prefer cloud' search in PREFER_PICK_ORDER (beta 1.0.200's order), so their picks did not move.
+function orderFixture({ keys = { gemini: 'k', openrouter: 'k' }, agents = { claude: true, codex: true }, vision = true } = {}) {
+  const voiceDir = temp();
+  writeFileSync(join(voiceDir, VOICE_GPU_MODEL), 'x');
+  return createLocalCloudAi({
+    dir: temp(), voiceDir,
+    nvidiaSmi: async () => null,
+    whisperHelp: async () => ' -ng\n',
+    credentials: async () => keys,
+    agents: () => agents,
+    ollamaVision: async () => vision,
+    cloudModel: allowCloud,
+    pdf: { get: async () => ({ pdfEngine: 'local', options: ['local'] }), set: async () => {} },
+  });
+}
+
+test('Local or cloud AI rows list Gemini last; stored ids and validation lists unchanged', async () => {
+  const snap = await orderFixture().snapshot();
+  const ids = task => snap.rows.find(row => row.task === task).choices.map(row => row.id);
+  assert.deepEqual(ids('voice'), ['local-cpu', 'local-gpu', 'openrouter', 'gemini']);
+  assert.deepEqual(ids('image'), ['local', 'openrouter', 'claude', 'codex', 'gemini']);
+  // The rows send every accepted id, in the same order as the validation lists.
+  assert.deepEqual(ids('voice'), [...VOICE_CHOICES]);
+  assert.deepEqual(ids('image'), [...IMAGE_CHOICES]);
+  // The pick order names every id once.
+  assert.deepEqual([...PREFER_PICK_ORDER.voice].sort(), [...VOICE_CHOICES].sort());
+  assert.deepEqual([...PREFER_PICK_ORDER.image].sort(), [...IMAGE_CHOICES].sort());
+});
+
+test('Prefer cloud and Prefer local pick as in 1.0.200 although Gemini moved down the display', async () => {
+  // Everything available: Gemini, as before (not OpenRouter, now first in the display).
+  let snap = await orderFixture().setPrefer('cloud');
+  assert.equal(snap.voice, 'gemini');
+  assert.equal(snap.image, 'gemini');
+  // No Gemini key: OpenRouter for both rows.
+  snap = await orderFixture({ keys: { openrouter: 'k' } }).setPrefer('cloud');
+  assert.equal(snap.voice, 'openrouter');
+  assert.equal(snap.image, 'openrouter');
+  // Gemini only, with Claude and Codex present: still Gemini for pictures (1.0.200 put it before Claude).
+  snap = await orderFixture({ keys: { gemini: 'k' } }).setPrefer('cloud');
+  assert.equal(snap.voice, 'gemini');
+  assert.equal(snap.image, 'gemini');
+  // No keys: Claude, then local voice (no cloud voice choice is available).
+  snap = await orderFixture({ keys: {} }).setPrefer('cloud');
+  assert.equal(snap.voice, 'local-cpu');
+  assert.equal(snap.image, 'claude');
+  // Prefer local without an Ollama vision model falls back in 1.0.200's order: Gemini first.
+  snap = await orderFixture({ vision: false }).setPrefer('local');
+  assert.equal(snap.voice, 'local-cpu');
+  assert.equal(snap.image, 'gemini');
 });
 
 test('Claude picture prompt names picture.png; Read is allowed under dontAsk + safe-mode', () => {
