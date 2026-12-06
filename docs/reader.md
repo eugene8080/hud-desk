@@ -730,7 +730,8 @@ choice), so OneDrive syncs the deletion and the file can be restored.
   the cursor (a hold on row 0 does nothing). As a second way, **Delete** is a row of the
   long-press menu in a document (id 1114, where Remove was) and on the Reader list (id 1117). The
   firmware registers a menu with its page, so the list's row cannot name the row the cursor
-  moves to: the Yes/No screen names the document. A Bluetooth keyboard opens the same screen with **Del**.
+  moves to: the Yes/No screen names the document. A Bluetooth keyboard opens the same screen with
+  **Del**, or by holding **Space** (the ring's hold; a short Space still turns the page).
 - **The Yes/No screen:** 'Delete this document?', the title (up to 2 rows), for a folder file
   'The file goes to the PC's Recycle Bin.', then 'Yes, delete' and 'No' with the cursor on **No**.
   A swipe moves between the two (and stays at either end); click picks; double-click is No. No

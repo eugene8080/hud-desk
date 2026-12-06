@@ -8,7 +8,7 @@ This is Eugene's Windows/Android fork of [2ero20ne's Orca Glass](https://github.
 
 ## Availability
 
-As of 2026-12-04 the Even Hub **public build is 1.0.171** (published 2026-12-04; install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.202**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
+As of 2026-12-04 the Even Hub **public build is 1.0.171** (published 2026-12-04; install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.203**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
 
 **Newer builds:** betas come out often and go to Even Hub's Testing group. To join, email quietsignal.apps@gmail.com with the email address of your Even Realities account; the beta then appears in the Even app under Me > Beta tester. Even Hub's "Upload a build" adds versions to an app in your own developer account, so to run your own copy, build it from source under your own package ID.
 
@@ -30,7 +30,7 @@ Run `npm run bridge:update` in the HUD Desk folder when phone Settings shows a b
 
 **Email (Gmail, or any IMAP/SMTP account: [setup](docs/email-providers.md))**
 - One mailbox at a time (work or personal), Filter by Label with voice or typed search. Opening a thread marks it read.
-- With a Bluetooth keyboard: compose, reply, reply all, forward, archive, delete, star and undo with Gmail's keys. Drafts show on the glasses; review, then send.
+- With a Bluetooth keyboard: compose, reply, reply all, forward, archive, delete, star and undo with Gmail's keys. Hold Space for talk and long-press menus (same as the ring); a short Space still turns the page. Drafts show on the glasses; review, then send.
 - Pictures in mail, including newsletter images fetched over HTTPS when you open them (ad and tracking images skipped).
 
 **Messaging (Beeper Desktop: WhatsApp, Signal, Telegram and more)**

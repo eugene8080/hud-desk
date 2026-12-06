@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-06. Current beta: **1.0.202**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
+Updated: 2026-12-06. Current beta: **1.0.203**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
 
 Open this file when you update a release in Even Hub:
 
@@ -517,8 +517,9 @@ Rule for every agent: each beta release updates this file in the release commit:
 
 - Gmail's PC shortcuts in every module: j/k or Up/Down move (in a reader j/k open the next or
   previous row of its list and Up/Down turn pages), o or Enter opens, u or Esc goes back (never closes
-  the app), Space and Shift+Space (or Left/Right, PageUp/PageDown) turn pages, Tab switches module,
-  ? shows the keys on the glasses, one row per action with its keys on the right.
+  the app), Space and Shift+Space (or Left/Right, PageUp/PageDown) turn pages, hold Space is the
+  ring's hold (talk / long-press menus; release ends it), Tab switches module, ? shows the keys on
+  the glasses, one row per action with its keys on the right.
 - Email: c compose, r reply, a reply all, f forward, e archive, # or Del moves to Trash, Shift+U
   marks unread, Shift+I marks read, s stars, and z undoes. Coding, Messaging and AI Chat: r types a reply.
 - Reader and AI Chat: Del opens Yes/No for the selected list row or the open item. Del leaves
@@ -543,7 +544,8 @@ Rule for every agent: each beta release updates this file in the release commit:
   Subject and message). Mail: Enter is a new line, Ctrl+Enter reviews; a reply: Enter reviews,
   Shift+Enter is a new line. Enter on the review sends once; Esc edits; Esc while typing closes and
   keeps the draft.
-- Typing in the Email label picker searches labels. Voice stays on the glasses' tap-and-hold.
+- Typing in the Email label picker searches labels. Hold Space (or the glasses' tap-and-hold) talks
+  and opens long-press menus; Space in a text box or draft still types a space.
 - IDE keys (VS Code style): Ctrl+, the long-press menu's actions, Ctrl+P quick open (type to filter
   sessions, chats or mail), Ctrl+Shift+P command palette, Ctrl+Tab recent conversations (release
   Ctrl to open), Ctrl+F find in the conversation (Enter or F3 next), Ctrl+1/2/3 modules,
@@ -670,5 +672,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.202: While a picture is read or a PDF is converted, the glasses and the phone show the exact model and where it runs, for example 'Opus 5.5 · cloud' or a local Ollama model. Prefer cloud now picks Claude for pictures and PDFs, and OpenRouter before Gemini for voice.
+1.0.203: Hold Space on a Bluetooth keyboard or keypad to do what holding the ring does: talk on reply screens, long-press menus elsewhere. A short Space still turns the Reader page, and Space in a text box still types a space.
 <!-- whatsnew:end -->

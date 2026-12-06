@@ -3338,19 +3338,77 @@ test('arrow keys work by any name the WebView reports, on keyup if the keydown n
   assert.equal(container(h, 'body').content, last);
 });
 
-test('Gmail keys: Space and Shift+Space page the reader; voice stays on the glasses hold', async () => {
+test('Gmail keys: a short Space and Shift+Space page the reader; hold Space is the ring hold', async () => {
   const h = await harness(2, true, 'hold');
   h.api.thread = async () => ({ text: Array.from({ length: 40 }, (_, i) => `> Line ${i + 1}`).join('\n') });
   await h.pick(2);
   const pages = h.pages.length;
   const before = container(h, 'body').content;
+  // Short press: keydown arms a timer; keyup before SPACE_HOLD_MS (400) pages, never holds.
   await h.key(' ', { shiftKey: true });
+  assert.ok([...h.timeouts.values()].some(t => t.delay === 400), 'Space hold timer armed');
+  assert.equal(container(h, 'body').content, before, 'keydown alone does not page');
+  assert.deepEqual(h.mic, []);
+  await h.keyup(' ');
   const earlier = container(h, 'body').content;
   assert.notEqual(earlier, before);
+  assert.ok(![...h.timeouts.values()].some(t => t.delay === 400), 'short press cleared the timer');
   await h.key(' ');
+  await h.keyup(' ');
   assert.equal(container(h, 'body').content, before);
   assert.equal(h.pages.length, pages, 'paging rewrites the page in place');
   assert.deepEqual(h.mic, []);
+
+  // Hold past the threshold: same path as LONG_PRESS_EVENT; key up releases.
+  await h.key(' ');
+  const holdTimer = [...h.timeouts.entries()].find(([, t]) => t.delay === 400);
+  assert.ok(holdTimer, 'hold timer');
+  h.timeouts.delete(holdTimer[0]);
+  holdTimer[1].fn();
+  await h.flush();
+  assert.equal(voiceHint(h), 'Listening… release to review');
+  assert.deepEqual(h.mic.slice(-1), [true]);
+  await h.key(' ', { repeat: true });
+  assert.equal(voiceHint(h), 'Listening… release to review', 'auto-repeat ignored');
+  h.audio();
+  await h.keyup(' ');
+  assert.match(voiceHint(h) ?? '', /send|review|edit/i);
+  assert.deepEqual(h.mic.slice(-2), [true, false]);
+  await h.back();
+
+  // Blur while held releases (a lost key-up must not leave a recording running).
+  const micBeforeBlurHold = h.mic.length;
+  await h.key(' ');
+  const blurTimer = [...h.timeouts.entries()].find(([, t]) => t.delay === 400);
+  assert.ok(blurTimer, 'blur hold timer');
+  h.timeouts.delete(blurTimer[0]);
+  blurTimer[1].fn();
+  await h.flush();
+  assert.deepEqual(h.mic.slice(micBeforeBlurHold), [true]);
+  assert.match(voiceHint(h), /Listening/);
+  h.audio();
+  h.blur();
+  await h.flush();
+  assert.deepEqual(h.mic.slice(micBeforeBlurHold), [true, false], 'blur releases the Space hold');
+  assert.doesNotMatch(voiceHint(h) ?? '', /Listening/, 'listening ended after blur');
+});
+
+test('Space in a text box types a space and does not arm the hold', async () => {
+  const h = await harness(2, true, 'hold');
+  await h.pick(2);
+  await h.key('r');
+  const box = h.elements.get('reply-text');
+  assert.equal(box.value, '');
+  const beforeTimeouts = h.timeouts.size;
+  await h.key(' ', inField('reply-text'));
+  assert.equal(box.value, '', 'the stub box does not insert; the key is left to the browser');
+  assert.equal(h.timeouts.size, beforeTimeouts, 'no Space hold timer while typing');
+  assert.deepEqual(h.mic, []);
+  // The draft still accepts a typed space through its own input path.
+  box.value = 'a b';
+  box.listeners.input?.();
+  await h.flush();
+  assert.match(voiceBody(h), /a b/);
 });
 
 function previewGestures(h, id = 'glasses-canvas') {

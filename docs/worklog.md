@@ -16,6 +16,27 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-06 UTC beta 1.0.203: worker space-hold merged (7446ff1, Cursor). Coordinator read the app diff: keydown arms a
+400 ms timer (auto-repeat ignored), the timer sends LONG_PRESS through glassEvent, keyup sends LONG_PRESS_RELEASE or,
+for a short press, the Reader page turn that Space did before (now on key up); blur, page hide, resetGlassHold and
+another key release a pending or active hold; text boxes and typed queries still type a space. App only: bridge/
+unchanged, BRIDGE_VERSION stays 1.0.202, no restart. CLAUDE.md: restored the indentation the worker's edit dropped
+on five lines. Checks on merged main: tsc clean; npm test 1230 (1228 pass, 2 skipped, 0 fail); app build ok. NOT done: a live
+check with a Bluetooth keyboard (his; TODOS.md). Eugene is choosing a keypad (tita vibecode preferred over Ulanzi
+AU05, which connects through a USB-C receiver only; seller questions in Chinese given to him in chat).
+
+2026-12-06 UTC worker space-hold (Cursor, task task_cb477be37c13, branch eugene8080/space-hold).
+Hold Space outside text boxes and drafts is the ring's hold: keydown arms SPACE_HOLD_MS (400 ms; past a
+page-turn tap, still a deliberate hold), the timer fires LONG_PRESS through glassEvent, key up fires
+LONG_PRESS_RELEASE; a short keyup pages (Shift+Space previous). Auto-repeat ignored; blur, visibility hide,
+resetGlassHold and another key clear a pending or active Space hold so a lost key-up cannot leave a
+recording running. Space in a text box, draft or typed Find/Open query still types. keysAll (nine languages)
+keeps one Space row (`Page, talk` / `Space · hold Space`; Shift+Space still pages and is listed in
+store/features.md) so the keys page still fits every pixel font. README, store/features.md, docs/reader.md
+and TODOS.md (Garmin remote) updated. UI tests cover short page, hold, release, repeat, blur and a text box.
+tsc clean; npm test 1230 (1227 pass, 3 skipped, 0 fail); app build ok. No version bump, beta upload, bridge
+restart or push (coordinator releases). Live G2/phone check waits on release.
+
 2026-12-06 UTC beta 1.0.202: worker cloud-label-prefer merged (248c349 and follow-up b576a83, Codex). Coordinator read the
 bridge diff: the picture response carries engine, model and modelLabel resolved before the read; a stale
 expectedEngine/expectedModel from the app returns the new target before any work (comparison only, it selects
