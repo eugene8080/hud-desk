@@ -30,7 +30,7 @@ Run `npm run bridge:update` in the HUD Desk folder when phone Settings shows a b
 
 **Email (Gmail, or any IMAP/SMTP account: [setup](docs/email-providers.md))**
 - One mailbox at a time (work or personal), Filter by Label with voice or typed search. Opening a thread marks it read.
-- With a Bluetooth keyboard: compose, reply, reply all, forward, archive, delete, star and undo with Gmail's keys. Drafts show on the glasses; review, then send.
+- With a Bluetooth keyboard: compose, reply, reply all, forward, archive, delete, star and undo with Gmail's keys. Hold Space for talk and long-press menus (same as the ring); a short Space still turns the page. Drafts show on the glasses; review, then send.
 - Pictures in mail, including newsletter images fetched over HTTPS when you open them (ad and tracking images skipped).
 
 **Messaging (Beeper Desktop: WhatsApp, Signal, Telegram and more)**

@@ -4439,11 +4439,12 @@ async function openChat(item: ChatItem, returnTo?: () => void) {
 // ---- Keyboard: Gmail shortcuts, mail actions and typed drafts (Eugene, 2026-11-27) ----
 // "use standard Gmail keyboard shortcuts as much as possible": the PC keys with keyboard
 // shortcuts on. Lists: j/k (or Up/Down) move, o/Enter open. Readers: j/k open the next/previous
-// row of the list they came from, Space/Shift+Space page, u/Esc back. Email: c compose, r reply,
-// a reply all, f forward, e archive, # delete (to Trash), Shift+U unread, Shift+I read, s star,
-// z undo. Coding and Chat: r types a reply. ? shows the keys. Drafts open on the glasses; the
-// phone page holds the text boxes, so the browser does the editing. A mail draft reviews with
-// Ctrl+Enter (as Gmail sends with it) and a reply with Enter; Enter on the review sends once.
+// row of the list they came from, Space/Shift+Space page (short press), hold Space = the ring's
+// hold (talk / long-press menus), u/Esc back. Email: c compose, r reply, a reply all, f forward,
+// e archive, # delete (to Trash), Shift+U unread, Shift+I read, s star, z undo. Coding and Chat:
+// r types a reply. ? shows the keys. Drafts open on the glasses; the phone page holds the text
+// boxes, so the browser does the editing. A mail draft reviews with Ctrl+Enter (as Gmail sends
+// with it) and a reply with Enter; Enter on the review sends once.
 // signed (2026-12-01): the optional signature was put into this draft's body at review (once: taken out by
 // hand, it is not added again).
 // slashHandle (2026-12-03): the Coding session whose slash commands the '/' picker lists (app/src/slash.ts
@@ -5678,6 +5679,36 @@ function keyName(ev: KeyboardEvent): string {
   return KEY_CODES[ev.keyCode] ?? key ?? '';
 }
 const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown']);
+// Space hold threshold (Eugene, 2026-12-06: hold Space = the ring's hold). About 400 ms is past a
+// normal page-turn tap and still feels like a deliberate hold; shorter and a quick Space would
+// start talk/menus, longer and the hold feels late next to the ring.
+const SPACE_HOLD_MS = 400;
+// Space is armed on keydown; a short keyup pages, a timer past SPACE_HOLD_MS starts the ring hold
+// through glassEvent(LONG_PRESS_*), and a lost key-up (blur, hide, another key) releases.
+let spaceDown: { shift: boolean; held: boolean; timer: ReturnType<typeof setTimeout> } | null = null;
+
+function clearSpaceDown(releaseHold: boolean) {
+  if (!spaceDown) return;
+  clearTimeout(spaceDown.timer);
+  const held = spaceDown.held;
+  spaceDown = null;
+  if (releaseHold && held) glassEvent(OsEventTypeList.LONG_PRESS_RELEASE_EVENT);
+}
+
+function armSpaceDown(shift: boolean) {
+  clearSpaceDown(true);
+  const timer = setTimeout(() => {
+    if (!spaceDown || spaceDown.held) return;
+    spaceDown.held = true;
+    glassEvent(OsEventTypeList.LONG_PRESS_EVENT);
+  }, SPACE_HOLD_MS);
+  spaceDown = { shift, held: false, timer };
+}
+
+function spaceShortPage(shift: boolean) {
+  const s = current;
+  if (s?.kind === 'text' && s.reader && !s.voice && !s.comparison) flipReader(s, shift ? -1 : 1);
+}
 
 // Finish the old cursor writes before the next page reuses the native containers.
 async function turnListPage(s: SessionMenuScreen, step: -1 | 1): Promise<boolean> {
@@ -5742,9 +5773,7 @@ function gmailKey(ev: KeyboardEvent, s: Screen, glassEvent: (type: OsEventTypeLi
     case 'Escape': case 'Backspace': case 'u':
       if (!moduleList) glassEvent(OsEventTypeList.DOUBLE_CLICK_EVENT);
       return true;
-    case ' ':
-      if (reader) flipReader(reader, ev.shiftKey ? -1 : 1);
-      return true;
+    // Space is armed on keydown / decided on keyup (short = page, held = ring hold); not here.
     case 'Tab':
       if (moduleList && !modulePending) cycleModule(moduleList);
       return true;
@@ -5996,6 +6025,11 @@ let voiceClosing: Promise<void> | undefined;
 const MAX_REC_SEC = 60;
 
 function resetGlassHold() {
+  // Drop a pending or active Space hold with the glasses hold (no leftover recording / timer).
+  if (spaceDown) {
+    clearTimeout(spaceDown.timer);
+    spaceDown = null;
+  }
   holding = false;
   holdRevision++;
   releaseCapture = null;
@@ -6368,7 +6402,9 @@ function keyArrived() {
   awake.keyUsed();
 }
 // The window lost the keys (blur) or the page was hidden: off, and remembered when keys were in use.
+// A Space that was held must not leave a recording running when the key-up never arrives.
 function loseKeys() {
+  clearSpaceDown(true);
   if (keyState !== 'off') keysLost = true;
   setKeyState('off');
 }
@@ -7345,7 +7381,8 @@ async function main() {
   // it is open in the Even app. Gmail's PC shortcuts drive the glasses (gmailKey above); a draft
   // open on the glasses takes Enter/Ctrl+Enter/Esc; the label picker takes letters as a search.
   // In the phone's reply box tapped by hand (no draft on the glasses), Enter reviews then sends
-  // as before. Space pages like Gmail now; voice stays on the glasses' tap-and-hold.
+  // as before. A short Space pages like Gmail; hold Space past SPACE_HOLD_MS is the ring's hold
+  // (talk / long-press menus) through the same LONG_PRESS path; Space in a text box still types.
   // Every box of a draft redraws the glasses as it changes, including cursor moves.
   // One draft, two views (Eugene, 2026-12-03: "click on the existing message box on the phone opens the reply page on
   // the G2 ... i want the user to be able to see the message being typed into the G2 and the phone app at the same
@@ -7386,6 +7423,17 @@ async function main() {
   window.addEventListener('keyup', (ev: KeyboardEvent) => {
     keyArrived(); // a key reached the page: the phone button turns green and the screen stays on
     const key = keyName(ev);
+    // Space: short press pages (Reader); a hold that already started releases through LONG_PRESS_RELEASE.
+    if (key === ' ' || key === 'Spacebar') {
+      if (!spaceDown) return;
+      const { shift, held } = spaceDown;
+      clearTimeout(spaceDown.timer);
+      spaceDown = null;
+      if (held) glassEvent(OsEventTypeList.LONG_PRESS_RELEASE_EVENT);
+      else spaceShortPage(shift);
+      ev.preventDefault();
+      return;
+    }
     if ((key === 'Control' || key === 'Meta') && switcher && current === switcher) { glassEvent(OsEventTypeList.CLICK_EVENT); return; }
     if (key === 'Tab' && switcher && current === switcher) {
       if (!tabDown) { diag('Key up only: Tab in Recent'); glassEvent(ev.shiftKey ? OsEventTypeList.SCROLL_TOP_EVENT : OsEventTypeList.SCROLL_BOTTOM_EVENT); }
@@ -7446,6 +7494,8 @@ async function main() {
       } else if (ev.key === 'Escape') { ev.preventDefault(); target!.blur?.(); }
       return;
     }
+    // Another key while Space is armed: drop the pending short press or release an active hold.
+    if (spaceDown && keyName(ev) !== ' ' && keyName(ev) !== 'Spacebar') clearSpaceDown(true);
     // In the Ctrl+Tab list every Tab moves (G2 1.0.82: the list opened, later Tabs did not move).
     if (switcher && current === switcher && keyName(ev) === 'Tab') {
       ev.preventDefault();
@@ -7458,7 +7508,8 @@ async function main() {
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
     const s = current;
     if (!s) return;
-    // Typing into a quick-open or command list, or a Ctrl+F query, before any other key use.
+    // Typing into a quick-open or command list, or a Ctrl+F query, before any other key use
+    // (including Space: those queries type a space; hold Space is only outside them).
     if (finder && current === finder.screen && finderType(finder, ev.key)) { ev.preventDefault(); return; }
     if (finding && (current !== finding.screen)) finding = null;
     if (finding && findType(ev)) { ev.preventDefault(); return; }
@@ -7474,6 +7525,12 @@ async function main() {
     if (listFinding && !listFindScreen(listFinding)) { clearTimeout(listFinding.timer); listFinding = null; }
     if (listFinding && listFindType(ev)) { ev.preventDefault(); return; }
     if (s.kind === 'list' && s.mailPicker && typeLabelSearch(ev.key, s.mailPicker.search)) { ev.preventDefault(); return; }
+    // Space outside text boxes and typed queries: arm a short-vs-hold decision (auto-repeat ignored).
+    if (keyName(ev) === ' ' || keyName(ev) === 'Spacebar') {
+      if (!ev.repeat && !spaceDown) armSpaceDown(ev.shiftKey);
+      ev.preventDefault();
+      return;
+    }
     if (gmailKey(ev, s, glassEvent)) ev.preventDefault();
   });
   $('code').addEventListener('input', () => showCodeOrigin(parseCode($('code').value)));

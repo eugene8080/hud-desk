@@ -517,8 +517,9 @@ Rule for every agent: each beta release updates this file in the release commit:
 
 - Gmail's PC shortcuts in every module: j/k or Up/Down move (in a reader j/k open the next or
   previous row of its list and Up/Down turn pages), o or Enter opens, u or Esc goes back (never closes
-  the app), Space and Shift+Space (or Left/Right, PageUp/PageDown) turn pages, Tab switches module,
-  ? shows the keys on the glasses, one row per action with its keys on the right.
+  the app), Space and Shift+Space (or Left/Right, PageUp/PageDown) turn pages, hold Space is the
+  ring's hold (talk / long-press menus; release ends it), Tab switches module, ? shows the keys on
+  the glasses, one row per action with its keys on the right.
 - Email: c compose, r reply, a reply all, f forward, e archive, # or Del moves to Trash, Shift+U
   marks unread, Shift+I marks read, s stars, and z undoes. Coding, Messaging and AI Chat: r types a reply.
 - Reader and AI Chat: Del opens Yes/No for the selected list row or the open item. Del leaves
@@ -543,7 +544,8 @@ Rule for every agent: each beta release updates this file in the release commit:
   Subject and message). Mail: Enter is a new line, Ctrl+Enter reviews; a reply: Enter reviews,
   Shift+Enter is a new line. Enter on the review sends once; Esc edits; Esc while typing closes and
   keeps the draft.
-- Typing in the Email label picker searches labels. Voice stays on the glasses' tap-and-hold.
+- Typing in the Email label picker searches labels. Hold Space (or the glasses' tap-and-hold) talks
+  and opens long-press menus; Space in a text box or draft still types a space.
 - IDE keys (VS Code style): Ctrl+, the long-press menu's actions, Ctrl+P quick open (type to filter
   sessions, chats or mail), Ctrl+Shift+P command palette, Ctrl+Tab recent conversations (release
   Ctrl to open), Ctrl+F find in the conversation (Enter or F3 next), Ctrl+1/2/3 modules,

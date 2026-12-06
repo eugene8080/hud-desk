@@ -37,10 +37,10 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   Eugene: scope (HUD Desk only, or more) and the repo; then a feasibility spike.
   Bluetooth keypad instead (his question, 2026-12-06; he chooses a device later). HUD Desk already takes any
   Bluetooth keyboard: Up/Down rows, Left/Right and PgUp/PgDn pages, Enter open, Esc/Backspace back, Space next
-  Reader page, Tab next module (app/src/main.ts key map). The ring and temples send five gestures (SDK
-  OsEventTypeList): swipe up, swipe down, tap, double tap, hold (with release). Hold (talk, long-press menus)
-  has no key yet: a key held down = hold, key up = release is the one HUD Desk change a pad needs (not
-  dispatched; offered). A pad microphone does not help: HUD Desk records the G2 microphone through the Even app.
+  Reader page (short press), hold Space = the ring's hold (talk / long-press menus), Tab next module
+  (app/src/main.ts key map; space-hold worker). The ring and temples send five gestures (SDK
+  OsEventTypeList): swipe up, swipe down, tap, double tap, hold (with release). A pad microphone does not
+  help: HUD Desk records the G2 microphone through the Even app.
   Keypad spec given to him: Bluetooth keyboard mode (not touch emulation, not volume/media keys, which Android
   keeps), keys remappable and stored on the device, normal key-up events; 5 keys (Up, Down, Enter, Esc, Hold)
   cover the ring, 7 add Left/Right; a dial (turn = Up/Down, press = Enter) + 3 keys or a 5-way D-pad + Esc +

@@ -88,12 +88,15 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-06 UTC from the newest worklog entries:
+- 2026-12-06 UTC worker space-hold (Cursor, on branch eugene8080/space-hold): hold Space = the ring's hold
+  (SPACE_HOLD_MS 400, glassEvent LONG_PRESS / RELEASE; short Space still pages; text boxes type). keysAll,
+  README, store/features.md, docs/reader.md, TODOS.md. No beta/push (coordinator). Awaits merge and his G2 check.
 - 2026-12-06 UTC worker cloud-label-prefer (Codex, merged, beta 1.0.202) follow-up: picture and PDF progress
-  shows the bridge's exact
-  model and local/cloud location in nine languages. An unnamed CLI model displays as the engine's
-  default. Marker shows GPU when its runtime confirms it (worklog). Bridge 1.0.202. Awaits his G2/phone check.
-  HELD for Eugene's approval (publishing): the branch's site/ and store/privacy-and-terms.md corrections for
-  cloud voice/pictures, kept on local branch hold/site-cloud-privacy (a push of site/ deploys the website).
+ shows the bridge's exact
+ model and local/cloud location in nine languages. An unnamed CLI model displays as the engine's
+ default. Marker shows GPU when its runtime confirms it (worklog). Bridge 1.0.202. Awaits his G2/phone check.
+ HELD for Eugene's approval (publishing): the branch's site/ and store/privacy-and-terms.md corrections for
+ cloud voice/pictures, kept on local branch hold/site-cloud-privacy (a push of site/ deploys the website).
 - 2026-12-06 UTC worker cloud-label-prefer: AI Readout names the bridge's selected engine in all nine languages.
   The picture response supplies the engine and the bridge caches readouts per engine. AI Labels is available with
   Ollama vision. Prefer cloud takes Claude for pictures and PDFs and OpenRouter for voice when available
