@@ -88,6 +88,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-06 UTC from the newest worklog entries:
+- 2026-12-06 UTC worker cloud-label-prefer: AI Readout names the bridge's selected engine in all nine languages.
+  The picture response supplies the engine and the bridge caches readouts per engine. AI Labels is available with
+  Ollama vision. Prefer cloud takes Claude for pictures and PDFs and OpenRouter for voice when available
+  (worklog). Live glasses and phone preview checks wait for release.
 - 2026-12-06 UTC worker cloud-pictures-fix (Claude, merged, beta 1.0.201): Local or cloud AI picture reading with
   Claude or Codex never started in 1.0.200 (cli()'s path string reached the dispatch, which spawns { file, prefix });
   fixed with one builder, localCloudAgents in bridge/local-cloud-dispatch.mjs, and tests over the real cli(); failed

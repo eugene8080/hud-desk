@@ -89,7 +89,7 @@ test('defaults match today; choices persist; unavailable refused; prefer sets al
   const preferCloud = await ai.setPrefer('cloud');
   assert.equal(preferCloud.prefer, 'cloud');
   assert.equal(preferCloud.voice, 'gemini');
-  assert.equal(preferCloud.image, 'gemini');
+  assert.equal(preferCloud.image, 'claude');
   assert.equal(preferCloud.pdf, 'claude');
   assert.equal(pdfEngine, 'claude');
 
@@ -364,9 +364,10 @@ test('a CLI that does not start logs its fixed reason, not just a duration', asy
 });
 
 // Display order (2026-12-06, Eugene: Google's engines grouped at the bottom): Gemini is each row's last cloud choice.
-// 'Prefer local'/'Prefer cloud' search in PREFER_PICK_ORDER (beta 1.0.200's order), so their picks did not move.
-function orderFixture({ keys = { gemini: 'k', openrouter: 'k' }, agents = { claude: true, codex: true }, vision = true } = {}) {
+function orderFixture({ keys = { gemini: 'k', openrouter: 'k' }, agents = { claude: true, codex: true },
+  vision = true, pdfOptions = ['local', 'text', 'ask', 'claude', 'codex'] } = {}) {
   const voiceDir = temp();
+  let pdfEngine = 'local';
   writeFileSync(join(voiceDir, VOICE_GPU_MODEL), 'x');
   return createLocalCloudAi({
     dir: temp(), voiceDir,
@@ -376,7 +377,7 @@ function orderFixture({ keys = { gemini: 'k', openrouter: 'k' }, agents = { clau
     agents: () => agents,
     ollamaVision: async () => vision,
     cloudModel: allowCloud,
-    pdf: { get: async () => ({ pdfEngine: 'local', options: ['local'] }), set: async () => {} },
+    pdf: { get: async () => ({ pdfEngine, options: pdfOptions }), set: async value => { pdfEngine = value; } },
   });
 }
 
@@ -393,27 +394,34 @@ test('Local or cloud AI rows list Gemini last; stored ids and validation lists u
   assert.deepEqual([...PREFER_PICK_ORDER.image].sort(), [...IMAGE_CHOICES].sort());
 });
 
-test('Prefer cloud and Prefer local pick as in 1.0.200 although Gemini moved down the display', async () => {
-  // Everything available: Gemini, as before (not OpenRouter, now first in the display).
+test('Prefer cloud tries OpenRouter for voice and Claude for pictures, with Gemini last', async () => {
   let snap = await orderFixture().setPrefer('cloud');
-  assert.equal(snap.voice, 'gemini');
-  assert.equal(snap.image, 'gemini');
-  // No Gemini key: OpenRouter for both rows.
-  snap = await orderFixture({ keys: { openrouter: 'k' } }).setPrefer('cloud');
   assert.equal(snap.voice, 'openrouter');
+  assert.equal(snap.image, 'claude');
+  snap = await orderFixture({ agents: { codex: true } }).setPrefer('cloud');
+  assert.equal(snap.image, 'codex');
+  snap = await orderFixture({ agents: {} }).setPrefer('cloud');
   assert.equal(snap.image, 'openrouter');
-  // Gemini only, with Claude and Codex present: still Gemini for pictures (1.0.200 put it before Claude).
-  snap = await orderFixture({ keys: { gemini: 'k' } }).setPrefer('cloud');
+  snap = await orderFixture({ agents: {}, keys: { gemini: 'k' } }).setPrefer('cloud');
   assert.equal(snap.voice, 'gemini');
   assert.equal(snap.image, 'gemini');
-  // No keys: Claude, then local voice (no cloud voice choice is available).
-  snap = await orderFixture({ keys: {} }).setPrefer('cloud');
+  snap = await orderFixture({ agents: {}, keys: {} }).setPrefer('cloud');
   assert.equal(snap.voice, 'local-cpu');
-  assert.equal(snap.image, 'claude');
-  // Prefer local without an Ollama vision model falls back in 1.0.200's order: Gemini first.
-  snap = await orderFixture({ vision: false }).setPrefer('local');
-  assert.equal(snap.voice, 'local-cpu');
-  assert.equal(snap.image, 'gemini');
+  assert.equal(snap.image, 'local');
+});
+
+test('Prefer local uses Ollama vision when available, then the same picture order as Prefer cloud', async () => {
+  assert.equal((await orderFixture().setPrefer('local')).image, 'local');
+  assert.equal((await orderFixture({ vision: false }).setPrefer('local')).image, 'claude');
+  assert.equal((await orderFixture({ vision: false, agents: { codex: true } }).setPrefer('local')).image, 'codex');
+  assert.equal((await orderFixture({ vision: false, agents: {} }).setPrefer('local')).image, 'openrouter');
+  assert.equal((await orderFixture({ vision: false, agents: {}, keys: { gemini: 'k' } }).setPrefer('local')).image, 'gemini');
+});
+
+test('Prefer cloud uses the PDF display order, Claude then Codex', async () => {
+  assert.equal((await orderFixture().setPrefer('cloud')).pdf, 'claude');
+  assert.equal((await orderFixture({ pdfOptions: ['local', 'codex'] }).setPrefer('cloud')).pdf, 'codex');
+  assert.equal((await orderFixture({ pdfOptions: ['local'] }).setPrefer('cloud')).pdf, 'local');
 });
 
 test('Claude picture prompt names picture.png; Read is allowed under dontAsk + safe-mode', () => {

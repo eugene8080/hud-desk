@@ -177,12 +177,15 @@ export type GlassImage = { width: number; height: number; data: string; mean: nu
   style?: string; labels?: ChartLabelAnswer[]; background?: number; ink?: number };
 // The viewer asks for a view (fit, labels, zoom, read) and, in zoom, a section; read answers with text.
 // negative: 'on'/'off', or left out for automatic (the bridge decides; 1.0.84).
-export type ImageRequest = { view?: 'fit' | 'labels' | 'zoom' | 'read'; region?: number; negative?: 'on' | 'off' };
+export type PictureEngine = Extract<AiEngineId, 'local' | 'claude' | 'codex' | 'gemini' | 'openrouter'>;
+export type ImageRequest = { view?: 'fit' | 'labels' | 'zoom' | 'read'; region?: number; negative?: 'on' | 'off';
+  expectedEngine?: PictureEngine };
 // labelCount: printed lines the AI found in the picture, once its AI Labels reading is done (bridges
 // from 2026-11-28; absent before the reading or on older bridges).
-export type ImageAnswer = GlassImage & { text?: string; labelCount?: number };
+// engineChanged carries the current bridge choice and asks the viewer to retry before any read runs.
+export type ImageAnswer = GlassImage & { text?: string; labelCount?: number; engine?: PictureEngine; engineChanged?: true };
 const viewQuery = (request: ImageRequest) => ({ ...(request.view && { view: request.view }), ...(request.region !== undefined && { region: String(request.region) }),
-  ...(request.negative && { negative: request.negative }) });
+  ...(request.negative && { negative: request.negative }), ...(request.expectedEngine && { expectedEngine: request.expectedEngine }) });
 // Optional Chat features the bridge PC can serve; a bridge before 1.0.72 omits this (both offered).
 export type ChatFeatures = { transcribe: boolean; translate: boolean };
 // network: the chat app (WhatsApp, Signal, ...); bridges before 1.0.86 do not send it.

@@ -14,7 +14,7 @@
     },
     {
       "name": "g2-microphone",
-      "desc": "Records a voice reply while you hold (release to review, click to send); audio is transcribed on your own PC."
+      "desc": "Records a voice reply while you hold. The bridge transcribes it using your selected local or cloud engine. Release to review and click to send."
     }
   ],
   "supported_languages": [

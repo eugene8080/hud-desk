@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-06 UTC worker cloud-label-prefer (Codex, task task_c59c62de6b3b).
+The glasses and phone preview name the engine during a slow AI Readout in all nine languages. The usual
+picture responses carry the bridge's current choice. A read with a stale expected engine gets the new
+choice before dispatch, then the app retries. Readouts are cached per picture and engine. AI Labels
+overlays use Ollama vision. With a cloud choice the app skips Labels and the bridge avoids a second cloud
+read. Updated microphone permission copy and user-facing picture, voice and PDF descriptions to reflect
+local and cloud routing. Prefer cloud tries Claude, Codex, OpenRouter, Gemini for pictures and OpenRouter,
+Gemini for voice. Prefer local without Ollama vision uses the same cloud picture order. PDFs still try
+Claude then Codex for Prefer cloud. TypeScript and the app build passed. `npm test` ran 1,229 tests
+(1,226 pass, 0 fail, 3 skipped: ffmpeg absent from PATH, Windows SIGTERM, optional string-width report).
+Checks used fake AI providers. Live glasses and phone preview checks wait for release. No bridge restart,
+version bump, beta upload or push in this worktree.
+
 2026-12-06 UTC beta 1.0.201: worker cloud-pictures-fix merged (a0bc701, Claude). Coordinator read the bridge and app diff:
 localCloudAgents gives { file, prefix: [] } from the real cli(); readImageCloud refuses any other shape; the new
 `reason=` log field carries fixed codes only (LocalCloudError, safeAiFailure, EngineError codes without

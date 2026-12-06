@@ -1,6 +1,6 @@
 # HUD Desk
 ## Privacy Policy
-Updated 3 December 2026 | Developer: Quiet Signal
+Updated 6 December 2026 | Developer: Quiet Signal
 
 HUD Desk was called Orca Glass until 27 November 2026.
 
@@ -10,11 +10,13 @@ HUD Desk connects your glasses and phone to a companion bridge on a PC you contr
 ### How your data is processed
 **Coding.** Session titles, conversation text, activity and available usage information travel from your PC to the app for display. The bridge uses your local agent sessions and their permissions.
 
-**Voice.** When you start voice input, microphone audio travels from the glasses through the Even Realities app to your PC bridge, where Whisper transcribes it. You review the transcript before it is sent; cancelling sends nothing.
+**Voice.** When you start voice input, microphone audio travels from the glasses through the Even Realities app to your PC bridge. Whisper transcribes it on your PC by default. If you select OpenRouter or Gemini under Local or cloud AI, the bridge sends the audio to that provider for transcription. Releasing the recording opens the transcript for review. A reply is sent only after you confirm it.
 
 **Email.** If you connect a Gmail account, the bridge on your PC reads your mailbox through the Gmail API with the permission you grant (gmail.modify) and stores that authorisation on your PC; an IMAP/SMTP account works the same way with credentials kept on your PC. Opening a thread marks it read. Archive, delete, star, unread and undo change your mailbox only when you choose them. A message is sent only after you review it and confirm. Pictures in an email open only when you open them; a picture hosted on the sender's server is then fetched from that server by your PC, so the sender may see that it was opened.
 
-**Messaging.** If you connect Beeper Desktop, the bridge reads your chats through Beeper Desktop's local API on your PC. Opening an unread chat marks it read. A reply is sent only after you review and confirm it. Voice notes you choose to transcribe are transcribed on your PC; translation and the AI Readout and AI Labels of a picture use a model running on your PC (Ollama).
+**Messaging.** If you connect Beeper Desktop, the bridge reads your chats through Beeper Desktop's local API on your PC. Opening an unread chat marks it read. A reply is sent only after you review and confirm it. Voice notes you choose to transcribe and translations run on your PC.
+
+**Pictures.** AI Readout uses the picture-reading engine selected under Local or cloud AI. Ollama vision processes pictures on your PC by default. If you select Claude, Codex, OpenRouter or Gemini, the bridge sends pictures it reads to that provider. AI Labels uses Ollama vision on your PC.
 
 **Reader.** Links you add are fetched by your PC; if a site refuses, the bridge may read a public archive copy. "Save to Wayback" asks the Internet Archive to save a link, which makes that capture public; it runs only after you confirm. Files are read from the folder you choose on your PC. PDFs are converted on your PC (Marker or the PDF text layer) unless you choose Claude or Codex for a document; that document is then processed by the provider under your own account. The "Send to HUD Desk" bookmark sends the page you are viewing from your browser to your PC with a key that can only add pages.
 

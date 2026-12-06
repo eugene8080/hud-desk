@@ -22,12 +22,10 @@ export const CANTONESE_CHOICES = Object.freeze(['local']);
 export const IMAGE_CHOICES = Object.freeze(['local', 'openrouter', 'claude', 'codex', 'gemini']);
 export const TASKS = Object.freeze(['voice', 'cantonese', 'pdf', 'image']);
 // The order in which 'Prefer local' and 'Prefer cloud' (setPrefer) search a row for its first available choice.
-// It is beta 1.0.200's display order, kept explicit so that moving Gemini down the display (2026-12-06) did not
-// change which choice the switch picks: Prefer cloud still takes Gemini when it is available, and Prefer local,
-// with no local choice available, falls back in the same order as before.
+// Voice follows the display order. Pictures prefer Claude and Codex among the cloud engines.
 export const PREFER_PICK_ORDER = Object.freeze({
-  voice: Object.freeze(['local-cpu', 'local-gpu', 'gemini', 'openrouter']),
-  image: Object.freeze(['local', 'gemini', 'openrouter', 'claude', 'codex']),
+  voice: VOICE_CHOICES,
+  image: Object.freeze(['local', 'claude', 'codex', 'openrouter', 'gemini']),
 });
 
 // Whisper large-v3-turbo Q5_0 (Hugging Face ggerganov/whisper.cpp). Shown on the GPU row.

@@ -24,6 +24,9 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   path reached the dispatch as a bare string, so nothing was started (Codex the same). Worker cloud-pictures-fix
   fixed it with tests (worklog 2026-12-06): merged, beta 1.0.201, bridge 1.0.201. Waits on Eugene: one Claude
   and one Codex picture reading.
+  Worker cloud-label-prefer (2026-12-06 UTC): after release, tap Prefer cloud and check that the picture
+  row picks Claude when available. Open a picture's AI Readout and check that both the glasses and phone
+  preview name the engine while it reads.
   [Local or cloud AI](docs/local-cloud-ai.md)
 
 - [ ] **Node 24.15.0 crashes on Windows: update Node on both PCs (2026-12-05).** Cause of the file-level 'test

@@ -6993,13 +6993,19 @@ test('images: AI Labels for any picture with text, photo style or not; a picture
   assert.equal(asked.filter(a => a.part === '3' && a.view === 'labels').length, 0);
 });
 
-test('images: a ready answer goes straight to the glasses in one paint; a slow one shows the "Reading" note first', async () => {
+test('images: a ready answer paints once; a slow read names the engine selected by the bridge', async () => {
   const { fixture, messages } = mailFixture();
   messages[1].images = [{ part: '2', name: 'chart.png' }];
   let slow = null;
+  let engine = 'local';
+  const readRequests = [];
   fixture.image = async (account, message, ref, request = {}) => {
-    if (request.view === 'read') return slow ?? { text: 'Widget orders' };
-    return { ...glassImage(5, 0.1), view: request.view, style: 'graphic', negative: false, regions: 1, region: 0 };
+    if (request.view === 'read') {
+      readRequests.push(request.expectedEngine);
+      if (request.expectedEngine !== engine) return { view: 'read', engine, engineChanged: true };
+      return slow ?? { text: 'Widget orders', engine };
+    }
+    return { ...glassImage(5, 0.1), view: request.view, style: 'graphic', negative: false, regions: 1, region: 0, engine };
   };
   const h = await emailHarness(fixture);
   await h.pickRow(2);
@@ -7026,10 +7032,21 @@ test('images: a ready answer goes straight to the glasses in one paint; a slow o
   await h.debounce();
   const note = fineExports.captionTiles(fineExports.renderTextPage(page('Reading the picture with the local AI…'), 'terminus', 15), 'AI Readout', 'terminus', 15);
   assert.equal(JSON.stringify(shownTiles(h)), JSON.stringify(note));
-  answer({ text: 'Widget orders' });
+  answer({ text: 'Widget orders', engine });
   await h.flush();
   await h.flush();
   assert.equal(JSON.stringify(shownTiles(h)), JSON.stringify(readout));
+  await h.tap();
+  await h.tap();
+  engine = 'claude'; // Settings changed on the bridge after the Zoom response.
+  slow = new Promise(resolve => { answer = resolve; });
+  await h.tap();
+  await h.debounce();
+  const cloudNote = fineExports.captionTiles(fineExports.renderTextPage(page('Reading the picture with Claude…'), 'terminus', 15), 'AI Readout', 'terminus', 15);
+  assert.deepEqual(readRequests, ['local', 'local', 'local', 'claude']);
+  assert.equal(JSON.stringify(shownTiles(h)), JSON.stringify(cloudNote));
+  answer({ text: 'Widget orders', engine });
+  await h.flush();
 });
 
 test('images: Chat photos are numbered rows and open from the page; Coding screenshots open by number', async () => {

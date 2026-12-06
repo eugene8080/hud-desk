@@ -214,6 +214,41 @@ test('imaging: AI Labels is the second turn of the AI Readout conversation, with
   assert.equal(calls.length, 2);
 });
 
+test('imaging: readout reports and caches the selected engine, and cloud picture reading has no AI Labels', async () => {
+  const { calls, transport } = fakeModel([]);
+  const cloudCalls = [];
+  let engine = 'claude';
+  const imaging = createImaging({ model: 'fixture-vision', transport, codec, imageChoice: async () => engine,
+    cloudRead: async choice => { cloudCalls.push(choice); return `Text from ${choice}`; } });
+  const load = async () => chartBytes('line-reference');
+  const render = (view, expectedEngine) => imaging.render('mail:1', load, { view, expectedEngine });
+
+  assert.equal((await render('fit')).engine, 'claude');
+  await settle(imaging);
+  assert.equal((await render('read', 'claude')).text, 'Text from claude');
+  assert.equal((await render('labels')).view, 'fit');
+  await settle(imaging);
+  assert.deepEqual(cloudCalls, ['claude']);
+  assert.equal(calls.length, 0);
+
+  for (const choice of ['codex', 'openrouter', 'gemini']) {
+    const previous = engine;
+    engine = choice;
+    const before = cloudCalls.length;
+    assert.deepEqual(await render('read', previous), { view: 'read', engine: choice, engineChanged: true });
+    assert.equal(cloudCalls.length, before);
+    const read = await render('read', choice);
+    assert.equal(read.engine, choice);
+    assert.equal(read.text, `Text from ${choice}`);
+  }
+  engine = 'local';
+  const read = await render('read', 'local');
+  assert.equal(read.engine, 'local');
+  assert.equal(read.text, 'Title: Monthly Widget Orders, 2031');
+  assert.deepEqual(cloudCalls, ['claude', 'codex', 'openrouter', 'gemini']);
+  await settle(imaging);
+});
+
 test('imaging: opening a chart reads it in the background (readout, then labels); AI Readout and AI Labels then need no call', async () => {
   const { calls, transport } = fakeModel([recorded('bar-groups', 'model-point.json')]);
   const imaging = createImaging({ model: 'fixture-vision', transport, codec });

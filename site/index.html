@@ -125,7 +125,7 @@
       <ul class="points">
         <li>Read Claude Code and Codex sessions on your PC, with or without Orca. Through Orca you also get Cursor, OpenCode, Pi, OpenClaude and Hermes.</li>
         <li>Filter by Agent and by Workspace. Sort by Agent activity (waiting for you first). Unread counts sit in braces on the module row.</li>
-        <li>Hold to talk: Whisper transcribes on your PC, you review the text, then send it to the session.</li>
+        <li>Hold to talk, review the transcript, then send it to the session. Voice uses Whisper on your PC by default.</li>
         <li class="callout">Guide Claude Code from your G2: when it asks a question with numbered options, swipe to an option and click to choose.</li>
         <li>Ctrl+F finds sessions as you type; Enter searches the transcripts. With a keyboard, '/' lists that agent's slash commands.</li>
         <li>A session opens at the top of the latest answer, with the model, status and timer in the status row. With Orca, usage bars for Codex, Claude and Cursor.</li>
@@ -308,7 +308,7 @@
       </figure>
       <figure class="view">
         <img src="img/glasses/33-infographic-readout.png" width="576" height="288" alt="A vision model&#x27;s plain-text reading of the whole fact sheet" loading="lazy">
-        <figcaption><b>AI Readout</b> A vision model on your PC reads it out as text.</figcaption>
+        <figcaption><b>AI Readout</b> The picture-reading engine you choose reads it out as text.</figcaption>
       </figure>
       <figure class="view">
         <img src="img/glasses/34-infographic-labels.png" width="576" height="288" alt="The fact sheet with its printed lines redrawn in a sharp pixel font" loading="lazy">
@@ -446,9 +446,10 @@
           <tr><th scope="col">Part</th><th scope="col">Runs on</th><th scope="col">Talks to</th></tr>
         </thead>
         <tbody>
-          <tr><th scope="row">Voice (Whisper)</th><td data-label="Runs on">your PC</td><td data-label="Talks to">nothing outside</td></tr>
-          <tr><th scope="row">Translation, picture readouts, local AI Chat (Ollama)</th><td data-label="Runs on">your PC</td><td data-label="Talks to">nothing; web search goes to ollama.com only with your Ollama key</td></tr>
-          <tr><th scope="row">PDF conversion</th><td data-label="Runs on">your PC (Marker or the text layer)</td><td data-label="Talks to">Claude or Codex only for a document you send to them</td></tr>
+          <tr><th scope="row">Voice input</th><td data-label="Runs on">your PC with Whisper by default</td><td data-label="Talks to">OpenRouter or Gemini if selected for voice</td></tr>
+          <tr><th scope="row">Picture readouts</th><td data-label="Runs on">your PC with Ollama vision by default</td><td data-label="Talks to">Claude, Codex, OpenRouter or Gemini if selected for pictures</td></tr>
+          <tr><th scope="row">Translation, local AI Chat (Ollama)</th><td data-label="Runs on">your PC</td><td data-label="Talks to">nothing outside for translation. Local AI Chat web search goes to ollama.com with your Ollama key</td></tr>
+          <tr><th scope="row">PDF conversion</th><td data-label="Runs on">your PC (Marker or the text layer) by default</td><td data-label="Talks to">Claude or Codex if selected for new PDFs or for a specific document</td></tr>
           <tr><th scope="row">Email</th><td data-label="Runs on">your mail provider</td><td data-label="Talks to">the bridge, with the permission you grant</td></tr>
           <tr><th scope="row">Messaging</th><td data-label="Runs on">Beeper Desktop on your PC</td><td data-label="Talks to">your chat networks</td></tr>
           <tr><th scope="row">Cloud AI Chat</th><td data-label="Runs on">the engine you pick</td><td data-label="Talks to">Claude, Codex, Cursor, Gemini or OpenRouter, with your own login or key</td></tr>

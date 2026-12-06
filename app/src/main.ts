@@ -23,8 +23,8 @@ import {
 } from '@evenrealities/even_hub_sdk';
 import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type AiDetail, type AiEngineId, type AiEvent, type AiItem, type AiSummary, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type ReaderShareSource, type LibraryPage, type LibraryRecent, type LibraryRoot, type LibrarySort, type SearchPage, type Thread, type Usage, type Workspace } from './api';
 import { parseCode, parseOrigin, resolveBase, type Pairing } from './pairing';
-import { aiColumns, aiContinue, aiEffortName, aiEfforts, aiEngineRows, aiError, aiModelId, aiModelName, aiModels, aiStatusModel, aiTitle, aiTranscript, aiTurnFailure } from './ai-chat';
-import type { AiEngineChoice } from './api';
+import { aiColumns, aiContinue, aiEffortName, aiEfforts, aiEngineName, aiEngineRows, aiError, aiModelId, aiModelName, aiModels, aiStatusModel, aiTitle, aiTranscript, aiTurnFailure } from './ai-chat';
+import type { AiEngineChoice, PictureEngine } from './api';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, parseLangPref, resolveLang, setLang, t as tr, type LangPref } from './i18n';
 import { guardErrorScreen } from './guard-error';
@@ -237,7 +237,7 @@ const IMAGE_VIEW_LABEL = { fit: 'imageViewFit', labels: 'imageViewLabels', zoom:
 // noText: the picture the AI read and found no printed text in.
 type ImageView = { n: number; count: number; numbers: number[]; load: (n: number, request?: ImageRequest) => Promise<ImageAnswer>;
   mode: ImageMode; region: number; regions: number; image?: GlassImage; text?: string; textPage: number; invert?: boolean; note: string;
-  style?: string; labelled?: number; noText?: number };
+  style?: string; labelled?: number; noText?: number; engine?: PictureEngine; loadId?: symbol };
 // Read is offered when the bridge has a vision model (bridges before 1.0.83 do not say: offered).
 let imageReadOffered = true;
 // AI Labels only when the bridge says it has it and the model answers (older bridges: not offered).
@@ -246,7 +246,7 @@ let imageLabelsOffered = false;
 // (2026-11-28; it was charts only, by the flat-tone test, and Eugene's text-heavy infographic on a grey
 // gradient counted as a photo): offered until the AI's reading found no text in this picture.
 const imageModes = (view: ImageView) => IMAGE_VIEWS.filter(mode => (mode !== 'read' || imageReadOffered) &&
-  (mode !== 'labels' || (imageLabelsOffered && view.noText !== view.n)));
+  (mode !== 'labels' || (imageLabelsOffered && (!view.engine || view.engine === 'local') && view.noText !== view.n)));
 type Comparison = 'fonts' | 'backgrounds';
 const DEFAULT_SMALL_FONT: FineFont = 'terminus';
 // Fonts no longer offered, with the font a saved choice of one moves to. UW ttyp0 9x17 (removed in
@@ -1264,7 +1264,7 @@ function imageViewTiles(view: ImageView): number[][] {
   const position = view.count > 1 ? ` · ${view.numbers.indexOf(view.n) + 1}/${view.count}` : '';
   const label = tr(IMAGE_VIEW_LABEL[view.mode]);
   if (view.mode === 'read' && view.text !== undefined && !view.note) {
-    // The local AI's reading, in the pixel font, a page at a time: no divider, and "AI Readout 1/2"
+    // The AI's reading, in the pixel font, a page at a time: no divider, and "AI Readout 1/2"
     // in the same bottom-right caption box as a picture's.
     const { textWidth, rows } = fineLayout(smallFont);
     const pages = readerPages(fitMarkdownTables(view.text, pixelTableFit(smallFont)), fineMeasure(smallFont), textWidth, rows, Infinity);
@@ -1309,7 +1309,7 @@ function pageImage(s: TextScreen): number | undefined {
 
 // Picture viewer (Eugene, 2026-11-27, after looking at charts on G2): a click cycles Picture
 // (whole, auto negative), AI Labels (charts), Zoom (sections; swipe moves through them) and Read
-// (the local AI's text). Swipe: the next section, text page or picture; n: negative; double-click: back.
+// (the AI's text). Swipe: the next section, text page or picture; n: negative; double-click: back.
 function openPageImage(s: Screen | null): boolean {
   if (s?.kind !== 'text' || !s.reader?.image || s.voice) return false;
   const n = pageImage(s);
@@ -1345,24 +1345,51 @@ function repaintImage(s: TextScreen) {
 async function loadImage(s: TextScreen) {
   const view = s.imageView!;
   const { n, mode, region } = view;
-  const request = view.load(n, { view: mode, region, ...(view.invert !== undefined && { negative: view.invert ? 'on' : 'off' }) });
+  const loadId = view.loadId = Symbol();
+  const ownsView = () => current === s && view.loadId === loadId;
+  let engine = view.engine;
+  let loading = false;
+  const note = () => {
+    if (mode === 'read') {
+      if (engine === 'local' || (!engine && !localCloudAiOffered)) return tr('imageReading');
+      const name = engine && aiEngineName(engine);
+      return name ? tr('imageReadingEngine', name) : tr('imageReadingPending');
+    }
+    return mode === 'labels' && view.labelled !== n ? tr('imageLabelling') : '';
+  };
+  const args: ImageRequest = { view: mode, region, ...(view.invert !== undefined && { negative: view.invert ? 'on' : 'off' }) };
+  const load = async () => {
+    for (let attempt = 0; attempt < 3 && ownsView(); attempt++) {
+      const answer = await view.load(n, { ...args, ...(mode === 'read' && engine && { expectedEngine: engine }) });
+      if (!answer.engineChanged) return answer;
+      // Settings changed since the previous picture response. The bridge has started no read yet.
+      engine = answer.engine;
+      if (loading && ownsView()) {
+        view.note = note();
+        void repaintImage(s);
+      }
+    }
+    throw new Error('read-failed');
+  };
+  const request = load();
   // AI Readout and a chart's first AI Labels can take seconds: a "Reading" note then. The bridge
   // reads a chart in the background from the moment it opens (2026-11-28), so the answer is often
   // already there: the note shows only when it does not come within 0.3 s (a repaint of the glasses
   // for nothing otherwise).
   // The same for the "Loading image" page of any view: each repaint of the four tiles takes time on
   // the glasses, so a quick answer (Zoom, a prefetched reading) goes straight to the screen.
-  const note = mode === 'read' ? 'imageReading' : mode === 'labels' && view.labelled !== n ? 'imageLabelling' : '';
   if (!await Promise.race([request.then(() => true, () => true), new Promise<boolean>(r => setTimeout(() => r(false), 300))])) {
     // A newer click or swipe owns the screen now.
-    if (current !== s || view.n !== n || view.mode !== mode || view.region !== region) return;
-    if (note) view.note = tr(note);
-    await repaintImage(s);
-    view.note = '';
+    if (!ownsView()) return;
+    loading = true;
+    view.note = note();
+    void repaintImage(s);
   }
   try {
     const answer = await request;
-    if (current !== s || view.n !== n || view.mode !== mode || view.region !== region) return;
+    if (!ownsView()) return;
+    view.note = '';
+    view.engine = answer.engine;
     // The AI found no printed text in this picture: AI Labels leaves its cycle.
     if (answer.labelCount === 0) view.noText = n;
     else if (answer.labelCount !== undefined && view.noText === n) view.noText = undefined;
@@ -1379,7 +1406,7 @@ async function loadImage(s: TextScreen) {
       }
     }
   } catch (e) {
-    if (current !== s || view.n !== n || view.mode !== mode) return;
+    if (!ownsView()) return;
     const code = (e as Error).message;
     view.note = code === 'images-unavailable' ? tr('imageNeedsFfmpeg') : code === 'read-unavailable' ? tr('imageReadUnavailable')
       : tr('imageFailed', view.numbers.indexOf(n) + 1, view.count, code);
@@ -5920,7 +5947,7 @@ function replies(t: Thread) {
   }, () => thread(t));
 }
 
-// Reuse upstream PCM and local Whisper. Snapshots are serialized and provisional;
+// Reuse upstream PCM and the bridge's transcription API. Snapshots are serialized and provisional;
 // only the final text can be sent, once, to the captured terminal handle.
 let recording: Uint8Array[] | null = null;
 let cancelCapture: ((restorePage?: boolean) => void | Promise<void>) | null = null;
