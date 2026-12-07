@@ -340,45 +340,70 @@ export function isPhotoCredit(text) {
 }
 
 // Kickers and age stamps that CNN and similar papers prepend or append to the link text.
+// A kicker is a bare label word before the headline: '• Analysis ...' or 'Analysis US Attorney General ...' (2026-12-07
+// live check: CNN 1.0.215 still showed the bare form). It is stripped only when an upper-case word follows, so a headline
+// that begins with the same word as ordinary English ('Watch how ...', 'Live music returns ...') is kept.
 const TITLE_AGE = /^\d+\s+(?:mins?|hrs?|hours?|days?)\s+ago\s+/i;
-const TITLE_KICKER = /^•\s*(?:Analysis|Opinion|Live|Video|Exclusive)\s+/i;
+const TITLE_KICKER_BULLET = /^•\s*(?:Analysis|Opinion|Live|Video|Exclusive|Breaking|Watch)\s+/i;
+const TITLE_KICKER_BARE = /^(?:Analysis|Opinion|Live|Video|Exclusive|Breaking|Watch)\s+(?=\p{Lu})/u;
+const LONE_KICKER = /^•?\s*(?:Analysis|Opinion|Live|Video|Exclusive|Breaking|Watch)$/i;
 const TITLE_TAG = /\s+•\s+.+$/;
 export function cleanPageTitle(text) {
   let value = plain(text, 300);
-  value = value.replace(TITLE_AGE, '').replace(TITLE_KICKER, '').replace(TITLE_TAG, '').trim();
+  value = value.replace(TITLE_AGE, '').replace(TITLE_KICKER_BULLET, '').replace(TITLE_KICKER_BARE, '').replace(TITLE_TAG, '').trim();
   return value;
 }
 
 const wordsOf = text => String(text ?? '').trim().split(/\s+/).filter(Boolean);
+const HEADLINE_MIN_WORDS = 4;
+const HEADLINE_MAX_WORDS = 20;
+const SUMMARY_WORDS = 25;
 const headingIn = node => {
   if (!node) return null;
-  if (/^H[1-4]$/i.test(node.tagName ?? '')) return node;
-  return node.querySelector?.('h1, h2, h3, h4') ?? null;
+  if (/^H[1-6]$/i.test(node.tagName ?? '')) return node;
+  return node.querySelector?.('h1, h2, h3, h4, h5, h6') ?? null;
 };
 const labelOf = node => plain(node.getAttribute?.('aria-label') || node.getAttribute?.('title') || '', 300);
 
-// One candidate title from an anchor: cleaned text, whether it came from a heading, preference rank.
-// Heading text first, then aria-label/title, then the link's own text (photo credits never win).
+// The first block of an anchor whose text runs a headline into a subtitle (CNN, 2026-12-07: 'The little-known Israeli
+// politician who could end the Netanyahu era If G...'). textContent joins block elements with no space, so the blocks are
+// read from the child elements: a lone kicker word or an age stamp in front is skipped, then the first block is taken
+// (descending while the anchor wraps one element). Without child blocks, the first line of the text.
+function firstBlock(node) {
+  const kids = Array.from(node.children ?? []).map(child => ({ child, text: plain(child.textContent, 300) })).filter(kid => kid.text);
+  const body = kids.filter(kid => !LONE_KICKER.test(kid.text) && !TITLE_AGE.test(`${kid.text} `));
+  if (body.length >= 2) return body[0].text;
+  if (body.length === 1 && kids.length >= 1) return firstBlock(body[0].child) || body[0].text;
+  const line = String(node.textContent ?? '').split(/\r?\n+/).map(part => plain(part, 300)).find(Boolean);
+  return line || plain(node.textContent, 300);
+}
+
+// One candidate title from an anchor. rank: 3 a heading or aria-label/title text, 2 headline-like text (4-20 words),
+// 1 short or in between (under 4 words, or 21-25 words, or cut off with an ellipsis), 0 a summary (over 25 words). A text
+// of a lower rank is used only when the page gives nothing better for that article. Photo credits never qualify.
 function titleCandidate(node) {
   const heading = headingIn(node);
   const label = labelOf(node);
-  const raw = heading ? String(heading.textContent ?? '') : (label || String(node.textContent ?? ''));
+  const raw = heading ? String(heading.textContent ?? '') : (label || firstBlock(node));
   const title = cleanPageTitle(raw);
   if (!title || isPhotoCredit(title)) return null;
+  const count = wordsOf(title).length;
+  const cutOff = /(?:\.\.\.|…)$/.test(title);
   const hasHeading = !!heading;
-  const preferred = hasHeading || !!label;
-  return { title, hasHeading, preferred, length: title.length };
+  const named = hasHeading || !!label;
+  let rank;
+  if (count > SUMMARY_WORDS) rank = 0;
+  else if (named) rank = 3;
+  else if (count >= HEADLINE_MIN_WORDS && count <= HEADLINE_MAX_WORDS && !cutOff) rank = 2;
+  else rank = 1;
+  return { title, hasHeading, rank };
 }
 
-const betterTitle = (next, cur) => {
-  if (!cur) return true;
-  if (next.preferred !== cur.preferred) return next.preferred;
-  if (next.hasHeading !== cur.hasHeading) return next.hasHeading;
-  return next.length > cur.length;
-};
+// A later anchor replaces the kept one only with a higher rank: among equals, the first in document order stays.
+const betterTitle = (next, cur) => !cur || next.rank > cur.rank;
 
 // Front-page HTML -> { title, items } in document order, at most MAX_PAGE_ITEMS.
-// Several anchors to the same article: the best text wins (heading / aria-label / title, else longest; never a photo credit).
+// Several anchors to the same article: the best-ranked text wins (titleCandidate), the first among equals; never a photo credit.
 // A cleaned title under 4 words with no heading anchor is dropped (2026-12-07, CNN/WSJ live check).
 export function parsePage(bytes, { url, site, rule = 'generic' } = {}) {
   const html = Buffer.isBuffer(bytes) ? bytes.toString('utf8') : String(bytes ?? '');
@@ -630,6 +655,8 @@ export function createNews(deps) {
     if (refreshing.has(feedId)) return refreshing.get(feedId);
     const run = (async () => {
       await load();
+      // Saved partials that are whole (reader.mjs recheckPartials) become ready before this refresh judges them.
+      await hooks.recheck?.().catch(() => {});
       const fs = feedState(feedId);
       fs.checkedAt = now();
       let parsed;

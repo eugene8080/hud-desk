@@ -373,7 +373,8 @@ export function countWords(text) {
 //   'part missing'  it declares isAccessibleForFree false for a part named by a cssSelector, and the page's
 //                   elements matching it hold under 500 characters: the paywalled text is not in this HTML, so
 //                   Readability cannot have it (Bloomberg, 2026-12-04)
-//   'not free'      it declares isAccessibleForFree false and gives no measure at all
+//   'not free'      it declares isAccessibleForFree false and gives no measure at all, and its text is not full length
+//                   (declaredFull below)
 // The declared word count is a measure and decides alone when there is one (a soft paywall that sends the whole
 // article and declares it not free passes). Without one, a not-free page passes only when the paywalled part its
 // cssSelector names is in the page with at least 500 characters (the text is there; a script hides it in a
@@ -385,7 +386,31 @@ export function teaserOf(found) {
   if (access.wordCount >= MIN_DECLARED_WORDS && Number.isFinite(found.words)) return found.words < access.wordCount * WORD_SHARE ? 'word count' : null;
   if (!access.notFree) return null;
   if (Number.isFinite(access.partChars)) return partMissing(access) ? 'part missing' : null;
-  return 'not free';
+  return declaredFull(found) ? null : 'not free';
+}
+
+// A metered site declares isAccessibleForFree false on a page that carries the whole story (The Province, Postmedia,
+// 2026-12-07: six of ten stories were saved as teasers although their texts held 1,236-2,244 words). A page declared
+// not free, with no declared paywalled part missing, is a full article when its extracted text has full length:
+//   with a declared wordCount: at least FULL_SHARE of it;
+//   without one: at least FULL_WORDS words, and no subscribe / sign-in / log-in prompt in the last paragraphs.
+// A short text, or a page whose part is missing (Bloomberg's '.paywall'), never reaches here as full.
+export const FULL_SHARE = 0.85;
+export const FULL_WORDS = 800;
+const PROMPT_TAIL_CHARS = 600;
+const PAYWALL_PROMPT = /subscri(?:be|ption)|sign[\s-]?in|log[\s-]?in|sign[\s-]?up|already a (?:member|subscriber)/i;
+export function fullLengthText(markdown, words, declaredWords = null) {
+  if (!Number.isFinite(words)) return false;
+  if (declaredWords > 0) return words >= declaredWords * FULL_SHARE;
+  if (words < FULL_WORDS) return false;
+  return !PAYWALL_PROMPT.test(String(markdown ?? '').slice(-PROMPT_TAIL_CHARS));
+}
+
+// True when a page declared not free passes as a full article by length (the log's `paywall=declared-full`).
+export function declaredFull(found) {
+  const access = found?.access;
+  if (!found || !access?.notFree || Number.isFinite(access.partChars)) return false;
+  return fullLengthText(found.markdown, found.words, access.wordCount > 0 ? access.wordCount : null);
 }
 
 // ---- Sign-up boxes over an article (2026-12-07) ---------------------------------------------------

@@ -11,7 +11,7 @@ import { mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertPublicUrl, fetchPublic } from './remote-image.mjs';
-import { decodeHtml, decodeText, hostOf, MAX_HTML_BYTES, teaserOf, TINY_ARTICLE, titleFromText } from './reader-markdown.mjs';
+import { countWords, declaredFull, decodeHtml, decodeText, fullLengthText, hostOf, MAX_HTML_BYTES, teaserOf, TINY_ARTICLE, titleFromText } from './reader-markdown.mjs';
 import { runInWorker } from './reader-worker.mjs';
 import { bookmarkLabel, findInDocument, markerPages, moveBookmarks, pdfHeadingStructure, STRUCTURE_VERSION, structureFor, textDigest } from './reader-structure.mjs';
 import { createEngines } from './reader-engines.mjs';
@@ -584,7 +584,33 @@ export function createReader(input, options = {}) {
         save();
       }
       await Promise.all(starts);
+      await recheckPartials();
     })();
+  }
+
+  // Saved partial News documents that are in fact whole (2026-12-07): the Province's stories were saved as 'paywalled, no
+  // archive copy' although their texts were full. The saved text is read again with the rule for a page that declares
+  // itself not free (fullLengthText: 800 words and no subscribe / sign-in / log-in prompt at the end); a text that passes
+  // becomes ready without a page load. Only a News record the bridge's own fetch or the PC's Chrome kept as a partial:
+  // an archive teaser or a short text never reaches 800 words with a clean ending.
+  async function recheckPartials() {
+    let changed = 0;
+    for (const record of records) {
+      if (!record.news || record.removed || record.source !== 'link' || record.kind !== 'article' || !isPartial(record)) continue;
+      if (jobs.has(record.id) || starting.has(record.id) || browser.pending(record.id)) continue;
+      const text = await readText(record.id);
+      if (!text || !fullLengthText(text, countWords(text))) continue;
+      record.status = 'ready';
+      delete record.error;
+      delete record.partial;
+      delete record.chromeTeaser;
+      delete record.chromeRetry;
+      record.updatedAt = now();
+      changed += 1;
+      log(`link id=${record.id} paywall=declared-full (${countWords(text)} words, saved text re-checked)`);
+    }
+    if (changed) save();
+    return changed;
   }
 
   function newRecord(fields) {
@@ -895,6 +921,7 @@ export function createReader(input, options = {}) {
         const why = teaserOf(found);
         const meter = parseMeter(html);
         if (found && !why) {
+          if (declaredFull(found)) log(`link id=${record.id} paywall=declared-full (${found.words} words)`);
           return { markdown: found.markdown, engine: 'readability', title: found.title, kind: 'article', landed: page.url,
             accessibleForFree: found.access?.free === true, ...(meter && { meter }) };
         }
@@ -1433,6 +1460,7 @@ export function createReader(input, options = {}) {
       const page = { markdown: found.markdown, engine: 'browser', title: found.title, kind: 'article', landed: pageUrl, note,
         accessibleForFree: found.access?.free === true, ...(meter && { meter }) };
       const teaser = teaserOf(found);
+      if (!teaser && declaredFull(found)) log(`browser job id=${job.recordId} paywall=declared-full (${found.words} words)`);
       if (teaser) {
         browser.retry(job, { ...page, teaser, length: found.length });
         log(`browser job id=${job.recordId} teaser (${teaser}, ${found.length} chars) ${note}`);
@@ -1853,6 +1881,7 @@ export function createReader(input, options = {}) {
     hooks: {
       fetchArticle: async ({ url, title, feed }) => (await linkIn(url, { title, publicOnly: true, news: feed })).id,
       settle: (id, ms) => settle(id, ms),
+      recheck: async () => { await load(); return recheckPartials(); },
       info: id => {
         const record = typeof id === 'string' ? byId.get(id) : null;
         if (!record || record.removed) return null;

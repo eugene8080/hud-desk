@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createReader, LINK_WAIT_MS, PAYWALLED } from '../bridge/reader.mjs';
-import { articleFromHtml, countWords, MIN_DECLARED_WORDS, pageAccess, teaserOf, WORD_SHARE } from '../bridge/reader-markdown.mjs';
+import { articleFromHtml, countWords, declaredFull, fullLengthText, MIN_DECLARED_WORDS, pageAccess, teaserOf, WORD_SHARE } from '../bridge/reader-markdown.mjs';
 import { assertPublicUrl } from '../bridge/remote-image.mjs';
 import { captureConsole, noEngines, PRIVATE_HOST, serve, tempDir } from './reader-helpers.mjs';
 import { createRequire } from 'node:module';
@@ -335,4 +335,76 @@ test('the key check: { check: true } answers { ok, check } and adds nothing; an 
   assert.deepEqual([(await h.post({})).status, (await h.post({})).data], [400, { ok: false, error: 'url' }]);
   assert.deepEqual((await h.call('/api/reader/list?page=0')).data.items, []);
   assert.match(logs.join('\n'), /\/api\/reader\/link 200 host=- check/);
+});
+
+// ---- A page declared not free that carries the whole story (2026-12-07, The Province) ---------------------------
+const NOT_FREE = { ...ARTICLE, isAccessibleForFree: false };
+
+test('teaserOf: declared not free, no part named, 1,500 words and no prompt: a full article (declaredFull)', () => {
+  const html = pageHtml({ count: 66, head: ld(NOT_FREE) });
+  const result = found(html);
+  assert.ok(result.words >= 1400, String(result.words));
+  assert.equal(result.access.notFree, true);
+  assert.equal(teaserOf(result), null);
+  assert.equal(declaredFull(result), true);
+});
+
+test('teaserOf: declared not free and short, or ending in a subscribe prompt, or with its part missing: still a teaser', () => {
+  assert.equal(verdict(pageHtml({ count: 6, head: ld(NOT_FREE) })), 'not free', 'short');
+  assert.equal(verdict(pageHtml({ count: 30, head: ld(NOT_FREE) })), 'not free', 'under 800 words');
+  const prompt = '<p>Subscribe to keep reading. Already have an account? Sign in.</p>';
+  assert.equal(verdict(pageHtml({ count: 66, head: ld(NOT_FREE), extra: prompt })), 'not free', 'prompt at the end');
+  // Bloomberg-like: long text in the page but the declared part is missing.
+  const part = { ...NOT_FREE, hasPart: { '@type': 'WebPageElement', isAccessibleForFree: false, cssSelector: '.paywall' } };
+  assert.equal(verdict(pageHtml({ count: 66, head: ld(part) })), 'part missing');
+  assert.equal(declaredFull(found(pageHtml({ count: 66, head: ld(part) }))), false);
+  // A page that is not declared not free is not touched by the rule.
+  assert.equal(declaredFull(found(pageHtml({ count: 66 }))), false);
+});
+
+test('fullLengthText: the saved-text rule, 800 words and a clean ending', () => {
+  const words = n => Array.from({ length: n }, (_, i) => `word${i}`).join(' ');
+  assert.equal(fullLengthText(words(900), 900), true);
+  assert.equal(fullLengthText(words(799), 799), false);
+  assert.equal(fullLengthText(`${words(900)} Sign in to read more`, 905), false);
+  assert.equal(fullLengthText(`${words(900)} Log in`, 902), false);
+  assert.equal(fullLengthText('x', 90, 100), true, 'declared count: 85 %');
+  assert.equal(fullLengthText('x', 84, 100), false);
+});
+
+test('a link whose page is declared not free but whole is ready, logged paywall=declared-full; a short one stays a teaser', async t => {
+  const full = library(t, url => (url.startsWith(STORY) ? reply(pageHtml({ count: 66, head: ld(NOT_FREE) }), url) : noSnapshot(url)));
+  const added = await full.add(STORY);
+  await full.reader.idle?.();
+  assert.equal((await full.item(added.id))?.partial, undefined);
+  assert.equal((await full.item(added.id))?.status, 'ready');
+  assert.ok(full.logs.some(line => line.includes('paywall=declared-full')), full.logs.join('\n'));
+});
+
+test('a saved partial whose text is whole becomes ready at the next start, with no page load', async t => {
+  const dir = tempDir(t);
+  mkdirSync(join(dir, 'docs'), { recursive: true });
+  const body = Array.from({ length: 70 }, (_, i) => sentence(i + 1)).join('\n\n');
+  writeFileSync(join(dir, 'docs', 'aaaaaaaaaaaaaaaa.md'), `# Harbour Ferries\n\n${body}`);
+  writeFileSync(join(dir, 'docs', 'bbbbbbbbbbbbbbbb.md'), `# Short\n\n${sentence(1)}`);
+  writeFileSync(join(dir, 'docs', 'cccccccccccccccc.md'), `# Full but asks\n\n${body}\n\nSubscribe to keep reading.`);
+  const base = { kind: 'article', source: 'link', engine: 'readability', opened: false, position: 0, addedAt: 1, status: 'failed', news: 'feed1', error: PAYWALLED, partial: true };
+  writeFileSync(join(dir, 'index.json'), JSON.stringify({ version: 1, items: [
+    { ...base, id: 'aaaaaaaaaaaaaaaa', title: 'Whole', url: STORY, length: 9000 },
+    { ...base, id: 'bbbbbbbbbbbbbbbb', title: 'Short', url: `${STORY}2`, length: 140 },
+    { ...base, id: 'cccccccccccccccc', title: 'Asks', url: `${STORY}3`, length: 9000 },
+  ] }));
+  const calls = [];
+  const reader = createReader({ folder: false }, { dir, log: () => {}, engines: noEngines, checkPublic: publicOnly, fetch: async url => { calls.push(url); throw refused(403); } });
+  t.after(() => reader.close());
+  // News records stay out of the main list: load the library, stop it (the index is saved) and read the index.
+  await reader.routes['GET /api/reader/list'](q('page=0'));
+  await reader.close();
+  const saved = JSON.parse(readFileSync(join(dir, 'index.json'), 'utf8')).items;
+  const info = id => { const record = saved.find(item => item.id === id); return { status: record.status, partial: record.partial === true }; };
+  assert.equal(info('aaaaaaaaaaaaaaaa').status, 'ready');
+  assert.equal(info('aaaaaaaaaaaaaaaa').partial, false);
+  assert.equal(info('bbbbbbbbbbbbbbbb').partial, true, 'short text stays a partial');
+  assert.equal(info('cccccccccccccccc').partial, true, 'a subscribe prompt at the end stays a partial');
+  assert.deepEqual(calls, []);
 });

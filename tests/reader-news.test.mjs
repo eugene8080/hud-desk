@@ -685,7 +685,40 @@ test('parsePage titles: best anchor wins, kickers stripped, short non-heading dr
 </body></html>`;
   const wsj = parsePage(wsjHtml, { url: 'https://www.wsj.com/', site: 'wsj.com', rule: 'wsj' });
   assert.deepEqual(wsj.items.map(entry => [entry.link.split('?')[0].split('/').pop(), entry.title]),
-    [['china-ai-deepseek-chatbot-6ac4ad33', 'China AI chatbot deepseek story for readers extra'],
+    [['china-ai-deepseek-chatbot-6ac4ad33', 'China AI chatbot deepseek story for readers'],
      ['ceasefire-talks-a1b2c3d4', 'Ceasefire talks resume in the middle east region']],
-    'query stripped; hex id required; longest title wins');
+    'query stripped; hex id required; the first headline-like text wins (2026-12-07: no longer the longest)');
+});
+
+// ---- Front-page titles (2026-12-07): kickers, headline + subtitle, headline and summary anchors -----------------------
+const titlesOf = (html, rule = 'dated') => parsePage(`<!doctype html><body>${html}</body>`, { url: 'https://example.com/', site: 'example.com', rule }).items.map(item => item.title);
+
+test('parsePage: a bare kicker word before an upper-case word is stripped; an ordinary lower-case word after it is kept', () => {
+  assert.equal(cleanPageTitle('Analysis US Attorney General moves on the harbour'), 'US Attorney General moves on the harbour');
+  assert.equal(cleanPageTitle("Analysis Schumer's move splits the caucus"), "Schumer's move splits the caucus");
+  assert.equal(cleanPageTitle('• Opinion The ferry vote was a mistake'), 'The ferry vote was a mistake');
+  assert.equal(cleanPageTitle('Breaking Storm closes the north pier'), 'Storm closes the north pier');
+  assert.equal(cleanPageTitle('Watch how the ferry docks in a gale'), 'Watch how the ferry docks in a gale');
+  assert.equal(cleanPageTitle('Live music returns to the quay this week'), 'Live music returns to the quay this week');
+  assert.deepEqual(titlesOf('<a href="/2026/12/07/us/a-story">Analysis US Attorney General moves on the harbour</a>'), ['US Attorney General moves on the harbour']);
+});
+
+test('parsePage: an anchor that runs a headline into a subtitle gives its heading child, else its first block', () => {
+  const head = 'The little-known Israeli politician who could end the Netanyahu era';
+  const sub = 'If the coalition holds together through the winter session of the parliament in Jerusalem';
+  assert.deepEqual(titlesOf(`<a href="/2026/12/07/world/one"><div><span>${head}</span><span>${sub}</span></div></a>`), [head]);
+  assert.deepEqual(titlesOf(`<a href="/2026/12/07/world/two"><div><h3>${head}</h3><p>${sub}</p></div></a>`), [head]);
+  assert.deepEqual(titlesOf(`<a href="/2026/12/07/world/three"><span>Analysis</span><span>${head}</span><span>${sub}</span></a>`), [head]);
+  assert.deepEqual(titlesOf(`<a href="/2026/12/07/world/four">${head}\n${sub}</a>`), [head]);
+});
+
+test('parsePage: a headline anchor and a summary anchor to one article give the headline (WSJ shape); a summary only when nothing else', () => {
+  const headline = 'Musk companies weigh a merger of two rockets and cars';
+  const summary = 'The Elon Musk-run companies had been working for weeks on a potential combination that would reshape the industry and its investors across several markets.';
+  const wsj = (a, b) => `<a href="https://example.com/business/x-1a2b3c4d?mod=hp">${a}</a><a href="https://example.com/business/x-1a2b3c4d">${b}</a>`;
+  assert.deepEqual(titlesOf(wsj(headline, summary), 'wsj'), [headline]);
+  assert.deepEqual(titlesOf(wsj(summary, headline), 'wsj'), [headline], 'a summary first is replaced by a headline later');
+  assert.deepEqual(titlesOf(`<a href="https://example.com/business/x-1a2b3c4d"><h3>${headline}</h3></a><a href="https://example.com/business/x-1a2b3c4d">${summary}</a>`, 'wsj'), [headline]);
+  assert.deepEqual(titlesOf(`<a href="https://example.com/business/y-1a2b3c4d">${summary}</a>`, 'wsj'), [summary]);
+  assert.deepEqual(titlesOf(wsj('The IT consulting firm said the longtime senior executive was terminated for...', headline), 'wsj'), [headline], 'cut off text ranks below a clean headline');
 });

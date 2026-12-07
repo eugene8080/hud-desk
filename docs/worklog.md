@@ -16,6 +16,47 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC beta 1.0.217: worker news-fixes-2 merged (Claude, 7d0f5b3; it merged main into its branch first, because it started
+before 1.0.215 was committed). Coordinator read the summary and the diff: not-free pages of at least 800 words with no
+subscribe / sign-in / log-in prompt in the last 600 characters are full (`paywall=declared-full`); a declared wordCount of
+150 or more keeps the existing 50 % rule (not raised to 85 %, to leave Bloomberg-like cases as they are); recheckPartials
+turns saved News partials ready from their saved text (800 words, clean ending) at load and before each refresh; titles:
+heading or label first, then the first 4-20 word text, summaries last, bare kickers stripped, headline+subtitle cut. The
+1.0.215 test 'longest title wins' became 'first wins'. Version: app 1.0.217; bridge/ changed, BRIDGE_VERSION and
+LATEST_BRIDGE_VERSION 1.0.217; extension/lib unchanged. Checks on merged main: tsc clean; first npm test 1337 tests, 1334
+pass, 1 fail ('Reader engines: ... a failed or timed-out conversion keeps the earlier text', 14.5 s; its file alone 12/12;
+load-only), second full run 1337 / 1335 pass / 0 fail / 2 skipped; beta:update RC 0, channel beta = 1.0.217; app build
+RC 0; bridge:restart exit 0 (health 200 after 2 s); bridgeVersion 1.0.217. Live: The Province 9 of 10 ready (was 0;
+`paywall=declared-full (801-1917 words)`). Eugene asked for Canucks stories: The Province's Canucks category feed
+(/category/sports/hockey/nhl/vancouver-canucks/feed/) read 50 items but its newest was 62 h old and mixed other sports:
+removed; the Canucks section page added as a page feed 'Canucks (The Province)' (22 Canucks headlines via=chrome). His
+article (no-satisfaction-toughest-road-trip-awaits, a Canucks Live page) added with POST /api/reader/link (add-only key):
+1,637 words saved but kept a teaser because PAYWALL_PROMPT matches a newsletter 'sign up' box. Sportsnet pages he asked
+for added as page feeds: Iain MacIntyre insider page (10 Canucks headlines via the bridge fetch) and the Canucks overview
+(0 items: script-built); Sportsnet articles are script-built too (bridge fetch got 10 characters); sportsnet.ca added to
+his Chrome list by the coordinator (his request); his Allow in the Work profile is open. The WSJ front page's latest
+refresh was `http=401` through the bridge fetch instead of Chrome. Worker paywall-prompt started for the last two.
+
+2026-12-07 UTC worker news-fixes-2 (Claude; branch eugene8080/news-fixes-2, main merged in first because 1.0.215's title code was
+not on the branch; NOT merged to main, no beta, no restart, no push): (1) Teaser decision, bridge/reader-markdown.mjs
+`teaserOf`/`declaredFull`/`fullLengthText`: a page declared not free, no declared part missing, no usable word count, is a
+full article when its extracted text has at least 800 words and no subscribe / sign-in / log-in / sign-up prompt in the last
+600 characters; with a declared count of 150 or more the old 50 % rule still decides; a count under 150 words uses the new
+rule with 85 % (`FULL_SHARE`) only when the count is positive. Short pages, 'part missing' (Bloomberg-like) and 'word count'
+teasers are unchanged. Logged `paywall=declared-full` in bridge/reader.mjs (link fetch and Chrome job). News access type
+unchanged. (2) Saved partials: `recheckPartials` in bridge/reader.mjs re-reads the saved text of News link records marked
+partial and makes a passing one ready (no page load); it runs at the end of load() and before each feed refresh
+(bridge/reader-news.mjs, hook `recheck`). It judges by text only (the declared markup is not stored), so a saved text of 800+
+words with a clean ending is taken as whole. (3) Front-page titles, bridge/reader-news.mjs: rank heading/label > 4-20 word
+text > short, 21-25 words or cut off with an ellipsis > summary over 25 words; first among equals wins (was: longest); bare
+kicker words stripped when an upper-case word follows; headline+subtitle anchors give their heading child or first block.
+Tests: tests/reader-paywall.test.mjs (Province-shaped full page, short and prompt-ending and part-missing teasers,
+fullLengthText, a link fetch ready with the log line, a saved-partial re-check), tests/reader-news.test.mjs (kickers,
+headline+subtitle, WSJ headline and summary anchors; the 1.0.215 'longest title wins' assertion changed to first wins). All on
+invented HTML. Extension: extension/lib/page-access.js NOT changed, so no extension version bump. NOT done: no live check
+against theprovince.com, CNN or WSJ (no network, by the brief); the bridge is not restarted, so the saved Province partials
+turn ready only after the next restart or feed refresh of a bridge that has this change.
+
 2026-12-07 UTC beta 1.0.216: workers reader-offline (Claude, 13f1e27; merge commit 9a06c51) and filter-label (Cursor, 7b16314)
 merged. Coordinator read reader-offline: app/src/offline-store.ts (IndexedDB, else chunked SDK storage), offline-sync.ts
 (reads only, a few documents at a time, stops quietly when unreachable; queued places/bookmarks sent first),
