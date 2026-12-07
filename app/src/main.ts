@@ -3830,7 +3830,7 @@ async function openWhenReady(id: string, returnTo?: () => void) {
 // page shows the progress; a fetch that ends with no text shows its reason, and a click then reads the feed's short
 // description as a document marked 'Preview'). A double-click from the document returns to the headline list on the same row;
 // from the list, to the list of feeds (or the Reader list). The list is read again every 5 s while an article is being fetched.
-type NewsView = { back: () => unknown; multi: boolean; feeds: NewsFeed[]; feedCursor: number; feed?: { id: string; name: string };
+type NewsView = { back: () => unknown; multi: boolean; feeds: NewsFeed[]; feedPage: number; feedCursor: number; feed?: { id: string; name: string };
   page: number; cursor: number; opening?: boolean };
 let newsBrowsing: NewsView | null = null;
 const NEWS_POLL_MS = 5000;
@@ -3850,7 +3850,7 @@ async function openNews(back: () => unknown) {
   try { feeds = (await api.reader.news()).feeds; }
   catch (e) { return newsNotice(tr('error', (e as Error).message), back); }
   if (!feeds.length) return newsNotice(tr('newsUnavailable'), back);
-  const state: NewsView = { back, multi: feeds.length > 1, feeds, feedCursor: 1, page: 0, cursor: 1 };
+  const state: NewsView = { back, multi: feeds.length > 1, feeds, feedPage: 0, feedCursor: 1, page: 0, cursor: 1 };
   newsBrowsing = state;
   if (feeds.length === 1) {
     state.feed = { id: feeds[0].id, name: feeds[0].name };
@@ -3859,21 +3859,32 @@ async function openNews(back: () => unknown) {
   return showNewsFeeds(state);
 }
 
-// Several feeds: one row each, '[ready/items]' on the right.
+// Several feeds: one row each, '[ready/items]' on the right, newsPageSize() rows a page (2026-12-07: ten feeds overflowed the
+// screen with a scroll bar; Eugene: "it's okay if you have a second page"). Row 0 is never the cursor.
 async function showNewsFeeds(state: NewsView) {
   const owner = current;
   try { state.feeds = (await api.reader.news()).feeds; } catch { /* the last list stays */ }
   if (newsBrowsing !== state || current !== owner) return;
+  const size = newsPageSize();
+  const pages = Math.max(1, Math.ceil(state.feeds.length / size));
+  state.feedPage = Math.max(0, Math.min(state.feedPage, pages - 1));
+  const first = state.feedPage * size;
+  const shown = state.feeds.slice(first, first + size);
   const head = moduleButton(tr('newsFeedsHead'));
-  const columns: SessionColumns[] = state.feeds.map(feedColumns);
+  const columns: SessionColumns[] = shown.map(feedColumns);
   const items = [head, ...columns.map(compactRow)];
+  // The cursor is kept on the same feed when coming back from a headline list (a row of this page), never row 0.
   const cursor = Math.max(1, Math.min(state.feedCursor, items.length - 1));
   state.feedCursor = cursor;
   state.feed = undefined;
+  const stay = async () => {};
+  const hasMore = first + size < state.feeds.length;
   await show({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: [0], selected: cursor, paintedSelection: cursor,
-    count: rangeLabel(0, state.feeds.length, state.feeds.length), onBack: () => leaveNews(state),
+    count: rangeLabel(first, shown.length, state.feeds.length), onBack: () => leaveNews(state),
+    onPreviousPage: state.feedPage > 0 ? () => { state.feedPage--; state.feedCursor = size; return showNewsFeeds(state); } : stay,
+    onNextPage: hasMore ? () => { state.feedPage++; state.feedCursor = 1; return showNewsFeeds(state); } : undefined,
     onPick: i => {
-      const feed = state.feeds[i - 1];
+      const feed = shown[i - 1];
       if (!feed) return;
       state.feedCursor = i;
       state.feed = { id: feed.id, name: feed.name };
@@ -3932,6 +3943,20 @@ async function openNewsItem(state: NewsView, headline: NewsHeadline) {
   const feed = state.feed;
   if (!feed || state.opening) return;
   const owner = current;
+  const backToListNow = () => { newsBrowsing = state; void showNewsList(state); };
+  // A feed with no readable article (2026-12-07): the row is its summary, opened as the Preview document, no page load.
+  if (headline.state === 'summary') {
+    state.opening = true;
+    try {
+      const { id } = await api.reader.newsPreview(feed.id, headline.key, tr('newsPreviewLabel'));
+      const { item } = await api.reader.item(id);
+      if (newsBrowsing !== state || current !== owner) return;
+      await openDocument(item, backToListNow);
+    } catch (e) {
+      if (newsBrowsing === state && current === owner) await newsNotice(tr('error', (e as Error).message), () => showNewsList(state));
+    } finally { state.opening = false; }
+    return;
+  }
   state.opening = true;
   let id: string;
   try { id = (await api.reader.newsOpen(feed.id, headline.key)).id; }

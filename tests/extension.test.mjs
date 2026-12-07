@@ -44,7 +44,7 @@ test('the manifest: Manifest V3, host access only on request, files present, a v
   // Every file it names exists; icons have their sizes.
   for (const file of ['background.js', 'options.html', 'options.js', 'options.css', 'lib/send-core.js', 'lib/extension-store.js',
     'lib/browser-jobs.js', 'lib/browser-sites.js', 'lib/browser-wake.js', 'lib/page-access.js']) assert.ok(existsSync(new URL(file, EXT)), file);
-  assert.equal(manifest.version, '1.0.8');
+  assert.equal(manifest.version, '1.0.9');
   for (const [size, file] of [...Object.entries(manifest.icons), ...Object.entries(manifest.action.default_icon)]) {
     const meta = await sharp(readFileSync(new URL(file, EXT))).metadata();
     assert.deepEqual([meta.width, meta.height], [Number(size), Number(size)], file);

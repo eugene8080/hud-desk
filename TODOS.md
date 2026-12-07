@@ -1,7 +1,7 @@
 # Orca Glass TODOs
 Updated: 2026-12-06
 
-Current beta: **1.0.213**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
+Current beta: **1.0.214**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
 Approved (on no channel), 1.0.199 In Review; which one goes public waits on Eugene.
 Betas upload automatically after the tests and the build (release policy in CLAUDE.md, since 2026-11-10).
 Closed and superseded items, with the reason each closed: [history](docs/todo-history.md).
@@ -132,7 +132,8 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   worker news-sources-2 (Claude, dispatch ctx_6af0ede8a2be; Orca's automatic follow-up stuck at awaiting_agent, stopped):
   WSJ presets, free-first / summaries only when nothing is free, 3-in-a-row and 20-try limits, 30 feeds, refused
   feeds read through Chrome, presets attached to URL feeds, per-feed preload mode ('When I open it' for metered sites).
-  After its release: restore preload 10 and check each paper live.
+  Merged with news-sources as beta 1.0.214 (bridge 1.0.214, extension 1.0.9). After the release: restore preload 10
+  and check each paper live (worklog '2026-12-07 UTC beta 1.0.214').
   Next, after news-sources-2 is merged (Eugene, same day: "show in the news feed list which ones have a monthly
   allowance and show how many used out of how many total in which other ones just have preset free articles"):
   worker news-allowance, brief ready in the coordinator's scratchpad (spec-news-allowance.md): access type per feed

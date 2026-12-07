@@ -16,6 +16,48 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC beta 1.0.214: workers news-sources (Cursor, ec753c9) and news-sources-2 (Claude, a649230, same branch; Orca's automatic
+follow-up for the queued addenda stuck at awaiting_agent and was stopped, the coordinator started news-sources-2 with one
+combined brief) merged. Coordinator read the diffs: front-page jobs make no Reader record (addBrowserPage keeps the HTML
+for links); extension 1.0.9 copies an XML document as its XML text only when contentType is XML; MAX_FEEDS 30; presets
+carry paper, site, paywall and mode ('open' for Washington Post, SCMP, Economist, FT, WSJ); SUBSCRIBER_STREAK_STOP 3.
+Merge conflicts resolved by hand: tests/ui.test.mjs (both new tests kept), CLAUDE.md and this log (both sides kept).
+Version: app 1.0.214; bridge/ changed, BRIDGE_VERSION and LATEST_BRIDGE_VERSION 1.0.214; extension 1.0.9 (Eugene reloads
+it in his Work Chrome). Checks on merged main: tsc clean; npm test 1300 tests, 1298 pass, 0 fail, 2 skipped; beta:update RC
+0, channel beta = 1.0.214; app build RC 0; bridge:restart exit 0 (this session, health 200 after 1.6 s); bridgeVersion
+1.0.214. Live: his 8 URL feeds got their presets on load (bbc, cbc, guardian, economist, ft, wapoWorld, wsjWorld, scmp);
+mode 'open' for Economist, FT, Washington Post, WSJ, SCMP, 'ahead' for the rest; preload set back to 10; preloads
+through the Work profile (04f1fd) ready in 4-5 s; feeds read via=fetch. theguardian.com is now on his Chrome list, but
+the Guardian feed's Chrome job was not claimed in 90 s (`queued_to_claimed_ms=-`), so the feed stays 'HTTP 403': the
+Work profile's extension has not allowed theguardian.com and still runs 1.0.8. NOT done: his Allow of theguardian.com
+and Reload to 1.0.9 in the Work profile; his G2 look at the paged feed list.
+
+2026-12-07 UTC worker news-sources-2 (Claude, branch eugene8080/news-sources, builds on ec753c9; not released): 30 feeds, feeds read through Chrome, WSJ, readers without a subscription, per-feed preload mode, paged feed list. Eugene: "for users of our app who do not have a Bloomberg subscription, make sure they have an RSS feed to get the free articles too"; "my goal is to do what we did with New York times and show the articles that are free"; on metered sites the background preload may use up the monthly free articles; the glasses' feed list overflowed with 10 feeds. Done: (1) MAX_FEEDS 30 (bridge, phone); the glasses' feed list now pages (main.ts showNewsFeeds: listRows()-1 rows a page, count label, cursor kept on the feed, row 0 never the cursor; tests/ui.test.mjs with 10 and 30 feeds, native and Terminus; the brief's 'already pages' was wrong). (2) A feed whose own fetch is refused (401/403/429/451, other 4xx except 404/410) and whose site is on the Chrome list is loaded by the PC's Chrome with the front-page job; extension 1.0.9 (manifest bump, send-core.js copyPage) sends an XML document as its XML text; chromeFeedText also reads an older capture of Chrome's XML viewer (#webkit-xml-viewer-source-xml). Not checked live: the XML capture in real Chrome (no network). Log lines end `via=fetch|chrome`. Coordinator correction: the feed that answers 403 is The Guardian (not The Economist); theguardian.com is not on his Chrome list, so that feed needs the site added. (3) WSJ presets: World, Markets, U.S. Business, Technology, Politics (feeds.content.dowjones.io, skip /video/ and /podcasts/) and a front page (page kind, generic rule, not checked against the live page). Add select grouped by newspaper (`paper`), a note for `paywall` presets. 21 presets. (4) A preset with the same URL attaches to an existing URL feed on load (readNews) and on add (no 409; the user's name stays, the default host name becomes the preset's). (5) No readable article in a feed: its headlines list as `summary` rows (marker Summary, nine languages), a click opens the feed's description as the Preview document, no page load; as soon as one article is readable the list shows only readable ones (this replaces the brief's 'readable first, summary rows follow': coordinator clarification, Eugene's NYT model). Limits: per feed and refresh the preload stops after 3 subscriber-only results in a row; a feed whose last 20 tries (`recent` in news.json) gave no readable article tries at most 2 items per refresh. Phone status line 'No full articles with this login: headlines and summaries'. (6) Per-feed preload mode (coordinator addendum): `preloadMode` 'ahead' | 'open'; 'open' (default for Washington Post, SCMP, Economist, FT, WSJ presets and matching URL feeds) fetches nothing in the background, lists every headline (unknown ones `unopened`, marked Summary, a click fetches), hides known subscriber-only ones with 'Only articles I can read' on; phone select per feed with a note; POST settings `{ preloadMode: { id, value } }`. In 'open' feeds the feed's description is reachable only from the failure page after an open, not from an unopened row. Docs: docs/reader.md 'News feeds', README, store/features.md feature list (not whatsnew). Tests offline: 30 feeds, 403 through a fake Chrome job, preset attach, all-teaser summaries and the 3-in-a-row stop, the 20-try rule, one free story among teasers, WSJ skip rules, preload modes, phone select and groups, feed-list paging. NOT done: version bump, BRIDGE_VERSION, beta, bridge restart, push (coordinator); a live Chrome load of any feed or front page; adding theguardian.com to his Chrome list; installing extension 1.0.9 (Reload; the beta install doc still says 1.0.8); a real-device look at the paged feed list.
+
+2026-12-07 UTC worker news-sources (Cursor, task task_39c892335ec6, branch eugene8080/news-sources): News front pages through the
+PC's Chrome, and presets for nine more sources. Eugene, on beta 1.0.211: CNN as a News source that reads the site's front page
+through Chrome and takes article links in page order (CNN RSS is dead); also BBC, CBC, The Economist, FT, The Guardian, The
+Washington Post, the South China Morning Post and The Vancouver Province. Done: settings.json `news.feeds[].kind` is `rss` or
+`page` (absent = rss; an old settings file still loads). A page feed's URL is a home page. Refresh: if the site is on 'Fetch
+through the PC's Chrome', one Chrome job that is not a Reader document (the bridge keeps the returned HTML, makes no record);
+else the bridge's own fetch. Links: document order, https, same host or a subdomain of the listed site, at most 40. CNN and
+Washington Post: a dated path; The Province: `/news/` plus a hyphen slug (checked 2026-12-07: `/news/<slug>` and
+`/news/<section>/<slug>`; the plain homepage HTML had no article hrefs). Custom front page: generic rule (2+ segments, last a
+hyphen slug or a dated path; video/audio/account/section indexes dropped). Title = link text or heading; no description. Then
+the same preload, pace, cap, 'Only articles I can read', expiry. Presets (15): Bloomberg, NYT, BBC News top stories, CBC top
+stories, The Guardian international, The Economist latest, Financial Times home, Washington Post world/politics/U.S., South China
+Morning Post news, The Province, CNN front page, Washington Post front page, The Province front page. Skip rules as specified.
+Phone: one select 'Add a news source' + Add; already-added presets omitted; the address form chooses Feed (RSS/Atom) or Front
+page. Each preset has a site, so the status line and Chrome-list button still work. i18n: new strings in nine languages. Docs:
+docs/reader.md, README, store/features.md feature list (not whatsnew). Research GET 2026-12-07: edition.cnn.com and
+washingtonpost.com HTML from this PC included dated article links (a proxy fetch earlier saw an app shell); theprovince.com
+still 10 hrefs, no articles. Capture: a home page waits for readyState complete / body text under the current copyPage rules,
+so the extension is unchanged (1.0.8). Bridge-side: addBrowserPage for a links job accepts HTML without Readability's 100
+characters. Chrome copy still refuses HTML over 5 MB. Checks: tsc clean; npm test 1281 tests, 1278 pass, 0 fail, 3 skipped;
+app build ok. NOT done: version bump, beta, BRIDGE_VERSION, bridge restart, push
+(coordinator); live Chrome load of these front pages; Eugene adding sites to the Chrome list and extension grants; raising
+MAX_FEEDS above 10.
+
 2026-12-07 UTC beta 1.0.213: worker heading-cursor merged (Cursor). Coordinator read the diff: show() snaps a selected heading to the
 nearest selectable row (snapListCursor); the swipe step returns (stays) when the next row is past either end or a heading
 and there is no page to turn; the dimming list keeps its wrap. App only: bridge/ unchanged, BRIDGE_VERSION stays 1.0.212,

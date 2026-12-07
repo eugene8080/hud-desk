@@ -71,16 +71,19 @@ function phoneNews({ feeds = [], fail = null } = {}) {
   const calls = { news: 0, change: [], changed: 0, reveal: [] };
   const state = { feeds: feeds.map(feed => ({ ...feed })), preload: 10 };
   const answer = () => ({ ok: true, preload: state.preload, feeds: state.feeds.map(feed => ({ ...feed })),
-    presets: [{ id: 'bloomberg', name: 'Bloomberg front page' }, { id: 'nyt', name: 'New York Times top stories' }] });
+    presets: [{ id: 'bloomberg', name: 'Bloomberg front page', kind: 'rss', paper: 'Bloomberg', paywall: true }, { id: 'nyt', name: 'New York Times top stories', kind: 'rss', paper: 'The New York Times', paywall: true },
+      { id: 'cnn', name: 'CNN front page', kind: 'page', paper: 'CNN', paywall: false }] });
   const api = {
     news: async () => { calls.news++; return answer(); },
     changeNews: async change => {
       calls.change.push(plain(change));
       if (fail) throw new Error(fail);
       if (change.add) state.feeds.push({ id: `${state.feeds.length}`.padStart(16, '0'), name: change.add.name ?? 'Added', url: change.add.url ?? 'https://example.com/preset', preset: change.add.preset,
+        kind: change.add.kind ?? (change.add.preset === 'cnn' ? 'page' : 'rss'),
         onlyReadable: true, refreshedAt: 0, items: 0, ready: 0, subscriber: 0, failed: 0, fetching: 0, error: '' });
       if (change.remove) state.feeds = state.feeds.filter(feed => feed.id !== change.remove);
       if (change.preload !== undefined) state.preload = change.preload;
+      if (change.preloadMode) state.feeds = state.feeds.map(feed => (feed.id === change.preloadMode.id ? { ...feed, preloadMode: change.preloadMode.value } : feed));
       if (change.onlyReadable) state.feeds = state.feeds.map(feed => (feed.id === change.onlyReadable.id ? { ...feed, onlyReadable: change.onlyReadable.value } : feed));
       return answer();
     },
@@ -106,12 +109,15 @@ test('phone Settings > Reader > News feeds: presets with one tap, the status lin
   const notes = [...root.querySelectorAll('.note')].map(note => note.textContent);
   assert.match(notes[0], /^Read 10m · 20 items · 10 ready · 3 subscriber only · 1 failed$/);
   assert.match(notes[1], /not on "Fetch through the PC's Chrome"/, 'a site that is not on the Chrome list is said so');
-  assert.ok(p.buttons().includes('Add Bloomberg front page') && p.buttons().includes('Add New York Times top stories') && p.buttons().includes('Add another feed'));
-  p.press('Add Bloomberg front page');
+  assert.ok(p.buttons().includes('Add') && p.buttons().includes('Add another feed'));
+  assert.ok(!p.buttons().includes('Add Bloomberg front page'), 'presets are a compact select, not one button each');
+  const options = [...p.$('news-preset').querySelectorAll('option')].map(option => option.getAttribute('value'));
+  assert.deepEqual(options, ['bloomberg', 'nyt', 'cnn']);
+  p.click(p.$('news-preset-add'));
   await settle();
   assert.deepEqual(p.calls.change.at(-1), { add: { preset: 'bloomberg' } });
   assert.equal(p.calls.changed, 1, 'the app reads the capabilities again');
-  assert.ok(!p.buttons().includes('Add Bloomberg front page'), 'the preset is added: its button goes');
+  assert.ok(![...p.$('news-preset').querySelectorAll('option')].some(option => option.value === 'bloomberg'), 'already-added presets are not offered again');
   assert.equal(p.$('news-status').textContent, 'Saved.');
   // The switch: the same markup as the other Settings switches.
   const label = p.document.querySelector('#news-list label.check');
@@ -137,6 +143,13 @@ test('phone Settings > Reader > News feeds: presets with one tap, the status lin
   await settle();
   assert.deepEqual(p.calls.change.at(-1), { add: { url: 'https://example.org/atom.xml', name: 'Harbour Post' } });
   assert.equal(p.$('news-form').hidden, true);
+  p.press('Add another feed');
+  for (const option of p.$('news-kind').querySelectorAll('option')) option.selected = option.getAttribute('value') === 'page';
+  p.$('news-kind').dispatchEvent(new p.document.defaultView.Event('change'));
+  p.$('news-url').value = 'https://example.com/';
+  p.$('news-form').dispatchEvent(new p.document.defaultView.Event('submit', { cancelable: true }));
+  await settle();
+  assert.deepEqual(p.calls.change.at(-1), { add: { url: 'https://example.com/', kind: 'page' } });
   // The preload.
   p.$('news-preload').value = '5';
   p.$('news-preload').dispatchEvent(new p.document.defaultView.Event('change'));
@@ -159,7 +172,7 @@ test('phone News feeds: a refusal shows the bridge\'s reason', async () => {
   const p = phoneNews({ fail: 'feed already added' });
   p.phone.render(true);
   await settle();
-  p.press('Add Bloomberg front page');
+  p.click(p.$('news-preset-add'));
   await settle();
   assert.equal(p.$('news-status').textContent, 'feed already added');
 });
@@ -176,4 +189,30 @@ test('a feed whose site is not on the Chrome list has a button that opens that S
   p.click(open[0]);
   assert.deepEqual(p.calls.reveal, ['send-browser-sites'], 'asks for the site list');
   assert.ok(p.$('send-browser-sites'), 'and that element exists on the page');
+});
+
+test('phone News feeds: presets grouped by newspaper with a paywall note, the preload mode select per feed, the no-subscription status line', async () => {
+  i18n.setLang('en');
+  const p = phoneNews({ feeds: [{ ...FEED, preloadMode: 'open', summary: true }] });
+  p.phone.render(true);
+  await settle();
+  const groups = [...p.$('news-preset').querySelectorAll('optgroup')].map(group => group.getAttribute('label'));
+  assert.deepEqual(groups, ['Bloomberg', 'The New York Times', 'CNN']);
+  assert.equal(p.$('news-preset-note').hidden, false, 'the first preset is paywalled: the note shows');
+  assert.match(p.$('news-preset-note').textContent, /subscription in the PC's Chrome/);
+  const root = p.document.querySelector('#news-list .library-root');
+  assert.ok([...root.querySelectorAll('.note')].some(note => note.textContent === 'No full articles with this login: headlines and summaries'));
+  const select = root.querySelector('.news-mode select');
+  assert.deepEqual([...select.querySelectorAll('option')].map(option => [option.getAttribute('value'), option.textContent, !!option.selected]),
+    [['ahead', 'Ready in advance', false], ['open', 'When I open it', true]]);
+  const ahead = [...select.querySelectorAll('option')][0];
+  [...select.querySelectorAll('option')].forEach(option => { option.selected = option === ahead; });
+  select.dispatchEvent(new p.document.defaultView.Event('change'));
+  await settle();
+  assert.deepEqual(p.calls.change.at(-1), { preloadMode: { id: FEED.id, value: 'ahead' } });
+  for (const lang of LANGS) inLang(lang, () => {
+    for (const key of ['newsModeLabel', 'newsModeAhead', 'newsModeOpen', 'newsModeNote', 'newsPaywallNote', 'newsSummaryStatus', 'newsSummaryShort']) assert.ok(i18n.t(key).length > 1, `${lang}.${key}`);
+    const right = news.headlineRight({ state: 'unopened' }, 0);
+    assert.ok(list.glassWidth(right) <= 242, `${lang}: '${right}'`);
+  });
 });

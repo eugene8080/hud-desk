@@ -181,6 +181,14 @@ export function copyPage(max, drop, browserSites) {
     }
     // A committed document can be readable well before its media finishes loading.
     if (document.readyState === 'loading') return { error: 'not ready' };
+    // An RSS or Atom feed (2026-12-07, extension 1.0.9): an XML document has no body text to wait for; its own XML text is the copy.
+    if (/xml/i.test(String(document.contentType || '')) && document.readyState === 'complete') {
+      var source = document.getElementById('webkit-xml-viewer-source-xml');
+      var root = source && source.firstElementChild ? source.firstElementChild : document.documentElement;
+      var xml = new XMLSerializer().serializeToString(root);
+      if (new Blob([xml]).size > max) return { error: 'big' };
+      return { url: url, title: String(document.title || ''), html: xml };
+    }
     var textNodes = document.querySelectorAll('article p, [role="article"] p, [itemprop~="articleBody"]');
     var articleChars = Array.from(textNodes).reduce((chars, node) => chars + (node.innerText ?? node.textContent).trim().length, 0);
     var hasArticleText = articleChars >= 100;
