@@ -2,7 +2,7 @@
 // an injected clock: no network, no Chrome, no real feed.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chromeFeedText, COLD_TRIES, createNews, DAILY_CAP, DEFAULT_PRELOAD, MAX_FEEDS, MAX_PAGE_ITEMS, PRESETS, isArticleHref, parseFeed, parsePage, readNews } from '../bridge/reader-news.mjs';
+import { chromeFeedText, COLD_TRIES, createNews, DAILY_CAP, DEFAULT_PRELOAD, MAX_FEEDS, MAX_PAGE_ITEMS, PRESETS, isArticleHref, parseFeed, parseMeter, parsePage, readNews } from '../bridge/reader-news.mjs';
 import { tempDir } from './reader-helpers.mjs';
 
 const RSS = items => `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel>
@@ -145,8 +145,11 @@ function harness(t, { feed = RSS(Array.from({ length: 12 }, (_, i) => item(i + 1
         const outcome = behaviour(url);
         const error = outcome === 'failed' ? 'site refused the fetch, no archive copy'
           : outcome === 'partial' || outcome === 'chrome-teaser' ? 'paywalled, no archive copy' : '';
-        records.set(id, { url, news: feedId, outcome, status: outcome === 'ready' ? 'ready' : 'failed',
-          partial: outcome !== 'ready' && outcome !== 'failed', chromeTeaser: outcome === 'chrome-teaser', error });
+        const extra = typeof outcome === 'object' && outcome ? outcome : { status: outcome };
+        const status = extra.status ?? 'ready';
+        records.set(id, { url, news: feedId, outcome: status, status: status === 'ready' ? 'ready' : 'failed',
+          partial: status !== 'ready' && status !== 'failed', chromeTeaser: status === 'chrome-teaser', error,
+          free: extra.free === true, ...(extra.meter && { meter: extra.meter }) });
         return id;
       },
       settle: async () => {},
@@ -578,4 +581,67 @@ test('"When I open it": no background fetch, every headline listed, an opened on
   await h.news.idle();
   assert.ok(h.fetches.length > 2, 'back to "Ready in advance": the preload runs again');
   assert.equal(h.saved().feeds[0].preloadMode, 'ahead');
+});
+
+test('access types: preset defaults, custom feeds free, phone can change access and allowance', async t => {
+  assert.equal(PRESETS.bloomberg.access, 'subscription');
+  assert.equal(PRESETS.wapoWorld.access, 'metered');
+  assert.equal(PRESETS.economist.access, 'metered');
+  assert.equal(PRESETS.scmp.access, 'metered');
+  assert.equal(PRESETS.nyt.access, 'free-stories');
+  assert.equal(PRESETS.ft.access, 'free-stories');
+  assert.equal(PRESETS.wsjWorld.access, 'free-stories');
+  assert.equal(PRESETS.bbc.access, 'free');
+  const feeds = readNews({ feeds: [
+    { id: '0000000000000001', name: 'x', url: PRESETS.bloomberg.url, addedAt: 1 },
+    { id: '0000000000000002', name: 'x', url: 'https://example.com/custom', addedAt: 1 },
+    { id: '0000000000000003', name: 'x', url: PRESETS.wapoWorld.url, addedAt: 1, access: 'subscription', allowance: 5 },
+  ] }).feeds;
+  assert.deepEqual(feeds.map(feed => [feed.access, feed.allowance]), [['subscription', undefined], ['free', undefined], ['subscription', 5]]);
+  const h = harness(t, { settings: { feeds: [{ id: 'aaaaaaaaaaaaaaaa', name: 'Post', url: 'https://example.com/feed.xml', addedAt: 1, onlyReadable: true, access: 'metered' }], preload: 0 } });
+  const after = await h.news.change({ allowance: { id: h.FEED, value: 5 } });
+  assert.equal(after.feeds[0].allowance, 5);
+  assert.equal((await h.news.change({ access: { id: h.FEED, value: 'free-stories' } })).feeds[0].access, 'free-stories');
+  assert.equal(h.saved().feeds[0].allowance, undefined, 'leaving metered drops the allowance');
+});
+
+test('parseMeter: remaining/total from invented banners; free declaration is not counted as used', () => {
+  assert.deepEqual(parseMeter('<p>You have 3 of 10 free articles this month.</p>'), { remaining: 3, total: 10, used: 7 });
+  assert.deepEqual(parseMeter('<div>2 free articles left</div>'), { remaining: 2 });
+  assert.deepEqual(parseMeter('You have 4 articles remaining on your plan.'), { remaining: 4 });
+  assert.equal(parseMeter('<p>No meter here</p>'), null);
+});
+
+test('metered: HUD Desk counts full loads per site per UTC month; free schema.org stories skip; a site banner wins; month rolls over', async t => {
+  const h = harness(t, {
+    settings: { feeds: [{ id: 'aaaaaaaaaaaaaaaa', name: 'Post', url: 'https://example.com/feed.xml', addedAt: 1, onlyReadable: true, access: 'metered', allowance: 5 }], preload: 4 },
+    behaviour: url => {
+      if (url.endsWith('story-2')) return { status: 'ready', free: true };
+      if (url.endsWith('story-3')) return { status: 'ready', meter: { remaining: 2, total: 5 } };
+      return 'ready';
+    },
+  });
+  await h.news.refresh(h.FEED);
+  await h.news.idle();
+  const overview = (await h.news.overview()).feeds[0];
+  // story-2 declared free (not used); story-3's site banner (2 of 5 left) wins: used=3, total=5.
+  assert.equal(overview.meter.source, 'site');
+  assert.deepEqual([overview.meter.used, overview.meter.total, overview.meter.exhausted], [3, 5, false]);
+  assert.ok(overview.meter.seenAt > 0);
+  // Without a fresh banner, the count of non-free ready stories this month (story-1,3,4; story-2 free).
+  const counted = h.news.peek().meters['example.com'];
+  assert.equal(counted.keys.length, 3, 'free story not in the counted keys');
+  // Month rollover clears the count.
+  h.clock.now = Date.UTC(2027, 0, 2, 12);
+  const next = (await h.news.overview()).feeds[0];
+  assert.deepEqual([next.meter.used, next.meter.total, next.meter.source], [0, 5, 'count']);
+  // Exhausted: list still opens, the overview says so.
+  const e = harness(t, {
+    settings: { feeds: [{ id: 'aaaaaaaaaaaaaaaa', name: 'Post', url: 'https://example.com/feed.xml', addedAt: 1, onlyReadable: true, access: 'metered', allowance: 2 }], preload: 2 },
+  });
+  await e.news.refresh(e.FEED);
+  await e.news.idle();
+  const done = (await e.news.overview()).feeds[0];
+  assert.equal(done.meter.exhausted, true);
+  assert.equal(done.meter.used, 2);
 });

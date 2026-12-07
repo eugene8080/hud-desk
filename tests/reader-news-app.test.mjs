@@ -26,7 +26,7 @@ const LANGS = ['en', 'zh-Hans', 'zh-Hant', 'fr', 'de', 'it', 'ja', 'ko', 'es'];
 const inLang = (lang, fn) => { const before = i18n.getLang(); i18n.setLang(lang); try { return fn(); } finally { i18n.setLang(before); } };
 const plain = value => JSON.parse(JSON.stringify(value));
 
-test('rows: the age (minutes, hours, days) or the state on the right; a feed shows ready over items', () => {
+test('rows: the age (minutes, hours, days) or the state on the right; a feed shows its access type', () => {
   inLang('en', () => {
     const now = Date.UTC(2026, 11, 7, 12);
     const row = (state, ago) => ({ ...news.headlineColumns({ key: 'k', title: 'Story', state, ...(ago !== undefined && { publishedAt: now - ago }) }, now) });
@@ -36,7 +36,15 @@ test('rows: the age (minutes, hours, days) or the state on the right; a feed sho
     assert.deepEqual([row('fetching', 1).right, row('failed', 1).right, row('partial', 1).right, row('subscriber', 1).right],
       ['[Fetching]', '[Failed]', '[Preview]', '[Subscriber]']);
     assert.equal(row('fetching').busy, true);
-    assert.deepEqual({ ...news.feedColumns({ name: 'Wire', ready: 3, items: 12 }) }, { marker: '', title: 'Wire', right: '[3/12]', preserveSuffix: false });
+    assert.deepEqual({ ...news.feedColumns({ name: 'Wire', access: 'subscription' }) }, { marker: '', title: 'Wire', right: '[Subscribed]', preserveSuffix: false });
+    assert.equal(news.feedAccessRight({ access: 'free-stories' }), 'Free stories');
+    assert.equal(news.feedAccessRight({ access: 'free' }), 'Free');
+    assert.equal(news.feedAccessRight({ access: 'metered', meter: { used: 2, total: 5, source: 'count' } }), '2/5');
+    assert.equal(news.feedAccessRight({ access: 'metered', meter: { used: 2, source: 'count' } }), '2 used');
+    assert.equal(news.feedAccessRight({ access: 'metered', meter: { used: 5, total: 5, source: 'count', exhausted: true } }), 'Used up');
+    assert.equal(news.meterStatus({ meter: { used: 2, total: 5, source: 'site', seenAt: Date.UTC(2026, 11, 7, 14, 5) } }),
+      'Used this month: 2 of 5 (site, 14:05)');
+    assert.equal(news.meterStatus({ meter: { used: 2, source: 'count' } }), 'Used this month: 2 (counted by HUD Desk)');
     assert.equal(news.newsAge(now + 5000, now), '0m', 'a date in the future is now');
   });
 });
@@ -52,6 +60,18 @@ test('every language: the News labels fit the native right column (242 px) and t
       const right = news.headlineRight({ state: 'ready', publishedAt: now - ago }, now);
       assert.ok(right.startsWith('[') && list.glassWidth(right) <= 242, `${lang}: '${right}'`);
     }
+    for (const access of ['subscription', 'free-stories', 'free']) {
+      const right = `[${news.feedAccessRight({ access })}]`;
+      assert.ok(list.glassWidth(right) <= 242, `${lang}: '${right}' is ${list.glassWidth(right)} px`);
+    }
+    for (const feed of [
+      { access: 'metered', meter: { used: 2, total: 5, source: 'count' } },
+      { access: 'metered', meter: { used: 12, source: 'count' } },
+      { access: 'metered', meter: { used: 5, total: 5, source: 'count', exhausted: true } },
+    ]) {
+      const right = `[${news.feedAccessRight(feed)}]`;
+      assert.ok(list.glassWidth(right) <= 242, `${lang}: '${right}' is ${list.glassWidth(right)} px`);
+    }
     for (const key of ['newsRow', 'newsHead', 'newsFeedsHead', 'newsEmpty']) {
       assert.ok(list.glassWidth(i18n.t(key)) <= 300, `${lang}.${key}: '${i18n.t(key)}' is ${list.glassWidth(i18n.t(key))} px`);
     }
@@ -60,6 +80,8 @@ test('every language: the News labels fit the native right column (242 px) and t
     assert.match(i18n.t('newsStatus', 'a', 'b', 'c', 'd', 'e'), /a.*b.*c.*d.*e/, lang);
     assert.match(i18n.t('newsFailedPage', 'because'), /because/, lang);
     assert.match(i18n.t('newsError', 'oops'), /oops/, lang);
+    assert.match(i18n.t('newsUsedOf', '2', '5', 'x'), /2.*5.*x/, lang);
+    assert.match(i18n.t('newsAccessUsed', '2'), /2/, lang);
   });
 });
 
@@ -85,6 +107,10 @@ function phoneNews({ feeds = [], fail = null } = {}) {
       if (change.preload !== undefined) state.preload = change.preload;
       if (change.preloadMode) state.feeds = state.feeds.map(feed => (feed.id === change.preloadMode.id ? { ...feed, preloadMode: change.preloadMode.value } : feed));
       if (change.onlyReadable) state.feeds = state.feeds.map(feed => (feed.id === change.onlyReadable.id ? { ...feed, onlyReadable: change.onlyReadable.value } : feed));
+      if (change.access) state.feeds = state.feeds.map(feed => (feed.id === change.access.id
+        ? { ...feed, access: change.access.value, ...(change.access.value !== 'metered' ? { allowance: undefined } : {}) } : feed));
+      if (change.allowance) state.feeds = state.feeds.map(feed => (feed.id === change.allowance.id
+        ? { ...feed, ...(change.allowance.value == null ? { allowance: undefined } : { allowance: change.allowance.value }) } : feed));
       return answer();
     },
   };
@@ -211,8 +237,34 @@ test('phone News feeds: presets grouped by newspaper with a paywall note, the pr
   await settle();
   assert.deepEqual(p.calls.change.at(-1), { preloadMode: { id: FEED.id, value: 'ahead' } });
   for (const lang of LANGS) inLang(lang, () => {
-    for (const key of ['newsModeLabel', 'newsModeAhead', 'newsModeOpen', 'newsModeNote', 'newsPaywallNote', 'newsSummaryStatus', 'newsSummaryShort']) assert.ok(i18n.t(key).length > 1, `${lang}.${key}`);
+    for (const key of ['newsModeLabel', 'newsModeAhead', 'newsModeOpen', 'newsModeNote', 'newsPaywallNote', 'newsSummaryStatus', 'newsSummaryShort',
+      'newsAccessLabel', 'newsAccessSubscribed', 'newsAccessExhausted', 'newsAllowanceLabel', 'newsUsedByDesk']) {
+      assert.ok(i18n.t(key).length > 1, `${lang}.${key}`);
+    }
     const right = news.headlineRight({ state: 'unopened' }, 0);
     assert.ok(list.glassWidth(right) <= 242, `${lang}: '${right}'`);
   });
+});
+
+test('phone News feeds: access type select, allowance field, and the used-this-month line', async () => {
+  i18n.setLang('en');
+  const p = phoneNews({ feeds: [{ ...FEED, access: 'metered', allowance: 5, meter: { used: 2, total: 5, source: 'site', seenAt: Date.UTC(2026, 11, 7, 14, 5) } }] });
+  p.phone.render(true);
+  await settle();
+  const root = p.document.querySelector('#news-list .library-root');
+  assert.ok([...root.querySelectorAll('.note')].some(note => note.textContent === 'Used this month: 2 of 5 (site, 14:05)'));
+  const access = root.querySelector('.news-access select');
+  assert.deepEqual([...access.querySelectorAll('option')].map(option => [option.getAttribute('value'), !!option.selected]),
+    [['subscription', false], ['metered', true], ['free-stories', false], ['free', false]]);
+  const allow = root.querySelector('.news-allowance input');
+  assert.equal(allow.value, '5');
+  allow.value = '10';
+  allow.dispatchEvent(new p.document.defaultView.Event('change'));
+  await settle();
+  assert.deepEqual(p.calls.change.at(-1), { allowance: { id: FEED.id, value: 10 } });
+  const free = [...access.querySelectorAll('option')].find(option => option.getAttribute('value') === 'free');
+  [...access.querySelectorAll('option')].forEach(option => { option.selected = option === free; });
+  access.dispatchEvent(new p.document.defaultView.Event('change'));
+  await settle();
+  assert.deepEqual(p.calls.change.at(-1), { access: { id: FEED.id, value: 'free' } });
 });

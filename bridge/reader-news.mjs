@@ -5,9 +5,11 @@
 // What this module does (the article fetch itself is NOT here: it is the Reader's link path, bridge/reader.mjs linkIn,
 // which asks the PC's Chrome first for a listed site, then the bridge's own fetch, the Wayback copy and the paywall
 // rules; this module only decides WHICH links to fetch, WHEN, and keeps the list):
-// - settings.json `news`: { feeds: [{ id, name, url, addedAt, preset?, kind?, onlyReadable }], preload }. No feed by default;
-//   with no feed this module makes no request at all. `kind` is 'rss' or 'page' (absent = 'rss'): a page feed's URL is a
-//   site's home page; its article links are taken in document order (at most 40).
+// - settings.json `news`: { feeds: [{ id, name, url, addedAt, preset?, kind?, onlyReadable, access?, allowance? }], preload }.
+//   No feed by default; with no feed this module makes no request at all. `kind` is 'rss' or 'page' (absent = 'rss'): a
+//   page feed's URL is a site's home page; its article links are taken in document order (at most 40).
+// - Access type (2026-12-07): 'subscription' | 'metered' | 'free-stories' | 'free'. Presets carry a default (unverified);
+//   the user can change it on the phone. Metered: used/total per site per UTC month (a site meter on the page wins).
 // - A feed is read at start, every 30 minutes, and when a News list is opened and the last try is older than 5 minutes.
 //   RSS/Atom: the bridge's public fetch (https only, 2 MB, 5 redirects). A page feed: the PC's Chrome when the site is on
 //   'Fetch through the PC's Chrome' (one Chrome page load per refresh; the HTML is read for links, no Reader document),
@@ -63,48 +65,52 @@ export const COLD_TRIES = 2;
 const ID = /^[0-9a-f]{16}$/;
 const KEY = /^[0-9a-f]{16}$/;
 
+// Access type of a feed (2026-12-07; Eugene: show which papers have a monthly allowance vs free stories).
+// Preset defaults are unverified guesses the user can change on the phone. Custom feeds start as 'free'.
+export const ACCESS_TYPES = Object.freeze(['subscription', 'metered', 'free-stories', 'free']);
+export const MAX_ALLOWANCE = 100;
+
 // Presets the phone offers. `skip`: link path parts that have no article text, dropped from that feed.
 // `site`: the articles' site, so the phone can say when it is not on 'Fetch through the PC's Chrome'.
 // `kind`: 'rss' (default) or 'page'. `rule`: which front-page links are articles (page presets).
 // `paper`: the newspaper the phone's add select groups the preset under. `paywall`: most of its stories need a
 // subscription (the phone says so: full text needs a subscription in the PC's Chrome). `mode`: the feed's preload mode
 // when it is added: 'open' (metered sites: nothing is fetched until the user opens a headline) or 'ahead'.
+// `access`: subscription | metered | free-stories | free (default unverified).
 // No private data: public feed addresses only.
-const preset = (id, name, url, { skip = [], site, kind = 'rss', rule, paper, paywall = false, mode = 'ahead' } = {}) => Object.freeze({
-  id, name, url, site, kind, paper: paper ?? name, paywall, mode, skip: Object.freeze([...skip]), ...(rule && { rule }),
+const preset = (id, name, url, { skip = [], site, kind = 'rss', rule, paper, paywall = false, mode = 'ahead', access = 'free' } = {}) => Object.freeze({
+  id, name, url, site, kind, paper: paper ?? name, paywall, mode, access, skip: Object.freeze([...skip]), ...(rule && { rule }),
 });
 const WSJ_FEEDS = 'https://feeds.content.dowjones.io/public/rss/';
-const WSJ = { site: 'wsj.com', paper: 'The Wall Street Journal', paywall: true, mode: 'open', skip: ['/video/', '/podcasts/'] };
+const WSJ = { site: 'wsj.com', paper: 'The Wall Street Journal', paywall: true, mode: 'open', access: 'free-stories', skip: ['/video/', '/podcasts/'] };
+const WAPO = { site: 'washingtonpost.com', paper: 'The Washington Post', paywall: true, mode: 'open', access: 'metered' };
 export const PRESETS = Object.freeze({
   bloomberg: preset('bloomberg', 'Bloomberg front page', 'https://feeds.bloomberg.com/news.rss',
-    { skip: ['/news/videos/', '/news/audio/'], site: 'bloomberg.com', paper: 'Bloomberg', paywall: true }),
+    { skip: ['/news/videos/', '/news/audio/'], site: 'bloomberg.com', paper: 'Bloomberg', paywall: true, access: 'subscription' }),
   nyt: preset('nyt', 'New York Times top stories', 'https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml',
-    { site: 'nytimes.com', paper: 'The New York Times', paywall: true }),
+    { site: 'nytimes.com', paper: 'The New York Times', paywall: true, access: 'free-stories' }),
   bbc: preset('bbc', 'BBC News top stories', 'https://feeds.bbci.co.uk/news/rss.xml',
-    { skip: ['/news/videos/', '/iplayer/', '/sounds/'], site: 'bbc.co.uk', paper: 'BBC' }),
+    { skip: ['/news/videos/', '/iplayer/', '/sounds/'], site: 'bbc.co.uk', paper: 'BBC', access: 'free' }),
   cbc: preset('cbc', 'CBC top stories', 'https://www.cbc.ca/webfeed/rss/rss-topstories',
-    { skip: ['/player/'], site: 'cbc.ca', paper: 'CBC' }),
+    { skip: ['/player/'], site: 'cbc.ca', paper: 'CBC', access: 'free' }),
   guardian: preset('guardian', 'The Guardian international', 'https://www.theguardian.com/international/rss',
-    { skip: ['/video/', '/audio/', '/gallery/'], site: 'theguardian.com', paper: 'The Guardian' }),
+    { skip: ['/video/', '/audio/', '/gallery/'], site: 'theguardian.com', paper: 'The Guardian', access: 'free' }),
   economist: preset('economist', 'The Economist latest', 'https://www.economist.com/latest/rss.xml',
-    { skip: ['/podcasts/'], site: 'economist.com', paper: 'The Economist', paywall: true, mode: 'open' }),
+    { skip: ['/podcasts/'], site: 'economist.com', paper: 'The Economist', paywall: true, mode: 'open', access: 'metered' }),
   ft: preset('ft', 'Financial Times home', 'https://www.ft.com/rss/home',
-    { site: 'ft.com', paper: 'Financial Times', paywall: true, mode: 'open' }),
-  wapoWorld: preset('wapoWorld', 'Washington Post world', 'https://feeds.washingtonpost.com/rss/world',
-    { site: 'washingtonpost.com', paper: 'The Washington Post', paywall: true, mode: 'open' }),
-  wapoPolitics: preset('wapoPolitics', 'Washington Post politics', 'https://feeds.washingtonpost.com/rss/politics',
-    { site: 'washingtonpost.com', paper: 'The Washington Post', paywall: true, mode: 'open' }),
-  wapoUs: preset('wapoUs', 'Washington Post U.S.', 'https://feeds.washingtonpost.com/rss/national',
-    { site: 'washingtonpost.com', paper: 'The Washington Post', paywall: true, mode: 'open' }),
+    { site: 'ft.com', paper: 'Financial Times', paywall: true, mode: 'open', access: 'free-stories' }),
+  wapoWorld: preset('wapoWorld', 'Washington Post world', 'https://feeds.washingtonpost.com/rss/world', WAPO),
+  wapoPolitics: preset('wapoPolitics', 'Washington Post politics', 'https://feeds.washingtonpost.com/rss/politics', WAPO),
+  wapoUs: preset('wapoUs', 'Washington Post U.S.', 'https://feeds.washingtonpost.com/rss/national', WAPO),
   wapo: preset('wapo', 'Washington Post front page', 'https://www.washingtonpost.com/',
-    { kind: 'page', site: 'washingtonpost.com', rule: 'dated', paper: 'The Washington Post', paywall: true, mode: 'open' }),
+    { ...WAPO, kind: 'page', rule: 'dated' }),
   scmp: preset('scmp', 'South China Morning Post news', 'https://www.scmp.com/rss/91/feed',
-    { skip: ['/presented/', '/video/'], site: 'scmp.com', paper: 'South China Morning Post', paywall: true, mode: 'open' }),
-  province: preset('province', 'The Province', 'https://theprovince.com/feed', { site: 'theprovince.com', paper: 'The Province' }),
+    { skip: ['/presented/', '/video/'], site: 'scmp.com', paper: 'South China Morning Post', paywall: true, mode: 'open', access: 'metered' }),
+  province: preset('province', 'The Province', 'https://theprovince.com/feed', { site: 'theprovince.com', paper: 'The Province', access: 'free' }),
   provincePage: preset('provincePage', 'The Province front page', 'https://theprovince.com/',
-    { kind: 'page', site: 'theprovince.com', rule: 'province', paper: 'The Province' }),
+    { kind: 'page', site: 'theprovince.com', rule: 'province', paper: 'The Province', access: 'free' }),
   cnn: preset('cnn', 'CNN front page', 'https://edition.cnn.com/',
-    { kind: 'page', site: 'edition.cnn.com', rule: 'dated', paper: 'CNN' }),
+    { kind: 'page', site: 'edition.cnn.com', rule: 'dated', paper: 'CNN', access: 'free' }),
   // WSJ (2026-12-07): the old feeds.a.dj.com feeds stopped 2025-01-27; these are the live ones. Opinion (video series and
   // podcasts mixed in) and Lifestyle exist too and can be added by address. The front page uses the generic link rule
   // (not checked against the live page: no network in the worker that added it).
@@ -120,6 +126,11 @@ export const PRESETS = Object.freeze({
 // headline is listed and an article is fetched when the user opens it. Default: the preset's, else 'ahead'.
 export const PRELOAD_MODES = Object.freeze(['ahead', 'open']);
 export const modeOf = feed => (PRELOAD_MODES.includes(feed?.preloadMode) ? feed.preloadMode : PRESETS[feed?.preset]?.mode ?? 'ahead');
+export const accessOf = feed => (ACCESS_TYPES.includes(feed?.access) ? feed.access : PRESETS[feed?.preset]?.access ?? 'free');
+export const allowanceOf = feed => {
+  const n = feed?.allowance;
+  return Number.isInteger(n) && n >= 1 && n <= MAX_ALLOWANCE ? n : null;
+};
 export const skipOf = feed => PRESETS[feed?.preset]?.skip ?? [];
 export const kindOf = feed => (feed?.kind === 'page' || PRESETS[feed?.preset]?.kind === 'page' ? 'page' : 'rss');
 export const ruleOf = feed => PRESETS[feed?.preset]?.rule ?? 'generic';
@@ -161,11 +172,16 @@ export function readNews(value) {
       const attached = named ?? presetForUrl(url);
       const kind = entry.kind === 'page' || attached?.kind === 'page' ? 'page' : 'rss';
       const cleaned = cleanName(entry.name);
+      const access = ACCESS_TYPES.includes(entry.access) ? entry.access : attached?.access ?? 'free';
+      const allowance = Number.isInteger(entry.allowance) && entry.allowance >= 1 && entry.allowance <= MAX_ALLOWANCE
+        ? entry.allowance : undefined;
       feeds.push({ id: entry.id, name: (!named && attached && (!cleaned || cleaned === host) ? attached.name : cleaned) || host, url,
         addedAt: Number.isSafeInteger(entry.addedAt) && entry.addedAt >= 0 ? entry.addedAt : 0,
         ...(attached && { preset: attached.id }),
         ...(kind === 'page' && { kind }),
         preloadMode: PRELOAD_MODES.includes(entry.preloadMode) ? entry.preloadMode : attached?.mode ?? 'ahead',
+        access,
+        ...(allowance !== undefined && { allowance }),
         onlyReadable: entry.onlyReadable !== false });
       if (feeds.length >= MAX_FEEDS) break;
     }
@@ -181,6 +197,30 @@ function plain(value, max) {
   const text = String(value ?? '');
   const decoded = /[<&]/.test(text) ? parseHTML(`<!doctype html><html><body><div>${text}</div></body></html>`).document.body.textContent : text;
   return decoded.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+// A site's own meter banner on a captured page (generic English patterns). Prefer this over HUD Desk's count when
+// both remaining and total are present: used = total - remaining. Invented HTML in tests; no live page checked.
+export function parseMeter(html) {
+  if (typeof html !== 'string' || !html) return null;
+  const text = plain(html.length > 200_000 ? html.slice(0, 200_000) : html, 80_000);
+  if (!text) return null;
+  let match = /(\d{1,3})\s+of\s+(\d{1,3})\s+free\s+articles?\b/i.exec(text);
+  if (match) {
+    const remaining = Number(match[1]), total = Number(match[2]);
+    if (remaining <= total && total >= 1 && total <= MAX_ALLOWANCE) return { remaining, total, used: total - remaining };
+  }
+  match = /(?:you have\s+)?(\d{1,3})\s+free\s+articles?\s+(?:left|remaining)\b/i.exec(text);
+  if (match) {
+    const remaining = Number(match[1]);
+    if (remaining >= 0 && remaining <= MAX_ALLOWANCE) return { remaining };
+  }
+  match = /you have\s+(\d{1,3})\s+articles?\s+remaining\b/i.exec(text);
+  if (match) {
+    const remaining = Number(match[1]);
+    if (remaining >= 0 && remaining <= MAX_ALLOWANCE) return { remaining };
+  }
+  return null;
 }
 // A child element by its name without a prefix ('dc:creator' is 'creator': linkedom keeps the prefix in the name).
 const nameOf = node => String(node.localName ?? node.nodeName).toLowerCase().split(':').pop();
@@ -313,6 +353,7 @@ export function parsePage(bytes, { url, site, rule = 'generic' } = {}) {
 
 const keyOf = item => createHash('sha1').update(item.link).digest('hex').slice(0, 16);
 const dayOf = ms => new Date(ms).toISOString().slice(0, 10);
+const monthOf = ms => new Date(ms).toISOString().slice(0, 7);
 const reasonOf = error => {
   const status = error?.status;
   if (error instanceof FeedError) return error.code;
@@ -332,7 +373,7 @@ const reasonOf = error => {
 //   hooks (the Reader's link path, bridge/reader.mjs):
 //     fetchArticle({ url, title, feed }) -> Promise<id>   a link record flagged `news`, fetched like any shared link
 //     settle (id, ms) -> Promise                          until that record's jobs end
-//     info (id) -> null | { status, partial, chromeTeaser, error, length }
+//     info (id) -> null | { status, partial, chromeTeaser, error, length, free?, meter? }
 //     drop (id) -> Promise<boolean>                       removes the record only when it carries `news`
 //     busy () -> boolean                                  a document the USER asked for is being fetched
 //     previewDoc ({ title, text, feed }) -> Promise<id>   a short text record flagged `news`
@@ -370,7 +411,7 @@ export function createNews(deps) {
 
   function load() {
     return loading ??= (async () => {
-      state = { feeds: {} };
+      state = { feeds: {}, meters: {} };
       try {
         const data = JSON.parse(await readFile(file, 'utf8'));
         if (data && typeof data === 'object' && data.feeds && typeof data.feeds === 'object') {
@@ -383,6 +424,24 @@ export function createNews(deps) {
             state.feeds[id] = { ...fs, items, order: fs.order.filter(key => items[key]) };
           }
         }
+        // Per-site monthly meter (2026-12-07): used keys this UTC month, and the last site banner if any.
+        if (data?.meters && typeof data.meters === 'object') {
+          for (const [site, entry] of Object.entries(data.meters)) {
+            if (typeof site !== 'string' || !site || site.length > 253 || !entry || typeof entry !== 'object') continue;
+            const month = typeof entry.month === 'string' && /^\d{4}-\d{2}$/.test(entry.month) ? entry.month : '';
+            const keys = Array.isArray(entry.keys) ? entry.keys.filter(key => typeof key === 'string' && KEY.test(key)).slice(0, 500) : [];
+            const used = Number.isInteger(entry.used) && entry.used >= 0 ? entry.used : keys.length;
+            const meter = { month, used, keys };
+            if (entry.site && typeof entry.site === 'object') {
+              const remaining = Number.isInteger(entry.site.remaining) ? entry.site.remaining : null;
+              const total = Number.isInteger(entry.site.total) && entry.site.total >= 1 && entry.site.total <= MAX_ALLOWANCE ? entry.site.total : null;
+              const seenAt = Number.isSafeInteger(entry.site.seenAt) ? entry.site.seenAt : 0;
+              if (remaining !== null || total !== null) meter.site = { ...(remaining !== null && { remaining }), ...(total !== null && { total }),
+                ...(total !== null && remaining !== null && { used: Math.max(0, total - remaining) }), seenAt };
+            }
+            state.meters[site] = meter;
+          }
+        }
       } catch (error) {
         if (error?.code !== 'ENOENT') log('news state unreadable, starting empty');
       }
@@ -393,7 +452,7 @@ export function createNews(deps) {
     saving = saving.then(async () => {
       await mkdir(dir, { recursive: true });
       const temporary = `${file}.${process.pid}.tmp`;
-      await writeFile(temporary, JSON.stringify({ version: 1, feeds: state.feeds }, null, 1));
+      await writeFile(temporary, JSON.stringify({ version: 1, feeds: state.feeds, meters: state.meters }, null, 1));
       for (let attempt = 0; ; attempt++) {
         try { await rename(temporary, file); break; } catch (error) {
           if (attempt >= 4) { await rm(temporary, { force: true }).catch(() => {}); throw error; }
@@ -402,6 +461,58 @@ export function createNews(deps) {
       }
     }).catch(error => log(`news state not saved (${error?.code ?? 'error'})`));
     return saving;
+  }
+
+  // The meter bucket for a site in the current UTC month (creates and rolls over as needed).
+  function meterState(site) {
+    if (!site) return null;
+    const month = monthOf(now());
+    let entry = state.meters[site];
+    if (!entry || entry.month !== month) {
+      entry = state.meters[site] = { month, used: 0, keys: [] };
+    }
+    return entry;
+  }
+
+  // After a full article load on a metered feed: count it for the site unless schema.org declared it free;
+  // prefer a site meter banner from the captured page when it names remaining and total.
+  function noteArticle(feed, item, info) {
+    if (accessOf(feed) !== 'metered' || !item?.key) return;
+    const site = siteOf(feed);
+    const entry = meterState(site);
+    if (!entry) return;
+    if (info?.meter && typeof info.meter === 'object') {
+      const remaining = Number.isInteger(info.meter.remaining) ? info.meter.remaining : null;
+      const total = Number.isInteger(info.meter.total) && info.meter.total >= 1 && info.meter.total <= MAX_ALLOWANCE ? info.meter.total : null;
+      if (remaining !== null || total !== null) {
+        entry.site = { ...(remaining !== null && { remaining }), ...(total !== null && { total }),
+          ...(total !== null && remaining !== null && { used: Math.max(0, total - remaining) }), seenAt: now() };
+      }
+    }
+    // isAccessibleForFree true: a free story, not an allowance use.
+    if (info?.free === true) return;
+    if (entry.keys.includes(item.key)) return;
+    entry.keys = [...entry.keys, item.key].slice(-500);
+    entry.used = entry.keys.length;
+  }
+
+  // Display numbers for a metered feed: site banner preferred, else HUD Desk's count + the feed's allowance.
+  function meterAnswer(feed) {
+    if (accessOf(feed) !== 'metered') return null;
+    const site = siteOf(feed);
+    const entry = meterState(site);
+    const allowance = allowanceOf(feed);
+    const banner = entry?.site;
+    if (banner && Number.isInteger(banner.total) && Number.isInteger(banner.remaining)) {
+      const used = Math.max(0, banner.total - banner.remaining);
+      return { used, total: banner.total, source: 'site', seenAt: banner.seenAt || 0, exhausted: used >= banner.total };
+    }
+    if (banner && Number.isInteger(banner.remaining) && allowance !== null) {
+      const used = Math.max(0, allowance - banner.remaining);
+      return { used, total: allowance, source: 'site', seenAt: banner.seenAt || 0, exhausted: used >= allowance };
+    }
+    const used = entry?.used ?? 0;
+    return { used, ...(allowance !== null && { total: allowance }), source: 'count', exhausted: allowance !== null && used >= allowance };
   }
 
   function feedState(id) {
@@ -647,6 +758,7 @@ export function createNews(deps) {
         } finally { inFlight.delete(item.key); }
         const result = stateOf(item);
         if (result === 'subscriber') item.subscriberAt ??= now();
+        if (result === 'ready' && item.recordId) noteArticle(feed, item, hooks.info(item.recordId));
         if (result !== 'fetching') {
           fs.recent = [...(fs.recent ?? []), result === 'ready'].slice(-COLD_WINDOW);
           if (!due) {
@@ -706,7 +818,12 @@ export function createNews(deps) {
     const sample = fs.order.map(key => fs.items[key]).find(Boolean);
     const site = siteOf(feed);
     const probe = sample?.link ?? (site ? `https://${site}/` : feed.url);
-    return { id: feed.id, name: feed.name, url: feed.url, kind: kindOf(feed), preloadMode: modeOf(feed), summary: modeOf(feed) !== 'open' && summaryMode(fs), ...(feed.preset && { preset: feed.preset }), onlyReadable: feed.onlyReadable,
+    const access = accessOf(feed);
+    const allowance = allowanceOf(feed);
+    const meter = meterAnswer(feed);
+    return { id: feed.id, name: feed.name, url: feed.url, kind: kindOf(feed), preloadMode: modeOf(feed), access,
+      ...(allowance !== null && { allowance }), ...(meter && { meter }),
+      summary: modeOf(feed) !== 'open' && summaryMode(fs), ...(feed.preset && { preset: feed.preset }), onlyReadable: feed.onlyReadable,
       refreshedAt: fs.refreshedAt || 0, ...countsOf(feed), error: fs.error || '',
       // false: the articles' site is not on 'Fetch through the PC's Chrome' (only the bridge's own fetch reads it).
       chrome: !!hooks.chromeListed(probe) };
@@ -716,7 +833,7 @@ export function createNews(deps) {
     await load();
     const { feeds, preload } = settings();
     return { ok: true, preload, feeds: feeds.map(feedAnswer),
-      presets: Object.values(PRESETS).map(({ id, name, site, kind, paper, paywall, mode }) => ({ id, name, site, kind, paper, paywall, mode })) };
+      presets: Object.values(PRESETS).map(({ id, name, site, kind, paper, paywall, mode, access }) => ({ id, name, site, kind, paper, paywall, mode, access })) };
   }
 
   // The headline list: GET /api/reader/news/list?feed=&page=&size=
@@ -760,6 +877,13 @@ export function createNews(deps) {
     } catch (error) {
       throw fail(error?.code ?? 'address refused: public https sites only', error?.status ?? 400);
     } finally { inFlight.delete(item.key); }
+    // Meter count once the article is ready (a user open does not wait on settle; the preload path already does).
+    const id = item.recordId;
+    if (id) {
+      void hooks.settle(id, SETTLE_MS).then(async () => {
+        if (stateOf(item) === 'ready') { noteArticle(feed, item, hooks.info(id)); await save(); }
+      }).catch(() => {});
+    }
     log(`news feed=${feed.id} open id=${item.recordId}`);
     await save();
     return { ok: true, id: item.recordId, state: stateOf(item) };
@@ -779,11 +903,11 @@ export function createNews(deps) {
     return { ok: true, id: item.previewId };
   }
 
-  // Settings: { add: { preset } | { url, name? } } | { remove: id } | { preload: n } | { onlyReadable: { id, value } } | { preloadMode: { id, value } }
+  // Settings: { add } | { remove } | { preload } | { onlyReadable } | { preloadMode } | { access } | { allowance }
   async function change(body) {
     await load();
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw fail('bad request', 400);
-    const keys = ['add', 'remove', 'preload', 'onlyReadable', 'preloadMode'].filter(name => Object.hasOwn(body, name));
+    const keys = ['add', 'remove', 'preload', 'onlyReadable', 'preloadMode', 'access', 'allowance'].filter(name => Object.hasOwn(body, name));
     if (keys.length !== 1) throw fail('unknown setting', 400);
     const current = settings();
     const next = { feeds: current.feeds.map(feed => ({ ...feed })), preload: current.preload };
@@ -791,7 +915,7 @@ export function createNews(deps) {
     if (keys[0] === 'add') {
       const input = body.add;
       if (!input || typeof input !== 'object') throw fail('bad request', 400);
-      let url, name, preset, kind = 'rss', mode = 'ahead';
+      let url, name, preset, kind = 'rss', mode = 'ahead', access = 'free';
       if (input.preset !== undefined) {
         const found = Object.hasOwn(PRESETS, input.preset) ? PRESETS[input.preset] : null;
         if (!found) throw fail('unknown preset', 400);
@@ -799,6 +923,7 @@ export function createNews(deps) {
         preset = found.id;
         kind = found.kind === 'page' ? 'page' : 'rss';
         mode = found.mode;
+        access = found.access;
       } else {
         url = feedUrl(input.url);
         if (!url) throw fail('https feed address only', 400);
@@ -806,6 +931,7 @@ export function createNews(deps) {
         name = cleanName(input.name) || new URL(url).hostname;
         if (input.kind !== undefined && input.kind !== 'rss' && input.kind !== 'page') throw fail('bad request', 400);
         kind = input.kind === 'page' ? 'page' : 'rss';
+        access = presetForUrl(url)?.access ?? 'free';
       }
       if (next.feeds.length >= MAX_FEEDS && !next.feeds.some(feed => feed.url === url && preset && !feed.preset)) throw fail(`at most ${MAX_FEEDS} feeds`, 400);
       const same = next.feeds.find(feed => feed.url === url);
@@ -815,11 +941,12 @@ export function createNews(deps) {
         same.preset = preset;
         if (kind === 'page') same.kind = 'page';
         same.preloadMode = mode;
+        same.access = access;
         if (!same.name || same.name === new URL(url).hostname) same.name = name;
         await deps.saveNews(next);
         return overview();
       }
-      added = { id: deps.newId(), name, url, addedAt: now(), ...(preset && { preset }), ...(kind === 'page' && { kind }), preloadMode: mode, onlyReadable: true };
+      added = { id: deps.newId(), name, url, addedAt: now(), ...(preset && { preset }), ...(kind === 'page' && { kind }), preloadMode: mode, access, onlyReadable: true };
       next.feeds.push(added);
     } else if (keys[0] === 'remove') {
       if (typeof body.remove !== 'string' || !ID.test(body.remove) || !next.feeds.some(feed => feed.id === body.remove)) throw fail('not found', 404);
@@ -833,6 +960,19 @@ export function createNews(deps) {
       const target = input && typeof input.id === 'string' ? next.feeds.find(feed => feed.id === input.id) : null;
       if (!target || !PRELOAD_MODES.includes(input.value)) throw fail('bad request', 400);
       target.preloadMode = input.value;
+    } else if (keys[0] === 'access') {
+      const input = body.access;
+      const target = input && typeof input.id === 'string' ? next.feeds.find(feed => feed.id === input.id) : null;
+      if (!target || !ACCESS_TYPES.includes(input.value)) throw fail('bad request', 400);
+      target.access = input.value;
+      if (input.value !== 'metered') delete target.allowance;
+    } else if (keys[0] === 'allowance') {
+      const input = body.allowance;
+      const target = input && typeof input.id === 'string' ? next.feeds.find(feed => feed.id === input.id) : null;
+      if (!target || accessOf(target) !== 'metered') throw fail('bad request', 400);
+      if (input.value === null || input.value === undefined || input.value === '') { delete target.allowance; }
+      else if (!Number.isInteger(input.value) || input.value < 1 || input.value > MAX_ALLOWANCE) throw fail(`allowance 1 to ${MAX_ALLOWANCE}`, 400);
+      else target.allowance = input.value;
     } else {
       const input = body.onlyReadable;
       const target = input && typeof input.id === 'string' ? next.feeds.find(feed => feed.id === input.id) : null;

@@ -328,12 +328,18 @@ export type NewsHeadline = { key: string; title: string; state: NewsState; publi
 export type NewsKind = 'rss' | 'page';
 // 'ahead': the preload; 'open': nothing is fetched until a headline is opened (metered sites).
 export type NewsPreloadMode = 'ahead' | 'open';
+// Access type (2026-12-07): subscription | metered (monthly allowance) | free-stories | free.
+export type NewsAccess = 'subscription' | 'metered' | 'free-stories' | 'free';
+export type NewsMeter = { used: number; total?: number; source: 'site' | 'count'; seenAt?: number; exhausted?: boolean };
 export type NewsFeed = { id: string; name: string; url: string; kind?: NewsKind; preset?: string; onlyReadable: boolean; refreshedAt: number; items: number;
-  ready: number; subscriber: number; failed: number; fetching: number; error: string; chrome?: boolean; summary?: boolean; preloadMode?: NewsPreloadMode };
-export type NewsPreset = { id: string; name: string; site?: string; kind?: NewsKind; paper?: string; paywall?: boolean; mode?: NewsPreloadMode };
+  ready: number; subscriber: number; failed: number; fetching: number; error: string; chrome?: boolean; summary?: boolean; preloadMode?: NewsPreloadMode;
+  access?: NewsAccess; allowance?: number; meter?: NewsMeter };
+export type NewsPreset = { id: string; name: string; site?: string; kind?: NewsKind; paper?: string; paywall?: boolean; mode?: NewsPreloadMode; access?: NewsAccess };
 export type NewsOverview = { ok?: boolean; preload: number; feeds: NewsFeed[]; presets: NewsPreset[] };
 export type NewsList = { ok?: boolean; feed: { id: string; name: string }; items: NewsHeadline[]; hasMore: boolean; total: number; refreshedAt: number; error?: string };
-export type NewsChange = { add: { preset: string } | { url: string; name?: string; kind?: NewsKind } } | { remove: string } | { preload: number } | { onlyReadable: { id: string; value: boolean } } | { preloadMode: { id: string; value: NewsPreloadMode } };
+export type NewsChange = { add: { preset: string } | { url: string; name?: string; kind?: NewsKind } } | { remove: string } | { preload: number }
+  | { onlyReadable: { id: string; value: boolean } } | { preloadMode: { id: string; value: NewsPreloadMode } }
+  | { access: { id: string; value: NewsAccess } } | { allowance: { id: string; value: number | null } };
 
 // Content search (2026-12-02; bridge/search.mjs): Enter on a list's Ctrl+F query. Each result is the module's
 // normal list item plus `snippet`, one line around the match (the results list's status row shows it).

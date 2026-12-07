@@ -9903,7 +9903,7 @@ test('News: several feeds open a list of feeds first; a failed fetch shows its r
   await h.pickRow(1);
   assert.match(container(h, 'head').content, /^\[News feeds\]/);
   assert.deepEqual(readerRows(h), ['Wire', 'Harbour Post']);
-  assert.deepEqual(rightColumn(h), ['[1/4]', '[1/4]']);
+  assert.deepEqual(rightColumn(h), ['[Free]', '[Free]'], 'access type on the right (custom feeds default to free)');
   await h.pickRow(1);
   assert.deepEqual(calls.list.at(-1).slice(0, 2), [NEWS_FEED, 0]);
   await h.pickRow(3);

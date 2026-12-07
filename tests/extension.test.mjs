@@ -300,7 +300,7 @@ test('the bridge and the fetch tab read a declared paywall with the same functio
   // While the document is still being parsed the page says so (its <head> JSON-LD may be incomplete).
   assert.equal(inPage(TEASER_HTML, 'loading').loading, true);
   // No declaration: nothing to wait for.
-  assert.deepEqual(pageAccess(parseHTML(ARTICLE_HTML).document), { notFree: false, wordCount: null, partChars: null });
+  assert.deepEqual(pageAccess(parseHTML(ARTICLE_HTML).document), { notFree: false, free: false, wordCount: null, partChars: null });
   // A part whose only bulk is a script: in the page it is measured without what the copy drops, so the page's
   // count equals the count the bridge then makes on the copy (and the copy is still a teaser).
   const scripted = withPart(TEASER_HTML, `<p>Read on.</p><script>${'window.state = 1;'.repeat(60)}</script>`);

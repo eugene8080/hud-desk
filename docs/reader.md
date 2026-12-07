@@ -161,7 +161,7 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
   *News feeds* (phone): one select *Add a news source* and *Add* for a preset not already added, or an address. Two kinds:
   **RSS/Atom** (the default; `kind` absent or `'rss'`) and **front page** (`kind: 'page'`). A page feed's URL is a site's
   home page. At most 30 feeds (10 until 2026-12-07), stored in the Reader's `settings.json` as `news: { feeds: [{ id, name, url, addedAt,
-  preset?, kind?, onlyReadable }], preload }`, validated like the library folders (https only, unique ids). An RSS feed
+  preset?, kind?, onlyReadable, access?, allowance? }], preload }`, validated like the library folders (https only, unique ids). An RSS feed
   is read with the bridge's public fetch: https only, 2 MB, 15 s idle and 40 s in all, 5 redirects, a feed that declares
   XML entities refused. **The feed's order is kept** (a front page is not in time order); title, link, plain-text
   description, author and date are kept; an item with no https link is dropped.
@@ -202,6 +202,20 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
   saved); *Ready in advance* for Bloomberg, NYT, BBC, CBC, The Guardian, The Province, CNN and custom feeds. The phone shows
   the mode per feed (a select) with a one-line note on metered sites; `POST /api/reader/news/settings` `{ preloadMode: { id,
   value: 'ahead'|'open' } }`. The no-subscription rules below apply to *Ready in advance* feeds.
+
+  **Access type and monthly allowance (2026-12-07; per feed).** Eugene: the glasses' feed list should show which papers have a
+  monthly allowance and how many are used, and which only have the site's free stories. Each feed has `access`:
+  `subscription` | `metered` | `free-stories` | `free`. Preset defaults (unverified; change them on the phone): Bloomberg
+  `subscription`; Washington Post, SCMP, The Economist `metered`; NYT, FT, WSJ `free-stories`; BBC, CBC, The Guardian, The
+  Province, CNN `free`. A custom feed starts as `free`. Metered feeds also have optional `allowance` (1–100), the monthly
+  total the user typed. **Used** is counted **per site per UTC calendar month**: each full article HUD Desk loaded from that
+  site that was not declared free (`schema.org` `isAccessibleForFree` true does not count). When a captured page shows the
+  site's own meter (patterns such as "N of M free articles", "N free articles left", "You have N articles remaining"), that
+  reading is preferred: used = M − N, total = M, with the time seen. Otherwise total is the feed's allowance, or unknown.
+  State: `meters` in `news.json`. Glasses right label: *Subscribed*, *Free stories*, *Free*, or for metered `2/5`, `2 used`,
+  or *Used up* when exhausted (opening a headline still works; the site may show a teaser). Phone: a select per feed, the
+  allowance field when metered, and *Used this month: 2 of 5 (site, 14:05)* or *(counted by HUD Desk)*.
+  `POST /api/reader/news/settings` `{ access: { id, value } }` | `{ allowance: { id, value: n|null } }`.
 
   **A preset with the address of a feed added by hand joins that feed** when the settings load and when it is added
   (no duplicate): the skip rules, site and note apply; a name the user typed stays, the default name (the host) becomes the preset's.
@@ -270,16 +284,17 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
   (*Browse PC folders* or *News*): its ninth row under row 0 was free. With both lead rows the page holds seven
   documents, so row 0, the two lead rows and the documents stay within the nine native rows and the list does not
   scroll. A pixel font already subtracts every lead row from the rows it fits. One feed opens its headline list;
-  several, a list of feeds (`[ready/items]`) first, paged like the headline list (rows a page = the list's rows minus row 0; a count label such as `1-9 of 10`; the cursor returns to the same feed; checked with 10 and 30 feeds, native and Terminus). A headline's row: the title, and on the right the age (`[2h]`,
+  several, a list of feeds (`[Subscribed]` / `[Free stories]` / `[Free]` / metered `2/5` or `2 used` or `[Used up]`) first, paged like the headline list (rows a page = the list's rows minus row 0; a count label such as `1-9 of 10`; the cursor returns to the same feed; checked with 10 and 30 feeds, native and Terminus). A headline's row: the title, and on the right the age (`[2h]`,
   `[3d]`) or its state (`[Fetching]`, `[Failed]`, `[Preview]`, `[Subscriber]`). Scroll, page and select as in the other
   Reader lists, keys as there. A click opens the article in the normal Reader view (pages, contents, find, Ask AI); a double-click returns to
   the list on the same row. A headline with no article yet is fetched now: the waiting page shows the Reader's progress.
   If it fails, the page shows the reason and a click reads the feed's description as a short document marked *Preview*.
   The list reads again every 5 s while an article is being fetched.
 - **Phone.** Settings > Reader > *News feeds*: the compact add select, an address with a name and *Feed (RSS/Atom)* or
-  *Front page*, Remove, the switch, *Articles kept ready per feed*, and per feed a status line (when it was read, items,
-  ready, subscriber only, failed, the last error, and that the site is not on the Chrome list). **Not built:** a Home >
-  Reader list of headlines (the glasses have it).
+  *Front page*, Remove, the switch, *Articles kept ready per feed*, per feed the access type (and for metered the monthly
+  allowance and *Used this month* line), and a status line (when it was read, items, ready, subscriber only, failed, the
+  last error, and that the site is not on the Chrome list). **Not built:** a Home > Reader list of headlines (the glasses
+  have it).
 - **Privacy.** The feed address goes to the publisher; so does each article address that is fetched. The PC's Chrome
   uses your own login and sends the page's cleaned text to your bridge, as for a shared link. Logs carry feed ids,
   record ids, counts, statuses and times, never a title, a link or a feed address.
@@ -1574,11 +1589,14 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
 - News feeds (2026-12-07; `capabilities.readerNews`: the number of feeds set, a number whenever the routes exist;
   `bridge/reader-news.mjs`):
   - `GET /api/reader/news` -> `{ ok: true, preload, feeds: [{ id, name, url, kind, preset?, onlyReadable, refreshedAt, items,
-    ready, subscriber, failed, fetching, error, chrome?, summary, preloadMode }], presets: [{ id, name, site, kind, paper, paywall, mode }] }`. `summary: true`: no readable article in the feed (the list shows summary rows). `kind` is `rss` or
-    `page`. `chrome: false`: the articles' site is not on the Chrome list.
+    ready, subscriber, failed, fetching, error, chrome?, summary, preloadMode, access, allowance?, meter? }], presets: [{ id, name, site, kind, paper, paywall, mode, access }] }`.
+    `access`: `subscription`|`metered`|`free-stories`|`free`. `meter` (metered only): `{ used, total?, source: 'site'|'count', seenAt?, exhausted? }`.
+    `summary: true`: no readable article in the feed (the list shows summary rows). `kind` is `rss` or `page`. `chrome: false`:
+    the articles' site is not on the Chrome list.
   - `POST /api/reader/news/settings` `{ add: { preset } }` (any preset id above) | `{ add: { url, name?, kind?: 'rss'|'page' } }` | `{ remove: id }` |
-    `{ preload: 0..20 }` | `{ onlyReadable: { id, value } }` -> the same answer. 400 `https feed address only`, `unknown
-    preset`, `address refused: public https sites only`, `at most 30 feeds`, `preload 0 to 20`, `unknown setting`; 404
+    `{ preload: 0..20 }` | `{ onlyReadable: { id, value } }` | `{ preloadMode: { id, value } }` | `{ access: { id, value } }` |
+    `{ allowance: { id, value: 1..100|null } }` -> the same answer. 400 `https feed address only`, `unknown
+    preset`, `address refused: public https sites only`, `at most 30 feeds`, `preload 0 to 20`, `allowance 1 to 100`, `unknown setting`; 404
     `not found`; 409 `feed already added`; 500 `setting not saved`.
   - `GET /api/reader/news/list?feed=<id>&page=<n>[&size=1..40]` -> `{ ok: true, feed: { id, name }, items: [{ key, title,
     state: 'ready'|'fetching'|'failed'|'partial'|'subscriber'|'new', publishedAt?, id? }], hasMore, total, refreshedAt,

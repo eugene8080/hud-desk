@@ -133,10 +133,10 @@ test('teaserOf: a genuine short article, a soft paywall with its part in the pag
 test('the Bloomberg-shaped fixture: not free on the article and its hasPart, the .paywall part missing, over 500 characters', () => {
   const result = found(FIXTURE);
   assert.ok(result.length >= 500, `${result.length} characters: the old rule took it as an article`);
-  assert.deepEqual(result.access, { notFree: true, wordCount: null, partChars: 0 });
+  assert.deepEqual(result.access, { notFree: true, free: false, wordCount: null, partChars: 0 });
   assert.equal(teaserOf(result), 'part missing');
   // pageAccess reads the DOM before Readability changes it (Readability removes the scripts).
-  assert.deepEqual(pageAccess(parseHTML(FIXTURE).document), { notFree: true, wordCount: null, partChars: 0 });
+  assert.deepEqual(pageAccess(parseHTML(FIXTURE).document), { notFree: true, free: false, wordCount: null, partChars: 0 });
 });
 
 // ---- The Reader: archive first, then partial --------------------------------------------------------------------

@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC worker news-allowance (Cursor, branch eugene8080/news-allowance): each News feed has an access type and
+metered papers show used/total. Eugene: "you should show in the news feed list which ones have a monthly allowance and show
+how many used out of how many total in which other ones just have preset free articles". Done: access
+`subscription`|`metered`|`free-stories`|`free` on feeds and presets (Bloomberg subscription; WaPo/SCMP/Economist metered;
+NYT/FT/WSJ free-stories; BBC/CBC/Guardian/Province/CNN free; custom free); phone select + metered allowance (1–100);
+used per site per UTC month in `news.json` meters (full loads that are not schema.org free; pageAccess now reports
+`free`); `parseMeter` prefers a captured banner ("N of M free articles", "N free articles left", "You have N articles
+remaining"); glasses right label Subscribed / Free stories / Free / `2/5` / `2 used` / Used up; phone Used this month
+line. Exhausted still allows open. Docs: docs/reader.md. Checks: tsc, npm test, app build (this worker). NOT done:
+version bump, beta, bridge restart, push (brief); live meter banners on real sites; his G2/phone check.
+
 2026-12-07 UTC beta 1.0.214: workers news-sources (Cursor, ec753c9) and news-sources-2 (Claude, a649230, same branch; Orca's automatic
 follow-up for the queued addenda stuck at awaiting_agent and was stopped, the coordinator started news-sources-2 with one
 combined brief) merged. Coordinator read the diffs: front-page jobs make no Reader record (addBrowserPage keeps the HTML
