@@ -174,6 +174,11 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   lead rows that many tests and the News code depend on); worker reader-tabs (Cursor, merged, beta 1.0.219; his G2 check of the tab row open). His test of
   offline reading (airplane mode) is in the worklog entry of reader-offline.
 
+- [ ] **News headline markers (Eugene, 2026-12-07: "the news articles are missing the moving dots when processing / for
+  unread - for read ... we need a symbol for articles that are not yet fetched").** headlineColumns had marker ''.
+  Worker news-markers (Claude, started 2026-12-07): '/' fetched unopened, '-' opened, moving dots while fetching, a
+  not-fetched symbol (default 'o', checked against the fonts), offline list too.
+
 - [ ] **Glasses cursor lands on a list's heading (Eugene, 2026-12-07, beta 1.0.212: "the top row shows news feeds
   and you can move the cursor to it but you can't click on it").** Cause: main.ts cursor step skips headings, then
   clamps to row 0 when no previous page exists. Same in every pickHead list (News feeds, headlines, library browser,
