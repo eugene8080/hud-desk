@@ -123,7 +123,16 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   one fetch), then back to 10 after the key was removed. Work-profile (04f1fd) Chrome fetches left the tunnel flat
   (12-15 connections), the bridge (node) holds no tunnel connection. Custom feeds added on his bridge (he asked when
   he sees the other papers): BBC, CBC, Guardian, Economist, FT, Washington Post world, WSJ World, SCMP; The Province
-  refused ('at most 10 feeds'); the Economist feed answers 403 to the bridge's own fetch. Both sent to news-sources.
+  refused ('at most 10 feeds'); the feed that answers 403 to the bridge's own fetch is The Guardian (first noted as
+  the Economist by mistake; the Economist feed reads 100 items). Both sent to news-sources.
+  Eugene: only Bloomberg is a paid subscription; NYT, Economist, FT, Washington Post, SCMP are free logins. Goal (his
+  words): 'do what we did with New York times and show the articles that are free'. Metered sites (his point: the
+  preload may use up the monthly free articles): global preload set to 0 on his bridge ~17:2x UTC (page loads so far:
+  Economist 3, SCMP 2, Washington Post, FT, WSJ 0). news-sources ec753c9 (front pages, 15 presets) done; follow-up
+  worker news-sources-2 (Claude, dispatch ctx_6af0ede8a2be; Orca's automatic follow-up stuck at awaiting_agent, stopped):
+  WSJ presets, free-first / summaries only when nothing is free, 3-in-a-row and 20-try limits, 30 feeds, refused
+  feeds read through Chrome, presets attached to URL feeds, per-feed preload mode ('When I open it' for metered sites).
+  After its release: restore preload 10 and check each paper live.
   2. Found on 1.0.209, fixed in beta 1.0.210 (worker news-fixes, Cursor, merged): the native
   Reader list shows a scroll bar with both 'Browse PC folders' and 'News' (8 documents a page + 2 lead rows); the
   phone's 'Only articles I can read' is a large plain checkbox, not the Settings switch; a feed whose site is not
