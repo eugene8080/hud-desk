@@ -86,6 +86,12 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   Feed checked 2026-12-07: https://feeds.bloomberg.com/news.rss (301 to bloomberg.com/feeds/news.rss, RSS 2.0,
   20 items in front-page order, not time order; videos and audio have no text). Worker news-feed (Claude, dispatch
   ctx_4a4620c24166) started 2026-12-07; not merged. After the release: set the feed on his bridge, check it live.
+  NYT free stories (Eugene, same day: "some New York times article are free to read ... you do need to log in"):
+  sent to the worker as an addendum. Facts: NYT Top Stories RSS (rss.nytimes.com .../HomePage.xml, 20 items) has
+  no free flag; his example free story is item 3; the page answers 403 to a plain fetch. So the bridge tries
+  each item through the PC's Chrome (logged in) and keeps the full ones; preload = 10 readable; per-feed switch
+  'Only articles I can read' (on) hides Chrome teasers. His steps: nytimes.com on 'Fetch through the PC's
+  Chrome', the extension grant, and staying logged in to NYT in that Chrome profile.
 
 - [ ] **Node 24.15.0 crashes on Windows: update Node on both PCs (2026-12-05).** Cause of the file-level 'test
   failed' with no subtest named (tests/local-agents.test.mjs 2026-11-27, tests/chat-share.test.mjs 2026-12-05, and
