@@ -875,7 +875,10 @@ async function show(s: Screen, reloadText = false, repaint = false) {
     s.menuActions = readerMenu(s);
   }
   // A list in the menu font is the reader's tile page: one blank swipe container and four tiles.
-  if (s.kind === 'list') s.fine = listText !== 'native' && !s.nativeOnly && pixelListScreen(s) ? listText : undefined;
+  if (s.kind === 'list') {
+    s.fine = listText !== 'native' && !s.nativeOnly && pixelListScreen(s) ? listText : undefined;
+    snapListCursor(s);
+  }
   const previous = current;
   current = s;
   if (repaint && s.kind === 'text') s.tiles = undefined;
@@ -1630,6 +1633,23 @@ function shownColumns(s: SessionMenuScreen): SessionColumns[] {
   const columns = s.columns ?? [];
   if (!s.statusRow || !columns.length) return columns;
   return [...columns.slice(0, -1), { marker: '', title: s.statusRow(s.selected ?? 0), right: '' }];
+}
+// A heading is never the cursor. selected < 0 means no cursor (a list that is only headings).
+const listRowSelectable = (s: SessionMenuScreen, i: number) => i >= 0 && i < s.items.length && !s.headings?.includes(i);
+function nearestSelectableRow(s: SessionMenuScreen, at: number): number {
+  if (at < 0 || listRowSelectable(s, at)) return at;
+  for (let d = 1; d <= s.items.length; d++) {
+    if (listRowSelectable(s, at + d)) return at + d;
+    if (listRowSelectable(s, at - d)) return at - d;
+  }
+  return -1;
+}
+function snapListCursor(s: SessionMenuScreen) {
+  if (typeof s.selected !== 'number' || s.selected < 0) return;
+  const next = nearestSelectableRow(s, s.selected);
+  if (next === s.selected) return;
+  s.selected = next;
+  s.paintedSelection = next;
 }
 
 // ---- Lists in the list font (2026-11-30) ----
@@ -6827,8 +6847,11 @@ function onEvent(e: EvenHubEvent) {
       // Skip the title when wrapping, and repaint only the cursor on the same page.
       if (next < 1) next = s.items.length - 1;
       else if (next >= s.items.length) next = 1;
+    } else if (next < 0 || next >= s.items.length || s.headings?.includes(next)) {
+      // Past the first or last selectable row, and no page to turn: stay.
+      return;
     }
-    s.selected = Math.max(0, Math.min(s.items.length - 1, next));
+    s.selected = next;
     if (s.module) { positions[s.module].cursor = s.selected; phone?.renderLists(); }
     if (!s.cursorWriting) sessionCursorWrites = updateSessionCursor(s);
     return;

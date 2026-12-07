@@ -9973,3 +9973,93 @@ test('News: Native Reader list page size with Browse only, News only, and both; 
   assert.equal(pixelDocs.calls.listSize.at(-1), rows - 1 - 2);
   assert.ok(1 + 2 + Math.min(12, rows - 3) <= rows, 'row 0, two lead rows and the documents fit');
 });
+
+test('list cursor: a heading row is never selected; swipe up from the first selectable row stays', async () => {
+  // News feeds: row 0 is the pickHead heading, the cursor starts on the first feed.
+  const feedDocs = readerFixture();
+  withNews(feedDocs, { feeds: [{ id: NEWS_FEED, name: 'Wire' }, { id: NEWS_FEED_2, name: 'Harbour Post' }] });
+  const feeds = await newsHarness(feedDocs);
+  await feeds.pickRow(1);
+  assert.match(container(feeds, 'head').content, /^\[News feeds\]/);
+  assert.equal(feeds.pages.at(-1).listObject, undefined, 'native pickHead list: the head is outside any firmware list');
+  assert.equal(cursorRow(feeds), 1);
+  await feeds.scroll('up');
+  assert.equal(cursorRow(feeds), 1, 'News feeds: swipe up from row 1 stays');
+  await feeds.key('ArrowUp');
+  assert.equal(cursorRow(feeds), 1, 'News feeds: keyboard Up from row 1 stays');
+
+  // Headline list, same rule.
+  const headlineDocs = readerFixture();
+  withNews(headlineDocs);
+  const headlines = await newsHarness(headlineDocs);
+  await headlines.pickRow(1);
+  assert.match(container(headlines, 'head').content, /^\[Wire\]/);
+  assert.equal(cursorRow(headlines), 1);
+  await headlines.scroll('up');
+  assert.equal(cursorRow(headlines), 1, 'News headlines: swipe up from row 1 stays');
+
+  // Library roots: row 0 is the heading, row 1 is Recently opened.
+  const libDocs = readerFixture();
+  withLibrary(libDocs);
+  const library = await libraryHarness(libDocs);
+  await library.pickRow(1);
+  assert.match(container(library, 'head').content, /^\[Library\]/);
+  assert.equal(cursorRow(library), 1);
+  await library.scroll('up');
+  assert.equal(cursorRow(library), 1, 'library list: swipe up from row 1 stays');
+
+  // A module list still reaches row 0 (the module button).
+  const moduleDocs = readerFixture();
+  withNews(moduleDocs);
+  const moduleList = await newsHarness(moduleDocs);
+  while (cursorRow(moduleList) > 0) await moduleList.scroll('up');
+  assert.equal(cursorRow(moduleList), 0, 'module list: row 0 is still selectable');
+  assert.match(container(moduleList, 'head').content, /^\[Reader/);
+
+  // Paging from row 1 with a previous page still turns the page.
+  const pageDocs = readerFixture();
+  const now = Date.now();
+  const pageCalls = withNews(pageDocs);
+  pageDocs.reader.newsList = async (feed, page, size) => {
+    pageCalls.list.push([feed, page, size]);
+    const items = page === 0
+      ? Array.from({ length: size }, (_, i) => ({ key: `p0-${i}`, title: `Page0 story ${i + 1}`, state: 'ready', publishedAt: now }))
+      : [{ key: 'p1-0', title: 'Page1 story', state: 'ready', publishedAt: now }];
+    return { ok: true, feed: { id: feed, name: 'Wire' }, items, hasMore: page === 0, total: size + 1, refreshedAt: now };
+  };
+  const paging = await newsHarness(pageDocs);
+  const shownCursor = h => container(h, 'menu-cursor').content.split('\n').findIndex(row => row.startsWith('>'));
+  await paging.pickRow(1);
+  assert.equal(shownCursor(paging), 1);
+  const last = readerRows(paging).length;
+  while (shownCursor(paging) < last) await paging.scroll('down');
+  await paging.scroll('down');
+  assert.deepEqual(pageCalls.list.at(-1).slice(0, 2), [NEWS_FEED, 1], 'next page');
+  assert.equal(shownCursor(paging), 1);
+  await paging.scroll('up');
+  assert.deepEqual(pageCalls.list.at(-1).slice(0, 2), [NEWS_FEED, 0], 'previous page from row 1');
+  assert.match(container(paging, 'menu-count').content.trim(), /^1-/);
+
+  // A text picker with lead headings: swipe up from the first choice stays on it.
+  const pdfDocs = readerFixture({ engines: { text: true, marker: true, claude: true, codex: false }, pdfSettings: ['local', 'text', 'ask', 'claude'] });
+  const pdf = await readerHarness(pdfDocs);
+  await pdf.flush();
+  await pdf.menu(1119);
+  const pdfRows = choiceRows(pdf);
+  assert.equal(pdfRows[0], 'PDF conversion');
+  assert.ok(pdfRows[2].startsWith('>'), pdfRows[2]);
+  await pdf.scroll('up');
+  assert.ok(choiceRows(pdf)[2].startsWith('>'), 'PDF picker: swipe up from the first choice stays');
+  await pdf.scroll('up');
+  assert.ok(choiceRows(pdf)[2].startsWith('>'), 'PDF picker: a second swipe up still stays');
+
+  // Pixel-font News feeds: the head is drawn in the tile, and the cursor stays on the first feed.
+  const pixelDocs = readerFixture();
+  withNews(pixelDocs, { feeds: [{ id: NEWS_FEED, name: 'Wire' }, { id: NEWS_FEED_2, name: 'Harbour Post' }] });
+  const pixel = await moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: pixelDocs.engines, readerNews: 1 },
+    storage: { module: 'reader', 'list-text': 'terminus' }, reader: pixelDocs.reader });
+  await pixel.pickRow(1);
+  assert.deepEqual(cursorRows(listScreen(pixel), 'terminus'), [1]);
+  await pixel.scroll('up');
+  assert.deepEqual(cursorRows(listScreen(pixel), 'terminus'), [1], 'pixel News feeds: swipe up from row 1 stays');
+});

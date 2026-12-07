@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-07. Current beta: **1.0.212**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
+Updated: 2026-12-07. Current beta: **1.0.213**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
 
 Open this file when you update a release in Even Hub:
 
@@ -696,5 +696,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.212: AI Chat keeps an engine when its saved model is gone. If an Ollama model you chose was removed or renamed (or a Codex, Cursor or OpenRouter model retired), the engine now stays in the list on its default model, and Settings > AI Chat says which saved model is missing. A chat whose model is gone answers with the engine's current model and names it.
+1.0.213: On the glasses, the cursor no longer stops on a list's title row, such as 'News feeds' at the top of the News list, which did nothing when clicked. Swiping up from the first row stays there (or turns to the previous page). The same holds for the headline list, Browse PC folders, Send to a chat and the long-press pickers.
 <!-- whatsnew:end -->

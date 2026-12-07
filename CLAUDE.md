@@ -88,6 +88,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-07 UTC from the newest worklog entries:
+- 2026-12-07 UTC worker heading-cursor (Cursor, merged, beta 1.0.213; app only, bridge 1.0.212): a list heading is never
+  the cursor. A step past the first or last selectable row with no page to turn stays; show() moves a selected heading to the
+  nearest selectable row. Native pickHead lists draw the head outside any firmware list, so that row is unreachable there too.
+  Module-list row 0 stays selectable. Awaits his G2 check (TODOS.md).
 - 2026-12-07 UTC worker ai-missing-model (Claude, merged, beta 1.0.212, bridge 1.0.212): an engine whose saved
   model left a non-empty catalog (local, codex, cursor, openrouter) stays available on its default model with
   `missingModel`; the phone notes it; a chat whose model is gone answers on the current model (`replacedModel`).
@@ -274,7 +278,7 @@ Updated 2026-12-07 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
-  1.0.212. When Even Hub
+  1.0.213. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

@@ -1,7 +1,7 @@
 # Orca Glass TODOs
 Updated: 2026-12-06
 
-Current beta: **1.0.212**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
+Current beta: **1.0.213**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
 Approved (on no channel), 1.0.199 In Review; which one goes public waits on Eugene.
 Betas upload automatically after the tests and the build (release policy in CLAUDE.md, since 2026-11-10).
 Closed and superseded items, with the reason each closed: [history](docs/todo-history.md).
@@ -126,7 +126,8 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 - [ ] **Glasses cursor lands on a list's heading (Eugene, 2026-12-07, beta 1.0.212: "the top row shows news feeds
   and you can move the cursor to it but you can't click on it").** Cause: main.ts cursor step skips headings, then
   clamps to row 0 when no previous page exists. Same in every pickHead list (News feeds, headlines, library browser,
-  Send to a chat, text pickers). Worker heading-cursor (Cursor, dispatch ctx_0796f9433873, started 2026-12-07).
+  Send to a chat, text pickers). Worker heading-cursor (Cursor, merged, beta 1.0.213). Native font: the head is
+  drawn outside the firmware list, so it was never reachable there. His G2 check: News > swipe up on row 1.
 
 - [ ] **AI Chat: Ollama gone, Antigravity 'does not work' (Eugene, 2026-12-07).** Ollama: the saved local model
   qwen4-35b-a3b-ctx32k:latest is no longer installed (Ollama has qwen4-35b-a3b-ctx128k:latest), so the bridge marked
