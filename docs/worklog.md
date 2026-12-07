@@ -26,7 +26,10 @@ clean; npm test 1269 tests, 1267 pass, 0 fail, 2 skipped; beta:update RC 0, chan
 Bridge restarted (npm run bridge:restart exit 0; started in this session, health 200 after 1.5 s); /api/capabilities
 bridgeVersion 1.0.209. Live: the Chrome list has bloomberg.com, not nytimes.com, so only the Bloomberg preset was added
 (POST /api/reader/news/settings, Eugene's choice 'just Bloomberg now front page', preload 10). First refresh from the
-bridge itself: `news feed=<id> http=200 items=17 new=17 queued=10` (20 feed items less 3 video/audio). NOT done: the NYT
+bridge itself: `news feed=<id> http=200 items=17 new=17 queued=10` (20 feed items less 3 video/audio). Preload, about
+7 min: 10 of 10 `result=ready`, all engine=browser through his PC's Chrome (two profiles), 2.2-20.3 s each,
+`paywall=appeared` (2) or `present` (8); 290-635 words each, none flagged as a teaser; the 10 records are not in the
+main Reader list (GET /api/reader/list). The headline list shows 17 rows: 10 ready, 7 new. NOT done: the NYT
 preset (waits on nytimes.com in his Chrome list and the extension grant); 'Keep in Reader' and a phone Home > Reader
 headline list (worker, recorded above); his G2 check.
 

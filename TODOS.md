@@ -86,8 +86,10 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   Feed checked 2026-12-07: https://feeds.bloomberg.com/news.rss (301 to bloomberg.com/feeds/news.rss, RSS 2.0,
   20 items in front-page order, not time order; videos and audio have no text). Worker news-feed (Claude, dispatch
   ctx_4a4620c24166) merged, beta 1.0.209, bridge 1.0.209 (worklog). Not built: 'Keep in Reader' (sharing the
-  link keeps an article) and a headline list on the phone's Home > Reader. Live state: see the worklog entry
-  '2026-12-07 UTC beta 1.0.209'. His check on the G2: Reader list > News > a headline > full text > double-click.
+  link keeps an article) and a headline list on the phone's Home > Reader. Live 2026-12-07: Bloomberg feed set on
+  his bridge; 10 of 10 preloaded in full through his PC's Chrome (worklog '2026-12-07 UTC beta 1.0.209'). NYT
+  preset not added: nytimes.com is not on his Chrome list yet. His check on the G2: Reader list > News > a headline
+  > full text > double-click back.
   NYT free stories (Eugene, same day: "some New York times article are free to read ... you do need to log in"):
   sent to the worker as an addendum. Facts: NYT Top Stories RSS (rss.nytimes.com .../HomePage.xml, 20 items) has
   no free flag; his example free story is item 3; the page answers 403 to a plain fetch. So the bridge tries
