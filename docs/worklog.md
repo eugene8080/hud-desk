@@ -16,6 +16,21 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC worker news-fonts (Claude, branch of main at beta 1.0.221; not released): the font and Extra dimming rows in the long-press menu of the News and library lists.
+Eugene: "I also want each of the newspaper submenus to have options to use our fonts". Done in app/src/main.ts: (1) `withListMenu(screen, redraw)` adds
+'Using font: <name>' and 'Extra dimming' to a pickHead list's menuActions (after any rows it already has) and sets `listRedraw`; `listFontAction(after)` and
+`openListFonts(up, after)` take the list to draw again (module lists keep showModule). A font choice, a dimming choice and a back-out all return to the SAME list,
+page and row, drawn in the new font; `repage` keeps the same item under the cursor when the font changes the page size. (2) The menu-click handler, the Ctrl+,
+menu and the phone's Extra dimming redraw now also serve a list with `listRedraw` (they ran only for module lists). (3) Lists changed: the News headline list
+(showNewsList), the News feed list (showNewsFeeds), the offline News feed and headline lists, the library roots list, a library folder page, Recently opened.
+NOT changed, on purpose: Send to a chat and the other short choice pickers (chat picker, '/' picker, mail picker); the search results list (its rows are loaded for
+a page size, so a font change needs a new search). The News feed list and offline feed list are reachable only through openNews/openNewsOffline, which nothing calls
+now (the Reader's News tab replaced them): wired, not covered by a test. Addendum from the coordinator (Eugene, after his airplane-mode test): the offline Saved tab
+and its {n} count list only phone copies without newsFeed (shared links, extension sends, links added in the app); News articles show under the News tab only
+(`readerOfflineHome`). Tests (tests/ui.test.mjs, end of file): headline list rows, same row after Back from Compare fonts, after Extra dimming back and choice, after
+a pixel font (a tap then opens the fourth headline); library folder list; roots and Recently opened; offline headline list; offline Saved tab with a link and a News
+article. NOT done: no G2 check; no version bump, beta, restart or push (brief).
+
 2026-12-07 UTC beta 1.0.221: worker news-markers merged (Claude, 8a1dbc9, and the follow-up 23d883f after Eugene asked 'what happened
 to the Wall Street journal?': both WSJ feeds showed nothing ready because they were 'When I open it'; the coordinator set
 FT, WSJ World and WSJ front page to 'ahead' on his bridge, and the follow-up changed the WSJ and FT preset defaults).

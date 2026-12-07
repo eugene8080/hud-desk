@@ -109,7 +109,7 @@ const POLL_MS = 1000;
 const GLASSES_AWAY_POLL_MS = 30_000;
 
 type Screen = (
-  | { kind: 'list'; title: string; items: string[]; module?: GlassModule; pickHead?: string; workspacePicker?: boolean; mailPicker?: { page: number; search: string }; chatPicker?: { page: number; networks: string[] }; agentPicker?: boolean; textPicker?: boolean; dimmingSaved?: number; headings?: number[]; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; compat?: boolean; columns?: SessionColumns[]; count?: string; unread?: number; omitUnread?: boolean; firstItem?: number; mailItems?: MailThread[]; rowKeys?: (string | undefined)[]; selected?: number; paintedSelection?: number; menuFrame?: number; paintedCursor?: string; cursorWriting?: boolean; paging?: boolean; fine?: FineFont; tiles?: number[][]; fineBase?: { key: string; pixels: Uint8ClampedArray }; toast?: string; nativeOnly?: boolean; onPreviousPage?: () => unknown; onNextPage?: () => unknown; onPick: (i: number) => void; onBack?: () => void; onHold?: () => void; keepRow?: number;
+  | { kind: 'list'; title: string; items: string[]; module?: GlassModule; pickHead?: string; workspacePicker?: boolean; mailPicker?: { page: number; search: string }; chatPicker?: { page: number; networks: string[] }; agentPicker?: boolean; textPicker?: boolean; dimmingSaved?: number; headings?: number[]; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; listRedraw?: () => unknown; compat?: boolean; columns?: SessionColumns[]; count?: string; unread?: number; omitUnread?: boolean; firstItem?: number; mailItems?: MailThread[]; rowKeys?: (string | undefined)[]; selected?: number; paintedSelection?: number; menuFrame?: number; paintedCursor?: string; cursorWriting?: boolean; paging?: boolean; fine?: FineFont; tiles?: number[][]; fineBase?: { key: string; pixels: Uint8ClampedArray }; toast?: string; nativeOnly?: boolean; onPreviousPage?: () => unknown; onNextPage?: () => unknown; onPick: (i: number) => void; onBack?: () => void; onHold?: () => void; keepRow?: number;
       // Find in the list (2026-12-02): find = row 0's right label while Ctrl+F is on (else the range); itemCount = the
       // module's own rows on this page (from firstItem). statusRow: a results list's last row, the snippet of the row
       // under the cursor (paintedStatus: the native body text last written with it).
@@ -1948,15 +1948,31 @@ function cycleModule(screen: SessionMenuScreen) {
 // names them 'Menu font' and 'Reader font'.
 const LIST_FONT_ACTION = 1004;
 const LIST_DIMMING_ACTION = 1006;
-function listFontAction() {
+// `after` draws the list the menu came from: showModule for a module list, the list's own redraw for a News or
+// library list (2026-12-07, Eugene: every newspaper submenu offers the fonts), so a choice or a back-out returns to
+// the same list, page and row.
+function listFontAction(after: () => unknown = showModule) {
   const name = listText === 'native' ? nativeLabel() : fineMenuLabel(listText);
-  return { id: LIST_FONT_ACTION, label: tr('usingFont', name), run: (up?: Up) => openListFonts(up) };
+  return { id: LIST_FONT_ACTION, label: tr('usingFont', name), run: (up?: Up) => openListFonts(up, after) };
+}
+// The same two long-press rows for a pickHead list of articles or documents. `redraw(row)` shows the list again with
+// the row the cursor was on. A font change can change the page size: `repage` keeps the same item under the cursor.
+function withListMenu<T extends Extract<Screen, { kind: 'list' }>>(screen: T, redraw: (row: number) => unknown): T {
+  const again = () => redraw(screen.selected ?? 1);
+  screen.listRedraw = again;
+  screen.menuActions = [...(screen.menuActions ?? []), listFontAction(again), extraDimmingAction(LIST_DIMMING_ACTION, again)];
+  return screen;
+}
+function repage(page: number, row: number, oldSize: number, newSize: number, first = 1) {
+  if (row < first || oldSize === newSize || oldSize < 1 || newSize < 1) return { page, row };
+  const index = page * oldSize + (row - first);
+  return { page: Math.floor(index / newSize), row: first + index % newSize };
 }
 // Compare fonts for the menu font: the reader's comparison page (Native first, then the pixel fonts
 // largest first, the '>' on the menu font). A swipe moves the '>', a click uses the font and shows the
 // list in it, a double-click goes back unchanged (to the Ctrl+, list when that opened the page).
-function openListFonts(up?: Up) {
-  const back = () => { void Promise.resolve(up ? up() : showModule()).catch(e => diag((e as Error).message)); };
+function openListFonts(up?: Up, after: () => unknown = showModule) {
+  const back = () => { void Promise.resolve(up ? up() : after()).catch(e => diag((e as Error).message)); };
   const compareSelected = listText === 'native' ? 0 : FONTS_BY_SIZE.indexOf(listText) + 1;
   const screen: TextScreen = { kind: 'text', title: ' ', text: '', fine: listText === 'native' ? smallFont : listText, comparison: 'fonts', listFonts: true, compareSelected, onBack: back };
   let choosing = false;
@@ -1965,7 +1981,7 @@ function openListFonts(up?: Up) {
     choosing = true;
     const i = screen.compareSelected ?? 0;
     void setListText(i === 0 ? 'native' : FONTS_BY_SIZE[i - 1])
-      .then(() => { if (current === screen) return showModule(); })
+      .then(() => { if (current === screen) return after(); })
       .catch(e => diag((e as Error).message)).finally(() => { choosing = false; });
   };
   return show(screen);
@@ -2701,7 +2717,9 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
   const active = () => (mounted ? current === mounted : current === owner) && revision === moduleRevision && fontRevision === listFontRevision;
   const store = await openOffline();
   if (!active()) return;
-  const infos = store?.list() ?? [];
+  // Saved holds what he sent (share sheet, Chrome extension, links added in the app), never News articles: those are copies
+  // with newsFeed set and show under the News tab only (Eugene, 2026-12-07; online the bridge's main list drops them too).
+  const infos = (store?.list() ?? []).filter(info => !info.newsFeed);
   const offlineFeeds = store?.feeds().filter(feed => feed.headlines.length > 0) ?? [];
   const hasNews = offlineFeeds.length > 0;
   const tabs = readerTabsNow(hasNews);
@@ -2846,7 +2864,7 @@ async function showOfflineNewsFeeds(state: OfflineNewsView) {
   state.feedCursor = cursor;
   state.feed = undefined;
   const stay = async () => {};
-  await show({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: [0], selected: cursor, paintedSelection: cursor,
+  await show(withListMenu({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: [0], selected: cursor, paintedSelection: cursor,
     count: rangeLabel(first, shown.length, feeds.length), onBack: () => leaveOfflineNews(state),
     onPreviousPage: state.feedPage > 0 ? () => { state.feedPage--; state.feedCursor = size; return showOfflineNewsFeeds(state); } : stay,
     onNextPage: first + size < feeds.length ? () => { state.feedPage++; state.feedCursor = 1; return showOfflineNewsFeeds(state); } : undefined,
@@ -2858,7 +2876,7 @@ async function showOfflineNewsFeeds(state: OfflineNewsView) {
       state.page = 0;
       state.cursor = 1;
       void showOfflineNewsList(state);
-    } });
+    } }, row => { const at = repage(state.feedPage, row, size, newsPageSize()); state.feedPage = at.page; state.feedCursor = at.row; return showOfflineNewsFeeds(state); }));
 }
 
 async function showOfflineNewsList(state: OfflineNewsView): Promise<void> {
@@ -2880,7 +2898,7 @@ async function showOfflineNewsList(state: OfflineNewsView): Promise<void> {
   state.cursor = cursor;
   const stay = async () => {};
   const backToList = () => { void showOfflineNewsList(state); };
-  await show({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: [0], selected: cursor, paintedSelection: cursor,
+  await show(withListMenu({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: [0], selected: cursor, paintedSelection: cursor,
     count: rangeLabel(first, shown.length, headlines.length),
     onPreviousPage: state.page > 0 ? () => { state.page--; state.cursor = -1; return showOfflineNewsList(state); } : stay,
     onNextPage: first + size < headlines.length ? () => { state.page++; state.cursor = 1; return showOfflineNewsList(state); } : undefined,
@@ -2891,7 +2909,7 @@ async function showOfflineNewsList(state: OfflineNewsView): Promise<void> {
       if (!info) return;
       state.cursor = i;
       void openDocument(infoToItem(info), backToList);
-    } });
+    } }, row => { const at = repage(state.page, row, size, newsPageSize()); state.page = at.page; state.cursor = at.row; return showOfflineNewsList(state); }));
 }
 
 // The sync (offline-sync.ts): one run at a time, a few documents at a time, in the background while the bridge answers.
@@ -4483,7 +4501,7 @@ async function showNewsFeeds(state: NewsView) {
   state.feed = undefined;
   const stay = async () => {};
   const hasMore = first + size < state.feeds.length;
-  await show({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: [0], selected: cursor, paintedSelection: cursor,
+  await show(withListMenu({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: [0], selected: cursor, paintedSelection: cursor,
     count: rangeLabel(first, shown.length, state.feeds.length), onBack: () => leaveNews(state),
     onPreviousPage: state.feedPage > 0 ? () => { state.feedPage--; state.feedCursor = size; return showNewsFeeds(state); } : stay,
     onNextPage: hasMore ? () => { state.feedPage++; state.feedCursor = 1; return showNewsFeeds(state); } : undefined,
@@ -4495,7 +4513,7 @@ async function showNewsFeeds(state: NewsView) {
       state.page = 0;
       state.cursor = 1;
       void showNewsList(state);
-    } });
+    } }, row => { const at = repage(state.feedPage, row, size, newsPageSize()); state.feedPage = at.page; state.feedCursor = at.row; return showNewsFeeds(state); }));
 }
 
 async function showNewsList(state: NewsView): Promise<void> {
@@ -4537,6 +4555,8 @@ async function showNewsList(state: NewsView): Promise<void> {
       state.cursor = i;
       void openNewsItem(state, headline);
     } };
+  // Long-press: Using font, Extra dimming (2026-12-07); the same page and row again, in the new font.
+  withListMenu(screen, row => { const at = repage(state.page, row, size, newsPageSize()); state.page = at.page; state.cursor = at.row; return showNewsList(state); });
   await show(screen);
   // Articles being fetched change state on the bridge: read again in place while this list is on screen.
   if (result.items.some(item => item.state === 'fetching')) {
@@ -4664,7 +4684,7 @@ async function showLibraryRoots(state: BrowseState, page = state.rootPage, selec
   const cursor = selected < 0 ? items.length - 1 : Math.max(1, Math.min(selected, items.length - 1));
   state.rootPage = page;
   state.rootCursor = cursor;
-  await show({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: shownRoots.length ? [0] : [0, 2],
+  await show(withListMenu({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: shownRoots.length ? [0] : [0, 2],
     selected: cursor, paintedSelection: cursor, count: rangeLabel(page * size, shownRoots.length, roots.length),
     onPreviousPage: page > 0 ? () => showLibraryRoots(state, page - 1, -1) : async () => {},
     onNextPage: (page + 1) * size < roots.length ? () => showLibraryRoots(state, page + 1, 2) : undefined,
@@ -4687,7 +4707,7 @@ async function showLibraryRoots(state: BrowseState, page = state.rootPage, selec
       state.cursor = 2;
       void showFolder(state, true);
     },
-  });
+  }, row => { const at = repage(page, row, size, browsePageSize(), 2); return showLibraryRoots(state, at.page, at.row); }));
 }
 
 async function showFolder(state: BrowseState, fromLast = false): Promise<void> {
@@ -4725,7 +4745,7 @@ async function showFolder(state: BrowseState, fromLast = false): Promise<void> {
   const items = [head, ...columns.map(compactRow)];
   const cursor = state.cursor < 0 ? items.length - 1 : Math.max(1, Math.min(state.cursor, items.length - 1));
   state.cursor = cursor;
-  await show({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: result.items.length ? [0] : [0, 2],
+  await show(withListMenu({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: result.items.length ? [0] : [0, 2],
     selected: cursor, paintedSelection: cursor, count,
     onPreviousPage: state.page > 0 ? () => { state.page--; state.cursor = -1; return showFolder(state); } : async () => {},
     onNextPage: result.hasMore ? () => { state.page++; state.cursor = 2; return showFolder(state); } : undefined,
@@ -4761,7 +4781,7 @@ async function showFolder(state: BrowseState, fromLast = false): Promise<void> {
       }
       void openLibraryFile(state, childPath(state.path, entry.name));
     },
-  });
+  }, row => { const at = repage(state.page, row, size, browsePageSize(), 2); state.page = at.page; state.cursor = at.row; return showFolder(state); }));
 }
 
 async function showLibraryRecent(state: BrowseState): Promise<void> {
@@ -4785,7 +4805,7 @@ async function showLibraryRecent(state: BrowseState): Promise<void> {
   const cursor = !result.items.length ? -1 : state.recentCursor < 0 ? items.length - 1 : Math.max(1, Math.min(state.recentCursor, items.length - 1));
   state.recentCursor = cursor;
   const stay = async () => {};
-  await show({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: result.items.length ? [0] : [0, 1],
+  await show(withListMenu({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: result.items.length ? [0] : [0, 1],
     selected: cursor, paintedSelection: cursor, count: rangeLabel(state.recentPage * size, result.items.length, result.total),
     onPreviousPage: state.recentPage > 0 ? () => { state.recentPage--; state.recentCursor = -1; return showLibraryRecent(state); } : stay,
     onNextPage: result.hasMore ? () => { state.recentPage++; state.recentCursor = 1; return showLibraryRecent(state); } : result.items.length ? undefined : stay,
@@ -4796,7 +4816,7 @@ async function showLibraryRecent(state: BrowseState): Promise<void> {
       state.recentCursor = i;
       void openDocument(item, () => { browsing = state; void showLibraryRecent(state); });
     },
-  });
+  }, row => { const at = repage(state.recentPage, row, size, recentPageSize()); state.recentPage = at.page; state.recentCursor = at.row; return showLibraryRecent(state); }));
 }
 
 // A file of a folder page as a document; back from it comes to the same folder page.
@@ -6520,10 +6540,11 @@ function showActionMenu(origin: Screen | null = current, selected = 0) {
   if (!s || composing || (s.kind === 'list' && s.textPicker) || (s.kind === 'text' && s.voice)) return;
   // A reader's labels name the current font and background: rebuild them, a page may have changed one.
   if (s.kind === 'text' && s.reader) s.menuActions = readerMenu(s);
+  const redraw = s.kind === 'list' ? s.listRedraw : undefined;
   const actions = (s.menuActions ?? []).map(action =>
-    action.id === LIST_DIMMING_ACTION ? extraDimmingAction(LIST_DIMMING_ACTION, showModule) : action);
+    action.id === LIST_DIMMING_ACTION ? extraDimmingAction(LIST_DIMMING_ACTION, redraw ?? showModule) : action);
   if (!actions.length) return;
-  const back = () => s.kind === 'list' && s.module ? showModule() : show(s);
+  const back = () => redraw ? redraw() : s.kind === 'list' && s.module ? showModule() : show(s);
   if (s.kind === 'text') s.reading = true;
   let picked = false;
   const at = Math.max(0, Math.min(selected, actions.length - 1));
@@ -7431,7 +7452,7 @@ function onEvent(e: EvenHubEvent) {
   }
   if (e.menuItemClickEvent) {
     const screen = current;
-    if (screen?.kind === 'list' && screen.module && !modulePending) {
+    if (screen?.kind === 'list' && ((screen.module && !modulePending) || screen.listRedraw)) {
       const action = screen.menuActions?.find(a => a.id === e.menuItemClickEvent!.itemID);
       if (action) void sessionCursorWrites.then(() => { if (current === screen) action.run(); });
     } else if (screen?.kind === 'text' && screen.reader && !screen.voice) {
@@ -8162,10 +8183,10 @@ async function main() {
       inkLevel = level;
       await prefs.set('reader-ink', String(inkLevel));
       const list = current;
-      if (list?.kind === 'list' && list.module) {
+      if (list?.kind === 'list' && (list.module || list.listRedraw)) {
         // Native ink and long-press labels are set on the page, outside text-only upgrades.
         list.menuActions = list.menuActions?.map(action =>
-          action.id === LIST_DIMMING_ACTION ? extraDimmingAction(LIST_DIMMING_ACTION, showModule) : action);
+          action.id === LIST_DIMMING_ACTION ? extraDimmingAction(LIST_DIMMING_ACTION, list.listRedraw ?? showModule) : action);
         await show(list, false, true);
       } else await redrawReaderSettings();
     },

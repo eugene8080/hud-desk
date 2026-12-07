@@ -10222,9 +10222,10 @@ test('offline: the Reader opens on the phone\'s copy (no offline page), marks it
   const h = await moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'), storage: { code: 'eho1.fixture.code', module: 'reader', ...seed },
     capabilities: { modules: ['coding', 'reader'] }, reader: awayReader(calls) });
   assert.ok(!/Cannot reach your PC/.test(JSON.stringify(h.pages.at(-1))), 'not the offline page');
-  assert.match(readerRows(h)[0], /^\[Saved \{2\}\]  News \{1\}$/);
-  assert.deepEqual(readerRows(h).slice(1), ['Offline book', 'Saved article']);
-  assert.deepEqual(rightColumn(h).slice(1), ['[PDF|On phone]', '[Web|On phone]']);
+  assert.match(readerRows(h)[0], /^\[Saved \{1\}\]  News \{1\}$/);
+  // Saved lists what he sent, not News articles (2026-12-07): the News article shows under the News tab only.
+  assert.deepEqual(readerRows(h).slice(1), ['Offline book']);
+  assert.deepEqual(rightColumn(h).slice(1), ['[PDF|On phone]']);
   assert.ok(h.phoneCalls.some(call => call[0] === 'connection' && call[1] === 'offline'));
   // A document opens from the phone.
   await h.pickRow(2);
@@ -10242,7 +10243,7 @@ test('offline: the Reader opens on the phone\'s copy (no offline page), marks it
   // Back to the list; Delete from the long-press menu says it needs the PC.
   await h.back();
   assert.match(readerRows(h)[0], /^\[Saved/);
-  assert.deepEqual(readerRows(h).slice(1), ['Offline book', 'Saved article']);
+  assert.deepEqual(readerRows(h).slice(1), ['Offline book']);
   // News tab: the saved feed (one feed: its saved articles), no call to the news routes.
   await h.pickRow(1);
   assert.match(readerRows(h)[0], /\[News/);
@@ -10351,4 +10352,140 @@ test('News gutter offline: / and - from the phone copy under the News tab and in
   await h.pickRow(1);
   assert.deepEqual(readerRows(h).slice(1), ['Unread saved', 'Read saved']);
   assert.deepEqual(newsGutter(h).slice(2, 4), ['/', '-']);
+});
+
+// ---- Long-press rows on News, library and offline lists (2026-12-07, worker news-fonts) ----
+// Eugene: "I also want each of the newspaper submenus to have options to use our fonts". These lists are pickHead lists, not
+// module lists: they get the same two rows ('Font: ...', 'Extra dimming: ...') and every way out returns to the SAME list, page
+// and row. Synthetic feeds and headlines; no network.
+const LIST_MENU_ROWS = [[1004, 'Font: Native ~10x27'], [1006, 'Extra dimming: Off']];
+
+test('News headline list: long-press has Font and Extra dimming; a font or a dimming level and Back return to the same row', async () => {
+  const docs = readerFixture();
+  const calls = withNews(docs, { feeds: [{ id: NEWS_FEED, name: 'Wire' }, { id: NEWS_FEED_2, name: 'Harbour Post' }] });
+  const h = await newsHarness(docs);
+  await h.pickRow(1); // Saved -> News
+  await h.pickRow(2); // the Wire feed: its headline list (a pickHead list)
+  assert.match(container(h, 'head').content, /^\[Wire\]/);
+  assert.deepEqual(menuRows(h), LIST_MENU_ROWS);
+  for (let i = 0; i < 3; i++) await h.scroll('down');
+  assert.equal(cursorRow(h), 4, 'the cursor is on the fourth headline');
+  // Back out of Compare fonts: the same list, the same row.
+  await h.menu(1004);
+  assert.ok(h.pages.at(-1).textObject.some(c => c.containerName === 'fine-native'), 'Compare fonts');
+  await h.back();
+  assert.match(container(h, 'head').content, /^\[Wire\]/);
+  assert.equal(cursorRow(h), 4);
+  // Extra dimming: back out, then choose a level; both return to the list on that row.
+  await h.menu(1006);
+  assert.ok(!h.pages.at(-1).menuObject, 'the dimming page has no menu');
+  await h.back();
+  assert.equal(cursorRow(h), 4);
+  await h.menu(1006);
+  await h.scroll('down');
+  await h.tap();
+  assert.notEqual(h.storage.get('reader-ink'), undefined, 'a level was saved');
+  assert.match(container(h, 'head').content, /^\[Wire\]/);
+  assert.equal(cursorRow(h), 4);
+  assert.match(menuRows(h)[1][1], /^Extra dimming: /);
+  // A pixel font: the list is drawn again in it (tile page), still on the same list and the same row.
+  await h.menu(1004);
+  await h.scroll('down');
+  await h.tap();
+  assert.equal(h.storage.get('list-text'), fineExports.FONTS_BY_SIZE[0]);
+  assert.equal(h.pages.at(-1).containerTotalNum, 5, 'the headline list is drawn in the pixel font');
+  assert.equal(menuRows(h)[0][1], `Font: ${menuRows(h)[0][1].slice(6)}`);
+  assert.notEqual(menuRows(h)[0][1], 'Font: Native ~10x27');
+  assert.deepEqual(calls.list.at(-1).slice(0, 2), [NEWS_FEED, 0]);
+  await h.tap(); // the cursor was on the fourth headline
+  assert.deepEqual(calls.open.at(-1), [NEWS_FEED, '1000000000000004']);
+});
+
+test('Library folder list: long-press has Font and Extra dimming; the choice returns to the same folder and row', async () => {
+  const docs = readerFixture();
+  const calls = withLibrary(docs);
+  const h = await libraryHarness(docs, { 'reader-tab': 'pc' });
+  await h.pickRow(3); // Books
+  assert.match(container(h, 'head').content, /^\[Books\]/);
+  assert.deepEqual(menuRows(h), LIST_MENU_ROWS);
+  await h.scroll('down');
+  await h.scroll('down');
+  const row = cursorRow(h);
+  assert.equal(row, 4);
+  await h.menu(1004);
+  await h.back();
+  assert.equal(cursorRow(h), row);
+  await h.menu(1006);
+  await h.scroll('down');
+  await h.tap();
+  assert.match(container(h, 'head').content, /^\[Books\]/);
+  assert.equal(cursorRow(h), row);
+  await h.menu(1004);
+  await h.scroll('down');
+  await h.tap();
+  assert.equal(h.pages.at(-1).containerTotalNum, 5, 'drawn in the pixel font');
+  await h.tap(); // Atlas, row 4
+  assert.deepEqual(calls.open.at(-1), [LIBRARY_ROOT, 'Atlas.pdf']);
+});
+
+test('Library roots and Recently opened lists: the same two long-press rows', async () => {
+  const docs = readerFixture();
+  withLibrary(docs);
+  const h = await libraryHarness(docs, { 'reader-tab': 'pc' });
+  await h.pickRow(3); // Books
+  await h.back(); // the library page (roots)
+  assert.match(container(h, 'head').content, /^\[Library\]/);
+  assert.deepEqual(menuRows(h), LIST_MENU_ROWS);
+  await h.menu(1004);
+  await h.back();
+  assert.match(container(h, 'head').content, /^\[Library\]/);
+  await h.pickRow(1); // Recently opened
+  assert.match(container(h, 'head').content, /^\[Recently opened\]/);
+  assert.deepEqual(menuRows(h), LIST_MENU_ROWS);
+  await h.menu(1006);
+  await h.back();
+  assert.match(container(h, 'head').content, /^\[Recently opened\]/);
+});
+
+test('Offline News headline list: the same two long-press rows, back to the same row', async () => {
+  const seed = await seededPhoneCopy(async store => {
+    await store.saveDoc({ item: savedItem('a1', 'First saved', { addedAt: Date.now() - 1000 }), doc: { text: 'One.', position: 0 }, sourceLabel: 'Wire', newsFeed: 'f1', inFeed: true });
+    await store.saveDoc({ item: savedItem('a2', 'Second saved', { addedAt: Date.now() - 2000 }), doc: { text: 'Two.', position: 0 }, sourceLabel: 'Wire', newsFeed: 'f1', inFeed: true });
+    await store.saveDoc({ item: savedItem('b1', 'Other paper', { addedAt: Date.now() - 3000 }), doc: { text: 'Three.', position: 0 }, sourceLabel: 'Post', newsFeed: 'f2', inFeed: true });
+    await store.setFeeds([{ id: 'f1', name: 'Wire', refreshedAt: 1, headlines: [
+      { key: 'k1', title: 'First saved', id: 'a1', publishedAt: Date.now() - 3600_000 }, { key: 'k2', title: 'Second saved', id: 'a2', publishedAt: Date.now() - 7200_000 }] },
+    { id: 'f2', name: 'Post', refreshedAt: 1, headlines: [{ key: 'k3', title: 'Other paper', id: 'b1', publishedAt: Date.now() - 3600_000 }] }], new Set(['a1', 'a2', 'b1']));
+  });
+  const h = await moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'), storage: { code: 'eho1.fixture.code', module: 'reader', ...seed },
+    capabilities: { modules: ['coding', 'reader'] }, reader: awayReader([]) });
+  await h.pickRow(1); // Saved -> News (two feeds)
+  await h.pickRow(2); // Wire: its headline list
+  assert.match(container(h, 'head').content, /^\[Wire\]/);
+  assert.deepEqual(menuRows(h), LIST_MENU_ROWS);
+  await h.scroll('down');
+  const row = cursorRow(h);
+  assert.equal(row, 2);
+  await h.menu(1004);
+  await h.back();
+  assert.match(container(h, 'head').content, /^\[Wire\]/);
+  assert.equal(cursorRow(h), row);
+  await h.menu(1004);
+  await h.scroll('down');
+  await h.tap();
+  assert.equal(h.pages.at(-1).containerTotalNum, 5, 'drawn in the pixel font');
+  assert.equal(h.storage.get('list-text'), fineExports.FONTS_BY_SIZE[0]);
+});
+
+test('Offline Saved tab lists shared links only; News articles show under the News tab (Eugene, 2026-12-07)', async () => {
+  const seed = await seededPhoneCopy(async store => {
+    await store.saveDoc({ item: savedItem('s1', 'Shared link', { addedAt: Date.now() - 1000 }), doc: { text: 'Shared text.', position: 0 }, sourceLabel: 'Link' });
+    await store.saveDoc({ item: savedItem('n1', 'News article', { addedAt: Date.now() - 2000 }), doc: { text: 'News text.', position: 0 }, sourceLabel: 'Wire', newsFeed: 'f1', inFeed: true });
+    await store.setFeeds([{ id: 'f1', name: 'Wire', refreshedAt: 1, headlines: [{ key: 'k1', title: 'News article', id: 'n1', publishedAt: Date.now() - 3600_000 }] }], new Set(['n1']));
+  });
+  const h = await moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'), storage: { code: 'eho1.fixture.code', module: 'reader', ...seed },
+    capabilities: { modules: ['coding', 'reader'] }, reader: awayReader([]) });
+  assert.match(readerRows(h)[0], /^\[Saved \{1\}\]  News \{1\}/, 'the Saved count has the link only');
+  assert.deepEqual(readerRows(h).slice(1), ['Shared link']);
+  await h.pickRow(1); // Saved -> News
+  assert.deepEqual(readerRows(h).slice(1), ['News article']);
 });
