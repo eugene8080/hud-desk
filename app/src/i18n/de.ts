@@ -988,4 +988,7 @@ export const de: Record<Key, string> = {
   newsUsedBySite: "Seite, {0}",
   newsUsedByDesk: "von HUD Desk gezählt",
   newsMeterExhausted: "Kontingent aufgebraucht: Öffnen geht weiter, die Seite zeigt möglicherweise nur einen Auszug.",
+  newsBudgetOf: "{0} von {1} genutzt",
+  newsBudgetUsed: "{0} genutzt",
+  newsFreeShort: "Gratis",
 };

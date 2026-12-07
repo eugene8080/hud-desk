@@ -21,7 +21,7 @@ const isWide = c => (c >= 0x1100 && c <= 0x115f) || (c >= 0x2e80 && c <= 0xa4cf)
 const canvasWidth = value => [...value].reduce((sum, ch) => sum + (isWide(ch.codePointAt(0)) ? 21 : ARIAL[ch.codePointAt(0).toString(16)] ?? 21), 0);
 const canvas = { createElement: () => ({ getContext: () => ({ font: '', measureText: value => ({ width: canvasWidth(value) }) }) }) };
 const list = load('session-list.ts', { __APP_VERSION__: '1.0.208', TextEncoder, document: canvas, require: name => (name === './i18n' ? i18n : text) });
-const news = load('reader-news.ts', { require: name => ({ './i18n': i18n })[name] });
+const news = load('reader-news.ts', { require: name => ({ './i18n': i18n, './session-list': list })[name] });
 const LANGS = ['en', 'zh-Hans', 'zh-Hant', 'fr', 'de', 'it', 'ja', 'ko', 'es'];
 const inLang = (lang, fn) => { const before = i18n.getLang(); i18n.setLang(lang); try { return fn(); } finally { i18n.setLang(before); } };
 const plain = value => JSON.parse(JSON.stringify(value));
@@ -45,6 +45,12 @@ test('rows: the age (minutes, hours, days) or the state on the right; a feed sho
     assert.equal(news.meterStatus({ meter: { used: 2, total: 5, source: 'site', seenAt: Date.UTC(2026, 11, 7, 14, 5) } }),
       'Used this month: 2 of 5 (site, 14:05)');
     assert.equal(news.meterStatus({ meter: { used: 2, source: 'count' } }), 'Used this month: 2 (counted by HUD Desk)');
+    assert.equal(news.headlineRight({ state: 'ready', free: true, publishedAt: now - 3600_000 }, now), '[Free]');
+    assert.equal(news.newsListHead({ name: 'Washington Post', access: 'metered', meter: { used: 2, total: 5, source: 'count' } }),
+      '[Washington Post · 2 of 5 used]');
+    assert.equal(news.newsListHead({ name: 'Washington Post', access: 'metered', meter: { used: 2, source: 'count' } }),
+      '[Washington Post · 2 used]');
+    assert.equal(news.newsListHead({ name: 'Wire', access: 'free' }), '[Wire]');
     assert.equal(news.newsAge(now + 5000, now), '0m', 'a date in the future is now');
   });
 });
@@ -71,6 +77,17 @@ test('every language: the News labels fit the native right column (242 px) and t
     ]) {
       const right = `[${news.feedAccessRight(feed)}]`;
       assert.ok(list.glassWidth(right) <= 242, `${lang}: '${right}' is ${list.glassWidth(right)} px`);
+    }
+    const freeRight = news.headlineRight({ state: 'ready', free: true }, now);
+    assert.ok(list.glassWidth(freeRight) <= 242, `${lang}: '${freeRight}'`);
+    for (const feed of [
+      { name: 'Washington Post', access: 'metered', meter: { used: 2, total: 5, source: 'count' } },
+      { name: 'The Washington Post World Politics and National News Desk', access: 'metered', meter: { used: 12, total: 20, source: 'count' } },
+      { name: 'Post', access: 'metered', meter: { used: 2, source: 'count' } },
+    ]) {
+      const head = news.newsListHead(feed);
+      assert.ok(list.glassWidth(head) <= 548, `${lang}: '${head}' is ${list.glassWidth(head)} px`);
+      assert.match(head, /^\[[\s\S]*\]$/);
     }
     for (const key of ['newsRow', 'newsHead', 'newsFeedsHead', 'newsEmpty']) {
       assert.ok(list.glassWidth(i18n.t(key)) <= 300, `${lang}.${key}: '${i18n.t(key)}' is ${list.glassWidth(i18n.t(key))} px`);

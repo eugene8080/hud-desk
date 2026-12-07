@@ -991,4 +991,7 @@ export const zhHant: Record<Key, string> = {
   newsUsedBySite: "網站，{0}",
   newsUsedByDesk: "由 HUD Desk 統計",
   newsMeterExhausted: "額度已用完：仍可開啟標題，但網站可能只顯示摘要。",
+  newsBudgetOf: "已用{0}/{1}",
+  newsBudgetUsed: "已用{0}",
+  newsFreeShort: "免費",
 };

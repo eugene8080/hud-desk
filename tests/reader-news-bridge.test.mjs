@@ -91,9 +91,9 @@ test('a teaser from the PC\'s Chrome hides the item (subscriber only); the Reade
 
 test('a page feed is read through a Chrome job that makes no Reader record', async t => {
   const pageHtml = `<!doctype html><html><body>
-    <a href="https://news.example.test/2026/12/07/world/first-story">First story</a>
+    <a href="https://news.example.test/2026/12/07/world/first-story">First story from the harbour board</a>
     <a href="https://news.example.test/world/">World</a>
-    <a href="https://news.example.test/2026/12/07/us/second-story">Second story</a>
+    <a href="https://news.example.test/2026/12/07/us/second-story">Second story on the winter ferry</a>
     </body></html>`;
   const h = await fixture(t, { paths: [], fetch: async url => {
     if (url === 'https://news.example.test/') return { bytes: Buffer.from(pageHtml), contentType: 'text/html', url, status: 200 };
@@ -113,6 +113,6 @@ test('a page feed is read through a Chrome job that makes no Reader record', asy
   const feed = set.feeds[0].id;
   await until(async () => (await h.get(`/api/reader/news/list?feed=${feed}`)).data.total === 2);
   const list = (await h.get(`/api/reader/news/list?feed=${feed}`)).data;
-  assert.deepEqual(list.items.map(entry => entry.title), ['First story', 'Second story']);
+  assert.deepEqual(list.items.map(entry => entry.title), ['First story from the harbour board', 'Second story on the winter ferry']);
   assert.deepEqual((await h.get('/api/reader/list')).data.items, [], 'the front page is not a Reader document');
 });

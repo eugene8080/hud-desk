@@ -982,4 +982,7 @@ export const ja: Record<Key, string> = {
   newsUsedBySite: "サイト {0}",
   newsUsedByDesk: "HUD Deskが集計",
   newsMeterExhausted: "枠を使い切りました。見出しを開くことはできますが、サイトは抜粋だけを示すことがあります。",
+  newsBudgetOf: "{0}/{1}件",
+  newsBudgetUsed: "{0}件",
+  newsFreeShort: "無料",
 };

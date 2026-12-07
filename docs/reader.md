@@ -183,7 +183,7 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
   | CNN front page | page | `https://edition.cnn.com/` | dated path `/YYYY/MM/DD/…` | edition.cnn.com (the page, and the articles) |
   | Washington Post front page | page | `https://www.washingtonpost.com/` | dated path | washingtonpost.com |
   | WSJ World / Markets / U.S. Business / Technology / Politics | RSS | `https://feeds.content.dowjones.io/public/rss/` + `RSSWorldNews` / `RSSMarketsMain` / `WSJcomUSBusiness` / `RSSWSJD` / `socialpoliticsfeed` | `/video/`, `/podcasts/` | wsj.com (paywalled) |
-  | WSJ front page | page | `https://www.wsj.com/` | the generic rule below (not checked against the live page) | wsj.com |
+  | WSJ front page | page | `https://www.wsj.com/` | last path segment ends with `-` and 8 lowercase hex (query stripped); live check 2026-12-07 | wsj.com |
   | The Province front page | page | `https://theprovince.com/` | `/news/` plus a hyphen slug | theprovince.com (plain HTML had no article links, 2026-12-07) |
 
   The old `feeds.a.dj.com` WSJ feeds stopped on 2025-01-27; `https://www.wsj.com/xml/rss/3_7085.xml` answers 401. The
@@ -213,7 +213,9 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
   site's own meter (patterns such as "N of M free articles", "N free articles left", "You have N articles remaining"), that
   reading is preferred: used = M − N, total = M, with the time seen. Otherwise total is the feed's allowance, or unknown.
   State: `meters` in `news.json`. Glasses right label: *Subscribed*, *Free stories*, *Free*, or for metered `2/5`, `2 used`,
-  or *Used up* when exhausted (opening a headline still works; the site may show a teaser). Phone: a select per feed, the
+  or *Used up* when exhausted (opening a headline still works; the site may show a teaser). A metered feed's **headline
+  list** puts the budget in row 0 (`[Washington Post · 2 of 5 used]`; cut the paper name first to fit). A headline already
+  known free (schema.org free when loaded) shows *Free* on the right instead of the age. Phone: a select per feed, the
   allowance field when metered, and *Used this month: 2 of 5 (site, 14:05)* or *(counted by HUD Desk)*.
   `POST /api/reader/news/settings` `{ access: { id, value } }` | `{ allowance: { id, value: n|null } }`.
 
@@ -224,13 +226,17 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
   same site (the page's host or a subdomain of it), https, a path of 2+ segments whose last one is a hyphen slug or a
   dated path; never `/video`, `/videos`, `/live-tv`, `/audio`, `/podcasts`, `/newsletters`, `/account`, `/subscribe`,
   `/search`, `/tag`, `/topic`, `/author`, `/category`, or a section index. Links in document order, deduplicated, at most
-  40. Title = the link's text or its heading; no description. CNN's RSS is not used (last built 2024, newest item 2023).
+  40. Title = the best text among anchors to that URL (a heading or aria-label/title preferred, else the longest; never a
+  photo credit such as `Name/Reuters`); leading age/kicker stamps stripped; under 4 words with no heading dropped. CNN's
+  RSS is not used (last built 2024, newest item 2023).
 - **Front pages through Chrome.** When the page's site is on *Fetch through the PC's Chrome*, refresh queues **one
   Chrome page load** for that home page. The job is not a Reader document: the bridge takes the returned HTML, reads
   the article links, and keeps no record. When the site is not on the list, the bridge fetches the home page itself
   (sites that serve the links in the HTML). The current extension capture waits for article text of 100 characters, else
   for `readyState` `complete` with body text; a home page has the latter, so the extension is unchanged. Cost: one Chrome
-  page load per front page per refresh, besides each article later fetched.
+  page load per front page per refresh, besides each article later fetched. **Titles (2026-12-07):** live CNN through the
+  Work Chrome had photo credits and age kickers as row titles; the parser now picks the best anchor text and drops short
+  non-heading rows.
 - **A feed the bridge cannot fetch (2026-12-07).** When the bridge's own fetch of an RSS/Atom feed is refused (401, 403, 429,
   451 or another 4xx except 404 and 410: The Economist's feed answers 403 to the bridge) and the site is on *Fetch through the
   PC's Chrome*, the feed is loaded by the PC's Chrome with the same no-record job as a front page. Extension 1.0.9 sends a

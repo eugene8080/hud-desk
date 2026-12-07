@@ -90,8 +90,8 @@ facts) and update this section in the same commit.
 Updated 2026-12-07 UTC from the newest worklog entries:
 - 2026-12-07 UTC worker news-allowance (Cursor, branch eugene8080/news-allowance; not released): feed access type
  (subscription / metered / free-stories / free) with preset defaults; metered used/total per site per UTC month (schema.org
- free skipped; site meter banner preferred); glasses labels and phone select/allowance/used line. NOT done: beta, live
- banners, his check.
+ free skipped; site meter banner preferred); glasses labels and phone select/allowance/used line; front-page title cleanup
+ and WSJ hex rule; metered headline budget in row 0; Free on known-free headlines. NOT done: beta, live re-check, his check.
 - 2026-12-07 UTC worker news-sources-2 (Claude, merged, beta 1.0.214, bridge 1.0.214, extension 1.0.9): 30 feeds; a feed the bridge's fetch is
  refused (403) is read through the PC's Chrome (extension 1.0.9 sends XML as text); WSJ presets (five feeds and a front page), the add select
  grouped by newspaper; a preset attaches to a URL feed with the same address; a feed with no readable article lists headline summaries

@@ -989,4 +989,7 @@ export const ko: Record<Key, string> = {
   newsUsedBySite: "사이트, {0}",
   newsUsedByDesk: "HUD Desk 집계",
   newsMeterExhausted: "한도를 다 썼습니다. 제목을 열 수는 있지만 사이트는 미리보기만 보여줄 수 있습니다.",
+  newsBudgetOf: "{0}/{1}회",
+  newsBudgetUsed: "{0}회",
+  newsFreeShort: "무료",
 };

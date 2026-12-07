@@ -63,7 +63,7 @@ import { SETUP_ADDRESS } from './reader-send';
 import { BROWSE_LAST_KEY, BROWSE_SORT_KEY, childPath, entryColumns, folderTitle, nextSort as nextBrowseSort, parentPath, parseLastFolders, parseSort, recentColumns, rootColumns, shortenLeft, sortRowLabel } from './reader-browse';
 import { filterCommands, readCommands, slashAgents, slashFill, slashOffered, slashQuery, slashRow, type SlashAgent, type SlashCommand } from './slash';
 import { Reader, DocReader, readerColumns, readerTitle, parseReaderInput, pageForPosition, positionOfPage, linkActionLabel, byteRows, uploadProblem, choiceLabel, isCloudEngine, isConvertEngine, pdfEngineLabel, pdfProgressText, pdfSettingLabel, pdfSettingMenuLabel, pdfSettingNote, convertingText, deleteFileNote, processingModelText, type LinkAction } from './reader-module';
-import { feedColumns, headlineColumns } from './reader-news';
+import { feedColumns, headlineColumns, newsListHead } from './reader-news';
 import { currentSection, goToOffset, ReaderNavigation, sourcePage } from './reader-navigate';
 
 // 画面 576x288。上に見出し(テキスト)、下に本文(リスト or テキスト)の2段構成で統一する。
@@ -3913,7 +3913,8 @@ async function showNewsList(state: NewsView): Promise<void> {
     return showNewsList(state);
   }
   const now = Date.now();
-  const head = moduleButton(feed.name);
+  // Metered feeds put the budget in row 0 ('Paper · 2 of 5 used'); others keep the paper name.
+  const head = newsListHead({ name: result.feed.name || feed.name, access: result.feed.access, meter: result.feed.meter, allowance: result.feed.allowance });
   const columns: SessionColumns[] = result.items.length ? result.items.map(item => headlineColumns(item, now))
     : [{ marker: '', title: result.error ? tr('error', result.error) : tr('newsEmpty'), right: '' }];
   const items = [head, ...columns.map(compactRow)];

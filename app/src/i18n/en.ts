@@ -1016,6 +1016,9 @@ export const en = {
   newsUsedBySite: "site, {0}",
   newsUsedByDesk: "counted by HUD Desk",
   newsMeterExhausted: "Allowance used up: opening a headline still works, but the site may show only a teaser.",
+  newsBudgetOf: "{0} of {1} used",
+  newsBudgetUsed: "{0} used",
+  newsFreeShort: "Free",
 };
 
 export type Key = keyof typeof en;

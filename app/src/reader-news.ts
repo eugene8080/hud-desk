@@ -11,9 +11,11 @@
 //   a feed       'Wire                    [Subscribed]'  access type, or for metered '2/5' / '2 used' / 'Used up'
 import type { NewsAccess, NewsFeed, NewsHeadline, NewsMeter } from './api';
 import { t } from './i18n';
-import type { SessionColumns } from './session-list';
+import { glassWidth, moduleButton, type SessionColumns } from './session-list';
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
+// Same as session-list MENU_HEAD.width: the glasses' native row-0 head (imported width can be undefined in the UI test VM).
+const HEAD_WIDTH = 548;
 
 // 'now' under a minute is '0m'; then minutes, hours (up to 47 h), days. No date: ''.
 export function newsAge(publishedAt: number | undefined, now = Date.now()): string {
@@ -24,11 +26,12 @@ export function newsAge(publishedAt: number | undefined, now = Date.now()): stri
   return t('newsAgeDays', String(Math.floor(elapsed / DAY)));
 }
 
-// The right column of a headline: its state's word, else its age.
-export function headlineRight(headline: Pick<NewsHeadline, 'state' | 'publishedAt'>, now = Date.now()): string {
+// The right column of a headline: its state's word, Free when a known free story, else its age.
+export function headlineRight(headline: Pick<NewsHeadline, 'state' | 'publishedAt' | 'free'>, now = Date.now()): string {
   const word = headline.state === 'fetching' ? t('newsFetching') : headline.state === 'failed' ? t('newsFailed')
     : headline.state === 'partial' ? t('newsPreviewShort') : headline.state === 'subscriber' ? t('newsSubscriberShort')
-      : headline.state === 'summary' || headline.state === 'unopened' ? t('newsSummaryShort') : newsAge(headline.publishedAt, now);
+      : headline.state === 'summary' || headline.state === 'unopened' ? t('newsSummaryShort')
+        : headline.free ? t('newsFreeShort') : newsAge(headline.publishedAt, now);
   return word ? `[${word}]` : '';
 }
 
@@ -51,6 +54,24 @@ export function feedAccessRight(feed: Pick<NewsFeed, 'access' | 'meter' | 'allow
 
 export const feedColumns = (feed: Pick<NewsFeed, 'name' | 'access' | 'meter' | 'allowance'>): SessionColumns =>
   ({ marker: '', title: feed.name, right: `[${feedAccessRight(feed)}]`, preserveSuffix: false });
+
+// Row 0 of a metered feed's headline list: '[Paper · 2 of 5 used]'. Cut the paper name first to fit.
+export function newsListHead(feed: Pick<NewsFeed, 'name' | 'access' | 'meter' | 'allowance'>, width = HEAD_WIDTH): string {
+  const name = feed.name || '';
+  if ((feed.access ?? 'free') !== 'metered') return moduleButton(name);
+  const meter = feed.meter;
+  const used = meter?.used ?? 0;
+  const total = meter?.total ?? feed.allowance;
+  const budget = Number.isInteger(total) && (total as number) > 0
+    ? t('newsBudgetOf', String(used), String(total))
+    : t('newsBudgetUsed', String(used));
+  const wrap = (paper: string) => moduleButton(paper ? `${paper} · ${budget}` : budget);
+  if (glassWidth(wrap(name)) <= width) return wrap(name);
+  let paper = name;
+  while (paper.length > 1 && glassWidth(wrap(`${paper}…`)) > width) paper = paper.slice(0, -1);
+  if (glassWidth(wrap(`${paper}…`)) <= width && paper.length < name.length) return wrap(`${paper}…`);
+  return wrap('');
+}
 
 // HH:MM UTC of a meter banner sighting (phone line).
 export function meterTime(seenAt: number | undefined, now = Date.now()): string {

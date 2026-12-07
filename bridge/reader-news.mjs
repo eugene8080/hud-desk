@@ -119,7 +119,8 @@ export const PRESETS = Object.freeze({
   wsjBusiness: preset('wsjBusiness', 'WSJ U.S. Business', `${WSJ_FEEDS}WSJcomUSBusiness`, WSJ),
   wsjTech: preset('wsjTech', 'WSJ Technology', `${WSJ_FEEDS}RSSWSJD`, WSJ),
   wsjPolitics: preset('wsjPolitics', 'WSJ Politics', `${WSJ_FEEDS}socialpoliticsfeed`, WSJ),
-  wsj: preset('wsj', 'WSJ front page', 'https://www.wsj.com/', { ...WSJ, kind: 'page' }),
+  // WSJ front page: last path segment ends with '-' and 8 lowercase hex (not the generic hyphen-slug rule).
+  wsj: preset('wsj', 'WSJ front page', 'https://www.wsj.com/', { ...WSJ, kind: 'page', rule: 'wsj' }),
 });
 // Preload mode of a feed (2026-12-07; Eugene: on metered sites such as the Washington Post the background preload may use up the
 // monthly free articles instead of finding free stories). 'ahead' = the preload of today; 'open' = no background fetch: every
@@ -303,8 +304,10 @@ const SLUG = /-/;
 const hostOnSite = (host, site, pageHost) => host === pageHost || host === site || (site && host.endsWith(`.${site}`));
 
 // Which front-page href is an article. CNN and Washington Post: a dated path. The Province: /news/ plus a slug
-// (Postmedia: /news/<slug> or /news/<section>/<slug>; checked 2026-12-07). A custom page: same site, 2+ segments, last
-// one a hyphen slug or a dated path; not video/audio/account/section indexes.
+// (Postmedia: /news/<slug> or /news/<section>/<slug>; checked 2026-12-07). WSJ: last segment ends with '-' and 8
+// lowercase hex (2026-12-07 live check). A custom page: same site, 2+ segments, last one a hyphen slug or a dated
+// path; not video/audio/account/section indexes.
+const WSJ_ID = /-[0-9a-f]{8}$/;
 export function isArticleHref(href, { pageUrl, site, rule = 'generic' } = {}) {
   let url;
   try { url = new URL(href); } catch { return false; }
@@ -318,34 +321,90 @@ export function isArticleHref(href, { pageUrl, site, rule = 'generic' } = {}) {
   const last = parts.at(-1);
   if (rule === 'dated') return DATED.test(path) && last.length > 0;
   if (rule === 'province') return parts[0] === 'news' && parts.length >= 2 && SLUG.test(last);
+  if (rule === 'wsj') return WSJ_ID.test(last);
   if (parts.length < 2) return false;
   if (DATED.test(path)) return true;
   return SLUG.test(last);
 }
 
-const headingOf = node => {
-  const heading = node.querySelector?.('h1, h2, h3, h4, h5, h6');
-  return heading ? String(heading.textContent ?? '') : '';
+// Photo / wire credits on a front page (CNN): never the article title.
+const PHOTO_CREDIT = /^(?:[A-Za-z][\w'.-]*(?:\s+[A-Za-z][\w'.-]*){0,4}\s*)?\/\s*(?:Reuters|AFP|AP|Getty(?:\s+Images)?|Bloomberg)\b/i;
+const PHOTO_CREDIT_END = /\b(?:Images|Reuters|AP|AFP|Getty|Bloomberg)$/;
+const PHOTO_CREDIT_FULL = /^(?:AFP\/Getty(?:\s+Images)?|AP\s+Photo|Getty\s+Images)\b/i;
+export function isPhotoCredit(text) {
+  const value = String(text ?? '').trim();
+  if (!value) return true;
+  if (PHOTO_CREDIT.test(value) || PHOTO_CREDIT_FULL.test(value)) return true;
+  // Short lines that only name the agency (or end with it): 'Evan Vucci/Reuters', 'Getty Images'.
+  return PHOTO_CREDIT_END.test(value) && value.split(/\s+/).length <= 6;
+}
+
+// Kickers and age stamps that CNN and similar papers prepend or append to the link text.
+const TITLE_AGE = /^\d+\s+(?:mins?|hrs?|hours?|days?)\s+ago\s+/i;
+const TITLE_KICKER = /^•\s*(?:Analysis|Opinion|Live|Video|Exclusive)\s+/i;
+const TITLE_TAG = /\s+•\s+.+$/;
+export function cleanPageTitle(text) {
+  let value = plain(text, 300);
+  value = value.replace(TITLE_AGE, '').replace(TITLE_KICKER, '').replace(TITLE_TAG, '').trim();
+  return value;
+}
+
+const wordsOf = text => String(text ?? '').trim().split(/\s+/).filter(Boolean);
+const headingIn = node => {
+  if (!node) return null;
+  if (/^H[1-4]$/i.test(node.tagName ?? '')) return node;
+  return node.querySelector?.('h1, h2, h3, h4') ?? null;
+};
+const labelOf = node => plain(node.getAttribute?.('aria-label') || node.getAttribute?.('title') || '', 300);
+
+// One candidate title from an anchor: cleaned text, whether it came from a heading, preference rank.
+// Heading text first, then aria-label/title, then the link's own text (photo credits never win).
+function titleCandidate(node) {
+  const heading = headingIn(node);
+  const label = labelOf(node);
+  const raw = heading ? String(heading.textContent ?? '') : (label || String(node.textContent ?? ''));
+  const title = cleanPageTitle(raw);
+  if (!title || isPhotoCredit(title)) return null;
+  const hasHeading = !!heading;
+  const preferred = hasHeading || !!label;
+  return { title, hasHeading, preferred, length: title.length };
+}
+
+const betterTitle = (next, cur) => {
+  if (!cur) return true;
+  if (next.preferred !== cur.preferred) return next.preferred;
+  if (next.hasHeading !== cur.hasHeading) return next.hasHeading;
+  return next.length > cur.length;
 };
 
-// Front-page HTML -> { title, items } in document order, at most MAX_PAGE_ITEMS. Title is the link text or its heading.
+// Front-page HTML -> { title, items } in document order, at most MAX_PAGE_ITEMS.
+// Several anchors to the same article: the best text wins (heading / aria-label / title, else longest; never a photo credit).
+// A cleaned title under 4 words with no heading anchor is dropped (2026-12-07, CNN/WSJ live check).
 export function parsePage(bytes, { url, site, rule = 'generic' } = {}) {
   const html = Buffer.isBuffer(bytes) ? bytes.toString('utf8') : String(bytes ?? '');
   let document;
   try { document = parseHTML(`<!doctype html>${html}`).document; } catch { throw new FeedError('not a page'); }
   if (!document?.querySelectorAll) throw new FeedError('not a page');
-  const items = [];
-  const seen = new Set();
+  const order = [];
+  const best = new Map();
   for (const node of document.querySelectorAll('a[href]')) {
     let resolved;
-    try { resolved = new URL(node.getAttribute('href'), url).href; } catch { continue; }
-    const href = feedUrl(resolved);
-    if (!href || seen.has(href)) continue;
+    try { resolved = new URL(node.getAttribute('href'), url); } catch { continue; }
+    if (rule === 'wsj') resolved.search = '';
+    const href = feedUrl(resolved.href);
+    if (!href) continue;
     if (!isArticleHref(href, { pageUrl: url, site, rule })) continue;
-    const title = plain(node.textContent, 300) || plain(headingOf(node), 300);
-    if (!title) continue;
-    seen.add(href);
-    items.push({ title, link: href, desc: '', author: '', date: null });
+    const candidate = titleCandidate(node);
+    if (!candidate) continue;
+    if (!best.has(href)) order.push(href);
+    if (betterTitle(candidate, best.get(href))) best.set(href, candidate);
+  }
+  const items = [];
+  for (const link of order) {
+    const candidate = best.get(link);
+    if (!candidate) continue;
+    if (wordsOf(candidate.title).length < 4 && !candidate.hasHeading) continue;
+    items.push({ title: candidate.title, link, desc: '', author: '', date: null });
     if (items.length >= MAX_PAGE_ITEMS) break;
   }
   return { title: '', items };
@@ -476,8 +535,12 @@ export function createNews(deps) {
 
   // After a full article load on a metered feed: count it for the site unless schema.org declared it free;
   // prefer a site meter banner from the captured page when it names remaining and total.
+  // Free stories are marked on the item so the headline list can show Free on the right.
   function noteArticle(feed, item, info) {
-    if (accessOf(feed) !== 'metered' || !item?.key) return;
+    if (!item?.key) return;
+    if (info?.free === true) item.free = true;
+    else delete item.free;
+    if (accessOf(feed) !== 'metered') return;
     const site = siteOf(feed);
     const entry = meterState(site);
     if (!entry) return;
@@ -856,9 +919,13 @@ export function createNews(deps) {
       // 'summary': opening it shows the feed's description (the Preview document), no page load.
       const state = summaries && (status === 'subscriber' || status === 'failed' || status === 'new') ? 'summary' : onOpen && status === 'new' ? 'unopened' : status;
       return { key: item.key, title: item.title, state, ...(item.date && { publishedAt: item.date }),
-        ...(item.recordId && { id: item.recordId }) };
+        ...(item.recordId && { id: item.recordId }), ...(item.free && status === 'ready' && { free: true }) };
     });
-    return { ok: true, feed: { id: feed.id, name: feed.name }, items: rows, hasMore: (page + 1) * size < shown.length, total: shown.length,
+    const access = accessOf(feed);
+    const allowance = allowanceOf(feed);
+    const meter = meterAnswer(feed);
+    return { ok: true, feed: { id: feed.id, name: feed.name, access, ...(allowance !== null && { allowance }), ...(meter && { meter }) },
+      items: rows, hasMore: (page + 1) * size < shown.length, total: shown.length,
       refreshedAt: fs.refreshedAt || 0, ...(fs.error && !shown.length && { error: fs.error }) };
   }
 

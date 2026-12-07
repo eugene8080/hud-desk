@@ -2,7 +2,7 @@
 // an injected clock: no network, no Chrome, no real feed.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chromeFeedText, COLD_TRIES, createNews, DAILY_CAP, DEFAULT_PRELOAD, MAX_FEEDS, MAX_PAGE_ITEMS, PRESETS, isArticleHref, parseFeed, parseMeter, parsePage, readNews } from '../bridge/reader-news.mjs';
+import { chromeFeedText, cleanPageTitle, COLD_TRIES, createNews, DAILY_CAP, DEFAULT_PRELOAD, isPhotoCredit, MAX_FEEDS, MAX_PAGE_ITEMS, PRESETS, isArticleHref, parseFeed, parseMeter, parsePage, readNews } from '../bridge/reader-news.mjs';
 import { tempDir } from './reader-helpers.mjs';
 
 const RSS = items => `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel>
@@ -61,30 +61,31 @@ test('readNews: validates feeds like the library roots (https only, at most 30, 
 });
 
 const PAGE = `<!doctype html><html><body>
-<a href="https://example.com/2026/12/07/world/dated-story">Dated story</a>
-<a href="/news/local-news/a-hyphen-slug">Province slug</a>
-<a href="https://example.com/world/also-a-slug">Generic slug</a>
-<a href="https://example.com/2026/12/07/world/video/a-clip">Video dated</a>
+<a href="https://example.com/2026/12/07/world/dated-story">Harbour board adds winter ferry runs</a>
+<a href="/news/local-news/a-hyphen-slug">Province reporters cover the harbour vote</a>
+<a href="https://example.com/world/also-a-slug">Generic slug for a world story</a>
+<a href="https://example.com/2026/12/07/world/video/a-clip">Video dated clip of the storm</a>
 <a href="https://example.com/world/">Section index</a>
-<a href="https://other.example/2026/12/07/world/off-site">Other host</a>
-<a href="https://news.example.com/2026/12/07/us/subdomain-story"><h2>Subdomain heading</h2></a>
-<a href="http://example.com/2026/12/07/world/plain-http">Http</a>
-<a href="https://example.com/2026/12/07/world/dated-story">Duplicate</a>
-<a href="/video/not-an-article">Video path</a>
+<a href="https://other.example/2026/12/07/world/off-site">Other host story that is long enough</a>
+<a href="https://news.example.com/2026/12/07/us/subdomain-story"><h2>Subdomain</h2></a>
+<a href="http://example.com/2026/12/07/world/plain-http">Http story that is long enough here</a>
+<a href="https://example.com/2026/12/07/world/dated-story">Duplicate harbour board winter ferry</a>
+<a href="/video/not-an-article">Video path that is long enough here</a>
 </body></html>`;
 
 test('parsePage: document order, https, same site, at most 40; dated, province and generic rules', () => {
   const generic = parsePage(PAGE, { url: 'https://example.com/', site: 'example.com', rule: 'generic' });
   assert.deepEqual(generic.items.map(entry => entry.title),
-    ['Dated story', 'Province slug', 'Generic slug', 'Subdomain heading'], 'order kept; video, section, other host, http dropped');
+    ['Harbour board adds winter ferry runs', 'Province reporters cover the harbour vote', 'Generic slug for a world story', 'Subdomain'],
+    'order kept; video, section, other host, http dropped; short heading kept');
   assert.equal(generic.items[0].desc, '');
   const dated = parsePage(PAGE, { url: 'https://example.com/', site: 'example.com', rule: 'dated' });
   assert.deepEqual(dated.items.map(entry => entry.link.split('/').pop()), ['dated-story', 'subdomain-story']);
   const province = parsePage(PAGE, { url: 'https://example.com/', site: 'example.com', rule: 'province' });
-  assert.deepEqual(province.items.map(entry => entry.title), ['Province slug']);
+  assert.deepEqual(province.items.map(entry => entry.title), ['Province reporters cover the harbour vote']);
   assert.equal(isArticleHref('https://example.com/world/', { pageUrl: 'https://example.com/', site: 'example.com' }), false);
   assert.equal(isArticleHref('https://cdn.example.com/news/a-long-slug', { pageUrl: 'https://example.com/', site: 'example.com' }), true);
-  const many = `<html><body>${Array.from({ length: 50 }, (_, i) => `<a href="https://example.com/news/story-${i}">S${i}</a>`).join('')}</body></html>`;
+  const many = `<html><body>${Array.from({ length: 50 }, (_, i) => `<a href="https://example.com/news/story-${i}">Long enough title for story ${i} here</a>`).join('')}</body></html>`;
   assert.equal(parsePage(many, { url: 'https://example.com/', site: 'example.com' }).items.length, MAX_PAGE_ITEMS);
 });
 
@@ -396,7 +397,7 @@ test('a page feed: Chrome HTML when listed (no Reader record), else the bridge f
   assert.deepEqual(chrome.requests, [], 'listed: the bridge does not fetch the front page');
   assert.ok(chrome.log.some(line => /via=chrome/.test(line)));
   const titles = (await chrome.news.list('bbbbbbbbbbbbbbbb', 0, 40)).items.map(entry => entry.title);
-  assert.deepEqual(titles, ['Dated story', 'Province slug', 'Generic slug', 'Subdomain heading']);
+  assert.deepEqual(titles, ['Harbour board adds winter ferry runs', 'Province reporters cover the harbour vote', 'Generic slug for a world story', 'Subdomain']);
   assert.ok([...chrome.records.values()].every(record => record.news), 'preload records are News articles, not a saved front page');
 
   const plain = harness(t, { settings: { feeds: [{ id: 'cccccccccccccccc', name: 'Example front', url: 'https://example.com/', kind: 'page', addedAt: 1, onlyReadable: true }], preload: 0 } });
@@ -471,7 +472,7 @@ test('WSJ presets: live feed addresses, video and podcast links skipped, a front
   }
   assert.equal(PRESETS.wsj.kind, 'page');
   assert.equal(PRESETS.wsj.url, 'https://www.wsj.com/');
-  assert.equal(PRESETS.wsj.rule, undefined, 'the generic rule');
+  assert.equal(PRESETS.wsj.rule, 'wsj');
   const xml = RSS(
     '<item><title>Ok</title><link>https://www.wsj.com/world/china/some-story-abc123</link></item>' +
     '<item><title>Vid</title><link>https://www.wsj.com/video/series/clip</link></item>' +
@@ -644,4 +645,47 @@ test('metered: HUD Desk counts full loads per site per UTC month; free schema.or
   const done = (await e.news.overview()).feeds[0];
   assert.equal(done.meter.exhausted, true);
   assert.equal(done.meter.used, 2);
+  // A free ready story is marked on the headline list.
+  const freeList = await h.news.list(h.FEED, 0, 40);
+  assert.equal(freeList.feed.access, 'metered');
+  assert.equal(freeList.items.find(entry => entry.title.startsWith('Story 2'))?.free, true);
+  assert.equal(freeList.items.find(entry => entry.title.startsWith('Story 1'))?.free, undefined);
+});
+
+test('parsePage titles: best anchor wins, kickers stripped, short non-heading dropped; WSJ hex rule', () => {
+  assert.equal(isPhotoCredit('Ronen Zvulun/Reuters'), true);
+  assert.equal(isPhotoCredit('AFP/Getty Images'), true);
+  assert.equal(isPhotoCredit('AP Photo'), true);
+  assert.equal(isPhotoCredit('Harbour board adds winter ferry runs'), false);
+  assert.equal(cleanPageTitle('2 hrs ago Supreme Court debating the harbour bill'), 'Supreme Court debating the harbour bill');
+  assert.equal(cleanPageTitle('• Analysis Harbour court debates the winter ferry plan'), 'Harbour court debates the winter ferry plan');
+  assert.equal(isPhotoCredit(cleanPageTitle('• Analysis Saul Loeb/AFP/Getty Images')), true);
+  assert.equal(cleanPageTitle('Markets open higher on Monday • Live'), 'Markets open higher on Monday');
+  const html = `<!doctype html><html><body>
+<a href="https://edition.cnn.com/2026/12/07/world/harbour-vote">Ronen Zvulun/Reuters</a>
+<a href="https://edition.cnn.com/2026/12/07/world/harbour-vote"><h2>Harbour board votes for winter ferry runs today</h2></a>
+<a href="https://edition.cnn.com/2026/12/07/us/short-one">2 hrs ago Short one</a>
+<a href="https://edition.cnn.com/2026/12/07/us/court-case">2 hrs ago Supreme Court debating the harbour bill</a>
+<a href="https://edition.cnn.com/2026/12/07/business/oil">Crude Oil82.04-1.33%</a>
+<a href="https://edition.cnn.com/2026/12/07/opinion/piece" aria-label="Free Expression on the harbour plan today">Latest Headlines</a>
+</body></html>`;
+  const cnn = parsePage(html, { url: 'https://edition.cnn.com/', site: 'edition.cnn.com', rule: 'dated' });
+  assert.deepEqual(cnn.items.map(entry => entry.title),
+    ['Harbour board votes for winter ferry runs today', 'Supreme Court debating the harbour bill', 'Free Expression on the harbour plan today'],
+    'photo credit and short kickers dropped; heading and aria-label preferred');
+  assert.equal(isArticleHref('https://www.wsj.com/articles/china-ai-deepseek-chatbot-6ac4ad33', { pageUrl: 'https://www.wsj.com/', site: 'wsj.com', rule: 'wsj' }), true);
+  assert.equal(isArticleHref('https://www.wsj.com/world/middle-east/ceasefire-talks-resume-a1b2c3d4?mod=hp', { pageUrl: 'https://www.wsj.com/', site: 'wsj.com', rule: 'wsj' }), true);
+  assert.equal(isArticleHref('https://www.wsj.com/articles/crude-oil-prices', { pageUrl: 'https://www.wsj.com/', site: 'wsj.com', rule: 'wsj' }), false);
+  assert.equal(isArticleHref('https://www.wsj.com/news/latest-headlines', { pageUrl: 'https://www.wsj.com/', site: 'wsj.com', rule: 'wsj' }), false);
+  const wsjHtml = `<html><body>
+<a href="https://www.wsj.com/articles/china-ai-deepseek-chatbot-6ac4ad33?mod=hp">China AI chatbot deepseek story for readers</a>
+<a href="https://www.wsj.com/articles/china-ai-deepseek-chatbot-6ac4ad33">China AI chatbot deepseek story for readers extra</a>
+<a href="https://www.wsj.com/world/middle-east/ceasefire-talks-a1b2c3d4">Ceasefire talks resume in the middle east region</a>
+<a href="https://www.wsj.com/articles/crude-oil-prices">Crude Oil82.04-1.33% and more words here</a>
+</body></html>`;
+  const wsj = parsePage(wsjHtml, { url: 'https://www.wsj.com/', site: 'wsj.com', rule: 'wsj' });
+  assert.deepEqual(wsj.items.map(entry => [entry.link.split('?')[0].split('/').pop(), entry.title]),
+    [['china-ai-deepseek-chatbot-6ac4ad33', 'China AI chatbot deepseek story for readers extra'],
+     ['ceasefire-talks-a1b2c3d4', 'Ceasefire talks resume in the middle east region']],
+    'query stripped; hex id required; longest title wins');
 });

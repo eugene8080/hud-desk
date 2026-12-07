@@ -324,7 +324,7 @@ export type LibraryRecent = { ok?: boolean; items: ReaderItem[]; hasMore: boolea
 // document yet). id: the Reader document, once there is one. chrome false: the articles' site is not on the Chrome list.
 // summary: the feed has no readable article, so the row opens the feed's description (the Preview document).
 export type NewsState = 'ready' | 'fetching' | 'failed' | 'partial' | 'subscriber' | 'new' | 'summary' | 'unopened';
-export type NewsHeadline = { key: string; title: string; state: NewsState; publishedAt?: number; id?: string };
+export type NewsHeadline = { key: string; title: string; state: NewsState; publishedAt?: number; id?: string; free?: boolean };
 export type NewsKind = 'rss' | 'page';
 // 'ahead': the preload; 'open': nothing is fetched until a headline is opened (metered sites).
 export type NewsPreloadMode = 'ahead' | 'open';
@@ -336,7 +336,8 @@ export type NewsFeed = { id: string; name: string; url: string; kind?: NewsKind;
   access?: NewsAccess; allowance?: number; meter?: NewsMeter };
 export type NewsPreset = { id: string; name: string; site?: string; kind?: NewsKind; paper?: string; paywall?: boolean; mode?: NewsPreloadMode; access?: NewsAccess };
 export type NewsOverview = { ok?: boolean; preload: number; feeds: NewsFeed[]; presets: NewsPreset[] };
-export type NewsList = { ok?: boolean; feed: { id: string; name: string }; items: NewsHeadline[]; hasMore: boolean; total: number; refreshedAt: number; error?: string };
+export type NewsList = { ok?: boolean; feed: { id: string; name: string; access?: NewsAccess; allowance?: number; meter?: NewsMeter };
+  items: NewsHeadline[]; hasMore: boolean; total: number; refreshedAt: number; error?: string };
 export type NewsChange = { add: { preset: string } | { url: string; name?: string; kind?: NewsKind } } | { remove: string } | { preload: number }
   | { onlyReadable: { id: string; value: boolean } } | { preloadMode: { id: string; value: NewsPreloadMode } }
   | { access: { id: string; value: NewsAccess } } | { allowance: { id: string; value: number | null } };

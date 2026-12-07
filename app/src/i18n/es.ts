@@ -989,4 +989,7 @@ export const es: Record<Key, string> = {
   newsUsedBySite: "sitio, {0}",
   newsUsedByDesk: "contado por HUD Desk",
   newsMeterExhausted: "Cupo agotado: abrir un titular sigue funcionando, pero el sitio puede mostrar solo un avance.",
+  newsBudgetOf: "{0} de {1} usados",
+  newsBudgetUsed: "{0} usados",
+  newsFreeShort: "Gratis",
 };

@@ -24,8 +24,11 @@ NYT/FT/WSJ free-stories; BBC/CBC/Guardian/Province/CNN free; custom free); phone
 used per site per UTC month in `news.json` meters (full loads that are not schema.org free; pageAccess now reports
 `free`); `parseMeter` prefers a captured banner ("N of M free articles", "N free articles left", "You have N articles
 remaining"); glasses right label Subscribed / Free stories / Free / `2/5` / `2 used` / Used up; phone Used this month
-line. Exhausted still allows open. Docs: docs/reader.md. Checks: tsc, npm test, app build (this worker). NOT done:
-version bump, beta, bridge restart, push (brief); live meter banners on real sites; his G2/phone check.
+line. Exhausted still allows open. Addenda (same branch): front-page titles pick the best anchor (heading/aria, else
+longest; never photo credits; strip age/kicker; drop under-4-word non-heading); WSJ page rule = `-` + 8 hex; metered
+headline list row 0 shows the budget; known-free headlines show Free. Docs: docs/reader.md. Checks: tsc, npm test, app
+build (this worker). NOT done: version bump, beta, bridge restart, push (brief); live re-check of CNN/WSJ titles after
+the fix; his G2/phone check.
 
 2026-12-07 UTC beta 1.0.214: workers news-sources (Cursor, ec753c9) and news-sources-2 (Claude, a649230, same branch; Orca's automatic
 follow-up for the queued addenda stuck at awaiting_agent and was stopped, the coordinator started news-sources-2 with one

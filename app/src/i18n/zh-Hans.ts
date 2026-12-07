@@ -990,4 +990,7 @@ export const zhHans: Record<Key, string> = {
   newsUsedBySite: "网站，{0}",
   newsUsedByDesk: "由 HUD Desk 统计",
   newsMeterExhausted: "额度已用完：仍可打开标题，但网站可能只显示摘要。",
+  newsBudgetOf: "已用{0}/{1}",
+  newsBudgetUsed: "已用{0}",
+  newsFreeShort: "免费",
 };
