@@ -91,6 +91,12 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   added the NYT preset himself on the phone the same day while nytimes.com was NOT on his Chrome list: every story
   failed 'site refused the fetch, no archive copy' (11 by 15:0x UTC), and the G2 showed them all as failed. His
   step: nytimes.com on 'Fetch through the PC's Chrome', the extension grant, logged in to NYT in that profile.
+  He added nytimes.com to the list (Save sites) at about 15:00 UTC. Test 15:0x UTC, NYT item 1 opened through
+  POST /api/reader/news/open: `queued_to_claimed_ms=-` (no Chrome profile claimed it in 90 s), then the bridge's
+  fetch was refused. So the extension grant for nytimes.com is still missing (Bloomberg jobs are claimed).
+  Worker settings-collapse (Claude, dispatch ctx_5358a96f6ef2, started 2026-12-07): Eugene, same day: "the
+  fetched through PC's chrome text was very difficult to find ... our settings menu is far too large now we
+  need to make each section collapsible".
   His screenshot of nytimes.com: a homepage box 'These top stories are free to read' with the feed's items 1 and
   2. Found on 1.0.209 (worker news-fixes, Cursor, dispatch ctx_7bd093faca30, started 2026-12-07): the native
   Reader list shows a scroll bar with both 'Browse PC folders' and 'News' (8 documents a page + 2 lead rows); the
