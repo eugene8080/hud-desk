@@ -238,17 +238,22 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
 - **Front pages through Chrome.** When the page's site is on *Fetch through the PC's Chrome*, refresh queues **one
   Chrome page load** for that home page. The job is not a Reader document: the bridge takes the returned HTML, reads
   the article links, and keeps no record. When the site is not on the list, the bridge fetches the home page itself
-  (sites that serve the links in the HTML). The current extension capture waits for article text of 100 characters, else
-  for `readyState` `complete` with body text; a home page has the latter, so the extension is unchanged. Cost: one Chrome
-  page load per front page per refresh, besides each article later fetched. **Titles (2026-12-07):** live CNN through the
-  Work Chrome had photo credits and age kickers as row titles; the parser now picks the best anchor text and drops short
-  non-heading rows.
+  (sites that serve the links in the HTML). **Extension 1.0.10 (2026-12-07):** a front-page (`links`) job no longer waits
+  for `readyState` `complete` (ads and players often keep the tab loading past the 23 s capture budget). Once the document
+  is interactive, the background tab scrolls to the bottom in steps so lazy lists fill, then copies when the count of
+  same-site https links has not grown for about 2 seconds, or 3 seconds before the capture budget ends. The bridge's
+  `browser job … links` log line carries `links=<n>` and `scrolled=yes|no` (whether scrolling grew the count). Article
+  jobs keep the article-text / paywall / placeholder rules. Older extension 1.0.9 still waits for `complete` with body
+  text. Cost: one Chrome page load per front page per refresh, besides each article later fetched. **Titles (2026-12-07):**
+  live CNN through the Work Chrome had photo credits and age kickers as row titles; the parser now picks the best anchor
+  text and drops short non-heading rows.
 - **A feed the bridge cannot fetch (2026-12-07).** When the bridge's own fetch of an RSS/Atom feed is refused (401, 403, 429,
   451 or another 4xx except 404 and 410: The Economist's feed answers 403 to the bridge) and the site is on *Fetch through the
-  PC's Chrome*, the feed is loaded by the PC's Chrome with the same no-record job as a front page. Extension 1.0.9 sends a
+  PC's Chrome*, the feed is loaded by the PC's Chrome with the same no-record job as a front page. Extension 1.0.9+ sends a
   page whose content type is XML as its own XML text (`XMLSerializer`, no wait for body text); a copy of Chrome's XML viewer
-  from an older extension is read back from `#webkit-xml-viewer-source-xml` (`chromeFeedText`). The log line of each
-  refresh ends with `via=fetch` or `via=chrome`. Site not on the list, or Chrome away: the refusal stays the reason (`HTTP 403`).
+  from an older extension is read back from `#webkit-xml-viewer-source-xml` (`chromeFeedText`). Extension 1.0.10 skips the
+  scroll settle for XML and copies once the document is complete. The log line of each refresh ends with `via=fetch` or
+  `via=chrome`. Site not on the list, or Chrome away: the refusal stays the reason (`HTTP 403`).
 - **Readers without a subscription (2026-12-07).** A feed never ends as an empty list or a list of failures. While the feed
   has **no readable article** and at least one tried item was subscriber only, failed, or a teaser, the headline list shows
   **every headline** with the marker *Summary*; opening one shows the feed's description as the *Preview* document, with
@@ -753,8 +758,8 @@ Chrome uses the toolbar button's DOM cleaning and closes the tab after capture. 
 23 seconds for capture and upload within the job's remaining time. It checks the job's hostname against its
 Chrome grants before claiming it.
 
-When the extension copies the page (the readiness rule; extension 1.0.5, with the paywall wait from 1.0.6 and
-the loading-placeholder wait from 1.0.8):
+When the extension copies the page (the readiness rule; extension 1.0.5, with the paywall wait from 1.0.6,
+the loading-placeholder wait from 1.0.8, and the front-page scroll settle from 1.0.10):
 
 1. 1.2 seconds after the navigation starts, the extension reads the page every 0.25 seconds. Chrome can still be
    loading other resources at that time.
@@ -807,7 +812,14 @@ the loading-placeholder wait from 1.0.8):
    Every `browser job` line and a Chrome job's `ready` line also show `profile=<6 hex>`: the first 6 characters
    of the random profile ID that the extension generated. The log thus shows which profile produced which
    result. It shows no URL. An older extension sends none of these fields, and the bridge accepts its pages.
-7. On every path (Chrome job, toolbar / bookmark page, the bridge's own fetch), the bridge drops an article
+7. A News front-page or Chrome-fetched feed job (`links: true` on the claim; extension 1.0.10) skips steps 2–5.
+   Once the document is interactive, each reading scrolls the background tab down one viewport and counts same-site
+   https anchors. The extension copies when that count has not grown for 2 seconds, or 3 seconds before the capture
+   budget ends — it does not wait for tab `complete`. An XML feed document skips the scroll and copies when
+   `complete` (as 1.0.9). The page POST may carry `linkCount` and `linksGrew`; the bridge's `browser job … links`
+   line shows `links=<n> scrolled=yes|no`. Article jobs are unchanged. Reload the unpacked extension in each Chrome
+   profile that fetches for HUD Desk after installing 1.0.10.
+8. On every path (Chrome job, toolbar / bookmark page, the bridge's own fetch), the bridge drops an article
    markdown block whose whole text is a loading placeholder (the same rule, including a light Markdown emphasis
    wrapper). A block that only mentions the word "loading" among other words is kept.
 A teaser, a recognized sign-in or challenge, or a missing grant discovered after the claim releases the job

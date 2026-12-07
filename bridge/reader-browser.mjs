@@ -94,7 +94,10 @@ export function createBrowserJobs({ sites, now, log = () => {}, available = () =
       job.claimedAt = now();
       job.pageAt = undefined;
       job.wake = wake === 'push' || wake === 'alarm' ? wake : undefined;
-      return { id, claim: job.claim, url: job.url, remainingMs: job.deadline - job.claimedAt };
+      // links (2026-12-07, extension 1.0.10): a News front page / Chrome-fetched feed. The extension scrolls
+      // lazy lists and copies without waiting for readyState 'complete'. Older extensions ignore the flag.
+      return { id, claim: job.claim, url: job.url, remainingMs: job.deadline - job.claimedAt,
+        ...(job.links && { links: true }) };
     },
     retry(job, teaser) {
       if (teaser && (!job.teaser || teaser.length > job.teaser.length)) job.teaser = teaser;

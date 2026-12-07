@@ -88,6 +88,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-07 UTC from the newest worklog entries:
+- 2026-12-07 UTC worker page-scroll (Cursor; not released): front-page Chrome jobs scroll lazy lists and copy without
+  waiting for `complete` (extension 1.0.10); claim carries `links`; log `links=<n> scrolled=yes|no`. NOT done: his Reload
+  of the extension in Work Chrome; live Sportsnet check; coordinator beta/restart.
 - 2026-12-07 UTC worker news-fixes-2 (Claude, merged, beta 1.0.217, bridge 1.0.217): a page declared not free
   but 800+ words with no subscribe/sign-in prompt at the end is a full article (`paywall=declared-full`); saved News partials
   that pass are re-checked to ready at start and before a feed refresh; front-page titles: heading/label first, else the first

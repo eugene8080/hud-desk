@@ -48,7 +48,41 @@ const PLACEHOLDER_MAX_MS = 5000;
 // Why COPY_RESERVE_MS is 3 seconds: the copy, the upload and the bridge's reading of the page share the capture
 // budget's abort signal; a page of a few MB takes a second or two for the three on this PC.
 const COPY_RESERVE_MS = 3000;
+// A News front-page / Chrome-feed job (2026-12-07, extension 1.0.10): the home page often never reaches
+// readyState 'complete' (ads, players) and its article list loads only when scrolled into view. Once the
+// document is interactive, scroll down in steps and copy when the count of same-site https links has not
+// grown for LINKS_QUIET_MS, or COPY_RESERVE_MS before the capture budget ends. Article jobs keep the
+// paywall / placeholder / article-text rules above. An XML feed (links job for a refused RSS) skips the
+// scroll and copies as soon as the document is complete (send-core.js).
+const LINKS_QUIET_MS = 2000;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+// Injected into the fetch tab for a links job. One scroll step + the current same-site link count.
+// Returns { loading }, { xml, complete }, or { links, scrolled }.
+export function linksProbe(sites) {
+  if (document.readyState === 'loading') return { loading: true };
+  if (/xml/i.test(String(document.contentType || ''))) {
+    return { xml: true, complete: document.readyState === 'complete', links: 0 };
+  }
+  var count = 0;
+  var anchors = document.querySelectorAll('a[href]');
+  for (var i = 0; i < anchors.length; i++) {
+    try {
+      var href = new URL(anchors[i].href, location.href);
+      if (href.protocol !== 'https:' || href.port || href.username || href.password) continue;
+      if (sites.some(site => href.hostname === site || href.hostname.endsWith('.' + site))) count++;
+    } catch { /* bad href */ }
+  }
+  var root = document.scrollingElement || document.documentElement || document.body;
+  var view = window.innerHeight || root?.clientHeight || 800;
+  var max = Math.max(root?.scrollHeight || 0, document.body?.scrollHeight || 0, document.documentElement?.scrollHeight || 0);
+  var y = window.scrollY || root?.scrollTop || 0;
+  var atBottom = y + view + 40 >= max;
+  if (!atBottom) {
+    window.scrollBy(0, Math.max(view, 400));
+  }
+  return { links: count, scrolled: !atBottom };
+}
 
 // These session rules apply only to the fetch tab.
 // Open about:blank first so the rules are already installed when the article or any redirect loads.
@@ -78,12 +112,15 @@ async function hasSiteAccess(chrome, url, sites) {
 }
 
 // budgetMs: the time this capture may take (the abort signal fires then); now: the clock of the paywall wait.
-async function capture(chrome, url, sites, signal, delay, { now, budgetMs }) {
+// links: a front-page / Chrome-feed job (extension 1.0.10); see LINKS_QUIET_MS.
+async function capture(chrome, url, sites, signal, delay, { now, budgetMs, links = false }) {
   const dnr = chrome.declarativeNetRequest;
   // One hold for both waits (paywall + loading placeholder): shared copyBy so they run in parallel on one clock.
   // Paywall: since / partChars / quietSince. Placeholder: placeholderSince / placeholderQuietSince.
+  // Links: linkCount / quietSince / firstLinks / scrolledGrew (front page only).
   const hold = { now, copyBy: now() + budgetMs - COPY_RESERVE_MS, since: null, partChars: null, quietSince: null,
-    placeholderSince: null, placeholderQuietSince: null, complete: false };
+    placeholderSince: null, placeholderQuietSince: null, complete: false, links,
+    linkCount: null, firstLinks: null, scrolledGrew: false };
   let opened;
   let tabId;
   let ruleIds;
@@ -131,7 +168,8 @@ async function capture(chrome, url, sites, signal, delay, { now, budgetMs }) {
         if (!allowedBrowserUrl(tab.url, sites)) return { error: 'navigation-blocked' };
         if (!await within(hasSiteAccess(chrome, tab.url, sites))) return { error: 'no-host-access' };
         hold.complete = tab.status === 'complete';
-        const copied = await within(copyReadyPage(chrome, tabId, sites, hold));
+        const copied = await within(links ? copyLinksPage(chrome, tabId, sites, hold)
+          : copyReadyPage(chrome, tabId, sites, hold));
         if (copied) return copied;
       } else if (!tab.url && !tab.pendingUrl && tab.status === 'complete') {
         // Chrome can withhold the tab URL after a blocked navigation or a grant removal.
@@ -208,6 +246,46 @@ function placeholderStep(access, hold) {
   return null;
 }
 
+// Front-page settle: null = keep waiting, {} = copy now (XML complete, or links quiet / budget).
+function linksStep(probe, hold) {
+  if (!probe || typeof probe !== 'object') return {};
+  if (probe.loading === true) return null;
+  // RSS/Atom through Chrome: no lazy list; copy as soon as the XML document is complete.
+  if (probe.xml) return probe.complete ? {} : null;
+  const at = hold.now();
+  const count = Number.isFinite(probe.links) ? probe.links : 0;
+  hold.firstLinks ??= count;
+  if (hold.linkCount === null || count > hold.linkCount) {
+    if (hold.linkCount !== null && count > hold.firstLinks) hold.scrolledGrew = true;
+    hold.linkCount = count;
+    hold.quietSince = at;
+  }
+  if (hold.quietSince !== null && at - hold.quietSince >= LINKS_QUIET_MS) return {};
+  if (at >= hold.copyBy) return {};
+  return null;
+}
+
+function copyResult(shot, extra = {}) {
+  if (typeof shot?.result?.html === 'string') return { ...shot.result, ...extra };
+  switch (shot?.result?.error) {
+    case 'not ready': return null;
+    case 'error page': return { error: 'navigation-failed:error-page' };
+    case 'login or challenge': return { error: 'login-or-challenge' };
+    case 'big': return { error: 'page-too-large' };
+    case 'https':
+    case 'refused': return { error: 'navigation-blocked' };
+    default: return { error: 'script-failed' };
+  }
+}
+
+function scriptError(error) {
+  const message = error?.message ?? '';
+  if (/chrome-error:|showing error page/i.test(message)) return { error: 'navigation-failed:error-page' };
+  if (/frame (?:was removed|with ID \d+ (?:was removed|does not exist))/i.test(message)) return null;
+  const noAccess = /Cannot access (?:contents of|a chrome)/i.test(message);
+  return { error: noAccess ? 'no-host-access' : 'script-failed' };
+}
+
 // A navigation can replace the main frame between the tab lookup and the injection.
 async function copyReadyPage(chrome, tabId, sites, hold) {
   try {
@@ -219,22 +297,23 @@ async function copyReadyPage(chrome, tabId, sites, hold) {
     if (paywall === null || placeholder === null) return null;
     const [shot] = await chrome.scripting.executeScript({ target: { tabId }, func: copyPage,
       args: [MAX_PAGE_HTML_BYTES, PAGE_DROP, sites] });
-    if (typeof shot?.result?.html === 'string') return { ...shot.result, ...paywall, ...placeholder };
-    switch (shot?.result?.error) {
-      case 'not ready': return null;
-      case 'error page': return { error: 'navigation-failed:error-page' };
-      case 'login or challenge': return { error: 'login-or-challenge' };
-      case 'big': return { error: 'page-too-large' };
-      case 'https':
-      case 'refused': return { error: 'navigation-blocked' };
-      default: return { error: 'script-failed' };
-    }
+    return copyResult(shot, { ...paywall, ...placeholder });
   } catch (error) {
-    const message = error?.message ?? '';
-    if (/chrome-error:|showing error page/i.test(message)) return { error: 'navigation-failed:error-page' };
-    if (/frame (?:was removed|with ID \d+ (?:was removed|does not exist))/i.test(message)) return null;
-    const noAccess = /Cannot access (?:contents of|a chrome)/i.test(message);
-    return { error: noAccess ? 'no-host-access' : 'script-failed' };
+    return scriptError(error);
+  }
+}
+
+// Front page / Chrome-feed job: scroll lazy lists, settle on same-site link count, then copy.
+async function copyLinksPage(chrome, tabId, sites, hold) {
+  try {
+    const [probe] = await chrome.scripting.executeScript({ target: { tabId }, func: linksProbe, args: [sites] });
+    if (linksStep(probe?.result, hold) === null) return null;
+    const [shot] = await chrome.scripting.executeScript({ target: { tabId }, func: copyPage,
+      args: [MAX_PAGE_HTML_BYTES, PAGE_DROP, sites, true] });
+    const linkCount = hold.linkCount ?? 0;
+    return copyResult(shot, { linkCount, linksGrew: hold.scrolledGrew === true });
+  } catch (error) {
+    return scriptError(error);
   }
 }
 
@@ -326,12 +405,15 @@ export function createBrowserPoller(chrome, { fetch = (...args) => globalThis.fe
     if (!Number.isSafeInteger(job.remainingMs) || job.remainingMs <= 0) return await fail('load-timeout');
     const budgetMs = Math.min(CAPTURE_MS, job.remainingMs);
     const signal = timeout(budgetMs);
-    const copied = await capture(chrome, job.url, captureSites, signal, delay, { now, budgetMs });
+    const links = job.links === true;
+    const copied = await capture(chrome, job.url, captureSites, signal, delay, { now, budgetMs, links });
     if (copied.error) return await fail(copied.error);
     if (!allowedBrowserUrl(copied.url, captureSites)) return await fail('navigation-blocked');
     const waited = {
       ...(copied.paywall ? { paywall: copied.paywall, paywallWaitMs: copied.paywallWaitMs } : {}),
       ...(copied.placeholder ? { placeholder: copied.placeholder, placeholderWaitMs: copied.placeholderWaitMs } : {}),
+      ...(links && Number.isSafeInteger(copied.linkCount) ? { linkCount: copied.linkCount,
+        linksGrew: copied.linksGrew === true } : {}),
     };
     const sent = await bridgePost(fetch, setup, '/api/reader/page',
       { jobId, claim: job.claim, url: copied.url, title: copied.title, html: copied.html, ...waited }, signal);

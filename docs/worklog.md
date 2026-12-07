@@ -16,6 +16,22 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC worker page-scroll (Cursor; branch eugene8080/page-scroll; NOT merged, no beta, no restart, no push): front-page
+Chrome jobs (`links: true`) no longer wait for readyState `complete`. Cause (coordinator live): Sportsnet Canucks overview
+claimed in Work Chrome after 25.8 s with no page (`claimed_to_page_ms=-`); the list at the bottom is script-built and lazy.
+Extension 1.0.10 (`extension/manifest.json`): once interactive, `linksProbe` scrolls the background tab in steps and copies
+when the same-site https link count is quiet for 2 s, or at the capture budget minus the 3 s copy reserve; XML feed jobs
+still copy on `complete` without the scroll settle; article jobs keep the paywall / placeholder / article-text rules.
+Claim returns `links: true` (`bridge/reader-browser.mjs`); the page POST may send `linkCount` / `linksGrew`; `browserNote`
+adds `links=<n> scrolled=yes|no` on the existing `browser job … links` line. Old bridge + new extension and new bridge +
+1.0.9 keep working (the new step runs only when the claim carries `links`). Tests: invented pages and a fake chrome object
+in `tests/extension.test.mjs` (copy before complete; scroll adds links; article unchanged; deadline holds);
+`tests/reader-browser.test.mjs` claim shape. Checks: tsc clean; app build RC 0; npm test 1343 / 1339 pass / 1 fail
+(load-only flake, different file each full run: reader-convert then reader-library; each file alone 12/12 and 15/15);
+extension+reader-browser 58/58. Docs: `docs/reader.md` (News front pages + Fetch through the PC's Chrome). NOT done: no
+live Sportsnet check (no network); Eugene must Reload the unpacked extension in his Work Chrome; coordinator releases
+(no app/beta bump here).
+
 2026-12-07 UTC beta 1.0.217: worker news-fixes-2 merged (Claude, 7d0f5b3; it merged main into its branch first, because it started
 before 1.0.215 was committed). Coordinator read the summary and the diff: not-free pages of at least 800 words with no
 subscribe / sign-in / log-in prompt in the last 600 characters are full (`paywall=declared-full`); a declared wordCount of

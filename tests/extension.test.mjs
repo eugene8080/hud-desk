@@ -14,7 +14,8 @@ import sharp from 'sharp';
 import { COMMAND, LINK_MENU, PAGE_MENU, createSender, wire } from '../extension/background.js';
 import { runOptions } from '../extension/options.js';
 import { STORE, checkBridge, readSetup } from '../extension/lib/extension-store.js';
-import { BROWSER_ALARM, BROWSER_FAILURE_STORE, BROWSER_ROUTE, createBrowserPoller, wireBrowserPoller } from '../extension/lib/browser-jobs.js';
+import { BROWSER_ALARM, BROWSER_FAILURE_STORE, BROWSER_ROUTE, createBrowserPoller, linksProbe,
+  wireBrowserPoller } from '../extension/lib/browser-jobs.js';
 import { BROWSER_WAKE_ROUTE, JOB_AVAILABLE, KEEPALIVE } from '../extension/lib/browser-wake.js';
 import { copyPage, LANGS, MAX_PAGE_HTML_BYTES, PAGE_DROP, textFor } from '../extension/lib/send-core.js';
 import { isLoadingPlaceholder, pageAccess, PART_MIN_CHARS, partMissing } from '../extension/lib/page-access.js';
@@ -44,7 +45,7 @@ test('the manifest: Manifest V3, host access only on request, files present, a v
   // Every file it names exists; icons have their sizes.
   for (const file of ['background.js', 'options.html', 'options.js', 'options.css', 'lib/send-core.js', 'lib/extension-store.js',
     'lib/browser-jobs.js', 'lib/browser-sites.js', 'lib/browser-wake.js', 'lib/page-access.js']) assert.ok(existsSync(new URL(file, EXT)), file);
-  assert.equal(manifest.version, '1.0.9');
+  assert.equal(manifest.version, '1.0.10');
   for (const [size, file] of [...Object.entries(manifest.icons), ...Object.entries(manifest.action.default_icon)]) {
     const meta = await sharp(readFileSync(new URL(file, EXT))).metadata();
     assert.deepEqual([meta.width, meta.height], [Number(size), Number(size)], file);
@@ -88,9 +89,11 @@ test('options lists configured domains and asks for each grant only on a click',
 
 // html: the page's markup, or a function of the fake clock (ms since the poll began) for a page that changes while the
 // tab is open. The poller's delay() advances that clock by the time it asked for, so waits are exact and instant.
+// links: a News front-page claim (extension 1.0.10); html may also be (clock, { scrolls }) for lazy lists.
+// budgetMs + abortBudget: abort the capture signal after budgetMs of fake clock (deadline hold).
 function browserFake({ url = PAGE, tabUrl = url, grant = true, stuck = false, states, challenge = false, scriptError,
   navigationError, revoke = false, postStatus, legacy = false, ruleError, priorRules = [], tabIds = [27],
-  setup, request, html = ARTICLE_HTML, remainingMs = 90_000 } = {}) {
+  setup, request, html = ARTICLE_HTML, remainingMs = 90_000, links = false, budgetMs, abortBudget = false } = {}) {
   const fake = fakeChrome({ setup });
   const calls = [];
   const tabs = [];
@@ -101,7 +104,9 @@ function browserFake({ url = PAGE, tabUrl = url, grant = true, stuck = false, st
   // The functions injected into the page, with the clock at each injection.
   const injected = [];
   let clock = 0;
+  let scrolls = 0;
   let state;
+  let abortTimer;
   if (grant) fake.log.grants.add('https://*.example.test/*');
   fake.chrome.tabs = {
     create: async opts => { tabs.push(['create', opts]); return { id: tabIds[created++] }; },
@@ -135,22 +140,45 @@ function browserFake({ url = PAGE, tabUrl = url, grant = true, stuck = false, st
   fake.chrome.scripting.executeScript = async ({ func, args }) => {
     if (scriptError) throw new Error(scriptError);
     injected.push([func.name, clock]);
-    const source = typeof html === 'function' ? html(clock) : html;
+    const source = typeof html === 'function' ? html(clock, { scrolls }) : html;
     const markup = challenge ? source.replace(/<title>.*?<\/title>/i, '<title>Just a moment...</title>') : source;
     const { document } = parseHTML(markup);
     document.readyState = state.readyState;
+    if (func.name === 'linksProbe' && /xml/i.test(String(state.contentType || ''))) {
+      Object.defineProperty(document, 'contentType', { value: state.contentType, configurable: true });
+    }
     stubVisibility(document);
+    // linkedom has no layout: a tall page and a scrollBy that records steps for lazy-list fixtures.
+    const scrollHeight = 4000;
+    const view = 800;
+    let scrollY = Math.min(scrolls * view, Math.max(0, scrollHeight - view));
+    const root = document.documentElement;
+    Object.defineProperty(root, 'scrollHeight', { get: () => scrollHeight, configurable: true });
+    Object.defineProperty(root, 'clientHeight', { get: () => view, configurable: true });
+    Object.defineProperty(root, 'scrollTop', { get: () => scrollY, set: value => { scrollY = value; }, configurable: true });
+    if (document.body) {
+      Object.defineProperty(document.body, 'scrollHeight', { get: () => scrollHeight, configurable: true });
+    }
+    document.scrollingElement = root;
+    const window = {
+      innerHeight: view,
+      get scrollY() { return scrollY; },
+      scrollBy(_x, y) { scrolls += 1; scrollY = Math.min(scrollY + y, scrollHeight); },
+    };
     // As Chrome does: the function's source, run in the page with JSON copies of its arguments.
-    return [{ result: vm.runInNewContext(`(${func})(${JSON.stringify(args[0])}, ${JSON.stringify(args[1])}, ${JSON.stringify(args[2])})`,
-      { document, location: { href: tabUrl }, Blob, URL }) }];
+    const call = `(${func})(${(args ?? []).map(arg => JSON.stringify(arg)).join(', ')})`;
+    // Chrome pages have XMLSerializer; Node's vm context does not unless a test provides one.
+    return [{ result: vm.runInNewContext(call, { document, location: { href: tabUrl }, Blob, URL, window }) }];
   };
   let timer;
   const poller = createBrowserPoller(fake.chrome, { now: () => clock, delay: ms => {
     clock += ms;
+    if (abortTimer && clock >= abortTimer.at) abortTimer.controller.abort(new Error('expired'));
     return new Promise(resolve => setImmediate(resolve));
-  }, timeout: () => {
+  }, timeout: ms => {
     const controller = new AbortController();
     if (stuck) timer = setTimeout(() => controller.abort(new Error('expired')), 25);
+    if (abortBudget) abortTimer = { controller, at: typeof ms === 'number' ? ms : budgetMs ?? 23_000 };
     return controller.signal;
   }, fetch: async (address, init) => {
     assert.equal(init.headers.authorization, `Bearer ${setup?.key ?? KEY}`);
@@ -161,13 +189,16 @@ function browserFake({ url = PAGE, tabUrl = url, grant = true, stuck = false, st
     if (data.action === 'poll-profile') return answer(200, {
       ok: true, pending: [{ id: 'job', host: 'news.example.test' }], sites: ['example.test'],
     })();
-    if (data.action === 'claim') return answer(200, { ok: true, job: { id: 'job', claim: 'claim', url, remainingMs }, sites: ['example.test'] })();
+    if (data.action === 'claim') return answer(200, { ok: true, job: {
+      id: 'job', claim: 'claim', url, remainingMs, ...(links && { links: true }),
+    }, sites: ['example.test'] })();
     if (path === '/api/reader/page' && postStatus === 0) throw new TypeError('Failed to fetch');
     if (path === '/api/reader/page' && postStatus) return answer(postStatus, { ok: false })();
     if (legacy && data.reason === 'script-failed') return answer(400, { ok: false })();
     return answer(200, { ok: true })();
   } });
   return { ...fake, tabs, calls, reads, rules, ruleUpdates, injected, get clock() { return clock; },
+    get scrolls() { return scrolls; },
     get pagePost() { return calls.find(([path]) => path === '/api/reader/page'); },
     async run(wake) { await Promise.all([poller.poll(wake), poller.poll()]); clearTimeout(timer); } };
 }
@@ -227,6 +258,84 @@ test('poller captures an interactive article while Chrome is still loading', asy
   assert.deepEqual(fake.reads, ['loading', 'loading']);
   assert.equal(fake.calls.at(-2)[0], '/api/reader/page');
   assert.match(fake.calls.at(-2)[1].html, /Sea kale/);
+});
+
+// ---- Front-page links jobs (extension 1.0.10, 2026-12-07) --------------------------------------------------------
+// Sportsnet-style home pages stay 'loading' past the capture budget and fill article lists only after scroll.
+const FRONT = 'https://news.example.test/hockey/teams/overview/';
+const frontLink = (n) => `<a href="https://news.example.test/story-${n}">Harbour board adds ferry run ${n}</a>`;
+const frontPage = (n) => `<!DOCTYPE html><html><head><title>Team overview</title></head>` +
+  `<body><main><h1>Team overview</h1>${Array.from({ length: n }, (_, i) => frontLink(i + 1)).join('')}</main></body></html>`;
+
+test('a links job copies an interactive front page before readyState complete', async () => {
+  const fake = browserFake({
+    url: FRONT, links: true, html: frontPage(3),
+    states: [{ status: 'loading', readyState: 'interactive' }],
+  });
+  await fake.run();
+  assert.equal(fake.calls.at(-2)[0], '/api/reader/page');
+  const sent = fake.calls.at(-2)[1];
+  assert.match(sent.html, /Team overview/);
+  assert.equal(sent.linkCount, 3);
+  assert.equal(sent.linksGrew, false);
+  assert.ok(fake.injected.some(([name]) => name === 'linksProbe'));
+  assert.ok(!fake.injected.some(([name]) => name === 'pageAccess'), 'front pages skip the article paywall probe');
+  assert.ok(fake.clock >= 1200 + 2000, 'waits for the links quiet window');
+  assert.ok(fake.clock < 10_000, 'does not wait for complete');
+});
+
+test('scrolling a links job adds lazily loaded same-site links', async () => {
+  const fake = browserFake({
+    url: FRONT, links: true,
+    states: [{ status: 'loading', readyState: 'interactive' }],
+    html: (_clock, { scrolls }) => frontPage(scrolls === 0 ? 2 : 6),
+  });
+  await fake.run();
+  const sent = fake.pagePost[1];
+  assert.equal(sent.linkCount, 6);
+  assert.equal(sent.linksGrew, true);
+  assert.ok(fake.scrolls >= 1, 'scrolled the background tab');
+  assert.match(sent.html, /ferry run 6/);
+});
+
+test('an article job is unchanged when the claim has no links flag', async () => {
+  const fake = browserFake({ states: [{ status: 'loading', readyState: 'interactive' }] });
+  await fake.run();
+  assert.deepEqual(fake.injected.map(([name]) => name), ['pageAccess', 'copyPage']);
+  assert.equal(fake.pagePost[1].linkCount, undefined);
+  assert.match(fake.pagePost[1].html, /Sea kale/);
+});
+
+test('a links job copies at the budget reserve when the link count keeps growing', async () => {
+  const fake = browserFake({
+    url: FRONT, links: true, remainingMs: 8_000, abortBudget: true,
+    states: [{ status: 'loading', readyState: 'interactive' }],
+    // A new same-site link every probe so the quiet window never opens.
+    html: (clock) => frontPage(2 + Math.floor(clock / 250)),
+  });
+  await fake.run();
+  assert.equal(fake.pagePost[0], '/api/reader/page');
+  assert.ok(fake.clock >= 8_000 - 3_000, 'copied at the reserve');
+  assert.ok(fake.clock < 8_000, 'stayed inside the job deadline');
+  assert.ok(fake.pagePost[1].linkCount > 2);
+  assert.equal(fake.pagePost[1].linksGrew, true);
+});
+
+test('linksProbe counts same-site https anchors and reports a scroll step', () => {
+  const { document } = parseHTML(frontPage(2) + '<a href="https://other.example/x">away</a>');
+  document.readyState = 'interactive';
+  const root = document.documentElement;
+  Object.defineProperty(root, 'scrollHeight', { get: () => 4000 });
+  Object.defineProperty(root, 'clientHeight', { get: () => 800 });
+  let y = 0;
+  Object.defineProperty(root, 'scrollTop', { get: () => y, set: v => { y = v; } });
+  document.scrollingElement = root;
+  const window = { innerHeight: 800, get scrollY() { return y; }, scrollBy(_x, dy) { y += dy; } };
+  const result = vm.runInNewContext(`(${linksProbe})(${JSON.stringify(['example.test'])})`,
+    { document, location: { href: FRONT }, URL, window });
+  assert.equal(result.links, 2);
+  assert.equal(result.scrolled, true);
+  assert.ok(y > 0);
 });
 
 // ---- A declared paywall (extension 1.0.6, 2026-12-05) ------------------------------------------------------------
