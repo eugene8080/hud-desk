@@ -88,6 +88,11 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-07 UTC from the newest worklog entries:
+- 2026-12-07 UTC worker news-feed (Claude, branch eugene8080/news-feed, not yet released): Reader News: feeds
+  (Bloomberg front page, NYT top stories, any RSS/Atom; none by default), preload N readable articles one every 30 s
+  through the Reader's link path (PC Chrome for listed sites), 'Only articles I can read', headlines in the Reader list's
+  News row, kept out of the main list, expire 48 h after leaving the feed. Bridge changed (BRIDGE_VERSION not set).
+  Tests 1269 / 1266 pass; real feeds and Chrome not checked live (worklog).
 - 2026-12-07 UTC worker ctrl6-settings (Cursor, merged, beta 1.0.208; app only, bridge 1.0.205): Ctrl+6 shows the
   phone's Settings page (the bar's Settings button); Ctrl+6 again shows the module page; the glasses stay.
   Ctrl+1..5 on Settings still keep Settings. keysAll names Ctrl+6 in nine languages. Eugene checked it on 1.0.208

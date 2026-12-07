@@ -309,6 +309,9 @@
       .library-root { padding-block: 8px; border-top: 1px solid var(--line); }
       .library-root .folder-path { display: block; margin-top: 4px; }
       .library-rename { width: 100%; }
+      #news-list .library-root label.row { display: flex; gap: 6px; align-items: center; }
+      #news-presets button { display: block; width: 100%; margin: 4px 0; text-align: left; }
+      #news-status, #news-list .note { overflow-wrap: anywhere; }
       #library-suggestions button { display: block; width: 100%; margin: 4px 0; text-align: left; overflow-wrap: anywhere; }
       .reader-folder { margin: var(--gap) 0; padding-block: var(--gap); border-bottom: 1px solid var(--line); }
       #docs-folder .reader-folder { margin-top: 0; margin-bottom: 4px; }
@@ -959,6 +962,28 @@
             </div>
           </form>
           <p class="note" id="library-settings-status" role="status"></p>
+        </div>
+        <!-- News feeds (2026-12-07; app/src/phone-news.ts): full articles from a news feed, kept ready on the PC. -->
+        <div id="news-feeds" class="reader-folder" hidden>
+          <h5 class="send-part" data-i18n="newsFeedsTitle">News feeds</h5>
+          <p class="note" data-i18n="newsFeedsNote">Full articles from a news feed, kept ready on the PC.</p>
+          <div id="news-list"></div>
+          <div class="btns" id="news-presets"></div>
+          <div class="btns"><button type="button" class="sec" id="news-add" data-i18n="newsAddUrl" hidden>Add another feed</button></div>
+          <form id="news-form" hidden>
+            <label for="news-url" data-i18n="newsUrlLabel">Feed address (https, RSS or Atom)</label>
+            <input type="text" id="news-url" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="news-error">
+            <label for="news-name" data-i18n="newsNameLabel">Name on the glasses</label>
+            <input type="text" id="news-name" autocomplete="off" maxlength="60">
+            <p id="news-error" class="note folder-error" role="alert"></p>
+            <div class="btns">
+              <button type="button" class="sec" id="news-cancel" data-i18n="cancel">Cancel</button>
+              <button type="submit" id="news-save" data-i18n="newsAddButton">Add</button>
+            </div>
+          </form>
+          <label for="news-preload" data-i18n="newsPreloadLabel">Articles kept ready per feed</label>
+          <input type="number" id="news-preload" min="0" max="20" step="1" inputmode="numeric">
+          <p class="note" id="news-status" role="status"></p>
         </div>
         <div id="pdf-card" hidden>
           <label class="row pick-row"><span class="row-l" data-i18n="readerPdfSetting">PDF conversion</span><span class="row-v mirror" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span><select id="pdf-engine" aria-label="PDF conversion" data-i18n-aria="readerPdfSetting"></select></label>

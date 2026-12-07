@@ -134,6 +134,10 @@ function readerModule(api, sandbox = {}) {
 const readerBrowseExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/reader-browse.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
   { exports: readerBrowseExports, Intl, require: name => ({ './i18n': i18nExports, './reader-module': readerModule({}) })[name] });
+// News feeds (2026-12-07): the headline rows, the real module.
+const readerNewsExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/reader-news.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
+  { exports: readerNewsExports, require: name => ({ './i18n': i18nExports })[name] });
 // Intl with `zone` as its default time zone: the phone's clock in a test, whatever this PC's zone is.
 // `zone` is a name, or a function read each time a formatter is made (a phone that changes zone).
 const phoneIntl = zone => Object.create(Intl, { DateTimeFormat: { value: function DateTimeFormat(locale, options = {}) {
@@ -265,6 +269,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './draft-keys': draftKeysExports,
     './reader-send': sendExports,
     './reader-browse': readerBrowseExports,
+    './reader-news': readerNewsExports,
     './slash': slashExports,
     './phone-header': phoneHeaderExports,
     './theme': themeExports,
@@ -9810,5 +9815,108 @@ test('Library: a file opens as a document and Back returns to its folder; an onl
 test('Library: without the bridge\'s readerLibrary the Reader list has no Browse row', async () => {
   const docs = readerFixture();
   const h = await readerHarness(docs);
+  assert.equal(readerRows(h)[0], 'Field journal');
+});
+
+// ---- News feeds (2026-12-07; app/src/reader-news.ts, main.ts openNews) ----
+// The Reader list's 'News' row after 'Browse PC folders'; one feed opens its headline list directly, several a list of feeds
+// first. Synthetic feeds and headlines; the bridge is a stub. News documents are `removed: true` in the fixture's list: the
+// real bridge keeps them out of the main Reader list the same way (record.news), yet GET /api/reader/item and /doc still find them.
+const NEWS_FEED = 'aaaaaaaaaaaaaaaa';
+const NEWS_FEED_2 = 'bbbbbbbbbbbbbbbb';
+function withNews(docs, { feeds = [{ id: NEWS_FEED, name: 'Wire' }], failOpen = false } = {}) {
+  const calls = { news: 0, list: [], open: [], preview: [] };
+  const now = Date.now();
+  const headlines = [
+    { key: '1000000000000001', title: 'Markets open higher', state: 'ready', publishedAt: now - 2 * 3600_000, id: 'doc-news-1' },
+    { key: '1000000000000002', title: 'Storm closes the harbour', state: 'fetching', publishedAt: now - 30 * 60_000, id: 'doc-news-2' },
+    { key: '1000000000000003', title: 'Port strike talks fail', state: 'failed', publishedAt: now - 3 * 86_400_000 },
+    { key: '1000000000000004', title: 'Quiet day at the station', state: 'new' },
+  ];
+  docs.items.push({ id: 'doc-news-1', title: 'Markets open higher', kind: 'article', source: 'link', addedAt: now, status: 'ready', engine: 'browser', opened: false, position: 0, length: 40, removed: true });
+  docs.texts['doc-news-1'] = 'Markets open higher on Monday.\n\nTraders cheered the news.';
+  Object.assign(docs.reader, {
+    news: async () => { calls.news++; return { ok: true, preload: 10, presets: [], feeds: feeds.map(feed => ({ ...feed, url: 'https://example.com/f', onlyReadable: true,
+      refreshedAt: now, items: 4, ready: 1, subscriber: 0, failed: 1, fetching: 1, error: '' })) }; },
+    newsList: async (feed, page, size) => { calls.list.push([feed, page, size]); return { ok: true, feed: { id: feed, name: feeds.find(f => f.id === feed).name }, items: headlines, hasMore: false, total: 4, refreshedAt: now }; },
+    newsOpen: async (feed, key) => {
+      calls.open.push([feed, key]);
+      if (failOpen && key === '1000000000000003') {
+        docs.items.push({ id: 'doc-news-3', title: 'Port strike talks fail', kind: 'article', source: 'link', addedAt: now, status: 'failed', engine: null, opened: false, position: 0, length: 0, error: 'site refused the fetch, no archive copy', removed: true });
+        return { ok: true, id: 'doc-news-3', state: 'failed' };
+      }
+      return { ok: true, id: 'doc-news-1', state: 'ready' };
+    },
+    newsPreview: async (feed, key, label) => {
+      calls.preview.push([feed, key, label]);
+      docs.items.push({ id: 'doc-news-p', title: `${label}: Port strike talks fail`, kind: 'text', source: 'text', addedAt: now, status: 'ready', engine: 'plain', opened: false, position: 0, length: 60, removed: true });
+      docs.texts['doc-news-p'] = `Preview: Port strike talks fail\n\nTalks ended without a deal.`;
+      return { ok: true, id: 'doc-news-p' };
+    },
+  });
+  return calls;
+}
+const newsHarness = (docs, library = false) => moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: 1, ...(library && { readerLibrary: true }) },
+  storage: { module: 'reader' }, reader: docs.reader });
+
+test('News: the Reader list has a News row after Browse PC folders; one feed opens its headline list with the age or state on the right', async () => {
+  const docs = readerFixture();
+  const calls = withNews(docs);
+  const h = await newsHarness(docs, true);
+  assert.deepEqual(readerRows(h).slice(0, 3), ['Browse PC folders', 'News', 'Field journal']);
+  assert.equal(container(h, 'menu-count').content.trim(), '1-8 of 11', 'Native keeps eight documents a page');
+  await h.pickRow(2);
+  assert.equal(calls.news, 1);
+  assert.deepEqual(calls.list.at(-1).slice(0, 2), [NEWS_FEED, 0], 'one feed: its headlines directly');
+  assert.match(container(h, 'head').content, /^\[Wire\]/);
+  assert.deepEqual(readerRows(h), ['Markets open higher', 'Storm closes the harbour', 'Port strike talks fail', 'Quiet day at the station']);
+  assert.deepEqual(rightColumn(h), ['[2h]', '[Fetching]', '[Failed]', '']);
+  // Without Browse, News is the only lead row.
+  await h.back();
+  assert.match(container(h, 'head').content, /^\[Reader/);
+});
+
+test('News: a click opens the article in the Reader view; a double-click returns to the headline list on the same row', async () => {
+  const docs = readerFixture();
+  const calls = withNews(docs);
+  const h = await newsHarness(docs);
+  assert.deepEqual(readerRows(h).slice(0, 2), ['News', 'Field journal']);
+  await h.pickRow(1);
+  await h.pickRow(1);
+  assert.deepEqual(calls.open, [[NEWS_FEED, '1000000000000001']]);
+  assert.ok(readerOpen(h), 'the article is open');
+  assert.match(container(h, 'body').content, /Markets open higher on Monday/);
+  await h.back();
+  assert.match(container(h, 'head').content, /^\[Wire\]/);
+  assert.equal(container(h, 'menu-cursor').content.split('\n')[1].slice(0, 1), '>', 'the cursor is on the row it came from');
+  await h.back();
+  assert.match(container(h, 'head').content, /^\[Reader/);
+});
+
+test('News: several feeds open a list of feeds first; a failed fetch shows its reason and a click reads the feed\'s preview', async () => {
+  const docs = readerFixture();
+  const calls = withNews(docs, { feeds: [{ id: NEWS_FEED, name: 'Wire' }, { id: NEWS_FEED_2, name: 'Harbour Post' }], failOpen: true });
+  const h = await newsHarness(docs);
+  await h.pickRow(1);
+  assert.match(container(h, 'head').content, /^\[News feeds\]/);
+  assert.deepEqual(readerRows(h), ['Wire', 'Harbour Post']);
+  assert.deepEqual(rightColumn(h), ['[1/4]', '[1/4]']);
+  await h.pickRow(1);
+  assert.deepEqual(calls.list.at(-1).slice(0, 2), [NEWS_FEED, 0]);
+  await h.pickRow(3);
+  assert.deepEqual(calls.open.at(-1), [NEWS_FEED, '1000000000000003']);
+  assert.match(container(h, 'body').content, /^Could not fetch this article: site refused the fetch, no archive copy\./);
+  await h.tap();
+  assert.deepEqual(calls.preview, [[NEWS_FEED, '1000000000000003', 'Preview']]);
+  assert.match(container(h, 'body').content, /Talks ended without a deal/);
+  await h.back();
+  assert.match(container(h, 'head').content, /^\[Wire\]/, 'back from the preview: the headline list');
+  await h.back();
+  assert.match(container(h, 'head').content, /^\[News feeds\]/, 'then the list of feeds');
+});
+
+test('News: without the bridge\'s feeds there is no News row', async () => {
+  const docs = readerFixture();
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: 0 }, storage: { module: 'reader' }, reader: docs.reader });
   assert.equal(readerRows(h)[0], 'Field journal');
 });

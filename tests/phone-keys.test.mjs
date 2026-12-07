@@ -59,6 +59,9 @@ function phoneModule(document) {
   modules['./reader-browse'] = load('reader-browse.ts', { Intl, require: name => ({ './i18n': i18n, './reader-module': modules['./reader-module'] })[name] });
   modules['./phone-library'] = load('phone-library.ts', { document, require: name => ({ './api': api, './i18n': i18n, './reader-folder': modules['./reader-folder'],
     './reader-browse': modules['./reader-browse'], './reader-module': modules['./reader-module'] })[name] });
+  // News feeds (2026-12-07): app/src/phone-news.ts and its rows (app/src/reader-news.ts).
+  modules['./reader-news'] = load('reader-news.ts', { require: name => ({ './i18n': i18n })[name] });
+  modules['./phone-news'] = load('phone-news.ts', { document, require: name => ({ './api': api, './i18n': i18n, './reader-news': modules['./reader-news'] })[name] });
 
   modules['./swipe-delete'] = load('swipe-delete.ts', {});
   return load('phone.ts', { document, navigator: {}, window: document.defaultView, TextEncoder,

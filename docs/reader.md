@@ -149,6 +149,67 @@ one folder's names and their sizes and times when you open that folder, and conv
 - **Not checked live:** a real OneDrive, Dropbox or Google Drive download, the Google Drive online-only flag, macOS,
   the phone card in the Even app's WebView, and the glasses screens on a G2 (tests use temporary folders and stubs).
 
+## News feeds (2026-12-07)
+
+Eugene: Even's news widget shows short previews; he wants full-length articles from his subscriptions, preloaded, in a
+list he can scroll and select. An Even Widget cannot scroll, select or open the Plugin, so the list is in the Reader.
+First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' free stories since the same day. Code:
+`bridge/reader-news.mjs` (feeds, preload, state), `bridge/reader.mjs` (the link path, the routes), `app/src/reader-news.ts`
+(rows), `app/src/main.ts` (glasses screens), `app/src/phone-news.ts` (phone).
+
+- **Sources.** No feed by default: with none, the bridge makes no feed request and nothing changes. Settings > Reader >
+  *News feeds* (phone): *Add Bloomberg front page* (`https://feeds.bloomberg.com/news.rss`; its video and audio pages,
+  link paths `/news/videos/` and `/news/audio/`, have no article text and are skipped), *Add New York Times top
+  stories* (`https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml`; nothing skipped), or any https RSS 2.0 or Atom
+  address (no skip rule). At most 10 feeds, stored in the Reader's `settings.json` as `news: { feeds: [{ id, name, url,
+  addedAt, preset?, onlyReadable }], preload }`, validated like the library folders (https only, unique ids). A feed
+  is read with the bridge's public fetch: https only, 2 MB, 15 s idle and 40 s in all, 5 redirects, a feed that declares
+  XML entities refused. **The feed's order is kept** (a front page is not in time order); title, link, plain-text
+  description, author and date are kept; an item with no https link is dropped.
+- **Refresh.** When the bridge starts with feeds, every 30 minutes, and when the glasses or the phone open a News list
+  whose last try is older than 5 minutes (the first list of a feed waits up to 8 s for its first read). One refresh at a
+  time per feed. The log line: `news feed=<id> http=200 items=N new=N queued=N expired=N`.
+- **Preload.** `preload` (0 to 20, default 10) means that many **readable** articles ready per feed. The bridge takes
+  the items in the feed's order, **one at a time with a 30 s pause**, through the ordinary link path (the PC's Chrome
+  for a listed site, else the bridge's fetch, Wayback, the paywall rules, the Chrome retry when a profile returns),
+  until that many are ready or the items run out. A teaser does not count. A failed item is not tried again in the same
+  refresh (and at most 3 times in all). **At most 100 fetches per feed per UTC day.** A link the user shares, or a
+  headline the user opens, is fetched at once, and the preload waits while a link job runs. Chrome is never asked for
+  ten tabs at once.
+- **'Only articles I can read'** (per feed, on by default; the phone's switch). The New York Times has no field that
+  marks a story free: a free story comes back in full from the PC's Chrome, a subscriber story as a teaser. When the
+  PC's Chrome copy of an item is a teaser the item is hidden from the headline list (glasses and phone) and does not
+  count toward `preload`; it is tried once more when it is still in the feed after 24 h. A teaser from the bridge's own
+  fetch (Chrome away, or the site not on the Chrome list) is **not** hidden: it stays as `[Preview]` or `[Failed]` with
+  its reason. With the switch off a subscriber-only item stays listed as `[Subscriber]`.
+  **Free stories need your own login in the PC's Chrome, and every item tried costs one page load in that Chrome.**
+  Adding the site to *Fetch through the PC's Chrome* and the extension grant is yours; the phone's status line says
+  when a feed's site is not on that list (then only the bridge's own fetch reads it, and most pages will not open in full).
+- **Storage.** The articles are ordinary link records of the Reader library (`docs/<id>.md` under the bridge's local
+  state, never the Reader folder or a library folder) flagged `news: <feed id>`: they are **not** in the main Reader list,
+  its unread count or its search. `bridge/reader-news.mjs` keeps `news.json` beside `index.json` (the items, their
+  order, the read times, the daily count). An item that has left its feed is removed with its files 48 h after it was
+  last seen; a removed feed removes its items at once. Only a record that carries `news` is ever removed: the user's own
+  documents, folder files and library files never are. A link the user shares or adds that is a News article takes it
+  into the main list (the flag goes). **Not built: 'Keep in Reader'** in the article's long-press menu (that menu is at
+  its row limit); sharing the article's link does the same.
+- **Glasses.** The Reader list's *News* row, after *Browse PC folders*, when at least one feed is set (the bridge sends
+  `capabilities.readerNews`, the number of feeds). One feed opens its headline list; several, a list of feeds
+  (`[ready/items]`) first. A headline's row: the title, and on the right the age (`[2h]`, `[3d]`) or its state
+  (`[Fetching]`, `[Failed]`, `[Preview]`, `[Subscriber]`). Scroll, page and select as in the other Reader lists, keys as
+  there. A click opens the article in the normal Reader view (pages, contents, find, Ask AI); a double-click returns to
+  the list on the same row. A headline with no article yet is fetched now: the waiting page shows the Reader's progress.
+  If it fails, the page shows the reason and a click reads the feed's description as a short document marked *Preview*.
+  The list reads again every 5 s while an article is being fetched.
+- **Phone.** Settings > Reader > *News feeds*: the presets, an address with a name, Remove, the switch, *Articles kept
+  ready per feed*, and per feed a status line (when it was read, items, ready, subscriber only, failed, the last error,
+  and that the site is not on the Chrome list). **Not built:** a Home > Reader list of headlines (the glasses have it).
+- **Privacy.** The feed address goes to the publisher; so does each article address that is fetched. The PC's Chrome
+  uses your own login and sends the page's cleaned text to your bridge, as for a shared link. Logs carry feed ids,
+  record ids, counts, statuses and times, never a title, a link or a feed address.
+- **Not checked live:** the bridge's own fetch of the Bloomberg and New York Times feeds, Chrome on a real page, a G2.
+  Tests use invented feeds at example.com, fake hooks, an injected clock and a test Chrome client.
+
 ## Formats and engines
 
 | Source | Kind | Engine | Notes |
@@ -1433,6 +1494,25 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
   - `POST /api/reader/position` takes `length` (optional): the length of the text the position was read in; when the
     document's text has another length now, the position is moved in proportion. A library document's `openedAt` is
     set by each save.
+- News feeds (2026-12-07; `capabilities.readerNews`: the number of feeds set, a number whenever the routes exist;
+  `bridge/reader-news.mjs`):
+  - `GET /api/reader/news` -> `{ ok: true, preload, feeds: [{ id, name, url, preset?, onlyReadable, refreshedAt, items,
+    ready, subscriber, failed, fetching, error, chrome? }], presets: [{ id, name }] }`. `chrome: false`: the articles'
+    site is not on the Chrome list.
+  - `POST /api/reader/news/settings` `{ add: { preset: 'bloomberg'|'nyt' } }` | `{ add: { url, name? } }` | `{ remove: id }` |
+    `{ preload: 0..20 }` | `{ onlyReadable: { id, value } }` -> the same answer. 400 `https feed address only`, `unknown
+    preset`, `address refused: public https sites only`, `at most 10 feeds`, `preload 0 to 20`, `unknown setting`; 404
+    `not found`; 409 `feed already added`; 500 `setting not saved`.
+  - `GET /api/reader/news/list?feed=<id>&page=<n>[&size=1..40]` -> `{ ok: true, feed: { id, name }, items: [{ key, title,
+    state: 'ready'|'fetching'|'failed'|'partial'|'subscriber'|'new', publishedAt?, id? }], hasMore, total, refreshedAt,
+    error? }`: the feed's order; items that left the feed and, with 'Only articles I can read', subscriber-only items
+    are not listed. `id`: the Reader document (`GET /api/reader/item`, `/doc`, the position routes work on it).
+  - `POST /api/reader/news/open` `{ feed, item }` -> `{ ok: true, id, state }`: the headline's document; one with none, or a
+    failed one, is fetched now (ahead of the preload). 404 `not found`.
+  - `POST /api/reader/news/preview` `{ feed, item, label }` -> `{ ok: true, id }`: the feed's description as a short text
+    document titled `<label>: <title>` (`label`: the interface language's 'Preview').
+  - A News document is a link record with `news: <feed id>`: `GET /api/reader/list`, `/search` and the unread count leave it
+    out; delete works on it. `POST /api/reader/add` or `/link` with the same address takes it into the list.
 
 ## Status (2026-11-30)
 

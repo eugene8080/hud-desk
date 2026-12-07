@@ -318,6 +318,18 @@ export type LibraryOpened = { ok: boolean; id: string; status: ReaderItem['statu
   downloading?: string; upgrading?: ReaderConvertEngine };
 export type LibraryRecent = { ok?: boolean; items: ReaderItem[]; hasMore: boolean; total: number; size?: number };
 
+// News feeds (2026-12-07; capabilities.readerNews = the number of feeds set; bridge/reader-news.mjs, docs/reader.md
+// 'News feeds'). A headline's state: ready (the article is on the PC), fetching, failed, partial (only a teaser from the
+// PC's own fetch), subscriber (the PC's Chrome got only a teaser: shown only with 'Only articles I can read' off), new (no
+// document yet). id: the Reader document, once there is one. chrome false: the articles' site is not on the Chrome list.
+export type NewsState = 'ready' | 'fetching' | 'failed' | 'partial' | 'subscriber' | 'new';
+export type NewsHeadline = { key: string; title: string; state: NewsState; publishedAt?: number; id?: string };
+export type NewsFeed = { id: string; name: string; url: string; preset?: string; onlyReadable: boolean; refreshedAt: number; items: number;
+  ready: number; subscriber: number; failed: number; fetching: number; error: string; chrome?: boolean };
+export type NewsOverview = { ok?: boolean; preload: number; feeds: NewsFeed[]; presets: { id: string; name: string }[] };
+export type NewsList = { ok?: boolean; feed: { id: string; name: string }; items: NewsHeadline[]; hasMore: boolean; total: number; refreshedAt: number; error?: string };
+export type NewsChange = { add: { preset: string } | { url: string; name?: string } } | { remove: string } | { preload: number } | { onlyReadable: { id: string; value: boolean } };
+
 // Content search (2026-12-02; bridge/search.mjs): Enter on a list's Ctrl+F query. Each result is the module's
 // normal list item plus `snippet`, one line around the match (the results list's status row shows it).
 // totalExact false: the search stopped at its cap (100 results), so more may match. searched/of (Coding and
@@ -352,7 +364,7 @@ export type LocalCloudAiSettings = {
 
 export const api = {
   // search: the modules this bridge searches (capabilities.search); an older bridge omits it.
-  capabilities: () => call<{ voice: boolean; bridgeVersion?: string; modules?: string[]; search?: string[]; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; readerLibrary?: boolean; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; slashCommands?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }>; widget?: boolean; localCloudAi?: boolean }>('GET', '/api/capabilities'),
+  capabilities: () => call<{ voice: boolean; bridgeVersion?: string; modules?: string[]; search?: string[]; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; readerLibrary?: boolean; readerNews?: number; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; slashCommands?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }>; widget?: boolean; localCloudAi?: boolean }>('GET', '/api/capabilities'),
   // HUD Desk Personal (2026-12-04; capabilities.widget, app/src/widget-key.ts): the Dashboard Widget's read-only key.
   widgetKey: () => call<WidgetKeyAnswer>('GET', '/api/widget/key'),
   // Local or cloud AI (2026-12-05): phone Settings section; choices persist on the bridge.
@@ -408,6 +420,14 @@ export const api = {
       `/api/reader/browse?${new URLSearchParams({ root, path, page: String(page), sort, ...(size === undefined ? {} : { size: String(size) }) })}`, undefined, 30000),
     // Opens a library file as a document: it answers within a few seconds, 'ready' or still 'converting' (downloading).
     open: (root: string, path: string) => call<LibraryOpened>('POST', '/api/reader/open', { root, path }, 30000),
+    // News feeds (2026-12-07; capabilities.readerNews): the feeds with their status, one feed's headlines, a headline's article
+    // (fetched now when it has none), the feed's description as a short document, and the settings.
+    news: () => call<NewsOverview>('GET', '/api/reader/news', undefined, 20000),
+    changeNews: (change: NewsChange) => call<NewsOverview>('POST', '/api/reader/news/settings', change, 20000),
+    newsList: (feed: string, page: number, size?: number) => call<NewsList>('GET',
+      `/api/reader/news/list?${new URLSearchParams({ feed, page: String(page), ...(size === undefined ? {} : { size: String(size) }) })}`, undefined, 20000),
+    newsOpen: (feed: string, item: string) => call<{ ok: boolean; id: string; state: NewsState }>('POST', '/api/reader/news/open', { feed, item }, 30000),
+    newsPreview: (feed: string, item: string, label: string) => call<{ ok: boolean; id: string }>('POST', '/api/reader/news/preview', { feed, item, label }, 15000),
     recent: (page: number, size?: number) => call<LibraryRecent>('GET', `/api/reader/recent?${new URLSearchParams({ page: String(page), ...(size === undefined ? {} : { size: String(size) }) })}`),
     // id (2026-11-30): the document converting: a NEW version when the PDF had text (the old one keeps
     // it), the same id when it had none (waiting, failed). Older bridges answer without it.

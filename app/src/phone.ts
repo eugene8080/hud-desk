@@ -14,6 +14,7 @@ import { docActionLabel as actionLabel, docAsksFirst as asksFirst, readerKindLab
 import { createSendPages, type SendCodes } from './reader-send';
 import { createReaderFolder, FOLDER_ISSUES } from './reader-folder';
 import { createPhoneLibrary } from './phone-library';
+import { createPhoneNews } from './phone-news';
 import { copyPicture, copyText, openShareSheet, shareDiagLine, shareDocument, shareDocumentText, shareSupport, SHARE_FOOTER_KEY, SITE_URL, type ShareResult } from './share';
 import { chatShareMessage } from './chat-share';
 import { sendToChatView } from './phone-chat';
@@ -131,6 +132,10 @@ export type PhoneDeps = {
   // Library folders (2026-12-05; capabilities.readerLibrary; app/src/phone-library.ts): offered, and a file read on the
   // glasses (main.ts openLibraryFromPhone).
   libraryOffered?(): boolean;
+  // News feeds (2026-12-07; capabilities.readerNews; app/src/phone-news.ts): offered, and the feeds changed (the app reads the
+  // capabilities again: the glasses' News row).
+  newsOffered?(): boolean;
+  newsChanged?(): void;
   openLibraryFile?(root: string, path: string, progress?: (note: string) => void): Promise<void>;
   // A file from this phone (2026-11-30; capabilities.readerFiles): PDF, text or Markdown, up to 50 MB.
   readerFilesOffered(): boolean;
@@ -353,6 +358,11 @@ export function createPhone(deps: PhoneDeps) {
     offered: () => (lastConnection.state === 'connected' || lastConnection.state === 'demo') && !!deps.libraryOffered?.(),
     openFile: async (root, path, progress) => { await deps.openLibraryFile?.(root, path, progress); },
     openDoc: item => deps.openOnGlasses(item),
+  });
+  // News feeds (2026-12-07): Settings > Reader > News feeds.
+  const news = createPhoneNews({
+    offered: () => (lastConnection.state === 'connected' || lastConnection.state === 'demo') && !!deps.newsOffered?.(),
+    changed: () => deps.newsChanged?.(),
   });
   const refreshFolder = () => {
     if ((lastConnection.state === 'connected' || lastConnection.state === 'demo') && deps.modules().offered.includes('reader')) {
@@ -801,6 +811,7 @@ export function createPhone(deps: PhoneDeps) {
     resetDocs();
     folder.reset();
     library.reset();
+    news.reset();
     exportRequest++;
     exportInfo = null;
     exportIssue = '';
@@ -901,7 +912,7 @@ export function createPhone(deps: PhoneDeps) {
     byId('pdf-card').hidden = !setting || !usable;
     // Settings > Reader: PDF conversion and Send pages from Chrome (read only while Settings shows).
     const pages = usable && deps.readerPagesOffered();
-    byId('reader-settings-card').hidden = !usable || (!setting && !pages && !folder.offered() && !(deps.exportOffered() && exportInfo) && !library.offered());
+    byId('reader-settings-card').hidden = !usable || (!setting && !pages && !folder.offered() && !(deps.exportOffered() && exportInfo) && !library.offered() && !news.offered());
     if (!pages) sendPages.show(false);
     else if (!byId('page-settings').hidden) sendPages.show(true);
     if (!setting || !usable) return;
@@ -959,6 +970,7 @@ export function createPhone(deps: PhoneDeps) {
     byId('docs-add-card').hidden = byId('docs-card').hidden = !reading;
     byId('ai-recent-card').hidden = !ai;
     library.render(reading, !byId('page-settings').hidden);
+    news.render(!byId('page-settings').hidden);
     renderFolds();
     renderLists();
     renderSettingsCards(usable, offered);
