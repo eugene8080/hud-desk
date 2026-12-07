@@ -1,0 +1,617 @@
+// HUD Desk Reader: News feeds (2026-12-07, worker news-feed).
+// Eugene: Even's news widget shows short previews; he wants full-length articles from his subscriptions, preloaded, in a
+// scrollable and selectable list on the glasses. An Even Widget cannot scroll or select, so the list lives in the Reader.
+//
+// What this module does (the article fetch itself is NOT here: it is the Reader's link path, bridge/reader.mjs linkIn,
+// which asks the PC's Chrome first for a listed site, then the bridge's own fetch, the Wayback copy and the paywall
+// rules; this module only decides WHICH links to fetch, WHEN, and keeps the list):
+// - settings.json `news`: { feeds: [{ id, name, url, addedAt, preset?, onlyReadable }], preload }. No feed by default;
+//   with no feed this module makes no request at all.
+// - A feed is read (RSS 2.0 or Atom, https only, 2 MB, 5 redirects) at start, every 30 minutes, and when a News list
+//   is opened and the last try is older than 5 minutes. Items keep the FEED'S ORDER (a front page is not time order).
+// - Preload: `preload` (default 10) READABLE articles are kept ready per feed. Items are fetched in feed order, one at
+//   a time with a pause between fetches (a reading pace; Chrome never opens ten tabs at once), until that many are
+//   ready or the items run out, at most 100 fetches per feed per UTC day. A teaser does not count as readable.
+// - 'Only articles I can read' (on by default): an item whose copy from the PC's Chrome is a teaser is hidden from the
+//   headline list (subscriber only for this login). It is tried once more when it is still in the feed after 24 h.
+//   A teaser from the bridge's own fetch (Chrome away, site not on the Chrome list) is not 'subscriber only': it stays
+//   listed with its reason.
+// - The articles are ordinary link records of the Reader (source 'link', `news: <feed id>`), kept out of the main
+//   Reader list, search and unread count; they live in the Reader's own docs folder (bridge local state), never in the
+//   Reader folder or a library folder. An item that left the feed is removed with its files 48 h after it was last
+//   seen; only records carrying `news` are ever removed here.
+// Logs carry feed ids, record ids, counts, statuses and times; never a title, a link or a feed address.
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { DOMParser, parseHTML } from 'linkedom';
+
+export const MAX_FEEDS = 10;
+export const DEFAULT_PRELOAD = 10;
+export const MAX_PRELOAD = 20;
+export const MAX_FEED_BYTES = 2 * 1024 * 1024;
+export const FEED_TIMEOUT_MS = 15_000;
+export const FEED_DEADLINE_MS = 40_000;
+export const FEED_REDIRECTS = 5;
+// Items kept from one feed's answer (the first ones, in the feed's order).
+export const MAX_FEED_ITEMS = 100;
+export const REFRESH_EVERY_MS = 30 * 60_000;
+export const STALE_MS = 5 * 60_000;
+// The pause after each preload fetch.
+export const PACE_MS = 30_000;
+export const DAILY_CAP = 100;
+export const KEEP_MS = 48 * 60 * 60_000;
+// A subscriber-only item is tried again once, after this long, while it is still in the feed.
+export const SUBSCRIBER_RETRY_MS = 24 * 60 * 60_000;
+// One preload fetch is waited for at most this long (a Chrome job's deadline is 90 s; the bridge fetch and Wayback follow).
+export const SETTLE_MS = 240_000;
+// A failed item is tried this many times over all refreshes (never twice in one refresh).
+export const MAX_ATTEMPTS = 3;
+const ID = /^[0-9a-f]{16}$/;
+const KEY = /^[0-9a-f]{16}$/;
+
+// Presets the phone offers with one tap. `skip`: link path parts that have no article text (Bloomberg's videos and
+// audio pages), dropped from that feed. No private data: public feed addresses only.
+export const PRESETS = Object.freeze({
+  bloomberg: Object.freeze({ id: 'bloomberg', name: 'Bloomberg front page', url: 'https://feeds.bloomberg.com/news.rss',
+    skip: Object.freeze(['/news/videos/', '/news/audio/']) }),
+  nyt: Object.freeze({ id: 'nyt', name: 'New York Times top stories', url: 'https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml',
+    skip: Object.freeze([]) }),
+});
+export const skipOf = feed => PRESETS[feed?.preset]?.skip ?? [];
+
+const cleanName = value => String(value ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+
+// An https feed address: no user name or password, up to 4096 characters. Returns the normalized href or null.
+export function feedUrl(value) {
+  if (typeof value !== 'string' || value.length > 4096) return null;
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol !== 'https:' || url.username || url.password || !url.hostname) return null;
+    url.hash = '';
+    return url.href;
+  } catch { return null; }
+}
+
+// settings.json `news`, validated like `library`: anything of another shape is left out (the rest stays).
+// feeds: at most MAX_FEEDS, unique ids, https addresses only; preload an integer 0..MAX_PRELOAD (default 10).
+export function readNews(value) {
+  const input = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  const feeds = [];
+  if (Array.isArray(input.feeds)) {
+    for (const entry of input.feeds) {
+      if (!entry || typeof entry !== 'object' || !ID.test(entry.id) || feeds.some(feed => feed.id === entry.id)) continue;
+      const url = feedUrl(entry.url);
+      if (!url) continue;
+      const host = new URL(url).hostname;
+      feeds.push({ id: entry.id, name: cleanName(entry.name) || host, url,
+        addedAt: Number.isSafeInteger(entry.addedAt) && entry.addedAt >= 0 ? entry.addedAt : 0,
+        ...(Object.hasOwn(PRESETS, entry.preset) && { preset: entry.preset }),
+        onlyReadable: entry.onlyReadable !== false });
+      if (feeds.length >= MAX_FEEDS) break;
+    }
+  }
+  const preload = Number.isInteger(input.preload) && input.preload >= 0 && input.preload <= MAX_PRELOAD ? input.preload : DEFAULT_PRELOAD;
+  return { feeds, preload };
+}
+
+// ---- Reading a feed -----------------------------------------------------------------------------------------------
+
+// Plain text of a feed field: tags removed, entities decoded once, spaces collapsed. linkedom never runs a script.
+function plain(value, max) {
+  const text = String(value ?? '');
+  const decoded = /[<&]/.test(text) ? parseHTML(`<!doctype html><html><body><div>${text}</div></body></html>`).document.body.textContent : text;
+  return decoded.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+// A child element by its name without a prefix ('dc:creator' is 'creator': linkedom keeps the prefix in the name).
+const nameOf = node => String(node.localName ?? node.nodeName).toLowerCase().split(':').pop();
+const children = (element, name) => [...element.childNodes].filter(node => node.nodeType === 1 && nameOf(node) === name);
+const textOf = (element, ...names) => {
+  for (const name of names) {
+    const found = children(element, name)[0];
+    if (found && String(found.textContent ?? '').trim()) return found.textContent;
+  }
+  return '';
+};
+
+export class FeedError extends Error {
+  constructor(code) { super(code); this.code = code; }
+}
+
+// RSS 2.0 or Atom -> { title, items: [{ title, link, desc, author, date }] } in the feed's order, at most
+// MAX_FEED_ITEMS. An item with no https link (or a link of the skip list) is dropped. A feed that declares entities
+// (a DOCTYPE with ENTITY) is refused: nothing here expands them, and nothing should.
+export function parseFeed(bytes, { skip = [] } = {}) {
+  const text = Buffer.isBuffer(bytes) ? bytes.toString('utf8') : String(bytes ?? '');
+  if (/<!ENTITY/i.test(text)) throw new FeedError('feed not accepted');
+  let document;
+  try { document = new DOMParser().parseFromString(text, 'text/xml'); } catch { throw new FeedError('not a feed'); }
+  const root = document?.documentElement;
+  const rootName = root ? nameOf(root) : '';
+  let title = '', nodes = [];
+  if (rootName === 'rss' || rootName === 'rdf') {
+    const channel = children(root, 'channel')[0] ?? root;
+    title = textOf(channel, 'title');
+    nodes = children(channel, 'item');
+    if (rootName === 'rdf' && !nodes.length) nodes = children(root, 'item');
+  } else if (rootName === 'feed') {
+    title = textOf(root, 'title');
+    nodes = children(root, 'entry');
+  } else throw new FeedError('not a feed');
+  const items = [];
+  for (const node of nodes) {
+    let link = textOf(node, 'link').trim();
+    if (rootName === 'feed' || !link) {
+      const links = children(node, 'link');
+      const alternate = links.find(el => !el.getAttribute('rel') || el.getAttribute('rel') === 'alternate') ?? links[0];
+      link = alternate?.getAttribute('href') ?? link;
+    }
+    const href = feedUrl(link);
+    if (!href) continue;
+    if (skip.some(part => new URL(href).pathname.includes(part))) continue;
+    const when = Date.parse(textOf(node, 'pubdate', 'published', 'updated', 'date').trim());
+    const author = rootName === 'feed' ? textOf(children(node, 'author')[0] ?? node, 'name') : textOf(node, 'creator', 'author');
+    const heading = plain(textOf(node, 'title'), 300);
+    items.push({ title: heading || plain(href, 120), link: href, desc: plain(textOf(node, 'description', 'summary', 'content'), 800),
+      author: plain(author, 120), date: Number.isFinite(when) ? when : null });
+    if (items.length >= MAX_FEED_ITEMS) break;
+  }
+  return { title: plain(title, 120), items };
+}
+
+const keyOf = item => createHash('sha1').update(item.link).digest('hex').slice(0, 16);
+const dayOf = ms => new Date(ms).toISOString().slice(0, 10);
+const reasonOf = error => {
+  const status = error?.status;
+  if (error instanceof FeedError) return error.code;
+  if (error?.message === 'remote-refused') return 'address refused';
+  if (status === 413) return 'feed too large';
+  if (Number.isInteger(status) && status > 0) return `HTTP ${status}`;
+  return 'feed unreachable';
+};
+
+// ---- The service --------------------------------------------------------------------------------------------------
+//
+// deps:
+//   dir, now, log, sleep, fetch (url, options) -> { bytes, status }, checkPublic (url) -> rejects when not public,
+//   feedsOf () -> { feeds, preload }          the validated settings now
+//   saveNews (next) -> Promise                 persists { feeds, preload } (serialized by the Reader's settings lane)
+//   fail (code, status) -> Error               the Reader's error class
+//   hooks (the Reader's link path, bridge/reader.mjs):
+//     fetchArticle({ url, title, feed }) -> Promise<id>   a link record flagged `news`, fetched like any shared link
+//     settle (id, ms) -> Promise                          until that record's jobs end
+//     info (id) -> null | { status, partial, chromeTeaser, error, length }
+//     drop (id) -> Promise<boolean>                       removes the record only when it carries `news`
+//     busy () -> boolean                                  a document the USER asked for is being fetched
+//     previewDoc ({ title, text, feed }) -> Promise<id>   a short text record flagged `news`
+//     chromeListed (url) -> boolean                       the site is on 'Fetch through the PC's Chrome'
+//   paceMs, refreshEveryMs, staleMs, keepMs, capPerDay, busyMs: timings (tests inject them)
+export function createNews(deps) {
+  const { dir, now, log, sleep, hooks, fail } = deps;
+  const paceMs = deps.paceMs ?? PACE_MS;
+  const refreshEveryMs = deps.refreshEveryMs ?? REFRESH_EVERY_MS;
+  const staleMs = deps.staleMs ?? STALE_MS;
+  const keepMs = deps.keepMs ?? KEEP_MS;
+  const capPerDay = deps.capPerDay ?? DAILY_CAP;
+  const busyMs = deps.busyMs ?? 3000;
+  const file = join(dir, 'news.json');
+
+  let state = null;
+  let loading = null;
+  let saving = Promise.resolve();
+  let timer = null, closed = false, pumping = false;
+  const refreshing = new Map();
+  const inFlight = new Set();
+  const tried = new Map();
+
+  const settings = () => deps.feedsOf();
+  const feedById = id => settings().feeds.find(feed => feed.id === id) ?? null;
+
+  function load() {
+    return loading ??= (async () => {
+      state = { feeds: {} };
+      try {
+        const data = JSON.parse(await readFile(file, 'utf8'));
+        if (data && typeof data === 'object' && data.feeds && typeof data.feeds === 'object') {
+          for (const [id, fs] of Object.entries(data.feeds)) {
+            if (!ID.test(id) || !fs || typeof fs !== 'object' || typeof fs.items !== 'object' || !Array.isArray(fs.order)) continue;
+            const items = {};
+            for (const [key, item] of Object.entries(fs.items ?? {})) {
+              if (KEY.test(key) && item && typeof item.link === 'string' && typeof item.title === 'string') items[key] = item;
+            }
+            state.feeds[id] = { ...fs, items, order: fs.order.filter(key => items[key]) };
+          }
+        }
+      } catch (error) {
+        if (error?.code !== 'ENOENT') log('news state unreadable, starting empty');
+      }
+    })();
+  }
+
+  function save() {
+    saving = saving.then(async () => {
+      await mkdir(dir, { recursive: true });
+      const temporary = `${file}.${process.pid}.tmp`;
+      await writeFile(temporary, JSON.stringify({ version: 1, feeds: state.feeds }, null, 1));
+      for (let attempt = 0; ; attempt++) {
+        try { await rename(temporary, file); break; } catch (error) {
+          if (attempt >= 4) { await rm(temporary, { force: true }).catch(() => {}); throw error; }
+          await new Promise(resolve => setTimeout(resolve, 50 * (attempt + 1)));
+        }
+      }
+    }).catch(error => log(`news state not saved (${error?.code ?? 'error'})`));
+    return saving;
+  }
+
+  function feedState(id) {
+    return state.feeds[id] ??= { items: {}, order: [], refreshedAt: 0, checkedAt: 0, http: 0, error: '', day: '', fetches: 0 };
+  }
+
+  // ---- What an item is now --------------------------------------------------------------------------------------
+
+  // 'ready' | 'fetching' | 'failed' | 'partial' (a teaser from the bridge's own fetch) | 'subscriber' (a teaser the
+  // PC's Chrome got) | 'new' (no document yet).
+  function stateOf(item) {
+    const info = item.recordId ? hooks.info(item.recordId) : null;
+    if (!info) return inFlight.has(item.key) ? 'fetching' : 'new';
+    if (info.status === 'converting' || inFlight.has(item.key)) return 'fetching';
+    if (info.status === 'failed') return info.partial ? (info.chromeTeaser ? 'subscriber' : 'partial') : 'failed';
+    return 'ready';
+  }
+
+  // Items that left the feed are not listed. A subscriber-only item is hidden while 'Only articles I can read' is on.
+  const listed = (feed, item) => item.inFeed && !(feed.onlyReadable && stateOf(item) === 'subscriber');
+
+  // Reads the records' state back into the items: a record the user deleted (the item then stays as it is, not fetched
+  // again by itself; opening it fetches it), the time a subscriber-only copy was first seen.
+  function reconcile(feed) {
+    const fs = feedState(feed.id);
+    for (const item of Object.values(fs.items)) {
+      if (item.recordId && !hooks.info(item.recordId)) { delete item.recordId; item.gone = true; }
+      if (stateOf(item) === 'subscriber') item.subscriberAt ??= now();
+    }
+  }
+
+  // ---- Refresh --------------------------------------------------------------------------------------------------
+
+  function refresh(feedId) {
+    const feed = feedById(feedId);
+    if (!feed || closed) return Promise.resolve(false);
+    if (refreshing.has(feedId)) return refreshing.get(feedId);
+    const run = (async () => {
+      await load();
+      const fs = feedState(feedId);
+      fs.checkedAt = now();
+      let parsed;
+      let http = 0;
+      try {
+        const answer = await deps.fetch(feed.url, {
+          accept: () => true, maxBytes: MAX_FEED_BYTES, timeout: FEED_TIMEOUT_MS, deadline: FEED_DEADLINE_MS, redirects: FEED_REDIRECTS,
+          headers: { accept: 'application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.9, */*;q=0.5' },
+        });
+        http = answer.status ?? 200;
+        parsed = parseFeed(answer.bytes, { skip: skipOf(feed) });
+      } catch (error) {
+        fs.http = Number.isInteger(error?.status) ? error.status : http;
+        fs.error = reasonOf(error);
+        log(`news feed=${feedId} http=${fs.http || '-'} failed (${fs.error})`);
+        await save();
+        return false;
+      }
+      fs.http = http;
+      fs.error = '';
+      fs.refreshedAt = now();
+      if (parsed.title && !feed.preset) fs.title = parsed.title;
+      let added = 0;
+      const seen = new Set();
+      const order = [];
+      for (const found of parsed.items) {
+        const key = keyOf(found);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        order.push(key);
+        let item = fs.items[key];
+        if (!item) { item = fs.items[key] = { key, firstSeen: now(), attempts: 0 }; added++; }
+        Object.assign(item, { title: found.title, link: found.link, desc: found.desc, author: found.author, date: found.date, lastSeen: now(), inFeed: true });
+      }
+      for (const item of Object.values(fs.items)) if (!seen.has(item.key)) item.inFeed = false;
+      fs.order = order;
+      tried.set(feedId, new Set());
+      reconcile(feed);
+      // A subscriber-only item still in the feed after 24 h: once more (a free story can change; the login can too).
+      if (feed.onlyReadable) {
+        for (const item of Object.values(fs.items)) {
+          if (!item.inFeed || item.retried || stateOf(item) !== 'subscriber' || now() - (item.subscriberAt ?? now()) < SUBSCRIBER_RETRY_MS) continue;
+          await hooks.drop(item.recordId).catch(() => {});
+          delete item.recordId;
+          delete item.subscriberAt;
+          item.retried = true;
+          item.retryDue = true;
+          item.attempts = 0;
+        }
+      }
+      const removed = await expire(feedId);
+      const queued = pending(feed).length;
+      log(`news feed=${feedId} http=${http} items=${order.length} new=${added} queued=${queued} expired=${removed}`);
+      await save();
+      void pump();
+      return true;
+    })().finally(() => refreshing.delete(feedId));
+    refreshing.set(feedId, run);
+    return run;
+  }
+
+  // Items that left the feed more than keepMs ago: the item and its record's files (only a record that carries `news`).
+  async function expire(feedId) {
+    const fs = feedState(feedId);
+    let removed = 0;
+    for (const item of Object.values(fs.items)) {
+      if (item.inFeed || now() - (item.lastSeen ?? 0) < keepMs) continue;
+      if (item.recordId) await hooks.drop(item.recordId).catch(() => {});
+      if (item.previewId) await hooks.drop(item.previewId).catch(() => {});
+      delete fs.items[item.key];
+      removed++;
+    }
+    return removed;
+  }
+
+  async function refreshAll() {
+    await load();
+    for (const feed of settings().feeds) await refresh(feed.id).catch(() => {});
+  }
+
+  // ---- Preload --------------------------------------------------------------------------------------------------
+
+  const wanted = () => settings().preload;
+  const candidate = (fs, item, feedId) => {
+    if (!item.inFeed || item.gone || item.subscriberAt || tried.get(feedId)?.has(item.key)) return false;
+    const status = stateOf(item);
+    return status === 'new' || (status === 'failed' && (item.attempts ?? 0) < MAX_ATTEMPTS);
+  };
+
+  // The items to fetch now for one feed, in feed order: while fewer than `preload` items are ready, the items that have
+  // no document (or failed, with tries left) - as many as are missing. After each fetch pump asks again, so a teaser or a
+  // failure is followed by the next item, until `preload` are ready or the feed's items run out.
+  function pending(feed) {
+    const fs = feedState(feed.id);
+    const items = fs.order.map(key => fs.items[key]).filter(item => item?.inFeed);
+    const need = wanted() - items.filter(item => stateOf(item) === 'ready').length;
+    return need > 0 ? items.filter(item => candidate(fs, item, feed.id)).slice(0, need) : [];
+  }
+
+  function nextPick() {
+    for (const feed of settings().feeds) {
+      const fs = feedState(feed.id);
+      const today = dayOf(now());
+      if (fs.day !== today) { fs.day = today; fs.fetches = 0; delete fs.capLogged; }
+      // The one retry of a subscriber-only item is fetched even when `preload` articles are ready (it is a chance for
+      // the item to join the list), still at the pace and inside the cap.
+      const due = Object.values(fs.items).find(item => item.retryDue && item.inFeed && !tried.get(feed.id)?.has(item.key));
+      const first = due ?? pending(feed)[0];
+      if (!first) continue;
+      if (fs.fetches >= capPerDay) {
+        if (!fs.capLogged) { fs.capLogged = true; log(`news feed=${feed.id} daily cap reached (${capPerDay} fetches)`); }
+        continue;
+      }
+      return { feed, fs, item: first };
+    }
+    return null;
+  }
+
+  // One fetch at a time over all feeds, a pause after each. A document the user asked for (hooks.busy) goes first: the
+  // preload waits until it is done, and picks again afterwards.
+  async function pump() {
+    if (pumping || closed) return;
+    pumping = true;
+    try {
+      await load();
+      while (!closed) {
+        if (hooks.busy()) { await sleep(busyMs); continue; }
+        const pick = nextPick();
+        if (!pick) break;
+        const { feed, fs, item } = pick;
+        tried.get(feed.id)?.add(item.key) ?? tried.set(feed.id, new Set([item.key]));
+        fs.fetches++;
+        item.attempts = (item.attempts ?? 0) + 1;
+        delete item.retryDue;
+        inFlight.add(item.key);
+        try {
+          if (item.recordId && stateOf(item) === 'failed') await hooks.drop(item.recordId).catch(() => {});
+          item.recordId = await hooks.fetchArticle({ url: item.link, title: item.title, feed: feed.id });
+          await hooks.settle(item.recordId, SETTLE_MS);
+        } catch (error) {
+          log(`news feed=${feed.id} fetch refused (${error?.message ?? 'error'})`);
+        } finally { inFlight.delete(item.key); }
+        const result = stateOf(item);
+        if (result === 'subscriber') item.subscriberAt ??= now();
+        log(`news feed=${feed.id} preload id=${item.recordId ?? '-'} result=${result} fetched_today=${fs.fetches}`);
+        await save();
+        if (closed || !nextPick()) break;
+        await sleep(paceMs);
+      }
+    } catch (error) {
+      log(`news preload error (${error?.message ?? 'error'})`);
+    } finally { pumping = false; }
+  }
+
+  // ---- Routes ---------------------------------------------------------------------------------------------------
+
+  const find = (feedId, key) => {
+    const feed = typeof feedId === 'string' && ID.test(feedId) ? feedById(feedId) : null;
+    const item = feed && typeof key === 'string' && KEY.test(key) ? state.feeds[feed.id]?.items[key] : null;
+    if (!feed || !item) throw fail('not found', 404);
+    return { feed, item };
+  };
+
+  function countsOf(feed) {
+    const fs = feedState(feed.id);
+    const counts = { items: 0, ready: 0, subscriber: 0, failed: 0, fetching: 0 };
+    for (const key of fs.order) {
+      const item = fs.items[key];
+      if (!item?.inFeed) continue;
+      counts.items++;
+      const status = stateOf(item);
+      if (status === 'ready') counts.ready++;
+      else if (status === 'subscriber') counts.subscriber++;
+      else if (status === 'failed') counts.failed++;
+      else if (status === 'fetching') counts.fetching++;
+    }
+    return counts;
+  }
+
+  function feedAnswer(feed) {
+    const fs = feedState(feed.id);
+    const sample = fs.order.map(key => fs.items[key]).find(Boolean);
+    return { id: feed.id, name: feed.name, url: feed.url, ...(feed.preset && { preset: feed.preset }), onlyReadable: feed.onlyReadable,
+      refreshedAt: fs.refreshedAt || 0, ...countsOf(feed), error: fs.error || '',
+      // false: the articles' site is not on 'Fetch through the PC's Chrome' (only the bridge's own fetch reads it).
+      ...(sample && { chrome: !!hooks.chromeListed(sample.link) }) };
+  }
+
+  async function overview() {
+    await load();
+    const { feeds, preload } = settings();
+    return { ok: true, preload, feeds: feeds.map(feedAnswer),
+      presets: Object.values(PRESETS).map(({ id, name }) => ({ id, name })) };
+  }
+
+  // The headline list: GET /api/reader/news/list?feed=&page=&size=
+  async function list(feedId, page, size) {
+    await load();
+    const feed = typeof feedId === 'string' && ID.test(feedId) ? feedById(feedId) : null;
+    if (!feed) throw fail('not found', 404);
+    const fs = feedState(feed.id);
+    // The first list of a feed waits (briefly) for its first read; later ones read again in the background.
+    if (!fs.refreshedAt) await Promise.race([refresh(feed.id), new Promise(resolve => { const t = setTimeout(resolve, 8000); t.unref?.(); })]);
+    else if (now() - fs.checkedAt > staleMs) void refresh(feed.id);
+    reconcile(feed);
+    const shown = fs.order.map(key => fs.items[key]).filter(item => item && listed(feed, item));
+    const rows = shown.slice(page * size, (page + 1) * size).map(item => {
+      const status = stateOf(item);
+      return { key: item.key, title: item.title, state: status, ...(item.date && { publishedAt: item.date }),
+        ...(item.recordId && { id: item.recordId }) };
+    });
+    return { ok: true, feed: { id: feed.id, name: feed.name }, items: rows, hasMore: (page + 1) * size < shown.length, total: shown.length,
+      refreshedAt: fs.refreshedAt || 0, ...(fs.error && !shown.length && { error: fs.error }) };
+  }
+
+  // A headline the user opened: its article now, ahead of the preload (the preload waits while it is fetched). An
+  // item with a document (ready, fetching, or a kept teaser) is just opened; one with none, or a failed one, is fetched.
+  async function open(feedId, key) {
+    await load();
+    const { feed, item } = find(feedId, key);
+    tried.get(feed.id)?.add(item.key);
+    const status = stateOf(item);
+    if (item.recordId && status !== 'failed' && status !== 'new') return { ok: true, id: item.recordId, state: status };
+    inFlight.add(item.key);
+    try {
+      item.gone = false;
+      item.recordId = await hooks.fetchArticle({ url: item.link, title: item.title, feed: feed.id });
+    } catch (error) {
+      throw fail(error?.code ?? 'address refused: public https sites only', error?.status ?? 400);
+    } finally { inFlight.delete(item.key); }
+    log(`news feed=${feed.id} open id=${item.recordId}`);
+    await save();
+    return { ok: true, id: item.recordId, state: stateOf(item) };
+  }
+
+  // The feed's description as a short document, for an article that could not be fetched. `label` is the interface
+  // language's word for 'Preview' (the app sends it; the bridge has no translations).
+  async function preview(feedId, key, label) {
+    await load();
+    const { feed, item } = find(feedId, key);
+    const word = cleanName(label).slice(0, 30) || 'Preview';
+    if (item.previewId && hooks.info(item.previewId)) return { ok: true, id: item.previewId };
+    const text = [`# ${word}: ${item.title}`, item.author && `${item.author}`, item.desc || item.title, `[${word}] ${new URL(item.link).hostname}`]
+      .filter(Boolean).join('\n\n');
+    item.previewId = await hooks.previewDoc({ title: `${word}: ${item.title}`.slice(0, 200), text, feed: feed.id });
+    await save();
+    return { ok: true, id: item.previewId };
+  }
+
+  // Settings: { add: { preset } | { url, name? } } | { remove: id } | { preload: n } | { onlyReadable: { id, value } }
+  async function change(body) {
+    await load();
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw fail('bad request', 400);
+    const keys = ['add', 'remove', 'preload', 'onlyReadable'].filter(name => Object.hasOwn(body, name));
+    if (keys.length !== 1) throw fail('unknown setting', 400);
+    const current = settings();
+    const next = { feeds: current.feeds.map(feed => ({ ...feed })), preload: current.preload };
+    let added = null, removed = null;
+    if (keys[0] === 'add') {
+      const input = body.add;
+      if (!input || typeof input !== 'object') throw fail('bad request', 400);
+      if (next.feeds.length >= MAX_FEEDS) throw fail(`at most ${MAX_FEEDS} feeds`, 400);
+      let url, name, preset;
+      if (input.preset !== undefined) {
+        const found = Object.hasOwn(PRESETS, input.preset) ? PRESETS[input.preset] : null;
+        if (!found) throw fail('unknown preset', 400);
+        ({ url, name } = found);
+        preset = found.id;
+      } else {
+        url = feedUrl(input.url);
+        if (!url) throw fail('https feed address only', 400);
+        try { await deps.checkPublic(url); } catch { throw fail('address refused: public https sites only', 400); }
+        name = cleanName(input.name) || new URL(url).hostname;
+      }
+      if (next.feeds.some(feed => feed.url === url)) throw fail('feed already added', 409);
+      added = { id: deps.newId(), name, url, addedAt: now(), ...(preset && { preset }), onlyReadable: true };
+      next.feeds.push(added);
+    } else if (keys[0] === 'remove') {
+      if (typeof body.remove !== 'string' || !ID.test(body.remove) || !next.feeds.some(feed => feed.id === body.remove)) throw fail('not found', 404);
+      removed = body.remove;
+      next.feeds = next.feeds.filter(feed => feed.id !== removed);
+    } else if (keys[0] === 'preload') {
+      if (!Number.isInteger(body.preload) || body.preload < 0 || body.preload > MAX_PRELOAD) throw fail(`preload 0 to ${MAX_PRELOAD}`, 400);
+      next.preload = body.preload;
+    } else {
+      const input = body.onlyReadable;
+      const target = input && typeof input.id === 'string' ? next.feeds.find(feed => feed.id === input.id) : null;
+      if (!target || typeof input.value !== 'boolean') throw fail('bad request', 400);
+      target.onlyReadable = input.value;
+    }
+    await deps.saveNews(next);
+    if (removed) await forget(removed);
+    if (added) void refresh(added.id);
+    else if (keys[0] === 'preload') void pump();
+    return overview();
+  }
+
+  // A removed feed: its items and their documents go (only records that carry `news`), its state with them.
+  async function forget(feedId) {
+    const fs = state.feeds[feedId];
+    if (!fs) return;
+    for (const item of Object.values(fs.items)) {
+      if (item.recordId) await hooks.drop(item.recordId).catch(() => {});
+      if (item.previewId) await hooks.drop(item.previewId).catch(() => {});
+    }
+    delete state.feeds[feedId];
+    tried.delete(feedId);
+    await save();
+  }
+
+  return {
+    parseFeed, refresh, refreshAll, pump, overview, list, open, preview, change,
+    feedCount: () => settings().feeds.length,
+    // Bridge start: read every feed now and then every 30 minutes. No feed, no request.
+    start() {
+      if (timer || closed) return;
+      if (settings().feeds.length) void refreshAll();
+      timer = setInterval(() => { if (settings().feeds.length) void refreshAll(); }, refreshEveryMs);
+      timer.unref?.();
+    },
+    async close() {
+      closed = true;
+      clearInterval(timer);
+      timer = null;
+      await saving;
+    },
+    // Tests: wait until the preload pump is idle.
+    async idle() {
+      while (pumping || refreshing.size) await Promise.allSettled([...refreshing.values(), new Promise(resolve => setTimeout(resolve, 5))]);
+      await saving;
+    },
+    // Tests and the Reader: the item and its state.
+    peek: () => state,
+  };
+}
