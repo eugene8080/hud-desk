@@ -160,6 +160,14 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   'Only articles I can read' (on) hides Chrome teasers. His steps: nytimes.com on 'Fetch through the PC's
   Chrome', the extension grant, and staying logged in to NYT in that Chrome profile.
 
+- [ ] **Reader offline: documents and News saved on the phone (Eugene, 2026-12-07: "I want to be able to access
+  these to read say while I'm on a plane or a subway where I have no internet access and no connection to my
+  desktop ... they need to be saved to the phone").** The 2026-11-26 plan (docs/super-app-task.md 'Storage') had
+  an offline cache; never built. Worker reader-offline (Claude, started 2026-12-07): IndexedDB store with an SDK
+  setLocalStorage fallback, News ready articles + opened documents (30 days) + 'Keep on phone' pins, 100 MB limit,
+  offline Reader list and News, positions synced later, Settings > Reader > Offline reading. Unknown until his
+  phone test: the plugin opening with no internet, IndexedDB persistence and quota in the Even app.
+
 - [ ] **Glasses cursor lands on a list's heading (Eugene, 2026-12-07, beta 1.0.212: "the top row shows news feeds
   and you can move the cursor to it but you can't click on it").** Cause: main.ts cursor step skips headings, then
   clamps to row 0 when no previous page exists. Same in every pickHead list (News feeds, headlines, library browser,
