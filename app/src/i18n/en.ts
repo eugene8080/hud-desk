@@ -998,6 +998,27 @@ export const en = {
   newsModeAhead: "Ready in advance",
   newsModeOpen: "When I open it",
   newsModeNote: "Metered sites (the Washington Post, for one) count each page load as a free article: use \"When I open it\" so nothing is fetched until you open a headline.",
+  // Access type and monthly allowance (2026-12-07; glasses short form + phone select).
+  newsAccessLabel: "Access",
+  newsAccessSubscription: "Subscription",
+  newsAccessMetered: "Monthly allowance",
+  newsAccessFreeStoriesLong: "Free stories only",
+  newsAccessFreeLong: "Open site",
+  newsAccessSubscribed: "Subscribed",
+  newsAccessFreeStories: "Free stories",
+  newsAccessFree: "Free",
+  newsAccessUsed: "{0} used",
+  newsAccessExhausted: "Used up",
+  newsAllowanceLabel: "Monthly free articles",
+  newsAllowanceHint: "Total (optional)",
+  newsUsedOf: "Used this month: {0} of {1} ({2})",
+  newsUsedCounted: "Used this month: {0} ({1})",
+  newsUsedBySite: "site, {0}",
+  newsUsedByDesk: "counted by HUD Desk",
+  newsMeterExhausted: "Allowance used up: opening a headline still works, but the site may show only a teaser.",
+  newsBudgetOf: "{0} of {1} used",
+  newsBudgetUsed: "{0} used",
+  newsFreeShort: "Free",
 };
 
 export type Key = keyof typeof en;

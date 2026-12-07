@@ -29,7 +29,7 @@ import { createBrowserWake } from './reader-browser-wake.mjs';
 // Library folders (2026-12-05): browsed, and a file opened on demand (bridge/reader-library.mjs).
 import { createLibrary, libraryRel, readLibraryRoots } from './reader-library.mjs';
 // News feeds (2026-12-07): bridge/reader-news.mjs.
-import { createNews, DEFAULT_PRELOAD, readNews } from './reader-news.mjs';
+import { createNews, DEFAULT_PRELOAD, parseMeter, readNews } from './reader-news.mjs';
 import { MAX_RESULTS, matchesWords, pageOf, readSearch, resultCache, snippetOf } from './search.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -669,6 +669,11 @@ export function createReader(input, options = {}) {
       delete record.error;
       delete record.partial;
       delete record.chromeRetry;
+      // News meter (2026-12-07): schema.org free and a site meter banner from the captured HTML.
+      if (result.accessibleForFree === true) record.accessibleForFree = true;
+      else delete record.accessibleForFree;
+      if (result.meter && typeof result.meter === 'object') record.meter = result.meter;
+      else delete record.meter;
       landedAt(record, result.landed);
       // result.note: the Chrome job's profile tag and paywall wait (browserNote), for a page from the extension.
       log(`${label} id=${record.id} kind=${record.kind} engine=${record.engine} ready ${now() - started}ms${typeof result.note === 'string' && result.note ? ` ${result.note}` : ''}`);
@@ -883,19 +888,27 @@ export function createReader(input, options = {}) {
       }
       if (page.bytes.length > MAX_HTML_BYTES) failure = { status: 413 };
       else {
-        const found = await article(decodeHtml(page.bytes, page.contentType), page.url);
+        const html = decodeHtml(page.bytes, page.contentType);
+        const found = await article(html, page.url);
         // A teaser (2026-12-04): under 500 characters, or a page whose structured data says the article is not
         // free or longer than what came (teaserOf). Hosts and reasons only in the log.
         const why = teaserOf(found);
-        if (found && !why) return { markdown: found.markdown, engine: 'readability', title: found.title, kind: 'article', landed: page.url };
+        const meter = parseMeter(html);
+        if (found && !why) {
+          return { markdown: found.markdown, engine: 'readability', title: found.title, kind: 'article', landed: page.url,
+            accessibleForFree: found.access?.free === true, ...(meter && { meter }) };
+        }
         if (found) {
-          teaser = { ...found, engine: 'readability', landed: page.url };
+          teaser = { ...found, engine: 'readability', landed: page.url, ...(meter && { meter }) };
           log(`link id=${record.id} teaser (${why}, ${found.length} chars)`);
         }
       }
     }
     const archived = await fromArchive(stripHash(record.url)).catch(() => null);
-    if (fullCopy(archived, teaser)) return { markdown: archived.markdown, engine: 'archive', title: archived.title, kind: 'article', landed: page?.url };
+    if (fullCopy(archived, teaser)) {
+      return { markdown: archived.markdown, engine: 'archive', title: archived.title, kind: 'article', landed: page?.url,
+        accessibleForFree: archived.access?.free === true, ...(teaser?.meter && { meter: teaser.meter }) };
+    }
     // No full text: the longest start there is, kept as a partial document. The site's teaser, or an archive copy
     // of at least 500 characters that is itself a teaser (a capture of the paywalled page).
     const copy = archived?.markdown && archived.length >= TINY_ARTICLE ? { ...archived, engine: 'archive', landed: page?.url } : null;
@@ -1416,7 +1429,9 @@ export function createReader(input, options = {}) {
       if (!allowedBrowserUrl(pageUrl, prefs.browserSites)) throw bad('browser page not allowed');
       // note: appended to the 'engine=browser ready' line by convert().
       const note = `${browserNote(job, input)}${found.modal ? ` modal=${found.modal}` : ''}`;
-      const page = { markdown: found.markdown, engine: 'browser', title: found.title, kind: 'article', landed: pageUrl, note };
+      const meter = parseMeter(input.html);
+      const page = { markdown: found.markdown, engine: 'browser', title: found.title, kind: 'article', landed: pageUrl, note,
+        accessibleForFree: found.access?.free === true, ...(meter && { meter }) };
       const teaser = teaserOf(found);
       if (teaser) {
         browser.retry(job, { ...page, teaser, length: found.length });
@@ -1843,7 +1858,8 @@ export function createReader(input, options = {}) {
         if (!record || record.removed) return null;
         const busy = jobs.has(id) || starting.has(id) || browser.pending(id);
         return { status: busy || record.status === 'converting' ? 'converting' : record.status === 'failed' ? 'failed' : 'ready',
-          partial: isPartial(record), chromeTeaser: record.chromeTeaser === true, error: record.error ?? '', length: record.length };
+          partial: isPartial(record), chromeTeaser: record.chromeTeaser === true, error: record.error ?? '', length: record.length,
+          free: record.accessibleForFree === true, ...(record.meter && { meter: record.meter }) };
       },
       // Only a News record is ever removed here; the user's own documents and folder files are never touched.
       drop: async id => {

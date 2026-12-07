@@ -5,9 +5,17 @@
 // - 'Articles kept ready per feed' (0 to 20).
 // Every value from the PC or from a feed is textContent. The Home > Reader list of headlines is not on the phone (the glasses'
 // Reader list has it): not built (worklog 2026-12-07).
-import { api, type NewsChange, type NewsFeed, type NewsOverview } from './api';
+import { api, type NewsAccess, type NewsChange, type NewsFeed, type NewsOverview } from './api';
 import { t as tr } from './i18n';
 import { feedStatus } from './reader-news';
+
+const ACCESS_OPTIONS: [NewsAccess, string][] = [
+  ['subscription', 'newsAccessSubscription'],
+  ['metered', 'newsAccessMetered'],
+  ['free-stories', 'newsAccessFreeStoriesLong'],
+  ['free', 'newsAccessFreeLong'],
+];
+const MAX_ALLOWANCE = 100;
 
 export type NewsDeps = {
   // The bridge has News feeds, the Reader is a module and the phone is connected.
@@ -88,6 +96,42 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
       open.type = 'button';
       open.addEventListener('click', () => deps.reveal?.('send-browser-sites'));
       item.append(open);
+    }
+    // Access type: subscription / metered / free stories / free; metered also has the monthly allowance.
+    const accessLabel = el(doc, 'label', 'news-access');
+    const access = el(doc, 'select');
+    const currentAccess = (feed.access ?? 'free') as NewsAccess;
+    for (const [value, key] of ACCESS_OPTIONS) {
+      const option = el(doc, 'option', '', tr(key as 'newsAccessSubscription'));
+      option.setAttribute('value', value);
+      option.selected = currentAccess === value;
+      access.append(option);
+    }
+    access.disabled = busy;
+    access.addEventListener('change', () => {
+      const value = (optionsOf(access).find(option => option.selected)?.getAttribute('value') ?? 'free') as NewsAccess;
+      void run({ access: { id: feed.id, value } });
+    });
+    accessLabel.append(el(doc, 'span', '', `${tr('newsAccessLabel')} `), access);
+    item.append(accessLabel);
+    if (currentAccess === 'metered') {
+      const allowLabel = el(doc, 'label', 'news-allowance');
+      const allow = el(doc, 'input') as HTMLInputElement;
+      allow.type = 'number';
+      allow.min = '1';
+      allow.max = String(MAX_ALLOWANCE);
+      allow.placeholder = tr('newsAllowanceHint');
+      if (Number.isInteger(feed.allowance)) allow.value = String(feed.allowance);
+      allow.disabled = busy;
+      allow.addEventListener('change', () => {
+        const raw = allow.value.trim();
+        if (!raw) { void run({ allowance: { id: feed.id, value: null } }); return; }
+        const n = Number(raw);
+        if (!Number.isInteger(n) || n < 1 || n > MAX_ALLOWANCE) { allow.value = Number.isInteger(feed.allowance) ? String(feed.allowance) : ''; return; }
+        void run({ allowance: { id: feed.id, value: n } });
+      });
+      allowLabel.append(el(doc, 'span', '', `${tr('newsAllowanceLabel')} `), allow);
+      item.append(allowLabel);
     }
     // Preload mode: 'Ready in advance' or 'When I open it' (metered sites); a one-line note says why.
     const modeLabel = el(doc, 'label', 'news-mode');

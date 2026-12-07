@@ -88,12 +88,16 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-07 UTC from the newest worklog entries:
+- 2026-12-07 UTC worker news-allowance (Cursor, merged with its follow-up, beta 1.0.215, bridge 1.0.215): feed access type
+ (subscription / metered / free-stories / free) with preset defaults; metered used/total per site per UTC month (schema.org
+ free skipped; site meter banner preferred); glasses labels and phone select/allowance/used line; front-page title cleanup
+ and WSJ hex rule; metered headline budget in row 0; Free on known-free headlines. NOT done: beta, live re-check, his check.
 - 2026-12-07 UTC worker news-sources-2 (Claude, merged, beta 1.0.214, bridge 1.0.214, extension 1.0.9): 30 feeds; a feed the bridge's fetch is
-  refused (403) is read through the PC's Chrome (extension 1.0.9 sends XML as text); WSJ presets (five feeds and a front page), the add select
-  grouped by newspaper; a preset attaches to a URL feed with the same address; a feed with no readable article lists headline summaries
-  (page-load limits: 3 subscriber-only in a row, 2 per refresh after 20 empty tries); per-feed preload mode 'Ready in advance' / 'When I
-  open it' (default 'open' for metered papers); the glasses' feed list pages. Live check and his Reload of
-  extension 1.0.9: TODOS.md 'News of his subscriptions, full text'.
+ refused (403) is read through the PC's Chrome (extension 1.0.9 sends XML as text); WSJ presets (five feeds and a front page), the add select
+ grouped by newspaper; a preset attaches to a URL feed with the same address; a feed with no readable article lists headline summaries
+ (page-load limits: 3 subscriber-only in a row, 2 per refresh after 20 empty tries); per-feed preload mode 'Ready in advance' / 'When I
+ open it' (default 'open' for metered papers); the glasses' feed list pages. Live check and his Reload of
+ extension 1.0.9: TODOS.md 'News of his subscriptions, full text'.
 - 2026-12-07 UTC worker news-sources (Cursor, merged with news-sources-2, beta 1.0.214): News `kind: page` front pages
   (Chrome HTML job, no Reader record) plus presets BBC, CBC, Guardian, Economist, FT, Washington Post, SCMP, The Province, CNN.
   Phone add is one select (news-sources-2 then raised MAX_FEEDS to 30).
@@ -287,7 +291,7 @@ Updated 2026-12-07 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
-  1.0.214. When Even Hub
+  1.0.215. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

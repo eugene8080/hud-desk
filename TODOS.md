@@ -1,7 +1,7 @@
 # Orca Glass TODOs
 Updated: 2026-12-06
 
-Current beta: **1.0.214**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
+Current beta: **1.0.215**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
 Approved (on no channel), 1.0.199 In Review; which one goes public waits on Eugene.
 Betas upload automatically after the tests and the build (release policy in CLAUDE.md, since 2026-11-10).
 Closed and superseded items, with the reason each closed: [history](docs/todo-history.md).
@@ -139,7 +139,8 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   worker news-allowance, brief ready in the coordinator's scratchpad (spec-news-allowance.md): access type per feed
   (subscription / metered / free-stories / free; preset defaults unverified, user can change), 'used of total' for
   metered sites from the site's own meter banner in captured pages or HUD Desk's own count, total entered on the
-  phone when no banner. Started 2026-12-07 after the 1.0.214 merge (Cursor, dispatch ctx_eb258ead2612).
+  phone when no banner. Merged with its follow-up (front-page titles, WSJ '-<8 hex>' rule, budget in a metered
+  headline list's row 0) as beta 1.0.215, bridge 1.0.215. His check: the feed list's type column, a metered paper.
   Guardian, 2026-12-07 after his Allow in the Work profile: the next feed read was `http=200 items=100 via=fetch` (the
   earlier 403 did not repeat), first article ready through the Work profile's Chrome in 2.7 s. Extension 1.0.9 Reload
   not confirmed (not needed for this feed now).
@@ -167,6 +168,8 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   setLocalStorage fallback, News ready articles + opened documents (30 days) + 'Keep on phone' pins, 100 MB limit,
   offline Reader list and News, positions synced later, Settings > Reader > Offline reading. Unknown until his
   phone test: the plugin opening with no internet, IndexedDB persistence and quota in the Even app.
+  Added to the same worker (it owns readerHome): Eugene, same day, the Reader list's row 1 as a tab row '[Saved]  News
+  PC' (click cycles, the rows below switch), replacing the lead rows 'Browse PC folders' and 'News'.
 
 - [ ] **Glasses cursor lands on a list's heading (Eugene, 2026-12-07, beta 1.0.212: "the top row shows news feeds
   and you can move the cursor to it but you can't click on it").** Cause: main.ts cursor step skips headings, then

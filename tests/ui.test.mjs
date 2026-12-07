@@ -137,7 +137,7 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/reader-br
 // News feeds (2026-12-07): the headline rows, the real module.
 const readerNewsExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/reader-news.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
-  { exports: readerNewsExports, require: name => ({ './i18n': i18nExports })[name] });
+  { exports: readerNewsExports, require: name => ({ './i18n': i18nExports, './session-list': listExports })[name] });
 // Intl with `zone` as its default time zone: the phone's clock in a test, whatever this PC's zone is.
 // `zone` is a name, or a function read each time a formatter is made (a phone that changes zone).
 const phoneIntl = zone => Object.create(Intl, { DateTimeFormat: { value: function DateTimeFormat(locale, options = {}) {
@@ -9903,7 +9903,7 @@ test('News: several feeds open a list of feeds first; a failed fetch shows its r
   await h.pickRow(1);
   assert.match(container(h, 'head').content, /^\[News feeds\]/);
   assert.deepEqual(readerRows(h), ['Wire', 'Harbour Post']);
-  assert.deepEqual(rightColumn(h), ['[1/4]', '[1/4]']);
+  assert.deepEqual(rightColumn(h), ['[Free]', '[Free]'], 'access type on the right (custom feeds default to free)');
   await h.pickRow(1);
   assert.deepEqual(calls.list.at(-1).slice(0, 2), [NEWS_FEED, 0]);
   await h.pickRow(3);

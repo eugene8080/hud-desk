@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-07. Current beta: **1.0.214**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
+Updated: 2026-12-07. Current beta: **1.0.215**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
 
 Open this file when you update a release in Even Hub:
 
@@ -703,5 +703,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.214: More News sources. Presets for BBC, CBC, The Guardian, The Economist, FT, The Washington Post, WSJ, the South China Morning Post and The Province, and front pages read through your PC's Chrome (CNN, Washington Post, WSJ, The Province). Up to 30 feeds; the glasses' feed list pages. Paywalled papers show their free stories; if none is free, headlines with summaries. Metered papers load a story only when you open it, so your monthly free articles are not used up.
+1.0.215: News shows what each paper costs you. The feed list says Subscribed, Free, Free stories, or for papers with a monthly allowance how many you have used, such as 2/5 (from the site's own counter when a page shows it, or the total you enter on the phone). A metered paper's headline list shows the budget at the top. Front pages (CNN, WSJ) now show real headlines, without photo credits or market tickers.
 <!-- whatsnew:end -->

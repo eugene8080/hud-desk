@@ -63,6 +63,9 @@ export function pageAccess(doc, drop) {
   // false, "False", "false", schema.org's Boolean enumeration (https://schema.org/False), in a list or alone.
   const isFalse = value => Array.isArray(value) ? value.some(isFalse) : value === false ||
     (typeof value === 'string' && /^(?:false|(?:https?:\/\/)?schema\.org\/false|schema:false)$/i.test(value.trim()));
+  // true / "True" / schema.org True: an article the site declares free (News meter: does not count as used).
+  const isTrue = value => Array.isArray(value) ? value.some(isTrue) : value === true ||
+    (typeof value === 'string' && /^(?:true|(?:https?:\/\/)?schema\.org\/true|schema:true)$/i.test(value.trim()));
   // A declared word count: a whole number from 1 to 1,000,000 (a number, or a string such as "1,240").
   const declaredWords = value => {
     const number = typeof value === 'number' ? value
@@ -79,6 +82,7 @@ export function pageAccess(doc, drop) {
   };
 
   let notFree = false;
+  let free = false;
   const counts = [];
   const selectors = [];
   // A hasPart that is not free (Google's markup: a WebPageElement with the paywalled part's cssSelector).
@@ -90,6 +94,7 @@ export function pageAccess(doc, drop) {
   const visit = (node, depth) => {
     if (!node || typeof node !== 'object' || depth > 2 || !isContent(node)) return;
     if (isFalse(node.isAccessibleForFree)) notFree = true;
+    else if (isTrue(node.isAccessibleForFree)) free = true;
     const words = declaredWords(node.wordCount);
     if (words !== null) counts.push(words);
     for (const piece of asList(node.hasPart)) part(piece);
@@ -119,9 +124,11 @@ export function pageAccess(doc, drop) {
   const value = element => element.getAttribute('content') ?? element.textContent ?? '';
   for (const element of page.querySelectorAll('[itemprop~="isAccessibleForFree"]')) {
     const owner = ownerOf(element);
-    if (!isFalse(value(element)) || !aboutPage(owner)) continue;
-    notFree = true;
-    if (owner) for (const selector of owner.querySelectorAll('[itemprop~="cssSelector"]')) selectors.push(value(selector));
+    if (!aboutPage(owner)) continue;
+    if (isFalse(value(element))) {
+      notFree = true;
+      if (owner) for (const selector of owner.querySelectorAll('[itemprop~="cssSelector"]')) selectors.push(value(selector));
+    } else if (isTrue(value(element))) free = true;
   }
   for (const element of page.querySelectorAll('[itemprop~="wordCount"]')) {
     const words = declaredWords(value(element));
@@ -157,7 +164,8 @@ export function pageAccess(doc, drop) {
     return chars;
   };
 
-  const result = { notFree, wordCount: counts.length ? Math.min(...counts) : null, partChars: notFree ? partText() : null };
+  // free: the article declares isAccessibleForFree true and does not also declare false (a not-free signal wins).
+  const result = { notFree, free: free && !notFree, wordCount: counts.length ? Math.min(...counts) : null, partChars: notFree ? partText() : null };
   if (!doc) {
     result.loading = page.readyState === 'loading';
     // Same region the readiness check reads (send-core.js copyPage): article / [role=article] /

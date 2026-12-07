@@ -16,6 +16,35 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC beta 1.0.215: worker news-allowance merged (Cursor, 3cacdcc) with the follow-up Orca started for the two queued
+addenda (40467dd; it did start this time). Coordinator read the diffs: access types with preset defaults (metered:
+Washington Post, SCMP, Economist; free-stories: NYT, FT, WSJ; subscription: Bloomberg; free: the rest); 'used' per site
+per UTC month, schema.org isAccessibleForFree true not counted (extension/lib/page-access.js now also returns `free`; no
+extension version change, older extensions still work); a captured meter banner preferred; front-page titles: heading,
+aria-label or longest text, kickers and ages stripped, photo credits never, rows under 4 words without a heading dropped;
+WSJ rule '-<8 hex>'. Version: app 1.0.215; bridge/ changed, BRIDGE_VERSION and LATEST_BRIDGE_VERSION 1.0.215. Checks on
+merged main: tsc clean; npm test 1305 tests, 1303 pass, 0 fail, 2 skipped; beta:update RC 0, channel beta = 1.0.215; app
+build RC 0; bridge:restart exit 0 (health 200 after 2.1 s); bridgeVersion 1.0.215. Live: access types as the presets
+say; CNN and WSJ front pages re-read via=chrome, 0 of 40 titles under 4 words each, no photo credits or tickers. Still
+wrong: WSJ titles are the summary sentences (longest text won), CNN keeps bare 'Analysis' kickers and one
+headline+subtitle run-on; The Province shows only summaries because 6 of 10 complete articles (1,236-2,244 words, no
+subscribe prompt) were classed 'teaser (not free, ...)'. Worker news-fixes-2 (Claude) started for both. NOT done: his
+G2/phone check; a real meter banner seen live.
+
+2026-12-07 UTC worker news-allowance (Cursor, branch eugene8080/news-allowance): each News feed has an access type and
+metered papers show used/total. Eugene: "you should show in the news feed list which ones have a monthly allowance and show
+how many used out of how many total in which other ones just have preset free articles". Done: access
+`subscription`|`metered`|`free-stories`|`free` on feeds and presets (Bloomberg subscription; WaPo/SCMP/Economist metered;
+NYT/FT/WSJ free-stories; BBC/CBC/Guardian/Province/CNN free; custom free); phone select + metered allowance (1–100);
+used per site per UTC month in `news.json` meters (full loads that are not schema.org free; pageAccess now reports
+`free`); `parseMeter` prefers a captured banner ("N of M free articles", "N free articles left", "You have N articles
+remaining"); glasses right label Subscribed / Free stories / Free / `2/5` / `2 used` / Used up; phone Used this month
+line. Exhausted still allows open. Addenda (same branch): front-page titles pick the best anchor (heading/aria, else
+longest; never photo credits; strip age/kicker; drop under-4-word non-heading); WSJ page rule = `-` + 8 hex; metered
+headline list row 0 shows the budget; known-free headlines show Free. Docs: docs/reader.md. Checks: tsc, npm test, app
+build (this worker). NOT done: version bump, beta, bridge restart, push (brief); live re-check of CNN/WSJ titles after
+the fix; his G2/phone check.
+
 2026-12-07 UTC beta 1.0.214: workers news-sources (Cursor, ec753c9) and news-sources-2 (Claude, a649230, same branch; Orca's automatic
 follow-up for the queued addenda stuck at awaiting_agent and was stopped, the coordinator started news-sources-2 with one
 combined brief) merged. Coordinator read the diffs: front-page jobs make no Reader record (addBrowserPage keeps the HTML
