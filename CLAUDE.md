@@ -88,6 +88,11 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-07 UTC from the newest worklog entries:
+- 2026-12-07 UTC worker news-fixes-2 (Claude, branch eugene8080/news-fixes-2, NOT merged, no beta): a page declared not free
+  but 800+ words with no subscribe/sign-in prompt at the end is a full article (`paywall=declared-full`); saved News partials
+  that pass are re-checked to ready at start and before a feed refresh; front-page titles: heading/label first, else the first
+  4-20 word text, summaries last, bare kickers stripped, headline+subtitle anchors cut to the headline. Extension unchanged. NOT
+  done: live check on the Province, CNN, WSJ (no network); bridge restart.
 - 2026-12-07 UTC worker news-allowance (Cursor, merged with its follow-up, beta 1.0.215, bridge 1.0.215): feed access type
  (subscription / metered / free-stories / free) with preset defaults; metered used/total per site per UTC month (schema.org
  free skipped; site meter banner preferred); glasses labels and phone select/allowance/used line; front-page title cleanup

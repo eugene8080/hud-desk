@@ -226,8 +226,14 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
   same site (the page's host or a subdomain of it), https, a path of 2+ segments whose last one is a hyphen slug or a
   dated path; never `/video`, `/videos`, `/live-tv`, `/audio`, `/podcasts`, `/newsletters`, `/account`, `/subscribe`,
   `/search`, `/tag`, `/topic`, `/author`, `/category`, or a section index. Links in document order, deduplicated, at most
-  40. Title = the best text among anchors to that URL (a heading or aria-label/title preferred, else the longest; never a
-  photo credit such as `Name/Reuters`); leading age/kicker stamps stripped; under 4 words with no heading dropped. CNN's
+  40. Title (2026-12-07 rule) = among anchors to one URL, a heading or aria-label/title text first; else the first
+  headline-like text in document order (4-20 words); a text of 21-25 words, under 4 words, or cut off with an ellipsis
+  ranks below that, and a text over 25 words is a summary used only when nothing else exists. A later anchor replaces
+  the kept one only with a higher rank, so among equals the first stays (WSJ: the summary anchor no longer wins by
+  length). An anchor that runs a headline into a subtitle gives its heading child or its first block (child element,
+  else first line). Never a photo credit such as `Name/Reuters`; leading age stamps and a bare kicker word (Analysis,
+  Opinion, Live, Video, Exclusive, Breaking, Watch; with or without the bullet) stripped when an upper-case word follows
+  it; under 4 words with no heading dropped. CNN's
   RSS is not used (last built 2024, newest item 2023).
 - **Front pages through Chrome.** When the page's site is on *Fetch through the PC's Chrome*, refresh queues **one
   Chrome page load** for that home page. The job is not a Reader document: the bridge takes the returned HTML, reads
@@ -399,7 +405,17 @@ tried. (`teaserOf` and `pageAccess` in `bridge/reader-markdown.mjs`; `fetchLink`
      for its spacing). Under 150 declared words says nothing; or
   3. with no word count, it declares `isAccessibleForFree` false, unless the part its `cssSelector` names is in
      the page with at least 500 characters (the text is there; a script hides it in a browser). Reasons in the
-     log: `part missing` (a selector whose part is not in the page: Bloomberg) and `not free` (no measure at all).
+     log: `part missing` (a selector whose part is not in the page: Bloomberg) and `not free` (no measure at all,
+     and the text is not full length, below).
+  **Declared not free but full length (2026-12-07, `declaredFull`):** a metered site can declare `isAccessibleForFree`
+  false on a page that serves the whole story (The Province: six of ten stories, 1,236-2,244 words, were saved as
+  teasers). A page declared not free with no paywalled part missing is a full article when its extracted text has full
+  length: at least 85 % of a declared word count (`FULL_SHARE`), or, with no declared count, at least 800 words
+  (`FULL_WORDS`) and no subscribe / sign-in / log-in / sign-up prompt in the last 600 characters. A short page, a page
+  with its part missing (Bloomberg, NYT, WSJ, FT teasers) and a full-length text that ends in a prompt stay teasers. The
+  log line is `paywall=declared-full`. The News feed's access type is not changed by this. Saved partial News
+  documents are re-checked with the same text rule (800 words, clean ending) at the bridge start and before each feed
+  refresh (`recheckPartials`): a text that passes becomes ready with no page load.
   A short article with none of these signals is never a teaser beyond the 500-character rule. Cost of a wrong
   call: a page that declares itself not free, sends its whole text and gives no word count or selector is
   kept with its whole text but marked *Paywall* (unless the archive has a longer copy).
