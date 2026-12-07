@@ -123,6 +123,11 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   'Only articles I can read' (on) hides Chrome teasers. His steps: nytimes.com on 'Fetch through the PC's
   Chrome', the extension grant, and staying logged in to NYT in that Chrome profile.
 
+- [ ] **Glasses cursor lands on a list's heading (Eugene, 2026-12-07, beta 1.0.212: "the top row shows news feeds
+  and you can move the cursor to it but you can't click on it").** Cause: main.ts cursor step skips headings, then
+  clamps to row 0 when no previous page exists. Same in every pickHead list (News feeds, headlines, library browser,
+  Send to a chat, text pickers). Worker heading-cursor (Cursor, dispatch ctx_0796f9433873, started 2026-12-07).
+
 - [ ] **AI Chat: Ollama gone, Antigravity 'does not work' (Eugene, 2026-12-07).** Ollama: the saved local model
   qwen4-35b-a3b-ctx32k:latest is no longer installed (Ollama has qwen4-35b-a3b-ctx128k:latest), so the bridge marked
   the engine unavailable and the app hid it. Fixed on his bridge: POST /api/ai/settings models.local =
