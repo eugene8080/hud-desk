@@ -133,6 +133,12 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   WSJ presets, free-first / summaries only when nothing is free, 3-in-a-row and 20-try limits, 30 feeds, refused
   feeds read through Chrome, presets attached to URL feeds, per-feed preload mode ('When I open it' for metered sites).
   After its release: restore preload 10 and check each paper live.
+  Next, after news-sources-2 is merged (Eugene, same day: "show in the news feed list which ones have a monthly
+  allowance and show how many used out of how many total in which other ones just have preset free articles"):
+  worker news-allowance, brief ready in the coordinator's scratchpad (spec-news-allowance.md): access type per feed
+  (subscription / metered / free-stories / free; preset defaults unverified, user can change), 'used of total' for
+  metered sites from the site's own meter banner in captured pages or HUD Desk's own count, total entered on the
+  phone when no banner. Not started yet (same code as news-sources-2).
   2. Found on 1.0.209, fixed in beta 1.0.210 (worker news-fixes, Cursor, merged): the native
   Reader list shows a scroll bar with both 'Browse PC folders' and 'News' (8 documents a page + 2 lead rows); the
   phone's 'Only articles I can read' is a large plain checkbox, not the Settings switch; a feed whose site is not
