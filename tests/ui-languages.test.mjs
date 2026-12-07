@@ -393,7 +393,9 @@ test('Gmail categories fit glasses picker rows and filter summaries in all nine 
         const layout = fine.fineListLayout(font);
         assert.equal(fine.fineListTitle(row, layout.right - layout.itemX, font, false), row, `${lang} ${font}`);
       }
-      const summary = mail.mailFilterColumn(`${name} +99`, 99);
+      // Long extras so only the category name fits beside +99 (the packing under test).
+      const extras = Array.from({ length: 99 }, () => 'ExtraLabelNameThatWillNotFit');
+      const summary = mail.mailFilterColumn([name, ...extras]);
       assert.equal(summary, `[${name} +99]`, lang);
       assert.ok(within('Gmail category filter summary', lang, summary, w(summary), RIGHT));
     }

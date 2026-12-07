@@ -88,6 +88,8 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-07 UTC from the newest worklog entries:
+- 2026-12-07 UTC worker filter-label (Cursor, branch eugene8080/filter-label; not released): Email/Messaging filter rows list
+ every selected name that fits ('Primary, Newsletters'), not 'Primary +1'; app only. Awaits release and his G2 check.
 - 2026-12-07 UTC worker news-sources-2 (Claude, merged, beta 1.0.214, bridge 1.0.214, extension 1.0.9): 30 feeds; a feed the bridge's fetch is
   refused (403) is read through the PC's Chrome (extension 1.0.9 sends XML as text); WSJ presets (five feeds and a front page), the add select
   grouped by newspaper; a preset attaches to a URL feed with the same address; a feed with no readable article lists headline summaries

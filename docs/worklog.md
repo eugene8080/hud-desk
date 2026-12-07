@@ -16,6 +16,14 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC worker filter-label (Cursor, branch eugene8080/filter-label; not released): Email and Messaging filter
+rows list every selected name that fits the right column ('Primary, Newsletters'), not only the first plus '+N'.
+mailFilterColumn packs names joined by ', ' against glassWidth/RIGHT_ROOM (native) or a caller-supplied measure
+(fineMeasure + RIGHT_LABEL_ROOM for a pixel font); one name that does not fit alone is still shortened with '…'.
+Phone Labels/Networks cards stay checkboxes; the glasses-list mirror shows the same packed right label (CSS may wrap).
+Tests: two names that fit, many with '+N', a long single name, Terminus, Messaging networks. Checks: tsc, npm test,
+app build. NOT done: version bump, beta, push (coordinator); Eugene's G2 look at Primary + Newsletters on the filter row.
+
 2026-12-07 UTC beta 1.0.214: workers news-sources (Cursor, ec753c9) and news-sources-2 (Claude, a649230, same branch; Orca's automatic
 follow-up for the queued addenda stuck at awaiting_agent and was stopped, the coordinator started news-sources-2 with one
 combined brief) merged. Coordinator read the diffs: front-page jobs make no Reader record (addBrowserPage keeps the HTML

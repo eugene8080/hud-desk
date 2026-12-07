@@ -1,6 +1,6 @@
 import { api, type ImageAnswer, type ImageRequest, type MailAccount, type MailConversation, type MailLabel, type MailPage, type MailThread, type ReaderFileAdded } from './api';
 import { intlLocale, t, type Key } from './i18n';
-import { glassWidth, MENU_RIGHT, menuTitle, withPdfMark, type SessionColumns } from './session-list';
+import { glassWidth, RIGHT_ROOM, withPdfMark, type SessionColumns } from './session-list';
 
 export type ReaderContent = { text: string; openingOffset?: number };
 export type ReaderSource<Content extends ReaderContent = ReaderContent> = {
@@ -40,11 +40,23 @@ export function mailDate(timestamp: number, now = new Date()): string {
   return `${date.getDate()} ${new Intl.DateTimeFormat('en-GB', { month: 'short' }).format(date)}`;
 }
 
-export function mailFilterSummary(selected: Set<string>, names: Map<string, string>): string {
-  const first = selected.values().next().value;
-  if (first === undefined) return t('mailNoLabels');
-  const extra = selected.size - 1;
-  return `${names.get(first) ?? (first.endsWith(':INBOX') ? 'Inbox' : t('unavailableSection'))}${extra ? ` +${extra}` : ''}`;
+// Display names for the selected label keys, in the caller's list order.
+export function mailFilterNames(selected: Iterable<string>, names: Map<string, string>): string[] {
+  return [...selected].map(key => names.get(key) ?? (key.endsWith(':INBOX') ? 'Inbox' : t('unavailableSection')));
+}
+
+// Selected filter names joined by ', '. When `fits` is set (glasses right column), keep as many as
+// fit and put the rest as ' +N'; without it (phone), every name is listed so the card can wrap.
+export function mailFilterSummary(names: string[], fits?: (text: string) => boolean): string {
+  if (!names.length) return t('mailNoLabels');
+  if (!fits) return names.join(', ');
+  for (let n = names.length; n >= 1; n--) {
+    const rest = names.length - n;
+    const text = `${names.slice(0, n).join(', ')}${rest ? ` +${rest}` : ''}`;
+    if (fits(text)) return text;
+  }
+  const rest = names.length - 1;
+  return `${names[0]}${rest ? ` +${rest}` : ''}`;
 }
 
 type ImageRef = { message: string; part?: string; remote?: number };
@@ -228,10 +240,35 @@ export function mailColumns(thread: MailThread): SessionColumns {
     titleSuffix: withPdfMark('', thread.hasPdf), right: date, preserveSuffix: false };
 }
 
-export function mailFilterColumn(summary: string, extra: number): string {
-  const suffix = extra ? ` +${extra}` : '';
-  const label = suffix ? summary.slice(0, -suffix.length) : summary;
-  return `[${menuTitle(label, MENU_RIGHT.width - 6 - glassWidth(`[]${suffix}`), false)}${suffix}]`;
+// Glasses Filter row right label: as many selected names as fit the right column, then ' +N'.
+// measure/room: native glassWidth and RIGHT_ROOM by default; a pixel font passes fineMeasure and
+// RIGHT_LABEL_ROOM so the same packing is checked in that font's widths.
+export function mailFilterColumn(
+  names: string[],
+  measure: (text: string) => number = glassWidth,
+  room = RIGHT_ROOM,
+): string {
+  if (!names.length) return `[${t('mailNoLabels')}]`;
+  const label = (taken: string[], rest: number, head = taken.join(', ')) => {
+    const suffix = rest ? ` +${rest}` : '';
+    return `[${head}${suffix}]`;
+  };
+  for (let n = names.length; n >= 1; n--) {
+    const text = label(names.slice(0, n), names.length - n);
+    if (measure(text) <= room) return text;
+  }
+  // One name that does not fit alone: shorten it (…), keep any +N.
+  const rest = names.length - 1;
+  const suffix = rest ? ` +${rest}` : '';
+  let head = names[0];
+  while (Array.from(head.replace(/…$/, '')).length > 1 && measure(label([head.replace(/…$/, '') + '…'], rest)) > room) {
+    head = Array.from(head.replace(/…$/, '')).slice(0, -1).join('') + '…';
+  }
+  if (measure(label([head], rest)) > room) {
+    const first = Array.from(names[0])[0] ?? '';
+    head = `${first}…`;
+  }
+  return label([head], rest);
 }
 
 export const MAIL_LABELS_KEY = 'mail-labels';
@@ -402,7 +439,7 @@ export class Mail {
     const sizeLimit = result.size === undefined ? LEGACY_MAIL_PAGE_MAX : MAIL_PAGE_MAX;
     const size = result.size ?? Math.min(requested, sizeLimit);
     return { ...result, size, sizeLimit, mailbox: this.mailboxName(), items: [...result.items].sort((a, b) => b.date - a.date),
-      filterColumn: mailFilterColumn(mailFilterSummary(new Set(picks), this.names), Math.max(0, picks.length - 1)) };
+      filterColumn: mailFilterColumn(mailFilterNames(picks, this.names)) };
   }
 
   async picker(refresh = false, search = '', rows = 10) {

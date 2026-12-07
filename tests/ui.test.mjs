@@ -1090,7 +1090,7 @@ test('phone and glasses use the same module and label selection in both directio
   assert.equal(h.storage.get('module'), 'email');
   assert.equal(phone.selectedMailLabels().has('work:INBOX'), true);
   await phone.toggleMailLabel('work:Label_1');
-  assert.match(container(h, 'menu-right').content, /Inbox \+1/);
+  assert.match(container(h, 'menu-right').content, /Inbox, Bulletins/);
   assert.deepEqual(requests.at(-1).filter, ['work:INBOX', 'work:Label_1']);
   await h.pickRow(1);
   assert.match(container(h, 'body').content, /\[x\] Bulletins/);
@@ -3121,18 +3121,50 @@ test('label picker applies voice search on release, replaces and clears queries,
   assert.match(container(noVoice, 'body').content, /Field Notes/);
 });
 
-test('mail list dates use the local day, and filter summaries show first label and extras', () => {
-  const { mailDate, mailFilterSummary, mailFilterColumn } = mailModule({});
+test('mail list dates use the local day, and filter summaries list every name that fits', () => {
+  const { mailDate, mailFilterSummary, mailFilterColumn, mailFilterNames } = mailModule({});
   const now = new Date(2026, 10, 26, 23, 30);
   assert.equal(mailDate(new Date(2026, 10, 26, 14, 5).getTime(), now), '14:05');
   assert.equal(mailDate(new Date(2026, 10, 25, 23, 59).getTime(), now), '25 Nov');
-  assert.equal(mailFilterSummary(new Set(), new Map()), 'None');
-  assert.equal(mailFilterSummary(new Set(['work:INBOX']), new Map()), 'Inbox');
-  const names = new Map([['work:Label_1', 'Bulletins']]);
-  assert.equal(mailFilterSummary(new Set(['work:Label_1', 'work:INBOX', 'work:Label_2']), names), 'Bulletins +2');
-  const fitted = mailFilterColumn(`${'Long label '.repeat(12).trim()} +2`, 2);
+  assert.equal(mailFilterSummary([]), 'None');
+  assert.equal(mailFilterSummary(['Inbox']), 'Inbox');
+  assert.equal(mailFilterSummary(['Primary', 'Newsletters']), 'Primary, Newsletters');
+  const keys = ['work:Label_1', 'work:INBOX', 'work:Label_2', 'work:Label_3', 'work:Label_4'];
+  const nameMap = new Map([['work:Label_1', 'A'], ['work:INBOX', 'B'], ['work:Label_2', 'C'],
+    ['work:Label_3', 'D'], ['work:Label_4', 'E']]);
+  const five = mailFilterNames(keys, nameMap);
+  assert.equal(five.join('|'), 'A|B|C|D|E');
+  // Phone / unlimited: every name. Glasses: pack until the right column is full.
+  assert.equal(mailFilterSummary(five), 'A, B, C, D, E');
+  assert.equal(mailFilterSummary(five, text => listExports.glassWidth(text) <= 20), 'A +4');
+  assert.equal(mailFilterColumn(['Primary', 'Newsletters']), '[Primary, Newsletters]');
+  assert.equal(mailFilterColumn(['A', 'B', 'C', 'D', 'E']), '[A, B, C, D, E]');
+  // Many labels: keep the first that fit, then +N (native column room).
+  const many = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot'];
+  const packed = mailFilterColumn(many);
+  assert.match(packed, /^\[Alpha, Bravo/);
+  assert.match(packed, / \+\d\]$/);
+  assert.ok(listExports.glassWidth(packed) <= listExports.MENU_RIGHT.width - 6);
+  const long = 'Long label '.repeat(12).trim();
+  const fitted = mailFilterColumn([long, 'Other', 'Third']);
   assert.match(fitted, /… \+2\]$/);
   assert.ok(listExports.glassWidth(fitted) <= listExports.MENU_RIGHT.width - 6);
+  // Pixel font (Terminus): same packing against RIGHT_LABEL_ROOM.
+  const terminus = fineExports.fineMeasure('terminus');
+  const pixel = mailFilterColumn(['Primary', 'Newsletters'], terminus, fineExports.RIGHT_LABEL_ROOM);
+  assert.equal(pixel, '[Primary, Newsletters]');
+  assert.ok(terminus(pixel) <= fineExports.RIGHT_LABEL_ROOM);
+  const pixelMany = mailFilterColumn(
+    ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel'],
+    terminus, fineExports.RIGHT_LABEL_ROOM);
+  assert.match(pixelMany, /^\[Alpha/);
+  assert.match(pixelMany, / \+\d\]$/);
+  assert.ok(terminus(pixelMany) <= fineExports.RIGHT_LABEL_ROOM);
+  // Messaging networks use the same column packing.
+  assert.equal(mailFilterColumn(['Signal', 'WhatsApp']), '[Signal, WhatsApp]');
+  const nets = mailFilterColumn(['BlueBubbles', 'Facebook Messenger', 'Google Messages', 'Signal', 'WhatsApp']);
+  assert.match(nets, /^\[/);
+  assert.ok(listExports.glassWidth(nets) <= listExports.MENU_RIGHT.width - 6);
 });
 
 test('the Email and Chat POSTs use their exact payload and never replay after a disconnect', async () => {
