@@ -82,8 +82,10 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   built: a News list in the Reader. The bridge reads the RSS/Atom feeds he names, the glasses list the headlines
   (Reader list: scroll, select, open), the full text comes through the existing link path (bridge fetch, paywall
   check, the PC's Chrome for listed sites; Bloomberg ready 1.4-3.4 s after an Android share), with a slow
-  background preload of the newest N per feed. Waits on Eugene: go or no, which papers and sections, how many to
-  preload. Screenshots of Even's News widget only if the list should copy its look.
+  background preload of the newest N per feed. Eugene, 2026-12-07: "1.go 2. just Bloomberg now front page. 3. 10".
+  Feed checked 2026-12-07: https://feeds.bloomberg.com/news.rss (301 to bloomberg.com/feeds/news.rss, RSS 2.0,
+  20 items in front-page order, not time order; videos and audio have no text). Worker news-feed (Claude, dispatch
+  ctx_4a4620c24166) started 2026-12-07; not merged. After the release: set the feed on his bridge, check it live.
 
 - [ ] **Node 24.15.0 crashes on Windows: update Node on both PCs (2026-12-05).** Cause of the file-level 'test
   failed' with no subtest named (tests/local-agents.test.mjs 2026-11-27, tests/chat-share.test.mjs 2026-12-05, and
