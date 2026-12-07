@@ -16,6 +16,30 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC beta 1.0.222: worker ai-list-fail merged (Cursor). It reproduced the live row shapes in the UI harness and blamed
+Object.hasOwn in aiEffortName/aiEfforts on older WebViews (only effort rows call it); it swapped it for
+Object.prototype.hasOwnProperty.call, added a per-row fallback, and made aiHome's catch log the error (diag) and show
+'AI chat failed: <reason>' with New chat still selectable. Coordinator's check: the theory does not fit his phone, because
+app/src/glasses-strip.ts:12 calls Object.hasOwn for his saved scene and his phone draws the strip with that scene; the
+change is harmless, the cause stays open until the glasses show the reason. App only: bridge/ unchanged, BRIDGE_VERSION
+stays 1.0.221, no restart. Checks on merged main: tsc clean; npm test 1359 tests, 1357 pass, 0 fail, 2 skipped;
+beta:update RC 0, channel beta = 1.0.222; app build RC 0. Also 2026-12-07: Eugene's airplane-mode test of
+offline reading passed ('airplane mode works'); he asked that Saved hold only shared and added articles, not News (offline
+Saved listed every phone copy): sent to worker news-fonts. Extension 1.0.10 reloaded by him; the Sportsnet overview copy
+had links=391 scrolled=yes but items=0: worker page-scroll-2 started.
+
+2026-12-07 UTC worker ai-list-fail (Cursor, branch eugene8080/ai-list-fail; not released): glasses AI Chat showed
+'AI chat failed' right after starting an Antigravity chat with a separate effort (live rows: empty-title Antigravity
+`gemini-4-hydrogen-low` + `effort: 'low'` + modelLabel, Claude and Antigravity `auto` without effort; phone Recent
+chats fine; GET /api/ai/chats 200, no POST .../messages). Cause: `Object.hasOwn` in `aiEffortName` / `aiEfforts`
+(Chrome 93+; Even's WebView can be older) — only effort rows call it, so opening or listing those chats threw into
+aiHome's empty catch / openAi's aiNotice. Fix: `Object.prototype.hasOwnProperty.call` (as fine-text/main already do);
+`aiTitle` tolerates a non-string title; null effort no longer prints 'Default' on the status/right label; aiHome catch
+logs to diag and shows 'AI chat failed: <reason>' with New chat still selectable; a single bad row falls back instead
+of killing the list. Tests: tests/ai-list-fail.test.mjs (no Object.hasOwn VM), ui.test.mjs live row shapes, throwing
+row, dead list fetch, Antigravity engine→model→effort→voice→send. App only. NOT done: version bump, beta, push;
+Eugene's G2 check of a new Antigravity chat with effort.
+
 2026-12-07 UTC beta 1.0.221: worker news-markers merged (Claude, 8a1dbc9, and the follow-up 23d883f after Eugene asked 'what happened
 to the Wall Street journal?': both WSJ feeds showed nothing ready because they were 'When I open it'; the coordinator set
 FT, WSJ World and WSJ front page to 'ahead' on his bridge, and the follow-up changed the WSJ and FT preset defaults).

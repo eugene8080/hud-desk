@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-07. Current beta: **1.0.221**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
+Updated: 2026-12-07. Current beta: **1.0.222**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
 
 Open this file when you update a release in Even Hub:
 
@@ -708,5 +708,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.221: News headlines get the same markers as your other lists: / for a story loaded and not read yet, - once you have read it, moving dots while it loads, and o for a story not loaded yet. WSJ and FT now load their free stories in advance, like the New York Times; only papers with a monthly allowance wait until you open a story.
+1.0.222: AI Chat on the glasses no longer stops at a bare 'AI chat failed': a chat row that cannot be drawn shows a plain fallback, the page says what went wrong, and New chat stays usable, so a new Antigravity chat reaches the page where you speak.
 <!-- whatsnew:end -->

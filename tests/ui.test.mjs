@@ -1303,6 +1303,112 @@ test('AI Chat Engine menu marks the current choice and opens the switch note aft
   await h.pickRow(1); await h.tap(); await h.tap();
   assert.equal(fake.chats[0].model, 'fixture:32k');
 });
+
+// Antigravity effort rows (2026-12-07): live G2 failure showed 'AI chat failed' after starting a chat with
+// effort separate from a model id that already carries it. Cause: Object.hasOwn (Chrome 93+) in aiEffortName.
+test('AI Chat list: Antigravity effort rows from the live failure render', async () => {
+  const now = Date.now();
+  const chats = [
+    chatRecord({ id: 'agy-new-1', item: null, title: '', engine: 'antigravity', model: 'gemini-4-hydrogen-low',
+      modelLabel: 'Gemini 4 Hydrogen', effort: 'low', updatedAt: now, calendar: true, working: false, unread: false }),
+    chatRecord({ id: 'agy-new-2', item: null, title: '', engine: 'antigravity', model: 'gemini-4-hydrogen-low',
+      modelLabel: 'Gemini 4 Hydrogen', effort: 'low', updatedAt: now - 1, calendar: true, working: false, unread: false }),
+    chatRecord({ id: 'claude-reader', item: { kind: 'reader', id: 'doc-1' }, title: 'AB', engine: 'claude', model: 'opus',
+      updatedAt: now - 2, calendar: true, repliedAt: now - 2, working: false, unread: false }),
+    chatRecord({ id: 'agy-reader', item: { kind: 'reader', id: 'doc-2' }, title: 'CD', engine: 'antigravity', model: 'auto',
+      updatedAt: now - 3, calendar: true, repliedAt: now - 3, working: false, unread: false }),
+  ];
+  const fake = fakeAi(chats);
+  const h = await moduleHarness({ capabilities: { ...aiCaps, aiChatEngine: true, ai: ['local', 'claude', 'antigravity'] },
+    storage: { module: 'ai' }, ai: fake.api });
+  assert.doesNotMatch(container(h, 'body').content, /AI chat failed/);
+  assert.match(container(h, 'body').content, /New chat/);
+  assert.match(container(h, 'body').content, /\n AB\n CD/);
+  assert.match(container(h, 'menu-right').content, /\[Antigravity · Gemini 4 H…\]/);
+  assert.match(container(h, 'menu-right').content, /\[Claude · opus\]/);
+  assert.match(container(h, 'menu-right').content, /\[Antigravity · auto\]/);
+});
+
+test('AI Chat list: a throwing row keeps New chat and shows the reason', async () => {
+  const fake = fakeAi([
+    chatRecord({ id: 'ok', item: null, title: 'Trail plan', engine: 'claude', model: 'sonnet' }),
+    chatRecord({ id: 'bad', item: null, title: 'Camp plan', engine: 'claude', model: 'sonnet' }),
+  ]);
+  const real = aiExports.aiColumns;
+  aiExports.aiColumns = (chat, showModel) => {
+    if (chat.id === 'bad') throw new Error('fixture row boom');
+    return real(chat, showModel);
+  };
+  try {
+    const h = await moduleHarness({ capabilities: { ...aiCaps, aiChatEngine: true }, storage: { module: 'ai' }, ai: fake.api });
+    assert.doesNotMatch(container(h, 'body').content, /^AI chat failed$/m);
+    assert.match(container(h, 'body').content, /New chat/);
+    assert.match(container(h, 'body').content, /Trail plan/);
+    assert.match(container(h, 'body').content, /Camp plan/);
+    assert.match(h.elements.get('diag').textContent, /AI Chat row bad: fixture row boom/);
+  } finally { aiExports.aiColumns = real; }
+});
+
+test('AI Chat list: a dead list fetch shows the reason and keeps New chat', async () => {
+  const fake = fakeAi([]);
+  fake.api.chats = async () => { throw new Error('fixture list boom'); };
+  const h = await moduleHarness({ capabilities: aiCaps, storage: { module: 'ai' }, ai: fake.api });
+  assert.match(container(h, 'body').content, /New chat/);
+  assert.match(container(h, 'body').content, /AI chat failed: fixture list boom/);
+  assert.match(h.elements.get('diag').textContent, /AI Chat list: fixture list boom/);
+  await h.pickRow(1);
+  assert.match(container(h, 'body').content, /Local \(Ollama\)|Claude/);
+});
+
+test('AI Chat Antigravity new-chat flow with effort reaches send', async () => {
+  const group = { id: 'gemini-4-hydrogen-high', label: 'Gemini 4 Hydrogen',
+    variants: { high: 'gemini-4-hydrogen-high', xhigh: 'gemini-4-hydrogen-xhigh', medium: 'gemini-4-hydrogen-medium', low: 'gemini-4-hydrogen-low' } };
+  const fake = fakeAi([]);
+  const messages = [];
+  fake.engines.length = 0;
+  fake.engines.push(
+    { id: 'antigravity', model: 'auto', models: ['auto', group.id, ...Object.values(group.variants)], groups: [group], available: true },
+    { id: 'local', model: 'fixture:32k', models: ['fixture:32k'], available: true },
+  );
+  fake.api.create = async (engine, item, title, model, effort) => {
+    fake.calls.push(['create', engine, item?.kind ?? null, model, effort]);
+    const chat = chatRecord({ id: 'new', engine, item, title: title ?? '',
+      model: effort && group.variants[effort] ? group.variants[effort] : (model ?? 'auto'),
+      ...(effort ? { modelLabel: group.label, effort } : {}),
+      calendar: true, history: [], working: false, unread: false });
+    fake.chats.unshift(chat);
+    return structuredClone(chat);
+  };
+  const h = await moduleHarness({ capabilities: { ...aiCaps, aiChatEngine: true, ai: ['antigravity', 'local'], voice: true },
+    storage: { module: 'ai' }, ai: fake.api });
+  // api.say for AI handles posts .../messages; capture through the harness send spy after open.
+  const say = h.api.say;
+  h.api.say = async (handle, text) => {
+    messages.push([handle, text]);
+    return say(handle, text);
+  };
+  await h.pickRow(1);
+  assert.match(container(h, 'body').content, /Antigravity/);
+  await h.scroll('down'); await h.tap(); // Antigravity
+  assert.match(container(h, 'body').content, /Gemini 4 Hydrogen/);
+  await h.scroll('down'); await h.tap(); // group
+  assert.match(container(h, 'body').content, /Default\n.*Low/);
+  await h.scroll('down'); await h.tap(); // Low
+  await h.flush(); await h.flush();
+  assert.doesNotMatch(container(h, 'body')?.content ?? '', /AI chat failed/);
+  assert.deepEqual(fake.calls.find(([verb]) => verb === 'create'),
+    ['create', 'antigravity', null, 'gemini-4-hydrogen-high', 'low']);
+  assert.equal(fake.chats[0].model, 'gemini-4-hydrogen-low');
+  assert.equal(fake.chats[0].effort, 'low');
+  assert.equal(container(h, 'body').content.trim(), '');
+  assert.match(container(h, 'voice').content, /Antigravity/);
+  h.press(); await h.flush(); h.audio(); h.release(); await h.flush();
+  assert.equal(voiceBody(h), 'A voice test.');
+  await h.tap();
+  assert.deepEqual(h.sends, [{ handle: 'ai:new', text: 'A voice test.' }]);
+  assert.deepEqual(messages, [['ai:new', 'A voice test.']]);
+});
+
 const aiCaps = { voice: true, modules: ['ai', 'reader', 'chat', 'email', 'coding'], ai: ['local', 'claude'] };
 
 // Coding's marks on AI Chat rows (Eugene, 2026-12-02: "maybe AI chat should have the unread message indicator as
