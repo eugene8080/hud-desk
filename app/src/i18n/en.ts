@@ -384,6 +384,8 @@ export const en = {
   keyFocusEnable: 'Enable BT keyboard',
   keyFocusArmed: 'BT keyboard on: press any key',
   keyFocusWorking: 'BT keyboard working ✓ (tap again if keys stop)',
+  // Title and aria-label when the button is red: keys are not arriving (2026-12-07).
+  keyFocusWarn: 'BT keyboard not connected: tap',
   // The word beside the keyboard icon in the phone header (2026-11-30), where the row has room.
   keyFocusShort: 'Keyboard',
   finderNoMatch: 'No match',
@@ -871,6 +873,7 @@ export const en = {
   // Settings > Bluetooth keyboard, the keyboard hint's second line, the header's Black screen button.
   keyboardTitle: 'Bluetooth keyboard',
   keyAwakeLabel: 'Keep the phone awake for the keyboard',
+  keyWarnLabel: 'Red keyboard button when keys stop',
   keyAwakeOff: 'Off: the screen turns off as usual.',
   keyAwakeIdle: 'Screen on: from the next key',
   keyAwakeWakeLock: 'Screen on: wake lock',

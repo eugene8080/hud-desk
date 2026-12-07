@@ -16,6 +16,22 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC worker key-warning (Cursor, task task_242186f0717b, branch eugene8080/key-warning). Eugene,
+2026-12-07: "the even app's keyboard button needs to be a very obvious warning color when the keyboard is not
+connected"; chose option 1, red fill, "only on a phone that has used a keyboard" (no orange or amber: his
+2026-11-30 "I don't like the orange color"). Done: the header keyboard button has four looks that keep the
+same 2 px border so the row does not move: quiet grey (off, before a key has ever arrived, or the Settings
+switch off); red fill (`--key-warn` / `--key-warn-ink`: dark `--bad` #ff5f56 with black ink, light #c5221f
+with white) when off after this phone has used a keyboard; green dashed outline while armed; accent fill
+while working. First key saves phone-only `phone-keys-seen` = '1' (shared across demo, like the theme and
+keep-awake; a demo switch does not clear it). Settings > Bluetooth keyboard: 'Red keyboard button when keys
+stop', on by default, saved `phone-key-warn`. Warning title/aria 'BT keyboard not connected: tap' (nine
+languages); the visible word is unchanged. App only: bridge/ unchanged. Checks: tsc clean; npm test 1236
+(1233 pass, 3 skipped, 0 fail); app build ok. Header still fits 360 px in all nine languages (the extra
+1 px of border each side). NOT done: version bump, beta upload, push (coordinator); a live phone check
+(his, after release); the optional one-line note under the switch (the card already has the keep-awake
+note).
+
 2026-12-07 UTC beta 1.0.204: worker chat-link-reader merged (3e16a8e, Claude). Coordinator read the app diff: links come from each
 message's own text (app/src/chat.ts textLinks/chatLink), the long-press row and the click (photo, then voice notes to
 transcribe, then the page's links) add through POST /api/reader/add and the PDF flow; backToPage restores the chat's

@@ -88,6 +88,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-07 UTC from the newest worklog entries:
+- 2026-12-07 UTC worker key-warning (Cursor, branch eugene8080/key-warning; app only): the phone header keyboard
+  button is a red fill when keys are not arriving, only after this phone has used a keyboard (Settings switch,
+  on by default). Armed is a green dashed outline; working stays the accent fill. Bridge unchanged. Awaits
+  merge, release and his phone check.
 - 2026-12-07 UTC worker chat-link-reader (Claude, merged, beta 1.0.204; app only, bridge 1.0.202): a chat's
   https links open in the Reader from the glasses: long-press 'Open link in Reader' (id 1124; picker 'Which link?'
   for several), or a click on a page with no photo and no voice note to transcribe. Links come from each message's

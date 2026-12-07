@@ -299,7 +299,7 @@ test('a video the WebView paused is started again by the next key; each new try 
 test('the status lines: one dictionary key per status, in all nine languages', () => {
   assert.deepEqual(Object.keys(awakeModule.AWAKE_TEXT).sort(), ['idle', 'none', 'off', 'video', 'wakeLock']);
   // blackScreenNote went with the Settings card's Black screen button (2026-12-03).
-  const keys = [...Object.values(awakeModule.AWAKE_TEXT), 'keyboardTitle', 'keyAwakeLabel', 'keyAwakeNote', 'blackScreen', 'blackScreenHint'];
+  const keys = [...Object.values(awakeModule.AWAKE_TEXT), 'keyboardTitle', 'keyAwakeLabel', 'keyAwakeNote', 'keyWarnLabel', 'keyFocusWarn', 'blackScreen', 'blackScreenHint'];
   for (const lang of i18n.LANGS) assert.equal(i18n.dictionaryFor(lang).blackScreenNote, undefined, `${lang}: no blackScreenNote`);
   const en = i18n.dictionaryFor('en');
   assert.deepEqual([en.keyAwakeWakeLock, en.keyAwakeVideo, en.keyAwakeNone], ['Screen on: wake lock', 'Screen on: video', 'Screen on: not available']);
@@ -326,6 +326,8 @@ test('the switch is shared by the real and the demo namespace, like Appearance',
   assert.equal(awakeModule.KEY_AWAKE_KEY, 'phone-key-awake');
   assert.ok(demoMode.SHARED_PREF_KEYS.includes(awakeModule.KEY_AWAKE_KEY));
   assert.ok(demoMode.SHARED_PREF_KEYS.includes(theme.THEME_KEY));
+  assert.ok(demoMode.SHARED_PREF_KEYS.includes('phone-keys-seen'));
+  assert.ok(demoMode.SHARED_PREF_KEYS.includes('phone-key-warn'));
   const raw = new Map();
   const store = { get: async key => raw.get(key) ?? '', set: async (key, value) => { raw.set(key, value); } };
   await demoMode.preferenceStore(store, true).set(awakeModule.KEY_AWAKE_KEY, 'off');
@@ -499,6 +501,7 @@ test('index.html: the Settings card and the header button, switch on by default,
   assert.match(card, /<h4 id="keyboard-title" data-i18n="keyboardTitle">/);
   assert.match(card, /<label class="check"><input type="checkbox" role="switch" id="key-awake" checked><span data-i18n="keyAwakeLabel">/);
   assert.match(card, /<p id="key-awake-status" class="muted" role="status"><\/p>/);
+  assert.match(card, /<label class="check"><input type="checkbox" role="switch" id="key-warn" checked><span data-i18n="keyWarnLabel">/);
   // The card's own Black screen button and its note went (Eugene, 2026-12-03: "Will black screen button in the
   // middle is redundant, it's already at the top of the page. you can remove the explainatin too").
   assert.doesNotMatch(html, /black-screen-settings/);

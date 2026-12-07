@@ -208,6 +208,7 @@ test('Settings > Bluetooth keyboard: the switch and its notes, no Black screen b
   const card = document.getElementById('keyboard-card');
   assert.equal(card.querySelector('button'), null);
   assert.equal(document.getElementById('black-screen-settings'), null);
-  assert.deepEqual([...card.querySelectorAll('[data-i18n]')].map(el => el.getAttribute('data-i18n')), ['keyboardTitle', 'keyAwakeLabel', 'keyAwakeNote']);
+  assert.deepEqual([...card.querySelectorAll('[data-i18n]')].map(el => el.getAttribute('data-i18n')), ['keyboardTitle', 'keyAwakeLabel', 'keyAwakeNote', 'keyWarnLabel']);
+  assert.match(INDEX, /id="key-warn"[^>]*checked/);
   assert.ok(document.querySelector('header #black-screen'), 'the header button stays');
 });

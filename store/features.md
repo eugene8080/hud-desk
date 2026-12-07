@@ -560,8 +560,11 @@ Rule for every agent: each beta release updates this file in the release commit:
   Ctrl to open), Ctrl+F find in the conversation (Enter or F3 next), Ctrl+1/2/3 modules,
   Ctrl+Home/End first and last page, Ctrl+R refresh, Ctrl+N new session or mail, Alt+Left/Right
   back and forward. Ctrl+E is the recent list without holding Ctrl. The ? page shows every key in
-  two columns in the pixel font. An "Enable BT keyboard" button at the top of the phone page connects
-  the keyboard with one press and shows whether keys arrive. Pages opened from Ctrl+, or Ctrl+Shift+P
+  two columns in the pixel font.   An "Enable BT keyboard" button at the top of the phone page connects
+  the keyboard with one press and shows whether keys arrive: quiet grey until this phone has used a
+  keyboard, a green dashed outline after the press until a key arrives, green while keys arrive, and
+  a red fill when keys stop (Settings > Bluetooth keyboard: "Red keyboard button when keys stop", on
+  by default). Pages opened from Ctrl+, or Ctrl+Shift+P
   go back one layer, to that menu.
 - The phone's screen stays on while keys arrive, until 10 minutes after the last key, so the keyboard
   keeps working while the phone lies on the desk or sits in a pocket (Settings > Bluetooth keyboard:
