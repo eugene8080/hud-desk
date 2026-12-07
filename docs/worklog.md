@@ -16,6 +16,47 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC beta 1.0.204: worker chat-link-reader merged (3e16a8e, Claude). Coordinator read the app diff: links come from each
+message's own text (app/src/chat.ts textLinks/chatLink), the long-press row and the click (photo, then voice notes to
+transcribe, then the page's links) add through POST /api/reader/add and the PDF flow; backToPage restores the chat's
+module, page and reply target; PDFs from Chat and Email share that way back (one code path). App only: bridge/
+unchanged, BRIDGE_VERSION stays 1.0.202, no restart. Checks on merged main: tsc clean; npm test and app build (see
+the release commit). NOT done: a live G2 check (his; TODOS.md). Also recorded: the NYT gift article sign-up box
+(Eugene, 2026-12-07). Bridge log: Android share refused by the site (nytimes.com not on his Chrome site list, only
+bloomberg.com); two extension sends with the box open answered 422 (under 100 characters); a send after he closed it
+gave the full article (7,976 characters). Not checked on the live page (the Claude Chrome extension was not
+connected). Worker modal-wall (Codex) dispatched for a second Readability pass without the modal. Adding nytimes.com
+to the Chrome site list and allowing it in the extension is his step (a saved setting and a Chrome permission prompt).
+
+2026-12-07 UTC worker chat-link-reader (Claude Opus 5.5, task task_d5d59731be65, branch eugene8080/chat-link-reader;
+app only, bridge/ unchanged). Eugene, 2026-12-06, on a forwarded article in a WhatsApp group: "when someone sends an
+article link like this to my WhatsApp can I have a option in the context menu or maybe just one click to send over to
+the article fetching?" Done: app/src/chat.ts textLinks/chatLink collect each message's https links from its own text
+(a wrapped link is one link), with the reader-text line each starts on (per-line English rows and '\r' breaks
+counted); trailing . , ; : ! ? quotes * and a ) ] } the address did not open are dropped; the query is kept, the
+#fragment dropped, the host lower-cased; an address stops at a space, < > " `, CJK text or CJK punctuation, or a
+glued next http(s)://; plain http is skipped; one entry per address at its newest place; translations add none. Every
+network the chat list shows. Glasses (app/src/main.ts): long-press 'Open link in Reader' (id 1124; with a link and the
+Reader module; a Chat page has at most seven rows) takes the page's link at once, or 'Which link?' (newest nine, rows
+'host/path' cut at 48 bytes) for several, or the conversation's when the page has none. The chat click is now: photo;
+else voice notes to transcribe (when the PC can transcribe; before, a voice-note page with transcription off ignored
+the click and now falls to the link); else the page's links only. POST /api/reader/add { url }, then the PDF flow
+('Adding it to the Reader…', 'Converting…', the article; a refusal shows the bridge's reason). Back: double-click from
+the article, the waiting page, the failed-link page and (PDF under 'Ask each time') the engine choice page returns to
+the same chat page in Messaging (backToPage restores the module and reply target). Chat and Email PDFs take the same
+way back: one code path (addToReader, openWhenReady returnTo), so the PDF test now expects the chat page. Side effect:
+a library file that opens on the failed-link or choice page now goes back to its folder page, not the Reader list.
+Strings readerOpenLink, readerLinkChoose in nine languages (ja 'リンクを開く': 'リンクをリーダーで開く' is 33 bytes); keysAll's
+Enter row now names the link ('Open picture, link' and translations). Docs: README, store/features.md (feature list
+only), docs/chat.md, docs/reader.md 'Links from Messaging', TODOS.md, CLAUDE.md. Tests (fakes, invented example.*
+addresses): extraction (wrap, punctuation, brackets, query, http, duplicates, translation, CJK, CRLF, line numbers,
+labels), menu row with/without link or Reader, one link at once, picker, conversation fallback, click order, refusal,
+failed fetch, back to the same page; language fit for the new strings and a 192-byte link adding page. Checks: tsc
+clean; npm test 1235 (1232 pass, 3 skipped: ffmpeg absent, Windows SIGTERM, optional width report; 0 fail); app build
+ok. NOT done: Email links (bridge/mail-text.mjs drops link addresses; out of scope); a link inside a Beeper HTML anchor
+whose text is not the address (bridge/chat-text.mjs keeps the anchor text only; would need a bridge change); version
+bump, beta upload, bridge restart, push (coordinator); live G2 check (waits on release).
+
 2026-12-06 UTC beta 1.0.203: worker space-hold merged (7446ff1, Cursor). Coordinator read the app diff: keydown arms a
 400 ms timer (auto-repeat ignored), the timer sends LONG_PRESS through glassEvent, keyup sends LONG_PRESS_RELEASE or,
 for a short press, the Reader page turn that Space did before (now on key up); blur, page hide, resetGlassHold and

@@ -1,12 +1,32 @@
 # Orca Glass TODOs
 Updated: 2026-12-06
 
-Current beta: **1.0.203**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
+Current beta: **1.0.204**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
 Approved (on no channel), 1.0.199 In Review; which one goes public waits on Eugene.
 Betas upload automatically after the tests and the build (release policy in CLAUDE.md, since 2026-11-10).
 Closed and superseded items, with the reason each closed: [history](docs/todo-history.md).
 
 ## Open work
+
+- [ ] **Chat links to the Reader (Eugene, 2026-12-06: "when someone sends an article link like this to my WhatsApp
+  can I have a option in the context menu or maybe just one click to send over to the article fetching?").** Worker
+  chat-link-reader (Claude, 2026-12-07 UTC; app only; merged, beta 1.0.204): long-press 'Open link in Reader' and a click on a page with no
+  photo or voice note to transcribe add the page's https link (several: 'Which link?' picker) through POST
+  /api/reader/add; double-click from the article returns to the chat page (Chat and Email PDFs too). Tests: fakes
+  only. Waits on Eugene's G2 check on a forwarded article in WhatsApp (the
+  long link that wraps over two rows), a gift link, and back to the same chat page. [Links from Messaging]
+  (docs/reader.md)
+
+- [ ] **NYT gift article behind a sign-up box (Eugene, 2026-12-07: "after about five seconds it tries to get you to
+  sign up or log in ... this interferes with the converter").** Bridge log 2026-12-07: his Android share failed
+  ('site refused the fetch, no archive copy'; nytimes.com is not on his Chrome site list, only bloomberg.com); two
+  desktop-extension sends with the box open: 422, under 100 characters of text; a send after he closed the box:
+  the full article (7,976 characters). The text was in the copied page but invisible to Readability (likely the
+  modal's aria-hidden/inert on the rest of the page; not checked live: the Claude Chrome extension was not
+  connected). Worker modal-wall (Codex, dispatched 2026-12-07): a second pass without the modal. Eugene's step:
+  phone Settings > Reader > 'Fetch through the PC's Chrome', add nytimes.com, then allow it in the desktop
+  extension's options; after the modal-wall beta, share an NYT gift link from Android and send one from desktop
+  Chrome with the box open.
 
 - [ ] **Local or cloud AI in phone Settings (Eugene, 2026-12-05: "Yes dispatch the local or cloud AI section").** One
   Settings section with a row per task (voice to text, Cantonese voice notes, PDF conversion, picture reading, a
