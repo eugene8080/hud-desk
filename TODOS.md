@@ -221,10 +221,11 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   24.23.0`, then reinstall the global tools listed by `npm ls -g --depth=0` under the old version). Details:
   docs/worklog.md 2026-12-05 'worker flaky-tests-2' and 'Node 24.23.0 on the bridge PC'.
 
-- [ ] **Flaky under load: 'Reader engines: an unavailable engine is 409; a failed or timed-out conversion keeps the
-  earlier text' (tests/reader-convert.test.mjs).** Failed in the full run 3 times on 2026-12-07 (betas 1.0.217,
-  1.0.224, and in two workers' runs), 13.6-14.5 s; its file alone passes 12/12; a second full run passes. Make it
-  deterministic (injected clock / held fakes, as flaky-tests-2 did for others). Not started.
+- [x] **Flaky under load: 'Reader engines: an unavailable engine is 409; a failed or timed-out conversion keeps the
+  earlier text' (tests/reader-convert.test.mjs).** Closed 2026-12-07 by worker flaky-convert (Cursor): cause was the
+  real 700 ms agent timeout plus up to 10 s kill-wait racing `Date.now()-started < 10_000` under full-suite load.
+  Seams on `runProcess` / `createEngines.processOptions`; test uses a held fake child and injected timers. Proof:
+  30/30 file runs with other tests in parallel; two full `npm test` 1369 / 1366 pass / 0 fail / 3 skipped.
 
 - [ ] **Load-only test failures (2026-12-05).** Worker flaky-tests-2 (Claude, merged 2026-12-05): the
   tests/reader-chrome-retry.test.mjs:236 race fixed (jobs end by the injected clock; assertion failures 4 of 14

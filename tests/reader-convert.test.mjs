@@ -3,6 +3,7 @@
 // (they record their arguments; no model is ever called). Synthetic data only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import { existsSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { createReader } from '../bridge/reader.mjs';
@@ -11,7 +12,7 @@ import { linesToMarkdown, pdfToMarkdown } from '../bridge/reader-pdf.mjs';
 import { createEngines, claudeArgs, codexArgs, markerArgs } from '../bridge/reader-engines.mjs';
 import { fetchPublic } from '../bridge/remote-image.mjs';
 import { articlePdf, makePdf, scannedPdf } from './pdf-fixture.mjs';
-import { ARTICLE_HTML, noEngines, records, stub, tempDir } from './reader-helpers.mjs';
+import { ARTICLE_HTML, noEngines, records, stub, tempDir, until } from './reader-helpers.mjs';
 
 const q = text => new URLSearchParams(text);
 const page = (html, url, type = 'text/html; charset=utf-8') => ({ bytes: Buffer.from(html), contentType: type, url, status: 200 });
@@ -289,8 +290,48 @@ test('Reader engines: an unavailable engine is 409; a failed or timed-out conver
   await reader.idle();
   assert.deepEqual(await item(tried.id).then(i => [i.status, 'error' in i]), ['ready', false]);
 
-  const slow = createEngines({ claude: true, codex: false }, { commands: { claude: stub('sleep', record) }, timeouts: { agent: 700 } });
-  const started = Date.now();
-  await assert.rejects(slow.claude(articlePdf()), { code: 'Claude timed out' });
-  assert.ok(Date.now() - started < 10_000);
+  // Timeout path (2026-12-07, flaky-convert): a held fake child and injected timers, not a real
+  // sleep + wall-clock bound. Under load the old 700 ms timeout + up to 10 s kill-wait pushed
+  // Date.now()-started past 10_000 (failures at 12.7-14.5 s in full npm test runs).
+  const timers = [];
+  const schedule = (fn, ms) => {
+    const handle = { fn, ms };
+    timers.push(handle);
+    return handle;
+  };
+  const cancel = handle => {
+    const i = timers.indexOf(handle);
+    if (i >= 0) timers.splice(i, 1);
+  };
+  const fire = ms => {
+    const i = timers.findIndex(timer => timer.ms === ms);
+    assert.ok(i >= 0, `expected a ${ms} ms timer (have ${timers.map(timer => timer.ms).join(',') || 'none'})`);
+    const [timer] = timers.splice(i, 1);
+    timer.fn();
+  };
+  const heldSpawn = () => {
+    const child = new EventEmitter();
+    child.pid = 4242;
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.stdin = new EventEmitter();
+    child.stdin.end = () => {};
+    return child;
+  };
+  let killed = false;
+  const heldKill = child => {
+    killed = true;
+    queueMicrotask(() => child.emit('close', null));
+  };
+  const slow = createEngines({ claude: true, codex: false }, {
+    commands: { claude: { file: 'held-claude', args: [] } }, timeouts: { agent: 700 },
+    processOptions: { spawn: heldSpawn, killTree: heldKill, setTimeout: schedule, clearTimeout: cancel },
+  });
+  const pending = slow.claude(articlePdf());
+  await until(() => timers.some(timer => timer.ms === 700));
+  assert.deepEqual(timers.map(timer => timer.ms), [700], 'only the configured agent timeout is armed');
+  fire(700);
+  await assert.rejects(pending, { code: 'Claude timed out' });
+  assert.equal(killed, true);
+  assert.equal(timers.length, 0, 'timeout and kill-wait timers cleared');
 });
