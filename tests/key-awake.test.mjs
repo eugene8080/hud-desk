@@ -498,7 +498,7 @@ test('cover: the key focus stays with the page when it opens and closes; the cov
 
 test('index.html: the Settings card and the header button, switch on by default, the header button opens the cover', () => {
   const card = html.slice(html.indexOf('<section class="card" id="keyboard-card"'), html.indexOf('</section>', html.indexOf('id="keyboard-card"')));
-  assert.match(card, /<h4 id="keyboard-title" data-i18n="keyboardTitle">/);
+  assert.match(card, /<span class="card-tt" id="keyboard-title" data-i18n="keyboardTitle">/);
   assert.match(card, /<label class="check"><input type="checkbox" role="switch" id="key-awake" checked><span data-i18n="keyAwakeLabel">/);
   assert.match(card, /<p id="key-awake-status" class="muted" role="status"><\/p>/);
   assert.match(card, /<label class="check"><input type="checkbox" role="switch" id="key-warn" checked><span data-i18n="keyWarnLabel">/);

@@ -46,7 +46,7 @@ export type GlassesList = { rows: GlassesRow[]; count: string };
 // the AI Chat section last opened, the module-page cards closed on this phone and the closed-by-default
 // cards opened on it (comma lists).
 // 'phone-share-footer' (2026-12-01): 'off' leaves the HUD Desk line off shared documents (share.ts).
-export type PhonePrefKey = 'phone-ai-open' | 'phone-closed' | 'phone-open' | typeof SHARE_FOOTER_KEY;
+export type PhonePrefKey = 'phone-ai-open' | 'phone-closed' | 'phone-open' | 'phone-settings-open' | typeof SHARE_FOOTER_KEY;
 
 export type PhoneDeps = {
   phonePref(key: PhonePrefKey): string;
@@ -239,6 +239,16 @@ export const CLOSED_FOLDS = ['filters', 'mailbox', 'docs-add'] as const;
 export type ClosedFold = typeof CLOSED_FOLDS[number];
 export const parseOpenFolds = (value: string | null | undefined) =>
   new Set(String(value ?? '').split(',').filter((name): name is ClosedFold => (CLOSED_FOLDS as readonly string[]).includes(name)));
+// The Settings page's cards and the Reader card's parts fold the same way (Eugene, 2026-12-07: "our settings menu is
+// far too large now we need to make each section collapsible"). All closed by default; the ones opened are saved on the
+// phone ('phone-settings-open'). Toggle '<name>-toggle' over '<name>-fold'. The connection card is not in the list: its
+// own status button opens while the phone is not paired or connected.
+export const SETTINGS_FOLDS = ['set-appearance', 'set-display', 'set-preview', 'set-keyboard', 'set-localcloud', 'set-ai', 'set-calendar',
+  'set-mailaccounts', 'set-chatnets', 'set-reader', 'set-language', 'set-help',
+  'part-library', 'part-news', 'part-bookmark', 'part-share', 'part-ext', 'part-browser'] as const;
+export type SettingsFold = typeof SETTINGS_FOLDS[number];
+export const parseSettingsFolds = (value: string | null | undefined) =>
+  new Set(String(value ?? '').split(',').filter((name): name is SettingsFold => (SETTINGS_FOLDS as readonly string[]).includes(name)));
 // The phone page's two pages (2026-12-03): 'home' shows the cards of the module the glasses show (the bottom
 // bar's module buttons), 'settings' the Settings page (the bar's Settings button).
 export type PhonePage = 'home' | 'settings';
@@ -307,6 +317,7 @@ export function createPhone(deps: PhoneDeps) {
   // connection that may switch to or from demo).
   let closed: Set<Fold> | null = null;
   let opened: Set<ClosedFold> | null = null;
+  let settingsOpen: Set<SettingsFold> | null = null;
   // The page shown; the bar's buttons draw from it (2026-12-03).
   let page: PhonePage = 'home';
   // Sharing (2026-12-01): the document whose share panel is open (its node is kept across list redraws, so
@@ -363,6 +374,8 @@ export function createPhone(deps: PhoneDeps) {
   const news = createPhoneNews({
     offered: () => (lastConnection.state === 'connected' || lastConnection.state === 'demo') && !!deps.newsOffered?.(),
     changed: () => deps.newsChanged?.(),
+    // The News status line's button: opens the part that holds the site list.
+    reveal: id => { revealSetting(id); },
   });
   const refreshFolder = () => {
     if ((lastConnection.state === 'connected' || lastConnection.state === 'demo') && deps.modules().offered.includes('reader')) {
@@ -430,6 +443,14 @@ export function createPhone(deps: PhoneDeps) {
       const now = openFolds();
       if (now.has(fold)) now.delete(fold); else now.add(fold);
       void deps.setPhonePref('phone-open', CLOSED_FOLDS.filter(name => now.has(name)).join(','));
+      renderFolds();
+    });
+  }
+  for (const fold of SETTINGS_FOLDS) {
+    byId(`${fold}-toggle`).addEventListener('click', () => {
+      const now = settingsFolds();
+      if (now.has(fold)) now.delete(fold); else now.add(fold);
+      void deps.setPhonePref('phone-settings-open', SETTINGS_FOLDS.filter(name => now.has(name)).join(','));
       renderFolds();
     });
   }
@@ -756,6 +777,7 @@ export function createPhone(deps: PhoneDeps) {
     byId('conn-toggle').setAttribute('aria-expanded', String(open));
   }
 
+  const settingsFolds = () => settingsOpen ??= parseSettingsFolds(deps.phonePref('phone-settings-open'));
   const folds = () => closed ??= parseFolds(deps.phonePref('phone-closed'));
   const openFolds = () => opened ??= parseOpenFolds(deps.phonePref('phone-open'));
   function renderFolds() {
@@ -767,6 +789,28 @@ export function createPhone(deps: PhoneDeps) {
     };
     for (const fold of FOLDS) show(fold, !shut.has(fold));
     for (const fold of CLOSED_FOLDS) show(fold, open.has(fold));
+    const settings = settingsFolds();
+    for (const fold of SETTINGS_FOLDS) show(fold, settings.has(fold));
+  }
+
+  // Opens every Settings fold (and the 'Send to HUD Desk' disclosure) that holds the element, shows the Settings page,
+  // then scrolls to the element. Anything that leads the user to a Settings element goes through here, so it is never
+  // hidden in a folded card. The opened folds are saved like the ones the user opens by hand. Returns false if there
+  // is no such element.
+  function revealSetting(id: string): boolean {
+    const target = document.getElementById(id);
+    if (!target) return false;
+    const now = settingsFolds();
+    for (let node: HTMLElement | null = target; node; node = node.parentElement) {
+      const fold = SETTINGS_FOLDS.find(name => node!.id === `${name}-fold`);
+      if (fold) now.add(fold);
+      if (node.tagName === 'DETAILS') (node as HTMLDetailsElement).open = true;
+    }
+    void deps.setPhonePref('phone-settings-open', SETTINGS_FOLDS.filter(name => now.has(name)).join(','));
+    if (setPage('settings')) render();
+    renderFolds();
+    if (typeof target.scrollIntoView === 'function') target.scrollIntoView({ block: 'center' });
+    return true;
   }
 
   function connection(c: Connection) {
@@ -787,6 +831,7 @@ export function createPhone(deps: PhoneDeps) {
     aiChatsRequest++;
     closed = null;
     opened = null;
+    settingsOpen = null;
     for (const { list } of Object.values(LIST_CARDS)) delete byId(list).dataset.rows;
     aiSettings = undefined;
     aiRouterCatalog = undefined;
@@ -2216,7 +2261,7 @@ export function createPhone(deps: PhoneDeps) {
     if (!byId('page-settings').hidden && deps.modules().selected !== 'reader') refreshFolder();
   }, DOCS_POLL_MS);
 
-  return { connection, setBridgeUpdate, load, render, retranslate, refreshLabels, refreshDocs, renderLists, showSettings, showModulePage, page: () => page,
+  return { connection, setBridgeUpdate, load, render, retranslate, refreshLabels, refreshDocs, renderLists, showSettings, showModulePage, revealSetting, page: () => page,
     swipeDeleteHides: deletions.hides, commitSwipeDelete: deletions.commit,
     refreshAiChats: () => { aiChats = null; aiChatsError = ''; render(); } };
 }

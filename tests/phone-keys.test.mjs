@@ -216,7 +216,8 @@ test("Coding's Usage card: the refresh button sits left of the fold chevron, ove
 test('Settings > Bluetooth keyboard: the switch and its notes, no Black screen button (the header has it)', () => {
   const { document } = parseHTML(INDEX);
   const card = document.getElementById('keyboard-card');
-  assert.equal(card.querySelector('button'), null);
+  // The only button is the card's fold toggle (2026-12-07).
+  assert.deepEqual([...card.querySelectorAll('button')].map(button => button.id), ['set-keyboard-toggle']);
   assert.equal(document.getElementById('black-screen-settings'), null);
   assert.deepEqual([...card.querySelectorAll('[data-i18n]')].map(el => el.getAttribute('data-i18n')), ['keyboardTitle', 'keyAwakeLabel', 'keyAwakeNote', 'keyWarnLabel']);
   assert.match(INDEX, /id="key-warn"[^>]*checked/);

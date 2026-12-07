@@ -14,6 +14,8 @@ export type NewsDeps = {
   offered(): boolean;
   // The feeds changed: the app reads the bridge's capabilities again (the glasses' News row).
   changed(): void;
+  // Opens the Settings folds that hold an element, and scrolls to it (phone.ts revealSetting).
+  reveal?(id: string): void;
 };
 
 const MAX_FEEDS = 10;
@@ -76,6 +78,13 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
     url.dir = 'ltr';
     item.append(url);
     for (const line of feedStatus(feed)) item.append(el(doc, 'p', 'note', line));
+    // A feed whose site is not on 'Fetch through the PC's Chrome': the button opens that part.
+    if (feed.chrome === false && deps.reveal) {
+      const open = el(doc, 'button', 'sec news-open-chrome', tr('newsOpenChromeList'));
+      open.type = 'button';
+      open.addEventListener('click', () => deps.reveal?.('send-browser-sites'));
+      item.append(open);
+    }
     const label = el(doc, 'label', 'row');
     const box = el(doc, 'input');
     box.type = 'checkbox';

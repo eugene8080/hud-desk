@@ -956,6 +956,7 @@ export const it: Record<Key, string> = {
   newsNeverRead: 'Non ancora letto',
   newsError: 'Ultimo errore: {0}',
   newsNoChrome: 'Questo sito non è in «Scarica con Chrome del PC»: i suoi articoli li legge solo il download del PC e molti non si apriranno per intero.',
+  newsOpenChromeList: "Apri «Recupera con Chrome sul PC»",
   newsSaved: 'Salvato.',
   newsLimit: 'Al massimo 10 feed.',
 };

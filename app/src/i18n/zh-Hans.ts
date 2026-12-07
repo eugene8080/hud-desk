@@ -957,6 +957,7 @@ export const zhHans: Record<Key, string> = {
   newsNeverRead: '尚未读取',
   newsError: '最近的错误：{0}',
   newsNoChrome: '此网站不在“通过电脑的 Chrome 获取”列表中：只有电脑自身的获取会读取其文章，许多文章无法完整打开。',
+  newsOpenChromeList: "打开“通过电脑上的 Chrome 获取”",
   newsSaved: '已保存。',
   newsLimit: '最多 10 个新闻源。',
 };

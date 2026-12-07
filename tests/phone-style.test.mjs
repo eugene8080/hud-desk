@@ -241,7 +241,7 @@ test('Appearance: the first Settings card after the connection, Light / Dark / S
   const rest = settings.slice(settings.indexOf('</section>') + '</section>'.length);
   const firstCard = rest.slice(rest.indexOf('<section'), rest.indexOf('</section>') + '</section>'.length);
   assert.match(firstCard, /id="appearance-card"/);
-  assert.match(firstCard, /<h4 id="appearance-title" data-i18n="appearanceTitle">Appearance<\/h4>/);
+  assert.match(firstCard, /<span class="card-tt" id="appearance-title" data-i18n="appearanceTitle">Appearance<\/span>/);
   const buttons = [...firstCard.matchAll(/<button type="button" class="seg-item" data-theme-pref="(\w+)" data-i18n="(\w+)">/g)].map(m => [m[1], m[2]]);
   assert.deepEqual(buttons, [['light', 'themeLight'], ['dark', 'themeDark'], ['system', 'themeSystem']]);
   assert.match(firstCard, /<p class="note" id="theme-note" role="status"><\/p>/);
@@ -348,7 +348,7 @@ test('the module page and Settings follow the lab: order of the cards, the legen
   assert.doesNotMatch(home, /id="conn-card"|id="module-switch"/, 'no connection card or module tabs on the module page');
   const settings = html.slice(html.indexOf('<main id="page-settings"'), html.indexOf('</main>', html.indexOf('<main id="page-settings"')));
   assert.ok(settings.indexOf('id="conn-card"') >= 0 && settings.indexOf('id="conn-card"') < settings.indexOf('id="appearance-card"'), 'the connection card first on Settings');
-  const titles = [...settings.matchAll(/<h4[^>]*data-i18n="(\w+)"/g)].map(m => m[1]);
+  const titles = [...settings.matchAll(/<h4[^>]*>(?:<button[^>]*>)?<span[^>]*data-i18n="(\w+)"/g)].map(m => m[1]);
   // Local or cloud AI (2026-12-05) sits before AI Chat. Calendars follows AI Chat. Bluetooth keyboard is a
   // phone choice, after the two about the glasses' display and before the AI sections.
   assert.deepEqual(titles, ['appearanceTitle', 'readerSettingsTitle', 'glassesPreviewTitle', 'keyboardTitle', 'localCloudTitle',

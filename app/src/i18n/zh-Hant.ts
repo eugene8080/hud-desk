@@ -958,6 +958,7 @@ export const zhHant: Record<Key, string> = {
   newsNeverRead: '尚未讀取',
   newsError: '最近的錯誤：{0}',
   newsNoChrome: '此網站不在「透過電腦的 Chrome 取得」清單中：只有電腦自身的取得會讀取其文章，許多文章無法完整開啟。',
+  newsOpenChromeList: "開啟「透過電腦上的 Chrome 擷取」",
   newsSaved: '已儲存。',
   newsLimit: '最多 10 個新聞來源。',
 };

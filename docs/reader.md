@@ -615,9 +615,10 @@ ways in, with the bookmark's add-only key (`bridge/share-app.mjs`, `bridge/share
 
 #### Fetch through the PC's Chrome (2026-12-04)
 
-1. On the phone, open **Settings > Reader > Send to HUD Desk > Desktop Chrome extension**. Under **Fetch
-   through the PC's Chrome**, save one domain per line, for example `bloomberg.com`. A domain includes its
-   subdomains. The list starts empty. Clear it to return all new links to the bridge fetch.
+1. On the phone, open **Settings > Reader > Send to HUD Desk > Fetch through the PC's Chrome** (its own part
+   since 2026-12-07; every Settings card and every Reader part is folded until you open it). Save one domain per
+   line, for example `bloomberg.com`. A domain includes its subdomains. The list starts empty. Clear it to return
+   all new links to the bridge fetch. A News feed whose site is not on the list has a button that opens this part.
 2. In the logged-in desktop Chrome profile, open the extension's options. Click **Refresh sites** and
    **Allow site** for each domain, then confirm Chrome's permission prompt. Grant each site only in the
    Chrome profile where you are signed in to it. The options page shows this profile's grants. You can
