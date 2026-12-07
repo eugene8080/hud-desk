@@ -955,7 +955,9 @@ export function createNews(deps) {
       // 'summary': opening it shows the feed's description (the Preview document), no page load.
       const state = summaries && (status === 'subscriber' || status === 'failed' || status === 'new') ? 'summary' : onOpen && status === 'new' ? 'unopened' : status;
       return { key: item.key, title: item.title, state, ...(item.date && { publishedAt: item.date }),
-        ...(item.recordId && { id: item.recordId }), ...(item.free && status === 'ready' && { free: true }) };
+        ...(item.recordId && { id: item.recordId }), ...(item.free && status === 'ready' && { free: true }),
+        // opened: the article's Reader record was opened (the tab row's unread count is the ready ones without it). Older bridges send none.
+        ...(status === 'ready' && item.recordId && hooks.info(item.recordId)?.opened && { opened: true }) };
     });
     const access = accessOf(feed);
     const allowance = allowanceOf(feed);

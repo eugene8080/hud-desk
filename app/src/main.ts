@@ -1020,7 +1020,7 @@ async function show(s: Screen, reloadText = false, repaint = false) {
       if (!accepted) throw new Error(tr('textLoadFailed'));
     }
     if (s.kind === 'list' && s.module === 'coding' && !s.compat) startMenuSpinner(s);
-    else if (s.kind === 'list' && s.module) syncLoadingDots(s);
+    else if (s.kind === 'list' && (s.module || s.pickHead)) syncLoadingDots(s);
     if (s.kind === 'list' && s.dimmingSaved !== undefined && current === s) {
       await bridge.updateImageRawData(new ImageRawDataUpdate({ ...DIMMING_CHECK, imageData: statusPixels('✓') }))
         .catch(e => diag((e as Error).message));
@@ -2756,7 +2756,7 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
     const shownHeadlines = headlines.slice(page * size, (page + 1) * size);
     const now = Date.now();
     const body: SessionColumns[] = shownHeadlines.length
-      ? shownHeadlines.map(h => headlineColumns({ key: h.key, title: h.title, state: 'ready', publishedAt: h.publishedAt, id: h.id }, now))
+      ? shownHeadlines.map(h => headlineColumns({ key: h.key, title: h.title, state: 'ready', publishedAt: h.publishedAt, id: h.id, opened: !!store?.info(h.id)?.opened }, now))
       : [{ marker: '', title: tr('offlineNewsEmpty'), right: '' }];
     const columns = [tabRow!, ...body];
     const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(size, readerFirstRow + lead),
@@ -2874,7 +2874,7 @@ async function showOfflineNewsList(state: OfflineNewsView): Promise<void> {
   const shown = headlines.slice(first, first + size);
   const now = Date.now();
   const head = moduleButton(feed.name);
-  const columns: SessionColumns[] = shown.map(h => headlineColumns({ key: h.key, title: h.title, state: 'ready', publishedAt: h.publishedAt, id: h.id }, now));
+  const columns: SessionColumns[] = shown.map(h => headlineColumns({ key: h.key, title: h.title, state: 'ready', publishedAt: h.publishedAt, id: h.id, opened: !!store?.info(h.id)?.opened }, now));
   const items = [head, ...columns.map(compactRow)];
   const cursor = state.cursor < 0 ? items.length - 1 : Math.max(1, Math.min(state.cursor, items.length - 1));
   state.cursor = cursor;

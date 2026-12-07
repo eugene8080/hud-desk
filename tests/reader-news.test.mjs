@@ -233,6 +233,21 @@ test('overview unread: ready articles not yet opened (Reader tab count); open al
   assert.equal((await h.news.overview()).unread, 2);
 });
 
+test('list rows carry opened for a ready article whose record was opened (headline gutter), and agree with the unread count', async t => {
+  const h = harness(t, { settings: { preload: 2 } });
+  await h.news.refresh(h.FEED);
+  await h.news.idle();
+  let list = await h.news.list(h.FEED, 0, 40);
+  assert.ok(list.items.filter(entry => entry.state === 'ready').every(entry => !('opened' in entry)), 'none opened: no field');
+  const ready = list.items.filter(entry => entry.state === 'ready');
+  assert.equal(ready.length, 2);
+  h.records.get(ready[0].id).opened = true; // what the Reader does after displaying the article
+  list = await h.news.list(h.FEED, 0, 40);
+  assert.deepEqual(list.items.filter(entry => entry.state === 'ready').map(entry => entry.opened === true), [true, false]);
+  assert.ok(list.items.filter(entry => entry.state !== 'ready').every(entry => !('opened' in entry)));
+  assert.equal((await h.news.overview()).feeds[0].unread, list.items.filter(entry => entry.state === 'ready' && !entry.opened).length, 'the tab count matches the rows');
+});
+
 test('a user open goes before the queued preloads: the preload waits while a user fetch runs, and an opened item is not fetched twice', async t => {
   const h = harness(t, { settings: { preload: 3 }, options: { busyMs: 1000 } });
   h.setBusy(true);

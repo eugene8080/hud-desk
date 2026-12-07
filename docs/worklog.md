@@ -16,6 +16,22 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC worker news-markers (Claude, branch eugene8080/news-markers; not released): gutter markers on the News headline rows.
+Eugene: "the news articles are missing the moving dots when processing / for unread - for read ... a symbol for articles that are
+not yet fetched". Done: (1) `headlineMarker` in app/src/reader-news.ts: `/` ready and unopened, `-` opened, '' while fetching (the dots
+draw the gutter), `o` (NEWS_NOT_FETCHED) for new, unopened ('When I open it'), summary, failed, partial and subscriber rows; the right
+label is unchanged. `o` chosen because it is ASCII (native font, and every pixel font: the test checks `missingGlyphs` for all of them),
+it reads as an empty place, and it differs from `/`, `-` and the dots. (2) Cause of the missing dots: main.ts show() started
+`syncLoadingDots` only for lists with `s.module`; the feed's headline list is a `pickHead` list, so no timer ran. Now `s.module || s.pickHead`
+(the Reader's News tab, a module list, already animated). The 5 s re-read builds a new screen each time; the dot step is 500 ms (1 s in
+pixel lists), so the frame still advances between reads. (3) 'Opened': the bridge's GET /api/reader/news/list rows carry `opened: true`
+for a ready article whose Reader record is opened (same test as the unread count); older bridges send none (unopened). (4) The offline News
+lists pass `opened` from the phone copy; they list only saved articles, so they show `/` and `-` and never `o`. Tests: tests/reader-news-app.test.mjs
+(markers), tests/ui.test.mjs 'News gutter' (tab list, feed list with stepping dots and the re-read to opened, every pixel font draws `o` and the
+dots, offline), tests/reader-news.test.mjs (opened on rows, matches the tab count). Docs: docs/reader.md 'News feeds'. NOT done: version
+bump, beta, bridge restart, push (brief); the bridge `opened` field needs a bridge restart to be live (until then every ready headline shows
+`/`); Eugene's G2 check.
+
 2026-12-07 UTC beta 1.0.219: worker reader-tabs merged (Cursor, dfb1f1e). Coordinator read the summary and the diff stat: app/src/reader-tabs.ts
 (the tab row, counts, cycling, restore via the phone key 'reader-tab' in demo-mode's keys), main.ts readerHome, a small
 bridge field (News unread on the overview; older bridges omit it, the News tab then has no count). One tab row keeps eight

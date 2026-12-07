@@ -55,6 +55,24 @@ test('rows: the age (minutes, hours, days) or the state on the right; a feed sho
   });
 });
 
+test('headline gutter: / fetched and unopened, - opened, the dots while fetching, o where no article is fetched (2026-12-07)', () => {
+  inLang('en', () => {
+    const marker = (state, opened) => news.headlineMarker({ state, ...(opened !== undefined && { opened }) });
+    assert.equal(news.NEWS_NOT_FETCHED, 'o');
+    assert.equal(marker('ready'), '/', 'older bridges send no opened flag: unopened');
+    assert.equal(marker('ready', false), '/');
+    assert.equal(marker('ready', true), '-');
+    // Not fetched: never tried, 'When I open it' rows, summary rows, a failed fetch and a teaser: no full article here.
+    for (const state of ['new', 'unopened', 'summary', 'failed', 'partial', 'subscriber']) assert.equal(marker(state, true), 'o', state);
+    // Fetching: the busy dots draw the gutter, so the marker itself stays empty.
+    assert.deepEqual([marker('fetching'), news.headlineColumns({ key: 'k', title: 'Story', state: 'fetching' }).busy], ['', true]);
+    const columns = state => ({ ...news.headlineColumns({ key: 'k', title: 'Story', state, opened: state === 'ready' }, 0) });
+    assert.deepEqual([columns('ready').marker, columns('ready').busy], ['-', false]);
+    // A failed fetch keeps its right-hand label next to the new marker.
+    assert.deepEqual([columns('failed').marker, columns('failed').right], ['o', '[Failed]']);
+  });
+});
+
 test('every language: the News labels fit the native right column (242 px) and the row titles', () => {
   for (const lang of LANGS) inLang(lang, () => {
     const now = Date.UTC(2026, 11, 7, 12);
