@@ -135,7 +135,7 @@
       }
       /* The keyboard and Black screen buttons: round icon buttons with a quiet outline (classes 'tab key' and
          'tab tool'). The keyboard button's looks all keep a 2px border so the header row does not move:
-         quiet grey ('tab key'); red fill when keys stop after this phone has used a keyboard ('tab key warn');
+         quiet grey ('tab key'); red fill whenever keys are not arriving ('tab key warn', unless the Settings switch is off);
          green dashed outline while waiting for the first key ('tab key wait'); accent fill while keys arrive
          ('tab key on'). A word shows beside the icon where it fits. Black screen stays a 1px quiet outline. */
       .tab.key, .tab.tool { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: var(--tap); border: 1px solid var(--line); background: var(--surface); color: var(--text); }
@@ -584,8 +584,7 @@
              keyboard is in use (main.ts showKeyFocus), left of the keyboard button so that one keeps its place. -->
         <button type="button" id="black-screen" class="tab tool" hidden aria-label="Black screen" data-i18n-aria="blackScreen"><svg viewBox="0 0 12 20" aria-hidden="true" focusable="false"><rect x="0.75" y="0.75" width="10.5" height="18.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="2.5" y="3" width="7" height="12.5" fill="currentColor"/></svg><span class="black-word" data-i18n="blackScreen">Black screen</span></button>
         <!-- Bluetooth keyboard (Eugene, 2026-11-27: one press instead of toggling a module back and
-             forth; 2026-11-30: in the header, grey to green; 2026-12-07: red fill when keys are not arriving
-             on a phone that has used a keyboard). Android gives the keys to the Even app's page
+             forth; 2026-11-30: in the header, grey to green; 2026-12-07: red fill whenever keys are not arriving). Android gives the keys to the Even app's page
              only after a tap on it; this button is that tap, on every page of the phone app. main.ts sets
              its classes, aria-label and title per state; the word is data-i18n. -->
         <button type="button" id="key-focus" class="tab key" data-state="off" aria-label="Enable BT keyboard" title="Enable BT keyboard"><svg viewBox="0 0 18 12" aria-hidden="true" focusable="false"><rect x="0.75" y="0.75" width="16.5" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><g fill="currentColor"><rect x="3" y="3" width="2" height="1.75"/><rect x="6.33" y="3" width="2" height="1.75"/><rect x="9.67" y="3" width="2" height="1.75"/><rect x="13" y="3" width="2" height="1.75"/><rect x="4.5" y="5.6" width="2" height="1.75"/><rect x="8" y="5.6" width="2" height="1.75"/><rect x="11.5" y="5.6" width="2" height="1.75"/><rect x="5" y="8.2" width="8" height="1.4"/></g></svg><span class="key-word" data-i18n="keyFocusShort">Keyboard</span></button>
@@ -859,7 +858,7 @@
       <!-- Bluetooth keyboard (Eugene, 2026-12-02: the keys stopped when the phone's screen went off): keep the
            screen on while keys arrive (app/src/key-awake.ts; saved on the phone, on by default) and the method in
            use (wake lock, video, or not available). 2026-12-07: a second switch, on by default, turns the keyboard
-           button red when keys stop (only after this phone has used a keyboard). Black screen (app/src/black-cover.ts)
+           button red whenever keys are not arriving (off gives quiet grey). Black screen (app/src/black-cover.ts)
            is the header's button only (Eugene, 2026-12-03: "Will black screen button in the middle is redundant, it's
            already at the top of the page. you can remove the explainatin too"). -->
       <section class="card" id="keyboard-card" aria-labelledby="keyboard-title">

@@ -3,11 +3,11 @@
 // Header (Eugene, 2026-11-30, on 1.0.127: "the enable BT button can go next to the home button. so we can
 // save a row. also just make it go from grey to green I don't like the orange color."; D Lens look,
 // 2026-12-01; 2026-12-03: "no home/setting button at the top anymore, just a row of
-// Coding/email/messaging/reader/ai chat/settings buttons at the bottom"; 2026-12-07: red fill when keys
-// are not arriving, only on a phone that has used a keyboard). One row: the title left ('HUD
+// Coding/email/messaging/reader/ai chat/settings buttons at the bottom"; 2026-12-07: red fill whenever keys
+// are not arriving, from the first start; the Settings switch turns it off). One row: the title left ('HUD
 // Desk', the version under it in small text); right, the Black screen button (only while the keyboard is
 // in use) and then the Bluetooth-keyboard button. The keyboard button carries 'tab key' plus one look:
-// quiet (off, grey), 'warn' (off after this phone has used a keyboard, red), 'wait' (armed, green dashed
+// quiet (off, grey), 'warn' (off, red unless the Settings switch is off), 'wait' (armed, green dashed
 // outline), 'on' (working, accent fill). Black screen is 'tab tool', always quiet.
 //
 // Room: the page font is HD Mono (IBM Plex Mono, every character 0.6 em wide). At a 360 px CSS viewport
@@ -38,7 +38,6 @@ export const TAB_FONT_PX = 14.5;    // the buttons' words (--s2)
 export const TAB_PAD_PX = 12;       // each side of a button that shows its word
 export const KEY_BORDER_PX = 2;     // each side of the keyboard button, every look (same box)
 export const TOOL_BORDER_PX = 1;    // each side of the Black screen button
-export const KEYS_SEEN_KEY = 'phone-keys-seen'; // '1' after the first key on this phone
 export const KEY_WARN_KEY = 'phone-key-warn';   // 'off' turns the red look off; anything else is on
 export const KEY_BUTTON_PX = 44;    // a button without its word: a round 44 px target
 export const KEY_ICON_PX = 18;      // the keyboard icon's width
@@ -47,9 +46,6 @@ export const WORD_GAP_PX = 6;       // between an icon and its word
 export const TAP_PX = 44;           // the least width and height of every button
 
 export type KeyState = 'off' | 'armed' | 'working';
-
-// Whether the red off look applies: this phone has used a keyboard, and the Settings switch is on.
-export const keyWarns = (seen: boolean, on: boolean): boolean => seen && on;
 
 // The keyboard button's classes. Working is the accent fill ('on'). Armed is the green dashed wait look
 // ('wait'), whether or not the warning applies. Off is the red warning ('warn') when `warn` is true, else

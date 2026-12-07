@@ -29,10 +29,10 @@ export type PairingStore = {
 
 // Phone choices about the phone itself, the same in the real and the demo namespace: Appearance
 // (theme.ts THEME_KEY), keeping the screen on for the Bluetooth keyboard (key-awake.ts KEY_AWAKE_KEY,
-// 2026-12-02), and the keyboard-button warning (phone-header.ts KEYS_SEEN_KEY / KEY_WARN_KEY, 2026-12-07:
-// a demo switch must not clear that this phone has used a keyboard). tests/key-awake.test.mjs checks the
+// 2026-12-02), and the keyboard-button warning (phone-header.ts KEY_WARN_KEY, 2026-12-07:
+// a demo switch must not turn the warning back on). tests/key-awake.test.mjs checks the
 // names against those modules.
-export const SHARED_PREF_KEYS: readonly string[] = ['phone-theme', 'phone-key-awake', 'phone-keys-seen', 'phone-key-warn'];
+export const SHARED_PREF_KEYS: readonly string[] = ['phone-theme', 'phone-key-awake', 'phone-key-warn'];
 
 // Bind a store to one mode so delayed writes still land in the namespace that started them.
 // Pairing is managed separately above this store, and the SHARED_PREF_KEYS are deliberately shared.
