@@ -87,9 +87,16 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   20 items in front-page order, not time order; videos and audio have no text). Worker news-feed (Claude, dispatch
   ctx_4a4620c24166) merged, beta 1.0.209, bridge 1.0.209 (worklog). Not built: 'Keep in Reader' (sharing the
   link keeps an article) and a headline list on the phone's Home > Reader. Live 2026-12-07: Bloomberg feed set on
-  his bridge; 10 of 10 preloaded in full through his PC's Chrome (worklog '2026-12-07 UTC beta 1.0.209'). NYT
-  preset not added: nytimes.com is not on his Chrome list yet. His check on the G2: Reader list > News > a headline
-  > full text > double-click back.
+  his bridge; 10 of 10 preloaded in full through his PC's Chrome (worklog '2026-12-07 UTC beta 1.0.209'). He
+  added the NYT preset himself on the phone the same day while nytimes.com was NOT on his Chrome list: every story
+  failed 'site refused the fetch, no archive copy' (11 by 15:0x UTC), and the G2 showed them all as failed. His
+  step: nytimes.com on 'Fetch through the PC's Chrome', the extension grant, logged in to NYT in that profile.
+  His screenshot of nytimes.com: a homepage box 'These top stories are free to read' with the feed's items 1 and
+  2. Found on 1.0.209 (worker news-fixes, Cursor, dispatch ctx_7bd093faca30, started 2026-12-07): the native
+  Reader list shows a scroll bar with both 'Browse PC folders' and 'News' (8 documents a page + 2 lead rows); the
+  phone's 'Only articles I can read' is a large plain checkbox, not the Settings switch; a feed whose site is not
+  on the Chrome list spends its 3 tries per item on refused fetches. His check on the G2: Reader list > News > a
+  headline > full text > double-click back.
   NYT free stories (Eugene, same day: "some New York times article are free to read ... you do need to log in"):
   sent to the worker as an addendum. Facts: NYT Top Stories RSS (rss.nytimes.com .../HomePage.xml, 20 items) has
   no free flag; his example free story is item 3; the page answers 403 to a plain fetch. So the bridge tries
