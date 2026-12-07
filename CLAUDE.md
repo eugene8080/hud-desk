@@ -88,6 +88,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-07 UTC from the newest worklog entries:
+- 2026-12-07 UTC worker news-sources (Cursor, branch eugene8080/news-sources; not released): News `kind: page` front pages
+  (Chrome HTML job, no Reader record) plus presets BBC, CBC, Guardian, Economist, FT, Washington Post, SCMP, The Province, CNN.
+  Phone add is one select. Extension unchanged. Awaits coordinator release. MAX_FEEDS still 10.
 - 2026-12-07 UTC worker settings-collapse (Claude, merged, beta 1.0.211; app only, bridge 1.0.210): every
   Settings card after the connection card and the Reader card's six parts fold with the card-toggle pattern,
   folded by default, opened ones kept in 'phone-settings-open'; 'Fetch through the PC's Chrome' is its own

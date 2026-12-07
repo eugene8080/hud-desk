@@ -1396,6 +1396,21 @@ export function createReader(input, options = {}) {
     job.pageAt ??= now();
     try {
       if (!allowedBrowserUrl(input.url, prefs.browserSites)) throw bad('browser page not allowed');
+      // A News front-page job (2026-12-07): take the HTML for links, make no Reader document. Home pages often have
+      // no article text, so Readability is not run; the current capture waits for readyState 'complete' instead.
+      if (job.links) {
+        let page;
+        try { page = new URL(String(input.url ?? '').trim()); } catch { throw bad('not a URL'); }
+        if (page.protocol !== 'https:' || page.username || page.password || String(input.url).length > 8192) throw bad('https pages only');
+        if (typeof input.html !== 'string' || !input.html.trim()) throw bad('empty page');
+        if (Buffer.byteLength(input.html, 'utf8') > MAX_PAGE_HTML_BYTES) throw new ReaderError('page over 5 MB', 413);
+        const pageUrl = stripHash(page.href);
+        claimedBrowserJob(input);
+        if (!allowedBrowserUrl(pageUrl, prefs.browserSites)) throw bad('browser page not allowed');
+        browser.finish(job, { html: input.html, url: pageUrl, links: true });
+        log(`browser job id=${job.recordId} links ${browserNote(job, input)}`);
+        return { ok: true };
+      }
       const { pageUrl, found } = await readPage(input);
       claimedBrowserJob(input); // Parsing ran in a worker. Expiry or a settings edit may have won the race.
       if (!allowedBrowserUrl(pageUrl, prefs.browserSites)) throw bad('browser page not allowed');
@@ -1856,6 +1871,14 @@ export function createReader(input, options = {}) {
         const record = typeof id === 'string' ? byId.get(id) : null;
         return !!record && !record.removed && chromeCanFix(record);
       },
+      // A listed front page: one Chrome job that is not a Reader document. The extension still posts HTML to
+      // /api/reader/page; addBrowserPage keeps that HTML and makes no record. Chrome away or unlisted: null.
+      fetchPage: async url => {
+        if (!browser.eligible(url)) return null;
+        try { await checkPublic(url); } catch { return null; }
+        const { page } = await browser.enqueue({ id: `n${randomBytes(8).toString('hex')}`, url }, { links: true, tag: 'news-page' });
+        return page?.html ? { html: page.html, url: page.url } : null;
+      },
     },
   });
 
@@ -1871,7 +1894,7 @@ export function createReader(input, options = {}) {
   };
   const routes = {
     // News feeds (2026-12-07): GET /api/reader/news (feeds, status, presets), POST /api/reader/news/settings
-    // ({ add: { preset } | { url, name? } } | { remove } | { preload } | { onlyReadable: { id, value } }),
+    // ({ add: { preset } | { url, name?, kind? } } | { remove } | { preload } | { onlyReadable: { id, value } }),
     // GET /api/reader/news/list?feed=&page=&size=, POST /api/reader/news/open { feed, item }, POST /api/reader/news/preview.
     'GET /api/reader/news': async () => { await load(); return news.overview(); },
     'POST /api/reader/news/settings': async (_q, body) => { await load(); return news.change(body); },

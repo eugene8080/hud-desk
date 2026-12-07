@@ -16,6 +16,30 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC worker news-sources (Cursor, task task_39c892335ec6, branch eugene8080/news-sources): News front pages through the
+PC's Chrome, and presets for nine more sources. Eugene, on beta 1.0.211: CNN as a News source that reads the site's front page
+through Chrome and takes article links in page order (CNN RSS is dead); also BBC, CBC, The Economist, FT, The Guardian, The
+Washington Post, the South China Morning Post and The Vancouver Province. Done: settings.json `news.feeds[].kind` is `rss` or
+`page` (absent = rss; an old settings file still loads). A page feed's URL is a home page. Refresh: if the site is on 'Fetch
+through the PC's Chrome', one Chrome job that is not a Reader document (the bridge keeps the returned HTML, makes no record);
+else the bridge's own fetch. Links: document order, https, same host or a subdomain of the listed site, at most 40. CNN and
+Washington Post: a dated path; The Province: `/news/` plus a hyphen slug (checked 2026-12-07: `/news/<slug>` and
+`/news/<section>/<slug>`; the plain homepage HTML had no article hrefs). Custom front page: generic rule (2+ segments, last a
+hyphen slug or a dated path; video/audio/account/section indexes dropped). Title = link text or heading; no description. Then
+the same preload, pace, cap, 'Only articles I can read', expiry. Presets (15): Bloomberg, NYT, BBC News top stories, CBC top
+stories, The Guardian international, The Economist latest, Financial Times home, Washington Post world/politics/U.S., South China
+Morning Post news, The Province, CNN front page, Washington Post front page, The Province front page. Skip rules as specified.
+Phone: one select 'Add a news source' + Add; already-added presets omitted; the address form chooses Feed (RSS/Atom) or Front
+page. Each preset has a site, so the status line and Chrome-list button still work. i18n: new strings in nine languages. Docs:
+docs/reader.md, README, store/features.md feature list (not whatsnew). Research GET 2026-12-07: edition.cnn.com and
+washingtonpost.com HTML from this PC included dated article links (a proxy fetch earlier saw an app shell); theprovince.com
+still 10 hrefs, no articles. Capture: a home page waits for readyState complete / body text under the current copyPage rules,
+so the extension is unchanged (1.0.8). Bridge-side: addBrowserPage for a links job accepts HTML without Readability's 100
+characters. Chrome copy still refuses HTML over 5 MB. Checks: tsc clean; npm test 1281 tests, 1278 pass, 0 fail, 3 skipped;
+app build ok. NOT done: version bump, beta, BRIDGE_VERSION, bridge restart, push
+(coordinator); live Chrome load of these front pages; Eugene adding sites to the Chrome list and extension grants; raising
+MAX_FEEDS above 10.
+
 2026-12-07 UTC beta 1.0.211: worker settings-collapse merged (Claude). Coordinator read the diff: SETTINGS_FOLDS (12 cards, 6 Reader
 parts) use the existing card-toggle markup and renderFolds(); state in the phone pref 'phone-settings-open' (added to
 PHONE_PREF_KEYS); revealSetting(id) walks up from the element, opens each fold and the page, saves, then scrolls. Merge

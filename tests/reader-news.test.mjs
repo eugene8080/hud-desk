@@ -2,7 +2,7 @@
 // an injected clock: no network, no Chrome, no real feed.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createNews, DAILY_CAP, DEFAULT_PRELOAD, MAX_FEEDS, PRESETS, parseFeed, readNews } from '../bridge/reader-news.mjs';
+import { createNews, DAILY_CAP, DEFAULT_PRELOAD, MAX_FEEDS, MAX_PAGE_ITEMS, PRESETS, isArticleHref, parseFeed, parsePage, readNews } from '../bridge/reader-news.mjs';
 import { tempDir } from './reader-helpers.mjs';
 
 const RSS = items => `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel>
@@ -55,17 +55,68 @@ test('readNews: validates feeds like the library roots (https only, at most 10, 
   for (const preload of [-1, 21, 2.5, '5', null]) assert.equal(readNews({ preload }).preload, DEFAULT_PRELOAD);
   assert.equal(readNews({ preload: 0 }).preload, 0);
   assert.equal(readNews({ feeds: [{ ...good, onlyReadable: false }] }).feeds[0].onlyReadable, false);
+  const page = readNews({ feeds: [{ ...good, id: '3333333333333333', url: 'https://example.com/', kind: 'page' }] });
+  assert.equal(page.feeds[0].kind, 'page');
+  assert.equal(readNews({ feeds: [good] }).feeds[0].kind, undefined, 'absent kind is RSS');
+});
+
+const PAGE = `<!doctype html><html><body>
+<a href="https://example.com/2026/12/07/world/dated-story">Dated story</a>
+<a href="/news/local-news/a-hyphen-slug">Province slug</a>
+<a href="https://example.com/world/also-a-slug">Generic slug</a>
+<a href="https://example.com/2026/12/07/world/video/a-clip">Video dated</a>
+<a href="https://example.com/world/">Section index</a>
+<a href="https://other.example/2026/12/07/world/off-site">Other host</a>
+<a href="https://news.example.com/2026/12/07/us/subdomain-story"><h2>Subdomain heading</h2></a>
+<a href="http://example.com/2026/12/07/world/plain-http">Http</a>
+<a href="https://example.com/2026/12/07/world/dated-story">Duplicate</a>
+<a href="/video/not-an-article">Video path</a>
+</body></html>`;
+
+test('parsePage: document order, https, same site, at most 40; dated, province and generic rules', () => {
+  const generic = parsePage(PAGE, { url: 'https://example.com/', site: 'example.com', rule: 'generic' });
+  assert.deepEqual(generic.items.map(entry => entry.title),
+    ['Dated story', 'Province slug', 'Generic slug', 'Subdomain heading'], 'order kept; video, section, other host, http dropped');
+  assert.equal(generic.items[0].desc, '');
+  const dated = parsePage(PAGE, { url: 'https://example.com/', site: 'example.com', rule: 'dated' });
+  assert.deepEqual(dated.items.map(entry => entry.link.split('/').pop()), ['dated-story', 'subdomain-story']);
+  const province = parsePage(PAGE, { url: 'https://example.com/', site: 'example.com', rule: 'province' });
+  assert.deepEqual(province.items.map(entry => entry.title), ['Province slug']);
+  assert.equal(isArticleHref('https://example.com/world/', { pageUrl: 'https://example.com/', site: 'example.com' }), false);
+  assert.equal(isArticleHref('https://cdn.example.com/news/a-long-slug', { pageUrl: 'https://example.com/', site: 'example.com' }), true);
+  const many = `<html><body>${Array.from({ length: 50 }, (_, i) => `<a href="https://example.com/news/story-${i}">S${i}</a>`).join('')}</body></html>`;
+  assert.equal(parsePage(many, { url: 'https://example.com/', site: 'example.com' }).items.length, MAX_PAGE_ITEMS);
+});
+
+test('presets: skip rules of the new RSS sources, page presets, validation', () => {
+  assert.deepEqual([...PRESETS.bbc.skip], ['/news/videos/', '/iplayer/', '/sounds/']);
+  assert.deepEqual([...PRESETS.cbc.skip], ['/player/']);
+  assert.deepEqual([...PRESETS.guardian.skip], ['/video/', '/audio/', '/gallery/']);
+  assert.deepEqual([...PRESETS.economist.skip], ['/podcasts/']);
+  assert.deepEqual([...PRESETS.scmp.skip], ['/presented/', '/video/']);
+  assert.equal(PRESETS.cnn.kind, 'page');
+  assert.equal(PRESETS.wapo.kind, 'page');
+  assert.equal(PRESETS.provincePage.kind, 'page');
+  assert.equal(PRESETS.bbc.site, 'bbc.co.uk');
+  assert.equal(Object.keys(PRESETS).length, 15);
+  const xml = RSS(
+    '<item><title>Ok</title><link>https://www.bbc.co.uk/news/articles/ok</link></item>' +
+    '<item><title>Vid</title><link>https://www.bbc.co.uk/news/videos/clip</link></item>' +
+    '<item><title>Play</title><link>https://www.bbc.co.uk/iplayer/episode/x</link></item>' +
+    '<item><title>Snd</title><link>https://www.bbc.co.uk/sounds/play/x</link></item>');
+  assert.deepEqual(parseFeed(xml, { skip: PRESETS.bbc.skip }).items.map(entry => entry.title), ['Ok']);
 });
 
 // A service over fake hooks. `behaviour(url)` decides what a fetched article becomes: 'ready', 'failed', 'partial' (a
 // teaser from the bridge's fetch), 'chrome-teaser'.
-function harness(t, { feed = RSS(Array.from({ length: 12 }, (_, i) => item(i + 1)).join('')), settings = {}, options = {}, behaviour = () => 'ready' } = {}) {
+function harness(t, { feed = RSS(Array.from({ length: 12 }, (_, i) => item(i + 1)).join('')), settings = {}, options = {}, behaviour = () => 'ready', pageHtml = PAGE, chromeHtml = null } = {}) {
   const log = [];
   const clock = { now: Date.UTC(2026, 11, 7, 12) };
   const records = new Map();
   const requests = [];
   const sleeps = [];
   const fetches = [];
+  const pageJobs = [];
   let feedBody = feed;
   let userBusy = false;
   const listed = new Set(['example.com', 'example.org']);
@@ -74,7 +125,12 @@ function harness(t, { feed = RSS(Array.from({ length: 12 }, (_, i) => item(i + 1
   const deps = {
     dir: tempDir(t, 'hud-news-'), now: () => clock.now, log: line => log.push(line),
     sleep: async ms => { sleeps.push(ms); clock.now += ms; await new Promise(resolve => setTimeout(resolve, 1)); },
-    fetch: async url => { requests.push(url); return { bytes: Buffer.from(typeof feedBody === 'function' ? feedBody() : feedBody), status: 200, url }; },
+    fetch: async url => {
+      requests.push(url);
+      const body = typeof feedBody === 'function' ? feedBody() : feedBody;
+      const html = String(url).includes('/feed') || String(url).endsWith('.xml') || String(url).includes('rss') ? body : pageHtml;
+      return { bytes: Buffer.from(html), status: 200, url };
+    },
     checkPublic: async () => {},
     feedsOf: () => saved, saveNews: async next => { saved = next; },
     newId: () => (++counter).toString(16).padStart(16, '0'),
@@ -102,11 +158,15 @@ function harness(t, { feed = RSS(Array.from({ length: 12 }, (_, i) => item(i + 1
         return !!record && record.status === 'failed' && (record.partial ||
           ['paywalled, no archive copy', 'site refused the fetch, no archive copy', 'fetch failed, no archive copy'].includes(record.error));
       },
+      fetchPage: async url => {
+        pageJobs.push(url);
+        return chromeHtml ? { html: chromeHtml, url } : null;
+      },
     },
   };
   const news = createNews(deps);
   t.after(() => news.close());
-  return { news, log, clock, records, requests, sleeps, fetches, setFeed: body => { feedBody = body; }, setBusy: value => { userBusy = value; },
+  return { news, log, clock, records, requests, sleeps, fetches, pageJobs, setFeed: body => { feedBody = body; }, setBusy: value => { userBusy = value; },
     saved: () => saved, FEED: 'aaaaaaaaaaaaaaaa', listed, setListed: sites => { listed.clear(); for (const site of sites) listed.add(site); } };
 }
 
@@ -320,4 +380,32 @@ test('preload: a feed whose bridge fetch works is unchanged when its site is not
   await h.news.idle();
   assert.deepEqual(h.fetches.map(url => url.split('/').pop()), ['story-1', 'story-2', 'story-3']);
   assert.ok(!h.log.some(line => /paused/.test(line)));
+});
+
+test('a page feed: Chrome HTML when listed (no Reader record), else the bridge fetch; old settings without kind stay RSS', async t => {
+  const chrome = harness(t, { settings: { feeds: [{ id: 'bbbbbbbbbbbbbbbb', name: 'Example front', url: 'https://example.com/', kind: 'page', addedAt: 1, onlyReadable: true }], preload: 2 },
+    chromeHtml: PAGE });
+  await chrome.news.refresh('bbbbbbbbbbbbbbbb');
+  await chrome.news.idle();
+  assert.deepEqual(chrome.pageJobs, ['https://example.com/']);
+  assert.deepEqual(chrome.requests, [], 'listed: the bridge does not fetch the front page');
+  assert.ok(chrome.log.some(line => /via=chrome/.test(line)));
+  const titles = (await chrome.news.list('bbbbbbbbbbbbbbbb', 0, 40)).items.map(entry => entry.title);
+  assert.deepEqual(titles, ['Dated story', 'Province slug', 'Generic slug', 'Subdomain heading']);
+  assert.ok([...chrome.records.values()].every(record => record.news), 'preload records are News articles, not a saved front page');
+
+  const plain = harness(t, { settings: { feeds: [{ id: 'cccccccccccccccc', name: 'Example front', url: 'https://example.com/', kind: 'page', addedAt: 1, onlyReadable: true }], preload: 0 } });
+  plain.setListed([]);
+  await plain.news.refresh('cccccccccccccccc');
+  await plain.news.idle();
+  assert.deepEqual(plain.pageJobs, []);
+  assert.deepEqual(plain.requests, ['https://example.com/']);
+  assert.ok(plain.log.some(line => /via=fetch/.test(line)));
+  assert.equal((await plain.news.list('cccccccccccccccc', 0, 40)).total, 4);
+
+  const custom = await chrome.news.change({ add: { url: 'https://example.org/', name: 'Org front', kind: 'page' } });
+  assert.equal(custom.feeds.at(-1).kind, 'page');
+  const cnn = await chrome.news.change({ add: { preset: 'cnn' } });
+  assert.equal(cnn.feeds.at(-1).kind, 'page');
+  assert.equal(cnn.feeds.at(-1).url, PRESETS.cnn.url);
 });

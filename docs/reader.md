@@ -158,14 +158,43 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
 (rows), `app/src/main.ts` (glasses screens), `app/src/phone-news.ts` (phone).
 
 - **Sources.** No feed by default: with none, the bridge makes no feed request and nothing changes. Settings > Reader >
-  *News feeds* (phone): *Add Bloomberg front page* (`https://feeds.bloomberg.com/news.rss`; its video and audio pages,
-  link paths `/news/videos/` and `/news/audio/`, have no article text and are skipped), *Add New York Times top
-  stories* (`https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml`; nothing skipped), or any https RSS 2.0 or Atom
-  address (no skip rule). At most 10 feeds, stored in the Reader's `settings.json` as `news: { feeds: [{ id, name, url,
-  addedAt, preset?, onlyReadable }], preload }`, validated like the library folders (https only, unique ids). A feed
+  *News feeds* (phone): one select *Add a news source* and *Add* for a preset not already added, or an address. Two kinds:
+  **RSS/Atom** (the default; `kind` absent or `'rss'`) and **front page** (`kind: 'page'`). A page feed's URL is a site's
+  home page. At most 10 feeds, stored in the Reader's `settings.json` as `news: { feeds: [{ id, name, url, addedAt,
+  preset?, kind?, onlyReadable }], preload }`, validated like the library folders (https only, unique ids). An RSS feed
   is read with the bridge's public fetch: https only, 2 MB, 15 s idle and 40 s in all, 5 redirects, a feed that declares
   XML entities refused. **The feed's order is kept** (a front page is not in time order); title, link, plain-text
   description, author and date are kept; an item with no https link is dropped.
+
+  | Preset | Kind | Address | Skip / article rule | Chrome list |
+  |---|---|---|---|---|
+  | Bloomberg front page | RSS | `https://feeds.bloomberg.com/news.rss` | `/news/videos/`, `/news/audio/` | bloomberg.com (full text) |
+  | New York Times top stories | RSS | `https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml` | none | nytimes.com (login, full text) |
+  | BBC News top stories | RSS | `https://feeds.bbci.co.uk/news/rss.xml` | `/news/videos/`, `/iplayer/`, `/sounds/` | not required for the public articles |
+  | CBC top stories | RSS | `https://www.cbc.ca/webfeed/rss/rss-topstories` | `/player/` | not required for the public articles |
+  | The Guardian international | RSS | `https://www.theguardian.com/international/rss` | `/video/`, `/audio/`, `/gallery/` | not required |
+  | The Economist latest | RSS | `https://www.economist.com/latest/rss.xml` | `/podcasts/` | economist.com (403 without Chrome) |
+  | Financial Times home | RSS | `https://www.ft.com/rss/home` | none | ft.com (403 without Chrome) |
+  | Washington Post world | RSS | `https://feeds.washingtonpost.com/rss/world` | none | washingtonpost.com (full text) |
+  | Washington Post politics | RSS | `https://feeds.washingtonpost.com/rss/politics` | none | washingtonpost.com |
+  | Washington Post U.S. | RSS | `https://feeds.washingtonpost.com/rss/national` | none | washingtonpost.com |
+  | South China Morning Post news | RSS | `https://www.scmp.com/rss/91/feed` | `/presented/`, `/video/` | scmp.com (paywalled) |
+  | The Province | RSS | `https://theprovince.com/feed` | none | not required for the public articles |
+  | CNN front page | page | `https://edition.cnn.com/` | dated path `/YYYY/MM/DD/…` | edition.cnn.com (the page, and the articles) |
+  | Washington Post front page | page | `https://www.washingtonpost.com/` | dated path | washingtonpost.com |
+  | The Province front page | page | `https://theprovince.com/` | `/news/` plus a hyphen slug | theprovince.com (plain HTML had no article links, 2026-12-07) |
+
+  A custom address is RSS/Atom unless the form's *Front page* choice is set. A custom front page uses a generic rule:
+  same site (the page's host or a subdomain of it), https, a path of 2+ segments whose last one is a hyphen slug or a
+  dated path; never `/video`, `/videos`, `/live-tv`, `/audio`, `/podcasts`, `/newsletters`, `/account`, `/subscribe`,
+  `/search`, `/tag`, `/topic`, `/author`, `/category`, or a section index. Links in document order, deduplicated, at most
+  40. Title = the link's text or its heading; no description. CNN's RSS is not used (last built 2024, newest item 2023).
+- **Front pages through Chrome.** When the page's site is on *Fetch through the PC's Chrome*, refresh queues **one
+  Chrome page load** for that home page. The job is not a Reader document: the bridge takes the returned HTML, reads
+  the article links, and keeps no record. When the site is not on the list, the bridge fetches the home page itself
+  (sites that serve the links in the HTML). The current extension capture waits for article text of 100 characters, else
+  for `readyState` `complete` with body text; a home page has the latter, so the extension is unchanged. Cost: one Chrome
+  page load per front page per refresh, besides each article later fetched.
 - **Refresh.** When the bridge starts with feeds, every 30 minutes, and when the glasses or the phone open a News list
   whose last try is older than 5 minutes (the first list of a feed waits up to 8 s for its first read). One refresh at a
   time per feed. The log line: `news feed=<id> http=200 items=N new=N queued=N expired=N`.
@@ -210,9 +239,10 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
   the list on the same row. A headline with no article yet is fetched now: the waiting page shows the Reader's progress.
   If it fails, the page shows the reason and a click reads the feed's description as a short document marked *Preview*.
   The list reads again every 5 s while an article is being fetched.
-- **Phone.** Settings > Reader > *News feeds*: the presets, an address with a name, Remove, the switch, *Articles kept
-  ready per feed*, and per feed a status line (when it was read, items, ready, subscriber only, failed, the last error,
-  and that the site is not on the Chrome list). **Not built:** a Home > Reader list of headlines (the glasses have it).
+- **Phone.** Settings > Reader > *News feeds*: the compact add select, an address with a name and *Feed (RSS/Atom)* or
+  *Front page*, Remove, the switch, *Articles kept ready per feed*, and per feed a status line (when it was read, items,
+  ready, subscriber only, failed, the last error, and that the site is not on the Chrome list). **Not built:** a Home >
+  Reader list of headlines (the glasses have it).
 - **Privacy.** The feed address goes to the publisher; so does each article address that is fetched. The PC's Chrome
   uses your own login and sends the page's cleaned text to your bridge, as for a shared link. Logs carry feed ids,
   record ids, counts, statuses and times, never a title, a link or a feed address.
@@ -1506,10 +1536,10 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
     set by each save.
 - News feeds (2026-12-07; `capabilities.readerNews`: the number of feeds set, a number whenever the routes exist;
   `bridge/reader-news.mjs`):
-  - `GET /api/reader/news` -> `{ ok: true, preload, feeds: [{ id, name, url, preset?, onlyReadable, refreshedAt, items,
-    ready, subscriber, failed, fetching, error, chrome? }], presets: [{ id, name }] }`. `chrome: false`: the articles'
-    site is not on the Chrome list.
-  - `POST /api/reader/news/settings` `{ add: { preset: 'bloomberg'|'nyt' } }` | `{ add: { url, name? } }` | `{ remove: id }` |
+  - `GET /api/reader/news` -> `{ ok: true, preload, feeds: [{ id, name, url, kind, preset?, onlyReadable, refreshedAt, items,
+    ready, subscriber, failed, fetching, error, chrome? }], presets: [{ id, name, site, kind }] }`. `kind` is `rss` or
+    `page`. `chrome: false`: the articles' site is not on the Chrome list.
+  - `POST /api/reader/news/settings` `{ add: { preset } }` (any preset id above) | `{ add: { url, name?, kind?: 'rss'|'page' } }` | `{ remove: id }` |
     `{ preload: 0..20 }` | `{ onlyReadable: { id, value } }` -> the same answer. 400 `https feed address only`, `unknown
     preset`, `address refused: public https sites only`, `at most 10 feeds`, `preload 0 to 20`, `unknown setting`; 404
     `not found`; 409 `feed already added`; 500 `setting not saved`.

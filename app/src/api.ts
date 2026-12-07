@@ -324,11 +324,13 @@ export type LibraryRecent = { ok?: boolean; items: ReaderItem[]; hasMore: boolea
 // document yet). id: the Reader document, once there is one. chrome false: the articles' site is not on the Chrome list.
 export type NewsState = 'ready' | 'fetching' | 'failed' | 'partial' | 'subscriber' | 'new';
 export type NewsHeadline = { key: string; title: string; state: NewsState; publishedAt?: number; id?: string };
-export type NewsFeed = { id: string; name: string; url: string; preset?: string; onlyReadable: boolean; refreshedAt: number; items: number;
+export type NewsKind = 'rss' | 'page';
+export type NewsFeed = { id: string; name: string; url: string; kind?: NewsKind; preset?: string; onlyReadable: boolean; refreshedAt: number; items: number;
   ready: number; subscriber: number; failed: number; fetching: number; error: string; chrome?: boolean };
-export type NewsOverview = { ok?: boolean; preload: number; feeds: NewsFeed[]; presets: { id: string; name: string }[] };
+export type NewsPreset = { id: string; name: string; site?: string; kind?: NewsKind };
+export type NewsOverview = { ok?: boolean; preload: number; feeds: NewsFeed[]; presets: NewsPreset[] };
 export type NewsList = { ok?: boolean; feed: { id: string; name: string }; items: NewsHeadline[]; hasMore: boolean; total: number; refreshedAt: number; error?: string };
-export type NewsChange = { add: { preset: string } | { url: string; name?: string } } | { remove: string } | { preload: number } | { onlyReadable: { id: string; value: boolean } };
+export type NewsChange = { add: { preset: string } | { url: string; name?: string; kind?: NewsKind } } | { remove: string } | { preload: number } | { onlyReadable: { id: string; value: boolean } };
 
 // Content search (2026-12-02; bridge/search.mjs): Enter on a list's Ctrl+F query. Each result is the module's
 // normal list item plus `snippet`, one line around the match (the results list's status row shows it).

@@ -87,3 +87,31 @@ test('a teaser from the PC\'s Chrome hides the item (subscriber only); the Reade
   await h.post('/api/reader/news/settings', { onlyReadable: { id: feed, value: false } });
   assert.deepEqual((await h.get(`/api/reader/news/list?feed=${feed}`)).data.items.map(entry => entry.state), ['subscriber']);
 });
+
+test('a page feed is read through a Chrome job that makes no Reader record', async t => {
+  const pageHtml = `<!doctype html><html><body>
+    <a href="https://news.example.test/2026/12/07/world/first-story">First story</a>
+    <a href="https://news.example.test/world/">World</a>
+    <a href="https://news.example.test/2026/12/07/us/second-story">Second story</a>
+    </body></html>`;
+  const h = await fixture(t, { paths: [], fetch: async url => {
+    if (url === 'https://news.example.test/') return { bytes: Buffer.from(pageHtml), contentType: 'text/html', url, status: 200 };
+    if (url.startsWith('https://archive.org/')) throw Object.assign(new Error('remote-failed'), { status: 404 });
+    return { bytes: Buffer.from(ARTICLE_HTML), contentType: 'text/html', url, status: 200 };
+  } });
+  await h.post('/api/reader/settings', { browserSites: ['example.test'] });
+  await h.send('/api/reader/browser-jobs', { action: 'poll-profile', profileId: PROFILE });
+  const set = (await h.post('/api/reader/news/settings', { add: { url: 'https://news.example.test/', name: 'Example front', kind: 'page' } })).data;
+  assert.equal(set.feeds[0].kind, 'page');
+  const job = await until(async () => {
+    const [pending] = (await h.send('/api/reader/browser-jobs', { action: 'poll-profile', profileId: PROFILE })).data.pending;
+    return pending ? (await h.send('/api/reader/browser-jobs', { action: 'claim', jobId: pending.id, profileId: PROFILE })).data.job : null;
+  });
+  assert.equal(job.url, 'https://news.example.test/');
+  assert.equal((await h.send('/api/reader/page', { jobId: job.id, claim: job.claim, url: job.url, html: pageHtml })).data.ok, true);
+  const feed = set.feeds[0].id;
+  await until(async () => (await h.get(`/api/reader/news/list?feed=${feed}`)).data.total === 2);
+  const list = (await h.get(`/api/reader/news/list?feed=${feed}`)).data;
+  assert.deepEqual(list.items.map(entry => entry.title), ['First story', 'Second story']);
+  assert.deepEqual((await h.get('/api/reader/list')).data.items, [], 'the front page is not a Reader document');
+});

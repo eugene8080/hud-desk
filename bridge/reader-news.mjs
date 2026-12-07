@@ -5,10 +5,13 @@
 // What this module does (the article fetch itself is NOT here: it is the Reader's link path, bridge/reader.mjs linkIn,
 // which asks the PC's Chrome first for a listed site, then the bridge's own fetch, the Wayback copy and the paywall
 // rules; this module only decides WHICH links to fetch, WHEN, and keeps the list):
-// - settings.json `news`: { feeds: [{ id, name, url, addedAt, preset?, onlyReadable }], preload }. No feed by default;
-//   with no feed this module makes no request at all.
-// - A feed is read (RSS 2.0 or Atom, https only, 2 MB, 5 redirects) at start, every 30 minutes, and when a News list
-//   is opened and the last try is older than 5 minutes. Items keep the FEED'S ORDER (a front page is not time order).
+// - settings.json `news`: { feeds: [{ id, name, url, addedAt, preset?, kind?, onlyReadable }], preload }. No feed by default;
+//   with no feed this module makes no request at all. `kind` is 'rss' or 'page' (absent = 'rss'): a page feed's URL is a
+//   site's home page; its article links are taken in document order (at most 40).
+// - A feed is read at start, every 30 minutes, and when a News list is opened and the last try is older than 5 minutes.
+//   RSS/Atom: the bridge's public fetch (https only, 2 MB, 5 redirects). A page feed: the PC's Chrome when the site is on
+//   'Fetch through the PC's Chrome' (one Chrome page load per refresh; the HTML is read for links, no Reader document),
+//   else the bridge's own fetch. Items keep the FEED'S ORDER (a front page is not time order).
 // - Preload: `preload` (default 10) READABLE articles are kept ready per feed. Items are fetched in feed order, one at
 //   a time with a pause between fetches (a reading pace; Chrome never opens ten tabs at once), until that many are
 //   ready or the items run out, at most 100 fetches per feed per UTC day. A teaser does not count as readable.
@@ -35,6 +38,10 @@ export const FEED_DEADLINE_MS = 40_000;
 export const FEED_REDIRECTS = 5;
 // Items kept from one feed's answer (the first ones, in the feed's order).
 export const MAX_FEED_ITEMS = 100;
+// Article links taken from a front page, in document order.
+export const MAX_PAGE_ITEMS = 40;
+// A front page's HTML: CNN's is over 5 MB unparsed; Chrome's copy drops scripts first.
+export const MAX_PAGE_BYTES = 8 * 1024 * 1024;
 export const REFRESH_EVERY_MS = 30 * 60_000;
 export const STALE_MS = 5 * 60_000;
 // The pause after each preload fetch.
@@ -50,15 +57,50 @@ export const MAX_ATTEMPTS = 3;
 const ID = /^[0-9a-f]{16}$/;
 const KEY = /^[0-9a-f]{16}$/;
 
-// Presets the phone offers with one tap. `skip`: link path parts that have no article text (Bloomberg's videos and
-// audio pages), dropped from that feed. No private data: public feed addresses only.
+// Presets the phone offers. `skip`: link path parts that have no article text, dropped from that feed.
+// `site`: the articles' site, so the phone can say when it is not on 'Fetch through the PC's Chrome'.
+// `kind`: 'rss' (default) or 'page'. `rule`: which front-page links are articles (page presets).
+// No private data: public feed addresses only.
+const preset = (id, name, url, { skip = [], site, kind = 'rss', rule } = {}) => Object.freeze({
+  id, name, url, site, kind, skip: Object.freeze([...skip]), ...(rule && { rule }),
+});
 export const PRESETS = Object.freeze({
-  bloomberg: Object.freeze({ id: 'bloomberg', name: 'Bloomberg front page', url: 'https://feeds.bloomberg.com/news.rss',
-    skip: Object.freeze(['/news/videos/', '/news/audio/']) }),
-  nyt: Object.freeze({ id: 'nyt', name: 'New York Times top stories', url: 'https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml',
-    skip: Object.freeze([]) }),
+  bloomberg: preset('bloomberg', 'Bloomberg front page', 'https://feeds.bloomberg.com/news.rss',
+    { skip: ['/news/videos/', '/news/audio/'], site: 'bloomberg.com' }),
+  nyt: preset('nyt', 'New York Times top stories', 'https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml',
+    { site: 'nytimes.com' }),
+  bbc: preset('bbc', 'BBC News top stories', 'https://feeds.bbci.co.uk/news/rss.xml',
+    { skip: ['/news/videos/', '/iplayer/', '/sounds/'], site: 'bbc.co.uk' }),
+  cbc: preset('cbc', 'CBC top stories', 'https://www.cbc.ca/webfeed/rss/rss-topstories',
+    { skip: ['/player/'], site: 'cbc.ca' }),
+  guardian: preset('guardian', 'The Guardian international', 'https://www.theguardian.com/international/rss',
+    { skip: ['/video/', '/audio/', '/gallery/'], site: 'theguardian.com' }),
+  economist: preset('economist', 'The Economist latest', 'https://www.economist.com/latest/rss.xml',
+    { skip: ['/podcasts/'], site: 'economist.com' }),
+  ft: preset('ft', 'Financial Times home', 'https://www.ft.com/rss/home', { site: 'ft.com' }),
+  wapoWorld: preset('wapoWorld', 'Washington Post world', 'https://feeds.washingtonpost.com/rss/world',
+    { site: 'washingtonpost.com' }),
+  wapoPolitics: preset('wapoPolitics', 'Washington Post politics', 'https://feeds.washingtonpost.com/rss/politics',
+    { site: 'washingtonpost.com' }),
+  wapoUs: preset('wapoUs', 'Washington Post U.S.', 'https://feeds.washingtonpost.com/rss/national',
+    { site: 'washingtonpost.com' }),
+  scmp: preset('scmp', 'South China Morning Post news', 'https://www.scmp.com/rss/91/feed',
+    { skip: ['/presented/', '/video/'], site: 'scmp.com' }),
+  province: preset('province', 'The Province', 'https://theprovince.com/feed', { site: 'theprovince.com' }),
+  cnn: preset('cnn', 'CNN front page', 'https://edition.cnn.com/',
+    { kind: 'page', site: 'edition.cnn.com', rule: 'dated' }),
+  wapo: preset('wapo', 'Washington Post front page', 'https://www.washingtonpost.com/',
+    { kind: 'page', site: 'washingtonpost.com', rule: 'dated' }),
+  provincePage: preset('provincePage', 'The Province front page', 'https://theprovince.com/',
+    { kind: 'page', site: 'theprovince.com', rule: 'province' }),
 });
 export const skipOf = feed => PRESETS[feed?.preset]?.skip ?? [];
+export const kindOf = feed => (feed?.kind === 'page' || PRESETS[feed?.preset]?.kind === 'page' ? 'page' : 'rss');
+export const ruleOf = feed => PRESETS[feed?.preset]?.rule ?? 'generic';
+export const siteOf = feed => {
+  if (feed?.preset && PRESETS[feed.preset]?.site) return PRESETS[feed.preset].site;
+  try { return new URL(feed.url).hostname.replace(/^www\./, ''); } catch { return ''; }
+};
 
 const cleanName = value => String(value ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
 
@@ -84,9 +126,11 @@ export function readNews(value) {
       const url = feedUrl(entry.url);
       if (!url) continue;
       const host = new URL(url).hostname;
+      const kind = entry.kind === 'page' ? 'page' : 'rss';
       feeds.push({ id: entry.id, name: cleanName(entry.name) || host, url,
         addedAt: Number.isSafeInteger(entry.addedAt) && entry.addedAt >= 0 ? entry.addedAt : 0,
         ...(Object.hasOwn(PRESETS, entry.preset) && { preset: entry.preset }),
+        ...(kind === 'page' && { kind }),
         onlyReadable: entry.onlyReadable !== false });
       if (feeds.length >= MAX_FEEDS) break;
     }
@@ -157,6 +201,63 @@ export function parseFeed(bytes, { skip = [] } = {}) {
     if (items.length >= MAX_FEED_ITEMS) break;
   }
   return { title: plain(title, 120), items };
+}
+
+// ---- A front page -------------------------------------------------------------------------------------------------
+
+const DATED = /(?:^|\/)\d{4}\/\d{2}\/\d{2}(?:\/|$)/;
+const BLOCKED = /\/(?:video|videos|live-tv|audio|podcasts|newsletters|account|subscribe|search|tag|topic|author|category)(?:\/|$)/i;
+const SLUG = /-/;
+
+const hostOnSite = (host, site, pageHost) => host === pageHost || host === site || (site && host.endsWith(`.${site}`));
+
+// Which front-page href is an article. CNN and Washington Post: a dated path. The Province: /news/ plus a slug
+// (Postmedia: /news/<slug> or /news/<section>/<slug>; checked 2026-12-07). A custom page: same site, 2+ segments, last
+// one a hyphen slug or a dated path; not video/audio/account/section indexes.
+export function isArticleHref(href, { pageUrl, site, rule = 'generic' } = {}) {
+  let url;
+  try { url = new URL(href); } catch { return false; }
+  if (url.protocol !== 'https:') return false;
+  const pageHost = (() => { try { return new URL(pageUrl).hostname; } catch { return ''; } })();
+  if (!hostOnSite(url.hostname, site, pageHost)) return false;
+  const path = url.pathname;
+  if (BLOCKED.test(path) || /\/video\//i.test(path)) return false;
+  const parts = path.split('/').filter(Boolean);
+  if (!parts.length) return false;
+  const last = parts.at(-1);
+  if (rule === 'dated') return DATED.test(path) && last.length > 0;
+  if (rule === 'province') return parts[0] === 'news' && parts.length >= 2 && SLUG.test(last);
+  if (parts.length < 2) return false;
+  if (DATED.test(path)) return true;
+  return SLUG.test(last);
+}
+
+const headingOf = node => {
+  const heading = node.querySelector?.('h1, h2, h3, h4, h5, h6');
+  return heading ? String(heading.textContent ?? '') : '';
+};
+
+// Front-page HTML -> { title, items } in document order, at most MAX_PAGE_ITEMS. Title is the link text or its heading.
+export function parsePage(bytes, { url, site, rule = 'generic' } = {}) {
+  const html = Buffer.isBuffer(bytes) ? bytes.toString('utf8') : String(bytes ?? '');
+  let document;
+  try { document = parseHTML(`<!doctype html>${html}`).document; } catch { throw new FeedError('not a page'); }
+  if (!document?.querySelectorAll) throw new FeedError('not a page');
+  const items = [];
+  const seen = new Set();
+  for (const node of document.querySelectorAll('a[href]')) {
+    let resolved;
+    try { resolved = new URL(node.getAttribute('href'), url).href; } catch { continue; }
+    const href = feedUrl(resolved);
+    if (!href || seen.has(href)) continue;
+    if (!isArticleHref(href, { pageUrl: url, site, rule })) continue;
+    const title = plain(node.textContent, 300) || plain(headingOf(node), 300);
+    if (!title) continue;
+    seen.add(href);
+    items.push({ title, link: href, desc: '', author: '', date: null });
+    if (items.length >= MAX_PAGE_ITEMS) break;
+  }
+  return { title: '', items };
 }
 
 const keyOf = item => createHash('sha1').update(item.link).digest('hex').slice(0, 16);
@@ -288,13 +389,38 @@ export function createNews(deps) {
       fs.checkedAt = now();
       let parsed;
       let http = 0;
+      let via = '';
       try {
-        const answer = await deps.fetch(feed.url, {
-          accept: () => true, maxBytes: MAX_FEED_BYTES, timeout: FEED_TIMEOUT_MS, deadline: FEED_DEADLINE_MS, redirects: FEED_REDIRECTS,
-          headers: { accept: 'application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.9, */*;q=0.5' },
-        });
-        http = answer.status ?? 200;
-        parsed = parseFeed(answer.bytes, { skip: skipOf(feed) });
+        if (kindOf(feed) === 'page') {
+          const site = siteOf(feed);
+          const listed = `https://${site || new URL(feed.url).hostname}/`;
+          if (hooks.chromeListed?.(listed) && hooks.fetchPage) {
+            try {
+              const page = await hooks.fetchPage(feed.url);
+              if (page?.html) {
+                parsed = parsePage(page.html, { url: feed.url, site, rule: ruleOf(feed) });
+                http = 200;
+                via = 'chrome';
+              }
+            } catch { /* fall through to the bridge fetch */ }
+          }
+          if (!parsed) {
+            const answer = await deps.fetch(feed.url, {
+              accept: () => true, maxBytes: MAX_PAGE_BYTES, timeout: FEED_TIMEOUT_MS, deadline: FEED_DEADLINE_MS, redirects: FEED_REDIRECTS,
+              headers: { accept: 'text/html, application/xhtml+xml;q=0.9, */*;q=0.5' },
+            });
+            http = answer.status ?? 200;
+            parsed = parsePage(answer.bytes, { url: feed.url, site, rule: ruleOf(feed) });
+            via = 'fetch';
+          }
+        } else {
+          const answer = await deps.fetch(feed.url, {
+            accept: () => true, maxBytes: MAX_FEED_BYTES, timeout: FEED_TIMEOUT_MS, deadline: FEED_DEADLINE_MS, redirects: FEED_REDIRECTS,
+            headers: { accept: 'application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.9, */*;q=0.5' },
+          });
+          http = answer.status ?? 200;
+          parsed = parseFeed(answer.bytes, { skip: skipOf(feed) });
+        }
       } catch (error) {
         fs.http = Number.isInteger(error?.status) ? error.status : http;
         fs.error = reasonOf(error);
@@ -337,7 +463,7 @@ export function createNews(deps) {
       }
       const removed = await expire(feedId);
       const queued = pending(feed).length;
-      log(`news feed=${feedId} http=${http} items=${order.length} new=${added} queued=${queued} expired=${removed}`);
+      log(`news feed=${feedId} http=${http} items=${order.length} new=${added} queued=${queued} expired=${removed}${via ? ` via=${via}` : ''}`);
       await save();
       void pump();
       return true;
@@ -479,17 +605,19 @@ export function createNews(deps) {
   function feedAnswer(feed) {
     const fs = feedState(feed.id);
     const sample = fs.order.map(key => fs.items[key]).find(Boolean);
-    return { id: feed.id, name: feed.name, url: feed.url, ...(feed.preset && { preset: feed.preset }), onlyReadable: feed.onlyReadable,
+    const site = siteOf(feed);
+    const probe = sample?.link ?? (site ? `https://${site}/` : feed.url);
+    return { id: feed.id, name: feed.name, url: feed.url, kind: kindOf(feed), ...(feed.preset && { preset: feed.preset }), onlyReadable: feed.onlyReadable,
       refreshedAt: fs.refreshedAt || 0, ...countsOf(feed), error: fs.error || '',
       // false: the articles' site is not on 'Fetch through the PC's Chrome' (only the bridge's own fetch reads it).
-      ...(sample && { chrome: !!hooks.chromeListed(sample.link) }) };
+      chrome: !!hooks.chromeListed(probe) };
   }
 
   async function overview() {
     await load();
     const { feeds, preload } = settings();
     return { ok: true, preload, feeds: feeds.map(feedAnswer),
-      presets: Object.values(PRESETS).map(({ id, name }) => ({ id, name })) };
+      presets: Object.values(PRESETS).map(({ id, name, site, kind }) => ({ id, name, site, kind })) };
   }
 
   // The headline list: GET /api/reader/news/list?feed=&page=&size=
@@ -559,20 +687,23 @@ export function createNews(deps) {
       const input = body.add;
       if (!input || typeof input !== 'object') throw fail('bad request', 400);
       if (next.feeds.length >= MAX_FEEDS) throw fail(`at most ${MAX_FEEDS} feeds`, 400);
-      let url, name, preset;
+      let url, name, preset, kind = 'rss';
       if (input.preset !== undefined) {
         const found = Object.hasOwn(PRESETS, input.preset) ? PRESETS[input.preset] : null;
         if (!found) throw fail('unknown preset', 400);
         ({ url, name } = found);
         preset = found.id;
+        kind = found.kind === 'page' ? 'page' : 'rss';
       } else {
         url = feedUrl(input.url);
         if (!url) throw fail('https feed address only', 400);
         try { await deps.checkPublic(url); } catch { throw fail('address refused: public https sites only', 400); }
         name = cleanName(input.name) || new URL(url).hostname;
+        if (input.kind !== undefined && input.kind !== 'rss' && input.kind !== 'page') throw fail('bad request', 400);
+        kind = input.kind === 'page' ? 'page' : 'rss';
       }
       if (next.feeds.some(feed => feed.url === url)) throw fail('feed already added', 409);
-      added = { id: deps.newId(), name, url, addedAt: now(), ...(preset && { preset }), onlyReadable: true };
+      added = { id: deps.newId(), name, url, addedAt: now(), ...(preset && { preset }), ...(kind === 'page' && { kind }), onlyReadable: true };
       next.feeds.push(added);
     } else if (keys[0] === 'remove') {
       if (typeof body.remove !== 'string' || !ID.test(body.remove) || !next.feeds.some(feed => feed.id === body.remove)) throw fail('not found', 404);

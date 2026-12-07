@@ -309,7 +309,9 @@
       .library-root { padding-block: 8px; border-top: 1px solid var(--line); }
       .library-root .folder-path { display: block; margin-top: 4px; }
       .library-rename { width: 100%; }
-      #news-presets button { display: block; width: 100%; margin: 4px 0; text-align: left; }
+      #news-presets { display: flex; gap: var(--gap); align-items: center; margin: 8px 0; }
+      #news-presets select { flex: 1; min-width: 0; }
+      #news-kind { width: 100%; margin: 4px 0 8px; }
       #news-status, #news-list .note { overflow-wrap: anywhere; }
       #library-suggestions button { display: block; width: 100%; margin: 4px 0; text-align: left; overflow-wrap: anywhere; }
       .reader-folder { margin: var(--gap) 0; padding-block: var(--gap); border-bottom: 1px solid var(--line); }
@@ -993,10 +995,18 @@
           <div id="part-news-fold" hidden>
           <p class="note" data-i18n="newsFeedsNote">Full articles from a news feed, kept ready on the PC.</p>
           <div id="news-list"></div>
-          <div class="btns" id="news-presets"></div>
+          <div id="news-presets">
+            <select id="news-preset" aria-label="Add a news source" data-i18n-aria="newsAddSource"></select>
+            <button type="button" class="sec" id="news-preset-add" data-i18n="newsAddButton">Add</button>
+          </div>
           <div class="btns"><button type="button" class="sec" id="news-add" data-i18n="newsAddUrl" hidden>Add another feed</button></div>
           <form id="news-form" hidden>
-            <label for="news-url" data-i18n="newsUrlLabel">Feed address (https, RSS or Atom)</label>
+            <label for="news-kind" data-i18n="newsKindLabel">Kind</label>
+            <select id="news-kind">
+              <option value="rss" data-i18n="newsKindFeed">Feed (RSS/Atom)</option>
+              <option value="page" data-i18n="newsKindPage">Front page</option>
+            </select>
+            <label for="news-url" id="news-url-label" data-i18n="newsUrlLabel">Feed address (https, RSS or Atom)</label>
             <input type="text" id="news-url" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="news-error">
             <label for="news-name" data-i18n="newsNameLabel">Name on the glasses</label>
             <input type="text" id="news-name" autocomplete="off" maxlength="60">
