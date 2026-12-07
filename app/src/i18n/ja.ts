@@ -920,6 +920,9 @@ export const ja: Record<Key, string> = {
   libraryMore: 'さらに表示',
   librarySaved: '保存しました。',
   // News feeds (2026-12-07; app/src/reader-news.ts, app/src/phone-news.ts): the Reader list's News row, its headline list, and the phone's feed settings.
+  readerTabSaved: '保存',
+  readerTabNews: 'ニュース',
+  readerTabPc: 'PC',
   newsRow: 'ニュース',
   newsHead: 'ニュース',
   newsAgeMinutes: '{0}分',

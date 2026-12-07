@@ -219,6 +219,19 @@ test('preload N means N READABLE: a failure or a teaser does not count, the next
   assert.equal(h.fetches.length, 7, 'four are ready: nothing to fetch');
 });
 
+test('overview unread: ready articles not yet opened (Reader tab count); open alone does not clear it', async t => {
+  const h = harness(t, { settings: { preload: 2 } });
+  await h.news.refresh(h.FEED);
+  await h.news.idle();
+  const overview = await h.news.overview();
+  assert.equal(overview.unread, 2, 'two ready, none opened');
+  assert.equal(overview.feeds[0].unread, 2);
+  const key = (await h.news.list(h.FEED, 0, 40)).items.find(entry => entry.state === 'ready').key;
+  await h.news.open(h.FEED, key);
+  // The Reader marks opened after display; until then unread stays (the stub record has no opened flag).
+  assert.equal((await h.news.overview()).unread, 2);
+});
+
 test('a user open goes before the queued preloads: the preload waits while a user fetch runs, and an opened item is not fetched twice', async t => {
   const h = harness(t, { settings: { preload: 3 }, options: { busyMs: 1000 } });
   h.setBusy(true);

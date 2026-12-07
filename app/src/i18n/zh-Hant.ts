@@ -929,6 +929,9 @@ export const zhHant: Record<Key, string> = {
   libraryMore: '更多',
   librarySaved: '已儲存。',
   // News feeds (2026-12-07; app/src/reader-news.ts, app/src/phone-news.ts): the Reader list's News row, its headline list, and the phone's feed settings.
+  readerTabSaved: '已存',
+  readerTabNews: '新聞',
+  readerTabPc: 'PC',
   newsRow: '新聞',
   newsHead: '新聞',
   newsAgeMinutes: '{0}分鐘',

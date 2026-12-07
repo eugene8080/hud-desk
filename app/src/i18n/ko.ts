@@ -927,6 +927,9 @@ export const ko: Record<Key, string> = {
   libraryMore: '더 보기',
   librarySaved: '저장했습니다.',
   // News feeds (2026-12-07; app/src/reader-news.ts, app/src/phone-news.ts): the Reader list's News row, its headline list, and the phone's feed settings.
+  readerTabSaved: '저장',
+  readerTabNews: '뉴스',
+  readerTabPc: 'PC',
   newsRow: '뉴스',
   newsHead: '뉴스',
   newsAgeMinutes: '{0}분',

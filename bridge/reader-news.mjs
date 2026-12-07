@@ -862,14 +862,18 @@ export function createNews(deps) {
 
   function countsOf(feed) {
     const fs = feedState(feed.id);
-    const counts = { items: 0, ready: 0, subscriber: 0, failed: 0, fetching: 0 };
+    // unread: ready articles whose Reader document has not been opened (Reader list tab row; 2026-12-07).
+    const counts = { items: 0, ready: 0, unread: 0, subscriber: 0, failed: 0, fetching: 0 };
     for (const key of fs.order) {
       const item = fs.items[key];
       if (!item?.inFeed) continue;
       counts.items++;
       const status = stateOf(item);
-      if (status === 'ready') counts.ready++;
-      else if (status === 'subscriber') counts.subscriber++;
+      if (status === 'ready') {
+        counts.ready++;
+        const info = item.recordId ? hooks.info(item.recordId) : null;
+        if (!info?.opened) counts.unread++;
+      } else if (status === 'subscriber') counts.subscriber++;
       else if (status === 'failed') counts.failed++;
       else if (status === 'fetching') counts.fetching++;
     }
@@ -895,7 +899,10 @@ export function createNews(deps) {
   async function overview() {
     await load();
     const { feeds, preload } = settings();
-    return { ok: true, preload, feeds: feeds.map(feedAnswer),
+    const answered = feeds.map(feedAnswer);
+    // Total ready-unopened across feeds (older apps ignore unread; older bridges omit it).
+    const unread = answered.reduce((n, feed) => n + (feed.unread || 0), 0);
+    return { ok: true, preload, feeds: answered, unread,
       presets: Object.values(PRESETS).map(({ id, name, site, kind, paper, paywall, mode, access }) => ({ id, name, site, kind, paper, paywall, mode, access })) };
   }
 

@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC worker reader-tabs (Cursor, branch eugene8080/reader-tabs; not released): Reader list tab row
+`[Saved {n}]  News {n}  PC` replaces the *Browse PC folders* and *News* lead rows. Eugene: cycle the three categories
+on row 1 with brackets on the selected tab; move `{n}` from after Reader onto Saved and News. Done: (1) `app/src/reader-tabs.ts`
+builds and fits the row (native + Terminus; labels shorten before counts); nine-language short labels. (2) `readerHome` /
+`readerOfflineHome`: one tab row when News and/or PC exist; Saved = documents, News = feeds or one feed's headlines under
+the tab, PC = Recently opened + roots (offline PC: *This needs your PC*); click/Enter cycles, Left/Right on the tab switch,
+cursor stays on row 1; row 0 is `[Reader]` without `{n}` when tabs show (module switch keeps the count); `reader-tab` in
+`SHARED_PREF_KEYS`. (3) Bridge: `unread` on each feed and on `GET /api/reader/news` (ready, not opened); older bridges omit
+it (no News braces). Stayed out of news-fixes-2 teaser code. (4) Tests: ui lead-row tests updated to the tab row; restore,
+keyboard, offline, Terminus fit; key-awake SHARED_PREF_KEYS. Docs: docs/reader.md 'Reader list tabs', README, this entry.
+Checks: tsc, npm test, app build (this worker). NOT done: version bump, beta, bridge restart, push (brief); Eugene's G2
+check of the tab row.
+
 2026-12-07 UTC beta 1.0.216: workers reader-offline (Claude, 13f1e27; merge commit 9a06c51) and filter-label (Cursor, 7b16314)
 merged. Coordinator read reader-offline: app/src/offline-store.ts (IndexedDB, else chunked SDK storage), offline-sync.ts
 (reads only, a few documents at a time, stops quietly when unreachable; queued places/bookmarks sent first),

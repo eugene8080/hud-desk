@@ -64,6 +64,7 @@ import { BROWSE_LAST_KEY, BROWSE_SORT_KEY, childPath, entryColumns, folderTitle,
 import { filterCommands, readCommands, slashAgents, slashFill, slashOffered, slashQuery, slashRow, type SlashAgent, type SlashCommand } from './slash';
 import { Reader, DocReader, readerColumns, readerKindLabel, readerTitle, type OfflineLink, parseReaderInput, pageForPosition, positionOfPage, linkActionLabel, byteRows, uploadProblem, choiceLabel, isCloudEngine, isConvertEngine, pdfEngineLabel, pdfProgressText, pdfSettingLabel, pdfSettingMenuLabel, pdfSettingNote, convertingText, deleteFileNote, processingModelText, type LinkAction } from './reader-module';
 import { feedColumns, headlineColumns, newsListHead } from './reader-news';
+import { buildReaderTabRow, parseReaderTab, readerAvailableTabs, READER_TAB_KEY, type ReaderTab } from './reader-tabs';
 import { OfflineStore, findInText, infoToItem, isUnreachable, selectBackend, type OfflineDocInfo } from './offline-store';
 import { syncOffline } from './offline-sync';
 import { currentSection, goToOffset, ReaderNavigation, sourcePage } from './reader-navigate';
@@ -108,7 +109,7 @@ const POLL_MS = 1000;
 const GLASSES_AWAY_POLL_MS = 30_000;
 
 type Screen = (
-  | { kind: 'list'; title: string; items: string[]; module?: GlassModule; pickHead?: string; workspacePicker?: boolean; mailPicker?: { page: number; search: string }; chatPicker?: { page: number; networks: string[] }; agentPicker?: boolean; textPicker?: boolean; dimmingSaved?: number; headings?: number[]; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; compat?: boolean; columns?: SessionColumns[]; count?: string; unread?: number; firstItem?: number; mailItems?: MailThread[]; rowKeys?: (string | undefined)[]; selected?: number; paintedSelection?: number; menuFrame?: number; paintedCursor?: string; cursorWriting?: boolean; paging?: boolean; fine?: FineFont; tiles?: number[][]; fineBase?: { key: string; pixels: Uint8ClampedArray }; toast?: string; nativeOnly?: boolean; onPreviousPage?: () => unknown; onNextPage?: () => unknown; onPick: (i: number) => void; onBack?: () => void; onHold?: () => void; keepRow?: number;
+  | { kind: 'list'; title: string; items: string[]; module?: GlassModule; pickHead?: string; workspacePicker?: boolean; mailPicker?: { page: number; search: string }; chatPicker?: { page: number; networks: string[] }; agentPicker?: boolean; textPicker?: boolean; dimmingSaved?: number; headings?: number[]; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; compat?: boolean; columns?: SessionColumns[]; count?: string; unread?: number; omitUnread?: boolean; firstItem?: number; mailItems?: MailThread[]; rowKeys?: (string | undefined)[]; selected?: number; paintedSelection?: number; menuFrame?: number; paintedCursor?: string; cursorWriting?: boolean; paging?: boolean; fine?: FineFont; tiles?: number[][]; fineBase?: { key: string; pixels: Uint8ClampedArray }; toast?: string; nativeOnly?: boolean; onPreviousPage?: () => unknown; onNextPage?: () => unknown; onPick: (i: number) => void; onBack?: () => void; onHold?: () => void; keepRow?: number;
       // Find in the list (2026-12-02): find = row 0's right label while Ctrl+F is on (else the range); itemCount = the
       // module's own rows on this page (from firstItem). statusRow: a results list's last row, the snippet of the row
       // under the cursor (paintedStatus: the native body text last written with it).
@@ -282,12 +283,11 @@ const codingFirstRow = 3, chatFirstRow = 2, readerFirstRow = 1, aiFirstRow = 2;
 const codingPageSize = (font: ReaderText = listText) => listRows(font) - codingFirstRow;
 const chatPageSize = (font: ReaderText = listText) => listRows(font) - chatFirstRow;
 const aiPageSize = (font: ReaderText = listText) => listRows(font) - aiFirstRow;
-// Native: eight documents a page (row 0 and nine rows under it). One lead row ('Browse PC folders'
-// or 'News') uses the ninth row that was free; each lead row after the first takes a document slot so
-// row 0 + lead rows + documents stay within those nine and the native list does not scroll. A pixel
-// font shows every row under row 0, minus the lead rows.
+// Native: eight content rows a page (row 0 and nine rows under it). The tab row (when News and/or PC
+// exist) uses the ninth row that was free, so row 0 + tab + eight content rows stay within nine and
+// the native list does not scroll. A pixel font shows every row under row 0, minus the tab row.
 const readerPageSize = (font: ReaderText = listText) => font === 'native'
-  ? 8 - Math.max(0, readerLead() - 1)
+  ? 8
   : listRows(font) - readerFirstRow - readerLead();
 let listFontRevision = 0;
 // Lists drawn in the menu font: the module lists and the filter pickers (agent, workspace, label,
@@ -500,16 +500,20 @@ let orcaAvailable = true;
 const translating = () => chatTranslate && chatFeatures.translate;
 // Save on the PC (2026-12-01; capabilities.readerExport): the phone offers it with sharing.
 let readerExport = false;
-// Library folders (2026-12-05; capabilities.readerLibrary; app/src/reader-browse.ts): the Reader list's first row
-// 'Browse PC folders' and the phone's Library card and Settings > Reader > Library folders.
+// Library folders (2026-12-05; capabilities.readerLibrary; app/src/reader-browse.ts): the Reader list's PC tab
+// and the phone's Library card and Settings > Reader > Library folders.
 let readerLibrary = false;
-// News feeds (2026-12-07; capabilities.readerNews = the number of feeds set; app/src/reader-news.ts): the Reader list's 'News'
-// row, after 'Browse PC folders'. 0 (or an older bridge): no row.
+// News feeds (2026-12-07; capabilities.readerNews = the number of feeds set; app/src/reader-news.ts): the Reader list's News tab.
+// 0 (or an older bridge): no News tab.
 let readerNewsFeeds = 0;
 // The bridge has the News routes (capabilities.readerNews is a number, 0 or more): the phone's Settings offers the feeds.
 let readerNewsApi = false;
-const readerLeadKinds = (): ('browse' | 'news')[] => [...(readerLibrary ? ['browse' as const] : []), ...(readerNewsFeeds > 0 ? ['news' as const] : [])];
-const readerLead = () => readerLeadKinds().length;
+// Reader list tabs (2026-12-07): '[Saved {n}]  News {n}  PC' on row 1 when more than Saved exists; saved on the phone.
+let readerTab: ReaderTab = 'saved';
+// News unread for the tab count (ready, not opened); undefined when the bridge omits it (older bridges).
+let newsUnreadCount: number | undefined;
+const readerTabsNow = (offlineNews = false) => readerAvailableTabs({ news: readerNewsFeeds > 0 || offlineNews, library: readerLibrary });
+const readerLead = () => readerTabsNow().length > 1 ? 1 : 0;
 // The bridge sorts the chat list (2026-12-02; capabilities.chatSort): kept here, as the capabilities
 // arrive before the Chat object is made at start.
 let chatSortBridge = false;
@@ -553,17 +557,19 @@ function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngin
       phone?.render();
     }
     if ((capabilities.readerExport === true) !== readerExport) { readerExport = capabilities.readerExport === true; phone?.render(); }
-    // The Reader list's rows move by one with 'Browse PC folders': its cached page is drawn again.
+    // The Reader list's tab row appears or vanishes with library folders: its cached page is drawn again.
     if ((capabilities.readerLibrary === true) !== readerLibrary) {
       readerLibrary = capabilities.readerLibrary === true;
+      if (!readerLibrary && readerTab === 'pc') readerTab = 'saved';
       moduleCache.delete('reader');
       phone?.render();
     }
-    // News feeds (2026-12-07): the row moves the documents by one, as 'Browse PC folders' does.
+    // News feeds (2026-12-07): the News tab appears or vanishes with the feed count.
     const newsFeeds = typeof capabilities.readerNews === 'number' && Number.isInteger(capabilities.readerNews) && capabilities.readerNews > 0 ? capabilities.readerNews : 0;
     if ((typeof capabilities.readerNews === 'number') !== readerNewsApi) { readerNewsApi = typeof capabilities.readerNews === 'number'; phone?.render(); }
     if ((newsFeeds > 0) !== (readerNewsFeeds > 0)) {
       readerNewsFeeds = newsFeeds;
+      if (!(newsFeeds > 0) && readerTab === 'news') readerTab = 'saved';
       moduleCache.delete('reader');
       phone?.render();
     } else readerNewsFeeds = newsFeeds;
@@ -1624,13 +1630,16 @@ const bridgeStride = (size: number | undefined, first: number): ListStride =>
 const moduleUnread: Partial<Record<GlassModule, number>> = {};
 // Row 0's button for the module on screen, and the native row 0 left of the right label `right`
 // (button, centred version; the version is left out when the row is too full).
-const rowZeroButton = (module: GlassModule = activeModule) => moduleButton(moduleLabel(module), moduleUnread[module]);
-const rowZeroHeading = (right = '') => moduleHeading(moduleLabel(activeModule), undefined, moduleUnread[activeModule], right);
+// omitUnread: the Reader list with a tab row hides {n} on row 0 (counts move into the tabs); the module switch keeps it.
+const rowZeroButton = (module: GlassModule = activeModule, s?: SessionMenuScreen) =>
+  moduleButton(moduleLabel(module), s?.omitUnread ? 0 : moduleUnread[module]);
+const rowZeroHeading = (right = '', s?: SessionMenuScreen) =>
+  moduleHeading(moduleLabel(activeModule), undefined, s?.omitUnread ? 0 : moduleUnread[activeModule], right);
 // Row 0's right label: the Find query while Ctrl+F is on in the list (2026-12-02), else the page's range.
 const rightLabel = (s: SessionMenuScreen) => s.find ?? s.count ?? '';
 // Row 0's native text left of that label: the button and the centred version; while Find is on the button only, so a
 // long label ('Find: survey| · wrapped') never runs into the version (2026-12-02, simulator render).
-const rowZeroText = (s: SessionMenuScreen) => s.find !== undefined ? rowZeroButton() : rowZeroHeading(rightLabel(s));
+const rowZeroText = (s: SessionMenuScreen) => s.find !== undefined ? rowZeroButton(activeModule, s) : rowZeroHeading(rightLabel(s), s);
 // The rows a list draws: a results list's last row is its status row, the snippet of the row under the cursor.
 function shownColumns(s: SessionMenuScreen): SessionColumns[] {
   const columns = s.columns ?? [];
@@ -1659,7 +1668,7 @@ function snapListCursor(s: SessionMenuScreen) {
 // What a pixel-font list shows: row 0 and the rows of a module list, or a picker's rows.
 function fineListModel(s: SessionMenuScreen): FineList {
   if (s.module || s.pickHead) return {
-    head: { button: s.pickHead ?? rowZeroButton(), title: s.pickHead || s.find !== undefined ? '' : sessionHeading(), count: s.toast ?? rightLabel(s) },
+    head: { button: s.pickHead ?? rowZeroButton(activeModule, s), title: s.pickHead || s.find !== undefined ? '' : sessionHeading(), count: s.toast ?? rightLabel(s) },
     // columns[i] is screen row i + 1 (row 0 is the head); headings index screen rows.
     rows: shownColumns(s).map((row, i) => ({ ...row, heading: !!s.headings?.includes(i + 1) })),
   };
@@ -1995,7 +2004,7 @@ async function showModuleList(module: GlassModule, page: number, selected: numbe
   // A list that knows its unread count sets the button's (a loading screen keeps the last one). A list
   // refreshed in place sets it in refreshModuleRows, after reading what the glasses show.
   if (!mounted && screen.unread !== undefined) moduleUnread[module] = screen.unread;
-  const items = [rowZeroButton(module), ...screen.items];
+  const items = [rowZeroButton(module, screen as SessionMenuScreen), ...screen.items];
   // keepRow: a refresh that moved the row under the cursor (the Reader: a new document on top).
   const index = screen.keepRow ?? mounted?.selected ?? selected;
   const cursor = index < 0 ? items.length - 1 : Math.min(index, items.length - 1);
@@ -2693,24 +2702,106 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
   const store = await openOffline();
   if (!active()) return;
   const infos = store?.list() ?? [];
-  const hasNews = !!store?.feeds().some(feed => feed.headlines.length > 0);
-  const lead = hasNews ? 1 : 0;
+  const offlineFeeds = store?.feeds().filter(feed => feed.headlines.length > 0) ?? [];
+  const hasNews = offlineFeeds.length > 0;
+  const tabs = readerTabsNow(hasNews);
+  if (tabs.length < 2 && readerTab !== 'saved') readerTab = 'saved';
+  else if (!tabs.includes(readerTab)) readerTab = 'saved';
+  const lead = tabs.length > 1 ? 1 : 0;
+  const savedUnread = infos.filter(info => !info.opened).length;
+  const newsUnread = hasNews
+    ? offlineFeeds.reduce((n, feed) => n + feed.headlines.filter(h => store?.info(h.id) && !store.info(h.id)!.opened).length, 0)
+    : undefined;
+  const tabRow = lead ? readerTabColumns(tabs, savedUnread, newsUnread) : null;
   const size = readerPageSize();
+  const refresh = { id: 1001, label: tr('refresh'), run: () => { void bridgeBack().then(back => back ? connect() : readerOfflineHome()); } };
+  const probeAfter = (shown: SessionMenuScreen) => {
+    const probe = () => {
+      offlineRetryTimer = setTimeout(() => {
+        if (!bridgeAway || activeModule !== 'reader' || current !== shown) return;
+        void bridgeBack().then(back => { if (back) return connect(); probe(); });
+      }, OFFLINE_RETRY_MS);
+    };
+    probe();
+  };
+
+  // News tab: saved feeds, or one feed's saved headlines (same rules as online).
+  if (lead && readerTab === 'news' && hasNews) {
+    if (offlineFeeds.length > 1) {
+      const pageCount = Math.max(1, Math.ceil(offlineFeeds.length / size));
+      page = Math.max(0, Math.min(page, pageCount - 1));
+      const shownFeeds = offlineFeeds.slice(page * size, (page + 1) * size);
+      const body: SessionColumns[] = shownFeeds.map(feed => ({ marker: '', title: feed.name, right: `[${feed.headlines.length}]`, preserveSuffix: false }));
+      const columns = [tabRow!, ...body];
+      const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(size, readerFirstRow + lead),
+        count: rangeLabel(page * size, shownFeeds.length, offlineFeeds.length), unread: savedUnread, omitUnread: true,
+        firstItem: lead, itemCount: shownFeeds.length, items: columns.map(compactRow), menuActions: [refresh],
+        onPreviousPage: page > 0 ? () => readerOfflineHome(page - 1, -1) : undefined,
+        onNextPage: (page + 1) * size < offlineFeeds.length ? () => readerOfflineHome(page + 1, readerFirstRow + lead) : undefined,
+        onPick: i => {
+          if (i < lead) { cycleReaderTab(1, tabs); return; }
+          const feed = shownFeeds[i - lead];
+          if (!feed) return;
+          const state: OfflineNewsView = { back: () => readerOfflineHome(page, 1), feedPage: 0, feedCursor: 1, page: 0, cursor: 1, feed: feed.id };
+          void showOfflineNewsList(state);
+        },
+      }, mounted);
+      probeAfter(shown);
+      return;
+    }
+    const feed = offlineFeeds[0];
+    const headlines = feed.headlines.filter(h => store?.has(h.id)).sort((a, b) => (b.publishedAt ?? 0) - (a.publishedAt ?? 0));
+    const pageCount = Math.max(1, Math.ceil(Math.max(1, headlines.length) / size));
+    page = Math.max(0, Math.min(page, pageCount - 1));
+    const shownHeadlines = headlines.slice(page * size, (page + 1) * size);
+    const now = Date.now();
+    const body: SessionColumns[] = shownHeadlines.length
+      ? shownHeadlines.map(h => headlineColumns({ key: h.key, title: h.title, state: 'ready', publishedAt: h.publishedAt, id: h.id }, now))
+      : [{ marker: '', title: tr('offlineNewsEmpty'), right: '' }];
+    const columns = [tabRow!, ...body];
+    const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(size, readerFirstRow + lead),
+      count: rangeLabel(page * size, shownHeadlines.length, headlines.length), unread: savedUnread, omitUnread: true,
+      firstItem: lead, itemCount: shownHeadlines.length, items: columns.map(compactRow),
+      headings: shownHeadlines.length ? undefined : [1 + lead], menuActions: [refresh],
+      onPreviousPage: page > 0 ? () => readerOfflineHome(page - 1, -1) : undefined,
+      onNextPage: (page + 1) * size < headlines.length ? () => readerOfflineHome(page + 1, readerFirstRow + lead) : undefined,
+      onPick: i => {
+        if (i < lead) { cycleReaderTab(1, tabs); return; }
+        const headline = shownHeadlines[i - lead];
+        if (!headline || !store) return;
+        const item = infoToItem(store.info(headline.id)!);
+        void openDocument(item, () => { void readerOfflineHome(page, 1); });
+      },
+    }, mounted);
+    probeAfter(shown);
+    return;
+  }
+
+  // PC tab offline: needs the bridge.
+  if (lead && readerTab === 'pc') {
+    const columns = [tabRow!, { marker: '', title: tr('offlineNeedsPc'), right: '' }];
+    const shown = await showModuleList('reader', 0, selected, { columns, stride: bridgeStride(size, readerFirstRow + lead),
+      unread: savedUnread, omitUnread: true, firstItem: lead, itemCount: 0, items: columns.map(compactRow), headings: [1 + lead],
+      menuActions: [refresh], onPick: i => { if (i < lead) cycleReaderTab(1, tabs); },
+    }, mounted);
+    probeAfter(shown);
+    return;
+  }
+
+  // Saved tab (or only Saved, no tab row).
   const pageCount = Math.max(1, Math.ceil(infos.length / size));
   page = Math.max(0, Math.min(page, pageCount - 1));
   const items = infos.slice(page * size, (page + 1) * size).map(infoToItem);
   readerShownItems = items;
   const rows = items.length ? items.map(item => offlineColumns(store!.info(item.id)!))
     : [{ marker: '', title: tr('offlineEmpty'), right: '' } as SessionColumns];
-  const columns: SessionColumns[] = [...(hasNews ? [{ marker: '', title: tr('newsRow'), right: '' } as SessionColumns] : []), ...rows];
+  const columns: SessionColumns[] = [...(tabRow ? [tabRow] : []), ...rows];
   const stride = bridgeStride(size, readerFirstRow + lead);
-  const refresh = { id: 1001, label: tr('refresh'), run: () => { void bridgeBack().then(back => back ? connect() : readerOfflineHome()); } };
   const shown = await showModuleList('reader', page, selected, { columns, stride, count: rangeLabel(page * size, items.length, infos.length),
-    unread: infos.filter(info => !info.opened).length, firstItem: lead, itemCount: items.length,
+    unread: savedUnread, omitUnread: lead > 0, firstItem: lead, itemCount: items.length,
     items: columns.map(compactRow), headings: items.length ? undefined : [1 + lead],
     onPreviousPage: page > 0 ? () => readerOfflineHome(page - 1, -1) : undefined,
     onNextPage: (page + 1) * size < infos.length ? () => readerOfflineHome(page + 1, readerFirstRow + lead) : undefined,
-    // Delete, and Ask AI, Fetch again and Send to a chat inside a document, need the PC.
     menuActions: [refresh, { id: DELETE_LIST_MENU_ID, label: tr('readerDelete'), run: (up?: Up) => needsPcPage(tr('readerDelete'), up ?? (() => readerOfflineHome())) },
       ...(items.length ? [{ id: KEEP_LIST_MENU_ID, label: tr('offlineUnkeep'), run: async () => {
         const item = items[(positions.reader.cursor ?? 0) - 1 - lead];
@@ -2719,18 +2810,12 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
     onHold: () => { void needsPcPage(tr('readerDelete'), () => readerOfflineHome()); },
     onDelete: () => needsPcPage(tr('readerDelete'), () => readerOfflineHome()),
     onPick: i => {
-      if (i < lead) { void openNewsOffline(() => readerOfflineHome()); return; }
+      if (i < lead) { cycleReaderTab(1, tabs); return; }
       const item = items[i - lead];
       if (item) void openDocument(item);
     },
   }, mounted);
-  const probe = () => {
-    offlineRetryTimer = setTimeout(() => {
-      if (!bridgeAway || activeModule !== 'reader' || current !== shown) return;
-      void bridgeBack().then(back => { if (back) return connect(); probe(); });
-    }, OFFLINE_RETRY_MS);
-  };
-  probe();
+  probeAfter(shown);
 }
 
 // News on the phone's copy: the saved feeds, then a feed's saved articles (newest first). Nothing is fetched.
@@ -3304,42 +3389,204 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
   if (!mounted) void api.capabilities().then(applyCapabilities, () => {});
   // The 'PDF conversion' setting for the list's menu row (2026-11-30), read beside the list.
   const setting = !mounted && readerDocs.pdfOptions ? readerDocs.readPdfSetting() : null;
+  const tabs = readerTabsNow();
+  if (tabs.length < 2) readerTab = 'saved';
+  else if (!tabs.includes(readerTab)) readerTab = 'saved';
+  const lead = tabs.length > 1 ? 1 : 0;
   try {
+    if (setting) void setting.then(ok => { if (ok) phone?.render(); });
+
+    // ---- News tab: feeds or (one feed) headlines under the tab row ----
+    if (lead && readerTab === 'news') {
+      let overview: Awaited<ReturnType<typeof api.reader.news>>;
+      try { overview = await api.reader.news(); }
+      catch (e) {
+        if (!mounted && active() && isUnreachable(e) && await offlineHasContent()) { bridgeAway = true; return readerOfflineHome(page, selected); }
+        throw e;
+      }
+      if (!active()) return;
+      if (typeof overview.unread === 'number') newsUnreadCount = overview.unread;
+      const feeds = overview.feeds;
+      if (!feeds.length) {
+        saveReaderTab('saved');
+        return readerHome(page, selected, mounted, snapshot);
+      }
+      // Saved unread still comes from the document list (module button / Saved tab count).
+      let savedUnread = moduleUnread.reader ?? 0;
+      try {
+        const peek = snapshot ?? await readerDocs.list(0, 1);
+        savedUnread = peek.unread;
+        if (!active()) return;
+      } catch { /* keep the last module unread */ }
+      const tabRow = readerTabColumns(tabs, savedUnread, newsUnreadCount);
+      if (feeds.length > 1) {
+        const pageCount = Math.max(1, Math.ceil(feeds.length / size));
+        page = Math.max(0, Math.min(page, pageCount - 1));
+        const shownFeeds = feeds.slice(page * size, (page + 1) * size);
+        const body = shownFeeds.map(feedColumns);
+        const columns = [tabRow, ...body];
+        const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(size, readerFirstRow + lead),
+          count: rangeLabel(page * size, shownFeeds.length, feeds.length), unread: savedUnread, omitUnread: true,
+          firstItem: lead, itemCount: shownFeeds.length, items: columns.map(compactRow), menuActions: [refresh],
+          onPreviousPage: page > 0 ? () => readerHome(page - 1, -1) : undefined,
+          onNextPage: (page + 1) * size < feeds.length ? () => readerHome(page + 1, readerFirstRow + lead) : undefined,
+          onPick: i => {
+            if (i < lead) { cycleReaderTab(1, tabs); return; }
+            const feed = shownFeeds[i - lead];
+            if (!feed) return;
+            const state: NewsView = { back: () => readerHome(page, 1), multi: true, feeds, feedPage: 0, feedCursor: 1, page: 0, cursor: 1,
+              feed: { id: feed.id, name: feed.name } };
+            newsBrowsing = state;
+            void showNewsList(state);
+          },
+        }, mounted);
+        readerRetryTimer = setTimeout(() => {
+          if (current === shown && activeModule === 'reader' && fontRevision === listFontRevision && !shown.paging && !modulePending) void readerHome(page, undefined, shown);
+        }, READER_POLL_MS);
+        return;
+      }
+      const feed = feeds[0];
+      let result: Awaited<ReturnType<typeof api.reader.newsList>>;
+      try { result = await api.reader.newsList(feed.id, page, size); }
+      catch (e) {
+        if (!mounted && active() && isUnreachable(e) && await offlineHasContent()) { bridgeAway = true; return readerOfflineHome(page, selected); }
+        throw e;
+      }
+      if (!active()) return;
+      if (page > 0 && !result.items.length) return readerHome(page - 1, -1, mounted);
+      const now = Date.now();
+      const budget = (result.feed.access ?? 'free') === 'metered';
+      const head = budget ? newsListHead({ name: result.feed.name || feed.name, access: result.feed.access, meter: result.feed.meter, allowance: result.feed.allowance }) : null;
+      const body: SessionColumns[] = result.items.length ? result.items.map(item => headlineColumns(item, now))
+        : [{ marker: '', title: result.error ? tr('error', result.error) : tr('newsEmpty'), right: '' }];
+      const headRow: SessionColumns | null = head ? { marker: '', title: head, right: '', preserveSuffix: false } : null;
+      const columns = [tabRow, ...(headRow ? [headRow] : []), ...body];
+      const headOffset = headRow ? 1 : 0;
+      const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(size, readerFirstRow + lead),
+        count: rangeLabel(page * size, result.items.length, result.total), unread: savedUnread, omitUnread: true,
+        firstItem: lead + headOffset, itemCount: result.items.length, items: columns.map(compactRow),
+        headings: [...(headRow ? [1 + lead] : []), ...(result.items.length ? [] : [1 + lead + headOffset])],
+        menuActions: [refresh],
+        onPreviousPage: page > 0 ? () => readerHome(page - 1, -1) : undefined,
+        onNextPage: result.hasMore ? () => readerHome(page + 1, readerFirstRow + lead) : undefined,
+        onPick: i => {
+          if (i < lead) { cycleReaderTab(1, tabs); return; }
+          if (headRow && i === lead) return;
+          const headline = result.items[i - lead - headOffset];
+          if (!headline) return;
+          const state: NewsView = { back: () => readerHome(page, 1), multi: false, feeds, feedPage: 0, feedCursor: 1, page, cursor: i - headOffset,
+            feed: { id: feed.id, name: result.feed.name || feed.name } };
+          newsBrowsing = state;
+          void openNewsItem(state, headline);
+        },
+      }, mounted);
+      readerRetryTimer = setTimeout(() => {
+        if (current === shown && activeModule === 'reader' && fontRevision === listFontRevision && !shown.paging && !modulePending) {
+          void readerHome(page, undefined, shown);
+        }
+      }, result.items.some(item => item.state === 'fetching') ? NEWS_POLL_MS : READER_POLL_MS);
+      return;
+    }
+
+    // ---- PC tab: library roots under the tab row ----
+    if (lead && readerTab === 'pc') {
+      let savedUnread = moduleUnread.reader ?? 0;
+      try {
+        const peek = snapshot ?? await readerDocs.list(0, 1);
+        savedUnread = peek.unread;
+        if (!active()) return;
+      } catch { /* keep */ }
+      if (readerNewsFeeds > 0 && newsUnreadCount === undefined) {
+        try {
+          const overview = await api.reader.news();
+          if (typeof overview.unread === 'number') newsUnreadCount = overview.unread;
+        } catch { /* older bridge or away */ }
+      }
+      if (!active()) return;
+      const tabRow = readerTabColumns(tabs, savedUnread, newsUnreadCount);
+      let roots: Awaited<ReturnType<typeof api.reader.library>>['roots'];
+      try { roots = (await api.reader.library(false)).roots; }
+      catch (e) {
+        if (!mounted && active() && isUnreachable(e) && await offlineHasContent()) { bridgeAway = true; return readerOfflineHome(page, selected); }
+        throw e;
+      }
+      if (!active()) return;
+      // Recently opened is the first content row; then the roots (paged with it).
+      const entries = [{ kind: 'recent' as const }, ...roots.map(root => ({ kind: 'root' as const, root }))];
+      const pageCount = Math.max(1, Math.ceil(Math.max(1, entries.length) / size));
+      page = Math.max(0, Math.min(page, pageCount - 1));
+      const shownEntries = entries.slice(page * size, (page + 1) * size);
+      const body: SessionColumns[] = shownEntries.length
+        ? shownEntries.map(entry => entry.kind === 'recent'
+          ? { marker: '*', title: tr('readerRecent'), right: '' }
+          : rootColumns(entry.root))
+        : [{ marker: '', title: tr('readerBrowseNoRoots'), right: '' }];
+      const columns = [tabRow, ...body];
+      const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(size, readerFirstRow + lead),
+        count: rangeLabel(page * size, shownEntries.length, entries.length), unread: savedUnread, omitUnread: true,
+        firstItem: lead, itemCount: shownEntries.length, items: columns.map(compactRow),
+        headings: shownEntries.length ? undefined : [1 + lead], menuActions: [refresh],
+        onPreviousPage: page > 0 ? () => readerHome(page - 1, -1) : undefined,
+        onNextPage: (page + 1) * size < entries.length ? () => readerHome(page + 1, readerFirstRow + lead) : undefined,
+        onPick: i => {
+          if (i < lead) { cycleReaderTab(1, tabs); return; }
+          const entry = shownEntries[i - lead];
+          if (!entry) return;
+          void (async () => {
+            const back = () => readerHome(page, 1);
+            const [last, sort] = await Promise.all([prefs.get(BROWSE_LAST_KEY), prefs.get(BROWSE_SORT_KEY)].map(value => Promise.resolve(value).catch(() => null)));
+            browseLast = parseLastFolders(last);
+            const state: BrowseState = { back, rootPage: 0, rootCursor: 1, path: '', page: 0, cursor: 2, places: new Map(), sort: parseSort(sort),
+              recentPage: 0, recentCursor: 1 };
+            browsing = state;
+            if (entry.kind === 'recent') {
+              state.recentPage = 0;
+              state.recentCursor = 1;
+              return showLibraryRecent(state);
+            }
+            const root = entry.root;
+            if (!root.available) { listToast(tr('readerBrowseMissing')); browsing = null; return; }
+            state.root = { id: root.id, label: root.label };
+            state.path = browseLast[root.id] ?? '';
+            state.page = 0;
+            state.cursor = 2;
+            return showFolder(state, true);
+          })();
+        },
+      }, mounted);
+      readerRetryTimer = setTimeout(() => {
+        if (current === shown && activeModule === 'reader' && fontRevision === listFontRevision && !shown.paging && !modulePending) void readerHome(page, undefined, shown);
+      }, READER_POLL_MS);
+      return;
+    }
+
+    // ---- Saved tab (or only Saved: no tab row) ----
     let result = snapshot ?? await readerDocs.list(page, size);
-    if (setting && await setting) phone?.render();
     // A removed document can empty the last page.
     while (page > 0 && !result.items.length && !result.hasMore && active()) result = await readerDocs.list(--page, size);
     if (!active()) return;
+    if (readerNewsFeeds > 0) {
+      try {
+        const overview = await api.reader.news();
+        if (typeof overview.unread === 'number') newsUnreadCount = overview.unread;
+      } catch { /* older bridge */ }
+      if (!active()) return;
+    }
     const items = result.items.filter(item => !phone?.swipeDeleteHides('reader', item.id));
-    // Library folders (2026-12-05): 'Browse PC folders' is row 1 on every page (as AI Chat's 'New chat'); the documents
-    // follow it. Native keeps eight documents a page with at most one lead row (the ninth row was free); News as a
-    // second lead row takes one document slot (readerPageSize). A pixel font subtracts every lead row.
-    const lead = readerLead();
-    const leadKinds = readerLeadKinds();
-    const leadRows: SessionColumns[] = leadKinds.map(kind => ({ marker: '', title: tr(kind === 'browse' ? 'readerBrowse' : 'newsRow'), right: '' }));
+    const tabRow = lead ? readerTabColumns(tabs, result.unread, newsUnreadCount) : null;
     // A refresh in place keeps the cursor on the same document when the rows moved (2026-11-30).
     const before = mounted ? readerShownItems[(mounted.selected ?? 0) - 1 - lead]?.id : undefined;
     const moved = before ? items.findIndex(item => item.id === before) : -1;
     readerShownItems = items;
-    // Native text drops the time from '[PDF|Marker|20:04]' (2026-11-30, reader-module.ts readerColumns);
-    // the pixel menu fonts show it. A menu-font change draws the list again (showModule).
-    const columns = [...leadRows, ...(items.length ? items.map(item => readerColumns(item, { native: listText === 'native' })) : [{ marker: '', title: tr('readerEmpty'), right: '' }])];
-    // Row 0 (2026-11-30): '[Reader {2}]' (documents never opened) and '1-8 of 12'.
+    const columns = [...(tabRow ? [tabRow] : []), ...(items.length ? items.map(item => readerColumns(item, { native: listText === 'native' })) : [{ marker: '', title: tr('readerEmpty'), right: '' }])];
     const stride = bridgeStride(result.size, readerFirstRow + lead);
     const shown = await showModuleList('reader', page, selected, { columns, stride, count: rangeLabel(page * stride.size, items.length, result.total),
-      unread: result.unread, firstItem: lead, itemCount: items.length,
-      // compactRow: the compact menu shortens the title and keeps [kind|when].
+      unread: result.unread, omitUnread: lead > 0, firstItem: lead, itemCount: items.length,
       items: columns.map(compactRow), headings: items.length ? undefined : [1 + lead],
       onPreviousPage: page > 0 ? () => readerHome(page - 1, -1) : undefined,
       onNextPage: result.hasMore ? () => readerHome(page + 1, readerFirstRow + lead) : undefined,
-      // Delete (Eugene, 2026-11-30: 'delete the articles from g2 using tap and hold ... from the reader
-      // menu'): a hold on a document's row, or the Delete row of the long-press menu, opens the Yes/No
-      // screen for the document under the cursor. The firmware menu is registered with the page, so its
-      // row cannot name the row the cursor moves to: the Yes/No screen names the document.
       menuActions: [refresh, { id: DELETE_LIST_MENU_ID, label: tr('readerDelete'), run: (up?: Up) => askDeleteAt(items, up) },
-        // 'Keep on phone' (2026-12-07): the document under the cursor is saved on the phone and never evicted automatically.
         ...(offlineUsable() ? [{ id: KEEP_LIST_MENU_ID, label: tr('offlineKeep'), run: () => keepListItem(items[(positions.reader.cursor ?? 0) - 1 - lead]) }] : []),
-        // 'PDFs: Local' (2026-11-30): the 'PDF conversion' setting, when the bridge has it; opens its picker.
         ...(readerDocs.pdfOptions && readerDocs.pdfSetting
           ? [{ id: PDF_SETTING_MENU_ID, label: pdfSettingMenuLabel(readerDocs.pdfSetting), run: (up?: Up) => showPdfSetting(up) }] : [])],
       onHold: () => { void askDeleteAt(items); },
@@ -3347,14 +3594,11 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
       previewSwipeDelete: screen => readerHome(page, undefined, screen, result),
       ...(moved >= 0 ? { keepRow: moved + 1 + lead } : {}),
       onPick: i => {
-        if (i < lead) { void (leadKinds[i] === 'news' ? openNews(() => readerHome()) : openBrowse(() => readerHome())); return; }
+        if (i < lead) { cycleReaderTab(1, tabs); return; }
         const item = items[i - lead];
         if (item && !phone?.swipeDeleteHides('reader', item.id)) void openDocument(item);
       },
     }, mounted);
-    // Read again in place while this list is on screen: every 3 s while one converts, else every 20 s
-    // (2026-11-30: new pages from the bookmark, the folder or the phone, and deletes, show without a
-    // gesture; Refresh in the long-press menu reads at once). One GET /api/reader/list each time.
     readerRetryTimer = setTimeout(() => {
       if (current === shown && activeModule === 'reader' && fontRevision === listFontRevision && !shown.paging && !modulePending) void readerHome(page, undefined, shown);
     }, items.some(item => item.status === 'converting') ? READER_RETRY_MS : READER_POLL_MS);
@@ -4021,10 +4265,28 @@ async function askDelete(item: ReaderItem, back: () => unknown = () => readerHom
     onBack: goBack,
   });
 }
-// The Reader list: the document under the cursor (row 0 is the module row, then 'Browse PC folders' when offered).
+// The Reader list: the document under the cursor (row 0 is the module row, then the tab row when offered).
 function askDeleteAt(items: readonly ReaderItem[], up?: Up) {
   const item = items[(positions.reader.cursor ?? 0) - 1 - readerLead()];
   return item ? askDelete(item, up ?? (() => readerHome())) : undefined;
+}
+
+function saveReaderTab(tab: ReaderTab) {
+  readerTab = tab;
+  void prefs.set(READER_TAB_KEY, tab).catch(e => diag((e as Error).message));
+}
+function cycleReaderTab(step: 1 | -1, tabs = readerTabsNow()) {
+  if (tabs.length < 2) return;
+  const at = Math.max(0, tabs.indexOf(readerTab));
+  const next = tabs[(at + step + tabs.length) % tabs.length];
+  if (next === readerTab) return;
+  saveReaderTab(next);
+  positions.reader.page = 0;
+  void readerHome(0, 1);
+}
+function readerTabColumns(tabs: ReaderTab[], savedCount: number, newsCount?: number | null): SessionColumns {
+  const font = listText === 'native' ? 'native' : listText;
+  return { marker: '', title: buildReaderTabRow(tabs, readerTab, { saved: savedCount, news: newsCount }, font), right: '', preserveSuffix: false };
 }
 
 // Delete on the bridge (glasses and phone): POST /api/reader/delete, or on a bridge before it the old
@@ -4244,7 +4506,7 @@ async function showNewsList(state: NewsView): Promise<void> {
   let result: NewsList;
   try { result = await api.reader.newsList(feed.id, state.page, size); }
   catch (e) {
-    if (newsBrowsing === state && current === owner) await newsNotice(tr('error', (e as Error).message), () => (state.multi ? showNewsFeeds(state) : leaveNews(state)));
+    if (newsBrowsing === state && current === owner) await newsNotice(tr('error', (e as Error).message), () => leaveNews(state));
     return;
   }
   if (newsBrowsing !== state || current !== owner) return;
@@ -4267,7 +4529,8 @@ async function showNewsList(state: NewsView): Promise<void> {
     selected: cursor, paintedSelection: cursor, count: rangeLabel(state.page * size, result.items.length, result.total),
     onPreviousPage: state.page > 0 ? () => { state.page--; state.cursor = -1; return showNewsList(state); } : stay,
     onNextPage: result.hasMore ? () => { state.page++; state.cursor = 1; return showNewsList(state); } : result.items.length ? undefined : stay,
-    onBack: () => { if (state.multi) { void showNewsFeeds(state); } else leaveNews(state); },
+    // Multi: back to the Reader list's News tab (feeds are shown there), not a separate feed list screen.
+    onBack: () => leaveNews(state),
     onPick: i => {
       const headline = result.items[i - 1];
       if (!headline) return;
@@ -4286,7 +4549,11 @@ async function openNewsItem(state: NewsView, headline: NewsHeadline) {
   const feed = state.feed;
   if (!feed || state.opening) return;
   const owner = current;
-  const backToListNow = () => { newsBrowsing = state; void showNewsList(state); };
+  // Multi: back to the headline list screen. One feed: headlines live on the Reader News tab (state.back).
+  const backToList = () => {
+    if (state.multi) { newsBrowsing = state; void showNewsList(state); }
+    else leaveNews(state);
+  };
   // A feed with no readable article (2026-12-07): the row is its summary, opened as the Preview document, no page load.
   if (headline.state === 'summary') {
     state.opening = true;
@@ -4294,9 +4561,9 @@ async function openNewsItem(state: NewsView, headline: NewsHeadline) {
       const { id } = await api.reader.newsPreview(feed.id, headline.key, tr('newsPreviewLabel'));
       const { item } = await api.reader.item(id);
       if (newsBrowsing !== state || current !== owner) return;
-      await openDocument(item, backToListNow);
+      await openDocument(item, backToList);
     } catch (e) {
-      if (newsBrowsing === state && current === owner) await newsNotice(tr('error', (e as Error).message), () => showNewsList(state));
+      if (newsBrowsing === state && current === owner) await newsNotice(tr('error', (e as Error).message), backToList);
     } finally { state.opening = false; }
     return;
   }
@@ -4304,11 +4571,10 @@ async function openNewsItem(state: NewsView, headline: NewsHeadline) {
   let id: string;
   try { id = (await api.reader.newsOpen(feed.id, headline.key)).id; newsOrigin.set(id, { feed: { ...feed }, headline: { key: headline.key, title: headline.title, publishedAt: headline.publishedAt } }); }
   catch (e) {
-    if (newsBrowsing === state && current === owner) await newsNotice(tr('error', (e as Error).message), () => showNewsList(state));
+    if (newsBrowsing === state && current === owner) await newsNotice(tr('error', (e as Error).message), backToList);
     return;
   } finally { state.opening = false; }
   if (newsBrowsing !== state || current !== owner) return;
-  const backToList = () => { newsBrowsing = state; void showNewsList(state); };
   await openWhenOpened(id, backToList, undefined, item => showNewsFailed(state, headline, item.error ?? '', backToList));
 }
 
@@ -4328,8 +4594,7 @@ async function showNewsFailed(state: NewsView, headline: NewsHeadline, reason: s
 
 // ---- Library folders (2026-12-05; app/src/reader-browse.ts, bridge/reader-library.mjs) ----
 // Eugene: "instead of loading all these documents you can just navigate around this directory before selecting the PDF
-// or document you want to read." From the Reader list's first row 'Browse PC folders' (a row rather than a long-press
-// menu row: browsing is how a library is reached, and the menu is hidden and near its row limit):
+// or document you want to read." From the Reader list's PC tab (2026-12-07; was the 'Browse PC folders' lead row):
 // - the library page: row 1 'Recently opened', then each library folder (its sync client on the right);
 // - a folder page: row 1 the sort ('Sort: Name' / 'Sort: Modified'; a click switches it), then its folders and its
 //   PDF, text and Markdown files, in list pages as the modules'; row 0's title is the folder's place, shortened from
@@ -6387,6 +6652,12 @@ function gmailKey(ev: KeyboardEvent, s: Screen, glassEvent: (type: OsEventTypeLi
     case 'ArrowLeft': case 'PageUp':
     case 'ArrowRight': case 'PageDown': {
       const step = key === 'ArrowLeft' || key === 'PageUp' ? -1 : 1;
+      // Reader tab row: Left/Right switch tabs (Left back); PageUp/PageDown still page.
+      if (moduleList?.module === 'reader' && readerLead() > 0 && (moduleList.selected ?? 0) === 1
+        && (key === 'ArrowLeft' || key === 'ArrowRight')) {
+        cycleReaderTab(key === 'ArrowRight' ? 1 : -1);
+        return true;
+      }
       if (moduleList || reader) void turnGlassPage(s, step, true);
       else glassEvent(step < 0 ? OsEventTypeList.SCROLL_TOP_EVENT : OsEventTypeList.SCROLL_BOTTOM_EVENT);
       return true;
@@ -7718,6 +7989,7 @@ async function loadPreferences() {
   }
   for (const key of PHONE_PREF_KEYS) phonePrefs.set(key, await prefs.get(key));
   keyWarnOn = (await prefs.get(KEY_WARN_KEY)) !== 'off';
+  readerTab = parseReaderTab(await prefs.get(READER_TAB_KEY));
   useLang(pref);
   $('lang').value = langPref;
 }

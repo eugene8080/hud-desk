@@ -126,20 +126,18 @@ one folder's names and their sizes and times when you open that folder, and conv
     and Codex go through the same transcription as a Convert… (their page markers become *Go to page*); a library
     PDF's title stays its file's name.
   - Same size limit as the rest of the Reader: 50 MB (413 `file over 50 MB`, no document made).
-- **Glasses.** The Reader list's first row is **Browse PC folders** (a row, not a long-press menu row: browsing is how
-  a library is reached, and the menu is hidden and near its row limit; Native keeps eight documents a page because its
-  ninth row was free, a pixel font shows one document fewer). It opens the library page: row 0 `[Library]`, row 1
-  *Recently opened*, then each library folder with its sync client (`[OneDrive]`; `[Not available]` when the folder is
-  gone). A folder page: row 0 is the folder's place shortened from the left (`[…/Fiction/Sea stories]`) and the range;
+- **Glasses.** The Reader list's **PC** tab (2026-12-07; was the *Browse PC folders* lead row) shows *Recently opened*
+  and each library folder with its sync client (`[OneDrive]`; `[Not available]` when the folder is gone). A click opens
+  a folder page: row 0 is the folder's place shortened from the left (`[…/Fiction/Sea stories]`) and the range;
   row 1 the sort (*Sort: Name* / *Sort: Modified*, a click switches it); then folders (`[Folder]`) and files:
   `[PDF|2.4 MB]`, `[PDF|Online|80 MB]` for an online-only file, `- Title [PDF|35%]` once opened (`/` opened but not
   read yet), `[PDF|Converting…]` with the moving dot. A click on a folder opens it, on a file opens the document (a
   waiting page while it downloads or converts, which opens it when ready). A double-click goes up a folder, to the row
-  it came from; from a library folder's top to the library page; from there to the Reader list; from a document back
-  to its folder page. Each library folder reopens at the folder last shown (kept on the phone, `reader-browse-last`;
-  the sort in `reader-browse-sort`). *Recently opened*: the library documents, last opened or read first, `[PDF|35%]`;
-  a click opens it at its place. Library documents are also in the Reader list (newest first opened on top), where
-  Delete, Convert…, Send to a chat and AI Chat work as for any document.
+  it came from; from a library folder's top to the library page; from there to the Reader list on the PC tab; from a
+  document back to its folder page. Each library folder reopens at the folder last shown (kept on the phone,
+  `reader-browse-last`; the sort in `reader-browse-sort`). *Recently opened*: the library documents, last opened or
+  read first, `[PDF|35%]`; a click opens it at its place. Library documents are also in the Saved tab (newest first
+  opened on top), where Delete, Convert…, Send to a chat and AI Chat work as for any document.
 - **Phone.** Home > Reader, card **Library**: the same browser (Recently opened, the library folders, a folder's
   folders and files with *Up*, *All folders*, the sort and *More*); a tap on a folder opens it, on a file reads it on
   the glasses, on a recent document opens it there. Settings > Reader, **Library folders**: the list (name, full path,
@@ -148,6 +146,28 @@ one folder's names and their sizes and times when you open that folder, and conv
   folder or file name or a label. The server's access line carries the route without its query.
 - **Not checked live:** a real OneDrive, Dropbox or Google Drive download, the Google Drive online-only flag, macOS,
   the phone card in the Even app's WebView, and the glasses screens on a G2 (tests use temporary folders and stubs).
+
+## Reader list tabs (2026-12-07)
+
+Eugene: "on the reader menu page I'm thinking we can have the second row show 'Saved News PC' … square bracket around
+the one that is selected … click on that row to cycle … the unread article {} indicator will move from after reader at
+the top to after each one of saved, News, PC".
+
+Row 1 of the Reader list is a **tab row**, for example `[Saved {2}]  News {5}  PC`. It replaces the old lead rows
+*Browse PC folders* and *News*. Square brackets mark the selected tab only. Counts use curly braces: **Saved** =
+documents never opened (the old row-0 count); **News** = ready articles not yet opened across feeds (`unread` on
+`GET /api/reader/news`; older bridges omit it and the News tab shows no braces); **PC** has no count. A tab at 0 shows
+no braces. Only tabs that exist appear: News when `capabilities.readerNews > 0` (or offline, feeds saved on the phone);
+PC when `readerLibrary`. With only Saved there is no tab row, and row 0 still shows `[Reader {n}]`. When the tab row is
+present, row 0 is `[Reader]` without `{n}`; the module switch (Ctrl+1–5) still shows the Saved unread count.
+
+A click or Enter on row 1 cycles Saved → News → PC → Saved; Left/Right on row 1 switch tabs (Left back); elsewhere
+Left/Right still page. The rows below switch in place; the cursor stays on the tab. **Saved** = the document list
+(offline: the phone copy). **News** = feeds or (one feed) headlines under the tab. **PC** = Recently opened and library
+roots (offline: *This needs your PC*). A double-click from an article or a folder returns to the Reader list with that
+tab selected. The selection is kept on the phone as `reader-tab` (a shared demo-mode key). Native keeps eight content
+rows under the tab (the ninth row that was free); the widest case `[Saved {99}]  News {99}  PC` fits in every language
+(labels shorten before counts). Code: `app/src/reader-tabs.ts`, `app/src/main.ts` `readerHome` / `readerOfflineHome`.
 
 ## News feeds (2026-12-07)
 
@@ -285,17 +305,17 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
   documents, folder files and library files never are. A link the user shares or adds that is a News article takes it
   into the main list (the flag goes). **Not built: 'Keep in Reader'** in the article's long-press menu (that menu is at
   its row limit); sharing the article's link does the same.
-- **Glasses.** The Reader list's *News* row, after *Browse PC folders*, when at least one feed is set (the bridge sends
-  `capabilities.readerNews`, the number of feeds). Native keeps eight documents a page with at most one lead row
-  (*Browse PC folders* or *News*): its ninth row under row 0 was free. With both lead rows the page holds seven
-  documents, so row 0, the two lead rows and the documents stay within the nine native rows and the list does not
-  scroll. A pixel font already subtracts every lead row from the rows it fits. One feed opens its headline list;
-  several, a list of feeds (`[Subscribed]` / `[Free stories]` / `[Free]` / metered `2/5` or `2 used` or `[Used up]`) first, paged like the headline list (rows a page = the list's rows minus row 0; a count label such as `1-9 of 10`; the cursor returns to the same feed; checked with 10 and 30 feeds, native and Terminus). A headline's row: the title, and on the right the age (`[2h]`,
-  `[3d]`) or its state (`[Fetching]`, `[Failed]`, `[Preview]`, `[Subscriber]`). Scroll, page and select as in the other
-  Reader lists, keys as there. A click opens the article in the normal Reader view (pages, contents, find, Ask AI); a double-click returns to
-  the list on the same row. A headline with no article yet is fetched now: the waiting page shows the Reader's progress.
-  If it fails, the page shows the reason and a click reads the feed's description as a short document marked *Preview*.
-  The list reads again every 5 s while an article is being fetched.
+- **Glasses.** The Reader list's **News** tab (2026-12-07; was a lead row after *Browse PC folders*), when at least one
+  feed is set (the bridge sends `capabilities.readerNews`, the number of feeds; offline: feeds saved on the phone).
+  One feed lists its headlines under the tab; several, a list of feeds
+  (`[Subscribed]` / `[Free stories]` / `[Free]` / metered `2/5` or `2 used` or `[Used up]`) first, paged under the tab
+  (native eight rows; a count label such as `1-8 of 10`; checked with 10 and 30 feeds, native and Terminus). A click on
+  a feed opens its headline list (row 0 is the paper name, or the metered budget head). A headline's row: the title, and
+  on the right the age (`[2h]`, `[3d]`) or its state (`[Fetching]`, `[Failed]`, `[Preview]`, `[Subscriber]`). A click
+  opens the article in the normal Reader view (pages, contents, find, Ask AI); a double-click returns to the News tab
+  (or the headline list when several feeds). A headline with no article yet is fetched now: the waiting page shows the
+  Reader's progress. If it fails, the page shows the reason and a click reads the feed's description as a short
+  document marked *Preview*. The list reads again every 5 s while an article is being fetched.
 - **Phone.** Settings > Reader > *News feeds*: the compact add select, an address with a name and *Feed (RSS/Atom)* or
   *Front page*, Remove, the switch, *Articles kept ready per feed*, per feed the access type (and for metered the monthly
   allowance and *Used this month* line), and a status line (when it was read, items, ready, subscriber only, failed, the
@@ -1286,8 +1306,8 @@ text, a place read elsewhere, the bookmarks). It only reads from the bridge. A r
 No bridge change: it uses the existing list, item, doc, news, bookmarks and position routes, so old bridges work.
 
 **Offline behaviour.** When the app starts and the bridge cannot be reached (airplane mode is detected at once, otherwise the call fails),
-and Reader was the module in use, the glasses show the Reader list from the phone, not the offline page: the rows say `[PDF|On phone]`, a
-*News* row appears when feeds are saved (the saved feeds and their saved articles only), and there is no *Browse PC folders* row.
+and Reader was the module in use, the glasses show the Reader list from the phone, not the offline page: the rows say `[PDF|On phone]`, the
+tab row appears when feeds are saved (News) or library folders were offered (PC: *This needs your PC*), and Saved shows the phone copy.
 A document opens in the normal view (pages, contents, go to, bookmarks, find on the stored text). The status row says *Read from the phone*.
 Places and bookmarks are queued on the phone and sent by the next sync. Ask AI, Fetch again, Send to a chat and Delete stay in the menus and
 say *This needs your PC*. Refresh in the long-press menu tries the bridge, and so does a probe every 30 s while the list is on screen. Every
