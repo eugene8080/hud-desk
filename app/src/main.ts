@@ -64,7 +64,7 @@ import { BROWSE_LAST_KEY, BROWSE_SORT_KEY, childPath, entryColumns, folderTitle,
 import { filterCommands, readCommands, slashAgents, slashFill, slashOffered, slashQuery, slashRow, type SlashAgent, type SlashCommand } from './slash';
 import { Reader, DocReader, readerColumns, readerKindLabel, readerTitle, type OfflineLink, parseReaderInput, pageForPosition, positionOfPage, linkActionLabel, byteRows, uploadProblem, choiceLabel, isCloudEngine, isConvertEngine, pdfEngineLabel, pdfProgressText, pdfSettingLabel, pdfSettingMenuLabel, pdfSettingNote, convertingText, deleteFileNote, processingModelText, type LinkAction } from './reader-module';
 import { feedColumns, headlineColumns, newsListHead } from './reader-news';
-import { buildReaderTabRow, markRow, NO_PHONE_ONLY, parsePhoneOnly, parseReaderTab, PHONE_ONLY_KEY, readerAvailableTabs, READER_TAB_KEY, serializePhoneOnly, type PhoneOnly, type ReaderTab } from './reader-tabs';
+import { buildReaderTabRow, markHead, markRow, NO_PHONE_ONLY, parsePhoneOnly, parseReaderTab, PHONE_ONLY_KEY, readerAvailableTabs, READER_TAB_KEY, serializePhoneOnly, type PhoneOnly, type ReaderTab } from './reader-tabs';
 import { OfflineStore, findInText, infoToItem, isUnreachable, selectBackend, type OfflineDocInfo } from './offline-store';
 import { syncOffline } from './offline-sync';
 import { currentSection, goToOffset, ReaderNavigation, sourcePage } from './reader-navigate';
@@ -4571,6 +4571,12 @@ async function showNewsList(state: NewsView): Promise<void> {
   const feed = state.feed;
   if (!feed) return showNewsFeeds(state);
   const size = newsPageSize();
+  // 'Only on phone' (2026-12-07): one rule for the Feed tab and every paper (readerPhoneOnly.news); the list is the phone's copies.
+  if (readerPhoneOnly.news && !bridgeAway) {
+    await openOffline();
+    if (newsBrowsing !== state || current !== owner) return;
+    if (phoneFilterOn('news')) return showNewsListOnPhone(state, feed);
+  }
   let result: NewsList;
   try { result = await api.reader.newsList(feed.id, state.page, size); }
   catch (e) {
@@ -4605,13 +4611,63 @@ async function showNewsList(state: NewsView): Promise<void> {
       state.cursor = i;
       void openNewsItem(state, headline);
     } };
-  // Long-press: Using font, Extra dimming (2026-12-07); the same page and row again, in the new font.
+  // Long-press: Only on phone, Using font, Extra dimming (2026-12-07); the same page and row again, in the new font.
+  screen.menuActions = newsPhoneMenu(state);
   withListMenu(screen, row => { const at = repage(state.page, row, size, newsPageSize()); state.page = at.page; state.cursor = at.row; return showNewsList(state); });
   await show(screen);
   // Articles being fetched change state on the bridge: read again in place while this list is on screen.
   if (result.items.some(item => item.state === 'fetching')) {
     setTimeout(() => { if (current === screen && newsBrowsing === state && !screen.paging) void showNewsList(state); }, NEWS_POLL_MS);
   }
+}
+
+// The long-press row of a paper's headline list: the Feed tab's 'Only on phone' state, switched here too (online with an offline store).
+const newsPhoneMenu = (state: NewsView) => !bridgeAway && offlineUsable()
+  ? [{ id: PHONE_ONLY_MENU_ID, label: tr(readerPhoneOnly.news ? 'readerShowAll' : 'readerOnlyPhone'), run: () => {
+      readerPhoneOnly = { ...readerPhoneOnly, news: !readerPhoneOnly.news };
+      void prefs.set(PHONE_ONLY_KEY, serializePhoneOnly(readerPhoneOnly)).catch(e => diag((e as Error).message));
+      state.page = 0;
+      state.cursor = 1;
+      void showNewsList(state);
+    } }] : [];
+
+// A paper's headline list under 'Only on phone': the headlines whose article has a phone copy (newest first), paged and
+// counted here. The head shows '|P'; a click opens the copy; a double-click from it returns to this list.
+async function showNewsListOnPhone(state: NewsView, feed: { id: string; name: string }): Promise<void> {
+  const owner = current;
+  const store = offlineStore;
+  const stored = store?.feeds().find(entry => entry.id === feed.id);
+  const headlines = (stored?.headlines ?? []).filter(h => store?.has(h.id)).sort((a, b) => (b.publishedAt ?? 0) - (a.publishedAt ?? 0));
+  const size = newsPageSize();
+  state.page = Math.max(0, Math.min(state.page, Math.max(1, Math.ceil(headlines.length / size)) - 1));
+  const first = state.page * size;
+  const shown = headlines.slice(first, first + size);
+  const now = Date.now();
+  // The paper's own head (budget included) is not known here; the name is, and the mark must fit beside it.
+  const head = markHead(moduleButton(feed.name), true);
+  const columns: SessionColumns[] = shown.length
+    ? shown.map(h => markRow(headlineColumns({ key: h.key, title: h.title, state: 'ready', publishedAt: h.publishedAt, id: h.id, opened: !!store?.info(h.id)?.opened }, now), true))
+    : [{ marker: '', title: tr('offlineNewsEmpty'), right: '' }];
+  const items = [head, ...columns.map(compactRow)];
+  const cursor = !shown.length ? -1 : state.cursor < 0 ? items.length - 1 : Math.max(1, Math.min(state.cursor, items.length - 1));
+  state.cursor = cursor;
+  const stay = async () => {};
+  const backToList = () => { newsBrowsing = state; void showNewsList(state); };
+  const screen: Screen = { kind: 'list', title: ' ', pickHead: head, items, columns, headings: shown.length ? [0] : [0, 1],
+    selected: cursor, paintedSelection: cursor, count: rangeLabel(first, shown.length, headlines.length),
+    onPreviousPage: state.page > 0 ? () => { state.page--; state.cursor = -1; return showNewsList(state); } : stay,
+    onNextPage: first + size < headlines.length ? () => { state.page++; state.cursor = 1; return showNewsList(state); } : shown.length ? undefined : stay,
+    onBack: () => leaveNews(state),
+    onPick: i => {
+      const info = shown[i - 1] && store?.info(shown[i - 1].id);
+      if (!info) return;
+      state.cursor = i;
+      void openDocument(infoToItem(info), backToList);
+    },
+    menuActions: newsPhoneMenu(state) };
+  withListMenu(screen, row => { const at = repage(state.page, row, size, newsPageSize()); state.page = at.page; state.cursor = at.row; return showNewsList(state); });
+  if (newsBrowsing !== state || current !== owner) return;
+  await show(screen);
 }
 
 // A headline: its article in the Reader's document view, fetched now when it is not there.

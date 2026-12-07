@@ -88,6 +88,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-07 UTC from the newest worklog entries:
+- 2026-12-07 UTC worker phone-filter-feeds (Claude; app only, merged, beta 1.0.227): 'Only on phone' / 'Show all' in each paper's
+  headline list, one state shared with the Feed tab (on in one = on in all); filtered list = phone copies with `|P`, head
+  `[Paper|P]`; offline unchanged. NOT done: his G2 check; coordinator merge and release.
 - 2026-12-07 UTC worker archive-teaser (Cursor; merged, beta 1.0.226, bridge 1.0.226): a Wayback copy of a
   paywall page is a teaser (`archiveTeaserWhy`: short / part missing / word count / paywall wording); log archive=full|
   teaser; recheck demotes ready archive paywall saves. NOT done: merge, beta, restart; his live FT check.
@@ -334,7 +337,7 @@ Updated 2026-12-07 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
-  1.0.226. When Even Hub
+  1.0.227. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

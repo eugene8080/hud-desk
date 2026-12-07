@@ -16,6 +16,21 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC beta 1.0.227: worker phone-filter-feeds merged (Claude, aa25881): 'Only on phone' / 'Show all' (menu id 1133) in each paper's
+online headline list, sharing the Feed tab's state; the filtered list shows phone copies with |P, the head '[Paper|P]',
+paged and counted locally; offline unchanged. Not done (worker): a metered paper's budget text while filtered; no filter row
+on the feeds-list page. App only, BRIDGE_VERSION stays 1.0.226. Checks on merged main: tsc clean; npm test 1379 tests,
+1377 pass, 0 fail, 2 skipped; beta:update RC 0, channel beta = 1.0.227; app build RC 0.
+
+2026-12-07 UTC worker phone-filter-feeds (Claude; app only, no version bump): 'Only on phone' / 'Show all' (id 1133) in each paper's
+online headline list. One shared state with the Feed tab (`news` in `reader-tab-phone`): on in a paper = on in the Feed tab
+and every paper, and the reverse. Filtered list = headlines with a phone copy (newest first), paged and counted locally,
+rows `|P`, head `[Paper|P]` (`markHead` in app/src/reader-tabs.ts), click opens the copy, double-click returns; code
+`showNewsListOnPhone` and `newsPhoneMenu` in app/src/main.ts. Offline unchanged. Tests: three 'Paper filter' tests in
+tests/ui.test.mjs (head mark fit in Native and every pixel font in nine languages; row, on/off, paging and counts, shared
+state, opening a copy; offline). Docs: docs/reader.md. NOT done: his G2 check; a metered paper's budget text is not shown
+while filtered; the feeds-list page has no filter row; no beta, restart or push (coordinator).
+
 2026-12-07 UTC beta 1.0.226: worker archive-teaser merged (Cursor, 95820e8): archiveTeaserWhy makes a Wayback copy fail on short text, a
 missing paywalled part, a word-count shortfall or paywall wording; fetchLink logs archive=full|teaser; recheckPartials
 demotes saved engine=archive records that fail, with no page load. Also in this beta: the flaky-convert test seams in

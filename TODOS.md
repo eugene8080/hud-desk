@@ -1,7 +1,7 @@
 # Orca Glass TODOs
 Updated: 2026-12-06
 
-Current beta: **1.0.226**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
+Current beta: **1.0.227**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
 Approved (on no channel), 1.0.199 In Review; which one goes public waits on Eugene.
 Betas upload automatically after the tests and the build (release policy in CLAUDE.md, since 2026-11-10).
 Closed and superseded items, with the reason each closed: [history](docs/todo-history.md).
@@ -194,7 +194,8 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   instead of 'Needs setup'.
 
 - [ ] **'Only on phone' in each paper's list (Eugene, 2026-12-07: "add the only on phone option to the context menu even
-  when I go into each newspaper page for example the Bloomberg page").** Worker phone-filter-feeds (Claude, started).
+  when I go into each newspaper page for example the Bloomberg page").** Worker phone-filter-feeds (Claude, merged,
+  beta 1.0.227; shared with the Feed tab's switch). His G2 check open.
   Sportsnet: the Canucks team overview, /news/ and /nhl/teams/vancouver-canucks/ pages give 0 story links through the
   Work Chrome even with extension 1.0.11 (links=391 scrolled=yes articles=0): the list loads only in a visible tab
   (a background tab is not drawn). Those feeds were removed; Iain MacIntyre's insider page (works) stays.

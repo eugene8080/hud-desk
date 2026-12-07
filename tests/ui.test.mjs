@@ -10282,6 +10282,93 @@ test('Reader tabs 2: the filter is restored from the phone; offline shows no mar
   assert.deepEqual(readerRows(online).slice(1).sort(), ['Offline article', 'Offline book']);
 });
 
+// ---- Only on phone in a paper's headline list (2026-12-07, worker phone-filter-feeds) ----
+test('Paper filter: markHead puts |P inside the head brackets, fits Native and every pixel font in nine languages', () => {
+  assert.equal(readerTabsExports.markHead('[Wire]', true), '[Wire|P]');
+  assert.equal(readerTabsExports.markHead('[Wire]', false), '[Wire]');
+  assert.equal(readerTabsExports.markHead('Wire', true), 'Wire P');
+  try {
+    for (const lang of Object.keys(TAB_NAMES)) {
+      i18nExports.setLang(lang);
+      const long = '[Washington Post|P]';
+      assert.ok(listExports.glassWidth(readerTabsExports.markHead(listExports.moduleButton('Washington Post'), true)) <= 548, `${lang}: Native head`);
+      for (const font of fineExports.FINE_FONTS) {
+        const head = readerTabsExports.markHead(listExports.moduleButton('Washington Post'), true);
+        assert.ok(fineExports.fineCells(head, font) <= fineExports.fineLayout(font).columns, `${lang} ${font}: '${head}' (${long})`);
+      }
+    }
+  } finally { i18nExports.setLang('en'); }
+});
+
+test('Paper filter: the long-press row in a paper list filters to phone copies, pages and counts, shares the Feed tab state, opens a copy and returns', async () => {
+  const seed = await seededPhoneCopy(async store => {
+    const ids = [];
+    for (let i = 0; i < 12; i++) {
+      const id = `paper-copy-${i}`;
+      ids.push(id);
+      await store.saveDoc({ item: savedItem(id, `Wire copy ${i + 1}`, { addedAt: Date.now() - i * 1000 }), doc: { text: `Copy ${i + 1}.`, position: 0 }, sourceLabel: 'Wire', newsFeed: NEWS_FEED, inFeed: true });
+    }
+    await store.setFeeds([{ id: NEWS_FEED, name: 'Wire', refreshedAt: 1, headlines: ids.map((id, i) => ({ key: `20000000000000${String(i).padStart(2, '0')}`, title: `Wire copy ${i + 1}`, id, publishedAt: Date.now() - i * 60_000 })) }], new Set(ids));
+  });
+  const docs = readerFixture();
+  withNews(docs, { feeds: [{ id: NEWS_FEED, name: 'Wire' }, { id: NEWS_FEED_2, name: 'Harbour Post' }] });
+  const h = await moduleHarness({ paired: true, capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: 2 },
+    storage: { code: 'eho1.fixture.code', module: 'reader', ...seed }, reader: docs.reader });
+  await h.pickRow(1); // Feed tab: the feed list
+  await h.pickRow(2); // Wire (first feed; row 1 is the tab row)
+  assert.match(container(h, 'head').content, /^\[Wire\]/);
+  const names = () => Array.from(h.pages.at(-1).menuObject.menuItems, item => item.itemName);
+  assert.ok(names().includes('Only on phone'), 'the row is in the paper list menu');
+  assert.deepEqual(readerRows(h).filter(t => /Storm|Port strike/.test(t)).length, 2, 'unfiltered: the bridge list, rows without a copy');
+  await h.menu(1133);
+  assert.match(container(h, 'head').content, /^\[Wire\|P\]/, container(h, 'head').content);
+  assert.deepEqual(JSON.parse(h.storage.get('reader-tab-phone')), ['news']);
+  assert.ok(names().includes('Show all'));
+  assert.ok(rightColumn(h).every((right, i) => i === 0 || /\|P\]$/.test(right)), 'every row has the mark');
+  assert.ok(!readerRows(h).some(t => /Storm|Port strike|Quiet day/.test(t)), 'only phone copies');
+  const first = container(h, 'menu-count').content.trim();
+  assert.match(first, /^1-\d+ of 12$/, first);
+  const perPage = Number(first.match(/^1-(\d+)/)[1]);
+  for (let i = 0; i < perPage; i++) await h.scroll('down'); // past the last row of page one
+  assert.match(container(h, 'menu-count').content.trim(), new RegExp(`^${perPage + 1}-12 of 12$`), 'paging follows the filter');
+  // Shared state: the Feed tab shows the same filter, nothing hidden by a per-paper switch.
+  await h.back();
+  assert.match(readerRows(h)[0], /\[Feed[^\]]*\|P\]/, readerRows(h)[0]);
+  // The Feed tab's own row switches the shared state off: the paper opens unfiltered.
+  await h.menu(1133);
+  assert.deepEqual(JSON.parse(h.storage.get('reader-tab-phone')), []);
+  await h.pickRow(2);
+  assert.match(container(h, 'head').content, /^\[Wire\]/);
+  assert.ok(readerRows(h).some(t => /Storm closes the harbour/.test(t)));
+  // On in the paper, Show all in the paper: the same state, both ways.
+  await h.menu(1133);
+  assert.match(container(h, 'head').content, /^\[Wire\|P\]/);
+  await h.menu(1133);
+  assert.match(container(h, 'head').content, /^\[Wire\]/);
+  assert.deepEqual(JSON.parse(h.storage.get('reader-tab-phone')), []);
+  // The other paper follows the same rule; it has no phone copy, so its list is one empty note.
+  await h.back();
+  await h.pickRow(3);
+  assert.match(container(h, 'head').content, /^\[Harbour Post\]/);
+  await h.menu(1133);
+  assert.match(container(h, 'head').content, /^\[Harbour Post\|P\]/, container(h, 'head').content);
+  assert.deepEqual(readerRows(h).length, 1, 'an empty note only');
+});
+
+test('Paper filter: offline there is no filter row in the paper list and nothing is marked', async () => {
+  const seed = await seededPhoneCopy(async store => {
+    await store.saveDoc({ item: savedItem('off-1', 'Offline wire one'), doc: { text: 'Text.', position: 0 }, sourceLabel: 'Wire', newsFeed: NEWS_FEED, inFeed: true });
+    await store.setFeeds([{ id: NEWS_FEED, name: 'Wire', refreshedAt: 1, headlines: [{ key: '3000000000000001', title: 'Offline wire one', id: 'off-1', publishedAt: Date.now() }] }], new Set(['off-1']));
+  });
+  const calls = [];
+  const away = await moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'), capabilities: { modules: ['coding', 'reader'] },
+    storage: { code: 'eho1.fixture.code', module: 'reader', 'reader-tab-phone': '["news"]', ...seed }, reader: awayReader(calls) });
+  await away.pickRow(1);
+  assert.deepEqual(readerRows(away).slice(1), ['Offline wire one']);
+  assert.ok(!Array.from(away.pages.at(-1).menuObject?.menuItems ?? [], item => item.itemName).includes('Only on phone'));
+  assert.ok(!/\|P/.test(rightColumn(away).join('')), 'offline: no mark');
+});
+
 test('list cursor: a heading row is never selected; swipe up from the first selectable row stays', async () => {
   // News feeds under the tab: row 0 is Reader, row 1 the tab, cursor on a feed stays.
   const feedDocs = readerFixture();

@@ -188,6 +188,15 @@ Clipped lists the copies that are not News articles; Feed lists the saved feeds 
 the library documents that have a copy (its roots and Recently opened need the PC). Delete and Keep work as online.
 With only Clipped (no tab row) the filter is not offered, because nothing would show it is on.
 
+**Only on phone in a paper's headline list** (2026-12-07, worker phone-filter-feeds). Each paper's online headline list has
+the same long-press row (`Only on phone` / `Show all`, menu id 1133). There is ONE setting, the Feed tab's (`news` in
+`reader-tab-phone`): switching it on in any paper switches it on for the Feed tab and every paper, and switching it off
+anywhere switches it off everywhere, so no per-paper switch can hide headlines. On, the list shows only the headlines
+whose article has a phone copy, newest first, paged and counted on the phone; rows end `|P]`, row 0 reads `[Paper|P]`, a
+click opens the copy and a double-click returns to the list. A metered paper's budget text ('2 of 5 used') is not shown
+while filtered (it comes from the bridge's list). Offline nothing changes: everything listed is on the phone, no row, no
+mark. The paper list of feeds (before a paper is opened) has no filter row.
+
 ## News feeds (2026-12-07)
 
 Eugene: Even's news widget shows short previews; he wants full-length articles from his subscriptions, preloaded, in a
