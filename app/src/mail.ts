@@ -17,8 +17,14 @@ export type ReaderSource<Content extends ReaderContent = ReaderContent> = {
   // The text's '[PDF: name]' attachments (2026-11-30), each with the text line its tag is on; open()
   // adds it to the Reader (Chat and Email readers).
   pdfs?: () => ReaderPdf[];
+  // The text's https links (2026-12-06; Chat readers), each with the text line it starts on; the glasses add one to
+  // the Reader with POST /api/reader/add (main.ts openLinkFrom).
+  links?: () => ReaderLink[];
 };
 export type ReaderPdf = { name: string; line: number; open: () => Promise<ReaderFileAdded> };
+// url: the address to add (fragment dropped, host in lower case); label: the host without 'www.', then the decoded path
+// (no query), for the picker and the adding page.
+export type ReaderLink = { url: string; label: string; line: number };
 
 // The numbers of the image rows in a reader text, in order (each once).
 const IMAGE_TAG = /\[(?:Image|Photo|Sticker) (\d+)[\]: ·]/g;

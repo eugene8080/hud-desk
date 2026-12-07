@@ -87,7 +87,12 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 Work log: docs/worklog.md. Before you start, read its top entries. Record new work there (newest first, dated UTC,
 facts) and update this section in the same commit.
 
-Updated 2026-12-06 UTC from the newest worklog entries:
+Updated 2026-12-07 UTC from the newest worklog entries:
+- 2026-12-07 UTC worker chat-link-reader (Claude, branch eugene8080/chat-link-reader; app only, not merged): a chat's
+  https links open in the Reader from the glasses: long-press 'Open link in Reader' (id 1124; picker 'Which link?'
+  for several), or a click on a page with no photo and no voice note to transcribe. Links come from each message's
+  own text (app/src/chat.ts textLinks). Double-click from the document returns to the chat page; Chat and Email
+  PDFs now do the same. Email offers no links (mail text drops addresses). Awaits release and his G2 check (TODOS.md).
 - 2026-12-06 UTC worker space-hold (Cursor, merged, beta 1.0.203; app only): hold Space = the ring's hold
   (SPACE_HOLD_MS 400, glassEvent LONG_PRESS / RELEASE; short Space still pages; text boxes type). keysAll,
   README, store/features.md, docs/reader.md, TODOS.md. Bridge unchanged (1.0.202). Awaits his check with a

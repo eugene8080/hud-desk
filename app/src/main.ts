@@ -54,7 +54,7 @@ import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, mo
 import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './coding-read';
 import { fitFindLabel, findStep, isHit, rowText, type FindPage, type FindResult, type FindRow } from './list-find';
 import { MAX_QUERY_CHARS, markMatches, matchesWords, matchRanges, queryWords } from './text-match.mjs';
-import { Mail, mailColumns, imageNumbers, MAIL_ACCOUNTS_KEY, MAIL_LABELS_KEY, type ReaderContent, type ReaderPdf, type ReaderSource } from './mail';
+import { Mail, mailColumns, imageNumbers, MAIL_ACCOUNTS_KEY, MAIL_LABELS_KEY, type ReaderContent, type ReaderLink, type ReaderPdf, type ReaderSource } from './mail';
 import { Chat, ChatReader, chatColumns, CHAT_NETWORKS_KEY, CHAT_TRANSLATE_KEY, withSelfTitles } from './chat';
 import { CHAT_SORTS, CHAT_SORT_KEY, CODING_SORTS, CODING_SORT_KEY, chatSortOffered, codingOrder, codingSortOffered, nextSort, parseCodingSort, sortMenuLabel, sortToggleRow, type ChatSort, type CodingSort } from './sort';
 import { composeText, CURSOR, CURSOR_MARK, emptyFields, hasRecipient, MAIL_FIELDS, MAIL_SIGNATURE_KEY, newSendId, sendError, withSignature, type ComposeField, type ComposeFields, type MailMode } from './compose';
@@ -1089,6 +1089,11 @@ function readerMenu(screen: TextScreen) {
     // A Chat or Email page with PDF attachments (2026-11-30): open one in the Reader.
     ...(readerDocs.files && modules.includes('reader') && screen.reader?.pdfs?.().length
       ? [{ id: OPEN_PDF_MENU_ID, label: tr('readerOpenPdf'), run: (up?: Up) => openPdfFrom(screen, up) }] : []),
+    // A Chat page with https links (2026-12-06): open one in the Reader. Any bridge with the Reader adds a link
+    // (POST /api/reader/add), so no capability beyond the module. A Chat page has at most seven rows (Font, Background,
+    // Extra dimming, Translate, Open PDF, Open link, Ask AI), within the firmware's ten.
+    ...(modules.includes('reader') && screen.reader?.links?.().length
+      ? [{ id: OPEN_LINK_MENU_ID, label: tr('readerOpenLink'), run: (up?: Up) => openLinkFrom(screen, up) }] : []),
     ...(screen.reader instanceof DocReader ? documentMenu(screen, screen.reader) : []),
     ...(modules.includes('ai') && aiSource(screen)
       ? [{ id: 1120, label: tr('aiAsk'), run: (up?: Up) => askAi(screen, up) }] : []),
@@ -3005,12 +3010,15 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
 
 // A document in the shared reader, on the page holding its saved place (Email's path: no turn
 // backgrounds). Every page turn saves the place (DocReader, debounced); leaving saves it at once.
-async function openDocument(item: ReaderItem, returnTo?: () => void) {
-  if (!returnTo) visit({ key: `reader:${item.id}`, label: readerTitle(item), module: 'reader', open: () => openDocument(item) }, true);
+// returnTo: where a double-click goes instead of the Reader list (a library folder page; the Chat or Email page a PDF or
+// link was added from, 2026-12-06), also from the failed-link page and the engine choice page. remember: put it in the
+// Recent places (a document opened from a chat is; one opened from a library list is not).
+async function openDocument(item: ReaderItem, returnTo?: () => void, remember = !returnTo) {
+  if (remember) visit({ key: `reader:${item.id}`, label: readerTitle(item), module: 'reader', open: () => openDocument(item) }, true);
   // A failed link with no text: its reason and Fetch again / Save to Wayback…, not an empty page.
-  if (readerDocs.opensOnActions(item)) return showFailedLink(item);
+  if (readerDocs.opensOnActions(item)) return showFailedLink(item, 0, returnTo);
   // A PDF waiting for the user's choice of engine (2026-11-30, 'Ask each time'): the choice page.
-  if (item.status === 'waiting') return showConvertChoice(item, () => readerHome());
+  if (item.status === 'waiting') return showConvertChoice(item, returnTo ?? (() => readerHome()), returnTo);
   if (item.status === 'converting') {
     if (returnTo) return openWhenOpened(item.id, returnTo);
     return openWhenReady(item.id);
@@ -3441,9 +3449,10 @@ function runLinkAction(item: ReaderItem, action: LinkAction, from: Screen, up?: 
 
 // A failed link with no text opened on the glasses (2026-11-30): its title and reason as rows that
 // cannot be picked, a blank row, then its actions, in the native text picker (48 bytes a row).
-// A swipe past either action stays put; double-click goes back to the Reader list.
+// A swipe past either action stays put; double-click goes back to the Reader list, or `back` (2026-12-06: the Chat page
+// the link was opened from).
 const FAILED_TITLE_ROWS = 2, FAILED_REASON_ROWS = 4;
-function showFailedLink(item: ReaderItem, selected = 0): Promise<void> {
+function showFailedLink(item: ReaderItem, selected = 0, back?: () => void): Promise<void> {
   const actions = readerDocs.linkActions(item);
   const lead = [...byteRows(readerTitle(item), 48, FAILED_TITLE_ROWS),
     ...byteRows(tr('readerFailed', item.error || tr('readerNotDone')), 48, FAILED_REASON_ROWS), ''];
@@ -3456,7 +3465,7 @@ function showFailedLink(item: ReaderItem, selected = 0): Promise<void> {
       const action = actions[i - lead.length];
       if (action) void Promise.resolve(runLinkAction(item, action, screen)).catch(e => diag((e as Error).message));
     },
-    onBack: () => { void readerHome(); },
+    onBack: () => { if (back) back(); else void readerHome(); },
     // A hold deletes, as inside a document (2026-11-30).
     onHold: () => { void askDelete(item, () => show(screen)); },
     onDelete: () => askDelete(item, () => show(screen)),
@@ -3480,7 +3489,7 @@ function confirmDocument(reader: Screen, title: string, text: string, run: () =>
 // screen) and the phone card drawn again. A glasses conversion (picked on the choice page) then shows
 // 'Converting with Claude (cloud)…' and opens the document once it is ready (double-click: the list);
 // a failure shows its reason on a page of its own.
-async function convertDocument(item: ReaderItem, engine: ReaderConvertEngine, fromPhone = false) {
+async function convertDocument(item: ReaderItem, engine: ReaderConvertEngine, fromPhone = false, returnTo?: () => void) {
   let target = item.id;
   try {
     if (!readerDocs.choices(item).includes(engine)) throw new Error(tr('readerEngineUnavailable'));
@@ -3494,7 +3503,7 @@ async function convertDocument(item: ReaderItem, engine: ReaderConvertEngine, fr
     if (!fromPhone) await show({ kind: 'text', title: pdfEngineLabel(engine), text: tr('error', (e as Error).message), onBack: () => readerHome(), onClick: () => readerHome() });
     throw e;
   } finally { readerChanged(fromPhone); }
-  if (!fromPhone) await openWhenReady(target);
+  if (!fromPhone) await openWhenReady(target, returnTo);
 }
 
 // The choice page (2026-11-30): how to convert a PDF, for a waiting one ('Ask each time') and from a
@@ -3507,7 +3516,9 @@ async function convertDocument(item: ReaderItem, engine: ReaderConvertEngine, fr
 // says where the PDF goes, so Claude and Codex ask nothing more. Double-click goes `back`; a hold
 // deletes, as in a document.
 const CHOICE_TITLE_ROWS = 2, CHOICE_STATE_ROWS = 2;
-function showConvertChoice(item: ReaderItem, back: () => unknown): Promise<void> {
+// returnTo (2026-12-06): where a double-click from the converted document goes instead of the Reader list (the page the
+// document was opened from, when it opened on this page).
+function showConvertChoice(item: ReaderItem, back: () => unknown, returnTo?: () => void): Promise<void> {
   const engines = readerDocs.choices(item);
   const goBack = () => { void Promise.resolve(back()).catch(e => diag((e as Error).message)); };
   const state = item.status === 'waiting' ? (item.error ? `${tr('readerWaitingChoice')}: ${item.error}` : tr('readerWaitingChoice'))
@@ -3528,7 +3539,7 @@ function showConvertChoice(item: ReaderItem, back: () => unknown): Promise<void>
       const engine = engines[row];
       if (!engine || converting) return;
       converting = true;
-      void convertDocument(item, engine).catch(e => diag((e as Error).message)).finally(() => { converting = false; });
+      void convertDocument(item, engine, false, returnTo).catch(e => diag((e as Error).message)).finally(() => { converting = false; });
     },
     onBack: goBack,
     onHold: () => { void askDelete(item, () => show(screen)); },
@@ -3663,38 +3674,92 @@ async function deleteDocument(item: ReaderItem, fromPhone = false) {
 const OPEN_PDF_MENU_ID = 1118;
 const READER_WAIT_MS = 2000;
 function openPdfFrom(screen: TextScreen, up?: Up) {
-  const all = screen.reader?.pdfs?.() ?? [];
-  if (!all.length) return;
-  const page = readerLayout(screen)[screen.offset ?? 0];
-  const here = page ? all.filter(pdf => pdf.line >= page.firstLine && pdf.line <= page.lastLine) : [];
-  const choices = (here.length ? here : all).slice(-9);
+  const choices = pageOrAll(screen, screen.reader?.pdfs?.() ?? []);
+  if (!choices.length) return;
   const back = up ?? (() => show(screen));
-  if (choices.length === 1) return addPdf(choices[0], back);
+  const add = (pdf: ReaderPdf) => addToReader(tr('readerOpenPdf'), pdf.name, pdf.open, back, backToPage(screen));
+  if (choices.length === 1) return add(choices[0]);
+  return showAddPicker(tr('readerPdfChoose'), choices.map(pdf => pdf.name), i => add(choices[i]), back);
+}
+
+// Links from a Chat page to the Reader (2026-12-06; Eugene on G2, a forwarded article in a WhatsApp group: "when
+// someone sends an article link like this to my WhatsApp can I have a option in the context menu or maybe just one
+// click to send over to the article fetching?"). As a PDF: 'Open link in Reader' in the long-press menu takes the link
+// on the page at once, or the small picker ('Which link?', the newest nine, each row the host and then as much of the
+// path as fits) for several on the page, or for the conversation's when the page has none. A click on the page (pageOnly)
+// takes only the page's links, and only after its photo and its voice notes (openChat). POST /api/reader/add adds it
+// (https only; the same link again answers its existing document, fetching a failed or removed one again; a listed
+// site's link goes through the PC's Chrome); then 'Converting…' until it is ready, then the document. Double-click from
+// it returns to the chat page (backToPage). Returns undefined when there is nothing to open.
+const OPEN_LINK_MENU_ID = 1124;
+function openLinkFrom(screen: TextScreen, up?: Up, pageOnly = false) {
+  const choices = pageOrAll(screen, screen.reader?.links?.() ?? [], pageOnly);
+  if (!choices.length) return;
+  const back = up ?? (() => show(screen));
+  // The adding page wraps its text, so it shows more of the address than a picker row.
+  const add = (link: ReaderLink) => addToReader(tr('readerOpenLink'), clipBytes(link.label, 192), () => api.reader.add({ url: link.url }),
+    back, backToPage(screen));
+  if (choices.length === 1) return add(choices[0]);
+  // A picker row is cut at 48 bytes (compatibilityText), the host first: 'nytimes.com/2026/12/05/opinion/…'.
+  return showAddPicker(tr('readerLinkChoose'), choices.map(link => link.label), i => add(choices[i]), back);
+}
+
+// The PDFs or links whose line is on the page on screen; with none there (and unless pageOnly), the conversation's. The
+// newest nine: the picker's rows under its heading.
+function pageOrAll<T extends { line: number }>(screen: TextScreen, all: readonly T[], pageOnly = false): T[] {
+  const page = readerLayout(screen)[screen.offset ?? 0];
+  const here = page ? all.filter(item => item.line >= page.firstLine && item.line <= page.lastLine) : [];
+  return (here.length || pageOnly ? here : all).slice(-9);
+}
+
+// The small picker for several PDFs or links: the heading, then one row each, the cursor on the first; double-click goes
+// `back` (to the chat or mail page, or to the Ctrl+, menu that opened it).
+function showAddPicker(heading: string, labels: string[], pick: (i: number) => Promise<void>, back: () => unknown) {
   return show({
-    kind: 'list', textPicker: true, title: ' ', items: [tr('readerPdfChoose'), ...choices.map(pdf => pdf.name)], headings: [0],
+    kind: 'list', textPicker: true, title: ' ', items: [heading, ...labels], headings: [0],
     selected: 1, paintedSelection: 1, onPreviousPage: async () => {}, onNextPage: async () => {},
-    onPick: i => { const pdf = choices[i - 1]; if (pdf) void addPdf(pdf, back).catch(e => diag((e as Error).message)); },
+    onPick: i => { if (i >= 1 && i <= labels.length) void pick(i - 1).catch(e => diag((e as Error).message)); },
     onBack: () => { void Promise.resolve(back()).catch(e => diag((e as Error).message)); },
   });
 }
-// 'Adding it to the Reader…' while the bridge downloads the attachment; then the document, or the
-// reason it could not be added (double-click goes back to the chat or mail).
-async function addPdf(pdf: ReaderPdf, back: () => unknown) {
+
+// Back from a document added from a Chat or Email page (2026-12-06, for links and PDFs alike): that page again, on the
+// page it was on, in the module it was in (the add switched to the Reader) and with its reply target. The document stays
+// in the Reader list.
+function backToPage(screen: TextScreen) {
+  const module = activeModule;
+  const reply = replyTarget;
+  return () => {
+    if (activeModule !== module || modulePending) {
+      selectModule(module);
+      modulePending = false;
+    }
+    setReplyTarget(reply);
+    void show(screen).catch(e => diag((e as Error).message));
+  };
+}
+
+// 'Adding it to the Reader…' while the bridge downloads the attachment or takes the link; then the document (`home`: where
+// a double-click from it goes), or the reason it could not be added (the bridge's: 'https links only', 'not a URL', ...;
+// double-click goes `back` to the chat or mail).
+async function addToReader(title: string, name: string, add: () => Promise<{ ok: boolean; id: string }>, back: () => unknown,
+  home: () => void) {
   const goBack = () => { void Promise.resolve(back()).catch(e => diag((e as Error).message)); };
-  const adding: Screen = { kind: 'text', title: tr('readerOpenPdf'), text: `${pdf.name}\n\n${tr('readerAddingPdf')}`, onBack: goBack, onClick: () => {} };
+  const adding: Screen = { kind: 'text', title, text: `${name}\n\n${tr('readerAddingPdf')}`, onBack: goBack, onClick: () => {} };
   await show(adding);
   try {
-    const added = await pdf.open();
+    const added = await add();
     if (!added.ok || !added.id) throw new Error(tr('readerNotDone'));
     readerChanged(false);
-    if (current === adding) await openWhenReady(added.id);
+    if (current === adding) await openWhenReady(added.id, home);
   } catch (e) {
-    if (current === adding) await show({ kind: 'text', title: tr('readerOpenPdf'), text: tr('error', (e as Error).message), onBack: goBack, onClick: goBack });
+    if (current === adding) await show({ kind: 'text', title, text: tr('error', (e as Error).message), onBack: goBack, onClick: goBack });
   }
 }
 // The Reader module, then the document once it has converted: 'Converting…' (and its title) while it
-// converts, read again every 2 s; double-click goes to the Reader list (it keeps converting there).
-async function openWhenReady(id: string) {
+// converts, read again every 2 s; double-click goes to the Reader list (it keeps converting there), or
+// `returnTo` (2026-12-06: the Chat or Email page a PDF or link was added from), from here and from the document.
+async function openWhenReady(id: string, returnTo?: () => void) {
   if (activeModule !== 'reader' || modulePending) {
     selectModule('reader');
     modulePending = false;
@@ -3703,10 +3768,11 @@ async function openWhenReady(id: string) {
   for (;;) {
     const { item } = await api.reader.item(id);
     if (waiting && current !== waiting) return;
-    if (item.status !== 'converting') { await openDocument(item); return; }
+    // Opened with returnTo, the document still goes in the Recent places (it is not nested in a list).
+    if (item.status !== 'converting') { await openDocument(item, returnTo, true); return; }
     const text = convertingText(item.convertingWith, item.processing);
     if (!waiting || waiting.kind === 'text' && waiting.text !== text) {
-      waiting = { kind: 'text', title: readerTitle(item), text, onBack: () => { void readerHome(); }, onClick: () => {} };
+      waiting = { kind: 'text', title: readerTitle(item), text, onBack: () => { if (returnTo) returnTo(); else void readerHome(); }, onClick: () => {} };
       await show(waiting);
     }
     await new Promise(resolve => setTimeout(resolve, READER_WAIT_MS));
@@ -4413,12 +4479,18 @@ async function openChat(item: ChatItem, returnTo?: () => void) {
     const screen = await openReader(source, back, () => {
       if (current?.kind !== 'text' || current.reader !== source || current.pageWriting) return;
       const screen = current;
-      // A photo on this page opens first; otherwise the click transcribes the page's voice notes.
+      // A click, in this order: the page's photo opens; else the page's voice notes without a transcript are transcribed
+      // (when the PC can: chatFeatures.transcribe); else (2026-12-06) the page's https link opens in the Reader, several
+      // in the picker (openLinkFrom). A page with none of these: nothing. Pages with a photo or a voice note to
+      // transcribe keep the click they had.
       if (openPageImage(screen)) return;
       const page = readerLayout(screen)[screen.offset ?? 0];
-      const ids = (screen.voiceLines ?? []).filter(({ line }) => line >= page.firstLine && line <= page.lastLine).map(({ id }) => id);
-      if (!chatFeatures.transcribe) return;
-      void source.transcribe(ids, () => repaintChat(screen).catch(() => {})).catch(() => {});
+      const ids = page ? (screen.voiceLines ?? []).filter(({ line }) => line >= page.firstLine && line <= page.lastLine).map(({ id }) => id) : [];
+      if (ids.length && chatFeatures.transcribe) {
+        void source.transcribe(ids, () => repaintChat(screen).catch(() => {})).catch(() => {});
+        return;
+      }
+      if (modules.includes('reader')) void openLinkFrom(screen, undefined, true)?.catch(e => diag((e as Error).message));
     });
     // Opening an unread chat on the glasses marks it read in Beeper (Eugene, 2026-11-27), once,
     // after it is on screen; a failure shows in the status row and the chat stays unread.

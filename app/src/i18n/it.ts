@@ -400,7 +400,7 @@ export const it: Record<Key, string> = {
   findNotLoaded: 'Trova: {0} · non in queste pagine',
   findOlderMessages: 'Trova: {0} · in messaggi più vecchi',
   // The keys page, drawn in the pixel font: '# Group' headings, 'action<TAB>keys' rows.
-  keysAll: '# Spostarsi\nRiga giù, su\tj k · ↓ ↑\nPagina, parla\tSpace · hold Space\nPagina giù, su\t→ ← · PgDn PgUp\nInizio, fine\tCtrl+Home · Ctrl+End\nApri, indietro\to Enter · u Esc\nModulo successivo\tTab\nModuli\tCtrl+1 2 3 4 5\nElimina in Lettore / Chat IA\tDel\n# Email\nScrivi\tc\nRispondi, a tutti\tr · a\nInoltra\tf\nArchivia, elimina\te · # · Del\nNon letta, letta\tShift+U · Shift+I\nSpeciale, annulla\ts · z\n# Bozze\nCampo successivo\tTab\nRivedi email\tCtrl+Enter\nRivedi risposta\tEnter\nInvia, chiudi\tEnter · Esc\n# Codice, Messaggi e Chat IA\nRispondi, comando\tr · /\nApri un\'immagine\tEnter\n# Immagini\nVista successiva\tEnter\nSezione, immagine\tscorri · j k\nNegativo\tn\n# IDE\nMenu\tCtrl+,\nApertura rapida\tCtrl+P\nComandi\tCtrl+Shift+P\nRecenti\tCtrl+E · Ctrl+Tab\nTrova, successivo\tCtrl+F · F3\nPrecedente\tShift+F3 · Shift+Enter\nCerca nel contenuto\tCtrl+F, Enter\nAggiorna, nuovo\tCtrl+R · Ctrl+N\nIndietro, avanti\tAlt+← · Alt+→\nQuesta pagina\t?',
+  keysAll: '# Spostarsi\nRiga giù, su\tj k · ↓ ↑\nPagina, parla\tSpace · hold Space\nPagina giù, su\t→ ← · PgDn PgUp\nInizio, fine\tCtrl+Home · Ctrl+End\nApri, indietro\to Enter · u Esc\nModulo successivo\tTab\nModuli\tCtrl+1 2 3 4 5\nElimina in Lettore / Chat IA\tDel\n# Email\nScrivi\tc\nRispondi, a tutti\tr · a\nInoltra\tf\nArchivia, elimina\te · # · Del\nNon letta, letta\tShift+U · Shift+I\nSpeciale, annulla\ts · z\n# Bozze\nCampo successivo\tTab\nRivedi email\tCtrl+Enter\nRivedi risposta\tEnter\nInvia, chiudi\tEnter · Esc\n# Codice, Messaggi e Chat IA\nRispondi, comando\tr · /\nApri immagine, link\tEnter\n# Immagini\nVista successiva\tEnter\nSezione, immagine\tscorri · j k\nNegativo\tn\n# IDE\nMenu\tCtrl+,\nApertura rapida\tCtrl+P\nComandi\tCtrl+Shift+P\nRecenti\tCtrl+E · Ctrl+Tab\nTrova, successivo\tCtrl+F · F3\nPrecedente\tShift+F3 · Shift+Enter\nCerca nel contenuto\tCtrl+F, Enter\nAggiorna, nuovo\tCtrl+R · Ctrl+N\nIndietro, avanti\tAlt+← · Alt+→\nQuesta pagina\t?',
   imageViewFit: 'Immagine originale',
   imageViewZoom: 'Zoom',
   imageViewRead: 'Lettura IA',
@@ -576,6 +576,8 @@ export const it: Record<Key, string> = {
   readerOpenPdf: 'Apri il PDF',
   readerPdfChoose: 'Quale PDF?',
   readerAddingPdf: 'Aggiunta a Lettura…',
+  readerOpenLink: 'Apri il link',
+  readerLinkChoose: 'Quale link?',
   readerUploadLabel: 'Oppure aggiungi un file da questo telefono',
   readerUploadButton: 'Scegli file',
   readerContents: 'Indice',

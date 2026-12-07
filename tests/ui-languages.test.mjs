@@ -146,8 +146,8 @@ function menuLabels() {
     reader.linkActionLabel('refetch'), reader.linkActionLabel('archive'),
     ...['readerContents', 'readerGoPage', 'readerGoPercent', 'readerBookmarks', 'readerFind', 'readerBackToPlace',
       'readerFindNext', 'readerFindPrevious', 'readerMoreActions'].map(key => t(key)),
-    // A Chat or Email page with PDFs (2026-11-30).
-    t('readerOpenPdf'), t('aiAsk'), t('aiOpenItem'),
+    // A Chat or Email page with PDFs (2026-11-30); a Chat page with links (2026-12-06).
+    t('readerOpenPdf'), t('readerOpenLink'), t('aiAsk'), t('aiOpenItem'),
     // A Reader document's Send to a chat… (2026-12-02).
     t('shareToChatMenu'),
     // The Coding list's sort row (2026-12-02): 'Sort: Recent', 'Sort: Agent activity'.
@@ -969,13 +969,18 @@ test('the Delete Yes/No screen fits the native text picker in every language', (
 test('the PDF picker heading and the adding page fit in every language', () => {
   const problems = [];
   for (const lang of LANGS) inLang(lang, () => {
-    const heading = t('readerPdfChoose');
-    within('pdf picker row', lang, heading, w(heading), 560);
-    if (bytes(heading) > 48 || w(heading) > 560) problems.push(`${lang}: '${heading}'`);
+    for (const heading of [t('readerPdfChoose'), t('readerLinkChoose')]) {
+      within('pdf picker row', lang, heading, w(heading), 560);
+      if (bytes(heading) > 48 || w(heading) > 560) problems.push(`${lang}: '${heading}'`);
+    }
     const page = `Harbour opening times and the new ferry timetable for the winter.pdf\n\n${t('readerAddingPdf')}`;
     const rows = text.readerPages(page, value => w(value), 552, 99, 900);
     if (rows.length !== 1 || rows[0].text.split('\n').length > 8) problems.push(`${lang}: adding page`);
-    if (w(t('readerOpenPdf')) > 544) problems.push(`${lang}: title`);
+    // A link's adding page (2026-12-06): its label cut at 192 bytes (main.ts openLinkFrom), no spaces to wrap at.
+    const label = text.clipBytes('example.com/2026/12/05/travel/' + 'harbour-ferry-timetable-changes-for-the-winter-season/'.repeat(6), 192);
+    const linkRows = text.readerPages(`${label}\n\n${t('readerAddingPdf')}`, value => w(value), 552, 99, 900);
+    if (linkRows.length !== 1 || linkRows[0].text.split('\n').length > 8) problems.push(`${lang}: link adding page`);
+    for (const title of [t('readerOpenPdf'), t('readerOpenLink')]) if (w(title) > 544) problems.push(`${lang}: title '${title}'`);
   });
   assert.deepEqual(problems, []);
 });

@@ -184,6 +184,9 @@ Rule for every agent: each beta release updates this file in the release commit:
 - Voice notes and other media show as tags (`[Voice 0:12]`, `[Photo]`, ...). A click transcribes
   the voice notes on the page on screen, on the PC (FunASR SenseVoice, tuned for Cantonese, HK
   Traditional characters).
+- A click on a page does one thing, in this order: opens its photo; else transcribes its voice notes;
+  else opens its https link in the Reader (several: a 'Which link?' picker). 'Open link in Reader' in
+  the long-press menu does the same for the page's link, or the conversation's when the page has none.
 - Translate: English (reader menu and phone, off by default) adds an English translation in
   brackets after messages and transcripts in other languages, made by a local Ollama model.
 - Each of these is offered only when the bridge PC has its engine: without FunASR and ffmpeg a
@@ -227,6 +230,12 @@ Rule for every agent: each beta release updates this file in the release commit:
   '*PDF*' since 1.0.130): 'Sam Lee{3} *PDF*'.
   The phone's Reader card has 'Choose file' (PDF, .txt, .md, up to 50 MB) where the Even app allows a
   file picker.
+- Links from Messaging: an https link in any chat (a forwarded article, a gift link with its code)
+  opens in the Reader from the glasses: 'Open link in Reader' in the long-press menu, or a click on a
+  page with no photo or voice note to transcribe. Several get a picker, newest nine, each row the
+  site and then its path. The PC fetches it as a pasted link ('Converting…', then the article; a
+  listed site through the PC's Chrome). Double-click returns to the chat page it came from; the
+  article stays in the Reader. A PDF from Chat or Email returns to its chat or mail the same way.
 - Send to HUD Desk (1.0.125): a bookmark in the phone's Chrome (code and steps on the phone's Reader
   card, 'Send pages from Chrome') sends the page being shown to the Reader, where the bridge keeps the
   article: a gift-link page, a page behind a check the user passed, an archive.today or Wayback snapshot

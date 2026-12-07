@@ -1,7 +1,7 @@
 import { api, type ImageRequest, type ChatConversation, type ChatItem, type ChatPage, type ChatTranslation, type SearchPage } from './api';
 import { intlLocale, t } from './i18n';
 import { pruneFilter } from './filters';
-import { mailDate, mailFilterColumn, pdfTag, type ReaderContent, type ReaderPdf, type ReaderSource } from './mail';
+import { mailDate, mailFilterColumn, pdfTag, type ReaderContent, type ReaderLink, type ReaderPdf, type ReaderSource } from './mail';
 import { glassWidth, MENU_RIGHT, unreadBraces, withPdfMark, type SessionColumns } from './session-list';
 import { CHAT_SORTS, nextSort, parseChatSort, type ChatSort } from './sort';
 
@@ -37,11 +37,80 @@ export function withEnglishLines(original: string, english?: (string | null)[] |
     return [row, `${' '.repeat([...prefix].length)}(${line(translated)})`];
   }).join('\n');
 }
+// ---- Links in a chat (2026-12-06; Eugene on G2, a forwarded article in a WhatsApp group: "when someone sends an article
+// link like this to my WhatsApp can I have a option in the context menu or maybe just one click to send over to the
+// article fetching?") ----
+// A candidate: 'https://' (any case; not glued to a word before it, so 'xhttps://' is no link) and then every character
+// up to a space, '<', '>', '"' or '`' (never valid unescaped in an address), a CJK character or CJK/full-width
+// punctuation (Chinese text often follows an address with no space; a browser copies a non-ASCII path percent-encoded),
+// or the next 'http(s)://' (two links glued together). Plain http is not matched: the bridge adds https only.
+const LINK = /(?<![A-Za-z0-9])https:\/\/(?:(?!https?:\/\/)[^\s<>"`\u3000-\u303f\uff00-\uffef\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}])+/giu;
+// Characters that end a sentence or a quote rather than an address: dropped from a link's end, repeatedly.
+const LINK_TRAILING = new Set(['.', ',', ';', ':', '!', '?', '\'', '"', '*', '‘', '’', '“', '”', '«', '»', '…']);
+// A closing bracket is part of the address only when the address opened it ('.../Harbour_(ferry)'); otherwise it closes
+// the sentence's bracket ('(see https://example.org/a)').
+const LINK_CLOSERS: Record<string, string> = { ')': '(', ']': '[', '}': '{' };
+// A host name's characters (letters of any script, digits, '-', '_', '.'), or an IPv6 address in brackets. A loose check:
+// it only tells an address from text that merely starts with 'https://'; the bridge parses and refuses what is wrong.
+// (No nested repetition, so a long candidate cannot make the match backtrack.)
+const HOST = /^[\p{L}\p{N}_.-]+$|^\[[0-9a-f:.]+\]$/iu;
+const count = (text: string, ch: string) => text.split(ch).length - 1;
+
+// One candidate as the address to add and its label, or null when it is no address (nothing or no valid host after
+// 'https://'). The query is kept: a gift link's code is in it ('?unlocked_article_code=...'). The '#fragment' is dropped
+// (the bridge drops it too), so the same article with two fragments is one link.
+export function chatLink(candidate: string): { url: string; label: string } | null {
+  let text = candidate;
+  for (;;) {
+    const last = text.slice(-1);
+    const open = LINK_CLOSERS[last];
+    if (LINK_TRAILING.has(last) || (open !== undefined && count(text, open) < count(text, last))) text = text.slice(0, -1);
+    else break;
+  }
+  const hash = text.indexOf('#');
+  const rest = (hash < 0 ? text : text.slice(0, hash)).slice('https://'.length);
+  const end = rest.search(/[/?]/);
+  const authority = end < 0 ? rest : rest.slice(0, end);
+  // user:password@host:port; the bridge refuses an address with credentials and says so.
+  const at = authority.lastIndexOf('@');
+  const hostPort = authority.slice(at + 1);
+  const host = hostPort.replace(/:\d*$/, '').toLowerCase();
+  if (!HOST.test(host) || !/[\p{L}\p{N}]/u.test(host)) return null;
+  const tail = end < 0 ? '' : rest.slice(end);
+  // As URL.href writes it: 'https://example.org?x' is 'https://example.org/?x'.
+  const path = tail.startsWith('/') ? tail : `/${tail}`;
+  const url = `https://${authority.slice(0, at + 1)}${hostPort.toLowerCase()}${path}`;
+  const shownPath = path.split('?')[0];
+  let decoded = shownPath;
+  try { decoded = decodeURI(shownPath); } catch { /* A malformed %-escape: shown as written. */ }
+  return { url, label: `${host.replace(/^www\./, '')}${decoded.replace(/\/+$/, '')}` };
+}
+
+// The links in one message's text, each with the line it starts on counted from the text's first line, as the reader
+// text shows it: `english` is the message's per-line translation (withEnglishLines puts each English row under its line,
+// which moves the lines after it down). Only the message's own text is read, so a translation that repeats the address
+// adds nothing. A '\r' alone is a line break in the reader text (chatReaderText); a '\r' before '\n' is not another.
+export function textLinks(text: string, english?: (string | null)[] | null): ReaderLink[] {
+  const rows = text.split('\n');
+  const interleaved = !!english?.length && english.length === rows.length;
+  const links: ReaderLink[] = [];
+  let line = 0;
+  rows.forEach((row, n) => {
+    for (const match of row.matchAll(LINK)) {
+      const link = chatLink(match[0]);
+      if (link) links.push({ ...link, line: line + count(row.slice(0, match.index), '\r') });
+    }
+    line += 1 + count(row, '\r') - (row.endsWith('\r') && n < rows.length - 1 ? 1 : 0) + (interleaved && english![n] ? 1 : 0);
+  });
+  return links;
+}
+
 type VoiceStatus = 'chatTranscribing' | 'chatNotTranscribed';
 // images: message ids of the [Photo N] / [Sticker N] rows, N from 1 (2026-11-27).
 // pdfs (2026-11-30): each '[PDF: name]' tag, its message, its place among that message's PDFs, its line.
+// links (2026-12-06): the conversation's https links, each address once at its newest place, in line order.
 type ChatContent = ReaderContent & { voiceLines: { id: string; line: number }[]; images: string[];
-  pdfs: { messageId: string; file: number; name: string; line: number }[] };
+  pdfs: { messageId: string; file: number; name: string; line: number }[]; links: ReaderLink[] };
 
 function durationTag(duration?: number) {
   if (duration === undefined || !Number.isFinite(duration) || duration < 0) return '';
@@ -160,6 +229,9 @@ export function chatReaderText(conversation: ChatConversation, statuses = new Ma
   const voiceLines: ChatContent['voiceLines'] = [];
   const images: string[] = [];
   const pdfs: ChatContent['pdfs'] = [];
+  // By address: a later (newer) copy of an address replaces the earlier one and moves to the end, so the values are in
+  // line order, each at its newest place.
+  const links = new Map<string, ReaderLink>();
   const messages = [...conversation.messages].sort((a, b) => a.date - b.date).map(message => {
     const who = message.own ? '/' : `> ${line(message.from) || t('chatSender')}:`;
     const voice = message.voice;
@@ -175,9 +247,17 @@ export function chatReaderText(conversation: ChatConversation, statuses = new Ma
     files.forEach((file, i) => pdfs.push({ messageId: message.id!, file: i, name: file.name, line: lineIndex }));
     const fileTags = files.map(file => pdfTag(file.name)).join(' ');
     const translated = translations.get(message.id ?? id ?? '');
-    const caption = translated?.textLines ? withEnglishLines(htmlBreaks(message.text), translated.textLines)
-      : withEnglish(htmlBreaks(message.text), translated?.text);
+    const original = htmlBreaks(message.text);
+    const caption = translated?.textLines ? withEnglishLines(original, translated.textLines)
+      : withEnglish(original, translated?.text);
     const transcript = voice?.transcript ? withEnglish(voice.transcript, translated?.voice) : '';
+    const lead = `${who} ${[tag, fileTags].filter(Boolean).join(' ')}`;
+    // The text's links (2026-12-06): its first line follows the sender and the tags, on the message's first line.
+    const first = lineIndex + (lead.match(/\r\n?|\n/g) ?? []).length;
+    for (const link of textLinks(original, translated?.textLines)) {
+      links.delete(link.url);
+      links.set(link.url, { ...link, line: first + link.line });
+    }
     const text = `${who} ${[tag, fileTags, caption, transcript].filter(Boolean).join(' ').replace(/\r\n?|\n/g, '\n  ')}`;
     lineIndex += text.split('\n').length;
     return text;
@@ -185,7 +265,8 @@ export function chatReaderText(conversation: ChatConversation, statuses = new Ma
   // No blank row between messages (Eugene, 2026-11-27): the '/ ' and '> Sender:' prefixes
   // already mark where each one starts.
   const earlier = messages.slice(0, -1).join('\n');
-  return { text: messages.join('\n') || t('chatEmpty'), openingOffset: earlier ? earlier.length + 1 : 0, voiceLines, images, pdfs };
+  return { text: messages.join('\n') || t('chatEmpty'), openingOffset: earlier ? earlier.length + 1 : 0, voiceLines, images, pdfs,
+    links: [...links.values()] };
 }
 
 export class ChatReader implements ReaderSource<ChatContent> {
@@ -207,6 +288,10 @@ export class ChatReader implements ReaderSource<ChatContent> {
   // The chat's PDF attachments (2026-11-30): each adds itself to the Reader through the bridge.
   readonly pdfs = (): ReaderPdf[] => this.content().pdfs.map(file => ({ name: file.name, line: file.line,
     open: () => api.chat.pdf(this.chat.id, file.messageId, file.file) }));
+
+  // The chat's https links (2026-12-06), each address once at its newest place; main.ts openLinkFrom adds one to the
+  // Reader (POST /api/reader/add).
+  readonly links = (): ReaderLink[] => this.content().links;
 
   // Photo or sticker N of the chat, from Beeper through the bridge.
   readonly image = async (n: number, request?: ImageRequest) => {

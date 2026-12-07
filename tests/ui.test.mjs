@@ -2525,20 +2525,279 @@ test('Chat PDFs: a [PDF: name] tag; Open PDF in Reader adds the page\'s PDF, swi
   await h.flush();
   assert.ok(readerOpen(h), 'the document is open');
   assert.match(container(h, 'body').content, /The harbour report, converted from the PDF\./);
-  // Back goes to the Reader list; the same PDF from the chat again opens the existing document at once.
+  // Back goes to the chat page it came from (2026-12-06, as for a link), in Messaging; the same PDF from the chat
+  // again opens the existing document at once.
   await h.back();
-  assert.ok(container(h, 'head').content.startsWith('[Reader'));
-  await h.phone().setModule('chat');
-  await h.debounce();
-  await h.pickRow(2);
+  assert.match(container(h, 'body').content, /^> Fixture sender: \[PDF: Harbour report\.pdf\] Synthetic latest/m);
+  assert.equal(h.storage.get('module'), 'chat');
   await h.menu(1118);
   await h.flush();
   assert.ok(readerOpen(h));
+  assert.match(container(h, 'body').content, /The harbour report, converted from the PDF\./);
   assert.equal(added.length, 2);
+  // The document stays in the Reader list.
+  assert.ok(docs.items.some(item => item.id === 'doc-chat' && !item.removed));
   // A bridge without readerFiles: no row.
   const old = await moduleHarness({ capabilities: { modules: ['coding', 'chat', 'reader'] }, storage: { module: 'chat' }, chat, reader: docs.reader });
   await old.pickRow(2);
   assert.equal(menuItemsOf(old).some(([id]) => id === 1118), false);
+});
+
+// ---- Links from a chat to the Reader (2026-12-06; Eugene on G2, a forwarded article in a WhatsApp group: "when
+// someone sends an article link like this to my WhatsApp can I have a option in the context menu or maybe just one
+// click to send over to the article fetching?"). Invented addresses on example.com / example.org / example.net. ----
+const GIFT_LINK = 'https://www.Example.com/2026/12/05/travel/harbour-ferry-timetable-changes-for-the-winter-season.html?unlocked_article_code=AbC123&smid=wa-share';
+const GIFT_URL = GIFT_LINK.replace('www.Example.com', 'www.example.com');
+
+test('Chat links: each https link once at its newest line, trailing punctuation and unmatched brackets dropped, the query kept, http and translations not added', () => {
+  const { chatReaderText, chatLink } = chatModule({});
+  const conversation = { messages: [
+    // Oldest: the gift link once, and a link that a newer message repeats.
+    { id: 'old', own: false, from: 'Fixture sender', date: 1, text: `First copy ${GIFT_LINK}\nhttps://example.org/repeat.` },
+    // A forwarded article: a title line, then the long address (it wraps on the glasses, one link here).
+    { id: 'fwd', own: false, from: 'Fixture sender', date: 2, text: `Harbour ferry timetable changes\n${GIFT_LINK}#comments` },
+    { id: 'mixed', own: true, from: '', date: 3, media: 'Photo', image: true, text: [
+      'Plain http://example.org/plain is skipped; see (https://example.org/wiki/Harbour_(ferry)) and (https://example.net/brackets).',
+      '"https://example.org/quoted", https://example.org/comma, https://example.org/end!',
+      '睇下https://example.org/news/1。好正 https://example.net/a,https://example.net/b',
+      'https://example.org/repeat', 'https:// and https://.', 'xhttps://example.org/glued'].join('\n') },
+    // Windows line ends: '\r\n' is one break, a lone '\r' is another.
+    { id: 'crlf', own: false, from: 'Fixture sender', date: 4, text: 'One\r\nTwo\rhttps://example.org/crlf' },
+    // Translated line by line: each English row (here repeating the address) goes under its line.
+    { id: 'tr', own: false, from: 'Fixture sender', date: 5, text: '巴士改時間\nhttps://example.org/bus\n詳情 https://example.org/bus-details' },
+  ] };
+  const translations = new Map([['tr', { id: 'tr', textLines: ['The bus changes times', 'https://example.org/bus', 'Details https://example.org/bus-details'] }]]);
+  const content = chatReaderText(conversation, new Map(), translations);
+  const lines = content.text.split('\n');
+  const urls = [...content.links].map(link => link.url);
+  assert.deepEqual(urls, [
+    GIFT_URL,
+    'https://example.org/wiki/Harbour_(ferry)', 'https://example.net/brackets', 'https://example.org/quoted', 'https://example.org/comma',
+    'https://example.org/end', 'https://example.org/news/1', 'https://example.net/a', 'https://example.net/b', 'https://example.org/repeat',
+    'https://example.org/crlf', 'https://example.org/bus', 'https://example.org/bus-details',
+  ]);
+  // Each line number is the reader text's line that shows the address (English rows counted, '\r' breaks counted).
+  for (const link of content.links) {
+    const shown = link.url.replace('www.example.com', 'www.Example.com');
+    assert.ok(lines[link.line].includes(shown), `${link.url} on line ${link.line}: '${lines[link.line]}'`);
+  }
+  // The newest copy wins: the forwarded message's line for the gift link, the 'mixed' message's for the repeat.
+  assert.match(lines[content.links[0].line], /^ {2}https:\/\/www\.Example\.com\/2026/);
+  assert.equal(lines[content.links[0].line - 1], '> Fixture sender: Harbour ferry timetable changes');
+  assert.equal(lines[content.links.find(link => link.url.endsWith('/repeat')).line], '  https://example.org/repeat');
+  // The English rows sit between the original lines, and the address in them is not a second link.
+  assert.deepEqual(lines.slice(-6), ['> Fixture sender: 巴士改時間', '  (The bus changes times)', '  https://example.org/bus',
+    '  (https://example.org/bus)', '  詳情 https://example.org/bus-details', '  (Details https://example.org/bus-details)']);
+  // Without translations the same links are on the lines without the English rows.
+  const plain = chatReaderText(conversation);
+  const plainLines = plain.text.split('\n');
+  for (const link of plain.links) assert.ok(plainLines[link.line].includes(link.url.replace('www.example.com', 'www.Example.com')), link.url);
+  assert.equal(plain.links.length, content.links.length);
+  // Labels: the host without www., then the decoded path, no query; the address as given otherwise.
+  assert.deepEqual({ ...chatLink(`${GIFT_LINK}#top`) }, { url: GIFT_URL,
+    label: 'example.com/2026/12/05/travel/harbour-ferry-timetable-changes-for-the-winter-season.html' });
+  assert.deepEqual({ ...chatLink('https://Example.org') }, { url: 'https://example.org/', label: 'example.org' });
+  assert.deepEqual({ ...chatLink('https://example.org?ref=chat') }, { url: 'https://example.org/?ref=chat', label: 'example.org' });
+  assert.deepEqual({ ...chatLink('https://example.org/%E6%B8%AF/') }, { url: 'https://example.org/%E6%B8%AF/', label: 'example.org/港' });
+  assert.equal(chatLink('https://'), null);
+  assert.equal(chatLink('https://...'), null);
+  // A conversation with no https link has none.
+  assert.deepEqual([...chatReaderText({ messages: [{ id: 'x', own: true, from: '', date: 1, text: 'http://example.org only' }] }).links], []);
+});
+
+// The Reader fixture's add: a new address becomes a converting article; the same address again answers its document.
+function linkReader(docs, { status = 'converting', error } = {}) {
+  docs.reader.add = async input => {
+    // A copy: the app's object comes from another realm, and deepEqual compares prototypes.
+    docs.calls.add.push({ ...input });
+    const existing = docs.items.find(item => item.url === input.url);
+    if (existing) return { ok: true, id: existing.id };
+    const id = `doc-link-${docs.calls.add.length}`;
+    docs.items.unshift({ id, title: `Article ${docs.calls.add.length}`, kind: 'article', source: 'link', url: input.url, addedAt: Date.now(),
+      status, engine: null, opened: false, position: 0, length: 0, ...(error && { error }) });
+    docs.texts[id] = `The article text of ${input.url}.`;
+    return { ok: true, id };
+  };
+  return docs;
+}
+const linkHarness = (chat, docs, modules = ['coding', 'chat', 'reader'], extra = {}) => moduleHarness({
+  capabilities: { modules, readerEngines: docs.engines, ...extra }, storage: { module: 'chat' }, chat, reader: docs.reader });
+
+test('Chat links: Open link in Reader adds the page\'s link, opens it once fetched, and double-click returns to the same chat page; no row without a link or the Reader', async () => {
+  const { chat, messages } = chatFixture();
+  messages[0] = { ...messages[0], id: 'latest', text: `Harbour ferry timetable changes\n${GIFT_LINK}` };
+  const docs = linkReader(readerFixture());
+  const h = await linkHarness(chat, docs);
+  await h.pickRow(2);
+  const chatBody = container(h, 'body').content;
+  const chatPage = container(h, 'hint').content;
+  assert.match(chatBody, /Harbour ferry timetable changes/);
+  assert.deepEqual(menuItemsOf(h).find(([id]) => id === 1124), [1124, 'Open link in Reader']);
+  await h.menu(1124);
+  await h.flush();
+  assert.deepEqual(docs.calls.add, [{ url: GIFT_URL }], 'the one link on the page, no picker; the gift code kept');
+  // Fetching: the waiting page in the Reader module; read again every 2 s.
+  assert.equal(container(h, 'head').content, 'Article 1');
+  assert.match(container(h, 'body').content, /^Converting…/);
+  assert.equal(h.storage.get('module'), 'reader');
+  Object.assign(docs.items[0], { status: 'ready', engine: 'readability', length: 60 });
+  await h.debounce();
+  await h.flush();
+  assert.ok(readerOpen(h), 'the document is open');
+  assert.match(container(h, 'body').content, /The article text of\s+https:\/\/www\.example\.com\/2026\/12\/05/);
+  // Double-click: the chat again, on the same page, in Messaging; the document stays in the Reader.
+  await h.back();
+  assert.equal(container(h, 'body').content, chatBody);
+  assert.equal(container(h, 'hint').content, chatPage);
+  assert.equal(h.storage.get('module'), 'chat');
+  assert.equal(docs.items[0].removed, undefined);
+  // The same link again: the existing document at once.
+  await h.menu(1124);
+  await h.flush();
+  assert.ok(readerOpen(h));
+  assert.match(container(h, 'body').content, /The article text of/);
+  assert.equal(docs.items.filter(item => item.source === 'link' && item.url).length, 1);
+  // No link in the chat, or no Reader module: no row.
+  const quiet = chatFixture();
+  const none = await linkHarness(quiet.chat, linkReader(readerFixture()));
+  await none.pickRow(2);
+  assert.equal(menuItemsOf(none).some(([id]) => id === 1124), false);
+  const noReader = await linkHarness(chat, docs, ['coding', 'chat']);
+  await noReader.pickRow(2);
+  assert.equal(menuItemsOf(noReader).some(([id]) => id === 1124), false);
+});
+
+test('Chat links: several on the page get a picker (host first, cut to the row); none on the page: the conversation\'s', async () => {
+  const { chat, messages } = chatFixture();
+  messages[0] = { ...messages[0], id: 'latest', text: `Two reads:\n${GIFT_LINK}\nhttps://example.net/b/second.` };
+  const docs = linkReader(readerFixture());
+  const h = await linkHarness(chat, docs);
+  await h.pickRow(2);
+  await h.menu(1124);
+  const rows = choiceRows(h);
+  assert.equal(rows[0], 'Which link?');
+  assert.ok(rows[1].startsWith('> example.com/2026/12/05/travel/harbour-ferry-'), rows[1]);
+  assert.ok(rows[1].endsWith('…') && new TextEncoder().encode(rows[1]).length <= 50, rows[1]);
+  assert.equal(rows[2], '  example.net/b/second');
+  // Double-click: back to the chat, nothing added.
+  await h.back();
+  assert.match(container(h, 'body').content, /Two reads:/);
+  assert.deepEqual(docs.calls.add, []);
+  await h.menu(1124);
+  await h.scroll('down');
+  await h.tap();
+  await h.flush();
+  assert.deepEqual(docs.calls.add, [{ url: 'https://example.net/b/second' }]);
+  assert.match(container(h, 'body').content, /^Converting…/);
+  // The opening page holds only the newest message; the older message's link is offered from the menu.
+  const long = chatFixture();
+  long.messages[1] = { ...long.messages[1], id: 'earlier', text: 'Older read https://example.org/older' };
+  const older = linkReader(readerFixture());
+  const o = await linkHarness(long.chat, older);
+  await o.pickRow(2);
+  assert.doesNotMatch(container(o, 'body').content, /example\.org\/older/);
+  await o.menu(1124);
+  await o.flush();
+  assert.deepEqual(older.calls.add, [{ url: 'https://example.org/older' }]);
+});
+
+test('Chat click: the page\'s photo first, then its voice notes, then its link (several: the picker); a link on another page: nothing', async () => {
+  // A photo and a link on the page: the photo opens.
+  const photo = chatFixture();
+  const wanted = [];
+  photo.chat.messages = async () => ({ messages: [{ id: 'm1', own: false, from: 'Fixture sender', date: 2, text: 'Look https://example.org/photo-story', media: 'Photo', image: true }] });
+  photo.chat.image = async (chatId, messageId) => { wanted.push(messageId); return glassImage(10); };
+  const photoDocs = linkReader(readerFixture());
+  const p = await linkHarness(photo.chat, photoDocs);
+  await p.pickRow(2);
+  await p.tap();
+  await p.flush();
+  assert.deepEqual(wanted, ['m1']);
+  assert.deepEqual(photoDocs.calls.add, []);
+  // A voice note without a transcript and a link on the page: the click transcribes.
+  const voice = chatFixture();
+  const transcribed = [];
+  voice.chat.messages = async () => ({ messages: [
+    { id: 'v1', own: false, from: 'Fixture sender', date: 1, text: '', media: 'Voice', voice: { id: 'v1', duration: 9 } },
+    { id: 'm2', own: false, from: 'Fixture sender', date: 2, text: 'https://example.org/voice-story' },
+  ] });
+  voice.chat.transcribe = async (chatId, id) => { transcribed.push(id); return { text: 'Synthetic transcript.', language: 'en' }; };
+  const voiceDocs = linkReader(readerFixture());
+  const v = await linkHarness(voice.chat, voiceDocs);
+  await v.pickRow(2);
+  await v.tap();
+  await v.flush();
+  assert.deepEqual(transcribed, ['v1']);
+  assert.deepEqual(voiceDocs.calls.add, []);
+  // The voice note transcribed: the next click opens the link.
+  await v.tap();
+  await v.flush();
+  assert.deepEqual(voiceDocs.calls.add, [{ url: 'https://example.org/voice-story' }]);
+  assert.match(container(v, 'body').content, /^Converting…/);
+  // Only a link on the page: the click adds it at once; double-click from the waiting page returns to the chat.
+  const one = chatFixture();
+  one.messages[0] = { ...one.messages[0], id: 'latest', text: `Harbour ferry timetable changes\n${GIFT_LINK}` };
+  const oneDocs = linkReader(readerFixture());
+  const o = await linkHarness(one.chat, oneDocs);
+  await o.pickRow(2);
+  await o.tap();
+  await o.flush();
+  assert.deepEqual(oneDocs.calls.add, [{ url: GIFT_URL }]);
+  await o.back();
+  assert.match(container(o, 'body').content, /Harbour ferry timetable changes/);
+  assert.equal(o.storage.get('module'), 'chat');
+  // Several links on the page: the picker.
+  const two = chatFixture();
+  two.messages[0] = { ...two.messages[0], id: 'latest', text: 'https://example.org/one and https://example.org/two' };
+  const twoDocs = linkReader(readerFixture());
+  const t2 = await linkHarness(two.chat, twoDocs);
+  await t2.pickRow(2);
+  await t2.tap();
+  assert.deepEqual(choiceRows(t2), ['Which link?', '> example.org/one', '  example.org/two']);
+  assert.deepEqual(twoDocs.calls.add, []);
+  // The link is in an older message, off the opening page: the click does nothing; no Reader module: nothing either.
+  const off = chatFixture();
+  off.messages[1] = { ...off.messages[1], id: 'earlier', text: 'Older read https://example.org/older' };
+  const offDocs = linkReader(readerFixture());
+  const f = await linkHarness(off.chat, offDocs);
+  await f.pickRow(2);
+  const before = container(f, 'body').content;
+  await f.tap();
+  await f.flush();
+  assert.deepEqual(offDocs.calls.add, []);
+  assert.equal(container(f, 'body').content, before);
+  const bare = await linkHarness(one.chat, oneDocs, ['coding', 'chat']);
+  await bare.pickRow(2);
+  await bare.tap();
+  await bare.flush();
+  assert.equal(oneDocs.calls.add.length, 1);
+});
+
+test('Chat links: the bridge\'s refusal shows its reason; a failed fetch opens on its reason and actions; double-click returns to the chat', async () => {
+  const { chat, messages } = chatFixture();
+  messages[0] = { ...messages[0], id: 'latest', text: 'Paywalled: https://example.com/locked-story' };
+  const refused = readerFixture();
+  refused.reader.add = async () => { throw new Error('address refused: public https sites only'); };
+  const h = await linkHarness(chat, refused);
+  await h.pickRow(2);
+  await h.menu(1124);
+  await h.flush();
+  assert.equal(container(h, 'head').content, 'Open link in Reader');
+  assert.match(container(h, 'body').content, /address refused: public https sites only/);
+  await h.back();
+  assert.match(container(h, 'body').content, /Paywalled: https:\/\/example\.com\/locked-story/);
+  assert.equal(h.storage.get('module'), 'chat');
+  // A fetch that failed with no text: the failed-link page (reason, Fetch again, Save to Wayback…); back to the chat.
+  const failed = linkReader(readerFixture({ archive: true }), { status: 'failed', error: 'paywalled, no archive copy' });
+  const f = await linkHarness(chat, failed, ['coding', 'chat', 'reader'], { readerArchive: true });
+  await f.pickRow(2);
+  await f.menu(1124);
+  await f.flush();
+  assert.ok(choiceRows(f).some(row => /paywalled, no archive copy/.test(row)), choiceRows(f).join(' | '));
+  assert.equal(f.storage.get('module'), 'reader');
+  await f.back();
+  assert.match(container(f, 'body').content, /Paywalled: https:\/\/example\.com\/locked-story/);
+  assert.equal(f.storage.get('module'), 'chat');
 });
 
 test('Email PDFs: [PDF: name] rows below the message; several and none on the page: a picker; a failure shows its reason', async () => {

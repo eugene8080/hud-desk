@@ -773,7 +773,7 @@ watched folder, already works). He chose all three of:
 - **A PDF in a Chat conversation** (WhatsApp and the rest through Beeper). The bridge marks a message's
   PDF attachments (a PDF type or a `.pdf` name) and the app shows each as `[PDF: name.pdf]` in place of
   the generic `[File]` tag. On the glasses, **'Open PDF in Reader'** in the chat page's long-press menu
-  (id 1118; a click on a Chat page still opens a picture or transcribes voice notes): one PDF on the
+  (id 1118; a Chat page's click opens a picture, transcribes voice notes or, since 2026-12-06, opens a link): one PDF on the
   page opens at once; several on the page, or several in the conversation when the page has none, get
   a small picker ('Which PDF?', the newest nine). `POST /api/chat/pdf { chatId, messageId, file }`
   downloads the asset from Beeper (the allowlisted `GET /v1/assets/serve`, up to 50 MB, read only) and
@@ -787,14 +787,35 @@ watched folder, already works). He chose all three of:
   picker, save the file to the PC folder shown above **Paste a link or text**.
 
 After a Chat or Email add, the glasses switch to the Reader and show 'Converting…' with the title until
-the document is ready (`GET /api/reader/item` every 2 s), then open it; double-click goes to the Reader
-list (it keeps converting there). The same attachment again opens its existing document (the bridge
+the document is ready (`GET /api/reader/item` every 2 s), then open it; double-click goes back to the chat
+or mail page it came from, on the same page (2026-12-06; until then it went to the Reader list), and the
+document stays in the Reader list (it keeps converting there). The same attachment again opens its existing document (the bridge
 checks the attachment's key before downloading anything); the same upload bytes again are the same
 document. The documents are stored like a link's PDF (`files/<id>.pdf`; `source` 'chat', 'mail' or
 'upload'), converted like a folder PDF (Marker or the text layer; Claude or Codex on request), and a
 text or Markdown upload is stored as it is. Delete removes the library's copy only; nothing in Beeper
 or the mailbox is touched. Logs: the source, the document id and the file's extension; never a file
 name or text. A stored PDF cut off by a bridge stop is converted again at the next start.
+
+### Links from Messaging (2026-12-06)
+
+Eugene, on G2 with a forwarded article in a WhatsApp group: "when someone sends an article link like this to my
+WhatsApp can I have a option in the context menu or maybe just one click to send over to the article fetching?"
+
+- An https link in a chat's text opens in the Reader from the glasses: **Open link in Reader** in the chat page's
+  long-press menu (id 1124; one link on the page opens at once; several on the page, or in the conversation when the
+  page has none, get the 'Which link?' picker, the newest nine), or a click on a page that has no photo and no voice
+  note to transcribe (the page's links only). Which addresses count: docs/chat.md, 'Links to the Reader'.
+- The app sends `POST /api/reader/add { url }`, as a pasted link: https only; the same link again answers its
+  existing document (a failed or deleted one is fetched again); a listed site goes through the PC's Chrome. The
+  glasses show 'Adding it to the Reader…', then 'Converting…' in the Reader module until the item is ready, then the
+  article. A refusal shows the bridge's reason ('https links only', 'not a URL'); double-click goes back to the chat.
+- A paywall preview opens as one (status row 'Only the start (paywall)'); a fetch with no text opens on its reason and
+  Fetch again / Save to Wayback…. Double-click from the article, the failed-link page, the waiting page or (for a PDF
+  link under 'Ask each time') the engine choice page goes back to the chat page it came from, in Messaging. The
+  article stays in the Reader list. Chat and Email PDFs take the same way back (same code: main.ts addToReader,
+  openWhenReady's returnTo).
+- Email offers no links: the bridge's mail text (bridge/mail-text.mjs) drops link addresses.
 
 ### PDF conversion: the user's choice, and which engine did it (2026-11-30)
 

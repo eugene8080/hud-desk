@@ -8,6 +8,15 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 ## Open work
 
+- [ ] **Chat links to the Reader (Eugene, 2026-12-06: "when someone sends an article link like this to my WhatsApp
+  can I have a option in the context menu or maybe just one click to send over to the article fetching?").** Worker
+  chat-link-reader (Claude, 2026-12-07 UTC; app only): long-press 'Open link in Reader' and a click on a page with no
+  photo or voice note to transcribe add the page's https link (several: 'Which link?' picker) through POST
+  /api/reader/add; double-click from the article returns to the chat page (Chat and Email PDFs too). Tests: fakes
+  only. Waits on: the coordinator's merge and beta; then Eugene's G2 check on a forwarded article in WhatsApp (the
+  long link that wraps over two rows), a gift link, and back to the same chat page. [Links from Messaging]
+  (docs/reader.md)
+
 - [ ] **Local or cloud AI in phone Settings (Eugene, 2026-12-05: "Yes dispatch the local or cloud AI section").** One
   Settings section with a row per task (voice to text, Cantonese voice notes, PDF conversion, picture reading, a
   pointer to AI Chat's engines): where it runs now, the local and cloud choices this PC can use (cloud only through

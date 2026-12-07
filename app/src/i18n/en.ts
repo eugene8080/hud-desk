@@ -414,7 +414,7 @@ export const en = {
   findNotLoaded: 'Find: {0} · not on these pages',
   findOlderMessages: 'Find: {0} · in older messages',
   // The keys page, drawn in the pixel font: '# Group' headings, 'action<TAB>keys' rows.
-  keysAll: '# Move\nRow down, up\tj k · Down Up\nPage, talk\tSpace · hold Space\nPage down, up\tRight Left · PgDn PgUp\nFirst, last page\tCtrl+Home · Ctrl+End\nOpen, back\to Enter · u Esc\nNext module\tTab\nModules\tCtrl+1 2 3 4 5\nDelete in Reader / AI Chat\tDel\n# Email\nCompose\tc\nReply, reply all\tr · a\nForward\tf\nArchive, delete\te · # · Del\nUnread, read\tShift+U · Shift+I\nStar, undo\ts · z\n# Drafts\nNext box\tTab\nReview mail\tCtrl+Enter\nReview reply\tEnter\nSend, close\tEnter · Esc\n# Coding, Messaging and AI Chat\nReply, command\tr · /\nOpen a picture\tEnter\n# Pictures\nNext view\tEnter\nSection, picture\tswipe · j k\nNegative\tn\n# IDE\nMenu\tCtrl+,\nQuick open\tCtrl+P\nCommands\tCtrl+Shift+P\nRecent\tCtrl+E · Ctrl+Tab\nFind, next\tCtrl+F · F3\nPrevious match\tShift+F3 · Shift+Enter\nSearch content\tCtrl+F, Enter\nRefresh, new\tCtrl+R · Ctrl+N\nBack, forward\tAlt+Left · Alt+Right\nThis page\t?',
+  keysAll: '# Move\nRow down, up\tj k · Down Up\nPage, talk\tSpace · hold Space\nPage down, up\tRight Left · PgDn PgUp\nFirst, last page\tCtrl+Home · Ctrl+End\nOpen, back\to Enter · u Esc\nNext module\tTab\nModules\tCtrl+1 2 3 4 5\nDelete in Reader / AI Chat\tDel\n# Email\nCompose\tc\nReply, reply all\tr · a\nForward\tf\nArchive, delete\te · # · Del\nUnread, read\tShift+U · Shift+I\nStar, undo\ts · z\n# Drafts\nNext box\tTab\nReview mail\tCtrl+Enter\nReview reply\tEnter\nSend, close\tEnter · Esc\n# Coding, Messaging and AI Chat\nReply, command\tr · /\nOpen picture, link\tEnter\n# Pictures\nNext view\tEnter\nSection, picture\tswipe · j k\nNegative\tn\n# IDE\nMenu\tCtrl+,\nQuick open\tCtrl+P\nCommands\tCtrl+Shift+P\nRecent\tCtrl+E · Ctrl+Tab\nFind, next\tCtrl+F · F3\nPrevious match\tShift+F3 · Shift+Enter\nSearch content\tCtrl+F, Enter\nRefresh, new\tCtrl+R · Ctrl+N\nBack, forward\tAlt+Left · Alt+Right\nThis page\t?',
   imageViewFit: 'Original Picture',
   imageViewZoom: 'Zoom',
   imageViewRead: 'AI Readout',
@@ -593,6 +593,8 @@ export const en = {
   readerOpenPdf: 'Open PDF in Reader',
   readerPdfChoose: 'Which PDF?',
   readerAddingPdf: 'Adding it to the Reader…',
+  readerOpenLink: 'Open link in Reader',
+  readerLinkChoose: 'Which link?',
   readerUploadLabel: 'Or add a file from this phone',
   readerUploadButton: 'Choose file',
   readerContents: 'Contents',
