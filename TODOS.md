@@ -98,6 +98,12 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   fetched through PC's chrome text was very difficult to find ... our settings menu is far too large now we
   need to make each section collapsible".
   His screenshot of nytimes.com: a homepage box 'These top stories are free to read' with the feed's items 1 and
+  More sources (Eugene, 2026-12-07: CNN "the front page thing", BBC, CBC, The Economist, FT, The Guardian, The
+  Washington Post, the South China Morning Post, The Province): worker news-sources (Cursor, dispatch
+  ctx_9a3b16684b7d, started 2026-12-07): a 'front page' kind read through the PC's Chrome (CNN's RSS stopped in
+  2024) and presets with live feeds for the others (checked 2026-12-07; brief in the worklog when merged). Economist,
+  FT, Washington Post and SCMP articles refuse or paywall a plain fetch: his step is each on the Chrome list, the
+  extension grant and his login in that Chrome profile.
   2. Found on 1.0.209, fixed in beta 1.0.210 (worker news-fixes, Cursor, merged): the native
   Reader list shows a scroll bar with both 'Browse PC folders' and 'News' (8 documents a page + 2 lead rows); the
   phone's 'Only articles I can read' is a large plain checkbox, not the Settings switch; a feed whose site is not
