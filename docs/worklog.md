@@ -16,6 +16,27 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC beta 1.0.225: worker reader-tabs-2 merged (Claude, 535bd1d): tabs Clipped / Feed / PC Library in nine languages (Eugene's
+names), the '|P' mark on online rows that have a phone copy (Clipped, Feed headlines, library files, Recently opened), and
+a per-tab 'Only on phone' / 'Show all' long-press row (pref reader-tab-phone; the tab shows |P; a filtered tab is drawn
+from the phone copy). Fit tested for Native and every pixel font in all languages with filters on. Not offered with only
+the Clipped tab; PC Library roots and Recently opened are not filtered. App only, BRIDGE_VERSION stays 1.0.224. Checks on
+merged main: tsc clean; first npm test 1373 / 1370 pass / 1 fail (the known load-only 'Reader engines' test; worker
+flaky-convert (Cursor) started for it), second run 1373 / 1371 pass / 0 fail / 2 skipped; beta:update RC 0, channel beta
+= 1.0.225; app build RC 0. NOT done: his G2 check.
+
+2026-12-07 UTC worker reader-tabs-2 (Claude Sonnet 5.5; branch eugene8080/reader-tabs-2, app only, no version bump, beta, restart or push): Reader tabs
+renamed Saved -> Clipped, News -> Feed, PC -> PC Library in nine languages (app/src/i18n/*.ts readerTabSaved/News/Pc; ids and the `reader-tab`
+pref unchanged). Phone mark: online rows with a copy in the offline store end `|P` inside the brackets (`[Web|20:04|P]`; ASCII, every font draws it) in
+Clipped, Feed headlines (Reader list and a feed's list), library file rows and Recently opened; offline unchanged. 'Only on phone' / 'Show all'
+long-press row (id 1133, nine languages) per tab, pref `reader-tab-phone`, tab shows `|P`; a filtered tab is drawn by readerOfflineHome from the phone's
+copy (paging, range count and tab count follow; PC Library lists library copies; Delete/Keep as online; Refresh calls readerHome).
+Helpers in app/src/reader-tabs.ts (withPhoneMark, markRow, parsePhoneOnly, pagePhoneRows). Checked: tsc, tests/ui.test.mjs (old tab-name asserts
+updated; four new 'Reader tabs 2' tests: names + fit for Native and every pixel font in all nine languages with and without filter flags, mark, filter on
+and off, paging 1-8/9-10 of 10, per-tab state, restore from storage, offline unchanged). Not done: the filter is not offered with only the Clipped tab
+(no tab row to show it); the PC Library roots and Recently opened are not filtered (they need the PC; the filter lists library copies instead); no G2
+check; no change to site/ or store/features.md (no release). Phone page: no text there named the tabs.
+
 2026-12-07 UTC beta 1.0.224: worker page-scroll-2 merged (Cursor, fead0ee): a scrolled front page waits 4 s quiet at the bottom (2 s if never
 scrolled) and scrolls again when the page grows; the links log line adds articles=M; a page feed with 0 article links keeps
 its last list. Extension 1.0.11 (Eugene reloads). Version: app 1.0.224; bridge/ changed, BRIDGE_VERSION and

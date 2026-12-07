@@ -1,6 +1,11 @@
-// Reader list tab row (2026-12-07): '[Saved {2}]  News {5}  PC' replaces the Browse and News lead rows.
-// Brackets mark the selected tab; counts use curly braces (Saved = never-opened documents; News = ready
-// articles not yet opened; PC has no count). Only tabs that exist are shown; with only Saved there is no row.
+// Reader list tab row (2026-12-07): '[Clipped {2}]  Feed {5}  PC Library' replaces the Browse and News lead rows.
+// Brackets mark the selected tab; counts use curly braces (Clipped = never-opened documents; Feed = ready
+// articles not yet opened; PC Library has no count). Only tabs that exist are shown; with only Clipped there is no row.
+// Tab names (reader-tabs-2, 2026-12-07): Saved -> Clipped, News -> Feed, PC -> PC Library; the ids stay 'saved'/'news'/'pc'
+// because the phone keeps the choice under 'reader-tab'.
+// Phone mark: a row whose document has a copy on the phone ends its right column with '|P' inside the brackets
+// ('[Web|20:04|P]'). 'P' is plain ASCII, so every font draws it. 'Only on phone' is a per-tab filter kept under
+// 'reader-tab-phone'; a filtered tab shows '|P' after its name ('[Clipped {2}|P]').
 import { t, type Key } from './i18n';
 import { fineListLayout, fineMeasure, type FineFont } from './fine-text';
 import { formatCount, glassWidth, unreadBraces } from './session-list';
@@ -14,6 +19,36 @@ const TAB_LABEL: Readonly<Record<ReaderTab, Key>> = {
   news: 'readerTabNews',
   pc: 'readerTabPc',
 };
+
+export const PHONE_MARK = 'P';
+export const PHONE_ONLY_KEY = 'reader-tab-phone';
+export type PhoneOnly = Record<ReaderTab, boolean>;
+export const NO_PHONE_ONLY: Readonly<PhoneOnly> = { saved: false, news: false, pc: false };
+
+// The stored filter: a JSON list of the tab ids it is on for. Anything else (missing, broken, other types) is all off.
+export function parsePhoneOnly(value: unknown): PhoneOnly {
+  const out: PhoneOnly = { ...NO_PHONE_ONLY };
+  let list: unknown = value;
+  if (typeof value === 'string') { try { list = JSON.parse(value); } catch { list = []; } }
+  if (Array.isArray(list)) for (const tab of READER_TABS) if (list.includes(tab)) out[tab] = true;
+  return out;
+}
+export const serializePhoneOnly = (filter: PhoneOnly): string => JSON.stringify(READER_TABS.filter(tab => filter[tab]));
+
+// Add the phone mark to a right column (or to a row's columns: markRow): '[Web|20:04]' -> '[Web|20:04|P]'; an empty column -> '[P]'. Off: unchanged.
+export function withPhoneMark(right: string, onPhone: boolean): string {
+  if (!onPhone) return right;
+  if (!right) return `[${PHONE_MARK}]`;
+  return right.endsWith(']') ? `${right.slice(0, -1)}|${PHONE_MARK}]` : `${right} ${PHONE_MARK}`;
+}
+
+// One page of an already filtered list (the filter works on the phone's copy, so the paging is local too).
+export function pagePhoneRows<T>(rows: readonly T[], page: number, size: number): { items: T[]; page: number; pages: number; hasMore: boolean } {
+  const per = Math.max(1, Math.floor(size));
+  const pages = Math.max(1, Math.ceil(rows.length / per));
+  const at = Math.max(0, Math.min(Math.floor(page) || 0, pages - 1));
+  return { items: rows.slice(at * per, (at + 1) * per), page: at, pages, hasMore: (at + 1) * per < rows.length };
+}
 
 export function parseReaderTab(value: unknown): ReaderTab {
   return value === 'news' || value === 'pc' || value === 'saved' ? value : 'saved';
@@ -32,9 +67,10 @@ export function readerAvailableTabs(opts: { news?: boolean; library?: boolean })
 }
 
 // One segment: selected gets square brackets; a positive count gets curly braces; zero hides the braces.
-export function readerTabSegment(tab: ReaderTab, selected: ReaderTab, count: number | null | undefined, label = readerTabLabel(tab)): string {
+export function readerTabSegment(tab: ReaderTab, selected: ReaderTab, count: number | null | undefined, label = readerTabLabel(tab), phoneOnly = false): string {
   const n = typeof count === 'number' && Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
-  const body = n > 0 ? `${label} ${unreadBraces(formatCount(n))}` : label;
+  const counted = n > 0 ? `${label} ${unreadBraces(formatCount(n))}` : label;
+  const body = phoneOnly ? `${counted}|${PHONE_MARK}` : counted;
   return tab === selected ? `[${body}]` : body;
 }
 
@@ -47,6 +83,7 @@ export function readerTabRow(
   counts: TabRowCounts,
   measure: (text: string) => number,
   max: number,
+  phoneOnly: Partial<PhoneOnly> = {},
 ): string {
   if (tabs.length < 2) return '';
   const pick = tabs.includes(selected) ? selected : tabs[0];
@@ -56,7 +93,7 @@ export function readerTabRow(
     return null;
   };
   const labels = Object.fromEntries(tabs.map(tab => [tab, readerTabLabel(tab)])) as Record<ReaderTab, string>;
-  const build = () => tabs.map(tab => readerTabSegment(tab, pick, countOf(tab), labels[tab])).join('  ');
+  const build = () => tabs.map(tab => readerTabSegment(tab, pick, countOf(tab), labels[tab], !!phoneOnly[tab])).join('  ');
   let text = build();
   if (measure(text) <= max) return text;
   // Shorten the longest label first, then the next, until it fits or every label is one character.
@@ -92,7 +129,13 @@ export function buildReaderTabRow(
   selected: ReaderTab,
   counts: TabRowCounts,
   font: 'native' | FineFont = 'native',
+  phoneOnly: Partial<PhoneOnly> = {},
 ): string {
-  if (font === 'native') return readerTabRow(tabs, selected, counts, glassWidth, NATIVE_TAB_MAX);
-  return readerTabRow(tabs, selected, counts, fineMeasure(font), fineTabMax(font));
+  if (font === 'native') return readerTabRow(tabs, selected, counts, glassWidth, NATIVE_TAB_MAX, phoneOnly);
+  return readerTabRow(tabs, selected, counts, fineMeasure(font), fineTabMax(font), phoneOnly);
+}
+
+// A row's columns with the phone mark on the right when the document has a copy on the phone.
+export function markRow<T extends { right?: string }>(columns: T, onPhone: boolean): T {
+  return onPhone ? { ...columns, right: withPhoneMark(columns.right ?? '', true) } : columns;
 }

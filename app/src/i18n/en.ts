@@ -953,9 +953,11 @@ export const en = {
   librarySaved: 'Saved.',
 
   // Reader list tabs (2026-12-07): row 1 '[Saved {n}]  News {n}  PC' when News and/or PC exist.
-  readerTabSaved: 'Saved',
-  readerTabNews: 'News',
-  readerTabPc: 'PC',
+  readerTabSaved: 'Clipped',
+  readerTabNews: 'Feed',
+  readerTabPc: 'PC Library',
+  readerOnlyPhone: 'Only on phone',
+  readerShowAll: 'Show all',
 
   // News feeds (2026-12-07; app/src/reader-news.ts, app/src/phone-news.ts): the Reader list's News row, its headline list, and the phone's feed settings.
   newsRow: 'News',

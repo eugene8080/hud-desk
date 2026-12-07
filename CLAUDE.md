@@ -88,6 +88,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-07 UTC from the newest worklog entries:
+- 2026-12-07 UTC worker reader-tabs-2 (Claude, merged, beta 1.0.225; app only): tabs renamed Clipped / Feed /
+  PC Library (nine languages); online rows with a phone copy end `|P`; long-press 'Only on phone' / 'Show all' per tab (pref
+  `reader-tab-phone`, tab shows `|P`). Offline unchanged. NOT done: his G2 check; coordinator merge and release.
 - 2026-12-07 UTC worker page-scroll-2 (Cursor; merged, beta 1.0.224, bridge 1.0.224, extension 1.0.11): after a scroll, front-page
  links jobs wait 4 s quiet at the bottom (2 s if never scrolled); height growth at the bottom re-scrolls and restarts
  that quiet; log adds `articles=M`; a page feed with 0 article links keeps its last list (`no article links`).
@@ -325,7 +328,7 @@ Updated 2026-12-07 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
-  1.0.224. When Even Hub
+  1.0.225. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
