@@ -11,7 +11,10 @@ const names = { local: 'Ollama', claude: 'Claude', codex: 'Codex', cursor: 'Curs
   antigravity: 'Antigravity', gemini: 'Gemini' };
 export const aiEngineName = (id: AiEngineId) => names[id];
 const aiTime = (stamp: number) => new Intl.DateTimeFormat(intlLocale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(stamp);
-export const aiTitle = (chat: AiSummary) => chat.title.replace(/\s+/g, ' ').trim() || t('aiNew');
+// Even's WebView can be older than Chrome 93 (no Object.hasOwn). Own keys only, as fine-text/main already do.
+const own = (object: object, key: string) => Object.prototype.hasOwnProperty.call(object, key);
+export const aiTitle = (chat: AiSummary) =>
+  (typeof chat.title === 'string' ? chat.title : '').replace(/\s+/g, ' ').trim() || t('aiNew');
 // The gutter mark of an AI Chat row, Coding's marks with Coding's code (Eugene, 2026-12-02: "maybe AI chat should
 // have the unread message indicator as well as the / and - and processing indicators just like the coding
 // page?"): '' while a reply is being made (the list draws the moving dot, busy), '/' a reply (or a failed turn)
@@ -31,9 +34,11 @@ const effortNames: Record<string, Key> = {
   none: 'aiEffortOff', off: 'aiEffortOff', on: 'aiEffortOn', minimal: 'aiEffortMinimal',
   low: 'aiEffortLow', medium: 'aiEffortMedium', high: 'aiEffortHigh', xhigh: 'aiEffortXHigh', max: 'aiEffortMax',
 };
-export const aiEffortName = (effort?: string | null) => effort ? (Object.hasOwn(effortNames, effort) ? t(effortNames[effort]) : effort) : t('aiEffortDefault');
+export const aiEffortName = (effort?: string | null) =>
+  effort ? (own(effortNames, effort) ? t(effortNames[effort]) : effort) : t('aiEffortDefault');
+// Skip null effort (bridge sends effort: null for Default on grouped models); same as the phone's engine line.
 const modelAndEffort = (choice: AiEngineChoice) =>
-  [choice.modelLabel || choice.model, choice.effort !== undefined && aiEffortName(choice.effort)].filter(Boolean);
+  [choice.modelLabel || choice.model, choice.effort && aiEffortName(choice.effort)].filter(Boolean);
 export const aiStatusModel = (chat: AiEngineChoice) => [aiEngineName(chat.engine), modelAndEffort(chat).join(' · ')].filter(Boolean).join(' ');
 export const aiEngineModelLabel = (chat: AiEngineChoice) => [aiEngineName(chat.engine), ...modelAndEffort(chat)].join(' · ');
 const aiModelGroup = (engine: AiEngine, model: string) =>
@@ -43,8 +48,8 @@ export const aiModelName = (engine: AiEngine, model: string) => aiModelGroup(eng
 export const aiEfforts = (engine: AiEngine, model: string) => {
   const group = aiModelGroup(engine, model);
   const levels = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
-  return group ? levels.filter(level => Object.hasOwn(group.variants, level))
-    : Object.hasOwn(engine.efforts ?? {}, model) ? engine.efforts![model] : [];
+  return group ? levels.filter(level => own(group.variants, level))
+    : own(engine.efforts ?? {}, model) ? engine.efforts![model] : [];
 };
 export const aiModels = (engine: AiEngine, models = [engine.model, ...engine.models]) =>
   [...new Set(models.filter(Boolean).map(model => aiModelId(engine, model)))];

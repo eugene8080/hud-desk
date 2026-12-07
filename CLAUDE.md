@@ -88,6 +88,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-07 UTC from the newest worklog entries:
+- 2026-12-07 UTC worker ai-list-fail (Cursor, branch; not released): glasses 'AI chat failed' after Antigravity +
+ effort — `Object.hasOwn` in aiEffortName/aiEfforts on older WebViews; hasOwnProperty.call, safer aiHome catch with
+ reason + New chat, per-row fallback; tests offline. NOT done: beta/push; his G2 check.
 - 2026-12-07 UTC worker reader-tabs (Cursor, merged, beta 1.0.219, bridge 1.0.219): Reader list row 1 is
  `[Saved {n}]  News {n}  PC` (tabs that exist only; click cycles; Left/Right on the row; counts on Saved/News; row 0
  without `{n}` when tabs show; `reader-tab` kept on the phone). Small bridge `unread` on news overview; old bridges OK.

@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC worker ai-list-fail (Cursor, branch eugene8080/ai-list-fail; not released): glasses AI Chat showed
+'AI chat failed' right after starting an Antigravity chat with a separate effort (live rows: empty-title Antigravity
+`gemini-4-hydrogen-low` + `effort: 'low'` + modelLabel, Claude and Antigravity `auto` without effort; phone Recent
+chats fine; GET /api/ai/chats 200, no POST .../messages). Cause: `Object.hasOwn` in `aiEffortName` / `aiEfforts`
+(Chrome 93+; Even's WebView can be older) — only effort rows call it, so opening or listing those chats threw into
+aiHome's empty catch / openAi's aiNotice. Fix: `Object.prototype.hasOwnProperty.call` (as fine-text/main already do);
+`aiTitle` tolerates a non-string title; null effort no longer prints 'Default' on the status/right label; aiHome catch
+logs to diag and shows 'AI chat failed: <reason>' with New chat still selectable; a single bad row falls back instead
+of killing the list. Tests: tests/ai-list-fail.test.mjs (no Object.hasOwn VM), ui.test.mjs live row shapes, throwing
+row, dead list fetch, Antigravity engine→model→effort→voice→send. App only. NOT done: version bump, beta, push;
+Eugene's G2 check of a new Antigravity chat with effort.
+
 2026-12-07 UTC beta 1.0.219: worker reader-tabs merged (Cursor, dfb1f1e). Coordinator read the summary and the diff stat: app/src/reader-tabs.ts
 (the tab row, counts, cycling, restore via the phone key 'reader-tab' in demo-mode's keys), main.ts readerHome, a small
 bridge field (News unread on the overview; older bridges omit it, the News tab then has no count). One tab row keeps eight

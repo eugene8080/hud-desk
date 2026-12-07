@@ -2957,6 +2957,14 @@ function markAiRead(snapshot: AiSummary, sent: { upTo: number }) {
   }).catch(e => diag((e as Error).message));
 }
 
+function aiListColumns(row: AiSummary): SessionColumns {
+  try { return aiColumns(row, aiChatEngineOffered); }
+  catch (error) {
+    diag(`AI Chat row ${row.id}: ${(error as Error).message}`);
+    return { marker: '', title: aiTitle(row), right: `[${aiEngineName(row.engine)}]` };
+  }
+}
+
 async function aiHome(page = positions.ai.page, selected = positions.ai.cursor, mounted?: SessionMenuScreen, snapshot?: Awaited<ReturnType<typeof api.ai.chats>>) {
   clearTimeout(aiRetryTimer);
   selectThread(null);
@@ -2979,7 +2987,7 @@ async function aiHome(page = positions.ai.page, selected = positions.ai.cursor, 
       const row = selectedChat();
       if (row && !phone?.swipeDeleteHides('ai', row.id)) return confirmAiDelete(row, () => { void (up ? up() : back()); }, back);
     };
-    const columns = [lead, ...rows.map(row => aiColumns(row, aiChatEngineOffered))];
+    const columns = [lead, ...rows.map(aiListColumns)];
     // Row 0 (2026-12-02): '[AI Chat {1}]', the chats with a reply not yet opened (bridges after 1.0.156).
     const shown = await showModuleList('ai', page, selected, {
       items: columns.map(compactRow), columns, stride, unread: result.unread,
@@ -3003,11 +3011,18 @@ async function aiHome(page = positions.ai.page, selected = positions.ai.cursor, 
     if (rows.some(row => row.working === true)) aiRetryTimer = setTimeout(() => {
       if (current === shown && activeModule === 'ai' && fontRevision === listFontRevision && !shown.paging && !modulePending) void aiHome(page, undefined, shown);
     }, AI_POLL_MS);
-  } catch {
-    if (!mounted && active()) await showModuleList('ai', page, 0, {
-      items: [tr('aiUnavailable')], columns: [{ marker: '', title: tr('aiUnavailable'), right: '' }],
-      headings: [1], menuActions: [refresh], onPick: () => {},
-    });
+  } catch (error) {
+    const reason = ((error as Error)?.message || String(error)).replace(/\s+/g, ' ').trim() || 'error';
+    diag(`AI Chat list: ${reason}`);
+    if (!mounted && active()) {
+      const failed = `${tr('aiUnavailable')}: ${reason}`.slice(0, 48);
+      await showModuleList('ai', page, aiFirstRow - 1, {
+        items: [compactRow(lead), failed],
+        columns: [lead, { marker: '', title: failed, right: '' }],
+        headings: [2], menuActions: [refresh],
+        onPick: index => { if (index === 0) void selectAiEngine(null, back); },
+      });
+    }
   }
 }
 
@@ -6297,7 +6312,7 @@ async function loadFindPage(f: ListFind, page: number): Promise<FindPage | null>
     return { rows: rows(readerFirstRow + readerLead(), result.items.map(item => readerColumns(item, { native: listText === 'native' }))), hasMore: result.hasMore };
   }
   const result = await api.ai.chats(page, undefined, aiPageSize());
-  return { rows: rows(aiFirstRow, result.items.map(row => aiColumns(row, aiChatEngineOffered))), hasMore: result.hasMore };
+  return { rows: rows(aiFirstRow, result.items.map(aiListColumns)), hasMore: result.hasMore };
 }
 
 // ---- Search the content (2026-12-02; bridge/search.mjs) ----
@@ -6360,7 +6375,7 @@ async function loadSearchPage(state: SearchState, page: number): Promise<void> {
     open: back => openChat(item, () => { void back(); }), miss: 'findOlderMessages' }));
   else if (state.module === 'reader') take(await api.search.reader(q, page, size), item => ({ columns: readerColumns(item, { native: listText === 'native' }), snippet: item.snippet ?? '',
     open: back => openDocument(item, () => { void back(); }), miss: 'findNotLoaded' }));
-  else if (state.module === 'ai') take(await api.search.ai(q, page, size), item => ({ columns: aiColumns(item, aiChatEngineOffered), snippet: item.snippet ?? '',
+  else if (state.module === 'ai') take(await api.search.ai(q, page, size), item => ({ columns: aiListColumns(item), snippet: item.snippet ?? '',
     open: back => openAi(item.id, () => { void back(); }), miss: 'findNotLoaded' }));
   else if (!state.handles?.length) take({ items: [], hasMore: false, total: 0 }, () => null);
   else take(await api.search.coding(state.handles, q, page, size), item => {
