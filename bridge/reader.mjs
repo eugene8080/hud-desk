@@ -1767,7 +1767,7 @@ export function createReader(input, options = {}) {
     }
     if (next.pdfEngine !== prefs.pdfEngine) log(`setting pdfEngine=${next.pdfEngine}`);
     prefs = next;
-    if (changingBrowser) browser.prune();
+    if (changingBrowser) { browser.prune(); void news.chromeListChanged(); }
     if (changingFolder) log('setting folder changed from phone');
     if (switchFolder || (changingFolder && !scanTimer)) {
       await startFolder();
@@ -1852,6 +1852,10 @@ export function createReader(input, options = {}) {
         return record.id;
       },
       chromeListed: url => allowedBrowserUrl(url, prefs.browserSites),
+      chromeCanFix: id => {
+        const record = typeof id === 'string' ? byId.get(id) : null;
+        return !!record && !record.removed && chromeCanFix(record);
+      },
     },
   });
 

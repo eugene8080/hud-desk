@@ -76,13 +76,14 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
     url.dir = 'ltr';
     item.append(url);
     for (const line of feedStatus(feed)) item.append(el(doc, 'p', 'note', line));
-    const label = el(doc, 'label', 'row');
+    const label = el(doc, 'label', 'check');
     const box = el(doc, 'input');
     box.type = 'checkbox';
+    box.setAttribute('role', 'switch');
     box.checked = feed.onlyReadable;
     box.disabled = busy;
     box.addEventListener('change', () => { void run({ onlyReadable: { id: feed.id, value: box.checked } }); });
-    label.append(box, el(doc, 'span', '', ` ${tr('newsOnlyReadable')}`));
+    label.append(box, el(doc, 'span', '', tr('newsOnlyReadable')));
     item.append(label);
     const buttons = el(doc, 'div', 'btns');
     const remove = el(doc, 'button', 'sec', tr('newsRemove'));

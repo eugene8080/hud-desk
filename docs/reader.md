@@ -175,7 +175,13 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
   until that many are ready or the items run out. A teaser does not count. A failed item is not tried again in the same
   refresh (and at most 3 times in all). **At most 100 fetches per feed per UTC day.** A link the user shares, or a
   headline the user opens, is fetched at once, and the preload waits while a link job runs. Chrome is never asked for
-  ten tabs at once.
+  ten tabs at once. When an article fails with a reason only the PC's Chrome can fix (a paywall teaser, `site refused
+  the fetch, no archive copy`, `fetch failed, no archive copy`) and that site is **not** on *Fetch through the PC's
+  Chrome*, the preload for that feed **pauses until the next refresh**: one probe per refresh, not one per item. That
+  failure is not counted toward the three tries. Items left untried stay *new* and are fetched when opened. The log
+  line, once per refresh: `news feed=<id> paused (site not on the Chrome list)`. Adding the site to the Chrome list
+  (`POST /api/reader/settings` with `browserSites`) makes those failed items candidates again at once, with their tries
+  reset. A feed whose site the bridge's own fetch can read is unchanged when the site is not on the list.
 - **'Only articles I can read'** (per feed, on by default; the phone's switch). The New York Times has no field that
   marks a story free: a free story comes back in full from the PC's Chrome, a subscriber story as a teaser. When the
   PC's Chrome copy of an item is a teaser the item is hidden from the headline list (glasses and phone) and does not
@@ -194,10 +200,13 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
   into the main list (the flag goes). **Not built: 'Keep in Reader'** in the article's long-press menu (that menu is at
   its row limit); sharing the article's link does the same.
 - **Glasses.** The Reader list's *News* row, after *Browse PC folders*, when at least one feed is set (the bridge sends
-  `capabilities.readerNews`, the number of feeds). One feed opens its headline list; several, a list of feeds
-  (`[ready/items]`) first. A headline's row: the title, and on the right the age (`[2h]`, `[3d]`) or its state
-  (`[Fetching]`, `[Failed]`, `[Preview]`, `[Subscriber]`). Scroll, page and select as in the other Reader lists, keys as
-  there. A click opens the article in the normal Reader view (pages, contents, find, Ask AI); a double-click returns to
+  `capabilities.readerNews`, the number of feeds). Native keeps eight documents a page with at most one lead row
+  (*Browse PC folders* or *News*): its ninth row under row 0 was free. With both lead rows the page holds seven
+  documents, so row 0, the two lead rows and the documents stay within the nine native rows and the list does not
+  scroll. A pixel font already subtracts every lead row from the rows it fits. One feed opens its headline list;
+  several, a list of feeds (`[ready/items]`) first. A headline's row: the title, and on the right the age (`[2h]`,
+  `[3d]`) or its state (`[Fetching]`, `[Failed]`, `[Preview]`, `[Subscriber]`). Scroll, page and select as in the other
+  Reader lists, keys as there. A click opens the article in the normal Reader view (pages, contents, find, Ask AI); a double-click returns to
   the list on the same row. A headline with no article yet is fetched now: the waiting page shows the Reader's progress.
   If it fails, the page shows the reason and a click reads the feed's description as a short document marked *Preview*.
   The list reads again every 5 s while an article is being fetched.

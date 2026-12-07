@@ -1161,14 +1161,16 @@ function readerFixture({ engines = { text: true, marker: true, claude: true, cod
       status: 'ready', engine: 'plain', opened: true, position: 0, length: 10 })),
   ];
   for (const row of items) texts[row.id] ??= `Note text for ${row.title}.`;
-  const calls = { list: [], doc: [], add: [], position: [], convert: [], remove: [], refetch: [], archive: [], bookmarklet: [], delete: [], upload: [], settings: [] };
+  const calls = { list: [], listSize: [], doc: [], add: [], position: [], convert: [], remove: [], refetch: [], archive: [], bookmarklet: [], delete: [], upload: [], settings: [] };
   const prefs = { pdfEngine: setting };
   const reader = {
-    list: async page => {
+    list: async (page, size = 8) => {
       calls.list.push(page);
+      calls.listSize.push(size);
+      const stride = Number.isInteger(size) && size > 0 ? size : 8;
       const rows = items.filter(row => !row.removed);
-      return { ok: true, items: rows.slice(page * 8, page * 8 + 8).map(row => ({ ...row })), hasMore: rows.length > (page + 1) * 8, total: rows.length,
-        unread: rows.filter(row => !row.opened).length };
+      return { ok: true, items: rows.slice(page * stride, page * stride + stride).map(row => ({ ...row })), hasMore: rows.length > (page + 1) * stride, total: rows.length,
+        unread: rows.filter(row => !row.opened).length, size: stride };
     },
     doc: async id => {
       calls.doc.push(id);
@@ -9864,7 +9866,8 @@ test('News: the Reader list has a News row after Browse PC folders; one feed ope
   const calls = withNews(docs);
   const h = await newsHarness(docs, true);
   assert.deepEqual(readerRows(h).slice(0, 3), ['Browse PC folders', 'News', 'Field journal']);
-  assert.equal(container(h, 'menu-count').content.trim(), '1-8 of 11', 'Native keeps eight documents a page');
+  assert.equal(container(h, 'menu-count').content.trim(), '1-7 of 11', 'Native: two lead rows take one document slot');
+  assert.equal(readerRows(h).length, 9, 'row 0 plus nine content rows: no native scroll');
   await h.pickRow(2);
   assert.equal(calls.news, 1);
   assert.deepEqual(calls.list.at(-1).slice(0, 2), [NEWS_FEED, 0], 'one feed: its headlines directly');
@@ -9919,4 +9922,54 @@ test('News: without the bridge\'s feeds there is no News row', async () => {
   const docs = readerFixture();
   const h = await moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: 0 }, storage: { module: 'reader' }, reader: docs.reader });
   assert.equal(readerRows(h)[0], 'Field journal');
+});
+
+test('News: Native Reader list page size with Browse only, News only, and both; paging and the cursor after a refresh', async () => {
+  // Browse only: eight documents, as before News.
+  const browseDocs = readerFixture();
+  withLibrary(browseDocs);
+  const browse = await libraryHarness(browseDocs);
+  assert.equal(browseDocs.calls.listSize.at(-1), 8);
+  assert.equal(readerRows(browse).length, 9);
+  assert.equal(container(browse, 'menu-count').content.trim(), '1-8 of 11');
+  // News only: one lead row, still eight documents.
+  const newsDocs = readerFixture();
+  withNews(newsDocs);
+  const newsOnly = await newsHarness(newsDocs);
+  assert.equal(newsDocs.calls.listSize.at(-1), 8);
+  assert.deepEqual(readerRows(newsOnly).slice(0, 2), ['News', 'Field journal']);
+  assert.equal(readerRows(newsOnly).length, 9);
+  assert.equal(container(newsOnly, 'menu-count').content.trim(), '1-8 of 11');
+  // Browse and News: seven documents; Next page and Previous page use that stride.
+  const bothDocs = readerFixture();
+  withLibrary(bothDocs);
+  withNews(bothDocs);
+  const both = await newsHarness(bothDocs, true);
+  assert.equal(bothDocs.calls.listSize.at(-1), 7);
+  assert.deepEqual(readerRows(both).slice(0, 3), ['Browse PC folders', 'News', 'Field journal']);
+  assert.equal(readerRows(both).length, 9);
+  assert.equal(container(both, 'menu-count').content.trim(), '1-7 of 11');
+  while (cursorRow(both) !== 3) await both.scroll(cursorRow(both) > 3 ? 'up' : 'down');
+  assert.equal(readerRows(both)[2], 'Field journal');
+  bothDocs.items.unshift({ id: 'doc-new', title: 'Harbour opening times', kind: 'article', source: 'link', addedAt: Date.now(), status: 'ready',
+    engine: 'browser', opened: false, position: 0, length: 10 });
+  bothDocs.texts['doc-new'] = 'New text.';
+  await both.debounce();
+  assert.equal(readerRows(both)[3], 'Field journal', 'the new document is on top');
+  assert.equal(cursorRow(both), 4, 'the cursor stays on Field journal');
+  for (let i = 0; i < 8; i++) await both.scroll('down');
+  assert.deepEqual(bothDocs.calls.list.slice(-1), [1]);
+  assert.deepEqual(readerRows(both).slice(0, 2), ['Browse PC folders', 'News']);
+  assert.equal(container(both, 'menu-count').content.trim(), '8-12 of 12');
+  for (let i = 0; i < 8; i++) await both.scroll('up');
+  assert.equal(container(both, 'menu-count').content.trim(), '1-7 of 12');
+  // Pixel fonts already subtract every lead row; Terminus with both leads stays within its rows.
+  const pixelDocs = readerFixture();
+  withLibrary(pixelDocs);
+  withNews(pixelDocs);
+  const pixel = await moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: pixelDocs.engines, readerLibrary: true, readerNews: 1 },
+    storage: { module: 'reader', 'list-text': 'terminus' }, reader: pixelDocs.reader });
+  const rows = fineExports.fineListLayout('terminus').rows;
+  assert.equal(pixelDocs.calls.listSize.at(-1), rows - 1 - 2);
+  assert.ok(1 + 2 + Math.min(12, rows - 3) <= rows, 'row 0, two lead rows and the documents fit');
 });

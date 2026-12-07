@@ -68,6 +68,7 @@ function harness(t, { feed = RSS(Array.from({ length: 12 }, (_, i) => item(i + 1
   const fetches = [];
   let feedBody = feed;
   let userBusy = false;
+  const listed = new Set(['example.com', 'example.org']);
   let saved = { feeds: [{ id: 'aaaaaaaaaaaaaaaa', name: 'Wire', url: 'https://example.com/feed.xml', addedAt: 1, onlyReadable: true }], preload: 10, ...settings };
   let counter = 0;
   const deps = {
@@ -84,8 +85,10 @@ function harness(t, { feed = RSS(Array.from({ length: 12 }, (_, i) => item(i + 1
         fetches.push(url);
         const id = `rec${fetches.length}`.padEnd(16, '0');
         const outcome = behaviour(url);
+        const error = outcome === 'failed' ? 'site refused the fetch, no archive copy'
+          : outcome === 'partial' || outcome === 'chrome-teaser' ? 'paywalled, no archive copy' : '';
         records.set(id, { url, news: feedId, outcome, status: outcome === 'ready' ? 'ready' : 'failed',
-          partial: outcome !== 'ready' && outcome !== 'failed', chromeTeaser: outcome === 'chrome-teaser' });
+          partial: outcome !== 'ready' && outcome !== 'failed', chromeTeaser: outcome === 'chrome-teaser', error });
         return id;
       },
       settle: async () => {},
@@ -93,13 +96,18 @@ function harness(t, { feed = RSS(Array.from({ length: 12 }, (_, i) => item(i + 1
       drop: async id => { const found = records.get(id); if (!found?.news) return false; records.delete(id); return true; },
       busy: () => userBusy,
       previewDoc: async ({ title }) => { const id = `pre${records.size}`.padEnd(16, '0'); records.set(id, { news: 'x', status: 'ready', title }); return id; },
-      chromeListed: () => true,
+      chromeListed: url => [...listed].some(site => new URL(url).hostname === site || new URL(url).hostname.endsWith(`.${site}`)),
+      chromeCanFix: id => {
+        const record = records.get(id);
+        return !!record && record.status === 'failed' && (record.partial ||
+          ['paywalled, no archive copy', 'site refused the fetch, no archive copy', 'fetch failed, no archive copy'].includes(record.error));
+      },
     },
   };
   const news = createNews(deps);
   t.after(() => news.close());
   return { news, log, clock, records, requests, sleeps, fetches, setFeed: body => { feedBody = body; }, setBusy: value => { userBusy = value; },
-    saved: () => saved, FEED: 'aaaaaaaaaaaaaaaa' };
+    saved: () => saved, FEED: 'aaaaaaaaaaaaaaaa', listed, setListed: sites => { listed.clear(); for (const site of sites) listed.add(site); } };
 }
 
 test('no feed: no request, no timer work, an empty overview', async t => {
@@ -274,4 +282,42 @@ test('settings: add the preset or a URL, refuse http and duplicates, remove (its
   await h.news.change({ remove: id });
   assert.ok(![...h.records.values()].some(record => record.news === id), 'removing a feed removes its News documents');
   await assert.rejects(h.news.change({ remove: id }), /not found/);
+});
+
+test('preload: a Chrome-list refusal is one probe per refresh, attempts not counted; the site added resumes at once', async t => {
+  const h = harness(t, { settings: { preload: 4 }, behaviour: () => 'failed' });
+  h.setListed([]);
+  await h.news.refresh(h.FEED);
+  await h.news.idle();
+  assert.equal(h.fetches.length, 1, 'one probe, then the feed is paused');
+  assert.ok(h.log.some(line => line === 'news feed=aaaaaaaaaaaaaaaa paused (site not on the Chrome list)'));
+  assert.equal(h.log.filter(line => /paused \(site not on the Chrome list\)/.test(line)).length, 1);
+  const first = h.news.peek().feeds[h.FEED].items[h.news.peek().feeds[h.FEED].order[0]];
+  assert.equal(first.attempts, 0, 'the refusal is not counted toward the tries');
+  assert.equal(first.chromeWait, true);
+  const states = (await h.news.list(h.FEED, 0, 40)).items.map(entry => entry.state);
+  assert.deepEqual(states.slice(0, 3), ['failed', 'new', 'new'], 'untried items stay new');
+  const opened = await h.news.open(h.FEED, (await h.news.list(h.FEED, 0, 40)).items[1].key);
+  assert.equal(h.fetches.length, 2, 'opening an untried item still fetches it');
+  assert.match(opened.id, /^rec/);
+  h.clock.now += 6 * 60_000;
+  await h.news.refresh(h.FEED);
+  await h.news.idle();
+  assert.equal(h.fetches.length, 3, 'the next refresh probes once more');
+  assert.equal(h.log.filter(line => /paused \(site not on the Chrome list\)/.test(line)).length, 2);
+  h.setListed(['example.com']);
+  await h.news.chromeListChanged();
+  await h.news.idle();
+  assert.ok(h.fetches.length > 3, 'the site on the Chrome list: the paused items are fetched at once');
+  const after = h.news.peek().feeds[h.FEED].items[h.news.peek().feeds[h.FEED].order[0]];
+  assert.equal(after.attempts >= 1, true, 'tries were reset, then the resumed fetch counted one');
+});
+
+test('preload: a feed whose bridge fetch works is unchanged when its site is not on the Chrome list', async t => {
+  const h = harness(t, { settings: { preload: 3 } });
+  h.setListed([]);
+  await h.news.refresh(h.FEED);
+  await h.news.idle();
+  assert.deepEqual(h.fetches.map(url => url.split('/').pop()), ['story-1', 'story-2', 'story-3']);
+  assert.ok(!h.log.some(line => /paused/.test(line)));
 });

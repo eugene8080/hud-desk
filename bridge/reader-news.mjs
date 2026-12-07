@@ -185,6 +185,7 @@ const reasonOf = error => {
 //     busy () -> boolean                                  a document the USER asked for is being fetched
 //     previewDoc ({ title, text, feed }) -> Promise<id>   a short text record flagged `news`
 //     chromeListed (url) -> boolean                       the site is on 'Fetch through the PC's Chrome'
+//     chromeCanFix (id) -> boolean                        the failure is one the PC's Chrome can do better than
 //   paceMs, refreshEveryMs, staleMs, keepMs, capPerDay, busyMs: timings (tests inject them)
 export function createNews(deps) {
   const { dir, now, log, sleep, hooks, fail } = deps;
@@ -203,6 +204,9 @@ export function createNews(deps) {
   const refreshing = new Map();
   const inFlight = new Set();
   const tried = new Map();
+  // A feed whose site is not on the Chrome list and whose last preload failed with a reason only Chrome
+  // can fix: no further preload until the next refresh (one probe per refresh).
+  const paused = new Set();
 
   const settings = () => deps.feedsOf();
   const feedById = id => settings().feeds.find(feed => feed.id === id) ?? null;
@@ -317,6 +321,7 @@ export function createNews(deps) {
       for (const item of Object.values(fs.items)) if (!seen.has(item.key)) item.inFeed = false;
       fs.order = order;
       tried.set(feedId, new Set());
+      paused.delete(feedId);
       reconcile(feed);
       // A subscriber-only item still in the feed after 24 h: once more (a free story can change; the login can too).
       if (feed.onlyReadable) {
@@ -381,6 +386,7 @@ export function createNews(deps) {
 
   function nextPick() {
     for (const feed of settings().feeds) {
+      if (paused.has(feed.id)) continue;
       const fs = feedState(feed.id);
       const today = dayOf(now());
       if (fs.day !== today) { fs.day = today; fs.fetches = 0; delete fs.capLogged; }
@@ -424,6 +430,17 @@ export function createNews(deps) {
         } finally { inFlight.delete(item.key); }
         const result = stateOf(item);
         if (result === 'subscriber') item.subscriberAt ??= now();
+        // A refusal only the PC's Chrome can fix, and the site is not on the Chrome list: stop this feed's
+        // preload until the next refresh, and do not count the failure toward MAX_ATTEMPTS. Untried items
+        // stay 'new' (opening one still fetches it).
+        if (result === 'failed' && item.recordId && hooks.chromeCanFix?.(item.recordId) && !hooks.chromeListed(item.link)) {
+          item.attempts = Math.max(0, (item.attempts ?? 1) - 1);
+          item.chromeWait = true;
+          if (!paused.has(feed.id)) {
+            paused.add(feed.id);
+            log(`news feed=${feed.id} paused (site not on the Chrome list)`);
+          }
+        }
         log(`news feed=${feed.id} preload id=${item.recordId ?? '-'} result=${result} fetched_today=${fs.fetches}`);
         await save();
         if (closed || !nextPick()) break;
@@ -587,11 +604,34 @@ export function createNews(deps) {
     }
     delete state.feeds[feedId];
     tried.delete(feedId);
+    paused.delete(feedId);
     await save();
   }
 
+  // The Chrome list changed (POST /api/reader/settings with browserSites). A feed whose site is now
+  // listed: items that failed because Chrome was needed become candidates at once, with their tries reset.
+  async function chromeListChanged() {
+    await load();
+    let resume = false;
+    for (const feed of settings().feeds) {
+      const fs = state.feeds[feed.id];
+      if (!fs) continue;
+      const sample = fs.order.map(key => fs.items[key]).find(item => item?.link);
+      if (!sample || !hooks.chromeListed(sample.link)) continue;
+      paused.delete(feed.id);
+      for (const item of Object.values(fs.items)) {
+        if (!item.chromeWait) continue;
+        delete item.chromeWait;
+        item.attempts = 0;
+        tried.get(feed.id)?.delete(item.key);
+        resume = true;
+      }
+    }
+    if (resume) void pump();
+  }
+
   return {
-    parseFeed, refresh, refreshAll, pump, overview, list, open, preview, change,
+    parseFeed, refresh, refreshAll, pump, overview, list, open, preview, change, chromeListChanged,
     feedCount: () => settings().feeds.length,
     // Bridge start: read every feed now and then every 30 minutes. No feed, no request.
     start() {

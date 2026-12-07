@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-07. Current beta: **1.0.209**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
+Updated: 2026-12-07. Current beta: **1.0.210**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
 
 Open this file when you update a release in Even Hub:
 
@@ -696,5 +696,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.209: News in the Reader. Phone Settings > Reader > News feeds adds Bloomberg's front page, the New York Times' top stories or any RSS feed. The bridge keeps the newest articles you can read ready (10 by default), fetched one at a time through your PC's Chrome with your own login. On the glasses, the Reader list's News row shows the headlines: click one for the full article, double-click to go back. Stories your login cannot read are hidden.
+1.0.210: News fixes. The Reader list on the glasses no longer needs a scroll bar when both 'Browse PC folders' and 'News' are shown (one document fewer per page). The phone's 'Only articles I can read' is the same switch as the other settings. A news site that is not yet on 'Fetch through the PC's Chrome' no longer uses up its stories' tries: the bridge waits, and starts again as soon as you add the site.
 <!-- whatsnew:end -->
