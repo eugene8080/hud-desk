@@ -88,6 +88,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-07 UTC from the newest worklog entries:
+- 2026-12-07 UTC worker heading-cursor (Cursor, branch eugene8080/heading-cursor; app only, not merged): a list heading is never
+  the cursor. A step past the first or last selectable row with no page to turn stays; show() moves a selected heading to the
+  nearest selectable row. Native pickHead lists draw the head outside any firmware list, so that row is unreachable there too.
+  Module-list row 0 stays selectable. Awaits merge, beta and his G2 check.
 - 2026-12-07 UTC worker ai-missing-model (Claude, merged, beta 1.0.212, bridge 1.0.212): an engine whose saved
   model left a non-empty catalog (local, codex, cursor, openrouter) stays available on its default model with
   `missingModel`; the phone notes it; a chat whose model is gone answers on the current model (`replacedModel`).

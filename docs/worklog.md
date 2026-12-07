@@ -16,6 +16,23 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC worker heading-cursor (Cursor, branch eugene8080/heading-cursor): the glasses' cursor no longer lands on a list's heading row.
+Eugene, on the G2 (beta 1.0.212): "On the new news page on the G2, the top row shows news feeds and you can move the cursor to it but you
+can't click on it which is a little bit misleading. I don't think the cursor should be able to reach that." Cause: pixel-font and native
+aligned lists step with SCROLL_TOP/SCROLL_BOTTOM; headings are skipped, then when there is no page to turn the old clamp
+`Math.max(0, Math.min(items.length - 1, next))` put the cursor on row 0. News feeds (pickHead, headings [0], no onPreviousPage) hit this
+from row 1 going up. Done (app only; bridge/ untouched; main.ts change is the cursor snap and the step, not openNews): (1) show() moves a
+`selected` that sits on a heading to the nearest selectable row; a list that is only headings keeps selected -1. (2) A step past the first
+or last selectable row with no page to turn leaves the cursor where it is; the extra-dimming list keeps its wrap; paging
+(onPreviousPage / onNextPage) is unchanged; module-list row 0 stays selectable. Bluetooth keyboard Up/Down already send the same scroll
+events. (3) Native list font: a pickHead list is alignedList, so the firmware page has no ListContainer; the head is a separate text
+container (MENU_HEAD), as the pixel layout draws it in the tile head. The compact fallback is compatibility text, still no firmware list.
+The firmware cursor cannot reach that heading, so a click on it is not remapped to Back. Prompt/new-session firmware lists have no heading
+row. Tests: tests/ui.test.mjs 'list cursor: a heading row is never selected...' (News feeds native and Terminus, headlines, library roots,
+module list row 0, news paging from row 1, PDF conversion picker with lead headings). Checks: tsc clean; npm test 1284 tests, 1281 pass,
+0 fail, 3 skipped (ffmpeg, SIGTERM on Windows, widest-string report); app build RC 0. NOT done: no version bump, beta, bridge restart or
+push (coordinator); no G2 check; News sources worker may still edit openNews in the same file.
+
 2026-12-07 UTC beta 1.0.212: worker ai-missing-model merged (Claude). Coordinator read the diff: CATALOG_ENGINES = local, codex,
 cursor, openrouter; engines() keeps such an engine on defaultModel with `missingModel` when the saved model is absent from
 a catalog that has real models (an empty or failed catalog changes nothing); send() moves a chat whose model left the
