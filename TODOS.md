@@ -193,6 +193,12 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   with 6 models. Why it stopped is not known. Idea, not started: Settings could say 'Ollama is not running on the PC'
   instead of 'Needs setup'.
 
+- [ ] **'Only on phone' in each paper's list (Eugene, 2026-12-07: "add the only on phone option to the context menu even
+  when I go into each newspaper page for example the Bloomberg page").** Worker phone-filter-feeds (Claude, started).
+  Sportsnet: the Canucks team overview, /news/ and /nhl/teams/vancouver-canucks/ pages give 0 story links through the
+  Work Chrome even with extension 1.0.11 (links=391 scrolled=yes articles=0): the list loads only in a visible tab
+  (a background tab is not drawn). Those feeds were removed; Iain MacIntyre's insider page (works) stays.
+
 - [ ] **Glasses cursor lands on a list's heading (Eugene, 2026-12-07, beta 1.0.212: "the top row shows news feeds
   and you can move the cursor to it but you can't click on it").** Cause: main.ts cursor step skips headings, then
   clamps to row 0 when no previous page exists. Same in every pickHead list (News feeds, headlines, library browser,
