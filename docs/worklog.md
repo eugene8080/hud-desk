@@ -16,6 +16,27 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC beta 1.0.219: worker reader-tabs merged (Cursor, dfb1f1e). Coordinator read the summary and the diff stat: app/src/reader-tabs.ts
+(the tab row, counts, cycling, restore via the phone key 'reader-tab' in demo-mode's keys), main.ts readerHome, a small
+bridge field (News unread on the overview; older bridges omit it, the News tab then has no count). One tab row keeps eight
+content rows in the native font. Version: app 1.0.219; bridge/ changed, BRIDGE_VERSION and LATEST_BRIDGE_VERSION 1.0.219.
+Checks on merged main: tsc clean; npm test 1341 tests, 1339 pass, 0 fail, 2 skipped; beta:update RC 0, channel beta =
+1.0.219; app build RC 0; bridge:restart exit 0 (health 200 after 2 s); bridgeVersion 1.0.219; GET /api/reader/news
+unread 81. NOT done: his G2 check of the tab row.
+
+2026-12-07 UTC worker reader-tabs (Cursor, branch eugene8080/reader-tabs; not released): Reader list tab row
+`[Saved {n}]  News {n}  PC` replaces the *Browse PC folders* and *News* lead rows. Eugene: cycle the three categories
+on row 1 with brackets on the selected tab; move `{n}` from after Reader onto Saved and News. Done: (1) `app/src/reader-tabs.ts`
+builds and fits the row (native + Terminus; labels shorten before counts); nine-language short labels. (2) `readerHome` /
+`readerOfflineHome`: one tab row when News and/or PC exist; Saved = documents, News = feeds or one feed's headlines under
+the tab, PC = Recently opened + roots (offline PC: *This needs your PC*); click/Enter cycles, Left/Right on the tab switch,
+cursor stays on row 1; row 0 is `[Reader]` without `{n}` when tabs show (module switch keeps the count); `reader-tab` in
+`SHARED_PREF_KEYS`. (3) Bridge: `unread` on each feed and on `GET /api/reader/news` (ready, not opened); older bridges omit
+it (no News braces). Stayed out of news-fixes-2 teaser code. (4) Tests: ui lead-row tests updated to the tab row; restore,
+keyboard, offline, Terminus fit; key-awake SHARED_PREF_KEYS. Docs: docs/reader.md 'Reader list tabs', README, this entry.
+Checks: tsc, npm test, app build (this worker). NOT done: version bump, beta, bridge restart, push (brief); Eugene's G2
+check of the tab row.
+
 2026-12-07 UTC beta 1.0.218: worker paywall-prompt merged (Claude, 20108b8). Coordinator read the summary: PAYWALL_PROMPT applied per
 sentence to paywall wording, newsletter sentences skipped; recheckPartials also covers link records added by hand; a listed
 page feed's failed Chrome read keeps the last list and logs the reason (cause of the WSJ front page's HTTP 401:

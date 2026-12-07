@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-07. Current beta: **1.0.218**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
+Updated: 2026-12-07. Current beta: **1.0.219**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
 
 Open this file when you update a release in Even Hub:
 
@@ -708,5 +708,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.218: A story that ends with a newsletter sign-up box is no longer mistaken for a paywall teaser, so full stories such as The Province's Canucks pages open in full, including ones you already saved. A front page read through your PC's Chrome (WSJ, CNN) keeps its last headlines when one read fails, instead of trying a fetch the site refuses.
+1.0.219: The Reader list on the glasses has one tab row: [Saved] News PC. Click it to switch between your saved documents, News and your PC folders; the list below changes and the glasses remember your choice. The unread counts sit on the tabs, such as Saved {2} News {5}. Keyboard: Enter or Left/Right on the tab row.
 <!-- whatsnew:end -->

@@ -1896,7 +1896,7 @@ export function createReader(input, options = {}) {
         const busy = jobs.has(id) || starting.has(id) || browser.pending(id);
         return { status: busy || record.status === 'converting' ? 'converting' : record.status === 'failed' ? 'failed' : 'ready',
           partial: isPartial(record), chromeTeaser: record.chromeTeaser === true, error: record.error ?? '', length: record.length,
-          free: record.accessibleForFree === true, ...(record.meter && { meter: record.meter }) };
+          opened: !!record.opened, free: record.accessibleForFree === true, ...(record.meter && { meter: record.meter }) };
       },
       // Only a News record is ever removed here; the user's own documents and folder files are never touched.
       drop: async id => {

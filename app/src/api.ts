@@ -332,10 +332,11 @@ export type NewsPreloadMode = 'ahead' | 'open';
 export type NewsAccess = 'subscription' | 'metered' | 'free-stories' | 'free';
 export type NewsMeter = { used: number; total?: number; source: 'site' | 'count'; seenAt?: number; exhausted?: boolean };
 export type NewsFeed = { id: string; name: string; url: string; kind?: NewsKind; preset?: string; onlyReadable: boolean; refreshedAt: number; items: number;
-  ready: number; subscriber: number; failed: number; fetching: number; error: string; chrome?: boolean; summary?: boolean; preloadMode?: NewsPreloadMode;
+  ready: number; unread?: number; subscriber: number; failed: number; fetching: number; error: string; chrome?: boolean; summary?: boolean; preloadMode?: NewsPreloadMode;
   access?: NewsAccess; allowance?: number; meter?: NewsMeter };
 export type NewsPreset = { id: string; name: string; site?: string; kind?: NewsKind; paper?: string; paywall?: boolean; mode?: NewsPreloadMode; access?: NewsAccess };
-export type NewsOverview = { ok?: boolean; preload: number; feeds: NewsFeed[]; presets: NewsPreset[] };
+// unread: ready articles not yet opened across feeds (Reader tab row; older bridges omit it).
+export type NewsOverview = { ok?: boolean; preload: number; feeds: NewsFeed[]; presets: NewsPreset[]; unread?: number };
 export type NewsList = { ok?: boolean; feed: { id: string; name: string; access?: NewsAccess; allowance?: number; meter?: NewsMeter };
   items: NewsHeadline[]; hasMore: boolean; total: number; refreshedAt: number; error?: string };
 export type NewsChange = { add: { preset: string } | { url: string; name?: string; kind?: NewsKind } } | { remove: string } | { preload: number }

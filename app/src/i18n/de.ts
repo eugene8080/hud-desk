@@ -926,6 +926,9 @@ export const de: Record<Key, string> = {
   libraryMore: 'Mehr',
   librarySaved: 'Gespeichert.',
   // News feeds (2026-12-07; app/src/reader-news.ts, app/src/phone-news.ts): the Reader list's News row, its headline list, and the phone's feed settings.
+  readerTabSaved: 'Gespeich.',
+  readerTabNews: 'Nachr.',
+  readerTabPc: 'PC',
   newsRow: 'Nachrichten',
   newsHead: 'Nachrichten',
   newsAgeMinutes: '{0} Min.',

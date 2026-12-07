@@ -88,6 +88,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-07 UTC from the newest worklog entries:
+- 2026-12-07 UTC worker reader-tabs (Cursor, merged, beta 1.0.219, bridge 1.0.219): Reader list row 1 is
+ `[Saved {n}]  News {n}  PC` (tabs that exist only; click cycles; Left/Right on the row; counts on Saved/News; row 0
+ without `{n}` when tabs show; `reader-tab` kept on the phone). Small bridge `unread` on news overview; old bridges OK.
+ Stayed out of news-fixes-2. NOT done: beta/push; his G2 check.
 - 2026-12-07 UTC worker paywall-prompt (Claude, merged, beta 1.0.218, bridge 1.0.218): the paywall tail check reads
   paywall wording only, sentence by sentence, skipping a sentence that names a newsletter; the saved-partial re-check
   covers hand-added links (at bridge start, before a feed refresh); a listed page feed whose Chrome read fails keeps
@@ -99,8 +103,8 @@ Updated 2026-12-07 UTC from the newest worklog entries:
   done: live check on the Province, CNN, WSJ (no network); bridge restart.
 - 2026-12-07 UTC worker filter-label (Cursor, merged, beta 1.0.216; app only): Email/Messaging filter rows list
  every selected name that fits ('Primary, Newsletters'), not 'Primary +1'; app only. Awaits his G2 check.
-- 2026-12-07 UTC worker reader-offline (Claude, merged, beta 1.0.216; app only, bridge 1.0.215; the tab row
-  'Saved News PC' was NOT done, next worker): the phone keeps opened documents, ready News articles and pinned ones (IndexedDB, else chunked SDK storage, 100 MB); with the bridge away the Reader opens on that copy ('On phone'); places and bookmarks queue and sync. App only, no bridge change. Tab-row addenda NOT built. Needs Eugene's airplane-mode test (worklog).
+- 2026-12-07 UTC worker reader-offline (Claude, merged, beta 1.0.216; app only, bridge 1.0.215; tab row done by
+ reader-tabs): the phone keeps opened documents, ready News articles and pinned ones (IndexedDB, else chunked SDK storage, 100 MB); with the bridge away the Reader opens on that copy ('On phone'); places and bookmarks queue and sync. App only, no bridge change. Needs Eugene's airplane-mode test (worklog).
 - 2026-12-07 UTC worker news-allowance (Cursor, merged with its follow-up, beta 1.0.215, bridge 1.0.215): feed access type
  (subscription / metered / free-stories / free) with preset defaults; metered used/total per site per UTC month (schema.org
  free skipped; site meter banner preferred); glasses labels and phone select/allowance/used line; front-page title cleanup
@@ -304,7 +308,7 @@ Updated 2026-12-07 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
-  1.0.218. When Even Hub
+  1.0.219. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

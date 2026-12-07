@@ -146,6 +146,10 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/offline-s
 const readerNewsExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/reader-news.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
   { exports: readerNewsExports, require: name => ({ './i18n': i18nExports, './session-list': listExports })[name] });
+// Reader list tabs (2026-12-07): '[Saved {n}]  News {n}  PC'.
+const readerTabsExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/reader-tabs.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
+  { exports: readerTabsExports, require: name => ({ './i18n': i18nExports, './fine-text': fineExports, './session-list': listExports })[name], document: { createElement: () => ({ getContext: () => ({ font: '', measureText: t => ({ width: t.length * 10 }) }) }) } });
 // Intl with `zone` as its default time zone: the phone's clock in a test, whatever this PC's zone is.
 // `zone` is a name, or a function read each time a formatter is made (a phone that changes zone).
 const phoneIntl = zone => Object.create(Intl, { DateTimeFormat: { value: function DateTimeFormat(locale, options = {}) {
@@ -278,6 +282,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './reader-send': sendExports,
     './reader-browse': readerBrowseExports,
     './reader-news': readerNewsExports,
+    './reader-tabs': readerTabsExports,
     './offline-store': offlineStoreExports,
     './offline-sync': offlineSyncExports,
     './slash': slashExports,
@@ -9771,23 +9776,25 @@ const libraryHarness = (docs, storage = {}) => moduleHarness({ capabilities: { m
   storage: { module: 'reader', ...storage }, reader: docs.reader });
 const rightColumn = h => container(h, 'menu-right').content.split('\n').map(row => row.trim());
 
-test('Library: Browse PC folders is the Reader list\'s first row; the library page; a folder page with its rows; Back goes up; the sort; Recent', async () => {
+test('Library: the PC tab shows roots; a folder page with its rows; Back goes up; the sort; Recent', async () => {
   const docs = readerFixture();
   const calls = withLibrary(docs);
   const h = await libraryHarness(docs);
-  // The first row, and still eight documents a page in Native.
-  assert.equal(readerRows(h)[0], 'Browse PC folders');
+  // Tab row on Saved; still eight documents a page in Native; row 0 has no {n}.
+  assert.match(readerRows(h)[0], /^\[Saved \{\d+\}\]  PC$/);
+  assert.match(container(h, 'head').content, /^\[Reader\]/);
   assert.deepEqual(readerRows(h).slice(1, 3), ['Field journal', 'Trail handbook']);
   assert.equal(container(h, 'menu-count').content.trim(), '1-8 of 11');
-  await h.pickRow(1);
+  await h.pickRow(1); // cycle to PC
+  assert.match(readerRows(h)[0], /^Saved \{\d+\}  \[PC\]$/);
+  assert.deepEqual(readerRows(h).slice(1), ['Recently opened', 'Books', 'Old drive']);
+  assert.deepEqual(rightColumn(h).slice(1), ['', '[OneDrive]', '[Not available]']);
+  assert.equal(h.storage.get('reader-tab'), 'pc');
   assert.deepEqual(calls.library, [false], 'the glasses read the folders without suggestions');
-  assert.match(container(h, 'head').content, /^\[Library\]/);
-  assert.deepEqual(readerRows(h), ['Recently opened', 'Books', 'Old drive']);
-  assert.deepEqual(rightColumn(h), ['', '[OneDrive]', '[Not available]']);
-  // A folder that is gone: a note in row 0, nothing read.
-  await h.pickRow(3);
+  // A folder that is gone: a toast, nothing read.
+  await h.pickRow(4);
   assert.equal(calls.browse.length, 0);
-  await h.pickRow(2);
+  await h.pickRow(3);
   assert.deepEqual(calls.browse.at(-1), [LIBRARY_ROOT, '', 0, 'name', 8]);
   assert.match(container(h, 'head').content, /^\[Books\]/);
   assert.equal(container(h, 'menu-count').content.trim(), '1-4 of 4');
@@ -9810,7 +9817,7 @@ test('Library: Browse PC folders is the Reader list\'s first row; the library pa
   assert.equal(readerRows(h)[0], 'Sort: Modified');
   assert.deepEqual(readerRows(h).slice(2), ['Notes', 'Handbook', 'Atlas']);
   assert.equal(h.storage.get('reader-browse-sort'), 'modified');
-  // Back to the library page, Recently opened, then back to the Reader list.
+  // Back to the library page, Recently opened, then back to the Reader list on the PC tab.
   await h.back();
   assert.match(container(h, 'head').content, /^\[Library\]/);
   await h.pickRow(1);
@@ -9820,16 +9827,16 @@ test('Library: Browse PC folders is the Reader list\'s first row; the library pa
   assert.match(rightColumn(h)[0], /^\[PDF\|\d+%\]$/);
   await h.back();
   await h.back();
-  assert.match(container(h, 'head').content, /^\[Reader/);
-  assert.equal(readerRows(h)[0], 'Browse PC folders');
+  assert.match(container(h, 'head').content, /^\[Reader\]/);
+  assert.match(readerRows(h)[0], /\[PC\]/);
 });
 
 test('Library: a file opens as a document and Back returns to its folder; an online-only file shows Downloading from OneDrive until it is ready', async () => {
   const docs = readerFixture();
   const calls = withLibrary(docs);
-  const h = await libraryHarness(docs, { 'reader-browse-last': JSON.stringify({ [LIBRARY_ROOT]: 'Gone folder' }) });
-  await h.pickRow(1);
-  await h.pickRow(2);
+  const h = await libraryHarness(docs, { 'reader-browse-last': JSON.stringify({ [LIBRARY_ROOT]: 'Gone folder' }), 'reader-tab': 'pc' });
+  assert.match(readerRows(h)[0], /\[PC\]/);
+  await h.pickRow(3); // Books (row 2 is Recently opened)
   // The remembered folder is gone: the library folder's top instead.
   assert.deepEqual(calls.browse.map(call => call[1]), ['Gone folder', '']);
   await h.pickRow(3); // Handbook
@@ -9856,16 +9863,16 @@ test('Library: a file opens as a document and Back returns to its folder; an onl
   assert.match(container(h, 'head').content, /^\[Books\]/);
 });
 
-test('Library: without the bridge\'s readerLibrary the Reader list has no Browse row', async () => {
+test('Library: without the bridge\'s readerLibrary the Reader list has no PC tab', async () => {
   const docs = readerFixture();
   const h = await readerHarness(docs);
   assert.equal(readerRows(h)[0], 'Field journal');
+  assert.match(container(h, 'head').content, /\[Reader/);
 });
 
-// ---- News feeds (2026-12-07; app/src/reader-news.ts, main.ts openNews) ----
-// The Reader list's 'News' row after 'Browse PC folders'; one feed opens its headline list directly, several a list of feeds
-// first. Synthetic feeds and headlines; the bridge is a stub. News documents are `removed: true` in the fixture's list: the
-// real bridge keeps them out of the main Reader list the same way (record.news), yet GET /api/reader/item and /doc still find them.
+// ---- News feeds / Reader tabs (2026-12-07; app/src/reader-tabs.ts, main.ts readerHome) ----
+// The Reader list's tab row replaces 'Browse PC folders' and 'News'. Synthetic feeds and headlines; the bridge is a stub.
+// News documents are `removed: true` in the fixture's list: the real bridge keeps them out of the main Reader list.
 const NEWS_FEED = 'aaaaaaaaaaaaaaaa';
 const NEWS_FEED_2 = 'bbbbbbbbbbbbbbbb';
 function withNews(docs, { feeds = [{ id: NEWS_FEED, name: 'Wire' }], failOpen = false } = {}) {
@@ -9880,8 +9887,8 @@ function withNews(docs, { feeds = [{ id: NEWS_FEED, name: 'Wire' }], failOpen = 
   docs.items.push({ id: 'doc-news-1', title: 'Markets open higher', kind: 'article', source: 'link', addedAt: now, status: 'ready', engine: 'browser', opened: false, position: 0, length: 40, removed: true });
   docs.texts['doc-news-1'] = 'Markets open higher on Monday.\n\nTraders cheered the news.';
   Object.assign(docs.reader, {
-    news: async () => { calls.news++; return { ok: true, preload: 10, presets: [], feeds: feeds.map(feed => ({ ...feed, url: 'https://example.com/f', onlyReadable: true,
-      refreshedAt: now, items: 4, ready: 1, subscriber: 0, failed: 1, fetching: 1, error: '' })) }; },
+    news: async () => { calls.news++; return { ok: true, preload: 10, presets: [], unread: 1, feeds: feeds.map(feed => ({ ...feed, url: 'https://example.com/f', onlyReadable: true,
+      refreshedAt: now, items: 4, ready: 1, unread: 1, subscriber: 0, failed: 1, fetching: 1, error: '' })) }; },
     newsList: async (feed, page, size) => { calls.list.push([feed, page, size]); return { ok: true, feed: { id: feed, name: feeds.find(f => f.id === feed).name }, items: headlines, hasMore: false, total: 4, refreshedAt: now }; },
     newsOpen: async (feed, key) => {
       calls.open.push([feed, key]);
@@ -9903,51 +9910,60 @@ function withNews(docs, { feeds = [{ id: NEWS_FEED, name: 'Wire' }], failOpen = 
 const newsHarness = (docs, library = false) => moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: 1, ...(library && { readerLibrary: true }) },
   storage: { module: 'reader' }, reader: docs.reader });
 
-test('News: the Reader list has a News row after Browse PC folders; one feed opens its headline list with the age or state on the right', async () => {
+test('News: the tab row cycles to News; one feed shows its headline list with the age or state on the right', async () => {
   const docs = readerFixture();
   const calls = withNews(docs);
+  withLibrary(docs);
   const h = await newsHarness(docs, true);
-  assert.deepEqual(readerRows(h).slice(0, 3), ['Browse PC folders', 'News', 'Field journal']);
-  assert.equal(container(h, 'menu-count').content.trim(), '1-7 of 11', 'Native: two lead rows take one document slot');
+  assert.match(readerRows(h)[0], /^\[Saved \{\d+\}\]  News \{1\}  PC$/);
+  assert.equal(container(h, 'menu-count').content.trim(), '1-8 of 11', 'Native: one tab row keeps eight documents');
   assert.equal(readerRows(h).length, 9, 'row 0 plus nine content rows: no native scroll');
-  await h.pickRow(2);
-  assert.equal(calls.news, 1);
-  assert.deepEqual(calls.list.at(-1).slice(0, 2), [NEWS_FEED, 0], 'one feed: its headlines directly');
-  assert.match(container(h, 'head').content, /^\[Wire\]/);
-  assert.deepEqual(readerRows(h), ['Markets open higher', 'Storm closes the harbour', 'Port strike talks fail', 'Quiet day at the station']);
-  assert.deepEqual(rightColumn(h), ['[2h]', '[Fetching]', '[Failed]', '']);
-  // Without Browse, News is the only lead row.
-  await h.back();
-  assert.match(container(h, 'head').content, /^\[Reader/);
+  assert.match(container(h, 'head').content, /^\[Reader\]/);
+  await h.pickRow(1); // Saved -> News
+  assert.match(readerRows(h)[0], /\[News \{1\}\]/);
+  assert.ok(calls.news >= 1);
+  assert.deepEqual(calls.list.at(-1).slice(0, 2), [NEWS_FEED, 0], 'one feed: its headlines under the tab');
+  assert.deepEqual(readerRows(h).slice(1), ['Markets open higher', 'Storm closes the harbour', 'Port strike talks fail', 'Quiet day at the station']);
+  assert.deepEqual(rightColumn(h).slice(1), ['[2h]', '[Fetching]', '[Failed]', '']);
+  await h.pickRow(1); // News -> PC
+  assert.match(readerRows(h)[0], /\[PC\]/);
+  await h.pickRow(1); // PC -> Saved
+  assert.match(readerRows(h)[0], /^\[Saved/);
+  assert.equal(readerRows(h)[1], 'Field journal');
 });
 
-test('News: a click opens the article in the Reader view; a double-click returns to the headline list on the same row', async () => {
+test('News: a click opens the article; a double-click returns to the News tab; Left/Right switch tabs', async () => {
   const docs = readerFixture();
   const calls = withNews(docs);
   const h = await newsHarness(docs);
-  assert.deepEqual(readerRows(h).slice(0, 2), ['News', 'Field journal']);
+  assert.match(readerRows(h)[0], /^\[Saved \{\d+\}\]  News \{1\}$/);
   await h.pickRow(1);
-  await h.pickRow(1);
+  assert.match(readerRows(h)[0], /\[News/);
+  assert.equal(cursorRow(h), 1, 'cursor stays on the tab row after a cycle');
+  await h.key('ArrowLeft');
+  assert.match(readerRows(h)[0], /^\[Saved/);
+  await h.key('ArrowRight');
+  assert.match(readerRows(h)[0], /\[News/);
+  await h.pickRow(2); // first headline
   assert.deepEqual(calls.open, [[NEWS_FEED, '1000000000000001']]);
   assert.ok(readerOpen(h), 'the article is open');
   assert.match(container(h, 'body').content, /Markets open higher on Monday/);
   await h.back();
-  assert.match(container(h, 'head').content, /^\[Wire\]/);
-  assert.equal(container(h, 'menu-cursor').content.split('\n')[1].slice(0, 1), '>', 'the cursor is on the row it came from');
-  await h.back();
-  assert.match(container(h, 'head').content, /^\[Reader/);
+  assert.match(container(h, 'head').content, /^\[Reader\]/);
+  assert.match(readerRows(h)[0], /\[News/);
 });
 
-test('News: several feeds open a list of feeds first; a failed fetch shows its reason and a click reads the feed\'s preview', async () => {
+test('News: several feeds show under the News tab; a failed fetch shows its reason and a click reads the feed\'s preview', async () => {
   const docs = readerFixture();
   const calls = withNews(docs, { feeds: [{ id: NEWS_FEED, name: 'Wire' }, { id: NEWS_FEED_2, name: 'Harbour Post' }], failOpen: true });
   const h = await newsHarness(docs);
   await h.pickRow(1);
-  assert.match(container(h, 'head').content, /^\[News feeds\]/);
-  assert.deepEqual(readerRows(h), ['Wire', 'Harbour Post']);
-  assert.deepEqual(rightColumn(h), ['[Free]', '[Free]'], 'access type on the right (custom feeds default to free)');
-  await h.pickRow(1);
+  assert.match(container(h, 'head').content, /^\[Reader\]/);
+  assert.deepEqual(readerRows(h).slice(1), ['Wire', 'Harbour Post']);
+  assert.deepEqual(rightColumn(h).slice(1), ['[Free]', '[Free]'], 'access type on the right (custom feeds default to free)');
+  await h.pickRow(2);
   assert.deepEqual(calls.list.at(-1).slice(0, 2), [NEWS_FEED, 0]);
+  assert.match(container(h, 'head').content, /^\[Wire\]/);
   await h.pickRow(3);
   assert.deepEqual(calls.open.at(-1), [NEWS_FEED, '1000000000000003']);
   assert.match(container(h, 'body').content, /^Could not fetch this article: site refused the fetch, no archive copy\./);
@@ -9957,98 +9973,132 @@ test('News: several feeds open a list of feeds first; a failed fetch shows its r
   await h.back();
   assert.match(container(h, 'head').content, /^\[Wire\]/, 'back from the preview: the headline list');
   await h.back();
-  assert.match(container(h, 'head').content, /^\[News feeds\]/, 'then the list of feeds');
+  assert.match(container(h, 'head').content, /^\[Reader\]/, 'then the Reader News tab with the feeds');
+  assert.deepEqual(readerRows(h).slice(1), ['Wire', 'Harbour Post']);
 });
 
-test('News: without the bridge\'s feeds there is no News row', async () => {
+test('News: without the bridge\'s feeds there is no News tab', async () => {
   const docs = readerFixture();
   const h = await moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: 0 }, storage: { module: 'reader' }, reader: docs.reader });
   assert.equal(readerRows(h)[0], 'Field journal');
 });
 
-test('News: Native Reader list page size with Browse only, News only, and both; paging and the cursor after a refresh', async () => {
-  // Browse only: eight documents, as before News.
+test('Reader tabs: the selected tab is restored when Reader opens again', async () => {
+  const docs = readerFixture();
+  withNews(docs);
+  const h = await newsHarness(docs);
+  await h.pickRow(1);
+  assert.match(readerRows(h)[0], /\[News/);
+  assert.equal(h.storage.get('reader-tab'), 'news');
+  const restored = await moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: 1 },
+    storage: Object.fromEntries(h.storage), reader: docs.reader });
+  assert.equal(restored.storage.get('reader-tab'), 'news');
+  assert.match(readerRows(restored)[0], /\[News/);
+  assert.deepEqual(readerRows(restored).slice(1, 2), ['Markets open higher']);
+});
+
+test('News: Native Reader list page size with the tab row; paging and the cursor after a refresh; Terminus fit', async () => {
+  // PC only: eight documents under the tab row.
   const browseDocs = readerFixture();
   withLibrary(browseDocs);
   const browse = await libraryHarness(browseDocs);
   assert.equal(browseDocs.calls.listSize.at(-1), 8);
   assert.equal(readerRows(browse).length, 9);
   assert.equal(container(browse, 'menu-count').content.trim(), '1-8 of 11');
-  // News only: one lead row, still eight documents.
+  // News only: one tab row, still eight documents.
   const newsDocs = readerFixture();
   withNews(newsDocs);
   const newsOnly = await newsHarness(newsDocs);
   assert.equal(newsDocs.calls.listSize.at(-1), 8);
-  assert.deepEqual(readerRows(newsOnly).slice(0, 2), ['News', 'Field journal']);
+  assert.match(readerRows(newsOnly)[0], /^\[Saved/);
+  assert.equal(readerRows(newsOnly)[1], 'Field journal');
   assert.equal(readerRows(newsOnly).length, 9);
   assert.equal(container(newsOnly, 'menu-count').content.trim(), '1-8 of 11');
-  // Browse and News: seven documents; Next page and Previous page use that stride.
+  // News and PC: still eight documents (one tab row, not two lead rows).
   const bothDocs = readerFixture();
   withLibrary(bothDocs);
   withNews(bothDocs);
   const both = await newsHarness(bothDocs, true);
-  assert.equal(bothDocs.calls.listSize.at(-1), 7);
-  assert.deepEqual(readerRows(both).slice(0, 3), ['Browse PC folders', 'News', 'Field journal']);
+  assert.equal(bothDocs.calls.listSize.at(-1), 8);
+  assert.match(readerRows(both)[0], /News \{1\}  PC$/);
   assert.equal(readerRows(both).length, 9);
-  assert.equal(container(both, 'menu-count').content.trim(), '1-7 of 11');
-  while (cursorRow(both) !== 3) await both.scroll(cursorRow(both) > 3 ? 'up' : 'down');
-  assert.equal(readerRows(both)[2], 'Field journal');
+  assert.equal(container(both, 'menu-count').content.trim(), '1-8 of 11');
+  while (cursorRow(both) !== 2) await both.scroll(cursorRow(both) > 2 ? 'up' : 'down');
+  assert.equal(readerRows(both)[1], 'Field journal');
   bothDocs.items.unshift({ id: 'doc-new', title: 'Harbour opening times', kind: 'article', source: 'link', addedAt: Date.now(), status: 'ready',
     engine: 'browser', opened: false, position: 0, length: 10 });
   bothDocs.texts['doc-new'] = 'New text.';
   await both.debounce();
-  assert.equal(readerRows(both)[3], 'Field journal', 'the new document is on top');
-  assert.equal(cursorRow(both), 4, 'the cursor stays on Field journal');
+  assert.equal(readerRows(both)[2], 'Field journal', 'the new document is on top');
+  assert.equal(cursorRow(both), 3, 'the cursor stays on Field journal');
   for (let i = 0; i < 8; i++) await both.scroll('down');
   assert.deepEqual(bothDocs.calls.list.slice(-1), [1]);
-  assert.deepEqual(readerRows(both).slice(0, 2), ['Browse PC folders', 'News']);
-  assert.equal(container(both, 'menu-count').content.trim(), '8-12 of 12');
+  assert.match(readerRows(both)[0], /News \{1\}  PC$/);
+  assert.equal(container(both, 'menu-count').content.trim(), '9-12 of 12');
   for (let i = 0; i < 8; i++) await both.scroll('up');
-  assert.equal(container(both, 'menu-count').content.trim(), '1-7 of 12');
-  // Pixel fonts already subtract every lead row; Terminus with both leads stays within its rows.
+  assert.equal(container(both, 'menu-count').content.trim(), '1-8 of 12');
+  // Terminus: one tab row; the widest case fits.
   const pixelDocs = readerFixture();
   withLibrary(pixelDocs);
   withNews(pixelDocs);
   const pixel = await moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: pixelDocs.engines, readerLibrary: true, readerNews: 1 },
     storage: { module: 'reader', 'list-text': 'terminus' }, reader: pixelDocs.reader });
   const rows = fineExports.fineListLayout('terminus').rows;
-  assert.equal(pixelDocs.calls.listSize.at(-1), rows - 1 - 2);
-  assert.ok(1 + 2 + Math.min(12, rows - 3) <= rows, 'row 0, two lead rows and the documents fit');
+  assert.equal(pixelDocs.calls.listSize.at(-1), rows - 1 - 1);
+  assert.ok(1 + 1 + Math.min(12, rows - 2) <= rows, 'row 0, tab row and the documents fit');
+  const widest = readerTabsExports.buildReaderTabRow(['saved', 'news', 'pc'], 'saved', { saved: 99, news: 99 }, 'terminus');
+  assert.ok(fineExports.fineMeasure('terminus')(widest) <= readerTabsExports.fineTabMax('terminus'), 'widest tab row fits Terminus');
+  assert.ok(listExports.glassWidth(readerTabsExports.buildReaderTabRow(['saved', 'news', 'pc'], 'saved', { saved: 99, news: 99 }, 'native'))
+    <= readerTabsExports.NATIVE_TAB_MAX, 'widest tab row fits native');
 });
 
 test('list cursor: a heading row is never selected; swipe up from the first selectable row stays', async () => {
-  // News feeds: row 0 is the pickHead heading, the cursor starts on the first feed.
+  // News feeds under the tab: row 0 is Reader, row 1 the tab, cursor on a feed stays.
   const feedDocs = readerFixture();
   withNews(feedDocs, { feeds: [{ id: NEWS_FEED, name: 'Wire' }, { id: NEWS_FEED_2, name: 'Harbour Post' }] });
   const feeds = await newsHarness(feedDocs);
   await feeds.pickRow(1);
-  assert.match(container(feeds, 'head').content, /^\[News feeds\]/);
+  assert.match(container(feeds, 'head').content, /^\[Reader\]/);
+  assert.equal(cursorRow(feeds), 1);
+  await feeds.scroll('down');
+  assert.equal(cursorRow(feeds), 2);
+  await feeds.scroll('up');
+  assert.equal(cursorRow(feeds), 1, 'up from a feed returns to the tab');
+  await feeds.pickRow(2);
+  assert.match(container(feeds, 'head').content, /^\[Wire\]/);
   assert.equal(feeds.pages.at(-1).listObject, undefined, 'native pickHead list: the head is outside any firmware list');
   assert.equal(cursorRow(feeds), 1);
   await feeds.scroll('up');
-  assert.equal(cursorRow(feeds), 1, 'News feeds: swipe up from row 1 stays');
+  assert.equal(cursorRow(feeds), 1, 'headline list: swipe up from row 1 stays');
   await feeds.key('ArrowUp');
-  assert.equal(cursorRow(feeds), 1, 'News feeds: keyboard Up from row 1 stays');
+  assert.equal(cursorRow(feeds), 1, 'headline list: keyboard Up from row 1 stays');
 
-  // Headline list, same rule.
+  // One-feed News tab: headlines under the tab; the module button stays reachable above the tab.
   const headlineDocs = readerFixture();
   withNews(headlineDocs);
   const headlines = await newsHarness(headlineDocs);
   await headlines.pickRow(1);
-  assert.match(container(headlines, 'head').content, /^\[Wire\]/);
+  assert.match(container(headlines, 'head').content, /^\[Reader\]/);
   assert.equal(cursorRow(headlines), 1);
   await headlines.scroll('up');
-  assert.equal(cursorRow(headlines), 1, 'News headlines: swipe up from row 1 stays');
+  assert.equal(cursorRow(headlines), 0, 'News tab: swipe up reaches the module button');
+  await headlines.scroll('down');
+  assert.equal(cursorRow(headlines), 1);
+  await headlines.scroll('down');
+  assert.equal(cursorRow(headlines), 2, 'down reaches the first headline');
 
-  // Library roots: row 0 is the heading, row 1 is Recently opened.
+  // Library roots under the PC tab: row 1 is the tab, row 2 Recently opened.
   const libDocs = readerFixture();
   withLibrary(libDocs);
   const library = await libraryHarness(libDocs);
   await library.pickRow(1);
-  assert.match(container(library, 'head').content, /^\[Library\]/);
+  assert.match(container(library, 'head').content, /^\[Reader\]/);
   assert.equal(cursorRow(library), 1);
   await library.scroll('up');
-  assert.equal(cursorRow(library), 1, 'library list: swipe up from row 1 stays');
+  assert.equal(cursorRow(library), 0, 'PC tab: swipe up reaches the module button');
+  await library.scroll('down');
+  await library.scroll('down');
+  assert.equal(cursorRow(library), 2, 'PC tab: down reaches Recently opened');
 
   // A module list still reaches row 0 (the module button).
   const moduleDocs = readerFixture();
@@ -10058,7 +10108,7 @@ test('list cursor: a heading row is never selected; swipe up from the first sele
   assert.equal(cursorRow(moduleList), 0, 'module list: row 0 is still selectable');
   assert.match(container(moduleList, 'head').content, /^\[Reader/);
 
-  // Paging from row 1 with a previous page still turns the page.
+  // Paging headlines under the News tab: PageDown / PageUp turn pages (Left/Right on the tab switch tabs).
   const pageDocs = readerFixture();
   const now = Date.now();
   const pageCalls = withNews(pageDocs);
@@ -10070,16 +10120,13 @@ test('list cursor: a heading row is never selected; swipe up from the first sele
     return { ok: true, feed: { id: feed, name: 'Wire' }, items, hasMore: page === 0, total: size + 1, refreshedAt: now };
   };
   const paging = await newsHarness(pageDocs);
-  const shownCursor = h => container(h, 'menu-cursor').content.split('\n').findIndex(row => row.startsWith('>'));
   await paging.pickRow(1);
-  assert.equal(shownCursor(paging), 1);
-  const last = readerRows(paging).length;
-  while (shownCursor(paging) < last) await paging.scroll('down');
-  await paging.scroll('down');
-  assert.deepEqual(pageCalls.list.at(-1).slice(0, 2), [NEWS_FEED, 1], 'next page');
-  assert.equal(shownCursor(paging), 1);
-  await paging.scroll('up');
-  assert.deepEqual(pageCalls.list.at(-1).slice(0, 2), [NEWS_FEED, 0], 'previous page from row 1');
+  assert.equal(cursorRow(paging), 1);
+  await paging.key('PageDown');
+  assert.deepEqual(pageCalls.list.at(-1).slice(0, 2), [NEWS_FEED, 1], 'PageDown next page');
+  assert.equal(readerRows(paging)[1], 'Page1 story');
+  await paging.key('PageUp');
+  assert.deepEqual(pageCalls.list.at(-1).slice(0, 2), [NEWS_FEED, 0], 'PageUp previous page');
   assert.match(container(paging, 'menu-count').content.trim(), /^1-/);
 
   // A text picker with lead headings: swipe up from the first choice stays on it.
@@ -10095,7 +10142,7 @@ test('list cursor: a heading row is never selected; swipe up from the first sele
   await pdf.scroll('up');
   assert.ok(choiceRows(pdf)[2].startsWith('>'), 'PDF picker: a second swipe up still stays');
 
-  // Pixel-font News feeds: the head is drawn in the tile, and the cursor stays on the first feed.
+  // Pixel-font News feeds under the tab: the cursor stays on the tab.
   const pixelDocs = readerFixture();
   withNews(pixelDocs, { feeds: [{ id: NEWS_FEED, name: 'Wire' }, { id: NEWS_FEED_2, name: 'Harbour Post' }] });
   const pixel = await moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: pixelDocs.engines, readerNews: 1 },
@@ -10103,10 +10150,10 @@ test('list cursor: a heading row is never selected; swipe up from the first sele
   await pixel.pickRow(1);
   assert.deepEqual(cursorRows(listScreen(pixel), 'terminus'), [1]);
   await pixel.scroll('up');
-  assert.deepEqual(cursorRows(listScreen(pixel), 'terminus'), [1], 'pixel News feeds: swipe up from row 1 stays');
+  assert.deepEqual(cursorRows(listScreen(pixel), 'terminus'), [0], 'pixel News feeds: swipe up reaches the module button');
 });
 
-test('News: the list of feeds pages like the headline list (10 and 30 feeds, native and pixel fonts): no overflow, the cursor returns to the same feed', async () => {
+test('News: the list of feeds pages under the News tab (10 and 30 feeds, native and pixel fonts): no overflow, the cursor returns to the same feed', async () => {
   for (const [count, font] of [[10, 'native'], [30, 'native'], [10, 'terminus'], [30, 'terminus']]) {
     const native = font === 'native';
     const feeds = Array.from({ length: count }, (_, n) => ({ id: (n + 1).toString(16).padStart(16, '0'), name: `Feed number ${n + 1}` }));
@@ -10115,29 +10162,39 @@ test('News: the list of feeds pages like the headline list (10 and 30 feeds, nat
     const h = await moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: count },
       storage: { module: 'reader', ...(!native && { 'list-text': font }) }, reader: docs.reader });
     await h.pickRow(1);
-    // Rows a page: the headline list's (row 0 and the rows under it fill the screen; none is added for the feeds).
-    const size = native ? 9 : fineExports.fineListLayout(font).rows - 1;
+    // Rows a page under the tab: native eight, pixel list rows minus row 0 and the tab.
+    const size = native ? 8 : fineExports.fineListLayout(font).rows - 2;
     if (native) {
-      assert.match(container(h, 'head').content, /^\[News feeds\]/, `${font} ${count}`);
-      assert.equal(readerRows(h).length, Math.min(count, size), `${count} feeds: one page of rows, no scroll bar`);
+      assert.match(container(h, 'head').content, /^\[Reader\]/, `${font} ${count}`);
+      assert.equal(readerRows(h).length, 1 + Math.min(count, size), `${count} feeds: tab + one page, no scroll bar`);
       assert.equal(container(h, 'menu-count').content.trim(), `1-${Math.min(count, size)} of ${count}`);
-      assert.equal(cursorRow(h), 1, 'row 0 is never the cursor');
+      assert.equal(cursorRow(h), 1, 'the tab stays selected after a cycle');
+      assert.equal(readerRows(h)[1], 'Feed number 1');
     }
-    // Swipes down: size - 1 moves to the last row, one more turns the page (when there is one).
+    // From the tab, size downs reach the last feed; one more turns the page (when there is one).
     for (let i = 0; i < size; i++) await h.scroll('down');
-    if (native) assert.equal(container(h, 'menu-count').content.trim(), `${size + 1}-${Math.min(count, 2 * size)} of ${count}`, 'the second page');
-    if (native) assert.equal(readerRows(h)[0], `Feed number ${size + 1}`);
-    await h.tap();
-    assert.equal(calls.list.at(-1)[0], feeds[Math.min(size, count - 1)].id, `${font} ${count}: the first feed of page two`);
-    if (count <= size) continue;
-    await h.back();
-    if (native) assert.equal(readerRows(h)[0], `Feed number ${size + 1}`, 'back on page two');
-    // (cursorRow reads the last cursor write, stale after a page rebuild: a click shows where the cursor is.)
-    await h.tap();
-    assert.equal(calls.list.at(-1)[0], feeds[size].id, 'the cursor is on the feed it came from');
-    await h.back();
-    await h.scroll('up');
-    if (native) assert.equal(container(h, 'menu-count').content.trim(), `1-${size} of ${count}`, 'a swipe up goes back to page one');
+    if (count > size) {
+      await h.scroll('down');
+      if (native) assert.equal(container(h, 'menu-count').content.trim(), `${size + 1}-${Math.min(count, 2 * size)} of ${count}`, 'the second page');
+      if (native) assert.equal(readerRows(h)[1], `Feed number ${size + 1}`);
+      await h.pickRow(2);
+      assert.equal(calls.list.at(-1)[0], feeds[size].id, `${font} ${count}: the first feed of page two`);
+      await h.back();
+      if (native) assert.equal(readerRows(h)[1], `Feed number ${size + 1}`, 'back on page two');
+      await h.pickRow(2);
+      assert.equal(calls.list.at(-1)[0], feeds[size].id, 'the cursor is on the feed it came from');
+      await h.back();
+      if (native) {
+        assert.match(container(h, 'head').content, /^\[Reader\]/);
+        assert.equal(readerRows(h)[1], `Feed number ${size + 1}`, 'still on page two after back');
+        // From the first feed, keep swiping up through the tab onto page one.
+        for (let i = 0; i < size + 2; i++) await h.scroll('up');
+        assert.equal(container(h, 'menu-count').content.trim(), `1-${size} of ${count}`, 'swipes up reach page one');
+      }
+    } else {
+      await h.pickRow(2);
+      assert.equal(calls.list.at(-1)[0], feeds[0].id, `${font} ${count}: opens the first feed`);
+    }
   }
 });
 
@@ -10165,8 +10222,9 @@ test('offline: the Reader opens on the phone\'s copy (no offline page), marks it
   const h = await moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'), storage: { code: 'eho1.fixture.code', module: 'reader', ...seed },
     capabilities: { modules: ['coding', 'reader'] }, reader: awayReader(calls) });
   assert.ok(!/Cannot reach your PC/.test(JSON.stringify(h.pages.at(-1))), 'not the offline page');
-  assert.deepEqual(readerRows(h), ['News', 'Offline book', 'Saved article']);
-  assert.deepEqual(rightColumn(h), ['', '[PDF|On phone]', '[Web|On phone]']);
+  assert.match(readerRows(h)[0], /^\[Saved \{2\}\]  News \{1\}$/);
+  assert.deepEqual(readerRows(h).slice(1), ['Offline book', 'Saved article']);
+  assert.deepEqual(rightColumn(h).slice(1), ['[PDF|On phone]', '[Web|On phone]']);
   assert.ok(h.phoneCalls.some(call => call[0] === 'connection' && call[1] === 'offline'));
   // A document opens from the phone.
   await h.pickRow(2);
@@ -10183,12 +10241,14 @@ test('offline: the Reader opens on the phone\'s copy (no offline page), marks it
   assert.equal(queue.positions?.b1?.position, 0, 'the place is queued for the bridge');
   // Back to the list; Delete from the long-press menu says it needs the PC.
   await h.back();
-  assert.deepEqual(readerRows(h), ['News', 'Offline book', 'Saved article']);
-  // News: the saved feed (one feed: its saved articles), no call to the news routes.
+  assert.match(readerRows(h)[0], /^\[Saved/);
+  assert.deepEqual(readerRows(h).slice(1), ['Offline book', 'Saved article']);
+  // News tab: the saved feed (one feed: its saved articles), no call to the news routes.
   await h.pickRow(1);
-  assert.deepEqual(readerRows(h), ['Saved headline']);
+  assert.match(readerRows(h)[0], /\[News/);
+  assert.deepEqual(readerRows(h).slice(1), ['Saved headline']);
   assert.ok(!calls.includes('news') && !calls.includes('newsList'));
-  await h.pickRow(1);
+  await h.pickRow(2);
   assert.ok(readerOpen(h), 'the saved article is open');
 });
 

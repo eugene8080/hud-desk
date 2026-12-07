@@ -328,6 +328,7 @@ test('the switch is shared by the real and the demo namespace, like Appearance',
   assert.ok(demoMode.SHARED_PREF_KEYS.includes(theme.THEME_KEY));
   assert.ok(!demoMode.SHARED_PREF_KEYS.includes('phone-keys-seen'));
   assert.ok(demoMode.SHARED_PREF_KEYS.includes('phone-key-warn'));
+  assert.ok(demoMode.SHARED_PREF_KEYS.includes('reader-tab'));
   const raw = new Map();
   const store = { get: async key => raw.get(key) ?? '', set: async (key, value) => { raw.set(key, value); } };
   await demoMode.preferenceStore(store, true).set(awakeModule.KEY_AWAKE_KEY, 'off');
