@@ -419,9 +419,10 @@ export class Chat {
     const networks = this.selected?.size ? await this.networks().catch(() => null) : null;
     const picks = this.selected && networks?.length !== 0 ? [...this.selected].sort() : [];
     const result: ChatPage = this.selected?.size === 0 ? { items: [], hasMore: false, unread: 0, total: 0, totalExact: true, size } : await api.chat.list(picks, page, size, this.sort());
-    const extra = Math.max(0, picks.length - 1);
-    const summary = picks.length ? `${line(picks[0])}${extra ? ` +${extra}` : ''}` : t(this.selected?.size === 0 ? 'mailNoLabels' : 'chatAllNetworks');
-    return { ...withSelfTitles(result), filterColumn: mailFilterColumn(summary, extra) };
+    const filterColumn = picks.length
+      ? mailFilterColumn(picks.map(line))
+      : `[${t(this.selected?.size === 0 ? 'mailNoLabels' : 'chatAllNetworks')}]`;
+    return { ...withSelfTitles(result), filterColumn };
   }
 
   // Content search (2026-12-02; bridge/search.mjs): the chats whose messages match, in the networks this

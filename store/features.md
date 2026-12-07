@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-07. Current beta: **1.0.215**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
+Updated: 2026-12-07. Current beta: **1.0.216**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
 
 Open this file when you update a release in Even Hub:
 
@@ -708,5 +708,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.215: News shows what each paper costs you. The feed list says Subscribed, Free, Free stories, or for papers with a monthly allowance how many you have used, such as 2/5 (from the site's own counter when a page shows it, or the total you enter on the phone). A metered paper's headline list shows the budget at the top. Front pages (CNN, WSJ) now show real headlines, without photo credits or market tickers.
+1.0.216: Read without your PC. The phone now keeps a copy of the News articles that are ready, the documents you open (30 days) and any you mark Keep on phone, so the Reader works on a plane or the subway: the list shows what is on the phone and your place is sent to the PC later. Settings > Reader > Offline reading shows the space used. Email and Messaging filter rows now list every name that fits, such as Primary, Newsletters.
 <!-- whatsnew:end -->

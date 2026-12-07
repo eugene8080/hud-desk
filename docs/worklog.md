@@ -16,6 +16,25 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC beta 1.0.216: workers reader-offline (Claude, 13f1e27; merge commit 9a06c51) and filter-label (Cursor, 7b16314)
+merged. Coordinator read reader-offline: app/src/offline-store.ts (IndexedDB, else chunked SDK storage), offline-sync.ts
+(reads only, a few documents at a time, stops quietly when unreachable; queued places/bookmarks sent first),
+phone-offline.ts (Settings > Reader > Offline reading). Merge conflicts with news-allowance resolved by hand: i18n keys from
+both sides, main.ts imports, and the offline feed list's row: feedColumns now takes an access type the phone copy does not
+have, so offline rows show '[n]' saved headlines. The tab row 'Saved News PC' and the unread counts in it were NOT built by
+reader-offline; next worker. filter-label: mail.ts / chat.ts pack names with ', ' into the right column, '+N' for the rest.
+App only: bridge/ unchanged, BRIDGE_VERSION stays 1.0.215, no restart. Checks on merged main: tsc clean; npm test 1329
+tests, 1327 pass, 0 fail, 2 skipped; beta:update RC 0, channel beta = 1.0.216; app build RC 0. NOT done: his airplane-mode
+test; his G2 check of the filter row.
+
+2026-12-07 UTC worker filter-label (Cursor, branch eugene8080/filter-label; not released): Email and Messaging filter
+rows list every selected name that fits the right column ('Primary, Newsletters'), not only the first plus '+N'.
+mailFilterColumn packs names joined by ', ' against glassWidth/RIGHT_ROOM (native) or a caller-supplied measure
+(fineMeasure + RIGHT_LABEL_ROOM for a pixel font); one name that does not fit alone is still shortened with '…'.
+Phone Labels/Networks cards stay checkboxes; the glasses-list mirror shows the same packed right label (CSS may wrap).
+Tests: two names that fit, many with '+N', a long single name, Terminus, Messaging networks. Checks: tsc, npm test,
+app build. NOT done: version bump, beta, push (coordinator); Eugene's G2 look at Primary + Newsletters on the filter row.
+
 2026-12-07 UTC worker reader-offline (Claude, branch eugene8080/reader-offline; not released): Reader documents and News read on the glasses with no PC.
 Eugene: "for my reading module in particular I want to be able to access these to read say while I'm on a plane or a subway where I have
 no internet access and no connection to my desktop ... basically they need to be saved to the phone". Done: (1) app/src/offline-store.ts:

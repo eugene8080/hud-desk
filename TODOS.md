@@ -1,7 +1,7 @@
 # Orca Glass TODOs
 Updated: 2026-12-06
 
-Current beta: **1.0.215**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
+Current beta: **1.0.216**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
 Approved (on no channel), 1.0.199 In Review; which one goes public waits on Eugene.
 Betas upload automatically after the tests and the build (release policy in CLAUDE.md, since 2026-11-10).
 Closed and superseded items, with the reason each closed: [history](docs/todo-history.md).
@@ -169,7 +169,10 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   offline Reader list and News, positions synced later, Settings > Reader > Offline reading. Unknown until his
   phone test: the plugin opening with no internet, IndexedDB persistence and quota in the Even app.
   Added to the same worker (it owns readerHome): Eugene, same day, the Reader list's row 1 as a tab row '[Saved]  News
-  PC' (click cycles, the rows below switch), replacing the lead rows 'Browse PC folders' and 'News'.
+  PC' (click cycles, the rows below switch), replacing the lead rows 'Browse PC folders' and 'News'; and the unread
+  {n} moved from row 0 into the tabs. reader-offline merged as beta 1.0.216 WITHOUT the tab row (the worker: it rewrites
+  lead rows that many tests and the News code depend on); the tab row goes to its own worker on main. His test of
+  offline reading (airplane mode) is in the worklog entry of reader-offline.
 
 - [ ] **Glasses cursor lands on a list's heading (Eugene, 2026-12-07, beta 1.0.212: "the top row shows news feeds
   and you can move the cursor to it but you can't click on it").** Cause: main.ts cursor step skips headings, then
