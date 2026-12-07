@@ -1,7 +1,7 @@
 # Orca Glass TODOs
 Updated: 2026-12-06
 
-Current beta: **1.0.222**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
+Current beta: **1.0.223**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
 Approved (on no channel), 1.0.199 In Review; which one goes public waits on Eugene.
 Betas upload automatically after the tests and the build (release policy in CLAUDE.md, since 2026-11-10).
 Closed and superseded items, with the reason each closed: [history](docs/todo-history.md).
@@ -181,8 +181,8 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 - [ ] **Fonts in the News lists (Eugene, 2026-12-07: "each of the newspaper submenus to have options to use our
   fonts").** The News feed list and headline lists (pickHead lists) lack the module lists' long-press rows 'Using
-  font' and 'Extra dimming' (main.ts showModuleList adds them). Worker news-fonts (Claude, started 2026-12-07); also
-  the library browser lists.
+  font' and 'Extra dimming' (main.ts showModuleList adds them). Worker news-fonts (Claude, merged, beta 1.0.223);
+  also the library browser lists. His G2 check open.
 - [ ] **AI Chat list fails with Antigravity chats (2026-12-07).** 'AI chat failed' on the glasses = aiHome's catch
   (tr('aiUnavailable')); the bridge got no POST .../messages for those chats. Worker ai-list-fail (Cursor, merged,
   beta 1.0.222): the page now shows 'AI chat failed: <reason>' and keeps New chat; a per-row fallback. Its cause

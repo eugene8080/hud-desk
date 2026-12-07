@@ -88,6 +88,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-07 UTC from the newest worklog entries:
+- 2026-12-07 UTC worker news-fonts (Claude, merged, beta 1.0.223; app only): 'Using font' and 'Extra dimming' in the
+  long-press menu of the News headline/feed lists (online, offline) and the library lists, returning to the same row;
+  the offline Saved tab and its count exclude News articles (Eugene: Saved is for shared/added articles).
 - 2026-12-07 UTC worker ai-list-fail (Cursor, merged, beta 1.0.222; app only): glasses 'AI chat failed' after Antigravity +
  effort — `Object.hasOwn` in aiEffortName/aiEfforts on older WebViews; hasOwnProperty.call, safer aiHome catch with
  reason + New chat, per-row fallback; tests offline. NOT done: beta/push; his G2 check.
@@ -318,7 +321,7 @@ Updated 2026-12-07 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
-  1.0.222. When Even Hub
+  1.0.223. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
