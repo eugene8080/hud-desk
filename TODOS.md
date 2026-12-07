@@ -179,6 +179,13 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   Worker news-markers (Claude, merged, beta 1.0.221): '/' fetched unopened, '-' opened, moving dots while fetching,
   'o' not fetched (ASCII, every font), offline list too. His G2 check open.
 
+- [ ] **Fonts in the News lists (Eugene, 2026-12-07: "each of the newspaper submenus to have options to use our
+  fonts").** The News feed list and headline lists (pickHead lists) lack the module lists' long-press rows 'Using
+  font' and 'Extra dimming' (main.ts showModuleList adds them). Worker news-fonts (Claude, started 2026-12-07); also
+  the library browser lists.
+- [ ] **AI Chat list fails with Antigravity chats (2026-12-07).** 'AI chat failed' on the glasses = aiHome's catch
+  (tr('aiUnavailable')); the bridge got no POST .../messages for those chats. Worker ai-list-fail (Cursor) running.
+
 - [ ] **Glasses cursor lands on a list's heading (Eugene, 2026-12-07, beta 1.0.212: "the top row shows news feeds
   and you can move the cursor to it but you can't click on it").** Cause: main.ts cursor step skips headings, then
   clamps to row 0 when no previous page exists. Same in every pickHead list (News feeds, headlines, library browser,
