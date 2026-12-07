@@ -73,6 +73,18 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   cover the ring, 7 add Left/Right; a dial (turn = Up/Down, press = Enter) + 3 keys or a 5-way D-pad + Esc +
   Hold fit best. Limit: keys reach HUD Desk only while the Even app is in front and the phone is awake.
 
+- [ ] **News of his subscriptions, full text (idea, Eugene 2026-12-07).** "even Labs provides a default
+  newsreader widget. but it mainly provides short previews"; he wants full-length articles from his subscriptions,
+  preloaded, in a scrollable and selectable list. Facts (Even's widgets skill, even-realities/everything-evenhub,
+  read 2026-12-07): a third-party Widget is text and images only, at most 8 text containers of 512 bytes each,
+  refreshed every 60 s or more, Card 352x288 / Expanded 576x288, no custom tap actions (a tap only expands the
+  Card). It cannot scroll, select or open the Plugin, so a Widget cannot show full articles. Proposal given, NOT
+  built: a News list in the Reader. The bridge reads the RSS/Atom feeds he names, the glasses list the headlines
+  (Reader list: scroll, select, open), the full text comes through the existing link path (bridge fetch, paywall
+  check, the PC's Chrome for listed sites; Bloomberg ready 1.4-3.4 s after an Android share), with a slow
+  background preload of the newest N per feed. Waits on Eugene: go or no, which papers and sections, how many to
+  preload. Screenshots of Even's News widget only if the list should copy its look.
+
 - [ ] **Node 24.15.0 crashes on Windows: update Node on both PCs (2026-12-05).** Cause of the file-level 'test
   failed' with no subtest named (tests/local-agents.test.mjs 2026-11-27, tests/chat-share.test.mjs 2026-12-05, and
   in worker flaky-tests-2's runs reader-chrome-retry, reader-archive, hermes, list-pdf, reader-routes): the test
