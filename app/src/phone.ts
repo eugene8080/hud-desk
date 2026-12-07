@@ -1909,10 +1909,11 @@ export function createPhone(deps: PhoneDeps) {
     const range = byId('docs-range');
     const TAB_KEY: Record<ReaderTab, Key> = { saved: 'readerTabSaved', news: 'readerTabNews', pc: 'readerTabPc' };
     byId('docs-title').textContent = mirror
-      ? `${tr(TAB_KEY[mirror.tab])}${mirror.place ? ` · ${mirror.place}` : ''}${mirror.phoneOnly ? ' |P' : ''}`
+      ? `${tr(TAB_KEY[mirror.tab])}${mirror.place ? ` · ${mirror.place}` : ''}`
       : tr('readerListTitle');
-    range.textContent = mirror?.count ?? '';
-    range.hidden = !mirror?.count;
+    // The page range, then the glasses' Location setting ('Location: Phone' while 'Only on phone' is on; unfiltered shows nothing extra).
+    range.textContent = mirror ? [mirror.count, mirror.phoneOnly ? tr('readerLocationPhone') : ''].filter(Boolean).join(' · ') : '';
+    range.hidden = !range.textContent;
     const offered = mirror && mirror.tabs.length > 1 ? mirror.tabs : [];
     tabs.hidden = !offered.length;
     tabs.replaceChildren(...offered.map(entry => {

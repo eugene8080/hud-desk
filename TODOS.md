@@ -1,7 +1,7 @@
 # Orca Glass TODOs
 Updated: 2026-12-06
 
-Current beta: **1.0.225**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
+Current beta: **1.0.227**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
 Approved (on no channel), 1.0.199 In Review; which one goes public waits on Eugene.
 Betas upload automatically after the tests and the build (release policy in CLAUDE.md, since 2026-11-10).
 Closed and superseded items, with the reason each closed: [history](docs/todo-history.md).
@@ -194,10 +194,21 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   instead of 'Needs setup'.
 
 - [ ] **'Only on phone' in each paper's list (Eugene, 2026-12-07: "add the only on phone option to the context menu even
-  when I go into each newspaper page for example the Bloomberg page").** Worker phone-filter-feeds (Claude, started).
+  when I go into each newspaper page for example the Bloomberg page").** Worker phone-filter-feeds (Claude, merged,
+  beta 1.0.227; shared with the Feed tab's switch). His G2 check open.
+  Eugene, same day: the row should read 'Location: Phone' / 'Location: All' (current value, click switches): sent to
+  worker phone-mirror-reader as an addendum.
   Sportsnet: the Canucks team overview, /news/ and /nhl/teams/vancouver-canucks/ pages give 0 story links through the
   Work Chrome even with extension 1.0.11 (links=391 scrolled=yes articles=0): the list loads only in a visible tab
   (a background tab is not drawn). Those feeds were removed; Iain MacIntyre's insider page (works) stays.
+
+- [ ] **Phone Reader card follows the glasses (Eugene, 2026-12-07: "I want the document section of the reader module in
+  the even app to reflect the articles that I have up on my G2 screen").** Worker phone-mirror-reader (Claude,
+  started): the Documents card shows the glasses' tab and place (Clipped / Feed · paper / PC Library · folder), its
+  rows, taps open on the glasses, a tab switch on the phone moves the glasses.
+- [ ] **Archive copies of paywall pages counted as articles (2026-12-07).** FT 'The bond yield that rules the world'
+  listed ready: engine=archive, 164 words with 'Subscribe to unlock this article' (3 of 5 FT ready items). Worker
+  archive-teaser (Cursor, merged, beta 1.0.226): archive copies pass the teaser check; saved ones demoted.
 
 - [ ] **Glasses cursor lands on a list's heading (Eugene, 2026-12-07, beta 1.0.212: "the top row shows news feeds
   and you can move the cursor to it but you can't click on it").** Cause: main.ts cursor step skips headings, then

@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-07. Current beta: **1.0.225**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
+Updated: 2026-12-07. Current beta: **1.0.227**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
 
 Open this file when you update a release in Even Hub:
 
@@ -708,5 +708,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.225: The Reader tabs are now Clipped (what you send or add), Feed (your news) and PC Library. Rows with a copy on the phone show |P, such as [Web|20:04|P], and the long-press option Only on phone shows just those in the current tab, so before a flight you can see what you can read offline.
+1.0.227: Only on phone is now also in the long-press menu inside each paper, such as Bloomberg: it shows just the stories saved on the phone, and the paper's title row shows |P. It is the same switch as on the Feed tab, so turning it on or off in one place does it everywhere in Feed.
 <!-- whatsnew:end -->

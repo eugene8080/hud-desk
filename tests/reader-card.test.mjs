@@ -1829,11 +1829,13 @@ test('mirror: the tab control has the glasses tabs and counts; a tap moves the g
   assert.equal(tabs.hidden, true);
 });
 
-test('mirror: Only on phone shows |P in the title; an empty list says so', async () => {
+test('mirror: Only on phone shows Location: Phone under the title; an empty list says so', async () => {
   const c = card();
   await settle();
   c.phone.setReaderMirror(mirror({ tab: 'news', phoneOnly: true, rows: [] }));
-  assert.equal(c.document.getElementById('docs-title').textContent, 'Feed |P');
+  assert.equal(c.document.getElementById('docs-title').textContent, 'Feed');
+  assert.equal(c.document.getElementById('docs-range').textContent, 'Location: Phone');
+  assert.equal(c.document.getElementById('docs-range').hidden, false);
   assert.equal(c.document.querySelector('#docs-list .muted').textContent, 'No documents yet');
 });
 

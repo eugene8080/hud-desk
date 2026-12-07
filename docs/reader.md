@@ -180,7 +180,7 @@ file or a Recently opened row. `P` is plain ASCII, so every font draws it. The l
 store is on the phone. Offline every listed row is on the phone, so no mark is drawn and the offline rows keep
 `[PDF|On phone]`.
 
-**Only on phone** (long-press menu row, online, when the tab row shows; `Show all` switches it off). The filter is per
+**Only on phone** (long-press menu row, online, when the tab row shows; since 2026-12-07 the row is a value row that shows the current setting, `Location: All` or `Location: Phone`, and a click switches it; nine languages). The filter is per
 tab, kept on the phone as `reader-tab-phone` (a JSON list of tab ids, for example `["saved","news"]`) until switched
 off, and shown on the tab as `|P` (`[Clipped {2}|P]`). A filtered tab is drawn from the phone's copy (the same view as
 offline, with the mark and the online menu): paging, the range count and the tab's unread count follow the filter.
@@ -193,7 +193,7 @@ With only Clipped (no tab row) the filter is not offered, because nothing would 
 Eugene: "I want the document section of the reader module in the even app to reflect the articles that I have up on my G2
 screen." The phone's Reader page Documents card shows the list the glasses' Reader shows, not a list of its own.
 - **Title**: the tab and the place: `Clipped`, `Feed`, `Feed · Bloomberg`, `PC Library`, `PC Library · <folder>`,
-  `Recently opened`; ` |P` after it while 'Only on phone' is on for that tab.
+  `Recently opened`. While 'Only on phone' is on for the tab, the line under the title adds `Location: Phone` after the page range (the segment keeps the glasses' `|P`).
 - **Rows**: the glasses' rows in the glasses' order: the marker (`/` never opened, `-` opened, `o` not fetched) and the
   right column (`[Web|20:04|P]`). A row that has a document behind it (Clipped, the offline copies) keeps the card's own
   look and actions (share, swipe to delete, Keep on phone, conversions). Feeds, a paper's headlines, library folders and
@@ -209,6 +209,15 @@ screen." The phone's Reader page Documents card shows the list the glasses' Read
 - **Glasses elsewhere**: the card keeps the last Reader state. Before the glasses drew a Reader list (a fresh start) it
   shows the Clipped list it read itself, as before.
 - **Offline** (no PC): the glasses list the phone copies, and so does the card.
+
+**Only on phone in a paper's headline list** (2026-12-07, worker phone-filter-feeds). Each paper's online headline list has
+the same long-press row (`Location: All` / `Location: Phone`, menu id 1133). There is ONE setting, the Feed tab's (`news` in
+`reader-tab-phone`): switching it on in any paper switches it on for the Feed tab and every paper, and switching it off
+anywhere switches it off everywhere, so no per-paper switch can hide headlines. On, the list shows only the headlines
+whose article has a phone copy, newest first, paged and counted on the phone; rows end `|P]`, row 0 reads `[Paper|P]`, a
+click opens the copy and a double-click returns to the list. A metered paper's budget text ('2 of 5 used') is not shown
+while filtered (it comes from the bridge's list). Offline nothing changes: everything listed is on the phone, no row, no
+mark. The paper list of feeds (before a paper is opened) has no filter row.
 
 ## News feeds (2026-12-07)
 
@@ -509,14 +518,20 @@ tried. (`teaserOf` and `pageAccess` in `bridge/reader-markdown.mjs`; `fetchLink`
   call: a page that declares itself not free, sends its whole text and gives no word count or selector is
   kept with its whole text but marked *Paywall* (unless the archive has a longer copy).
 - **Archive first, then partial** (`fetchLink`): for a teaser (and for a fetch that failed), the closest Wayback
-  snapshot is read. It replaces the page (engine `archive`, ready) when it is not itself a teaser by rule 1, 2 or
-  `part missing` (a capture of the paywalled page; a bare `not free` says nothing about a copy, which carries the
-  site's own markup) and, after a teaser, holds at least **1.2 times** its text (`ARCHIVE_GAIN`: a capture of the
-  same teaser with one more box is not 'longer'). Otherwise the document keeps the longest start there is (the
-  site's teaser, or an archive copy of at least 500 characters that is itself a teaser), is `failed` with
+  snapshot is read. It replaces the page (engine `archive`, ready) when it is not itself a teaser (`archiveTeaserWhy`
+  in `bridge/reader-markdown.mjs`, 2026-12-07): short text, a declared word-count shortfall, a missing paywalled part,
+  or **paywall wording** in the capture (the same per-sentence PAYWALL_PROMPT as above, including 'subscribe to unlock'
+  / 'unlock this article' / 'subscribe to read' — FT's Wayback copy of a gated story held only the paywall page with
+  that wording and was wrongly saved as ready before). A bare schema.org `not free` alone still says nothing about a
+  copy (it carries the site's markup; a soft-paywall full capture stays full). After a site teaser, the copy must also
+  hold at least **1.2 times** its text (`ARCHIVE_GAIN`: a capture of the same teaser with one more box is not
+  'longer'). The log is `archive=full` or `archive=teaser`. Otherwise the document keeps the longest start there is
+  (the site's teaser, or an archive copy of at least 500 characters that is itself a teaser), is `failed` with
   *paywalled, no archive copy*, and is marked `partial` (its engine says who read the start: `readability` or
-  `archive`). Save to Wayback uses the same test for its capture: a capture of the teaser counts as *Wayback saved a
-  page with no article text*, and the document keeps the start it has.
+  `archive`). A ready archive document whose saved text fails that check is re-marked partial at the next bridge start
+  or feed refresh (`recheckPartials`, no page load; log `archive=teaser (... saved text re-checked)`). Save to Wayback
+  uses the same test for its capture: a capture of the teaser counts as *Wayback saved a page with no article text*,
+  and the document keeps the start it has.
 - **What the reader sees.** The list item has `partial: true` (also for a teaser kept before 2026-12-04: a failed
   link with text and that reason). The glasses' list shows `[Web|Paywall]` where a failed document shows
   `[Web|Failed]`; opening it shows the start, with *Only the start (paywall)* in the status row; the phone card

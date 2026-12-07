@@ -150,6 +150,10 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/reader-ne
 const readerTabsExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/reader-tabs.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
   { exports: readerTabsExports, require: name => ({ './i18n': i18nExports, './fine-text': fineExports, './session-list': listExports })[name], document: { createElement: () => ({ getContext: () => ({ font: '', measureText: t => ({ width: t.length * 10 }) }) }) } });
+// The phone card's mirror of the Reader list (phone-mirror-reader, 2026-12-07).
+const readerMirrorExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/reader-mirror.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
+  { exports: readerMirrorExports, require: () => ({}) });
 // Intl with `zone` as its default time zone: the phone's clock in a test, whatever this PC's zone is.
 // `zone` is a name, or a function read each time a formatter is made (a phone that changes zone).
 const phoneIntl = zone => Object.create(Intl, { DateTimeFormat: { value: function DateTimeFormat(locale, options = {}) {
@@ -283,6 +287,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './reader-browse': readerBrowseExports,
     './reader-news': readerNewsExports,
     './reader-tabs': readerTabsExports,
+    './reader-mirror': readerMirrorExports,
     './offline-store': offlineStoreExports,
     './offline-sync': offlineSyncExports,
     './slash': slashExports,
@@ -312,6 +317,8 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
       renderLists: () => phoneCalls.push(['renderLists']), refreshAiChats: () => phoneCalls.push(['refreshAiChats']),
       showModulePage: () => { const moved = phoneState.page !== 'home'; phoneState.page = 'home'; if (moved) phoneCalls.push(['showModulePage']); return moved; },
       showSettings: () => { const moved = phoneState.page !== 'settings'; phoneState.page = 'settings'; if (moved) phoneCalls.push(['showSettings']); },
+      // phone-mirror-reader: what the glasses' Reader list publishes to the Documents card.
+      setReaderMirror: mirror => { phoneState.mirror = mirror; },
       page: () => phoneState.page, commitSwipeDelete() {}, swipeDeleteHides: (list, id) => pendingDeletes.has(list + ':' + id) }; } },
   };
   const source = ts.transpileModule(readFileSync(new URL('../app/src/main.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
@@ -10187,8 +10194,9 @@ test('Reader tabs 2: the tab names in nine languages; the widest row fits Native
     assert.equal(readerTabsExports.buildReaderTabRow(['saved', 'news', 'pc'], 'news', { saved: 2, news: 5 }, 'native', { news: true }), 'Clipped {2}  [Feed {5}|P]  PC Library');
     for (const lang of Object.keys(TAB_NAMES)) {
       i18nExports.setLang(lang);
-      assert.ok(i18nExports.t('readerOnlyPhone') && i18nExports.t('readerShowAll'), `${lang}: filter labels`);
-      if (lang !== 'en') assert.notEqual(i18nExports.t('readerOnlyPhone'), 'Only on phone', lang);
+      assert.ok(i18nExports.t('readerLocationAll') && i18nExports.t('readerLocationPhone'), `${lang}: filter labels`);
+      assert.notEqual(i18nExports.t('readerLocationAll'), i18nExports.t('readerLocationPhone'), lang);
+      if (lang !== 'en') assert.notEqual(i18nExports.t('readerLocationAll'), 'Location: All', lang);
     }
   } finally { i18nExports.setLang('en'); }
 });
@@ -10234,14 +10242,14 @@ test('Reader tabs 2: online, rows with a phone copy end with |P in all three pla
   await h.pickRow(1); // back to Clipped
   assert.match(readerRows(h)[0], /^\[Clipped/);
   // The long-press row filters Clipped to the phone's copies: ten non-news copies, eight a page.
-  assert.ok(Array.from(h.pages.at(-1).menuObject.menuItems, item => item.itemName).includes('Only on phone'));
+  assert.ok(Array.from(h.pages.at(-1).menuObject.menuItems, item => item.itemName).includes('Location: All'));
   await h.menu(1133);
   assert.match(readerRows(h)[0], /^\[Clipped \{10\}\|P\]  Feed/, readerRows(h)[0]);
   assert.equal(container(h, 'menu-count').content.trim(), '1-8 of 10');
   assert.equal(readerRows(h).length, 9);
   assert.ok(rightColumn(h).slice(1).every(right => /\|P\]$/.test(right)), 'every filtered row has the mark');
   assert.deepEqual(JSON.parse(h.storage.get('reader-tab-phone')), ['saved']);
-  assert.ok(Array.from(h.pages.at(-1).menuObject.menuItems, item => item.itemName).includes('Show all'));
+  assert.ok(Array.from(h.pages.at(-1).menuObject.menuItems, item => item.itemName).includes('Location: Phone'));
   for (let i = 0; i < 9; i++) await h.scroll('down'); // from the tab row through eight copies onto page two
   assert.equal(container(h, 'menu-count').content.trim(), '9-10 of 10', 'paging follows the filter');
   assert.equal(readerRows(h).length, 3, 'tab row plus two copies');
@@ -10273,13 +10281,100 @@ test('Reader tabs 2: the filter is restored from the phone; offline shows no mar
   const away = await moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'), capabilities: { modules: ['coding', 'reader'] },
     storage: { code: 'eho1.fixture.code', module: 'reader', 'reader-tab-phone': '["saved"]', ...seed }, reader: awayReader(calls) });
   assert.deepEqual(rightColumn(away).sort(), ['[PDF|On phone]', '[Web|On phone]'], 'offline rows are unchanged');
-  assert.ok(!Array.from(away.pages.at(-1).menuObject?.menuItems ?? [], item => item.itemName).includes('Only on phone'));
+  assert.ok(!Array.from(away.pages.at(-1).menuObject?.menuItems ?? [], item => item.itemName).includes('Location: All'));
   const docs = readerFixture();
   withNews(docs);
   const online = await moduleHarness({ paired: true, capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: 1 },
     storage: { code: 'eho1.fixture.code', module: 'reader', 'reader-tab-phone': '["saved"]', ...seed }, reader: docs.reader });
   assert.match(readerRows(online)[0], /^\[Clipped \{2\}\|P\]/, readerRows(online)[0]);
   assert.deepEqual(readerRows(online).slice(1).sort(), ['Offline article', 'Offline book']);
+});
+
+// ---- Only on phone in a paper's headline list (2026-12-07, worker phone-filter-feeds) ----
+test('Paper filter: markHead puts |P inside the head brackets, fits Native and every pixel font in nine languages', () => {
+  assert.equal(readerTabsExports.markHead('[Wire]', true), '[Wire|P]');
+  assert.equal(readerTabsExports.markHead('[Wire]', false), '[Wire]');
+  assert.equal(readerTabsExports.markHead('Wire', true), 'Wire P');
+  try {
+    for (const lang of Object.keys(TAB_NAMES)) {
+      i18nExports.setLang(lang);
+      const long = '[Washington Post|P]';
+      assert.ok(listExports.glassWidth(readerTabsExports.markHead(listExports.moduleButton('Washington Post'), true)) <= 548, `${lang}: Native head`);
+      for (const font of fineExports.FINE_FONTS) {
+        const head = readerTabsExports.markHead(listExports.moduleButton('Washington Post'), true);
+        assert.ok(fineExports.fineCells(head, font) <= fineExports.fineLayout(font).columns, `${lang} ${font}: '${head}' (${long})`);
+      }
+    }
+  } finally { i18nExports.setLang('en'); }
+});
+
+test('Paper filter: the long-press row in a paper list filters to phone copies, pages and counts, shares the Feed tab state, opens a copy and returns', async () => {
+  const seed = await seededPhoneCopy(async store => {
+    const ids = [];
+    for (let i = 0; i < 12; i++) {
+      const id = `paper-copy-${i}`;
+      ids.push(id);
+      await store.saveDoc({ item: savedItem(id, `Wire copy ${i + 1}`, { addedAt: Date.now() - i * 1000 }), doc: { text: `Copy ${i + 1}.`, position: 0 }, sourceLabel: 'Wire', newsFeed: NEWS_FEED, inFeed: true });
+    }
+    await store.setFeeds([{ id: NEWS_FEED, name: 'Wire', refreshedAt: 1, headlines: ids.map((id, i) => ({ key: `20000000000000${String(i).padStart(2, '0')}`, title: `Wire copy ${i + 1}`, id, publishedAt: Date.now() - i * 60_000 })) }], new Set(ids));
+  });
+  const docs = readerFixture();
+  withNews(docs, { feeds: [{ id: NEWS_FEED, name: 'Wire' }, { id: NEWS_FEED_2, name: 'Harbour Post' }] });
+  const h = await moduleHarness({ paired: true, capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: 2 },
+    storage: { code: 'eho1.fixture.code', module: 'reader', ...seed }, reader: docs.reader });
+  await h.pickRow(1); // Feed tab: the feed list
+  await h.pickRow(2); // Wire (first feed; row 1 is the tab row)
+  assert.match(container(h, 'head').content, /^\[Wire\]/);
+  const names = () => Array.from(h.pages.at(-1).menuObject.menuItems, item => item.itemName);
+  assert.ok(names().includes('Location: All'), 'the row is in the paper list menu');
+  assert.deepEqual(readerRows(h).filter(t => /Storm|Port strike/.test(t)).length, 2, 'unfiltered: the bridge list, rows without a copy');
+  await h.menu(1133);
+  assert.match(container(h, 'head').content, /^\[Wire\|P\]/, container(h, 'head').content);
+  assert.deepEqual(JSON.parse(h.storage.get('reader-tab-phone')), ['news']);
+  assert.ok(names().includes('Location: Phone'));
+  assert.ok(rightColumn(h).every((right, i) => i === 0 || /\|P\]$/.test(right)), 'every row has the mark');
+  assert.ok(!readerRows(h).some(t => /Storm|Port strike|Quiet day/.test(t)), 'only phone copies');
+  const first = container(h, 'menu-count').content.trim();
+  assert.match(first, /^1-\d+ of 12$/, first);
+  const perPage = Number(first.match(/^1-(\d+)/)[1]);
+  for (let i = 0; i < perPage; i++) await h.scroll('down'); // past the last row of page one
+  assert.match(container(h, 'menu-count').content.trim(), new RegExp(`^${perPage + 1}-12 of 12$`), 'paging follows the filter');
+  // Shared state: the Feed tab shows the same filter, nothing hidden by a per-paper switch.
+  await h.back();
+  assert.match(readerRows(h)[0], /\[Feed[^\]]*\|P\]/, readerRows(h)[0]);
+  // The Feed tab's own row switches the shared state off: the paper opens unfiltered.
+  await h.menu(1133);
+  assert.deepEqual(JSON.parse(h.storage.get('reader-tab-phone')), []);
+  await h.pickRow(2);
+  assert.match(container(h, 'head').content, /^\[Wire\]/);
+  assert.ok(readerRows(h).some(t => /Storm closes the harbour/.test(t)));
+  // On in the paper, Show all in the paper: the same state, both ways.
+  await h.menu(1133);
+  assert.match(container(h, 'head').content, /^\[Wire\|P\]/);
+  await h.menu(1133);
+  assert.match(container(h, 'head').content, /^\[Wire\]/);
+  assert.deepEqual(JSON.parse(h.storage.get('reader-tab-phone')), []);
+  // The other paper follows the same rule; it has no phone copy, so its list is one empty note.
+  await h.back();
+  await h.pickRow(3);
+  assert.match(container(h, 'head').content, /^\[Harbour Post\]/);
+  await h.menu(1133);
+  assert.match(container(h, 'head').content, /^\[Harbour Post\|P\]/, container(h, 'head').content);
+  assert.deepEqual(readerRows(h).length, 1, 'an empty note only');
+});
+
+test('Paper filter: offline there is no filter row in the paper list and nothing is marked', async () => {
+  const seed = await seededPhoneCopy(async store => {
+    await store.saveDoc({ item: savedItem('off-1', 'Offline wire one'), doc: { text: 'Text.', position: 0 }, sourceLabel: 'Wire', newsFeed: NEWS_FEED, inFeed: true });
+    await store.setFeeds([{ id: NEWS_FEED, name: 'Wire', refreshedAt: 1, headlines: [{ key: '3000000000000001', title: 'Offline wire one', id: 'off-1', publishedAt: Date.now() }] }], new Set(['off-1']));
+  });
+  const calls = [];
+  const away = await moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'), capabilities: { modules: ['coding', 'reader'] },
+    storage: { code: 'eho1.fixture.code', module: 'reader', 'reader-tab-phone': '["news"]', ...seed }, reader: awayReader(calls) });
+  await away.pickRow(1);
+  assert.deepEqual(readerRows(away).slice(1), ['Offline wire one']);
+  assert.ok(!Array.from(away.pages.at(-1).menuObject?.menuItems ?? [], item => item.itemName).includes('Location: All'));
+  assert.ok(!/\|P/.test(rightColumn(away).join('')), 'offline: no mark');
 });
 
 test('list cursor: a heading row is never selected; swipe up from the first selectable row stays', async () => {
@@ -10718,4 +10813,38 @@ test('Offline Saved tab lists shared links only; News articles show under the Ne
   assert.deepEqual(readerRows(h).slice(1), ['Shared link']);
   await h.pickRow(1); // Saved -> News
   assert.deepEqual(readerRows(h).slice(1), ['News article']);
+});
+
+// ---- The phone's Documents card follows the glasses' Reader list (2026-12-07, worker phone-mirror-reader) ----
+test('Phone mirror: each Reader list the glasses draw is published to the phone card; a phone tab choice and a row tap act on the glasses', async () => {
+  const docs = readerFixture();
+  withNews(docs);
+  const h = await moduleHarness({ paired: true, capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: 1 },
+    storage: { code: 'eho1.fixture.code', module: 'reader' }, reader: docs.reader });
+  const mirror = () => h.phoneState.mirror;
+  // Clipped: the documents the glasses list, in order, without the tab row; the tabs with their counts.
+  assert.equal(mirror().tab, 'saved');
+  assert.equal(mirror().place, '');
+  assert.deepEqual([...mirror().tabs.map(entry => entry.tab)], ['saved', 'news']);
+  assert.ok(mirror().rows.length >= 2);
+  assert.ok(!/^\[?Clipped/.test(mirror().rows[0].title), 'the tab row is not a card row');
+  assert.ok(mirror().rows.every(row => row.pick && row.item), 'every Clipped row has its document and a click');
+  // The phone's tab control: the glasses go to Feed and publish that list.
+  await h.phone().readerSelectTab('news');
+  await h.flush?.();
+  assert.equal(mirror().tab, 'news');
+  assert.match(readerRows(h)[0], /^Clipped.*\[Feed/);
+  assert.ok(mirror().rows.length >= 1);
+  assert.ok(mirror().rows.every(row => row.title));
+  // And back; a tab the glasses do not offer is ignored.
+  await h.phone().readerSelectTab('pc');
+  assert.equal(mirror().tab, 'news');
+  await h.phone().readerSelectTab('saved');
+  assert.equal(mirror().tab, 'saved');
+  // A click from the phone is the glasses' click: the first document opens on the glasses.
+  const first = mirror().rows[0];
+  first.pick();
+  await h.flush?.();
+  for (let i = 0; i < 10; i++) await new Promise(resolve => setImmediate(resolve));
+  assert.ok(h.pages.at(-1) && !readerRows(h)[0]?.startsWith('[Clipped'), 'a document page replaced the list');
 });

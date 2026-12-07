@@ -139,3 +139,10 @@ export function buildReaderTabRow(
 export function markRow<T extends { right?: string }>(columns: T, onPhone: boolean): T {
   return onPhone ? { ...columns, right: withPhoneMark(columns.right ?? '', true) } : columns;
 }
+
+// A paper's head row with the filter mark: '[Bloomberg]' -> '[Bloomberg|P]'; '[Paper · 2 of 5 used]' -> '[Paper · 2 of 5 used|P]'.
+// A head without the closing bracket gets ' P'. Off: unchanged.
+export function markHead(head: string, on: boolean): string {
+  if (!on) return head;
+  return head.endsWith(']') ? `${head.slice(0, -1)}|${PHONE_MARK}]` : `${head} ${PHONE_MARK}`;
+}
