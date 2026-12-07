@@ -88,6 +88,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-07 UTC from the newest worklog entries:
+- 2026-12-07 UTC worker phone-filter-feeds (Claude; app only, branch commit, no beta yet): 'Only on phone' / 'Show all' in each paper's
+  headline list, one state shared with the Feed tab (on in one = on in all); filtered list = phone copies with `|P`, head
+  `[Paper|P]`; offline unchanged. NOT done: his G2 check; coordinator merge and release.
 - 2026-12-07 UTC worker reader-tabs-2 (Claude, merged, beta 1.0.225; app only): tabs renamed Clipped / Feed /
   PC Library (nine languages); online rows with a phone copy end `|P`; long-press 'Only on phone' / 'Show all' per tab (pref
   `reader-tab-phone`, tab shows `|P`). Offline unchanged. NOT done: his G2 check; coordinator merge and release.

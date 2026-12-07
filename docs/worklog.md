@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC worker phone-filter-feeds (Claude; app only, no version bump): 'Only on phone' / 'Show all' (id 1133) in each paper's
+online headline list. One shared state with the Feed tab (`news` in `reader-tab-phone`): on in a paper = on in the Feed tab
+and every paper, and the reverse. Filtered list = headlines with a phone copy (newest first), paged and counted locally,
+rows `|P`, head `[Paper|P]` (`markHead` in app/src/reader-tabs.ts), click opens the copy, double-click returns; code
+`showNewsListOnPhone` and `newsPhoneMenu` in app/src/main.ts. Offline unchanged. Tests: three 'Paper filter' tests in
+tests/ui.test.mjs (head mark fit in Native and every pixel font in nine languages; row, on/off, paging and counts, shared
+state, opening a copy; offline). Docs: docs/reader.md. NOT done: his G2 check; a metered paper's budget text is not shown
+while filtered; the feeds-list page has no filter row; no beta, restart or push (coordinator).
+
 2026-12-07 UTC beta 1.0.225: worker reader-tabs-2 merged (Claude, 535bd1d): tabs Clipped / Feed / PC Library in nine languages (Eugene's
 names), the '|P' mark on online rows that have a phone copy (Clipped, Feed headlines, library files, Recently opened), and
 a per-tab 'Only on phone' / 'Show all' long-press row (pref reader-tab-phone; the tab shows |P; a filtered tab is drawn
