@@ -2,6 +2,14 @@
 
 ## Closed 2026-12-07 (moved from TODOS.md by the coordinator)
 
+- [x] **Ctrl+6 = phone Settings (Eugene, 2026-12-07: "keyboard : ctrl + 6 should be settings. we stop at Ctrl +
+  5").** Worker ctrl6-settings (Cursor; app only; merged, beta 1.0.208): Ctrl+6 shows the phone's Settings page
+  (the bar's Settings button; the glasses stay); Ctrl+6 again shows the module page; Ctrl+1..5 keep the phone
+  on Settings (his 2026-12-03 rule). The ? page row 'Modules, Settings' in nine languages. Waits on Eugene's
+  phone check. Not done: site/index.html and the store gallery still say Ctrl+1-5 (a site push needs his OK).
+  Closed 2026-12-07: Eugene checked all three points on beta 1.0.208 ("yes all three work"). The
+  site and store gallery still say Ctrl+1-5.
+
 - [x] **Keyboard button red when keys stop (Eugene, 2026-12-07: "the even app's keyboard button needs to be a
   very obvious warning color when the keyboard is not connected"; he chose option 1, red fill, "only on a phone
   that has used a keyboard"; after 1.0.206 stayed grey for him: "it just needs to be red even if 'never

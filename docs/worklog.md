@@ -16,6 +16,10 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC: Eugene checked Ctrl+6 on beta 1.0.208 ("yes all three work": Ctrl+6 shows Settings, Ctrl+6
+again shows the module page, Ctrl+6 in the reply box types nothing). Its TODOS item moved to docs/todo-history.md.
+Open from it: site/index.html and the store gallery still say Ctrl+1-5 (a site push needs his approval).
+
 2026-12-07 UTC beta 1.0.208: worker ctrl6-settings merged (Cursor). Eugene: "keyboard : ctrl + 6 should be settings. we
 shtop at Ctrl + 5". Coordinator read the diff: ideKey case '6' calls phone.showSettings (now exported; the bar's
 Settings button) or, on Settings, phone.showModulePage; the glasses do not change; Ctrl+1..5 keep the phone on Settings

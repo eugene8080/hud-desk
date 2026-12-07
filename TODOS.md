@@ -8,12 +8,6 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 ## Open work
 
-- [ ] **Ctrl+6 = phone Settings (Eugene, 2026-12-07: "keyboard : ctrl + 6 should be settings. we stop at Ctrl +
-  5").** Worker ctrl6-settings (Cursor; app only; merged, beta 1.0.208): Ctrl+6 shows the phone's Settings page
-  (the bar's Settings button; the glasses stay); Ctrl+6 again shows the module page; Ctrl+1..5 keep the phone
-  on Settings (his 2026-12-03 rule). The ? page row 'Modules, Settings' in nine languages. Waits on Eugene's
-  phone check. Not done: site/index.html and the store gallery still say Ctrl+1-5 (a site push needs his OK).
-
 - [ ] **Chat links to the Reader (Eugene, 2026-12-06: "when someone sends an article link like this to my WhatsApp
   can I have a option in the context menu or maybe just one click to send over to the article fetching?").** Worker
   chat-link-reader (Claude, 2026-12-07 UTC; app only; merged, beta 1.0.204): long-press 'Open link in Reader' and a click on a page with no

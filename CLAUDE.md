@@ -90,8 +90,8 @@ facts) and update this section in the same commit.
 Updated 2026-12-07 UTC from the newest worklog entries:
 - 2026-12-07 UTC worker ctrl6-settings (Cursor, merged, beta 1.0.208; app only, bridge 1.0.205): Ctrl+6 shows the
   phone's Settings page (the bar's Settings button); Ctrl+6 again shows the module page; the glasses stay.
-  Ctrl+1..5 on Settings still keep Settings. keysAll names Ctrl+6 in nine languages. Awaits his phone check
-  (TODOS.md). NOT done: site/index.html and the store gallery still say Ctrl+1-5 (a site push needs his OK).
+  Ctrl+1..5 on Settings still keep Settings. keysAll names Ctrl+6 in nine languages. Eugene checked it on 1.0.208
+  (2026-12-07: "yes all three work"). NOT done: site/index.html and the store gallery still say Ctrl+1-5 (a site push needs his OK).
 - 2026-12-07 UTC workers key-warning (Cursor, beta 1.0.206) and key-red-always (Claude, beta 1.0.207); app
   only, bridge 1.0.205: the phone header's keyboard button is a red fill whenever keys are not arriving, on
   every phone from the first start (1.0.206 waited for a first key and stayed grey for him; Eugene: "it just
