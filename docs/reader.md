@@ -136,7 +136,7 @@ one folder's names and their sizes and times when you open that folder, and conv
   it came from; from a library folder's top to the library page; from there to the Reader list on the PC tab; from a
   document back to its folder page. Each library folder reopens at the folder last shown (kept on the phone,
   `reader-browse-last`; the sort in `reader-browse-sort`). *Recently opened*: the library documents, last opened or
-  read first, `[PDF|35%]`; a click opens it at its place. Library documents are also in the Saved tab (newest first
+  read first, `[PDF|35%]`; a click opens it at its place. Library documents are also in the Clipped tab (newest first
   opened on top), where Delete, Convert…, Send to a chat and AI Chat work as for any document.
 - **Phone.** Home > Reader, card **Library**: the same browser (Recently opened, the library folders, a folder's
   folders and files with *Up*, *All folders*, the sort and *More*); a tap on a folder opens it, on a file reads it on
@@ -153,21 +153,40 @@ Eugene: "on the reader menu page I'm thinking we can have the second row show 'S
 the one that is selected … click on that row to cycle … the unread article {} indicator will move from after reader at
 the top to after each one of saved, News, PC".
 
-Row 1 of the Reader list is a **tab row**, for example `[Saved {2}]  News {5}  PC`. It replaces the old lead rows
-*Browse PC folders* and *News*. Square brackets mark the selected tab only. Counts use curly braces: **Saved** =
-documents never opened (the old row-0 count); **News** = ready articles not yet opened across feeds (`unread` on
-`GET /api/reader/news`; older bridges omit it and the News tab shows no braces); **PC** has no count. A tab at 0 shows
-no braces. Only tabs that exist appear: News when `capabilities.readerNews > 0` (or offline, feeds saved on the phone);
-PC when `readerLibrary`. With only Saved there is no tab row, and row 0 still shows `[Reader {n}]`. When the tab row is
-present, row 0 is `[Reader]` without `{n}`; the module switch (Ctrl+1–5) still shows the Saved unread count.
+Row 1 of the Reader list is a **tab row**, for example `[Clipped {2}]  Feed {5}  PC Library`. It replaces the old lead rows
+*Browse PC folders* and *News*. Tab names (2026-12-07, worker reader-tabs-2; were Saved / News / PC): **Clipped** = what he
+sent (Android share page, Chrome extension, links added in the app), **Feed** = the News feeds, **PC Library** = the PC's
+library folders. Short forms in the other languages: zh-Hans 剪藏/资讯/PC 文库, zh-Hant 剪藏/動態/PC 文庫, fr Clips/Flux/Biblio PC,
+de Clips/Feed/PC-Bibl., it Ritagli/Feed/Libreria PC, ja クリップ/フィード/PCライブラリ, ko 클립/피드/PC 라이브러리, es
+Recortes/Feed/Bibl. PC. Square brackets mark the selected tab only. Counts use curly braces: **Clipped** =
+documents never opened (the old row-0 count); **Feed** = ready articles not yet opened across feeds (`unread` on
+`GET /api/reader/news`; older bridges omit it and the Feed tab shows no braces); **PC Library** has no count. A tab at 0 shows
+no braces. Only tabs that exist appear: Feed when `capabilities.readerNews > 0` (or offline, feeds saved on the phone);
+PC Library when `readerLibrary`. With only Clipped there is no tab row, and row 0 still shows `[Reader {n}]`. When the tab row is
+present, row 0 is `[Reader]` without `{n}`; the module switch (Ctrl+1–5) still shows the Clipped unread count.
 
-A click or Enter on row 1 cycles Saved → News → PC → Saved; Left/Right on row 1 switch tabs (Left back); elsewhere
-Left/Right still page. The rows below switch in place; the cursor stays on the tab. **Saved** = the document list
-(offline: the phone copy). **News** = feeds or (one feed) headlines under the tab. **PC** = Recently opened and library
-roots (offline: *This needs your PC*). A double-click from an article or a folder returns to the Reader list with that
-tab selected. The selection is kept on the phone as `reader-tab` (a shared demo-mode key). Native keeps eight content
-rows under the tab (the ninth row that was free); the widest case `[Saved {99}]  News {99}  PC` fits in every language
-(labels shorten before counts). Code: `app/src/reader-tabs.ts`, `app/src/main.ts` `readerHome` / `readerOfflineHome`.
+A click or Enter on row 1 cycles Clipped → Feed → PC Library → Clipped; Left/Right on row 1 switch tabs (Left back); elsewhere
+Left/Right still page. The rows below switch in place; the cursor stays on the tab. **Clipped** = the document list
+(offline: the phone copy, without News articles). **Feed** = feeds or (one feed) headlines under the tab. **PC Library** =
+Recently opened and library roots (offline: *This needs your PC*). A double-click from an article or a folder returns to the
+Reader list with that tab selected. The selection is kept on the phone as `reader-tab` (a shared demo-mode key; the ids stay
+`saved`/`news`/`pc`). Native keeps eight content rows under the tab (the ninth row that was free); the widest case
+`[Clipped {99}|P]  Feed {99}|P  PC Library|P` fits Native and every pixel font in every language (labels shorten before
+counts; tests/ui.test.mjs 'Reader tabs 2'). Code: `app/src/reader-tabs.ts`, `app/src/main.ts` `readerHome` / `readerOfflineHome`.
+
+**Phone mark** (online only). A row whose document has a copy on the phone (the offline store, see *Reading without the PC*)
+ends its right column with `|P` inside the brackets: `[Web|20:04|P]`, `[PDF|35%|P]`, a Feed headline `[…|P]`, a library
+file or a Recently opened row. `P` is plain ASCII, so every font draws it. The list is not asked again to learn this: the
+store is on the phone. Offline every listed row is on the phone, so no mark is drawn and the offline rows keep
+`[PDF|On phone]`.
+
+**Only on phone** (long-press menu row, online, when the tab row shows; `Show all` switches it off). The filter is per
+tab, kept on the phone as `reader-tab-phone` (a JSON list of tab ids, for example `["saved","news"]`) until switched
+off, and shown on the tab as `|P` (`[Clipped {2}|P]`). A filtered tab is drawn from the phone's copy (the same view as
+offline, with the mark and the online menu): paging, the range count and the tab's unread count follow the filter.
+Clipped lists the copies that are not News articles; Feed lists the saved feeds or a feed's saved headlines; PC Library lists
+the library documents that have a copy (its roots and Recently opened need the PC). Delete and Keep work as online.
+With only Clipped (no tab row) the filter is not offered, because nothing would show it is on.
 
 ## News feeds (2026-12-07)
 
@@ -327,7 +346,7 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
   (native eight rows; a count label such as `1-8 of 10`; checked with 10 and 30 feeds, native and Terminus). A click on
   a feed opens its headline list (row 0 is the paper name, or the metered budget head). A headline's row: the title, and
   on the right the age (`[2h]`, `[3d]`) or its state (`[Fetching]`, `[Failed]`, `[Preview]`, `[Subscriber]`). A click
-  opens the article in the normal Reader view (pages, contents, find, Ask AI); a double-click returns to the News tab
+  opens the article in the normal Reader view (pages, contents, find, Ask AI); a double-click returns to the Feed tab
   (or the headline list when several feeds). A headline with no article yet is fetched now: the waiting page shows the
   Reader's progress. If it fails, the page shows the reason and a click reads the feed's description as a short
   document marked *Preview*. The list reads again every 5 s while an article is being fetched.

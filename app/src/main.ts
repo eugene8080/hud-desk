@@ -64,7 +64,7 @@ import { BROWSE_LAST_KEY, BROWSE_SORT_KEY, childPath, entryColumns, folderTitle,
 import { filterCommands, readCommands, slashAgents, slashFill, slashOffered, slashQuery, slashRow, type SlashAgent, type SlashCommand } from './slash';
 import { Reader, DocReader, readerColumns, readerKindLabel, readerTitle, type OfflineLink, parseReaderInput, pageForPosition, positionOfPage, linkActionLabel, byteRows, uploadProblem, choiceLabel, isCloudEngine, isConvertEngine, pdfEngineLabel, pdfProgressText, pdfSettingLabel, pdfSettingMenuLabel, pdfSettingNote, convertingText, deleteFileNote, processingModelText, type LinkAction } from './reader-module';
 import { feedColumns, headlineColumns, newsListHead } from './reader-news';
-import { buildReaderTabRow, parseReaderTab, readerAvailableTabs, READER_TAB_KEY, type ReaderTab } from './reader-tabs';
+import { buildReaderTabRow, markRow, NO_PHONE_ONLY, parsePhoneOnly, parseReaderTab, PHONE_ONLY_KEY, readerAvailableTabs, READER_TAB_KEY, serializePhoneOnly, type PhoneOnly, type ReaderTab } from './reader-tabs';
 import { OfflineStore, findInText, infoToItem, isUnreachable, selectBackend, type OfflineDocInfo } from './offline-store';
 import { syncOffline } from './offline-sync';
 import { currentSection, goToOffset, ReaderNavigation, sourcePage } from './reader-navigate';
@@ -510,6 +510,12 @@ let readerNewsFeeds = 0;
 let readerNewsApi = false;
 // Reader list tabs (2026-12-07): '[Saved {n}]  News {n}  PC' on row 1 when more than Saved exists; saved on the phone.
 let readerTab: ReaderTab = 'saved';
+// 'Only on phone' per tab (reader-tabs-2, 2026-12-07): kept on the phone until switched off. It works online only; with the
+// bridge away everything listed is on the phone already.
+let readerPhoneOnly: PhoneOnly = { ...NO_PHONE_ONLY };
+// A document has a copy in the phone's offline store (the phone mark). No mark with the bridge away: all rows are copies.
+const onPhoneCopy = (id: string | undefined) => !!id && !bridgeAway && !!offlineStore?.has(id);
+const phoneFilterOn = (tab: ReaderTab = readerTab) => readerPhoneOnly[tab] && !bridgeAway && offlineUsable();
 // News unread for the tab count (ready, not opened); undefined when the bridge omits it (older bridges).
 let newsUnreadCount: number | undefined;
 const readerTabsNow = (offlineNews = false) => readerAvailableTabs({ news: readerNewsFeeds > 0 || offlineNews, library: readerLibrary });
@@ -2719,21 +2725,27 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
   if (!active()) return;
   // Saved holds what he sent (share sheet, Chrome extension, links added in the app), never News articles: those are copies
   // with newsFeed set and show under the News tab only (Eugene, 2026-12-07; online the bridge's main list drops them too).
-  const infos = (store?.list() ?? []).filter(info => !info.newsFeed);
+  const allInfos = (store?.list() ?? []).filter(info => !info.newsFeed);
   const offlineFeeds = store?.feeds().filter(feed => feed.headlines.length > 0) ?? [];
   const hasNews = offlineFeeds.length > 0;
   const tabs = readerTabsNow(hasNews);
   if (tabs.length < 2 && readerTab !== 'saved') readerTab = 'saved';
   else if (!tabs.includes(readerTab)) readerTab = 'saved';
   const lead = tabs.length > 1 ? 1 : 0;
-  const savedUnread = infos.filter(info => !info.opened).length;
+  // 'Only on phone' online (called from readerHome): rows get the phone mark, the long-press menu can switch it off, the PC
+  // Library tab lists the library documents that have a copy, and Refresh/delete behave as online.
+  const filtered = lead > 0 && phoneFilterOn();
+  const infos = filtered && readerTab === 'pc' ? allInfos.filter(info => info.source === 'library') : allInfos;
+  const phoneMenu = filtered ? phoneOnlyMenu(lead) : [];
+  const savedUnread = allInfos.filter(info => !info.opened).length;
   const newsUnread = hasNews
     ? offlineFeeds.reduce((n, feed) => n + feed.headlines.filter(h => store?.info(h.id) && !store.info(h.id)!.opened).length, 0)
     : undefined;
   const tabRow = lead ? readerTabColumns(tabs, savedUnread, newsUnread) : null;
   const size = readerPageSize();
-  const refresh = { id: 1001, label: tr('refresh'), run: () => { void bridgeBack().then(back => back ? connect() : readerOfflineHome()); } };
+  const refresh = { id: 1001, label: tr('refresh'), run: () => { if (filtered) { void readerHome(); return; } void bridgeBack().then(back => back ? connect() : readerOfflineHome()); } };
   const probeAfter = (shown: SessionMenuScreen) => {
+    if (filtered) return;
     const probe = () => {
       offlineRetryTimer = setTimeout(() => {
         if (!bridgeAway || activeModule !== 'reader' || current !== shown) return;
@@ -2753,7 +2765,7 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
       const columns = [tabRow!, ...body];
       const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(size, readerFirstRow + lead),
         count: rangeLabel(page * size, shownFeeds.length, offlineFeeds.length), unread: savedUnread, omitUnread: true,
-        firstItem: lead, itemCount: shownFeeds.length, items: columns.map(compactRow), menuActions: [refresh],
+        firstItem: lead, itemCount: shownFeeds.length, items: columns.map(compactRow), menuActions: [refresh, ...phoneMenu],
         onPreviousPage: page > 0 ? () => readerOfflineHome(page - 1, -1) : undefined,
         onNextPage: (page + 1) * size < offlineFeeds.length ? () => readerOfflineHome(page + 1, readerFirstRow + lead) : undefined,
         onPick: i => {
@@ -2774,13 +2786,13 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
     const shownHeadlines = headlines.slice(page * size, (page + 1) * size);
     const now = Date.now();
     const body: SessionColumns[] = shownHeadlines.length
-      ? shownHeadlines.map(h => headlineColumns({ key: h.key, title: h.title, state: 'ready', publishedAt: h.publishedAt, id: h.id, opened: !!store?.info(h.id)?.opened }, now))
+      ? shownHeadlines.map(h => markRow(headlineColumns({ key: h.key, title: h.title, state: 'ready', publishedAt: h.publishedAt, id: h.id, opened: !!store?.info(h.id)?.opened }, now), filtered))
       : [{ marker: '', title: tr('offlineNewsEmpty'), right: '' }];
     const columns = [tabRow!, ...body];
     const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(size, readerFirstRow + lead),
       count: rangeLabel(page * size, shownHeadlines.length, headlines.length), unread: savedUnread, omitUnread: true,
       firstItem: lead, itemCount: shownHeadlines.length, items: columns.map(compactRow),
-      headings: shownHeadlines.length ? undefined : [1 + lead], menuActions: [refresh],
+      headings: shownHeadlines.length ? undefined : [1 + lead], menuActions: [refresh, ...phoneMenu],
       onPreviousPage: page > 0 ? () => readerOfflineHome(page - 1, -1) : undefined,
       onNextPage: (page + 1) * size < headlines.length ? () => readerOfflineHome(page + 1, readerFirstRow + lead) : undefined,
       onPick: i => {
@@ -2796,7 +2808,7 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
   }
 
   // PC tab offline: needs the bridge.
-  if (lead && readerTab === 'pc') {
+  if (lead && readerTab === 'pc' && !filtered) {
     const columns = [tabRow!, { marker: '', title: tr('offlineNeedsPc'), right: '' }];
     const shown = await showModuleList('reader', 0, selected, { columns, stride: bridgeStride(size, readerFirstRow + lead),
       unread: savedUnread, omitUnread: true, firstItem: lead, itemCount: 0, items: columns.map(compactRow), headings: [1 + lead],
@@ -2811,7 +2823,7 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
   page = Math.max(0, Math.min(page, pageCount - 1));
   const items = infos.slice(page * size, (page + 1) * size).map(infoToItem);
   readerShownItems = items;
-  const rows = items.length ? items.map(item => offlineColumns(store!.info(item.id)!))
+  const rows = items.length ? items.map(item => filtered ? markRow(readerColumns(item, { native: listText === 'native' }), true) : offlineColumns(store!.info(item.id)!))
     : [{ marker: '', title: tr('offlineEmpty'), right: '' } as SessionColumns];
   const columns: SessionColumns[] = [...(tabRow ? [tabRow] : []), ...rows];
   const stride = bridgeStride(size, readerFirstRow + lead);
@@ -2820,13 +2832,13 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
     items: columns.map(compactRow), headings: items.length ? undefined : [1 + lead],
     onPreviousPage: page > 0 ? () => readerOfflineHome(page - 1, -1) : undefined,
     onNextPage: (page + 1) * size < infos.length ? () => readerOfflineHome(page + 1, readerFirstRow + lead) : undefined,
-    menuActions: [refresh, { id: DELETE_LIST_MENU_ID, label: tr('readerDelete'), run: (up?: Up) => needsPcPage(tr('readerDelete'), up ?? (() => readerOfflineHome())) },
+    menuActions: [refresh, ...phoneMenu, { id: DELETE_LIST_MENU_ID, label: tr('readerDelete'), run: (up?: Up) => filtered ? askDeleteAt(items, up) : needsPcPage(tr('readerDelete'), up ?? (() => readerOfflineHome())) },
       ...(items.length ? [{ id: KEEP_LIST_MENU_ID, label: tr('offlineUnkeep'), run: async () => {
         const item = items[(positions.reader.cursor ?? 0) - 1 - lead];
         if (item) { await setKept(item, false); await readerOfflineHome(page, undefined); listToast(tr('offlineUnkept')); }
       } }] : [])],
-    onHold: () => { void needsPcPage(tr('readerDelete'), () => readerOfflineHome()); },
-    onDelete: () => needsPcPage(tr('readerDelete'), () => readerOfflineHome()),
+    onHold: () => { void (filtered ? askDeleteAt(items) : needsPcPage(tr('readerDelete'), () => readerOfflineHome())); },
+    onDelete: () => filtered ? askDeleteAt(items) : needsPcPage(tr('readerDelete'), () => readerOfflineHome()),
     onPick: i => {
       if (i < lead) { cycleReaderTab(1, tabs); return; }
       const item = items[i - lead];
@@ -2892,7 +2904,7 @@ async function showOfflineNewsList(state: OfflineNewsView): Promise<void> {
   const shown = headlines.slice(first, first + size);
   const now = Date.now();
   const head = moduleButton(feed.name);
-  const columns: SessionColumns[] = shown.map(h => headlineColumns({ key: h.key, title: h.title, state: 'ready', publishedAt: h.publishedAt, id: h.id, opened: !!store?.info(h.id)?.opened }, now));
+  const columns: SessionColumns[] = shown.map(h => markRow(headlineColumns({ key: h.key, title: h.title, state: 'ready', publishedAt: h.publishedAt, id: h.id, opened: !!store?.info(h.id)?.opened }, now), !bridgeAway));
   const items = [head, ...columns.map(compactRow)];
   const cursor = state.cursor < 0 ? items.length - 1 : Math.max(1, Math.min(state.cursor, items.length - 1));
   state.cursor = cursor;
@@ -3426,6 +3438,13 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
   if (tabs.length < 2) readerTab = 'saved';
   else if (!tabs.includes(readerTab)) readerTab = 'saved';
   const lead = tabs.length > 1 ? 1 : 0;
+  // 'Only on phone' (online): the tab lists the phone's copies, paged here; the offline view draws it with the phone mark.
+  if (lead) {
+    await openOffline();
+    if (!active()) return;
+    if (phoneFilterOn()) return readerOfflineHome(page, selected, mounted);
+  }
+  const phoneMenu = phoneOnlyMenu(lead);
   try {
     if (setting) void setting.then(ok => { if (ok) phone?.render(); });
 
@@ -3460,7 +3479,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
         const columns = [tabRow, ...body];
         const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(size, readerFirstRow + lead),
           count: rangeLabel(page * size, shownFeeds.length, feeds.length), unread: savedUnread, omitUnread: true,
-          firstItem: lead, itemCount: shownFeeds.length, items: columns.map(compactRow), menuActions: [refresh],
+          firstItem: lead, itemCount: shownFeeds.length, items: columns.map(compactRow), menuActions: [refresh, ...phoneMenu],
           onPreviousPage: page > 0 ? () => readerHome(page - 1, -1) : undefined,
           onNextPage: (page + 1) * size < feeds.length ? () => readerHome(page + 1, readerFirstRow + lead) : undefined,
           onPick: i => {
@@ -3490,7 +3509,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
       const now = Date.now();
       const budget = (result.feed.access ?? 'free') === 'metered';
       const head = budget ? newsListHead({ name: result.feed.name || feed.name, access: result.feed.access, meter: result.feed.meter, allowance: result.feed.allowance }) : null;
-      const body: SessionColumns[] = result.items.length ? result.items.map(item => headlineColumns(item, now))
+      const body: SessionColumns[] = result.items.length ? result.items.map(item => markRow(headlineColumns(item, now), onPhoneCopy(item.id)))
         : [{ marker: '', title: result.error ? tr('error', result.error) : tr('newsEmpty'), right: '' }];
       const headRow: SessionColumns | null = head ? { marker: '', title: head, right: '', preserveSuffix: false } : null;
       const columns = [tabRow, ...(headRow ? [headRow] : []), ...body];
@@ -3499,7 +3518,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
         count: rangeLabel(page * size, result.items.length, result.total), unread: savedUnread, omitUnread: true,
         firstItem: lead + headOffset, itemCount: result.items.length, items: columns.map(compactRow),
         headings: [...(headRow ? [1 + lead] : []), ...(result.items.length ? [] : [1 + lead + headOffset])],
-        menuActions: [refresh],
+        menuActions: [refresh, ...phoneMenu],
         onPreviousPage: page > 0 ? () => readerHome(page - 1, -1) : undefined,
         onNextPage: result.hasMore ? () => readerHome(page + 1, readerFirstRow + lead) : undefined,
         onPick: i => {
@@ -3558,7 +3577,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
       const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(size, readerFirstRow + lead),
         count: rangeLabel(page * size, shownEntries.length, entries.length), unread: savedUnread, omitUnread: true,
         firstItem: lead, itemCount: shownEntries.length, items: columns.map(compactRow),
-        headings: shownEntries.length ? undefined : [1 + lead], menuActions: [refresh],
+        headings: shownEntries.length ? undefined : [1 + lead], menuActions: [refresh, ...phoneMenu],
         onPreviousPage: page > 0 ? () => readerHome(page - 1, -1) : undefined,
         onNextPage: (page + 1) * size < entries.length ? () => readerHome(page + 1, readerFirstRow + lead) : undefined,
         onPick: i => {
@@ -3611,14 +3630,14 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
     const before = mounted ? readerShownItems[(mounted.selected ?? 0) - 1 - lead]?.id : undefined;
     const moved = before ? items.findIndex(item => item.id === before) : -1;
     readerShownItems = items;
-    const columns = [...(tabRow ? [tabRow] : []), ...(items.length ? items.map(item => readerColumns(item, { native: listText === 'native' })) : [{ marker: '', title: tr('readerEmpty'), right: '' }])];
+    const columns = [...(tabRow ? [tabRow] : []), ...(items.length ? items.map(item => markRow(readerColumns(item, { native: listText === 'native' }), onPhoneCopy(item.id))) : [{ marker: '', title: tr('readerEmpty'), right: '' }])];
     const stride = bridgeStride(result.size, readerFirstRow + lead);
     const shown = await showModuleList('reader', page, selected, { columns, stride, count: rangeLabel(page * stride.size, items.length, result.total),
       unread: result.unread, omitUnread: lead > 0, firstItem: lead, itemCount: items.length,
       items: columns.map(compactRow), headings: items.length ? undefined : [1 + lead],
       onPreviousPage: page > 0 ? () => readerHome(page - 1, -1) : undefined,
       onNextPage: result.hasMore ? () => readerHome(page + 1, readerFirstRow + lead) : undefined,
-      menuActions: [refresh, { id: DELETE_LIST_MENU_ID, label: tr('readerDelete'), run: (up?: Up) => askDeleteAt(items, up) },
+      menuActions: [refresh, ...phoneMenu, { id: DELETE_LIST_MENU_ID, label: tr('readerDelete'), run: (up?: Up) => askDeleteAt(items, up) },
         ...(offlineUsable() ? [{ id: KEEP_LIST_MENU_ID, label: tr('offlineKeep'), run: () => keepListItem(items[(positions.reader.cursor ?? 0) - 1 - lead]) }] : []),
         ...(readerDocs.pdfOptions && readerDocs.pdfSetting
           ? [{ id: PDF_SETTING_MENU_ID, label: pdfSettingMenuLabel(readerDocs.pdfSetting), run: (up?: Up) => showPdfSetting(up) }] : [])],
@@ -4304,6 +4323,17 @@ function askDeleteAt(items: readonly ReaderItem[], up?: Up) {
   return item ? askDelete(item, up ?? (() => readerHome())) : undefined;
 }
 
+const PHONE_ONLY_MENU_ID = 1133;
+function togglePhoneOnly() {
+  readerPhoneOnly = { ...readerPhoneOnly, [readerTab]: !readerPhoneOnly[readerTab] };
+  void prefs.set(PHONE_ONLY_KEY, serializePhoneOnly(readerPhoneOnly)).catch(e => diag((e as Error).message));
+  positions.reader.page = 0;
+  void readerHome(0, 1);
+}
+// The long-press row of a tab ('Only on phone' / 'Show all'); only with a tab row, which shows the state.
+const phoneOnlyMenu = (lead: number) => lead > 0 && offlineUsable()
+  ? [{ id: PHONE_ONLY_MENU_ID, label: tr(readerPhoneOnly[readerTab] ? 'readerShowAll' : 'readerOnlyPhone'), run: () => togglePhoneOnly() }] : [];
+
 function saveReaderTab(tab: ReaderTab) {
   readerTab = tab;
   void prefs.set(READER_TAB_KEY, tab).catch(e => diag((e as Error).message));
@@ -4319,7 +4349,12 @@ function cycleReaderTab(step: 1 | -1, tabs = readerTabsNow()) {
 }
 function readerTabColumns(tabs: ReaderTab[], savedCount: number, newsCount?: number | null): SessionColumns {
   const font = listText === 'native' ? 'native' : listText;
-  return { marker: '', title: buildReaderTabRow(tabs, readerTab, { saved: savedCount, news: newsCount }, font), right: '', preserveSuffix: false };
+  // A filtered tab counts the unread documents that have a phone copy.
+  const copies = offlineStore && !bridgeAway ? offlineStore.list() : [];
+  const flags: Partial<PhoneOnly> = bridgeAway ? {} : readerPhoneOnly;
+  if (flags.saved && offlineStore) savedCount = copies.filter(i => !i.newsFeed && !i.opened).length;
+  if (flags.news && offlineStore) newsCount = copies.filter(i => i.newsFeed && i.inFeed !== false && !i.opened).length;
+  return { marker: '', title: buildReaderTabRow(tabs, readerTab, { saved: savedCount, news: newsCount }, font, flags), right: '', preserveSuffix: false };
 }
 
 // Delete on the bridge (glasses and phone): POST /api/reader/delete, or on a bridge before it the old
@@ -4552,7 +4587,7 @@ async function showNewsList(state: NewsView): Promise<void> {
   const now = Date.now();
   // Metered feeds put the budget in row 0 ('Paper · 2 of 5 used'); others keep the paper name.
   const head = newsListHead({ name: result.feed.name || feed.name, access: result.feed.access, meter: result.feed.meter, allowance: result.feed.allowance });
-  const columns: SessionColumns[] = result.items.length ? result.items.map(item => headlineColumns(item, now))
+  const columns: SessionColumns[] = result.items.length ? result.items.map(item => markRow(headlineColumns(item, now), onPhoneCopy(item.id)))
     : [{ marker: '', title: result.error ? tr('error', result.error) : tr('newsEmpty'), right: '' }];
   const items = [head, ...columns.map(compactRow)];
   const cursor = !result.items.length ? -1 : state.cursor < 0 ? items.length - 1 : Math.max(1, Math.min(state.cursor, items.length - 1));
@@ -4753,7 +4788,7 @@ async function showFolder(state: BrowseState, fromLast = false): Promise<void> {
   }
   rememberFolder(root.id, state.path);
   const columns: SessionColumns[] = [{ marker: '*', title: sortRowLabel(state.sort), right: '' },
-    ...(result.items.length ? result.items.map(entryColumns) : [{ marker: '', title: tr('readerBrowseEmpty'), right: '' }])];
+    ...(result.items.length ? result.items.map(entry => markRow(entryColumns(entry), onPhoneCopy(entry.doc?.id))) : [{ marker: '', title: tr('readerBrowseEmpty'), right: '' }])];
   // More entries than the bridge lists in one request: '1-7 of many'.
   const count = rangeLabel(state.page * size, result.items.length, result.total, !result.truncated);
   const head = browseHead(folderTitle(root.label, state.path), count);
@@ -4815,7 +4850,7 @@ async function showLibraryRecent(state: BrowseState): Promise<void> {
     return showLibraryRecent(state);
   }
   const head = moduleButton(tr('readerRecent'));
-  const columns: SessionColumns[] = result.items.length ? result.items.map(recentColumns) : [{ marker: '', title: tr('readerRecentEmpty'), right: '' }];
+  const columns: SessionColumns[] = result.items.length ? result.items.map(item => markRow(recentColumns(item), onPhoneCopy(item.id))) : [{ marker: '', title: tr('readerRecentEmpty'), right: '' }];
   const items = [head, ...columns.map(compactRow)];
   const cursor = !result.items.length ? -1 : state.recentCursor < 0 ? items.length - 1 : Math.max(1, Math.min(state.recentCursor, items.length - 1));
   state.recentCursor = cursor;
@@ -8026,6 +8061,7 @@ async function loadPreferences() {
   for (const key of PHONE_PREF_KEYS) phonePrefs.set(key, await prefs.get(key));
   keyWarnOn = (await prefs.get(KEY_WARN_KEY)) !== 'off';
   readerTab = parseReaderTab(await prefs.get(READER_TAB_KEY));
+  readerPhoneOnly = parsePhoneOnly(await prefs.get(PHONE_ONLY_KEY));
   useLang(pref);
   $('lang').value = langPref;
 }

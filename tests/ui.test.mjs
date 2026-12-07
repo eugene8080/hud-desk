@@ -9887,12 +9887,12 @@ test('Library: the PC tab shows roots; a folder page with its rows; Back goes up
   const calls = withLibrary(docs);
   const h = await libraryHarness(docs);
   // Tab row on Saved; still eight documents a page in Native; row 0 has no {n}.
-  assert.match(readerRows(h)[0], /^\[Saved \{\d+\}\]  PC$/);
+  assert.match(readerRows(h)[0], /^\[Clipped \{\d+\}\]  PC Library$/);
   assert.match(container(h, 'head').content, /^\[Reader\]/);
   assert.deepEqual(readerRows(h).slice(1, 3), ['Field journal', 'Trail handbook']);
   assert.equal(container(h, 'menu-count').content.trim(), '1-8 of 11');
   await h.pickRow(1); // cycle to PC
-  assert.match(readerRows(h)[0], /^Saved \{\d+\}  \[PC\]$/);
+  assert.match(readerRows(h)[0], /^Clipped \{\d+\}  \[PC Library\]$/);
   assert.deepEqual(readerRows(h).slice(1), ['Recently opened', 'Books', 'Old drive']);
   assert.deepEqual(rightColumn(h).slice(1), ['', '[OneDrive]', '[Not available]']);
   assert.equal(h.storage.get('reader-tab'), 'pc');
@@ -9934,14 +9934,14 @@ test('Library: the PC tab shows roots; a folder page with its rows; Back goes up
   await h.back();
   await h.back();
   assert.match(container(h, 'head').content, /^\[Reader\]/);
-  assert.match(readerRows(h)[0], /\[PC\]/);
+  assert.match(readerRows(h)[0], /\[PC Library\]/);
 });
 
 test('Library: a file opens as a document and Back returns to its folder; an online-only file shows Downloading from OneDrive until it is ready', async () => {
   const docs = readerFixture();
   const calls = withLibrary(docs);
   const h = await libraryHarness(docs, { 'reader-browse-last': JSON.stringify({ [LIBRARY_ROOT]: 'Gone folder' }), 'reader-tab': 'pc' });
-  assert.match(readerRows(h)[0], /\[PC\]/);
+  assert.match(readerRows(h)[0], /\[PC Library\]/);
   await h.pickRow(3); // Books (row 2 is Recently opened)
   // The remembered folder is gone: the library folder's top instead.
   assert.deepEqual(calls.browse.map(call => call[1]), ['Gone folder', '']);
@@ -10021,20 +10021,20 @@ test('News: the tab row cycles to News; one feed shows its headline list with th
   const calls = withNews(docs);
   withLibrary(docs);
   const h = await newsHarness(docs, true);
-  assert.match(readerRows(h)[0], /^\[Saved \{\d+\}\]  News \{1\}  PC$/);
+  assert.match(readerRows(h)[0], /^\[Clipped \{\d+\}\]  Feed \{1\}  PC Library$/);
   assert.equal(container(h, 'menu-count').content.trim(), '1-8 of 11', 'Native: one tab row keeps eight documents');
   assert.equal(readerRows(h).length, 9, 'row 0 plus nine content rows: no native scroll');
   assert.match(container(h, 'head').content, /^\[Reader\]/);
   await h.pickRow(1); // Saved -> News
-  assert.match(readerRows(h)[0], /\[News \{1\}\]/);
+  assert.match(readerRows(h)[0], /\[Feed \{1\}\]/);
   assert.ok(calls.news >= 1);
   assert.deepEqual(calls.list.at(-1).slice(0, 2), [NEWS_FEED, 0], 'one feed: its headlines under the tab');
   assert.deepEqual(readerRows(h).slice(1), ['Markets open higher', 'Storm closes the harbour', 'Port strike talks fail', 'Quiet day at the station']);
   assert.deepEqual(rightColumn(h).slice(1), ['[2h]', '[Fetching]', '[Failed]', '']);
   await h.pickRow(1); // News -> PC
-  assert.match(readerRows(h)[0], /\[PC\]/);
+  assert.match(readerRows(h)[0], /\[PC Library\]/);
   await h.pickRow(1); // PC -> Saved
-  assert.match(readerRows(h)[0], /^\[Saved/);
+  assert.match(readerRows(h)[0], /^\[Clipped/);
   assert.equal(readerRows(h)[1], 'Field journal');
 });
 
@@ -10042,21 +10042,21 @@ test('News: a click opens the article; a double-click returns to the News tab; L
   const docs = readerFixture();
   const calls = withNews(docs);
   const h = await newsHarness(docs);
-  assert.match(readerRows(h)[0], /^\[Saved \{\d+\}\]  News \{1\}$/);
+  assert.match(readerRows(h)[0], /^\[Clipped \{\d+\}\]  Feed \{1\}$/);
   await h.pickRow(1);
-  assert.match(readerRows(h)[0], /\[News/);
+  assert.match(readerRows(h)[0], /\[Feed/);
   assert.equal(cursorRow(h), 1, 'cursor stays on the tab row after a cycle');
   await h.key('ArrowLeft');
-  assert.match(readerRows(h)[0], /^\[Saved/);
+  assert.match(readerRows(h)[0], /^\[Clipped/);
   await h.key('ArrowRight');
-  assert.match(readerRows(h)[0], /\[News/);
+  assert.match(readerRows(h)[0], /\[Feed/);
   await h.pickRow(2); // first headline
   assert.deepEqual(calls.open, [[NEWS_FEED, '1000000000000001']]);
   assert.ok(readerOpen(h), 'the article is open');
   assert.match(container(h, 'body').content, /Markets open higher on Monday/);
   await h.back();
   assert.match(container(h, 'head').content, /^\[Reader\]/);
-  assert.match(readerRows(h)[0], /\[News/);
+  assert.match(readerRows(h)[0], /\[Feed/);
 });
 
 test('News: several feeds show under the News tab; a failed fetch shows its reason and a click reads the feed\'s preview', async () => {
@@ -10094,12 +10094,12 @@ test('Reader tabs: the selected tab is restored when Reader opens again', async 
   withNews(docs);
   const h = await newsHarness(docs);
   await h.pickRow(1);
-  assert.match(readerRows(h)[0], /\[News/);
+  assert.match(readerRows(h)[0], /\[Feed/);
   assert.equal(h.storage.get('reader-tab'), 'news');
   const restored = await moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: 1 },
     storage: Object.fromEntries(h.storage), reader: docs.reader });
   assert.equal(restored.storage.get('reader-tab'), 'news');
-  assert.match(readerRows(restored)[0], /\[News/);
+  assert.match(readerRows(restored)[0], /\[Feed/);
   assert.deepEqual(readerRows(restored).slice(1, 2), ['Markets open higher']);
 });
 
@@ -10116,7 +10116,7 @@ test('News: Native Reader list page size with the tab row; paging and the cursor
   withNews(newsDocs);
   const newsOnly = await newsHarness(newsDocs);
   assert.equal(newsDocs.calls.listSize.at(-1), 8);
-  assert.match(readerRows(newsOnly)[0], /^\[Saved/);
+  assert.match(readerRows(newsOnly)[0], /^\[Clipped/);
   assert.equal(readerRows(newsOnly)[1], 'Field journal');
   assert.equal(readerRows(newsOnly).length, 9);
   assert.equal(container(newsOnly, 'menu-count').content.trim(), '1-8 of 11');
@@ -10126,7 +10126,7 @@ test('News: Native Reader list page size with the tab row; paging and the cursor
   withNews(bothDocs);
   const both = await newsHarness(bothDocs, true);
   assert.equal(bothDocs.calls.listSize.at(-1), 8);
-  assert.match(readerRows(both)[0], /News \{1\}  PC$/);
+  assert.match(readerRows(both)[0], /Feed \{1\}  PC Library$/);
   assert.equal(readerRows(both).length, 9);
   assert.equal(container(both, 'menu-count').content.trim(), '1-8 of 11');
   while (cursorRow(both) !== 2) await both.scroll(cursorRow(both) > 2 ? 'up' : 'down');
@@ -10139,7 +10139,7 @@ test('News: Native Reader list page size with the tab row; paging and the cursor
   assert.equal(cursorRow(both), 3, 'the cursor stays on Field journal');
   for (let i = 0; i < 8; i++) await both.scroll('down');
   assert.deepEqual(bothDocs.calls.list.slice(-1), [1]);
-  assert.match(readerRows(both)[0], /News \{1\}  PC$/);
+  assert.match(readerRows(both)[0], /Feed \{1\}  PC Library$/);
   assert.equal(container(both, 'menu-count').content.trim(), '9-12 of 12');
   for (let i = 0; i < 8; i++) await both.scroll('up');
   assert.equal(container(both, 'menu-count').content.trim(), '1-8 of 12');
@@ -10156,6 +10156,130 @@ test('News: Native Reader list page size with the tab row; paging and the cursor
   assert.ok(fineExports.fineMeasure('terminus')(widest) <= readerTabsExports.fineTabMax('terminus'), 'widest tab row fits Terminus');
   assert.ok(listExports.glassWidth(readerTabsExports.buildReaderTabRow(['saved', 'news', 'pc'], 'saved', { saved: 99, news: 99 }, 'native'))
     <= readerTabsExports.NATIVE_TAB_MAX, 'widest tab row fits native');
+});
+
+// ---- Reader tabs 2 (2026-12-07, worker reader-tabs-2): Clipped / Feed / PC Library, the phone mark, 'Only on phone' ----
+const TAB_NAMES = {
+  en: ['Clipped', 'Feed', 'PC Library'], 'zh-Hans': ['剪藏', '资讯', 'PC 文库'], 'zh-Hant': ['剪藏', '動態', 'PC 文庫'], fr: ['Clips', 'Flux', 'Biblio PC'],
+  de: ['Clips', 'Feed', 'PC-Bibl.'], it: ['Ritagli', 'Feed', 'Libreria PC'], ja: ['クリップ', 'フィード', 'PCライブラリ'], ko: ['클립', '피드', 'PC 라이브러리'],
+  es: ['Recortes', 'Feed', 'Bibl. PC'],
+};
+test('Reader tabs 2: the tab names in nine languages; the widest row fits Native and every pixel font; labels are kept whole', () => {
+  const ALL_ON = { saved: true, news: true, pc: true };
+  try {
+    for (const [lang, names] of Object.entries(TAB_NAMES)) {
+      i18nExports.setLang(lang);
+      assert.deepEqual(['saved', 'news', 'pc'].map(tab => readerTabsExports.readerTabLabel(tab)), names, lang);
+      // Widest case: all counts at 99, the selected tab and the others filtered (each adds '|P').
+      for (const flags of [{}, ALL_ON]) {
+        for (const font of ['native', ...fineExports.FINE_FONTS]) {
+          const row = readerTabsExports.buildReaderTabRow(['saved', 'news', 'pc'], 'saved', { saved: 99, news: 99 }, font, flags);
+          const measure = font === 'native' ? listExports.glassWidth : fineExports.fineMeasure(font);
+          const max = font === 'native' ? readerTabsExports.NATIVE_TAB_MAX : readerTabsExports.fineTabMax(font);
+          assert.ok(measure(row) <= max, `${lang} ${font} ${JSON.stringify(flags)}: '${row}' ${measure(row)} > ${max}`);
+          // The words are shortened only when they must be: never to fewer than two characters.
+          for (const name of names) assert.ok(row.includes(Array.from(name).slice(0, 2).join('')), `${lang} ${font}: '${row}' keeps ${name}`);
+        }
+      }
+    }
+    i18nExports.setLang('en');
+    assert.equal(readerTabsExports.buildReaderTabRow(['saved', 'news', 'pc'], 'saved', { saved: 2, news: 5 }, 'native'), '[Clipped {2}]  Feed {5}  PC Library');
+    assert.equal(readerTabsExports.buildReaderTabRow(['saved', 'news', 'pc'], 'news', { saved: 2, news: 5 }, 'native', { news: true }), 'Clipped {2}  [Feed {5}|P]  PC Library');
+    for (const lang of Object.keys(TAB_NAMES)) {
+      i18nExports.setLang(lang);
+      assert.ok(i18nExports.t('readerOnlyPhone') && i18nExports.t('readerShowAll'), `${lang}: filter labels`);
+      if (lang !== 'en') assert.notEqual(i18nExports.t('readerOnlyPhone'), 'Only on phone', lang);
+    }
+  } finally { i18nExports.setLang('en'); }
+});
+
+test('Reader tabs 2: the phone mark on a right column, the stored filter, local paging', () => {
+  assert.equal(readerTabsExports.withPhoneMark('[Web|20:04]', true), '[Web|20:04|P]');
+  assert.equal(readerTabsExports.withPhoneMark('[Web|20:04]', false), '[Web|20:04]');
+  assert.equal(readerTabsExports.withPhoneMark('', true), '[P]');
+  assert.deepEqual({ ...readerTabsExports.markRow({ title: 'x', right: '[PDF|35%]' }, true) }, { title: 'x', right: '[PDF|35%|P]' });
+  assert.deepEqual({ ...readerTabsExports.parsePhoneOnly(undefined) }, { saved: false, news: false, pc: false });
+  assert.deepEqual({ ...readerTabsExports.parsePhoneOnly('not json') }, { saved: false, news: false, pc: false });
+  assert.deepEqual({ ...readerTabsExports.parsePhoneOnly('["news","bogus","pc"]') }, { saved: false, news: true, pc: true });
+  assert.equal(readerTabsExports.serializePhoneOnly({ saved: true, news: false, pc: true }), '["saved","pc"]');
+  const rows = Array.from({ length: 10 }, (_, i) => i);
+  assert.deepEqual({ ...readerTabsExports.pagePhoneRows(rows, 0, 8) }.items, rows.slice(0, 8));
+  const last = readerTabsExports.pagePhoneRows(rows, 5, 8);
+  assert.deepEqual([last.page, last.items.length, last.hasMore, last.pages], [1, 2, false, 2], 'a page past the end clamps');
+});
+
+test('Reader tabs 2: online, rows with a phone copy end with |P in all three places; Only on phone filters, pages and counts; Show all restores', async () => {
+  const seed = await seededPhoneCopy(async store => {
+    await store.saveDoc({ item: savedItem('doc-journal', 'Field journal'), doc: { text: 'Keeping a field journal.', position: 0 } });
+    // Ten phone copies not in the bridge's first page: paging under the filter is the phone's own.
+    for (let i = 0; i < 9; i++) await store.saveDoc({ item: savedItem(`phone-${i}`, `Phone copy ${i + 1}`, { addedAt: Date.now() - (i + 1) * 1000 }), doc: { text: 'Text.', position: 0 } });
+    await store.saveDoc({ item: savedItem('doc-news-1', 'Markets open higher', { addedAt: Date.now() - 50_000 }), doc: { text: 'News text.', position: 0 }, sourceLabel: 'Wire', newsFeed: NEWS_FEED, inFeed: true });
+    await store.setFeeds([{ id: NEWS_FEED, name: 'Wire', refreshedAt: 1, headlines: [{ key: '1000000000000001', title: 'Markets open higher', id: 'doc-news-1', publishedAt: Date.now() - 3600_000 }] }], new Set(['doc-news-1']));
+  });
+  const docs = readerFixture();
+  withNews(docs);
+  const h = await moduleHarness({ paired: true, capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: 1 },
+    storage: { code: 'eho1.fixture.code', module: 'reader', ...seed }, reader: docs.reader });
+  // Clipped: Field journal has a copy (mark), Trail handbook does not.
+  const rowsNow = () => readerRows(h).slice(1).map((title, i) => [title, rightColumn(h)[i + 1]]);
+  const journal = rowsNow().find(([title]) => title === 'Field journal');
+  assert.match(journal[1], /\|P\]$/, `marked: ${journal[1]}`);
+  assert.doesNotMatch(rowsNow().find(([title]) => title === 'Trail handbook')[1], /\|P/);
+  assert.ok(!/\|P/.test(readerRows(h)[0]), 'no filter yet: the tab row has no mark');
+  // Feed tab: the saved headline is marked, one not on the phone is not.
+  await h.pickRow(1);
+  const feedRows = rowsNow();
+  assert.match(feedRows.find(([title]) => title === 'Markets open higher')[1], /\|P\]$/);
+  assert.doesNotMatch(feedRows.find(([title]) => title === 'Storm closes the harbour')[1], /\|P/);
+  await h.pickRow(1); // back to Clipped
+  assert.match(readerRows(h)[0], /^\[Clipped/);
+  // The long-press row filters Clipped to the phone's copies: ten non-news copies, eight a page.
+  assert.ok(Array.from(h.pages.at(-1).menuObject.menuItems, item => item.itemName).includes('Only on phone'));
+  await h.menu(1133);
+  assert.match(readerRows(h)[0], /^\[Clipped \{10\}\|P\]  Feed/, readerRows(h)[0]);
+  assert.equal(container(h, 'menu-count').content.trim(), '1-8 of 10');
+  assert.equal(readerRows(h).length, 9);
+  assert.ok(rightColumn(h).slice(1).every(right => /\|P\]$/.test(right)), 'every filtered row has the mark');
+  assert.deepEqual(JSON.parse(h.storage.get('reader-tab-phone')), ['saved']);
+  assert.ok(Array.from(h.pages.at(-1).menuObject.menuItems, item => item.itemName).includes('Show all'));
+  for (let i = 0; i < 9; i++) await h.scroll('down'); // from the tab row through eight copies onto page two
+  assert.equal(container(h, 'menu-count').content.trim(), '9-10 of 10', 'paging follows the filter');
+  assert.equal(readerRows(h).length, 3, 'tab row plus two copies');
+  // The Feed tab is not filtered (kept per tab): its tab keeps its own state.
+  assert.ok(!/Feed.*\|P/.test(readerRows(h)[0]));
+  // Switch off: the bridge's list again, nothing filtered.
+  await h.menu(1133);
+  assert.doesNotMatch(readerRows(h)[0], /\|P/);
+  assert.ok(readerRows(h).includes('Trail handbook'));
+  assert.deepEqual(JSON.parse(h.storage.get('reader-tab-phone')), []);
+  // Feed filter: kept per tab, shown on the tab, the headline list is the phone's.
+  await h.pickRow(1);
+  await h.menu(1133);
+  assert.match(readerRows(h)[0], /^Clipped \{\d+\}  \[Feed \{1\}\|P\]/, readerRows(h)[0]);
+  assert.deepEqual(readerRows(h).slice(1), ['Markets open higher']);
+  assert.match(rightColumn(h)[1], /\|P\]$/);
+  assert.deepEqual(JSON.parse(h.storage.get('reader-tab-phone')), ['news']);
+  // Back on Clipped the filter is off there (per tab).
+  await h.pickRow(1);
+  assert.ok(readerRows(h).includes('Trail handbook'));
+});
+
+test('Reader tabs 2: the filter is restored from the phone; offline shows no mark and no filter row', async () => {
+  const seed = await seededPhoneCopy(async store => {
+    await store.saveDoc({ item: savedItem('b1', 'Offline book', { kind: 'pdf', engine: 'text' }), doc: { text: 'Book text.', position: 0 } });
+    await store.saveDoc({ item: savedItem('a1', 'Offline article'), doc: { text: 'Article text.', position: 0 }, sourceLabel: 'Link' });
+  });
+  const calls = [];
+  const away = await moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'), capabilities: { modules: ['coding', 'reader'] },
+    storage: { code: 'eho1.fixture.code', module: 'reader', 'reader-tab-phone': '["saved"]', ...seed }, reader: awayReader(calls) });
+  assert.deepEqual(rightColumn(away).sort(), ['[PDF|On phone]', '[Web|On phone]'], 'offline rows are unchanged');
+  assert.ok(!Array.from(away.pages.at(-1).menuObject?.menuItems ?? [], item => item.itemName).includes('Only on phone'));
+  const docs = readerFixture();
+  withNews(docs);
+  const online = await moduleHarness({ paired: true, capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: 1 },
+    storage: { code: 'eho1.fixture.code', module: 'reader', 'reader-tab-phone': '["saved"]', ...seed }, reader: docs.reader });
+  assert.match(readerRows(online)[0], /^\[Clipped \{2\}\|P\]/, readerRows(online)[0]);
+  assert.deepEqual(readerRows(online).slice(1).sort(), ['Offline article', 'Offline book']);
 });
 
 test('list cursor: a heading row is never selected; swipe up from the first selectable row stays', async () => {
@@ -10328,7 +10452,7 @@ test('offline: the Reader opens on the phone\'s copy (no offline page), marks it
   const h = await moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'), storage: { code: 'eho1.fixture.code', module: 'reader', ...seed },
     capabilities: { modules: ['coding', 'reader'] }, reader: awayReader(calls) });
   assert.ok(!/Cannot reach your PC/.test(JSON.stringify(h.pages.at(-1))), 'not the offline page');
-  assert.match(readerRows(h)[0], /^\[Saved \{1\}\]  News \{1\}$/);
+  assert.match(readerRows(h)[0], /^\[Clipped \{1\}\]  Feed \{1\}$/);
   // Saved lists what he sent, not News articles (2026-12-07): the News article shows under the News tab only.
   assert.deepEqual(readerRows(h).slice(1), ['Offline book']);
   assert.deepEqual(rightColumn(h).slice(1), ['[PDF|On phone]']);
@@ -10348,11 +10472,11 @@ test('offline: the Reader opens on the phone\'s copy (no offline page), marks it
   assert.equal(queue.positions?.b1?.position, 0, 'the place is queued for the bridge');
   // Back to the list; Delete from the long-press menu says it needs the PC.
   await h.back();
-  assert.match(readerRows(h)[0], /^\[Saved/);
+  assert.match(readerRows(h)[0], /^\[Clipped/);
   assert.deepEqual(readerRows(h).slice(1), ['Offline book']);
   // News tab: the saved feed (one feed: its saved articles), no call to the news routes.
   await h.pickRow(1);
-  assert.match(readerRows(h)[0], /\[News/);
+  assert.match(readerRows(h)[0], /\[Feed/);
   assert.deepEqual(readerRows(h).slice(1), ['Saved headline']);
   assert.ok(!calls.includes('news') && !calls.includes('newsList'));
   await h.pickRow(2);
@@ -10590,7 +10714,7 @@ test('Offline Saved tab lists shared links only; News articles show under the Ne
   });
   const h = await moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'), storage: { code: 'eho1.fixture.code', module: 'reader', ...seed },
     capabilities: { modules: ['coding', 'reader'] }, reader: awayReader([]) });
-  assert.match(readerRows(h)[0], /^\[Saved \{1\}\]  News \{1\}/, 'the Saved count has the link only');
+  assert.match(readerRows(h)[0], /^\[Clipped \{1\}\]  Feed \{1\}/, 'the Clipped count has the link only');
   assert.deepEqual(readerRows(h).slice(1), ['Shared link']);
   await h.pickRow(1); // Saved -> News
   assert.deepEqual(readerRows(h).slice(1), ['News article']);

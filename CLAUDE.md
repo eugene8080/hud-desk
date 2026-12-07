@@ -88,6 +88,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-07 UTC from the newest worklog entries:
+- 2026-12-07 UTC worker reader-tabs-2 (Claude, branch eugene8080/reader-tabs-2, not merged; app only): tabs renamed Clipped / Feed /
+  PC Library (nine languages); online rows with a phone copy end `|P`; long-press 'Only on phone' / 'Show all' per tab (pref
+  `reader-tab-phone`, tab shows `|P`). Offline unchanged. NOT done: his G2 check; coordinator merge and release.
 - 2026-12-07 UTC worker page-scroll-2 (Cursor; merged, beta 1.0.224, bridge 1.0.224, extension 1.0.11): after a scroll, front-page
  links jobs wait 4 s quiet at the bottom (2 s if never scrolled); height growth at the bottom re-scrolls and restarts
  that quiet; log adds `articles=M`; a page feed with 0 article links keeps its last list (`no article links`).
