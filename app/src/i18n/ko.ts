@@ -963,5 +963,12 @@ export const ko: Record<Key, string> = {
   newsNoChrome: '이 사이트는 \'PC의 Chrome으로 가져오기\'에 없습니다. PC 자체 가져오기로만 기사를 읽으므로 많은 기사가 전문으로 열리지 않습니다.',
   newsOpenChromeList: "“PC의 Chrome으로 가져오기” 열기",
   newsSaved: '저장했습니다.',
-  newsLimit: '피드는 최대 10개입니다.',
+  newsLimit: "피드는 최대 30개입니다.",
+  newsSummaryShort: "요약",
+  newsSummaryStatus: "이 로그인으로 읽을 수 있는 전체 기사가 없습니다: 제목과 요약만 표시",
+  newsPaywallNote: "전문을 읽으려면 PC의 Chrome에서 구독이 필요합니다. 구독하지 않으면 제목, 요약, 무료 기사만 표시됩니다.",
+  newsModeLabel: "미리 읽기",
+  newsModeAhead: "미리 준비",
+  newsModeOpen: "열 때",
+  newsModeNote: "횟수 제한이 있는 사이트(예: Washington Post)는 페이지를 불러올 때마다 무료 기사가 줄어듭니다. \"열 때\"를 고르면 제목을 열기 전에는 아무것도 가져오지 않습니다.",
 };

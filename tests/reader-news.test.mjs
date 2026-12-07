@@ -2,7 +2,7 @@
 // an injected clock: no network, no Chrome, no real feed.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createNews, DAILY_CAP, DEFAULT_PRELOAD, MAX_FEEDS, MAX_PAGE_ITEMS, PRESETS, isArticleHref, parseFeed, parsePage, readNews } from '../bridge/reader-news.mjs';
+import { chromeFeedText, COLD_TRIES, createNews, DAILY_CAP, DEFAULT_PRELOAD, MAX_FEEDS, MAX_PAGE_ITEMS, PRESETS, isArticleHref, parseFeed, parsePage, readNews } from '../bridge/reader-news.mjs';
 import { tempDir } from './reader-helpers.mjs';
 
 const RSS = items => `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel>
@@ -42,9 +42,9 @@ test('parseFeed: refuses a non-feed and a feed that declares entities', () => {
   assert.throws(() => parseFeed('<?xml version="1.0"?><!DOCTYPE r [<!ENTITY a "b">]><rss><channel/></rss>'), /not accepted/);
 });
 
-test('readNews: validates feeds like the library roots (https only, at most 10, unique ids) and the preload', () => {
+test('readNews: validates feeds like the library roots (https only, at most 30, unique ids) and the preload', () => {
   const good = { id: '0123456789abcdef', name: ' Wire ', url: 'https://example.com/feed.xml', addedAt: 5 };
-  const many = Array.from({ length: 12 }, (_, i) => ({ ...good, id: i.toString(16).padStart(16, '0'), url: `https://example.com/${i}` }));
+  const many = Array.from({ length: 35 }, (_, i) => ({ ...good, id: i.toString(16).padStart(16, '0'), url: `https://example.com/${i}` }));
   assert.deepEqual(readNews(undefined), { feeds: [], preload: DEFAULT_PRELOAD });
   const result = readNews({ feeds: [good, { ...good }, { ...good, id: 'bad' }, { ...good, id: 'fedcba9876543210', url: 'http://example.com/a' },
     { ...good, id: '1111111111111111', url: 'https://user:pw@example.com/a' }, { ...good, id: '2222222222222222', preset: 'nope', name: '' }], preload: 7 });
@@ -98,7 +98,7 @@ test('presets: skip rules of the new RSS sources, page presets, validation', () 
   assert.equal(PRESETS.wapo.kind, 'page');
   assert.equal(PRESETS.provincePage.kind, 'page');
   assert.equal(PRESETS.bbc.site, 'bbc.co.uk');
-  assert.equal(Object.keys(PRESETS).length, 15);
+  assert.equal(Object.keys(PRESETS).length, 21);
   const xml = RSS(
     '<item><title>Ok</title><link>https://www.bbc.co.uk/news/articles/ok</link></item>' +
     '<item><title>Vid</title><link>https://www.bbc.co.uk/news/videos/clip</link></item>' +
@@ -109,7 +109,7 @@ test('presets: skip rules of the new RSS sources, page presets, validation', () 
 
 // A service over fake hooks. `behaviour(url)` decides what a fetched article becomes: 'ready', 'failed', 'partial' (a
 // teaser from the bridge's fetch), 'chrome-teaser'.
-function harness(t, { feed = RSS(Array.from({ length: 12 }, (_, i) => item(i + 1)).join('')), settings = {}, options = {}, behaviour = () => 'ready', pageHtml = PAGE, chromeHtml = null } = {}) {
+function harness(t, { feed = RSS(Array.from({ length: 12 }, (_, i) => item(i + 1)).join('')), settings = {}, options = {}, behaviour = () => 'ready', pageHtml = PAGE, chromeHtml = null, refuse = 0 } = {}) {
   const log = [];
   const clock = { now: Date.UTC(2026, 11, 7, 12) };
   const records = new Map();
@@ -119,6 +119,7 @@ function harness(t, { feed = RSS(Array.from({ length: 12 }, (_, i) => item(i + 1
   const pageJobs = [];
   let feedBody = feed;
   let userBusy = false;
+  let refuseStatus = refuse;
   const listed = new Set(['example.com', 'example.org']);
   let saved = { feeds: [{ id: 'aaaaaaaaaaaaaaaa', name: 'Wire', url: 'https://example.com/feed.xml', addedAt: 1, onlyReadable: true }], preload: 10, ...settings };
   let counter = 0;
@@ -127,6 +128,7 @@ function harness(t, { feed = RSS(Array.from({ length: 12 }, (_, i) => item(i + 1
     sleep: async ms => { sleeps.push(ms); clock.now += ms; await new Promise(resolve => setTimeout(resolve, 1)); },
     fetch: async url => {
       requests.push(url);
+      if (refuseStatus) throw Object.assign(new Error('refused'), { status: refuseStatus });
       const body = typeof feedBody === 'function' ? feedBody() : feedBody;
       const html = String(url).includes('/feed') || String(url).endsWith('.xml') || String(url).includes('rss') ? body : pageHtml;
       return { bytes: Buffer.from(html), status: 200, url };
@@ -166,7 +168,7 @@ function harness(t, { feed = RSS(Array.from({ length: 12 }, (_, i) => item(i + 1
   };
   const news = createNews(deps);
   t.after(() => news.close());
-  return { news, log, clock, records, requests, sleeps, fetches, pageJobs, setFeed: body => { feedBody = body; }, setBusy: value => { userBusy = value; },
+  return { news, log, clock, records, requests, sleeps, fetches, pageJobs, setFeed: body => { feedBody = body; }, setBusy: value => { userBusy = value; }, setRefuse: status => { refuseStatus = status; },
     saved: () => saved, FEED: 'aaaaaaaaaaaaaaaa', listed, setListed: sites => { listed.clear(); for (const site of sites) listed.add(site); } };
 }
 
@@ -189,7 +191,7 @@ test('preload: the first 10 items in feed order, one at a time, a 30 s pause bet
   const list = await h.news.list(h.FEED, 0, 40);
   assert.equal(list.total, 12);
   assert.deepEqual(list.items.map(entry => entry.state), [...Array(10).fill('ready'), 'new', 'new']);
-  assert.ok(h.log.some(line => /^news feed=aaaaaaaaaaaaaaaa http=200 items=12 new=12 queued=10 expired=0$/.test(line)), h.log.join('\n'));
+  assert.ok(h.log.some(line => /^news feed=aaaaaaaaaaaaaaaa http=200 items=12 new=12 queued=10 expired=0 via=fetch$/.test(line)), h.log.join('\n'));
   // A second refresh with ten ready fetches nothing more.
   h.clock.now += 6 * 60_000;
   await h.news.refresh(h.FEED);
@@ -356,7 +358,7 @@ test('preload: a Chrome-list refusal is one probe per refresh, attempts not coun
   assert.equal(first.attempts, 0, 'the refusal is not counted toward the tries');
   assert.equal(first.chromeWait, true);
   const states = (await h.news.list(h.FEED, 0, 40)).items.map(entry => entry.state);
-  assert.deepEqual(states.slice(0, 3), ['failed', 'new', 'new'], 'untried items stay new');
+  assert.deepEqual(states.slice(0, 3), ['summary', 'summary', 'summary'], 'no readable article and Chrome cannot fix it here: headlines with summaries');
   const opened = await h.news.open(h.FEED, (await h.news.list(h.FEED, 0, 40)).items[1].key);
   assert.equal(h.fetches.length, 2, 'opening an untried item still fetches it');
   assert.match(opened.id, /^rec/);
@@ -408,4 +410,172 @@ test('a page feed: Chrome HTML when listed (no Reader record), else the bridge f
   const cnn = await chrome.news.change({ add: { preset: 'cnn' } });
   assert.equal(cnn.feeds.at(-1).kind, 'page');
   assert.equal(cnn.feeds.at(-1).url, PRESETS.cnn.url);
+});
+
+// ---- news-sources-2 (2026-12-07): 30 feeds, feeds read through Chrome, WSJ, presets on URL feeds, readers without a subscription ----
+
+test('30 feeds: the 31st is refused, readNews keeps 30, and the glasses page 30 feeds', async t => {
+  const feeds = Array.from({ length: 30 }, (_, i) => ({ id: i.toString(16).padStart(16, '0'), name: `Wire ${i}`, url: `https://example.com/feed${i}.xml`, addedAt: 1 }));
+  assert.equal(MAX_FEEDS, 30);
+  assert.equal(readNews({ feeds: [...feeds, { ...feeds[0], id: 'ffffffffffffffff', url: 'https://example.com/more.xml' }] }).feeds.length, 30);
+  const h = harness(t, { settings: { feeds, preload: 0 } });
+  await assert.rejects(h.news.change({ add: { url: 'https://example.org/more.xml' } }), /at most 30 feeds/);
+  const overview = await h.news.overview();
+  assert.equal(overview.feeds.length, 30);
+  assert.ok(overview.presets.every(preset => typeof preset.paper === 'string' && typeof preset.paywall === 'boolean'));
+});
+
+test('a feed the bridge cannot fetch (403) is read through the PC\'s Chrome when its site is on the list; the route is logged', async t => {
+  const h = harness(t, { settings: { preload: 0 }, refuse: 403, chromeHtml: RSS(item(1) + item(2)) });
+  assert.equal(await h.news.refresh(h.FEED), true);
+  assert.deepEqual(h.pageJobs, ['https://example.com/feed.xml'], 'one Chrome job, the same no-record job as a front page');
+  assert.equal((await h.news.list(h.FEED, 0, 40)).total, 2);
+  assert.ok(h.log.some(line => /http=200 items=2 .* via=chrome$/.test(line)), h.log.join('\n'));
+  // Not on the Chrome list: the refusal stays the reason, Chrome is not asked.
+  const other = harness(t, { settings: { preload: 0 }, refuse: 403, chromeHtml: RSS(item(1)) });
+  other.setListed([]);
+  assert.equal(await other.news.refresh(other.FEED), false);
+  assert.deepEqual(other.pageJobs, []);
+  assert.equal((await other.news.overview()).feeds[0].error, 'HTTP 403');
+  // Chrome away (no page back): the same refusal.
+  const away = harness(t, { settings: { preload: 0 }, refuse: 403 });
+  assert.equal(await away.news.refresh(away.FEED), false);
+  assert.equal((await away.news.overview()).feeds[0].error, 'HTTP 403');
+  // A 404 is not a refusal Chrome can fix.
+  const gone = harness(t, { settings: { preload: 0 }, refuse: 404, chromeHtml: RSS(item(1)) });
+  assert.equal(await gone.news.refresh(gone.FEED), false);
+  assert.deepEqual(gone.pageJobs, []);
+});
+
+test('chromeFeedText: XML text passes; Chrome\'s XML viewer copy gives back the source XML', () => {
+  const xml = RSS(item(1));
+  assert.equal(chromeFeedText(xml), xml);
+  const viewer = '<html><body><div id="webkit-xml-viewer-source-xml"><rss version="2.0"><channel><title>T</title></channel></rss></div></body></html>';
+  const text = chromeFeedText(viewer);
+  assert.match(text, /^<rss/);
+  assert.equal(parseFeed(text).title, 'T');
+  assert.equal(chromeFeedText('<html><body>hi</body></html>'), '<html><body>hi</body></html>');
+});
+
+test('WSJ presets: live feed addresses, video and podcast links skipped, a front page with the generic rule', () => {
+  const ids = ['wsjWorld', 'wsjMarkets', 'wsjBusiness', 'wsjTech', 'wsjPolitics'];
+  assert.deepEqual(ids.map(id => PRESETS[id].url.split('/').pop()), ['RSSWorldNews', 'RSSMarketsMain', 'WSJcomUSBusiness', 'RSSWSJD', 'socialpoliticsfeed']);
+  for (const id of ids) {
+    assert.deepEqual([...PRESETS[id].skip], ['/video/', '/podcasts/']);
+    assert.equal(PRESETS[id].paper, 'The Wall Street Journal');
+    assert.equal(PRESETS[id].paywall, true);
+    assert.ok(PRESETS[id].url.startsWith('https://feeds.content.dowjones.io/public/rss/'));
+  }
+  assert.equal(PRESETS.wsj.kind, 'page');
+  assert.equal(PRESETS.wsj.url, 'https://www.wsj.com/');
+  assert.equal(PRESETS.wsj.rule, undefined, 'the generic rule');
+  const xml = RSS(
+    '<item><title>Ok</title><link>https://www.wsj.com/world/china/some-story-abc123</link></item>' +
+    '<item><title>Vid</title><link>https://www.wsj.com/video/series/clip</link></item>' +
+    '<item><title>Pod</title><link>https://www.wsj.com/podcasts/the-journal/ep-1</link></item>');
+  assert.deepEqual(parseFeed(xml, { skip: PRESETS.wsjWorld.skip }).items.map(entry => entry.title), ['Ok']);
+  assert.equal(isArticleHref('https://www.wsj.com/world/china/some-story-abc123', { pageUrl: 'https://www.wsj.com/', site: 'wsj.com' }), true);
+  assert.equal(isArticleHref('https://www.wsj.com/video/series/clip', { pageUrl: 'https://www.wsj.com/', site: 'wsj.com' }), false);
+});
+
+test('a preset with the address of a feed added by hand attaches to it, on load and on add; the user\'s name stays', async t => {
+  const economist = { id: '0000000000000001', name: 'www.economist.com', url: PRESETS.economist.url, addedAt: 1 };
+  const named = { id: '0000000000000002', name: 'My FT', url: PRESETS.ft.url, addedAt: 1 };
+  const loaded = readNews({ feeds: [economist, named] }).feeds;
+  assert.deepEqual(loaded.map(feed => [feed.preset, feed.name]), [['economist', PRESETS.economist.name], ['ft', 'My FT']]);
+  const h = harness(t, { settings: { feeds: [{ id: 'aaaaaaaaaaaaaaaa', name: 'Mine', url: PRESETS.cbc.url, addedAt: 1, onlyReadable: true }], preload: 0 } });
+  const answer = await h.news.change({ add: { preset: 'cbc' } });
+  assert.equal(answer.feeds.length, 1, 'no duplicate');
+  assert.deepEqual([answer.feeds[0].preset, answer.feeds[0].name], ['cbc', 'Mine']);
+  assert.deepEqual(h.saved().feeds[0].preset, 'cbc');
+  await assert.rejects(h.news.change({ add: { preset: 'cbc' } }), /already added/);
+});
+
+const manyItems = count => RSS(Array.from({ length: count }, (_, i) => item(i + 1)).join(''));
+
+test('no readable article: the list shows headlines as summaries, a refresh stops after 3 subscriber-only results in a row, the next refresh goes on', async t => {
+  const h = harness(t, { feed: manyItems(12), settings: { preload: 10 }, behaviour: () => 'chrome-teaser' });
+  await h.news.refresh(h.FEED);
+  await h.news.idle();
+  assert.equal(h.fetches.length, 3, 'three page loads, then the feed waits for its next refresh');
+  let list = await h.news.list(h.FEED, 0, 40);
+  assert.equal(list.total, 12, 'every headline is listed');
+  assert.ok(list.items.every(entry => entry.state === 'summary'));
+  assert.equal((await h.news.overview()).feeds[0].summary, true);
+  const preview = await h.news.preview(h.FEED, list.items[0].key, 'Summary');
+  assert.equal(preview.ok, true);
+  h.clock.now += 31 * 60_000;
+  await h.news.refresh(h.FEED);
+  await h.news.idle();
+  assert.deepEqual(h.fetches.slice(3).map(url => url.split('/').pop()), ['story-4', 'story-5', 'story-6'], 'the untried items, in feed order');
+});
+
+test('one free story among subscriber-only ones: the list shows only the readable articles, no summary rows', async t => {
+  const h = harness(t, { feed: manyItems(12), settings: { preload: 1 }, behaviour: url => (url.endsWith('story-4') ? 'ready' : 'chrome-teaser') });
+  await h.news.refresh(h.FEED);
+  await h.news.idle();
+  assert.equal((await h.news.list(h.FEED, 0, 40)).items.every(entry => entry.state === 'summary'), true, 'three teasers: summaries so far');
+  h.clock.now += 31 * 60_000;
+  await h.news.refresh(h.FEED);
+  await h.news.idle();
+  const list = await h.news.list(h.FEED, 0, 40);
+  assert.equal(list.items[0].state, 'ready', 'the readable article comes first');
+  assert.equal(list.items.some(entry => entry.state === 'summary'), false);
+  assert.equal(list.items.some(entry => /Story [123]\b/.test(entry.title)), false, 'subscriber-only items stay hidden');
+  assert.equal((await h.news.overview()).feeds[0].summary, false);
+});
+
+test('a feed whose last 20 tries gave no readable article tries at most 2 new items per refresh', async t => {
+  const h = harness(t, { feed: manyItems(40), settings: { preload: 20 }, behaviour: () => 'chrome-teaser' });
+  const perRefresh = [];
+  for (let round = 0; round < 9; round++) {
+    const before = h.fetches.length;
+    h.clock.now += 31 * 60_000;
+    await h.news.refresh(h.FEED);
+    await h.news.idle();
+    perRefresh.push(h.fetches.length - before);
+  }
+  assert.deepEqual(perRefresh, [3, 3, 3, 3, 3, 3, COLD_TRIES, COLD_TRIES, COLD_TRIES], 'six refreshes of 3 make 18 tries; the 7th reaches 20 after two, then 2 per refresh');
+  // One free story ends the cold spell.
+  const free = harness(t, { feed: manyItems(40), settings: { preload: 20 }, behaviour: url => (url.endsWith('story-2') ? 'ready' : 'chrome-teaser') });
+  for (let round = 0; round < 3; round++) { free.clock.now += 31 * 60_000; await free.news.refresh(free.FEED); await free.news.idle(); }
+  assert.equal(free.news.peek().feeds[free.FEED].recent.some(Boolean), true);
+});
+
+test('preload mode: presets of metered sites default to "When I open it", the others to "Ready in advance"; a matched URL feed takes the preset\'s', () => {
+  const open = ['wapoWorld', 'wapoPolitics', 'wapoUs', 'wapo', 'scmp', 'economist', 'ft', 'wsjWorld', 'wsjMarkets', 'wsjBusiness', 'wsjTech', 'wsjPolitics', 'wsj'];
+  for (const id of Object.keys(PRESETS)) assert.equal(PRESETS[id].mode, open.includes(id) ? 'open' : 'ahead', id);
+  const feeds = readNews({ feeds: [
+    { id: '0000000000000001', name: 'x', url: PRESETS.wapoWorld.url, addedAt: 1 },
+    { id: '0000000000000002', name: 'x', url: 'https://example.com/custom', addedAt: 1 },
+    { id: '0000000000000003', name: 'x', url: PRESETS.bbc.url, addedAt: 1 },
+    { id: '0000000000000004', name: 'x', url: PRESETS.ft.url, addedAt: 1, preloadMode: 'ahead' }] }).feeds;
+  assert.deepEqual(feeds.map(feed => feed.preloadMode), ['open', 'ahead', 'ahead', 'ahead'], 'a saved choice stays; otherwise the preset\'s default; custom feeds are ahead');
+});
+
+test('"When I open it": no background fetch, every headline listed, an opened one is fetched then and a known subscriber-only one is hidden or marked', async t => {
+  const h = harness(t, { feed: manyItems(6), settings: { feeds: [{ id: 'aaaaaaaaaaaaaaaa', name: 'Post', url: 'https://example.com/feed.xml', addedAt: 1, onlyReadable: true, preloadMode: 'open' }], preload: 10 },
+    behaviour: url => (url.endsWith('story-2') ? 'chrome-teaser' : 'ready') });
+  await h.news.refresh(h.FEED);
+  await h.news.idle();
+  assert.deepEqual(h.fetches, [], 'nothing is fetched in the background');
+  let list = await h.news.list(h.FEED, 0, 40);
+  assert.equal(list.total, 6);
+  assert.ok(list.items.every(entry => entry.state === 'unopened'), 'every headline, unknown ones as summary rows');
+  const overview = (await h.news.overview()).feeds[0];
+  assert.deepEqual([overview.preloadMode, overview.summary], ['open', false]);
+  const keys = list.items.map(entry => entry.key);
+  await h.news.open(h.FEED, keys[0]);
+  await h.news.open(h.FEED, keys[1]);
+  assert.deepEqual(h.fetches.map(url => url.split('/').pop()), ['story-1', 'story-2'], 'fetched when opened');
+  list = await h.news.list(h.FEED, 0, 40);
+  assert.deepEqual(list.items.map(entry => entry.state), ['ready', 'unopened', 'unopened', 'unopened', 'unopened'], 'the subscriber-only story is hidden');
+  await h.news.change({ onlyReadable: { id: h.FEED, value: false } });
+  assert.deepEqual((await h.news.list(h.FEED, 0, 40)).items.slice(0, 2).map(entry => entry.state), ['ready', 'subscriber'], 'marked when the switch is off');
+  await assert.rejects(h.news.change({ preloadMode: { id: h.FEED, value: 'sometimes' } }), /bad request/);
+  const after = await h.news.change({ preloadMode: { id: h.FEED, value: 'ahead' } });
+  assert.equal(after.feeds[0].preloadMode, 'ahead');
+  await h.news.idle();
+  assert.ok(h.fetches.length > 2, 'back to "Ready in advance": the preload runs again');
+  assert.equal(h.saved().feeds[0].preloadMode, 'ahead');
 });

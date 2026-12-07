@@ -160,7 +160,7 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
 - **Sources.** No feed by default: with none, the bridge makes no feed request and nothing changes. Settings > Reader >
   *News feeds* (phone): one select *Add a news source* and *Add* for a preset not already added, or an address. Two kinds:
   **RSS/Atom** (the default; `kind` absent or `'rss'`) and **front page** (`kind: 'page'`). A page feed's URL is a site's
-  home page. At most 10 feeds, stored in the Reader's `settings.json` as `news: { feeds: [{ id, name, url, addedAt,
+  home page. At most 30 feeds (10 until 2026-12-07), stored in the Reader's `settings.json` as `news: { feeds: [{ id, name, url, addedAt,
   preset?, kind?, onlyReadable }], preload }`, validated like the library folders (https only, unique ids). An RSS feed
   is read with the bridge's public fetch: https only, 2 MB, 15 s idle and 40 s in all, 5 redirects, a feed that declares
   XML entities refused. **The feed's order is kept** (a front page is not in time order); title, link, plain-text
@@ -172,9 +172,9 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
   | New York Times top stories | RSS | `https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml` | none | nytimes.com (login, full text) |
   | BBC News top stories | RSS | `https://feeds.bbci.co.uk/news/rss.xml` | `/news/videos/`, `/iplayer/`, `/sounds/` | not required for the public articles |
   | CBC top stories | RSS | `https://www.cbc.ca/webfeed/rss/rss-topstories` | `/player/` | not required for the public articles |
-  | The Guardian international | RSS | `https://www.theguardian.com/international/rss` | `/video/`, `/audio/`, `/gallery/` | not required |
-  | The Economist latest | RSS | `https://www.economist.com/latest/rss.xml` | `/podcasts/` | economist.com (403 without Chrome) |
-  | Financial Times home | RSS | `https://www.ft.com/rss/home` | none | ft.com (403 without Chrome) |
+  | The Guardian international | RSS | `https://www.theguardian.com/international/rss` | `/video/`, `/audio/`, `/gallery/` | not required for the articles; the feed itself answers HTTP 403 to the bridge's fetch (2026-12-07), so add theguardian.com to the list to read the feed through Chrome |
+  | The Economist latest | RSS | `https://www.economist.com/latest/rss.xml` | `/podcasts/` | economist.com (the feed reads fine with the bridge's fetch, 100 items, 2026-12-07; the articles are teasers without a login) |
+  | Financial Times home | RSS | `https://www.ft.com/rss/home` | none | ft.com (login; most stories are teasers) |
   | Washington Post world | RSS | `https://feeds.washingtonpost.com/rss/world` | none | washingtonpost.com (full text) |
   | Washington Post politics | RSS | `https://feeds.washingtonpost.com/rss/politics` | none | washingtonpost.com |
   | Washington Post U.S. | RSS | `https://feeds.washingtonpost.com/rss/national` | none | washingtonpost.com |
@@ -182,7 +182,29 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
   | The Province | RSS | `https://theprovince.com/feed` | none | not required for the public articles |
   | CNN front page | page | `https://edition.cnn.com/` | dated path `/YYYY/MM/DD/…` | edition.cnn.com (the page, and the articles) |
   | Washington Post front page | page | `https://www.washingtonpost.com/` | dated path | washingtonpost.com |
+  | WSJ World / Markets / U.S. Business / Technology / Politics | RSS | `https://feeds.content.dowjones.io/public/rss/` + `RSSWorldNews` / `RSSMarketsMain` / `WSJcomUSBusiness` / `RSSWSJD` / `socialpoliticsfeed` | `/video/`, `/podcasts/` | wsj.com (paywalled) |
+  | WSJ front page | page | `https://www.wsj.com/` | the generic rule below (not checked against the live page) | wsj.com |
   | The Province front page | page | `https://theprovince.com/` | `/news/` plus a hyphen slug | theprovince.com (plain HTML had no article links, 2026-12-07) |
+
+  The old `feeds.a.dj.com` WSJ feeds stopped on 2025-01-27; `https://www.wsj.com/xml/rss/3_7085.xml` answers 401. The
+  Dow Jones feeds `RSSOpinion` (it mixes in `/video/series` and `/podcasts/`) and `RSSLifestyle` have no preset: add them by
+  address. The phone's add select groups the presets by newspaper (`paper` in the presets list); a preset with `paywall: true`
+  shows a note: full text needs a subscription in the PC's Chrome; without one you get headlines, summaries and any free
+  stories.
+
+  **Preload mode (2026-12-07; per feed).** Eugene: on metered sites such as the Washington Post the background preload may
+  use up the monthly free articles instead of finding free stories. *Ready in advance* (`preloadMode: 'ahead'`) is the preload
+  described below. *When I open it* (`'open'`) fetches nothing in the background: the headline list shows **every** headline
+  (an unknown one marked *Summary*, a click fetches it through Chrome as usual); a story once known to be subscriber only
+  is hidden with *Only articles I can read* on and marked *Subscriber* when off; if its fetch fails, the failure page still
+  offers the feed's description as the Preview document. Defaults: *When I open it* for the Washington Post, SCMP, The
+  Economist, Financial Times and WSJ presets (and a URL feed with the same address: it takes the default when no choice is
+  saved); *Ready in advance* for Bloomberg, NYT, BBC, CBC, The Guardian, The Province, CNN and custom feeds. The phone shows
+  the mode per feed (a select) with a one-line note on metered sites; `POST /api/reader/news/settings` `{ preloadMode: { id,
+  value: 'ahead'|'open' } }`. The no-subscription rules below apply to *Ready in advance* feeds.
+
+  **A preset with the address of a feed added by hand joins that feed** when the settings load and when it is added
+  (no duplicate): the skip rules, site and note apply; a name the user typed stays, the default name (the host) becomes the preset's.
 
   A custom address is RSS/Atom unless the form's *Front page* choice is set. A custom front page uses a generic rule:
   same site (the page's host or a subdomain of it), https, a path of 2+ segments whose last one is a hyphen slug or a
@@ -195,6 +217,21 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
   (sites that serve the links in the HTML). The current extension capture waits for article text of 100 characters, else
   for `readyState` `complete` with body text; a home page has the latter, so the extension is unchanged. Cost: one Chrome
   page load per front page per refresh, besides each article later fetched.
+- **A feed the bridge cannot fetch (2026-12-07).** When the bridge's own fetch of an RSS/Atom feed is refused (401, 403, 429,
+  451 or another 4xx except 404 and 410: The Economist's feed answers 403 to the bridge) and the site is on *Fetch through the
+  PC's Chrome*, the feed is loaded by the PC's Chrome with the same no-record job as a front page. Extension 1.0.9 sends a
+  page whose content type is XML as its own XML text (`XMLSerializer`, no wait for body text); a copy of Chrome's XML viewer
+  from an older extension is read back from `#webkit-xml-viewer-source-xml` (`chromeFeedText`). The log line of each
+  refresh ends with `via=fetch` or `via=chrome`. Site not on the list, or Chrome away: the refusal stays the reason (`HTTP 403`).
+- **Readers without a subscription (2026-12-07).** A feed never ends as an empty list or a list of failures. While the feed
+  has **no readable article** and at least one tried item was subscriber only, failed, or a teaser, the headline list shows
+  **every headline** with the marker *Summary*; opening one shows the feed's description as the *Preview* document, with
+  no page load. The moment one article is readable, the list shows only its readable articles (subscriber-only items stay
+  hidden with *Only articles I can read* on), as before. The phone's status line then says *No full articles with this
+  login: headlines and summaries*. **Page-load limits**: per feed and refresh the preload stops after **3 subscriber-only
+  results in a row**; a feed whose **last 20 tries** gave no readable article tries **at most 2 new items per refresh**.
+  Every item still gets its one try over a few refreshes, and any free story comes in full. State: `recent` (the last 20
+  results) in `news.json`.
 - **Refresh.** When the bridge starts with feeds, every 30 minutes, and when the glasses or the phone open a News list
   whose last try is older than 5 minutes (the first list of a feed waits up to 8 s for its first read). One refresh at a
   time per feed. The log line: `news feed=<id> http=200 items=N new=N queued=N expired=N`.
@@ -233,7 +270,7 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
   (*Browse PC folders* or *News*): its ninth row under row 0 was free. With both lead rows the page holds seven
   documents, so row 0, the two lead rows and the documents stay within the nine native rows and the list does not
   scroll. A pixel font already subtracts every lead row from the rows it fits. One feed opens its headline list;
-  several, a list of feeds (`[ready/items]`) first. A headline's row: the title, and on the right the age (`[2h]`,
+  several, a list of feeds (`[ready/items]`) first, paged like the headline list (rows a page = the list's rows minus row 0; a count label such as `1-9 of 10`; the cursor returns to the same feed; checked with 10 and 30 feeds, native and Terminus). A headline's row: the title, and on the right the age (`[2h]`,
   `[3d]`) or its state (`[Fetching]`, `[Failed]`, `[Preview]`, `[Subscriber]`). Scroll, page and select as in the other
   Reader lists, keys as there. A click opens the article in the normal Reader view (pages, contents, find, Ask AI); a double-click returns to
   the list on the same row. A headline with no article yet is fetched now: the waiting page shows the Reader's progress.
@@ -1537,11 +1574,11 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
 - News feeds (2026-12-07; `capabilities.readerNews`: the number of feeds set, a number whenever the routes exist;
   `bridge/reader-news.mjs`):
   - `GET /api/reader/news` -> `{ ok: true, preload, feeds: [{ id, name, url, kind, preset?, onlyReadable, refreshedAt, items,
-    ready, subscriber, failed, fetching, error, chrome? }], presets: [{ id, name, site, kind }] }`. `kind` is `rss` or
+    ready, subscriber, failed, fetching, error, chrome?, summary, preloadMode }], presets: [{ id, name, site, kind, paper, paywall, mode }] }`. `summary: true`: no readable article in the feed (the list shows summary rows). `kind` is `rss` or
     `page`. `chrome: false`: the articles' site is not on the Chrome list.
   - `POST /api/reader/news/settings` `{ add: { preset } }` (any preset id above) | `{ add: { url, name?, kind?: 'rss'|'page' } }` | `{ remove: id }` |
     `{ preload: 0..20 }` | `{ onlyReadable: { id, value } }` -> the same answer. 400 `https feed address only`, `unknown
-    preset`, `address refused: public https sites only`, `at most 10 feeds`, `preload 0 to 20`, `unknown setting`; 404
+    preset`, `address refused: public https sites only`, `at most 30 feeds`, `preload 0 to 20`, `unknown setting`; 404
     `not found`; 409 `feed already added`; 500 `setting not saved`.
   - `GET /api/reader/news/list?feed=<id>&page=<n>[&size=1..40]` -> `{ ok: true, feed: { id, name }, items: [{ key, title,
     state: 'ready'|'fetching'|'failed'|'partial'|'subscriber'|'new', publishedAt?, id? }], hasMore, total, refreshedAt,

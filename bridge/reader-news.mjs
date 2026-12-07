@@ -29,7 +29,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DOMParser, parseHTML } from 'linkedom';
 
-export const MAX_FEEDS = 10;
+export const MAX_FEEDS = 30;
 export const DEFAULT_PRELOAD = 10;
 export const MAX_PRELOAD = 20;
 export const MAX_FEED_BYTES = 2 * 1024 * 1024;
@@ -54,46 +54,72 @@ export const SUBSCRIBER_RETRY_MS = 24 * 60 * 60_000;
 export const SETTLE_MS = 240_000;
 // A failed item is tried this many times over all refreshes (never twice in one refresh).
 export const MAX_ATTEMPTS = 3;
+// Page loads are not wasted on a login that cannot read a feed (2026-12-07, Eugene: free stories only): per feed and
+// refresh, the preload stops after this many subscriber-only results in a row; a feed whose last COLD_WINDOW tries gave no
+// readable article tries at most COLD_TRIES items per refresh. Every item still gets its one try over a few refreshes.
+export const SUBSCRIBER_STREAK_STOP = 3;
+export const COLD_WINDOW = 20;
+export const COLD_TRIES = 2;
 const ID = /^[0-9a-f]{16}$/;
 const KEY = /^[0-9a-f]{16}$/;
 
 // Presets the phone offers. `skip`: link path parts that have no article text, dropped from that feed.
 // `site`: the articles' site, so the phone can say when it is not on 'Fetch through the PC's Chrome'.
 // `kind`: 'rss' (default) or 'page'. `rule`: which front-page links are articles (page presets).
+// `paper`: the newspaper the phone's add select groups the preset under. `paywall`: most of its stories need a
+// subscription (the phone says so: full text needs a subscription in the PC's Chrome). `mode`: the feed's preload mode
+// when it is added: 'open' (metered sites: nothing is fetched until the user opens a headline) or 'ahead'.
 // No private data: public feed addresses only.
-const preset = (id, name, url, { skip = [], site, kind = 'rss', rule } = {}) => Object.freeze({
-  id, name, url, site, kind, skip: Object.freeze([...skip]), ...(rule && { rule }),
+const preset = (id, name, url, { skip = [], site, kind = 'rss', rule, paper, paywall = false, mode = 'ahead' } = {}) => Object.freeze({
+  id, name, url, site, kind, paper: paper ?? name, paywall, mode, skip: Object.freeze([...skip]), ...(rule && { rule }),
 });
+const WSJ_FEEDS = 'https://feeds.content.dowjones.io/public/rss/';
+const WSJ = { site: 'wsj.com', paper: 'The Wall Street Journal', paywall: true, mode: 'open', skip: ['/video/', '/podcasts/'] };
 export const PRESETS = Object.freeze({
   bloomberg: preset('bloomberg', 'Bloomberg front page', 'https://feeds.bloomberg.com/news.rss',
-    { skip: ['/news/videos/', '/news/audio/'], site: 'bloomberg.com' }),
+    { skip: ['/news/videos/', '/news/audio/'], site: 'bloomberg.com', paper: 'Bloomberg', paywall: true }),
   nyt: preset('nyt', 'New York Times top stories', 'https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml',
-    { site: 'nytimes.com' }),
+    { site: 'nytimes.com', paper: 'The New York Times', paywall: true }),
   bbc: preset('bbc', 'BBC News top stories', 'https://feeds.bbci.co.uk/news/rss.xml',
-    { skip: ['/news/videos/', '/iplayer/', '/sounds/'], site: 'bbc.co.uk' }),
+    { skip: ['/news/videos/', '/iplayer/', '/sounds/'], site: 'bbc.co.uk', paper: 'BBC' }),
   cbc: preset('cbc', 'CBC top stories', 'https://www.cbc.ca/webfeed/rss/rss-topstories',
-    { skip: ['/player/'], site: 'cbc.ca' }),
+    { skip: ['/player/'], site: 'cbc.ca', paper: 'CBC' }),
   guardian: preset('guardian', 'The Guardian international', 'https://www.theguardian.com/international/rss',
-    { skip: ['/video/', '/audio/', '/gallery/'], site: 'theguardian.com' }),
+    { skip: ['/video/', '/audio/', '/gallery/'], site: 'theguardian.com', paper: 'The Guardian' }),
   economist: preset('economist', 'The Economist latest', 'https://www.economist.com/latest/rss.xml',
-    { skip: ['/podcasts/'], site: 'economist.com' }),
-  ft: preset('ft', 'Financial Times home', 'https://www.ft.com/rss/home', { site: 'ft.com' }),
+    { skip: ['/podcasts/'], site: 'economist.com', paper: 'The Economist', paywall: true, mode: 'open' }),
+  ft: preset('ft', 'Financial Times home', 'https://www.ft.com/rss/home',
+    { site: 'ft.com', paper: 'Financial Times', paywall: true, mode: 'open' }),
   wapoWorld: preset('wapoWorld', 'Washington Post world', 'https://feeds.washingtonpost.com/rss/world',
-    { site: 'washingtonpost.com' }),
+    { site: 'washingtonpost.com', paper: 'The Washington Post', paywall: true, mode: 'open' }),
   wapoPolitics: preset('wapoPolitics', 'Washington Post politics', 'https://feeds.washingtonpost.com/rss/politics',
-    { site: 'washingtonpost.com' }),
+    { site: 'washingtonpost.com', paper: 'The Washington Post', paywall: true, mode: 'open' }),
   wapoUs: preset('wapoUs', 'Washington Post U.S.', 'https://feeds.washingtonpost.com/rss/national',
-    { site: 'washingtonpost.com' }),
-  scmp: preset('scmp', 'South China Morning Post news', 'https://www.scmp.com/rss/91/feed',
-    { skip: ['/presented/', '/video/'], site: 'scmp.com' }),
-  province: preset('province', 'The Province', 'https://theprovince.com/feed', { site: 'theprovince.com' }),
-  cnn: preset('cnn', 'CNN front page', 'https://edition.cnn.com/',
-    { kind: 'page', site: 'edition.cnn.com', rule: 'dated' }),
+    { site: 'washingtonpost.com', paper: 'The Washington Post', paywall: true, mode: 'open' }),
   wapo: preset('wapo', 'Washington Post front page', 'https://www.washingtonpost.com/',
-    { kind: 'page', site: 'washingtonpost.com', rule: 'dated' }),
+    { kind: 'page', site: 'washingtonpost.com', rule: 'dated', paper: 'The Washington Post', paywall: true, mode: 'open' }),
+  scmp: preset('scmp', 'South China Morning Post news', 'https://www.scmp.com/rss/91/feed',
+    { skip: ['/presented/', '/video/'], site: 'scmp.com', paper: 'South China Morning Post', paywall: true, mode: 'open' }),
+  province: preset('province', 'The Province', 'https://theprovince.com/feed', { site: 'theprovince.com', paper: 'The Province' }),
   provincePage: preset('provincePage', 'The Province front page', 'https://theprovince.com/',
-    { kind: 'page', site: 'theprovince.com', rule: 'province' }),
+    { kind: 'page', site: 'theprovince.com', rule: 'province', paper: 'The Province' }),
+  cnn: preset('cnn', 'CNN front page', 'https://edition.cnn.com/',
+    { kind: 'page', site: 'edition.cnn.com', rule: 'dated', paper: 'CNN' }),
+  // WSJ (2026-12-07): the old feeds.a.dj.com feeds stopped 2025-01-27; these are the live ones. Opinion (video series and
+  // podcasts mixed in) and Lifestyle exist too and can be added by address. The front page uses the generic link rule
+  // (not checked against the live page: no network in the worker that added it).
+  wsjWorld: preset('wsjWorld', 'WSJ World', `${WSJ_FEEDS}RSSWorldNews`, WSJ),
+  wsjMarkets: preset('wsjMarkets', 'WSJ Markets', `${WSJ_FEEDS}RSSMarketsMain`, WSJ),
+  wsjBusiness: preset('wsjBusiness', 'WSJ U.S. Business', `${WSJ_FEEDS}WSJcomUSBusiness`, WSJ),
+  wsjTech: preset('wsjTech', 'WSJ Technology', `${WSJ_FEEDS}RSSWSJD`, WSJ),
+  wsjPolitics: preset('wsjPolitics', 'WSJ Politics', `${WSJ_FEEDS}socialpoliticsfeed`, WSJ),
+  wsj: preset('wsj', 'WSJ front page', 'https://www.wsj.com/', { ...WSJ, kind: 'page' }),
 });
+// Preload mode of a feed (2026-12-07; Eugene: on metered sites such as the Washington Post the background preload may use up the
+// monthly free articles instead of finding free stories). 'ahead' = the preload of today; 'open' = no background fetch: every
+// headline is listed and an article is fetched when the user opens it. Default: the preset's, else 'ahead'.
+export const PRELOAD_MODES = Object.freeze(['ahead', 'open']);
+export const modeOf = feed => (PRELOAD_MODES.includes(feed?.preloadMode) ? feed.preloadMode : PRESETS[feed?.preset]?.mode ?? 'ahead');
 export const skipOf = feed => PRESETS[feed?.preset]?.skip ?? [];
 export const kindOf = feed => (feed?.kind === 'page' || PRESETS[feed?.preset]?.kind === 'page' ? 'page' : 'rss');
 export const ruleOf = feed => PRESETS[feed?.preset]?.rule ?? 'generic';
@@ -101,6 +127,9 @@ export const siteOf = feed => {
   if (feed?.preset && PRESETS[feed.preset]?.site) return PRESETS[feed.preset].site;
   try { return new URL(feed.url).hostname.replace(/^www\./, ''); } catch { return ''; }
 };
+
+// The preset whose address is this (normalized) address, or null.
+export const presetForUrl = url => Object.values(PRESETS).find(entry => feedUrl(entry.url) === url) ?? null;
 
 const cleanName = value => String(value ?? '').replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
 
@@ -126,11 +155,17 @@ export function readNews(value) {
       const url = feedUrl(entry.url);
       if (!url) continue;
       const host = new URL(url).hostname;
-      const kind = entry.kind === 'page' ? 'page' : 'rss';
-      feeds.push({ id: entry.id, name: cleanName(entry.name) || host, url,
+      const named = Object.hasOwn(PRESETS, entry.preset) ? PRESETS[entry.preset] : null;
+      // A feed added by address that a preset now covers (same address) takes the preset (2026-12-07): its skip rules, site and
+      // notes. A name the user typed stays; the default name (the host) becomes the preset's.
+      const attached = named ?? presetForUrl(url);
+      const kind = entry.kind === 'page' || attached?.kind === 'page' ? 'page' : 'rss';
+      const cleaned = cleanName(entry.name);
+      feeds.push({ id: entry.id, name: (!named && attached && (!cleaned || cleaned === host) ? attached.name : cleaned) || host, url,
         addedAt: Number.isSafeInteger(entry.addedAt) && entry.addedAt >= 0 ? entry.addedAt : 0,
-        ...(Object.hasOwn(PRESETS, entry.preset) && { preset: entry.preset }),
+        ...(attached && { preset: attached.id }),
         ...(kind === 'page' && { kind }),
+        preloadMode: PRELOAD_MODES.includes(entry.preloadMode) ? entry.preloadMode : attached?.mode ?? 'ahead',
         onlyReadable: entry.onlyReadable !== false });
       if (feeds.length >= MAX_FEEDS) break;
     }
@@ -202,6 +237,22 @@ export function parseFeed(bytes, { skip = [] } = {}) {
   }
   return { title: plain(title, 120), items };
 }
+
+// The text of a feed that the PC's Chrome loaded (2026-12-07). The extension sends an XML document as its own XML text
+// (send-core.js copyPage, 1.0.9); an older capture of Chrome's XML viewer is HTML around the original XML in
+// #webkit-xml-viewer-source-xml, which is read back here. Anything else is returned as it is (parseFeed then refuses it).
+export function chromeFeedText(html) {
+  const text = String(html ?? '');
+  if (/^\s*(?:<\?xml|<rss|<feed|<rdf)/i.test(text)) return text;
+  if (!/webkit-xml-viewer-source-xml/.test(text)) return text;
+  try {
+    const source = parseHTML(text).document.getElementById('webkit-xml-viewer-source-xml');
+    return source ? String(source.innerHTML ?? '') : text;
+  } catch { return text; }
+}
+
+// A refusal the PC's Chrome (with the user's login) may get past: 401, 403, 429, 451 and the like; not 404 or 410.
+const refusedFetch = error => Number.isInteger(error?.status) && error.status >= 400 && error.status < 500 && error.status !== 404 && error.status !== 410;
 
 // ---- A front page -------------------------------------------------------------------------------------------------
 
@@ -308,6 +359,11 @@ export function createNews(deps) {
   // A feed whose site is not on the Chrome list and whose last preload failed with a reason only Chrome
   // can fix: no further preload until the next refresh (one probe per refresh).
   const paused = new Set();
+  // Per feed, since its last refresh: subscriber-only results in a row, and items tried (2026-12-07; the page-load limits).
+  const streaks = new Map();
+  const attempts = new Map();
+  // A feed whose last COLD_WINDOW tries gave no readable article.
+  const cold = fs => (fs.recent?.length ?? 0) >= COLD_WINDOW && !fs.recent.some(Boolean);
 
   const settings = () => deps.feedsOf();
   const feedById = id => settings().feeds.find(feed => feed.id === id) ?? null;
@@ -367,6 +423,21 @@ export function createNews(deps) {
   // Items that left the feed are not listed. A subscriber-only item is hidden while 'Only articles I can read' is on.
   const listed = (feed, item) => item.inFeed && !(feed.onlyReadable && stateOf(item) === 'subscriber');
 
+  // No readable article in the feed at all, and at least one item tried and found unreadable (subscriber only, failed, or a
+  // teaser): the headline list then shows the headlines with the feed's summary instead of an empty list (2026-12-07).
+  // A feed with one readable article lists only its readable articles, as before.
+  function summaryMode(fs) {
+    let concluded = false;
+    for (const key of fs.order) {
+      const item = fs.items[key];
+      if (!item?.inFeed) continue;
+      const status = stateOf(item);
+      if (status === 'ready') return false;
+      if (status === 'subscriber' || status === 'failed' || status === 'partial') concluded = true;
+    }
+    return concluded;
+  }
+
   // Reads the records' state back into the items: a record the user deleted (the item then stays as it is, not fetched
   // again by itself; opening it fetches it), the time a subscriber-only copy was first seen.
   function reconcile(feed) {
@@ -391,10 +462,10 @@ export function createNews(deps) {
       let http = 0;
       let via = '';
       try {
+        const site = siteOf(feed);
+        const onChromeList = () => !!(hooks.chromeListed?.(feed.url) || hooks.chromeListed?.(`https://${site || new URL(feed.url).hostname}/`));
         if (kindOf(feed) === 'page') {
-          const site = siteOf(feed);
-          const listed = `https://${site || new URL(feed.url).hostname}/`;
-          if (hooks.chromeListed?.(listed) && hooks.fetchPage) {
+          if (onChromeList() && hooks.fetchPage) {
             try {
               const page = await hooks.fetchPage(feed.url);
               if (page?.html) {
@@ -414,12 +485,25 @@ export function createNews(deps) {
             via = 'fetch';
           }
         } else {
-          const answer = await deps.fetch(feed.url, {
-            accept: () => true, maxBytes: MAX_FEED_BYTES, timeout: FEED_TIMEOUT_MS, deadline: FEED_DEADLINE_MS, redirects: FEED_REDIRECTS,
-            headers: { accept: 'application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.9, */*;q=0.5' },
-          });
-          http = answer.status ?? 200;
-          parsed = parseFeed(answer.bytes, { skip: skipOf(feed) });
+          try {
+            const answer = await deps.fetch(feed.url, {
+              accept: () => true, maxBytes: MAX_FEED_BYTES, timeout: FEED_TIMEOUT_MS, deadline: FEED_DEADLINE_MS, redirects: FEED_REDIRECTS,
+              headers: { accept: 'application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.9, */*;q=0.5' },
+            });
+            http = answer.status ?? 200;
+            parsed = parseFeed(answer.bytes, { skip: skipOf(feed) });
+            via = 'fetch';
+          } catch (error) {
+            // The bridge's own fetch was refused (an Economist feed answers 403): when the site is on 'Fetch through the PC's
+            // Chrome', the PC's Chrome loads the feed itself (the same no-record job as a front page).
+            if (!refusedFetch(error) || !onChromeList() || !hooks.fetchPage) throw error;
+            let page = null;
+            try { page = await hooks.fetchPage(feed.url); } catch { /* the first refusal is the reason */ }
+            if (!page?.html) throw error;
+            parsed = parseFeed(chromeFeedText(page.html), { skip: skipOf(feed) });
+            http = 200;
+            via = 'chrome';
+          }
         }
       } catch (error) {
         fs.http = Number.isInteger(error?.status) ? error.status : http;
@@ -447,6 +531,8 @@ export function createNews(deps) {
       for (const item of Object.values(fs.items)) if (!seen.has(item.key)) item.inFeed = false;
       fs.order = order;
       tried.set(feedId, new Set());
+      streaks.delete(feedId);
+      attempts.delete(feedId);
       paused.delete(feedId);
       reconcile(feed);
       // A subscriber-only item still in the feed after 24 h: once more (a free story can change; the login can too).
@@ -504,6 +590,7 @@ export function createNews(deps) {
   // no document (or failed, with tries left) - as many as are missing. After each fetch pump asks again, so a teaser or a
   // failure is followed by the next item, until `preload` are ready or the feed's items run out.
   function pending(feed) {
+    if (modeOf(feed) === 'open') return [];
     const fs = feedState(feed.id);
     const items = fs.order.map(key => fs.items[key]).filter(item => item?.inFeed);
     const need = wanted() - items.filter(item => stateOf(item) === 'ready').length;
@@ -512,20 +599,24 @@ export function createNews(deps) {
 
   function nextPick() {
     for (const feed of settings().feeds) {
-      if (paused.has(feed.id)) continue;
+      if (paused.has(feed.id) || modeOf(feed) === 'open') continue;
       const fs = feedState(feed.id);
       const today = dayOf(now());
       if (fs.day !== today) { fs.day = today; fs.fetches = 0; delete fs.capLogged; }
       // The one retry of a subscriber-only item is fetched even when `preload` articles are ready (it is a chance for
       // the item to join the list), still at the pace and inside the cap.
       const due = Object.values(fs.items).find(item => item.retryDue && item.inFeed && !tried.get(feed.id)?.has(item.key));
-      const first = due ?? pending(feed)[0];
+      // Page loads are not wasted on a login that cannot read the feed: stop after SUBSCRIBER_STREAK_STOP subscriber-only
+      // results in a row, and try at most COLD_TRIES items per refresh in a feed that has had no readable article for
+      // COLD_WINDOW tries. The next refresh goes on with the items not tried yet.
+      const limited = (streaks.get(feed.id) ?? 0) >= SUBSCRIBER_STREAK_STOP || (cold(fs) && (attempts.get(feed.id) ?? 0) >= COLD_TRIES);
+      const first = due ?? (limited ? null : pending(feed)[0]);
       if (!first) continue;
       if (fs.fetches >= capPerDay) {
         if (!fs.capLogged) { fs.capLogged = true; log(`news feed=${feed.id} daily cap reached (${capPerDay} fetches)`); }
         continue;
       }
-      return { feed, fs, item: first };
+      return { feed, fs, item: first, due: first === due };
     }
     return null;
   }
@@ -541,7 +632,7 @@ export function createNews(deps) {
         if (hooks.busy()) { await sleep(busyMs); continue; }
         const pick = nextPick();
         if (!pick) break;
-        const { feed, fs, item } = pick;
+        const { feed, fs, item, due } = pick;
         tried.get(feed.id)?.add(item.key) ?? tried.set(feed.id, new Set([item.key]));
         fs.fetches++;
         item.attempts = (item.attempts ?? 0) + 1;
@@ -556,6 +647,14 @@ export function createNews(deps) {
         } finally { inFlight.delete(item.key); }
         const result = stateOf(item);
         if (result === 'subscriber') item.subscriberAt ??= now();
+        if (result !== 'fetching') {
+          fs.recent = [...(fs.recent ?? []), result === 'ready'].slice(-COLD_WINDOW);
+          if (!due) {
+            attempts.set(feed.id, (attempts.get(feed.id) ?? 0) + 1);
+            if (result === 'ready') streaks.set(feed.id, 0);
+            else if (result === 'subscriber') streaks.set(feed.id, (streaks.get(feed.id) ?? 0) + 1);
+          }
+        }
         // A refusal only the PC's Chrome can fix, and the site is not on the Chrome list: stop this feed's
         // preload until the next refresh, and do not count the failure toward MAX_ATTEMPTS. Untried items
         // stay 'new' (opening one still fetches it).
@@ -607,7 +706,7 @@ export function createNews(deps) {
     const sample = fs.order.map(key => fs.items[key]).find(Boolean);
     const site = siteOf(feed);
     const probe = sample?.link ?? (site ? `https://${site}/` : feed.url);
-    return { id: feed.id, name: feed.name, url: feed.url, kind: kindOf(feed), ...(feed.preset && { preset: feed.preset }), onlyReadable: feed.onlyReadable,
+    return { id: feed.id, name: feed.name, url: feed.url, kind: kindOf(feed), preloadMode: modeOf(feed), summary: modeOf(feed) !== 'open' && summaryMode(fs), ...(feed.preset && { preset: feed.preset }), onlyReadable: feed.onlyReadable,
       refreshedAt: fs.refreshedAt || 0, ...countsOf(feed), error: fs.error || '',
       // false: the articles' site is not on 'Fetch through the PC's Chrome' (only the bridge's own fetch reads it).
       chrome: !!hooks.chromeListed(probe) };
@@ -617,7 +716,7 @@ export function createNews(deps) {
     await load();
     const { feeds, preload } = settings();
     return { ok: true, preload, feeds: feeds.map(feedAnswer),
-      presets: Object.values(PRESETS).map(({ id, name, site, kind }) => ({ id, name, site, kind })) };
+      presets: Object.values(PRESETS).map(({ id, name, site, kind, paper, paywall, mode }) => ({ id, name, site, kind, paper, paywall, mode })) };
   }
 
   // The headline list: GET /api/reader/news/list?feed=&page=&size=
@@ -630,10 +729,16 @@ export function createNews(deps) {
     if (!fs.refreshedAt) await Promise.race([refresh(feed.id), new Promise(resolve => { const t = setTimeout(resolve, 8000); t.unref?.(); })]);
     else if (now() - fs.checkedAt > staleMs) void refresh(feed.id);
     reconcile(feed);
-    const shown = fs.order.map(key => fs.items[key]).filter(item => item && listed(feed, item));
+    // 'When I open it': every headline is listed, nothing was fetched ahead; an unknown one is 'unopened' (marked Summary, a click
+    // fetches it). A subscriber-only one is hidden with 'Only articles I can read' on, marked when off.
+    const onOpen = modeOf(feed) === 'open';
+    const summaries = !onOpen && summaryMode(fs);
+    const shown = fs.order.map(key => fs.items[key]).filter(item => item && (summaries ? item.inFeed : listed(feed, item)));
     const rows = shown.slice(page * size, (page + 1) * size).map(item => {
       const status = stateOf(item);
-      return { key: item.key, title: item.title, state: status, ...(item.date && { publishedAt: item.date }),
+      // 'summary': opening it shows the feed's description (the Preview document), no page load.
+      const state = summaries && (status === 'subscriber' || status === 'failed' || status === 'new') ? 'summary' : onOpen && status === 'new' ? 'unopened' : status;
+      return { key: item.key, title: item.title, state, ...(item.date && { publishedAt: item.date }),
         ...(item.recordId && { id: item.recordId }) };
     });
     return { ok: true, feed: { id: feed.id, name: feed.name }, items: rows, hasMore: (page + 1) * size < shown.length, total: shown.length,
@@ -674,11 +779,11 @@ export function createNews(deps) {
     return { ok: true, id: item.previewId };
   }
 
-  // Settings: { add: { preset } | { url, name? } } | { remove: id } | { preload: n } | { onlyReadable: { id, value } }
+  // Settings: { add: { preset } | { url, name? } } | { remove: id } | { preload: n } | { onlyReadable: { id, value } } | { preloadMode: { id, value } }
   async function change(body) {
     await load();
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw fail('bad request', 400);
-    const keys = ['add', 'remove', 'preload', 'onlyReadable'].filter(name => Object.hasOwn(body, name));
+    const keys = ['add', 'remove', 'preload', 'onlyReadable', 'preloadMode'].filter(name => Object.hasOwn(body, name));
     if (keys.length !== 1) throw fail('unknown setting', 400);
     const current = settings();
     const next = { feeds: current.feeds.map(feed => ({ ...feed })), preload: current.preload };
@@ -686,14 +791,14 @@ export function createNews(deps) {
     if (keys[0] === 'add') {
       const input = body.add;
       if (!input || typeof input !== 'object') throw fail('bad request', 400);
-      if (next.feeds.length >= MAX_FEEDS) throw fail(`at most ${MAX_FEEDS} feeds`, 400);
-      let url, name, preset, kind = 'rss';
+      let url, name, preset, kind = 'rss', mode = 'ahead';
       if (input.preset !== undefined) {
         const found = Object.hasOwn(PRESETS, input.preset) ? PRESETS[input.preset] : null;
         if (!found) throw fail('unknown preset', 400);
         ({ url, name } = found);
         preset = found.id;
         kind = found.kind === 'page' ? 'page' : 'rss';
+        mode = found.mode;
       } else {
         url = feedUrl(input.url);
         if (!url) throw fail('https feed address only', 400);
@@ -702,8 +807,19 @@ export function createNews(deps) {
         if (input.kind !== undefined && input.kind !== 'rss' && input.kind !== 'page') throw fail('bad request', 400);
         kind = input.kind === 'page' ? 'page' : 'rss';
       }
-      if (next.feeds.some(feed => feed.url === url)) throw fail('feed already added', 409);
-      added = { id: deps.newId(), name, url, addedAt: now(), ...(preset && { preset }), ...(kind === 'page' && { kind }), onlyReadable: true };
+      if (next.feeds.length >= MAX_FEEDS && !next.feeds.some(feed => feed.url === url && preset && !feed.preset)) throw fail(`at most ${MAX_FEEDS} feeds`, 400);
+      const same = next.feeds.find(feed => feed.url === url);
+      if (same) {
+        // The same address added by hand before: a preset joins it (the user's name stays); an address already a preset is a duplicate.
+        if (!preset || same.preset) throw fail('feed already added', 409);
+        same.preset = preset;
+        if (kind === 'page') same.kind = 'page';
+        same.preloadMode = mode;
+        if (!same.name || same.name === new URL(url).hostname) same.name = name;
+        await deps.saveNews(next);
+        return overview();
+      }
+      added = { id: deps.newId(), name, url, addedAt: now(), ...(preset && { preset }), ...(kind === 'page' && { kind }), preloadMode: mode, onlyReadable: true };
       next.feeds.push(added);
     } else if (keys[0] === 'remove') {
       if (typeof body.remove !== 'string' || !ID.test(body.remove) || !next.feeds.some(feed => feed.id === body.remove)) throw fail('not found', 404);
@@ -712,6 +828,11 @@ export function createNews(deps) {
     } else if (keys[0] === 'preload') {
       if (!Number.isInteger(body.preload) || body.preload < 0 || body.preload > MAX_PRELOAD) throw fail(`preload 0 to ${MAX_PRELOAD}`, 400);
       next.preload = body.preload;
+    } else if (keys[0] === 'preloadMode') {
+      const input = body.preloadMode;
+      const target = input && typeof input.id === 'string' ? next.feeds.find(feed => feed.id === input.id) : null;
+      if (!target || !PRELOAD_MODES.includes(input.value)) throw fail('bad request', 400);
+      target.preloadMode = input.value;
     } else {
       const input = body.onlyReadable;
       const target = input && typeof input.id === 'string' ? next.feeds.find(feed => feed.id === input.id) : null;
@@ -721,7 +842,7 @@ export function createNews(deps) {
     await deps.saveNews(next);
     if (removed) await forget(removed);
     if (added) void refresh(added.id);
-    else if (keys[0] === 'preload') void pump();
+    else if (keys[0] === 'preload' || keys[0] === 'preloadMode') void pump();
     return overview();
   }
 

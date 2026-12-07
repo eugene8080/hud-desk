@@ -7,6 +7,7 @@
 //                '                         [Failed]'     the fetch failed (a click fetches it again, then offers the preview)
 //                '                         [Preview]'    only a teaser came from the PC's own fetch
 //                '                         [Subscriber]' the PC's Chrome got a teaser (listed only with 'Only articles I can read' off)
+//                '                         [Summary]'    the feed has no readable article: a click shows the feed's description
 //   a feed       'Wire                    [3/12]'      articles ready / items
 import type { NewsFeed, NewsHeadline } from './api';
 import { t } from './i18n';
@@ -27,7 +28,7 @@ export function newsAge(publishedAt: number | undefined, now = Date.now()): stri
 export function headlineRight(headline: Pick<NewsHeadline, 'state' | 'publishedAt'>, now = Date.now()): string {
   const word = headline.state === 'fetching' ? t('newsFetching') : headline.state === 'failed' ? t('newsFailed')
     : headline.state === 'partial' ? t('newsPreviewShort') : headline.state === 'subscriber' ? t('newsSubscriberShort')
-      : newsAge(headline.publishedAt, now);
+      : headline.state === 'summary' || headline.state === 'unopened' ? t('newsSummaryShort') : newsAge(headline.publishedAt, now);
   return word ? `[${word}]` : '';
 }
 
@@ -42,6 +43,7 @@ export function feedStatus(feed: NewsFeed, now = Date.now()): string[] {
   const lines: string[] = [];
   if (!feed.refreshedAt) lines.push(t('newsNeverRead'));
   else lines.push(t('newsStatus', newsAge(feed.refreshedAt, now), String(feed.items), String(feed.ready), String(feed.subscriber), String(feed.failed)));
+  if (feed.summary) lines.push(t('newsSummaryStatus'));
   if (feed.error) lines.push(t('newsError', feed.error));
   if (feed.chrome === false) lines.push(t('newsNoChrome'));
   return lines;

@@ -956,5 +956,12 @@ export const ja: Record<Key, string> = {
   newsNoChrome: 'このサイトは「PCのChromeで取得」にありません。PC自身の取得だけで記事を読むため、全文が開けないものが多くなります。',
   newsOpenChromeList: "「PC の Chrome で取得」を開く",
   newsSaved: '保存しました。',
-  newsLimit: 'フィードは最大10件です。',
+  newsLimit: "フィードは最大30件です。",
+  newsSummaryShort: "要約",
+  newsSummaryStatus: "このログインでは全文を読める記事がありません。見出しと要約のみです",
+  newsPaywallNote: "全文を読むにはPCのChromeでの購読が必要です。未購読の場合は、見出し、要約、無料記事が表示されます。",
+  newsModeLabel: "先読み",
+  newsModeAhead: "事前に準備",
+  newsModeOpen: "開いたとき",
+  newsModeNote: "閲覧数に上限のあるサイト（Washington Postなど）では、ページの読み込みごとに無料記事が1本減ります。「開いたとき」なら、見出しを開くまで何も取得しません。",
 };

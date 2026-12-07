@@ -965,5 +965,12 @@ export const zhHant: Record<Key, string> = {
   newsNoChrome: '此網站不在「透過電腦的 Chrome 取得」清單中：只有電腦自身的取得會讀取其文章，許多文章無法完整開啟。',
   newsOpenChromeList: "開啟「透過電腦上的 Chrome 擷取」",
   newsSaved: '已儲存。',
-  newsLimit: '最多 10 個新聞來源。',
+  newsLimit: "最多 30 個新聞來源。",
+  newsSummaryShort: "摘要",
+  newsSummaryStatus: "此登入無法讀取完整文章：僅顯示標題和摘要",
+  newsPaywallNote: "閱讀全文需要在電腦的 Chrome 中訂閱。未訂閱時只顯示標題、摘要和免費文章。",
+  newsModeLabel: "預先載入",
+  newsModeAhead: "提前準備",
+  newsModeOpen: "開啟時",
+  newsModeNote: "有計次限制的網站（如華盛頓郵報）每載入一頁就會用掉一篇免費文章：選「開啟時」，在你開啟標題之前不會取得任何內容。",
 };

@@ -964,5 +964,12 @@ export const zhHans: Record<Key, string> = {
   newsNoChrome: '此网站不在“通过电脑的 Chrome 获取”列表中：只有电脑自身的获取会读取其文章，许多文章无法完整打开。',
   newsOpenChromeList: "打开“通过电脑上的 Chrome 获取”",
   newsSaved: '已保存。',
-  newsLimit: '最多 10 个新闻源。',
+  newsLimit: "最多 30 个新闻源。",
+  newsSummaryShort: "摘要",
+  newsSummaryStatus: "此登录无法读取完整文章：仅显示标题和摘要",
+  newsPaywallNote: "阅读全文需要在电脑的 Chrome 中订阅。未订阅时只显示标题、摘要和免费文章。",
+  newsModeLabel: "预加载",
+  newsModeAhead: "提前准备",
+  newsModeOpen: "打开时",
+  newsModeNote: "有计次限制的网站（如华盛顿邮报）每加载一页就会用掉一篇免费文章：选“打开时”，在你打开标题之前不会获取任何内容。",
 };

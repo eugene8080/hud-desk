@@ -88,6 +88,11 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-07 UTC from the newest worklog entries:
+- 2026-12-07 UTC worker news-sources-2 (Claude, branch eugene8080/news-sources; not released): 30 feeds; a feed the bridge's fetch is
+  refused (403) is read through the PC's Chrome (extension 1.0.9 sends XML as text); WSJ presets (five feeds and a front page), the add select
+  grouped by newspaper; a preset attaches to a URL feed with the same address; a feed with no readable article lists headline summaries
+  (page-load limits: 3 subscriber-only in a row, 2 per refresh after 20 empty tries); per-feed preload mode 'Ready in advance' / 'When I
+  open it' (default 'open' for metered papers); the glasses' feed list pages. Awaits coordinator release (worklog).
 - 2026-12-07 UTC worker news-sources (Cursor, branch eugene8080/news-sources; not released): News `kind: page` front pages
   (Chrome HTML job, no Reader record) plus presets BBC, CBC, Guardian, Economist, FT, Washington Post, SCMP, The Province, CNN.
   Phone add is one select. Extension unchanged. Awaits coordinator release. MAX_FEEDS still 10.

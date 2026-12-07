@@ -962,5 +962,12 @@ export const de: Record<Key, string> = {
   newsNoChrome: 'Diese Seite steht nicht unter „Über Chrome des PCs laden“: Ihre Artikel liest nur der eigene Abruf des PCs, viele öffnen sich nicht vollständig.',
   newsOpenChromeList: "„Abruf über Chrome auf dem PC“ öffnen",
   newsSaved: 'Gespeichert.',
-  newsLimit: 'Höchstens 10 Feeds.',
+  newsLimit: "Höchstens 30 Feeds.",
+  newsSummaryShort: "Auszug",
+  newsSummaryStatus: "Keine vollständigen Artikel mit diesem Login: Überschriften und Zusammenfassungen",
+  newsPaywallNote: "Der Volltext braucht ein Abonnement im Chrome des PCs. Ohne Abo erhalten Sie Überschriften, Zusammenfassungen und alle freien Artikel.",
+  newsModeLabel: "Vorladen",
+  newsModeAhead: "Vorab bereit",
+  newsModeOpen: "Beim Öffnen",
+  newsModeNote: "Bei Seiten mit Zählung (etwa Washington Post) zählt jeder Seitenabruf als Gratisartikel: „Beim Öffnen“ lädt erst, wenn Sie eine Überschrift öffnen.",
 };

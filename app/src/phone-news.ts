@@ -18,7 +18,7 @@ export type NewsDeps = {
   reveal?(id: string): void;
 };
 
-const MAX_FEEDS = 10;
+const MAX_FEEDS = 30;
 
 const optionsOf = (select: HTMLSelectElement) => Array.from(select.querySelectorAll('option'));
 
@@ -31,7 +31,7 @@ function el<K extends keyof HTMLElementTagNameMap>(doc: Document, tag: K, classN
 
 export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => doc.getElementById(id) as T;
-  const section = $('news-feeds'), list = $('news-list'), presets = $('news-presets');
+  const section = $('news-feeds'), list = $('news-list'), presets = $('news-presets'), presetNote = $('news-preset-note');
   const addButton = $<HTMLButtonElement>('news-add'), form = $<HTMLFormElement>('news-form');
   const urlInput = $<HTMLInputElement>('news-url'), nameInput = $<HTMLInputElement>('news-name');
   const kindSelect = $<HTMLSelectElement>('news-kind'), urlLabel = $('news-url-label');
@@ -89,6 +89,22 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
       open.addEventListener('click', () => deps.reveal?.('send-browser-sites'));
       item.append(open);
     }
+    // Preload mode: 'Ready in advance' or 'When I open it' (metered sites); a one-line note says why.
+    const modeLabel = el(doc, 'label', 'news-mode');
+    const mode = el(doc, 'select');
+    for (const [value, text] of [['ahead', tr('newsModeAhead')], ['open', tr('newsModeOpen')]] as const) {
+      const option = el(doc, 'option', '', text);
+      option.setAttribute('value', value);
+      option.selected = (feed.preloadMode ?? 'ahead') === value;
+      mode.append(option);
+    }
+    mode.disabled = busy;
+    mode.addEventListener('change', () => {
+      const value = optionsOf(mode).find(option => option.selected)?.getAttribute('value') === 'open' ? 'open' : 'ahead';
+      void run({ preloadMode: { id: feed.id, value } });
+    });
+    modeLabel.append(el(doc, 'span', '', `${tr('newsModeLabel')} `), mode);
+    item.append(modeLabel, el(doc, 'p', 'note', tr('newsModeNote')));
     const label = el(doc, 'label', 'check');
     const box = el(doc, 'input');
     box.type = 'checkbox';
@@ -108,6 +124,12 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
     return item;
   }
 
+  // The picked preset's note: a paywalled paper's full text needs a subscription in the PC's Chrome.
+  function showNote(id: string) {
+    presetNote.textContent = (overview?.presets ?? []).find(preset => preset.id === id)?.paywall ? tr('newsPaywallNote') : '';
+    presetNote.hidden = !presetNote.textContent;
+  }
+
   function draw() {
     if (!shown) return;
     const feeds = overview?.feeds ?? [];
@@ -119,10 +141,19 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
     const unused = (overview?.presets ?? []).filter(preset => !feeds.some(feed => feed.preset === preset.id));
     const picked = optionsOf(presetSelect).find(option => option.selected)?.getAttribute('value')
       ?? presetSelect.querySelector('option')?.getAttribute('value') ?? '';
-    presetSelect.replaceChildren(...unused.map(preset => {
+    // Grouped by newspaper (2026-12-07): one optgroup for each paper, in the presets' order.
+    const groups = new Map<string, HTMLElement[]>();
+    for (const preset of unused) {
       const option = el(doc, 'option', '', preset.name);
       option.setAttribute('value', preset.id);
-      return option;
+      const paper = preset.paper || preset.name;
+      groups.set(paper, [...(groups.get(paper) ?? []), option]);
+    }
+    presetSelect.replaceChildren(...[...groups].map(([paper, options]) => {
+      const group = el(doc, 'optgroup');
+      group.setAttribute('label', paper);
+      group.append(...options);
+      return group;
     }));
     const keep = unused.some(preset => preset.id === picked) ? picked : unused[0]?.id ?? '';
     presetPick = keep;
@@ -130,6 +161,7 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
     presetSelect.disabled = busy || full || !unused.length;
     presetAdd.disabled = busy || full || !unused.length;
     presets.hidden = !overview || !unused.length;
+    showNote(keep);
     addButton.hidden = !form.hidden || !overview;
     addButton.disabled = busy || full;
     if (full && overview) status.textContent ||= tr('newsLimit');
@@ -156,6 +188,7 @@ export function createPhoneNews(deps: NewsDeps, doc: Document = document) {
   });
   presetSelect.addEventListener('change', () => {
     presetPick = optionsOf(presetSelect).find(option => option.selected)?.getAttribute('value') || presetPick;
+    showNote(presetPick);
   });
   kindSelect.addEventListener('change', () => {
     const kindNow = optionsOf(kindSelect).find(option => option.selected)?.getAttribute('value') ?? 'rss';

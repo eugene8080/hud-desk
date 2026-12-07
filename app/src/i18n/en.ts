@@ -989,7 +989,14 @@ export const en = {
   newsNoChrome: 'This site is not on "Fetch through the PC\'s Chrome": only the PC\'s own fetch reads its articles, and many will not open in full.',
   newsOpenChromeList: "Open “Fetch through the PC's Chrome”",
   newsSaved: 'Saved.',
-  newsLimit: 'At most 10 feeds.',
+  newsLimit: "At most 30 feeds.",
+  newsSummaryShort: "Summary",
+  newsSummaryStatus: "No full articles with this login: headlines and summaries",
+  newsPaywallNote: "Full text needs a subscription in the PC's Chrome. Without one you get headlines, summaries and any free stories.",
+  newsModeLabel: "Preload",
+  newsModeAhead: "Ready in advance",
+  newsModeOpen: "When I open it",
+  newsModeNote: "Metered sites (the Washington Post, for one) count each page load as a free article: use \"When I open it\" so nothing is fetched until you open a headline.",
 };
 
 export type Key = keyof typeof en;

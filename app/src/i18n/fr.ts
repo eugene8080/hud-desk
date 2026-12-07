@@ -963,5 +963,12 @@ export const fr: Record<Key, string> = {
   newsNoChrome: 'Ce site n\'est pas dans « Récupérer via le Chrome du PC » : seule la récupération propre du PC lit ses articles, et beaucoup ne s\'ouvriront pas en entier.',
   newsOpenChromeList: "Ouvrir « Récupérer avec Chrome sur le PC »",
   newsSaved: 'Enregistré.',
-  newsLimit: '10 flux au plus.',
+  newsLimit: "30 flux au plus.",
+  newsSummaryShort: "Résumé",
+  newsSummaryStatus: "Aucun article complet avec cet identifiant : titres et résumés",
+  newsPaywallNote: "Le texte intégral demande un abonnement dans le Chrome du PC. Sans abonnement : titres, résumés et articles gratuits.",
+  newsModeLabel: "Préchargement",
+  newsModeAhead: "Prêt à l'avance",
+  newsModeOpen: "À l'ouverture",
+  newsModeNote: "Sur les sites à compteur (le Washington Post, par exemple), chaque chargement compte comme un article gratuit : « À l'ouverture » ne charge rien avant que vous ouvriez un titre.",
 };

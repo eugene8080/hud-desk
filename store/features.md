@@ -591,8 +591,12 @@ Rule for every agent: each beta release updates this file in the release commit:
   goes to the previous match; Esc removes the marks.
 - News feeds in the Reader (bridge/reader-news.mjs): Settings > Reader > News feeds adds a preset (Bloomberg, New York Times,
   BBC News, CBC, The Guardian, The Economist, Financial Times, Washington Post world/politics/U.S. and front page, South China
-  Morning Post, The Province and its front page, CNN front page) or any https RSS 2.0 / Atom address or a site's front page
-  (none by default; with none the bridge makes no request). A front page is read through the PC's Chrome when its site is on
+  Morning Post, The Province and its front page, CNN front page, the Wall Street Journal's five feeds and front page; the
+  phone's add select groups them by newspaper) or any https RSS 2.0 / Atom address or a site's front page, up to 30
+  (none by default; with none the bridge makes no request). A feed the bridge cannot fetch (403) is read through the PC's
+  Chrome when its site is on that list. Per feed, articles are ready in advance or fetched only when you open a headline (the default
+  for metered sites such as the Washington Post). A feed with no article you can read lists its headlines as summaries (a click shows
+  the feed's description), and the preload stops early rather than loading pages a login cannot read. A front page is read through the PC's Chrome when its site is on
   that list (one Chrome page load per refresh; no Reader document for the home page), else with the bridge's own fetch; article
   links come in page order, at most 40. The bridge reads each feed at start, every 30 minutes and when a News list opens (older
   than 5 minutes), keeps the feed's order, and preloads the full articles (10 readable by default, one at a time with a 30 s pause,

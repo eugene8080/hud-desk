@@ -963,5 +963,12 @@ export const es: Record<Key, string> = {
   newsNoChrome: 'Este sitio no está en «Descargar con el Chrome del PC»: solo lo lee la descarga propia del PC y muchos artículos no se abrirán completos.',
   newsOpenChromeList: "Abrir «Obtener con Chrome en el PC»",
   newsSaved: 'Guardado.',
-  newsLimit: 'Máximo 10 fuentes.',
+  newsLimit: "Máximo 30 fuentes.",
+  newsSummaryShort: "Resumen",
+  newsSummaryStatus: "Sin artículos completos con este acceso: titulares y resúmenes",
+  newsPaywallNote: "El texto completo requiere una suscripción en el Chrome del PC. Sin ella obtendrá titulares, resúmenes y los artículos gratuitos.",
+  newsModeLabel: "Precarga",
+  newsModeAhead: "Listo de antemano",
+  newsModeOpen: "Al abrirlo",
+  newsModeNote: "En sitios con límite (como el Washington Post) cada carga cuenta como artículo gratuito: con «Al abrirlo» no se descarga nada hasta que abra un titular.",
 };

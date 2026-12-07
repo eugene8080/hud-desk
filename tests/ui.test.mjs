@@ -9973,3 +9973,38 @@ test('News: Native Reader list page size with Browse only, News only, and both; 
   assert.equal(pixelDocs.calls.listSize.at(-1), rows - 1 - 2);
   assert.ok(1 + 2 + Math.min(12, rows - 3) <= rows, 'row 0, two lead rows and the documents fit');
 });
+
+test('News: the list of feeds pages like the headline list (10 and 30 feeds, native and pixel fonts): no overflow, the cursor returns to the same feed', async () => {
+  for (const [count, font] of [[10, 'native'], [30, 'native'], [10, 'terminus'], [30, 'terminus']]) {
+    const native = font === 'native';
+    const feeds = Array.from({ length: count }, (_, n) => ({ id: (n + 1).toString(16).padStart(16, '0'), name: `Feed number ${n + 1}` }));
+    const docs = readerFixture();
+    const calls = withNews(docs, { feeds });
+    const h = await moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: count },
+      storage: { module: 'reader', ...(!native && { 'list-text': font }) }, reader: docs.reader });
+    await h.pickRow(1);
+    // Rows a page: the headline list's (row 0 and the rows under it fill the screen; none is added for the feeds).
+    const size = native ? 9 : fineExports.fineListLayout(font).rows - 1;
+    if (native) {
+      assert.match(container(h, 'head').content, /^\[News feeds\]/, `${font} ${count}`);
+      assert.equal(readerRows(h).length, Math.min(count, size), `${count} feeds: one page of rows, no scroll bar`);
+      assert.equal(container(h, 'menu-count').content.trim(), `1-${Math.min(count, size)} of ${count}`);
+      assert.equal(cursorRow(h), 1, 'row 0 is never the cursor');
+    }
+    // Swipes down: size - 1 moves to the last row, one more turns the page (when there is one).
+    for (let i = 0; i < size; i++) await h.scroll('down');
+    if (native) assert.equal(container(h, 'menu-count').content.trim(), `${size + 1}-${Math.min(count, 2 * size)} of ${count}`, 'the second page');
+    if (native) assert.equal(readerRows(h)[0], `Feed number ${size + 1}`);
+    await h.tap();
+    assert.equal(calls.list.at(-1)[0], feeds[Math.min(size, count - 1)].id, `${font} ${count}: the first feed of page two`);
+    if (count <= size) continue;
+    await h.back();
+    if (native) assert.equal(readerRows(h)[0], `Feed number ${size + 1}`, 'back on page two');
+    // (cursorRow reads the last cursor write, stale after a page rebuild: a click shows where the cursor is.)
+    await h.tap();
+    assert.equal(calls.list.at(-1)[0], feeds[size].id, 'the cursor is on the feed it came from');
+    await h.back();
+    await h.scroll('up');
+    if (native) assert.equal(container(h, 'menu-count').content.trim(), `1-${size} of ${count}`, 'a swipe up goes back to page one');
+  }
+});

@@ -83,9 +83,10 @@ test('a teaser from the PC\'s Chrome hides the item (subscriber only); the Reade
     return (await h.get('/api/reader/news')).data.feeds[0].subscriber === 1;
   });
   const list = (await h.get(`/api/reader/news/list?feed=${feed}`)).data;
-  assert.deepEqual(list.items, [], 'hidden: only articles I can read');
+  // No readable article at all (2026-12-07): the headline stays as a summary row instead of an empty list.
+  assert.deepEqual(list.items.map(entry => entry.state), ['summary'], 'no readable article: the headline with its summary');
   await h.post('/api/reader/news/settings', { onlyReadable: { id: feed, value: false } });
-  assert.deepEqual((await h.get(`/api/reader/news/list?feed=${feed}`)).data.items.map(entry => entry.state), ['subscriber']);
+  assert.deepEqual((await h.get(`/api/reader/news/list?feed=${feed}`)).data.items.map(entry => entry.state), ['summary'], 'switch off, still no readable article: the summary row');
 });
 
 test('a page feed is read through a Chrome job that makes no Reader record', async t => {

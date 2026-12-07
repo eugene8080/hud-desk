@@ -963,5 +963,12 @@ export const it: Record<Key, string> = {
   newsNoChrome: 'Questo sito non è in «Scarica con Chrome del PC»: i suoi articoli li legge solo il download del PC e molti non si apriranno per intero.',
   newsOpenChromeList: "Apri «Recupera con Chrome sul PC»",
   newsSaved: 'Salvato.',
-  newsLimit: 'Al massimo 10 feed.',
+  newsLimit: "Al massimo 30 feed.",
+  newsSummaryShort: "Sunto",
+  newsSummaryStatus: "Nessun articolo completo con questo accesso: titoli e sunti",
+  newsPaywallNote: "Il testo completo richiede un abbonamento nel Chrome del PC. Senza, ottieni titoli, sunti e gli articoli gratuiti.",
+  newsModeLabel: "Precaricamento",
+  newsModeAhead: "Pronto in anticipo",
+  newsModeOpen: "All'apertura",
+  newsModeNote: "Nei siti con conteggio (come il Washington Post) ogni caricamento conta come articolo gratuito: «All'apertura» non scarica nulla finché non apri un titolo.",
 };
