@@ -15,6 +15,7 @@ import { createSendPages, type SendCodes } from './reader-send';
 import { createReaderFolder, FOLDER_ISSUES } from './reader-folder';
 import { createPhoneLibrary } from './phone-library';
 import { createPhoneNews } from './phone-news';
+import { createPhoneOffline } from './phone-offline';
 import { copyPicture, copyText, openShareSheet, shareDiagLine, shareDocument, shareDocumentText, shareSupport, SHARE_FOOTER_KEY, SITE_URL, type ShareResult } from './share';
 import { chatShareMessage } from './chat-share';
 import { sendToChatView } from './phone-chat';
@@ -136,6 +137,18 @@ export type PhoneDeps = {
   // capabilities again: the glasses' News row).
   newsOffered?(): boolean;
   newsChanged?(): void;
+  // Reading without the PC (2026-12-07; app/src/phone-offline.ts, main.ts): the phone copy of documents and News articles.
+  // copyAvailable: not Demo mode. copyKeep(item, true) saves a document on the phone and keeps it; false removes the copy.
+  copyAvailable?(): boolean;
+  copyStatus?(): import('./offline-store').OfflineStatus | null;
+  copyWhy?(): string;
+  copySyncing?(): boolean;
+  copyOpen?(): void;
+  copySyncNow?(): Promise<void>;
+  copyClear?(): Promise<void>;
+  copySetLimitMb?(mb: number): Promise<void>;
+  copyKept?(id: string): boolean;
+  copyKeep?(item: ReaderItem, on: boolean): Promise<'kept' | 'removed' | 'nospace' | 'needs-pc' | 'off'>;
   openLibraryFile?(root: string, path: string, progress?: (note: string) => void): Promise<void>;
   // A file from this phone (2026-11-30; capabilities.readerFiles): PDF, text or Markdown, up to 50 MB.
   readerFilesOffered(): boolean;
@@ -245,7 +258,7 @@ export const parseOpenFolds = (value: string | null | undefined) =>
 // own status button opens while the phone is not paired or connected.
 export const SETTINGS_FOLDS = ['set-appearance', 'set-display', 'set-preview', 'set-keyboard', 'set-localcloud', 'set-ai', 'set-calendar',
   'set-mailaccounts', 'set-chatnets', 'set-reader', 'set-language', 'set-help',
-  'part-library', 'part-news', 'part-bookmark', 'part-share', 'part-ext', 'part-browser'] as const;
+  'part-library', 'part-news', 'part-offline', 'part-bookmark', 'part-share', 'part-ext', 'part-browser'] as const;
 export type SettingsFold = typeof SETTINGS_FOLDS[number];
 export const parseSettingsFolds = (value: string | null | undefined) =>
   new Set(String(value ?? '').split(',').filter((name): name is SettingsFold => (SETTINGS_FOLDS as readonly string[]).includes(name)));
@@ -376,6 +389,17 @@ export function createPhone(deps: PhoneDeps) {
     changed: () => deps.newsChanged?.(),
     // The News status line's button: opens the part that holds the site list.
     reveal: id => { revealSetting(id); },
+  });
+  // Offline reading (2026-12-07): Settings > Reader > Offline reading.
+  const offlineCopy = createPhoneOffline({
+    offered: () => !!deps.copyAvailable?.(),
+    status: () => deps.copyStatus?.() ?? null,
+    why: () => deps.copyWhy?.() ?? '',
+    syncing: () => !!deps.copySyncing?.(),
+    open: () => deps.copyOpen?.(),
+    syncNow: async () => { await deps.copySyncNow?.(); },
+    clear: async () => { await deps.copyClear?.(); },
+    setLimitMb: async mb => { await deps.copySetLimitMb?.(mb); },
   });
   const refreshFolder = () => {
     if ((lastConnection.state === 'connected' || lastConnection.state === 'demo') && deps.modules().offered.includes('reader')) {
@@ -857,6 +881,7 @@ export function createPhone(deps: PhoneDeps) {
     folder.reset();
     library.reset();
     news.reset();
+    offlineCopy.reset();
     exportRequest++;
     exportInfo = null;
     exportIssue = '';
@@ -957,7 +982,8 @@ export function createPhone(deps: PhoneDeps) {
     byId('pdf-card').hidden = !setting || !usable;
     // Settings > Reader: PDF conversion and Send pages from Chrome (read only while Settings shows).
     const pages = usable && deps.readerPagesOffered();
-    byId('reader-settings-card').hidden = !usable || (!setting && !pages && !folder.offered() && !(deps.exportOffered() && exportInfo) && !library.offered() && !news.offered());
+    // The Offline reading part is also shown with no bridge (it is what the phone keeps for that).
+    byId('reader-settings-card').hidden = (!usable || (!setting && !pages && !folder.offered() && !(deps.exportOffered() && exportInfo) && !library.offered() && !news.offered())) && !deps.copyAvailable?.();
     if (!pages) sendPages.show(false);
     else if (!byId('page-settings').hidden) sendPages.show(true);
     if (!setting || !usable) return;
@@ -1016,6 +1042,7 @@ export function createPhone(deps: PhoneDeps) {
     byId('ai-recent-card').hidden = !ai;
     library.render(reading, !byId('page-settings').hidden);
     news.render(!byId('page-settings').hidden);
+    offlineCopy.render(!byId('page-settings').hidden);
     renderFolds();
     renderLists();
     renderSettingsCards(usable, offered);
@@ -1941,9 +1968,30 @@ export function createPhone(deps: PhoneDeps) {
       if (engines.length) actions.append(el('span', 'doc-label', tr('docConvertLabel')));
       for (const engine of engines) pill(engineShort(engine), waiting ? choiceLabel(engine) : actionLabel(engine), ask(engine));
       if (actions.children.length) row.append(actions);
+      // Keep on phone (2026-12-07; docs/reader.md 'Reading without the PC'): saved on this phone, never evicted automatically.
+      if (deps.copyAvailable?.() && item.status === 'ready' && item.length > 0) {
+        const kept = !!deps.copyKept?.(item.id);
+        const keep = el('div', 'doc-actions doc-row');
+        const button = el('button', 'doc-pill', tr(kept ? 'phoneCopyKept' : 'phoneCopyKeep'));
+        button.type = 'button';
+        button.setAttribute('aria-pressed', String(kept));
+        button.addEventListener('click', () => {
+          keepNotes.delete(item.id);
+          void Promise.resolve(deps.copyKeep?.(item, !kept)).then(result => {
+            if (result === 'nospace') keepNotes.set(item.id, tr('offlineNoSpace'));
+            else if (result === 'needs-pc' || result === 'off') keepNotes.set(item.id, tr(result === 'off' ? 'offlineNotOnPhone' : 'offlineNeedsPc'));
+          }, e => { keepNotes.set(item.id, (e as Error).message || tr('readerNotDone')); }).then(() => renderDocs());
+        });
+        keep.append(button);
+        row.append(keep);
+        const note = keepNotes.get(item.id);
+        if (note) row.append(el('div', 'muted', note));
+      }
       return wrap();
     }));
   }
+  // Why a Keep on phone tap did not keep the document (cleared on the next tap).
+  const keepNotes = new Map<string, string>();
 
   function shareButton(item: ReaderItem) {
     const button = el('button', 'icon-btn doc-share');
@@ -2265,5 +2313,7 @@ export function createPhone(deps: PhoneDeps) {
 
   return { connection, setBridgeUpdate, load, render, retranslate, refreshLabels, refreshDocs, renderLists, showSettings, showModulePage, revealSetting, page: () => page,
     swipeDeleteHides: deletions.hides, commitSwipeDelete: deletions.commit,
-    refreshAiChats: () => { aiChats = null; aiChatsError = ''; render(); } };
+    refreshAiChats: () => { aiChats = null; aiChatsError = ''; render(); },
+    // The phone copy changed (a sync, a keep, a clear): the Settings part and the document list draw again.
+    refreshOffline: () => { offlineCopy.render(!byId('page-settings').hidden); renderDocs(); } };
 }

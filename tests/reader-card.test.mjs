@@ -45,6 +45,9 @@ function phoneModule(document, timers, fakeApi = {}, navigator = {}) {
   // News feeds (2026-12-07): app/src/phone-news.ts and its rows (app/src/reader-news.ts).
   modules['./reader-news'] = load('reader-news.ts', { require: name => ({ './i18n': i18n })[name] });
   modules['./phone-news'] = load('phone-news.ts', { document, require: name => ({ './api': api, './i18n': i18n, './reader-news': modules['./reader-news'] })[name] });
+  // Offline reading (2026-12-07): app/src/phone-offline.ts and the store it reads its constants from.
+  modules['./offline-store'] = load('offline-store.ts', { TextEncoder, URL, Intl, require: () => ({}) });
+  modules['./phone-offline'] = load('phone-offline.ts', { document, Intl, require: name => ({ './i18n': i18n, './offline-store': modules['./offline-store'] })[name] });
   // Settings > Calendars and Add to calendar (2026-12-02): app/src/phone-calendar.ts.
   modules['./phone-calendar'] = load('phone-calendar.ts', { document, navigator, require: name => ({ './api': api, './i18n': i18n,
     './ai-calendar': load('ai-calendar.ts', { require: () => i18n }), './pick-rows': modules['./pick-rows'] })[name] });
@@ -1607,7 +1610,7 @@ const SETTINGS_CARDS = { 'set-appearance': 'appearance-card', 'set-display': 're
   'set-keyboard': 'keyboard-card', 'set-localcloud': 'local-cloud-ai-card', 'set-ai': 'ai-card', 'set-calendar': 'calendar-card',
   'set-mailaccounts': 'mail-accounts-card', 'set-chatnets': 'chat-settings-card', 'set-reader': 'reader-settings-card',
   'set-language': 'lang-card', 'set-help': 'help-card' };
-const SETTINGS_PARTS = ['part-library', 'part-news', 'part-bookmark', 'part-share', 'part-ext', 'part-browser'];
+const SETTINGS_PARTS = ['part-library', 'part-news', 'part-offline', 'part-bookmark', 'part-share', 'part-ext', 'part-browser'];
 
 function settingsCard(pref = '') {
   const saved = [];
@@ -1690,7 +1693,7 @@ test('Settings > Reader: its parts fold, folded by default, and Fetch through th
   const heads = [...doc.getElementById('reader-settings-card').querySelectorAll('h5.send-part')];
   assert.deepEqual(heads.map(h => h.querySelector('button').id), SETTINGS_PARTS.map(name => `${name}-toggle`));
   assert.deepEqual(heads.map(h => h.querySelector('.card-tt').textContent),
-    ['Library folders', 'News feeds', 'Bookmark in Chrome', 'Share from other apps (Android)', 'Desktop Chrome extension', "Fetch through the PC's Chrome"]);
+    ['Library folders', 'News feeds', 'Offline reading', 'Bookmark in Chrome', 'Share from other apps (Android)', 'Desktop Chrome extension', "Fetch through the PC's Chrome"]);
   for (const name of SETTINGS_PARTS) {
     const toggle = doc.getElementById(`${name}-toggle`);
     assert.equal(toggle.className, 'card-toggle part-toggle', name);

@@ -589,6 +589,11 @@ Rule for every agent: each beta release updates this file in the release commit:
 - Find in a conversation or document marks every match on the page: a lit box with the letters cut
   out in the pixel fonts (it reads on every turn background), '▷match◁' in the native font. Shift+F3
   goes to the previous match; Esc removes the marks.
+- Reading without the PC: the phone saves the documents you open (30 days), News articles ready in advance and documents you pin with
+  'Keep on phone' (never removed automatically), up to 100 MB (Settings > Reader > Offline reading: storage, space, last sync, limit,
+  Clear phone copy). With no connection to the PC the Reader opens on that copy: its list ('On phone'), saved News, pages, contents and
+  find; your place and bookmarks are sent when the PC is back. Ask AI, Fetch again, Send to a chat and Delete need the PC. The copy stays
+  in the Even app's storage on your phone and is sent nowhere.
 - News feeds in the Reader (bridge/reader-news.mjs): Settings > Reader > News feeds adds a preset (Bloomberg, New York Times,
   BBC News, CBC, The Guardian, The Economist, Financial Times, Washington Post world/politics/U.S. and front page, South China
   Morning Post, The Province and its front page, CNN front page, the Wall Street Journal's five feeds and front page; the

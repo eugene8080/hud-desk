@@ -1022,6 +1022,25 @@
           <p class="note" id="news-status" role="status"></p>
           </div>
         </div>
+        <!-- Offline reading (2026-12-07; app/src/phone-offline.ts): documents and News articles saved on this phone, to read with no PC. -->
+        <div id="offline-copy" class="reader-folder" hidden>
+          <h5 class="send-part"><button type="button" class="card-toggle part-toggle" id="part-offline-toggle" aria-expanded="false" aria-controls="part-offline-fold"><span class="card-tt" data-i18n="phoneCopyTitle">Offline reading</span><span class="chev" aria-hidden="true"></span></button></h5>
+          <div id="part-offline-fold" hidden>
+          <p class="note" data-i18n="phoneCopyNote">Documents and News articles are saved on this phone, so you can read them with no PC and no internet. They stay in the Even app's storage on this phone and are sent nowhere.</p>
+          <div id="offline-lines"></div>
+          <label for="offline-limit" data-i18n="phoneCopyLimit">Size limit</label>
+          <select id="offline-limit"></select>
+          <div class="btns">
+            <button type="button" class="sec" id="offline-sync" data-i18n="phoneCopySyncNow">Sync now</button>
+            <button type="button" class="sec" id="offline-clear" data-i18n="phoneCopyClear">Clear phone copy</button>
+          </div>
+          <div id="offline-confirm" class="btns" hidden>
+            <button type="button" class="sec" id="offline-clear-no" data-i18n="cancel">Cancel</button>
+            <button type="button" id="offline-clear-yes" data-i18n="phoneCopyClear">Clear phone copy</button>
+          </div>
+          <p class="note" id="offline-status" role="status"></p>
+          </div>
+        </div>
         <div id="pdf-card" hidden>
           <label class="row pick-row"><span class="row-l" data-i18n="readerPdfSetting">PDF conversion</span><span class="row-v mirror" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span><select id="pdf-engine" aria-label="PDF conversion" data-i18n-aria="readerPdfSetting"></select></label>
           <p id="pdf-engine-note" class="note"></p>

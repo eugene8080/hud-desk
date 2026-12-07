@@ -88,6 +88,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-07 UTC from the newest worklog entries:
+- 2026-12-07 UTC worker reader-offline (Claude, branch eugene8080/reader-offline, not merged or released): the phone keeps opened documents, ready News articles and pinned ones (IndexedDB, else chunked SDK storage, 100 MB); with the bridge away the Reader opens on that copy ('On phone'); places and bookmarks queue and sync. App only, no bridge change. Tab-row addenda NOT built. Needs Eugene's airplane-mode test (worklog).
 - 2026-12-07 UTC worker news-sources-2 (Claude, merged, beta 1.0.214, bridge 1.0.214, extension 1.0.9): 30 feeds; a feed the bridge's fetch is
   refused (403) is read through the PC's Chrome (extension 1.0.9 sends XML as text); WSJ presets (five feeds and a front page), the add select
   grouped by newspaper; a preset attaches to a URL feed with the same address; a feed with no readable article lists headline summaries

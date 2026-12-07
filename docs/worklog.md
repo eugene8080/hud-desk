@@ -16,6 +16,40 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC worker reader-offline (Claude, branch eugene8080/reader-offline; not released): Reader documents and News read on the glasses with no PC.
+Eugene: "for my reading module in particular I want to be able to access these to read say while I'm on a plane or a subway where I have
+no internet access and no connection to my desktop ... basically they need to be saved to the phone". Done: (1) app/src/offline-store.ts:
+IndexedDB first (persist() asked, estimate() read, used only after a write/read/delete check), else the SDK's setLocalStorage in chunks
+(chunk size found on the phone by probeChunkChars, kept under 'offline.chunk', default 8 K characters until then; header written last);
+records: id, title, kind, source label, text, structure, place, bookmarks, no images; index kept apart from the text. (2) Saved: every
+document opened (30 days after its last open), News articles ready in 'Ready in advance' feeds (7 days after leaving the feed if never
+opened), 'Keep on phone' (glasses document menu, Reader list menu, button on the phone's document list; never evicted automatically);
+100 MB limit (Settings, 25 MB to 1 GB, also 90 % of the platform quota), oldest unpinned evicted first. (3) app/src/offline-sync.ts: runs 4 s
+after connect and every 15 min, three documents at once, reads only; sends queued places and bookmarks first (newest timestamp wins: only a
+library document has openedAt, others send the phone's place). No bridge change; old bridges work. (4) Offline: connect() failing with an
+unreachable error (airplane mode is detected at once from navigator.onLine) while Reader is the saved module opens readerOfflineHome
+('[PDF|On phone]' rows, News row for saved feeds, no Browse row, document view with pages/contents/find on stored text, places and bookmarks
+queued); Ask AI, Fetch again, Send to a chat, Delete say 'This needs your PC'; Refresh and a 30 s probe reconnect. Other modules and Demo
+keep today's behaviour. (5) Settings > Reader > Offline reading (folds like the other parts; nine languages; storage in use, used/limit,
+quota, persisted, last sync, counts, limit, Sync now, Clear phone copy with a confirmation); privacy text in the part's note and in
+docs/reader.md 'Privacy'. (6) Tests: tests/reader-offline.test.mjs (fake IndexedDB, fake SDK storage: backends, fallback, probe, save, evict,
+pin, expiry, queue), tests/reader-offline-sync.test.mjs (sync, DocReader link, nine-language fit, Settings part), tests/ui.test.mjs (offline
+Reader list, open, queue, saved News, other modules). Docs: docs/reader.md 'Reading without the PC', README, store/features.md feature list.
+EXACT TEST FOR EUGENE (needs this build on the phone; Reader must be the last-used module): 1. Open HUD Desk while connected, open two or
+three documents (and 'Keep on phone' one), leave News feeds on 'Ready in advance'. 2. Settings > Reader > Offline reading: wait for 'Last
+sync' to show a time and 'documents saved' to count them; note 'Storage' (IndexedDB or SDK, with the chunk size) and 'Protected from
+automatic clearing'. 3. Airplane mode on. 4. Close the Even app completely and reopen it. 5. Open HUD Desk: it should open the Reader list with
+'[Kind|On phone]' rows (not 'Cannot reach your PC'); open a document, turn pages, long-press for Contents/Find. 6. Report: did the plugin
+open at all with no internet, did the list survive the restart, how long it took to show, the Storage line. 7. Airplane mode off: the place
+you read is sent at the next sync (Settings 'changes waiting to send' goes to 0). NOT done: (a) ADDENDA 1 and 2 from the coordinator
+(Reader list tab row '[Saved {n}]  News {n}  PC' replacing 'Browse PC folders' and 'News', unread counts moved into it): not started; it
+rewrites the lead rows that many ui tests and the news-allowance worker's News code rely on, so it needs its own worker on top of this branch;
+(b) nothing was run on a real phone or glasses: whether the plugin opens offline, IndexedDB persistence across Even restarts and its quota,
+the SDK's size limit, and the offline start time are unknown; (c) offline find uses the stored text as a phrase search (the bridge's word
+search is not reproduced); (d) a News article opened from a 'When I open it' feed is saved only if opened while connected; (e) no version
+bump, beta, bridge restart or push (the brief); (f) the offline list is reached only when Reader was the saved module (Coding etc. keep the
+offline page, per the brief).
+
 2026-12-07 UTC beta 1.0.214: workers news-sources (Cursor, ec753c9) and news-sources-2 (Claude, a649230, same branch; Orca's automatic
 follow-up for the queued addenda stuck at awaiting_agent and was stopped, the coordinator started news-sources-2 with one
 combined brief) merged. Coordinator read the diffs: front-page jobs make no Reader record (addBrowserPage keeps the HTML
