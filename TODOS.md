@@ -111,6 +111,12 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   'AI — Dedicated Proxy' profile (orca computer; Chrome came to the front); all 10 read back 'Allowed'. Open: his
   login to the Economist, FT, Washington Post and SCMP in that profile (he types passwords, not an agent). He wants
   The Province mainly for sport: its RSS preset (mostly sport) suits that.
+  Later the same day: he logged in to the Economist, FT, Washington Post and SCMP in his Work profile only, added
+  wsj.com to the list, and pressed Allow for all 11 sites in the Work profile's extension (his screenshot). He wants
+  every fetch in the Work profile: the dedicated profile's fetches load his SSH proxy (see the Vancouver-tunnel note).
+  Plan: 'Remove the key' in the dedicated profile's extension options (no dialog; undo = paste the setup code). Not
+  done by the coordinator: the click needs the real mouse on Windows (orca: background_unavailable) and he was using
+  that window; waits on Eugene (his click, or his OK to take the foreground). Check NYT login in the Work profile.
   2. Found on 1.0.209, fixed in beta 1.0.210 (worker news-fixes, Cursor, merged): the native
   Reader list shows a scroll bar with both 'Browse PC folders' and 'News' (8 documents a page + 2 lead rows); the
   phone's 'Only articles I can read' is a large plain checkbox, not the Settings switch; a feed whose site is not
