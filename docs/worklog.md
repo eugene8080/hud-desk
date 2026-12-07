@@ -31,6 +31,7 @@ lists pass `opened` from the phone copy; they list only saved articles, so they 
 dots, offline), tests/reader-news.test.mjs (opened on rows, matches the tab count). Docs: docs/reader.md 'News feeds'. NOT done: version
 bump, beta, bridge restart, push (brief); the bridge `opened` field needs a bridge restart to be live (until then every ready headline shows
 `/`); Eugene's G2 check.
+2026-12-07 UTC news-markers follow-up (coordinator request): the WSJ presets (the WSJ constant, so the front page too) and FT default to preloadMode 'ahead' (free-stories papers; both WSJ feeds showed nothing ready as 'When I open it'); only Washington Post, SCMP and The Economist stay 'open'. A feed whose user saved a mode keeps it (test: FT saved 'open' stays). Live feeds were switched by the coordinator. NOT done: restart (the new defaults reach only feeds with no saved mode, after a bridge restart).
 
 2026-12-07 UTC beta 1.0.219: worker reader-tabs merged (Cursor, dfb1f1e). Coordinator read the summary and the diff stat: app/src/reader-tabs.ts
 (the tab row, counts, cycling, restore via the phone key 'reader-tab' in demo-mode's keys), main.ts readerHome, a small

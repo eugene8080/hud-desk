@@ -217,9 +217,9 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
   described below. *When I open it* (`'open'`) fetches nothing in the background: the headline list shows **every** headline
   (an unknown one marked *Summary*, a click fetches it through Chrome as usual); a story once known to be subscriber only
   is hidden with *Only articles I can read* on and marked *Subscriber* when off; if its fetch fails, the failure page still
-  offers the feed's description as the Preview document. Defaults: *When I open it* for the Washington Post, SCMP, The
-  Economist, Financial Times and WSJ presets (and a URL feed with the same address: it takes the default when no choice is
-  saved); *Ready in advance* for Bloomberg, NYT, BBC, CBC, The Guardian, The Province, CNN and custom feeds. The phone shows
+  offers the feed's description as the Preview document. Defaults: *When I open it* for the metered Washington Post, SCMP and The
+  Economist presets (and a URL feed with the same address: it takes the default when no choice is
+  saved); *Ready in advance* for Bloomberg, NYT, FT, WSJ (free-stories papers: no monthly allowance to protect; 2026-12-07 UTC, both WSJ feeds showed nothing ready as *When I open it*), BBC, CBC, The Guardian, The Province, CNN and custom feeds. The phone shows
   the mode per feed (a select) with a one-line note on metered sites; `POST /api/reader/news/settings` `{ preloadMode: { id,
   value: 'ahead'|'open' } }`. The no-subscription rules below apply to *Ready in advance* feeds.
 

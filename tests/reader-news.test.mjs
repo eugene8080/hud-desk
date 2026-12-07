@@ -595,15 +595,16 @@ test('a feed whose last 20 tries gave no readable article tries at most 2 new it
   assert.equal(free.news.peek().feeds[free.FEED].recent.some(Boolean), true);
 });
 
-test('preload mode: presets of metered sites default to "When I open it", the others to "Ready in advance"; a matched URL feed takes the preset\'s', () => {
-  const open = ['wapoWorld', 'wapoPolitics', 'wapoUs', 'wapo', 'scmp', 'economist', 'ft', 'wsjWorld', 'wsjMarkets', 'wsjBusiness', 'wsjTech', 'wsjPolitics', 'wsj'];
+test('preload mode: only the metered presets (Washington Post, SCMP, The Economist) default to "When I open it"; free-stories papers (FT, WSJ) and the others to "Ready in advance"; a matched URL feed takes the preset\'s', () => {
+  const open = ['wapoWorld', 'wapoPolitics', 'wapoUs', 'wapo', 'scmp', 'economist'];
   for (const id of Object.keys(PRESETS)) assert.equal(PRESETS[id].mode, open.includes(id) ? 'open' : 'ahead', id);
   const feeds = readNews({ feeds: [
     { id: '0000000000000001', name: 'x', url: PRESETS.wapoWorld.url, addedAt: 1 },
     { id: '0000000000000002', name: 'x', url: 'https://example.com/custom', addedAt: 1 },
     { id: '0000000000000003', name: 'x', url: PRESETS.bbc.url, addedAt: 1 },
-    { id: '0000000000000004', name: 'x', url: PRESETS.ft.url, addedAt: 1, preloadMode: 'ahead' }] }).feeds;
-  assert.deepEqual(feeds.map(feed => feed.preloadMode), ['open', 'ahead', 'ahead', 'ahead'], 'a saved choice stays; otherwise the preset\'s default; custom feeds are ahead');
+    { id: '0000000000000004', name: 'x', url: PRESETS.ft.url, addedAt: 1, preloadMode: 'open' },
+    { id: '0000000000000005', name: 'x', url: PRESETS.wsj.url, addedAt: 1 }] }).feeds;
+  assert.deepEqual(feeds.map(feed => feed.preloadMode), ['open', 'ahead', 'ahead', 'open', 'ahead'], 'a saved choice stays (FT saved as open); otherwise the preset\'s default; custom feeds are ahead');
 });
 
 test('"When I open it": no background fetch, every headline listed, an opened one is fetched then and a known subscriber-only one is hidden or marked', async t => {

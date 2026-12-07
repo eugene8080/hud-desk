@@ -82,7 +82,7 @@ const preset = (id, name, url, { skip = [], site, kind = 'rss', rule, paper, pay
   id, name, url, site, kind, paper: paper ?? name, paywall, mode, access, skip: Object.freeze([...skip]), ...(rule && { rule }),
 });
 const WSJ_FEEDS = 'https://feeds.content.dowjones.io/public/rss/';
-const WSJ = { site: 'wsj.com', paper: 'The Wall Street Journal', paywall: true, mode: 'open', access: 'free-stories', skip: ['/video/', '/podcasts/'] };
+const WSJ = { site: 'wsj.com', paper: 'The Wall Street Journal', paywall: true, mode: 'ahead', access: 'free-stories', skip: ['/video/', '/podcasts/'] };
 const WAPO = { site: 'washingtonpost.com', paper: 'The Washington Post', paywall: true, mode: 'open', access: 'metered' };
 export const PRESETS = Object.freeze({
   bloomberg: preset('bloomberg', 'Bloomberg front page', 'https://feeds.bloomberg.com/news.rss',
@@ -98,7 +98,7 @@ export const PRESETS = Object.freeze({
   economist: preset('economist', 'The Economist latest', 'https://www.economist.com/latest/rss.xml',
     { skip: ['/podcasts/'], site: 'economist.com', paper: 'The Economist', paywall: true, mode: 'open', access: 'metered' }),
   ft: preset('ft', 'Financial Times home', 'https://www.ft.com/rss/home',
-    { site: 'ft.com', paper: 'Financial Times', paywall: true, mode: 'open', access: 'free-stories' }),
+    { site: 'ft.com', paper: 'Financial Times', paywall: true, mode: 'ahead', access: 'free-stories' }),
   wapoWorld: preset('wapoWorld', 'Washington Post world', 'https://feeds.washingtonpost.com/rss/world', WAPO),
   wapoPolitics: preset('wapoPolitics', 'Washington Post politics', 'https://feeds.washingtonpost.com/rss/politics', WAPO),
   wapoUs: preset('wapoUs', 'Washington Post U.S.', 'https://feeds.washingtonpost.com/rss/national', WAPO),
