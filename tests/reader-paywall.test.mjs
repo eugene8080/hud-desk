@@ -368,6 +368,24 @@ test('fullLengthText: the saved-text rule, 800 words and a clean ending', () => 
   assert.equal(fullLengthText(words(799), 799), false);
   assert.equal(fullLengthText(`${words(900)} Sign in to read more`, 905), false);
   assert.equal(fullLengthText(`${words(900)} Log in`, 902), false);
+  // A newsletter box is not a paywall prompt; a real prompt next to it still is.
+  assert.equal(fullLengthText(`${words(900)}
+
+Sign up for our newsletter
+
+Get the day's top stories. Sign up now.`, 910), true);
+  assert.equal(fullLengthText(`${words(900)}
+
+Sign up to get our newsletters. Subscribe to our newsletter.`, 910), true);
+  assert.equal(fullLengthText(`${words(900)}
+
+Sign in to continue reading.`, 905), false);
+  assert.equal(fullLengthText(`${words(900)}
+
+Sign up for our newsletter. Subscribe to keep reading.`, 910), false);
+  assert.equal(fullLengthText(`${words(900)}
+
+Already a subscriber? Unlock this article.`, 905), false);
   assert.equal(fullLengthText('x', 90, 100), true, 'declared count: 85 %');
   assert.equal(fullLengthText('x', 84, 100), false);
 });
@@ -379,6 +397,38 @@ test('a link whose page is declared not free but whole is ready, logged paywall=
   assert.equal((await full.item(added.id))?.partial, undefined);
   assert.equal((await full.item(added.id))?.status, 'ready');
   assert.ok(full.logs.some(line => line.includes('paywall=declared-full')), full.logs.join('\n'));
+});
+
+test('a link added by hand (no news feed): its saved partial text is re-checked at the next start; a newsletter box ends it, a sign-in prompt does not', async t => {
+  const dir = tempDir(t);
+  mkdirSync(join(dir, 'docs'), { recursive: true });
+  const body = Array.from({ length: 70 }, (_, i) => sentence(i + 1)).join('\n\n');
+  writeFileSync(join(dir, 'docs', 'aaaaaaaaaaaaaaaa.md'), `# Live blog
+
+${body}
+
+Sign up for our newsletter
+
+Get the day's headlines.`);
+  writeFileSync(join(dir, 'docs', 'bbbbbbbbbbbbbbbb.md'), `# Gated
+
+${body}
+
+Sign in to continue reading.`);
+  const base = { kind: 'article', source: 'link', engine: 'readability', opened: false, position: 0, addedAt: 1, status: 'failed', error: PAYWALLED, partial: true };
+  writeFileSync(join(dir, 'index.json'), JSON.stringify({ version: 1, items: [
+    { ...base, id: 'aaaaaaaaaaaaaaaa', title: 'Hand added', url: STORY, length: 9000 },
+    { ...base, id: 'bbbbbbbbbbbbbbbb', title: 'Gated', url: `${STORY}2`, length: 9000 },
+  ] }));
+  const calls = [];
+  const reader = createReader({ folder: false }, { dir, log: () => {}, engines: noEngines, checkPublic: publicOnly, fetch: async url => { calls.push(url); throw refused(403); } });
+  t.after(() => reader.close());
+  await reader.routes['GET /api/reader/list'](q('page=0'));
+  await reader.close();
+  const saved = JSON.parse(readFileSync(join(dir, 'index.json'), 'utf8')).items;
+  assert.equal(saved.find(item => item.id === 'aaaaaaaaaaaaaaaa').status, 'ready');
+  assert.equal(saved.find(item => item.id === 'bbbbbbbbbbbbbbbb').partial, true);
+  assert.deepEqual(calls, []);
 });
 
 test('a saved partial whose text is whole becomes ready at the next start, with no page load', async t => {

@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-07. Current beta: **1.0.217**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
+Updated: 2026-12-07. Current beta: **1.0.218**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
 
 Open this file when you update a release in Even Hub:
 
@@ -708,5 +708,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.217: News fixes. Papers that mark their stories 'not free' but still send the whole story, such as The Province, now show those stories in full instead of only a summary, including ones already saved. Front pages pick the real headline: WSJ no longer shows the summary sentence, and CNN titles lose their 'Analysis' label and run-on subtitles.
+1.0.218: A story that ends with a newsletter sign-up box is no longer mistaken for a paywall teaser, so full stories such as The Province's Canucks pages open in full, including ones you already saved. A front page read through your PC's Chrome (WSJ, CNN) keeps its last headlines when one read fails, instead of trying a fetch the site refuses.
 <!-- whatsnew:end -->

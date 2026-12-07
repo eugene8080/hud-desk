@@ -589,14 +589,15 @@ export function createReader(input, options = {}) {
   }
 
   // Saved partial News documents that are in fact whole (2026-12-07): the Province's stories were saved as 'paywalled, no
-  // archive copy' although their texts were full. The saved text is read again with the rule for a page that declares
+  // archive copy' although their texts were full. Also a link added by hand (POST /api/reader/link; Eugene's Canucks
+  // article, 2026-12-07). The saved text is read again with the rule for a page that declares
   // itself not free (fullLengthText: 800 words and no subscribe / sign-in / log-in prompt at the end); a text that passes
-  // becomes ready without a page load. Only a News record the bridge's own fetch or the PC's Chrome kept as a partial:
+  // becomes ready without a page load. Only a link record the bridge's own fetch or the PC's Chrome kept as a partial:
   // an archive teaser or a short text never reaches 800 words with a clean ending.
   async function recheckPartials() {
     let changed = 0;
     for (const record of records) {
-      if (!record.news || record.removed || record.source !== 'link' || record.kind !== 'article' || !isPartial(record)) continue;
+      if (record.removed || record.source !== 'link' || record.kind !== 'article' || !isPartial(record)) continue;
       if (jobs.has(record.id) || starting.has(record.id) || browser.pending(record.id)) continue;
       const text = await readText(record.id);
       if (!text || !fullLengthText(text, countWords(text))) continue;
@@ -1057,6 +1058,13 @@ export function createReader(input, options = {}) {
   }
 
   // ---- Previews completed when Chrome returns (2026-12-05) -----------------------------------------------------------
+
+  // Why browser.eligible(url) is false, for the log.
+  function browserWhy(url) {
+    if (!allowedBrowserUrl(url, prefs.browserSites)) return 'site not on the Chrome list';
+    if (!browser.fresh()) return 'Chrome not connected';
+    return 'Chrome queue full';
+  }
 
   // For a bridge fetch scheduled now: was Chrome away (no profile check-in within the freshness)? Fixed at scheduling.
   function awayNow() {
@@ -1919,10 +1927,12 @@ export function createReader(input, options = {}) {
       // A listed front page: one Chrome job that is not a Reader document. The extension still posts HTML to
       // /api/reader/page; addBrowserPage keeps that HTML and makes no record. Chrome away or unlisted: null.
       fetchPage: async url => {
-        if (!browser.eligible(url)) return null;
-        try { await checkPublic(url); } catch { return null; }
-        const { page } = await browser.enqueue({ id: `n${randomBytes(8).toString('hex')}`, url }, { links: true, tag: 'news-page' });
-        return page?.html ? { html: page.html, url: page.url } : null;
+        // A page with no html carries `reason` (logged by the News refresh): the front page of a listed site is never
+        // fetched by the bridge itself, which such a site refuses (WSJ 401, 2026-12-07).
+        if (!browser.eligible(url)) return { reason: browserWhy(url) };
+        try { await checkPublic(url); } catch { return { reason: 'address not public' }; }
+        const { page, claimed } = await browser.enqueue({ id: `n${randomBytes(8).toString('hex')}`, url }, { links: true, tag: 'news-page' });
+        return page?.html ? { html: page.html, url: page.url } : { reason: claimed ? 'Chrome returned no page' : 'no Chrome profile took the job' };
       },
     },
   });

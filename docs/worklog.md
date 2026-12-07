@@ -16,6 +16,24 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC beta 1.0.218: worker paywall-prompt merged (Claude, 20108b8). Coordinator read the summary: PAYWALL_PROMPT applied per
+sentence to paywall wording, newsletter sentences skipped; recheckPartials also covers link records added by hand; a listed
+page feed's failed Chrome read keeps the last list and logs the reason (cause of the WSJ front page's HTTP 401:
+fetchPage returned null on any Chrome failure and the refresh fell through to the bridge fetch; found from the code). The
+worker could not run tsc in its worktree; the coordinator runs it on merged main. Its full test run had the known load-only
+failure 'Reader engines: an unavailable engine is 409 ...' (passes alone). Version: app 1.0.218; bridge/ changed,
+BRIDGE_VERSION and LATEST_BRIDGE_VERSION 1.0.218. Checks on merged main: tsc clean; npm test 1339 tests, 1337 pass, 0
+fail, 2 skipped; beta:update RC 0, channel beta = 1.0.218; app build RC 0; bridge:restart exit 0 (health 200 after
+2.1 s); bridgeVersion 1.0.218. Live: his hand-added Canucks article re-checked at start ('declared-full (1592 words,
+saved text re-checked)'), now ready; The Province 8/10, Canucks (The Province) 10/22, Iain MacIntyre (Sportsnet) 9/10
+ready. He pressed Allow for sportsnet.ca in the Work profile (he had not before): Sportsnet stories now load via Chrome
+(6,728 chars in ~25 s). The Sportsnet Canucks overview page is still 0 items (Chrome claimed it after 25.8 s, no page):
+worker page-scroll (Cursor) started for scrolling lazy lists in front-page jobs (extension 1.0.10). Open from 2026-12-07:
+Sportsnet jobs are not claimed by the Work profile (CNN jobs are): sportsnet.ca is likely allowed in the other profile;
+waits on Eugene's check of the Work profile's options.
+
+2026-12-07 UTC worker paywall-prompt (Claude; branch commit, not merged, no version bump): a newsletter sign-up box is not a paywall prompt. fullLengthText now judges the last 600 characters one sentence or line at a time with paywall wording only (subscribe, sign in, log in, 'subscribers only', 'already a member', 'to continue reading', 'unlock this article', a sign-up to read); a sentence naming a newsletter is skipped. Bare 'sign up' no longer counts. Cause of the Canucks article (theprovince.com, 1,637 words) staying a teaser: its tail held 'sign up' and 'newsletter'. recheckPartials no longer requires a News record: a link added by hand is re-checked at the next bridge start (and before any feed refresh). Page feeds: a listed site's front page is read through Chrome only; fetchPage returns a reason (site not on the Chrome list, Chrome not connected, queue full, no profile took the job, no page, address not public); the refresh fails with it, keeps the last list and logs 'failed (Chrome did not read the page (<reason>))'. Cause of the WSJ 401 (found by reading the code, not live): fetchPage returned null for any Chrome failure and the refresh then fell through to the bridge fetch, which WSJ refuses. Retry is the next refresh (list open after 5 minutes, or the 30-minute timer). Tests added offline (tests/reader-paywall.test.mjs, tests/reader-news.test.mjs). NOT done: live check on the Canucks article or WSJ (no network); retry when Chrome returns (no hook for page feeds); which of the three failure reasons WSJ actually hit is unknown until the log shows it; bridge restart; version bump; beta.
+
 2026-12-07 UTC beta 1.0.217: worker news-fixes-2 merged (Claude, 7d0f5b3; it merged main into its branch first, because it started
 before 1.0.215 was committed). Coordinator read the summary and the diff: not-free pages of at least 800 words with no
 subscribe / sign-in / log-in prompt in the last 600 characters are full (`paywall=declared-full`); a declared wordCount of

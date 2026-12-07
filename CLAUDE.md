@@ -88,6 +88,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-07 UTC from the newest worklog entries:
+- 2026-12-07 UTC worker paywall-prompt (Claude, merged, beta 1.0.218, bridge 1.0.218): the paywall tail check reads
+  paywall wording only, sentence by sentence, skipping a sentence that names a newsletter; the saved-partial re-check
+  covers hand-added links (at bridge start, before a feed refresh); a listed page feed whose Chrome read fails keeps
+  its last list and logs why (never the bridge fetch; the WSJ front page's HTTP 401 cause).
 - 2026-12-07 UTC worker news-fixes-2 (Claude, merged, beta 1.0.217, bridge 1.0.217): a page declared not free
   but 800+ words with no subscribe/sign-in prompt at the end is a full article (`paywall=declared-full`); saved News partials
   that pass are re-checked to ready at start and before a feed refresh; front-page titles: heading/label first, else the first
@@ -300,7 +304,7 @@ Updated 2026-12-07 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
-  1.0.217. When Even Hub
+  1.0.218. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

@@ -398,12 +398,23 @@ export function teaserOf(found) {
 export const FULL_SHARE = 0.85;
 export const FULL_WORDS = 800;
 const PROMPT_TAIL_CHARS = 600;
-const PAYWALL_PROMPT = /subscri(?:be|ption)|sign[\s-]?in|log[\s-]?in|sign[\s-]?up|already a (?:member|subscriber)/i;
+// Paywall wording only (2026-12-07): an offer to subscribe, a sign-in or log-in to read, 'subscribers only', 'already a
+// member', 'to continue reading', 'unlock this article', a sign-up that is for reading. A bare 'sign up' is not here: a
+// newsletter box ends full articles too (The Province's live-update page ended on 'sign up ... newsletter' and was kept
+// as a teaser although it held 1,637 words).
+const PAYWALL_WORDING = /subscri(?:be|ption)|sign[\s-]?in|log[\s-]?in|already a (?:member|subscriber)|subscribers? only|to continue reading|unlock (?:this|the) (?:article|story)|sign[\s-]?up[^.!?\n]{0,60}\b(?:read|continue|unlock|access)\b/i;
+const NEWSLETTER = /newsletters?\b/i;
+// One sentence or line at a time: a sentence that names a newsletter is a newsletter box, whatever else it says; the
+// next sentence ('Subscribe to keep reading.') is judged on its own.
+export function endsWithPaywallPrompt(markdown) {
+  const tail = String(markdown ?? '').slice(-PROMPT_TAIL_CHARS);
+  return tail.split(/[\r\n]+|(?<=[.!?])\s+/).some(part => PAYWALL_WORDING.test(part) && !NEWSLETTER.test(part));
+}
 export function fullLengthText(markdown, words, declaredWords = null) {
   if (!Number.isFinite(words)) return false;
   if (declaredWords > 0) return words >= declaredWords * FULL_SHARE;
   if (words < FULL_WORDS) return false;
-  return !PAYWALL_PROMPT.test(String(markdown ?? '').slice(-PROMPT_TAIL_CHARS));
+  return !endsWithPaywallPrompt(markdown);
 }
 
 // True when a page declared not free passes as a full article by length (the log's `paywall=declared-full`).
