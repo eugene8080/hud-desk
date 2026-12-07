@@ -7018,8 +7018,9 @@ let strip: ReturnType<typeof createGlassesStrip> | undefined;
 // Phone-only choices the phone page reads synchronously (loaded once at start).
 // 'phone-closed' (2026-12-01): the collapsible module-page cards closed on this phone.
 // 'phone-open' (2026-12-03): the closed-by-default cards (Filters, Mailbox, Add to Reader) opened on this phone.
+// 'phone-settings-open' (2026-12-07): the Settings cards and Reader parts opened on this phone (all start folded).
 // 'phone-share-footer' (2026-12-01): the HUD Desk line on shared documents (share.ts; 'off' leaves it off).
-const PHONE_PREF_KEYS = ['phone-ai-open', 'phone-closed', 'phone-open', SHARE_FOOTER_KEY] as const;
+const PHONE_PREF_KEYS = ['phone-ai-open', 'phone-closed', 'phone-open', 'phone-settings-open', SHARE_FOOTER_KEY] as const;
 const phonePrefs = new Map<string, string>();
 let demoNote: 'demoKept' | 'demoNoSlot' | null = null;
 

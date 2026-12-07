@@ -88,6 +88,11 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-07 UTC from the newest worklog entries:
+- 2026-12-07 UTC worker settings-collapse (Claude, merged, beta 1.0.211; app only, bridge 1.0.210): every
+  Settings card after the connection card and the Reader card's six parts fold with the card-toggle pattern,
+  folded by default, opened ones kept in 'phone-settings-open'; 'Fetch through the PC's Chrome' is its own
+  Reader part (ids kept); phone.revealSetting(id) opens the folds and scrolls; the News status line's button
+  opens that part. Eugene: "our settings menu is far too large now". Awaits his phone check (TODOS.md).
 - 2026-12-07 UTC worker news-fixes (Cursor, merged, beta 1.0.210, bridge 1.0.210): Native Reader list
   page size shrinks by a second lead row (Browse + News: seven documents); phone News 'Only articles I
   can read' is the Settings switch; a preload refusal Chrome can fix while the site is not on the Chrome
@@ -264,7 +269,7 @@ Updated 2026-12-07 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
-  1.0.210. When Even Hub
+  1.0.211. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

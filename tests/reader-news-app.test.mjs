@@ -68,7 +68,7 @@ const settle = async () => { for (let i = 0; i < 8; i++) await new Promise(resol
 
 function phoneNews({ feeds = [], fail = null } = {}) {
   const { document } = parseHTML(INDEX);
-  const calls = { news: 0, change: [], changed: 0 };
+  const calls = { news: 0, change: [], changed: 0, reveal: [] };
   const state = { feeds: feeds.map(feed => ({ ...feed })), preload: 10 };
   const answer = () => ({ ok: true, preload: state.preload, feeds: state.feeds.map(feed => ({ ...feed })),
     presets: [{ id: 'bloomberg', name: 'Bloomberg front page' }, { id: 'nyt', name: 'New York Times top stories' }] });
@@ -86,7 +86,7 @@ function phoneNews({ feeds = [], fail = null } = {}) {
     },
   };
   const module = load('phone-news.ts', { document, setTimeout: () => 0, require: name => ({ './api': { api: { reader: api } }, './i18n': i18n, './reader-news': news })[name] });
-  const phone = module.createPhoneNews({ offered: () => true, changed: () => { calls.changed++; } }, document);
+  const phone = module.createPhoneNews({ offered: () => true, changed: () => { calls.changed++; }, reveal: id => { calls.reveal.push(id); } }, document);
   const $ = id => document.getElementById(id);
   const click = node => node.dispatchEvent(new document.defaultView.Event('click'));
   const buttons = () => [...document.querySelectorAll('#news-feeds button')].filter(button => !button.hidden).map(button => button.textContent);
@@ -162,4 +162,18 @@ test('phone News feeds: a refusal shows the bridge\'s reason', async () => {
   p.press('Add Bloomberg front page');
   await settle();
   assert.equal(p.$('news-status').textContent, 'feed already added');
+});
+
+test('a feed whose site is not on the Chrome list has a button that opens that Settings part', async () => {
+  i18n.setLang('en');
+  const p = phoneNews({ feeds: [FEED, { ...FEED, id: 'bbbbbbbbbbbbbbbb', name: 'Listed', chrome: true }] });
+  p.phone.render(true);
+  await settle();
+  const open = [...p.document.querySelectorAll('#news-list .news-open-chrome')];
+  assert.equal(open.length, 1, 'only the feed that is not on the list');
+  assert.equal(open[0].closest('.library-root').querySelector('strong').textContent, 'Wire');
+  assert.equal(open[0].textContent, 'Open “Fetch through the PC\'s Chrome”');
+  p.click(open[0]);
+  assert.deepEqual(p.calls.reveal, ['send-browser-sites'], 'asks for the site list');
+  assert.ok(p.$('send-browser-sites'), 'and that element exists on the page');
 });

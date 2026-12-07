@@ -955,6 +955,7 @@ export const de: Record<Key, string> = {
   newsNeverRead: 'Noch nicht gelesen',
   newsError: 'Letzter Fehler: {0}',
   newsNoChrome: 'Diese Seite steht nicht unter „Über Chrome des PCs laden“: Ihre Artikel liest nur der eigene Abruf des PCs, viele öffnen sich nicht vollständig.',
+  newsOpenChromeList: "„Abruf über Chrome auf dem PC“ öffnen",
   newsSaved: 'Gespeichert.',
   newsLimit: 'Höchstens 10 Feeds.',
 };

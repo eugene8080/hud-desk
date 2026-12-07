@@ -949,6 +949,7 @@ export const ja: Record<Key, string> = {
   newsNeverRead: 'まだ取得していません',
   newsError: '直近のエラー: {0}',
   newsNoChrome: 'このサイトは「PCのChromeで取得」にありません。PC自身の取得だけで記事を読むため、全文が開けないものが多くなります。',
+  newsOpenChromeList: "「PC の Chrome で取得」を開く",
   newsSaved: '保存しました。',
   newsLimit: 'フィードは最大10件です。',
 };

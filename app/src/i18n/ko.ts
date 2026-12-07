@@ -956,6 +956,7 @@ export const ko: Record<Key, string> = {
   newsNeverRead: '아직 읽지 않음',
   newsError: '마지막 오류: {0}',
   newsNoChrome: '이 사이트는 \'PC의 Chrome으로 가져오기\'에 없습니다. PC 자체 가져오기로만 기사를 읽으므로 많은 기사가 전문으로 열리지 않습니다.',
+  newsOpenChromeList: "“PC의 Chrome으로 가져오기” 열기",
   newsSaved: '저장했습니다.',
   newsLimit: '피드는 최대 10개입니다.',
 };

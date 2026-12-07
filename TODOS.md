@@ -1,7 +1,7 @@
 # Orca Glass TODOs
 Updated: 2026-12-06
 
-Current beta: **1.0.210**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
+Current beta: **1.0.211**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
 Approved (on no channel), 1.0.199 In Review; which one goes public waits on Eugene.
 Betas upload automatically after the tests and the build (release policy in CLAUDE.md, since 2026-11-10).
 Closed and superseded items, with the reason each closed: [history](docs/todo-history.md).
@@ -94,7 +94,7 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   He added nytimes.com to the list (Save sites) at about 15:00 UTC. Test 15:0x UTC, NYT item 1 opened through
   POST /api/reader/news/open: `queued_to_claimed_ms=-` (no Chrome profile claimed it in 90 s), then the bridge's
   fetch was refused. So the extension grant for nytimes.com is still missing (Bloomberg jobs are claimed).
-  Worker settings-collapse (Claude, dispatch ctx_5358a96f6ef2, started 2026-12-07): Eugene, same day: "the
+  Worker settings-collapse (Claude, merged, beta 1.0.211; his phone check open): Eugene, same day: "the
   fetched through PC's chrome text was very difficult to find ... our settings menu is far too large now we
   need to make each section collapsible".
   His screenshot of nytimes.com: a homepage box 'These top stories are free to read' with the feed's items 1 and

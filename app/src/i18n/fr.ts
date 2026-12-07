@@ -956,6 +956,7 @@ export const fr: Record<Key, string> = {
   newsNeverRead: 'Pas encore lu',
   newsError: 'Dernière erreur : {0}',
   newsNoChrome: 'Ce site n\'est pas dans « Récupérer via le Chrome du PC » : seule la récupération propre du PC lit ses articles, et beaucoup ne s\'ouvriront pas en entier.',
+  newsOpenChromeList: "Ouvrir « Récupérer avec Chrome sur le PC »",
   newsSaved: 'Enregistré.',
   newsLimit: '10 flux au plus.',
 };

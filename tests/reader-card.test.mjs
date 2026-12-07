@@ -1601,3 +1601,134 @@ test('phone list cards and AI delete: the words in all nine languages', () => {
     assert.equal(c.document.getElementById('sessions-list').textContent, 'Auf dieser Seite ist nichts.');
   } finally { i18n.setLang('en'); }
 });
+
+// Settings folds (Eugene, 2026-12-07: "our settings menu is far too large now we need to make each section collapsible").
+const SETTINGS_CARDS = { 'set-appearance': 'appearance-card', 'set-display': 'reader-card', 'set-preview': 'glasses-preview-card',
+  'set-keyboard': 'keyboard-card', 'set-localcloud': 'local-cloud-ai-card', 'set-ai': 'ai-card', 'set-calendar': 'calendar-card',
+  'set-mailaccounts': 'mail-accounts-card', 'set-chatnets': 'chat-settings-card', 'set-reader': 'reader-settings-card',
+  'set-language': 'lang-card', 'set-help': 'help-card' };
+const SETTINGS_PARTS = ['part-library', 'part-news', 'part-bookmark', 'part-share', 'part-ext', 'part-browser'];
+
+function settingsCard(pref = '') {
+  const saved = [];
+  let stored = pref;
+  const c = barCard({ selected: 'coding', extra: {
+    phonePref: key => (key === 'phone-settings-open' ? stored : ''),
+    setPhonePref: async (key, value) => { saved.push([key, value]); if (key === 'phone-settings-open') stored = value; },
+  } });
+  return { ...c, saved };
+}
+
+test('Settings: every card folds with the card-toggle pattern, folded by default, and keeps its state across a reload', async () => {
+  const c = settingsCard();
+  await settle();
+  const doc = c.document;
+  const fold = name => [doc.getElementById(`${name}-toggle`), doc.getElementById(`${name}-fold`)];
+  for (const [name, card] of Object.entries(SETTINGS_CARDS)) {
+    const [toggle, body] = fold(name);
+    assert.equal(toggle.tagName, 'BUTTON', name);
+    assert.equal(toggle.className, 'card-toggle', name);
+    assert.equal(toggle.parentElement.tagName, 'H4', name);
+    assert.equal(toggle.closest('section').id, card, name);
+    assert.equal(toggle.getAttribute('aria-controls'), `${name}-fold`);
+    assert.ok(toggle.querySelector('.chev[aria-hidden="true"]'), name);
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false', `${name}: folded by default`);
+    assert.equal(body.hidden, true, name);
+    assert.equal(doc.getElementById(card).getAttribute('aria-labelledby') && doc.getElementById(doc.getElementById(card).getAttribute('aria-labelledby')).textContent, toggle.textContent, `${name}: the card is still named by its title`);
+  }
+  // Every direct child of a card but the title sits inside the fold.
+  for (const [name, card] of Object.entries(SETTINGS_CARDS)) {
+    const kids = [...doc.getElementById(card).children].map(node => node.id || node.tagName);
+    assert.deepEqual(kids, ['H4', `${name}-fold`], name);
+  }
+  c.click(fold('set-appearance')[0]);
+  assert.equal(fold('set-appearance')[0].getAttribute('aria-expanded'), 'true');
+  assert.equal(fold('set-appearance')[1].hidden, false);
+  assert.ok(fold('set-appearance')[1].querySelector('#theme-switch'), 'the theme choice is inside the fold');
+  assert.deepEqual(c.saved.at(-1), ['phone-settings-open', 'set-appearance']);
+  c.click(fold('set-help')[0]);
+  assert.deepEqual(c.saved.at(-1), ['phone-settings-open', 'set-appearance,set-help']);
+  c.click(fold('set-appearance')[0]);
+  assert.equal(fold('set-appearance')[1].hidden, true);
+  assert.deepEqual(c.saved.at(-1), ['phone-settings-open', 'set-help']);
+  // A reload reads the saved list; unknown names are ignored.
+  const later = settingsCard('set-help,bogus,part-news');
+  await settle();
+  const ld = later.document;
+  assert.equal(ld.getElementById('set-help-fold').hidden, false);
+  assert.equal(ld.getElementById('set-help-toggle').getAttribute('aria-expanded'), 'true');
+  assert.equal(ld.getElementById('part-news-fold').hidden, false);
+  assert.equal(ld.getElementById('set-appearance-fold').hidden, true);
+});
+
+test('Settings: the connection card is open while the phone is not paired or connected, and folded once connected', async () => {
+  const c = settingsCard();
+  await settle();
+  const doc = c.document;
+  assert.equal(doc.getElementById('conn-body').hidden, true, 'connected: folded');
+  c.phone.connection({ state: 'unpaired' });
+  assert.equal(doc.getElementById('conn-body').hidden, false, 'not paired: open');
+  assert.equal(doc.getElementById('conn-toggle').getAttribute('aria-expanded'), 'true');
+  c.phone.connection({ state: 'offline' });
+  assert.equal(doc.getElementById('conn-body').hidden, false, 'not connected: open');
+  c.phone.connection({ state: 'connected', ms: 5 });
+  assert.equal(doc.getElementById('conn-body').hidden, true);
+  // The bridge-update notice sits in the connection card outside any fold: nothing hides it.
+  const notice = doc.getElementById('bridge-update-notice');
+  for (let node = notice; node && node.id !== 'page-settings'; node = node.parentElement) {
+    assert.ok(!/-fold$/.test(node.id), `not inside ${node.id}`);
+  }
+  c.phone.setBridgeUpdate(true);
+  assert.equal(notice.hidden, false);
+  assert.equal(notice.closest('section').id, 'conn-card');
+});
+
+test('Settings > Reader: its parts fold, folded by default, and Fetch through the PC\'s Chrome is a part of its own that holds the site list', async () => {
+  const c = settingsCard();
+  await settle();
+  const doc = c.document;
+  const heads = [...doc.getElementById('reader-settings-card').querySelectorAll('h5.send-part')];
+  assert.deepEqual(heads.map(h => h.querySelector('button').id), SETTINGS_PARTS.map(name => `${name}-toggle`));
+  assert.deepEqual(heads.map(h => h.querySelector('.card-tt').textContent),
+    ['Library folders', 'News feeds', 'Bookmark in Chrome', 'Share from other apps (Android)', 'Desktop Chrome extension', "Fetch through the PC's Chrome"]);
+  for (const name of SETTINGS_PARTS) {
+    const toggle = doc.getElementById(`${name}-toggle`);
+    assert.equal(toggle.className, 'card-toggle part-toggle', name);
+    assert.equal(toggle.getAttribute('aria-controls'), `${name}-fold`);
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false', name);
+    assert.equal(doc.getElementById(`${name}-fold`).hidden, true, name);
+  }
+  // The site list: its own part, outside the extension part, ids kept.
+  const browserFold = doc.getElementById('part-browser-fold');
+  for (const id of ['send-browser-sites', 'send-browser-help', 'send-browser-save', 'send-browser-status']) {
+    assert.ok(browserFold.contains(doc.getElementById(id)), id);
+  }
+  assert.ok(!doc.getElementById('send-ext').contains(doc.getElementById('send-browser-sites')), 'not in the extension part');
+  assert.equal(doc.getElementById('send-browser').parentElement.id, 'send-pages');
+  c.click(doc.getElementById('part-ext-toggle'));
+  assert.equal(doc.getElementById('part-ext-fold').hidden, false);
+  assert.equal(doc.getElementById('part-browser-fold').hidden, true, 'the parts fold on their own');
+  assert.deepEqual(c.saved.at(-1), ['phone-settings-open', 'part-ext']);
+});
+
+test('Settings: revealSetting opens every fold that holds an element, shows Settings, then scrolls to it', async () => {
+  const c = settingsCard();
+  await settle();
+  const doc = c.document;
+  const target = doc.getElementById('send-browser-sites');
+  const scrolled = [];
+  target.scrollIntoView = options => scrolled.push(options);
+  assert.deepEqual(c.shown(), ['page-home']);
+  assert.equal(c.phone.revealSetting('send-browser-sites'), true);
+  assert.deepEqual(c.shown(), ['page-settings']);
+  for (const name of ['set-reader', 'part-browser']) {
+    assert.equal(doc.getElementById(`${name}-fold`).hidden, false, name);
+    assert.equal(doc.getElementById(`${name}-toggle`).getAttribute('aria-expanded'), 'true', name);
+  }
+  assert.equal(doc.getElementById('send-pages').open, true, 'the Send to HUD Desk disclosure is open');
+  assert.equal(doc.getElementById('part-ext-fold').hidden, true, 'the other parts stay folded');
+  assert.equal(doc.getElementById('set-help-fold').hidden, true);
+  assert.equal(scrolled.length, 1, 'scrolled once, after the folds opened');
+  assert.deepEqual(c.saved.at(-1), ['phone-settings-open', 'set-reader,part-browser']);
+  assert.equal(c.phone.revealSetting('no-such-element'), false);
+});

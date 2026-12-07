@@ -90,9 +90,9 @@ test('the Reader card has the section, its three steps and every string in the d
   assert.equal(document.querySelectorAll('#send-steps li').length, 3);
   assert.equal(document.querySelectorAll('#send-share-steps li').length, 3);
   assert.equal(document.querySelectorAll('#send-ext-steps li').length, 3);
-  // The section is 'Send to HUD Desk' now, with its three parts named.
-  assert.deepEqual([...el('send-pages').querySelectorAll('h5.send-part')].map(node => node.getAttribute('data-i18n')),
-    ['readerSendBookmarkTitle', 'readerShareTitle', 'readerExtTitle']);
+  // The section is 'Send to HUD Desk' now, with its four parts named (each heading is a fold button since 2026-12-07).
+  assert.deepEqual([...el('send-pages').querySelectorAll('h5.send-part .card-tt')].map(node => node.getAttribute('data-i18n')),
+    ['readerSendBookmarkTitle', 'readerShareTitle', 'readerExtTitle', 'readerBrowserTitle']);
   assert.equal(el('send-share').hidden, true, 'the share part waits for a setup address');
   assert.equal(el('send-ext').hidden, true, 'the extension part waits for a setup address');
   const en = i18n.dictionaryFor('en');

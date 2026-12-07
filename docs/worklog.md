@@ -16,6 +16,40 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC beta 1.0.211: worker settings-collapse merged (Claude). Coordinator read the diff: SETTINGS_FOLDS (12 cards, 6 Reader
+parts) use the existing card-toggle markup and renderFolds(); state in the phone pref 'phone-settings-open' (added to
+PHONE_PREF_KEYS); revealSetting(id) walks up from the element, opens each fold and the page, saves, then scrolls. Merge
+conflict in app/src/phone-news.ts resolved by hand: the worker's 'Open Fetch through the PC's Chrome' button kept, with
+news-fixes' label.check switch. App only: bridge/ unchanged, BRIDGE_VERSION stays 1.0.210, no restart. Checks on merged
+main: tsc clean; npm test 1277 tests, 1275 pass, 0 fail, 2 skipped; beta:update RC 0, channel beta = 1.0.211; app build
+RC 0. NOT done: a real-browser or dark-theme look (the worker had none either); his phone check.
+
+2026-12-07 UTC worker settings-collapse (Claude, branch eugene8080/settings-collapse): collapsible Settings sections on the phone page.
+Eugene, on beta 1.0.209 with a screenshot of Settings > Reader: "the fetched through PC's chrome text was very difficult to find you
+need to bold it or make it bigger. also our settings menu is far too large now we need to make each section collapsible". Done (app
+only; bridge/ untouched): (1) the 12 Settings cards after the connection card (Appearance, Glasses display, Glasses preview, Bluetooth
+keyboard, Local or cloud AI, AI Chat, Calendars, Email accounts, Messaging networks, Reader, Language, Help) use the module cards'
+`card-toggle` markup (h4.card-t > button#<name>-toggle, chevron, aria-expanded, aria-controls <name>-fold); fold names set-appearance,
+set-display, set-preview, set-keyboard, set-localcloud, set-ai, set-calendar, set-mailaccounts, set-chatnets, set-reader, set-language,
+set-help; each title keeps its old id (aria-labelledby unchanged); folded by default; the opened ones are saved on the phone under the new
+pref 'phone-settings-open' (main.ts PHONE_PREF_KEYS; not in demo-mode's SHARED_PREF_KEYS, so demo mode keeps its own list, as 'phone-open'
+does). The connection card keeps its own status button: open while unpaired or offline, folded when connected (unchanged). The bridge-update
+notice sits in that card outside any fold, so nothing hides it. (2) The Reader card's parts fold one level down (h5.send-part > button
+.card-toggle.part-toggle, bold): part-library, part-news, part-bookmark, part-share, part-ext and a NEW part-browser 'Fetch through the PC's
+Chrome' (div#send-browser, now a sibling of the extension part inside Send to HUD Desk, holding send-browser-sites, -help, -save, -status; all
+ids kept; the label became aria-label on the textarea). (3) phone.ts revealSetting(id) opens every fold above an element (and the Send to HUD
+Desk disclosure), shows the Settings page, saves the folds, then scrollIntoView; exported on the phone object. Callers found: the News status
+button (new). Not routed through it because nothing needs it: the bridge-update notice and warn dot (the dot is the bar's Settings button; the
+notice is in the connection card, always visible), Ctrl+6 and the bar's Settings button (top of the page, nothing opens), the keyboard-warning
+button (phone-header.ts; it does not point into Settings; checked), and no module page links to a Settings part. The only scrollIntoView or
+focus call into Settings in app/src is the new one. (4) News feeds status: a feed with chrome === false gets the button 'Open "Fetch through the
+PC's Chrome"' (i18n newsOpenChromeList, nine languages) that calls reveal('send-browser-sites'); phone-news.ts changed in that one place and a
+new optional `reveal` dep. Tests: tests/reader-card.test.mjs (every card folds, default folded, state kept across a reload, connection card
+open when unpaired, Reader parts fold, the new part holds the site list, revealSetting), tests/reader-news-app.test.mjs (the button),
+tests/reader-send.test.mjs (heading markup, four parts). Docs: docs/reader.md 'Fetch through the PC's Chrome'. NOT done: no version bump, beta,
+bridge restart or push (coordinator); no site/ or store/ edit; no look at the page in a real phone browser or in the dark theme (the fold CSS
+reuses the module cards' rules and theme variables; two small rules added in app/index.html after `.card-toggle .chip:empty`).
+
 2026-12-07 UTC beta 1.0.210: worker news-fixes merged (Cursor). Coordinator read the diff: readerPageSize native = 8 less each lead
 row after the first; the News switch is label.check + role=switch; reader-news.mjs pauses a feed after one preload whose
 failure chromeCanFix() and whose site is not on the Chrome list (the try is not counted, item.chromeWait), and
