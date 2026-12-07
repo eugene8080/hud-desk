@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC worker archive-teaser (Cursor; branch eugene8080/archive-teaser; no version bump, beta, restart or push): a Wayback
+copy of a paywall page is not an article. Cause (coordinator, live bridge 1.0.224): Eugene opened an FT home headline that
+listed ready but showed no article; three of five ready FT items had engine=archive with 162-164 words of 'subscribe' /
+'unlock' (the archive's snapshot of FT's paywall page). Done: (1) `archiveTeaserWhy` / `hasPaywallPrompt` in
+bridge/reader-markdown.mjs — short, word-count shortfall, missing paywalled part, or paywall wording (per-sentence
+PAYWALL_PROMPT, including subscribe to unlock / unlock this article / subscribe to read); bare schema.org 'not free'
+alone still does not fail an archive copy. (2) `fullCopy` / `fetchLink` in bridge/reader.mjs use it; log `archive=full` /
+`archive=teaser`. (3) `recheckPartials` demotes ready engine=archive records whose saved text fails, no page load (his
+three FT items leave ready at the next start or refresh). Chrome and bridge copies unchanged. Tests (tests/reader-paywall.test.mjs,
+invented HTML only): FT-like archive snapshot is a teaser; full archive stays ready; recheck demotes a saved archive
+paywall copy; prior Chrome/bridge cases pass. Docs: docs/reader.md. NOT done: coordinator merge, beta, bridge restart;
+his G2 / live FT check.
+
 2026-12-07 UTC beta 1.0.225: worker reader-tabs-2 merged (Claude, 535bd1d): tabs Clipped / Feed / PC Library in nine languages (Eugene's
 names), the '|P' mark on online rows that have a phone copy (Clipped, Feed headlines, library files, Recently opened), and
 a per-tab 'Only on phone' / 'Show all' long-press row (pref reader-tab-phone; the tab shows |P; a filtered tab is drawn

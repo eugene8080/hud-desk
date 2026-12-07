@@ -399,16 +399,35 @@ export const FULL_SHARE = 0.85;
 export const FULL_WORDS = 800;
 const PROMPT_TAIL_CHARS = 600;
 // Paywall wording only (2026-12-07): an offer to subscribe, a sign-in or log-in to read, 'subscribers only', 'already a
-// member', 'to continue reading', 'unlock this article', a sign-up that is for reading. A bare 'sign up' is not here: a
-// newsletter box ends full articles too (The Province's live-update page ended on 'sign up ... newsletter' and was kept
-// as a teaser although it held 1,637 words).
-const PAYWALL_WORDING = /subscri(?:be|ption)|sign[\s-]?in|log[\s-]?in|already a (?:member|subscriber)|subscribers? only|to continue reading|unlock (?:this|the) (?:article|story)|sign[\s-]?up[^.!?\n]{0,60}\b(?:read|continue|unlock|access)\b/i;
+// member', 'to continue reading', 'unlock this article', 'subscribe to unlock' / 'subscribe to read', a sign-up that is
+// for reading. A bare 'sign up' is not here: a newsletter box ends full articles too (The Province's live-update page
+// ended on 'sign up ... newsletter' and was kept as a teaser although it held 1,637 words).
+const PAYWALL_WORDING = /subscri(?:be|ption)|sign[\s-]?in|log[\s-]?in|already a (?:member|subscriber)|subscribers? only|to continue reading|unlock (?:this|the) (?:article|story)|subscribe\s+to\s+(?:unlock|read)|sign[\s-]?up[^.!?\n]{0,60}\b(?:read|continue|unlock|access)\b/i;
 const NEWSLETTER = /newsletters?\b/i;
 // One sentence or line at a time: a sentence that names a newsletter is a newsletter box, whatever else it says; the
 // next sentence ('Subscribe to keep reading.') is judged on its own.
+function paywallPromptIn(text) {
+  return String(text ?? '').split(/[\r\n]+|(?<=[.!?])\s+/).some(part => PAYWALL_WORDING.test(part) && !NEWSLETTER.test(part));
+}
 export function endsWithPaywallPrompt(markdown) {
-  const tail = String(markdown ?? '').slice(-PROMPT_TAIL_CHARS);
-  return tail.split(/[\r\n]+|(?<=[.!?])\s+/).some(part => PAYWALL_WORDING.test(part) && !NEWSLETTER.test(part));
+  return paywallPromptIn(String(markdown ?? '').slice(-PROMPT_TAIL_CHARS));
+}
+// Whole text (2026-12-07): an archive capture of a paywall page is often only a few hundred words, with
+// 'Subscribe to unlock this article' anywhere in the body — the ending-only rule for 800-word articles would miss it.
+export function hasPaywallPrompt(markdown) {
+  return paywallPromptIn(markdown);
+}
+// Archive / saved-text teaser (2026-12-07): short, word-count shortfall, a missing paywalled part, or paywall wording.
+// A bare schema.org 'not free' alone still does not fail an archive copy (it carries the site's markup; soft-paywall
+// full captures stay full). Under FULL_WORDS the wording is checked over the whole text; at or above, only the ending
+// (same as fullLengthText).
+export function archiveTeaserWhy(found) {
+  if (!found?.markdown) return 'short';
+  const why = teaserOf(found);
+  if (why === 'short' || why === 'word count' || why === 'part missing') return why;
+  const words = Number.isFinite(found.words) ? found.words : countWords(found.markdown);
+  const prompt = words < FULL_WORDS ? hasPaywallPrompt(found.markdown) : endsWithPaywallPrompt(found.markdown);
+  return prompt ? 'paywall prompt' : null;
 }
 export function fullLengthText(markdown, words, declaredWords = null) {
   if (!Number.isFinite(words)) return false;
