@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-07. Current beta: **1.0.211**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
+Updated: 2026-12-07. Current beta: **1.0.212**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
 
 Open this file when you update a release in Even Hub:
 
@@ -696,5 +696,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.211: The phone's Settings page is shorter: every section folds (tap its title), and the long Reader section's parts fold too. They start folded and the phone remembers the ones you open. 'Fetch through the PC's Chrome' is now its own part with a bold title, and the News feeds note about a site that is not on that list has a button that opens it.
+1.0.212: AI Chat keeps an engine when its saved model is gone. If an Ollama model you chose was removed or renamed (or a Codex, Cursor or OpenRouter model retired), the engine now stays in the list on its default model, and Settings > AI Chat says which saved model is missing. A chat whose model is gone answers with the engine's current model and names it.
 <!-- whatsnew:end -->

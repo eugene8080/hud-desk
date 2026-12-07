@@ -16,6 +16,30 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC beta 1.0.212: worker ai-missing-model merged (Claude). Coordinator read the diff: CATALOG_ENGINES = local, codex,
+cursor, openrouter; engines() keeps such an engine on defaultModel with `missingModel` when the saved model is absent from
+a catalog that has real models (an empty or failed catalog changes nothing); send() moves a chat whose model left the
+catalog to the engine's current model, logs `[ai] <engine> chat model missing, using <model>`, and saves it with the
+reply's `replacedModel`. Side effect the worker noted: a saved Codex model hidden from the list counts as missing.
+Version: app 1.0.212; bridge/ changed, BRIDGE_VERSION and LATEST_BRIDGE_VERSION 1.0.212. Checks on merged main: tsc
+clean; npm test 1283 tests, 1281 pass, 0 fail, 2 skipped; beta:update RC 0, channel beta = 1.0.212; app build RC 0;
+bridge:restart exit 0 (this session, health 200 after 1.5 s); bridgeVersion 1.0.212; all seven engines available. NOT done: a real-phone look at the note.
+
+2026-12-07 UTC worker ai-missing-model (Claude, branch eugene8080/ai-missing-model): an engine whose saved model is gone no longer
+disappears from AI Chat. Cause (found by the coordinator, bridge 1.0.210): the saved local model was no longer installed, so
+`engines()` set `ready = catalog.includes(model)` false and the app hid Ollama. Done: (1) bridge/ai-engines.mjs: for local, codex,
+cursor, openrouter (new export CATALOG_ENGINES) with a non-empty catalog (codex/cursor: more than 'auto') and a saved model not in it,
+the row uses the default model (preferred if installed, else the first) and carries `missingModel` = the saved name; local stays
+available. An empty catalog still gives local `available: false`. Claude (any alias works), Gemini (cache) and Antigravity unchanged.
+(2) bridge/ai-chat.mjs send(): the smaller change, not the error path: if the chat's model is not in its engine's current list (same
+engines), the turn uses the engine's current model, the chat record's model is updated (modelLabel and effort cleared), the reply
+carries that model and `replacedModel`, log `[ai] <engine> chat model missing, using <model>`. Uses the cached engine list (10 s), not a
+fresh probe. (3) Phone Settings > AI Chat: note 'Saved model {0} is not installed; using {1}' (aiModelMissing, nine languages) under the
+engine's controls while `missingModel` is set; api.ts AiEngine.missingModel. (4) tests/ai-missing-model.test.mjs (6 tests, fake Ollama
+and provider, no network). (5) docs/ai-chat.md 'A saved model that is no longer installed'. NOT done: no version bump, beta, bridge
+restart or push (coordinator); no look at the note in a real phone browser; `replacedModel` is not shown on the phone or glasses beyond
+the new model label; Codex's catalog lists only visibility 'list' models, so a saved hidden Codex model now counts as missing.
+
 2026-12-07 UTC beta 1.0.211: worker settings-collapse merged (Claude). Coordinator read the diff: SETTINGS_FOLDS (12 cards, 6 Reader
 parts) use the existing card-toggle markup and renderFolds(); state in the phone pref 'phone-settings-open' (added to
 PHONE_PREF_KEYS); revealSetting(id) walks up from the element, opens each fold and the page, saves, then scrolls. Merge

@@ -27,6 +27,8 @@ import { claudeEfforts, geminiEfforts, geminiThinking, localEfforts, modelGroups
 export const ENGINE_NAMES = { local: 'Ollama', claude: 'Claude', codex: 'Codex', cursor: 'Cursor', openrouter: 'OpenRouter',
   antigravity: 'Antigravity', gemini: 'Gemini' };
 export const ENGINE_IDS = Object.keys(ENGINE_NAMES);
+// Engines whose catalog lists every usable model (Claude takes any alias, Gemini's list is a cache).
+export const CATALOG_ENGINES = new Set(['local', 'codex', 'cursor', 'openrouter']);
 // calendar (2026-12-02, bridge/calendar.mjs): { text, rules } when the chat's Calendar switch is on. Its rules
 // (how to read it, the one-event proposal block, no web searches with calendar details) follow the web rule.
 function instructions(source, hasWeb, calendar) {
@@ -612,7 +614,13 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
       const preferred = { local: 'qwen3.8:27b', gemini: 'gemini-flash-lite-latest' }[id];
       const fallback = { codex: 'auto', cursor: 'auto', gemini: 'gemini-flash-lite-latest' }[id] ?? '';
       const defaultModel = id === 'codex' || id === 'cursor' ? fallback : catalog.includes(preferred) ? preferred : catalog[0] || fallback;
-      const model = settings[id] || defaultModel;
+      // A saved model that left the catalog (an Ollama model removed, a CLI model retired) must not hide the
+      // engine: the app drops unavailable engines, so the user could not pick another model (2026-12-07).
+      // Only engines whose catalog is a full list and non-empty; an empty or failed catalog changes nothing.
+      const saved = settings[id];
+      const real = catalog.filter(name => name !== 'auto');
+      const missingModel = saved && CATALOG_ENGINES.has(id) && real.length > 0 && !catalog.includes(saved) ? saved : undefined;
+      const model = missingModel ? defaultModel : saved || defaultModel;
       let ready = false;
       if (id === 'local') ready = catalog.includes(model);
       else if (!route.invalid) {
@@ -631,7 +639,7 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
           : id === 'local' ? localThinking.get(modelId) : null;
         return options?.length ? [[modelId, options]] : [];
       }));
-      return { id, model, models: catalog, available: ready, ...(web && { web: true }),
+      return { id, model, models: catalog, available: ready, ...(missingModel && { missingModel }), ...(web && { web: true }),
         ...(Object.keys(efforts).length && { efforts }), ...(id === 'cursor' && cursorGroups.length && { groups: cursorGroups }),
         ...(id === 'gemini' && { pricing: geminiPricing(cachedGeminiModels(keys[id])) }) };
     }));

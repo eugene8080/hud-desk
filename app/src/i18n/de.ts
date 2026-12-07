@@ -170,6 +170,7 @@ export const de: Record<Key, string> = {
   aiCodexAuto: "Auto (Codex wählt)",
   aiCodexModelNote: "Dein Codex-Konto hat möglicherweise keinen Zugriff auf alle angezeigten Modelle.",
   aiModelRejected: "{0} · zuletzt abgelehnt",
+  aiModelMissing: "Gespeichertes Modell {0} ist nicht installiert; verwendet wird {1}",
   aiSave: "Speichern",
   aiKey: "OpenRouter-API-Schlüssel",
   aiCloudGemini: "Gemini · Cloud: Google, dein Key",

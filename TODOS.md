@@ -1,7 +1,7 @@
 # Orca Glass TODOs
 Updated: 2026-12-06
 
-Current beta: **1.0.211**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
+Current beta: **1.0.212**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
 Approved (on no channel), 1.0.199 In Review; which one goes public waits on Eugene.
 Betas upload automatically after the tests and the build (release policy in CLAUDE.md, since 2026-11-10).
 Closed and superseded items, with the reason each closed: [history](docs/todo-history.md).
@@ -127,7 +127,7 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   qwen4-35b-a3b-ctx32k:latest is no longer installed (Ollama has qwen4-35b-a3b-ctx128k:latest), so the bridge marked
   the engine unavailable and the app hid it. Fixed on his bridge: POST /api/ai/settings models.local =
   qwen4-35b-a3b-ctx128k:latest; capabilities.ai lists 'local' again. Code fix: worker ai-missing-model (Claude,
-  dispatch ctx_a9124f255e91, started 2026-12-07). Antigravity: a bridge test (new chat, one message, then deleted)
+  merged, beta 1.0.212, bridge 1.0.212). Antigravity: a bridge test (new chat, one message, then deleted)
   answered 'OK' in 73 s (slow). His Antigravity chat of 15:38 UTC got voice text (local CPU) but the app never
   sent the message (no POST .../messages in the bridge log). Waits on Eugene: what the glasses showed.
 

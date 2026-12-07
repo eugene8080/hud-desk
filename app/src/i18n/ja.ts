@@ -169,6 +169,7 @@ export const ja: Record<Key, string> = {
   aiCodexAuto: "自動（Codex が選択）",
   aiCodexModelNote: "お使いの Codex アカウントでは、一部のモデルを利用できない場合があります。",
   aiModelRejected: "{0} · 前回は利用不可",
+  aiModelMissing: "保存したモデル {0} はインストールされていません。{1} を使用します",
   aiSave: "保存",
   aiKey: "OpenRouter APIキー",
   aiCloudGemini: "Gemini · Googleクラウドキー",
