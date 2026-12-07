@@ -11,7 +11,7 @@ import { mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertPublicUrl, fetchPublic } from './remote-image.mjs';
-import { countWords, declaredFull, decodeHtml, decodeText, fullLengthText, hostOf, MAX_HTML_BYTES, teaserOf, TINY_ARTICLE, titleFromText } from './reader-markdown.mjs';
+import { archiveTeaserWhy, countWords, declaredFull, decodeHtml, decodeText, fullLengthText, hostOf, MAX_HTML_BYTES, teaserOf, TINY_ARTICLE, titleFromText } from './reader-markdown.mjs';
 import { runInWorker } from './reader-worker.mjs';
 import { bookmarkLabel, findInDocument, markerPages, moveBookmarks, pdfHeadingStructure, STRUCTURE_VERSION, structureFor, textDigest } from './reader-structure.mjs';
 import { createEngines } from './reader-engines.mjs';
@@ -594,13 +594,31 @@ export function createReader(input, options = {}) {
   // itself not free (fullLengthText: 800 words and no subscribe / sign-in / log-in prompt at the end); a text that passes
   // becomes ready without a page load. Only a link record the bridge's own fetch or the PC's Chrome kept as a partial:
   // an archive teaser or a short text never reaches 800 words with a clean ending.
+  // Ready archive copies of a paywall page (2026-12-07): FT Wayback snapshots with 'Subscribe to unlock this article'
+  // were saved as ready. The saved text is judged with archiveTeaserWhy (short / paywall wording); a failing one is
+  // re-marked partial with no page load, so News leaves 'ready' for that item.
   async function recheckPartials() {
     let changed = 0;
     for (const record of records) {
-      if (record.removed || record.source !== 'link' || record.kind !== 'article' || !isPartial(record)) continue;
+      if (record.removed || record.source !== 'link' || record.kind !== 'article') continue;
       if (jobs.has(record.id) || starting.has(record.id) || browser.pending(record.id)) continue;
       const text = await readText(record.id);
-      if (!text || !fullLengthText(text, countWords(text))) continue;
+      if (!text) continue;
+      if (record.status === 'ready' && record.engine === 'archive') {
+        const words = countWords(text);
+        const why = archiveTeaserWhy({ markdown: text, length: text.length, words });
+        if (!why) continue;
+        record.status = 'failed';
+        record.error = PAYWALLED;
+        record.partial = true;
+        delete record.accessibleForFree;
+        record.updatedAt = now();
+        changed += 1;
+        log(`link id=${record.id} archive=teaser (${why}, saved text re-checked)`);
+        continue;
+      }
+      if (!isPartial(record)) continue;
+      if (!fullLengthText(text, countWords(text))) continue;
       record.status = 'ready';
       delete record.error;
       delete record.partial;
@@ -879,11 +897,12 @@ export function createReader(input, options = {}) {
     return timestamp ? readSnapshot(url, timestamp) : null;
   }
 
-  // Is an archive copy the article (2026-12-04)? Not when teaserOf finds it short, under its declared word count,
-  // or missing the paywalled part its own markup names (a capture of the teaser page). A copy carries the site's
-  // own isAccessibleForFree, so a bare 'not free' says nothing about it. When the site gave a teaser, the copy
-  // must also hold at least ARCHIVE_GAIN times the teaser's text ('a longer copy wins').
-  const fullCopy = (copy, teaser) => !!copy?.markdown && !['short', 'word count', 'part missing'].includes(teaserOf(copy)) &&
+  // Is an archive copy the article (2026-12-04, wording 2026-12-07)? Not when archiveTeaserWhy finds it short, under
+  // its declared word count, missing the paywalled part, or holding paywall wording ('Subscribe to unlock this
+  // article' on an FT Wayback capture). A copy carries the site's own isAccessibleForFree, so a bare 'not free'
+  // alone still says nothing about it. When the site gave a teaser, the copy must also hold at least ARCHIVE_GAIN
+  // times the teaser's text ('a longer copy wins').
+  const fullCopy = (copy, teaser) => !!copy?.markdown && !archiveTeaserWhy(copy) &&
     (!teaser || copy.length >= teaser.length * ARCHIVE_GAIN);
 
   // A link to a page, a PDF or a text file. A PDF is stored and converted like a folder PDF.
@@ -933,9 +952,14 @@ export function createReader(input, options = {}) {
       }
     }
     const archived = await fromArchive(stripHash(record.url)).catch(() => null);
-    if (fullCopy(archived, teaser)) {
-      return { markdown: archived.markdown, engine: 'archive', title: archived.title, kind: 'article', landed: page?.url,
-        accessibleForFree: archived.access?.free === true, ...(teaser?.meter && { meter: teaser.meter }) };
+    if (archived?.markdown) {
+      const archiveWhy = archiveTeaserWhy(archived);
+      if (!archiveWhy && (!teaser || archived.length >= teaser.length * ARCHIVE_GAIN)) {
+        log(`link id=${record.id} archive=full`);
+        return { markdown: archived.markdown, engine: 'archive', title: archived.title, kind: 'article', landed: page?.url,
+          accessibleForFree: archived.access?.free === true, ...(teaser?.meter && { meter: teaser.meter }) };
+      }
+      if (archiveWhy) log(`link id=${record.id} archive=teaser`);
     }
     // No full text: the longest start there is, kept as a partial document. The site's teaser, or an archive copy
     // of at least 500 characters that is itself a teaser (a capture of the paywalled page).

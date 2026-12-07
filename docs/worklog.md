@@ -16,6 +16,28 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC beta 1.0.226: worker archive-teaser merged (Cursor, 95820e8): archiveTeaserWhy makes a Wayback copy fail on short text, a
+missing paywalled part, a word-count shortfall or paywall wording; fetchLink logs archive=full|teaser; recheckPartials
+demotes saved engine=archive records that fail, with no page load. Also in this beta: the flaky-convert test seams in
+bridge/reader-engines.mjs (merged 4ccf766 without a beta). Version: app 1.0.226; bridge/ changed, BRIDGE_VERSION and
+LATEST_BRIDGE_VERSION 1.0.226. Checks on merged main: tsc clean; npm test 1376 tests, 1374 pass, 0 fail, 2 skipped;
+beta:update RC 0, channel beta = 1.0.226; app build RC 0; bridge:restart exit 0 (health 200 after 3.1 s); bridgeVersion
+1.0.226. Live: Financial Times home 2 ready (the two real free stories, engine=browser), 9 subscriber (was 5 ready / 6):
+the three archive paywall copies, his 'The bond yield that rules the world' among them, demoted at start.
+
+2026-12-07 UTC worker archive-teaser (Cursor; branch eugene8080/archive-teaser; no version bump, beta, restart or push): a Wayback
+copy of a paywall page is not an article. Cause (coordinator, live bridge 1.0.224): Eugene opened an FT home headline that
+listed ready but showed no article; three of five ready FT items had engine=archive with 162-164 words of 'subscribe' /
+'unlock' (the archive's snapshot of FT's paywall page). Done: (1) `archiveTeaserWhy` / `hasPaywallPrompt` in
+bridge/reader-markdown.mjs — short, word-count shortfall, missing paywalled part, or paywall wording (per-sentence
+PAYWALL_PROMPT, including subscribe to unlock / unlock this article / subscribe to read); bare schema.org 'not free'
+alone still does not fail an archive copy. (2) `fullCopy` / `fetchLink` in bridge/reader.mjs use it; log `archive=full` /
+`archive=teaser`. (3) `recheckPartials` demotes ready engine=archive records whose saved text fails, no page load (his
+three FT items leave ready at the next start or refresh). Chrome and bridge copies unchanged. Tests (tests/reader-paywall.test.mjs,
+invented HTML only): FT-like archive snapshot is a teaser; full archive stays ready; recheck demotes a saved archive
+paywall copy; prior Chrome/bridge cases pass. Docs: docs/reader.md. NOT done: coordinator merge, beta, bridge restart;
+his G2 / live FT check.
+
 2026-12-07 UTC worker flaky-convert (Cursor; branch eugene8080/flaky-convert; NOT merged, no beta, no restart, no push):
 make 'Reader engines: an unavailable engine is 409; a failed or timed-out conversion keeps the earlier text' deterministic.
 Cause: the timeout case spawned a real `sleep` stub with `timeouts.agent = 700`, then asserted `Date.now() - started < 10_000`.

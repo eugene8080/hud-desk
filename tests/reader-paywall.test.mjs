@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createReader, LINK_WAIT_MS, PAYWALLED } from '../bridge/reader.mjs';
-import { articleFromHtml, countWords, declaredFull, fullLengthText, MIN_DECLARED_WORDS, pageAccess, teaserOf, WORD_SHARE } from '../bridge/reader-markdown.mjs';
+import { archiveTeaserWhy, articleFromHtml, countWords, declaredFull, fullLengthText, hasPaywallPrompt, MIN_DECLARED_WORDS, pageAccess, teaserOf, WORD_SHARE } from '../bridge/reader-markdown.mjs';
 import { assertPublicUrl } from '../bridge/remote-image.mjs';
 import { captureConsole, noEngines, PRIVATE_HOST, serve, tempDir } from './reader-helpers.mjs';
 import { createRequire } from 'node:module';
@@ -456,5 +456,93 @@ test('a saved partial whose text is whole becomes ready at the next start, with 
   assert.equal(info('aaaaaaaaaaaaaaaa').partial, false);
   assert.equal(info('bbbbbbbbbbbbbbbb').partial, true, 'short text stays a partial');
   assert.equal(info('cccccccccccccccc').partial, true, 'a subscribe prompt at the end stays a partial');
+  assert.deepEqual(calls, []);
+});
+
+// ---- Archive copy of a paywall page (2026-12-07: FT Wayback 'Subscribe to unlock this article') -----------------
+// Invented FT-like text only: no live FT or archive.org request.
+const FT_LEDE = Array.from({ length: 8 }, (_, i) =>
+  `<p>The yield curve section ${i + 1} notes how the harbour board priced the overnight rate, the ten-year note and the people waiting for the open.</p>`).join('\n');
+const FT_PAYWALL = pageHtml({
+  title: 'The bond yield that rules the world',
+  count: 0,
+  extra: `${FT_LEDE}<p>Subscribe to unlock this article. Already a subscriber? Sign in.</p>`,
+});
+const ARCHIVE_FULL = pageHtml({ count: 40 });
+
+test('archiveTeaserWhy / hasPaywallPrompt: FT-like unlock wording is a teaser; a full archive article is not', () => {
+  const gated = found(FT_PAYWALL);
+  assert.ok(gated.length >= 500, String(gated.length));
+  assert.ok(gated.words < 400, String(gated.words));
+  assert.equal(teaserOf(gated), null, 'no schema.org signal: the old rule would have taken it as ready');
+  assert.equal(hasPaywallPrompt(gated.markdown), true);
+  assert.equal(archiveTeaserWhy(gated), 'paywall prompt');
+  const full = found(ARCHIVE_FULL);
+  assert.equal(archiveTeaserWhy(full), null);
+  assert.equal(hasPaywallPrompt(full.markdown), false);
+});
+
+test('an archive snapshot of a paywall page (Subscribe to unlock) is a teaser; a full archive article stays ready', async t => {
+  const gated = library(t, url => url === STORY ? Promise.reject(refused(403))
+    : url === AVAILABLE ? snapshot(url)
+      : url === CAPTURE ? reply(FT_PAYWALL, url)
+        : Promise.reject(refused(404)));
+  const a = await gated.add(STORY);
+  await gated.reader.idle();
+  const teaser = await gated.item(a.id);
+  assert.deepEqual([teaser.status, teaser.error, teaser.partial, teaser.engine], ['failed', PAYWALLED, true, 'archive']);
+  assert.ok(gated.logs.some(line => /archive=teaser/.test(line)), gated.logs.join('\n'));
+  assert.match((await gated.doc(a.id)).text, /Subscribe to unlock this article/);
+
+  const other = 'https://paper.example.test/2026/12/07/full.html';
+  const available = `https://archive.org/wayback/available?url=${encodeURIComponent(other)}`;
+  const capture = `https://web.archive.org/web/${STAMP}id_/${other}`;
+  const full = library(t, url => url === other ? Promise.reject(refused(403))
+    : url === available ? reply(JSON.stringify({ archived_snapshots: { closest: { available: true, status: '200', timestamp: STAMP, url: `http://web.archive.org/web/${STAMP}/${other}` } } }), url, 'application/json')
+      : url === capture ? reply(ARCHIVE_FULL, url)
+        : Promise.reject(refused(404)));
+  const b = await full.add(other);
+  await full.reader.idle();
+  const ready = await full.item(b.id);
+  assert.deepEqual([ready.status, ready.engine, ready.partial], ['ready', 'archive', undefined]);
+  assert.ok(full.logs.some(line => /archive=full/.test(line)), full.logs.join('\n'));
+});
+
+test('recheck: a saved ready archive paywall copy becomes a teaser; Chrome and bridge copies stay', async t => {
+  const dir = tempDir(t);
+  mkdirSync(join(dir, 'docs'), { recursive: true });
+  const body = Array.from({ length: 8 }, (_, i) =>
+    `The yield curve section ${i + 1} notes how the harbour board priced the overnight rate, the ten-year note and the people waiting for the open.`).join('\n\n');
+  writeFileSync(join(dir, 'docs', 'aaaaaaaaaaaaaaaa.md'), `# The bond yield that rules the world
+
+${body}
+
+Subscribe to unlock this article.`);
+  writeFileSync(join(dir, 'docs', 'bbbbbbbbbbbbbbbb.md'), `# Harbour Ferries
+
+${Array.from({ length: 40 }, (_, i) => sentence(i + 1)).join('\n\n')}`);
+  writeFileSync(join(dir, 'docs', 'cccccccccccccccc.md'), `# Bridge copy
+
+${Array.from({ length: 40 }, (_, i) => sentence(i + 1)).join('\n\n')}`);
+  const base = { kind: 'article', source: 'link', opened: false, position: 0, addedAt: 1, status: 'ready' };
+  writeFileSync(join(dir, 'index.json'), JSON.stringify({ version: 1, items: [
+    { ...base, id: 'aaaaaaaaaaaaaaaa', title: 'FT archive', url: STORY, engine: 'archive', length: 900, news: 'feed1' },
+    { ...base, id: 'bbbbbbbbbbbbbbbb', title: 'Chrome full', url: `${STORY}2`, engine: 'browser', length: 9000 },
+    { ...base, id: 'cccccccccccccccc', title: 'Bridge full', url: `${STORY}3`, engine: 'readability', length: 9000 },
+  ] }));
+  const calls = [];
+  const logs = [];
+  const reader = createReader({ folder: false }, { dir, log: line => logs.push(line), engines: noEngines, checkPublic: publicOnly,
+    fetch: async url => { calls.push(url); throw refused(403); } });
+  t.after(() => reader.close());
+  await reader.routes['GET /api/reader/list'](q('page=0'));
+  await reader.close();
+  const saved = JSON.parse(readFileSync(join(dir, 'index.json'), 'utf8')).items;
+  const row = id => saved.find(item => item.id === id);
+  assert.deepEqual([row('aaaaaaaaaaaaaaaa').status, row('aaaaaaaaaaaaaaaa').partial, row('aaaaaaaaaaaaaaaa').error],
+    ['failed', true, PAYWALLED]);
+  assert.ok(logs.some(line => /archive=teaser/.test(line) && /saved text re-checked/.test(line)), logs.join('\n'));
+  assert.equal(row('bbbbbbbbbbbbbbbb').status, 'ready');
+  assert.equal(row('cccccccccccccccc').status, 'ready');
   assert.deepEqual(calls, []);
 });

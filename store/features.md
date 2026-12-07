@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-07. Current beta: **1.0.225**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
+Updated: 2026-12-07. Current beta: **1.0.226**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
 
 Open this file when you update a release in Even Hub:
 
@@ -708,5 +708,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.225: The Reader tabs are now Clipped (what you send or add), Feed (your news) and PC Library. Rows with a copy on the phone show |P, such as [Web|20:04|P], and the long-press option Only on phone shows just those in the current tab, so before a flight you can see what you can read offline.
+1.0.226: A paywalled story is no longer listed as ready because an archived copy of its paywall page was found: archived copies now pass the same check as everything else, and the ones already saved (such as FT stories that only said 'Subscribe to unlock') are marked as subscriber-only.
 <!-- whatsnew:end -->

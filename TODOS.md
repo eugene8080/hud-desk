@@ -1,7 +1,7 @@
 # Orca Glass TODOs
 Updated: 2026-12-06
 
-Current beta: **1.0.225**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
+Current beta: **1.0.226**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
 Approved (on no channel), 1.0.199 In Review; which one goes public waits on Eugene.
 Betas upload automatically after the tests and the build (release policy in CLAUDE.md, since 2026-11-10).
 Closed and superseded items, with the reason each closed: [history](docs/todo-history.md).
@@ -205,7 +205,7 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   rows, taps open on the glasses, a tab switch on the phone moves the glasses.
 - [ ] **Archive copies of paywall pages counted as articles (2026-12-07).** FT 'The bond yield that rules the world'
   listed ready: engine=archive, 164 words with 'Subscribe to unlock this article' (3 of 5 FT ready items). Worker
-  archive-teaser (Cursor, started).
+  archive-teaser (Cursor, merged, beta 1.0.226): archive copies pass the teaser check; saved ones demoted.
 
 - [ ] **Glasses cursor lands on a list's heading (Eugene, 2026-12-07, beta 1.0.212: "the top row shows news feeds
   and you can move the cursor to it but you can't click on it").** Cause: main.ts cursor step skips headings, then

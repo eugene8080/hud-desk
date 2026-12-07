@@ -487,14 +487,20 @@ tried. (`teaserOf` and `pageAccess` in `bridge/reader-markdown.mjs`; `fetchLink`
   call: a page that declares itself not free, sends its whole text and gives no word count or selector is
   kept with its whole text but marked *Paywall* (unless the archive has a longer copy).
 - **Archive first, then partial** (`fetchLink`): for a teaser (and for a fetch that failed), the closest Wayback
-  snapshot is read. It replaces the page (engine `archive`, ready) when it is not itself a teaser by rule 1, 2 or
-  `part missing` (a capture of the paywalled page; a bare `not free` says nothing about a copy, which carries the
-  site's own markup) and, after a teaser, holds at least **1.2 times** its text (`ARCHIVE_GAIN`: a capture of the
-  same teaser with one more box is not 'longer'). Otherwise the document keeps the longest start there is (the
-  site's teaser, or an archive copy of at least 500 characters that is itself a teaser), is `failed` with
+  snapshot is read. It replaces the page (engine `archive`, ready) when it is not itself a teaser (`archiveTeaserWhy`
+  in `bridge/reader-markdown.mjs`, 2026-12-07): short text, a declared word-count shortfall, a missing paywalled part,
+  or **paywall wording** in the capture (the same per-sentence PAYWALL_PROMPT as above, including 'subscribe to unlock'
+  / 'unlock this article' / 'subscribe to read' — FT's Wayback copy of a gated story held only the paywall page with
+  that wording and was wrongly saved as ready before). A bare schema.org `not free` alone still says nothing about a
+  copy (it carries the site's markup; a soft-paywall full capture stays full). After a site teaser, the copy must also
+  hold at least **1.2 times** its text (`ARCHIVE_GAIN`: a capture of the same teaser with one more box is not
+  'longer'). The log is `archive=full` or `archive=teaser`. Otherwise the document keeps the longest start there is
+  (the site's teaser, or an archive copy of at least 500 characters that is itself a teaser), is `failed` with
   *paywalled, no archive copy*, and is marked `partial` (its engine says who read the start: `readability` or
-  `archive`). Save to Wayback uses the same test for its capture: a capture of the teaser counts as *Wayback saved a
-  page with no article text*, and the document keeps the start it has.
+  `archive`). A ready archive document whose saved text fails that check is re-marked partial at the next bridge start
+  or feed refresh (`recheckPartials`, no page load; log `archive=teaser (... saved text re-checked)`). Save to Wayback
+  uses the same test for its capture: a capture of the teaser counts as *Wayback saved a page with no article text*,
+  and the document keeps the start it has.
 - **What the reader sees.** The list item has `partial: true` (also for a teaser kept before 2026-12-04: a failed
   link with text and that reason). The glasses' list shows `[Web|Paywall]` where a failed document shows
   `[Web|Failed]`; opening it shows the start, with *Only the start (paywall)* in the status row; the phone card
