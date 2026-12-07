@@ -21,7 +21,7 @@ import {
   type EvenAppBridge,
   type EvenHubEvent,
 } from '@evenrealities/even_hub_sdk';
-import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type AiDetail, type AiEngineId, type AiEvent, type AiItem, type AiSummary, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type ReaderShareSource, type LibraryPage, type LibraryRecent, type LibraryRoot, type LibrarySort, type SearchPage, type Thread, type Usage, type Workspace } from './api';
+import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type AiDetail, type AiEngineId, type AiEvent, type AiItem, type AiSummary, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type ReaderShareSource, type LibraryPage, type LibraryRecent, type LibraryRoot, type LibrarySort, type NewsFeed, type NewsHeadline, type NewsList, type SearchPage, type Thread, type Usage, type Workspace } from './api';
 import { parseCode, parseOrigin, resolveBase, type Pairing } from './pairing';
 import { aiColumns, aiContinue, aiEffortName, aiEfforts, aiEngineName, aiEngineRows, aiError, aiModelId, aiModelName, aiModels, aiStatusModel, aiTitle, aiTranscript, aiTurnFailure } from './ai-chat';
 import type { AiEngineChoice, PictureEngine, ProcessingModel } from './api';
@@ -63,6 +63,7 @@ import { SETUP_ADDRESS } from './reader-send';
 import { BROWSE_LAST_KEY, BROWSE_SORT_KEY, childPath, entryColumns, folderTitle, nextSort as nextBrowseSort, parentPath, parseLastFolders, parseSort, recentColumns, rootColumns, shortenLeft, sortRowLabel } from './reader-browse';
 import { filterCommands, readCommands, slashAgents, slashFill, slashOffered, slashQuery, slashRow, type SlashAgent, type SlashCommand } from './slash';
 import { Reader, DocReader, readerColumns, readerTitle, parseReaderInput, pageForPosition, positionOfPage, linkActionLabel, byteRows, uploadProblem, choiceLabel, isCloudEngine, isConvertEngine, pdfEngineLabel, pdfProgressText, pdfSettingLabel, pdfSettingMenuLabel, pdfSettingNote, convertingText, deleteFileNote, processingModelText, type LinkAction } from './reader-module';
+import { feedColumns, headlineColumns } from './reader-news';
 import { currentSection, goToOffset, ReaderNavigation, sourcePage } from './reader-navigate';
 
 // 画面 576x288。上に見出し(テキスト)、下に本文(リスト or テキスト)の2段構成で統一する。
@@ -495,7 +496,13 @@ let readerExport = false;
 // Library folders (2026-12-05; capabilities.readerLibrary; app/src/reader-browse.ts): the Reader list's first row
 // 'Browse PC folders' and the phone's Library card and Settings > Reader > Library folders.
 let readerLibrary = false;
-const readerLead = () => (readerLibrary ? 1 : 0);
+// News feeds (2026-12-07; capabilities.readerNews = the number of feeds set; app/src/reader-news.ts): the Reader list's 'News'
+// row, after 'Browse PC folders'. 0 (or an older bridge): no row.
+let readerNewsFeeds = 0;
+// The bridge has the News routes (capabilities.readerNews is a number, 0 or more): the phone's Settings offers the feeds.
+let readerNewsApi = false;
+const readerLeadKinds = (): ('browse' | 'news')[] => [...(readerLibrary ? ['browse' as const] : []), ...(readerNewsFeeds > 0 ? ['news' as const] : [])];
+const readerLead = () => readerLeadKinds().length;
 // The bridge sorts the chat list (2026-12-02; capabilities.chatSort): kept here, as the capabilities
 // arrive before the Chat object is made at start.
 let chatSortBridge = false;
@@ -504,7 +511,7 @@ let chatSortBridge = false;
 let searchModules = new Set<GlassModule>();
 // The '/' picker (2026-12-03; capabilities.slashCommands): the agents whose slash commands the bridge lists.
 let slashAgentsOffered: SlashAgent[] = [];
-function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; readerLibrary?: boolean; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; slashCommands?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; search?: unknown; localCloudAi?: boolean } | null) {
+function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; readerLibrary?: boolean; readerNews?: unknown; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; slashCommands?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; search?: unknown; localCloudAi?: boolean } | null) {
 
   phone?.setBridgeUpdate(bridgeUpdateAvailable(capabilities, demoConnection));
   if (capabilities) applyAiEngines(capabilities.ai);
@@ -545,6 +552,14 @@ function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngin
       moduleCache.delete('reader');
       phone?.render();
     }
+    // News feeds (2026-12-07): the row moves the documents by one, as 'Browse PC folders' does.
+    const newsFeeds = typeof capabilities.readerNews === 'number' && Number.isInteger(capabilities.readerNews) && capabilities.readerNews > 0 ? capabilities.readerNews : 0;
+    if ((typeof capabilities.readerNews === 'number') !== readerNewsApi) { readerNewsApi = typeof capabilities.readerNews === 'number'; phone?.render(); }
+    if ((newsFeeds > 0) !== (readerNewsFeeds > 0)) {
+      readerNewsFeeds = newsFeeds;
+      moduleCache.delete('reader');
+      phone?.render();
+    } else readerNewsFeeds = newsFeeds;
     // Send to a chat (2026-12-02): the document menu's row and the phone's buttons.
     if ((capabilities.chatShare === true) !== chatShareOffered) { chatShareOffered = capabilities.chatShare === true; phone?.render(); }
     readerDocs.setEngines(capabilities.readerEngines);
@@ -2959,7 +2974,8 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
     // Library folders (2026-12-05): 'Browse PC folders' is row 1 on every page (as AI Chat's 'New chat'); the documents
     // follow it. Native keeps eight documents a page (its ninth row was free); a pixel font shows one fewer.
     const lead = readerLead();
-    const leadRows: SessionColumns[] = lead ? [{ marker: '', title: tr('readerBrowse'), right: '' }] : [];
+    const leadKinds = readerLeadKinds();
+    const leadRows: SessionColumns[] = leadKinds.map(kind => ({ marker: '', title: tr(kind === 'browse' ? 'readerBrowse' : 'newsRow'), right: '' }));
     // A refresh in place keeps the cursor on the same document when the rows moved (2026-11-30).
     const before = mounted ? readerShownItems[(mounted.selected ?? 0) - 1 - lead]?.id : undefined;
     const moved = before ? items.findIndex(item => item.id === before) : -1;
@@ -2988,7 +3004,7 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
       previewSwipeDelete: screen => readerHome(page, undefined, screen, result),
       ...(moved >= 0 ? { keepRow: moved + 1 + lead } : {}),
       onPick: i => {
-        if (lead && i === 0) { void openBrowse(() => readerHome()); return; }
+        if (i < lead) { void (leadKinds[i] === 'news' ? openNews(() => readerHome()) : openBrowse(() => readerHome())); return; }
         const item = items[i - lead];
         if (item && !phone?.swipeDeleteHides('reader', item.id)) void openDocument(item);
       },
@@ -3780,6 +3796,142 @@ async function openWhenReady(id: string, returnTo?: () => void) {
   }
 }
 
+// ---- News feeds (2026-12-07; app/src/reader-news.ts, bridge/reader-news.mjs) ----
+// Eugene: full-length articles from his subscriptions, preloaded, in a list he can scroll and select; an Even Widget cannot.
+// The Reader list's 'News' row (after 'Browse PC folders') opens the headline list of the feed, or a list of feeds when there
+// are several. A headline's row: the title, and on the right the age or its state (Fetching, Failed, Preview, Subscriber).
+// A click opens the article in the normal Reader document view (the bridge fetches it now when it is not there: the waiting
+// page shows the progress; a fetch that ends with no text shows its reason, and a click then reads the feed's short
+// description as a document marked 'Preview'). A double-click from the document returns to the headline list on the same row;
+// from the list, to the list of feeds (or the Reader list). The list is read again every 5 s while an article is being fetched.
+type NewsView = { back: () => unknown; multi: boolean; feeds: NewsFeed[]; feedCursor: number; feed?: { id: string; name: string };
+  page: number; cursor: number; opening?: boolean };
+let newsBrowsing: NewsView | null = null;
+const NEWS_POLL_MS = 5000;
+const newsPageSize = () => listRows() - 1;
+
+function leaveNews(state: NewsView) {
+  if (newsBrowsing === state) newsBrowsing = null;
+  void Promise.resolve(state.back()).catch(e => diag((e as Error).message));
+}
+function newsNotice(text: string, back: () => unknown) {
+  const goBack = () => { void Promise.resolve(back()).catch(e => diag((e as Error).message)); };
+  return show({ kind: 'text', title: tr('newsHead'), text, onBack: goBack, onClick: goBack });
+}
+
+async function openNews(back: () => unknown) {
+  let feeds: NewsFeed[];
+  try { feeds = (await api.reader.news()).feeds; }
+  catch (e) { return newsNotice(tr('error', (e as Error).message), back); }
+  if (!feeds.length) return newsNotice(tr('newsUnavailable'), back);
+  const state: NewsView = { back, multi: feeds.length > 1, feeds, feedCursor: 1, page: 0, cursor: 1 };
+  newsBrowsing = state;
+  if (feeds.length === 1) {
+    state.feed = { id: feeds[0].id, name: feeds[0].name };
+    return showNewsList(state);
+  }
+  return showNewsFeeds(state);
+}
+
+// Several feeds: one row each, '[ready/items]' on the right.
+async function showNewsFeeds(state: NewsView) {
+  const owner = current;
+  try { state.feeds = (await api.reader.news()).feeds; } catch { /* the last list stays */ }
+  if (newsBrowsing !== state || current !== owner) return;
+  const head = moduleButton(tr('newsFeedsHead'));
+  const columns: SessionColumns[] = state.feeds.map(feedColumns);
+  const items = [head, ...columns.map(compactRow)];
+  const cursor = Math.max(1, Math.min(state.feedCursor, items.length - 1));
+  state.feedCursor = cursor;
+  state.feed = undefined;
+  await show({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: [0], selected: cursor, paintedSelection: cursor,
+    count: rangeLabel(0, state.feeds.length, state.feeds.length), onBack: () => leaveNews(state),
+    onPick: i => {
+      const feed = state.feeds[i - 1];
+      if (!feed) return;
+      state.feedCursor = i;
+      state.feed = { id: feed.id, name: feed.name };
+      state.page = 0;
+      state.cursor = 1;
+      void showNewsList(state);
+    } });
+}
+
+async function showNewsList(state: NewsView): Promise<void> {
+  const owner = current;
+  const feed = state.feed;
+  if (!feed) return showNewsFeeds(state);
+  const size = newsPageSize();
+  let result: NewsList;
+  try { result = await api.reader.newsList(feed.id, state.page, size); }
+  catch (e) {
+    if (newsBrowsing === state && current === owner) await newsNotice(tr('error', (e as Error).message), () => (state.multi ? showNewsFeeds(state) : leaveNews(state)));
+    return;
+  }
+  if (newsBrowsing !== state || current !== owner) return;
+  // A page emptied since (items left the feed): the page before it.
+  if (state.page > 0 && !result.items.length) {
+    state.page--;
+    state.cursor = -1;
+    return showNewsList(state);
+  }
+  const now = Date.now();
+  const head = moduleButton(feed.name);
+  const columns: SessionColumns[] = result.items.length ? result.items.map(item => headlineColumns(item, now))
+    : [{ marker: '', title: result.error ? tr('error', result.error) : tr('newsEmpty'), right: '' }];
+  const items = [head, ...columns.map(compactRow)];
+  const cursor = !result.items.length ? -1 : state.cursor < 0 ? items.length - 1 : Math.max(1, Math.min(state.cursor, items.length - 1));
+  state.cursor = cursor;
+  const stay = async () => {};
+  const screen: Screen = { kind: 'list', title: ' ', pickHead: head, items, columns, headings: result.items.length ? [0] : [0, 1],
+    selected: cursor, paintedSelection: cursor, count: rangeLabel(state.page * size, result.items.length, result.total),
+    onPreviousPage: state.page > 0 ? () => { state.page--; state.cursor = -1; return showNewsList(state); } : stay,
+    onNextPage: result.hasMore ? () => { state.page++; state.cursor = 1; return showNewsList(state); } : result.items.length ? undefined : stay,
+    onBack: () => { if (state.multi) { void showNewsFeeds(state); } else leaveNews(state); },
+    onPick: i => {
+      const headline = result.items[i - 1];
+      if (!headline) return;
+      state.cursor = i;
+      void openNewsItem(state, headline);
+    } };
+  await show(screen);
+  // Articles being fetched change state on the bridge: read again in place while this list is on screen.
+  if (result.items.some(item => item.state === 'fetching')) {
+    setTimeout(() => { if (current === screen && newsBrowsing === state && !screen.paging) void showNewsList(state); }, NEWS_POLL_MS);
+  }
+}
+
+// A headline: its article in the Reader's document view, fetched now when it is not there.
+async function openNewsItem(state: NewsView, headline: NewsHeadline) {
+  const feed = state.feed;
+  if (!feed || state.opening) return;
+  const owner = current;
+  state.opening = true;
+  let id: string;
+  try { id = (await api.reader.newsOpen(feed.id, headline.key)).id; }
+  catch (e) {
+    if (newsBrowsing === state && current === owner) await newsNotice(tr('error', (e as Error).message), () => showNewsList(state));
+    return;
+  } finally { state.opening = false; }
+  if (newsBrowsing !== state || current !== owner) return;
+  const backToList = () => { newsBrowsing = state; void showNewsList(state); };
+  await openWhenOpened(id, backToList, undefined, item => showNewsFailed(state, headline, item.error ?? '', backToList));
+}
+
+// The fetch ended with no text: its reason, and a click reads the feed's description as a short document marked 'Preview'.
+async function showNewsFailed(state: NewsView, headline: NewsHeadline, reason: string, back: () => void) {
+  const feed = state.feed;
+  if (!feed) return;
+  const preview = async () => {
+    try {
+      const { id } = await api.reader.newsPreview(feed.id, headline.key, tr('newsPreviewLabel'));
+      const { item } = await api.reader.item(id);
+      await openDocument(item, back);
+    } catch (e) { await newsNotice(tr('error', (e as Error).message), back); }
+  };
+  await show({ kind: 'text', title: headline.title, text: tr('newsFailedPage', reason || tr('readerFailedShort')), onBack: back, onClick: () => { void preview(); } });
+}
+
 // ---- Library folders (2026-12-05; app/src/reader-browse.ts, bridge/reader-library.mjs) ----
 // Eugene: "instead of loading all these documents you can just navigate around this directory before selecting the PDF
 // or document you want to read." From the Reader list's first row 'Browse PC folders' (a row rather than a long-press
@@ -4008,7 +4160,8 @@ async function openLibraryFile(state: BrowseState, path: string) {
 // The document once it has text: at once when it has, else a waiting page read again every 2 s ('Downloading from
 // OneDrive…' while an online-only file comes down, then 'Converting…'), which opens it when ready. A double-click on
 // the waiting page goes back (the bridge goes on).
-async function openWhenOpened(id: string, back: () => void, progress?: (note: string) => void) {
+// failed (2026-12-07, News): a fetch that ended with no text goes to this instead of the failed-link page.
+async function openWhenOpened(id: string, back: () => void, progress?: (note: string) => void, failed?: (item: ReaderItem) => unknown) {
   let waiting: Screen | null = null;
   for (;;) {
     let item: ReaderItem;
@@ -4018,6 +4171,7 @@ async function openWhenOpened(id: string, back: () => void, progress?: (note: st
       return;
     }
     if (waiting && current !== waiting) return;
+    if (failed && item.status === 'failed' && !item.partial && !(item.length > 0)) { await failed(item); return; }
     if (item.status !== 'converting') { await openDocument(item, back); return; }
     const download = item.downloading === undefined ? '' : item.downloading
       ? tr('readerDownloading', item.downloading) : tr('readerDownloadingAny');
@@ -7336,6 +7490,8 @@ async function main() {
     deleteDocument: item => deleteDocument(item, true),
     openOnGlasses: item => openFromPhone(item),
     libraryOffered: () => readerLibrary && modules.includes('reader'),
+    newsOffered: () => readerNewsApi && modules.includes('reader'),
+    newsChanged: () => { void api.capabilities().then(applyCapabilities, () => {}); },
     openLibraryFile: openLibraryFromPhone,
     readerFilesOffered: () => readerDocs.files && modules.includes('reader'),
     uploadToReader: file => uploadFile(file),

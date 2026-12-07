@@ -1,0 +1,89 @@
+// News feeds through the real Reader and its routes (2026-12-07, worker news-feed): the feed fetch is a fake, the PC's Chrome is
+// a test client of the browser-job routes. Invented feeds and articles at example.test; no network.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { ARTICLE_HTML, noEngines, PRIVATE_HOST, serve, tempDir, until } from './reader-helpers.mjs';
+
+const FEED_URL = 'https://feeds.bloomberg.com/news.rss';
+const TEASER = new URL('./fixtures/reader/paywall-jsonld.html', import.meta.url);
+const PROFILE = '1'.repeat(32);
+const feedXml = paths => `<?xml version="1.0"?><rss version="2.0"><channel><title>Wire</title>${paths.map((path, i) =>
+  `<item><title>Headline ${i + 1}</title><description>About ${i + 1}</description><link>https://news.example.test/${path}</link></item>`).join('')}</channel></rss>`;
+
+async function fixture(t, { paths, html = ARTICLE_HTML, ...extra } = {}) {
+  const fetched = [];
+  const h = await serve(t, { start: true, readerOptions: { dir: tempDir(t), engines: noEngines, log: () => {}, checkPublic: async () => {},
+    archivePolls: [0], sleep: () => new Promise(resolve => setTimeout(resolve, 1)), news: { paceMs: 0, busyMs: 5 },
+    fetch: async url => {
+      fetched.push(url);
+      if (url === FEED_URL) return { bytes: Buffer.from(feedXml(paths)), contentType: 'application/rss+xml', url, status: 200 };
+      if (url.startsWith('https://archive.org/')) throw Object.assign(new Error('remote-failed'), { status: 404 });
+      return { bytes: Buffer.from(html), contentType: 'text/html', url, status: 200 };
+    }, ...extra } });
+  const setup = (await h.get(`/api/reader/bookmarklet?origin=https://${PRIVATE_HOST}:8443`)).data.setup;
+  const token = new URLSearchParams(new URL(setup).hash.slice(1)).get('key');
+  return { ...h, fetched, token, send: (path, body) => h.call(path, { method: 'POST', body, token }) };
+}
+
+test('News through the routes: the preset, the headline list, an open, and no News article in the main Reader list', async t => {
+  const h = await fixture(t, { paths: ['news/articles/a', 'news/videos/skipped', 'news/articles/b', 'news/articles/c'] });
+  assert.equal((await h.get('/api/capabilities')).data.readerNews, 0);
+  assert.deepEqual(h.fetched, [], 'no feed: no request');
+  const set = (await h.post('/api/reader/news/settings', { add: { preset: 'bloomberg' }, })).data;
+  assert.equal(set.feeds.length, 1);
+  assert.equal((await h.post('/api/reader/news/settings', { preload: 2 })).data.preload, 2);
+  assert.equal((await h.get('/api/capabilities')).data.readerNews, 1);
+  const feed = set.feeds[0].id;
+  const list = async () => (await h.get(`/api/reader/news/list?feed=${feed}&size=8`)).data;
+  await until(async () => (await list()).items.filter(entry => entry.state === 'ready').length === 2);
+  const shown = await list();
+  assert.deepEqual(shown.items.map(entry => entry.title), ['Headline 1', 'Headline 3', 'Headline 4'], 'the video is skipped, the feed order kept');
+  assert.deepEqual(shown.items.map(entry => entry.state), ['ready', 'ready', 'new']);
+  assert.deepEqual((await h.get('/api/reader/list')).data.items, [], 'News articles are not in the main Reader list');
+  assert.equal((await h.get('/api/reader/list')).data.unread, 0);
+  assert.equal((await h.get('/api/reader/search?q=Tidal')).data.hits?.length ?? 0, 0);
+  const opened = (await h.post('/api/reader/news/open', { feed, item: shown.items[2].key })).data;
+  assert.equal(opened.ok, true);
+  await until(async () => (await h.get(`/api/reader/item?id=${opened.id}`)).data.item.status === 'ready');
+  const doc = (await h.get(`/api/reader/doc?id=${opened.id}`)).data;
+  assert.ok(JSON.stringify(doc).includes('Tidal') || doc.ok, 'the article opens through the normal document route');
+  // A link the user shares for a News article takes it into the main list.
+  const shared = (await h.post('/api/reader/add', { url: 'https://news.example.test/news/articles/a' })).data;
+  const mine = (await h.get('/api/reader/list')).data.items;
+  assert.deepEqual(mine.map(entry => entry.id), [shared.id]);
+  // The status line of the phone.
+  const status = (await h.get('/api/reader/news')).data.feeds[0];
+  assert.deepEqual([status.items, status.error], [3, '']);
+  // A preview for an article that could not be fetched.
+  const preview = (await h.post('/api/reader/news/preview', { feed, item: shown.items[0].key, label: 'Preview' })).data;
+  assert.equal(preview.ok, true);
+  assert.equal((await h.get(`/api/reader/item?id=${preview.id}`)).data.item.title, 'Preview: Headline 1');
+  assert.equal((await h.get('/api/reader/list')).data.items.length, 1, 'a preview is a News document too');
+  assert.equal((await h.post('/api/reader/news/open', { feed: 'f'.repeat(16), item: shown.items[0].key })).status, 404);
+  assert.equal((await h.get('/api/reader/news/list?feed=bad')).status, 404);
+});
+
+test('a teaser from the PC\'s Chrome hides the item (subscriber only); the Reader keeps the other articles', async t => {
+  const html = await readFile(TEASER, 'utf8');
+  let now = 0;
+  const h = await fixture(t, { paths: ['news/articles/a'], html, now: () => now, browserDeadlineMs: 1500 });
+  await h.post('/api/reader/settings', { browserSites: ['example.test'] });
+  await h.send('/api/reader/browser-jobs', { action: 'poll-profile', profileId: PROFILE });
+  const set = (await h.post('/api/reader/news/settings', { add: { preset: 'bloomberg' } })).data;
+  const feed = set.feeds[0].id;
+  const job = await until(async () => {
+    const [pending] = (await h.send('/api/reader/browser-jobs', { action: 'poll-profile', profileId: PROFILE })).data.pending;
+    return pending ? (await h.send('/api/reader/browser-jobs', { action: 'claim', jobId: pending.id, profileId: PROFILE })).data.job : null;
+  });
+  assert.equal((await h.send('/api/reader/page', { jobId: job.id, claim: job.claim, url: job.url, html })).data.teaser, true);
+  await until(async () => {
+    now += 2000;
+    await h.send('/api/reader/browser-jobs', { action: 'poll-profile', profileId: PROFILE });
+    return (await h.get('/api/reader/news')).data.feeds[0].subscriber === 1;
+  });
+  const list = (await h.get(`/api/reader/news/list?feed=${feed}`)).data;
+  assert.deepEqual(list.items, [], 'hidden: only articles I can read');
+  await h.post('/api/reader/news/settings', { onlyReadable: { id: feed, value: false } });
+  assert.deepEqual((await h.get(`/api/reader/news/list?feed=${feed}`)).data.items.map(entry => entry.state), ['subscriber']);
+});

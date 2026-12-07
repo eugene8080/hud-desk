@@ -1,7 +1,7 @@
 # Orca Glass TODOs
 Updated: 2026-12-06
 
-Current beta: **1.0.208**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
+Current beta: **1.0.209**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
 Approved (on no channel), 1.0.199 In Review; which one goes public waits on Eugene.
 Betas upload automatically after the tests and the build (release policy in CLAUDE.md, since 2026-11-10).
 Closed and superseded items, with the reason each closed: [history](docs/todo-history.md).
@@ -85,7 +85,9 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   background preload of the newest N per feed. Eugene, 2026-12-07: "1.go 2. just Bloomberg now front page. 3. 10".
   Feed checked 2026-12-07: https://feeds.bloomberg.com/news.rss (301 to bloomberg.com/feeds/news.rss, RSS 2.0,
   20 items in front-page order, not time order; videos and audio have no text). Worker news-feed (Claude, dispatch
-  ctx_4a4620c24166) started 2026-12-07; not merged. After the release: set the feed on his bridge, check it live.
+  ctx_4a4620c24166) merged, beta 1.0.209, bridge 1.0.209 (worklog). Not built: 'Keep in Reader' (sharing the
+  link keeps an article) and a headline list on the phone's Home > Reader. Live state: see the worklog entry
+  '2026-12-07 UTC beta 1.0.209'. His check on the G2: Reader list > News > a headline > full text > double-click.
   NYT free stories (Eugene, same day: "some New York times article are free to read ... you do need to log in"):
   sent to the worker as an addendum. Facts: NYT Top Stories RSS (rss.nytimes.com .../HomePage.xml, 20 items) has
   no free flag; his example free story is item 3; the page answers 403 to a plain fetch. So the bridge tries

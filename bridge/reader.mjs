@@ -28,6 +28,8 @@ import { createBrowserJobs } from './reader-browser.mjs';
 import { createBrowserWake } from './reader-browser-wake.mjs';
 // Library folders (2026-12-05): browsed, and a file opened on demand (bridge/reader-library.mjs).
 import { createLibrary, libraryRel, readLibraryRoots } from './reader-library.mjs';
+// News feeds (2026-12-07): bridge/reader-news.mjs.
+import { createNews, DEFAULT_PRELOAD, readNews } from './reader-news.mjs';
 import { MAX_RESULTS, matchesWords, pageOf, readSearch, resultCache, snippetOf } from './search.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -211,7 +213,9 @@ function readPrefs(value) {
   return { pdfEngine, pdfEngineSince: pdfEngine === value?.pdfEngine ? since : 0, browserSites: browserSites(value?.browserSites) ?? [],
     ...(typeof value?.folder === 'string' && isAbsolute(value.folder) && { folder: value.folder }),
     // Library folders (2026-12-05): [{ id, label, path, addedAt, client? }].
-    ...(Array.isArray(value?.library) && { library: readLibraryRoots(value.library) }) };
+    ...(Array.isArray(value?.library) && { library: readLibraryRoots(value.library) }),
+    // News feeds (2026-12-07): { feeds, preload }, validated by readNews; absent until a feed or the preload is set.
+    ...(value?.news !== undefined && { news: readNews(value.news) }) };
 }
 
 // Short English reasons for the list; anything unexpected becomes a fixed phrase.
@@ -1002,6 +1006,8 @@ export function createReader(input, options = {}) {
     // Only the eventual bridge fetch takes the light lane. A tab waiting on Chrome mustn't hold up other links.
     return scheduleLink(record, { before, label, lane: job => job(), away: () => unclaimed, work: async () => {
       const { page, claimed } = await result;
+      // chromeTeaser (2026-12-07): the PC's Chrome itself got only a teaser (a page for subscribers, for this login).
+      record.chromeTeaser = !!(claimed && page?.teaser);
       if (page && !page.teaser) return page;
       // No profile took it: Chrome closed after its last check-in (within the 180 s freshness), so the bridge's
       // fetch below counts as made while Chrome was away.
@@ -1115,7 +1121,7 @@ export function createReader(input, options = {}) {
         if (record.status !== 'ready') log(`chrome retry id=${record.id} not saved (${record.error}) retry=returned`);
         return;
       }
-      if (page) delete record.chromeRetry;
+      if (page) { record.chromeTeaser = true; delete record.chromeRetry; }
       log(`chrome retry id=${record.id} unchanged (${page ? 'teaser' : claimed ? 'no page' : 'not claimed'}) retry=returned`);
       save();
     });
@@ -1207,7 +1213,7 @@ export function createReader(input, options = {}) {
   // checkPublic (assertPublicUrl: every address the name resolves to is public) before anything is added, so
   // the answer carries the refusal at once; the fetch checks it again at connect time (fetchPublic).
   // -> { ok, id, title, existing? }
-  async function linkIn(value, { title = '', publicOnly = false } = {}) {
+  async function linkIn(value, { title = '', publicOnly = false, news = null } = {}) {
     await load();
     let url;
     try { url = new URL(String(value).trim()); } catch { throw bad('not a URL'); }
@@ -1222,6 +1228,12 @@ export function createReader(input, options = {}) {
     }
     const existing = newestOf(records.filter(record => record.source === 'link' && record.url === href));
     if (existing) {
+      // A link the user shares (not News itself) that is a News article keeps it: it joins the Reader list (2026-12-07).
+      if (existing.news && !news) {
+        delete existing.news;
+        existing.addedAt = now();
+        save();
+      }
       if (!jobs.has(existing.id) && !starting.has(existing.id) && (existing.removed || existing.status === 'failed')) {
         // Added again: back at the top, fetched again (through the PC's Chrome when a profile is eligible). A paywall
         // preview (2026-12-05) keeps its text until the new fetch gives something: a full article replaces it, a new
@@ -1250,7 +1262,7 @@ export function createReader(input, options = {}) {
       return { ok: true, id: existing.id, title: existing.title, existing: true };
     }
     const named = single(String(title ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ')).slice(0, 200);
-    const record = newRecord({ source: 'link', kind: 'article', url: href, title: named || hostOf(href) || 'Link', status: 'converting' });
+    const record = newRecord({ source: 'link', kind: 'article', url: href, title: named || hostOf(href) || 'Link', status: 'converting', ...(news && { news }) });
     if (browserAllowed) scheduleIncomingLink(record); else scheduleLink(record, { away: awayNow() });
     save();
     log(`add link id=${record.id}`);
@@ -1773,7 +1785,7 @@ export function createReader(input, options = {}) {
   const SEARCH_BUDGET_MS = 5_000;
   const searches = resultCache();
   async function searchDocuments(words) {
-    const shown = records.filter(record => !record.removed)
+    const shown = records.filter(record => !record.removed && !record.news)
       .sort((a, b) => b.addedAt - a.addedAt || (a.id < b.id ? -1 : 1));
     const versions = new Map();
     for (const record of shown) versions.set(sourceKey(record), (versions.get(sourceKey(record)) ?? 0) + 1);
@@ -1791,9 +1803,81 @@ export function createReader(input, options = {}) {
     return { hits, searched, of: shown.length };
   }
 
+  // ---- News feeds (2026-12-07; bridge/reader-news.mjs) ---------------------------------------------------------
+  // The articles are link records flagged `news: <feed id>`, fetched by linkIn (the PC's Chrome for a listed site, the
+  // bridge's own fetch, the Wayback copy, the paywall rules). They stay out of the main list, search and unread count.
+  const news = createNews({
+    dir, now, log, sleep, fetch: (url, fetchOptions) => fetchFn(url, fetchOptions), checkPublic: url => checkPublic(url),
+    feedsOf: () => prefs.news ?? { feeds: [], preload: DEFAULT_PRELOAD }, newId: () => randomBytes(8).toString('hex'),
+    fail: (code, status) => new ReaderError(code, status),
+    paceMs: options.news?.paceMs, refreshEveryMs: options.news?.refreshEveryMs, staleMs: options.news?.staleMs,
+    keepMs: options.news?.keepMs, capPerDay: options.news?.capPerDay, busyMs: options.news?.busyMs,
+    saveNews: next => updateSettings(async () => {
+      const merged = { ...prefs, news: next };
+      try { await savePrefs(merged); } catch (error) {
+        log(`setting not saved (${error?.code ?? 'error'})`);
+        throw new ReaderError('setting not saved', 500);
+      }
+      prefs = merged;
+    }),
+    hooks: {
+      fetchArticle: async ({ url, title, feed }) => (await linkIn(url, { title, publicOnly: true, news: feed })).id,
+      settle: (id, ms) => settle(id, ms),
+      info: id => {
+        const record = typeof id === 'string' ? byId.get(id) : null;
+        if (!record || record.removed) return null;
+        const busy = jobs.has(id) || starting.has(id) || browser.pending(id);
+        return { status: busy || record.status === 'converting' ? 'converting' : record.status === 'failed' ? 'failed' : 'ready',
+          partial: isPartial(record), chromeTeaser: record.chromeTeaser === true, error: record.error ?? '', length: record.length };
+      },
+      // Only a News record is ever removed here; the user's own documents and folder files are never touched.
+      drop: async id => {
+        const record = typeof id === 'string' ? byId.get(id) : null;
+        if (!record || !record.news) return false;
+        record.removed = 'user';
+        const at = records.indexOf(record);
+        if (at >= 0) records.splice(at, 1);
+        byId.delete(record.id);
+        await dropFiles(record);
+        save();
+        return true;
+      },
+      // A link job is running that a person asked for (or a News article opened by hand): the preload waits.
+      busy: () => [...jobs.keys()].some(id => byId.get(id)?.source === 'link'),
+      previewDoc: async ({ title, text, feed }) => {
+        await load();
+        const record = newRecord({ source: 'text', kind: 'text', title, status: 'ready', engine: 'plain', length: text.length, news: feed });
+        await writeText(record.id, text);
+        save();
+        return record.id;
+      },
+      chromeListed: url => allowedBrowserUrl(url, prefs.browserSites),
+    },
+  });
+
   // ---- Routes --------------------------------------------------------------------------------------
 
+  const newsPage = q => {
+    const raw = q.get('page') ?? '0';
+    const page = Number(raw);
+    if (!/^\d{1,6}$/.test(raw) || !Number.isSafeInteger(page)) throw bad('bad page');
+    const size = Number(q.get('size') ?? PAGE_SIZE);
+    if (!Number.isSafeInteger(size) || size < 1 || size > 40) throw bad('bad size');
+    return { page, size };
+  };
   const routes = {
+    // News feeds (2026-12-07): GET /api/reader/news (feeds, status, presets), POST /api/reader/news/settings
+    // ({ add: { preset } | { url, name? } } | { remove } | { preload } | { onlyReadable: { id, value } }),
+    // GET /api/reader/news/list?feed=&page=&size=, POST /api/reader/news/open { feed, item }, POST /api/reader/news/preview.
+    'GET /api/reader/news': async () => { await load(); return news.overview(); },
+    'POST /api/reader/news/settings': async (_q, body) => { await load(); return news.change(body); },
+    'GET /api/reader/news/list': async q => {
+      await load();
+      const { page, size } = newsPage(q);
+      return news.list(q.get('feed'), page, size);
+    },
+    'POST /api/reader/news/open': async (_q, body) => { await load(); return news.open(body?.feed, body?.item); },
+    'POST /api/reader/news/preview': async (_q, body) => { await load(); return news.preview(body?.feed, body?.item, body?.label); },
     'GET /api/reader/search': async q => {
       await load();
       const { words, page, size } = readSearch(q, () => bad('bad request'));
@@ -1819,7 +1903,8 @@ export function createReader(input, options = {}) {
       const rawSize = q.get('size');
       const size = Number(rawSize ?? PAGE_SIZE);
       if (!Number.isSafeInteger(size) || size < 1 || size > 40) throw bad('bad size');
-      const shown = records.filter(record => !record.removed)
+      // News articles (2026-12-07) are not in the main list.
+      const shown = records.filter(record => !record.removed && !record.news)
         .sort((a, b) => b.addedAt - a.addedAt || (a.id < b.id ? -1 : 1));
       const versions = new Map();
       for (const record of shown) versions.set(sourceKey(record), (versions.get(sourceKey(record)) ?? 0) + 1);
@@ -2097,6 +2182,8 @@ export function createReader(input, options = {}) {
       engines.probeMarker?.();
       return updateSettings(async () => {
         await load();
+        // News feeds (2026-12-07): read at start when any is set (no feed, no request).
+        news.start();
         if (settings.folderInvalid && !prefs.folder) log('reader.folder must be an absolute path; folder intake is off');
         if (!folderRoot || scanTimer || closed) return;
         // Only the trusted PC default keeps the original first-run auto-create behavior.
@@ -2114,9 +2201,14 @@ export function createReader(input, options = {}) {
       while (jobs.size || scanning) await Promise.allSettled([...jobs.values(), scanning]);
       await flush();
     },
+    // News feeds (2026-12-07): how many feeds are set (capabilities.readerNews; 0 = the News row is not offered), and
+    // the service itself for tests.
+    newsFeeds: () => prefs.news?.feeds.length ?? 0,
+    news,
     folder: () => folderRoot,
     async close() {
       closed = true;
+      await news.close();
       browser.reset();
       stopFolder();
       await scanning;

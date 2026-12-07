@@ -1,0 +1,161 @@
+// News feeds in the app (2026-12-07): the headline rows (app/src/reader-news.ts) in the nine languages, and Settings > Reader >
+// News feeds (app/src/phone-news.ts) on the real app/index.html in linkedom. Synthetic feeds; the bridge is a stub api.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import ts from '../app/node_modules/typescript/lib/typescript.js';
+import { loadI18n } from './load-i18n.mjs';
+
+const { parseHTML } = createRequire(import.meta.url)('linkedom');
+const transpile = name => ts.transpileModule(readFileSync(new URL(`../app/src/${name}`, import.meta.url), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const load = (name, context = {}) => { const exports = {}; vm.runInNewContext(transpile(name), { exports, Intl, ...context }); return exports; };
+const { exports: i18n } = loadI18n();
+const text = load('text.ts', { TextEncoder });
+const ARIAL = JSON.parse(readFileSync(new URL('./fixtures/arial-21px-advances.json', import.meta.url), 'utf8')).advances;
+const isWide = c => (c >= 0x1100 && c <= 0x115f) || (c >= 0x2e80 && c <= 0xa4cf) || (c >= 0xac00 && c <= 0xd7a3) || (c >= 0xf900 && c <= 0xfaff) ||
+  (c >= 0xfe30 && c <= 0xfe4f) || (c >= 0xff00 && c <= 0xff60) || (c >= 0xffe0 && c <= 0xffe6);
+const canvasWidth = value => [...value].reduce((sum, ch) => sum + (isWide(ch.codePointAt(0)) ? 21 : ARIAL[ch.codePointAt(0).toString(16)] ?? 21), 0);
+const canvas = { createElement: () => ({ getContext: () => ({ font: '', measureText: value => ({ width: canvasWidth(value) }) }) }) };
+const list = load('session-list.ts', { __APP_VERSION__: '1.0.208', TextEncoder, document: canvas, require: name => (name === './i18n' ? i18n : text) });
+const news = load('reader-news.ts', { require: name => ({ './i18n': i18n })[name] });
+const LANGS = ['en', 'zh-Hans', 'zh-Hant', 'fr', 'de', 'it', 'ja', 'ko', 'es'];
+const inLang = (lang, fn) => { const before = i18n.getLang(); i18n.setLang(lang); try { return fn(); } finally { i18n.setLang(before); } };
+const plain = value => JSON.parse(JSON.stringify(value));
+
+test('rows: the age (minutes, hours, days) or the state on the right; a feed shows ready over items', () => {
+  inLang('en', () => {
+    const now = Date.UTC(2026, 11, 7, 12);
+    const row = (state, ago) => ({ ...news.headlineColumns({ key: 'k', title: 'Story', state, ...(ago !== undefined && { publishedAt: now - ago }) }, now) });
+    assert.deepEqual([row('ready', 30_000).right, row('ready', 59 * 60_000).right, row('ready', 2 * 3600_000).right, row('new', 47 * 3600_000).right, row('ready', 3 * 86_400_000).right],
+      ['[0m]', '[59m]', '[2h]', '[47h]', '[3d]']);
+    assert.equal(row('ready').right, '', 'no date: nothing');
+    assert.deepEqual([row('fetching', 1).right, row('failed', 1).right, row('partial', 1).right, row('subscriber', 1).right],
+      ['[Fetching]', '[Failed]', '[Preview]', '[Subscriber]']);
+    assert.equal(row('fetching').busy, true);
+    assert.deepEqual({ ...news.feedColumns({ name: 'Wire', ready: 3, items: 12 }) }, { marker: '', title: 'Wire', right: '[3/12]', preserveSuffix: false });
+    assert.equal(news.newsAge(now + 5000, now), '0m', 'a date in the future is now');
+  });
+});
+
+test('every language: the News labels fit the native right column (242 px) and the row titles', () => {
+  for (const lang of LANGS) inLang(lang, () => {
+    const now = Date.UTC(2026, 11, 7, 12);
+    for (const state of ['fetching', 'failed', 'partial', 'subscriber']) {
+      const right = news.headlineRight({ state, publishedAt: now }, now);
+      assert.ok(list.glassWidth(right) <= 242, `${lang}: '${right}' is ${list.glassWidth(right)} px`);
+    }
+    for (const ago of [5 * 60_000, 5 * 3600_000, 5 * 86_400_000]) {
+      const right = news.headlineRight({ state: 'ready', publishedAt: now - ago }, now);
+      assert.ok(right.startsWith('[') && list.glassWidth(right) <= 242, `${lang}: '${right}'`);
+    }
+    for (const key of ['newsRow', 'newsHead', 'newsFeedsHead', 'newsEmpty']) {
+      assert.ok(list.glassWidth(i18n.t(key)) <= 300, `${lang}.${key}: '${i18n.t(key)}' is ${list.glassWidth(i18n.t(key))} px`);
+    }
+    assert.ok(list.glassWidth(`[${i18n.t('newsFeedsHead')}]`) <= 260, `${lang}: row 0`);
+    // Every phone string exists, and the placeholders are kept.
+    assert.match(i18n.t('newsStatus', 'a', 'b', 'c', 'd', 'e'), /a.*b.*c.*d.*e/, lang);
+    assert.match(i18n.t('newsFailedPage', 'because'), /because/, lang);
+    assert.match(i18n.t('newsError', 'oops'), /oops/, lang);
+  });
+});
+
+const INDEX = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
+const settle = async () => { for (let i = 0; i < 8; i++) await new Promise(resolve => setImmediate(resolve)); };
+
+function phoneNews({ feeds = [], fail = null } = {}) {
+  const { document } = parseHTML(INDEX);
+  const calls = { news: 0, change: [], changed: 0 };
+  const state = { feeds: feeds.map(feed => ({ ...feed })), preload: 10 };
+  const answer = () => ({ ok: true, preload: state.preload, feeds: state.feeds.map(feed => ({ ...feed })),
+    presets: [{ id: 'bloomberg', name: 'Bloomberg front page' }, { id: 'nyt', name: 'New York Times top stories' }] });
+  const api = {
+    news: async () => { calls.news++; return answer(); },
+    changeNews: async change => {
+      calls.change.push(plain(change));
+      if (fail) throw new Error(fail);
+      if (change.add) state.feeds.push({ id: `${state.feeds.length}`.padStart(16, '0'), name: change.add.name ?? 'Added', url: change.add.url ?? 'https://example.com/preset', preset: change.add.preset,
+        onlyReadable: true, refreshedAt: 0, items: 0, ready: 0, subscriber: 0, failed: 0, fetching: 0, error: '' });
+      if (change.remove) state.feeds = state.feeds.filter(feed => feed.id !== change.remove);
+      if (change.preload !== undefined) state.preload = change.preload;
+      if (change.onlyReadable) state.feeds = state.feeds.map(feed => (feed.id === change.onlyReadable.id ? { ...feed, onlyReadable: change.onlyReadable.value } : feed));
+      return answer();
+    },
+  };
+  const module = load('phone-news.ts', { document, setTimeout: () => 0, require: name => ({ './api': { api: { reader: api } }, './i18n': i18n, './reader-news': news })[name] });
+  const phone = module.createPhoneNews({ offered: () => true, changed: () => { calls.changed++; } }, document);
+  const $ = id => document.getElementById(id);
+  const click = node => node.dispatchEvent(new document.defaultView.Event('click'));
+  const buttons = () => [...document.querySelectorAll('#news-feeds button')].filter(button => !button.hidden).map(button => button.textContent);
+  const press = label => click([...document.querySelectorAll('#news-feeds button')].find(button => button.textContent === label));
+  return { document, phone, calls, $, click, buttons, press };
+}
+const FEED = { id: 'aaaaaaaaaaaaaaaa', name: 'Wire', url: 'https://example.com/feed.xml', onlyReadable: true, refreshedAt: Date.now() - 600_000, items: 20, ready: 10, subscriber: 3, failed: 1, fetching: 0, error: '', chrome: false };
+
+test('phone Settings > Reader > News feeds: presets with one tap, the status line, the switch, remove, an address, the preload', async () => {
+  i18n.setLang('en');
+  const p = phoneNews({ feeds: [FEED] });
+  p.phone.render(true);
+  await settle();
+  assert.equal(p.$('news-feeds').hidden, false);
+  const root = p.document.querySelector('#news-list .library-root');
+  assert.equal(root.querySelector('strong').textContent, 'Wire');
+  const notes = [...root.querySelectorAll('.note')].map(note => note.textContent);
+  assert.match(notes[0], /^Read 10m · 20 items · 10 ready · 3 subscriber only · 1 failed$/);
+  assert.match(notes[1], /not on "Fetch through the PC's Chrome"/, 'a site that is not on the Chrome list is said so');
+  assert.ok(p.buttons().includes('Add Bloomberg front page') && p.buttons().includes('Add New York Times top stories') && p.buttons().includes('Add another feed'));
+  p.press('Add Bloomberg front page');
+  await settle();
+  assert.deepEqual(p.calls.change.at(-1), { add: { preset: 'bloomberg' } });
+  assert.equal(p.calls.changed, 1, 'the app reads the capabilities again');
+  assert.ok(!p.buttons().includes('Add Bloomberg front page'), 'the preset is added: its button goes');
+  assert.equal(p.$('news-status').textContent, 'Saved.');
+  // The switch.
+  const box = p.document.querySelector('#news-list input[type="checkbox"]');
+  box.checked = false;
+  box.dispatchEvent(new p.document.defaultView.Event('change'));
+  await settle();
+  assert.deepEqual(p.calls.change.at(-1), { onlyReadable: { id: FEED.id, value: false } });
+  // An address.
+  p.press('Add another feed');
+  assert.equal(p.$('news-form').hidden, false);
+  p.$('news-url').value = 'http://example.com/plain';
+  p.$('news-form').dispatchEvent(new p.document.defaultView.Event('submit', { cancelable: true }));
+  await settle();
+  assert.equal(p.calls.change.filter(change => change.add?.url).length, 0, 'http is refused on the phone');
+  assert.notEqual(p.$('news-error').textContent, '');
+  p.$('news-url').value = 'https://example.org/atom.xml';
+  p.$('news-name').value = 'Harbour Post';
+  p.$('news-form').dispatchEvent(new p.document.defaultView.Event('submit', { cancelable: true }));
+  await settle();
+  assert.deepEqual(p.calls.change.at(-1), { add: { url: 'https://example.org/atom.xml', name: 'Harbour Post' } });
+  assert.equal(p.$('news-form').hidden, true);
+  // The preload.
+  p.$('news-preload').value = '5';
+  p.$('news-preload').dispatchEvent(new p.document.defaultView.Event('change'));
+  await settle();
+  assert.deepEqual(p.calls.change.at(-1), { preload: 5 });
+  p.$('news-preload').value = '40';
+  p.$('news-preload').dispatchEvent(new p.document.defaultView.Event('change'));
+  await settle();
+  assert.deepEqual(p.calls.change.at(-1), { preload: 5 }, 'out of range: not sent');
+  // Remove.
+  p.press('Remove');
+  await settle();
+  assert.deepEqual(p.calls.change.at(-1), { remove: FEED.id });
+  // Not offered: hidden.
+  p.phone.reset();
+});
+
+test('phone News feeds: a refusal shows the bridge\'s reason', async () => {
+  i18n.setLang('en');
+  const p = phoneNews({ fail: 'feed already added' });
+  p.phone.render(true);
+  await settle();
+  p.press('Add Bloomberg front page');
+  await settle();
+  assert.equal(p.$('news-status').textContent, 'feed already added');
+});

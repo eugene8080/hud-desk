@@ -1,0 +1,277 @@
+// News feeds (2026-12-07, worker news-feed): bridge/reader-news.mjs. Invented feeds at example.com, fake link-path hooks,
+// an injected clock: no network, no Chrome, no real feed.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createNews, DAILY_CAP, DEFAULT_PRELOAD, MAX_FEEDS, PRESETS, parseFeed, readNews } from '../bridge/reader-news.mjs';
+import { tempDir } from './reader-helpers.mjs';
+
+const RSS = items => `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel>
+<title>Example Wire</title><link>https://example.com/</link>${items}</channel></rss>`;
+const item = (n, { path = 'news/articles', creator = true, date = 'Mon, 07 Dec 2026 01:00:00 GMT' } = {}) =>
+  `<item><title><![CDATA[Story ${n} &amp; more]]></title><description>Summary &lt;b&gt;${n}&lt;/b&gt; of the story.</description>` +
+  `<link>https://example.com/${path}/story-${n}</link><guid>g${n}</guid>${creator ? '<dc:creator>Alex Example</dc:creator>' : ''}<pubDate>${date}</pubDate></item>`;
+const ATOM = `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>Atom Example</title>
+<entry><title>Zed</title><link rel="alternate" href="https://example.org/z"/><summary>zzz</summary><updated>2026-12-07T01:00:00Z</updated><author><name>Sam Sample</name></author></entry>
+<entry><title>Alpha</title><link href="https://example.org/a"/><content type="html">&lt;p&gt;aaa&lt;/p&gt;</content><published>2026-12-06T01:00:00Z</published></entry>
+<entry><title>Plain http</title><link href="http://example.org/h"/></entry></feed>`;
+
+test('parseFeed: RSS 2.0 keeps the feed order, plain text, author and date; the skip rule drops videos and audio', () => {
+  const xml = RSS(item(2, { date: 'Sun, 06 Dec 2026 01:00:00 GMT' }) + item(1, { path: 'news/videos', creator: false }) + item(3, { path: 'news/audio' }) +
+    item(4, { path: 'news/newsletters' }) + '<item><title>No link</title></item><item><title>Http</title><link>http://example.com/x</link></item>');
+  const all = parseFeed(xml);
+  assert.equal(all.title, 'Example Wire');
+  assert.deepEqual(all.items.map(entry => entry.link.split('/').pop()), ['story-2', 'story-1', 'story-3', 'story-4'], 'feed order, not date order; http and link-less items dropped');
+  assert.equal(all.items[0].title, 'Story 2 & more');
+  assert.equal(all.items[0].desc, 'Summary 2 of the story.');
+  assert.equal(all.items[0].author, 'Alex Example');
+  assert.equal(all.items[0].date, Date.UTC(2026, 11, 6, 1));
+  assert.equal(all.items[1].author, '');
+  const skipped = parseFeed(xml, { skip: PRESETS.bloomberg.skip });
+  assert.deepEqual(skipped.items.map(entry => entry.link.split('/').pop()), ['story-2', 'story-4']);
+});
+
+test('parseFeed: Atom, with the alternate link, html content as text, and its order', () => {
+  const feed = parseFeed(ATOM);
+  assert.equal(feed.title, 'Atom Example');
+  assert.deepEqual(feed.items.map(entry => [entry.title, entry.link, entry.desc, entry.author]),
+    [['Zed', 'https://example.org/z', 'zzz', 'Sam Sample'], ['Alpha', 'https://example.org/a', 'aaa', '']]);
+});
+
+test('parseFeed: refuses a non-feed and a feed that declares entities', () => {
+  assert.throws(() => parseFeed('<html><body>hi</body></html>'), /not a feed/);
+  assert.throws(() => parseFeed('<?xml version="1.0"?><!DOCTYPE r [<!ENTITY a "b">]><rss><channel/></rss>'), /not accepted/);
+});
+
+test('readNews: validates feeds like the library roots (https only, at most 10, unique ids) and the preload', () => {
+  const good = { id: '0123456789abcdef', name: ' Wire ', url: 'https://example.com/feed.xml', addedAt: 5 };
+  const many = Array.from({ length: 12 }, (_, i) => ({ ...good, id: i.toString(16).padStart(16, '0'), url: `https://example.com/${i}` }));
+  assert.deepEqual(readNews(undefined), { feeds: [], preload: DEFAULT_PRELOAD });
+  const result = readNews({ feeds: [good, { ...good }, { ...good, id: 'bad' }, { ...good, id: 'fedcba9876543210', url: 'http://example.com/a' },
+    { ...good, id: '1111111111111111', url: 'https://user:pw@example.com/a' }, { ...good, id: '2222222222222222', preset: 'nope', name: '' }], preload: 7 });
+  assert.deepEqual(result.feeds.map(feed => [feed.id, feed.name, feed.onlyReadable, feed.preset]),
+    [['0123456789abcdef', 'Wire', true, undefined], ['2222222222222222', 'example.com', true, undefined]]);
+  assert.equal(result.preload, 7);
+  assert.equal(readNews({ feeds: many }).feeds.length, MAX_FEEDS);
+  for (const preload of [-1, 21, 2.5, '5', null]) assert.equal(readNews({ preload }).preload, DEFAULT_PRELOAD);
+  assert.equal(readNews({ preload: 0 }).preload, 0);
+  assert.equal(readNews({ feeds: [{ ...good, onlyReadable: false }] }).feeds[0].onlyReadable, false);
+});
+
+// A service over fake hooks. `behaviour(url)` decides what a fetched article becomes: 'ready', 'failed', 'partial' (a
+// teaser from the bridge's fetch), 'chrome-teaser'.
+function harness(t, { feed = RSS(Array.from({ length: 12 }, (_, i) => item(i + 1)).join('')), settings = {}, options = {}, behaviour = () => 'ready' } = {}) {
+  const log = [];
+  const clock = { now: Date.UTC(2026, 11, 7, 12) };
+  const records = new Map();
+  const requests = [];
+  const sleeps = [];
+  const fetches = [];
+  let feedBody = feed;
+  let userBusy = false;
+  let saved = { feeds: [{ id: 'aaaaaaaaaaaaaaaa', name: 'Wire', url: 'https://example.com/feed.xml', addedAt: 1, onlyReadable: true }], preload: 10, ...settings };
+  let counter = 0;
+  const deps = {
+    dir: tempDir(t, 'hud-news-'), now: () => clock.now, log: line => log.push(line),
+    sleep: async ms => { sleeps.push(ms); clock.now += ms; await new Promise(resolve => setTimeout(resolve, 1)); },
+    fetch: async url => { requests.push(url); return { bytes: Buffer.from(typeof feedBody === 'function' ? feedBody() : feedBody), status: 200, url }; },
+    checkPublic: async () => {},
+    feedsOf: () => saved, saveNews: async next => { saved = next; },
+    newId: () => (++counter).toString(16).padStart(16, '0'),
+    fail: (code, status) => Object.assign(new Error(code), { code, status }),
+    paceMs: 30_000, ...options,
+    hooks: {
+      fetchArticle: async ({ url, title, feed: feedId }) => {
+        fetches.push(url);
+        const id = `rec${fetches.length}`.padEnd(16, '0');
+        const outcome = behaviour(url);
+        records.set(id, { url, news: feedId, outcome, status: outcome === 'ready' ? 'ready' : 'failed',
+          partial: outcome !== 'ready' && outcome !== 'failed', chromeTeaser: outcome === 'chrome-teaser' });
+        return id;
+      },
+      settle: async () => {},
+      info: id => records.get(id) ?? null,
+      drop: async id => { const found = records.get(id); if (!found?.news) return false; records.delete(id); return true; },
+      busy: () => userBusy,
+      previewDoc: async ({ title }) => { const id = `pre${records.size}`.padEnd(16, '0'); records.set(id, { news: 'x', status: 'ready', title }); return id; },
+      chromeListed: () => true,
+    },
+  };
+  const news = createNews(deps);
+  t.after(() => news.close());
+  return { news, log, clock, records, requests, sleeps, fetches, setFeed: body => { feedBody = body; }, setBusy: value => { userBusy = value; },
+    saved: () => saved, FEED: 'aaaaaaaaaaaaaaaa' };
+}
+
+test('no feed: no request, no timer work, an empty overview', async t => {
+  const h = harness(t, { settings: { feeds: [] } });
+  h.news.start();
+  await h.news.refreshAll();
+  await h.news.idle();
+  assert.deepEqual(h.requests, []);
+  assert.deepEqual((await h.news.overview()).feeds, []);
+  assert.equal(h.news.feedCount(), 0);
+});
+
+test('preload: the first 10 items in feed order, one at a time, a 30 s pause between fetches, none after the last', async t => {
+  const h = harness(t);
+  await h.news.refresh(h.FEED);
+  await h.news.idle();
+  assert.deepEqual(h.fetches.map(url => url.split('/').pop()), Array.from({ length: 10 }, (_, i) => `story-${i + 1}`));
+  assert.equal(h.sleeps.filter(ms => ms === 30_000).length, 9, 'a pause between the ten fetches, none after the tenth');
+  const list = await h.news.list(h.FEED, 0, 40);
+  assert.equal(list.total, 12);
+  assert.deepEqual(list.items.map(entry => entry.state), [...Array(10).fill('ready'), 'new', 'new']);
+  assert.ok(h.log.some(line => /^news feed=aaaaaaaaaaaaaaaa http=200 items=12 new=12 queued=10 expired=0$/.test(line)), h.log.join('\n'));
+  // A second refresh with ten ready fetches nothing more.
+  h.clock.now += 6 * 60_000;
+  await h.news.refresh(h.FEED);
+  await h.news.idle();
+  assert.equal(h.fetches.length, 10);
+});
+
+test('preload N means N READABLE: a failure or a teaser does not count, the next items are tried; a failure is not tried twice in a refresh', async t => {
+  const bad = new Set(['story-2', 'story-3', 'story-5']);
+  const h = harness(t, { settings: { preload: 4 }, behaviour: url => (bad.has(url.split('/').pop()) ? (url.endsWith('story-3') ? 'partial' : 'failed') : 'ready') });
+  await h.news.refresh(h.FEED);
+  await h.news.idle();
+  const order = h.fetches.map(url => url.split('/').pop());
+  assert.deepEqual(order, ['story-1', 'story-2', 'story-3', 'story-4', 'story-5', 'story-6', 'story-7'], 'tried until four are ready; the failed ones once');
+  const states = (await h.news.list(h.FEED, 0, 40)).items.map(entry => entry.state);
+  assert.deepEqual(states.slice(0, 7), ['ready', 'failed', 'partial', 'ready', 'failed', 'ready', 'ready']);
+  // The next refresh tries the failed ones again (not the teaser), and stops once four are ready again.
+  h.clock.now += 6 * 60_000;
+  await h.news.refresh(h.FEED);
+  await h.news.idle();
+  assert.equal(h.fetches.length, 7, 'four are ready: nothing to fetch');
+});
+
+test('a user open goes before the queued preloads: the preload waits while a user fetch runs, and an opened item is not fetched twice', async t => {
+  const h = harness(t, { settings: { preload: 3 }, options: { busyMs: 1000 } });
+  h.setBusy(true);
+  await h.news.refresh(h.FEED);
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.deepEqual(h.fetches, [], 'the preload waits while a user fetch is running');
+  const key = (await h.news.list(h.FEED, 0, 40)).items[1].key;
+  const opened = await h.news.open(h.FEED, key);
+  assert.equal(h.fetches.length, 1, 'the opened item is fetched at once, with no pause');
+  assert.match(opened.id, /^rec1/);
+  h.setBusy(false);
+  await h.news.idle();
+  assert.deepEqual(h.fetches.map(url => url.split('/').pop()), ['story-2', 'story-1', 'story-3'],
+    'story-2 was opened by hand; the preload then fills the three READABLE ones in feed order');
+  assert.equal((await h.news.open(h.FEED, key)).id, opened.id, 'a ready item is opened, not fetched again');
+});
+
+test('the daily cap: at most 100 preload fetches per feed per UTC day, and a new UTC day starts again', async t => {
+  const many = RSS(Array.from({ length: 30 }, (_, i) => item(i + 1)).join(''));
+  const h = harness(t, { feed: many, settings: { preload: 20 }, options: { capPerDay: 3 }, behaviour: () => 'failed' });
+  await h.news.refresh(h.FEED);
+  await h.news.idle();
+  assert.equal(h.fetches.length, 3);
+  assert.ok(h.log.some(line => /daily cap reached \(3 fetches\)/.test(line)));
+  h.clock.now = Date.UTC(2026, 11, 8, 1);
+  await h.news.refresh(h.FEED);
+  await h.news.idle();
+  assert.equal(h.fetches.length, 6, 'the next UTC day');
+  assert.equal(DAILY_CAP, 100);
+});
+
+test('expiry removes only News records: an item that left the feed is removed after 48 h, the others stay', async t => {
+  const h = harness(t, { settings: { preload: 3 }, options: { keepMs: 48 * 3600_000 } });
+  await h.news.refresh(h.FEED);
+  await h.news.idle();
+  await h.news.change({ preload: 0 });
+  const own = 'ffffffffffffffff';
+  h.records.set(own, { status: 'ready', partial: false });            // a document the user added: no `news` flag
+  const first = h.news.peek().feeds[h.FEED].items[h.news.peek().feeds[h.FEED].order[0]];
+  h.records.delete(first.recordId);
+  first.recordId = own;
+  const before = [...h.records.keys()].length;
+  h.setFeed(RSS(item(20) + item(21)));
+  h.clock.now += 3600_000;
+  await h.news.refresh(h.FEED);
+  assert.equal([...h.records.keys()].length, before, 'one hour after: nothing removed (the items only left the feed)');
+  h.clock.now += 49 * 3600_000;
+  await h.news.refresh(h.FEED);
+  await h.news.idle();
+  assert.ok(h.records.has(own), 'the user\'s own document is never removed');
+  const news = [...h.records.values()].filter(record => record.news);
+  assert.ok(news.every(record => /story-(20|21)$/.test(record.url)), 'the News records of items that left the feed are gone');
+  assert.ok(h.log.some(line => /expired=\d+/.test(line) && !/expired=0/.test(line)));
+});
+
+test('only articles I can read: a Chrome teaser is hidden (switch on) or marked (switch off); a bridge-only teaser stays listed', async t => {
+  const outcome = url => (url.endsWith('story-2') ? 'chrome-teaser' : url.endsWith('story-3') ? 'partial' : 'ready');
+  const h = harness(t, { settings: { preload: 3 }, behaviour: outcome });
+  await h.news.refresh(h.FEED);
+  await h.news.idle();
+  const titles = async () => (await h.news.list(h.FEED, 0, 40)).items.slice(0, 4).map(entry => `${entry.title.slice(0, 7)}:${entry.state}`);
+  assert.deepEqual(await titles(), ['Story 1:ready', 'Story 3:partial', 'Story 4:ready', 'Story 5:ready'], 'story 2 is hidden; the bridge-only teaser (3) stays, with its state');
+  assert.deepEqual(h.fetches.map(url => url.split('/').pop()), ['story-1', 'story-2', 'story-3', 'story-4', 'story-5'], 'the preload goes on until three are readable');
+  const overview = (await h.news.overview()).feeds[0];
+  assert.deepEqual([overview.ready, overview.subscriber, overview.failed], [3, 1, 0]);
+  await h.news.change({ onlyReadable: { id: h.FEED, value: false } });
+  assert.deepEqual(await titles(), ['Story 1:ready', 'Story 2:subscriber', 'Story 3:partial', 'Story 4:ready'], 'the switch off: marked, not hidden');
+});
+
+test('a subscriber-only item is tried once more after 24 h while it is still in the feed, and no more', async t => {
+  let calls = 0;
+  const h = harness(t, { settings: { preload: 1 }, behaviour: url => (url.endsWith('story-1') ? (++calls === 1 ? 'chrome-teaser' : 'chrome-teaser') : 'ready') });
+  await h.news.refresh(h.FEED);
+  await h.news.idle();
+  assert.deepEqual(h.fetches.map(url => url.split('/').pop()), ['story-1', 'story-2']);
+  h.clock.now += 23 * 3600_000;
+  await h.news.refresh(h.FEED);
+  await h.news.idle();
+  assert.equal(h.fetches.filter(url => url.endsWith('story-1')).length, 1, 'not before 24 h');
+  h.clock.now += 2 * 3600_000;
+  await h.news.refresh(h.FEED);
+  await h.news.idle();
+  assert.equal(h.fetches.filter(url => url.endsWith('story-1')).length, 2, 'tried again after 24 h');
+  h.clock.now += 48 * 3600_000;
+  await h.news.refresh(h.FEED);
+  await h.news.idle();
+  assert.equal(h.fetches.filter(url => url.endsWith('story-1')).length, 2, 'at most once');
+});
+
+test('refresh: a failure is reported in the status line and one refresh at a time per feed; the list refreshes only when stale', async t => {
+  const h = harness(t, { settings: { preload: 0 } });
+  const [a, b] = await Promise.all([h.news.refresh(h.FEED), h.news.refresh(h.FEED)]);
+  assert.deepEqual([a, b], [true, true]);
+  assert.equal(h.requests.length, 1, 'one refresh at a time');
+  await h.news.list(h.FEED, 0, 8);
+  assert.equal(h.requests.length, 1, 'fresh: the list does not read the feed again');
+  h.clock.now += 6 * 60_000;
+  await h.news.list(h.FEED, 0, 8);
+  await h.news.idle();
+  assert.equal(h.requests.length, 2, 'older than 5 minutes: read again');
+  h.setFeed('<html>no</html>');
+  h.clock.now += 6 * 60_000;
+  assert.equal(await h.news.refresh(h.FEED), false);
+  const status = (await h.news.overview()).feeds[0];
+  assert.equal(status.error, 'not a feed');
+  assert.equal(status.items, 12, 'the last good list stays');
+});
+
+test('settings: add the preset or a URL, refuse http and duplicates, remove (its documents go), preload range', async t => {
+  const h = harness(t, { settings: { feeds: [], preload: 10 } });
+  const added = await h.news.change({ add: { preset: 'bloomberg' } });
+  assert.equal(added.feeds[0].url, PRESETS.bloomberg.url);
+  assert.equal(added.feeds[0].preset, 'bloomberg');
+  await assert.rejects(h.news.change({ add: { preset: 'bloomberg' } }), /already added/);
+  await assert.rejects(h.news.change({ add: { url: 'http://example.com/feed' } }), /https feed address only/);
+  await assert.rejects(h.news.change({ add: { preset: 'nope' } }), /unknown preset/);
+  const custom = await h.news.change({ add: { url: 'https://example.org/atom.xml', name: ' My feed ' } });
+  assert.deepEqual([custom.feeds[1].name, custom.feeds[1].preset], ['My feed', undefined]);
+  assert.equal((await h.news.change({ preload: 5 })).preload, 5);
+  await assert.rejects(h.news.change({ preload: 21 }), /preload 0 to 20/);
+  await assert.rejects(h.news.change({ preload: 1, add: { preset: 'nyt' } }), /unknown setting/);
+  await h.news.idle();
+  const id = h.saved().feeds[1].id;
+  await h.news.refresh(id);
+  await h.news.idle();
+  assert.ok([...h.records.values()].some(record => record.news === id));
+  await h.news.change({ remove: id });
+  assert.ok(![...h.records.values()].some(record => record.news === id), 'removing a feed removes its News documents');
+  await assert.rejects(h.news.change({ remove: id }), /not found/);
+});

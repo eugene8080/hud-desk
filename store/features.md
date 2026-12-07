@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-07. Current beta: **1.0.208**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
+Updated: 2026-12-07. Current beta: **1.0.209**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
 
 Open this file when you update a release in Even Hub:
 
@@ -589,6 +589,15 @@ Rule for every agent: each beta release updates this file in the release commit:
 - Find in a conversation or document marks every match on the page: a lit box with the letters cut
   out in the pixel fonts (it reads on every turn background), '▷match◁' in the native font. Shift+F3
   goes to the previous match; Esc removes the marks.
+- News feeds in the Reader (bridge/reader-news.mjs): Settings > Reader > News feeds adds the Bloomberg front page, the
+  New York Times top stories or any https RSS 2.0 / Atom address (none by default; with none the bridge makes no request).
+  The bridge reads each feed at start, every 30 minutes and when a News list opens (older than 5 minutes), keeps the feed's
+  order, and preloads the full articles (10 readable by default, one at a time with a 30 s pause, at most 100 fetches per
+  feed per UTC day) through the Reader's link path: the PC's Chrome for a listed site with the user's own login, then the
+  bridge's fetch, Wayback and the paywall rules. 'Only articles I can read' hides articles that only subscribers can read.
+  The Reader list's News row opens the headlines (age or Fetching / Failed / Preview / Subscriber on the right); a click
+  opens the article in the Reader view, a headline without one is fetched now, a failed one offers the feed's short
+  preview. The articles stay out of the main Reader list and expire 48 h after they leave the feed. Capability readerNews.
 
 ### Not yet built
 
@@ -687,5 +696,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.208: Ctrl+6 on a Bluetooth keyboard shows the phone's Settings page, like the bar's Settings button; Ctrl+6 again goes back to the module page. The glasses stay where they are. Ctrl+1 to Ctrl+5 still choose the modules. The ? keys page lists it.
+1.0.209: News in the Reader. Phone Settings > Reader > News feeds adds Bloomberg's front page, the New York Times' top stories or any RSS feed. The bridge keeps the newest articles you can read ready (10 by default), fetched one at a time through your PC's Chrome with your own login. On the glasses, the Reader list's News row shows the headlines: click one for the full article, double-click to go back. Stories your login cannot read are hidden.
 <!-- whatsnew:end -->

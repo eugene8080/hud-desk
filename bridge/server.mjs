@@ -590,7 +590,10 @@ export function createBridge({
       // readerLibrary (2026-12-05): library folders: GET/POST /api/reader/library, GET /api/reader/browse,
       // POST /api/reader/open, GET /api/reader/recent, and `length` in POST /api/reader/position (bridge/reader-library.mjs).
       ...(reader && { readerEngines: reader.engines(), readerArchive: true, readerPage: true, readerLink: true, readerDelete: true, readerFiles: true,
-        readerPdfEngines: reader.pdfOptions(), readerCloudProxy, readerExport: true, readerLibrary: true }) };
+        readerPdfEngines: reader.pdfOptions(), readerCloudProxy, readerExport: true, readerLibrary: true,
+        // readerNews (2026-12-07): News feeds: the number of feeds set (0: no News row); GET /api/reader/news and the rest
+        // of bridge/reader-news.mjs. Bridges before it omit the field.
+        readerNews: reader.newsFeeds() }) };
   };
   // Warm the Orca snapshot, the local-agents process table and AI engine list at listen (2026-12-04):
   // cheap for Orca (one listThreads); the process SWR then serves GET /api/threads without a cold

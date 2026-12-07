@@ -16,6 +16,49 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC beta 1.0.209: worker news-feed merged (Claude). Coordinator read the diff: bridge/reader-news.mjs decides which links
+to fetch and when; the fetch is the Reader's link path (linkIn with `news: <feed id>`), so Chrome, Wayback and the paywall
+rules are unchanged; record.chromeTeaser is set only when a Chrome profile claimed the job and returned a teaser, so a
+bridge-only teaser is never hidden as 'subscriber only'; the preload waits while a link the user asked for is fetched;
+drop() removes only records that carry `news`; logs carry feed ids, record ids and counts, no titles or links.
+Version: app 1.0.209; bridge/ changed, so BRIDGE_VERSION and LATEST_BRIDGE_VERSION 1.0.209. Checks on merged main: tsc
+clean; npm test 1269 tests, 1267 pass, 0 fail, 2 skipped; beta:update RC 0, channel beta = 1.0.209; app build RC 0.
+Bridge restarted (npm run bridge:restart exit 0; started in this session, health 200 after 1.5 s); /api/capabilities
+bridgeVersion 1.0.209. Live: the Chrome list has bloomberg.com, not nytimes.com, so only the Bloomberg preset was added
+(POST /api/reader/news/settings, Eugene's choice 'just Bloomberg now front page', preload 10). First refresh from the
+bridge itself: `news feed=<id> http=200 items=17 new=17 queued=10` (20 feed items less 3 video/audio). NOT done: the NYT
+preset (waits on nytimes.com in his Chrome list and the extension grant); 'Keep in Reader' and a phone Home > Reader
+headline list (worker, recorded above); his G2 check.
+
+2026-12-07 UTC worker news-feed (Claude, task task_9455c04dbf0e, branch eugene8080/news-feed): Reader News, full articles from
+a news feed. Eugene (TODOS.md 'News of his subscriptions, full text'): "1.go 2. just Bloomberg now front page. 3. 10"; later
+the New York Times' free stories ("you do need to log in to access the free articles"). Done: bridge/reader-news.mjs
+(settings.json `news` validated like `library`: https, at most 10 feeds, unique ids, preload 0-20 default 10; RSS 2.0 and
+Atom read with the public fetch, 2 MB, 5 redirects, ENTITY refused; the feed's order kept; Bloomberg skip rule for
+/news/videos/ and /news/audio/; presets bloomberg and nyt; refresh at start, every 30 min, and on a list open older than
+5 min; one refresh per feed at a time; preload = N READABLE articles, in feed order, one at a time with a 30 s pause, at
+most 100 fetches per feed per UTC day, a failure once per refresh and 3 times in all; per-feed 'Only articles I can read'
+(default on): a PC-Chrome teaser is hidden, retried once after 24 h; a bridge-only teaser stays listed). The fetch is the
+Reader's own link path (linkIn with `news: <feed id>`, so Chrome, Wayback and the paywall rules are unchanged; record.chromeTeaser
+marks a teaser that Chrome itself got). News records are kept out of the main list, unread count and search; expiry removes
+only records carrying `news`, 48 h after the item left the feed; a link the user shares takes the article into the list.
+Routes: GET /api/reader/news, POST /api/reader/news/settings, GET /api/reader/news/list, POST /api/reader/news/open and
+/preview; capabilities.readerNews (number of feeds). Glasses: Reader list 'News' row after 'Browse PC folders', a feed list
+when there are several, headline rows with age or state, the article in the normal view, double-click back to the same
+row, a fetch that fails shows its reason and a click reads the feed's description as a document marked Preview. Phone:
+Settings > Reader > News feeds (presets, address, remove, switch, preload, a status line per feed that also says when the
+site is not on the Chrome list). 32 strings in nine languages. Docs: docs/reader.md 'News feeds (2026-12-07)' and the Bridge
+API rows, README, store/features.md feature list. Tests: tests/reader-news.test.mjs (service on fake hooks and an injected
+clock: order, skip rule, N readable, pace, priority, cap, expiry, retry, settings, no feed = no request),
+tests/reader-news-bridge.test.mjs (routes; a Chrome teaser through the real browser-job routes), tests/reader-news-app.test.mjs
+(rows in nine languages, phone settings), News tests in tests/ui.test.mjs. Checks: tsc clean; npm test 1269 tests, 1266 pass,
+0 fail, 3 skipped; app build ok. No new dependency (linkedom was there), no extension change. NOT done: version bump,
+beta, bridge restart, push (coordinator); BRIDGE_VERSION and LATEST_BRIDGE_VERSION are not changed (bridge/ changed: the
+release sets both); 'Keep in Reader' (the article menu is at its row limit; sharing the link keeps it); a Home > Reader
+headline list on the phone; the bridge's own fetch of the real feeds is NOT checked (the log line `news feed=<id> http=...`
+shows it after the release); nothing run against Chrome or a G2; the feed and the Chrome-list entry for nytimes.com
+are Eugene's steps (the phone adds the presets; the site is not added to 'Fetch through the PC's Chrome' automatically).
+
 2026-12-07 UTC: Eugene checked Ctrl+6 on beta 1.0.208 ("yes all three work": Ctrl+6 shows Settings, Ctrl+6
 again shows the module page, Ctrl+6 in the reply box types nothing). Its TODOS item moved to docs/todo-history.md.
 Open from it: site/index.html and the store gallery still say Ctrl+1-5 (a site push needs his approval).

@@ -88,6 +88,11 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-07 UTC from the newest worklog entries:
+- 2026-12-07 UTC worker news-feed (Claude, merged, beta 1.0.209, bridge 1.0.209): Reader News: feeds
+  (Bloomberg front page, NYT top stories, any RSS/Atom; none by default), preload N readable articles one every 30 s
+  through the Reader's link path (PC Chrome for listed sites), 'Only articles I can read', headlines in the Reader list's
+  News row, kept out of the main list, expire 48 h after leaving the feed. Live check of the real feeds and
+  Eugene's G2 check: TODOS.md 'News of his subscriptions, full text'.
 - 2026-12-07 UTC worker ctrl6-settings (Cursor, merged, beta 1.0.208; app only, bridge 1.0.205): Ctrl+6 shows the
   phone's Settings page (the bar's Settings button); Ctrl+6 again shows the module page; the glasses stay.
   Ctrl+1..5 on Settings still keep Settings. keysAll names Ctrl+6 in nine languages. Eugene checked it on 1.0.208
@@ -254,7 +259,7 @@ Updated 2026-12-07 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
-  1.0.208. When Even Hub
+  1.0.209. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
