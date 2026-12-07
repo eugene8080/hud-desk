@@ -104,6 +104,13 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   2024) and presets with live feeds for the others (checked 2026-12-07; brief in the worklog when merged). Economist,
   FT, Washington Post and SCMP articles refuse or paywall a plain fetch: his step is each on the Chrome list, the
   extension grant and his login in that Chrome profile.
+  2026-12-07 ~16:0x UTC: his Chrome list on the bridge already had bloomberg.com, nytimes.com, edition.cnn.com,
+  bbc.com, cbc.ca, economist.com, ft.com, washingtonpost.com, scmp.com, theprovince.com. At his request ("Can you add
+  those sites to the dedicated Chrome browser extension yourself, or use the computer skill") the coordinator
+  pressed Refresh sites, then Allow site + Chrome's Allow for the 7 new ones in the extension's options in the
+  'AI — Dedicated Proxy' profile (orca computer; Chrome came to the front); all 10 read back 'Allowed'. Open: his
+  login to the Economist, FT, Washington Post and SCMP in that profile (he types passwords, not an agent). He wants
+  The Province mainly for sport: its RSS preset (mostly sport) suits that.
   2. Found on 1.0.209, fixed in beta 1.0.210 (worker news-fixes, Cursor, merged): the native
   Reader list shows a scroll bar with both 'Browse PC folders' and 'News' (8 documents a page + 2 lead rows); the
   phone's 'Only articles I can read' is a large plain checkbox, not the Settings switch; a feed whose site is not
@@ -115,6 +122,14 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   each item through the PC's Chrome (logged in) and keeps the full ones; preload = 10 readable; per-feed switch
   'Only articles I can read' (on) hides Chrome teasers. His steps: nytimes.com on 'Fetch through the PC's
   Chrome', the extension grant, and staying logged in to NYT in that Chrome profile.
+
+- [ ] **AI Chat: Ollama gone, Antigravity 'does not work' (Eugene, 2026-12-07).** Ollama: the saved local model
+  qwen4-35b-a3b-ctx32k:latest is no longer installed (Ollama has qwen4-35b-a3b-ctx128k:latest), so the bridge marked
+  the engine unavailable and the app hid it. Fixed on his bridge: POST /api/ai/settings models.local =
+  qwen4-35b-a3b-ctx128k:latest; capabilities.ai lists 'local' again. Code fix: worker ai-missing-model (Claude,
+  dispatch ctx_a9124f255e91, started 2026-12-07). Antigravity: a bridge test (new chat, one message, then deleted)
+  answered 'OK' in 73 s (slow). His Antigravity chat of 15:38 UTC got voice text (local CPU) but the app never
+  sent the message (no POST .../messages in the bridge log). Waits on Eugene: what the glasses showed.
 
 - [ ] **Node 24.15.0 crashes on Windows: update Node on both PCs (2026-12-05).** Cause of the file-level 'test
   failed' with no subtest named (tests/local-agents.test.mjs 2026-11-27, tests/chat-share.test.mjs 2026-12-05, and
