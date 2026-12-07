@@ -63,11 +63,14 @@ export function createBrowserJobs({ sites, now, log = () => {}, available = () =
     checkIn,
     // tag (2026-12-05): why the Reader asked Chrome again ('returned', 'refetch', 'shared-again'), added to the job's
     // log lines as retry=<tag>. Resolves { page, claimed } (see finish).
-    enqueue(record, { tag, links } = {}) {
+    // rule / site (2026-12-07, page-scroll-2): optional News front-page link rule for the articles= log count.
+    enqueue(record, { tag, links, rule, site } = {}) {
       const id = nonce();
       const queuedAt = now();
       const job = { id, recordId: record.id, url: record.url, queuedAt, deadline: queuedAt + deadlineMs, attempted: new Set(),
-        ...(tag && { tag }), ...(links && { links: true }) };
+        ...(tag && { tag }), ...(links && { links: true }),
+        ...(typeof rule === 'string' && rule ? { rule } : {}),
+        ...(typeof site === 'string' && site ? { site } : {}) };
       const result = new Promise(resolve => { job.resolve = resolve; });
       job.timer = setTimeout(() => finish(job, job.teaser), deadlineMs);
       job.timer.unref?.();

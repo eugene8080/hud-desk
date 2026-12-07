@@ -88,13 +88,17 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-07 UTC from the newest worklog entries:
+- 2026-12-07 UTC worker page-scroll-2 (Cursor; branch eugene8080/page-scroll-2; not released): after a scroll, front-page
+ links jobs wait 4 s quiet at the bottom (2 s if never scrolled); height growth at the bottom re-scrolls and restarts
+ that quiet; log adds `articles=M`; a page feed with 0 article links keeps its last list (`no article links`).
+ Extension 1.0.11. NOT done: his Reload of 1.0.11; live Sportsnet; coordinator release.
 - 2026-12-07 UTC worker news-markers (Claude, merged, beta 1.0.221, bridge 1.0.221): News headline gutter '/'
-  fetched unopened, '-' opened (bridge rows carry opened), moving dots while fetching (the dots ran only for module
-  lists; pickHead lists now too), 'o' not fetched; offline lists too. WSJ and FT presets default to 'ahead' (free-
-  stories papers); only Washington Post, SCMP, Economist stay 'open'. His G2 check open.
+ fetched unopened, '-' opened (bridge rows carry opened), moving dots while fetching (the dots ran only for module
+ lists; pickHead lists now too), 'o' not fetched; offline lists too. WSJ and FT presets default to 'ahead' (free-
+ stories papers); only Washington Post, SCMP, Economist stay 'open'. His G2 check open.
 - 2026-12-07 UTC worker page-scroll (Cursor; merged, beta 1.0.220, bridge 1.0.220, extension 1.0.10): front-page Chrome jobs scroll lazy lists and copy without
-  waiting for `complete` (extension 1.0.10); claim carries `links`; log `links=<n> scrolled=yes|no`. NOT done: his Reload
-  of the extension in Work Chrome; live Sportsnet check; coordinator beta/restart.
+ waiting for `complete` (extension 1.0.10); claim carries `links`; log `links=<n> scrolled=yes|no`. NOT done: his Reload
+ of the extension in Work Chrome; live Sportsnet check; coordinator beta/restart.
 - 2026-12-07 UTC worker reader-tabs (Cursor, merged, beta 1.0.219, bridge 1.0.219): Reader list row 1 is
  `[Saved {n}]  News {n}  PC` (tabs that exist only; click cycles; Left/Right on the row; counts on Saved/News; row 0
  without `{n}` when tabs show; `reader-tab` kept on the phone). Small bridge `unread` on news overview; old bridges OK.

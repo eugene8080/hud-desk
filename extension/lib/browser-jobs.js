@@ -48,17 +48,21 @@ const PLACEHOLDER_MAX_MS = 5000;
 // Why COPY_RESERVE_MS is 3 seconds: the copy, the upload and the bridge's reading of the page share the capture
 // budget's abort signal; a page of a few MB takes a second or two for the three on this PC.
 const COPY_RESERVE_MS = 3000;
-// A News front-page / Chrome-feed job (2026-12-07, extension 1.0.10): the home page often never reaches
-// readyState 'complete' (ads, players) and its article list loads only when scrolled into view. Once the
-// document is interactive, scroll down in steps and copy when the count of same-site https links has not
-// grown for LINKS_QUIET_MS, or COPY_RESERVE_MS before the capture budget ends. Article jobs keep the
-// paywall / placeholder / article-text rules above. An XML feed (links job for a refused RSS) skips the
-// scroll and copies as soon as the document is complete (send-core.js).
+// A News front-page / Chrome-feed job (2026-12-07, extension 1.0.10 / 1.0.11): the home page often never
+// reaches readyState 'complete' (ads, players) and its article list loads only when scrolled into view.
+// Once interactive, scroll down in steps. Copy when the same-site https link count has been quiet for
+// LINKS_QUIET_MS (2 s), or COPY_RESERVE_MS before the capture budget ends. After any scroll step, once
+// at the bottom, wait LINKS_BOTTOM_QUIET_MS (4 s) instead: a lazy list can still be fetching after the
+// last scroll (Sportsnet Canucks overview, live 2026-12-07: links=391 then items=0). When the page
+// height grows at the bottom, scroll to the new bottom and restart that quiet window. A short page that
+// never scrolled stays on the 2 s quiet. An XML feed (links job for a refused RSS) skips the scroll and
+// copies as soon as the document is complete (send-core.js).
 const LINKS_QUIET_MS = 2000;
+const LINKS_BOTTOM_QUIET_MS = 4000;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // Injected into the fetch tab for a links job. One scroll step + the current same-site link count.
-// Returns { loading }, { xml, complete }, or { links, scrolled }.
+// Returns { loading }, { xml, complete }, or { links, scrolled, atBottom, height }.
 export function linksProbe(sites) {
   if (document.readyState === 'loading') return { loading: true };
   if (/xml/i.test(String(document.contentType || ''))) {
@@ -80,8 +84,12 @@ export function linksProbe(sites) {
   var atBottom = y + view + 40 >= max;
   if (!atBottom) {
     window.scrollBy(0, Math.max(view, 400));
+  } else {
+    // Stick to the bottom so a late height growth (lazy list) is scrolled into view on the next probe.
+    if (typeof window.scrollTo === 'function') window.scrollTo(0, Math.max(0, max - view));
+    else if (root) root.scrollTop = Math.max(0, max - view);
   }
-  return { links: count, scrolled: !atBottom };
+  return { links: count, scrolled: !atBottom, atBottom: atBottom, height: max };
 }
 
 // These session rules apply only to the fetch tab.
@@ -117,10 +125,10 @@ async function capture(chrome, url, sites, signal, delay, { now, budgetMs, links
   const dnr = chrome.declarativeNetRequest;
   // One hold for both waits (paywall + loading placeholder): shared copyBy so they run in parallel on one clock.
   // Paywall: since / partChars / quietSince. Placeholder: placeholderSince / placeholderQuietSince.
-  // Links: linkCount / quietSince / firstLinks / scrolledGrew (front page only).
+  // Links: linkCount / quietSince / firstLinks / scrolledGrew / everScrolled / bottomHeight (front page only).
   const hold = { now, copyBy: now() + budgetMs - COPY_RESERVE_MS, since: null, partChars: null, quietSince: null,
     placeholderSince: null, placeholderQuietSince: null, complete: false, links,
-    linkCount: null, firstLinks: null, scrolledGrew: false };
+    linkCount: null, firstLinks: null, scrolledGrew: false, everScrolled: false, bottomHeight: null };
   let opened;
   let tabId;
   let ruleIds;
@@ -247,20 +255,41 @@ function placeholderStep(access, hold) {
 }
 
 // Front-page settle: null = keep waiting, {} = copy now (XML complete, or links quiet / budget).
-function linksStep(probe, hold) {
+// Exported for tests (extension 1.0.11): bottom quiet and height-growth re-scroll.
+export function linksStep(probe, hold) {
   if (!probe || typeof probe !== 'object') return {};
   if (probe.loading === true) return null;
   // RSS/Atom through Chrome: no lazy list; copy as soon as the XML document is complete.
   if (probe.xml) return probe.complete ? {} : null;
   const at = hold.now();
   const count = Number.isFinite(probe.links) ? probe.links : 0;
+  const height = Number.isFinite(probe.height) ? probe.height : 0;
+  const atBottom = probe.atBottom === true;
+  if (probe.scrolled === true) hold.everScrolled = true;
   hold.firstLinks ??= count;
   if (hold.linkCount === null || count > hold.linkCount) {
     if (hold.linkCount !== null && count > hold.firstLinks) hold.scrolledGrew = true;
     hold.linkCount = count;
     hold.quietSince = at;
   }
-  if (hold.quietSince !== null && at - hold.quietSince >= LINKS_QUIET_MS) return {};
+  if (atBottom) {
+    if (hold.bottomHeight === null) {
+      // First time at the bottom after scrolling: start the bottom quiet from now (do not inherit a mid-scroll quiet).
+      hold.bottomHeight = height;
+      hold.quietSince = at;
+    } else if (height > hold.bottomHeight) {
+      // Lazy content appended below: the next linksProbe sticks to the new bottom; wait again.
+      hold.bottomHeight = height;
+      hold.quietSince = at;
+      hold.everScrolled = true;
+      if (count > hold.firstLinks) hold.scrolledGrew = true;
+    }
+  } else {
+    hold.bottomHeight = null;
+  }
+  // After a scroll (or a height growth at the bottom), require the longer quiet so a late list can land.
+  const quietMs = atBottom && hold.everScrolled ? LINKS_BOTTOM_QUIET_MS : LINKS_QUIET_MS;
+  if (hold.quietSince !== null && at - hold.quietSince >= quietMs) return {};
   if (at >= hold.copyBy) return {};
   return null;
 }

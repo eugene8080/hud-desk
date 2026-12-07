@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC worker page-scroll-2 (Cursor; branch eugene8080/page-scroll-2; NOT merged, no beta, no restart, no push):
+wait for the lazy list at the bottom of a front page; log what was copied. Cause (coordinator live, extension 1.0.10
+reloaded in Work Chrome): Sportsnet Canucks overview `links=391 scrolled=yes` then `items=0 via=chrome` — the copy ended
+after 2 s quiet at the bottom while the news list was still fetching. Done: (1) extension 1.0.11 `linksStep`: after any
+scroll, once at the bottom require 4 s quiet; when page height grows at the bottom, stick to the new bottom and restart
+that quiet; a short page that never scrolled stays on the 2 s quiet; budget/copy reserve unchanged. (2) bridge links-job
+log adds `articles=M` (parsePage count with the feed's rule/site from fetchPage). (3) a page feed whose HTML yields 0
+article links keeps its last list and logs `no article links`. Old/new bridge and extension combinations stay compatible.
+Tests: invented pages / fake chrome (list 3 s after bottom; static short page in 2 s; articles= in the log; keep-last-list).
+Checks: tsc clean; app build RC 0; npm test 1358 tests, 1355 pass, 0 fail, 3 skipped. Docs: docs/reader.md. NOT done:
+Eugene reloads extension 1.0.11 in Work Chrome; live Sportsnet check; coordinator release (no app/beta bump here).
+
 2026-12-07 UTC beta 1.0.221: worker news-markers merged (Claude, 8a1dbc9, and the follow-up 23d883f after Eugene asked 'what happened
 to the Wall Street journal?': both WSJ feeds showed nothing ready because they were 'When I open it'; the coordinator set
 FT, WSJ World and WSJ front page to 'ahead' on his bridge, and the follow-up changed the WSJ and FT preset defaults).
