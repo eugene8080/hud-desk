@@ -188,6 +188,10 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   beta 1.0.222): the page now shows 'AI chat failed: <reason>' and keeps New chat; a per-row fallback. Its cause
   (Object.hasOwn missing in an older WebView) does NOT hold for his phone: glasses-strip.ts calls Object.hasOwn for
   his saved scene and the strip draws. Real cause unknown: waits on the reason his glasses show on the next try.
+  Ollama, 2026-12-07 ~04:00 his time: Settings showed 'Needs setup' for Ollama because the Ollama app was not running
+  (no process, port 11434 closed; it ran at ~15:00 UTC). The coordinator started 'ollama app.exe' again; local is available
+  with 6 models. Why it stopped is not known. Idea, not started: Settings could say 'Ollama is not running on the PC'
+  instead of 'Needs setup'.
 
 - [ ] **Glasses cursor lands on a list's heading (Eugene, 2026-12-07, beta 1.0.212: "the top row shows news feeds
   and you can move the cursor to it but you can't click on it").** Cause: main.ts cursor step skips headings, then
