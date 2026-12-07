@@ -143,6 +143,11 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   Guardian, 2026-12-07 after his Allow in the Work profile: the next feed read was `http=200 items=100 via=fetch` (the
   earlier 403 did not repeat), first article ready through the Work profile's Chrome in 2.7 s. Extension 1.0.9 Reload
   not confirmed (not needed for this feed now).
+  He confirmed 'extension updated' (1.0.9). Added on his request: The Province (RSS, 10 rows, mostly sport), CNN front
+  page and WSJ front page: both read via=chrome through the Work profile (CNN 9.7 s, WSJ 15.6 s, 40 rows each). Faults:
+  CNN titles from photo-credit links and '2 hrs ago' / '• Analysis' prefixes (18 of 40 under 4 words); WSJ generic rule
+  took a market ticker and section links. Fix sent to news-allowance as an addendum (queued, Orca could not notify);
+  WSJ rule: last path segment ends '-<8 hex>' (518 of 569 saved WSJ feed links).
   2. Found on 1.0.209, fixed in beta 1.0.210 (worker news-fixes, Cursor, merged): the native
   Reader list shows a scroll bar with both 'Browse PC folders' and 'News' (8 documents a page + 2 lead rows); the
   phone's 'Only articles I can read' is a large plain checkbox, not the Settings switch; a feed whose site is not
