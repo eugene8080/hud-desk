@@ -1250,6 +1250,53 @@ on the glasses.
 - **Remove** (before Delete; kept for an older app) hides the document and deletes the library's
   copy of its text; it never touches a file in the folder.
 
+## Reading without the PC (2026-12-07)
+
+Eugene: "for my reading module in particular I want to be able to access these to read say while I'm on a plane or a subway where
+I have no internet access and no connection to my desktop ... basically they need to be saved to the phone". The phone keeps a copy of
+Reader documents and News articles. The glasses read it over Bluetooth, so nothing needs the PC or the internet once the copy is there.
+
+**What is saved** (constants in `app/src/offline-store.ts`; Settings > Reader > Offline reading shows the state)
+
+| What | Rule |
+|---|---|
+| A document you open | saved when it opens; kept 30 days after its last open (`OFFLINE_KEEP_OPENED_DAYS`) |
+| News articles ready in a feed set to *Ready in advance* | saved by the sync each run; an article that left its feed and was never opened stays 7 days (`OFFLINE_KEEP_NEWS_DAYS`) |
+| *Keep on phone* (long-press menu of a document and of the Reader list, and a button on the phone's document list) | never evicted automatically; *Remove from phone* deletes the copy |
+| Space | limit 100 MB (`OFFLINE_DEFAULT_LIMIT_MB`; 25 MB to 1 GB in Settings), also 90 % of the quota the platform reports. The oldest unpinned document goes first; a document that cannot fit even then is not saved; a pinned one is saved over the limit and Settings says so |
+
+Stored per document: id, title, kind, source label (a feed's name or a link's host), the text, the structure (contents, PDF pages), the
+reading position and the bookmarks. No images.
+
+**Storage** (`app/src/offline-store.ts`, one small interface so the backend can change). IndexedDB of the Even app's WebView first: it is
+asked to persist (`navigator.storage.persist()`), its quota is read with `navigator.storage.estimate()`, and it is used only after a
+write / read / delete check passes. If IndexedDB is missing or fails that check, the SDK's `bridge.setLocalStorage(key, value)`
+is used with chunked values. The SDK documents no size limit, so the chunk size is found by a test on the phone (`probeChunkChars`:
+256 K, 64 K, 16 K, 4 K characters, written and read back, non-ASCII on purpose); the answer is kept under `offline.chunk`, the default
+until then is 8 K characters, and Settings shows the size in use. A header is written last, so a write that fails half way leaves the old
+value readable. Not known until a phone has run it: whether the plugin opens in the Even app with no internet, whether the WebView's
+IndexedDB survives an Even app restart and its quota, and the SDK's real limit (the worklog has the test).
+
+**Sync** (`app/src/offline-sync.ts`): runs in the background 4 s after the bridge answers and every 15 minutes while connected, one run at a
+time, three documents at once, never on the glasses' path. It sends the places and bookmarks made offline first (the newest timestamp
+wins: a library document carries `openedAt`, and a place the bridge saved later is kept; other documents have no time, so the phone's
+place is sent), then saves the ready articles of *Ready in advance* feeds (feeds set to *When I open it* fetch nothing; an article you open
+from one is saved when it opens), then checks the documents you opened in the last 30 days and the pinned ones against the bridge (a better
+text, a place read elsewhere, the bookmarks). It only reads from the bridge. A run that cannot reach the bridge ends quietly.
+No bridge change: it uses the existing list, item, doc, news, bookmarks and position routes, so old bridges work.
+
+**Offline behaviour.** When the app starts and the bridge cannot be reached (airplane mode is detected at once, otherwise the call fails),
+and Reader was the module in use, the glasses show the Reader list from the phone, not the offline page: the rows say `[PDF|On phone]`, a
+*News* row appears when feeds are saved (the saved feeds and their saved articles only), and there is no *Browse PC folders* row.
+A document opens in the normal view (pages, contents, go to, bookmarks, find on the stored text). The status row says *Read from the phone*.
+Places and bookmarks are queued on the phone and sent by the next sync. Ask AI, Fetch again, Send to a chat and Delete stay in the menus and
+say *This needs your PC*. Refresh in the long-press menu tries the bridge, and so does a probe every 30 s while the list is on screen. Every
+other module keeps today's offline page.
+
+**Privacy.** Documents saved on the phone are in the Even app's storage on this phone (IndexedDB of its WebView, or the SDK's local storage) and
+are sent nowhere. *Clear phone copy* (Settings) removes them; it keeps the queue of places and bookmarks the bridge has not received yet.
+Demo mode saves nothing.
+
 ## Privacy
 
 What leaves the PC, and when:
@@ -1273,6 +1320,7 @@ What leaves the PC, and when:
 | Picture Read (OpenRouter / Claude / Codex / Gemini) | that provider, through the cloud proxy: the picture | only when **Settings → Local or cloud AI → Picture reading** is a cloud choice |
 | Cantonese Messaging voice notes | nowhere: FunASR on the PC | always (local only in this release) |
 | Library folders (2026-12-05) | nowhere from HUD Desk: folders are listed and files read on the PC; an online-only file is downloaded by its own sync client (OneDrive, Dropbox, Google Drive) from your account when it is opened | when you open such a file |
+| Reading without the PC (2026-12-07) | nowhere: documents and News articles saved on the phone stay in the Even app's storage on the phone | always; *Clear phone copy* removes them |
 
 
 Bridge logs carry document ids, kinds, engines, times, HTTP status codes and short reasons; never a

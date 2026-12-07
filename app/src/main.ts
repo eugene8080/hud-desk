@@ -21,7 +21,7 @@ import {
   type EvenAppBridge,
   type EvenHubEvent,
 } from '@evenrealities/even_hub_sdk';
-import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type AiDetail, type AiEngineId, type AiEvent, type AiItem, type AiSummary, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type ReaderShareSource, type LibraryPage, type LibraryRecent, type LibraryRoot, type LibrarySort, type NewsFeed, type NewsHeadline, type NewsList, type SearchPage, type Thread, type Usage, type Workspace } from './api';
+import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type ReaderDocument, type AiDetail, type AiEngineId, type AiEvent, type AiItem, type AiSummary, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type ReaderShareSource, type LibraryPage, type LibraryRecent, type LibraryRoot, type LibrarySort, type NewsFeed, type NewsHeadline, type NewsList, type SearchPage, type Thread, type Usage, type Workspace } from './api';
 import { parseCode, parseOrigin, resolveBase, type Pairing } from './pairing';
 import { aiColumns, aiContinue, aiEffortName, aiEfforts, aiEngineName, aiEngineRows, aiError, aiModelId, aiModelName, aiModels, aiStatusModel, aiTitle, aiTranscript, aiTurnFailure } from './ai-chat';
 import type { AiEngineChoice, PictureEngine, ProcessingModel } from './api';
@@ -62,8 +62,10 @@ import { applyDraftEdit, draftEdit } from './draft-keys';
 import { SETUP_ADDRESS } from './reader-send';
 import { BROWSE_LAST_KEY, BROWSE_SORT_KEY, childPath, entryColumns, folderTitle, nextSort as nextBrowseSort, parentPath, parseLastFolders, parseSort, recentColumns, rootColumns, shortenLeft, sortRowLabel } from './reader-browse';
 import { filterCommands, readCommands, slashAgents, slashFill, slashOffered, slashQuery, slashRow, type SlashAgent, type SlashCommand } from './slash';
-import { Reader, DocReader, readerColumns, readerTitle, parseReaderInput, pageForPosition, positionOfPage, linkActionLabel, byteRows, uploadProblem, choiceLabel, isCloudEngine, isConvertEngine, pdfEngineLabel, pdfProgressText, pdfSettingLabel, pdfSettingMenuLabel, pdfSettingNote, convertingText, deleteFileNote, processingModelText, type LinkAction } from './reader-module';
+import { Reader, DocReader, readerColumns, readerKindLabel, readerTitle, type OfflineLink, parseReaderInput, pageForPosition, positionOfPage, linkActionLabel, byteRows, uploadProblem, choiceLabel, isCloudEngine, isConvertEngine, pdfEngineLabel, pdfProgressText, pdfSettingLabel, pdfSettingMenuLabel, pdfSettingNote, convertingText, deleteFileNote, processingModelText, type LinkAction } from './reader-module';
 import { feedColumns, headlineColumns, newsListHead } from './reader-news';
+import { OfflineStore, findInText, infoToItem, isUnreachable, selectBackend, type OfflineDocInfo } from './offline-store';
+import { syncOffline } from './offline-sync';
 import { currentSection, goToOffset, ReaderNavigation, sourcePage } from './reader-navigate';
 
 // 画面 576x288。上に見出し(テキスト)、下に本文(リスト or テキスト)の2段構成で統一する。
@@ -1118,8 +1120,9 @@ function readerMenu(screen: TextScreen) {
     ...(modules.includes('reader') && screen.reader?.links?.().length
       ? [{ id: OPEN_LINK_MENU_ID, label: tr('readerOpenLink'), run: (up?: Up) => openLinkFrom(screen, up) }] : []),
     ...(screen.reader instanceof DocReader ? documentMenu(screen, screen.reader) : []),
-    ...(modules.includes('ai') && aiSource(screen)
-      ? [{ id: 1120, label: tr('aiAsk'), run: (up?: Up) => askAi(screen, up) }] : []),
+    ...(modules.includes('ai') && aiSource(screen) && !bridgeAway
+      ? [{ id: 1120, label: tr('aiAsk'), run: (up?: Up) => askAi(screen, up) }]
+      : bridgeAway && aiSource(screen) ? [{ id: 1120, label: tr('aiAsk'), run: (up?: Up) => needsPcNotice(screen, tr('aiAsk'), up) }] : []),
     ...(screen.reader?.coding && isAiHandle(screen.reader.coding.handle)
       ? [...aiEngineMenu(screen), ...aiCalendarMenu(screen), { id: 1121, label: tr('readerDelete'), run: (up?: Up) => deleteOpenAi(screen, up) }] : []),
   ];
@@ -2516,6 +2519,316 @@ const READER_POLL_MS = 20_000;
 let readerShownItems: ReaderItem[] = [];
 let readerRetryTimer: ReturnType<typeof setTimeout> | undefined;
 
+// ---- Reading without the PC (2026-12-07, worker reader-offline; app/src/offline-store.ts, offline-sync.ts;
+// docs/reader.md 'Reading without the PC') ----
+// Eugene: "I want to be able to access these to read say while I'm on a plane or a subway where I have no internet access and
+// no connection to my desktop ... they need to be saved to the phone". The phone keeps the documents the user opens, the
+// News articles ready in advance and the documents pinned with 'Keep on phone' (IndexedDB, else the SDK's storage). When the
+// bridge cannot be reached the Reader module (only it) opens on that copy: its list ('On phone'), News with the saved
+// feeds, the document view with pages, contents and find; places and bookmarks are queued and sent when the bridge is back.
+const OFFLINE_SYNC_FIRST_MS = 4000;
+const OFFLINE_SYNC_MS = 15 * 60_000;
+const OFFLINE_RETRY_MS = 30_000;
+const KEEP_MENU_ID = 1130;
+const KEEP_LIST_MENU_ID = 1131;
+let offlineStore: OfflineStore | null = null;
+let offlineOpening: Promise<OfflineStore | null> | null = null;
+// Why IndexedDB was not used (or the storage failed), for Settings.
+let offlineWhy = '';
+// The bridge is known to be unreachable: the Reader reads from the phone and makes no call to it.
+let bridgeAway = false;
+let offlineSyncing = false;
+let offlineSyncTimer: ReturnType<typeof setTimeout> | undefined;
+let offlineRetryTimer: ReturnType<typeof setTimeout> | undefined;
+// The feed and headline of a News article opened from the glasses, so its saved copy belongs to that feed.
+const newsOrigin = new Map<string, { feed: { id: string; name: string }; headline: { key: string; title: string; publishedAt?: number } }>();
+
+// Opens the store once (never in Demo mode: demo data is not kept). null: no storage works.
+function openOffline(): Promise<OfflineStore | null> {
+  if (demoConnection) return Promise.resolve(null);
+  return offlineOpening ??= (async () => {
+    try {
+      const { backend, why } = await selectBackend({
+        indexedDB: typeof indexedDB !== 'undefined' ? indexedDB : null,
+        sdk: { get: key => bridge.getLocalStorage(key), set: (key, value) => bridge.setLocalStorage(key, value) },
+      });
+      offlineWhy = why;
+      if (!backend) { offlineOpening = null; return null; }
+      offlineStore = await OfflineStore.open(backend, { manager: typeof navigator !== 'undefined' ? navigator.storage : undefined });
+      return offlineStore;
+    } catch (e) {
+      offlineWhy = (e as Error).message;
+      offlineOpening = null;
+      return null;
+    }
+  })();
+}
+const offlineUsable = () => !demoConnection && offlineStore !== null;
+async function offlineHasContent() {
+  const store = await openOffline();
+  return !!store && (store.list().length > 0 || store.feeds().some(feed => feed.headlines.length > 0));
+}
+async function offlineHasNews() {
+  const store = await openOffline();
+  return !!store && store.feeds().some(feed => feed.headlines.length > 0);
+}
+
+// What DocReader uses (reader-module.ts OfflineLink).
+const offlineLink: OfflineLink = {
+  offline: () => bridgeAway,
+  unreachable: isUnreachable,
+  read: async id => {
+    const store = await openOffline();
+    const doc = await store?.getDoc(id);
+    if (!store || !doc) return null;
+    void store.touch(id).catch(() => {});
+    return { id: doc.id, title: doc.title, text: doc.text, engine: doc.engine, position: doc.position, kind: doc.kind,
+      ...(doc.url && { url: doc.url }), ...(doc.structure && { structure: doc.structure }) };
+  },
+  // Every document opened from the bridge is kept for 30 days after its last open.
+  keep: (item, doc) => { if (!demoConnection) void keepOnPhone(item, doc, false).catch(e => diag((e as Error).message)); },
+  position: async (id, position, length, synced) => {
+    const store = await openOffline();
+    return store ? store.recordPosition(id, position, length, synced).catch(() => false) : false;
+  },
+};
+
+async function keepOnPhone(item: ReaderItem, doc: ReaderDocument, pin: boolean) {
+  const store = await openOffline();
+  if (!store) return 'off' as const;
+  const origin = newsOrigin.get(item.id);
+  const result = await store.saveDoc({ item, doc, used: true, ...(pin && { pinned: true }),
+    ...(origin && { sourceLabel: origin.feed.name, newsFeed: origin.feed.id }) });
+  if (result === 'saved' && origin) await store.attachNews(origin.feed, origin.headline, item.id);
+  phone?.refreshOffline?.();
+  return result;
+}
+
+// 'Keep on phone' (keep true: save and never evict) or 'Remove from phone' (the copy goes). A document not yet on the
+// phone is read from the bridge first, so it needs the PC.
+async function setKept(item: ReaderItem, keep: boolean): Promise<'kept' | 'removed' | 'nospace' | 'needs-pc' | 'off'> {
+  const store = await openOffline();
+  if (!store) return 'off';
+  if (!keep) { await store.remove(item.id); phone?.refreshOffline?.(); return 'removed'; }
+  if (store.has(item.id)) { await store.setPinned(item.id, true); phone?.refreshOffline?.(); return 'kept'; }
+  if (bridgeAway) return 'needs-pc';
+  const result = await keepOnPhone(item, await api.reader.doc(item.id), true);
+  return result === 'saved' ? 'kept' : result === 'too-large' ? 'nospace' : 'off';
+}
+const keptNote = (result: Awaited<ReturnType<typeof setKept>>) =>
+  result === 'kept' ? tr('offlineKept') : result === 'removed' ? tr('offlineUnkept') : result === 'nospace' ? tr('offlineNoSpace')
+    : result === 'needs-pc' ? tr('offlineNeedsPc') : tr('offlineNotOnPhone');
+async function keepDocumentFromMenu(screen: TextScreen, doc: DocReader, keep: boolean, up?: Up) {
+  let note: string;
+  try { note = keptNote(await setKept(doc.item, keep)); } catch (e) { note = tr('error', (e as Error).message); }
+  return navigationNotice(screen, tr(keep ? 'offlineKeep' : 'offlineUnkeep'), note, up);
+}
+async function keepListItem(item: ReaderItem | undefined) {
+  if (!item) return;
+  const result = await setKept(item, true).catch(() => 'off' as const);
+  // The toast is short ('Kept on the phone'); a refusal needs a page.
+  if (result === 'kept') listToast(keptNote(result));
+  else await needsPcPage(tr('offlineKeep'), () => readerHome(), keptNote(result));
+}
+
+// A page that says the PC is needed; a click or a double-click goes back.
+function needsPcPage(title: string, back: () => unknown, text = tr('offlineNeedsPc')) {
+  const goBack = () => { void Promise.resolve(back()).catch(e => diag((e as Error).message)); };
+  return show({ kind: 'text', title, text, onBack: goBack, onClick: goBack });
+}
+const needsPcNotice = (screen: TextScreen, title: string, up?: Up) => navigationNotice(screen, title, tr('offlineNeedsPc'), up);
+
+// Bookmarks: the bridge's, or the phone's while the bridge is away (the changes are queued and sent later).
+async function readBookmarks(id: string) {
+  const store = bridgeAway ? await openOffline() : null;
+  if (store) return { items: await store.bookmarks(id) };
+  try {
+    const result = await api.reader.bookmarks(id);
+    void openOffline().then(s => s?.has(id) ? s.setBookmarks(id, result.items) : undefined).catch(() => {});
+    return result;
+  } catch (e) {
+    if (!isUnreachable(e)) throw e;
+    bridgeAway = true;
+    return { items: (await (await openOffline())?.bookmarks(id)) ?? [] };
+  }
+}
+async function changeBookmarks(id: string, change: Parameters<typeof api.reader.changeBookmark>[1]) {
+  const local = async () => { const store = await openOffline(); if (!store) throw new Error(tr('offlineNotOnPhone')); await store.changeBookmark(id, change); };
+  if (bridgeAway) return local();
+  try {
+    const result = await api.reader.changeBookmark(id, change);
+    void openOffline().then(s => s?.has(id) ? s.setBookmarks(id, result.items) : undefined).catch(() => {});
+  } catch (e) {
+    if (!isUnreachable(e)) throw e;
+    bridgeAway = true;
+    await local();
+  }
+}
+
+// The Reader list on the phone's copy: newest added first, '[PDF|On phone]' on the right, a News row when feeds are saved.
+// No Browse row (it needs the PC). Refresh tries the bridge again, and so does a probe every 30 s while the list is on screen.
+const offlineColumns = (info: OfflineDocInfo): SessionColumns =>
+  ({ marker: info.opened ? '-' : '/', title: readerTitle(info), right: `[${readerKindLabel(info.kind)}|${tr('offlineOnPhone')}]`, preserveSuffix: false });
+
+// The bridge answers again: pointed at the saved pairing and healthy.
+async function bridgeBack(): Promise<boolean> {
+  try {
+    const code = await pairingStore.get('code');
+    const pairing = parseCode(code);
+    if (!pairing || isDemoCode(code)) return false;
+    await pointBridge(pairing, await pairingStore.get('bridge-origin'));
+    await api.health();
+    return true;
+  } catch { return false; }
+}
+
+async function readerOfflineHome(page = positions.reader.page, selected = positions.reader.cursor, mounted?: SessionMenuScreen): Promise<void> {
+  clearTimeout(readerRetryTimer);
+  clearTimeout(offlineRetryTimer);
+  selectThread(null);
+  const owner = current;
+  const revision = moduleRevision;
+  const fontRevision = listFontRevision;
+  const active = () => (mounted ? current === mounted : current === owner) && revision === moduleRevision && fontRevision === listFontRevision;
+  const store = await openOffline();
+  if (!active()) return;
+  const infos = store?.list() ?? [];
+  const hasNews = !!store?.feeds().some(feed => feed.headlines.length > 0);
+  const lead = hasNews ? 1 : 0;
+  const size = readerPageSize();
+  const pageCount = Math.max(1, Math.ceil(infos.length / size));
+  page = Math.max(0, Math.min(page, pageCount - 1));
+  const items = infos.slice(page * size, (page + 1) * size).map(infoToItem);
+  readerShownItems = items;
+  const rows = items.length ? items.map(item => offlineColumns(store!.info(item.id)!))
+    : [{ marker: '', title: tr('offlineEmpty'), right: '' } as SessionColumns];
+  const columns: SessionColumns[] = [...(hasNews ? [{ marker: '', title: tr('newsRow'), right: '' } as SessionColumns] : []), ...rows];
+  const stride = bridgeStride(size, readerFirstRow + lead);
+  const refresh = { id: 1001, label: tr('refresh'), run: () => { void bridgeBack().then(back => back ? connect() : readerOfflineHome()); } };
+  const shown = await showModuleList('reader', page, selected, { columns, stride, count: rangeLabel(page * size, items.length, infos.length),
+    unread: infos.filter(info => !info.opened).length, firstItem: lead, itemCount: items.length,
+    items: columns.map(compactRow), headings: items.length ? undefined : [1 + lead],
+    onPreviousPage: page > 0 ? () => readerOfflineHome(page - 1, -1) : undefined,
+    onNextPage: (page + 1) * size < infos.length ? () => readerOfflineHome(page + 1, readerFirstRow + lead) : undefined,
+    // Delete, and Ask AI, Fetch again and Send to a chat inside a document, need the PC.
+    menuActions: [refresh, { id: DELETE_LIST_MENU_ID, label: tr('readerDelete'), run: (up?: Up) => needsPcPage(tr('readerDelete'), up ?? (() => readerOfflineHome())) },
+      ...(items.length ? [{ id: KEEP_LIST_MENU_ID, label: tr('offlineUnkeep'), run: async () => {
+        const item = items[(positions.reader.cursor ?? 0) - 1 - lead];
+        if (item) { await setKept(item, false); await readerOfflineHome(page, undefined); listToast(tr('offlineUnkept')); }
+      } }] : [])],
+    onHold: () => { void needsPcPage(tr('readerDelete'), () => readerOfflineHome()); },
+    onDelete: () => needsPcPage(tr('readerDelete'), () => readerOfflineHome()),
+    onPick: i => {
+      if (i < lead) { void openNewsOffline(() => readerOfflineHome()); return; }
+      const item = items[i - lead];
+      if (item) void openDocument(item);
+    },
+  }, mounted);
+  const probe = () => {
+    offlineRetryTimer = setTimeout(() => {
+      if (!bridgeAway || activeModule !== 'reader' || current !== shown) return;
+      void bridgeBack().then(back => { if (back) return connect(); probe(); });
+    }, OFFLINE_RETRY_MS);
+  };
+  probe();
+}
+
+// News on the phone's copy: the saved feeds, then a feed's saved articles (newest first). Nothing is fetched.
+type OfflineNewsView = { back: () => unknown; feedPage: number; feedCursor: number; page: number; cursor: number; feed?: string };
+async function openNewsOffline(back: () => unknown) {
+  const store = await openOffline();
+  const feeds = store?.feeds().filter(feed => feed.headlines.length) ?? [];
+  if (!feeds.length) return newsNotice(tr('offlineNewsEmpty'), back);
+  const state: OfflineNewsView = { back, feedPage: 0, feedCursor: 1, page: 0, cursor: 1, ...(feeds.length === 1 && { feed: feeds[0].id }) };
+  return state.feed ? showOfflineNewsList(state) : showOfflineNewsFeeds(state);
+}
+const leaveOfflineNews = (state: OfflineNewsView) => { void Promise.resolve(state.back()).catch(e => diag((e as Error).message)); };
+
+async function showOfflineNewsFeeds(state: OfflineNewsView) {
+  const feeds = (offlineStore?.feeds() ?? []).filter(feed => feed.headlines.length);
+  if (!feeds.length) return newsNotice(tr('offlineNewsEmpty'), state.back);
+  const size = newsPageSize();
+  const pages = Math.max(1, Math.ceil(feeds.length / size));
+  state.feedPage = Math.max(0, Math.min(state.feedPage, pages - 1));
+  const first = state.feedPage * size;
+  const shown = feeds.slice(first, first + size);
+  const head = moduleButton(tr('newsFeedsHead'));
+  // Offline (merge with news-allowance, 2026-12-07): the phone copy has no access type; the right column shows how many
+  // headlines are saved on the phone.
+  const columns: SessionColumns[] = shown.map(feed => ({ marker: '', title: feed.name, right: `[${feed.headlines.length}]`, preserveSuffix: false }));
+  const items = [head, ...columns.map(compactRow)];
+  const cursor = Math.max(1, Math.min(state.feedCursor, items.length - 1));
+  state.feedCursor = cursor;
+  state.feed = undefined;
+  const stay = async () => {};
+  await show({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: [0], selected: cursor, paintedSelection: cursor,
+    count: rangeLabel(first, shown.length, feeds.length), onBack: () => leaveOfflineNews(state),
+    onPreviousPage: state.feedPage > 0 ? () => { state.feedPage--; state.feedCursor = size; return showOfflineNewsFeeds(state); } : stay,
+    onNextPage: first + size < feeds.length ? () => { state.feedPage++; state.feedCursor = 1; return showOfflineNewsFeeds(state); } : undefined,
+    onPick: i => {
+      const feed = shown[i - 1];
+      if (!feed) return;
+      state.feedCursor = i;
+      state.feed = feed.id;
+      state.page = 0;
+      state.cursor = 1;
+      void showOfflineNewsList(state);
+    } });
+}
+
+async function showOfflineNewsList(state: OfflineNewsView): Promise<void> {
+  const store = offlineStore;
+  const feed = store?.feeds().find(entry => entry.id === state.feed);
+  if (!store || !feed) return showOfflineNewsFeeds(state);
+  const headlines = feed.headlines.filter(h => store.has(h.id)).sort((a, b) => (b.publishedAt ?? 0) - (a.publishedAt ?? 0));
+  if (!headlines.length) return showOfflineNewsFeeds(state);
+  const size = newsPageSize();
+  const pages = Math.max(1, Math.ceil(headlines.length / size));
+  state.page = Math.max(0, Math.min(state.page, pages - 1));
+  const first = state.page * size;
+  const shown = headlines.slice(first, first + size);
+  const now = Date.now();
+  const head = moduleButton(feed.name);
+  const columns: SessionColumns[] = shown.map(h => headlineColumns({ key: h.key, title: h.title, state: 'ready', publishedAt: h.publishedAt, id: h.id }, now));
+  const items = [head, ...columns.map(compactRow)];
+  const cursor = state.cursor < 0 ? items.length - 1 : Math.max(1, Math.min(state.cursor, items.length - 1));
+  state.cursor = cursor;
+  const stay = async () => {};
+  const backToList = () => { void showOfflineNewsList(state); };
+  await show({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: [0], selected: cursor, paintedSelection: cursor,
+    count: rangeLabel(first, shown.length, headlines.length),
+    onPreviousPage: state.page > 0 ? () => { state.page--; state.cursor = -1; return showOfflineNewsList(state); } : stay,
+    onNextPage: first + size < headlines.length ? () => { state.page++; state.cursor = 1; return showOfflineNewsList(state); } : undefined,
+    onBack: () => { if ((offlineStore?.feeds() ?? []).filter(f => f.headlines.length).length > 1) void showOfflineNewsFeeds(state); else leaveOfflineNews(state); },
+    onPick: i => {
+      const h = shown[i - 1];
+      const info = h && store.info(h.id);
+      if (!info) return;
+      state.cursor = i;
+      void openDocument(infoToItem(info), backToList);
+    } });
+}
+
+// The sync (offline-sync.ts): one run at a time, a few documents at a time, in the background while the bridge answers.
+async function runOfflineSync(): Promise<void> {
+  if (offlineSyncing || demoConnection || bridgeAway || !modules.includes('reader') || !api.reader) return;
+  const store = await openOffline();
+  if (!store) return;
+  offlineSyncing = true;
+  phone?.refreshOffline?.();
+  const revision = connectionRevision;
+  try {
+    const result = await syncOffline(store, api.reader, { news: readerNewsApi, cancelled: () => revision !== connectionRevision });
+    if (result.error) diag(result.error);
+  } catch (e) { diag((e as Error).message); }
+  finally { offlineSyncing = false; phone?.refreshOffline?.(); }
+}
+function scheduleOfflineSync(delay = OFFLINE_SYNC_MS) {
+  clearTimeout(offlineSyncTimer);
+  offlineSyncTimer = setTimeout(() => { void runOfflineSync().finally(() => { if (!bridgeAway && !demoConnection) scheduleOfflineSync(); }); }, delay);
+}
+
+
 // ---- AI Chat ----
 function applyAiEngines(available: AiEngineId[] | undefined) {
   const hadSupport = aiSupported;
@@ -2976,6 +3289,8 @@ async function deleteOpenAi(screen: TextScreen, up?: Up) {
 }
 
 async function readerHome(page = positions.reader.page, selected = positions.reader.cursor, mounted?: SessionMenuScreen, snapshot?: Awaited<ReturnType<Reader['list']>>) {
+  // The bridge is known to be away (2026-12-07): the documents on the phone, with no call.
+  if (bridgeAway) return readerOfflineHome(page, selected, mounted);
   clearTimeout(readerRetryTimer);
   selectThread(null);
   const owner = current;
@@ -3022,6 +3337,8 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
       // screen for the document under the cursor. The firmware menu is registered with the page, so its
       // row cannot name the row the cursor moves to: the Yes/No screen names the document.
       menuActions: [refresh, { id: DELETE_LIST_MENU_ID, label: tr('readerDelete'), run: (up?: Up) => askDeleteAt(items, up) },
+        // 'Keep on phone' (2026-12-07): the document under the cursor is saved on the phone and never evicted automatically.
+        ...(offlineUsable() ? [{ id: KEEP_LIST_MENU_ID, label: tr('offlineKeep'), run: () => keepListItem(items[(positions.reader.cursor ?? 0) - 1 - lead]) }] : []),
         // 'PDFs: Local' (2026-11-30): the 'PDF conversion' setting, when the bridge has it; opens its picker.
         ...(readerDocs.pdfOptions && readerDocs.pdfSetting
           ? [{ id: PDF_SETTING_MENU_ID, label: pdfSettingMenuLabel(readerDocs.pdfSetting), run: (up?: Up) => showPdfSetting(up) }] : [])],
@@ -3041,7 +3358,9 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
     readerRetryTimer = setTimeout(() => {
       if (current === shown && activeModule === 'reader' && fontRevision === listFontRevision && !shown.paging && !modulePending) void readerHome(page, undefined, shown);
     }, items.some(item => item.status === 'converting') ? READER_RETRY_MS : READER_POLL_MS);
-  } catch {
+  } catch (error) {
+    // The bridge cannot be reached and the phone has documents: the Reader goes on from the phone's copy.
+    if (!mounted && active() && isUnreachable(error) && await offlineHasContent()) { bridgeAway = true; return readerOfflineHome(page, selected); }
     if (!mounted && active()) await showModuleList('reader', page, 0, {
       columns: [{ marker: '', title: tr('readerUnavailable'), right: '' }],
       items: [tr('readerUnavailable')], headings: [1], menuActions: [refresh],
@@ -3067,7 +3386,7 @@ async function openDocument(item: ReaderItem, returnTo?: () => void, remember = 
   }
   const owner = current;
   const revision = moduleRevision;
-  const doc = openDoc = new DocReader(item);
+  const doc = openDoc = new DocReader(item, offlineLink);
   // Delete from inside the document (Eugene, 2026-11-30: 'tap and hold ... from the article itself'):
   // a hold opens the Yes/No screen; No goes back to this page. A hold is free in a Reader document (in
   // Coding and Chat it starts voice input; the long-press menu is the firmware's other gesture).
@@ -3193,7 +3512,7 @@ async function documentBookmarks(screen: TextScreen, doc: DocReader, up?: Up) {
   const title = tr('readerBookmarks');
   const owner = current;
   try {
-    const result = await api.reader.bookmarks(doc.item.id);
+    const result = await readBookmarks(doc.item.id);
     if (current !== owner) return;
     const items = result.items;
     const label = (entry: typeof items[number]) => entry.label || tr('readerBookmarkEnd');
@@ -3201,7 +3520,7 @@ async function documentBookmarks(screen: TextScreen, doc: DocReader, up?: Up) {
     const edit = async (change: Parameters<typeof api.reader.changeBookmark>[1]) => {
       const origin = current;
       try {
-        await api.reader.changeBookmark(doc.item.id, change);
+        await changeBookmarks(doc.item.id, change);
         if (current === origin) await picker();
       } catch { if (current === origin) await navigationNotice(screen, title, tr('readerNotDone'), picker); }
     };
@@ -3222,7 +3541,9 @@ async function documentFind(screen: TextScreen, doc: DocReader, query: string, u
   if (!queryWords(query).length) return navigationNotice(screen, title, tr('readerFindInput'), up);
   try {
     const matches: DocReader['matches'] = [];
-    for (let page = 0; page < 3; page++) {
+    // Offline (2026-12-07): the phrase is searched in the stored text; the bridge's find needs the PC.
+    if (bridgeAway) matches.push(...findInText(screen.text, query, doc.structure, 120));
+    else for (let page = 0; page < 3; page++) {
       const result = await api.reader.find(doc.item.id, query, page);
       if (current !== owner) return;
       matches.push(...result.items);
@@ -3283,8 +3604,24 @@ const DELETE_LIST_MENU_ID = 1117;
 // A link document (2026-11-30): Fetch again, and for a failed one Save to Wayback… (it asks first).
 const LINK_MENU_ID: Record<LinkAction, number> = { refetch: 1115, archive: 1116 };
 function documentMenu(screen: TextScreen, doc: DocReader) {
+  // 'Keep on phone' / 'Remove from phone' (2026-12-07): the label follows the document's state on the phone.
+  const kept = offlineStore?.info(doc.item.id)?.pinned === true;
+  const keepRows = offlineUsable() ? [{ id: KEEP_MENU_ID, label: tr(kept ? 'offlineUnkeep' : 'offlineKeep'),
+    run: (up?: Up) => keepDocumentFromMenu(screen, doc, !kept, up) }] : [];
+  // The bridge is away (2026-12-07): what needs the PC stays in the menu and says so when picked.
+  if (bridgeAway) {
+    const pc = (label: string) => (up?: Up) => needsPcNotice(screen, label, up);
+    return [
+      ...documentNavigationMenu(screen, doc),
+      ...keepRows,
+      { id: LINK_MENU_ID.refetch, label: linkActionLabel('refetch'), run: pc(linkActionLabel('refetch')) },
+      { id: SEND_CHAT_MENU_ID, label: tr('shareToChatMenu'), run: pc(tr('shareToChatMenu')) },
+      { id: DELETE_MENU_ID, label: tr('readerDelete'), run: pc(tr('readerDelete')) },
+    ];
+  }
   return [
     ...documentNavigationMenu(screen, doc),
+    ...keepRows,
     ...readerDocs.linkActions(doc.item).map(action => ({ id: LINK_MENU_ID[action], label: linkActionLabel(action),
       run: (up?: Up) => runLinkAction(doc.item, action, screen, up) })),
     ...(readerDocs.choices(doc.item).length
@@ -3664,6 +4001,7 @@ async function linkDocument(item: ReaderItem, action: LinkAction, fromPhone = fa
 // (and stays at either end); click picks; double-click is No. No goes `back`.
 async function askDelete(item: ReaderItem, back: () => unknown = () => readerHome()) {
   if (phone?.swipeDeleteHides('reader', item.id)) return;
+  if (bridgeAway) return needsPcPage(tr('readerDelete'), back);
   const lead = [tr('readerDeleteQuestion'), ...byteRows(readerTitle(item), 48, 2),
     // A PC folder file: to the Recycle Bin with the last version made from it, else it stays (2026-11-30).
     ...(deleteFileNote(item) ? byteRows(deleteFileNote(item), 48, 2) : []), ''];
@@ -3848,7 +4186,11 @@ function newsNotice(text: string, back: () => unknown) {
 async function openNews(back: () => unknown) {
   let feeds: NewsFeed[];
   try { feeds = (await api.reader.news()).feeds; }
-  catch (e) { return newsNotice(tr('error', (e as Error).message), back); }
+  catch (e) {
+    // No bridge: the feeds and articles saved on the phone (2026-12-07).
+    if (isUnreachable(e) && await offlineHasNews()) { bridgeAway = true; return openNewsOffline(back); }
+    return newsNotice(tr('error', (e as Error).message), back);
+  }
   if (!feeds.length) return newsNotice(tr('newsUnavailable'), back);
   const state: NewsView = { back, multi: feeds.length > 1, feeds, feedPage: 0, feedCursor: 1, page: 0, cursor: 1 };
   newsBrowsing = state;
@@ -3960,7 +4302,7 @@ async function openNewsItem(state: NewsView, headline: NewsHeadline) {
   }
   state.opening = true;
   let id: string;
-  try { id = (await api.reader.newsOpen(feed.id, headline.key)).id; }
+  try { id = (await api.reader.newsOpen(feed.id, headline.key)).id; newsOrigin.set(id, { feed: { ...feed }, headline: { key: headline.key, title: headline.title, publishedAt: headline.publishedAt } }); }
   catch (e) {
     if (newsBrowsing === state && current === owner) await newsNotice(tr('error', (e as Error).message), () => showNewsList(state));
     return;
@@ -7111,6 +7453,15 @@ async function setDemoMode(on: boolean) {
   }
 }
 
+// The address of the bridge for a pairing, and the API pointed at it.
+async function pointBridge(pairing: Pairing, typedOrigin: string) {
+  const base = await resolveBase(pairing, typedOrigin);
+  if (!base) throw new Error(tr('noRelay'));
+  setConnection('routeId' in pairing
+    ? { base, relay: pairing }
+    : { base, token: pairing.token, resolve: () => resolveBase(pairing, typedOrigin) });
+}
+
 async function connect() {
   phone?.commitSwipeDelete();
   connectionRevision++;
@@ -7179,11 +7530,9 @@ async function connect() {
   }
   phone?.connection({ state: 'connecting' });
   try {
-    const base = await resolveBase(pairing, typedOrigin);
-    if (!base) throw new Error(tr('noRelay'));
-    setConnection('routeId' in pairing
-      ? { base, relay: pairing }
-      : { base, token: pairing.token, resolve: () => resolveBase(pairing, typedOrigin) });
+    // Airplane mode (2026-12-07): no network at all, so no waiting for the bridge to answer.
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('offline');
+    await pointBridge(pairing, typedOrigin);
     // Capabilities starts with health (2026-12-04): no wait for threads first. Threads stay on the
     // critical path only when the saved start module is Coding (or unset → Coding); other modules draw
     // without the Orca list, and openSavedOrHome fetches later if it falls back to Coding.
@@ -7215,6 +7564,15 @@ async function connect() {
   } catch (e) {
     diag(tr('diagNg', (e as Error).message, tr('viaCode'), currentBase()));
     phone?.connection({ state: 'offline', error: (e as Error).message });
+    // Reading without the PC (2026-12-07): when the Reader was the module in use, it opens on the phone's copy; every other
+    // module keeps this page.
+    if (isUnreachable(e) && !demoConnection && await prefs.get('module') === 'reader') {
+      bridgeAway = true;
+      activeModule = 'reader';
+      modules = offeredModules(['reader']);
+      phone?.render();
+      return readerOfflineHome();
+    }
     return show({
       kind: 'text',
       title: tr('offlineTitle'),
@@ -7231,6 +7589,10 @@ async function openSavedOrHome(connection: Connection, known?: Thread[], knownCa
   voiceAvailable = capabilities?.voice === true;
   modules = offeredModules(capabilities?.modules);
   applyCapabilities(capabilities);
+  // Reading without the PC (2026-12-07): the bridge answered, so the phone copy syncs in the background soon.
+  bridgeAway = false;
+  clearTimeout(offlineRetryTimer);
+  if (!demoConnection && modules.includes('reader')) scheduleOfflineSync(OFFLINE_SYNC_FIRST_MS);
   // HUD Desk Personal (2026-12-04; app/src/widget-key.ts): the Dashboard Widget's key and the phone's zone, into
   // the SDK storage the Widget manifest binds. Only when this bridge has the Widget on (never in Demo mode).
   if (!demoConnection && capabilities?.widget === true) {
@@ -7537,6 +7899,17 @@ async function main() {
     },
     readerList: page => readerDocs.list(page),
     readerChoices: item => readerDocs.choices(item),
+    // Reading without the PC (2026-12-07; app/src/phone-offline.ts): Settings > Reader > Offline reading, and the Keep button.
+    copyAvailable: () => !demoConnection,
+    copyStatus: () => offlineStore?.status() ?? null,
+    copyWhy: () => offlineWhy,
+    copySyncing: () => offlineSyncing,
+    copyOpen: () => { void openOffline().then(() => phone?.refreshOffline?.()); },
+    copySyncNow: () => runOfflineSync(),
+    copyClear: async () => { await (await openOffline())?.clear(); phone?.refreshOffline?.(); },
+    copySetLimitMb: async mb => { await (await openOffline())?.setLimitMb(mb); phone?.refreshOffline?.(); },
+    copyKept: id => offlineStore?.info(id)?.pinned === true,
+    copyKeep: (item, on) => setKept(item, on),
     // The 'PDF conversion' setting (2026-11-30): null when the bridge has none.
     pdfSetting: () => readerDocs.pdfOptions ? { value: readerDocs.pdfSetting, options: readerDocs.pdfOptions, choices: readerDocs.pdfChoices(),
       proxy: readerDocs.cloudProxy } : null,

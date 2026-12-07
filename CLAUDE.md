@@ -88,6 +88,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-07 UTC from the newest worklog entries:
+- 2026-12-07 UTC worker reader-offline (Claude, branch eugene8080/reader-offline, not merged or released): the phone keeps opened documents, ready News articles and pinned ones (IndexedDB, else chunked SDK storage, 100 MB); with the bridge away the Reader opens on that copy ('On phone'); places and bookmarks queue and sync. App only, no bridge change. Tab-row addenda NOT built. Needs Eugene's airplane-mode test (worklog).
 - 2026-12-07 UTC worker news-allowance (Cursor, merged with its follow-up, beta 1.0.215, bridge 1.0.215): feed access type
  (subscription / metered / free-stories / free) with preset defaults; metered used/total per site per UTC month (schema.org
  free skipped; site meter banner preferred); glasses labels and phone select/allowance/used line; front-page title cleanup

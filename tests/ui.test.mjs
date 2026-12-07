@@ -135,6 +135,14 @@ const readerBrowseExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/reader-browse.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
   { exports: readerBrowseExports, Intl, require: name => ({ './i18n': i18nExports, './reader-module': readerModule({}) })[name] });
 // News feeds (2026-12-07): the headline rows, the real module.
+// Reading without the PC (2026-12-07): the phone copy's store and sync, the real modules (no IndexedDB in the harness, so the store
+// works on the stub SDK storage; a test that needs a fake IndexedDB loads the modules itself, tests/reader-offline.test.mjs).
+const offlineStoreExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/offline-store.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
+  { exports: offlineStoreExports, TextEncoder, URL, Intl });
+const offlineSyncExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/offline-sync.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
+  { exports: offlineSyncExports, setTimeout, require: () => offlineStoreExports });
 const readerNewsExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/reader-news.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
   { exports: readerNewsExports, require: name => ({ './i18n': i18nExports, './session-list': listExports })[name] });
@@ -201,7 +209,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
       trace('capabilities:end');
       return { voice, ...(options.capabilities ?? {}) };
     },
-    health: async () => { trace('health'); return { ok: true }; },
+    health: async () => { trace('health'); if (options.healthError) throw options.healthError; return { ok: true }; },
     mail: options.mail,
     chat: options.chat,
     reader: options.reader,
@@ -270,6 +278,8 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './reader-send': sendExports,
     './reader-browse': readerBrowseExports,
     './reader-news': readerNewsExports,
+    './offline-store': offlineStoreExports,
+    './offline-sync': offlineSyncExports,
     './slash': slashExports,
     './phone-header': phoneHeaderExports,
     './theme': themeExports,
@@ -10097,4 +10107,64 @@ test('News: the list of feeds pages like the headline list (10 and 30 feeds, nat
     await h.scroll('up');
     if (native) assert.equal(container(h, 'menu-count').content.trim(), `1-${size} of ${count}`, 'a swipe up goes back to page one');
   }
+});
+
+// ---- Reading without the PC (2026-12-07; app/src/offline-store.ts, main.ts readerOfflineHome) ----
+// The phone copy is seeded with the real store on a map (the SDK storage), the bridge refuses every call (a TypeError, as fetch
+// does in airplane mode), and the Reader was the module in use: its list is the phone's, no call reaches the bridge.
+async function seededPhoneCopy(fn) {
+  const map = new Map();
+  const sdk = { get: async key => map.get(key) ?? '', set: async (key, value) => { map.set(key, value); return true; } };
+  const store = await offlineStoreExports.OfflineStore.open(offlineStoreExports.createSdkBackend(sdk, 4096), { now: Date.now });
+  await fn(store);
+  return Object.fromEntries(map);
+}
+const awayReader = calls => new Proxy({}, { get: (_, name) => async () => { calls.push(String(name)); throw new TypeError('Failed to fetch'); } });
+const savedItem = (id, title, over = {}) => ({ id, title, kind: 'article', source: 'link', engine: 'readability', addedAt: Date.now(), status: 'ready', opened: false, position: 0, length: 40, ...over });
+
+test('offline: the Reader opens on the phone\'s copy (no offline page), marks it, reads a saved document, and queues the place; Delete says it needs the PC', async () => {
+  const body = 'First paragraph of the saved book.\n\nSecond paragraph, still on the phone.';
+  const seed = await seededPhoneCopy(async store => {
+    await store.saveDoc({ item: savedItem('b1', 'Offline book', { kind: 'pdf', engine: 'text', length: body.length }), doc: { text: body, position: 0 } });
+    await store.saveDoc({ item: savedItem('a1', 'Saved article', { addedAt: Date.now() - 1000 }), doc: { text: 'Short article text.', position: 0 }, sourceLabel: 'Wire', newsFeed: 'f1', inFeed: true });
+    await store.setFeeds([{ id: 'f1', name: 'Wire', refreshedAt: 1, headlines: [{ key: 'k1', title: 'Saved headline', id: 'a1', publishedAt: Date.now() - 3600_000 }] }], new Set(['a1']));
+  });
+  const calls = [];
+  const h = await moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'), storage: { code: 'eho1.fixture.code', module: 'reader', ...seed },
+    capabilities: { modules: ['coding', 'reader'] }, reader: awayReader(calls) });
+  assert.ok(!/Cannot reach your PC/.test(JSON.stringify(h.pages.at(-1))), 'not the offline page');
+  assert.deepEqual(readerRows(h), ['News', 'Offline book', 'Saved article']);
+  assert.deepEqual(rightColumn(h), ['', '[PDF|On phone]', '[Web|On phone]']);
+  assert.ok(h.phoneCalls.some(call => call[0] === 'connection' && call[1] === 'offline'));
+  // A document opens from the phone.
+  await h.pickRow(2);
+  assert.ok(readerOpen(h), 'the saved book is open');
+  assert.ok(JSON.stringify(h.pages.at(-1)).includes('First paragraph of the saved book.'));
+  assert.deepEqual(calls.filter(name => name === 'doc'), [], 'no call to read the document');
+  await h.debounce();
+  const queue = JSON.parse([...h.storage].find(([key]) => key === 'offline.h.queue') ? await (async () => {
+    const head = JSON.parse(h.storage.get('offline.h.queue'));
+    let out = '';
+    for (let i = 0; i < head.n; i++) out += h.storage.get(`offline.c.queue.${head.gen}.${i}`);
+    return out;
+  })() : '{}');
+  assert.equal(queue.positions?.b1?.position, 0, 'the place is queued for the bridge');
+  // Back to the list; Delete from the long-press menu says it needs the PC.
+  await h.back();
+  assert.deepEqual(readerRows(h), ['News', 'Offline book', 'Saved article']);
+  // News: the saved feed (one feed: its saved articles), no call to the news routes.
+  await h.pickRow(1);
+  assert.deepEqual(readerRows(h), ['Saved headline']);
+  assert.ok(!calls.includes('news') && !calls.includes('newsList'));
+  await h.pickRow(1);
+  assert.ok(readerOpen(h), 'the saved article is open');
+});
+
+test('offline: nothing saved shows an empty list; Demo mode and other modules keep today\'s offline page', async () => {
+  const empty = await moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'), storage: { code: 'eho1.fixture.code', module: 'reader' },
+    capabilities: { modules: ['coding', 'reader'] }, reader: awayReader([]) });
+  assert.deepEqual(readerRows(empty), ['Nothing on the phone yet']);
+  const coding = await moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'), storage: { code: 'eho1.fixture.code', module: 'coding' },
+    capabilities: { modules: ['coding', 'reader'] }, reader: awayReader([]) });
+  assert.match(JSON.stringify(coding.pages.at(-1)), /Cannot reach your PC/);
 });

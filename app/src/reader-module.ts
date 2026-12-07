@@ -436,6 +436,20 @@ export const convertingText = (engine?: ReaderConvertEngine | null, processing?:
 // The 'when' of a debounced save: a page turn waits this long for the next one.
 export const POSITION_SAVE_MS = 1500;
 
+// The phone copy as a DocReader sees it (2026-12-07, docs/reader.md 'Reading without the PC'; main.ts offlineLink).
+// offline(): the bridge is known to be unreachable, so a document is read from the phone with no call. read(): the stored
+// document, or null. keep(): a document just read from the bridge is saved on the phone. position(): a place read; synced
+// false = the bridge did not take it, so the phone queues it and sends it when the bridge is back; true = the stored place
+// only moves. Returns false when the phone could not record it.
+export type OfflineLink = {
+  offline(): boolean;
+  read(id: string): Promise<ReaderDocument | null>;
+  keep(item: ReaderItem, doc: ReaderDocument): void;
+  position(id: string, position: number, length: number | undefined, synced: boolean): Promise<boolean>;
+  // Whether a failed call means 'the bridge is not there' (offline-store.ts isUnreachable).
+  unreachable(error: unknown): boolean;
+};
+
 // A document in the shared reader. load() gives its text, or a short note while it converts or when
 // it failed (no position is saved for a note). turned() is called after every page turn and saves
 // the new place after POSITION_SAVE_MS; flush() saves at once (leaving the document).
@@ -450,6 +464,8 @@ export class DocReader implements ReaderSource {
   matchIndex = -1;
   position: number;
   saveFailed = false;
+  // The text on screen came from the phone's copy, not from the bridge (2026-12-07).
+  fromPhone = false;
   // The length of the text on screen (2026-12-05): sent with each saved place, so a bridge that replaced the text
   // meanwhile (a library PDF's text layer, then Marker) moves the place in proportion.
   textLength: number | undefined;
@@ -461,7 +477,7 @@ export class DocReader implements ReaderSource {
   private saved: number;
   private saving: Promise<void> = Promise.resolve();
 
-  constructor(readonly item: ReaderItem) {
+  constructor(readonly item: ReaderItem, private readonly link?: OfflineLink) {
     this.title = readerTitle(item);
     this.position = Math.max(0, Number.isFinite(item.position) ? item.position : 0);
     this.saved = item.opened ? this.position : -1; // never opened: the first save marks it opened
@@ -469,6 +485,12 @@ export class DocReader implements ReaderSource {
 
   async load(): Promise<ReaderContent> {
     let doc: ReaderDocument;
+    this.fromPhone = false;
+    if (this.link?.offline()) {
+      const local = await this.link.read(this.item.id);
+      if (!local) { this.real = false; return { text: t('offlineNotOnPhone') }; }
+      return this.take(local, true);
+    }
     try {
       doc = await api.reader.doc(this.item.id);
     } catch (e) {
@@ -476,13 +498,24 @@ export class DocReader implements ReaderSource {
       this.real = false;
       if (/converting/i.test(message)) return { text: convertingText(this.item.convertingWith, this.item.processing) };
       if (/not found|unknown/i.test(message)) return { text: t('readerDocMissing') };
+      // The bridge is not there: the copy on the phone, when there is one.
+      if (this.link?.unreachable(e)) {
+        const local = await this.link.read(this.item.id);
+        if (local) return this.take(local, true);
+      }
       throw e;
     }
+    if (doc.text?.trim()) this.link?.keep(this.item, doc);
+    return this.take(doc, false);
+  }
+
+  private take(doc: ReaderDocument, fromPhone: boolean): ReaderContent {
     if (!doc.text?.trim()) {
       this.real = false;
       return { text: this.item.status === 'failed' && this.item.error ? t('readerDocFailed', this.item.error) : t('readerDocEmpty') };
     }
     this.real = true;
+    this.fromPhone = fromPhone;
     this.textLength = doc.text.length;
     this.structure = doc.structure;
     if (Number.isFinite(doc.position) && doc.position >= 0) this.position = doc.position;
@@ -496,6 +529,7 @@ export class DocReader implements ReaderSource {
   // A library PDF whose better engine still runs (2026-12-05, item.upgrading): 'Converting with Marker (local)…'; its text
   // replaces this one when the document is opened next.
   statusText = () => this.saveFailed ? t('readerPlaceNotSaved')
+    : this.real && this.fromPhone ? t('offlineStatusOnPhone')
     : this.real && this.item.status === 'failed' && this.item.partial ? t('readerPartial')
       : this.real && this.item.upgrading ? (this.item.processing ? pdfProgressLabel(this.item.upgrading, this.item.processing)!
         : pdfProgressText(this.item.upgrading))
@@ -523,6 +557,16 @@ export class DocReader implements ReaderSource {
     this.pending = null;
     if (position === null || position === this.saved) return this.saving;
     this.saving = this.saving.then(async () => {
+      const link = this.link;
+      // The bridge is known to be away, or this copy came from the phone: the place goes to the phone's queue.
+      const queue = async () => {
+        if (!link || !(await link.position(this.item.id, position, this.textLength, false))) { this.saveFailed = true; return; }
+        this.saved = position;
+        this.item.position = position;
+        this.item.opened = true;
+        this.saveFailed = false;
+      };
+      if (link?.offline()) return queue();
       try {
         const result = await api.reader.position(this.item.id, position, this.textLength);
         if (!result.ok) throw new Error('not saved');
@@ -530,7 +574,11 @@ export class DocReader implements ReaderSource {
         this.item.position = position;
         this.item.opened = true;
         this.saveFailed = false;
-      } catch { this.saveFailed = true; }
+        void link?.position(this.item.id, position, this.textLength, true).catch(() => false);
+      } catch (e) {
+        if (link?.unreachable(e)) return queue();
+        this.saveFailed = true;
+      }
     });
     return this.saving;
   }
