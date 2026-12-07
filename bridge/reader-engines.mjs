@@ -108,11 +108,15 @@ function killTree(child) {
 
 // Runs one command to its end. Resolves with stdout (kept only when wanted); rejects with
 // EngineError: 'timed out', 'did not start' or 'exited with an error'.
-export function runProcess({ file, args }, { cwd, input = '', timeoutMs, keepStdout = false, env = process.env, name, failureCode, onStderr }) {
+// Tests may pass spawn / killTree / setTimeout / clearTimeout / killWaitMs (default 10 s) so a
+// timeout path does not wait on a real child or the wall clock (2026-12-07, flaky-convert).
+export function runProcess({ file, args }, { cwd, input = '', timeoutMs, keepStdout = false, env = process.env, name, failureCode, onStderr,
+  spawn: spawnFn = spawn, killTree: killFn = killTree, setTimeout: schedule = setTimeout, clearTimeout: cancel = clearTimeout,
+  killWaitMs = 10_000 } = {}) {
   return new Promise((resolve, reject) => {
     let child;
     try {
-      child = spawn(file, args, { cwd, env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
+      child = spawnFn(file, args, { cwd, env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
         detached: process.platform !== 'win32' });
     } catch {
       reject(new EngineError(`${name} did not start`));
@@ -132,26 +136,29 @@ export function runProcess({ file, args }, { cwd, input = '', timeoutMs, keepStd
     };
     let size = 0;
     let settled = false;
+    let killTimer;
     const finish = (error, value) => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      cancel(timer);
+      if (killTimer !== undefined) cancel(killTimer);
       if (error) reject(error);
       else resolve(value);
     };
-    // On a timeout the tree is killed and its exit awaited (at most 10 s), so the caller can delete
-    // the temporary folder the process was working in.
+    // On a timeout the tree is killed and its exit awaited (at most killWaitMs), so the caller can
+    // delete the temporary folder the process was working in.
     let timedOut = false;
-    const timer = setTimeout(() => {
+    const timer = schedule(() => {
       timedOut = true;
-      killTree(child);
-      setTimeout(() => finish(new EngineError(`${name} timed out`)), 10_000).unref?.();
+      killFn(child);
+      killTimer = schedule(() => finish(new EngineError(`${name} timed out`)), killWaitMs);
+      killTimer?.unref?.();
     }, timeoutMs);
     child.stdout.on('data', chunk => {
       retain('stdout', chunk);
       if (!keepStdout) return;
       size += chunk.length;
-      if (size > MAX_OUTPUT) { killTree(child); finish(new EngineError(`${name} answer too long`)); return; }
+      if (size > MAX_OUTPUT) { killFn(child); finish(new EngineError(`${name} answer too long`)); return; }
       chunks.push(chunk);
     });
     // AI Chat classifies failures in memory. Provider output, which can quote the source, never leaves the runner as an error.
@@ -302,8 +309,9 @@ export function createCloudRoute(settings, { claudeSettingsFile = defaultClaudeS
 }
 
 export function createEngines(settings, { commands = {}, agentCli = cli, timeouts = {}, claudeSettingsFile = defaultClaudeSettings(),
-  reachable = proxy => proxyReachable(proxy), routeFile, log = () => {} } = {}) {
+  reachable = proxy => proxyReachable(proxy), routeFile, log = () => {}, processOptions = {} } = {}) {
   const limits = { marker: MARKER_TIMEOUT_MS, agent: AGENT_TIMEOUT_MS, ...timeouts };
+  const run = (command, options) => runProcess(command, { ...processOptions, ...options });
   const modelFor = engine => {
     const model = engine === 'claude' ? settings.claudeModel : settings.codexModel;
     return model && model !== 'auto' ? model : null;
@@ -340,7 +348,7 @@ export function createEngines(settings, { commands = {}, agentCli = cli, timeout
   function probeMarker() {
     const marker = markerCommand();
     if (!marker) { markerState = false; return Promise.resolve(false); }
-    return markerProbe ??= runProcess({ file: marker.file, args: [...marker.prefix, '--help'] },
+    return markerProbe ??= run({ file: marker.file, args: [...marker.prefix, '--help'] },
       { cwd: tmpdir(), timeoutMs: 180_000, name: 'Marker' })
       .then(() => true, () => false).then(ok => { markerState = ok; return ok; });
   }
@@ -354,21 +362,21 @@ export function createEngines(settings, { commands = {}, agentCli = cli, timeout
     if (commands.marker || !/^marker_single(?:\.exe)?$/i.test(basename(file)) ||
         !existsSync(join(dirname(bin), 'pyvenv.cfg')) || !existsSync(python)) return Promise.resolve(false);
     const code = 'from surya.settings import settings; print(settings.TORCH_DEVICE_MODEL)';
-    return markerGpu ??= runProcess({ file: python, args: ['-I', '-c', code] },
+    return markerGpu ??= run({ file: python, args: ['-I', '-c', code] },
       { cwd: tmpdir(), timeoutMs: 20_000, name: 'Marker device', keepStdout: true })
       .then(value => /^(?:cuda(?::\d+)?|mps)$/m.test(value.trim()), () => false);
   }
 
   async function marker(bytes, { onGpu } = {}) {
-    const run = markerCommand();
-    if (!run || !await probeMarker()) throw new EngineError('Marker is not available');
-    if (onGpu) void probeMarkerGpu(run.file).then(gpu => { if (gpu) onGpu(); });
+    const markerRun = markerCommand();
+    if (!markerRun || !await probeMarker()) throw new EngineError('Marker is not available');
+    if (onGpu) void probeMarkerGpu(markerRun.file).then(gpu => { if (gpu) onGpu(); });
     return withTempFolder(async root => {
       const input = join(root, 'document.pdf');
       const output = join(root, 'out');
       await writeFile(input, bytes);
       await mkdir(output);
-      await runProcess({ file: run.file, args: [...run.prefix, ...markerArgs(input, output)] },
+      await run({ file: markerRun.file, args: [...markerRun.prefix, ...markerArgs(input, output)] },
         { cwd: root, timeoutMs: limits.marker, name: 'Marker' });
       const file = await findMarkdown(output);
       if (!file) throw new EngineError('Marker wrote no text');
@@ -380,14 +388,14 @@ export function createEngines(settings, { commands = {}, agentCli = cli, timeout
   }
 
   async function claude(bytes, { model = modelFor('claude') } = {}) {
-    const run = agentCommands().claude;
-    if (!run) throw new EngineError('Claude Code is not available');
+    const agent = agentCommands().claude;
+    if (!agent) throw new EngineError('Claude Code is not available');
     const env = await cloudEnv('claude');
     return withTempFolder(async root => {
       const work = join(root, 'work');
       await mkdir(work);
       await writeFile(join(work, 'document.pdf'), bytes);
-      const answer = await runProcess({ file: run.file, args: [...run.prefix, ...claudeArgs({ model })] },
+      const answer = await run({ file: agent.file, args: [...agent.prefix, ...claudeArgs({ model })] },
         { cwd: work, input: claudePrompt(), timeoutMs: limits.agent, keepStdout: true, name: 'Claude', env });
       const text = cleanAnswer(answer);
       if (!text) throw new EngineError('Claude gave no text');
@@ -399,8 +407,8 @@ export function createEngines(settings, { commands = {}, agentCli = cli, timeout
   // Without a page renderer it gets the PDF alone and its read-only shell (useful only when the PDF
   // has a text layer and the PC has a PDF tool Codex can run).
   async function codex(bytes, { model = modelFor('codex') } = {}) {
-    const run = agentCommands().codex;
-    if (!run) throw new EngineError('Codex is not available');
+    const agent = agentCommands().codex;
+    if (!agent) throw new EngineError('Codex is not available');
     const env = await cloudEnv('codex');
     const deadline = Date.now() + limits.agent;
     return withTempFolder(async root => {
@@ -436,7 +444,7 @@ export function createEngines(settings, { commands = {}, agentCli = cli, timeout
         const left = deadline - Date.now();
         if (left <= 0) throw new EngineError('Codex timed out');
         const outputFile = join(out, `part-${from}.md`);
-        await runProcess({ file: run.file, args: [...run.prefix, ...codexArgs({ workDir: work, outputFile, images, model })] },
+        await run({ file: agent.file, args: [...agent.prefix, ...codexArgs({ workDir: work, outputFile, images, model })] },
           { cwd: work, input: codexPrompt({ from, to, pages, pictures }), timeoutMs: left, name: 'Codex', env });
         const info = await stat(outputFile).catch(() => null);
         if (!info?.isFile()) throw new EngineError('Codex gave no text');

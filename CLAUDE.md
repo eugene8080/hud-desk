@@ -88,13 +88,16 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-07 UTC from the newest worklog entries:
+- 2026-12-07 UTC worker flaky-convert (Cursor; NOT merged, no beta): the load-only 'Reader engines ... keeps the earlier
+  text' failure was the real 700 ms timeout + up to 10 s kill-wait vs a wall-clock bound; held fake + injected timers;
+  30/30 under parallel load; two full npm test 0 fail. TODOS item closed. Awaits coordinator merge.
 - 2026-12-07 UTC worker reader-tabs-2 (Claude, merged, beta 1.0.225; app only): tabs renamed Clipped / Feed /
   PC Library (nine languages); online rows with a phone copy end `|P`; long-press 'Only on phone' / 'Show all' per tab (pref
   `reader-tab-phone`, tab shows `|P`). Offline unchanged. NOT done: his G2 check; coordinator merge and release.
 - 2026-12-07 UTC worker page-scroll-2 (Cursor; merged, beta 1.0.224, bridge 1.0.224, extension 1.0.11): after a scroll, front-page
- links jobs wait 4 s quiet at the bottom (2 s if never scrolled); height growth at the bottom re-scrolls and restarts
- that quiet; log adds `articles=M`; a page feed with 0 article links keeps its last list (`no article links`).
- Extension 1.0.11. NOT done: his Reload of 1.0.11; live Sportsnet; coordinator release.
+  links jobs wait 4 s quiet at the bottom (2 s if never scrolled); height growth at the bottom re-scrolls and restarts
+  that quiet; log adds `articles=M`; a page feed with 0 article links keeps its last list (`no article links`).
+  Extension 1.0.11. NOT done: his Reload of 1.0.11; live Sportsnet; coordinator release.
 - 2026-12-07 UTC worker news-fonts (Claude, merged, beta 1.0.223; app only): 'Using font' and 'Extra dimming' in the
   long-press menu of the News headline/feed lists (online, offline) and the library lists, returning to the same row;
   the offline Saved tab and its count exclude News articles (Eugene: Saved is for shared/added articles).

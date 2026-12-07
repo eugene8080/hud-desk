@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC worker flaky-convert (Cursor; branch eugene8080/flaky-convert; NOT merged, no beta, no restart, no push):
+make 'Reader engines: an unavailable engine is 409; a failed or timed-out conversion keeps the earlier text' deterministic.
+Cause: the timeout case spawned a real `sleep` stub with `timeouts.agent = 700`, then asserted `Date.now() - started < 10_000`.
+`runProcess` on timeout kills the tree and waits up to 10 s for exit; under full-suite load that kill-wait pushed elapsed
+past 10 s (failures at 12.7-14.5 s; file alone 12/12). Fix: `runProcess` accepts test seams `spawn` / `killTree` /
+`setTimeout` / `clearTimeout` / `killWaitMs` (default still 10 s); `createEngines` takes `processOptions` and passes them
+through. The test arms a held fake child and injected timers, fires the configured 700 ms agent timeout, asserts
+`Claude timed out` and that the child was killed — no wall clock, no real sleep. Proof: 30/30
+`node --test tests/reader-convert.test.mjs` while eight other test files ran in parallel; two full `npm test` runs
+1369 / 1366 pass / 0 fail / 3 skipped; tsc clean; app build RC 0. TODOS item closed. NOT done: coordinator merge (no
+version bump, beta, restart or push).
+
 2026-12-07 UTC beta 1.0.225: worker reader-tabs-2 merged (Claude, 535bd1d): tabs Clipped / Feed / PC Library in nine languages (Eugene's
 names), the '|P' mark on online rows that have a phone copy (Clipped, Feed headlines, library files, Recently opened), and
 a per-tab 'Only on phone' / 'Show all' long-press row (pref reader-tab-phone; the tab shows |P; a filtered tab is drawn
