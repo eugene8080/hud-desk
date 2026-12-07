@@ -411,11 +411,21 @@ tried. (`teaserOf` and `pageAccess` in `bridge/reader-markdown.mjs`; `fetchLink`
   false on a page that serves the whole story (The Province: six of ten stories, 1,236-2,244 words, were saved as
   teasers). A page declared not free with no paywalled part missing is a full article when its extracted text has full
   length: at least 85 % of a declared word count (`FULL_SHARE`), or, with no declared count, at least 800 words
-  (`FULL_WORDS`) and no subscribe / sign-in / log-in / sign-up prompt in the last 600 characters. A short page, a page
+  (`FULL_WORDS`) and no paywall prompt in the last 600 characters. A paywall prompt is paywall wording only
+  (subscribe / subscription, sign in, log in, 'subscribers only', 'already a member', 'to continue reading', 'unlock this
+  article', a sign-up to read), judged one sentence or line at a time; a sentence that names a newsletter is a newsletter
+  box, not a prompt (the Province's live-update page, 1,637 words, ended on one and was kept as a teaser). A short page, a page
   with its part missing (Bloomberg, NYT, WSJ, FT teasers) and a full-length text that ends in a prompt stay teasers. The
   log line is `paywall=declared-full`. The News feed's access type is not changed by this. Saved partial News
   documents are re-checked with the same text rule (800 words, clean ending) at the bridge start and before each feed
   refresh (`recheckPartials`): a text that passes becomes ready with no page load.
+  This covers a link added by hand too (`POST /api/reader/link`, no News feed): it is re-checked at the next bridge start
+  and before any feed refresh.
+  **A listed front page is read through the PC's Chrome only (2026-12-07).** When Chrome cannot read it (not connected,
+  queue full, no profile took the job, no page), the refresh fails with the reason in the log ('news feed=... failed (Chrome
+  did not read the page (<reason>))'), the saved list stays, and the next refresh (opening the list after 5 minutes, or the
+  30-minute timer) asks Chrome again. The bridge's own fetch is used only for a page whose site is not on the Chrome list
+  (WSJ answers it with 401).
   A short article with none of these signals is never a teaser beyond the 500-character rule. Cost of a wrong
   call: a page that declares itself not free, sends its whole text and gives no word count or selector is
   kept with its whole text but marked *Paywall* (unless the archive has a longer copy).

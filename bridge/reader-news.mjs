@@ -439,6 +439,7 @@ const keyOf = item => createHash('sha1').update(item.link).digest('hex').slice(0
 const dayOf = ms => new Date(ms).toISOString().slice(0, 10);
 const monthOf = ms => new Date(ms).toISOString().slice(0, 7);
 const reasonOf = error => {
+  if (error?.chromeReason) return `Chrome did not read the page (${error.chromeReason})`;
   const status = error?.status;
   if (error instanceof FeedError) return error.code;
   if (error?.message === 'remote-refused') return 'address refused';
@@ -666,15 +667,16 @@ export function createNews(deps) {
         const site = siteOf(feed);
         const onChromeList = () => !!(hooks.chromeListed?.(feed.url) || hooks.chromeListed?.(`https://${site || new URL(feed.url).hostname}/`));
         if (kindOf(feed) === 'page') {
+          // A listed site is read through the PC's Chrome only: its bridge fetch is refused (WSJ answers 401), and a
+          // failed Chrome read must not replace the last good list with an error page. The refresh fails with Chrome's
+          // reason, the saved list stays and the next refresh (list open after 5 minutes, or the 30-minute timer) asks again.
           if (onChromeList() && hooks.fetchPage) {
-            try {
-              const page = await hooks.fetchPage(feed.url);
-              if (page?.html) {
-                parsed = parsePage(page.html, { url: feed.url, site, rule: ruleOf(feed) });
-                http = 200;
-                via = 'chrome';
-              }
-            } catch { /* fall through to the bridge fetch */ }
+            let page = null;
+            try { page = await hooks.fetchPage(feed.url); } catch (error) { page = { reason: reasonOf(error) }; }
+            if (!page?.html) throw Object.assign(new Error('chrome'), { chromeReason: page?.reason || 'no reason' });
+            parsed = parsePage(page.html, { url: feed.url, site, rule: ruleOf(feed) });
+            http = 200;
+            via = 'chrome';
           }
           if (!parsed) {
             const answer = await deps.fetch(feed.url, {

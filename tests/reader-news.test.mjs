@@ -120,6 +120,7 @@ function harness(t, { feed = RSS(Array.from({ length: 12 }, (_, i) => item(i + 1
   const pageJobs = [];
   let feedBody = feed;
   let userBusy = false;
+  let chromeNow = chromeHtml;
   let refuseStatus = refuse;
   const listed = new Set(['example.com', 'example.org']);
   let saved = { feeds: [{ id: 'aaaaaaaaaaaaaaaa', name: 'Wire', url: 'https://example.com/feed.xml', addedAt: 1, onlyReadable: true }], preload: 10, ...settings };
@@ -166,13 +167,13 @@ function harness(t, { feed = RSS(Array.from({ length: 12 }, (_, i) => item(i + 1
       },
       fetchPage: async url => {
         pageJobs.push(url);
-        return chromeHtml ? { html: chromeHtml, url } : null;
+        return chromeNow ? { html: chromeNow, url } : { reason: 'Chrome not connected' };
       },
     },
   };
   const news = createNews(deps);
   t.after(() => news.close());
-  return { news, log, clock, records, requests, sleeps, fetches, pageJobs, setFeed: body => { feedBody = body; }, setBusy: value => { userBusy = value; }, setRefuse: status => { refuseStatus = status; },
+  return { news, log, clock, records, requests, sleeps, fetches, pageJobs, setFeed: body => { feedBody = body; }, setChrome: html => { chromeNow = html; }, setBusy: value => { userBusy = value; }, setRefuse: status => { refuseStatus = status; },
     saved: () => saved, FEED: 'aaaaaaaaaaaaaaaa', listed, setListed: sites => { listed.clear(); for (const site of sites) listed.add(site); } };
 }
 
@@ -386,6 +387,26 @@ test('preload: a feed whose bridge fetch works is unchanged when its site is not
   await h.news.idle();
   assert.deepEqual(h.fetches.map(url => url.split('/').pop()), ['story-1', 'story-2', 'story-3']);
   assert.ok(!h.log.some(line => /paused/.test(line)));
+});
+
+test('a listed page feed whose Chrome read fails keeps its last list, never uses the bridge fetch, logs the reason; an unlisted one still fetches', async t => {
+  const feeds = [{ id: 'bbbbbbbbbbbbbbbb', name: 'Example front', url: 'https://example.com/', kind: 'page', addedAt: 1, onlyReadable: true }];
+  const h = harness(t, { settings: { feeds, preload: 0 }, chromeHtml: PAGE });
+  await h.news.refresh('bbbbbbbbbbbbbbbb');
+  const before = (await h.news.list('bbbbbbbbbbbbbbbb', 0, 40)).items.map(entry => entry.title);
+  assert.equal(before.length, 4);
+  // Chrome goes away: the next refresh fails with Chrome's reason and the list stays.
+  h.setChrome(null);
+  h.clock.now += 6 * 60_000;
+  assert.equal(await h.news.refresh('bbbbbbbbbbbbbbbb'), false);
+  assert.deepEqual(h.requests, [], 'the bridge never fetched a listed front page');
+  assert.deepEqual((await h.news.list('bbbbbbbbbbbbbbbb', 0, 40)).items.map(entry => entry.title), before);
+  assert.ok(h.log.some(line => /failed \(Chrome did not read the page \(Chrome not connected\)\)/.test(line)), h.log.join(', '));
+  // Chrome returns: the next refresh succeeds again.
+  h.setChrome(PAGE);
+  h.clock.now += 6 * 60_000;
+  assert.equal(await h.news.refresh('bbbbbbbbbbbbbbbb'), true);
+  assert.deepEqual(h.requests, []);
 });
 
 test('a page feed: Chrome HTML when listed (no Reader record), else the bridge fetch; old settings without kind stay RSS', async t => {
