@@ -46,7 +46,7 @@ Run `npm run bridge:update` in the HUD Desk folder when phone Settings shows a b
 - Original Picture tuned for the G2's 16 green levels (flat tones for charts and screenshots, thin edges and dithering for photos), Zoom in sections, and AI Readout with the picture-reading engine selected in Settings.
 
 **Keyboard**
-- Gmail-style keys everywhere; VS Code-style `Ctrl+P`, `Ctrl+Shift+P`, `Ctrl+Tab`, `Ctrl+F`, `Ctrl+,`; `?` shows every key on the glasses.
+- Gmail-style keys everywhere; VS Code-style `Ctrl+P`, `Ctrl+Shift+P`, `Ctrl+Tab`, `Ctrl+F`, `Ctrl+,`; `Ctrl+1` to `Ctrl+5` choose the modules; `Ctrl+6` shows the phone's Settings page (again: the module page); `?` shows every key on the glasses.
 - On every module list `Ctrl+F` finds rows as you type (`F3` / `Shift+F3` next and previous), and `Enter` searches the content: Gmail's own search, Beeper's message search, the Reader's documents, the AI chats and the Coding transcripts ([how it works](docs/search.md)).
 
 **Reader: articles, PDFs and notes ([how it works](docs/reader.md))**

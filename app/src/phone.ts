@@ -2204,7 +2204,7 @@ export function createPhone(deps: PhoneDeps) {
     if (!byId('page-settings').hidden && deps.modules().selected !== 'reader') refreshFolder();
   }, DOCS_POLL_MS);
 
-  return { connection, setBridgeUpdate, load, render, retranslate, refreshLabels, refreshDocs, renderLists, showModulePage, page: () => page,
+  return { connection, setBridgeUpdate, load, render, retranslate, refreshLabels, refreshDocs, renderLists, showSettings, showModulePage, page: () => page,
     swipeDeleteHides: deletions.hides, commitSwipeDelete: deletions.commit,
     refreshAiChats: () => { aiChats = null; aiChatsError = ''; render(); } };
 }

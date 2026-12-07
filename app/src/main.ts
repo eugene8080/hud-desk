@@ -5022,8 +5022,9 @@ const glassEvent = (eventType: OsEventTypeList) => onEvent({ sysEvent: { eventTy
 
 // ---- IDE keys (Eugene, 2026-11-27: "similar to typical IDEs like VS Code"; all eight chosen) ----
 // Ctrl+P quick open, Ctrl+Shift+P command palette, Ctrl+Tab recent (hold Ctrl, Tab moves, release
-// opens), Ctrl+F find in the conversation (Enter/F3 next, Shift+Enter/Shift+F3 previous), Ctrl+1/2/3
-// modules, Ctrl+Home/End first/last page, Ctrl+R refresh, Ctrl+N new session or mail, Alt+Left/Right
+// opens), Ctrl+F find in the conversation (Enter/F3 next, Shift+Enter/Shift+F3 previous), Ctrl+1/2/3/4/5
+// modules, Ctrl+6 the phone's Settings page (again: the module page; the glasses stay), Ctrl+Home/End
+// first/last page, Ctrl+R refresh, Ctrl+N new session or mail, Alt+Left/Right
 // back and forward through visited lists and conversations.
 type Place = { key: string; label: string; module: GlassModule; open: () => unknown };
 const recentPlaces: Place[] = [];
@@ -5668,6 +5669,12 @@ function ideKey(ev: KeyboardEvent): boolean {
       if (modules.includes(module)) void choosePhoneModule(module);
       return true;
     }
+    // The bar's Settings button: the phone shows Settings (top of the page); the glasses stay.
+    // Already on Settings: the module page, so the keyboard can leave without changing Ctrl+1..5.
+    case '6':
+      if (phone?.page?.() === 'settings') phone.showModulePage?.();
+      else phone?.showSettings?.();
+      return true;
     case 'Home': case 'End':
       if (reader) {
         const offset = reader.pageTarget ?? reader.offset ?? 0;

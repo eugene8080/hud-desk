@@ -291,6 +291,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
       setBridgeUpdate: available => bridgeUpdates.push(available),
       renderLists: () => phoneCalls.push(['renderLists']), refreshAiChats: () => phoneCalls.push(['refreshAiChats']),
       showModulePage: () => { const moved = phoneState.page !== 'home'; phoneState.page = 'home'; if (moved) phoneCalls.push(['showModulePage']); return moved; },
+      showSettings: () => { const moved = phoneState.page !== 'settings'; phoneState.page = 'settings'; if (moved) phoneCalls.push(['showSettings']); },
       page: () => phoneState.page, commitSwipeDelete() {}, swipeDeleteHides: (list, id) => pendingDeletes.has(list + ':' + id) }; } },
   };
   const source = ts.transpileModule(readFileSync(new URL('../app/src/main.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
@@ -9408,6 +9409,57 @@ test('the keyboard follows the glasses: Tab and Ctrl+number switch the module; t
   assert.ok(renders() > before);
   assert.equal(h.phoneState.page, 'settings');
   assert.equal(h.phone().modules().selected, 'chat', 'the glasses (and a module page) are on Messaging');
+});
+
+test('IDE keys: Ctrl+6 shows the phone Settings page; Ctrl+6 again shows the module page; glasses stay', async () => {
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'email', 'chat'] }, mail: mailFixture().fixture, chat: chatFixture().chat });
+  assert.equal(h.phoneState.page, 'home');
+  const moduleBefore = h.phone().modules().selected;
+  const pagesBefore = h.pages.length;
+  await h.key('6', { ctrlKey: true });
+  assert.equal(h.phoneState.page, 'settings');
+  assert.deepEqual(h.phoneCalls.filter(c => c[0] === 'showSettings'), [['showSettings']]);
+  assert.equal(h.phone().modules().selected, moduleBefore, 'Ctrl+6 leaves the glasses module');
+  assert.equal(h.pages.length, pagesBefore, 'the glasses page is unchanged');
+  await h.key('6', { ctrlKey: true });
+  assert.equal(h.phoneState.page, 'home', 'Ctrl+6 on Settings shows the module page');
+  assert.ok(h.phoneCalls.some(c => c[0] === 'showModulePage'));
+  await h.key('6', { metaKey: true });
+  assert.equal(h.phoneState.page, 'settings', 'Meta+6 is the same shortcut');
+  await h.key('6', { ctrlKey: true, altKey: true });
+  assert.equal(h.phoneState.page, 'settings', 'Ctrl+Alt+6 is not the Settings shortcut');
+  // Ctrl+1..5 on Settings still keep the phone on Settings (2026-12-03).
+  await h.key('2', { ctrlKey: true });
+  await h.flush();
+  assert.equal(h.phoneState.page, 'settings');
+  assert.equal(h.phone().modules().selected, 'email');
+  const row = i18nExports.dictionaryFor('en').keysAll.split('\n').find(r => r.includes('Ctrl+1'));
+  assert.match(row ?? '', /Ctrl\+1-5 · 6/);
+  for (const lang of i18nExports.LANGS) {
+    assert.ok(i18nExports.dictionaryFor(lang).keysAll.includes('Ctrl+1-5 · 6'), `${lang} keys page names Ctrl+6`);
+  }
+  // Settings is always on the bar, also when fewer modules are offered.
+  const lone = await moduleHarness({ capabilities: { modules: ['coding'] } });
+  await lone.key('6', { ctrlKey: true });
+  assert.equal(lone.phoneState.page, 'settings');
+  const unpaired = await moduleHarness({ storage: { code: 'demo', 'bridge-origin': 'https://kept.fixture.test' } });
+  await flipDemo(unpaired, false);
+  assert.equal(lastConnection(unpaired), 'unpaired');
+  await unpaired.key('6', { ctrlKey: true });
+  assert.equal(unpaired.phoneState.page, 'settings', 'Ctrl+6 opens Settings while unpaired');
+});
+
+test('IDE keys: Ctrl+6 in a draft box does not type a 6 (same as Ctrl+1..5 there)', async () => {
+  const h = await harness(3, true, 'hold');
+  await h.pick(2);
+  await press(h, 'r');
+  await pressAll(h, 'Hi');
+  assert.equal(h.focused(), 'reply-text');
+  assert.equal(h.elements.get('reply-text').value, 'Hi');
+  const page = h.phoneState.page;
+  await press(h, '6', { ctrlKey: true });
+  assert.equal(h.elements.get('reply-text').value, 'Hi', 'Ctrl+6 does not type a 6');
+  assert.equal(h.phoneState.page, page, 'a focused draft box keeps its keys, as with Ctrl+1..5');
 });
 
 test('one reply draft, two views: a tap on the phone reply box opens the reply page on the glasses with its text; typing mirrors', async () => {

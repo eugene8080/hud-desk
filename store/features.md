@@ -546,6 +546,8 @@ Rule for every agent: each beta release updates this file in the release commit:
   module page again with the draft's box, and no letter is lost. r, c, a and f work from Settings too.
   A text field you tapped on the phone (a Settings field, a search box) keeps its keys. A module
   switch from the keyboard (Tab, Ctrl+1..5) moves a phone module page along; Settings stays.
+  Ctrl+6 shows the phone's Settings page (the bar's Settings button); Ctrl+6 again shows the
+  module page. The glasses stay where they are.
 - A reply is one draft in two views: a tap on the phone's reply box (Coding, Messaging, AI Chat)
   opens the reply page on the glasses with the box's text, and every change shows on both. Leaving
   the empty box (or Esc) closes the page; with text the draft is kept. The phone's Review and Send
@@ -558,7 +560,8 @@ Rule for every agent: each beta release updates this file in the release commit:
   and opens long-press menus; Space in a text box or draft still types a space.
 - IDE keys (VS Code style): Ctrl+, the long-press menu's actions, Ctrl+P quick open (type to filter
   sessions, chats or mail), Ctrl+Shift+P command palette, Ctrl+Tab recent conversations (release
-  Ctrl to open), Ctrl+F find in the conversation (Enter or F3 next), Ctrl+1/2/3 modules,
+  Ctrl to open), Ctrl+F find in the conversation (Enter or F3 next), Ctrl+1/2/3/4/5 modules,
+  Ctrl+6 the phone's Settings page,
   Ctrl+Home/End first and last page, Ctrl+R refresh, Ctrl+N new session or mail, Alt+Left/Right
   back and forward. Ctrl+E is the recent list without holding Ctrl. The ? page shows every key in
   two columns in the pixel font. An "Enable BT keyboard" button at the top of the phone page connects

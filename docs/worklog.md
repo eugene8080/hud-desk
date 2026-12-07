@@ -16,6 +16,20 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC worker ctrl6-settings (Cursor, task task_c6d4ac1aba5e, branch eugene8080/ctrl6-settings). Eugene,
+2026-12-07, with a Bluetooth keyboard: "keyboard : ctrl + 6 should be settings. we stop at Ctrl + 5". Done: Ctrl+6
+(Ctrl or Meta, not with Alt) does what the bar's Settings button does: the phone shows Settings at the top; the
+glasses stay. Ctrl+6 while Settings is showing returns the module page (showModulePage), so the keyboard can leave
+Settings. Ctrl+1..5 on Settings still keep the phone on Settings (2026-12-03). Same as those keys in a focused
+draft box: the box keeps the key; draft-keys.ts does not type a 6 (Ctrl/Meta are never text). keysAll (nine
+languages): 'Modules, Settings' / Ctrl+1-5 · 6, same row count; fit tests pass. Feature list, README Keyboard,
+main.ts IDE-keys comment. Tests: Ctrl+6 Settings and back; glasses module unchanged; Ctrl+2 on Settings stays;
+help names Ctrl+6; Ctrl+6 in the reply box does not type 6; one offered module; unpaired. Checks: tsc clean;
+npm test 1245 (1242 pass, 3 skipped, 0 fail); app build ok. App only: bridge/ unchanged. NOT done: version
+bump, "Paste: what's new", beta upload, push (coordinator); his phone check; site/index.html still says
+Ctrl+1 to 5 (a site/ push deploys the website); store listing and gallery still describe the old keys
+screenshot; TODOS.md left for the coordinator.
+
 2026-12-07 UTC beta 1.0.207: worker key-red-always merged (Claude). Eugene on 1.0.206: "keyboard is not obvious enough i
 think it just needs to be red even if 'never connected' I just opened the app after update. i use BT keyboard many
 times, it did not show red." Cause: 1.0.206 saved 'phone-keys-seen' only from its own first key, so his earlier
