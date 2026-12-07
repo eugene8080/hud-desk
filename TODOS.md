@@ -139,7 +139,7 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   worker news-allowance, brief ready in the coordinator's scratchpad (spec-news-allowance.md): access type per feed
   (subscription / metered / free-stories / free; preset defaults unverified, user can change), 'used of total' for
   metered sites from the site's own meter banner in captured pages or HUD Desk's own count, total entered on the
-  phone when no banner. Not started yet (same code as news-sources-2).
+  phone when no banner. Started 2026-12-07 after the 1.0.214 merge (Cursor, dispatch ctx_eb258ead2612).
   2. Found on 1.0.209, fixed in beta 1.0.210 (worker news-fixes, Cursor, merged): the native
   Reader list shows a scroll bar with both 'Browse PC folders' and 'News' (8 documents a page + 2 lead rows); the
   phone's 'Only articles I can read' is a large plain checkbox, not the Settings switch; a feed whose site is not
