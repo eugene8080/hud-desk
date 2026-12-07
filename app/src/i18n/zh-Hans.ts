@@ -172,6 +172,7 @@ export const zhHans: Record<Key, string> = {
   aiCodexAuto: "自动（由 Codex 选择）",
   aiCodexModelNote: "你的 Codex 账号可能无法使用列表中的部分模型。",
   aiModelRejected: "{0} · 上次尝试被拒绝",
+  aiModelMissing: "已保存的模型 {0} 未安装；正在使用 {1}",
   aiSave: "保存",
   aiKey: "OpenRouter API 密钥",
   aiCloudGemini: "Gemini · Google 云端密钥",

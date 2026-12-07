@@ -46,6 +46,20 @@ For Gemini, OpenRouter and Ollama web search, enter a key in the phone card or s
 
 If an Ollama hosted web tool fails, the bridge retries the turn once with local inference and no web tools. The reply explains when usage credits were needed. The phone marks the active key as having no usage credits after HTTP 402. The marker lives in bridge memory and clears on a key change or successful web call.
 
+### A saved model that is no longer installed
+
+Added 2026-12-07 UTC. When the model saved in Settings > AI Chat is not in the engine's current catalog and the
+catalog has models, the engine stays available. Applies to Ollama (`local`), Codex, Cursor and OpenRouter, whose
+catalogs list every usable model; not to Claude (any alias works), Gemini (its list is a cache) or Antigravity.
+`GET /api/ai/engines` then gives the default model (the preferred one if installed, else the first) as `model`
+and the saved name as `missingModel`. The phone shows 'Saved model <name> is not installed; using <name>' on that
+engine until the user picks a model. An empty catalog (Ollama stopped, nothing installed) still makes the engine
+unavailable.
+
+A chat whose own model has left the catalog answers its next turn on the engine's current model. The chat's model
+changes to it, the new answer's model label names it, and the answer carries `replacedModel` (the gone name).
+Earlier answers keep their own labels. The log line is `[ai] <engine> chat model missing, using <model>`.
+
 ## Engine invocation
 
 - **Local (Ollama)** uses loopback HTTP at `127.0.0.1:11434`. `GET /api/tags` lists installed models and `POST /api/show` rejects remote aliases and checks the model's `tools` capability. A compatible model with an Ollama web API key gets only `web_search` and `web_fetch` in `POST /api/chat`. The bridge calls the hosted HTTPS API at `ollama.com/api/web_search` or `ollama.com/api/web_fetch` with the key and at most five tool calls per turn. Model inference stays on the PC. The picker says **no web** without a tool-capable model or key. Ollama 0.40.19 has signed-in experimental routes, but this integration uses the API-key route so it can apply the bridge proxy itself. Local inference, Messaging translation, and AI Readout/Labels share the GPU queue. [Ollama web search API](https://docs.ollama.com/capabilities/web-search).

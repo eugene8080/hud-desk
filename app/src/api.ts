@@ -89,7 +89,7 @@ export type AiGeminiPricing = { source: string; asOf: string; models: Record<str
   grounding: { perThousand: number; monthlyAllowance: number } };
 export type AiEngine = { id: AiEngineId; model: string; models: string[]; available: boolean; web?: boolean; webEnabled?: boolean;
   effort?: string; efforts?: Record<string, string[]>; groups?: { id: string; label: string; variants: Record<string, string> }[];
-  unavailableModels?: string[]; pricing?: AiGeminiPricing };
+  unavailableModels?: string[]; missingModel?: string; pricing?: AiGeminiPricing };
 export type AiCatalogModel = { id: string; name: string; input?: number; output?: number; efforts?: string[] };
 export type AiCatalog = { recommended: string[]; models: AiCatalogModel[] };
 export type AiItem = { kind: 'reader' | 'chat'; id: string } | { kind: 'email'; account: string; id: string };

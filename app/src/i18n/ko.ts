@@ -171,6 +171,7 @@ export const ko: Record<Key, string> = {
   aiCodexAuto: "자동(Codex에서 선택)",
   aiCodexModelNote: "Codex 계정에서 목록의 일부 모델을 사용할 수 없을 수 있습니다.",
   aiModelRejected: "{0} · 마지막 시도 거부됨",
+  aiModelMissing: "저장된 모델 {0}이(가) 설치되어 있지 않습니다. {1}을(를) 사용합니다",
   aiSave: "저장",
   aiKey: "OpenRouter API 키",
   aiCloudGemini: "Gemini · Google 클라우드 키",

@@ -172,6 +172,7 @@ export const en = {
   aiCodexAuto: "Auto (Codex chooses)",
   aiCodexModelNote: "Your Codex account may not have access to every listed model.",
   aiModelRejected: "{0} · last attempt rejected",
+  aiModelMissing: "Saved model {0} is not installed; using {1}",
   aiSave: "Save",
   aiKey: "OpenRouter API key",
   aiCloudGemini: "Gemini · cloud: Google, your key",

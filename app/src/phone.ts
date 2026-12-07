@@ -1315,6 +1315,8 @@ export function createPhone(deps: PhoneDeps) {
       row.append(pick, custom);
       if (catalog?.models.length) row.append(finder);
       row.append(effortRow, save);
+      // The saved model left the engine's catalog: the bridge uses its current model until one is picked.
+      if (engine.missingModel) controls.append(el('p', 'note ai-model-missing', tr('aiModelMissing', engine.missingModel, engine.model)));
       if (engine.id === 'antigravity') controls.append(el('p', 'note', tr('aiAntigravityCatalog')));
       if (engine.web ?? engine.id !== 'local') {
         const webLabel = el('label', 'check ai-web-switch');

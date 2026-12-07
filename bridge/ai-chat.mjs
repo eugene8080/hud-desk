@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AiError, createAiEngines, ENGINE_IDS, estimateTokens, safeAiFailure, sourceCost, tooLarge } from './ai-engines.mjs';
+import { AiError, CATALOG_ENGINES, createAiEngines, ENGINE_IDS, estimateTokens, safeAiFailure, sourceCost, tooLarge } from './ai-engines.mjs';
 import { answerFromDocument, cacheableDocument, documentSize, indexDocument, wholeDocumentRequest } from './ai-long-document.mjs';
 import { quotaLog, safeQuota } from './ai-quota.mjs';
 import { pcZone, validZone } from './calendar.mjs';
@@ -343,7 +343,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     return [message.content, note].filter(Boolean).join('\n\n');
   }
   async function send(id, input) {
-    const record = recordOf(id);
+    let record = recordOf(id);
     const text = typeof input?.text === 'string' ? input.text.trim() : '';
     if (!text || text.includes('\0')) throw bad();
     if (input.timeZone !== undefined && !validZone(input.timeZone)) throw bad();
@@ -362,6 +362,17 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
       // Summary work is isolated until the turn saves against the latest record.
       let document = record.longDocument && { ...record.longDocument };
       try {
+        // A chat whose model left the engine's catalog continues on the engine's current model (2026-12-07).
+        // The reply's model label names the new model; `replacedModel` names the gone one.
+        let replacedModel;
+        const row = (await safeModels()).find(candidate => candidate.id === record.engine);
+        const listed = (row?.models ?? []).filter(name => name !== 'auto');
+        if (row?.available && CATALOG_ENGINES.has(row.id) && listed.length && row.model &&
+            !row.models.includes(record.model)) {
+          replacedModel = record.model;
+          record = { ...record, model: row.model, modelLabel: undefined, effort: undefined };
+          console.log(`[ai] ${record.engine} chat model missing, using ${row.model}`);
+        }
         const { key: keyForTurn } = await credential(record.engine);
         if (record.engine !== 'local' && KEY_ENGINES.includes(record.engine) && !keyForTurn) throw new AiError('engine unavailable', 503);
         const credits = record.engine === 'local' ? ollamaCreditState(keyForTurn) : undefined;
@@ -401,6 +412,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
         // glasses and the phone review it, and only POST .../event adds it.
         const checked = calendarText ? calendar.proposal(raw, calendarText) : { content: raw };
         const reply = { role: 'assistant', content: checked.content, engine: record.engine, model: answer?.model ?? record.model,
+          ...(replacedModel && { replacedModel }),
           ...(record.modelLabel && { modelLabel: record.modelLabel }), ...(record.effort !== undefined && { effort: record.effort }),
           ...(documentMode && { documentMode, ...(record.model === 'auto' && { autoModel: true }) }),
           ...(checked.event && { event: checked.event }), ...(checked.eventError && { eventError: checked.eventError }) };
@@ -413,7 +425,8 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
         const finished = now();
         await serial(id, async () => {
           const latest = records.get(id) ?? record;
-          await save({ ...latest, error: undefined, quota: undefined, size: undefined, longDocument: cacheableDocument(document),
+          await save({ ...latest, ...(replacedModel && { model: record.model, modelLabel: undefined, effort: undefined }),
+            error: undefined, quota: undefined, size: undefined, longDocument: cacheableDocument(document),
             updatedAt: finished, repliedAt: finished,
             title: latest.title || (latest.item ? '' : singleLine(text)),
             history: [...latest.history, question, reply] });
