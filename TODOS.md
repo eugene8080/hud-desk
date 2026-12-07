@@ -1,7 +1,7 @@
 # Orca Glass TODOs
 Updated: 2026-12-06
 
-Current beta: **1.0.206**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
+Current beta: **1.0.207**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
 Approved (on no channel), 1.0.199 In Review; which one goes public waits on Eugene.
 Betas upload automatically after the tests and the build (release policy in CLAUDE.md, since 2026-11-10).
 Closed and superseded items, with the reason each closed: [history](docs/todo-history.md).
@@ -10,8 +10,10 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 - [ ] **Keyboard button red when keys stop (Eugene, 2026-12-07: "the even app's keyboard button needs to be a
   very obvious warning color when the keyboard is not connected"; he chose option 1, red fill, "only on a phone
-  that has used a keyboard").** Worker key-warning (Cursor; app only; merged, beta 1.0.206): red fill while keys
-  are not arriving after this phone's first key; green dashed outline after the tap; green while keys arrive;
+  that has used a keyboard"; after 1.0.206 stayed grey for him: "it just needs to be red even if 'never
+  connected'").** Workers key-warning (Cursor, beta 1.0.206) and key-red-always (Claude, beta 1.0.207); app
+  only: red fill whenever keys are not arriving, on every phone from the first start; green dashed outline
+  after the tap; green while keys arrive;
   Settings > Bluetooth keyboard 'Red keyboard button when keys stop' (on by default). Waits on Eugene's phone
   check: red at app start and after a screen lock, dashed after the tap, green on the first key, the switch
   off gives grey, both themes.
@@ -35,7 +37,12 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   the dialogs and the aria-hidden/inert marks when the first finds under 500 characters. Eugene's step:
   phone Settings > Reader > 'Fetch through the PC's Chrome', add nytimes.com, then allow it in the desktop
   extension's options; after the modal-wall beta, share an NYT gift link from Android and send one from desktop
-  Chrome with the box open.
+  Chrome with the box open. 2026-12-07 after 1.0.205 (Eugene): logged in to NYT (even a free account) it works;
+  logged out it fails ("I guess that's acceptable"). Bridge log since the 1.0.205 restart: one NYT link
+  failed 'site refused the fetch, no archive copy' (the bridge's own fetch; Chrome not asked because nytimes.com
+  is still not on the list); one NYT link answered 'ready' in 191 ms (a document already in the Reader); no
+  desktop page sends. So the logged-out case has not yet reached the 1.0.205 second pass: it needs the list
+  entry above first.
 
 - [ ] **Local or cloud AI in phone Settings (Eugene, 2026-12-05: "Yes dispatch the local or cloud AI section").** One
   Settings section with a row per task (voice to text, Cantonese voice notes, PDF conversion, picture reading, a

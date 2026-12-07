@@ -4091,16 +4091,16 @@ test('one layer at a time: Ctrl+, on the session list and Ctrl+Shift+P go back t
   assert.ok(h.pages.at(-1).textObject.some(c => c.containerName === 'menu-cursor'), 'home-row Filter by Agent goes home');
 });
 
-test('phone keyboard button: quiet until a key, dashed wait when armed, green while keys arrive, red after they stop', async () => {
+test('phone keyboard button: red from the start, dashed wait when armed, green while keys arrive, red after they stop', async () => {
   // 2026-11-30 (Eugene: "next to the home button ... just make it go from grey to green"); 2026-12-07:
-  // red fill when keys are not arriving, only after this phone has used a keyboard. The button is a
+  // red fill whenever keys are not arriving, from the first start. The button is a
   // header tab whose label is an icon; the state text is its title (and aria-label), and the hint
   // shows it while armed and for a few seconds once keys arrive.
   const h = await harness(2);
   const button = h.elements.get('key-focus');
   const hint = h.elements.get('key-hint');
-  assert.equal(button.className, 'tab key', 'off: quiet grey before this phone has used a keyboard');
-  assert.equal(button.title, 'Enable BT keyboard');
+  assert.equal(button.className, 'tab key warn', 'off: red from the first start, no key needed');
+  assert.equal(button.title, 'BT keyboard not connected: tap');
   assert.equal(hint.hidden, true, 'no hint while off');
   button.listeners.click();
   assert.equal(button.className, 'tab key wait', 'armed: green dashed outline, no key has arrived yet');
@@ -4110,7 +4110,7 @@ test('phone keyboard button: quiet until a key, dashed wait when armed, green wh
   await h.key('j');
   assert.equal(button.className, 'tab key on', 'working: the selected tab green');
   assert.equal(button.title, 'BT keyboard working ✓ (tap again if keys stop)');
-  assert.equal(h.storage.get('phone-keys-seen'), '1', 'the first key is saved on the phone');
+  assert.equal(h.storage.get('phone-keys-seen'), undefined, 'no first-key flag is saved');
   // Second line (2026-12-02): how the screen is kept on; this stub page has neither a wake lock nor a video.
   assert.equal(hint.textContent, 'BT keyboard working ✓ (tap again if keys stop)\nScreen on: not available');
   const [id, hide] = [...h.timeouts].find(([, t]) => t.delay === 4000);
@@ -4121,7 +4121,7 @@ test('phone keyboard button: quiet until a key, dashed wait when armed, green wh
   await h.key('k');
   assert.equal(hint.hidden, true, 'more keys do not bring the hint back');
   h.blur();
-  assert.equal(button.className, 'tab key warn', 'off again on blur: red after this phone has used a keyboard');
+  assert.equal(button.className, 'tab key warn', 'off again on blur: red');
   assert.equal(button.title, 'BT keyboard not connected: tap');
   assert.equal(hint.hidden, true);
   assert.ok(![...h.timeouts.values()].some(t => t.delay === 4000), 'no hint timer left');
@@ -4138,14 +4138,13 @@ test('phone keyboard button: quiet until a key, dashed wait when armed, green wh
   }
 });
 
-test('phone keyboard warning: grey until the first key, red afterwards, the switch off stays grey, saved across a reload', async () => {
+test('phone keyboard warning: red on a fresh phone, the switch off gives grey, saved across a reload', async () => {
   const h = await harness(2);
   const button = h.elements.get('key-focus');
-  assert.equal(button.className, 'tab key');
-  assert.equal(h.storage.get('phone-keys-seen'), undefined);
+  assert.equal(button.className, 'tab key warn', 'fresh phone, no saved values: red at start');
   await h.key('j');
   await h.flush();
-  assert.equal(h.storage.get('phone-keys-seen'), '1');
+  assert.equal(button.className, 'tab key on');
   h.blur();
   assert.equal(button.className, 'tab key warn');
   const toggle = h.elements.get('key-warn');
@@ -4154,7 +4153,7 @@ test('phone keyboard warning: grey until the first key, red afterwards, the swit
   toggle.listeners.change({ target: toggle });
   await h.flush();
   assert.equal(h.storage.get('phone-key-warn'), 'off');
-  assert.equal(button.className, 'tab key', 'switch off: quiet grey even after a keyboard was used');
+  assert.equal(button.className, 'tab key', 'switch off: quiet grey');
   assert.equal(button.title, 'Enable BT keyboard');
   toggle.checked = true;
   toggle.listeners.change({ target: toggle });
@@ -4164,7 +4163,7 @@ test('phone keyboard warning: grey until the first key, red afterwards, the swit
   const h2 = await moduleHarness({ storage: Object.fromEntries(h.storage) });
   assert.equal(h2.elements.get('key-focus').className, 'tab key warn', 'reload: still red before the tap');
   assert.equal(h2.elements.get('key-warn').checked, true);
-  const h3 = await moduleHarness({ storage: { 'phone-keys-seen': '1', 'phone-key-warn': 'off' } });
+  const h3 = await moduleHarness({ storage: { 'phone-key-warn': 'off' } });
   assert.equal(h3.elements.get('key-focus').className, 'tab key', 'reload with the switch off: grey');
   assert.equal(h3.elements.get('key-warn').checked, false);
   for (const lang of i18nExports.LANGS) {
@@ -4319,7 +4318,7 @@ test('phone keyboard after an unlock: "Tap anywhere to reconnect the keyboard", 
   await h.visibility('visible');
   assert.equal(shown(), false, 'no banner when the keyboard was not in use');
   await h.tapPage();
-  assert.equal(button.className, 'tab key', 'a tap without the banner changes nothing');
+  assert.equal(button.className, 'tab key warn', 'a tap without the banner changes nothing');
   // Keys in use, then the power button: the window blurs first, then the page is hidden.
   await h.key('j');
   assert.equal(button.className, 'tab key on');

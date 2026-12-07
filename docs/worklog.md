@@ -16,6 +16,31 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC beta 1.0.207: worker key-red-always merged (Claude). Eugene on 1.0.206: "keyboard is not obvious enough i
+think it just needs to be red even if 'never connected' I just opened the app after update. i use BT keyboard many
+times, it did not show red." Cause: 1.0.206 saved 'phone-keys-seen' only from its own first key, so his earlier
+keyboard use did not count. Coordinator read the diff: off is red whenever the Settings switch 'phone-key-warn' is on
+(default); KEYS_SEEN_KEY, keysSeen, keyWarns and the SHARED_PREF_KEYS entry removed; tests updated. App only: bridge/
+unchanged, BRIDGE_VERSION stays 1.0.205, no restart. Checks on merged main after the release edits: tsc clean; npm test 1243 (1241 pass, 2
+skipped, 0 fail); app build ok; beta channel 1.0.207. Also recorded (TODOS.md NYT item): Eugene, after 1.0.205, NYT works logged in, fails logged out
+("acceptable"); the bridge log since the 1.0.205 restart shows one NYT link refused by the site on the bridge's own
+fetch (nytimes.com still not on the Chrome list) and no desktop page sends, so the logged-out case has not reached the
+second pass yet. NOT done: his phone check of the red button; his NYT Chrome-list step.
+
+2026-12-07 UTC worker key-red-always (Claude, task task_ca61bbdcb0c6, branch eugene8080/key-red-always). Eugene,
+2026-12-07, after updating to 1.0.206: "keyboard is not obvious enough i think it just needs to be red even if 'never
+connected' ... i use BT keyboard many times, it did not show red." Done: the keyboard button is red whenever the state
+is off, on every phone from the first start. The only condition is the Settings switch 'Red keyboard button when keys
+stop' (phone-key-warn, on by default; off gives quiet grey). Armed (green dashed) and working (accent fill) unchanged.
+Removed the 'phone-keys-seen' flag: KEYS_SEEN_KEY, keysSeen and its save in keyArrived, its SHARED_PREF_KEYS entry,
+and keyWarns (trivial now; showKeyFocus uses keyWarnOn). An old saved 'phone-keys-seen' value is harmless, no
+migration. Comments in app/src/phone-header.ts, app/src/main.ts, app/src/demo-mode.ts, app/index.html and the two
+feature-list sentences in store/features.md updated. Tests: tests/phone-header.test.mjs, tests/ui.test.mjs,
+tests/key-awake.test.mjs (a fresh phone is red at start; the switch off gives grey; reload with the switch off is
+grey); tests/phone-keys.test.mjs needed no change. Checks: tsc clean; npm test 1243 (1240 pass, 3 skipped, 0 fail);
+app build ok. App only: bridge/ unchanged. NOT done: version bump, "Paste: what's new" block, beta upload, push (the
+coordinator's release step); his phone check.
+
 2026-12-07 UTC beta 1.0.206: worker key-warning merged (Cursor). Coordinator read the app diff: phone-header.ts
 keyButtonClass(state, warn) gives quiet / 'warn' (red) / 'wait' (green dashed) / 'on' (accent); keyWarns(seen, on);
 the flag 'phone-keys-seen' is saved on the first key (keyArrived) and the switch 'phone-key-warn' in Settings >

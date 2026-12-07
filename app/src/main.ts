@@ -36,7 +36,7 @@ import { orcaAgents, hermesOffered, codingThreads, originLabel, originToggleRow,
 import { createPhone, type Connection, type GlassesList, type ListModule } from './phone';
 import { bridgeUpdateAvailable } from './bridge-version';
 import { PHONE_CHAT_PAGE } from './phone-chat';
-import { fitHeader, keyButtonClass, keyWarns, KEYS_SEEN_KEY, KEY_WARN_KEY, type KeyState } from './phone-header';
+import { fitHeader, keyButtonClass, KEY_WARN_KEY, type KeyState } from './phone-header';
 import { AWAKE_TEXT, createAwakeVideo, createKeyAwake, KEY_AWAKE_KEY, type AwakeStatus, type WakeLockLike } from './key-awake';
 import { createBlackCover } from './black-cover';
 import { createTheme, THEME_KEY } from './theme';
@@ -6431,16 +6431,15 @@ function confirm(w: Workspace, p: Provider, model: string, prompt: number, label
 // it off again. Since 2026-11-30 (Eugene: "the enable BT button can go next to the home button ...
 // just make it go from grey to green") it is a small tab in the header row (phone-header.ts). Since
 // 2026-12-07 (Eugene: "the even app's keyboard button needs to be a very obvious warning color when the
-// keyboard is not connected"; option 1, red fill, "only on a phone that has used a keyboard"): off is
-// red after the first key on this phone (Settings switch on by default); armed is a green dashed
-// outline; working is the accent fill; a phone that has never received a key stays quiet grey when off.
+// keyboard is not connected"; option 1, red fill; then "it just needs to be red even if 'never connected'"):
+// off is red on every phone from the first start (Settings switch on by default; off gives quiet grey);
+// armed is a green dashed outline; working is the accent fill.
 // Its full state text is its aria-label and title; the armed text ('press any key') shows in a hint
 // under the header for the whole armed state, the working text ('tap again if keys stop') for
 // KEY_HINT_MS after keys start to arrive.
 let keyState: KeyState = 'off';
 const KEY_HINT_MS = 4000;
 let keyHintTimer: ReturnType<typeof setTimeout> | undefined; // set while the working hint shows
-let keysSeen = false; // this phone has received a key (phone-keys-seen)
 let keyWarnOn = true; // Settings switch: red when keys stop (on unless saved 'off')
 // Keeping the screen on while the keyboard is in use (Eugene, 2026-12-02: the keys stopped the moment the
 // phone's screen went off; app/src/key-awake.ts says why only a screen kept on helps). Every key and the
@@ -6476,10 +6475,6 @@ let cover: ReturnType<typeof createBlackCover> | undefined;
 // no reconnect is needed (the Even app may give the focus back by itself).
 function keyArrived() {
   keysBack();
-  if (!keysSeen) {
-    keysSeen = true;
-    prefs.set(KEYS_SEEN_KEY, '1').catch(e => diag((e as Error).message));
-  }
   setKeyState('working');
   awake.keyUsed();
 }
@@ -6542,10 +6537,9 @@ function setKeyState(next: KeyState) {
 function showKeyFocus() {
   const button = document.getElementById('key-focus');
   if (!button) return;
-  const warn = keyWarns(keysSeen, keyWarnOn);
-  const lookWarn = keyState === 'off' && warn;
+  const lookWarn = keyState === 'off' && keyWarnOn;
   const text = tr(keyState === 'working' ? 'keyFocusWorking' : keyState === 'armed' ? 'keyFocusArmed' : lookWarn ? 'keyFocusWarn' : 'keyFocusEnable');
-  button.className = keyButtonClass(keyState, warn); // quiet, red, dashed wait, or the accent while keys arrive
+  button.className = keyButtonClass(keyState, keyWarnOn); // quiet, red, dashed wait, or the accent while keys arrive
   button.setAttribute?.('data-state', keyState);
   button.setAttribute?.('aria-label', text); // the visible label is an icon (and a word where it fits)
   button.title = text;
@@ -7144,7 +7138,6 @@ async function loadPreferences() {
     } catch { /* Older or corrupt preferences safely restore all workspaces. */ }
   }
   for (const key of PHONE_PREF_KEYS) phonePrefs.set(key, await prefs.get(key));
-  keysSeen = (await prefs.get(KEYS_SEEN_KEY)) === '1';
   keyWarnOn = (await prefs.get(KEY_WARN_KEY)) !== 'off';
   useLang(pref);
   $('lang').value = langPref;

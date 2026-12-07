@@ -102,9 +102,8 @@ test('the keyboard button: quiet, red warning, dashed wait, accent working; no o
   assert.equal(phoneHeader.keyButtonClass('armed', false), 'tab key wait');
   assert.equal(phoneHeader.keyButtonClass('working', true), 'tab key on');
   assert.equal(phoneHeader.keyButtonClass('working', false), 'tab key on');
-  assert.equal(phoneHeader.keyWarns(true, true), true);
-  assert.equal(phoneHeader.keyWarns(true, false), false);
-  assert.equal(phoneHeader.keyWarns(false, true), false);
+  assert.equal(phoneHeader.KEYS_SEEN_KEY, undefined, 'no first-key condition any more');
+  assert.equal(phoneHeader.keyWarns, undefined);
 });
 
 test('the CSS draws the sizes the width model counts, and the markup starts on step 0', () => {
