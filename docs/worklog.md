@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC worker modal-wall (Claude, task task_1e93c2f34ef4, branch eugene8080/modal-wall). Gift article behind a
+sign-up box: the page's app root is (likely) aria-hidden while the box is open, and Readability drops aria-hidden
+nodes (inert it keeps; the box with role=dialog + aria-modal it removes itself). articleFromDocument now reads a
+spare copy when the page has a dialog or aria-hidden/inert content AND the first pass found under 500 characters
+(MODAL_LITTLE_TEXT): dialogs removed, aria-hidden/inert lifted; used when it has at least 2x the characters and 100
+more (MODAL_CLEARLY_MORE, MODAL_MIN_GAIN). A first pass that is only the box's own text, with nothing behind it,
+returns null (422). A page with no dialog and no hidden content is parsed once, as before; the title comes from the
+second pass's heading. Log: `modal=unhidden` on the `page id=` line and in a Chrome job's note. Extension unchanged
+(copyPage's drop list does not remove the text); no version bump. Tests: tests/reader-modal.test.mjs (7, synthetic).
+NOT done: no live NYT check (his gift link, the mechanism is unverified on the live page); no bridge restart,
+BRIDGE_VERSION bump, beta or push (coordinator).
+
 2026-12-06 UTC beta 1.0.203: worker space-hold merged (7446ff1, Cursor). Coordinator read the app diff: keydown arms a
 400 ms timer (auto-repeat ignored), the timer sends LONG_PRESS through glassEvent, keyup sends LONG_PRESS_RELEASE or,
 for a short press, the Reader page turn that Space did before (now on key up); blur, page hide, resetGlassHold and

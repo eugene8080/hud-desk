@@ -344,6 +344,13 @@ around a CAPTCHA. (`bridge/reader-page.mjs`, `addPage` in `bridge/reader.mjs`, t
   address, a private one). Newer Chrome versions ask the user once per site for "local network
   access" instead; then allow it, or the form fallback (a navigation) is used. The private-host gate
   applies as for every Reader route (the phone reaches the bridge at its tailnet origin).
+- **A sign-up box over the article (2026-12-07).** A site can show a sign-up box a few seconds after the article loads
+  and mark the rest of the page `aria-hidden="true"` while it is open; Readability drops hidden nodes, so a send then
+  had no article text (422) although the text was in the copy. When the first reading finds under 500 characters
+  and the page has a dialog (`role="dialog"`, `role="alertdialog"`, `aria-modal="true"`, `<dialog>`) or hidden
+  content, `articleFromDocument` (`bridge/reader-markdown.mjs`) reads a fresh copy once more with the dialogs
+  removed and `aria-hidden`/`inert` lifted. It keeps that reading only when it has at least twice the characters and
+  100 more; the log line then carries `modal=unhidden`. A page whose only text is the box is still refused.
 - **What the bridge does with the page.** Readability in the worker, as for a fetched link
   (linkedom never runs a script). At least 100 characters of article text, else *no article text on
   the page* (422). The document is a link: `source: 'link'`, engine **`browser`** (new value, a
