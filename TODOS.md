@@ -199,6 +199,14 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   Work Chrome even with extension 1.0.11 (links=391 scrolled=yes articles=0): the list loads only in a visible tab
   (a background tab is not drawn). Those feeds were removed; Iain MacIntyre's insider page (works) stays.
 
+- [ ] **Phone Reader card follows the glasses (Eugene, 2026-12-07: "I want the document section of the reader module in
+  the even app to reflect the articles that I have up on my G2 screen").** Worker phone-mirror-reader (Claude,
+  started): the Documents card shows the glasses' tab and place (Clipped / Feed · paper / PC Library · folder), its
+  rows, taps open on the glasses, a tab switch on the phone moves the glasses.
+- [ ] **Archive copies of paywall pages counted as articles (2026-12-07).** FT 'The bond yield that rules the world'
+  listed ready: engine=archive, 164 words with 'Subscribe to unlock this article' (3 of 5 FT ready items). Worker
+  archive-teaser (Cursor, started).
+
 - [ ] **Glasses cursor lands on a list's heading (Eugene, 2026-12-07, beta 1.0.212: "the top row shows news feeds
   and you can move the cursor to it but you can't click on it").** Cause: main.ts cursor step skips headings, then
   clamps to row 0 when no previous page exists. Same in every pickHead list (News feeds, headlines, library browser,
