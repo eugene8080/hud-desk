@@ -1385,7 +1385,9 @@ export function createReader(input, options = {}) {
   // 'profile=<6 hex>' (which Chrome profile claimed it, reader-browser.mjs claim); when the extension held the
   // copy for a declared paywall (browser-jobs.js paywallStep), 'paywall=<how the wait ended>' and 'wait=<ms>ms';
   // when it held for a loading placeholder (placeholderStep), 'placeholder=<filled|quiet|cap|budget>' and its wait.
-  // A field outside these forms (or an older extension that sends none) adds nothing; the page is accepted either way.
+  // A front-page links job (2026-12-07, extension 1.0.10): 'links=<n>' (same-site https anchors in the copy) and
+  // 'scrolled=yes|no' (whether scrolling grew that count). A field outside these forms (or an older extension that
+  // sends none) adds nothing; the page is accepted either way.
   function browserNote(job, input = {}) {
     const parts = [`profile=${/^[0-9a-f]{6}$/.test(job.profile ?? '') ? job.profile : '-'}`];
     if (BROWSER_PAYWALL.has(input.paywall)) {
@@ -1397,6 +1399,10 @@ export function createReader(input, options = {}) {
       parts.push(`placeholder=${input.placeholder}`);
       const ms = input.placeholderWaitMs;
       if (Number.isSafeInteger(ms) && ms >= 0 && ms <= 600_000) parts.push(`wait=${ms}ms`);
+    }
+    if (job.links && Number.isSafeInteger(input.linkCount) && input.linkCount >= 0 && input.linkCount <= 100_000) {
+      parts.push(`links=${input.linkCount}`);
+      parts.push(`scrolled=${input.linksGrew === true ? 'yes' : 'no'}`);
     }
     // 2026-12-05: why the Reader asked Chrome again (browser.enqueue's tag): returned, refetch or shared-again.
     if (job.tag) parts.push(`retry=${job.tag}`);
@@ -1445,7 +1451,8 @@ export function createReader(input, options = {}) {
     try {
       if (!allowedBrowserUrl(input.url, prefs.browserSites)) throw bad('browser page not allowed');
       // A News front-page job (2026-12-07): take the HTML for links, make no Reader document. Home pages often have
-      // no article text, so Readability is not run; the current capture waits for readyState 'complete' instead.
+      // no article text, so Readability is not run. Extension 1.0.10 scrolls lazy lists and copies without waiting
+      // for readyState 'complete'; older extensions still wait for complete with body text.
       if (job.links) {
         let page;
         try { page = new URL(String(input.url ?? '').trim()); } catch { throw bad('not a URL'); }

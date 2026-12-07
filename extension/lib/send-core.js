@@ -165,7 +165,9 @@ export function sharedLink(payload) {
 // ---- Run inside the page (chrome.scripting.executeScript func) ----------------------------------------
 // A copy of the page's DOM without `drop`, the same as the bookmark: -> { url, title, html }, or
 // { error: 'https' } for a page that is not https, { error: 'big' } for more than `max` bytes.
-export function copyPage(max, drop, browserSites) {
+// links (2026-12-07, extension 1.0.10): a News front-page / Chrome-feed job. The capture already waited for
+// interactive + settled same-site links (or the budget); copy without the article-text / 'complete' gate.
+export function copyPage(max, drop, browserSites, links) {
   var url = String(location.href);
   if (browserSites && url.startsWith('chrome-error:')) return { error: 'error page' };
   if (!/^https:/i.test(url)) return { error: 'https' };
@@ -189,11 +191,19 @@ export function copyPage(max, drop, browserSites) {
       if (new Blob([xml]).size > max) return { error: 'big' };
       return { url: url, title: String(document.title || ''), html: xml };
     }
-    var textNodes = document.querySelectorAll('article p, [role="article"] p, [itemprop~="articleBody"]');
-    var articleChars = Array.from(textNodes).reduce((chars, node) => chars + (node.innerText ?? node.textContent).trim().length, 0);
-    var hasArticleText = articleChars >= 100;
-    if (!hasArticleText && (document.readyState !== 'complete' || !(document.body?.innerText ?? document.body?.textContent)?.trim())) {
-      return { error: 'not ready' };
+    // Front page (links): interactive is enough; the poller scrolled lazy lists before calling.
+    if (links) {
+      if (!(document.body?.innerText ?? document.body?.textContent)?.trim() &&
+          !(document.documentElement?.innerText ?? document.documentElement?.textContent)?.trim()) {
+        return { error: 'not ready' };
+      }
+    } else {
+      var textNodes = document.querySelectorAll('article p, [role="article"] p, [itemprop~="articleBody"]');
+      var articleChars = Array.from(textNodes).reduce((chars, node) => chars + (node.innerText ?? node.textContent).trim().length, 0);
+      var hasArticleText = articleChars >= 100;
+      if (!hasArticleText && (document.readyState !== 'complete' || !(document.body?.innerText ?? document.body?.textContent)?.trim())) {
+        return { error: 'not ready' };
+      }
     }
   }
   var copy = document.documentElement.cloneNode(true);

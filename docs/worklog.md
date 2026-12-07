@@ -16,6 +16,34 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC beta 1.0.220: worker page-scroll merged (Cursor, 560d435). Coordinator read the extension diff: links jobs (front pages,
+Chrome-read feeds) run linksProbe in the tab: count same-site https links, scroll one view down per probe, copy when the
+count has not grown for 2 s (LINKS_QUIET_MS) or at the copy reserve; XML feeds copy when complete; article jobs unchanged.
+The claim carries `links`; the bridge log adds links=N scrolled=yes|no. Extension 1.0.10 (Eugene reloads it in his Work
+Chrome); old/new bridge and extension combinations stay compatible. Version: app 1.0.220; bridge/ changed, BRIDGE_VERSION
+and LATEST_BRIDGE_VERSION 1.0.220. Checks on merged main: tsc clean; npm test 1347 tests, 1345 pass, 0 fail, 2 skipped;
+beta:update RC 0, channel beta = 1.0.220; app build RC 0; bridge:restart exit 0; bridgeVersion 1.0.220. Also 2026-12-07:
+Eugene checked the Reader tab row on the G2 ('the cycling through saved news and PC works now'; 'double clicking back out
+shows the same tab selected'). Antigravity 'AI chat failed' is the glasses' AI Chat list failing to draw (main.ts aiHome
+catch, tr('aiUnavailable')), not the engine: worker ai-list-fail (Cursor) started. NOT done: his Reload of extension
+1.0.10; a live read of the Sportsnet Canucks overview page.
+
+2026-12-07 UTC worker page-scroll (Cursor; branch eugene8080/page-scroll; NOT merged, no beta, no restart, no push): front-page
+Chrome jobs (`links: true`) no longer wait for readyState `complete`. Cause (coordinator live): Sportsnet Canucks overview
+claimed in Work Chrome after 25.8 s with no page (`claimed_to_page_ms=-`); the list at the bottom is script-built and lazy.
+Extension 1.0.10 (`extension/manifest.json`): once interactive, `linksProbe` scrolls the background tab in steps and copies
+when the same-site https link count is quiet for 2 s, or at the capture budget minus the 3 s copy reserve; XML feed jobs
+still copy on `complete` without the scroll settle; article jobs keep the paywall / placeholder / article-text rules.
+Claim returns `links: true` (`bridge/reader-browser.mjs`); the page POST may send `linkCount` / `linksGrew`; `browserNote`
+adds `links=<n> scrolled=yes|no` on the existing `browser job … links` line. Old bridge + new extension and new bridge +
+1.0.9 keep working (the new step runs only when the claim carries `links`). Tests: invented pages and a fake chrome object
+in `tests/extension.test.mjs` (copy before complete; scroll adds links; article unchanged; deadline holds);
+`tests/reader-browser.test.mjs` claim shape. Checks: tsc clean; app build RC 0; npm test 1343 / 1339 pass / 1 fail
+(load-only flake, different file each full run: reader-convert then reader-library; each file alone 12/12 and 15/15);
+extension+reader-browser 58/58. Docs: `docs/reader.md` (News front pages + Fetch through the PC's Chrome). NOT done: no
+live Sportsnet check (no network); Eugene must Reload the unpacked extension in his Work Chrome; coordinator releases
+(no app/beta bump here).
+
 2026-12-07 UTC beta 1.0.219: worker reader-tabs merged (Cursor, dfb1f1e). Coordinator read the summary and the diff stat: app/src/reader-tabs.ts
 (the tab row, counts, cycling, restore via the phone key 'reader-tab' in demo-mode's keys), main.ts readerHome, a small
 bridge field (News unread on the overview; older bridges omit it, the News tab then has no count). One tab row keeps eight

@@ -6,6 +6,7 @@ import { once } from 'node:events';
 import WebSocket from 'ws';
 import { BROWSER_PENDING } from '../extension/lib/send-core.js';
 import { allowedBrowserUrl, browserSites } from '../extension/lib/browser-sites.js';
+import { createBrowserJobs } from '../bridge/reader-browser.mjs';
 import { BROWSER_WAKE_ROUTE, JOB_AVAILABLE } from '../extension/lib/browser-wake.js';
 import { ARTICLE_HTML, ARTICLE_INTRO, ARTICLE_VARIANTS_HTML, noEngines, PRIVATE_HOST, serve, tempDir, until } from './reader-helpers.mjs';
 
@@ -395,4 +396,21 @@ test('the log names the claiming profile and the paywall wait; pages without the
   await h.reader.idle();
   assert.equal((await h.item(teaser.id)).partial, true);
   assert.ok(logs.every(line => !line.includes(LINK) && !line.includes('example.test/article')));
+});
+
+test('a front-page claim carries links:true; an article claim does not (extension 1.0.10)', () => {
+  let now = 1000;
+  const jobs = createBrowserJobs({ sites: () => ['example.test'], now: () => now });
+  jobs.enqueue({ id: 'page', url: 'https://news.example.test/' }, { links: true });
+  jobs.enqueue({ id: 'article', url: 'https://news.example.test/story' });
+  const profile = 'a'.repeat(32);
+  const pending = jobs.poll(profile);
+  assert.equal(pending.length, 2);
+  const front = jobs.claim(pending[0].id, profile, 'push');
+  assert.equal(front.links, true);
+  assert.equal(front.url, 'https://news.example.test/');
+  const other = 'b'.repeat(32);
+  const article = jobs.claim(pending[1].id, other, 'alarm');
+  assert.equal(article.links, undefined);
+  assert.equal(article.url, 'https://news.example.test/story');
 });

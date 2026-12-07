@@ -88,6 +88,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-07 UTC from the newest worklog entries:
+- 2026-12-07 UTC worker page-scroll (Cursor; merged, beta 1.0.220, bridge 1.0.220, extension 1.0.10): front-page Chrome jobs scroll lazy lists and copy without
+  waiting for `complete` (extension 1.0.10); claim carries `links`; log `links=<n> scrolled=yes|no`. NOT done: his Reload
+  of the extension in Work Chrome; live Sportsnet check; coordinator beta/restart.
 - 2026-12-07 UTC worker reader-tabs (Cursor, merged, beta 1.0.219, bridge 1.0.219): Reader list row 1 is
  `[Saved {n}]  News {n}  PC` (tabs that exist only; click cycles; Left/Right on the row; counts on Saved/News; row 0
  without `{n}` when tabs show; `reader-tab` kept on the phone). Small bridge `unread` on news overview; old bridges OK.
@@ -308,7 +311,7 @@ Updated 2026-12-07 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
-  1.0.219. When Even Hub
+  1.0.220. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
