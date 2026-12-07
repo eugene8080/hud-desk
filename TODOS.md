@@ -1,12 +1,20 @@
 # Orca Glass TODOs
 Updated: 2026-12-06
 
-Current beta: **1.0.205**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
+Current beta: **1.0.206**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
 Approved (on no channel), 1.0.199 In Review; which one goes public waits on Eugene.
 Betas upload automatically after the tests and the build (release policy in CLAUDE.md, since 2026-11-10).
 Closed and superseded items, with the reason each closed: [history](docs/todo-history.md).
 
 ## Open work
+
+- [ ] **Keyboard button red when keys stop (Eugene, 2026-12-07: "the even app's keyboard button needs to be a
+  very obvious warning color when the keyboard is not connected"; he chose option 1, red fill, "only on a phone
+  that has used a keyboard").** Worker key-warning (Cursor; app only; merged, beta 1.0.206): red fill while keys
+  are not arriving after this phone's first key; green dashed outline after the tap; green while keys arrive;
+  Settings > Bluetooth keyboard 'Red keyboard button when keys stop' (on by default). Waits on Eugene's phone
+  check: red at app start and after a screen lock, dashed after the tap, green on the first key, the switch
+  off gives grey, both themes.
 
 - [ ] **Chat links to the Reader (Eugene, 2026-12-06: "when someone sends an article link like this to my WhatsApp
   can I have a option in the context menu or maybe just one click to send over to the article fetching?").** Worker

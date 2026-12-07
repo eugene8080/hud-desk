@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-07. Current beta: **1.0.205**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
+Updated: 2026-12-07. Current beta: **1.0.206**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
 
 Open this file when you update a release in Even Hub:
 
@@ -562,7 +562,10 @@ Rule for every agent: each beta release updates this file in the release commit:
   Ctrl+Home/End first and last page, Ctrl+R refresh, Ctrl+N new session or mail, Alt+Left/Right
   back and forward. Ctrl+E is the recent list without holding Ctrl. The ? page shows every key in
   two columns in the pixel font. An "Enable BT keyboard" button at the top of the phone page connects
-  the keyboard with one press and shows whether keys arrive. Pages opened from Ctrl+, or Ctrl+Shift+P
+  the keyboard with one press and shows whether keys arrive: quiet grey until this phone has used a
+  keyboard, a green dashed outline after the press until a key arrives, green while keys arrive, and
+  a red fill when keys stop (Settings > Bluetooth keyboard: "Red keyboard button when keys stop", on
+  by default). Pages opened from Ctrl+, or Ctrl+Shift+P
   go back one layer, to that menu.
 - The phone's screen stays on while keys arrive, until 10 minutes after the last key, so the keyboard
   keeps working while the phone lies on the desk or sits in a pocket (Settings > Bluetooth keyboard:
@@ -682,5 +685,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.205: An article that puts a sign-up box over itself a few seconds after it loads (a news site's gift link, for example) now reaches the Reader in full: sent from the desktop Chrome extension with the box still open, or fetched through the PC's Chrome. A page that has only the sign-up box is still refused. Needs the bridge update.
+1.0.206: Once this phone has used a Bluetooth keyboard, the keyboard button at the top of the phone page turns red whenever keys are not arriving: tap it to connect. After the tap it shows a green dashed outline until the first key, then green. Settings > Bluetooth keyboard can turn the red off. A phone that has never used a keyboard keeps the grey button.
 <!-- whatsnew:end -->

@@ -75,18 +75,36 @@ test('the header row: the title, then Black screen and the keyboard button; no H
   assert.match(header, /<p id="key-hint" class="key-hint" role="status" hidden><\/p>/);
 });
 
-test('the keyboard button: quiet while off or armed, the accent while keys arrive, no orange; Black screen always quiet', () => {
+test('the keyboard button: quiet, red warning, dashed wait, accent working; no orange; Black screen always quiet', () => {
   assert.match(rule('.tab.key, .tab.tool'), /background: var\(--surface\);/);
   assert.match(rule('.tab.key.on'), /background: var\(--accent\);/);
   assert.match(rule('.tab.key.on'), /color: var\(--accent-ink\);/);
+  assert.match(rule('.tab.key.warn'), /background: var\(--key-warn\);/);
+  assert.match(rule('.tab.key.warn'), /color: var\(--key-warn-ink\);/);
+  assert.match(rule('.tab.key.warn'), /font-weight: 700;/);
+  assert.match(rule('.tab.key.wait'), /border-style: dashed;/);
+  assert.match(rule('.tab.key.wait'), /border-color: var\(--accent\);/);
+  assert.match(rule('.tab.key.wait'), /background: transparent;/);
   assert.match(header, /id="key-focus" class="tab key"/, 'it starts as a quiet tab');
   assert.match(header, /id="black-screen" class="tab tool"/);
   assert.doesNotMatch(css, /#key-focus[^{]*\{[^}]*background/, 'no background of its own');
   assert.doesNotMatch(css, /data-state/, 'colours do not follow data-state');
   assert.doesNotMatch(html, /#b7791f|#2f7d5b/i, 'the amber and the old armed green are gone');
-  assert.equal(phoneHeader.keyButtonClass('off'), 'tab key');
-  assert.equal(phoneHeader.keyButtonClass('armed'), 'tab key');
-  assert.equal(phoneHeader.keyButtonClass('working'), 'tab key on');
+  assert.doesNotMatch(rule('.tab.key.warn') + rule('.tab.key.wait') + rule('.tab.key.on'), /--warn|#ffb000|#b7791f/i, 'no orange or amber on the button');
+  // Theme tokens: dark uses --bad (#ff5f56) with black ink; light uses #c5221f with white ink.
+  const dark = css.slice(css.indexOf(':root {'), css.indexOf('html[data-theme="light"]'));
+  const light = css.slice(css.indexOf('html[data-theme="light"]'));
+  assert.match(dark, /--key-warn: var\(--bad\); --key-warn-ink: #000000;/);
+  assert.match(light, /--key-warn: #c5221f; --key-warn-ink: #ffffff;/);
+  assert.equal(phoneHeader.keyButtonClass('off', true), 'tab key warn');
+  assert.equal(phoneHeader.keyButtonClass('off', false), 'tab key');
+  assert.equal(phoneHeader.keyButtonClass('armed', true), 'tab key wait');
+  assert.equal(phoneHeader.keyButtonClass('armed', false), 'tab key wait');
+  assert.equal(phoneHeader.keyButtonClass('working', true), 'tab key on');
+  assert.equal(phoneHeader.keyButtonClass('working', false), 'tab key on');
+  assert.equal(phoneHeader.keyWarns(true, true), true);
+  assert.equal(phoneHeader.keyWarns(true, false), false);
+  assert.equal(phoneHeader.keyWarns(false, true), false);
 });
 
 test('the CSS draws the sizes the width model counts, and the markup starts on step 0', () => {
@@ -103,7 +121,12 @@ test('the CSS draws the sizes the width model counts, and the markup starts on s
   assert.match(rule('.tab'), /font-size: var\(--s2\);/);
   assert.match(rule('.tab'), new RegExp(`padding: 0 ${phoneHeader.TAB_PAD_PX}px;`));
   assert.match(rule('.tab.key, .tab.tool'), new RegExp(`gap: ${phoneHeader.WORD_GAP_PX}px;`));
-  assert.match(rule('.tab.key, .tab.tool'), new RegExp(`border: ${phoneHeader.KEY_BORDER_PX}px solid var\\(--line\\);`));
+  assert.match(rule('.tab.key, .tab.tool'), new RegExp(`border: ${phoneHeader.TOOL_BORDER_PX}px solid var\\(--line\\);`));
+  assert.match(rule('.tab.key'), new RegExp(`border-width: ${phoneHeader.KEY_BORDER_PX}px;`));
+  // Every keyboard look keeps the same 2px border, so the header row does not move when the state changes.
+  for (const selector of ['.tab.key.on', '.tab.key.warn', '.tab.key.wait']) {
+    assert.doesNotMatch(rule(selector), /border-width:/, `${selector} keeps the 2px border`);
+  }
   assert.match(rule('#key-focus svg'), new RegExp(`width: ${phoneHeader.KEY_ICON_PX}px;`));
   assert.match(rule('#black-screen svg'), new RegExp(`width: ${phoneHeader.BLACK_ICON_PX}px;`));
   assert.match(css, new RegExp(`--tap: ${phoneHeader.TAP_PX}px;`));
