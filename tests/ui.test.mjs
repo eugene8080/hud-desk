@@ -10260,3 +10260,95 @@ test('offline: nothing saved shows an empty list; Demo mode and other modules ke
     capabilities: { modules: ['coding', 'reader'] }, reader: awayReader([]) });
   assert.match(JSON.stringify(coding.pages.at(-1)), /Cannot reach your PC/);
 });
+
+// ---- News headline gutter (2026-12-07; app/src/reader-news.ts headlineMarker) ----
+// '/' fetched and not opened, '-' opened, moving dots while fetching, 'o' where no article is fetched. Synthetic headlines.
+const newsGutter = h => container(h, 'menu-cursor').content.split('\n').map(row => row.slice(1));
+const NEWS_DOTS = ['·  ', ' · ', '  ·'];
+function newsGutterList(docs, headlines) {
+  docs.reader.newsList = async (feed, page, size) => ({ ok: true, feed: { id: feed, name: 'Wire' }, items: headlines, hasMore: false, total: headlines.length, refreshedAt: Date.now() });
+}
+const gutterHeadlines = () => [
+  { key: '2000000000000001', title: 'Unread story', state: 'ready', id: 'doc-news-1' },
+  { key: '2000000000000002', title: 'Read story', state: 'ready', id: 'doc-news-1', opened: true },
+  { key: '2000000000000003', title: 'Being fetched', state: 'fetching', id: 'doc-news-2' },
+  { key: '2000000000000004', title: 'Failed story', state: 'failed' },
+  { key: '2000000000000005', title: 'Not tried yet', state: 'unopened' },
+  { key: '2000000000000006', title: 'Only a summary', state: 'summary' },
+];
+
+test('News gutter: the Reader News tab marks / unopened, - opened, the dots while fetching (they step), o not fetched', async () => {
+  const docs = readerFixture();
+  withNews(docs);
+  newsGutterList(docs, gutterHeadlines());
+  const h = await newsHarness(docs);
+  await h.pickRow(1); // Saved -> News
+  // Row 0 is the module button, row 1 the tab row, then the headlines.
+  const gutter = newsGutter(h);
+  assert.deepEqual([gutter[2], gutter[3], gutter[5], gutter[6], gutter[7]], ['/', '-', 'o', 'o', 'o']);
+  assert.ok(NEWS_DOTS.includes(gutter[4]), `moving dots: '${gutter[4]}'`);
+  // The animation advances a frame on each step.
+  const frames = [gutter[4]];
+  const step = [...h.timers.values()][0];
+  assert.ok(step, 'a dot timer runs while a headline is being fetched');
+  for (let i = 0; i < 3; i++) { await step(); await h.flush(); frames.push(newsGutter(h)[4]); }
+  assert.ok(frames.every(frame => NEWS_DOTS.includes(frame)), frames.join('|'));
+  assert.equal(new Set(frames).size, 3, `three different dot frames: ${frames.join('|')}`);
+});
+
+test('News gutter: the headline list of a feed (a pickHead list) animates the dots and marks the rows; opened after reading', async () => {
+  const docs = readerFixture();
+  withNews(docs, { feeds: [{ id: NEWS_FEED, name: 'Wire' }, { id: NEWS_FEED_2, name: 'Harbour Post' }] });
+  const headlines = gutterHeadlines();
+  newsGutterList(docs, headlines);
+  const h = await newsHarness(docs);
+  await h.pickRow(1);
+  await h.pickRow(2); // the Wire feed
+  assert.match(container(h, 'head').content, /^\[Wire\]/);
+  let gutter = newsGutter(h);
+  assert.deepEqual([gutter[1], gutter[2], gutter[4], gutter[5], gutter[6]], ['/', '-', 'o', 'o', 'o']);
+  assert.ok(NEWS_DOTS.includes(gutter[3]), `moving dots: '${gutter[3]}'`);
+  // Before this fix the dots never moved here: no timer was started for a list that is not a module's.
+  const timers = [...h.timers.values()];
+  assert.equal(timers.length, 1, 'one dot timer');
+  const frames = [gutter[3]];
+  for (let i = 0; i < 3; i++) { await timers[0](); await h.flush(); frames.push(newsGutter(h)[3]); }
+  assert.equal(new Set(frames).size, 3, `the dots step: ${frames.join('|')}`);
+  // The failed row keeps its label on the right.
+  assert.ok(rightColumn(h).includes('[Failed]'));
+  // The list is read again every 5 s while a fetch runs: the article is ready and was opened, the dots stop, '-' shows.
+  headlines[0].opened = true;
+  headlines[2].state = 'ready'; headlines[2].opened = true;
+  assert.ok([...h.timeouts.values()].some(({ delay }) => delay === 5000), 'a re-read is scheduled');
+  await h.debounce();
+  gutter = newsGutter(h);
+  assert.deepEqual([gutter[1], gutter[2], gutter[3], gutter[4]], ['-', '-', '-', 'o']);
+  assert.equal(h.timers.size, 0, 'the dot timer stops with the last busy row');
+});
+
+test('News gutter: o draws in the native font and in every pixel font; a busy headline row draws the dots there too', () => {
+  for (const font of fineExports.FINE_FONTS) assert.equal(fineExports.missingGlyphs('o/-', font).length, 0, `${font} has o, / and -`);
+  assert.equal(listExports.glassWidth('o') > 0, true);
+  const rows = [{ title: 'Unread', marker: '/' }, { title: 'Not fetched', marker: 'o' }, { title: 'Fetching', marker: '', busy: true }];
+  for (const font of fineExports.FINE_FONTS) {
+    const frames = [0, 1, 2].map(frame => JSON.stringify(fineExports.fineListTiles({ head: { button: '[Wire]', title: '', count: '' }, rows }, font, fineExports.INK_MAX, 1, frame)));
+    assert.equal(new Set(frames).size, 3, `${font}: the dots step`);
+    const withO = JSON.stringify(fineExports.fineListTiles({ head: { button: '[Wire]', title: '', count: '' }, rows: [{ title: 'Not fetched', marker: 'o' }] }, font, fineExports.INK_MAX, 1, 0));
+    const blank = JSON.stringify(fineExports.fineListTiles({ head: { button: '[Wire]', title: '', count: '' }, rows: [{ title: 'Not fetched', marker: '' }] }, font, fineExports.INK_MAX, 1, 0));
+    assert.notEqual(withO, blank, `${font}: o is drawn in the gutter`);
+  }
+});
+
+test('News gutter offline: / and - from the phone copy under the News tab and in a feed\'s list', async () => {
+  const seed = await seededPhoneCopy(async store => {
+    await store.saveDoc({ item: savedItem('a1', 'Unread saved', { addedAt: Date.now() - 1000 }), doc: { text: 'Short article text.', position: 0 }, sourceLabel: 'Wire', newsFeed: 'f1', inFeed: true });
+    await store.saveDoc({ item: savedItem('a2', 'Read saved', { addedAt: Date.now() - 2000, opened: true }), doc: { text: 'Another text.', position: 0 }, sourceLabel: 'Wire', newsFeed: 'f1', inFeed: true });
+    await store.setFeeds([{ id: 'f1', name: 'Wire', refreshedAt: 1, headlines: [
+      { key: 'k1', title: 'Unread saved', id: 'a1', publishedAt: Date.now() - 3600_000 }, { key: 'k2', title: 'Read saved', id: 'a2', publishedAt: Date.now() - 7200_000 }] }], new Set(['a1', 'a2']));
+  });
+  const h = await moduleHarness({ paired: true, healthError: new TypeError('Failed to fetch'), storage: { code: 'eho1.fixture.code', module: 'reader', ...seed },
+    capabilities: { modules: ['coding', 'reader'] }, reader: awayReader([]) });
+  await h.pickRow(1);
+  assert.deepEqual(readerRows(h).slice(1), ['Unread saved', 'Read saved']);
+  assert.deepEqual(newsGutter(h).slice(2, 4), ['/', '-']);
+});

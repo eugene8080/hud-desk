@@ -1,7 +1,7 @@
 # Orca Glass TODOs
 Updated: 2026-12-06
 
-Current beta: **1.0.220**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
+Current beta: **1.0.221**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
 Approved (on no channel), 1.0.199 In Review; which one goes public waits on Eugene.
 Betas upload automatically after the tests and the build (release policy in CLAUDE.md, since 2026-11-10).
 Closed and superseded items, with the reason each closed: [history](docs/todo-history.md).
@@ -176,8 +176,8 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 - [ ] **News headline markers (Eugene, 2026-12-07: "the news articles are missing the moving dots when processing / for
   unread - for read ... we need a symbol for articles that are not yet fetched").** headlineColumns had marker ''.
-  Worker news-markers (Claude, started 2026-12-07): '/' fetched unopened, '-' opened, moving dots while fetching, a
-  not-fetched symbol (default 'o', checked against the fonts), offline list too.
+  Worker news-markers (Claude, merged, beta 1.0.221): '/' fetched unopened, '-' opened, moving dots while fetching,
+  'o' not fetched (ASCII, every font), offline list too. His G2 check open.
 
 - [ ] **Glasses cursor lands on a list's heading (Eugene, 2026-12-07, beta 1.0.212: "the top row shows news feeds
   and you can move the cursor to it but you can't click on it").** Cause: main.ts cursor step skips headings, then

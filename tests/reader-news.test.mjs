@@ -233,6 +233,21 @@ test('overview unread: ready articles not yet opened (Reader tab count); open al
   assert.equal((await h.news.overview()).unread, 2);
 });
 
+test('list rows carry opened for a ready article whose record was opened (headline gutter), and agree with the unread count', async t => {
+  const h = harness(t, { settings: { preload: 2 } });
+  await h.news.refresh(h.FEED);
+  await h.news.idle();
+  let list = await h.news.list(h.FEED, 0, 40);
+  assert.ok(list.items.filter(entry => entry.state === 'ready').every(entry => !('opened' in entry)), 'none opened: no field');
+  const ready = list.items.filter(entry => entry.state === 'ready');
+  assert.equal(ready.length, 2);
+  h.records.get(ready[0].id).opened = true; // what the Reader does after displaying the article
+  list = await h.news.list(h.FEED, 0, 40);
+  assert.deepEqual(list.items.filter(entry => entry.state === 'ready').map(entry => entry.opened === true), [true, false]);
+  assert.ok(list.items.filter(entry => entry.state !== 'ready').every(entry => !('opened' in entry)));
+  assert.equal((await h.news.overview()).feeds[0].unread, list.items.filter(entry => entry.state === 'ready' && !entry.opened).length, 'the tab count matches the rows');
+});
+
 test('a user open goes before the queued preloads: the preload waits while a user fetch runs, and an opened item is not fetched twice', async t => {
   const h = harness(t, { settings: { preload: 3 }, options: { busyMs: 1000 } });
   h.setBusy(true);
@@ -580,15 +595,16 @@ test('a feed whose last 20 tries gave no readable article tries at most 2 new it
   assert.equal(free.news.peek().feeds[free.FEED].recent.some(Boolean), true);
 });
 
-test('preload mode: presets of metered sites default to "When I open it", the others to "Ready in advance"; a matched URL feed takes the preset\'s', () => {
-  const open = ['wapoWorld', 'wapoPolitics', 'wapoUs', 'wapo', 'scmp', 'economist', 'ft', 'wsjWorld', 'wsjMarkets', 'wsjBusiness', 'wsjTech', 'wsjPolitics', 'wsj'];
+test('preload mode: only the metered presets (Washington Post, SCMP, The Economist) default to "When I open it"; free-stories papers (FT, WSJ) and the others to "Ready in advance"; a matched URL feed takes the preset\'s', () => {
+  const open = ['wapoWorld', 'wapoPolitics', 'wapoUs', 'wapo', 'scmp', 'economist'];
   for (const id of Object.keys(PRESETS)) assert.equal(PRESETS[id].mode, open.includes(id) ? 'open' : 'ahead', id);
   const feeds = readNews({ feeds: [
     { id: '0000000000000001', name: 'x', url: PRESETS.wapoWorld.url, addedAt: 1 },
     { id: '0000000000000002', name: 'x', url: 'https://example.com/custom', addedAt: 1 },
     { id: '0000000000000003', name: 'x', url: PRESETS.bbc.url, addedAt: 1 },
-    { id: '0000000000000004', name: 'x', url: PRESETS.ft.url, addedAt: 1, preloadMode: 'ahead' }] }).feeds;
-  assert.deepEqual(feeds.map(feed => feed.preloadMode), ['open', 'ahead', 'ahead', 'ahead'], 'a saved choice stays; otherwise the preset\'s default; custom feeds are ahead');
+    { id: '0000000000000004', name: 'x', url: PRESETS.ft.url, addedAt: 1, preloadMode: 'open' },
+    { id: '0000000000000005', name: 'x', url: PRESETS.wsj.url, addedAt: 1 }] }).feeds;
+  assert.deepEqual(feeds.map(feed => feed.preloadMode), ['open', 'ahead', 'ahead', 'open', 'ahead'], 'a saved choice stays (FT saved as open); otherwise the preset\'s default; custom feeds are ahead');
 });
 
 test('"When I open it": no background fetch, every headline listed, an opened one is fetched then and a known subscriber-only one is hidden or marked', async t => {

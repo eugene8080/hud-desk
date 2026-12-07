@@ -16,6 +16,33 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC beta 1.0.221: worker news-markers merged (Claude, 8a1dbc9, and the follow-up 23d883f after Eugene asked 'what happened
+to the Wall Street journal?': both WSJ feeds showed nothing ready because they were 'When I open it'; the coordinator set
+FT, WSJ World and WSJ front page to 'ahead' on his bridge, and the follow-up changed the WSJ and FT preset defaults).
+Coordinator read the summary: headline markers as above; syncLoadingDots now starts for pickHead lists; bridge list rows
+carry opened:true for a ready opened article (old bridges: none). Version: app 1.0.221; bridge/ changed, BRIDGE_VERSION
+and LATEST_BRIDGE_VERSION 1.0.221. Checks on merged main: tsc clean; npm test 1353 tests, 1351 pass, 0 fail, 2 skipped;
+beta:update RC 0, channel beta = 1.0.221; app build RC 0; bridge:restart exit 0 (health 200 after 11.3 s); bridgeVersion
+1.0.221; BBC list rows carry `opened` (1 of 29); modes: NYT, FT, WSJ World, WSJ front page ahead; Economist, Washington
+Post, SCMP open. NOT done: his G2 check.
+
+2026-12-07 UTC worker news-markers (Claude, branch eugene8080/news-markers; not released): gutter markers on the News headline rows.
+Eugene: "the news articles are missing the moving dots when processing / for unread - for read ... a symbol for articles that are
+not yet fetched". Done: (1) `headlineMarker` in app/src/reader-news.ts: `/` ready and unopened, `-` opened, '' while fetching (the dots
+draw the gutter), `o` (NEWS_NOT_FETCHED) for new, unopened ('When I open it'), summary, failed, partial and subscriber rows; the right
+label is unchanged. `o` chosen because it is ASCII (native font, and every pixel font: the test checks `missingGlyphs` for all of them),
+it reads as an empty place, and it differs from `/`, `-` and the dots. (2) Cause of the missing dots: main.ts show() started
+`syncLoadingDots` only for lists with `s.module`; the feed's headline list is a `pickHead` list, so no timer ran. Now `s.module || s.pickHead`
+(the Reader's News tab, a module list, already animated). The 5 s re-read builds a new screen each time; the dot step is 500 ms (1 s in
+pixel lists), so the frame still advances between reads. (3) 'Opened': the bridge's GET /api/reader/news/list rows carry `opened: true`
+for a ready article whose Reader record is opened (same test as the unread count); older bridges send none (unopened). (4) The offline News
+lists pass `opened` from the phone copy; they list only saved articles, so they show `/` and `-` and never `o`. Tests: tests/reader-news-app.test.mjs
+(markers), tests/ui.test.mjs 'News gutter' (tab list, feed list with stepping dots and the re-read to opened, every pixel font draws `o` and the
+dots, offline), tests/reader-news.test.mjs (opened on rows, matches the tab count). Docs: docs/reader.md 'News feeds'. NOT done: version
+bump, beta, bridge restart, push (brief); the bridge `opened` field needs a bridge restart to be live (until then every ready headline shows
+`/`); Eugene's G2 check.
+2026-12-07 UTC news-markers follow-up (coordinator request): the WSJ presets (the WSJ constant, so the front page too) and FT default to preloadMode 'ahead' (free-stories papers; both WSJ feeds showed nothing ready as 'When I open it'); only Washington Post, SCMP and The Economist stay 'open'. A feed whose user saved a mode keeps it (test: FT saved 'open' stays). Live feeds were switched by the coordinator. NOT done: restart (the new defaults reach only feeds with no saved mode, after a bridge restart).
+
 2026-12-07 UTC beta 1.0.220: worker page-scroll merged (Cursor, 560d435). Coordinator read the extension diff: links jobs (front pages,
 Chrome-read feeds) run linksProbe in the tab: count same-site https links, scroll one view down per probe, copy when the
 count has not grown for 2 s (LINKS_QUIET_MS) or at the copy reserve; XML feeds copy when complete; article jobs unchanged.

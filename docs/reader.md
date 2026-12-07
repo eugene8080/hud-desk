@@ -217,9 +217,9 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
   described below. *When I open it* (`'open'`) fetches nothing in the background: the headline list shows **every** headline
   (an unknown one marked *Summary*, a click fetches it through Chrome as usual); a story once known to be subscriber only
   is hidden with *Only articles I can read* on and marked *Subscriber* when off; if its fetch fails, the failure page still
-  offers the feed's description as the Preview document. Defaults: *When I open it* for the Washington Post, SCMP, The
-  Economist, Financial Times and WSJ presets (and a URL feed with the same address: it takes the default when no choice is
-  saved); *Ready in advance* for Bloomberg, NYT, BBC, CBC, The Guardian, The Province, CNN and custom feeds. The phone shows
+  offers the feed's description as the Preview document. Defaults: *When I open it* for the metered Washington Post, SCMP and The
+  Economist presets (and a URL feed with the same address: it takes the default when no choice is
+  saved); *Ready in advance* for Bloomberg, NYT, FT, WSJ (free-stories papers: no monthly allowance to protect; 2026-12-07 UTC, both WSJ feeds showed nothing ready as *When I open it*), BBC, CBC, The Guardian, The Province, CNN and custom feeds. The phone shows
   the mode per feed (a select) with a one-line note on metered sites; `POST /api/reader/news/settings` `{ preloadMode: { id,
   value: 'ahead'|'open' } }`. The no-subscription rules below apply to *Ready in advance* feeds.
 
@@ -327,6 +327,14 @@ First feed: Bloomberg's front page, 10 articles preloaded; the New York Times' f
   (or the headline list when several feeds). A headline with no article yet is fetched now: the waiting page shows the
   Reader's progress. If it fails, the page shows the reason and a click reads the feed's description as a short
   document marked *Preview*. The list reads again every 5 s while an article is being fetched.
+  **Gutter markers** (2026-12-07, as the Reader's documents have them): `/` the article is fetched and not opened yet,
+  `-` it was opened (the article's Reader record, the same test as the unread count on the tab row), the moving dots
+  while it is being fetched (the same animation as a busy row in a module list; the headline list is a `pickHead` list
+  and did not start it before), and `o` where no full article is here yet: not tried, *When I open it* feeds, summary
+  rows, a failed fetch (it keeps `[Failed]` on the right) and a teaser (`[Preview]`, `[Subscriber]`). `o` is plain
+  ASCII, so the native font and every pixel font draw it (a test checks each font). The bridge's headline rows carry
+  `opened: true` for a ready, opened article; an older bridge sends none, so its articles show `/`. The phone's offline
+  News list uses `/` and `-` from its copy (it lists only saved articles, so it never shows `o`).
 - **Phone.** Settings > Reader > *News feeds*: the compact add select, an address with a name and *Feed (RSS/Atom)* or
   *Front page*, Remove, the switch, *Articles kept ready per feed*, per feed the access type (and for metered the monthly
   allowance and *Used this month* line), and a status line (when it was read, items, ready, subscriber only, failed, the

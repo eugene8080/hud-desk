@@ -324,7 +324,8 @@ export type LibraryRecent = { ok?: boolean; items: ReaderItem[]; hasMore: boolea
 // document yet). id: the Reader document, once there is one. chrome false: the articles' site is not on the Chrome list.
 // summary: the feed has no readable article, so the row opens the feed's description (the Preview document).
 export type NewsState = 'ready' | 'fetching' | 'failed' | 'partial' | 'subscriber' | 'new' | 'summary' | 'unopened';
-export type NewsHeadline = { key: string; title: string; state: NewsState; publishedAt?: number; id?: string; free?: boolean };
+// opened: the article's Reader record was opened (older bridges send none: treated as unopened).
+export type NewsHeadline = { key: string; title: string; state: NewsState; publishedAt?: number; id?: string; free?: boolean; opened?: boolean };
 export type NewsKind = 'rss' | 'page';
 // 'ahead': the preload; 'open': nothing is fetched until a headline is opened (metered sites).
 export type NewsPreloadMode = 'ahead' | 'open';

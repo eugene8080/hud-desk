@@ -35,8 +35,19 @@ export function headlineRight(headline: Pick<NewsHeadline, 'state' | 'publishedA
   return word ? `[${word}]` : '';
 }
 
+// The gutter of a headline row, as the Reader's documents have it: '/' the article is fetched and not opened yet, '-' opened,
+// the moving dots (busy) while it is fetched, and NEWS_NOT_FETCHED where no full article is here yet (not tried, 'When I open it'
+// feeds, summary rows, a failed fetch, a teaser). 'o' is plain ASCII, so the native font and every pixel font draw it, and it
+// reads as an empty place (Eugene, 2026-12-07: "a symbol for articles that are not yet fetched").
+export const NEWS_NOT_FETCHED = 'o';
+export function headlineMarker(headline: Pick<NewsHeadline, 'state' | 'opened'>): string {
+  if (headline.state === 'fetching') return '';
+  if (headline.state === 'ready') return headline.opened ? '-' : '/';
+  return NEWS_NOT_FETCHED;
+}
+
 export const headlineColumns = (headline: NewsHeadline, now = Date.now()): SessionColumns =>
-  ({ marker: '', title: headline.title, right: headlineRight(headline, now), busy: headline.state === 'fetching', preserveSuffix: false });
+  ({ marker: headlineMarker(headline), title: headline.title, right: headlineRight(headline, now), busy: headline.state === 'fetching', preserveSuffix: false });
 
 // Short right label for a feed's access type (glasses feed list). Metered: used/total, 'N used', or 'Used up'.
 export function feedAccessRight(feed: Pick<NewsFeed, 'access' | 'meter' | 'allowance'>): string {
