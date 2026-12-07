@@ -280,8 +280,13 @@ const codingFirstRow = 3, chatFirstRow = 2, readerFirstRow = 1, aiFirstRow = 2;
 const codingPageSize = (font: ReaderText = listText) => listRows(font) - codingFirstRow;
 const chatPageSize = (font: ReaderText = listText) => listRows(font) - chatFirstRow;
 const aiPageSize = (font: ReaderText = listText) => listRows(font) - aiFirstRow;
-// Keep the existing eight-document Native layout (with 'Browse PC folders' too: Native has nine rows under row 0).
-const readerPageSize = (font: ReaderText = listText) => font === 'native' ? 8 : listRows(font) - readerFirstRow - readerLead();
+// Native: eight documents a page (row 0 and nine rows under it). One lead row ('Browse PC folders'
+// or 'News') uses the ninth row that was free; each lead row after the first takes a document slot so
+// row 0 + lead rows + documents stay within those nine and the native list does not scroll. A pixel
+// font shows every row under row 0, minus the lead rows.
+const readerPageSize = (font: ReaderText = listText) => font === 'native'
+  ? 8 - Math.max(0, readerLead() - 1)
+  : listRows(font) - readerFirstRow - readerLead();
 let listFontRevision = 0;
 // Lists drawn in the menu font: the module lists and the filter pickers (agent, workspace, label,
 // network). Not the Extra dimming list, the Ctrl+, / Ctrl+P lists or the new-session pickers.
@@ -2972,7 +2977,8 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
     if (!active()) return;
     const items = result.items.filter(item => !phone?.swipeDeleteHides('reader', item.id));
     // Library folders (2026-12-05): 'Browse PC folders' is row 1 on every page (as AI Chat's 'New chat'); the documents
-    // follow it. Native keeps eight documents a page (its ninth row was free); a pixel font shows one fewer.
+    // follow it. Native keeps eight documents a page with at most one lead row (the ninth row was free); News as a
+    // second lead row takes one document slot (readerPageSize). A pixel font subtracts every lead row.
     const lead = readerLead();
     const leadKinds = readerLeadKinds();
     const leadRows: SessionColumns[] = leadKinds.map(kind => ({ marker: '', title: tr(kind === 'browse' ? 'readerBrowse' : 'newsRow'), right: '' }));

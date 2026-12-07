@@ -88,6 +88,11 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-07 UTC from the newest worklog entries:
+- 2026-12-07 UTC worker news-fixes (Cursor, branch eugene8080/news-fixes; no beta): Native Reader list
+  page size shrinks by a second lead row (Browse + News: seven documents); phone News 'Only articles I
+  can read' is the Settings switch; a preload refusal Chrome can fix while the site is not on the Chrome
+  list pauses that feed until the next refresh (one probe), resumes when the site is added. NOT done:
+  version bump, beta, bridge restart, push; his G2 check; live NYT after nytimes.com is on the Chrome list.
 - 2026-12-07 UTC worker news-feed (Claude, merged, beta 1.0.209, bridge 1.0.209): Reader News: feeds
   (Bloomberg front page, NYT top stories, any RSS/Atom; none by default), preload N readable articles one every 30 s
   through the Reader's link path (PC Chrome for listed sites), 'Only articles I can read', headlines in the Reader list's

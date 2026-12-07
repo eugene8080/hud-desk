@@ -113,8 +113,12 @@ test('phone Settings > Reader > News feeds: presets with one tap, the status lin
   assert.equal(p.calls.changed, 1, 'the app reads the capabilities again');
   assert.ok(!p.buttons().includes('Add Bloomberg front page'), 'the preset is added: its button goes');
   assert.equal(p.$('news-status').textContent, 'Saved.');
-  // The switch.
-  const box = p.document.querySelector('#news-list input[type="checkbox"]');
+  // The switch: the same markup as the other Settings switches.
+  const label = p.document.querySelector('#news-list label.check');
+  const box = label.querySelector('input[type="checkbox"]');
+  assert.equal(label.className, 'check');
+  assert.equal(box.getAttribute('role'), 'switch');
+  assert.equal(label.querySelector('span').textContent, 'Only articles I can read');
   box.checked = false;
   box.dispatchEvent(new p.document.defaultView.Event('change'));
   await settle();

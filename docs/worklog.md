@@ -16,6 +16,21 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC worker news-fixes (Cursor, task task_682fa22f5fcd, branch eugene8080/news-fixes): three fixes to Reader News
+after beta 1.0.209. (1) Glasses: Native Reader list overflowed with 'Browse PC folders' and 'News' (row 0 + 2 lead rows + 8
+documents = 11 rows; Native has 10). `readerPageSize` now shrinks the Native page by lead rows beyond the first (8 with
+none or one lead, 7 with both). Pixel fonts already subtracted `readerLead()`. Tests: Native browse only (unchanged
+1-8), news only (1-8), browse + news (1-7, Next/Previous page, cursor kept on a document after a refresh); Terminus with
+both leads requests `listRows - 1 - 2`. (2) Phone: Settings > Reader > News feeds 'Only articles I can read' is
+`<label class="check"><input type="checkbox" role="switch">` with the label beside it, as the other Settings switches;
+the old `#news-list .library-root label.row` rule is gone. (3) Bridge: a preload failure that only the PC's Chrome can
+fix (`chromeCanFix`) while the site is not on 'Fetch through the PC's Chrome' pauses that feed until the next refresh
+(one probe per refresh), does not count the try, logs `news feed=<id> paused (site not on the Chrome list)` once per
+refresh; adding the site (POST /api/reader/settings browserSites) resumes those items at once with tries reset; untried
+items stay 'new' and fetch when opened; a feed the bridge's own fetch can read is unchanged. Tests: fake hooks, injected
+clock, no network. Checks: tsc clean; npm test 1272 tests, 1269 pass, 0 fail, 3 skipped; app build ok. NOT done: version bump, beta, bridge restart, push (coordinator); live NYT
+preload after adding nytimes.com to the Chrome list; Eugene's G2 check of the Native list.
+
 2026-12-07 UTC beta 1.0.209: worker news-feed merged (Claude). Coordinator read the diff: bridge/reader-news.mjs decides which links
 to fetch and when; the fetch is the Reader's link path (linkIn with `news: <feed id>`), so Chrome, Wayback and the paywall
 rules are unchanged; record.chromeTeaser is set only when a Chrome profile claimed the job and returned a teaser, so a
