@@ -117,6 +117,13 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   Plan: 'Remove the key' in the dedicated profile's extension options (no dialog; undo = paste the setup code). Not
   done by the coordinator: the click needs the real mouse on Windows (orca: background_unavailable) and he was using
   that window; waits on Eugene (his click, or his OK to take the foreground). Check NYT login in the Work profile.
+  Done by Eugene ~17:0x UTC: 'Remove the key' in the dedicated profile (his screenshot: 'Removed. Nothing is sent
+  until you paste a code again'). Another session reported the tunnel at ~140 channels (Chrome ~129); the coordinator
+  set News preload 0 while the dedicated profile (bdf4f6) still claimed jobs with its window closed (tunnel 16->35 on
+  one fetch), then back to 10 after the key was removed. Work-profile (04f1fd) Chrome fetches left the tunnel flat
+  (12-15 connections), the bridge (node) holds no tunnel connection. Custom feeds added on his bridge (he asked when
+  he sees the other papers): BBC, CBC, Guardian, Economist, FT, Washington Post world, WSJ World, SCMP; The Province
+  refused ('at most 10 feeds'); the Economist feed answers 403 to the bridge's own fetch. Both sent to news-sources.
   2. Found on 1.0.209, fixed in beta 1.0.210 (worker news-fixes, Cursor, merged): the native
   Reader list shows a scroll bar with both 'Browse PC folders' and 'News' (8 documents a page + 2 lead rows); the
   phone's 'Only articles I can read' is a large plain checkbox, not the Settings switch; a feed whose site is not
