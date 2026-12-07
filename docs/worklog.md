@@ -16,6 +16,23 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC worker phone-mirror-reader (Claude Sonnet 5.5; branch eugene8080/phone-mirror-reader; app only, no version bump, beta, restart or push):
+Eugene: "I want the document section of the reader module in the even app to reflect the articles that I have up on my G2 screen ...
+right now it's just showing articles from the clipped module". The Documents card now draws the glasses' Reader list. New
+app/src/reader-mirror.ts (row model `MirrorRow` / `ReaderMirror`, `mirrorRows`, `mirrorTitle`, `mirrorTabs`; type-only imports). main.ts: a Reader list
+passes `mirror: { tab, place, lead, items }` to `showModuleList`, which publishes its columns (tab row skipped), range, tab counts and a click per row
+(`publishReaderMirror`); the glasses' own list screens (a paper's headlines, library folder, Recently opened, offline feeds and offline headlines)
+publish before `show`. A tap on a row without a document runs the glasses' click through `pickFromPhone` (goes to the Reader module first);
+a tab tap runs `selectReaderTabFromPhone` (the glasses' tab switch, `readerHome(0, 1)`). phone.ts: title = tab and place (+ ` |P`), range line, a
+segmented `#docs-tabs` (hidden with fewer than two tabs), document rows keep share / swipe delete / Keep on phone / conversions, other rows are plain
+buttons; with no mirror yet it draws the Clipped list it read itself. app/index.html: `docs-tabs`, `docs-range`; the title lost its data-i18n (phone.ts sets it).
+Docs: docs/reader.md 'The phone's Documents card follows the glasses'. Checked: tsc clean; tests/reader-card.test.mjs 51 pass (8 new: title and place, rows with
+markers and |P in order, tap on a headline, tap on a document, folders, tab control and switch, Only on phone, last state kept, helpers, a source check that
+every Reader list publishes). NOT done: his phone and G2 check; main.ts glue has no runtime test (main.ts is the browser entry; the source check
+covers that each list publishes); the card shows the glasses' page, not the full 32-document list the old card read (no paging buttons here: the glasses' page turns move
+it); a tap on a non-document row while the glasses are in another module runs the glasses click on the last list's state (stale closure), not checked on a device;
+no change to store/features.md, site/ or CLAUDE.md "Current state" (no release; the coordinator adds it on merge).
+
 2026-12-07 UTC worker flaky-convert (Cursor; branch eugene8080/flaky-convert; NOT merged, no beta, no restart, no push):
 make 'Reader engines: an unavailable engine is 409; a failed or timed-out conversion keeps the earlier text' deterministic.
 Cause: the timeout case spawned a real `sleep` stub with `timeouts.agent = 700`, then asserted `Date.now() - started < 10_000`.

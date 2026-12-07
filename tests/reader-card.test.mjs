@@ -1735,3 +1735,150 @@ test('Settings: revealSetting opens every fold that holds an element, shows Sett
   assert.deepEqual(c.saved.at(-1), ['phone-settings-open', 'set-reader,part-browser']);
   assert.equal(c.phone.revealSetting('no-such-element'), false);
 });
+
+// ---- The Documents card follows the glasses' Reader list (phone-mirror-reader, 2026-12-07) ----
+// main.ts publishes what the glasses list shows (tab, place, rows, the tab row's counts); the card draws it. Synthetic rows.
+const mirror = (extra = {}) => ({ tab: 'saved', place: '', phoneOnly: false, tabs: [], rows: [], count: '', ...extra });
+const feedRows = picks => [
+  { marker: '', title: 'Bloomberg · 2 of 5 used', right: '' },
+  { marker: '/', title: 'Rates hold steady', right: '[1h|P]', pick: () => picks.push('rates') },
+  { marker: '-', title: 'Oil slips', right: '[3h]', pick: () => picks.push('oil') },
+  { marker: 'o', title: 'Not fetched yet', right: '[4h]', pick: () => picks.push('late') },
+];
+
+test('mirror: the card is titled by the tab and place and lists the glasses rows in order, with their markers and |P', async () => {
+  const c = card();
+  await settle();
+  const picks = [];
+  c.phone.setReaderMirror(mirror({ tab: 'news', place: 'Bloomberg', count: '1-3 of 3', rows: feedRows(picks) }));
+  assert.equal(c.document.getElementById('docs-title').textContent, 'Feed · Bloomberg');
+  assert.equal(c.document.getElementById('docs-range').textContent, '1-3 of 3');
+  const titles = [...c.document.querySelectorAll('#docs-list .doc')].map(r => r.textContent);
+  assert.equal(titles.length, 4);
+  assert.match(titles[0], /^Bloomberg · 2 of 5 used/);
+  assert.match(titles[1], /Rates hold steady/);
+  assert.match(titles[1], /\/ \[1h\|P\]/);
+  assert.match(titles[2], /- \[3h\]/);
+  assert.match(titles[3], /o \[4h\]/);
+  // Unread ('/') is bold, as on the glasses; the heading row has no button.
+  assert.ok(c.row('Rates hold steady').querySelector('.doc-title').classList.contains('unread'));
+  assert.ok(!c.row('Oil slips').querySelector('.doc-title').classList.contains('unread'));
+  assert.equal(c.document.querySelectorAll('#docs-list .doc-title').length, 3);
+  // The old Documents list of the Clipped tab is not drawn: 'Trail handbook' is not on the glasses.
+  assert.equal(c.row('Trail handbook'), undefined);
+});
+
+test('mirror: a tap on a headline row does what a click does on the glasses; a document row opens it on the glasses', async () => {
+  const c = card();
+  await settle();
+  const picks = [];
+  c.phone.setReaderMirror(mirror({ tab: 'news', place: 'Bloomberg', rows: feedRows(picks) }));
+  c.click(c.row('Oil slips').querySelector('.doc-title'));
+  assert.deepEqual(picks, ['oil']);
+  // A Clipped row with its document keeps the card's own actions and opens through openOnGlasses.
+  const item = doc({ id: 'doc-clip', title: 'Clipped page', kind: 'article', source: 'link', engine: 'readability', opened: false });
+  c.phone.setReaderMirror(mirror({ rows: [{ marker: '/', title: 'Clipped page', right: '[Web|20:04|P]', item, pick: () => picks.push('wrong') }] }));
+  assert.equal(c.document.getElementById('docs-title').textContent, 'Clipped');
+  assert.match(c.row('Clipped page').textContent, /\[Web\|20:04\|P\]/);
+  assert.ok(c.row('Clipped page').querySelector('.doc-title').classList.contains('unread'));
+  c.click(c.row('Clipped page').querySelector('.doc-title'));
+  await settle();
+  assert.deepEqual(c.calls.open, ['doc-clip']);
+  assert.deepEqual(picks, ['oil']);
+  // Its share button and Keep on phone stay (the document's own actions).
+  assert.ok(c.row('Clipped page').querySelector('.doc-share'));
+});
+
+test('mirror: library folders and files; the title names the folder; a folder tap runs the glasses click', async () => {
+  const c = card();
+  await settle();
+  const picks = [];
+  c.phone.setReaderMirror(mirror({ tab: 'pc', place: 'Books/Field', count: '1-2 of 2', rows: [
+    { marker: '*', title: 'Sort: Name', right: '', pick: () => picks.push('sort') },
+    { marker: '', title: 'Maps', right: '[folder]', pick: () => picks.push('maps') },
+    { marker: '', title: 'Guide.pdf', right: '[PDF|2 MB]', pick: () => picks.push('guide') },
+  ] }));
+  assert.equal(c.document.getElementById('docs-title').textContent, 'PC Library · Books/Field');
+  c.click(c.row('Maps').querySelector('.doc-title'));
+  c.click(c.row('Guide.pdf').querySelector('.doc-title'));
+  assert.deepEqual(picks, ['maps', 'guide']);
+});
+
+test('mirror: the tab control has the glasses tabs and counts; a tap moves the glasses; hidden with one tab', async () => {
+  const selected = [];
+  const c = card({ extra: { readerSelectTab: async tab => { selected.push(tab); } } });
+  await settle();
+  c.phone.setReaderMirror(mirror({ tabs: [{ tab: 'saved', count: 2, phoneOnly: false }, { tab: 'news', count: 5, phoneOnly: true }, { tab: 'pc', count: null, phoneOnly: false }] }));
+  const tabs = c.document.getElementById('docs-tabs');
+  assert.equal(tabs.hidden, false);
+  const labels = [...tabs.querySelectorAll('button')].map(b => b.textContent);
+  assert.deepEqual(labels, ['Clipped 2', 'Feed 5 |P', 'PC Library']);
+  assert.deepEqual([...tabs.querySelectorAll('button')].map(b => b.getAttribute('aria-selected')), ['true', 'false', 'false']);
+  c.click(tabs.querySelectorAll('button')[2]);
+  await settle();
+  assert.deepEqual(selected, ['pc']);
+  // The glasses then publish the PC Library list; the selected segment follows.
+  c.phone.setReaderMirror(mirror({ tab: 'pc', tabs: [{ tab: 'saved', count: 2, phoneOnly: false }, { tab: 'news', count: 5, phoneOnly: true }, { tab: 'pc', count: null, phoneOnly: false }] }));
+  assert.deepEqual([...tabs.querySelectorAll('button')].map(b => b.getAttribute('aria-selected')), ['false', 'false', 'true']);
+  // The tab already shown does nothing.
+  c.click(tabs.querySelectorAll('button')[2]);
+  await settle();
+  assert.deepEqual(selected, ['pc']);
+  // No tab row on the glasses (only Clipped): no control here.
+  c.phone.setReaderMirror(mirror({ tabs: [] }));
+  assert.equal(tabs.hidden, true);
+});
+
+test('mirror: Only on phone shows |P in the title; an empty list says so', async () => {
+  const c = card();
+  await settle();
+  c.phone.setReaderMirror(mirror({ tab: 'news', phoneOnly: true, rows: [] }));
+  assert.equal(c.document.getElementById('docs-title').textContent, 'Feed |P');
+  assert.equal(c.document.querySelector('#docs-list .muted').textContent, 'No documents yet');
+});
+
+test('mirror: the last Reader state stays when the card is drawn again (glasses in another module); offline copies draw the same', async () => {
+  const c = card();
+  await settle();
+  const phoneCopies = [
+    { marker: '', title: 'Offline article', right: '[Web|20:04]', item: doc({ id: 'doc-off', title: 'Offline article', kind: 'article', source: 'link', engine: 'readability' }) },
+  ];
+  c.phone.setReaderMirror(mirror({ rows: phoneCopies }));
+  c.phone.render();
+  await settle();
+  assert.ok(c.row('Offline article'));
+  assert.equal(c.row('Trail handbook'), undefined);
+  assert.equal(c.document.getElementById('docs-title').textContent, 'Clipped');
+});
+
+test('mirror: main.ts publishes from every Reader list the glasses can show', () => {
+  const main = readFileSync(new URL('../app/src/main.ts', import.meta.url), 'utf8');
+  // showModuleList publishes a list that carries a mirror spec; each Reader content list carries one.
+  assert.match(main, /if \(module === 'reader' && screen\.mirror\)/);
+  const reader = main.split("showModuleList('reader'").slice(1).map(part => part.slice(0, 700));
+  // The 'Reader unavailable' error list publishes nothing: the card keeps the last list.
+  const content = reader.filter(part => /columns/.test(part) && !/readerUnavailable/.test(part.slice(0, 200)));
+  assert.ok(content.length >= 8, `reader lists with columns: ${content.length}`);
+  assert.equal(content.filter(part => !/mirror:/.test(part)).length, 0);
+  // The glasses' own list screens (paper headlines, library folders, Recently opened, offline feeds) publish too.
+  assert.ok((main.match(/publishReaderMirror\('/g) ?? []).length >= 5);
+  assert.match(main, /readerSelectTab: tab => selectReaderTabFromPhone\(tab\)/);
+});
+
+test('mirror helpers: mirrorRows skips the tab row, marks only the clickable rows, and maps the click to the column index', () => {
+  const { mirrorRows, mirrorTitle, mirrorTabs } = load('reader-mirror.ts', {});
+  const clicks = [];
+  const item = { id: 'a' };
+  const columns = [{ marker: '', title: '[Clipped 2]  Feed', right: '' }, { marker: '', title: 'Budget', right: '' },
+    { marker: '/', title: 'One', right: '[1h]' }, { marker: '-', title: 'Two', right: '[2h|P]' }, { marker: '', title: 'Nothing more', right: '' }];
+  const rows = mirrorRows(columns, { skip: 1, firstItem: 2, itemCount: 2, items: [item, undefined], pick: i => clicks.push(i) });
+  assert.deepEqual([...rows.map(r => r.title)], ['Budget', 'One', 'Two', 'Nothing more']);
+  assert.deepEqual([...rows.map(r => typeof r.pick)], ['undefined', 'function', 'function', 'undefined']);
+  assert.equal(rows[1].item, item);
+  assert.equal(rows[2].item, undefined);
+  rows[2].pick();
+  assert.deepEqual(clicks, [3]);
+  assert.equal(mirrorTitle('Feed', 'Bloomberg', true), 'Feed · Bloomberg |P');
+  assert.equal(mirrorTitle('Clipped', '', false), 'Clipped');
+  assert.deepEqual(JSON.parse(JSON.stringify(mirrorTabs(['saved', 'pc'], { saved: 3 }, { pc: true }))), [{ tab: 'saved', count: 3, phoneOnly: false }, { tab: 'pc', count: null, phoneOnly: true }]);
+});

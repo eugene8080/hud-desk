@@ -708,7 +708,10 @@
            per PDF the conversions the bridge offers (Claude and Codex ask first). phone.ts fills it; every
            value from the PC is textContent. -->
       <section class="card" id="docs-card" aria-labelledby="docs-title" hidden>
-        <header class="card-h"><h4 id="docs-title" data-i18n="readerListTitle">Documents</h4><button type="button" id="docs-refresh" class="icon-btn" aria-label="Refresh documents" data-i18n-aria="docsRefresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></header>
+        <header class="card-h"><h4 id="docs-title">Documents</h4><button type="button" id="docs-refresh" class="icon-btn" aria-label="Refresh documents" data-i18n-aria="docsRefresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></header>
+        <!-- phone-mirror-reader (2026-12-07): the glasses' Reader tabs (Clipped / Feed / PC Library) and the page range; phone.ts fills both. -->
+        <div id="docs-tabs" class="seg" role="tablist" hidden></div>
+        <p id="docs-range" class="note" hidden></p>
         <p class="note"><span data-i18n="readerOpenNote">Tap a title to read it on the glasses.</span>
           <span data-i18n="swipeHint">Swipe left to delete.</span></p>
         <div id="docs-list"></div>

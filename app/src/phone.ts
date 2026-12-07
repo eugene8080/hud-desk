@@ -12,6 +12,8 @@ import { moduleLabel, type GlassModule } from './session-list';
 import { chatTime } from './chat';
 import { docActionLabel as actionLabel, docAsksFirst as asksFirst, readerKindLabel, readerTitle, choiceLabel, isConvertEngine, pdfEngineLabel, pdfProgressText, pdfSettingLabel, pdfSettingNote, cloudProxyLine, type DocAction, type LinkAction } from './reader-module';
 import { createSendPages, type SendCodes } from './reader-send';
+import type { MirrorRow, ReaderMirror } from './reader-mirror';
+import type { ReaderTab } from './reader-tabs';
 import { createReaderFolder, FOLDER_ISSUES } from './reader-folder';
 import { createPhoneLibrary } from './phone-library';
 import { createPhoneNews } from './phone-news';
@@ -130,6 +132,8 @@ export type PhoneDeps = {
   deleteDocument(item: ReaderItem): Promise<void>;
   // A tap on a document's title opens it on the glasses (2026-11-30).
   openOnGlasses(item: ReaderItem): Promise<void>;
+  // The Documents card's tab control (phone-mirror-reader, 2026-12-07): the glasses' Reader switches to this tab too.
+  readerSelectTab?(tab: ReaderTab): Promise<void>;
   // Library folders (2026-12-05; capabilities.readerLibrary; app/src/phone-library.ts): offered, and a file read on the
   // glasses (main.ts openLibraryFromPhone).
   libraryOffered?(): boolean;
@@ -303,6 +307,9 @@ export function createPhone(deps: PhoneDeps) {
   // one wins), and the Claude/Codex/Remove choice waiting for Confirm.
   let docs: ReaderItem[] | null = null;
   let docsError = '';
+  // What the glasses' Reader list shows (main.ts publishes it); null until the glasses drew a Reader list. Kept while the
+  // glasses are in another module: the card then shows the last Reader state.
+  let mirror: ReaderMirror | null = null;
   let docsRequest = 0;
   let docsLoading = false;
   let docsTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1896,15 +1903,83 @@ export function createPhone(deps: PhoneDeps) {
     return '';
   }
 
+  // The card follows the glasses' Reader list (phone-mirror-reader): title = tab and place, a tab control, the glasses' rows.
+  function renderDocsHead() {
+    const tabs = byId('docs-tabs');
+    const range = byId('docs-range');
+    const TAB_KEY: Record<ReaderTab, Key> = { saved: 'readerTabSaved', news: 'readerTabNews', pc: 'readerTabPc' };
+    byId('docs-title').textContent = mirror
+      ? `${tr(TAB_KEY[mirror.tab])}${mirror.place ? ` · ${mirror.place}` : ''}${mirror.phoneOnly ? ' |P' : ''}`
+      : tr('readerListTitle');
+    range.textContent = mirror?.count ?? '';
+    range.hidden = !mirror?.count;
+    const offered = mirror && mirror.tabs.length > 1 ? mirror.tabs : [];
+    tabs.hidden = !offered.length;
+    tabs.replaceChildren(...offered.map(entry => {
+      const name = tr(TAB_KEY[entry.tab]);
+      const button = el('button', `seg-item${entry.tab === mirror!.tab ? ' on' : ''}`,
+        `${name}${entry.count ? ` ${entry.count}` : ''}${entry.phoneOnly ? ' |P' : ''}`);
+      button.type = 'button';
+      button.setAttribute('role', 'tab');
+      button.setAttribute('aria-selected', String(entry.tab === mirror!.tab));
+      button.setAttribute('aria-label', name);
+      button.addEventListener('click', () => { void selectTab(entry.tab); });
+      return button;
+    }));
+  }
+
+  // A tab chosen on the phone moves the glasses' Reader to it; the glasses then publish the new list.
+  async function selectTab(tab: ReaderTab) {
+    if (mirror?.tab === tab) return;
+    const status = byId('docs-status');
+    status.textContent = '';
+    try { await deps.readerSelectTab?.(tab); }
+    catch (e) { status.textContent = (e as Error).message || tr('readerNotDone'); }
+  }
+
+  // A row with no document behind it (a paper, a headline, a folder, a library file): the glasses' marker and columns; a
+  // tap does what a click does on the glasses.
+  function mirrorPlainRow(row: MirrorRow) {
+    const box = el('div', 'doc');
+    const label = row.title || row.right;
+    if (!row.pick) { box.append(el('div', 'muted', [row.marker, label, row.title ? row.right : ''].filter(Boolean).join(' '))); return box; }
+    const title = el('button', `doc-title doc-open${row.marker === '/' ? ' unread' : ''}`, row.title);
+    title.type = 'button';
+    title.addEventListener('click', () => {
+      const status = byId('docs-status');
+      status.textContent = '';
+      try { row.pick?.(); } catch (e) { status.textContent = (e as Error).message || tr('readerNotDone'); }
+    });
+    const head = el('div', 'doc-head');
+    head.append(title);
+    box.append(head);
+    const meta = [row.marker, row.right].filter(Boolean).join(' ');
+    if (meta) box.append(el('div', 'muted doc-mirror-meta', meta));
+    return box;
+  }
+
   function renderDocs() {
+    renderDocsHead();
     const list = byId('docs-list');
+    if (mirror) {
+      const rows = mirror.rows.filter(row => !(row.item && deletions.hides('reader', row.item.id)));
+      if (!rows.length) { list.replaceChildren(el('p', 'muted', tr('readerEmpty'))); return; }
+      list.replaceChildren(...rows.map(row => row.item ? docRow(row.item, row) : mirrorPlainRow(row)));
+      return;
+    }
     if (!docs) {
       list.replaceChildren(el('p', 'muted', docsError ? `${tr('readerUnavailable')}: ${docsError}` : tr('refreshing')));
       return;
     }
     const visible = docs.filter(item => !deletions.hides('reader', item.id));
     if (!visible.length) { list.replaceChildren(el('p', 'muted', tr('readerEmpty'))); return; }
-    list.replaceChildren(...visible.map(item => {
+    list.replaceChildren(...visible.map(item => docRow(item)));
+  }
+
+  // One document row with its state and actions. glasses: the glasses' row, when the card mirrors them (its right column
+  // - '[Web|20:04|P]' - joins the details).
+  function docRow(item: ReaderItem, glasses?: MirrorRow): HTMLElement {
+    {
       const row = el('div', 'doc');
       const wrap = () => swipeRow(row, 'reader', item.id, readerTitle(item), () => deps.deleteDocument(item));
       // Never opened: bold, as the glasses mark it '/'. A tap opens it on the glasses (2026-11-30).
@@ -1916,7 +1991,7 @@ export function createPhone(deps: PhoneDeps) {
       row.append(head);
       const state = docState(item);
       const engine = item.engine && item.status !== 'waiting' ? engineName(item.engine) : '';
-      row.append(el('div', 'muted', [readerKindLabel(item.kind), chatTime(item.addedAt), engine, state].filter(Boolean).join(' · ')));
+      row.append(el('div', 'muted', [readerKindLabel(item.kind), chatTime(item.addedAt), engine, state, glasses?.right].filter(Boolean).join(' · ')));
       // A failed conversion of a document that still has text keeps its reason here too.
       if (item.status === 'ready' && item.error) row.append(el('div', 'muted', tr('readerFailed', item.error)));
       const wait = confirming?.id === item.id ? confirming.action : null;
@@ -1988,7 +2063,7 @@ export function createPhone(deps: PhoneDeps) {
         if (note) row.append(el('div', 'muted', note));
       }
       return wrap();
-    }));
+    }
   }
   // Why a Keep on phone tap did not keep the document (cleared on the next tap).
   const keepNotes = new Map<string, string>();
@@ -2311,7 +2386,9 @@ export function createPhone(deps: PhoneDeps) {
     if (!byId('page-settings').hidden && deps.modules().selected !== 'reader') refreshFolder();
   }, DOCS_POLL_MS);
 
-  return { connection, setBridgeUpdate, load, render, retranslate, refreshLabels, refreshDocs, renderLists, showSettings, showModulePage, revealSetting, page: () => page,
+  return { connection, setBridgeUpdate, load, render, retranslate, refreshLabels, refreshDocs, renderLists, showSettings,
+    // The glasses drew a Reader list (main.ts publishReaderMirror): the Documents card follows it.
+    setReaderMirror: (next: ReaderMirror | null) => { mirror = next; if (deps.modules().selected === 'reader') renderDocs(); }, showModulePage, revealSetting, page: () => page,
     swipeDeleteHides: deletions.hides, commitSwipeDelete: deletions.commit,
     refreshAiChats: () => { aiChats = null; aiChatsError = ''; render(); },
     // The phone copy changed (a sync, a keep, a clear): the Settings part and the document list draw again.
