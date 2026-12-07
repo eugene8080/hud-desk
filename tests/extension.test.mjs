@@ -14,7 +14,7 @@ import sharp from 'sharp';
 import { COMMAND, LINK_MENU, PAGE_MENU, createSender, wire } from '../extension/background.js';
 import { runOptions } from '../extension/options.js';
 import { STORE, checkBridge, readSetup } from '../extension/lib/extension-store.js';
-import { BROWSER_ALARM, BROWSER_FAILURE_STORE, BROWSER_ROUTE, createBrowserPoller, linksProbe,
+import { BROWSER_ALARM, BROWSER_FAILURE_STORE, BROWSER_ROUTE, createBrowserPoller, linksProbe, linksStep,
   wireBrowserPoller } from '../extension/lib/browser-jobs.js';
 import { BROWSER_WAKE_ROUTE, JOB_AVAILABLE, KEEPALIVE } from '../extension/lib/browser-wake.js';
 import { copyPage, LANGS, MAX_PAGE_HTML_BYTES, PAGE_DROP, textFor } from '../extension/lib/send-core.js';
@@ -45,7 +45,7 @@ test('the manifest: Manifest V3, host access only on request, files present, a v
   // Every file it names exists; icons have their sizes.
   for (const file of ['background.js', 'options.html', 'options.js', 'options.css', 'lib/send-core.js', 'lib/extension-store.js',
     'lib/browser-jobs.js', 'lib/browser-sites.js', 'lib/browser-wake.js', 'lib/page-access.js']) assert.ok(existsSync(new URL(file, EXT)), file);
-  assert.equal(manifest.version, '1.0.10');
+  assert.equal(manifest.version, '1.0.11');
   for (const [size, file] of [...Object.entries(manifest.icons), ...Object.entries(manifest.action.default_icon)]) {
     const meta = await sharp(readFileSync(new URL(file, EXT))).metadata();
     assert.deepEqual([meta.width, meta.height], [Number(size), Number(size)], file);
@@ -89,11 +89,14 @@ test('options lists configured domains and asks for each grant only on a click',
 
 // html: the page's markup, or a function of the fake clock (ms since the poll began) for a page that changes while the
 // tab is open. The poller's delay() advances that clock by the time it asked for, so waits are exact and instant.
-// links: a News front-page claim (extension 1.0.10); html may also be (clock, { scrolls }) for lazy lists.
+// links: a News front-page claim (extension 1.0.10+); html may also be (clock, { scrolls }) for lazy lists.
+// height: scrollHeight of the fake page (number, or (clock, { scrolls }) => number). Default 4000 so a links job
+// must scroll; pass a short height (e.g. 800) for a static page that is already at the bottom.
 // budgetMs + abortBudget: abort the capture signal after budgetMs of fake clock (deadline hold).
 function browserFake({ url = PAGE, tabUrl = url, grant = true, stuck = false, states, challenge = false, scriptError,
   navigationError, revoke = false, postStatus, legacy = false, ruleError, priorRules = [], tabIds = [27],
-  setup, request, html = ARTICLE_HTML, remainingMs = 90_000, links = false, budgetMs, abortBudget = false } = {}) {
+  setup, request, html = ARTICLE_HTML, remainingMs = 90_000, links = false, budgetMs, abortBudget = false,
+  height = 4000 } = {}) {
   const fake = fakeChrome({ setup });
   const calls = [];
   const tabs = [];
@@ -149,7 +152,7 @@ function browserFake({ url = PAGE, tabUrl = url, grant = true, stuck = false, st
     }
     stubVisibility(document);
     // linkedom has no layout: a tall page and a scrollBy that records steps for lazy-list fixtures.
-    const scrollHeight = 4000;
+    const scrollHeight = typeof height === 'function' ? height(clock, { scrolls }) : height;
     const view = 800;
     let scrollY = Math.min(scrolls * view, Math.max(0, scrollHeight - view));
     const root = document.documentElement;
@@ -164,6 +167,7 @@ function browserFake({ url = PAGE, tabUrl = url, grant = true, stuck = false, st
       innerHeight: view,
       get scrollY() { return scrollY; },
       scrollBy(_x, y) { scrolls += 1; scrollY = Math.min(scrollY + y, scrollHeight); },
+      scrollTo(_x, y) { scrollY = Math.max(0, Math.min(y, Math.max(0, scrollHeight - view))); },
     };
     // As Chrome does: the function's source, run in the page with JSON copies of its arguments.
     const call = `(${func})(${(args ?? []).map(arg => JSON.stringify(arg)).join(', ')})`;
@@ -260,12 +264,14 @@ test('poller captures an interactive article while Chrome is still loading', asy
   assert.match(fake.calls.at(-2)[1].html, /Sea kale/);
 });
 
-// ---- Front-page links jobs (extension 1.0.10, 2026-12-07) --------------------------------------------------------
+// ---- Front-page links jobs (extension 1.0.10 / 1.0.11, 2026-12-07) ----------------------------------------------
 // Sportsnet-style home pages stay 'loading' past the capture budget and fill article lists only after scroll.
 const FRONT = 'https://news.example.test/hockey/teams/overview/';
 const frontLink = (n) => `<a href="https://news.example.test/story-${n}">Harbour board adds ferry run ${n}</a>`;
 const frontPage = (n) => `<!DOCTYPE html><html><head><title>Team overview</title></head>` +
   `<body><main><h1>Team overview</h1>${Array.from({ length: n }, (_, i) => frontLink(i + 1)).join('')}</main></body></html>`;
+const articleLink = (n) =>
+  `<a href="https://news.example.test/nhl/article/canucks-story-${n}/">Canucks insider notes story ${n} from the wire</a>`;
 
 test('a links job copies an interactive front page before readyState complete', async () => {
   const fake = browserFake({
@@ -280,8 +286,21 @@ test('a links job copies an interactive front page before readyState complete', 
   assert.equal(sent.linksGrew, false);
   assert.ok(fake.injected.some(([name]) => name === 'linksProbe'));
   assert.ok(!fake.injected.some(([name]) => name === 'pageAccess'), 'front pages skip the article paywall probe');
-  assert.ok(fake.clock >= 1200 + 2000, 'waits for the links quiet window');
+  // Tall page scrolled: 1.0.11 waits the longer bottom quiet (4 s), not only 2 s.
+  assert.ok(fake.clock >= 1200 + 4000, 'waits for the bottom quiet window after a scroll');
   assert.ok(fake.clock < 10_000, 'does not wait for complete');
+});
+
+test('a static short front page copies within the old 2 s quiet (no scroll)', async () => {
+  const fake = browserFake({
+    url: FRONT, links: true, html: frontPage(3), height: 800,
+    states: [{ status: 'loading', readyState: 'interactive' }],
+  });
+  await fake.run();
+  assert.equal(fake.pagePost[1].linkCount, 3);
+  assert.equal(fake.scrolls, 0, 'already at the bottom');
+  assert.ok(fake.clock >= 1200 + 2000, 'still waits the short quiet');
+  assert.ok(fake.clock < 1200 + 4000, 'does not wait the longer bottom quiet');
 });
 
 test('scrolling a links job adds lazily loaded same-site links', async () => {
@@ -296,6 +315,36 @@ test('scrolling a links job adds lazily loaded same-site links', async () => {
   assert.equal(sent.linksGrew, true);
   assert.ok(fake.scrolls >= 1, 'scrolled the background tab');
   assert.match(sent.html, /ferry run 6/);
+});
+
+test('a list that appears 3 s after reaching the bottom is captured', async () => {
+  // Tall page: settle + scroll steps reach the bottom, then article links land 3 s later (Sportsnet-style).
+  let bottomAt = null;
+  const fake = browserFake({
+    url: FRONT, links: true,
+    states: [{ status: 'loading', readyState: 'interactive' }],
+    height: (clock, { scrolls }) => {
+      const atBottom = scrolls * 800 + 800 >= 4000;
+      if (atBottom) bottomAt ??= clock;
+      // Height grows when the late list mounts so linksStep restarts the bottom quiet.
+      return atBottom && bottomAt !== null && clock >= bottomAt + 3000 ? 5200 : 4000;
+    },
+    html: (clock, { scrolls }) => {
+      const atBottom = scrolls * 800 + 800 >= 4000;
+      if (atBottom) bottomAt ??= clock;
+      const nav = frontPage(4);
+      if (atBottom && bottomAt !== null && clock >= bottomAt + 3000) {
+        return nav.replace('</main>', `${articleLink(1)}${articleLink(2)}</main>`);
+      }
+      return nav;
+    },
+  });
+  await fake.run();
+  assert.match(fake.pagePost[1].html, /nhl\/article\/canucks-story-1/);
+  assert.match(fake.pagePost[1].html, /nhl\/article\/canucks-story-2/);
+  assert.ok(fake.pagePost[1].linkCount >= 6, 'nav links plus the late articles');
+  assert.equal(fake.pagePost[1].linksGrew, true);
+  assert.ok(fake.clock >= (bottomAt ?? 0) + 3000 + 4000 - 500, 'waited past the late list and the bottom quiet');
 });
 
 test('an article job is unchanged when the claim has no links flag', async () => {
@@ -330,12 +379,58 @@ test('linksProbe counts same-site https anchors and reports a scroll step', () =
   let y = 0;
   Object.defineProperty(root, 'scrollTop', { get: () => y, set: v => { y = v; } });
   document.scrollingElement = root;
-  const window = { innerHeight: 800, get scrollY() { return y; }, scrollBy(_x, dy) { y += dy; } };
+  const window = { innerHeight: 800, get scrollY() { return y; }, scrollBy(_x, dy) { y += dy; },
+    scrollTo(_x, top) { y = top; } };
   const result = vm.runInNewContext(`(${linksProbe})(${JSON.stringify(['example.test'])})`,
     { document, location: { href: FRONT }, URL, window });
   assert.equal(result.links, 2);
   assert.equal(result.scrolled, true);
+  assert.equal(result.atBottom, false);
+  assert.equal(result.height, 4000);
   assert.ok(y > 0);
+});
+
+test('linksStep: short quiet when never scrolled; longer quiet after a scroll reaches the bottom', () => {
+  let t = 0;
+  const short = { now: () => t, copyBy: 60_000, linkCount: null, firstLinks: null, scrolledGrew: false,
+    everScrolled: false, bottomHeight: null, quietSince: null };
+  assert.equal(linksStep({ links: 2, scrolled: false, atBottom: true, height: 800 }, short), null);
+  t = 1999;
+  assert.equal(linksStep({ links: 2, scrolled: false, atBottom: true, height: 800 }, short), null);
+  t = 2000;
+  assert.deepEqual(linksStep({ links: 2, scrolled: false, atBottom: true, height: 800 }, short), {},
+    'short page: copy after the old 2 s quiet');
+
+  t = 0;
+  const tall = { now: () => t, copyBy: 60_000, linkCount: null, firstLinks: null, scrolledGrew: false,
+    everScrolled: false, bottomHeight: null, quietSince: null };
+  assert.equal(linksStep({ links: 2, scrolled: true, atBottom: false, height: 4000 }, tall), null);
+  assert.equal(tall.everScrolled, true);
+  t = 3000;
+  assert.equal(linksStep({ links: 2, scrolled: false, atBottom: true, height: 4000 }, tall), null);
+  assert.equal(tall.quietSince, 3000, 'bottom quiet starts when the bottom is first reached');
+  t = 6999;
+  assert.equal(linksStep({ links: 2, scrolled: false, atBottom: true, height: 4000 }, tall), null,
+    'under 4 s from reaching the bottom');
+  t = 7000;
+  assert.deepEqual(linksStep({ links: 2, scrolled: false, atBottom: true, height: 4000 }, tall), {});
+});
+
+test('linksStep: a height growth at the bottom restarts the quiet window', () => {
+  let t = 0;
+  const grew = { now: () => t, copyBy: 60_000, linkCount: null, firstLinks: null, scrolledGrew: false,
+    everScrolled: true, bottomHeight: null, quietSince: null };
+  assert.equal(linksStep({ links: 4, scrolled: false, atBottom: true, height: 4000 }, grew), null);
+  t = 2000;
+  assert.equal(linksStep({ links: 10, scrolled: false, atBottom: true, height: 5200 }, grew), null);
+  assert.equal(grew.bottomHeight, 5200);
+  assert.equal(grew.scrolledGrew, true);
+  assert.equal(grew.quietSince, 2000);
+  t = 5000;
+  assert.equal(linksStep({ links: 10, scrolled: false, atBottom: true, height: 5200 }, grew), null,
+    'only 3 s since the height growth');
+  t = 6000;
+  assert.deepEqual(linksStep({ links: 10, scrolled: false, atBottom: true, height: 5200 }, grew), {});
 });
 
 // ---- A declared paywall (extension 1.0.6, 2026-12-05) ------------------------------------------------------------

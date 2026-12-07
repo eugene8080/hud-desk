@@ -672,7 +672,8 @@ export function createNews(deps) {
           // reason, the saved list stays and the next refresh (list open after 5 minutes, or the 30-minute timer) asks again.
           if (onChromeList() && hooks.fetchPage) {
             let page = null;
-            try { page = await hooks.fetchPage(feed.url); } catch (error) { page = { reason: reasonOf(error) }; }
+            try { page = await hooks.fetchPage(feed.url, { rule: ruleOf(feed), site }); }
+            catch (error) { page = { reason: reasonOf(error) }; }
             if (!page?.html) throw Object.assign(new Error('chrome'), { chromeReason: page?.reason || 'no reason' });
             parsed = parsePage(page.html, { url: feed.url, site, rule: ruleOf(feed) });
             http = 200;
@@ -717,6 +718,14 @@ export function createNews(deps) {
       }
       fs.http = http;
       fs.error = '';
+      // A page feed whose HTML had no article links (Sportsnet bottom list still loading, 2026-12-07): keep the
+      // last good list; do not replace it with an empty one. The links job log already shows articles=0.
+      if (kindOf(feed) === 'page' && (parsed.items?.length ?? 0) === 0) {
+        const kept = fs.order?.length ?? 0;
+        log(`news feed=${feedId} http=${http} items=0 kept=${kept}${via ? ` via=${via}` : ''} no article links`);
+        await save();
+        return true;
+      }
       fs.refreshedAt = now();
       if (parsed.title && !feed.preset) fs.title = parsed.title;
       let added = 0;

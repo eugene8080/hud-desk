@@ -1,7 +1,7 @@
 # Orca Glass TODOs
 Updated: 2026-12-06
 
-Current beta: **1.0.223**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
+Current beta: **1.0.224**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
 Approved (on no channel), 1.0.199 In Review; which one goes public waits on Eugene.
 Betas upload automatically after the tests and the build (release policy in CLAUDE.md, since 2026-11-10).
 Closed and superseded items, with the reason each closed: [history](docs/todo-history.md).
@@ -216,6 +216,11 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   3,840 on 24.23.0. Open: the laptop (check `node -v`; if below 24.16.0, `nvm install 24.23.0`, `nvm use
   24.23.0`, then reinstall the global tools listed by `npm ls -g --depth=0` under the old version). Details:
   docs/worklog.md 2026-12-05 'worker flaky-tests-2' and 'Node 24.23.0 on the bridge PC'.
+
+- [ ] **Flaky under load: 'Reader engines: an unavailable engine is 409; a failed or timed-out conversion keeps the
+  earlier text' (tests/reader-convert.test.mjs).** Failed in the full run 3 times on 2026-12-07 (betas 1.0.217,
+  1.0.224, and in two workers' runs), 13.6-14.5 s; its file alone passes 12/12; a second full run passes. Make it
+  deterministic (injected clock / held fakes, as flaky-tests-2 did for others). Not started.
 
 - [ ] **Load-only test failures (2026-12-05).** Worker flaky-tests-2 (Claude, merged 2026-12-05): the
   tests/reader-chrome-retry.test.mjs:236 race fixed (jobs end by the injected clock; assertion failures 4 of 14

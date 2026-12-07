@@ -95,7 +95,8 @@ test('a page feed is read through a Chrome job that makes no Reader record', asy
     <a href="https://news.example.test/world/">World</a>
     <a href="https://news.example.test/2026/12/07/us/second-story">Second story on the winter ferry</a>
     </body></html>`;
-  const h = await fixture(t, { paths: [], fetch: async url => {
+  const logs = [];
+  const h = await fixture(t, { paths: [], log: line => logs.push(line), fetch: async url => {
     if (url === 'https://news.example.test/') return { bytes: Buffer.from(pageHtml), contentType: 'text/html', url, status: 200 };
     if (url.startsWith('https://archive.org/')) throw Object.assign(new Error('remote-failed'), { status: 404 });
     return { bytes: Buffer.from(ARTICLE_HTML), contentType: 'text/html', url, status: 200 };
@@ -109,10 +110,16 @@ test('a page feed is read through a Chrome job that makes no Reader record', asy
     return pending ? (await h.send('/api/reader/browser-jobs', { action: 'claim', jobId: pending.id, profileId: PROFILE })).data.job : null;
   });
   assert.equal(job.url, 'https://news.example.test/');
-  assert.equal((await h.send('/api/reader/page', { jobId: job.id, claim: job.claim, url: job.url, html: pageHtml })).data.ok, true);
+  assert.equal(job.links, true);
+  assert.equal((await h.send('/api/reader/page', {
+    jobId: job.id, claim: job.claim, url: job.url, html: pageHtml, linkCount: 3, linksGrew: true,
+  })).data.ok, true);
+  assert.ok(logs.some(line => /browser job id=\S+ links profile=\S+ links=3 scrolled=yes articles=2/.test(line)),
+    logs.filter(line => /browser job/.test(line)).join('\n'));
   const feed = set.feeds[0].id;
   await until(async () => (await h.get(`/api/reader/news/list?feed=${feed}`)).data.total === 2);
   const list = (await h.get(`/api/reader/news/list?feed=${feed}`)).data;
   assert.deepEqual(list.items.map(entry => entry.title), ['First story from the harbour board', 'Second story on the winter ferry']);
   assert.deepEqual((await h.get('/api/reader/list')).data.items, [], 'the front page is not a Reader document');
+  assert.ok(logs.some(line => /news feed=\S+ http=200 items=2 .* via=chrome/.test(line)), logs.join('\n'));
 });

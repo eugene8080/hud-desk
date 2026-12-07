@@ -437,6 +437,25 @@ test('a listed page feed whose Chrome read fails keeps its last list, never uses
   assert.deepEqual(h.requests, []);
 });
 
+test('a page feed whose Chrome HTML has links but 0 article matches keeps its last list and logs no article links', async t => {
+  const feeds = [{ id: 'bbbbbbbbbbbbbbbb', name: 'Example front', url: 'https://example.com/', kind: 'page', addedAt: 1, onlyReadable: true }];
+  const h = harness(t, { settings: { feeds, preload: 0 }, chromeHtml: PAGE });
+  await h.news.refresh('bbbbbbbbbbbbbbbb');
+  const before = (await h.news.list('bbbbbbbbbbbbbbbb', 0, 40)).items.map(entry => entry.title);
+  assert.equal(before.length, 4);
+  // Nav-only page: same-site https links, none that pass the article rule (Sportsnet before the bottom list).
+  const navOnly = `<!doctype html><html><body>
+    <a href="https://example.com/">Home</a>
+    <a href="https://example.com/hockey/nhl/teams/overview/">Team overview</a>
+    <a href="https://example.com/video/clip">Video path that is long enough here</a>
+  </body></html>`;
+  h.setChrome(navOnly);
+  h.clock.now += 6 * 60_000;
+  assert.equal(await h.news.refresh('bbbbbbbbbbbbbbbb'), true);
+  assert.deepEqual((await h.news.list('bbbbbbbbbbbbbbbb', 0, 40)).items.map(entry => entry.title), before);
+  assert.ok(h.log.some(line => /items=0 kept=4 via=chrome no article links/.test(line)), h.log.join('\n'));
+});
+
 test('a page feed: Chrome HTML when listed (no Reader record), else the bridge fetch; old settings without kind stay RSS', async t => {
   const chrome = harness(t, { settings: { feeds: [{ id: 'bbbbbbbbbbbbbbbb', name: 'Example front', url: 'https://example.com/', kind: 'page', addedAt: 1, onlyReadable: true }], preload: 2 },
     chromeHtml: PAGE });

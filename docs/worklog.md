@@ -16,6 +16,27 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC beta 1.0.224: worker page-scroll-2 merged (Cursor, fead0ee): a scrolled front page waits 4 s quiet at the bottom (2 s if never
+scrolled) and scrolls again when the page grows; the links log line adds articles=M; a page feed with 0 article links keeps
+its last list. Extension 1.0.11 (Eugene reloads). Version: app 1.0.224; bridge/ changed, BRIDGE_VERSION and
+LATEST_BRIDGE_VERSION 1.0.224. Checks on merged main: tsc clean; first npm test 1369 / 1366 pass / 1 fail (the known
+load-only 'Reader engines ... keeps the earlier text', now a TODOS item), second run 1369 / 1367 pass / 0 fail / 2
+skipped; beta:update RC 0, channel beta = 1.0.224; app build RC 0; bridge:restart exit 0; bridgeVersion 1.0.224. Also:
+Eugene chose the tab design: three tabs
+'Clipped', 'Feed', 'PC Library', a phone mark on rows, and an 'Only on phone' filter (worker reader-tabs-2 next).
+
+2026-12-07 UTC worker page-scroll-2 (Cursor; branch eugene8080/page-scroll-2; NOT merged, no beta, no restart, no push):
+wait for the lazy list at the bottom of a front page; log what was copied. Cause (coordinator live, extension 1.0.10
+reloaded in Work Chrome): Sportsnet Canucks overview `links=391 scrolled=yes` then `items=0 via=chrome` — the copy ended
+after 2 s quiet at the bottom while the news list was still fetching. Done: (1) extension 1.0.11 `linksStep`: after any
+scroll, once at the bottom require 4 s quiet; when page height grows at the bottom, stick to the new bottom and restart
+that quiet; a short page that never scrolled stays on the 2 s quiet; budget/copy reserve unchanged. (2) bridge links-job
+log adds `articles=M` (parsePage count with the feed's rule/site from fetchPage). (3) a page feed whose HTML yields 0
+article links keeps its last list and logs `no article links`. Old/new bridge and extension combinations stay compatible.
+Tests: invented pages / fake chrome (list 3 s after bottom; static short page in 2 s; articles= in the log; keep-last-list).
+Checks: tsc clean; app build RC 0; npm test 1358 tests, 1355 pass, 0 fail, 3 skipped. Docs: docs/reader.md. NOT done:
+Eugene reloads extension 1.0.11 in Work Chrome; live Sportsnet check; coordinator release (no app/beta bump here).
+
 2026-12-07 UTC beta 1.0.223: worker news-fonts merged (Claude, 1222bee): 'Using font' and 'Extra dimming' in the long-press menus of the
 News headline and feed lists (online and offline) and the library lists, back to the same list, page and row; the offline
 Saved tab and its count exclude News articles (Eugene's addendum). The worker's note: the separate feed-list functions

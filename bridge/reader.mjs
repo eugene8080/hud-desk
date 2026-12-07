@@ -29,7 +29,7 @@ import { createBrowserWake } from './reader-browser-wake.mjs';
 // Library folders (2026-12-05): browsed, and a file opened on demand (bridge/reader-library.mjs).
 import { createLibrary, libraryRel, readLibraryRoots } from './reader-library.mjs';
 // News feeds (2026-12-07): bridge/reader-news.mjs.
-import { createNews, DEFAULT_PRELOAD, parseMeter, readNews } from './reader-news.mjs';
+import { createNews, DEFAULT_PRELOAD, parseMeter, parsePage, readNews } from './reader-news.mjs';
 import { MAX_RESULTS, matchesWords, pageOf, readSearch, resultCache, snippetOf } from './search.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -1385,9 +1385,21 @@ export function createReader(input, options = {}) {
   // 'profile=<6 hex>' (which Chrome profile claimed it, reader-browser.mjs claim); when the extension held the
   // copy for a declared paywall (browser-jobs.js paywallStep), 'paywall=<how the wait ended>' and 'wait=<ms>ms';
   // when it held for a loading placeholder (placeholderStep), 'placeholder=<filled|quiet|cap|budget>' and its wait.
-  // A front-page links job (2026-12-07, extension 1.0.10): 'links=<n>' (same-site https anchors in the copy) and
-  // 'scrolled=yes|no' (whether scrolling grew that count). A field outside these forms (or an older extension that
-  // sends none) adds nothing; the page is accepted either way.
+  // A front-page links job (2026-12-07, extension 1.0.10 / 1.0.11): 'links=<n>' (same-site https anchors in the
+  // copy), 'scrolled=yes|no' (whether scrolling grew that count), and 'articles=<m>' (unique hrefs in the HTML that
+  // pass the feed's link rule — so a live check shows at once whether the lazy list landed). rule/site come from
+  // the News enqueue (fetchPage); without them the generic rule is used. A field outside these forms (or an older
+  // extension that sends none) adds nothing; the page is accepted either way.
+  function articleLinkCount(html, { url, site, rule } = {}) {
+    if (typeof html !== 'string' || !html || typeof url !== 'string' || !url) return 0;
+    try {
+      // Same count the News refresh will use for items= (link rule + title filters).
+      return Math.min(parsePage(html, { url, site, rule: rule || 'generic' }).items.length, 100_000);
+    } catch {
+      return 0;
+    }
+  }
+
   function browserNote(job, input = {}) {
     const parts = [`profile=${/^[0-9a-f]{6}$/.test(job.profile ?? '') ? job.profile : '-'}`];
     if (BROWSER_PAYWALL.has(input.paywall)) {
@@ -1403,6 +1415,11 @@ export function createReader(input, options = {}) {
     if (job.links && Number.isSafeInteger(input.linkCount) && input.linkCount >= 0 && input.linkCount <= 100_000) {
       parts.push(`links=${input.linkCount}`);
       parts.push(`scrolled=${input.linksGrew === true ? 'yes' : 'no'}`);
+    }
+    if (job.links && typeof input.html === 'string' && input.html) {
+      const pageUrl = typeof input.url === 'string' ? input.url : job.url;
+      const articles = articleLinkCount(input.html, { url: pageUrl, site: job.site, rule: job.rule });
+      if (Number.isSafeInteger(articles) && articles >= 0) parts.push(`articles=${articles}`);
     }
     // 2026-12-05: why the Reader asked Chrome again (browser.enqueue's tag): returned, refetch or shared-again.
     if (job.tag) parts.push(`retry=${job.tag}`);
@@ -1933,12 +1950,14 @@ export function createReader(input, options = {}) {
       },
       // A listed front page: one Chrome job that is not a Reader document. The extension still posts HTML to
       // /api/reader/page; addBrowserPage keeps that HTML and makes no record. Chrome away or unlisted: null.
-      fetchPage: async url => {
+      // rule / site (optional): the feed's link rule for the articles= count on the links job log line.
+      fetchPage: async (url, { rule, site } = {}) => {
         // A page with no html carries `reason` (logged by the News refresh): the front page of a listed site is never
         // fetched by the bridge itself, which such a site refuses (WSJ 401, 2026-12-07).
         if (!browser.eligible(url)) return { reason: browserWhy(url) };
         try { await checkPublic(url); } catch { return { reason: 'address not public' }; }
-        const { page, claimed } = await browser.enqueue({ id: `n${randomBytes(8).toString('hex')}`, url }, { links: true, tag: 'news-page' });
+        const { page, claimed } = await browser.enqueue({ id: `n${randomBytes(8).toString('hex')}`, url },
+          { links: true, tag: 'news-page', rule, site });
         return page?.html ? { html: page.html, url: page.url } : { reason: claimed ? 'Chrome returned no page' : 'no Chrome profile took the job' };
       },
     },

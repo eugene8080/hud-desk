@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-07. Current beta: **1.0.223**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
+Updated: 2026-12-07. Current beta: **1.0.224**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
 
 Open this file when you update a release in Even Hub:
 
@@ -708,5 +708,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.223: The News headline lists and the PC folder lists have the same long-press options as the other lists: Using font (choose a pixel font) and Extra dimming, and you return to the same row. Offline, the Saved tab shows only what you sent or added to HUD Desk; News articles stay under News.
+1.0.224: Front pages read through your PC's Chrome wait for lists that load at the bottom of the page, such as Sportsnet's Canucks news, and a page that briefly shows no stories keeps its last headlines. Needs the desktop extension 1.0.11: click Reload on HUD Desk in chrome://extensions.
 <!-- whatsnew:end -->
