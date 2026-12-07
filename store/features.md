@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-07. Current beta: **1.0.227**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
+Updated: 2026-12-07. Current beta: **1.0.228**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
 
 Open this file when you update a release in Even Hub:
 
@@ -708,5 +708,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.227: Only on phone is now also in the long-press menu inside each paper, such as Bloomberg: it shows just the stories saved on the phone, and the paper's title row shows |P. It is the same switch as on the Feed tab, so turning it on or off in one place does it everywhere in Feed.
+1.0.228: The Reader page on the phone now shows what the glasses show: the same tab (Clipped, Feed, PC Library), the paper or folder you are in, and the same rows and marks. Tap a row to open it on the glasses; choose a tab on the phone to switch the glasses. The long-press option reads Location: All or Location: Phone.
 <!-- whatsnew:end -->

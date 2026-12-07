@@ -180,7 +180,7 @@ file or a Recently opened row. `P` is plain ASCII, so every font draws it. The l
 store is on the phone. Offline every listed row is on the phone, so no mark is drawn and the offline rows keep
 `[PDF|On phone]`.
 
-**Only on phone** (long-press menu row, online, when the tab row shows; `Show all` switches it off). The filter is per
+**Only on phone** (long-press menu row, online, when the tab row shows; since 2026-12-07 the row is a value row that shows the current setting, `Location: All` or `Location: Phone`, and a click switches it; nine languages). The filter is per
 tab, kept on the phone as `reader-tab-phone` (a JSON list of tab ids, for example `["saved","news"]`) until switched
 off, and shown on the tab as `|P` (`[Clipped {2}|P]`). A filtered tab is drawn from the phone's copy (the same view as
 offline, with the mark and the online menu): paging, the range count and the tab's unread count follow the filter.
@@ -188,8 +188,30 @@ Clipped lists the copies that are not News articles; Feed lists the saved feeds 
 the library documents that have a copy (its roots and Recently opened need the PC). Delete and Keep work as online.
 With only Clipped (no tab row) the filter is not offered, because nothing would show it is on.
 
+### The phone's Documents card follows the glasses (2026-12-07, worker phone-mirror-reader)
+
+Eugene: "I want the document section of the reader module in the even app to reflect the articles that I have up on my G2
+screen." The phone's Reader page Documents card shows the list the glasses' Reader shows, not a list of its own.
+- **Title**: the tab and the place: `Clipped`, `Feed`, `Feed · Bloomberg`, `PC Library`, `PC Library · <folder>`,
+  `Recently opened`. While 'Only on phone' is on for the tab, the line under the title adds `Location: Phone` after the page range (the segment keeps the glasses' `|P`).
+- **Rows**: the glasses' rows in the glasses' order: the marker (`/` never opened, `-` opened, `o` not fetched) and the
+  right column (`[Web|20:04|P]`). A row that has a document behind it (Clipped, the offline copies) keeps the card's own
+  look and actions (share, swipe to delete, Keep on phone, conversions). Feeds, a paper's headlines, library folders and
+  files, Recently opened and the sort row are plain rows. The range of the glasses page (`1-7 of 23`) is under the title.
+  The card shows the glasses' page only; the glasses' page turns move it.
+- **Tap**: a document row opens on the glasses (as before). Any other row runs the click the glasses run (open a paper, a
+  folder, a headline, a library file). The glasses go to the Reader module first when they are elsewhere.
+- **Tabs**: a segmented control with the glasses' tabs and counts (`Clipped 2`, `Feed 5`, `PC Library`); tabs the glasses
+  hide (no feeds, no library, only Clipped) are not here. A tap moves the glasses' Reader to that tab.
+- **Update**: every time the glasses draw a Reader list (tab, paper, folder or page change; a row going from fetching to
+  ready on the Reader's poll) main.ts publishes it (`publishReaderMirror`, `app/src/main.ts`; row model in
+  `app/src/reader-mirror.ts`) and phone.ts draws it.
+- **Glasses elsewhere**: the card keeps the last Reader state. Before the glasses drew a Reader list (a fresh start) it
+  shows the Clipped list it read itself, as before.
+- **Offline** (no PC): the glasses list the phone copies, and so does the card.
+
 **Only on phone in a paper's headline list** (2026-12-07, worker phone-filter-feeds). Each paper's online headline list has
-the same long-press row (`Only on phone` / `Show all`, menu id 1133). There is ONE setting, the Feed tab's (`news` in
+the same long-press row (`Location: All` / `Location: Phone`, menu id 1133). There is ONE setting, the Feed tab's (`news` in
 `reader-tab-phone`): switching it on in any paper switches it on for the Feed tab and every paper, and switching it off
 anywhere switches it off everywhere, so no per-paper switch can hide headlines. On, the list shows only the headlines
 whose article has a phone copy, newest first, paged and counted on the phone; rows end `|P]`, row 0 reads `[Paper|P]`, a
