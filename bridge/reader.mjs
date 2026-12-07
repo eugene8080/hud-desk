@@ -1388,7 +1388,7 @@ export function createReader(input, options = {}) {
       claimedBrowserJob(input); // Parsing ran in a worker. Expiry or a settings edit may have won the race.
       if (!allowedBrowserUrl(pageUrl, prefs.browserSites)) throw bad('browser page not allowed');
       // note: appended to the 'engine=browser ready' line by convert().
-      const note = browserNote(job, input);
+      const note = `${browserNote(job, input)}${found.modal ? ` modal=${found.modal}` : ''}`;
       const page = { markdown: found.markdown, engine: 'browser', title: found.title, kind: 'article', landed: pageUrl, note };
       const teaser = teaserOf(found);
       if (teaser) {
@@ -1441,7 +1441,7 @@ export function createReader(input, options = {}) {
     try { await run; } finally { if (jobs.get(record.id) === run) jobs.delete(record.id); }
     if (record.status !== 'ready' || record.engine !== 'browser') throw new ReaderError(record.error || 'not saved', 500);
     // Hosts only: a gift code or a token lives in the query, which is never logged.
-    log(`page id=${record.id} host=${hostOf(pageUrl) || '-'}${original ? ` original=${hostOf(original) || '-'}` : ''} ${record.length} chars ${now() - started}ms`);
+    log(`page id=${record.id} host=${hostOf(pageUrl) || '-'}${original ? ` original=${hostOf(original) || '-'}` : ''} ${record.length} chars${found.modal ? ` modal=${found.modal}` : ''} ${now() - started}ms`);
     return { ok: true, id: record.id, title: record.title };
   }
 

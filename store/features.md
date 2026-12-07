@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-07. Current beta: **1.0.204**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
+Updated: 2026-12-07. Current beta: **1.0.205**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
 
 Open this file when you update a release in Even Hub:
 
@@ -199,7 +199,8 @@ Rule for every agent: each beta release updates this file in the release commit:
 - Add documents by pasting a link or text on the phone page (Add to Reader, below Documents), or by dropping PDF, .txt
   and .md files in the PC folder the bridge watches (default Documents\HUD Desk Reader; reader.folder
   overrides). The bridge never writes there; Delete moves a folder file to the Recycle Bin (1.0.127).
-- Web pages keep only the article (Mozilla Readability); a paywalled or missing page falls back to a
+- Web pages keep only the article (Mozilla Readability; an article behind a sign-up box is read with the box
+  removed, 1.0.205); a paywalled or missing page falls back to a
   Wayback Machine copy when there is one. 'Fetch again' (glasses menu and phone card) retries a link;
   'Save to Wayback…' asks the Wayback Machine to capture a failed link, after a confirmation page
   (it publishes the link, gift codes included); a failed link opens on its reason and these two
@@ -681,5 +682,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.204: A link someone sends you in Messaging (a forwarded article, a gift link) opens in the Reader from the glasses: click its page, or pick 'Open link in Reader' in the long-press menu; several links get a short list. Double-click returns to the same chat page, also after opening a PDF from a chat or a mail.
+1.0.205: An article that puts a sign-up box over itself a few seconds after it loads (a news site's gift link, for example) now reaches the Reader in full: sent from the desktop Chrome extension with the box still open, or fetched through the PC's Chrome. A page that has only the sign-up box is still refused. Needs the bridge update.
 <!-- whatsnew:end -->

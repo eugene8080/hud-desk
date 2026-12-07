@@ -16,6 +16,35 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC beta 1.0.205: worker modal-wall merged (Claude). The first start of this task on Codex (2026-12-07) sat at
+an empty prompt with no commits: the brief never reached it (Codex also showed under 10% of its weekly limit left);
+the coordinator stopped it and restarted the same task on Claude in the same worktree. Coordinator read the bridge
+diff: articleFromDocument runs a second Readability pass only when the page has a dialog or aria-hidden/inert content
+and the first pass found under 500 characters; dialogs removed, hiding lifted; the second pass wins at 2x and +100
+characters; a first pass that is only the box's own words gives null (422). Coordinator change at the merge: the page
+is kept as serialized HTML before the first pass and parsed into the spare document only when the second pass runs
+(most pages carry aria-hidden icons, so the worker's version parsed a second copy of nearly every page). Bridge
+changed: BRIDGE_VERSION and LATEST_BRIDGE_VERSION 1.0.205. Checks on merged main: tsc clean; npm test 1242 (1240 pass, 2 skipped,
+0 fail) before and after the release edits; app build ok; beta channel 1.0.205. Bridge restarted 2026-12-07 (npm run
+bridge:restart exit 0; started in this session, session 1 still Down; health 200 after 1.6 s); /api/capabilities
+bridgeVersion 1.0.205. NOT done: a live NYT check (his: add nytimes.com to 'Fetch through the PC's Chrome' and
+allow it in the extension, then share a gift link; TODOS.md). Also: worker key-warning (Cursor) dispatched for
+Eugene's choice from .local/keyboard-warning-options.html: option 1 (red fill while keys are not arriving; green
+dashed outline while waiting; green while working), only on a phone that has used a keyboard, with a Settings
+switch; no orange (his 2026-11-30 rule).
+
+2026-12-07 UTC worker modal-wall (Claude, task task_1e93c2f34ef4, branch eugene8080/modal-wall). Gift article behind a
+sign-up box: the page's app root is (likely) aria-hidden while the box is open, and Readability drops aria-hidden
+nodes (inert it keeps; the box with role=dialog + aria-modal it removes itself). articleFromDocument now reads a
+spare copy when the page has a dialog or aria-hidden/inert content AND the first pass found under 500 characters
+(MODAL_LITTLE_TEXT): dialogs removed, aria-hidden/inert lifted; used when it has at least 2x the characters and 100
+more (MODAL_CLEARLY_MORE, MODAL_MIN_GAIN). A first pass that is only the box's own text, with nothing behind it,
+returns null (422). A page with no dialog and no hidden content is parsed once, as before; the title comes from the
+second pass's heading. Log: `modal=unhidden` on the `page id=` line and in a Chrome job's note. Extension unchanged
+(copyPage's drop list does not remove the text); no version bump. Tests: tests/reader-modal.test.mjs (7, synthetic).
+NOT done: no live NYT check (his gift link, the mechanism is unverified on the live page); no bridge restart,
+BRIDGE_VERSION bump, beta or push (coordinator).
+
 2026-12-07 UTC beta 1.0.204: worker chat-link-reader merged (3e16a8e, Claude). Coordinator read the app diff: links come from each
 message's own text (app/src/chat.ts textLinks/chatLink), the long-press row and the click (photo, then voice notes to
 transcribe, then the page's links) add through POST /api/reader/add and the PDF flow; backToPage restores the chat's

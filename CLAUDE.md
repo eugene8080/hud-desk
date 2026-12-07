@@ -93,12 +93,18 @@ Updated 2026-12-07 UTC from the newest worklog entries:
   for several), or a click on a page with no photo and no voice note to transcribe. Links come from each message's
   own text (app/src/chat.ts textLinks). Double-click from the document returns to the chat page; Chat and Email
   PDFs now do the same. Email offers no links (mail text drops addresses). Awaits his G2 check (TODOS.md).
+- 2026-12-07 UTC worker key-warning (Cursor, dispatched): Eugene chose option 1 of
+  .local/keyboard-warning-options.html: the phone page's keyboard button red-filled while keys are not
+  arriving, only on a phone that has used a keyboard (a Settings switch turns it off); waiting = green dashed
+  outline; working = green. No orange (his 2026-11-30 rule).
 - 2026-12-07 UTC NYT gift article: a sign-up box appears about 5 s after load. Bridge log: his Android share
   failed (the site refuses the bridge's fetch; nytimes.com is not on his 'Fetch through the PC's Chrome' list,
   only bloomberg.com); two extension sends with the box open got 422 (under 100 characters); a send after he
-  closed it got the full article. Worker modal-wall (Codex, dispatched): a second Readability pass without the
-  modal and its aria-hidden/inert marks. Adding nytimes.com to the list and allowing it in the extension is his
-  step (TODOS.md).
+  closed it got the full article. Worker modal-wall (Claude; the first start on Codex never took the brief;
+  merged, beta 1.0.205, bridge 1.0.205 live 2026-12-07): under 500 characters on a page with a dialog or aria-hidden/inert
+  content, a second Readability pass without the dialogs and the hiding, kept at 2x and +100 characters; log
+  `modal=unhidden`; a box-only page is still refused. Not checked on the live page. Adding nytimes.com to
+  the list and allowing it in the extension is his step (TODOS.md).
 - 2026-12-06 UTC worker space-hold (Cursor, merged, beta 1.0.203; app only): hold Space = the ring's hold
   (SPACE_HOLD_MS 400, glassEvent LONG_PRESS / RELEASE; short Space still pages; text boxes type). keysAll,
   README, store/features.md, docs/reader.md, TODOS.md. Bridge unchanged (1.0.202). Awaits his check with a
@@ -241,7 +247,7 @@ Updated 2026-12-07 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
-  1.0.204. When Even Hub
+  1.0.205. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

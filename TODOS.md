@@ -1,7 +1,7 @@
 # Orca Glass TODOs
 Updated: 2026-12-06
 
-Current beta: **1.0.204**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
+Current beta: **1.0.205**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
 Approved (on no channel), 1.0.199 In Review; which one goes public waits on Eugene.
 Betas upload automatically after the tests and the build (release policy in CLAUDE.md, since 2026-11-10).
 Closed and superseded items, with the reason each closed: [history](docs/todo-history.md).
@@ -23,7 +23,8 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   desktop-extension sends with the box open: 422, under 100 characters of text; a send after he closed the box:
   the full article (7,976 characters). The text was in the copied page but invisible to Readability (likely the
   modal's aria-hidden/inert on the rest of the page; not checked live: the Claude Chrome extension was not
-  connected). Worker modal-wall (Codex, dispatched 2026-12-07): a second pass without the modal. Eugene's step:
+  connected). Worker modal-wall (Claude, merged 2026-12-07, beta 1.0.205, bridge 1.0.205): a second pass without
+  the dialogs and the aria-hidden/inert marks when the first finds under 500 characters. Eugene's step:
   phone Settings > Reader > 'Fetch through the PC's Chrome', add nytimes.com, then allow it in the desktop
   extension's options; after the modal-wall beta, share an NYT gift link from Android and send one from desktop
   Chrome with the box open.

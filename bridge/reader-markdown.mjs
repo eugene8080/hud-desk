@@ -388,7 +388,26 @@ export function teaserOf(found) {
   return 'not free';
 }
 
-function articleFromDocument(document, url) {
+// ---- Sign-up boxes over an article (2026-12-07) ---------------------------------------------------
+// Eugene, 2026-12-07: a news site's gift article loads, then after about five seconds a sign-up box covers it. Two
+// sends of the open page gave 'no article text' (422); a send after he closed the box gave the full article. The
+// accessible-modal pattern marks the rest of the page aria-hidden="true" (or inert) while the box is open, and
+// Readability's _isProbablyVisible drops every aria-hidden="true" node, so the text was in the copy but unreadable.
+// A second pass reads a fresh copy with the boxes removed and the hiding attributes lifted.
+// First pass 'little text': under TINY_ARTICLE (500) characters, the rule for a teaser, so a real article never
+// triggers a second pass.
+export const MODAL_LITTLE_TEXT = TINY_ARTICLE;
+// The second pass wins only with at least this many times the first pass's characters, and this many more: a
+// page that merely has a few more words after unhiding is not a modal page.
+export const MODAL_CLEARLY_MORE = 2;
+export const MODAL_MIN_GAIN = 100;
+// Only these are removed as boxes; a cookie bar, a menu or a banner that is not a dialog stays.
+const MODAL_BOX = '[role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog';
+const MODAL_HIDING = '[aria-hidden="true"], [inert]';
+
+// One reading of a document: { title, markdown, length, words, access } or null. Readability changes the
+// document it parses, so a second reading needs a copy made before the first.
+function readDocument(document, url) {
   // The article's heading and its sharing metadata can differ from the SEO headline Readability picks.
   const headline = selector => Array.from(document.querySelectorAll(selector))
     .filter(node => !node.closest('aside, nav, [hidden], [aria-hidden="true"]'))
@@ -420,6 +439,31 @@ function articleFromDocument(document, url) {
   // words and access (2026-12-04): for teaserOf; a page sent from a browser ignores them.
   return { title, markdown: tidy(head + body),
     length: text.length, words: countWords(text), ...(access && { access }) };
+}
+
+function articleFromDocument(document, url) {
+  // The page as text for the second pass, kept before the first pass changes the document, and only when the page
+  // has a box or hidden content at all (a page without them is read exactly once, as before). Most pages carry
+  // aria-hidden icons, so the text is parsed into a second document only when the first pass found little.
+  const boxes = Array.from(document.querySelectorAll(MODAL_BOX));
+  const modalText = boxes.reduce((sum, box) => sum + single(box.textContent).length, 0);
+  const html = boxes.length || document.querySelector(MODAL_HIDING) ? document.toString() : null;
+  const first = readDocument(document, url);
+  if (html === null || (first && first.length >= MODAL_LITTLE_TEXT)) return first;
+  const spare = parseHTML(html).document;
+  for (const box of spare.querySelectorAll(MODAL_BOX)) box.remove();
+  for (const node of spare.querySelectorAll(MODAL_HIDING)) {
+    node.removeAttribute('aria-hidden');
+    node.removeAttribute('inert');
+  }
+  const second = readDocument(spare, url);
+  const firstLength = first?.length ?? 0;
+  if (second && second.length >= firstLength * MODAL_CLEARLY_MORE && second.length >= firstLength + MODAL_MIN_GAIN) {
+    return { ...second, modal: 'unhidden' };
+  }
+  // Nothing behind the box: when the first pass found only the box's own words, that is not an article.
+  if (first && boxes.length && first.length <= modalText) return null;
+  return first;
 }
 
 export function hostOf(url) {
