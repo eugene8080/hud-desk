@@ -169,6 +169,13 @@ test('the phone stays on Settings while the glasses change module; a module page
   assert.equal(p.document.querySelector('#module-switch > button.on')?.dataset.module, 'chat');
   assert.equal(p.phone.showModulePage(), false, 'already there: nothing changes');
   assert.deepEqual(p.glasses.switched, [], 'the glasses were not switched by the phone');
+  // Ctrl+6 is the bar's Settings button: Settings, then the module page again.
+  p.phone.showSettings();
+  assert.equal(p.phone.page(), 'settings');
+  assert.ok(p.shown('page-settings') && !p.shown('page-home'));
+  assert.deepEqual(p.glasses.switched, [], 'showSettings changes nothing on the glasses');
+  assert.equal(p.phone.showModulePage(), true);
+  assert.equal(p.phone.page(), 'home');
   // The draft boxes are on the module page.
   for (const id of ['composer', 'reply-text', 'mail-compose', 'compose-to', 'compose-body']) {
     assert.ok(p.document.getElementById('page-home').contains(p.document.getElementById(id)), id);

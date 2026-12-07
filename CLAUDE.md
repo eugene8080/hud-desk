@@ -88,13 +88,17 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-07 UTC from the newest worklog entries:
+- 2026-12-07 UTC worker ctrl6-settings (Cursor, merged, beta 1.0.208; app only, bridge 1.0.205): Ctrl+6 shows the
+  phone's Settings page (the bar's Settings button); Ctrl+6 again shows the module page; the glasses stay.
+  Ctrl+1..5 on Settings still keep Settings. keysAll names Ctrl+6 in nine languages. Awaits his phone check
+  (TODOS.md). NOT done: site/index.html and the store gallery still say Ctrl+1-5 (a site push needs his OK).
 - 2026-12-07 UTC workers key-warning (Cursor, beta 1.0.206) and key-red-always (Claude, beta 1.0.207); app
   only, bridge 1.0.205: the phone header's keyboard button is a red fill whenever keys are not arriving, on
   every phone from the first start (1.0.206 waited for a first key and stayed grey for him; Eugene: "it just
   needs to be red even if 'never connected'"); Settings switch 'Red keyboard button when keys stop', on by
   default. Armed is a green dashed outline; working stays the accent fill.
-  Eugene chose option 1 of .local/keyboard-warning-options.html; no orange (his 2026-11-30 rule). Awaits his
-  phone check (TODOS.md).
+  Eugene chose option 1 of .local/keyboard-warning-options.html; no orange (his 2026-11-30 rule). Eugene
+  checked it on 1.0.207 (2026-12-07: "all 6 work"); closed in docs/todo-history.md.
 - 2026-12-07 UTC worker chat-link-reader (Claude, merged, beta 1.0.204; app only, bridge 1.0.202): a chat's
   https links open in the Reader from the glasses: long-press 'Open link in Reader' (id 1124; picker 'Which link?'
   for several), or a click on a page with no photo and no voice note to transcribe. Links come from each message's
@@ -250,7 +254,7 @@ Updated 2026-12-07 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
-  1.0.207. When Even Hub
+  1.0.208. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

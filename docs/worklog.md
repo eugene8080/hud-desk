@@ -16,6 +16,34 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC beta 1.0.208: worker ctrl6-settings merged (Cursor). Eugene: "keyboard : ctrl + 6 should be settings. we
+shtop at Ctrl + 5". Coordinator read the diff: ideKey case '6' calls phone.showSettings (now exported; the bar's
+Settings button) or, on Settings, phone.showModulePage; the glasses do not change; Ctrl+1..5 keep the phone on Settings
+(his 2026-12-03 rule); keysAll 'Modules, Settings' row in nine languages; README and store/features.md feature list.
+App only: bridge/ unchanged, BRIDGE_VERSION stays 1.0.205, no restart. Checks on merged main after the release edits: tsc clean; app build ok; beta channel 1.0.208. npm test: the
+first full run had 1 failure, tests/setup-macos.test.mjs 'Could not update ... config.json: EPERM' after its 2 s
+rename retry (scripts/setup-macos-config.mjs; a file lock under full-suite load, unrelated code); the file alone
+passed 5 of 5; a second full run: 1245 tests, 1243 pass, 2 skipped, 0 fail. If it fails again, lengthen that
+retry.
+Also: Eugene checked the red keyboard button on 1.0.207 ("all 6 work": red at start and after a screen lock, dashed
+after the tap, green on the first key, switch off = grey, both themes); its TODOS item moved to docs/todo-history.md.
+NOT done: site/index.html and the store gallery still say Ctrl+1-5 (a site push needs his approval); his phone check
+of Ctrl+6.
+
+2026-12-07 UTC worker ctrl6-settings (Cursor, task task_c6d4ac1aba5e, branch eugene8080/ctrl6-settings). Eugene,
+2026-12-07, with a Bluetooth keyboard: "keyboard : ctrl + 6 should be settings. we stop at Ctrl + 5". Done: Ctrl+6
+(Ctrl or Meta, not with Alt) does what the bar's Settings button does: the phone shows Settings at the top; the
+glasses stay. Ctrl+6 while Settings is showing returns the module page (showModulePage), so the keyboard can leave
+Settings. Ctrl+1..5 on Settings still keep the phone on Settings (2026-12-03). Same as those keys in a focused
+draft box: the box keeps the key; draft-keys.ts does not type a 6 (Ctrl/Meta are never text). keysAll (nine
+languages): 'Modules, Settings' / Ctrl+1-5 · 6, same row count; fit tests pass. Feature list, README Keyboard,
+main.ts IDE-keys comment. Tests: Ctrl+6 Settings and back; glasses module unchanged; Ctrl+2 on Settings stays;
+help names Ctrl+6; Ctrl+6 in the reply box does not type 6; one offered module; unpaired. Checks: tsc clean;
+npm test 1245 (1242 pass, 3 skipped, 0 fail); app build ok. App only: bridge/ unchanged. NOT done: version
+bump, "Paste: what's new", beta upload, push (coordinator); his phone check; site/index.html still says
+Ctrl+1 to 5 (a site/ push deploys the website); store listing and gallery still describe the old keys
+screenshot; TODOS.md left for the coordinator.
+
 2026-12-07 UTC beta 1.0.207: worker key-red-always merged (Claude). Eugene on 1.0.206: "keyboard is not obvious enough i
 think it just needs to be red even if 'never connected' I just opened the app after update. i use BT keyboard many
 times, it did not show red." Cause: 1.0.206 saved 'phone-keys-seen' only from its own first key, so his earlier

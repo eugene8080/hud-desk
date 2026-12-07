@@ -1,5 +1,18 @@
 # Orca Glass TODO history
 
+## Closed 2026-12-07 (moved from TODOS.md by the coordinator)
+
+- [x] **Keyboard button red when keys stop (Eugene, 2026-12-07: "the even app's keyboard button needs to be a
+  very obvious warning color when the keyboard is not connected"; he chose option 1, red fill, "only on a phone
+  that has used a keyboard"; after 1.0.206 stayed grey for him: "it just needs to be red even if 'never
+  connected'").** Workers key-warning (Cursor, beta 1.0.206) and key-red-always (Claude, beta 1.0.207); app
+  only: red fill whenever keys are not arriving, on every phone from the first start; green dashed outline
+  after the tap; green while keys arrive;
+  Settings > Bluetooth keyboard 'Red keyboard button when keys stop' (on by default). Waits on Eugene's phone
+  check: red at app start and after a screen lock, dashed after the tap, green on the first key, the switch
+  off gives grey, both themes.
+  Closed 2026-12-07: Eugene checked all six points on beta 1.0.207 ("all 6 work").
+
 ## Closed 2026-12-05 (moved from TODOS.md by the coordinator)
 
 Each item is as it stood in TODOS.md on 2026-12-05, followed by the reason it closed. Items closed as

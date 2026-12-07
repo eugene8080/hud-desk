@@ -1,22 +1,18 @@
 # Orca Glass TODOs
 Updated: 2026-12-06
 
-Current beta: **1.0.207**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
+Current beta: **1.0.208**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
 Approved (on no channel), 1.0.199 In Review; which one goes public waits on Eugene.
 Betas upload automatically after the tests and the build (release policy in CLAUDE.md, since 2026-11-10).
 Closed and superseded items, with the reason each closed: [history](docs/todo-history.md).
 
 ## Open work
 
-- [ ] **Keyboard button red when keys stop (Eugene, 2026-12-07: "the even app's keyboard button needs to be a
-  very obvious warning color when the keyboard is not connected"; he chose option 1, red fill, "only on a phone
-  that has used a keyboard"; after 1.0.206 stayed grey for him: "it just needs to be red even if 'never
-  connected'").** Workers key-warning (Cursor, beta 1.0.206) and key-red-always (Claude, beta 1.0.207); app
-  only: red fill whenever keys are not arriving, on every phone from the first start; green dashed outline
-  after the tap; green while keys arrive;
-  Settings > Bluetooth keyboard 'Red keyboard button when keys stop' (on by default). Waits on Eugene's phone
-  check: red at app start and after a screen lock, dashed after the tap, green on the first key, the switch
-  off gives grey, both themes.
+- [ ] **Ctrl+6 = phone Settings (Eugene, 2026-12-07: "keyboard : ctrl + 6 should be settings. we stop at Ctrl +
+  5").** Worker ctrl6-settings (Cursor; app only; merged, beta 1.0.208): Ctrl+6 shows the phone's Settings page
+  (the bar's Settings button; the glasses stay); Ctrl+6 again shows the module page; Ctrl+1..5 keep the phone
+  on Settings (his 2026-12-03 rule). The ? page row 'Modules, Settings' in nine languages. Waits on Eugene's
+  phone check. Not done: site/index.html and the store gallery still say Ctrl+1-5 (a site push needs his OK).
 
 - [ ] **Chat links to the Reader (Eugene, 2026-12-06: "when someone sends an article link like this to my WhatsApp
   can I have a option in the context menu or maybe just one click to send over to the article fetching?").** Worker
