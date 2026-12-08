@@ -16,6 +16,33 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-08 UTC: coordinator merged worker store-1232 (Claude; e6a74d3, 074a9b7, fa95d71) WITHOUT site/ and without
+the recaptured store/screenshots/12-reader-list.png and 24-keys.png (site/img copies them; tests/ check they match).
+Those stay on local branch eugene8080/store-1232 (worktree kept) until Eugene approves the website: a push of site/
+deploys GitHub Pages. On his OK: `git checkout eugene8080/store-1232 -- site/ store/screenshots/12-reader-list.png
+store/screenshots/24-keys.png`, test, commit, push. Coordinator rewrote the store/features.md what's-new paste text
+(450 characters, 'new since 1.0.171'). Checks on merged main: tsc clean; npm test 1416 tests, 1414 pass, 0 fail.
+NOT done: his review of the portal screenshots, the store text and store/reddit-reader-post.md; the site approval;
+the Even Hub step (withdraw 1.0.199 from review, submit 1.0.232, upload store/screenshots/portal-1232/), which is his.
+
+2026-12-08 UTC worker store-1232 (Claude; branch eugene8080/store-1232; NOT merged, no beta, no version bump, nothing uploaded,
+pushed or published): material for the 1.0.232 public listing (Eugene: update the store listing from 1.0.199 to 1.0.232; public on
+Even Hub is still 1.0.171, 1.0.178 approved, 1.0.199 in review 2026-12-05). Done: (1) `store/description.txt` and the features.md
+description block (1,811 characters; Reader tabs, Antigravity, Ctrl+1-6) and 'Paste: what's new' (351 characters, starts
+'1.0.232'). (2) Screenshots 38-48 and `phone-reader.png` from the store fixture on the official simulator (576x288; phone
+360x760), gallery section 'New in 1.0.232' with a proposed 8-image portal set in `store/screenshots/portal-1232/`. The fixture
+(`scripts/store-preview.mjs`) gained four invented papers (subscription, metered 3/5, free stories, free), a PC library and one
+REAL text: 'Is There a Santa Claus?', The Sun (New York), 21 September 1897, public domain (words from Wikisource, one API read,
+`scripts/store-fixture-santa.md`); caption 'Public-domain example: The Sun (New York), 21 September 1897.' on the site, gallery
+and Reddit draft. (3) `site/index.html`: module tabs (Reader first, Coding, Email, Messaging, AI Chat, Set up; `site.js`
+setupTabs; WAI-ARIA, arrows, hash; open without JavaScript), new Reader and AI Chat text and slides, phone Reader figure,
+'Ctrl+1 to 6'. Checked the tabs in the simulator's WebView (hash opens a tab, ArrowRight moves it). (4) `docs/release-notes/v1.0.232.md`
+(DRAFT), `store/reddit-reader-post.md` (Reddit post, Discord version, posting order), `docs/website.md` note, listing.md status.
+Facts: the bridge has 21 presets from 12 papers (the brief said 13 papers); no NYT name or text anywhere in public material.
+NOT done: no Even Hub action, no site publish (a push of `site/` deploys it: needs Eugene's OK), no GitHub release, no post,
+no review of the 8 other languages' store text, no check of site tabs on a phone or in Safari. Open: the old picture
+`24-keys.png` still shows Ctrl+1-5 (not recaptured); Eugene decides the portal set and when to submit.
+
 2026-12-08 UTC: Eugene checked on the G2 and phone (beta 1.0.232): the Reader tabs Clipped / Feed / PC Library, the News
 headline markers (/ - dots o), 'Using font' / 'Extra dimming' in the News lists, and the phone Reader card following
 the glasses: all 'OK'. The matching TODOS items are checked.

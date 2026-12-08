@@ -263,6 +263,11 @@ const readerTexts = {
     '', '> "The best trail work is the work nobody sees," one crew leader said.',
     '', 'A loose step takes ten minutes to fix in May and a whole day in October. Crews walk their section every month and fix what they find, rather than waiting for a big repair.',
     '', 'Volunteers keep notes in a shared logbook: the date, the section, and what was done. Over a few years the logbook shows which drains block and which steps move.'].join('\n'),
+  // The one real article in the fixture (2026-12-08, Eugene): 'Is There a Santa Claus?', the editorial by Francis P. Church in
+  // The Sun (New York), 21 September 1897. Public domain (Wikisource tag PD-old; the author died in 1906, The Sun closed in 1950).
+  // Words verbatim from Wikisource, in scripts/store-fixture-santa.md. Caption wherever it is shown: 'Public-domain example: The Sun
+  // (New York), 21 September 1897.' Every other paper and story in this file is invented.
+  santa: readFileSync(new URL('./store-fixture-santa.md', import.meta.url), 'utf8').split('\r\n').join('\n').trimEnd(),
   // A PDF converted by Marker with a table too wide for the glasses: the reader fits it (fitMarkdownTables,
   // 1.0.131) by wrapping the long Notes cells inside their column.
   handbook: ['# Field station handbook', '', 'Routine work on the east and north loops:', '', '| Task | Tools | Crew | Every | Notes |', '|---|---|:-:|---:|---|',
@@ -280,16 +285,96 @@ const readerTexts = {
 // The engine column (1.0.133): [PDF|Marker|time], [PDF|Claude|time] (a cloud conversion the user picked),
 // [PDF|Text|Converting…], a Wayback copy of a web page, a page sent from the phone's Chrome.
 // Web addresses of the link documents (2026-12-01: the source line of a shared copy). Invented, example.org.
-const readerUrls = { trail: 'https://example.org/trail-maintenance', bridges: 'https://example.org/valley-footbridges' };
+const readerUrls = { santa: 'https://en.wikisource.org/wiki/Is_There_a_Santa_Claus%3F_(New_York_Sun)', trail: 'https://example.org/trail-maintenance', bridges: 'https://example.org/valley-footbridges' };
 const readerItems = [
   { id: 'trail', title: 'The quiet craft of trail maintenance', kind: 'article', source: 'link', addedAt: now - 15 * 60000, status: 'ready', engine: 'readability', opened: false, position: 0, length: readerTexts.trail.length },
+  { id: 'santa', title: 'Is There a Santa Claus?', kind: 'article', source: 'link', addedAt: now - 40 * 60000, status: 'ready', engine: 'readability', opened: true, position: 0, length: readerTexts.santa.length },
   { id: 'handbook', title: 'Field station handbook', kind: 'pdf', source: 'folder', addedAt: now - 2 * 3600000, status: 'ready', engine: 'marker', opened: true, position: 0, length: readerTexts.handbook.length },
   { id: 'map', title: 'East loop map', kind: 'pdf', source: 'chat', addedAt: now - 2 * 3600000 + 60000, status: 'converting', engine: null, convertingWith: 'marker', opened: false, position: 0, length: 0 },
   { id: 'logbook', title: 'Station logbook, spring', kind: 'pdf', source: 'folder', addedAt: now - 26 * 3600000, status: 'ready', engine: 'claude', opened: true, position: 0, length: readerTexts.logbook.length, versions: 2 },
   { id: 'packing', title: 'Packing list for the spring survey', kind: 'text', source: 'text', addedAt: now - 28 * 3600000, status: 'ready', engine: 'plain', opened: true, position: 0, length: readerTexts.packing.length },
-  { id: 'bridges', title: 'Footbridges of the valley', kind: 'article', source: 'link', addedAt: now - 3 * 86400000, status: 'ready', engine: 'archive', opened: true, position: 0, length: readerTexts.bridges.length },
+  { id: 'bridges', title: 'Footbridges of the valley', kind: 'article', source: 'link', addedAt: now - 3 * 86400000, status: 'ready', engine: 'readability', opened: true, position: 0, length: readerTexts.bridges.length },
   { id: 'agenda', title: 'Workshop agenda', kind: 'markdown', source: 'folder', addedAt: now - 4 * 86400000, status: 'ready', engine: 'plain', opened: false, position: 0, length: readerTexts.agenda.length },
 ];
+
+// News feeds and the PC library (2026-12-08, store refresh for 1.0.232). Every paper, story and folder is invented:
+// no real publication, headline, person or logo (Eugene: no real news content in public material). Four papers
+// show the four access types: a subscription, a metered paper with a monthly allowance, a free-stories paper
+// and a free one. Their stories carry the headline markers ('/' not opened, '-' opened) and the |P phone-copy mark.
+const newsTexts = {
+  'harbour-1': ['# Harbour council backs the new ferry timetable', '', 'The Harbour Ledger | staff report', '',
+    'PORT ALDER - The council voted 7 to 2 on Monday to run the evening ferry every twenty minutes from March, ending a three-year wait for commuters on the north shore.',
+    '', 'Councillors said the longer service pays for itself within two years. A second boat joins the route in February.',
+    '', '> "People plan their whole evening around the last ferry," said one councillor. "That should stop."',
+    '', 'Fares stay the same. The council will review ridership in the autumn.'].join('\n'),
+  'harbour-2': '# Tide tables move to a shared calendar\n\nThe harbour office now publishes tide times as a calendar anyone can add to a phone.',
+  'harbour-3': '# Lighthouse keepers’ cottage opens to visitors\n\nThe cottage below the Alder Point light opens on weekends from April, with a small exhibit on the keepers’ logbooks.',
+  'harbour-4': '# Fish market adds a Sunday stall\n\nTraders at the quay will open a Sunday stall from next month, selling the morning’s catch until noon.',
+  'harbour-5': '# Rowing club wins the estuary cup\n\nThe Port Alder crew took the cup by two lengths on a calm morning, their third win in five years.',
+  'courier-1': ['# Orchard growers brace for an early frost', '', 'Valley Courier | farm desk', '',
+    'MILLBANK - Growers across the valley are covering young trees after a forecast of three nights below freezing, two weeks ahead of the usual date.',
+    '', 'Extension officers advise watering the soil before dusk and keeping covers loose.'].join('\n'),
+  'meridian-1': '# A school garden turns four hundred meals into compost\n\nOpen Meridian | community\n\nStudents at the Riverside school weigh every tray, and the garden beds now take the result.',
+};
+const newsDocs = [
+  { id: 'harbour-1', title: 'Harbour council backs the new ferry timetable', kind: 'article', source: 'link', addedAt: now - 20 * 60000, status: 'ready', engine: 'readability', opened: false, position: 0, length: newsTexts['harbour-1'].length, news: 'harbour' },
+  { id: 'harbour-2', title: 'Tide tables move to a shared calendar', kind: 'article', source: 'link', addedAt: now - 50 * 60000, status: 'ready', engine: 'readability', opened: true, position: 0, length: newsTexts['harbour-2'].length, news: 'harbour' },
+  { id: 'harbour-3', title: 'Lighthouse keepers’ cottage opens to visitors', kind: 'article', source: 'link', addedAt: now - 3 * 3600000, status: 'ready', engine: 'readability', opened: false, position: 0, length: newsTexts['harbour-3'].length, news: 'harbour' },
+  { id: 'harbour-4', title: 'Fish market adds a Sunday stall', kind: 'article', source: 'link', addedAt: now - 5 * 3600000, status: 'ready', engine: 'readability', opened: true, position: 0, length: newsTexts['harbour-4'].length, news: 'harbour' },
+  { id: 'harbour-5', title: 'Rowing club wins the estuary cup', kind: 'article', source: 'link', addedAt: now - 8 * 3600000, status: 'ready', engine: 'readability', opened: true, position: 0, length: newsTexts['harbour-5'].length, news: 'harbour' },
+  { id: 'courier-1', title: 'Orchard growers brace for an early frost', kind: 'article', source: 'link', addedAt: now - 70 * 60000, status: 'ready', engine: 'readability', opened: false, position: 0, length: newsTexts['courier-1'].length, news: 'courier' },
+  { id: 'meridian-1', title: 'A school garden turns four hundred meals into compost', kind: 'article', source: 'link', addedAt: now - 90 * 60000, status: 'ready', engine: 'readability', opened: false, position: 0, length: newsTexts['meridian-1'].length, news: 'meridian' },
+];
+const newsMeterSeen = now - 14 * 60000;
+const newsFeeds = [
+  { id: 'harbour', name: 'The Harbour Ledger', url: 'https://example.org/harbour/feed.xml', kind: 'rss', onlyReadable: true, refreshedAt: now - 8 * 60000, items: 5, ready: 5, unread: 2, subscriber: 0, failed: 0, fetching: 0, error: '', chrome: true, preloadMode: 'ahead', access: 'subscription' },
+  { id: 'courier', name: 'Valley Courier', url: 'https://example.org/courier/feed.xml', kind: 'rss', onlyReadable: true, refreshedAt: now - 9 * 60000, items: 5, ready: 2, unread: 2, subscriber: 0, failed: 0, fetching: 0, error: '', chrome: true, preloadMode: 'open', access: 'metered', allowance: 5, meter: { used: 3, total: 5, source: 'site', seenAt: newsMeterSeen } },
+  { id: 'meridian', name: 'Open Meridian', url: 'https://example.org/meridian/', kind: 'page', onlyReadable: true, refreshedAt: now - 11 * 60000, items: 5, ready: 1, unread: 1, subscriber: 0, failed: 0, fetching: 0, error: '', chrome: true, preloadMode: 'ahead', access: 'free-stories' },
+  { id: 'lantern', name: 'Daily Lantern', url: 'https://example.org/lantern/feed.xml', kind: 'rss', onlyReadable: true, refreshedAt: now - 12 * 60000, items: 5, ready: 0, unread: 0, subscriber: 0, failed: 0, fetching: 0, error: '', chrome: false, preloadMode: 'ahead', access: 'free' },
+];
+const newsLists = {
+  harbour: [
+    { key: 'h1', title: 'Harbour council backs the new ferry timetable', state: 'ready', id: 'harbour-1', opened: false, publishedAt: now - 20 * 60000 },
+    { key: 'h2', title: 'Tide tables move to a shared calendar', state: 'ready', id: 'harbour-2', opened: true, publishedAt: now - 50 * 60000 },
+    { key: 'h3', title: 'Lighthouse keepers’ cottage opens to visitors', state: 'ready', id: 'harbour-3', opened: false, publishedAt: now - 3 * 3600000 },
+    { key: 'h4', title: 'Fish market adds a Sunday stall', state: 'ready', id: 'harbour-4', opened: true, publishedAt: now - 5 * 3600000 },
+    { key: 'h5', title: 'Rowing club wins the estuary cup', state: 'ready', id: 'harbour-5', opened: true, publishedAt: now - 8 * 3600000 },
+  ],
+  courier: [
+    { key: 'c1', title: 'Orchard growers brace for an early frost', state: 'ready', id: 'courier-1', opened: false, publishedAt: now - 70 * 60000 },
+    { key: 'c2', title: 'New bus shelter for the Millbank crossroads', state: 'unopened', free: true, publishedAt: now - 4 * 3600000 },
+    { key: 'c3', title: 'Beekeepers count a record spring', state: 'unopened', publishedAt: now - 6 * 3600000 },
+    { key: 'c4', title: 'Library extends its evening hours', state: 'unopened', free: true, publishedAt: now - 9 * 3600000 },
+    { key: 'c5', title: 'Bridge repairs to close one lane in May', state: 'unopened', publishedAt: now - 11 * 3600000 },
+  ],
+  meridian: [
+    { key: 'm1', title: 'A school garden turns four hundred meals into compost', state: 'ready', id: 'meridian-1', opened: false, free: true, publishedAt: now - 90 * 60000 },
+    { key: 'm2', title: 'Night market returns to the old depot', state: 'unopened', free: true, publishedAt: now - 3 * 3600000 },
+    { key: 'm3', title: 'Council survey: what should the riverside become?', state: 'unopened', publishedAt: now - 5 * 3600000 },
+    { key: 'm4', title: 'Cycle lanes: the first year in numbers', state: 'unopened', publishedAt: now - 7 * 3600000 },
+    { key: 'm5', title: 'Choir seeks singers for the summer concert', state: 'unopened', free: true, publishedAt: now - 10 * 3600000 },
+  ],
+  lantern: [
+    { key: 'l1', title: 'Ten walks for a long weekend', state: 'unopened', publishedAt: now - 2 * 3600000 },
+    { key: 'l2', title: 'The bakery that opens at four', state: 'unopened', publishedAt: now - 6 * 3600000 },
+    { key: 'l3', title: 'What the old maps got wrong', state: 'unopened', publishedAt: now - 9 * 3600000 },
+  ],
+};
+const newsPresets = [{ id: 'invented-harbour', name: 'The Harbour Ledger', paper: 'The Harbour Ledger', kind: 'rss', access: 'subscription' }];
+// PC library (Browse): two library folders, each with invented folders and files. Ids are 16 hex digits, as the bridge makes them.
+const libRoots = [
+  { id: '0a1b2c3d4e5f6071', label: 'Documents', path: '/Users/sample/Documents', available: true },
+  { id: '1b2c3d4e5f607182', label: 'Field station', path: '/Users/sample/OneDrive/Field station', available: true, client: 'OneDrive' },
+];
+const libEntries = {
+  '': [
+    { name: 'Handbooks', type: 'folder', modifiedAt: now - 5 * 86400000 },
+    { name: 'Reports', type: 'folder', modifiedAt: now - 12 * 86400000 },
+    { name: 'Field station handbook.pdf', type: 'file', kind: 'pdf', size: 2400000, modifiedAt: now - 2 * 3600000, doc: { id: 'handbook', status: 'ready', engine: 'marker', opened: true, position: Math.round(readerTexts.handbook.length * 0.35), length: readerTexts.handbook.length } },
+    { name: 'Spring survey notes.md', type: 'file', kind: 'markdown', size: 8200, modifiedAt: now - 3 * 86400000 },
+    { name: 'Valley birds.epub', type: 'file', kind: 'epub', size: 1300000, modifiedAt: now - 20 * 86400000 },
+  ],
+};
 
 // AI Chat (1.0.134 onwards; store refresh 2026-11-30). All six engines report available; every chat is
 // invented. Model ids are public ones; no key, account or real answer appears (keys are never sent to the
@@ -422,7 +507,7 @@ export const api={
   health:async()=>({ok:true}),
   capabilities:async()=>({voice:true,images:true,imageRead:true,imageLabels:true,modules:['coding','email','chat','reader','ai'],ai:${JSON.stringify(aiEngines.map(engine => engine.id))},
     chatFeatures:{transcribe:true,translate:true},readerEngines:{text:true,marker:true,claude:true,codex:true},readerArchive:true,readerPage:true,readerDelete:true,readerFiles:true,
-    readerPdfEngines:['local','text','ask','claude','codex'],readerCloudProxy:{proxy:null,from:'none'},readerExport:true,chatShare:true,chatSort:['recent','unread'],codingSort:['recent','activity'],aiCalendar:true}),
+    readerPdfEngines:['local','text','ask','claude','codex'],readerCloudProxy:{proxy:null,from:'none'},readerExport:true,readerLibrary:true,readerNews:${newsFeeds.length},chatShare:true,chatSort:['recent','unread'],codingSort:['recent','activity'],aiCalendar:true}),
   ai:{
     engines:async()=>({engines:aiSettings.engines}),
     settings:async()=>aiSettings,
@@ -479,18 +564,33 @@ export const api={
   },
   reader:{
     list:async(page)=>({ok:true,items:page?[]:${JSON.stringify(readerItems)},hasMore:false,total:${readerItems.length},unread:${readerItems.filter(item => !item.opened).length}}),
-    doc:async(id)=>{const row=${JSON.stringify(readerItems)}.find(item=>item.id===id);if(!row)throw new Error('not found');if(row.status==='converting')throw new Error('converting');
-      return {ok:true,id,title:row.title,text:${JSON.stringify(readerTexts)}[id]||'',engine:row.engine,position:row.position,kind:row.kind,...(${JSON.stringify(readerUrls)}[id]?{url:${JSON.stringify(readerUrls)}[id]}:{})};},
+    doc:async(id)=>{const row=${JSON.stringify([...readerItems,...newsDocs])}.find(item=>item.id===id);if(!row)throw new Error('not found');if(row.status==='converting')throw new Error('converting');
+      return {ok:true,id,title:row.title,text:${JSON.stringify({...readerTexts,...newsTexts})}[id]||'',engine:row.engine,position:row.position,kind:row.kind,...(${JSON.stringify(readerUrls)}[id]?{url:${JSON.stringify(readerUrls)}[id]}:{})};},
     // Save on the PC (2026-12-01): an invented folder; the fixture writes nothing.
     exports:async()=>({ok:true,folder:{path:'/Users/sample/Documents/HUD Desk exports',source:'default',exists:true}}),
     setExportFolder:async()=>{throw new Error('Store preview: changing the folder is disabled.');},
     exportText:async(name)=>({ok:true,name:name+'.md',folder:'/Users/sample/Documents/HUD Desk exports',path:'/Users/sample/Documents/HUD Desk exports/'+name+'.md'}),
     exportImage:async(name)=>({ok:true,name:name+'.png',folder:'/Users/sample/Documents/HUD Desk exports',path:'/Users/sample/Documents/HUD Desk exports/'+name+'.png'}),
-    item:async(id)=>{const item=${JSON.stringify(readerItems)}.find(row=>row.id===id);if(!item)throw new Error('not found');return {ok:true,item};},
+    item:async(id)=>{const item=${JSON.stringify([...readerItems,...newsDocs])}.find(row=>row.id===id);if(!item)throw new Error('not found');return {ok:true,item};},
     // Send to a chat (2026-12-02): a web article's link, else the file the bridge would attach (an invented size).
     share:async(id)=>{const row=${JSON.stringify(readerItems)}.find(item=>item.id===id);if(!row)throw new Error('not found');const url=${JSON.stringify(readerUrls)}[id];
       if(url)return {ok:true,id,title:row.title,url};const pdf=row.kind==='pdf';
       return {ok:true,id,title:row.title,file:{name:row.title+(pdf?'.pdf':'.md'),type:pdf?'application/pdf':'text/markdown',size:pdf?1234567:(${JSON.stringify(readerTexts)}[id]||'').length}};},
+    // News feeds and the PC library (2026-12-08): invented papers and folders (see newsFeeds, libRoots above).
+    news:async()=>({ok:true,preload:10,feeds:${JSON.stringify(newsFeeds)},presets:${JSON.stringify(newsPresets)},unread:${newsFeeds.reduce((n, feed) => n + (feed.unread || 0), 0)}}),
+    changeNews:async()=>{throw new Error('Store preview: changing feeds is disabled.');},
+    newsList:async(feed,page)=>{const feeds=${JSON.stringify(newsFeeds)};const row=feeds.find(item=>item.id===feed);if(!row)throw new Error('not found');
+      const items=${JSON.stringify(newsLists)}[feed]||[];
+      return {ok:true,feed:{id:row.id,name:row.name,access:row.access,allowance:row.allowance,meter:row.meter},items:page?[]:items,hasMore:false,total:items.length,refreshedAt:row.refreshedAt};},
+    newsOpen:async(feed,item)=>{const row=(${JSON.stringify(newsLists)}[feed]||[]).find(entry=>entry.key===item);if(!row?.id)throw new Error('Store preview: fetching is disabled.');return {ok:true,id:row.id,state:'ready'};},
+    newsPreview:async()=>{throw new Error('Store preview: fetching is disabled.');},
+    library:async()=>({ok:true,roots:${JSON.stringify(libRoots)},suggestions:[],max:8}),
+    changeLibrary:async()=>{throw new Error('Store preview: changing folders is disabled.');},
+    browse:async(root,path,page,sort)=>{const rootRow=${JSON.stringify(libRoots)}.find(item=>item.id===root);if(!rootRow)throw new Error('not found');
+      const items=path?[]:${JSON.stringify(libEntries)}[''];
+      return {ok:true,root:{id:rootRow.id,label:rootRow.label},path,name:path.split('/').pop()||rootRow.label,parent:path?path.split('/').slice(0,-1).join('/'):null,sort:sort||'name',page,size:items.length||8,items:page?[]:items,total:items.length,folders:items.filter(i=>i.type==='folder').length,files:items.filter(i=>i.type==='file').length,hasMore:false};},
+    open:async(root,path)=>{if(/handbook/i.test(path))return {ok:true,id:'handbook',status:'ready',title:'Field station handbook',kind:'pdf',existing:true};throw new Error('Store preview: opening is disabled.');},
+    recent:async()=>({ok:true,items:[],hasMore:false,total:0}),
     position:async()=>({ok:true}),
     settings:async()=>({ok:true,pdfEngine:'local',options:['local','text','ask','claude','codex'],cloudProxy:{proxy:null,from:'none'}}),
     setSettings:async()=>({ok:true,pdfEngine:'local',options:['local','text','ask','claude','codex'],cloudProxy:{proxy:null,from:'none'}}),

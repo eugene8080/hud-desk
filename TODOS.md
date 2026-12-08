@@ -230,6 +230,12 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   bytes (1.0.231's 32-byte cap was not enough). Fact for later pages: the G2 menu-name limit is below the documented
   32 bytes in practice; keep menu names at 24 bytes or less.
 
+- [ ] **Public listing 1.0.232 (Eugene, 2026-12-08: 'update store listing from 1.0.199 to the latest 1.0.232').**
+  Ready on main: store/description.txt, store/features.md what's-new, store/screenshots/portal-1232/ (8 shots),
+  store/gallery.html, docs/release-notes/v1.0.232.md, store/reddit-reader-post.md. Waiting on Eugene: review; OK for
+  the website (held on branch eugene8080/store-1232, see worklog 2026-12-08); his Even Hub withdraw of 1.0.199 and
+  submit of 1.0.232. On approval by Even: GitHub release v1.0.232 with the .ehpk, then the Reddit/Discord posts (his).
+
 - [ ] **Glasses cursor lands on a list's heading (Eugene, 2026-12-07, beta 1.0.212: "the top row shows news feeds
   and you can move the cursor to it but you can't click on it").** Cause: main.ts cursor step skips headings, then
   clamps to row 0 when no previous page exists. Same in every pickHead list (News feeds, headlines, library browser,
