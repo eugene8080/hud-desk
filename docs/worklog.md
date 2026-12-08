@@ -21,7 +21,10 @@ tabs, Reader text, 'Send to HUD Desk' with his 7 real sharing captures 50-56 cle
 article link, store/screenshots 12 and 24 recaptures, gallery and post updates); site/ checked identical to the branch
 (old site/img/glasses 12 and 15 removed as on the branch). npm test 1419 tests, 1417 pass, 0 fail. His Even Hub texts
 (what's new 444 characters, description 1,810) and the screenshot folder were sent to his Telegram. NOT done: his Even
-Hub submit of 1.0.232; after approval GitHub release v1.0.232 (docs/release-notes/v1.0.232.md) and his posts.
+Hub submit of 1.0.232; after approval GitHub release v1.0.232 (docs/release-notes/v1.0.232.md) and his posts. Deploy: the push's pages run
+48098034741 failed (GitHub fault, as with the demo page); a fresh workflow_dispatch run 48098173562 succeeded. Live
+check: home, demo page, site.js, style.css and the share images answer 200; the home page has the tabs, 'Send to HUD
+Desk' and 'Ctrl+1 to 6'.
 
 2026-12-08 UTC worker store-1232 sharing captures (Claude; branch eugene8080/store-1232; NOT merged, nothing pushed or published): Eugene's real
 captures of sharing the demo page (cleaned by the coordinator) are in `store/screenshots/` as 50-56 (`50-share-android-menu`, `51-share-android-sheet`,
