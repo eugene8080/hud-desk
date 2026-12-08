@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { stripVTControlCharacters } from 'node:util';
 import { articlePlainText } from '../app/src/chat-article.mjs';
 import { BeeperError } from './beeper.mjs';
@@ -10,6 +11,9 @@ const SUMMARY_AGE = 30_000;
 const SUMMARY_WAIT = 2700;
 const MAX_ID_BYTES = 4096;
 const LANGS = ['en', 'yue', 'auto'];
+const LINE_CHARS = 80;
+const DEFAULT_LINES = 12;
+const MAX_LINES = 40;
 
 function plain(value) {
   // Strip terminal control strings before processing visible text. Preserve line boundaries for Markdown.
@@ -35,6 +39,97 @@ const recent = row => row.activityAt || row.lastOutputAt || 0;
 const isId = value => typeof value === 'string' && value.length > 0 &&
   Buffer.byteLength(value) <= MAX_ID_BYTES && !/[\p{Cc}\s]/u.test(value);
 const badRequest = () => new WatchError('bad-request', 400);
+const cursorExpired = () => new WatchError('cursor-expired', 409);
+
+// Split one cleaned line into display rows of at most LINE_CHARS at word boundaries.
+function wrapLine(line, max = LINE_CHARS) {
+  const chars = Array.from(line);
+  if (chars.length <= max) return [line];
+  const parts = [];
+  let i = 0;
+  while (i < chars.length) {
+    if (chars.length - i <= max) {
+      parts.push(chars.slice(i).join(''));
+      break;
+    }
+    let space = -1;
+    for (let j = max; j >= 1; j--) {
+      if (chars[i + j - 1] === ' ') {
+        space = j - 1;
+        break;
+      }
+    }
+    if (space > 0) {
+      parts.push(chars.slice(i, i + space).join(''));
+      i += space + 1;
+    } else {
+      parts.push(chars.slice(i, i + max).join(''));
+      i += max;
+    }
+  }
+  return parts;
+}
+
+function lineFingerprint(line) {
+  return createHash('sha256').update(line).digest('hex').slice(0, 8);
+}
+
+// Display rows with source anchors: offset from the start of the plain text, segment within that source line.
+function wrappedEntries(sourceText) {
+  const entries = [];
+  let offset = 0;
+  const parts = String(sourceText ?? '').split('\n');
+  for (let i = 0; i < parts.length; i++) {
+    const raw = parts[i];
+    const cleaned = cleanLine(raw);
+    if (cleaned) {
+      wrapLine(cleaned).forEach((text, seg) => entries.push({ text, offset, seg }));
+    }
+    offset += raw.length + (i < parts.length - 1 ? 1 : 0);
+  }
+  return entries;
+}
+
+function encodeCursor(entry) {
+  return Buffer.from(JSON.stringify({
+    v: 1, o: entry.offset, s: entry.seg, f: lineFingerprint(entry.text),
+  })).toString('base64url');
+}
+
+function decodeCursor(value) {
+  if (typeof value !== 'string' || !value) throw badRequest();
+  let data;
+  try {
+    data = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'));
+  } catch {
+    throw badRequest();
+  }
+  if (!data || data.v !== 1 || !Number.isSafeInteger(data.o) || data.o < 0 ||
+      !Number.isSafeInteger(data.s) || data.s < 0 ||
+      typeof data.f !== 'string' || !/^[0-9a-f]{8}$/.test(data.f)) {
+    throw badRequest();
+  }
+  return data;
+}
+
+function parseLineCount(params) {
+  const raw = params.get('n');
+  if (raw === null) return DEFAULT_LINES;
+  if (!/^[0-9]+$/.test(raw)) throw badRequest();
+  const n = Number(raw);
+  if (n < 1 || n > MAX_LINES) throw badRequest();
+  return n;
+}
+
+// Prefer saved history when it ends with the screen text so paging can continue into older history.
+function mergeConversation(screen, historyText) {
+  if (!screen) return historyText || '';
+  if (!historyText) return screen;
+  if (historyText === screen || historyText.endsWith('\n' + screen) || historyText.endsWith(screen)) {
+    return historyText;
+  }
+  return screen;
+}
 
 function id(value) {
   if (!isId(value)) throw badRequest();
@@ -124,22 +219,46 @@ export function createWatch({
     },
     'GET /api/watch/coding/thread': async params => {
       const h = id(params.get('h'));
+      const n = parseLineCount(params);
+      const beforeRaw = params.get('before');
+      const before = beforeRaw === null ? null : decodeCursor(beforeRaw);
       const row = await codingRow(h);
       const thread = await readThread(h);
-      // Terminal screen reads can suppress conversation text while a menu is open.
-      const history = thread.menu && !thread.text
-        ? await coding['GET /api/history'](new URLSearchParams({ handle: h })).catch(() => null)
-        : null;
-      const lines = plain(thread.text || history?.text).split('\n').map(cleanLine).filter(Boolean).slice(-12).map(line => clip(line, 80));
+      // Screen text when present; saved history when a menu hides it, or when history extends past the screen.
+      const screen = plain(thread.text || '');
+      let history = null;
+      try { history = await coding['GET /api/history'](new URLSearchParams({ handle: h })); }
+      catch { /* Unreadable history leaves the screen text only. */ }
+      const source = mergeConversation(screen, plain(history?.text || ''));
+      const entries = wrappedEntries(source);
+      let end = entries.length;
+      if (before) {
+        const at = entries.findIndex(entry =>
+          entry.offset === before.o && entry.seg === before.s && lineFingerprint(entry.text) === before.f);
+        if (at < 0) throw cursorExpired();
+        end = at;
+      }
+      const start = Math.max(0, end - n);
+      const selected = entries.slice(start, end);
+      const lines = selected.map(entry => entry.text);
       const menu = thread.menu ? {
         id: thread.menu.id, q: display(thread.menu.question, 200),
         opts: thread.menu.options.slice(0, 9).map(option => ({ v: option.value, label: display(option.label, 60) })),
       } : null;
       const replies = coding['GET /api/replies']().map(label => display(label, 60));
-      const result = { h, t: display(row.title, 40), s: menu ? 'ask' : state(row), lines, menu, replies };
-      const fields = [[result, 't'], ...lines.map((_, i) => [lines, i]), ...replies.map((_, i) => [replies, i])];
+      let older = start > 0 ? encodeCursor(entries[start]) : null;
+      const result = { h, t: display(row.title, 40), s: menu ? 'ask' : state(row), lines, older, menu, replies };
+      // Clip title/menu/replies only; drop whole conversation lines from the old end under the byte budget.
+      const fields = [[result, 't'], ...replies.map((_, i) => [replies, i])];
       if (menu) fields.push([menu, 'q'], ...menu.opts.map(option => [option, 'label']));
-      return fit(result, fields, lines, true);
+      const beforeFit = lines.length;
+      fit(result, fields, lines, true);
+      const dropped = beforeFit - lines.length;
+      if (dropped > 0) {
+        const next = start + dropped;
+        result.older = next > 0 && next < entries.length ? encodeCursor(entries[next]) : null;
+      }
+      return result;
     },
     'POST /api/watch/coding/choice': async (_params, input) => {
       const h = id(input.h), menuId = id(input.menuId), value = id(input.v);
