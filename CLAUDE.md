@@ -89,7 +89,8 @@ facts) and update this section in the same commit.
 
 Updated 2026-12-08 UTC from the newest worklog entries:
 - 2026-12-08 UTC beta 1.0.233 (app only, bridge 1.0.232): the 1.0.232 app re-uploaded with the public 'new since
-  1.0.199' note for the Even Hub submission (the note belongs to the build). Eugene submits 1.0.233.
+  1.0.199' note for the Even Hub submission (the note belongs to the build). SUBMITTED by Eugene 2026-12-08 16:15 UTC
+  (In Review), entered in Even's 'Daily Utility' campaign, track Routines: must be PUBLISHED before 21 Dec 00:00 GMT+8.
 - 2026-12-08 UTC worker store-1232 (Claude; NOT merged, no beta, nothing published): 1.0.232 listing material: store text
   (description 1,811 characters, what's new 351), screenshots 38-48 + phone-reader (fixture now has invented papers, a PC library
   and one public-domain article, 'Is There a Santa Claus?', The Sun, 1897), gallery, website module tabs + Reader text (site/ NOT to

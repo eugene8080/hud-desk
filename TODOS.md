@@ -234,7 +234,9 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   1.0.199 is already public (no withdraw needed; GitHub release v1.0.199 done 2026-12-08). Ready on main:
   store/description.txt, store/features.md what's-new ('new since 1.0.199'), store/screenshots/portal-1232/ (8 shots),
   store/gallery.html, docs/release-notes/v1.0.233.md, store/reddit-reader-post.md. Waiting on Eugene: review; OK for
-  website published 2026-12-08 (his OK); his Even Hub submit of 1.0.233 (the 1.0.232 app with the public note).
+  website published 2026-12-08 (his OK); 1.0.233 SUBMITTED 2026-12-08 16:15 UTC (In Review),
+  entered in the Even Hub campaign, track Routines. Waiting on Even's approval, then Eugene's 'Publish to Even Hub'
+  BEFORE 21 Dec 2026 00:00 GMT+8 (campaign rule, no grace period).
   Sharing screenshots (Eugene, 2026-12-08: missing Android/extension/bookmark): the branch adds the public-domain
   demo page site/demo/is-there-a-santa-claus.html (4ff633b) and a capture checklist (files 50-53) in its
   store/listing.md; after the site is live Eugene captures them, the coordinator adds them to gallery/site/post. On approval by Even: GitHub release v1.0.232 with the .ehpk, then the Reddit/Discord posts (his).

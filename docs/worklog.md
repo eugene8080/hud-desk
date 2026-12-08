@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-08 16:15 UTC: Eugene SUBMITTED 1.0.233 for public review, entered in the Even Hub campaign 'Create with Even
+Hub: Daily Utility', track Routines (entry text: the coordinator's draft; read-only now). `evenhub ls`: 1.0.233 In Review
+(channel beta), 1.0.199 Published public. Listing: description store/description.txt (1,810 characters), tags claude,
+codex, email, chat, news (he swapped 'message' for 'news'), the 8 shots of store/screenshots/portal-1232/. Campaign
+facts (rules page 2026-12-04, terms PDF 2026-11-20 he saved): organizer Hong Kong Even Realities Limited; up to 3 x USD 500
+per track; the entered version must be PUBLISHED (not only approved) before 21 Dec 2026 00:00 GMT+8, no grace period;
+usage window 7-20 Dec counts 30%; results 3 Jan 2027; winners give payment details by 6 Jan; terms: non-exclusive
+licence only to judge/administer, publicity only on accepting a prize. NOT done: Even's approval; his 'Publish to Even
+Hub' after approval (before 21 Dec); then GitHub release v1.0.233 and his Reddit/Discord posts.
+
 2026-12-08 UTC beta 1.0.233: the 1.0.232 app with the public note. Eugene had the 1.0.232 listing ready to submit; the
 1.0.232 build carries its beta note ('If the glasses refuse a page ...') and Even Hub keeps the note with the build (the
 1.0.171 and 1.0.178 precedent), so 1.0.233 = the same app re-uploaded with the 'new since 1.0.199' note (444 characters,
