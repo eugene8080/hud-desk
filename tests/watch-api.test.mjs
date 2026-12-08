@@ -12,7 +12,9 @@ import { validateChoice } from '../bridge/choices.mjs';
 import { executable } from '../bridge/platform.mjs';
 import { createBridge } from '../bridge/server.mjs';
 import { BRIDGE_VERSION } from '../bridge/version.mjs';
+import { WatchError } from '../bridge/watch-audio.mjs';
 import { watchKey } from '../bridge/watch-key.mjs';
+import { PHOTO_BYTES, PHOTO_PATH } from '../bridge/watch-photo.mjs';
 import { pcmWav } from '../bridge/whisper.mjs';
 
 const AT = 1_765_200_000_000;
@@ -54,6 +56,13 @@ async function serve(t, options = {}) {
   });
   Object.assign(messages[13], { type: 'VOICE', text: '', attachments: [] });
   Object.assign(messages[14], { type: 'IMAGE', text: '' });
+  // options.photos: { '<message id>': <image bytes> } gives those messages an image attachment (caption kept).
+  const assets = [];
+  for (const id of Object.keys(options.photos ?? {})) {
+    Object.assign(messages.find(message => message.id === id), {
+      type: 'IMAGE', attachments: [{ type: 'img', mimeType: 'image/jpeg', srcURL: 'mxc://example.org/' + id }],
+    });
+  }
   if (options.longMessages) {
     for (const message of messages) Object.assign(message, { type: 'TEXT', text: '🦜'.repeat(500), attachments: [] });
   }
@@ -89,6 +98,12 @@ async function serve(t, options = {}) {
         writes.push(['chat', JSON.parse(init.body)]);
         return Response.json({ pendingMessageID: 'fixture-pending' });
       }
+      if (url.pathname === '/v1/assets/serve' && init.method === 'GET') {
+        const id = url.searchParams.get('url').replace('mxc://example.org/', '');
+        assets.push(id);
+        assert(Object.hasOwn(options.photos ?? {}, id), 'Unexpected fixture asset');
+        return new Response(options.photos[id]);
+      }
       if (url.pathname === '/v1/chats/chat-2/read' && init.method === 'POST') {
         writes.push(['read', JSON.parse(init.body)]);
         return Response.json({});
@@ -115,8 +130,10 @@ async function serve(t, options = {}) {
           const parts = [];
           for await (const chunk of res) parts.push(chunk);
           const bytes = Buffer.concat(parts);
-          assert(bytes.length <= (path === '/api/watch/summary' ? 160 : 8192));
-          resolve({ status: res.statusCode, data: bytes.length ? JSON.parse(bytes) : null, bytes: bytes.length, headers: res.headers });
+          const image = res.headers['content-type'] === 'image/jpeg';
+          assert(bytes.length <= (path === '/api/watch/summary' ? 160 : image ? PHOTO_BYTES : 8192));
+          resolve({ status: res.statusCode, data: !image && bytes.length ? JSON.parse(bytes) : null, body: bytes,
+            bytes: bytes.length, headers: res.headers });
         } catch (error) { reject(error); }
       });
       req.on('error', reject);
@@ -127,7 +144,7 @@ async function serve(t, options = {}) {
   const get = (route, opts) => request('/api/watch/' + route, opts);
   const post = (route, data, opts) => get(route, { method: 'POST', data, ...opts });
   return {
-    get, post, request, keys, key, keyFile, logs, writes, audio,
+    get, post, request, keys, key, keyFile, logs, writes, audio, assets,
     closeMenu() { menu = null; }, advance(ms) { time += ms; },
   };
 }
@@ -450,4 +467,216 @@ test('watch decodes Ogg Opus and PCM WAV and dispatches English, Cantonese and a
     assert.equal((await post('transcribe?fmt=wav', ogg)).status, 415);
     assert.equal(audio.length, 4);
     assert(!logs.join('\n').includes('Invented speech'));
+  });
+
+// ---- Chat photos (2026-12-08): POST /api/watch/chat/photo and the one-time link GET /api/watch/img/<token> ----
+const LINK = new RegExp('^' + PHOTO_PATH.replaceAll('/', '\\/') + '[A-Za-z0-9_-]{22}$');
+const LINK_LOG = /^\[watch\] \/api\/watch\/img\/\* \d{3} bytes=\d+ \d+ms$/;
+const FAKE_JPEG = Buffer.from('fixture-jpeg-bytes');
+
+test('watch chat photos: flag, keyed link request, and a header-free link limited to 3 fetches and 60 s', async t => {
+  const converted = [];
+  const { get, post, request, logs, advance, assets } = await serve(t, {
+    photos: { 'msg-10': Buffer.from('photo ten'), 'msg-14': Buffer.from('photo fourteen') },
+    watch: { ffmpeg: () => 'fixture-ffmpeg', async photoConvert(ffmpegPath, bytes) {
+      converted.push([ffmpegPath, bytes.toString()]);
+      return { jpeg: FAKE_JPEG, w: 300, h: 200 };
+    } },
+  });
+  const { msgs } = (await get('chat?id=chat-2')).data;
+  assert.deepEqual(msgs.filter(row => row.photo === true).map(row => row.id), ['msg-10', 'msg-14']);
+  assert(msgs.filter(row => !['msg-10', 'msg-14'].includes(row.id)).every(row => !Object.hasOwn(row, 'photo')));
+  // Text stays as before: the caption, or the media tag without one.
+  assert.equal(msgs.find(row => row.id === 'msg-10').text, 'short text');
+  assert.equal(msgs.find(row => row.id === 'msg-14').text, '[photo]');
+
+  for (const bearer of ['', 'bad-token']) {
+    const refused = await post('chat/photo', { id: 'chat-2', msg: 'msg-14' }, { bearer });
+    assert.equal(refused.status, 401);
+    assert.deepEqual(refused.data, error('unauthorized'));
+  }
+  assert.deepEqual(assets, []);
+  const first = await post('chat/photo', { id: 'chat-2', msg: 'msg-14' });
+  assert.equal(first.status, 200);
+  assert.deepEqual(Object.keys(first.data), ['url', 'w', 'h']);
+  assert.match(first.data.url, LINK);
+  assert.deepEqual([first.data.w, first.data.h], [300, 200]);
+  assert.deepEqual(converted, [['fixture-ffmpeg', 'photo fourteen']]);
+  assert.equal((await post('chat/photo', { id: 'chat-2', msg: 'msg-14' }, { bearer: PAIR })).status, 200);
+
+  // No Authorization on the link; the private-host gate still applies and does not spend a fetch.
+  const fetchLink = (url, opts) => request(url, { bearer: '', ...opts });
+  const image = await fetchLink(first.data.url);
+  assert.equal(image.status, 200);
+  assert.equal(image.headers['content-type'], 'image/jpeg');
+  assert.equal(image.headers['cache-control'], 'no-store');
+  assert.deepEqual(image.body, FAKE_JPEG);
+  for (const opts of [{ host: 'public.example.test' }, { headers: { 'cf-ray': 'fixture' } }]) {
+    const refused = await fetchLink(first.data.url, opts);
+    assert.equal(refused.status, 403);
+    assert.deepEqual(refused.data, error('private-route'));
+  }
+  assert.equal((await fetchLink(first.data.url, { method: 'POST', data: {} })).status, 404);
+  assert.equal((await fetchLink(first.data.url)).status, 200);
+  assert.equal((await fetchLink(first.data.url)).status, 200);
+  const fourth = await fetchLink(first.data.url);
+  assert.equal(fourth.status, 404);
+  assert.deepEqual(fourth.data, error('not-found'));
+
+  // Valid for 60 s on the watch's clock.
+  const second = (await post('chat/photo', { id: 'chat-2', msg: 'msg-10' })).data;
+  advance(59_999);
+  assert.equal((await fetchLink(second.url)).status, 200);
+  advance(1);
+  const expired = await fetchLink(second.url);
+  assert.equal(expired.status, 404);
+  assert.deepEqual(expired.data, error('not-found'));
+  for (const path of [PHOTO_PATH + 'A'.repeat(22), PHOTO_PATH + 'short', PHOTO_PATH]) {
+    const unknown = await fetchLink(path);
+    assert.equal(unknown.status, 404);
+    assert.deepEqual(unknown.data, error('not-found'));
+  }
+
+  // A message without an image: nothing is downloaded.
+  const downloads = assets.length;
+  for (const msg of ['msg-3', 'msg-12', 'no-such-message']) {
+    const missing = await post('chat/photo', { id: 'chat-2', msg });
+    assert.equal(missing.status, 404);
+    assert.deepEqual(missing.data, error('photo-unavailable'));
+  }
+  assert.equal(assets.length, downloads);
+  assert.equal((await post('chat/photo', { id: 'chat-2' })).status, 400);
+
+  const log = logs.join('\n');
+  for (const url of [first.data.url, second.url]) assert(!log.includes(url.slice(PHOTO_PATH.length)));
+  const linkLines = logs.filter(line => line.includes('/api/watch/img/'));
+  assert(linkLines.length >= 10);
+  assert(linkLines.every(line => LINK_LOG.test(line)), linkLines.join('\n'));
+  assert(linkLines.some(line => line.includes(' 200 bytes=' + FAKE_JPEG.length + ' ')));
+  assert(logs.some(line => /^\[watch\] \/api\/watch\/chat\/photo 200 count=1 \d+ms$/.test(line)));
+  assert(!log.includes('photo fourteen'));
+});
+
+test('a photo the decoder refuses answers 502 and is no longer flagged; no ffmpeg answers 503 before any download', async t => {
+  let ffmpegPath = 'fixture-ffmpeg';
+  const { get, post, assets } = await serve(t, {
+    photos: { 'msg-10': Buffer.from('still photo'), 'msg-14': Buffer.from('animated sticker') },
+    watch: { ffmpeg: () => ffmpegPath, async photoConvert(_ffmpegPath, bytes) {
+      if (bytes.toString() === 'animated sticker') throw new WatchError('image-failed', 502);
+      return { jpeg: FAKE_JPEG, w: 1, h: 1 };
+    } },
+  });
+  const flagged = async () => (await get('chat?id=chat-2')).data.msgs.filter(row => row.photo).map(row => row.id);
+  assert.deepEqual(await flagged(), ['msg-10', 'msg-14']);
+  const refused = await post('chat/photo', { id: 'chat-2', msg: 'msg-14' });
+  assert.equal(refused.status, 502);
+  assert.deepEqual(refused.data, error('image-failed'));
+  assert.deepEqual(await flagged(), ['msg-10']);
+  ffmpegPath = null;
+  const downloads = assets.length;
+  const unavailable = await post('chat/photo', { id: 'chat-2', msg: 'msg-10' });
+  assert.equal(unavailable.status, 503);
+  assert.deepEqual(unavailable.data, error('images-unavailable'));
+  assert.equal(assets.length, downloads);
+});
+
+// Fixture pictures made here with ffmpeg's lavfi sources (no files, no network).
+function picture(source, args) {
+  const result = spawnSync(ffmpeg, ['-nostdin', '-v', 'error', '-f', 'lavfi', '-i', source, ...args, 'pipe:1'],
+    { windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+  assert.equal(result.status, 0, result.stderr?.toString());
+  return result.stdout;
+}
+
+// An EXIF APP1 (TIFF, one ImageDescription entry) and a COM segment right after SOI: metadata the output must lose.
+function withMetadata(jpeg, secret) {
+  const description = Buffer.from(secret + '\0', 'latin1');
+  const tiff = Buffer.alloc(8 + 2 + 12 + 4);
+  tiff.write('II', 0, 'latin1');
+  tiff.writeUInt16LE(42, 2);
+  tiff.writeUInt32LE(8, 4);
+  tiff.writeUInt16LE(1, 8);
+  tiff.writeUInt16LE(0x010e, 10); // ImageDescription
+  tiff.writeUInt16LE(2, 12); // ASCII
+  tiff.writeUInt32LE(description.length, 14);
+  tiff.writeUInt32LE(tiff.length, 18); // the string follows the IFD
+  const exif = Buffer.concat([Buffer.from('Exif\0\0', 'latin1'), tiff, description]);
+  const comment = Buffer.from(secret + ' comment', 'latin1');
+  const segment = (marker, body) => {
+    const head = Buffer.from([0xff, marker, 0, 0]);
+    head.writeUInt16BE(body.length + 2, 2);
+    return Buffer.concat([head, body]);
+  };
+  return Buffer.concat([jpeg.subarray(0, 2), segment(0xe1, exif), segment(0xfe, comment), jpeg.subarray(2)]);
+}
+
+// The markers up to SOS and the frame size of a JPEG.
+function jpegInfo(jpeg) {
+  assert.equal(jpeg.readUInt16BE(0), 0xffd8);
+  assert.equal(jpeg.readUInt16BE(jpeg.length - 2), 0xffd9);
+  const markers = [];
+  let i = 2, width, height;
+  while (i + 4 <= jpeg.length) {
+    assert.equal(jpeg[i], 0xff);
+    const marker = jpeg[i + 1];
+    if (marker === 0xff) { i++; continue; }
+    markers.push(marker);
+    if (marker >= 0xc0 && marker <= 0xc2) {
+      height = jpeg.readUInt16BE(i + 5);
+      width = jpeg.readUInt16BE(i + 7);
+    }
+    if (marker === 0xda) break;
+    i += 2 + jpeg.readUInt16BE(i + 2);
+  }
+  return { markers, width, height };
+}
+
+test('watch photo link serves a JPEG within 454 x 454 and 60 KB, aspect kept, metadata removed, over black',
+  { skip: !ffmpeg && 'ffmpeg unavailable' }, async t => {
+    const secret = 'fixture-private-place';
+    // 3000 x 2000 blocky colour noise: about 2.4 MB, and over 60 KB at the best quality once scaled to 454 x 303.
+    const large = withMetadata(picture("nullsrc=s=600x400,geq=r='random(1)*255':g='random(2)*255':b='random(3)*255'," +
+      'scale=3000x2000:flags=neighbor', ['-frames:v', '1', '-q:v', '4', '-f', 'mjpeg']), secret);
+    assert(large.length > 1024 * 1024);
+    assert(large.includes(Buffer.from(secret)));
+    // A translucent sticker-like PNG smaller than the watch screen, and an animated GIF (its first frame).
+    const sticker = picture('color=c=0x3366cc@0.667:s=200x100,format=rgba', ['-frames:v', '1', '-c:v', 'png', '-f', 'image2pipe']);
+    const gif = picture('testsrc2=s=320x240:r=5:d=0.4', ['-f', 'gif']);
+    const { get, post, request, logs } = await serve(t, {
+      photos: { 'msg-9': sticker, 'msg-10': large, 'msg-14': gif }, watch: { ffmpeg: () => ffmpeg },
+    });
+    assert.deepEqual((await get('chat?id=chat-2')).data.msgs.filter(row => row.photo).map(row => row.id), ['msg-9', 'msg-10', 'msg-14']);
+    const open = async msg => {
+      const answer = await post('chat/photo', { id: 'chat-2', msg });
+      assert.equal(answer.status, 200, JSON.stringify(answer.data));
+      const image = await request(answer.data.url, { bearer: '' });
+      assert.equal(image.status, 200);
+      assert.equal(image.headers['content-type'], 'image/jpeg');
+      const info = jpegInfo(image.body);
+      assert.deepEqual([info.width, info.height], [answer.data.w, answer.data.h]);
+      assert(image.body.length <= PHOTO_BYTES);
+      assert(info.width <= 454 && info.height <= 454);
+      // One plain JFIF APP0 first; no other APPn (EXIF is APP1) and no comment; a baseline frame.
+      assert.equal(info.markers[0], 0xe0);
+      assert.equal(image.body.subarray(6, 11).toString('latin1'), 'JFIF\0');
+      assert(!info.markers.slice(1).some(marker => (marker >= 0xe0 && marker <= 0xef) || marker === 0xfe), info.markers.join(','));
+      assert(info.markers.includes(0xc0));
+      for (const text of ['Exif', secret, 'Lavc']) assert(!image.body.includes(Buffer.from(text)), text);
+      return { ...answer.data, body: image.body };
+    };
+    const photo = await open('msg-10');
+    assert.deepEqual([photo.w, photo.h], [454, 303]);
+    assert(Math.abs(photo.w / photo.h - 3000 / 2000) < 0.01);
+    const small = await open('msg-9');
+    assert.deepEqual([small.w, small.h], [200, 100]); // never enlarged
+    // The translucent blue (#3366cc at 2/3) drawn over black: about (34, 68, 136) in the middle of the JPEG.
+    const decoded = spawnSync(ffmpeg, ['-nostdin', '-v', 'error', '-i', 'pipe:0', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'],
+      { input: small.body, windowsHide: true });
+    assert.equal(decoded.status, 0);
+    const middle = (50 * 200 + 100) * 3;
+    for (const [channel, expected] of [[0, 34], [1, 68], [2, 136]]) {
+      assert(Math.abs(decoded.stdout[middle + channel] - expected) <= 8, `channel ${channel}: ${decoded.stdout[middle + channel]}`);
+    }
+    assert.deepEqual((({ w, h }) => [w, h])(await open('msg-14')), [320, 240]);
+    assert(!logs.join('\n').includes(secret));
   });

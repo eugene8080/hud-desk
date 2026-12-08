@@ -4,6 +4,7 @@ import { articlePlainText } from '../app/src/chat-article.mjs';
 import { BeeperError } from './beeper.mjs';
 import { BRIDGE_VERSION } from './version.mjs';
 import { WatchError, WATCH_AUDIO_BYTES } from './watch-audio.mjs';
+import { PHOTO_PATH } from './watch-photo.mjs';
 
 const JSON_BYTES = 8 * 1024;
 const SUMMARY_BYTES = 160;
@@ -14,6 +15,9 @@ const LANGS = ['en', 'yue', 'auto'];
 const LINE_CHARS = 80;
 const DEFAULT_LINES = 12;
 const MAX_LINES = 40;
+// Messages whose image the decoder refused (an animated sticker on an older ffmpeg, a format it lacks): their chat
+// rows stop offering a photo. Keys are [chat id, message id]; the oldest go first.
+const FAILED_PHOTOS = 256;
 
 function plain(value) {
   // Strip terminal control strings before processing visible text. Preserve line boundaries for Markdown.
@@ -186,7 +190,7 @@ function summaryRoute(threads, unreadChats, now) {
 }
 
 export function createWatch({
-  coding, chat, codingAvailable, summaryThreads, decode, availableLanguages, transcribe,
+  coding, chat, codingAvailable, summaryThreads, decode, availableLanguages, transcribe, photos,
   now = Date.now,
 }) {
   const listThreads = () => coding['GET /api/threads']();
@@ -201,6 +205,8 @@ export function createWatch({
     return chat.routes[key](params, body);
   };
   const summary = summaryRoute(summaryThreads, () => chat ? chat.watchUnread() : 0, now);
+  const failedPhotos = new Map();
+  const photoKey = (chatId, messageId) => JSON.stringify([chatId, messageId]);
   return {
     'GET /api/watch/hello': async () => {
       const [coding, chatOn, langs] = await Promise.all([codingAvailable(), chat?.watchAvailable() ?? false, availableLanguages()]);
@@ -301,7 +307,10 @@ export function createWatch({
         id: row.id, me: row.own, from: display(row.from, 24),
         text: row.voice ? (row.voice.transcript ? display(row.voice.transcript, 400) : null)
           : display(row.text || `[${(row.media || 'file').toLowerCase()}]`, 400),
-        voice: Boolean(row.voice), at: epoch(row.date),
+        voice: Boolean(row.voice),
+        // A photo the watch can open (POST /api/watch/chat/photo). Absent, not false, on every other message.
+        ...(row.image && !failedPhotos.has(photoKey(chatId, row.id)) && { photo: true }),
+        at: epoch(row.date),
       }));
       const result = { id: chatId, name: display(title, 32), msgs };
       return fit(result, [[result, 'name'], ...msgs.flatMap(row => [[row, 'text'], [row, 'from']])], msgs, true);
@@ -309,6 +318,29 @@ export function createWatch({
     'POST /api/watch/chat/transcribe': async (_params, input) => {
       const { text } = await chatCall('POST /api/chat/transcribe', null, { chatId: id(input.id), messageId: id(input.msg) });
       return { text: display(text, 1000) };
+    },
+    // The photo of one message for the watch: prepared before the answer (so the fetch is quick and w x h are the
+    // JPEG's real size), then a one-time link the phone fetches without Authorization (bridge/watch-photo.mjs).
+    'POST /api/watch/chat/photo': async (_params, input) => {
+      const chatId = id(input.id), messageId = id(input.msg);
+      if (!chat) throw new WatchError('chat-unavailable', 503);
+      // Checked before the download: no Beeper read when the picture could not be converted anyway.
+      if (!photos?.available()) throw new WatchError('images-unavailable', 503);
+      const bytes = await chat.watchPhoto(chatId, messageId);
+      if (!bytes) throw new WatchError('photo-unavailable', 404);
+      const key = photoKey(chatId, messageId);
+      let photo;
+      try { photo = await photos.prepare(bytes); }
+      catch (error) {
+        if (error?.code === 'image-failed') {
+          failedPhotos.delete(key);
+          failedPhotos.set(key, true);
+          if (failedPhotos.size > FAILED_PHOTOS) failedPhotos.delete(failedPhotos.keys().next().value);
+        }
+        throw error;
+      }
+      failedPhotos.delete(key);
+      return { url: PHOTO_PATH + photos.issue(photo.jpeg), w: photo.w, h: photo.h };
     },
     'POST /api/watch/chat/send': (_params, input) =>
       chatCall('POST /api/chat/send', null, { chatId: id(input.id), text: messageText(input.text) }),
@@ -329,10 +361,13 @@ export function createWatch({
   };
 }
 
-export async function handleWatch(req, res, url, route, { authorized, privateHostAllowed, raw, send, log = console.log }) {
+// image(token): the JPEG behind a photo link (counting one fetch), or null (bridge/watch-photo.mjs take()).
+export async function handleWatch(req, res, url, route, { authorized, privateHostAllowed, raw, send, log = console.log, image }) {
   const started = Date.now();
   const answer = (status, error) => send(res, status, { ok: false, error });
-  let count = 0;
+  // The photo link carries its credential in the path: it is logged as '/api/watch/img/*' with the bytes served.
+  const photoLink = url.pathname.startsWith(PHOTO_PATH);
+  let count = 0, served = 0;
   try {
     res.setHeader('cache-control', 'no-store');
     if (!privateHostAllowed(req.headers)) return answer(403, 'private-route');
@@ -343,6 +378,15 @@ export async function handleWatch(req, res, url, route, { authorized, privateHos
         'access-control-max-age': '600',
       });
       return res.end();
+    }
+    if (photoLink) {
+      // Connect IQ's makeImageRequest cannot send Authorization: the one-time token is the credential, and only
+      // a request the private-host gate passed (above) can spend it.
+      const jpeg = req.method === 'GET' ? image?.(url.pathname.slice(PHOTO_PATH.length)) : null;
+      if (!jpeg) return answer(404, 'not-found');
+      served = jpeg.length;
+      res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': jpeg.length, 'x-content-type-options': 'nosniff' });
+      return res.end(jpeg);
     }
     if (!await authorized(req)) return answer(401, 'unauthorized');
     if (!route) return answer(404, 'not-found');
@@ -365,7 +409,7 @@ export async function handleWatch(req, res, url, route, { authorized, privateHos
     if (sizeOf(result) > (url.pathname === '/api/watch/summary' ? SUMMARY_BYTES : JSON_BYTES)) {
       return answer(502, 'response-too-large');
     }
-    count = result.items?.length ?? result.msgs?.length ?? result.lines?.length ?? Number(Boolean(result.text || result.sent));
+    count = result.items?.length ?? result.msgs?.length ?? result.lines?.length ?? Number(Boolean(result.text || result.sent || result.url));
     return send(res, 200, result);
   } catch (error) {
     if (error instanceof WatchError || error instanceof BeeperError) return answer(error.status, error.code === 'bad request' ? 'bad-request' : error.code);
@@ -373,6 +417,8 @@ export async function handleWatch(req, res, url, route, { authorized, privateHos
     if (error.code === 'unknown-choice') return answer(400, error.code);
     return answer(500, 'internal');
   } finally {
-    log(`[watch] ${route ? url.pathname : '/api/watch/*'} ${res.statusCode} count=${count} ${Date.now() - started}ms`);
+    const ms = Date.now() - started;
+    if (photoLink) log(`[watch] ${PHOTO_PATH}* ${res.statusCode} bytes=${served} ${ms}ms`);
+    else log(`[watch] ${route ? url.pathname : '/api/watch/*'} ${res.statusCode} count=${count} ${ms}ms`);
   }
 }

@@ -29,7 +29,9 @@ export const VIEWS = new Set(['fit', 'labels', 'zoom', 'read']);
 // their request gets Original Picture instead of an error.
 const RETIRED_VIEWS = { outline: 'fit' };
 const MAX_SIDE = 2400;
-const FORMATS = 'png_pipe,jpeg_pipe,webp_pipe,gif,bmp_pipe,tiff_pipe,image2pipe,mov';
+// The image demuxers ffmpeg may use for a picture from a chat or a mail (HEIC through mov); HUD Watch photos
+// (bridge/watch-photo.mjs) use the same list.
+export const IMAGE_FORMATS = 'png_pipe,jpeg_pipe,webp_pipe,gif,bmp_pipe,tiff_pipe,image2pipe,mov';
 const DECODE_FILTER = `scale='min(${MAX_SIDE},iw)':'min(${MAX_SIDE},ih)':force_original_aspect_ratio=decrease,format=gray`;
 export const READ_PROMPT = [
   'You describe a picture for a person reading it on smart glasses with a tiny monochrome text screen.',
@@ -267,7 +269,7 @@ function run(ffmpeg, args, bytes, limit) {
     child.stdin.end(bytes);
   });
 }
-const INPUT = ['-loglevel', 'error', '-protocol_whitelist', 'pipe', '-format_whitelist', FORMATS, '-i', 'pipe:0', '-frames:v', '1'];
+const INPUT = ['-loglevel', 'error', '-protocol_whitelist', 'pipe', '-format_whitelist', IMAGE_FORMATS, '-i', 'pipe:0', '-frames:v', '1'];
 const decode = (ffmpeg, bytes) => run(ffmpeg, [...INPUT, '-vf', DECODE_FILTER, '-f', 'image2pipe', '-c:v', 'pgm', 'pipe:1'], bytes, MAX_SIDE * MAX_SIDE + 64)
   .then(parsePgm);
 // A PNG goes to the model as it is; anything else (JPEG, WebP, HEIC, GIF) goes as a PNG of at most

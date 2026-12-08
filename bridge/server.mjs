@@ -36,6 +36,7 @@ import { BRIDGE_VERSION } from './version.mjs';
 import { createWatch, handleWatch } from './watch.mjs';
 import { decodeWatchAudio, watchFfmpeg } from './watch-audio.mjs';
 import { watchKey } from './watch-key.mjs';
+import { createWatchPhotos } from './watch-photo.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const DIST = join(here, '../app/dist');
@@ -501,8 +502,12 @@ export function createBridge({
   });
   const englishTranscribe = watchOptions.englishTranscribe ?? (pcm => voiceTranscribe(new URLSearchParams({ lang: 'en' }), pcm, true));
   const funAsrAvailable = () => Boolean(chat?.watchSpeech.transcribePcm && chat.watchSpeech.available?.());
+  // HUD Watch chat photos (2026-12-08, bridge/watch-photo.mjs): the same ffmpeg as the watch's dictation. Tests can
+  // replace the conversion (watchOptions.photoConvert) and use the fixture clock for the link lifetime.
+  const watchPhotos = createWatchPhotos({ ffmpeg, now: watchOptions.now,
+    ...(watchOptions.photoConvert && { convert: watchOptions.photoConvert }) });
   const watchRoutes = createWatch({
-    coding: routes, chat, codingAvailable: orcaKnown, summaryThreads, now: watchOptions.now,
+    coding: routes, chat, codingAvailable: orcaKnown, summaryThreads, now: watchOptions.now, photos: watchPhotos,
     decode: (bytes, fmt) => decodeWatchAudio(ffmpeg(), bytes, fmt),
     async availableLanguages() {
       if (!ffmpeg()) return [];
@@ -519,7 +524,7 @@ export function createBridge({
   });
   const watch = (req, res, url, key) => handleWatch(req, res, url, watchRoutes[key], {
     authorized: req => authorized(req, token) || keyFile.check(req.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1] ?? ''),
-    privateHostAllowed, raw, send, log: watchOptions.log,
+    privateHostAllowed, raw, send, log: watchOptions.log, image: token => watchPhotos.take(token),
   });
   // The Dashboard Widget and glasses notifications (2026-12-04). Its counts are the phone lists' own row-0 counts,
   // read in-process through the module routes (read only: nothing is marked read); the calendar is AI Chat's
