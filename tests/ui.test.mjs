@@ -10377,6 +10377,71 @@ test('Paper filter: offline there is no filter row in the paper list and nothing
   assert.ok(!/\|P/.test(rightColumn(away).join('')), 'offline: no mark');
 });
 
+// ---- Location row both ways (2026-12-08, worker location-back) ----
+// Eugene (beta 1.0.229): in a paper's headline list 'Location: All' filtered, and the filtered list had no way back.
+// The long-press menu must offer the row in every state of every list the filter redraws, in both fonts, with the
+// font and dimming rows beside it.
+for (const listFont of ['native', 'terminus']) {
+  test(`Location row: switches back from the filtered paper list, the tabs and the empty filtered list (${listFont} list font)`, async () => {
+    const seed = await seededPhoneCopy(async store => {
+      await store.saveDoc({ item: savedItem('lb-clip', 'Harbour notes'), doc: { text: 'Notes.', position: 0 } });
+      await store.saveDoc({ item: savedItem('lb-news', 'Wire copy'), doc: { text: 'Wire.', position: 0 }, sourceLabel: 'Wire', newsFeed: NEWS_FEED, inFeed: true });
+      await store.setFeeds([{ id: NEWS_FEED, name: 'Wire', refreshedAt: 1, headlines: [{ key: '5000000000000001', title: 'Wire copy', id: 'lb-news', publishedAt: Date.now() }] }], new Set(['lb-news']));
+    });
+    const docs = readerFixture();
+    withNews(docs, { feeds: [{ id: NEWS_FEED, name: 'Wire' }, { id: NEWS_FEED_2, name: 'Harbour Post' }] });
+    const h = await moduleHarness({ paired: true, capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: 2 },
+      storage: { code: 'eho1.fixture.code', module: 'reader', 'list-text': listFont, ...seed }, reader: docs.reader });
+    const names = () => Array.from(h.pages.at(-1).menuObject?.menuItems ?? [], item => item.itemName);
+    const state = () => JSON.parse(h.storage.get('reader-tab-phone') ?? '[]');
+    const expectRow = (label, where) => {
+      const list = names();
+      assert.equal(list.filter(n => /^Location: /.test(n)).length, 1, `${where}: exactly one Location row in ${list.join(' | ')}`);
+      assert.ok(list.includes(label), `${where}: ${label} in ${list.join(' | ')}`);
+    };
+    const expectFontRows = where => {
+      const list = names();
+      assert.ok(list.some(n => /^Font: /.test(n)), `${where}: font row in ${list.join(' | ')}`);
+      assert.ok(list.some(n => /^Extra dimming: /.test(n)), `${where}: dimming row in ${list.join(' | ')}`);
+    };
+    await h.pickRow(1); // Feed tab
+    await h.pickRow(2); // the paper Wire (row 1 is the tab row)
+    expectRow('Location: All', 'paper, all');
+    expectFontRows('paper, all');
+    await h.menu(1133);
+    assert.deepEqual(state(), ['news']);
+    expectRow('Location: Phone', 'paper, filtered');
+    expectFontRows('paper, filtered');
+    await h.menu(1133); // back to all, from the filtered paper list
+    assert.deepEqual(state(), []);
+    expectRow('Location: All', 'paper, back to all');
+    expectFontRows('paper, back to all');
+    await h.menu(1133);
+    expectRow('Location: Phone', 'paper, filtered again');
+    // The Feed tab follows (shared state) and offers the way back too.
+    await h.back();
+    expectRow('Location: Phone', 'Feed tab, filtered');
+    await h.menu(1133);
+    assert.deepEqual(state(), []);
+    expectRow('Location: All', 'Feed tab, all');
+    // The paper with no phone copy: the filtered list is one empty note and still has the row.
+    await h.pickRow(3);
+    await h.menu(1133);
+    expectRow('Location: Phone', 'empty filtered paper list');
+    expectFontRows('empty filtered paper list');
+    await h.menu(1133);
+    assert.deepEqual(state(), []);
+    expectRow('Location: All', 'empty paper list, back to all');
+    // Clipped tab: the same round trip.
+    await h.back();
+    await h.pickRow(1); // Clipped
+    await h.menu(1133);
+    expectRow('Location: Phone', 'Clipped, filtered');
+    await h.menu(1133);
+    expectRow('Location: All', 'Clipped, back to all');
+  });
+}
+
 // ---- Location row online from a cold start (2026-12-07, worker location-row) ----
 // Real phone order: capabilities first, phone-copy store not opened until connect opens it. The long-press value row
 // must be in every tab and every paper list online (not Demo); offlineUsable no longer waits for offlineStore !== null.
