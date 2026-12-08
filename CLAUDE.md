@@ -88,6 +88,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-08 UTC from the newest worklog entries:
+- 2026-12-08 UTC worker video-tour (Claude; NOT merged, nothing published): promotional video of 1.0.233 from the simulator
+  with the store fixture (STORE_VIDEO=1): scripts/make-video.mjs, scripts/video-compose.py, scripts/video-assets.mjs,
+  docs/video/storyboard-1.0.233.md; 30 scene clips + order.txt in .local/video/scenes/, tour 239.5 s with narration and silent,
+  short 56.6 s. AI output local only. See docs/worklog.md.
 - 2026-12-08 UTC beta 1.0.234 (bridge 1.0.234, app unchanged): worker watch-api (Codex) merged: HUD Watch bridge API
   v1 (docs/watch-api.md): `/api/watch/*`, a watch key (`npm run watch:key -- new|revoke|status`, hash in .local/)
   that opens only those routes, Ogg Opus / WAV dictation (en = the phone's voice setting, yue/auto = local FunASR).
