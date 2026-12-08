@@ -234,7 +234,10 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   1.0.199 is already public (no withdraw needed; GitHub release v1.0.199 done 2026-12-08). Ready on main:
   store/description.txt, store/features.md what's-new ('new since 1.0.199'), store/screenshots/portal-1232/ (8 shots),
   store/gallery.html, docs/release-notes/v1.0.232.md, store/reddit-reader-post.md. Waiting on Eugene: review; OK for
-  the website (held on branch eugene8080/store-1232, see worklog 2026-12-08); his Even Hub submit of 1.0.232. On approval by Even: GitHub release v1.0.232 with the .ehpk, then the Reddit/Discord posts (his).
+  the website (held on branch eugene8080/store-1232, see worklog 2026-12-08); his Even Hub submit of 1.0.232.
+  Sharing screenshots (Eugene, 2026-12-08: missing Android/extension/bookmark): the branch adds the public-domain
+  demo page site/demo/is-there-a-santa-claus.html (4ff633b) and a capture checklist (files 50-53) in its
+  store/listing.md; after the site is live Eugene captures them, the coordinator adds them to gallery/site/post. On approval by Even: GitHub release v1.0.232 with the .ehpk, then the Reddit/Discord posts (his).
 
 - [ ] **Glasses cursor lands on a list's heading (Eugene, 2026-12-07, beta 1.0.212: "the top row shows news feeds
   and you can move the cursor to it but you can't click on it").** Cause: main.ts cursor step skips headings, then
