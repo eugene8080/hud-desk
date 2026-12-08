@@ -250,8 +250,9 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 - [ ] **Lifestyle video (Eugene, 2026-12-08): four situations, AI-made scenes, the real glasses display.** Worker
   video-lifestyle (Claude, 2026-12-08) recorded the four glasses sequences and built both cuts: wide shots from Eugene's
   four AI stills with the floating panel of the real glasses frames, POV shots on placeholders (see docs/worklog.md).
-  Waits on Eugene: the Higgsfield clips from docs/video/lifestyle-shots.md (composition line in every wide prompt), saved
-  as wide-N-*.mp4 and pov-N-*.mp4 in the main checkout's .local/video/lifestyle/; then `node scripts/make-video.mjs
+  Waits on Eugene: the Higgsfield clips from docs/video/lifestyle-shots.md (composition line in every wide prompt; the
+  cafe still is final: still-1-cafe_v2.jpeg, used by that name), saved under the exact
+  names wide-N-<slug>.mp4 and pov-N-<slug>.mp4 in the main checkout's .local/video/lifestyle/; then `node scripts/make-video.mjs
   --lifestyle` (no simulator needed), a look at out/report.json (a moving camera drops the panel) and the per-situation
   panel positions; the coordinator adds the music Eugene picks. Storyboard: docs/video/storyboard-lifestyle.md.
 

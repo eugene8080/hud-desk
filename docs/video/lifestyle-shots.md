@@ -63,14 +63,15 @@ labels, no brand names, no people close."
 ## Stills first
 
 Eugene's AI stills (still-1-cafe, still-2-plane, still-3-couch, still-4-store, about 1344x756) are the wide shots until
-the clips exist: a 4.8 s slow push-in, upscaled with lanczos. Their heads are not all in the left third (cafe centre,
-plane centre-left, couch left, store left-centre), so each situation's panel position is set in scripts/make-video.mjs
-(`panel`). Nothing from the lifestyle folder's reference/ subfolder (other people's product photos) goes into the video,
+the clips exist: a 4.8 s slow push-in, upscaled with lanczos. Only the exact file names are used, plus a still a situation
+names in scripts/make-video.mjs (the cafe's final still is still-1-cafe_v2.jpeg, used by that name); other files are drafts. The panel floats in the upper-right third, on the side he faces; positions tuned for one
+picture apply only to that exact file (`panel.fit` in scripts/make-video.mjs), so a redo or a clip that follows the
+composition line above gets the default placement. Nothing from the lifestyle folder's reference/ subfolder (other people's product photos) goes into the video,
 and none of Even's marketing images is used as a reference or an overlay.
 
 ## Save as
 
 wide-1-cafe.mp4, pov-1-cafe.mp4, wide-2-plane.mp4, pov-2-plane.mp4, wide-3-couch.mp4, pov-3-couch.mp4,
 wide-4-store.mp4, pov-4-store.mp4 in the main checkout's .local/video/lifestyle/ (or tell the coordinator where they are).
-The build takes, for situation N, the first wide-N-* / pov-N-* (a clip .mp4/.mov before a picture .png/.jpg/.jpeg/.webp), and
-for a wide shot without one the still-N-* picture, so other names after the number work too.
+The build takes, for situation N, exactly these names (a clip .mp4/.mov before a picture .png/.jpg/.jpeg/.webp), and for a
+wide shot without one the still-N-<slug> picture. Any other name is treated as a draft and ignored.

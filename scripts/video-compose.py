@@ -10,6 +10,7 @@ black is transparent), with a glow, scaled by whole numbers with nearest neighbo
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -770,6 +771,12 @@ LS_PORTRAIT_CROP_X = 0.36      # 9:16 cut of a wide shot: the crop's centre as a
                                # panel.cropX overrides: its head about a third from the left, the panel above right)
 LS_STILL_SECONDS = 4.8         # a still wide shot (Ken Burns): its length ...
 LS_STILL_ZOOM = 0.05           # ... and its slow push-in (5 % over the shot)
+# The HUD Desk icon Eugene uploaded to Even Hub (store/icon/hud-desk-icon.png, 24x24 white pixel art '[>_]'), only ever
+# scaled by a whole number with nearest neighbour, so its pixels stay crisp (Eugene, 2026-12-08). Used in two places only:
+# the end card above 'HUD Desk', and small in the first shot's corner opposite the disclaimer line, fading out after 3 s.
+LS_LOGO_END = 10               # 240 px on the end card
+LS_LOGO_FIRST = 4              # 96 px in the first shot
+LS_LOGO_FIRST_UNTIL = (3.0, 0.5)  # visible for 3 s, then a 0.5 s fade
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
 VIDEO_SUFFIXES = (".mp4", ".mov")
 
@@ -937,6 +944,37 @@ class LifestyleCut:
             else:
                 blend(frame, image, 30, 24)
 
+    def logo(self, scale: int) -> Image.Image | None:
+        """The HUD Desk icon at a whole-number scale (nearest neighbour), with a soft dark shadow so the white pixels read
+        on a bright scene. None when the plan names no icon."""
+        key = ("logo", scale)
+        if key not in self.cache:
+            path = self.plan.get("logo")
+            if not path or not Path(path).exists():
+                self.cache[key] = None
+            else:
+                icon = Image.open(path).convert("RGBA")
+                big = icon.resize((icon.width * scale, icon.height * scale), Image.Resampling.NEAREST)
+                pad = max(8, scale * 2)
+                out = Image.new("RGBA", (big.width + 2 * pad, big.height + 2 * pad), (0, 0, 0, 0))
+                shadow = Image.new("RGBA", out.size, (0, 0, 0, 0))
+                shadow.paste((0, 0, 0, 170), (pad, pad), big.getchannel("A"))
+                out.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(radius=max(3, scale))))
+                out.alpha_composite(big, (pad, pad))
+                self.cache[key] = out
+        return self.cache[key]
+
+    def first_logo(self, frame: np.ndarray, t: float) -> None:
+        """The small icon on the first shot, in the corner opposite the disclaimer line (16:9: the line is top left, the icon
+        bottom right; 9:16: the line is at the bottom, the icon top left, clear of the panel at the top right)."""
+        image = self.logo(LS_LOGO_FIRST)
+        until, fade = LS_LOGO_FIRST_UNTIL
+        alpha = 1.0 if t <= until else max(0.0, 1.0 - (t - until) / fade)
+        if image is None or alpha <= 0:
+            return
+        x, y = (24, 24) if self.portrait else (self.w - image.width - 24, self.h - image.height - 24)
+        blend(frame, image, x, y, alpha)
+
     def badge(self, frame: np.ndarray, badges: list, t: float) -> None:
         """The newest gesture or key badge, top right, from its input for 1.1 s (a typed key 0.45 s)."""
         span = lambda b: 0.45 if b.startswith("key:") and len(b) <= 6 else 1.1
@@ -1071,7 +1109,12 @@ class LifestyleCut:
         caption = scene["caption"]
         still = source is not None and source.suffix.lower() in IMAGE_SUFFIXES
         report = {"source": source.name if source else None, "panel": timeline is not None}
-        spec = scene.get("panel") or {}
+        spec, placement = fitted_panel(scene.get("panel") or {}, source)
+        report["placement"] = placement
+        if source is not None and placement.startswith("default") and (scene.get("panel") or {}).get("fit"):
+            log(f"{self.name} {scene['id']}: the panel position was tuned for {scene['panel']['fit'].get('source')}; the wide shot is now "
+                f"{source.name if source else 'the placeholder'}: default placement (panel upper right of a head in the left third)")
+        scene = {**scene, "panel": spec}
         g = self.panel_box(scene)
         crop_x = float(spec.get("cropX", LS_PORTRAIT_CROP_X))
         backing = {"value": None}  # decided on the shot's first frame (backing_for)
@@ -1092,6 +1135,8 @@ class LifestyleCut:
                     report["backing"] = backing["value"]
                 self.draw_panel(frame, panel_at(t), min(1.0, max(0.0, (t - LS_PANEL_AT) / LS_PANEL_FADE)), g, backing["value"])
             self.captions(frame, caption, first, low=True)
+            if first:
+                self.first_logo(frame, t)
             return frame
 
         if source is None:
@@ -1230,11 +1275,18 @@ class LifestyleCut:
         card = Image.new("RGBA", (self.w, self.h), (0, 0, 0, 0))
         draw = ImageDraw.Draw(card)
         title_face, sub_face, url_face = font(BOLD, 130), font(BOLD, 50 if not self.portrait else 54), font(BOLD, 44 if not self.portrait else 46)
-        cy = self.h * (0.36 if not self.portrait else 0.40)
-        for face, text, y, fill in ((title_face, end["title"], cy - 120, (*GREEN, 255)), (sub_face, end["sub"], cy + 50, (240, 244, 240, 255)),
-                                    (url_face, end["url"], cy + 150, (*GREEN, 255))):
+        # The icon (24 px x LS_LOGO_END, nearest neighbour) above the title; the whole block centred a little above middle.
+        logo = self.logo(LS_LOGO_END)
+        logo_h = (logo.height + 10) if logo is not None else 0
+        block = logo_h + 150 + 100 + 60
+        top = (self.h - block) / 2 - (40 if not self.portrait else 120)
+        title_y = top + logo_h
+        for face, text, y, fill in ((title_face, end["title"], title_y, (*GREEN, 255)), (sub_face, end["sub"], title_y + 170, (240, 244, 240, 255)),
+                                    (url_face, end["url"], title_y + 270, (*GREEN, 255))):
             draw.text(((self.w - face.getlength(text)) / 2, y), text, font=face, fill=fill)
         glow = Image.alpha_composite(card.filter(ImageFilter.GaussianBlur(radius=14)), card)
+        if logo is not None:
+            glow.alpha_composite(logo, ((self.w - logo.width) // 2, round(top)))
 
         def render(i: int) -> np.ndarray:
             t = i / FPS
@@ -1245,16 +1297,49 @@ class LifestyleCut:
         return self.write(f"{index:02d}-end", frames, render)
 
 
-def lifestyle_sources(folder: Path, kind: str, n: int, slug: str) -> Path | None:
+def lifestyle_sources(folder: Path, kind: str, n: int, slug: str, named: str | None = None) -> Path | None:
     """Eugene's file for a shot, in the lifestyle folder itself (never its reference/ folder, which holds other people's
-    product photos): <kind>-<n>-*, a clip (.mp4, .mov) before a picture (.png, .jpg, .jpeg, .webp), the first by name; for
-    a wide shot without one, his AI still still-<n>-* (2026-12-08: the stills came first, the Higgsfield clips later)."""
-    for pattern in (f"{kind}-{n}-*",) + ((f"still-{n}-*",) if kind == "wide" else ()):
-        found = sorted((p.suffix.lower() not in VIDEO_SUFFIXES, p.name, p) for p in folder.glob(pattern)
-                       if p.is_file() and p.suffix.lower() in VIDEO_SUFFIXES + IMAGE_SUFFIXES)
-        if found:
-            return found[0][2]
-    return None
+    product photos), by exact name only; any other file there is a draft and is never picked up, however new.
+      1. <kind>-<n>-<slug> (wide-1-cafe, pov-1-cafe): a clip (.mp4, .mov) before a picture (.png, .jpg, .jpeg, .webp);
+      2. for a wide shot: the still the scene names (make-video.mjs `still`; 2026-12-08: the cafe's final still is
+         still-1-cafe_v2.jpeg, used by that name, never renamed or copied);
+      3. for a wide shot: his AI still still-<n>-<slug>."""
+    def exact(stem: str) -> Path | None:
+        found = sorted((p.suffix.lower() not in VIDEO_SUFFIXES, p.suffix.lower(), p) for p in folder.glob(f"{stem}.*")
+                       if p.is_file() and p.stem == stem and p.suffix.lower() in VIDEO_SUFFIXES + IMAGE_SUFFIXES)
+        return found[0][2] if found else None
+
+    found = exact(f"{kind}-{n}-{slug}")
+    if found is not None or kind != "wide":
+        return found
+    if named:
+        chosen = folder / named
+        if Path(named).name != named or not chosen.is_file() or chosen.suffix.lower() not in VIDEO_SUFFIXES + IMAGE_SUFFIXES:
+            raise FileNotFoundError(f"the scene names {named}, which is not a picture or clip in {folder}")
+        return chosen
+    return exact(f"still-{n}-{slug}")
+
+
+def file_sha1(path: Path) -> str:
+    digest = hashlib.sha1()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def fitted_panel(spec: dict, source: Path | None) -> tuple[dict, str]:
+    """A situation's panel settings for this wide shot. Positions tuned by eye for one picture (spec.fit: its file name
+    and the first 12 hex digits of its SHA-1, with x, y, w, side, cropX, backing) apply only to that exact file; any other
+    picture or clip (a redo, Eugene's Higgsfield clip) gets the default placement the prompts ask for: the head in the left
+    third looking right, the panel in the upper-right third, the 9:16 crop at LS_PORTRAIT_CROP_X. The step and lead stay."""
+    base = {k: v for k, v in spec.items() if k != "fit"}
+    fit = spec.get("fit")
+    if not fit:
+        return base, "default"
+    if source is not None and source.name == fit.get("source") and file_sha1(source).startswith(str(fit.get("sha1", "")).lower()):
+        return {**base, **{k: v for k, v in fit.items() if k not in ("source", "sha1")}}, "tuned"
+    return base, "default (tuned for another picture)"
 
 
 def lifestyle_join(plan: dict) -> None:
@@ -1342,7 +1427,7 @@ def lifestyle(plan: dict) -> None:
             cut = LifestyleCut(plan, portrait)
             index = 1
             for k, scene in enumerate(scenes):
-                wide_src = lifestyle_sources(folder, "wide", scene["n"], scene["slug"])
+                wide_src = lifestyle_sources(folder, "wide", scene["n"], scene["slug"], scene.get("still"))
                 pov_src = lifestyle_sources(folder, "pov", scene["n"], scene["slug"])
                 if scene["id"] in only:
                     timeline = load_capture(folder, scene["id"])
@@ -1352,9 +1437,9 @@ def lifestyle(plan: dict) -> None:
                         cut.wide(index, scene, wide_src, k == 0, timeline)
                         cut.pov(index + 1, scene, timeline, pov_src, False)
                 index += 2
-            cut.end(index, lifestyle_sources(folder, "wide", scenes[-1]["n"], scenes[-1]["slug"]))
+            cut.end(index, lifestyle_sources(folder, "wide", scenes[-1]["n"], scenes[-1]["slug"], scenes[-1].get("still")))
             reports[cut.name] = cut.report
-        log("clips: " + ", ".join(f"{s['id']} wide {source_kind(lifestyle_sources(folder, 'wide', s['n'], s['slug']))}"
+        log("clips: " + ", ".join(f"{s['id']} wide {source_kind(lifestyle_sources(folder, 'wide', s['n'], s['slug'], s.get('still')))}"
                                   f" / pov {source_kind(lifestyle_sources(folder, 'pov', s['n'], s['slug']))}" for s in scenes))
         # What each wide shot used and whether it got the floating panel (a camera that moves too much: none), for the
         # coordinator's report. Merged into the last report, so building one scene keeps the others' lines.

@@ -21,7 +21,7 @@ on its wide shot and its POV shot; no step captions.
 | #  | Situation    | Caption                                          | Steps on the glasses (input)                                                                                             | Data |
 |----|--------------|--------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------|------|
 | L1 | Cafe         | At the cafe: code with any Bluetooth keyboard    | `j` to Claude Code's session with a question; Enter: the question; Enter: its options; Tap: 'Click to choose'; Tap: answered; `r`: reply box; typing 'Also add a test for the 429 case.'; Enter: review; Enter: 'Sent' (the fixture sends nothing) | thread c90e12 (invented) |
-| L2 | Plane        | On the plane: your articles and books, offline   | The Reader with the PC out of reach: rows '[Web\|On phone]', '[EPUB\|On phone]'. Tap: the 1897 article ('Read from the phone'); Swipe: page 2; Double tap: back; Swipe: the book; Tap: opens it; Hold, swipes: Contents; Tap: the book's contents; Swipe x2: 'I. A SCANDAL IN BOHEMIA'; Tap: jumps there; Swipe: 'To Sherlock Holmes she is always *the* woman.' | public domain: The Sun, 21 Sep 1897; Sherlock Holmes (Gutenberg #1661) |
+| L2 | Plane        | On the plane: your articles and books, offline   | The Reader with the PC out of reach: rows '[Web\|On phone]', '[EPUB\|On phone]'. Tap: the 1897 article ('Read from the phone'); Swipe: page 2; Double tap: back; Swipe: the book; Tap: opens it on its printed contents (where the setup left it: not Project Gutenberg's licence header at its start, coordinator review 2026-12-08); Hold, swipes: Contents; Tap: the Contents list; Swipe: 'I.' of 'A SCANDAL IN BOHEMIA'; Tap: 'To Sherlock Holmes she is always *the* woman.' | public domain: The Sun, 21 Sep 1897; Sherlock Holmes (Gutenberg #1661) |
 | L3 | Couch        | On the couch: chats and voice replies            | Tap: Sam's chat (film night on Friday); Hold to talk: 'Listening...'; Release: Whisper's text, 'Tap to send'; Tap: 'sent' | Sam, Ana, Leo: invented |
 | L4 | Supermarket  | At the store: ask AI by voice                    | Tap: New chat, the engine list; Tap: Ollama (local model); Hold to talk; Release: the question, 'Tap to send'; Tap: Thinking (dots); the answer from the local model | local answer, below |
 | -  | End card     | HUD Desk / for Even Realities G2 / eugene8080.github.io/hud-desk | none                                                                                                    | -    |
@@ -58,12 +58,30 @@ situation's own recording (the same capture as its POV shot), never anything dra
   0.5 % (panel kept). `out/report.json` lists per cut and situation the source, panel yes/no, the motion and the backing.
 
 Stills (2026-12-08): `still-N-<slug>.jpeg` in the lifestyle folder is the wide shot for situation N while no `wide-N-*`
-exists: a 4.8 s Ken Burns push-in (5 %), upscaled with lanczos. Their heads differ from the 'left third' plan, so each
-situation sets its panel box (16:9), side and 9:16 crop centre (`panel.x/y/w/side/cropX`): cafe (head centre, faces
-right), couch (head left, looks up-right) and store (head left-centre, faces right) upper right; plane (head right of
-centre, faces the window) upper left. The cafe still's green lenses are accepted (Eugene, 2026-12-08: a promo convention
-for 'he is reading something'). Check the positions when the clips replace the stills. The `reference/` subfolder (other people's
+exists: a 4.8 s Ken Burns push-in (5 %), upscaled with lanczos. Only exact names count (`wide-1-cafe.mp4`,
+`pov-1-cafe.mp4`, `still-1-cafe.jpeg`, any of .mp4 .mov .png .jpg .jpeg .webp, a clip first), or the still a situation
+names in `scripts/make-video.mjs` (`still`): any other file is a draft and is never used, however new. The cafe's final
+still is `still-1-cafe_v2.jpeg` (Eugene, 2026-12-08: final, used by that name, not renamed or copied); a later
+`wide-1-cafe` clip still comes first.
+
+Placement rule: by default the panel floats in the upper-right third and the 9:16 cut is centred at 36 % of the width, the
+layout the prompts ask for (head in the left third, looking right: the panel on the side he faces). Positions tuned by eye
+for one picture are a situation's `panel.fit` in `scripts/make-video.mjs` (x, y, w, side, cropX, backing) and apply only to
+that exact file, named with the first 12 hex digits of its SHA-1; any other picture or clip gets the default, the build
+logs it and `out/report.json` says `placement`. Tuned 2026-12-08 for the first stills: still-1-cafe.jpeg (head centre),
+still-2-plane.jpeg (head right of centre, looking right: the panel over the aisle and overhead bins, about 47 px clear of
+his face at 1080p; the 9:16 crop keeps his head left of it), still-3-couch.jpeg (crop only), still-4-store.jpeg. Every
+panel is upper right, on the side he faces. The final cafe still (`still-1-cafe_v2.jpeg`: head in the left third, looking
+right) has no tuned position, so it takes the default: the panel upper right in front of his gaze, the backing over the
+bright windows. Its green lenses are accepted (Eugene, 2026-12-08: a promo convention for 'he is reading something'). The `reference/` subfolder (other people's
 product photos) is never read, and no Even marketing image is used.
+
+## Logo (Eugene, 2026-12-08)
+
+The HUD Desk icon he uploaded to Even Hub (`store/icon/hud-desk-icon.png`, 24x24 white pixel art '[>_]'), scaled only by a
+whole number with nearest neighbour, with a soft dark shadow: 240 px (x10) on the end card above 'HUD Desk' in both cuts,
+and 96 px (x4) on the first shot in the corner opposite the disclaimer line (16:9 bottom right, 9:16 top left), fading
+out from 3.0 s over 0.5 s. No other use.
 
 ## Offline (the plane)
 
@@ -103,8 +121,8 @@ node scripts/make-video.mjs --lifestyle --join           # join the order.txt li
 ```
 
 Folder: `VIDEO_LIFESTYLE_DIR`, else the main checkout's `.local/video/lifestyle/` (gitignored). Eugene's clips go in it as
-`wide-N-*.mp4` and `pov-N-*.mp4` (N = 1 cafe, 2 plane, 3 couch, 4 store; a clip before a picture, the first match by name;
-a wide shot falls back to `still-N-*`). The build picks them up by itself; until a source exists its shot is a placeholder:
+`wide-N-<slug>.mp4` and `pov-N-<slug>.mp4` (N = 1 cafe, 2 plane, 3 couch, 4 store; exact names only, a clip before a
+picture; a wide shot falls back to `still-N-<slug>`). The build picks them up by itself; until a source exists its shot is a placeholder:
 
 - wide: a black card with the situation's name where the head will be and the expected file name, the floating panel in
   its place; clip name `NN-<slug>-wide-placeholder.mp4`;
