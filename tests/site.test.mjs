@@ -312,3 +312,37 @@ test('every picture in site/img is used by a page', () => {
     assert(pagesText.includes(`"${rel}"`), `${rel} is referenced`);
   }
 });
+
+// ---- Tour video (click-to-load YouTube; Eugene 2026-12-08) --------------------------------
+
+test('the home page has a click-to-load tour video after the hero, with no YouTube request at load', () => {
+  const index = read(join(site, 'index.html'));
+  const heroEnd = index.indexOf('</section>', index.indexOf('class="hero"'));
+  const tourStart = index.indexOf('id="tour"');
+  const featuresStart = index.indexOf('id="features"');
+  assert(tourStart > heroEnd && tourStart < featuresStart, 'tour section sits after the hero and before the module tabs');
+  assert.match(index, /Watch the 4-minute tour/);
+  assert.match(index, /href="https:\/\/youtube\.com\/shorts\/ftVVKovQjOQ"/);
+  assert.match(index, /src="img\/video\/tour-poster\.jpg"/);
+  assert(existsSync(join(site, 'img', 'video', 'tour-poster.jpg')), 'local poster exists');
+  // Static markup: poster link to the watch URL, embed URL only in a data attribute (no iframe yet).
+  assert(!/<iframe\b/i.test(index), 'no iframe in the initial HTML');
+  const embed = index.match(/data-youtube-embed[^>]*data-embed-src="([^"]+)"|data-embed-src="([^"]+)"[^>]*data-youtube-embed/);
+  assert(embed, 'click-to-load host has data-youtube-embed and data-embed-src');
+  const embedSrc = embed[1] || embed[2];
+  assert.equal(embedSrc, 'https://www.youtube-nocookie.com/embed/HtZRN_1xOh0');
+  assert.match(index, /href="https:\/\/www\.youtube\.com\/watch\?v=HtZRN_1xOh0"/);
+  // site.js must not hard-code a YouTube URL (the no-network test already forbids https:// in the file);
+  // it must wire the poster click and build an iframe from data-embed-src with autoplay and the allow list.
+  const script = read(join(site, 'site.js'));
+  assert.match(script, /data-youtube-embed|youtube-embed/);
+  assert.match(script, /createElement\('iframe'\)/);
+  assert.match(script, /autoplay=1/);
+  assert.match(script, /allow.*autoplay; encrypted-media; picture-in-picture; fullscreen/);
+  assert.match(read(join(site, 'style.css')), /aspect-ratio:\s*16\s*\/\s*9/);
+});
+
+test('the privacy policy discloses the click-to-load YouTube tour', () => {
+  assert.match(read(join(repo, SOURCE)),
+    /The video on the home page comes from YouTube \(youtube-nocookie\.com\) and loads only after you press play/);
+});

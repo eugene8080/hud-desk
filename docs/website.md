@@ -7,14 +7,17 @@ Nothing in it is built: plain HTML, CSS, a little JavaScript, images and one fon
 
 ## Files
 
-- `site/index.html`: the page (hero with rotating G2 screens, the five modules, Pictures with one
-  picture in all four views, Keyboard, Display, the phone page, what leaves your PC, set up with links
-  to the issue forms, footer).
+- `site/index.html`: the page (hero with rotating G2 screens, the click-to-load 4-minute tour after
+  the hero, the five modules, Pictures with one picture in all four views, Keyboard, Display, the
+  phone page, what leaves your PC, set up with links to the issue forms, footer).
 - `site/privacy.html`: generated from `store/privacy-and-terms.md` by
   `scripts/build-site-privacy.mjs`. After you change the Markdown, run `npm run site:privacy`.
   `tests/site.test.mjs` fails while the two differ.
-- `site/style.css`, `site/site.js` (rotators and copy buttons; no network calls), `site/favicon.svg`
-  (the app icon's pixels in green).
+- `site/style.css`, `site/site.js` (rotators, module tabs, copy buttons, click-to-load tour; no
+  network calls of its own), `site/favicon.svg` (the app icon's pixels in green).
+- `site/img/video/tour-poster.jpg`: local 1280x720 poster for the tour (frame from the 1.0.233
+  tour mp4 at about 1.5 s). YouTube loads only after the visitor presses play
+  (`youtube-nocookie.com` iframe from `site.js`).
 - `site/fonts/`: Departure Mono 1.500 (Helena Zhang, SIL Open Font License 1.1, no Reserved Font
   Name), the woff2 from the official release zip, unmodified, with its licence. Headings only;
   sizes are multiples of 11 px so the pixels stay sharp.
@@ -54,7 +57,9 @@ pixelated` when the viewport is at least 1226 px wide; between that and phone wi
 
 The site loads nothing from another origin except the GoatCounter visit counter: no web fonts, trackers
 or CDNs (`tests/site.test.mjs` checks every `src` and `href` the browser fetches by itself, and allows only
-the exact counter tag).
+the exact counter tag). The home-page tour is click-to-load: the poster and play control are local; an
+iframe to `youtube-nocookie.com` appears only after play (disclosed in the policy's 'This website'
+section).
 
 ## Visit counter
 
