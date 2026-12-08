@@ -88,6 +88,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-07 UTC from the newest worklog entries:
+- 2026-12-07 UTC worker location-row (Cursor; NOT merged, no beta): Location: All / Phone missing on G2 — `offlineUsable`
+  no longer waits for `offlineStore !== null`; store opens at connect; paper list opens it online before the menu.
+  App only. NOT done: his G2 check; coordinator merge / beta.
 - 2026-12-07 UTC worker phone-mirror-reader (Claude, merged, beta 1.0.228; app only): the phone's Reader Documents
   card draws the glasses' Reader list (tab and place in the title, Clipped/Feed/PC Library control with counts, the
   same rows and marks, a tap runs the glasses' click, a phone tab choice moves the glasses, offline copies); the
