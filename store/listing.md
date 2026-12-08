@@ -10,6 +10,9 @@ phone-reader.png in `store/screenshots/` (transparent originals in `native/`, sa
 `07-email.png`, `08-coding-reader.png` (transparent originals; Eugene uploads them). Description: `store/description.txt`
 (1,811 characters, Reader tabs + Antigravity + Ctrl+1-6). What's new (351 characters): `store/features.md`, 'Paste: what's new'.
 The article pictures use one public-domain text (The Sun, New York, 21 September 1897); every other paper and story is invented.
+Public submission 'What's new' (kept here because the next beta release overwrites the features.md block):
+
+> 1.0.232: new since 1.0.171: a Reader with three tabs. Clipped: whole articles you send from Android's share sheet or desktop Chrome. Feed: your newspapers as headline lists, free stories first, your monthly allowance shown, markers for fetched and read. PC Library: browse folders on your PC. Copies on your phone read offline. AI Chat adds Antigravity and can switch engine mid-chat. Bluetooth keyboard: Ctrl+1-6. Pages the glasses refuse now retry.
 
 2026-11-05 screenshot refresh: dedicated Eugene Chrome now confirms **public1.0.36
 is Live** (no longer awaiting release review). Preserved the newer portal wording
