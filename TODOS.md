@@ -243,7 +243,7 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   demo page site/demo/is-there-a-santa-claus.html (4ff633b) and a capture checklist (files 50-53) in its
   store/listing.md; after the site is live Eugene captures them, the coordinator adds them to gallery/site/post. On approval by Even: GitHub release v1.0.232 with the .ehpk, then the Reddit/Discord posts (his).
 
-- [ ] **Promo video 1.0.233 ready (2026-12-08); post after Even approves 1.0.233.** Files: .local/video/1.0.233/
+- [ ] **Promo video 1.0.233 ready (2026-12-08), on YouTube (channel QuietSignal): tour https://www.youtube.com/watch?v=HtZRN_1xOh0, short https://youtube.com/shorts/ftVVKovQjOQ.** Files: .local/video/1.0.233/
   (tour 3:59 with music, short 0:57 with music, scene clips to edit). Eugene posts: Day 1-2 YouTube Shorts and X, linked
   in the Reddit thread (store/reddit-reader-post.md). Remake: node scripts/make-video.mjs (docs/video/storyboard-1.0.233.md).
 

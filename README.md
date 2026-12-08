@@ -12,6 +12,8 @@ As of 2026-12-08 the Even Hub **public build is 1.0.199** ( install it from [Eve
 
 **Newer builds:** betas come out often and go to Even Hub's Testing group. To join, email quietsignal.apps@gmail.com with the email address of your Even Realities account; the beta then appears in the Even app under Me > Beta tester. Even Hub's "Upload a build" adds versions to an app in your own developer account, so to run your own copy, build it from source under your own package ID.
 
+Watch it: [4-minute tour](https://www.youtube.com/watch?v=HtZRN_1xOh0) · [57-second short](https://youtube.com/shorts/ftVVKovQjOQ).
+
 See [current work](TODOS.md), [beta setup and release history](docs/beta-install.md) and the [feature list](store/features.md).
 
 ## Set up on your PC

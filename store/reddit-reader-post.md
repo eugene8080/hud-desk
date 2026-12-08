@@ -12,7 +12,7 @@ comments the same day. Link the website with the source tag, no link shorteners 
 
 1. Day 0: r/EvenRealities (link `https://eugene8080.github.io/hud-desk/?ref=reddit`), then the Even Realities Discord
    channel the server uses for sharing apps, the same day or the next (link `https://eugene8080.github.io/hud-desk/?ref=discord`).
-2. Day 1-2: a short video (YouTube Shorts and X: the Feed tab, a paper's headlines, one full article, page by page).
+2. Day 1-2: the short video on X (uploaded to YouTube 2026-12-08: Short https://youtube.com/shorts/ftVVKovQjOQ, tour https://www.youtube.com/watch?v=HtZRN_1xOh0; channel QuietSignal).
    Link the video in the Reddit thread. Record it from the simulator with the store fixture (docs/website.md).
 3. Later: r/smartglasses, once the first thread has settled (read its rules; some subreddits want a flair or an
    announcement day).
@@ -59,6 +59,7 @@ every one. For a site you subscribe to, add it to "Fetch through the PC's Chrome
 
 Free, MIT licence, runs on your own machine; cloud AI only if you pick it.
 
+Video tour (4 min): https://www.youtube.com/watch?v=HtZRN_1xOh0
 Website: https://eugene8080.github.io/hud-desk/?ref=reddit
 Source: https://github.com/eugene8080/hud-desk
 Even Hub: https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass
@@ -85,4 +86,5 @@ Attach `39-reader-feed.png`, `46-reader-article-public-domain-p1.png`, `51-share
 > Chrome), Feed (your papers, with free stories first and your monthly allowance shown) and PC Library. Add your own papers
 > on the phone (RSS or a front page). Reads offline from the phone. Free and open source; runs on your own PC over
 > Tailscale. https://eugene8080.github.io/hud-desk/?ref=discord
+> 57-second video: https://youtube.com/shorts/ftVVKovQjOQ
 > iPhone untested. Tell me what breaks.

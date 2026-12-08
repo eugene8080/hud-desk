@@ -16,6 +16,12 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-08 UTC: Eugene uploaded the promo videos to YouTube (channel QuietSignal): tour https://www.youtube.com/watch?v=HtZRN_1xOh0, short https://youtube.com/shorts/ftVVKovQjOQ; both
+answer YouTube oEmbed (public or unlisted). Content ID claim on the music ('Launch Mode', VelarioMusic: the Pixabay
+track registered by its artist): YouTube shows no impact on reach and no strike; left as is. Links added to README.md and
+store/reddit-reader-post.md (Reddit body and Discord text). NOT done: website embed (a site push needs his OK); Even Hub
+description line (after 1.0.233 is approved, not during review).
+
 2026-12-08 UTC: promo video of 1.0.233 DONE (Eugene: 'looks good i think it's ready for release'). Worker video-tour
 (Claude, e4f78fe) merged: scripts/make-video.mjs, scripts/video-compose.py, scripts/video-assets.mjs, store-preview
 fixture additions, docs/video/storyboard-1.0.233.md and narration-1.0.233.md. Outputs (gitignored, kept in the main
