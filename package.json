@@ -13,6 +13,7 @@
     "bridge:restart": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/restart-bridge.ps1",
     "bridge:update": "node scripts/update-bridge.mjs",
     "pair": "node scripts/pair.mjs",
+    "watch:key": "node scripts/watch-key.mjs",
     "doctor": "node scripts/doctor.mjs",
     "mail:connect": "node scripts/mail-auth.mjs",
     "calendar:connect": "node scripts/calendar-auth.mjs",

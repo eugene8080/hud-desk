@@ -16,6 +16,14 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-08 UTC worker watch-api (Codex): added the private HUD Watch API v1 and hash-only `watch:key` command.
+Coding, Beeper and dictation use the existing bridge paths. English follows the phone's voice setting and
+Cantonese/automatic detection use local FunASR. Fixture HTTP checks include key rotation and scope, host and
+menu gates, UTF-8 limits, the summary deadline, and FFmpeg-generated Ogg Opus and WAV. App type check and
+production build passed. Full `npm test`: 1,429 tests, 1,426 passed, 3 skipped, 0 failed, including all 10
+watch tests. NOT done: the watch simulator and hardware checks, live Coding/Chat writes, or the
+coordinator's merge, version bumps, beta upload and restart. Contract and compatibility details in docs/watch-api.md.
+
 2026-12-08 16:15 UTC: Eugene SUBMITTED 1.0.233 for public review, entered in the Even Hub campaign 'Create with Even
 Hub: Daily Utility', track Routines (entry text: the coordinator's draft; read-only now). `evenhub ls`: 1.0.233 In Review
 (channel beta), 1.0.199 Published public. Listing: description store/description.txt (1,810 characters), tags claude,

@@ -40,10 +40,11 @@ async function localTransport(request) {
   const response = await execute(command, ['-I', helper, root], { ...request, root }, request.action === 'list' ? 14000 : 27000);
   // 'answer' is a write like 'send': a transport failure must not read as "not sent".
   if (request.action === 'answer' && !response.ok && response.error === 'hermes_unavailable') throw new Error('Delivery uncertain. Reopen the session before choosing again.');
-  if (!response.ok) throw new Error(response.error === 'question_pending' ? 'Hermes is waiting for an answer to its question. Click for choices, or answer it in Telegram or Hermes Desktop.'
+  if (!response.ok) throw Object.assign(new Error(response.error === 'question_pending' ? 'Hermes is waiting for an answer to its question. Click for choices, or answer it in Telegram or Hermes Desktop.'
     : response.error === 'question_changed' ? 'Question changed or was already answered. Nothing sent.'
     : response.error === 'stale_target' ? 'Hermes session changed or needs attention. Reopen it before sending.'
-    : response.error === 'delivery_uncertain' ? 'Delivery uncertain. Reopen the session before sending again.' : 'Hermes is unavailable.');
+    : response.error === 'delivery_uncertain' ? 'Delivery uncertain. Reopen the session before sending again.' : 'Hermes is unavailable.'),
+  { code: { question_pending: 'menu-open', question_changed: 'menu-changed' }[response.error] });
   return response.result;
 }
 

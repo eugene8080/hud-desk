@@ -50,7 +50,11 @@ export function parseChoices(lines) {
 }
 
 export function validateChoice(menu, id, value) {
-  if (!menu || menu.id !== id) throw new Error('Question changed. Reopen the thread before choosing.');
-  if (!menu.options.some((option) => option.value === value)) throw new Error('Unknown choice');
+  if (!menu || menu.id !== id) {
+    throw Object.assign(new Error('Question changed. Reopen the thread before choosing.'), { code: 'menu-changed' });
+  }
+  if (!menu.options.some((option) => option.value === value)) {
+    throw Object.assign(new Error('Unknown choice'), { code: 'unknown-choice' });
+  }
   return value;
 }

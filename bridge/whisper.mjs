@@ -81,7 +81,7 @@ export function warmWhisper(mode = 'local-cpu') {
   return ready;
 }
 
-function wav(pcm) {
+export function pcmWav(pcm) {
   const h = Buffer.alloc(44);
   h.write('RIFF', 0);
   h.writeUInt32LE(36 + pcm.length, 4);
@@ -118,7 +118,7 @@ export async function transcribe(pcm, lang = 'en', { mode = 'local-cpu' } = {}) 
   try {
     const base = await warmWhisper(mode);
     const form = new FormData();
-    form.set('file', new Blob([wav(pcm)], { type: 'audio/wav' }), 'speech.wav');
+    form.set('file', new Blob([pcmWav(pcm)], { type: 'audio/wav' }), 'speech.wav');
     form.set('language', lang);
     form.set('response_format', 'json');
     form.set('temperature', '0');

@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { executable } from './platform.mjs';
 import * as o from './orca.mjs';
 import * as secrets from './secrets.mjs';
-import { transcribe, voiceAvailable, warmWhisper } from './whisper.mjs';
+import { transcribe, voiceAvailable, warmWhisper, WHISPER_SERVER } from './whisper.mjs';
 import { MailError } from './gmail.mjs';
 import { allowPrivateHost, before, createMail, readMailConfig } from './mail.mjs';
 import { BeeperError, createBeeper, MAX_SHARE_BODY_BYTES, readBeeperConfig } from './beeper.mjs';
@@ -33,6 +33,9 @@ import { createWidget, readWidgetConfig } from './widget.mjs';
 import { createLocalCloudAi, LocalCloudError } from './local-cloud-ai.mjs';
 import { createLocalCloudDispatch, localCloudAgents } from './local-cloud-dispatch.mjs';
 import { BRIDGE_VERSION } from './version.mjs';
+import { createWatch, handleWatch } from './watch.mjs';
+import { decodeWatchAudio, watchFfmpeg } from './watch-audio.mjs';
+import { watchKey } from './watch-key.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const DIST = join(here, '../app/dist');
@@ -215,11 +218,17 @@ function codingRoutes(agents, orca, orcaSnapshotMs = 3_000) {
   // Start the process scan beside the Orca listing (it does not need excluded). Filter local rows with
   // this listing's excluded set so an Orca session never also appears as a local-agent row, even when
   // the process half is older than the Orca half (or the reverse while a refresh runs).
-  const listThreads = async () => {
+  const listThreads = async (fresh = false) => {
     const processReady = agents.prepareProcesses();
-    const [{ threads, excluded, worktrees }] = await Promise.all([orcaListing(), processReady]);
+    const [{ threads, excluded, worktrees, available }] = await Promise.all([fresh ? orcaSnapshot(true) : orcaListing(), processReady]);
+    if (fresh && !available) throw new Error('Orca unavailable');
     return [...threads, ...await agents.list(excluded, worktrees)].sort((a, b) => (b.lastOutputAt || 0) - (a.lastOutputAt || 0));
   };
+  async function requireNoMenu(handle) {
+    if (!isLocalAgent(handle) && (await readThread(handle)).menu) {
+      throw Object.assign(new Error('Use the current question choices, not a text reply'), { code: 'menu-open' });
+    }
+  }
   // Search (2026-12-02; bridge/search.mjs): Enter on a Ctrl+F query in the Coding list. The app sends the
   // handles of the sessions its list shows (its agent, workspace and Sessions filters applied), newest output
   // first, at most CODING_SEARCH_SESSIONS; the bridge reads each one's saved conversation the way the reader
@@ -253,7 +262,7 @@ function codingRoutes(agents, orca, orcaSnapshotMs = 3_000) {
     return { hits: found.filter(Boolean), searched, of: wanted.length };
   }
   const routes = {
-    'GET /api/threads': listThreads,
+    'GET /api/threads': () => listThreads(),
     'GET /api/threads/search': async q => {
       const { words, page, size } = readSearch(q, () => new SearchError('bad request'));
       const raw = q.get('handles') ?? '';
@@ -318,7 +327,7 @@ function codingRoutes(agents, orca, orcaSnapshotMs = 3_000) {
       const r = config.replies.filter(r => r.enter)[b.index];
       if (!r) throw new Error('unknown reply');
       const text = pick(r.text, lang);
-      if (!isLocalAgent(b.handle) && (await readThread(b.handle)).menu) throw new Error('Use the current question choices, not a text reply');
+      await requireNoMenu(b.handle);
       await sendToThread(b.handle, text, r.enter);
       return { sent: pick(r.label, lang) };
     },
@@ -326,7 +335,7 @@ function codingRoutes(agents, orca, orcaSnapshotMs = 3_000) {
     // Local or cloud AI fills the real handler in createBridge (defaults stay local CPU Whisper).
     'POST /api/transcribe': async (q, pcm) => ({ text: pcm.length ? await transcribe(pcm, langOf(q)) : '' }),
     'POST /api/say': async (_q, b) => {
-      if (!isLocalAgent(b.handle) && (await readThread(b.handle)).menu) throw new Error('Use the current question choices, not a text reply');
+      await requireNoMenu(b.handle);
       const text = String(b.text || '').trim();
       if (!text || text.length > 2000) throw new Error('bad text');
       await sendToThread(b.handle, text, true);
@@ -352,7 +361,8 @@ function codingRoutes(agents, orca, orcaSnapshotMs = 3_000) {
   // orcaRows (2026-12-04, the Dashboard Widget): Orca's session rows from the same 3 s snapshot, or null when Orca
   // did not answer (the Widget then shows '-' and keeps its notices; an empty list would read as 'all closed').
   const orcaRows = async () => { const snapshot = await orcaSnapshot(); return snapshot.available ? snapshot.threads : null; };
-  return { routes, orcaAvailable: async () => (await orcaSnapshot()).available, orcaKnown, orcaRows };
+  return { routes, orcaAvailable: async () => (await orcaSnapshot()).available, orcaKnown, orcaRows,
+    summaryThreads: () => listThreads(true) };
 }
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
@@ -377,9 +387,11 @@ export function createBridge({
   orcaClient = o, orcaSnapshotMs,
   // Local or cloud AI (2026-12-05): settings file, GPU probes and cloud dispatch. Tests pass localCloudOptions.
   localCloudOptions = {},
+  // Tests can provide a temporary key file, a fixture clock and a fake speech engine.
+  watchOptions = {},
 } = {}) {
   const agents = createLocalAgents(localAgentsConfig, localAgentsOptions);
-  const { routes, orcaAvailable, orcaKnown, orcaRows } = codingRoutes(agents, orcaClient, orcaSnapshotMs);
+  const { routes, orcaAvailable, orcaKnown, orcaRows, summaryThreads } = codingRoutes(agents, orcaClient, orcaSnapshotMs);
   const settings = readMailConfig(mailConfig);
   const mail = settings && createMail(settings, { imaging, ...mailOptions });
   const beeperSettings = readBeeperConfig(beeperConfig);
@@ -459,25 +471,56 @@ export function createBridge({
   localCloudGate.read = localCloudDispatch.readImageCloud;
   localCloudGate.model = localCloudDispatch.imageModel;
   Object.assign(routes, localCloud.routes);
-  routes['POST /api/transcribe'] = async (q, pcm) => {
+  async function voiceTranscribe(q, pcm, quiet = false) {
     if (!pcm.length) return { text: '' };
     const lang = langOf(q);
     const choice = await localCloud.choice('voice');
     const started = Date.now();
     try {
       if (choice === 'gemini' || choice === 'openrouter') {
-        const text = await localCloudDispatch.transcribeCloud(choice, pcm, lang);
-        console.log(`local-cloud task=voice choice=${choice} duration=${Date.now() - started}ms`);
+        const text = await localCloudDispatch.transcribeCloud(choice, pcm, lang, { quiet });
+        if (!quiet) console.log(`local-cloud task=voice choice=${choice} duration=${Date.now() - started}ms`);
         return { text };
       }
       const text = await transcribe(pcm, lang, { mode: choice === 'local-gpu' ? 'local-gpu' : 'local-cpu' });
-      console.log(`local-cloud task=voice choice=${choice} duration=${Date.now() - started}ms`);
+      if (!quiet) console.log(`local-cloud task=voice choice=${choice} duration=${Date.now() - started}ms`);
       return { text };
     } catch (error) {
-      console.log(`local-cloud task=voice choice=${choice} failed duration=${Date.now() - started}ms`);
+      if (!quiet) console.log(`local-cloud task=voice choice=${choice} failed duration=${Date.now() - started}ms`);
       throw error;
     }
-  };
+  }
+  routes['POST /api/transcribe'] = (q, pcm) => voiceTranscribe(q, pcm);
+  const keyFile = watchKey(watchOptions.keyFile);
+  const ffmpeg = watchOptions.ffmpeg ?? (() => watchFfmpeg(local.ffmpegPath) || watchFfmpeg(beeperSettings?.speech.ffmpeg));
+  const englishAvailable = watchOptions.englishAvailable ?? (async () => {
+    const choice = await localCloud.choice('voice');
+    if (choice === 'local-cpu') return voiceAvailable();
+    if (choice === 'local-gpu' && !existsSync(WHISPER_SERVER)) return false;
+    return localCloud.voiceReady();
+  });
+  const englishTranscribe = watchOptions.englishTranscribe ?? (pcm => voiceTranscribe(new URLSearchParams({ lang: 'en' }), pcm, true));
+  const funAsrAvailable = () => Boolean(chat?.watchSpeech.transcribePcm && chat.watchSpeech.available?.());
+  const watchRoutes = createWatch({
+    coding: routes, chat, codingAvailable: orcaKnown, summaryThreads, now: watchOptions.now,
+    decode: (bytes, fmt) => decodeWatchAudio(ffmpeg(), bytes, fmt),
+    async availableLanguages() {
+      if (!ffmpeg()) return [];
+      const english = await before(Promise.resolve().then(englishAvailable).catch(() => false), Date.now() + 2500);
+      return [...(english ? ['en'] : []), ...(funAsrAvailable() ? ['yue', 'auto'] : [])];
+    },
+    async transcribe(pcm, lang) {
+      if (lang === 'en') return englishTranscribe(pcm);
+      if (!funAsrAvailable()) throw new Error('Chat speech setup required');
+      const result = await chat.watchSpeech.transcribePcm(pcm, lang);
+      if (typeof result?.text !== 'string' || !result.language) throw new Error('Chat speech inference failed');
+      return result;
+    },
+  });
+  const watch = (req, res, url, key) => handleWatch(req, res, url, watchRoutes[key], {
+    authorized: req => authorized(req, token) || keyFile.check(req.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1] ?? ''),
+    privateHostAllowed, raw, send, log: watchOptions.log,
+  });
   // The Dashboard Widget and glasses notifications (2026-12-04). Its counts are the phone lists' own row-0 counts,
   // read in-process through the module routes (read only: nothing is marked read); the calendar is AI Chat's
   // (the calendars switched on in phone Settings > Calendars). Off: null, and nothing is created.
@@ -620,14 +663,14 @@ export function createBridge({
     void keptCloudProxy?.().catch(() => {});
     mail?.warm();
   };
-  const direct = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader, ai, widget);
+  const direct = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader, ai, widget, watch);
   const server = createServer(direct);
   const origin = relayOrigin(relayConfig);
   if (origin) {
     const pairing = identity ?? relayIdentity();
     // Only traffic authenticated and replay-checked by connectRelay enters this
     // adapter. Internet callers cannot claim a trusted host with an HTTP header.
-    const trusted = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, () => true, reader, ai, widget);
+    const trusted = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, () => true, reader, ai, widget, watch);
     let stopRelay;
     server.once('listening', async () => {
       try {
@@ -684,11 +727,12 @@ async function relayRequest(handler, token, { method, path, contentType }, bytes
   return result;
 }
 
-async function handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader, ai, widget) {
+async function handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader, ai, widget, watch) {
   const url = new URL(req.url, 'http://x');
   // アプリを別オリジン(固定の置き場所)から開いても呼べるようにする。認証は Bearer なので Cookie は使わない
   res.setHeader('access-control-allow-origin', '*');
   const key = `${req.method} ${url.pathname}`;
+  if (url.pathname.startsWith('/api/watch/')) return watch(req, res, url, key);
   // HUD Desk Personal (2026-12-04, bridge/widget.mjs). The Even app's native requests carry no Authorization:
   // GET /api/widget is opened by the widget key in its query, POST /api/notify by a bound glasses SN. The key
   // route takes the pairing token; its browser preflight (OPTIONS) goes to the shared answer below. Off: 404.

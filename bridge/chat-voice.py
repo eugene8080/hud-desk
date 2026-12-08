@@ -82,7 +82,10 @@ def main() -> None:
         for line in sys.stdin.buffer:
             try:
                 request = json.loads(line)
-                emit(transcribe(request["wav"], vad, asr, converter, language, max_seconds))
+                requested_language = request.get("language", language)
+                if requested_language not in {"yue", "auto", "zh"}:
+                    raise ValueError("Unsupported language")
+                emit(transcribe(request["wav"], vad, asr, converter, requested_language, max_seconds))
             except Exception:
                 emit({"error": "inference failed"})
 

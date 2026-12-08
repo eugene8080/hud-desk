@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { executable } from './platform.mjs';
+import { pcmWav } from './whisper.mjs';
 
 const script = fileURLToPath(new URL('./chat-voice.py', import.meta.url));
 const voiceDir = fileURLToPath(new URL('../.local/voice/', import.meta.url));
@@ -56,11 +57,11 @@ function startWorker(python, settings) {
     try { complete(JSON.parse(line)); } catch { stop(); }
   });
 
-  function receive(wav, timeout) {
+  function receive(request, timeout) {
     return new Promise((resolve, reject) => {
       if (stopped) { reject(new Error('Chat speech worker stopped')); return; }
       pending = { resolve, reject, timer: setTimeout(stop, timeout) };
-      if (wav) child.stdin.write(JSON.stringify({ wav }) + '\n');
+      if (request) child.stdin.write(JSON.stringify(request) + '\n');
     });
   }
   const ready = receive(null, 90000).then(value => {
@@ -68,9 +69,9 @@ function startWorker(python, settings) {
   });
   return {
     get alive() { return !stopped; },
-    async transcribe(wav) {
+    async transcribe(wav, language) {
       await ready;
-      return receive(wav, 120000);
+      return receive({ wav, language }, 120000);
     },
     stop,
   };
@@ -88,38 +89,46 @@ export function createChatSpeech(settings) {
     if (settings.python) return existsSync(settings.python) ? settings.python : undefined;
     return existsSync(localPython) ? localPython : executable('python');
   };
+  function inWorker(prepareWav, language) {
+    const work = queue.then(async () => {
+      const python = pythonPath();
+      if (closed || !python) throw new Error('Chat speech setup required');
+      clearTimeout(idle);
+      let folder;
+      try {
+        folder = await mkdtemp(join(tmpdir(), 'orca-glass-audio-'));
+        const wav = join(folder, 'audio.wav');
+        await prepareWav(folder, wav);
+        if (closed) throw new Error('Chat speech stopped');
+        if (!worker?.alive) worker = startWorker(python, settings);
+        try {
+          return await worker.transcribe(wav, language);
+        } catch (error) {
+          stop();
+          throw error;
+        }
+      } finally {
+        if (!closed && worker) { idle = setTimeout(stop, 120000); idle.unref(); }
+        if (folder) await rm(folder, { recursive: true, force: true, maxRetries: 3 });
+      }
+    });
+    queue = work.catch(() => {});
+    return work;
+  }
   return {
     // Offered to the app only when both tools exist; models are checked by the worker on first use.
     available: () => !closed && Boolean(ffmpegPath() && pythonPath()),
     transcribe(loadAudio) {
-      const work = queue.then(async () => {
+      return inWorker(async (folder, wav) => {
         const ffmpeg = ffmpegPath();
-        const python = pythonPath();
-        if (closed || !ffmpeg || !python) throw new Error('Chat speech setup required');
-        clearTimeout(idle);
-        let folder;
-        try {
-          folder = await mkdtemp(join(tmpdir(), 'orca-glass-audio-'));
-          const source = join(folder, 'audio');
-          const wav = join(folder, 'audio.wav');
-          await writeFile(source, await loadAudio());
-          await convert(ffmpeg, source, wav);
-          if (closed) throw new Error('Chat speech stopped');
-          if (!worker?.alive) worker = startWorker(python, settings);
-          try {
-            return await worker.transcribe(wav);
-          } catch (error) {
-            stop();
-            throw error;
-          }
-        } finally {
-          if (!closed && worker) { idle = setTimeout(stop, 120000); idle.unref(); }
-          if (folder) await rm(folder, { recursive: true, force: true, maxRetries: 3 });
-        }
+        if (!ffmpeg) throw new Error('Chat speech setup required');
+        const source = join(folder, 'audio');
+        await writeFile(source, await loadAudio());
+        await convert(ffmpeg, source, wav);
       });
-      queue = work.catch(() => {});
-      return work;
     },
+    // Watch uploads have already passed the stricter stdin decoder and duration bound.
+    transcribePcm: (pcm, language) => inWorker((_folder, wav) => writeFile(wav, pcmWav(pcm)), language),
     close() { closed = true; stop(); process.removeListener('exit', stop); },
   };
 }
