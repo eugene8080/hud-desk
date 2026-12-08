@@ -1,7 +1,15 @@
 # Even Hub listing — Orca Glass
-Updated: 2026-12-02
+Updated: 2026-12-08
 
 ## Current status
+
+2026-12-08 UTC (worker store-1232, for the 1.0.232 submission; nothing uploaded or submitted): new screenshots 38-48 and
+phone-reader.png in `store/screenshots/` (transparent originals in `native/`, same sizes: 576x288; phone 360x760), listed in
+`store/gallery.html` (section 'New in 1.0.232'). Proposed portal set (8, in order): `store/screenshots/portal-1232/01-reader-clipped.png`,
+`02-reader-feed.png`, `03-reader-headlines.png`, `04-reader-article.png`, `05-reader-pc-library.png`, `06-ai-chat-engines.png`,
+`07-email.png`, `08-coding-reader.png` (transparent originals; Eugene uploads them). Description: `store/description.txt`
+(1,811 characters, Reader tabs + Antigravity + Ctrl+1-6). What's new (351 characters): `store/features.md`, 'Paste: what's new'.
+The article pictures use one public-domain text (The Sun, New York, 21 September 1897); every other paper and story is invented.
 
 2026-11-05 screenshot refresh: dedicated Eugene Chrome now confirms **public1.0.36
 is Live** (no longer awaiting release review). Preserved the newer portal wording

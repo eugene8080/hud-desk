@@ -96,6 +96,22 @@ phone-ai-chat    360x760  Settings: AI Chat (Ollama open) and Calendars card
 3. New glasses shots for this release (also under `store/screenshots/`, byte-identical): `35-search-results.png`,
    `36-slash-picker.png`, `37-calendar-review.png`.
 
+## 1.0.232 captures and module tabs (2026-12-08)
+
+- Glasses shots 38-48 (`store/screenshots/`, `native/`, `site/img/glasses/`): Reader tabs, Feed, headlines, a full article,
+  PC Library, AI Chat engines. Made with the store fixture (`scripts/store-preview.mjs`), which now carries four invented
+  papers, a PC library and ONE real text: the public-domain editorial 'Is There a Santa Claus?' (The Sun, New York,
+  21 September 1897; `scripts/store-fixture-santa.md`, words verbatim from Wikisource). Show the caption 'Public-domain
+  example: The Sun (New York), 21 September 1897.' wherever it appears. No real paper name or headline in any picture.
+- The fixture needs ffmpeg on PATH (the Mandelbrot picture) and `.local/store-assets/` copied from another checkout
+  (gitignored). Simulator: `--automation-port 9899`, then press Ctrl+1 and Ctrl+4 after each page reload (a fresh load can
+  show 'Reader unavailable' until the module is entered again).
+- Phone Reader card: `ORCA_GLASS_SIMULATOR_PORT=9899 node scripts/site-capture-1232.mjs` writes `site/img/phone/phone-reader.png`
+  and `store/screenshots/phone-reader.png`.
+- `site/index.html` has module tabs (Reader, Coding, Email, Messaging, AI Chat, Set up). `site/site.js` `setupTabs()` builds
+  the tab list (WAI-ARIA tabs, arrow keys, Home/End, URL hash such as `#reader`); with JavaScript off every panel stays open,
+  in order. Checked in the simulator's WebView: hash opens the tab, ArrowRight moves it.
+
 ## Preview
 
 Serve `site/` and open it: `python -m http.server 8805 --bind 127.0.0.1 --directory site`

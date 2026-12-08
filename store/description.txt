@@ -8,13 +8,13 @@ Email: Gmail or any IMAP account. Search by voice; pair a keyboard to reply and 
 
 Messaging: WhatsApp, Signal, Telegram and more. AI turns voice notes into text, so you can read them silently, and translates other languages into English.
 
-Reader: articles, PDFs and EPUB books as clean text for G2, with contents, page jumps, bookmarks and find; AI converts the PDFs. Send articles from your phone or PC to G2, then share them to a friend's chat inside HUD Desk.
+Reader: three tabs: Clipped (articles you send from your phone's share sheet or Chrome, and PDFs), Feed (your news subscriptions as headline lists, with free stories first and your monthly allowance shown) and PC Library (browse your PC's folders). PDFs and EPUB books get contents, page jumps, bookmarks and find; AI converts the PDFs. Copies kept on your phone read offline.
 
-AI Chat: chat with Claude, Codex, Gemini, Ollama and more, or use Ask AI on the email, chat or document you are reading. It can search the web, and check or add events in your Google Calendar.
+AI Chat: chat with Claude, Codex, Cursor, Gemini through Antigravity, Ollama and more, or use Ask AI on the email, chat or document you are reading. It can search the web, and check or add events in your Google Calendar.
 
 Pictures: view images and zoom in; AI describes them, or redraws their small text sharp so it is readable on G2. Menus in nine languages.
 
-Streamlined UI with animated menus and pixel fonts custom formatted for the G2.
+Streamlined UI with animated menus and pixel fonts custom formatted for the G2. A Bluetooth keyboard works too: Ctrl+1 to 6 switch modules.
 
 Runs on your PC; cloud AI only if you pick it. Try the demo without a PC.
 

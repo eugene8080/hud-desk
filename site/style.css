@@ -467,3 +467,16 @@ table.where tbody th { color: var(--text); font-weight: 600; }
 @media (max-width: 640px) and (max-resolution: 1.49dppx) {
   .lens img, .view img { image-rendering: auto; }
 }
+
+/* Module tabs (site.js setupTabs builds .tablist; without JavaScript there are no tabs and every panel shows). */
+[hidden] { display: none !important; }
+.module-tabs .tablist-host:empty { display: none; }
+.tablist { display: flex; flex-wrap: wrap; gap: 6px; margin: 28px 0 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.tab {
+  font: inherit; color: var(--muted, #aeb8b1); background: transparent; cursor: pointer;
+  border: 1px solid var(--line); border-radius: 6px; padding: 8px 14px;
+}
+.tab:hover { border-color: var(--green); color: inherit; }
+.tab[aria-selected="true"] { color: #000; background: var(--green); border-color: var(--green); }
+.tab:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+.feature .fine { grid-column: 1 / -1; margin: 8px 0 0; font-size: 0.85em; opacity: 0.8; }

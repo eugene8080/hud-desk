@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-07. Current beta: **1.0.232**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
+Updated: 2026-12-08. Current beta: **1.0.232**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
 
 Open this file when you update a release in Even Hub:
 
@@ -545,7 +545,7 @@ Rule for every agent: each beta release updates this file in the release commit:
   glasses takes your typing even while the phone shows Settings or another card: the phone shows the
   module page again with the draft's box, and no letter is lost. r, c, a and f work from Settings too.
   A text field you tapped on the phone (a Settings field, a search box) keeps its keys. A module
-  switch from the keyboard (Tab, Ctrl+1..5) moves a phone module page along; Settings stays.
+  switch from the keyboard (Tab, Ctrl+1..6) moves a phone module page along; Settings stays.
   Ctrl+6 shows the phone's Settings page (the bar's Settings button); Ctrl+6 again shows the
   module page. The glasses stay where they are.
 - A reply is one draft in two views: a tap on the phone's reply box (Coding, Messaging, AI Chat)
@@ -629,13 +629,13 @@ Email: Gmail or any IMAP account. Search by voice; pair a keyboard to reply and 
 
 Messaging: WhatsApp, Signal, Telegram and more. AI turns voice notes into text, so you can read them silently, and translates other languages into English.
 
-Reader: articles, PDFs and EPUB books as clean text for G2, with contents, page jumps, bookmarks and find; AI converts the PDFs. Send articles from your phone or PC to G2, then share them to a friend's chat inside HUD Desk.
+Reader: three tabs: Clipped (articles you send from your phone's share sheet or Chrome, and PDFs), Feed (your news subscriptions as headline lists, with free stories first and your monthly allowance shown) and PC Library (browse your PC's folders). PDFs and EPUB books get contents, page jumps, bookmarks and find; AI converts the PDFs. Copies kept on your phone read offline.
 
-AI Chat: chat with Claude, Codex, Gemini, Ollama and more, or use Ask AI on the email, chat or document you are reading. It can search the web, and check or add events in your Google Calendar.
+AI Chat: chat with Claude, Codex, Cursor, Gemini through Antigravity, Ollama and more, or use Ask AI on the email, chat or document you are reading. It can search the web, and check or add events in your Google Calendar.
 
 Pictures: view images and zoom in; AI describes them, or redraws their small text sharp so it is readable on G2. Menus in nine languages.
 
-Streamlined UI with animated menus and pixel fonts custom formatted for the G2.
+Streamlined UI with animated menus and pixel fonts custom formatted for the G2. A Bluetooth keyboard works too: Ctrl+1 to 6 switch modules.
 
 Runs on your PC; cloud AI only if you pick it. Try the demo without a PC.
 
@@ -708,5 +708,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.232: If the glasses refuse a page, HUD Desk now tries it again with shorter menu names and then without the menu, and notes which part was too big so it can be fixed. AI Chat's engine names are shorter in menus. In Settings > AI Chat each engine is its own card, so the sections are easy to tell apart.
+1.0.232: since 1.0.171 the new Reader: Clipped, Feed and PC Library tabs. News feeds with free stories first and your monthly allowance shown; headline markers; copies on your phone read offline. Send to HUD Desk from Android and Chrome. AI Chat: Antigravity, switch engine mid-chat. Ctrl+1-6 keys. Pages the glasses refuse retry with shorter menus.
 <!-- whatsnew:end -->

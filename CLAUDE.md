@@ -88,6 +88,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-08 UTC from the newest worklog entries:
+- 2026-12-08 UTC worker store-1232 (Claude; NOT merged, no beta, nothing published): 1.0.232 listing material: store text
+  (description 1,811 characters, what's new 351), screenshots 38-48 + phone-reader (fixture now has invented papers, a PC library
+  and one public-domain article, 'Is There a Santa Claus?', The Sun, 1897), gallery, website module tabs + Reader text (site/ NOT to
+  merge without Eugene's OK), docs/release-notes/v1.0.232.md (draft), store/reddit-reader-post.md. See docs/worklog.md.
 - 2026-12-08 UTC beta 1.0.232 (bridge 1.0.232): worker page-limits (Claude): preflight page validator
   (app/src/page-limits.ts), rejected-page report to Diagnostics and POST /api/diag/page ('[app] page rejected ...',
   sizes only), AI engine menu names 24 bytes, a rejected text page retries with short menu names then no menu,
