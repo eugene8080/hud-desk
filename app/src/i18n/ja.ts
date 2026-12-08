@@ -446,6 +446,7 @@ export const ja: Record<Key, string> = {
   readerKindText: 'テキスト',
   readerKindMd: 'MD',
   readerConverting: '変換中…',
+  readerWorking: '処理中',
   readerFailedShort: '失敗',
   readerPaywallShort: '有料',
   readerPartial: '冒頭のみ（有料記事）',

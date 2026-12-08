@@ -4908,7 +4908,7 @@ async function showFolder(state: BrowseState, fromLast = false): Promise<void> {
   const items = [head, ...columns.map(compactRow)];
   const cursor = state.cursor < 0 ? items.length - 1 : Math.max(1, Math.min(state.cursor, items.length - 1));
   state.cursor = cursor;
-  const screen = withListMenu({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: result.items.length ? [0] : [0, 2],
+  const screen: Screen = withListMenu({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: result.items.length ? [0] : [0, 2],
     selected: cursor, paintedSelection: cursor, count,
     onPreviousPage: state.page > 0 ? () => { state.page--; state.cursor = -1; return showFolder(state); } : async () => {},
     onNextPage: result.hasMore ? () => { state.page++; state.cursor = 2; return showFolder(state); } : undefined,
@@ -4948,6 +4948,10 @@ async function showFolder(state: BrowseState, fromLast = false): Promise<void> {
   publishReaderMirror('pc', folderTitle(root.label, state.path), mirrorRows(columns, { skip: 0, firstItem: 0, itemCount: columns.length - (result.items.length ? 0 : 1),
     pick: index => pickFromPhone(() => screen.onPick(index + 1)) }), screen.count ?? '');
   await show(screen);
+  // A file downloading or converting changes state on the bridge: read the page again in place (the dots stop with it).
+  if (result.items.some(entry => entry.doc?.status === 'converting')) {
+    setTimeout(() => { if (current === screen && browsing === state && !screen.paging && !modulePending) { state.cursor = screen.selected ?? state.cursor; void showFolder(state); } }, READER_RETRY_MS);
+  }
 }
 
 async function showLibraryRecent(state: BrowseState): Promise<void> {
@@ -4971,7 +4975,7 @@ async function showLibraryRecent(state: BrowseState): Promise<void> {
   const cursor = !result.items.length ? -1 : state.recentCursor < 0 ? items.length - 1 : Math.max(1, Math.min(state.recentCursor, items.length - 1));
   state.recentCursor = cursor;
   const stay = async () => {};
-  const screen = withListMenu({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: result.items.length ? [0] : [0, 1],
+  const screen: Screen = withListMenu({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: result.items.length ? [0] : [0, 1],
     selected: cursor, paintedSelection: cursor, count: rangeLabel(state.recentPage * size, result.items.length, result.total),
     onPreviousPage: state.recentPage > 0 ? () => { state.recentPage--; state.recentCursor = -1; return showLibraryRecent(state); } : stay,
     onNextPage: result.hasMore ? () => { state.recentPage++; state.recentCursor = 1; return showLibraryRecent(state); } : result.items.length ? undefined : stay,
@@ -4986,6 +4990,9 @@ async function showLibraryRecent(state: BrowseState): Promise<void> {
   publishReaderMirror('pc', tr('readerRecent'), mirrorRows(columns, { skip: 0, firstItem: 0, itemCount: result.items.length,
     pick: index => pickFromPhone(() => screen.onPick(index + 1)) }), screen.count ?? '');
   await show(screen);
+  if (result.items.some(item => item.status === 'converting')) {
+    setTimeout(() => { if (current === screen && browsing === state && !screen.paging && !modulePending) { state.recentCursor = screen.selected ?? state.recentCursor; void showLibraryRecent(state); } }, READER_RETRY_MS);
+  }
 }
 
 // A file of a folder page as a document; back from it comes to the same folder page.

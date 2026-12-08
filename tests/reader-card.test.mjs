@@ -1884,3 +1884,9 @@ test('mirror helpers: mirrorRows skips the tab row, marks only the clickable row
   assert.equal(mirrorTitle('Clipped', '', false), 'Clipped');
   assert.deepEqual(JSON.parse(JSON.stringify(mirrorTabs(['saved', 'pc'], { saved: 3 }, { pc: true }))), [{ tab: 'saved', count: 3, phoneOnly: false }, { tab: 'pc', count: null, phoneOnly: true }]);
 });
+
+test('Reader busy: the phone mirror carries busy to the card (mirrorRows)', () => {
+  const { mirrorRows } = load('reader-mirror.ts', {});
+  const rows = mirrorRows([{ marker: '', title: 'A', right: '[PDF]', busy: true }, { marker: '/', title: 'B', right: '' }], { skip: 0, firstItem: 0, itemCount: 2, pick() {} });
+  assert.deepEqual([rows[0].busy, rows[1].busy], [true, undefined]);
+});

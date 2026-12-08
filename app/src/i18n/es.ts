@@ -453,6 +453,7 @@ export const es: Record<Key, string> = {
   readerKindText: 'Texto',
   readerKindMd: 'MD',
   readerConverting: 'Convirtiendo…',
+  readerWorking: 'En curso',
   readerFailedShort: 'Error',
   readerPaywallShort: 'Paywall',
   readerPartial: 'Solo el principio (muro de pago)',

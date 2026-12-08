@@ -1938,6 +1938,14 @@ export function createPhone(deps: PhoneDeps) {
     catch (e) { status.textContent = (e as Error).message || tr('readerNotDone'); }
   }
 
+  // The phone's form of the Coding dots: a pulsing dot with a spoken name (it is not a marker, so a screen reader needs the word).
+  function workingSign() {
+    const sign = el('span', 'dot ok doc-work');
+    sign.setAttribute('role', 'img');
+    sign.setAttribute('aria-label', tr('readerWorking'));
+    return sign;
+  }
+
   // A row with no document behind it (a paper, a headline, a folder, a library file): the glasses' marker and columns; a
   // tap does what a click does on the glasses.
   function mirrorPlainRow(row: MirrorRow) {
@@ -1952,6 +1960,7 @@ export function createPhone(deps: PhoneDeps) {
       try { row.pick?.(); } catch (e) { status.textContent = (e as Error).message || tr('readerNotDone'); }
     });
     const head = el('div', 'doc-head');
+    if (row.busy) head.append(workingSign());
     head.append(title);
     box.append(head);
     const meta = [row.marker, row.right].filter(Boolean).join(' ');
@@ -1988,6 +1997,8 @@ export function createPhone(deps: PhoneDeps) {
       title.type = 'button';
       title.addEventListener('click', () => { void openOnGlasses(item); });
       const head = el('div', 'doc-head');
+      // The working sign: the glasses' moving dots, for a document converting or being fetched.
+      if (glasses ? glasses.busy : item.status === 'converting') head.append(workingSign());
       head.append(title);
       row.append(head);
       const state = docState(item);

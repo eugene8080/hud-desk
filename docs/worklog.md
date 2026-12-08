@@ -16,6 +16,22 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-08 UTC worker reader-busy (Claude; branch eugene8080/reader-busy; app only, no version bump, beta, restart or push): Eugene: "I want
+the same symbol that we see in coding when the session is thinking. the two moving dots" on Reader rows being processed or fetched. Found
+already in place (news-markers and earlier): `busy` on Clipped rows with status 'converting' (readerColumns), on PC Library files
+converting or downloading (reader-browse entryColumns / recentColumns; the bridge reports a download as 'converting' with `downloading`),
+and on fetching headlines; main.ts syncLoadingDots runs the same MENU_DOTS animation for every module / pickHead list, 500 ms a step
+native, 1 s a step in pixel-font lists; the Clipped list already re-reads every 3 s while one converts and the headline list every 5 s.
+Gaps fixed: (1) the PC Library folder page and the Recently opened page never re-read, so a file's dots (and its '/' afterwards) stayed
+as drawn until the user moved; both now re-read in place every 3 s while a row converts or downloads, keeping the cursor, and stop when
+none does; (2) the phone card (reader-mirror.ts MirrorRow.busy, phone.ts workingSign, app/index.html .doc-work) draws a pulsing dot
+before the title of each in-progress row, with the spoken name `readerWorking` in nine languages; no animation under reduced motion.
+A 'waiting' PDF (waits for his engine choice) stays without dots: nothing runs. Tests (tests/ui.test.mjs 'Reader busy', tests/reader-card.test.mjs):
+Clipped converting animates (frame advances) and stops when ready, native and terminus; library file downloading, folder page and
+Recent re-read and stop; fetching headline native and terminus; mirrorRows carries busy. Checks: tsc clean; app build RC 0;
+npm test 1394 tests, 1391 pass, 0 fail, 3 skipped. NOT done: his G2 check (pixel-font dot speed is the existing 1 s); a phone-card render test of the
+dot (only the mirror row carries are tested); merge, version bump, beta (coordinator).
+
 2026-12-07 UTC beta 1.0.229: worker location-row merged (Cursor, ab14a2a): offlineUsable no longer needs an already opened store;
 connect and showNewsList open it, so 'Location: All / Phone' shows online in every tab and paper list (cause: the lazy
 store open, and paper lists opened it only when the filter was already on). Still absent without a tab row, offline and in

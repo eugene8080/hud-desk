@@ -455,6 +455,7 @@ export const zhHant: Record<Key, string> = {
   readerKindText: '文字',
   readerKindMd: 'MD',
   readerConverting: '轉換中…',
+  readerWorking: '處理中',
   readerFailedShort: '失敗',
   readerPaywallShort: '付費牆',
   readerPartial: '僅開頭部分（付費牆）',
