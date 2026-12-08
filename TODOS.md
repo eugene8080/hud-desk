@@ -8,7 +8,7 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 ## Open work
 
-- [ ] **HUD Watch bridge API.** Merged and live since beta 1.0.234 (2026-12-08; bridge restarted, live checks in docs/worklog.md; watch key made). Open: the first requests from the watch itself through Garmin Connect (waits on the hud-watch app's sideload, Eugene) and a dictation from the watch (M1, needs Connect IQ 6.0.3). [API contract](docs/watch-api.md)
+- [ ] **HUD Watch bridge API.** Merged and live since beta 1.0.234 (2026-12-08; bridge restarted, live checks in docs/worklog.md; watch key made). Open: the first requests from the watch itself through Garmin Connect (waits on the hud-watch app's sideload, Eugene) and a dictation from the watch (M1, needs Connect IQ 6.0.3). Before HUD Watch M4 (glance): GET /api/watch/summary took 2,635 ms of its 2,700 ms deadline (2026-12-08, read-only check) because summaryThreads() reads Orca fresh (listThreads(true)); answer from the cached 3 s snapshot so the glance does not get stale zeros. [API contract](docs/watch-api.md)
 
 - [ ] **Chat links to the Reader (Eugene, 2026-12-06: "when someone sends an article link like this to my WhatsApp
   can I have a option in the context menu or maybe just one click to send over to the article fetching?").** Worker
