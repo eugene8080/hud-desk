@@ -479,6 +479,13 @@ export function createLocalCloudAi({
       if (task === 'pdf') return (await pdfSnapshot()).value;
       return null;
     },
+    async voiceReady() {
+      await ensure();
+      if (prefs.voice === 'local-cpu') return true;
+      if (prefs.voice === 'local-gpu') return gpuModelInstalled() && await gpuSupported();
+      const key = await keys();
+      return Boolean(key[prefs.voice] && (await cloudModel(prefs.voice, 'audio'))?.supports);
+    },
     snapshot,
     setChoice,
     setPrefer,

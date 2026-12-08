@@ -133,7 +133,7 @@ export function createLocalCloudDispatch({
     throw new LocalCloudError('engine failed', 502);
   }
 
-  async function transcribeCloud(choice, pcm, lang = 'en') {
+  async function transcribeCloud(choice, pcm, lang = 'en', { quiet = false } = {}) {
     const started = Date.now();
     const { proxy } = await cloudEnv('voice');
     const wav = wavHeader(pcm);
@@ -172,10 +172,10 @@ export function createLocalCloudDispatch({
       } else {
         throw new LocalCloudError('unknown setting', 400);
       }
-      log(`local-cloud task=voice choice=${choice} duration=${Date.now() - started}ms`);
+      if (!quiet) log(`local-cloud task=voice choice=${choice} duration=${Date.now() - started}ms`);
       return text;
     } catch (error) {
-      log(`local-cloud task=voice choice=${choice} failed duration=${Date.now() - started}ms reason=${failureReason(error)}`);
+      if (!quiet) log(`local-cloud task=voice choice=${choice} failed duration=${Date.now() - started}ms reason=${failureReason(error)}`);
       failCloud(error);
     }
   }

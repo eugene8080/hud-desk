@@ -8,6 +8,8 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 ## Open work
 
+- [ ] **HUD Watch bridge API.** Watch v1 is implemented on the worker branch. The coordinator owns merge, release and bridge restart. Verify the private-host connection and speech engines on the watch after deployment. [API contract](docs/watch-api.md)
+
 - [ ] **Chat links to the Reader (Eugene, 2026-12-06: "when someone sends an article link like this to my WhatsApp
   can I have a option in the context menu or maybe just one click to send over to the article fetching?").** Worker
   chat-link-reader (Claude, 2026-12-07 UTC; app only; merged, beta 1.0.204): long-press 'Open link in Reader' and a click on a page with no

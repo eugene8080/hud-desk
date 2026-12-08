@@ -288,6 +288,11 @@ function chatMessage(item, transcript) {
   };
 }
 
+function chatPreview(caption, type, hasPdf) {
+  return chatHtmlToText(caption) || (hasPdf ? '[file]' :
+    Object.hasOwn(media, type) ? `[${media[type].toLowerCase()}]` : '');
+}
+
 function retain(map, key, value) {
   map.delete(key);
   map.set(key, value);
@@ -295,11 +300,11 @@ function retain(map, key, value) {
 }
 
 function snapshot(load, refreshMs) {
-  let value, error, pending, attemptedAt = -Infinity;
+  let value, error, pending, attemptedAt = -Infinity, loadedAt = -Infinity;
   const progress = new Set();
   return {
-    refresh() {
-      if (!pending && Date.now() - attemptedAt >= refreshMs) {
+    refresh(force = false) {
+      if (!pending && (force || Date.now() - attemptedAt >= refreshMs)) {
         attemptedAt = Date.now();
         pending = load(partial => {
           if (value === undefined || value.partial) value = partial;
@@ -307,6 +312,7 @@ function snapshot(load, refreshMs) {
         }).then(next => {
           value = next;
           error = undefined;
+          loadedAt = attemptedAt;
         }, failure => { error = failure; }).finally(() => { pending = undefined; });
       }
       return pending;
@@ -322,6 +328,12 @@ function snapshot(load, refreshMs) {
       finally { progress.delete(notify); }
     },
     get ready() { return value !== undefined; },
+    get available() { return value !== undefined && !error; },
+    async fresh(maxAgeMs) {
+      await this.refresh(true);
+      if (error || Date.now() - loadedAt >= maxAgeMs) throw error ?? new BeeperError('beeper-stale', 503);
+      return value;
+    },
     read(fallback) {
       if (value === undefined && error) throw error;
       return value ?? fallback;
@@ -407,11 +419,13 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
       if (!Array.isArray(page?.items)) throw new BeeperError('beeper-response', 502);
       for (const item of page.items) {
         if (!validId(item.id)) continue;
+        const previewPdf = previewHasPdf(item.preview);
         rows.set(item.id, {
           id: item.id, title: text(item.title), date: date(item.lastActivity) || date(item.preview?.timestamp),
           unread: Number(item.unreadCount) > 0 || item.isMarkedUnread === true, unreadCount: unreadCount(item.unreadCount),
           readOnly: item.isReadOnly === true, account: item.accountID, network: text(item.network),
-          previewPdf: previewHasPdf(item.preview), capabilities: shareCapabilities(item.capabilities),
+          previewPdf, capabilities: shareCapabilities(item.capabilities),
+          previewText: text(item.preview?.text), previewType: text(item.preview?.type),
           people: selfFacts(item),
         });
       }
@@ -568,7 +582,8 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
       await before(Promise.all(refresh(false)), Date.now() + coldWaitMs);
       return [...new Set(accounts.read(new Map()).values())].sort((a, b) => a.localeCompare(b));
     },
-    'GET /api/chat/list': async params => {
+    'GET /api/chat/list': async (params, options) => {
+      const watch = options?.watch === true;
       const page = Number(params.get('page') ?? 0);
       const rawSize = params.get('size');
       const size = Number(rawSize ?? PAGE_SIZE);
@@ -582,7 +597,10 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
       const start = page * size, end = start + size;
       const deadline = Date.now() + coldWaitMs;
       const waits = refresh(true);
-      const matchesNetwork = (item, catalog) => !networks.size || networks.has(catalog.get(item.account) ?? item.network);
+      const matchesNetwork = (item, catalog) => {
+        const network = catalog.get(item.account) ?? item.network;
+        return !networks.size || networks.has(watch ? network.toLowerCase() : network);
+      };
       if (rawSize === null) await before(Promise.all(waits), deadline);
       else {
         if (!accounts.ready) await before(accounts.refresh(), deadline);
@@ -617,10 +635,11 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
         // shareLimit (2026-12-02): how long a shared text may be in this chat (chatLimits), so the review
         // on the phone or the glasses composes a message the send accepts.
         // selfName (2026-12-02): the owner's name for the owner's own chat (selfChatName); the app shows it with ' (You)'.
-        items: matches.slice(start, end).map(row => [row, selfChatName(row, owners.get(row.account))]).map(([{ id, title, date, unread, unreadCount, readOnly, account, network, previewPdf, capabilities }, selfName]) =>
+        items: matches.slice(start, end).map(row => [row, selfChatName(row, owners.get(row.account))]).map(([{ id, title, date, unread, unreadCount, readOnly, account, network, previewPdf, capabilities, previewText, previewType }, selfName]) =>
           ({ id, title, date, unread, unreadCount, readOnly, network: catalog.get(account) ?? network ?? '', ...(selfName && { selfName }),
             shareLimit: shareLimits({ network: catalog.get(account) ?? network, capabilities }),
-            ...((previewPdf || pdfChats.get(id)) && { hasPdf: true }) })),
+            ...((previewPdf || pdfChats.get(id)) && { hasPdf: true }),
+            ...(watch && { last: chatPreview(previewText, previewType, previewPdf) }) })),
         unread: matches.filter(item => item.unread).length, hasMore: end < matches.length || (partial && start < matches.length),
         // Row 0's '1-8 of 56' (Eugene, 2026-11-30): the chats matching the network filter. Exact once
         // every page of Beeper's chat list has been read; while the first read is still paging (or has
@@ -629,10 +648,16 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
         total: matches.length, totalExact: chats.ready && !partial && (!networks.size || accounts.ready),
       };
     },
-    'GET /api/chat/messages': async params => {
+    'GET /api/chat/messages': async (params, options) => {
       const id = params.get('id');
       if (!validId(id)) throw badRequest();
-      return { messages: (await messages(id)).map(row => row.message).sort((a, b) => a.date - b.date) };
+      const listing = options?.watch ? before(Promise.all(refresh(true)), Date.now() + coldWaitMs) : undefined;
+      const rows = await messages(id);
+      await listing;
+      return {
+        messages: rows.map(row => row.message).sort((a, b) => a.date - b.date),
+        ...(options?.watch && { title: chats.ready ? chats.read().items.get(id)?.title ?? '' : '' }),
+      };
     },
     'POST /api/chat/transcribe': async (_params, input) => {
       if (!input || Object.keys(input).length !== 2 || !validId(input.chatId) || !validId(input.messageId)) throw badRequest();
@@ -787,5 +812,16 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
     return { name: row.message.pdfs[file].name, bytes };
   }
   return { routes, features, pdf, pdfKey, share, sorts: CHAT_SORTS, search: true, cachedChat: id => chats.read({ items: new Map() }).items.get(id),
+    watchSpeech: speech,
+    async watchAvailable() {
+      await before(Promise.all(refresh(false)), Date.now() + coldWaitMs);
+      return accounts.available;
+    },
+    async watchUnread() {
+      // A watch summary refresh must sample Beeper rather than re-date the phone's longer list cache.
+      refresh(true);
+      const { items } = await chats.fresh(3000);
+      return [...items.values()].filter(row => row.unread).length;
+    },
     close: () => { closed = true; clearInterval(timer); speech.close?.(); } };
 }

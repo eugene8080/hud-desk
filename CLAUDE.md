@@ -88,6 +88,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-08 UTC from the newest worklog entries:
+- 2026-12-08 UTC worker watch-api (Codex, pending merge): HUD Watch bridge API v1, scoped watch key,
+  bounded Coding and Beeper routes, and dictation through the selected English voice engine or local FunASR.
+  The coordinator owns release and restart. See docs/watch-api.md and docs/worklog.md.
 - 2026-12-08 UTC HUD Watch (Garmin tactix 8 app, private repo hud-watch) started; its bridge part is worker watch-api
   (Codex; NOT merged, no beta): `/api/watch/*`, a watch-only key, Ogg Opus transcription, docs/watch-api.md. See worklog.
 - 2026-12-08 UTC beta 1.0.233 (app only, bridge 1.0.232): the 1.0.232 app re-uploaded with the public 'new since

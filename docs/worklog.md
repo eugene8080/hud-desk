@@ -16,6 +16,14 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-08 UTC worker watch-api (Codex): added the private HUD Watch API v1 and hash-only `watch:key` command.
+Coding, Beeper and dictation use the existing bridge paths. English follows the phone's voice setting and
+Cantonese/automatic detection use local FunASR. Fixture HTTP checks include key rotation and scope, host and
+menu gates, UTF-8 limits, the summary deadline, and FFmpeg-generated Ogg Opus and WAV. App type check and
+production build passed. Full `npm test`: 1,429 tests, 1,426 passed, 3 skipped, 0 failed, including all 10
+watch tests. NOT done: the watch simulator and hardware checks, live Coding/Chat writes, or the
+coordinator's merge, version bumps, beta upload and restart. Contract and compatibility details in docs/watch-api.md.
+
 2026-12-08 UTC: HUD Watch started (Eugene approved the plan): a Garmin Connect IQ app (tactix 8 = Connect IQ device
 fenix847mm) for WhatsApp and Coding approvals with voice dictation, in a separate private repo `hud-watch` (Claude
 session there, from its docs/handover-2026-12-08.md). The bridge part stays HERE: worker `watch-api` (Codex, child

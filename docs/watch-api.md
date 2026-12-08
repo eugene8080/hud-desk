@@ -1,0 +1,128 @@
+# HUD Watch bridge API v1
+
+Updated: 2026-12-08 UTC
+
+The HUD Desk bridge serves smaller JSON responses for the Garmin Connect IQ app at `https://<pc>.<tailnet>.ts.net:8443`. On the watch, Garmin Connect sends requests from the phone over Tailscale. The simulator sends them from the PC. Every `/api/watch/*` request, including CORS preflight, must pass the bridge's configured private-host gate. The public relay does not serve these routes.
+
+## Authentication
+
+Run `npm run watch:key -- new` from the bridge checkout and copy the printed key into the watch settings. Send it as `Authorization: Bearer <watch key>`. The command replaces the previous key and stores only its SHA-256 digest in the checkout's untracked `.local/` directory. Use `npm run watch:key -- status` to check whether a key exists and `npm run watch:key -- revoke` to remove it. Rotation and revocation take effect without a bridge restart.
+
+The watch key authorizes only `/api/watch/*`. Other authenticated endpoints handle it like an invalid credential. The bridge pairing token also authorizes watch requests. A private-host request with a missing or invalid credential gets HTTP 401 `unauthorized`. A request outside the private-host gate gets HTTP 403 `private-route`. Private-host CORS preflight returns HTTP 204 without a bearer.
+
+## Transport and limits
+
+Responses are UTF-8 `application/json`. Errors use the HTTP status and `{ "ok": false, "error": "<code>" }`. JSON POST bodies are UTF-8 objects up to 8,192 bytes. Oversize uploads get 413 `too-large`. Malformed JSON and invalid fields get 400 `bad-request`. Unknown method and path combinations get 404 `not-found`.
+
+Summary JSON is at most 160 bytes. Every other answer is at most 8,192 bytes. Display text has its terminal escapes, controls and Markdown formatting removed, and whitespace runs collapse. Field limits count Unicode code points and include a trailing `…` when clipped. The byte budget can shorten display text further or reduce the number of rows. Keep handles, IDs and choice values verbatim when sending them back to the bridge.
+
+## Status
+
+### `GET /api/watch/hello`
+
+```json
+{ "ok": true, "v": 1, "bridge": "<BRIDGE_VERSION>", "coding": true, "chat": true, "transcribe": true, "langs": ["en", "yue", "auto"] }
+```
+
+`coding` reports Orca listing availability, `chat` reports Beeper account access, and `transcribe` is true when at least one language is available. `langs` lists the configured speech paths that pass setup checks. FunASR checks its models when it starts, so an inference failure can still return 503.
+
+### `GET /api/watch/summary`
+
+```json
+{ "v": 1, "ask": 2, "work": 1, "unread": 5, "at": 1765200000 }
+```
+
+`ask` counts Coding sessions flagged by Orca as needing attention, `work` counts working sessions, and `unread` counts unread Beeper chats across networks. `at` is the start time of the data refresh in Unix epoch seconds. The bridge shares a refresh across simultaneous requests and serves the completed snapshot for up to 30 seconds. A missing or expired snapshot gets up to 2.7 seconds to refresh. If the sources fail or exceed that deadline, the bridge returns `{ "v": 1, "ask": 0, "work": 0, "unread": 0, "at": 0, "stale": true }`. Treat those zeroes as unavailable data. When Beeper is unconfigured, a successful Coding refresh reports zero unread chats.
+
+## Coding
+
+### `GET /api/watch/coding`
+
+```json
+{ "items": [{ "h": "<handle>", "t": "<title>", "s": "ask", "a": "claude", "age": 12 }] }
+```
+
+At most 12 items, ordered by `ask` first and then newest activity. Titles are up to 40 characters. States are `ask`, `work` and `idle`. Agents are `claude`, `codex`, `cursor` and `other`. `age` is seconds since the latest recorded activity, or zero if the source has no time.
+
+### `GET /api/watch/coding/thread?h=<handle>`
+
+```json
+{
+  "h": "<handle>", "t": "<title>", "s": "ask", "lines": ["<recent conversation line>"],
+  "menu": { "id": "<menu id>", "q": "<question>", "opts": [{ "v": "1", "label": "<choice label>" }] },
+  "replies": ["<quick reply label>"]
+}
+```
+
+Returns the last 12 available nonempty conversation lines, oldest first, up to 80 characters each. Terminal menus can hide screen conversation text. The bridge then reads saved history or limited scrollback when available. The title has the same limit as the Coding list. The menu is `null` when closed. An open menu sets `s` to `ask`, with up to 200 characters for the question and nine options in menu order. Option and reply labels have up to 60 characters. Replies are the labels from `GET /api/replies`, in its original order.
+
+### `POST /api/watch/coding/choice`
+
+Send `{ "h": "<handle>", "menuId": "<id>", "v": "<value>" }`. The response is `{ "ok": true, "sent": "<label>" }`. A stale menu ID gets 409 `menu-changed`. Reload the thread to get the current choices. An invalid option for the current menu gets 400 `unknown-choice`.
+
+### `POST /api/watch/coding/reply`
+
+Send `{ "h": "<handle>", "i": 0 }` with the zero-based quick reply index. The response is `{ "ok": true, "sent": "<label>" }`. An open menu gets 409 `menu-open`.
+
+### `POST /api/watch/coding/say`
+
+Send `{ "h": "<handle>", "text": "<message>" }`. The trimmed text must contain 1 to 2,000 UTF-16 code units. The response is `{ "ok": true }`. An open menu gets 409 `menu-open`.
+
+Coding detail and writes require a handle in the bridge's session list and return 404 `session-not-found` for an unknown handle. Delivery or read errors outside these named cases return 500 `internal`. After an uncertain write, reload the thread before sending again.
+
+## Messaging
+
+### `GET /api/watch/chats[?net=whatsapp]`
+
+```json
+{ "items": [{ "id": "<chat id>", "name": "<chat name>", "net": "whatsapp", "unread": 3, "last": "<preview>", "at": 1765200000 }] }
+```
+
+At most 20 chats, unread first and then newest first. The optional filter takes one Beeper network name, case-insensitively. Returned network names are lower-case. The name has up to 32 characters and the preview up to 80. When Beeper supplies no preview text, `last` can be a media tag or an empty string. `unread` is the number of unread messages, with a minimum of one for a manually marked unread chat. `at` uses Unix epoch seconds.
+
+### `GET /api/watch/chat?id=<chat id>`
+
+```json
+{ "id": "<chat id>", "name": "<chat name>", "msgs": [{ "id": "<message id>", "me": false, "from": "<sender>", "text": null, "voice": true, "at": 1765200000 }] }
+```
+
+Returns up to 12 recent messages with IDs, oldest first. Chat names are up to 32 characters and can be empty until the Beeper list has a title. Sender names are up to 24 characters and text up to 400. For voice notes, text holds the cached transcript or `null`. Other media without a caption use a tag such as `[photo]`. `at` uses Unix epoch seconds.
+
+### `POST /api/watch/chat/transcribe`
+
+Send `{ "id": "<chat id>", "msg": "<message id>" }`. The response is `{ "text": "<transcript>" }`, up to 1,000 characters. This uses the same cached transcript or FunASR worker as `POST /api/chat/transcribe`.
+
+### `POST /api/watch/chat/send`
+
+Send `{ "id": "<chat id>", "text": "<message>" }`. The trimmed text must contain 1 to 2,000 UTF-16 code units. The response is `{ "ok": true }`.
+
+### `POST /api/watch/chat/read`
+
+Send `{ "id": "<chat id>" }`. The response is `{ "ok": true }`.
+
+An unconfigured Beeper module returns 503 `chat-unavailable`. Beeper request and voice-note errors keep their status and code within the watch error envelope.
+
+## Dictation
+
+### `POST /api/watch/transcribe?lang=en|yue|auto&fmt=ogg|wav`
+
+Send the recording as `application/octet-stream`, up to 1,048,576 bytes and 60 seconds. `fmt` is required. `ogg` accepts Ogg Opus and `wav` accepts RIFF/WAVE with integer linear PCM. A time-limited FFmpeg process reads from stdin and outputs 16 kHz mono signed 16-bit little-endian PCM. The decoder enforces the format and codec allowlists.
+
+- `en` is the default. It uses the same dictation engine as `POST /api/transcribe`, selected in the phone's **Local or cloud AI** setting. The returned language is `en`.
+- `yue` uses the local Chat FunASR worker with the Cantonese language hint and the configured Chat script conversion.
+- `auto` uses the same FunASR worker with language detection. FunASR returns a language tag, `mul` for multiple languages, or `und` when it cannot identify one. For `yue`, a detected tag can also take precedence over the hint.
+
+The response is `{ "text": "<transcript>", "lang": "<detected or requested language>", "ms": 123 }`. `ms` measures decode and inference time. Errors are 413 `too-large` for the byte or duration limit, 415 `bad-audio` for an invalid media type, format or recording, 400 `lang-unsupported` for other languages, and 503 `voice-unavailable` when the requested engine or FFmpeg is unavailable or inference fails.
+
+## Logs and fixtures
+
+The watch HTTP log records the matched route, HTTP status, result count and elapsed time. It omits headers, queries, request bodies, chat names, message text and transcripts.
+
+The bridge tests exercise its HTTP routes with synthetic Coding and Beeper fixtures. The dictation tests generate Ogg Opus and PCM WAV through FFmpeg and substitute the inference engines. The watch app can use its own fixture server in the simulator.
+
+## Changes from draft v0
+
+- The hello language list reflects currently available speech paths and includes `auto` when FunASR is available. English follows the shared dictation setting, while Cantonese and automatic detection use the existing local Chat FunASR worker.
+- Summary defines an explicit unavailable snapshot (`at: 0`, zero counts, `stale: true`) when no sample younger than 30 seconds can be served. The refresh deadline is 2.7 seconds.
+- The API defines fallbacks for unavailable activity times, chat titles and previews, and counts a manually marked unread chat as one in its list row. Chat network names and filtering are case-insensitive. Messages without a usable ID are omitted.
+- The contract now specifies zero-based replies, the additional label limits, byte-budget clipping, the UTF-16 input limit for outgoing text, and error codes for invalid fields, unavailable modules and unknown sessions. Dictation defaults to English when `lang` is omitted.
