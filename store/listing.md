@@ -5,9 +5,11 @@ Updated: 2026-12-08
 
 2026-12-08 UTC (worker store-1232, for the 1.0.232 submission; nothing uploaded or submitted): new screenshots 38-48 and
 phone-reader.png in `store/screenshots/` (transparent originals in `native/`, same sizes: 576x288; phone 360x760), listed in
-`store/gallery.html` (section 'New in 1.0.232'). Proposed portal set (8, in order): `store/screenshots/portal-1232/01-reader-clipped.png`,
-`02-reader-feed.png`, `03-reader-headlines.png`, `04-reader-article.png`, `05-reader-pc-library.png`, `06-ai-chat-engines.png`,
-`07-email.png`, `08-coding-reader.png` (transparent originals; Eugene uploads them). Description: `store/description.txt`
+`store/gallery.html` (section 'New in 1.0.232'). Portal set (8, in order; rebalanced 2026-12-08 after Eugene: 'your screenshots are reader heavy ... show all of the
+capabilities'): `store/screenshots/portal-1232/01-coding-reader.png`, `02-reader-feed.png`, `03-reader-article.png`, `04-email.png`, `05-messaging-translate.png`, `06-chart-ai-labels.png`, `07-ai-chat.png`, `08-voice-tap-to-send.png` (coding with translation, the Reader's Feed and a full
+article, email, messaging with translation, pictures, AI Chat, voice tap-to-send; byte-identical copies of the 1.0.145
+portal captures and the new Reader captures; the architecture page and the older invented article left out). Eugene
+uploads them. Description: `store/description.txt`
 (1,811 characters, Reader tabs + Antigravity + Ctrl+1-6). What's new (351 characters): `store/features.md`, 'Paste: what's new'.
 The article pictures use one public-domain text (The Sun, New York, 21 September 1897); every other paper and story is invented.
 Public submission 'What's new' (kept here because the next beta release overwrites the features.md block):

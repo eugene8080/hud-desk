@@ -16,6 +16,13 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-08 UTC: portal set for 1.0.232 rebalanced (Eugene: 'your screenshots are reader heavy. you need to show all of the
+capabilities'). store/screenshots/portal-1232/ now: 01 coding with translation, 02 Reader Feed, 03 the 1897 full
+article, 04 email, 05 messaging with translation, 06 pictures (AI Labels), 07 AI Chat, 08 voice tap-to-send; byte-
+identical copies of existing captures (portal/ from 1.0.145 and the new Reader ones). Out: the architecture page, the
+older invented article, Clipped list, headlines, PC Library, the engine list. store/gallery.html and store/listing.md
+list the new set. NOT done: his upload and submit.
+
 2026-12-08 UTC: WEBSITE PUBLISHED with Eugene's OK ('ok looks good'). Merged eugene8080/store-1232 in full (d1062a4: module
 tabs, Reader text, 'Send to HUD Desk' with his 7 real sharing captures 50-56 cleaned by the coordinator, the demo
 article link, store/screenshots 12 and 24 recaptures, gallery and post updates); site/ checked identical to the branch
