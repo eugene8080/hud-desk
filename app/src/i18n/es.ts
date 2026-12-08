@@ -862,8 +862,6 @@ export const es: Record<Key, string> = {
   blackScreen: 'Pantalla negra',
   blackScreenHint: 'Las teclas siguen funcionando. Mantén 1 s para salir.',
   keyReconnect: 'Toca en cualquier sitio para reconectar el teclado',
-  localCloudAiChat: 'Chat de IA',
-  localCloudAiChatNote: 'El chat de IA ya elige motor local o nube por chat. Abre Ajustes → Chat de IA.',
   localCloudCantonese: 'Notas de voz en cantonés',
   localCloudCantoneseLocal: 'Solo local (FunASR)',
   localCloudGpuLine: 'GPU: {0} · {1}/{2} MiB en uso · {3}',

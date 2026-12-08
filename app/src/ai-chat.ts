@@ -77,7 +77,15 @@ const errors = new Map<string, Key>([
   ['calendar api off', 'aiCalendarApiOff'], ['calendar unavailable', 'aiCalendarUnavailable'], ['calendar busy', 'aiCalendarBusy'],
   ['calendar refused', 'aiCalendarRefused'],
 ]);
-export const aiError = (code: string) => t(errors.get(code) ?? 'aiUnavailable');
+// A code the app knows gets its own sentence. Any other message (a network failure, an HTTP status, an exception
+// from the reader) keeps its reason after 'AI chat failed', so the glasses never show the bare title (2026-12-08:
+// a new Antigravity chat opened with 'AI chat failed' and no reason).
+export function aiError(code: string) {
+  const key = errors.get(code);
+  if (key) return t(key);
+  const reason = String(code ?? '').replace(/[\x00-\x1f\x7f-\x9f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+  return reason ? `${t('aiUnavailable')}: ${reason}` : t('aiUnavailable');
+}
 const quotaScopes: Record<NonNullable<AiQuota['scope']>, Key> = {
   webSearch: 'aiQuotaWeb', requestsDay: 'aiQuotaRequestsDay', requestsMinute: 'aiQuotaRequestsMinute',
   tokensDay: 'aiQuotaTokensDay', tokensMinute: 'aiQuotaTokensMinute', spending: 'aiQuotaSpending',

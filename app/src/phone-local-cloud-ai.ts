@@ -19,12 +19,12 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text 
 }
 const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
-const TASK_TITLE: Record<Exclude<LocalCloudTask, never>, Key> = {
+// No row for 'ai-chat' (Eugene, 2026-12-08: the note was not needed; AI Chat has its own Settings card).
+const TASK_TITLE: Record<Exclude<LocalCloudTask, 'ai-chat'>, Key> = {
   voice: 'localCloudVoice',
   cantonese: 'localCloudCantonese',
   pdf: 'localCloudPdf',
   image: 'localCloudImage',
-  'ai-chat': 'localCloudAiChat',
 };
 
 const PREFER_LABEL: Record<LocalCloudPrefer, Key> = {
@@ -128,19 +128,14 @@ export function createPhoneLocalCloudAi(deps: PhoneLocalCloudDeps) {
   }
 
   function renderRow(row: LocalCloudAiSettings['rows'][number]) {
-    if (row.task === 'ai-chat') {
-      const box = el('div', 'local-cloud-row');
-      box.append(el('p', 'row-l', tr(TASK_TITLE['ai-chat'])),
-        el('p', 'note', row.note || tr('localCloudAiChatNote')));
-      return box;
-    }
+    const task = row.task as Exclude<LocalCloudTask, 'ai-chat'>;
     const box = el('div', 'local-cloud-row');
     const label = el('label', 'row pick-row');
-    label.append(el('span', 'row-l', tr(TASK_TITLE[row.task])));
+    label.append(el('span', 'row-l', tr(TASK_TITLE[task])));
     label.append(el('span', 'row-v mirror', ''));
     label.append(el('span', 'chev', ''));
     const select = el('select');
-    select.setAttribute('aria-label', tr(TASK_TITLE[row.task]));
+    select.setAttribute('aria-label', tr(TASK_TITLE[task]));
     for (const choice of row.choices || []) {
       const opt = el('option', '', choiceLabel(row.task, choice.id));
       opt.value = choice.id;
@@ -202,7 +197,7 @@ export function createPhoneLocalCloudAi(deps: PhoneLocalCloudDeps) {
     }
     if (document.activeElement !== prefer) prefer.value = settings.prefer;
     renderGpu(settings.gpu);
-    byId('local-cloud-rows').replaceChildren(...settings.rows.map(renderRow));
+    byId('local-cloud-rows').replaceChildren(...settings.rows.filter(row => row.task !== 'ai-chat').map(renderRow));
     syncPickRows();
   }
 

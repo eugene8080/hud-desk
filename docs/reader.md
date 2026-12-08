@@ -219,6 +219,11 @@ click opens the copy and a double-click returns to the list. A metered paper's b
 while filtered (it comes from the bridge's list). Offline nothing changes: everything listed is on the phone, no row, no
 mark. The paper list of feeds (before a paper is opened) has no filter row.
 
+**A paper opened from the filtered Feed tab** (2026-12-08, worker ai-flap). With the filter on, the Feed tab lists papers from the phone
+copy and a paper opens through `showOfflineNewsList`, which had no Location row (Eugene: 'a one-way street': All -> Phone worked, then
+back to the Feed tab and into the paper, no row). It has the row now (`offlineNewsLocationMenu`, not with the bridge away); 'Location: Phone'
+-> All leaves for the online headline list, whose own row switches back. Test: tests/ui.test.mjs 'a paper opened from the filtered Feed tab'.
+
 ## News feeds (2026-12-07)
 
 Eugene: Even's news widget shows short previews; he wants full-length articles from his subscriptions, preloaded, in a

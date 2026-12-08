@@ -1601,6 +1601,29 @@ test('Ask AI is available in all three source readers, with direct engine select
   }
 });
 
+test('AI Chat: a new chat that fails shows the reason, then the engine list again (never the bare title)', async () => {
+  const fake = fakeAi();
+  fake.engines[2].available = false;
+  let reason = 'Failed to fetch';
+  const create = fake.api.create;
+  fake.api.create = async (...args) => { if (reason) throw new Error(reason); return create(...args); };
+  const h = await harness(0, true, 'hold', '', 0, false, '', '', '',
+    { capabilities: { modules: ['coding', 'ai'], ai: ['claude'] }, storage: { module: 'ai' }, ai: fake.api });
+  await h.pickRow(1);
+  await h.scroll('down'); await h.tap(); // Claude
+  assert.match(container(h, 'body').content, /AI chat failed: Failed to fetch/);
+  await h.tap(); // the notice goes back to the engine list, so another engine is one tap away
+  assert.match(container(h, 'body').content, /Claude/);
+  reason = 'engine unavailable';
+  await h.scroll('down'); await h.tap();
+  assert.match(container(h, 'body').content, /Engine unavailable/);
+  assert.doesNotMatch(container(h, 'body').content, /^AI chat failed$/m);
+  reason = '';
+  await h.tap();
+  await h.scroll('down'); await h.tap();
+  assert.deepEqual(fake.calls.find(([verb]) => verb === 'create'), ['create', 'claude', null]);
+});
+
 test('AI Chat shares voice review, Bluetooth keyboard and phone composer, with working and error states in its reader', async () => {
   const fake = fakeAi();
   fake.engines[2].available = false;
@@ -10441,6 +10464,47 @@ for (const listFont of ['native', 'terminus']) {
     expectRow('Location: All', 'Clipped, back to all');
   });
 }
+
+// ---- Location row after the Feed tab filtered the paper (2026-12-08, worker ai-flap) ----
+// Eugene's real order: Reader -> Feed tab -> a paper -> 'Location: All' -> back to the Feed tab (now filtered, the state is
+// shared) -> the same paper again. That open went through showOfflineNewsList (the phone-copy list of the filtered Feed tab),
+// which had no Location row: 'a one-way street'. It must offer the row, and switching must work from there both ways.
+test('Location row: a paper opened from the filtered Feed tab has the row and switches back', async () => {
+  // Two papers with phone copies: the filtered Feed tab then lists the papers (one paper would list its headlines).
+  const seed = await seededPhoneCopy(async store => {
+    await store.saveDoc({ item: savedItem('lo-news', 'Wire copy'), doc: { text: 'Wire.', position: 0 }, sourceLabel: 'Wire', newsFeed: NEWS_FEED, inFeed: true });
+    await store.saveDoc({ item: savedItem('lo-news-2', 'Harbour copy'), doc: { text: 'Harbour.', position: 0 }, sourceLabel: 'Harbour Post', newsFeed: NEWS_FEED_2, inFeed: true });
+    await store.setFeeds([
+      { id: NEWS_FEED, name: 'Wire', refreshedAt: 1, headlines: [{ key: '5000000000000001', title: 'Wire copy', id: 'lo-news', publishedAt: Date.now() }] },
+      { id: NEWS_FEED_2, name: 'Harbour Post', refreshedAt: 1, headlines: [{ key: '5000000000000002', title: 'Harbour copy', id: 'lo-news-2', publishedAt: Date.now() }] },
+    ], new Set(['lo-news', 'lo-news-2']));
+  });
+  const docs = readerFixture();
+  withNews(docs, { feeds: [{ id: NEWS_FEED, name: 'Wire' }, { id: NEWS_FEED_2, name: 'Harbour Post' }] });
+  const h = await moduleHarness({ paired: true, capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: 2 },
+    storage: { code: 'eho1.fixture.code', module: 'reader', ...seed }, reader: docs.reader });
+  const names = () => Array.from(h.pages.at(-1).menuObject?.menuItems ?? [], item => item.itemName);
+  const state = () => JSON.parse(h.storage.get('reader-tab-phone') ?? '[]');
+  const expectRow = (label, where) => {
+    const list = names();
+    assert.equal(list.filter(n => /^Location: /.test(n)).length, 1, `${where}: exactly one Location row in ${list.join(' | ')}`);
+    assert.ok(list.includes(label), `${where}: ${label} in ${list.join(' | ')}`);
+  };
+  await h.pickRow(1); // Feed tab
+  await h.pickRow(2); // the paper Wire
+  expectRow('Location: All', 'paper, all');
+  await h.menu(1133);
+  assert.deepEqual(state(), ['news']);
+  expectRow('Location: Phone', 'paper, filtered');
+  await h.back(); // the Feed tab, filtered
+  await h.pickRow(2); // the same paper again, from the filtered Feed tab
+  expectRow('Location: Phone', 'paper opened from the filtered Feed tab');
+  await h.menu(1133);
+  assert.deepEqual(state(), []);
+  expectRow('Location: All', 'paper, back to all from the filtered Feed tab');
+  await h.menu(1133);
+  expectRow('Location: Phone', 'paper, filtered once more');
+});
 
 // ---- Location row online from a cold start (2026-12-07, worker location-row) ----
 // Real phone order: capabilities first, phone-copy store not opened until connect opens it. The long-press value row

@@ -862,8 +862,6 @@ export const fr: Record<Key, string> = {
   blackScreen: 'Écran noir',
   blackScreenHint: 'Les touches marchent toujours. Maintenez 1 s pour sortir.',
   keyReconnect: 'Touchez n’importe où pour reconnecter le clavier',
-  localCloudAiChat: 'Chat IA',
-  localCloudAiChatNote: 'Le chat IA choisit déjà un moteur local ou cloud par chat. Ouvrez Réglages → Chat IA.',
   localCloudCantonese: 'Notes vocales cantonais',
   localCloudCantoneseLocal: 'Local seulement (FunASR)',
   localCloudGpuLine: 'GPU : {0} · {1}/{2} Mio utilisés · {3}',

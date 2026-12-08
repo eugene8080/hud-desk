@@ -88,6 +88,14 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-08 UTC from the newest worklog entries:
+- 2026-12-08 UTC beta 1.0.230 (bridge 1.0.230): workers ai-flap (Claude: Antigravity catalog stale-while-revalidate,
+  AI Chat failures show the reason, paper Location row both ways, Settings 'AI Chat' note row removed), fold-anchor
+  (Cursor: phone folds keep the tapped row), reader-busy (Claude: Coding dots on Reader rows in progress),
+  location-back (tests only). His G2/phone checks open.
+- 2026-12-08 UTC worker ai-flap (Claude; NOT merged, no beta): Antigravity availability no longer flaps (stale-while-revalidate catalog);
+  AI Chat failures always show a reason ('AI chat failed: <reason>'), a failed new chat returns to the engine list; a paper opened from
+  the filtered Feed tab has the Location row (it had none); Settings > Local or cloud AI 'AI Chat' note row removed. App + bridge. NOT done:
+  his checks; coordinator merge / beta / bridge restart; cause of the one bare 'AI chat failed' is still unknown.
 - 2026-12-08 UTC worker fold-anchor (Cursor; NOT merged, no beta): opening or closing an AI Chat engine drop-down or a Settings /
   Reader / module card fold keeps the tapped row on screen (`keepInPlace` + overflow-anchor CSS). App only. NOT done: his phone
   check; coordinator merge / beta.
@@ -347,7 +355,7 @@ Updated 2026-12-08 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
-  1.0.229. When Even Hub
+  1.0.230. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

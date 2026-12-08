@@ -79,7 +79,7 @@ positioned overlays and is available with Ollama vision.
 
 ### AI Chat
 
-Pointer only: each chat already picks a local (Ollama) or cloud engine. Open **Settings → AI Chat**.
+No row here (removed 2026-12-08): each chat picks its own engine, and AI Chat has its own Settings card. A bridge that still sends an `ai-chat` row is ignored by the app.
 
 ## GPU status
 
