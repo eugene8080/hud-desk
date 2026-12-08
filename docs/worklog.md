@@ -16,6 +16,26 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-08 UTC worker watch-photos (Claude; branch eugene8080/watch-photos, NOT merged, no beta, no bridge restart): HUD
+Watch can open a chat photo (Eugene compared Garmin's WhatsApp app: 'Photo - Select to view'). Contract in
+docs/watch-api.md. (1) GET /api/watch/chat: `photo: true` on a message with an image the glasses' path can fetch (absent
+otherwise; text unchanged). (2) POST /api/watch/chat/photo {id, msg} (watch key or pairing token): reads the asset from
+Beeper (read only, 25 MB), converts it before answering (bridge/watch-photo.mjs), answers {url: '/api/watch/img/<token>',
+w, h}; 404 photo-unavailable, 503 images-unavailable (checked before the download), 502 image-failed (that message then
+loses its flag until a restart). (3) GET /api/watch/img/<token>: no Authorization (Connect IQ makeImageRequest cannot send
+one), private-host gate first (403, no fetch spent); token 128 random bits base64url, 60 s from the answer, 3 fetches, 8
+live, memory only; image/jpeg, no-store. (4) The log names '/api/watch/img/*' and `bytes=`, never the token. Conversion:
+FFmpeg stdin only, the image demuxer whitelist plus webp_anim, -max_pixels 100 M, decoded once to RGBA within 454 x 454
+(never enlarged), transparency over black, then mjpeg from the raw pixels: quality 2 to 31, then size 1 to 0.35, until
+61,440 bytes; every APPn and COM segment removed, one plain JFIF APP0 written. Measured with FFmpeg 9.1 (not on this
+PC's PATH): a 3000 x 2000 noise JPEG 223 ms (454 x 303, 51 KB), a 4.5 MB photo-like JPEG 146 ms, a GIF 87 ms. Found:
+FFmpeg 9.1 applies a JPEG's EXIF orientation from stdin (orientation 6: 303 x 454 out); bridge/image.mjs (the glasses'
+chat picture) refuses an animated WebP sticker because its whitelist lacks webp_anim ('Format not on whitelist'), not
+changed here. Checks: npm test 1,442 tests, 1,436 pass, 6 skipped (3 need FFmpeg on PATH), 0 fail; again with
+WATCH_TEST_FFMPEG set to that FFmpeg: 1,439 pass, 3 skipped, 0 fail; app tsc and build pass (app/node_modules installed
+offline from the npm cache). NOT done: coordinator merge, beta, bridge restart; a live check with a real chat photo; the
+watch side (hud-watch); CLAUDE.md 'Current state' (the brief limits this worker's files).
+
 2026-12-08 UTC worker video-lifestyle, part 3 (Claude; NOT merged, nothing published), coordinator review of e970b4e:
 (1) plane POV: the book no longer opens on Project Gutenberg's licence header; the online setup jumps it once through
 its Contents to 'I. A SCANDAL IN BOHEMIA', so offline it opens on its printed contents, then Hold, Contents, the list,

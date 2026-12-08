@@ -3,7 +3,7 @@ import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { before } from './mail.mjs';
-import { readView } from './image.mjs';
+import { MAX_IMAGE_BYTES, readView } from './image.mjs';
 import { chatHtmlToText } from './chat-text.mjs';
 import { createChatSpeech, MAX_ASSET_BYTES } from './chat-voice.mjs';
 import { DEFAULT_TRANSLATION_MODEL, localModelName, translateEnglish, translationAvailable } from './chat-translate.mjs';
@@ -813,6 +813,15 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
   }
   return { routes, features, pdf, pdfKey, share, sorts: CHAT_SORTS, search: true, cachedChat: id => chats.read({ items: new Map() }).items.get(id),
     watchSpeech: speech,
+    // HUD Watch photos (2026-12-08, POST /api/watch/chat/photo in bridge/watch.mjs): the image asset of one message,
+    // as Beeper serves it (GET /v1/assets/serve, read only), or null when the message has no image. The same image
+    // the glasses show (POST /api/chat/image): a photo, or a sticker or GIF sent as an image file.
+    async watchPhoto(chatId, messageId) {
+      if (!validId(chatId) || !validId(messageId)) throw badRequest();
+      const row = (await messages(chatId)).find(row => row.message.id === messageId);
+      if (!row?.imageUrl) return null;
+      return request('GET', assetPath, { query: { url: row.imageUrl }, limit: MAX_IMAGE_BYTES });
+    },
     async watchAvailable() {
       await before(Promise.all(refresh(false)), Date.now() + coldWaitMs);
       return accounts.available;

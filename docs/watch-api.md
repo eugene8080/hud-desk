@@ -10,11 +10,13 @@ Run `npm run watch:key -- new` from the bridge checkout and copy the printed key
 
 The watch key authorizes only `/api/watch/*`. Other authenticated endpoints handle it like an invalid credential. The bridge pairing token also authorizes watch requests. A private-host request with a missing or invalid credential gets HTTP 401 `unauthorized`. A request outside the private-host gate gets HTTP 403 `private-route`. Private-host CORS preflight returns HTTP 204 without a bearer.
 
+One route takes no bearer: `GET /api/watch/img/<token>`, the photo link. Connect IQ's `Communications.makeImageRequest` cannot send an `Authorization` header, so the watch first gets a one-time link with its key (`POST /api/watch/chat/photo`) and then fetches the link. The token in the path is the credential. The private-host gate applies to the link as to every other watch route.
+
 ## Transport and limits
 
 Responses are UTF-8 `application/json`. Errors use the HTTP status and `{ "ok": false, "error": "<code>" }`. JSON POST bodies are UTF-8 objects up to 8,192 bytes. Oversize uploads get 413 `too-large`. Malformed JSON and invalid fields get 400 `bad-request`. Unknown method and path combinations get 404 `not-found`.
 
-Summary JSON is at most 160 bytes. Every other answer is at most 8,192 bytes. Display text has its terminal escapes, controls and Markdown formatting removed, and whitespace runs collapse. Field limits count Unicode code points and include a trailing `…` when clipped. The byte budget can shorten display text further or reduce the number of rows. Keep handles, IDs and choice values verbatim when sending them back to the bridge.
+Summary JSON is at most 160 bytes. The photo link answers a JPEG of at most 61,440 bytes. Every other answer is at most 8,192 bytes. Display text has its terminal escapes, controls and Markdown formatting removed, and whitespace runs collapse. Field limits count Unicode code points and include a trailing `…` when clipped. The byte budget can shorten display text further or reduce the number of rows. Keep handles, IDs and choice values verbatim when sending them back to the bridge.
 
 ## Status
 
@@ -92,10 +94,47 @@ At most 20 chats, unread first and then newest first. The optional filter takes 
 ### `GET /api/watch/chat?id=<chat id>`
 
 ```json
-{ "id": "<chat id>", "name": "<chat name>", "msgs": [{ "id": "<message id>", "me": false, "from": "<sender>", "text": null, "voice": true, "at": 1765200000 }] }
+{ "id": "<chat id>", "name": "<chat name>", "msgs": [
+  { "id": "<message id>", "me": false, "from": "<sender>", "text": null, "voice": true, "at": 1765200000 },
+  { "id": "<message id>", "me": false, "from": "<sender>", "text": "[photo]", "voice": false, "photo": true, "at": 1765200060 }
+] }
 ```
 
 Returns up to 12 recent messages with IDs, oldest first. Chat names are up to 32 characters and can be empty until the Beeper list has a title. Sender names are up to 24 characters and text up to 400. For voice notes, text holds the cached transcript or `null`. Other media without a caption use a tag such as `[photo]`. `at` uses Unix epoch seconds.
+
+`photo` is `true` when the message has an image the bridge can fetch: the same image the glasses show for a chat message (Beeper attachment type `img` or an `image/*` MIME type). Pass the message to `POST /api/watch/chat/photo`. On every other message the field is absent. The text does not change: a photo with a caption keeps the caption, and a photo without one keeps `[photo]`. The field is also absent on a message whose image the bridge's decoder refused (`502 image-failed` below) since the bridge last started.
+
+Stickers and GIFs either work or are not flagged, with one exception. A still sticker, a still WebP and a GIF sent as an image file are flagged and work; a GIF shows its first frame. An animated WebP (most animated WhatsApp stickers) shows its first frame when the bridge's FFmpeg has the `webp_anim` demuxer (FFmpeg 9.1 has it). That is the exception: with an FFmpeg without that demuxer, the message is flagged, its first photo request answers `502 image-failed`, and the flag is absent after that. An attachment that is not an image is never flagged: a video (WhatsApp sends a GIF as an MP4 video), a Telegram animated sticker (TGS, Lottie JSON) or a video sticker (WebM). Should Beeper label one of those as an image, it works when FFmpeg decodes its first frame; otherwise it gets one `502 image-failed` and then no flag.
+
+### `POST /api/watch/chat/photo`
+
+Send `{ "id": "<chat id>", "msg": "<message id>" }`. The response is:
+
+```json
+{ "url": "/api/watch/img/<token>", "w": 454, "h": 303 }
+```
+
+The bridge reads the image from Beeper (read only) and prepares the JPEG before it answers, so the fetch is quick. `w` and `h` are the size in pixels of the JPEG behind the link. `url` is a path on the same origin as the request. Prefix it with the bridge origin that the watch uses for its other requests.
+
+- 404 `photo-unavailable`: the message has no image, or the chat has no message with that ID.
+- 503 `images-unavailable`: the bridge has no FFmpeg. The bridge checks this before it downloads anything.
+- 502 `image-failed`: the decoder refused the picture (for example, a format it does not support or corrupt data), or no size fits the byte limit.
+- 503 `chat-unavailable`: Beeper is not configured.
+- Beeper errors while reading the image (for example `502 beeper-response` for an asset over 25 MB) keep their status and code.
+
+Each call prepares a new JPEG and issues a new link. The bridge converts one photo at a time.
+
+### `GET /api/watch/img/<token>`
+
+No `Authorization` header. The answer is `image/jpeg` with `cache-control: no-store`. The JPEG:
+
+- fits in 454 x 454 pixels, keeps the aspect ratio, and is never enlarged;
+- is at most 61,440 bytes (60 KB): the JPEG quality goes down first, then the size, until it fits;
+- is a baseline JPEG with one plain JFIF header and no EXIF, GPS, XMP, ICC or comment segment;
+- is upright when FFmpeg applies the source's EXIF orientation while it decodes (FFmpeg 9.1 does; older builds may not);
+- shows transparent parts (for example, a sticker) as black.
+
+The token is 128 random bits in base64url (22 characters). It is bound to one prepared JPEG and is valid for 60 seconds from the photo answer, for at most 3 fetches. The bridge keeps tokens in memory only, so a bridge restart ends them. At most 8 are live at once; a ninth photo request drops the oldest. A request outside the private-host gate gets 403 `private-route` and does not use a fetch. An unknown, expired or used-up token, or a method other than GET, gets 404 `not-found`.
 
 ### `POST /api/watch/chat/transcribe`
 
@@ -125,9 +164,9 @@ The response is `{ "text": "<transcript>", "lang": "<detected or requested langu
 
 ## Logs and fixtures
 
-The watch HTTP log records the matched route, HTTP status, result count and elapsed time. It omits headers, queries, request bodies, chat names, message text and transcripts.
+The watch HTTP log records the matched route, HTTP status, result count and elapsed time. It omits headers, queries, request bodies, chat names, message text and transcripts. The photo link is a credential for 60 seconds. Its log line names `/api/watch/img/*`, never the token, and records the number of JPEG bytes served (`bytes=`) instead of a count. Nothing else about a picture is logged.
 
-The bridge tests exercise its HTTP routes with synthetic Coding and Beeper fixtures. The dictation tests generate Ogg Opus and PCM WAV through FFmpeg and substitute the inference engines. The watch app can use its own fixture server in the simulator.
+The bridge tests exercise its HTTP routes with synthetic Coding and Beeper fixtures. The dictation tests generate Ogg Opus and PCM WAV through FFmpeg and substitute the inference engines. The photo tests generate their pictures with FFmpeg (a large noise JPEG with EXIF and a comment added, a translucent PNG, an animated GIF), or substitute the conversion. The watch app can use its own fixture server in the simulator.
 
 ## Changes from draft v0
 
@@ -136,3 +175,4 @@ The bridge tests exercise its HTTP routes with synthetic Coding and Beeper fixtu
 - The API defines fallbacks for unavailable activity times, chat titles and previews, and counts a manually marked unread chat as one in its list row. Chat network names and filtering are case-insensitive. Messages without a usable ID are omitted.
 - The contract now specifies zero-based replies, the additional label limits, byte-budget clipping, the UTF-16 input limit for outgoing text, and error codes for invalid fields, unavailable modules and unknown sessions. Dictation defaults to English when `lang` is omitted.
 - Coding thread lines wrap at 80 characters instead of clipping; `n` (1–40, default 12) and `before`/`older` page backward through screen text and extending saved history; invalid cursors are 400, expired cursors are 409 `cursor-expired`.
+- Chat photos (2026-12-08): the `photo` flag on chat messages, `POST /api/watch/chat/photo`, and the header-free one-time link `GET /api/watch/img/<token>`.
