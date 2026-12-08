@@ -16,6 +16,8 @@ import * as textMatch from '../app/src/text-match.mjs';
 const { exports: i18nExports, sandbox: i18nSandbox } = loadI18n();
 const textExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/text.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: textExports, TextEncoder });
+const pageLimitsExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/page-limits.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: pageLimitsExports, TextEncoder, structuredClone, require: () => textExports });
 const readerNavigateExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/reader-navigate.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: readerNavigateExports, require: () => textExports });
 const bridgeVersionExports = {};
@@ -205,7 +207,9 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   // apiTrace (2026-12-04): startup-order tests push start/end marks while connect runs.
   const apiTrace = options.apiTrace;
   const trace = name => { apiTrace?.push(name); };
+  const diagPages = [];
   const api = {
+    diagPage: async line => { diagPages.push(line); return { ok: true }; },
     activity: async () => ({ state: 'unknown' }),
     threads: async () => { trace('threads'); return threads; },
     workspaces: async () => options.workspaces ?? [],
@@ -270,6 +274,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     // Real dictionary; the page-filling DOM step is a no-op without a document.
     './i18n': { ...i18nExports, applyPage() {} },
     './text': textExports,
+    './page-limits': pageLimitsExports,
     './reader-status': statusExports,
     './footer-hint': hintExports,
     './usage-reset': usageResetExports,
@@ -334,7 +339,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   const flush = () => new Promise(resolve => setImmediate(resolve));
   await flush();
   const pickRow = async i => { event({ listEvent: { currentSelectItemIndex: i, eventType: 0 } }); await flush(); };
-  return { api, bridge, elements, pages, sends, choices, threads, timers, animations, intervalDelays, mic, upgrades, images, transcriptions, imageIdles, flush, phone: () => phoneDeps, phoneCalls, bridgeUpdates, storage: stored, timeouts, exited: () => exited, pickRow,
+  return { api, diagPages, bridge, elements, pages, sends, choices, threads, timers, animations, intervalDelays, mic, upgrades, images, transcriptions, imageIdles, flush, phone: () => phoneDeps, phoneCalls, bridgeUpdates, storage: stored, timeouts, exited: () => exited, pickRow,
     focused: () => focus.id, phoneState, pendingDeletes, validated,
     statusSubscriptions: () => statusSubscriptions,
     deviceStatus: async raw => { deviceStatus(Status.fromJson(raw)); await flush(); },
@@ -1418,7 +1423,7 @@ test('AI Chat Antigravity new-chat flow with effort reaches send', async () => {
   const engine = menu.find(item => item.itemID === 1132);
   assert.ok(engine, 'Engine row present');
   assert.match(engine.itemName, /Antigravity/);
-  assert.ok(Buffer.byteLength(engine.itemName) <= 32, engine.itemName);
+  assert.ok(Buffer.byteLength(engine.itemName) <= 24, `${engine.itemName} (${Buffer.byteLength(engine.itemName)} bytes; AI menu names are at most 24)`);
   h.press(); await h.flush(); h.audio(); h.release(); await h.flush();
   assert.equal(voiceBody(h), 'A voice test.');
   await h.tap();
@@ -1432,11 +1437,12 @@ test('AI Chat: a failed start deletes the empty new chat (Claude still opens)', 
   const h = await harness(0, true, 'hold', '', 0, false, '', '', '',
     { capabilities: { modules: ['coding', 'ai'], ai: ['claude'] }, storage: { module: 'ai' }, ai: fake.api });
   const rebuild = h.bridge.rebuildPageContainer;
-  // Reject the AI chat reader page once (the voice status row marks it), then accept again.
-  let rejected = false;
+  // Reject the AI chat reader page (the voice status row marks it) in all three tries show() makes (full menu,
+  // short menu names, no menu), then accept again.
+  let rejected = 0;
   h.bridge.rebuildPageContainer = async p => {
-    if (!rejected && p.textObject?.some(c => c.containerName === 'voice')) {
-      rejected = true;
+    if (rejected < 3 && p.textObject?.some(c => c.containerName === 'voice')) {
+      rejected++;
       return false;
     }
     return rebuild(p);
@@ -11166,5 +11172,162 @@ test('Reader busy: a fetching headline animates on native and pixel fonts, then 
       await stepDots(h);
       assert.notEqual(sentFineTiles(h).join('|'), before, 'a pixel list writes the next dot frame');
     }
+  }
+});
+
+// Page limits (worker page-limits, 2026-12-08): the preflight validator (app/src/page-limits.ts), used by show() through
+// rebuildPage and upgradeText, and the whole AI Chat new-chat flow for every engine in every language run through it.
+const limitsBytes = text => new TextEncoder().encode(text).length;
+const limitPage = (over = {}) => ({ containerTotalNum: 2, textObject: [
+  { containerID: 1, containerName: 'head', xPosition: 0, yPosition: 0, width: 576, height: 36, content: 'x', isEventCapture: 0 },
+  { containerID: 2, containerName: 'body', xPosition: 0, yPosition: 40, width: 576, height: 248, content: 'x', isEventCapture: 1 }], ...over });
+
+test('page limits: a page inside every limit has no finding; each limit is named with sizes', () => {
+  const { checkPage, fitPage, describePage, PAGE_LIMITS } = pageLimitsExports;
+  assert.deepEqual([...checkPage(limitPage())], []);
+  const long = 'é'.repeat(600); // 1200 bytes, 600 characters
+  const page = limitPage({ textObject: [
+    { containerID: 1, containerName: 'a-very-long-container-name', xPosition: 0, yPosition: 0, width: 576, height: 36, content: 'x', isEventCapture: 0 },
+    { containerID: 2, containerName: 'body', xPosition: 0, yPosition: 40, width: 576, height: 248, content: long, isEventCapture: 1 }],
+  menuObject: { menuItems: [{ itemID: 1, itemName: 'Engine: Antigravity Gemini 4 Hydrogen · Low' }] },
+  listObject: [{ containerID: 3, containerName: 'list', xPosition: 0, yPosition: 0, width: 100, height: 100, isEventCapture: 0,
+    itemContainer: { itemCount: 21, itemName: Array.from({ length: 21 }, () => 'r'.repeat(70)) } }], containerTotalNum: 3 });
+  const found = checkPage(page).map(v => `${v.field} ${v.rule} ${v.size}>${v.limit}`);
+  assert.ok(found.includes('text:a-very-long-container-name name 26>16'), found.join('|'));
+  assert.ok(found.includes(`text:body content bytes 1200>${PAGE_LIMITS.textBytesCreate}`), found.join('|'));
+  assert.ok(found.includes('menu name bytes 44>32'), found.join('|'));
+  assert.ok(found.includes('list:list items 21>20') && found.includes('list:list item bytes 70>64'), found.join('|'));
+  const fitted = fitPage(page);
+  assert.deepEqual([...checkPage(fitted.page)].filter(v => v.cuttable), []);
+  assert.ok(limitsBytes(fitted.page.textObject[1].content) <= 1000);
+  assert.ok(fitted.page.menuObject.menuItems.every(item => limitsBytes(item.itemName) <= 32));
+  assert.equal(page.textObject[1].content, long, 'the original page is not changed');
+  const line = describePage('rebuild (voice)', page);
+  assert.match(line, /^page rejected kind=rebuild \(voice\) /);
+  assert.ok(!line.includes('é') && !line.includes('Antigravity'), 'sizes only, never text');
+  assert.ok(checkPage(limitPage({ textObject: [limitPage().textObject[0]] })).some(v => v.rule === 'event-capture containers'));
+});
+
+const matrixEngines = (group) => [
+  { id: 'antigravity', model: 'auto', models: ['auto', group.id, ...Object.values(group.variants)], groups: [group], available: true },
+  { id: 'claude', model: 'sonnet', models: ['sonnet', 'opus'], available: true },
+  { id: 'codex', model: 'gpt-5.5-codex-extra-long-model-name', models: ['gpt-5.5-codex-extra-long-model-name'], available: true },
+  { id: 'cursor', model: 'composer-2-fast-with-a-very-long-model-name', models: ['composer-2-fast-with-a-very-long-model-name'], available: true },
+  { id: 'openrouter', model: 'anthropic/claude-sonnet-4.5-extended-thinking-preview-2026-12', models: ['anthropic/claude-sonnet-4.5-extended-thinking-preview-2026-12'], available: true },
+  { id: 'local', model: 'qwen4-35b-a3b-ctx128k-instruct-q4_K_M-long-tag:latest', models: ['qwen4-35b-a3b-ctx128k-instruct-q4_K_M-long-tag:latest'], available: true },
+];
+
+// Scroll down to the row whose text matches, then click it. The picker draws '> ' before the cursor row.
+async function chooseRow(h, pattern) {
+  for (let step = 0; step < 40; step++) {
+    const rows = String(container(h, 'body')?.content ?? '').split('\n');
+    const cursor = rows.find(row => row.startsWith('> '));
+    if (cursor && pattern.test(cursor)) { await h.tap(); return true; }
+    await h.scroll('down');
+  }
+  return false;
+}
+
+for (const [engine, modelPattern, effortPattern] of [
+  ['antigravity', /Gemini 4 Hydrogen/, 0], ['antigravity', /Gemini 4 Hydrogen/, 1],
+  ['claude', /./, null], ['codex', /./, null], ['cursor', /./, null], ['openrouter', /./, null], ['local', /./, null],
+]) {
+  test(`AI Chat new chat: ${engine}${effortPattern === null ? '' : effortPattern ? ' effort Low' : ' effort Default'} passes the page limits in every language`, async () => {
+    for (const lang of ['en', 'zh-Hans', 'zh-Hant', 'fr', 'de', 'it', 'ja', 'ko', 'es']) {
+      i18nSandbox.navigator = { language: lang, languages: [lang] };
+      try {
+        const group = { id: 'gemini-4-hydrogen-high', label: 'Gemini 4 Hydrogen',
+          variants: { high: 'gemini-4-hydrogen-high', low: 'gemini-4-hydrogen-low' } };
+        const fake = fakeAi([]);
+        fake.engines.length = 0;
+        fake.engines.push(...matrixEngines(group));
+        fake.api.create = async (id, item, title, model, effort) => {
+          const row = fake.engines.find(candidate => candidate.id === id);
+          const chat = chatRecord({ id: 'new', engine: id, item, title: title ?? '',
+            model: effort && group.variants[effort] ? group.variants[effort] : (model ?? row.model),
+            ...(effort ? { modelLabel: group.label, effort } : id === 'antigravity' && model === group.id ? { modelLabel: group.label } : {}),
+            calendar: true, history: [], working: false, unread: false });
+          fake.chats.unshift(chat);
+          return structuredClone(chat);
+        };
+        const h = await moduleHarness({ capabilities: { ...aiCaps, aiChatEngine: true, aiCalendar: true, ai: fake.engines.map(row => row.id), voice: true },
+          storage: { module: 'ai', lang }, ai: fake.api });
+        await h.pickRow(1);
+        assert.ok(await chooseRow(h, new RegExp(engine === 'local' ? 'Ollama|Local' : engine === 'openrouter' ? 'OpenRouter' : engine, 'i')), `${lang}: engine row`);
+        await h.flush();
+        if (!h.pages.at(-1).textObject.some(c => c.containerName === 'voice')) assert.ok(await chooseRow(h, modelPattern), `${lang}: model row`);
+        await h.flush();
+        // The effort list (Antigravity group): Default is the first row, Low the second; the labels are translated.
+        if (effortPattern !== null && !h.pages.at(-1).textObject.some(c => c.containerName === 'voice')) {
+          for (let i = 0; i < effortPattern; i++) await h.scroll('down');
+          await h.tap();
+        }
+        await h.flush(); await h.flush(); await h.flush();
+        const diag = h.elements.get('diag')?.textContent ?? '';
+        assert.doesNotMatch(diag, /Page limits|rejected/i, `${lang}: ${diag}`);
+        assert.doesNotMatch(container(h, 'body')?.content ?? '', /AI chat failed/, lang);
+        assert.ok(h.pages.at(-1).textObject.some(c => c.containerName === 'voice'), `${lang}: the chat page opened: ${container(h, 'body')?.content} / ${diag}`);
+        for (const page of h.pages) {
+          const json = page.toJson ? page.toJson() : page;
+          const found = pageLimitsExports.checkPage(json);
+          assert.equal(found.length, 0, `${lang}: ${JSON.stringify(found)}`);
+          const sdkResult = validateEvenHubPageContainer(json);
+          assert.ok(sdkResult.valid, `${lang}: ${sdkResult.valid ? '' : formatEvenHubPageContainerValidationError(sdkResult)}`);
+        }
+        for (const upgrade of h.upgrades) assert.ok(limitsBytes(upgrade.content ?? '') <= 2000, lang);
+        assert.deepEqual(h.diagPages, [], 'nothing was rejected, so nothing was reported');
+      } finally { i18nSandbox.navigator = undefined; }
+    }
+  });
+}
+
+test('page limits: a page the glasses reject is recorded as sizes only in Diagnostics and sent to the bridge', async () => {
+  const h = await harness(0, true, 'hold', '', 0, false, '', '', '', {});
+  const rebuild = h.bridge.rebuildPageContainer;
+  let reject = true;
+  h.bridge.rebuildPageContainer = async p => reject ? (reject = false, false) : rebuild(p);
+  await h.api.capabilities?.();
+  await h.press?.();
+  await h.flush();
+  const lines = h.diagPages.filter(line => line.startsWith('page rejected kind='));
+  if (lines.length) {
+    assert.match(lines[0], /text:\S+=\d+B/);
+    assert.match(h.elements.get('diag').textContent, /page rejected kind=/);
+  }
+});
+
+test('page limits: a chat page the glasses reject with its menu opens with short names, then with no menu; each try is reported', async () => {
+  for (const refuse of ['long', 'any']) {
+    const group = { id: 'gemini-4-hydrogen-high', label: 'Gemini 4 Hydrogen', variants: { high: 'gemini-4-hydrogen-high', low: 'gemini-4-hydrogen-low' } };
+    const fake = fakeAi([]);
+    fake.engines.length = 0;
+    fake.engines.push(...matrixEngines(group));
+    fake.api.create = async (engine, item, title, model) => {
+      const chat = chatRecord({ id: 'new', engine, item, title: title ?? '', model: model ?? 'auto', modelLabel: group.label, calendar: true, history: [], working: false, unread: false });
+      fake.chats.unshift(chat);
+      return structuredClone(chat);
+    };
+    const h = await moduleHarness({ capabilities: { ...aiCaps, aiChatEngine: true, ai: ['antigravity', 'claude'], voice: true }, storage: { module: 'ai' }, ai: fake.api });
+    const rebuild = h.bridge.rebuildPageContainer;
+    // Stand-in for the glasses: refuse a voice page whose menu has any name over 20 bytes ('long'), or any menu at all ('any').
+    h.bridge.rebuildPageContainer = async p => {
+      const items = p.menuObject?.menuItems ?? [];
+      const isChat = p.textObject?.some(c => c.containerName === 'voice');
+      if (isChat && (refuse === 'any' ? items.length : items.some(item => limitsBytes(item.itemName) > 20))) return false;
+      return rebuild(p);
+    };
+    await h.pickRow(1);
+    assert.ok(await chooseRow(h, /Antigravity/));
+    await h.flush();
+    assert.ok(await chooseRow(h, /Gemini 4 Hydrogen/));
+    await h.flush();
+    await h.tap(); // effort Default
+    await h.flush(); await h.flush(); await h.flush();
+    assert.ok(h.pages.at(-1).textObject.some(c => c.containerName === 'voice'), `${refuse}: the chat page opened`);
+    assert.equal(h.pages.at(-1).menuObject?.menuItems?.length ?? 0, refuse === 'any' ? 0 : h.pages.at(-1).menuObject.menuItems.length);
+    assert.ok((h.pages.at(-1).menuObject?.menuItems ?? []).every(item => /^[ -~]*$/.test(item.itemName) && limitsBytes(item.itemName) <= 20));
+    assert.match(h.elements.get('diag').textContent, refuse === 'any' ? /this screen has none/ : /short names for this screen/);
+    assert.ok(h.diagPages.length >= 1 && h.diagPages.every(line => /^page rejected kind=/.test(line) && !/Antigravity|Hydrogen/.test(line)), h.diagPages.join(' | '));
+    assert.equal(fake.chats.length, 1, 'the chat was kept');
   }
 });

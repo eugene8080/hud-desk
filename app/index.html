@@ -245,7 +245,14 @@
 
       /* ---- AI Chat (style lab): one collapsible section per engine. Header: the name, its model, where it
          runs (local / cloud) and a chevron; open: the model, Web search, the key and the notes. ---------- */
-      #ai-settings .ai-provider + .ai-provider { border-top: 1px solid var(--line); }
+      /* Each engine is its own block (Eugene, 2026-12-08: 'the lines between the diff llms in the settings menu are
+         not obvious enough'): an inset card, darker than the settings card in both themes (--bg under --surface),
+         a visible control-strength outline, spacing between blocks; an open engine gets an accent edge so its
+         details belong to it. Header and body sit inside the same section, so they stay together. */
+      #ai-settings .ai-provider { margin-top: 12px; padding: 0 12px; background: var(--bg); border: 1px solid var(--ctl-line); border-radius: var(--r-ctl); }
+      #ai-settings .ai-provider:first-of-type { margin-top: 8px; }
+      #ai-settings .ai-provider:has(.prov-h[aria-expanded="true"]) { border-left: 4px solid var(--accent); padding-left: 9px; }
+      #ai-settings .ai-provider .prov-h[aria-expanded="true"] { border-bottom: 1px solid var(--line); margin-bottom: 8px; }
       /* Fold bodies and open AI controls: do not let the browser's overflow-anchor fight keepInPlace
          (phone.ts) when a drop-down or card above the tapped row opens or closes. */
       .prov-b, [id$="-fold"] { overflow-anchor: none; }

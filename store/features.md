@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-07. Current beta: **1.0.231**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
+Updated: 2026-12-07. Current beta: **1.0.232**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
 
 Open this file when you update a release in Even Hub:
 
@@ -708,5 +708,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.231: A new AI chat with Antigravity opens on the glasses again: the long-press menu's engine name (Antigravity, Gemini 4 Hydrogen, effort) was longer than the glasses accept, so they refused the page. A chat that fails to start no longer leaves an empty row in AI Chat.
+1.0.232: If the glasses refuse a page, HUD Desk now tries it again with shorter menu names and then without the menu, and notes which part was too big so it can be fixed. AI Chat's engine names are shorter in menus. In Settings > AI Chat each engine is its own card, so the sections are easy to tell apart.
 <!-- whatsnew:end -->
