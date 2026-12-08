@@ -174,12 +174,12 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   lead rows that many tests and the News code depend on); worker reader-tabs (Cursor, merged, beta 1.0.219; his G2 check of the tab row open). His test of
   offline reading (airplane mode) is in the worklog entry of reader-offline.
 
-- [ ] **News headline markers (Eugene, 2026-12-07: "the news articles are missing the moving dots when processing / for
+- [x] **News headline markers (Eugene, 2026-12-07: "the news articles are missing the moving dots when processing / for
   unread - for read ... we need a symbol for articles that are not yet fetched").** headlineColumns had marker ''.
   Worker news-markers (Claude, merged, beta 1.0.221): '/' fetched unopened, '-' opened, moving dots while fetching,
   'o' not fetched (ASCII, every font), offline list too. His G2 check open.
 
-- [ ] **Fonts in the News lists (Eugene, 2026-12-07: "each of the newspaper submenus to have options to use our
+- [x] **Fonts in the News lists (Eugene, 2026-12-07: "each of the newspaper submenus to have options to use our
   fonts").** The News feed list and headline lists (pickHead lists) lack the module lists' long-press rows 'Using
   font' and 'Extra dimming' (main.ts showModuleList adds them). Worker news-fonts (Claude, merged, beta 1.0.223);
   also the library browser lists. His G2 check open.
@@ -202,7 +202,7 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   Work Chrome even with extension 1.0.11 (links=391 scrolled=yes articles=0): the list loads only in a visible tab
   (a background tab is not drawn). Those feeds were removed; Iain MacIntyre's insider page (works) stays.
 
-- [ ] **Phone Reader card follows the glasses (Eugene, 2026-12-07: "I want the document section of the reader module in
+- [x] **Phone Reader card follows the glasses (Eugene, 2026-12-07: "I want the document section of the reader module in
   the even app to reflect the articles that I have up on my G2 screen").** Worker phone-mirror-reader (Claude,
   started): the Documents card shows the glasses' tab and place (Clipped / Feed · paper / PC Library · folder), its
   rows, taps open on the glasses, a tab switch on the phone moves the glasses.

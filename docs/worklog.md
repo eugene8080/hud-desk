@@ -16,6 +16,10 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-08 UTC: Eugene checked on the G2 and phone (beta 1.0.232): the Reader tabs Clipped / Feed / PC Library, the News
+headline markers (/ - dots o), 'Using font' / 'Extra dimming' in the News lists, and the phone Reader card following
+the glasses: all 'OK'. The matching TODOS items are checked.
+
 2026-12-08 UTC: Eugene checked beta 1.0.232: 'antigravity works now' (new Antigravity chat opens on the G2) and the
 Settings > AI Chat engine cards ('yes it's good now'). The bridge log has no '[app] page rejected' line, so the page was
 accepted on the first try: the 24-byte engine menu name cap fixed it (the 32-byte cap of 1.0.231 did not). The G2's
