@@ -1,14 +1,14 @@
 # Orca Glass TODOs
 Updated: 2026-12-06
 
-Current beta: **1.0.233**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release
+Current beta: **1.0.234**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release
 v1.0.199). 1.0.178 Approved, not public.
 Betas upload automatically after the tests and the build (release policy in CLAUDE.md, since 2026-11-10).
 Closed and superseded items, with the reason each closed: [history](docs/todo-history.md).
 
 ## Open work
 
-- [ ] **HUD Watch bridge API.** Watch v1 is implemented on the worker branch. The coordinator owns merge, release and bridge restart. Verify the private-host connection and speech engines on the watch after deployment. [API contract](docs/watch-api.md)
+- [ ] **HUD Watch bridge API.** Merged and live since beta 1.0.234 (2026-12-08; bridge restarted, live checks in docs/worklog.md; watch key made). Open: the first requests from the watch itself through Garmin Connect (waits on the hud-watch app's sideload, Eugene) and a dictation from the watch (M1, needs Connect IQ 6.0.3). [API contract](docs/watch-api.md)
 
 - [ ] **Chat links to the Reader (Eugene, 2026-12-06: "when someone sends an article link like this to my WhatsApp
   can I have a option in the context menu or maybe just one click to send over to the article fetching?").** Worker

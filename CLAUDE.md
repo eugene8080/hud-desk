@@ -88,11 +88,11 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-08 UTC from the newest worklog entries:
-- 2026-12-08 UTC worker watch-api (Codex, pending merge): HUD Watch bridge API v1, scoped watch key,
-  bounded Coding and Beeper routes, and dictation through the selected English voice engine or local FunASR.
-  The coordinator owns release and restart. See docs/watch-api.md and docs/worklog.md.
-- 2026-12-08 UTC HUD Watch (Garmin tactix 8 app, private repo hud-watch) started; its bridge part is worker watch-api
-  (Codex; NOT merged, no beta): `/api/watch/*`, a watch-only key, Ogg Opus transcription, docs/watch-api.md. See worklog.
+- 2026-12-08 UTC beta 1.0.234 (bridge 1.0.234, app unchanged): worker watch-api (Codex) merged: HUD Watch bridge API
+  v1 (docs/watch-api.md): `/api/watch/*`, a watch key (`npm run watch:key -- new|revoke|status`, hash in .local/)
+  that opens only those routes, Ogg Opus / WAV dictation (en = the phone's voice setting, yue/auto = local FunASR).
+  Bridge restarted; live checks passed (worklog). The key is made and in hud-watch's config.local.json. Watch app:
+  private repo hud-watch (M0 done there). His watch checks open.
 - 2026-12-08 UTC beta 1.0.233 (app only, bridge 1.0.232): the 1.0.232 app re-uploaded with the public 'new since
   1.0.199' note for the Even Hub submission (the note belongs to the build). SUBMITTED by Eugene 2026-12-08 16:15 UTC
   (In Review), entered in Even's 'Daily Utility' campaign, track Routines: must be PUBLISHED before 21 Dec 00:00 GMT+8.
@@ -381,7 +381,7 @@ Updated 2026-12-08 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.199 on Even Hub (seen 2026-12-08) and GitHub release v1.0.199 (Latest); beta
-  1.0.233. When Even Hub
+  1.0.234. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

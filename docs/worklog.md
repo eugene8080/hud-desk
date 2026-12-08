@@ -16,6 +16,24 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-08 UTC beta 1.0.234 (bridge 1.0.234, app unchanged): coordinator reviewed and merged worker watch-api
+(merge 19e3755). Review: the watch key is awaited (`await authorized(req)`), checked only on `/api/watch/*`, after
+the private-host gate; chat-voice.py's new language check keeps the configured chat default (beeper.mjs already
+limits it to yue/auto/zh). Merged tree and again after the release edits: npm test 1,429 tests, 1,426 pass, 3
+skipped, 0 fail; app tsc and build pass. beta:update: 1.0.234 on channel beta, 765,609 B; 1.0.233 still In Review
+(untouched). Prototype build restored. bridge:restart: the task did not start it (session 1 Down, session 3
+Active), started in this session, health 200 after 2.1 s; bridgeVersion 1.0.234. Live through the tailnet origin
+(read-only GETs): /api/watch/hello without a key 401, wrong key 401, pairing token 200 with coding, chat,
+transcribe true and langs en, yue, auto; /api/watch/summary 200, 51 bytes. Through 127.0.0.1 the watch routes
+answer 403 private-route, as mail and chat do. Watch key made with `npm run watch:key -- new`, written straight
+into hud-watch's gitignored config.local.json (never printed); with it: /api/watch/hello and /api/watch/coding
+200; /api/capabilities, /api/threads, /api/chat/list, /api/mail/threads, /api/reader/list, /api/ai/chats 401.
+Store what's new now names 1.0.234 (bridge only); the 1.0.233 public note stays in docs/release-notes/v1.0.233.md.
+NOT done: any request from the watch itself (Garmin Connect path) or a dictation from the watch: they wait on the
+hud-watch sideload (Eugene) and on Connect IQ 6.0.3 for the microphone (the fenix847mm device file is still 6.0.2;
+his watch runs firmware 24.20, CIQ level not yet read). Connect IQ SDK 9.3.0 installed 2026-12-08 at
+%APPDATA%\Garmin\ConnectIQ\Sdks (download through EYWFS/JDownloader, zip size = server Content-Length).
+
 2026-12-08 UTC worker watch-api (Codex): added the private HUD Watch API v1 and hash-only `watch:key` command.
 Coding, Beeper and dictation use the existing bridge paths. English follows the phone's voice setting and
 Cantonese/automatic detection use local FunASR. Fixture HTTP checks include key rotation and scope, host and

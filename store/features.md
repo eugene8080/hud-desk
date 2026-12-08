@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-08. Current beta: **1.0.233**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
+Updated: 2026-12-08. Current beta: **1.0.234**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
 
 Open this file when you update a release in Even Hub:
 
@@ -708,5 +708,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.233: new since 1.0.199: the Reader has three tabs. Clipped: the articles you send. Feed (new): your newspapers as headline lists, free stories first, your monthly allowance shown, markers for fetched and read; add any paper by RSS or front page. PC Library: your PC's folders. Copies on your phone read offline. The phone's Reader card follows the glasses. Settings fold into cards; choose local or cloud AI per task. Ctrl+6 opens Settings.
+1.0.234: bridge only. The bridge serves a small private API for a Garmin watch companion in development (its own key that opens nothing else; chats, coding answers and voice dictation). Nothing changes on the glasses or the phone.
 <!-- whatsnew:end -->
