@@ -24,7 +24,8 @@
 // The lifestyle video (Eugene, 2026-12-08; docs/video/storyboard-lifestyle.md): four situations, each an AI-made wide shot,
 // then the real glasses display recorded here over an AI-made first-person clip. Its own folder, LIFESTYLE_DIR: the
 // VIDEO_LIFESTYLE_DIR variable, else the main checkout's .local/video/lifestyle/ (where Eugene puts wide-N-*.mp4 and
-// pov-N-*.mp4). The fixture runs with STORE_LIFESTYLE=1 as well ($env:STORE_VIDEO='1'; $env:STORE_LIFESTYLE='1'), after
+// pov-N-*.mp4; until a wide clip exists, his AI still still-N-*.jpeg is the wide shot). Each wide shot carries a floating
+// panel of the REAL recorded glasses frames (`panel` below). The fixture runs with STORE_LIFESTYLE=1 as well ($env:STORE_VIDEO='1'; $env:STORE_LIFESTYLE='1'), after
 // `node scripts/video-assets.mjs --lifestyle`.
 //   node scripts/make-video.mjs --lifestyle                  build the clips and the two joined cuts from the recordings
 //   node scripts/make-video.mjs --lifestyle --capture        record the four situations, then build
@@ -544,12 +545,21 @@ const yogurtQuestion = () => {
   if (!cached.check?.ok || typeof cached.question !== 'string') throw new Error('No checked yogurt answer: node scripts/video-assets.mjs --lifestyle');
   return cached.question;
 };
+// panel: the floating display on the situation's wide shot (video-compose.py LifestyleCut.wide). It plays this recording
+// from step `step` (0 = the first input), `lead` seconds earlier, on the POV shot's paced clock. x, y, w: its left edge, top
+// and width in the 16:9 cut (shares of the frame; default the upper-right third, 35 % wide); cropX: the 9:16 cut's centre
+// (share of the source width), so the head sits about a quarter from the left under the panel; backing: a number to force
+// the dark backing (0 = none), else it is decided from the picture; side: 'left' puts it on the left (Eugene, 2026-12-08:
+// the panel goes on the side the person faces, opposite his head). Set 2026-12-08 for Eugene's stills: cafe head centre,
+// faces right; plane head right of centre, faces left (the window); couch head left, looks up-right; store head
+// left-centre, faces right. Check them when his clips replace the stills.
 const lifestyleScenes = [
   // Cafe: a Bluetooth keyboard and the ring. j and Enter open Claude Code's question (fixture thread c90e12) and its
   // options; the options are a firmware list, which takes the ring's taps (the keyboard's arrows and Enter do not move or
   // pick in it in the simulator, 2026-12-08), so two taps answer it; then a typed follow-up (r, the text, Enter to review,
   // Enter to send; the fixture sends nothing).
   { id: 'L1', n: 1, slug: 'cafe', name: 'At the cafe', caption: 'At the cafe: code with any Bluetooth keyboard',
+    panel: { step: 0, lead: 0.6, x: 0.60, y: 0.07, cropX: 0.595 },
     setup: async h => { await h.load(); await h.module(1); await h.findRow('Review project'); },
     run: async h => {
       await h.step('key:j', '', () => h.key('j'), 900);
@@ -565,6 +575,7 @@ const lifestyleScenes = [
   // Plane: the phone's copy with the PC out of reach (airplane mode). Setup, online: open the 1897 article and the book
   // once, so the phone keeps both; then the page loads again with the PC unreachable and the Reader lists 'On phone'.
   { id: 'L2', n: 2, slug: 'plane', name: 'On the plane', caption: 'On the plane: your articles and books, offline',
+    panel: { step: 0, lead: 0.3, side: 'left', x: 0.06, y: 0.07, w: 0.33, cropX: 0.495 },
     note: 'Public domain: The Sun (New York), 1897; The Adventures of Sherlock Holmes.',
     setup: async h => {
       await h.clearPhoneCopy();
@@ -605,6 +616,7 @@ const lifestyleScenes = [
   // Couch: Sam's chat (invented, STORE_LIFESTYLE=1), a voice reply: hold to talk, release to review Whisper's text, tap to
   // send (the fixture sends nothing).
   { id: 'L3', n: 3, slug: 'couch', name: 'On the couch', caption: 'On the couch: chats and voice replies', transcript: 'sam-reply',
+    panel: { step: 0, lead: 0.4, cropX: 0.355 },
     setup: async h => { await h.load(); await h.module(3); await h.findRow('Sam'); },
     run: async h => {
       await h.step('tap', '', () => h.input('click'), 2400, 2.2);
@@ -614,7 +626,9 @@ const lifestyleScenes = [
     } },
   // Store: AI Chat by voice. New chat, the local model (Ollama), hold to ask, release to review, tap to send; the answer is
   // the local model's real answer to that question (video-yogurt-answer.json, checked for plausible figures).
+  // Its wide shot's panel starts at the send (step 4): 'Tap to send', Thinking, then the answer appears.
   { id: 'L4', n: 4, slug: 'store', name: 'At the store', caption: 'At the store: ask AI by voice', transcript: yogurtQuestion,
+    panel: { step: 4, lead: 1.0, x: 0.60, y: 0.06, cropX: 0.495 },
     // The list opens with the cursor on its module row; one swipe puts it on 'New chat'.
     setup: async h => { await h.load(); await h.module(5); await h.silent('down'); },
     run: async h => {

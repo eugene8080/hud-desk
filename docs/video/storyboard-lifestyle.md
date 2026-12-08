@@ -4,7 +4,8 @@ Updated: 2026-12-08 (UTC)
 Eugene's idea (2026-12-08): four everyday situations, 60-90 s. Each is an AI-made WIDE shot of a person wearing smart
 glasses, then a THROUGH-THE-LENS shot: the real HUD Desk display, recorded in the official G2 simulator with the store
 fixture (invented data), over an AI-made first-person clip. AI makes only the people and the places, never the display.
-Shot prompts: `docs/video/lifestyle-shots.md` (Eugene generates the 8 clips in his Higgsfield account).
+Shot prompts: `docs/video/lifestyle-shots.md` (Eugene generates the 8 clips in his Higgsfield account). Until the clips
+exist, his four AI stills are the wide shots (below).
 
 Generator: the 1.0.233 tour's pipeline (`docs/video/storyboard-1.0.233.md`): `scripts/make-video.mjs --lifestyle`
 (recording and the shot list), `scripts/video-compose.py` (lifestyle section: shots, cuts, joins),
@@ -32,6 +33,37 @@ Findings while recording (2026-12-08, simulator): the Coding options list is a f
 move and pick in it; the keyboard's arrows and Enter reach the app (Diagnostics logs them) but do not move or pick there.
 So the cafe answers the question with two taps and uses the keyboard for everything else. Module lists open with the
 cursor on the module row (row 0): the plane and the store set the cursor with silent swipes before recording.
+
+## The floating display on the wide shots (Eugene, 2026-12-08)
+
+Like a product film's 'floating display', but always the REAL frames: each wide shot carries a panel that plays that
+situation's own recording (the same capture as its POV shot), never anything drawn by AI. In `scripts/video-compose.py`
+(LifestyleCut.wide, constants LS_PANEL_* and LS_BACKING*):
+
+- Black keyed out by a screen blend, the frames scaled smoothly to the panel, a green glow; a slight perspective turn (the
+  left edge, toward the person, 10 % shorter), as if a panel a little in front of and beside him.
+- On the side the person faces, opposite his head (Eugene, 2026-12-08): 16:9 about 35 % of the width beside the head (the
+  upper-right third by default; `panel.side: 'left'` mirrors it); 9:16 half the width at the top, the caption below.
+  Screen-locked: no tracking. It fades in over 0.3 s from 0.7 s into the shot.
+- It plays the capture live on the POV shot's paced clock, from a step per situation (`panel` in
+  `scripts/make-video.mjs`): cafe from the start (the Coding list, the question, its options), plane from the start (the
+  article and its page turn), couch from the start (the chat, Listening), store from the send ('Tap to send', Thinking,
+  then the answer appears).
+- A dark translucent backing (40 % black, soft edges, the scene under it blurred a little) where the panel's area is
+  bright or busy (mean luminance above 0.30, or fine detail above 0.035, measured on the shot's first frame); none where
+  it is dark and plain. On the four stills all eight wide shots (both cuts) get it.
+- A clip whose camera travels more than 3 % of the frame (phase correlation of small grey frames, 6 a second) gets no
+  panel, and the build says which clip: the cut to the POV shot then carries the display. Checked 2026-12-08 on test
+  clips: a static frame 0 %, a 400 px pan 18.8 % (no panel), a 5 % push-in 2.1 % and the handheld conference-room clip
+  0.5 % (panel kept). `out/report.json` lists per cut and situation the source, panel yes/no, the motion and the backing.
+
+Stills (2026-12-08): `still-N-<slug>.jpeg` in the lifestyle folder is the wide shot for situation N while no `wide-N-*`
+exists: a 4.8 s Ken Burns push-in (5 %), upscaled with lanczos. Their heads differ from the 'left third' plan, so each
+situation sets its panel box (16:9), side and 9:16 crop centre (`panel.x/y/w/side/cropX`): cafe (head centre, faces
+right), couch (head left, looks up-right) and store (head left-centre, faces right) upper right; plane (head right of
+centre, faces the window) upper left. The cafe still's green lenses are accepted (Eugene, 2026-12-08: a promo convention
+for 'he is reading something'). Check the positions when the clips replace the stills. The `reference/` subfolder (other people's
+product photos) is never read, and no Even marketing image is used.
 
 ## Offline (the plane)
 
@@ -71,15 +103,16 @@ node scripts/make-video.mjs --lifestyle --join           # join the order.txt li
 ```
 
 Folder: `VIDEO_LIFESTYLE_DIR`, else the main checkout's `.local/video/lifestyle/` (gitignored). Eugene's clips go in it as
-`wide-N-*.mp4` and `pov-N-*.mp4` (N = 1 cafe, 2 plane, 3 couch, 4 store; the first match by name is used). The build picks
-them up by itself; until a clip exists its shot is a placeholder:
+`wide-N-*.mp4` and `pov-N-*.mp4` (N = 1 cafe, 2 plane, 3 couch, 4 store; a clip before a picture, the first match by name;
+a wide shot falls back to `still-N-*`). The build picks them up by itself; until a source exists its shot is a placeholder:
 
-- wide: a black card with the situation's name and the expected file name; clip name `NN-<slug>-wide-placeholder.mp4`;
+- wide: a black card with the situation's name where the head will be and the expected file name, the floating panel in
+  its place; clip name `NN-<slug>-wide-placeholder.mp4`;
 - POV: the tour's conference-room clip (`.local/video/background/`), blurred hard and dimmed, behind the glasses;
   `NN-<slug>-pov-placeholder.mp4`.
 
 With the clips: a wide shot is cut to 5 s from 0.3 s in (all the clip has when it is shorter, never more than 6 s),
-cover-cropped to the cut's shape (the 9:16 cut keeps the middle third). A POV clip is blurred a little (sigma 1.2 at 854 px)
+cover-cropped to the cut's shape (the 9:16 cut around the situation's cropX: the head and the space right of it). A POV clip is blurred a little (sigma 1.2 at 854 px)
 and darkened to 86 %; a longer recording loops it with a 1 s crossfade. The end card sits over the last wide shot, blurred
 and dark.
 

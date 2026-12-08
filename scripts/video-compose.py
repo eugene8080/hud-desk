@@ -752,6 +752,26 @@ LS_MIN_CAP = 1.5               # Retime min_cap: the least each input keeps when
 LS_POV_SMALL = 854             # decode width of a POV clip: blurred a little, then scaled up per frame
 LS_POV_GAIN = 0.86             # the world through the lens: a little darker, so the display's light reads
 LS_PLACEHOLDER_GAIN = 0.72     # the tour's treatment of the conference-room clip
+# The floating display on the wide shots (Eugene, 2026-12-08): the REAL glasses frames of that situation's recording,
+# black keyed out (screen blend) with a green glow, tilted a little as a panel in front of and beside the person, in the
+# upper-right third, screen-locked (no tracking). Never drawn by AI.
+LS_PANEL_AT = 0.7              # seconds into the wide shot when the panel starts to fade in (the shot has settled)
+LS_PANEL_FADE = 0.3            # its fade-in
+LS_PANEL_WIDTH = (0.35, 0.50)  # panel width as a share of the frame width: 16:9, 9:16 (a scene's panel.w overrides 16:9)
+LS_PANEL_TILT = 0.10           # the left edge (toward the person) is this share shorter than the right: a slight turn
+LS_BACKING = 0.40              # the dark translucent backing behind the panel where the scene is bright or busy (Eugene's
+                               # coordinator, 2026-12-08: 35-45 % black, soft edges, a little blur under it; none where dark
+                               # and plain). Decided per shot from its first frame (backing_for); a scene's panel.backing
+                               # (a number, 0 = none) overrides.
+LS_BACKING_BRIGHT = 0.30       # mean luminance of the panel's area above which the backing is used ...
+LS_BACKING_BUSY = 0.035        # ... or the spread of its fine detail (luminance minus a 4 px blur) above which
+LS_MOTION_LIMIT = 0.03         # camera travel (share of the frame) above which a screen-locked panel would look wrong
+LS_PORTRAIT_CROP_X = 0.36      # 9:16 cut of a wide shot: the crop's centre as a share of the source width (a scene's
+                               # panel.cropX overrides: its head about a third from the left, the panel above right)
+LS_STILL_SECONDS = 4.8         # a still wide shot (Ken Burns): its length ...
+LS_STILL_ZOOM = 0.05           # ... and its slow push-in (5 % over the shot)
+IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
+VIDEO_SUFFIXES = (".mp4", ".mov")
 
 
 def frames_for(seconds: float) -> int:
@@ -801,6 +821,57 @@ class LoopClip:
         return np.asarray(image, dtype=np.float32) / 255 * self.gain
 
 
+class StillClip:
+    """A still picture as a background (an AI still instead of a clip): cover-cropped, blurred and dimmed like a clip."""
+
+    def __init__(self, source: Path, width: int, height: int, blur: float, gain: float):
+        image = Image.open(source).convert("RGB")
+        scale = max(width / image.width, height / image.height)
+        image = image.resize((math.ceil(image.width * scale), math.ceil(image.height * scale)), Image.Resampling.LANCZOS)
+        left, top = (image.width - width) // 2, (image.height - height) // 2
+        image = image.crop((left, top, left + width, top + height))
+        if blur:
+            image = image.filter(ImageFilter.GaussianBlur(radius=blur))
+        self.still = np.asarray(image, dtype=np.float32) / 255 * gain
+
+    def frame(self, t: float) -> np.ndarray:
+        return self.still
+
+
+def perspective_coeffs(dest: list[tuple[float, float]], src: list[tuple[float, float]]) -> list[float]:
+    """PIL's PERSPECTIVE transform maps each output point to an input point: solve the 8 coefficients that take the
+    4 dest corners (output) to the 4 src corners (input)."""
+    rows, rhs = [], []
+    for (x, y), (u, v) in zip(dest, src):
+        rows.append([x, y, 1, 0, 0, 0, -u * x, -u * y]); rhs.append(u)
+        rows.append([0, 0, 0, x, y, 1, -v * x, -v * y]); rhs.append(v)
+    return list(np.linalg.solve(np.array(rows, dtype=np.float64), np.array(rhs, dtype=np.float64)))
+
+
+def camera_motion(ffmpeg: str, source: Path, start: float, length: float) -> float:
+    """How far the camera travels in a clip's used part, as the largest shift from its first frame (share of the frame),
+    by phase correlation of small grey frames (6 a second). A screen-locked panel over more than LS_MOTION_LIMIT would
+    seem to slide against the scene. Zoom (a slow push-in) is not a shift and is allowed."""
+    w, h = 192, 108
+    data = subprocess.run([ffmpeg, "-v", "error", "-ss", f"{start:.3f}", "-t", f"{length:.3f}", "-i", str(source), "-an",
+                           "-vf", f"scale={w}:{h}:flags=area,fps=6,format=gray", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+                          capture_output=True, check=True).stdout
+    frames = np.frombuffer(data, dtype=np.uint8).reshape(-1, h, w).astype(np.float32)
+    if len(frames) < 2:
+        return 0.0
+    window = np.outer(np.hanning(h), np.hanning(w))
+    first = np.fft.fft2((frames[0] - frames[0].mean()) * window)
+    worst = 0.0
+    for frame in frames[1:]:
+        spectrum = first * np.conj(np.fft.fft2((frame - frame.mean()) * window))
+        corr = np.fft.ifft2(spectrum / (np.abs(spectrum) + 1e-9)).real
+        dy, dx = np.unravel_index(int(np.argmax(corr)), corr.shape)
+        dy = dy - h if dy > h // 2 else dy
+        dx = dx - w if dx > w // 2 else dx
+        worst = max(worst, abs(dx) / w, abs(dy) / h)
+    return worst
+
+
 def lens_mask(width: int, height: int, box: tuple[int, int, int, int], strength: float, base: float) -> np.ndarray:
     """dark_mask with its own overall tint: the scene stays visible around the display (base), darker behind it."""
     mask = Image.new("L", (width, height), 0)
@@ -831,6 +902,7 @@ class LifestyleCut:
         # The glasses: 2x with nearest neighbour (16:9: the scene shows around the display), or 1080 px wide, smooth (9:16).
         self.lay = ({"scale": 2, "smooth": 1080, "x": 0, "y": 690, "gw": 1080, "gh": 540} if portrait
                     else {"scale": 2, "smooth": None, "x": 384, "y": 176, "gw": 1152, "gh": 576})
+        self.report: dict = {}
 
     # -- overlays ------------------------------------------------------------------------------------------------------
     def overlay(self, kind: str, text: str) -> Image.Image | None:
@@ -847,11 +919,12 @@ class LifestyleCut:
                 self.cache[key] = badge_image(text, 1.35 if self.portrait else 1.0)
         return self.cache[key]
 
-    def captions(self, frame: np.ndarray, caption: str, ai_line: bool, note: str | None = None) -> None:
-        """The situation's caption (bottom; near the top in 9:16), the scene's note, and the AI line (first and last shot)."""
+    def captions(self, frame: np.ndarray, caption: str, ai_line: bool, note: str | None = None, low: bool = False) -> None:
+        """The situation's caption (bottom; near the top in 9:16 POV shots, low in 9:16 wide shots, where the floating
+        panel takes the top), the scene's note, and the AI line (first and last shot)."""
         if caption:
             image = self.overlay("caption", caption)
-            y = 380 if self.portrait else self.h - image.height - 34
+            y = (self.h - image.height - 300 if low else 380) if self.portrait else self.h - image.height - 34
             blend(frame, image, (self.w - image.width) // 2, y)
             if note:
                 n = self.overlay("note", note)
@@ -900,36 +973,183 @@ class LifestyleCut:
         log(f"{self.name}/{path.name} {seconds:.2f} s")
         return {"stem": stem, "seconds": seconds}
 
+    # -- the floating panel ------------------------------------------------------------------------------------------
+    def panel_box(self, scene: dict) -> dict:
+        """Where a scene's panel floats (the display's 2:1 shape). 16:9: the upper-right third, about a third of the width;
+        a scene's panel {x, y, w} (shares of the frame) moves it beside that shot's head. 9:16: the top right, above the
+        head the crop keeps on the left, the caption below."""
+        spec = scene.get("panel") or {}
+        # side: where the person faces, opposite the head (Eugene, 2026-12-08): 'right' (the default) or 'left'.
+        left = spec.get("side") == "left"
+        if self.portrait:
+            pw = round(self.w * LS_PANEL_WIDTH[1])
+            return {"w": pw, "h": pw // 2, "x": 24 if left else self.w - pw - 24, "y": 48, "margin": 48, "left": left}
+        pw = round(self.w * float(spec.get("w", LS_PANEL_WIDTH[0])))
+        x = round(self.w * float(spec["x"])) if "x" in spec else (70 if left else self.w - pw - 70)
+        y = round(self.h * float(spec["y"])) if "y" in spec else 110
+        return {"w": pw, "h": pw // 2, "x": max(8, min(x, self.w - pw - 8)), "y": y, "margin": 48, "left": left}
+
+    def panel_light(self, path: Path, g: dict) -> np.ndarray:
+        """One recorded glasses frame as the floating panel's light: on black (keyed out by the screen blend), scaled
+        smoothly (lanczos) to the panel, turned a little (the edge toward the person shorter), with a green glow."""
+        key = ("panel", str(path), g["w"], g["left"])
+        if key in self.cache:
+            return self.cache[key]
+        rgba = Image.open(path).convert("RGBA")
+        black = Image.new("RGBA", rgba.size, (0, 0, 0, 255))
+        black.alpha_composite(rgba)
+        flat = black.convert("RGB").resize((g["w"], g["h"]), Image.Resampling.LANCZOS)
+        m = g["margin"]
+        size = (g["w"] + 2 * m, g["h"] + 2 * m)
+        dest, src = self.panel_corners(g), [(0, 0), (g["w"], 0), (g["w"], g["h"]), (0, g["h"])]
+        warped = flat.transform(size, Image.Transform.PERSPECTIVE, perspective_coeffs(dest, src), Image.Resampling.BICUBIC)
+        sharp = np.asarray(warped, dtype=np.float32) / 255
+        near = np.asarray(warped.filter(ImageFilter.GaussianBlur(radius=2)), dtype=np.float32) / 255
+        wide = np.asarray(warped.filter(ImageFilter.GaussianBlur(radius=14)), dtype=np.float32) / 255
+        light = np.clip(sharp * 1.35 + near * 0.9 + wide * 0.6, 0, 1)
+        # Keep only the last few frames: a scene's panel shows each recorded frame for a stretch, in order.
+        for old in [k for k in self.cache if isinstance(k, tuple) and k[0] == "panel"][:-6]:
+            del self.cache[old]
+        self.cache[key] = light
+        return light
+
+    def panel_corners(self, g: dict, grow: float = 0.0) -> list[tuple[float, float]]:
+        """The tilted panel's corners in its canvas (TL, TR, BR, BL): the edge toward the person (left for a panel on
+        the right, right for one on the left) is LS_PANEL_TILT shorter. grow widens it (the backing's area)."""
+        m, w, h, d = g["margin"], g["w"], g["h"], grow
+        inset = LS_PANEL_TILT * h / 2
+        if g["left"]:
+            return [(m - d, m - d), (m + w + d, m + inset - d), (m + w + d, m + h - inset + d), (m - d, m + h + d)]
+        return [(m - d, m + inset - d), (m + w + d, m - d), (m + w + d, m + h + d), (m - d, m + h - inset + d)]
+
+    def panel_mask(self, g: dict) -> np.ndarray:
+        """The panel's tilted area with soft edges (0-1), for the backing."""
+        key = ("panel-mask", g["w"], g["left"])
+        if key not in self.cache:
+            m = g["margin"]
+            mask = Image.new("L", (g["w"] + 2 * m, g["h"] + 2 * m), 0)
+            ImageDraw.Draw(mask).polygon(self.panel_corners(g, 10.0), fill=255)
+            self.cache[key] = np.asarray(mask.filter(ImageFilter.GaussianBlur(radius=m * 0.45)), dtype=np.float32)[:, :, None] / 255
+        return self.cache[key]
+
+    def backing_for(self, frame: np.ndarray, g: dict, spec: dict) -> float:
+        """The backing's strength for a shot: the scene's panel.backing when set, else LS_BACKING where the panel's area
+        is bright or busy, 0 where it is dark and plain (measured on the shot's first frame)."""
+        if isinstance(spec.get("backing"), (int, float)):
+            return float(spec["backing"])
+        area = frame[g["y"]:g["y"] + g["h"], g["x"]:g["x"] + g["w"]]
+        lum = area @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+        smooth = np.asarray(Image.fromarray((lum * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(radius=4)), dtype=np.float32) / 255
+        bright, busy = float(lum.mean()), float((lum - smooth).std())
+        return LS_BACKING if bright > LS_BACKING_BRIGHT or busy > LS_BACKING_BUSY else 0.0
+
+    def draw_panel(self, frame: np.ndarray, path: Path, alpha: float, g: dict, backing: float) -> None:
+        """At its fixed place (screen-locked): the backing (the scene under it blurred a little and darkened, soft edges),
+        then the panel's light screen-blended (black is keyed out)."""
+        if alpha <= 0:
+            return
+        m = g["margin"]
+        x0, y0 = g["x"] - m, g["y"] - m
+        light = self.panel_light(path, g)
+        region = frame[max(0, y0):y0 + light.shape[0], max(0, x0):x0 + light.shape[1]]
+        oy, ox = max(0, y0) - y0, max(0, x0) - x0
+        light = light[oy:oy + region.shape[0], ox:ox + region.shape[1]] * alpha
+        if backing > 0:
+            mask = self.panel_mask(g)[oy:oy + region.shape[0], ox:ox + region.shape[1]] * alpha
+            under = Image.fromarray((np.clip(region, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(radius=6))
+            soft = np.asarray(under, dtype=np.float32) / 255
+            region[:] = region * (1 - mask) + soft * mask
+            region *= 1.0 - backing * mask
+        region[:] = 1.0 - (1.0 - region) * (1.0 - light)
+
     # -- shots ---------------------------------------------------------------------------------------------------------
-    def wide(self, index: int, scene: dict, source: Path | None, first: bool) -> dict:
+    def wide(self, index: int, scene: dict, source: Path | None, first: bool, timeline: "Timeline | None" = None) -> dict:
+        """A wide shot: Eugene's clip or still (else a placeholder card), with the floating panel playing this situation's
+        recording from its panel step (make-video.mjs `panel`). A clip whose camera moves more than LS_MOTION_LIMIT gets
+        no panel (the cut to the POV shot carries the display); the report names it."""
         stem = f"{index:02d}-{scene['slug']}-wide" + ("" if source else "-placeholder")
         caption = scene["caption"]
+        still = source is not None and source.suffix.lower() in IMAGE_SUFFIXES
+        report = {"source": source.name if source else None, "panel": timeline is not None}
+        spec = scene.get("panel") or {}
+        g = self.panel_box(scene)
+        crop_x = float(spec.get("cropX", LS_PORTRAIT_CROP_X))
+        backing = {"value": None}  # decided on the shot's first frame (backing_for)
+        # The panel's clock: recording time through Retime (the POV shot's pacing), from the step named in `panel`.
+        panel_at = None
+        if timeline is not None:
+            retime = Retime(timeline, 0.0, timeline.end, 1.0, LS_MIN_CAP)
+            steps = [e for e in timeline.events if "badge" in e]
+            k = min(max(0, int(spec.get("step", 0))), len(steps) - 1) if steps else 0
+            start = max(0.0, (retime.fwd(steps[k]["t"]) if steps else 0.0) - float(spec.get("lead", 0.0)))
+            report["panelFrom"] = round(start, 2)
+            panel_at = lambda t: at(timeline.frames, retime.inv(min(retime.length, start + max(0.0, t - LS_PANEL_AT))))
+
+        def finish(frame: np.ndarray, t: float) -> np.ndarray:
+            if panel_at is not None and report["panel"]:
+                if backing["value"] is None:
+                    backing["value"] = self.backing_for(frame, g, spec)
+                    report["backing"] = backing["value"]
+                self.draw_panel(frame, panel_at(t), min(1.0, max(0.0, (t - LS_PANEL_AT) / LS_PANEL_FADE)), g, backing["value"])
+            self.captions(frame, caption, first, low=True)
+            return frame
+
         if source is None:
-            # The placeholder: a black card with the situation's name and the file that will replace it.
+            # The placeholder: a black card with the situation's name where the person will be (left third) and the file
+            # that will replace it; the panel floats in its place, so the look can be judged before the clips arrive.
             card = Image.new("RGBA", (self.w, self.h), (0, 0, 0, 255))
             draw = ImageDraw.Draw(card)
             name = scene["name"]
-            cy = self.h * (0.36 if not self.portrait else 0.42)
-            draw.text(((self.w - self.name_face.getlength(name)) / 2, cy - 70), name, font=self.name_face, fill=(240, 244, 240, 255))
-            hint = f"placeholder: the AI wide shot wide-{scene['n']}-{scene['slug']}.mp4 goes here"
-            draw.text(((self.w - self.small_face.getlength(hint)) / 2, cy + 70), hint, font=self.small_face, fill=(120, 128, 124, 255))
+            hint = f"placeholder: wide-{scene['n']}-{scene['slug']}.mp4"
+            cx, cy = (self.w * 0.5, self.h * 0.60) if self.portrait else (self.w * 0.27, self.h * 0.52)
+            draw.text((cx - self.name_face.getlength(name) / 2, cy - 70), name, font=self.name_face, fill=(240, 244, 240, 255))
+            draw.text((cx - self.small_face.getlength(hint) / 2, cy + 60), hint, font=self.small_face, fill=(120, 128, 124, 255))
             base = np.asarray(card.convert("RGB"), dtype=np.float32) / 255
-            frames = frames_for(LS_PLACEHOLDER_WIDE)
+            self.report[scene["id"]] = report
+            return self.write(stem, frames_for(LS_PLACEHOLDER_WIDE), lambda i: finish(base.copy(), i / FPS))
 
-            def render(i: int) -> np.ndarray:
-                frame = base.copy()
-                self.captions(frame, caption, first)
-                return frame
-            return self.write(stem, frames, render)
-        # Eugene's clip: from LS_WIDE_LEAD, 5 s (4-6 s within what the clip has), cover-cropped to the cut's shape (the
-        # 9:16 cut keeps the middle third, where the prompts put the person). Read frame by frame from ffmpeg.
+        if still:
+            # A still (Ken Burns): cover-cropped (9:16: around the scene's cropX), upscaled with lanczos, pushed in slowly
+            # over LS_STILL_SECONDS; nothing moves, so the screen-locked panel always fits.
+            image = Image.open(source).convert("RGB")
+            frames = frames_for(LS_STILL_SECONDS)
+            aspect = self.w / self.h
+            bw, bh = (image.width, image.width / aspect) if image.width / image.height < aspect else (image.height * aspect, image.height)
+            cx = image.width * (crop_x if self.portrait else 0.5)
+            report["motion"] = 0.0
+            self.report[scene["id"]] = report
+
+            def render_still(i: int) -> np.ndarray:
+                z = 1.0 + LS_STILL_ZOOM * i / frames
+                w, h = bw / z, bh / z
+                x0 = min(max(cx - w / 2, 0), image.width - w)
+                y0 = min(max(image.height / 2 - h / 2, 0), image.height - h)
+                shot = image.resize((self.w, self.h), Image.Resampling.LANCZOS, box=(x0, y0, x0 + w, y0 + h))
+                return finish(np.asarray(shot, dtype=np.float32) / 255, i / FPS)
+            return self.write(stem, frames, render_still)
+
+        # Eugene's clip: from LS_WIDE_LEAD, 5 s (all the clip has when it is shorter, never past 6 s), cover-cropped to the
+        # cut's shape; the 9:16 cut keeps the head and the space right of it (the scene's cropX). Read frame by frame from
+        # ffmpeg.
         available = clip_seconds(self.ffmpeg, source)
         lead = LS_WIDE_LEAD if available - LS_WIDE_LEAD >= LS_WIDE[0] else 0.0
-        # The usual length, or all the clip has when it is shorter (never past the longest).
         length = min(LS_WIDE[1], LS_WIDE[2], available - lead)
         frames = frames_for(length)
-        reader = subprocess.Popen([self.ffmpeg, "-v", "error", "-ss", f"{lead:.3f}", "-i", str(source), "-an",
-                                   "-vf", f"scale={self.w}:{self.h}:force_original_aspect_ratio=increase:flags=lanczos,crop={self.w}:{self.h},fps={FPS}",
+        if timeline is not None:
+            motion = camera_motion(self.ffmpeg, source, lead, length)
+            report["motion"] = round(motion, 4)
+            if motion > LS_MOTION_LIMIT:
+                report["panel"] = False
+                log(f"{self.name}: {source.name}: the camera moves {motion * 100:.1f}% of the frame (limit "
+                    f"{LS_MOTION_LIMIT * 100:.0f}%): no floating panel on this wide shot, the cut to the POV shot shows the display")
+        self.report[scene["id"]] = report
+        if self.portrait:
+            # Fill the height, then a 1080-wide window around the scene's cropX (commas in the expression are escaped).
+            vf = (f"scale=-2:{self.h}:flags=lanczos,crop={self.w}:{self.h}:"
+                  f"min(max(iw*{crop_x}-{self.w // 2}\\,0)\\,iw-{self.w}):0,fps={FPS}")
+        else:
+            vf = f"scale={self.w}:{self.h}:force_original_aspect_ratio=increase:flags=lanczos,crop={self.w}:{self.h},fps={FPS}"
+        reader = subprocess.Popen([self.ffmpeg, "-v", "error", "-ss", f"{lead:.3f}", "-i", str(source), "-an", "-vf", vf,
                                    "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE)
         size = self.w * self.h * 3
         last = {"frame": np.zeros((self.h, self.w, 3), dtype=np.float32)}
@@ -938,9 +1158,7 @@ class LifestyleCut:
             data = reader.stdout.read(size)
             if len(data) == size:  # past the clip's end (rounding to whole blocks): the last frame holds
                 last["frame"] = np.frombuffer(data, dtype=np.uint8).reshape(self.h, self.w, 3).astype(np.float32) / 255
-            frame = last["frame"].copy()
-            self.captions(frame, caption, first)
-            return frame
+            return finish(last["frame"].copy(), i / FPS)
         try:
             return self.write(stem, frames, render)
         finally:
@@ -948,8 +1166,11 @@ class LifestyleCut:
             reader.kill()
             reader.wait()
 
-    def background(self, source: Path | None, seconds: float, index: int) -> tuple[LoopClip | None, bool]:
-        """The scene behind the lens: Eugene's POV clip, else the placeholder clip from its own place, else none (black)."""
+    def background(self, source: Path | None, seconds: float, index: int) -> tuple[LoopClip | StillClip | None, bool]:
+        """The scene behind the lens: Eugene's POV clip (or still), else the placeholder clip from its own place, else none
+        (black)."""
+        if source is not None and source.suffix.lower() in IMAGE_SUFFIXES:
+            return StillClip(source, self.w, self.h, 1.2 * self.w / LS_POV_SMALL, LS_POV_GAIN), True
         if source is not None:
             return LoopClip(self.ffmpeg, source, self.w, self.h, LS_POV_SMALL, 1.2, LS_POV_GAIN), True
         placeholder = self.plan.get("placeholder")
@@ -997,7 +1218,9 @@ class LifestyleCut:
         frames = frames_for(LS_END)
         seconds = frames / FPS
         bg = None
-        if source is not None:
+        if source is not None and source.suffix.lower() in IMAGE_SUFFIXES:
+            bg = StillClip(source, self.w, self.h, 9 * self.w / 480, 0.42)
+        elif source is not None:
             available = clip_seconds(self.ffmpeg, source)
             bg = LoopClip(self.ffmpeg, source, self.w, self.h, 480, 9, 0.42, max(0.0, available - seconds - 0.2) if available > seconds else 0.0,
                           seconds if available > seconds + 1.5 else None)
@@ -1023,9 +1246,15 @@ class LifestyleCut:
 
 
 def lifestyle_sources(folder: Path, kind: str, n: int, slug: str) -> Path | None:
-    """Eugene's clip for a shot: <kind>-<n>-*.mp4 (or .mov) in the lifestyle folder, the first by name."""
-    found = sorted(p for p in folder.glob(f"{kind}-{n}-*") if p.suffix.lower() in (".mp4", ".mov"))
-    return found[0] if found else None
+    """Eugene's file for a shot, in the lifestyle folder itself (never its reference/ folder, which holds other people's
+    product photos): <kind>-<n>-*, a clip (.mp4, .mov) before a picture (.png, .jpg, .jpeg, .webp), the first by name; for
+    a wide shot without one, his AI still still-<n>-* (2026-12-08: the stills came first, the Higgsfield clips later)."""
+    for pattern in (f"{kind}-{n}-*",) + ((f"still-{n}-*",) if kind == "wide" else ()):
+        found = sorted((p.suffix.lower() not in VIDEO_SUFFIXES, p.name, p) for p in folder.glob(pattern)
+                       if p.is_file() and p.suffix.lower() in VIDEO_SUFFIXES + IMAGE_SUFFIXES)
+        if found:
+            return found[0][2]
+    return None
 
 
 def lifestyle_join(plan: dict) -> None:
@@ -1107,6 +1336,7 @@ def lifestyle(plan: dict) -> None:
     folder, out = Path(plan["dir"]), Path(plan["out"])
     only = set(plan["only"])
     scenes = plan["scenes"]
+    reports: dict = {}
     if only:
         for portrait in (False, True):
             cut = LifestyleCut(plan, portrait)
@@ -1119,13 +1349,34 @@ def lifestyle(plan: dict) -> None:
                     if timeline is None:
                         log(f"{scene['id']}: not recorded yet (node scripts/make-video.mjs --lifestyle --capture --scene {scene['id']}), skipped")
                     else:
-                        cut.wide(index, scene, wide_src, k == 0)
+                        cut.wide(index, scene, wide_src, k == 0, timeline)
                         cut.pov(index + 1, scene, timeline, pov_src, False)
                 index += 2
             cut.end(index, lifestyle_sources(folder, "wide", scenes[-1]["n"], scenes[-1]["slug"]))
-        log("clips: " + ", ".join(f"{s['id']} wide {'AI clip' if lifestyle_sources(folder, 'wide', s['n'], s['slug']) else 'placeholder'}"
-                                  f" / pov {'AI clip' if lifestyle_sources(folder, 'pov', s['n'], s['slug']) else 'placeholder'}" for s in scenes))
+            reports[cut.name] = cut.report
+        log("clips: " + ", ".join(f"{s['id']} wide {source_kind(lifestyle_sources(folder, 'wide', s['n'], s['slug']))}"
+                                  f" / pov {source_kind(lifestyle_sources(folder, 'pov', s['n'], s['slug']))}" for s in scenes))
+        # What each wide shot used and whether it got the floating panel (a camera that moves too much: none), for the
+        # coordinator's report. Merged into the last report, so building one scene keeps the others' lines.
+        report_file = out / "report.json"
+        try:
+            merged = json.loads(report_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            merged = {}
+        for name, lines in reports.items():
+            merged.setdefault(name, {}).update(lines)
+        report_file.write_text(json.dumps(merged, indent=1), encoding="utf-8")
+        for name, lines in merged.items():
+            for sid, line in sorted(lines.items()):
+                log(f"{name} {sid} wide: {line.get('source') or 'placeholder'}, panel {'yes' if line.get('panel') else 'NO'}"
+                    f"{', camera motion %.1f%%' % (line['motion'] * 100) if line.get('motion') is not None else ''}")
     lifestyle_join(plan)
+
+
+def source_kind(path: Path | None) -> str:
+    if path is None:
+        return "placeholder"
+    return f"AI still {path.name}" if path.suffix.lower() in IMAGE_SUFFIXES else f"AI clip {path.name}"
 
 
 def main() -> None:
