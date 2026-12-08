@@ -72,10 +72,14 @@ iPhone untested. If something breaks, tell me.
 3. `46-reader-article-public-domain-p1.png`, `47-reader-article-public-domain-p2.png`: a full article, pages 1 and 2 of 3.
    Caption: "Public-domain example: The Sun (New York), 21 September 1897."
 4. `38-reader-clipped.png` and `phone-reader.png`: the tabs on the glasses and on the phone.
+5. Sharing, real captures of the public-domain demo page (`store/screenshots/`): `51-share-android-sheet.png` (Android share sheet
+   with HUD Desk), `52-share-android-added.png` (the share page: Added to HUD Desk) and `53-share-chrome-button.png` (the Chrome
+   extension button with its OK badge and the Sent note). Best three if Reddit's limit is tight: 51, 53, 52.
 
 ## Even Realities Discord (about 80 words)
 
-Attach `39-reader-feed.png`, `46-reader-article-public-domain-p1.png` and `38-reader-clipped.png`.
+Attach `39-reader-feed.png`, `46-reader-article-public-domain-p1.png`, `51-share-android-sheet.png` and `53-share-chrome-button.png`
+(`38-reader-clipped.png` if the channel allows more).
 
 > **HUD Desk 1.0.232 has a new Reader** for the G2: the whole article, not a teaser. Tabs: Clipped (share from Android or
 > Chrome), Feed (your papers, with free stories first and your monthly allowance shown) and PC Library. Add your own papers

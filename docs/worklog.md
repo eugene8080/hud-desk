@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-08 UTC worker store-1232 sharing captures (Claude; branch eugene8080/store-1232; NOT merged, nothing pushed or published): Eugene's real
+captures of sharing the demo page (cleaned by the coordinator) are in `store/screenshots/` as 50-56 (`50-share-android-menu`, `51-share-android-sheet`,
+`52-share-android-added`, `53-share-chrome-button`, `54-share-chrome-menu`, `55-share-chrome-bookmark`, `56-share-android-bookmark`); the site's copies (all but 50)
+are in `site/img/share/` (the 576x288 glasses-copy test covers only `site/img/glasses/`). New: 'Send to HUD Desk' section in `store/gallery.html`; 'Send to HUD
+Desk: three ways in' in the site's Reader tab (Android share sheet 51/52, extension 53/54, bookmark 56/55 with the local-network line); Reddit post screenshot list
+and Discord attachments (51, 53, 52); `store/listing.md` checklist marked done; `docs/reader.md` notes the local-network prompt (from his captures; Chrome does not
+document it for a tailnet address). Checked the images by eye: no bookmarks bar, profile picture, other tabs or PC address. Captions checked against docs/reader.md
+(share target installs from Chrome's menu; the extension's button copies the page you see, badge OK, context menu). NOT done: the 'Send page' wording in the old
+checklist was replaced by the real menu text 'Send this page to HUD Desk'; no site push; 50 stays out of the website (weight; optional).
+
 2026-12-08 UTC worker store-1232 follow-up (Claude; branch eugene8080/store-1232; NOT merged, nothing pushed or published): Eugene: the listing
 lacks screenshots of sharing from Android and Chrome (extension and bookmark). Main (97e5093, 1.0.199 public) fast-forwarded into the branch; main had
 left out `site/` and the review-fix versions of `store/screenshots/12-reader-list.png` and `24-keys.png`, so those were restored from fa95d71 (the
