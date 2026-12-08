@@ -1173,11 +1173,11 @@ function readerMenu(screen: TextScreen) {
     ...(screen.reader?.coding && isAiHandle(screen.reader.coding.handle)
       ? [...aiEngineMenu(screen), ...aiCalendarMenu(screen), { id: 1121, label: tr('readerDelete'), run: (up?: Up) => deleteOpenAi(screen, up) }] : []),
   ];
-  if (!(screen.reader instanceof DocReader) || !screen.reader.structure) return actions;
-  // The firmware accepts at most ten items and 32 UTF-8 bytes per name. The app picker
-  // can page through anything that does not fit in the firmware menu.
+  // The firmware accepts at most ten items and 32 UTF-8 bytes per name (AI Chat included:
+  // 'Engine: Antigravity Gemini 4 Hydrogen · Low' is 44 bytes and the glasses reject the page).
+  // The app picker can page through anything that does not fit in the firmware menu.
   const clipped = actions.map(action => ({ ...action, label: clipBytes(action.label, 32) }));
-  if (clipped.length <= 10) return clipped;
+  if (!(screen.reader instanceof DocReader) || !screen.reader.structure || clipped.length <= 10) return clipped;
   const more = actions.slice(9);
   return [...clipped.slice(0, 9), { id: 1187, label: tr('readerMoreActions'), run: (up?: Up) => {
     const open = () => showTextPicker(screen, more.map(action => action.label), 0, i => {
@@ -3180,8 +3180,21 @@ async function pickAiEngine(selected: AiEngineChoice | null, cancel: Up,
       if (choosing) return;
       choosing = true;
       const picker = current;
+      // selected set: switching engine on an existing chat. selected null: a brand-new create.
+      const created = !selected;
       void saveChoice(choice)
-        .then(chat => { if (current === picker) return openAi(chat.id, back, chat); })
+        .then(async chat => {
+          if (current !== picker) return;
+          const result = await openAi(chat.id, back, chat);
+          // A new chat whose speak/reader page failed leaves no empty row: delete the just-created
+          // chat. Safer than creating only on first send (the bridge already made the chat). Do not
+          // delete when the user left mid-open (result 'left').
+          if (result !== 'failed' || !created) return;
+          if ((chat.history?.length ?? 0) > 0 || chat.pending || chat.working) return;
+          await api.ai.delete(chat.id).catch(e => diag((e as Error).message));
+          moduleCache.delete('ai');
+          phone?.refreshAiChats();
+        })
         // A chat that could not start (an engine briefly unavailable, a timeout) goes back to the engine list,
         // so another engine is one tap away; before, the notice returned to the page the picker came from.
         .catch(error => { if (current === picker) return aiNotice(error, () => { void showEngines(); }); })
@@ -3266,12 +3279,12 @@ function aiPanelModel(model: string) {
   return label;
 }
 
-async function openAi(id: string, back: () => void, known?: AiDetail) {
+async function openAi(id: string, back: () => void, known?: AiDetail): Promise<'opened' | 'failed' | 'left'> {
   const owner = current;
   const goBack = () => { selectThread(null); back(); };
   try {
     const chat = known ?? await api.ai.detail(id);
-    if (current !== owner) return;
+    if (current !== owner) return 'left';
     const t: Thread = { handle: 'ai:' + id, agent: 'ai', title: aiTitle(chat), model: aiPanelModel(aiStatusModel(chat)), state: 'idle' };
     let initial: AiDetail | undefined = chat;
     const sent = { upTo: -1 };
@@ -3296,8 +3309,13 @@ async function openAi(id: string, back: () => void, known?: AiDetail) {
     if (screen && current === screen) {
       selectThread(t);
       showAiReplyFailure(chat);
+      return 'opened';
     }
-  } catch (error) { if (current === owner) await aiNotice(error, goBack); }
+    return 'left';
+  } catch (error) {
+    if (current === owner) await aiNotice(error, goBack);
+    return 'failed';
+  }
 }
 
 async function openAiItem(chat: AiSummary, back: () => void) {

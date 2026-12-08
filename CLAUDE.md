@@ -88,6 +88,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-08 UTC from the newest worklog entries:
+- 2026-12-08 UTC worker ai-page-reject (Cursor; NOT merged, no beta): Antigravity new-chat page rejected — AI Engine menu
+  label over 32 UTF-8 bytes; reader menus always clip; empty new chat deleted on failed start. App only. NOT done: his G2
+  check; coordinator merge / beta.
 - 2026-12-08 UTC beta 1.0.230 (bridge 1.0.230): workers ai-flap (Claude: Antigravity catalog stale-while-revalidate,
   AI Chat failures show the reason, paper Location row both ways, Settings 'AI Chat' note row removed), fold-anchor
   (Cursor: phone folds keep the tapped row), reader-busy (Claude: Coding dots on Reader rows in progress),

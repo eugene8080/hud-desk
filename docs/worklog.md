@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-08 UTC worker ai-page-reject (Cursor; branch eugene8080/ai-page-reject; app only, no version bump, beta, restart or push):
+Eugene on beta 1.0.230 G2: new Antigravity chat with effort shows 'AI chat failed …: glasses rejected the screen update';
+bridge creates the chat (POST /api/ai/chats 200), Claude works, list rows with '[Antigravity · Gemini 4 H…]' are fine.
+Cause: readerMenu clipped long-press names to 32 UTF-8 bytes only for DocReader pages with structure; AI Chat returned
+unclipped labels, and 'Engine: Antigravity Gemini 4 Hydrogen · Low' is 44 bytes so the firmware rejects the chat page.
+Fix: always clip every reader menu name to 32 bytes (same as document menus). Also: when a brand-new create's speak/
+reader page fails to open, delete that empty chat (POST …/delete) so no row remains; picked delete-on-fail over create-
+on-first-send (simpler, bridge already created the chat). Engine switch on an existing chat does not delete. Tests
+(tests/ui.test.mjs): Antigravity new-chat with effort reaches the speak page and every menu itemName is ≤32 bytes
+(fails before the clip); a rejected start deletes the empty chat and Claude still opens afterwards. Checks: tsc clean;
+npm test 1404 tests, 1401 pass, 0 fail, 3 skipped; app build RC 0. NOT done: his G2 check; coordinator merge / beta;
+existing empty Antigravity rows from today's attempts (swipe away; no special clean-up).
+
 2026-12-08 UTC beta 1.0.230: workers ai-flap (Claude, 720874f), fold-anchor (Cursor), reader-busy (Claude, 0492a3a), location-back (tests)
 merged. ai-flap causes: Antigravity's 60 s catalog expired and the next check returned [] on timeout (availability
 flapped; Eugene's phone showed 'Needs setup' at 13:42 his time while other checks showed it available); a bare 'AI chat
