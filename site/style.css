@@ -467,3 +467,25 @@ table.where tbody th { color: var(--text); font-weight: 600; }
 @media (max-width: 640px) and (max-resolution: 1.49dppx) {
   .lens img, .view img { image-rendering: auto; }
 }
+
+/* Module tabs (site.js setupTabs builds .tablist; without JavaScript there are no tabs and every panel shows). */
+[hidden] { display: none !important; }
+.module-tabs .tablist-host:empty { display: none; }
+.tablist { display: flex; flex-wrap: wrap; gap: 6px; margin: 28px 0 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.tab {
+  font: inherit; color: var(--muted, #aeb8b1); background: transparent; cursor: pointer;
+  border: 1px solid var(--line); border-radius: 6px; padding: 8px 14px;
+}
+.tab:hover { border-color: var(--green); color: inherit; }
+.tab[aria-selected="true"] { color: #000; background: var(--green); border-color: var(--green); }
+.tab:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+.feature .fine { grid-column: 1 / -1; margin: 8px 0 0; font-size: 0.85em; opacity: 0.8; }
+
+/* Demo article page (site/demo/): a readable, newspaper-like column in the site's colours. */
+.demo-article { max-width: 40rem; margin: 0 auto; padding: 32px 20px 56px; }
+.demo-article article { font-family: Georgia, "Times New Roman", serif; font-size: 1.15rem; line-height: 1.7; color: #e8f2e8; }
+.demo-article h1 { font-size: 2.1rem; line-height: 1.2; margin: 0 0 8px; color: var(--green); }
+.demo-article .byline { font-style: italic; color: var(--muted); margin: 0 0 28px; }
+.demo-article blockquote { margin: 1.4em 0; padding: 4px 0 4px 18px; border-left: 3px solid var(--line); color: #cfe6cf; }
+.demo-article blockquote p { margin: 0.4em 0; }
+.demo-article .demo-note { margin-top: 40px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 0.9rem; color: var(--muted); }
