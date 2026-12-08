@@ -26,8 +26,7 @@ comments the same day. Link the website with the source tag, no link shorteners 
 ## Reddit: body (Reddit markdown, about 250 words)
 
 I wanted to read the news on my G2 without squinting at previews. With the built-in reader I mostly got the teaser, so I
-built a Reader into HUD Desk, my open-source plugin for the G2. This is my experience with it, not a claim about anyone
-else's product.
+built a Reader into HUD Desk, my open-source plugin for the G2.
 
 **What it does**
 
@@ -53,9 +52,9 @@ every one. For a site you subscribe to, add it to "Fetch through the PC's Chrome
 
 **What you need**
 
-- A Windows PC (or a Mac) that stays on, with Tailscale on the PC and your phone.
+- A Windows PC that stays on (macOS untested), with Tailscale on the PC and your phone.
 - The bridge: one setup command in PowerShell as Administrator; it asks before it installs Git, Node.js or Tailscale.
-- Even Hub app on your phone. I have not timed a first install for someone else; allow an evening, most of it the
+- The Even Realities app on your phone; HUD Desk installs from Even Hub. I have not timed a first install for someone else; allow an evening, most of it the
   Tailscale and Windows prompts.
 
 Free, MIT licence, runs on your own machine; cloud AI only if you pick it.

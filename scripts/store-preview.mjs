@@ -293,7 +293,7 @@ const readerItems = [
   { id: 'map', title: 'East loop map', kind: 'pdf', source: 'chat', addedAt: now - 2 * 3600000 + 60000, status: 'converting', engine: null, convertingWith: 'marker', opened: false, position: 0, length: 0 },
   { id: 'logbook', title: 'Station logbook, spring', kind: 'pdf', source: 'folder', addedAt: now - 26 * 3600000, status: 'ready', engine: 'claude', opened: true, position: 0, length: readerTexts.logbook.length, versions: 2 },
   { id: 'packing', title: 'Packing list for the spring survey', kind: 'text', source: 'text', addedAt: now - 28 * 3600000, status: 'ready', engine: 'plain', opened: true, position: 0, length: readerTexts.packing.length },
-  { id: 'bridges', title: 'Footbridges of the valley', kind: 'article', source: 'link', addedAt: now - 3 * 86400000, status: 'ready', engine: 'archive', opened: true, position: 0, length: readerTexts.bridges.length },
+  { id: 'bridges', title: 'Footbridges of the valley', kind: 'article', source: 'link', addedAt: now - 3 * 86400000, status: 'ready', engine: 'readability', opened: true, position: 0, length: readerTexts.bridges.length },
   { id: 'agenda', title: 'Workshop agenda', kind: 'markdown', source: 'folder', addedAt: now - 4 * 86400000, status: 'ready', engine: 'plain', opened: false, position: 0, length: readerTexts.agenda.length },
 ];
 
@@ -308,6 +308,9 @@ const newsTexts = {
     '', '> "People plan their whole evening around the last ferry," said one councillor. "That should stop."',
     '', 'Fares stay the same. The council will review ridership in the autumn.'].join('\n'),
   'harbour-2': '# Tide tables move to a shared calendar\n\nThe harbour office now publishes tide times as a calendar anyone can add to a phone.',
+  'harbour-3': '# Lighthouse keepers’ cottage opens to visitors\n\nThe cottage below the Alder Point light opens on weekends from April, with a small exhibit on the keepers’ logbooks.',
+  'harbour-4': '# Fish market adds a Sunday stall\n\nTraders at the quay will open a Sunday stall from next month, selling the morning’s catch until noon.',
+  'harbour-5': '# Rowing club wins the estuary cup\n\nThe Port Alder crew took the cup by two lengths on a calm morning, their third win in five years.',
   'courier-1': ['# Orchard growers brace for an early frost', '', 'Valley Courier | farm desk', '',
     'MILLBANK - Growers across the valley are covering young trees after a forecast of three nights below freezing, two weeks ahead of the usual date.',
     '', 'Extension officers advise watering the soil before dusk and keeping covers loose.'].join('\n'),
@@ -316,12 +319,15 @@ const newsTexts = {
 const newsDocs = [
   { id: 'harbour-1', title: 'Harbour council backs the new ferry timetable', kind: 'article', source: 'link', addedAt: now - 20 * 60000, status: 'ready', engine: 'readability', opened: false, position: 0, length: newsTexts['harbour-1'].length, news: 'harbour' },
   { id: 'harbour-2', title: 'Tide tables move to a shared calendar', kind: 'article', source: 'link', addedAt: now - 50 * 60000, status: 'ready', engine: 'readability', opened: true, position: 0, length: newsTexts['harbour-2'].length, news: 'harbour' },
+  { id: 'harbour-3', title: 'Lighthouse keepers’ cottage opens to visitors', kind: 'article', source: 'link', addedAt: now - 3 * 3600000, status: 'ready', engine: 'readability', opened: false, position: 0, length: newsTexts['harbour-3'].length, news: 'harbour' },
+  { id: 'harbour-4', title: 'Fish market adds a Sunday stall', kind: 'article', source: 'link', addedAt: now - 5 * 3600000, status: 'ready', engine: 'readability', opened: true, position: 0, length: newsTexts['harbour-4'].length, news: 'harbour' },
+  { id: 'harbour-5', title: 'Rowing club wins the estuary cup', kind: 'article', source: 'link', addedAt: now - 8 * 3600000, status: 'ready', engine: 'readability', opened: true, position: 0, length: newsTexts['harbour-5'].length, news: 'harbour' },
   { id: 'courier-1', title: 'Orchard growers brace for an early frost', kind: 'article', source: 'link', addedAt: now - 70 * 60000, status: 'ready', engine: 'readability', opened: false, position: 0, length: newsTexts['courier-1'].length, news: 'courier' },
   { id: 'meridian-1', title: 'A school garden turns four hundred meals into compost', kind: 'article', source: 'link', addedAt: now - 90 * 60000, status: 'ready', engine: 'readability', opened: false, position: 0, length: newsTexts['meridian-1'].length, news: 'meridian' },
 ];
 const newsMeterSeen = now - 14 * 60000;
 const newsFeeds = [
-  { id: 'harbour', name: 'The Harbour Ledger', url: 'https://example.org/harbour/feed.xml', kind: 'rss', onlyReadable: true, refreshedAt: now - 8 * 60000, items: 5, ready: 3, unread: 2, subscriber: 0, failed: 0, fetching: 0, error: '', chrome: true, preloadMode: 'ahead', access: 'subscription' },
+  { id: 'harbour', name: 'The Harbour Ledger', url: 'https://example.org/harbour/feed.xml', kind: 'rss', onlyReadable: true, refreshedAt: now - 8 * 60000, items: 5, ready: 5, unread: 2, subscriber: 0, failed: 0, fetching: 0, error: '', chrome: true, preloadMode: 'ahead', access: 'subscription' },
   { id: 'courier', name: 'Valley Courier', url: 'https://example.org/courier/feed.xml', kind: 'rss', onlyReadable: true, refreshedAt: now - 9 * 60000, items: 5, ready: 2, unread: 2, subscriber: 0, failed: 0, fetching: 0, error: '', chrome: true, preloadMode: 'open', access: 'metered', allowance: 5, meter: { used: 3, total: 5, source: 'site', seenAt: newsMeterSeen } },
   { id: 'meridian', name: 'Open Meridian', url: 'https://example.org/meridian/', kind: 'page', onlyReadable: true, refreshedAt: now - 11 * 60000, items: 5, ready: 1, unread: 1, subscriber: 0, failed: 0, fetching: 0, error: '', chrome: true, preloadMode: 'ahead', access: 'free-stories' },
   { id: 'lantern', name: 'Daily Lantern', url: 'https://example.org/lantern/feed.xml', kind: 'rss', onlyReadable: true, refreshedAt: now - 12 * 60000, items: 5, ready: 0, unread: 0, subscriber: 0, failed: 0, fetching: 0, error: '', chrome: false, preloadMode: 'ahead', access: 'free' },
@@ -330,9 +336,9 @@ const newsLists = {
   harbour: [
     { key: 'h1', title: 'Harbour council backs the new ferry timetable', state: 'ready', id: 'harbour-1', opened: false, publishedAt: now - 20 * 60000 },
     { key: 'h2', title: 'Tide tables move to a shared calendar', state: 'ready', id: 'harbour-2', opened: true, publishedAt: now - 50 * 60000 },
-    { key: 'h3', title: 'Lighthouse keepers’ cottage opens to visitors', state: 'unopened', publishedAt: now - 3 * 3600000 },
-    { key: 'h4', title: 'Fish market adds a Sunday stall', state: 'unopened', publishedAt: now - 5 * 3600000 },
-    { key: 'h5', title: 'Rowing club wins the estuary cup', state: 'unopened', publishedAt: now - 8 * 3600000 },
+    { key: 'h3', title: 'Lighthouse keepers’ cottage opens to visitors', state: 'ready', id: 'harbour-3', opened: false, publishedAt: now - 3 * 3600000 },
+    { key: 'h4', title: 'Fish market adds a Sunday stall', state: 'ready', id: 'harbour-4', opened: true, publishedAt: now - 5 * 3600000 },
+    { key: 'h5', title: 'Rowing club wins the estuary cup', state: 'ready', id: 'harbour-5', opened: true, publishedAt: now - 8 * 3600000 },
   ],
   courier: [
     { key: 'c1', title: 'Orchard growers brace for an early frost', state: 'ready', id: 'courier-1', opened: false, publishedAt: now - 70 * 60000 },
