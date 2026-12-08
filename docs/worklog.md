@@ -16,6 +16,27 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-08 UTC worker page-limits (Claude; branch eugene8080/page-limits; app + a small bridge route, NO version bump, beta, restart or push): a new
+Antigravity chat still ended at 'AI chat failed: ... glasses rejected the screen update' on beta 1.0.231 (menu names were 32 bytes by then).
+(1) app/src/page-limits.ts: checkPage / fitPage / describePage over the documented limits (containers 12 total, 8 text, 4 image, 4 list, one
+event-capture container, names 16 chars, text content 1000 bytes on a page and 2000 on an upgrade, list 20 items of 64 bytes, menu 10 items of 32
+bytes, geometry inside 576x288, image 20..288 x 20..144). main.ts rebuildPage and upgradeText run every page through it, cut a cuttable field and
+keep the finding in Diagnostics ('Page limits (...)'); a full ui.test.mjs sweep found no existing page over any limit. (2) A rejected page: Diagnostics
+and POST /api/diag/page (pairing token; the bridge logs '[app] page rejected kind=... text:body=10B list:...=8items/max40B menu=5items/max24B | <limits
+passed or the field over its limit>', sizes only; old bridges 404 and the app ignores it). (3) Tests: tests/ui.test.mjs runs the AI Chat new-chat flow for
+Antigravity (Gemini 4 Hydrogen, effort Default and Low), Claude, Codex, Cursor, OpenRouter and Ollama with long model names, in all nine languages, and
+checks every page (own validator + the SDK's) and every upgrade. RESULT: every page passes both validators, so the page Eugene's G2 rejects is NOT over any
+documented limit and I could not reproduce it offline; the cause is still unknown. What I changed on that basis: the AI Engine menu name is clipped to 24
+bytes (the 32-byte form 'Engine: Antigravity Gemini 4 ...' was the one long menu name on a chat page; the existing Antigravity test fails with a 32-byte cap
+and passes with 24), and show() now retries a rejected text page with its menu: first with short ASCII names (20 bytes), then with no menu, keeps the choice
+for that screen's redraws (`menuFallback`) and notes it in Diagnostics ('short names for this screen' / 'this screen has none'). Each rejected try is reported
+as above, so the next failure names the page's sizes in the bridge log (`[app] page rejected`). The old 'a failed start deletes the empty chat' test now
+rejects all three tries. (4) Settings > AI Chat: each engine is an inset card (--bg under --surface, 1px --ctl-line outline, 12 px between cards, an
+accent left edge while open); tests/phone-style.test.mjs checks the rule and the contrast (>= 3:1) in both themes; not seen on a phone. Checks: tsc clean; npm
+test 1416 tests, 1413 pass, 0 fail, 3 skipped; app build RC 0. NOT done: his G2 check; the cause of the rejection (if the menu was not it, the first
+'[app] page rejected' line after a failure says what to look at); the public site/store copy; merge, beta, bridge restart (BRIDGE_VERSION unchanged, so a
+bridge restart is needed only to get the new route; an old bridge just ignores the report).
+
 2026-12-08 UTC beta 1.0.231: worker ai-page-reject merged (Cursor, fec8c25): cause of 'glasses rejected the screen update' on a new
 Antigravity chat: the chat page's long-press Engine row 'Engine: Antigravity Gemini 4 Hydrogen · Low' (44 UTF-8 bytes)
 over the 32-byte menu limit; AI Chat's menu names were not clipped like the Reader's. Now clipped everywhere; a failed

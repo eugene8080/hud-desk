@@ -292,6 +292,14 @@ function codingRoutes(agents, orca, orcaSnapshotMs = 3_000) {
     // Not cached: a /clear restarts the numbering on the same terminal.
     // The app left the picture viewer (2026-11-28): stop the model's background readings
     // (prefetched AI Readout and AI Labels of the chart that was open).
+    // A page the glasses rejected (worker page-limits, 2026-12-08): the app's one-line description, sizes only.
+    // Behind the pairing token like every /api/ route; characters outside a plain set are replaced and the line is
+    // capped, so a stray text can never reach the log.
+    'POST /api/diag/page': (_q, b) => {
+      const line = String(b?.line ?? '').replace(/[^A-Za-z0-9 :=,;|()#/_.>\[\]·-]/g, '?').slice(0, 600);
+      console.log(`[app] ${line}`);
+      return { ok: true };
+    },
     'POST /api/image/idle': () => { imaging.idle(); return { ok: true }; },
     'GET /api/history/image': (q) => {
       const index = Number(q.get('index'));

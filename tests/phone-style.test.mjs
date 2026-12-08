@@ -502,3 +502,22 @@ test('list cards and collapsible titles fit at 360 and 412 px in all nine langua
   }
   console.log(rows.filter(r => r.startsWith('360')).join('\n'));
 });
+
+// Settings > AI Chat (worker page-limits, 2026-12-08; Eugene: 'the lines between the diff llms in the settings menu
+// are not obvious enough'): each engine is an inset card with a control-strength outline, spacing between blocks and an
+// accent edge while open. The card sits darker than the settings card in both themes, and its outline clears 3:1.
+test('Settings AI Chat: each engine is a separate card, visible in both themes', () => {
+  const rule = css.match(/#ai-settings \.ai-provider \{([^}]*)\}/)?.[1] ?? '';
+  assert.match(rule, /border: 1px solid var\(--ctl-line\)/);
+  assert.match(rule, /background: var\(--bg\)/);
+  assert.match(rule, /margin-top: 12px/);
+  assert.match(css, /#ai-settings \.ai-provider:has\(\.prov-h\[aria-expanded="true"\]\) \{[^}]*border-left: 4px solid var\(--accent\)/);
+  assert.doesNotMatch(css, /\.ai-provider \+ \.ai-provider \{ border-top: 1px solid var\(--line\)/, 'the old faint divider is gone');
+  const lum = hex => { const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  for (const [name, theme] of [['dark', dark], ['light', light]]) {
+    assert.ok(ratio(theme['--ctl-line'], theme['--surface']) >= 3, `${name}: outline against the settings card`);
+    assert.ok(ratio(theme['--bg'], theme['--surface']) > 1.03, `${name}: the engine card differs from the settings card`);
+    assert.ok(ratio(theme['--ctl-line'], theme['--bg']) >= 3, `${name}: outline against the engine card`);
+  }
+});

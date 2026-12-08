@@ -28,6 +28,7 @@ import type { AiEngineChoice, PictureEngine, ProcessingModel } from './api';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, parseLangPref, resolveLang, setLang, t as tr, type LangPref } from './i18n';
 import { guardErrorScreen } from './guard-error';
+import { checkPage, describePage, fitPage, type PageLike } from './page-limits';
 import { clipBytes, tailBytes, textSections, readerPages, ROW_BREAK, NO_ROWS, latestResponseStart, choiceNumber, readerContent, glassTextWidth, type ReaderPage } from './text';
 import { readerStatus, statusPixels, SPINNER, workingLabels } from './reader-status';
 import { statusRight } from './footer-hint';
@@ -115,7 +116,7 @@ type Screen = (
       // module's own rows on this page (from firstItem). statusRow: a results list's last row, the snippet of the row
       // under the cursor (paintedStatus: the native body text last written with it).
       find?: string; findQueued?: boolean; itemCount?: number; statusRow?: (selected: number) => string; paintedStatus?: string }
-  | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; aiModelLabel?: string; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; sharePage?: SharePage; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; onClick?: () => void; onBack?: () => void;
+  | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; aiModelLabel?: string; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; sharePage?: SharePage; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; menuFallback?: 'short' | 'none'; onClick?: () => void; onBack?: () => void;
       // Find marks (2026-12-02): the query's words while Find is on in this reader; pagesMarks: the words the pages were cut with.
       findMarks?: string[]; pagesMarks?: string; }) & { onDelete?: () => unknown; previewSwipeDelete?: (screen: SessionMenuScreen) => unknown };
 
@@ -136,16 +137,31 @@ function pageKind(s: Screen | null) {
   if (s?.kind === 'list') return s.module ? `${s.module} list` : 'list';
   return s?.voice ? 'voice' : s?.kind ?? 'unknown';
 }
-function logPageRejection(kind: string, payload: Parameters<typeof validateEvenHubPageContainer>[0]) {
+function logPageRejection(kind: string, payload: Parameters<typeof validateEvenHubPageContainer>[0], upgrade = false) {
   // The aggregate SDK validator checks menu, brightness and z-order.
   const result = validateEvenHubPageContainer(payload);
   const reason = result.valid ? 'the glasses rejected a page the validator accepts'
     : formatEvenHubPageContainerValidationError(result);
   diag(`Glasses ${kind}: ${reason}`, true);
+  // One line of sizes (never text): page kind, each container's name and bytes / items, and any limit it is over.
+  // Kept in Diagnostics and sent to the bridge log; an older bridge has no route, so a failed send is ignored.
+  const line = describePage(kind, payload as PageLike, checkPage(payload as PageLike, upgrade));
+  diag(line, true, 'page-rejected');
+  void api.diagPage(line).catch(() => {});
+}
+// Every page is checked against the documented limits before it is sent; a field over its limit is cut (as other
+// pages clip) and the finding is kept in Diagnostics. Structure and geometry findings cannot be cut: only recorded.
+function fitOutgoing<T extends PageLike>(kind: string, page: T, upgrade = false): T {
+  const { page: fitted, violations } = fitPage(page, upgrade);
+  if (violations.length) diag(`Page limits (${kind}): ${violations.map(v => `${v.field} ${v.rule} ${v.size}>${v.limit}${v.cuttable ? ' cut' : ''}`).join('; ')}`, true, 'page-limits');
+  return fitted;
 }
 function rebuildPage(page: object, kind = pageKind(current)): Promise<boolean> {
   const run = pageBuilds.then(async () => {
-    const payload = new RebuildPageContainer(page as never);
+    const first = new RebuildPageContainer(page as never);
+    const json = first.toJson() as PageLike;
+    const fitted = fitOutgoing(`rebuild (${kind})`, json);
+    const payload = fitted === json ? first : RebuildPageContainer.fromJson(fitted);
     const accepted = await bridge.rebuildPageContainer(payload);
     if (accepted === false) logPageRejection(`rebuild (${kind})`, payload.toJson());
     return accepted;
@@ -155,9 +171,12 @@ function rebuildPage(page: object, kind = pageKind(current)): Promise<boolean> {
 }
 async function upgradeText(payload: TextContainerUpgrade): Promise<boolean> {
   const kind = pageKind(current);
-  const accepted = await bridge.textContainerUpgrade(payload);
+  const json = payload.toJson() as { content?: string; containerName?: string };
+  const fitted = fitOutgoing(`text upgrade (${kind}, ${json.containerName})`, { textObject: [json] }, true).textObject?.[0] as typeof json;
+  const send = fitted === json ? payload : new TextContainerUpgrade({ ...payload, content: fitted.content });
+  const accepted = await bridge.textContainerUpgrade(send);
   // An upgrade carries one text container. Its only SDK page rule is brightness.
-  if (accepted === false) logPageRejection(`text upgrade (${kind}, ${payload.containerName})`, { textObject: [payload.toJson()] });
+  if (accepted === false) logPageRejection(`text upgrade (${kind}, ${payload.containerName})`, { textObject: [send.toJson()] }, true);
   return accepted;
 }
 let poll: ReturnType<typeof setInterval> | undefined;
@@ -943,8 +962,11 @@ async function show(s: Screen, reloadText = false, repaint = false) {
     ...(nativeReader ? { height: 288, paddingLength: 0, zOrderIndex: 1 } : {}),
     content: clipBytes(screenTitle(s), TEXT_BYTES), isEventCapture: nativeReader ? 1 : 0 });
   // Firmware retains Display off, Brightness and Close alongside these actions.
-  const menu = s.menuActions ? { menuObject: new MenuContainerProperty({
-    menuItems: s.menuActions!.map(action => new MenuItemProperty({ itemID: action.id, itemName: action.label })),
+  // menuFallback: set when the glasses refused this screen's menu (see below); later redraws of the screen keep it.
+  const shortName = (label: string) => clipBytes(label, 20).replace(/[^ -~]/g, '.');
+  const menu = s.menuActions && !(s.kind === 'text' && s.menuFallback === 'none') ? { menuObject: new MenuContainerProperty({
+    menuItems: s.menuActions!.map(action => new MenuItemProperty({ itemID: action.id,
+      itemName: s.kind === 'text' && s.menuFallback === 'short' ? shortName(action.label) : action.label })),
   }) } : {};
   const moduleInk = s.kind === 'list' && s.module ? { textColor: textBrightness() } : {};
   let page =
@@ -1037,6 +1059,21 @@ async function show(s: Screen, reloadText = false, repaint = false) {
       accepted = await rebuildPage(compatibilityMenu(s, menu));
       if (accepted && alignedRejections >= COMPACT_AFTER) { compactMenuOnly = true; diag(`${sessionHeading()}: aligned layout rejected ${alignedRejections} times; compact compatibility menu active.`); }
       else if (accepted) diag(`${sessionHeading()}: aligned layout rejected (${alignedRejections}/${COMPACT_AFTER}); compact menu for this screen only.`);
+    }
+    // A text page with a menu that the glasses still reject (a new Antigravity chat, 2026-12-08, with every documented
+    // limit met): try the menu with short ASCII names, then the page without a menu, and keep the choice for this
+    // screen's later redraws. Each rejected try is recorded (Diagnostics and the bridge log, sizes only), so the next
+    // report names what the glasses refuse.
+    const withMenu = page as { menuObject?: MenuContainerProperty };
+    if (!accepted && s.kind === 'text' && withMenu.menuObject?.menuItems?.length && !s.menuFallback) {
+      const short = new MenuContainerProperty({ menuItems: withMenu.menuObject.menuItems.map(item => new MenuItemProperty({
+        itemID: item.itemID, itemName: shortName(String(item.itemName ?? '')) })) });
+      accepted = await rebuildPage({ ...page, menuObject: short }, `${pageKind(s)}, short menu`);
+      if (accepted) { s.menuFallback = 'short'; diag(`${sessionHeading()}: the glasses refused the menu names; short names for this screen.`, true, 'menu-fallback'); }
+      else {
+        accepted = await rebuildPage({ ...page, menuObject: undefined }, `${pageKind(s)}, no menu`);
+        if (accepted) { s.menuFallback = 'none'; diag(`${sessionHeading()}: the glasses refused the menu; this screen has none.`, true, 'menu-fallback'); }
+      }
     }
     if (!accepted) throw new Error(`${sessionHeading()}: ${s.kind === 'list' && s.module ? 'both aligned and compact menus rejected' : tr('screenRejected')}.`);
     if (s.kind === 'list' && s.module) document.getElementById('menu-layout')!.textContent = s.fine ? tr('usingFont', fineMenuLabel(s.fine))
@@ -3251,12 +3288,15 @@ async function saveAiEngine(id: string, choice: AiEngineChoice) {
   return chat;
 }
 
+const AI_MENU_NAME_BYTES = 24;
 function aiEngineMenu(screen: TextScreen) {
   if (!aiChatEngineOffered) return [];
   const id = screen.reader!.coding!.handle.slice(3);
   const back = () => { void Promise.resolve(screen.onBack?.()); };
   return [{
-    id: 1132, label: tr('aiEngineMenu', screen.aiModelLabel ?? screen.model ?? ''),
+    // At most 24 UTF-8 bytes (worker page-limits, 2026-12-08): the 44-byte and 32-byte forms of this name were the only
+    // long menu names on a chat page, and the glasses still rejected a new Antigravity chat with the 32-byte one.
+    id: 1132, label: clipBytes(tr('aiEngineMenu', screen.aiModelLabel ?? screen.model ?? ''), AI_MENU_NAME_BYTES),
     run: async (up?: Up) => {
       const owner = current;
       const cancel = up ?? (() => show(screen));

@@ -88,6 +88,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-08 UTC from the newest worklog entries:
+- 2026-12-08 UTC worker page-limits (Claude; NOT merged, no beta): page preflight validator (app/src/page-limits.ts) in rebuildPage/upgradeText; a
+  rejected page is recorded in Diagnostics and sent to the bridge (POST /api/diag/page -> '[app] page rejected ...', sizes only); AI Engine menu name
+  at most 24 bytes; a rejected text page retries with short menu names, then no menu; Settings > AI Chat engines are separate cards. The Antigravity
+  page passes every documented limit in all nine languages, so the cause is NOT found. NOT done: his G2 check; coordinator merge / beta / restart.
 - 2026-12-08 UTC beta 1.0.231 (app only, bridge 1.0.230): worker ai-page-reject (Cursor): every Reader long-press
   menu name clipped to 32 UTF-8 bytes (AI Chat skipped that clip; 'Engine: Antigravity Gemini 4 Hydrogen · Low' was
   44 bytes and the glasses rejected the chat page); a failed new-chat open deletes the empty chat. His G2 check open.
