@@ -855,8 +855,6 @@ export const ja: Record<Key, string> = {
   blackScreen: '黒い画面',
   blackScreenHint: 'キーはそのまま使えます。1 秒長押しで戻ります。',
   keyReconnect: 'どこかをタップしてキーボードを再接続',
-  localCloudAiChat: 'AI チャット',
-  localCloudAiChatNote: 'AI チャットはチャットごとにローカル／クラウドを選べます。設定 → AI チャットを開いてください。',
   localCloudCantonese: '広東語ボイスメモ',
   localCloudCantoneseLocal: 'ローカルのみ（FunASR）',
   localCloudGpuLine: 'GPU: {0} · 使用 {1}/{2} MiB · {3}',

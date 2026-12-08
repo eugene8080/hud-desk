@@ -2940,6 +2940,19 @@ async function showOfflineNewsFeeds(state: OfflineNewsView) {
   await show(screen);
 }
 
+// The Location row of a paper opened from the filtered Feed tab (this list, drawn from the phone copy while the bridge answers).
+// It had none (2026-12-08: 'a one-way street'). 'Location: Phone' -> All leaves for the online list (showNewsList), whose own
+// row switches back to the phone copy list. Never with the bridge away: the filter has no meaning there.
+const offlineNewsLocationMenu = (state: OfflineNewsView) => !bridgeAway && offlineUsable() && state.feed
+  ? [{ id: PHONE_ONLY_MENU_ID, label: tr(readerPhoneOnly.news ? 'readerLocationPhone' : 'readerLocationAll'), run: () => {
+      readerPhoneOnly = { ...readerPhoneOnly, news: !readerPhoneOnly.news };
+      void prefs.set(PHONE_ONLY_KEY, serializePhoneOnly(readerPhoneOnly)).catch(e => diag((e as Error).message));
+      const feeds = offlineStore?.feeds().filter(entry => entry.headlines.length > 0) ?? [];
+      const view: NewsView = { back: state.back, multi: feeds.length > 1, feeds: [], feedPage: 0, feedCursor: 1, page: 0, cursor: 1,
+        feed: { id: state.feed!, name: feeds.find(entry => entry.id === state.feed)?.name ?? '' } };
+      newsBrowsing = view;
+      void showNewsList(view);
+    } }] : [];
 async function showOfflineNewsList(state: OfflineNewsView): Promise<void> {
   const store = offlineStore;
   const feed = store?.feeds().find(entry => entry.id === state.feed);
@@ -2960,7 +2973,7 @@ async function showOfflineNewsList(state: OfflineNewsView): Promise<void> {
   const stay = async () => {};
   const backToList = () => { void showOfflineNewsList(state); };
   const screen = withListMenu({ kind: 'list', title: ' ', pickHead: head, items, columns, headings: [0], selected: cursor, paintedSelection: cursor,
-    count: rangeLabel(first, shown.length, headlines.length),
+    count: rangeLabel(first, shown.length, headlines.length), menuActions: offlineNewsLocationMenu(state),
     onPreviousPage: state.page > 0 ? () => { state.page--; state.cursor = -1; return showOfflineNewsList(state); } : stay,
     onNextPage: first + size < headlines.length ? () => { state.page++; state.cursor = 1; return showOfflineNewsList(state); } : undefined,
     onBack: () => { if ((offlineStore?.feeds() ?? []).filter(f => f.headlines.length).length > 1) void showOfflineNewsFeeds(state); else leaveOfflineNews(state); },
@@ -3014,7 +3027,11 @@ function aiSource(screen: TextScreen): AiSource | null {
 }
 
 function aiNotice(error: unknown, back: () => void) {
-  return show({ kind: 'text', title: moduleLabel('ai'), text: aiError((error as Error).message), onBack: back, onClick: back });
+  // Every AI Chat failure shows its reason (aiError keeps an unknown message after 'AI chat failed') and
+  // reaches the Diagnostics log, so a bare title cannot hide the cause.
+  const reason = (error as Error)?.message || String(error);
+  diag(`AI Chat: ${reason}`);
+  return show({ kind: 'text', title: moduleLabel('ai'), text: aiError(reason), onBack: back, onClick: back });
 }
 
 // AI Chat read marks (2026-12-02; ai-chat.ts aiMarker, bridge/ai-chat.mjs): while a row's reply is being made the
@@ -3165,7 +3182,9 @@ async function pickAiEngine(selected: AiEngineChoice | null, cancel: Up,
       const picker = current;
       void saveChoice(choice)
         .then(chat => { if (current === picker) return openAi(chat.id, back, chat); })
-        .catch(error => { if (current === picker) return aiNotice(error, cancel); })
+        // A chat that could not start (an engine briefly unavailable, a timeout) goes back to the engine list,
+        // so another engine is one tap away; before, the notice returned to the page the picker came from.
+        .catch(error => { if (current === picker) return aiNotice(error, () => { void showEngines(); }); })
         .finally(() => { choosing = false; });
     };
     const labels = [...(needsCancel ? [tr('cancel')] : []),

@@ -88,3 +88,13 @@ test('aiColumns live Antigravity effort shapes with a normal Object', () => {
   assert.equal(ai.aiStatusModel({ engine: 'antigravity', model: 'gemini-4-hydrogen-high', modelLabel: 'Gemini 4 Hydrogen', effort: null }),
     'Antigravity Gemini 4 Hydrogen');
 });
+
+test('aiError: a known code has its sentence; any other message keeps its reason after the title', () => {
+  const { aiError } = loadAi(Object);
+  assert.equal(aiError('engine unavailable'), i18nExports.t('aiEngineUnavailable'));
+  assert.equal(aiError('Failed to fetch'), `${i18nExports.t('aiUnavailable')}: Failed to fetch`);
+  assert.equal(aiError('HTTP 500\n\u0007 oops'), `${i18nExports.t('aiUnavailable')}: HTTP 500 oops`);
+  assert.equal(aiError('x'.repeat(200)), `${i18nExports.t('aiUnavailable')}: ${'x'.repeat(80)}`);
+  assert.equal(aiError(''), i18nExports.t('aiUnavailable'), 'no reason known: only then the bare title');
+  assert.equal(aiError(undefined), i18nExports.t('aiUnavailable'));
+});

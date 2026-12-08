@@ -913,8 +913,6 @@ export const en = {
   localCloudImageOpenRouter: 'Cloud · OpenRouter',
   localCloudImageClaude: 'Cloud · Claude',
   localCloudImageCodex: 'Cloud · Codex',
-  localCloudAiChat: 'AI Chat',
-  localCloudAiChatNote: 'AI Chat already picks a local or cloud engine per chat. Open Settings → AI Chat.',
   // Library folders (2026-12-05; app/src/reader-browse.ts, app/src/phone-library.ts): the glasses' Browse and the phone.
   readerBrowse: 'Browse PC folders',
   readerBrowseHead: 'Library',

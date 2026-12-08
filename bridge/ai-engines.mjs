@@ -730,21 +730,37 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
     });
   }
 
+  // Stale-while-revalidate (2026-12-08): the catalog is kept 60 s, and on expiry the last good list keeps
+  // answering while one refresh runs. Only a real sign-in failure ('authentication failed') or never having
+  // had a catalog reports unavailable; a refresh that times out or fails keeps the last good list and is
+  // logged. Before: each expiry raced a fresh CLI call against a 7 s budget and answered [] on a timeout,
+  // so 'available' flipped to false about once a minute on his phone (Needs setup).
+  function refreshAntigravityCatalog() {
+    const entry = { expires: Infinity, good: agyCatalog?.good };
+    const finish = (catalog, error) => {
+      if (agyCatalog !== entry) return catalog; // an answer's sign-in failure reset the cache meanwhile
+      if (error?.code === 'authentication failed') entry.good = undefined;
+      else if (catalog.length) entry.good = catalog;
+      else if (error) log(`[ai] antigravity: model list refresh failed (${error.code || error.message || 'error'}); ` +
+        (entry.good ? 'keeping the last list' : 'no list yet'));
+      entry.expires = Date.now() + (entry.good ? 60_000 : 10_000);
+      return entry.good ?? [];
+    };
+    entry.pending = cloudAccess().then(({ env }) => runAntigravity('auto', null, env))
+      .then(catalog => finish(catalog), error => finish([], error));
+    agyCatalog = entry;
+    return entry;
+  }
+
   async function signedInAntigravityModels() {
-    if (!agyCatalog || Date.now() >= agyCatalog.expires) {
-      const entry = { expires: Infinity };
-      entry.pending = cloudAccess().then(({ env }) => runAntigravity('auto', null, env))
-        .catch(() => []).then(catalog => {
-          entry.expires = Date.now() + (catalog.length ? 60_000 : 10_000);
-          return catalog;
-        });
-      agyCatalog = entry;
-    }
-    // The catalog request may outlive the app's GET budget when the proxy or CLI stalls.
-    // Keep the shared request running and answer other engine availability checks in time.
+    if (!agyCatalog || Date.now() >= agyCatalog.expires) refreshAntigravityCatalog();
+    const entry = agyCatalog;
+    if (entry.good) return entry.good;
+    // Never had a catalog: wait for the first one, within the app's GET budget. The shared request keeps
+    // running when the proxy or CLI stalls; other engine availability checks answer in time.
     let timer;
     try {
-      return await Promise.race([agyCatalog.pending, new Promise(resolve => {
+      return await Promise.race([entry.pending, new Promise(resolve => {
         timer = setTimeout(() => resolve([]), ANTIGRAVITY_CATALOG_TIMEOUT_MS);
         timer.unref();
       })]);

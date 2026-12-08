@@ -16,6 +16,27 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-08 UTC worker ai-flap (Claude; branch eugene8080/ai-flap; app and bridge code changed, NO version bump, beta, restart or push): four items from
+Eugene's phone check on beta 1.0.229. (1) Antigravity 'Needs setup' flapping: bridge/ai-engines.mjs `signedInAntigravityModels` raced a fresh
+`agy models` call against 7 s on every 60 s expiry and answered [] on a timeout, so `available` was false for that request. Now
+stale-while-revalidate (`refreshAntigravityCatalog`): the last good list answers while one refresh runs; a timeout or failure keeps it and
+logs `[ai] antigravity: model list refresh failed (<code>); keeping the last list`; only `authentication failed` from the CLI, or never having
+had a list, reports unavailable (an answer's sign-in failure still clears the cache). Test: tests/antigravity.test.mjs 'availability does
+not flip ...' (mocked Date, slow / timing-out / signed-out fake CLI). (2) Bare 'AI chat failed': `aiError` (app/src/ai-chat.ts) mapped every
+message it did not know to the bare title; aiNotice (main.ts, used by openAi after a chat is created, pickers, menus) passes the raw message, so
+any non-code failure (a network error, a throw from the reader open) showed no reason. `aiError` now returns 'AI chat failed: <reason>'
+(control characters stripped, 80 characters) and the bare title only when no reason exists; aiNotice also logs `AI Chat: <reason>` to
+Diagnostics; a failed new chat returns to the engine list after the notice. I could not see the failing call on his glasses (no bridge log
+of the cause: POST /api/ai/chats 200, then no messages), so the CAUSE of that one open is still unknown; the next occurrence names it. Tests:
+tests/ai-list-fail.test.mjs (aiError), tests/ui.test.mjs 'a new chat that fails shows the reason'. (3) One-way Location row: reproduced with
+the real order, which location-back had not tried: Feed tab -> paper -> Location: All (filtered) -> back to the Feed tab (filter shared, so now
+on) -> the same paper. That open uses `showOfflineNewsList` (the filtered Feed tab's phone-copy list), which had no Location row. Added
+`offlineNewsLocationMenu`; switching to All opens the online list (`showNewsList`). The test failed before the fix (no Location row) and passes
+after. (4) Removed the Settings > Local or cloud AI 'AI Chat' note row (app skips an `ai-chat` row; `localCloudAiChat` and
+`localCloudAiChatNote` removed in nine languages; the bridge still sends the row, older apps still draw it). Docs: docs/ai-chat.md,
+docs/reader.md, docs/local-cloud-ai.md. NOT done: version bump, beta, bridge restart, push (brief); his G2 / phone checks; the root cause of
+the one bare failure; removing the `ai-chat` row from bridge/local-cloud-ai.mjs and the demo (kept so old apps and tests do not change).
+
 2026-12-08 UTC worker location-back (Claude; branch eugene8080/location-back; app only, no version bump, beta, restart or push): Eugene on
 beta 1.0.229: in the Bloomberg headline list 'Location: All' shows, a click filters, and then 'Location: All' is gone: "a
 one-way street". Read: `showNewsListOnPhone` (the filtered paper list) already sets `menuActions: newsPhoneMenu(state)`, which

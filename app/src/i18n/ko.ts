@@ -862,8 +862,6 @@ export const ko: Record<Key, string> = {
   blackScreen: '검은 화면',
   blackScreenHint: '키는 계속 작동합니다. 1초 길게 눌러 나가기.',
   keyReconnect: '아무 곳이나 탭하여 키보드 다시 연결',
-  localCloudAiChat: 'AI 채팅',
-  localCloudAiChatNote: 'AI 채팅은 채팅마다 로컬/클라우드 엔진을 고릅니다. 설정 → AI 채팅을 여세요.',
   localCloudCantonese: '광둥어 음성 메모',
   localCloudCantoneseLocal: '로컬 전용 (FunASR)',
   localCloudGpuLine: 'GPU: {0} · {1}/{2} MiB 사용 · {3}',

@@ -863,8 +863,6 @@ export const zhHans: Record<Key, string> = {
   blackScreen: '黑屏',
   blackScreenHint: '按键仍然有效。长按 1 秒退出。',
   keyReconnect: '点按任意位置以重新连接键盘',
-  localCloudAiChat: 'AI 聊天',
-  localCloudAiChatNote: 'AI 聊天已按会话选择本地或云端引擎。请打开设置 → AI 聊天。',
   localCloudCantonese: '粤语语音消息',
   localCloudCantoneseLocal: '仅本地（FunASR）',
   localCloudGpuLine: 'GPU：{0} · 已用 {1}/{2} MiB · {3}',

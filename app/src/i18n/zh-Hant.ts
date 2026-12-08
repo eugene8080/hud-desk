@@ -864,8 +864,6 @@ export const zhHant: Record<Key, string> = {
   blackScreen: '黑色螢幕',
   blackScreenHint: '按鍵仍可使用。長按 1 秒離開。',
   keyReconnect: '點一下任意位置以重新連接鍵盤',
-  localCloudAiChat: 'AI 聊天',
-  localCloudAiChatNote: 'AI 聊天已依對話選擇本機或雲端引擎。請開啟設定 → AI 聊天。',
   localCloudCantonese: '粵語語音訊息',
   localCloudCantoneseLocal: '僅本機（FunASR）',
   localCloudGpuLine: 'GPU：{0} · 已用 {1}/{2} MiB · {3}',

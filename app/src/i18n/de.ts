@@ -861,8 +861,6 @@ export const de: Record<Key, string> = {
   blackScreen: 'Schwarzer Bildschirm',
   blackScreenHint: 'Tasten gehen weiter. 1 s halten zum Verlassen.',
   keyReconnect: 'Tippe irgendwo, um die Tastatur wieder zu verbinden',
-  localCloudAiChat: 'KI-Chat',
-  localCloudAiChatNote: 'KI-Chat wählt bereits lokal oder Cloud pro Chat. Öffne Einstellungen → KI-Chat.',
   localCloudCantonese: 'Kantonesische Sprachnotizen',
   localCloudCantoneseLocal: 'Nur lokal (FunASR)',
   localCloudGpuLine: 'GPU: {0} · {1}/{2} MiB belegt · {3}',

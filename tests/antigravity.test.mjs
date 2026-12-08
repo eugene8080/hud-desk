@@ -193,3 +193,50 @@ test('Antigravity validates sign-in via the CLI and runs isolated streamed turns
   assert.equal(new Set(runs).size, runs.length);
   assert.ok(runs.every(dir => !existsSync(dir)), 'every temporary workspace and profile is removed');
 });
+
+test('Antigravity availability does not flip while the model list refreshes slowly or fails', async t => {
+  const home = tempDir(t);
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const logs = [];
+  const calls = [];
+  let mode = 'ok';
+  let release;
+  const engines = createAiEngines({
+    home, commands: { antigravity: { file: 'agy-stub' } },
+    readerConfig: { cloudProxy: 'http://proxy.example.test:8080' },
+    proxyOptions: { routeFile: null, reachable: async () => true },
+    transport: async () => new Response('{}'), log: line => logs.push(line),
+    run: async ({ args }) => {
+      assert.equal(args[0], 'models');
+      calls.push(mode);
+      if (mode === 'slow') return new Promise(resolve => { release = () => resolve('gemini-fixture\tGemini Fixture'); });
+      if (mode === 'timeout') throw Object.assign(new Error('timed out'), { code: 'engine timed out' });
+      if (mode === 'auth') throw Object.assign(new Error('auth'), { code: 'authentication failed' });
+      return 'gemini-fixture\tGemini Fixture';
+    },
+  });
+  const settle = () => new Promise(resolve => setTimeout(resolve, 100)); // real timers: only Date is mocked
+  const check = async () => (await engines.engines({}, {})).find(row => row.id === 'antigravity');
+  assert.equal((await check()).available, true);
+  // Expired cache and a slow CLI: the last list keeps answering at once, one refresh runs.
+  mode = 'slow';
+  t.mock.timers.tick(61_000);
+  assert.equal((await check()).available, true);
+  assert.equal((await check()).available, true);
+  await until(() => calls.length === 2);
+  assert.deepEqual(calls, ['ok', 'slow']);
+  release();
+  await settle();
+  // A refresh that times out keeps the last list and is logged.
+  mode = 'timeout';
+  t.mock.timers.tick(61_000);
+  assert.equal((await check()).available, true);
+  await until(() => /model list refresh failed \(engine timed out\); keeping the last list/.test(logs.join('\n')));
+  await settle();
+  assert.equal((await check()).available, true);
+  // A real sign-in failure is the one thing that reports unavailable.
+  mode = 'auth';
+  t.mock.timers.tick(61_000);
+  assert.equal((await check()).available, true, 'the refresh that finds the failure still answers from the last list');
+  await until(async () => !(await check()).available);
+});

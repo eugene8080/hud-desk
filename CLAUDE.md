@@ -88,6 +88,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-08 UTC from the newest worklog entries:
+- 2026-12-08 UTC worker ai-flap (Claude; NOT merged, no beta): Antigravity availability no longer flaps (stale-while-revalidate catalog);
+  AI Chat failures always show a reason ('AI chat failed: <reason>'), a failed new chat returns to the engine list; a paper opened from
+  the filtered Feed tab has the Location row (it had none); Settings > Local or cloud AI 'AI Chat' note row removed. App + bridge. NOT done:
+  his checks; coordinator merge / beta / bridge restart; cause of the one bare 'AI chat failed' is still unknown.
 - 2026-12-08 UTC worker fold-anchor (Cursor; NOT merged, no beta): opening or closing an AI Chat engine drop-down or a Settings /
   Reader / module card fold keeps the tapped row on screen (`keepInPlace` + overflow-anchor CSS). App only. NOT done: his phone
   check; coordinator merge / beta.
