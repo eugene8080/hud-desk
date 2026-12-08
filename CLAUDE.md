@@ -88,6 +88,12 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-08 UTC from the newest worklog entries:
+- 2026-12-08 UTC beta 1.0.231 (app only, bridge 1.0.230): worker ai-page-reject (Cursor): every Reader long-press
+  menu name clipped to 32 UTF-8 bytes (AI Chat skipped that clip; 'Engine: Antigravity Gemini 4 Hydrogen · Low' was
+  44 bytes and the glasses rejected the chat page); a failed new-chat open deletes the empty chat. His G2 check open.
+- 2026-12-08 UTC worker ai-page-reject (Cursor; NOT merged, no beta): Antigravity new-chat page rejected — AI Engine menu
+  label over 32 UTF-8 bytes; reader menus always clip; empty new chat deleted on failed start. App only. NOT done: his G2
+  check; coordinator merge / beta.
 - 2026-12-08 UTC beta 1.0.230 (bridge 1.0.230): workers ai-flap (Claude: Antigravity catalog stale-while-revalidate,
   AI Chat failures show the reason, paper Location row both ways, Settings 'AI Chat' note row removed), fold-anchor
   (Cursor: phone folds keep the tapped row), reader-busy (Claude: Coding dots on Reader rows in progress),
@@ -355,7 +361,7 @@ Updated 2026-12-08 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.171 on Even Hub (published 2026-12-04) and GitHub release v1.0.171 (Latest); beta
-  1.0.230. When Even Hub
+  1.0.231. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

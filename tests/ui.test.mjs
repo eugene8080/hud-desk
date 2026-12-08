@@ -1409,11 +1409,55 @@ test('AI Chat Antigravity new-chat flow with effort reaches send', async () => {
   assert.equal(fake.chats[0].effort, 'low');
   assert.equal(container(h, 'body').content.trim(), '');
   assert.match(container(h, 'voice').content, /Antigravity/);
+  assert.match(container(h, 'voice').content, /Low|Gemini/);
+  // Firmware menu names are 32 UTF-8 bytes. Before the fix, 'Engine: Antigravity Gemini 4 Hydrogen · Low'
+  // was 44 bytes and the G2 rejected the chat page ('glasses rejected the screen update').
+  const menu = h.pages.at(-1).menuObject.menuItems;
+  assert.ok(menu.every(item => Buffer.byteLength(item.itemName) <= 32),
+    menu.map(item => `${item.itemName} (${Buffer.byteLength(item.itemName)})`).join(' | '));
+  const engine = menu.find(item => item.itemID === 1132);
+  assert.ok(engine, 'Engine row present');
+  assert.match(engine.itemName, /Antigravity/);
+  assert.ok(Buffer.byteLength(engine.itemName) <= 32, engine.itemName);
   h.press(); await h.flush(); h.audio(); h.release(); await h.flush();
   assert.equal(voiceBody(h), 'A voice test.');
   await h.tap();
   assert.deepEqual(h.sends, [{ handle: 'ai:new', text: 'A voice test.' }]);
   assert.deepEqual(messages, [['ai:new', 'A voice test.']]);
+});
+
+test('AI Chat: a failed start deletes the empty new chat (Claude still opens)', async () => {
+  const fake = fakeAi();
+  fake.engines[2].available = false;
+  const h = await harness(0, true, 'hold', '', 0, false, '', '', '',
+    { capabilities: { modules: ['coding', 'ai'], ai: ['claude'] }, storage: { module: 'ai' }, ai: fake.api });
+  const rebuild = h.bridge.rebuildPageContainer;
+  // Reject the AI chat reader page once (the voice status row marks it), then accept again.
+  let rejected = false;
+  h.bridge.rebuildPageContainer = async p => {
+    if (!rejected && p.textObject?.some(c => c.containerName === 'voice')) {
+      rejected = true;
+      return false;
+    }
+    return rebuild(p);
+  };
+  await h.pickRow(1);
+  await h.scroll('down'); await h.tap(); // Claude
+  await h.flush(); await h.flush();
+  assert.match(container(h, 'body').content, /AI chat failed|rejected/);
+  assert.deepEqual(fake.calls.filter(([verb]) => verb === 'create'), [['create', 'claude', null]]);
+  assert.deepEqual(fake.calls.filter(([verb]) => verb === 'delete'), [['delete', 'new']]);
+  assert.equal(fake.chats.length, 0, 'no empty row left after a failed start');
+  // Claude happy path still opens (rejection was one-shot).
+  await h.tap(); // dismiss notice → back
+  await h.pickRow(1);
+  await h.scroll('down'); await h.tap();
+  await h.flush(); await h.flush();
+  assert.doesNotMatch(container(h, 'body')?.content ?? '', /AI chat failed/);
+  assert.equal(container(h, 'body').content.trim(), '');
+  assert.match(container(h, 'voice').content, /Claude/);
+  assert.equal(fake.chats.length, 1);
+  assert.equal(fake.calls.filter(([verb]) => verb === 'delete').length, 1, 'successful open keeps the chat');
 });
 
 const aiCaps = { voice: true, modules: ['ai', 'reader', 'chat', 'email', 'coding'], ai: ['local', 'claude'] };

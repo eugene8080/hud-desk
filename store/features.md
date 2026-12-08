@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-07. Current beta: **1.0.230**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
+Updated: 2026-12-07. Current beta: **1.0.231**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
 
 Open this file when you update a release in Even Hub:
 
@@ -708,5 +708,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.230: Antigravity no longer drops to 'Needs setup' for a moment every minute, so a new Antigravity chat starts reliably, and any AI Chat failure now says why. Location: Phone switches back inside each paper. Reader rows that are still being fetched or converted show the moving dots, and opening a section on the phone page no longer makes the page jump.
+1.0.231: A new AI chat with Antigravity opens on the glasses again: the long-press menu's engine name (Antigravity, Gemini 4 Hydrogen, effort) was longer than the glasses accept, so they refused the page. A chat that fails to start no longer leaves an empty row in AI Chat.
 <!-- whatsnew:end -->
