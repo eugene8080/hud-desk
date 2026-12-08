@@ -16,6 +16,29 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-08 17:58 UTC worker video-tour (Claude; branch eugene8080/video-tour, NOT merged; no beta, no upload, no post): a
+promotional video of 1.0.233 from the official G2 simulator with the store fixture. Committed: scripts/make-video.mjs (scene
+list and recording: the simulator's automation API for touchpad input and glasses frames at about 8 ms each, CDP for keys and
+the phone WebView screencast), scripts/video-compose.py (clips), scripts/video-assets.mjs (local AI answers, the book),
+scripts/store-preview.mjs video mode (STORE_VIDEO=1: the 1897 article new in Clipped, a voice note from 'Jo', the
+public-domain book in the PC library, a longer invented ferry story; sends, shares and choices answer ok and go nowhere; also
+api.diagPage, missing since the page-limits worker and fatal when the simulator rejects a page; prefs value 'none' resets a
+saved choice), docs/video/storyboard-1.0.233.md, docs/video/narration-1.0.233.md. Outputs in .local/video/ (gitignored): 30
+scene clips in scenes/ (each NN-module-slug.mp4 with captions and narration, -clean.mp4 with badges only and silence, .srt,
+.mp3), order.txt (scene 03 left out as a repeat, '# ' line), hud-desk-1.0.233-tour.mp4 and -tour-silent.mp4 239.5 s (1920x1080,
+30 fps, H.264 High, AAC 48 kHz; joined with -c copy), hud-desk-1.0.233-short.mp4 56.6 s (8 clips in scenes-short/, 1080x1920,
+captions only), hud-desk-1.0.233-contact-sheet.png. Look per Eugene: green light added over his blurred conference-room clip
+(no lettering readable), gesture badge per input, one caption per step, glasses scaled 3x/2x nearest neighbour (the short
+1.875x smooth). Pacing: after each input at most about 2 s of waiting is kept; nothing sped up. Narration: the coordinator's
+ElevenLabs clips (voice Noah; the first voice was withdrawn by Eugene and every clip made with it deleted), each line 0.3 s in
+and ending at least 0.5 s before its clip ends (checked: silent below -90 dB there), peaks -4.5 dB. AI output is local only:
+the 'Summarize this article' answer from Ollama qwen4-35b-a3b-ctx128k through bridge/ai-chat.mjs createAi (14 s), three
+transcripts from local whisper.cpp of Windows speech WAVs, the book through bridge/reader-epub.mjs. Found: digit keys do not
+answer a Claude question (the options are a list; narration 19 corrected); the simulator keeps its long-press menu open
+across page loads; the app keeps the last module, Reader tab, Extra dimming and library folder across loads (the scenes reset
+them); the box diagram breaks in Helvetica 17 (scene 20 uses Terminus 6x12). npm test: 1419 tests, 1416 pass, 0 fail, 3
+skipped. NOT done: no music (Eugene adds it at the end); the coordinator's review and merge; Eugene's check of the videos.
+
 2026-12-08 16:15 UTC: Eugene SUBMITTED 1.0.233 for public review, entered in the Even Hub campaign 'Create with Even
 Hub: Daily Utility', track Routines (entry text: the coordinator's draft; read-only now). `evenhub ls`: 1.0.233 In Review
 (channel beta), 1.0.199 Published public. Listing: description store/description.txt (1,810 characters), tags claude,

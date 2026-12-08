@@ -26,7 +26,7 @@ lengthens a scene whose clip is longer. Clip file: `.local/video/narration/scene
 | 16 | 1:58  | 8 s    | Ctrl+2, Swipe down, Tap, Swipe down    | In Email, newsletters show with their pictures. |
 | 17 | 2:06  | 11 s   | key r, typing, Enter, Enter            | Press R to reply. Type on the keyboard, and review the draft on the glasses before it sends. |
 | 18 | 2:17  | 6 s    | Ctrl+1                                 | Coding lists every agent session on your computer. Dots move while one works. |
-| 19 | 2:23  | 10 s   | Swipe down, Tap, keys 1 2 3 4, Tap     | When Claude Code asks a question, press one, two, three or four to choose. |
+| 19 | 2:23  | 10 s   | Swipe down, Tap, Tap, Swipe x3, Tap, Tap | When Claude Code asks a question, swipe through the options and tap one to answer. |
 | 20 | 2:33  | 7 s    | Tap, Double tap, Tap                   | Diffs, tables and diagrams keep their columns. |
 | 21 | 2:40  | 9 s    | Hold to talk, release, Tap             | Hold to talk. Whisper turns your voice into text on your own computer. Tap to send. |
 | 22 | 2:49  | 5 s    | Ctrl+3                                 | Messaging brings in your chats from Beeper Desktop. |
@@ -36,5 +36,5 @@ lengthens a scene whose clip is longer. Clip file: `.local/video/narration/scene
 | 26 | 3:16  | 9 s    | Tap, Tap, Tap                          | Pictures open on the glasses. A local vision model reads them and labels the words. |
 | 27 | 3:25  | 7 s    | Ctrl+5, Ctrl+N                         | AI Chat talks to a local model, or to the cloud engine you choose. |
 | 28 | 3:32  | 7 s    | Double tap, Tap                        | Ask AI anywhere, and the chat lands here. |
-| 29 | 3:39  | 14 s   | phone taps                             | On the phone, HUD Desk shows a live copy of the glasses, your Reader, recent AI chats and your settings. The keyboard button turns red when keys stop arriving. |
+| 29 | 3:39  | 14 s   | phone taps                             | On the phone, HUD Desk shows a live copy of the glasses, your Reader, recent AI chats and your settings. The keyboard button is red until keys arrive. |
 | 30 | 3:53  | 4 s    | none                                   | Find HUD Desk on Even Hub. |

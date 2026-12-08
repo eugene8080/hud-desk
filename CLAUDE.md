@@ -88,6 +88,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-08 UTC from the newest worklog entries:
+- 2026-12-08 UTC worker video-tour (Claude; NOT merged, nothing published): promotional video of 1.0.233 from the simulator
+  with the store fixture (STORE_VIDEO=1): scripts/make-video.mjs, scripts/video-compose.py, scripts/video-assets.mjs,
+  docs/video/storyboard-1.0.233.md; 30 scene clips + order.txt in .local/video/scenes/, tour 239.5 s with narration and silent,
+  short 56.6 s. AI output local only. See docs/worklog.md.
 - 2026-12-08 UTC beta 1.0.233 (app only, bridge 1.0.232): the 1.0.232 app re-uploaded with the public 'new since
   1.0.199' note for the Even Hub submission (the note belongs to the build). SUBMITTED by Eugene 2026-12-08 16:15 UTC
   (In Review), entered in Even's 'Daily Utility' campaign, track Routines: must be PUBLISHED before 21 Dec 00:00 GMT+8.

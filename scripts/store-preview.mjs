@@ -475,6 +475,43 @@ const aiChats = [
 // dot), the concerts and the trail summary have replies not yet opened ('/'), the rest are read ('-').
 const aiMarks = { concerts: { unread: true }, 'trail-sum': { unread: true }, 'site-fixes': { working: true, pending: 'Which of these need a contractor?' } };
 for (const chat of aiChats) Object.assign(chat, { working: false, unread: false, repliedAt: chat.updatedAt }, aiMarks[chat.id]);
+// Video mode (STORE_VIDEO=1, the promotional video: scripts/make-video.mjs, docs/video/storyboard-1.0.233.md). The same
+// invented data, plus what the video's scenes need: the 1897 article arrives in Clipped just now (unopened), Jo sends a
+// voice note, the PC library holds the public-domain book, and the answers the app asks for come from
+// .local/store-assets/ (made on this PC by scripts/video-assets.mjs: the local Ollama model, local Whisper, the bridge's
+// EPUB conversion). Sends, shares and choices answer 'ok' and go nowhere: this fixture has no bridge behind it.
+const video = process.env.STORE_VIDEO === '1';
+const optionalJson = file => { try { return JSON.parse(readFileSync(new URL(`../.local/store-assets/${file}`, import.meta.url), 'utf8')); } catch { return null; } };
+const videoData = video ? {
+  summary: optionalJson('video-santa-summary.json'),
+  voices: Object.fromEntries(['coding-reply', 'jo-message', 'jo-reply'].map(id => [id, optionalJson(`video-voice-${id}.json`)?.transcript ?? null])),
+  book: optionalJson('book/book.json'),
+} : null;
+if (video) {
+  const santa = readerItems.find(item => item.id === 'santa');
+  Object.assign(santa, { addedAt: now - 60000, opened: false });
+  readerItems.sort((a, b) => b.addedAt - a.addedAt);
+  chatMessages.jo.push({ id: 'j9', own: false, from: 'Jo', date: now - 2 * 60000, text: '', media: 'Voice', voice: { id: 'j9', duration: 7 } });
+  Object.assign(chats.find(chat => chat.id === 'jo'), { date: now - 2 * 60000, unreadCount: 2 });
+  if (videoData.book) {
+    libEntries[''].splice(2, 0, { name: 'The Adventures of Sherlock Holmes.epub', type: 'file', kind: 'epub', size: 379503, modifiedAt: now - 6 * 86400000,
+      doc: { id: 'book', status: 'ready', engine: 'plain', opened: false, position: 0, length: videoData.book.text.length } });
+  }
+  // The ferry story runs to several pages, so the video can turn them (invented, like the rest of the paper).
+  newsTexts['harbour-1'] = [newsTexts['harbour-1'], '',
+    '## A second boat in February', '',
+    'The harbour board has leased a second ferry from the island service while its own new boat is built. The leased boat seats 120 and makes the crossing in eighteen minutes, two minutes slower than the current ferry.',
+    '', 'Crews will train on the evening route through January. The first twenty-minute evening timetable starts on the first Monday of March, with a ferry leaving each side at the hour, twenty past and twenty to.',
+    '', '## What commuters said', '',
+    'At a public meeting last month, most of the forty speakers asked for a later last ferry rather than more frequent ones. The board answered that the last sailing will move from 22:10 to 23:30 on Fridays and Saturdays.',
+    '', 'Cyclists asked for more room on deck. The leased boat has racks for twelve bicycles; the board will count how many are used and report in June.',
+    '', '## The cost', '',
+    'The longer service costs about 410,000 a year to run. The board expects fares from new evening riders to cover it within two years, and has kept the fare at 3.20 for a single trip and 54.00 for a monthly pass.',
+    '', 'The autumn review will look at ridership, late arrivals and the bicycle count before the timetable is fixed for next year.'].join('\n');
+  newsDocs.find(doc => doc.id === 'harbour-1').length = newsTexts['harbour-1'].length;
+  // The local engine shows the model that wrote the cached answer.
+  if (videoData.summary) Object.assign(aiEngines.find(engine => engine.id === 'local'), { model: videoData.summary.model, models: [videoData.summary.model] });
+}
 const aiSummaries = aiChats.map(({ history, pending, ...summary }) => summary);
 const aiSettings = { engines: aiEngines, keySources: { openrouter: 'file', gemini: 'phone', local: 'phone' }, ollamaWebNeedsCredits: false };
 const api = `
@@ -505,6 +542,8 @@ export const api={
   history:async(handle)=>{const row=byHandle[handle]||defaultThread;return {text:row.text,source:'codex-transcript',model:row.model};},
   activity:async(handle)=>({state:working.has(handle)?'working':'waiting',elapsedSeconds:working.has(handle)?83:null}),
   health:async()=>({ok:true}),
+  // A page the glasses rejected (app/src/main.ts logPageRejection, 2026-12-08): the sizes line goes to the console here.
+  diagPage:async(line)=>{console.log('Store preview: page rejected:',line);return {ok:true};},
   capabilities:async()=>({voice:true,images:true,imageRead:true,imageLabels:true,modules:['coding','email','chat','reader','ai'],ai:${JSON.stringify(aiEngines.map(engine => engine.id))},
     chatFeatures:{transcribe:true,translate:true},readerEngines:{text:true,marker:true,claude:true,codex:true},readerArchive:true,readerPage:true,readerDelete:true,readerFiles:true,
     readerPdfEngines:['local','text','ask','claude','codex'],readerCloudProxy:{proxy:null,from:'none'},readerExport:true,readerLibrary:true,readerNews:${newsFeeds.length},chatShare:true,chatSort:['recent','unread'],codingSort:['recent','activity'],aiCalendar:true}),
@@ -612,7 +651,51 @@ export const api={
   workspaces:async()=>${JSON.stringify(workspaces)},
   prompts:async()=>['Start without a prompt','Run tests and report','Summarize changes'],
   startSession:async()=>{throw new Error('Store preview: launching is disabled.');},
-};`;
+};${video ? videoApi() : ''}`;
+// The video mode's answers (see 'Video mode' above). State lives in the page: a reload starts every scene afresh.
+// window.__video.transcript: the next hold-to-talk transcript, set by scripts/make-video.mjs before a recording.
+function videoApi() {
+  return `
+const video=${JSON.stringify(videoData)};
+window.__video=window.__video||{transcript:null,thinkMs:6000};
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+api.transcribe=async()=>{await pause(900);const text=window.__video.transcript;if(!text)throw new Error('Store preview: no cached transcript');return {text};};
+api.say=async(handle,text)=>{if(isAiHandle(handle)){const c=videoChats.find(x=>x.id===handle.slice(3));if(!c)throw new Error('Store preview: unknown chat');
+  c.history.push({role:'user',content:text});c.working=true;c.startedAt=Date.now();c.updatedAt=Date.now();return {sent:text};}
+  return {sent:text};};
+api.choice=async(handle,menuId,value)=>({sent:value});
+api.mail.send=async()=>({ok:true,id:'video-sent'});
+api.chat.send=async()=>({ok:true});
+api.chat.share=async()=>({ok:true});
+api.chat.shareImage=async()=>({ok:true});
+api.chat.transcribe=async(chatId,messageId)=>{await pause(1500);if(chatId==='jo'&&messageId==='j9'&&video.voices['jo-message'])return {text:video.voices['jo-message'],language:'en'};throw new Error('Store preview: no cached transcript');};
+// Ask AI: a new chat answers only with the local model's cached answer for its source and question; anything else fails.
+const videoChats=[];
+const answerFor=c=>c.item?.kind==='reader'&&c.item.id==='santa'&&video.summary&&/summar/i.test(c.history.at(-1)?.content||'')?video.summary.answer:null;
+const tick=c=>{if(!c.working||Date.now()-c.startedAt<window.__video.thinkMs)return;const answer=answerFor(c);c.working=false;
+  if(!answer){c.error='Store preview: no cached answer';return;}
+  c.history.push({role:'assistant',content:answer,engine:c.engine,model:c.model});c.unread=true;c.repliedAt=Date.now();c.updatedAt=Date.now();};
+const summaryOf=({history,startedAt,...row})=>row;
+const baseChats=api.ai.chats,baseDetail=api.ai.detail,baseRead=api.ai.read;
+api.ai.create=async(engine,item,title,model)=>{const row=aiSettings.engines.find(e=>e.id===engine);
+  const c={id:['3f2a9c1e-7b4d-4e8a-9c2f-1d6e8b0a4c57','8c41d0b2-5e6f-4a1c-b7d9-2e0f3a6c9b18'][videoChats.length%2],item,title:title||'',engine,model:model||row?.model||'',updatedAt:Date.now(),history:[],working:false,unread:false,repliedAt:Date.now()};
+  videoChats.unshift(c);return {...c,elapsedSeconds:null,calendarAvailable:false};};
+api.ai.chats=async(page=0,item,size=8)=>{const base=await baseChats(page,item,size);videoChats.forEach(tick);
+  const mine=page?[]:videoChats.filter(c=>!item||JSON.stringify(c.item)===JSON.stringify(item)).map(summaryOf);
+  return {...base,items:[...mine,...base.items].slice(0,size),total:base.total+mine.length,unread:(base.unread||0)+mine.filter(c=>c.unread).length};};
+api.ai.detail=async id=>{const c=videoChats.find(x=>x.id===id);if(!c)return baseDetail(id);tick(c);
+  return {...c,history:[...c.history],elapsedSeconds:c.working?Math.floor((Date.now()-c.startedAt)/1000):null,calendarAvailable:false};};
+api.ai.read=async id=>{const c=videoChats.find(x=>x.id===id);if(!c)return baseRead(id);c.unread=false;return {ok:true,working:c.working,unread:false,listUnread:0};};
+// The public-domain book in the PC library (bridge/reader-epub.mjs output, with its contents).
+if(video.book){
+  const bookItem={id:'book',title:video.book.title,kind:'epub',source:'library',addedAt:${now - 6 * 86400000},status:'ready',engine:'plain',opened:false,position:0,length:video.book.text.length};
+  const baseDoc=api.reader.doc,baseItem=api.reader.item,baseOpen=api.reader.open;
+  api.reader.doc=async id=>id==='book'?{ok:true,id,title:bookItem.title,text:video.book.text,engine:'plain',position:0,kind:'epub',structure:video.book.structure}:baseDoc(id);
+  api.reader.item=async id=>id==='book'?{ok:true,item:bookItem}:baseItem(id);
+  api.reader.open=async(root,path)=>/Sherlock/.test(path)?{ok:true,id:'book',status:'ready',title:bookItem.title,kind:'epub',existing:true}:baseOpen(root,path);
+}
+`;
+}
 // Intercept only microphone requests. Native rendering and gestures stay real.
 const shim = `<script>
 const timer=setInterval(()=>{
@@ -638,7 +721,8 @@ const timer=setInterval(()=>{
    .map(pair=>pair.split(':')).filter(kv=>kv.length===2&&kv.every(s=>/^[a-z0-9-]{1,40}$/.test(s))));
   const seedKey=plainKey;
   if(p?.method==='getLocalStorage'&&typeof seedKey==='string'&&Object.hasOwn(seeds,seedKey)){
-   const value=seeds[seedKey];delete seeds[seedKey];
+   // 'none' saves an empty value: the app's default, for a choice an earlier page load changed (the video's scenes).
+   const value=seeds[seedKey]==='none'?'':seeds[seedKey];delete seeds[seedKey];
    const q={...p,method:'setLocalStorage',data:{...p.data,value}};
    await original(name,typeof args[0]==='string'?JSON.stringify(q):q,...args.slice(1));
   }
@@ -728,3 +812,4 @@ console.log(`Japanese preview URL: http://127.0.0.1:${port}/?code=demo&lang=ja`)
 // Background Tube 1/2, Halo off. Pictures that show Native text or a comparison page change it on the glasses.
 console.log(`Store pictures URL: http://127.0.0.1:${port}/?code=demo&lang=en&prefs=list-text:blex14,reader-text:terminus,reader-font:terminus,reader-turn-bg:tube,reader-halo:off`);
 console.log('Synthetic data only. Sending and session creation are disabled.');
+if (video) console.log(`Video mode (STORE_VIDEO=1): summary ${videoData.summary ? 'cached' : 'MISSING'}, transcripts ${Object.values(videoData.voices).filter(Boolean).length}/3, book ${videoData.book ? 'cached' : 'missing'} (scripts/video-assets.mjs). Sends answer ok and go nowhere.`);
