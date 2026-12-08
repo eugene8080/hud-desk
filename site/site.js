@@ -1,4 +1,6 @@
-// HUD Desk website: rotating glasses screens and copy buttons. No libraries, no network calls.
+// HUD Desk website: rotating glasses screens, module tabs, copy buttons, and click-to-load tour
+// video. No libraries. No network calls of its own; the tour iframe is created only after the
+// visitor presses play (embed URL comes from a data attribute on the page, not from this file).
 //
 // A rotator is a [data-rotator] element holding .slide children and an empty .rotator-controls
 // box. Without this script every slide stays visible (stacked); with it one slide shows at a time
@@ -238,9 +240,34 @@
     if (fromHash() >= 0) requestAnimationFrame(() => panels[fromHash()].scrollIntoView());
   }
 
+  /**
+   * Click-to-load YouTube: the poster stays a plain watch link without this script. With it, the
+   * first activation replaces the poster with a youtube-nocookie iframe (URL from data-embed-src).
+   * No request to YouTube or Google until then.
+   */
+  function setupVideoEmbeds() {
+    document.querySelectorAll('[data-youtube-embed]').forEach(root => {
+      const poster = root.querySelector('a.video-poster');
+      const embedSrc = root.dataset.embedSrc || '';
+      if (!poster || !embedSrc) return;
+      const load = (event) => {
+        event.preventDefault();
+        poster.removeEventListener('click', load);
+        const iframe = document.createElement('iframe');
+        const joiner = embedSrc.includes('?') ? '&' : '?';
+        iframe.src = `${embedSrc}${joiner}autoplay=1`;
+        iframe.title = 'HUD Desk 4-minute tour';
+        iframe.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture; fullscreen');
+        root.replaceChildren(iframe);
+      };
+      poster.addEventListener('click', load);
+    });
+  }
+
   function init() {
     crispScanlines();
     setupTabs();
+    setupVideoEmbeds();
     document.querySelectorAll('[data-rotator]').forEach(el => setupRotator(/** @type {HTMLElement} */ (el)));
     document.querySelectorAll('button.copy[data-copy]').forEach(el => setupCopy(/** @type {HTMLButtonElement} */ (el)));
   }

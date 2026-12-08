@@ -179,6 +179,69 @@ h2, h3, .tagline, .brand, .btn:not(.btn-primary), .modules a, .slide-cap b, .vie
    max-width stays none on desktop so the global img rule cannot fractional-shrink it. */
 .hero-rotator .lens img { width: 1152px; max-width: none; }
 
+/* ---- Tour video (click-to-load YouTube; no request until play) ------------------------- */
+
+.tour { padding: 8px 0 56px; border-top: 1px solid var(--line-soft); }
+.tour h2 { margin-bottom: 20px; }
+.video-embed {
+  position: relative;
+  width: 100%;
+  max-width: 960px;
+  aspect-ratio: 16 / 9;
+  background: #020802;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px #020802, 0 0 40px rgba(0, 255, 0, 0.08);
+}
+.video-poster {
+  display: block; position: absolute; inset: 0;
+  color: inherit; text-decoration: none; cursor: pointer;
+}
+.video-poster img {
+  display: block; width: 100%; height: 100%; object-fit: cover;
+  /* Poster is a photo frame from the tour, not pixel art. */
+  image-rendering: auto;
+}
+.video-play {
+  position: absolute; left: 50%; top: 50%;
+  width: 72px; height: 72px; margin: -36px 0 0 -36px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.72);
+  border: 2px solid var(--green);
+  box-shadow: var(--glow);
+  pointer-events: none;
+}
+.video-play::before {
+  content: "";
+  position: absolute; left: 28px; top: 22px;
+  border-style: solid;
+  border-width: 14px 0 14px 22px;
+  border-color: transparent transparent transparent var(--green);
+}
+.video-poster:hover .video-play,
+.video-poster:focus-visible .video-play {
+  background: rgba(0, 40, 0, 0.85);
+  border-color: #5cff5c;
+}
+.video-poster:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 3px;
+}
+.video-embed iframe {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  border: 0; display: block;
+}
+.video-short {
+  margin: 12px 0 0;
+  font-size: 15px;
+  color: var(--muted);
+  max-width: 960px;
+}
+.video-short a { color: var(--muted); }
+.video-short a:hover { color: var(--green); }
+
 /* ---- The lens: a frame around one 576x288 capture -------------------------------------- */
 
 .lens {
