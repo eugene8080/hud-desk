@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-08 UTC worker location-back (Claude; branch eugene8080/location-back; app only, no version bump, beta, restart or push): Eugene on
+beta 1.0.229: in the Bloomberg headline list 'Location: All' shows, a click filters, and then 'Location: All' is gone: "a
+one-way street". Read: `showNewsListOnPhone` (the filtered paper list) already sets `menuActions: newsPhoneMenu(state)`, which
+reads 'Location: Phone' and toggles back; `withListMenu` appends Font and Extra dimming; the tab lists use `phoneOnlyMenu`. I
+could NOT reproduce the missing row in the UI harness, so app/src/main.ts is unchanged. Added tests/ui.test.mjs 'Location row:
+switches back ...' (Native and Terminus list font): paper list All -> Phone -> All -> Phone, exactly one Location row each
+time, Font and Extra dimming rows present in every state; the Feed tab follows and switches back; the empty filtered paper
+list (one note) keeps the row; Clipped round trip. All pass on the current code. Open: the on-device cause. Candidates not
+testable here: the glasses' firmware menu keeping the page's first menu, or a click dropped by `if (current === screen)` in the
+menu click handler (app/src/main.ts ~7625) while a redraw is in flight. NOT done: a code fix (no reproduction, a guess would
+risk the working tabs); his G2 check; coordinator merge. Needs from him: after the click on 'Location: Phone', does the long
+press open a menu at all, and what rows does it list (Diagnostics log line if any).
+
 2026-12-07 UTC beta 1.0.229: worker location-row merged (Cursor, ab14a2a): offlineUsable no longer needs an already opened store;
 connect and showNewsList open it, so 'Location: All / Phone' shows online in every tab and paper list (cause: the lazy
 store open, and paper lists opened it only when the filter was already on). Still absent without a tab row, offline and in
