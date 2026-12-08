@@ -266,6 +266,28 @@ export const SETTINGS_FOLDS = ['set-appearance', 'set-display', 'set-preview', '
 export type SettingsFold = typeof SETTINGS_FOLDS[number];
 export const parseSettingsFolds = (value: string | null | undefined) =>
   new Set(String(value ?? '').split(',').filter((name): name is SettingsFold => (SETTINGS_FOLDS as readonly string[]).includes(name)));
+// Keep the tapped fold / drop-down row at the same place on the screen while its body (or another body above it)
+// opens or closes (Eugene, 2026-12-08: expanding AI Chat providers and Settings folds shifted the page). Measure
+// the row's top, run the change, then scroll by the difference. `again` finds the row after a re-render that
+// replaces it (AI Chat engine sections).
+export function keepInPlace(anchor: Element, change: () => void, again?: () => Element | null | undefined): void {
+  const topOf = (node: Element | null | undefined) =>
+    node && typeof (node as HTMLElement).getBoundingClientRect === 'function'
+      ? (node as HTMLElement).getBoundingClientRect().top
+      : null;
+  const before = topOf(anchor);
+  change();
+  if (before == null || typeof window === 'undefined') return;
+  const after = topOf(again?.() ?? anchor);
+  if (after == null) return;
+  const delta = after - before;
+  if (!delta) return;
+  if (typeof window.scrollBy === 'function') window.scrollBy(0, delta);
+  else if (typeof window.scrollTo === 'function') {
+    const y = (typeof window.scrollY === 'number' ? window.scrollY : 0) + delta;
+    window.scrollTo(0, y);
+  }
+}
 // The phone page's two pages (2026-12-03): 'home' shows the cards of the module the glasses show (the bottom
 // bar's module buttons), 'settings' the Settings page (the bar's Settings button).
 export type PhonePage = 'home' | 'settings';
@@ -459,30 +481,38 @@ export function createPhone(deps: PhoneDeps) {
     if (moved) toTop();
   }
   byId('tab-settings').addEventListener('click', showSettings);
-  byId('conn-toggle').addEventListener('click', () => setConnOpen(byId('conn-body').hidden));
+  byId('conn-toggle').addEventListener('click', () => {
+    keepInPlace(byId('conn-toggle'), () => setConnOpen(byId('conn-body').hidden));
+  });
   byId('ws-toggle').addEventListener('click', () => { workspacesOpen = !workspacesOpen; renderFilters(); });
   for (const fold of FOLDS) {
     byId(`${fold}-toggle`).addEventListener('click', () => {
-      const now = folds();
-      if (now.has(fold)) now.delete(fold); else now.add(fold);
-      void deps.setPhonePref('phone-closed', FOLDS.filter(name => now.has(name)).join(','));
-      renderFolds();
+      keepInPlace(byId(`${fold}-toggle`), () => {
+        const now = folds();
+        if (now.has(fold)) now.delete(fold); else now.add(fold);
+        void deps.setPhonePref('phone-closed', FOLDS.filter(name => now.has(name)).join(','));
+        renderFolds();
+      });
     });
   }
   for (const fold of CLOSED_FOLDS) {
     byId(`${fold}-toggle`).addEventListener('click', () => {
-      const now = openFolds();
-      if (now.has(fold)) now.delete(fold); else now.add(fold);
-      void deps.setPhonePref('phone-open', CLOSED_FOLDS.filter(name => now.has(name)).join(','));
-      renderFolds();
+      keepInPlace(byId(`${fold}-toggle`), () => {
+        const now = openFolds();
+        if (now.has(fold)) now.delete(fold); else now.add(fold);
+        void deps.setPhonePref('phone-open', CLOSED_FOLDS.filter(name => now.has(name)).join(','));
+        renderFolds();
+      });
     });
   }
   for (const fold of SETTINGS_FOLDS) {
     byId(`${fold}-toggle`).addEventListener('click', () => {
-      const now = settingsFolds();
-      if (now.has(fold)) now.delete(fold); else now.add(fold);
-      void deps.setPhonePref('phone-settings-open', SETTINGS_FOLDS.filter(name => now.has(name)).join(','));
-      renderFolds();
+      keepInPlace(byId(`${fold}-toggle`), () => {
+        const now = settingsFolds();
+        if (now.has(fold)) now.delete(fold); else now.add(fold);
+        void deps.setPhonePref('phone-settings-open', SETTINGS_FOLDS.filter(name => now.has(name)).join(','));
+        renderFolds();
+      });
     });
   }
   byId('usage-refresh').addEventListener('click', () => { void load(); });
@@ -1213,10 +1243,12 @@ export function createPhone(deps: PhoneDeps) {
         ...(problem ? [el('span', 'prov-warn', tr('aiNeedsSetup'))] : []),
         el('span', 'tag', tr(engine.id === 'local' ? 'aiTagLocal' : 'aiTagCloud')), chevron());
       head.addEventListener('click', () => {
-        if (aiOpen!.has(engine.id)) aiOpen!.delete(engine.id); else aiOpen!.add(engine.id);
-        const opened = aiOpen!.has(engine.id);
-        if (opened || deps.phonePref('phone-ai-open') === engine.id) void deps.setPhonePref('phone-ai-open', opened ? engine.id : '');
-        renderAiSettings();
+        keepInPlace(head, () => {
+          if (aiOpen!.has(engine.id)) aiOpen!.delete(engine.id); else aiOpen!.add(engine.id);
+          const opened = aiOpen!.has(engine.id);
+          if (opened || deps.phonePref('phone-ai-open') === engine.id) void deps.setPhonePref('phone-ai-open', opened ? engine.id : '');
+          renderAiSettings();
+        }, () => document.querySelector(`.ai-provider[data-engine="${engine.id}"] .prov-h`));
       });
       section.append(head, controls);
       const row = el('div', 'ai-model-row');

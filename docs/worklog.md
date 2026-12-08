@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-08 UTC worker fold-anchor (Cursor; branch eugene8080/fold-anchor; app only, no version bump, beta, restart or push): Eugene on
+beta 1.0.229: "whenever I expand and collapse those llm provider drop-downs the entire screen shifts it needs to not shift around when I
+click on the drop down it should be locked to the one that I'm pressing." Fix: `keepInPlace` in app/src/phone.ts measures the tapped row's
+top, runs the open/close, then `scrollBy` by the difference (AI Chat engine heads re-find the row after `renderAiSettings` rebuilds the
+list); wired on FOLDS, CLOSED_FOLDS, SETTINGS_FOLDS, the connection card toggle, and each AI provider head. CSS: `overflow-anchor: none` on
+`.prov-b` and `[id$="-fold"]`, `auto` on `.prov-h` / `.card-toggle` so the browser does not fight the correction. Tests in
+tests/reader-card.test.mjs: keepInPlace unit (upper body closes; replaced row), Settings fold tap, AI Codex open across re-render; source
+checks for the CSS. Checks: tsc clean; npm test 1392 tests, 1389 pass, 0 fail, 3 skipped; app build RC 0. NOT done: his phone check;
+coordinator merge / beta / push.
+
 2026-12-07 UTC beta 1.0.229: worker location-row merged (Cursor, ab14a2a): offlineUsable no longer needs an already opened store;
 connect and showNewsList open it, so 'Location: All / Phone' shows online in every tab and paper list (cause: the lazy
 store open, and paper lists opened it only when the filter was already on). Still absent without a tab row, offline and in
