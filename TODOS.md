@@ -215,6 +215,12 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   merged, beta 1.0.229; his G2 check open). Also: 'anti gravity is not there at all' (same day): the bridge lists it available (0.0 s); where it is
   missing in the app waits on Eugene.
 
+- [ ] **Open 2026-12-08 (Eugene):** (a) paper list 'Location: Phone' is one-way: worker location-back (Claude). (b) Phone
+  Settings drop-downs shift the page: worker fold-anchor (Cursor). (c) Coding dots on Reader rows in progress (Clipped
+  converting, PC Library downloading, Feed fetching): worker reader-busy (Claude). (d) Antigravity new chat still 'AI
+  chat failed' on 1.0.229; the bridge created the chat (POST /api/ai/chats 52 ms), no message sent; waits on the text
+  after 'AI chat failed:' (or the phone's 'AI Chat list: ...' line).
+
 - [ ] **Glasses cursor lands on a list's heading (Eugene, 2026-12-07, beta 1.0.212: "the top row shows news feeds
   and you can move the cursor to it but you can't click on it").** Cause: main.ts cursor step skips headings, then
   clamps to row 0 when no previous page exists. Same in every pickHead list (News feeds, headlines, library browser,
