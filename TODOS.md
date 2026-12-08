@@ -1,8 +1,8 @@
 # Orca Glass TODOs
 Updated: 2026-12-06
 
-Current beta: **1.0.232**. Public: **1.0.171** (Even Hub, 2026-12-04). `evenhub ls` 2026-12-05 18:4x UTC: 1.0.178
-Approved (on no channel), 1.0.199 In Review; which one goes public waits on Eugene.
+Current beta: **1.0.232**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release
+v1.0.199). 1.0.178 Approved, not public.
 Betas upload automatically after the tests and the build (release policy in CLAUDE.md, since 2026-11-10).
 Closed and superseded items, with the reason each closed: [history](docs/todo-history.md).
 
@@ -231,10 +231,10 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   32 bytes in practice; keep menu names at 24 bytes or less.
 
 - [ ] **Public listing 1.0.232 (Eugene, 2026-12-08: 'update store listing from 1.0.199 to the latest 1.0.232').**
-  Ready on main: store/description.txt, store/features.md what's-new, store/screenshots/portal-1232/ (8 shots),
+  1.0.199 is already public (no withdraw needed; GitHub release v1.0.199 done 2026-12-08). Ready on main:
+  store/description.txt, store/features.md what's-new ('new since 1.0.199'), store/screenshots/portal-1232/ (8 shots),
   store/gallery.html, docs/release-notes/v1.0.232.md, store/reddit-reader-post.md. Waiting on Eugene: review; OK for
-  the website (held on branch eugene8080/store-1232, see worklog 2026-12-08); his Even Hub withdraw of 1.0.199 and
-  submit of 1.0.232. On approval by Even: GitHub release v1.0.232 with the .ehpk, then the Reddit/Discord posts (his).
+  the website (held on branch eugene8080/store-1232, see worklog 2026-12-08); his Even Hub submit of 1.0.232. On approval by Even: GitHub release v1.0.232 with the .ehpk, then the Reddit/Discord posts (his).
 
 - [ ] **Glasses cursor lands on a list's heading (Eugene, 2026-12-07, beta 1.0.212: "the top row shows news feeds
   and you can move the cursor to it but you can't click on it").** Cause: main.ts cursor step skips headings, then

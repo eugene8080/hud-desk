@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-08 UTC 1.0.199 PUBLIC + GitHub release v1.0.199. Eugene: 'version 1.0.199 is already alive no need to
+withdraw'; `evenhub ls`: 1.0.199 Published, channel public (1.0.178 and 1.0.171 Approved, no channel). GitHub release
+v1.0.199 created (tag at cebe783, the 1.0.199 release commit; Latest; v1.0.171 no longer Latest), asset
+hud-desk-1.0.199.ehpk = `evenhub download 1.0.199` (721,041 B, sha256 f9b32e74c443fffa280db9e91ab8f22f6effb01f8b865c907c7e94446ac4d50e);
+the copy downloaded back from GitHub hashes equal. Private check: 1.0.199 network whitelist []; `git grep` of app/ at
+cebe783 for the CLAUDE.local.md values found nothing. The 1.0.232 submission texts now say 'new since 1.0.199'
+(store/features.md and store/listing.md what's-new, 444 characters; docs/release-notes/v1.0.232.md without the
+items already public in 1.0.199, and without the sign-up-box item). README, TODOS, CLAUDE.md public lines updated.
+Eugene was sent self-contained previews of store/gallery.html and the held website on Telegram (images inlined, no
+visit counter). NOT done: his review; website approval; his Even Hub submit of 1.0.232.
+
 2026-12-08 UTC: coordinator merged worker store-1232 (Claude; e6a74d3, 074a9b7, fa95d71) WITHOUT site/ and without
 the recaptured store/screenshots/12-reader-list.png and 24-keys.png (site/img copies them; tests/ check they match).
 Those stay on local branch eugene8080/store-1232 (worktree kept) until Eugene approves the website: a push of site/

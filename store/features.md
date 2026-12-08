@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-08. Current beta: **1.0.232**. Public: **1.0.171** (published 2026-12-04). Even Hub 2026-12-05: **1.0.178** Approved (submitted 2026-12-04; 1.0.177 withdrawn for its short note), **1.0.199** In Review.
+Updated: 2026-12-08. Current beta: **1.0.232**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
 
 Open this file when you update a release in Even Hub:
 
@@ -708,5 +708,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.232: new since 1.0.171: a Reader with three tabs. Clipped: whole articles you send from Android's share sheet or desktop Chrome. Feed: your newspapers as headline lists, free stories first, your monthly allowance shown, markers for fetched and read. PC Library: browse folders on your PC. Copies on your phone read offline. AI Chat adds Antigravity and can switch engine mid-chat. Bluetooth keyboard: Ctrl+1-6. Pages the glasses refuse now retry.
+1.0.232: new since 1.0.199: the Reader has three tabs. Clipped: the articles you send. Feed (new): your newspapers as headline lists, free stories first, your monthly allowance shown, markers for fetched and read; add any paper by RSS or front page. PC Library: your PC's folders. Copies on your phone read offline. The phone's Reader card follows the glasses. Settings fold into cards; choose local or cloud AI per task. Ctrl+6 opens Settings.
 <!-- whatsnew:end -->

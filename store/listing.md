@@ -12,7 +12,7 @@ phone-reader.png in `store/screenshots/` (transparent originals in `native/`, sa
 The article pictures use one public-domain text (The Sun, New York, 21 September 1897); every other paper and story is invented.
 Public submission 'What's new' (kept here because the next beta release overwrites the features.md block):
 
-> 1.0.232: new since 1.0.171: a Reader with three tabs. Clipped: whole articles you send from Android's share sheet or desktop Chrome. Feed: your newspapers as headline lists, free stories first, your monthly allowance shown, markers for fetched and read. PC Library: browse folders on your PC. Copies on your phone read offline. AI Chat adds Antigravity and can switch engine mid-chat. Bluetooth keyboard: Ctrl+1-6. Pages the glasses refuse now retry.
+> 1.0.232: new since 1.0.199: the Reader has three tabs. Clipped: the articles you send. Feed (new): your newspapers as headline lists, free stories first, your monthly allowance shown, markers for fetched and read; add any paper by RSS or front page. PC Library: your PC's folders. Copies on your phone read offline. The phone's Reader card follows the glasses. Settings fold into cards; choose local or cloud AI per task. Ctrl+6 opens Settings.
 
 2026-11-05 screenshot refresh: dedicated Eugene Chrome now confirms **public1.0.36
 is Live** (no longer awaiting release review). Preserved the newer portal wording
@@ -294,6 +294,10 @@ spinner on its L frame, and the GitHub README.
   Publish to hub and SUBMITTED for review (portal: Submitted Nov 30, 2026 6:56 PM portal time, In review / Awaiting
   review; CLI ls: 1.0.145 In Review). The portal asked for no release notes at submission (no form appeared); the
   build's own changelog is its 1.0.145 beta note. Public stays 1.0.36 until approval.
+- 2026-12-08: 1.0.199 is public (Eugene: 'already alive'; CLI ls: 1.0.199 Published, channel public). GitHub
+  release v1.0.199 (tag at cebe783, Latest) carries the package Even Hub serves (`evenhub download 1.0.199`: 721,041 B,
+  sha256 f9b32e74c443fffa280db9e91ab8f22f6effb01f8b865c907c7e94446ac4d50e; the GitHub copy hashes equal). The 1.0.232
+  what's-new above now reads 'new since 1.0.199'.
 - 2026-12-04: 1.0.171 APPROVED by Even Hub and published by Eugene in the portal (CLI ls: 1.0.171 Published,
   channel public). GitHub release v1.0.171 (tag at ff7effb) carries the package Even Hub serves.
 - 2026-12-03: public submission prepared: v1.0.171 (the 1.0.170 app with a 'new since 1.0.145' upload note, the
