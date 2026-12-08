@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-08 UTC beta 1.0.236 (bridge 1.0.236, app unchanged): coordinator reviewed and merged worker watch-photos
+(Claude, merge 5039e95): chat messages carry photo: true; POST /api/watch/chat/photo answers a one-time
+/api/watch/img/<token> link (128-bit, 60 s, 3 fetches, memory only) to a JPEG within 454 px and 60 KB; the link
+needs no Authorization (Connect IQ makeImageRequest cannot send one) but passes the private-host gate first; the log
+names /api/watch/img/* only. Review: gate order checked in handleWatch (host gate, then the link, then the key for
+every other route). Merged tree and after the release edits, with WATCH_TEST_FFMPEG set: npm test 1,442 tests,
+1,440 pass, 2 skipped, 0 fail; app tsc and build pass. beta:update: 1.0.236 on beta, 765,603 B; 1.0.233 still In
+Review. bridge:restart via the task, health 200 after 1.6 s; bridgeVersion 1.0.236. Live, read-only, through the
+tailnet origin (statuses and sizes only): one WhatsApp photo -> 200 in 7,079 ms (Beeper download + conversion),
+424 x 454; the same request without a key 401; the link served image/jpeg 29,404 B three times (1-3 ms), the 4th
+fetch 404. NOT done: the photo on the watch itself (hud-watch build 710b748; the 9.3 simulator's makeImageRequest
+makes no request); the 7 s first answer is long for a watch.
+
 2026-12-08 UTC worker watch-photos (Claude; branch eugene8080/watch-photos, NOT merged, no beta, no bridge restart): HUD
 Watch can open a chat photo (Eugene compared Garmin's WhatsApp app: 'Photo - Select to view'). Contract in
 docs/watch-api.md. (1) GET /api/watch/chat: `photo: true` on a message with an image the glasses' path can fetch (absent
