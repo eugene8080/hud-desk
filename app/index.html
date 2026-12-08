@@ -568,6 +568,10 @@
       .glist-c, .glist-m { flex: none; width: 2ch; font-family: var(--font-value); text-align: center; color: var(--muted); }
       .glist-c { color: var(--accent); font-weight: 600; }
       .glist-m .dot, .glist-note .dot { display: inline-block; vertical-align: middle; }
+      /* A Reader document in progress (the glasses' moving dots): a pulsing dot before the title. */
+      .doc-work { align-self: center; margin-right: 8px; animation: doc-work 1s ease-in-out infinite; }
+      @keyframes doc-work { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+      @media (prefers-reduced-motion: reduce) { .doc-work { animation: none; } }
       .glist-b { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
       .glist-t { display: flex; min-width: 0; }
       /* Up to two lines (a sender and subject is long at 360 px), then an ellipsis. */

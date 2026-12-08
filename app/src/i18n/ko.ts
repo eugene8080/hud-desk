@@ -453,6 +453,7 @@ export const ko: Record<Key, string> = {
   readerKindText: '텍스트',
   readerKindMd: 'MD',
   readerConverting: '변환 중…',
+  readerWorking: '처리 중',
   readerFailedShort: '실패',
   readerPaywallShort: '유료',
   readerPartial: '앞부분만(유료 기사)',

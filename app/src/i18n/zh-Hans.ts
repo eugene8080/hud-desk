@@ -454,6 +454,7 @@ export const zhHans: Record<Key, string> = {
   readerKindText: '文本',
   readerKindMd: 'MD',
   readerConverting: '转换中…',
+  readerWorking: '处理中',
   readerFailedShort: '失败',
   readerPaywallShort: '付费墙',
   readerPartial: '仅开头部分（付费墙）',

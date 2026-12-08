@@ -469,6 +469,7 @@ export const en = {
   readerKindText: 'Text',
   readerKindMd: 'MD',
   readerConverting: 'Converting…',
+  readerWorking: 'Working',
   readerFailedShort: 'Failed',
   // 2026-12-04 (paywalled links): a failed link that kept the start of its article (a paywall teaser).
   readerPaywallShort: 'Paywall',

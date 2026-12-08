@@ -11,7 +11,8 @@ import type { SessionColumns } from './session-list';
 // fetched; '[Web|20:04|P]' with the phone mark). item: the document behind a Clipped row, so the card keeps its per-row
 // actions (share, delete, Keep on phone, conversions). pick: what a click on the row does on the glasses; absent on a
 // heading or a message row.
-export type MirrorRow = { marker: string; title: string; right: string; item?: ReaderItem; pick?: () => void };
+// busy: the row's document is in progress (converting, downloading, being fetched): the card shows its working sign.
+export type MirrorRow = { marker: string; title: string; right: string; busy?: boolean; item?: ReaderItem; pick?: () => void };
 export type MirrorTab = { tab: ReaderTab; count: number | null; phoneOnly: boolean };
 export type ReaderMirror = {
   tab: ReaderTab;
@@ -48,6 +49,7 @@ export function mirrorRows(columns: readonly SessionColumns[], options: MirrorRo
       marker: column.marker ?? '',
       title: column.title ?? '',
       right: column.right ?? '',
+      ...(column.busy && { busy: true }),
       ...(item && { item }),
       ...(pickable && { pick: () => options.pick(i) }),
     });

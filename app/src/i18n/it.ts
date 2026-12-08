@@ -453,6 +453,7 @@ export const it: Record<Key, string> = {
   readerKindText: 'Testo',
   readerKindMd: 'MD',
   readerConverting: 'Conversione…',
+  readerWorking: 'In corso',
   readerFailedShort: 'Errore',
   readerPaywallShort: 'Paywall',
   readerPartial: 'Solo l\'inizio (paywall)',

@@ -10901,3 +10901,97 @@ test('Phone mirror: each Reader list the glasses draw is published to the phone 
   for (let i = 0; i < 10; i++) await new Promise(resolve => setImmediate(resolve));
   assert.ok(h.pages.at(-1) && !readerRows(h)[0]?.startsWith('[Clipped'), 'a document page replaced the list');
 });
+
+// ---- Reader rows in progress show the Coding dots (worker reader-busy, 2026-12-08) ----
+// Eugene: "I want the same symbol that we see in coding when the session is thinking. the two moving dots".
+const gutterOf = h => container(h, 'menu-cursor').content.split('\n').map(row => row.slice(1));
+const isDot = text => listExports.MENU_DOTS.includes(text) || ['·  ', ' · ', '  ·'].includes(text);
+const stepDots = async h => { for (const fn of [...h.timers.values()]) fn(); await h.flush(); };
+
+test('Reader busy: a converting Clipped document animates (frames advance) and stops when ready; pixel font too', async () => {
+  for (const storage of [{}, { 'list-text': 'terminus' }]) {
+    const docs = readerFixture();
+    docs.items[0].status = 'converting';
+    const h = await readerHarness(docs, { storage });
+    assert.equal(h.timers.size, 1, `one dot animation (${JSON.stringify(storage)})`);
+    if (!storage['list-text']) {
+      const first = gutterOf(h)[1];
+      assert.ok(isDot(first), `dot: '${first}'`);
+      await stepDots(h);
+      assert.notEqual(gutterOf(h)[1], first, 'the frame advanced');
+      assert.ok(isDot(gutterOf(h)[1]));
+    } else {
+      const before = sentFineTiles(h).join('|');
+      await stepDots(h);
+      assert.notEqual(sentFineTiles(h).join('|'), before, 'a pixel list writes the next dot frame');
+    }
+    docs.items[0].status = 'ready';
+    await h.debounce();
+    assert.equal(h.timers.size, 0, 'the animation stops with the last converting row');
+    if (!storage['list-text']) assert.equal(gutterOf(h)[1], '/', 'the row shows its normal marker');
+  }
+});
+
+test('Reader busy: a PC Library file converting or downloading shows the dots, re-reads, and stops when done (folder page and Recent)', async () => {
+  const docs = readerFixture();
+  withLibrary(docs);
+  let working = true;
+  const browse = docs.reader.browse;
+  docs.reader.browse = async (...args) => {
+    const page = await browse(...args);
+    if (args[1] !== '') return page;
+    return { ...page, items: page.items.map(entry => entry.name === 'Atlas.pdf'
+      ? { ...entry, doc: { id: 'doc-atlas', status: working ? 'converting' : 'ready', engine: working ? null : 'text', opened: false, position: 0, length: working ? 0 : 50, ...(working && { downloading: 'OneDrive' }) } } : entry) };
+  };
+  const h = await libraryHarness(docs, { 'reader-tab': 'pc' });
+  await h.pickRow(3); // Books
+  assert.deepEqual(readerRows(h), ['Sort: Name', 'Fiction', 'Handbook', 'Atlas', 'Notes']);
+  assert.equal(h.timers.size, 1);
+  assert.ok(isDot(gutterOf(h)[4]), `the Atlas row: '${gutterOf(h)[4]}'`);
+  const first = gutterOf(h)[4];
+  await stepDots(h);
+  assert.notEqual(gutterOf(h)[4], first, 'the frame advanced');
+  assert.ok([...h.timeouts.values()].some(({ delay }) => delay === 3000), 'the folder page is read again while a file is in progress');
+  working = false;
+  await h.debounce();
+  assert.equal(gutterOf(h)[4], '/', 'normal marker when done');
+  assert.equal(h.timers.size, 0);
+  assert.ok(![...h.timeouts.values()].some(({ delay }) => delay === 3000), 'no re-read once nothing runs');
+});
+
+test('Reader busy: Recently opened re-reads while a document converts', async () => {
+  const docs = readerFixture();
+  withLibrary(docs);
+  let status = 'converting';
+  docs.reader.recent = async () => ({ ok: true, items: [{ ...docs.items.find(item => item.id === 'doc-handbook'), source: 'library', status }], hasMore: false, total: 1 });
+  const h = await libraryHarness(docs, { 'reader-tab': 'pc' });
+  await h.pickRow(2); // Recently opened (row 1 is the tab row)
+  assert.equal(h.timers.size, 1);
+  assert.ok(isDot(gutterOf(h)[1]));
+  assert.ok([...h.timeouts.values()].some(({ delay }) => delay === 3000));
+  status = 'ready';
+  await h.debounce();
+  assert.equal(h.timers.size, 0);
+  assert.equal(gutterOf(h)[1], '-');
+});
+
+test('Reader busy: a fetching headline animates on native and pixel fonts, then shows its normal marker', async () => {
+  for (const storage of [{}, { 'list-text': 'terminus' }]) {
+    const docs = readerFixture();
+    withNews(docs);
+    const h = await moduleHarness({ capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: 1 }, storage: { module: 'reader', ...storage }, reader: docs.reader });
+    await h.pickRow(1); // Clipped -> Feed
+    assert.equal(h.timers.size, 1, JSON.stringify(storage));
+    if (!storage['list-text']) {
+      const first = gutterOf(h)[3];
+      assert.ok(isDot(first), `the fetching row: '${first}'`);
+      await stepDots(h);
+      assert.notEqual(gutterOf(h)[3], first);
+      assert.equal(gutterOf(h)[2], '/', 'a ready, unopened headline keeps its marker');
+    } else {
+      const before = sentFineTiles(h).join('|');
+      await stepDots(h);
+      assert.notEqual(sentFineTiles(h).join('|'), before, 'a pixel list writes the next dot frame');
+    }
+  }
+});
