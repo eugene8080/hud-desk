@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-08 UTC: HUD Watch started (Eugene approved the plan): a Garmin Connect IQ app (tactix 8 = Connect IQ device
+fenix847mm) for WhatsApp and Coding approvals with voice dictation, in a separate private repo `hud-watch` (Claude
+session there, from its docs/handover-2026-12-08.md). The bridge part stays HERE: worker `watch-api` (Codex, child
+worktree, dispatch ctx_ab47b4da1a80) builds `/api/watch/*`, a watch key that opens only those routes, and Ogg Opus
+transcription, per the draft contract in hud-watch docs/bridge-contract.md; it publishes the final contract as
+docs/watch-api.md. Basis checked 2026-12-08: Connect IQ API 6.0.3 (SDK 9.3) added `Toybox.Audio.Capture` and lists the
+fēnix 8 47/51 mm incl. tactix 8; this PC has SDK 9.2.0, whose fenix847mm file says CIQ 6.0.2. NOT done: merge, beta,
+bridge restart (coordinator, after the worker reports); SDK 9.3 install and watch firmware update (Eugene).
+
 2026-12-08 16:15 UTC: Eugene SUBMITTED 1.0.233 for public review, entered in the Even Hub campaign 'Create with Even
 Hub: Daily Utility', track Routines (entry text: the coordinator's draft; read-only now). `evenhub ls`: 1.0.233 In Review
 (channel beta), 1.0.199 Published public. Listing: description store/description.txt (1,810 characters), tags claude,
