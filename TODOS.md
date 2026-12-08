@@ -210,6 +210,11 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   listed ready: engine=archive, 164 words with 'Subscribe to unlock this article' (3 of 5 FT ready items). Worker
   archive-teaser (Cursor, merged, beta 1.0.226): archive copies pass the teaser check; saved ones demoted.
 
+- [ ] **'Location: All / Phone' missing everywhere on 1.0.228 (Eugene, 2026-12-07).** phoneOnlyMenu and newsPhoneMenu need
+  offlineUsable() (offlineStore !== null); the store opens lazily, likely null online. Worker location-row (Cursor,
+  started). Also: 'anti gravity is not there at all' (same day): the bridge lists it available (0.0 s); where it is
+  missing in the app waits on Eugene.
+
 - [ ] **Glasses cursor lands on a list's heading (Eugene, 2026-12-07, beta 1.0.212: "the top row shows news feeds
   and you can move the cursor to it but you can't click on it").** Cause: main.ts cursor step skips headings, then
   clamps to row 0 when no previous page exists. Same in every pickHead list (News feeds, headlines, library browser,
