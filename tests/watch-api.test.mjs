@@ -183,12 +183,15 @@ test('coding projects attention order, sanitized history and menu choices, and g
   assert.equal(items[4].a, 'other');
   const h = 'session-0';
   const thread = (await get('coding/thread?h=' + h)).data;
-  assert.deepEqual(Object.keys(thread), ['h', 't', 's', 'lines', 'menu', 'replies']);
+  assert.deepEqual(Object.keys(thread), ['h', 't', 's', 'lines', 'older', 'menu', 'replies']);
   assert.equal(thread.s, 'ask');
   assert.equal(thread.lines.length, 12);
-  assert.equal(thread.lines[0], 'Line 2');
-  assert.equal(Array.from(thread.lines.at(-1)).length, 80);
-  assert(thread.lines.at(-1).endsWith('…'));
+  // Default fixture: 14 source lines; the last wraps at the space then hard-splits the rest.
+  assert.equal(thread.lines[0], 'Line 4');
+  assert.equal(typeof thread.older, 'string');
+  assert(thread.lines.every(line => Array.from(line).length <= 80));
+  assert(!thread.lines.at(-1).endsWith('…'));
+  assert(thread.lines.some(line => /^海+$/u.test(line)));
   assert.equal(thread.menu.q.length, 200);
   assert(thread.menu.q.startsWith('Proceed?'));
   assert.equal(thread.menu.opts.length, 9);
@@ -229,6 +232,104 @@ test('watch keeps a terminal menu actionable when screen text is suppressed', as
   const { lines, menu } = (await get('coding/thread?h=session-0')).data;
   assert.deepEqual(lines, ['Recent conversation']);
   assert.equal(menu.id, MENU.id);
+});
+
+test('watch coding thread wraps long lines, honors n, and pages with a stable older cursor', async t => {
+  const words = [];
+  for (let i = 0; ; i++) {
+    const word = 'w' + i;
+    const trial = words.length ? words.join(' ') + ' ' + word : word;
+    if (trial.length > 300) break;
+    words.push(word);
+  }
+  const pad = 300 - words.join(' ').length - 1;
+  if (pad > 0) words.push('z'.repeat(pad));
+  const longLine = words.join(' ');
+  assert.equal(longLine.length, 300);
+  const many = Array.from({ length: 50 }, (_, i) => 'Row ' + String(i).padStart(2, '0'));
+  let text = 'Lead-in\n' + longLine + '\nTrailer';
+  const { get } = await serve(t, { orca: {
+    readThread: async () => ({ text, menu: MENU }),
+    readHistory: async () => ({ text }),
+  } });
+
+  const longPage = (await get('coding/thread?h=session-0&n=40')).data;
+  const joined = longPage.lines.join(' ');
+  for (const word of words) assert(joined.includes(word), 'missing ' + word);
+  assert(longPage.lines.every(line => Array.from(line).length <= 80));
+  assert(longPage.lines.length >= 4);
+  assert.equal(longPage.menu.id, MENU.id);
+
+  text = many.join('\n');
+  assert.equal((await get('coding/thread?h=session-0&n=1')).data.lines.length, 1);
+  assert.equal((await get('coding/thread?h=session-0&n=40')).data.lines.length, 40);
+  for (const n of ['0', '41', 'abc', '1.5', '']) {
+    const bad = await get('coding/thread?h=session-0&n=' + n);
+    assert.equal(bad.status, 400);
+    assert.deepEqual(bad.data, error('bad-request'));
+  }
+  assert.equal((await get('coding/thread?h=session-0')).data.lines.length, 12);
+
+  const seen = [];
+  let page = (await get('coding/thread?h=session-0&n=12')).data;
+  assert.deepEqual(page.lines, many.slice(38));
+  seen.push(...page.lines);
+  while (page.older) {
+    const next = await get('coding/thread?h=session-0&n=12&before=' + encodeURIComponent(page.older));
+    assert.equal(next.status, 200);
+    page = next.data;
+    assert.equal(page.menu.id, MENU.id);
+    seen.unshift(...page.lines);
+  }
+  assert.deepEqual(seen, many);
+  assert.equal(page.older, null);
+  assert.equal(page.lines[0], 'Row 00');
+
+  const newest = (await get('coding/thread?h=session-0&n=10')).data;
+  const olderCursor = newest.older;
+  const beforeAppend = (await get('coding/thread?h=session-0&n=5&before=' + encodeURIComponent(olderCursor))).data;
+  text = many.join('\n') + '\nRow 50\nRow 51';
+  const afterAppend = (await get('coding/thread?h=session-0&n=5&before=' + encodeURIComponent(olderCursor))).data;
+  assert.deepEqual(afterAppend.lines, beforeAppend.lines);
+  assert.equal(afterAppend.older, beforeAppend.older);
+
+  text = 'Cleared session output';
+  const expired = await get('coding/thread?h=session-0&n=5&before=' + encodeURIComponent(olderCursor));
+  assert.equal(expired.status, 409);
+  assert.deepEqual(expired.data, error('cursor-expired'));
+
+  for (const cursor of ['not-a-cursor', 'eyJ2IjoxfQ', Buffer.from('{"v":2,"o":0,"s":0,"f":"deadbeef"}').toString('base64url')]) {
+    const bad = await get('coding/thread?h=session-0&before=' + encodeURIComponent(cursor));
+    assert.equal(bad.status, 400);
+    assert.deepEqual(bad.data, error('bad-request'));
+  }
+
+  text = Array.from({ length: 40 }, () => 'x'.repeat(80)).join('\n');
+  const heavy = await get('coding/thread?h=session-0&n=40');
+  assert.equal(heavy.status, 200);
+  assert(heavy.bytes <= 8192);
+  assert(heavy.data.lines.length <= 40);
+  assert.equal(heavy.data.menu.id, MENU.id);
+});
+
+test('watch coding thread pages from screen text into longer saved history', async t => {
+  const historyLines = Array.from({ length: 30 }, (_, i) => 'Hist ' + String(i).padStart(2, '0'));
+  const screenLines = historyLines.slice(20);
+  const { get } = await serve(t, { orca: {
+    readThread: async () => ({ text: screenLines.join('\n'), menu: null }),
+    readHistory: async () => ({ text: historyLines.join('\n') }),
+  } });
+  const newest = (await get('coding/thread?h=session-0&n=5')).data;
+  assert.deepEqual(newest.lines, historyLines.slice(25));
+  assert.equal(typeof newest.older, 'string');
+  const seen = [...newest.lines];
+  let page = newest;
+  while (page.older) {
+    page = (await get('coding/thread?h=session-0&n=5&before=' + encodeURIComponent(page.older))).data;
+    seen.unshift(...page.lines);
+  }
+  assert.deepEqual(seen, historyLines);
+  assert.equal(page.older, null);
 });
 
 test('watch chat list, message page, transcription and writes use bounded fixture data', async t => {

@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-08 UTC worker watch-paging (Cursor; branch eugene8080/watch-paging, NOT merged, no beta, no bridge restart): GET /api/watch/coding/thread wraps source lines at 80 characters (word boundaries; hard-split only for a word longer than 80) instead of clipping with …; `n` query 1–40 (default 12 for old watches); `older` / `before` page backward with a source-anchored cursor (409 cursor-expired on /clear-style reset, 400 for a bad cursor); pages continue into saved history when it ends with the screen text. docs/watch-api.md updated. Fixtures only. NOT done: coordinator merge / beta / bridge restart; hud-watch already builds against the contract in parallel.
+
 2026-12-08 UTC worker site-video (Cursor; branch eugene8080/site-video, NOT merged, no push): click-to-load 4-minute tour
 on the home page after the hero ('Watch the 4-minute tour', local poster site/img/video/tour-poster.jpg from the 1.0.233
 tour mp4 at 1.5 s, iframe to youtube-nocookie only after play; link to the 57 s short). Privacy 'This website' sentence in

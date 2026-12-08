@@ -44,17 +44,26 @@ Summary JSON is at most 160 bytes. Every other answer is at most 8,192 bytes. Di
 
 At most 12 items, ordered by `ask` first and then newest activity. Titles are up to 40 characters. States are `ask`, `work` and `idle`. Agents are `claude`, `codex`, `cursor` and `other`. `age` is seconds since the latest recorded activity, or zero if the source has no time.
 
-### `GET /api/watch/coding/thread?h=<handle>`
+### `GET /api/watch/coding/thread?h=<handle>[&n=<1-40>][&before=<cursor>]`
 
 ```json
 {
-  "h": "<handle>", "t": "<title>", "s": "ask", "lines": ["<recent conversation line>"],
+  "h": "<handle>", "t": "<title>", "s": "ask", "lines": ["<conversation line>"],
+  "older": "<opaque cursor or null>",
   "menu": { "id": "<menu id>", "q": "<question>", "opts": [{ "v": "1", "label": "<choice label>" }] },
   "replies": ["<quick reply label>"]
 }
 ```
 
-Returns the last 12 available nonempty conversation lines, oldest first, up to 80 characters each. Terminal menus can hide screen conversation text. The bridge then reads saved history or limited scrollback when available. The title has the same limit as the Coding list. The menu is `null` when closed. An open menu sets `s` to `ask`, with up to 200 characters for the question and nine options in menu order. Option and reply labels have up to 60 characters. Replies are the labels from `GET /api/replies`, in its original order.
+Returns up to `n` nonempty conversation lines, oldest first. `n` defaults to 12 when omitted (old watches that send no `n` keep today's page size). Values outside 1–40, or a non-integer, get 400 `bad-request`.
+
+Each source line longer than 80 characters is wrapped into several display lines of at most 80 at word boundaries; a single word longer than 80 is hard-split. Conversation text is not clipped by the per-line limit. Under the 8,192-byte answer budget the bridge drops whole lines from the old end of the page (never mid-JSON).
+
+`older` is an opaque cursor for the next older page, or `null` when nothing older is available. Pass it as `before=<cursor>` to receive the `n` lines just before that point, oldest first, with a new `older`. Cursors stay valid while new output is appended at the end. A `/clear`, compaction, restarted session, or a mismatch between screen text and saved history that invalidates the anchor returns 409 `cursor-expired` (reload the newest page). A malformed cursor returns 400 `bad-request`.
+
+Line source: the live screen text when present; when a terminal menu hides screen text, the saved history (or limited scrollback) from `GET /api/history`. When the saved history ends with the screen text, pages continue into that older history rather than stopping at the start of the screen. `older` is `null` only after the oldest line of that combined source. A paged answer carries the same current `menu` and `replies` as the newest page so the watch can still answer from any page.
+
+The title has the same limit as the Coding list. The menu is `null` when closed. An open menu sets `s` to `ask`, with up to 200 characters for the question and nine options in menu order. Option and reply labels have up to 60 characters. Replies are the labels from `GET /api/replies`, in its original order.
 
 ### `POST /api/watch/coding/choice`
 
@@ -126,3 +135,4 @@ The bridge tests exercise its HTTP routes with synthetic Coding and Beeper fixtu
 - Summary defines an explicit unavailable snapshot (`at: 0`, zero counts, `stale: true`) when no sample younger than 30 seconds can be served. The refresh deadline is 2.7 seconds.
 - The API defines fallbacks for unavailable activity times, chat titles and previews, and counts a manually marked unread chat as one in its list row. Chat network names and filtering are case-insensitive. Messages without a usable ID are omitted.
 - The contract now specifies zero-based replies, the additional label limits, byte-budget clipping, the UTF-16 input limit for outgoing text, and error codes for invalid fields, unavailable modules and unknown sessions. Dictation defaults to English when `lang` is omitted.
+- Coding thread lines wrap at 80 characters instead of clipping; `n` (1–40, default 12) and `before`/`older` page backward through screen text and extending saved history; invalid cursors are 400, expired cursors are 409 `cursor-expired`.
