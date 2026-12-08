@@ -481,11 +481,18 @@ for (const chat of aiChats) Object.assign(chat, { working: false, unread: false,
 // .local/store-assets/ (made on this PC by scripts/video-assets.mjs: the local Ollama model, local Whisper, the bridge's
 // EPUB conversion). Sends, shares and choices answer 'ok' and go nowhere: this fixture has no bridge behind it.
 const video = process.env.STORE_VIDEO === '1';
+// The lifestyle video (STORE_LIFESTYLE=1 with STORE_VIDEO=1; docs/video/storyboard-lifestyle.md): the same data plus Sam, an
+// invented friend planning a film night (the couch scene), and the local model's Greek-yogurt answer (the supermarket
+// scene). Off by default, so the 1.0.233 tour's Messaging list records as before.
+const lifestyleMode = video && process.env.STORE_LIFESTYLE === '1';
 const optionalJson = file => { try { return JSON.parse(readFileSync(new URL(`../.local/store-assets/${file}`, import.meta.url), 'utf8')); } catch { return null; } };
+const yogurtAnswer = lifestyleMode ? optionalJson('video-yogurt-answer.json') : null;
 const videoData = video ? {
   summary: optionalJson('video-santa-summary.json'),
   voices: Object.fromEntries(['coding-reply', 'jo-message', 'jo-reply'].map(id => [id, optionalJson(`video-voice-${id}.json`)?.transcript ?? null])),
   book: optionalJson('book/book.json'),
+  // Only an answer that passed scripts/video-assets.mjs's plausibility check (check.ok) is ever shown.
+  yogurt: yogurtAnswer?.check?.ok ? { question: yogurtAnswer.question, answer: yogurtAnswer.answer, model: yogurtAnswer.model } : null,
 } : null;
 if (video) {
   const santa = readerItems.find(item => item.id === 'santa');
@@ -511,6 +518,17 @@ if (video) {
   newsDocs.find(doc => doc.id === 'harbour-1').length = newsTexts['harbour-1'].length;
   // The local engine shows the model that wrote the cached answer.
   if (videoData.summary) Object.assign(aiEngines.find(engine => engine.id === 'local'), { model: videoData.summary.model, models: [videoData.summary.model] });
+}
+if (lifestyleMode) {
+  // Sam (invented), newest in Messaging: a film night on Friday; the couch scene answers by voice.
+  chats.unshift({ id: 'sam', title: 'Sam', date: now - 3 * 60000, unread: true, unreadCount: 1, network: 'Signal' });
+  chatMessages.sam = [
+    { id: 'm1', own: false, from: 'Sam', date: now - 34 * 60000, text: 'Film night at mine on Friday? Pizza at seven.' },
+    { id: 'm2', own: true, from: '', date: now - 31 * 60000, text: 'Who else is coming?' },
+    { id: 'm3', own: false, from: 'Sam', date: now - 3 * 60000, text: 'Ana and Leo. And it is your turn to pick the film!' },
+  ];
+  // The yogurt answer's model is the local engine's model (the summary's model when both exist: the same default).
+  if (videoData.yogurt && !videoData.summary) Object.assign(aiEngines.find(engine => engine.id === 'local'), { model: videoData.yogurt.model, models: [videoData.yogurt.model] });
 }
 const aiSummaries = aiChats.map(({ history, pending, ...summary }) => summary);
 const aiSettings = { engines: aiEngines, keySources: { openrouter: 'file', gemini: 'phone', local: 'phone' }, ollamaWebNeedsCredits: false };
@@ -670,8 +688,19 @@ api.chat.share=async()=>({ok:true});
 api.chat.shareImage=async()=>({ok:true});
 api.chat.transcribe=async(chatId,messageId)=>{await pause(1500);if(chatId==='jo'&&messageId==='j9'&&video.voices['jo-message'])return {text:video.voices['jo-message'],language:'en'};throw new Error('Store preview: no cached transcript');};
 // Ask AI: a new chat answers only with the local model's cached answer for its source and question; anything else fails.
+// The lifestyle video's standalone chat (no source) answers the Greek-yogurt question with the cached local answer.
 const videoChats=[];
-const answerFor=c=>c.item?.kind==='reader'&&c.item.id==='santa'&&video.summary&&/summar/i.test(c.history.at(-1)?.content||'')?video.summary.answer:null;
+const answerFor=c=>{const last=c.history.at(-1)?.content||'';
+  if(c.item?.kind==='reader'&&c.item.id==='santa'&&video.summary&&/summar/i.test(last))return video.summary.answer;
+  if(!c.item&&video.yogurt&&/yog/i.test(last))return video.yogurt.answer;
+  return null;};
+// ?offline=1 (the lifestyle video's plane scene): the PC cannot be reached, as in airplane mode. The app then opens the
+// Reader on the phone's copy ('On phone'); needs a non-demo pairing code, since Demo mode keeps no copy (app/src/main.ts
+// openOffline). Each call fails the way an unreachable bridge fails (a TypeError from fetch).
+if(new URLSearchParams(location.search).get('offline')==='1'){
+  const away=async()=>{throw new TypeError('Failed to fetch');};
+  api.health=away;api.capabilities=away;api.threads=away;
+}
 const tick=c=>{if(!c.working||Date.now()-c.startedAt<window.__video.thinkMs)return;const answer=answerFor(c);c.working=false;
   if(!answer){c.error='Store preview: no cached answer';return;}
   c.history.push({role:'assistant',content:answer,engine:c.engine,model:c.model});c.unread=true;c.repliedAt=Date.now();c.updatedAt=Date.now();};
@@ -773,6 +802,12 @@ const server = await createServer({
     load(id) { if (id === '\0store-api') return api; },
     transformIndexHtml(html) { return html.replace('<head>', '<head>' + shim); },
     configureServer(dev) {
+      // The fixture's mode, for scripts/make-video.mjs to check before it records (a JSON page on the app's own origin;
+      // the lifestyle capture also opens it to clear the phone copy's database while no app page holds it open).
+      dev.middlewares.use('/__store/mode', (request, response) => {
+        response.setHeader('content-type', 'application/json'); response.setHeader('cache-control', 'no-store');
+        response.end(JSON.stringify({ video, lifestyle: lifestyleMode, yogurt: !!videoData?.yogurt, book: !!videoData?.book }));
+      });
       dev.middlewares.use('/__store/keys', (request, response) => {
         if (request.method === 'POST') {
           let body = '';
@@ -813,3 +848,4 @@ console.log(`Japanese preview URL: http://127.0.0.1:${port}/?code=demo&lang=ja`)
 console.log(`Store pictures URL: http://127.0.0.1:${port}/?code=demo&lang=en&prefs=list-text:blex14,reader-text:terminus,reader-font:terminus,reader-turn-bg:tube,reader-halo:off`);
 console.log('Synthetic data only. Sending and session creation are disabled.');
 if (video) console.log(`Video mode (STORE_VIDEO=1): summary ${videoData.summary ? 'cached' : 'MISSING'}, transcripts ${Object.values(videoData.voices).filter(Boolean).length}/3, book ${videoData.book ? 'cached' : 'missing'} (scripts/video-assets.mjs). Sends answer ok and go nowhere.`);
+if (lifestyleMode) console.log(`Lifestyle mode (STORE_LIFESTYLE=1): Sam's chat, yogurt answer ${videoData.yogurt ? 'cached' : 'MISSING (node scripts/video-assets.mjs --lifestyle)'}; ?offline=1 makes the PC unreachable.`);

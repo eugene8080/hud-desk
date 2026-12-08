@@ -1,0 +1,94 @@
+# HUD Desk lifestyle video: storyboard and build
+Updated: 2026-12-08 (UTC)
+
+Eugene's idea (2026-12-08): four everyday situations, 60-90 s. Each is an AI-made WIDE shot of a person wearing smart
+glasses, then a THROUGH-THE-LENS shot: the real HUD Desk display, recorded in the official G2 simulator with the store
+fixture (invented data), over an AI-made first-person clip. AI makes only the people and the places, never the display.
+Shot prompts: `docs/video/lifestyle-shots.md` (Eugene generates the 8 clips in his Higgsfield account).
+
+Generator: the 1.0.233 tour's pipeline (`docs/video/storyboard-1.0.233.md`): `scripts/make-video.mjs --lifestyle`
+(recording and the shot list), `scripts/video-compose.py` (lifestyle section: shots, cuts, joins),
+`scripts/video-assets.mjs --lifestyle` (the voice transcripts and the local model's answer), the fixture
+`scripts/store-preview.mjs` with `STORE_VIDEO=1` and `STORE_LIFESTYLE=1`. No narration; music is added by the coordinator
+on the joined cuts (Eugene picks a claim-free track). Every clip here is silent.
+
+## The four situations
+
+Badges as in the tour (gesture name, or key caps; typed text shows one key cap per character). One caption per situation,
+on its wide shot and its POV shot; no step captions.
+
+| #  | Situation    | Caption                                          | Steps on the glasses (input)                                                                                             | Data |
+|----|--------------|--------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------|------|
+| L1 | Cafe         | At the cafe: code with any Bluetooth keyboard    | `j` to Claude Code's session with a question; Enter: the question; Enter: its options; Tap: 'Click to choose'; Tap: answered; `r`: reply box; typing 'Also add a test for the 429 case.'; Enter: review; Enter: 'Sent' (the fixture sends nothing) | thread c90e12 (invented) |
+| L2 | Plane        | On the plane: your articles and books, offline   | The Reader with the PC out of reach: rows '[Web\|On phone]', '[EPUB\|On phone]'. Tap: the 1897 article ('Read from the phone'); Swipe: page 2; Double tap: back; Swipe: the book; Tap: opens it; Hold, swipes: Contents; Tap: the book's contents; Swipe x2: 'I. A SCANDAL IN BOHEMIA'; Tap: jumps there; Swipe: 'To Sherlock Holmes she is always *the* woman.' | public domain: The Sun, 21 Sep 1897; Sherlock Holmes (Gutenberg #1661) |
+| L3 | Couch        | On the couch: chats and voice replies            | Tap: Sam's chat (film night on Friday); Hold to talk: 'Listening...'; Release: Whisper's text, 'Tap to send'; Tap: 'sent' | Sam, Ana, Leo: invented |
+| L4 | Supermarket  | At the store: ask AI by voice                    | Tap: New chat, the engine list; Tap: Ollama (local model); Hold to talk; Release: the question, 'Tap to send'; Tap: Thinking (dots); the answer from the local model | local answer, below |
+| -  | End card     | HUD Desk / for Even Realities G2 / eugene8080.github.io/hud-desk | none                                                                                                    | -    |
+
+The first and the last shot (wide 1, the end card) carry a small fixed line: 'Scenes made with AI. The glasses display is
+the real app.' The plane's POV shot carries the public-domain credit line.
+
+Findings while recording (2026-12-08, simulator): the Coding options list is a firmware list. The ring's swipes and taps
+move and pick in it; the keyboard's arrows and Enter reach the app (Diagnostics logs them) but do not move or pick there.
+So the cafe answers the question with two taps and uses the keyboard for everything else. Module lists open with the
+cursor on the module row (row 0): the plane and the store set the cursor with silent swipes before recording.
+
+## Offline (the plane)
+
+Demo mode keeps no phone copy (`app/src/main.ts` openOffline), so the plane runs with a non-demo pairing code that carries
+an invented address (`https://your-pc.example.ts.net:8443`); the fixture still answers every call and nothing is reached.
+Setup: the phone copy's database is cleared, the article and the book are opened once online (the app keeps both), then the
+page loads with `&offline=1`: the fixture's health, capabilities and threads calls fail like an unreachable bridge
+(TypeError 'Failed to fetch'), and the app opens the Reader on the phone's copy, as in airplane mode. The 'Feed {3}' tab is
+the three News articles the app's own background sync saved while online.
+
+## AI output (all local, no cloud, no paid call)
+
+- L4: Windows' speech voice read each candidate question into a WAV, the local whisper.cpp (ggml-base.en, the bridge's
+  options) transcribed it, and the transcript went to the local Ollama model `qwen4-35b-a3b-ctx128k:latest` as a
+  standalone AI Chat question through the bridge's own AI Chat code (web search off). The answer is accepted only when
+  every protein and sugar figure per 100 g is plausible for plain Greek yogurt (protein 8-11.5 g, sugar 2.5-5 g; reference
+  about 9-10 g and 3-4 g). First question 'What is the nutrition of plain Greek yogurt per 100 grams? Keep it short.':
+  refused (its whole-milk line gave protein ~6.5 g). Second, clearer question 'Plain Greek yogurt, per 100 grams, how much
+  protein, sugar, fat and how many calories, answer in four short lines.' (Whisper's text): accepted, protein ~9-10 g,
+  sugar ~3-5 g, fat ~0-4 g nonfat/low-fat and ~8-10 g whole milk, ~59-97 kcal; the answer is shown as the model wrote it.
+  Both tries are in `.local/store-assets/video-yogurt-answer.json`.
+- L3: Whisper's transcript of 'Count me in. I will pick something funny and bring dessert. See you at seven.' is
+  'I will pick something funny and bring dessert. See you at 7.' (Whisper dropped the first three words); the video shows
+  Whisper's text.
+
+## Build
+
+```
+# once: the voice transcripts and the checked answer (Ollama on 127.0.0.1:11434, local Whisper)
+node scripts/video-assets.mjs --lifestyle
+# Orca terminal tabs (CLAUDE.md 'Terminal policy'):
+#   'Store fixture':  $env:STORE_VIDEO='1'; $env:STORE_LIFESTYLE='1'; node scripts/store-preview.mjs   (ffmpeg on PATH)
+#   'G2 Simulator':   as in scripts/make-video.mjs's header
+node scripts/make-video.mjs --lifestyle --capture        # record L1-L4, then build
+node scripts/make-video.mjs --lifestyle                  # build again from the recordings (e.g. when the AI clips arrive)
+node scripts/make-video.mjs --lifestyle --join           # join the order.txt lists again
+```
+
+Folder: `VIDEO_LIFESTYLE_DIR`, else the main checkout's `.local/video/lifestyle/` (gitignored). Eugene's clips go in it as
+`wide-N-*.mp4` and `pov-N-*.mp4` (N = 1 cafe, 2 plane, 3 couch, 4 store; the first match by name is used). The build picks
+them up by itself; until a clip exists its shot is a placeholder:
+
+- wide: a black card with the situation's name and the expected file name; clip name `NN-<slug>-wide-placeholder.mp4`;
+- POV: the tour's conference-room clip (`.local/video/background/`), blurred hard and dimmed, behind the glasses;
+  `NN-<slug>-pov-placeholder.mp4`.
+
+With the clips: a wide shot is cut to 5 s from 0.3 s in (all the clip has when it is shorter, never more than 6 s),
+cover-cropped to the cut's shape (the 9:16 cut keeps the middle third). A POV clip is blurred a little (sigma 1.2 at 854 px)
+and darkened to 86 %; a longer recording loops it with a 1 s crossfade. The end card sits over the last wide shot, blurred
+and dark.
+
+Output in `<folder>/out/`:
+
+- `16x9/` (1920x1080) and `9x16/` (1080x1920): one clip per shot, `01-cafe-wide`, `02-cafe-pov`, ... `09-end`; the tour's
+  clip format (H.264 High yuv420p, 30 fps, GOP 30 closed, AAC 48 kHz silent track, whole 16-frame blocks), so any subset
+  joins with `-c copy`. `order.txt` per folder: delete or add lines; a hand-edited list is kept (it may name a placeholder
+  or its real clip: the build finds the other).
+- `hud-desk-lifestyle-16x9.mp4`, `hud-desk-lifestyle-9x16.mp4`: the shots of each order.txt with 0.3 s crossfades, a
+  0.5 s fade in and 0.6 s fade out, silent.
+- `hud-desk-lifestyle-contact-sheet.png`: one frame per shot, a row per cut. `capture/LN/`: the recordings.

@@ -16,6 +16,20 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-08 UTC worker video-lifestyle (Claude; branch eugene8080/video-lifestyle, NOT merged; nothing published, no music):
+lifestyle video of HUD Desk, four situations, each an AI wide shot then the real glasses display over an AI first-person
+clip (docs/video/storyboard-lifestyle.md; prompts docs/video/lifestyle-shots.md). Recorded in the G2 simulator with the
+store fixture (STORE_VIDEO=1, STORE_LIFESTYLE=1, invented data): L1 cafe (j/Enter open Claude Code's question, two taps
+answer it, r + typed follow-up, Enter, Enter: 'Sent'), L2 plane (Reader with the PC unreachable: '[Web|On phone]',
+'[EPUB|On phone]', the 1897 article, the Sherlock Holmes contents, 'I. A SCANDAL IN BOHEMIA', 'Read from the phone'),
+L3 couch (Sam's chat, hold to talk, Whisper's text, tap: 'sent'), L4 store (New chat, Ollama, hold to talk, the local
+answer). Local AI only: yogurt answer from qwen4-35b-a3b-ctx128k through the bridge's AI Chat code, web off; the first
+question was refused by the plausibility check (a protein line said ~6.5 g), the clearer second passed (protein ~9-10 g,
+sugar ~3-5 g per 100 g). Found: the Coding options list is a firmware list; in the simulator the keyboard's arrows and
+Enter reach the app but do not move or pick in it (the ring's swipes and taps do). Built with placeholders (black name
+cards, the tour's blurred conference-room clip): 16:9 and 9:16, 9 shots each, joined 81.9 s with 0.3 s crossfades, silent.
+NOT done: Eugene's 8 Higgsfield clips (waits on him); music (coordinator); merge.
+
 2026-12-08 UTC: Eugene uploaded the promo videos to YouTube (channel QuietSignal): tour https://www.youtube.com/watch?v=HtZRN_1xOh0, short https://youtube.com/shorts/ftVVKovQjOQ; both
 answer YouTube oEmbed (public or unlisted). Content ID claim on the music ('Launch Mode', VelarioMusic: the Pixabay
 track registered by its artist): YouTube shows no impact on reach and no strike; left as is. Links added to README.md and

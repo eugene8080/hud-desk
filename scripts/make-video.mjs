@@ -18,9 +18,22 @@
 // Output (gitignored): .local/video/capture/NN/ (frames and manifest.json), .local/video/scenes/ and scenes-short/ (one clip
 // per scene: NN-module-slug.mp4 with captions and narration, -clean.mp4, .srt, .mp3), order.txt, the tours, the short,
 // the contact sheet. Narration: .local/video/narration/scene-NN.mp3 (made by the coordinator with ElevenLabs).
-// ffmpeg: FFMPEG, else bridge/config.local.json ffmpegPath (only that key is read), else 'ffmpeg' on PATH.
+// ffmpeg: FFMPEG, else bridge/config.local.json ffmpegPath (only that key is read), else the ffmpeg on PATH that has ffprobe
+// beside it, else 'ffmpeg'.
+//
+// The lifestyle video (Eugene, 2026-12-08; docs/video/storyboard-lifestyle.md): four situations, each an AI-made wide shot,
+// then the real glasses display recorded here over an AI-made first-person clip. Its own folder, LIFESTYLE_DIR: the
+// VIDEO_LIFESTYLE_DIR variable, else the main checkout's .local/video/lifestyle/ (where Eugene puts wide-N-*.mp4 and
+// pov-N-*.mp4). The fixture runs with STORE_LIFESTYLE=1 as well ($env:STORE_VIDEO='1'; $env:STORE_LIFESTYLE='1'), after
+// `node scripts/video-assets.mjs --lifestyle`.
+//   node scripts/make-video.mjs --lifestyle                  build the clips and the two joined cuts from the recordings
+//   node scripts/make-video.mjs --lifestyle --capture        record the four situations, then build
+//   node scripts/make-video.mjs --lifestyle --capture --scene L2   record one situation again, then build
+//   node scripts/make-video.mjs --lifestyle --join           join the order.txt lists again (hand edits are kept)
+// Output: LIFESTYLE_DIR/capture/LN/ (recordings), LIFESTYLE_DIR/out/16x9/ and out/9x16/ (one clip per shot, order.txt),
+// out/hud-desk-lifestyle-16x9.mp4 and -9x16.mp4 (0.3 s crossfades, silent), out/hud-desk-lifestyle-contact-sheet.png.
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -57,7 +70,21 @@ function ffmpegPath() {
       if (path && existsSync(path)) return path;
     } catch { /* no local config here */ }
   }
+  // The ffmpeg on PATH, by its full path when ffprobe sits beside it (video-compose.py finds ffprobe next to ffmpeg; a
+  // WinGet link folder holds ffmpeg alone).
+  // where.exe lists every match on PATH; which needs -a for that.
+  const found = (process.platform === 'win32' ? spawnSync('where.exe', ['ffmpeg'], { encoding: 'utf8' })
+    : spawnSync('which', ['-a', 'ffmpeg'], { encoding: 'utf8' })).stdout ?? '';
+  for (const path of found.split(/\r?\n/).map(line => line.trim()).filter(Boolean)) {
+    if (existsSync(join(path, '..', process.platform === 'win32' ? 'ffprobe.exe' : 'ffprobe'))) return path;
+  }
   return 'ffmpeg';
+}
+
+// The main checkout (git's common directory is <main checkout>/.git): a worktree reads its shared local files there.
+function mainCheckout() {
+  const common = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: root, encoding: 'utf8' }).stdout?.trim();
+  return common ? join(common, '..') : root;
 }
 
 // ---- Scenes ---------------------------------------------------------------------------------------------------------
@@ -305,9 +332,13 @@ async function connect() {
 }
 
 const KEYS = { Enter: ['Enter', 13], Escape: ['Escape', 27], '/': ['Slash', 191], '?': ['Slash', 191], Backspace: ['Backspace', 8], ' ': ['Space', 32],
-  ',': ['Comma', 188], '.': ['Period', 190], '!': ['Digit1', 49], "'": ['Quote', 222] };
-async function recordScene(scene, page) {
-  const dir = join(OUT, 'capture', scene.id);
+  ',': ['Comma', 188], '.': ['Period', 190], '!': ['Digit1', 49], "'": ['Quote', 222], ArrowDown: ['ArrowDown', 40], ArrowUp: ['ArrowUp', 38] };
+// A scene's hold-to-talk transcript: a cached Whisper transcript's id (video-voice-<id>.json), or a function that returns
+// the text (the lifestyle store scene's question comes from video-yogurt-answer.json).
+const transcriptOf = scene => typeof scene.transcript === 'function' ? scene.transcript()
+  : JSON.parse(readFileSync(join(root, '.local', 'store-assets', `video-voice-${scene.transcript}.json`), 'utf8')).transcript;
+async function recordScene(scene, page, captureRoot = join(OUT, 'capture')) {
+  const dir = join(captureRoot, scene.id);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   const { cdp } = page;
@@ -350,18 +381,29 @@ async function recordScene(scene, page) {
   // Typing: one key event per character at about 9 a second; each character is an event, so the video shows its key cap.
   const type = async text => { for (const ch of text) { events.push({ t: now(), key: ch === ' ' ? 'Space' : ch }); await key(ch); } };
   const h = {
-    async load(extra = {}) {
+    // code: the pairing code ('demo' = Demo mode; the lifestyle plane scene uses a non-demo code, since Demo mode keeps no
+    // phone copy). query: more URL parameters for the fixture ('&offline=1': the PC cannot be reached).
+    async load(extra = {}, { code = 'demo', query = '' } = {}) {
       // The simulator keeps its long-press menu open across page loads: a double tap closes one (and anything else it
       // does is undone by the load).
       await input('double_click', 500);
       const prefs = Object.entries({ ...PREFS, ...extra }).map(([k, v]) => `${k}:${v}`).join(',');
-      await cdp('Page.navigate', { url: `${FIXTURE}/?code=demo&lang=en&prefs=${prefs}` });
+      await cdp('Page.navigate', { url: `${FIXTURE}/?code=${encodeURIComponent(code)}&lang=en&prefs=${prefs}${query}` });
       await wait(3500);
       await settle(900);
       if (scene.transcript) {
-        const transcript = JSON.parse(readFileSync(join(root, '.local', 'store-assets', `video-voice-${scene.transcript}.json`), 'utf8')).transcript;
-        await evaluate(`(window.__video = window.__video || {}).transcript = ${JSON.stringify(transcript)}, true`);
+        await evaluate(`(window.__video = window.__video || {}).transcript = ${JSON.stringify(transcriptOf(scene))}, true`);
       }
+    },
+    // Empties the phone copy (the app's IndexedDB 'hud-desk-offline'), so a recording shows only what its setup opened. The
+    // fixture's JSON page has the app's origin and no app holding the database open, so the delete is not blocked.
+    async clearPhoneCopy() {
+      await input('double_click', 400);
+      await cdp('Page.navigate', { url: `${FIXTURE}/__store/mode` });
+      await wait(1200);
+      const result = await evaluate(`new Promise(resolve => { const q = indexedDB.deleteDatabase('hud-desk-offline');
+        q.onsuccess = () => resolve('deleted'); q.onerror = () => resolve('error'); q.onblocked = () => resolve('blocked'); })`);
+      if (result !== 'deleted') throw new Error(`phone copy not cleared: ${result}`);
     },
     // Enter a module the way the keyboard does (silent). The Reader can show 'Reader unavailable' on the first entry after
     // a load (docs/website.md), so it is entered twice.
@@ -387,8 +429,10 @@ async function recordScene(scene, page) {
     async silent(action, times = 1) { await settle(); for (let i = 0; i < times; i++) await input(action, 380); await settle(); },
     input, key, type,
     idle: ms => wait(ms),
-    async step(badge, caption, action, hold = 1500) {
-      events.push({ t: now(), badge, caption });
+    // keep: seconds of clip time this step keeps after its input (video-compose.py Retime), when the default (from the
+    // caption's length) is not enough, e.g. time to read an answer.
+    async step(badge, caption, action, hold = 1500, keep = undefined) {
+      events.push({ t: now(), badge, caption, ...(keep !== undefined && { keep }) });
       await action();
       await wait(hold);
     },
@@ -453,10 +497,16 @@ async function recordScene(scene, page) {
   log(`${scene.id} ${scene.slug}: ${(end / 1000).toFixed(1)} s, ${frames.length} glasses frames, ${phone.length} phone frames, ${events.length} events`);
 }
 
-async function capture(ids) {
+async function capture(list, captureRoot = join(OUT, 'capture'), { lifestyle = false } = {}) {
   for (const path of ['/api/ping']) {
     const response = await fetch(SIM + path).catch(() => null);
     if (!response?.ok) throw new Error(`The simulator's automation API is not on ${SIM}.`);
+  }
+  if (lifestyle) {
+    // The lifestyle scenes need the fixture's lifestyle data (Sam's chat, the checked yogurt answer) and the book.
+    const mode = await (await fetch(`${FIXTURE}/__store/mode`).catch(() => null))?.json().catch(() => null);
+    if (!mode?.lifestyle) throw new Error(`Start the fixture with $env:STORE_VIDEO='1'; $env:STORE_LIFESTYLE='1' (got ${JSON.stringify(mode)}).`);
+    if (!mode.yogurt || !mode.book) throw new Error('Run node scripts/video-assets.mjs --lifestyle, then restart the fixture: the yogurt answer or the book is missing.');
   }
   const page = await connect();
   await page.cdp('Page.enable');
@@ -466,7 +516,7 @@ async function capture(ids) {
   await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
   await page.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
   try {
-    for (const scene of scenes.filter(s => ids.includes(s.id) && s.run)) await recordScene(scene, page);
+    for (const scene of list.filter(s => s.run)) await recordScene(scene, page, captureRoot);
   } finally { page.close(); }
 }
 
@@ -481,17 +531,140 @@ function compose(ids, { short = true } = {}) {
   if (result.status !== 0) throw new Error('video-compose.py failed');
 }
 
+// ---- Lifestyle video (Eugene, 2026-12-08; docs/video/storyboard-lifestyle.md) ----------------------------------------
+// Four situations. Each: an AI-made wide shot of a person wearing smart glasses (Eugene's Higgsfield clips,
+// docs/video/lifestyle-shots.md), then the real glasses display recorded here over an AI-made first-person clip. One
+// caption per situation (no step captions, no narration); the gesture and key badges show each input.
+const LIFESTYLE_DIR = process.env.VIDEO_LIFESTYLE_DIR || join(mainCheckout(), '.local', 'video', 'lifestyle');
+// A non-demo pairing code with an invented address (the fixture answers every call itself; nothing is reached): Demo mode
+// keeps no phone copy, and the plane scene reads the phone copy.
+const LIFESTYLE_CODE = 'eho3.aHR0cHM6Ly95b3VyLXBjLmV4YW1wbGUudHMubmV0Ojg0NDM.lifestyle-video';
+const yogurtQuestion = () => {
+  const cached = JSON.parse(readFileSync(join(root, '.local', 'store-assets', 'video-yogurt-answer.json'), 'utf8'));
+  if (!cached.check?.ok || typeof cached.question !== 'string') throw new Error('No checked yogurt answer: node scripts/video-assets.mjs --lifestyle');
+  return cached.question;
+};
+const lifestyleScenes = [
+  // Cafe: a Bluetooth keyboard and the ring. j and Enter open Claude Code's question (fixture thread c90e12) and its
+  // options; the options are a firmware list, which takes the ring's taps (the keyboard's arrows and Enter do not move or
+  // pick in it in the simulator, 2026-12-08), so two taps answer it; then a typed follow-up (r, the text, Enter to review,
+  // Enter to send; the fixture sends nothing).
+  { id: 'L1', n: 1, slug: 'cafe', name: 'At the cafe', caption: 'At the cafe: code with any Bluetooth keyboard',
+    setup: async h => { await h.load(); await h.module(1); await h.findRow('Review project'); },
+    run: async h => {
+      await h.step('key:j', '', () => h.key('j'), 900);
+      await h.step('key:Enter', '', () => h.key('Enter'), 2400, 2.2);
+      await h.step('key:Enter', '', () => h.key('Enter'), 1500, 1.3);
+      await h.step('tap', '', () => h.input('click'), 1600, 1.3);
+      await h.step('tap', '', () => h.input('click'), 1800, 1.5);
+      await h.step('key:r', '', () => h.key('r'), 1000, 0.9);
+      await h.step('type', '', () => h.type('Also add a test for the 429 case.'), 700, 0.6);
+      await h.step('key:Enter', '', () => h.key('Enter'), 1500, 1.3);
+      await h.step('key:Enter', '', () => h.key('Enter'), 1800, 1.6);
+    } },
+  // Plane: the phone's copy with the PC out of reach (airplane mode). Setup, online: open the 1897 article and the book
+  // once, so the phone keeps both; then the page loads again with the PC unreachable and the Reader lists 'On phone'.
+  { id: 'L2', n: 2, slug: 'plane', name: 'On the plane', caption: 'On the plane: your articles and books, offline',
+    note: 'Public domain: The Sun (New York), 1897; The Adventures of Sherlock Holmes.',
+    setup: async h => {
+      await h.clearPhoneCopy();
+      await h.load({}, { code: LIFESTYLE_CODE });
+      await h.module(4);
+      await h.findRow('Santa');
+      await h.silent('click');
+      await h.idle(2500);
+      await h.silent('double_click');
+      await h.load({ 'reader-tab': 'pc' }, { code: LIFESTYLE_CODE });
+      await h.module(4);
+      await h.findRow('Documents');
+      await h.silent('click');
+      await h.silent('down');
+      await h.silent('down');
+      await h.silent('click');
+      await h.idle(3000);
+      await h.silent('double_click');
+      await h.load({}, { code: LIFESTYLE_CODE, query: '&offline=1' });
+      // The offline list opens with the cursor on its module row: two swipes put it on the article (row 0 module, 1 tabs).
+      await h.silent('down', 2);
+    },
+    run: async h => {
+      await h.step('tap', '', () => h.input('click'), 2400, 2.0);
+      await h.step('down', '', () => h.input('down'), 1800, 1.6);
+      await h.step('double', '', () => h.input('double_click'), 1200, 1.0);
+      await h.step('down', '', () => h.input('down'), 800, 0.8);
+      await h.step('tap', '', () => h.input('click'), 2200, 1.6);
+      await h.step('hold', '', async () => { await h.input('context_menu', 1100); await h.contentsItem(); }, 900, 1.6);
+      await h.step('tap', '', () => h.input('click'), 2000, 1.4);
+      // The contents open with the cursor on the book's title row: two swipes to 'I. A SCANDAL IN BOHEMIA' (title, Contents,
+      // then the story), and a tap opens its first page.
+      await h.step('down', '', async () => { await h.input('down', 350); await h.input('down'); }, 900, 1.4);
+      // The jump puts the chapter's heading on the page (under the book's printed contents); a swipe turns to its text.
+      await h.step('tap', '', () => h.input('click'), 2400, 1.4);
+      await h.step('down', '', () => h.input('down'), 2400, 2.8);
+    } },
+  // Couch: Sam's chat (invented, STORE_LIFESTYLE=1), a voice reply: hold to talk, release to review Whisper's text, tap to
+  // send (the fixture sends nothing).
+  { id: 'L3', n: 3, slug: 'couch', name: 'On the couch', caption: 'On the couch: chats and voice replies', transcript: 'sam-reply',
+    setup: async h => { await h.load(); await h.module(3); await h.findRow('Sam'); },
+    run: async h => {
+      await h.step('tap', '', () => h.input('click'), 2400, 2.2);
+      await h.step('talk', '', () => h.input('long_press'), 2200, 1.8);
+      await h.step('release', '', () => h.input('long_press_release'), 3000, 2.6);
+      await h.step('tap', '', () => h.input('click'), 2200, 1.8);
+    } },
+  // Store: AI Chat by voice. New chat, the local model (Ollama), hold to ask, release to review, tap to send; the answer is
+  // the local model's real answer to that question (video-yogurt-answer.json, checked for plausible figures).
+  { id: 'L4', n: 4, slug: 'store', name: 'At the store', caption: 'At the store: ask AI by voice', transcript: yogurtQuestion,
+    // The list opens with the cursor on its module row; one swipe puts it on 'New chat'.
+    setup: async h => { await h.load(); await h.module(5); await h.silent('down'); },
+    run: async h => {
+      await h.step('tap', '', () => h.input('click'), 1800, 1.3);
+      await h.step('tap', '', () => h.input('click'), 2000, 1.4);
+      await h.step('talk', '', () => h.input('long_press'), 2600, 1.8);
+      await h.step('release', '', () => h.input('long_press_release'), 3200, 2.8);
+      await h.step('tap', '', () => h.input('click'), 7000, 1.8);
+      await h.step('', '', async () => {}, 4000, 5.0);
+    } },
+];
+
+function composeLifestyle(ids) {
+  // The placeholder scene behind the glasses until Eugene's clips arrive: the tour's conference-room clip.
+  const backgrounds = [join(OUT, 'background'), join(mainCheckout(), '.local', 'video', 'background')];
+  const placeholder = backgrounds.flatMap(folder => {
+    try { return readdirSync(folder).filter(name => /\.(mp4|mov)$/i.test(name)).sort().map(name => join(folder, name)); } catch { return []; }
+  })[0] ?? null;
+  const plan = { mode: 'lifestyle', root, ffmpeg: ffmpegPath(), version: VERSION, dir: LIFESTYLE_DIR, out: join(LIFESTYLE_DIR, 'out'),
+    placeholder, only: ids,
+    scenes: lifestyleScenes.map(({ setup, run, transcript, ...rest }) => rest),
+    end: { title: 'HUD Desk', sub: 'for Even Realities G2', url: 'eugene8080.github.io/hud-desk' },
+    aiLine: 'Scenes made with AI. The glasses display is the real app.' };
+  mkdirSync(plan.out, { recursive: true });
+  const planFile = join(plan.out, 'plan.json');
+  writeFileSync(planFile, JSON.stringify(plan, null, 1));
+  const result = spawnSync('python', [join(root, 'scripts', 'video-compose.py'), planFile], { stdio: 'inherit' });
+  if (result.status !== 0) throw new Error('video-compose.py failed');
+}
+
 const argv = process.argv.slice(2);
 const flag = name => argv.includes(name);
 const sceneArg = argv.includes('--scene') ? argv[argv.indexOf('--scene') + 1] : null;
-const ids = sceneArg ? sceneArg.split(',').map(s => s.trim().padStart(2, '0')) : scenes.map(s => s.id);
-for (const id of ids) if (!scenes.some(s => s.id === id)) throw new Error(`No scene ${id}.`);
-// No flag: record and build everything. --capture: record only (with --scene: record those, then build them).
-// --compose or --scene: build from the recordings. --join: join the clips that exist.
-const capturing = argv.length === 0 || flag('--capture');
-const composing = !flag('--no-compose') && (argv.length === 0 || flag('--compose') || !!sceneArg);
-if (flag('--join')) compose([]);
-else {
-  if (capturing) await capture(ids);
-  if (composing) compose(ids);
+if (flag('--lifestyle')) {
+  const ids = sceneArg ? sceneArg.split(',').map(s => s.trim().toUpperCase()) : lifestyleScenes.map(s => s.id);
+  for (const id of ids) if (!lifestyleScenes.some(s => s.id === id)) throw new Error(`No lifestyle scene ${id} (L1-L4).`);
+  if (flag('--capture')) await capture(lifestyleScenes.filter(s => ids.includes(s.id)), join(LIFESTYLE_DIR, 'capture'), { lifestyle: true });
+  // --join: only join the order.txt lists again. Otherwise build the asked scenes' clips (every shot of a situation, and
+  // the end card when all are built), then join.
+  if (!flag('--no-compose')) composeLifestyle(flag('--join') ? [] : ids);
+} else {
+  const ids = sceneArg ? sceneArg.split(',').map(s => s.trim().padStart(2, '0')) : scenes.map(s => s.id);
+  for (const id of ids) if (!scenes.some(s => s.id === id)) throw new Error(`No scene ${id}.`);
+  // No flag: record and build everything. --capture: record only (with --scene: record those, then build them).
+  // --compose or --scene: build from the recordings. --join: join the clips that exist.
+  const capturing = argv.length === 0 || flag('--capture');
+  const composing = !flag('--no-compose') && (argv.length === 0 || flag('--compose') || !!sceneArg);
+  if (flag('--join')) compose([]);
+  else {
+    if (capturing) await capture(scenes.filter(s => ids.includes(s.id)));
+    if (composing) compose(ids);
+  }
 }
