@@ -21,7 +21,9 @@ website itself stays held until it goes live once with them). From branch eugene
 site/demo/is-there-a-santa-claus.html (the 1897 editorial, public domain; nothing on the live site links to it yet),
 the additive site/style.css rules it needs (tab and demo classes appended; the live index.html uses none of them),
 and tests/demo-article.test.mjs. npm test 1419 tests, 1417 pass, 0 fail. NOT done: Eugene's captures 50-53 on that
-page; then the coordinator adds them and publishes the whole site with his OK.
+page; then the coordinator adds them and publishes the whole site with his OK. Deploy: the push's pages run failed
+('No artifacts named github-pages', a GitHub timing fault); its re-run failed on 2 artifacts; a fresh workflow_dispatch
+run succeeded; the page answers HTTP 200 with its h1, the home page still 200. Link sent to his Telegram.
 
 2026-12-08 UTC 1.0.199 PUBLIC + GitHub release v1.0.199. Eugene: 'version 1.0.199 is already alive no need to
 withdraw'; `evenhub ls`: 1.0.199 Published, channel public (1.0.178 and 1.0.171 Approved, no channel). GitHub release
