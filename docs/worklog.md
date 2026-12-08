@@ -16,6 +16,11 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-08 UTC: Eugene checked beta 1.0.232: 'antigravity works now' (new Antigravity chat opens on the G2) and the
+Settings > AI Chat engine cards ('yes it's good now'). The bridge log has no '[app] page rejected' line, so the page was
+accepted on the first try: the 24-byte engine menu name cap fixed it (the 32-byte cap of 1.0.231 did not). The G2's
+practical menu-name limit is below the documented 32 bytes; keep menu names <= 24 bytes. TODOS item closed.
+
 2026-12-08 UTC beta 1.0.232: worker page-limits merged (Claude, f527ee4). Eugene on 1.0.231: the new Antigravity chat still ended at 'AI
 chat failed: HUD Desk 1.0.231: glasses rejected the screen update' (show() path); no empty row was left. The worker's
 validator passes every AI Chat page for 7 engine scenarios in 9 languages, so the cause is NOT reproduced; the 24-byte

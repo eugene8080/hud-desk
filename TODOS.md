@@ -221,10 +221,14 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   chat failed' on 1.0.229; the bridge created the chat (POST /api/ai/chats 52 ms), no message sent; waits on the text
   after 'AI chat failed:' (or the phone's 'AI Chat list: ...' line).
 
-- [ ] **New Antigravity chat: 'AI chat failed HUD Desk 1.0.230: glasses rejected the screen update' (Eugene,
+- [x] **New Antigravity chat: 'AI chat failed HUD Desk 1.0.230: glasses rejected the screen update' (Eugene,
   2026-12-08).** Bridge side fine (available 9/9 over 90 s, chat created). He also asked: a failed start must not
   leave a chat row. Worker ai-page-reject (Cursor, started). His 1.0.230 checks passed: paper Location both ways,
   Reader dots, phone folds steady. Stale empty folder phone-mirror-reader stays locked by a process (harmless).
+  CLOSED 2026-12-08: Eugene on beta 1.0.232: 'antigravity works now'; Settings engine cards 'good now'. No '[app] page
+  rejected' report reached the bridge, so the first page was accepted: the fix was the AI engine menu name cap of 24
+  bytes (1.0.231's 32-byte cap was not enough). Fact for later pages: the G2 menu-name limit is below the documented
+  32 bytes in practice; keep menu names at 24 bytes or less.
 
 - [ ] **Glasses cursor lands on a list's heading (Eugene, 2026-12-07, beta 1.0.212: "the top row shows news feeds
   and you can move the cursor to it but you can't click on it").** Cause: main.ts cursor step skips headings, then
