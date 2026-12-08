@@ -88,6 +88,8 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-08 UTC from the newest worklog entries:
+- 2026-12-08 UTC beta 1.0.233 (app only, bridge 1.0.232): the 1.0.232 app re-uploaded with the public 'new since
+  1.0.199' note for the Even Hub submission (the note belongs to the build). Eugene submits 1.0.233.
 - 2026-12-08 UTC worker store-1232 (Claude; NOT merged, no beta, nothing published): 1.0.232 listing material: store text
   (description 1,811 characters, what's new 351), screenshots 38-48 + phone-reader (fixture now has invented papers, a PC library
   and one public-domain article, 'Is There a Santa Claus?', The Sun, 1897), gallery, website module tabs + Reader text (site/ NOT to
@@ -373,7 +375,7 @@ Updated 2026-12-08 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.199 on Even Hub (seen 2026-12-08) and GitHub release v1.0.199 (Latest); beta
-  1.0.232. When Even Hub
+  1.0.233. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with

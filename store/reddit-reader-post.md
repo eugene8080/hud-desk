@@ -1,9 +1,9 @@
-# Reddit and Discord posts: the Reader in HUD Desk 1.0.232
+# Reddit and Discord posts: the Reader in HUD Desk 1.0.233
 
 Generated: 2026-12-08 (worker store-1232; draft only, nothing posted). Needs Eugene's review and his own account to post.
 Facts checked 2026-12-08 against `bridge/reader-news.mjs`, `app/src/phone-news.ts`, `docs/reader.md` and `docs/self-host.md`.
 Wording rules (Eugene): his own experience, no claim about Even's product; no archive copies and nothing that reads as
-getting round a paywall; no private data. Post only after the 1.0.232 listing is public on Even Hub (or say it is a beta).
+getting round a paywall; no private data. Post only after the 1.0.233 listing is public on Even Hub (or say it is a beta).
 
 ## Posting order
 
@@ -19,7 +19,7 @@ comments the same day. Link the website with the source tag, no link shorteners 
 
 ## Reddit: title options
 
-1. I read whole news articles on my G2 now, not teasers (HUD Desk 1.0.232)
+1. I read whole news articles on my G2 now, not teasers (HUD Desk 1.0.233)
 2. A Reader for G2 that shows the full article: your own papers, share from Android, offline on the phone
 3. Reading the news on the G2: Clipped, Feed and PC Library tabs (open source, runs on your PC)
 
@@ -81,7 +81,7 @@ iPhone untested. If something breaks, tell me.
 Attach `39-reader-feed.png`, `46-reader-article-public-domain-p1.png`, `51-share-android-sheet.png` and `53-share-chrome-button.png`
 (`38-reader-clipped.png` if the channel allows more).
 
-> **HUD Desk 1.0.232 has a new Reader** for the G2: the whole article, not a teaser. Tabs: Clipped (share from Android or
+> **HUD Desk 1.0.233 has a new Reader** for the G2: the whole article, not a teaser. Tabs: Clipped (share from Android or
 > Chrome), Feed (your papers, with free stories first and your monthly allowance shown) and PC Library. Add your own papers
 > on the phone (RSS or a front page). Reads offline from the phone. Free and open source; runs on your own PC over
 > Tailscale. https://eugene8080.github.io/hud-desk/?ref=discord

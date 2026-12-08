@@ -12,7 +12,7 @@ portal captures and the new Reader captures; the architecture page and the older
 uploads them. Description: `store/description.txt`
 (1,811 characters, Reader tabs + Antigravity + Ctrl+1-6). What's new (351 characters): `store/features.md`, 'Paste: what's new'.
 The article pictures use one public-domain text (The Sun, New York, 21 September 1897); every other paper and story is invented.
-Public submission 'What's new' (kept here because the next beta release overwrites the features.md block):
+Public submission 'What's new' (now on build 1.0.233, the 1.0.232 app re-uploaded with this note) (kept here because the next beta release overwrites the features.md block):
 
 ### Capture checklist: sharing to HUD Desk (Android, Chrome extension, bookmark), DONE 2026-12-08
 
@@ -31,7 +31,7 @@ and bookmarks removed). Final files, in `store/screenshots/`; the site's copies 
 Placed in: `store/gallery.html` ('Send to HUD Desk (real captures)'), the site's Reader tab (`site/index.html`, 'Send to HUD Desk: three
 ways in'), and `store/reddit-reader-post.md` (51, 53, 52; Discord: 51 and 53). Not in the portal set (8 images at most).
 
-> 1.0.232: new since 1.0.199: the Reader has three tabs. Clipped: the articles you send. Feed (new): your newspapers as headline lists, free stories first, your monthly allowance shown, markers for fetched and read; add any paper by RSS or front page. PC Library: your PC's folders. Copies on your phone read offline. The phone's Reader card follows the glasses. Settings fold into cards; choose local or cloud AI per task. Ctrl+6 opens Settings.
+> 1.0.233: new since 1.0.199: the Reader has three tabs. Clipped: the articles you send. Feed (new): your newspapers as headline lists, free stories first, your monthly allowance shown, markers for fetched and read; add any paper by RSS or front page. PC Library: your PC's folders. Copies on your phone read offline. The phone's Reader card follows the glasses. Settings fold into cards; choose local or cloud AI per task. Ctrl+6 opens Settings.
 
 2026-11-05 screenshot refresh: dedicated Eugene Chrome now confirms **public1.0.36
 is Live** (no longer awaiting release review). Preserved the newer portal wording

@@ -16,6 +16,14 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-08 UTC beta 1.0.233: the 1.0.232 app with the public note. Eugene had the 1.0.232 listing ready to submit; the
+1.0.232 build carries its beta note ('If the glasses refuse a page ...') and Even Hub keeps the note with the build (the
+1.0.171 and 1.0.178 precedent), so 1.0.233 = the same app re-uploaded with the 'new since 1.0.199' note (444 characters,
+store/features.md and store/listing.md). App only; BRIDGE_VERSION stays 1.0.232. Release notes draft renamed
+docs/release-notes/v1.0.233.md; Reddit/Discord drafts say 1.0.233. Checks: tsc clean; npm test 1419 tests, 1417 pass,
+0 fail; beta:update RC 0, `evenhub ls`: 1.0.233 Private, channel beta, its note 'new since 1.0.199'; app build RC 0.
+NOT done: his submit of 1.0.233.
+
 2026-12-08 UTC: portal set for 1.0.232 rebalanced (Eugene: 'your screenshots are reader heavy. you need to show all of the
 capabilities'). store/screenshots/portal-1232/ now: 01 coding with translation, 02 Reader Feed, 03 the 1897 full
 article, 04 email, 05 messaging with translation, 06 pictures (AI Labels), 07 AI Chat, 08 voice tap-to-send; byte-

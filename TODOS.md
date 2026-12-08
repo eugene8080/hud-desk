@@ -1,7 +1,7 @@
 # Orca Glass TODOs
 Updated: 2026-12-06
 
-Current beta: **1.0.232**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release
+Current beta: **1.0.233**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release
 v1.0.199). 1.0.178 Approved, not public.
 Betas upload automatically after the tests and the build (release policy in CLAUDE.md, since 2026-11-10).
 Closed and superseded items, with the reason each closed: [history](docs/todo-history.md).
@@ -233,8 +233,8 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 - [ ] **Public listing 1.0.232 (Eugene, 2026-12-08: 'update store listing from 1.0.199 to the latest 1.0.232').**
   1.0.199 is already public (no withdraw needed; GitHub release v1.0.199 done 2026-12-08). Ready on main:
   store/description.txt, store/features.md what's-new ('new since 1.0.199'), store/screenshots/portal-1232/ (8 shots),
-  store/gallery.html, docs/release-notes/v1.0.232.md, store/reddit-reader-post.md. Waiting on Eugene: review; OK for
-  website published 2026-12-08 (his OK); his Even Hub submit of 1.0.232.
+  store/gallery.html, docs/release-notes/v1.0.233.md, store/reddit-reader-post.md. Waiting on Eugene: review; OK for
+  website published 2026-12-08 (his OK); his Even Hub submit of 1.0.233 (the 1.0.232 app with the public note).
   Sharing screenshots (Eugene, 2026-12-08: missing Android/extension/bookmark): the branch adds the public-domain
   demo page site/demo/is-there-a-santa-claus.html (4ff633b) and a capture checklist (files 50-53) in its
   store/listing.md; after the site is live Eugene captures them, the coordinator adds them to gallery/site/post. On approval by Even: GitHub release v1.0.232 with the .ehpk, then the Reddit/Discord posts (his).
