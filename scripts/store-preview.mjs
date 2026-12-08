@@ -267,7 +267,7 @@ const readerTexts = {
   // The Sun (New York), 21 September 1897. Public domain (Wikisource tag PD-old; the author died in 1906, The Sun closed in 1950).
   // Words verbatim from Wikisource, in scripts/store-fixture-santa.md. Caption wherever it is shown: 'Public-domain example: The Sun
   // (New York), 21 September 1897.' Every other paper and story in this file is invented.
-  santa: readFileSync(new URL('./store-fixture-santa.md', import.meta.url), 'utf8').trimEnd(),
+  santa: readFileSync(new URL('./store-fixture-santa.md', import.meta.url), 'utf8').split('\r\n').join('\n').trimEnd(),
   // A PDF converted by Marker with a table too wide for the glasses: the reader fits it (fitMarkdownTables,
   // 1.0.131) by wrapping the long Notes cells inside their column.
   handbook: ['# Field station handbook', '', 'Routine work on the east and north loops:', '', '| Task | Tools | Crew | Every | Notes |', '|---|---|:-:|---:|---|',
