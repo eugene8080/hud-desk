@@ -254,6 +254,15 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   (tour 3:59 with music, short 0:57 with music, scene clips to edit). Eugene posts: Day 1-2 YouTube Shorts and X, linked
   in the Reddit thread (store/reddit-reader-post.md). Remake: node scripts/make-video.mjs (docs/video/storyboard-1.0.233.md).
 
+- [ ] **Lifestyle video (Eugene, 2026-12-08): four situations, AI-made scenes, the real glasses display.** Worker
+  video-lifestyle (Claude, 2026-12-08) recorded the four glasses sequences and built both cuts: wide shots from Eugene's
+  four AI stills with the floating panel of the real glasses frames, POV shots on placeholders (see docs/worklog.md).
+  Waits on Eugene: the Higgsfield clips from docs/video/lifestyle-shots.md (composition line in every wide prompt; the
+  cafe still is final: still-1-cafe_v2.jpeg, used by that name), saved under the exact
+  names wide-N-<slug>.mp4 and pov-N-<slug>.mp4 in the main checkout's .local/video/lifestyle/; then `node scripts/make-video.mjs
+  --lifestyle` (no simulator needed), a look at out/report.json (a moving camera drops the panel) and the per-situation
+  panel positions; the coordinator adds the music Eugene picks. Storyboard: docs/video/storyboard-lifestyle.md.
+
 - [ ] **Glasses cursor lands on a list's heading (Eugene, 2026-12-07, beta 1.0.212: "the top row shows news feeds
   and you can move the cursor to it but you can't click on it").** Cause: main.ts cursor step skips headings, then
   clamps to row 0 when no previous page exists. Same in every pickHead list (News feeds, headlines, library browser,

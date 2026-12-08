@@ -1,0 +1,145 @@
+# HUD Desk lifestyle video: storyboard and build
+Updated: 2026-12-08 (UTC)
+
+Eugene's idea (2026-12-08): four everyday situations, 60-90 s. Each is an AI-made WIDE shot of a person wearing smart
+glasses, then a THROUGH-THE-LENS shot: the real HUD Desk display, recorded in the official G2 simulator with the store
+fixture (invented data), over an AI-made first-person clip. AI makes only the people and the places, never the display.
+Shot prompts: `docs/video/lifestyle-shots.md` (Eugene generates the 8 clips in his Higgsfield account). Until the clips
+exist, his four AI stills are the wide shots (below).
+
+Generator: the 1.0.233 tour's pipeline (`docs/video/storyboard-1.0.233.md`): `scripts/make-video.mjs --lifestyle`
+(recording and the shot list), `scripts/video-compose.py` (lifestyle section: shots, cuts, joins),
+`scripts/video-assets.mjs --lifestyle` (the voice transcripts and the local model's answer), the fixture
+`scripts/store-preview.mjs` with `STORE_VIDEO=1` and `STORE_LIFESTYLE=1`. No narration; music is added by the coordinator
+on the joined cuts (Eugene picks a claim-free track). Every clip here is silent.
+
+## The four situations
+
+Badges as in the tour (gesture name, or key caps; typed text shows one key cap per character). One caption per situation,
+on its wide shot and its POV shot; no step captions.
+
+| #  | Situation    | Caption                                          | Steps on the glasses (input)                                                                                             | Data |
+|----|--------------|--------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------|------|
+| L1 | Cafe         | At the cafe: code with any Bluetooth keyboard    | `j` to Claude Code's session with a question; Enter: the question; Enter: its options; Tap: 'Click to choose'; Tap: answered; `r`: reply box; typing 'Also add a test for the 429 case.'; Enter: review; Enter: 'Sent' (the fixture sends nothing) | thread c90e12 (invented) |
+| L2 | Plane        | On the plane: your articles and books, offline   | The Reader with the PC out of reach: rows '[Web\|On phone]', '[EPUB\|On phone]'. Tap: the 1897 article ('Read from the phone'); Swipe: page 2; Double tap: back; Swipe: the book; Tap: opens it on its printed contents (where the setup left it: not Project Gutenberg's licence header at its start, coordinator review 2026-12-08); Hold, swipes: Contents; Tap: the Contents list; Swipe: 'I.' of 'A SCANDAL IN BOHEMIA'; Tap: 'To Sherlock Holmes she is always *the* woman.' | public domain: The Sun, 21 Sep 1897; Sherlock Holmes (Gutenberg #1661) |
+| L3 | Couch        | On the couch: chats and voice replies            | Tap: Sam's chat (film night on Friday); Hold to talk: 'Listening...'; Release: Whisper's text, 'Tap to send'; Tap: 'sent' | Sam, Ana, Leo: invented |
+| L4 | Supermarket  | At the store: ask AI by voice                    | Tap: New chat, the engine list; Tap: Ollama (local model); Hold to talk; Release: the question, 'Tap to send'; Tap: Thinking (dots); the answer from the local model | local answer, below |
+| -  | End card     | HUD Desk / for Even Realities G2 / eugene8080.github.io/hud-desk | none                                                                                                    | -    |
+
+The first and the last shot (wide 1, the end card) carry a small fixed line: 'Scenes made with AI. The glasses display is
+the real app.' The plane's POV shot carries the public-domain credit line.
+
+Findings while recording (2026-12-08, simulator): the Coding options list is a firmware list. The ring's swipes and taps
+move and pick in it; the keyboard's arrows and Enter reach the app (Diagnostics logs them) but do not move or pick there.
+So the cafe answers the question with two taps and uses the keyboard for everything else. Module lists open with the
+cursor on the module row (row 0): the plane and the store set the cursor with silent swipes before recording.
+
+## The floating display on the wide shots (Eugene, 2026-12-08)
+
+Like a product film's 'floating display', but always the REAL frames: each wide shot carries a panel that plays that
+situation's own recording (the same capture as its POV shot), never anything drawn by AI. In `scripts/video-compose.py`
+(LifestyleCut.wide, constants LS_PANEL_* and LS_BACKING*):
+
+- Black keyed out by a screen blend, the frames scaled smoothly to the panel, a green glow; a slight perspective turn (the
+  left edge, toward the person, 10 % shorter), as if a panel a little in front of and beside him.
+- On the side the person faces, opposite his head (Eugene, 2026-12-08): 16:9 about 35 % of the width beside the head (the
+  upper-right third by default; `panel.side: 'left'` mirrors it); 9:16 half the width at the top, the caption below.
+  Screen-locked: no tracking. It fades in over 0.3 s from 0.7 s into the shot.
+- It plays the capture live on the POV shot's paced clock, from a step per situation (`panel` in
+  `scripts/make-video.mjs`): cafe from the start (the Coding list, the question, its options), plane from the start (the
+  article and its page turn), couch from the start (the chat, Listening), store from the send ('Tap to send', Thinking,
+  then the answer appears).
+- A dark translucent backing (40 % black, soft edges, the scene under it blurred a little) where the panel's area is
+  bright or busy (mean luminance above 0.30, or fine detail above 0.035, measured on the shot's first frame); none where
+  it is dark and plain. On the four stills all eight wide shots (both cuts) get it.
+- A clip whose camera travels more than 3 % of the frame (phase correlation of small grey frames, 6 a second) gets no
+  panel, and the build says which clip: the cut to the POV shot then carries the display. Checked 2026-12-08 on test
+  clips: a static frame 0 %, a 400 px pan 18.8 % (no panel), a 5 % push-in 2.1 % and the handheld conference-room clip
+  0.5 % (panel kept). `out/report.json` lists per cut and situation the source, panel yes/no, the motion and the backing.
+
+Stills (2026-12-08): `still-N-<slug>.jpeg` in the lifestyle folder is the wide shot for situation N while no `wide-N-*`
+exists: a 4.8 s Ken Burns push-in (5 %), upscaled with lanczos. Only exact names count (`wide-1-cafe.mp4`,
+`pov-1-cafe.mp4`, `still-1-cafe.jpeg`, any of .mp4 .mov .png .jpg .jpeg .webp, a clip first), or the still a situation
+names in `scripts/make-video.mjs` (`still`): any other file is a draft and is never used, however new. The cafe's final
+still is `still-1-cafe_v2.jpeg` (Eugene, 2026-12-08: final, used by that name, not renamed or copied); a later
+`wide-1-cafe` clip still comes first.
+
+Placement rule: by default the panel floats in the upper-right third and the 9:16 cut is centred at 36 % of the width, the
+layout the prompts ask for (head in the left third, looking right: the panel on the side he faces). Positions tuned by eye
+for one picture are a situation's `panel.fit` in `scripts/make-video.mjs` (x, y, w, side, cropX, backing) and apply only to
+that exact file, named with the first 12 hex digits of its SHA-1; any other picture or clip gets the default, the build
+logs it and `out/report.json` says `placement`. Tuned 2026-12-08 for the first stills: still-1-cafe.jpeg (head centre),
+still-2-plane.jpeg (head right of centre, looking right: the panel over the aisle and overhead bins, about 47 px clear of
+his face at 1080p; the 9:16 crop keeps his head left of it), still-3-couch.jpeg (crop only), still-4-store.jpeg. Every
+panel is upper right, on the side he faces. The final cafe still (`still-1-cafe_v2.jpeg`: head in the left third, looking
+right) has no tuned position, so it takes the default: the panel upper right in front of his gaze, the backing over the
+bright windows. Its green lenses are accepted (Eugene, 2026-12-08: a promo convention for 'he is reading something'). The `reference/` subfolder (other people's
+product photos) is never read, and no Even marketing image is used.
+
+## Logo (Eugene, 2026-12-08)
+
+The HUD Desk icon he uploaded to Even Hub (`store/icon/hud-desk-icon.png`, 24x24 white pixel art '[>_]'), scaled only by a
+whole number with nearest neighbour, with a soft dark shadow: 240 px (x10) on the end card above 'HUD Desk' in both cuts,
+and 96 px (x4) on the first shot in the corner opposite the disclaimer line (16:9 bottom right, 9:16 top left), fading
+out from 3.0 s over 0.5 s. No other use.
+
+## Offline (the plane)
+
+Demo mode keeps no phone copy (`app/src/main.ts` openOffline), so the plane runs with a non-demo pairing code that carries
+an invented address (`https://your-pc.example.ts.net:8443`); the fixture still answers every call and nothing is reached.
+Setup: the phone copy's database is cleared, the article and the book are opened once online (the app keeps both), then the
+page loads with `&offline=1`: the fixture's health, capabilities and threads calls fail like an unreachable bridge
+(TypeError 'Failed to fetch'), and the app opens the Reader on the phone's copy, as in airplane mode. The 'Feed {3}' tab is
+the three News articles the app's own background sync saved while online.
+
+## AI output (all local, no cloud, no paid call)
+
+- L4: Windows' speech voice read each candidate question into a WAV, the local whisper.cpp (ggml-base.en, the bridge's
+  options) transcribed it, and the transcript went to the local Ollama model `qwen4-35b-a3b-ctx128k:latest` as a
+  standalone AI Chat question through the bridge's own AI Chat code (web search off). The answer is accepted only when
+  every protein and sugar figure per 100 g is plausible for plain Greek yogurt (protein 8-11.5 g, sugar 2.5-5 g; reference
+  about 9-10 g and 3-4 g). First question 'What is the nutrition of plain Greek yogurt per 100 grams? Keep it short.':
+  refused (its whole-milk line gave protein ~6.5 g). Second, clearer question 'Plain Greek yogurt, per 100 grams, how much
+  protein, sugar, fat and how many calories, answer in four short lines.' (Whisper's text): accepted, protein ~9-10 g,
+  sugar ~3-5 g, fat ~0-4 g nonfat/low-fat and ~8-10 g whole milk, ~59-97 kcal; the answer is shown as the model wrote it.
+  Both tries are in `.local/store-assets/video-yogurt-answer.json`.
+- L3: Whisper's transcript of 'Count me in. I will pick something funny and bring dessert. See you at seven.' is
+  'I will pick something funny and bring dessert. See you at 7.' (Whisper dropped the first three words); the video shows
+  Whisper's text.
+
+## Build
+
+```
+# once: the voice transcripts and the checked answer (Ollama on 127.0.0.1:11434, local Whisper)
+node scripts/video-assets.mjs --lifestyle
+# Orca terminal tabs (CLAUDE.md 'Terminal policy'):
+#   'Store fixture':  $env:STORE_VIDEO='1'; $env:STORE_LIFESTYLE='1'; node scripts/store-preview.mjs   (ffmpeg on PATH)
+#   'G2 Simulator':   as in scripts/make-video.mjs's header
+node scripts/make-video.mjs --lifestyle --capture        # record L1-L4, then build
+node scripts/make-video.mjs --lifestyle                  # build again from the recordings (e.g. when the AI clips arrive)
+node scripts/make-video.mjs --lifestyle --join           # join the order.txt lists again
+```
+
+Folder: `VIDEO_LIFESTYLE_DIR`, else the main checkout's `.local/video/lifestyle/` (gitignored). Eugene's clips go in it as
+`wide-N-<slug>.mp4` and `pov-N-<slug>.mp4` (N = 1 cafe, 2 plane, 3 couch, 4 store; exact names only, a clip before a
+picture; a wide shot falls back to `still-N-<slug>`). The build picks them up by itself; until a source exists its shot is a placeholder:
+
+- wide: a black card with the situation's name where the head will be and the expected file name, the floating panel in
+  its place; clip name `NN-<slug>-wide-placeholder.mp4`;
+- POV: the tour's conference-room clip (`.local/video/background/`), blurred hard and dimmed, behind the glasses;
+  `NN-<slug>-pov-placeholder.mp4`.
+
+With the clips: a wide shot is cut to 5 s from 0.3 s in (all the clip has when it is shorter, never more than 6 s),
+cover-cropped to the cut's shape (the 9:16 cut around the situation's cropX: the head and the space right of it). A POV clip is blurred a little (sigma 1.2 at 854 px)
+and darkened to 86 %; a longer recording loops it with a 1 s crossfade. The end card sits over the last wide shot, blurred
+and dark.
+
+Output in `<folder>/out/`:
+
+- `16x9/` (1920x1080) and `9x16/` (1080x1920): one clip per shot, `01-cafe-wide`, `02-cafe-pov`, ... `09-end`; the tour's
+  clip format (H.264 High yuv420p, 30 fps, GOP 30 closed, AAC 48 kHz silent track, whole 16-frame blocks), so any subset
+  joins with `-c copy`. `order.txt` per folder: delete or add lines; a hand-edited list is kept (it may name a placeholder
+  or its real clip: the build finds the other).
+- `hud-desk-lifestyle-16x9.mp4`, `hud-desk-lifestyle-9x16.mp4`: the shots of each order.txt with 0.3 s crossfades, a
+  0.5 s fade in and 0.6 s fade out, silent.
+- `hud-desk-lifestyle-contact-sheet.png`: one frame per shot, a row per cut. `capture/LN/`: the recordings.

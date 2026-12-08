@@ -88,6 +88,13 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-08 UTC from the newest worklog entries:
+- 2026-12-08 UTC worker video-lifestyle (Claude; NOT merged, nothing published): lifestyle video, 4 situations (cafe keyboard,
+  plane offline Reader, couch voice reply, store AI Chat by voice with a checked local Ollama answer). Wide shots: Eugene's
+  AI stills (Ken Burns; exact file names only, drafts ignored) with a floating panel of the REAL recorded glasses frames on
+  the side he faces (positions tuned per picture apply only to that file); POV shots still on placeholders.
+  `node scripts/make-video.mjs --lifestyle`, docs/video/storyboard-lifestyle.md, prompts docs/video/lifestyle-shots.md.
+  Cafe uses his final still-1-cafe_v2.jpeg by name; HUD Desk icon on the end card and first shot. Waits on his
+  Higgsfield clips; music by the coordinator. See docs/worklog.md.
 - 2026-12-08 UTC beta 1.0.235 (bridge 1.0.235, app unchanged): worker watch-paging (Cursor) merged: the HUD Watch
   thread route wraps lines at 80 instead of clipping, takes n=1-40 (default 12) and pages back with an opaque
   `older`/`before` cursor (409 cursor-expired). Bridge restarted; live check in the worklog. Watch side: hud-watch.

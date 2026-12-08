@@ -16,6 +16,47 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-08 UTC worker video-lifestyle, part 3 (Claude; NOT merged, nothing published), coordinator review of e970b4e:
+(1) plane POV: the book no longer opens on Project Gutenberg's licence header; the online setup jumps it once through
+its Contents to 'I. A SCANDAL IN BOHEMIA', so offline it opens on its printed contents, then Hold, Contents, the list,
+'I.', 'To Sherlock Holmes she is always *the* woman.' (POV 14.9 s, was 16.5 s). (2) plane wide: the panel moved upper
+right over the aisle and overhead bins with the backing (about 47 px clear of his face at 1080p; 9:16 keeps his head
+left of it). (3) placement: positions tuned for one picture (`panel.fit` in scripts/make-video.mjs) apply only to that
+file (name and SHA-1 prefix); any other picture or clip gets the default (panel upper right, 9:16 crop at 36 %), the
+layout the prompts ask for. (4) sources by exact name only (wide-N-<slug>, pov-N-<slug>, still-N-<slug>), or the still a
+situation names: Eugene's final cafe still is still-1-cafe_v2.jpeg, used by that name (his files are not renamed or
+copied), with the default placement (panel upper right in front of his gaze, backing over the bright windows); other
+files in the folder are drafts and never used. (5) logo: the Even Hub icon store/icon/hud-desk-icon.png,
+nearest-neighbour whole-number scaling only, 240 px above 'HUD Desk' on the end card and 96 px in the first shot's
+corner opposite the disclaimer, fading out after 3 s. Rebuilt both cuts once. NOT done: his Higgsfield clips; music;
+merge.
+
+2026-12-08 UTC worker video-lifestyle, part 2 (Claude; NOT merged, nothing published): the wide shots get a floating
+display (Eugene): the REAL glasses frames of that situation's recording, black keyed out (screen blend), green glow, a
+slight perspective turn, screen-locked, fading in at 0.7 s; 16:9 about 35 % wide beside the head, 9:16 half the width at
+the top. It plays the capture live (cafe: list, question, options; plane: the article; couch: chat, Listening; store:
+Tap to send, Thinking, the answer appearing). Eugene's four AI stills (still-N-<slug>.jpeg) are the wide shots until his
+clips exist: 4.8 s Ken Burns push-in, lanczos. Panel on the side he faces, opposite his head (Eugene): cafe, couch,
+store upper right; plane upper left (head right of centre, faces the window). A 40 % dark backing with a slight blur
+where the area is bright or busy (decided per shot). A clip whose camera travels over 3 % of the frame gets no panel and
+is named in out/report.json (no clip yet; checked on test clips: static 0 %, a pan 18.8 %, a 5 % push-in 2.1 %).
+Composition line added to every wide prompt in docs/video/lifestyle-shots.md. The reference/ folder and Even's marketing
+images are not used. NOT done: Eugene's Higgsfield clips; music; merge.
+
+2026-12-08 UTC worker video-lifestyle (Claude; branch eugene8080/video-lifestyle, NOT merged; nothing published, no music):
+lifestyle video of HUD Desk, four situations, each an AI wide shot then the real glasses display over an AI first-person
+clip (docs/video/storyboard-lifestyle.md; prompts docs/video/lifestyle-shots.md). Recorded in the G2 simulator with the
+store fixture (STORE_VIDEO=1, STORE_LIFESTYLE=1, invented data): L1 cafe (j/Enter open Claude Code's question, two taps
+answer it, r + typed follow-up, Enter, Enter: 'Sent'), L2 plane (Reader with the PC unreachable: '[Web|On phone]',
+'[EPUB|On phone]', the 1897 article, the Sherlock Holmes contents, 'I. A SCANDAL IN BOHEMIA', 'Read from the phone'),
+L3 couch (Sam's chat, hold to talk, Whisper's text, tap: 'sent'), L4 store (New chat, Ollama, hold to talk, the local
+answer). Local AI only: yogurt answer from qwen4-35b-a3b-ctx128k through the bridge's AI Chat code, web off; the first
+question was refused by the plausibility check (a protein line said ~6.5 g), the clearer second passed (protein ~9-10 g,
+sugar ~3-5 g per 100 g). Found: the Coding options list is a firmware list; in the simulator the keyboard's arrows and
+Enter reach the app but do not move or pick in it (the ring's swipes and taps do). Built with placeholders (black name
+cards, the tour's blurred conference-room clip): 16:9 and 9:16, 9 shots each, joined 81.9 s with 0.3 s crossfades, silent.
+NOT done: Eugene's 8 Higgsfield clips (waits on him); music (coordinator); merge.
+
 2026-12-08 UTC beta 1.0.235 (bridge 1.0.235, app unchanged): coordinator reviewed and merged worker watch-paging
 (Cursor, merge 8c1ff4e): GET /api/watch/coding/thread wraps lines at 80 at word boundaries instead of clipping,
 takes n=1-40 (default 12) and pages back with an opaque `older`/`before` cursor (source offset + segment +
