@@ -16,6 +16,23 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-07 UTC beta 1.0.229: worker location-row merged (Cursor, ab14a2a): offlineUsable no longer needs an already opened store;
+connect and showNewsList open it, so 'Location: All / Phone' shows online in every tab and paper list (cause: the lazy
+store open, and paper lists opened it only when the filter was already on). Still absent without a tab row, offline and in
+Demo. App only, BRIDGE_VERSION stays 1.0.226. Checks on merged main: tsc clean; npm test 1389 tests, 1387 pass, 0 fail,
+2 skipped; beta:update RC 0, channel beta = 1.0.229; app build RC 0. NOT done: his G2 check.
+
+2026-12-07 UTC worker location-row (Cursor; branch eugene8080/location-row; app only, no version bump, beta, restart or push): Eugene on
+beta 1.0.228 G2: "in the context menu the location phone and location all context menu is not there anywhere" (Clipped / Feed /
+PC Library and every paper list). Cause: `offlineUsable()` required `offlineStore !== null`, and the store opened lazily
+(first Reader path or the 4 s sync); a paper list only called `openOffline()` when the filter was already on, so
+`newsPhoneMenu` / `phoneOnlyMenu` dropped id 1133 while the store was still null. Fix: `offlineUsable` = `!demoConnection`
+(same rule as Settings `copyAvailable`); `openSavedOrHome` awaits `openOffline()` when Reader is offered before the first
+list; `showNewsList` always opens the store online before the menu and |P marks. Kept: no Location row without a tab row
+(`lead > 0`); none offline; none in Demo. Tests: `Location row: cold start...` in tests/ui.test.mjs (capabilities-first
+trace; Clipped / Feed / PC Library / paper; Demo absent). Checks: tsc clean; npm test 1389 tests, 1386 pass, 0 fail,
+3 skipped; app build RC 0. NOT done: his G2 check; coordinator merge / beta / push.
+
 2026-12-07 UTC beta 1.0.228: worker phone-mirror-reader merged (Claude, fc3abd5 + 05f6e43, main 1.0.227 merged into its branch): the
 phone's Documents card follows the glasses' Reader list and the 'Location: All / Phone' value row (Eugene's wording) in
 nine languages. App only, BRIDGE_VERSION stays 1.0.226. Checks on merged main: tsc clean; npm test 1388 tests, 1386

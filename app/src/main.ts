@@ -2637,7 +2637,10 @@ function openOffline(): Promise<OfflineStore | null> {
     }
   })();
 }
-const offlineUsable = () => !demoConnection && offlineStore !== null;
+// Phone-copy feature is on whenever we are not in Demo (Settings copyAvailable is the same). The store opens
+// lazily; menus must not wait for it to finish (2026-12-07: Location row was missing online while offlineStore
+// was still null). openOffline() still runs at connect and before filtered lists / |P marks.
+const offlineUsable = () => !demoConnection;
 async function offlineHasContent() {
   const store = await openOffline();
   return !!store && (store.list().length > 0 || store.feeds().some(feed => feed.headlines.length > 0));
@@ -4621,8 +4624,8 @@ async function showNewsList(state: NewsView): Promise<void> {
   const feed = state.feed;
   if (!feed) return showNewsFeeds(state);
   const size = newsPageSize();
-  // 'Only on phone' (2026-12-07): one rule for the Feed tab and every paper (readerPhoneOnly.news); the list is the phone's copies.
-  if (readerPhoneOnly.news && !bridgeAway) {
+  // Open the phone copy before the long-press row and |P marks (online). The filter uses the same store.
+  if (!bridgeAway) {
     await openOffline();
     if (newsBrowsing !== state || current !== owner) return;
     if (phoneFilterOn('news')) return showNewsListOnPhone(state, feed);
@@ -8050,7 +8053,12 @@ async function openSavedOrHome(connection: Connection, known?: Thread[], knownCa
   // Reading without the PC (2026-12-07): the bridge answered, so the phone copy syncs in the background soon.
   bridgeAway = false;
   clearTimeout(offlineRetryTimer);
-  if (!demoConnection && modules.includes('reader')) scheduleOfflineSync(OFFLINE_SYNC_FIRST_MS);
+  // Open the phone-copy store before the first Reader list so Location / Keep / |P do not race a lazy open
+  // (2026-12-07: Location row missing online while offlineStore was still null).
+  if (!demoConnection && modules.includes('reader')) {
+    await openOffline();
+    scheduleOfflineSync(OFFLINE_SYNC_FIRST_MS);
+  }
   // HUD Desk Personal (2026-12-04; app/src/widget-key.ts): the Dashboard Widget's key and the phone's zone, into
   // the SDK storage the Widget manifest binds. Only when this bridge has the Widget on (never in Demo mode).
   if (!demoConnection && capabilities?.widget === true) {

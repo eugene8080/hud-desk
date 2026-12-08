@@ -10377,6 +10377,59 @@ test('Paper filter: offline there is no filter row in the paper list and nothing
   assert.ok(!/\|P/.test(rightColumn(away).join('')), 'offline: no mark');
 });
 
+// ---- Location row online from a cold start (2026-12-07, worker location-row) ----
+// Real phone order: capabilities first, phone-copy store not opened until connect opens it. The long-press value row
+// must be in every tab and every paper list online (not Demo); offlineUsable no longer waits for offlineStore !== null.
+test('Location row: cold start (capabilities first) offers Location: All in Clipped, Feed, PC Library and a paper list; Demo has none', async () => {
+  const seed = await seededPhoneCopy(async store => {
+    await store.saveDoc({ item: savedItem('loc-clip', 'Harbour notes'), doc: { text: 'Notes.', position: 0 } });
+    await store.saveDoc({ item: savedItem('loc-news', 'Wire copy'), doc: { text: 'Wire.', position: 0 }, sourceLabel: 'Wire', newsFeed: NEWS_FEED, inFeed: true });
+    await store.setFeeds([{ id: NEWS_FEED, name: 'Wire', refreshedAt: 1, headlines: [{ key: '4000000000000001', title: 'Wire copy', id: 'loc-news', publishedAt: Date.now() }] }], new Set(['loc-news']));
+  });
+  const docs = readerFixture();
+  withNews(docs, { feeds: [{ id: NEWS_FEED, name: 'Wire' }, { id: NEWS_FEED_2, name: 'Harbour Post' }] });
+  withLibrary(docs);
+  const apiTrace = [];
+  const h = await moduleHarness({
+    paired: true,
+    apiTrace,
+    capabilities: { modules: ['coding', 'reader'], readerEngines: docs.engines, readerNews: 2, readerLibrary: true },
+    storage: { code: 'eho1.fixture.code', module: 'reader', ...seed },
+    reader: docs.reader,
+  });
+  assert.ok(apiTrace.indexOf('capabilities:start') < apiTrace.indexOf('health'), 'capabilities before health, as on a phone');
+  const names = () => Array.from(h.pages.at(-1).menuObject?.menuItems ?? [], item => item.itemName);
+  // Clipped (first paint, store opened during connect — not by a prior menu toggle).
+  assert.match(readerRows(h)[0], /^\[Clipped/);
+  assert.ok(names().includes('Location: All'), `Clipped menu: ${names().join(' | ')}`);
+  // Feed tab.
+  await h.pickRow(1);
+  assert.match(readerRows(h)[0], /\[Feed/);
+  assert.ok(names().includes('Location: All'), `Feed menu: ${names().join(' | ')}`);
+  // PC Library tab.
+  await h.pickRow(1);
+  assert.match(readerRows(h)[0], /\[PC Library\]/);
+  assert.ok(names().includes('Location: All'), `PC Library menu: ${names().join(' | ')}`);
+  // A paper's headline list (from Feed: two feeds).
+  await h.pickRow(1); // back to Clipped
+  await h.pickRow(1); // Feed
+  await h.pickRow(2); // Wire
+  assert.match(container(h, 'head').content, /^\[Wire\]/);
+  assert.ok(names().includes('Location: All'), `paper menu: ${names().join(' | ')}`);
+  // Demo mode: phone copy is off, so no Location row (no pairing / demo code path).
+  const demoDocs = readerFixture();
+  withNews(demoDocs);
+  withLibrary(demoDocs);
+  const demo = await moduleHarness({
+    capabilities: { modules: ['coding', 'reader'], readerEngines: demoDocs.engines, readerNews: 1, readerLibrary: true },
+    storage: { module: 'reader' },
+    reader: demoDocs.reader,
+  });
+  assert.match(readerRows(demo)[0], /^\[Clipped/);
+  assert.ok(!Array.from(demo.pages.at(-1).menuObject?.menuItems ?? [], item => item.itemName).includes('Location: All'),
+    `Demo must not offer Location: ${Array.from(demo.pages.at(-1).menuObject?.menuItems ?? [], item => item.itemName).join(' | ')}`);
+});
+
 test('list cursor: a heading row is never selected; swipe up from the first selectable row stays', async () => {
   // News feeds under the tab: row 0 is Reader, row 1 the tab, cursor on a feed stays.
   const feedDocs = readerFixture();
