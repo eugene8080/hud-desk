@@ -12,6 +12,23 @@ phone-reader.png in `store/screenshots/` (transparent originals in `native/`, sa
 The article pictures use one public-domain text (The Sun, New York, 21 September 1897); every other paper and story is invented.
 Public submission 'What's new' (kept here because the next beta release overwrites the features.md block):
 
+### Capture checklist: sharing to HUD Desk (Android, Chrome extension, bookmark), DONE 2026-12-08
+
+Eugene captured the real screens (phone and desktop Chrome) of the public-domain demo page
+(`site/demo/is-there-a-santa-claus.html`); the coordinator cleaned them (status bars, contacts, other apps, other extensions
+and bookmarks removed). Final files, in `store/screenshots/`; the site's copies (all but 50) are in `site/img/share/`:
+
+- `50-share-android-menu.png` (540 wide): Chrome's menu, the HUD Desk button beside Share. Optional; gallery only.
+- `51-share-android-sheet.png` (540): the Android share sheet, the article on top, HUD Desk among the apps.
+- `52-share-android-added.png` (540): HUD Desk's share page, 'Added to HUD Desk'.
+- `53-share-chrome-button.png` (1130): the extension's toolbar button with its OK badge and the 'Sent to HUD Desk.' note.
+- `54-share-chrome-menu.png` (1116): right-click > Send this page to HUD Desk.
+- `55-share-chrome-bookmark.png` (1126): the HUD Desk bookmark and its 'Sent to HUD Desk.' note.
+- `56-share-android-bookmark.png` (540): the phone: the bookmark's name typed in the address bar, and the bookmark to tap.
+
+Placed in: `store/gallery.html` ('Send to HUD Desk (real captures)'), the site's Reader tab (`site/index.html`, 'Send to HUD Desk: three
+ways in'), and `store/reddit-reader-post.md` (51, 53, 52; Discord: 51 and 53). Not in the portal set (8 images at most).
+
 > 1.0.232: new since 1.0.199: the Reader has three tabs. Clipped: the articles you send. Feed (new): your newspapers as headline lists, free stories first, your monthly allowance shown, markers for fetched and read; add any paper by RSS or front page. PC Library: your PC's folders. Copies on your phone read offline. The phone's Reader card follows the glasses. Settings fold into cards; choose local or cloud AI per task. Ctrl+6 opens Settings.
 
 2026-11-05 screenshot refresh: dedicated Eugene Chrome now confirms **public1.0.36

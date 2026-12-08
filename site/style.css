@@ -489,3 +489,15 @@ table.where tbody th { color: var(--text); font-weight: 600; }
 .demo-article blockquote { margin: 1.4em 0; padding: 4px 0 4px 18px; border-left: 3px solid var(--line); color: #cfe6cf; }
 .demo-article blockquote p { margin: 0.4em 0; }
 .demo-article .demo-note { margin-top: 40px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 0.9rem; color: var(--muted); }
+
+/* Send to HUD Desk: real captures of the three ways in (Reader tab). */
+.send-ways { margin-top: 36px; }
+.send-ways h3 { margin: 0 0 8px; }
+.send-way { margin: 28px 0; }
+.send-way h4 { margin: 0 0 6px; color: var(--green); }
+.send-way p { max-width: 46rem; margin: 0 0 12px; }
+.send-way .shots { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+.send-way figure.shot { margin: 0; flex: 1 1 360px; max-width: 560px; }
+.send-way figure.shot.phone { flex: 0 1 270px; }
+.send-way figure.shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; }
+.send-way figure.shot figcaption { margin-top: 6px; font-size: 0.9rem; color: var(--muted); }

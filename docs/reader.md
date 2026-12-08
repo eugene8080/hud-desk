@@ -599,6 +599,9 @@ around a CAPTCHA. (`bridge/reader-page.mjs`, `addPage` in `bridge/reader.mjs`, t
   answers *unauthorized*). It opens the two page routes, the link route and the pending Chrome jobs
   route. Those routes require this key. The bridge token gets 401. The key cannot read the Reader library.
   Chrome may sync the bookmark and its key to the Google account.
+- **Local network prompt (2026-12-08, Eugene's Android and desktop captures).** Newer Chrome asks once per site to allow access to
+  devices on the local network the first time the bookmark posts to the bridge's address; Allow lets it through. Not documented by Chrome
+  for the bridge's tailnet address in particular: taken from his captures; the store pages say so in one line.
 - **The bookmark** (one line, `javascript:...`, plain ASCII with no `%` or `#`, messages in the app's
   language) copies the page's DOM, drops scripts (except JSON-LD metadata), styles, frames and media,
   refuses http pages and more than 5 MB, and sends `{ url, title, html }` with

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>HUD Desk: agents, inbox, chats on Even Realities G2</title>
-  <meta name="description" content="HUD Desk is a plugin for Even Realities G2 glasses: coding agents, email, messaging, documents and AI chats on the display, from a bridge on your own Windows PC or Mac.">
+  <meta name="description" content="HUD Desk is a plugin for Even Realities G2 glasses: coding agents, email, messaging, your news and documents, and AI chats on the display, from a bridge on your own Windows PC or Mac.">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#000000">
   <meta property="og:title" content="HUD Desk">
@@ -118,7 +118,112 @@
   </div>
 </section>
 
-<section class="feature" id="coding" aria-labelledby="coding-title">
+<section class="module-tabs" id="modules" aria-label="Modules and set up">
+  <div class="wrap">
+    <!-- site.js builds the tab list here. Without JavaScript there are no tabs and every panel below stays open, in order. -->
+    <div class="tablist-host" data-tablist-host></div>
+  </div>
+  <div class="tab-panels">
+<section class="feature" id="reader" aria-labelledby="reader-title" data-tab-panel>
+  <div class="wrap feature-grid">
+    <div class="feature-text">
+      <h2 id="reader-title"><span class="prompt" aria-hidden="true">&gt;</span> Reader</h2>
+      <ul class="points">
+        <li><strong>Three tabs.</strong> Clipped is what you sent: share a page from Android's share sheet, or from desktop Chrome with the extension; add a link or text on the phone; or open a PDF from an email or a chat. Feed is your news. PC Library is your own folders on the PC.</li>
+        <li><strong>Your papers, the whole article.</strong> Add papers in Settings &gt; Reader &gt; News: pick a preset or type an RSS/Atom address or a front page. Free articles and free stories come in full; a site you subscribe to comes in full when you are signed in to it in Chrome on your PC. A page that shows only a teaser is marked as such.</li>
+        <li><strong>Free stories first, your allowance in view.</strong> Each paper shows what it gives you (Subscribed, Free stories, Free, or used of allowed this month). Headlines carry markers for fetched, opened and not fetched yet.</li>
+        <li><strong>Read without the PC.</strong> The phone keeps the documents you open and the articles ready in advance. Pick Location: Phone and the Reader works on a plane. Your place syncs back.</li>
+        <li>Contents, page jumps, bookmarks and find inside a document. PDFs convert on your PC (Marker or the PDF text layer), or with Claude or Codex when you choose them. Ctrl+F finds documents.</li>
+        <li><strong>Try it:</strong> <a href="demo/is-there-a-santa-claus.html">share this page to HUD Desk</a> from Android or Chrome (a public-domain demo article).</li>
+        <li>Share a document as Markdown or as a picture of the glasses screen. Send one into a Messaging chat with its text. On the phone, swipe left to delete, with Undo.</li>
+      </ul>
+    </div>
+    <figure class="rotator feature-media" data-rotator aria-roledescription="carousel" aria-label="Reader screens">
+      <div class="lens">
+        <div class="slides">
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 7">
+            <img src="img/glasses/38-reader-clipped.png" width="576" height="288" alt="The Reader list with its tab row: Clipped, Feed and PC Library, then documents with their source and time" loading="lazy">
+            <p class="slide-cap">Three tabs: Clipped (what you sent), Feed (your papers), PC Library (your folders).</p>
+          </div>
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 7">
+            <img src="img/glasses/39-reader-feed.png" width="576" height="288" alt="The Feed tab: four invented papers, each with its access type on the right: Subscribed, 3/5, Free stories, Free" loading="lazy">
+            <p class="slide-cap">The Feed tab: your papers, and what each one gives you.</p>
+          </div>
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="3 of 7">
+            <img src="img/glasses/40-reader-headlines.png" width="576" height="288" alt="A paper's headline list with markers: fetched, opened, not fetched" loading="lazy">
+            <p class="slide-cap">Headlines with markers (/ fetched, - opened) and each story's age.</p>
+          </div>
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="4 of 7">
+            <img src="img/glasses/41-reader-headlines-metered.png" width="576" height="288" alt="A metered paper: the head shows 3 of 5 used this month" loading="lazy">
+            <p class="slide-cap">A metered paper shows your monthly allowance in its head.</p>
+          </div>
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="5 of 7">
+            <img src="img/glasses/46-reader-article-public-domain-p1.png" width="576" height="288" alt="The first page of a full article, page 1 of 3, in the Reader" loading="lazy">
+            <p class="slide-cap">A whole article, not a teaser. Page 1 of 3. Public-domain example: The Sun (New York), 21 September 1897.</p>
+          </div>
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="6 of 7">
+            <img src="img/glasses/47-reader-article-public-domain-p2.png" width="576" height="288" alt="Page 2 of 3 of the same article" loading="lazy">
+            <p class="slide-cap">Page 2 of 3. The text runs to the end. Public-domain example: The Sun (New York), 21 September 1897.</p>
+          </div>
+          <div class="slide" role="group" aria-roledescription="slide" aria-label="7 of 7">
+            <img src="img/glasses/44-reader-pc-library.png" width="576" height="288" alt="PC Library: Recently opened and two library folders" loading="lazy">
+            <p class="slide-cap">PC Library: browse your own folders, open what you want.</p>
+          </div>
+        </div>
+      </div>
+      <div class="rotator-controls"></div>
+    </figure>
+    <p class="fine">Papers, stories and folders on these screens are invented. The one exception is a public-domain example: the editorial &ldquo;Is There a Santa Claus?&rdquo;, The Sun (New York), 21 September 1897.</p>
+  </div>
+  <div class="wrap send-ways" id="send-to-hud-desk">
+    <h3>Send to HUD Desk: three ways in</h3>
+    <p class="section-lead">These are real screens from a phone and a PC, using the public-domain demo article. Each way needs the one-time set-up on the phone&rsquo;s Reader card.</p>
+    <div class="send-way">
+      <h4>Android share sheet</h4>
+      <p>Install HUD Desk&rsquo;s share page from Chrome (menu, Add to home screen). Then Share on any page lists HUD Desk, and the page says <em>Added to HUD Desk</em> once your PC has the article.</p>
+      <div class="shots">
+        <figure class="shot phone">
+          <img src="img/share/51-share-android-sheet.png" width="540" height="995" alt="The Android share sheet over the demo page, with HUD Desk among the apps" loading="lazy">
+          <figcaption>Share, then HUD Desk.</figcaption>
+        </figure>
+        <figure class="shot phone">
+          <img src="img/share/52-share-android-added.png" width="540" height="346" alt="The HUD Desk share page saying Added to HUD Desk" loading="lazy">
+          <figcaption>The share page: Added to HUD Desk.</figcaption>
+        </figure>
+      </div>
+    </div>
+    <div class="send-way">
+      <h4>Chrome extension on your PC</h4>
+      <p>The toolbar button sends the page you can see, so a page behind your own sign-in comes through in full. The badge shows OK; the page&rsquo;s right-click menu has the same action.</p>
+      <div class="shots">
+        <figure class="shot">
+          <img src="img/share/53-share-chrome-button.png" width="1130" height="625" alt="Desktop Chrome: the HUD Desk toolbar button with an OK badge and the note Sent to HUD Desk" loading="lazy">
+          <figcaption>The button, its OK badge and the note on the page.</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="img/share/54-share-chrome-menu.png" width="1116" height="697" alt="Desktop Chrome: the right-click menu with Send this page to HUD Desk" loading="lazy">
+          <figcaption>Right-click: Send this page to HUD Desk.</figcaption>
+        </figure>
+      </div>
+    </div>
+    <div class="send-way">
+      <h4>The bookmark</h4>
+      <p>No install: a bookmark named HUD Desk sends the page you are on, from Chrome on the phone or the PC. On the phone, type its name in the address bar and tap it. Newer Chrome asks once per site to allow access to devices on the local network; tap Allow (it reaches your PC&rsquo;s bridge).</p>
+      <div class="shots">
+        <figure class="shot phone">
+          <img src="img/share/56-share-android-bookmark.png" width="540" height="240" alt="Chrome on Android: typing the bookmark name huddesk in the address bar and the bookmark suggestion" loading="lazy">
+          <figcaption>Phone: type the bookmark&rsquo;s name, tap it.</figcaption>
+        </figure>
+        <figure class="shot">
+          <img src="img/share/55-share-chrome-bookmark.png" width="1126" height="663" alt="Desktop Chrome: the HUD Desk bookmark and the note Sent to HUD Desk" loading="lazy">
+          <figcaption>PC: the bookmark and its note.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="feature" id="coding" aria-labelledby="coding-title" data-tab-panel>
   <div class="wrap feature-grid">
     <div class="feature-text">
       <h2 id="coding-title"><span class="prompt" aria-hidden="true">&gt;</span> Coding</h2>
@@ -161,7 +266,7 @@
   </div>
 </section>
 
-<section class="feature" id="email" aria-labelledby="email-title">
+<section class="feature" id="email" aria-labelledby="email-title" data-tab-panel>
   <div class="wrap feature-grid">
     <div class="feature-text">
       <h2 id="email-title"><span class="prompt" aria-hidden="true">&gt;</span> Email</h2>
@@ -191,7 +296,7 @@
   </div>
 </section>
 
-<section class="feature" id="messaging" aria-labelledby="messaging-title">
+<section class="feature" id="messaging" aria-labelledby="messaging-title" data-tab-panel>
   <div class="wrap feature-grid">
     <div class="feature-text">
       <h2 id="messaging-title"><span class="prompt" aria-hidden="true">&gt;</span> Messaging</h2>
@@ -222,43 +327,13 @@
   </div>
 </section>
 
-<section class="feature" id="reader" aria-labelledby="reader-title">
-  <div class="wrap feature-grid">
-    <div class="feature-text">
-      <h2 id="reader-title"><span class="prompt" aria-hidden="true">&gt;</span> Reader</h2>
-      <ul class="points">
-        <li>Add a link or text on the phone, send a page from your browser with a bookmark, or drop PDF, text or Markdown files in a folder on your PC.</li>
-        <li>Open a PDF from an email or a chat in the Reader. Ctrl+F finds documents; Enter searches their text.</li>
-        <li>PDFs convert on your PC (Marker or the PDF text layer), or with Claude or Codex when you choose them.</li>
-        <li>Share a document as Markdown or as a picture of the glasses screen. Send one into a Messaging chat with its text.</li>
-        <li>A document opens where you stopped. Wide tables are fitted to the page. On the phone, swipe left to delete, with Undo.</li>
-      </ul>
-    </div>
-    <figure class="rotator feature-media" data-rotator aria-roledescription="carousel" aria-label="Reader screens">
-      <div class="lens">
-        <div class="slides">
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 2">
-            <img src="img/glasses/30-reader-article.png" width="576" height="288" alt="A news-style article in the Reader: headline, standfirst, byline, dateline and a pull quote" loading="lazy">
-            <p class="slide-cap">A web article, read on the glasses.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 2">
-            <img src="img/glasses/12-reader-list.png" width="576" height="288" alt="The Reader list: web pages, PDFs, text and Markdown files, each with its source and engine" loading="lazy">
-            <p class="slide-cap">The library, with the engine for each PDF.</p>
-          </div>
-        </div>
-      </div>
-      <div class="rotator-controls"></div>
-    </figure>
-  </div>
-</section>
-
-<section class="feature" id="ai-chat" aria-labelledby="ai-chat-title">
+<section class="feature" id="ai-chat" aria-labelledby="ai-chat-title" data-tab-panel>
   <div class="wrap feature-grid">
     <div class="feature-text">
       <h2 id="ai-chat-title"><span class="prompt" aria-hidden="true">&gt;</span> AI Chat</h2>
       <ul class="points">
         <li>Ask a model on its own, or about a document, an email thread or a chat.</li>
-        <li>Pick the engine for each chat: Ollama on your PC, or Claude, Codex, Cursor, Gemini or OpenRouter under your own login or key.</li>
+        <li>Pick the engine for each chat: Ollama on your PC, or Claude, Codex, Cursor, OpenRouter, Antigravity (Gemini through your own Google sign-in) or Gemini under your own login or key. Switch engine, model and effort between turns.</li>
         <li>Google Calendar: a per-chat Calendar switch reads the calendars you choose in Settings, and the model can propose an event you review before it is added. One-time <code>npm run calendar:connect</code> on the PC; only calendars you own take new events.</li>
         <li>Web search is optional, per engine. Ctrl+F finds chats; Enter searches their text.</li>
         <li>Chats are kept on your PC, so you can continue one later. On the phone, swipe left to delete, with Undo.</li>
@@ -276,13 +351,53 @@
             <p class="slide-cap">A proposed calendar event: review, then add.</p>
           </div>
           <div class="slide" role="group" aria-roledescription="slide" aria-label="3 of 3">
-            <img src="img/glasses/15-ai-chat-engines.png" width="576" height="288" alt="The engine choice: a local model first, then Claude, Codex, Cursor, OpenRouter and Gemini" loading="lazy">
-            <p class="slide-cap">Local first; cloud only when you pick it.</p>
+            <img src="img/glasses/43-ai-chat-engines-antigravity.png" width="576" height="288" alt="The engine choice: a local model first, then Claude, Codex, Cursor, OpenRouter, Antigravity and Gemini" loading="lazy">
+            <p class="slide-cap">Local first; cloud only when you pick it. Antigravity is Gemini through your Google sign-in.</p>
           </div>
         </div>
       </div>
       <div class="rotator-controls"></div>
     </figure>
+  </div>
+</section>
+
+<section class="setup" id="setup" aria-labelledby="setup-title" data-tab-panel>
+  <div class="wrap">
+    <h2 id="setup-title"><span class="prompt" aria-hidden="true">&gt;</span> Set up</h2>
+    <p class="section-lead">You need G2 glasses, the Even Realities app (tested on Android; iPhone untested), Tailscale, and a Windows 11 PC or a Mac that is on while you use HUD Desk.</p>
+
+    <ol class="steps">
+      <li>
+        <h3>Run one command on your PC</h3>
+        <p>Setup checks for Git, Node.js 22 or later and Tailscale, asks before it installs anything, starts the bridge at sign-in and prints a pairing code.</p>
+        <div class="code-block">
+          <div class="code-head"><span>macOS, in Terminal</span><button class="copy" type="button" data-copy="cmd-mac">Copy</button></div>
+          <pre><code id="cmd-mac">git clone https://github.com/eugene8080/hud-desk.git &amp;&amp; cd hud-desk &amp;&amp; bash scripts/setup-macos.sh</code></pre>
+        </div>
+        <div class="code-block">
+          <div class="code-head"><span>Windows, in PowerShell as Administrator (Git installed)</span><button class="copy" type="button" data-copy="cmd-win">Copy</button></div>
+          <pre><code id="cmd-win">git clone https://github.com/eugene8080/hud-desk.git; if ($LASTEXITCODE -eq 0) { powershell.exe -NoProfile -ExecutionPolicy Bypass -File hud-desk/scripts/setup-windows.ps1 }</code></pre>
+        </div>
+        <p class="note">No Git on Windows yet? The <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/self-host.md">Windows guide</a> has a one-line version that installs it first. For voice input on your PC, add <code>-Voice</code> (Windows) or <code>--voice</code> (macOS). Full guides: <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/self-host.md">Windows</a>, <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/self-host-macos.md">macOS</a>.</p>
+      </li>
+      <li>
+        <h3>Connect your phone to your tailnet</h3>
+        <p>Install Tailscale on the phone and sign in to the same tailnet as the PC.</p>
+      </li>
+      <li>
+        <h3>Pair HUD Desk</h3>
+        <p>In the Even Realities app, install HUD Desk from <a href="https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass">Even Hub</a>, open it, tap the connection bar and paste the pairing code. The code gives access to your bridge: keep it private. <code>npm run pair</code> in the folder shows it again.</p>
+      </li>
+      <li>
+        <h3>Add what you use</h3>
+        <p>Each module is optional: <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/local-agents.md">Claude Code and Codex without Orca</a>, <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/email-providers.md">Email</a>, <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/chat.md">Messaging</a>, <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/reader.md">Reader</a> and <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/ai-chat.md">AI Chat</a>.</p>
+      </li>
+    </ol>
+    <p class="help">Stuck, or found a bug? <a href="https://github.com/eugene8080/hud-desk/issues/new/choose">Report a bug</a> or <a href="https://github.com/eugene8080/hud-desk/issues/new/choose">suggest a feature</a> on GitHub.</p>
+    <p class="demo">No PC yet? Install HUD Desk, tap the connection bar and choose <b>Try the demo</b>: sample data, no bridge.</p>
+  </div>
+</section>
+
   </div>
 </section>
 
@@ -352,7 +467,7 @@
         <li>One reply draft on the phone and the glasses together. '/' in Coding lists the agent's slash commands. Del deletes after a Yes/No.</li>
         <li>Keeps the phone's screen on while you type. Black screen for the pocket (keys still drive the glasses).</li>
         <li>Gmail keys (j, k, c, r, e, #) and VS Code-style keys (Ctrl+P, Ctrl+Shift+P, Ctrl+Tab, Ctrl+F). Ctrl+F finds in every module list; Enter searches the content.</li>
-        <li>Ctrl+1 to 5 switch modules. Press ? to see every key.</li>
+        <li>Ctrl+1 to 6 switch modules: 1 to 5 the modules, 6 the phone's Settings page. Press ? to see every key.</li>
       </ul>
     </div>
     <figure class="rotator feature-media" data-rotator aria-roledescription="carousel" aria-label="Keyboard screens">
@@ -419,6 +534,10 @@
         <div class="phone-frame"><img src="img/phone/phone-ai-chat.png" width="360" height="760" alt="Settings AI Chat card: Ollama open with web search and key; other engines folded; Calendars card below" loading="lazy"></div>
         <figcaption>AI Chat and Calendars.</figcaption>
       </figure>
+      <figure class="phone-shot">
+        <div class="phone-frame"><img src="img/phone/phone-reader.png" width="360" height="760" alt="The Reader card on the phone: Clipped, Feed and PC Library tabs with counts, and four invented papers with their access type" loading="lazy"></div>
+        <figcaption>Reader: the same tabs and papers as the glasses.</figcaption>
+      </figure>
     </div>
   </div>
 </section>
@@ -456,43 +575,6 @@
         </tbody>
       </table>
     </div>
-  </div>
-</section>
-
-<section class="setup" id="setup" aria-labelledby="setup-title">
-  <div class="wrap">
-    <h2 id="setup-title"><span class="prompt" aria-hidden="true">&gt;</span> Set up</h2>
-    <p class="section-lead">You need G2 glasses, the Even Realities app (tested on Android; iPhone untested), Tailscale, and a Windows 11 PC or a Mac that is on while you use HUD Desk.</p>
-
-    <ol class="steps">
-      <li>
-        <h3>Run one command on your PC</h3>
-        <p>Setup checks for Git, Node.js 22 or later and Tailscale, asks before it installs anything, starts the bridge at sign-in and prints a pairing code.</p>
-        <div class="code-block">
-          <div class="code-head"><span>macOS, in Terminal</span><button class="copy" type="button" data-copy="cmd-mac">Copy</button></div>
-          <pre><code id="cmd-mac">git clone https://github.com/eugene8080/hud-desk.git &amp;&amp; cd hud-desk &amp;&amp; bash scripts/setup-macos.sh</code></pre>
-        </div>
-        <div class="code-block">
-          <div class="code-head"><span>Windows, in PowerShell as Administrator (Git installed)</span><button class="copy" type="button" data-copy="cmd-win">Copy</button></div>
-          <pre><code id="cmd-win">git clone https://github.com/eugene8080/hud-desk.git; if ($LASTEXITCODE -eq 0) { powershell.exe -NoProfile -ExecutionPolicy Bypass -File hud-desk/scripts/setup-windows.ps1 }</code></pre>
-        </div>
-        <p class="note">No Git on Windows yet? The <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/self-host.md">Windows guide</a> has a one-line version that installs it first. For voice input on your PC, add <code>-Voice</code> (Windows) or <code>--voice</code> (macOS). Full guides: <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/self-host.md">Windows</a>, <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/self-host-macos.md">macOS</a>.</p>
-      </li>
-      <li>
-        <h3>Connect your phone to your tailnet</h3>
-        <p>Install Tailscale on the phone and sign in to the same tailnet as the PC.</p>
-      </li>
-      <li>
-        <h3>Pair HUD Desk</h3>
-        <p>In the Even Realities app, install HUD Desk from <a href="https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass">Even Hub</a>, open it, tap the connection bar and paste the pairing code. The code gives access to your bridge: keep it private. <code>npm run pair</code> in the folder shows it again.</p>
-      </li>
-      <li>
-        <h3>Add what you use</h3>
-        <p>Each module is optional: <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/local-agents.md">Claude Code and Codex without Orca</a>, <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/email-providers.md">Email</a>, <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/chat.md">Messaging</a>, <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/reader.md">Reader</a> and <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/ai-chat.md">AI Chat</a>.</p>
-      </li>
-    </ol>
-    <p class="help">Stuck, or found a bug? <a href="https://github.com/eugene8080/hud-desk/issues/new/choose">Report a bug</a> or <a href="https://github.com/eugene8080/hud-desk/issues/new/choose">suggest a feature</a> on GitHub.</p>
-    <p class="demo">No PC yet? Install HUD Desk, tap the connection bar and choose <b>Try the demo</b>: sample data, no bridge.</p>
   </div>
 </section>
 

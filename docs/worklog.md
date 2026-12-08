@@ -16,6 +16,32 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-08 UTC: WEBSITE PUBLISHED with Eugene's OK ('ok looks good'). Merged eugene8080/store-1232 in full (d1062a4: module
+tabs, Reader text, 'Send to HUD Desk' with his 7 real sharing captures 50-56 cleaned by the coordinator, the demo
+article link, store/screenshots 12 and 24 recaptures, gallery and post updates); site/ checked identical to the branch
+(old site/img/glasses 12 and 15 removed as on the branch). npm test 1419 tests, 1417 pass, 0 fail. His Even Hub texts
+(what's new 444 characters, description 1,810) and the screenshot folder were sent to his Telegram. NOT done: his Even
+Hub submit of 1.0.232; after approval GitHub release v1.0.232 (docs/release-notes/v1.0.232.md) and his posts.
+
+2026-12-08 UTC worker store-1232 sharing captures (Claude; branch eugene8080/store-1232; NOT merged, nothing pushed or published): Eugene's real
+captures of sharing the demo page (cleaned by the coordinator) are in `store/screenshots/` as 50-56 (`50-share-android-menu`, `51-share-android-sheet`,
+`52-share-android-added`, `53-share-chrome-button`, `54-share-chrome-menu`, `55-share-chrome-bookmark`, `56-share-android-bookmark`); the site's copies (all but 50)
+are in `site/img/share/` (the 576x288 glasses-copy test covers only `site/img/glasses/`). New: 'Send to HUD Desk' section in `store/gallery.html`; 'Send to HUD
+Desk: three ways in' in the site's Reader tab (Android share sheet 51/52, extension 53/54, bookmark 56/55 with the local-network line); Reddit post screenshot list
+and Discord attachments (51, 53, 52); `store/listing.md` checklist marked done; `docs/reader.md` notes the local-network prompt (from his captures; Chrome does not
+document it for a tailnet address). Checked the images by eye: no bookmarks bar, profile picture, other tabs or PC address. Captions checked against docs/reader.md
+(share target installs from Chrome's menu; the extension's button copies the page you see, badge OK, context menu). NOT done: the 'Send page' wording in the old
+checklist was replaced by the real menu text 'Send this page to HUD Desk'; no site push; 50 stays out of the website (weight; optional).
+
+2026-12-08 UTC worker store-1232 follow-up (Claude; branch eugene8080/store-1232; NOT merged, nothing pushed or published): Eugene: the listing
+lacks screenshots of sharing from Android and Chrome (extension and bookmark). Main (97e5093, 1.0.199 public) fast-forwarded into the branch; main had
+left out `site/` and the review-fix versions of `store/screenshots/12-reader-list.png` and `24-keys.png`, so those were restored from fa95d71 (the
+site tabs and Reader text are therefore on this branch only). Added: `site/demo/is-there-a-santa-claus.html` (the 1897 editorial, verbatim as the fixture,
+NewsArticle JSON-LD, the GoatCounter tag, the demo note) linked from the Reader tab ('Try it: share this page to HUD Desk'); `tests/demo-article.test.mjs`
+(the bridge's own reading of that file as a shared link and as a page posted by the bookmark or extension: whole text, headline as title, ready, engine
+readability / browser); the capture checklist in `store/listing.md` (files 50-53, steps, where they go). NOT done: the four real captures (Eugene's phone
+and desktop Chrome; the site must be live first), image slots for them, a site push (needs Eugene's OK).
+
 2026-12-08 UTC: demo article page published ALONE (Eugene chose 'Demo page only' for the sharing screenshots; the
 website itself stays held until it goes live once with them). From branch eugene8080/store-1232 (4ff633b):
 site/demo/is-there-a-santa-claus.html (the 1897 editorial, public domain; nothing on the live site links to it yet),

@@ -167,8 +167,80 @@
     window.matchMedia(`(resolution: ${dpr}dppx)`).addEventListener('change', crispScanlines, { once: true });
   }
 
+  // Module tabs: Reader, Coding, Email, Messaging, AI Chat and Set up, one panel at a time. The tab list is built here, so
+  // without JavaScript there are no tabs and every panel stays open, in reading order. WAI-ARIA tabs pattern: role=tablist,
+  // roving tabindex, Left/Right/Home/End move and select, and the URL hash (#reader, #coding ...) opens a tab.
+  function setupTabs() {
+    const host = document.querySelector('[data-tablist-host]');
+    const panels = Array.from(document.querySelectorAll('[data-tab-panel]'));
+    if (!host || panels.length < 2) return;
+    const list = document.createElement('div');
+    list.className = 'tablist';
+    list.setAttribute('role', 'tablist');
+    list.setAttribute('aria-label', 'Modules and set up');
+    const tabs = panels.map((panel) => {
+      const title = panel.querySelector('h2');
+      const tab = document.createElement('button');
+      tab.type = 'button';
+      tab.className = 'tab';
+      tab.id = `tab-${panel.id}`;
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-controls', panel.id);
+      // The heading starts with an aria-hidden '>' prompt; the tab shows only the words.
+      tab.textContent = (title ? title.textContent : panel.id).replace(/^\s*>\s*/, '').replace(/\s+/g, ' ').trim();
+      panel.setAttribute('role', 'tabpanel');
+      panel.setAttribute('aria-labelledby', tab.id);
+      list.append(tab);
+      return tab;
+    });
+    host.append(list);
+    host.closest('.module-tabs').classList.add('is-tabbed');
+
+    const select = (index, focus) => {
+      tabs.forEach((tab, i) => {
+        const on = i === index;
+        tab.setAttribute('aria-selected', on ? 'true' : 'false');
+        tab.tabIndex = on ? 0 : -1;
+        panels[i].hidden = !on;
+      });
+      if (focus) tabs[index].focus();
+    };
+    const fromHash = () => {
+      const id = decodeURIComponent(window.location.hash.slice(1));
+      const index = panels.findIndex(panel => panel.id === id);
+      return index;
+    };
+    tabs.forEach((tab, i) => {
+      tab.addEventListener('click', () => {
+        select(i, false);
+        // replaceState keeps the Back button for real navigation; the hash still names the tab for a shared link.
+        history.replaceState(null, '', `#${panels[i].id}`);
+      });
+      tab.addEventListener('keydown', (event) => {
+        const last = tabs.length - 1;
+        const target = event.key === 'ArrowRight' ? (i === last ? 0 : i + 1)
+          : event.key === 'ArrowLeft' ? (i === 0 ? last : i - 1)
+          : event.key === 'Home' ? 0 : event.key === 'End' ? last : -1;
+        if (target < 0) return;
+        event.preventDefault();
+        select(target, true);
+        history.replaceState(null, '', `#${panels[target].id}`);
+      });
+    });
+    select(Math.max(0, fromHash()), false);
+    // A link such as <a href="#coding"> (the module list, the top menu) opens that tab and scrolls to it.
+    window.addEventListener('hashchange', () => {
+      const index = fromHash();
+      if (index < 0) return;
+      select(index, false);
+      panels[index].scrollIntoView();
+    });
+    if (fromHash() >= 0) requestAnimationFrame(() => panels[fromHash()].scrollIntoView());
+  }
+
   function init() {
     crispScanlines();
+    setupTabs();
     document.querySelectorAll('[data-rotator]').forEach(el => setupRotator(/** @type {HTMLElement} */ (el)));
     document.querySelectorAll('button.copy[data-copy]').forEach(el => setupCopy(/** @type {HTMLButtonElement} */ (el)));
   }
