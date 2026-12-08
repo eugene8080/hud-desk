@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-08 UTC worker store-1232 follow-up (Claude; branch eugene8080/store-1232; NOT merged, nothing pushed or published): Eugene: the listing
+lacks screenshots of sharing from Android and Chrome (extension and bookmark). Main (97e5093, 1.0.199 public) fast-forwarded into the branch; main had
+left out `site/` and the review-fix versions of `store/screenshots/12-reader-list.png` and `24-keys.png`, so those were restored from fa95d71 (the
+site tabs and Reader text are therefore on this branch only). Added: `site/demo/is-there-a-santa-claus.html` (the 1897 editorial, verbatim as the fixture,
+NewsArticle JSON-LD, the GoatCounter tag, the demo note) linked from the Reader tab ('Try it: share this page to HUD Desk'); `tests/demo-article.test.mjs`
+(the bridge's own reading of that file as a shared link and as a page posted by the bookmark or extension: whole text, headline as title, ready, engine
+readability / browser); the capture checklist in `store/listing.md` (files 50-53, steps, where they go). NOT done: the four real captures (Eugene's phone
+and desktop Chrome; the site must be live first), image slots for them, a site push (needs Eugene's OK).
+
 2026-12-08 UTC 1.0.199 PUBLIC + GitHub release v1.0.199. Eugene: 'version 1.0.199 is already alive no need to
 withdraw'; `evenhub ls`: 1.0.199 Published, channel public (1.0.178 and 1.0.171 Approved, no channel). GitHub release
 v1.0.199 created (tag at cebe783, the 1.0.199 release commit; Latest; v1.0.171 no longer Latest), asset

@@ -12,6 +12,28 @@ phone-reader.png in `store/screenshots/` (transparent originals in `native/`, sa
 The article pictures use one public-domain text (The Sun, New York, 21 September 1897); every other paper and story is invented.
 Public submission 'What's new' (kept here because the next beta release overwrites the features.md block):
 
+### Capture checklist for Eugene: sharing to HUD Desk (Android, Chrome extension, bookmark), 2026-12-08
+
+Do this after `site/` is live: the demo page is `https://eugene8080.github.io/hud-desk/demo/is-there-a-santa-claus.html`
+(the 1897 editorial, public domain; `site/demo/is-there-a-santa-claus.html`; `tests/demo-article.test.mjs` checks the bridge
+reads it in full, as a shared link and as a page posted by the bookmark or the extension). These are REAL captures from his
+phone and his desktop Chrome, saved as PNG into `store/screenshots/` with these exact names. No image slots exist yet for
+them: the coordinator adds the slots only after the files are there.
+
+1. `50-share-android-sheet.png` (phone): in Chrome open the demo page, then Share. Capture the share sheet with HUD Desk
+   visible. Phone screenshot; crop to the sheet and the page behind it.
+2. `51-share-android-sent.png` (phone): tap HUD Desk. Capture the HUD Desk share page after it says the article is ready.
+3. `52-share-chrome-menu.png` (desktop Chrome, extension): right-click on the page; capture the context menu with
+   'Send page to HUD Desk' showing.
+4. `53-share-chrome-bookmark.png` (desktop Chrome, bookmark): click the HUD Desk bookmark; capture the in-page 'Sent to
+   HUD Desk.' box.
+5. Capture only the page area and the menu. Leave out the bookmarks bar, the profile picture, other tabs and the address of his
+   PC (the demo page's own address is public and may show). Crop before saving; check each file at full size.
+
+Where the coordinator puts them: `store/screenshots/` (the four files), `store/gallery.html` (a figure each, after the
+1.0.232 Reader figures), the site's Reader tab in `site/index.html` (images next to the 'Try it' line, copies under
+`site/img/`), and the Reddit post (`store/reddit-reader-post.md`, screenshots to attach).
+
 > 1.0.232: new since 1.0.199: the Reader has three tabs. Clipped: the articles you send. Feed (new): your newspapers as headline lists, free stories first, your monthly allowance shown, markers for fetched and read; add any paper by RSS or front page. PC Library: your PC's folders. Copies on your phone read offline. The phone's Reader card follows the glasses. Settings fold into cards; choose local or cloud AI per task. Ctrl+6 opens Settings.
 
 2026-11-05 screenshot refresh: dedicated Eugene Chrome now confirms **public1.0.36
