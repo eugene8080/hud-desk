@@ -246,9 +246,13 @@
       /* ---- AI Chat (style lab): one collapsible section per engine. Header: the name, its model, where it
          runs (local / cloud) and a chevron; open: the model, Web search, the key and the notes. ---------- */
       #ai-settings .ai-provider + .ai-provider { border-top: 1px solid var(--line); }
+      /* Fold bodies and open AI controls: do not let the browser's overflow-anchor fight keepInPlace
+         (phone.ts) when a drop-down or card above the tapped row opens or closes. */
+      .prov-b, [id$="-fold"] { overflow-anchor: none; }
       .prov-h {
         display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--row); margin: 0; padding: 0;
         color: var(--text); background: none; border: 0; border-radius: 0; font-weight: 400; text-align: left;
+        overflow-anchor: auto;
       }
       .prov-n { flex: none; font-family: var(--font-head); font-weight: var(--head-weight); }
       .prov-m { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
@@ -541,6 +545,7 @@
       .card-toggle {
         display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--tap); margin: 0; padding: 0;
         color: var(--text); background: none; border: 0; border-radius: var(--r-ctl); font: inherit; text-align: left;
+        overflow-anchor: auto;
       }
       .card-toggle .card-tt { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .card-toggle .chip { flex: none; font-weight: 400; }

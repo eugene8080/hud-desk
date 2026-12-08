@@ -87,7 +87,10 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 Work log: docs/worklog.md. Before you start, read its top entries. Record new work there (newest first, dated UTC,
 facts) and update this section in the same commit.
 
-Updated 2026-12-07 UTC from the newest worklog entries:
+Updated 2026-12-08 UTC from the newest worklog entries:
+- 2026-12-08 UTC worker fold-anchor (Cursor; NOT merged, no beta): opening or closing an AI Chat engine drop-down or a Settings /
+  Reader / module card fold keeps the tapped row on screen (`keepInPlace` + overflow-anchor CSS). App only. NOT done: his phone
+  check; coordinator merge / beta.
 - 2026-12-07 UTC worker location-row (Cursor; merged, beta 1.0.229): Location: All / Phone missing on G2 — `offlineUsable`
   no longer waits for `offlineStore !== null`; store opens at connect; paper list opens it online before the menu.
   App only. NOT done: his G2 check; coordinator merge / beta.

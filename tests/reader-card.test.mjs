@@ -1736,6 +1736,110 @@ test('Settings: revealSetting opens every fold that holds an element, shows Sett
   assert.equal(c.phone.revealSetting('no-such-element'), false);
 });
 
+// Fold / AI drop-down scroll lock (Eugene, 2026-12-08: expanding providers shifted the page).
+test('keepInPlace: a lower row keeps its screen offset while an upper body closes; a replaced row is found again', () => {
+  const { document } = parseHTML('<html><body></body></html>');
+  const { keepInPlace } = phoneModule(document, []);
+  const win = document.defaultView;
+  let scrollY = 400;
+  const deltas = [];
+  Object.defineProperty(win, 'scrollY', { get: () => scrollY, configurable: true });
+  win.scrollBy = (_x, y) => { scrollY += y; deltas.push(y); };
+  // Document Y of the lower row; top on screen = docY - scrollY.
+  let lowerDocY = 700;
+  const lower = { getBoundingClientRect: () => ({ top: lowerDocY - scrollY }) };
+  // Closing an upper body shortens the page by 200 px above the lower row.
+  keepInPlace(lower, () => { lowerDocY -= 200; });
+  assert.deepEqual(deltas, [-200], 'scrolls up by the height that disappeared above');
+  assert.equal(lower.getBoundingClientRect().top, 300, 'same place on screen as before (700-400)');
+  assert.equal(scrollY, 200);
+  // A re-render that replaces the node: `again` supplies the new one; no scroll when it did not move.
+  deltas.length = 0;
+  scrollY = 150;
+  let current = { getBoundingClientRect: () => ({ top: 220 }) };
+  const next = { getBoundingClientRect: () => ({ top: 220 }) };
+  keepInPlace(current, () => { current = next; }, () => current);
+  assert.deepEqual(deltas, [], 'no correction when the replacement sits at the same top');
+  // Replacement jumped up 80 px: correct.
+  const jumped = { getBoundingClientRect: () => ({ top: 140 }) };
+  keepInPlace(current, () => { current = jumped; }, () => current);
+  assert.deepEqual(deltas, [-80]);
+  assert.equal(scrollY, 70);
+});
+
+test('Settings fold: a tap corrects scroll when the tapped row would move', async () => {
+  const c = settingsCard();
+  await settle();
+  const win = c.document.defaultView;
+  let scrollY = 250;
+  const deltas = [];
+  Object.defineProperty(win, 'scrollY', { get: () => scrollY, configurable: true });
+  win.scrollBy = (_x, y) => { scrollY += y; deltas.push(y); };
+  const toggle = c.document.getElementById('set-help-toggle');
+  let calls = 0;
+  // First measure (before): 280. After the fold change the row sits 100 px higher (as when an upper fold closed).
+  toggle.getBoundingClientRect = () => {
+    calls += 1;
+    const top = calls === 1 ? 280 : 180;
+    return { top, bottom: top + 44, left: 0, right: 360, width: 360, height: 44 };
+  };
+  c.click(toggle);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  assert.deepEqual(deltas, [-100]);
+  assert.equal(scrollY, 150);
+  // A second tap with a stable top does not scroll.
+  deltas.length = 0;
+  calls = 0;
+  toggle.getBoundingClientRect = () => ({ top: 180, bottom: 224, left: 0, right: 360, width: 360, height: 44 });
+  c.click(toggle);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  assert.deepEqual(deltas, []);
+});
+
+test('AI Chat engine: opening a lower provider keeps its offset across the re-render that rebuilds the list', async () => {
+  const engines = [
+    { id: 'local', model: 'fixture:32k', models: ['fixture:32k'], available: true },
+    { id: 'claude', model: 'sonnet', models: ['sonnet'], available: true },
+    { id: 'codex', model: 'gpt', models: ['gpt'], available: true },
+  ];
+  const fakeApi = { ai: { settings: async () => ({ engines, keySources: { openrouter: null, gemini: null, local: null } }) } };
+  const c = card({ extra: { aiSupported: () => true, updateAiEngines: () => {}, phonePref: () => '', setPhonePref: async () => {} }, fakeApi });
+  c.click(c.document.getElementById('tab-settings'));
+  await settle();
+  const win = c.document.defaultView;
+  let scrollY = 320;
+  const deltas = [];
+  Object.defineProperty(win, 'scrollY', { get: () => scrollY, configurable: true });
+  win.scrollBy = (_x, y) => { scrollY += y; deltas.push(y); };
+  const head = () => c.document.querySelector('.ai-provider[data-engine="codex"] .prov-h');
+  // Open Ollama first so a body sits above Codex; opening Codex rebuilds the list and the stub jumps the new head.
+  c.click(c.document.querySelector('.ai-provider[data-engine="local"] .prov-h'));
+  deltas.length = 0;
+  let measure = 0;
+  const stub = node => {
+    node.getBoundingClientRect = () => {
+      measure += 1;
+      const top = measure === 1 ? 360 : 240;
+      return { top, bottom: top + 44, left: 0, right: 360, width: 360, height: 44 };
+    };
+  };
+  stub(head());
+  // After renderAiSettings the old node is gone; stub the replacement on the next tick of the click's keepInPlace `again`.
+  const realQuery = c.document.querySelector.bind(c.document);
+  c.document.querySelector = (sel) => {
+    const node = realQuery(sel);
+    if (node && sel.includes('codex') && sel.includes('prov-h')) stub(node);
+    return node;
+  };
+  c.click(head());
+  assert.equal(head().getAttribute('aria-expanded'), 'true');
+  assert.deepEqual(deltas, [-120], 'scrolls to cancel the jump from the rebuilt list');
+  assert.equal(scrollY, 200);
+  assert.match(INDEX, /\.prov-b, \[id\$="-fold"\] \{ overflow-anchor: none; \}/);
+  assert.match(INDEX, /\.prov-h \{[^}]*overflow-anchor: auto;/s);
+  assert.match(INDEX, /\.card-toggle \{[^}]*overflow-anchor: auto;/s);
+});
+
 // ---- The Documents card follows the glasses' Reader list (phone-mirror-reader, 2026-12-07) ----
 // main.ts publishes what the glasses list shows (tab, place, rows, the tab row's counts); the card draws it. Synthetic rows.
 const mirror = (extra = {}) => ({ tab: 'saved', place: '', phoneOnly: false, tabs: [], rows: [], count: '', ...extra });
