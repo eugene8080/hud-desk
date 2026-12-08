@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-08. Current beta: **1.0.234**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
+Updated: 2026-12-08. Current beta: **1.0.235**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release v1.0.199). 1.0.178 Approved, not public.
 
 Open this file when you update a release in Even Hub:
 
@@ -708,5 +708,5 @@ Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.234: bridge only. The bridge serves a small private API for a Garmin watch companion in development (its own key that opens nothing else; chats, coding answers and voice dictation). Nothing changes on the glasses or the phone.
+1.0.235: bridge only. The Garmin watch companion in development can read more of a coding session: long lines wrap instead of being cut, up to 40 lines a page, and older pages on request. Nothing changes on the glasses or the phone.
 <!-- whatsnew:end -->

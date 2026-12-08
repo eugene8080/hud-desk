@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-08 UTC beta 1.0.235 (bridge 1.0.235, app unchanged): coordinator reviewed and merged worker watch-paging
+(Cursor, merge 8c1ff4e): GET /api/watch/coding/thread wraps lines at 80 at word boundaries instead of clipping,
+takes n=1-40 (default 12) and pages back with an opaque `older`/`before` cursor (source offset + segment +
+fingerprint; 409 cursor-expired, 400 malformed). Merged tree and again after the release edits: npm test 1,433
+tests, 1,430 pass, 3 skipped, 0 fail; app tsc and build pass. beta:update: 1.0.235 on beta, 765,604 B; 1.0.233
+still In Review. bridge:restart via the task, health 200 after 1.6 s; bridgeVersion 1.0.235. Live, read-only,
+through the tailnet origin with the watch key (sizes and times only): n=41 -> 400; six Coding sessions, n=40:
+sessions with screen text give 40 lines with older pages (313, 146, 38 and 23 source lines; 5 ms to 1.2 s). The
+session waiting on a question (s=ask) gives 10 lines and no older page: its screen read is empty (the menu covers
+it) and /api/history holds 6 lines (529 characters). The route now reads /api/history on every call (about 0.7 s
+when not cached). NOT done: more context for an ask session (TODOS.md); the watch side of paging (hud-watch).
+
 2026-12-08 UTC worker watch-paging (Cursor; branch eugene8080/watch-paging, NOT merged, no beta, no bridge restart): GET /api/watch/coding/thread wraps source lines at 80 characters (word boundaries; hard-split only for a word longer than 80) instead of clipping with …; `n` query 1–40 (default 12 for old watches); `older` / `before` page backward with a source-anchored cursor (409 cursor-expired on /clear-style reset, 400 for a bad cursor); pages continue into saved history when it ends with the screen text. docs/watch-api.md updated. Fixtures only. NOT done: coordinator merge / beta / bridge restart; hud-watch already builds against the contract in parallel.
 
 2026-12-08 UTC worker site-video (Cursor; branch eugene8080/site-video, NOT merged, no push): click-to-load 4-minute tour

@@ -1,13 +1,19 @@
 # Orca Glass TODOs
 Updated: 2026-12-06
 
-Current beta: **1.0.234**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release
+Current beta: **1.0.235**. Public: **1.0.199** (Even Hub `ls` 2026-12-08: Published, channel public; GitHub release
 v1.0.199). 1.0.178 Approved, not public.
 Betas upload automatically after the tests and the build (release policy in CLAUDE.md, since 2026-11-10).
 Closed and superseded items, with the reason each closed: [history](docs/todo-history.md).
 
 ## Open work
 
+- [ ] **HUD Watch: little context for a session waiting on a question.** 2026-12-08 live check (beta 1.0.235):
+  for a Claude session at a choice menu the screen read is empty (the menu covers it) and /api/history gives 6
+  lines, so the watch shows about 10 lines and cannot page back, exactly when Eugene must choose 1-5. Sessions
+  with screen text page fine (up to 313 lines). Options: keep the last non-empty screen text per handle from
+  before the menu opened, or read the agent's own saved transcript for Orca terminals running Claude Code or
+  Codex. Check what the glasses show for the same session first.
 - [ ] **A reply typed into a non-empty agent input box is appended to it.** 2026-12-08: Eugene's first reply from HUD Watch (POST /api/watch/coding/say) reached a Claude session as 'wat' + his text: the session's input box already held 'wat' (a draft typed at the PC), and sendToThread types the text and presses Enter. The glasses' /api/say and quick replies use the same path. Decide: refuse with 'input box not empty' (show the draft) or clear it first; never delete a PC draft silently.
 - [ ] **HUD Watch bridge API.** Merged and live since beta 1.0.234 (2026-12-08; bridge restarted, live checks in docs/worklog.md; watch key made). First request from the watch itself: PASSED 2026-12-08 (Bridge check through Garmin Connect and the phone's Tailscale: Bridge 1.0.234, Coding, Chat, Voice yes). Worker watch-paging (Cursor, 2026-12-08; NOT merged): coding thread wrap-at-80, `n` 1–40 (default 12), `older`/`before` paging into saved history, 409 cursor-expired. Open: coordinator merge / beta / restart; a dictation from the watch (M1): his tactix 8 on firmware 24.20 reports Connect IQ 6.0.1; the microphone API needs 6.0.3 (no fenix 8 release or beta with it found 2026-12-08). Before HUD Watch M4 (glance): GET /api/watch/summary took 2,635 ms of its 2,700 ms deadline (2026-12-08, read-only check) because summaryThreads() reads Orca fresh (listThreads(true)); answer from the cached 3 s snapshot so the glance does not get stale zeros. [API contract](docs/watch-api.md)
 

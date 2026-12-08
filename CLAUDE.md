@@ -88,6 +88,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-08 UTC from the newest worklog entries:
+- 2026-12-08 UTC beta 1.0.235 (bridge 1.0.235, app unchanged): worker watch-paging (Cursor) merged: the HUD Watch
+  thread route wraps lines at 80 instead of clipping, takes n=1-40 (default 12) and pages back with an opaque
+  `older`/`before` cursor (409 cursor-expired). Bridge restarted; live check in the worklog. Watch side: hud-watch.
 - 2026-12-08 UTC worker site-video (Cursor; NOT merged, no push): click-to-load YouTube tour on the home page after the hero
   (local poster, youtube-nocookie iframe only after play; short link; privacy 'This website' sentence). See docs/worklog.md.
 - 2026-12-08 UTC worker video-tour (Claude; NOT merged, nothing published): promotional video of 1.0.233 from the simulator
@@ -387,7 +390,7 @@ Updated 2026-12-08 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.199 on Even Hub (seen 2026-12-08) and GitHub release v1.0.199 (Latest); beta
-  1.0.234. When Even Hub
+  1.0.235. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
