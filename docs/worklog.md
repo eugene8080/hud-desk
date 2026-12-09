@@ -16,6 +16,9 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-09 UTC Eugene: leave the raw '**' in the store AI answer ("no one will notice"): the lifestyle video keeps
+it, no fix worker started; recorded under TODOS.md known limitations.
+
 2026-12-09 UTC coordinator: narrated lifestyle cuts remixed on Jonas Blakewood 'Background Music' (Pixabay 618629)
 at Eugene's request (Product Launch has too many percussion beats under the voice): from 6.089 s, one 8-bar jump
 back (36.200 -> 18.421 s), natural ending on the end card; same lines, placements and ducking; -15.5 LUFS, peak

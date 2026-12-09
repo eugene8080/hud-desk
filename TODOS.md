@@ -445,6 +445,9 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   answering an open single-select Hermes question from the glasses (clarify.respond), the separate Hermes and Orca
   filters, and the Bots / Sessions / Scheduled jobs picker (beta 1.0.36). Not seen on the G2: a real answer and the
   filter pages; no failure reported. [Hermes bridge](docs/hermes-bridge.md)
+- **AI Chat answers show raw Markdown bold (`**`):** seen 2026-12-08 in the lifestyle video's store scene (a local
+  Ollama answer with `**Protein**`-style labels drawn as-is on the glasses). Eugene, 2026-12-09: leave it ("no one will
+  notice"); the video keeps it and no worker is started. Fix only if he asks.
 - **Other provider conversations:** list/filter discovers Pi, Cursor and OpenCode,
   but safe terminal conversation parsing currently recognizes Codex/Claude only.
   Unknown formats cannot be claimed as fully supported readers. Claude live
