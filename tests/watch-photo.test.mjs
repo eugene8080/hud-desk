@@ -41,6 +41,17 @@ test('photo links are 128-bit base64url tokens, 3 fetches, 60 s, at most 8 live 
     assert.equal(photos.take(bad), null);
   }
   assert.deepEqual(photos.take(tokens[1]), Buffer.from('photo 1'));
+
+  const peeked = photos.issue(jpeg);
+  assert.equal(photos.peek(peeked), jpeg);
+  assert.equal(photos.peek(peeked), jpeg);
+  assert.equal(photos.take(peeked), jpeg);
+  assert.equal(photos.peek('A'.repeat(22)), null);
+  assert.equal(photos.publicOrigin, null);
+  photos.setPublicOrigin('https://pc.example.ts.net:10000');
+  assert.equal(photos.publicOrigin, 'https://pc.example.ts.net:10000');
+  photos.setPublicOrigin(null);
+  assert.equal(photos.publicOrigin, null);
 });
 
 test('photo conversions run one at a time', async () => {

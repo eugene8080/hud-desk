@@ -151,8 +151,11 @@ function hostname(value) {
 
 export function allowPrivateHost(privateHosts) {
   const allowed = new Set(Array.isArray(privateHosts) ? privateHosts.map(hostname).filter(Boolean) : []);
+  // cf-ray / cf-connecting-ip: a Cloudflare (or similar) front. tailscale-funnel-request: Tailscale Serve sets
+  // this on Funnel traffic (and strips any client copy first); a misconfigured Funnel on the private port must
+  // not open mail, chat, coding or the watch routes. A client that sends the header itself only refuses itself.
   return headers => !Object.hasOwn(headers, 'cf-ray') && !Object.hasOwn(headers, 'cf-connecting-ip') &&
-    allowed.has(hostname(headers.host));
+    !Object.hasOwn(headers, 'tailscale-funnel-request') && allowed.has(hostname(headers.host));
 }
 
 // A cached Gmail (or IMAP) read: refresh() starts a load at most once per refreshMs and shares one in flight;

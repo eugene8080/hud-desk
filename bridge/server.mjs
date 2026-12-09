@@ -37,6 +37,7 @@ import { createWatch, handleWatch } from './watch.mjs';
 import { decodeWatchAudio, watchFfmpeg } from './watch-audio.mjs';
 import { watchKey } from './watch-key.mjs';
 import { createWatchPhotos } from './watch-photo.mjs';
+import { createPublicImageListener, readPublicImagesConfig } from './watch-public-img.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const DIST = join(here, '../app/dist');
@@ -390,6 +391,9 @@ export function createBridge({
   localCloudOptions = {},
   // Tests can provide a temporary key file, a fixture clock and a fake speech engine.
   watchOptions = {},
+  // HUD Watch public image listener (2026-12-09): off unless watch.publicImages is set. Tests pass the block
+  // through watchOptions.publicImages; live bridges read config.local.json / config.json watch.publicImages.
+  watchConfig = local.watch ?? config.watch,
 } = {}) {
   const agents = createLocalAgents(localAgentsConfig, localAgentsOptions);
   const { routes, orcaAvailable, orcaKnown, orcaRows, summaryThreads } = codingRoutes(agents, orcaClient, orcaSnapshotMs);
@@ -525,6 +529,13 @@ export function createBridge({
   const watch = (req, res, url, key) => handleWatch(req, res, url, watchRoutes[key], {
     authorized: req => authorized(req, token) || keyFile.check(req.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1] ?? ''),
     privateHostAllowed, raw, send, log: watchOptions.log, image: token => watchPhotos.take(token),
+    imagePeek: token => watchPhotos.peek(token),
+  });
+  // Second listener for Funnel (image route only). Off by default; bind failure leaves the main bridge running.
+  const publicImages = readPublicImagesConfig(watchOptions.publicImages ?? watchConfig?.publicImages);
+  const publicImagesLog = watchOptions.log ?? console.log;
+  const publicImageListener = createPublicImageListener(watchPhotos, publicImages, {
+    log: publicImagesLog, now: watchOptions.now ?? Date.now,
   });
   // The Dashboard Widget and glasses notifications (2026-12-04). Its counts are the phone lists' own row-0 counts,
   // read in-process through the module routes (read only: nothing is marked read); the calendar is AI Chat's
@@ -698,7 +709,22 @@ export function createBridge({
     if (startReader) server.once('listening', () => reader.start().catch(() => console.error('[reader] folder intake did not start')));
   }
   server.once('listening', warmStartup);
+  if (publicImageListener) {
+    // Starts with the main server; tests await watchPublicImagesReady so photo URLs see the origin.
+    server.watchPublicImagesReady = new Promise(resolve => {
+      server.once('listening', () => {
+        void publicImageListener.listen().then(started => {
+          server.watchPublicImages = started ? publicImageListener : null;
+          resolve(server.watchPublicImages);
+        });
+      });
+    });
+    server.once('close', () => { void publicImageListener.close(); });
+  } else {
+    server.watchPublicImagesReady = Promise.resolve(null);
+  }
   server.reader = reader;
+  server.watchPublicImages = publicImageListener;
   return server;
 }
 

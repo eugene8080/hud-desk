@@ -1,8 +1,8 @@
 # HUD Watch bridge API v1
 
-Updated: 2026-12-08 UTC
+Updated: 2026-12-09 UTC
 
-The HUD Desk bridge serves smaller JSON responses for the Garmin Connect IQ app at `https://<pc>.<tailnet>.ts.net:8443`. On the watch, Garmin Connect sends requests from the phone over Tailscale. The simulator sends them from the PC. Every `/api/watch/*` request, including CORS preflight, must pass the bridge's configured private-host gate. The public relay does not serve these routes.
+The HUD Desk bridge serves smaller JSON responses for the Garmin Connect IQ app at `https://<pc>.<tailnet>.ts.net:8443`. On the watch, Garmin Connect sends requests from the phone over Tailscale. The simulator sends them from the PC. Every `/api/watch/*` request on the main bridge, including CORS preflight, must pass the bridge's configured private-host gate. The public relay does not serve these routes. A request that carries `Tailscale-Funnel-Request` (any value) is outside the gate (`403 private-route`), like `cf-ray` today, so a misconfigured Funnel on the private port cannot open mail, chat, coding or the watch routes.
 
 ## Authentication
 
@@ -10,7 +10,7 @@ Run `npm run watch:key -- new` from the bridge checkout and copy the printed key
 
 The watch key authorizes only `/api/watch/*`. Other authenticated endpoints handle it like an invalid credential. The bridge pairing token also authorizes watch requests. A private-host request with a missing or invalid credential gets HTTP 401 `unauthorized`. A request outside the private-host gate gets HTTP 403 `private-route`. Private-host CORS preflight returns HTTP 204 without a bearer.
 
-One route takes no bearer: `GET /api/watch/img/<token>`, the photo link. Connect IQ's `Communications.makeImageRequest` cannot send an `Authorization` header, so the watch first gets a one-time link with its key (`POST /api/watch/chat/photo`) and then fetches the link. The token in the path is the credential. The private-host gate applies to the link as to every other watch route.
+One route takes no bearer: `GET` / `HEAD` `/api/watch/img/<token>`, the photo link. Connect IQ's `Communications.makeImageRequest` cannot send an `Authorization` header, so the watch first gets a one-time link with its key (`POST /api/watch/chat/photo`) and then fetches the link. The token in the path is the credential. On the main bridge the private-host gate applies to the link as to every other watch route. When the optional public image listener is on, Garmin's internet image servers fetch an absolute HTTPS URL on that listener instead (see Chat photos below); that listener has no private-host gate, no bearer check and no other routes.
 
 ## Transport and limits
 
@@ -114,7 +114,15 @@ Send `{ "id": "<chat id>", "msg": "<message id>" }`. The response is:
 { "url": "/api/watch/img/<token>", "w": 454, "h": 303 }
 ```
 
-The bridge reads the image from Beeper (read only) and prepares the JPEG before it answers, so the fetch is quick. `w` and `h` are the size in pixels of the JPEG behind the link. `url` is a path on the same origin as the request. Prefix it with the bridge origin that the watch uses for its other requests.
+or, when the public image listener is configured and started:
+
+```json
+{ "url": "https://<pc>.<tailnet>.ts.net:10000/api/watch/img/<token>", "w": 454, "h": 303 }
+```
+
+The bridge reads the image from Beeper (read only) and prepares the JPEG before it answers, so the fetch is quick. `w` and `h` are the size in pixels of the JPEG behind the link. `url` is a path on the same origin as the request when the public listener is off (prefix it with the bridge origin the watch uses for its other requests). When the public listener is on, `url` is an absolute HTTPS URL on that listener's configured origin.
+
+Why absolute: Connect IQ's `Communications.makeImageRequest` is not fetched by the phone. Garmin's image servers on the internet fetch the URL, convert it and forward it through Garmin Connect. A tailnet-only bridge (`tailscale serve` to the main port) is unreachable to them, so every opened photo needs a public entry point for this route only.
 
 - 404 `photo-unavailable`: the message has no image, or the chat has no message with that ID.
 - 503 `images-unavailable`: the bridge has no FFmpeg. The bridge checks this before it downloads anything.
@@ -124,9 +132,9 @@ The bridge reads the image from Beeper (read only) and prepares the JPEG before 
 
 Each call prepares a new JPEG and issues a new link. The bridge converts one photo at a time.
 
-### `GET /api/watch/img/<token>`
+### `GET` / `HEAD` `/api/watch/img/<token>`
 
-No `Authorization` header. The answer is `image/jpeg` with `cache-control: no-store`. The JPEG:
+No `Authorization` header. A successful `GET` answers `image/jpeg` with `content-length`, `cache-control: no-store` and `x-content-type-options: nosniff`. `HEAD` returns the same headers and no body, and does not spend a fetch. The JPEG:
 
 - fits in 454 x 454 pixels, keeps the aspect ratio, and is never enlarged;
 - is at most 61,440 bytes (60 KB): the JPEG quality goes down first, then the size, until it fits;
@@ -134,7 +142,30 @@ No `Authorization` header. The answer is `image/jpeg` with `cache-control: no-st
 - is upright when FFmpeg applies the source's EXIF orientation while it decodes (FFmpeg 9.1 does; older builds may not);
 - shows transparent parts (for example, a sticker) as black.
 
-The token is 128 random bits in base64url (22 characters). It is bound to one prepared JPEG and is valid for 60 seconds from the photo answer, for at most 3 fetches. The bridge keeps tokens in memory only, so a bridge restart ends them. At most 8 are live at once; a ninth photo request drops the oldest. A request outside the private-host gate gets 403 `private-route` and does not use a fetch. An unknown, expired or used-up token, or a method other than GET, gets 404 `not-found`.
+The token is 128 random bits in base64url (22 characters). It is bound to one prepared JPEG and is valid for 60 seconds from the photo answer, for at most 3 `GET` fetches. The bridge keeps tokens in memory only, so a bridge restart ends them. At most 8 are live at once; a ninth photo request drops the oldest. On the main bridge, a request outside the private-host gate gets 403 `private-route` and does not use a fetch. An unknown, expired or used-up token, or a method other than `GET` / `HEAD`, gets 404 `not-found`.
+
+### Public image listener (off by default)
+
+Chat photos that Garmin's servers must fetch need a second bridge listener. Set in the bridge config (usually `config.local.json`):
+
+```json
+"watch": {
+  "publicImages": {
+    "port": 8789,
+    "origin": "https://<pc>.<tailnet>.ts.net:10000"
+  }
+}
+```
+
+When that block is present and valid, the bridge binds a second `node:http` server to `127.0.0.1` only on `port`. It answers only `GET` and `HEAD` of `/api/watch/img/<token>` (query string ignored). Every other method or path gets 404 with no detail. It never reaches any other route, the pairing token, the watch key or the private-host gate. Short timeouts (headers about 10 s, request about 15 s), no request body read, no CORS headers. At most about 60 requests per minute; past that the listener answers 429 without touching any token. A bind failure (port in use) logs one line and leaves the main bridge running.
+
+Point Tailscale Funnel at this listener, not at the main bridge port:
+
+```sh
+tailscale funnel --bg --https=10000 http://127.0.0.1:<port>
+```
+
+That gives the PC a public entry point for this listener only. Every photo the watch opens then passes through Garmin's servers. Leave `watch.publicImages` unset to keep the listener off.
 
 ### `POST /api/watch/chat/transcribe`
 
@@ -164,7 +195,7 @@ The response is `{ "text": "<transcript>", "lang": "<detected or requested langu
 
 ## Logs and fixtures
 
-The watch HTTP log records the matched route, HTTP status, result count and elapsed time. It omits headers, queries, request bodies, chat names, message text and transcripts. The photo link is a credential for 60 seconds. Its log line names `/api/watch/img/*`, never the token, and records the number of JPEG bytes served (`bytes=`) instead of a count. Nothing else about a picture is logged.
+The watch HTTP log records the matched route, HTTP status, result count and elapsed time. It omits headers, queries, request bodies, chat names, message text and transcripts. The photo link is a credential for 60 seconds. Its log line on the main bridge names `/api/watch/img/*`, never the token, and records the number of JPEG bytes served (`bytes=`) instead of a count. The public listener logs `[watch] public /api/watch/img/* <status> <GET|HEAD> bytes=<n> <ms>ms ua=<User-Agent, printable ASCII, at most 60 characters>`; never the token, never the path of a refused request, never an IP. Refused-request lines are capped at about 10 per minute, then one line with the count. Nothing else about a picture is logged.
 
 The bridge tests exercise its HTTP routes with synthetic Coding and Beeper fixtures. The dictation tests generate Ogg Opus and PCM WAV through FFmpeg and substitute the inference engines. The photo tests generate their pictures with FFmpeg (a large noise JPEG with EXIF and a comment added, a translucent PNG, an animated GIF), or substitute the conversion. The watch app can use its own fixture server in the simulator.
 
@@ -176,3 +207,4 @@ The bridge tests exercise its HTTP routes with synthetic Coding and Beeper fixtu
 - The contract now specifies zero-based replies, the additional label limits, byte-budget clipping, the UTF-16 input limit for outgoing text, and error codes for invalid fields, unavailable modules and unknown sessions. Dictation defaults to English when `lang` is omitted.
 - Coding thread lines wrap at 80 characters instead of clipping; `n` (1–40, default 12) and `before`/`older` page backward through screen text and extending saved history; invalid cursors are 400, expired cursors are 409 `cursor-expired`.
 - Chat photos (2026-12-08): the `photo` flag on chat messages, `POST /api/watch/chat/photo`, and the header-free one-time link `GET /api/watch/img/<token>`.
+- Public image listener (2026-12-09): optional Funnel-facing listener for `GET`/`HEAD` `/api/watch/img/<token>` only; absolute `url` when on; `HEAD` does not spend a fetch; private-host gate refuses `Tailscale-Funnel-Request`.

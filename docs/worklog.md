@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-09 UTC worker watch-public-img (Cursor; NOT merged, no beta, no bridge restart, no Funnel, no config.local
+change): public image-only listener for HUD Watch chat photos. Cause of the live 404: Garmin's servers fetch
+makeImageRequest and cannot reach the tailnet-only bridge. Bridge: `watch.publicImages: { port, origin }` (off by
+default) starts a second node:http server on 127.0.0.1 only for GET/HEAD `/api/watch/img/<token>`; absolute `url` from
+POST `/api/watch/chat/photo` when it is up; HEAD peeks without spending a fetch; ~60 req/min then 429; private-host
+gate refuses `tailscale-funnel-request` (any value); docs/watch-api.md Funnel command
+`tailscale funnel --bg --https=10000 http://127.0.0.1:<port>` (placeholders). npm test / app tsc / app build: see the
+worker report. npm test 1,447 / 1,444 pass / 3 skipped / 0 fail; app tsc and build pass. NOT done: merge; beta;
+Eugene confirms then coordinator turns Funnel on and sets config.local.
+
 2026-12-09 UTC coordinator: lifestyle masters v3 from the original MP3s (Eugene: 'it lost bass ... not recoverable').
 Null tests: the loss was ffmpeg's native AAC encoder in the .mp4 (null -23 dB, -33 dB below 250 Hz), not the edit.
 Now float throughout, 24-bit WAV masters, .mov with PCM for upload (music-only nulls -127.9 dB vs the original;

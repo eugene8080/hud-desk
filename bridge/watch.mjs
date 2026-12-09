@@ -340,7 +340,10 @@ export function createWatch({
         throw error;
       }
       failedPhotos.delete(key);
-      return { url: PHOTO_PATH + photos.issue(photo.jpeg), w: photo.w, h: photo.h };
+      // Absolute URL when the public image listener is up (Garmin's servers fetch makeImageRequest); else a path.
+      const token = photos.issue(photo.jpeg);
+      const base = photos.publicOrigin || '';
+      return { url: base + PHOTO_PATH + token, w: photo.w, h: photo.h };
     },
     'POST /api/watch/chat/send': (_params, input) =>
       chatCall('POST /api/chat/send', null, { chatId: id(input.id), text: messageText(input.text) }),
@@ -362,7 +365,8 @@ export function createWatch({
 }
 
 // image(token): the JPEG behind a photo link (counting one fetch), or null (bridge/watch-photo.mjs take()).
-export async function handleWatch(req, res, url, route, { authorized, privateHostAllowed, raw, send, log = console.log, image }) {
+// imagePeek(token): the same JPEG without spending a fetch (HEAD), or null (bridge/watch-photo.mjs peek()).
+export async function handleWatch(req, res, url, route, { authorized, privateHostAllowed, raw, send, log = console.log, image, imagePeek }) {
   const started = Date.now();
   const answer = (status, error) => send(res, status, { ok: false, error });
   // The photo link carries its credential in the path: it is logged as '/api/watch/img/*' with the bytes served.
@@ -373,7 +377,7 @@ export async function handleWatch(req, res, url, route, { authorized, privateHos
     if (!privateHostAllowed(req.headers)) return answer(403, 'private-route');
     if (req.method === 'OPTIONS') {
       res.writeHead(204, {
-        'access-control-allow-methods': 'GET, POST',
+        'access-control-allow-methods': 'GET, POST, HEAD',
         'access-control-allow-headers': 'authorization, content-type',
         'access-control-max-age': '600',
       });
@@ -381,8 +385,20 @@ export async function handleWatch(req, res, url, route, { authorized, privateHos
     }
     if (photoLink) {
       // Connect IQ's makeImageRequest cannot send Authorization: the one-time token is the credential, and only
-      // a request the private-host gate passed (above) can spend it.
-      const jpeg = req.method === 'GET' ? image?.(url.pathname.slice(PHOTO_PATH.length)) : null;
+      // a request the private-host gate passed (above) can spend it. HEAD peeks without spending a fetch.
+      const token = url.pathname.slice(PHOTO_PATH.length);
+      if (req.method === 'HEAD') {
+        const jpeg = imagePeek?.(token) ?? null;
+        if (!jpeg) {
+          res.writeHead(404, { 'content-type': 'application/json; charset=utf-8' });
+          return res.end();
+        }
+        served = jpeg.length;
+        res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': jpeg.length, 'x-content-type-options': 'nosniff' });
+        return res.end();
+      }
+      if (req.method !== 'GET') return answer(404, 'not-found');
+      const jpeg = image?.(token) ?? null;
       if (!jpeg) return answer(404, 'not-found');
       served = jpeg.length;
       res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': jpeg.length, 'x-content-type-options': 'nosniff' });
