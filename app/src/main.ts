@@ -6894,6 +6894,10 @@ async function turnListPage(s: SessionMenuScreen, step: -1 | 1): Promise<boolean
   }
 }
 
+// Phone 'On your glasses' strip swipe, keyboard PageDown/PageUp, and ring SCROLL share this. Lists, pictures,
+// comparisons and share pages each have their own turn. Every openReader text screen (Reader documents, Coding
+// answers, Email, Messaging, AI Chat) pages through flipReader — right-to-left / PageDown = next. A tap on the
+// strip does nothing. Plain text without a reader does not page here (returns false).
 function turnGlassPage(s: Screen, step: -1 | 1, refreshAtEnd: boolean): boolean | Promise<boolean> {
   if (s.kind === 'list') return turnListPage(s, step);
   if (s.imageView) return moveImage(s, step);
@@ -6902,7 +6906,7 @@ function turnGlassPage(s: Screen, step: -1 | 1, refreshAtEnd: boolean): boolean 
     return true;
   }
   if (s.sharePage) return moveSharePage(s, step);
-  if (s.reader && !s.voice) return flipReader(s, step, refreshAtEnd);
+  if (s.kind === 'text' && s.reader && !s.voice) return flipReader(s, step, refreshAtEnd);
   return false;
 }
 
@@ -7769,6 +7773,7 @@ function onEvent(e: EvenHubEvent) {
     if (!s.cursorWriting) sessionCursorWrites = updateSessionCursor(s);
     return;
   }
+  // Ring swipe / keyboard PageDown path for text: same turnGlassPage as the phone strip (Coding answers included).
   if (s.kind === 'text' && (type === OsEventTypeList.SCROLL_TOP_EVENT || type === OsEventTypeList.SCROLL_BOTTOM_EVENT)) {
     if (s.imageView || s.comparison || s.sharePage || s.reader) {
       void turnGlassPage(s, type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1, true);

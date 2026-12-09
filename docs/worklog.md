@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-09 UTC worker cafe-swipe widened (Cursor; NOT merged, no beta): Eugene chose ADD SWIPE PAGING TO CODING
+ANSWERS. App: `turnGlassPage` documents and guards Coding/Email/Messaging/AI Chat text readers
+(`s.kind === 'text' && s.reader && !s.voice` → `flipReader`; same path as PageDown and ring SCROLL). Phone strip
+tap stays a no-op; list/image/share/comparison behaviour unchanged. Hint `glassesSwipeHint` already always under
+the strip (nine languages; no string change). store/features.md and README unchanged (1.0.170 already says
+whatever the glasses show). Test: `phone preview turns Coding answer pages...` in tests/ui.test.mjs. npm test
+1,443 / 1,441 pass / 2 skipped / 0 fail; app tsc and build pass. Cafe POV re-recorded with the app change
+(10.0 s, 19 glasses frames; swipe badge at 5.204 s; g00017 Pg1/3 → g00018 Pg2/3 at 5.251 s). Lifestyle rebuild:
+cafe POV 10.13 s; joined 16x9 and 9x16 72.3 s each. Report frames out/cafe-swipe-frames/: 16x9-at-swipe-5.20.jpg
+(Pg1/3), 16x9-after-swipe-5.40.jpg (Swipe + Pg2/3). Email/Messaging/AI Chat answers page on the same one-line
+path (harmless). NOT done: merge; beta (coordinator); music; his check.
+
 2026-12-09 UTC worker cafe-swipe (Cursor; NOT merged, nothing published): cafe POV hand-sync to Eugene's tap+swipe
 clip `pov-1-cafe.mp4` (~10.03 s, measured on `source-720p/pov-1-cafe.mp4`: typing until ~3.2 s, tap contact ~3.50 s,
 swipe R→L ~5.10-5.35 s). Phone glasses preview: tap no-op (no Tap badge); swipe left pages a Coding answer

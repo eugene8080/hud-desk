@@ -88,6 +88,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-09 UTC from the newest worklog entries:
+- 2026-12-09 UTC worker cafe-swipe widened (Cursor; NOT merged, no beta): Coding phone-preview swipe paging via
+  turnGlassPage → flipReader (Email/Messaging/AI Chat same path); test added; cafe POV re-recorded Pg1/3→Pg2/3
+  at ~5.20 s with Swipe badge; lifestyle cuts 72.3 s. See docs/worklog.md.
 - 2026-12-09 UTC worker cafe-swipe (Cursor; NOT merged, nothing published): cafe POV synced to Eugene's tap+swipe
  clip (once-through, typing then Swipe Pg1→Pg2 at ~5.20 s; phone preview tap dropped). See docs/worklog.md.
 - 2026-12-08 UTC beta 1.0.236 (bridge 1.0.236, app unchanged): worker watch-photos (Claude) merged: HUD Watch chat

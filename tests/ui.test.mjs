@@ -8956,6 +8956,41 @@ test('module and live Settings previews turn reader pages in place and stop at t
   assert.deepEqual(settings.cues, Array(count - 1).fill('→'));
 });
 
+test('phone preview turns Coding answer pages (same path as PageDown); list swipes stay whole-page', async () => {
+  // Coding opens through openReader (s.reader set): phone strip swipe → turnGlassPage → flipReader, as PageDown
+  // and ring SCROLL do. Tap still does nothing on the strip.
+  const h = await harness(10);
+  h.api.history = async () => ({
+    source: 'claude-transcript',
+    text: '/ Fix the sync.\n> ' + Array.from({ length: 40 }, (_, i) => `Step ${i + 1}: detail for the retry plan.`).join('\n'),
+  });
+  await h.pick(2);
+  await h.key('Home', { ctrlKey: true });
+  await h.flush();
+  const phone = previewGestures(h);
+  const first = container(h, 'body').content;
+  const count = Number(container(h, 'hint').content.match(/\/(\d+)$/)[1]);
+  assert.ok(count > 1, `Coding answer should span pages, got Pg?/${count}`);
+  assert.match(container(h, 'hint').content, /Pg1\//);
+  await phone.drag([[65, 80]]); // left = next
+  assert.match(container(h, 'hint').content, /Pg2\//);
+  assert.notEqual(container(h, 'body').content, first);
+  assert.deepEqual(phone.cues, ['←']);
+  await h.key('PageUp');
+  assert.equal(container(h, 'body').content, first);
+  await h.key('PageDown');
+  assert.match(container(h, 'hint').content, /Pg2\//);
+  // Module list: swipe still turns whole pages (unchanged).
+  await h.back();
+  const list = previewGestures(h);
+  const listPages = h.pages.length;
+  const listBody = container(h, 'body').content;
+  await list.drag([[65, 80]]);
+  assert.equal(h.pages.length, listPages + 1);
+  assert.notEqual(container(h, 'body').content, listBody);
+  assert.deepEqual(list.cues, ['←']);
+});
+
 test('native turns capture swipes on blank text and replace the fitted body once', async () => {
   const table = ['| Technique | Proposal | Comment |', '|---|---|---|',
     ...Array.from({ length: 10 }, (_, i) =>
