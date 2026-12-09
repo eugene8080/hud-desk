@@ -579,7 +579,7 @@ const lifestyleScenes = [
   // Plane: the phone's copy with the PC out of reach (airplane mode). Setup, online: open the 1897 article and the book
   // once, so the phone keeps both; then the page loads again with the PC unreachable and the Reader lists 'On phone'.
   { id: 'L2', n: 2, slug: 'plane', name: 'On the plane', caption: 'On the plane: your articles and books, offline',
-    panel: { step: 0, lead: 0.3, fit: { source: 'still-2-plane.jpeg', sha1: '4c13f5ad388b', x: 0.665, y: 0.07, w: 0.31, cropX: 0.66 } },
+    panel: { step: 0, lead: 0.3, fit: { source: 'wide-2-plane.mp4', sha1: '8291ef16d498', x: 0.665, y: 0.07, w: 0.31, cropX: 0.66 } },
     note: 'Public domain: The Sun (New York), 1897; The Adventures of Sherlock Holmes.',
     setup: async h => {
       await h.clearPhoneCopy();
@@ -628,7 +628,7 @@ const lifestyleScenes = [
   // Couch: Sam's chat (invented, STORE_LIFESTYLE=1), a voice reply: hold to talk, release to review Whisper's text, tap to
   // send (the fixture sends nothing).
   { id: 'L3', n: 3, slug: 'couch', name: 'On the couch', caption: 'On the couch: chats and voice replies', transcript: 'sam-reply',
-    panel: { step: 0, lead: 0.4, fit: { source: 'still-3-couch.jpeg', sha1: 'ca989e184688', cropX: 0.355 } },
+    panel: { step: 0, lead: 0.4, fit: { source: 'wide-3-couch.mp4', sha1: 'ca3a215b31eb', cropX: 0.355 } },
     setup: async h => { await h.load(); await h.module(3); await h.findRow('Sam'); },
     run: async h => {
       await h.step('tap', '', () => h.input('click'), 2400, 2.2);
@@ -640,7 +640,7 @@ const lifestyleScenes = [
   // the local model's real answer to that question (video-yogurt-answer.json, checked for plausible figures).
   // Its wide shot's panel starts at the send (step 4): 'Tap to send', Thinking, then the answer appears.
   { id: 'L4', n: 4, slug: 'store', name: 'At the store', caption: 'At the store: ask AI by voice', transcript: yogurtQuestion,
-    panel: { step: 4, lead: 1.0, fit: { source: 'still-4-store.jpeg', sha1: '51c0145623a9', x: 0.60, y: 0.06, cropX: 0.495 } },
+    panel: { step: 4, lead: 1.0, fit: { source: 'wide-4-store.mp4', sha1: 'acb4054ea1ed', x: 0.60, y: 0.06, cropX: 0.495 } },
     // The list opens with the cursor on its module row; one swipe puts it on 'New chat'.
     setup: async h => { await h.load(); await h.module(5); await h.silent('down'); },
     run: async h => {
