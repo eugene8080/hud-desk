@@ -16,6 +16,14 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-09 UTC coordinator: lifestyle sound. Music-only and narrated versions of both joined cuts (72.27 s):
+Pixabay 'Product Launch' (630803; Eugene's pick, 0-20 s only) as 0-16.7 s then a 2-bar loop (10.335-16.735 s),
+-16 LUFS; narration in ElevenLabs Noah (eleven_v4, 9 lines, about 540 credits), each line inside its own shot, music
+ducked under it. Lines, placements, levels: docs/video/storyboard-lifestyle.md 'Sound'. Previews sent to Eugene.
+Checked: every line ends before its shot's crossfade; the narrated track differs from the music-only one by voice
+level on line 1 and is 6 dB quieter between lines; -15.6 LUFS, peak -1.0 dBFS. NOT done: his listen; YouTube upload
+(his); the raw '**' in the store AI answer (an app bug, waiting on his choice).
+
 2026-12-09 UTC coordinator merged worker cafe-swipe (no beta; app unchanged): the lifestyle cafe POV and the
 test 'phone preview turns Coding answer pages' merged. The worker's app/src/main.ts edit (a `s.kind === 'text'`
 guard and comments in turnGlassPage) was NOT merged: the new test passes on main's app code unchanged, so a swipe

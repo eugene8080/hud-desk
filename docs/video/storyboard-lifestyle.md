@@ -1,5 +1,5 @@
 # HUD Desk lifestyle video: storyboard and build
-Updated: 2026-12-08 (UTC)
+Updated: 2026-12-09 (UTC)
 
 Eugene's idea (2026-12-08): four everyday situations, 60-90 s. Each is an AI-made WIDE shot of a person wearing smart
 glasses, then a THROUGH-THE-LENS shot: the real HUD Desk display, recorded in the official G2 simulator with the store
@@ -10,8 +10,8 @@ exist, his four AI stills are the wide shots (below).
 Generator: the 1.0.233 tour's pipeline (`docs/video/storyboard-1.0.233.md`): `scripts/make-video.mjs --lifestyle`
 (recording and the shot list), `scripts/video-compose.py` (lifestyle section: shots, cuts, joins),
 `scripts/video-assets.mjs --lifestyle` (the voice transcripts and the local model's answer), the fixture
-`scripts/store-preview.mjs` with `STORE_VIDEO=1` and `STORE_LIFESTYLE=1`. No narration; music is added by the coordinator
-on the joined cuts (Eugene picks a claim-free track). Every clip here is silent.
+`scripts/store-preview.mjs` with `STORE_VIDEO=1` and `STORE_LIFESTYLE=1`. Every clip here is silent; the coordinator adds
+music, and in one version narration, on the joined cuts ('Sound' below).
 
 ## The four situations
 
@@ -114,6 +114,38 @@ the three News articles the app's own background sync saved while online.
 - L3: Whisper's transcript of 'Count me in. I will pick something funny and bring dessert. See you at seven.' is
   'I will pick something funny and bring dessert. See you at 7.' (Whisper dropped the first three words); the video shows
   Whisper's text.
+
+## Sound: music and narration (coordinator, 2026-12-09 UTC)
+
+Two versions of each joined cut, made from the silent joins with the same picture (`-c:v copy`):
+`hud-desk-lifestyle-<16x9|9x16>-music.mp4` (music only, -16 LUFS) and `...-narrated.mp4` (voice -16 LUFS, music
+-22 LUFS between lines and 9 dB lower under the voice, 0.25 s down / 0.6 s up, limiter at -1.5 dBFS; measured -15.6
+LUFS, peak -1.0 dBFS). The scene clips stay silent.
+
+Music: Pixabay 'Product Launch' (viacheslavstarostin, id 630803, Pixabay Content License; Eugene's pick 2026-12-09:
+only 0-20 s, louder after that). 0-16.735 s once, then 10.335-16.735 s (two bars at 75 BPM, 6.400 s) repeated, 20 ms
+equal-power joins (9 joins), 3 s fade out on the end card. The loop points were chosen by matching the 3 s of rhythm
+before each point; three- and four-bar loops inside 0-20 s matched badly (scores 0.16-0.22 vs 0.37).
+
+Narration: ElevenLabs, voice 'Noah - Confident Canadian Narrator', eleven_v4, one take per line (about 540 credits).
+Each line stays inside its own shot (the cut's shots start at 0, 5.03, 14.86, 19.89, 34.52, 39.55, 48.85, 53.88 and
+67.45 s; 0.3 s crossfades):
+
+| Shot        | At (s)  | Line |
+|-------------|---------|------|
+| cafe wide   | 0.50    | This is HUD Desk: your computer on G two glasses. |
+| cafe POV    | 5.52    | At the cafe, type to your coding agent on any Bluetooth keyboard. Swipe on the phone to turn the page. ('Swipe' at 10.0 s; his swipe 10.2 s) |
+| plane wide  | 15.30   | On a plane, your computer is out of reach. |
+| plane POV   | 20.40   | Articles and books you have opened stay on your phone, so the Reader still works. Tap to open, swipe to turn the page. |
+| couch wide  | 34.95   | On the couch, read your chats on the glasses. |
+| couch POV   | 42.35   | Hold to talk. Whisper turns your voice into text on your own computer. Tap to send. |
+| store wide  | 49.30   | At the store, ask AI by voice. |
+| store POV   | 54.88 / 62.38 | Pick an engine, even a local model on your own computer. / Ask your question, and the answer appears in front of you. (one take split at its pause, so 'the answer appears' meets the answer at 63.9 s) |
+| end card    | 67.90   | HUD Desk, for Even Realities G two. |
+
+Files (gitignored, in the lifestyle folder): `narration/n1-...mp3` to `n9-...mp3`, `music/` (the track, `bed-loop.wav`,
+`voice-stem.wav`, `mix-music.wav`, `mix-narrated.wav`, and the two scripts that made them: `music_loop.py`,
+`lifestyle_mix.py`). A rebuilt cut with other shot lengths needs the placements above checked again.
 
 ## Build
 
