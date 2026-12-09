@@ -87,7 +87,11 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 Work log: docs/worklog.md. Before you start, read its top entries. Record new work there (newest first, dated UTC,
 facts) and update this section in the same commit.
 
-Updated 2026-12-08 UTC from the newest worklog entries:
+Updated 2026-12-09 UTC from the newest worklog entries:
+- 2026-12-09 UTC worker cafe-swipe (Cursor, merged; no beta, app unchanged): lifestyle cafe POV plays Eugene's
+  tap+swipe clip once, the glasses turn Pg1/3 -> Pg2/3 on his swipe frame (~5.20 s) with a Swipe badge; cuts 72.3 s.
+  A phone-preview swipe already paged Coding answers (the new test passes on main's app code), so the worker's
+  app/src/main.ts edit was not merged; the test was. See docs/worklog.md.
 - 2026-12-08 UTC beta 1.0.236 (bridge 1.0.236, app unchanged): worker watch-photos (Claude) merged: HUD Watch chat
   photos: messages carry photo: true; POST /api/watch/chat/photo -> a one-time /api/watch/img/<token> link (60 s,
   3 fetches, no Authorization, private-host gate) to a JPEG within 454 px and 60 KB. Live check in the worklog.

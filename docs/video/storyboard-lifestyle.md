@@ -20,7 +20,7 @@ on its wide shot and its POV shot; no step captions.
 
 | #  | Situation    | Caption                                          | Steps on the glasses (input)                                                                                             | Data |
 |----|--------------|--------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------|------|
-| L1 | Cafe         | At the cafe: code with any Bluetooth keyboard    | `j` to Claude Code's session with a question; Enter: the question; Enter: its options; Tap: 'Click to choose'; Tap: answered; `r`: reply box; typing 'Also add a test for the 429 case.'; Enter: review; Enter: 'Sent' (the fixture sends nothing) | thread c90e12 (invented) |
+| L1 | Cafe         | At the cafe: code with any Bluetooth keyboard    | POV clip `pov-1-cafe.mp4` once (~10 s, no loop; last frame holds if the shot rounds longer). HUD synced to his hands (measured on `source-720p/pov-1-cafe.mp4`): typing badges/`r`+`retry tests.` until ~3.2 s; Escape leaves the draft; tap contact ~3.50 s (no Tap badge: phone preview tap is a no-op); swipe ~5.10-5.35 s with a Swipe badge and Pg1/3→Pg2/3 at ~5.20 s (`turnGlassPage` → `flipReader` for Coding openReader text; simulator drives ring-down). Fixture: long answered Nightly sync (c90e12), 2+ pages. Switch: `CAFE_PHONE` in make-video.mjs L1. | thread c90e12 (invented, lifestyle long answer) |
 | L2 | Plane        | On the plane: your articles and books, offline   | The Reader with the PC out of reach: rows '[Web\|On phone]', '[EPUB\|On phone]'. Tap: the 1897 article ('Read from the phone'); Swipe: page 2; Double tap: back; Swipe: the book; Tap: opens it on its printed contents (where the setup left it: not Project Gutenberg's licence header at its start, coordinator review 2026-12-08); Hold, swipes: Contents; Tap: the Contents list; Swipe: 'I.' of 'A SCANDAL IN BOHEMIA'; Tap: 'To Sherlock Holmes she is always *the* woman.' | public domain: The Sun, 21 Sep 1897; Sherlock Holmes (Gutenberg #1661) |
 | L3 | Couch        | On the couch: chats and voice replies            | Tap: Sam's chat (film night on Friday); Hold to talk: 'Listening...'; Release: Whisper's text, 'Tap to send'; Tap: 'sent' | Sam, Ana, Leo: invented |
 | L4 | Supermarket  | At the store: ask AI by voice                    | Tap: New chat, the engine list; Tap: Ollama (local model); Hold to talk; Release: the question, 'Tap to send'; Tap: Thinking (dots); the answer from the local model | local answer, below |
@@ -31,8 +31,16 @@ the real app.' The plane's POV shot carries the public-domain credit line.
 
 Findings while recording (2026-12-08, simulator): the Coding options list is a firmware list. The ring's swipes and taps
 move and pick in it; the keyboard's arrows and Enter reach the app (Diagnostics logs them) but do not move or pick there.
-So the cafe answers the question with two taps and uses the keyboard for everything else. Module lists open with the
-cursor on the module row (row 0): the plane and the store set the cursor with silent swipes before recording.
+Module lists open with the cursor on the module row (row 0): the plane and the store set the cursor with silent swipes
+before recording.
+
+Cafe hand-sync (2026-12-08, cafe-swipe): Eugene's tap+swipe POV (`source-720p/pov-1-cafe.mp4`, identical timing to the
+FlashVSR 2x `pov-1-cafe.mp4`): duration 10.03 s at 24 fps; typing until ~3.2 s; tap contact peak ~3.50 s (phone-region
+motion 3.34-3.55 s); swipe right-to-left ~5.10-5.35 s (motion peak ~5.01-5.22 s). Phone 'On your glasses' strip
+(`glasses-strip.ts`): tap does nothing; horizontal swipe left = next page via `turnGlassPage` → `flipReader` (Coding
+threads open through `openReader`, so they page). The cafe POV shot sets `once`+`realtime`: the clip plays from the
+start with no loop and no crossfade back; a shot longer than the clip holds the last frame. Older Q&A cafe recording
+replaced by this hand-synced capture.
 
 ## The floating display on the wide shots (Eugene, 2026-12-08)
 
@@ -131,8 +139,8 @@ picture; a wide shot falls back to `still-N-<slug>`). The build picks them up by
 
 With the clips: a wide shot is cut to 5 s from 0.3 s in (all the clip has when it is shorter, never more than 6 s),
 cover-cropped to the cut's shape (the 9:16 cut around the situation's cropX: the head and the space right of it). A POV clip is blurred a little (sigma 1.2 at 854 px)
-and darkened to 86 %; a longer recording loops it with a 1 s crossfade. The end card sits over the last wide shot, blurred
-and dark.
+and darkened to 86 %; a longer recording loops it with a 1 s crossfade, except a scene with `once`/`realtime` (cafe): the
+clip plays once from the start and the last frame holds. The end card sits over the last wide shot, blurred and dark.
 
 Output in `<folder>/out/`:
 

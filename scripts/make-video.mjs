@@ -437,6 +437,13 @@ async function recordScene(scene, page, captureRoot = join(OUT, 'capture')) {
       await action();
       await wait(hold);
     },
+    // Wait until this many ms of recording time (from t0). Used to land cafe gestures on the POV clip's clock.
+    async until(ms) {
+      const left = ms - now();
+      if (left > 0) await wait(left);
+    },
+    // A retime mark with no badge: the following gap keeps up to `keep` seconds (cafe realtime pacing).
+    pace(keep = 30) { events.push({ t: now(), keep }); },
     // The long-press menu's Contents row (id 1180 in app/src/main.ts): swipes down to it, one row at a time.
     async contentsItem() {
       // Reader menu rows for a document: Font, Background, Extra dimming, Contents, ... (the swipe count is checked in the video).
@@ -556,25 +563,49 @@ const yogurtQuestion = () => {
 // left looking up-right, store head left-centre looking right; the final cafe still (head left, looking right) needs none.
 // All panels sit on the side he faces. still: a wide shot's still by file name (used after an exact wide-N-<slug> clip).
 const lifestyleScenes = [
-  // Cafe: a Bluetooth keyboard and the ring. j and Enter open Claude Code's question (fixture thread c90e12) and its
-  // options; the options are a firmware list, which takes the ring's taps (the keyboard's arrows and Enter do not move or
-  // pick in it in the simulator, 2026-12-08), so two taps answer it; then a typed follow-up (r, the text, Enter to review,
-  // Enter to send; the fixture sends nothing).
+  // Cafe POV synced to Eugene's tap+swipe clip (pov-1-cafe.mp4, ~10 s; measured on source-720p/pov-1-cafe.mp4):
+  // typing until ~3.2 s, tap contact ~3.50 s, swipe right-to-left ~5.10-5.35 s (page turn at 5.20 s). The clip plays
+  // once (once+realtime); a longer shot holds its last frame. Phone glasses-preview: tap does nothing; swipe left turns
+  // the page (Coding opens via openReader -> flipReader). CAFE_PHONE is the one switch for those HUD responses.
   { id: 'L1', n: 1, slug: 'cafe', name: 'At the cafe', caption: 'At the cafe: code with any Bluetooth keyboard',
     // still: Eugene's final cafe still, used by this name (2026-12-08); head in the left third looking right, so the panel
     // takes the default place (upper right, in front of his gaze).
-    still: 'still-1-cafe_v2.jpeg', panel: { step: 0, lead: 0.6 },
-    setup: async h => { await h.load(); await h.module(1); await h.findRow('Review project'); },
+    still: 'still-1-cafe_v2.jpeg', panel: { step: 0, lead: 0.4 }, once: true, realtime: true,
+    setup: async h => {
+      await h.load();
+      await h.module(1);
+      await h.findRow('Nightly sync');
+      await h.silent('click');
+      await h.idle(2200);
+      // openAtResponse can leave the cursor on a later page; go to Pg1 so the swipe's turn is visible.
+      for (let i = 0; i < 6; i++) await h.silent('up');
+    },
     run: async h => {
-      await h.step('key:j', '', () => h.key('j'), 900);
-      await h.step('key:Enter', '', () => h.key('Enter'), 2400, 2.2);
-      await h.step('key:Enter', '', () => h.key('Enter'), 1500, 1.3);
-      await h.step('tap', '', () => h.input('click'), 1600, 1.3);
-      await h.step('tap', '', () => h.input('click'), 1800, 1.5);
-      await h.step('key:r', '', () => h.key('r'), 1000, 0.9);
-      await h.step('type', '', () => h.type('Also add a test for the 429 case.'), 700, 0.6);
-      await h.step('key:Enter', '', () => h.key('Enter'), 1500, 1.3);
-      await h.step('key:Enter', '', () => h.key('Enter'), 1800, 1.6);
+      // Phone glasses-preview gestures (one place to flip). Coding preview: tap no-op; swipe pages.
+      const CAFE_PHONE = { tap: false, swipePage: true };
+      const TAP_MS = 3500;    // contact peak ~3.50 s (720p measure)
+      const SWIPE_MS = 5200;  // page turn lands on the swipe (~5.20 s; swipe motion 5.10-5.35)
+      const END_MS = 10000;   // match the ~10.03 s clip; hold last frame if the shot rounds longer
+      // Lead-in is already 0.7 s before run. Type while his hands are on the keyboard (~ to 3.2 s).
+      await h.step('key:r', '', () => h.key('r'), 120, 0.3);
+      await h.step('type', '', () => h.type('retry tests.'), 40, 0.3);
+      await h.key('Escape'); // leave the reply draft (Escape restores openAtResponse on the last page)
+      // Back to Pg1 so the swipe's turn Pg1/3 -> Pg2/3 is visible (must finish before SWIPE_MS).
+      for (let i = 0; i < 6; i++) await h.input('up', 180);
+      h.pace(30);
+      if (CAFE_PHONE.tap) {
+        await h.until(TAP_MS);
+        await h.step('tap', '', () => h.input('click'), 200, 0.4);
+        h.pace(30);
+      }
+      await h.until(SWIPE_MS);
+      if (CAFE_PHONE.swipePage) {
+        // Ring down = next page on a Coding reader (same page turn as a left swipe on the phone preview).
+        await h.step('swipe', '', () => h.input('down'), 300, (END_MS - SWIPE_MS) / 1000);
+      } else {
+        h.pace(30);
+      }
+      await h.until(END_MS);
     } },
   // Plane: the phone's copy with the PC out of reach (airplane mode). Setup, online: open the 1897 article and the book
   // once, so the phone keeps both; then the page loads again with the PC unreachable and the Reader lists 'On phone'.
