@@ -88,6 +88,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-09 UTC from the newest worklog entries:
+- 2026-12-09 UTC video tools (coordinator): Claude Eyes, the HyperFrames skills and Take One installed as Claude skills
+  on the bridge PC (junctions in %USERPROFILE%\.claude\skills; HyperFrames telemetry off); Eyes checked on the lifestyle
+  cut. See docs/worklog.md.
 - 2026-12-09 UTC HUD Watch photos: Funnel moved from :10000 to port 443 (coordinator; no beta). The watch asked for a
   photo and Garmin's image servers never reached :10000 (no request logged). On 443 a real link passes through
   Funnel's public ingress (HEAD/GET 200, other paths 404); :10000 off. Open: Eugene's photo try on the watch; the

@@ -16,6 +16,23 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-09 UTC video tools installed on the bridge PC (coordinator; no app or bridge change). Eugene asked which of
+20 video repos would help; he approved three: Claude Eyes (moritzkremb/claude-eyes a540961, MIT), the HyperFrames skills
+(heygen-com/hyperframes 118ede4, Apache-2.0, sparse clone of skills/ only; the repo is 575 MB; CLI 0.10.28, pinned by its
+plugin.json) and Take One (talsiach/take-one 7d44ff7, MIT). Clones sit in the dev folder next to this repo, registered as
+directory junctions in %USERPROFILE%\.claude\skills: eyes, take-one, hyperframes, hyperframes-cli, hyperframes-registry,
+media-use (symbolic links need admin). The skill files were read before registering: nothing harmful; HyperFrames asks
+to send usage notes and render feedback to HeyGen, so `telemetry disable` was run and none are sent. Downloads went
+through the office download proxy, not the AI tunnel: Eyes' Python wheels (114 MB, installed offline with uv) and the
+HyperFrames CLI (into the npx cache). ffmpeg and ffprobe (the Gyan 9.1 build) are hard-linked into
+%USERPROFILE%\.local\bin so the tools find them on PATH; Eyes uses a private copy of the bridge's whisper.cpp CPU build
+(a whisper-cli.cmd shim) and ggml-base.en. Checked: `eyes setup` READY; HyperFrames `doctor` ok; Take One doctor 'Ready:
+the code-only route will run'. Eyes indexed .local/video/lifestyle/out/hud-desk-lifestyle-9x16-narrated.mp4 in 82 s:
+15 shots, the narration transcribed, the glasses text read, -15.8 LUFS. NOT done: no HyperFrames or Take One render
+yet; HyperFrames' first render downloads chrome-headless-shell 158 (about 100 MB, not on the download proxy's list)
+unless HYPERFRAMES_BROWSER_PATH names the installed Chrome; the larger whisper model (large-v3-turbo, about 550 MB) was
+not downloaded.
+
 2026-12-09 UTC HUD Watch photos: Funnel moved from :10000 to the standard HTTPS port 443 (coordinator; no beta,
 bridge 1.0.237; the only code change is the test-isolation fix at the end of this entry). After Funnel :10000 went on, the watch (Eugene, away from the PC) read chats, sent
 a reply and asked for a photo (bridge log: POST /api/watch/chat/photo 200 in 128 ms), and the public listener logged
