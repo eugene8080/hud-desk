@@ -392,8 +392,10 @@ export function createBridge({
   // Tests can provide a temporary key file, a fixture clock and a fake speech engine.
   watchOptions = {},
   // HUD Watch public image listener (2026-12-09): off unless watch.publicImages is set. Tests pass the block
-  // through watchOptions.publicImages; live bridges read config.local.json / config.json watch.publicImages.
-  watchConfig = local.watch ?? config.watch,
+  // through watchOptions.publicImages. Only the bridge's own start (below) passes config.local.json /
+  // config.json watch: as a default, every test bridge and script read the live block once it was set and
+  // tried to bind its port (8789, busy under the running bridge), logging a bind failure into their logs.
+  watchConfig = null,
 } = {}) {
   const agents = createLocalAgents(localAgentsConfig, localAgentsOptions);
   const { routes, orcaAvailable, orcaKnown, orcaRows, summaryThreads } = codingRoutes(agents, orcaClient, orcaSnapshotMs);
@@ -1001,7 +1003,9 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   // Stop requests (the supervisor's IPC message or lost channel, Ctrl+C, kill) leave through process.exit so
   // whisper-server and the chat speech worker are stopped with the server, not orphaned (bridge/lifecycle.mjs).
   leaveOnStop();
-  createBridge({ relayConfig: config.relay, startReader: true, warmCaches: true, aiOptions: {} }).listen(PORT, HOST, () => {
+  createBridge({
+    relayConfig: config.relay, startReader: true, warmCaches: true, aiOptions: {}, watchConfig: local.watch ?? config.watch,
+  }).listen(PORT, HOST, () => {
     console.log(`evenhub-orca bridge: http://${HOST}:${PORT}/ (pair with npm run pair)`);
     if (voiceAvailable()) warmWhisper().then(() => console.log('Local speech engine ready')).catch(e => console.error(e.message));
   });

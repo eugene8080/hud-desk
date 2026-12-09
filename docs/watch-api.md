@@ -117,7 +117,7 @@ Send `{ "id": "<chat id>", "msg": "<message id>" }`. The response is:
 or, when the public image listener is configured and started:
 
 ```json
-{ "url": "https://<pc>.<tailnet>.ts.net:10000/api/watch/img/<token>", "w": 454, "h": 303 }
+{ "url": "https://<pc>.<tailnet>.ts.net/api/watch/img/<token>", "w": 454, "h": 303 }
 ```
 
 The bridge reads the image from Beeper (read only) and prepares the JPEG before it answers, so the fetch is quick. `w` and `h` are the size in pixels of the JPEG behind the link. `url` is a path on the same origin as the request when the public listener is off (prefix it with the bridge origin the watch uses for its other requests). When the public listener is on, `url` is an absolute HTTPS URL on that listener's configured origin.
@@ -152,7 +152,7 @@ Chat photos that Garmin's servers must fetch need a second bridge listener. Set 
 "watch": {
   "publicImages": {
     "port": 8789,
-    "origin": "https://<pc>.<tailnet>.ts.net:10000"
+    "origin": "https://<pc>.<tailnet>.ts.net"
   }
 }
 ```
@@ -162,8 +162,13 @@ When that block is present and valid, the bridge binds a second `node:http` serv
 Point Tailscale Funnel at this listener, not at the main bridge port:
 
 ```sh
-tailscale funnel --bg --https=10000 http://127.0.0.1:<port>
+tailscale funnel --bg --https=443 http://127.0.0.1:<port>
 ```
+
+Use the standard HTTPS port 443. On 2026-12-09, with Funnel on port 10000, a photo the watch opened never reached
+the listener: Garmin's image servers made no request at all, so they appear not to fetch from other ports. The
+origin then has no port. Port 443 is free on a bridge PC set up with `scripts/setup-windows.ps1` or
+`scripts/setup-macos.sh`, which use 8443, 8444 or 10000 for the private bridge.
 
 That gives the PC a public entry point for this listener only. Every photo the watch opens then passes through Garmin's servers. Leave `watch.publicImages` unset to keep the listener off.
 

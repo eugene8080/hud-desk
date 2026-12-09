@@ -16,6 +16,32 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-09 UTC HUD Watch photos: Funnel moved from :10000 to the standard HTTPS port 443 (coordinator; no beta,
+bridge 1.0.237; the only code change is the test-isolation fix at the end of this entry). After Funnel :10000 went on, the watch (Eugene, away from the PC) read chats, sent
+a reply and asked for a photo (bridge log: POST /api/watch/chat/photo 200 in 128 ms), and the public listener logged
+no request at all: Garmin's image servers never reached :10000 (the only public lines were the coordinator's curl
+checks). Garmin forum reports show 404 for most image-proxy failures; none names ports. Next test, the standard
+port: `tailscale funnel --bg --https=443 http://127.0.0.1:8789`; config.local.json watch.publicImages.origin is now
+the bridge name without a port (backup of the :10000 state in .local/); bridge:restart via the task, health 200
+after 1.6 s. A real WhatsApp photo link (POST 200, 4.3 s, 341 x 454, url absolute, no port) through Tailscale's
+public Funnel ingress (curl --noproxy with --resolve to the DoH answer): HEAD 200 image/jpeg length 39,247; GET 200
+39,247 B (1.9 s); / and /api/watch/chats 404. The same URLs through the shell proxy timed out after 20 s (cause not
+checked; no request reached the listener). `tailscale funnel --https=10000 off`: Funnel on 443 only, :8443 still
+tailnet only. docs/watch-api.md now gives port 443. NOT done: the photo on the watch through Garmin on 443
+(Eugene's next try). Watch build 60,188 B (hud-watch 7ac7ac9: smooth scrolling, full-screen chats, green icon) NOT
+sideloaded: the watch was not connected for 4 h; a 12 h watcher waits. Simulator screenshots of that build (mock data
+only, taken by the hud-watch session) sent to Eugene's Telegram as one HTML page. Undo: `tailscale funnel
+--https=443 off` and remove watch.publicImages.
+Found while checking these notes: tests/watch-api.test.mjs 'watch gate applies to preflights ...' failed 8 of 8 runs.
+createBridge defaulted watchConfig to the live config.local.json, so once watch.publicImages was set (after the
+1.0.237 test run) every test bridge and script read it and tried to bind 8789 (busy under the running bridge),
+logging a bind failure that broke that test's log-format check. Fix (coordinator, bridge/server.mjs, 2 lines):
+watchConfig defaults to null and only the bridge's own start passes local.watch ?? config.watch, as startReader and
+warmCaches already do. WATCH_TEST_FFMPEG set: npm test 1,449 tests, 1,447 pass, 2 skipped, 0 fail. bridge:restart:
+health 200 after 1.6 s, 127.0.0.1:8789 owned by the new server, and a fresh real link HEAD 200 (39,247 B) through
+the other Funnel ingress address. No beta: the live bridge behaves the same; BRIDGE_VERSION stays 1.0.237 and the
+next release carries the change.
+
 2026-12-09 UTC beta 1.0.237 (bridge 1.0.237, app unchanged): coordinator reviewed and merged worker watch-public-img
 (Cursor, merge 43c3500; review sent back two fixes, 68dfc6b: the 429 path no longer records a hit per refused
 request, so a flood cannot grow the list; the suppressed-refusal line carries the real count). A first Codex start

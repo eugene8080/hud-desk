@@ -88,11 +88,17 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-09 UTC from the newest worklog entries:
+- 2026-12-09 UTC HUD Watch photos: Funnel moved from :10000 to port 443 (coordinator; no beta). The watch asked for a
+  photo and Garmin's image servers never reached :10000 (no request logged). On 443 a real link passes through
+  Funnel's public ingress (HEAD/GET 200, other paths 404); :10000 off. Open: Eugene's photo try on the watch; the
+  60,188 B watch build is not sideloaded yet (watch not connected). Undo: `tailscale funnel --https=443 off`.
+  Same day, no beta: createBridge no longer reads the live watch block by default (only the bridge's own start
+  passes it); test bridges had tried to bind the listener's port once it was set.
 - 2026-12-09 UTC beta 1.0.237 (bridge 1.0.237, app unchanged): worker watch-public-img (Cursor) merged: Garmin's
   servers (not the phone) fetch makeImageRequest, so watch photos 404'd on the tailnet-only bridge. Optional second
   listener on 127.0.0.1 (watch.publicImages {port, origin}) answers only GET/HEAD /api/watch/img/<token>; Funnel
-  :10000 points at it (Eugene approved 2026-12-09); the private-host gate refuses Tailscale-Funnel-Request. Live
-  check in the worklog. Undo: `tailscale funnel --https=10000 off` and remove watch.publicImages.
+  pointed at it on :10000 (Eugene approved 2026-12-09; moved to 443 the same day, entry above); the private-host gate
+  refuses Tailscale-Funnel-Request. Live check in the worklog.
 - 2026-12-09 UTC lifestyle sound (coordinator): music-only versions on Pixabay 'Product Launch' (0-16.7 s + 2-bar
   loop); narrated versions on Jonas Blakewood 'Background Music' (8-bar jump; Noah, 9 lines, each inside its shot). docs/video/storyboard-lifestyle.md
   'Sound'. Sound fixed 2026-12-09 (v4; the cause was level); upload the .mp4 files. The store answer's raw '**':
