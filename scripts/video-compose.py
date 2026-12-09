@@ -222,8 +222,9 @@ def keycap(draw: ImageDraw.ImageDraw, x: int, y: int, label: str, face, h: int) 
     return w
 
 
-BADGE_TEXT = {"tap": "Tap", "double": "Double tap", "down": "Swipe down", "up": "Swipe up", "hold": "Press and hold",
-              "talk": "Hold to talk", "release": "Release", "phone": "Tap on the phone", "click": "Click in Chrome", "type": "Typing"}
+BADGE_TEXT = {"tap": "Tap", "double": "Double tap", "down": "Swipe down", "up": "Swipe up", "swipe": "Swipe",
+              "hold": "Press and hold", "talk": "Hold to talk", "release": "Release", "phone": "Tap on the phone",
+              "click": "Click in Chrome", "type": "Typing"}
 
 
 def badge_image(badge: str, scale: float = 1.0) -> Image.Image | None:
@@ -269,6 +270,10 @@ def badge_image(badge: str, scale: float = 1.0) -> Image.Image | None:
             draw.line([cx, cy - sign * 16, cx, cy + sign * 14], fill=line, width=4)
             draw.polygon([(cx - 10, cy + sign * 6), (cx + 10, cy + sign * 6), (cx, cy + sign * 20)], fill=line)
             draw.ellipse([cx - 6, cy - sign * 22 - 6, cx + 6, cy - sign * 22 + 6], fill=line)
+        elif badge == "swipe":  # phone glasses-preview: horizontal swipe (left = next page)
+            draw.line([cx - 16, cy, cx + 14, cy], fill=line, width=4)
+            draw.polygon([(cx - 6, cy - 10), (cx - 6, cy + 10), (cx - 20, cy)], fill=line)
+            draw.ellipse([cx + 16 - 6, cy - 6, cx + 16 + 6, cy + 6], fill=line)
         elif badge in ("hold", "talk"):
             draw.ellipse([cx - 7, cy - 7, cx + 7, cy + 7], fill=line)
             draw.arc([cx - r - 4, cy - r - 4, cx + r + 4, cy + r + 4], start=-90, end=200, fill=line, width=4)
@@ -365,10 +370,12 @@ class Retime:
 
     def __init__(self, timeline: "Timeline", start: float, end: float, scale: float = 1.0, min_cap: float = 2.0):
         # min_cap: the least a step keeps (the tour 2.0 s; the lifestyle video, which has no step captions, less). A step's
-        # own 'keep' (scripts/make-video.mjs h.step) replaces the rule for that step.
+        # own 'keep' (scripts/make-video.mjs h.step) replaces the rule for that step. A huge min_cap (cafe realtime) also
+        # keeps the lead-in before the first input, so recording time matches the POV clip's clock.
         events = sorted((e for e in timeline.events if start <= e["t"] <= end), key=lambda e: e["t"])
         caption = ""
-        marks = [(start, 0.6)]
+        first_cap = min_cap if min_cap >= 100 else 0.6
+        marks = [(start, first_cap)]
         for e in events:
             caption = e.get("caption", caption) or caption
             keep = e.get("keep")
@@ -792,13 +799,14 @@ def clip_seconds(ffmpeg: str, path: Path) -> float:
 
 class LoopClip:
     """A background clip decoded once, small and treated by ffmpeg (cover-cropped to the output's shape, blurred, its
-    colour eased), served by time. A shot longer than the clip loops it with a one-second crossfade, as the tour does."""
+    colour eased), served by time. A shot longer than the clip loops it with a one-second crossfade, as the tour does,
+    unless hold_last (lifestyle POV: play once from the start, then hold the last frame; no crossfade back)."""
 
     FADE = 1.0
 
     def __init__(self, ffmpeg: str, source: Path, width: int, height: int, small: int, blur: float, gain: float,
-                 start: float = 0.0, need: float | None = None, eq: str = ""):
-        self.width, self.height, self.gain = width, height, gain
+                 start: float = 0.0, need: float | None = None, eq: str = "", hold_last: bool = False):
+        self.width, self.height, self.gain, self.hold_last = width, height, gain, hold_last
         portrait = height > width
         sw = small if not portrait else round(small * width / height)
         sh = round(sw * height / width)
@@ -806,7 +814,9 @@ class LoopClip:
         vf = (f"scale={sw}:{sh}:force_original_aspect_ratio=increase:flags=area,crop={sw}:{sh},"
               f"{f'gblur=sigma={blur},' if blur else ''}{eq + ',' if eq else ''}fps={FPS}")
         # Only the part a shot needs (plus the fade) when the clip is long enough; the whole clip otherwise.
-        seek = ["-ss", f"{start:.3f}", "-t", f"{need + self.FADE + 0.5:.3f}"] if need is not None else []
+        # hold_last: decode the whole clip once (no loop pad).
+        seek = ["-ss", f"{start:.3f}", "-t", f"{need + self.FADE + 0.5:.3f}"] if need is not None and not hold_last else (
+            ["-ss", f"{start:.3f}"] if start else [])
         data = subprocess.run([ffmpeg, "-v", "error", *seek, "-i", str(source), "-an", "-vf", vf, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
                               capture_output=True, check=True).stdout
         self.clip = np.frombuffer(data, dtype=np.uint8).reshape(-1, sh, sw, 3)
@@ -815,15 +825,19 @@ class LoopClip:
 
     def frame(self, t: float) -> np.ndarray:
         n = len(self.clip)
-        length, fade = n / FPS, min(self.FADE, n / FPS / 3)
-        while t >= length:
-            t -= length - fade
-        i = min(n - 1, int(t * FPS))
-        small = self.clip[i].astype(np.float32)
-        if t >= length - fade and length > 2 * fade:  # crossfade into the clip's start, so the loop has no jump
-            w = (t - (length - fade)) / fade
-            j = min(n - 1, int((t - (length - fade)) * FPS))
-            small = small * (1 - w) + self.clip[j].astype(np.float32) * w
+        if self.hold_last:
+            i = min(n - 1, max(0, int(t * FPS)))
+            small = self.clip[i].astype(np.float32)
+        else:
+            length, fade = n / FPS, min(self.FADE, n / FPS / 3)
+            while t >= length:
+                t -= length - fade
+            i = min(n - 1, int(t * FPS))
+            small = self.clip[i].astype(np.float32)
+            if t >= length - fade and length > 2 * fade:  # crossfade into the clip's start, so the loop has no jump
+                w = (t - (length - fade)) / fade
+                j = min(n - 1, int((t - (length - fade)) * FPS))
+                small = small * (1 - w) + self.clip[j].astype(np.float32) * w
         image = Image.fromarray(small.astype(np.uint8)).resize((self.width, self.height), Image.Resampling.BILINEAR)
         return np.asarray(image, dtype=np.float32) / 255 * self.gain
 
@@ -1211,13 +1225,13 @@ class LifestyleCut:
             reader.kill()
             reader.wait()
 
-    def background(self, source: Path | None, seconds: float, index: int) -> tuple[LoopClip | StillClip | None, bool]:
+    def background(self, source: Path | None, seconds: float, index: int, *, hold_last: bool = False) -> tuple[LoopClip | StillClip | None, bool]:
         """The scene behind the lens: Eugene's POV clip (or still), else the placeholder clip from its own place, else none
-        (black)."""
+        (black). hold_last: play the POV clip once from the start and hold its last frame (no loop crossfade)."""
         if source is not None and source.suffix.lower() in IMAGE_SUFFIXES:
             return StillClip(source, self.w, self.h, 1.2 * self.w / LS_POV_SMALL, LS_POV_GAIN), True
         if source is not None:
-            return LoopClip(self.ffmpeg, source, self.w, self.h, LS_POV_SMALL, 1.2, LS_POV_GAIN), True
+            return LoopClip(self.ffmpeg, source, self.w, self.h, LS_POV_SMALL, 1.2, LS_POV_GAIN, hold_last=hold_last), True
         placeholder = self.plan.get("placeholder")
         if placeholder and Path(placeholder).exists():
             total = clip_seconds(self.ffmpeg, Path(placeholder))
@@ -1228,10 +1242,13 @@ class LifestyleCut:
 
     def pov(self, index: int, scene: dict, timeline: "Timeline", source: Path | None, first: bool) -> dict:
         stem = f"{index:02d}-{scene['slug']}-pov" + ("" if source else "-placeholder")
-        retime = Retime(timeline, 0.0, timeline.end, 1.0, LS_MIN_CAP)
+        # realtime: keep every gap (hand-synced cafe POV). Else the lifestyle min_cap pacing.
+        min_cap = 1e9 if scene.get("realtime") else LS_MIN_CAP
+        retime = Retime(timeline, 0.0, timeline.end, 1.0, min_cap)
         frames = frames_for(retime.length)
         seconds = frames / FPS
-        bg, real = self.background(source, seconds, index)
+        # Cafe (and any scene with once: true): play the POV clip once, hold the last frame if the shot is longer.
+        bg, real = self.background(source, seconds, index, hold_last=bool(scene.get("once") or scene.get("realtime")))
         lay = self.lay
         box = (lay["x"], lay["y"], lay["x"] + lay["gw"], lay["y"] + lay["gh"])
         mask = lens_mask(self.w, self.h, box, 0.40, 0.04) if real else lens_mask(self.w, self.h, box, 0.5, 0.15)

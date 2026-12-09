@@ -527,6 +527,37 @@ if (lifestyleMode) {
     { id: 'm2', own: true, from: '', date: now - 31 * 60000, text: 'Who else is coming?' },
     { id: 'm3', own: false, from: 'Sam', date: now - 3 * 60000, text: 'Ana and Leo. And it is your turn to pick the film!' },
   ];
+  // Cafe POV (cafe-swipe, 2026-12-08): Nightly sync is already answered, long enough for Pg1/2 -> Pg2/2 on a phone
+  // preview swipe (Coding opens through openReader, so flipReader pages it). Invented content, same session.
+  byHandle['store-c90e12'] = {
+    text: [
+      '/ The nightly sync stops when the vendor rate-limits us. Make it retry.',
+      '> I read src/sync.ts and the vendor docs: they answer 429 with a Retry-After header.',
+      '  Plan: exponential backoff with jitter, honour Retry-After when it is present, and cap the wait.',
+      '',
+      '  In fetchPrices(region):',
+      '  1. Wrap fetch in retry(() => fetch(url, { headers }), {',
+      '       tries: 5, baseMs: 250, factor: 2, jitter: 0.2,',
+      '       retryOn: (r) => r.status === 429 || r.status >= 500,',
+      '       delayMs: (r, n) => {',
+      '         const ra = Number(r.headers.get("Retry-After"));',
+      '         if (Number.isFinite(ra) && ra >= 0) return Math.min(ra * 1000, 30_000);',
+      '         return Math.min(250 * 2 ** n * (0.8 + Math.random() * 0.4), 30_000);',
+      '       },',
+      '     }).',
+      '  2. On a final failure, log.warn("prices", region, status) and return the last partial list instead of',
+      '     throwing, so one region cannot stop the whole nightly run.',
+      '  3. Add tests/sync.retry.test.ts: a 429 with Retry-After: 1 is waited once; five 500s exhaust tries;',
+      '     a 400 is not retried; jitter stays inside [0.8, 1.2] of the nominal delay.',
+      '',
+      '  Out of scope: queueing the region for a later job (that needs the worker table). Fixed delay is worse',
+      '  under a shared vendor limit because every region wakes together.',
+      '',
+      '  Next: patch src/sync.ts, then npm test -- sync retry.',
+    ].join('\n'),
+    model: 'Opus 5.5',
+    menu: null,
+  };
   // The yogurt answer's model is the local engine's model (the summary's model when both exist: the same default).
   if (videoData.yogurt && !videoData.summary) Object.assign(aiEngines.find(engine => engine.id === 'local'), { model: videoData.yogurt.model, models: [videoData.yogurt.model] });
 }

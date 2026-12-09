@@ -87,10 +87,12 @@ do not fall back to <work domain> because it has an existing logged-in tab.
 Work log: docs/worklog.md. Before you start, read its top entries. Record new work there (newest first, dated UTC,
 facts) and update this section in the same commit.
 
-Updated 2026-12-08 UTC from the newest worklog entries:
+Updated 2026-12-09 UTC from the newest worklog entries:
+- 2026-12-09 UTC worker cafe-swipe (Cursor; NOT merged, nothing published): cafe POV synced to Eugene's tap+swipe
+ clip (once-through, typing then Swipe Pg1→Pg2 at ~5.20 s; phone preview tap dropped). See docs/worklog.md.
 - 2026-12-08 UTC beta 1.0.236 (bridge 1.0.236, app unchanged): worker watch-photos (Claude) merged: HUD Watch chat
-  photos: messages carry photo: true; POST /api/watch/chat/photo -> a one-time /api/watch/img/<token> link (60 s,
-  3 fetches, no Authorization, private-host gate) to a JPEG within 454 px and 60 KB. Live check in the worklog.
+ photos: messages carry photo: true; POST /api/watch/chat/photo -> a one-time /api/watch/img/<token> link (60 s,
+ 3 fetches, no Authorization, private-host gate) to a JPEG within 454 px and 60 KB. Live check in the worklog.
 - 2026-12-08 UTC worker video-lifestyle (Claude; NOT merged, nothing published): lifestyle video, 4 situations (cafe keyboard,
   plane offline Reader, couch voice reply, store AI Chat by voice with a checked local Ollama answer). Wide shots: Eugene's
   AI stills (Ken Burns; exact file names only, drafts ignored) with a floating panel of the REAL recorded glasses frames on

@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-09 UTC worker cafe-swipe (Cursor; NOT merged, nothing published): cafe POV hand-sync to Eugene's tap+swipe
+clip `pov-1-cafe.mp4` (~10.03 s, measured on `source-720p/pov-1-cafe.mp4`: typing until ~3.2 s, tap contact ~3.50 s,
+swipe R→L ~5.10-5.35 s). Phone glasses preview: tap no-op (no Tap badge); swipe left pages a Coding answer
+(`openReader` → `flipReader`); simulator drives ring-down at 5.20 s with a Swipe badge, Pg1/3→Pg2/3. Fixture:
+lifestyle long answered Nightly sync (c90e12), 2+ pages. POV plays once (`once`+`realtime`, hold last frame; no loop).
+Switch: `CAFE_PHONE` in make-video.mjs L1. Rebuilt both cuts (joined 72.3 s each). Cafe POV 10.13 s. Report frames
+(out/cafe-swipe-frames/): 16x9-tap-3.50.jpg, 16x9-after-swipe-5.40.jpg (and 9x16 twins). npm test 1,442 / 1,440 pass /
+2 skipped / 0 fail. NOT done: merge; music; his check; public push.
+
 2026-12-08 UTC beta 1.0.236 (bridge 1.0.236, app unchanged): coordinator reviewed and merged worker watch-photos
 (Claude, merge 5039e95): chat messages carry photo: true; POST /api/watch/chat/photo answers a one-time
 /api/watch/img/<token> link (128-bit, 60 s, 3 fetches, memory only) to a JPEG within 454 px and 60 KB; the link
