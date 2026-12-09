@@ -117,6 +117,17 @@ the three News articles the app's own background sync saved while online.
 
 ## Sound: music and narration (coordinator, 2026-12-09 UTC)
 
+Masters v3 (2026-12-09, Eugene: 'it lost bass ... take the originals and do the mix again'). Null tests against the
+original MP3s found the one lossy step: ffmpeg's own AAC encoder in the .mp4 (null -23 dB overall, -33 dB below 250 Hz;
+band levels still within 0.1 dB). `music/lifestyle_master.py` now decodes each original MP3 once to 32-bit float and does
+the beds and mixes in float (no 16-bit intermediates; the narrated voice stem alone is limited at -3 dBFS, the music never),
+writes 24-bit WAV masters, and the cuts are muxed twice: `out/hud-desk-lifestyle-<cut>-<version>.mov` (PCM 24-bit, for
+upload) and `.mp4` (Windows Media Foundation AAC `aac_mf` 320k: null -32.8 dB, -43.9 dB below 250 Hz). Checked: the
+music-only .mov nulls -127.9 dB against the original (bit-exact apart from level); the narrated .mov nulls -124.5 dB on
+an undocked stretch. Levels: music-only -14.0 LUFS, -2.6 dBTP; narrated -15.7 LUFS, -1.0 dBTP. v1/v2 files: `music/v1/`,
+`music/v2/`. (A null test against a seeked MP3 decode is invalid: the 44.1->48 kHz resampler restarts on another sub-sample
+grid; decode from the start.) video-pipeline used the same native encoder: worker vp-aac (2026-12-09) adds a choice.
+
 Mix v2 (2026-12-09, Eugene: v1 'lacks bass, narrow', both versions). Measured on v1: the chain kept each source's
 spectrum and stereo width exactly (Product Launch is itself narrow: L/R correlation 0.91); only the level differed
 (music-only -16 LUFS, the source -9) and in the narrated mix the whole bed sat 15 dB under the voice (correlation 0.98

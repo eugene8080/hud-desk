@@ -16,6 +16,12 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-09 UTC coordinator: lifestyle masters v3 from the original MP3s (Eugene: 'it lost bass ... not recoverable').
+Null tests: the loss was ffmpeg's native AAC encoder in the .mp4 (null -23 dB, -33 dB below 250 Hz), not the edit.
+Now float throughout, 24-bit WAV masters, .mov with PCM for upload (music-only nulls -127.9 dB vs the original;
+narrated bed -124.5 dB between lines) and .mp4 with Windows aac_mf 320k (null -32.8 dB). Worker vp-aac (Claude) started
+in video-pipeline to add an AAC encoder choice (aac_mf). Previews sent. NOT done: his listen; vp-aac review/merge.
+
 2026-12-09 UTC coordinator: lifestyle mix v2 (Eugene: v1 'lacks bass, narrow', both versions). Measured v1: no
 change to spectrum or width anywhere in the chain; the causes were level (music-only -16 LUFS vs the source's -9) and,
 narrated, the whole bed 15 dB under the voice. v2: music-only -14 LUFS; narrated: louder bed (-17 LUFS) and only the
