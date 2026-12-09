@@ -117,6 +117,15 @@ the three News articles the app's own background sync saved while online.
 
 ## Sound: music and narration (coordinator, 2026-12-09 UTC)
 
+Mix v2 (2026-12-09, Eugene: v1 'lacks bass, narrow', both versions). Measured on v1: the chain kept each source's
+spectrum and stereo width exactly (Product Launch is itself narrow: L/R correlation 0.91); only the level differed
+(music-only -16 LUFS, the source -9) and in the narrated mix the whole bed sat 15 dB under the voice (correlation 0.98
+under the voice, bass 4 dB lower than v2). v2 (`music/lifestyle_mix_v2.py`, AAC 256k): music-only at -14 LUFS (YouTube's
+playback reference; peak -4.6 dBFS); narrated: voice -15 LUFS, music -17 LUFS between lines, and under the voice only the
+mid channel above about 200 Hz is lowered (-10 dB; bass -2 dB, stereo side -3 dB), so the bed keeps its low end and width
+(under the voice: correlation 0.75-0.81, side/mid -8 to -10 dB); -15.7 LUFS, peak -1.3 dBFS. v1 files: `music/v1/`.
+The v1 description below is kept for its placements and sources.
+
 Two versions of each joined cut, made from the silent joins with the same picture (`-c:v copy`):
 `hud-desk-lifestyle-<16x9|9x16>-music.mp4` (music only, -16 LUFS) and `...-narrated.mp4` (voice -16 LUFS, music
 -22 LUFS between lines and 9 dB lower under the voice, 0.25 s down / 0.6 s up, limiter at -1.5 dBFS; measured -15.6

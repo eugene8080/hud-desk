@@ -16,6 +16,12 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-09 UTC coordinator: lifestyle mix v2 (Eugene: v1 'lacks bass, narrow', both versions). Measured v1: no
+change to spectrum or width anywhere in the chain; the causes were level (music-only -16 LUFS vs the source's -9) and,
+narrated, the whole bed 15 dB under the voice. v2: music-only -14 LUFS; narrated: louder bed (-17 LUFS) and only the
+mid channel above ~200 Hz ducked under the voice (bass +4 dB, much wider than v1). Details: docs/video/
+storyboard-lifestyle.md 'Sound'. v1 kept in music/v1/. Previews sent. NOT done: his listen.
+
 2026-12-09 UTC Eugene: leave the raw '**' in the store AI answer ("no one will notice"): the lifestyle video keeps
 it, no fix worker started; recorded under TODOS.md known limitations.
 
