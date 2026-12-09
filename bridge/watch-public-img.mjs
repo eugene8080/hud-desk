@@ -48,6 +48,15 @@ export function createPublicImageListener(photos, settings, { log = console.log,
     while (list.length && list[0] < cut) list.shift();
   };
 
+  // When the refuse-log window has drained, emit the real suppressed count once (no timer).
+  const flushSuppressed = () => {
+    prune(refusedAt, PUBLIC_IMAGE_RATE_MS);
+    if (refusedAt.length === 0 && refusedSuppressed > 0) {
+      log(`[watch] public /api/watch/img/* refused-suppressed count=${refusedSuppressed}`);
+      refusedSuppressed = 0;
+    }
+  };
+
   const server = createServer((req, res) => {
     const startedAt = now();
     const method = req.method === 'GET' || req.method === 'HEAD' ? req.method : String(req.method || '?');
@@ -58,8 +67,7 @@ export function createPublicImageListener(photos, settings, { log = console.log,
       res.writeHead(status);
       res.end();
       const ms = Math.max(0, now() - startedAt);
-      prune(refusedAt, PUBLIC_IMAGE_RATE_MS);
-      if (refusedAt.length === 0) refusedSuppressed = 0;
+      flushSuppressed();
       if (refusedAt.length < PUBLIC_IMAGE_REFUSED_LOG) {
         refusedAt.push(now());
         const ua = status === 429 ? printableUa(req.headers['user-agent']) : '-';
@@ -67,15 +75,12 @@ export function createPublicImageListener(photos, settings, { log = console.log,
         return;
       }
       refusedSuppressed++;
-      if (refusedSuppressed === 1) {
-        log(`[watch] public /api/watch/img/* refused-suppressed count=1`);
-      }
     };
 
     prune(hits, PUBLIC_IMAGE_RATE_MS);
     if (hits.length >= PUBLIC_IMAGE_RATE) {
-      // Past the cap: 429 without touching any token. Count this hit so the window stays saturated.
-      hits.push(now());
+      // Past the cap: 429 without touching any token and without growing `hits` (a flood must not
+      // accumulate one entry per refused request). The window reopens 60 s after the oldest counted hit.
       return refuse(429);
     }
     hits.push(now());
@@ -92,6 +97,7 @@ export function createPublicImageListener(photos, settings, { log = console.log,
     if (req.method === 'HEAD') {
       const jpeg = photos.peek(token);
       if (!jpeg) return refuse(404);
+      flushSuppressed();
       const ms = Math.max(0, now() - startedAt);
       log(`[watch] public /api/watch/img/* 200 HEAD bytes=${jpeg.length} ${ms}ms ua=${printableUa(req.headers['user-agent'])}`);
       res.writeHead(200, {
@@ -105,6 +111,7 @@ export function createPublicImageListener(photos, settings, { log = console.log,
 
     const jpeg = photos.take(token);
     if (!jpeg) return refuse(404);
+    flushSuppressed();
     const ms = Math.max(0, now() - startedAt);
     log(`[watch] public /api/watch/img/* 200 GET bytes=${jpeg.length} ${ms}ms ua=${printableUa(req.headers['user-agent'])}`);
     res.writeHead(200, {
@@ -124,6 +131,11 @@ export function createPublicImageListener(photos, settings, { log = console.log,
     origin,
     port,
     server,
+    // Counted rate-window entries after prune (at most PUBLIC_IMAGE_RATE). For tests.
+    get hitCount() {
+      prune(hits, PUBLIC_IMAGE_RATE_MS);
+      return hits.length;
+    },
     listen() {
       return new Promise(resolve => {
         const fail = error => {

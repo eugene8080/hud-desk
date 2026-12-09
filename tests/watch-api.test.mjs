@@ -794,23 +794,77 @@ test('public image listener serves GET and HEAD, rate-limits, and 404s every oth
     assert.equal((await pub(bad.path, { method: bad.method, data: bad.data })).status, 404, bad.path);
   }
 
-  // Age prior hits out of the rate window (strict < cut), burn 60 requests, then the 61st is 429.
-  const rate = await post('chat/photo', { id: 'chat-2', msg: 'msg-14' });
-  const ratePath = new URL(rate.data.url).pathname;
-  const rateToken = ratePath.slice(PHOTO_PATH.length);
+  // Age prior hits out of the rate window; 60 counted requests then the 61st is 429 without growing hits.
   time += 60_001;
   for (let i = 0; i < PUBLIC_IMAGE_RATE; i++) {
     assert.equal((await pub('/api/watch/chats')).status, 404);
   }
-  assert.equal((await pub(ratePath)).status, 429);
+  assert.equal(server.watchPublicImages.hitCount, PUBLIC_IMAGE_RATE);
+  assert.equal((await pub('/api/watch/chats')).status, 429);
+  assert.equal(server.watchPublicImages.hitCount, PUBLIC_IMAGE_RATE);
 
   const log = logs.join('\n');
   assert(!log.includes(token));
-  assert(!log.includes(rateToken));
   assert(logs.some(line => PUBLIC_LOG.test(line) && line.includes(' 200 HEAD ')));
   assert(logs.some(line => PUBLIC_LOG.test(line) && line.includes(' 200 GET ')));
-  // 429 may be under the refused-log cap after the 60 burn; either a 429 line or the suppression summary.
-  assert(logs.some(line => /\s429\s/.test(line) || line.includes('refused-suppressed')));
+});
+
+test('public image rate cap keeps at most 60 counted hits under a flood', async t => {
+  let time = AT;
+  const { post, request, server } = await serve(t, {
+    photos: { 'msg-14': Buffer.from('photo fourteen') },
+    watch: {
+      ffmpeg: () => 'fixture-ffmpeg',
+      now: () => time,
+      async photoConvert() { return { jpeg: FAKE_JPEG, w: 1, h: 1 }; },
+      publicImages: { port: 0, origin: PUBLIC_ORIGIN },
+    },
+  });
+  const listener = server.watchPublicImages;
+  const publicPort = listener.server.address().port;
+  const pub = (path, opts = {}) => request(path, { bearer: '', host: 'pc.example.ts.net:10000', port: publicPort, ...opts });
+
+  for (let i = 0; i < 1000; i++) {
+    const status = (await pub('/api/watch/chats')).status;
+    if (i < PUBLIC_IMAGE_RATE) assert.equal(status, 404, `request ${i + 1}`);
+    else assert.equal(status, 429, `request ${i + 1}`);
+    assert(listener.hitCount <= PUBLIC_IMAGE_RATE, `hitCount ${listener.hitCount} after ${i + 1}`);
+  }
+  assert.equal(listener.hitCount, PUBLIC_IMAGE_RATE);
+
+  time += 60_001;
+  assert.equal(listener.hitCount, 0);
+  const path = new URL((await post('chat/photo', { id: 'chat-2', msg: 'msg-14' })).data.url).pathname;
+  assert.equal((await pub(path)).status, 200);
+  assert.equal(listener.hitCount, 1);
+});
+
+test('public image suppressed refusals log the real count when the window drains', async t => {
+  let time = AT;
+  const { request, logs, server } = await serve(t, {
+    photos: { 'msg-14': Buffer.from('photo fourteen') },
+    watch: {
+      ffmpeg: () => 'fixture-ffmpeg',
+      now: () => time,
+      async photoConvert() { return { jpeg: FAKE_JPEG, w: 1, h: 1 }; },
+      publicImages: { port: 0, origin: PUBLIC_ORIGIN },
+    },
+  });
+  const publicPort = server.watchPublicImages.server.address().port;
+  const pub = () => request('/api/watch/chats', { bearer: '', host: 'pc.example.ts.net:10000', port: publicPort });
+
+  for (let i = 0; i < 25; i++) assert.equal((await pub()).status, 404);
+  const during = logs.filter(line => line.includes('public /api/watch/img/*'));
+  assert.equal(during.filter(line => /\s404\s/.test(line)).length, 10);
+  assert.equal(during.filter(line => line.includes('refused-suppressed')).length, 0);
+
+  time += 60_001;
+  assert.equal((await pub()).status, 404);
+  const summary = logs.filter(line => line.includes('refused-suppressed'));
+  assert.equal(summary.length, 1);
+  assert.equal(summary[0], '[watch] public /api/watch/img/* refused-suppressed count=15');
+  // The refusal that drained the window is logged normally after the summary.
+  assert(logs.at(-1).includes(' 404 '));
 });
 
 test('tailscale-funnel-request is outside the private-host gate on watch, chat and img routes', async t => {
