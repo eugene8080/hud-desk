@@ -16,6 +16,26 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-09 UTC beta 1.0.237 (bridge 1.0.237, app unchanged): coordinator reviewed and merged worker watch-public-img
+(Cursor, merge 43c3500; review sent back two fixes, 68dfc6b: the 429 path no longer records a hit per refused
+request, so a flood cannot grow the list; the suppressed-refusal line carries the real count). A first Codex start
+(watch-funnel) never received its prompt (Orca updated itself mid-start; Codex at 9% of its weekly limit); stopped,
+nothing committed. Merged tree and after the release edits, WATCH_TEST_FFMPEG set: npm test 1,449 tests, 1,447 pass,
+2 skipped, 0 fail; app build passes. beta:update: 1.0.237 on beta, 765,601 B; 1.0.233 still In Review.
+Eugene approved Funnel :10000 directly (2026-12-09, after the hud-watch session's report). config.local.json gained
+watch.publicImages {port 8789, origin the bridge name on :10000} (backup in .local/). bridge:restart via the task,
+health 200 after 1.6 s; bridgeVersion 1.0.237; 127.0.0.1:8789 owned by the bridge server, 404 for /, /healthz,
+/api/watch/chats and an unknown token. `tailscale funnel --bg --https=10000 http://127.0.0.1:8789`: :10000 Funnel
+on, :8443 still tailnet only. Public DNS (Cloudflare and Google DoH through the proxy) answers Tailscale's Funnel
+ingress for the name. Live check through that ingress (curl --resolve, around the proxy, which refuses CONNECT to
+ports other than 443): a real WhatsApp photo link (POST 200, 3.8 s, 255 x 454, url absolute on :10000) -> HEAD 200
+image/jpeg length 20,022 without spending a fetch; GET 1-3 200 20,022 B (1.7-3.4 s); GET 4 404; :10000 /api/watch/
+chats, /healthz, /api/watch/img/../chats 404; :8443 not reachable there. Log lines name /api/watch/img/* and the UA
+only. Worktrees watch-api, watch-paging, watch-photos, watch-public-img and the empty watch-funnel removed through
+Orca with their branches (all merged, clean, no junctions). NOT done: the photo on the watch through Garmin's
+servers (Eugene's next try; watch build 57,068 B from hud-watch 4a316e6 sideloaded 2026-12-09). Undo:
+`tailscale funnel --https=10000 off` and remove watch.publicImages.
+
 2026-12-09 UTC worker watch-public-img (Cursor; NOT merged, no beta, no bridge restart, no Funnel, no config.local
 change): public image-only listener for HUD Watch chat photos. Cause of the live 404: Garmin's servers fetch
 makeImageRequest and cannot reach the tailnet-only bridge. Bridge: `watch.publicImages: { port, origin }` (off by

@@ -88,6 +88,11 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-09 UTC from the newest worklog entries:
+- 2026-12-09 UTC beta 1.0.237 (bridge 1.0.237, app unchanged): worker watch-public-img (Cursor) merged: Garmin's
+  servers (not the phone) fetch makeImageRequest, so watch photos 404'd on the tailnet-only bridge. Optional second
+  listener on 127.0.0.1 (watch.publicImages {port, origin}) answers only GET/HEAD /api/watch/img/<token>; Funnel
+  :10000 points at it (Eugene approved 2026-12-09); the private-host gate refuses Tailscale-Funnel-Request. Live
+  check in the worklog. Undo: `tailscale funnel --https=10000 off` and remove watch.publicImages.
 - 2026-12-09 UTC lifestyle sound (coordinator): music-only versions on Pixabay 'Product Launch' (0-16.7 s + 2-bar
   loop); narrated versions on Jonas Blakewood 'Background Music' (8-bar jump; Noah, 9 lines, each inside its shot). docs/video/storyboard-lifestyle.md
   'Sound'. Sound fixed 2026-12-09 (v4; the cause was level); upload the .mp4 files. The store answer's raw '**':
@@ -408,7 +413,7 @@ Updated 2026-12-09 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.199 on Even Hub (seen 2026-12-08) and GitHub release v1.0.199 (Latest); beta
-  1.0.236. When Even Hub
+  1.0.237. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
