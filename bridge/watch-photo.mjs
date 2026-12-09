@@ -173,6 +173,8 @@ export async function watchJpeg(ffmpeg, bytes, { side = PHOTO_SIDE, maxBytes = P
 export function createWatchPhotos({ ffmpeg = () => null, now = Date.now, convert = watchJpeg, random = () => randomBytes(16) } = {}) {
   const live = new Map(); // token -> { jpeg, at, left }, oldest first
   let queue = Promise.resolve();
+  // Set while the public image listener is running (bridge/watch-public-img.mjs); cleared when it stops.
+  let publicOrigin = null;
   const prune = () => {
     const time = now();
     for (const [token, entry] of live) if (time - entry.at >= PHOTO_LINK_MS) live.delete(token);
@@ -202,6 +204,19 @@ export function createWatchPhotos({ ffmpeg = () => null, now = Date.now, convert
       entry.left--;
       if (entry.left <= 0) live.delete(token);
       return entry.jpeg;
+    },
+    // HEAD of a live link: the same JPEG without spending a fetch (null when take would also be null).
+    peek(token) {
+      if (typeof token !== 'string' || !TOKEN.test(token)) return null;
+      prune();
+      return live.get(token)?.jpeg ?? null;
+    },
+    // Absolute origin for POST /api/watch/chat/photo when the public image listener is up (null = path only).
+    get publicOrigin() {
+      return publicOrigin;
+    },
+    setPublicOrigin(origin) {
+      publicOrigin = typeof origin === 'string' && origin ? origin : null;
     },
     get size() {
       prune();

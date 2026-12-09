@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-09 UTC worker watch-public-img (Cursor; NOT merged, no beta, no bridge restart, no Funnel, no config.local
+change): public image-only listener for HUD Watch chat photos. Cause of the live 404: Garmin's servers fetch
+makeImageRequest and cannot reach the tailnet-only bridge. Bridge: `watch.publicImages: { port, origin }` (off by
+default) starts a second node:http server on 127.0.0.1 only for GET/HEAD `/api/watch/img/<token>`; absolute `url` from
+POST `/api/watch/chat/photo` when it is up; HEAD peeks without spending a fetch; ~60 req/min then 429; private-host
+gate refuses `tailscale-funnel-request` (any value); docs/watch-api.md Funnel command
+`tailscale funnel --bg --https=10000 http://127.0.0.1:<port>` (placeholders). npm test / app tsc / app build: see the
+worker report. npm test 1,447 / 1,444 pass / 3 skipped / 0 fail; app tsc and build pass. NOT done: merge; beta;
+Eugene confirms then coordinator turns Funnel on and sets config.local.
+
 2026-12-09 UTC coordinator: lifestyle sound closed (Eugene: v4 'it's fixed'). Cause: level (v4 music-only -10 LUFS vs
 v3 -14), not the AAC encoder (v3 already used aac_mf and PCM) and not the resampler (default swr vs soxr: -96 dB or
 less below 16 kHz). Worker vp-aac stopped, its worktree and branch removed with the uncommitted work (his call;

@@ -15,6 +15,7 @@ import { BRIDGE_VERSION } from '../bridge/version.mjs';
 import { WatchError } from '../bridge/watch-audio.mjs';
 import { watchKey } from '../bridge/watch-key.mjs';
 import { PHOTO_BYTES, PHOTO_PATH } from '../bridge/watch-photo.mjs';
+import { PUBLIC_IMAGE_RATE, readPublicImagesConfig } from '../bridge/watch-public-img.mjs';
 import { pcmWav } from '../bridge/whisper.mjs';
 
 const AT = 1_765_200_000_000;
@@ -117,11 +118,12 @@ async function serve(t, options = {}) {
       }, ...options.watch },
   }).listen(0, '127.0.0.1');
   await once(server, 'listening');
+  await server.watchPublicImagesReady;
   t.after(() => new Promise(resolve => server.close(resolve)));
-  const request = (path, { bearer = key, host = HOST, method = 'GET', data, headers = {}, chunked = false } = {}) => {
+  const request = (path, { bearer = key, host = HOST, method = 'GET', data, headers = {}, chunked = false, port } = {}) => {
     const body = Buffer.isBuffer(data) ? data : data === undefined ? null : Buffer.from(JSON.stringify(data));
     return new Promise((resolve, reject) => {
-      const req = httpRequest({ hostname: '127.0.0.1', port: server.address().port, path, method, headers: {
+      const req = httpRequest({ hostname: '127.0.0.1', port: port ?? server.address().port, path, method, headers: {
         host, ...(bearer && { authorization: 'Bearer ' + bearer }),
         ...(body && { 'content-type': Buffer.isBuffer(data) ? 'application/octet-stream' : 'application/json' }),
         ...(body && !chunked && { 'content-length': body.length }), ...headers,
@@ -131,8 +133,9 @@ async function serve(t, options = {}) {
           for await (const chunk of res) parts.push(chunk);
           const bytes = Buffer.concat(parts);
           const image = res.headers['content-type'] === 'image/jpeg';
-          assert(bytes.length <= (path === '/api/watch/summary' ? 160 : image ? PHOTO_BYTES : 8192));
-          resolve({ status: res.statusCode, data: !image && bytes.length ? JSON.parse(bytes) : null, body: bytes,
+          const head = method === 'HEAD';
+          if (!head) assert(bytes.length <= (path === '/api/watch/summary' ? 160 : image ? PHOTO_BYTES : 8192));
+          resolve({ status: res.statusCode, data: !head && !image && bytes.length ? JSON.parse(bytes) : null, body: bytes,
             bytes: bytes.length, headers: res.headers });
         } catch (error) { reject(error); }
       });
@@ -144,7 +147,7 @@ async function serve(t, options = {}) {
   const get = (route, opts) => request('/api/watch/' + route, opts);
   const post = (route, data, opts) => get(route, { method: 'POST', data, ...opts });
   return {
-    get, post, request, keys, key, keyFile, logs, writes, audio, assets,
+    get, post, request, keys, key, keyFile, logs, writes, audio, assets, server,
     closeMenu() { menu = null; }, advance(ms) { time += ms; },
   };
 }
@@ -506,12 +509,23 @@ test('watch chat photos: flag, keyed link request, and a header-free link limite
 
   // No Authorization on the link; the private-host gate still applies and does not spend a fetch.
   const fetchLink = (url, opts) => request(url, { bearer: '', ...opts });
+  // HEAD peeks without spending; three GETs still work afterward.
+  const head = await fetchLink(first.data.url, { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(head.headers['content-type'], 'image/jpeg');
+  assert.equal(head.headers['cache-control'], 'no-store');
+  assert.equal(head.headers['content-length'], String(FAKE_JPEG.length));
+  assert.equal(head.bytes, 0);
   const image = await fetchLink(first.data.url);
   assert.equal(image.status, 200);
   assert.equal(image.headers['content-type'], 'image/jpeg');
   assert.equal(image.headers['cache-control'], 'no-store');
   assert.deepEqual(image.body, FAKE_JPEG);
-  for (const opts of [{ host: 'public.example.test' }, { headers: { 'cf-ray': 'fixture' } }]) {
+  for (const opts of [
+    { host: 'public.example.test' },
+    { headers: { 'cf-ray': 'fixture' } },
+    { headers: { 'tailscale-funnel-request': '?1' } },
+  ]) {
     const refused = await fetchLink(first.data.url, opts);
     assert.equal(refused.status, 403);
     assert.deepEqual(refused.data, error('private-route'));
@@ -680,3 +694,195 @@ test('watch photo link serves a JPEG within 454 x 454 and 60 KB, aspect kept, me
     assert.deepEqual((({ w, h }) => [w, h])(await open('msg-14')), [320, 240]);
     assert(!logs.join('\n').includes(secret));
   });
+
+// ---- Public image listener (2026-12-09): Funnel-facing GET/HEAD of /api/watch/img/<token> only ----
+const PUBLIC_ORIGIN = 'https://pc.example.ts.net:10000';
+const PUBLIC_LOG = /^\[watch\] public \/api\/watch\/img\/\* \d{3} (GET|HEAD|\S+) bytes=\d+ \d+ms ua=.+$/;
+
+test('readPublicImagesConfig accepts a port and https origin and refuses anything else', () => {
+  assert.deepEqual(readPublicImagesConfig({ port: 8789, origin: PUBLIC_ORIGIN }),
+    { port: 8789, origin: PUBLIC_ORIGIN });
+  assert.equal(readPublicImagesConfig(undefined), null);
+  assert.equal(readPublicImagesConfig({ port: 8789 }), null);
+  assert.deepEqual(readPublicImagesConfig({ port: 0, origin: PUBLIC_ORIGIN }),
+    { port: 0, origin: PUBLIC_ORIGIN });
+  assert.equal(readPublicImagesConfig({ port: -1, origin: PUBLIC_ORIGIN }), null);
+  assert.equal(readPublicImagesConfig({ port: 8789, origin: 'http://pc.example.ts.net:10000' }), null);
+  assert.equal(readPublicImagesConfig({ port: 8789, origin: PUBLIC_ORIGIN + '/img' }), null);
+});
+
+test('public image listener is off by default and binds 127.0.0.1 only when configured', async t => {
+  const off = await serve(t, {
+    photos: { 'msg-14': Buffer.from('photo fourteen') },
+    watch: { ffmpeg: () => 'fixture-ffmpeg', async photoConvert() { return { jpeg: FAKE_JPEG, w: 2, h: 2 }; } },
+  });
+  assert.equal(off.server.watchPublicImages, null);
+  const pathAnswer = await off.post('chat/photo', { id: 'chat-2', msg: 'msg-14' });
+  assert.equal(pathAnswer.status, 200);
+  assert.match(pathAnswer.data.url, LINK);
+
+  const on = await serve(t, {
+    photos: { 'msg-14': Buffer.from('photo fourteen') },
+    watch: {
+      ffmpeg: () => 'fixture-ffmpeg',
+      async photoConvert() { return { jpeg: FAKE_JPEG, w: 2, h: 2 }; },
+      publicImages: { port: 0, origin: PUBLIC_ORIGIN },
+    },
+  });
+  const listener = on.server.watchPublicImages;
+  assert(listener);
+  assert.equal(listener.server.address().address, '127.0.0.1');
+  assert.equal(listener.origin, PUBLIC_ORIGIN);
+  const absolute = await on.post('chat/photo', { id: 'chat-2', msg: 'msg-14' });
+  assert.equal(absolute.status, 200);
+  assert.equal(absolute.data.url.startsWith(PUBLIC_ORIGIN + PHOTO_PATH), true);
+  assert.match(absolute.data.url.slice(PUBLIC_ORIGIN.length), LINK);
+});
+
+test('public image listener serves GET and HEAD, rate-limits, and 404s every other path', async t => {
+  let time = AT;
+  const { post, request, logs, server } = await serve(t, {
+    photos: { 'msg-14': Buffer.from('photo fourteen'), 'msg-10': Buffer.from('photo ten') },
+    watch: {
+      ffmpeg: () => 'fixture-ffmpeg',
+      now: () => time,
+      async photoConvert() { return { jpeg: FAKE_JPEG, w: 3, h: 3 }; },
+      publicImages: { port: 0, origin: PUBLIC_ORIGIN },
+    },
+  });
+  const publicPort = server.watchPublicImages.server.address().port;
+  const pub = (path, opts = {}) => request(path, { bearer: '', host: 'pc.example.ts.net:10000', port: publicPort, ...opts });
+
+  const issued = await post('chat/photo', { id: 'chat-2', msg: 'msg-14' });
+  assert.equal(issued.status, 200);
+  const url = new URL(issued.data.url);
+  assert.equal(url.origin, PUBLIC_ORIGIN);
+  const path = url.pathname;
+  const token = path.slice(PHOTO_PATH.length);
+
+  const head = await pub(path, { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(head.bytes, 0);
+  assert.equal(head.headers['content-type'], 'image/jpeg');
+  assert.equal(head.headers['content-length'], String(FAKE_JPEG.length));
+  assert.equal(head.headers['cache-control'], 'no-store');
+  assert.equal(head.headers['x-content-type-options'], 'nosniff');
+
+  for (let i = 0; i < 3; i++) {
+    const image = await pub(path);
+    assert.equal(image.status, 200);
+    assert.deepEqual(image.body, FAKE_JPEG);
+  }
+  assert.equal((await pub(path)).status, 404);
+
+  const second = await post('chat/photo', { id: 'chat-2', msg: 'msg-10' });
+  const secondPath = new URL(second.data.url).pathname;
+  time += 59_999;
+  assert.equal((await pub(secondPath)).status, 200);
+  time += 1;
+  assert.equal((await pub(secondPath)).status, 404);
+
+  for (const bad of [
+    { path: PHOTO_PATH + 'A'.repeat(22), method: 'GET' },
+    { path, method: 'POST', data: {} },
+    { path: '/api/watch/chats', method: 'GET' },
+    { path: '/api/chat/list', method: 'GET' },
+    { path: '/healthz', method: 'GET' },
+    { path: '/api/watch/img/../chats', method: 'GET' },
+    { path: '/api/watch/img/%2e%2e/chats', method: 'GET' },
+  ]) {
+    assert.equal((await pub(bad.path, { method: bad.method, data: bad.data })).status, 404, bad.path);
+  }
+
+  // Age prior hits out of the rate window; 60 counted requests then the 61st is 429 without growing hits.
+  time += 60_001;
+  for (let i = 0; i < PUBLIC_IMAGE_RATE; i++) {
+    assert.equal((await pub('/api/watch/chats')).status, 404);
+  }
+  assert.equal(server.watchPublicImages.hitCount, PUBLIC_IMAGE_RATE);
+  assert.equal((await pub('/api/watch/chats')).status, 429);
+  assert.equal(server.watchPublicImages.hitCount, PUBLIC_IMAGE_RATE);
+
+  const log = logs.join('\n');
+  assert(!log.includes(token));
+  assert(logs.some(line => PUBLIC_LOG.test(line) && line.includes(' 200 HEAD ')));
+  assert(logs.some(line => PUBLIC_LOG.test(line) && line.includes(' 200 GET ')));
+});
+
+test('public image rate cap keeps at most 60 counted hits under a flood', async t => {
+  let time = AT;
+  const { post, request, server } = await serve(t, {
+    photos: { 'msg-14': Buffer.from('photo fourteen') },
+    watch: {
+      ffmpeg: () => 'fixture-ffmpeg',
+      now: () => time,
+      async photoConvert() { return { jpeg: FAKE_JPEG, w: 1, h: 1 }; },
+      publicImages: { port: 0, origin: PUBLIC_ORIGIN },
+    },
+  });
+  const listener = server.watchPublicImages;
+  const publicPort = listener.server.address().port;
+  const pub = (path, opts = {}) => request(path, { bearer: '', host: 'pc.example.ts.net:10000', port: publicPort, ...opts });
+
+  for (let i = 0; i < 1000; i++) {
+    const status = (await pub('/api/watch/chats')).status;
+    if (i < PUBLIC_IMAGE_RATE) assert.equal(status, 404, `request ${i + 1}`);
+    else assert.equal(status, 429, `request ${i + 1}`);
+    assert(listener.hitCount <= PUBLIC_IMAGE_RATE, `hitCount ${listener.hitCount} after ${i + 1}`);
+  }
+  assert.equal(listener.hitCount, PUBLIC_IMAGE_RATE);
+
+  time += 60_001;
+  assert.equal(listener.hitCount, 0);
+  const path = new URL((await post('chat/photo', { id: 'chat-2', msg: 'msg-14' })).data.url).pathname;
+  assert.equal((await pub(path)).status, 200);
+  assert.equal(listener.hitCount, 1);
+});
+
+test('public image suppressed refusals log the real count when the window drains', async t => {
+  let time = AT;
+  const { request, logs, server } = await serve(t, {
+    photos: { 'msg-14': Buffer.from('photo fourteen') },
+    watch: {
+      ffmpeg: () => 'fixture-ffmpeg',
+      now: () => time,
+      async photoConvert() { return { jpeg: FAKE_JPEG, w: 1, h: 1 }; },
+      publicImages: { port: 0, origin: PUBLIC_ORIGIN },
+    },
+  });
+  const publicPort = server.watchPublicImages.server.address().port;
+  const pub = () => request('/api/watch/chats', { bearer: '', host: 'pc.example.ts.net:10000', port: publicPort });
+
+  for (let i = 0; i < 25; i++) assert.equal((await pub()).status, 404);
+  const during = logs.filter(line => line.includes('public /api/watch/img/*'));
+  assert.equal(during.filter(line => /\s404\s/.test(line)).length, 10);
+  assert.equal(during.filter(line => line.includes('refused-suppressed')).length, 0);
+
+  time += 60_001;
+  assert.equal((await pub()).status, 404);
+  const summary = logs.filter(line => line.includes('refused-suppressed'));
+  assert.equal(summary.length, 1);
+  assert.equal(summary[0], '[watch] public /api/watch/img/* refused-suppressed count=15');
+  // The refusal that drained the window is logged normally after the summary.
+  assert(logs.at(-1).includes(' 404 '));
+});
+
+test('tailscale-funnel-request is outside the private-host gate on watch, chat and img routes', async t => {
+  const { get, request, post } = await serve(t, {
+    photos: { 'msg-14': Buffer.from('photo fourteen') },
+    watch: { ffmpeg: () => 'fixture-ffmpeg', async photoConvert() { return { jpeg: FAKE_JPEG, w: 1, h: 1 }; } },
+  });
+  const link = (await post('chat/photo', { id: 'chat-2', msg: 'msg-14' })).data.url;
+  for (const [path, bearer, body] of [
+    ['/api/watch/hello', undefined, error('private-route')],
+    ['/api/chat/list', PAIR, { error: 'private-route' }],
+    [link, '', error('private-route')],
+  ]) {
+    const refused = await request(path, { headers: { 'tailscale-funnel-request': '?1' }, bearer });
+    assert.equal(refused.status, 403, path);
+    assert.deepEqual(refused.data, body);
+  }
+  assert.equal((await get('hello')).status, 200);
+  assert.equal((await request('/api/chat/list', { bearer: PAIR })).status, 200);
+  assert.equal((await request(link, { bearer: '' })).status, 200);
+});
