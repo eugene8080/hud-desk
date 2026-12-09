@@ -117,6 +117,15 @@ the three News articles the app's own background sync saved while online.
 
 ## Sound: music and narration (coordinator, 2026-12-09 UTC)
 
+Conclusion (2026-12-09, Eugene: v4 'it's fixed'). The audible cause was LEVEL, not the encoder or the resampler: v3 already
+used Windows AAC (and its .mov had no AAC) and still sounded wrong; v4 changed no encoder. Measured: ffmpeg's default
+44.1->48 kHz resampler differs from soxr by -96 to -106 dB below 16 kHz (-52 dB at 16-20 kHz), inaudible; ffmpeg's
+native AAC has about 10 dB more coding error than aac_mf on a null test, not shown to be audible. v4's music-only master
+is 4 dB louder than v3 (-10 vs -14 LUFS): this loud, hard-limited track sounds flat and thin turned down. YouTube plays
+every upload at -14 LUFS, so viewers hear it at v3's level. Upload the .mp4 (Eugene heard no difference from the PCM
+.mov; the .mov files were deleted, and remux from `music/master441-*.wav` if one is needed). The video-pipeline AAC
+worker (vp-aac) was stopped and its uncommitted work discarded at his request; video-pipeline main is unchanged.
+
 Masters v4, current (2026-12-09, Eugene on studio headphones: v3 'still sounds compressed and lossy'). v3's null tests
 could not see the 44.1->48 kHz resample (both sides were resampled). v4 (`music/lifestyle_master_441.py`): everything at
 the sources' own 44.1 kHz (music MP3s 256k, ElevenLabs narration MP3s 128k mono), no resampler anywhere; the music-only

@@ -16,6 +16,12 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-09 UTC coordinator: lifestyle sound closed (Eugene: v4 'it's fixed'). Cause: level (v4 music-only -10 LUFS vs
+v3 -14), not the AAC encoder (v3 already used aac_mf and PCM) and not the resampler (default swr vs soxr: -96 dB or
+less below 16 kHz). Worker vp-aac stopped, its worktree and branch removed with the uncommitted work (his call;
+video-pipeline main unchanged at 6fbc700). The .mov files deleted (he heard no difference from the .mp4; the WAV
+masters are kept). Upload: the .mp4 files. NOT done: YouTube upload (his).
+
 2026-12-09 UTC coordinator: lifestyle masters v4 at 44.1 kHz with no resampling (Eugene: v3 still lossy on studio
 headphones); music-only = the decoded MP3 at -1 dB (A/B with the plain MP3 decode: identical within 1 LSB at 24-bit).
 The narrated version's voice is ElevenLabs 128k mono MP3 (the connector's format). Cleanup at his request: worktrees
