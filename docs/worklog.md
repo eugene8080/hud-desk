@@ -16,6 +16,12 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-09 UTC coordinator: narrated lifestyle cuts remixed on Jonas Blakewood 'Background Music' (Pixabay 618629)
+at Eugene's request (Product Launch has too many percussion beats under the voice): from 6.089 s, one 8-bar jump
+back (36.200 -> 18.421 s), natural ending on the end card; same lines, placements and ducking; -15.5 LUFS, peak
+-0.9 dBFS. Music-only cuts unchanged (sha1 of mix-music.wav and both -music.mp4 checked before/after). Preview sent.
+NOT done: his listen.
+
 2026-12-09 UTC coordinator: lifestyle sound. Music-only and narrated versions of both joined cuts (72.27 s):
 Pixabay 'Product Launch' (630803; Eugene's pick, 0-20 s only) as 0-16.7 s then a 2-bar loop (10.335-16.735 s),
 -16 LUFS; narration in ElevenLabs Noah (eleven_v4, 9 lines, about 540 credits), each line inside its own shot, music

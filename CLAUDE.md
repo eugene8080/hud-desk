@@ -88,8 +88,8 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-09 UTC from the newest worklog entries:
-- 2026-12-09 UTC lifestyle sound (coordinator): music-only and narrated versions of both cuts (Pixabay 'Product
-  Launch' 0-16.7 s + 2-bar loop; Noah narration, 9 lines, each inside its shot). docs/video/storyboard-lifestyle.md
+- 2026-12-09 UTC lifestyle sound (coordinator): music-only versions on Pixabay 'Product Launch' (0-16.7 s + 2-bar
+  loop); narrated versions on Jonas Blakewood 'Background Music' (8-bar jump; Noah, 9 lines, each inside its shot). docs/video/storyboard-lifestyle.md
   'Sound'. Waits on his listen; the store answer's raw '**' (app bug) waits on his choice.
 - 2026-12-09 UTC worker cafe-swipe (Cursor, merged; no beta, app unchanged): lifestyle cafe POV plays Eugene's
   tap+swipe clip once, the glasses turn Pg1/3 -> Pg2/3 on his swipe frame (~5.20 s) with a Swipe badge; cuts 72.3 s.

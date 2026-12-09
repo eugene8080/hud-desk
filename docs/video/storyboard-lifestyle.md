@@ -120,12 +120,19 @@ the three News articles the app's own background sync saved while online.
 Two versions of each joined cut, made from the silent joins with the same picture (`-c:v copy`):
 `hud-desk-lifestyle-<16x9|9x16>-music.mp4` (music only, -16 LUFS) and `...-narrated.mp4` (voice -16 LUFS, music
 -22 LUFS between lines and 9 dB lower under the voice, 0.25 s down / 0.6 s up, limiter at -1.5 dBFS; measured -15.6
-LUFS, peak -1.0 dBFS). The scene clips stay silent.
+LUFS, peak -1.0 dBFS; with the narrated bed below -15.5 LUFS, -0.9 dBFS). The scene clips stay silent.
 
-Music: Pixabay 'Product Launch' (viacheslavstarostin, id 630803, Pixabay Content License; Eugene's pick 2026-12-09:
-only 0-20 s, louder after that). 0-16.735 s once, then 10.335-16.735 s (two bars at 75 BPM, 6.400 s) repeated, 20 ms
+Music, music-only version: Pixabay 'Product Launch' (viacheslavstarostin, id 630803, Pixabay Content License; Eugene's
+pick 2026-12-09: only 0-20 s, louder after that). 0-16.735 s once, then 10.335-16.735 s (two bars at 75 BPM, 6.400 s) repeated, 20 ms
 equal-power joins (9 joins), 3 s fade out on the end card. The loop points were chosen by matching the 3 s of rhythm
 before each point; three- and four-bar loops inside 0-20 s matched badly (scores 0.16-0.22 vs 0.37).
+
+Music, narrated version (Eugene, 2026-12-09: 'Product Launch' has too many percussion beats under the voice):
+Pixabay 'Background Music' (JonasBlakewood, id 618629, Pixabay Content License), 60.4 s, 107.9 BPM. It plays from
+6.089 s (a bar line in its intro; 0.5 s fade in) to 36.200 s, jumps back 8 bars (two turns of its 4-bar chord cycle) to
+18.421 s (20 ms join at 30.11 s in the cut), and plays on to its own ending, which lands on the end card (music 72.09 s;
+1.5 s fade at the end). 5- and 6-bar jumps would have fit the length without the intro skip but cut across the chord
+cycle. Script `music/narrated_bed.py`, mixer `music/lifestyle_mix_narrated.py` (writes only `mix-narrated.wav`).
 
 Narration: ElevenLabs, voice 'Noah - Confident Canadian Narrator', eleven_v4, one take per line (about 540 credits).
 Each line stays inside its own shot (the cut's shots start at 0, 5.03, 14.86, 19.89, 34.52, 39.55, 48.85, 53.88 and
