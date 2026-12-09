@@ -16,6 +16,14 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-09 UTC coordinator: lifestyle masters v4 at 44.1 kHz with no resampling (Eugene: v3 still lossy on studio
+headphones); music-only = the decoded MP3 at -1 dB (A/B with the plain MP3 decode: identical within 1 LSB at 24-bit).
+The narrated version's voice is ElevenLabs 128k mono MP3 (the connector's format). Cleanup at his request: worktrees
+cafe-swipe and video-tour removed through Orca (leftovers archived in .local/worktrees/), branches deleted; the old
+phone-mirror-reader folder removed after closing its leftover shell; 145 test sandboxes (hud-export-test-*,
+hud-reader-folders-*, 146 KB) beside the checkouts deleted. Left: the watch-* worktrees (the HUD Watch session's) and
+video-pipeline vp-aac (worker still running). NOT done: his listen.
+
 2026-12-09 UTC coordinator: lifestyle masters v3 from the original MP3s (Eugene: 'it lost bass ... not recoverable').
 Null tests: the loss was ffmpeg's native AAC encoder in the .mp4 (null -23 dB, -33 dB below 250 Hz), not the edit.
 Now float throughout, 24-bit WAV masters, .mov with PCM for upload (music-only nulls -127.9 dB vs the original;

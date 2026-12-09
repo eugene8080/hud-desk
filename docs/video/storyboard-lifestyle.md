@@ -117,6 +117,16 @@ the three News articles the app's own background sync saved while online.
 
 ## Sound: music and narration (coordinator, 2026-12-09 UTC)
 
+Masters v4, current (2026-12-09, Eugene on studio headphones: v3 'still sounds compressed and lossy'). v3's null tests
+could not see the 44.1->48 kHz resample (both sides were resampled). v4 (`music/lifestyle_master_441.py`): everything at
+the sources' own 44.1 kHz (music MP3s 256k, ElevenLabs narration MP3s 128k mono), no resampler anywhere; the music-only
+master is the decoded MP3 at -1.0 dB and nothing else (the MP3s decode with samples above full scale: Product Launch 734
+samples, +0.97 dBFS; Jonas Blakewood 381, +0.87), the loop joins excepted; -10.0 LUFS, true peak +1.4 dBTP (the source's
+own intersample overs). Narrated as in v3 (-15.7 LUFS, -1.0 dBTP). .mov carries the 24-bit WAV as is (-c:a copy).
+A/B check: `ab/A-original-mp3-decoded-minus1dB.wav` vs `ab/B-from-our-video-mov.wav`, 0-16.7 s: 91 % of sample frames
+identical, the rest 1 LSB at 24-bit (-144 dBFS). Source facts: Product Launch -8.9 LUFS, LRA 3.5 LU, true peak +1.1 dBTP,
+crest 10.2 dB (a hard-limited master); Jonas Blakewood -9.6 LUFS, LRA 8.2 LU; both have content to 22 kHz. v3: `music/v3/`.
+
 Masters v3 (2026-12-09, Eugene: 'it lost bass ... take the originals and do the mix again'). Null tests against the
 original MP3s found the one lossy step: ffmpeg's own AAC encoder in the .mp4 (null -23 dB overall, -33 dB below 250 Hz;
 band levels still within 0.1 dB). `music/lifestyle_master.py` now decodes each original MP3 once to 32-bit float and does
