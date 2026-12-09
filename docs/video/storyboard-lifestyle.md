@@ -193,6 +193,16 @@ Files (gitignored, in the lifestyle folder): `narration/n1-...mp3` to `n9-...mp3
 `voice-stem.wav`, `mix-music.wav`, `mix-narrated.wav`, and the two scripts that made them: `music_loop.py`,
 `lifestyle_mix.py`). A rebuilt cut with other shot lengths needs the placements above checked again.
 
+## YouTube: a Short over 60 s with a music claim is blocked (2026-12-09 UTC)
+
+Eugene uploaded the 9:16 cut (72.3 s, shown as 1:13) as a Short. YouTube blocked it globally: 'claimed content that
+exceeds the length limits set by the copyright holder'; no strike. YouTube's rule (support.google.com/youtube/answer/15424877):
+any Short longer than 1 minute with an active Content ID claim of any type is blocked worldwide. The limit is the
+Short's length, not the length of the music in it. Which track and which claimant: not yet read (Studio, claim details).
+Ways out: dispute the claim with the Pixabay licence (the Short plays again when the claim is released); a 9:16 cut of
+59 s or less (a claim then only takes the ads); or music with no Content ID claim (YouTube Audio Library). The 16:9
+version uploaded as a normal video is not under this rule.
+
 ## Build
 
 ```
